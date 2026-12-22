@@ -161,14 +161,13 @@ async fn start<M: Model>(device: &Device) -> Result<stream::Boxed<Change>, Error
     Ok(stream::iter(first).chain(joined(parts)).boxed())
 }
 
-/// Reads again what the plan of `M` reads and calls.
-///
-/// # Errors
-///
-/// As [Model::plan].
-pub async fn read_again<M: Model>(device: &Device) -> Result<Vec<Change>, Error> {
-    let plan = M::plan(device).await?;
-    Ok(read(device, &plan).await)
+/// Reads again what the plan of `M` reads and calls; nothing when `device` refuses the plan, whose observation tells
+/// why.
+pub async fn read_again<M: Model>(device: &Device) -> Vec<Change> {
+    match M::plan(device).await {
+        Ok(plan) => read(device, &plan).await,
+        Err(_) => Vec::new(),
+    }
 }
 
 /// The changes of the properties of `level` that `device` has; the others go to `first` as missing.

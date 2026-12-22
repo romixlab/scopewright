@@ -7,16 +7,19 @@
 //! connection and fails with [Failed] (PLAT-53); it may read track data from [Commands::captures]. A panel's feed
 //! starts its reads and commands from its frames and takes their answers: on a timer with `ve_basics::calls::Feed`,
 //! or as the session's change feed tells of changes with [following]. [show] draws a panel in its widget. [WidgetKind] names a widget a layout
-//! opens on a source, such as a device's view; [Opener] hands the app each widget the layout gained.
+//! opens on a source, such as a device's view, and [role_panel!] submits a panel of a role's device, whose state
+//! and requests a [DevicePanel] keeps; [Opener] hands the app each widget the layout gained.
 
 pub mod clock;
 
 mod changes;
 mod closing;
+mod device;
 mod failed;
 mod kinds;
 mod opener;
 mod panel;
+mod role;
 mod started;
 mod take_layout;
 
@@ -29,12 +32,18 @@ use ve_widget::context::Context;
 
 pub use changes::Changes;
 pub use closing::{Closing, ask_to_close, take_closing};
+pub use device::DevicePanel;
 pub use failed::Failed;
 pub use kinds::{AUDIO_INPUT, DEVICE_API, TraitName, WidgetKind, device_source, views_of, views_of_crate, widget_kind, widget_kinds};
 pub use opener::Opener;
 pub use panel::{failed_read, following, outcome, show};
+pub use role::{Place, RolePanel, RolePanelKind, RoleWidget};
 pub use started::{STARTED_MAX, Started};
 pub use take_layout::{NEW_TRACKS, ONE_TRACK, SAME_TRACKS, TRACK_EACH, TRACKS, take_layout, take_layout_summary};
+
+/// For [role_panel!].
+#[doc(hidden)]
+pub use inventory;
 
 /// The command API a panel calls: `sw_commands`' root behind its gate, on the connection of the panel's window, its
 /// calls promises on the session runtime.

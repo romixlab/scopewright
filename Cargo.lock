@@ -6841,8 +6841,10 @@ dependencies = [
  "sw_actors",
  "sw_api",
  "sw_commands",
+ "sw_tree",
  "typetag",
  "ve_basics",
+ "ve_device",
  "ve_theme",
  "ve_widget",
  "wgpu",
@@ -8138,6 +8140,20 @@ dependencies = [
  "serde",
  "ve_theme",
  "web-time",
+]
+
+[[package]]
+name = "ve_device"
+version = "0.79.0"
+source = "git+https://github.com/vhrdtech/vhrd_egui#c7f5ada2541f827df0b5d77e500aecd64ba69a68"
+dependencies = [
+ "egui",
+ "exact_units",
+ "svgtypes",
+ "ve_basics",
+ "ve_dash",
+ "ve_i18n",
+ "ve_theme",
 ]
 
 [[package]]

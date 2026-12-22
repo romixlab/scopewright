@@ -22,11 +22,18 @@ egui-wgpu = { workspace = true }
 inventory = { workspace = true }
 # a session time shown and typed as a date in UTC
 jiff = { workspace = true }
+# a role's panel as a widget, saved with its layout
+serde = { workspace = true }
+typetag = { workspace = true }
 # the session's change feed, followed through the gate
 sw_api = { workspace = true, features = ["local"] }
 sw_commands = { workspace = true }
+# the device of a role and its state, kept up to date
+sw_tree = { workspace = true }
 # the feed a panel's reads and commands run in, and its waker
 ve_basics = { workspace = true }
+# the card and the states of a device's panel
+ve_device = { workspace = true }
 # the notice of a widget without a session
 ve_theme = { workspace = true }
 ve_widget = { workspace = true }
@@ -43,9 +50,6 @@ egui-wgpu = { workspace = true, features = ["fragile-send-sync-non-atomic-wasm"]
 wgpu = { workspace = true, features = ["webgpu"] }
 
 [dev-dependencies]
-# a widget kind the tests submit, saved as every widget is
-serde = { workspace = true }
-typetag = { workspace = true }
 # the change feeds the tests make
 futures-channel = { workspace = true }
 futures-lite = { workspace = true }
