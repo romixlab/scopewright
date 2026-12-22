@@ -246,3 +246,26 @@ async fn a_track_with_nothing_to_split_is_refused_and_its_menu_says_why() {
     let events = crate::rate::bursts(&bench).await;
     assert_eq!(refused(session.analyses().split(&cx, events).await), Some(SessionError::NotSeries));
 }
+
+/// The channels of a recording that came in many blocks are kept in whole chunks, not a chunk for each block (TL-283).
+#[tokio::test(start_paused = true)]
+async fn a_long_recordings_channels_are_kept_in_whole_chunks() {
+    let bench = Bench::new();
+    let (capture, mut writer, input) = converter(&bench, CHANNELS);
+    let tracks = bench.served.session().analyses().split(&Bench::person(), input).await.expect("split").into_inner();
+    let (blocks, block) = (100, 20);
+    for n in 0..blocks {
+        writer.push_samples(&samples(n * block..(n + 1) * block)).expect("written");
+        a_round().await;
+    }
+    drop(writer);
+    capture.close().expect("closed");
+    done(&bench, operators(&bench).await.iter().map(|part| part.job)).await;
+
+    for track in tracks {
+        let held = bench.commands.captures().store().read_run(track.run).expect("the run reads");
+        let read = held.chain_of(track.track).samples::<i16>(track.track, None).expect("its samples");
+        assert_eq!(read.runs.iter().map(|run| run.values.len()).sum::<usize>(), 2_000, "every sample of {track:?}");
+        assert_eq!(read.chunks_visited, 1, "4 kB of {track:?} fit one chunk");
+    }
+}

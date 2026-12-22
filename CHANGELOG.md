@@ -14,6 +14,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 ### Fixed
 
 - Bursts of a running recording show as soon as they end, not up to 5.5 s later (TL-300).
+- The tracks split from a recording are kept in whole chunks, not one for each block read (TL-283).
 
 ## [0.34.0] - 2026-12-22
 
