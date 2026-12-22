@@ -107,8 +107,8 @@ time or by a marker (`sw_session`).
   closing the window waits for the save's end (`sw_session_ui/src/keep/`).
 - Done: closing the app, also by the update's Restart, asks the same about every open project with unsaved changes,
   one after the other. Each is asked about in the window that shows it, a hidden tab brought to the front. Cancel at
-  any one keeps the app open; what was saved or discarded before stays so (`Commands::unfinished`,
-  `scopewright/src/app/quit.rs`). Tests: `scopewright/tests/it/quit_ask.rs`.
+  any one keeps the app open and discards nothing; a save made before stays. The discards run after the last answer
+  and save; one that fails keeps the app open and says why (`Commands::unfinished`, `scopewright/src/app/quit.rs`). Tests: `scopewright/tests/it/quit_ask.rs`.
 - Done: the process holds up to `session.open_max` sessions (default 16, never past the contract's own bound,
   `sw_session_api::SESSIONS_MAX`), one per open project, apart from its own state: actors, gate, devices, hub,
   roles, UART lines and layouts (`sw_settings/src/session.rs`, `sw_commands/src/process.rs`, `state.rs`,

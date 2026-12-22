@@ -27,7 +27,7 @@ const WIDTH: f32 = 380.0;
 pub(super) struct Ask {
     /// The session it asks about.
     about: SessionId,
-    /// The app quits after the answer: a save leaves the session open.
+    /// The app quits after the answer: a save leaves the session open, a discard is left to the app.
     quit: bool,
     /// The command of the answer on its way.
     waiting: Option<Command>,
@@ -38,8 +38,10 @@ pub(super) struct Ask {
 /// What the person answered about a session before a quit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum QuitAnswer {
-    /// The session was saved, or its changes discarded.
-    Settled(SessionId),
+    /// The session was saved.
+    Saved(SessionId),
+    /// The session's changes go once every session is answered about: nothing is discarded yet.
+    Discard(SessionId),
     /// The app stays open.
     Cancelled,
 }
@@ -130,7 +132,11 @@ impl Keeper {
     fn answer(&mut self, answer: Answer) {
         match answer {
             Answer::Save(command) => self.ask_send(command),
-            Answer::Discard => self.ask_send(Command::Close { discard: true }),
+            Answer::Discard => match self.ask.take_if(|ask| ask.quit) {
+                // a Cancel at a later session leaves this one as it is
+                Some(ask) => self.quit_answer = Some(QuitAnswer::Discard(ask.about)),
+                None => self.ask_send(Command::Close { discard: true }),
+            },
             Answer::Cancel => {
                 if self.ask.take().is_some_and(|ask| ask.quit) {
                     self.quit_answer = Some(QuitAnswer::Cancelled);
@@ -189,12 +195,12 @@ impl Keeper {
             return;
         }
         match (command, ask.quit) {
-            (Command::Save | Command::SaveAs(_) | Command::Close { .. }, true) => {
-                self.quit_answer = Some(QuitAnswer::Settled(ask.about));
+            (Command::Save | Command::SaveAs(_), true) => {
+                self.quit_answer = Some(QuitAnswer::Saved(ask.about));
                 self.ask = None;
             }
             (Command::Save | Command::SaveAs(_), false) => self.ask_send(Command::Close { discard: false }),
-            (Command::Close { .. }, false) => self.ask = None,
+            (Command::Close { .. }, _) => self.ask = None,
             (Command::Attach(_) | Command::Spill, _) => {}
         }
     }

@@ -195,3 +195,71 @@ fn a_hidden_tabs_running_save_is_waited_for() {
     closes(&mut h);
     assert!(!unsaved(&session, saved), "saved");
 }
+
+#[test]
+fn cancel_after_a_discard_leaves_both_projects_as_they_were() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    let (session, mut h, [bench, empty]) = two_unsaved(root.path());
+    close_window(&mut h);
+    asks_about(&mut h, "empty");
+    answer(&mut h, ASK_DISCARD);
+    asks_about(&mut h, "bench");
+    assert!(unsaved(&session, empty), "a discard waits for the last answer");
+    answer(&mut h, ASK_CANCEL);
+    for _ in 0..crate::keep::FRAMES_MAX {
+        h.step();
+        assert!(!window_commands(&h).contains(&ViewportCommand::Close), "the app stays open");
+    }
+    assert!(unsaved(&session, empty) && unsaved(&session, bench), "both still have their recording");
+
+    // the discard is forgotten: both are asked about again, and both saved
+    close_window(&mut h);
+    asks_about(&mut h, "bench");
+    answer(&mut h, ASK_SAVE);
+    asks_about(&mut h, "empty");
+    answer(&mut h, ASK_SAVE);
+    closes(&mut h);
+    eframe::App::on_exit(h.state_mut());
+    drop((h, session));
+    assert_eq!(runs_on_tapes(&root.path().join("empty.wwt")), 1, "the recording discarded first is on a tape");
+}
+
+#[test]
+fn both_projects_discarded_go_at_the_last_answer() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    let (session, mut h, [bench, empty]) = two_unsaved(root.path());
+    close_window(&mut h);
+    asks_about(&mut h, "empty");
+    answer(&mut h, ASK_DISCARD);
+    asks_about(&mut h, "bench");
+    answer(&mut h, ASK_DISCARD);
+    closes(&mut h);
+    assert!(!unsaved(&session, bench) && !unsaved(&session, empty), "nothing unsaved is left");
+    eframe::App::on_exit(h.state_mut());
+    drop((h, session));
+    assert_eq!(runs_on_tapes(&root.path().join("empty.wwt")), 0, "its recording is gone");
+    assert_eq!(runs_on_tapes(&root.path().join("bench.wwt")), 1, "the sound file alone");
+}
+
+#[test]
+fn a_discard_that_fails_keeps_the_app_open_and_says_so() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    let (session, mut h, [bench, empty]) = two_unsaved(root.path());
+    // the discard makes its calls on a connection as a window's: none is free
+    let taken: Vec<_> = core::iter::from_fn(|| session.commands().window().ok()).collect();
+    close_window(&mut h);
+    asks_about(&mut h, "empty");
+    answer(&mut h, ASK_DISCARD);
+    asks_about(&mut h, "bench");
+    answer(&mut h, ASK_DISCARD);
+    until(&mut h, "the app says why it stays", |h| h.query_by_label_contains("The app stays open").is_some());
+    for _ in 0..crate::keep::FRAMES_MAX {
+        assert!(!window_commands(&h).contains(&ViewportCommand::Close), "the app stays open");
+        h.step();
+    }
+    assert!(unsaved(&session, empty) && unsaved(&session, bench), "nothing was discarded");
+
+    drop(taken);
+    close_window(&mut h);
+    asks_about(&mut h, "bench");
+}
