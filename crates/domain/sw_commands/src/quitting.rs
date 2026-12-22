@@ -12,8 +12,34 @@ use crate::state::Session;
 use crate::{marks, memory};
 use std::sync::MutexGuard;
 use std::sync::atomic::Ordering;
+use sw_api::sw_api_types::SessionId;
 use sw_capture::Captures;
 use sw_session::Tapes;
+
+/// An open session a quit asks about or waits for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Unfinished {
+    /// The session.
+    pub session: SessionId,
+    /// Whether a save of it runs, so it may have nothing unsaved at its end.
+    pub saving: bool,
+}
+
+/// The open sessions with unsaved changes or a save that runs, oldest first.
+pub(crate) fn unfinished(process: &Process) -> Vec<Unfinished> {
+    let mut left = Vec::new();
+    for session in process.sessions() {
+        #[cfg(not(target_arch = "wasm32"))]
+        let saving = crate::saving::runs(&session);
+        // no disk to save to
+        #[cfg(target_arch = "wasm32")]
+        let saving = false;
+        if saving || session.info().unsaved {
+            left.push(Unfinished { session: session.id, saving });
+        }
+    }
+    left
+}
 
 /// Ends every open session of `process`, one after the other. A spill or a save that runs goes on to its end first, as
 /// it moves the store.

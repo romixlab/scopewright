@@ -1,10 +1,12 @@
-//! The close ask: closing the session or the window with unsaved changes asks Save, Discard or Cancel. It is the
-//! app's one modal: nothing else pops up over the work.
+//! The close ask: closing the session or the app with unsaved changes asks Save, Discard or Cancel. It is the app's one
+//! modal: nothing else pops up over the work. Before a quit the app names one session after the other
+//! ([`Keeper::ask_before_quit`]) and takes each answer ([`Keeper::take_quit_answer`]).
 
 use super::Keeper;
 use super::model::Command;
 use crate::notice::What;
-use egui::{Id, Modal, ViewportCommand};
+use egui::{Id, Modal};
+use sw_api::sw_api_types::SessionId;
 use ve_basics::trim::bytes_text;
 use ve_theme::{ActionButton, Tokens, Tone};
 
@@ -23,12 +25,23 @@ const WIDTH: f32 = 380.0;
 /// The close ask while it is open.
 #[derive(Debug)]
 pub(super) struct Ask {
-    /// The window closes after the answer, not only the session.
+    /// The session it asks about.
+    about: SessionId,
+    /// The app quits after the answer: a save leaves the session open.
     quit: bool,
     /// The command of the answer on its way.
     waiting: Option<Command>,
     /// Why the last command of the answer failed.
     failed: Option<String>,
+}
+
+/// What the person answered about a session before a quit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum QuitAnswer {
+    /// The session was saved, or its changes discarded.
+    Settled(SessionId),
+    /// The app stays open.
+    Cancelled,
 }
 
 /// What the person answered.
@@ -39,9 +52,9 @@ enum Answer {
 }
 
 impl Ask {
-    /// The ask before a close of the session, or of the window when `quit`.
-    pub(super) fn new(quit: bool) -> Self {
-        Self { quit, waiting: None, failed: None }
+    /// The ask before session `about` closes, or before the app does when `quit`.
+    pub(super) fn new(about: SessionId, quit: bool) -> Self {
+        Self { about, quit, waiting: None, failed: None }
     }
 
     /// The ask waits for `command` to end.
@@ -56,10 +69,11 @@ impl Ask {
 }
 
 impl Keeper {
-    /// Asks before the window closes with unsaved changes, and draws the ask while it is open. Call it once per
-    /// frame, after the shell.
+    /// Draws the ask while it is open; it ends when its session closed otherwise. Call it once per frame, after the
+    /// shell.
     pub fn ask_ui(&mut self, ctx: &egui::Context) {
-        self.ask_on_close(ctx);
+        let shown = self.session();
+        self.ask.take_if(|ask| ask.waiting.is_none() && shown != Some(ask.about));
         let Some(ask) = &self.ask else {
             return;
         };
@@ -86,42 +100,30 @@ impl Keeper {
         }
     }
 
-    /// Closes the window asked to close while a save ran, once the save ended: at once when it saved everything, else
-    /// through the ask.
-    pub(super) fn quit_after_save(&mut self, ctx: &egui::Context) {
-        if !self.quit_when_saved || self.saving() {
-            return;
-        }
-        self.quit_when_saved = false;
-        if self.unsaved() {
-            self.ask = Some(Ask::new(true));
-            return;
-        }
-        self.may_quit = true;
-        ctx.send_viewport_cmd(ViewportCommand::Close);
-    }
-
-    /// Opens the ask when the window is asked to close with unsaved changes, and keeps the window open meanwhile. A
-    /// close while a save runs waits for its end; the ask's own save closes the window itself.
-    fn ask_on_close(&mut self, ctx: &egui::Context) {
-        if !ctx.input(|i| i.viewport().close_requested()) || self.may_quit {
-            return;
-        }
-        if self.saving() {
-            ctx.send_viewport_cmd(ViewportCommand::CancelClose);
-            if self.ask.is_none() && !self.quit_when_saved {
-                self.quit_when_saved = true;
-                self.notice(Tone::Neutral, "The window closes once the save ends".to_owned());
+    /// Asks about session `id` before the app quits: focuses it first when it is not the caller's, then opens the ask.
+    /// Call it each frame until [`Self::take_quit_answer`] gives the answer.
+    pub fn ask_before_quit(&mut self, id: SessionId) {
+        if self.session() != Some(id) {
+            if self.focusing != Some(id) {
+                self.focusing = Some(id);
+                self.send(Command::Attach(id));
             }
             return;
         }
-        if !self.unsaved() {
-            return;
+        match &mut self.ask {
+            Some(ask) => ask.quit = true,
+            None => self.ask = Some(Ask::new(id, true)),
         }
-        ctx.send_viewport_cmd(ViewportCommand::CancelClose);
-        if self.ask.is_none() {
-            self.ask = Some(Ask::new(true));
-        }
+    }
+
+    /// The answer to [`Self::ask_before_quit`], once given.
+    pub fn take_quit_answer(&mut self) -> Option<QuitAnswer> {
+        self.quit_answer.take()
+    }
+
+    /// Whether the command of an answer is on its way.
+    pub fn answering(&self) -> bool {
+        self.ask.as_ref().is_some_and(|ask| ask.waiting.is_some())
     }
 
     /// Sends the command of `answer`, or ends the ask on Cancel.
@@ -129,7 +131,11 @@ impl Keeper {
         match answer {
             Answer::Save(command) => self.ask_send(command),
             Answer::Discard => self.ask_send(Command::Close { discard: true }),
-            Answer::Cancel => self.ask = None,
+            Answer::Cancel => {
+                if self.ask.take().is_some_and(|ask| ask.quit) {
+                    self.quit_answer = Some(QuitAnswer::Cancelled);
+                }
+            }
         }
     }
 
@@ -173,7 +179,7 @@ impl Keeper {
     }
 
     /// A command of the ask ended: a save goes on to the close, a close ends the ask; a failure shows in the ask.
-    pub(super) fn ask_answered(&mut self, ctx: &egui::Context, command: Command, result: Result<(), String>) {
+    pub(super) fn ask_answered(&mut self, command: Command, result: Result<(), String>) {
         let Some(ask) = &mut self.ask else {
             return;
         };
@@ -184,9 +190,8 @@ impl Keeper {
         }
         match (command, ask.quit) {
             (Command::Save | Command::SaveAs(_) | Command::Close { .. }, true) => {
+                self.quit_answer = Some(QuitAnswer::Settled(ask.about));
                 self.ask = None;
-                self.may_quit = true;
-                ctx.send_viewport_cmd(ViewportCommand::Close);
             }
             (Command::Save | Command::SaveAs(_), false) => self.ask_send(Command::Close { discard: false }),
             (Command::Close { .. }, false) => self.ask = None,

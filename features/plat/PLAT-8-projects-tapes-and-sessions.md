@@ -50,6 +50,7 @@ code:
   - crates/ui/sw_timeline_ui/src/compared.rs
 tests:
   - crates/domain/sw_commands/tests/it/quitting.rs
+  - crates/product/scopewright/tests/it/quit_ask.rs
   - crates/product/scopewright/tests/it/quitting.rs
   - crates/product/scopewright/tests/it/tabs.rs
   - crates/product/scopewright/tests/it/opens_on_span.rs
@@ -100,10 +101,14 @@ time or by a marker (`sw_session`).
   the session's clock and why (past `session.spill_bytes`, unsaved for `session.spill_idle`, asked, a file opened or a
   comparison), with the bytes it held, in a notice, that item and `session.current` (`SpillNote`); the log has
   `session.spilled`. The File menu has Save (Ctrl+S; for an untitled session it asks as Save as does, PLAT-67), Save as… (Ctrl+Shift+S, FILE-12), Open projects folder, Recent and Close session (Ctrl+W). Closing
-  the session or the window with unsaved changes asks Save, Discard or Cancel, the app's one modal. A recording
+  the session with unsaved changes asks Save, Discard or Cancel, the app's one modal. A recording
   stopped at the RAM limit is a notice. The limits come from the settings and the machine's RAM, and follow a change
   of them. While a save runs, the bar's Jobs list shows how far it got, with no Cancel, the window works on, and
-  closing the window waits for the save's end (`sw_session_ui/src/keep/`, `scopewright/src/app.rs`).
+  closing the window waits for the save's end (`sw_session_ui/src/keep/`).
+- Done: closing the app, also by the update's Restart, asks the same about every open project with unsaved changes,
+  one after the other. Each is asked about in the window that shows it, a hidden tab brought to the front. Cancel at
+  any one keeps the app open; what was saved or discarded before stays so (`Commands::unfinished`,
+  `scopewright/src/app/quit.rs`). Tests: `scopewright/tests/it/quit_ask.rs`.
 - Done: the process holds up to `session.open_max` sessions (default 16, never past the contract's own bound,
   `sw_session_api::SESSIONS_MAX`), one per open project, apart from its own state: actors, gate, devices, hub,
   roles, UART lines and layouts (`sw_settings/src/session.rs`, `sw_commands/src/process.rs`, `state.rs`,

@@ -105,6 +105,7 @@ pub use layouts::{ARRANGEMENT_WAIT_MAX, Arranger, IMPORT_TASK, LayoutsArea};
 pub use library::LibraryArea;
 pub use memory::Limits;
 pub use project::{EXTENSION, ProjectError};
+pub use quitting::Unfinished;
 #[cfg(not(target_arch = "wasm32"))]
 pub use reading::TASK as READ_TASK;
 #[cfg(not(target_arch = "wasm32"))]
@@ -403,6 +404,12 @@ impl Commands {
     /// Whether a capture of any open session records, such as for the app to ask before a restart (PLAT-48).
     pub fn any_records(&self) -> bool {
         self.process.records()
+    }
+
+    /// The open sessions a quit asks about first, as they have unsaved changes, or waits for, as a save of them runs
+    /// (PLAT-8); oldest first.
+    pub fn unfinished(&self) -> Vec<Unfinished> {
+        quitting::unfinished(&self.process)
     }
 
     /// Ends every open session as the process quits, once (PLAT-8): its recording and runs end, the jobs that write to

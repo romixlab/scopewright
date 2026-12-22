@@ -7,6 +7,7 @@
 mod closed;
 mod opened;
 mod quit;
+mod start;
 
 use eframe::egui;
 use eframe::egui_wgpu::RenderState;
@@ -96,7 +97,6 @@ pub struct App {
     render_state: Option<RenderState>,
     /// Transient: the runtime every window's panels' calls run on (PLAT-53).
     calls: im_promise::Runtime,
-    /// Asks for a file in place of the system's dialog, such as a test's answer.
     /// How every window asks for files, and where each kind's dialog opens.
     dialogs: Dialogs,
     settings: Settings,
@@ -109,6 +109,8 @@ pub struct App {
     /// Transient: the widgets the layout gains, such as a device's view an agent opened, each opened as a tab.
     opener: Opener,
     guard: Option<StartupGuard>,
+    /// Transient: a close of the main window that asks about the unsaved projects first (PLAT-8).
+    quitting: Option<quit::Quitting>,
     /// Transient: the socket agents connect to, open as long as the window.
     #[cfg(not(target_arch = "wasm32"))]
     agents: Option<sw_serve::McpHost>,
@@ -201,18 +203,10 @@ impl App {
                 ),
             ));
         }
-        for problem in layered.problems() {
-            shell.messages().push(Message::new(Tone::Warn, format!("Settings: {problem}")));
-        }
         let bursts_given = layered.settings().bursts.clone();
         let session_given = (layered.settings().session, machine_ram());
-        for problem in session.commands().use_bursts_presets(&bursts_given) {
-            shell.messages().push(Message::new(Tone::Warn, format!("Settings: {problem}")));
-        }
         let commands = session.commands().clone();
-        commands.use_session_settings(layered.settings().session);
-        commands.use_analysis_settings(layered.settings().analysis);
-        commands.use_agents_settings(layered.settings().agents());
+        start::give_settings(&commands, &layered, &shell);
         commands.set_widget_kinds(sw_panels::widget_kinds().map(|known| known.kind.to_owned()));
         #[cfg(not(target_arch = "wasm32"))]
         let picker = Some(Arc::new(sw_session_ui::Dialog) as Arc<dyn Picker>);
@@ -250,6 +244,7 @@ impl App {
             session,
             waiting,
             guard,
+            quitting: None,
             #[cfg(not(target_arch = "wasm32"))]
             agents: None,
             #[cfg(not(target_arch = "wasm32"))]
@@ -568,6 +563,7 @@ impl eframe::App for App {
         self.show_windows(&ctx, waits);
         self.lay_out_opened(&ctx);
         self.close_asked(&ctx);
+        self.ask_before_quit(&ctx);
         self.arrangements.answer(&self.main, &self.windows);
     }
 

@@ -113,6 +113,11 @@ impl ProjectWindow {
         &mut self.window.shell
     }
 
+    /// The keeping of the window's session, which asks before the app quits.
+    pub(crate) fn keeper_mut(&mut self) -> &mut sw_session_ui::Keeper {
+        &mut self.window.keeper
+    }
+
     /// Whether the window's session closed.
     pub(crate) fn ended(&self) -> bool {
         self.window.tabs.ended()
@@ -154,9 +159,10 @@ impl ProjectWindow {
             builder = builder.with_position(at.min).with_inner_size(at.size());
         }
         let window = &mut self.window;
-        let (asked, rect) = ctx.show_viewport_immediate(self.viewport, builder, |ui, _class| {
+        let (asked, rect) = ctx.show_viewport_immediate(self.viewport, builder, |ui, class| {
             let (out, mut asked) = window.frame(ui, layered, waits);
-            if out.closing {
+            // drawn inside the main window, it sees that window's close, which is the app's
+            if out.closing && class != egui::ViewportClass::EmbeddedWindow {
                 asked.push(Asked::Back);
             }
             (asked, ui.ctx().input(|input| input.viewport().outer_rect))
