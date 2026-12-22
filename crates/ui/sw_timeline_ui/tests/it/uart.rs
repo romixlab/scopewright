@@ -83,3 +83,26 @@ fn received_chunks_draw_as_spans_labelled_by_their_text() {
     assert!(lane.y_range().contains(head.center().y), "TL-320: its head says what the lane holds");
     h.snapshot_options("uart_rx_track", &sw_ui_testkit::snapshot_options());
 }
+
+#[test]
+fn the_corner_switch_steps_the_lane_heads_to_a_strip_and_back() {
+    let bench = Bench::new();
+    let tape = bench.record(&["uart[0].rx"]);
+    bench.send(tape, 1_000_000_000, |_| bench.device.uarts()[0].receive(Second::micro(1_000_000_u32), MEASURED));
+    let mut h = harness(bench.commands.clone());
+    settle(&mut h);
+    let (tracks, _) = bench.tracks(tape);
+    let start = |h: &egui_kittest::Harness<'_, crate::State>| h.state().panel.lane_rect(tracks[0]).expect("on screen").left();
+    let full = start(&h);
+    h.get_by_label("Lane heads: full").click();
+    settle(&mut h);
+    let names = start(&h);
+    h.get_by_label("Lane heads: names").click();
+    settle(&mut h);
+    let icons = start(&h);
+    h.get_by_label("Lane heads: icons").click();
+    settle(&mut h);
+    assert!(icons < names && names < full, "each step gives the lanes more room: {full}, {names}, {icons}");
+    assert_eq!(start(&h), full, "the third click brings the full heads back");
+    h.get_by_label("Lane heads: full");
+}
