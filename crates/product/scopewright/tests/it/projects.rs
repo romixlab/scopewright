@@ -85,7 +85,7 @@ fn closing_the_save_dialog_saves_nothing() {
 }
 
 /// A saved project at `root`/projects/`name`.wwt, and an untitled one a crash left: both with a comment.
-fn saved_and_untitled(root: &std::path::Path, name: &str) {
+pub(crate) fn saved_and_untitled(root: &std::path::Path, name: &str) {
     let saved = TestSession::on_files("roman", [3; 16], root.to_owned(), Limits::default()).expect("an untitled project");
     crate::recover::commented(&saved);
     let file = root.join("projects").join(format!("{name}.wwt"));

@@ -122,6 +122,8 @@ pub(crate) struct Session {
     pub(crate) feed: Feed,
     /// The long commands running in the background, those that ended last, and the results of its analyses.
     pub(crate) work: Work,
+    /// Whether the person gave its project a colour, over the default one.
+    pub(crate) coloured: AtomicBool,
     /// The session is a comparison of other projects (PLAT-32).
     pub(crate) compares: AtomicBool,
     /// A comparison attaches the session's project (PLAT-32).
@@ -201,6 +203,7 @@ impl Session {
             view: Mutex::new(view),
             presence: Mutex::default(),
             work: Work::default(),
+            coloured: AtomicBool::new(false),
             compares: AtomicBool::new(false),
             compared: AtomicBool::new(false),
             full_in: Mutex::new(None),
@@ -227,8 +230,9 @@ impl Session {
     }
 
     /// Names the session [UNTITLED](crate::UNTITLED) again, as no name was given: the untitled project that takes a
-    /// closed one's place keeps no name of the one before.
+    /// closed one's place keeps no name of the one before, and none of its colour counts as given.
     pub(crate) fn forget_name(&self) {
+        self.coloured.store(false, Ordering::Release);
         *locked(&self.name) = MaxLen::new(crate::UNTITLED.to_owned()).expect("the name is short");
         self.named.store(false, Ordering::Release);
     }
@@ -294,8 +298,12 @@ impl Session {
         locked(&self.project).as_ref().is_some_and(Project::read_only)
     }
 
-    /// Whether the session holds nothing to keep: an untitled project without tapes, comments and markers.
+    /// Whether the session holds nothing to keep: an untitled project without tapes, comments and markers, which the
+    /// person gave no name and no colour, and no comparison.
     pub(crate) fn pristine(&self) -> bool {
+        if self.named.load(Ordering::Acquire) || self.coloured.load(Ordering::Acquire) || self.compares() {
+            return false;
+        }
         let untitled = locked(&self.project).as_ref().is_none_or(Project::untitled_now);
         let tapes = self.tapes();
         untitled && tapes.list().is_empty() && !tapes.has_items() && !tapes.unstored()

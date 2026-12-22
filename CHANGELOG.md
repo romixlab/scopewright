@@ -6,6 +6,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ## [Unreleased]
 
+### Changed
+
+- Opening a project, also from Recent, or making a new one replaces an untitled project nobody touched (PLAT-73).
+
 ### Fixed
 
 - Closing a project closes its tables, histograms and other tiles instead of leaving them with an error (PLAT-73).

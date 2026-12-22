@@ -25,6 +25,7 @@ mod pages;
 mod project_layout;
 mod projects;
 pub(crate) mod recover;
+mod replaced;
 mod settings;
 mod settled;
 #[cfg(windows)]

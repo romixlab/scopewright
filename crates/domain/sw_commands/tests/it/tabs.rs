@@ -19,6 +19,7 @@ async fn a_tab_keeps_an_empty_session_open_until_it_closes() {
     let bench = Bench::new();
     let session = bench.served.session();
     let cx = Bench::person();
+    session.project().rename(&cx, name("bench A")).await.expect("a name keeps it beside a new one");
     session.tab(&cx, SESSION).await.expect("a tab on session 1");
     let b = session.new(&cx, name("bench B")).await.expect("room for one more");
     session.tab(&cx, b).await.expect("a tab on B");
@@ -50,4 +51,25 @@ async fn a_project_takes_the_place_of_the_empty_tab_it_was_opened_from() {
 
     let opened = session.open(&cx, at(&file)).await.expect("opened");
     assert_eq!(open(&bench).await, [opened], "the empty untitled tab made way, its tab with it");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_panel_that_asks_its_own_questions_keeps_no_empty_session_open() {
+    let bench = Bench::on_files();
+    let session = bench.served.session();
+    let cx = Bench::person();
+    let file = bench.root.path().join("kept.wwt");
+    session.project().save_as(&cx, at(&file)).await.expect("an empty project saves");
+    session.project().close(&cx).await.expect("nothing to save");
+    let [left] = open(&bench).await[..] else {
+        panic!("one session goes on")
+    };
+    session.tab(&cx, left).await.expect("a tab");
+    let asking = bench.commands.asking().expect("the person's");
+
+    let opened = session.open(&cx, at(&file)).await.expect("opened");
+    assert_eq!(open(&bench).await, [opened], "the empty untitled tab made way");
+    let caller = asking.caller();
+    let on = caller.session().current(&caller.cx()).await.expect("readable");
+    assert_eq!(on.id, opened, "the panel goes on in the project in front");
 }
