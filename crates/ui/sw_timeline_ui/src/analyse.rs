@@ -170,9 +170,14 @@ impl Analyses {
         }
     }
 
-    /// What the head of each result lane with siblings says: the settings that set it apart (TL-249).
-    pub(crate) fn heads(&self) -> Vec<sw_jobs::heads::Head> {
-        sw_jobs::heads::of(&self.known.lock().unwrap_or_else(PoisonError::into_inner))
+    /// What the heads of the result lanes hold: the settings that set a lane apart from its siblings (TL-249), the
+    /// channel switch of a spectrogram of a sound in `store` with several channels.
+    pub(crate) fn heads(&self, store: &Store) -> crate::head::Heads {
+        let known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
+        crate::head::Heads {
+            texts: sw_jobs::heads::of(&known),
+            channels: sw_jobs::heads::channel_switches(store, &known),
+        }
     }
 
     /// The tracks of the heat maps whose settings put the lowest bin on top (TL-266).

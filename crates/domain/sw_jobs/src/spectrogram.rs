@@ -58,8 +58,8 @@ pub const FFT_SIZES: [Count<Sample, u32>; 16] = [
     Count::new(4_194_304),
     Count::new(8_388_608),
 ];
-/// Most channels a spectrogram's Channel submenu lists.
-const CHANNELS_MAX: u32 = 64;
+/// Most channels a spectrogram's Channel submenu, and the switch in its lane's head, lists.
+pub const CHANNELS_MAX: u32 = 64;
 /// Significant digits of a frame's length in an FFT size's hover.
 const FRAME_DIGITS: u8 = 3;
 /// The overlaps a spectrogram's menu offers, in eighths of its FFT, with their names.
@@ -286,12 +286,14 @@ pub fn settings_entries(spectrogram: &SpectrogramInfo, running: bool, (rate, cha
         let id = format!("spectrogram.engine.{}", engine_key(engine));
         entries.push(choice(id, name.to_owned(), format!("{does}. {again}"), ("Engine", now.engine == engine)));
     }
-    let listed = channels.filter(|channels| *channels > 1).unwrap_or(0).min(CHANNELS_MAX);
-    let beyond = (listed > 0 && now.channel >= listed).then_some(now.channel);
-    for channel in (0..listed).chain(beyond) {
+    for channel in channels_listed(channels, now.channel) {
         let hover = format!("Reads channel {} of the sound alone. {again}", channel + 1);
-        let id = format!("spectrogram.channel.{channel}");
-        entries.push(choice(id, format!("Channel {}", channel + 1), hover, ("Channel", now.channel == channel)));
+        entries.push(choice(
+            channel_id(channel),
+            format!("Channel {}", channel + 1),
+            hover,
+            ("Channel", now.channel == channel),
+        ));
     }
     entries.push(Offer {
         id: REMOVE.to_owned(),
@@ -302,6 +304,18 @@ pub fn settings_entries(spectrogram: &SpectrogramInfo, running: bool, (rate, cha
         checked: None,
     });
     entries
+}
+
+/// The channels a spectrogram reading `now` of a sound of `channels` offers, from 0: none for a sound of one, at most
+/// [CHANNELS_MAX] and `now` past them.
+pub(crate) fn channels_listed(channels: Option<u32>, now: u32) -> impl Iterator<Item = u32> {
+    let listed = channels.filter(|channels| *channels > 1).unwrap_or(0).min(CHANNELS_MAX);
+    (0..listed).chain((listed > 0 && now >= listed).then_some(now))
+}
+
+/// The id of the entry that has a spectrogram read `channel` of its sound, from 0 ([changed]).
+pub(crate) fn channel_id(channel: u32) -> String {
+    format!("spectrogram.channel.{channel}")
 }
 
 /// How long a frame of `points` lasts at `rate`, and that rate: `85.3 ms at 48 kHz`; none at a rate of 0.
