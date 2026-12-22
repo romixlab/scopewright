@@ -1,14 +1,14 @@
 //! The Meter panel: current, VBUS and power as lanes, the totals, and how a value is averaged and marked.
 //!
 //! The pattern of every panel here: the data is [Meter], `draw` draws it and collects what the person asked for as
-//! [Ask]s, `MeterPanel::send` sends each to the dongle. The panel changes only when the dongle has answered.
+//! `Ask`s, `send` sends each to the dongle. The panel changes only when the dongle has answered.
 
 use egui::{Align, Layout, Ui, vec2};
 use exact_units::units::{Ampere as AmpereUnit, Volt as VoltUnit};
 use exact_units::{Prefix, Unit as _};
 use portwright_api::{MeterDeadband, MeterError};
-use sw_panels::{Api, DevicePanel, Failed, Place, RolePanel};
-use sw_portwright::meter::{Meter, WINDOW_SECS};
+use sw_panels::{DevicePanel, DeviceView, Failed};
+use sw_portwright::meter::{Meter, WINDOWS};
 use sw_portwright::words;
 use ve_device::{Kind, Lane, LimitBar, Number, PanelButton, Section, State, Value, block, row, row_with, sign};
 use ww_si::{Ampere, Second, Volt};
@@ -18,7 +18,7 @@ sw_panels::role_panel! {
     title: "Meter",
     about: "Voltage, current and power of the plug, and the totals since the last reset.",
     traits: [("portwright_api", "PowerMeter")],
-    open: |api, place| Box::new(MeterPanel::new(api, place)),
+    view: MeterView,
 }
 
 /// The requests of the panel, by the names their controls ask after.
@@ -48,61 +48,46 @@ enum Ask {
     Deadband(MeterDeadband),
 }
 
-/// The Meter panel of one dongle.
-struct MeterPanel {
-    device: DevicePanel<Meter>,
-}
+/// The Meter panel; nothing is typed in it, so it keeps nothing.
+#[derive(Default)]
+struct MeterView;
 
-impl MeterPanel {
-    fn new(api: Api, place: Place) -> Self {
-        Self { device: DevicePanel::new(api, place) }
+impl DeviceView for MeterView {
+    type Model = Meter;
+    type Ask = Ask;
+
+    fn draw(&mut self, ui: &mut Ui, device: &DevicePanel<Meter>) -> Vec<Ask> {
+        let mut asks = Vec::new();
+        device.card("Meter").show(ui, |ui| {
+            block(ui, |ui| lanes(ui, device));
+            totals(ui, device, &mut asks);
+            window(ui, device, &mut asks);
+            deadband(ui, device, &mut asks);
+        });
+        asks
     }
 
-    /// Sends `ask` to the dongle.
-    fn send(&mut self, ask: Ask) {
+    fn send(device: &mut DevicePanel<Meter>, ask: Ask) {
         match ask {
-            Ask::Reset => self.device.send(RESET, |device| async move {
+            Ask::Reset => device.send(RESET, |device| async move {
                 device.call::<_, ()>("meter.reset_totals", &()).await?;
                 Ok("The totals start at zero.".to_owned())
             }),
-            Ask::Window(window) => self.device.send(WINDOW, |device| async move {
+            Ask::Window(window) => device.send(WINDOW, |device| async move {
                 device.write::<_, MeterError>("meter.window", &window).await.map_err(words::told)?;
                 Ok::<_, Failed>(format!("One value is averaged over {}.", Number::secs(Some(window.to_f64()))))
             }),
-            Ask::Deadband(deadband) => self.device.send(DEADBAND, |device| async move {
+            Ask::Deadband(deadband) => device.send(DEADBAND, |device| async move {
                 device.write::<_, MeterError>("meter.deadband", &deadband).await.map_err(words::told)?;
                 Ok::<_, Failed>("The timeline marks moves larger than that.".to_owned())
             }),
         }
     }
-}
 
-impl RolePanel for MeterPanel {
-    fn ui(&mut self, ui: &mut Ui) {
-        self.device.poll(ui.ctx());
-        for ask in draw(ui, &self.device) {
-            self.send(ask);
-        }
-        sw_panels::outcome(ui, self.device.last());
-    }
-
-    fn stats(&self) -> Vec<(String, String)> {
-        let reading = self.device.model().reading.as_ref();
-        let amps = Number::amps(reading.map(|reading| reading.current.to_f64()));
+    fn stats(meter: &Meter) -> Vec<(String, String)> {
+        let amps = Number::amps(meter.reading.as_ref().map(|reading| reading.current.to_f64()));
         vec![("current".to_owned(), amps.to_string())]
     }
-}
-
-/// Draws the panel and gives back what was asked for.
-fn draw(ui: &mut Ui, device: &DevicePanel<Meter>) -> Vec<Ask> {
-    let mut asks = Vec::new();
-    device.card("Meter").show(ui, |ui| {
-        block(ui, |ui| lanes(ui, device));
-        totals(ui, device, &mut asks);
-        window(ui, device, &mut asks);
-        deadband(ui, device, &mut asks);
-    });
-    asks
 }
 
 /// Current, VBUS in and power, each its value and its last seconds.
@@ -187,8 +172,8 @@ fn milli_hours(value: Option<f64>, unit: &str) -> Number {
 
 /// `time` as hours, minutes and seconds: `00:12:11`.
 fn clock(time: Second) -> String {
-    let secs = time.to_f64() as u64;
-    format!("{:02}:{:02}:{:02}", secs / 3_600, secs / 60 % 60, secs % 60)
+    let whole = time.to_f64() as u64;
+    format!("{:02}:{:02}:{:02}", whole / 3_600, whole / 60 % 60, whole % 60)
 }
 
 /// Over how long one value is averaged.
@@ -198,10 +183,11 @@ fn window(ui: &mut Ui, device: &DevicePanel<Meter>, asks: &mut Vec<Ask>) {
     Section::new(sign::CYCLE, "Averaging window").show(ui, |ui| {
         row(ui, "one value", |ui| {
             let state = known(device, WINDOW);
-            let bar = LimitBar::new("Averaging window", about, Kind::Level, WINDOW_SECS).limit(secs);
+            let [shortest, longest] = [WINDOWS.start(), WINDOWS.end()].map(|window| Second::from(*window).to_f64());
+            let bar = LimitBar::new("Averaging window", about, Kind::Level, shortest..=longest).limit(secs);
             let asked = bar.written(|secs| Number::secs(Some(secs))).width(BAR).state(state.clone()).show(ui);
             ui.add(Value::new("Averaging window", about, Number::secs(secs)).state(state));
-            asks.extend(asked.wanted.map(|secs| Ask::Window(Second::base(secs as f32))));
+            asks.extend(asked.wanted.map(|wanted| Ask::Window(Second::base(wanted as f32))));
         });
     });
 }
@@ -228,8 +214,10 @@ fn deadband(ui: &mut Ui, device: &DevicePanel<Meter>, asks: &mut Vec<Ask>) {
         let wanted_amps = moved(ui, "current", Kind::Current, (DEADBAND_TOPS.1, current), amps);
         // the two are one property: the one not moved is sent as it is
         let Some(known) = deadband else { return };
-        asks.extend(wanted_volts.map(|volts| Ask::Deadband(MeterDeadband { voltage: Volt::base(volts as f32), current: known.current })));
-        asks.extend(wanted_amps.map(|amps| Ask::Deadband(MeterDeadband { voltage: known.voltage, current: Ampere::base(amps as f32) })));
+        asks.extend(wanted_volts.map(|wanted| Ask::Deadband(MeterDeadband { voltage: Volt::base(wanted as f32), current: known.current })));
+        asks.extend(
+            wanted_amps.map(|wanted| Ask::Deadband(MeterDeadband { voltage: known.voltage, current: Ampere::base(wanted as f32) })),
+        );
     });
 }
 

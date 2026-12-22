@@ -64,9 +64,11 @@ pub fn views_of<'a>(krate: &'a str, name: &'a str) -> impl Iterator<Item = &'sta
 }
 
 /// The dedicated views of the traits of crate `krate`: those a device whose API comes from that crate may have,
-/// before its API is read.
-pub fn views_of_crate(krate: &str) -> impl Iterator<Item = &'static WidgetKind> + '_ {
-    widget_kinds().filter(move |known| known.traits.iter().any(|t| t.krate == krate))
+/// before its API is read. By title: the order they are linked in says nothing.
+pub fn views_of_crate(krate: &str) -> impl Iterator<Item = &'static WidgetKind> + use<> {
+    let mut views: Vec<_> = widget_kinds().filter(|known| known.traits.iter().any(|t| t.krate == krate)).collect();
+    views.sort_by_key(|view| view.title());
+    views.into_iter()
 }
 
 impl WidgetKind {

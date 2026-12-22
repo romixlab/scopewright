@@ -158,7 +158,7 @@ impl Trigger for Changes {
 }
 
 /// The time on the window's clock: egui's input time since the app started, the start when it is not a time.
-fn window_time(ctx: &Context) -> Millis<u64> {
+pub(crate) fn window_time(ctx: &Context) -> Millis<u64> {
     let time = Duration::try_from_secs_f64(ctx.input(|i| i.time)).unwrap_or_default();
     Millis::new(u64::try_from(time.as_millis()).unwrap_or(u64::MAX))
 }

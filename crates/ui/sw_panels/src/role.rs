@@ -54,7 +54,7 @@ inventory::collect!(RolePanelKind);
 ///     title: "Meter",
 ///     about: "Voltage, current and power of the plug, and the totals since the last reset.",
 ///     traits: [("portwright_api", "PowerMeter")],
-///     open: |api, place| Box::new(MeterPanel::new(api, place)),
+///     view: MeterView,
 /// }
 /// ```
 #[macro_export]
@@ -64,7 +64,7 @@ macro_rules! role_panel {
         title: $title:expr,
         about: $about:expr,
         traits: [$(($krate:expr, $name:expr)),* $(,)?],
-        open: $open:expr $(,)?
+        view: $view:ty $(,)?
     ) => {
         $crate::inventory::submit!($crate::WidgetKind {
             kind: $kind,
@@ -72,7 +72,12 @@ macro_rules! role_panel {
             traits: &[$($crate::TraitName { krate: $krate, name: $name }),*],
             spawn: |source| Box::new($crate::RoleWidget::new($kind, source)),
         });
-        $crate::inventory::submit!($crate::RolePanelKind { kind: $kind, title: $title, about: $about, open: $open });
+        $crate::inventory::submit!($crate::RolePanelKind {
+            kind: $kind,
+            title: $title,
+            about: $about,
+            open: |api, place| Box::new($crate::ViewPanel::<$view>::new(api, place)),
+        });
     };
 }
 

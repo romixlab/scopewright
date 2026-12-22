@@ -4,7 +4,7 @@ use egui::vec2;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
 use portwright_api::{Ampere, MeterReading, Volt};
-use sw_ui_testkit::{Bench, Opened, shows, snapshot_options, until};
+use sw_panel_testkit::{Bench, Opened, shows, snapshot_options, until};
 use ww_si::Millis;
 
 fn open(bench: &Bench) -> Harness<'static, Opened> {

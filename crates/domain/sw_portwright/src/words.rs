@@ -127,7 +127,6 @@ pub fn held(cause: &Cause) -> String {
 }
 
 /// The refusal `number` that this version of the app has no words for.
-// spirit-level: allow(exact-units-plain-number) the variant's number on the wire, shown as it is
 fn newer(number: u32) -> String {
     format!("The dongle's firmware is newer than this app: refusal {number}")
 }

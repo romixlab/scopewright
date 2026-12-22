@@ -22,6 +22,7 @@ mod panel;
 mod role;
 mod started;
 mod take_layout;
+mod view;
 
 use egui_wgpu::RenderState;
 use std::future::Future;
@@ -40,6 +41,7 @@ pub use panel::{failed_read, following, outcome, show};
 pub use role::{Place, RolePanel, RolePanelKind, RoleWidget};
 pub use started::{STARTED_MAX, Started};
 pub use take_layout::{NEW_TRACKS, ONE_TRACK, SAME_TRACKS, TRACK_EACH, TRACKS, take_layout, take_layout_summary};
+pub use view::{DeviceView, ViewPanel};
 
 /// For [role_panel!].
 #[doc(hidden)]

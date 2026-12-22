@@ -1,14 +1,15 @@
 //! The part every panel of a role's device shares: it finds the device, keeps the panel's [Model] up to date, sends
 //! the panel's requests and says how each of them stands.
 //!
-//! A frame of a panel: [DevicePanel::poll], then draw [DevicePanel::model] into a [DevicePanel::card], collect what
-//! the person asked for, and [DevicePanel::send] each. The model changes only when the device has answered.
+//! A frame of a panel, as [ViewPanel](crate::ViewPanel) does it: [DevicePanel::poll], then draw [DevicePanel::model]
+//! into a [DevicePanel::card], collect what the person asked for, and [DevicePanel::send] each. The model changes only
+//! when the device has answered.
 
+use crate::changes::window_time;
 use crate::{Api, Changes, Failed, Place, following, run, spawn};
 use egui::Context;
 use std::collections::BTreeMap;
 use std::future::Future;
-use std::time::Duration;
 use sw_api::sw_session_api::ChangeKind;
 use sw_tree::live::{self, Change, Link, Live, Model};
 use sw_tree::typed::Device;
@@ -22,7 +23,7 @@ use ww_si::{Count, Millis};
 const CHANGES_PER_FRAME_MAX: Count<Item, u32> = Count::new(1_024);
 
 /// How long after the device was lost it is looked for again, when the session tells of no change before.
-const LOOK_AGAIN: Duration = Duration::from_secs(1);
+const LOOK_AGAIN: Millis<u32> = Millis::new(1_000);
 
 /// What a call of the panel answers.
 enum Told {
@@ -68,8 +69,8 @@ impl<M: Model> DevicePanel<M> {
 
     /// Takes what the device and the session sent since the last frame. First in each frame; it never blocks.
     pub fn poll(&mut self, ctx: &Context) {
-        let (api, role) = (&self.api, &self.place.role);
-        for told in self.feed.poll(ctx, || reach(api, role.clone())) {
+        let (api, place) = (&self.api, &self.place);
+        for told in self.feed.poll(ctx, || reach(api, place.clone())) {
             match told {
                 Ok(Told::Reached(device)) => self.reached(device, ctx),
                 Ok(Told::Answered(request, result, changes)) => {
@@ -125,7 +126,7 @@ impl<M: Model> DevicePanel<M> {
             ctx.request_repaint();
         } else if follow.ended().is_some() {
             self.follow = None;
-            self.feed.read_within(ctx, LOOK_AGAIN);
+            self.feed.read_within(ctx, LOOK_AGAIN.into());
         }
         if changes.contains(&Change::Resumed) {
             self.read_due = Some(window_time(ctx));
@@ -264,18 +265,12 @@ impl<M: Model> DevicePanel<M> {
     }
 }
 
-/// The device of `role`, looked for through the gate of `api`.
-fn reach(api: &Api, role: String) -> Promise<Told, Failed> {
+/// The device at `place`, looked for through the gate of `api`.
+fn reach(api: &Api, place: Place) -> Promise<Told, Failed> {
     run(api, Spec::read("device.reach"), move |caller| {
-        let role = role.clone();
-        async move { Ok(Told::Reached(Device::reach(caller, role).await?)) }
+        let Place { role, path } = place.clone();
+        async move { Ok(Told::Reached(Device::reach(caller, role).await?.map(|device| device.at(path)))) }
     })
-}
-
-/// The time on the window's clock, the start when it is not a time.
-fn window_time(ctx: &Context) -> Millis<u64> {
-    let time = Duration::try_from_secs_f64(ctx.input(|i| i.time)).unwrap_or_default();
-    Millis::new(u64::try_from(time.as_millis()).unwrap_or(u64::MAX))
 }
 
 fn widened(time: Millis<u32>) -> Millis<u64> {

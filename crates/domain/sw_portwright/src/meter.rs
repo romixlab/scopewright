@@ -6,12 +6,13 @@ use std::collections::VecDeque;
 use sw_tree::live::{Model, Plan};
 use sw_tree::typed::{Device, Value};
 use wire_weaver::call::Error;
-use ww_si::{Ampere, Millis, Second, Volt, Watt};
+use ww_si::units::Sample;
+use ww_si::{Ampere, Count, Micros, Millis, Second, Volt, Watt};
 
 /// How far back [Trace] reaches.
-pub const TRACE_SECS: f64 = 8.0;
+pub const TRACE: Millis<u32> = Millis::new(8_000);
 /// The samples of a lane: one per 50 ms, the shortest time between two readings.
-pub const TRACE_SAMPLES: usize = 160;
+pub const TRACE_SAMPLES: Count<Sample, u16> = Count::new(160);
 /// Most readings kept: a dongle that sends more often than it was asked to loses the oldest.
 const READINGS_MAX: usize = 1_024;
 /// The shortest and the longest time between two readings.
@@ -28,7 +29,7 @@ pub struct Meter {
     pub window: Option<Second>,
     /// How far a value moves before it is marked on the timeline.
     pub deadband: Option<MeterDeadband>,
-    /// The readings of the last [TRACE_SECS].
+    /// The readings of the last [TRACE].
     pub trace: Trace,
 }
 
@@ -63,6 +64,11 @@ impl Meter {
     }
 }
 
+/// [TRACE] on the scale of the readings' times.
+fn trace() -> Second {
+    Second::from(TRACE)
+}
+
 /// VBUS in times the current of `reading`.
 fn power(reading: &MeterReading) -> Watt {
     Watt::base((reading.vbus_in.to_f64() * reading.current.to_f64()) as f32)
@@ -76,7 +82,7 @@ struct Point {
     vbus_in: Volt,
 }
 
-/// The readings of the last [TRACE_SECS], by the device's clock.
+/// The readings of the last [TRACE], by the device's clock.
 #[derive(Debug, Clone, Default)]
 pub struct Trace {
     points: VecDeque<Point>,
@@ -92,7 +98,7 @@ impl Trace {
         }
         self.points.push_back(Point { at, current: reading.current, vbus_in: reading.vbus_in });
         // The point before the span stays: its value holds until the first one inside.
-        let from = at.to_f64() - TRACE_SECS;
+        let from = at.to_f64() - trace().to_f64();
         while self.points.len() > READINGS_MAX || self.points.get(1).is_some_and(|second| second.at.to_f64() <= from) {
             self.points.pop_front();
         }
@@ -117,24 +123,25 @@ impl Trace {
     /// first reading it is zero.
     fn sampled(&self, of: impl Fn(&Point) -> f64) -> Vec<f32> {
         let Some(last) = self.points.back() else { return Vec::new() };
-        let from = last.at.to_f64() - TRACE_SECS;
-        let step = TRACE_SECS / TRACE_SAMPLES as f64;
+        let from = last.at.to_f64() - trace().to_f64();
+        let samples = TRACE_SAMPLES.get();
+        let step = trace().to_f64() / f64::from(samples);
         let mut points = self.points.iter().peekable();
         let mut held = 0.0;
-        let sample = |k: usize| {
-            let until = from + step * (k + 1) as f64;
+        let sample = |k: u16| {
+            let until = from + step * f64::from(k + 1);
             // half a step more, so the last reading is in the last sample however the sum rounds
             while let Some(point) = points.next_if(|point| point.at.to_f64() <= until + step / 2.0) {
                 held = of(point);
             }
             held as f32
         };
-        (0..TRACE_SAMPLES).map(sample).collect()
+        (0..samples).map(sample).collect()
     }
 }
 
-/// The averaging windows the meter takes, in seconds.
-pub const WINDOW_SECS: RangeInclusive<f64> = 0.000_7..=0.014_9;
+/// The averaging windows the meter takes.
+pub const WINDOWS: RangeInclusive<Micros<u32>> = Micros::new(700)..=Micros::new(14_900);
 
 #[cfg(test)]
 mod tests {
@@ -156,8 +163,9 @@ mod tests {
         assert_eq!(meter.reading, Some(reading(0.2)));
         assert!((meter.power().expect("a power").to_f64() - 1.0).abs() < 1e-6);
         let trace = meter.trace.current();
-        assert_eq!(trace.len(), TRACE_SAMPLES);
-        assert_eq!((trace[0], trace[TRACE_SAMPLES - 2], trace[TRACE_SAMPLES - 1]), (0.0, 0.1, 0.2));
+        assert_eq!(trace.len(), usize::from(TRACE_SAMPLES.get()));
+        assert_eq!(trace[0], 0.0);
+        assert!(trace.ends_with(&[0.1, 0.2]));
     }
 
     #[test]
