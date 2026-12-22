@@ -4796,7 +4796,7 @@ dependencies = [
 [[package]]
 name = "portwright-core"
 version = "0.39.0"
-source = "git+https://github.com/vhrdtech/portwright#3b07ca1130cf9d270f4e15bcfbc28eb62390453d"
+source = "git+https://github.com/vhrdtech/portwright#840a39586dae135460993fac768faac85cd4c832"
 dependencies = [
  "anyhow",
  "cnt_core 0.5.1",
@@ -4849,7 +4849,7 @@ dependencies = [
 [[package]]
 name = "portwright_api"
 version = "0.13.1"
-source = "git+https://github.com/vhrdtech/portwright#3b07ca1130cf9d270f4e15bcfbc28eb62390453d"
+source = "git+https://github.com/vhrdtech/portwright#840a39586dae135460993fac768faac85cd4c832"
 dependencies = [
  "ww_adc",
  "ww_api",
@@ -4871,7 +4871,7 @@ dependencies = [
 [[package]]
 name = "portwright_api_update"
 version = "0.1.0"
-source = "git+https://github.com/vhrdtech/portwright#3b07ca1130cf9d270f4e15bcfbc28eb62390453d"
+source = "git+https://github.com/vhrdtech/portwright#840a39586dae135460993fac768faac85cd4c832"
 dependencies = [
  "ww_api",
  "ww_board_info",
@@ -4883,7 +4883,7 @@ dependencies = [
 [[package]]
 name = "portwright_board"
 version = "0.39.0"
-source = "git+https://github.com/vhrdtech/portwright#3b07ca1130cf9d270f4e15bcfbc28eb62390453d"
+source = "git+https://github.com/vhrdtech/portwright#840a39586dae135460993fac768faac85cd4c832"
 dependencies = [
  "portwright_api",
  "portwright_boot",
@@ -4896,7 +4896,7 @@ dependencies = [
 [[package]]
 name = "portwright_boot"
 version = "0.39.0"
-source = "git+https://github.com/vhrdtech/portwright#3b07ca1130cf9d270f4e15bcfbc28eb62390453d"
+source = "git+https://github.com/vhrdtech/portwright#840a39586dae135460993fac768faac85cd4c832"
 
 [[package]]
 name = "powerfmt"
