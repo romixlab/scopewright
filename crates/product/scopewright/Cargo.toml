@@ -151,6 +151,8 @@ sw_fake_device = { workspace = true }
 sw_capture = { workspace = true }
 sw_sound_testkit = { workspace = true }
 sw_ui_testkit = { workspace = true }
+# the tail of a project file the app closed as it quit (PLAT-8)
+ww_tape = { workspace = true, features = ["std"] }
 # a test pair of release keys for a build that carries them (PLAT-48)
 minisign = { workspace = true }
 wire_weaver = { workspace = true, features = ["std"] }

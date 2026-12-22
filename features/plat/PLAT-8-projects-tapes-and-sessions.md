@@ -9,6 +9,9 @@ code:
   - crates/domain/sw_commands/src/memory.rs
   - crates/domain/sw_commands/src/spilling.rs
   - crates/domain/sw_commands/src/saving.rs
+  - crates/domain/sw_commands/src/quitting.rs
+  - crates/domain/sw_commands/src/recovery.rs
+  - crates/product/scopewright/src/app/quit.rs
   - crates/domain/sw_commands/src/suggest.rs
   - crates/ui/sw_session_ui/src/keep
   - crates/product/scopewright/src/app.rs
@@ -46,6 +49,8 @@ code:
   - crates/domain/sw_session/src/compare.rs
   - crates/ui/sw_timeline_ui/src/compared.rs
 tests:
+  - crates/domain/sw_commands/tests/it/quitting.rs
+  - crates/product/scopewright/tests/it/quitting.rs
   - crates/product/scopewright/tests/it/tabs.rs
   - crates/product/scopewright/tests/it/opens_on_span.rs
   - crates/product/scopewright/tests/it/windows.rs
@@ -82,6 +87,12 @@ time or by a marker (`sw_session`).
   into it; of a project opened from disk it copies the project and goes on in the copy. A save runs as a job of the
   session on a task of its own: `session.jobs.list` shows its step, the session answers meanwhile, one save runs at a
   time and to its end, and a close waits for it (`sw_commands/src/saving.rs`).
+- Done: every way out of the window ends each open session once (`Commands::quit`, called by `App::on_exit`). A save
+  or a spill that runs goes to its end. The recording, the jobs and the runs end, and the file closes with its final
+  index. An untitled project with tapes or comments spills first. A session let go of without a quit closes its file
+  as it drops (`sw_commands/src/quitting.rs`, `scopewright/src/app/quit.rs`).
+- Done: the start's look into the untitled files closes them too and keeps their modified times
+  (`sw_commands/src/recovery.rs`).
 - Done: `session.project.suggest_path` names a free file in the projects folder after the first opened file, else the
   first role, and the date (`sw_commands/src/suggest.rs`).
 - Done: the bottom bar shows the session's size and whether it lies in RAM, in the untitled folder or saved; once

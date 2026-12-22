@@ -112,6 +112,10 @@ impl eframe::App for Settled {
         self.app.save(storage);
     }
 
+    fn on_exit(&mut self) {
+        self.app.on_exit();
+    }
+
     fn persist_egui_memory(&self) -> bool {
         self.app.persist_egui_memory()
     }

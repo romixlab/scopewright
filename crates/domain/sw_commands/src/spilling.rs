@@ -26,17 +26,17 @@ pub const TASK: &str = "sw-spill";
 /// What a spill answers.
 type Reply<T> = Result<T, CallError<SessionError>>;
 
-/// Whether a spill of a session runs, and the calls that wait for it to end.
+/// Whether a move of a session's store runs, a spill or a save, and the calls that wait for it to end.
 #[derive(Default)]
-pub(crate) struct Spilling {
+pub(crate) struct Moving {
     state: Mutex<State>,
 }
 
 #[derive(Default)]
 struct State {
     runs: bool,
-    /// The calls that wait for the spill to end: a save, the reads that spill first, the keeper,
-    /// `session.project.spill`.
+    /// The calls that wait for it to end. For a spill: a save, the reads that spill first, the keeper,
+    /// `session.project.spill`, a quit. For a save: a quit.
     waiters: Vec<Waker>,
 }
 
@@ -44,13 +44,13 @@ struct State {
 /// keeper and of `session.project.spill`.
 const WAITERS_MAX: usize = 2 * JOBS_MAX;
 
-impl Spilling {
-    /// Claims the spill; false while another one runs.
+impl Moving {
+    /// Claims the move; false while another one runs.
     fn claim(&self) -> bool {
         !core::mem::replace(&mut locked(&self.state).runs, true)
     }
 
-    /// Ends the spill claimed, and wakes the calls that wait for it.
+    /// Ends the move claimed, and wakes the calls that wait for it.
     fn release(&self) {
         let waiters = {
             let mut state = locked(&self.state);
@@ -60,7 +60,7 @@ impl Spilling {
         waiters.into_iter().for_each(Waker::wake);
     }
 
-    /// Ready once no spill runs.
+    /// Ready once none runs.
     ///
     /// # Errors
     ///
@@ -84,18 +84,22 @@ impl Spilling {
     }
 }
 
-/// The spill of a session claimed, released when dropped.
-struct Claim(Arc<Session>);
+/// A move of a session's store claimed, released when dropped.
+pub(crate) struct Claim {
+    session: Arc<Session>,
+    of: fn(&Session) -> &Moving,
+}
 
 impl Claim {
-    fn new(session: &Arc<Session>) -> Option<Self> {
-        session.spilling.claim().then(|| Self(Arc::clone(session)))
+    /// The move `of` `session` claimed; `None` while one runs.
+    pub(crate) fn new(session: &Arc<Session>, of: fn(&Session) -> &Moving) -> Option<Self> {
+        of(session).claim().then(|| Self { session: Arc::clone(session), of })
     }
 }
 
 impl Drop for Claim {
     fn drop(&mut self) {
-        self.0.spilling.release();
+        (self.of)(&self.session).release();
     }
 }
 
@@ -117,14 +121,14 @@ struct Move {
 /// Unavailable without a disk; [SessionError::Io](sw_session_api::SessionError::Io) when the file cannot be made
 /// or written, the data left in RAM.
 pub(crate) async fn spill(session: &Arc<Session>, why: SpillWhy) -> Reply<bool> {
-    let Some(claim) = Claim::new(session) else {
+    let Some(claim) = Claim::new(session, |session| &session.spilling) else {
         session.spilling.ended().await?;
         return Ok(false);
     };
     let Some(to) = begun(session, why)? else { return Ok(false) };
     let (answer, answered) = futures_channel::oneshot::channel();
     let work = Box::pin(async move {
-        let spilled = copied(&claim.0, to);
+        let spilled = copied(&claim.session, to);
         drop(claim);
         // A caller gone meanwhile finds the spill in the session's storage.
         answer.send(spilled).ok();

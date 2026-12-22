@@ -81,9 +81,9 @@ fn scanned(path: &Path, keep: Secs<u64>) -> Option<Recoverable> {
     if age >= keep {
         return removed("left past session.untitled_keep_days", path);
     }
-    match opened(path) {
-        Ok(tapes) if tapes.list().is_empty() && !tapes.has_items() => removed("without tapes or user items", path),
-        Ok(_) => Some(Recoverable {
+    match holds_something(path) {
+        Ok(false) => removed("without tapes or user items", path),
+        Ok(true) => Some(Recoverable {
             path: path.to_path_buf(),
             bytes: Bytes::new(project_file::bytes(path)),
             age,
@@ -115,13 +115,44 @@ enum Unopened {
     NoProject,
 }
 
-/// The scratch project at `path`, its tapes as stored there.
+/// Whether the scratch project at `path` has tapes or user items stored. It is opened to write, which finds one another
+/// process holds and mends one a crash left, and closed again with the modified times it had, which [age_of] reads.
 #[cfg(not(target_arch = "wasm32"))]
-fn opened(path: &Path) -> Result<Tapes, Unopened> {
+fn holds_something(path: &Path) -> Result<bool, Unopened> {
+    let before = written(path);
     let clock = SessionClock::new([0; 16], Tick(0));
     let captures = Captures::open(path, memory::app_session([0; 16]), clock)
         .map_err(|error| if error.locked() { Unopened::Held } else { Unopened::NoProject })?;
-    Tapes::stored(captures, [0; 16]).map_err(|_error| Unopened::NoProject)
+    let tapes = Tapes::stored(captures.clone(), [0; 16]);
+    crate::quitting::close(&captures);
+    if let Some(before) = before
+        && let Err(error) = written_at_most(path, before)
+    {
+        marks::project_failed("dated", &error);
+    }
+    let tapes = tapes.map_err(|_error| Unopened::NoProject)?;
+    Ok(!tapes.list().is_empty() || tapes.has_items())
+}
+
+/// Sets the modified time of each file under `path` written after `when` to `when`.
+#[cfg(not(target_arch = "wasm32"))]
+fn written_at_most(path: &Path, when: SystemTime) -> std::io::Result<()> {
+    if !path.is_dir() {
+        return file_written_at_most(path, when);
+    }
+    for entry in std::fs::read_dir(path)? {
+        written_at_most(&entry?.path(), when)?;
+    }
+    Ok(())
+}
+
+/// Sets the modified time of the file at `path` to `when`, if it is later.
+#[cfg(not(target_arch = "wasm32"))]
+fn file_written_at_most(path: &Path, when: SystemTime) -> std::io::Result<()> {
+    if std::fs::metadata(path)?.modified()? <= when {
+        return Ok(());
+    }
+    std::fs::File::options().append(true).open(path)?.set_modified(when)
 }
 
 /// How long ago the project at `path` was last written; now for one with no file.

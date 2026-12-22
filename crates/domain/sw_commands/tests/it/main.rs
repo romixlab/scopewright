@@ -28,6 +28,7 @@ mod memory;
 mod moves;
 mod onto;
 mod project;
+mod quitting;
 mod rate;
 mod read_only;
 mod reads;

@@ -50,6 +50,7 @@ mod onto;
 mod opening;
 mod process;
 mod project;
+mod quitting;
 mod read;
 mod read_only;
 #[cfg(not(target_arch = "wasm32"))]
@@ -402,6 +403,13 @@ impl Commands {
     /// Whether a capture of any open session records, such as for the app to ask before a restart (PLAT-48).
     pub fn any_records(&self) -> bool {
         self.process.records()
+    }
+
+    /// Ends every open session as the process quits, once (PLAT-8): its recording and runs end, the jobs that write to
+    /// its store are asked to stop, and its file closes with its final index. An untitled project with something in it
+    /// spills to the untitled folder first. Waits for a save or a spill that runs. What fails is logged.
+    pub fn quit(&self) {
+        quitting::quit(&self.process);
     }
 
     /// Whether the shown session records: the timeline follows its time while it does. Takes no lock of the session.

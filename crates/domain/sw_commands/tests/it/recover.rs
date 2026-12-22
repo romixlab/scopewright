@@ -96,12 +96,15 @@ async fn an_old_or_empty_spilled_session_is_not_offered_back() {
         cycle(&bench).await;
         bench.served.session().project().spill(&cx).await.expect("spilled");
         let [spilled] = scratch(&bench).try_into().expect("one scratch file");
-        let old = std::time::SystemTime::now() - std::time::Duration::from_secs(2_419_200);
-        let file = std::fs::File::options().write(true).open(&spilled).expect("opened");
-        file.set_modified(old).expect("the mtime moves");
         let Bench { root, .. } = bench;
-        root
+        (root, spilled)
     };
+    // once the app is gone, as its quit writes the file
+    let (root, spilled) = root;
+    let old = std::time::SystemTime::now() - std::time::Duration::from_secs(2_419_200);
+    let file = std::fs::File::options().write(true).open(&spilled).expect("opened");
+    file.set_modified(old).expect("the mtime moves");
+    drop(file);
 
     let bench = Bench::on_files_again(root, RECORD, WALL_ZERO, Limits::default());
     let cx = Bench::person();

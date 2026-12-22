@@ -24,6 +24,7 @@ mod opens_on_span;
 mod pages;
 mod project_layout;
 mod projects;
+mod quitting;
 pub(crate) mod recover;
 mod replaced;
 mod settings;
