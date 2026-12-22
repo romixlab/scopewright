@@ -94,12 +94,12 @@ sw_regmap = { layer = "foundation", no_std = true, wasm = true, desc = "Register
 # --- domain: devices (DEV)
 sw_devices = { layer = "domain", wasm = true, desc = "Devices found through the WireWeaver hub and directly: the list, labels, identity, firmware and board info, connection state, moves", deps = ["sw_api", "sw_settings"] }
 sw_tree = { layer = "domain", wasm = true, desc = "A device's interface tree from introspection: call any method, read and write any property, watch any stream", deps = ["sw_api"] }
-sw_dfu = { layer = "domain", wasm = true, desc = "Firmware update over a device's own update interface, with the image checked before anything is written", deps = ["sw_devices"] }
+sw_dfu = { layer = "domain", wasm = true, desc = "Firmware update over a device's own update interface, with the image checked before anything is written", deps = ["sw_tree"] }
 sw_clock = { layer = "domain", wasm = true, desc = "Device time mapped onto the host clock, so tracks of several devices align", deps = [] }
 
 # --- domain: capture and decoding (TL, DEC)
 sw_capture = { layer = "domain", wasm = true, desc = "A capture: the eventfull run, its tracks, and the writers that turn device streams and observed properties into items", deps = ["sw_items", "sw_clock", "sw_devices"] }
-sw_decode = { layer = "domain", wasm = true, desc = "The decoder host: the registry of decoders, attaching one to tracks, running it in the app, in a worker process or on another machine", deps = ["sw_decode_api", "sw_items", "sw_capture", "sw_link"] }
+sw_decode = { layer = "domain", wasm = true, desc = "The decoder host: the registry of decoders, attaching one to tracks, running it in the app, in a worker process or on another machine", deps = ["sw_decode_api", "sw_items", "sw_capture", "sw_describe", "sw_link"] }
 
 # --- domain: sessions, actors and commands (PLAT, AI)
 sw_session = { layer = "domain", wasm = true, desc = "Projects, tapes and sessions: the sources of a session, the shared view, the Who track, the saved project file", deps = ["sw_api_types", "sw_session_api", "sw_view_api", "sw_items", "sw_capture", "sw_describe", "sw_devices", "sw_decode", "sw_layouts"] }
@@ -115,11 +115,11 @@ sw_link = { layer = "domain", wasm = true, desc = "Connections between Scopewrig
 # --- domain: one crate per standard interface (UART, I2C, GPIO, ADC) and per device
 sw_uart = { layer = "domain", wasm = true, desc = "UART ports: line settings, send, received bytes as chunks on a track", deps = ["sw_devices", "sw_capture", "sw_describe", "sw_items"] }
 sw_i2c = { layer = "domain", wasm = true, desc = "I2C buses: read, write and write-read transactions, saved command lists, transactions on a track", deps = ["sw_describe", "sw_items", "sw_library_api"] }
-sw_gpio = { layer = "domain", wasm = true, desc = "GPIO banks: mode, level, pull and speed per pin, edges on a track", deps = ["sw_devices", "sw_capture", "sw_items"] }
-sw_adc = { layer = "domain", wasm = true, desc = "Analog-to-digital converter channels as series tracks", deps = ["sw_devices", "sw_capture", "sw_items"] }
+sw_gpio = { layer = "domain", wasm = true, desc = "GPIO banks: mode, level, pull and speed per pin, edges on a track", deps = ["sw_tree", "sw_describe"] }
+sw_adc = { layer = "domain", wasm = true, desc = "Analog-to-digital converter channels as series tracks", deps = ["sw_tree", "sw_devices", "sw_capture"] }
 sw_audio_in = { layer = "domain", wasm = true, desc = "A sound card's input as the audio input panel sees it: its card and readings over the API, what the panel asks of it, its phase", deps = ["sw_api", "sw_tree"] }
-sw_log = { layer = "domain", wasm = true, desc = "Device logs as a text track, defmt frames decoded with the firmware's table", deps = ["sw_devices", "sw_capture", "sw_items"] }
-sw_portwright = { layer = "domain", wasm = true, desc = "Portwright's own functions: power switches and power cycle, the meter, plug, SBU and hub state, button and switch events, USB Power Delivery offers", deps = ["sw_devices", "sw_capture", "sw_items"] }
+sw_log = { layer = "domain", wasm = true, desc = "Device logs as a text track, defmt frames decoded with the firmware's table", deps = ["sw_tree", "sw_describe"] }
+sw_portwright = { layer = "domain", wasm = true, desc = "Portwright's own functions: power switches and power cycle, the meter, plug, SBU and hub state, button and switch events, USB Power Delivery offers", deps = ["sw_tree", "sw_describe"] }
 
 # --- domain: later areas (CAN, FILE, NET)
 sw_can = { layer = "domain", wasm = true, desc = "CAN buses: frames on a track, send, periodic messages", deps = ["sw_devices", "sw_capture", "sw_describe", "sw_items"] }
@@ -134,20 +134,20 @@ sw_decode_bq769x2 = { layer = "decoders", no_std = true, wasm = true, desc = "Te
 sw_decode_dbc = { layer = "decoders", no_std = true, wasm = true, desc = "CAN signals decoded from frames with a DBC file", deps = ["sw_decode_api", "sw_items"] }
 
 # --- ui
-sw_panels = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "What every panel shares: the session's commands and the wgpu render state, handed to each widget through its context", deps = ["sw_api", "sw_commands"] }
+sw_panels = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "What every panel shares: the session's commands and the wgpu render state, handed to each widget through its context", deps = ["sw_api", "sw_commands", "sw_tree"] }
 sw_session_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The Sources tree, the record controls and the session tabs", deps = ["sw_session", "sw_api", "sw_panels", "sw_settings"] }
 sw_inspector_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The inspector of the selection and the item table, driven by the shared view", deps = ["sw_capture", "sw_api"] }
 sw_actors_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The Agents panel: connected agents, their commands, pending approvals, grants and the stop button", deps = ["sw_actors", "sw_api", "sw_panels"] }
 sw_devices_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The device list with identify, the info panel, the settings editor and firmware update", deps = ["sw_devices", "sw_dfu", "sw_api", "sw_panels", "sw_tree"] }
 sw_tree_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The generic device view: the interface tree with calls, property editors and stream watchers", deps = ["sw_tree", "sw_api", "sw_panels"] }
 sw_timeline_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The timeline panel: tracks of every source on one time axis, and an events track's table and histogram", deps = ["sw_capture", "sw_describe", "sw_capture_api", "sw_api", "sw_api_types", "sw_commands", "sw_demo", "sw_devices", "sw_devices_api", "sw_jobs", "sw_layouts", "sw_panels", "sw_actors", "sw_fake_device", "sw_i2c", "sw_mcp", "sw_paths", "sw_settings", "sw_sound", "sw_sound_testkit", "sw_uart"] }
-sw_decode_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "Decoders attached to tracks, their parameters, and decoded items as tables", deps = ["sw_decode", "sw_capture", "sw_api"] }
+sw_decode_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "Decoders attached to tracks, their parameters, and decoded items as tables", deps = ["sw_decode", "sw_capture", "sw_panels", "sw_api"] }
 sw_regmap_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The register and bit-field editor over a register map", deps = ["sw_regmap"] }
 sw_uart_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The UART terminal: received text with escape codes, send, line settings", deps = ["sw_uart", "sw_api", "sw_tree", "sw_panels"] }
 sw_i2c_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The I2C commander: transactions to send, saved per device, with the register editor", deps = ["sw_i2c", "sw_regmap_ui", "sw_api", "sw_tree", "sw_panels"] }
-sw_gpio_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The GPIO pin table: mode, level, pull and speed per pin, read and set", deps = ["sw_gpio", "sw_api"] }
-sw_log_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The device log view: lines with level and source, filters, jump to the timeline", deps = ["sw_log", "sw_api"] }
-sw_portwright_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "Portwright's panels: power switches, the meter, plug state, USB Power Delivery offers", deps = ["sw_portwright", "sw_api"] }
+sw_gpio_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The GPIO pin table: mode, level, pull and speed per pin, read and set", deps = ["sw_gpio", "sw_panels", "sw_tree", "sw_api"] }
+sw_log_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The device log view: lines with level and source, filters, jump to the timeline", deps = ["sw_log", "sw_panels", "sw_tree", "sw_api"] }
+sw_portwright_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "Portwright's panels: power switches, the meter, plug state, USB Power Delivery offers", deps = ["sw_portwright", "sw_panels", "sw_tree", "sw_api"] }
 sw_audio_in_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The audio input panel: a sound card's input, probe, recording settings, live readings and notices", deps = ["sw_api", "sw_panels", "sw_audio_in"] }
 
 # --- ui: later areas
@@ -170,13 +170,14 @@ sw_hub_testkit = { layer = "tests", desc = "A real WireWeaver hub in a directory
 sw_hub_testkit_api = { layer = "tests", desc = "The API of the test hub's device: wire_weaver generates its server only outside the crate that declares it", deps = [] }
 sw_mock_portwright = { layer = "tests", desc = "Portwright's own mock in the test's process, mounted as a device, with what the mock does not serve fed by the test", deps = ["sw_tree"] }
 sw_sound_testkit = { layer = "tests", desc = "Short sound clips written as WAV files, for the tests of the code that opens and plays sound files", deps = [] }
-sw_ui_testkit = { layer = "tests", tiers = ["ui", "egui"], desc = "The headless UI harness: a window with the app's theme, fixed build info, image snapshots", deps = ["sw_fake_device", "sw_commands"] }
+sw_ui_testkit = { layer = "tests", tiers = ["ui", "egui"], desc = "The headless UI harness: a window with the app's theme, fixed build info, image snapshots", deps = ["sw_fake_device", "sw_mock_portwright", "sw_commands", "sw_actors", "sw_api"] }
 
 # Sibling repos by git, no pin (Cargo.lock fixes the commit); role: the lowest layer that may use the crate
 [external]
 ve_app = { git = "https://github.com/vhrdtech/vhrd_egui", role = "product" }
 ve_basics = { git = "https://github.com/vhrdtech/vhrd_egui", role = "ui" }
 ve_dash = { git = "https://github.com/vhrdtech/vhrd_egui", role = "ui" }
+ve_device = { git = "https://github.com/vhrdtech/vhrd_egui", role = "ui" }
 ve_launch = { git = "https://github.com/vhrdtech/vhrd_egui", role = "product" }
 ve_release = { git = "https://github.com/vhrdtech/vhrd_egui", role = "product" }
 ve_native = { git = "https://github.com/vhrdtech/vhrd_egui", role = "product" }
@@ -228,6 +229,13 @@ ww_local_socket = { git = "https://github.com/vhrdtech/wire_weaver", role = "fac
 tests_common = { git = "https://github.com/vhrdtech/wire_weaver", role = "tests" }
 ww_indication = { git = "https://github.com/vhrdtech/ww_stdlib", role = "domain" }
 ww_firmware_info = { git = "https://github.com/vhrdtech/ww_stdlib", role = "domain" }
+ww_gpio = { git = "https://github.com/vhrdtech/ww_stdlib", role = "domain" }
+ww_adc = { git = "https://github.com/vhrdtech/ww_stdlib", role = "domain" }
+ww_log = { git = "https://github.com/vhrdtech/ww_stdlib", role = "domain" }
+ww_dfu = { git = "https://github.com/vhrdtech/ww_stdlib", role = "domain" }
+ww_counters = { git = "https://github.com/vhrdtech/ww_stdlib", role = "domain" }
+ww_board_info = { git = "https://github.com/vhrdtech/ww_stdlib", role = "domain" }
+ww_user_info = { git = "https://github.com/vhrdtech/ww_stdlib", role = "domain" }
 ww_i2c = { git = "https://github.com/vhrdtech/ww_stdlib", role = "contracts" }
 ww_uart = { git = "https://github.com/vhrdtech/ww_stdlib", role = "domain" }
 ww_can_bus = { git = "https://github.com/vhrdtech/ww_stdlib", role = "domain" }

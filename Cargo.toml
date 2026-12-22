@@ -59,6 +59,8 @@ im_promise = { git = "https://github.com/romixlab/im_promise", default-features 
 # tool panels branch (CHR-37) until it lands
 ve_app = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 ve_basics = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
+# the controls of a device panel: switches, values, limits, lanes, board pictures
+ve_device = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 ve_dash = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 # the launcher of an installed release (CHR-50): plain std, so it starts fast every time the app does
 ve_launch = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
@@ -139,6 +141,14 @@ ww_hub = { git = "https://github.com/vhrdtech/wire_weaver", default-features = f
 tests_common = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
 ww_indication = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = false }
 ww_firmware_info = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = false }
+# the interfaces a Portwright serves
+ww_adc = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = false }
+ww_board_info = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = false }
+ww_counters = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = false }
+ww_dfu = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = false }
+ww_gpio = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = false }
+ww_log = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = false }
+ww_user_info = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = false }
 ww_i2c = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = false }
 # The terminal grid of the UART terminal: escape codes, cursor, scrollback (git until 0.26.1, the first release that builds for wasm32)
 alacritty_terminal = { git = "https://github.com/alacritty/alacritty", default-features = false }
