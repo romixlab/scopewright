@@ -12,7 +12,7 @@ publish = false
 [dependencies]
 sw_tree = { workspace = true }
 futures-lite = { workspace = true }
-portwright-core = { workspace = true, features = ["mock"] }
+portwright_mock = { workspace = true }
 tokio = { workspace = true, features = ["rt", "sync", "time"] }
 wire_weaver = { workspace = true, features = ["std"] }
 wire_weaver_client = { workspace = true, features = ["in_process"] }

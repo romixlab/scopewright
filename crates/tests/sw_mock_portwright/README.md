@@ -1,6 +1,6 @@
 # sw_mock_portwright
 
-Portwright's own mock (`portwright-core`, feature `mock`) in the test's process, mounted as a device.
+Portwright's own mock (`portwright_mock`) in the test's process, mounted as a device.
 
 Layer `tests`. `MockPortwright::start` runs the mock and a connection to it on threads of their own, so a test needs
 no tokio runtime. `MockPortwright::api` is what `FakeHub::plug` and `Commands::mount` take: the real API of

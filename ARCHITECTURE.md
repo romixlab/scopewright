@@ -122,7 +122,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_decode`](crates/domain/sw_decode) | domain | The decoder host: the registry of decoders, attaching one to tracks, running it in the app, in a worker process or on another machine |
 | [`sw_demo`](crates/domain/sw_demo) | domain | The start page's demo loop: scenes whose signals draw the word SCOPEWRIGHT, written into a store of its own |
 | [`sw_devices`](crates/domain/sw_devices) | domain | Devices found through the WireWeaver hub and directly: the list, labels, identity, firmware and board info, connection state, moves |
-| [`sw_dfu`](crates/domain/sw_dfu) | domain | Firmware update over a device's own update interface, with the image checked before anything is written |
+| [`sw_dfu`](crates/domain/sw_dfu) | domain | Firmware update: what a device says of its firmware, the steps of an update and what each left behind |
 | [`sw_gpio`](crates/domain/sw_gpio) | domain | GPIO banks: mode, level, pull and speed per pin, edges on a track |
 | [`sw_i2c`](crates/domain/sw_i2c) | domain | I2C buses: read, write and write-read transactions, saved command lists, transactions on a track |
 | [`sw_import_csv`](crates/domain/sw_import_csv) | domain | Captures from CSV files: column mapping with a preview, rows written as items |
@@ -169,6 +169,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_hub_testkit`](crates/tests/sw_hub_testkit) | tests | A real WireWeaver hub in a directory of its own with one device behind it, for the tests of the code that reaches the hub |
 | [`sw_hub_testkit_api`](crates/tests/sw_hub_testkit_api) | tests | The API of the test hub's device: wire_weaver generates its server only outside the crate that declares it |
 | [`sw_mock_portwright`](crates/tests/sw_mock_portwright) | tests | Portwright's own mock in the test's process, mounted as a device, with what the mock does not serve fed by the test |
+| [`sw_panel_testkit`](crates/tests/sw_panel_testkit) | tests | Portwright's mock in a session and a panel opened on it by its kind, for the tests of the device panels |
 | [`sw_sound_testkit`](crates/tests/sw_sound_testkit) | tests | Short sound clips written as WAV files, for the tests of the code that opens and plays sound files |
 | [`sw_ui_testkit`](crates/tests/sw_ui_testkit) | tests | The headless UI harness: a window with the app's theme, fixed build info, image snapshots |
 <!-- /spirit-level:crates -->

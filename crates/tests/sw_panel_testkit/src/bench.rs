@@ -84,20 +84,26 @@ impl Bench {
     /// When no linked crate submits the kind.
     #[must_use]
     pub fn open(&self, kind: &str, path: &str, size: Vec2) -> Harness<'static, Opened> {
-        let (runtime, manual) = Runtime::manual(Wake::None, PromiseSettings::default());
         let source = WidgetSourceOwned::Device(SourceRefOwned {
             role: RoleOwned(MaxLen::new(ROLE.to_owned()).expect("a short role")),
             path: MaxLen::new(path.to_owned()).expect("a short path"),
         });
+        // spirit-level: allow(C0005) a test harness fails its test by panicking, and a kind nobody submits is a mistake of the test
         let known = sw_panels::widget_kind(kind).unwrap_or_else(|| panic!("no linked crate submits the kind {kind}"));
-        let mut widget = (known.spawn)(Some(&source));
+        self.show((known.spawn)(Some(&source)), size)
+    }
+
+    /// The panel `widget`, which belongs to no device, in a window of `size`.
+    #[must_use]
+    pub fn show(&self, mut widget: Box<dyn Widget>, size: Vec2) -> Harness<'static, Opened> {
+        let (runtime, manual) = Runtime::manual(Wake::None, PromiseSettings::default());
         let cx = sw_panels::context(self.commands.clone(), runtime, (egui::Context::default(), None));
         widget.init(&cx);
         let draw = |opened: &mut Opened, ui: &mut egui::Ui| {
             ve_theme::setup(ui.ctx());
             opened.widget.ui(ui, &opened.cx, Id::new("panel"));
         };
-        crate::settled(size, manual, draw, Opened { widget, cx })
+        sw_ui_testkit::settled(size, manual, draw, Opened { widget, cx })
     }
 }
 

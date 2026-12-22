@@ -1,7 +1,7 @@
 //! Portwright's own mock in the test's process, mounted as a device, with what the mock does not serve fed by the
 //! test.
 //!
-//! [MockPortwright] runs the mock of `portwright-core` and a connection to it on a thread of its own, so a test needs no
+//! [MockPortwright] runs `portwright_mock` and a connection to it on a thread of its own, so a test needs no
 //! tokio runtime. [MockPortwright::api] is a [MountBackend], as a hub's connection to a dongle is. The README lists
 //! what the mock does not serve: [MockPortwright::feed] and [MockPortwright::answer] stand in for that.
 
@@ -10,7 +10,7 @@ mod fed;
 use core::fmt;
 use fed::Fed;
 use futures_lite::StreamExt as _;
-use portwright_core::mock::{MockDevice, MockState};
+use portwright_mock::{MockDevice, MockState};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, mpsc};
 use sw_tree::Path;
@@ -28,8 +28,8 @@ use ww_si::units::Item;
 use ww_si::{Count, Millis, Second};
 
 pub use fed::FED_MAX;
-pub use portwright_core::mock;
-pub use portwright_core::mock::scene::Scene;
+pub use portwright_mock as mock;
+pub use portwright_mock::scene::Scene;
 
 /// How long a request or a change of the mock's state takes on the device's clock: the shortest time Portwright grants
 /// between two changes of an observed property, so each change goes out at once.
