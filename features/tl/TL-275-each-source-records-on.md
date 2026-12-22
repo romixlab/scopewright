@@ -7,6 +7,7 @@ code:
   - crates/domain/sw_session/src/record.rs
   - crates/domain/sw_commands/src/record.rs
   - crates/domain/sw_session_host/src/recorders.rs
+  - crates/ui/sw_session_ui/src/lib.rs
   - crates/ui/sw_session_ui/src/tree.rs
   - crates/domain/sw_audio_in/src/act.rs
 tests:
@@ -23,4 +24,6 @@ tests:
 - Done: while a recording runs, a tick in the Sources tree starts its source and an untick stops it; a device's tick
   does so for all its sources, and Stop ends every source (`sw_session_ui/src/tree.rs`). The audio input panel's
   Stop stops its card alone (`sw_audio_in/src/act.rs`).
+- Done: once a recording stops, what it recorded stays picked, wherever it was started or stopped, so Record is ready
+  for the next one (`SourcesPanel::poll` in `sw_session_ui/src/lib.rs`).
 - Tests: `sw_commands/tests/it/record.rs`, `sw_session_ui/tests/it/record.rs`, `sw_session_host/src/recorders.rs`.

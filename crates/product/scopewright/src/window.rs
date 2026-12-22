@@ -159,6 +159,7 @@ impl Window {
         self.keeper.poll(ctx, self.shell.jobs());
         self.files.poll(ctx, self.shell.jobs());
         self.projects.poll(ctx);
+        self.sources.poll(ctx);
         if let Some(why) = self.inputs.as_mut().and_then(|inputs| inputs.poll(ctx)) {
             self.warn(why);
         }
