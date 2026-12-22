@@ -14,11 +14,14 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- A spectrogram reads any series of numbers, unsigned and 64-bit integers included (TL-315, eventfull AX-36).
 - Spectrograms show every level by default, not 90 dB below their top (TL-304).
 - Opening a project, also from Recent, or making a new one replaces an untitled project nobody touched (PLAT-73).
 
 ### Fixed
 
+- A spectrogram of a live recording shows its lane at once and keeps up with the newest sample (TL-315).
+- A spectrogram that does not start or fails marks its lane with the reason (TL-315).
 - A spectrogram keeps its picture steady while a file plays (eventfull TL-299).
 - Closing a project closes its tables, histograms and other tiles instead of leaving them with an error (PLAT-73).
 - A tile whose project is not open says so (PLAT-73).

@@ -2,7 +2,7 @@
 id: TL-10
 title: Spectrogram lane
 status: done
-summary: Spectrogram lane of a sound track, from eventfull's spectrogram producer, as a heat-map lane under it.
+summary: Spectrogram lane of a sound or any numeric series, from eventfull's spectrogram producer, as a heat-map lane under it.
 code:
   - crates/domain/sw_sound/src/spectrogram.rs
   - crates/domain/sw_jobs/src/spectrogram.rs

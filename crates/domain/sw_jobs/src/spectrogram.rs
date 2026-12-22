@@ -179,7 +179,7 @@ pub(crate) fn part<H: Host>(
         let threads = THREADS.as_ref().map_err(threads_refused)?.clone();
         let begun = Spectrogram::begin(captures, input, settings, (window.range, threads));
         let spectrogram = begun.map_err(|error| refused(&error))?;
-        let track = spectrogram.output();
+        let track = spectrogram.track();
         Ok((Computing { spectrogram, steps: 0 }, track))
     })
 }

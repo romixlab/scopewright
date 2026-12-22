@@ -60,7 +60,7 @@ impl Sound {
 
     /// The spectrogram's grid track, once it is begun: the heat-map lane under the sound.
     pub(crate) fn spectrogram(&self) -> Option<TrackId> {
-        Some(self.spectrogram.as_ref()?.output())
+        Some(self.spectrogram.as_ref()?.track())
     }
 
     /// Writes the sound up to `into` the scene; once it is whole, the spectrogram's time steps of the part due.

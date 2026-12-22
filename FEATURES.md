@@ -161,7 +161,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 📋 [TL-7 Reads of a closed tape](features/tl/TL-7-reads-of-a-closed.md): A tape's run closes at a save or an open, and its device tracks then leave `capture.tracks`, the lanes and the reads.
 - 🐛 [TL-8 Hub recording test times out under load](features/tl/TL-8-hub-recording-test-times.md): `ww_hub.rs`'s stamped-item test failed once with `a tape: DeadlineExceeded(Timeout)` while four crates' tests ran at once.
 - ✅ [TL-9 Batched streams recorded](features/tl/TL-9-batched-streams-recorded.md): Batched streams are recorded entry by entry, on wire_weaver's by-path reading of batches.
-- ✅ [TL-10 Spectrogram lane](features/tl/TL-10-spectrogram-lane.md): Spectrogram lane of a sound track, from eventfull's spectrogram producer, as a heat-map lane under it.
+- ✅ [TL-10 Spectrogram lane](features/tl/TL-10-spectrogram-lane.md): Spectrogram lane of a sound or any numeric series, from eventfull's spectrogram producer, as a heat-map lane under it.
 - ✅ [TL-11 Comment threads](features/tl/TL-11-comment-threads.md): Comments are threads on any number of targets, with replies, resolve and reopen, shown in the commentary lane under the ruler.
 - 📋 [TL-12 Comments on drawn shapes](features/tl/TL-12-comments-on-drawn-shapes.md): A comment on a shape drawn on the timeline keeps its outline (eventfull's drawings).
 - ✅ [TL-13 Spectrograms across a reopen](features/tl/TL-13-spectrograms-across-a-reopen.md): A saved project lists its spectrograms again, so their lanes keep their settings and Remove.
@@ -222,6 +222,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [TL-301 Live level bars](features/tl/TL-301-live-level-bars.md): The audio input panel's level bars follow the signal at the screen's frame rate while the card records.
 - 📋 [TL-303 Spectrum command](features/tl/TL-303-spectrum-command.md): An agent asks for the spectrum of a span of a sound track and gets its peaks, as the Spectrum view shows them.
 - ✅ [TL-304 Spectrogram levels setting](features/tl/TL-304-spectrogram-levels-setting.md): A setting picks the levels spectrograms show unless a lane's menu sets its own; all by default.
+- ✅ [TL-315 A live recording's spectrogram keeps up](features/tl/TL-315-live-spectrogram.md): A spectrogram begun during a recording shows its lane at once and follows the newest sample, for any series.
 
 ## Decoding (`DEC`)
 
