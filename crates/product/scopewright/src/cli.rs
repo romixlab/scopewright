@@ -348,6 +348,7 @@ mod tests {
             "updates.manifest_timeout",
             "updates.stall_timeout",
             "start.demo_loop",
+            "timeline.spectrogram_levels",
         ];
         let sections = [
             "mcp",
@@ -364,6 +365,7 @@ mod tests {
             "analysis.operator",
             "updates",
             "start",
+            "timeline",
         ];
         assert_eq!(shown, [&sections[..], &keys].concat());
         let set: Vec<String> = super::set_keys().iter().map(|c| c.get_value().to_string_lossy().into_owned()).collect();

@@ -41,8 +41,10 @@ mod described;
 mod drawn;
 mod folds;
 mod glide;
+mod head;
 mod hints;
 mod histogram;
+mod levels;
 mod linked;
 mod notes;
 mod onto;
@@ -69,6 +71,7 @@ use eventfull_timeline::theme;
 use eventfull_view::comments::CommentView;
 use eventfull_view::series::ValueAxis;
 use eventfull_view::{PlayClock, Window};
+use head::Heads;
 use play::Playback;
 #[cfg(target_arch = "wasm32")]
 use play_web as play;
@@ -80,7 +83,6 @@ use sw_api_types::ww_si::{Micros, Millis};
 use sw_capture::eventfull_store::{Store, StoreError};
 use sw_capture::{Tick, TickSpan};
 use sw_commands::Commands;
-use sw_jobs::heads::Head;
 use sw_panels::Api;
 use ve_widget::context::Context;
 use ve_widget::ve_frame::Status;
@@ -91,6 +93,7 @@ pub use demo::{allow_demo, demo_plays_over, end_demo};
 pub use described::decoders;
 pub use glide::{glide_to_runs, glide_to_session};
 pub use hints::{DEMO_TITLE, EMPTY_TITLE, Start, shown_span, take_start, time_at};
+pub use levels::give_levels;
 pub use onto::{Onto, Zone, onto_at};
 pub use puck::{Puck, give_puck, given_puck};
 pub use sw_demo::NAME as DEMO_NAME;
@@ -377,10 +380,11 @@ impl TimelinePanel {
         (Some(analyses.actions(Arc::clone(commands.captures().store()))), Some(spans))
     }
 
-    /// What the head of each result lane with siblings says (TL-249).
+    /// What the heads of the session's result lanes hold.
     #[cfg(not(target_arch = "wasm32"))]
-    fn heads(&self) -> Vec<Head> {
-        self.analyses.as_ref().map(analyse::Analyses::heads).unwrap_or_default()
+    fn heads(&self, commands: &Commands) -> Heads {
+        let analyses = self.analyses.as_ref();
+        analyses.map(|analyses| analyses.heads(commands.captures().store())).unwrap_or_default()
     }
 
     /// The tracks of the heat maps whose lowest bin draws on top (TL-266).
@@ -395,10 +399,10 @@ impl TimelinePanel {
         Vec::new()
     }
 
-    /// The web build analyses nothing: no head has siblings to tell apart.
+    /// The web build analyses nothing: its heads hold nothing.
     #[cfg(target_arch = "wasm32")]
-    fn heads(&self) -> Vec<Head> {
-        Vec::new()
+    fn heads(&self, _commands: &Commands) -> Heads {
+        Heads::default()
     }
 
     /// The web build puts no entries in a lane's menu or the selection's: it opens no sound file to analyse.
@@ -483,7 +487,7 @@ impl Widget for TimelinePanel {
             self.error = Some(error);
             return;
         }
-        let heads = self.heads();
+        let heads = self.heads(&commands);
         let falling = self.falling();
         let now = self.now(&commands);
         let Some(drawn) = &mut self.drawn else { return };

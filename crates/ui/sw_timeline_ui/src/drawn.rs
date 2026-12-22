@@ -2,6 +2,7 @@
 //! with the session from frame to frame.
 
 use crate::comments::Sending;
+use crate::head::Heads;
 use crate::play::Playback;
 use crate::{compared, described, folds, glide, hints, linked, notes, transport};
 use eventfull_gpu::GpuLanes;
@@ -20,7 +21,6 @@ use sw_capture::Captures;
 use sw_capture::eventfull_store::LaneTrack;
 use sw_capture::{Tick, TickSpan};
 use sw_commands::Commands;
-use sw_jobs::heads::Head;
 use ve_theme::Tokens;
 use ve_widget::context::Context;
 
@@ -134,15 +134,16 @@ impl Drawn {
 
     /// Draws a frame of the session at `now`; the entry chosen in a lane's menu and the choice on an unsaved lane's
     /// band, if one was, and where the lanes are on screen. `commands` resolves a comparison's lane heads and source
-    /// badges to their project's colour (TRK-22); `heads` says what sets a result lane apart from its siblings
-    /// (TL-249).
+    /// badges to their project's colour (TRK-22); `heads` is what the lanes' heads hold besides. A channel picked on a
+    /// head answers as its entry in the lane's menu.
     pub(crate) fn show(
         &mut self,
         ui: &mut egui::Ui,
         (now, playback): (Now, &mut Playback),
-        (commands, heads): (&Commands, &[Head]),
+        (commands, heads): (&Commands, &Heads),
     ) -> Result<(Chosen, egui::Rect), String> {
         self.timeline.set_project_colours(Some(project_colours(ui, commands)));
+        self.timeline.set_levels_default(crate::levels::given(ui.ctx()));
         #[cfg(not(target_arch = "wasm32"))]
         self.drive(ui.ctx(), playback)?;
         self.follow(now, playback)?;
@@ -163,9 +164,10 @@ impl Drawn {
         };
         let rect = ui.available_rect_before_wrap();
         let lanes = self.lanes.as_mut().map(|l| l as &mut dyn eventfull_timeline::surface::SurfaceProvider);
+        let mut switched = None;
         let mut named = |track: LaneTrack, ui: &mut egui::Ui| {
-            if let Some(head) = heads.iter().find(|head| head.track == track.track) {
-                ui.label(&head.text).on_hover_text(&head.hover);
+            if let Some(chosen) = heads.show(track, ui) {
+                switched = Some(chosen);
             }
         };
         let named = (!heads.is_empty()).then_some(&mut named as &mut dyn HeadExtras);
@@ -177,7 +179,7 @@ impl Drawn {
         self.lanes_area = hints::lanes_rect(&theme, rect, (&self.layout, &frame), self.timeline.own_bar());
         hints::publish_pointer(ui.ctx(), &self.view, self.lanes_area, self.layout.arrangement.orientation);
         let spanned = response.selection_action.and_then(|id| Some((id, self.view.selection().range()?)));
-        Ok(((response.lane_action, response.unsaved, spanned), self.lanes_area))
+        Ok(((response.lane_action.or(switched), response.unsaved, spanned), self.lanes_area))
     }
 
     /// The run the session at `now` shows. An empty session has none: the overview strip draws no window box over it.

@@ -193,16 +193,7 @@ impl Source {
         let reader = chain(&held, track);
         let (inputs, period) = channels_of(reader, track)?;
         let (timeline, _) = reader.series_timeline(track)?;
-        let (mut ranges, mut read) = (Vec::new(), None::<TickSpan>);
-        for stretch in timeline.stretches() {
-            let (from, to) = within(stretch, period, Some(own));
-            if from >= to {
-                continue;
-            }
-            let part = span_of(&timeline, (stretch, period), from..to, own).ok_or(SoundError::Span)?;
-            read = Some(read.map_or(part, |read| around(read, part)));
-            ranges.push(from..to);
-        }
+        let (ranges, read) = read_in(&timeline, period, own).ok_or(SoundError::Span)?;
         let Some(span) = read else { return Ok(None) };
         let span = moved(span, place.shift).ok_or(SoundError::Span)?;
         Ok(Some(Self { held, track, inputs, ranges, span }))
@@ -249,6 +240,22 @@ fn channels_of(reader: &ChainReader<ProjectPieces>, track: TrackId) -> Result<(V
         inputs.push(SeriesInput::of(reader, track, channel)?);
     }
     Ok((inputs, period))
+}
+
+/// The samples of `timeline`, one each `period`, that lie in `own`, each range unbroken, and the span they cover, if
+/// there are any; `None` for a span past the clock's ticks.
+fn read_in(timeline: &SeriesTimeline, period: Ratio64, own: TickSpan) -> Option<(Vec<Range<u64>>, Option<TickSpan>)> {
+    let (mut ranges, mut read) = (Vec::new(), None::<TickSpan>);
+    for stretch in timeline.stretches() {
+        let (from, to) = within(stretch, period, Some(own));
+        if from >= to {
+            continue;
+        }
+        let part = span_of(timeline, (stretch, period), from..to, own)?;
+        read = Some(read.map_or(part, |read| around(read, part)));
+        ranges.push(from..to);
+    }
+    Some((ranges, read))
 }
 
 /// Where the samples `read` of `stretch`, one each `period`, stand within `own`: from the stretch's first tick to the

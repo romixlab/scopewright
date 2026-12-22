@@ -10,7 +10,7 @@ use sw_api::sw_api_types::{TrackRef, WidgetSourceOwned};
 use sw_api::sw_layouts_api::Layouts as _;
 use sw_api::sw_session_api::{
     Analyses as _, AnalysesByKind, BurstsSettings, FIELD_PATH_MAX, FieldFilterOwned, FilePathOwned, JobId, JobStateOwned, Jobs as _,
-    PROJECT_PATH_MAX, RateSettingsOwned, ResultLane, Session as _, Tapes as _,
+    PROJECT_PATH_MAX, RateSettingsOwned, ResultLane, Session as _, SpectrogramSettings, Tapes as _,
 };
 use sw_sound_testkit::Clip;
 use wire_weaver::CallContext;
@@ -37,8 +37,8 @@ pub(crate) fn ended(session: &Session, job: JobId) -> JobStateOwned {
     panic!("job {job:?} still runs");
 }
 
-/// The bursts of three clicks at half of full scale, opened from a sound file in `dir` and found.
-pub(crate) fn bursts(session: &Session, dir: &std::path::Path) -> TrackRef {
+/// The track of three clicks at half of full scale, opened from a sound file in `dir`.
+fn clicks(session: &Session, dir: &std::path::Path) -> TrackRef {
     let api = session.served().session();
     let cx = CallContext::local();
     let file = dir.join("crackle.wav");
@@ -50,10 +50,31 @@ pub(crate) fn bursts(session: &Session, dir: &std::path::Path) -> TrackRef {
     let run = opened.run;
     let described = session.commands().captures().store().described(run).expect("described");
     let def = described.tracks.values().next().expect("a sound track");
-    let input = TrackRef {
+    TrackRef {
         run,
         track: sw_capture::eventfull_store::describe::track_def_id(def),
-    };
+    }
+}
+
+/// The spectrogram of [clicks], computed.
+pub(crate) fn spectrogram(session: &Session, dir: &std::path::Path) {
+    let input = clicks(session, dir);
+    let start = SpectrogramSettings::DEFAULT.into();
+    let job = block_on(
+        session
+            .served()
+            .session()
+            .analyses()
+            .start(&CallContext::local(), input, Some(ResultLane(0)), start),
+    );
+    assert_eq!(ended(session, job.expect("begun")), JobStateOwned::Done);
+}
+
+/// The bursts of [clicks], found.
+pub(crate) fn bursts(session: &Session, dir: &std::path::Path) -> TrackRef {
+    let input = clicks(session, dir);
+    let api = session.served().session();
+    let cx = CallContext::local();
     let job = block_on(api.analyses().start(&cx, input, Some(ResultLane(0)), BurstsSettings::DEFAULT.into())).expect("begun");
     assert_eq!(ended(session, job), JobStateOwned::Done);
     AnalysesByKind::of(block_on(api.analyses().list(&cx)).expect("the bursts").into_inner())

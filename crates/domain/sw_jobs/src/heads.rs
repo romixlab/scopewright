@@ -24,6 +24,41 @@ pub struct Head {
     pub hover: String,
 }
 
+/// The channel switch of a spectrogram lane's head (TL-284): the channel it reads and those it may read instead.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChannelSwitch {
+    /// The output track whose lane's head it is on.
+    pub track: TrackId,
+    /// The channel read, from 0.
+    pub now: u32,
+    /// Every channel offered, from 0, with the id of the lane menu's entry that picks it.
+    pub offered: Vec<(u32, String)>,
+}
+
+/// The channel switches of the spectrogram lanes in `known` whose series in `store` has several channels.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn channel_switches(store: &sw_capture::eventfull_store::Store, known: &Known) -> Vec<ChannelSwitch> {
+    use crate::spectrogram::{channel_id, channels_listed};
+    use sw_producers::series::Series;
+    let mut switches: Vec<ChannelSwitch> = Vec::new();
+    for found in &known.spectrograms {
+        let track = found.output.track;
+        // a lane over several runs has a result per run, on one track
+        if switches.iter().any(|switch| switch.track == track) {
+            continue;
+        }
+        let now = found.settings.channel;
+        let input = Series::of(store, (found.input.run, found.input.track));
+        let offered: Vec<_> = channels_listed(input.map(|input| input.channels.get()), now)
+            .map(|channel| (channel, channel_id(channel)))
+            .collect();
+        if !offered.is_empty() {
+            switches.push(ChannelSwitch { track, now, offered });
+        }
+    }
+    switches
+}
+
 /// A result lane of one kind: its input, its number, its output track, whether it covers a span alone, and its span
 /// and settings in words, in the kind's order.
 struct Lane {

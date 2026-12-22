@@ -13,6 +13,7 @@ mod mcp;
 mod projects;
 mod session;
 mod start;
+mod timeline;
 mod updates;
 
 pub use agents::AgentsSettings;
@@ -23,6 +24,7 @@ pub use mcp::{McpSettings, ReplySize};
 pub use projects::{ProjectsSettings, SimilarOpens};
 pub use session::{Bytes, MACHINE_BYTES_UNKNOWN, MemoryFull, MemoryMax, SessionSettings, SpillBytes, SpillIdle};
 pub use start::StartSettings;
+pub use timeline::{SpectrogramLevels, TimelineSettings};
 pub use updates::{UpdatesChannel, UpdatesMode, UpdatesSettings};
 
 use schemars::JsonSchema;
@@ -57,6 +59,8 @@ pub struct Settings {
     pub updates: UpdatesSettings,
     /// What the start page shows while the session has no track (PLAT-56).
     pub start: StartSettings,
+    /// How the timeline draws its lanes where a lane sets nothing of its own (TL-304).
+    pub timeline: TimelineSettings,
 }
 
 impl Settings {
@@ -135,6 +139,7 @@ mod tests {
             "updates.manifest_timeout",
             "updates.stall_timeout",
             "start.demo_loop",
+            "timeline.spectrogram_levels",
         ];
         assert_eq!(names, expected);
         for key in &keys {
