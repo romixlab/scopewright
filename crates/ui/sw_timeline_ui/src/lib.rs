@@ -50,6 +50,7 @@ mod notes;
 mod onto;
 #[cfg(not(target_arch = "wasm32"))]
 mod operators;
+mod place;
 #[cfg(not(target_arch = "wasm32"))]
 mod play;
 #[cfg(target_arch = "wasm32")]
@@ -95,7 +96,7 @@ pub use glide::{glide_to_runs, glide_to_session};
 pub use hints::{DEMO_TITLE, EMPTY_TITLE, Start, shown_span, take_start, time_at};
 pub use levels::give_levels;
 pub use onto::{Onto, Zone, onto_at};
-pub use puck::{Puck, give_puck, given_puck};
+pub use puck::{Puck, forget_puck, give_puck, given_puck};
 pub use sw_demo::NAME as DEMO_NAME;
 
 /// Whether `widget` is the timeline panel.
@@ -127,6 +128,9 @@ const NOT_DRAWN: &str = "The timeline could not draw";
 /// The timeline panel: every track of the session's store, following the session's time while it records.
 #[derive(Default, Serialize, Deserialize)]
 pub struct TimelinePanel {
+    /// Where it stands in each project it showed: its window, playhead and lane scroll.
+    #[serde(default)]
+    places: place::Places,
     /// Transient: the session, taken from the context in [Widget::init].
     #[serde(skip)]
     commands: Option<Commands>,
@@ -351,7 +355,10 @@ impl TimelinePanel {
             let none = holds_none(commands.captures().store()).map_err(|e| e.to_string());
             self.empty = none == Ok(true);
             let menus = self.menus(commands);
-            self.drawn = Some(none.and_then(|_| Drawn::new(commands, (ctx, cx), (menus, &self.sending), self.seen.clock()))?);
+            self.drawn = Some(none.and_then(|_| {
+                let named = (self.seen.clock(), self.seen.id());
+                Drawn::new(commands, (ctx, cx), (menus, &self.sending), named, &self.places)
+            })?);
         }
         Ok(())
     }
@@ -481,7 +488,7 @@ impl Widget for TimelinePanel {
             ui.ctx().request_repaint();
             return;
         }
-        let key = self.seen.draw(ui.ctx());
+        let key = self.seen.draw();
         if let Err(error) = self.rebuild(ui.ctx(), cx, &commands) {
             ui.label(format!("{NOT_DRAWN}: {error}"));
             self.error = Some(error);
@@ -497,6 +504,7 @@ impl Widget for TimelinePanel {
             records: now.records,
             id: commands.focused(),
             snapshots: commands.snapshots(),
+            timeline: key,
         };
         let mut ask = transport::take(ui.ctx(), key);
         if self.demo.frame(ui, (cx, id), (&session, &mut ask), &drawn.view) {
@@ -507,18 +515,20 @@ impl Widget for TimelinePanel {
         let now = Now { demo: self.demo.plays(), ..now };
         let card = now.card();
         let hosting = app_bar::Hosting::begin(ui.ctx(), id, &mut drawn.timeline);
-        let steered = drawn.steer(ui.ctx(), id);
+        let steered = drawn.steer(ui.ctx());
         let asked = drawn.asked(ask, (now, self.playback.lane_start()));
         drawn.fall(&falling);
         let shown = drawn.show(ui, (now, &mut self.playback), (&commands, &heads));
         // the timeline's own keys play, pause and stop too
         let asked = asked.and(drawn.hold(now));
+        self.seen.play_alone(ui.ctx(), &mut drawn.view);
+        self.places.keep(drawn, now.records);
         hosting.end(ui.ctx(), drawn.timeline.bar_parts());
         let at_rest = self.demo.plays().then(|| self.demo.transport());
         transport::publish(ui.ctx(), key, at_rest.unwrap_or_else(|| transport::State::of(&drawn.view, drawn.run(now))));
         let (chosen, not_drawn) = chosen(ui, shown, card);
-        let rests = (drawn.view.cursor(), drawn.view.transport().holds() || self.playback.plays());
-        let unshared = self.cursor.frame(ui.ctx(), self.api.as_ref(), rests);
+        let moving = drawn.view.transport().holds() || self.playback.plays();
+        let unshared = self.cursor.frame(ui.ctx(), self.api.as_ref(), (&drawn.view, moving));
         self.error = unshared.or(steered.err()).or(asked.err()).or(not_drawn);
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(analyses) = &mut self.analyses {

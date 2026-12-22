@@ -1,6 +1,7 @@
 //! The transport as the app's bottom bar draws it.
 
-use super::{Ask, Asked, Key, NO_TIMELINE, State, shared};
+use super::{Ask, Asked, NO_TIMELINE, State, shared};
+use eventfull_timeline::active::TimelineId;
 use eventfull_timeline::input::keys_label;
 use eventfull_view::Speed;
 use ve_theme::icons::ph;
@@ -26,14 +27,14 @@ const SPEED_STEPS: [u8; 7] = [1, 2, 4, 8, 16, 32, 64];
 #[derive(Debug, Clone)]
 pub struct TransportBar {
     /// The timeline a click goes to; none while the window has none.
-    key: Option<Key>,
+    key: Option<TimelineId>,
     state: State,
     width: f32,
 }
 
 impl TransportBar {
     /// The bar of the timeline `of`, its content `width` points wide when last drawn.
-    pub(super) fn new(of: Option<(Key, State)>, width: Option<f32>) -> Self {
+    pub(super) fn new(of: Option<(TimelineId, State)>, width: Option<f32>) -> Self {
         let (key, state) = of.map_or_else(|| (None, State::off(NO_TIMELINE)), |(key, state)| (Some(key), state));
         Self { key, state, width: width.unwrap_or(FIRST_WIDTH_PX) }
     }

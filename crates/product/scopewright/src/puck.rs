@@ -57,11 +57,15 @@ impl Puck {
     /// Reads the puck for this frame and gives the timelines what it asks while the app has the focus; draws the
     /// calibrate step's window while it runs.
     fn frame(&mut self, ctx: &egui::Context) {
+        sw_timeline_ui::forget_puck(ctx);
         let events = self.mouse.poll();
         self.panel.feed(&events, ctx.input(|i| i.time));
         self.panel.calibration_window(ctx);
         self.panel.leave_guard(ctx);
-        let focused = ctx.input(|i| i.viewport().focused).unwrap_or(true);
+        // a project's own window may have it
+        let focused = ctx
+            .input(|i| i.raw.viewports.values().filter_map(|v| v.focused).reduce(|a, b| a || b))
+            .unwrap_or(true);
         if self.panel.calibrating() || !focused {
             return;
         }

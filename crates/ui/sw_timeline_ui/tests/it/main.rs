@@ -27,6 +27,7 @@ mod spectrogram;
 mod spectrum;
 mod split;
 mod transport;
+mod two_timelines;
 mod uart;
 mod views;
 mod warning;

@@ -1,10 +1,11 @@
 //! A timeline's playback while it is not drawn: on a page not shown, or in a window minimized.
 
-use super::{Ask, Key, State, publish, take};
+use super::{Ask, State, publish, take};
 use crate::TimelinePanel;
 use crate::drawn::{Drawn, Now};
 use crate::play::Playback;
-use eventfull_view::{PlayClock, SystemPlayClock};
+use eventfull_timeline::active::TimelineId;
+use eventfull_view::{PlayClock, SystemPlayClock, ViewState};
 use std::sync::Arc;
 use std::time::Duration;
 use sw_api_types::ww_si::Millis;
@@ -18,8 +19,10 @@ const UNSEEN_REPAINT: Millis<u64> = Millis::new(33);
 
 /// What a timeline remembers between its frames for the window's bar.
 pub(crate) struct Seen {
-    /// Its name with the bar, from its first frame on.
-    key: Option<Key>,
+    /// Its name among the timelines, with the bar too: the same whichever project it draws.
+    id: TimelineId,
+    /// Whether its playhead moved at the last frame.
+    plays: bool,
     /// Whether it was drawn since its logic last ran.
     drawn: bool,
     /// The clock its playhead moves by, drawn or not.
@@ -29,7 +32,8 @@ pub(crate) struct Seen {
 impl Default for Seen {
     fn default() -> Self {
         Self {
-            key: None,
+            id: TimelineId::new(),
+            plays: false,
             drawn: false,
             clock: Arc::new(SystemPlayClock::default()),
         }
@@ -47,15 +51,29 @@ impl Seen {
         self.clock = clock;
     }
 
-    /// Its name with the bar of `ctx`.
-    fn key(&mut self, ctx: &egui::Context) -> Key {
-        *self.key.get_or_insert_with(|| Key::new(ctx))
+    /// Its name among the timelines.
+    pub(crate) fn id(&self) -> TimelineId {
+        self.id
     }
 
-    /// Says it is drawn this frame; its name with the bar.
-    pub(crate) fn draw(&mut self, ctx: &egui::Context) -> Key {
+    /// Says it is drawn this frame; its name among the timelines.
+    pub(crate) fn draw(&mut self) -> TimelineId {
         self.drawn = true;
-        self.key(ctx)
+        self.id
+    }
+
+    /// Keeps play, and its sound, to one timeline of the app: `view`, this one's, pauses once another started after it.
+    pub(crate) fn play_alone(&mut self, ctx: &egui::Context, view: &mut ViewState) {
+        let last = egui::Id::new("sw_timeline_ui::plays");
+        let mut plays = view.transport().playing().is_some();
+        if plays && !self.plays {
+            ctx.data_mut(|data| data.insert_temp(last, self.id));
+            ctx.request_repaint();
+        } else if plays && ctx.data(|data| data.get_temp::<TimelineId>(last)) != Some(self.id) {
+            view.transport_mut().pause();
+            plays = false;
+        }
+        self.plays = plays;
     }
 }
 
@@ -107,7 +125,7 @@ impl TimelinePanel {
             return;
         }
         let Some(commands) = self.commands.clone() else { return };
-        let key = self.seen.key(ctx);
+        let key = self.seen.id();
         let ask = take(ctx, key);
         self.error = self.rebuild(ctx, cx, &commands).err();
         let now = self.now(&commands);
@@ -128,7 +146,9 @@ impl TimelinePanel {
         let Some(drawn) = &mut self.drawn else { return Ok(()) };
         drawn.asked(ask, (now, self.playback.lane_start()))?;
         drawn.unseen(ctx, (now, &mut self.playback))?;
-        let rests = (drawn.view.cursor(), drawn.view.transport().playing().is_some() || self.playback.plays());
-        self.cursor.frame(ctx, self.api.as_ref(), rests).map_or(Ok(()), Err)
+        self.seen.play_alone(ctx, &mut drawn.view);
+        self.places.keep(drawn, now.records);
+        let moving = drawn.view.transport().playing().is_some() || self.playback.plays();
+        self.cursor.frame(ctx, self.api.as_ref(), (&drawn.view, moving)).map_or(Ok(()), Err)
     }
 }

@@ -2,6 +2,7 @@
 //! time under the pointer there for a file dropped on it (FILE-3).
 
 use eventfull_time::{Rounding, Tick};
+use eventfull_timeline::active::{self, TimelineId};
 use eventfull_timeline::theme::Theme;
 use eventfull_timeline::widget::Frame;
 use eventfull_timeline::window;
@@ -54,9 +55,13 @@ pub fn take_start(ctx: &egui::Context) -> Option<Start> {
     ctx.data_mut(|data| data.remove_temp::<Option<Start>>(start_id()).flatten())
 }
 
-/// The lane area of the last frame, and the time along it.
+/// A timeline's lane area as last drawn, and the time along it.
 #[derive(Clone, Copy)]
 struct Mapped {
+    timeline: TimelineId,
+    /// The window that drew it, and the pass it did in.
+    viewport: egui::ViewportId,
+    pass: u64,
     /// Where the lanes are on screen.
     area: egui::Rect,
     /// Which way time runs.
@@ -67,19 +72,26 @@ struct Mapped {
     to: Tick,
 }
 
-/// The session time at the start and end edge of the timeline's lanes of the last frame; `None` when no timeline drew.
+/// The timelines drawn in the window `ctx` draws, the last drawn last.
+fn mapped(ctx: &egui::Context) -> Vec<Mapped> {
+    let all = ctx.data(|data| data.get_temp::<Vec<Mapped>>(time_id())).unwrap_or_default();
+    let viewport = ctx.viewport_id();
+    all.into_iter().filter(|mapped| mapped.viewport == viewport).collect()
+}
+
+/// The session time at the start and end edge of the active timeline's lanes, of the one drawn last while the window
+/// shows none; `None` when no timeline drew.
 pub fn shown_span(ctx: &egui::Context) -> Option<(SessionTime, SessionTime)> {
-    let mapped = ctx.data(|data| data.get_temp::<Mapped>(time_id()))?;
+    let (all, active) = (mapped(ctx), active::active(ctx));
+    let mapped = all.iter().find(|mapped| Some(mapped.timeline) == active).or(all.last())?;
     Some((SessionTime::new(Nanos::new(mapped.from.0)), SessionTime::new(Nanos::new(mapped.to.0))))
 }
 
-/// The session time under `pos` on the timeline's lanes of the last frame; `None` when `pos` is not over them, or
+/// The session time under `pos` on the lanes of the timeline there in the last frame; `None` when `pos` is over none, or
 /// no timeline drew.
 pub fn time_at(ctx: &egui::Context, pos: egui::Pos2) -> Option<SessionTime> {
-    let mapped = ctx.data(|data| data.get_temp::<Mapped>(time_id()))?;
-    if !mapped.area.contains(pos) {
-        return None;
-    }
+    let pass = ctx.cumulative_pass_nr();
+    let mapped = mapped(ctx).into_iter().rfind(|mapped| mapped.pass + 1 >= pass && mapped.area.contains(pos))?;
     let (along, len) = match mapped.orientation {
         Orientation::Horizontal => (pos.x - mapped.area.min.x, mapped.area.width()),
         Orientation::Vertical => (pos.y - mapped.area.min.y, mapped.area.height()),
@@ -123,8 +135,8 @@ pub(crate) fn lanes_rect(theme: &Theme, rect: egui::Rect, (layout, frame): (&Lay
     egui::Rect::from_min_max(rect.min + egui::vec2(area.x0, area.y0), rect.min + egui::vec2(area.x1, area.y1))
 }
 
-/// Keeps the time at the edges of `area` for [time_at].
-pub(crate) fn publish_pointer(ctx: &egui::Context, view: &ViewState, area: egui::Rect, orientation: Orientation) {
+/// Keeps the time at the edges of `area`, the lanes of `timeline`, for [time_at].
+pub(crate) fn publish_pointer(ctx: &egui::Context, timeline: TimelineId, view: &ViewState, area: egui::Rect, orientation: Orientation) {
     let len = match orientation {
         Orientation::Horizontal => area.width(),
         Orientation::Vertical => area.height(),
@@ -132,7 +144,14 @@ pub(crate) fn publish_pointer(ctx: &egui::Context, view: &ViewState, area: egui:
     let Some(vp) = Viewport::new(f64::from(len)) else { return };
     let edge = |along: f64| view.tick_at_px(along, vp, Rounding::NearestEven);
     if let (Ok(from), Ok(to)) = (edge(0.0), edge(f64::from(len))) {
-        ctx.data_mut(|data| data.insert_temp(time_id(), Mapped { area, orientation, from, to }));
+        let (viewport, pass) = (ctx.viewport_id(), ctx.cumulative_pass_nr());
+        let drawn = Mapped { timeline, viewport, pass, area, orientation, from, to };
+        ctx.data_mut(|data| {
+            let all = data.get_temp_mut_or_default::<Vec<Mapped>>(time_id());
+            // one closed or moved to another window goes
+            all.retain(|m| m.timeline != timeline && (m.viewport != viewport || m.pass + 1 >= pass));
+            all.push(drawn);
+        });
     }
 }
 

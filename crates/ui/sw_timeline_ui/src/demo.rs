@@ -10,6 +10,7 @@ use crate::transport::{self, Ask, NOTHING_TO_PLAY, State};
 use crate::xy::PairRead;
 use crate::{app_bar, hints};
 use eventfull_gpu::GpuLanes;
+use eventfull_timeline::active::TimelineId;
 use eventfull_timeline::surface::{Body, SurfaceProvider};
 use eventfull_timeline::theme::Theme;
 use eventfull_timeline::widget::{Frame, Timeline};
@@ -127,6 +128,8 @@ pub(crate) struct Session {
     pub(crate) id: SessionId,
     /// What finds the API snapshots a track's items leave out: the CAN scene's filters and heat map read frames with it.
     pub(crate) snapshots: Option<&'static ww_snapshots::Resolver>,
+    /// The panel's name among the timelines, which the loop's timeline takes.
+    pub(crate) timeline: TimelineId,
 }
 
 /// The panel's demo loop: none until a frame finds the session empty and the loop allowed.
@@ -170,7 +173,7 @@ impl Demo {
         if !(allowed(ctx) && idle) {
             self.playing = None;
         } else if self.playing.is_none() && self.failed.is_none() {
-            self.playing = Some(Playing::new(session.snapshots));
+            self.playing = Some(Playing::new(session.snapshots, session.timeline));
         }
         let plays = self.playing.is_some();
         ctx.data_mut(|d| d.insert_temp(over_id(session.id), plays));
@@ -243,6 +246,8 @@ impl Demo {
 
 /// The loop under way, playing or paused.
 struct Playing {
+    /// The panel's name among the timelines, which each scene's timeline takes.
+    id: TimelineId,
     director: Director,
     /// What the scenes read items with, for the director a Stop begins again.
     snapshots: Option<&'static ww_snapshots::Resolver>,
@@ -255,9 +260,10 @@ struct Playing {
 }
 
 impl Playing {
-    /// The loop at its start, its scenes reading items with `snapshots`.
-    fn new(snapshots: Option<&'static ww_snapshots::Resolver>) -> Self {
+    /// The loop at its start, its scenes reading items with `snapshots`, its timelines named `id`.
+    fn new(snapshots: Option<&'static ww_snapshots::Resolver>, id: TimelineId) -> Self {
         Self {
+            id,
             director: Director::new(snapshots),
             snapshots,
             last: None,
@@ -314,6 +320,7 @@ impl Playing {
         self.advance(&ctx)?;
         self.sync(&ctx, cx)?;
         let Some(shown) = &mut self.shown else { return Ok(false) };
+        shown.timeline.set_id(self.id);
         let played = shown.view.transport().playing().is_some();
         let drawn = shown.show(ui, id, (&self.director, pointer))?;
         let playing = shown.view.transport().playing().is_some();
@@ -502,7 +509,7 @@ impl Shown {
         ui.advance_cursor_after_rect(whole);
         let own_bar = self.timeline.own_bar();
         let area = hints::lanes_rect(&theme, rect, (&self.layout, &frame), own_bar);
-        hints::publish_pointer(ui.ctx(), pointer, area, self.layout.arrangement.orientation);
+        hints::publish_pointer(ui.ctx(), self.timeline.id(), pointer, area, self.layout.arrangement.orientation);
         let bottoms = self
             .lanes_sized
             .iter()
