@@ -187,7 +187,9 @@ fn a_mono_clips_menu_offers_no_xy_and_says_why() {
     let mut h = harness_of(commands, TimelinePanel::default());
     settle(&mut h);
     crate::spectrogram::open_menu(&mut h, track);
-    crate::spectrogram::choose(&mut h, "XY with");
-    let none = h.get_by_label("No other channel");
-    assert!(none.accesskit_node().is_disabled(), "off: the run holds one channel");
+    let with = h.get_by_label("XY with");
+    assert!(with.accesskit_node().is_disabled(), "off: the run holds one channel");
+    with.hover();
+    h.run_steps(60);
+    assert!(h.query_by_label_contains("No other channel").is_some(), "the reason on hover");
 }

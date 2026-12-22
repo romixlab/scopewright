@@ -54,7 +54,7 @@ log = { version = "0.4", default-features = false }
 tracing = { version = "0.1", default-features = false, features = ["std"] }
 tracing-subscriber = { version = "0.3", default-features = false, features = ["env-filter", "fmt", "ansi", "std"] }
 # The panels' calls as promises on the session runtime, never on the GUI thread (PLAT-53); the version ve_basics uses
-im_promise = { git = "https://github.com/romixlab/im_promise", branch = "next", default-features = false }
+im_promise = { git = "https://github.com/romixlab/im_promise", default-features = false }
 # vhrd_egui by git: one egui version for the whole stack (vhrd_egui PLT-1), Cargo.lock pins the commit; on the
 # tool panels branch (CHR-37) until it lands
 ve_app = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }

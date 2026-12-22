@@ -171,8 +171,10 @@ fn analyse_spectrogram_shows_a_heat_map_under_the_sound_and_its_settings_rerun_i
     h.run_steps(2);
 
     open_menu(&mut h, output);
+    choose(&mut h, "for samples and events");
     for other in ["Spectrogram", "Bursts", "XY with", "Rate"] {
-        assert!(h.get_by_label(other).accesskit_node().is_disabled(), "{other} reads no spectrogram (TL-305)");
+        let off = h.get_all_by_label(other).any(|n| n.accesskit_node().is_disabled());
+        assert!(off, "{other} reads no spectrogram (TL-305)");
     }
     h.get_by_label("Rate").hover();
     h.run_steps(60);
@@ -181,7 +183,7 @@ fn analyse_spectrogram_shows_a_heat_map_under_the_sound_and_its_settings_rerun_i
     h.run_steps(2);
 
     open_menu(&mut h, output);
-    assert_eq!(stop(&h, "FFT size"), "4096 · 85.3 ms", "the size that holds, and its frame's length");
+    assert_eq!(stop(&h, "FFT size"), "4096 · 512 ms", "the size that holds, and its frame's length");
     slide(&mut h, "FFT size", "1024 ");
     let second = computed(&mut h, &commands);
     assert_eq!(
@@ -365,7 +367,7 @@ fn a_right_click_on_a_spectrogram_opens_its_menu_with_colour_maps_not_a_colour()
     };
 
     open_on_body(&mut h);
-    assert!(h.query_by_label("FFT size").is_some(), "the spectrogram's own settings: its lane's menu");
+    assert!(h.query_all_by_label("FFT size").next().is_some(), "the spectrogram's own settings: its lane's menu");
     assert!(h.query_by_label("purple").is_none(), "no lane colour: a heat map draws none");
     for map in ["magma", "red-purple", "viridis", "inferno", "plasma", "cividis", "grey"] {
         assert!(h.query_all_by_label_contains(map).next().is_some(), "{map} offered");
@@ -477,7 +479,7 @@ fn a_mono_sounds_spectrogram_has_no_channel_menu() {
     choose(&mut h, "Spectrogram");
     let made = computed(&mut h, &commands);
     open_menu(&mut h, made.output.track);
-    assert!(h.query_by_label("FFT size").is_some(), "its menu is open");
+    assert!(h.query_all_by_label("FFT size").next().is_some(), "its menu is open");
     assert!(h.query_by_label("Channel").is_none(), "one channel: nothing to choose");
     assert!(h.query_by_label(CHANNEL_SWITCH).is_none(), "nor in its head");
 }

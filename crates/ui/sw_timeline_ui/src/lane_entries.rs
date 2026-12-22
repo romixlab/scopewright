@@ -76,23 +76,37 @@ fn control(offer: &Offer, channels: usize) -> LaneActionControl {
     }
 }
 
-/// What the analysis or operator `offer` takes, and its picture. XY with's entries name the other track in their ids.
+/// What the analysis or operator `offer` takes, and its picture.
 fn tile(offer: &Offer) -> (LaneInput, LanePicture) {
-    use LaneInput::{Events, Samples};
-    match offer.id.as_str() {
+    match of_events(&offer.id) {
+        Some(picture) => (LaneInput::Events, picture),
+        None => (LaneInput::Samples, of_samples(&offer.id)),
+    }
+}
+
+/// The picture of the analysis `id` where it reads events.
+fn of_events(id: &str) -> Option<LanePicture> {
+    match id {
+        sw_jobs::rate::RATE => Some(LanePicture::RATE),
+        sw_jobs::filter::FILTER => Some(LanePicture::FILTER),
+        sw_jobs::heat_map::HEAT_MAP => Some(LanePicture::HEAT),
+        sw_jobs::offers::TABLE => Some(LanePicture::TABLE),
+        sw_jobs::offers::HISTOGRAM => Some(LanePicture::HISTOGRAM),
+        _ => None,
+    }
+}
+
+/// The picture of the analysis or operator `id` that reads samples. XY with's entries name the other track in their ids.
+fn of_samples(id: &str) -> LanePicture {
+    match id {
         #[cfg(not(target_arch = "wasm32"))]
-        sw_jobs::spectrogram::SPECTROGRAM => (Samples, LanePicture::SPECTROGRAM),
+        sw_jobs::spectrogram::SPECTROGRAM => LanePicture::SPECTROGRAM,
         #[cfg(not(target_arch = "wasm32"))]
-        sw_jobs::spectrum::SPECTRUM => (Samples, LanePicture::SPECTRUM),
-        sw_jobs::bursts::BURSTS => (Samples, LanePicture::BURSTS),
-        sw_jobs::operator::SPLIT => (Samples, LanePicture::SPLIT),
-        sw_jobs::rate::RATE => (Events, LanePicture::RATE),
-        sw_jobs::filter::FILTER => (Events, LanePicture::FILTER),
-        sw_jobs::heat_map::HEAT_MAP => (Events, LanePicture::HEAT),
-        sw_jobs::offers::TABLE => (Events, LanePicture::TABLE),
-        sw_jobs::offers::HISTOGRAM => (Events, LanePicture::HISTOGRAM),
-        id if id.starts_with(sw_jobs::xy::PREFIX) => (Samples, LanePicture::XY),
-        _ => (Samples, LanePicture::FLASK),
+        sw_jobs::spectrum::SPECTRUM => LanePicture::SPECTRUM,
+        sw_jobs::bursts::BURSTS => LanePicture::BURSTS,
+        sw_jobs::operator::SPLIT => LanePicture::SPLIT,
+        id if id.starts_with(sw_jobs::xy::PREFIX) => LanePicture::XY,
+        _ => LanePicture::FLASK,
     }
 }
 
