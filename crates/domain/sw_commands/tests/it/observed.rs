@@ -8,7 +8,7 @@ use std::time::Duration;
 use sw_api::Scopewright as _;
 use sw_capture_api::{Capture as _, RecordOntoOwned, RecordSpecOwned};
 use sw_fake_device::{FakeMeter, Supply};
-use sw_session_api::SourceKind;
+use sw_session_api::{SOURCES_MAX, SourceKind};
 use tokio::sync::mpsc;
 use wire_weaver::CallContext;
 use wire_weaver::by_path::{ByPath, PathAnswer, PathOp};
@@ -16,7 +16,7 @@ use wire_weaver::call::{BoxFuture, Error, ItemStream};
 use wire_weaver::observe::{Observation, ObserveEnd, ObserveMode, ObserveProperty, ObserveRefusal, ObserveRefused, Observed};
 use wire_weaver::slot::MountBackend;
 use wire_weaver::ww_api::mount::MountPresenceOwned;
-use ww_api::prelude::{DeserializeShrinkWrapOwned as _, SerializeShrinkWrapOwned as _};
+use ww_api::prelude::{DeserializeShrinkWrapOwned as _, SerializeShrinkWrapOwned as _, UNib32};
 use ww_self::ApiBundleOwned;
 use ww_si::prefix::Milli;
 use ww_si::units::{Ampere, Volt};
@@ -174,7 +174,7 @@ async fn samples_stand_at_their_device_times() {
     assert_eq!(
         seen,
         [(5_000_000, 1), (5_250_000, 2), (5_500_000, 3)],
-        "each at the device's time; the value without a time is no sample"
+        "each at the device's time; the value now, without a time, is older than the samples"
     );
 }
 
@@ -263,4 +263,82 @@ async fn properties_are_sources_that_record_only_by_name() {
     let everything = RecordSpecOwned { sources: None, onto: RecordOntoOwned::Gathering };
     record(&bench, everything).await.expect("pw0 has streams");
     assert_eq!(meter.rails()[0].voltage_observers(), 0, "recording everything takes the streams alone");
+}
+
+/// A device that grants samples and gives its values no time has them recorded as they arrive.
+#[tokio::test(start_paused = true)]
+async fn samples_without_a_time_stand_at_their_arrival() {
+    let (bench, (meter, send)) = (Bench::new(), Scripted::new());
+    bench.commands.mount("m0", meter).expect("m0 is a role");
+    let tape = record(&bench, of_m0(&["rail[0].current"])).await.expect("it records");
+    for current in 1..=3 {
+        tokio::time::advance(Duration::from_millis(5)).await;
+        send.send(sample(None, Fixed::new(current))).expect("it is observed");
+        settle().await;
+    }
+    let tracks = recorded(&bench, tape, 3).await;
+    let seen: Vec<_> = tracks[0].iter().map(|(at, item)| (*at, milliamperes(item))).collect();
+    assert_eq!(seen, [(5_000_000, 1), (10_000_000, 2), (15_000_000, 3)]);
+}
+
+/// The one value of a property that gave no other is recorded by the stop.
+#[tokio::test(start_paused = true)]
+async fn a_lone_value_without_a_time_is_kept_at_the_stop() {
+    let (bench, (meter, send)) = (Bench::new(), Scripted::new());
+    bench.commands.mount("m0", meter).expect("m0 is a role");
+    let tape = record(&bench, of_m0(&["rail[0].current"])).await.expect("it records");
+    tokio::time::advance(Duration::from_millis(5)).await;
+    send.send(sample(None, Fixed::new(7))).expect("it is observed");
+    settle().await;
+    tokio::time::advance(Duration::from_millis(5)).await;
+    bench.served.capture().stop(&Bench::person(), None).await.expect("it records");
+    let tracks = recorded(&bench, tape, 1).await;
+    assert_eq!((tracks[0][0].0, milliamperes(&tracks[0][0].1)), (5_000_000, 7), "at its arrival");
+}
+
+/// Lets the recorder take what was sent.
+async fn settle() {
+    for _ in 0..TURNS_MAX {
+        tokio::task::yield_now().await;
+    }
+}
+
+/// More properties than a session lists hide no stream of any device.
+#[tokio::test(start_paused = true)]
+async fn too_many_properties_leave_every_stream_listed() {
+    struct Wide(FakeMeter, Arc<ApiBundleOwned>);
+    impl ByPath for Wide {
+        fn api(&self) -> Option<Arc<ApiBundleOwned>> {
+            Some(self.1.clone())
+        }
+
+        fn request<'a>(&'a self, cx: &'a CallContext, path: &'a [u32], op: PathOp) -> BoxFuture<'a, Result<PathAnswer, Error>> {
+            self.0.request(cx, path, op)
+        }
+    }
+    impl MountBackend for Wide {
+        fn presence(&self) -> MountPresenceOwned {
+            self.0.presence()
+        }
+
+        fn presence_changes(&self) -> ItemStream<MountPresenceOwned> {
+            self.0.presence_changes()
+        }
+    }
+    let bench = Bench::new();
+    let streams = crate::sources::sources(&bench).await;
+    let meter = FakeMeter::new();
+    let mut api = (*meter.api().expect("the fake describes itself")).clone();
+    let supply = api.root.items.iter().find(|item| item.ident == "supply").expect("the meter's supply").clone();
+    for n in 0..SOURCES_MAX as u32 {
+        let mut property = supply.clone();
+        property.id = UNib32(1_000 + n);
+        property.ident = format!("supply_{n}");
+        api.root.items.push(property);
+    }
+    bench.commands.mount("m0", Arc::new(Wide(meter, Arc::new(api)))).expect("m0 is a role");
+    let listed = crate::sources::sources(&bench).await;
+    assert_eq!(listed.len(), SOURCES_MAX);
+    let others: Vec<_> = listed.into_iter().filter(|s| s.source.role.0.as_str() != "m0").collect();
+    assert_eq!(others, streams);
 }

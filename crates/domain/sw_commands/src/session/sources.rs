@@ -1,14 +1,17 @@
 //! `session.sources`: the sources the caller's session reads, and the decoders attached to them.
 
 use super::{Reply, SessionArea};
+use crate::marks;
 use crate::process::Process;
-use crate::sources::{SOUND_SOURCE, sound_of, source_info, streaming};
+use crate::sources::{SOUND_SOURCE, Streaming, sound_of, source_info, streaming};
 use std::sync::Arc;
 use sw_api_types::{LimitError, SourceRefOwned};
+use sw_devices::{DeviceStream, Feed};
 use sw_session_api::{Attached, AttachmentId, ChangeKind, DecoderParamsOwned, SOURCES_MAX, SessionError, SourceInfoOwned, TakeLayoutOwned};
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
+use ww_si::Count;
 
 /// The `sources` level of `session`, as [Commands](crate::Commands) serves it.
 pub struct SourcesLevel<'a> {
@@ -22,10 +25,31 @@ impl<'a> SourcesLevel<'a> {
     }
 }
 
+/// Leaves the last observable properties of `devices` out past `max` sources, so that they hide no stream; a stream is
+/// never left out.
+fn keep_within(devices: &mut [Streaming], max: usize) {
+    let is_property = |stream: &DeviceStream| matches!(stream.feed, Feed::Property { .. });
+    let streams = devices.iter().flat_map(|device| &device.streams).filter(|stream| !is_property(stream)).count();
+    let mut room = max.saturating_sub(streams);
+    for device in devices {
+        let listed = device.streams.len();
+        device.streams.retain(|stream| {
+            let kept = !is_property(stream) || room > 0;
+            room -= usize::from(kept && is_property(stream));
+            kept
+        });
+        let left_out = listed - device.streams.len();
+        if left_out > 0 {
+            marks::properties_left_out(&device.role, Count::new(left_out as u64));
+        }
+    }
+}
+
 impl sw_session_api::sources::Sources for SourcesLevel<'_> {
     // TODO(DEC-1): what decoders and tapes make, once a decoder takes them as inputs.
     async fn list(&self, cx: &CallContext) -> Reply<MaxLen<Vec<SourceInfoOwned>, SOURCES_MAX>> {
-        let devices = streaming(self.area.process, cx).await;
+        let mut devices = streaming(self.area.process, cx).await;
+        keep_within(&mut devices, SOURCES_MAX);
         let sources: Vec<_> = devices
             .iter()
             .flat_map(|device| {

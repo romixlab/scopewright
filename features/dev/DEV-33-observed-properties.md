@@ -21,6 +21,9 @@ related: [DEV-5, DEV-30, PWR-2]
 - A number, with a unit or without, is a series of values. Any other type is a state that holds until the next value.
 - A `+batched` property is recorded sample by sample at the device's times, or at its changes when the device sends no
   samples.
+- A device that grants samples and gives them no time has them recorded at their arrival.
+- A device lists at most 256 properties beside its streams and a session at most 256 sources. Properties past that are
+  left out, never a stream; the log says how many.
 - Missed updates and a lost link leave a gap up to the next value.
 - A panel follows properties with `sw_tree::device::observe`, through the gate and without a recording. Everything that
   observes one level shares one observation on the wire.

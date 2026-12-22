@@ -44,7 +44,10 @@ pub(crate) async fn streaming(process: &Process, cx: &CallContext) -> Vec<Stream
         let Some(hash) = api_hash(&device) else { continue };
         let sound = sound_of(process, &role);
         match device_streams(&*device, cx).await {
-            Ok(DeviceStreams { api, streams, clock }) => {
+            Ok(DeviceStreams { api, streams, left_out, clock }) => {
+                if left_out.get() > 0 {
+                    marks::properties_left_out(&role, left_out);
+                }
                 let streams = if sound.is_some() { vec![samples()] } else { streams };
                 all.push(Streaming { role, device, api, hash, streams, clock, sound });
             }

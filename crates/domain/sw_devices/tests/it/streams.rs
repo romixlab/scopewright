@@ -1,13 +1,13 @@
 //! The streams found by walking a device's API.
 
 use std::sync::Arc;
-use sw_devices::{Blocked, DeviceStream, ELEMENTS_MAX, ElementKey, Feed, StreamsError, device_streams};
+use sw_devices::{Blocked, DeviceStream, ELEMENTS_MAX, ElementKey, Feed, PROPERTIES_MAX, StreamsError, device_streams};
 use sw_fake_device::{CONSOLE_NAMES, ConsoleNameOwned, FakeMeter, FakePortwright};
 use wire_weaver::by_path::{ByPath, PathAnswer, PathOp};
 use wire_weaver::call::{BoxFuture, Error};
 use wire_weaver::ww_api::prelude::{SerializeShrinkWrapOwned as _, UNib32};
 use wire_weaver::{CallContext, ValidIndicesOwned};
-use ww_self::ApiBundleOwned;
+use ww_self::{ApiBundleOwned, ApiItemKindOwned, TypeOwned};
 
 /// The fake device with its answers changed.
 struct Changed {
@@ -157,4 +157,31 @@ async fn observable_properties_are_listed_with_the_streams() {
         ("limits", &[2], plain, false),
     ];
     assert_eq!(seen, expected, "`number`, which is only read, is no source");
+}
+
+/// Properties past their bound are left out and counted; the streams are all there.
+#[tokio::test]
+async fn too_many_properties_hide_no_stream() {
+    let mut device = Changed::new();
+    let streams = device_streams(&device, &CallContext::local()).await.expect("the fake describes itself").streams;
+    let meter = FakeMeter::new().api().expect("the fake describes itself");
+    let mut property = meter.root.items.iter().find(|item| item.ident == "supply").expect("the meter's supply").clone();
+    if let ApiItemKindOwned::Property { ty, .. } = &mut property.kind {
+        *ty = TypeOwned::Bool;
+    }
+    let root = &mut device.api.as_mut().expect("the fake's API").root;
+    for n in 0..PROPERTIES_MAX as u32 + 3 {
+        property.id = UNib32(1_000 + n);
+        property.ident = format!("flag_{n}");
+        root.items.push(property.clone());
+    }
+    property.id = UNib32(5_000);
+    property.ident = "long".repeat(200);
+    root.items.push(property);
+
+    let found = device_streams(&device, &CallContext::local()).await.expect("the streams are still listed");
+    let (properties, others): (Vec<_>, Vec<_>) = found.streams.into_iter().partition(|s| matches!(s.feed, Feed::Property { .. }));
+    assert_eq!(others, streams);
+    assert_eq!(properties.len(), PROPERTIES_MAX);
+    assert_eq!(found.left_out.get(), 4, "three past the bound, one with a path too long");
 }

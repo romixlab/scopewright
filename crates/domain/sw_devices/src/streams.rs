@@ -9,9 +9,14 @@ use wire_weaver::ww_api::prelude::{DeserializeShrinkWrapOwned, ShrinkWrapError, 
 use wire_weaver::{CallContext, ValidIndicesOwned};
 use ww_self::keys::KEY;
 use ww_self::{ApiBundleOwned, ApiItemKindOwned, ApiItemOwned, ApiLevelOwned, PropertyAccess, SeriesShape, TrackLayout, TypeOwned};
+use ww_si::Count;
+use ww_si::units::Item;
 
 /// Most streams listed of one device.
 pub const STREAMS_MAX: usize = 256;
+
+/// Most observable properties listed of one device; the others are counted in [DeviceStreams::left_out].
+pub const PROPERTIES_MAX: usize = 256;
 
 /// Most elements of one array walked.
 pub const ELEMENTS_MAX: usize = 256;
@@ -89,6 +94,9 @@ pub struct DeviceStreams {
     pub api: Arc<ApiBundleOwned>,
     /// Its streams and observable properties, in the order of their paths.
     pub streams: Vec<DeviceStream>,
+    /// How many observable properties are not in the list: those past [PROPERTIES_MAX], or with a path longer than
+    /// [PATH_MAX].
+    pub left_out: Count<Item, u64>,
     /// The path of the method that tells the device's time, `ww_timebase::Clock`'s `now`; `None` without a clock.
     pub clock: Option<Vec<u32>>,
 }
@@ -190,9 +198,10 @@ pub async fn device_streams(device: &(impl ByPath + ?Sized), cx: &CallContext) -
             }
         }
     }
-    let Walk { mut streams, clock, .. } = walk;
+    let Walk { mut streams, properties, left_out, clock, .. } = walk;
+    streams.extend(properties);
     streams.sort_by(|a, b| a.path.cmp(&b.path));
-    Ok(DeviceStreams { api, streams, clock })
+    Ok(DeviceStreams { api, streams, left_out, clock })
 }
 
 /// A walk over an API: the streams and the clock found, and the levels still to walk.
@@ -201,6 +210,8 @@ struct Walk<'a> {
     todo: Vec<Level<'a>>,
     walked: usize,
     streams: Vec<DeviceStream>,
+    properties: Vec<DeviceStream>,
+    left_out: Count<Item, u64>,
     clock: Option<Vec<u32>>,
 }
 
@@ -217,6 +228,8 @@ impl<'a> Walk<'a> {
             todo: vec![root],
             walked: 0,
             streams: Vec::new(),
+            properties: Vec::new(),
+            left_out: Count::new(0),
             clock: None,
         }
     }
@@ -230,13 +243,21 @@ impl<'a> Walk<'a> {
         Ok(next)
     }
 
-    /// Takes `item` at `place`, `depth` levels down: a level to walk, or a stream.
+    /// Takes `item` at `place`, `depth` levels down: a level to walk, a stream, or an observable property.
     fn take(&mut self, item: &'a ApiItemOwned, place: Place, depth: usize) -> Result<(), StreamsError> {
         if let Some(level) = level_of(self.api, item, &place, depth)? {
             if let Some(now) = now_method(self.api, level.level) {
                 self.clock = Some([place.path.as_slice(), &[now]].concat());
             }
             self.todo.push(level);
+            return Ok(());
+        }
+        if observed(item).is_some() {
+            if self.properties.len() >= PROPERTIES_MAX || place.name.len() > PATH_MAX {
+                self.left_out = Count::new(self.left_out.get().saturating_add(1));
+            } else {
+                self.properties.extend(stream(self.api, item, place)?);
+            }
             return Ok(());
         }
         self.streams.extend(stream(self.api, item, place)?);
