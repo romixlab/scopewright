@@ -43,7 +43,7 @@ pub const OFFER_MENU_MAX: usize = 2;
 /// The kind of an analysis.
 #[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq, Hash), ww_repr = u4)]
 pub enum AnalysisKind {
-    /// The spectrogram of a sound track (TL-10): a heat-map lane.
+    /// The spectrogram of a series track (TL-10): a heat-map lane.
     Spectrogram,
     /// The bursts of a series track (TL-15): an events lane, a span per burst.
     Bursts,
@@ -65,7 +65,7 @@ pub struct ResultLane(pub u32);
 /// An analysis to run: its kind with its settings.
 #[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, PartialEq), ww_repr = u4)]
 pub enum AnalysisSettings<'i> {
-    /// A spectrogram of a sound track.
+    /// A spectrogram of a series track.
     Spectrogram(SpectrogramSettings),
     /// The bursts of a series track.
     Bursts(BurstsSettings),
@@ -216,7 +216,8 @@ pub trait AnalysesApi {
     /// it grows: a part per run placed on the track (TL-244). With the lane's settings only the parts it lacks run;
     /// other settings run every part anew. `None` starts a new lane beside those the track has (TL-249). Answers the
     /// job of `track`'s part.
-    /// - A spectrogram reads a sound track (TL-10): a heat-map lane, a part per sound file over that file's span.
+    /// - A spectrogram reads a series track (TL-10), a sound or any numbers at a steady rate: a heat-map lane, a part
+    ///   per run. It follows a run still recorded to its newest sample until that ends (TL-315).
     /// - Bursts read a series track (TL-15): a span per burst with its peak, rise, energy and centroid.
     /// - A rate counts the events of an events track per window (TL-17): bursts, decoded frames, edges, log lines;
     ///   with a filter only those whose field is in its range.

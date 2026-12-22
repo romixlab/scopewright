@@ -17,7 +17,7 @@ const SWITCH_PAD: egui::Vec2 = egui::vec2(2.0, 0.0);
 pub(crate) struct Heads {
     /// What sets each result lane apart from its siblings (TL-249).
     pub(crate) texts: Vec<Head>,
-    /// The channel switch of each spectrogram of a sound with several channels (TL-284).
+    /// The channel switch of each spectrogram of a track with several channels (TL-284).
     pub(crate) channels: Vec<ChannelSwitch>,
 }
 
@@ -52,7 +52,7 @@ fn channel_switch(switch: &ChannelSwitch, ui: &mut Ui) -> Option<String> {
             for (channel, id) in &switch.offered {
                 let chosen = ui
                     .radio(*channel == switch.now, format!("Channel {}", channel.saturating_add(1)))
-                    .on_hover_text("Computes the spectrogram again from this channel of the sound.");
+                    .on_hover_text("Computes the spectrogram again from this channel of the track.");
                 if chosen.clicked() {
                     picked = (*channel != switch.now).then(|| id.clone());
                     ui.close();
@@ -62,7 +62,7 @@ fn channel_switch(switch: &ChannelSwitch, ui: &mut Ui) -> Option<String> {
     });
     let response = button
         .response
-        .on_hover_text("The channel of the sound this spectrogram shows. Click to pick another.");
+        .on_hover_text("The channel of the track this spectrogram shows. Click to pick another.");
     response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, "Spectrogram channel"));
     picked
 }

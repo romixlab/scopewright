@@ -320,8 +320,8 @@ fn reaches(bench: &Bench, samples: u64, ended: bool) -> (SpectrogramInfo, JobInf
     }
 }
 
-/// A spectrogram begun while the card records goes on with it, after a change of its FFT size too, and is whole once
-/// the take ends (TL-300).
+/// A spectrogram begun while the card records holds every time step of the samples the card delivered, sealed or
+/// not, after a change of its FFT size too, and is whole once the take ends (TL-300, TL-315).
 #[test]
 fn a_spectrogram_follows_a_card_until_its_take_ends() {
     let bench = Bench::new();
@@ -331,26 +331,26 @@ fn a_spectrogram_follows_a_card_until_its_take_ends() {
     bench.clock.now_ns.store(S, Ordering::SeqCst);
     record_card(&bench);
     let mut delivered = 0;
+    // the samples delivered so far
     let mut deliver = |count: i64| {
         for _ in 0..count {
             delivered += 1;
             bench.clock.now_ns.store(S + delivered * BLOCK_NS, Ordering::SeqCst);
             blocks.deliver();
         }
+        u64::from(AT_96K.rate.get()) * u64::try_from(delivered * BLOCK_NS).expect("positive") / S.unsigned_abs()
     };
-    deliver(TAKE_BLOCKS);
+    let first = deliver(TAKE_BLOCKS);
     settle(&mut h);
-    let run = take(&bench);
-    let (sound, first) = sealed(&bench, run);
+    let (sound, held) = sealed(&bench, take(&bench));
+    assert!(held < first, "the last samples are not sealed yet");
     open_menu(&mut h, sound);
     choose(&mut h, "Analyse ⏵");
     choose(&mut h, "Spectrogram");
     reaches(&bench, first, false);
     settle(&mut h);
 
-    deliver(TAKE_BLOCKS);
-    let (_, second) = sealed(&bench, run);
-    assert!(second > first, "the take grew");
+    let second = deliver(TAKE_BLOCKS);
     let (one, _) = reaches(&bench, second, false);
     settle(&mut h);
     assert!(h.state().panel.lane_rect(one.output.track).is_some(), "its lane draws while the card records");
@@ -361,13 +361,17 @@ fn a_spectrogram_follows_a_card_until_its_take_ends() {
     choose(&mut h, "1024 points");
     let (again, _) = reaches(&bench, second, false);
     assert_eq!(again.settings.fft.get(), 1024, "computed again");
-    deliver(TAKE_BLOCKS);
-    let (_, third) = sealed(&bench, run);
+    let third = deliver(TAKE_BLOCKS);
     reaches(&bench, third, false);
+    // a block at a time
+    let mut last = third;
+    for _ in 0..10 {
+        last = deliver(1);
+        reaches(&bench, last, false);
+    }
 
     stop(&bench);
-    let samples = u64::from(AT_96K.rate.get()) * u64::try_from(delivered * BLOCK_NS).expect("positive") / S.unsigned_abs();
-    let (_, job) = reaches(&bench, samples, true);
+    let (_, job) = reaches(&bench, last, true);
     assert_eq!(job.state, JobStateOwned::Done);
     settle(&mut h);
     assert_eq!(h.state().panel.error(), None);

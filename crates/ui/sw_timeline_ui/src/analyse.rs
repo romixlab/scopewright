@@ -1,4 +1,4 @@
-//! Analyses of a track from its lane's menu (TL-10). A sound lane's menu offers Analyse ▸ Spectrogram; the spectrogram
+//! Analyses of a track from its lane's menu (TL-10). A series lane's menu offers Analyse ▸ Spectrogram; the spectrogram
 //! then shows as a heat-map lane right under its sound, and its own menu holds its settings: FFT size, window, overlap
 //! and engine, each ticked where it holds, and Remove. A change of settings computes it again. Any series lane's menu
 //! offers Analyse ▸ Bursts too (TL-15, module `bursts`), and any events lane's Analyse ▸ Rate (TL-17, module `rate`),
@@ -171,7 +171,7 @@ impl Analyses {
     }
 
     /// What the heads of the result lanes hold: the settings that set a lane apart from its siblings (TL-249), the
-    /// channel switch of a spectrogram of a sound in `store` with several channels.
+    /// channel switch of a spectrogram of a track in `store` with several channels.
     pub(crate) fn heads(&self, store: &Store) -> crate::head::Heads {
         let known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
         crate::head::Heads {
@@ -341,7 +341,7 @@ pub(crate) fn spectrum_view(_api: Caller, _store: &Store, _on: (TrackId, &str)) 
 }
 
 /// The call that begins Analyse ▸ Spectrogram of `track`, a lane beside those it has (TL-249); `None` for another
-/// entry's id, or where `track` holds no sound a spectrogram can read. The browser computes no spectrogram.
+/// entry's id, or where `track` is no series a spectrogram reads. The browser computes no spectrogram.
 #[cfg(not(target_arch = "wasm32"))]
 fn begin_spectrogram(api: Caller, store: &Store, track: TrackId, id: &str) -> Option<(String, Call)> {
     if id != sw_jobs::spectrogram::SPECTROGRAM {
@@ -349,7 +349,7 @@ fn begin_spectrogram(api: Caller, store: &Store, track: TrackId, id: &str) -> Op
     }
     Some(begun(
         api,
-        sw_jobs::spectrogram::sound_of(store, track)?,
+        sw_jobs::spectrogram::series_of(store, track)?,
         SpectrogramSettings::DEFAULT.into(),
         "Spectrogram",
     ))
@@ -509,7 +509,7 @@ pub(crate) enum Analysis {
     HeatMap,
     /// An operator on a series, such as one of its channels (TL-283).
     Operator,
-    /// The spectrogram of a sound (TL-10).
+    /// The spectrogram of a series (TL-10).
     Spectrogram,
 }
 

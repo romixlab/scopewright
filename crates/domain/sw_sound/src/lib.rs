@@ -45,7 +45,7 @@ pub use event::{EVENT_CHANGE, EVENT_LOSS, EVENT_NOTE, EventDescriber};
 pub use eventfull_sound::{AudioInfo, SoundRead, SoundShape, SoundStream};
 pub use eventfull_spectrogram::{
     EngineKind, Error as SpectrogramError, PRODUCER as SPECTROGRAM_PRODUCER, Settings as SpectrogramSettings,
-    Threads as SpectrogramThreads, ThreadsError as SpectrogramThreadsError, WindowKind,
+    Threads as SpectrogramThreads, ThreadsError as SpectrogramThreadsError, WindowKind, reads as reads_spectrogram,
 };
 pub use eventfull_symphonia::{Encoding, Reshape, SoundFile};
 pub use lane::{LaneSound, LaneStream};

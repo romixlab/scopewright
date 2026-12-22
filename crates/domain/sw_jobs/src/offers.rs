@@ -206,14 +206,16 @@ fn compute_entry<S>((id, kind): (&str, &Kind<S>), (store, track): (&Store, Track
     }
 }
 
-/// The Analyse entries of the lane of `track`: Spectrogram and Spectrum of a sound, Bursts and XY with of a series, Rate, Filter and Heat map of
-/// events. One the lane
-/// has already is offered again: another result lane beside it (TL-249).
+/// The Analyse entries of the lane of `track`: Spectrum of a sound, Spectrogram, Bursts and XY with of a
+/// series, Rate, Filter and Heat map of events. One the lane has already is offered again: another result lane beside it (TL-249).
 fn analyse_entries(store: &Store, track: TrackId) -> Vec<Offer> {
     let mut entries = Vec::new();
     #[cfg(not(target_arch = "wasm32"))]
-    if crate::spectrogram::sound_of(store, track).is_some() {
+    if crate::spectrogram::series_of(store, track).is_some() {
         entries.push(crate::spectrogram::analyse_entry());
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    if crate::spectrogram::sound_of(store, track).is_some() {
         entries.push(crate::spectrum::analyse_entry());
     }
     if bursts::series_of(store, track).is_some() {
