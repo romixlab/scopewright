@@ -3,10 +3,12 @@
 
 use crate::analysis::runs_over;
 use crate::offer::{ANALYSE, Offer};
-use crate::series::{beside, tracks_of};
+use crate::series::{beside, clock_of, most_shown, tracks_of};
 use eventfull_core::{RunId, TrackId, TrackKindOwned};
-use eventfull_store::{Described, Store};
+use eventfull_store::{Described, Store, StoreError};
+use eventfull_time::TickSpan;
 use sw_api_types::{SeriesChannel, TrackPair, TrackRef};
+use sw_capture::Captures;
 use sw_producers::series::Series;
 
 /// The kind of the XY view in a layout.
@@ -67,6 +69,32 @@ pub fn pair_of(store: &Store, track: TrackId, id: &str) -> Option<TrackPair> {
     let x = across(store, track)?;
     let (y, _) = channels(store, x, up).into_iter().find(|(y, _)| y.channel == channel)?;
     Some(TrackPair { x, y })
+}
+
+/// `pair` in the runs that draw its two lanes over `span` of the session's clock: the run that draws the most of the
+/// span of the channel across, and the one up in that run, or in the run that draws the most of its own lane there on
+/// the same clock. `None` where one of the lanes shows no such channel there.
+///
+/// # Errors
+///
+/// [StoreError] when the timeline or a run on it does not read.
+pub fn pair_over(captures: &Captures, pair: TrackPair, span: TickSpan) -> Result<Option<TrackPair>, StoreError> {
+    let store = captures.store();
+    let holds = |c: SeriesChannel, run| real(store, (run, c.track)).is_some_and(|series| u32::from(c.channel) < series.channels.get());
+    let Some(across) = most_shown(captures, (pair.x.track, span), |run| holds(pair.x, run))? else {
+        return Ok(None);
+    };
+    let clock = |run, track| clock_of(store, TrackRef { run, track });
+    let counts = clock(across, pair.x.track);
+    let up = if holds(pair.y, across) {
+        Some(across)
+    } else {
+        most_shown(captures, (pair.y.track, span), |run| holds(pair.y, run) && clock(run, pair.y.track) == counts)?
+    };
+    Ok(up.map(|up| TrackPair {
+        x: SeriesChannel { run: across, ..pair.x },
+        y: SeriesChannel { run: up, ..pair.y },
+    }))
 }
 
 /// The first channel of the lane of `track`, over the first run that holds it as a series of real numbers.

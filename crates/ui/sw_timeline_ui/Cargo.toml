@@ -30,6 +30,8 @@ sw_jobs = { workspace = true }
 sw_commands = { workspace = true }
 # the start page's demo loop and its store (PLAT-56)
 sw_demo = { workspace = true }
+# a saved view whose source no longer reads (TL-307)
+sw_layouts = { workspace = true }
 sw_panels = { workspace = true }
 # what a sound file said of itself, on its lane (FILE-6); the player below plays it
 sw_sound = { workspace = true }

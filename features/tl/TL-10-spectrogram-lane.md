@@ -2,7 +2,7 @@
 id: TL-10
 title: Spectrogram lane
 status: done
-summary: Spectrogram lane of a sound track, from eventfull's spectrogram producer, as a heat-map lane under it.
+summary: Spectrogram lane of any series of numbers, from eventfull's spectrogram producer, as a heat-map lane under it.
 code:
   - crates/domain/sw_sound/src/spectrogram.rs
   - crates/domain/sw_jobs/src/spectrogram.rs
@@ -18,6 +18,6 @@ tests:
   old. `session.analyses.list`, `session.analyses.drop` and the `session.jobs` level for real
   (`sw_sound/src/spectrogram.rs`, `sw_jobs/src/spectrogram.rs`, `jobs.rs`). Tests:
   `sw_sound/tests/it/spectrogram.rs`, `sw_commands/tests/it/spectrogram.rs`.
-- Done: a sound lane's menu offers Analyse ▸ Spectrogram; the heat-map lane shows right under the sound, its menu
+- Done: a series lane's menu offers Analyse ▸ Spectrogram (TL-307); the heat-map lane shows right under it, its menu
   holds the settings, ticked, and Remove; a change computes it again. Each entry is a session command through the
   gate (`sw_timeline_ui/src/analyse.rs`). Test: `sw_timeline_ui/tests/it/spectrogram.rs`.

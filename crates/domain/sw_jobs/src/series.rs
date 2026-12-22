@@ -53,6 +53,29 @@ pub fn shown_over(captures: &Captures, track: TrackId, span: TickSpan) -> Result
     Ok(shown)
 }
 
+/// The run that draws the most of the lane of `track` over `span` among those that `fits` takes; the first of two that
+/// draw as much, `None` where none draws there.
+///
+/// # Errors
+///
+/// As [shown_over].
+pub(crate) fn most_shown(
+    captures: &Captures,
+    (track, span): (TrackId, TickSpan),
+    fits: impl Fn(RunId) -> bool,
+) -> Result<Option<RunId>, StoreError> {
+    let mut drawn: Vec<(RunId, i64)> = Vec::new();
+    for (run, part) in shown_over(captures, track, span)?.into_iter().filter(|(run, _)| fits(*run)) {
+        let ticks = part.end().0.saturating_sub(part.start().0);
+        match drawn.iter_mut().find(|(known, _)| *known == run) {
+            Some((_, sum)) => *sum = sum.saturating_add(ticks),
+            None => drawn.push((run, ticks)),
+        }
+    }
+    // max_by_key takes the last of equals
+    Ok(drawn.into_iter().rev().max_by_key(|(_, ticks)| *ticks).map(|(run, _)| run))
+}
+
 /// `span` with `by` added to its ends, cut at the clock's ends.
 fn moved(span: TickSpan, by: Ticks) -> TickSpan {
     let at = |tick: Tick| Tick(tick.0.saturating_add(by.0));
@@ -92,7 +115,7 @@ fn drawn(store: &Store, track: TrackId, clock: ClockKey) -> Option<Vec<(RunId, T
 }
 
 /// The clock `input` counts.
-fn clock_of(store: &Store, input: TrackRef) -> Option<ClockKey> {
+pub(crate) fn clock_of(store: &Store, input: TrackRef) -> Option<ClockKey> {
     let described = store.described(input.run).ok()?;
     let def = described.track_by_id(input.track)?;
     described.clocks.get(&def.clock.get()).map(eventfull_time::Clock::key)

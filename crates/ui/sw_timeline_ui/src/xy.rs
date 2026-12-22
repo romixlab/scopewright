@@ -1,5 +1,6 @@
-//! The XY view (TL-262): two series channels on one clock, of one run or two (TL-307), drawn against each other, the first across and the second up,
-//! on eventfull's `XyView`. It shares the cursor, the skim and the selection with the timeline through the view
+//! The XY view (TL-262): two series channels on one clock, of one run or two (TL-307), drawn against each other, the
+//! first across and the second up, on eventfull's `XyView`. It draws the runs of the two lanes that the timeline's
+//! selection covers, and those it was opened on until something is selected. It shares the cursor, the skim and the selection with the timeline through the view
 //! context (module `linked`): a click on the path puts the cursor at that sample's time, and the timeline's cursor
 //! shows on the path as a dot. While the run records, each frame reads and draws only the samples the path grew by.
 
@@ -10,12 +11,12 @@ use eventfull_view::xy::{XyChannel, XyError, XyPath, XyRead, XyRuns, XyTracks};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::time::Duration;
-use sw_api::sw_api_types::WidgetSourceOwned;
+use sw_api::sw_api_types::{WidgetRefOwned, WidgetSourceOwned};
 use sw_api_types::ww_si::units::Sample;
 use sw_api_types::ww_si::{Count, Millis};
 use sw_api_types::{RunId, SeriesChannel, TrackId, TrackPair};
 use sw_capture::eventfull_store::{Described, HeldRun, StoreError};
-use sw_capture::{Captures, Tick, Ticks};
+use sw_capture::{Captures, Tick, TickSpan, Ticks};
 use sw_commands::Commands;
 use sw_jobs::xy::XY_VIEW;
 use sw_panels::WidgetKind;
@@ -23,9 +24,14 @@ use ve_theme::Tone;
 use ve_widget::context::Context;
 use ve_widget::ve_frame::Status;
 use ve_widget::{FrameSpec, Owner, Widget};
+use ww_api::prelude::MaxLen;
 
 /// What the XY view is called before it reads its pair.
 const TITLE: &str = "XY view";
+/// What a view without a pair says: why, and what to do.
+const NO_PAIR: &str = "This XY view names no pair of series: it was opened without one, or saved by an earlier version, \
+                       which named the pair in a form no longer read. Remove it and open a new one from a series lane's \
+                       menu, Analyse ▸ XY with.";
 /// How often the view of a run that records draws, and so reads on, while nothing else draws a frame.
 const LIVE_REPAINT: Millis<u64> = Millis::new(100);
 /// How long after a failed read the path of a run that records is read from its start again.
@@ -266,11 +272,12 @@ fn label_of(described: &Described, c: SeriesChannel) -> String {
     sw_jobs::xy::channel_label(described, c).unwrap_or_else(|| format!("track {:016x}", c.track.0))
 }
 
-/// The XY view widget: the pair it is bound to, drawn against each other.
+/// The XY view widget: the pair it is bound to, in the runs the selection covers, drawn against each other.
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct XyWidget {
-    /// Settings: the pair, as the layout saves it.
+    /// Settings: the pair, as the layout saves it; `None` too for one saved in a form no longer read.
+    #[serde(deserialize_with = "sw_layouts::readable")]
     bound: Option<PairBound>,
     /// Transient: the session, taken from the context in [Widget::init].
     #[serde(skip)]
@@ -281,6 +288,12 @@ pub struct XyWidget {
     /// Transient: the project it reads, whichever is in front.
     #[serde(skip)]
     follow: Follow,
+    /// Transient: the span of the last selection it looked at.
+    #[serde(skip)]
+    looked: Option<TickSpan>,
+    /// Transient: the pair in the runs the last selection covered; `None` before the first, for the runs it is bound to.
+    #[serde(skip)]
+    selected: Option<TrackPair>,
 }
 
 /// A view of its pair.
@@ -313,6 +326,42 @@ impl XyWidget {
         let rect = shown.response.as_ref()?.response.rect;
         let frame = XyFrame { rect, transform: shown.view.transform()? };
         Some(frame.to_screen(shown.view.path()?.path.point(i)?))
+    }
+
+    /// Takes the pair in the runs that draw its lanes over the span selected, when that is a new one; what it showed of
+    /// others goes. A selection of other lanes, or where a lane of the pair shows nothing, and a cleared one leave it as
+    /// it is.
+    fn look_at_selection(&mut self, ctx: &egui::Context, captures: &Captures, bound: TrackPair) {
+        let shared = linked::view_context(ctx, captures.clock().key()).get().1;
+        let ours = |tracks: &[TrackId]| tracks.contains(&bound.x.track) || tracks.contains(&bound.y.track);
+        let span = shared
+            .selection
+            .range()
+            .filter(|span| !span.is_instant() && shared.selection.tracks().is_none_or(ours));
+        if span.is_none() || self.looked == span {
+            return;
+        }
+        self.looked = span;
+        // a timeline that does not read fails the path's read too, which says so
+        let found = span.and_then(|span| sw_jobs::xy::pair_over(captures, bound, span).ok().flatten());
+        if let Some(pair) = found
+            && pair != self.selected.unwrap_or(bound)
+        {
+            (self.selected, self.shown) = (Some(pair), None);
+        }
+    }
+
+    /// Offers to remove the view, which cannot show its pair.
+    fn remove_ui(&self, ui: &mut egui::Ui) {
+        let remove = ui
+            .button("Remove")
+            .on_hover_text("Closes this view and takes it out of the layout. The recorded data stays.");
+        if remove.clicked()
+            && let Ok(kind) = MaxLen::new(XY_VIEW.to_owned())
+        {
+            let source = self.bound.map(|bound| WidgetSourceOwned::Pair(bound.pair()));
+            sw_panels::ask_to_close(ui.ctx(), self, WidgetRefOwned { kind, source, instance: 0 });
+        }
     }
 
     /// What drawing the path took in the last frame.
@@ -359,9 +408,6 @@ impl Shown {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui) {
-        if let Some(failed) = &self.failed {
-            ve_theme::props::notice(ui, Tone::Crit, format!("The path could not be read: {failed}"));
-        }
         let theme = linked::lane_theme(ui);
         let rect = ui.available_rect_before_wrap();
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect));
@@ -396,21 +442,26 @@ impl Widget for XyWidget {
 
     /// Follows its project from the start and before every frame, also in a tab behind: its tile has its owner undrawn.
     fn logic(&mut self, _cx: &Context) {
-        self.follow
-            .look(self.commands.as_ref(), self.bound.map(|bound| bound.pair().x.run), &mut self.shown);
+        let mut same = Some(());
+        self.follow.look(self.commands.as_ref(), self.bound.map(|bound| bound.pair().x.run), &mut same);
+        if same.is_none() {
+            (self.shown, self.looked, self.selected) = (None, None, None);
+        }
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &Context, _id: egui::Id) {
         let Some(bound) = self.bound else {
-            let text = "This XY view names no pair: open it from a series lane's menu, Analyse ▸ XY with.";
-            ve_theme::props::notice(ui, Tone::Crit, text);
+            ve_theme::props::notice(ui, Tone::Crit, NO_PAIR);
+            self.remove_ui(ui);
             return;
         };
-        let Some(commands) = &self.commands else {
+        let Some(commands) = self.commands.clone() else {
             ve_theme::props::notice(ui, Tone::Crit, "No session: the app gave this XY view no command API.");
             return;
         };
-        let captures = self.follow.captures(commands);
+        let captures = self.follow.captures(&commands);
+        self.look_at_selection(ui.ctx(), &captures, bound.pair());
+        let pair = self.selected.unwrap_or_else(|| bound.pair());
         let shown = self.shown.get_or_insert_with(|| {
             let view = XyView::new(&linked::view_context(ui.ctx(), captures.clock().key()));
             Shown {
@@ -421,8 +472,14 @@ impl Widget for XyWidget {
                 response: None,
             }
         });
-        shown.read(ui.ctx(), &captures, bound.pair());
-        shown.ui(ui);
+        shown.read(ui.ctx(), &captures, pair);
+        if let Some(failed) = &shown.failed {
+            ve_theme::props::notice(ui, Tone::Crit, format!("The path could not be read: {failed}"));
+            self.remove_ui(ui);
+        }
+        if let Some(shown) = &mut self.shown {
+            shown.ui(ui);
+        }
     }
 
     fn owner(&self) -> Option<Owner> {
@@ -432,7 +489,7 @@ impl Widget for XyWidget {
     fn frame_spec(&self) -> FrameSpec {
         FrameSpec {
             led: self.error().map(|error| (Status::Crit, error)),
-            about: "Two series on one clock drawn against each other, a point per sample. A click on the path puts the cursor at that sample's time; the timeline's cursor shows on the path.".to_owned(),
+            about: "Two series on one clock drawn against each other, a point per sample, of the runs the timeline's selection covers. A click on the path puts the cursor at that sample's time; the timeline's cursor shows on the path.".to_owned(),
             ..FrameSpec::default()
         }
     }

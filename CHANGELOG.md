@@ -6,8 +6,20 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ## [Unreleased]
 
+### Added
+
+- Spectrum, spectrogram, bursts and XY take a series of any number type, not only sounds (TL-307).
+- XY with offers every channel on the lane's clock, those of other runs and tracks included (TL-262).
+- An XY view that cannot show its pair says why and has a Remove button (TL-262).
+
+### Changed
+
+- The XY view draws the runs that the selection covers; a cleared selection keeps the last (TL-262).
+- Breaking: an XY pair names a run per side; views saved by earlier versions ask to be removed (TL-307).
+
 ### Fixed
 
+- The Spectrum view follows the selection to later runs and other tracks, not only the first recording (TL-291).
 - A layout with a widget source it cannot read opens the rest instead of failing (PLAT-9).
 
 ## [0.33.0] - 2026-12-22

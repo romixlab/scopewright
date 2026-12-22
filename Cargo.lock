@@ -6506,6 +6506,7 @@ dependencies = [
  "sw_fake_device",
  "sw_i2c",
  "sw_jobs",
+ "sw_layouts",
  "sw_mcp",
  "sw_panels",
  "sw_paths",

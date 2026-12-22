@@ -160,7 +160,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 📋 [TL-7 Reads of a closed tape](features/tl/TL-7-reads-of-a-closed.md): A tape's run closes at a save or an open, and its device tracks then leave `capture.tracks`, the lanes and the reads.
 - 🐛 [TL-8 Hub recording test times out under load](features/tl/TL-8-hub-recording-test-times.md): `ww_hub.rs`'s stamped-item test failed once with `a tape: DeadlineExceeded(Timeout)` while four crates' tests ran at once.
 - ✅ [TL-9 Batched streams recorded](features/tl/TL-9-batched-streams-recorded.md): Batched streams are recorded entry by entry, on wire_weaver's by-path reading of batches.
-- ✅ [TL-10 Spectrogram lane](features/tl/TL-10-spectrogram-lane.md): Spectrogram lane of a sound track, from eventfull's spectrogram producer, as a heat-map lane under it.
+- ✅ [TL-10 Spectrogram lane](features/tl/TL-10-spectrogram-lane.md): Spectrogram lane of any series of numbers, from eventfull's spectrogram producer, as a heat-map lane under it.
 - ✅ [TL-11 Comment threads](features/tl/TL-11-comment-threads.md): Comments are threads on any number of targets, with replies, resolve and reopen, shown in the commentary lane under the ruler.
 - 📋 [TL-12 Comments on drawn shapes](features/tl/TL-12-comments-on-drawn-shapes.md): A comment on a shape drawn on the timeline keeps its outline (eventfull's drawings).
 - ✅ [TL-13 Spectrograms across a reopen](features/tl/TL-13-spectrograms-across-a-reopen.md): A saved project lists its spectrograms again, so their lanes keep their settings and Remove.
@@ -194,7 +194,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [TL-256 Lane body menu](features/tl/TL-256-lane-body-menu.md): A right click anywhere on a track's lane body opens the lane's menu, as on its head; over the selection the selection's menu opens instead.
 - ✅ [TL-257 Spectrogram colour maps](features/tl/TL-257-spectrogram-colour-maps.md): A spectrogram lane's menu offers colour maps instead of a lane colour, kept with the lane's settings in the layout.
 - ✅ [TL-261 Every recording of a stream draws](features/tl/TL-261-every-recording-of-a.md): A stream recorded twice in one session draws every recording, not only the first.
-- ✅ [TL-262 XY view](features/tl/TL-262-xy-view.md): An XY view beside the timeline draws two series channels of one run as x and y, linked to its cursor and selection.
+- ✅ [TL-262 XY view](features/tl/TL-262-xy-view.md): An XY view beside the timeline draws two series channels on one clock as x and y, linked to its cursor and selection.
 - ✅ [TL-263 Filter tracks](features/tl/TL-263-filter-tracks.md): A filter track keeps events whose field passes a filter, such as CAN frames in an ID range, under its source.
 - ✅ [TL-264 ID heat map](features/tl/TL-264-id-heat-map.md): Events per key bin per time window, such as CAN frames per ID, as a heat-map lane.
 - 📋 [TL-265 Filter from the menu](features/tl/TL-265-filter-from-the-menu.md): Analyse ▸ Filter in a lane's menu asks for a field of the events and its range, then starts the filter track.
@@ -213,13 +213,14 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [TL-283 Split channels](features/tl/TL-283-split-channels.md): Operators ▸ Split channels makes a track of each channel of any series of several; they follow a recording and are saved.
 - ✅ [TL-284 Spectrogram channel choice](features/tl/TL-284-spectrogram-channel-choice.md): A stereo or multichannel sound's spectrogram reads the channel picked in its lane's menu.
 - ✅ [TL-286 Transport in the bottom bar](features/tl/TL-286-transport-in-the-bottom-bar.md): Record, play or pause, stop, rewind, loop, speed and the playhead's place sit in the bottom bar on every page; playback runs beside a recording.
-- ✅ [TL-291 Spectrum view](features/tl/TL-291-spectrum-view.md): A Spectrum view beside the timeline draws a sound's level against frequency, averaged over the selected span.
+- ✅ [TL-291 Spectrum view](features/tl/TL-291-spectrum-view.md): A Spectrum view beside the timeline draws a series' level against frequency, averaged over the selected span.
 - ✅ [TL-296 Tracks of a sound card's recording](features/tl/TL-296-recording-tracks.md): A sound card's chosen channels go onto one track or a track each, continuing its last tracks or starting new ones.
 - ✅ [TL-298 Blocks lane of a recording hidden](features/tl/TL-298-blocks-lane-hidden.md): The blocks lane of a sound card's recording starts hidden, and a lane's menu shows it again.
 - ✅ [TL-299 Sound card events in words](features/tl/TL-299-sound-events-in-words.md): The events lane of a sound card's recording says what happened in words, with frames and losses as fields, not bytes.
 - ✅ [TL-300 Analyses follow a recording](features/tl/TL-300-analyses-follow-live.md): An analysis of a track still recorded follows it until the recording ends, after a settings change too.
 - ✅ [TL-301 Live level bars](features/tl/TL-301-live-level-bars.md): The audio input panel's level bars follow the signal at the screen's frame rate while the card records.
 - 📋 [TL-303 Spectrum command](features/tl/TL-303-spectrum-command.md): An agent asks for the spectrum of a span of a sound track and gets its peaks, as the Spectrum view shows them.
+- ✅ [TL-307 Analyses of any series](features/tl/TL-307-analyses-of-any-series.md): Spectrum, spectrogram, bursts and XY take a series of any number type, and the views follow the selection to every run.
 
 ## Decoding (`DEC`)
 

@@ -78,6 +78,44 @@ fn a_saved_project_opens_again_with_its_tiles() {
     until(&mut h, "the table back, reading its track", |h| h.query_by_label_contains(READ_TABLE).is_some());
 }
 
+/// The state of each XY view in `saved`, an arrangement.
+fn xy_states(saved: &mut serde_json::Value) -> Vec<&mut serde_json::Value> {
+    if saved.get("type").is_some_and(|kind| kind == "XyWidget") {
+        return vec![saved];
+    }
+    match saved {
+        serde_json::Value::Object(fields) => fields.iter_mut().flat_map(|(_, value)| xy_states(value)).collect(),
+        serde_json::Value::Array(items) => items.iter_mut().flat_map(xy_states).collect(),
+        _ => Vec::new(),
+    }
+}
+
+#[test]
+fn an_xy_view_saved_with_a_pair_no_longer_read_says_why_and_is_removed_by_its_button() {
+    let session = TestSession::new("roman", [1; 16]);
+    let mut h = app_on(session.clone());
+    let kind = MaxLen::new(sw_timeline_ui::XY_VIEW.to_owned()).expect("short");
+    block_on(session.served().layouts().open_widget(&CallContext::local(), kind, None)).expect("a known kind");
+    until(&mut h, "the view is open", |h| h.query_by_label("Remove").is_some());
+
+    // the pair as it was saved before TL-307: one run for both sides
+    let mut saved = h.state().shell().arrangement().expect("readable");
+    let mut states = xy_states(&mut saved);
+    assert_eq!(states.len(), 1, "the view is in the arrangement");
+    let record = [7; 16];
+    states[0]["bound"] = serde_json::json!({"record": record, "nonce": 3, "x": [9, 0], "y": [9, 1]});
+    h.state_mut().shell_mut().arrange(saved).expect("the rest of the arrangement opens");
+    h.run_steps(2);
+    assert!(timelines(&h) > 0, "the timeline is back");
+    assert!(h.query_by_label_contains("saved by an earlier version").is_some(), "the view says why");
+
+    h.get_by_label("Remove").click();
+    until(&mut h, "the view is gone", |h| h.query_by_label("Remove").is_none());
+    assert!(!h.state().shell().widgets().any(|widget| widget.base_title() == "XY view"));
+    let kept = || block_on(session.served().layouts().widgets(&CallContext::local())).expect("listed");
+    until(&mut h, "the layout forgot it", |_| kept().is_empty());
+}
+
 /// The owners of the main window's tables, by project.
 fn tables(h: &Harness<'static, Settled>) -> Vec<String> {
     let tables = h.state().shell().widgets().filter(|widget| widget.base_title() == TABLE);

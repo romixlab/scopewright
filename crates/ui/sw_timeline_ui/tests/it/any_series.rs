@@ -1,6 +1,6 @@
 //! Analyses read any series of numbers, whatever made it (TL-307): a channel split off a sound and a plain 16-bit
 //! series take a spectrogram, a Spectrum view and an XY view as a sound does. The Spectrum view computes the run and
-//! the track that the selection covers.
+//! the track that the selection covers, and the XY view draws the runs of its pair there.
 
 use crate::session::TestSession;
 use crate::sound::{opened_channels, person_at_held};
@@ -92,6 +92,58 @@ fn the_spectrum_view_follows_the_selection_to_a_later_run_and_to_another_track()
     ] {
         let peak = peak_of(&mut h, &commands, (track, from));
         assert!((peak - hertz).abs() < 4.0, "{hertz} Hz was selected, {peak} Hz is shown");
+    }
+}
+
+/// Steps after `selection` is made; the name of the path the XY view beside the timeline draws, and its first tick.
+fn xy_after(h: &mut Harness<'_, State>, commands: &TestSession, selection: Selection) -> (String, Option<Tick>) {
+    let context = sw_timeline_ui::view_context(&h.ctx, commands.captures().clock().key());
+    context.update(|shared| shared.selection = selection).expect("selected");
+    h.run_steps(4);
+    let Some(Side::Xy(xy)) = &h.state().side else {
+        panic!("an XY view")
+    };
+    assert_eq!(xy.error(), None);
+    let layer = xy.path().expect("the path read");
+    assert_eq!(layer.path.len(), RATE as usize, "a point per sample of one run");
+    (layer.name.clone(), layer.path.tick(0))
+}
+
+#[test]
+fn the_xy_view_follows_the_selection_to_a_later_run_of_its_pair() {
+    let (actors, clock) = person_at_held();
+    let commands = TestSession::new(actors, clock);
+    let mut nonce = 0;
+    let mut both = |at: i64| {
+        ["across", "up"].map(|label| {
+            nonce += 1;
+            recorded(&commands, label, (nonce, at, 500.0))
+        })
+    };
+    let [first, second] = [SECOND_NS, 4 * SECOND_NS].map(&mut both);
+    let other = recorded(&commands, "other", (9, 4 * SECOND_NS, 500.0));
+    assert_eq!([first[0].track, first[1].track], [second[0].track, second[1].track], "restarted on their tracks");
+    let channel = |of: TrackRef| SeriesChannel { run: of.run, track: of.track, channel: 0 };
+    let pair = TrackPair { x: channel(first[0]), y: channel(first[1]) };
+    let mut h = harness_of(commands.clone(), TimelinePanel::default());
+    settle(&mut h);
+    beside(&mut h, Side::Xy(Box::new(XyWidget::on(pair))));
+
+    let name = "across against up".to_owned();
+    let over = |from: i64, to: i64, track| Selection::range_on(TickSpan::new(Tick(from), Tick(to)).expect("in order"), [track]);
+    let later = over(4 * SECOND_NS, 5 * SECOND_NS, first[1].track);
+    let earlier = over(SECOND_NS, 2 * SECOND_NS, first[0].track);
+    let elsewhere = over(4 * SECOND_NS, 5 * SECOND_NS, other.track);
+    let most_later = over(SECOND_NS + SECOND_NS / 2, 5 * SECOND_NS, first[0].track);
+    for (selection, starts, why) in [
+        (Selection::default(), SECOND_NS, "the runs it was opened on before a selection"),
+        (later, 4 * SECOND_NS, "the later runs once selected"),
+        (Selection::default(), 4 * SECOND_NS, "a cleared selection keeps them"),
+        (earlier, SECOND_NS, "back"),
+        (elsewhere, SECOND_NS, "a selection of another lane changes nothing"),
+        (most_later, 4 * SECOND_NS, "of two runs, the one with more of the selection"),
+    ] {
+        assert_eq!(xy_after(&mut h, &commands, selection), (name.clone(), Some(Tick(starts))), "{why}");
     }
 }
 
