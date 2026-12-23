@@ -5722,11 +5722,17 @@ dependencies = [
 name = "sw_adc"
 version = "0.34.0"
 dependencies = [
+ "futures-lite",
  "sw_capture",
  "sw_devices",
+ "sw_mock_portwright",
  "sw_tree",
  "wire_weaver",
  "ww_adc",
+ "ww_api",
+ "ww_gpio",
+ "ww_self",
+ "ww_si",
 ]
 
 [[package]]
@@ -5993,6 +5999,7 @@ dependencies = [
  "portwright_api",
  "sw_decode_api",
  "sw_items",
+ "ww_api",
  "ww_si",
 ]
 
@@ -6082,6 +6089,8 @@ dependencies = [
  "ve_widget",
  "wire_weaver",
  "ww_api",
+ "ww_dfu",
+ "ww_firmware_info",
  "ww_si",
 ]
 
@@ -6089,9 +6098,13 @@ dependencies = [
 name = "sw_dfu"
 version = "0.34.0"
 dependencies = [
+ "futures-lite",
+ "inventory",
  "sw_tree",
  "wire_weaver",
  "ww_dfu",
+ "ww_firmware_info",
+ "ww_si",
 ]
 
 [[package]]
@@ -6114,9 +6127,11 @@ dependencies = [
 name = "sw_gpio"
 version = "0.34.0"
 dependencies = [
+ "inventory",
  "sw_describe",
  "sw_tree",
  "wire_weaver",
+ "ww_api",
  "ww_gpio",
  "ww_si",
 ]
@@ -6478,13 +6493,16 @@ dependencies = [
 name = "sw_portwright"
 version = "0.34.0"
 dependencies = [
+ "inventory",
  "portwright_api",
  "sw_describe",
  "sw_tree",
  "wire_weaver",
  "ww_board_info",
  "ww_counters",
+ "ww_firmware_info",
  "ww_si",
+ "ww_uart",
  "ww_user_info",
 ]
 
@@ -6507,6 +6525,7 @@ dependencies = [
  "ve_device",
  "ve_theme",
  "ww_si",
+ "ww_user_info",
 ]
 
 [[package]]
