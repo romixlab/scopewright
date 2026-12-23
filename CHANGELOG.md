@@ -50,6 +50,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Closing the window of a popped-out tile closes the tile, as its menu does; it no longer docks back (PLAT-8).
 - Controls of panels and bars show one card on hover, and live numbers keep their places when they change (PLAT-76).
 - The UART terminal shows its cursor and draws with the terminal the agents use (UART-1).
+- What a person allows a role is for its one device; another device in the role asks again (AI-3).
+- An approval names its project; the call runs there or not at all (AI-3).
+- An approval shows the whole call, long ones under a fold; one too big can only be refused (AI-3).
 - Rewind is the jump back: repeat it, or click with Shift, to reach the session's start (TL-356, TL-286).
 - In a window under 1200 px the transport shows the playhead's time alone; its tooltip tells the length (TL-356).
 

@@ -105,6 +105,9 @@ pub(crate) fn question(draw: &mut Draw<'_>, ui: &mut Ui, path: &Path, named: &st
         if !asked.effects.unknown().is_empty() {
             ui.label("It declares an effect this app does not know: it may lose anything.");
         }
+        if let Some(why) = &asked.cancel_only {
+            ui.label(why);
+        }
         ui.horizontal(|ui| {
             let cancel = Tip::new("Cancel")
                 .key("Esc")
@@ -114,8 +117,10 @@ pub(crate) fn question(draw: &mut Draw<'_>, ui: &mut Ui, path: &Path, named: &st
             if !asked.focused {
                 cancel.request_focus();
             }
-            let run = ui.add(Button::new(RichText::new("Run").color(tokens.colors.crit)));
-            let run = Tip::new("Run").text("Run it once, as it is; the next call asks again").show(run);
+            let button = Button::new(RichText::new("Run").color(tokens.colors.crit));
+            let run = ui.add_enabled(asked.cancel_only.is_none(), button);
+            let tip = Tip::new("Run").text("Run it once, as it is; the next call asks again");
+            let run = tip.off_because(asked.cancel_only.as_deref()).show(run);
             crate::label::name(&run, WidgetType::Button, &format!("Run {named}"));
             let escape = ui.input(|input| input.key_pressed(Key::Escape));
             if run.clicked() {
@@ -149,7 +154,12 @@ pub(crate) fn place(
         let open = approvals.iter().find(|approval| approval.path.as_str() == name);
         last.answer = match (open, &last.answer) {
             (Some(approval), Answer::Asking(asked)) if asked.approval == approval.id => continue,
-            (Some(approval), _) => Answer::Asking(Asked { approval: approval.id, effects: approval.effects, focused: false }),
+            (Some(approval), _) => Answer::Asking(Asked {
+                approval: approval.id,
+                effects: approval.effects,
+                cancel_only: sw_panels::refusal_only(approval),
+                focused: false,
+            }),
             (None, _) => Answer::Waiting,
         };
     }
@@ -158,6 +168,7 @@ pub(crate) fn place(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sw_api::sw_api_types::{ApprovalId, ApprovalOwned, ApprovalStateOwned, SessionId, SessionTime};
 
     fn person_asks(effects: Effects) -> PolicyOwned {
         let rule = RuleOwned {
@@ -178,6 +189,39 @@ mod tests {
         assert!(!asks_person(&off, Effects::RESET) && !asks_person(&off, Effects::PERSIST));
         assert!(asks_person(&off, Effects::DESTRUCTIVE), "destructive still asks");
         assert_eq!(switched(&off, SWITCHED, true), on);
+    }
+
+    /// A question open for a call with `hidden` bytes of its arguments not shown.
+    fn approval(hidden: u32) -> ApprovalOwned {
+        ApprovalOwned {
+            id: ApprovalId(hidden),
+            actor: sw_api::sw_api_types::ActorId(0),
+            path: MaxLen::new(String::new()).expect("short"),
+            args: MaxLen::new(String::new()).expect("short"),
+            args_hidden: ww_si::Bytes::new(hidden),
+            effects: Effects::RESET,
+            role: None,
+            device: None,
+            session: SessionId(1),
+            project: MaxLen::new(String::new()).expect("short"),
+            asked: SessionTime::new(ww_si::Nanos::new(0)),
+            expires: SessionTime::new(ww_si::Nanos::new(0)),
+            state: ApprovalStateOwned::Pending,
+        }
+    }
+
+    #[test]
+    fn a_call_that_is_not_shown_whole_can_only_be_cancelled() {
+        let mut places = crate::state::Places::default();
+        let path = Path::default();
+        let (op, answer) = (crate::state::Op::Call, Answer::Waiting);
+        places.entry(&path).last = Some(crate::state::Last { op, answer, ticket: 1 });
+        for (hidden, cancel_only) in [(0, false), (77, true)] {
+            place(&mut places, &[approval(hidden)], |_| Some(String::new()));
+            let last = places.get(&path).and_then(|place| place.last.as_ref()).expect("the call");
+            let Answer::Asking(asked) = &last.answer else { panic!("it asks") };
+            assert_eq!(asked.cancel_only.is_some(), cancel_only);
+        }
     }
 
     #[test]

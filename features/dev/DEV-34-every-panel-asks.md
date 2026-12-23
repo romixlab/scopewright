@@ -14,7 +14,8 @@ related: [DEV-27]
 ---
 
 The question shows at the foot of the panel. It names the call and says what is lost, what restarts or what the device
-keeps. Cancel is the default (Enter, Escape). The question goes when the device or the panel goes.
+keeps. All that the call sends can be read, long arguments under a fold; one that cannot be shown whole can only be
+cancelled. Cancel is the default (Enter, Escape). The question goes when the device or the panel goes.
 
 - The gate's policy decides what asks (AI-3), as in DEV-27. A panel leaves out a call that only persist would ask about:
   its control says what it sets and can be moved back. So a name, a setting and a slider act at once.

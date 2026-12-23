@@ -11,6 +11,7 @@ use sw_api::sw_api_types::{ActorKind, Effects, Face, SessionId};
 
 const APPROVE: &str = "Approve once";
 const REFUSE: &str = "Refuse";
+const GRANT: &str = "Grant pw0 actuate for this session";
 
 /// The frames of a quarter second each after which the buttons are awake.
 const AWAKE_STEPS: usize = 3;
@@ -38,6 +39,11 @@ impl Asking {
 
     /// The tile's agent calls `path` on pw0, which the policy asks the person about.
     fn asks(&mut self, path: &str) -> Waiter {
+        self.asks_hiding(path, 0)
+    }
+
+    /// The same, with `hidden` bytes of its arguments not shown.
+    fn asks_hiding(&mut self, path: &str, hidden: u32) -> Waiter {
         let connection = Connection(self.next);
         self.next += 1;
         let (actors, now) = (self.bench.commands.actors(), self.bench.commands.now());
@@ -53,7 +59,7 @@ impl Asking {
             device: Device::Role { name: "pw0", key: None },
             path,
             args: r#"{"off_ms":250}"#,
-            args_hidden: Bytes::new(0),
+            args_hidden: Bytes::new(hidden),
             session: SessionId(1),
             project: "bench",
             effects: Effects::ACTUATE,
@@ -113,6 +119,7 @@ fn a_waiting_call_is_shown_above_a_smaller_terminal() {
     assert!(h.query_by_label("waiting for you").is_some());
     assert!(h.query_by_label_contains("asks to run plug vbus cycle").is_some(), "the command in words");
     assert!(h.query_by_label("on pw0").is_some(), "its device");
+    assert!(h.query_by_label("in bench").is_some(), "its project");
     assert!(h.query_by_label("actuate").is_some(), "its effect");
     assert!(h.query_by_label(r#"{"off_ms":250}"#).is_some(), "its arguments");
     assert!(h.query_by_label_contains(" left").is_some(), "the time it has");
@@ -137,6 +144,20 @@ fn a_click_at_once_does_nothing_and_one_after_half_a_second_approves() {
     assert!(matches!(answer, Settled::Approved { grant: None, .. }), "approved once: {answer:?}");
     asking.h.run_steps(2);
     assert!(asking.h.query_by_label("waiting for you").is_none(), "the strip went with its call");
+}
+
+#[test]
+fn a_call_that_is_not_shown_whole_can_only_be_refused() {
+    let mut asking = Asking::new();
+    let mut call = asking.asks_hiding("devices.pw0.plug.vbus_cycle", 77);
+    asking.h.run_steps(AWAKE_STEPS);
+    assert!(asking.h.query_by_label_contains("77 bytes of this call").is_some());
+    assert!(asking.is_off(APPROVE) && asking.is_off(GRANT) && !asking.is_off(REFUSE));
+    asking.click_at_once(APPROVE);
+    asking.h.run_steps(2);
+    assert_eq!(settled(&mut call), None);
+    asking.click_at_once(REFUSE);
+    assert!(matches!(asking.answer(&mut call), Settled::Refused { .. }));
 }
 
 #[test]

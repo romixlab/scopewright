@@ -1,0 +1,162 @@
+//! What a call sends, all of it, for the person who answers whether it may run (AI-3): the first lines, and the rest
+//! under a fold that scrolls. A character that does not show, or that turns the text around it, is written out as its
+//! number. A call of which some is not shown can only be refused.
+
+use core::ops::Range;
+use egui::cache::{ComputerMut, FrameCache};
+use egui::{Id, Label, RichText, ScrollArea, TextStyle, TextWrapMode, Ui};
+use std::sync::{Arc, OnceLock};
+use sw_api::sw_api_types::ApprovalOwned;
+use ve_theme::props::notice;
+use ve_theme::{Tip, Tone};
+use ww_si::Bytes;
+
+/// The lines shown above the fold.
+const FIRST_LINES: usize = 3;
+
+/// The height the lines under the fold take at most; more scroll.
+const REST_HEIGHT_MAX_POINTS: f32 = 160.0;
+
+/// Why `approval` cannot be approved: some of what it sends is not shown. `None` when all of it is.
+pub fn refusal_only(approval: &ApprovalOwned) -> Option<String> {
+    not_whole(approval.args_hidden)
+}
+
+/// Why a call with `hidden` of its arguments not shown cannot be approved; `None` with nothing hidden.
+pub fn not_whole(hidden: Bytes<u32>) -> Option<String> {
+    let hidden = hidden.get();
+    (hidden != 0).then(|| format!("{hidden} bytes of this call are too much to show here, so it can only be refused"))
+}
+
+/// Draws `text`, what `approval` sends, whole: its first lines, the rest under a fold; then how much of the call is not
+/// in it, if any is not.
+pub fn whole(ui: &mut Ui, approval: &ApprovalOwned, text: &str) {
+    ui.push_id(("sw_panels::whole", approval.id.0), |ui| {
+        if !text.is_empty() {
+            lines(ui, text);
+        }
+        if let Some(why) = refusal_only(approval) {
+            notice(ui, Tone::Crit, why);
+        }
+    });
+}
+
+fn lines(ui: &mut Ui, text: &str) {
+    let width_points = ui.available_width() - ui.spacing().scroll.allocated_width();
+    let rows = rows(ui, text, width_points);
+    let line = |ui: &mut Ui, row: &Range<usize>| {
+        let shown = shown(text.get(row.clone()).unwrap_or_default());
+        let label = Label::new(RichText::new(shown).monospace()).wrap_mode(TextWrapMode::Extend);
+        Tip::new("Arguments").text("What the command is called with, as JSON").show(ui.add(label));
+    };
+    let (first, rest) = rows.split_at(rows.len().min(FIRST_LINES));
+    for row in first {
+        line(ui, row);
+    }
+    if rest.is_empty() {
+        return;
+    }
+    let header = format!("Lines {} to {}, {} bytes in all", first.len() + 1, rows.len(), text.len());
+    let (fold, _) = ve_basics::fold_rest(ui, "rest", header, |ui| {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        let height_points = ui.text_style_height(&TextStyle::Monospace);
+        let scroll = ScrollArea::vertical().max_height(REST_HEIGHT_MAX_POINTS).auto_shrink([false, true]);
+        scroll.show_rows(ui, height_points, rest.len(), |ui, seen| {
+            rest.get(seen).unwrap_or_default().iter().for_each(|row| line(ui, row));
+        });
+    });
+    Tip::new("The rest of the arguments")
+        .text("All that this call sends. Read it before you approve")
+        .show(fold);
+}
+
+/// The lines of one text, found once and kept while it is drawn.
+type Rows = Arc<OnceLock<Vec<Range<usize>>>>;
+
+/// Gives an empty place for the lines: they are found outside the lock of egui's memory.
+#[derive(Default)]
+struct Place;
+
+impl<K> ComputerMut<K, Rows> for Place {
+    fn compute(&mut self, _: K) -> Rows {
+        Rows::default()
+    }
+}
+
+/// Where `text` breaks into lines at most `width_points` wide.
+fn rows(ui: &Ui, text: &str, width_points: f32) -> Vec<Range<usize>> {
+    let font = TextStyle::Monospace.resolve(ui.style());
+    // The width of a digit is in the key: another font breaks the text elsewhere.
+    let digit_points = ui.fonts_mut(|fonts| fonts.glyph_width(&font, '0'));
+    let key: (Id, usize, u32, u32) = (ui.id(), text.len(), width_points.to_bits(), digit_points.to_bits());
+    let place = ui.memory_mut(|memory| memory.caches.cache::<FrameCache<Rows, Place>>().get(key).clone());
+    let found = place.get_or_init(|| ui.fonts_mut(|fonts| broken(text, width_points, |c| fonts.glyph_width(&font, c))));
+    found.clone()
+}
+
+/// Breaks `text` into lines at most `width_points` wide, at least one character each; `width_of` measures a character.
+fn broken(text: &str, width_points: f32, mut width_of: impl FnMut(char) -> f32) -> Vec<Range<usize>> {
+    let (mut rows, mut start, mut used) = (Vec::new(), 0, 0.0);
+    let digit = width_of('0');
+    for (at, c) in text.char_indices() {
+        let width = match written_out(c) {
+            Some(number) => number.chars().map(|_| digit).sum(),
+            None if c.is_ascii() => digit,
+            None => width_of(c),
+        };
+        if at > start && used + width > width_points {
+            rows.push(start..at);
+            (start, used) = (at, 0.0);
+        }
+        used += width;
+    }
+    rows.push(start..text.len());
+    rows
+}
+
+/// `text` with every character that would not show written out.
+pub fn shown(text: &str) -> String {
+    let mut shown = String::with_capacity(text.len());
+    for c in text.chars() {
+        match written_out(c) {
+            Some(number) => shown.push_str(&number),
+            None => shown.push(c),
+        }
+    }
+    shown
+}
+
+/// The number of `c` as text, such as `\u{202e}`, when `c` does not show or changes how what stands around it reads.
+fn written_out(c: char) -> Option<String> {
+    if c.is_ascii_graphic() || c == ' ' {
+        return None;
+    }
+    let is_hidden = c.is_control() || sw_api::sw_api_types::is_hidden(c) || c.is_whitespace();
+    is_hidden.then(|| c.escape_unicode().to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_byte_is_in_one_line_and_no_line_is_too_wide() {
+        let text = "{\"a\":\"höhe 高さ\"}".repeat(40);
+        let rows = broken(&text, 10.0, |c| if c.is_ascii() { 1.0 } else { 2.0 });
+        let joined: String = rows.iter().map(|row| text.get(row.clone()).expect("at characters")).collect();
+        assert_eq!(joined, text);
+        assert!(rows.len() > 1 && rows.iter().all(|row| row.len() <= 15), "{rows:?}");
+    }
+
+    #[test]
+    fn what_does_not_show_is_written_out() {
+        assert_eq!(shown("a\u{202e}b\u{200b}c\nd e\u{e0041}"), r"a\u{202e}b\u{200b}c\u{a}d e\u{e0041}");
+        assert_eq!(shown("höhe 高さ"), "höhe 高さ");
+    }
+
+    #[test]
+    fn a_cut_call_says_how_much_is_missing() {
+        assert_eq!(not_whole(Bytes::new(0)), None);
+        assert!(not_whole(Bytes::new(77)).expect("a reason").starts_with("77 bytes"));
+    }
+}

@@ -8,7 +8,7 @@
 
 use crate::model::Now;
 use crate::{Notice, approvals, text};
-use egui::{RichText, ScrollArea, Ui, ViewportId};
+use egui::{RichText, Ui, ViewportId};
 use std::sync::Arc;
 use sw_actors::{Actors, Watching};
 use sw_api::sw_actors_api::ApprovalFilter;
@@ -17,9 +17,6 @@ use ve_theme::{Tip, Tone, UiExt as _, motion};
 use ww_api::prelude::MaxLen;
 use ww_si::units::Entry;
 use ww_si::{Count, Millis};
-
-/// The height a call's arguments take at most; longer ones scroll, so all of them can be read before an answer.
-const ARGS_HEIGHT_MAX_POINTS: f32 = 60.0;
 
 /// How often a watch looks by itself when the actors have no place for one more waker.
 const LOOK_EVERY: Millis<u32> = Millis::new(1_000);
@@ -114,13 +111,12 @@ impl Waiting {
         (now < approval.expires).then(|| text::left(now, approval.expires))
     }
 
-    /// Draws what the actor called `who` asks for with `approval`: the command in words, its device, its effects and
-    /// the time left, then its path and its arguments.
+    /// Draws what the actor called `who` asks for with `approval`: the command in words, its device and project, its
+    /// effects and the time left, then its path and its arguments.
     pub fn about(&self, ui: &mut Ui, who: &str, approval: &ApprovalOwned) {
         ui.horizontal_wrapped(|ui| {
             ui.label(RichText::new(format!("{who} asks to run {}", in_words(approval))).strong());
-            let device = ui.muted_label(format!("on {}", Self::device(approval)));
-            Tip::new("Device").text("The device the command goes to").show(device);
+            approvals::place(ui, approval);
             approvals::effects(ui, approval.effects);
             let left = self.left(approval).unwrap_or_else(|| "0:00".to_owned());
             Tip::new("Time left")
@@ -129,14 +125,7 @@ impl Waiting {
         });
         let path = ui.label(RichText::new(approval.path.as_str()).monospace());
         Tip::new("Command").text("The command it called").show(path);
-        if approval.args.as_str().is_empty() {
-            return;
-        }
-        let scroll = ScrollArea::vertical().id_salt(("sw_actors_ui::args", approval.id.0));
-        scroll.max_height(ARGS_HEIGHT_MAX_POINTS).show(ui, |ui| {
-            let args = ui.label(RichText::new(approval.args.as_str()).monospace());
-            Tip::new("Arguments").text("The command's arguments, as JSON").show(args);
-        });
+        sw_panels::whole(ui, approval, approval.args.as_str());
     }
 
     /// The device `approval` is about, by its role, or "the app".
