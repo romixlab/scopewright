@@ -304,7 +304,10 @@ impl<'d> Shape<'d> {
             Kind::Flag => "true or false".to_owned(),
             Kind::Whole => self.whole_words(),
             Kind::Number => "a number".to_owned(),
-            Kind::Text => self.form()["maxLength"].as_u64().map_or_else(|| "a text".to_owned(), |most| format!("a text of at most {most} bytes")),
+            Kind::Text => match self.form()["maxLength"].as_u64() {
+                None => "a text".to_owned(),
+                Some(most) => format!("a text of at most {most} bytes"),
+            },
             Kind::Other => "nothing a script can write".to_owned(),
         };
         if self.may_be_none { format!("{words}, or ()") } else { words }
@@ -357,7 +360,8 @@ fn listed(names: impl Iterator<Item = String>) -> String {
 /// `name` as the key of a map.
 #[must_use]
 pub fn key(name: &str) -> String {
-    let is_plain = name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_') && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+    let is_word = name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+    let is_plain = is_word && !name.is_empty() && !name.starts_with(|c: char| c.is_ascii_digit());
     if is_plain && !RESERVED.contains(&name) {
         name.to_owned()
     } else {
@@ -449,7 +453,9 @@ mod tests {
     #[test]
     fn a_type_within_itself_ends() {
         let doc = json!({ "$ref": "#/$defs/Tree", "$defs": {
-            "Tree": { "type": "object", "required": ["below"], "properties": { "below": { "type": "array", "items": { "$ref": "#/$defs/Tree" } } } },
+            "Tree": { "type": "object", "required": ["below"], "properties": {
+                "below": { "type": "array", "items": { "$ref": "#/$defs/Tree" } },
+            } },
             "Loop": { "$ref": "#/$defs/Loop" },
         } });
         assert!(example(&doc).starts_with("#{ below: [#{ below: "), "some levels of it");
