@@ -6,9 +6,9 @@ use ww_api::prelude::*;
 use ww_si::units::Item;
 use ww_si::{Count, Nanos};
 
-/// Most samples in one block.
+/// Most samples in one block: with a time for each it takes 32 KiB.
 // spirit-level: allow(exact-units-plain-number) a MaxLen bound, which wire_weaver takes as a plain usize
-pub const BLOCK_SAMPLES_MAX: usize = 4096;
+pub const BLOCK_SAMPLES_MAX: usize = 2048;
 
 /// Which samples to read.
 #[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq))]
@@ -41,7 +41,7 @@ pub struct SampleBlock<'i> {
     /// When its samples lie.
     pub times: BlockTimes<'i>,
     /// Their values, in [Self::unit].
-    pub values: MaxLen<RefVec<'i, f32>, BLOCK_SAMPLES_MAX>,
+    pub values: MaxLen<RefVec<'i, f64>, BLOCK_SAMPLES_MAX>,
     /// The values' unit: `V`; empty for a plain number.
     pub unit: MaxLen<&'i str, NAME_MAX>,
     /// Samples lost between the block before and this one.

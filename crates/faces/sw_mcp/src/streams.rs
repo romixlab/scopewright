@@ -385,7 +385,7 @@ fn sending<'a>(args: &'a Map<String, Value>, limits: &McpSettings) -> Result<(&'
     }
     let items = args.get("items").and_then(Value::as_array).ok_or(FaceError::Request("`items` is a list"))?;
     if items.is_empty() || items.len() > limits.batch_max.get() {
-        return Err(FaceError::Items { max: limits.batch_max });
+        return Err(FaceError::Count { of: "items", max: limits.batch_max });
     }
     Ok((path, items))
 }

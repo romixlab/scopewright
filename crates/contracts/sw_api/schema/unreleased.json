@@ -8983,7 +8983,7 @@
                 "x-origin": "SessionZero",
                 "x-unit": "s"
               },
-              "maxItems": 4096
+              "maxItems": 2048
             }
           },
           "required": [
@@ -14019,9 +14019,9 @@
                 ]
               }
             ],
-            "description": "A f32: a number, or \"NaN\", \"inf\", \"-inf\" as a string."
+            "description": "A f64: a number, or \"NaN\", \"inf\", \"-inf\" as a string."
           },
-          "maxItems": 4096,
+          "maxItems": 2048,
           "description": "Their values, in [Self::unit]."
         },
         "unit": {

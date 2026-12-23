@@ -1,0 +1,36 @@
+---
+id: AI-31
+title: Guide for agents
+status: done
+summary: An agent learns the app from a short start text, reads worked calls by topic with `guide`, and describes single commands.
+code:
+  - crates/contracts/sw_api/guide
+  - crates/contracts/sw_api/src/guide.rs
+  - crates/faces/sw_mcp/src/guide.rs
+tests:
+  - crates/faces/sw_mcp/tests/it/guide.rs
+  - crates/product/scopewright/tests/it/guide.rs
+---
+
+- Three levels: the start text (`guide/start.md`, the server's instructions), `guide` with a topic, `describe`.
+- The start text says what the app is, its words, how values are written, what waits for a person, what cannot be read,
+  and has the calls of the commonest jobs. The jobs come last, so a client that cuts the text cuts those.
+- Topics: `find`, `record`, `devices`, `analyses`, `views`, `streams`. Without a topic the tool lists them.
+- A test runs every worked call against a device that sends, with a person who allows what asks. Another checks each
+  command named in the prose, and one in the app that `views` names every kind of view.
+- Limits a test holds: the start text 4,096 characters, start text and tool schemas together 9,000 bytes, a topic 4,000
+  bytes.
+- When TL-7 lets an agent read closed tapes, the texts' notes on that limit go.
+
+Measured on 24 Dec 2026 with Claude Sonnet, which could also read the source: six jobs, each run twice, on the test's
+device and recording. Before is the start text without the guide.
+
+| | before | with the guide |
+|---|---|---|
+| tool calls | 144 | 73 |
+| calls refused | 19 | 2 |
+| input tokens, all turns | 3.2 million | 0.8 million |
+| looks into the source | 1 | 0 |
+
+The jobs: count and link an error in a recording; record 5 s and give the highest current; switch VBUS off for 0.5 s; set a
+UART and send a line; mark a time and open a table beside the tile; show a rate as an analysis. Each run did its job.

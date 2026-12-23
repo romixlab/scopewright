@@ -1,0 +1,58 @@
+//! What an agent is told of Scopewright (AI-31): a text at the start and one per topic, read when a job needs it.
+//!
+//! The texts are Markdown files beside the contract, `guide/*.md`. Each worked call in them is a fenced `json` block,
+//! an object with a `tool` and its `arguments`; `sw_mcp`'s tests run every one. A string in capitals, `"TRACK"`, stands
+//! for a value of an earlier answer.
+
+/// What an agent is told when its session opens: what the app is, its words, how values are written, the commonest jobs.
+pub const START: &str = include_str!("../guide/start.md");
+
+/// A topic of the guide.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Topic {
+    /// Its name, as an agent asks for it.
+    pub name: &'static str,
+    /// What it tells, in one line.
+    pub about: &'static str,
+    /// Its text, in Markdown.
+    pub text: &'static str,
+}
+
+/// The topics, the commonest job first.
+pub const TOPICS: &[Topic] = &[
+    Topic {
+        name: "find",
+        about: "find items in a recording by text or value, read them, measure a track",
+        text: include_str!("../guide/find.md"),
+    },
+    Topic {
+        name: "record",
+        about: "record sources, watch the recording grow, stop it",
+        text: include_str!("../guide/record.md"),
+    },
+    Topic {
+        name: "devices",
+        about: "list a device's commands, read and write properties, call methods, send bytes",
+        text: include_str!("../guide/devices.md"),
+    },
+    Topic {
+        name: "analyses",
+        about: "start an analysis, follow its job, see the results and the decoders",
+        text: include_str!("../guide/analyses.md"),
+    },
+    Topic {
+        name: "views",
+        about: "link to a place, mark it, comment on it, open a view beside your tile",
+        text: include_str!("../guide/views.md"),
+    },
+    Topic {
+        name: "streams",
+        about: "take a stream's items without a loss, feed a sink",
+        text: include_str!("../guide/streams.md"),
+    },
+];
+
+/// The topic called `name`.
+pub fn topic(name: &str) -> Option<&'static Topic> {
+    TOPICS.iter().find(|topic| topic.name == name)
+}

@@ -7,7 +7,7 @@ use crate::calls::connection;
 use crate::lock::locked;
 use crate::process::Process;
 use crate::{Clock, Commands, Served};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex};
 use sw_actors::{Connection, Trust};
 use sw_api::ScopewrightByPath;
@@ -166,23 +166,25 @@ impl<'a> ScriptsArea<'a> {
             return Err(CallError::Api(ScriptsError::Faulty { at: error.at }));
         }
         let risky = effects::risky(&checked.calls);
-        let is_person = self.caller(cx)?.kind == ActorKind::Person;
-        if is_person {
-            let is_seen = settings.confirm != ConfirmScript::WhenNew || spec.seen;
-            self.store(cx, |store| {
-                if !is_seen && !store.saw(spec.script, &risky)? {
-                    return Err(ScriptsError::Unseen);
-                }
-                store.sees(spec.script, risky.clone());
-                Ok(())
-            })?;
-        }
-        let trust = match settings.confirm {
-            ConfirmScript::WhenNew => Trust::Listed(risky.into_iter().collect()),
-            ConfirmScript::EachRisky => Trust::Asks,
-            ConfirmScript::Never => Trust::Every,
-        };
+        self.seen(cx, spec, &settings, &risky)?;
+        let trust = trust(settings.confirm, risky);
         Ok(Ready { text, table, trust, language, settings })
+    }
+
+    /// Notes that the person who starts `spec` saw its `risky` calls, or refuses while they did not. An agent is asked at
+    /// each call instead.
+    fn seen(&self, cx: &CallContext, spec: &ScriptRunSpec, settings: &ScriptsSettings, risky: &BTreeSet<String>) -> Reply<()> {
+        if self.caller(cx)?.kind != ActorKind::Person {
+            return Ok(());
+        }
+        let is_seen = settings.confirm != ConfirmScript::WhenNew || spec.seen;
+        self.store(cx, |store| {
+            if !is_seen && !store.saw(spec.script, risky)? {
+                return Err(ScriptsError::Unseen);
+            }
+            store.sees(spec.script, risky.clone());
+            Ok(())
+        })
     }
 
     /// Joins the script `name` as an actor of its own, for the caller of `cx`.
@@ -338,4 +340,13 @@ fn program(store: &Store, spec: &ScriptRunSpec) -> Result<ScriptTextOwned, Scrip
         return Err(ScriptsError::Changed { now: text.info.revision });
     }
     Ok(text)
+}
+
+/// Which of its `risky` calls a script makes without a question.
+fn trust(confirm: ConfirmScript, risky: BTreeSet<String>) -> Trust {
+    match confirm {
+        ConfirmScript::WhenNew => Trust::Listed(risky.into_iter().collect()),
+        ConfirmScript::EachRisky => Trust::Asks,
+        ConfirmScript::Never => Trust::Every,
+    }
 }

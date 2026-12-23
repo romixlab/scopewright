@@ -102,6 +102,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [AI-28 Links and places for agents](features/ai/AI-28-links-and-places.md): An agent links to a target as `sw:12`, opens views beside its tile and brings an open one to the front.
 - 🚧 [AI-29 Ask and approve in the tile](features/ai/AI-29-ask-and-approve-in-tile.md): The approvals an agent waits for show on its tile, and the timeline hands spans and lanes to its prompt.
 - 🚧 [AI-30 Agent says it is connected](features/ai/AI-30-agent-connected.md): The tile shows whether its agent is connected and to which project; a new conversation greets with the project's name.
+- ✅ [AI-31 Guide for agents](features/ai/AI-31-guide.md): An agent learns the app from a short start text, reads worked calls by topic with `guide`, and describes single commands.
 
 ## Devices (`DEV`)
 
