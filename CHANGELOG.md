@@ -9,6 +9,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 ### Changed
 
 - Save, Save as and Save policy are plain buttons, no longer filled red (PLAT-8, AI-3).
+- The brackets of an array in the device API view are grey: red is for trouble (DEV-5).
 
 ## [0.35.0] - 2026-12-23
 

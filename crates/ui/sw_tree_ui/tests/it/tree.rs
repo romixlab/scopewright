@@ -17,6 +17,10 @@ fn the_view_shows_the_api_of_the_device_of_its_role() {
     ] {
         assert!(!disabled(&h, control), "{control} is enabled");
     }
+    let colors = ve_theme::Tokens::of(&h.ctx, h.ctx.theme()).colors;
+    for bracket in ["[", "]"] {
+        assert!(sw_ui_testkit::writes_in(&h, bracket, colors.text_muted), "{bracket} is quiet: red is for trouble");
+    }
     for control in ["Read bank[0].threshold", "Watch ticks", "Call set_mode"] {
         click(&mut h, control);
     }
