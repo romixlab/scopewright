@@ -69,6 +69,11 @@ impl Updates {
         })
     }
 
+    /// Forgets the restart planned, as the app stays open: the next quit only quits.
+    pub fn cancel_restart(&self) {
+        self.relaunch.cancel();
+    }
+
     /// What the top bar's build badge gets this frame; Restart asks first while a capture records.
     pub fn badge(&self, ctx: &egui::Context) -> BadgeExtra<'_> {
         let busy = self.commands.any_records().then_some(RECORDING);

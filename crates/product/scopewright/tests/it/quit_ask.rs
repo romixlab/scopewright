@@ -12,6 +12,7 @@ use sw_api::sw_api_types::SessionId;
 use sw_api::sw_session_api::{Session as _, Tapes as _};
 use sw_commands::SAVE_TASK;
 use sw_session_ui::{ASK_CANCEL, ASK_DISCARD, ASK_SAVE, ASK_TITLE};
+use ve_update::Relaunch;
 use wire_weaver::CallContext;
 use wire_weaver::prelude::MaxLen;
 
@@ -140,6 +141,48 @@ fn cancel_at_the_second_project_keeps_the_app_open() {
     asks_about(&mut h, "bench");
 }
 
+/// The restart an update's Restart plans, as the top bar of `h` does; the window's close asks first.
+fn restart_asked(h: &mut Harness<'static, Settled>) -> Relaunch {
+    let (ctx, relaunch) = (h.ctx.clone(), Relaunch::new());
+    h.state_mut().use_updates(&ctx, crate::updates::newer(), relaunch.clone());
+    assert!(relaunch.request(&ctx, "scopewright".into()), "planned");
+    close_window(h);
+    relaunch
+}
+
+#[test]
+fn cancel_forgets_the_restart_so_the_next_quit_only_quits() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    let (_session, mut h, _) = two_unsaved(root.path());
+    let relaunch = restart_asked(&mut h);
+    asks_about(&mut h, "empty");
+    assert!(relaunch.planned().is_some(), "the restart waits for the answers");
+    answer(&mut h, ASK_CANCEL);
+    until(&mut h, "the ask closes on Cancel", |h| h.query_by_label(ASK_TITLE).is_none());
+    assert!(relaunch.planned().is_none(), "cancelled with the quit");
+
+    close_window(&mut h);
+    asks_about(&mut h, "empty");
+    answer(&mut h, ASK_SAVE);
+    asks_about(&mut h, "bench");
+    answer(&mut h, ASK_SAVE);
+    closes(&mut h);
+    assert!(relaunch.planned().is_none(), "the app quits for good");
+}
+
+#[test]
+fn a_restart_answered_with_save_stays_planned() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    let (_session, mut h, _) = two_unsaved(root.path());
+    let relaunch = restart_asked(&mut h);
+    asks_about(&mut h, "empty");
+    answer(&mut h, ASK_SAVE);
+    asks_about(&mut h, "bench");
+    answer(&mut h, ASK_SAVE);
+    closes(&mut h);
+    assert!(relaunch.planned().is_some(), "the new release starts");
+}
+
 #[test]
 fn a_project_in_its_own_window_is_asked_for_there() {
     let root = tempfile::tempdir().expect("a scratch folder");
@@ -247,7 +290,7 @@ fn a_discard_that_fails_keeps_the_app_open_and_says_so() {
     let (session, mut h, [bench, empty]) = two_unsaved(root.path());
     // the discard makes its calls on a connection as a window's: none is free
     let taken: Vec<_> = core::iter::from_fn(|| session.commands().window().ok()).collect();
-    close_window(&mut h);
+    let relaunch = restart_asked(&mut h);
     asks_about(&mut h, "empty");
     answer(&mut h, ASK_DISCARD);
     asks_about(&mut h, "bench");
@@ -258,6 +301,7 @@ fn a_discard_that_fails_keeps_the_app_open_and_says_so() {
         h.step();
     }
     assert!(unsaved(&session, empty) && unsaved(&session, bench), "nothing was discarded");
+    assert!(relaunch.planned().is_none(), "the restart is off with the quit");
 
     drop(taken);
     close_window(&mut h);

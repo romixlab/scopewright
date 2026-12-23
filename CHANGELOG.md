@@ -19,6 +19,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 ### Fixed
 
 - A reopened project gets its second timeline back while another project is open (PLAT-8).
+- A Restart cancelled in the save question no longer restarts into the update at the next quit (PLAT-48).
 
 ## [0.35.0] - 2026-12-23
 

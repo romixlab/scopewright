@@ -113,6 +113,11 @@ impl UpdateSource for Fake {
     }
 }
 
+/// An updater with a newer release installed.
+pub(crate) fn newer() -> Arc<dyn UpdateSource> {
+    Fake::new(managed("b", "c", UpdateState::Idle))
+}
+
 fn release(id: &str, version: &str, commit: &str, age_h: i64) -> Release {
     Release {
         id: id.to_owned(),
