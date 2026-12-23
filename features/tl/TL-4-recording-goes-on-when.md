@@ -12,5 +12,5 @@ tests:
 
 - Done: the stream is opened again when the device comes back under its role with the same API and, where known, the
   same serial number. Another device under the role is not recorded. A stream the device ended itself waits for the
-  device to come back.
+  device to come back. One that does not open in 5 tries leaves a failed job in `session.jobs.list` with the reason.
 - Missing: what the device kept while it was away, read from where the track stopped.
