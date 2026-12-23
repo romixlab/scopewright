@@ -14,9 +14,11 @@ publish = false
 test-support = ["object/write_std"]
 
 [dependencies]
-# the table of a firmware file and the frames read with it
-defmt-decoder = { workspace = true }
-# the build id and the format strings of a firmware file, which the decoder keeps to itself
+# the format strings of the firmware
+defmt-parser = { workspace = true }
+# a time sent as a date
+jiff = { workspace = true }
+# the build id and the format strings of a firmware file
 object = { workspace = true }
 # a symbol of a firmware file is JSON
 serde_json = { workspace = true }
@@ -30,7 +32,8 @@ ww_log = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std"] }
 
 [dev-dependencies]
-object = { workspace = true, features = ["write_std"] }
+# its own `fixture`, for the integration tests
+sw_log = { workspace = true, features = ["test-support"] }
 
 [lints]
 workspace = true
