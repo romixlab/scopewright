@@ -41,8 +41,8 @@ let page = capture.tracks(#{ filter: #{ tape: (), source: (), name: () }, after:
 - Arguments go in order, or in one map that names all of them.
 - A value with fields is a map, `#{ name: value }`. "None" is `()`.
 - A variant is its name as a text, `"ForceOff"`. One with data is a map with one field, `#{ ForceOn: #{ .. } }`.
-- Write paths out in full: the check cannot name a command that is called through a variable. A command that fails ends
-  the script, unless it stands in `try { .. } catch (why) { .. }`.
+- Write paths out in full. The check follows most variables, but a call that it cannot name may ask the person first.
+  A command that fails ends the script, unless it stands in `try { .. } catch (why) { .. }`.
 
 ## Quantities and times
 
