@@ -1,0 +1,237 @@
+//! The guide (AI-31): the start text, the topics, and every worked call in them, run as an agent would copy it.
+
+use crate::{Bench, text};
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
+use std::time::Duration;
+use sw_api::Scopewright as _;
+use sw_api::guide::{START, TOPICS};
+use sw_api::sw_actors_api::Actors as _;
+use sw_api_types::AnswerOwned;
+use wire_weaver::CallContext;
+
+/// Most characters of the start text: a client may cut a server's instructions there, as Claude Code does by default.
+const START_CHARS_MAX: usize = 4096;
+
+/// Most bytes an agent gets before its first call: the start text and the tools. About 2,500 tokens.
+const OPENING_BYTES_MAX: usize = 9_000;
+
+/// Most bytes of a topic, about 1,000 tokens.
+const TOPIC_BYTES_MAX: usize = 4_000;
+
+/// How often the fake device sends a line and a current.
+const SENT_EVERY: Duration = Duration::from_millis(100);
+
+/// How often the test looks whether the recording holds what the examples look for.
+const ARRIVE_TRIES_MAX: usize = 5_000;
+
+/// The views the examples open.
+const KINDS: [&str; 2] = ["event-table", "uart-terminal"];
+
+/// The worked calls of a text: each fenced `json` block, in order.
+fn worked_calls(text: &str) -> Vec<Value> {
+    let blocks = text.split("```json\n").skip(1);
+    blocks
+        .map(|block| {
+            let call = block.split("```").next().expect("a block ends");
+            serde_json::from_str(call).unwrap_or_else(|error| panic!("{error} in {call}"))
+        })
+        .collect()
+}
+
+/// `call` with each placeholder replaced by the value `known` under its name.
+fn filled(call: Value, known: &BTreeMap<&'static str, Value>) -> Value {
+    match call {
+        Value::String(text) if text.len() > 1 && text.bytes().all(|byte| byte.is_ascii_uppercase()) => known
+            .get(text.as_str())
+            .filter(|value| !value.is_null())
+            .unwrap_or_else(|| panic!("no answer before gave {text}"))
+            .clone(),
+        Value::Array(items) => items.into_iter().map(|item| filled(item, known)).collect(),
+        Value::Object(fields) => fields.into_iter().map(|(name, value)| (name, filled(value, known))).collect(),
+        other => other,
+    }
+}
+
+/// Keeps what `answer`, that of the command at `path`, gives the calls after it.
+fn learn(known: &mut BTreeMap<&'static str, Value>, path: &str, answer: &Value) {
+    let ok = &answer["Ok"];
+    match path {
+        "capture.tracks" => {
+            let of_kind = |kind: &str| {
+                let tracks = ok["tracks"].as_array().expect("the tracks");
+                tracks
+                    .iter()
+                    .find(|track| track["kind"] == kind)
+                    .map_or(Value::Null, |track| track["track"].clone())
+            };
+            known.insert("TRACK", of_kind("Points"));
+            known.insert("SERIES", of_kind("Series"));
+        }
+        "capture.items" => {
+            assert_ne!(ok["items"], json!([]), "the example finds something: {answer}");
+            known.insert("ITEM", ok["items"][0]["lasting"].clone());
+            known.insert("AT", ok["items"][0]["item"].clone());
+            known.insert("PLACE", ok["next"].clone());
+        }
+        "session.analyses.start" => {
+            known.insert("JOB", ok.clone());
+        }
+        "devices.pw0.console[0].bytes" => {
+            known.insert("NEXT", answer["next"].clone());
+        }
+        _ => {}
+    }
+}
+
+/// The bench of an example: the device sends text and a current, and the person allows each call that asks.
+async fn example_bench() -> Bench {
+    let bench = Bench::new().await;
+    bench.commands.set_widget_kinds(KINDS.map(str::to_owned));
+    bench.device.i2cs()[0].add_chip(0x48, &[0x12, 0x34]);
+    let device = bench.device.clone();
+    tokio::spawn(async move {
+        for (at, text) in ["boot 1.2.0\n", "ready\n", "error: sensor timeout\n"].into_iter().cycle().enumerate() {
+            tokio::time::sleep(SENT_EVERY).await;
+            let current = if at % 5 == 4 { 260 } else { 100 };
+            device.plug().measure(ww_si::Fixed::new(current));
+            device.consoles()[0].receive(text);
+        }
+    });
+    let person = bench.served.clone();
+    tokio::spawn(async move {
+        let cx = CallContext::local();
+        loop {
+            tokio::time::sleep(SENT_EVERY).await;
+            let filter = sw_api::sw_actors_api::ApprovalFilter { actor: None, pending: true };
+            for approval in person.actors().approvals(&cx, filter).await.expect("readable").into_inner() {
+                person.actors().answer(&cx, approval.id, AnswerOwned::Once).await.expect("still pending");
+            }
+        }
+    });
+    bench
+}
+
+/// Records what the examples read, as the calls of topic `record` do.
+async fn recorded(bench: &Bench) {
+    let sources = json!([{ "role": "pw0", "path": "console[0].received" }, { "role": "pw0", "path": "plug.current" }]);
+    let spec = json!({ "sources": sources, "onto": "Gathering" });
+    bench.ok("execute", json!({ "path": "capture.record", "args": { "spec": spec } })).await;
+    arrived(bench).await;
+    bench.ok("execute", json!({ "path": "capture.stop" })).await;
+}
+
+/// Waits until the recording holds what the examples look for. Its writer runs on threads of its own, which the
+/// paused clock does not wait for.
+async fn arrived(bench: &Bench) {
+    for _try in 0..ARRIVE_TRIES_MAX {
+        tokio::time::sleep(SENT_EVERY).await;
+        std::thread::sleep(Duration::from_millis(1));
+        let tracks = json!({ "path": "capture.tracks", "args": { "filter": {}, "limit": 100 } });
+        let tracks = bench.ok("query", tracks).await;
+        let mut found = Vec::new();
+        for track in tracks["Ok"]["tracks"].as_array().expect("the tracks") {
+            let filter = match track["kind"].as_str() {
+                Some("Series") => json!({ "types": [], "field": { "field": "value", "op": "Gt", "value": "200 mA" } }),
+                _ => json!({ "types": [], "text": "error" }),
+            };
+            let query = json!({
+                "track": track["track"], "range": { "start": "0 s", "end": "3600 s" },
+                "filter": filter, "limit": 3, "detail": "Line"
+            });
+            let page = bench.ok("query", json!({ "path": "capture.items", "args": { "query": query } })).await;
+            found.push(page["Ok"]["items"].as_array().map_or(0, Vec::len) == 3);
+        }
+        if !found.is_empty() && found.into_iter().all(|is_found| is_found) {
+            return;
+        }
+    }
+    panic!("the recording does not get what the device sends");
+}
+
+/// The tool `name` as the static name a call takes.
+fn tool_named(name: &str) -> &'static str {
+    let tools = ["guide", "list", "describe", "query", "execute", "batch", "follow", "send"];
+    tools.into_iter().find(|tool| *tool == name).unwrap_or_else(|| panic!("no tool {name}"))
+}
+
+/// Runs each worked call of `guide` in order; none may fail.
+async fn run_all(name: &str, guide: &str) {
+    let bench = example_bench().await;
+    if !guide.contains("capture.record\"") {
+        recorded(&bench).await;
+    }
+    let mut known = BTreeMap::new();
+    let calls = worked_calls(guide);
+    assert!(!calls.is_empty(), "{name} has worked calls");
+    for call in calls {
+        let call = filled(call, &known);
+        let answer = bench.ok(tool_named(call["tool"].as_str().expect("a tool")), call["arguments"].clone()).await;
+        let is_batch = call["tool"] == "batch";
+        assert!(answer.get("failed").is_none() || !is_batch, "{name}: {call} answered {answer}");
+        assert!(!answer.to_string().contains("\"Err\":"), "{name}: {call} answered {answer}");
+        let path = call["arguments"]["path"].as_str().unwrap_or_default();
+        learn(&mut known, path, &answer);
+        if path == "capture.record" {
+            arrived(&bench).await;
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn every_worked_call_of_the_start_text_runs() {
+    run_all("start", START).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn every_worked_call_of_the_topics_runs() {
+    for topic in TOPICS {
+        run_all(topic.name, topic.text).await;
+    }
+}
+
+/// The commands a text names in passing, `hub.devices`, exist too.
+#[tokio::test(start_paused = true)]
+async fn every_command_the_guide_names_is_there() {
+    let bench = Bench::new().await;
+    let areas = [
+        "session.", "capture.", "hub.", "view.", "layouts.", "library.", "actors.", "updates.",
+    ];
+    for text in TOPICS.iter().map(|topic| topic.text).chain([START]) {
+        let words = text.split('`').skip(1).step_by(2);
+        for path in words.filter(|word| areas.iter().any(|area| word.starts_with(area))) {
+            bench.ok("describe", json!({ "path": path })).await;
+        }
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_guide_lists_its_topics_and_gives_one() {
+    let bench = Bench::new().await;
+    let listed = text(&bench.call("guide", json!({})).await);
+    for topic in TOPICS {
+        assert!(listed.contains(&format!("{}: {}", topic.name, topic.about)), "{listed}");
+        assert_eq!(text(&bench.call("guide", json!({ "topic": topic.name })).await), topic.text);
+        assert!(START.contains(&format!("`{}`", topic.name)), "the start text names {}", topic.name);
+    }
+    let unknown = bench.error("guide", json!({ "topic": "cooking" })).await;
+    assert!(unknown.contains("no such topic") && unknown.contains("find: "), "{unknown}");
+    let extra = bench.error("guide", json!({ "topics": "find" })).await;
+    assert!(extra.contains("`topic`"), "{extra}");
+}
+
+/// What an agent pays at the start, and per topic, stays small.
+#[tokio::test(start_paused = true)]
+async fn the_start_and_the_topics_stay_small() {
+    let bench = Bench::new().await;
+    let info = bench.client.peer().peer_info().expect("the session is open");
+    assert_eq!(info.instructions.as_deref(), Some(START));
+    let chars = START.chars().count();
+    assert!(chars <= START_CHARS_MAX, "a client may cut the start text: {chars} characters");
+    let tools = bench.client.peer().list_all_tools().await.expect("the tools");
+    let tools = serde_json::to_string(&tools).expect("the tools are JSON").len();
+    assert!(START.len() + tools <= OPENING_BYTES_MAX, "{} bytes of text, {tools} of tools", START.len());
+    for topic in TOPICS {
+        assert!(topic.text.len() <= TOPIC_BYTES_MAX, "{}: {} bytes", topic.name, topic.text.len());
+    }
+}

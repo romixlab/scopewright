@@ -4,6 +4,7 @@
 //! [McpFace] serves one MCP session per byte stream the host hands it. A session joins the actors as an agent named
 //! from the client's `clientInfo`, on a connection of its own, and leaves when the stream ends. Its tools:
 //!
+//! - `guide`: worked calls by topic, from [sw_api::guide]; the start text is the server's instructions.
 //! - `list`: the commands by dotted path (`capture.items`, `devices.pw0.plug.vbus_cycle`), with their effects.
 //! - `describe`: one command, with the JSON Schema of its arguments and result.
 //! - `query`: a read command; the tool carries `readOnlyHint`.
@@ -19,6 +20,7 @@
 mod activity;
 mod calls;
 mod catalogue;
+mod guide;
 mod marks;
 mod path;
 mod server;
@@ -41,6 +43,8 @@ type Root = ScopewrightByPath<Served>;
 pub(crate) enum FaceError {
     /// The tool's arguments are not what it takes.
     Request(&'static str),
+    /// The guide has no such topic; the text lists those it has.
+    Topic(String),
     /// The path names no command, or not one called this way.
     Lookup(LookupError),
     /// `query` or `follow` was given a command that does more than read; `instead` says what to do.
@@ -49,10 +53,9 @@ pub(crate) enum FaceError {
         effects: String,
         instead: &'static str,
     },
-    /// A batch is empty or holds more calls than [sw_settings::McpSettings::batch_max].
-    Batch { max: NonZeroUsize },
-    /// A `send` holds no item or more than [sw_settings::McpSettings::batch_max].
-    Items { max: NonZeroUsize },
+    /// The list `of`, a batch's `calls` or a send's `items`, is empty or holds more than
+    /// [sw_settings::McpSettings::batch_max].
+    Count { of: &'static str, max: NonZeroUsize },
     /// The reply is over [sw_settings::McpSettings::reply_max].
     TooBig { size: ReplySize, max: ReplySize },
     /// The JSON does not fit the command's types, or its answer does not turn into JSON.
@@ -81,10 +84,10 @@ impl core::fmt::Display for FaceError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::Request(what) => write!(f, "bad request: {what}"),
+            Self::Topic(topics) => write!(f, "no such topic; the topics are\n{topics}"),
             Self::Lookup(error) => error.fmt(f),
             Self::NotRead { path, effects, instead } => write!(f, "`{path}` does more than read ({effects}): {instead}"),
-            Self::Batch { max } => write!(f, "bad request: `calls` holds 1 to {max} calls"),
-            Self::Items { max } => write!(f, "bad request: `items` holds 1 to {max} items"),
+            Self::Count { of, max } => write!(f, "bad request: `{of}` holds 1 to {max} {of}"),
             Self::TooBig { size, max } => {
                 write!(f, "the reply is {} bytes of JSON, over {}: ask for less (a range, a limit)", size.get(), max.get())
             }
