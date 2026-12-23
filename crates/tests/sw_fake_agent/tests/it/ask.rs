@@ -86,6 +86,7 @@ fn a_shell_is_offered_nothing_and_takes_nothing() {
         session: bench.commands.focused(),
         name: "Shell".to_owned(),
         preset: Preset::Shell,
+        host: None,
     };
     let token = Token::random().expect("random numbers");
     let _shown = bench.commands.agents().sit(seat, token).expect("there is room");

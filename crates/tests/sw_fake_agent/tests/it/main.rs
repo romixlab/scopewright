@@ -8,6 +8,7 @@ mod ask;
 mod binding;
 mod inherited;
 mod linked;
+mod remote;
 mod strip;
 mod tile;
 
@@ -22,13 +23,16 @@ use sw_agent_ui::AgentWidget;
 use sw_api::sw_api_types::SessionId;
 use sw_commands::{Clock as _, Commands, SystemClock, Tasks, Threads};
 use sw_mcp::McpFace;
-use sw_serve::McpHost;
+use sw_serve::{McpHost, Net, Outside};
 use sw_settings::McpSettings;
 use tempfile::TempDir;
 use ve_basics::calls::im_promise::{Runtime, Settings as PromiseSettings, Wake};
 use ve_pty::{End, Pty, PtySize, Sink, Start};
 use ve_terminal::{Access, Report, SharedTerminal, Size};
 use ve_widget::Widget as _;
+
+/// Where agents of other PCs connect in a test.
+const OUTSIDE: Outside = Outside { net: Net::Loopback, port: 0 };
 
 /// The fake agent.
 const FAKE: &str = env!("CARGO_BIN_EXE_sw_fake_agent");
@@ -68,7 +72,7 @@ impl Bench {
         let folder = tempfile::tempdir().expect("a scratch folder");
         let dir = folder.path().join("ww/scopewright");
         std::fs::create_dir_all(folder.path().join("ww")).expect("the runtime folder");
-        let host = McpHost::start(McpFace::new(&commands, McpSettings::default()), &dir).expect("the host starts");
+        let host = McpHost::start(McpFace::new(&commands, McpSettings::default()), &dir, OUTSIDE).expect("the host starts");
         Self { commands, host, folder }
     }
 
@@ -94,7 +98,13 @@ impl Bench {
             greets: false,
         });
         let session = self.commands.focused();
-        let seat = Seat { tile, session, name: name.to_owned(), preset: Preset::Other };
+        let seat = Seat {
+            tile,
+            session,
+            name: name.to_owned(),
+            preset: Preset::Other,
+            host: None,
+        };
         let shown = agents.sit(seat, token).expect("there is room");
         let mut start = Start::new(FAKE.to_owned(), PtySize { columns: 80, rows: 24 });
         start.args = command.args;

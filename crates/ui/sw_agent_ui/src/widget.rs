@@ -7,7 +7,7 @@ use crate::area::Area;
 use crate::ended::{self, After, Stopped};
 use crate::linked::Linked;
 use crate::links::{self, ProjectLinks};
-use crate::start::{Asked, Choice, StartPage};
+use crate::start::{Asked, Choice, Place, StartPage};
 use crate::strip::Strip;
 use crate::title::{Title, Told};
 use egui::{Event, Id, Rect, Ui, WidgetText};
@@ -145,7 +145,7 @@ impl Ready {
         let mut after = None;
         if let Some(outcome) = live.area.outcome() {
             let preset = live.seat.preset;
-            let (past, off) = (self.page.past(), self.page.off(preset));
+            let (past, off) = (self.page.past(), self.page.off_again(preset));
             after = ended::ui(ui, Stopped { name, preset, outcome: Some(&outcome), past, off });
             self.page.notices(ui);
         }
@@ -175,9 +175,15 @@ impl Ready {
     fn stopped(&mut self, ui: &mut Ui, kept: &KeptTile) -> Option<After> {
         let preset = kept.preset?;
         let name = if kept.name.is_empty() { preset.name() } else { &kept.name };
-        let (past, off) = (self.page.past(), self.page.off(preset));
-        let after = ended::ui(ui, Stopped { name, preset, outcome: None, past, off });
+        let far = self.page.far().cloned();
+        let name = far.as_ref().map_or_else(|| name.to_owned(), |far| format!("{name}@{}", far.short_host()));
+        let (past, off) = (self.page.past(), self.page.off_again(preset));
+        let after = ended::ui(ui, Stopped { name: &name, preset, outcome: None, past, off });
         self.page.notices(ui);
+        if let Some(far) = far {
+            StartPage::far_line(ui, &far);
+            return after;
+        }
         self.page.folder_ui(ui);
         if preset == sw_agent::Preset::Other {
             self.page.command_line_ui(ui);
@@ -303,7 +309,7 @@ impl AgentWidget {
         if let Some(live) = ready.live.as_mut().filter(|live| live.is_found) {
             live.is_found = false;
             self.kept.preset = Some(live.seat.preset);
-            self.kept.name.clone_from(&live.seat.name);
+            self.kept.name = live.seat.kept_name();
         }
         if is_new {
             self.act(Asked::Look);
@@ -357,7 +363,7 @@ impl AgentWidget {
             }
         };
         if let Some(preset) = self.kept.preset {
-            self.act(Asked::Start(Choice { preset, resumes }));
+            self.act(Asked::Start(Choice { preset, resumes, place: Place::Same }));
         }
     }
 }
@@ -393,7 +399,9 @@ impl Widget for AgentWidget {
 
     fn widget_text(&self) -> WidgetText {
         let name = if self.kept.name.is_empty() { TITLE } else { &self.kept.name };
-        self.ready.as_ref().map_or_else(|| name.to_owned(), |ready| ready.title.text(name)).into()
+        let Some(ready) = &self.ready else { return name.into() };
+        // One on another PC is shown with its PC, which the project does not keep.
+        ready.title.text(ready.live.as_ref().map_or(name, |live| live.seat.name.as_str())).into()
     }
 
     fn logic(&mut self, _cx: &Context) {
@@ -401,7 +409,7 @@ impl Widget for AgentWidget {
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(begun) = ready.page.poll(&ready.ctx) {
             self.kept.preset = Some(begun.seat.preset);
-            self.kept.name.clone_from(&begun.seat.name);
+            self.kept.name = begun.seat.kept_name();
             ready.show(begun);
         }
         ready.listen();

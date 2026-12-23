@@ -60,7 +60,7 @@ impl core::fmt::Debug for Command {
 }
 
 /// The name of the app's server in an agent's list of MCP servers.
-const SERVER: &str = "scopewright";
+pub(crate) const SERVER: &str = "scopewright";
 
 /// The argument that makes the app's program the server.
 const SERVE: &str = "mcp";
@@ -78,13 +78,12 @@ const FIRST_PROMPT: &str = "Call session.current with the query tool of the scop
 pub fn command(launch: &Launch<'_>) -> Command {
     let is_told = launch.preset.is_connected() || launch.preset == Preset::Other;
     let window = launch.window.filter(|_| is_told).map(|window| (WINDOW_VARIABLE.to_owned(), window.to_string()));
-    let first = launch.greets.then_some(FIRST_PROMPT);
     let token = is_told.then(|| (TILE_VARIABLE.to_owned(), launch.token.to_text()));
     Command {
         program: launch.program.to_owned(),
         args: match launch.preset {
-            Preset::Claude => claude(launch.app, launch.conversation, first),
-            Preset::Codex => codex(launch.app, launch.conversation, first),
+            Preset::Claude => claude(launch.app, launch.conversation, launch.greets),
+            Preset::Codex => codex(launch.app, launch.conversation, launch.greets),
             Preset::Gemini => gemini(launch.conversation),
             Preset::Shell | Preset::Other => launch.typed.to_vec(),
         },
@@ -92,19 +91,26 @@ pub fn command(launch: &Launch<'_>) -> Command {
     }
 }
 
-/// Claude's arguments; `first` is the prompt of a new conversation. Without `--strict-mcp-config`, so the person's own
+/// Claude's arguments. Without `--strict-mcp-config`, so the person's own
 /// servers stay.
-fn claude(app: &Path, conversation: &Conversation, first: Option<&str>) -> Vec<String> {
+fn claude(app: &Path, conversation: &Conversation, greets: bool) -> Vec<String> {
     let server = serde_json::json!({ "command": app.display().to_string(), "args": [SERVE] });
     let servers = serde_json::json!({ "mcpServers": { SERVER: server } });
     // `--mcp-config` takes every word up to the next option, so it stands before the conversation's.
     let mut args = vec!["--mcp-config".to_owned(), servers.to_string()];
+    args.extend(claude_talk(conversation, greets));
+    args
+}
+
+/// Claude's arguments for `conversation`, which follow `--mcp-config`; a new one that `greets` ends with the first prompt.
+pub(crate) fn claude_talk(conversation: &Conversation, greets: bool) -> Vec<String> {
+    let mut args = Vec::new();
     match conversation {
         Conversation::New(id) => {
             if let Some(id) = checked(id) {
                 args.extend(["--session-id".to_owned(), id]);
                 // Only after another option: `--mcp-config` would take it for a file.
-                args.extend(first.map(str::to_owned));
+                args.extend(greets.then(|| FIRST_PROMPT.to_owned()));
             }
         }
         Conversation::Resume(id) => {
@@ -116,9 +122,9 @@ fn claude(app: &Path, conversation: &Conversation, first: Option<&str>) -> Vec<S
     args
 }
 
-/// Codex's arguments; `first` is the prompt of a new conversation. It hands its servers no variable but those `env_vars`
+/// Codex's arguments. It hands its servers no variable but those `env_vars`
 /// names.
-fn codex(app: &Path, conversation: &Conversation, first: Option<&str>) -> Vec<String> {
+fn codex(app: &Path, conversation: &Conversation, greets: bool) -> Vec<String> {
     let settings = [
         ("command", toml::Value::from(app.display().to_string())),
         ("args", toml::Value::from(vec![SERVE])),
@@ -126,8 +132,15 @@ fn codex(app: &Path, conversation: &Conversation, first: Option<&str>) -> Vec<St
     ];
     let settings = settings.into_iter().map(|(key, value)| format!("mcp_servers.{SERVER}.{key}={value}"));
     let mut args: Vec<String> = settings.flat_map(|setting| ["-c".to_owned(), setting]).collect();
+    args.extend(codex_talk(conversation, greets));
+    args
+}
+
+/// Codex's arguments for `conversation`, which come last; a new one that `greets` ends with the first prompt.
+pub(crate) fn codex_talk(conversation: &Conversation, greets: bool) -> Vec<String> {
+    let mut args = Vec::new();
     match conversation {
-        Conversation::New(_) => args.extend(first.map(str::to_owned)),
+        Conversation::New(_) => args.extend(greets.then(|| FIRST_PROMPT.to_owned())),
         Conversation::Resume(id) => {
             args.push("resume".to_owned());
             args.push(id.as_deref().and_then(checked).unwrap_or_else(|| "--last".to_owned()));

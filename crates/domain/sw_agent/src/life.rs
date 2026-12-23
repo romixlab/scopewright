@@ -1,5 +1,6 @@
 //! The programs that run in tiles: who sits where, what each does, and when one ends.
 
+pub(crate) mod door;
 pub(crate) mod link;
 
 use crate::{Preset, Seat, TileId, Token};
@@ -288,6 +289,7 @@ pub struct Host {
 pub struct Agents {
     table: Arc<Mutex<Table>>,
     host: Arc<Mutex<Host>>,
+    door: door::Way,
     timer: Timer,
 }
 
@@ -343,6 +345,7 @@ impl Agents {
         Self {
             table: Arc::default(),
             host: Arc::new(Mutex::new(host)),
+            door: door::Way::default(),
             timer: Arc::new(timer),
         }
     }

@@ -56,6 +56,7 @@ fn seat(tile: u64) -> Seat {
         session: SessionId(1),
         name: "Claude".to_owned(),
         preset: Preset::Claude,
+        host: None,
     }
 }
 

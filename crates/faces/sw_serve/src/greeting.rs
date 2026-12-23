@@ -21,6 +21,9 @@ const LINE_MAX: usize = PREFIX.len() + TOKEN_TEXT_LEN + 1;
 /// stops in the middle of it gives its place up long before one that has not said anything yet.
 const LINE_WAIT_MAX: Millis<u32> = Millis::new(2_000);
 
+/// How long the whole line may take from another PC, whose way may go through a relay.
+const OUTSIDE_WAIT_MAX: Millis<u32> = Millis::new(5_000);
+
 /// How a connection begins.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Greeting {
@@ -48,6 +51,22 @@ pub(crate) async fn read(input: &mut (impl AsyncRead + Unpin)) -> io::Result<Gre
         return Ok(Greeting::Plain(Vec::new())); // the client left; the session finds the end
     }
     timeout(Duration::from(LINE_WAIT_MAX), read_line(input, first)).await?
+}
+
+/// Reads the line of a tile's agent on another PC, whose bridge writes it at once: no client without one is served there.
+///
+/// # Errors
+///
+/// As [read], and [io::ErrorKind::InvalidData] for a client that says anything else first.
+pub(crate) async fn read_tile(input: &mut (impl AsyncRead + Unpin)) -> io::Result<Token> {
+    let line = async {
+        let first = input.read_u8().await?;
+        read_line(input, [first]).await
+    };
+    match timeout(Duration::from(OUTSIDE_WAIT_MAX), line).await?? {
+        Greeting::Tile(token) => Ok(token),
+        Greeting::Plain(_) => Err(io::Error::new(io::ErrorKind::InvalidData, "it said no token first")),
+    }
 }
 
 /// [read] after the `first` byte.
@@ -111,6 +130,16 @@ mod tests {
         let (greeting, _) = begins(&[b"SCOPEWRIGHT-TILE ".as_slice(), &[b'x'; 40]].concat()).await;
         assert!(greeting.is_err());
     }
+
+    #[tokio::test]
+    async fn from_another_pc_only_a_token_is_taken() {
+        let token = Token::new([7; 16]);
+        assert_eq!(super::read_tile(&mut line(&token).as_slice()).await.expect("a token"), token);
+        for other in [b"{\"jsonrpc\":1}\n".as_slice(), b"GET / HTTP/1.1\r\n", b"", b"SCOPEWRIGHT-TILE 00"] {
+            assert!(super::read_tile(&mut &*other).await.is_err());
+        }
+    }
+
     #[tokio::test]
     async fn a_refused_line_is_never_quoted() {
         let almost = Token::new([0xab; 16]).to_text().replace('b', "g");
