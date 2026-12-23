@@ -65,8 +65,8 @@ struct Known {
     is_shared: bool,
     /// What went wrong with this PC's file of the tiles.
     trouble: Option<String>,
-    /// The command that adds the app to Gemini's servers.
-    connect: Option<Command>,
+    /// The command that adds the app to Gemini's servers, or why there is none; `None` without a Gemini.
+    connect: Option<Result<Command, &'static str>>,
 }
 
 /// The command that connects Gemini, before and while it runs.
@@ -300,14 +300,15 @@ impl StartPage {
     /// Draws the button that opens Gemini's box; nothing for another preset.
     fn connect_button(&mut self, ui: &mut Ui, preset: Preset) {
         let does = "Shows the command that lets Gemini use Scopewright, before anything runs. Gemini needs it once";
-        if preset == Preset::Gemini && ui.add(ActionButton::new("Connect", does)).clicked() {
+        let why = self.known.connect.as_ref().and_then(|connect| connect.as_ref().err().copied());
+        if preset == Preset::Gemini && ui.add(ActionButton::new("Connect", does).disabled_because(why)).clicked() {
             self.connecting = Connecting { is_open: true, area: None };
         }
     }
 
     /// Draws the box with the command that connects Gemini, and its terminal once the person ran it.
     fn connect_ui(&mut self, ui: &mut Ui) -> Option<Asked> {
-        let command = line_of(self.known.connect.as_ref()?);
+        let command = line_of(self.known.connect.as_ref()?.as_ref().ok()?);
         let Connecting { is_open, area } = &mut self.connecting;
         if !*is_open {
             return None;

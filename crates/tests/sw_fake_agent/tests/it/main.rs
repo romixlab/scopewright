@@ -6,6 +6,7 @@
 
 mod ask;
 mod binding;
+mod inherited;
 mod strip;
 mod tile;
 

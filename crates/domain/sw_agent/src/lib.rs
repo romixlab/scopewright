@@ -19,7 +19,7 @@ mod token;
 
 pub use ask::{LINE_MAX, line_of};
 pub use command::{Command, Conversation, Launch, SplitError, command, connect_gemini, split};
-pub use find::{NotFound, find, find_in};
+pub use find::{NotFound, expanded, find, find_in};
 pub use kept::{HERE_MAX, Here, KeptError, KeptHere, KeptTile};
 #[cfg(not(target_arch = "wasm32"))]
 pub use life::Ends;

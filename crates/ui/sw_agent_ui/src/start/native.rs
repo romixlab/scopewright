@@ -3,11 +3,11 @@
 use super::{Choice, Known, StartPage};
 use crate::ended::{Past, conversation};
 use crate::running::{OnEnd, Running, TerminalArea};
-use std::ffi::OsString;
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::SystemTime;
-use sw_agent::{Command, Conversation, Here, KeptHere, Launch, Preset, Seat, ShellEnv, Shown, TileId, Token};
+use sw_agent::{Command, Conversation, Here, KeptHere, Launch, Preset, Seat, ShellEnv, Shown, TileId, Token, expanded};
 use sw_api::Caller;
 use sw_api::sw_api_types::SessionId;
 use sw_commands::Commands;
@@ -78,11 +78,14 @@ impl StartPage {
         let given = self.given.clone();
         self.jobs.look = Some(sw_panels::spawn(api, "agents.look", move |caller| async move {
             let project = project_folder(&caller).await?;
-            let file = commands.agents().host().kept_in;
+            let host = commands.agents().host();
             let look = move || {
-                let (here, trouble) = read(file.as_deref());
+                let (here, trouble) = read(host.kept_in.as_deref());
                 let named = |program: &str| given.get(program).or_else(|| here.programs.get(program)).map(PathBuf::as_path);
-                Known { trouble, ..known(&here, named, (tile, project)) }
+                Known {
+                    trouble,
+                    ..known((&here, host.app.as_deref()), named, (tile, project))
+                }
             };
             Ok(commands.blocking("sw-agent-look", look).await?)
         }));
@@ -112,10 +115,13 @@ impl StartPage {
 
     /// Runs the command that connects Gemini, which the person saw.
     pub(crate) fn connect(&mut self, (commands, api, ctx): (&Commands, &Api, &egui::Context)) {
-        let Some(command) = self.known.connect.clone() else { return };
+        let Some(Ok(command)) = self.known.connect.clone() else { return };
         let (commands, ctx) = (commands.clone(), ctx.clone());
         self.jobs.connect = Some(sw_panels::spawn(api, "agents.connect", move |_caller| async move {
-            let run = move || Running::start(command, (env().variables.clone(), home()), (&ctx, Box::new(|| {})));
+            let run = move || {
+                let variables = env().for_program(&command.program);
+                Running::start(command, (variables, home()), (&ctx, Box::new(|| {})))
+            };
             Ok(commands.blocking("sw-agent-connect", run).await??)
         }));
     }
@@ -178,20 +184,24 @@ fn read(file: Option<&Path>) -> (Here, Option<String>) {
     }
 }
 
-/// What `here` and this PC have for the page of `tile` in the folder `project`; `named` is the file the person named for a
-/// program.
-fn known<'a>(here: &Here, named: impl Fn(&str) -> Option<&'a Path>, (tile, project): (Option<TileId>, Option<PathBuf>)) -> Known {
+/// What `here` and this PC have for the page of `tile` in the folder `project`; `app` is the app's own program, and `named`
+/// the file the person named for a program.
+fn known<'a>(
+    (here, app): (&Here, Option<&Path>),
+    named: impl Fn(&str) -> Option<&'a Path>,
+    (tile, project): (Option<TileId>, Option<PathBuf>),
+) -> Known {
     let env = env();
-    let path = path_of(env);
+    let path = env.path().map(OsStr::new);
     let programs = Preset::ALL.into_iter().filter_map(|preset| {
         let program = preset.program()?;
-        Some((preset, sw_agent::find(program, path.as_deref(), named(program))))
+        Some((preset, sw_agent::find(program, path, named(program))))
     });
     let programs: Vec<_> = programs.collect();
     let kept = tile.and_then(|tile| here.tiles.get(&tile)).cloned();
     Known {
         fallback: env.fallback.map(|why| why.to_string()),
-        connect: connect(&programs),
+        connect: connect(&programs, app),
         programs,
         is_shared: tile.zip(kept.as_ref()).is_some_and(|(tile, kept)| is_shared(here, tile, kept)),
         folder: folder(kept.as_ref(), project, here),
@@ -200,11 +210,14 @@ fn known<'a>(here: &Here, named: impl Fn(&str) -> Option<&'a Path>, (tile, proje
     }
 }
 
-/// The command that connects the Gemini of `programs` to this app.
-fn connect(programs: &[(Preset, Result<PathBuf, sw_agent::NotFound>)]) -> Option<Command> {
+/// The command that connects the Gemini of `programs` to the program `app`, or why there is none: Gemini keeps the path for
+/// good, so it must lead to a file. `None` without a Gemini.
+fn connect(programs: &[(Preset, Result<PathBuf, sw_agent::NotFound>)], app: Option<&Path>) -> Option<Result<Command, &'static str>> {
     let gemini = programs.iter().find(|(preset, _)| *preset == Preset::Gemini)?.1.as_ref().ok()?;
-    let app = std::env::current_exe().ok()?;
-    Some(sw_agent::connect_gemini(gemini, &app))
+    let app = app
+        .filter(|app| app.is_file())
+        .ok_or("The app's program is not where it was at its start: start the app again");
+    Some(app.map(|app| sw_agent::connect_gemini(gemini, app)))
 }
 
 /// The folder a program starts in unless the person names one: the tile's last, the project file's, the last one used on
@@ -227,28 +240,6 @@ fn home() -> Option<PathBuf> {
     std::env::home_dir()
 }
 
-/// `path` with a leading `~` as the folder `home`.
-fn expanded(path: &str, home: Option<&Path>) -> PathBuf {
-    let path = path.trim();
-    let below = path.strip_prefix('~').filter(|rest| rest.is_empty() || rest.starts_with(['/', '\\']));
-    match below.zip(home) {
-        Some((rest, home)) => home.join(rest.trim_start_matches(['/', '\\'])),
-        None => path.into(),
-    }
-}
-
-/// `PATH` of `env`. Windows writes it `Path`.
-fn path_of(env: &ShellEnv) -> Option<OsString> {
-    let is_path = |name: &str| {
-        if cfg!(windows) {
-            name.eq_ignore_ascii_case("PATH")
-        } else {
-            name == "PATH"
-        }
-    };
-    env.variables.iter().find(|(name, _)| is_path(name)).map(|(_, value)| value.into())
-}
-
 /// The person's shell.
 fn shell(env: &ShellEnv) -> String {
     let system = if cfg!(windows) { "powershell.exe" } else { "/bin/sh" };
@@ -268,7 +259,7 @@ fn program(preset: Preset, (typed, named): (&str, Option<&Path>), env: &ShellEnv
     if first.contains(['/', '\\']) {
         return Ok((expanded(&first, home().as_deref()), words.collect()));
     }
-    let found = sw_agent::find(&first, path_of(env).as_deref(), named).map_err(|error| error.to_string())?;
+    let found = sw_agent::find(&first, env.path().map(OsStr::new), named).map_err(|error| error.to_string())?;
     Ok((found, words.collect()))
 }
 
@@ -352,13 +343,13 @@ fn begin(commands: &Commands, order: Order, project: Option<PathBuf>, ctx: &egui
     } else {
         Some(expanded(&order.folder, home().as_deref()))
     };
-    let app = std::env::current_exe().map_err(|error| format!("the app's own program is not known: {error}"))?;
+    let app = host.app.as_deref().ok_or("the app's own program is not known")?;
     let token = Token::random().map_err(|error| format!("the system gives no random number: {error}"))?;
     let command = sw_agent::command(&Launch {
         preset,
         program: &program,
         typed: &typed,
-        app: &app,
+        app,
         window: host.window,
         token: &token,
         conversation: &conversation,
@@ -371,7 +362,7 @@ fn begin(commands: &Commands, order: Order, project: Option<PathBuf>, ctx: &egui
     };
     let shown = agents.sit(seat, token.clone()).map_err(|error| error.to_string())?;
     let on_end: OnEnd = Box::new(agents.on_end(&token));
-    let running = Running::start(command, (env.variables.clone(), folder.clone()), (ctx, on_end))?;
+    let running = Running::start(command, (env.for_program(&program), folder.clone()), (ctx, on_end))?;
     agents.started(order.tile, running.clone());
     let (_, seat, _) = agents.show(order.tile).ok_or("the project closed")?;
     let kept = kept(&order, folder, conversation);
@@ -381,7 +372,7 @@ fn begin(commands: &Commands, order: Order, project: Option<PathBuf>, ctx: &egui
 
 #[cfg(test)]
 mod tests {
-    use super::{Order, expanded, folder, is_shared, keep, kept, uuid, wanted};
+    use super::{Order, connect, folder, is_shared, keep, kept, uuid, wanted};
     use crate::start::Choice;
     use std::path::{Path, PathBuf};
     use sw_agent::{Conversation, Here, KeptHere, Preset, TileId};
@@ -410,12 +401,14 @@ mod tests {
     }
 
     #[test]
-    fn a_tilde_is_the_home_folder_and_only_at_the_start() {
-        let home = Some(Path::new("/home/me"));
-        assert_eq!(expanded(" ~/work ", home), PathBuf::from("/home/me/work"));
-        assert_eq!(expanded("~", home), PathBuf::from("/home/me"));
-        assert_eq!(expanded("~other/work", home), PathBuf::from("~other/work"));
-        assert_eq!(expanded("/data/~x", home), PathBuf::from("/data/~x"));
+    fn gemini_is_never_connected_to_a_program_that_is_gone() {
+        let programs = [(Preset::Gemini, Ok(PathBuf::from("/usr/bin/gemini")))];
+        let gone = std::env::temp_dir().join("sw-no-such-folder/scopewright (deleted)");
+        let why = connect(&programs, Some(&gone)).expect("Gemini is there").expect_err("the app is gone");
+        assert!(why.contains("start the app again"), "{why}");
+        let app = std::env::current_exe().expect("this program has a path");
+        let command = connect(&programs, Some(&app)).expect("Gemini is there").expect("the app is there");
+        assert!(command.args.contains(&app.display().to_string()), "{command:?}");
     }
 
     #[test]

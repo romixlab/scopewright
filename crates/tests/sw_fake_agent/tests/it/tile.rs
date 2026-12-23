@@ -29,7 +29,7 @@ fn restored(bench: &Bench, kept: &str) -> Harness<'static, AgentWidget> {
     h
 }
 
-fn is_off(h: &Harness<'_, AgentWidget>, button: &str) -> bool {
+pub(crate) fn is_off(h: &Harness<'_, AgentWidget>, button: &str) -> bool {
     h.get_by_label(button).accesskit_node().is_disabled()
 }
 
@@ -44,7 +44,7 @@ fn title(h: &Harness<'_, AgentWidget>) -> String {
 }
 
 /// Waits until the page looked at this PC.
-fn looked(h: &mut Harness<'_, AgentWidget>) {
+pub(crate) fn looked(h: &mut Harness<'_, AgentWidget>) {
     until("the programs of this PC", || {
         h.step();
         (h.query_all_by_label_contains("looking for the programs").count() == 0).then_some(())
@@ -52,7 +52,7 @@ fn looked(h: &mut Harness<'_, AgentWidget>) {
 }
 
 /// Starts `line` with Command. The page is longer than the tile on a PC without agents, so it is scrolled as needed.
-fn command(h: &mut Harness<'_, AgentWidget>, line: &str) {
+pub(crate) fn command(h: &mut Harness<'_, AgentWidget>, line: &str) {
     looked(h);
     h.get_by_label("Command line").focus();
     h.run_steps(2);

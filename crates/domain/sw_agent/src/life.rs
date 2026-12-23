@@ -246,6 +246,8 @@ pub struct Host {
     pub window: Option<u8>,
     /// The file with what this PC keeps of its agents ([crate::Here]); `None` for an app that keeps nothing.
     pub kept_in: Option<PathBuf>,
+    /// The app's own program, as the app started: once an update replaced the file, the system names one that is gone.
+    pub app: Option<PathBuf>,
 }
 
 /// The programs that run in the tiles of this app; every clone is the same table.
@@ -303,9 +305,10 @@ impl Agents {
     /// An empty table that waits for a tile to be rebuilt with `timer`: it holds what it is given for the time given,
     /// then drops it.
     pub fn with_timer(timer: impl Fn(Duration, Box<dyn Send>) + Send + Sync + 'static) -> Self {
+        let host = Host { app: std::env::current_exe().ok(), ..Host::default() };
         Self {
             table: Arc::default(),
-            host: Arc::default(),
+            host: Arc::new(Mutex::new(host)),
             timer: Arc::new(timer),
         }
     }
