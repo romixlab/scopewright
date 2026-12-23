@@ -16,7 +16,7 @@ use ww_si::Nanos;
 /// When the decoder writes an item that is no message, writes them out of order, or more of them than there were
 /// records: what the fuzzer looks for.
 pub fn decode(mut data: &[u8]) -> Vec<PdMessageOwned> {
-    let mut decoder = (DECODER.make)(&[]).expect("no parameters");
+    let mut decoder = DECODER.make(&[]).expect("no parameters");
     let mut written: Vec<Decoded> = Vec::new();
     let mut records = 0;
     let mut now = Nanos::new(0);
@@ -26,7 +26,7 @@ pub fn decode(mut data: &[u8]) -> Vec<PdMessageOwned> {
         now = now.saturating_add(Nanos::new(1_000_000));
         let (port, event) = match step >> 5 {
             6 => {
-                decoder.gap(FRAMES.name, None, &mut written);
+                decoder.gap(&FRAMES.name, None, &mut written);
                 continue;
             }
             7 => {
@@ -52,7 +52,7 @@ pub fn decode(mut data: &[u8]) -> Vec<PdMessageOwned> {
 }
 
 fn input(now: Nanos<i64>, item: &[u8]) -> Input<'_> {
-    Input { port: FRAMES.name, span: Span::at(now), item }
+    Input { port: "frames", span: Span::at(now), item }
 }
 
 fn event(step: u8, payload: &[u8]) -> (PdPort, PdEvent<'_>) {

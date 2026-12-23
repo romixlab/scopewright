@@ -292,7 +292,8 @@ impl Session {
     /// When the socket cannot be made, or its folder is not this user's.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn take_agents(&self, settings: sw_settings::McpSettings, dir: &std::path::Path) -> Result<sw_serve::McpHost, sw_serve::HostError> {
-        sw_serve::McpHost::start(sw_mcp::McpFace::new(&self.commands, settings), dir)
+        let outside = sw_serve::Outside { net: sw_serve::Net::Tailnet, port: settings.remote_port };
+        sw_serve::McpHost::start(sw_mcp::McpFace::new(&self.commands, settings), dir, outside)
     }
 
     /// The command API as panels call it: every call passes the gate.

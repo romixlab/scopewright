@@ -13,6 +13,7 @@
 mod acting;
 mod actors;
 mod asking;
+mod bulk;
 mod calls;
 mod capture;
 #[cfg(not(target_arch = "wasm32"))]
@@ -50,6 +51,7 @@ mod library;
 mod lines;
 mod links;
 mod lock;
+mod made;
 mod marks;
 mod memory;
 mod observing;
@@ -74,6 +76,7 @@ mod renaming;
 mod root;
 #[cfg(not(target_arch = "wasm32"))]
 mod saving;
+mod scripts;
 mod seats;
 mod session;
 #[cfg(all(feature = "test-support", not(target_arch = "wasm32")))]
@@ -84,6 +87,7 @@ mod sound;
 #[cfg(not(target_arch = "wasm32"))]
 mod sound_take;
 mod sources;
+mod span;
 #[cfg(not(target_arch = "wasm32"))]
 mod spilling;
 mod state;
@@ -94,6 +98,7 @@ mod take_layout;
 mod tasks;
 mod updates;
 mod view;
+mod wait;
 mod window;
 mod xy;
 
@@ -127,6 +132,7 @@ pub use quitting::Unfinished;
 pub use reading::TASK as READ_TASK;
 #[cfg(not(target_arch = "wasm32"))]
 pub use saving::TASK as SAVE_TASK;
+pub use scripts::ScriptsArea;
 pub use seats::SeatError;
 pub use session::{FILE_OPEN_TASK, KEEP_TASK, OPEN_TASK, RECENT_TASK, SessionArea, UNTITLED};
 #[cfg(all(feature = "test-support", not(target_arch = "wasm32")))]
@@ -495,6 +501,11 @@ impl Commands {
     /// layout's to it.
     pub fn use_arranger(&self, arranger: Arc<dyn Arranger>) {
         *locked(&self.process.arranger) = Some(arranger);
+    }
+
+    /// Lets the `scripts` commands check and run texts in `language`, for a person as `settings` say (SCR-1).
+    pub fn use_scripts(&self, language: Arc<dyn sw_script::Language>, settings: sw_settings::ScriptsSettings) {
+        self.process.scripts.use_language(language, settings);
     }
 
     /// Lets the `updates` commands act on the app's releases through `updater` (PLAT-48).

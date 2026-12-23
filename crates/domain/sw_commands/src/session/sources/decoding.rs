@@ -113,7 +113,7 @@ impl Following {
         let (captures, runs) = runs(session);
         let known = |run: &RunId| self.decoded.iter().any(|decoded| decoded.input == *run);
         for run in runs.into_iter().filter(|run| !known(run)) {
-            let inputs = (self.plan.recipe.kind.about.inputs, self.plan.sources.as_slice());
+            let inputs = (&*self.plan.recipe.kind.about.inputs, self.plan.sources.as_slice());
             // a run that does not read, or holds other items under that name, is not one to decode
             let Ok(Some(tracks)) = find_inputs(&captures, run, inputs) else {
                 continue;

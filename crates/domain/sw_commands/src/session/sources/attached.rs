@@ -40,7 +40,7 @@ pub(crate) struct Decoders {
 struct Entry {
     id: AttachmentId,
     session: Weak<Session>,
-    kind: &'static DecoderKind,
+    kind: Arc<DecoderKind>,
     /// Dropped to end the task.
     stop: oneshot::Sender<()>,
     /// Told once the task ended and its tracks are dropped.
@@ -62,9 +62,9 @@ fn role(id: AttachmentId) -> String {
 }
 
 /// The decoder `asked` names, once its parameters and the number of its inputs are right.
-fn kind_of(asked: &Asked) -> Reply<&'static DecoderKind> {
+fn kind_of(asked: &Asked) -> Reply<Arc<DecoderKind>> {
     let kind = sw_decode::decoder(&asked.decoder).ok_or(CallError::Api(SessionError::UnknownDecoder))?;
-    if (kind.params)().hash != asked.params.type_hash {
+    if kind.params().hash != asked.params.type_hash {
         return Err(CallError::Api(SessionError::WrongParams));
     }
     if asked.inputs.len() != kind.about.inputs.len() {
@@ -89,7 +89,7 @@ pub(super) async fn attach(decoders: &Decoders, session: &Arc<Session>, (actor, 
     let kind = kind_of(&asked)?;
     let id = AttachmentId(decoders.last.fetch_add(1, Ordering::Relaxed).wrapping_add(1));
     let recipe = Recipe {
-        kind,
+        kind: Arc::clone(&kind),
         params: asked.params.bytes.into_inner(),
         host: Arc::clone(&decoders.host),
         name: role(id),
@@ -98,8 +98,9 @@ pub(super) async fn attach(decoders: &Decoders, session: &Arc<Session>, (actor, 
     let sources: Vec<Source> = asked.inputs.iter().map(source).collect();
     let live: Vec<Source> = asked.live.iter().map(source).collect();
     let held = Arc::clone(session);
+    let checked = Arc::clone(&kind);
     let (sources, known) = blocking(&*session.tasks, TASK, move || {
-        let known = check_sources(&held, kind, (&sources, &live));
+        let known = check_sources(&held, &checked, (&sources, &live));
         (sources, known)
     })
     .await?;
@@ -129,7 +130,7 @@ impl Decoders {
 /// Starts the task of attachment `id` of decoder `kind`, on the run `first` when one is stored.
 fn begin(
     (decoders, session): (&Decoders, &Arc<Session>),
-    (id, kind): (AttachmentId, &'static DecoderKind),
+    (id, kind): (AttachmentId, Arc<DecoderKind>),
     (following, first): (Following, Option<Turn>),
 ) -> Reply<Attached> {
     let job = first.as_ref().map(Turn::job);
@@ -171,14 +172,14 @@ pub(super) fn sources((decoders, session): (&Decoders, &Arc<Session>), listed: &
     let decoded: Vec<_> = locked(&decoders.attached)
         .iter()
         .filter(|entry| is_of(entry, session))
-        .map(|entry| (entry.id, entry.kind))
+        .map(|entry| (entry.id, Arc::clone(&entry.kind)))
         .collect();
     let outputs = decoded.into_iter().flat_map(|(id, kind)| {
-        let named = move |port: &sw_decode::Port| {
-            let source = Source { role: role(id), path: port.name.to_owned() };
+        let named = |port: &sw_decode::Port| {
+            let source = Source { role: role(id), path: port.name.clone().into_owned() };
             info(&source, &format!("{} {}", kind.about.name, port.name), SourceKind::Decoded)
         };
-        kind.about.outputs.iter().filter_map(named)
+        kind.about.outputs.iter().filter_map(named).collect::<Vec<_>>()
     });
     let mut all: Vec<SourceInfoOwned> = outputs.take(max).collect();
     for stored in stored(session) {
@@ -293,7 +294,7 @@ mod tests {
         let params = sw_decode::BadParams("no".to_owned());
         let refused = refusal(DecodeError::Engine(sw_decode::EngineError::Params(params)));
         assert!(matches!(refused, CallError::Api(SessionError::WrongParams)), "{refused:?}");
-        let refused = refusal(DecodeError::WrongItems { port: "frames" });
+        let refused = refusal(DecodeError::WrongItems { port: "frames".to_owned() });
         assert!(matches!(refused, CallError::Common(_)), "{refused:?}");
     }
 }

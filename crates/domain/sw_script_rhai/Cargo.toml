@@ -1,0 +1,39 @@
+[package]
+name = "sw_script_rhai"
+description = "Scripts in Rhai, compiled to bytecode: programs, analyses and decoders; the only crate that knows the language"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+rhai = { workspace = true }
+sw_api_types = { workspace = true, features = ["std"] }
+sw_decode_api = { workspace = true }
+sw_items = { workspace = true, features = ["std"] }
+sw_script = { workspace = true }
+sw_script_api = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
+ww_quantity = { workspace = true }
+ww_si = { workspace = true, features = ["std", "time"] }
+
+[dev-dependencies]
+# the scenarios: a script through the gate at a pretend dongle, a decoder over a recording
+futures-lite = { workspace = true }
+sw_actors = { workspace = true }
+sw_actors_api = { workspace = true, features = ["std"] }
+sw_api = { workspace = true, features = ["std"] }
+sw_capture = { workspace = true }
+sw_commands = { workspace = true }
+sw_decode = { workspace = true }
+sw_mock_portwright = { workspace = true }
+sw_script = { workspace = true, features = ["test-support"] }
+sw_settings = { workspace = true }
+wire_weaver = { workspace = true }
+ww_uart = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

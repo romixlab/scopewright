@@ -83,6 +83,7 @@ fn window(info: BuildInfo, layered: Layered, data: Data) -> eframe::Result<ExitC
     if let Some(text) = &no_log {
         tracing::warn!("{text}");
     }
+    let notices = log.as_ref().map(Log::notices).unwrap_or_default();
     logweaver_marks::info!("started {version}, commit {commit}", version = info.version, commit = info.git_sha);
 
     // The taskbar groups the window under the Start menu entry, which carries the same id (deploy/scopewright.iss).
@@ -127,6 +128,7 @@ fn window(info: BuildInfo, layered: Layered, data: Data) -> eframe::Result<ExitC
         Box::new(move |cc| {
             let mut app = App::new(cc, Some(guard), info, layered, data.folder)?;
             no_log.into_iter().chain(bad_launch).for_each(|text| app.warn(text));
+            notices.into_iter().for_each(|text| app.tell(text));
             #[cfg(unix)]
             if let Err(error) = app.follow_stops(&cc.egui_ctx) {
                 app.warn(format!("A logout will not close the open projects properly: {error}"));

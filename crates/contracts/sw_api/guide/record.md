@@ -1,0 +1,46 @@
+# Record
+
+A word in capitals stands for a value of an earlier answer. Recording needs no approval.
+
+1. What can be recorded. Take a source with `"live":true` and `"blocked":null`. A `Meter` gives a series, a `Port`
+   events.
+
+```json
+{"tool":"query","arguments":{"path":"session.sources.list"}}
+```
+
+2. Start. `"Gathering"` puts the run on the tape everything goes to; `{"Own":{"name":"boot"}}` on a tape of its own.
+   Without `sources` it records what the person has chosen in the app. While a run records, another call adds its sources.
+
+```json
+{"tool":"execute","arguments":{"path":"capture.record","args":{"spec":{"sources":[{"role":"pw0","path":"console[0].received"},{"role":"pw0","path":"plug.current"}],"onto":{"Own":{"name":"boot"}}}}}}
+```
+
+3. Whether it records, and what.
+
+```json
+{"tool":"batch","arguments":{"calls":[{"path":"capture.state"},{"path":"capture.recorded"}]}}
+```
+
+4. Wait for something while it runs. `capture.live` says how tracks grow; the tracks can be read meanwhile.
+
+```json
+{"tool":"query","arguments":{"path":"capture.tracks","args":{"filter":{},"limit":100}}}
+```
+
+```json
+{"tool":"follow","arguments":{"path":"capture.live","args":{"tracks":["TRACK"],"every":"500 ms"},"limit":3,"wait_ms":5000}}
+```
+
+```json
+{"tool":"query","arguments":{"path":"capture.items","args":{"query":{"track":"TRACK","range":{"start":"0 s","end":"3600 s"},"filter":{"types":[],"text":"ready"},"limit":1,"detail":"Line"}}}}
+```
+
+5. Stop. With `sources` only those stop and the others go on. The answer has the run's name and range.
+
+```json
+{"tool":"execute","arguments":{"path":"capture.stop"}}
+```
+
+To catch a boot: record first, then switch the device's supply off and on (topic `devices`), then read.
+`session.project.save_as` keeps the project in a file; it asks the person. Topic `find` reads what was recorded.

@@ -22,6 +22,9 @@ const MCP_HELP: &str = "The app must be running. Each agent shows in its Agents 
 does not allow outright waits there for your approval. The connection ends when the
 agent closes stdin.
 
+An agent that a tile started on another PC finds the app by SCOPEWRIGHT_ADDRESS and
+SCOPEWRIGHT_TILE, which the tile set there.
+
 Examples:
   scopewright mcp                  the lowest-numbered window that runs
   scopewright mcp --window 2       the second window";
@@ -307,8 +310,11 @@ mod tests {
             "mcp.batch_max",
             "mcp.reply_max",
             "mcp.greet",
+            "mcp.remote_port",
             "agents.read_anywhere",
             "agents.write_anywhere",
+            "scripts.confirm",
+            "scripts.at_end",
             "bursts.presets",
             "session.new_tape_offer_bytes",
             "session.import_spill_bytes",
@@ -361,6 +367,7 @@ mod tests {
         let sections = [
             "mcp",
             "agents",
+            "scripts",
             "bursts",
             "session",
             "calls",

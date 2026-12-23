@@ -7,6 +7,16 @@
 //! same items. A read that decodes every item of a range takes at most [SCAN_MAX] of them.
 #![cfg_attr(not(feature = "std"), no_std)]
 
+mod bulk;
+mod made;
+mod span;
+mod wait;
+
+pub use bulk::*;
+pub use made::*;
+pub use span::*;
+pub use wait::*;
+
 #[cfg(feature = "std")]
 use sw_api_types::SourceRefOwned;
 use sw_api_types::{
@@ -102,6 +112,33 @@ pub trait CaptureApi {
     #[effect(read)]
     #[stream(TrackTick)]
     fn live(tracks: MaxLen<RefVec<'i, TrackRef>, LIVE_TRACKS_MAX>, every: Millis<u32>) -> Result<(), CaptureError>;
+
+    /// Makes tracks for values of the caller's own, on a run of their own; they share its clock. The answer names them
+    /// in the order asked for. `append` fills them until `finish`.
+    #[effect(edit)]
+    fn create_tracks(tracks: NewTracks<'i>) -> Result<MaxLen<RefVec<'i, TrackRef>, MADE_TRACKS_MAX>, CaptureError>;
+
+    /// Appends items to a track made by `create_tracks`, each at or after the one before.
+    #[effect(edit)]
+    fn append(track: TrackRef, items: MaxLen<RefVec<'i, MadeItem<'i>>, MADE_VALUES_MAX>) -> Result<Appended, CaptureError>;
+
+    /// Ends the run of tracks made by `create_tracks`: nothing more is appended to any of them. The end of the script
+    /// that made them ends it too.
+    #[effect(edit)]
+    fn finish(run: TapeRun) -> Result<(), CaptureError>;
+
+    /// Saves a span of time as a tape of its own, named, with the items of the tracks in it.
+    #[effect(edit)]
+    fn save_span(span: SpanSpec<'i>) -> Result<TapeRun, CaptureError>;
+
+    /// Waits for the next item that passes a filter, at most as long as it says.
+    #[effect(read)]
+    fn wait_item(wait: WaitSpec<'i>) -> Result<Waited<'i>, CaptureError>;
+
+    /// The samples of a track over a time range, in blocks as fast as the caller takes them; it ends after the last.
+    #[effect(read)]
+    #[stream(SampleBlock)]
+    fn samples(spec: SamplesSpec) -> Result<(), CaptureError>;
 }
 
 /// What to record.
@@ -467,6 +504,12 @@ pub enum CaptureError {
         /// The session that records it.
         session: SessionId,
     },
+    /// The track was not made by `create_tracks`, or its run is finished.
+    NotMade,
+    /// An item starts before the one it follows.
+    OutOfOrder,
+    /// A value does not fit its track: another kind, or a unit that does not convert to the track's.
+    WrongValue,
 }
 ww_api::api_error!(CaptureError);
 

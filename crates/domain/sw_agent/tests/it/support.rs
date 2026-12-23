@@ -53,6 +53,7 @@ pub(crate) fn start(agents: &Agents, tile: u64, session: u32) -> (Shown, Arc<Cou
         session: SessionId(session),
         name: agents.free_name(Preset::Claude),
         preset: Preset::Claude,
+        host: None,
     };
     let shown = agents.sit(seat, token(tile)).expect("room for it");
     let program = Arc::new(Counted::default());

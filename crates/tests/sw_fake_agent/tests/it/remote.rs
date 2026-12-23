@@ -1,0 +1,169 @@
+//! An agent on another PC (AI-32), with a script in place of `ssh` that runs on this one what it is told to run there.
+
+use crate::tile::{is_off, looked, press, restored, screen};
+use crate::{Bench, FAKE, until};
+use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable as _;
+use std::os::unix::fs::PermissionsExt as _;
+use std::path::{Path, PathBuf};
+use sw_agent::{Here, Preset, Remote, TileId};
+use sw_agent_ui::AgentWidget;
+
+/// Writes the script `text` that may be run.
+fn script(file: &Path, text: &str) {
+    std::fs::write(file, format!("#!/bin/sh\n{text}")).expect("a scratch file");
+    std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o700)).expect("it may be run");
+}
+
+/// Makes `bench` a PC with an `ssh`, which writes down its arguments, and with `command` kept as an agent on the PC `build`.
+fn with_remote(bench: &Bench, preset: Preset, command: String) -> PathBuf {
+    let ssh = bench.folder.path().join("ssh");
+    script(
+        &ssh,
+        "printf '%s\\n' \"$@\" >\"$0.args\"\nfor word; do last=$word; done\nexec /bin/sh -c \"$last\"\n",
+    );
+    let remote = Remote {
+        name: "mine".to_owned(),
+        host: "ann@build.example.org".to_owned(),
+        preset,
+        command,
+        folder: bench.folder.path().display().to_string(),
+    };
+    let here = Here {
+        programs: [("ssh".to_owned(), ssh.clone())].into(),
+        remotes: vec![remote],
+        ..Here::default()
+    };
+    let file = bench.folder.path().join("agents.json");
+    here.write(&file).expect("a scratch file");
+    bench.commands.agents().keep_in(file.clone());
+    bench.commands.agents().set_window(Some(bench.host.window().number()));
+    file
+}
+
+/// Waits until the screen has `text`; the screen as one line.
+fn shown(h: &mut Harness<'_, AgentWidget>, text: &str) -> String {
+    until(text, || {
+        h.step();
+        let line = screen(h).split_whitespace().collect::<Vec<_>>().join(" ");
+        line.contains(text).then_some(line)
+    })
+}
+
+/// The word after `name` on the screen `line`.
+fn word<'a>(line: &'a str, name: &str) -> &'a str {
+    line.split_once(name).and_then(|(_, rest)| rest.split_whitespace().next()).expect("it is there")
+}
+
+#[test]
+fn an_agent_there_joins_the_session_through_the_bridge_it_finds() {
+    let bench = Bench::new();
+    // The bridge takes the Scopewright installed there when that one knows the way.
+    let bin = bench.folder.path().join("bin");
+    std::fs::create_dir(&bin).expect("a scratch folder");
+    script(
+        &bin.join("scopewright"),
+        &format!("[ \"$2\" = --help ] && echo SCOPEWRIGHT_ADDRESS && exit\nexec {FAKE} mcp\n"),
+    );
+    let command = format!("PATH={}:$PATH {FAKE} --server $SCOPEWRIGHT_MCP", bin.display());
+    with_remote(&bench, Preset::Other, command);
+    let mut h = bench.tile();
+    looked(&mut h);
+    press(&mut h, "mine", 0);
+    shown(&mut h, "ready");
+    assert!(h.query_by_label("connected").is_some(), "the line above the terminal");
+    assert_eq!(bench.actors(), ["person", "Command@build"], "under the name with its PC");
+    let kept = serde_json::to_string(h.state()).expect("a tile is kept");
+    assert!(!kept.contains("build"), "the project names no PC: {kept}");
+}
+
+#[test]
+fn the_token_is_in_no_argument_and_its_folder_goes_with_the_agent() {
+    let bench = Bench::new();
+    let command = "echo token=$SCOPEWRIGHT_TILE run=$SCOPEWRIGHT_RUN; ls -ld $SCOPEWRIGHT_RUN; echo here=$(pwd) end; cat";
+    with_remote(&bench, Preset::Other, command.to_owned());
+    let mut h = bench.tile();
+    looked(&mut h);
+    press(&mut h, "mine", 0);
+    let line = shown(&mut h, " end");
+    let (token, run) = (word(&line, "token="), word(&line, "run="));
+    assert_eq!(token.len(), 32, "{line}");
+    assert!(line.contains("drwx------"), "{line}");
+    assert!(!line.contains("SCOPEWRIGHT-TILE"), "the terminal repeats nothing: {line}");
+    let args = std::fs::read_to_string(bench.folder.path().join("ssh.args")).expect("it ran");
+    assert!(args.contains("ann@build.example.org") && !args.contains(token));
+    assert!(Path::new(run).is_dir());
+
+    let tile = bench.commands.agents().seats().first().expect("it runs").tile;
+    bench.commands.agents().end(tile);
+    until("the end of its folder", || (!Path::new(run).exists()).then_some(()));
+}
+
+#[test]
+fn claude_there_is_resumed_by_its_id_after_the_connection_was_lost() {
+    let bench = Bench::new();
+    let claude = bench.folder.path().join("claude-there");
+    script(&claude, "echo \"args: $* end\"\nexit 255\n");
+    let file = with_remote(&bench, Preset::Claude, claude.display().to_string());
+    let mut h = bench.tile();
+    looked(&mut h);
+    press(&mut h, "mine", 0);
+    let first = shown(&mut h, " end");
+    assert!(first.contains("mcp.json"), "{first}");
+    until("the end", || {
+        h.step();
+        h.query_by_label_contains("Claude@build was cut off").map(drop)
+    });
+    let kept = serde_json::to_string(h.state()).expect("a tile is kept");
+    let of_tile: serde_json::Value = serde_json::from_str(&kept).expect("it is JSON");
+    let tile: TileId = serde_json::from_value(of_tile["tile"].clone()).expect("it has a number");
+    drop(h);
+    bench.commands.agents().end(tile);
+
+    // The project opened again offers it, and this PC knows where it ran.
+    let mut again = restored(&bench, &kept);
+    looked(&mut again);
+    until("where it ran", || {
+        again.step();
+        again.query_by_label("Claude@build is not running").map(drop)
+    });
+    press(&mut again, "Resume", 0);
+    let resumed = shown(&mut again, " end");
+    let whole = |line: &str, name: &str| {
+        // The terminal breaks a long word at its edge.
+        let after = line.split_once(name).expect("it is there").1.replace(' ', "");
+        after.trim_end_matches("end").to_owned()
+    };
+    assert_eq!(whole(&resumed, "--resume "), whole(&first, "--session-id "), "{resumed}");
+    let here = Here::read(&file).expect("it is kept");
+    assert_eq!(here.remotes.len(), 1);
+    assert_eq!(here.folder, None, "no folder of another PC is this one's last");
+}
+
+#[test]
+fn the_page_says_why_nothing_starts_there_and_forgets_on_demand() {
+    let bench = Bench::new();
+    let file = with_remote(&bench, Preset::Other, "true".to_owned());
+    let mut h = bench.tile();
+    looked(&mut h);
+    assert!(is_off(&h, "Start on that PC"), "no PC is named");
+    h.get_by_label("PC").focus();
+    h.run_steps(2);
+    h.get_by_label("PC").type_text("-oProxyCommand=x");
+    h.run_steps(2);
+    assert!(is_off(&h, "Start on that PC"), "an option is no PC");
+    press(&mut h, "Forget", 0);
+    until("the list without it", || {
+        h.step();
+        h.query_by_label("mine").is_none().then_some(())
+    });
+    assert!(Here::read(&file).expect("it is kept").remotes.is_empty());
+
+    bench.commands.agents().set_door(None);
+    press(&mut h, "Look again", 0);
+    looked(&mut h);
+    until("the reason", || {
+        h.step();
+        h.query_by_label_contains("No agent of another PC can connect").map(drop)
+    });
+}

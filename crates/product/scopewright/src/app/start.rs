@@ -20,4 +20,14 @@ pub(super) fn give_settings(commands: &Commands, layered: &Layered, shell: &Shel
     commands.use_session_settings(settings.session);
     commands.use_analysis_settings(settings.analysis);
     commands.use_agents_settings(settings.agents());
+    give_scripts(commands, layered);
+}
+
+/// Lets `commands` run scripts as the settings of `layered` say. A browser page has no thread for a run, so there the
+/// commands refuse, saying so (PLAT-6).
+pub(super) fn give_scripts(commands: &Commands, layered: &Layered) {
+    #[cfg(not(target_arch = "wasm32"))]
+    commands.use_scripts(std::sync::Arc::new(sw_script_rhai::Rhai), layered.settings().scripts());
+    #[cfg(target_arch = "wasm32")]
+    let _ = (commands, layered);
 }

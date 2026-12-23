@@ -14,19 +14,19 @@ mod tests {
         let items = ww_self::snapshot::decode(sw_items::definitions::SOURCE_BUNDLE).expect("the bundle decodes");
         let krate = sw_items::ITEMS_VERSION.make_owned();
         for kind in sw_decode::decoders() {
-            for output in kind.about.outputs {
+            for output in kind.about.outputs.iter() {
                 let item = &output.item;
-                assert!(find_type(&items, &krate, item.path).is_some(), "{}: {}", kind.about.id, item.path);
+                assert!(find_type(&items, &krate, &item.path).is_some(), "{}: {}", kind.about.id, item.path);
             }
         }
     }
 
     #[test]
     fn every_linked_decoder_starts_with_its_own_parameters() {
-        let ids: Vec<_> = sw_decode::decoders().iter().map(|kind| kind.about.id).collect();
+        let ids: Vec<_> = sw_decode::decoders().iter().map(|kind| kind.about.id.clone()).collect();
         assert_eq!(ids, ["bq769x2", "usb-pd"]);
         for kind in sw_decode::decoders() {
-            assert!((kind.make)(&(kind.params)().initial).is_ok(), "{}", kind.about.id);
+            assert!(kind.make(&kind.params().initial).is_ok(), "{}", kind.about.id);
         }
     }
 }

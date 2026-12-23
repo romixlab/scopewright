@@ -354,6 +354,11 @@ impl App {
         self.main.warn(text);
     }
 
+    /// Shows `text` in the bottom bar's messages, not as a warning.
+    pub fn tell(&self, text: String) {
+        self.main.tell([sw_session_ui::Notice { tone: Tone::Neutral, text }]);
+    }
+
     /// What came since the last frame: the notices of the requests that wait, the main window's panels' answers,
     /// and a tab for each widget the layout gained.
     fn take_news(&mut self, ctx: &egui::Context) {
@@ -418,6 +423,7 @@ impl App {
         self.session.commands().use_session_settings(self.layered.settings().session);
         self.session.commands().use_analysis_settings(self.layered.settings().analysis);
         self.session.commands().use_agents_settings(self.layered.settings().agents());
+        start::give_scripts(self.session.commands(), &self.layered);
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(updates) = self.main.updates.as_mut() {
             updates.follow(self.layered.settings().updates);

@@ -1,4 +1,4 @@
-//! `layouts.set_xy_tube` and `layouts.set_xy_grid` (TL-262): every open XY view of the pair gets what a command wants
+//! `layouts.set_xy_tube`, `set_xy_grid`, `set_xy_screen` and `set_xy_selection` (TL-262): every open XY view of the pair gets what a command wants
 //! of it, a view the window opens later too, and a pair without a view is refused.
 
 use crate::Bench;
@@ -7,7 +7,7 @@ use sw_api::Scopewright as _;
 use sw_api_types::{RunId, SeriesChannel, TrackId, TrackPair, WidgetSourceOwned};
 use sw_commands::XyWanted;
 use sw_jobs::xy::XY_VIEW;
-use sw_layouts_api::{LayoutError, Layouts as _, XyGrid, XyModulation, XyTube};
+use sw_layouts_api::{LayoutError, Layouts as _, XyGrid, XyModulation, XyScreen, XyTube};
 use sw_session_api::ChangeKind;
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
@@ -37,9 +37,16 @@ async fn a_tube_and_a_grid_reach_every_open_view_of_the_pair() {
     layouts.set_xy_tube(&cx, pair(1), XyTube::P7).await.expect("open");
     let grid = XyGrid::Constellation { modulation: XyModulation::Qam16 };
     layouts.set_xy_grid(&cx, pair(1), grid, Percent::new(100)).await.expect("open");
-    let wanted = XyWanted { tube: Some(XyTube::P7), grid: Some((grid, Percent::new(100))) };
+    layouts.set_xy_screen(&cx, pair(1), XyScreen::AmberFilter, Percent::new(30)).await.expect("open");
+    layouts.set_xy_selection(&cx, pair(1), false).await.expect("open");
+    let wanted = XyWanted {
+        tube: Some(XyTube::P7),
+        grid: Some((grid, Percent::new(100))),
+        screen: Some((XyScreen::AmberFilter, Percent::new(30))),
+        selection: Some(false),
+    };
     for view in &views {
-        assert_eq!(view.take(), wanted, "the last tube and the grid");
+        assert_eq!(view.take(), wanted, "the last tube, the grid, the screen and the switch");
         assert_eq!(view.take(), XyWanted::default(), "once");
     }
     assert_eq!(other.take(), XyWanted::default(), "a view of another pair stays");
@@ -59,15 +66,16 @@ async fn a_pair_without_an_open_view_is_refused() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_grid_stronger_than_whole_is_refused_and_changes_nothing() {
+async fn a_grid_or_glass_stronger_than_whole_is_refused_and_changes_nothing() {
     let bench = Bench::new();
     let view = bench.commands.xy_view(pair(1));
-    let refused = bench
-        .served
-        .layouts()
-        .set_xy_grid(&Bench::person(), pair(1), XyGrid::Polar, Percent::new(101))
-        .await;
-    assert!(matches!(refused, Err(CallError::Common(_))), "an invalid argument: {refused:?}");
+    let layouts = bench.served.layouts();
+    let cx = Bench::person();
+    let grid = layouts.set_xy_grid(&cx, pair(1), XyGrid::Polar, Percent::new(101)).await;
+    let screen = layouts.set_xy_screen(&cx, pair(1), XyScreen::Black, Percent::new(101)).await;
+    for refused in [grid, screen] {
+        assert!(matches!(refused, Err(CallError::Common(_))), "an invalid argument: {refused:?}");
+    }
     assert_eq!(view.take(), XyWanted::default());
 }
 
@@ -87,6 +95,7 @@ async fn a_view_the_window_has_not_opened_yet_gets_it_as_it_opens() {
     let wanted = XyWanted {
         tube: Some(XyTube::P31),
         grid: Some((XyGrid::Scope, Percent::new(50))),
+        ..XyWanted::default()
     };
     let view = bench.commands.xy_view(pair(1));
     assert_eq!(view.take(), wanted);

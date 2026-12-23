@@ -47,6 +47,7 @@ sw_adc = { workspace = true }
 sw_can_ui = { workspace = true }
 # the session: its commands behind the gate, the actors, the tapes
 sw_commands = { workspace = true }
+sw_script_ui = { workspace = true }
 # the sessions a project window shows, and the caller each window calls as (PLAT-8)
 sw_api = { workspace = true, features = ["local"] }
 # a layout's arrangement of the project windows (PLAT-9); in tests, the answers of `config show --json` and
@@ -93,6 +94,8 @@ ve_settings = { workspace = true }
 # The headless host and its MCP face are native only: the web build has no server (PLAT-6)
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 sw_serve = { workspace = true }
+# the language of scripts, which run on threads of their own (SCR-1)
+sw_script_rhai = { workspace = true }
 sw_mcp = { workspace = true }
 # The command line and its completion
 clap = { workspace = true }
@@ -163,6 +166,8 @@ futures-lite = { workspace = true }
 # a library that logs through `log`, and the log's run read back from a scratch folder
 log = { workspace = true }
 logweaver_testkit = { workspace = true }
+# the store's errors, as a refused log shows them
+eventfull_store = { workspace = true }
 tempfile = { workspace = true }
 sw_fake_device = { workspace = true }
 # a device on the network, opened as a browser page opens its own (PLAT-6)

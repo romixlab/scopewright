@@ -6,7 +6,7 @@ use std::borrow::Cow;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Row {
     /// What the row tells: `outcome`.
-    pub name: &'static str,
+    pub name: Cow<'static, str>,
     /// Its value as text, without its unit.
     pub text: String,
     /// The unit of [Self::text]; empty for none.
@@ -45,9 +45,9 @@ pub enum Tone {
 
 impl Row {
     /// A row `name` with `text`, without a unit or a mark, in the card where the main rows leave room.
-    pub(crate) fn new(name: &'static str, text: String) -> Self {
+    pub(crate) fn new(name: impl Into<Cow<'static, str>>, text: String) -> Self {
         Self {
-            name,
+            name: name.into(),
             text,
             unit: Cow::Borrowed(""),
             marked: false,
@@ -56,8 +56,8 @@ impl Row {
     }
 
     /// Gives the row the unit `unit`.
-    pub fn unit(&mut self, unit: &'static str) -> &mut Self {
-        self.unit = Cow::Borrowed(unit);
+    pub fn unit(&mut self, unit: impl Into<Cow<'static, str>>) -> &mut Self {
+        self.unit = unit.into();
         self
     }
 

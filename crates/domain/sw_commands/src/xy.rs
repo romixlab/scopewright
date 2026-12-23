@@ -1,5 +1,5 @@
-//! `layouts.set_xy_tube` and `layouts.set_xy_grid` (TL-262): how the open XY views of a pair draw it. A view keeps its
-//! look itself, so that its project saves it; a command leaves what it wants with each view of the pair, which takes it
+//! `layouts.set_xy_tube`, `set_xy_grid`, `set_xy_screen` and `set_xy_selection` (TL-262): how the open XY views of a pair
+//! draw it. A view keeps its look itself, so that its project saves it; a command leaves what it wants with each view of the pair, which takes it
 //! before its next frame.
 
 use crate::Commands;
@@ -8,12 +8,12 @@ use crate::lock::locked;
 use crate::process::Process;
 use std::sync::{Arc, Mutex, Weak};
 use sw_api_types::TrackPair;
-use sw_layouts_api::{LayoutError, XyGrid, XyModulation, XyTube};
+use sw_layouts_api::{LayoutError, XyGrid, XyModulation, XyScreen, XyTube};
 use sw_session_api::ChangeKind;
 use wire_weaver::call::CallError;
 use ww_si::Percent;
 
-/// A grid at its whole strength.
+/// A grid or a glass at its whole strength.
 const FULL: u8 = 100;
 
 /// What the commands since the last look want of an XY view; `None` for what stays.
@@ -23,6 +23,10 @@ pub struct XyWanted {
     pub tube: Option<XyTube>,
     /// The grid under the path and its strength, at most 100 %.
     pub grid: Option<(XyGrid, Percent<u8>)>,
+    /// The ground under the path and the strength of its glass, at most 100 %.
+    pub screen: Option<(XyScreen, Percent<u8>)>,
+    /// Whether the timeline's selection is outlined on the path.
+    pub selection: Option<bool>,
 }
 
 impl XyWanted {
@@ -30,6 +34,8 @@ impl XyWanted {
     fn add(&mut self, later: Self) {
         self.tube = later.tube.or(self.tube);
         self.grid = later.grid.or(self.grid);
+        self.screen = later.screen.or(self.screen);
+        self.selection = later.selection.or(self.selection);
     }
 }
 
@@ -72,7 +78,7 @@ pub(crate) fn set_tube(process: &Process, pair: TrackPair, tube: XyTube) -> Resu
     if matches!(tube, XyTube::Unknown(_)) {
         return Err(invalid(1, "a tube of a later version"));
     }
-    want(process, pair, XyWanted { tube: Some(tube), grid: None })
+    want(process, pair, XyWanted { tube: Some(tube), ..XyWanted::default() })
 }
 
 /// Draws `grid` under the path of the views of `pair`, `strength` strong.
@@ -83,7 +89,26 @@ pub(crate) fn set_grid(process: &Process, pair: TrackPair, grid: XyGrid, strengt
     if strength.get() > FULL {
         return Err(invalid(2, "a grid is at most 100 % strong"));
     }
-    want(process, pair, XyWanted { tube: None, grid: Some((grid, strength)) })
+    let grid = Some((grid, strength));
+    want(process, pair, XyWanted { grid, ..XyWanted::default() })
+}
+
+/// Draws the views of `pair` on `screen`, its glass `glass` strong.
+pub(crate) fn set_screen(process: &Process, pair: TrackPair, screen: XyScreen, glass: Percent<u8>) -> Result<(), CallError<LayoutError>> {
+    if matches!(screen, XyScreen::Unknown(_)) {
+        return Err(invalid(1, "a screen of a later version"));
+    }
+    if glass.get() > FULL {
+        return Err(invalid(2, "glass is at most 100 % strong"));
+    }
+    let screen = Some((screen, glass));
+    want(process, pair, XyWanted { screen, ..XyWanted::default() })
+}
+
+/// Shows the selection's outline on the views of `pair`, or hides it.
+pub(crate) fn set_selection(process: &Process, pair: TrackPair, shown: bool) -> Result<(), CallError<LayoutError>> {
+    let selection = Some(shown);
+    want(process, pair, XyWanted { selection, ..XyWanted::default() })
 }
 
 /// Leaves `wanted` with every open view of `pair`, or for the one the layout holds until the window opens it.

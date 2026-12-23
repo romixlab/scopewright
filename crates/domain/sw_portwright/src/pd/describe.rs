@@ -101,17 +101,17 @@ mod tests {
     }
 
     /// The names of the rows that tell the class.
-    fn marked(told: &Description) -> Vec<&'static str> {
-        told.rows().iter().filter(|row| row.marked).map(|row| row.name).collect()
+    fn marked(told: &Description) -> Vec<&str> {
+        told.rows().iter().filter(|row| row.marked).map(|row| &*row.name).collect()
     }
 
     #[test]
     fn a_message_is_told_by_its_line_and_its_facts() {
         let accept = told(PdKind::Accept, PdReceipt::Came { after: Nanos::new(200_000) }, PdBodyOwned::Nothing);
         assert_eq!((accept.line.as_str(), accept.short.as_str(), accept.class), ("Accept", "Accept", MESSAGE_USUAL));
-        let rows: Vec<_> = accept.rows().iter().map(|row| (row.name, row.text.as_str())).collect();
+        let rows: Vec<_> = accept.rows().iter().map(|row| (&*row.name, row.text.as_str())).collect();
         assert_eq!(rows, [("way", "heard on the plug"), ("receipt", "came 200 µs later"), ("bytes", "43 00")]);
-        let fields: Vec<_> = accept.fields().iter().map(|field| field.name).collect();
+        let fields: Vec<_> = accept.fields().iter().map(|field| &*field.name).collect();
         assert_eq!(fields, ["way", "receipt", "bytes"]);
         assert_eq!(marked(&accept), [] as [&str; 0]);
     }

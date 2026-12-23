@@ -102,6 +102,8 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [AI-28 Links and places for agents](features/ai/AI-28-links-and-places.md): An agent links to a target as `sw:12`, opens views beside its tile and brings an open one to the front.
 - 🚧 [AI-29 Ask and approve in the tile](features/ai/AI-29-ask-and-approve-in-tile.md): The approvals an agent waits for show on its tile, and the timeline hands spans and lanes to its prompt.
 - 🚧 [AI-30 Agent says it is connected](features/ai/AI-30-agent-connected.md): The tile shows whether its agent is connected and to which project; a new conversation greets with the project's name.
+- ✅ [AI-31 Guide for agents](features/ai/AI-31-guide.md): An agent learns the app from a short start text, reads worked calls by topic with `guide`, and describes single commands.
+- ✅ [AI-32 Agent on another PC](features/ai/AI-32-agent-on-another-pc.md): A tile starts an agent on another PC over ssh; it works on the tile's project through the tailnet.
 
 ## Devices (`DEV`)
 
@@ -252,7 +254,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 📋 [DEC-3 Remote decoder workers](features/dec/DEC-3-remote-decoder-workers.md): Heavy decoding runs in a worker on another machine, over wire_weaver.
 - 📋 [DEC-4 Decoders in other languages](features/dec/DEC-4-decoders-in-other-languages.md): A decoder written in another language runs as a wasm component in a sandbox, or as a worker process speaking `sw_decode_api` over wire_weaver. `later`
 - 🚧 [DEC-5 USB PD messages](features/dec/DEC-5-usb-pd-messages.md): The USB PD log of a device decoded into messages with their offers, requests and receipts, as a track.
-- 📋 [DEC-6 Decoders as scripts](features/dec/DEC-6-decoders-as-scripts.md): A decoder written in Rhai, for trying out a protocol, attaches to tracks like a Rust one and shows its decode rate. `later`
+- 🚧 [DEC-6 Decoders as scripts](features/dec/DEC-6-decoders-as-scripts.md): A decoder written in Rhai, for trying out a protocol, attaches to tracks like a Rust one and shows its decode rate.
 
 ## Device log (`LOG`)
 
@@ -286,9 +288,9 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 
 ## Scripting (`SCR`)
 
-- 📋 [SCR-1 Scripting and a CLI](features/scr/SCR-1-scripting-and-a-cli.md): Rhai scripts in the app and a command line drive Scopewright through the command API. `later`
+- 🚧 [SCR-1 Scripting and a CLI](features/scr/SCR-1-scripting-and-a-cli.md): Rhai scripts in the app and a command line drive Scopewright through the command API.
 - 📋 [SCR-3 Python and Rust clients](features/scr/SCR-3-python-and-rust-clients.md): A Python package and a Rust crate drive a running Scopewright over one connection that stays open. `later`
-- 📋 [SCR-4 Analyses as scripts](features/scr/SCR-4-analyses-as-scripts.md): An analysis written in Rhai stands in the Analyse menu beside the built-in ones and writes tracks like them. `later`
+- 🚧 [SCR-4 Analyses as scripts](features/scr/SCR-4-analyses-as-scripts.md): An analysis written in Rhai stands in the Analyse menu beside the built-in ones and writes tracks like them.
 - 📋 [SCR-5 Scripts converted to Rust or Python](features/scr/SCR-5-scripts-converted-to-rust-or-python.md): A script that keeps to a subset of Rhai is converted to Rust or Python automatically. `later`
 
 ## Dropped and superseded

@@ -1,9 +1,11 @@
 //! The command API root: every action a person, an agent or a script can take, one wire_weaver trait per area,
 //! each with its effect.
 //!
-//! [ScopewrightApi] joins the eight areas and mounts each connected device's own API under its role:
+//! [ScopewrightApi] joins the nine areas and mounts each connected device's own API under its role:
 //! `devices.pw0.plug.vbus_cycle`. A panel, the palette, a shortcut and an agent over MCP all call the same
 //! commands; `sw_commands` implements the root behind one gate.
+//!
+//! [guide] is what an agent is told of all this, with calls to copy.
 //!
 //! [SCOPEWRIGHT_API_BUNDLE] is the API's model as bytes, with docs: what `ww_json` needs to turn commands into JSON
 //! and back, and to write their JSON Schema (`schema/unreleased.json`, numbered `schema/v{VERSION}.json` at a
@@ -16,12 +18,15 @@ pub use sw_capture_api;
 pub use sw_devices_api;
 pub use sw_layouts_api;
 pub use sw_library_api;
+pub use sw_script_api;
 pub use sw_session_api;
 pub use sw_updates_api;
 pub use sw_view_api;
 use ww_api::prelude::*;
 // `mounts!` names the key type `ww_api::mount::MountName`, whose companion level comes from ww_keyed.
 use ww_keyed as _;
+
+pub mod guide;
 
 /// The version of the command API's contract, the number of its snapshot `schema/v{VERSION}.json`.
 pub const VERSION: u32 = 45;
@@ -47,6 +52,8 @@ pub trait ScopewrightApi {
     ww_impl!(actors: sw_actors_api::ActorsApi);
     /// The running and kept releases of the app: check, download, switch and restart (PLAT-48).
     ww_impl!(updates: sw_updates_api::UpdatesApi);
+    /// Scripts: their texts, their check and their runs (SCR-1).
+    ww_impl!(scripts: sw_script_api::ScriptsApi);
     /// Each connected device's own API, keyed by its role: `devices.pw0`.
     mounts!(devices);
 }

@@ -38,6 +38,9 @@ sw_describe = { workspace = true }
 sw_producers = { workspace = true }
 # the recipes of the derived tracks a save writes and an opened project computes again
 sw_items = { workspace = true, features = ["std"] }
+# the language and the text of an analysis written as a script (SCR-4)
+sw_script = { workspace = true }
+sw_script_api = { workspace = true, features = ["std"] }
 sw_session = { workspace = true }
 sw_session_api = { workspace = true, features = ["std"] }
 # the presets of the bursts lanes (TL-15)

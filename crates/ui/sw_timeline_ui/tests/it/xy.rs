@@ -15,7 +15,7 @@ use std::f64::consts::TAU;
 use std::num::{NonZeroU16, NonZeroU32};
 use sw_api::Scopewright as _;
 use sw_api::sw_api_types::WidgetSourceOwned;
-use sw_api::sw_layouts_api::{Layouts as _, XyGrid, XyModulation, XyTube};
+use sw_api::sw_layouts_api::{Layouts as _, XyGrid, XyModulation, XyScreen, XyTube};
 use sw_api_types::{SeriesChannel, TrackPair};
 use sw_capture::eventfull_store::SeriesWriter;
 use sw_capture::{Capture, SeriesTrack, Tick, TrackHints};
@@ -96,9 +96,14 @@ fn analyse_xy_with_draws_a_stereo_clips_channels_as_a_circle_and_a_click_moves_t
     );
 }
 
+/// Whether the view's switch `label` is on.
+pub(crate) fn switched_on(h: &Harness<'_, State>, label: &str) -> bool {
+    h.get_by_label(label).accesskit_node().toggled() == Some(egui::accesskit::Toggled::True)
+}
+
 /// Whether the view's Phosphor switch is on.
 pub(crate) fn phosphor_on(h: &Harness<'_, State>) -> bool {
-    h.get_by_label("Phosphor").accesskit_node().toggled() == Some(egui::accesskit::Toggled::True)
+    switched_on(h, "Phosphor")
 }
 
 #[test]
@@ -170,6 +175,32 @@ fn commands_choose_the_tube_and_the_grid_of_an_open_view_and_its_layout_keeps_th
     h.run_steps(2);
     assert!(!phosphor_on(&h), "lines again");
     assert_eq!(saved_look(&h)["grid"], grid, "over the same grid");
+}
+
+#[test]
+fn commands_choose_the_screen_and_the_selection_s_outline_and_the_layout_keeps_them() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let (mut h, commands, pair) = circle(dir.path());
+    beside(&mut h, Side::Xy(Box::new(XyWidget::on(pair))));
+    assert!(switched_on(&h, "Selection"), "outlined at first");
+
+    let served = commands.clone().served();
+    let layouts = served.layouts();
+    let cx = CallContext::local();
+    block_on(layouts.set_xy_screen(&cx, pair, XyScreen::BlueFilter, Percent::new(50))).expect("an open view");
+    block_on(layouts.set_xy_selection(&cx, pair, false)).expect("an open view");
+    h.run_steps(2);
+    assert!(!switched_on(&h, "Selection"), "the switch follows the command");
+    let look = saved_look(&h);
+    assert_eq!(
+        (&look["screen"], &look["glass"], &look["selection"]),
+        (&"blue_filter".into(), &50.into(), &false.into())
+    );
+
+    h.get_by_label("Selection").click();
+    h.run_steps(2);
+    let look = saved_look(&h);
+    assert_eq!((look.get("selection"), &look["screen"]), (None, &"blue_filter".into()), "on is as at first");
 }
 
 /// Two tracks of a run being written, drawn against each other.

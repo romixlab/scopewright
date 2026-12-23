@@ -4,6 +4,7 @@
 mod activity;
 mod calls;
 mod catalogue;
+mod guide;
 mod held;
 mod limits;
 mod marks;

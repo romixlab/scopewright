@@ -1,7 +1,7 @@
 //! How the connection of a tile's agent to the app stands, as the tile tells it without asking the agent (AI-30).
 
-use super::{Agents, Number, Table, locked};
-use crate::{Held, TileId, Token};
+use super::{Agents, Entry, Number, Table, locked};
+use crate::{Held, Seat, TileId, Token};
 use core::task::Waker;
 use futures_channel::oneshot;
 use std::sync::{Mutex, Weak};
@@ -98,8 +98,19 @@ impl Drop for Gone {
 impl Agents {
     /// The seat of the running program with `token`, for a connection of it; `None` for a token of none.
     pub fn hold(&self, token: &Token) -> Option<Held> {
+        self.hold_if(token, |_| true)
+    }
+
+    /// As [Self::hold] for a connection from another PC: `None` also for a program that runs on this one, whose token has
+    /// no business out there (AI-32).
+    pub fn hold_outside(&self, token: &Token) -> Option<Held> {
+        self.hold_if(token, |seat| seat.host.is_some())
+    }
+
+    fn hold_if(&self, token: &Token, may: impl Fn(&Seat) -> bool) -> Option<Held> {
         let mut table = locked(&self.table);
-        let entry = table.entries.iter_mut().find(|entry| !entry.is_over && entry.token == *token)?;
+        let is_its = |entry: &&mut Entry| !entry.is_over && entry.token == *token && may(&entry.seat);
+        let entry = table.entries.iter_mut().find(is_its)?;
         let ended = entry.links.hold();
         let gone = Gone {
             table: std::sync::Arc::downgrade(&self.table),

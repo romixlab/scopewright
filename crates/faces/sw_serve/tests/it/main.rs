@@ -2,6 +2,7 @@
 
 mod bridge;
 mod host;
+mod outside;
 
 use core::time::Duration;
 use rmcp::model::{CallToolRequestParams, ClientCapabilities, ClientConfig, Implementation};
@@ -15,13 +16,16 @@ use sw_api::sw_actors_api::ApprovalFilter;
 use sw_commands::{Clock as _, Commands, SystemClock, Threads};
 use sw_fake_device::FakePortwright;
 use sw_mcp::McpFace;
-use sw_serve::{McpHost, Window};
+use sw_serve::{McpHost, Net, Outside, Window};
 use sw_settings::McpSettings;
 use tempfile::TempDir;
 use tokio::io::{AsyncRead, AsyncWrite};
 
 /// The wait after which a condition that never comes fails its test.
 const WAIT_MAX: Duration = Duration::from_secs(20);
+
+/// Where agents of other PCs connect in a test.
+const OUTSIDE: Outside = Outside { net: Net::Loopback, port: 0 };
 
 /// An app's session with a fake Portwright under `pw0`, and the folder its sockets lie in.
 struct Bench {
@@ -47,7 +51,7 @@ impl Bench {
     }
 
     fn host(&self) -> McpHost {
-        McpHost::start(McpFace::new(&self.commands, McpSettings::default()), &self.dir()).expect("the host starts")
+        McpHost::start(McpFace::new(&self.commands, McpSettings::default()), &self.dir(), OUTSIDE).expect("the host starts")
     }
 
     /// How many actors are in the session, the person included.

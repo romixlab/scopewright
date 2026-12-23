@@ -28,7 +28,9 @@ use sw_api_types::{
 use sw_devices::{RolesError, Wanted};
 use sw_jobs::xy::XY_VIEW;
 use sw_layouts::{Arrangement, Channel, Current, Layout, LayoutName, LayoutsError, NamedRole, Shelf, Source, Widget};
-use sw_layouts_api::{LAYOUT_PATH_MAX, LAYOUT_WIDGETS_MAX, LAYOUTS_MAX, LayoutError, LayoutInfoOwned, WidgetPlace, XyGrid, XyTube};
+use sw_layouts_api::{
+    LAYOUT_PATH_MAX, LAYOUT_WIDGETS_MAX, LAYOUTS_MAX, LayoutError, LayoutInfoOwned, WidgetPlace, XyGrid, XyScreen, XyTube,
+};
 use sw_paths::Folders;
 use sw_session_api::ChangeKind;
 use wire_weaver::CallContext;
@@ -330,6 +332,14 @@ impl sw_layouts_api::Layouts for LayoutsArea<'_> {
 
     async fn set_xy_grid(&self, _cx: &CallContext, pair: TrackPair, grid: XyGrid, strength: Percent<u8>) -> Reply<()> {
         xy::set_grid(self.process, pair, grid, strength)
+    }
+
+    async fn set_xy_screen(&self, _cx: &CallContext, pair: TrackPair, screen: XyScreen, glass: Percent<u8>) -> Reply<()> {
+        xy::set_screen(self.process, pair, screen, glass)
+    }
+
+    async fn set_xy_selection(&self, _cx: &CallContext, pair: TrackPair, shown: bool) -> Reply<()> {
+        xy::set_selection(self.process, pair, shown)
     }
 }
 

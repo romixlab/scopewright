@@ -4,22 +4,22 @@
 
 use crate::{
     BURSTS_MAX, BurstsInfo, BurstsSettings, FILTERS_MAX, FilterInfo, FilterSettings, HEAT_MAPS_MAX, HeatMapInfo, HeatMapSettings, JobId,
-    OPERATORS_MAX, OperatorInfo, OperatorSettings, RATES_MAX, RateInfo, RateSettings, SPECTROGRAMS_MAX, SPLIT_CHANNELS_MAX, SessionError,
-    SpectrogramInfo, SpectrogramSettings,
+    OPERATORS_MAX, OperatorInfo, OperatorSettings, RATES_MAX, RateInfo, RateSettings, SCRIPTED_MAX, SPECTROGRAMS_MAX, SPLIT_CHANNELS_MAX,
+    ScriptedInfo, ScriptedSettings, SessionError, SpectrogramInfo, SpectrogramSettings,
 };
 #[cfg(feature = "std")]
 use crate::{
     FilterInfoOwned, FilterSettingsOwned, HeatMapInfoOwned, HeatMapSettingsOwned, OperatorInfoOwned, OperatorSettingsOwned, RateInfoOwned,
-    RateSettingsOwned,
+    RateSettingsOwned, ScriptedInfoOwned, ScriptedSettingsOwned,
 };
 use sw_api_types::{TimeRange, TrackId, TrackRef};
 use ww_api::prelude::*;
 
-/// Most results `list` answers: [SPECTROGRAMS_MAX], [BURSTS_MAX], [RATES_MAX], [FILTERS_MAX], [HEAT_MAPS_MAX]
-/// and [OPERATORS_MAX] together.
-pub const ANALYSES_MAX: usize = 576;
+/// Most results `list` answers: [SPECTROGRAMS_MAX], [BURSTS_MAX], [RATES_MAX], [FILTERS_MAX], [HEAT_MAPS_MAX],
+/// [OPERATORS_MAX] and [SCRIPTED_MAX] together.
+pub const ANALYSES_MAX: usize = 640;
 const _: () = assert!(
-    ANALYSES_MAX == SPECTROGRAMS_MAX + BURSTS_MAX + RATES_MAX + FILTERS_MAX + HEAT_MAPS_MAX + OPERATORS_MAX,
+    ANALYSES_MAX == SPECTROGRAMS_MAX + BURSTS_MAX + RATES_MAX + FILTERS_MAX + HEAT_MAPS_MAX + OPERATORS_MAX + SCRIPTED_MAX,
     "every kind's results fit"
 );
 /// Most presets of the settings listed.
@@ -55,6 +55,8 @@ pub enum AnalysisKind {
     HeatMap,
     /// A series made of a series track sample by sample, such as one of its channels (TL-283): a series lane.
     Operator,
+    /// What an analysis script makes of a series track (SCR-4): a lane per track it makes.
+    Script,
 }
 
 /// One of the result lanes an analysis of a kind has over a track, numbered from 0 in the order they were added: a
@@ -77,6 +79,8 @@ pub enum AnalysisSettings<'i> {
     HeatMap(HeatMapSettings<'i>),
     /// An operator on a series track.
     Operator(OperatorSettings<'i>),
+    /// An analysis script on a series track.
+    Script(ScriptedSettings<'i>),
 }
 
 /// One part of an analysis's lane, as `list` lists it: its input, its settings, its job and its output.
@@ -94,6 +98,8 @@ pub enum AnalysisInfo<'i> {
     HeatMap(HeatMapInfo<'i>),
     /// A part of an operator's lane.
     Operator(OperatorInfo<'i>),
+    /// A part of the lane of an analysis script.
+    Script(ScriptedInfo<'i>),
 }
 
 /// A named set of an analysis's settings, from the app's settings: "Ice crackle".
@@ -139,6 +145,8 @@ pub struct AnalysesByKind {
     pub heat_maps: Vec<HeatMapInfoOwned>,
     /// The parts of operators' lanes.
     pub operators: Vec<OperatorInfoOwned>,
+    /// The parts of the lanes of analysis scripts.
+    pub scripted: Vec<ScriptedInfoOwned>,
 }
 
 #[cfg(feature = "std")]
@@ -154,6 +162,7 @@ impl AnalysesByKind {
                 AnalysisInfoOwned::Filter(info) => apart.filters.push(info),
                 AnalysisInfoOwned::HeatMap(info) => apart.heat_maps.push(info),
                 AnalysisInfoOwned::Operator(info) => apart.operators.push(info),
+                AnalysisInfoOwned::Script(info) => apart.scripted.push(info),
                 AnalysisInfoOwned::Unknown(_) => {}
             }
         }
@@ -209,6 +218,14 @@ impl From<OperatorSettingsOwned> for AnalysisSettingsOwned {
     }
 }
 
+/// An analysis script and its settings as the settings of an analysis to run.
+#[cfg(feature = "std")]
+impl From<ScriptedSettingsOwned> for AnalysisSettingsOwned {
+    fn from(settings: ScriptedSettingsOwned) -> Self {
+        Self::Script(settings)
+    }
+}
+
 /// The analyses of the caller's session.
 #[ww_trait(local = "Analyses")]
 pub trait AnalysesApi {
@@ -227,6 +244,8 @@ pub trait AnalysesApi {
     ///   CAN frames per ID.
     /// - An operator makes a series of a series track sample by sample (TL-283): one of its channels. It follows a run
     ///   still recorded until that ends.
+    /// - A script used as an analysis reads a series track and makes tracks of its own (SCR-4). It runs again when its
+    ///   text changes or its input grows. One that came with a project waits until a person runs it once here.
     #[effect(edit, job)]
     fn start(track: TrackRef, lane: Option<ResultLane>, settings: AnalysisSettings<'i>) -> Result<JobId, SessionError>;
 
