@@ -1,12 +1,18 @@
 ---
 id: DEV-2
 title: Device info
-status: planned
+status: wip
 summary: Firmware, board, last reset, label and counters of a device.
 code:
   - crates/domain/sw_portwright/src/info.rs
   - crates/ui/sw_portwright_ui/src/info.rs
 tests:
   - crates/ui/sw_portwright_ui/tests/it/info.rs
-related: [LOG-1]
+media:
+  - crates/ui/sw_portwright_ui/tests/snapshots/info.png
+related: [LOG-1, PLAT-75]
 ---
+
+The Device panel shows the board, the firmware, the last reset with what is left of a crash, and the counters' memory.
+It keeps a name and notes in the dongle, and copies the serial number.
+Left: the values of the counters, which need the names from the firmware's file, and clearing the crash record.
