@@ -55,7 +55,11 @@ fn the_picked_file_gives_the_lines_their_words() {
     let build_id = MaxLen::new(vec![7; 20]).expect("a short build id");
     bench.mock.answer(INFO, &DefmtInfoOwned { encoding: DefmtEncoding::Raw, build_id });
     log(&bench, &[1, 0, 10, 0, 0, 0, 2, 0, 3, 0]);
-    let entries = [("defmt_info", "sample {=u32}"), ("defmt_warn", "hub silent"), ("defmt_error", "HardFault")];
+    let entries = [
+        ("defmt_info", "sample {=u32}"),
+        ("defmt_warn", "hub silent"),
+        ("defmt_error", "HardFault"),
+    ];
     let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("sw_log_ui.elf");
     std::fs::write(&path, elf(&[7; 20], "raw", &entries).expect("the file is made")).expect("the file is written");
 

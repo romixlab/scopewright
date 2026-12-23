@@ -399,7 +399,7 @@ What each reads and asks, and what the mock serves of it:
 
 ### 13. Device log
 
-- `device.log.defmt` names the firmware the frames belong to; `device.log.frames` is the stream. A frame is decoded
+- `device.log.DEFMT` names the firmware the frames belong to; `device.log.frames` is the stream. A frame is decoded
   with the table of that firmware's file.
 - Without the file, a frame is shown as bytes with the reason, never dropped.
 - Keep a bounded number of lines, and say how many were lost.
