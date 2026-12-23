@@ -84,6 +84,15 @@ impl Seen {
         matches!((&self.look, &self.running), (Look::Found(release), Some(running)) if release.version == *running)
     }
 
+    /// Whether the last update failed in a way that no longer matters: its restart was never sent, or the device runs
+    /// the latest release by now.
+    pub(super) fn is_failure_over(&self) -> bool {
+        let Some(Progress { stage: Stage::Failed(failure), .. }) = &self.progress else {
+            return false;
+        };
+        failure.is_unsent() || self.is_latest()
+    }
+
     /// What the button does.
     pub(super) fn offer(&self) -> Offer {
         let about = "Plug VBUS is off while the image is written.";
@@ -215,6 +224,19 @@ mod tests {
             ..seen(24)
         };
         assert!(matches!(offline.offer().press, Some(Press::Look)));
+    }
+
+    #[test]
+    fn a_failure_is_over_once_the_latest_release_runs() {
+        let failure = Failure {
+            role: "portwright0".to_owned(),
+            step: Step::Back,
+            cause: Cause::SumDiffers,
+        };
+        let progress = Some(Progress { stage: Stage::Failed(Arc::new(failure)), ..Progress::default() });
+        assert!(!Seen { progress: progress.clone(), ..seen(24) }.is_failure_over());
+        assert!(Seen { progress, ..seen(25) }.is_failure_over());
+        assert!(!seen(25).is_failure_over());
     }
 
     #[test]
