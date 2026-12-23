@@ -126,14 +126,6 @@ pub struct Plan {
     parts: Vec<Link>,
 }
 
-impl Plan {
-    /// The runs the results read. The writer of one that gets no more is closed before [run], else the new result is
-    /// stale at once: its input could be written on.
-    pub fn inputs(&self) -> Vec<RunId> {
-        self.parts.iter().map(|part| part.input.run).collect()
-    }
-}
-
 /// What computing the result lane of `track` of `store` again takes.
 ///
 /// # Errors

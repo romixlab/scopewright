@@ -107,10 +107,6 @@ impl sw_session_api::analyses::Analyses for AnalysesLevel<'_> {
         let store = session.tapes().captures().store().clone();
         let known = known(self.area.process, &session);
         let plan = sw_jobs::recompute::plan(&store, &known, track).map_err(|off| crate::calls::wrong_state(&off.short()))?;
-        let now = session.clock.now();
-        session
-            .change_tapes(|tapes| tapes.close_stopped(&plan.inputs(), now))
-            .map_err(crate::project::tape_error)?;
         sw_jobs::recompute::run((&session, me), &plan)
     }
 }
