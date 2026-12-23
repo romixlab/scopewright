@@ -9,6 +9,7 @@ mod held;
 mod scan;
 mod smells;
 mod text;
+mod waits;
 mod words;
 mod written;
 

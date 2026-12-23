@@ -146,3 +146,29 @@ fn a_text_at_the_size_limit_is_checked_in_time() {
     let list = effects::risky(&found.calls);
     assert!(list.contains(effects::MORE), "more calls than a report shows: {}", found.calls.len());
 }
+
+#[test]
+fn a_wait_of_the_language_is_a_read() {
+    let texts = [
+        (r#"session.wait_error("uart", q("60 s"));"#, "session.wait_error"),
+        (r#"let s = session; s.wait_error("uart", q("60 s"));"#, "session.wait_error"),
+        (r#"fn f(track) { track.next(q("1 s")) } let t = #{ run: 1, track: 2 }; f(t);"#, "capture.wait_item"),
+        (r#"let t = #{ run: 1, track: 2 }; next(t, q("1 s"));"#, "capture.wait_item"),
+    ];
+    for (text, path) in texts {
+        let found = on_bench(text);
+        assert_eq!(named(&found), [(path, true)], "{text}: {found:?}");
+        assert!(unnamed(&found).is_empty(), "{text}: it is named: {found:?}");
+    }
+    let hidden = on_bench("let f = Fn(\"wait_error\"); f.call(session, \"uart\", q(\"1 s\"));");
+    assert!(!unnamed(&hidden).is_empty(), "a wait by its name in a text: {hidden:?}");
+}
+
+#[test]
+fn the_next_item_of_a_stream_adds_nothing_to_its_opening() {
+    for text in ["let rx = pw0.pd_log.open(); rx.next(q(\"1 s\")); rx.next();", "pw0.pd_log.open().next(q(\"1 s\"));"] {
+        let found = on_bench(text);
+        let paths: Vec<_> = named(&found).into_iter().map(|(path, _)| path).collect();
+        assert_eq!(paths, ["devices.pw0.pd_log"], "{text}: {found:?}");
+    }
+}

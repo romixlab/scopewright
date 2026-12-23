@@ -3,6 +3,7 @@
 use super::chain::data;
 use super::held::Held;
 use super::scan::{Scan, THIS};
+use super::waits::is_wait;
 use super::words::{is_changing, is_plain, is_reading, takes_a_name};
 use rhai::{Array, Dynamic, Expr, FnCallExpr, FnPtr, Map, Position};
 
@@ -97,6 +98,8 @@ impl Scan<'_> {
                 self.point(name);
                 if self.is_method(name) {
                     self.unnamed(at);
+                } else if is_wait(name) {
+                    self.unnamed_read(at);
                 }
                 return Held::default();
             }
@@ -115,15 +118,17 @@ impl Scan<'_> {
         if first.is_unknown && self.is_method(&call.name) {
             self.unnamed(at);
         }
+        let answered = self.answered(first, call, is_command);
         if is_command {
-            return data();
+            return answered;
         }
+        self.wait(first, &call.name, &call.args[1..], at);
         let owner = match &call.args[0] {
             Expr::Variable(name, ..) => Some(name.1.as_str()),
             Expr::ThisPtr(_) => Some(THIS),
             _ => None,
         };
-        self.native(call, at, Some(first), rest, owner)
+        self.native(call, at, Some(first), rest, owner).or(&answered)
     }
 
     /// A call of the text's own function `index`, on the value `this` of a variable when it is called as a method.

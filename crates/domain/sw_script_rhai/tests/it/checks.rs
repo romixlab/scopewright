@@ -273,3 +273,39 @@ fn feed(chunk, out) {
     let found = checked(decoder, ScriptUse::Decoder);
     assert!(found.findings.is_empty() && found.calls.is_empty(), "{found:?}");
 }
+
+#[test]
+fn a_wait_with_wrong_arguments_is_told() {
+    const TRACK: &str = "let t = #{ run: 1, track: 2 };";
+    let texts = [
+        ("session.wait_error(\"uart\");", "`at_most` is missing"),
+        ("session.wait_error(\"uart\", 60);", "takes a time: write `q(\"60 s\")`"),
+        ("session.wait_error(\"uart\", \"60 s\");", "not a text"),
+        ("session.wait_error(1, q(\"60 s\"));", "`role` takes a text"),
+        ("t.next();", "`at_most` is missing"),
+        ("t.next(5);", "takes a time: write `q(\"5 s\")`"),
+        ("t.next(q(\"5 V\"));", "takes a time, this is a voltage"),
+        ("t.next(q(\"5 s\"), 1);", "too many arguments"),
+    ];
+    for (text, part) in texts {
+        let said = errors(&format!("{TRACK} {text}"));
+        assert!(said.len() == 1 && said[0].contains(part), "{text}: {said:?}");
+    }
+}
+
+#[test]
+fn a_wait_that_is_right_checks_clean() {
+    let texts = [
+        r#"let error = session.wait_error("uart", q("60 s")); if error != () { print(error.text); }"#,
+        r#"let page = capture.tracks(#{ tape: (), source: (), name: () }, (), 1); print(page.tracks[0].next(q("1 s")));"#,
+        "let rx = pw0.pd_log.open(); print(rx.next());",
+        "fn one(rx) { rx.next() } print(one(pw0.pd_log.open()));",
+        "fn never(rx) { rx.next() }",
+        "let m = #{ next: |n| n + 1 }; print(m.next(5));",
+        "let m = #{}; m.next = |n| n + 1; print(m.next(5));",
+        "fn next(n) { n + 1 } print(next(5));",
+    ];
+    for text in texts {
+        assert!(on_bench(text).findings.is_empty(), "{text}: {:?}", on_bench(text).findings);
+    }
+}
