@@ -49,6 +49,7 @@ fn stream(name: &str, path: &[u32], blocked: Option<Blocked>) -> DeviceStream {
         feed: Feed::Stream,
         series: false,
         blocked,
+        arguments: Vec::new(),
     }
 }
 

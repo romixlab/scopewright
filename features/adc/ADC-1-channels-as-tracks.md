@@ -1,8 +1,25 @@
 ---
 id: ADC-1
 title: Channels as tracks
-status: planned
+status: wip
 summary: Each ADC channel of a device records as a track on the timeline.
 code:
   - crates/domain/sw_adc/src/channels.rs
+  - crates/domain/sw_adc/src/converter.rs
+  - crates/domain/sw_adc/src/polling.rs
+  - crates/domain/sw_adc/src/tracks.rs
+  - crates/domain/sw_commands/src/sources.rs
+  - crates/domain/sw_devices/src/streams.rs
+tests:
+  - crates/domain/sw_adc/tests/it/converter.rs
+  - crates/domain/sw_adc/tests/it/edges.rs
 ---
+
+- Done: each channel of a converter at the root of a device's API is a source, `adc.vdda`, listed beside the device's
+  streams. A channel whose unit is not a volt, an ampere, a kelvin or a plain ratio is counted as left out.
+- Done: a channel is read again and again while it is observed, at the rate the observer asks for, 10 times a second
+  without one. A late reading skips the ones it missed; a reading that fails leaves a gap.
+- Done: the edges of a pin (GPIO-2) open for a recording, rising and falling; a stream whose arguments are a person's
+  choice stays blocked.
+- To do: the person sets the rate of a recording; `capture.record` finds a channel by its name; a recording carries the
+  API of `sw_adc::tracks`, so a tape of channels reads without this crate.

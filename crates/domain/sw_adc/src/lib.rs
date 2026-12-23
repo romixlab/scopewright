@@ -1,7 +1,9 @@
 //! Analog-to-digital converter channels as series tracks.
 
 pub mod channels;
+pub mod converter;
+mod polling;
+pub mod tracks;
 
-// The edges of the crate map; each `as _` goes once code names the crate.
-use sw_capture as _;
-use sw_devices as _;
+pub use converter::Converter;
+pub use polling::{PERIOD, PERIOD_MIN, Timer};
