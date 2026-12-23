@@ -25,7 +25,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `view.link` gives an agent a short text that leads to a target, and `view.linked` tells where (AI-28).
 - A selection's menu puts a link to the span on an agent's prompt (AI-29).
 - The inspector shows the definition of units, ww_stdlib types and the app's own items a file only names (PLAT-77).
-- A second play button, Shift+Space, plays to the end of a recording and pauses there (TL-356).
+- Play, Space, pauses at the end of a recording; a second play button, Shift+Space, plays on to the project's end (TL-356).
 - Two jump buttons, Shift+[ and Shift+], go to the previous or next start or end of a recording (TL-356).
 - `view.play_stretch` and `view.jump_stretch` play and jump the same way, for agents too (TL-356, AI-1).
 

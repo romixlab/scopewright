@@ -122,7 +122,7 @@ pub use linked::{outlived_project, view_context};
 pub use spectrum::{SPECTRUM_VIEW, SpectrumWidget};
 pub use sw_jobs::xy::XY_VIEW;
 pub use table::{EVENT_TABLE, EventTableWidget};
-pub use transport::{BACK, NEXT, RECORD, RECORDING, STOP, STRETCH, TransportBar, transport};
+pub use transport::{BACK, NEXT, RECORD, RECORDING, STOP, THROUGH, TransportBar, transport};
 pub use xy::{SAMPLES_MAX, XyFailure, XyWidget, is_xy};
 
 /// The widget's entry in the open-widget menu.
@@ -594,7 +594,7 @@ impl Widget for TimelinePanel {
         };
         FrameSpec {
             led,
-            about: "The session's tracks on one time axis: a lane per recorded stream. The Who track shows each act on hardware, a lane per actor. Space, or Play in the bottom bar, moves the playhead over the tracks from the cursor; a lane's menu offers what it can be analysed with.".to_owned(),
+            about: "The session's tracks on one time axis: a lane per recorded stream. The Who track shows each act on hardware, a lane per actor. Space, or Play in the bottom bar, moves the playhead over the tracks from the cursor to the end of a recording, Shift+Space to the end of the project; a lane's menu offers what it can be analysed with.".to_owned(),
             flush: true,
             ..FrameSpec::default()
         }

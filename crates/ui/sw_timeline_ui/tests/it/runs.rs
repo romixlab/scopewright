@@ -165,9 +165,9 @@ pub(crate) fn cursor_at(h: &mut Harness<'_, State>, (pick, track): (Pick, TrackI
 fn play_from(h: &mut Harness<'_, State>, (device, track): (&FakeAudioOut, TrackId), ns: i64, heard_ns: i64) -> (i64, Vec<f32>) {
     cursor_at(h, (first, track), ns);
     let from = h.state().panel.cursor().expect("the click put the cursor").0;
-    h.key_press(Key::Space);
+    h.key_press_modifiers(egui::Modifiers::SHIFT, Key::Space);
     h.step();
-    assert!(h.state().panel.plays(), "Space plays the lane");
+    assert!(h.state().panel.plays(), "Shift+Space plays the lane");
     let started = h.state().panel.cursor().expect("the playhead").0;
     assert_eq!(started, from, "play starts at the cursor");
     let samples = usize::try_from(heard_ns * i64::from(DEVICE_RATE) / 1_000_000_000).expect("a short span");
