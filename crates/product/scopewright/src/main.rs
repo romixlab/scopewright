@@ -7,6 +7,7 @@
 mod cli;
 mod config;
 mod install;
+mod script_cli;
 
 use cli::Command;
 use core::error::Error;
@@ -44,6 +45,10 @@ fn main() -> ExitCode {
         Some(Command::Mcp { window }) => sw_serve::stdio(*window).map_err(Into::into),
         Some(Command::Config { command }) => config::config(&tool, &sources, command, out, err).map_err(Into::into),
         Some(Command::Check) => config::check(sources.layers(&tool), out, err).map_err(Into::into),
+        Some(Command::Script { command }) => match script_cli::run(command, out, err) {
+            Ok(code) => return code,
+            Err(error) => Err(error.into()),
+        },
         Some(Command::SelfManage { command }) => install::run(command, &build, out).map_err(Into::into),
     };
     exit(ran)
