@@ -155,6 +155,14 @@ impl Register {
         }
     }
 
+    /// The bits that mean something, each a 1. The others are reserved: a host writes them as 0.
+    pub fn known_bits(&self) -> u16 {
+        match self.value {
+            Value::Bits(fields) => fields.iter().fold(0, |known, field| known | field.mask()),
+            Value::Number(_) => self.highest(),
+        }
+    }
+
     /// Its fields; none for a number.
     pub const fn fields(&self) -> &'static [Field] {
         match self.value {

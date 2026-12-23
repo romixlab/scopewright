@@ -112,7 +112,7 @@ impl RegisterEditor {
             };
             let typed = TextEntry::new("New value", about, &current).state(self.edit_state(register)).show(ui);
             if let Some(text) = typed.wanted {
-                match parse(&text, register.highest()) {
+                match parse(&text, register) {
                     Ok(raw) => self.edit(Some(raw)),
                     Err(why) => self.mistyped = Some(why),
                 }
@@ -196,12 +196,14 @@ fn fact(field: &Field, raw: Option<u16>) -> String {
     }
 }
 
-/// The number `text` names in hex, at most `highest`.
-fn parse(text: &str, highest: u16) -> Result<u16, String> {
+/// The value for `register` that `text` names in hex. Its reserved bits must stay 0.
+fn parse(text: &str, register: &Register) -> Result<u16, String> {
+    let (highest, known) = (register.highest(), register.known_bits());
     let digits = text.trim().trim_start_matches("0x");
     match u16::from_str_radix(digits, HEX) {
-        Ok(raw) if raw <= highest => Ok(raw),
-        Ok(_) => Err(format!("{text} is too large: at most 0x{highest:x}")),
+        Ok(raw) if raw > highest => Err(format!("{text} is too large: at most 0x{highest:x}")),
+        Ok(raw) if raw & !known != 0 => Err(format!("{text} sets bits the chip reserves: 0x{:x}", raw & !known)),
+        Ok(raw) => Ok(raw),
         Err(why) => Err(format!("{text} is no hex number: {why}")),
     }
 }
@@ -213,10 +215,17 @@ mod tests {
 
     #[test]
     fn a_value_is_typed_in_hex_within_the_register() {
-        assert_eq!(parse("0xF804", 0xffff), Ok(0xf804));
-        assert_eq!(parse(" 82 ", 0xff), Ok(0x82));
-        assert!(parse("1ff", 0xff).is_err_and(|why| why.contains("at most 0xff")));
-        assert!(parse("coffee", 0xffff).is_err());
+        let register = |address| BQ769X2.register(address).expect("a register of the map");
+        assert_eq!(parse("0xF804", register(0x66)), Ok(0xf804));
+        assert_eq!(parse(" 84 ", register(0x03)), Ok(0x84));
+        assert!(parse("1ff", register(0x03)).is_err_and(|why| why.contains("at most 0xff")));
+        assert!(parse("coffee", register(0x66)).is_err());
+    }
+
+    #[test]
+    fn a_reserved_bit_cannot_be_typed() {
+        let enable = BQ769X2.register(0x66).expect("a register of the map");
+        assert_eq!(parse("ff00", enable), Err("ff00 sets bits the chip reserves: 0x100".to_owned()));
     }
 
     #[test]

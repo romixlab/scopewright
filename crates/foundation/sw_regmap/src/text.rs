@@ -11,7 +11,11 @@ impl Register {
         match &self.value {
             Value::Number(scale) => scale.text(self.signed(raw, scale)),
             Value::Bits(fields) => {
-                let set: Vec<String> = fields.iter().filter_map(|field| field.said(raw)).collect();
+                let mut set: Vec<String> = fields.iter().filter_map(|field| field.said(raw)).collect();
+                let reserved = raw & !self.known_bits();
+                if reserved != 0 {
+                    set.push(format!("reserved bits 0x{reserved:04x}"));
+                }
                 if set.is_empty() { "no bit set".to_owned() } else { set.join(", ") }
             }
         }
