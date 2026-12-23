@@ -76,7 +76,7 @@ pub(crate) async fn compare(process: &Process, cx: &CallContext, ids: &[SessionI
     });
     let session = made.inspect_err(|_| remove_scratch(&file))?;
     started(process, cx, &session, &members)?;
-    opening::attach(process, cx, session.id)?;
+    opening::enter(process, cx, session.id)?;
     Ok(session.id)
 }
 

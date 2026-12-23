@@ -4,7 +4,7 @@ use crate::{Bench, until};
 use egui::{Event, Key, Modifiers, PointerButton};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
-use sw_actors::{Call, Connection, Device, Joining, Rights, Ruling, Settled, Waiter};
+use sw_actors::{Call, Connection, Device, Joining, Rights, Ruling, Settled, Tile, Waiter};
 use sw_agent_ui::AgentWidget;
 use sw_api::sw_api_types::{ActorKind, Effects, Face};
 
@@ -20,6 +20,7 @@ struct Asking {
     h: Harness<'static, AgentWidget>,
     /// The name of the tile's agent.
     name: String,
+    tile: Tile,
     /// The connection the next call comes on.
     next: u32,
 }
@@ -29,8 +30,9 @@ impl Asking {
         let bench = Bench::new();
         let mut h = bench.tile();
         crate::tile::start_fake(&mut h);
-        let name = bench.commands.agents().seats().first().expect("the program runs").name.clone();
-        Self { bench, h, name, next: 900 }
+        let seat = bench.commands.agents().seats().first().expect("the program runs").clone();
+        let (name, tile) = (seat.name, Tile(seat.tile.0));
+        Self { bench, h, name, tile, next: 900 }
     }
 
     /// The tile's agent calls `path` on pw0, which the policy asks the person about.
@@ -44,7 +46,7 @@ impl Asking {
             face: Face::Mcp,
             client: None,
         };
-        actors.join_named(connection, &joining, now).expect("the tile's agent joins");
+        actors.join_named(connection, (&joining, self.tile), now).expect("the tile's agent joins");
         let call = Call {
             connection,
             device: Device::Role("pw0"),

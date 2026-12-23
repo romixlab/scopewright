@@ -43,6 +43,11 @@ impl Seats {
         self.taken.iter().find(|taken| taken.connection == connection).map(|taken| taken.tile)
     }
 
+    /// The session of the project of the tile `connection` comes from; `None` for one of no tile.
+    fn session_of(&self, connection: Connection) -> Option<SessionId> {
+        self.taken.iter().find(|taken| taken.connection == connection).map(|taken| taken.session)
+    }
+
     /// The connections from the tiles of the project of `session`.
     fn of_project(&self, session: SessionId) -> Vec<Connection> {
         self.taken.iter().filter(|taken| taken.session == session).map(|taken| taken.connection).collect()
@@ -113,6 +118,11 @@ impl Process {
     /// The tile the caller on `connection` runs in.
     pub(crate) fn tile_of(&self, connection: Connection) -> Option<TileId> {
         locked(&self.seats).of(connection)
+    }
+
+    /// The session of the tile's project the caller on `connection` runs in; `None` for one of no tile.
+    pub(crate) fn seated_in(&self, connection: Connection) -> Option<SessionId> {
+        locked(&self.seats).session_of(connection)
     }
 
     /// Ends the programs in the tiles of the project of `session`, which closes: their tokens are refused from now on,
