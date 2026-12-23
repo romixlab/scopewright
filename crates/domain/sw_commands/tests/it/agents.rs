@@ -1,13 +1,18 @@
 //! An agent in a tile through the gate (AI-27, AI-28, AI-29): the project and the place it acts on, its links, and what
 //! the person hands it.
 
+use crate::session::{cycle, refused};
 use crate::{AGENT, Bench};
 use std::sync::{Arc, Mutex};
 use sw_agent::{Preset, Program, Seat, Shown, TellError, TileId, Token};
 use sw_api::Scopewright as _;
-use sw_api::sw_api_types::{SessionTime, TargetOwned, WidgetRefOwned};
+use sw_api::sw_api_types::{
+    EntryRef, ItemRef, LookupError, MarkerKind, RoleOwned, SessionTime, SourceRefOwned, TargetOwned, TrackId, TrackRef, WidgetRefOwned,
+    WidgetSourceOwned,
+};
 use sw_commands::{HandOver, HandOverError, Placement, Reveal};
 use sw_layouts_api::{Layouts as _, WidgetPlace};
+use sw_session_api::{History as _, Session as _, Threads as _};
 use sw_view_api::{LinkId, View as _, ViewError};
 use wire_weaver::ConnectionId;
 use wire_weaver::call::CallError;
@@ -66,6 +71,11 @@ async fn what_an_agent_opens_goes_beside_its_own_tile() {
     let below = Placement { place: WidgetPlace::Below, at: Some(TILE) };
     assert_eq!(bench.commands.take_placement(&asked), Some(below), "the side it asked for");
 
+    let place = Some(WidgetPlace::Tab);
+    let tabbed = layouts.open_widget(&Bench::agent(), text("terminal"), None, place).await.expect("a known kind");
+    let tab = Placement { place: WidgetPlace::Tab, at: Some(TILE) };
+    assert_eq!(bench.commands.take_placement(&tabbed), Some(tab), "a tab of its own tile");
+
     let own = layouts.open_widget(&Bench::person(), text("terminal"), None, None).await.expect("a known kind");
     assert_eq!(bench.commands.take_placement(&own), None, "the person's goes to a tab as always");
 }
@@ -96,6 +106,134 @@ async fn a_link_keeps_its_number_and_leads_to_its_target() {
     let unknown = view.linked(&cx, LinkId(3)).await.expect_err("never made");
     assert!(matches!(unknown, CallError::Api(ViewError::Lookup { .. })), "{unknown:?}");
     assert!(view.link(&cx, at(1), text(" ")).await.is_err(), "a name is not blank");
+}
+
+/// The person's VBUS cycle on the Who track: the one item of its lane.
+async fn acted(bench: &Bench) -> ItemRef {
+    let run = cycle(bench).await.run;
+    let track = bench.commands.who_lane(Bench::person_id()).expect("the person acted");
+    ItemRef { run, track, ordinal: 0 }
+}
+
+/// A source of the device of `role`.
+fn source(role: &str) -> TargetOwned {
+    TargetOwned::Source(SourceRefOwned { role: RoleOwned(text(role)), path: text("uart[0]") })
+}
+
+/// The lookup a view command was refused for.
+fn lookup<T>(reply: Result<T, CallError<ViewError>>) -> Option<LookupError> {
+    match refused(reply) {
+        Some(ViewError::Lookup { lookup }) => Some(lookup),
+        _ => None,
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_link_to_what_the_project_has_not_is_refused() {
+    let bench = Bench::new();
+    let view = bench.served.view();
+    let cx = Bench::agent();
+    let act = acted(&bench).await;
+    let after = TargetOwned::Item(ItemRef { ordinal: 99, ..act });
+    assert_eq!(lookup(view.link(&cx, after, text("no act")).await), Some(LookupError::UnknownItem));
+    let track = TargetOwned::Track(TrackRef { run: act.run, track: TrackId(1) });
+    assert_eq!(lookup(view.link(&cx, track, text("no lane")).await), Some(LookupError::UnknownTrack));
+    let run = sw_api::sw_api_types::RunId { nonce: act.run.nonce.wrapping_add(1), ..act.run };
+    let run = TargetOwned::Track(TrackRef { run, track: act.track });
+    assert_eq!(lookup(view.link(&cx, run, text("no run")).await), Some(LookupError::UnknownTape));
+    assert_eq!(lookup(view.link(&cx, source("pw7"), text("no device")).await), Some(LookupError::UnknownSource));
+    let made = view.link(&cx, TargetOwned::Item(act), text("VBUS off")).await.expect("the act is there");
+    assert_eq!(made.as_str(), "sw:1", "a refused one took no number");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_link_to_a_deleted_marker_is_gone_until_an_undo() {
+    let bench = Bench::new();
+    let (view, person) = (bench.served.view(), Bench::person());
+    let mark = view.mark(&person, at(5_000_000), text("boot"), MarkerKind::Flag).await.expect("put");
+    view.link(&person, TargetOwned::Entry(mark), text("boot")).await.expect("it is there");
+    assert!(!view.linked(&person, LinkId(1)).await.expect("made").is_gone);
+
+    let session = bench.served.session();
+    let marks: MaxLen<Vec<EntryRef>, 64> = MaxLen::new(vec![mark]).expect("one");
+    session.threads().delete_items(&person, marks).await.expect("deleted");
+    assert!(view.linked(&person, LinkId(1)).await.expect("made").is_gone, "looked up anew");
+    assert_eq!(lookup(view.show_link(&person, LinkId(1)).await), Some(LookupError::UnknownEntry));
+
+    session.history().undo(&person).await.expect("the deletion is an entry");
+    assert!(!view.linked(&person, LinkId(1)).await.expect("made").is_gone, "it is back");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_link_to_a_span_selects_it_and_shows_its_time_and_lane() {
+    let bench = Bench::new();
+    let (view, person) = (bench.served.view(), Bench::person());
+    let act = acted(&bench).await;
+    view.link(&Bench::agent(), TargetOwned::Item(act), text("VBUS off")).await.expect("it is there");
+    view.show_link(&person, LinkId(1)).await.expect("shown");
+
+    let lane = TrackRef { run: act.run, track: act.track };
+    let shown = view.get(&person).await.expect("readable");
+    assert_eq!(shown.selection.items.as_slice(), [act]);
+    assert_eq!(shown.visible.tracks.as_slice(), [lane]);
+    let (when, lanes) = bench.commands.target_place(bench.commands.focused(), &TargetOwned::Item(act)).expect("it is there");
+    let (seen, when) = (shown.visible.range, (when.start, when.end));
+    assert!(seen.start <= when.0 && when.1 <= seen.end, "{seen:?} holds {when:?}");
+    assert_eq!(lanes.len(), 1, "the chip names the lane");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_link_to_a_mark_shows_its_time_in_the_middle_of_the_view() {
+    let bench = Bench::new();
+    let (view, person) = (bench.served.view(), Bench::person());
+    let mark = view.mark(&person, at(5_000_000), text("boot"), MarkerKind::Flag).await.expect("put");
+    view.link(&person, TargetOwned::Entry(mark), text("boot")).await.expect("it is there");
+    view.show_link(&person, LinkId(1)).await.expect("shown");
+    let shown = view.get(&person).await.expect("readable");
+    let TargetOwned::Time(when) = at(5_000_000) else { panic!("a time") };
+    assert_eq!(shown.selection.range.map(|range| (range.start, range.end)), Some((when, when)));
+    let seen = shown.visible.range;
+    assert_eq!(when.raw() - seen.start.raw(), seen.end.raw() - when.raw(), "in the middle");
+    assert!(seen.start < seen.end);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_link_to_a_source_opens_its_devices_view_once() {
+    let bench = Bench::new();
+    bench.commands.set_widget_kinds([sw_commands::Commands::DEVICE_VIEW.to_owned()]);
+    let (view, layouts, person) = (bench.served.view(), bench.served.layouts(), Bench::person());
+    view.link(&person, source("pw0"), text("the port")).await.expect("pw0 is there");
+    view.show_link(&person, LinkId(1)).await.expect("shown");
+    let open = layouts.widgets(&person).await.expect("readable").into_inner();
+    let [widget] = open.as_slice() else { panic!("one view: {open:?}") };
+    assert_eq!(widget.kind.as_str(), sw_commands::Commands::DEVICE_VIEW);
+    let Some(WidgetSourceOwned::Device(of)) = &widget.source else {
+        panic!("of a device: {widget:?}")
+    };
+    assert_eq!(of.role.0.as_str(), "pw0");
+    assert_eq!(bench.commands.take_reveals(), [], "a new one is in front already");
+
+    view.show_link(&person, LinkId(1)).await.expect("shown");
+    assert_eq!(layouts.widgets(&person).await.expect("readable").len(), 1, "the open one is kept");
+    let session = bench.commands.focused();
+    assert_eq!(bench.commands.take_reveals(), [Reveal { widget: widget.clone(), session }]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_agent_shows_a_link_only_while_the_person_follows_it() {
+    let bench = Bench::new();
+    bench.commands.set_widget_kinds([sw_commands::Commands::DEVICE_VIEW.to_owned()]);
+    let (view, agent) = (bench.served.view(), Bench::agent());
+    view.link(&agent, at(5), text("the dip")).await.expect("room");
+    view.link(&agent, source("pw0"), text("the port")).await.expect("pw0 is there");
+    for link in [LinkId(1), LinkId(2)] {
+        assert_eq!(refused(view.show_link(&agent, link).await), Some(ViewError::NotFollowed));
+    }
+    assert!(bench.served.layouts().widgets(&agent).await.expect("readable").is_empty(), "no view opened");
+    view.follow(&Bench::person(), Bench::agent_id(), true).await.expect("the agent is there");
+    for link in [LinkId(1), LinkId(2)] {
+        view.show_link(&agent, link).await.expect("followed");
+    }
 }
 
 #[tokio::test(start_paused = true)]
