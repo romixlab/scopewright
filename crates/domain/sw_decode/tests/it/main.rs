@@ -1,9 +1,12 @@
 //! A decoder over the tracks of a run in memory: what it is fed, and what comes of its outputs and its failures.
 
+mod stopped;
+
+use std::sync::Arc;
 use sw_capture::eventfull_store::EventsWriter;
 use sw_capture::eventfull_store::describe::track_def_id;
 use sw_capture::{Capture, Captures, DEVICE_DIMENSION, EventsTrack, RunId, SessionClock, Tick, TrackHints, TrackId};
-use sw_decode::{DecodeError, Pass, Place, Recipe, Source, Stepped, find_inputs, items_held, sources_of};
+use sw_decode::{ANSWER_MAX, DecodeError, Host, Pass, Place, Recipe, Source, Stepped, find_inputs, items_held, sources_of};
 use sw_decode_api::{About, BadParams, Decoder, DecoderKind, Input, ItemType, NotAnItem, Output, Port, Span, no_params};
 use ww_si::units::Item;
 use ww_si::{Count, Nanos};
@@ -13,11 +16,14 @@ const TEXT: ItemType = ItemType { krate: "sw_items", path: "Text" };
 /// The session time long after every item here.
 const LATER: Nanos<i64> = Nanos::new(10_000_000_000);
 
-/// Writes each item it is fed; `!` crashes it, `?` it cannot read, a gap it writes as `gap`.
-struct Joiner;
+/// Writes each item it is fed; `!` crashes it, `?` it cannot read, a gap it writes as `gap` at the last item.
+struct Joiner {
+    last: Span,
+}
 
 impl Decoder for Joiner {
     fn feed(&mut self, input: Input<'_>, out: &mut dyn Output) -> Result<(), NotAnItem> {
+        self.last = input.span;
         match input.item {
             b"?" => return Err(NotAnItem),
             b"!" => panic!("the test's crash"),
@@ -27,7 +33,7 @@ impl Decoder for Joiner {
     }
 
     fn gap(&mut self, _port: &'static str, _lost: Option<Count<Item, u64>>, out: &mut dyn Output) {
-        out.put("joined", Span::at(Nanos::new(0)), b"gap");
+        out.put("joined", self.last, b"gap");
     }
 
     fn finish(&mut self, _out: &mut dyn Output) {}
@@ -35,7 +41,7 @@ impl Decoder for Joiner {
 
 fn make(params: &[u8]) -> Result<Box<dyn Decoder>, BadParams> {
     if params.is_empty() {
-        Ok(Box::new(Joiner))
+        Ok(Box::new(Joiner { last: Span::at(Nanos::new(0)) }))
     } else {
         Err(BadParams("it takes none".to_owned()))
     }
@@ -57,7 +63,7 @@ fn recipe() -> Recipe {
     Recipe {
         kind: &JOINER,
         params: Vec::new(),
-        place: Place::App,
+        host: Arc::new(Host::new(Place::App, ANSWER_MAX)),
         name: "decoder-1".to_owned(),
     }
 }

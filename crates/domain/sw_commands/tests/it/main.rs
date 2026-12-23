@@ -8,6 +8,7 @@ mod bursts;
 mod changes;
 mod clocks;
 mod compare;
+mod decoders;
 mod demo;
 mod derived;
 mod edits;
