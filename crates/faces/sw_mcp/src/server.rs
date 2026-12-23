@@ -21,7 +21,7 @@ use rmcp::{ErrorData, ServerHandler, ServiceExt as _};
 use serde_json::{Value, json};
 use std::borrow::Cow;
 use std::sync::{Arc, OnceLock};
-use sw_actors::{Actors, Connection, JoinError, Joining, clipped};
+use sw_actors::{Actors, Connection, JoinError, Joining, Tile, clipped};
 use sw_agent::{Agents, Seat};
 use sw_api::sw_actors_api::ApprovalFilter;
 use sw_api_types::{ACTOR_NAME_MAX, ActorId, ActorKind, CLIENT_MAX, Face, SessionSpan};
@@ -224,7 +224,7 @@ impl Session {
     fn enter(&self, connection: Connection, joining: &Joining<'_>) -> Result<ActorId, JoinError> {
         let (actors, now) = (&self.shared.actors, self.shared.clock.now());
         match &self.seat {
-            Some(_) => actors.join_named(connection, joining, now),
+            Some(seat) => actors.join_named(connection, (joining, Tile(seat.tile.0)), now),
             None => actors.join(connection, joining, now),
         }
     }
