@@ -15,8 +15,11 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The XY view's Phosphor switch draws the path as light on a CRT, saved with the view (TL-262).
 - The XY view glows in the colour and for the time of real CRT tubes, from P1 to P39 (TL-262).
 - The XY view draws grids under the path: lines, dots, a scope's graticule, polar and constellations, at any strength (TL-262).
+- The XY view draws its path on a real tube's screen, with glass that rounds and shades it, or on black (TL-262).
+- The XY view's Selection switch hides the outline of the selected stretch; the selection stays (TL-262).
 - `layouts.set_xy_tube` and `layouts.set_xy_grid` choose an XY view's tube and grid, for agents too (TL-262, AI-1).
-- The demo's XY views open with the phosphor on, its light kept for ever (PLAT-59, PLAT-60).
+- `layouts.set_xy_screen` and `layouts.set_xy_selection` choose its screen, glass and outline, for agents too (TL-262, AI-1).
+- The demo's XY views open as a P31 oscilloscope: blue filter, glass, graticule, light kept for ever (PLAT-59, PLAT-60).
 - A stale result's lane offers Compute again in its light's card and its menu, stale inputs first (TL-330).
 - `session.analyses.recompute` computes a stale result again, for agents too (TL-330, AI-1).
 - An old result shows until its recomputed one does; one refused stays, and a toast says why (TL-330).

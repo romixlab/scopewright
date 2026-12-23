@@ -4,7 +4,7 @@
 //! then in a heat map of frames per identifier.
 
 use super::sound::press_with;
-use super::xy::phosphor_on;
+use super::xy::{phosphor_on, switched_on};
 use super::{PERSON, Side, State, SteppingClock, harness_stepped};
 use crate::session::TestSession;
 use egui::{Event, Key, Modifiers, PointerButton, pos2};
@@ -292,6 +292,7 @@ fn the_pwm_scene_draws_the_word_in_its_xy_tile_then_zooms_into_the_carrier() {
     let grown = xy_points(&h).expect("the XY tile beside the lanes") - before;
     let cost = xy(&h).cost().expect("the tile drawn");
     assert!(phosphor_on(&h) && h.query_by_label("For ever").is_some(), "drawn as light that stays");
+    assert!(!switched_on(&h, "Selection"), "without a selection's outline");
     assert!(grown > 0, "a frame reads the samples written since the last");
     assert_eq!((cost.traced_whole, cost.traced_on), (0, grown), "and draws only those");
     pause(&mut h);
