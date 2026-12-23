@@ -183,6 +183,8 @@ pub(crate) fn close(process: &Process, cx: &CallContext, discard: bool) -> Reply
     let session = process.session(cx);
     if process.with_sessions(|sessions| sessions.alone(session.id)) {
         project::close(&session, discard, After::Untitled)?;
+        // The session goes on with a new project, which is not the one its tiles' agents were started in.
+        process.end_seats(session.id);
         session.is_demo.store(false, Ordering::Release);
         crate::demo_dongle::let_go(&session);
         process.note(ChangeKind::Sessions);

@@ -8,7 +8,7 @@ use std::fs::{File, TryLockError};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use sw_mcp::{McpFace, OPEN_WAIT_MAX};
+use sw_mcp::McpFace;
 use tokio::io::AsyncReadExt as _;
 use tokio::runtime::{Builder, Runtime};
 use tokio::sync::Semaphore;
@@ -146,24 +146,33 @@ async fn accept(face: McpFace, _lock: File, listener: Listener) {
 async fn serve(face: &McpFace, stream: Stream, peer: &Peer) {
     marks::connected(peer);
     let (mut read, write) = tokio::io::split(stream.into_inner());
-    let greeting = tokio::time::timeout(Duration::from(OPEN_WAIT_MAX), greeting::read(&mut read)).await;
-    match greeting {
-        Ok(Ok(Greeting::Plain(first))) => {
+    match greeting::read(&mut read).await {
+        Ok(Greeting::Plain(first)) => {
             let stream = tokio::io::join(io::Cursor::new(first).chain(read), write);
             marks::ended(peer, &face.serve(stream).await);
         }
-        Ok(Ok(Greeting::Tile(token))) => {
+        Ok(Greeting::Tile(token)) => {
             let Some(held) = face.agents().hold(&token) else {
                 return marks::refused(peer, "its tile runs it no more");
             };
             let seat = held.seat.clone();
+            // The end comes first: an agent that ended meanwhile neither joins nor makes one more call.
             tokio::select! {
-                how = face.serve_as(tokio::io::join(read, write), Some(seat)) => marks::ended(peer, &how),
+                biased;
                 () = held.ended() => marks::ended(peer, &Ok(())),
+                how = face.serve_as(tokio::io::join(read, write), Some(seat)) => marks::ended(peer, &how),
             }
         }
-        Ok(Err(_)) => marks::refused(peer, "its first line is not one of a tile"),
-        Err(_) => marks::refused(peer, "it sent nothing in time"),
+        Err(error) => marks::refused(peer, refusal(error.kind())),
+    }
+}
+
+/// Why a connection whose beginning could not be read, for `kind`, got no session.
+fn refusal(kind: io::ErrorKind) -> &'static str {
+    match kind {
+        io::ErrorKind::TimedOut => "it sent no whole first line in time",
+        io::ErrorKind::InvalidData => "its first line is not one of a tile",
+        _ => "the connection was lost",
     }
 }
 
