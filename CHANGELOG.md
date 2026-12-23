@@ -85,6 +85,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Play starts again wherever it stopped; at the project's end it begins at the start (FILE-7).
 - The view no longer jumps when a sound starts to play; it moves to the playhead smoothly (FILE-7).
 - A name handed to an agent leaves out every character that does not show (AI-29).
+- Closing an agent's tile also ends the background jobs of its shell (AI-25).
 
 ## [0.35.0] - 2026-12-23
 
