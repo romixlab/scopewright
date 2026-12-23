@@ -128,14 +128,14 @@ impl PowerOn {
     /// Plug VBUS on at power-on with every limit: the voltage of [Self::vbus_on], 2 A, and the power of the two.
     pub fn vbus_auto(&self) -> Result<VbusMode, NotSendable> {
         let max_voltage = self.vbus_voltage()?;
-        let max_power = send::watts(max_voltage.to_f64() * VBUS_CURRENT.to_f64())?;
+        let max_power = send::watts(Watt::base(max_voltage.to_f64() * VBUS_CURRENT.to_f64()))?;
         Ok(VbusMode::Auto { max_voltage, max_current: VBUS_CURRENT, max_power })
     }
 
     /// The voltage limit that is kept.
     fn vbus_voltage(&self) -> Result<Volt, NotSendable> {
         match &self.plug_vbus {
-            Some(VbusMode::ForceOn { max_voltage } | VbusMode::Auto { max_voltage, .. }) => send::volts(max_voltage.to_f64()),
+            Some(VbusMode::ForceOn { max_voltage } | VbusMode::Auto { max_voltage, .. }) => send::volts(*max_voltage),
             _ => Ok(VBUS_VOLTAGE),
         }
     }

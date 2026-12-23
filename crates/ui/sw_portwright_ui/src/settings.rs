@@ -188,10 +188,10 @@ async fn keep_meter(device: Device) -> Result<String, Failed> {
     let window: Second = device.read("meter.window").await?;
     let deadband: MeterDeadband = device.read("meter.deadband").await?;
     let unsendable = |why: NotSendable| Failed::new(why.to_string());
-    let window = send::secs(window.to_f64()).map_err(unsendable)?;
+    let window = send::secs(window).map_err(unsendable)?;
     let deadband = MeterDeadband {
-        voltage: send::volts(deadband.voltage.to_f64()).map_err(unsendable)?,
-        current: send::amps(deadband.current.to_f64()).map_err(unsendable)?,
+        voltage: send::volts(deadband.voltage).map_err(unsendable)?,
+        current: send::amps(deadband.current).map_err(unsendable)?,
     };
     device.write::<_, MeterError>(settings::METER_WINDOW, &window).await.map_err(words::told)?;
     device.write::<_, MeterError>(settings::METER_DEADBAND, &deadband).await.map_err(words::told)?;
@@ -271,7 +271,8 @@ fn vio(ui: &mut Ui, device: &DevicePanel<Settings>, asks: &mut Vec<Ask>) {
     };
     let wanted = row(ui, "VIO", |ui| bar.show(ui, device.known(settings::VIO)));
     asks.extend(wanted.map(|wanted| {
-        send::volts(in_hundredths(wanted)).map_or_else(|why| Ask::Refused(settings::VIO, why), |level| Ask::Vio(kept.vio_for(level)))
+        send::volts(Volt::base(in_hundredths(wanted)))
+            .map_or_else(|why| Ask::Refused(settings::VIO, why), |level| Ask::Vio(kept.vio_for(level)))
     }));
 }
 
@@ -356,9 +357,9 @@ fn limits(ui: &mut Ui, device: &DevicePanel<Settings>, asks: &mut Vec<Ask>) {
         written: amps,
     };
     let wanted = row(ui, "cut above", |ui| cut.show(ui, device.known(settings::CUT_CURRENT)));
-    asks.extend(
-        wanted.map(|wanted| send::amps(in_hundredths(wanted)).map_or_else(|why| Ask::Refused(settings::CUT_CURRENT, why), Ask::CutCurrent)),
-    );
+    asks.extend(wanted.map(|wanted| {
+        send::amps(Ampere::base(in_hundredths(wanted))).map_or_else(|why| Ask::Refused(settings::CUT_CURRENT, why), Ask::CutCurrent)
+    }));
     let margin = Bar {
         name: "Back-flow margin",
         about: "Plug VBUS goes off this far above the computer's, so the device does not feed it. It applies at once.",
@@ -369,7 +370,7 @@ fn limits(ui: &mut Ui, device: &DevicePanel<Settings>, asks: &mut Vec<Ask>) {
     };
     let wanted = row(ui, "back flow", |ui| margin.show(ui, device.known(settings::REVERSE_MARGIN)));
     asks.extend(wanted.map(|wanted| {
-        send::volts(in_hundredths(wanted)).map_or_else(|why| Ask::Refused(settings::REVERSE_MARGIN, why), Ask::ReverseMargin)
+        send::volts(Volt::base(in_hundredths(wanted))).map_or_else(|why| Ask::Refused(settings::REVERSE_MARGIN, why), Ask::ReverseMargin)
     }));
 }
 

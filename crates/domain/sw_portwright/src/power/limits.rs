@@ -47,7 +47,7 @@ impl Limits {
 
     /// The mode that switches on with these limits.
     pub fn mode(&self) -> Result<VbusMode, NotSendable> {
-        let max_voltage = send::volts(self.voltage.to_f64())?;
+        let max_voltage = send::volts(self.voltage)?;
         if self.current.is_none() && self.power.is_none() {
             return Ok(VbusMode::ForceOn { max_voltage });
         }
@@ -59,14 +59,14 @@ impl Limits {
         };
         Ok(VbusMode::Auto {
             max_voltage,
-            max_current: send::amps(max_current)?,
-            max_power: send::watts(max_power)?,
+            max_current: send::amps(Ampere::base(max_current))?,
+            max_power: send::watts(Watt::base(max_power))?,
         })
     }
 
     /// These limits with the voltage `wanted`. A power limit that follows the current limit goes on following it.
     pub fn with_voltage(self, wanted: Volt) -> Result<Self, NotSendable> {
-        let voltage = send::volts(within(wanted.to_f64(), VOLTAGE))?;
+        let voltage = send::volts(Volt::base(within(wanted.to_f64(), VOLTAGE)))?;
         let power = match self.current {
             Some(current) if self.is_following() => Some(product(voltage, current)?),
             _ => self.power,
@@ -76,7 +76,7 @@ impl Limits {
 
     /// These limits with the current `wanted`, and the power that goes with it unless it was set by itself.
     pub fn with_current(self, wanted: Ampere) -> Result<Self, NotSendable> {
-        let current = send::amps(within(wanted.to_f64(), CURRENT))?;
+        let current = send::amps(Ampere::base(within(wanted.to_f64(), CURRENT)))?;
         let follows = self.power.is_none() || self.is_following();
         let power = if follows {
             Some(product(self.voltage, current)?)
@@ -89,10 +89,10 @@ impl Limits {
     /// These limits with the power `wanted`. The dongle guards power only together with the current, so that one is
     /// set too: the most it takes.
     pub fn with_power(self, wanted: Watt) -> Result<Self, NotSendable> {
-        let power = send::watts(within(wanted.to_f64(), POWER))?;
+        let power = send::watts(Watt::base(within(wanted.to_f64(), POWER)))?;
         let current = match self.current {
             Some(current) => current,
-            None => send::amps(CURRENT.1)?,
+            None => send::amps(Ampere::base(CURRENT.1))?,
         };
         Ok(Self {
             voltage: self.voltage,
@@ -112,7 +112,7 @@ impl Limits {
 
 /// `voltage` times `current`.
 fn product(voltage: Volt, current: Ampere) -> Result<Watt, NotSendable> {
-    send::watts(within(voltage.to_f64() * current.to_f64(), FOLLOWING))
+    send::watts(Watt::base(within(voltage.to_f64() * current.to_f64(), FOLLOWING)))
 }
 
 /// `value` on the steps of its range.

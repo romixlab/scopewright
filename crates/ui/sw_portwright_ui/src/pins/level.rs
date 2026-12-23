@@ -67,7 +67,9 @@ fn bar(ui: &mut Ui, pins: &Pins, state: State) -> Option<Ask> {
     // a level that cannot be changed is still a live value
     let state = if matches!(state, State::NotNow(_)) { State::Ready } else { state };
     ui.add(Value::new("VIO level", ABOUT, written(shown)).link("vio").state(state));
-    asked.wanted.map(|volts| send::volts(volts).map_or_else(|why| Ask::Refused(VIO, why), Ask::Vio))
+    asked
+        .wanted
+        .map(|volts| send::volts(Volt::base(volts)).map_or_else(|why| Ask::Refused(VIO, why), Ask::Vio))
 }
 
 /// The usual levels to pick from.

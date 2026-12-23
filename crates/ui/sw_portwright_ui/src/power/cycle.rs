@@ -100,7 +100,7 @@ pub(super) fn cycle(
         |ui| dip.show_with(ui, |ui| *cuts = lines(ui, *cuts, &marks)),
     );
     if let Some(wanted) = dip.wanted {
-        match send::millis(rounded(wanted)) {
+        match send::millis(Second::base(rounded(wanted))) {
             Ok(wanted) => *off = wanted,
             Err(why) => return Some(Ask::Refused(CYCLE, why)),
         }
@@ -162,7 +162,7 @@ pub(super) fn pulse(ui: &mut Ui, device: &DevicePanel<Power>, is_cycling: bool, 
         },
     );
     if let Some(wanted) = dip.wanted {
-        match send::micros(rounded(wanted)) {
+        match send::micros(Second::base(rounded(wanted))) {
             Ok(wanted) => *length = wanted,
             Err(why) => return Some(Ask::Refused(PULSE, why)),
         }

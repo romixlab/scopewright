@@ -9,6 +9,7 @@ use sw_panels::DevicePanel;
 use sw_portwright::power::{Limits, Power, trip_reason};
 use sw_portwright::send::{self, NotSendable};
 use ve_device::{Kind, LimitBar, Live, Number, Section, State, Value, row_with, sign};
+use ww_si::{Ampere, Volt, Watt};
 
 /// The room of the names, of a reading, of a bar and of a limit.
 const NAMES: f32 = 50.0;
@@ -64,9 +65,9 @@ pub(super) fn show(ui: &mut Ui, device: &DevicePanel<Power>, limits: &Limits, is
             let kind = row.kind;
             let Some(value) = draw(ui, row) else { continue };
             wanted = Some(match kind {
-                Kind::Voltage => send::volts(value).and_then(|wanted| limits.with_voltage(wanted)),
-                Kind::Current => send::amps(value).and_then(|wanted| limits.with_current(wanted)),
-                _ => send::watts(value).and_then(|wanted| limits.with_power(wanted)),
+                Kind::Voltage => send::volts(Volt::base(value)).and_then(|wanted| limits.with_voltage(wanted)),
+                Kind::Current => send::amps(Ampere::base(value)).and_then(|wanted| limits.with_current(wanted)),
+                _ => send::watts(Watt::base(value)).and_then(|wanted| limits.with_power(wanted)),
             });
         }
     });

@@ -12,7 +12,7 @@ use sw_portwright::meter::{Meter, WINDOWS};
 use sw_portwright::send::{self, NotSendable};
 use sw_portwright::words;
 use ve_device::{Kind, Lane, LimitBar, Number, PanelButton, Section, State, Value, block, row, row_with, sign};
-use ww_si::Second;
+use ww_si::{Ampere, Second, Volt};
 
 sw_panels::role_panel! {
     kind: "portwright-meter",
@@ -194,7 +194,7 @@ fn window(ui: &mut Ui, device: &DevicePanel<Meter>, asks: &mut Vec<Ask>) {
             asks.extend(
                 asked
                     .wanted
-                    .map(|wanted| send::secs(wanted).map_or_else(|why| Ask::Refused(WINDOW, why), Ask::Window)),
+                    .map(|wanted| send::secs(Second::base(wanted)).map_or_else(|why| Ask::Refused(WINDOW, why), Ask::Window)),
             );
         });
     });
@@ -222,7 +222,12 @@ fn deadband(ui: &mut Ui, device: &DevicePanel<Meter>, asks: &mut Vec<Ask>) {
         let wanted_amps = moved(ui, "current", Kind::Current, (DEADBAND_TOPS.1, current), amps);
         // the two are one property: the one not moved is sent as it is
         let Some((voltage, current)) = voltage.zip(current) else { return };
-        let made = |volts, amps| Ok(MeterDeadband { voltage: send::volts(volts)?, current: send::amps(amps)? });
+        let made = |volts, amps| {
+            Ok(MeterDeadband {
+                voltage: send::volts(Volt::base(volts))?,
+                current: send::amps(Ampere::base(amps))?,
+            })
+        };
         let asked = |volts, amps| made(volts, amps).map_or_else(|why| Ask::Refused(DEADBAND, why), Ask::Deadband);
         asks.extend(wanted_volts.map(|wanted| asked(wanted, current)));
         asks.extend(wanted_amps.map(|wanted| asked(voltage, wanted)));

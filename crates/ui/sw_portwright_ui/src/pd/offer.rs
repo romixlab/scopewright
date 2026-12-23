@@ -56,8 +56,8 @@ impl Offer {
     /// The source that makes this offer. Its numbers may come from the dongle, set by another program.
     pub(super) fn source(&self) -> Result<PdSource, NotSendable> {
         Ok(PdSource::Source {
-            max_current: send::amps(self.current.to_f64())?,
-            sender_response: self.answer.map(|answer| send::secs(answer.to_f64())).transpose()?,
+            max_current: send::amps(self.current)?,
+            sender_response: self.answer.map(|answer| send::secs(answer)).transpose()?,
         })
     }
 
@@ -86,14 +86,14 @@ impl Offer {
 
     /// This offer with the current `wanted` in amperes, on the nearest step.
     fn with_current(&self, wanted: f64) -> Result<Self, NotSendable> {
-        let wanted = send::amps(wanted)?.to_f64();
+        let wanted = send::amps(Ampere::base(wanted))?.to_f64();
         let stepped = (wanted.clamp(OFFERS.0, OFFERS.1) * STEPS_PER_AMPERE).round() / STEPS_PER_AMPERE;
-        Ok(Self { current: send::amps(stepped)?, ..self.clone() })
+        Ok(Self { current: send::amps(Ampere::base(stepped))?, ..self.clone() })
     }
 
     /// This offer with the time `wanted` in seconds for an answer, in whole milliseconds.
     fn with_answer(&self, wanted: f64) -> Result<Self, NotSendable> {
-        let answer = send::secs((wanted * 1e3).round() / 1e3)?;
+        let answer = send::secs(Second::base((wanted * 1e3).round() / 1e3))?;
         Ok(Self {
             answer: (answer > Second::from(STANDARD_ANSWER)).then_some(answer),
             ..self.clone()
