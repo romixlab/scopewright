@@ -7,7 +7,7 @@ mod offer;
 
 use egui::Ui;
 use std::sync::{Arc, Mutex, PoisonError};
-use sw_dfu::{Cause, Failure, Firmware, Progress, Release, Run, Stage, Step, Target, version_text};
+use sw_dfu::{Cause, Failure, Firmware, FirmwareUpdater, Progress, Release, Run, Stage, Step, Target, version_text};
 use sw_panels::{DevicePanel, DeviceView, Failed};
 use ve_device::{Number, PanelButton, PanelCard, Section, State, Steps, Value, row, sign};
 use ve_theme::UiExt as _;
@@ -53,6 +53,8 @@ enum Ask {
     Look(Latest),
     /// The update to this release, told here.
     Update(Arc<Release>, Run),
+    /// The same for a device that waits in its bootloader since its last update broke.
+    Finish(Arc<Release>, Run),
 }
 
 /// The Firmware panel.
@@ -76,10 +78,9 @@ impl DeviceView for FirmwareView {
         match pressed {
             Some(Press::Look) => asks.push(self.look()),
             Some(Press::Update(release)) => {
-                let run = Run::default();
-                self.run = Some(run.clone());
-                asks.push(Ask::Update(release, run));
+                asks.push(Ask::Update(release, self.start()));
             }
+            Some(Press::Finish(release)) => asks.push(Ask::Finish(release, self.start())),
             None => {}
         }
         if seen.is_updating {
@@ -103,12 +104,11 @@ impl DeviceView for FirmwareView {
                 latest.set(look);
                 Ok::<_, Failed>(said)
             }),
-            Ask::Update(release, run) => device.send(UPDATE, |device| async move {
-                match sw_dfu::update(updater, Target::of(device), &release, &run).await {
-                    Ok(version) => Ok(format!("It runs {}.", version_text(&version))),
-                    Err(failure) => Err(Failed::new(failure.to_string())),
-                }
-            }),
+            Ask::Update(release, run) => device.send(UPDATE, |device| updated(updater, Target::of(device), release, run)),
+            Ask::Finish(release, run) => {
+                let target = Target::in_bootloader(device.place().role.clone());
+                device.send_apart(UPDATE, updated(updater, target, release, run));
+            }
         }
     }
 
@@ -117,7 +117,22 @@ impl DeviceView for FirmwareView {
     }
 }
 
+/// Takes `target` to `release` and says how it ended.
+async fn updated(updater: &dyn FirmwareUpdater, target: Target, release: Arc<Release>, run: Run) -> Result<String, Failed> {
+    match sw_dfu::update(updater, target, &release, &run).await {
+        Ok(version) => Ok(format!("It runs {}.", version_text(&version))),
+        Err(failure) => Err(Failed::new(failure.to_string())),
+    }
+}
+
 impl FirmwareView {
+    /// The progress of an update that starts now.
+    fn start(&mut self) -> Run {
+        let run = Run::default();
+        self.run = Some(run.clone());
+        run
+    }
+
     /// Asks for the latest release.
     fn look(&self) -> Ask {
         self.latest.set(Look::Asked);
@@ -154,9 +169,8 @@ fn card<'a>(device: &'a DevicePanel<Firmware>, seen: &'a Seen) -> PanelCard<'a> 
     let card = device.card("Firmware");
     if seen.is_updating {
         let is_untouched = seen.progress.as_ref().is_none_or(|now| match now.stage {
-            Stage::Waiting | Stage::At(Step::Check) => true,
             // a device that is still there did not restart: the person may not have said yes
-            Stage::At(Step::Restart) => matches!(seen.device, State::Ready),
+            Stage::Waiting | Stage::At(Step::Check | Step::Restart) => matches!(seen.device, State::Ready),
             _ => false,
         });
         let note = if is_untouched {
@@ -165,6 +179,9 @@ fn card<'a>(device: &'a DevicePanel<Firmware>, seen: &'a Seen) -> PanelCard<'a> 
             "Plug VBUS is off until the dongle is back."
         };
         return card.state(State::busy("updating")).note(note);
+    }
+    if seen.half_written().is_some() {
+        return card.trouble("The image is not whole.", "The dongle waits in its bootloader for another try.");
     }
     match (&seen.device, seen.cannot, &seen.look) {
         (State::Ready, Some(why), _) => card.note(why),
