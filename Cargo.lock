@@ -6158,6 +6158,7 @@ dependencies = [
  "futures-lite",
  "inventory",
  "logweaver_marks",
+ "portwright_api",
  "serde_json",
  "sw_actors",
  "sw_actors_api",

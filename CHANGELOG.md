@@ -32,6 +32,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- A control whose followed value the firmware does not serve is off with the reason, not waiting forever (PLAT-75).
 - A Portwright takes the meter's window and deadband, levels, limits and PD offers: they go as whole numbers (PWR-2).
 - A voltage, current, power or time the dongle cannot read is not sent; the control and the foot say why (PWR-2).
 - A write the device refuses shows its reason in the device view, over MCP and on the Who track (DEV-5).

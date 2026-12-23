@@ -4,10 +4,13 @@
 //! [Live::take] puts each value into the model. An item the firmware lacks fails nothing: it is in [Live::missing]
 //! with the reason, and its field of the model stays empty.
 
-use crate::typed::{Device, Followed, Value, full_name, item};
+mod level;
+
+use crate::typed::{Device, Value, item};
 use core::future::poll_fn;
 use core::task::{Context, Poll};
 use futures_lite::{Stream, StreamExt as _, stream};
+use level::observed;
 use std::collections::BTreeMap;
 use std::future::Future;
 use wire_weaver::call::{Error, ItemStream};
@@ -174,19 +177,6 @@ pub async fn read_again<M: Model>(device: &Device) -> Vec<Change> {
     }
 }
 
-/// The changes of the properties of `level` that `device` has; the others go to `first` as missing.
-async fn observed(device: &Device, level: &Level, first: &mut Vec<Change>) -> Result<Option<stream::Boxed<Change>>, Error> {
-    let (has, lacks): (Vec<_>, Vec<_>) = level.properties.iter().partition(|name| device.has(&full_name(&level.name, name)));
-    first.extend(lacks.iter().map(|name| lacking(full_name(&level.name, name))));
-    if has.is_empty() {
-        return Ok(None);
-    }
-    let following = device.follow(&level.name, &has, level.mode).await?;
-    first.extend(following.refused.into_iter().map(|(name, why)| Change::Missing(name, why)));
-    let level = level.name.clone();
-    Ok(Some(following.changes.map(move |change| told(&level, change)).boxed()))
-}
-
 /// The items of the stream `name`; one that does not open goes to `first` as missing.
 async fn streamed(device: &Device, name: &str, first: &mut Vec<Change>) -> Option<stream::Boxed<Change>> {
     if !device.has(name) {
@@ -233,18 +223,6 @@ async fn read(device: &Device, plan: &Plan) -> Vec<Change> {
 /// The item `name` that the device's API has not.
 fn lacking(name: String) -> Change {
     Change::Missing(name, "this firmware does not have it".to_owned())
-}
-
-/// A change of the observation of `level`, or the error that ends it.
-fn told(level: &str, change: Result<Followed, Error>) -> Change {
-    match change {
-        Ok(Followed::Value(value)) => Change::Value(value),
-        Ok(Followed::Missed(updates)) => Change::Missed(level.to_owned(), updates),
-        Ok(Followed::Disconnected) => Change::Disconnected,
-        Ok(Followed::Resumed) => Change::Resumed,
-        Ok(Followed::Ended) => Change::Ended,
-        Err(error) => Change::Failed(error.to_string()),
-    }
 }
 
 /// The items of `parts` as they come; over once every part is. A plan without parts stays open.
