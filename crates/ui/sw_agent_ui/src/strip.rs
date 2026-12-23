@@ -275,8 +275,8 @@ fn keyless_button(ui: &mut Ui, text: &str, fill: Option<Color32>) -> Response {
 fn behind(ui: &mut Ui, waiting: &Waiting, who: &str, later: &[&ApprovalOwned]) {
     let header = match later.len() {
         0 => return,
-        1 => "1 more call waits".to_owned(),
-        more => format!("{more} more calls wait"),
+        1 => "Behind it: 1 call".to_owned(),
+        more => format!("Behind it: {more} calls"),
     };
     let (fold, _) = ve_basics::fold_rest(ui, "sw_agent_ui::strip", header, |ui| {
         let scroll = ScrollArea::vertical().id_salt("sw_agent_ui::strip::later");

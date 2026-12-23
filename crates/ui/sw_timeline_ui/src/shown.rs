@@ -182,11 +182,16 @@ impl Shown {
         if !moving && !holds && !drawn.view.gliding() {
             self.send((api, &told), &drawn.view, captures.store());
         }
+        self.await_calls(ctx);
+        let failed = failed.map(|why| format!("the view did not take what the timeline shows: {why}"));
+        failed.or_else(|| applied.err().map(|why| format!("the timeline did not go where the view is: {why}")))
+    }
+
+    /// Asks for a frame while a call of its own has no answer.
+    fn await_calls(&self, ctx: &egui::Context) {
         if !self.selection.calls.is_empty() || !self.window.calls.is_empty() {
             ctx.request_repaint();
         }
-        let failed = failed.map(|why| format!("the view did not take what the timeline shows: {why}"));
-        failed.or_else(|| applied.err().map(|why| format!("the timeline did not go where the view is: {why}")))
     }
 
     /// Moves `view`, over `store`, to what is new in `read`, unless the person `holds` it.

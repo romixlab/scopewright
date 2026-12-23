@@ -26,6 +26,7 @@ const SAVED_YET: Millis<u32> = Millis::new(100);
 /// How long a quit waits for the agents' programs: a program that ignores the hang-up is killed after
 /// [ve_pty::GRACE], and the app has to be there to do it.
 #[cfg(not(target_arch = "wasm32"))]
+// spirit-level: allow(exact-units-plain-number) made from the time ve_pty gives, one of std's
 const PROGRAMS_MAX: Duration = ve_pty::GRACE.saturating_add(Duration::from_secs(1));
 
 /// A close of the main window on its way.

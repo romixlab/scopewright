@@ -3,7 +3,7 @@
 
 use std::fmt;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, Weak};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::task::Waker;
 use sw_api_types::ApprovalId;
 
@@ -61,7 +61,8 @@ struct Watchers {
 }
 
 fn lock(watchers: &Mutex<Watchers>) -> MutexGuard<'_, Watchers> {
-    watchers.lock().expect("a panic while the watchers were held poisoned them")
+    // one that panicked while it held them left the list whole
+    watchers.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// The generation of the approvals and those who watch them.

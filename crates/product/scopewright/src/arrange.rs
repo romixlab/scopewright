@@ -17,7 +17,7 @@ use std::pin::Pin;
 use std::sync::{Arc, Mutex, Weak};
 use sw_api::sw_api_types::SessionId;
 
-use crate::project_window::{Placed, ProjectWindow};
+use crate::project_window::{Kept, Placed, ProjectWindow};
 use crate::window::Window;
 
 /// The shell's arrangement in a layout, in the shell's own form.
@@ -34,15 +34,6 @@ const WANTED_MAX: usize = sw_commands::WINDOWS_MAX + 1;
 
 /// Most projects opened anew whose arrangements wait to be laid out: one per open session.
 pub(crate) const PROJECTS_MAX: usize = sw_commands::WINDOWS_MAX;
-
-/// A project window as a layout keeps it.
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct Kept {
-    /// The project's saved path.
-    pub(crate) project: String,
-    /// Where the window was.
-    pub(crate) rect: Option<Placed>,
-}
 
 /// The project windows `arrangement` keeps; an entry it cannot read stays out.
 pub(crate) fn kept(arrangement: &Arrangement) -> Vec<Kept> {

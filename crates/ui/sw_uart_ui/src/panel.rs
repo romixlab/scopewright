@@ -241,6 +241,23 @@ impl TerminalPanel {
         self.reached = Some(reached);
     }
 
+    /// Takes in the port's answer to new settings of the line.
+    fn configured(&mut self, set: Result<UartConfig, String>) {
+        self.outbox.sent();
+        let asked = self.waiting.take();
+        self.last = Some(
+            set.as_ref()
+                .map(sw_uart::line::short)
+                .map(|short| format!("Line set: {short}"))
+                .map_err(|why| format!("The port refused the settings: {why}")),
+        );
+        let Ok(set) = set else { return };
+        if asked == Some(Waiting::Apply(self.line.clone())) {
+            self.line = set.clone();
+        }
+        self.set = Some(set);
+    }
+
     fn finish(&mut self, done: Result<Done, Failure<Failed>>) {
         let done = match done {
             Ok(done) => done,
@@ -253,22 +270,7 @@ impl TerminalPanel {
             Done::Loaded(reached) => self.loaded(reached),
             Done::Answered(Ok(())) => self.outbox.sent(),
             Done::Answered(Err(why)) => self.outbox.failed(&why),
-            Done::Configured(set) => {
-                self.outbox.sent();
-                let asked = self.waiting.take();
-                self.last = Some(
-                    set.as_ref()
-                        .map(sw_uart::line::short)
-                        .map(|short| format!("Line set: {short}"))
-                        .map_err(|why| format!("The port refused the settings: {why}")),
-                );
-                if let Ok(set) = set {
-                    if asked == Some(Waiting::Apply(self.line.clone())) {
-                        self.line = set.clone();
-                    }
-                    self.set = Some(set);
-                }
-            }
+            Done::Configured(set) => self.configured(set),
             Done::Sent(sent) => {
                 self.outbox.sent();
                 let asked = self.waiting.take();

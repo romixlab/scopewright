@@ -34,7 +34,7 @@ const TITLE: &str = "Agent";
 
 /// How often a tile looks for the program that the tile it was built from starts.
 #[cfg(not(target_arch = "wasm32"))]
-const AWAIT_EVERY: core::time::Duration = core::time::Duration::from_millis(50);
+const AWAIT_EVERY: ww_si::Millis<u32> = ww_si::Millis::new(50);
 
 /// The menu's entry.
 pub const AGENT_INFO: WidgetInfo = WidgetInfo {
@@ -249,7 +249,7 @@ impl Ready {
         } else if self.page.awaits() && starts.is_none() {
             self.page.awaited(Some("The program did not start. Start it again to see why".to_owned()));
         } else if self.page.awaits() {
-            self.ctx.request_repaint_after(AWAIT_EVERY);
+            self.ctx.request_repaint_after(AWAIT_EVERY.into());
         }
     }
 

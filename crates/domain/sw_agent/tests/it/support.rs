@@ -77,7 +77,7 @@ impl Clock {
         let waiting = Arc::clone(&self.0);
         Agents::with_timer(move |wait, held| {
             let mut waiting = waiting.lock().expect("no test panics with it");
-            let due = waiting.now + wait;
+            let due = waiting.now + Duration::from(wait);
             waiting.held.push((due, held));
         })
     }

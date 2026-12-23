@@ -7,11 +7,11 @@ use sw_items::act::{ACT_PATH, ActOwned, OutcomeOwned};
 use ww_api::shrink_wrap::DeserializeShrinkWrapOwned as _;
 
 /// Class of an act that succeeded.
-pub const ACT_OK: u8 = 0;
+pub(crate) const ACT_OK: u8 = 0;
 /// Class of an act that failed, timed out or was cancelled.
-pub const ACT_FAILED: u8 = 1;
+pub(crate) const ACT_FAILED: u8 = 1;
 /// Class of an act the gate refused.
-pub const ACT_DENIED: u8 = 2;
+pub(crate) const ACT_DENIED: u8 = 2;
 
 /// Tells an [ActOwned] in shrink_wrap bytes, as the Who track stores it.
 #[derive(Clone, Copy, Debug, Default)]
