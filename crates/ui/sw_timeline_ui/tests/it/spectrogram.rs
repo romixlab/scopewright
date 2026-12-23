@@ -25,6 +25,8 @@ use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
 use ww_si::Nanos;
 
+/// Frames a menu takes to scroll to an entry.
+const SCROLL_FRAMES: usize = 30;
 /// Against a hang only: a spectrogram of the clip takes well under a second.
 const WAIT: Duration = Duration::from_secs(60);
 
@@ -70,6 +72,13 @@ pub(crate) fn open_menu(h: &mut Harness<'_, State>, track: TrackId) {
 pub(crate) fn choose(h: &mut Harness<'_, State>, label: &str) {
     h.get_by_label(label).click();
     h.run_steps(2);
+}
+
+/// Scrolls an open menu longer than the window to its entry `label`, and picks it.
+pub(crate) fn choose_far(h: &mut Harness<'_, State>, label: &str) {
+    h.get_by_label(label).scroll_to_me();
+    h.run_steps(SCROLL_FRAMES);
+    choose(h, label);
 }
 
 /// The slider `name` of an open menu.

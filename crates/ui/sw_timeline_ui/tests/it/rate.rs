@@ -4,7 +4,7 @@
 
 use crate::bursts::with_bursts;
 use crate::record::Bench;
-use crate::spectrogram::{choose, open_menu, pick_stop, stop};
+use crate::spectrogram::{choose, choose_far, open_menu, pick_stop, stop};
 use crate::{HELD_AT_NS, State, harness, settle};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
@@ -58,7 +58,7 @@ fn analyse_rate_counts_the_bursts_per_second_and_a_new_window_counts_again() {
     let lane = bursts.output.track;
 
     open_menu(&mut h, lane);
-    choose(&mut h, "Rate");
+    choose_far(&mut h, "Rate");
     let first = counted(&mut h, &commands, None, &|| ());
     assert_eq!(h.state().panel.error(), None);
     assert_eq!(first.input, bursts.output, "the bursts counted");

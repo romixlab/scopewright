@@ -6,9 +6,9 @@
 //! settings are the lane's. A start on a lane begins the part of each run it lacks, or every part anew with other
 //! settings; a start on no lane begins a new one. [fill] begins the part of a run placed later, as the kind's setting
 //! says, and drops the part of a run no longer on the lane. A lane over a span of session time (TL-255) has parts over
-//! the runs that span covers alone, and keeps its span through every start on it.
+//! the runs that span covers alone, and keeps its span through every start on it, until [respan] gives it another (TL-361).
 
-use super::replace::{Listed, left};
+use super::replace::{Listed, give_way, left};
 use super::{Entry, Kind, On, drop_where, runs_over, span, store_now};
 use crate::work::{Host, Reply, locked};
 use std::sync::Arc;
@@ -34,8 +34,8 @@ pub(crate) fn waiting<S>(kind: &Kind<S>, store: &Store, track: TrackId, parts: &
 /// Begins the part of a lane of a kind over one run of its input track, as a job of the actor.
 pub(crate) type Part<H, S> = fn((&Arc<H>, ActorId), TrackRef, On<S>) -> Reply<JobId>;
 
-/// A result lane of `kind`: its input track, its number, the span it covers alone, the runs its parts read and the
-/// settings of its newest part.
+/// A result lane of `kind`: its input track, its number, the runs its parts read, and the span it covers alone and the
+/// settings, those of its newest part.
 struct Lane<S> {
     track: TrackId,
     lane: ResultLane,
@@ -60,6 +60,7 @@ fn lanes<S: Clone>(entries: &[Entry<S>]) -> Vec<Lane<S>> {
             Some(lane) => {
                 lane.parts.extend(part);
                 lane.anew.extend(anew);
+                lane.span = entry.span;
                 lane.settings = entry.settings.clone();
             }
             None => lanes.push(Lane {
@@ -90,7 +91,7 @@ fn lane_of<H: Host, S: Clone>(kind: &Kind<S>, session: &H, (track, lane): (Track
 /// Runs `kind` with `settings` over lane `lane` of `input`'s track, a part per run it reads, each begun by `part`; with
 /// no lane, over a new one beside those the track has (TL-249). A new lane covers `span` alone (TL-255); a lane there
 /// keeps its own. With the lane's own settings only the parts it lacks are begun, if it lacks any; else every part
-/// anew, and a part of a run gone from the lane is dropped. A run still written waits, unless `kind` begins it live, it
+/// anew, and a part of a run gone from the lane goes. A run still written waits, unless `kind` begins it live, it
 /// is `input`'s or it has its part. `input`'s part begins first, and its refusal begins none. Answers the job of
 /// `input`'s part, else the first begun.
 ///
@@ -104,30 +105,67 @@ pub(crate) fn start<H: Host, S: Clone + PartialEq>(
     (input, (lane, span), settings): (TrackRef, (Option<ResultLane>, Option<TimeRange>), S),
     part: Part<H, S>,
 ) -> Reply<JobId> {
-    let part = |input, settings| part((session, actor), input, settings);
-    let session = &**session;
-    let (number, lane) = lane_of(kind, session, (input.track, lane));
+    let (number, lane) = lane_of(kind, &**session, (input.track, lane));
     let span = lane.as_ref().map_or(span, |lane| lane.span);
-    let parts = lane.as_ref().map_or(&[][..], |lane| &lane.parts);
-    let on = runs_of(kind, session, (input, parts), span).ok_or_else(span::uncovered)?;
-    let lane = lane.filter(|lane| lane.settings == settings);
-    let lacking: Vec<RunId> = lane.map_or_else(Vec::new, |lane| {
-        let lacking = on.iter().filter(|run| !lane.parts.contains(run));
-        lacking.copied().collect()
-    });
+    let same = lane.as_ref().is_some_and(|lane| lane.settings == settings);
+    let parts = lane.map_or_else(Vec::new, |lane| lane.parts);
+    begin(kind, (session, actor), (input, &parts), ((number, span, settings), same), part)
+}
+
+/// Lets the lane of `kind` whose results are on track `output` cover `span` from now on, the whole track with `None`
+/// (TL-361): every part anew by `part`, with the lane's settings. What it showed stays until the new shows. Answers the
+/// job of its first part; `None` where `kind` has no such lane.
+pub(crate) fn respan<H: Host, S: Clone + PartialEq>(
+    kind: &Kind<S>,
+    (session, actor): (&Arc<H>, ActorId),
+    (output, span): (TrackId, Option<TimeRange>),
+    part: Part<H, S>,
+) -> Option<Reply<JobId>> {
+    let (store, captures) = store_now(&**session);
+    let found = {
+        let mut list = locked((kind.results)(session.work()));
+        let mut entries = list.of(kind, (store, &captures)).iter();
+        entries.rfind(|entry| entry.output.track == output).map(|entry| (entry.input, entry.lane))
+    };
+    let (input, lane) = found?;
+    let (number, lane) = lane_of(kind, &**session, (input.track, Some(lane)));
+    let lane = lane?;
+    // the run read before may lie outside the new span
+    let first = runs_of(kind, &**session, (input, &lane.parts), span).and_then(|runs| runs.first().copied());
+    let Some(run) = first else { return Some(Err(span::uncovered())) };
+    let on = (number, span, lane.settings);
+    Some(begin(kind, (session, actor), (TrackRef { run, ..input }, &lane.parts), (on, false), part))
+}
+
+/// Begins the parts of the lane `on` names over `input`'s track, `input`'s first: with the `same` span and settings as
+/// before only those its `parts` lack, if any, else every one anew. The parts of runs the lane has none over any more
+/// go once the first begun shows. The errors and the answer are [start]'s.
+fn begin<H: Host, S: Clone + PartialEq>(
+    kind: &Kind<S>,
+    (session, actor): (&Arc<H>, ActorId),
+    (input, parts): (TrackRef, &[RunId]),
+    (on, same): (On<S>, bool),
+    part: Part<H, S>,
+) -> Reply<JobId> {
+    let runs = runs_of(kind, &**session, (input, parts), on.1).ok_or_else(span::uncovered)?;
+    let lacking: Vec<RunId> = runs.iter().filter(|run| same && !parts.contains(run)).copied().collect();
     let anew = lacking.is_empty();
-    let mut others = if anew { on.clone() } else { lacking };
-    let asked = others.iter().position(|run| *run == input.run).map(|at| others.remove(at));
-    let asked = asked.map(|_| part(input, (number, span, settings.clone()))).transpose()?;
-    if anew {
-        let gone = |entry: &Entry<S>| entry.input.track == input.track && entry.lane == number && !on.contains(&entry.input.run);
-        drop_where(kind, session, gone);
-    }
-    let mut begun = asked;
+    let mut others = if anew { runs.clone() } else { lacking };
+    // stable: the other runs keep their order
+    others.sort_by_key(|run| *run != input.run);
+    let gone = |entry: &Entry<S>| (entry.input.track, entry.lane) == (input.track, on.0) && !runs.contains(&entry.input.run);
+    let mut begun = None;
     let mut refused = Vec::new();
     for run in others {
-        match part(TrackRef { run, track: input.track }, (number, span, settings.clone())) {
-            Ok(job) => _ = begun.get_or_insert(job),
+        match part((session, actor), TrackRef { run, ..input }, on.clone()) {
+            Ok(job) if begun.is_none() => {
+                begun = Some(job);
+                if anew {
+                    give_way(kind, &**session, job, gone);
+                }
+            }
+            Ok(_) => {}
+            Err(error) if run == input.run => return Err(error),
             Err(error) => refused.push(error),
         }
     }

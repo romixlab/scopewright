@@ -248,6 +248,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [TL-320 Lane heads say what the lane holds](features/tl/TL-320-lane-facts.md): Each lane's head says in a few words what the lane holds or how it was made, and explains it on hover.
 - ✅ [TL-330 A stale result is computed again](features/tl/TL-330-a-stale-result-is-computed-again.md): The card and the menu of a stale result's lane compute it again, with the settings it has and its stale inputs first.
 - ✅ [TL-356 Play and jump by recordings](features/tl/TL-356-play-and-jump-by-recordings.md): Play stops at a recording's end, a second play goes on, and two buttons jump between the starts and ends of recordings.
+- ✅ [TL-361 Another span for a result](features/tl/TL-361-another-span-for-a-result.md): A result over a span says so, and its lane takes the whole track or the selection instead.
 
 ## Decoding (`DEC`)
 

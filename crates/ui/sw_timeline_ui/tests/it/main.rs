@@ -22,6 +22,7 @@ mod puck;
 mod rate;
 mod recompute;
 mod record;
+mod respan;
 mod runs;
 mod session;
 mod shown;
