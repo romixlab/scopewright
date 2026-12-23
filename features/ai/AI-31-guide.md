@@ -21,3 +21,16 @@ tests:
 - Limits a test holds: the start text 4,096 characters, start text and tool schemas together 9,000 bytes, a topic 4,000
   bytes.
 - When TL-7 lets an agent read closed tapes, the texts' notes on that limit go.
+
+Measured on 24 Dec 2026 with Claude Sonnet, which could also read the source: six jobs, each run twice, on the test's
+device and recording. Before is the start text without the guide.
+
+| | before | with the guide |
+|---|---|---|
+| tool calls | 144 | 73 |
+| calls refused | 19 | 2 |
+| input tokens, all turns | 3.2 million | 0.8 million |
+| looks into the source | 1 | 0 |
+
+The jobs: count and link an error in a recording; record 5 s and give the highest current; switch VBUS off for 0.5 s; set a
+UART and send a line; mark a time and open a table beside the tile; show a rate as an analysis. Each run did its job.
