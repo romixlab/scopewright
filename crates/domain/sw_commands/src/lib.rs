@@ -17,6 +17,8 @@ mod calls;
 mod capture;
 #[cfg(not(target_arch = "wasm32"))]
 mod clock;
+#[cfg(target_arch = "wasm32")]
+mod clock_web;
 mod colour;
 mod compare;
 #[cfg(feature = "test-support")]
@@ -89,7 +91,6 @@ mod state;
 mod suggest;
 mod tabs;
 mod take_layout;
-#[cfg(not(target_arch = "wasm32"))]
 mod tasks;
 mod updates;
 mod view;
@@ -101,6 +102,8 @@ pub use asking::{ASKING_MAX, Asking, AskingError};
 pub use capture::CaptureArea;
 #[cfg(not(target_arch = "wasm32"))]
 pub use clock::SystemClock;
+#[cfg(target_arch = "wasm32")]
+pub use clock_web::SystemClock;
 #[cfg(feature = "test-support")]
 pub use counting_updater::CountingUpdater;
 pub use demo::DEMO_TASK;
@@ -132,7 +135,6 @@ pub use state::PRESENCE_WATCHERS_MAX;
 pub use sw_capture::Tick;
 pub use sw_jobs::bursts::PresetLeftOut;
 pub use sw_session::RunsExtent;
-#[cfg(not(target_arch = "wasm32"))]
 pub use tasks::Threads;
 pub use updates::{Updater, UpdatesArea, UpdatesReply};
 pub use view::ViewArea;

@@ -5,6 +5,8 @@ status: planned
 summary: A subset of the native app for wasm32, as one bundle with both wgpu backends.
 code:
   - crates.toml
+  - crates/domain/sw_commands/src/clock_web.rs
+  - crates/domain/sw_commands/src/tasks.rs
   - crates/product/scopewright/src/session.rs
 ---
 
@@ -13,5 +15,6 @@ Native-only functions show as disabled there. WebGPU where the page offers it, W
 
 - Published per device API version. Every crate but the native binary, the worker and test support compiles for
   wasm32 (`crates.toml`).
-- Left before `scopewright` compiles for wasm32: a browser clock and task runner in place of `SystemClock` and
-  `Threads`, and `sw_devices` as a dependency there too (`crates/product/scopewright/src/session.rs`).
+- `SystemClock` and `Threads` of `sw_commands` run on the page's clock, timers and event loop there.
+- Left before `scopewright` compiles for wasm32: `sw_devices`, `wire_weaver` and `ww_si` as dependencies there too
+  (`crates/product/scopewright/Cargo.toml`).

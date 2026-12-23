@@ -175,6 +175,10 @@ ww_si = { git = "https://github.com/vhrdtech/ww_base", default-features = false 
 getrandom = { version = "0.4", default-features = false }
 # A held approval's answer: a oneshot future, on any executor and on wasm32
 futures-channel = { version = "0.3", default-features = false, features = ["std"] }
+# The browser in the web build (PLAT-6): its clock, its timers and its event loop
+gloo-timers = { version = "0.3", default-features = false }
+wasm-bindgen-futures = { version = "0.4", default-features = false }
+web-time = { version = "1", default-features = false }
 # The waker of the window that watches the waiting calls, set and woken without a lock
 atomic-waker = { version = "1", default-features = false }
 # Blocking on a future in tests, and the executor-free helpers of async code
