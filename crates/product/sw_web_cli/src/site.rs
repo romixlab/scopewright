@@ -16,7 +16,7 @@ pub const API_PATHS: [&str; 2] = ["b135-0.14", "portwright-0.13"];
 pub const MANIFEST: &str = "manifest.json";
 
 /// The app's WebAssembly at most, compressed with brotli: what a first visit downloads.
-pub const BROTLI_MAX: Bytes<u64> = Bytes::new(12 * 1024 * 1024);
+pub const BROTLI_MAX: Bytes<u64> = Bytes::new(9 * 1024 * 1024);
 
 /// The start page of the app's own site.
 const INDEX: &str = include_str!("../site/index.html");
