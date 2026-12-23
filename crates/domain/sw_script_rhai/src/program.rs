@@ -1,5 +1,6 @@
 //! A program: it runs once, calls commands, and ends with its `on_end`.
 
+use crate::bytes;
 use crate::engine::{Failed, compile, engine, fail, fault};
 use crate::meter::Meter;
 use crate::node::{self, Reach};
@@ -21,6 +22,7 @@ pub fn run(text: &str, host: &Arc<dyn Host>, limits: &Limits) -> Result<(), Faul
     let mut engine = engine(limits);
     let looking = host.clone();
     let meter = Meter::install(&mut engine, limits.steps_max, Box::new(move |steps| looking.step(steps)));
+    bytes::register(&mut engine, &meter);
     let reach = Reach::new(host.clone(), meter.clone());
     node::register(&mut engine, &reach);
     let at_end = AtEnd::default();

@@ -3,6 +3,7 @@
 //! `start()` runs before the first item, `gap(lost, out)` where items are missing, `finish(out)` at the end; each of
 //! these may be left out. At an error the decoder stops: what it put before stays, and the error is told.
 
+use crate::bytes;
 use crate::engine::{Failed, compile, engine, fail, fault};
 use crate::item::item;
 use crate::meter::Meter;
@@ -85,6 +86,7 @@ impl Script {
         let limits = limits.of_an_item();
         let mut engine = engine(&limits);
         let meter = Meter::install(&mut engine, limits.steps_max, Box::new(|_| Go::On));
+        bytes::register(&mut engine, &meter);
         register(&mut engine);
         let (ast, program) = compile(&engine, text)?;
         let functions = functions(&ast);

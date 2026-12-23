@@ -1,7 +1,7 @@
 //! The engine every script runs in: its limits, what it leaves out, and its errors as faults.
 
 use crate::meter::Meter;
-use crate::{bytes, value};
+use crate::value;
 use rhai::grain::{Compiler, Program};
 use rhai::{AST, Engine, EvalAltResult, OptimizationLevel, Position, Token, TokenizeState};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -38,7 +38,6 @@ pub fn engine(limits: &Limits) -> Engine {
     #[expect(deprecated, reason = "Rhai marks this hook as one that may change; its version is pinned")]
     engine.on_parse_token(names_after_a_dot());
     value::register(&mut engine);
-    bytes::register(&mut engine);
     engine
 }
 

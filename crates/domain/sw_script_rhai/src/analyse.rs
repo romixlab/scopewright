@@ -1,5 +1,6 @@
 //! An analysis (SCR-4): `fn analyse(input, settings)` reads a series over whole spans and makes tracks.
 
+use crate::bytes;
 use crate::engine::{Failed, compile, engine, fail, fault};
 use crate::item::item;
 use crate::meter::Meter;
@@ -48,6 +49,7 @@ pub fn run(
     let limits = limits.of_an_analysis();
     let mut engine = engine(&limits);
     let meter = Meter::install(&mut engine, limits.steps_max, Box::new(move |_| go()));
+    bytes::register(&mut engine, &meter);
     let made = Made::default();
     register(&mut engine, &made);
     let (_, program) = compile(&engine, text)?;
