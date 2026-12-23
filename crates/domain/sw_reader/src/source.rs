@@ -154,6 +154,15 @@ impl TrackItems<'_> {
         }
     }
 
+    /// The position of the item of that ordinal; `None` for a sample that was lost.
+    pub(crate) fn position(&self, ordinal: u64) -> Option<u64> {
+        match self {
+            // an event's ordinal is its position
+            Self::Events { .. } => Some(ordinal),
+            Self::Series(series) => series.steps().position(ordinal),
+        }
+    }
+
     pub(crate) fn get(&self, position: u64) -> Result<Option<EventItem>, StoreError> {
         match self {
             Self::Events { reads, .. } => reads.get(position),

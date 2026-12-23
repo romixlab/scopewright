@@ -18,6 +18,7 @@ mod derived;
 mod edits;
 mod files;
 mod filter;
+mod finding;
 mod heat_map;
 mod held;
 mod hub;

@@ -3502,6 +3502,52 @@
         ]
       }
     },
+    "capture.find": {
+      "description": "The tracks, the time range and the items meant by what is selected now, by a link or by a lane's name, as the other reads take them.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "sought": {
+            "$ref": "#/$defs/Sought"
+          }
+        },
+        "required": [
+          "sought"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/Found"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/CaptureError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "capture.summary": {
       "description": "What a track holds over a time range, or over all of it.",
       "effects": [
@@ -10933,6 +10979,50 @@
       "description": "One thing the check found.",
       "title": "Finding"
     },
+    "Found": {
+      "type": "object",
+      "properties": {
+        "tracks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TrackInfo"
+          },
+          "maxItems": 64,
+          "description": "The tracks, those of the items among them, at most [FOUND_TRACKS_MAX]. A lane recorded more than once has a track per run."
+        },
+        "range": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/TimeRange"
+            }
+          ],
+          "description": "The time meant, that of the items where only they are; `None` where no time is. A read of this range holds the items found. A point in time starts and ends at once: read it with `value_at`."
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ItemPlace"
+          },
+          "maxItems": 64,
+          "description": "The items, by track and time, at most [FOUND_ITEMS_MAX]; none where a stretch of time or whole tracks are meant."
+        },
+        "cut": {
+          "type": "boolean",
+          "description": "Something meant is not listed: more tracks or items than fit, or some that are gone or of a compared project, which the reads do not reach."
+        }
+      },
+      "required": [
+        "tracks",
+        "items",
+        "cut"
+      ],
+      "additionalProperties": false,
+      "description": "What was found. Nothing selected and no such name are no error: all of it is empty.",
+      "title": "Found"
+    },
     "Grant": {
       "type": "object",
       "properties": {
@@ -15246,6 +15336,51 @@
       ],
       "description": "How much a finding matters.",
       "title": "Severity"
+    },
+    "Sought": {
+      "oneOf": [
+        {
+          "const": "Selected",
+          "description": "What is selected now in the view the person and the agents share: \"this one here\"."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Link": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            }
+          },
+          "required": [
+            "Link"
+          ],
+          "additionalProperties": false,
+          "description": "Where a link of this session leads: 12 for `sw:12`."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Named": {
+              "type": "string",
+              "maxLength": 64,
+              "description": "At most 64 bytes of UTF-8."
+            }
+          },
+          "required": [
+            "Named"
+          ],
+          "additionalProperties": false,
+          "description": "The tracks whose name, device role and stream path together hold every word of this text, in any case: \"pw0 current\"."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What to find tracks by.",
+      "title": "Sought"
     },
     "SoundCards": {
       "oneOf": [

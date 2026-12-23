@@ -100,6 +100,14 @@ impl Steps {
         })
     }
 
+    /// The position of sample `item`; `None` for one not held.
+    pub(crate) fn position(&self, item: u64) -> Option<u64> {
+        let after = self.stretches.partition_point(|held| held.first <= item);
+        let held = self.stretches.get(after.checked_sub(1)?)?;
+        let nth = item.checked_sub(held.first)?;
+        (nth < held.count.get()).then(|| held.at.saturating_add(nth))
+    }
+
     /// The item numbers of the samples from `position` on that are held in a row, at most `count_max`.
     pub(crate) fn in_a_row(&self, position: u64, count_max: Count<Item, u64>) -> Range<u64> {
         let Some(held) = self.stretch(position) else { return 0..0 };
@@ -150,6 +158,8 @@ mod tests {
             None,
         ];
         assert_eq!(places, expected);
+        let positions: Vec<_> = (0..8).map(|item| steps.position(item)).collect();
+        assert_eq!(positions, [Some(0), Some(1), None, None, Some(2), Some(3), Some(4), None], "2 and 3 were lost");
     }
 
     #[test]

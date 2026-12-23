@@ -107,7 +107,7 @@ fn copies(bench: &Bench) -> Vec<Vec<u8>> {
 /// How many items an agent reads on the copier's lane, and whether it is told as still written.
 async fn read_on_lane(bench: &Bench) -> (usize, bool) {
     let lanes = listed(bench, everything()).await;
-    let lane = lanes.iter().find(|info| info.name.starts_with(COPIER.about.name));
+    let lane = lanes.iter().find(|info| info.name.starts_with(&*COPIER.about.name));
     let lane = lane.unwrap_or_else(|| panic!("the copier's lane is listed: {lanes:?}"));
     let page = page(bench, query(lane.track, span(0, 3_600_000))).await;
     (page.items.len(), lane.open)

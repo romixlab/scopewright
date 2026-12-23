@@ -52,6 +52,11 @@ pub const STATS_TOP_MAX: usize = 16;
 pub const FILTER_TYPES_MAX: usize = 8;
 /// Most decoded fields of one item.
 pub const FIELDS_MAX: usize = 64;
+/// Most tracks `find` lists.
+pub const FOUND_TRACKS_MAX: usize = 64;
+/// Most items `find` lists.
+// spirit-level: allow(exact-units-plain-number) a MaxLen takes its length as a plain usize
+pub const FOUND_ITEMS_MAX: usize = 64;
 /// Longest one-line text of an item, in bytes.
 pub const ITEM_LINE_MAX: usize = 256;
 /// Largest payload of one item's detail, in bytes; a larger one is cut.
@@ -85,6 +90,11 @@ pub trait CaptureApi {
     /// saved, and of the analyses of them. Every track listed can be read, its times on the session's clock.
     #[effect(read)]
     fn tracks(filter: TrackFilter<'i>, after: Option<TrackRef>, limit: u16) -> Result<TrackPage<'i>, CaptureError>;
+
+    /// The tracks, the time range and the items meant by what is selected now, by a link or by a lane's name, as the
+    /// other reads take them.
+    #[effect(read)]
+    fn find(sought: Sought<'i>) -> Result<Found<'i>, CaptureError>;
 
     /// What a track holds over a time range, or over all of it.
     #[effect(read)]
@@ -243,6 +253,34 @@ pub struct TrackPage<'i> {
     pub tracks: MaxLen<RefVec<'i, TrackInfo<'i>>, TRACKS_PAGE_MAX>,
     /// The cursor of the next page; `None` after the last.
     pub next: Option<TrackRef>,
+}
+
+/// What to find tracks by.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq), ww_repr = u4)]
+pub enum Sought<'i> {
+    /// What is selected now in the view the person and the agents share: "this one here".
+    Selected,
+    /// Where a link of this session leads: 12 for `sw:12`.
+    Link(u32),
+    /// The tracks whose name, device role and stream path together hold every word of this text, in any case: "pw0
+    /// current".
+    Named(MaxLen<&'i str, NAME_MAX>),
+}
+
+/// What was found. Nothing selected and no such name are no error: all of it is empty.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct Found<'i> {
+    /// The tracks, those of the items among them, at most [FOUND_TRACKS_MAX]. A lane recorded more than once has a track
+    /// per run.
+    pub tracks: MaxLen<RefVec<'i, TrackInfo<'i>>, FOUND_TRACKS_MAX>,
+    /// The time meant, that of the items where only they are; `None` where no time is. A read of this range holds the
+    /// items found. A point in time starts and ends at once: read it with `value_at`.
+    pub range: Option<TimeRange>,
+    /// The items, by track and time, at most [FOUND_ITEMS_MAX]; none where a stretch of time or whole tracks are meant.
+    pub items: MaxLen<RefVec<'i, ItemPlace>, FOUND_ITEMS_MAX>,
+    /// Something meant is not listed: more tracks or items than fit, or some that are gone or of a compared project,
+    /// which the reads do not reach.
+    pub cut: bool,
 }
 
 /// One item by its place: the `nth` of those that start at `at` on the track. It names the item as long as the tape

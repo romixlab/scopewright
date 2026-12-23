@@ -195,6 +195,36 @@ impl<'r> TrackReader<'r> {
         Ok(late.map(|item| self.placed_late(item, nth)))
     }
 
+    /// The item that `item` names for good; `None` when the track holds none of that name.
+    ///
+    /// # Errors
+    ///
+    /// [StoreError] when the store cannot read the track.
+    pub fn named(&self, item: ItemRef) -> Result<Option<PlacedItem>, StoreError> {
+        let is_of = |names: ItemRef| names.run == item.run && names.track == item.track;
+        if let Some(main) = self.track.main.as_ref().filter(|_| is_of(self.track.names)) {
+            let position = main.position(item.ordinal);
+            let found = position.map(|position| main.get(position)).transpose()?.flatten();
+            if let Some((position, found)) = position.zip(found) {
+                let nth = position.saturating_sub(main.lower_bound(found.start)?);
+                return Ok(main.is_final(&found).then(|| self.placed(found, nth)));
+            }
+        }
+        if !is_of(self.track.late_names) || item.ordinal >= self.track.late_final {
+            return Ok(None);
+        }
+        let late = &self.track.late;
+        let Some((at, found)) = late.iter().enumerate().find(|(_, late)| late.ordinal == item.ordinal) else {
+            return Ok(None);
+        };
+        // those of its start that did not come late are before it
+        let start = self.session(found.start);
+        let same = self.ordinals(&(start..Tick(start.0.saturating_add(1))))?;
+        let before = at.saturating_sub(late.partition_point(|other| other.start < found.start));
+        let nth = same.end.saturating_sub(same.start).saturating_add(before as u64);
+        Ok(Some(self.placed_late(found, nth)))
+    }
+
     /// The last item that starts at `at` or before it.
     ///
     /// # Errors
@@ -388,6 +418,13 @@ mod tests {
         let of_run = lasting(20, 1).expect("a final item has a lasting name");
         assert_eq!((of_run.run, of_run.track, of_run.ordinal), (capture.id(), track, 2));
         assert_eq!(lasting(40, 0), None, "an open item may still move");
+        for item in reader.items(&ALL_TIME).expect("readable").map(|item| item.expect("the item reads")) {
+            if let Some(name) = item.lasting {
+                assert_eq!(reader.named(name).expect("readable"), Some(item), "its name leads back to it");
+            }
+        }
+        let open = ItemRef { ordinal: 4, ..of_run };
+        assert_eq!(reader.named(open).expect("readable"), None, "an open item has no name yet");
 
         let at = |tick| reader.last_at(Tick(tick)).expect("readable").map(|item| item.payload);
         assert_eq!([at(9), at(16), at(25)], [None, Some(b"late".to_vec()), Some(b"late too".to_vec())]);
@@ -415,6 +452,11 @@ mod tests {
             held: Box::new(captures.store().read_relations(id).expect("the run reads")),
         };
         assert_eq!(read(&stored, 0).0, written);
+        let reader = TrackReader::open(&stored, track, Ticks(5), LATE_MAX).expect("readable").expect("the run has it");
+        for item in reader.items(&ALL_TIME).expect("readable").map(|item| item.expect("the item reads")) {
+            let name = item.lasting.expect("every item of a closed run is final");
+            assert_eq!(reader.named(name).expect("readable"), Some(item), "its name leads back to it");
+        }
         let (shifted, last) = read(&stored, 1_000);
         assert_eq!(shifted, written.iter().map(|(at, nth, text)| (at + 1_000, *nth, text.clone())).collect::<Vec<_>>());
         assert_eq!(last, Some((1_020, b"c".to_vec())));

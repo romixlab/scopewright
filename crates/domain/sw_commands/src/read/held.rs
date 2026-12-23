@@ -38,7 +38,7 @@ pub(super) struct Held {
 
 /// One run, as the tapes tell it.
 pub(super) struct HeldRun {
-    id: RunId,
+    pub(super) id: RunId,
     tape: Option<TapeId>,
     /// The name of the file it read, for the run of a file (FILE-4).
     file: Option<String>,
@@ -168,6 +168,18 @@ impl Held {
         }
         found.sort_by_key(|(place, _)| *place);
         Ok(found.into_iter().map(|(_, found)| found).collect())
+    }
+
+    /// The run whose tracks hold the items of `run`: another one for a run of late items.
+    pub(super) fn home(&self, run: RunId) -> RunId {
+        let described = self.store.described(run).ok();
+        let of = described.and_then(|run| {
+            run.notes.iter().find_map(|note| match note {
+                StoreNote::Backfill { of } => Some(*of),
+                _ => None,
+            })
+        });
+        of.unwrap_or(run)
     }
 
     /// The track `track`, with where its items are read from.
