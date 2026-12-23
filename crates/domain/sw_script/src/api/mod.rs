@@ -1,6 +1,7 @@
 //! The command API as a script reaches it: by path, through the gate, as the script's own actor.
 
 mod convert;
+mod units;
 
 use self::convert::{encoded, item, read};
 use crate::host::{Args, Call, Op};

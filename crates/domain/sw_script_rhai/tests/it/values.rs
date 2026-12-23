@@ -311,6 +311,14 @@ fn a_quantity_of_the_wrong_kind_is_refused_before_it_reaches_the_dongle() {
 }
 
 #[test]
+fn a_number_without_its_unit_is_refused_before_it_reaches_the_dongle() {
+    let state = end_at_the_dongle("pw0.plug.vbus_mode = #{ ForceOn: #{ max_voltage: 5 } };");
+    let ScriptRunStateOwned::Failed { error } = state else { panic!("it went on: {state:?}") };
+    let message = error.message.to_string();
+    assert!(message.contains("takes a voltage, this is a number (5): write its unit, `q(\"5 "), "{message}");
+}
+
+#[test]
 fn the_dongle_takes_a_voltage_in_any_prefix() {
     for volts in ["5.5 V", "5500 mV", "5500000 µV"] {
         let state = end_at_the_dongle(&format!(
