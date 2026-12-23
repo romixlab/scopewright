@@ -9,6 +9,7 @@
 mod approvals;
 mod grants;
 mod paths;
+mod places;
 mod policy;
 mod registry;
 mod ruling;
@@ -18,6 +19,7 @@ pub use approvals::{Settled, Waiter};
 #[cfg(not(target_arch = "wasm32"))]
 pub use paths::lies_in;
 pub use paths::{Access, PathRefused, Reach, confine};
+pub use places::Bound;
 pub use policy::{Device, PERSON_ASKED, counted, counted_for, default_policy};
 pub use registry::{ACTORS_KEPT_MAX, CONNECTIONS_PER_ACTOR_MAX, Connection, JoinError, Joining, Tile, actor_id};
 pub use ruling::{Call, Refusal, Rights, Ruling, clipped, head};
@@ -63,11 +65,13 @@ pub struct Actors {
 
 struct State {
     registry: registry::Registry,
-    policy: PolicyOwned,
+    rules: policy::Rules,
     /// The policy changed since [State::take_moved].
     policy_moved: bool,
     grants: grants::Grants,
     approvals: approvals::Approvals,
+    /// The device each role has or had last.
+    places: places::Places,
     /// How far an agent's or a tool's file paths reach.
     reach: Reach,
     /// Hears what moves.
@@ -95,10 +99,11 @@ impl Actors {
     pub fn new(name: &str, settings: Settings, now: SessionTime) -> Result<Self, JoinError> {
         let mut state = State {
             registry: registry::Registry::default(),
-            policy: default_policy(),
+            rules: policy::Rules::new(default_policy(), |_| None),
             policy_moved: false,
             grants: grants::Grants::default(),
             approvals: approvals::Approvals::default(),
+            places: places::Places::default(),
             reach: Reach::default(),
             follower: None,
         };
@@ -234,15 +239,16 @@ impl Actors {
 
     /// The policy in force.
     pub fn policy(&self) -> PolicyOwned {
-        self.lock().policy.clone()
+        self.lock().rules.policy().clone()
     }
 
-    /// Replaces the policy; a person only.
+    /// Replaces the policy; a person only. A rule that names a role is for the device the role has now: when another
+    /// device gets the role, an Allow becomes an Ask, while an Ask or a Refuse holds for both.
     pub fn set_policy(&self, caller: Connection, policy: PolicyOwned) -> Result<(), ActorsError> {
         self.change(|state| {
             person(state, caller)?;
-            state.policy_moved |= state.policy != policy;
-            state.policy = policy;
+            let places = &state.places;
+            state.policy_moved |= state.rules.replace(policy, |role| places.key_of(role).map(str::to_owned));
             Ok(())
         })
     }
@@ -252,14 +258,16 @@ impl Actors {
         self.change(|state| state.grants.list(now))
     }
 
-    /// Grants an actor leave to do what the policy would ask; a person only.
+    /// Grants an actor leave to do what the policy would ask; a person only. A grant that names a role is for the
+    /// device the role has now, and ends when the role gets another.
     pub fn grant(&self, caller: Connection, spec: GrantSpecOwned, now: SessionTime) -> Result<GrantId, ActorsError> {
         self.change(|state| {
             let by = person(state, caller)?;
             if state.registry.get(spec.actor).is_none() {
                 return Err(ActorsError::UnknownActor);
             }
-            state.grants.add(spec, by, now)
+            let key = policy::role_of(&spec.device).and_then(|role| state.places.key_of(role)).map(str::to_owned);
+            state.grants.add((spec, key), by, now)
         })
     }
 
@@ -276,25 +284,26 @@ impl Actors {
         self.change(|state| state.approvals.list(filter.actor, filter.pending, now))
     }
 
-    /// Answers a pending approval; a person only.
+    /// Answers a pending approval; a person only. One that does not show all of its call can only be refused.
     pub fn answer(&self, caller: Connection, approval: ApprovalId, answer: AnswerOwned, now: SessionTime) -> Result<(), ActorsError> {
         self.change(|state| {
             let by = person(&state, caller)?;
             state.approvals.expire_due(now);
             match answer {
                 AnswerOwned::Once => {
+                    state.approvals.approvable(approval)?;
                     let approved = ApprovalStateOwned::Approved { by, grant: None };
                     state.approvals.settle(approval, approved, Settled::Approved { by, grant: None }).map(|_| ())
                 }
                 AnswerOwned::Grant { ends } => {
-                    let taken = state.approvals.peek(approval)?;
+                    let taken = state.approvals.approvable(approval)?;
                     let spec = GrantSpecOwned {
                         actor: taken.actor,
                         device: taken.device,
                         effects: taken.asked,
                         ends,
                     };
-                    let grant = Some(state.grants.add(spec, by, now)?);
+                    let grant = Some(state.grants.add((spec, taken.key), by, now)?);
                     let approved = ApprovalStateOwned::Approved { by, grant };
                     state.approvals.settle(approval, approved, Settled::Approved { by, grant }).map(|_| ())
                 }
@@ -337,6 +346,11 @@ impl Actors {
             state.registry.set_stopped(who, false).ok_or(ActorsError::UnknownActor)
         })
     }
+}
+
+/// `text` as a text of at most `MAX` bytes, `None` for a longer one.
+fn fit<const MAX: usize>(text: &str) -> Option<MaxLen<String, MAX>> {
+    MaxLen::new(text.to_owned()).ok()
 }
 
 /// Unbinds `connection`, and withdraws what [Actors::leave] says.

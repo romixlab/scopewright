@@ -62,6 +62,17 @@ struct Slot {
     cell: Arc<MountCell>,
     /// The hub's key of the device mounted; `None` for an empty slot and for a device not from the hub.
     key: Option<String>,
+    /// A device is mounted.
+    filled: bool,
+}
+
+impl Slot {
+    /// Takes its device out.
+    fn empty(&mut self) {
+        self.cell.unmount();
+        self.key = None;
+        self.filled = false;
+    }
 }
 
 /// Which device of the hub each role has, read from the roles at one revision.
@@ -124,6 +135,7 @@ impl State {
             let slot = self.slots.get_mut(at).expect("found at this position");
             slot.cell.mount(backend);
             slot.key = key;
+            slot.filled = true;
             return Ok(index(at));
         }
         if self.slots.len() >= DEVICES_MAX {
@@ -135,7 +147,7 @@ impl State {
         if self.arrivals.try_send(cell.presence_changes()).is_err() {
             crate::marks::not_followed(role);
         }
-        self.slots.push(Slot { role: role.to_owned(), cell, key });
+        self.slots.push(Slot { role: role.to_owned(), cell, key, filled: true });
         let at = index(self.slots.len() - 1);
         let added = KeyEvent::Added { index: at, key: name(role) };
         self.watchers.retain_mut(|watcher| watcher.try_send(Ok(added.clone())).is_ok());
@@ -166,8 +178,7 @@ impl Devices {
         state.opened.remove(key);
         let mut emptied = false;
         for slot in state.slots.iter_mut().filter(|slot| slot.key.as_deref() == Some(key)) {
-            slot.cell.unmount();
-            slot.key = None;
+            slot.empty();
             emptied = true;
         }
         emptied
@@ -190,8 +201,7 @@ impl Devices {
         for slot in &mut state.slots {
             let stays = slot.key.as_ref().is_none_or(|key| seating.roles.get(key) == Some(&slot.role));
             if !stays {
-                slot.cell.unmount();
-                slot.key = None;
+                slot.empty();
                 changed = true;
             }
         }
@@ -212,8 +222,7 @@ impl Devices {
         let Some(slot) = state.slots.iter_mut().find(|slot| slot.role == role) else {
             return false;
         };
-        slot.cell.unmount();
-        slot.key = None;
+        slot.empty();
         true
     }
 
@@ -257,6 +266,14 @@ impl Devices {
     pub(crate) fn role(&self, at: u32) -> Option<String> {
         let state = self.lock();
         usize::try_from(at).ok().and_then(|at| state.slots.get(at)).map(|slot| slot.role.clone())
+    }
+
+    /// The role at `at`, and the hub's key of the device mounted there, `None` in it for one not from the hub; the
+    /// outer `None` while the slot is empty.
+    pub(crate) fn seat_of(&self, at: u32) -> Option<(String, Option<Option<String>>)> {
+        let state = self.lock();
+        let slot = usize::try_from(at).ok().and_then(|at| state.slots.get(at))?;
+        Some((slot.role.clone(), slot.filled.then(|| slot.key.clone())))
     }
 
     /// The index of `role`.

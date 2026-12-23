@@ -23,7 +23,7 @@ std = ["ww_api/std", "ww_si/std", "ww_self/std", "eventfull_core/std"]
 eventfull_core = { workspace = true }
 ww_api = { workspace = true }
 ww_self = { workspace = true }
-ww_si = { workspace = true, features = ["time", "counting"] }
+ww_si = { workspace = true, features = ["time", "counting", "information"] }
 
 [lints]
 workspace = true

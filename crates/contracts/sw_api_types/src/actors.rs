@@ -5,10 +5,11 @@ use ww_api::prelude::*;
 use eventfull_core::{ActorId, ActorKind};
 use ww_self::Effects;
 
-use crate::ids::Role;
+use crate::ids::{DeviceKey, Role, SESSION_NAME_MAX, SessionId};
 #[cfg(feature = "std")]
-use crate::ids::RoleOwned;
+use crate::ids::{DeviceKeyOwned, RoleOwned};
 use crate::time::{SessionTime, TimeRange};
+use ww_si::Bytes;
 
 /// Longest actor name, in bytes.
 pub const ACTOR_NAME_MAX: usize = 128;
@@ -16,8 +17,10 @@ pub const ACTOR_NAME_MAX: usize = 128;
 pub const CLIENT_MAX: usize = 64;
 /// Longest path of a command, in bytes: "devices.pw0.plug.vbus_cycle".
 pub const PATH_MAX: usize = 256;
-/// Longest JSON text of a command's arguments, in bytes.
+/// Longest JSON text of a command's arguments an act keeps, in bytes.
 pub const ARGS_TEXT_MAX: usize = 1024;
+/// Longest JSON text of a command's arguments an approval shows, in bytes: as much as one MCP message carries.
+pub const APPROVAL_ARGS_MAX: usize = 1_048_576;
 /// Longest reason text, in bytes.
 pub const REASON_MAX: usize = 256;
 
@@ -200,6 +203,9 @@ pub struct Grant<'i> {
     pub spec: GrantSpec<'i>,
     /// The person who granted it.
     pub by: ActorId,
+    /// The hub's key of the device a grant for a role covers: the one the role had. Another device under the same role
+    /// is not covered. `None` for a grant that names no role, and for a device not from the hub.
+    pub device: Option<DeviceKey<'i>>,
 }
 
 /// An approval, numbered by the session.
@@ -227,7 +233,7 @@ pub enum ApprovalState<'i> {
     },
     /// Nobody answered in time.
     Expired,
-    /// The asking call went away.
+    /// The asking call went away, its caller moved to another session, or its role got another device.
     Withdrawn,
 }
 
@@ -240,12 +246,21 @@ pub struct Approval<'i> {
     pub actor: ActorId,
     /// The command's path.
     pub path: MaxLen<&'i str, PATH_MAX>,
-    /// The JSON text of the arguments.
-    pub args: MaxLen<&'i str, ARGS_TEXT_MAX>,
+    /// The JSON text of the arguments, at most [APPROVAL_ARGS_MAX]; at most [ARGS_TEXT_MAX] once it is settled.
+    pub args: MaxLen<&'i str, APPROVAL_ARGS_MAX>,
+    /// How much of the arguments `args` does not show. While it is not 0, the call can only be refused.
+    pub args_hidden: Bytes<u32>,
     /// The command's effects.
     pub effects: Effects,
     /// The device's role.
     pub role: Option<Role<'i>>,
+    /// The hub's key of the device the call is for; it runs on that one or not at all. `None` for a command that
+    /// reaches no device, and for a device not from the hub.
+    pub device: Option<DeviceKey<'i>>,
+    /// The session the call is for; it runs there or not at all.
+    pub session: SessionId,
+    /// The name of that session's project when the call asked.
+    pub project: MaxLen<&'i str, SESSION_NAME_MAX>,
     /// When the call asked.
     pub asked: SessionTime,
     /// When it expires unanswered.
