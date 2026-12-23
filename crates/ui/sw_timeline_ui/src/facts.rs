@@ -2,7 +2,7 @@
 //! what its items are, an imported sound what its file said. Any other lane keeps eventfull's own line, a series' rate
 //! and channels or an item's type.
 
-use eventfull_timeline::widget::{HeadFacts, Timeline};
+use eventfull_timeline::widget::{HeadFact, HeadFacts, Timeline};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use sw_api::sw_api_types::eventfull_core::ItemsOwned;
@@ -52,7 +52,12 @@ impl Facts {
         self.results = results.to_vec();
         let mut now = self.known.clone();
         now.extend(results.iter().map(|head| {
-            let facts = HeadFacts { text: head.text.clone(), hover: head.hover.clone() };
+            let facts = HeadFacts {
+                text: head.text.clone(),
+                title: head.title.clone(),
+                rows: rows(head.rows.iter().cloned()),
+                note: head.note.clone(),
+            };
             (LaneTrack::from(head.track), facts)
         }));
         let gone = self.given.keys().filter(|lane| !now.contains_key(lane));
@@ -75,8 +80,12 @@ fn of(store: &Store, describers: &Describers, track: &TrackFacts) -> Option<Head
     match &described.track_by_id(track.id)?.items {
         ItemsOwned::Numbers { .. } => {
             let source = sw_sound::source_of(described.run.as_ref()?)?;
-            let hover = "What the sound file this track was imported from says of itself.".to_owned();
-            Some(HeadFacts { text: sw_sound::facts_text(&source), hover })
+            Some(HeadFacts {
+                text: sw_sound::facts_text(&source),
+                title: "Sound".to_owned(),
+                rows: rows(sw_sound::source_text(&source).file),
+                note: "As the file or the sound card said it.".to_owned(),
+            })
         }
         ItemsOwned::ShrinkWrap(item) | ItemsOwned::WireWeaver { item: Some(item), .. } => {
             let holds = describers.of(item.krate.crate_id.as_str(), item.path.as_str())?.holds()?;
@@ -85,8 +94,13 @@ fn of(store: &Store, describers: &Describers, track: &TrackFacts) -> Option<Head
                 Some((_, bus)) => format!("{} · {bus}", holds.text),
                 None => holds.text.to_owned(),
             };
-            Some(HeadFacts { text, hover: holds.hover.to_owned() })
+            Some(HeadFacts { text, note: holds.hover.to_owned(), ..HeadFacts::default() })
         }
         _ => None,
     }
+}
+
+/// `named`, name and value each, as a card's rows.
+fn rows(named: impl IntoIterator<Item = (String, String)>) -> Vec<HeadFact> {
+    named.into_iter().map(|(name, value)| HeadFact { name, value, unit: String::new() }).collect()
 }

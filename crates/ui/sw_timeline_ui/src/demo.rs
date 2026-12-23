@@ -521,8 +521,10 @@ impl Shown {
         }
         let made = lanes
             .iter()
-            .filter_map(|lane| lane.kind.made().map(|(text, hover)| (lane.track, text, hover.to_owned())));
-        self.made = made.map(|(track, text, hover)| Head { track, text, hover }).collect();
+            .filter_map(|lane| lane.kind.made().map(|(text, note)| (lane.track, text, note.to_owned())));
+        self.made = made
+            .map(|(track, text, note)| Head { track, text, title: String::new(), rows: Vec::new(), note })
+            .collect();
         self.lanes_sized = lanes;
     }
 

@@ -99,11 +99,11 @@ mod tests {
 
     const RUN: RunId = RunId { record: [1; 16], nonce: 1 };
 
-    fn track(id: u32) -> TrackRef {
+    fn track(id: u64) -> TrackRef {
         TrackRef { run: RUN, track: TrackId(id) }
     }
 
-    fn stretch(id: u32, since: i64) -> [Stretch; 1] {
+    fn stretch(id: u64, since: i64) -> [Stretch; 1] {
         [Stretch { track: TrackId(id), since: at(since), open: None }]
     }
 

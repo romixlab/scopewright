@@ -22,8 +22,12 @@ pub struct Head {
     pub track: TrackId,
     /// The settings that set it apart, " · " between them.
     pub text: String,
-    /// What the text is, and every setting of the lane.
-    pub hover: String,
+    /// What the lane is: `Spectrogram`.
+    pub title: String,
+    /// Every setting of the lane, name and value.
+    pub rows: Vec<(String, String)>,
+    /// How the text came about, a sentence.
+    pub note: String,
 }
 
 /// The channel switch of a spectrogram lane's head (TL-284): the channel it reads and those it may read instead.
@@ -61,12 +65,37 @@ pub fn channel_switches(store: &sw_capture::eventfull_store::Store, known: &Know
     switches
 }
 
+/// One setting of a lane.
+#[derive(Clone, PartialEq, Eq)]
+struct Facet {
+    /// What it is: `gap`.
+    name: &'static str,
+    /// What it is set to: `5 ms`.
+    value: String,
+    /// Both in words, for the head: `gap 5 ms`.
+    words: String,
+}
+
+impl Facet {
+    /// The setting `name`, whose words are its name and `value`.
+    fn new(name: &'static str, value: impl Into<String>) -> Self {
+        let value = value.into();
+        Self { name, words: format!("{name} {value}"), value }
+    }
+
+    /// The setting `name` whose `value` says by itself what it is.
+    fn plain(name: &'static str, value: impl Into<String>) -> Self {
+        let value = value.into();
+        Self { name, words: value.clone(), value }
+    }
+}
+
 /// A lane's settings in words.
 struct Said {
     /// The one that matters most, what the lane says alone; empty: nothing.
     brief: String,
     /// All of them, in the kind's order.
-    facets: Vec<String>,
+    facets: Vec<Facet>,
 }
 
 /// A result lane of one kind: its input, its number, its output track, whether it covers a span alone, what it says
@@ -77,7 +106,7 @@ struct Lane {
     output: TrackId,
     spans: bool,
     brief: String,
-    facets: Vec<String>,
+    facets: Vec<Facet>,
 }
 
 /// One part of a result lane: its input, its lane, its output track, its span and its settings in words.
@@ -114,7 +143,7 @@ fn siblings(kind: &str, parts: impl Iterator<Item = Part>) -> Vec<Head> {
         let lanes = by_track.entry(input.track).or_default();
         if !lanes.iter().any(|known| known.lane == lane) {
             let over = span.map_or_else(|| WHOLE.to_owned(), span_words);
-            let facets = core::iter::once(over).chain(facets).collect();
+            let facets = core::iter::once(Facet::plain("reads", over)).chain(facets).collect();
             lanes.push(Lane { input, lane, output, spans: span.is_some(), brief, facets });
         }
     }
@@ -136,33 +165,35 @@ fn siblings(kind: &str, parts: impl Iterator<Item = Part>) -> Vec<Head> {
 
 /// The head of `lane` of `kind`, the only one of its track, over every run whole; none where it has nothing to say.
 fn alone(kind: &str, lane: &Lane) -> Option<Head> {
-    let hover = format!("The settings of this {kind}: {}", lane.facets.join(", "));
-    (!lane.brief.is_empty()).then(|| Head { track: lane.output, text: lane.brief.clone(), hover })
+    (!lane.brief.is_empty()).then(|| told(kind, lane, lane.brief.clone(), String::new()))
 }
 
 /// The head of `lane` of `kind`, alone on its track or not, naming its settings at `differing`.
 fn head(kind: &str, (lane, alone): (&Lane, bool), differing: &[usize]) -> Head {
-    let named: Vec<&str> = differing.iter().filter_map(|at| lane.facets.get(*at)).map(String::as_str).collect();
-    let all = lane.facets.join(", ");
+    let named: Vec<&str> = differing.iter().filter_map(|at| lane.facets.get(*at)).map(|f| f.words.as_str()).collect();
     let number = lane.lane.0.saturating_add(1);
-    let (text, hover) = if alone {
-        let over = lane.facets.first().map_or(WHOLE, String::as_str);
-        let hover = format!("This {kind} reads and shows {over} of the session alone (result lane {number}). Its settings: {all}");
-        (named.join(" · "), hover)
+    let (text, note) = if alone {
+        let over = lane.facets.first().map_or(WHOLE, |f| f.words.as_str());
+        (named.join(" · "), format!("It reads and shows {over} of the session alone."))
     } else if named.is_empty() {
-        let text = format!("#{number}");
-        (
-            text,
-            format!(
-                "Result lane {number} of the {kind} of track {}, with the same settings as the others: {all}",
-                lane.input.track.0
-            ),
-        )
+        (format!("#{number}"), "Another lane of this track has the same settings.".to_owned())
     } else {
-        let hover = format!("What sets this {kind} apart from the others of its track (result lane {number}). Its settings: {all}");
-        (named.join(" · "), hover)
+        (
+            named.join(" · "),
+            format!("The head names what sets this {kind} apart from the others of its track."),
+        )
     };
-    Head { track: lane.output, text, hover }
+    let mut head = told(kind, lane, text, note);
+    head.rows.push(("result lane".to_owned(), number.to_string()));
+    head
+}
+
+/// The head of `lane` of `kind` that says `text`, with all its settings and `note` on its card.
+fn told(kind: &str, lane: &Lane, text: String, note: String) -> Head {
+    let mut letters = kind.chars();
+    let title = letters.next().map_or_else(String::new, |first| first.to_uppercase().chain(letters).collect());
+    let rows = lane.facets.iter().map(|f| (f.name.to_owned(), f.value.clone())).collect();
+    Head { track: lane.output, text, title, rows, note }
 }
 
 /// A spectrogram's settings in words: its FFT size, window, overlap, engine and channel.
@@ -172,15 +203,21 @@ fn spectrogram(settings: sw_session_api::SpectrogramSettings) -> Said {
     let fft = settings.fft.get();
     let eighths = settings.overlap.get().saturating_mul(8) / fft.max(1);
     let overlap = match OVERLAPS.iter().find(|(at, _)| *at == eighths && settings.overlap.get() == fft / 8 * eighths) {
-        Some((_, name)) => format!("overlap {name}"),
-        None => format!("overlap {} points", settings.overlap.get()),
+        Some((_, name)) => (*name).to_string(),
+        None => format!("{} points", settings.overlap.get()),
     };
     let window = WINDOWS.iter().find(|w| w.0 == settings.window).map_or("window ?", |w| w.1);
     let engine = ENGINES.iter().find(|e| e.0 == settings.engine).map_or("engine ?", |e| e.1);
-    let channel = format!("channel {}", settings.channel.saturating_add(1));
+    let channel = settings.channel.saturating_add(1).to_string();
     let brief = format!("FFT {fft}");
     Said {
-        facets: vec![brief.clone(), window.to_owned(), overlap, engine.to_owned(), channel],
+        facets: vec![
+            Facet::new("FFT", fft.to_string()),
+            Facet::plain("window", window),
+            Facet::new("overlap", overlap),
+            Facet::plain("engine", engine),
+            Facet::new("channel", channel),
+        ],
         brief,
     }
 }
@@ -188,9 +225,9 @@ fn spectrogram(settings: sw_session_api::SpectrogramSettings) -> Said {
 /// Bursts' settings in words: the channel, the envelope and background, the criteria, the gap, the longest burst and
 /// the centroid's FFT.
 fn bursts(settings: BurstsSettings) -> Said {
-    let criterion = |name: &str, thresholds: Option<Thresholds>| match thresholds {
-        Some(t) => format!("{name} {}/{}", crate::bursts::db(t.on.get()), crate::bursts::db(t.off.get())),
-        None => format!("no {name}"),
+    let criterion = |name: &'static str, thresholds: Option<Thresholds>| match thresholds {
+        Some(t) => Facet::new(name, format!("{}/{}", crate::bursts::db(t.on.get()), crate::bursts::db(t.off.get()))),
+        None => Facet { name, value: "off".to_owned(), words: format!("no {name}") },
     };
     let brief = match (settings.level, settings.ratio) {
         (Some(level), _) => format!("over {}FS", crate::bursts::db(level.on.get())),
@@ -198,14 +235,14 @@ fn bursts(settings: BurstsSettings) -> Said {
         (None, None) => String::new(),
     };
     let facets = vec![
-        format!("channel {}", settings.channel),
-        format!("envelope {}", crate::bursts::time(settings.short)),
-        format!("background {}", crate::bursts::time(settings.long)),
+        Facet::new("channel", settings.channel.to_string()),
+        Facet::new("envelope", crate::bursts::time(settings.short)),
+        Facet::new("background", crate::bursts::time(settings.long)),
         criterion("level", settings.level),
         criterion("ratio", settings.ratio),
-        format!("gap {}", crate::bursts::time(settings.gap)),
-        format!("longest {}", crate::bursts::time(settings.longest)),
-        format!("centroid FFT {}", settings.fft.get()),
+        Facet::new("gap", crate::bursts::time(settings.gap)),
+        Facet::new("longest", crate::bursts::time(settings.longest)),
+        Facet::new("centroid FFT", settings.fft.get().to_string()),
     ];
     Said { brief, facets }
 }
@@ -216,29 +253,29 @@ fn rate(settings: &RateSettingsOwned) -> Said {
     let window = time_words(settings.window);
     Said {
         brief: format!("per {window}"),
-        facets: vec![format!("window {window}"), format!("step {}", time_words(settings.step)), filter],
+        facets: vec![
+            Facet::new("window", window),
+            Facet::new("step", time_words(settings.step)),
+            Facet::plain("counts", filter),
+        ],
     }
 }
 
 /// A filter's settings in words: what it passes.
 fn filter(settings: &FieldFilterOwned) -> Said {
     let brief = filtered(settings);
-    Said { facets: vec![brief.clone()], brief }
+    Said { facets: vec![Facet::plain("passes", brief.clone())], brief }
 }
 
 /// A heat map's settings in words: its window, its step and its bins.
 fn heat_map(settings: &HeatMapSettingsOwned) -> Said {
     let window = time_words(settings.window);
+    let low_end = if settings.low_end_on_top { "on top" } else { "at the bottom" };
     let facets = vec![
-        format!("window {window}"),
-        format!("step {}", time_words(settings.step)),
-        crate::heat_map::counted(settings),
-        if settings.low_end_on_top {
-            "lowest bin on top"
-        } else {
-            "lowest bin at the bottom"
-        }
-        .to_owned(),
+        Facet::new("window", window.clone()),
+        Facet::new("step", time_words(settings.step)),
+        Facet::plain("counts", crate::heat_map::counted(settings)),
+        Facet::new("lowest bin", low_end),
     ];
     let brief = format!("{} per {window}", settings.field.as_str());
     Said { brief, facets }
@@ -250,7 +287,7 @@ fn operator(settings: &OperatorSettingsOwned) -> Said {
         Operator::Channel(channel) => format!("channel {}", channel.get().saturating_add(1)),
         Operator::Unknown(_) => return Said { brief: String::new(), facets: Vec::new() },
     };
-    Said { facets: vec![brief.clone()], brief }
+    Said { facets: vec![Facet::plain("takes", brief.clone())], brief }
 }
 
 #[cfg(test)]
@@ -283,7 +320,12 @@ mod tests {
         let heads = of(&known);
         let [head] = heads.as_slice() else { panic!("one head: {heads:?}") };
         assert_eq!((head.track, head.text.as_str()), (TrackId(2), "over -70 dBFS"));
-        assert!(head.hover.contains("gap 5 ms"), "every setting on hover: {}", head.hover);
+        assert_eq!(head.title, "Bursts");
+        assert!(
+            head.rows.contains(&("gap".to_owned(), "5 ms".to_owned())),
+            "every setting on the card: {:?}",
+            head.rows
+        );
     }
 
     #[test]

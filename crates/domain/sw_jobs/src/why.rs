@@ -35,7 +35,7 @@ pub fn without_result(known: &Known, jobs: &[JobInfoOwned]) -> Vec<(TrackId, Job
         let why = match &job.state {
             JobStateOwned::Failed { error } => NoResult::Failed(error.as_str().to_owned()),
             JobStateOwned::Cancelled => NoResult::Cancelled,
-            JobStateOwned::Running | JobStateOwned::Done => return None,
+            JobStateOwned::Running | JobStateOwned::Done | JobStateOwned::Unknown(_) => return None,
         };
         Some((output.track, job.id, why))
     });
@@ -61,7 +61,7 @@ mod tests {
         }
     }
 
-    fn result(track: u32, job: u32) -> SpectrogramInfo {
+    fn result(track: u64, job: u32) -> SpectrogramInfo {
         let of = |nonce, track| TrackRef { run: RunId { record: [1; 16], nonce }, track: TrackId(track) };
         SpectrogramInfo {
             input: of(1, 1),
