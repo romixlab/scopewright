@@ -251,7 +251,7 @@ pub trait AnalysesApi {
 
     /// Starts the analysis `settings` names over span `span` of `track` alone, as jobs on a new result lane beside
     /// those the track has (TL-255): a part per run placed on the track that the span covers, each read and shown over
-    /// the span only. [Self::start] on that lane keeps its span. Answers the job of `track`'s part, else the first
+    /// the span only. [Self::start] on that lane keeps its span, [Self::set_span] gives it another. Answers the job of `track`'s part, else the first
     /// begun; refused with [SessionError::WrongParams] for a span that covers no run of the track.
     #[effect(edit, job)]
     fn start_span(track: TrackRef, span: TimeRange, settings: AnalysisSettings<'i>) -> Result<JobId, SessionError>;
@@ -279,7 +279,8 @@ pub trait AnalysesApi {
     #[effect(edit)]
     fn keep(track: TrackRef) -> Result<(), SessionError>;
 
-    /// What `track`'s lane offers to analyse: its own settings, Compute again and Remove where it already holds a result, and the
+    /// What `track`'s lane offers to analyse: its own settings, Compute again, the entries of its span (the
+    /// selection is the session view's) and Remove where it already holds a result, and the
     /// Analyse and Operators submenus' entries where it is a series or an events track. The same entries a window's lane
     /// menu offers (AI-1).
     #[effect(read)]
@@ -297,6 +298,14 @@ pub trait AnalysesApi {
     /// analysis of this version computed it.
     #[effect(edit, job)]
     fn recompute(track: TrackId) -> Result<JobId, SessionError>;
+
+    /// Lets the result lane of derived track `track` cover `span` alone from now on, or its whole track with none
+    /// (TL-361), computed anew as jobs with the settings it has. The lane keeps its track and its place, and shows what
+    /// it held until the new result does; to undo it, give the span it had. Answers the job of its first part. Refused
+    /// with the reason when it covers that already, the span covers no run of the track, or no analysis of this version
+    /// computed it.
+    #[effect(edit, job)]
+    fn set_span(track: TrackId, span: Option<TimeRange>) -> Result<JobId, SessionError>;
 }
 
 #[cfg(feature = "local")]

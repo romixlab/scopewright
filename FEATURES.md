@@ -104,6 +104,8 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [AI-30 Agent says it is connected](features/ai/AI-30-agent-connected.md): The tile shows whether its agent is connected and to which project; a new conversation greets with the project's name.
 - ✅ [AI-31 Guide for agents](features/ai/AI-31-guide.md): An agent learns the app from a short start text, reads worked calls by topic with `guide`, and describes single commands.
 - ✅ [AI-32 Agent on another PC](features/ai/AI-32-agent-on-another-pc.md): A tile starts an agent on another PC over ssh; it works on the tile's project through the tailnet.
+- ✅ [AI-35 Find what is meant](features/ai/AI-35-find-what-is-meant.md): An agent gets the tracks, time and items that a person selected, a link leads to or a lane's name means.
+- 📋 [AI-36 Questions over the project](features/ai/AI-36-questions-over-the-tape.md): An agent asks the open project eventfull's questions, such as what a result was made from, its layers, storage or statistics.
 
 ## Devices (`DEV`)
 
@@ -174,7 +176,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [TL-4 Recording goes on when a device returns](features/tl/TL-4-recording-goes-on-when.md): A stream that ends while it is recorded is opened again once its device is back, with a gap on its track.
 - ✅ [TL-5 Record button](features/tl/TL-5-record-button.md): Start and stop a recording from the window, its sources picked from the Sources tree.
 - 📋 [TL-6 Device lanes show decoded values](features/tl/TL-6-device-lanes-show-decoded.md): A lane shows its items as text or hex until eventfull's timeline takes a decoder that a device's own API description built.
-- 📋 [TL-7 Reads of a closed tape](features/tl/TL-7-reads-of-a-closed.md): A tape's run closes at a save or an open, and its device tracks then leave `capture.tracks`, the lanes and the reads.
+- ✅ [TL-7 Reads of saved and opened projects](features/tl/TL-7-reads-of-a-closed.md): The reads of `capture` answer for every track of the open project, recorded now, saved or opened again, analyses' results too.
 - 🐛 [TL-8 Hub recording test times out under load](features/tl/TL-8-hub-recording-test-times.md): `ww_hub.rs`'s stamped-item test failed once with `a tape: DeadlineExceeded(Timeout)` while four crates' tests ran at once.
 - ✅ [TL-9 Batched streams recorded](features/tl/TL-9-batched-streams-recorded.md): Batched streams are recorded entry by entry, on wire_weaver's by-path reading of batches.
 - ✅ [TL-10 Spectrogram lane](features/tl/TL-10-spectrogram-lane.md): Spectrogram lane of any series of numbers, from eventfull's spectrogram producer, as a heat-map lane under it.
@@ -246,6 +248,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [TL-320 Lane heads say what the lane holds](features/tl/TL-320-lane-facts.md): Each lane's head says in a few words what the lane holds or how it was made, and explains it on hover.
 - ✅ [TL-330 A stale result is computed again](features/tl/TL-330-a-stale-result-is-computed-again.md): The card and the menu of a stale result's lane compute it again, with the settings it has and its stale inputs first.
 - ✅ [TL-356 Play and jump by recordings](features/tl/TL-356-play-and-jump-by-recordings.md): Play stops at a recording's end, a second play goes on, and two buttons jump between the starts and ends of recordings.
+- ✅ [TL-361 Another span for a result](features/tl/TL-361-another-span-for-a-result.md): A result over a span says so, and its lane takes the whole track or the selection instead.
 
 ## Decoding (`DEC`)
 

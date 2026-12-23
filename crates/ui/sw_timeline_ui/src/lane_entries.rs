@@ -27,6 +27,7 @@ const PRESETS: &str = "Presets";
 pub(crate) fn plain(offer: Offer) -> LaneAction {
     LaneAction {
         recompute: sw_jobs::recompute::is_entry(&offer.id),
+        on_empty: sw_jobs::respan::Entry::of(&offer.id).is_some(),
         id: offer.id,
         label: offer.label,
         hover: offer.hover,
@@ -118,7 +119,7 @@ fn picture(id: &str) -> Option<LanePicture> {
         "window.hann" => Some(LanePicture::WINDOW_HANN),
         "window.blackman-harris" => Some(LanePicture::WINDOW_BLACKMAN_HARRIS),
         "remove" => Some(LanePicture::TRASH),
-        "compute" | "recompute" => Some(LanePicture::PLAY),
+        "compute" | "recompute" | "span.whole" | "span.selection" => Some(LanePicture::PLAY),
         _ => None,
     }
 }

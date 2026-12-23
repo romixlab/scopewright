@@ -108,9 +108,12 @@ pub fn start<H: Host>(
     (input, lane, span): (TrackRef, Option<ResultLane>, Option<TimeRange>),
     settings: OperatorSettingsOwned,
 ) -> Reply<JobId> {
-    analysis::lane::start(&KIND, session, (input, (lane, span), settings), |session, input, on| {
-        parts(session, input, vec![on]).map(|begun| begun.job)
-    })
+    analysis::lane::start(&KIND, session, (input, (lane, span), settings), part)
+}
+
+/// Runs the operator of `on` over `input`'s run alone, a part of its lane, in place of one computed before.
+pub(crate) fn part<H: Host>(session: (&Arc<H>, ActorId), input: TrackRef, on: On<OperatorSettingsOwned>) -> Reply<JobId> {
+    parts(session, input, vec![on]).map(|begun| begun.job)
 }
 
 /// Splits series track `input` into a track per channel, an operator lane each, over every run placed on it, a job per

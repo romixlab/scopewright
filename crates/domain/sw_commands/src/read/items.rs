@@ -1,6 +1,6 @@
 //! The items of a track: a page of them, one in full, the one in effect at a time.
 
-use super::{Opened, Reply, name, page_limit, tick, ticks, time, unknown, unread};
+use super::{Opened, Reply, find, name, page_limit, tick, ticks, time, unknown, unread};
 use crate::calls::invalid;
 use crate::state::Session;
 use core::cmp::Ordering;
@@ -37,7 +37,8 @@ pub(crate) fn page(session: &Session, query: &ItemQueryOwned) -> Reply<ItemPageO
     if query.filter.field.as_ref().is_some_and(|test| matches!(test.op, FieldOp::Unknown(_))) {
         return Err(invalid(0, "a comparison of a later version"));
     }
-    let opened = Opened::new(session, query.track)?;
+    let placed = find(session, query.track)?;
+    let opened = Opened::new(&placed)?;
     let range = ticks(query.range);
     let page = Page::new(limit, query.after);
     if passes_all(&query.filter) {
@@ -49,10 +50,11 @@ pub(crate) fn page(session: &Session, query: &ItemQueryOwned) -> Reply<ItemPageO
 
 /// The item at `place` in full.
 pub(crate) fn item(session: &Session, place: ItemPlace) -> Reply<ItemDetailOwned> {
-    let opened = Opened::new(session, place.track)?;
+    let placed = find(session, place.track)?;
+    let opened = Opened::new(&placed)?;
     let found = opened.reader.item(tick(place.at), place.nth.get()).map_err(|e| unread(&e))?;
     let found = found.ok_or_else(|| unknown(LookupError::UnknownItem))?;
-    let (view, _) = opened.view(&found, &opened.decoder.decode(&found.payload, found.flags), Detail::Fields);
+    let (view, _) = opened.view(&found, &opened.decoder.decode(&found), Detail::Fields);
     let size = u32::try_from(found.payload.len()).unwrap_or(u32::MAX);
     let mut payload = found.payload;
     payload.truncate(ITEM_DETAIL_MAX);
@@ -62,9 +64,10 @@ pub(crate) fn item(session: &Session, place: ItemPlace) -> Reply<ItemDetailOwned
 
 /// The item of `track` in effect at `at`.
 pub(crate) fn value_at(session: &Session, track: TrackRef, at: SessionTime) -> Reply<Option<ItemViewOwned>> {
-    let opened = Opened::new(session, track)?;
+    let placed = find(session, track)?;
+    let opened = Opened::new(&placed)?;
     let found = opened.reader.last_at(tick(at)).map_err(|e| unread(&e))?;
-    Ok(found.map(|item| opened.view(&item, &opened.decoder.decode(&item.payload, item.flags), Detail::Fields).0))
+    Ok(found.map(|item| opened.view(&item, &opened.decoder.decode(&item), Detail::Fields).0))
 }
 
 /// The items of a page so far.
@@ -122,14 +125,14 @@ impl Page {
     }
 }
 
-impl Opened {
+impl Opened<'_> {
     /// The page of the items of `range`, read from its cursor on.
     fn every_item(&self, range: &Range<Tick>, detail: Detail, mut page: Page) -> Result<ItemPageOwned, StoreError> {
         let from = page.after.map_or(range.start, |(at, _)| at.max(range.start));
         for item in self.reader.items(&(from..range.end))? {
             let item = item?;
             if page.reaches(&item) {
-                page.take(|| self.view(&item, &self.decoder.decode(&item.payload, item.flags), detail));
+                page.take(|| self.view(&item, &self.decoder.decode(&item), detail));
             }
             if page.more {
                 break;
@@ -143,7 +146,7 @@ impl Opened {
         let mut passing = 0_u64;
         for item in self.reader.items(range)? {
             let item = item?;
-            let value = self.decoder.decode(&item.payload, item.flags);
+            let value = self.decoder.decode(&item);
             if !passes(&query.filter, &value) {
                 continue;
             }

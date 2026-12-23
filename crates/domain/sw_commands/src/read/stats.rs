@@ -1,6 +1,6 @@
 //! What a track holds over a range: its counts, statistics by its kind, and one measurement.
 
-use super::{Opened, Reply, name, ticks, time, unread};
+use super::{Opened, Reply, find, name, ticks, time, unread};
 use crate::calls::invalid;
 use crate::state::Session;
 use core::cmp::Reverse;
@@ -23,14 +23,16 @@ use ww_si::{AnyQuantityOwned, Count, Nanos, Prefix, SIExprOwned};
 
 /// What `track` holds over `range`, or over all of it.
 pub(crate) fn summary(session: &Session, track: TrackRef, range: Option<TimeRange>) -> Reply<TrackSummaryOwned> {
-    let opened = Opened::new(session, track)?;
+    let placed = find(session, track)?;
+    let opened = Opened::new(&placed)?;
     let range = range.map_or(ALL_TIME, ticks);
     opened.summary(&range).map_err(|e| unread(&e))
 }
 
 /// Measures `track` over `range`.
 pub(crate) fn measure(session: &Session, track: TrackRef, range: TimeRange, measure: Measure) -> Reply<MeasurementOwned> {
-    let opened = Opened::new(session, track)?;
+    let placed = find(session, track)?;
+    let opened = Opened::new(&placed)?;
     let range = ticks(range);
     match measure {
         Measure::Mean => opened.measure_signal(&range, Signal::mean),
@@ -43,7 +45,7 @@ pub(crate) fn measure(session: &Session, track: TrackRef, range: TimeRange, meas
     }
 }
 
-impl Opened {
+impl Opened<'_> {
     /// Measures the numbers of the track with `of`.
     fn measure_signal(&self, range: &Range<Tick>, of: fn(&Signal) -> Option<AnyQuantityOwned>) -> Reply<MeasurementOwned> {
         self.scannable(range)?;
@@ -104,7 +106,7 @@ impl Opened {
         Ok(Nanos::new(length.max(0)))
     }
 
-    fn summary(self, range: &Range<Tick>) -> Result<TrackSummaryOwned, StoreError> {
+    fn summary(&self, range: &Range<Tick>) -> Result<TrackSummaryOwned, StoreError> {
         let items = self.reader.count(range)?;
         let (first, last) = if items == Count::new(0) {
             (None, None)
@@ -114,7 +116,7 @@ impl Opened {
         };
         let stats = if items.get() > SCAN_MAX as u64 { None } else { self.stats(range)? };
         Ok(TrackSummaryOwned {
-            info: self.info,
+            info: self.info.clone(),
             items,
             first: first.map(|item| time(item.start)),
             last: last.map(|item| time(item.start)),
@@ -139,7 +141,7 @@ impl Opened {
         let mut types = BTreeMap::<String, u64>::new();
         for item in self.reader.items(range)? {
             let item = item?;
-            let value = self.decoder.decode(&item.payload, item.flags);
+            let value = self.decoder.decode(&item);
             match types.get_mut(value.type_name()) {
                 Some(items) => *items += 1,
                 None => {
@@ -163,13 +165,13 @@ impl Opened {
             *total = total.saturating_add(span.end.0.saturating_sub(span.start.0).max(0));
         };
         let before = range.start.0.checked_sub(1).map(|at| self.reader.last_at(Tick(at))).transpose()?.flatten();
-        let mut current = before.map(|item| (self.decoder.decode(&item.payload, item.flags).line(), range.start));
+        let mut current = before.map(|item| (self.decoder.decode(&item).line(), range.start));
         for item in self.reader.items(range)? {
             let item = item?;
             if let Some((value, since)) = current.take() {
                 hold(value, since..item.start);
             }
-            current = Some((self.decoder.decode(&item.payload, item.flags).line(), item.start));
+            current = Some((self.decoder.decode(&item).line(), item.start));
         }
         if let Some((value, since)) = current {
             hold(value, since..range.end.min(self.written.end));

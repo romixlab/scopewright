@@ -25,13 +25,18 @@ async fn send(bench: &Bench, addr: &str, kind: I2cTransactionKindOwned) {
     slot.call(&cx, &path, args).await.expect("the device answers");
 }
 
+/// Reads register 1 of the chip at 0x68 on bus 0, then two bytes of an address no chip has.
+pub(crate) async fn two_calls(bench: &Bench) {
+    bench.device.i2cs()[0].add_chip(0x68, &[0x00, 0x71]);
+    let register = MaxLen::new(vec![0x01]).expect("short");
+    send(bench, "0x68", I2cTransactionKindOwned::WriteRead { write: register, len: Bytes::new(1) }).await;
+    send(bench, "0x50", I2cTransactionKindOwned::Read { len: Bytes::new(2) }).await;
+}
+
 #[tokio::test(start_paused = true)]
 async fn each_bus_call_is_a_transaction_on_its_bus_track() {
     let bench = Bench::new();
-    bench.device.i2cs()[0].add_chip(0x68, &[0x00, 0x71]);
-    let register = MaxLen::new(vec![0x01]).expect("short");
-    send(&bench, "0x68", I2cTransactionKindOwned::WriteRead { write: register, len: Bytes::new(1) }).await;
-    send(&bench, "0x50", I2cTransactionKindOwned::Read { len: Bytes::new(2) }).await;
+    two_calls(&bench).await;
 
     let source = SourceRefOwned {
         role: RoleOwned(MaxLen::new("pw0".to_owned()).expect("short")),

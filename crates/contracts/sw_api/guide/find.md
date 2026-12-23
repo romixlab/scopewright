@@ -1,12 +1,20 @@
 # Find something in a recording
 
-A word in capitals stands for a value of an earlier answer. Only tracks this session recorded can be read; those of an
-opened project, the demo, a decoder or an analysis answer `UnknownTape` or `UnknownTrack`.
+A word in capitals stands for a value of an earlier answer. Every track of the project can be read: recorded now, saved,
+opened again, of a file, a decoder or an analysis.
 
-1. The tracks, with their source, name and kind. `next` is null on the last page, else give it as `after`.
+1. The tracks, with their source, name and kind. `next` is null on the last page, else give it as `after`. A lane
+   recorded more than once has a track per run.
 
 ```json
 {"tool":"query","arguments":{"path":"capture.tracks","args":{"filter":{},"limit":100}}}
+```
+
+   What the person selected, a lane by words of its name, device and path, or a link such as `{"Link":12}`, answer with
+   `tracks`, `range` and `items`, empty when there is nothing:
+
+```json
+{"tool":"batch","arguments":{"calls":[{"path":"capture.find","args":{"sought":"Selected"}},{"path":"capture.find","args":{"sought":{"Named":"pw0 current"}}}]}}
 ```
 
 2. What one holds: how many items, the first and last time; by type for events, `min`, `max` and `mean` for a series.
