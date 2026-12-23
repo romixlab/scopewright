@@ -3209,6 +3209,360 @@
         ]
       }
     },
+    "session.exports.formats": {
+      "description": "The formats files are written in, with the settings each uses.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/ExportFormat"
+                },
+                "maxItems": 32
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.exports.offers": {
+      "description": "What of `track` can be exported to which format, with the reason where it cannot.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/$defs/TrackId"
+          }
+        },
+        "required": [
+          "track"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/ExportOffer"
+                },
+                "maxItems": 256
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.exports.defaults": {
+      "description": "The settings an export takes where a call gives none: the program's and the project's own.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/ExportDefaults"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.exports.set_project_settings": {
+      "description": "Keeps `settings` as the project's own, for every export of it from now on; one at `None` is the program's again. Refused where one that goes with the program's cannot be written, as a comma for both signs.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "settings": {
+            "$ref": "#/$defs/ExportSettings"
+          }
+        },
+        "required": [
+          "settings"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.exports.preview": {
+      "description": "`what` as `start` would write it: its first rows, what it says of itself, and what `format` does not hold exactly.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "what": {
+            "$ref": "#/$defs/ExportWhat"
+          },
+          "format": {
+            "type": "string",
+            "maxLength": 32,
+            "description": "At most 32 bytes of UTF-8."
+          },
+          "settings": {
+            "$ref": "#/$defs/ExportSettings"
+          }
+        },
+        "required": [
+          "what",
+          "format",
+          "settings"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/ExportPreview"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.exports.text": {
+      "description": "`what` as text for the clipboard: tab-separated values, which a spreadsheet pastes as cells, at most [EXPORT_TEXT_MAX] bytes. It names its columns and leaves out where the data comes from.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "what": {
+            "$ref": "#/$defs/ExportWhat"
+          },
+          "settings": {
+            "$ref": "#/$defs/ExportSettings"
+          }
+        },
+        "required": [
+          "what",
+          "settings"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "string",
+                "maxLength": 4194304,
+                "description": "At most 4194304 bytes of UTF-8."
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.exports.start": {
+      "description": "Writes `what` to the file at `path` as `format`, as a job. The file appears whole at the end: a job cancelled or failed leaves none. A relative path is in the projects folder, one without an extension takes the format's. A file already there is refused with [SessionError::Exists] unless `replace` says to write over it. Unavailable without a disk.",
+      "effects": [
+        "persist",
+        "job"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "what": {
+            "$ref": "#/$defs/ExportWhat"
+          },
+          "format": {
+            "type": "string",
+            "maxLength": 32,
+            "description": "At most 32 bytes of UTF-8."
+          },
+          "settings": {
+            "$ref": "#/$defs/ExportSettings"
+          },
+          "path": {
+            "$ref": "#/$defs/FilePath"
+          },
+          "replace": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "what",
+          "format",
+          "settings",
+          "path",
+          "replace"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/JobId"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "capture.record": {
       "description": "Starts recording: a new run on the gathering tape, or on a tape of its own. While a run records, the sources join it, each on a track of its own; those it records already are left as they are.",
       "effects": [
@@ -9084,6 +9438,730 @@
       "description": "One entry, on a run's facts track or on the project track.",
       "title": "EntryRef"
     },
+    "ExportColumn": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Its name as the file has it, with its unit where the settings put that there. At most 128 bytes of UTF-8."
+        },
+        "unit": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Its unit; empty for none. At most 32 bytes of UTF-8."
+        },
+        "about": {
+          "type": "string",
+          "maxLength": 320,
+          "description": "What it holds. At most 320 bytes of UTF-8."
+        }
+      },
+      "required": [
+        "name",
+        "unit",
+        "about"
+      ],
+      "additionalProperties": false,
+      "description": "A column of a preview.",
+      "title": "ExportColumn"
+    },
+    "ExportDecimal": {
+      "oneOf": [
+        {
+          "const": "Point",
+          "description": "1.5"
+        },
+        {
+          "const": "Comma",
+          "description": "1,5"
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "The sign before a number's decimals.",
+      "title": "ExportDecimal"
+    },
+    "ExportDefaults": {
+      "type": "object",
+      "properties": {
+        "program": {
+          "$ref": "#/$defs/ExportSettings",
+          "description": "The program's, from the app's settings."
+        },
+        "project": {
+          "$ref": "#/$defs/ExportSettings",
+          "description": "The project's own; `None` in each it leaves to the program."
+        }
+      },
+      "required": [
+        "program",
+        "project"
+      ],
+      "additionalProperties": false,
+      "description": "The settings below those a call gives: each of `program` is set, and one of `project` goes before it.",
+      "title": "ExportDefaults"
+    },
+    "ExportDigits": {
+      "oneOf": [
+        {
+          "const": "All",
+          "description": "As many as the value has: it reads back the same."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Fixed": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255
+            }
+          },
+          "required": [
+            "Fixed"
+          ],
+          "additionalProperties": false,
+          "description": "So many, rounded."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Decimals of a number that is not whole.",
+      "title": "ExportDigits"
+    },
+    "ExportFact": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "What it is. At most 128 bytes of UTF-8."
+        },
+        "value": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "Its value. At most 256 bytes of UTF-8."
+        },
+        "unit": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "Its unit; empty for none. At most 32 bytes of UTF-8."
+        }
+      },
+      "required": [
+        "name",
+        "value",
+        "unit"
+      ],
+      "additionalProperties": false,
+      "description": "Something the file says of where its data comes from.",
+      "title": "ExportFact"
+    },
+    "ExportFormat": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "What the commands call it: \"csv\". At most 32 bytes of UTF-8."
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "What a person calls it: \"CSV\". At most 128 bytes of UTF-8."
+        },
+        "about": {
+          "type": "string",
+          "maxLength": 320,
+          "description": "What it is good for. At most 320 bytes of UTF-8."
+        },
+        "extension": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "The extension of its files, without the dot. At most 32 bytes of UTF-8."
+        },
+        "uses": {
+          "$ref": "#/$defs/ExportUses",
+          "description": "The settings it uses."
+        }
+      },
+      "required": [
+        "id",
+        "label",
+        "about",
+        "extension",
+        "uses"
+      ],
+      "additionalProperties": false,
+      "description": "A format files are written in.",
+      "title": "ExportFormat"
+    },
+    "ExportKind": {
+      "oneOf": [
+        {
+          "const": "Spectrum",
+          "description": "The spectrum of a span of a series: a row per frequency, a column per channel."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What of a track is exported, without its parameters.",
+      "title": "ExportKind"
+    },
+    "ExportLineEnd": {
+      "oneOf": [
+        {
+          "const": "Lf",
+          "description": "Line feed: Linux, macOS and most programs."
+        },
+        {
+          "const": "CrLf",
+          "description": "Carriage return and line feed: Windows."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "How a line of a text file ends.",
+      "title": "ExportLineEnd"
+    },
+    "ExportOffer": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/ExportKind",
+          "description": "What of the track."
+        },
+        "format": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "The id of the format. At most 32 bytes of UTF-8."
+        },
+        "off": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 320,
+              "description": "At most 320 bytes of UTF-8."
+            }
+          ],
+          "description": "Why it cannot be exported; `None`: it can."
+        }
+      },
+      "required": [
+        "kind",
+        "format"
+      ],
+      "additionalProperties": false,
+      "description": "One thing of a track in one format, and why not where it cannot be written.",
+      "title": "ExportOffer"
+    },
+    "ExportPreview": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Its title, a free name for its file too. At most 128 bytes of UTF-8."
+        },
+        "columns_total": {
+          "type": "string",
+          "description": "How many columns it has. A quantity of Entry, written as text with its unit: `5 entry`, in whole entry (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as entry.",
+          "x-quantity": "fixed",
+          "x-unit": "entry",
+          "x-storage": "u32"
+        },
+        "rows_total": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "description": "A quantity of Entry, written as text with its unit: `5 entry`, in whole entry (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as entry.",
+              "x-quantity": "fixed",
+              "x-unit": "entry",
+              "x-storage": "u64"
+            }
+          ],
+          "description": "How many rows it has; `None` where that is known only once it is written."
+        },
+        "columns": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ExportColumn"
+          },
+          "maxItems": 16,
+          "description": "Its first columns."
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ExportRow"
+          },
+          "maxItems": 12,
+          "description": "Its first rows."
+        },
+        "facts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ExportFact"
+          },
+          "maxItems": 64,
+          "description": "What it says of where its data comes from; empty where the settings leave that out."
+        },
+        "losses": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 320,
+            "description": "At most 320 bytes of UTF-8."
+          },
+          "maxItems": 32,
+          "description": "What the format does not hold exactly with these settings, a sentence each; empty: the file reads back the same."
+        }
+      },
+      "required": [
+        "title",
+        "columns_total",
+        "columns",
+        "rows",
+        "facts",
+        "losses"
+      ],
+      "additionalProperties": false,
+      "description": "An export before it is written.",
+      "title": "ExportPreview"
+    },
+    "ExportRefused": {
+      "oneOf": [
+        {
+          "const": "UnknownFormat",
+          "description": "No such format: `session.exports.formats` lists them."
+        },
+        {
+          "const": "UnknownKind",
+          "description": "This version does not know what is to be exported."
+        },
+        {
+          "const": "SameMark",
+          "description": "The separator and the decimal sign are the same."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Decimals": {
+              "type": "object",
+              "properties": {
+                "max": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255,
+                  "description": "The most."
+                }
+              },
+              "required": [
+                "max"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Decimals"
+          ],
+          "additionalProperties": false,
+          "description": "A number is written with at most {max} decimals."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Fft": {
+              "type": "object",
+              "properties": {
+                "min": {
+                  "type": "string",
+                  "description": "The fewest. A quantity of Sample, written as text with its unit: `5 sample`, in whole sample (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as sample.",
+                  "x-quantity": "fixed",
+                  "x-unit": "sample",
+                  "x-storage": "u32"
+                },
+                "max": {
+                  "type": "string",
+                  "description": "The most. A quantity of Sample, written as text with its unit: `5 sample`, in whole sample (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as sample.",
+                  "x-quantity": "fixed",
+                  "x-unit": "sample",
+                  "x-storage": "u32"
+                }
+              },
+              "required": [
+                "min",
+                "max"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Fft"
+          ],
+          "additionalProperties": false,
+          "description": "An FFT has a power of two of points, from {min} to {max}."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "TooShort": {
+              "type": "object",
+              "properties": {
+                "min": {
+                  "type": "string",
+                  "description": "The fewest samples. A quantity of Sample, written as text with its unit: `5 sample`, in whole sample (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as sample.",
+                  "x-quantity": "fixed",
+                  "x-unit": "sample",
+                  "x-storage": "u32"
+                }
+              },
+              "required": [
+                "min"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "TooShort"
+          ],
+          "additionalProperties": false,
+          "description": "The span holds too little of the series for a spectrum: {min} samples in a row at least."
+        },
+        {
+          "const": "MixedRates",
+          "description": "The runs in the span have different sample rates, or one real samples and another complex: take a span of one."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "NoChannel": {
+              "type": "object",
+              "properties": {
+                "channel": {
+                  "type": "string",
+                  "description": "The channel asked for, counted from 0. A position in a table, counted from 0, written as text with its unit: `1 channel` (from 0 to 65535). a plain number is taken in its unit",
+                  "x-quantity": "count",
+                  "x-unit": "channel"
+                }
+              },
+              "required": [
+                "channel"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "NoChannel"
+          ],
+          "additionalProperties": false,
+          "description": "The series has no channel {channel}."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "TextTooLong": {
+              "type": "object",
+              "properties": {
+                "max": {
+                  "type": "string",
+                  "description": "The most. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+                  "x-quantity": "fixed",
+                  "x-unit": "B",
+                  "x-storage": "u32"
+                }
+              },
+              "required": [
+                "max"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "TextTooLong"
+          ],
+          "additionalProperties": false,
+          "description": "The text takes more than {max}: export it to a file."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Why an export was refused.",
+      "title": "ExportRefused"
+    },
+    "ExportRow": {
+      "type": "object",
+      "properties": {
+        "cells": {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "maxLength": 256,
+                "description": "At most 256 bytes of UTF-8."
+              }
+            ]
+          },
+          "maxItems": 16,
+          "description": "The cells, in the columns' order."
+        }
+      },
+      "required": [
+        "cells"
+      ],
+      "additionalProperties": false,
+      "description": "A row of a preview: a cell per column shown, `None` for an empty one.",
+      "title": "ExportRow"
+    },
+    "ExportSeparator": {
+      "oneOf": [
+        {
+          "const": "Comma",
+          "description": "A comma."
+        },
+        {
+          "const": "Semicolon",
+          "description": "A semicolon, which spreadsheets of countries with a decimal comma read."
+        },
+        {
+          "const": "Tab",
+          "description": "A tab."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What stands between two values of a text table.",
+      "title": "ExportSeparator"
+    },
+    "ExportSettings": {
+      "type": "object",
+      "properties": {
+        "separator": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/ExportSeparator"
+            }
+          ],
+          "description": "What stands between two values."
+        },
+        "decimal": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/ExportDecimal"
+            }
+          ],
+          "description": "The sign before a number's decimals."
+        },
+        "line_end": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/ExportLineEnd"
+            }
+          ],
+          "description": "How a line ends."
+        },
+        "units": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/ExportUnits"
+            }
+          ],
+          "description": "Where a column's unit is written."
+        },
+        "time": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/ExportTime"
+            }
+          ],
+          "description": "How a time is written."
+        },
+        "digits": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/ExportDigits"
+            }
+          ],
+          "description": "Decimals of a number."
+        },
+        "provenance": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "boolean"
+            }
+          ],
+          "description": "Whether the file says where its data comes from: project, track, parameters, version of the app."
+        }
+      },
+      "required": [],
+      "additionalProperties": false,
+      "description": "How a project's data is exported; `None`: as the program's settings say.",
+      "title": "ExportSettings"
+    },
+    "ExportTime": {
+      "oneOf": [
+        {
+          "const": "Relative",
+          "description": "Seconds from the start of what is exported."
+        },
+        {
+          "const": "Absolute",
+          "description": "Date and time in UTC."
+        },
+        {
+          "const": "Ticks",
+          "description": "Ticks of the clock, as recorded."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "How a time is written.",
+      "title": "ExportTime"
+    },
+    "ExportUnits": {
+      "oneOf": [
+        {
+          "const": "Header",
+          "description": "With the name, in brackets: \"Frequency (Hz)\"."
+        },
+        {
+          "const": "Row",
+          "description": "In a row of its own under the names."
+        },
+        {
+          "const": "None",
+          "description": "Nowhere."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Where a column's unit is written.",
+      "title": "ExportUnits"
+    },
+    "ExportUses": {
+      "type": "object",
+      "properties": {
+        "separator": {
+          "type": "boolean",
+          "description": "`separator`."
+        },
+        "decimal": {
+          "type": "boolean",
+          "description": "`decimal`."
+        },
+        "line_end": {
+          "type": "boolean",
+          "description": "`line_end`."
+        },
+        "units": {
+          "type": "boolean",
+          "description": "`units`."
+        },
+        "time": {
+          "type": "boolean",
+          "description": "`time`."
+        },
+        "digits": {
+          "type": "boolean",
+          "description": "`digits`."
+        },
+        "provenance": {
+          "type": "boolean",
+          "description": "`provenance`."
+        }
+      },
+      "required": [
+        "separator",
+        "decimal",
+        "line_end",
+        "units",
+        "time",
+        "digits",
+        "provenance"
+      ],
+      "additionalProperties": false,
+      "description": "Which of the settings of an export a format uses; the others change nothing in its files.",
+      "title": "ExportUses"
+    },
+    "ExportWhat": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Spectrum": {
+              "$ref": "#/$defs/SpectrumExport"
+            }
+          },
+          "required": [
+            "Spectrum"
+          ],
+          "additionalProperties": false,
+          "description": "The spectrum of a span of a series."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What is exported.",
+      "title": "ExportWhat"
+    },
     "Face": {
       "oneOf": [
         {
@@ -12678,6 +13756,29 @@
           "description": "Every channel of the source is off: a recording needs one."
         },
         {
+          "type": "object",
+          "properties": {
+            "Export": {
+              "type": "object",
+              "properties": {
+                "why": {
+                  "$ref": "#/$defs/ExportRefused",
+                  "description": "Why the export was refused."
+                }
+              },
+              "required": [
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Export"
+          ],
+          "additionalProperties": false,
+          "description": "{why}"
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
@@ -13086,6 +14187,57 @@
       ],
       "description": "What computes a spectrogram's time steps.",
       "title": "SpectrumEngine"
+    },
+    "SpectrumExport": {
+      "type": "object",
+      "properties": {
+        "track": {
+          "$ref": "#/$defs/TrackRef",
+          "description": "The series."
+        },
+        "span": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/TimeRange"
+            }
+          ],
+          "description": "The span averaged over; `None`: all of the series."
+        },
+        "fft": {
+          "type": "string",
+          "description": "Points of the FFT, a power of two from [FFT_MIN](crate::FFT_MIN) to [FFT_MAX](crate::FFT_MAX); a shorter span takes fewer. A quantity of Sample, written as text with its unit: `5 sample`, in whole sample (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as sample.",
+          "x-quantity": "fixed",
+          "x-unit": "sample",
+          "x-storage": "u32"
+        },
+        "window": {
+          "$ref": "#/$defs/SpectrumWindow",
+          "description": "The window each frame is weighed by."
+        },
+        "channels": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "description": "A position in a table, counted from 0, written as text with its unit: `1 channel` (from 0 to 65535). a plain number is taken in its unit",
+            "x-quantity": "count",
+            "x-unit": "channel"
+          },
+          "maxItems": 8,
+          "description": "The channels written, counted from 0; empty: every one."
+        }
+      },
+      "required": [
+        "track",
+        "fft",
+        "window",
+        "channels"
+      ],
+      "additionalProperties": false,
+      "description": "The spectrum of a span of a series track, as the Spectrum view shows it.",
+      "title": "SpectrumExport"
     },
     "SpectrumWindow": {
       "oneOf": [

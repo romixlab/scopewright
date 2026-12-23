@@ -47,6 +47,7 @@ impl Bench {
         let mut file = SoundFile::open_path(&path).expect("the clip opens");
         let track = sw_sound::write(&mut capture, &mut file, "tones.wav", START).expect("the clip on a track").track;
         capture.close().expect("the run closed");
+        captures.show(run).expect("the run on the timeline");
         Self { captures, track: TrackRef { run, track }, dir }
     }
 
@@ -125,7 +126,15 @@ fn a_csv_says_where_it_comes_from_and_names_the_channels() {
     let bench = Bench::new(2);
     let path = bench.dir.path().join("golden.csv");
     export(&mut *bench.open(64, &[]), format("csv").expect("a format"), one_decimal(), &path, &on).expect("written");
-    golden("spectrum.csv", &std::fs::read_to_string(path).expect("text"));
+    let given = std::fs::read_to_string(path).expect("text");
+    golden("spectrum.csv", &given.lines().map(without_noise).collect::<String>());
+}
+
+/// `line` with its end, each level under -150 dBFS as `noise`: what rounding leaves there differs between processors.
+fn without_noise(line: &str) -> String {
+    let noise = |cell: &str| cell.parse::<f64>().is_ok_and(|level| level < -150.0);
+    let cells: Vec<_> = line.split(',').map(|cell| if noise(cell) { "noise" } else { cell }).collect();
+    cells.join(",") + "\n"
 }
 
 #[test]
@@ -147,6 +156,8 @@ fn a_workbook_reads_back_as_the_engine_gave_it_with_its_parameters_on_a_sheet_of
     let number = |cell: &Data| match cell {
         Data::Float(value) => *value,
         Data::Int(value) => *value as f64,
+        // A workbook has no infinity: digital silence is text there, as the losses say.
+        Data::String(text) if text == "-inf" => f64::NEG_INFINITY,
         other => panic!("a number, not {other:?}"),
     };
     let read: Vec<Vec<f64>> = data.rows().skip(1).map(|row| row.iter().map(number).collect()).collect();

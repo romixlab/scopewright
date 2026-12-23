@@ -195,9 +195,9 @@ signal-hook = { version = "0.4", default-features = false, features = ["iterator
 rustix = { version = "1", default-features = false, features = ["std", "process"] }
 # The texts of Codex's settings, given on its command line (AI-26)
 toml = { version = "1", default-features = false, features = ["std", "serde", "display"] }
-# Scratch folders in tests
 # Reads a workbook back in the tests of the exports: another implementation than the writer (FILE-15)
 calamine = { version = "0.36", default-features = false }
+# Scratch folders in tests
 tempfile = { version = "3", default-features = false }
 # a test pair of release keys, as minisign makes them
 minisign = { version = "0.11", default-features = false }
