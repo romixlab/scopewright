@@ -12,6 +12,19 @@ const NONE: u8 = 0;
 const STOPPED: u8 = 1;
 /// It passed its steps.
 const STEPS: u8 = 2;
+/// Its variables hold too much.
+const MEMORY: u8 = 3;
+/// Its values are nested too deep.
+const DEPTH: u8 = 4;
+
+/// A limit of the values of a script.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Over {
+    /// Their size.
+    Memory,
+    /// Their nesting.
+    Depth,
+}
 
 /// What is asked every [STEPS_PER_LOOK] steps whether the script goes on.
 type Look = Box<dyn Fn(Steps) -> Go + Send + Sync>;
@@ -88,11 +101,30 @@ impl Meter {
         self.ended.store(STOPPED, Ordering::Relaxed);
     }
 
+    /// Notes that the script passed a limit of its values; the caller ends it.
+    pub fn over(&self, limit: Over) {
+        let code = match limit {
+            Over::Memory => MEMORY,
+            Over::Depth => DEPTH,
+        };
+        self.ended.store(code, Ordering::Relaxed);
+    }
+
+    /// What ended the script, in words.
+    pub fn why(&self) -> &'static str {
+        match self.ended.load(Ordering::Relaxed) {
+            STOPPED => "stopped",
+            MEMORY => "its variables hold too much together",
+            DEPTH => "its values are nested too deep",
+            _ => "too many steps without a command or a wait",
+        }
+    }
+
     /// What ended the script, when the meter did.
     pub fn ended(&self) -> Option<FaultKind> {
         match self.ended.load(Ordering::Relaxed) {
             STOPPED => Some(FaultKind::Stopped),
-            STEPS => Some(FaultKind::Limit),
+            STEPS | MEMORY | DEPTH => Some(FaultKind::Limit),
             _ => None,
         }
     }
