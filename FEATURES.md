@@ -19,7 +19,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [PLAT-7 Logo](features/plat/PLAT-7-logo.md): The logo is a rising edge caught by the two trigger arrows, in red, black and grey.
 - 🚧 [PLAT-8 Projects, tapes and sessions](features/plat/PLAT-8-projects-tapes-and-sessions.md): A tape is a named group of runs, a project holds tapes, devices, decoders, comments and its last layout.
 - 🚧 [PLAT-9 Layouts](features/plat/PLAT-9-layouts.md): Save and load the whole arrangement by name: windows with size and monitor, tabs, tiles, widget state.
-- 📋 [PLAT-10 Demo session](features/plat/PLAT-10-demo-session.md): A fake Portwright records into a session, so the app can be tried without a device.
+- ✅ [PLAT-10 Demo dongle](features/plat/PLAT-10-demo-session.md): *Try the demo* also connects a pretend Portwright until the demo closes, so every device panel can be tried without hardware.
 - 📋 [PLAT-11 Captures page](features/plat/PLAT-11-captures-page.md): Saved sessions and imported files, to open, compare and export.
 - 📋 [PLAT-12 Library page](features/plat/PLAT-12-library-page.md): Decoders, register maps, DBC files, saved command lists and layout presets.
 - 🚧 [PLAT-15 Own log](features/plat/PLAT-15-own-log.md): The app logs to a logweaver project, `logs/scopewright` under its data folder.

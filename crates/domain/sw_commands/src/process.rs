@@ -14,7 +14,7 @@ use crate::memory::Limits;
 use crate::state::{Common, Counts, Session};
 use crate::{Clock, Tasks};
 use std::sync::atomic::Ordering;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, Weak};
 use sw_actors::{Actors, Connection, Moved};
 use sw_api_types::{ActorKind, SessionId};
 use sw_describe::Describers;
@@ -58,6 +58,8 @@ pub(crate) struct Process {
     pub(crate) devices: Devices,
     /// The WireWeaver hub, once the app gave one.
     pub(crate) hub: Mutex<Option<Arc<dyn HubPort>>>,
+    /// The demo's pretend dongle, held by the demo sessions (PLAT-10).
+    pub(crate) demo: Mutex<Weak<crate::demo_dongle::Stay>>,
     /// The roles, the project's labels of devices, and the devices last found.
     pub(crate) roles: Mutex<Bench>,
     pub(crate) bindings: Mutex<Bindings>,
@@ -101,6 +103,7 @@ impl Process {
             updater: Mutex::default(),
             devices: Devices::default(),
             hub: Mutex::default(),
+            demo: Mutex::default(),
             roles: Mutex::default(),
             bindings: Mutex::new(Bindings::default()),
             lines: Arc::default(),

@@ -96,6 +96,8 @@ vc_complete = { workspace = true }
 vc_ui = { workspace = true }
 # the port to the WireWeaver hub of this PC's user
 sw_devices = { workspace = true }
+# the pretend dongle of the demo (PLAT-10)
+sw_demo_dongle = { workspace = true }
 # The log is a folder of files, and the console prints what libraries report through tracing (PLAT-15)
 exact_units = { workspace = true, features = ["time", "information"] }
 logweaver = { workspace = true }

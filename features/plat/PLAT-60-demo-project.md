@@ -14,7 +14,7 @@ tests:
 related: [PLAT-10]
 ---
 
-The live fake Portwright stays PLAT-10.
+The pretend Portwright that comes with it is PLAT-10.
 
 - Done: `session.demo` makes a session named Demo whose store carries the CAN frames' bundle, writes each scene
   whole on a tape of its own, one after another, then starts the spectrogram, the 8 filter lanes and the heat map as

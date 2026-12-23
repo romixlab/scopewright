@@ -9,6 +9,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 ### Added
 
 - Farm: many dongles as tiles by computer, with cut, cycle and update for all or the picked ones (DEV-35).
+- Try the demo also connects a pretend Portwright with a charging phone, to try every device panel without hardware (PLAT-10).
 
 ## [0.35.0] - 2026-12-23
 

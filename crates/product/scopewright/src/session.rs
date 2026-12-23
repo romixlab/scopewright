@@ -248,7 +248,8 @@ impl Session {
     /// Finds devices through the WireWeaver hub of this user, which need not run yet. A session finds none without.
     /// On Windows the search of the LAN waits for the first `hub.discover`: it is the app's only socket on the network,
     /// and the firewall asks the person about it then, not at start. The sound cards' capture endpoints are listed
-    /// beside the hub's devices (DEV-19), as `with_sound` sets up.
+    /// beside the hub's devices (DEV-19), as `with_sound` sets up, and the demo's pretend dongle while the
+    /// person has the demo open (PLAT-10).
     ///
     /// # Errors
     ///
@@ -257,7 +258,9 @@ impl Session {
     pub fn find_devices(&self) -> std::io::Result<()> {
         use sw_devices::{HubAt, LanStart, WwHub};
         let lan = if cfg!(windows) { LanStart::OnDiscover } else { LanStart::AtStart };
-        self.commands.use_hub(with_sound(Arc::new(WwHub::new(HubAt::User(lan))?)));
+        let hub = with_sound(Arc::new(WwHub::new(HubAt::User(lan))?));
+        self.commands
+            .use_hub(Arc::new(sw_devices::DemoPort::new(hub, Arc::new(sw_demo_dongle::DemoPortwright))));
         Ok(())
     }
 

@@ -5,7 +5,8 @@
 //! tape of its own, the scenes one after another on the session's clock, [GAP] apart, without the tapes' lock, which
 //! the app takes every frame. Then what the loop shows over a scene runs as the caller's analyses: the sound's
 //! spectrogram, the frames' filter lanes and their heat map; the PWM outputs open in the XY view. The empty session
-//! the caller left closes, as on `session.open`.
+//! the caller left closes, as on `session.open`. For the person a pretend dongle comes with it ([crate::demo_dongle]),
+//! where the devices' port has one; an agent gets the scenes alone.
 
 use crate::calls::{connection, tape_error};
 use crate::layouts::LayoutsArea;
@@ -13,7 +14,7 @@ use crate::opening;
 use crate::process::Process;
 use crate::state::Session;
 use std::sync::Arc;
-use sw_api_types::{ActorId, RunId, SeriesChannel, SessionId, SessionTime, TrackPair, TrackRef, WidgetSourceOwned};
+use sw_api_types::{ActorId, ActorKind, RunId, SeriesChannel, SessionId, SessionTime, TrackPair, TrackRef, WidgetSourceOwned};
 use sw_demo::{Take, Written};
 use sw_layouts_api::{LayoutError, Layouts as _};
 use sw_session::{FileRun, Joins};
@@ -44,6 +45,9 @@ pub(crate) async fn open(process: &Arc<Process>, cx: &CallContext) -> Reply<Sess
     opening::replace_empty(process, &left, session.id);
     analyse((&session, me.id), &written)?;
     open_xy(process, cx, &written).await?;
+    if me.kind == ActorKind::Person {
+        crate::demo_dongle::plug_in(process, &session).await?;
+    }
     Ok(session.id)
 }
 
@@ -71,9 +75,9 @@ fn write(session: &Session) -> Reply<Vec<(RunId, Written)>> {
 
 /// Drops `run`, whose scene was not written for `error`, and says so.
 fn dropped(run: FileRun, error: &sw_demo::DemoError) -> CallError<SessionError> {
-    crate::marks::demo_failed(error);
+    crate::marks::demo_failed("a scene was not written", error);
     if let Err(left) = run.abort() {
-        crate::marks::demo_failed(&left);
+        crate::marks::demo_failed("a scene was not dropped", &left);
     }
     Error::internal(error.to_string()).into()
 }
