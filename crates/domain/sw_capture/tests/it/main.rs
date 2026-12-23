@@ -1,7 +1,5 @@
 //! The session's store in a project file: opened, sealed, and copied to a new file with its runs.
 
-mod sound;
-
 use sw_capture::{CaptureError, Captures, EventsTrack, RunPlace, SessionClock, Tick, Ticks, TrackHints, WALL_CLOCK, is_estimated};
 
 /// Nanoseconds in a day.

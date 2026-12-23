@@ -9,7 +9,6 @@
 //! The run counts on the device's clock from its first frame, and a device may take a while to deliver it. So the
 //! caller hears twice where that frame stands: as the run begins, and once more as the first block comes.
 
-use crate::locked;
 use eventfull_audio_in::{Captured, NoticeOwned, Rate, RefusalOwned, SourceOwned, TakeOwned};
 use eventfull_audio_record::{Finished, RecordError, Recorder, RecorderOptions, TICKS_PER_SECOND};
 use eventfull_core::RunId;
@@ -23,6 +22,11 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 use sw_devices::SoundStream;
 use ww_si::{Millis, Nanos};
+
+/// `mutex` locked: the crate's one way to take a lock.
+fn locked<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex.lock().expect("a panic while a take's notices were held poisoned them")
+}
 
 /// How long a take waits for a block before it looks whether it was asked to stop.
 const WAIT: Millis<u64> = Millis::new(20);

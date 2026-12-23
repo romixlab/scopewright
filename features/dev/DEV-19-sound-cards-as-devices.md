@@ -6,7 +6,7 @@ summary: Each sound card capture endpoint is listed beside the hub's devices, so
 code:
   - crates/domain/sw_devices/src/sound.rs
   - crates/domain/sw_commands/src/sound_take.rs
-  - crates/domain/sw_capture/src/sound.rs
+  - crates/domain/sw_sound_take/src/lib.rs
   - crates/domain/sw_sound/src/card.rs
   - crates/product/scopewright/src/session.rs
   - crates/domain/sw_devices/src/none.rs
@@ -15,7 +15,7 @@ code:
   - crates/domain/sw_tree/src/walk.rs
 tests:
   - crates/domain/sw_devices/tests/it/sound.rs
-  - crates/domain/sw_capture/tests/it/sound.rs
+  - crates/domain/sw_sound_take/tests/it/main.rs
   - crates/domain/sw_commands/tests/it/sound_card.rs
   - crates/product/scopewright/tests/it/sound_card.rs
   - crates/ui/sw_devices_ui/tests/it/sound.rs
@@ -34,8 +34,8 @@ PipeWire through the device reservation while a take runs. Its dedicated view is
   a recording reaches the open endpoint through `HubPort::sound` (`sw_devices/src/sound.rs`). A take opens through
   the server's metered open, so every client reads its levels, counters and clock fit; each endpoint's server
   probes again as the system tells changes (eventfull AUD-8).
-- The take: `sw_commands/src/sound_take.rs`, `sw_capture/src/sound.rs`; its sound item `sw_sound/src/card.rs`.
-- Tests: `sw_devices/tests/it/sound.rs`, `sw_capture/tests/it/sound.rs`, `sw_commands/tests/it/sound_card.rs` on
+- The take: `sw_commands/src/sound_take.rs`, `sw_sound_take/src/lib.rs`; its sound item `sw_sound/src/card.rs`.
+- Tests: `sw_devices/tests/it/sound.rs`, `sw_sound_take/tests/it/main.rs`, `sw_commands/tests/it/sound_card.rs` on
   eventfull's `FakeInput`; on the card's PC, `scopewright/tests/it/sound_card.rs` records the UMC202HD (ignored).
 - The backend: `eventfull_audio_wasapi` on Windows, `eventfull_audio_alsa` on Linux, in `with_sound`
   (`scopewright/src/session.rs`). Elsewhere eventfull's `NoBackend` (AUD-9) lists none and says why: macOS has no
