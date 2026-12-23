@@ -1,6 +1,6 @@
 //! The approval strip above the terminal (AI-29).
 
-use crate::{Bench, FAKE, until};
+use crate::{Bench, until};
 use egui::{Event, Key, Modifiers, PointerButton};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
@@ -28,12 +28,7 @@ impl Asking {
     fn new() -> Self {
         let bench = Bench::new();
         let mut h = bench.tile();
-        h.get_by_label("Command line").focus();
-        h.run_steps(2);
-        h.get_by_label("Command line").type_text(FAKE);
-        h.run_steps(2);
-        h.get_by_label("Command").click();
-        h.run_steps(4);
+        crate::tile::start_fake(&mut h);
         let name = bench.commands.agents().seats().first().expect("the program runs").name.clone();
         Self { bench, h, name, next: 900 }
     }

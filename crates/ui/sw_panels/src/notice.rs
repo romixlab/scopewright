@@ -177,9 +177,11 @@ mod tests {
         let ctx = Context::default();
         let at = |seconds: f64| egui::RawInput { time: Some(seconds), ..Default::default() };
         let kept = |ctx: &Context| notices(ctx).lock().expect("no test panicked").list.len();
-        let _drawn = ctx.run_ui(at(0.0), |ui| raise(ui.ctx(), "Not handed over", "the agent has ended"));
+        let mut drawn = ctx.run_ui(at(0.0), |ui| raise(ui.ctx(), "Not handed over", "the agent has ended"));
+        drawn.textures_delta.clear();
         assert_eq!(kept(&ctx), 1);
-        let _drawn = ctx.run_ui(at(STAYS + 1.0), |ui| show(ui.ctx()));
+        let mut drawn = ctx.run_ui(at(STAYS + 1.0), |ui| show(ui.ctx()));
+        drawn.textures_delta.clear();
         assert_eq!(kept(&ctx), 0);
     }
 }

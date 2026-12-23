@@ -1,6 +1,6 @@
 //! A lane or a stretch handed to the agent of a tile (AI-29).
 
-use crate::{Bench, FAKE, Fake, until};
+use crate::{Bench, Fake, until};
 use egui::{Event, Modifiers, PointerButton, Pos2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
@@ -99,12 +99,7 @@ fn button(h: &mut Harness<'static, AgentWidget>, at: Pos2, pressed: bool) {
 fn a_lane_dropped_on_the_tile_is_on_the_prompt() {
     let bench = Bench::new();
     let mut h = bench.tile();
-    h.get_by_label("Command line").focus();
-    h.run_steps(2);
-    h.get_by_label("Command line").type_text(FAKE);
-    h.run_steps(2);
-    h.get_by_label("Command").click();
-    h.run_steps(4);
+    crate::tile::start_fake(&mut h);
     let terminal = h.get_by_label("Terminal").rect();
     // The press lies outside the tile, as on a lane of the timeline.
     let (outside, over) = (Pos2::new(terminal.right() + 400.0, terminal.center().y), terminal.center());

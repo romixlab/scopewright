@@ -47,7 +47,7 @@ fn title(h: &Harness<'_, AgentWidget>) -> String {
 fn looked(h: &mut Harness<'_, AgentWidget>) {
     until("the programs of this PC", || {
         h.step();
-        h.query_by_label_contains("looking for the programs").is_none().then_some(())
+        (h.query_all_by_label_contains("looking for the programs").count() == 0).then_some(())
     });
 }
 
@@ -64,7 +64,7 @@ fn command(h: &mut Harness<'_, AgentWidget>, line: &str) {
 }
 
 /// Starts the fake agent with Command, and waits for its prompt.
-fn start_fake(h: &mut Harness<'_, AgentWidget>) {
+pub(crate) fn start_fake(h: &mut Harness<'_, AgentWidget>) {
     command(h, FAKE);
     until("the program's prompt", || {
         h.step();
