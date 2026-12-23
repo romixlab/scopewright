@@ -25,6 +25,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Each open project keeps its own tabs, splits and panels when switched, closed and reopened, or restarted (PLAT-8).
 - Loading a layout lays out the project in front and leaves the other projects' tiles (PLAT-9).
 - Tiles open at the last exit of 0.35 are not restored; projects and saved layouts keep theirs (PLAT-8).
+- Closing the window of a popped-out tile closes the tile, as its menu does; it no longer docks back (PLAT-8).
 
 ### Fixed
 
@@ -42,6 +43,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A reopened project gets its second timeline back while another project is open (PLAT-8).
 - A Restart cancelled in the save question no longer restarts into the update at the next quit (PLAT-48).
 - The demo's CAN lanes no longer say stale; its heat map shows only once the lanes fold into it (PLAT-61).
+- On Wayland, moving a window to another workspace no longer freezes the app's other windows (PLAT-8).
 
 ## [0.35.0] - 2026-12-23
 

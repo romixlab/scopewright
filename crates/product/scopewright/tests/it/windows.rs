@@ -169,3 +169,37 @@ fn a_layout_lays_out_the_main_window_s_tiles_again() {
     load_layout(&session, "bare");
     until(&mut h, "the tiles as saved, with no table", |h| h.query_by_label_contains("Table of").is_none());
 }
+
+/// The tiles that show the devices, on all desks.
+fn device_lists(h: &Harness<'static, Settled>) -> usize {
+    h.state().shell().widgets().filter(|widget| sw_devices_ui::is_devices(*widget)).count()
+}
+
+/// Closing the OS window of a popped-out tile closes the tile, as its menu does (vhrd_egui FRM-25).
+#[test]
+fn closing_a_popped_out_tile_s_window_closes_the_tile() {
+    let mut h = crate::ui::app();
+    let devices = Box::new(sw_devices_ui::DevicesWidget::default());
+    h.state_mut().shell_mut().open_widget_beside(devices, ve_app::Side::Left, 0.3);
+    h.run_steps(2);
+    let before = h.state().shell().widgets().count();
+    assert_eq!(device_lists(&h), 1);
+
+    // the OS windows are real ones, as eframe draws them, and told to close in every pass
+    h.ctx.set_embed_viewports(false);
+    egui::Context::set_immediate_viewport_renderer(|ctx, mut window| {
+        let mut info = egui::ViewportInfo::default();
+        info.events.push(egui::ViewportEvent::Close);
+        let mut input = egui::RawInput { viewport_id: window.ids.this, ..Default::default() };
+        input.viewports.insert(window.ids.this, info);
+        ctx.run_ui(input, |ui| (window.viewport_ui_cb)(ui)).drop_without_applying_deltas();
+    });
+    let menus = h.query_all_by_label("\u{2630}");
+    let menu = menus.min_by(|a, b| a.rect().left().total_cmp(&b.rect().left()));
+    menu.expect("the menu of the tile on the left").click();
+    h.run_steps(2);
+    h.get_by_label("Own OS window").click();
+    until(&mut h, "the tile closed with its window", |h| device_lists(h) == 0);
+    h.run_steps(2);
+    assert_eq!(h.state().shell().widgets().count(), before - 1, "it alone went");
+}

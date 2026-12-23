@@ -97,8 +97,8 @@ fn window(info: BuildInfo, layered: Layered) -> eframe::Result<ExitCode> {
     let relaunch = scopewright::updates::relaunch(launched.as_ref());
     let planned = relaunch.clone();
     let updates = layered.settings().updates;
-    // spirit-level: allow(egui-shared-theme) ve_app::Shell::new installs the shared theme (ve_theme::Look)
-    let ran = eframe::run_native(
+    // on Wayland each window goes on while another one is on a hidden workspace (vhrd_egui PLT-24)
+    let ran = ve_native::run_native(
         APP_ID,
         options,
         Box::new(move |cc| {
