@@ -134,7 +134,8 @@ fn a_question_scrolls_into_view_once() {
     };
     let bench = Bench::start();
     let mut h = bench.open("portwright-meter", "meter", vec2(420.0, TALL));
-    until(&mut h, "the meter to be read", |h| shows(h, "charge: "));
+    // Reset is off until the totals are read; an empty field shows its name too
+    until(&mut h, "the charge", |h| shows(h, "charge: 0.00 mAh"));
     reset(&mut h);
     until(&mut h, "Send it in view", |h| is_in_view(h, "Send it"));
     assert!(!is_in_view(&h, "Reset"), "the window is short");

@@ -59,9 +59,8 @@ fn plug_vbus_is_kept_for_the_next_start_with_its_limits() {
     let bench = Bench::start();
     let mut h = open(&bench);
     h.get_by_label("auto").click();
-    until(&mut h, "the mode", |h| shows(h, "Plug VBUS at power-on: auto"));
-    assert!(shows(&h, "≤ 5.50 V, 2.00 A"));
-    assert!(shows(&h, "From the next start on, plug VBUS is on at once."));
+    until(&mut h, "the mode", |h| shows(h, "Plug VBUS at power-on: auto") && shows(h, "≤ 5.50 V, 2.00 A"));
+    until(&mut h, "the answer", |h| shows(h, "From the next start on, plug VBUS is on at once."));
     let limits = VbusMode::Auto {
         max_voltage: Volt::milli(5_500_u32),
         max_current: Ampere::milli(2_000_u32),
@@ -85,7 +84,7 @@ fn vio_goes_from_off_to_its_lowest_level() {
     let mut h = open(&bench);
     step_up(&mut h, "VIO at power-on");
     until(&mut h, "the level", |h| shows(h, "VIO at power-on: 1.20 V"));
-    assert!(shows(&h, "From the next start on, VIO is 1.20 V."));
+    until(&mut h, "the answer", |h| shows(h, "From the next start on, VIO is 1.20 V."));
     assert_eq!(bench.mock.with(|state| state.settings.vio_at_boot), Volt::milli(1_200_u32));
 }
 
