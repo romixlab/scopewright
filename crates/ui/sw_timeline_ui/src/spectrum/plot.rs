@@ -7,14 +7,12 @@ use exact_units::Prefix;
 use exact_units::Unit as _;
 use exact_units::format::{Decimals, Field, Held, SignPlace};
 use exact_units::units::{Hertz, Ratio};
-use sw_sound::Spectrum;
+use sw_sound::{Spectrum, channel_name};
 use ve_theme::segments::{self, Segment, Segments};
 use ve_theme::{Tip, Tokens};
 
 /// The lowest level drawn, in dB at full scale: a bin of no power, digital silence, sits on it.
 const FLOOR_DB: f64 = -160.0;
-/// The names of the first channels of a stereo sound.
-const STEREO: [&str; 2] = ["Left", "Right"];
 /// A frequency in the readout: to a tenth of a hertz, three decimals at most, in the one prefix of the axis.
 const FREQUENCY: Field = Field::live(Decimals::DownTo { step: -1, most: 3 }).sign(SignPlace::WhenNegative);
 /// A level in the readout, in dBFS: tenths.
@@ -164,15 +162,6 @@ pub(super) fn spectrum_plot(ui: &mut egui::Ui, (spectrum, sound): (&Spectrum, bo
             plot_ui.line(Line::new(name, PlotPoints::from(points)).color(colour(channel)).width(1.0));
         }
     });
-}
-
-/// The name of channel `channel` of `channels`: Left and Right of a stereo `sound`, else its number from 1.
-fn channel_name(channel: usize, (channels, sound): (usize, bool)) -> String {
-    match (channels, STEREO.get(channel)) {
-        (2, Some(name)) if sound => (*name).to_owned(),
-        (1, _) => "Level".to_owned(),
-        _ => format!("Channel {}", channel + 1),
-    }
 }
 
 /// The part of the frequency axis on screen, in the plot's x, and the pixel columns it takes.

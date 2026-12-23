@@ -197,6 +197,8 @@ pub enum ExportRefused {
         /// The fewest samples.
         min: Count<Sample, u32>,
     },
+    /// The runs in the span have different sample rates, or one real samples and another complex: take a span of one.
+    MixedRates,
     /// The series has no channel {channel}.
     NoChannel {
         /// The channel asked for, counted from 0.

@@ -128,6 +128,9 @@ eventfull_histogram = { git = "https://github.com/vhrdtech/eventfull", default-f
 eventfull_series_op = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 # The events of a track as a table, one row per event, linked to the timeline (TL-18)
 eventfull_table = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+# Every export's base (FILE-15): sources, formats, the job that writes a file whole or not at all; and a workbook's writer
+eventfull_export_core = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+eventfull_export_xlsx = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 # A track's definition on a tape, and the versions of the item types it names
 ww_tape = { git = "https://github.com/vhrdtech/ww_tape", default-features = false }
 # The key and the layout of a device stream's track, from the device's API
@@ -193,6 +196,8 @@ rustix = { version = "1", default-features = false, features = ["std", "process"
 # The texts of Codex's settings, given on its command line (AI-26)
 toml = { version = "1", default-features = false, features = ["std", "serde", "display"] }
 # Scratch folders in tests
+# Reads a workbook back in the tests of the exports: another implementation than the writer (FILE-15)
+calamine = { version = "0.36", default-features = false }
 tempfile = { version = "3", default-features = false }
 # a test pair of release keys, as minisign makes them
 minisign = { version = "0.11", default-features = false }
@@ -215,6 +220,7 @@ sw_actors_api = { path = "crates/contracts/sw_actors_api", default-features = fa
 sw_actors_ui = { path = "crates/ui/sw_actors_ui" }
 sw_agent = { path = "crates/domain/sw_agent" }
 sw_agent_ui = { path = "crates/ui/sw_agent_ui" }
+sw_export_ui = { path = "crates/ui/sw_export_ui" }
 sw_adc = { path = "crates/domain/sw_adc" }
 sw_api = { path = "crates/contracts/sw_api", default-features = false }
 sw_api_types = { path = "crates/contracts/sw_api_types", default-features = false }
@@ -273,6 +279,7 @@ sw_regmap_ui = { path = "crates/ui/sw_regmap_ui" }
 sw_serve = { path = "crates/faces/sw_serve" }
 sw_session = { path = "crates/domain/sw_session" }
 sw_session_host = { path = "crates/domain/sw_session_host" }
+sw_export = { path = "crates/domain/sw_export" }
 sw_sound = { path = "crates/domain/sw_sound" }
 sw_sound_take = { path = "crates/domain/sw_sound_take" }
 sw_session_api = { path = "crates/contracts/sw_session_api", default-features = false }

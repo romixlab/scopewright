@@ -1,0 +1,31 @@
+[package]
+name = "sw_export_ui"
+description = "The export window: what is exported, the format, its settings, a preview, and the file it goes to"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+egui = { workspace = true }
+# the command API's local traits: the window calls `session.exports` through the gate, as an agent would
+sw_api = { workspace = true, features = ["local"] }
+sw_api_types = { workspace = true, features = ["std"] }
+sw_items = { workspace = true }
+sw_panels = { workspace = true }
+# the promises of the window's calls
+ve_basics = { workspace = true }
+ve_theme = { workspace = true, features = ["icons"] }
+# the errors of a call through a local trait
+wire_weaver = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
+
+# the system's dialog that asks where a file goes; the web build has no path to give
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+rfd = { workspace = true }
+
+[lints]
+workspace = true

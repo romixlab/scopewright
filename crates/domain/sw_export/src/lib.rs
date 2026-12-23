@@ -14,7 +14,7 @@ pub use error::OpenError;
 pub use eventfull_export_core::{ExportError, Format, Head, Options, Progress, Source, Value, export};
 pub use formats::{format, formats};
 pub use offers::offers;
-pub use preview::{preview, text};
+pub use preview::{TEXT_FORMAT, TextError, preview, text};
 pub use settings::{known, options, program};
 
 use sw_capture::Captures;
@@ -25,10 +25,23 @@ use sw_session_api::{ExportRefused, ExportWhatOwned};
 pub struct Origin {
     /// The project's name.
     pub project: String,
-    /// The track's name, and the file it was read from where there is one.
-    pub track: String,
+    /// The file the track was read from; `None` for a recorded one.
+    pub file: Option<String>,
     /// The app's version.
     pub app: String,
+}
+
+/// Whether `what` can be exported from `captures`, as far as that is known without reading the samples: a quick check
+/// before a job starts.
+///
+/// # Errors
+///
+/// [OpenError] when `what` asks for something the session does not hold.
+pub fn check(captures: &Captures, what: &ExportWhatOwned) -> Result<(), OpenError> {
+    match what {
+        ExportWhatOwned::Spectrum(asked) => spectrum::check(captures.store(), asked).map(|_| ()),
+        ExportWhatOwned::Unknown(_) => Err(OpenError::Refused(ExportRefused::UnknownKind)),
+    }
 }
 
 /// The source of `what` in `captures`, which says it comes from `origin`. It computes what it needs, so it is called

@@ -362,6 +362,7 @@ impl App {
         }
         self.session.commands().use_session_settings(self.layered.settings().session);
         self.session.commands().use_analysis_settings(self.layered.settings().analysis);
+        self.session.commands().use_export_settings(self.layered.settings().exports);
         self.session.commands().use_agents_settings(self.layered.settings().agents());
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(updates) = self.main.updates.as_mut() {

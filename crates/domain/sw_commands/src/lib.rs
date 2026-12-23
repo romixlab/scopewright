@@ -474,6 +474,11 @@ impl Commands {
         *locked(&self.process.analysis) = settings;
     }
 
+    /// Takes `settings` as the program's own of every export, which a project's go before (FILE-15).
+    pub fn use_export_settings(&self, settings: sw_settings::ExportsSettings) {
+        *locked(&self.process.exports) = settings;
+    }
+
     /// Lets agents and tools read and write files as far as `settings` reach (AI-9).
     pub fn use_agents_settings(&self, settings: sw_settings::AgentsSettings) {
         let reach = sw_actors::Reach {

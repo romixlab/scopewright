@@ -37,6 +37,8 @@ sw_spi = { workspace = true }
 sw_demo = { workspace = true }
 sw_capture_api = { workspace = true, features = ["local"] }
 sw_decode = { workspace = true }
+# the session's data written to files of other programs (FILE-15)
+sw_export = { workspace = true }
 sw_regmap = { workspace = true }
 sw_devices = { workspace = true }
 sw_devices_api = { workspace = true, features = ["local"] }
