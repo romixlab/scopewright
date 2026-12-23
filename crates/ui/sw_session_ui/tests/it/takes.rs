@@ -1,7 +1,9 @@
 //! The Tracks controls under a source of several channels (TL-296): what a click there sets, and why one is off.
 
 use crate::{Bench, disabled, until};
-use egui_kittest::kittest::Queryable as _;
+use egui::accesskit::Toggled;
+use egui_kittest::Harness;
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use eventfull_audio_in::{Container, FakeEndpoint, FakeInput, Format, UMC202HD_ID};
 use futures_lite::future::block_on;
 use std::sync::Arc;
@@ -11,7 +13,7 @@ use sw_api::sw_session_api::{SourceTakesOwned, TakeOnto, TakeSpread};
 use sw_audio_in::Act;
 use sw_devices::{FakeHub, SOUND_KEY_PREFIX, SoundPort};
 use sw_panels::{NEW_TRACKS, SAME_TRACKS, TRACK_EACH, TRACKS};
-use sw_session_ui::RECORD;
+use sw_session_ui::{RECORD, SourcesPanel};
 use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
 
@@ -44,6 +46,12 @@ fn takes(bench: &Bench) -> SourceTakesOwned {
     bench.sources().into_iter().find_map(|source| source.takes).expect("the card's samples")
 }
 
+/// Whether the panel shows the choice labelled `label` as the picked one. A click on a choice it still shows as picked
+/// changes nothing, so a test waits for this before the next click.
+fn picked(h: &Harness<'_, SourcesPanel>, label: &str) -> bool {
+    h.get_by_label(label).accesskit_node().toggled() == Some(Toggled::True)
+}
+
 #[test]
 fn a_click_lays_out_the_sources_next_recording() {
     let bench = Bench::new();
@@ -56,11 +64,13 @@ fn a_click_lays_out_the_sources_next_recording() {
     until(&mut h, "channel 2 off", |_| takes(&bench).layout.off.iter().map(|off| off.get()).eq([1]));
     until(&mut h, "the last channel on stays on", |h| disabled(h, "1"));
     h.get_by_label(TRACK_EACH).click();
-    until(&mut h, "a track each", |_| takes(&bench).layout.spread == TakeSpread::Apart);
+    until(&mut h, "a track each", |h| {
+        takes(&bench).layout.spread == TakeSpread::Apart && picked(h, TRACK_EACH)
+    });
     h.get_by_label(NEW_TRACKS).click();
-    until(&mut h, "new tracks", |_| takes(&bench).layout.onto == TakeOnto::New);
+    until(&mut h, "new tracks", |h| takes(&bench).layout.onto == TakeOnto::New && picked(h, NEW_TRACKS));
     h.get_by_label(SAME_TRACKS).click();
-    until(&mut h, "the same tracks", |_| takes(&bench).layout.onto == TakeOnto::Last);
+    until(&mut h, "the same tracks", |h| takes(&bench).layout.onto == TakeOnto::Last && picked(h, SAME_TRACKS));
 }
 
 #[test]
