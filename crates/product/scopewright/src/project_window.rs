@@ -1,5 +1,5 @@
-//! A project in an OS window of its own (PLAT-8): a second shell with the pages and panels, drawn in an immediate
-//! viewport, calling on a connection of its own bound to the project's session.
+//! A project in an OS window of its own (PLAT-8): a second shell with the pages and panels, drawn inside the
+//! main window's frame while it is seen, calling on a connection of its own bound to the project's session.
 
 use eframe::egui;
 use eframe::egui_wgpu::RenderState;
@@ -149,7 +149,8 @@ impl ProjectWindow {
     }
 
     /// Takes the window's news and draws it in its viewport, once its connection joined its session; what the
-    /// person asked of the app there. A close of the OS window asks [Asked::Back].
+    /// person asked of the app there. A close of the OS window asks [Asked::Back]. A window on a hidden workspace is
+    /// not drawn, and nothing is asked there.
     pub(crate) fn show(&mut self, ctx: &egui::Context, layered: &mut Layered, waits: crate::edit::Waits) -> Vec<Asked> {
         let notices = self.window.poll(ctx);
         let (Some(id), true) = (self.session(), self.window.tabs.joined()) else {
@@ -164,15 +165,18 @@ impl ProjectWindow {
             builder = builder.with_position(at.min).with_inner_size(at.size());
         }
         let window = &mut self.window;
-        let (asked, rect) = ctx.show_viewport_immediate(self.viewport, builder, |ui, class| {
-            let (out, mut asked) = window.frame(ui, layered, waits);
+        // only a frame's first pass sees its clicks and the close, and egui may discard that pass and run another
+        let mut asked: Vec<_> = first.then_some(Asked::Shown(id)).into_iter().collect();
+        let rect = ve_native::show_window(ctx, self.viewport, builder, |ui, class| {
+            let (out, picks) = window.frame(ui, layered, waits);
+            asked.extend(picks);
             // drawn inside the main window, it sees that window's close, which is the app's
             if out.closing && class != egui::ViewportClass::EmbeddedWindow {
                 asked.push(Asked::Back);
             }
-            (asked, ui.ctx().input(|input| input.viewport().outer_rect))
+            ui.ctx().input(|input| input.viewport().outer_rect)
         });
-        self.rect = rect.or(self.rect);
-        first.then_some(Asked::Shown(id)).into_iter().chain(asked).collect()
+        self.rect = rect.flatten().or(self.rect);
+        asked
     }
 }

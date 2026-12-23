@@ -157,6 +157,9 @@ time or by a marker (`sw_session`).
   (`sw_api::Caller`). The main window keeps one tab, marks a tab shown elsewhere and raises its window on a click
   (`scopewright/src/window.rs`, `project_window.rs`, `sw_commands/src/window.rs`). Tests:
   `scopewright/tests/it/windows.rs`, `sw_commands/tests/it/windows.rs`.
+- Done: on Wayland each window goes on while another one is on a hidden workspace, and a hidden one is not drawn
+  (vhrd_egui PLT-24). Closing the OS window of a popped-out tile closes the tile (vhrd_egui FRM-25; test
+  `scopewright/tests/it/windows.rs`).
 - Done: each project has its own colour, an index into the host's palette, kept as a user item of the project; a
   new session's default is picked among the colours the sessions open hold the fewest, lowest index first
   (`sw_items::colour`, `sw_session/src/colour.rs`, `sw_commands/src/colour.rs`). `session.set_colour` and a tab's

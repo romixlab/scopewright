@@ -2,7 +2,7 @@
 //! window's connection is bound to.
 //!
 //! The main window calls on the app's own connection and holds a tab per open session. A project window calls on a
-//! connection of its own ([`sw_commands::Window`]) and shows one session, drawn in an immediate viewport; closing it
+//! connection of its own ([`sw_commands::Window`]) and shows one session, in an OS window of its own; closing it
 //! brings its project back to a tab of the main window.
 
 use eframe::egui;
