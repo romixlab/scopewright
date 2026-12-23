@@ -6,7 +6,16 @@
 //! A counted or reliable stream's items come with their position and the device time of their first unit (the head
 //! time): an item stands at that time ([HeadClock]), and a loss the stream reports is a gap on the track up to the next
 //! item. The values of an observed property stand at their device time where they carry one, else at their arrival;
-//! where updates were missed or the link was down, the track has a gap up to the next value. Each entry of a timed batched stream comes with its own time ([TimedEntries]), which places it the same way.
+//! where updates were missed or the link was down, the track has a gap up to the next value. Each entry of a timed
+//! batched stream comes with its own time ([TimedEntries]), which places it the same way.
+//!
+//! [Items::Kept] go on after their stream ended ([kept]): the recorder has them opened again, and the track has a gap up
+//! to the first item that comes then. Their device's clock is followed: an item stands where the clock says it was taken,
+//! the drift taken out.
+
+mod kept;
+#[cfg(test)]
+mod tests;
 
 use crate::batched::{Entry, TimedEntries};
 use crate::head::HeadClock;
@@ -15,6 +24,7 @@ use core::pin::Pin;
 use core::task::{Context, Poll};
 use eventfull_store::{EventsWriter, StoreError};
 use futures_channel::oneshot;
+use kept::Kept;
 use logweaver_marks::Text;
 use std::sync::{Arc, Mutex};
 use sw_clock::{DeviceClock, Stamp};
@@ -45,6 +55,15 @@ pub enum Items {
         updates: ItemStream<Observed>,
         /// It gives every sample the device takes, each with its time where the device tells times.
         sampled: bool,
+    },
+    /// Items that go on after their device was away, on a clock that is followed.
+    Kept {
+        /// The items until their stream ends.
+        items: Box<Items>,
+        /// Opens the stream again once its device is back; `None` when it never will.
+        again: Box<dyn FnMut() -> BoxFuture<'static, Option<Items>> + Send>,
+        /// The device's clock as last read, asked before items are placed; `None` while the device told no time.
+        clock: Arc<dyn Fn() -> Option<DeviceClock> + Send + Sync>,
     },
 }
 
@@ -118,6 +137,16 @@ enum Untimed {
     Repeats,
 }
 
+impl Untimed {
+    /// What is known of the values of `items` before the first.
+    fn of(items: &Items) -> Self {
+        match items {
+            Items::Observed { sampled: true, .. } => Self::Open,
+            _ => Self::Values,
+        }
+    }
+}
+
 /// A running recording: dropping it ends the recorder's future and gives the writers back to their run.
 pub struct Recorder {
     /// The tracks with the names of their streams.
@@ -143,21 +172,18 @@ impl Recorder {
         for Input { name, items, writer, clock, stamp, extent, entries } in inputs {
             let slot: Slot = Arc::new(Mutex::new(Some(Track { writer, first: None })));
             slots.push((name.clone(), slot.clone()));
-            let taken = clock.zip(stamp);
-            let head = HeadClock::new(clock);
-            let untimed = match items {
-                Items::Observed { sampled: true, .. } => Untimed::Open,
-                _ => Untimed::Values,
-            };
+            let (items, kept) = Kept::split(items);
             lanes.push(Lane {
                 name,
+                untimed: Untimed::of(&items),
                 items,
+                kept,
                 slot,
-                taken,
-                head,
+                clock,
+                stamp,
+                head: HeadClock::new(clock),
                 extent,
                 entries,
-                untimed,
                 gap: false,
                 session: None,
                 epoch: None,
@@ -182,8 +208,12 @@ impl Drop for Recorder {
 struct Lane {
     name: String,
     items: Items,
+    /// How the lane goes on once its stream ended; `None` for one that ends with it.
+    kept: Option<Kept>,
     slot: Slot,
-    taken: Option<(DeviceClock, Stamp)>,
+    /// The device's clock, as last read.
+    clock: Option<DeviceClock>,
+    stamp: Option<Stamp>,
     head: HeadClock,
     extent: Option<Extent>,
     entries: Option<TimedEntries>,
@@ -203,7 +233,9 @@ enum Turn {
     Waits,
     /// More is there: the other lanes go first.
     Goes,
-    /// The stream ended, or its track takes no more.
+    /// The stream ended: its device closed it or left.
+    Closed,
+    /// The lane writes no more: its stream ended for good, or its track takes no more.
     Ends,
 }
 
@@ -217,17 +249,31 @@ enum Taken {
 }
 
 impl Lane {
+    /// Writes the items that are there, once the stream is open.
     fn turn(&mut self, cx: &mut Context<'_>, now: &Now) -> Turn {
+        match self.opened(cx) {
+            Poll::Pending => return Turn::Waits,
+            Poll::Ready(false) => return Turn::Ends,
+            Poll::Ready(true) => {}
+        }
+        self.follow_clock();
+        match self.write(cx, now) {
+            Turn::Closed => self.reopen(),
+            turn => turn,
+        }
+    }
+
+    fn write(&mut self, cx: &mut Context<'_>, now: &Now) -> Turn {
         for _ in 0..TURN_ITEMS_MAX.get() {
-            let taken = match self.poll(cx) {
+            let taken = match self.items.poll(cx) {
                 Poll::Pending => return Turn::Waits,
                 Poll::Ready(None) => {
                     stream_ended(&self.name);
-                    return Turn::Ends;
+                    return Turn::Closed;
                 }
                 Poll::Ready(Some(Err(error))) => {
                     stream_failed(&self.name, &error);
-                    return Turn::Ends;
+                    return Turn::Closed;
                 }
                 Poll::Ready(Some(Ok(taken))) => taken,
             };
@@ -240,21 +286,12 @@ impl Lane {
             let Some(track) = slot.as_mut() else { return Turn::Ends };
             let arrived = now();
             let written = match taken {
-                Taken::Plain(item) => {
-                    let taken = self.taken.as_ref().and_then(|(clock, stamp)| clock.place(stamp, &item, arrived));
-                    let at = taken.unwrap_or(arrived);
-                    let (end, flags) = self.extent.as_ref().and_then(|extent| extent.end(&item, None, at)).unwrap_or((at, 0));
-                    track.writer.push(at, end, flags, &item)
-                }
-                Taken::Timed(Entry { t, value }) => {
-                    let at = self.head.place(&t, arrived).unwrap_or(arrived);
-                    let (end, flags) = self.extent.as_ref().and_then(|extent| extent.end(&value, Some(&t), at)).unwrap_or((at, 0));
-                    track.writer.push(at, end, flags, &value)
-                }
+                Taken::Plain(item) => self.plain(&mut track.writer, &item, arrived),
+                Taken::Timed(entry) => self.timed(&mut track.writer, &entry, arrived),
                 Taken::Positioned(item) => self.positioned(&mut track.writer, item, arrived),
                 Taken::Observed(Observed::Ended(_)) => {
                     stream_ended(&self.name);
-                    return Turn::Ends;
+                    return Turn::Closed;
                 }
                 Taken::Observed(update) => self.observed(track, update, arrived),
             };
@@ -266,16 +303,22 @@ impl Lane {
         Turn::Goes
     }
 
-    fn poll(&mut self, cx: &mut Context<'_>) -> Poll<Option<Result<Taken, wire_weaver::call::Error>>> {
-        match &mut self.items {
-            Items::Plain(items) => futures_lite::Stream::poll_next(items.as_mut(), cx).map(|next| next.map(|item| item.map(Taken::Plain))),
-            Items::Positioned(items) => {
-                futures_lite::Stream::poll_next(items.as_mut(), cx).map(|next| next.map(|item| item.map(Taken::Positioned)))
-            }
-            Items::Observed { updates, .. } => {
-                futures_lite::Stream::poll_next(updates.as_mut(), cx).map(|next| next.map(|item| item.map(Taken::Observed)))
-            }
-        }
+    /// Writes an item of a plain stream, at its stamp where it has one.
+    fn plain(&mut self, track: &mut EventsWriter, item: &[u8], arrived: Tick) -> Result<(), StoreError> {
+        let taken = self.clock.zip(self.stamp).and_then(|(clock, stamp)| clock.place(&stamp, item, arrived));
+        let at = taken.unwrap_or(arrived);
+        let (end, flags) = self.extent.as_ref().and_then(|extent| extent.end(item, None, at)).unwrap_or((at, 0));
+        self.mark_gap(track, at);
+        track.push(at, end, flags, item)
+    }
+
+    /// Writes an entry of a timed batched stream, at its own time.
+    fn timed(&mut self, track: &mut EventsWriter, entry: &Entry, arrived: Tick) -> Result<(), StoreError> {
+        let Entry { t, value } = entry;
+        let at = self.head_time(t, arrived).unwrap_or(arrived);
+        let (end, flags) = self.extent.as_ref().and_then(|extent| extent.end(value, Some(t), at)).unwrap_or((at, 0));
+        self.mark_gap(track, at);
+        track.push(at, end, flags, value)
     }
 
     /// `taken` with the entry of a timed batched stream split into its time and value; `None` for an entry that does
@@ -299,7 +342,14 @@ impl Lane {
             self.head.restart();
             self.epoch = epoch;
         }
-        head.and_then(|head| self.head.place(head, arrived)).unwrap_or(arrived)
+        head.and_then(|head| self.head_time(head, arrived)).unwrap_or(arrived)
+    }
+
+    /// The host time of what the device took at `head` and what arrived at `arrived`: the head times count on the
+    /// device's clock, so its drift is taken out last.
+    fn head_time(&mut self, head: &Second, arrived: Tick) -> Option<Tick> {
+        let Some(clock) = self.clock else { return self.head.place(head, arrived) };
+        self.head.place(head, clock.counted(arrived)).map(|at| clock.followed(at))
     }
 
     /// Marks the loss the stream told of before the live item at `start`, if it told of one.
@@ -333,7 +383,7 @@ impl Lane {
             }
             Positioned::Gap { run: Delivered::Live, .. } => self.gap = true,
             // A loss in the backfill run lies before the live items: the track keeps no hole behind them.
-            // TODO(TL-4): resume the stream from its cursor after a reconnect, filling the backfill run.
+            // TODO(TL-4): resume a reopened stream from its cursor, so what the device kept meanwhile fills the gap.
             Positioned::Gap { .. } | Positioned::BackfillDone | Positioned::Disconnected | _ => {}
         }
         Ok(())
@@ -406,7 +456,7 @@ impl Future for Run {
                 more = true;
                 true
             }
-            Turn::Ends => false,
+            Turn::Closed | Turn::Ends => false,
         });
         if run.lanes.is_empty() {
             return Poll::Ready(());
@@ -419,7 +469,6 @@ impl Future for Run {
 }
 
 /// The stream `name` ended while it was recorded: its device closed it or left.
-// TODO(TL-4): go on recording the stream once its device is back.
 fn stream_ended(name: &str) {
     logweaver_marks::info!(name: "record.ended", "{stream} ended while it was recorded", stream: str = name);
 }
