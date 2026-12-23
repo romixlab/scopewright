@@ -7,6 +7,7 @@ use crate::stamp::stamp_of;
 use std::sync::Arc;
 use sw_clock::Stamp;
 use sw_devices::{DeviceStream, Feed, item_type_at};
+use wire_weaver::shrink_wrap::{self, SerializeShrinkWrapOwned as _};
 use wire_weaver::ww_api::prelude::UNib32;
 use ww_self::{ApiBundleOwned, TypeLocationOwned, TypeOwned};
 use ww_si::Second;
@@ -157,9 +158,21 @@ impl DeviceSource {
         })
     }
 
-    /// The definition of its track, number `number` of a run, on clock `clock` of the run.
-    pub(crate) fn def(&self, number: u32, clock: u32) -> Result<TrackDefOwned, DeviceTrackError> {
-        let Self { role, api, hash, stream, .. } = self;
+    /// The device's API as a run carries it, and the hash that names it there: the device's, or its own where the
+    /// device tells none.
+    pub(crate) fn bundle(&self) -> Result<(Vec<u8>, Vec<u8>), DeviceTrackError> {
+        let bytes = self.api.to_ww_bytes_owned().map_err(DeviceTrackError::Bundle)?;
+        let hash = if self.hash.is_empty() {
+            ww_self::hash::api_hash(&bytes).to_vec()
+        } else {
+            self.hash.clone()
+        };
+        Ok((hash, bytes))
+    }
+
+    /// The definition of its track, number `number` of a run, on clock `clock` of the run, its API named by `hash`.
+    pub(crate) fn def(&self, number: u32, clock: u32, hash: &[u8]) -> Result<TrackDefOwned, DeviceTrackError> {
+        let Self { role, api, stream, .. } = self;
         let keys: Vec<(usize, &[u8])> = stream.keys.iter().map(|key| (key.at, key.key.as_slice())).collect();
         let key = key_in_bundle(api, &stream.path, &keys).map_err(DeviceTrackError::Name)?;
         let (repeat, kind) = self.layout().map_err(DeviceTrackError::Layout)?;
@@ -173,7 +186,7 @@ impl DeviceSource {
             dimensions: vec![DimensionOwned { name: DEVICE_DIMENSION.into(), value: role.clone() }],
             items: ItemsOwned::WireWeaver {
                 api: krate.clone(),
-                bundle: hash.clone(),
+                bundle: hash.to_vec(),
                 path: stream.path.iter().copied().map(UNib32).collect(),
                 keys: stream.keys.iter().map(key_segment).collect::<Result<_, _>>()?,
                 item: item_type(api, hash, &stream.path),
@@ -220,6 +233,8 @@ pub enum DeviceTrackError {
     Name(NamePathError),
     /// The device's API does not tell how the stream is laid out.
     Layout(LayoutError),
+    /// The device's API does not encode.
+    Bundle(shrink_wrap::Error),
     /// A key stands past the positions a path has.
     Position(core::num::TryFromIntError),
 }
@@ -229,6 +244,7 @@ impl core::fmt::Display for DeviceTrackError {
         match self {
             DeviceTrackError::Name(_) => f.write_str("the device's API does not name the stream"),
             DeviceTrackError::Layout(_) => f.write_str("the device's API does not tell the stream's layout"),
+            DeviceTrackError::Bundle(_) => f.write_str("the device's API does not encode"),
             DeviceTrackError::Position(_) => f.write_str("a key stands past the end of the stream's path"),
         }
     }
@@ -239,6 +255,7 @@ impl core::error::Error for DeviceTrackError {
         match self {
             DeviceTrackError::Name(e) => Some(e),
             DeviceTrackError::Layout(e) => Some(e),
+            DeviceTrackError::Bundle(e) => Some(e),
             DeviceTrackError::Position(e) => Some(e),
         }
     }

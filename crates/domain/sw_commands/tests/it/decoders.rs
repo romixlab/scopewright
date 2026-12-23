@@ -127,6 +127,7 @@ async fn an_attached_decoder_follows_a_recording_until_it_ends() {
         tokio::task::yield_now().await;
     }
     assert_eq!(copies(&bench), [first], "the item is decoded though none follows");
+    assert_eq!(crate::defined::undefined(&bench), ["sw_items::Text"], "only the type the test's decoder makes up");
 
     bench.served.capture().stop(&Bench::person(), None).await.expect("it records");
     job(&bench, |job| job.state == JobStateOwned::Done).await;

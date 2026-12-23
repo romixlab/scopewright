@@ -164,6 +164,10 @@ sw_sound_testkit = { workspace = true }
 sw_ui_testkit = { workspace = true }
 # the tail of a project file the app closed as it quit (PLAT-8)
 ww_tape = { workspace = true, features = ["std"] }
+# the types the app knows by itself, found as the inspector finds them (PLAT-77)
+eventfull_core = { workspace = true, features = ["std"] }
+sw_items = { workspace = true, features = ["std"] }
+ww_self = { workspace = true, features = ["std"] }
 # a test pair of release keys for a build that carries them (PLAT-48)
 minisign = { workspace = true }
 wire_weaver = { workspace = true, features = ["std"] }

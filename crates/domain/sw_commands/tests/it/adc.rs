@@ -96,6 +96,7 @@ async fn the_edges_of_a_pin_are_listed_and_record_when_named() {
     assert_eq!(recording_now(&bench).await, [EDGES]);
     let seen = items(&bench, tape, 1).await;
     assert_eq!(decode::<IoPinEvent>(&seen[0]).expect("an edge"), IoPinEvent::RisingEdge);
+    assert_eq!(crate::defined::undefined(&bench), [""; 0], "every type is defined in its run");
 }
 
 #[tokio::test]
@@ -109,6 +110,7 @@ async fn a_channel_of_the_converter_is_recorded_in_volts() {
     let microvolts = decode::<Fixed<Volt, Micro, i64>>(&seen[0]).expect("a voltage").get();
     assert!((3_000_000..3_600_000).contains(&microvolts), "the supply of the dongle's chip: {microvolts} uV");
     assert!(carries_channels(&bench, tape), "a reader of the tape knows the unit");
+    assert_eq!(crate::defined::undefined(&bench), [""; 0], "every type is defined in its run");
 }
 
 #[tokio::test]

@@ -71,6 +71,8 @@ pub(crate) struct Process {
     pub(crate) analysis_presets: Mutex<Vec<AnalysisPresetOwned>>,
     /// Finds the API snapshots a rate's filter needs (TL-17), once the app gave it.
     pub(crate) snapshots: Arc<Mutex<Option<&'static ww_snapshots::Resolver>>>,
+    /// The definitions of the types the app knows by itself (PLAT-77), once the app gave them.
+    pub(crate) known_types: Mutex<Option<&'static ww_snapshots::Set>>,
     /// How the sessions group their runs into tapes, and how many may be open at once.
     pub(crate) tape_settings: Mutex<sw_settings::SessionSettings>,
     /// The decoders attached to the sources of the sessions (DEC-1).
@@ -120,6 +122,7 @@ impl Process {
             take_layouts: sw_devices::TakeLayouts::default(),
             analysis_presets: Mutex::default(),
             snapshots: common.snapshots.clone(),
+            known_types: Mutex::default(),
             tape_settings: Mutex::default(),
             decoders: crate::session::Decoders::default(),
             tabs: Mutex::default(),

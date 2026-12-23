@@ -11,6 +11,7 @@
 //! sound card's.
 
 mod batched;
+mod carried;
 mod clocks;
 mod compare;
 mod device;
@@ -41,6 +42,7 @@ use {
     std::path::{Path, PathBuf},
 };
 
+use carried::Carried;
 pub use clocks::{Placement, RunPlace, SessionClock, WALL_CLOCK, is_estimated};
 pub use compare::{FIT_PAIRS_MAX, Member};
 pub use device::{DEVICE_DIMENSION, DeviceSource, DeviceTrackError, END_ESTIMATED, End, Extent, TrackShape};
@@ -346,13 +348,13 @@ impl Captures {
             actor,
             memory_max: None,
             drops: false,
-            bundles: Vec::new(),
+            bundles: vec![Carried::items()],
         })
     }
 
-    /// These captures, each run they begin carrying `bundle`, the API bundle of item crate `krate` of API hash `hash`.
-    /// An events track of the crate's items names the bundle, so a reader knows their fields without the crate. A
-    /// crate carried already keeps its first bundle.
+    /// These captures, each run they begin carrying `bundle` beside that of the app's own items (PLAT-77): the API
+    /// bundle of item crate `krate`, of API hash `hash`. An events track of the crate's items names the bundle, so a
+    /// reader knows their fields without the crate. A crate carried already keeps its first bundle.
     #[must_use]
     pub fn carrying(mut self, krate: FullVersion<'_>, hash: &[u8], bundle: &[u8]) -> Self {
         let krate = krate.make_owned();
@@ -423,8 +425,8 @@ impl Captures {
         Ok(Capture { writer, clock, ticks_per_second, bundles: self.hashes() })
     }
 
-    /// The options of a run told by `nonce`, carrying the bundles.
-    fn run_options(&self, nonce: u64) -> RunOptions {
+    /// The options of a run told by `nonce`, carrying the bundles: for a run another crate begins in the store.
+    pub fn run_options(&self, nonce: u64) -> RunOptions {
         let bundles = self.bundles.iter().map(|carried| (carried.hash.clone(), carried.bundle.clone())).collect();
         RunOptions { nonce, bundles, ..RunOptions::deterministic() }
     }
@@ -473,17 +475,6 @@ fn record(application: Option<TypedItemOwned>) -> RunRecordOwned {
         application,
         aliases: Vec::new(),
     }
-}
-
-/// An API bundle every run carries.
-#[derive(Clone, Debug)]
-struct Carried {
-    /// The item crate it defines.
-    krate: FullVersionOwned,
-    /// Its API hash, as a track names it.
-    hash: Vec<u8>,
-    /// The bundle, encoded.
-    bundle: Vec<u8>,
 }
 
 /// One run being written.
@@ -542,7 +533,8 @@ impl Capture {
         Ok(())
     }
 
-    /// Adds the track of the device stream `source`, with the device it comes from where `source` tells it (TL-274).
+    /// Adds the track of the device stream `source`, with the device's API and the device it comes from where `source`
+    /// tells them (TL-274).
     /// Returns its id and its writer; a track the run has already goes on, its device the one given last.
     ///
     /// # Errors
@@ -550,7 +542,10 @@ impl Capture {
     /// [CaptureError::Device] when the device's API does not tell the track. [CaptureError::Store] when the store
     /// refuses it or its device, or something writes it already.
     pub fn add_device(&mut self, source: &DeviceSource) -> Result<(TrackId, EventsWriter), CaptureError> {
-        let def = source.def(self.writer.next_track_number()?, self.clock).map_err(CaptureError::Device)?;
+        // a device joins a run already begun, so its API is added here, before the track that names it (PLAT-77)
+        let (hash, bundle) = source.bundle().map_err(CaptureError::Device)?;
+        self.writer.add_bundle(&hash, &bundle)?;
+        let def = source.def(self.writer.next_track_number()?, self.clock, &hash).map_err(CaptureError::Device)?;
         let id = describe::track_def_id(&def);
         let parked = self.writer.track_number(id).and_then(|number| self.writer.events(number));
         let events = match parked {

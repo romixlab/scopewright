@@ -6,8 +6,8 @@ use crate::item::put_payload;
 use crate::tape_error::TapeError;
 use crate::tapes::Tapes;
 use sw_api_types::eventfull_core::{EntryRef, ProjectState, TypeRefOwned, TypedItemOwned};
+use sw_items::ITEMS_CRATE;
 use sw_items::colour::{PROJECT_COLOUR_PATH, ProjectColour};
-use sw_items::{ITEMS_CRATE, ITEMS_VERSION, WIRE};
 use ww_api::shrink_wrap::{DeserializeShrinkWrapOwned, SerializeShrinkWrapOwned};
 use ww_si::Index;
 use ww_si::units::Entry;
@@ -45,12 +45,7 @@ fn colour_of(state: &ProjectState) -> Option<(EntryRef, Index<Entry, u8>)> {
 
 /// The type of the colour item: `sw_items::ProjectColour` on the crate's stable line.
 fn colour_type() -> TypeRefOwned {
-    TypeRefOwned {
-        bundle: Vec::new(),
-        krate: ITEMS_VERSION.make_owned(),
-        path: PROJECT_COLOUR_PATH.into(),
-        wire: Some(WIRE),
-    }
+    sw_items::type_ref_owned(PROJECT_COLOUR_PATH)
 }
 
 #[cfg(test)]

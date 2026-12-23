@@ -18,7 +18,7 @@ use crate::state::Session;
 use eventfull_audio_record::{Recorder, RecorderOptions, Recording, Route, Spread, begun_by};
 use std::sync::{Arc, OnceLock, Weak};
 use sw_api_types::{RunId, SourceRefOwned, TapeId};
-use sw_capture::eventfull_store::{RunOptions, Store};
+use sw_capture::eventfull_store::Store;
 use sw_capture::{CaptureError, Captures, ClockKey, FactRef, Tick, TrackId};
 use sw_devices::{SoundError, SoundInput, SoundOpened};
 use sw_items::tape::FILE_NAME_MAX;
@@ -102,7 +102,7 @@ fn take(session: &Arc<Session>, tape: TapeId, opened: Opened) -> Result<SoundTak
     let last = last_take(session, &store, &role);
     let number = Count::new(last.map_or(0, |(number, _)| number.get()).saturating_add(1));
     let take = TakeName { role: role.clone(), number };
-    let mut options = RecorderOptions::new(RunOptions { nonce, ..RunOptions::deterministic() }, epoch);
+    let mut options = RecorderOptions::new(captures.run_options(nonce), epoch);
     // the lanes say which source they are from
     options.label.clone_from(&role);
     options.number = number;

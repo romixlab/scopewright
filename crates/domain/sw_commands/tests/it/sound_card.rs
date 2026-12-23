@@ -108,6 +108,7 @@ async fn a_cards_take_joins_the_recordings_tape_as_delivered() {
     let source: &SourceOwned = recording.source();
     assert_eq!(source.stream.format, AT_192K, "24 valid bits in 32, as delivered");
     assert_eq!(recording.segments().len(), 2, "the skip a gap between two segments, never filled");
+    assert_eq!(crate::defined::undefined(&bench), [""; 0], "every type is defined in its run");
 }
 
 #[tokio::test]

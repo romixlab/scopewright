@@ -26,6 +26,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A selection's menu puts a link to the span on an agent's prompt (AI-29).
 - UART terminal: keys typed on the screen go to the port as typed; bytes not sent are reported (UART-1).
 - An agent's waiting call shows above its terminal, with Approve once, Grant for this session and Refuse (AI-29).
+- The inspector shows the definition of units, ww_stdlib types and the app's own items a file only names (PLAT-77).
 
 ### Changed
 
@@ -42,6 +43,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- Every run the app writes holds the definitions of its item types, units and settings (PLAT-77).
 - On Hyprland a popped-out tile or a hidden tab no longer freezes the main window (PLAT-8).
 - Follow at rest stays with the recording; it ran after the session's clock, past the project's end (TL-231).
 - The start page's demo no longer stands still for seconds, and no frame of it takes over 50 ms (PLAT-56).

@@ -8,11 +8,26 @@
 use eventfull_view::Texts;
 use eventfull_view::card::{Mark, Tone as CardTone};
 use eventfull_view::decode::{Cells, Decoder, Decoders, ItemType, NumberField, Tooltip};
+use eventfull_view::known_types::KnownTypes;
 use std::sync::Arc;
+use sw_commands::Commands;
 use sw_describe::{Describe, Describers, FieldValue, Place, Tone};
 
+/// What the inspector calls the app where a definition is the app's own.
+const APP: &str = "Scopewright";
+
+/// The decoders of the item types `commands` tell, which read a type the file only names by the definitions the app
+/// knows (PLAT-77).
+pub fn decoders(commands: &Commands) -> Decoders {
+    let mut decoders = described(commands.describers());
+    if let Some(known) = commands.known_types() {
+        decoders.set_known_types(KnownTypes::new(APP, known));
+    }
+    decoders
+}
+
 /// The decoders of the item types `describers` tell.
-pub fn decoders(describers: &Describers) -> Decoders {
+fn described(describers: &Describers) -> Decoders {
     let mut decoders = Decoders::default();
     for describer in describers.iter() {
         let kind = describer.kind();
@@ -200,7 +215,7 @@ mod tests {
     fn each_describer_decodes_its_own_type() {
         let mut describers = Describers::default();
         describers.register(Arc::new(Bytes));
-        let decoders = decoders(&describers);
+        let decoders = described(&describers);
         let kind = |path| decoders.for_type(Some(&ItemType::new("tests", path))).kind();
         assert_eq!(kind("One"), DecoderKind::Registered);
         assert_eq!(kind("Other"), DecoderKind::Bytes);

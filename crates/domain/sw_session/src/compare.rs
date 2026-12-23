@@ -15,8 +15,8 @@ use std::path::Path;
 use sw_api_types::eventfull_core::{self, CallOwned, EntryRef, FullVersion, ProjectId, ProjectState, TypeRefOwned, TypedItemOwned};
 use sw_api_types::{RunId, TrackRef};
 use sw_capture::{CaptureError, Captures, Member, Tick, Ticks};
+use sw_items::ITEMS_CRATE;
 use sw_items::timeline::{TIMELINE_LAYOUT_MAX, TIMELINE_LAYOUT_PATH, TimelineLayoutOwned};
-use sw_items::{ITEMS_CRATE, ITEMS_VERSION, WIRE};
 use sw_session_api::{AlignmentOwned, CompareError, LAYOUT_BYTES_MAX};
 use ww_api::prelude::MaxLen;
 use ww_api::shrink_wrap::{DeserializeShrinkWrapOwned, SerializeShrinkWrapOwned};
@@ -233,12 +233,7 @@ impl Tapes {
         let value = TimelineLayoutOwned { layout }
             .to_ww_bytes_owned()
             .map_err(|e| CompareFault::Layout(TapeError::Encode(e)))?;
-        let ty = TypeRefOwned {
-            bundle: Vec::new(),
-            krate: ITEMS_VERSION.make_owned(),
-            path: TIMELINE_LAYOUT_PATH.into(),
-            wire: Some(WIRE),
-        };
+        let ty = sw_items::type_ref_owned(TIMELINE_LAYOUT_PATH);
         let had = timeline_of(&self.captures().store().project().state()).map(|(id, _)| id);
         put_payload(self.captures(), had, TypedItemOwned { ty, value }).map_err(CompareFault::Layout)?;
         Ok(())

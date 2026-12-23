@@ -85,6 +85,8 @@ trash = { workspace = true }
 
 [dev-dependencies]
 eventfull_audio_in = { workspace = true, features = ["fakes"] }
+# the types a run names without their definition (PLAT-77)
+eventfull_follow = { workspace = true }
 # a decoder of the tests' own, linked as the app links its decoders
 inventory = { workspace = true }
 logweaver_marks = { workspace = true, features = ["fakes"] }
