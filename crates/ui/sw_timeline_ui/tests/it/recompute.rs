@@ -1,5 +1,5 @@
 //! A stale result's lane offers to compute it again (TL-330): in the card of its light and in its menu; off with the
-//! reason once it is up to date.
+//! reason once it is up to date. One whose new result is refused stays, and a toast and its light say why.
 
 use crate::record::Bench;
 use crate::spectrogram::{choose, open_menu};
@@ -10,11 +10,16 @@ use eventfull_view::status::LaneState;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 use sw_api::Scopewright as _;
-use sw_api::sw_session_api::{Analyses as _, AnalysesByKind, JobStateOwned, Jobs as _, RateInfoOwned, RateSettingsOwned, Session as _};
+use sw_api::sw_session_api::{
+    Analyses as _, AnalysesByKind, JobStateOwned, Jobs as _, Operator, OperatorInfoOwned, OperatorSettingsOwned, RateInfoOwned,
+    RateSettingsOwned, Session as _,
+};
 use sw_api_types::{TrackId, TrackRef};
 use sw_capture_api::Capture as _;
+use sw_settings::{AddedRun, AnalysisKind, AnalysisSettings};
 use wire_weaver::CallContext;
-use ww_si::{Nanos, Second};
+use ww_api::prelude::MaxLen;
+use ww_si::{Index, Nanos, Second};
 
 /// Against a hang only: a rate of two chunks is counted well under a second.
 const WAIT: Duration = Duration::from_secs(10);
@@ -124,4 +129,58 @@ fn a_stale_lanes_menu_computes_it_again_and_then_says_it_is_up_to_date() {
     until(&mut h, &bench, |h| {
         h.query_by_label(LABEL).is_some_and(|entry| entry.accesskit_node().is_disabled())
     });
+}
+
+/// The session's one operator.
+fn reader(bench: &Bench) -> OperatorInfoOwned {
+    let served = bench.commands.clone().served();
+    let listed = bench.run(async { served.session().analyses().list(&CallContext::local()).await });
+    AnalysesByKind::of(listed.expect("listed").into_inner())
+        .operators
+        .pop()
+        .expect("one reads the rate")
+}
+
+#[test]
+fn a_reader_refused_stays_and_a_toast_and_its_light_say_why() {
+    let (bench, mut h, first) = stale_rate();
+    let served = bench.commands.clone().served();
+    let label = MaxLen::new("counted".to_owned()).expect("a short label");
+    let settings = OperatorSettingsOwned { operator: Operator::Channel(Index::new(0)), label: Some(label) };
+    bench
+        .run(async { served.session().analyses().start(&CallContext::local(), first.output, None, settings.into()).await })
+        .expect("begun");
+    until(&mut h, &bench, |_| rate(&bench).is_some() && reader(&bench).samples.get() > 0);
+    let before = reader(&bench);
+    let lane = before.output.track;
+    let defaults = AnalysisSettings::default();
+    let operator = AnalysisKind { added: AddedRun::Wait, ..defaults.operator };
+    let waits = AnalysisSettings { operator, ..defaults };
+    bench.commands.use_analysis_settings(waits);
+    settle(&mut h);
+    assert!(h.query_by_label("Not computed: counted").is_none(), "nothing failed yet");
+
+    open_menu(&mut h, first.output.track);
+    choose(&mut h, LABEL);
+    until(&mut h, &bench, |h| h.query_by_label("Not computed: counted").is_some());
+    let why = "Its computing failed: what it reads has no result yet";
+    assert!(h.query_by_label(why).is_some(), "the toast says why");
+    until(&mut h, &bench, |h| {
+        h.state().panel.lane_state(lane) == Some(&LaneState::Failed { reason: why.to_owned() })
+    });
+    assert_eq!(reader(&bench).output, before.output, "the result before is the lane's still");
+    assert!(h.state().panel.lane_rect(lane).is_some(), "and is drawn");
+    until(&mut h, &bench, |_| rate(&bench).is_some());
+    settle(&mut h);
+    h.snapshot_options("compute_again_refused", &sw_ui_testkit::snapshot_options());
+
+    let light = h.state().panel.lane_light_rect(lane).expect("its light").center();
+    h.hover_at(light);
+    h.run_steps(35);
+    assert!(h.query_all_by_label_contains(why).count() > 1, "the light's card says why too");
+    assert!(h.query_by_label(LABEL).is_some(), "still stale: the card offers it again");
+
+    h.get_by_label("Close the notice of counted").click();
+    settle(&mut h);
+    assert!(h.query_by_label("Not computed: counted").is_none(), "closed");
 }

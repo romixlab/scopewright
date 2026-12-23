@@ -24,9 +24,10 @@
 //! that still writes it stops.
 //!
 //! A command that failed, and a job that failed later, mark the lane they were on ([Analyses::failed_lanes]), not only
-//! the tile's light (TL-315).
+//! the tile's light (TL-315). A job that failed since the last read and a Compute again that was refused are told in a
+//! toast too (TL-330, module `toasts`).
 
-use crate::spans::{session_span, span_command, track_name};
+use crate::spans::{session_span, span_command, track_label, track_name};
 use crate::{bursts, operators, rate};
 use eventfull_timeline::widget::{LaneActionChosen, LaneActions, SelectionActions, UnsavedChosen};
 
@@ -37,7 +38,7 @@ use sw_api::sw_capture_api::{Capture as _, CaptureState};
 #[cfg(not(target_arch = "wasm32"))]
 use sw_api::sw_session_api::SpectrogramSettings;
 use sw_api::sw_session_api::{
-    Analyses as _, AnalysesByKind, AnalysisKind, AnalysisSettingsOwned, BurstsSettings, ChangeKind, JobInfoOwned, JobStateOwned,
+    Analyses as _, AnalysesByKind, AnalysisKind, AnalysisSettingsOwned, BurstsSettings, ChangeKind, JobId, JobInfoOwned, JobStateOwned,
     RateSettingsOwned, ResultLane,
 };
 use sw_api_types::ww_si::Millis;
@@ -56,6 +57,9 @@ const RETRY: Millis<u32> = Millis::new(1_000);
 /// What the panel says of an entry or a button chosen on a lane drawn before its track or its result went.
 const NOTHING_TO_READ: &str = "Nothing started: the track no longer holds what this choice reads";
 
+/// What the panel calls the command that computes a stale result again.
+const COMPUTE_AGAIN: &str = "Compute again";
+
 /// What the menus know of the session's analyses, from the last read.
 pub(crate) type Known = sw_jobs::Known;
 
@@ -63,7 +67,10 @@ pub(crate) type Known = sw_jobs::Known;
 #[derive(Debug)]
 pub(crate) enum Done {
     /// A read of the analyses and the jobs; `failed` are the results whose job failed, and why.
-    Read { known: Known, failed: Vec<(TrackId, String)> },
+    Read {
+        known: Known,
+        failed: Vec<(TrackId, JobId, String)>,
+    },
     /// A command ended; `what` says it in words.
     Sent { what: String, result: Result<(), String> },
 }
@@ -81,8 +88,8 @@ pub(crate) struct Analyses {
     feed: Feed<Answer, Failed, Changes>,
     /// Shared with the menus the timeline draws.
     known: Arc<Mutex<Known>>,
-    /// The results whose job failed and why, from the last read.
-    jobs_failed: Vec<(TrackId, String)>,
+    /// The results whose job failed and why, from the last read; `None` before the first of the store.
+    jobs_failed: Option<Vec<(TrackId, JobId, String)>>,
     warning: Warning,
     /// The store of the session the analyses are of. Weak: it keeps no closed project open.
     shown: Weak<Store>,
@@ -120,7 +127,7 @@ impl Analyses {
             feed: sw_panels::following(api.clone(), |what| matches!(what, ChangeKind::Jobs | ChangeKind::Capture)),
             api,
             known: Arc::default(),
-            jobs_failed: Vec::new(),
+            jobs_failed: None,
             warning: Warning::default(),
             shown: Weak::new(),
         }
@@ -170,7 +177,7 @@ impl Analyses {
         *self.known.lock().unwrap_or_else(PoisonError::into_inner) = commands.known_analyses();
         // A command that failed says nothing about another project's analyses.
         self.warning.failed = None;
-        self.jobs_failed.clear();
+        self.jobs_failed = None;
     }
 
     /// Takes the answers of finished calls; reads again when a job moved. Never blocks.
@@ -188,17 +195,37 @@ impl Analyses {
             match done {
                 Done::Read { known, failed } => {
                     *self.known.lock().unwrap_or_else(PoisonError::into_inner) = known;
-                    self.jobs_failed = failed;
+                    self.tell_new(ctx, &failed);
+                    self.jobs_failed = Some(failed);
                     self.warning.unread = None;
                 }
                 Done::Sent { what, result } => {
                     let failed = result.err().map(|error| format!("{what} failed: {error}"));
+                    if let (Some(why), Some(on), COMPUTE_AGAIN) = (&failed, on, what.as_str()) {
+                        self.tell(ctx, on.track, why);
+                    }
                     self.warning.failed = failed.map(|text| Failure { on, text });
                 }
             }
         }
         if let Some(error) = sw_panels::failed_read(&mut self.feed, ctx, RETRY) {
             self.warning.unread = Some(format!("The analyses could not be read: {error}"));
+        }
+    }
+
+    /// Tells in a toast why each job of `failed` that is new since the last read failed: none of those that had when
+    /// the store's analyses were read first.
+    fn tell_new(&self, ctx: &egui::Context, failed: &[(TrackId, JobId, String)]) {
+        let Some(before) = &self.jobs_failed else { return };
+        for (track, _, why) in failed.iter().filter(|new| !before.contains(new)) {
+            self.tell(ctx, *track, why);
+        }
+    }
+
+    /// Tells in a toast `why` the result lane of `track` was not computed.
+    fn tell(&self, ctx: &egui::Context, track: TrackId, why: &str) {
+        if let Some(store) = self.shown.upgrade() {
+            crate::toasts::raise(ctx, track, (track_label(&store, track), why.to_owned()));
         }
     }
 
@@ -246,7 +273,7 @@ impl Analyses {
 
     /// The lanes to mark failed and why: the results whose job failed, and the lane of the last command that failed.
     pub(crate) fn failed_lanes(&self) -> Vec<(LaneTrack, String)> {
-        let jobs = self.jobs_failed.iter().map(|(track, why)| ((*track).into(), why.clone()));
+        let jobs = self.jobs_failed.iter().flatten().map(|(track, _, why)| ((*track).into(), why.clone()));
         let command = self.warning.failed.as_ref().and_then(|failed| Some((failed.on?, failed.text.clone())));
         jobs.chain(command).collect()
     }
@@ -316,7 +343,7 @@ impl Analyses {
         let track = chosen.track.track;
         let id = chosen.id.as_str();
         if sw_jobs::recompute::is_entry(id) {
-            let what = "Compute again".to_owned();
+            let what = COMPUTE_AGAIN.to_owned();
             return Some((what.clone(), Box::pin(recompute(api, track, what))));
         }
         let begun = begin_spectrogram(api.clone(), store, track, id)
@@ -500,7 +527,7 @@ async fn read(api: Caller) -> Result<Answer, Failed> {
 }
 
 /// The tracks of the results of `known` whose job, of `jobs`, failed, and why.
-fn failed_results(known: &Known, jobs: &[JobInfoOwned]) -> Vec<(TrackId, String)> {
+fn failed_results(known: &Known, jobs: &[JobInfoOwned]) -> Vec<(TrackId, JobId, String)> {
     let results = known.spectrograms.iter().map(|s| (s.job, s.output));
     let results = results.chain(known.bursts.iter().map(|b| (b.job, b.output)));
     let results = results.chain(known.rates.iter().map(|r| (r.job, r.output)));
@@ -510,7 +537,7 @@ fn failed_results(known: &Known, jobs: &[JobInfoOwned]) -> Vec<(TrackId, String)
     let failed = results.filter_map(|(job, output)| {
         let job = jobs.iter().find(|j| Some(j.id) == job)?;
         let JobStateOwned::Failed { error } = &job.state else { return None };
-        Some((output.track, format!("Its computing failed: {}", error.as_str())))
+        Some((output.track, job.id, format!("Its computing failed: {}", error.as_str())))
     });
     failed.collect()
 }
