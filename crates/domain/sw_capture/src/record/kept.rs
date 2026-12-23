@@ -1,7 +1,8 @@
 //! A lane that goes on after its stream ended: the stream is opened again once its device is back, and the device's
 //! clock is followed.
 
-use super::{Items, Lane, Taken, Track, Turn, Untimed, not_written};
+use super::{Items, Lane, Taken, Turn, Untimed, not_written};
+use crate::Tick;
 use crate::head::HeadClock;
 use core::task::{Context, Poll};
 use std::sync::Arc;
@@ -75,26 +76,25 @@ impl Lane {
         self.clock = clock;
     }
 
-    /// Has the stream that ended opened again; its track has a gap up to the first item after that.
-    pub(super) fn reopen(&mut self) -> Turn {
+    /// Has the stream that ended at `at` opened again; its track has a gap up to the first item after that.
+    pub(super) fn reopen(&mut self, at: Tick) -> Turn {
         let Some(kept) = &mut self.kept else { return Turn::Ends };
         // The ended items are let go before the stream is opened again.
         self.items = Items::Plain(Box::pin(futures_lite::stream::empty()));
         kept.opening = Some((kept.again)());
-        self.gap = true;
         self.head.restart();
         self.session = None;
         self.epoch = None;
-        let first = crate::locked(&self.slot).as_mut().map(Track::write_first);
-        match first {
-            Some(Ok(())) => Turn::Goes,
-            Some(Err(error)) => {
-                not_written(&self.name, &error);
-                Turn::Ends
-            }
-            // The recording stopped.
-            None => Turn::Ends,
+        let slot = self.slot.clone();
+        let mut slot = crate::locked(&slot);
+        // An empty slot: the recording stopped.
+        let Some(track) = slot.as_mut() else { return Turn::Ends };
+        if let Err(error) = track.write_first() {
+            not_written(&self.name, &error);
+            return Turn::Ends;
         }
+        self.lost(track, at);
+        Turn::Goes
     }
 }
 

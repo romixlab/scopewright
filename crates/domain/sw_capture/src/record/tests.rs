@@ -1,7 +1,7 @@
 //! A lane whose stream ends and is opened again, its device's clock followed, against a store in memory.
 
 use super::*;
-use crate::{Capture, Captures, EventsTrack, RunId, SessionClock, TrackHints, TrackId};
+use crate::{Capture, Captures, EventsTrack, RunId, SessionClock, TrackId};
 use core::sync::atomic::{AtomicI64, Ordering};
 use futures_channel::mpsc::{Sender, channel};
 use futures_lite::future::{block_on, poll_once};
@@ -9,6 +9,7 @@ use sw_clock::ClockFollower;
 use wire_weaver::observe::ObserveEnd;
 use wire_weaver::stream::Session;
 use ww_si::Nanos;
+use ww_tape::{TrackDefOwned, TrackRepeat};
 
 const SECOND: i64 = 1_000_000_000;
 
@@ -43,9 +44,20 @@ struct Bench {
 impl Bench {
     /// Records `items`, their device's clock read as `clock` when the recording begins.
     fn new(items: Items, clock: Option<DeviceClock>) -> Self {
+        Self::of(TrackRepeat::Stream, items, clock)
+    }
+
+    /// Records `items` on a track whose value holds until the next.
+    fn state(items: Items) -> Self {
+        Self::of(TrackRepeat::STATE, items, None)
+    }
+
+    fn of(repeat: TrackRepeat, items: Items, clock: Option<DeviceClock>) -> Self {
         let captures = Captures::in_memory(SessionClock::new([1; 16], Tick(0))).expect("a store in memory");
         let mut capture = captures.begin(1).expect("a run");
-        let (track, writer) = capture.add_events(&TEXT, TrackHints::default()).expect("a track");
+        let def = TrackDefOwned { repeat, ..TEXT.def(1, capture.clock, &[]) };
+        let track = crate::describe::track_def_id(&def);
+        let writer = capture.writer.add_events_track(&def).expect("a track");
         let now = Arc::new(AtomicI64::new(0));
         let told = now.clone();
         let input = Input {
@@ -83,6 +95,11 @@ impl Bench {
         let track = run.tracks.get(&self.track).expect("its track is there");
         let read = track.items(None, store.cache()).expect("the track reads");
         read.items.into_iter().map(|item| (item.start, item.payload)).collect()
+    }
+
+    /// Where the value of its state track is unknown from, up to its next one.
+    fn open_gap(&self) -> Option<i64> {
+        self.captures.store().open_gap(self.run, self.track).map(|from| from.0)
     }
 
     fn gaps(&self) -> Vec<(i64, i64)> {
@@ -134,6 +151,56 @@ fn a_stream_that_ended_goes_on_with_a_gap() {
     bench.turn(40);
     assert_eq!(bench.items(), [(10, vec![1]), (30, vec![2]), (40, vec![3])]);
     assert_eq!(bench.gaps(), [(11, 30)], "from just after the last item to the first one that came again");
+}
+
+#[test]
+fn a_state_is_unknown_from_the_loss_of_its_stream_to_its_next_value() {
+    let (mut before, first) = stream();
+    let (mut after, second) = stream();
+    let mut bench = Bench::state(kept(Items::Plain(first), vec![Items::Plain(second)]));
+    before.try_send(Ok(vec![1])).expect("it is recorded");
+    bench.turn(10);
+    assert_eq!(bench.open_gap(), None, "the value holds");
+    drop(before);
+    bench.turn(20);
+    assert_eq!(bench.open_gap(), Some(20), "it held up to the loss, and nobody knows it since");
+    after.try_send(Ok(vec![1])).expect("it is opened again");
+    bench.turn(30);
+    assert_eq!(bench.open_gap(), None, "the next value ends it, also the same one");
+    assert_eq!(bench.gaps(), [(20, 30)]);
+}
+
+#[test]
+fn a_state_stays_unknown_when_the_recording_stops_while_its_device_is_away() {
+    let (mut before, first) = stream();
+    let mut bench = Bench::state(Items::Kept {
+        items: Box::new(Items::Plain(first)),
+        again: Box::new(|| Box::pin(core::future::pending())),
+        clock: Arc::new(|| None),
+    });
+    before.try_send(Ok(vec![1])).expect("it is recorded");
+    bench.turn(10);
+    drop(before);
+    bench.turn(20);
+    drop(bench.recorder.take());
+    assert!(bench.turn(40), "the recording stopped");
+    assert_eq!(bench.open_gap(), Some(20));
+}
+
+#[test]
+fn an_observed_state_is_unknown_while_the_link_is_down() {
+    let (mut send, updates) = stream();
+    let mut bench = Bench::state(Items::Observed { updates, sampled: false });
+    let value = |index| Observed::Value { index, t: None, value: vec![7] };
+    send.try_send(Ok(value(1))).expect("it is observed");
+    bench.turn(10);
+    send.try_send(Ok(Observed::Disconnected)).expect("it is observed");
+    bench.turn(20);
+    assert_eq!(bench.open_gap(), Some(20), "from the loss of the link");
+    send.try_send(Ok(Observed::Resumed)).expect("it is observed");
+    send.try_send(Ok(value(2))).expect("it is observed");
+    bench.turn(30);
+    assert_eq!((bench.open_gap(), bench.gaps()), (None, vec![(20, 30)]));
 }
 
 #[test]
