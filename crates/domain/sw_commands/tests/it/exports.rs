@@ -30,7 +30,10 @@ async fn spectrum(bench: &Bench) -> ExportWhatOwned {
     let described = bench.commands.captures().store().described(run).expect("described");
     let def = described.tracks.values().find(|def| def.label == sw_sound::LABEL).expect("a sound track");
     ExportWhatOwned::Spectrum(SpectrumExportOwned {
-        track: sw_api_types::TrackRef { run, track: sw_capture::eventfull_store::describe::track_def_id(def) },
+        track: sw_api_types::TrackRef {
+            run,
+            track: sw_capture::eventfull_store::describe::track_def_id(def),
+        },
         span: None,
         fft: Count::new(256),
         window: SpectrumWindow::Hann,
@@ -39,9 +42,17 @@ async fn spectrum(bench: &Bench) -> ExportWhatOwned {
 }
 
 /// Starts the export of `what` as CSV to `to` for the caller of `cx`.
-async fn start(bench: &Bench, cx: &CallContext, what: &ExportWhatOwned, (to, replace): (&str, bool)) -> Result<JobId, CallError<SessionError>> {
+async fn start(
+    bench: &Bench,
+    cx: &CallContext,
+    what: &ExportWhatOwned,
+    (to, replace): (&str, bool),
+) -> Result<JobId, CallError<SessionError>> {
     let session = bench.served.session();
-    session.exports().start(cx, what.clone(), id("csv"), ExportSettings::default(), path(to), replace).await
+    session
+        .exports()
+        .start(cx, what.clone(), id("csv"), ExportSettings::default(), path(to), replace)
+        .await
 }
 
 #[tokio::test(start_paused = true)]
@@ -67,7 +78,10 @@ async fn a_persons_relative_path_is_in_the_projects_folder() {
     let what = spectrum(&bench).await;
     let job = start(&bench, &Bench::person(), &what, ("tones.csv", false)).await.expect("started");
     assert_eq!(bench.ended(job).await, JobStateOwned::Done);
-    assert!(bench.root.path().join("projects").join("tones.csv").is_file(), "not in the folder the app was started in");
+    assert!(
+        bench.root.path().join("projects").join("tones.csv").is_file(),
+        "not in the folder the app was started in"
+    );
     let again = start(&bench, &Bench::person(), &what, ("tones.csv", false)).await;
     assert!(matches!(again, Err(CallError::Api(SessionError::Exists))), "{again:?}");
 }
@@ -87,7 +101,11 @@ async fn agent_exports(bench: &Bench, what: &ExportWhatOwned, to: &str) -> Resul
     let served = Arc::clone(&bench.served);
     let (what, to) = (what.clone(), path(to));
     let call = tokio::spawn(async move {
-        served.session().exports().start(&Bench::agent(), what, id("csv"), ExportSettings::default(), to, false).await
+        served
+            .session()
+            .exports()
+            .start(&Bench::agent(), what, id("csv"), ExportSettings::default(), to, false)
+            .await
     });
     bench.approve_next().await;
     call.await.expect("the task ends")
@@ -112,7 +130,10 @@ async fn the_projects_settings_go_before_the_programs_and_a_calls_before_both() 
     let what = spectrum(&bench).await;
     let session = bench.served.session();
     let cx = Bench::person();
-    let semicolon = ExportSettings { separator: Some(ExportSeparator::Semicolon), ..ExportSettings::default() };
+    let semicolon = ExportSettings {
+        separator: Some(ExportSeparator::Semicolon),
+        ..ExportSettings::default()
+    };
     session.exports().set_project_settings(&cx, semicolon).await.expect("kept");
     let defaults = session.exports().defaults(&cx).await.expect("read");
     assert_eq!(defaults.project, semicolon);
@@ -121,18 +142,30 @@ async fn the_projects_settings_go_before_the_programs_and_a_calls_before_both() 
     // The comma as decimal sign agrees with the project's semicolon, not with the program's comma.
     let comma = ExportSettings { decimal: Some(ExportDecimal::Comma), ..ExportSettings::default() };
     let shown = session.exports().preview(&cx, what.clone(), id("csv"), comma).await.expect("a preview");
-    assert!(shown.rows.iter().flat_map(|row| row.cells.iter().flatten()).any(|cell| cell.contains(',')), "{:?}", shown.rows);
+    assert!(
+        shown.rows.iter().flat_map(|row| row.cells.iter().flatten()).any(|cell| cell.contains(',')),
+        "{:?}",
+        shown.rows
+    );
     let both = ExportSettings { separator: Some(ExportSeparator::Comma), ..comma };
     let refused = session.exports().preview(&cx, what, id("csv"), both).await;
-    assert!(matches!(refused, Err(CallError::Api(SessionError::Export { why: ExportRefused::SameMark }))), "{refused:?}");
+    assert!(
+        matches!(refused, Err(CallError::Api(SessionError::Export { why: ExportRefused::SameMark }))),
+        "{refused:?}"
+    );
     let refused = session.exports().set_project_settings(&cx, comma).await;
-    assert!(matches!(refused, Err(CallError::Api(SessionError::Export { why: ExportRefused::SameMark }))), "{refused:?}");
+    assert!(
+        matches!(refused, Err(CallError::Api(SessionError::Export { why: ExportRefused::SameMark }))),
+        "{refused:?}"
+    );
 }
 
 #[tokio::test(start_paused = true)]
 async fn a_sound_is_offered_in_every_format() {
     let bench = Bench::new();
-    let ExportWhatOwned::Spectrum(asked) = spectrum(&bench).await else { panic!("a spectrum") };
+    let ExportWhatOwned::Spectrum(asked) = spectrum(&bench).await else {
+        panic!("a spectrum")
+    };
     let session = bench.served.session();
     let formats = session.exports().formats(&Bench::person()).await.expect("the formats");
     let offers = session.exports().offers(&Bench::person(), asked.track.track).await.expect("the offers");

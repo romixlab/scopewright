@@ -145,8 +145,13 @@ mod tests {
 
     #[test]
     fn a_file_sets_how_exports_are_written() {
-        let file = "[exports]\nseparator = \"semicolon\"\ndecimal = \"comma\"\nline_end = \"crlf\"\ndigits = { fixed = 3 }\nprovenance = false\n";
-        let loaded = crate::tool("0.0.0").layers().text(Layer::User, "/u/scopewright.toml", file).load().expect("it loads");
+        let file =
+            "[exports]\nseparator = \"semicolon\"\ndecimal = \"comma\"\nline_end = \"crlf\"\ndigits = { fixed = 3 }\nprovenance = false\n";
+        let loaded = crate::tool("0.0.0")
+            .layers()
+            .text(Layer::User, "/u/scopewright.toml", file)
+            .load()
+            .expect("it loads");
         assert!(loaded.problems.is_empty(), "{:?}", loaded.problems);
         let exports = loaded.settings.exports;
         assert_eq!((exports.separator, exports.decimal), (ExportSeparator::Semicolon, ExportDecimal::Comma));

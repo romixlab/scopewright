@@ -37,9 +37,13 @@ impl Bench {
         let dir = tempfile::tempdir().expect("a scratch folder");
         let path = dir.path().join("tones.wav");
         // Whole periods of 1 kHz and 2 kHz in 8 samples: values the arithmetic of every machine agrees on.
-        let tones: [[i64; 8]; 2] = [[0, 11585, 16384, 11585, 0, -11585, -16384, -11585], [0, 16384, 0, -16384, 0, 16384, 0, -16384]];
-        let samples: Vec<i64> =
-            (0..SAMPLES).flat_map(|k| (0..usize::from(channels)).map(move |channel| tones[channel % 2][k % 8])).collect();
+        let tones: [[i64; 8]; 2] = [
+            [0, 11585, 16384, 11585, 0, -11585, -16384, -11585],
+            [0, 16384, 0, -16384, 0, 16384, 0, -16384],
+        ];
+        let samples: Vec<i64> = (0..SAMPLES)
+            .flat_map(|k| (0..usize::from(channels)).map(move |channel| tones[channel % 2][k % 8]))
+            .collect();
         Clip { rate: RATE, bytes: 2 }.wav_channels(&path, channels, &samples).expect("the clip written");
         let captures = Captures::in_memory(sw_capture::SessionClock::new([7; 16], Tick(0))).expect("a store in memory");
         let mut capture = captures.begin(1).expect("a run");
@@ -64,7 +68,11 @@ impl Bench {
     }
 
     fn try_open(&self, asked: SpectrumExportOwned) -> Result<Box<dyn Source>, OpenError> {
-        let origin = Origin { project: "Tones".to_owned(), file: Some("tones.wav".to_owned()), app: "0.0.0".to_owned() };
+        let origin = Origin {
+            project: "Tones".to_owned(),
+            file: Some("tones.wav".to_owned()),
+            app: "0.0.0".to_owned(),
+        };
         open(&self.captures, &ExportWhatOwned::Spectrum(asked), &origin)
     }
 
@@ -74,7 +82,11 @@ impl Bench {
 
     /// The same spectrum as the engine gives it: hertz and levels, a row per bin.
     fn engine(&self, fft: u32) -> Vec<Vec<f64>> {
-        let settings = SpectrumSettings { fft: Count::new(fft), window: WindowKind::Hann, ..SpectrumSettings::default() };
+        let settings = SpectrumSettings {
+            fft: Count::new(fft),
+            window: WindowKind::Hann,
+            ..SpectrumSettings::default()
+        };
         let span = sw_capture::TickSpan::new(Tick(0), Tick(10_000_000_000)).expect("in order");
         let parts = sw_jobs::series::shown_over(&self.captures, self.track.track, span).expect("read");
         let spectrum = sw_sound::spectrum(&self.captures, self.track.track, &parts, settings).expect("computed");
@@ -108,7 +120,10 @@ fn on(_: sw_export::Progress) -> ControlFlow<()> {
 
 /// The options of one decimal, the rest at first.
 fn one_decimal() -> Options {
-    let settings = ExportSettings { digits: Some(ExportDigits::Fixed(1)), ..ExportSettings::default() };
+    let settings = ExportSettings {
+        digits: Some(ExportDigits::Fixed(1)),
+        ..ExportSettings::default()
+    };
     sw_export::options(settings, format("csv").expect("a format").info()).expect("they agree")
 }
 
@@ -197,9 +212,8 @@ fn a_folder_that_is_not_there_is_told_with_its_path() {
 #[test]
 fn the_channels_asked_are_written_each_once_and_rising() {
     let bench = Bench::new(2);
-    let names = |channels: &[u16]| -> Vec<String> {
-        bench.open(64, channels).head().columns().iter().map(|column| column.name.clone()).collect()
-    };
+    let names =
+        |channels: &[u16]| -> Vec<String> { bench.open(64, channels).head().columns().iter().map(|column| column.name.clone()).collect() };
     assert_eq!(names(&[]), ["Frequency", "Left", "Right"]);
     assert_eq!(names(&[1]), ["Frequency", "Right"]);
     assert_eq!(names(&[1, 0, 1]), ["Frequency", "Left", "Right"]);
@@ -217,7 +231,10 @@ fn what_cannot_be_computed_is_refused_with_the_reason() {
     assert_eq!(why(bench.asked(64, &[2])), ExportRefused::NoChannel { channel: Index::new(2) });
     let at = |ns: i64| SessionTime::new(Nanos::new(START.0 + ns));
     let short = TimeRange::new(at(0), at(500_000)).expect("in order");
-    assert!(matches!(why(SpectrumExportOwned { span: Some(short), ..bench.asked(64, &[]) }), ExportRefused::TooShort { .. }));
+    assert!(matches!(
+        why(SpectrumExportOwned { span: Some(short), ..bench.asked(64, &[]) }),
+        ExportRefused::TooShort { .. }
+    ));
 }
 
 #[test]
@@ -229,7 +246,13 @@ fn a_preview_shows_the_first_rows_as_the_file_has_them() {
     export(&mut *bench.open(64, &[]), format("csv").expect("a format"), one_decimal(), &path, &on).expect("written");
     let file = std::fs::read_to_string(path).expect("text");
     let lines: Vec<&str> = file.lines().filter(|line| !line.starts_with('#')).collect();
-    let row = |at: usize| shown.rows[at].cells.iter().map(|cell| cell.as_ref().map_or("", |cell| cell.as_str())).collect::<Vec<_>>();
+    let row = |at: usize| {
+        shown.rows[at]
+            .cells
+            .iter()
+            .map(|cell| cell.as_ref().map_or("", |cell| cell.as_str()))
+            .collect::<Vec<_>>()
+    };
     assert_eq!(row(0).join(","), lines[1]);
     assert_eq!(row(11).join(","), lines[12]);
     assert!(shown.losses.iter().any(|loss| loss.contains("round")), "rounded, and told: {:?}", shown.losses);

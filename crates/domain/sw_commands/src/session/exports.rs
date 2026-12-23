@@ -269,12 +269,16 @@ mod job {
             }
             ControlFlow::Continue(())
         };
-        sw_export::export(&mut *source, plan.format, plan.options, &plan.path, &pace).map(|_| ()).map_err(Failed::Write)
+        sw_export::export(&mut *source, plan.format, plan.options, &plan.path, &pace)
+            .map(|_| ())
+            .map_err(Failed::Write)
     }
 
     /// How much of the rows `progress` wrote, in thousandths; none while their number is not known.
     fn permille(progress: Progress) -> u16 {
-        let Some(total) = progress.total.filter(|total| *total > 0) else { return 0 };
+        let Some(total) = progress.total.filter(|total| *total > 0) else {
+            return 0;
+        };
         let done = u128::from(progress.rows.min(total)) * 1000 / u128::from(total);
         u16::try_from(done).unwrap_or(1000)
     }

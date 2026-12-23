@@ -65,7 +65,6 @@ pub enum ExportDigits {
     /// As many as the value has: it reads back the same.
     All,
     /// So many, rounded.
-    // spirit-level: allow(exact-units-plain-number) places after the point, no quantity
     Fixed(u8),
 }
 

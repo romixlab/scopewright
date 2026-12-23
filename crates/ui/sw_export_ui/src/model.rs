@@ -68,7 +68,11 @@ pub(crate) async fn start(api: Caller, order: Order, (path, replace): (String, b
     let format = format_id(order.format)?;
     let path = MaxLen::<String, PROJECT_PATH_MAX>::new(path)
         .map_err(|e| Failed::new(format!("a path is at most {PROJECT_PATH_MAX} bytes: {e}")))?;
-    let started = api.session().exports().start(&api.cx(), order.what, format, order.settings, FilePathOwned(path), replace).await;
+    let started = api
+        .session()
+        .exports()
+        .start(&api.cx(), order.what, format, order.settings, FilePathOwned(path), replace)
+        .await;
     match started {
         Ok(job) => Ok(Started::Job(job)),
         Err(CallError::Api(SessionError::Exists)) => Ok(Started::Exists),

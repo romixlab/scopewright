@@ -62,36 +62,16 @@ pub fn known(settings: ExportSettings) -> ExportSettings {
 pub fn options(settings: ExportSettings, info: &FormatInfo) -> Result<Options, ExportRefused> {
     let base = Options::default();
     let options = Options {
-        separator: match settings.separator {
-            // A tab is no decimal sign.
-            _ if !info.uses.separator => Separator::Tab,
-            Some(ExportSeparator::Comma) => Separator::Comma,
-            Some(ExportSeparator::Semicolon) => Separator::Semicolon,
-            Some(ExportSeparator::Tab) => Separator::Tab,
-            Some(ExportSeparator::Unknown(_)) | None => base.separator,
+        // A tab is no decimal sign.
+        separator: if info.uses.separator {
+            separator(settings.separator).unwrap_or(base.separator)
+        } else {
+            Separator::Tab
         },
-        decimal: match settings.decimal {
-            Some(ExportDecimal::Point) => DecimalMark::Point,
-            Some(ExportDecimal::Comma) => DecimalMark::Comma,
-            Some(ExportDecimal::Unknown(_)) | None => base.decimal,
-        },
-        line_end: match settings.line_end {
-            Some(ExportLineEnd::Lf) => LineEnd::Lf,
-            Some(ExportLineEnd::CrLf) => LineEnd::CrLf,
-            Some(ExportLineEnd::Unknown(_)) | None => base.line_end,
-        },
-        units: match settings.units {
-            Some(ExportUnits::Header) => Units::Header,
-            Some(ExportUnits::Row) => Units::Row,
-            Some(ExportUnits::None) => Units::None,
-            Some(ExportUnits::Unknown(_)) | None => base.units,
-        },
-        time: match settings.time {
-            Some(ExportTime::Relative) => TimeForm::Relative,
-            Some(ExportTime::Absolute) => TimeForm::Absolute,
-            Some(ExportTime::Ticks) => TimeForm::Ticks,
-            Some(ExportTime::Unknown(_)) | None => base.time,
-        },
+        decimal: decimal(settings.decimal).unwrap_or(base.decimal),
+        line_end: line_end(settings.line_end).unwrap_or(base.line_end),
+        units: units(settings.units).unwrap_or(base.units),
+        time: time(settings.time).unwrap_or(base.time),
         decimals: match settings.digits {
             Some(ExportDigits::Fixed(decimals)) => Some(decimals),
             Some(ExportDigits::All | ExportDigits::Unknown(_)) | None => None,
@@ -100,6 +80,54 @@ pub fn options(settings: ExportSettings, info: &FormatInfo) -> Result<Options, E
     };
     options.check().map_err(refused)?;
     Ok(options)
+}
+
+/// The separator of the base that `set` names; none for one not set or not known.
+fn separator(set: Option<ExportSeparator>) -> Option<Separator> {
+    match set? {
+        ExportSeparator::Comma => Some(Separator::Comma),
+        ExportSeparator::Semicolon => Some(Separator::Semicolon),
+        ExportSeparator::Tab => Some(Separator::Tab),
+        ExportSeparator::Unknown(_) => None,
+    }
+}
+
+/// The decimal sign of the base that `set` names; none for one not set or not known.
+fn decimal(set: Option<ExportDecimal>) -> Option<DecimalMark> {
+    match set? {
+        ExportDecimal::Point => Some(DecimalMark::Point),
+        ExportDecimal::Comma => Some(DecimalMark::Comma),
+        ExportDecimal::Unknown(_) => None,
+    }
+}
+
+/// The line end of the base that `set` names; none for one not set or not known.
+fn line_end(set: Option<ExportLineEnd>) -> Option<LineEnd> {
+    match set? {
+        ExportLineEnd::Lf => Some(LineEnd::Lf),
+        ExportLineEnd::CrLf => Some(LineEnd::CrLf),
+        ExportLineEnd::Unknown(_) => None,
+    }
+}
+
+/// Where the base writes units as `set` says; none for one not set or not known.
+fn units(set: Option<ExportUnits>) -> Option<Units> {
+    match set? {
+        ExportUnits::Header => Some(Units::Header),
+        ExportUnits::Row => Some(Units::Row),
+        ExportUnits::None => Some(Units::None),
+        ExportUnits::Unknown(_) => None,
+    }
+}
+
+/// How the base writes times as `set` says; none for one not set or not known.
+fn time(set: Option<ExportTime>) -> Option<TimeForm> {
+    match set? {
+        ExportTime::Relative => Some(TimeForm::Relative),
+        ExportTime::Absolute => Some(TimeForm::Absolute),
+        ExportTime::Ticks => Some(TimeForm::Ticks),
+        ExportTime::Unknown(_) => None,
+    }
 }
 
 /// Why settings that contradict each other are refused.
@@ -128,7 +156,10 @@ mod tests {
             decimal: Some(ExportDecimal::Comma),
             ..ExportSettings::default()
         };
-        let mine = ExportSettings { separator: Some(ExportSeparator::Tab), ..ExportSettings::default() };
+        let mine = ExportSettings {
+            separator: Some(ExportSeparator::Tab),
+            ..ExportSettings::default()
+        };
         let options = in_force("csv", mine, project).expect("settings that agree");
         assert_eq!((options.separator, options.decimal), (Separator::Tab, DecimalMark::Comma));
         assert_eq!(options.line_end, LineEnd::Lf, "the program's");
@@ -144,13 +175,19 @@ mod tests {
 
     #[test]
     fn a_value_of_a_newer_version_is_the_programs() {
-        let newer = ExportSettings { units: Some(ExportUnits::Unknown(9)), ..ExportSettings::default() };
+        let newer = ExportSettings {
+            units: Some(ExportUnits::Unknown(9)),
+            ..ExportSettings::default()
+        };
         assert_eq!(in_force("csv", ExportSettings::default(), newer).expect("agree").units, Units::Header);
     }
 
     #[test]
     fn too_many_decimals_are_refused() {
-        let many = ExportSettings { digits: Some(ExportDigits::Fixed(18)), ..ExportSettings::default() };
+        let many = ExportSettings {
+            digits: Some(ExportDigits::Fixed(18)),
+            ..ExportSettings::default()
+        };
         assert_eq!(in_force("csv", many, ExportSettings::default()), Err(ExportRefused::Decimals { max: 17 }));
     }
 }

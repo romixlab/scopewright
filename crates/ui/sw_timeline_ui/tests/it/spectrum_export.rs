@@ -95,7 +95,10 @@ fn copy_puts_the_table_on_the_clipboard() {
     }
     let copied = copied.expect("text on the clipboard");
     let mut lines = copied.lines();
-    assert!(lines.next().is_some_and(|head| head.starts_with("Frequency") && head.contains('\t')), "{copied:.200}");
+    assert!(
+        lines.next().is_some_and(|head| head.starts_with("Frequency") && head.contains('\t')),
+        "{copied:.200}"
+    );
     assert!(lines.next().is_some_and(|row| row.starts_with("0\t")), "{copied:.200}");
 }
 

@@ -106,9 +106,10 @@ fn tools(look: Look, off: Option<&str>) -> Segments<Tool> {
         .toggles([(Tool::Hold, hold, look.hold)])
         .menus([(Tool::Fft, fft), (Tool::Window, window)])
         .toggles([(Tool::LogFrequency, log, look.log_frequency)])
-        .actions([(Take::Copy, Tool::Copy), (Take::Export, Tool::Export)].map(|(take, tool)| {
-            (tool, Segment::text(take.name(), take.about()).off_because(off))
-        }))
+        .actions(
+            [(Take::Copy, Tool::Copy), (Take::Export, Tool::Export)]
+                .map(|(take, tool)| (tool, Segment::text(take.name(), take.about()).off_because(off))),
+        )
         .in_bar(TOOLBAR_PX)
 }
 

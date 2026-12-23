@@ -42,7 +42,10 @@ pub fn preview(source: &mut dyn Source, format: &dyn Format, options: Options) -
         Some(text) => Some(bounded(&text)),
         None => Some(bounded(NOT_RECORDED)),
     };
-    let shown = rows.iter().take(EXPORT_PREVIEW_ROWS_MAX).map(|row| ExportRowOwned { cells: first(row.iter().map(cell)) });
+    let shown = rows
+        .iter()
+        .take(EXPORT_PREVIEW_ROWS_MAX)
+        .map(|row| ExportRowOwned { cells: first(row.iter().map(cell)) });
     let columns = head.columns().iter().take(EXPORT_PREVIEW_COLUMNS_MAX).map(|column| ExportColumnOwned {
         name: bounded(&wording.name(column)),
         unit: bounded(wording.unit(column)),

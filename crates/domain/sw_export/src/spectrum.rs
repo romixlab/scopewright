@@ -52,7 +52,11 @@ impl SpectrumTable {
         let span = asked.span.map_or(EVERYTHING, |span| (Tick(span.start.raw()), Tick(span.end.raw())));
         let span = TickSpan::new(span.0, span.1).ok_or(OpenError::Spectrum(SoundError::Span))?;
         let parts = sw_jobs::series::shown_over(captures, track, span).map_err(OpenError::Store)?;
-        let settings = SpectrumSettings { fft: asked.fft, window: window_of(asked.window), ..SpectrumSettings::default() };
+        let settings = SpectrumSettings {
+            fft: asked.fft,
+            window: window_of(asked.window),
+            ..SpectrumSettings::default()
+        };
         let spectrum = sw_sound::spectrum(captures, track, &parts, settings).map_err(refused)?;
         let channels = chosen(asked, spectrum.channels.len())?;
         let (label, sound) = named(store, run, track);
@@ -134,7 +138,9 @@ fn chosen(asked: &SpectrumExportOwned, held: usize) -> Result<Vec<usize>, OpenEr
 /// What run `run` calls `track`, and whether it holds a sound.
 fn named(store: &Store, run: RunId, track: TrackId) -> (String, bool) {
     let described = store.described(run).ok();
-    let def = described.as_ref().and_then(|run| run.tracks.values().find(|def| describe::track_def_id(def) == track));
+    let def = described
+        .as_ref()
+        .and_then(|run| run.tracks.values().find(|def| describe::track_def_id(def) == track));
     def.map_or_else(|| (format!("track {:#x}", track.0), false), |def| (def.label.clone(), sw_sound::is_sound(def)))
 }
 
@@ -147,7 +153,10 @@ fn bin_width(spectrum: &Spectrum) -> Option<(u64, u64)> {
 /// The frequency of bin `bin`, exact where [bin_width] is a ratio.
 fn frequency(spectrum: &Spectrum, bin: usize) -> Value {
     match bin_width(spectrum) {
-        Some((num, den)) => Value::Ratio { num: (bin as i128 - spectrum.zero_bin() as i128) * i128::from(num), den },
+        Some((num, den)) => Value::Ratio {
+            num: (bin as i128 - spectrum.zero_bin() as i128) * i128::from(num),
+            den,
+        },
         None => Value::F64(spectrum.frequency(bin)),
     }
 }
@@ -197,5 +206,9 @@ fn facts(spectrum: &Spectrum, window: SpectrumWindow, (label, origin): (&str, &O
 fn clock(captures: &Captures) -> TimeBase {
     let zero = captures.session().wall_zero().0;
     let rate = Ratio64::int(TICK_HZ).expect("1 GHz is a rate");
-    TimeBase { rate, start: Tick(0), wall_zero: sw_items::tape::is_date(&Nanos::new(zero)).then_some(zero) }
+    TimeBase {
+        rate,
+        start: Tick(0),
+        wall_zero: sw_items::tape::is_date(&Nanos::new(zero)).then_some(zero),
+    }
 }

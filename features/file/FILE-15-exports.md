@@ -17,18 +17,18 @@ tests:
 related: [TL-291, AI-1, AI-9, FILE-8]
 ---
 
-One base for every export: eventfull's `eventfull_export_core` (CORE-222 there) writes the file, `sw_export` gives the
+One base for every export. Eventfull's `eventfull_export_core` (CORE-222 there) writes the file; `sw_export` gives the
 session's data as typed columns.
 
 - Done: CSV, Excel and tab-separated text. Values stay exact; what a format cannot hold exactly is said before the
   export. A value not recorded is `n/a`, not zero and not an empty cell (`sw_export/src`).
 - Done: `session.exports` lists the formats and what of a track goes into which, shows the first rows, gives the table
-  as text and writes the file as a job with progress and cancel. A stopped or failed job leaves no file. An agent's
-  path reaches as far as `agents.write_anywhere` lets it (`sw_commands/src/session/exports.rs`).
+  as text. It writes the file as a job with progress and cancel; a stopped or failed job leaves no file. A path that
+  starts at no root is in the projects folder. An agent's path reaches as far as `agents.write_anywhere` lets it (`sw_commands/src/session/exports.rs`).
 - Done: separator, decimal sign, line ends, units, times, digits and provenance have a default in the program's
   settings (`exports.*`). A project keeps its own beside it, which goes first, and one export can differ from both.
 - Done: the export window: span, format, settings with the layer in force, the first rows, the file, progress
   (`sw_export_ui`).
-- Done: the Spectrum view exports its frequencies and every channel's level, with the FFT, window, averaging, span and
-  source as facts; Excel gets them on a second sheet. Copy puts the same table on the clipboard
+- Done: the Spectrum view exports its frequencies and every channel's level. The FFT, window, averaging, span and
+  source go along as facts, in Excel on a second sheet. Copy puts the same table on the clipboard
   (`sw_timeline_ui/src/spectrum/export.rs`).

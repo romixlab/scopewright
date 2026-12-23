@@ -20,12 +20,18 @@ pub(crate) fn show(ui: &mut Ui, preview: &ExportPreviewOwned) {
         Facts::new("sw_export_ui.facts").show(ui, |facts| {
             for fact in preview.facts.iter() {
                 let (value, unit) = (fact.value.as_str(), fact.unit.as_str());
-                let value = if unit.is_empty() { value.to_owned() } else { format!("{value} {unit}") };
+                let value = if unit.is_empty() {
+                    value.to_owned()
+                } else {
+                    format!("{value} {unit}")
+                };
                 facts.row(fact.name.as_str(), |ui| ui.label(value));
             }
         });
     });
-    Tip::new("Origin in the file").text("What the file says of where its data comes from").show(head.header_response);
+    Tip::new("Origin in the file")
+        .text("What the file says of where its data comes from")
+        .show(head.header_response);
 }
 
 /// How much of the export the preview shows: "First 12 of 2049 rows, 3 columns".

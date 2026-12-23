@@ -197,6 +197,8 @@ ve_spacemouse = { git = "https://github.com/vhrdtech/vhrd_egui", role = "product
 ve_theme = { git = "https://github.com/vhrdtech/vhrd_egui", role = "ui" }
 ve_update = { git = "https://github.com/vhrdtech/vhrd_egui", role = "product" }
 ve_widget = { git = "https://github.com/vhrdtech/vhrd_egui", role = "ui" }
+eventfull_export_core = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
+eventfull_export_xlsx = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
 eventfull_core = { git = "https://github.com/vhrdtech/eventfull", role = "contracts" }
 eventfull_store = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
 eventfull_gpu = { git = "https://github.com/vhrdtech/eventfull", role = "ui" }

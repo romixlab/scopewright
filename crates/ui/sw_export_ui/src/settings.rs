@@ -52,7 +52,11 @@ impl<T: Copy + PartialEq> Row<'_, T> {
 
 /// Draws the settings of an export to `format`: `own` are those of this export, over `defaults`. The project's
 /// settings when the person put one of them back to the program's.
-pub(crate) fn rows(ui: &mut Ui, own: &mut ExportSettings, (defaults, format): (&ExportDefaults, &ExportFormatOwned)) -> Option<ExportSettings> {
+pub(crate) fn rows(
+    ui: &mut Ui,
+    own: &mut ExportSettings,
+    (defaults, format): (&ExportDefaults, &ExportFormatOwned),
+) -> Option<ExportSettings> {
     let (mut project, program, uses) = (defaults.project, defaults.program, format.uses);
     let off = |used: bool| (!used).then(|| format!("{} does not use it", format.label.as_str()));
     Row {
@@ -126,7 +130,11 @@ pub(crate) fn rows(ui: &mut Ui, own: &mut ExportSettings, (defaults, format): (&
 fn separator(ui: &mut Ui, value: &mut ExportSeparator) {
     Segmented::new(value)
         .item(ExportSeparator::Comma, "Comma", "1.5,2.5")
-        .item(ExportSeparator::Semicolon, "Semicolon", "1,5;2,5: what spreadsheets of countries with a decimal comma read")
+        .item(
+            ExportSeparator::Semicolon,
+            "Semicolon",
+            "1,5;2,5: what spreadsheets of countries with a decimal comma read",
+        )
         .item(ExportSeparator::Tab, "Tab", "A tab between two values")
         .id_salt("sw_export_ui.separator")
         .show(ui);

@@ -6,7 +6,10 @@ use crate::{preview, settings};
 use egui::{Context, ScrollArea, Ui};
 use std::path::PathBuf;
 use sw_api::sw_api_types::TimeRange;
-use sw_api::sw_session_api::{EXPORT_CHANNELS_MAX, ExportFormatOwned, ExportPreviewOwned, ExportWhatOwned, JobId, JobInfoOwned, JobStateOwned};
+use sw_api::sw_session_api::{
+    EXPORT_CHANNELS_MAX, ExportFormatOwned, ExportPreviewOwned, ExportWhatOwned, JobId, JobInfoOwned, JobStateOwned,
+};
+use sw_api_types::ww_si::Millis;
 use sw_api_types::ww_si::exact_units::Index;
 use sw_items::export::ExportSettings;
 use sw_panels::{Api, Failed, notice as notices};
@@ -22,8 +25,8 @@ const WIDTH: f32 = 640.0;
 const HEIGHT_SHARE: f32 = 0.7;
 /// Most formats shown side by side; more are a list that opens.
 const SEGMENTS_MAX: usize = 6;
-/// Time between two looks at a running job, in seconds.
-const LOOK_EVERY: f64 = 0.1;
+/// Time between two looks at a running job.
+const LOOK_EVERY: Millis<u64> = Millis::new(100);
 /// Why the web build writes no file.
 #[cfg(target_arch = "wasm32")]
 const NO_FILES: Option<&str> = Some("A web page writes no files: Copy puts the table on the clipboard");
@@ -168,7 +171,10 @@ impl ExportWindow {
             Stage::Running(running) => running.ui(ui, answers),
             _ => {
                 // Without a least height it would keep that of the first frame, before the formats are read.
-                ScrollArea::vertical().max_height(height).min_scrolled_height(height).show(ui, |ui| self.choices(ui, api));
+                ScrollArea::vertical()
+                    .max_height(height)
+                    .min_scrolled_height(height)
+                    .show(ui, |ui| self.choices(ui, api));
                 self.answers(ui, answers);
             }
         });
@@ -367,7 +373,10 @@ impl ExportWindow {
             return;
         };
         let before = self.format.clone();
-        PropertyRow::new("Format").tooltip("The kind of the file").inline().show(ui, |ui| format_ui(ui, &loaded.formats, &mut self.format));
+        PropertyRow::new("Format")
+            .tooltip("The kind of the file")
+            .inline()
+            .show(ui, |ui| format_ui(ui, &loaded.formats, &mut self.format));
         let find = |id: &str| loaded.formats.iter().find(|format| format.id.as_str() == id);
         let Some(format) = find(&self.format) else { return };
         if let Some(old) = find(&before).filter(|old| old.id != format.id) {
@@ -487,13 +496,18 @@ fn format_ui(ui: &mut Ui, formats: &[ExportFormatOwned], picked: &mut String) {
         choice.show(ui);
         return;
     }
-    let label = formats.iter().find(|format| format.id.as_str() == picked).map_or("", |format| format.label.as_str());
-    egui::ComboBox::from_id_salt("sw_export_ui.format").selected_text(label.to_owned()).show_ui(ui, |ui| {
-        for format in formats {
-            let option = ui.selectable_value(picked, format.id.as_str().to_owned(), format.label.as_str());
-            Tip::new(format.label.as_str()).text(format.about.as_str()).show(option);
-        }
-    });
+    let label = formats
+        .iter()
+        .find(|format| format.id.as_str() == picked)
+        .map_or("", |format| format.label.as_str());
+    egui::ComboBox::from_id_salt("sw_export_ui.format")
+        .selected_text(label.to_owned())
+        .show_ui(ui, |ui| {
+            for format in formats {
+                let option = ui.selectable_value(picked, format.id.as_str().to_owned(), format.label.as_str());
+                Tip::new(format.label.as_str()).text(format.about.as_str()).show(option);
+            }
+        });
 }
 
 /// How a job ended.
@@ -509,13 +523,14 @@ impl Running {
     /// Reads the job when that is due; how it ended, once it did.
     fn follow(&mut self, ctx: &Context, api: &Api) -> Option<Ended> {
         let now = ctx.input(|input| input.time);
-        ctx.request_repaint_after(std::time::Duration::from_secs_f64(LOOK_EVERY));
+        let every = std::time::Duration::from(LOOK_EVERY);
+        ctx.request_repaint_after(every);
         // A refused cancel: the job goes on, and its button is on again.
         drop(taken(&mut self.stopping));
         let read = taken(&mut self.look);
         if read.is_none() && self.look.is_none() && now >= self.next {
             let job = self.job;
-            self.next = now + LOOK_EVERY;
+            self.next = now + every.as_secs_f64();
             self.look = Some(sw_panels::spawn(api, TASK, move |caller| model::job(caller, job)));
         }
         match read? {
@@ -540,7 +555,13 @@ impl Running {
             ui.label("Writing the file; it appears once it is whole.");
         });
         let sent = self.stopping.is_some().then_some("The cancel is sent");
-        answers.button(ActionButton::new("Cancel export", "Stops it and leaves no file").disabled_because(sent), Button::Stop);
-        answers.button(ActionButton::new("In background", "Closes this window; a notice tells when it is done"), Button::Background);
+        answers.button(
+            ActionButton::new("Cancel export", "Stops it and leaves no file").disabled_because(sent),
+            Button::Stop,
+        );
+        answers.button(
+            ActionButton::new("In background", "Closes this window; a notice tells when it is done"),
+            Button::Background,
+        );
     }
 }
