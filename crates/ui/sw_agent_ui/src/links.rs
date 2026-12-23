@@ -81,7 +81,8 @@ fn card(target: &TargetOwned, place: Option<(TimeRange, Vec<String>)>, is_gone: 
         match (named.is_empty(), more) {
             (true, _) => {}
             (false, 0) => lines.push(format!("On {named}")),
-            (false, more) => lines.push(format!("On {named} and {more} more")),
+            (false, 1) => lines.push(format!("On {named} and 1 other lane")),
+            (false, more) => lines.push(format!("On {named} and {more} other lanes")),
         }
     }
     lines.push(match target {
@@ -174,7 +175,8 @@ mod tests {
         let range = TimeRange { start: at(12_630), end: at(12_640) };
         let lanes = ["VBUS", "Current", "CC1", "CC2"].map(str::to_owned).to_vec();
         let text = card(&TargetOwned::Range(range), Some((range, lanes)), false);
-        let said = "A span of time\nFrom 00:00:12.630 to 00:00:12.640\nOn VBUS, Current, CC1 and 1 more\nA click shows it in the timeline";
+        let said =
+            "A span of time\nFrom 00:00:12.630 to 00:00:12.640\nOn VBUS, Current, CC1 and 1 other lane\nA click shows it in the timeline";
         assert_eq!(text, said);
         let moment = TimeRange { start: at(5), end: at(5) };
         let text = card(&TargetOwned::Time(at(5)), Some((moment, Vec::new())), false);

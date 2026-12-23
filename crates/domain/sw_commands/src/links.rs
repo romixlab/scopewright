@@ -17,6 +17,7 @@ use sw_api_types::{
     EntryRef, ItemRef, LimitError, LookupError, RoleOwned, RunId, SELECTION_MAX, SelectionOwned, SessionId, SessionTime, SourceRefOwned,
     TRACKS_SHOWN_MAX, TargetOwned, TimeRange, TrackRef, WidgetRefOwned, WidgetSourceOwned,
 };
+use sw_capture::eventfull_store::{ItemTimes, RunSnapshot};
 use sw_capture::{Captures, Tick};
 use sw_layouts::{LayoutsError, Source};
 use sw_session::{Mover, Tapes};
@@ -25,7 +26,8 @@ use sw_view_api::{LINK_PREFIX, LINK_TEXT_MAX, LINKS_MAX, LinkId, LinkInfoOwned, 
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
-use ww_si::Nanos;
+use ww_si::units::Item;
+use ww_si::{Count, Nanos};
 
 /// No link has the number.
 pub(crate) const UNKNOWN: ViewError = ViewError::Lookup { lookup: LookupError::UnknownEntry };
@@ -307,21 +309,27 @@ impl<'a> Look<'a> {
         match target {
             TargetOwned::Time(at) => Ok(Spot::at(TimeRange { start: *at, end: *at })),
             TargetOwned::Range(range) => Ok(Spot::at(*range)),
-            TargetOwned::Track(track) => {
-                self.track(*track)?;
-                let range = self.run(track.run)?;
-                Ok(Spot { tracks: vec![*track], is_whole: true, ..Spot::at(range) })
-            }
-            TargetOwned::Stretch { track, range } => {
-                self.track(*track)?;
-                Ok(Spot { tracks: vec![*track], ..Spot::at(*range) })
-            }
-            TargetOwned::Item(item) => self.items(*item, 1),
-            TargetOwned::Items { first, count } => self.items(*first, u64::from(count.get())),
+            TargetOwned::Track(track) => self.whole(*track),
+            TargetOwned::Stretch { track, range } => self.stretch(*track, *range),
+            TargetOwned::Item(item) => self.items(*item, Count::new(1)),
+            TargetOwned::Items { first, count } => self.items(*first, *count),
             TargetOwned::Entry(entry) => self.entry_spot(*entry),
             TargetOwned::Source(_) => Err(LookupError::UnknownSource),
             TargetOwned::Unknown(_) => Err(LookupError::UnknownItem),
         }
+    }
+
+    /// All of `track`.
+    fn whole(&self, track: TrackRef) -> Result<Spot, LookupError> {
+        self.track(track)?;
+        let range = self.run(track.run)?;
+        Ok(Spot { tracks: vec![track], is_whole: true, ..Spot::at(range) })
+    }
+
+    /// The time `range` of `track`.
+    fn stretch(&self, track: TrackRef, range: TimeRange) -> Result<Spot, LookupError> {
+        self.track(track)?;
+        Ok(Spot { tracks: vec![track], ..Spot::at(range) })
     }
 
     /// Whether a device is or was connected as the role of `source`: one unplugged keeps its role and its view.
@@ -359,9 +367,10 @@ impl<'a> Look<'a> {
     }
 
     /// The `count` items from `first`, from the start of the first to the end of the last.
-    fn items(&self, first: ItemRef, count: u64) -> Result<Spot, LookupError> {
+    fn items(&self, first: ItemRef, count: Count<Item, u32>) -> Result<Spot, LookupError> {
         let track = TrackRef { run: first.run, track: first.track };
         self.track(track)?;
+        let count = u64::from(count.get());
         let last = count
             .checked_sub(1)
             .and_then(|more| first.ordinal.checked_add(more))
@@ -387,13 +396,23 @@ impl<'a> Look<'a> {
         let Some((shift, written)) = own else {
             return self.captures.attached_item(item).ok()?.map(|(start, end)| (start.0, end.0));
         };
-        let store = self.captures.store();
-        let times = if let Some(run) = written {
-            run.tracks.get(&item.track)?.reads(store.cache().clone()).ok()?.times(item.ordinal).ok()??
-        } else {
-            store.read_run(item.run).ok()?.events.event_reads(item.track).ok()?.times(item.ordinal).ok()??
-        };
+        let times = match written {
+            Some(run) => self.written(&run, item),
+            None => self.kept(item),
+        }?;
         Some((times.start.saturating_add(shift), times.end.saturating_add(shift)))
+    }
+
+    /// The times of `item` of `run`, which the session writes.
+    fn written(&self, run: &RunSnapshot, item: ItemRef) -> Option<ItemTimes> {
+        let cache = self.captures.store().cache().clone();
+        run.tracks.get(&item.track)?.reads(cache).ok()?.times(item.ordinal).ok()?
+    }
+
+    /// The times of `item` of a finished run of the project.
+    fn kept(&self, item: ItemRef) -> Option<ItemTimes> {
+        let run = self.captures.store().read_run(item.run).ok()?;
+        run.events.event_reads(item.track).ok()?.times(item.ordinal).ok()?
     }
 
     /// Comment or marker `entry`, as the open project that holds it lists it; `None` for one of a compared project whose
