@@ -365,6 +365,7 @@ mod tests {
         let sections = [
             "mcp",
             "agents",
+            "scripts",
             "bursts",
             "session",
             "calls",
