@@ -54,7 +54,7 @@ fn the_record_button_and_the_transport_show_on_every_page() {
     let mut h = app_on(TestSession::new("roman", [1; 16]));
     let names = [
         PLAY,
-        sw_timeline_ui::STRETCH,
+        sw_timeline_ui::THROUGH,
         sw_timeline_ui::STOP,
         sw_timeline_ui::BACK,
         sw_timeline_ui::NEXT,

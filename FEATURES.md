@@ -76,6 +76,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [PLAT-75 Base of the device panels](features/plat/PLAT-75-device-panels.md): A panel of a device under a role follows typed values, sends requests and shows refusals, in one way for every panel.
 - 🧪 [PLAT-76 Panel cards and steady numbers](features/plat/PLAT-76-panel-cards-and-steady-numbers.md): Every control of a bar or panel shows the same card on hover, and a live number that changes moves nothing beside it.
 - 🧪 [PLAT-77 Types the app knows](features/plat/PLAT-77-known-types.md): The inspector shows the definition of every type the app knows, also where the project's file has only its name.
+- 🧪 [PLAT-78 A data folder of its own](features/plat/PLAT-78-data-folder.md): `scopewright --data FOLDER` keeps the window's state, logs and unsaved projects in that folder.
 
 ## Agents and the command API (`AI`)
 
@@ -224,7 +225,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🐛 [TL-282 A recording card's wave trails its newest sample](features/tl/TL-282-a-recording-card-s-wave-trails.md): While a card records, its wave can end before the newest sample while its blocks reach it.
 - ✅ [TL-283 Split channels](features/tl/TL-283-split-channels.md): Operators ▸ Split channels makes a track of each channel of any series of several; they follow a recording and are saved.
 - ✅ [TL-284 Spectrogram channel choice](features/tl/TL-284-spectrogram-channel-choice.md): The spectrogram of a series with several channels reads the channel picked in its lane's head or menu.
-- ✅ [TL-286 Transport in the bottom bar](features/tl/TL-286-transport-in-the-bottom-bar.md): Record, play or pause, stop, jumps, loop, speed and the playhead's place sit in the bottom bar on every page; playback runs beside a recording.
+- ✅ [TL-286 Transport in the bottom bar](features/tl/TL-286-transport-in-the-bottom-bar.md): Record, two plays, pause, stop, jumps, loop, speed and the playhead's place sit in the bottom bar on every page; playback runs beside a recording.
 - ✅ [TL-291 Spectrum view](features/tl/TL-291-spectrum-view.md): A Spectrum view beside the timeline draws a series' level against frequency, averaged over the selected span.
 - ✅ [TL-296 Tracks of a sound card's recording](features/tl/TL-296-recording-tracks.md): A sound card's chosen channels go onto one track or a track each, continuing its last tracks or starting new ones.
 - ✅ [TL-298 Blocks lane of a recording hidden](features/tl/TL-298-blocks-lane-hidden.md): The blocks lane of a sound card's recording starts hidden, and a lane's menu shows it again.
@@ -241,7 +242,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [TL-318 Lane fold settings](features/tl/TL-318-lane-fold-settings.md): Two settings say whether timeline lanes fold to one line and how high a folded lane is.
 - ✅ [TL-320 Lane heads say what the lane holds](features/tl/TL-320-lane-facts.md): Each lane's head says in a few words what the lane holds or how it was made, and explains it on hover.
 - ✅ [TL-330 A stale result is computed again](features/tl/TL-330-a-stale-result-is-computed-again.md): The card and the menu of a stale result's lane compute it again, with the settings it has and its stale inputs first.
-- ✅ [TL-356 Play and jump by recordings](features/tl/TL-356-play-and-jump-by-recordings.md): A second play stops at the end of a recording, and two buttons jump to the previous or next start or end of one.
+- ✅ [TL-356 Play and jump by recordings](features/tl/TL-356-play-and-jump-by-recordings.md): Play stops at the end of a recording, a second play goes on to the project's end, and two buttons jump to the previous or next start or end of a recording.
 
 ## Decoding (`DEC`)
 
@@ -269,7 +270,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [FILE-4 Files onto a track](features/file/FILE-4-files-onto-a-track.md): A sound file goes onto an earlier file's track, so recordings of several experiments lie on one lane.
 - ✅ [FILE-5 Import asks where](features/file/FILE-5-import-asks-where.md): File, Import asks where the picked file goes before it reads it, with the places a drop on a lane offers.
 - ✅ [FILE-6 Sound file metadata](features/file/FILE-6-sound-file-metadata.md): A sound track keeps what its file said of itself, and its info shows the track as a sound, not a bare series.
-- ✅ [FILE-7 Play across a lane of files](features/file/FILE-7-play-across-a-lane.md): Space plays the files' runs on a lane as one.
+- ✅ [FILE-7 Play across a lane of files](features/file/FILE-7-play-across-a-lane.md): Shift+Space plays the files' runs on a lane as one, Space one run at a time.
 - ✅ [FILE-8 Dialogs open where the last pick was](features/file/FILE-8-dialogs-open-where-the.md): File, Open and File, Import open their dialog in the folder of the last pick of their kind, kept over a restart.
 - ✅ [FILE-9 Seek a playing lane from a linked view](features/file/FILE-9-seek-a-playing-lane.md): A cursor put in the timeline that plays, a table or a histogram seeks the lane playing.
 - ✅ [FILE-10 A file of another sample type joins a track whole](features/file/FILE-10-a-file-of-another.md): A 32-bit file placed onto a 16-bit track hid the older run behind "holds samples of another shape".

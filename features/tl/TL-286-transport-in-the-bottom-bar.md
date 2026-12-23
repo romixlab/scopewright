@@ -2,7 +2,7 @@
 id: TL-286
 title: Transport in the bottom bar
 status: done
-summary: Record, play or pause, stop, jumps, loop, speed and the playhead's place sit in the bottom bar on every page; playback runs beside a recording.
+summary: Record, two plays, pause, stop, jumps, loop, speed and the playhead's place sit in the bottom bar on every page; playback runs beside a recording.
 code:
   - crates/ui/sw_timeline_ui/src/transport/mod.rs
   - crates/ui/sw_timeline_ui/src/transport/bar.rs
@@ -26,7 +26,7 @@ related: [TL-356, TL-5, TL-233, PLAT-21, PLAT-74]
 - They show the timeline that plays, else the one shown last. A timeline on a page not shown plays on.
 - While the session records, a playhead that plays holds the view, and pause leaves the view there. Stop, or the
   follow button, takes it back to the recording.
-- The jumps and the play to the end of a recording: TL-356.
+- The two plays and the jumps: TL-356.
 - Play from where no track with sound stands moves on in silence, and the sound starts where the playhead reaches it.
 - Not yet: the sound of a take that still records. The player reads a stretch of a fixed length, so it needs a source
   that grows with the run. The playhead moves over such a take without its sound.

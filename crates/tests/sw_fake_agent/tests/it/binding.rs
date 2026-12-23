@@ -63,6 +63,20 @@ impl Server {
             && self.send(&json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }))
     }
 
+    /// Who the app says this one is, opened as MCP 2026-07-28 does: `server/discover`, no `initialize`.
+    fn discovered(&mut self) -> String {
+        let meta = json!({
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientInfo": { "name": "fake-agent", "version": "1.0" },
+            "io.modelcontextprotocol/clientCapabilities": {},
+        });
+        let discover = json!({ "jsonrpc": "2.0", "id": 1, "method": "server/discover", "params": { "_meta": meta } });
+        assert!(self.send(&discover) && self.answer(1).is_some(), "it is let in");
+        let call = json!({ "name": "query", "arguments": { "path": "actors.me" }, "_meta": meta });
+        assert!(self.send(&json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": call })), "it runs");
+        self.answer(2).expect("an answer").to_string()
+    }
+
     /// Who the app says this one is.
     fn me(&mut self) -> String {
         let call = json!({ "name": "query", "arguments": { "path": "actors.me" } });
@@ -113,6 +127,16 @@ fn an_agent_in_a_tile_joins_under_its_tiles_name() {
     assert!(fake.running.text().contains("got sw:1 the dip"), "{}", fake.running.text());
     until("its actor leaves", || (bench.actors().len() == 1).then_some(()));
     drop(fake.shown);
+}
+
+#[test]
+fn an_agent_that_opens_without_initialize_is_its_tiles_too() {
+    let bench = Bench::new();
+    let token = Token::random().expect("random numbers");
+    let (_tile, _shown) = seated(&bench, &token);
+    let mut server = Server::start(&bench, &token);
+    let me = server.discovered();
+    assert!(me.contains("Claude 2"), "it speaks as the tile's agent: {me}");
 }
 
 #[test]
