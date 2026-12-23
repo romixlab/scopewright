@@ -166,6 +166,7 @@ impl Shown {
         api: Option<&Api>,
         (commands, drawn, moving): (&Commands, &mut Drawn, bool),
     ) -> Option<String> {
+        pointed::sweep(ctx);
         let api = api?;
         if !drawn.view.leads() {
             *self = Self::default();

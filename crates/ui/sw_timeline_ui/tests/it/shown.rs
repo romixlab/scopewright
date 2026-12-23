@@ -6,8 +6,8 @@ use crate::{State, harness, harness_stepped, settle};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
 use sw_api::Scopewright as _;
-use sw_api::sw_api_types::ww_si::{Fixed, Nanos};
-use sw_api::sw_api_types::{SelectionOwned, SessionTime, TargetOwned, TimeRange, TrackId, TrackRef, ViewStateOwned};
+use sw_api::sw_api_types::ww_si::{Count, Fixed, Nanos};
+use sw_api::sw_api_types::{ItemRef, SelectionOwned, SessionTime, TargetOwned, TimeRange, TrackId, TrackRef, ViewStateOwned};
 use sw_api::sw_capture_api::Capture as _;
 use sw_api::sw_view_api::{LinkId, View as _};
 use sw_timeline_ui::{Puck, TimelinePanel, give_puck};
@@ -140,6 +140,25 @@ fn a_track_shown_in_the_shared_view_comes_on_screen() {
         h.state().panel.lane_rect(last),
         h.state().panel.lanes_rect()
     );
+}
+
+/// A chip that scrolled away or whose tile closed draws no pass that could take its mark back.
+#[test]
+fn the_mark_of_a_chip_that_is_gone_goes_with_the_next_frames() {
+    let (bench, mut h, track) = recorded();
+    let first = ItemRef { run: track.run, track: track.track, ordinal: 0 };
+    let target = TargetOwned::Items { first, count: Count::new(1) };
+    link(&bench, target.clone());
+    let commands = &bench.commands;
+    let context = sw_timeline_ui::view_context(&h.ctx, commands.captures().clock().key());
+    sw_timeline_ui::point_at(&h.ctx, commands, (commands.focused(), &target));
+    let lit = context.get().1;
+    assert_eq!(lit.hover.map(|hover| hover.item), Some(first), "lit while the pointer is on the chip");
+    assert!(lit.skim.is_some() && lit.highlight.is_some());
+
+    h.run_steps(4);
+    let dark = context.get().1;
+    assert_eq!((dark.hover, dark.skim, dark.highlight), (None, None, None));
 }
 
 /// The view keeps the range of the link while the timeline follows the live edge, so the second click changed nothing in it.

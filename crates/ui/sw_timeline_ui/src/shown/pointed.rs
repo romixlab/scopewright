@@ -1,11 +1,18 @@
 //! A link's chip and its target light up together (AI-28): [point_at] marks the target in the linked views while the
-//! pointer is over the chip, and [is_pointed] tells a chip that the pointer is over its target there.
+//! pointer is over the chip, and [is_pointed] tells a chip that the pointer is over its target there. The timeline takes
+//! the mark back too ([sweep]), as a chip that is no longer drawn cannot.
 
 use eventfull_view::{Highlight, SELECTION_ITEMS_MAX, Shared, ViewContext, ViewLink};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+use sw_api::sw_api_types::ww_si::Millis;
 use sw_api::sw_api_types::{ItemRef, SessionId, TargetOwned, TimeRange, TrackRef};
 use sw_capture::Tick;
 use sw_commands::Commands;
+
+/// How long a mark stays without a pass of its chip's window, by the clock of another window; the window itself draws
+/// again as late, where nothing else makes it.
+const AGE_MAX: Millis<u64> = Millis::new(1_000);
 
 /// The target the pointer is over on a chip, marked in the linked views until it leaves. Dropped, it takes back what it
 /// marked.
@@ -20,6 +27,8 @@ struct Pointed {
     window: egui::ViewportId,
     pass: u64,
     at: Option<egui::Pos2>,
+    /// Since when the other windows see the chip not drawn again, each by its own clock.
+    seen: Vec<(egui::ViewportId, Millis<u64>)>,
 }
 
 impl Drop for Pointed {
@@ -54,24 +63,62 @@ impl Pointed {
             window: ctx.viewport_id(),
             pass: ctx.cumulative_pass_nr(),
             at: ctx.pointer_latest_pos(),
+            seen: Vec::new(),
         }
     }
 
-    /// Whether the chip was not under the pointer in the last pass of its window. Asks for one more pass when the pointer
-    /// moved since: that one tells.
-    fn is_left(&self, ctx: &egui::Context) -> bool {
+    /// The chip is under the pointer in this pass of `ctx`.
+    fn renew(&mut self, ctx: &egui::Context) {
+        self.window = ctx.viewport_id();
+        self.pass = ctx.cumulative_pass_nr();
+        self.at = ctx.pointer_latest_pos();
+        self.seen.clear();
+    }
+
+    /// Whether the chip was not under the pointer in the last pass of its window. Asks for one more pass, which tells: at
+    /// once when the pointer moved since.
+    fn is_left(&mut self, ctx: &egui::Context) -> bool {
         if ctx.viewport_id() != self.window {
-            return false;
+            return self.is_outlived(ctx);
         }
         let pass = ctx.cumulative_pass_nr();
         if self.pass.saturating_add(1) < pass {
             return true;
         }
-        if self.pass < pass && ctx.pointer_latest_pos() != self.at {
-            ctx.request_repaint();
+        if self.pass < pass {
+            if ctx.pointer_latest_pos() == self.at {
+                ctx.request_repaint_after(duration(AGE_MAX));
+            } else {
+                ctx.request_repaint();
+            }
         }
         false
     }
+
+    /// Whether the chip's window drew nothing for [AGE_MAX] of the clock of `ctx`, another window: it closed. Asks that
+    /// window to draw once half of it is over.
+    fn is_outlived(&mut self, ctx: &egui::Context) -> bool {
+        let (own, now) = (ctx.viewport_id(), sw_panels::window_time(ctx));
+        let half = Millis::new(AGE_MAX.get() / 2);
+        let since = self.seen.iter().find(|(window, _)| *window == own).map(|(_, since)| *since);
+        let since = since.unwrap_or_else(|| {
+            self.seen.push((own, now));
+            now
+        });
+        let age = now.saturating_sub(since);
+        if age >= AGE_MAX {
+            return true;
+        }
+        if age >= half {
+            ctx.request_repaint_of(self.window);
+        }
+        ctx.request_repaint_after(duration(half));
+        false
+    }
+}
+
+fn duration(time: Millis<u64>) -> Duration {
+    Duration::from_millis(time.get())
 }
 
 /// The one target pointed at, shared by the windows of `ctx`.
@@ -82,11 +129,17 @@ fn pointing<T>(ctx: &egui::Context, with: impl FnOnce(&mut Option<Pointed>) -> T
     let id = egui::Id::new("sw_timeline_ui::pointed");
     let shared = ctx.data_mut(|data| data.get_temp_mut_or_default::<Pointing>(id).clone());
     let mut pointed = shared.lock().unwrap_or_else(PoisonError::into_inner);
-    if pointed.as_ref().is_some_and(|pointed| pointed.is_left(ctx)) {
+    if pointed.as_mut().is_some_and(|pointed| pointed.is_left(ctx)) {
         *pointed = None;
         ctx.request_repaint();
     }
     with(&mut pointed)
+}
+
+/// Takes back the mark of a chip the pointer left, for a frame of the timeline: the chip may be scrolled away, or its tile
+/// closed.
+pub(super) fn sweep(ctx: &egui::Context) {
+    pointing(ctx, |_| ());
 }
 
 /// The views' shared state of session `session`; `None` for one that is not open.
@@ -103,9 +156,7 @@ fn context_of(ctx: &egui::Context, commands: &Commands, session: SessionId) -> O
 pub fn point_at(ctx: &egui::Context, commands: &Commands, (session, target): (SessionId, &TargetOwned)) {
     pointing(ctx, |pointed| {
         if let Some(same) = pointed.as_mut().filter(|now| now.session == session && now.target == *target) {
-            same.window = ctx.viewport_id();
-            same.pass = ctx.cumulative_pass_nr();
-            same.at = ctx.pointer_latest_pos();
+            same.renew(ctx);
             return;
         }
         // the last one first: it puts back what was marked before it
@@ -219,5 +270,34 @@ mod tests {
         drop(pointed);
         let dark = context.get().1;
         assert_eq!((dark.highlight, dark.hover, dark.skim), (Some(before), None, None));
+    }
+
+    /// Whether a pass of `window` of `egui` at `time` finds the chip of `pointed` left.
+    fn is_left_at(egui: &egui::Context, pointed: &mut Pointed, (window, time): (egui::ViewportId, f64)) -> bool {
+        let info = egui::ViewportInfo::default();
+        let input = egui::RawInput {
+            viewport_id: window,
+            viewports: core::iter::once((window, info)).collect(),
+            time: Some(time),
+            ..egui::RawInput::default()
+        };
+        egui.begin_pass(input);
+        let is_left = pointed.is_left(egui);
+        drop(egui.end_pass());
+        is_left
+    }
+
+    #[test]
+    fn a_mark_of_a_window_that_closed_goes_by_the_clock_of_another() {
+        let egui = egui::Context::default();
+        let context = ViewContext::new(sw_capture::SessionClock::new([1; 16], Tick(0)).key());
+        let mut pointed = Pointed::new((SessionId(1), &TargetOwned::Item(item(4))), &context, None, &egui);
+        let other = egui::ViewportId::from_hash_of("another window");
+        assert!(!is_left_at(&egui, &mut pointed, (other, 5.0)), "seen for the first time");
+        assert!(!is_left_at(&egui, &mut pointed, (other, 5.9)));
+        pointed.renew(&egui);
+        assert!(!is_left_at(&egui, &mut pointed, (other, 6.1)), "its window drew the chip again");
+        assert!(!is_left_at(&egui, &mut pointed, (other, 6.9)));
+        assert!(is_left_at(&egui, &mut pointed, (other, 7.2)), "its window draws no more");
     }
 }
