@@ -22,6 +22,8 @@ pub use sources::*;
 pub use tapes::*;
 pub use threads::*;
 
+pub use sw_api_types::SESSION_NAME_MAX;
+
 use sw_api_types::{
     ACTOR_NAME_MAX, ActorId, ApprovalId, EntryRef, LimitError, LookupError, MarkerKind, RunId, SessionId, SessionTime, SourceRef,
     TAPE_NAME_MAX, TapeId, Target, ThreadState, TimeRange, TrackRef,
@@ -77,8 +79,6 @@ pub const ENTRIES_MAX: usize = 64;
 pub const DECODER_INPUTS_MAX: usize = 8;
 /// Most tags of a comment.
 pub const TAGS_MAX: usize = 8;
-/// Longest session name, in bytes.
-pub const SESSION_NAME_MAX: usize = 64;
 /// Longest path of a project file, or of another file opened into a session, in bytes.
 pub const PROJECT_PATH_MAX: usize = 1024;
 /// Longest source name, in bytes.

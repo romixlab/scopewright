@@ -289,8 +289,15 @@
         },
         "args": {
           "type": "string",
-          "maxLength": 1024,
-          "description": "The JSON text of the arguments. At most 1024 bytes of UTF-8."
+          "maxLength": 1048576,
+          "description": "The JSON text of the arguments, at most [APPROVAL_ARGS_MAX]; at most [ARGS_TEXT_MAX] once it is settled. At most 1048576 bytes of UTF-8."
+        },
+        "args_hidden": {
+          "type": "string",
+          "description": "How much of the arguments `args` does not show. While it is not 0, the call can only be refused. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+          "x-quantity": "fixed",
+          "x-unit": "B",
+          "x-storage": "u32"
         },
         "effects": {
           "$ref": "#/$defs/Effects",
@@ -306,6 +313,26 @@
             }
           ],
           "description": "The device's role."
+        },
+        "device": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/DeviceKey"
+            }
+          ],
+          "description": "The hub's key of the device the call is for; it runs on that one or not at all. `None` for a command that reaches no device, and for a device not from the hub."
+        },
+        "session": {
+          "$ref": "#/$defs/SessionId",
+          "description": "The session the call is for; it runs there or not at all."
+        },
+        "project": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "The name of that session's project when the call asked. At most 64 bytes of UTF-8."
         },
         "asked": {
           "type": "string",
@@ -331,7 +358,10 @@
         "actor",
         "path",
         "args",
+        "args_hidden",
         "effects",
+        "session",
+        "project",
         "asked",
         "expires",
         "state"
@@ -422,7 +452,7 @@
         },
         {
           "const": "Withdrawn",
-          "description": "The asking call went away."
+          "description": "The asking call went away, its caller moved to another session, or its role got another device."
         },
         {
           "type": "string",
@@ -723,6 +753,17 @@
         "by": {
           "$ref": "#/$defs/ActorId",
           "description": "The person who granted it."
+        },
+        "device": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/DeviceKey"
+            }
+          ],
+          "description": "The hub's key of the device a grant for a role covers: the one the role had. Another device under the same role is not covered. `None` for a grant that names no role, and for a device not from the hub."
         }
       },
       "required": [

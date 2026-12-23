@@ -16,6 +16,14 @@ A person may approve one action, grant a device for the session, or let an agent
 
 - The policy, grants, approvals held up to 5 minutes, the stop switch and path confinement live in `sw_actors`.
   The gate asks them on every call (`sw_commands/src/gate.rs`, `held.rs`).
+- Leave given for a role is for the device the role had then, by its hub key (`sw_actors/src/places.rs`):
+  - A grant and a waiting approval carry that key. When the role gets another device or is taken away, its grants end and
+    its waiting calls are withdrawn. A device unplugged and back has the same key and keeps its grants.
+  - A policy rule that names a role follows the same rule. An Allow turns to Ask, shown in the policy, when the role
+    gets another device. An Ask or a Refuse holds for whatever has the name, and for the device it was set for under any
+    other name. A rule for any device names none, so it stays as it is.
+- An approval names its project and carries the call's whole arguments, up to 1 MiB. One that shows less can only be
+  refused. It is for the session the caller was on: a caller that moves withdraws its waiting calls.
 - The Agents panel answers waiting calls, lists actors and grants, edits the policy and holds the one stop button
   (`sw_actors_ui`). Its Save policy is a plain button. It shows in the Edit menu's Agents window (PLAT-72) and in a widget.
 - A call that starts to wait wakes the window: the bottom bar counts the waiting calls and names the new

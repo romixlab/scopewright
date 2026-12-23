@@ -110,6 +110,8 @@ pub enum ActorsError {
     NotPending,
     /// A person cannot be stopped; the stop is for agents and tools.
     IsAPerson,
+    /// Not all of the call's arguments are shown, so it can only be refused.
+    NotWhole,
 }
 ww_api::api_error!(ActorsError);
 

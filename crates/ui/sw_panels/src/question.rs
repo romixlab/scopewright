@@ -4,12 +4,12 @@
 
 use crate::{Api, Asking, Failed};
 use egui::style::ScrollAnimation;
-use egui::{Frame, Key, Label, RichText, Ui};
+use egui::{Frame, Key, RichText, Ui};
 use sw_api::Caller;
 use sw_api::sw_actors_api::ApprovalFilter;
 use sw_api::sw_api_types::{AnswerOwned, ApprovalId, ApprovalOwned, Effects};
-use ve_device::PanelButton;
-use ve_theme::{Tip, Tone, UiExt as _};
+use ve_device::{PanelButton, State};
+use ve_theme::{Tone, UiExt as _};
 use ww_api::prelude::MaxLen;
 
 /// What a panel does not ask about: its controls say what they set, and can be moved back. A call that also loses
@@ -171,9 +171,7 @@ fn draw(ui: &mut Ui, question: &ApprovalOwned, role: &str, is_new: bool) -> Opti
     let shown = Frame::group(ui.style()).stroke((1.0, tokens.colors.warn)).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.label(RichText::new(format!("Send this to {role}?")).strong());
-        let sent = sent(question, role);
-        let shown = ui.add(Label::new(RichText::new(sent.as_str()).monospace()).truncate());
-        Tip::new("What is sent").text(sent.as_str()).show(shown);
+        crate::whole(ui, question, &sent(question, role));
         for meaning in meanings(question.effects) {
             ui.label(meaning);
         }
@@ -182,7 +180,8 @@ fn draw(ui: &mut Ui, question: &ApprovalOwned, role: &str, is_new: bool) -> Opti
             if is_new {
                 cancel.request_focus();
             }
-            let send = ui.add(PanelButton::new("Send it", "Sends it this once. The next time asks again."));
+            let state = crate::refusal_only(question).map_or(State::Ready, State::NotNow);
+            let send = ui.add(PanelButton::new("Send it", "Sends it this once. The next time asks again.").state(state));
             if send.clicked() {
                 answer = Some(true);
             } else if cancel.clicked() || ui.input(|input| input.key_pressed(Key::Escape)) {

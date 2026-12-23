@@ -54,6 +54,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The UART terminal shows its cursor and draws with the terminal the agents use (UART-1).
 - Rewind is the jump back: repeat it, or click with Shift, to reach the session's start (TL-356, TL-286).
 - In a window under 1200 px the transport shows the playhead's time alone; its tooltip tells the length (TL-356).
+- What a person allows a role is for its one device; another device in the role asks again (AI-3).
+- An approval names its project; the call runs there or not at all (AI-3).
+- An approval shows the whole call, long ones under a fold; one too big can only be refused (AI-3).
 
 ### Fixed
 
@@ -81,6 +84,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Play goes on past the end of a sound lane to the project's end, backwards past its start too (FILE-7).
 - Play starts again wherever it stopped; at the project's end it begins at the start (FILE-7).
 - The view no longer jumps when a sound starts to play; it moves to the playhead smoothly (FILE-7).
+- A name handed to an agent leaves out every character that does not show (AI-29).
 
 ## [0.35.0] - 2026-12-23
 

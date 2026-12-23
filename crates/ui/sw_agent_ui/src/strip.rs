@@ -190,6 +190,7 @@ struct Offer {
 }
 
 /// The answers to `call` of the agent `who`, in the words of the Agents panel, off for the reason `off`; the one clicked.
+/// A call that is not shown whole can only be refused.
 fn answers(ui: &mut Ui, who: &str, call: &ApprovalOwned, off: Option<&str>) -> Option<AnswerOwned> {
     let colors = Tokens::of_ui(ui).colors;
     let (device, effects) = (Waiting::device(call), call.effects);
@@ -219,6 +220,7 @@ fn answers(ui: &mut Ui, who: &str, call: &ApprovalOwned, off: Option<&str>) -> O
             answer: Waiting::refusal(),
         },
     ];
+    let not_whole = sw_panels::refusal_only(call);
     // A press that began on another call's button, or on a sleeping one, is no click on these: they are other widgets.
     ui.push_id((call.id.0, off.is_some()), |ui| {
         ui.horizontal_wrapped(|ui| {
@@ -226,7 +228,9 @@ fn answers(ui: &mut Ui, who: &str, call: &ApprovalOwned, off: Option<&str>) -> O
             ui.style_mut().wrap_mode = Some(TextWrapMode::Extend);
             let mut given = None;
             for offer in offers {
-                if is_taken(ui, &offer, off) {
+                let is_refusal = matches!(offer.answer, AnswerOwned::Refuse { .. });
+                let not_whole = not_whole.as_deref().filter(|_| !is_refusal);
+                if is_taken(ui, &offer, off.or(not_whole)) {
                     given = Some(offer.answer);
                 }
             }
