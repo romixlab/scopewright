@@ -7,9 +7,9 @@ use crate::analyses::analysed;
 use crate::bursts::ended;
 use crate::rate::SNAPSHOTS;
 use crate::record::{record, sources};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, OnceLock};
 use sw_api::Scopewright as _;
-use sw_api_types::WidgetSourceOwned;
+use sw_api_types::{SessionId, WidgetSourceOwned};
 use sw_capture_api::{RecordOntoOwned, RecordSpecOwned};
 use sw_devices_api::Hub as _;
 use sw_fake_device::FakePortwright;
@@ -61,6 +61,45 @@ async fn the_demo_opens_every_scene_as_a_tape_with_its_analyses() {
         .find(|widget| widget.kind.as_str() == sw_jobs::xy::XY_VIEW)
         .expect("the XY view open");
     assert!(matches!(xy.source, Some(WidgetSourceOwned::Pair(_))), "on the filtered outputs: {xy:?}");
+}
+
+/// Background work that notes which session is in front once the demo's scenes are written.
+#[derive(Default)]
+struct Watching {
+    commands: OnceLock<sw_commands::Commands>,
+    in_front: Mutex<Vec<SessionId>>,
+}
+
+impl sw_commands::Tasks for Watching {
+    fn spawn(&self, name: &str, work: wire_weaver::call::BoxFuture<'static, ()>) -> std::io::Result<()> {
+        crate::TokioTasks.spawn(name, work)
+    }
+
+    fn blocking(&self, name: &str, work: Box<dyn FnOnce() + Send>) -> std::io::Result<()> {
+        crate::TokioTasks.blocking(name, work)?;
+        if name == sw_commands::DEMO_TASK {
+            let commands = self.commands.get().expect("the bench is made");
+            self.in_front.lock().expect("not poisoned").push(commands.focused());
+        }
+        Ok(())
+    }
+}
+
+/// The person moves to the demo once its scenes are written, so its first frame has them all (PLAT-60).
+#[tokio::test(start_paused = true)]
+async fn the_demo_comes_to_the_front_with_every_scene_written() {
+    let tasks = Arc::new(Watching::default());
+    let bench = Bench::on_files_on(tasks.clone());
+    bench.commands.set_snapshots(&SNAPSHOTS);
+    assert!(tasks.commands.set(bench.commands.clone()).is_ok(), "set once");
+    let left = bench.commands.focused();
+    let demo = bench.served.session().demo(&Bench::person()).await.expect("the demo opens");
+    assert_eq!(
+        *tasks.in_front.lock().expect("not poisoned"),
+        [left],
+        "the scenes are written behind the empty session"
+    );
+    assert_eq!(bench.commands.focused(), demo);
 }
 
 /// A process that draws no XY view, such as a command line, opens the demo without one.

@@ -98,8 +98,6 @@ pub struct ProjectTabs {
     joined: bool,
     /// Whether a project window's session closed.
     ended: bool,
-    /// Whether the demo opened since [Self::take_demo_opened] was last asked.
-    demo_opened: bool,
     /// The sessions shown in a window of their own, which the main window's strip marks.
     elsewhere: Vec<SessionId>,
     /// A session whose tab says another name than its own, and that name: the demo loop's over the empty session it
@@ -122,7 +120,6 @@ impl ProjectTabs {
             only: None,
             joined: false,
             ended: false,
-            demo_opened: false,
             elsewhere: Vec::new(),
             stand_in: None,
             similar_opens: SimilarOpens::default(),
@@ -159,12 +156,6 @@ impl ProjectTabs {
     /// Whether a project window's session closed, so the window closes too.
     pub fn ended(&self) -> bool {
         self.ended
-    }
-
-    /// Whether the demo opened (PLAT-60) since this was last asked: its scenes are written, and the timeline can glide
-    /// to them.
-    pub fn take_demo_opened(&mut self) -> bool {
-        core::mem::take(&mut self.demo_opened)
     }
 
     /// Whether session `id` is shown in a window of its own.
@@ -464,7 +455,6 @@ impl ProjectTabs {
                 compared.push(*opened);
                 self.send(Command::Compare(compared));
             }
-            (Ok(_), Command::Demo) => self.demo_opened = true,
             (Ok(_), _) => {}
         }
     }

@@ -4,9 +4,10 @@
 //! so a filter and a heat map read the frames' identifiers. Each scene ([Take]) is written whole as a file's run on a
 //! tape of its own, the scenes one after another on the session's clock, [GAP] apart, without the tapes' lock, which
 //! the app takes every frame. Then what the loop shows over a scene runs as the caller's analyses: the sound's
-//! spectrogram, the frames' filter lanes and their heat map; the PWM outputs open in the XY view. The empty session
-//! the caller left closes, as on `session.open`. For the person a pretend dongle comes with it ([crate::demo_dongle]),
-//! where the devices' port has one; an agent gets the scenes alone.
+//! spectrogram, the frames' filter lanes and their heat map; the PWM outputs open in the XY view. Only then does the
+//! caller move to it, as to a project on `session.open`: its first frame has every scene, and the timeline opens on
+//! their span. The empty session the caller left closes. For the person a pretend dongle comes with it
+//! ([crate::demo_dongle]), where the devices' port has one; an agent gets the scenes alone.
 
 use crate::calls::{connection, tape_error};
 use crate::layouts::LayoutsArea;
@@ -39,16 +40,26 @@ pub(crate) async fn open(process: &Arc<Process>, cx: &CallContext) -> Reply<Sess
     let me = process.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
     let name = MaxLen::new(sw_demo::NAME.to_owned()).expect("the name is short");
     let session = opening::make(process, name, |record| opening::untitled(process, record, sw_can::carrying_frames))?;
+    if let Err(error) = fill(process, cx, (&session, me.id)).await {
+        // no one is on it, and it has not all the scenes
+        drop(process.remove(session.id));
+        return Err(error);
+    }
     opening::attach(process, cx, session.id)?;
-    let writer = Arc::clone(&session);
-    let written = crate::host::blocking(&*session.tasks, DEMO_TASK, move || write(&writer)).await??;
     opening::replace_empty(process, &left, session.id);
-    analyse((&session, me.id), &written)?;
-    open_xy(process, cx, &written).await?;
     if me.kind == ActorKind::Person {
         crate::demo_dongle::plug_in(process, &session).await?;
     }
     Ok(session.id)
+}
+
+/// Writes the scenes into `session`, starts their analyses as jobs of `actor`, and opens the XY view of the PWM
+/// outputs.
+async fn fill(process: &Arc<Process>, cx: &CallContext, (session, actor): (&Arc<Session>, ActorId)) -> Reply<()> {
+    let writer = Arc::clone(session);
+    let written = crate::host::blocking(&*session.tasks, DEMO_TASK, move || write(&writer)).await??;
+    analyse((session, actor), &written)?;
+    open_xy(process, cx, &written).await
 }
 
 /// Writes each scene whole on a file's run of `session`, a tape each, one after another from now: each scene's run

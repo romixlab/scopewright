@@ -97,7 +97,7 @@ use ve_widget::{FrameSpec, Owner, Widget, WidgetInfo};
 pub use app_bar::{AppBar, app_bar};
 pub use demo::{allow_demo, demo_plays_over, end_demo};
 pub use described::decoders;
-pub use glide::{glide_to_runs, glide_to_session};
+pub use glide::glide_to_runs;
 pub use hints::{DEMO_TITLE, ELSEWHERE, EMPTY_TITLE, Start, shown_span, take_start, time_at};
 pub use lane_folds::give_lane_folds;
 pub use levels::give_levels;
