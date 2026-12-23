@@ -431,6 +431,13 @@ impl<'a> Scan<'a> {
         }
     }
 
+    /// Notes what may be the read of a property the text does not name. It only reads, so the gate does not ask.
+    pub fn unnamed_read(&mut self, at: Position) {
+        if self.is_program {
+            self.note(at, None, Effects::READ);
+        }
+    }
+
     fn note(&mut self, at: Position, path: Option<String>, effects: Effects) {
         let Some(notes) = &mut self.notes else { return };
         let at = place(at).unwrap_or(TextPlace { line: 1, column: 1 });
