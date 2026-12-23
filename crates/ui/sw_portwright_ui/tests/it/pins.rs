@@ -1,11 +1,141 @@
-//! The Pins panel on the mock dongle.
+//! The Pins panel on the mock dongle: who holds the pins, and what each control asks for.
 
 use egui::vec2;
-use sw_panel_testkit::{Bench, shows, until};
+use egui_kittest::Harness;
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
+use portwright_api::{Orientation, SbuFunction};
+use sw_mock_portwright::mock::Supply;
+use sw_panel_testkit::{Bench, Opened, shows, snapshot_options, until};
+
+fn open(bench: &Bench) -> Harness<'static, Opened> {
+    let mut h = bench.open("portwright-pins", "sbu", vec2(420.0, 960.0));
+    until(&mut h, "the dongle to be read", |h| shows(h, "Pins: live") && shows(h, "Data lines: connected"));
+    h
+}
+
+/// A dongle whose SBU pins `function` holds, on this side of the plug.
+fn held_by(function: SbuFunction, orientation: Orientation) -> Bench {
+    let bench = Bench::start();
+    bench.mock.with(move |state| {
+        state.vio_mv = 3_300;
+        state.sbu_function = function;
+        state.orientation = orientation;
+    });
+    bench
+}
+
+fn is_off(h: &Harness<'_, Opened>, label: &str) -> bool {
+    h.get_by_label(label).accesskit_node().is_disabled()
+}
 
 #[test]
-fn it_opens_on_the_dongle() {
+fn it_shows_who_holds_the_pins() {
+    let bench = held_by(SbuFunction::Swd, Orientation::Normal);
+    let mut h = open(&bench);
+    until(&mut h, "the wires", |h| shows(h, "SBU1: SWCLK") && shows(h, "SBU2: SWDIO"));
+    until(&mut h, "the level", |h| shows(h, "VIO level: 3.300"));
+    assert!(is_off(&h, "UART"), "the pins are taken");
+    assert!(is_off(&h, "USB"), "the pins are taken");
+    h.snapshot_options("pins", &snapshot_options());
+}
+
+#[test]
+fn a_swapped_plug_exchanges_the_wires() {
+    let bench = held_by(SbuFunction::I2c, Orientation::Normal);
+    let mut h = open(&bench);
+    until(&mut h, "the wires", |h| shows(h, "SBU1: SCL"));
+    h.get_by_label("swapped").click();
+    until(&mut h, "the wires exchanged", |h| shows(h, "SBU1: SDA") && shows(h, "SBU2: SCL"));
+}
+
+#[test]
+fn let_go_frees_the_pins() {
+    let bench = held_by(SbuFunction::Swd, Orientation::Normal);
+    let mut h = open(&bench);
+    until(&mut h, "the wires", |h| shows(h, "SBU1: SWCLK"));
+    h.get_by_label("Let go").click();
+    until(&mut h, "the answer", |h| shows(h, "The SBU pins are free."));
+    until(&mut h, "free pins", |h| !shows(h, "SBU1: SWCLK") && is_off(h, "Let go"));
+    assert_eq!(bench.mock.with(|state| state.sbu_function), SbuFunction::Off);
+}
+
+#[test]
+fn the_usb_tile_routes_free_pins_to_the_hub() {
     let bench = Bench::start();
-    let mut h = bench.open("portwright-pins", "sbu", vec2(420.0, 400.0));
-    until(&mut h, "the dongle to be read", |h| shows(h, "Pins: live"));
+    let mut h = open(&bench);
+    until(&mut h, "free pins", |h| !is_off(h, "USB"));
+    h.get_by_label("USB").click();
+    until(&mut h, "the route", |h| shows(h, "SBU1: USB"));
+    assert_eq!(bench.mock.with(|state| state.sbu_function), SbuFunction::Usb);
+}
+
+#[test]
+fn pullups_without_vio_say_why_not() {
+    let bench = Bench::start();
+    let mut h = open(&bench);
+    until(&mut h, "the pull-ups", |h| shows(h, "Pull-ups: off"));
+    h.get_by_label("Pull-ups").click();
+    until(&mut h, "the reason", |h| shows(h, "No power on VIO"));
+    assert!(!bench.mock.with(|state| state.sbu_pull_ups()));
+}
+
+#[test]
+fn a_usual_level_is_set() {
+    let bench = Bench::start();
+    let mut h = open(&bench);
+    until(&mut h, "VIO off", |h| shows(h, "VIO level: 0.000"));
+    h.get_by_label("1.8").click();
+    until(&mut h, "the level", |h| shows(h, "VIO level: 1.800"));
+}
+
+#[test]
+fn the_level_of_the_target_is_found_and_taken() {
+    let bench = Bench::start();
+    bench.mock.with(|state| state.target.lines_mv = Some([1_800, 0]));
+    let mut h = open(&bench);
+    until(&mut h, "free pins", |h| !is_off(h, "Find the level"));
+    h.get_by_label("Find the level").click();
+    until(&mut h, "the target's level", |h| shows(h, "The target is at 1.80 V."));
+    until(&mut h, "VIO at it", |h| shows(h, "VIO level: 1.800"));
+}
+
+#[test]
+fn a_board_with_a_fixed_level_offers_no_other() {
+    let bench = Bench::start();
+    bench.mock.with(|state| {
+        state.vio_supply = Supply::Fixed;
+        state.vio_mv = 3_300;
+    });
+    let mut h = open(&bench);
+    until(&mut h, "the fixed level", |h| shows(h, "VIO level: 3.300"));
+    until(&mut h, "the bar to be off", |h| is_off(h, "VIO"));
+    assert!(is_off(&h, "Find the level"));
+}
+
+#[test]
+fn the_usb_data_is_cut() {
+    let bench = Bench::start();
+    let mut h = open(&bench);
+    h.get_by_label("Data lines").click();
+    until(&mut h, "the cut", |h| shows(h, "Data lines: cut"));
+}
+
+#[test]
+fn the_header_uart_has_nothing_to_give_back() {
+    let bench = Bench::start();
+    let mut h = open(&bench);
+    until(&mut h, "the holder", |h| shows(h, "H1 and H2: In use by"));
+    assert!(is_off(&h, "Give back"));
+}
+
+#[test]
+fn it_keeps_the_last_values_of_a_dongle_that_left() {
+    let bench = held_by(SbuFunction::Swd, Orientation::Normal);
+    let mut h = open(&bench);
+    until(&mut h, "the wires", |h| shows(h, "SBU1: SWCLK"));
+    bench.unplug();
+    until(&mut h, "the dongle to be gone", |h| shows(h, "Not connected."));
+    assert!(shows(&h, "SBU1: SWCLK"));
+    bench.plug();
+    until(&mut h, "the dongle to be back", |h| !shows(h, "Not connected."));
 }
