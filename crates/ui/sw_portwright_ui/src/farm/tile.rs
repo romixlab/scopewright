@@ -11,7 +11,7 @@ use sw_portwright::farm::{Dongle, Host, Presence, Standing};
 use sw_portwright::meter::Trace;
 use ve_dash::{Status, StatusLight};
 use ve_device::{Kind, Lane, Number, PanelButton, State, WordSwitch, sign};
-use ve_theme::{Tokens, UiExt as _, number_font};
+use ve_theme::{Tip, Tokens, UiExt as _, number_font};
 use ww_si::Millis;
 
 /// The size of a tile, and of a small one.
@@ -229,21 +229,15 @@ impl Tile<'_> {
             }
         });
         let clicked = response.clicked();
-        response.on_hover_ui(|ui| {
-            ui.strong("Console");
-            match &line {
-                Some(line) => {
-                    ui.monospace(line.as_str());
-                    ui.label("The last line. The console has all of them.");
-                }
-                None => drop(ui.label("No line has come from its console yet.")),
-            }
-            ui.label(if is_open {
-                "A click opens the console.".to_owned()
-            } else {
-                self.standing.reason()
-            });
-        });
+        let foot = if is_open {
+            "The last line. A click opens the console with all of them.".to_owned()
+        } else {
+            self.standing.reason()
+        };
+        Tip::new("Console")
+            .text(line.as_deref().unwrap_or("No line has come from its console yet."))
+            .foot(Some(foot))
+            .show(response);
         clicked
     }
 
@@ -340,10 +334,7 @@ impl Tile<'_> {
             }
         });
         let clicked = is_ready && response.clicked();
-        response.on_hover_ui(|ui| {
-            ui.strong(format!("Power cycle of {}", self.dongle.name()));
-            ui.label(why.unwrap_or_else(|| format!("Cuts plug VBUS for {off}.")));
-        });
+        Tip::new(name).text(format!("Cuts plug VBUS for {off}.")).off_because(why).show(response);
         clicked
     }
 

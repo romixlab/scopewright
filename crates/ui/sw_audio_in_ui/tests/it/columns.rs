@@ -88,4 +88,5 @@ fn a_control_that_is_off_says_why_in_its_card() {
     h.get_by_label("Default period").hover();
     let why = "Off: Kept for the device: settings change once it is connected";
     until(&mut h, "the reason", |h| h.query_all_by_label(why).next().is_some());
+    assert_eq!(h.query_all_by_label(why).count(), 1, "one card");
 }

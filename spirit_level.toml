@@ -98,6 +98,8 @@ reason = "ui: raised from the tier level for a workspace without a backlog"
 
 [lints.ui-disabled-without-reason]
 level = "deny"
+# the card of ve_theme says why a control is off; egui's own tooltips are off in clippy.toml (PLAT-76)
+reason-calls = ["off_because"]
 reason = "ui: raised from the tier level for a workspace without a backlog"
 
 [lints.ui-destructive-unconfirmed]

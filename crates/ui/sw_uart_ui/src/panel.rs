@@ -14,7 +14,7 @@ use sw_uart::send::{Encoding, LineEnding};
 use sw_uart::terminal::Terminal;
 use ve_basics::calls::Feed;
 use ve_basics::calls::im_promise::{Failure, Follow, Spec};
-use ve_theme::{Tone, UiExt as _};
+use ve_theme::{Tip, Tone, UiExt as _};
 use ww_uart::{CapabilitiesOwned, Second, UartConfig};
 
 /// How long a break holds TX low: longer than a character at every rate down to 300 Bd.
@@ -239,7 +239,8 @@ fn port_state<'a>(ui: &mut Ui, reached: Option<&'a Result<Reach, String>>, (role
             ve_theme::props::notice(ui, Tone::Crit, format!("{role} {port} cannot be reached: {why}"));
         }
         Some(Ok(Reach::Absent)) => {
-            ui.label("No device connected.").on_hover_text(format!("No device is connected as {role}"));
+            let about = format!("No device is connected as {role}");
+            Tip::new("No device").text(about).show(ui.label("No device connected."));
         }
         Some(Ok(Reach::Up(_, capabilities))) => return Some(capabilities),
     }

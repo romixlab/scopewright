@@ -9,7 +9,7 @@ use sw_api::sw_api_types::SourceRefOwned;
 use sw_api::sw_library_api::DecoderDetailOwned;
 use sw_api::sw_session_api::{JobInfoOwned, JobStateOwned, SourceInfoOwned};
 use ve_device::{PanelButton, PanelCard, Section, State, block, row, sign};
-use ve_theme::{Tone, UiExt as _};
+use ve_theme::{Tip, Tone, UiExt as _};
 
 /// What the panel shows besides the decoders: the state of its requests.
 #[derive(Debug, Default)]
@@ -70,8 +70,9 @@ fn attached(ui: &mut Ui, (shown, status): (&Shown, &Status), ask: &mut Option<As
 fn attachment(ui: &mut Ui, (one, status): (&Attachment, &Status), ask: &mut Option<Ask>) {
     let name = role(one.id);
     row(ui, &name, |ui| {
-        ui.label(one.outputs.join(", "))
-            .on_hover_text("The tracks it writes; the timeline shows them under this name.");
+        Tip::new("Tracks")
+            .text("The tracks it writes; the timeline shows them under this name.")
+            .show(ui.label(one.outputs.join(", ")));
     });
     row(ui, "", |ui| job(ui, one.job.as_ref()));
     let detach = Ask::Detach(one.id);
@@ -89,25 +90,30 @@ fn attachment(ui: &mut Ui, (one, status): (&Attachment, &Status), ask: &mut Opti
 /// What a decoder's job does, in words.
 fn job(ui: &mut Ui, job: Option<&JobInfoOwned>) {
     let Some(job) = job else {
-        ui.muted_label("waits for its sources")
-            .on_hover_text("It starts once a recording holds all of its sources.");
+        Tip::new("Waiting")
+            .text("It starts once a recording holds all of its sources.")
+            .show(ui.muted_label("waits for its sources"));
         return;
     };
     match &job.state {
         JobStateOwned::Running => {
             let percent = job.done.to_rounded::<Centi, u16>(Rounding::Floor).map_or(0, |share| share.get());
-            ui.label(format!("{}, {percent} %", doing(job)))
-                .on_hover_text("The share of the recording read so far.");
+            Tip::new("Progress")
+                .text("The share of the recording read so far.")
+                .show(ui.label(format!("{}, {percent} %", doing(job))));
         }
         JobStateOwned::Done => {
-            ui.label("all read").on_hover_text("It read the whole recording and goes on with the next one.");
+            Tip::new("All read")
+                .text("It read the whole recording and goes on with the next one.")
+                .show(ui.label("all read"));
         }
         JobStateOwned::Failed { error } => {
             ve_theme::props::notice(ui, Tone::Crit, error.as_str());
         }
         JobStateOwned::Cancelled => {
-            ui.label("cancelled")
-                .on_hover_text("Its job was cancelled. Detach it and attach it again to go on.");
+            Tip::new("Cancelled")
+                .text("Its job was cancelled. Detach it and attach it again to go on.")
+                .show(ui.label("cancelled"));
         }
         JobStateOwned::Unknown(_) => {
             ve_theme::props::notice(ui, Tone::Warn, "its job ended in a state this app does not know");
@@ -176,7 +182,9 @@ fn source(
             } else {
                 "On a tape of this session."
             };
-            if ui.selectable_label(is_picked, source_text(&offered.source)).on_hover_text(about).clicked() {
+            let text = source_text(&offered.source);
+            let option = ui.selectable_label(is_picked, text.clone());
+            if Tip::new(text).text(about).show(option).clicked() {
                 chosen.insert(key.clone(), offered.source.clone());
             }
         }
@@ -184,7 +192,9 @@ fn source(
     let label = format!("Source of {port} for {name}");
     let response = combo.response;
     response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, response.enabled(), &label));
-    response.on_hover_text(format!("The track it reads. It takes items of the type {item_type}."));
+    Tip::new("Source")
+        .text(format!("The track it reads. It takes items of the type {item_type}."))
+        .show(response);
 }
 
 fn is_known(source: &SourceRefOwned, sources: &[SourceInfoOwned]) -> bool {

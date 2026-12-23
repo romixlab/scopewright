@@ -7,7 +7,7 @@ use egui::{RichText, Ui, vec2};
 use sw_portwright::farm::{Act, Filter, Standing, Target};
 use ve_dash::{Status, StatusLight};
 use ve_device::{Choice, Number, PanelButton, State};
-use ve_theme::{UiExt as _, number_font};
+use ve_theme::{Tip, UiExt as _, number_font};
 
 /// The filters in their order, each with its word and what it shows.
 const FILTERS: [(Filter, &str, &str); 3] = [
@@ -61,16 +61,19 @@ pub(super) fn show(ui: &mut Ui, rows: &[Row], sum: Number, look: &mut Look, butt
         let sum = sum.written(ui, ui.id().with("sum"));
         let digits = RichText::new(sum.digits()).font(number_font(ui.ctx(), 13.0));
         let layout = egui::Layout::right_to_left(egui::Align::Center);
-        ui.allocate_ui_with_layout(vec2(SUM_WIDTH, ui.spacing().interact_size.y), layout, |ui| ui.label(digits))
-            .response
-            .on_hover_text("Power of all dongles: the sum over every live one.");
+        let shown = ui.allocate_ui_with_layout(vec2(SUM_WIDTH, ui.spacing().interact_size.y), layout, |ui| ui.label(digits));
+        Tip::new("Power of all dongles").text("The sum over every live one.").show(shown.response);
         ui.muted_label(sum.unit());
         choices(ui, look);
         let (picked, buttons) = buttons;
         if picked == 0 {
-            ui.muted_label("all").on_hover_text("The buttons act on every dongle. A click on a tile picks it.");
+            Tip::new("All")
+                .text("The buttons act on every dongle. A click on a tile picks it.")
+                .show(ui.muted_label("all"));
         } else {
-            ui.strong(format!("{picked} picked")).on_hover_text("The buttons act on the picked dongles.");
+            Tip::new("Picked")
+                .text("The buttons act on the picked dongles.")
+                .show(ui.strong(format!("{picked} picked")));
         }
         // the buttons stand at the right end where the row has the room
         let taken = buttons.len() as f32 * (BUTTON_WIDTH + ui.spacing().item_spacing.x);
@@ -95,8 +98,8 @@ pub(super) fn show(ui: &mut Ui, rows: &[Row], sum: Number, look: &mut Look, butt
 fn tally(ui: &mut Ui, tone: Status, said: &str, word: &str) {
     let t = ui.tokens();
     ui.add(StatusLight::dot_only(tone).theme(ve_dash::Theme::from_tokens(&t)));
-    ui.label(RichText::new(said).color(tone_ink(&t, tone)))
-        .on_hover_text(format!("Dongles that are {word}."));
+    let shown = ui.label(RichText::new(said).color(tone_ink(&t, tone)));
+    Tip::new(word).text(format!("Dongles that are {word}.")).show(shown);
 }
 
 fn choices(ui: &mut Ui, look: &mut Look) {

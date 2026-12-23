@@ -2,7 +2,7 @@
 
 use egui::{Align, Color32, Label, Layout, RichText, ScrollArea, Sense, TextStyle, Ui, vec2};
 use sw_log::lines::{Level, Line, What};
-use ve_theme::{Tokens, UiExt as _};
+use ve_theme::{Tip, Tokens, UiExt as _};
 
 /// The room of a line's time.
 const TIME: f32 = 64.0;
@@ -116,7 +116,7 @@ fn row(ui: &mut Ui, line: &Line, height: f32, is_live: bool) {
             ui.set_min_width(TIME);
             if let Some(time) = &line.time {
                 let time = Label::new(RichText::new(time).monospace().color(quiet)).truncate();
-                ui.add(time).on_hover_text("The device's own time.");
+                Tip::new("Time").text("The device's own time.").show(ui.add(time));
             }
         });
         let (bar, _) = ui.allocate_exact_size(vec2(BAR, height), Sense::hover());
@@ -124,8 +124,8 @@ fn row(ui: &mut Ui, line: &Line, height: f32, is_live: bool) {
             ui.painter().rect_filled(bar, 0.0, if is_live { ink } else { quiet });
         }
         let ink = if is_live { look.ink } else { quiet };
-        ui.add(Label::new(RichText::new(look.text).monospace().color(ink)).truncate())
-            .on_hover_text(look.about);
+        let shown = ui.add(Label::new(RichText::new(look.text).monospace().color(ink)).truncate());
+        Tip::new("Line").text(look.about).show(shown);
     });
 }
 

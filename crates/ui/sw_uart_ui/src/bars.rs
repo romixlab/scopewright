@@ -5,8 +5,8 @@ use crate::panel::{Ask, SendSettings, Waiting};
 use egui::{Button, ComboBox, Response, TextEdit, Ui, WidgetInfo, WidgetType};
 use sw_uart::line;
 use sw_uart::send::{self, Encoding, LineEnding};
-use ve_theme::UiExt as _;
 use ve_theme::segments::{Segment, Segments};
+use ve_theme::{Tip, UiExt as _};
 use ww_si::Bytes;
 use ww_uart::{CapabilitiesOwned, DataBits, Mode, Parity, StopBits, UartConfig};
 
@@ -47,16 +47,17 @@ pub(crate) struct Line<'a> {
 /// The line settings `config` and Apply.
 pub(crate) fn line(ui: &mut Ui, config: &mut UartConfig, line: &Line<'_>, asks: &mut Vec<Ask>) {
     ui.horizontal_wrapped(|ui| {
-        let reach = line.capabilities.is_some();
-        ui.add_enabled_ui(reach, |ui| {
+        let why = line.capabilities.is_none().then_some("The port cannot be reached");
+        let settings = ui.add_enabled_ui(why.is_none(), |ui| {
             baud(ui, config, line.capabilities);
             frame(ui, config);
             mode(ui, config, line.capabilities);
             level(ui, config, line.capabilities);
             back_feed(ui, config, line.capabilities);
-        })
-        .response
-        .on_disabled_hover_text("The port cannot be reached");
+        });
+        if why.is_some() {
+            Tip::default().off_because(why).show(settings.response);
+        }
         if apply_button(ui, config, line).clicked() {
             asks.push(Ask::Apply);
         }
@@ -65,21 +66,25 @@ pub(crate) fn line(ui: &mut Ui, config: &mut UartConfig, line: &Line<'_>, asks: 
 
 /// A combo box named `label` under the caption `caption`, showing `selected`, about `about`.
 fn combo(ui: &mut Ui, (caption, label): (&str, &str), selected: String, about: &str, options: impl FnOnce(&mut Ui)) {
-    ui.muted_label(caption).on_hover_text(about);
+    let caption = ui.muted_label(caption);
     let combo = ComboBox::from_id_salt(("uart", label))
         .width(COMBO_WIDTH)
         .selected_text(selected)
         .show_ui(ui, options)
         .response;
     name(&combo, WidgetType::ComboBox, label);
-    combo.on_hover_text(about);
+    // off, the row around it says why: one card
+    if ui.is_enabled() {
+        Tip::new(label).text(about).show(caption);
+        Tip::new(label).text(about).show(combo);
+    }
 }
 
 /// An option of a combo box: `value` shown as `text`, disabled with the reason `unavailable`.
 fn choice<T: PartialEq>(ui: &mut Ui, current: &mut T, value: T, text: &str, unavailable: Option<&str>) {
-    let response = ui.add_enabled_ui(unavailable.is_none(), |ui| ui.selectable_value(current, value, text)).inner;
-    if let Some(why) = unavailable {
-        response.on_disabled_hover_text(format!("Not offered: {why}"));
+    let option = ui.add_enabled_ui(unavailable.is_none(), |ui| ui.selectable_value(current, value, text));
+    if unavailable.is_some() {
+        Tip::new(text).off_because(unavailable).show(option.inner);
     }
 }
 
@@ -143,44 +148,47 @@ fn mode(ui: &mut Ui, config: &mut UartConfig, capabilities: Option<&Capabilities
 fn level(ui: &mut Ui, config: &mut UartConfig, capabilities: Option<&CapabilitiesOwned>) {
     let levels = capabilities.map(line::io_levels).unwrap_or_default();
     let shown = config.io_level.map_or_else(|| "port's own".to_owned(), |level| level.to_string());
-    let enabled = !levels.is_empty();
-    ui.add_enabled_ui(enabled, |ui| {
+    let own = "The port has no level translators: its pins run at its own level";
+    let why = levels.is_empty().then_some(own);
+    let region = ui.add_enabled_ui(why.is_none(), |ui| {
         combo(ui, ("level", "IO level"), shown, "The voltage of the port's pins", |ui| {
             choice(ui, &mut config.io_level, None, "port's own", None);
             for level in levels {
                 choice(ui, &mut config.io_level, Some(level), &level.to_string(), None);
             }
         });
-    })
-    .response
-    .on_disabled_hover_text("The port has no level translators: its pins run at its own level");
+    });
+    if ui.is_enabled() && why.is_some() {
+        Tip::new("IO level").off_because(why).show(region.response);
+    }
 }
 
 fn back_feed(ui: &mut Ui, config: &mut UartConfig, capabilities: Option<&CapabilitiesOwned>) {
     let why = capabilities.and_then(line::back_feed_unavailable);
     let check = ui.add_enabled(why.is_none(), egui::Checkbox::new(&mut config.prevent_back_feed, "No back-feed"));
     let about = "Hold TX low while the other side is unpowered, so the port doesn't feed it through its pins";
-    match why {
-        Some(why) => check.on_disabled_hover_text(format!("Not offered: {why}")),
-        None => check.on_hover_text(about),
-    };
+    if ui.is_enabled() {
+        Tip::new("No back-feed").text(about).off_because(why).show(check);
+    }
 }
 
 /// Apply, usable when the port is reached, nothing waits and it can take every setting.
 fn apply_button(ui: &mut Ui, config: &UartConfig, line: &Line<'_>) -> Response {
     let refused = line.capabilities.map(|capabilities| line::unsupported(config, capabilities));
     let set = line.set == Some(config);
-    let ok = refused.as_ref().is_some_and(Vec::is_empty) && line.waiting.is_none();
-    let apply = ui.add_enabled(ok, Button::new("Apply"));
-    match (&refused, line.waiting) {
-        (None, _) => apply.on_disabled_hover_text("The port cannot be reached"),
-        (Some(_), Some(_)) => apply.on_disabled_hover_text("A request to the port waits for its answer"),
-        (Some(why), None) if !why.is_empty() => {
-            apply.on_disabled_hover_text(format!("The port can't take these settings: {}", why.join("; ")))
-        }
-        (Some(_), None) if set => apply.on_hover_text("Set these settings on the port again"),
-        (Some(_), None) => apply.on_hover_text("Set these settings on the port"),
-    }
+    let why = match (&refused, line.waiting) {
+        (None, _) => Some("The port cannot be reached".to_owned()),
+        (Some(_), Some(_)) => Some("A request to the port waits for its answer".to_owned()),
+        (Some(why), None) if !why.is_empty() => Some(format!("The port can't take these settings: {}", why.join("; "))),
+        (Some(_), None) => None,
+    };
+    let about = if set {
+        "Set these settings on the port again"
+    } else {
+        "Set these settings on the port"
+    };
+    let apply = ui.add_enabled(why.is_none(), Button::new("Apply"));
+    Tip::new("Apply").text(about).off_because(why).show(apply)
 }
 
 /// What the send bar needs besides the text.
@@ -196,7 +204,7 @@ pub(crate) fn send(ui: &mut Ui, (draft, settings): (&mut String, &mut SendSettin
         let edit = ui.add(TextEdit::singleline(draft).desired_width(DRAFT_WIDTH).hint_text(hint(settings.encoding)));
         name(&edit, WidgetType::TextEdit, "Text to send");
         let entered = edit.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
-        edit.on_hover_text("What to send: Enter or Send sends it");
+        Tip::new("Text to send").key("Enter").text("What Send puts on the port").show(edit);
         written(ui, settings);
         let (can_send, can_break) = (send_segment((draft, settings), bar), break_segment(bar));
         let out = Segments::new("uart.send").actions([(Act::Send, can_send), (Act::Break, can_break)]).show(ui);
@@ -270,7 +278,7 @@ enum Written {
 /// How the text becomes bytes, and what ends it.
 fn written(ui: &mut Ui, settings: &mut SendSettings) {
     let about = "Send the text as UTF-8, or the bytes written in hex";
-    ui.muted_label("as").on_hover_text(about);
+    Tip::new("Send as").text(about).show(ui.muted_label("as"));
     let encodings = [
         (Written::As(Encoding::Text), Segment::text("text", "Send the text as UTF-8")),
         (Written::As(Encoding::Hex), Segment::text("hex", "Send the bytes written in hex")),

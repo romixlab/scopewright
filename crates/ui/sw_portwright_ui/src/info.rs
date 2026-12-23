@@ -9,6 +9,7 @@ use sw_panels::{DevicePanel, DeviceView, Failed};
 use sw_portwright::info::Info;
 use sw_portwright::words::held;
 use ve_device::{BoardPicture, Number, PanelButton, Section, State, TextEntry, Value, block, row, row_with, sign};
+use ve_theme::Tip;
 use ww_user_info::UserInfoError;
 
 sw_panels::role_panel! {
@@ -114,7 +115,7 @@ fn picture(ui: &mut Ui, device: &DevicePanel<Info>) {
             let header = pins.header_holder().map(|holder| format!("H1 and H2: {}.", held(&holder)));
             let none = || unread(device, "header.io_function").to_owned();
             shown.part(ui, "J701", "Header", &header.unwrap_or_else(none));
-            shown.response.on_hover_text(about);
+            Tip::new("Portwright").text(about).show(shown.response);
         }
         Err(why) => {
             ve_theme::props::notice(ui, ve_theme::Tone::Crit, why);
@@ -212,8 +213,9 @@ fn last_reset(ui: &mut Ui, device: &DevicePanel<Info>) {
         if let Some(crash) = info.crash() {
             let about = "What the firmware saved of its last crash.";
             // greyed with the other values once the dongle is gone
-            let is_live = device.state() == State::Ready;
-            ui.add_enabled(is_live, Label::new(crash)).on_hover_text(about).on_disabled_hover_text(about);
+            let state = device.state();
+            let shown = ui.add_enabled(state == State::Ready, Label::new(crash));
+            Tip::new("Last crash").text(about).off_because(state.why()).show(shown);
         }
     });
 }

@@ -6,7 +6,7 @@ use portwright_api::{CcPolarity, PdState};
 use sw_panels::DevicePanel;
 use sw_portwright::pd::Pd;
 use ve_device::{State, Steps};
-use ve_theme::Tokens;
+use ve_theme::{Tip, Tokens};
 
 /// The way to a contract.
 const STEPS: [&str; 4] = ["source", "device", "VBUS", "contract"];
@@ -32,7 +32,7 @@ pub(super) fn show(ui: &mut Ui, device: &DevicePanel<Pd>) {
         let mut place = words.expand2(vec2(BETWEEN / 2.0, 0.0));
         // the outer words reach past the row: a child draws them, so that the card grows no wider
         let mut under = ui.new_child(UiBuilder::new().max_rect(place));
-        for (index, word) in words_of(device.model()).into_iter().enumerate() {
+        for (index, (step, word)) in STEPS.into_iter().zip(words_of(device.model())).enumerate() {
             let (here, rest) = place.split_left_right_at_x(place.left() + quarter);
             place = rest;
             let ink = match index {
@@ -41,9 +41,8 @@ pub(super) fn show(ui: &mut Ui, device: &DevicePanel<Pd>) {
                 _ if index < done => tokens.colors.text,
                 _ => tokens.colors.text_muted,
             };
-            under
-                .put(here, Label::new(RichText::new(word).small().color(ink)).selectable(false))
-                .on_hover_text(about);
+            let shown = under.put(here, Label::new(RichText::new(word).small().color(ink)).selectable(false));
+            Tip::new(step).text(about).show(shown);
         }
     });
 }

@@ -11,6 +11,7 @@ use sw_portwright::settings::{self, PowerOn, Settings, UartConfig, UartTextError
 use sw_portwright::words;
 use sw_tree::typed::Device;
 use ve_device::{Choice, Kind, LimitBar, Number, PanelButton, Section, State, TextEntry, Value, WordSwitch, row, sign};
+use ve_theme::Tip;
 use ww_si::{Ampere, Second, Volt};
 
 sw_panels::role_panel! {
@@ -252,7 +253,7 @@ fn plug_vbus(ui: &mut Ui, device: &DevicePanel<Settings>, asks: &mut Vec<Ask>) {
         }
         let asked = choice.width(150.0).state(device.known(settings::PLUG_VBUS)).show(ui);
         if let Some((note, about)) = mode.map(mode_note) {
-            ui.weak(note).on_hover_text(about);
+            Tip::new("Plug VBUS").text(about).show(ui.weak(note));
         }
         let wanted = asked.wanted.and_then(|wanted| STARTS.get(wanted));
         asks.extend(wanted.map(|(start, ..)| start.mode(kept).map_or_else(|why| Ask::Refused(settings::PLUG_VBUS, why), Ask::PlugVbus)));

@@ -4,7 +4,7 @@ use crate::model::{Command, Shown};
 use crate::{Asks, role_key};
 use egui::Ui;
 use std::collections::BTreeSet;
-use ve_theme::{ConfirmButton, Tone, UiExt as _};
+use ve_theme::{ConfirmButton, Tip, Tone, UiExt as _};
 
 /// Why Remove is off while the last command for this role is still on its way.
 const WORKING: &str = "The last command for this role is still on its way";
@@ -19,7 +19,7 @@ pub(crate) fn waiting(ui: &mut Ui, shown: &Shown, busy: &BTreeSet<String>, asks:
     for role in waiting {
         let name = role.role.0.as_str();
         ui.horizontal_wrapped(|ui| {
-            ui.strong(name).on_hover_text("The role: what commands, agents and tracks name a device by");
+            Tip::new("Role").text("What commands, agents and tracks name a device by").show(ui.strong(name));
             let product = role.product.as_str();
             if role.pinned {
                 ui.badge("kept", Tone::Neutral, "The role is kept for one serial number; no other device takes it");

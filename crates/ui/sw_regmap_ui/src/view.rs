@@ -5,7 +5,7 @@ use egui::{Align, Atom, Button, Grid, Layout, Rect, Response, ScrollArea, Separa
 use sw_regmap::{Access, Field, Group, Register, RegisterMap, Value as Reads};
 use ve_device::{Number, PanelButton, Section, State, TextEntry, Tick, Value, sign};
 use ve_theme::segments::Picture;
-use ve_theme::{Tone, UiExt as _};
+use ve_theme::{Tip, Tone, UiExt as _};
 
 /// Width of the list of registers, in points.
 const LIST_WIDTH: f32 = 330.0;
@@ -52,8 +52,8 @@ impl RegisterEditor {
         let beside = |ui: &mut Ui| {
             let all = PanelButton::new("Read all", "Reads every register of the chip once, one after the other");
             let is_clicked = ui.add(all.state(state)).clicked();
-            ui.muted_label(format!("{} registers", self.map.registers.len()))
-                .on_hover_text(self.map.description);
+            let count = ui.muted_label(format!("{} registers", self.map.registers.len()));
+            Tip::new(self.map.chip).text(self.map.description).show(count);
             is_clicked
         };
         let (is_clicked, ()) = Section::new(sign::CHIP, self.map.chip).show_with(ui, beside, |_| ());
@@ -85,7 +85,7 @@ impl RegisterEditor {
     fn line(&self, ui: &mut Ui, register: &'static Register) -> Response {
         let size = vec2(ui.available_width(), ui.spacing().interact_size.y);
         let name = Button::selectable(self.is_picked(register), (register.name, Atom::grow())).min_size(size);
-        let name = ui.add(name).on_hover_text(register.description);
+        let name = Tip::new(register.name).text(register.description).show(ui.add(name));
         let place = Rect::from_min_max(pos2(name.rect.right() - VALUE_WIDTH, name.rect.top()), name.rect.max);
         let builder = UiBuilder::new().max_rect(place).layout(Layout::left_to_right(Align::Center));
         let label = format!("{} value", register.name);
@@ -162,7 +162,9 @@ impl RegisterEditor {
                     self.edit(Some(raw ^ field.mask()));
                 }
             } else {
-                ui.label(format!("{} {}", field.name, fact(field, shown))).on_hover_text(field.description);
+                Tip::new(field.name)
+                    .text(field.description)
+                    .show(ui.label(format!("{} {}", field.name, fact(field, shown))));
             }
         }
     }
@@ -173,7 +175,7 @@ impl RegisterEditor {
         let is_live = self.value_state(register) == State::Ready;
         Grid::new("facts").show(ui, |ui| {
             for field in register.fields() {
-                ui.label(field.name).on_hover_text(field.description);
+                Tip::new(field.name).text(field.description).show(ui.label(field.name));
                 let is_clear = raw.is_none_or(|raw| field.of(raw) == 0);
                 let text = fact(field, raw);
                 let said = if is_live && !is_clear {
@@ -181,7 +183,7 @@ impl RegisterEditor {
                 } else {
                     ui.muted_label(text)
                 };
-                said.on_hover_text("This field as last read");
+                Tip::new(field.name).text("This field as last read").show(said);
                 ui.end_row();
             }
         });

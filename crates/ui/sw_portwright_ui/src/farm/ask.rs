@@ -4,7 +4,7 @@ use egui::style::ScrollAnimation;
 use egui::{Color32, Frame, Key, RichText, Sense, Ui, vec2};
 use sw_portwright::farm::{Act, Outcome, Target};
 use ve_device::PanelButton;
-use ve_theme::{Tokens, UiExt as _};
+use ve_theme::{Tip, Tokens, UiExt as _};
 
 /// A question: the act and the dongles it is about. They stay the same while it is open.
 pub(super) struct Question {
@@ -137,7 +137,8 @@ fn name(ui: &mut Ui, tokens: &Tokens, target: &Target, word: Option<(&str, Color
     }
     let (rect, _) = ui.allocate_exact_size(vec2(3.0, 14.0), Sense::hover());
     ui.painter().rect_filled(rect, 1.0, colour);
-    ui.add(egui::Label::new(job).extend())
-        .on_hover_text("The dongle by its colour, its role and its serial number.");
+    Tip::new(target.role.as_str())
+        .text("The dongle by its colour, its role and its serial number.")
+        .show(ui.add(egui::Label::new(job).extend()));
     ui.add_space(tokens.space.s);
 }
