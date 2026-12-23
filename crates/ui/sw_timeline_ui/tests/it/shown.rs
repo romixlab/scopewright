@@ -4,11 +4,12 @@
 use crate::record::Bench;
 use crate::{State, harness, settle};
 use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable as _;
 use sw_api::Scopewright as _;
 use sw_api::sw_api_types::ww_si::{Fixed, Nanos};
-use sw_api::sw_api_types::{SelectionOwned, SessionTime, TimeRange, TrackId, TrackRef, ViewStateOwned};
+use sw_api::sw_api_types::{SelectionOwned, SessionTime, TargetOwned, TimeRange, TrackId, TrackRef, ViewStateOwned};
 use sw_api::sw_capture_api::Capture as _;
-use sw_api::sw_view_api::View as _;
+use sw_api::sw_view_api::{LinkId, View as _};
 use sw_timeline_ui::{Puck, give_puck};
 use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
@@ -49,6 +50,20 @@ fn show(bench: &Bench, h: &mut Harness<'_, State>, range: TimeRange) {
     h.run_steps(REST_STEPS);
 }
 
+/// Makes link 1 of the session, to `target`.
+fn link(bench: &Bench, target: TargetOwned) {
+    let name = MaxLen::new("the dip".to_owned()).expect("short");
+    let served = bench.commands.clone().served();
+    bench.run(served.view().link(&CallContext::local(), target, name)).expect("it is there");
+}
+
+/// Follows link 1, as a click on its chip does, and lets the timeline take it.
+fn follow_link(bench: &Bench, h: &mut Harness<'_, State>) {
+    let served = bench.commands.clone().served();
+    bench.run(served.view().show_link(&CallContext::local(), LinkId(1))).expect("shown");
+    h.run_steps(REST_STEPS);
+}
+
 /// The middle of the timeline's window and its length, in seconds of the session.
 fn window(h: &Harness<'_, State>) -> (f64, f64) {
     let window = h.state().panel.window().expect("drawn");
@@ -82,6 +97,25 @@ fn a_range_shown_again_brings_the_timeline_back_after_the_person_moved_it() {
     assert_ne!(view(&bench).visible.range, asked, "the view tells where the person is");
 
     show(&bench, &mut h, asked);
+    assert!((window(&h).0 - 0.5).abs() < 0.01, "back at the range: {:?}", window(&h));
+}
+
+/// The view keeps the range of the link while the timeline follows the live edge, so the second click changed nothing in it.
+#[test]
+fn a_link_followed_again_lets_go_of_the_live_edge() {
+    let (bench, mut h, _) = recorded();
+    let asked = range(400_000_000, 600_000_000);
+    link(&bench, TargetOwned::Range(asked));
+    follow_link(&bench, &mut h);
+    assert!((window(&h).0 - 0.5).abs() < 0.01, "at the range: {:?}", window(&h));
+
+    h.get_by_label(eventfull_timeline::ruler::FOLLOW_LABEL).click();
+    h.run_steps(REST_STEPS);
+    assert!(h.state().panel.follows(), "the click turned follow on");
+    assert_eq!(view(&bench).visible.range, asked, "a timeline that follows tells no place of its own");
+
+    follow_link(&bench, &mut h);
+    assert!(!h.state().panel.follows(), "the link lets go of the live edge");
     assert!((window(&h).0 - 0.5).abs() < 0.01, "back at the range: {:?}", window(&h));
 }
 

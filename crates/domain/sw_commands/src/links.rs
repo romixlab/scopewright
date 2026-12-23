@@ -43,12 +43,15 @@ struct Link {
 #[derive(Default)]
 pub(crate) struct Links {
     made: HashMap<SessionId, Vec<Link>>,
+    /// How often one was followed to a selection and to a window the view held already, by session.
+    again: HashMap<SessionId, (u64, u64)>,
 }
 
 impl Links {
     /// Forgets the links of `session`, which closed.
     pub(crate) fn forget(&mut self, session: SessionId) {
         self.made.remove(&session);
+        self.again.remove(&session);
     }
 
     /// The number of the link to `target`, made when there is none; `None` past [LINKS_MAX].
@@ -142,14 +145,33 @@ pub(crate) fn show(process: &Process, cx: &CallContext, by: Mover, link: LinkId)
         return open_device(process, cx, source.role);
     }
     let spot = look.spot(&target).map_err(lookup)?;
-    let moved = session.change_view(|view| {
-        let shown = view.get().visible.clone();
+    let same = session.change_view(|view| -> Result<(bool, bool), ViewError> {
+        let before = view.get().clone();
+        let shown = &before.visible;
         view.select(by, spot.selection())?;
-        view.show(by, around(spot.range, shown.range), with_shown(&spot.tracks, &shown.tracks))
+        view.show(by, around(spot.range, shown.range), with_shown(&spot.tracks, &shown.tracks))?;
+        let now = view.get();
+        Ok((now.selection == before.selection, now.visible.range == shown.range))
     });
-    moved.map_err(CallError::Api)?;
+    asked_again(process, &session, same.map_err(CallError::Api)?);
     session.publish_presence();
     Ok(())
+}
+
+/// Counts what the view of `session` was asked for though it held the `same` selection or window already: the view does
+/// not change, but a timeline that went elsewhere meanwhile, such as one that follows a recording, comes back.
+pub(crate) fn asked_again(process: &Process, session: &Session, same: (bool, bool)) {
+    if same == (false, false) {
+        return;
+    }
+    {
+        let mut links = locked(&process.links);
+        let (selection, window) = links.again.entry(session.id).or_default();
+        *selection += u64::from(same.0);
+        *window += u64::from(same.1);
+    }
+    // after the count: who reads the view on this finds it
+    session.note(ChangeKind::View);
 }
 
 /// Opens the view of the device connected as `role`, or asks the app to bring the open one to the front.
@@ -460,6 +482,12 @@ impl Commands {
     /// Where link `link` of `session` leads, for its chip; `None` for a number not given.
     pub fn link_of(&self, session: SessionId, link: LinkId) -> Option<LinkInfoOwned> {
         linked(&self.process, session, link)
+    }
+
+    /// How often the view of `session` was asked for a selection, and for a window, that it held already. Either count
+    /// moves before the change of the view is told.
+    pub fn shown_again(&self, session: SessionId) -> (u64, u64) {
+        locked(&self.process.links).again.get(&session).copied().unwrap_or_default()
     }
 
     /// When `target` is in the time of `session` and the lanes it is on, for a link's chip; `None` for one that is gone
