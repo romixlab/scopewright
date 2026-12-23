@@ -63,12 +63,13 @@ pub fn as_written(path: &str) -> &str {
     path.strip_prefix("devices.").unwrap_or(path)
 }
 
-/// What a check says about `path`, which names nothing: the closest command, when one is close.
+/// What a check says about `path`, which names nothing: with the name that was meant by its first wrong part, when one
+/// is near.
 #[must_use]
 pub fn no_such(path: &str, table: &Table) -> String {
     let written = as_written(path);
     match table.nearest(path) {
-        Some(near) => format!("`{written}` names no command, did you mean `{}`?", as_written(&near)),
+        Some(near) => format!("`{written}` names no command, did you mean `{near}`?"),
         None => format!("`{written}` names no command"),
     }
 }
