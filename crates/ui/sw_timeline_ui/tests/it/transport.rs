@@ -14,7 +14,7 @@ use eventfull_time::FloatSecs;
 use eventfull_view::{ManualPlayClock, Window};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
-use sw_timeline_ui::{BACK, NEXT, STOP, STRETCH, TimelinePanel};
+use sw_timeline_ui::{BACK, NEXT, STOP, THROUGH, TimelinePanel};
 use ww_si::Fixed;
 
 const PLAY: &str = "Play";
@@ -137,6 +137,40 @@ fn playback_runs_and_ends_while_the_session_records() {
     assert_eq!(h.state().panel.error(), None);
 }
 
+/// The bar's first play stops at the recording's end, the second clicked meanwhile plays on past it, and each button
+/// pauses what the second plays (TL-356).
+#[test]
+fn the_second_play_goes_on_from_the_first_and_both_pause_it() {
+    let clock = ManualPlayClock::new();
+    let (_bench, mut h) = recording(&clock);
+    h.ctx.all_styles_mut(|s| s.interaction.tooltip_delay = 0.0);
+    let tip = |h: &mut Harness<'static, State>, name: &str, says: &str| {
+        let at = button(h, name).rect().center();
+        h.hover_at(pos2(1.0, 1.0));
+        h.step();
+        h.hover_at(at);
+        h.run_steps(40);
+        h.query_by_label_contains(says).is_some()
+    };
+    let through = "Plays on through the gaps to the end of the project (Shift+Space";
+    assert!(tip(&mut h, PLAY, "pauses at the end of the recording"), "the first says where it stops");
+    assert!(tip(&mut h, THROUGH, through), "the second says that it does not");
+    for pauses in [THROUGH, PAUSE] {
+        put_playhead(&mut h);
+        press(&mut h, PLAY);
+        assert!(tip(&mut h, THROUGH, through), "the first kind plays: the second offers to go on");
+        press(&mut h, THROUGH);
+        let from = playhead(&h);
+        play_on(&mut h, &clock);
+        assert!(went_on(&h, from), "it plays on from {from}: {}", playhead(&h));
+        assert!(!tip(&mut h, THROUGH, through), "lit, the second pauses");
+        press(&mut h, pauses);
+        let paused = playhead(&h);
+        play_on(&mut h, &clock);
+        assert_eq!(playhead(&h), paused, "{pauses} pauses it");
+    }
+}
+
 /// The jump back puts the playhead at the recording's start: play goes on from there, and while nothing plays the view
 /// goes with it. The jump forward puts it at the end.
 #[test]
@@ -203,7 +237,7 @@ fn a_click_in_a_frame_drawn_twice_acts_once() {
 fn an_empty_session_leaves_the_controls_shown_and_off() {
     let (_clock, commands) = crate::idle::fresh();
     let h = window(commands, &ManualPlayClock::new());
-    for name in [PLAY, STRETCH, STOP, BACK, NEXT] {
+    for name in [PLAY, THROUGH, STOP, BACK, NEXT] {
         assert!(button(&h, name).accesskit_node().is_disabled(), "{name} is off");
     }
     let looping = h.get_by_role_and_label(Role::CheckBox, "Loop the selection");
@@ -219,7 +253,7 @@ fn play_from_before_a_lane_plays_into_it() {
     let (mut h, _device, _track) = panel_on(dir.path(), &clock);
     h.state_mut().bar = true;
     h.run_steps(2);
-    press(&mut h, PLAY);
+    press(&mut h, THROUGH);
     assert!(!h.state().panel.plays(), "no lane where play began");
     let from = playhead(&h);
     assert!(from < FIRST_NS, "play began before the first file: {from}");

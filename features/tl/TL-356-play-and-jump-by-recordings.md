@@ -2,7 +2,7 @@
 id: TL-356
 title: Play and jump by recordings
 status: done
-summary: A second play stops at the end of a recording, and two buttons jump to the previous or next start or end of one.
+summary: Play stops at the end of a recording, a second play goes on to the project's end, and two buttons jump to the previous or next start or end of a recording.
 code:
   - crates/ui/sw_timeline_ui/src/transport/mod.rs
   - crates/ui/sw_timeline_ui/src/play.rs
@@ -21,13 +21,16 @@ related: [TL-286, FILE-7, AI-1]
 
 - A recording here is a stretch of time in which a lane holds data: of the lanes selected, else of all lanes shown.
   Stretches that overlap or touch count as one. eventfull finds them (its TL-359).
-- The triangle with a double tip, Shift+Space, plays to the end of the recording under the playhead, or of the next one,
-  and pauses there. A gap passes in real time. Pressed again it goes on with the next one, after the last with the first.
-  Pressed while it runs, it pauses.
+- The first play button, a plain triangle, and Space play to the end of the recording under the playhead, or of the next
+  one, and pause there. A gap passes in real time. Pressed again it goes on with the next one, after the last with the
+  first. While anything plays, the button is pause.
+- The second, a triangle with a double tip, and Shift+Space play on through the gaps to the end of the project. Pressed
+  while the first kind plays, play goes on past the end of the recording without a stop. It is lit while it plays this way,
+  and a press then pauses.
 - The two jumps, Shift+[ and Shift+], put the playhead at the previous or next start or end; the view moves there
   smoothly. The jump back ends at the session's start; a click with Shift goes there at once.
 - While it plays, a jump back passes over an edge the playhead crossed less than half a second ago.
-- `view.play_stretch` and `view.jump_stretch` do the same for an agent the person follows. They ask the timeline that
+- `view.play_stretch` plays as the first button does, `view.jump_stretch` as the two jumps, for an agent the person follows. They ask the timeline that
   shows, else the one shown last; an ask no timeline takes within a second is dropped.
 - In a window under 1200 px the transport shows the playhead's time alone, and the length in its tooltip: the tools beside
   it keep their room.

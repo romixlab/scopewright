@@ -10,6 +10,7 @@ use crate::session::TestSession;
 use egui::{Event, Key, Modifiers, PointerButton, pos2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
+use eventfull_timeline::window::transport::THROUGH_LABEL;
 use std::path::Path;
 use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
@@ -19,7 +20,7 @@ use sw_api::sw_session_api::{SESSION_NAME_MAX, Session as _};
 use sw_api_types::ww_si::Micros;
 use sw_commands::Clock as _;
 use sw_demo::{Camera, Director};
-use sw_timeline_ui::{DEMO_TITLE, DemoXyWidget, ELSEWHERE, Start, TimelinePanel, demo_xy_scene, take_start};
+use sw_timeline_ui::{DEMO_TITLE, DemoXyWidget, ELSEWHERE, Start, THROUGH, TimelinePanel, demo_xy_scene, take_start};
 use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
 use ww_snapshots::Resolver;
@@ -117,7 +118,7 @@ fn the_bits_scene_records_the_word_above_the_start_card_then_fits_it() {
     assert!(title.min.y > lane.max.y, "the start card under the lane: {title:?} under {lane:?}");
     h.snapshot_options("demo_recording", &sw_ui_testkit::snapshot_options());
 
-    h.get_by_label("Play").click();
+    h.get_by_label(THROUGH_LABEL).click();
     step_to(&mut h, Micros::new(8_000_000));
     pause(&mut h);
     h.snapshot_options("demo_word", &sw_ui_testkit::snapshot_options());
@@ -129,11 +130,11 @@ fn the_deep_zoom_shows_the_word_inside_a_column_then_single_samples() {
     step_to(&mut h, Micros::new(11_500_000));
     pause(&mut h);
     h.snapshot_options("demo_zoom_column", &sw_ui_testkit::snapshot_options());
-    h.get_by_label("Play").click();
+    h.get_by_label(THROUGH_LABEL).click();
     step_to(&mut h, Micros::new(15_800_000));
     pause(&mut h);
     h.snapshot_options("demo_zoom_samples", &sw_ui_testkit::snapshot_options());
-    h.get_by_label("Play").click();
+    h.get_by_label(THROUGH_LABEL).click();
     step_to(&mut h, Micros::new(16_900_000));
     assert!(lane_shows(&h), "the zoom comes back out before the rest");
 }
@@ -183,7 +184,7 @@ fn the_sound_scene_records_then_its_spectrogram_paints_the_word() {
     let lane = h.get_by_label(sw_sound::LABEL).rect();
     assert!(h.get_by_label(DEMO_TITLE).rect().min.y > lane.max.y, "the start card under the sound");
     h.snapshot_options("demo_sound", &sw_ui_testkit::snapshot_options());
-    h.get_by_label("Play").click();
+    h.get_by_label(THROUGH_LABEL).click();
     step_to(&mut h, Micros::new(26_000_000));
     pause(&mut h);
     h.snapshot_options("demo_spectrogram", &sw_ui_testkit::snapshot_options());
@@ -300,7 +301,7 @@ fn the_pwm_scene_draws_the_word_in_its_xy_tile_then_zooms_into_the_carrier() {
     let lane = h.get_by_label(sw_demo::PWM_LABELS[3]).rect();
     assert!(h.get_by_label(DEMO_TITLE).rect().min.y > lane.max.y, "the start card under the lanes");
     h.snapshot_options("demo_pwm", &sw_ui_testkit::snapshot_options());
-    h.get_by_label("Play").click();
+    h.get_by_label(THROUGH_LABEL).click();
     step_to(&mut h, Micros::new(40_500_000));
     pause(&mut h);
     assert_eq!(xy_points(&h), Some(160_000), "the whole word: 8 s at 20 kHz");
@@ -331,12 +332,12 @@ fn the_can_scene_draws_the_word_across_its_filter_lanes_then_in_a_heat_map() {
     let (top, bottom) = (at(TOP_FILTER), at(BOTTOM_FILTER));
     assert!(top.min.y < bottom.min.y, "the lowest identifiers on top, as the word's top row: {top:?} {bottom:?}");
     h.snapshot_options("demo_can", &sw_ui_testkit::snapshot_options());
-    h.get_by_label("Play").click();
+    h.get_by_label(THROUGH_LABEL).click();
     step_to(&mut h, Micros::new(49_000_000));
     pause(&mut h);
     assert_eq!(stale_lanes(&h), Vec::<String>::new(), "every filter lane read all of the ended capture");
     h.snapshot_options("demo_can_filters", &sw_ui_testkit::snapshot_options());
-    h.get_by_label("Play").click();
+    h.get_by_label(THROUGH_LABEL).click();
     step_to(&mut h, Micros::new(51_000_000));
     pause(&mut h);
     assert!(h.query_all_by_label_contains(TOP_FILTER).next().is_none(), "the filter lanes fold away");
@@ -356,7 +357,7 @@ fn the_transport_holds_the_loop_and_plays_it_on() {
     }
     assert_eq!(h.state().panel.demo_at(), held, "paused, the loop holds");
     assert!(lane_shows(&h), "a pause is no stop: the scene stays");
-    h.get_by_label("Play").click();
+    h.get_by_label(THROUGH_LABEL).click();
     h.step();
     h.step();
     assert!(h.state().panel.demo_at() > held, "played, it moves on");
@@ -389,7 +390,7 @@ fn holds(h: &mut Harness<'_, State>, steps: usize) -> bool {
 
 /// Plays the loop on the transport: it moves on from `from` by about a frame, not from its start.
 fn plays_on_from(h: &mut Harness<'_, State>, from: Micros<u32>) {
-    h.get_by_label("Play").click();
+    h.get_by_label(THROUGH_LABEL).click();
     h.step();
     h.step();
     let at = h.state().panel.demo_at().expect("the loop goes on");
@@ -586,9 +587,9 @@ fn the_bottom_bar_drives_the_demo_while_the_other_timeline_is_active() {
     assert_eq!(h.state().panel.demo_at(), Some(held), "paused");
     // the bar's button is the lowest one: each timeline has its own bar above it
     let bar = h
-        .query_all_by_label("Play")
+        .query_all_by_label(THROUGH)
         .max_by(|a, b| a.rect().min.y.total_cmp(&b.rect().min.y))
-        .expect("the bar's Play")
+        .expect("the bar's play to the end")
         .rect();
     press_with(&mut h, bar.center(), true, PointerButton::Primary);
     press_with(&mut h, bar.center(), false, PointerButton::Primary);

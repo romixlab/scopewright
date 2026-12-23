@@ -6,8 +6,8 @@ use eventfull_timeline::input::keys_label;
 use eventfull_view::Speed;
 use ve_theme::transport::{KeyText, Playhead, RecordKey, RecordLight, Transport, TransportAsk, TransportState, TransportWords};
 
-/// What the button that plays to the end of a recording is named.
-pub const STRETCH: &str = "Play to the end of a recording";
+/// What the second play button, which plays on to the end of the project, is named.
+pub const THROUGH: &str = "Play to the end of the project";
 /// What the button that jumps back is named.
 pub const BACK: &str = "Back to a recording's start or end";
 /// What the button that jumps on is named.
@@ -82,9 +82,10 @@ impl TransportBar {
 fn ask(ask: TransportAsk) -> Option<Ask> {
     match ask {
         TransportAsk::Record => None,
-        TransportAsk::PlayPause => Some(Ask::PlayPause),
         TransportAsk::Stop => Some(Ask::Stop),
         TransportAsk::Stretch => Some(Ask::Stretch),
+        TransportAsk::Through => Some(Ask::Through),
+        TransportAsk::Pause => Some(Ask::Pause),
         TransportAsk::Back => Some(Ask::Back),
         TransportAsk::Next => Some(Ask::Next),
         TransportAsk::Rewind => Some(Ask::Rewind),
@@ -106,7 +107,7 @@ fn widget(state: &TransportState, room: Option<f32>) -> Transport<'_> {
         empty,
         record: record.to_owned(),
         stop: STOP.to_owned(),
-        stretch: STRETCH.to_owned(),
+        through: THROUGH.to_owned(),
         back: BACK.to_owned(),
         next: NEXT.to_owned(),
         speed: SPEED.to_owned(),
@@ -118,22 +119,11 @@ fn widget(state: &TransportState, room: Option<f32>) -> Transport<'_> {
 fn shown(ctx: &egui::Context, state: &State, record: RecordKey) -> TransportState {
     let key = |ids: &[&str]| keys_label(ctx, ids).map(|keys| format!(" ({keys})")).unwrap_or_default();
     let off = |why: &Option<String>| why.as_ref().map(|why| format!("Off: {why}"));
-    let play = if state.playing.is_some() {
-        let keys = key(&["transport.play_pause", "transport.pause"]);
-        format!("Pauses playback at the playhead; a recording goes on{keys}")
-    } else {
-        let keys = key(&["transport.play_pause", "transport.forward"]);
-        format!("Plays from the playhead at real time; a recording goes on{keys}")
-    };
+    let (play, through) = play_tips(state, key);
     let stop = format!(
         "Stops playback and puts the playhead back where play began; a recording goes on{}",
         key(&["transport.stop"])
     );
-    let stretch = if state.stretch {
-        "Pauses playback at the playhead"
-    } else {
-        "Plays to the end of the recording under the playhead, or of the next one, and pauses there. It goes by the lanes selected, else by all shown"
-    };
     let back = "Puts the playhead at the start or end of a recording before it; again goes further back, to the session's start in the end. With Shift, a click goes there at once";
     let next = "Puts the playhead at the start or end of a recording after it";
     let looped = if state.looping {
@@ -152,15 +142,15 @@ fn shown(ctx: &egui::Context, state: &State, record: RecordKey) -> TransportStat
         playing: state.playing.is_some(),
         play: KeyText::new(play).off_because(off(&state.off.play)),
         stop: KeyText::new(stop).off_because(off(&state.off.stop)),
-        stretch: state.stretch,
-        stretch_key: KeyText::new(format!("{stretch}{}", key(&["transport.play_stretch"]))).off_because(off(&state.off.stretch)),
+        through: state.through,
+        through_key: KeyText::new(through).off_because(off(&state.off.through)),
         back: KeyText::new(format!("{back}{}", key(&["transport.previous_edge"]))).off_because(off(&state.off.back)),
         next: KeyText::new(format!("{next}{}", key(&["transport.next_edge"]))).off_because(off(&state.off.next)),
         looping: state.looping,
         loop_key: KeyText::new(format!("{looped}{}", key(&["transport.loop"]))).off_because(off(&state.off.looping)),
         speed: state.playing.unwrap_or(Speed::FORWARD).times(),
         speeds: speeds(state.top).map(Speed::times).collect(),
-        speed_key: KeyText::new(speed).off_because(off(&state.off.play)),
+        speed_key: KeyText::new(speed).off_because(off(&state.off.through)),
         playhead: state.place.map(|place| Playhead {
             at_s: place.at.get(),
             length_s: place.length.get(),
@@ -169,6 +159,26 @@ fn shown(ctx: &egui::Context, state: &State, record: RecordKey) -> TransportStat
         }),
         display_tip: display_tip.to_owned(),
     }
+}
+
+/// What a click on each of the two play buttons does in `state`, with the keys `key` writes for it.
+fn play_tips(state: &State, key: impl Fn(&[&str]) -> String) -> (String, String) {
+    let pauses = "Pauses playback at the playhead; a recording in progress goes on";
+    let play = if state.playing.is_some() {
+        format!("{pauses}{}", key(&["transport.play_stretch", "transport.pause"]))
+    } else {
+        let does = "Plays the recording under the playhead, or the next one, and pauses at the end of the recording. It goes by the lanes selected, else by all shown";
+        format!("{does}{}", key(&["transport.play_stretch"]))
+    };
+    let through = if state.through {
+        format!("{pauses}{}", key(&["transport.play_pause", "transport.pause"]))
+    } else {
+        // the forward key does the same only from a pause
+        let forward = state.playing.is_none().then_some("transport.forward");
+        let ids: Vec<&str> = ["transport.play_pause"].into_iter().chain(forward).collect();
+        format!("Plays on through the gaps to the end of the project{}", key(&ids))
+    };
+    (play, through)
 }
 
 /// The speeds of the menu: forward up to `top` times real time, then backward.
