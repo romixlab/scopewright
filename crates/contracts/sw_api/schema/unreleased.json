@@ -6100,6 +6100,116 @@
         ]
       }
     },
+    "layouts.set_xy_screen": {
+      "description": "Draws the open XY views of `pair` on `screen`, under `glass` of a real one: rounded and darker corners, and the beam's light spread around it. 0 % is flat, more than 100 % is refused. Without an open view of the pair: [LayoutError::UnknownWidget].",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "pair": {
+            "$ref": "#/$defs/TrackPair"
+          },
+          "screen": {
+            "$ref": "#/$defs/XyScreen"
+          },
+          "glass": {
+            "type": "string",
+            "description": "A quantity of Ratio, written as text with its unit: `5 %`, in whole % (stored as u8). Any unit and prefix that converts exactly is accepted too. A plain number is taken as %.",
+            "x-quantity": "fixed",
+            "x-unit": "%",
+            "x-storage": "u8"
+          }
+        },
+        "required": [
+          "pair",
+          "screen",
+          "glass"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/LayoutError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "layouts.set_xy_selection": {
+      "description": "Shows or hides the outline of the timeline's selection on the path of the open XY views of `pair`; the selection itself stays. Without an open view of the pair: [LayoutError::UnknownWidget].",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "pair": {
+            "$ref": "#/$defs/TrackPair"
+          },
+          "shown": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "pair",
+          "shown"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/LayoutError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "library.decoders": {
       "description": "The decoders, at most [DECODERS_MAX].",
       "effects": [
@@ -16157,6 +16267,57 @@
       ],
       "description": "The modulation whose constellation an XY view draws.",
       "title": "XyModulation"
+    },
+    "XyScreen": {
+      "oneOf": [
+        {
+          "const": "AsTube",
+          "description": "A dark screen under a tube's light, otherwise the theme's ground."
+        },
+        {
+          "const": "Theme",
+          "description": "The theme's ground, whatever the tube."
+        },
+        {
+          "const": "Black",
+          "description": "Black."
+        },
+        {
+          "const": "P31Clear",
+          "description": "Grey green: P31 or P1 behind clear glass."
+        },
+        {
+          "const": "GreenFilter",
+          "description": "Deep green: a green filter."
+        },
+        {
+          "const": "BlueFilter",
+          "description": "Deep blue green: P31 behind a blue filter."
+        },
+        {
+          "const": "AmberFilter",
+          "description": "Dark amber: P7 behind an amber filter."
+        },
+        {
+          "const": "P11Clear",
+          "description": "Blue grey: P11 behind clear glass."
+        },
+        {
+          "const": "P4Bare",
+          "description": "Grey white: P4 without a filter."
+        },
+        {
+          "const": "P7Bare",
+          "description": "Pale yellow: P7 without a filter."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "The ground an XY view draws its path on, chosen apart from its tube.",
+      "title": "XyScreen"
     },
     "XyTube": {
       "oneOf": [

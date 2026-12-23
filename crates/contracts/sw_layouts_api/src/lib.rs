@@ -91,6 +91,17 @@ pub trait LayoutsApi {
     /// refused. Without an open view of the pair: [LayoutError::UnknownWidget].
     #[effect(edit)]
     fn set_xy_grid(pair: TrackPair, grid: XyGrid, strength: Percent<u8>) -> Result<(), LayoutError>;
+
+    /// Draws the open XY views of `pair` on `screen`, under `glass` of a real one: rounded and darker corners, and the
+    /// beam's light spread around it. 0 % is flat, more than 100 % is refused. Without an open view of the pair:
+    /// [LayoutError::UnknownWidget].
+    #[effect(edit)]
+    fn set_xy_screen(pair: TrackPair, screen: XyScreen, glass: Percent<u8>) -> Result<(), LayoutError>;
+
+    /// Shows or hides the outline of the timeline's selection on the path of the open XY views of `pair`; the selection
+    /// itself stays. Without an open view of the pair: [LayoutError::UnknownWidget].
+    #[effect(edit)]
+    fn set_xy_selection(pair: TrackPair, shown: bool) -> Result<(), LayoutError>;
 }
 
 /// Where a widget opens, relative to the caller's own tile; for a caller without a tile, relative to all of them.
