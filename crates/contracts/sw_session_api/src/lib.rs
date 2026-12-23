@@ -7,6 +7,7 @@
 pub mod analyses;
 mod compare;
 pub mod history;
+pub mod inputs;
 pub mod jobs;
 pub mod project;
 pub mod sources;
@@ -16,6 +17,7 @@ pub mod threads;
 pub use analyses::*;
 pub use compare::*;
 pub use history::*;
+pub use inputs::*;
 pub use jobs::*;
 pub use project::*;
 pub use sources::*;
@@ -39,6 +41,7 @@ mod filter;
 mod heat_map;
 mod operator;
 mod rate;
+mod readings;
 mod spectrogram;
 mod takes;
 pub use bursts::{BURSTS_MAX, BurstsInfo, BurstsSettings, CENTROID_FFT_MAX, CENTROID_FFT_MIN, Db, Thresholds};
@@ -54,6 +57,13 @@ pub use operator::{OperatorInfoOwned, OperatorSettingsOwned};
 pub use rate::{RATES_MAX, RateInfo, RateSettings};
 #[cfg(feature = "std")]
 pub use rate::{RateInfoOwned, RateSettingsOwned};
+pub use readings::{
+    ChannelReading, INPUT_CHOICES_MAX, INPUT_USERS_MAX, INPUT_WHY_MAX, InputBlock, InputChoice, InputFormat, InputInfo, InputRate,
+    InputRecording, InputScale, InputState, InputUser, READING_CHANNELS_MAX, READING_MAX, READING_MIN, READINGS_SOURCES_MAX, SourceReading,
+    WhenBack,
+};
+#[cfg(feature = "std")]
+pub use readings::{ChannelReadingOwned, InputChoiceOwned, InputInfoOwned, InputScaleOwned, InputUserOwned, SourceReadingOwned};
 pub use spectrogram::{FFT_MAX, FFT_MIN, SPECTROGRAMS_MAX, SpectrogramInfo, SpectrogramSettings, SpectrumEngine, SpectrumWindow};
 pub use takes::{SourceTakes, TAKE_CHANNELS_OFF_MAX, TakeLayout, TakeOnto, TakeSpread};
 #[cfg(feature = "std")]
@@ -761,6 +771,9 @@ pub trait SessionApi {
     /// The session's sources and the decoders attached to them.
     ww_impl!(sources: SourcesApi);
 
+    /// The inputs among them: their level without a recording, their rate and bits.
+    ww_impl!(inputs: InputsApi);
+
     /// The session's tapes: listed, renamed, opened from files, split and removed.
     ww_impl!(tapes: TapesApi);
 
@@ -845,6 +858,14 @@ pub enum SessionError {
     NoChannels,
     /// Every channel of the source is off: a recording needs one.
     NoChannelOn,
+    /// The source is no input: it has no level to read.
+    NoReading,
+    /// The input offers no such rate and bits; `session.inputs.list` tells its choices.
+    NoSuchFormat,
+    /// Another program uses the input, and the caller did not ask to take it over.
+    InUse,
+    /// The input records: stop it first.
+    Records,
 }
 ww_api::api_error!(SessionError);
 
