@@ -42,7 +42,8 @@ fn site(kind: Kind, backend: Backend, query: &str, busy: bool) -> Option<(Server
 fn open(kind: Kind, backend: Backend, url: &str) -> Option<Browser> {
     let browser = Browser::open(kind, backend, url);
     if browser.is_none() {
-        println!("skipped: {kind:?} missing");
+        assert!(std::env::var_os("CI").is_none(), "{kind:?} or its display is missing, and CI skips no browser");
+        println!("skipped: {kind:?} or its display (Xvfb) missing");
     }
     browser
 }
@@ -72,6 +73,18 @@ fn live(page: &Page, name: &str) {
     keep(page, name);
     let seen = seen.unwrap_or_else(|seen| panic!("{} pictures only", seen.pictures_from(from)));
     assert_eq!(seen.errors, Vec::<String>::new());
+}
+
+/// Waits until the view of the page's device is open.
+fn device_opens(page: &Page, name: &str) {
+    let seen = page.wait(PATIENCE, |seen| !device(seen).is_empty() || !seen.errors.is_empty());
+    keep(page, name);
+    let seen = seen.unwrap_or_else(|seen| panic!("the device neither opened nor failed in {} frames", seen.last()));
+    assert_eq!((device(&seen), seen.errors.as_slice()), ("open", [].as_slice()));
+}
+
+fn device(seen: &Seen) -> &str {
+    seen.frames.last().map_or("", |frame| &frame.device)
 }
 
 fn renderer(seen: &Seen) -> &str {
@@ -137,6 +150,7 @@ fn runs_from_the_dongles_page(kind: Kind, name: &str) {
     };
     let seen = painted(&page, name);
     assert!(renderer(&seen).contains("WebGL"), "a page that is not secure has no WebGPU: {:?}", renderer(&seen));
+    device_opens(&page, name);
     let told = page.from_device();
     live(&page, name);
     assert!(page.from_device() > told, "the device tells its readings");
@@ -173,7 +187,9 @@ fn a_device_without_a_panel_opens() {
     let Some((_server, page, _browser)) = site(Kind::Chromium, Backend::WebGl, &query, true) else {
         return;
     };
-    let first = painted(&page, "no-panel");
+    painted(&page, "no-panel");
+    device_opens(&page, "no-panel");
+    let first = page.wait(Secs::new(0), |_| true).unwrap_or_default();
     let seen = page.wait(PATIENCE, |seen| seen.last() >= first.last() + 200).expect("the app draws on");
     keep(&page, "no-panel");
     assert_eq!(seen.errors, Vec::<String>::new());

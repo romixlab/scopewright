@@ -92,7 +92,10 @@ fn app(cc: &eframe::CreationContext<'_>, asked: Asked) -> AppCreated {
     let files = Arc::new(Files::default());
     ask_before_close(app.use_page(Arc::new(Dialog(Arc::clone(&files))), files));
     match asked.device {
-        Ok(Some(url)) => app.open_device_at(&url, Arc::new(|work| wasm_bindgen_futures::spawn_local(work))),
+        Ok(Some(url)) => app.open_device_at(&cc.egui_ctx, &url, Arc::new(wasm_bindgen_futures::spawn_local), |opened| {
+            // For the tests of the page, as the renderer is.
+            canvas_attribute("data-device", opened.err().unwrap_or("open"));
+        }),
         Ok(None) => {}
         Err(error) => app.warn(format!("No device was opened: {error}")),
     }

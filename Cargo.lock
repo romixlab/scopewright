@@ -5273,6 +5273,7 @@ dependencies = [
  "sw_devices_ui",
  "sw_fake_device",
  "sw_gpio_ui",
+ "sw_hub_testkit",
  "sw_i2c_ui",
  "sw_import_ui",
  "sw_inspector_ui",

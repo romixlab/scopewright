@@ -20,6 +20,7 @@ mod own_tabs;
 pub mod pages;
 mod project_window;
 mod puck;
+mod reach;
 mod record;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod runtime;

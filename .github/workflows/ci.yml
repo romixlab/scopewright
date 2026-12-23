@@ -73,6 +73,8 @@ jobs:
         with:
           tools: just@1.59.0,cargo-nextest@0.9.151
       - run: just web
+      # Firefox has WebGL on a display only: a virtual one
+      - run: command -v Xvfb || { sudo apt-get update && sudo apt-get install --yes --no-install-recommends xvfb; }
       - run: just test-web
       # what the browsers drew, to look at after a failure
       - if: always()

@@ -13,6 +13,7 @@ use sw_api::sw_devices_api::{API_NAME_MAX, FIRMWARE_MAX, LOCATION_MAX};
 use tokio::sync::oneshot;
 use wire_weaver::call::{BoxFuture, Error};
 use wire_weaver::slot::MountBackend;
+use wire_weaver_client::ww_si::Secs;
 use wire_weaver_client::{ClientConfig, ClientKind, ClientMeta, ConnectionState, DynClient};
 
 /// The product of the page's device until it told its API.
@@ -21,6 +22,10 @@ pub const UNKNOWN_PRODUCT: &str = "device";
 /// What follows a failed connection's cause: why it likely failed, and what to do.
 const ONE_CLIENT: &str = "The device takes one network client at a time: close the other tab or program that \
     has it, then connect again. On an https page the browser also has to allow this site to reach the local network";
+
+/// How long the device may take to answer. The start of the app keeps the page's one thread busy for seconds, and an
+/// answer waits for it; the browser may also ask the person first. A refusal comes at once.
+const ANSWER_MAX: Secs<u32> = Secs::new(30);
 
 /// Runs a piece of work to its end, on a runtime or on the page's event loop.
 pub type Spawn = Arc<dyn Fn(BoxFuture<'static, ()>) + Send + Sync>;
@@ -120,7 +125,10 @@ fn product_of(api_crate: &str) -> &str {
 impl Inner {
     fn config(&self) -> ClientConfig {
         let meta = ClientMeta::new().kind(ClientKind::Gui).app_version(env!("CARGO_PKG_VERSION"));
-        ClientConfig::new().client_meta(meta).websocket_urls(vec![self.url.clone()])
+        ClientConfig::new()
+            .client_meta(meta)
+            .websocket_urls(vec![self.url.clone()])
+            .link_setup_timeout(ANSWER_MAX.into())
     }
 
     async fn connect(&self, config: ClientConfig) -> Result<DynClient, PortError> {

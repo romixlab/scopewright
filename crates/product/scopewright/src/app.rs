@@ -27,6 +27,7 @@ use crate::arrange::Arrangements;
 use crate::names::DISPLAY_NAME;
 use crate::pages::{self, Page, SOURCES_TOOL};
 use crate::project_window::{First, Placed, ProjectWindow};
+use crate::reach::Reaching;
 use crate::session::Session;
 use crate::settings::Layered;
 use crate::window::{Asked, Window, anchored};
@@ -35,7 +36,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use sw_actors_ui::Waiting;
 use sw_api::sw_api_types::SessionId;
-use sw_panels::{Opener, Started};
+use sw_panels::Opener;
 use sw_session_ui::{Dialogs, Folders, PickKind, Picker, ProjectTabs};
 
 /// The app's icon, also its mark in the top bar.
@@ -120,7 +121,7 @@ pub struct App {
     /// Transient: the widgets the layout gains, such as a device's view an agent opened, each opened as a tab.
     opener: Opener,
     /// Transient: the connection of the page's device as the app starts (PLAT-6).
-    reaching: Started<()>,
+    reaching: Reaching,
     guard: Option<StartupGuard>,
     /// Transient: a close of the main window that asks about the unsaved projects first (PLAT-8).
     quitting: Option<quit::Quitting>,
@@ -269,7 +270,7 @@ impl App {
             settings,
             layered,
             opener,
-            reaching: Started::new(),
+            reaching: Reaching::default(),
             session,
             waiting,
             guard,
@@ -328,10 +329,12 @@ impl App {
 
     /// Lists the one device at the WebSocket address `url`, connects it and opens its view: the device a browser page is
     /// about (PLAT-6). Its connections run on `spawn`. One that cannot be connected is a warning, and stays listed.
-    pub fn open_device_at(&mut self, url: &str, spawn: sw_devices::Spawn) {
+    /// The start page's demo loop does not play beside it. `told` hears once whether the view is open, or why not.
+    pub fn open_device_at(&mut self, ctx: &egui::Context, url: &str, spawn: sw_devices::Spawn, told: impl Fn(Result<(), &str>) + 'static) {
+        sw_timeline_ui::end_demo(ctx);
         self.session.reach_device(url, spawn);
         let api = self.session.commands().caller().promises(self.calls.clone());
-        if self.reaching.start(|| sw_devices_ui::open_first(&api)).is_err() {
+        if self.reaching.open_first(&api, Box::new(told)).is_err() {
             self.warn(format!("{url} was not connected: another device is being connected"));
         }
     }
@@ -366,7 +369,7 @@ impl App {
                 Err(error) => self.warn(error),
             }
         }
-        for error in self.reaching.poll().into_iter().filter_map(Result::err) {
+        for error in self.reaching.failed() {
             self.warn(format!("The device was not opened: {error}"));
         }
         self.reveal_asked();

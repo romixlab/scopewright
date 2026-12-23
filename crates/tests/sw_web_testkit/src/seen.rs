@@ -16,6 +16,8 @@ pub struct Frame {
     pub gap: Millis<f64>,
     /// The backend that drew it.
     pub renderer: String,
+    /// What became of the device the page is about: empty while it is being opened, `open`, or why it is not.
+    pub device: String,
     /// How many colours the canvas showed, on the frames looked at.
     pub colours: Option<usize>,
     /// Changes with the picture, on the frames looked at.
@@ -85,6 +87,7 @@ impl Seen {
         let (took, gaps) = (sorted(|frame| frame.took), sorted(|frame| frame.gap));
         let median = |times: &[f64]| times.get(times.len() / 2).copied();
         let most = *took.get(took.len() * 95 / 100)?;
-        Some((Millis::new(median(&took)?), Millis::new(most), Hz::new(1000.0 / median(&gaps)?)))
+        let rate = Hz::try_new(1000.0 / median(&gaps)?).ok()?;
+        Some((Millis::try_new(median(&took)?).ok()?, Millis::try_new(most).ok()?, rate))
     }
 }

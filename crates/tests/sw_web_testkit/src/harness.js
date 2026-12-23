@@ -43,7 +43,7 @@
     const gap_ms = before ? began - before : 0;
     before = began;
     frames += 1;
-    const what = { frame: frames, took_ms, gap_ms, renderer: canvas.dataset.renderer || "" };
+    const what = { frame: frames, took_ms, gap_ms, renderer: canvas.dataset.renderer || "", device: canvas.dataset.device || "" };
     // Read in the task that drew: later the browser may have cleared the canvas.
     if (frames % SAMPLE_EVERY === 0) Object.assign(what, look(canvas));
     if (picture) { picture = false; canvas.toBlob(blob => socket.send(blob)); }
