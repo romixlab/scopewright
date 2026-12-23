@@ -2,7 +2,7 @@
 //! now, shows its newest sample. A second take in one session draws beside the first (TL-281).
 
 use crate::record::Bench;
-use crate::spectrogram::{choose, open_menu, slide};
+use crate::spectrogram::{choose, open_menu, pick_stop};
 use crate::{harness, harness_stepped, settle};
 use eventfull_audio_in::{
     AudioInput, CaptureStream, Captured, Container, EndpointOwned, FakeEndpoint, FakeInput, FakeStream, Format, Period, ProbeOwned,
@@ -371,7 +371,7 @@ fn a_spectrogram_follows_a_card_until_its_take_ends() {
     h.snapshot_options("sound_card_spectrogram_live", &sw_ui_testkit::snapshot_options());
 
     open_menu(&mut h, one.output.track);
-    slide(&mut h, "FFT size", "1024 ");
+    pick_stop(&mut h, "FFT size", "1024 ");
     let (again, _) = reaches(&bench, second, false);
     assert_eq!(again.settings.fft.get(), 1024, "computed again");
     let third = deliver(TAKE_BLOCKS);
