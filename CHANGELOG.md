@@ -15,7 +15,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The XY view's Phosphor switch draws the path as light on a CRT, saved with the view (TL-262).
 - The XY view glows in the colour and for the time of real CRT tubes, from P1 to P39 (TL-262).
 - The XY view draws grids under the path: lines, dots, a scope's graticule, polar and constellations, at any strength (TL-262).
-- The XY view draws its path on a real tube's screen, with glass that rounds and shades it, or on black (TL-262).
+- The XY view draws its path on a real tube's screen or on black, with a rounded, shaded glass (TL-262).
 - The XY view's Selection switch hides the outline of the selected stretch; the selection stays (TL-262).
 - `layouts.set_xy_tube` and `layouts.set_xy_grid` choose an XY view's tube and grid, for agents too (TL-262, AI-1).
 - `layouts.set_xy_screen` and `layouts.set_xy_selection` choose its screen, glass and outline, for agents too (TL-262, AI-1).
