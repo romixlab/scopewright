@@ -174,6 +174,8 @@ ww_self = { git = "https://github.com/vhrdtech/wire_weaver", default-features = 
 # The API snapshots a type's bundle leaves out, found by crate version: the field a rate filters on (TL-17)
 ww_snapshots = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
 ww_si = { git = "https://github.com/vhrdtech/ww_base", default-features = false }
+# The addresses of this PC, to find the one in its tailnet (AI-32); no C: it calls the system through libc
+if-addrs = { version = "0.15", default-features = false }
 # The system's random bytes: the token of an agent's tile (AI-27)
 getrandom = { version = "0.4", default-features = false }
 # A held approval's answer: a oneshot future, on any executor and on wasm32

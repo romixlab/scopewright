@@ -106,6 +106,7 @@ fn seated(bench: &Bench, token: &Token) -> (TileId, Shown) {
         session: bench.commands.focused(),
         name: "Claude 2".to_owned(),
         preset: Preset::Claude,
+        host: None,
     };
     (tile, bench.commands.agents().sit(seat, token.clone()).expect("there is room"))
 }

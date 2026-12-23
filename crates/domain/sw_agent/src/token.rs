@@ -92,6 +92,18 @@ pub struct Seat {
     pub name: String,
     /// What it runs.
     pub preset: Preset,
+    /// The other PC it runs on, in short; `None` for this one. Only such a program is let in from outside (AI-32).
+    pub host: Option<String>,
+}
+
+impl Seat {
+    /// Its name as the project keeps it: without the other PC, which is nobody else's business.
+    pub fn kept_name(&self) -> String {
+        match &self.host {
+            Some(host) => self.name.replacen(&format!("@{host}"), "", 1),
+            None => self.name.clone(),
+        }
+    }
 }
 
 /// A connection's hold on a seat, until the tile's program ends.

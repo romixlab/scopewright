@@ -2,12 +2,14 @@
 
 use crate::greeting::{self, Greeting};
 use crate::marks;
+use crate::outside::{Outside, OutsideDoor};
 use crate::window::Window;
 use core::time::Duration;
 use std::fs::{File, TryLockError};
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, Weak};
+use sw_agent::Agents;
 use sw_mcp::McpFace;
 use tokio::io::AsyncReadExt as _;
 use tokio::runtime::{Builder, Runtime};
@@ -36,15 +38,18 @@ pub struct McpHost {
     runtime: Option<Runtime>,
     window: Window,
     socket: PathBuf,
+    /// Loses the way in from other PCs with the host.
+    agents: Agents,
 }
 
 impl McpHost {
-    /// Serves `face` on the first free window's socket in `dir`, which is made when missing, for this user only.
+    /// Serves `face` on the first free window's socket in `dir`, which is made when missing, for this user only. While a
+    /// tile's agent runs on another PC, that one connects to `outside`.
     ///
     /// # Errors
     ///
     /// When `dir` belongs to someone else, every window's number is taken, or the socket cannot be made.
-    pub fn start(face: McpFace, dir: &Path) -> Result<Self, HostError> {
+    pub fn start(face: McpFace, dir: &Path, outside: Outside) -> Result<Self, HostError> {
         ww_local_socket::dir_with(dir, &PeerPolicy::SameUser).map_err(HostError::Folder)?;
         let (window, lock) = claim(dir)?;
         let runtime = Builder::new_multi_thread()
@@ -59,9 +64,19 @@ impl McpHost {
             let _in = runtime.enter();
             ww_local_socket::listen(&socket, true).map_err(HostError::Listen)?
         };
-        runtime.spawn(accept(face, lock, listener));
+        let sessions = Arc::new(Semaphore::new(SESSIONS_MAX));
+        let door = OutsideDoor {
+            face: face.clone(),
+            outside,
+            runtime: runtime.handle().clone(),
+            sessions: sessions.clone(),
+            open: Mutex::new(Weak::new()),
+        };
+        let agents = face.agents().clone();
+        agents.set_door(Some(Arc::new(door)));
+        runtime.spawn(accept((face, sessions), lock, listener));
         marks::listening(window);
-        Ok(Self { runtime: Some(runtime), window, socket })
+        Ok(Self { runtime: Some(runtime), window, socket, agents })
     }
 
     /// The window's number, which `scopewright mcp --window` takes.
@@ -82,6 +97,7 @@ impl McpHost {
     /// Called from inside a tokio runtime, where waiting like this is not allowed. The caller is UI code, never
     /// an async task: a task should just drop its `McpHost`.
     pub fn close(mut self) {
+        self.agents.set_door(None);
         if let Some(runtime) = self.runtime.take() {
             runtime.shutdown_timeout(Duration::from(CLOSE_WAIT_MAX));
         }
@@ -91,6 +107,7 @@ impl McpHost {
 impl Drop for McpHost {
     fn drop(&mut self) {
         if let Some(runtime) = self.runtime.take() {
+            self.agents.set_door(None);
             // A plain drop may run inside a tokio runtime (a task's own session ending); never wait there.
             // Code that needs the socket gone by the time it returns calls `close` instead.
             runtime.shutdown_background();
@@ -120,8 +137,7 @@ fn claim(dir: &Path) -> Result<(Window, File), HostError> {
 ///
 /// `_lock` is declared before `listener`, so it goes after it: the socket file is gone before another window may
 /// claim its number.
-async fn accept(face: McpFace, _lock: File, listener: Listener) {
-    let sessions = Arc::new(Semaphore::new(SESSIONS_MAX));
+async fn accept((face, sessions): (McpFace, Arc<Semaphore>), _lock: File, listener: Listener) {
     loop {
         match listener.accept().await {
             Ok((stream, peer)) => match sessions.clone().try_acquire_owned() {
@@ -168,7 +184,7 @@ async fn serve(face: &McpFace, stream: Stream, peer: &Peer) {
 }
 
 /// Why a connection whose beginning could not be read, for `kind`, got no session.
-fn refusal(kind: io::ErrorKind) -> &'static str {
+pub(crate) fn refusal(kind: io::ErrorKind) -> &'static str {
     match kind {
         io::ErrorKind::TimedOut => "it sent no whole first line in time",
         io::ErrorKind::InvalidData => "its first line is not one of a tile",

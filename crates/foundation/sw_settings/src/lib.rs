@@ -98,6 +98,7 @@ mod tests {
             "mcp.batch_max",
             "mcp.reply_max",
             "mcp.greet",
+            "mcp.remote_port",
             "agents.read_anywhere",
             "agents.write_anywhere",
             "bursts.presets",
