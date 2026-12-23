@@ -96,7 +96,7 @@ fn read_in(commands: &Commands, file: &std::path::Path) -> TrackId {
 
 /// Opens the sound file at `file` into the session of `commands` at session time `start` and waits until it is read:
 /// its track.
-fn read_at(commands: &Commands, file: &std::path::Path, start: Nanos<i64>) -> TrackId {
+pub(crate) fn read_at(commands: &Commands, file: &std::path::Path, start: Nanos<i64>) -> TrackId {
     let path = file.to_str().expect("a scratch path is text").to_owned();
     let path = FilePathOwned(MaxLen::<String, PROJECT_PATH_MAX>::new(path).expect("a short path"));
     let served = commands.clone().served();

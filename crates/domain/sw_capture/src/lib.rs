@@ -31,7 +31,7 @@ use eventfull_store::{
     CloseAs, EventsWriter, MEMORY_PIECE_BYTES_MAX, MemoryBound, ProjectOptions, RunOptions, SeriesChain, SeriesWriter, Store, StoreError,
     StoreOptions, StoreWriter, describe,
 };
-use eventfull_time::{Clock, ClockError};
+use eventfull_time::ClockError;
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, PoisonError, RwLock};
@@ -44,9 +44,9 @@ use carried::Carried;
 pub use clocks::{Placement, RunPlace, SessionClock, WALL_CLOCK, is_estimated};
 pub use compare::{FIT_PAIRS_MAX, Member};
 pub use device::{DEVICE_DIMENSION, DeviceSource, DeviceTrackError, END_ESTIMATED, End, Extent, TrackShape};
-pub use eventfull_core::{Actor, ActorDefOwned, ActorId, ActorKind, CallOwned, FactRef, RunId, TrackHints, TrackId};
+pub use eventfull_core::{Actor, ActorDefOwned, ActorId, ActorKind, CallOwned, FactRef, RunId, StoreNote, TrackHints, TrackId};
 pub use eventfull_store;
-pub use eventfull_time::{ClockKey, Tick, TickSpan, Ticks};
+pub use eventfull_time::{Clock, ClockKey, Tick, TickSpan, Ticks};
 pub use events::EventsTrack;
 pub use origin::DeviceOrigin;
 pub use record::{Input, Items, Now, OpenStream, Recorder, RecorderTask};

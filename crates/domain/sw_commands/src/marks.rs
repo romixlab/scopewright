@@ -326,3 +326,21 @@ pub(crate) fn decodes_in_app(why: &str) {
         why: str = head(why, PATH_HEAD_MAX)
     );
 }
+
+/// The API of a device in a run does not hold together because of `error`: its items are told as bytes.
+pub(crate) fn api_not_read(error: &sw_devices::StreamsError) {
+    logweaver_marks::warn!(
+        name: "capture.api_not_read",
+        "the API of a recorded device does not hold together: {error}",
+        error: str = Text::format(format_args!("{error}")).as_str()
+    );
+}
+
+/// The API a run carries does not decode because of `error`: the items it describes are told as bytes.
+pub(crate) fn bundle_not_read(error: &wire_weaver::shrink_wrap::Error) {
+    logweaver_marks::warn!(
+        name: "capture.bundle_not_read",
+        "an API a run carries does not decode: {error}",
+        error: str = Text::format(format_args!("{error:?}")).as_str()
+    );
+}

@@ -1,15 +1,16 @@
-//! Reading one track of a run: its final chunks, its open items, and the late ones its backfill run holds, in order of
-//! start.
+//! Reading one track of a run on the session's time: its items, those still open, and the late ones its backfill run
+//! holds, in order of start.
 
+use crate::source::{ItemIter, Opened, TrackItems, TrackSource};
 use core::iter::Peekable;
 use core::ops::Range;
 use eventfull_core::ItemRef;
 use eventfull_core::TrackId;
-use eventfull_store::{ChunkCache, EventItem, EventReads, RunSnapshot, StoreError, TrackSnapshot};
+use eventfull_store::{ChunkCache, EventItem, RunSnapshot, StoreError, TrackSnapshot};
 use std::sync::Arc;
-use sw_capture::Tick;
-use ww_si::Count;
+use sw_capture::{Tick, Ticks};
 use ww_si::units::Item;
+use ww_si::{Count, Magnitude};
 
 /// Every tick a track can have an item at, but the last.
 pub const ALL_TIME: Range<Tick> = Tick(i64::MIN)..Tick(i64::MAX);
@@ -63,8 +64,10 @@ pub struct PlacedItem {
     pub lasting: Option<ItemRef>,
     /// Its flags: [END_ESTIMATED](sw_capture::END_ESTIMATED) on a track of spans whose ends an extent gave.
     pub flags: u32,
-    /// Its bytes.
+    /// Its bytes: of a sample, its values as stored, little-endian.
     pub payload: Vec<u8>,
+    /// What a stored number of a sample is worth in the unit of its track; `None` for an item that is no sample.
+    pub scale: Option<Magnitude>,
 }
 
 /// How far a track has grown.
@@ -98,54 +101,50 @@ impl Grown {
     }
 }
 
-/// The items of one track of a run, as they were when it was opened.
-pub struct TrackReader {
-    main: Option<EventReads<'static>>,
-    /// Items that came after a later one was final, by start.
-    late: Vec<EventItem>,
-    /// What names an item of the run, its ordinal left out.
-    names: ItemRef,
-    /// The same of the late items, and how many of those are final.
-    late_names: ItemRef,
-    late_final: u64,
+/// The items of one track of a run, as they were when it was opened, at their times in the session.
+pub struct TrackReader<'r> {
+    track: Opened<'r>,
+    /// The ticks from the track's clock to the session's.
+    shift: Ticks,
 }
 
-impl core::fmt::Debug for TrackReader {
+impl core::fmt::Debug for TrackReader<'_> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("TrackReader").field("names", &self.names).field("len", &self.len()).finish()
+        f.debug_struct("TrackReader")
+            .field("names", &self.track.names)
+            .field("shift", &self.shift)
+            .field("len", &self.len())
+            .finish()
     }
 }
 
-impl TrackReader {
-    /// Reads `track` of `run` through `cache`, with at most `late_max` items that came late. `None` when the run has no
-    /// such track.
+impl<'r> TrackReader<'r> {
+    /// Reads `track` of `source`, whose clock is `shift` ticks before the session's, with at most `late_max` items
+    /// that came late. `None` when the run has no such track.
     ///
     /// # Errors
     ///
     /// [ReadError] when the store cannot read it, or more items came late.
-    pub fn open(run: &RunSnapshot, track: TrackId, cache: &Arc<ChunkCache>, late_max: usize) -> Result<Option<Self>, ReadError> {
-        let main = run.tracks.get(&track);
-        let backfill = run.backfill.as_deref().and_then(|run| run.tracks.get(&track).map(|track| (run, track)));
-        if main.is_none() && backfill.is_none() {
-            return Ok(None);
-        }
-        let main = main.map(|track| track.reads(cache.clone())).transpose()?;
-        let names = ItemRef { run: run.run, track, ordinal: 0 };
-        let mut reader = Self { main, late: Vec::new(), names, late_names: names, late_final: 0 };
-        if let Some((run, track)) = backfill {
-            if track.len() > late_max as u64 {
-                return Err(ReadError::TooManyLate { max: late_max });
-            }
-            reader.late = track.items(None, cache)?.items;
-            reader.late_names.run = run.run;
-            reader.late_final = track.sealed_items();
-        }
-        Ok(Some(reader))
+    pub fn open(source: &'r TrackSource, track: TrackId, shift: Ticks, late_max: usize) -> Result<Option<Self>, ReadError> {
+        Ok(source.track(track, late_max)?.map(|track| Self { track, shift }))
+    }
+
+    /// How far it had grown when it was opened.
+    ///
+    /// # Errors
+    ///
+    /// [StoreError] when the store cannot read it.
+    pub fn grown(&self) -> Result<Grown, StoreError> {
+        let last = self.last_at(ALL_TIME.end)?;
+        Ok(Grown {
+            items: Count::new(self.len()),
+            last: last.map(|item| (item.start, item.nth)),
+        })
     }
 
     /// How many items it holds.
     pub(crate) fn len(&self) -> u64 {
-        self.main.as_ref().map_or(0, EventReads::len) + self.late.len() as u64
+        self.track.main.as_ref().map_or(0, TrackItems::len) + self.track.late.len() as u64
     }
 
     /// How many items start in `range`.
@@ -165,7 +164,10 @@ impl TrackReader {
     /// [StoreError] when the store cannot read the track, here or at an item.
     pub fn items(&self, range: &Range<Tick>) -> Result<impl Iterator<Item = Result<PlacedItem, StoreError>> + '_, StoreError> {
         let ordinals = self.ordinals(range)?;
-        let main = self.main.as_ref().map(|reads| reads.iter_items(ordinals)).into_iter().flatten();
+        let main: ItemIter<'_> = match &self.track.main {
+            Some(main) => main.iter(ordinals),
+            None => Box::new(core::iter::empty()),
+        };
         Ok(Merged {
             reader: self,
             main: main.peekable(),
@@ -185,12 +187,42 @@ impl TrackReader {
         let ordinals = self.ordinals(&at)?;
         let in_main = ordinals.end.saturating_sub(ordinals.start);
         if nth < in_main {
-            let reads = self.main.as_ref();
-            let item = reads.map(|reads| reads.get(ordinals.start + nth)).transpose()?.flatten();
+            let main = self.track.main.as_ref();
+            let item = main.map(|main| main.get(ordinals.start + nth)).transpose()?.flatten();
             return Ok(item.map(|item| self.placed(item, nth)));
         }
         let late = usize::try_from(nth - in_main).ok().and_then(|at_late| self.late_in(&at).get(at_late));
         Ok(late.map(|item| self.placed_late(item, nth)))
+    }
+
+    /// The item that `item` names for good; `None` when the track holds none of that name.
+    ///
+    /// # Errors
+    ///
+    /// [StoreError] when the store cannot read the track.
+    pub fn named(&self, item: ItemRef) -> Result<Option<PlacedItem>, StoreError> {
+        let is_of = |names: ItemRef| names.run == item.run && names.track == item.track;
+        if let Some(main) = self.track.main.as_ref().filter(|_| is_of(self.track.names)) {
+            let position = main.position(item.ordinal);
+            let found = position.map(|position| main.get(position)).transpose()?.flatten();
+            if let Some((position, found)) = position.zip(found) {
+                let nth = position.saturating_sub(main.lower_bound(found.start)?);
+                return Ok(main.is_final(&found).then(|| self.placed(found, nth)));
+            }
+        }
+        if !is_of(self.track.late_names) || item.ordinal >= self.track.late_final {
+            return Ok(None);
+        }
+        let late = &self.track.late;
+        let Some((at, found)) = late.iter().enumerate().find(|(_, late)| late.ordinal == item.ordinal) else {
+            return Ok(None);
+        };
+        // those of its start that did not come late are before it
+        let start = self.session(found.start);
+        let same = self.ordinals(&(start..Tick(start.0.saturating_add(1))))?;
+        let before = at.saturating_sub(late.partition_point(|other| other.start < found.start));
+        let nth = same.end.saturating_sub(same.start).saturating_add(before as u64);
+        Ok(Some(self.placed_late(found, nth)))
     }
 
     /// The last item that starts at `at` or before it.
@@ -199,71 +231,83 @@ impl TrackReader {
     ///
     /// [StoreError] when the store cannot read the track.
     pub fn last_at(&self, at: Tick) -> Result<Option<PlacedItem>, StoreError> {
-        let start = match &self.main {
-            Some(reads) => match reads.last_at_or_before(at.0)? {
-                Some(ordinal) => reads.start(ordinal)?,
-                None => None,
-            },
-            None => None,
-        };
-        let late = self.late.get(..self.late.partition_point(|item| item.start <= at.0)).and_then(<[_]>::last);
-        let Some(start) = start.max(late.map(|item| item.start)).map(Tick) else {
+        let own = self.own(at);
+        let start = self.track.main.as_ref().map(|main| main.last_start(own)).transpose()?.flatten();
+        let late = &self.track.late;
+        let late = late.get(..late.partition_point(|item| item.start <= own)).and_then(<[_]>::last);
+        let Some(start) = start.max(late.map(|item| item.start)).map(|start| self.session(start)) else {
             return Ok(None);
         };
         let same = self.count(&(start..Tick(start.0.saturating_add(1))))?;
         self.item(start, same.get().saturating_sub(1))
     }
 
-    /// The ordinals of the run's own items that start in `range`.
-    fn ordinals(&self, range: &Range<Tick>) -> Result<Range<u64>, StoreError> {
-        let Some(reads) = &self.main else { return Ok(0..0) };
-        let start = reads.lower_bound(range.start.0)?;
-        Ok(start..reads.lower_bound(range.end.0)?.max(start))
-    }
-
-    fn late_in(&self, range: &Range<Tick>) -> &[EventItem] {
-        let start = self.late.partition_point(|item| item.start < range.start.0);
-        let end = self.late.partition_point(|item| item.start < range.end.0);
-        self.late.get(start..end).unwrap_or_default()
-    }
-
-    fn placed(&self, item: EventItem, nth: u64) -> PlacedItem {
-        let is_final = self.main.as_ref().is_some_and(|reads| item.ordinal < reads.open_first());
-        let lasting = is_final.then_some(ItemRef { ordinal: item.ordinal, ..self.names });
-        PlacedItem {
-            start: Tick(item.start),
-            end: Tick(item.end),
-            nth,
-            lasting,
-            flags: item.flags,
-            payload: item.payload,
+    /// The track's own tick at `at` of the session.
+    fn own(&self, at: Tick) -> i64 {
+        // the ends of all time stay where they are on every clock
+        if at == ALL_TIME.start || at == ALL_TIME.end {
+            at.0
+        } else {
+            at.0.saturating_sub(self.shift.0)
         }
     }
 
+    /// The session's tick at the track's own `at`.
+    fn session(&self, at: i64) -> Tick {
+        Tick(at.saturating_add(self.shift.0))
+    }
+
+    /// The positions of the items that start in `range` and did not come late.
+    fn ordinals(&self, range: &Range<Tick>) -> Result<Range<u64>, StoreError> {
+        let Some(main) = &self.track.main else { return Ok(0..0) };
+        let start = main.lower_bound(self.own(range.start))?;
+        Ok(start..main.lower_bound(self.own(range.end))?.max(start))
+    }
+
+    fn late_in(&self, range: &Range<Tick>) -> &[EventItem] {
+        let (from, to) = (self.own(range.start), self.own(range.end));
+        let late = &self.track.late;
+        let start = late.partition_point(|item| item.start < from);
+        late.get(start..late.partition_point(|item| item.start < to)).unwrap_or_default()
+    }
+
+    fn placed(&self, item: EventItem, nth: u64) -> PlacedItem {
+        let main = self.track.main.as_ref();
+        let lasting = main.is_some_and(|main| main.is_final(&item)).then_some(self.track.names);
+        let scale = main.and_then(|main| main.scale(&item));
+        self.at_its_place(item, nth, lasting, scale)
+    }
+
     fn placed_late(&self, item: &EventItem, nth: u64) -> PlacedItem {
-        let lasting = (item.ordinal < self.late_final).then_some(ItemRef { ordinal: item.ordinal, ..self.late_names });
+        let lasting = (item.ordinal < self.track.late_final).then_some(self.track.late_names);
+        self.at_its_place(item.clone(), nth, lasting, None)
+    }
+
+    /// `item` at its time in the session, named by its ordinal among the items `names` names.
+    fn at_its_place(&self, item: EventItem, nth: u64, names: Option<ItemRef>, scale: Option<Magnitude>) -> PlacedItem {
         PlacedItem {
-            start: Tick(item.start),
-            end: Tick(item.end),
+            start: self.session(item.start),
+            end: self.session(item.end),
             nth,
-            lasting,
+            lasting: names.map(|names| ItemRef { ordinal: item.ordinal, ..names }),
             flags: item.flags,
-            payload: item.payload.clone(),
+            payload: item.payload,
+            scale,
         }
     }
 }
 
 /// The items of a range, the late ones among the others. It begins before the first item of a start, so the count of
 /// items seen at a start is an item's place.
-struct Merged<'r, M: Iterator<Item = Result<EventItem, StoreError>>> {
-    reader: &'r TrackReader,
-    main: Peekable<M>,
-    late: Peekable<core::slice::Iter<'r, EventItem>>,
+struct Merged<'s> {
+    reader: &'s TrackReader<'s>,
+    main: Peekable<ItemIter<'s>>,
+    late: Peekable<core::slice::Iter<'s, EventItem>>,
     /// The start and place of the item before.
     last: Option<(i64, u64)>,
 }
 
-impl<M: Iterator<Item = Result<EventItem, StoreError>>> Merged<'_, M> {
+impl Merged<'_> {
     fn nth(&mut self, start: i64) -> u64 {
         let nth = match self.last {
             Some((last, nth)) if last == start => nth + 1,
@@ -274,7 +318,7 @@ impl<M: Iterator<Item = Result<EventItem, StoreError>>> Merged<'_, M> {
     }
 }
 
-impl<M: Iterator<Item = Result<EventItem, StoreError>>> Iterator for Merged<'_, M> {
+impl Iterator for Merged<'_> {
     type Item = Result<PlacedItem, StoreError>;
 
     fn next(&mut self) -> Option<Self::Item> {
@@ -319,6 +363,14 @@ mod tests {
         (captures, capture, track, writer)
     }
 
+    /// The run as a reader takes it.
+    fn source(captures: &Captures, capture: &Capture) -> TrackSource {
+        TrackSource::Written {
+            run: capture.snapshot(),
+            cache: Arc::clone(captures.store().cache()),
+        }
+    }
+
     fn push(writer: &mut EventsWriter, items: &[(i64, &str)]) {
         for (at, text) in items {
             writer.push(Tick(*at), Tick(*at), 0, text.as_bytes()).expect("the item is written");
@@ -337,10 +389,8 @@ mod tests {
         push(&mut writer, &[(10, "a"), (20, "b"), (20, "c"), (30, "d")]);
         writer.seal().expect("what was written is final");
         push(&mut writer, &[(15, "late"), (20, "late too"), (40, "open")]);
-        let cache = captures.store().cache();
-        let reader = TrackReader::open(&capture.snapshot(), track, cache, LATE_MAX)
-            .expect("readable")
-            .expect("the run has it");
+        let source = source(&captures, &capture);
+        let reader = TrackReader::open(&source, track, Ticks(0), LATE_MAX).expect("readable").expect("the run has it");
 
         let all = placed(reader.items(&ALL_TIME).expect("readable"));
         let expected = [
@@ -368,9 +418,48 @@ mod tests {
         let of_run = lasting(20, 1).expect("a final item has a lasting name");
         assert_eq!((of_run.run, of_run.track, of_run.ordinal), (capture.id(), track, 2));
         assert_eq!(lasting(40, 0), None, "an open item may still move");
+        for item in reader.items(&ALL_TIME).expect("readable").map(|item| item.expect("the item reads")) {
+            if let Some(name) = item.lasting {
+                assert_eq!(reader.named(name).expect("readable"), Some(item), "its name leads back to it");
+            }
+        }
+        let open = ItemRef { ordinal: 4, ..of_run };
+        assert_eq!(reader.named(open).expect("readable"), None, "an open item has no name yet");
 
         let at = |tick| reader.last_at(Tick(tick)).expect("readable").map(|item| item.payload);
         assert_eq!([at(9), at(16), at(25)], [None, Some(b"late".to_vec()), Some(b"late too".to_vec())]);
+    }
+
+    #[test]
+    fn a_closed_run_reads_as_it_did_while_written_and_at_its_shift() {
+        let (captures, capture, track, mut writer) = run();
+        push(&mut writer, &[(10, "a"), (20, "b"), (20, "c")]);
+        writer.seal().expect("what was written is final");
+        push(&mut writer, &[(15, "late"), (40, "open")]);
+        let read = |source: &TrackSource, shift| {
+            let reader = TrackReader::open(source, track, Ticks(shift), LATE_MAX).expect("readable").expect("the run has it");
+            let last = reader.last_at(Tick(39 + shift)).expect("readable").map(|item| (item.start.0, item.payload));
+            (placed(reader.items(&ALL_TIME).expect("readable")), last)
+        };
+        let (written, last) = read(&source(&captures, &capture), 0);
+        assert_eq!((written.len(), last), (5, Some((20, b"c".to_vec()))));
+
+        let id = capture.id();
+        drop(writer);
+        capture.close().expect("the run closed");
+        let stored = TrackSource::Stored {
+            run: id,
+            held: Box::new(captures.store().read_relations(id).expect("the run reads")),
+        };
+        assert_eq!(read(&stored, 0).0, written);
+        let reader = TrackReader::open(&stored, track, Ticks(5), LATE_MAX).expect("readable").expect("the run has it");
+        for item in reader.items(&ALL_TIME).expect("readable").map(|item| item.expect("the item reads")) {
+            let name = item.lasting.expect("every item of a closed run is final");
+            assert_eq!(reader.named(name).expect("readable"), Some(item), "its name leads back to it");
+        }
+        let (shifted, last) = read(&stored, 1_000);
+        assert_eq!(shifted, written.iter().map(|(at, nth, text)| (at + 1_000, *nth, text.clone())).collect::<Vec<_>>());
+        assert_eq!(last, Some((1_020, b"c".to_vec())));
     }
 
     #[test]
@@ -379,7 +468,8 @@ mod tests {
         push(&mut writer, &[(10, "a")]);
         writer.seal().expect("what was written is final");
         push(&mut writer, &[(1, "late"), (2, "late too")]);
-        let refused = TrackReader::open(&capture.snapshot(), track, captures.store().cache(), 1);
+        let refused = source(&captures, &capture);
+        let refused = TrackReader::open(&refused, track, Ticks(0), 1);
         assert!(matches!(refused, Err(ReadError::TooManyLate { max: 1 })), "{refused:?}");
     }
 

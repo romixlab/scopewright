@@ -1,6 +1,8 @@
 //! The items of a track as values: told by the describer of their type (AI-20), else decoded with the device's API,
 //! as text, fields and numbers.
 
+use crate::PlacedItem;
+use crate::numbers::{Numbers, Sampled};
 use core::cmp::Ordering;
 use core::fmt::Write as _;
 use serde_json::Value as Json;
@@ -9,13 +11,12 @@ use sw_capture::{DeviceSource, END_ESTIMATED, is_timed};
 use sw_describe::{Describe, Describers, Description, FieldValue};
 use ww_json::Codec;
 use ww_quantity::{DynQuantity, DynUnit, parse_quantity};
-use ww_self::{ApiBundleOwned, FieldsValueOwned, TypeOwned, ValueOwned};
-use ww_si::Prefix;
+use ww_self::{ApiBundleOwned, FieldsValueOwned, TypeLocationOwned, TypeOwned, ValueOwned};
+use ww_si::{Magnitude, Prefix};
+use ww_tape::{ItemsOwned, TrackDefOwned, TypeRefOwned};
 
 /// Longest name of an item's type, in bytes: a device's API can nest names without end.
 const TYPE_NAME_MAX: usize = 256;
-/// The field of an item that is one value.
-const WHOLE: &str = "value";
 /// The type of an item whose track tells none.
 const UNTYPED: &str = "bytes";
 /// Significant digits of the floats of a told item: as the details of a lane of the default digits write them.
@@ -33,6 +34,7 @@ pub struct ItemDecoder {
 enum ItemType {
     Told(Arc<dyn Describe>),
     Device { api: Arc<ApiBundleOwned>, ty: TypeOwned },
+    Numbers(Box<Numbers>),
     Untyped,
 }
 
@@ -41,12 +43,47 @@ impl core::fmt::Debug for ItemType {
         match self {
             ItemType::Told(describer) => f.debug_tuple("Told").field(&describer.kind()).finish(),
             ItemType::Device { ty, .. } => f.debug_struct("Device").field("ty", ty).finish_non_exhaustive(),
+            ItemType::Numbers(numbers) => numbers.fmt(f),
             ItemType::Untyped => f.write_str("Untyped"),
         }
     }
 }
 
 impl ItemDecoder {
+    /// The decoder of the items of the track `def`, which a run may have kept long ago: told by the describer of their
+    /// type among `describers`, else decoded with `api`, the API the run carries for the track, by way of `source`
+    /// where it is a device's, else read as the numbers of a series.
+    pub fn of_def(def: &TrackDefOwned, source: Option<&DeviceSource>, api: Option<&Arc<ApiBundleOwned>>, describers: &Describers) -> Self {
+        let ty = match &def.items {
+            ItemsOwned::ShrinkWrap(ty) => Some(ty),
+            ItemsOwned::WireWeaver { item, .. } => item.as_ref(),
+            _ => None,
+        };
+        if let Some(describer) = ty.and_then(|ty| describers.of(&ty.krate.crate_id, &ty.path)) {
+            return Self::told(Arc::clone(describer));
+        }
+        if let Some(source) = source {
+            return Self::device(source, describers);
+        }
+        if let Some(numbers) = Numbers::of(def) {
+            return Self {
+                name: numbers.name().to_owned(),
+                of: ItemType::Numbers(Box::new(numbers)),
+            };
+        }
+        let typed = api.zip(ty).and_then(|(api, ty)| Some(Self::typed(api, defined(api, ty)?)));
+        typed.unwrap_or_else(Self::untyped)
+    }
+
+    /// The decoder of items of type `ty` of `api`.
+    fn typed(api: &Arc<ApiBundleOwned>, ty: TypeOwned) -> Self {
+        let name = valued(api, &ty).human_name_bounded(false, api, &[], TYPE_NAME_MAX);
+        Self {
+            name: name.unwrap_or_else(|_| UNTYPED.to_owned()),
+            of: ItemType::Device { ty, api: Arc::clone(api) },
+        }
+    }
+
     /// The decoder of a track whose items `describer` tells: a lane of acts, a bus's I2C track (AI-20).
     pub fn told(describer: Arc<dyn Describe>) -> Self {
         let name = describer.kind().name().to_owned();
@@ -65,19 +102,15 @@ impl ItemDecoder {
         if let Some(describer) = told {
             return Self::told(describer);
         }
-        let Some(ty) = source.value_type() else {
-            return Self { of: ItemType::Untyped, name: UNTYPED.to_owned() };
-        };
-        let api = source.api.clone();
-        let name = valued(&api, ty).human_name_bounded(false, &api, &[], TYPE_NAME_MAX);
-        Self {
-            name: name.unwrap_or_else(|_| UNTYPED.to_owned()),
-            of: ItemType::Device { ty: ty.clone(), api },
-        }
+        source.value_type().map_or_else(Self::untyped, |ty| Self::typed(&source.api, ty.clone()))
     }
 
-    /// The item of `payload` with `flags`; one that does not decode shows its bytes.
-    pub fn decode<'a>(&'a self, payload: &'a [u8], flags: u32) -> ItemValue<'a> {
+    /// What `item` says; one that does not decode shows its bytes.
+    pub fn decode<'a>(&'a self, item: &'a PlacedItem) -> ItemValue<'a> {
+        self.value(&item.payload, item.flags, item.scale)
+    }
+
+    fn value<'a>(&'a self, payload: &'a [u8], flags: u32, scale: Option<Magnitude>) -> ItemValue<'a> {
         let decoded = match &self.of {
             ItemType::Told(describer) => describer.describe(payload, flags, DIGITS).map(|told| Decoded::Told(Box::new(told))),
             ItemType::Device { api, ty } => {
@@ -85,6 +118,7 @@ impl ItemDecoder {
                     .ok()
                     .map(|value| Decoded::Value { api, ty, value })
             }
+            ItemType::Numbers(numbers) => numbers.decode(payload, scale.unwrap_or(Magnitude::ONE)).map(Decoded::Numbers),
             ItemType::Untyped => None,
         };
         ItemValue {
@@ -111,6 +145,7 @@ enum Decoded<'a> {
         ty: &'a TypeOwned,
         value: ValueOwned,
     },
+    Numbers(Sampled<'a>),
     Bytes,
 }
 
@@ -122,7 +157,7 @@ impl ItemValue<'_> {
                 ValueOwned::Enum { variant, .. } => variant,
                 _ => self.name,
             },
-            Decoded::Told(_) | Decoded::Bytes => self.name,
+            Decoded::Told(_) | Decoded::Numbers(_) | Decoded::Bytes => self.name,
         }
     }
 
@@ -135,6 +170,7 @@ impl ItemValue<'_> {
                 let (ty, value) = plain(api, ty, value);
                 json(api, ty, value).map_or_else(|| hex(self.payload), |json| self.line_of(value, &json))
             }
+            Decoded::Numbers(numbers) => numbers.line(),
             Decoded::Bytes => hex(self.payload),
         }
     }
@@ -144,14 +180,17 @@ impl ItemValue<'_> {
         match &self.decoded {
             Decoded::Told(told) => told.fields().iter().map(|field| told_field(&field.name, &field.value)).collect(),
             Decoded::Value { api, ty, value } => json(api, ty, value).map(|json| leaves(inside(value, &json))).unwrap_or_default(),
+            Decoded::Numbers(numbers) => numbers.fields(),
             Decoded::Bytes => Vec::new(),
         }
     }
 
     /// Its number, with the unit of its type: a quantity, or a plain number as a ratio. `None` for anything else.
     pub(crate) fn number(&self) -> Option<DynQuantity> {
-        let Decoded::Value { api, ty, value } = &self.decoded else {
-            return None;
+        let (api, ty, value) = match &self.decoded {
+            Decoded::Value { api, ty, value } => (api, ty, value),
+            Decoded::Numbers(numbers) => return numbers.number(),
+            Decoded::Told(_) | Decoded::Bytes => return None,
         };
         let (ty, value) = plain(api, ty, value);
         DynQuantity::from_value(value, ty, api).or_else(|| match value {
@@ -169,7 +208,7 @@ impl ItemValue<'_> {
         let mut line = self.type_name().to_owned();
         for field in leaves(inside(value, json)) {
             match field.name.as_str() {
-                WHOLE => write!(line, " {}", field.text()),
+                ItemField::WHOLE => write!(line, " {}", field.text()),
                 name => write!(line, " {name}={}", field.text()),
             }
             .expect("a String takes any text");
@@ -210,6 +249,13 @@ pub const END_FIELD: &str = "end_estimated";
 pub const END_ESTIMATED_TEXT: &str = "yes: the device did not measure it";
 
 impl ItemField {
+    /// The name of the field of an item that is one value.
+    pub(crate) const WHOLE: &str = "value";
+
+    pub(crate) fn new(name: String, value: Json) -> Self {
+        Self { name, value }
+    }
+
     /// The field of an item whose flags hold [END_ESTIMATED]; `None` for other flags.
     pub fn of_flags(flags: u32) -> Option<Self> {
         (flags & END_ESTIMATED != 0).then(|| text_field((END_FIELD, END_ESTIMATED_TEXT.to_owned())))
@@ -234,6 +280,22 @@ impl ItemField {
         }
         own.to_si_f64()?.partial_cmp(&other.to_si_f64()?)
     }
+}
+
+/// The type `ty` names, where `api` defines it.
+fn defined(api: &ApiBundleOwned, ty: &TypeRefOwned) -> Option<TypeOwned> {
+    api.types.iter().find_map(|location| {
+        let TypeLocationOwned::InLine { ty: held, crate_idx } = location else {
+            return None;
+        };
+        let named = match held {
+            TypeOwned::Struct(held) => held.is_named(&ty.path),
+            TypeOwned::Enum(held) => held.is_named(&ty.path),
+            _ => false,
+        };
+        let its_own = || api.crate_version(crate_idx.0).is_ok_and(|krate| krate.crate_id == ty.krate.crate_id);
+        (named && its_own()).then(|| held.clone())
+    })
 }
 
 /// The unit of a plain number.
@@ -287,7 +349,7 @@ fn leaves(json: &Json) -> Vec<ItemField> {
                 }
             }
             whole => {
-                let name = if path.is_empty() { WHOLE } else { path };
+                let name = if path.is_empty() { ItemField::WHOLE } else { path };
                 found.push(ItemField { name: name.to_owned(), value: whole.clone() });
             }
         }
@@ -319,7 +381,7 @@ mod tests {
     use serde_json::json;
 
     fn field(value: Json) -> ItemField {
-        ItemField { name: WHOLE.to_owned(), value }
+        ItemField { name: ItemField::WHOLE.to_owned(), value }
     }
 
     #[test]
@@ -369,7 +431,7 @@ mod tests {
     #[test]
     fn a_told_item_has_its_describers_line_and_fields() {
         let told = ItemDecoder::told(Arc::new(Bytes));
-        let item = told.decode(&[3], 0);
+        let item = told.value(&[3], 0, None);
         assert_eq!((item.type_name(), item.line()), ("One", "one 3".to_owned()));
         let fields: Vec<_> = item.fields().iter().map(|field| (field.name.clone(), field.text())).collect();
         assert_eq!(fields, [("value".to_owned(), "3 B".to_owned()), ("odd".to_owned(), "true".to_owned())]);
@@ -381,7 +443,7 @@ mod tests {
     #[test]
     fn an_item_that_does_not_decode_shows_its_bytes() {
         let told = ItemDecoder::told(Arc::new(Bytes));
-        let item = told.decode(&[0xff, 0x01], 0);
+        let item = told.value(&[0xff, 0x01], 0, None);
         assert_eq!((item.type_name(), item.line()), ("One", "ff01".to_owned()));
         assert!(item.fields().is_empty() && item.number().is_none(), "{item:?}");
     }

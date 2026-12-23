@@ -9,8 +9,10 @@
 //! holds it, and shown in the comparison's time.
 
 mod card;
+mod led;
 
 pub use card::LinkCard;
+pub(crate) use led::{Led, led};
 
 use crate::Commands;
 use crate::calls::{invalid, wrong_state};

@@ -6,7 +6,7 @@
 //! [Bursts] is the eventfull producer the bursts analysis runs; those that follow an events track, such as the rate,
 //! read only the tracks [follows] accepts. A save writes each result's
 //! recipe, and an opened project computes again the results it lacks the data of ([recipes]); a stale
-//! result is computed again on demand ([recompute]). [BurstDescriber] tells a
+//! result is computed again on demand ([recompute]), and a result lane takes another span ([respan]). [BurstDescriber] tells a
 //! burst as text (AI-20). A track takes an analysis several times, a result lane each, whose [heads] name what
 //! differs (TL-249). Which lanes hold what an analysis reads is asked of [series].
 
@@ -23,12 +23,14 @@ pub mod heads;
 pub mod heat_map;
 mod jobs;
 mod kinds;
+mod links;
 mod offer;
 pub mod offers;
 pub mod operator;
 pub mod rate;
 pub mod recipes;
 pub mod recompute;
+pub mod respan;
 pub mod series;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod spectrogram;
@@ -45,6 +47,7 @@ pub use jobs::{Busy, Ended, Jobs, Stop};
 #[cfg(not(target_arch = "wasm32"))]
 pub use kinds::TASKS as ANALYSIS_TASKS;
 pub use kinds::{drop_of_runs, fill, leave};
+pub use links::computing_unshown;
 pub use offer::{ANALYSE, OPERATORS, Offer};
 pub use offers::Known;
 pub use sw_producers::bursts::{BURST_CRATE, BURST_PATH, Burst, Bursts};

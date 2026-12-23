@@ -4,7 +4,7 @@
 use std::ops::Deref;
 use std::sync::Arc;
 use sw_actors::Actors;
-use sw_commands::{Clock, Commands, Limits, Served, SettledTasks};
+use sw_commands::{Clock, Commands, HeldTasks, Limits, Served, SettledTasks};
 
 /// A session's [Commands] on [SettledTasks]: the harness waits for its disk work, saves, spills, reads and analyses
 /// before each frame ends.
@@ -22,6 +22,14 @@ impl TestSession {
             commands: Commands::new(actors, clock, tasks.clone(), [7; 16]),
             tasks,
         }
+    }
+
+    /// [Self::new] whose work named `held`, such as an analysis, waits until the test runs it.
+    pub(crate) fn holding(actors: Arc<Actors>, clock: Arc<dyn Clock>, held: &'static str) -> (Self, Arc<HeldTasks>) {
+        let tasks = Arc::new(SettledTasks::new());
+        let holding = Arc::new(HeldTasks::new(held, tasks.clone()));
+        let commands = Commands::new(actors, clock, holding.clone(), [7; 16]);
+        (Self { commands, tasks }, holding)
     }
 
     /// [Commands::on_files] on settled tasks, its folders under `folders`.

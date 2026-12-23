@@ -8,6 +8,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- Agents read every track of a saved or opened project: recordings, sound files, spectrograms and bursts (TL-7).
+- `capture.find` gives agents the tracks, time and items behind the selection, a link or a lane's name (AI-35).
+- `capture.tracks` tells each track's tape, whether it still records and whether the timeline shows it (TL-7).
 - `scopewright --data FOLDER` keeps the window's state, logs and unsaved projects apart, such as for a preview (PLAT-78).
 - Farm: many dongles as tiles by computer, with cut, cycle and update for all or the picked ones (DEV-35).
 - Try the demo also connects a pretend Portwright with a charging phone, to try every device panel without hardware (PLAT-10).
@@ -51,6 +54,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Play, Space, pauses at a recording's end; a second play button, Shift+Space, plays on to the project's end (TL-356).
 - Scopewright runs in a browser: `just web` builds it, for a website or a device's start page (PLAT-6).
 - In a browser, a project opens from a picked file and saves as a download (PLAT-6).
+- A result over a span offers Compute the whole track, Compute the selection and Show it (TL-361).
+- `session.analyses.set_span` gives a result's lane another span or the whole track, for agents too (TL-361, AI-1).
+- Outside its span, a result's lane says "Not computed", and its card names the span it covers (TL-361).
 
 ### Changed
 
@@ -69,6 +75,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - What a person allows a role is for its one device; another device in the role asks again (AI-3).
 - An approval names its project; the call runs there or not at all (AI-3).
 - An approval shows the whole call, long ones under a fold; one too big can only be refused (AI-3).
+- A result's head names its span as the ruler reads, by the time of day or the session's time (TL-361).
 
 ### Fixed
 
@@ -98,6 +105,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The view no longer jumps when a sound starts to play; it moves to the playhead smoothly (FILE-7).
 - A name handed to an agent leaves out every character that does not show (AI-29).
 - Closing an agent's tile also ends the background jobs of its shell (AI-25).
+- A lane whose span is out of view shows that its new result is computed, and then done (TL-361).
 - A run whose log project cannot be read logs beside it; the bottom bar names folder and reason (PLAT-15).
 
 ## [0.35.0] - 2026-12-23

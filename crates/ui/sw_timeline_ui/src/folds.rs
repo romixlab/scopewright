@@ -34,6 +34,14 @@ impl Folds {
         }
     }
 
+    /// The UTC of session time 0 the ruler reads dates from; `None` where it reads session time.
+    pub(crate) fn wall_zero(self) -> Option<Tick> {
+        match self {
+            Self::From { wall_zero, .. } => Some(wall_zero),
+            Self::TrueTime => None,
+        }
+    }
+
     /// Shows `view`'s gaps so, in place of what the person chose in the timeline's gear before, and its ruler.
     ///
     /// # Errors

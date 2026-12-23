@@ -5,10 +5,10 @@ use crate::read;
 use std::sync::Arc;
 use sw_api_types::{SessionTime, SourceRefOwned, TapeRun, TimeRange, TrackRef};
 use sw_capture_api::{
-    Appended, CaptureError, CaptureState, ItemDetailOwned, ItemPageOwned, ItemPlace, ItemQueryOwned, ItemViewOwned, LIVE_TRACKS_MAX,
-    MADE_TRACKS_MAX, MADE_VALUES_MAX, MadeItemOwned, Measure, MeasurementOwned, NewTracksOwned, RECORD_SOURCES_MAX, RecordSpecOwned,
-    SampleBlockOwned, SamplesSpec, SpanSpecOwned, StoppedTapeOwned, TrackFilterOwned, TrackPageOwned, TrackSummaryOwned, TrackTick,
-    WaitSpecOwned, WaitedOwned,
+    Appended, CaptureError, CaptureState, FoundOwned, ItemDetailOwned, ItemPageOwned, ItemPlace, ItemQueryOwned, ItemViewOwned,
+    LIVE_TRACKS_MAX, MADE_TRACKS_MAX, MADE_VALUES_MAX, MadeItemOwned, Measure, MeasurementOwned, NewTracksOwned, RECORD_SOURCES_MAX,
+    RecordSpecOwned, SampleBlockOwned, SamplesSpec, SoughtOwned, SpanSpecOwned, StoppedTapeOwned, TrackFilterOwned, TrackPageOwned,
+    TrackSummaryOwned, TrackTick, WaitSpecOwned, WaitedOwned,
 };
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error, ItemStream};
@@ -55,6 +55,11 @@ impl sw_capture_api::Capture for CaptureArea<'_> {
     async fn tracks(&self, cx: &CallContext, filter: TrackFilterOwned, after: Option<TrackRef>, limit: u16) -> Reply<TrackPageOwned> {
         let session = self.process.session(cx);
         read::tracks(&session, &filter, after, limit)
+    }
+
+    async fn find(&self, cx: &CallContext, sought: SoughtOwned) -> Reply<FoundOwned> {
+        let session = self.process.session(cx);
+        read::found(self.process, &session, &sought)
     }
 
     async fn summary(&self, cx: &CallContext, track: TrackRef, range: Option<TimeRange>) -> Reply<TrackSummaryOwned> {
