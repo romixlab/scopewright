@@ -1,11 +1,23 @@
 ---
 id: GPIO-1
 title: Pin table
-status: planned
+status: wip
 summary: Mode, level, pull and speed per pin, read and set.
 code:
   - crates/domain/sw_gpio/src/bank.rs
   - crates/ui/sw_gpio_ui/src/panel.rs
+  - crates/ui/sw_gpio_ui/src/rows.rs
 tests:
   - crates/ui/sw_gpio_ui/tests/it/gpio.rs
+media:
+  - crates/ui/sw_gpio_ui/tests/snapshots/gpio.png
+related: [PLAT-75]
 ---
+
+The GPIO panel shows one bank: a row per pin with its mode, pull, the level it drives, the level it reads and the last
+8 s of that. A second part has the signal level of the bank and the speed of each pin's edges. The levels are read
+every 500 ms, because the device does not tell of a change by itself. A pin that another function holds keeps its row
+and says who holds it, where the device names it.
+
+Left: a button that takes a held pin back, pictures in place of the mode names, the bank's own signal level to set, and
+modes, pulls and speeds of the device's own.

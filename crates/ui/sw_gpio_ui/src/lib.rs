@@ -2,8 +2,9 @@
 
 pub mod panel;
 
+mod request;
+mod rows;
+
 // The edges of the crate map; each `as _` goes once code names the crate.
 use sw_api as _;
 use sw_tree as _;
-use ve_device as _;
-use ww_gpio as _;
