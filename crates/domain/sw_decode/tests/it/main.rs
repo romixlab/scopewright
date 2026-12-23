@@ -209,6 +209,45 @@ fn a_single_new_item_is_decoded_though_none_follows() {
     assert_eq!(shown_items(&written.captures, pass.run()), 1);
 }
 
+#[test]
+fn an_item_that_comes_late_repeats_none_and_is_told_as_lost() {
+    let mut written = Written::new();
+    push(&mut written.a, 10, "a1");
+    push(&mut written.a, 30, "a3");
+    push(&mut written.a, 30, "a4");
+    let mut pass = written.pass();
+    let output = pass.run();
+    read_all(&mut pass, Some(LATER));
+    push(&mut written.a, 20, "a2");
+    push(&mut written.a, 30, "a5");
+    read_all(&mut pass, Some(LATER));
+    push(&mut written.a, 40, "a6");
+    let (captures, ..) = written.close();
+    read_all(&mut pass, None);
+    pass.finish().expect("it ends");
+    let mut texts = texts(&captures, output);
+    texts.sort();
+    assert_eq!(texts, ["a1", "a3", "a4", "a5", "a6", "gap"], "a2 came after a4 was fed");
+}
+
+#[test]
+fn an_item_too_late_for_its_track_is_told_as_lost() {
+    let mut written = Written::new();
+    for at in 0..500 {
+        push(&mut written.a, 100 + at, "a");
+    }
+    let mut pass = written.pass();
+    let output = pass.run();
+    read_all(&mut pass, Some(LATER));
+    push(&mut written.a, 1, "late");
+    push(&mut written.a, 1_000, "end");
+    read_all(&mut pass, Some(LATER));
+    pass.finish().expect("it ends");
+    let texts = texts(&written.captures, output);
+    let told = |what: &str| texts.iter().filter(|text| *text == what).count();
+    assert_eq!((told("a"), told("gap"), told("late"), told("end")), (500, 1, 0, 1));
+}
+
 /// How many items the output `run`, still written, holds.
 fn shown_items(captures: &Captures, run: RunId) -> u64 {
     let described = captures.store().described(run).expect("the run reads");

@@ -10,3 +10,5 @@ It runs in the program `sw_worker` beside the app's own program. Where that does
 in the app on a thread of its own, and `Recipe::check` says why. A decoder that crashes, gives no answer in time or
 writes too much ends its pass alone, with the reason. A thread cannot be stopped: a decoder that hung in the app is not
 started there again until the app is.
+
+An item that comes after later ones were fed is told to the decoder as lost, never out of its turn.
