@@ -2,24 +2,37 @@
 //!
 //! The language is given by [Commands::use_scripts]; without one every command is refused, saying so. A run gets a
 //! connection of its own, on which its calls pass the gate as an actor of kind tool with the rights of its starter.
+//!
+//! Who may run what:
+//!
+//! - The person sees what a program does before its first run, and again when the list grew ([ScriptsArea::seen]).
+//! - An agent runs a program with its own permissions. Whether it says that the list was seen changes nothing.
+//! - An analysis and a decoder run by themselves when their input grows. One that came with a project waits until the
+//!   person asks to run it here; no agent and no script ends that wait.
 
-use crate::calls::connection;
+mod texts;
+
+pub(crate) use texts::{opened, project_changed};
+
+use crate::calls::{connection, invalid};
 use crate::lock::locked;
 use crate::process::Process;
+use crate::state::Session;
 use crate::{Clock, Commands, Served};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
 use sw_actors::{Connection, Trust};
 use sw_api::ScopewrightByPath;
 use sw_api_types::{ActorId, ActorInfoOwned, ActorKind, SessionId, SessionTime};
 use sw_script::{
-    Api, AtEnd, Checked, Follow, Language, Limits, NewRun, RunOf, Runs, StartError, Started, Store, Table, Time, check, effects,
+    Api, AtEnd, Checked, Follow, Language, Limits, Named, NewRun, RunOf, Runs, StartError, Started, Store, Table, Time, check, effects, store,
 };
 use sw_script_api::{
     CheckReportOwned, NewScriptOwned, OutputPageOwned, RUNS_KEPT_MAX, SCRIPT_NAME_MAX, SCRIPTS_MAX, ScriptId, ScriptInfoOwned,
     ScriptRevision, ScriptRunEventOwned, ScriptRunId, ScriptRunOn, ScriptRunOwned, ScriptRunSpec, ScriptTextOwned, ScriptUse, ScriptsError,
     TextChangeOwned,
 };
+use texts::{List, Texts, Write};
 use sw_settings::{ConfirmScript, ScriptEnd, ScriptsSettings};
 use wire_weaver::CallContext;
 use wire_weaver::call::{BoxFuture, CallError, Error, ItemStream};
@@ -32,6 +45,9 @@ const SCRIPTS_FIRST: u32 = (1 << 14) + (1 << 13) + (1 << 12);
 /// The numbers for scripts: more than run at once, since a run's connection leaves after its end is told.
 const SCRIPTS_NUMBERS: u32 = 64;
 
+/// In the list a person saw: a call whose command the text does not name.
+const UNNAMED: &str = "?";
+
 /// Why a session without a language refuses the commands.
 const NO_LANGUAGE: &str = "this app runs no scripts: it has no language for them";
 
@@ -42,7 +58,7 @@ type Reply<T> = Result<T, CallError<ScriptsError>>;
 #[derive(Default)]
 pub(crate) struct Scripting {
     language: Mutex<Option<(Arc<dyn Language>, ScriptsSettings)>>,
-    stores: Mutex<HashMap<SessionId, Store>>,
+    texts: Mutex<Texts>,
     runs: Runs,
 }
 
@@ -52,15 +68,9 @@ impl Scripting {
         *locked(&self.language) = Some((language, settings));
     }
 
-    /// Whether session `id` has a script, which keeps it open.
-    pub(crate) fn holds(&self, id: SessionId) -> bool {
-        locked(&self.stores).get(&id).is_some_and(|store| !store.is_empty())
-    }
-
-    /// Stops the runs of session `id`, which closed, and forgets its scripts.
-    pub(crate) fn forget(&self, id: SessionId) {
-        self.runs.stop_all(id);
-        locked(&self.stores).remove(&id);
+    /// The language scripts are written in, once the app gave one.
+    pub(crate) fn language(&self) -> Option<Arc<dyn Language>> {
+        locked(&self.language).as_ref().map(|(language, _)| language.clone())
     }
 }
 
@@ -117,11 +127,41 @@ impl<'a> ScriptsArea<'a> {
         locked(&self.process.scripts.language).clone().ok_or_else(|| Error::unavailable(NO_LANGUAGE))
     }
 
-    /// Runs `with` on the scripts of the caller's session.
-    fn store<T>(&self, cx: &CallContext, with: impl FnOnce(&mut Store) -> Result<T, ScriptsError>) -> Reply<T> {
+    /// The caller's session, its scripts as its project holds them now. Refused without a language.
+    async fn here(&self, cx: &CallContext) -> Result<Arc<Session>, Error> {
         self.language()?;
-        let session = self.session(cx);
-        with(locked(&self.process.scripts.stores).entry(session).or_default()).map_err(CallError::Api)
+        texts::read_lists(self.process).await?;
+        let session = self.process.session(cx);
+        texts::follow(self.process, &session);
+        Ok(session)
+    }
+
+    /// `script` of `session` with its text, and the agent behind each of its lines.
+    fn text(&self, session: &Session, script: ScriptId) -> Reply<(ScriptTextOwned, Vec<Option<ActorId>>)> {
+        let mut texts = locked(&self.process.scripts.texts);
+        let (store, known) = texts.read(session.id);
+        let text = store.get(script, known).map_err(CallError::Api)?;
+        let lines = store.lines(script).map_err(CallError::Api)?.to_vec();
+        Ok((text, lines))
+    }
+
+    /// Writes the text `plan` gives, and keeps it on this PC when it is known from now on. Returns its number and its
+    /// revision.
+    async fn write_text(
+        &self,
+        cx: &CallContext,
+        plan: impl Fn(&Store) -> Result<sw_script::store::Put, ScriptsError>,
+    ) -> Reply<(ScriptId, ScriptRevision)> {
+        let session = self.here(cx).await?;
+        let (write, is_learned) = texts::change(self.process, cx, &session, |store| plan(store).map(Write::Text))?;
+        let (Write::Text(put) | Write::Name(put)) = write else {
+            return Err(Error::internal("a text was planned and something else written").into());
+        };
+        let made = (ScriptId(put.script.id), ScriptRevision(put.script.revision));
+        if is_learned {
+            texts::remember(self.process, List::Known, put.script.text.into_inner()).await;
+        }
+        Ok(made)
     }
 
     fn session(&self, cx: &CallContext) -> SessionId {
@@ -157,34 +197,73 @@ impl<'a> ScriptsArea<'a> {
         Ok((table, checked))
     }
 
-    /// The script `spec` names, checked, with what its starter lets it do.
+    /// The program `spec` names, checked, with what its starter lets it do.
     async fn ready(&self, cx: &CallContext, spec: &ScriptRunSpec) -> Reply<Ready> {
         let (language, settings) = self.language()?;
-        let text = self.store(cx, |store| program(store, spec))?;
+        let session = self.here(cx).await?;
+        let (text, _) = self.text(&session, spec.script)?;
+        if text.info.revision != spec.revision {
+            return Err(CallError::Api(ScriptsError::Changed { now: text.info.revision }));
+        }
         let (table, checked) = self.checked(cx, &language, &text).await?;
         if let Some(error) = check::first_error(&checked) {
             return Err(CallError::Api(ScriptsError::Faulty { at: error.at }));
         }
-        let risky = effects::risky(&checked.calls);
-        self.seen(cx, spec, &settings, &risky)?;
-        let trust = trust(settings.confirm, risky);
+        if text.info.used_as != ScriptUse::Program {
+            self.allow(cx, &session, text).await?;
+            return Err(CallError::Api(ScriptsError::NotAProgram));
+        }
+        self.seen(cx, (&session, &text), (spec, settings.confirm), listed(&checked.calls)).await?;
+        let trust = trust(settings.confirm, effects::risky(&checked.calls));
         Ok(Ready { text, table, trust, language, settings })
     }
 
-    /// Notes that the person who starts `spec` saw its `risky` calls, or refuses while they did not. An agent is asked at
-    /// each call instead.
-    fn seen(&self, cx: &CallContext, spec: &ScriptRunSpec, settings: &ScriptsSettings, risky: &BTreeSet<String>) -> Reply<()> {
+    /// Notes that the person who starts the script `text` saw what it does, `listed`, or refuses while they did not. An
+    /// agent is asked at each call instead, and what it says about the list counts for nothing.
+    async fn seen(
+        &self,
+        cx: &CallContext,
+        (session, text): (&Session, &ScriptTextOwned),
+        (spec, confirm): (&ScriptRunSpec, ConfirmScript),
+        listed: BTreeSet<String>,
+    ) -> Reply<()> {
         if self.caller(cx)?.kind != ActorKind::Person {
             return Ok(());
         }
-        let is_seen = settings.confirm != ConfirmScript::WhenNew || spec.seen;
-        self.store(cx, |store| {
-            if !is_seen && !store.saw(spec.script, risky)? {
-                return Err(ScriptsError::Unseen);
+        let is_new = {
+            let mut texts = locked(&self.process.scripts.texts);
+            let was_seen = texts.saw(session.id, text, &listed).map_err(CallError::Api)?;
+            if confirm == ConfirmScript::WhenNew && !spec.seen && !was_seen {
+                return Err(CallError::Api(ScriptsError::Unseen));
             }
-            store.sees(spec.script, risky.clone());
-            Ok(())
-        })
+            let (store, known) = texts.read(session.id);
+            // an edit made meanwhile keeps its marks
+            let is_same = store.get(spec.script, known).is_ok_and(|now| now.info.revision == spec.revision);
+            let store = texts.store(session.id);
+            if is_same {
+                store.runs(spec.script);
+            }
+            if spec.seen || was_seen {
+                store.sees(spec.script, listed.clone());
+            }
+            spec.seen && !was_seen
+        };
+        if is_new {
+            texts::remember(self.process, List::Seen, texts::with_list(&text.text, &listed)).await;
+        }
+        Ok(())
+    }
+
+    /// Lets the analysis or decoder `text`, which came with a project, run by itself from now on, when the person asks
+    /// to run it. Nobody else ends its wait.
+    async fn allow(&self, cx: &CallContext, session: &Arc<Session>, text: ScriptTextOwned) -> Result<(), Error> {
+        let caller = self.caller(cx)?;
+        if caller.kind != ActorKind::Person || !text.info.waits {
+            return Ok(());
+        }
+        texts::remember(self.process, List::Known, text.text.into_inner()).await;
+        texts::tell(self.process, session, caller.id, [text.info.script]);
+        Ok(())
     }
 
     /// Joins the script `name` as an actor of its own, for the caller of `cx`.
@@ -208,43 +287,57 @@ impl<'a> ScriptsArea<'a> {
 
 impl sw_script_api::Scripts for ScriptsArea<'_> {
     async fn list(&self, cx: &CallContext) -> Reply<MaxLen<Vec<ScriptInfoOwned>, SCRIPTS_MAX>> {
-        self.store(cx, |store| Ok(store.list()))
+        let session = self.here(cx).await?;
+        let mut texts = locked(&self.process.scripts.texts);
+        let (store, known) = texts.read(session.id);
+        Ok(store.list(known))
     }
 
     async fn get(&self, cx: &CallContext, script: ScriptId) -> Reply<ScriptTextOwned> {
-        self.store(cx, |store| store.get(script))
+        let session = self.here(cx).await?;
+        self.text(&session, script).map(|(text, _)| text)
     }
 
     async fn create(&self, cx: &CallContext, script: NewScriptOwned) -> Reply<ScriptId> {
-        let actor = self.actor(cx)?;
-        self.store(cx, |store| store.create(script, actor))
+        let purpose = store::purpose(script.used_as).ok_or_else(|| invalid(0, "this version does not know this use of a script"))?;
+        let plan = |store: &Store| store.created(script.name.clone(), purpose, script.text.clone());
+        self.write_text(cx, plan).await.map(|(script, _)| script)
     }
 
     async fn edit(&self, cx: &CallContext, script: ScriptId, base: ScriptRevision, change: TextChangeOwned) -> Reply<ScriptRevision> {
-        let actor = self.actor(cx)?;
-        self.store(cx, |store| store.edit(script, base, &change, actor))
+        let plan = |store: &Store| store.edited(script, base, &change);
+        self.write_text(cx, plan).await.map(|(_, revision)| revision)
     }
 
     async fn rename(&self, cx: &CallContext, script: ScriptId, name: MaxLen<String, SCRIPT_NAME_MAX>) -> Reply<()> {
-        self.store(cx, |store| store.rename(script, name))
+        let session = self.here(cx).await?;
+        texts::change(self.process, cx, &session, |store| store.renamed(script, name.clone()).map(Write::Name)).map(drop)
     }
 
     async fn remove(&self, cx: &CallContext, script: ScriptId) -> Reply<()> {
-        self.store(cx, |store| store.remove(script))
+        let session = self.here(cx).await?;
+        let runs = self.process.scripts.runs.list(session.id);
+        if runs.iter().any(|run| run.script == script && run.ended.is_none()) {
+            return Err(CallError::Api(ScriptsError::Runs));
+        }
+        texts::change(self.process, cx, &session, |store| store.item(script).map(Write::Remove)).map(drop)
     }
 
     async fn check(&self, cx: &CallContext, script: ScriptId) -> Reply<CheckReportOwned> {
         let (language, _) = self.language()?;
-        let text = self.store(cx, |store| store.get(script))?;
+        let session = self.here(cx).await?;
+        let (text, lines) = self.text(&session, script)?;
         let (_, checked) = self.checked(cx, &language, &text).await?;
-        let is_seen = self.store(cx, |store| store.saw(script, &effects::risky(&checked.calls)))?;
-        Ok(check::report(&checked, text.info.revision, is_seen))
+        let is_seen = locked(&self.process.scripts.texts).saw(session.id, &text, &listed(&checked.calls));
+        let report = check::report(&checked, text.info.revision, is_seen.map_err(CallError::Api)?);
+        Ok(marked(report, &lines))
     }
 
     async fn run(&self, cx: &CallContext, spec: ScriptRunSpec) -> Reply<ScriptRunId> {
-        if spec.on != ScriptRunOn::Session {
-            // TODO(SCR-1): a run on the demo
-            return Err(Error::unimplemented("a script on the demo").into());
+        match spec.on {
+            ScriptRunOn::Session => {}
+            ScriptRunOn::Demo => return crate::script_demo::run(self.process, cx, spec).await,
+            ScriptRunOn::Unknown(_) => return Err(invalid(0, "this version does not know what to run it on")),
         }
         let started_by = self.actor(cx)?;
         let ready = self.ready(cx, &spec).await?;
@@ -330,16 +423,24 @@ fn known(is_known: bool) -> Reply<()> {
     }
 }
 
-/// The text of the program `spec` asks for, at the revision it names.
-fn program(store: &Store, spec: &ScriptRunSpec) -> Result<ScriptTextOwned, ScriptsError> {
-    let text = store.get(spec.script)?;
-    if text.info.used_as != ScriptUse::Program {
-        return Err(ScriptsError::NotAProgram);
+/// What the person has to see of `calls`: the risky ones by path, and whether one is not named.
+fn listed(calls: &[Named]) -> BTreeSet<String> {
+    let mut listed = effects::risky(calls);
+    if calls.iter().any(|call| call.path.is_none() && !effects::is_harmless(call.effects)) {
+        listed.insert(UNNAMED.to_owned());
     }
-    if text.info.revision != spec.revision {
-        return Err(ScriptsError::Changed { now: text.info.revision });
+    listed
+}
+
+/// `report` with the agent behind the line of each call, from `lines`, those of the text it checked.
+fn marked(mut report: CheckReportOwned, lines: &[Option<ActorId>]) -> CheckReportOwned {
+    let mut calls = report.calls.into_inner();
+    for call in &mut calls {
+        let line = usize::try_from(call.at.line).ok().and_then(|line| line.checked_sub(1));
+        call.changed_by = line.and_then(|line| lines.get(line)).copied().flatten();
     }
-    Ok(text)
+    report.calls = MaxLen::new(calls).expect("as many as before");
+    report
 }
 
 /// Which of its `risky` calls a script makes without a question.

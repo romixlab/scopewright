@@ -239,7 +239,7 @@ mod tests {
     fn a_name_never_leaves_the_folder() {
         for (name, file) in [
             ("power cycle", "power_cycle"),
-            ("../../.bashrc", "______bashrc"),
+            ("../../.bashrc", "_______bashrc"),
             ("a/b\\c:d\0e", "a_b_c_d_e"),
             ("Spannungs\u{fc}berwachung", "Spannungs_berwachung"),
             ("", "_"),
