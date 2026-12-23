@@ -10,10 +10,18 @@ license.workspace = true
 publish = false
 
 [dependencies]
+# the updater of a kind of device, submitted by the crate that has it
+inventory = { workspace = true }
 sw_tree = { workspace = true }
 wire_weaver = { workspace = true, features = ["std"] }
 # what a device says of its firmware
 ww_dfu = { workspace = true, features = ["std"] }
+ww_firmware_info = { workspace = true, features = ["std"] }
+# the sizes of an image and the time an update takes
+ww_si = { workspace = true, features = ["std", "information", "time"] }
+
+[dev-dependencies]
+futures-lite = { workspace = true }
 
 [lints]
 workspace = true
