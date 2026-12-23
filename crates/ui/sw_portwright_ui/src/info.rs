@@ -1,10 +1,11 @@
 //! The Device panel: which dongle it is, the name and notes the person gave it, its firmware, last reset and counters
 //! (DEV-2).
 
+use crate::board::BOARD;
 use egui::{Label, Ui};
 use sw_panels::{DevicePanel, DeviceView, Failed};
 use sw_portwright::info::Info;
-use ve_device::{Number, PanelButton, Section, State, TextEntry, Value, block, row, sign};
+use ve_device::{BoardPicture, Number, PanelButton, Section, State, TextEntry, Value, block, row, row_with, sign};
 use ww_user_info::UserInfoError;
 
 sw_panels::role_panel! {
@@ -20,14 +21,16 @@ const NAME: &str = "device.label.name";
 const NOTES: &str = "device.label.notes";
 
 /// The items a line shows.
-const BOARD: &str = "device.board.BOARD";
+const BOARD_INFO: &str = "device.board.BOARD";
 const FIRMWARE: &str = "device.firmware.FIRMWARE";
 const LAST_RESET: &str = "device.last_reset.last_reset";
 
-/// The room of the name and of the serial number.
-const NAME_ROOM: f32 = 178.0;
-/// The room of the notes.
-const NOTES_ROOM: f32 = 280.0;
+/// How large the small picture of the board is drawn, points a millimetre.
+const PICTURE_SCALE: f32 = 2.0;
+/// The room of the names beside the picture.
+const HEAD_NAMES: f32 = 48.0;
+/// The room of the name, the notes and the serial number beside the picture.
+const HEAD_ROOM: f32 = 178.0;
 /// The characters of a serial number that are shown at each of its ends.
 const SERIAL_ENDS: usize = 8;
 
@@ -50,9 +53,15 @@ impl DeviceView for InfoView {
 
     fn draw(&mut self, ui: &mut Ui, device: &DevicePanel<Info>) -> Vec<Ask> {
         let mut asks = Vec::new();
-        device.card("Device").show(ui, |ui| {
+        device.card(ui).show(ui, |ui| {
             block(ui, |ui| {
-                label(ui, device, &mut asks);
+                ui.horizontal_top(|ui| {
+                    picture(ui, device);
+                    ui.vertical(|ui| {
+                        label(ui, device, &mut asks);
+                        serial(ui, device);
+                    });
+                });
                 board(ui, device);
             });
             firmware(ui, device);
@@ -88,13 +97,27 @@ impl DeviceView for InfoView {
     }
 }
 
+/// The board from above, small. It lights no contact: this panel does not read what they carry.
+fn picture(ui: &mut Ui, device: &DevicePanel<Info>) {
+    match &*BOARD {
+        Ok(board) => {
+            let about = "The dongle from above, its plug to the left. The Pins panel shows what each pin carries.";
+            let picture = BoardPicture::new("Portwright", about, board).scale(PICTURE_SCALE);
+            picture.state(device.state()).show(ui).response.on_hover_text(about);
+        }
+        Err(why) => {
+            ve_theme::props::notice(ui, ve_theme::Tone::Crit, why);
+        }
+    }
+}
+
 /// The name and the notes, which the person can change.
 fn label(ui: &mut Ui, device: &DevicePanel<Info>, asks: &mut Vec<Ask>) {
     let info = device.model();
-    let entry = |ui: &mut Ui, (name, about): (&str, &str), item, current: Option<&str>, room| {
-        row(ui, name, |ui| {
-            let field = TextEntry::new(name, about, current.unwrap_or_default()).width(room);
-            field.state(part(device, item)).show(ui).wanted
+    let entry = |ui: &mut Ui, (name, about): (&str, &str), item, current: Option<&str>| {
+        row_with(ui, name, HEAD_NAMES, |ui| {
+            let field = TextEntry::new(name, about, current.unwrap_or_default()).width(HEAD_ROOM);
+            field.state(device.known(item)).show(ui).wanted
         })
     };
     let (about, about_notes) = if info.is_label_kept() {
@@ -106,38 +129,41 @@ fn label(ui: &mut Ui, device: &DevicePanel<Info>, asks: &mut Vec<Ask>) {
         let about = "Every computer shows it, until the dongle loses its power.";
         (about, "What to know about this dongle. Lost with its power, like the name.")
     };
-    asks.extend(entry(ui, ("name", about), NAME, info.name.as_deref(), NAME_ROOM).map(Ask::Name));
-    asks.extend(entry(ui, ("notes", about_notes), NOTES, info.notes.as_deref(), NOTES_ROOM).map(Ask::Notes));
+    asks.extend(entry(ui, ("name", about), NAME, info.name.as_deref()).map(Ask::Name));
+    asks.extend(entry(ui, ("notes", about_notes), NOTES, info.notes.as_deref()).map(Ask::Notes));
+}
+
+/// The serial number, short; a click copies all of it.
+fn serial(ui: &mut Ui, device: &DevicePanel<Info>) {
+    row_with(ui, "serial", HEAD_NAMES, |ui| match device.model().serial() {
+        Some(serial) => {
+            let short = short(serial);
+            let about = format!("The serial number, {serial}. A click copies it.");
+            // copying needs no dongle, so the button works while it is away
+            if ui.add(PanelButton::new(&short, &about).width(HEAD_ROOM)).clicked() {
+                ui.ctx().copy_text(serial.to_owned());
+            }
+        }
+        None => words(ui, ("serial", "The serial number."), None, device.known(BOARD_INFO)),
+    });
 }
 
 /// Which board it is.
 fn board(ui: &mut Ui, device: &DevicePanel<Info>) {
     let info = device.model();
-    match info.serial() {
-        Some(serial) => {
-            let short = short(serial);
-            let about = format!("The serial number, {serial}. A click copies it.");
-            // copying needs no dongle, so the button works while it is away
-            let copy = PanelButton::new(&short, &about).width(NAME_ROOM);
-            if row(ui, "serial", |ui| ui.add(copy)).clicked() {
-                ui.ctx().copy_text(serial.to_owned());
-            }
-        }
-        None => line(ui, ("serial", "The serial number."), None, part(device, BOARD)),
-    }
     let about = "The board and its revision. \"Assumed\": nothing on the board told the firmware.";
-    line(ui, ("board", about), info.board_words(), part(device, BOARD));
+    line(ui, ("board", about), info.board_words(), device.known(BOARD_INFO));
     let variant = info.variant_words().map(str::to_owned);
-    line(ui, ("variant", "Which USB hub is on the board."), variant, part(device, "device.variant"));
+    line(ui, ("variant", "Which USB hub is on the board."), variant, device.known("device.variant"));
 }
 
 /// The firmware that runs.
 fn firmware(ui: &mut Ui, device: &DevicePanel<Info>) {
     let info = device.model();
     Section::new(sign::CHIP, "Firmware").show(ui, |ui| {
-        line(ui, ("runs", "The version of the firmware that runs."), info.version(), part(device, FIRMWARE));
+        line(ui, ("runs", "The version of the firmware that runs."), info.version(), device.known(FIRMWARE));
         let about = "How the firmware was built: the profile, the commit and the day.";
-        line(ui, ("build", about), info.build(), part(device, FIRMWARE));
+        line(ui, ("build", about), info.build(), device.known(FIRMWARE));
     });
 }
 
@@ -145,7 +171,7 @@ fn firmware(ui: &mut Ui, device: &DevicePanel<Info>) {
 fn last_reset(ui: &mut Ui, device: &DevicePanel<Info>) {
     let info = device.model();
     Section::new(sign::RESET, "Last reset").show(ui, |ui| {
-        let state = match part(device, LAST_RESET) {
+        let state = match device.known(LAST_RESET) {
             State::Ready if info.has_failed() => State::warning("failure", "The dongle did not restart on purpose."),
             state => state,
         };
@@ -154,7 +180,7 @@ fn last_reset(ui: &mut Ui, device: &DevicePanel<Info>) {
         let starts = info.boots.map(|boots| i64::from(boots.get()));
         let about = "How often the dongle started since the count was last cleared.";
         let value = Value::new("boots", about, Number::count(starts, "")).digits_width(0.0);
-        row(ui, "boots", |ui| ui.add(value.state(part(device, "device.last_reset.boot_count"))));
+        row(ui, "boots", |ui| ui.add(value.state(device.known("device.last_reset.boot_count"))));
         if let Some(crash) = info.crash() {
             let about = "What the firmware saved of its last crash.";
             // greyed with the other values once the dongle is gone
@@ -170,23 +196,20 @@ fn counters(ui: &mut Ui, device: &DevicePanel<Info>) {
     Section::new(sign::LOG, "Counters").show(ui, |ui| {
         let number = Number::text(device.model().counters_room(), "words");
         let value = Value::new("in use", about, number).digits_width(0.0);
-        row(ui, "in use", |ui| ui.add(value.state(part(device, "device.counters.INFO"))));
+        row(ui, "in use", |ui| ui.add(value.state(device.known("device.counters.INFO"))));
     });
 }
 
 /// A line with a value in words; a dash while there is none.
-fn line(ui: &mut Ui, (name, about): (&str, &str), words: Option<String>, state: State) {
-    // the words start at the left end, unlike digits
-    let value = Value::new(name, about, Number::text(words, "")).digits_width(0.0);
-    row(ui, name, |ui| ui.add(value.state(state)));
+fn line(ui: &mut Ui, (name, about): (&str, &str), text: Option<String>, state: State) {
+    row(ui, name, |ui| words(ui, (name, about), text, state));
 }
 
-/// The state of what shows or writes `item`; an older firmware can lack it.
-fn part(device: &DevicePanel<Info>, item: &str) -> State {
-    match (device.state_of(item), device.missing(item)) {
-        (State::Ready, Some(why)) => State::not_now(why),
-        (state, _) => state,
-    }
+/// A value in words, without the name beside it.
+fn words(ui: &mut Ui, (name, about): (&str, &str), text: Option<String>, state: State) {
+    // the words start at the left end, unlike digits
+    let value = Value::new(name, about, Number::text(text, "")).digits_width(0.0);
+    ui.add(value.state(state));
 }
 
 /// Both ends of a long serial number: `0035002B…37363436`.

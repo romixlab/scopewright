@@ -91,14 +91,11 @@ impl<'a> Frame<'a> {
     /// The part of an extended message this frame carries.
     pub(crate) fn part(&self) -> Result<Part<'a>, PdTrouble> {
         let (head, rest) = self.rest.split_first_chunk::<HEADER_LEN>().ok_or(PdTrouble::WrongLength)?;
-        let head = u16::from_le_bytes(*head);
-        let size = Bytes::new(head & 0x1ff);
+        let Extended { size, chunked, part, asks } = Extended::read(u16::from_le_bytes(*head));
         if usize::from(size.get()) > PD_DATA_MAX {
             return Err(PdTrouble::TooLong);
         }
-        let chunked = head >> 15 == 1;
-        let part = if chunked { (head >> 11 & 0b1111) as u8 } else { 0 };
-        if chunked && head >> 10 & 1 == 1 {
+        if asks {
             return self.holds(0).then_some(Part::Asked { part }).ok_or(PdTrouble::WrongLength);
         }
         let left = usize::from(size.get()).checked_sub(usize::from(part) * PART_MAX).ok_or(PdTrouble::WrongLength)?;
@@ -113,6 +110,31 @@ impl<'a> Frame<'a> {
     /// The frame is as long as an extended message with `len` bytes of data is: filled up to whole objects.
     fn holds(&self, len: usize) -> bool {
         self.rest.len() == (HEADER_LEN + len).next_multiple_of(OBJECT_LEN)
+    }
+}
+
+/// The extended header, which follows the header of an extended message.
+struct Extended {
+    /// How long the whole message is.
+    size: Bytes<u16>,
+    /// It comes in parts.
+    chunked: bool,
+    /// Which part, from 0; 0 for a message in one piece.
+    part: u8,
+    /// It asks for that part.
+    asks: bool,
+}
+
+impl Extended {
+    /// Only a message in parts gives a meaning to the number of the part and to the bit that asks for it.
+    fn read(head: u16) -> Self {
+        let chunked = head >> 15 == 1;
+        Self {
+            size: Bytes::new(head & 0x1ff),
+            chunked,
+            part: if chunked { (head >> 11 & 0b1111) as u8 } else { 0 },
+            asks: chunked && head >> 10 & 1 == 1,
+        }
     }
 }
 

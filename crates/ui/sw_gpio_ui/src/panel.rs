@@ -30,7 +30,7 @@ impl DeviceView for BankView {
 
     fn draw(&mut self, ui: &mut Ui, device: &DevicePanel<Bank>) -> Vec<Ask> {
         let mut asks = Vec::new();
-        device.card("GPIO").show(ui, |ui| {
+        device.card(ui).show(ui, |ui| {
             pins(ui, device, &mut asks);
             signals(ui, device, &mut asks);
         });
