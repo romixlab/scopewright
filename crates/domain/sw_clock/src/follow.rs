@@ -52,6 +52,12 @@ impl ClockFollower {
         Self { clock, readings: VecDeque::from([first]), slow: 0 }
     }
 
+    /// The clock as last read.
+    #[must_use]
+    pub fn clock(&self) -> DeviceClock {
+        self.clock
+    }
+
     /// Takes a further `reading` of the device's clock, asked for at `sent` and answered at `answered`; gives the
     /// clock from now on. `None` when the reading tells nothing: it came too soon after the last or took too long.
     pub fn read(&mut self, reading: Nanos<u64>, sent: Tick, answered: Tick) -> Option<DeviceClock> {
