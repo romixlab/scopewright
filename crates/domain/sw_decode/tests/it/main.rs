@@ -6,7 +6,7 @@ use std::sync::Arc;
 use sw_capture::eventfull_store::EventsWriter;
 use sw_capture::eventfull_store::describe::track_def_id;
 use sw_capture::{Capture, Captures, DEVICE_DIMENSION, EventsTrack, RunId, SessionClock, Tick, TrackHints, TrackId};
-use sw_decode::{ANSWER_MAX, DecodeError, Host, Pass, Place, Recipe, Source, Stepped, find_inputs, items_held, sources_of};
+use sw_decode::{ANSWER_MAX, AppError, DecodeError, Host, Pass, Place, Recipe, Source, Stepped, find_inputs, items_held, sources_of};
 use sw_decode_api::{About, BadParams, Decoder, DecoderKind, Input, ItemType, NotAnItem, Output, Port, Span, no_params};
 use ww_si::units::Item;
 use ww_si::{Count, Nanos};
@@ -181,7 +181,7 @@ fn a_crash_of_the_decoder_ends_its_pass_alone() {
     let (captures, run, tracks) = written.close();
     let mut pass = Pass::begin(&captures, &recipe(), (run, &tracks), 2).expect("it begins");
     let crashed = pass.step(None);
-    assert!(matches!(crashed, Err(DecodeError::Crashed)), "{crashed:?}");
+    assert!(matches!(crashed, Err(DecodeError::App(AppError::Crashed))), "{crashed:?}");
     pass.finish().expect("its tracks close");
     assert!(Pass::begin(&captures, &recipe(), (run, &tracks), 3).is_ok(), "the store goes on");
 }

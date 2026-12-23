@@ -13,6 +13,8 @@ mod pass;
 mod running;
 mod tracks;
 
+#[cfg(not(target_arch = "wasm32"))]
+pub use apart::AppError;
 pub use pass::{DecodeError, Pass, Recipe, Stepped};
 #[cfg(not(target_arch = "wasm32"))]
 pub use running::WORKER_FILE;

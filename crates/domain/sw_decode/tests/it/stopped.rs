@@ -2,7 +2,7 @@
 
 use crate::{Written, push, recipe};
 use std::sync::Arc;
-use sw_decode::{ANSWER_MAX, DecodeError, DecoderKind, Host, Pass, Place, Recipe};
+use sw_decode::{ANSWER_MAX, AppError, DecodeError, DecoderKind, Host, Pass, Place, Recipe};
 use sw_decode_api::{About, BadParams, Decoder, Input, ItemType, NotAnItem, Output, Port, no_params};
 use sw_link::{EngineError, PUTS_MAX};
 use ww_si::units::Item;
@@ -65,7 +65,7 @@ fn a_decoder_that_hangs_is_left_behind_and_not_started_again() {
     let (error, bad) = failure("hangs", "hang");
     assert_eq!(error.to_string(), "the decoder hangs: no answer for 3s");
     let again = bad.check().expect_err("its thread still hangs");
-    assert!(matches!(again, DecodeError::HungBefore), "{again:?}");
+    assert!(matches!(again, DecodeError::App(AppError::HungBefore)), "{again:?}");
     let other = Recipe { host: bad.host, ..recipe() };
     assert!(other.check().is_ok(), "another decoder still runs");
 }
