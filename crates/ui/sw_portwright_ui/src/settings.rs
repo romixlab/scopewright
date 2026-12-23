@@ -55,10 +55,10 @@ enum Ask {
     Vio(Volt),
     /// What a press of the button does.
     Button(ButtonAction),
-    /// The speed and format of the plug's UART, or why what was typed is none.
-    Uart(Result<UartConfig, UartTextError>),
-    /// The plug's UART with its guard switched.
-    Guard(UartConfig),
+    /// The speed and format of the plug's UART, as typed.
+    Uart(String),
+    /// The guard of the plug's UART, on or off.
+    Guard(bool),
     /// What the meter is set to now, kept.
     Meter,
     /// The current the hardware cuts at.
@@ -90,8 +90,10 @@ impl DeviceView for SettingsView {
             Ask::PlugVbus(mode) => device.send(settings::PLUG_VBUS, |device| keep_plug_vbus(device, mode)),
             Ask::Vio(level) => device.send(settings::VIO, |device| keep_vio(device, level)),
             Ask::Button(action) => device.send(settings::BUTTON, |device| keep_button(device, action)),
-            Ask::Uart(typed) => device.send(settings::UART, |device| keep_uart(device, typed)),
-            Ask::Guard(config) => device.send(GUARD, |device| keep_uart(device, Ok(config))),
+            Ask::Uart(typed) => device.send(settings::UART, |device| keep_uart(device, move |config| settings::uart_from(&config, &typed))),
+            Ask::Guard(on) => {
+                device.send(GUARD, |device| keep_uart(device, move |config| Ok(UartConfig { prevent_back_feed: on, ..config })));
+            }
             Ask::Meter => device.send(METER, keep_meter),
             Ask::CutCurrent(current) => device.send(settings::CUT_CURRENT, |device| keep_cut_current(device, current)),
             Ask::ReverseMargin(margin) => {
@@ -109,7 +111,7 @@ impl DeviceView for SettingsView {
 
 async fn reset(device: Device) -> Result<String, Failed> {
     device.call::<_, ()>(DEFAULTS, &()).await?;
-    Ok("Every setting is back as it left the factory, the name too.".to_owned())
+    Ok("Every setting is back as it left the factory, the name and notes too.".to_owned())
 }
 
 async fn keep_plug_vbus(device: Device, mode: VbusMode) -> Result<String, Failed> {
@@ -131,8 +133,13 @@ async fn keep_button(device: Device, action: ButtonAction) -> Result<String, Fai
     Ok("The button does this from now on.".to_owned())
 }
 
-async fn keep_uart(device: Device, typed: Result<UartConfig, UartTextError>) -> Result<String, Failed> {
-    let config = typed.map_err(|error| Failed::new(error.to_string()))?;
+/// Keeps the plug's UART as `change` makes it. The speed and the guard are one setting, so the part not asked for is
+/// read from the dongle first: a script may have changed it since the panel last read it.
+async fn keep_uart<F>(device: Device, change: F) -> Result<String, Failed>
+where
+    F: FnOnce(UartConfig) -> Result<UartConfig, UartTextError>,
+{
+    let config = change(device.read(settings::UART).await?).map_err(|error| Failed::new(error.to_string()))?;
     device.set(settings::UART, &config).await?;
     let guard = if config.prevent_back_feed { "on" } else { "off" };
     Ok(format!("The plug's UART starts with {}, the guard {guard}.", settings::uart_text(&config)))
@@ -159,7 +166,7 @@ async fn keep_reverse_margin(device: Device, margin: Volt) -> Result<String, Fai
 
 /// What applies at the next start only: plug VBUS and VIO.
 fn at_power_on(ui: &mut Ui, device: &DevicePanel<Settings>, asks: &mut Vec<Ask>) {
-    let about = "Puts every setting back as it left the factory. The dongle's name goes too, the calibration stays.";
+    let about = "Puts every setting back as it left the factory. Its name and notes go too, the calibration stays.";
     let defaults = PanelButton::new("Defaults", about).state(device.state_of(DEFAULTS));
     let (defaults, ()) = Section::new(sign::POWER, "At power-on").fact("from the next start on").show_with(
         ui,
@@ -188,10 +195,10 @@ fn mode_note(mode: &VbusMode) -> (String, String) {
         VbusMode::ForceOff => ("the safe choice".to_owned(), "A device on the plug gets no power unasked.".to_owned()),
         VbusMode::ForceOn { max_voltage } => {
             let about = "Plug VBUS goes off when its voltage is above this.";
-            (format!("≤ {:.1} V", max_voltage.to_f64()), about.to_owned())
+            (format!("≤ {}", volts(Some(max_voltage.to_f64()))), about.to_owned())
         }
         VbusMode::Auto { max_voltage, max_current, max_power } => (
-            format!("≤ {:.1} V, {:.2} A", max_voltage.to_f64(), max_current.to_f64()),
+            format!("≤ {}, {}", volts(Some(max_voltage.to_f64())), amps(Some(max_current.to_f64()))),
             format!("Plug VBUS goes off above these, and above {:.1} W.", max_power.to_f64()),
         ),
         VbusMode::Unknown(_) => ("a newer mode".to_owned(), "This version of the app does not know it.".to_owned()),
@@ -273,10 +280,8 @@ fn uart(ui: &mut Ui, device: &DevicePanel<Settings>, asks: &mut Vec<Ask>) {
         let guard = WordSwitch::new("Back-feed guard", about, config.map(|config| config.prevent_back_feed));
         let guard = guard.words("back-feed guard", "no guard").width(130.0);
         let switched = guard.state(uart_state(device, GUARD)).show(ui).wanted;
-        // the two are one setting: the part not asked for is sent as it is
-        let Some(config) = config else { return };
-        asks.extend(typed.map(|typed| Ask::Uart(settings::uart_from(config, &typed))));
-        asks.extend(switched.map(|on| Ask::Guard(UartConfig { prevent_back_feed: on, ..config.clone() })));
+        asks.extend(typed.map(Ask::Uart));
+        asks.extend(switched.map(Ask::Guard));
     });
 }
 
