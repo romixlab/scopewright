@@ -9,7 +9,7 @@ use super::{PERSON, Side, State, SteppingClock, harness_stepped};
 use crate::session::TestSession;
 use egui::{Event, Key, Modifiers, PointerButton, pos2};
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable as _;
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use std::path::Path;
 use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
@@ -312,6 +312,15 @@ fn can_shows(h: &Harness<'_, State>) -> bool {
     h.query_all_by_label_contains(sw_demo::CAN_LABEL).next().is_some()
 }
 
+/// The words of every lane that says its result is stale.
+fn stale_lanes(h: &Harness<'_, State>) -> Vec<String> {
+    let text = |n: &egui_kittest::kittest::AccessKitNode<'_>| n.label().or_else(|| n.value()).unwrap_or_default();
+    let says = |n: &egui_kittest::kittest::AccessKitNode<'_>| text(n).to_lowercase().contains("stale");
+    h.query_all(egui_kittest::kittest::By::new().predicate(says))
+        .map(|n| text(&n.accesskit_node()))
+        .collect()
+}
+
 #[test]
 fn the_can_scene_draws_the_word_across_its_filter_lanes_then_in_a_heat_map() {
     let mut h = demo();
@@ -325,12 +334,14 @@ fn the_can_scene_draws_the_word_across_its_filter_lanes_then_in_a_heat_map() {
     h.get_by_label("Play").click();
     step_to(&mut h, Micros::new(49_000_000));
     pause(&mut h);
+    assert_eq!(stale_lanes(&h), Vec::<String>::new(), "every filter lane read all of the ended capture");
     h.snapshot_options("demo_can_filters", &sw_ui_testkit::snapshot_options());
     h.get_by_label("Play").click();
     step_to(&mut h, Micros::new(51_000_000));
     pause(&mut h);
     assert!(h.query_all_by_label_contains(TOP_FILTER).next().is_none(), "the filter lanes fold away");
     assert!(h.query_all_by_label_contains(sw_demo::HEAT_MAP_LABEL).next().is_some(), "into the heat map");
+    assert_eq!(stale_lanes(&h), Vec::<String>::new(), "so did the heat map");
     h.snapshot_options("demo_can_heat_map", &sw_ui_testkit::snapshot_options());
 }
 

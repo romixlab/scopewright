@@ -154,9 +154,13 @@ impl Can {
 /// Counts the frames of track `track` of run `run` in `store` per identifier and column of the word into the heat map.
 fn count(store: &Arc<Store>, (run, track): (RunId, TrackId), snapshots: Option<&'static Resolver>) -> Result<Counted, DemoError> {
     let settings = heat_map_settings();
-    let options = RunOptions { nonce: HEAT_MAP_NONCE, ..RunOptions::deterministic() };
+    let options = RunOptions {
+        nonce: HEAT_MAP_NONCE,
+        kept_back: true,
+        ..RunOptions::deterministic()
+    };
     let resolve = |version: &_| snapshots.and_then(|resolver| resolver.snapshot(version));
-    let mut heat_map = HeatMap::begin(store, (run, track), (&settings, options), (None, &resolve))?.kept_back();
+    let mut heat_map = HeatMap::begin(store, (run, track), (&settings, options), (None, &resolve))?;
     heat_map.step()?;
     let counted = (heat_map.run(), heat_map.track());
     heat_map.finish()?;

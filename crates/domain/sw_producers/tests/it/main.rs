@@ -3,7 +3,7 @@
 mod edge;
 
 use std::sync::Arc;
-use sw_capture::eventfull_store::{RunOptions, Store};
+use sw_capture::eventfull_store::{Catalogue, RunOptions, Store};
 use sw_capture::{Captures, EventsTrack, SessionClock, Tick, TrackHints};
 use sw_producers::rate::{Rate, RateSettings};
 use ww_self::signature::no_resolve;
@@ -61,11 +61,14 @@ fn a_result_kept_back_stays_off_the_timeline_until_it_is_shown() {
     }
     writer.seal().expect("sealed");
     let settings = RateSettings::every(Nanos::new(10_000_000), Nanos::new(10_000_000));
-    let options = RunOptions { nonce: 8, ..RunOptions::deterministic() };
-    let rate = Rate::begin(store, (capture.id(), track), (&settings, options), (None, &no_resolve)).expect("the rate");
-    let mut rate = rate.kept_back();
+    let options = RunOptions { nonce: 8, kept_back: true, ..RunOptions::deterministic() };
+    let mut rate = Rate::begin(store, (capture.id(), track), (&settings, options), (None, &no_resolve)).expect("the rate");
     rate.step().expect("a step");
     let (run, result) = (rate.run(), rate.track());
+    let mut lanes = Catalogue::new();
+    lanes.refresh(store, &[]).expect("the lanes");
+    assert!(lanes.tracks().get(track).is_some(), "the events being written have a lane");
+    assert!(lanes.tracks().get(result).is_none(), "the result being written has none");
     let (_, written) = rate.finish().expect("the rate closed");
     assert!(written > 0, "it holds the rate");
     assert!(store.layers(result).is_empty(), "and shows nowhere");
