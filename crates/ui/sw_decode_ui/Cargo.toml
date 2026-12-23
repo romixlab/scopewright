@@ -21,10 +21,26 @@ ve_device = { workspace = true }
 sw_panels = { workspace = true }
 sw_api = { workspace = true, features = ["local"] }
 sw_capture = { workspace = true }
+# the parameters a decoder starts with
 sw_decode = { workspace = true }
+# the panel's requests, run from its frames
+ve_basics = { workspace = true }
+ve_theme = { workspace = true }
+# how often the panel reads again, in its unit
+exact_units = { workspace = true }
+# bounded strings and lists of the commands' arguments
+ww_api = { workspace = true, features = ["std"] }
 
 [dev-dependencies]
+egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
+# the calls that record what a decoder reads
+futures-lite = { workspace = true }
+# the test's own decoder
+sw_decode_api = { workspace = true }
+portwright_api = { workspace = true, features = ["std"] }
 sw_panel_testkit = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std", "time", "counting"] }
 
 [lints]
 workspace = true
