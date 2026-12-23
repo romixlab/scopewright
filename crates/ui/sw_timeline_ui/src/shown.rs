@@ -8,7 +8,10 @@
 //! applied one is not sent. One asked for again is applied though it was heard before, as by a second click on a link
 //! while the timeline follows a recording ([Commands::shown_again]). A person who holds a button on the lanes wins: what
 //! is heard meanwhile is not applied, and their own place is sent when they let go.
+//!
+//! The lanes of what is shown or selected come on screen too ([lanes]).
 
+mod lanes;
 mod pointed;
 
 pub use pointed::{is_pointed, point_at};
@@ -35,6 +38,10 @@ pub(crate) struct Shown {
     session: Option<SessionId>,
     /// How often the view was asked for what it held already, as of the last read; `None` before the first.
     asked: Option<(u64, u64)>,
+    /// The tracks the view showed as of the last read; `None` before the first.
+    tracks: Option<Vec<TrackRef>>,
+    /// The lanes on their way on screen.
+    bring: Option<lanes::Bring>,
     feed: Option<Feed<ViewStateOwned, Failed, Changes>>,
     selection: Part<Selection, SelectionOwned>,
     window: Part<TimeRange, TimeRange>,
@@ -175,6 +182,7 @@ impl Shown {
         if holds {
             // the person takes over a move under way
             (self.selection.moves, self.window.moves) = (false, false);
+            self.bring = None;
         }
         let told = told(ctx, session);
         let captures = commands.captures();
@@ -185,6 +193,7 @@ impl Shown {
             let again = (asked.0 != before.0, asked.1 != before.1);
             applied = self.take(ctx, (&read, again, &told), (&mut drawn.view, captures.store(), holds));
         }
+        self.scroll(ctx, drawn);
         if !moving && !holds && !drawn.view.gliding() {
             self.send((api, &told), &drawn.view, captures.store());
         }
@@ -193,6 +202,16 @@ impl Shown {
         }
         let failed = failed.map(|why| format!("the view did not take what the timeline shows: {why}"));
         failed.or_else(|| applied.err().map(|why| format!("the timeline did not go where the view is: {why}")))
+    }
+
+    /// Goes on with the lanes on their way on screen.
+    fn scroll(&mut self, ctx: &egui::Context, drawn: &mut Drawn) {
+        let Some(bring) = &mut self.bring else { return };
+        if bring.step(drawn) {
+            ctx.request_repaint();
+        } else {
+            self.bring = None;
+        }
     }
 
     /// Moves `view`, over `store`, to what is new in `read` or was asked for `again`, the selection and the window, unless
@@ -213,6 +232,11 @@ impl Shown {
             let selects = self.selection.hear((&read.selection, again.0), (Some(&selected), &mut told.selection), holds);
             (selects, self.window.hear((&range, again.1), (stands.as_ref(), &mut told.window), holds))
         };
+        let tracks = self.tracks.replace(read.visible.tracks.to_vec());
+        if !holds {
+            let asked = asked_tracks(read, tracks.as_deref(), selects || again.0);
+            self.bring = lanes::Bring::new(&asked, store).or(self.bring.take());
+        }
         if selects {
             view.select(selection_of(&read.selection));
             ctx.request_repaint();
@@ -248,6 +272,25 @@ impl Shown {
             }
         }
     }
+}
+
+/// The tracks to bring on screen for `read`: those it shows that were not among the ones shown `before`, else those of its
+/// selection when that is `selected` anew. None for the first read, where the view stood already.
+fn asked_tracks(read: &ViewStateOwned, before: Option<&[TrackRef]>, selected: bool) -> Vec<TrackRef> {
+    let Some(before) = before else { return Vec::new() };
+    let shown = read.visible.tracks.iter().copied();
+    let new: Vec<TrackRef> = shown.filter(|track| !before.contains(track)).collect();
+    if !new.is_empty() || !selected {
+        return new;
+    }
+    let mut tracks = read.selection.tracks.to_vec();
+    for item in read.selection.items.iter() {
+        let track = TrackRef { run: item.run, track: item.track };
+        if !tracks.contains(&track) {
+            tracks.push(track);
+        }
+    }
+    tracks
 }
 
 /// Most values a timeline sent that are kept until they are read back.
