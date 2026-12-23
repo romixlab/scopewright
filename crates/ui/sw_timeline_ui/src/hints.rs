@@ -132,6 +132,7 @@ pub(crate) fn lanes_rect(theme: &Theme, rect: egui::Rect, (layout, frame): (&Lay
         scroll: 0.0,
         markers: !frame.markers.is_empty(),
         view: &by_view,
+        hidden: arrange::HiddenRoom::default(),
     })
     .lanes_area();
     egui::Rect::from_min_max(rect.min + egui::vec2(area.x0, area.y0), rect.min + egui::vec2(area.x1, area.y1))
