@@ -31,6 +31,8 @@ sw_items = { workspace = true, features = ["std"] }
 sw_script_api = { workspace = true, features = ["std"] }
 wire_weaver = { workspace = true, features = ["std"] }
 ww_api = { workspace = true, features = ["std"] }
+# the I2C transfers a decoder script reads
+ww_i2c = { workspace = true, features = ["std"] }
 ww_json = { workspace = true }
 # numbers with units, computed exactly
 ww_quantity = { workspace = true }
@@ -39,6 +41,9 @@ ww_si = { workspace = true, features = ["std", "time"] }
 # the received chunks a decoder script reads
 ww_uart = { workspace = true, features = ["std"] }
 
+# a file of the script library is written beside its place, then moved there
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+tempfile = { workspace = true }
 
 [lints]
 workspace = true

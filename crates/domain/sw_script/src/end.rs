@@ -9,13 +9,14 @@ use ww_api::prelude::MaxLen;
 /// What switches on, and what switches the same off.
 const PAIRS: [(&str, &str); 4] = [("enable", "disable"), ("on", "off"), ("start", "stop"), ("connect", "disconnect")];
 
-/// The command that takes back what `path` switched on, when `table` has one beside it.
+/// The command that takes back what `path` switched on, when `table` has one beside it that takes no arguments: it is
+/// called as it stands.
 #[must_use]
 pub fn off_for(path: &str, table: &Table) -> Option<String> {
     let (area, name) = path.rsplit_once('.')?;
     let (_, off) = PAIRS.iter().find(|(on, _)| name == *on)?;
     let off = format!("{area}.{off}");
-    table.command(&off).is_some().then_some(off)
+    table.command(&off).is_some_and(|command| command.params().is_empty()).then_some(off)
 }
 
 /// What a run switched on and not off again.

@@ -10,6 +10,7 @@ use crate::calls::connection;
 use crate::host::Clock;
 use crate::lock::locked;
 use crate::process::Process;
+use crate::scripts::Told;
 use crate::{Commands, Limits, Served, demo_dongle};
 use std::sync::Arc;
 use sw_actors::{Actors, Connection, Settings, Trust};
@@ -18,6 +19,7 @@ use sw_api_types::SessionTime;
 use sw_devices::DemoDevice;
 use sw_script::{Api, AtEnd, Limits as RunLimits, NewRun, RunOf, StartError, Started, Time, check};
 use sw_script_api::{ScriptRunId, ScriptRunSpec, ScriptTextOwned, ScriptUse, ScriptsError};
+use sw_session_api::ChangeKind;
 use wire_weaver::CallContext;
 use wire_weaver::by_path::{ByPath, PathAnswer, PathOp};
 use wire_weaver::call::{BoxFuture, CallError, Error};
@@ -199,10 +201,13 @@ pub(crate) async fn run(process: &Arc<Process>, cx: &CallContext, spec: ScriptRu
         limits: RunLimits::default(),
         // the dongle goes with the session: the list tells what the script would leave on at a real one
         at_end: AtEnd::ListLeftOn,
-        keep: Box::new(demo),
+        keep: Box::new((demo, Told::new(process, session))),
     };
     match process.scripts.runs.start(new) {
-        Ok(Started(run)) => Ok(run),
+        Ok(Started(run)) => {
+            process.session(cx).note(ChangeKind::Scripts);
+            Ok(run)
+        }
         Err(StartError::Full) => Err(CallError::Api(ScriptsError::Runs)),
         Err(error @ StartError::Thread(_)) => Err(Error::unavailable(error.to_string()).into()),
     }
@@ -296,7 +301,13 @@ mod tests {
             Ok(Vec::new())
         }
 
-        fn decoder(&self, _name: &str, _text: &str, _limits: &Limits) -> Result<DecoderKind, Fault> {
+        fn decoder(
+            &self,
+            _name: &str,
+            _text: &str,
+            _limits: &Limits,
+            _go: Arc<dyn Fn() -> Go + Send + Sync>,
+        ) -> Result<DecoderKind, Fault> {
             Err(Fault {
                 kind: FaultKind::Script,
                 at: None,

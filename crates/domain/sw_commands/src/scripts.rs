@@ -33,6 +33,7 @@ use sw_script_api::{
     TextChangeOwned,
 };
 use texts::{List, Texts, Write};
+use sw_session_api::ChangeKind;
 use sw_settings::{ConfirmScript, ScriptEnd, ScriptsSettings};
 use wire_weaver::CallContext;
 use wire_weaver::call::{BoxFuture, CallError, Error, ItemStream};
@@ -59,7 +60,7 @@ type Reply<T> = Result<T, CallError<ScriptsError>>;
 pub(crate) struct Scripting {
     language: Mutex<Option<(Arc<dyn Language>, ScriptsSettings)>>,
     texts: Mutex<Texts>,
-    runs: Runs,
+    pub(crate) runs: Runs,
 }
 
 impl Scripting {
@@ -93,6 +94,30 @@ struct ScriptConnection(Commands);
 impl Drop for ScriptConnection {
     fn drop(&mut self) {
         self.0.process.actors.leave(self.0.caller);
+    }
+}
+
+/// Tells the session that a run started, and that it ended when this drops.
+pub(crate) struct Told {
+    process: Arc<Process>,
+    session: SessionId,
+}
+
+impl Told {
+    pub(crate) fn new(process: &Arc<Process>, session: SessionId) -> Self {
+        Self { process: process.clone(), session }
+    }
+
+    fn note(&self) {
+        if let Some(session) = self.process.with_sessions(|sessions| sessions.get(self.session).cloned()) {
+            session.note(ChangeKind::Scripts);
+        }
+    }
+}
+
+impl Drop for Told {
+    fn drop(&mut self) {
+        self.note();
     }
 }
 
@@ -362,10 +387,14 @@ impl sw_script_api::Scripts for ScriptsArea<'_> {
                 ScriptEnd::PutBack => AtEnd::PutBack,
                 ScriptEnd::Nothing => AtEnd::Nothing,
             },
-            keep: Box::new(held),
+            // dropped in this order: the end is told once the run's connection left
+            keep: Box::new((held, Told::new(self.process, self.session(cx)))),
         };
         match self.process.scripts.runs.start(new) {
-            Ok(Started(run)) => Ok(run),
+            Ok(Started(run)) => {
+                self.process.session(cx).note(ChangeKind::Scripts);
+                Ok(run)
+            }
             Err(StartError::Full) => Err(CallError::Api(ScriptsError::Runs)),
             Err(error @ StartError::Thread(_)) => Err(Error::unavailable(error.to_string()).into()),
         }

@@ -36,6 +36,7 @@ mod quitting;
 pub(crate) mod recover;
 mod replaced;
 mod reveal;
+mod script_cli;
 mod settings;
 mod settled;
 #[cfg(windows)]

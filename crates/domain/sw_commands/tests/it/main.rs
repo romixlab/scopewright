@@ -45,6 +45,8 @@ mod record;
 mod recover;
 mod rename;
 mod saving;
+mod script_decoders;
+mod scripts;
 mod session;
 mod sessions;
 mod similar;

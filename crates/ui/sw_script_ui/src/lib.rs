@@ -3,10 +3,14 @@
 //! [ScriptView] is what a script tile shows. It holds what it was told and asks through [ScriptAsk]; the tile turns
 //! each ask into a command of the `scripts` area. The view starts nothing by itself.
 
+mod ask;
+mod editor;
+mod model;
+mod output;
+mod tile;
 mod view;
+mod widget;
+mod words;
 
-pub use view::{ScriptAsk, ScriptView};
-
-// TODO(SCR-1): the tile itself, a widget of sw_panels
-use sw_panels as _;
-use {egui as _, sw_api as _, sw_api_types as _, sw_script as _};
+pub use view::{Changed, Fault, ScriptAsk, ScriptView};
+pub use widget::{SCRIPT, SCRIPT_INFO, ScriptWidget};

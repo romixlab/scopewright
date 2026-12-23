@@ -111,11 +111,14 @@ logweaver_tracing = { workspace = true }
 sw_paths = { workspace = true }
 tracing = { workspace = true }
 # the session runtime: workers that serve the window's calls, the blocking pool for disk work (PLAT-53)
-tokio = { workspace = true, features = ["rt-multi-thread", "time"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "signal", "time"] }
 # the panels' promises on the session runtime
 im_promise = { workspace = true, features = ["tokio"] }
 # how long an agent's program may take to end with the app (AI-25)
 ve_pty = { workspace = true }
+# `scopewright script`: a script checked and tried on the demo without a window (SCR-1)
+sw_script_api = { workspace = true, features = ["local"] }
+futures-lite = { workspace = true }
 # the machine's RAM, which the setting session.memory_max takes its share of (PLAT-8)
 ve_os = { workspace = true }
 tracing-subscriber = { workspace = true }

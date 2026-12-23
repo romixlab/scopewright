@@ -612,6 +612,9 @@ pub enum ChangeKind {
     /// A session of the process opened, closed, or was saved under another name (PLAT-8): read `session.list`
     /// again.
     Sessions,
+    /// A script was made, changed or removed, or a run of one started or ended (SCR-1): read `scripts.list` and
+    /// `scripts.runs` again.
+    Scripts,
 }
 
 /// What a user item says.

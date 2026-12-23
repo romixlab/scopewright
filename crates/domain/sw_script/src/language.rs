@@ -37,12 +37,18 @@ pub trait Language: Send + Sync {
         go: Arc<dyn Fn() -> crate::Go + Send + Sync>,
     ) -> Result<Vec<MadeTrack>, Fault>;
 
-    /// The decoder `text` as a kind called `name`.
+    /// The decoder `text` as a kind called `name`, whose decoders run while `go` says to go on.
     ///
     /// # Errors
     ///
     /// When the text is no decoder.
-    fn decoder(&self, name: &str, text: &str, limits: &Limits) -> Result<DecoderKind, Fault>;
+    fn decoder(
+        &self,
+        name: &str,
+        text: &str,
+        limits: &Limits,
+        go: Arc<dyn Fn() -> crate::Go + Send + Sync>,
+    ) -> Result<DecoderKind, Fault>;
 }
 
 /// One thing a check noted.

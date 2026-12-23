@@ -7,6 +7,8 @@ mod decoders;
 mod gate;
 mod limits;
 mod programs;
+mod table;
+mod values;
 
 use std::sync::Arc;
 use sw_script::{FakeHost, Fault, Host, Language, Limits};

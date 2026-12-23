@@ -10,7 +10,9 @@ mod apart;
 mod inputs;
 mod outputs;
 mod pass;
+mod rate;
 mod running;
+mod scripted;
 mod tracks;
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -19,6 +21,8 @@ pub use pass::{DecodeError, Pass, Recipe, Stepped};
 #[cfg(not(target_arch = "wasm32"))]
 pub use running::WORKER_FILE;
 pub use running::{Host, Place};
+pub use rate::{Arrived, Counts, Rate, arrived};
+pub use scripted::{Halt, Why, as_script, script_id, script_of};
 pub use sw_decode_api::{BadParams, DecoderKind, ItemType, MakeDecoder, Params, Port};
 pub use sw_link::{ANSWER_MAX, EngineError};
 pub use tracks::{DECODER_DIMENSION, OUTPUT_DIMENSION, Source, find_inputs, items_held, sources_of};

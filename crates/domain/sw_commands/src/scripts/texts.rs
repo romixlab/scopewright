@@ -22,6 +22,7 @@ use sw_script::store::{Put, Stamp, Store, Stored};
 use sw_script_api::{ScriptId, ScriptInfoOwned, ScriptTextOwned, ScriptUse, ScriptsError};
 use sw_session::scripts::{LeftOut, StoredScript};
 use sw_session::{Editor, ItemError, TakeBackError, Tapes};
+use sw_session_api::ChangeKind;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 
@@ -148,12 +149,12 @@ pub(crate) fn project_changed(process: &Process, session: &Arc<Session>, actor: 
     follow(process, session);
     let changed = locked(&process.scripts.texts).store(session.id).take_changed();
     tell(process, session, actor, changed);
+    session.note(ChangeKind::Scripts);
 }
 
 /// Tells the analyses and decoders of `scripts` that their text changed, went, or may run now.
 pub(super) fn tell(process: &Process, session: &Arc<Session>, actor: ActorId, scripts: impl IntoIterator<Item = ScriptId>) {
     for script in scripts {
-        sw_jobs::scripted::text_changed(session, actor, script);
         process.decoders.text_changed(session, script);
     }
 }

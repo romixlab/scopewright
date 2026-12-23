@@ -33,9 +33,6 @@ const TITLE: &str = "Script";
 /// How soon a read that failed is made again.
 const AGAIN: Millis<u32> = Millis::new(3_000);
 
-/// How often the scripts are read: the session's change feed tells nothing of them.
-const EVERY: Duration = Duration::from_secs(2);
-
 /// How old the table of commands gets before it is read again: a device plugged in brings its own commands.
 const TABLE_AGE_MAX: Millis<u64> = Millis::new(10_000);
 
@@ -151,7 +148,7 @@ struct Tile {
 
 impl Tile {
     fn new(api: Api, commands: Commands) -> Self {
-        let shows = |kind: &ChangeKind| matches!(kind, ChangeKind::Entry(_) | ChangeKind::Actors | ChangeKind::Devices | ChangeKind::Roles);
+        let shows = |kind: &ChangeKind| matches!(kind, ChangeKind::Scripts | ChangeKind::Actors | ChangeKind::Devices | ChangeKind::Roles);
         Self {
             calls: sw_panels::following(api.clone(), shows),
             api,
@@ -204,7 +201,6 @@ impl Tile {
             match done {
                 Ok(Done::Read(read)) => {
                     self.unread = None;
-                    self.calls.read_within(ctx, EVERY);
                     self.take(*read, kept, now);
                 }
                 Ok(Done::Made(made)) => {

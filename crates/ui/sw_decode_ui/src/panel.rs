@@ -16,6 +16,9 @@ use ve_widget::{FrameSpec, Widget, WidgetInfo};
 /// How soon a read that failed is made again.
 const AGAIN: Millis<u32> = Millis::new(3_000);
 
+/// How soon the rates of attached decoders are read again.
+const RATE_AGAIN: Duration = Duration::from_secs(1);
+
 /// The menu's entry of the Decoders panel.
 pub const DECODERS_INFO: WidgetInfo = WidgetInfo {
     base_title: "Decoders",
@@ -64,7 +67,7 @@ struct Decoders {
 
 impl Decoders {
     fn new(api: Api) -> Self {
-        let shows = |kind: &ChangeKind| matches!(kind, ChangeKind::Sources | ChangeKind::Jobs | ChangeKind::Devices | ChangeKind::Roles);
+        let shows = |kind: &ChangeKind| matches!(kind, ChangeKind::Sources | ChangeKind::Jobs | ChangeKind::Devices | ChangeKind::Roles | ChangeKind::Scripts);
         let calls = sw_panels::following(api.clone(), shows);
         Self { api, calls, status: Status::default(), chosen: Chosen::new() }
     }
@@ -76,6 +79,10 @@ impl Decoders {
         for done in self.calls.poll(&ctx, || sw_panels::run(api, Spec::read("decoders.panel"), model::read)) {
             match done {
                 Ok(Done::Read(shown)) => {
+                    // a rate changes with time alone
+                    if shown.attached.iter().any(|one| one.rate.is_some()) {
+                        self.calls.read_within(&ctx, RATE_AGAIN);
+                    }
                     self.status.shown = Some(shown);
                     self.status.unread = None;
                 }
