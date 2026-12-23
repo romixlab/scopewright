@@ -6,11 +6,11 @@ use crate::read;
 use crate::state::Session;
 use sw_actors::clipped;
 use sw_agent::{Preset, TellError, TileId};
-use sw_api_types::{SessionTime, TargetOwned, TimeRange, TrackId, TrackRef};
+use sw_api_types::{SessionId, SessionTime, TargetOwned, TimeRange, TrackId, TrackRef};
 use sw_capture::eventfull_store::Store;
 use sw_capture_api::{Measure, TrackInfoOwned, TrackKind};
 use sw_items::i2c::I2C_LABEL;
-use sw_view_api::{MARKER_NAME_MAX, ViewError};
+use sw_view_api::{LinkId, MARKER_NAME_MAX, ViewError};
 use ww_api::prelude::MaxLen;
 use ww_si::units::Item;
 use ww_si::{Count, Nanos};
@@ -76,10 +76,14 @@ impl core::error::Error for HandOverError {}
 impl Commands {
     /// The agents a hand-over from the focused session can go to, each with its name. A shell is none.
     pub fn agents_here(&self) -> Vec<(TileId, String)> {
-        let here = self.focused();
+        self.agents_in(self.focused())
+    }
+
+    /// The agents that work in the project of `session`, each with its name. A shell is none.
+    pub fn agents_in(&self, session: SessionId) -> Vec<(TileId, String)> {
         let seats = self.agents().seats().into_iter();
         seats
-            .filter(|seat| seat.session == here && seat.preset != Preset::Shell)
+            .filter(|seat| seat.session == session && seat.preset != Preset::Shell)
             .map(|seat| (seat.tile, seat.name))
             .collect()
     }
@@ -99,7 +103,8 @@ impl Commands {
             (_, Some(range)) => TargetOwned::Range(range),
             (_, None) => return None,
         };
-        let name = names(&read, tracks.len());
+        let called: Vec<&str> = read.iter().map(|lane| lane.name.as_str()).collect();
+        let name = names(&called, tracks.len());
         let when = span.map_or_else(|| "whole lane".to_owned(), span_text);
         let count = if tracks.len() > COUNTED_MAX { None } else { count_text(&read) };
         let parts = [Some(name.clone()), Some(when), count];
@@ -114,19 +119,24 @@ impl Commands {
     /// [HandOverError] when the session has no room for a link, the agent ended or reads nothing, or `tile` holds a
     /// shell or an agent of another project.
     pub fn hand_over(&self, tile: TileId, what: HandOver) -> Result<(), HandOverError> {
-        let here = self.focused();
+        self.hand_to(self.focused(), tile, what).map(drop)
+    }
+
+    /// Puts `what` of the project of `session` with a link to it on the prompt of the agent in `tile`; the link's number.
+    pub(crate) fn hand_to(&self, session: SessionId, tile: TileId, what: HandOver) -> Result<LinkId, HandOverError> {
         let seat = self.agents().seats().into_iter().find(|seat| seat.tile == tile);
         let seat = seat.ok_or(HandOverError::Tell(TellError::Ended))?;
         if seat.preset == Preset::Shell {
             return Err(HandOverError::Shell);
         }
-        if seat.session != here {
+        if seat.session != session {
             return Err(HandOverError::Elsewhere);
         }
         let name = MaxLen::new(link_name(&what.name)).expect("clipped to MARKER_NAME_MAX");
-        let link = links::made(&self.process, here, (what.target, name)).map_err(HandOverError::Link)?;
-        let line = sw_agent::line_of(&link, &what.what);
-        self.agents().tell(tile, &line).map_err(HandOverError::Tell)
+        let link = links::made(&self.process, session, (what.target, name)).map_err(HandOverError::Link)?;
+        let line = sw_agent::line_of(&links::text(link), &what.what);
+        self.agents().tell(tile, &line).map_err(HandOverError::Tell)?;
+        Ok(link)
     }
 }
 
@@ -203,8 +213,8 @@ fn noun(info: &TrackInfoOwned) -> Noun {
 }
 
 /// The names of `lanes`, the first [NAMED_MAX] of `all`, and how many others there are.
-fn names(lanes: &[Lane], all: usize) -> String {
-    let named: Vec<String> = lanes.iter().take(NAMED_MAX).map(|lane| clipped(&lane.name, LANE_NAME_MAX)).collect();
+pub(crate) fn names(lanes: &[&str], all: usize) -> String {
+    let named: Vec<String> = lanes.iter().take(NAMED_MAX).map(|lane| clipped(lane, LANE_NAME_MAX)).collect();
     let others = all.saturating_sub(named.len());
     let named = named.join(", ");
     match others {
@@ -229,7 +239,7 @@ fn count_text(lanes: &[Lane]) -> Option<String> {
 
 /// `span` with both ends in one unit, that of the later time from zero, as fine as its length needs:
 /// "12.4 to 13.1 ms".
-fn span_text(span: TimeRange) -> String {
+pub(crate) fn span_text(span: TimeRange) -> String {
     let (start, end) = (span.start.raw(), span.end.raw());
     let (decimals, unit) = match start.unsigned_abs().max(end.unsigned_abs()) {
         0..1_000 => (0, "ns"),
@@ -301,7 +311,7 @@ mod tests {
 
     #[test]
     fn three_lanes_are_named_and_the_others_counted() {
-        let lanes = ["I2C1", "VBUS", "UART", "CC1", "CC2"].map(|name| lane(name, None, ITEMS));
+        let lanes = ["I2C1", "VBUS", "UART", "CC1", "CC2"];
         assert_eq!(names(lanes.get(..1).expect("five lanes"), 1), "I2C1");
         assert_eq!(names(lanes.get(..4).expect("five lanes"), 4), "I2C1, VBUS, UART and 1 other lane");
         assert_eq!(names(&lanes, 90), "I2C1, VBUS, UART and 87 other lanes");

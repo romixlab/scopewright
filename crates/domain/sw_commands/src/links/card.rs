@@ -5,7 +5,7 @@
 //! that is still written moves by itself, and one not found may be a file that could not be read: both are looked up
 //! again each second.
 
-use super::{Links, Look, Spot, linked};
+use super::{Links, Look, Spot, linked, target_of};
 use crate::Commands;
 use crate::lock::locked;
 use crate::process::Process;
@@ -20,7 +20,7 @@ use ww_si::Nanos;
 const FLEETING_MAX: Nanos<i64> = Nanos::new(1_000_000_000);
 
 /// What the chip of a link shows.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct LinkCard {
     /// Its name and target. The target counts as there until the first look says it is gone.
     pub link: LinkInfoOwned,
@@ -178,10 +178,14 @@ impl Commands {
     /// What the chip of link `link` of `session` shows, as far as it is known: it never waits for a file, so a window may
     /// ask each frame. `None` for a number not given.
     pub fn link_card(&self, session: SessionId, link: LinkId) -> Option<LinkCard> {
-        let is_source = matches!(locked(&self.process.links).get(session, link)?.target, TargetOwned::Source(_));
-        if is_source {
-            // the devices are known without a file, and no project tells when one goes
-            return linked(&self.process, session, link).map(|link| LinkCard { link, place: None, is_looking: false });
+        let target = target_of(&self.process, session, link)?;
+        if let TargetOwned::Source(_) | TargetOwned::Lasso(_) = target {
+            // the devices and the lassos are known without a file, and no project tells when one goes
+            let place = match target {
+                TargetOwned::Lasso(lasso) => locked(&self.process.lassos).spot(lasso).map(|spot| (spot.range, Vec::new())),
+                _ => None,
+            };
+            return linked(&self.process, session, link).map(|link| LinkCard { link, place, is_looking: false });
         }
         self.look_at((session, link));
         let links = locked(&self.process.links);
@@ -191,6 +195,7 @@ impl Commands {
             name: known.name.clone(),
             target: known.target.clone(),
             is_gone: answer.is_some_and(|answer| answer.is_gone),
+            lasso: None,
         };
         Some(LinkCard {
             link,

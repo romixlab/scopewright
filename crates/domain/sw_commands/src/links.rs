@@ -103,7 +103,7 @@ pub(crate) fn link(
     if name.trim().is_empty() {
         return Err(invalid(1, "a link's name is not blank"));
     }
-    made(process, process.session(cx).id, (target, name)).map_err(CallError::Api)
+    made(process, process.session(cx).id, (target, name)).map(text).map_err(CallError::Api)
 }
 
 /// Why `target` names nothing in any project; `None` for one that may.
@@ -113,22 +113,32 @@ fn malformed(target: &TargetOwned) -> Option<&'static str> {
             Some("the range ends before it starts")
         }
         TargetOwned::Items { count, .. } if count.get() == 0 => Some("no item is named"),
+        TargetOwned::Lasso(_) => Some("the person draws a lasso, no caller makes one"),
         TargetOwned::Unknown(_) => Some("a kind of target this version does not know"),
         _ => None,
     }
 }
 
-/// Makes a link of `session` to the target with its name; its text.
+/// The text of a link: `sw:12`.
+pub(crate) fn text(link: LinkId) -> MaxLen<String, LINK_TEXT_MAX> {
+    MaxLen::new(format!("{LINK_PREFIX}{}", link.0)).expect("a prefix and at most ten digits")
+}
+
+/// Makes a link of `session` to the target with its name.
 pub(crate) fn made(
     process: &Process,
     session: SessionId,
     (target, name): (TargetOwned, MaxLen<String, MARKER_NAME_MAX>),
-) -> Result<MaxLen<String, LINK_TEXT_MAX>, ViewError> {
+) -> Result<LinkId, ViewError> {
     let look = Look::of(process, session).ok_or(ViewError::Lookup { lookup: LookupError::NoSession })?;
     look.find(&target).map_err(|lookup| ViewError::Lookup { lookup })?;
     let number = locked(&process.links).number(session, Link { name, target, looked: card::Looked::default() });
-    let number = number.ok_or(ViewError::Limit { limit: LimitError::TooMany { max: LINKS_MAX } })?;
-    Ok(MaxLen::new(format!("{LINK_PREFIX}{}", number.0)).expect("a prefix and at most ten digits"))
+    number.ok_or(ViewError::Limit { limit: LimitError::TooMany { max: LINKS_MAX } })
+}
+
+/// What link `link` of `session` leads to; `None` for a number not given.
+pub(crate) fn target_of(process: &Process, session: SessionId, link: LinkId) -> Option<TargetOwned> {
+    locked(&process.links).get(session, link).map(|link| link.target.clone())
 }
 
 /// Where link `link` of `session` leads; `None` for a number not given.
@@ -139,7 +149,7 @@ pub(crate) fn linked(process: &Process, session: SessionId, link: LinkId) -> Opt
         (known.name.clone(), known.target.clone())
     };
     let is_gone = Look::of(process, session).is_none_or(|look| look.find(&target).is_err());
-    Some(LinkInfoOwned { name, target, is_gone })
+    Some(LinkInfoOwned { name, target, is_gone, lasso: None })
 }
 
 /// Selects and shows, as `by`, the target of `link`; for a source, opens its device's view or brings the open one to the
@@ -147,7 +157,6 @@ pub(crate) fn linked(process: &Process, session: SessionId, link: LinkId) -> Opt
 pub(crate) fn show(process: &Process, cx: &CallContext, by: Mover, link: LinkId) -> Result<(), CallError<ViewError>> {
     let session = process.session(cx);
     let target = linked(process, session.id, link).ok_or(CallError::Api(UNKNOWN))?.target;
-    let lookup = |lookup| CallError::Api(ViewError::Lookup { lookup });
     let look = Look::new(process, Arc::clone(&session));
     if let TargetOwned::Source(source) = target {
         look.source(&source).map_err(lookup)?;
@@ -156,7 +165,22 @@ pub(crate) fn show(process: &Process, cx: &CallContext, by: Mover, link: LinkId)
         session.change_view(may).map_err(CallError::Api)?;
         return open_device(process, cx, source.role);
     }
-    let spot = look.spot(&target).map_err(lookup)?;
+    show_place(process, &session, by, (&look, &target))
+}
+
+/// The error of a target that is not found.
+fn lookup(lookup: LookupError) -> CallError<ViewError> {
+    CallError::Api(ViewError::Lookup { lookup })
+}
+
+/// Selects and shows, as `by`, the place of `target` on the timeline.
+fn show_place(process: &Process, session: &Session, by: Mover, (look, target): (&Look, &TargetOwned)) -> Result<(), CallError<ViewError>> {
+    look.find(target).map_err(lookup)?;
+    if matches!(target, TargetOwned::Lasso(_)) && look.spot(target).is_err() {
+        // drawn over no timeline: there is no time to show
+        return Ok(());
+    }
+    let spot = look.spot(target).map_err(lookup)?;
     let same = session.change_view(|view| -> Result<(bool, bool), ViewError> {
         let before = view.get().clone();
         let shown = &before.visible;
@@ -165,7 +189,7 @@ pub(crate) fn show(process: &Process, cx: &CallContext, by: Mover, link: LinkId)
         let now = view.get();
         Ok((now.selection == before.selection, now.visible.range == shown.range))
     });
-    asked_again(process, &session, same.map_err(CallError::Api)?);
+    asked_again(process, session, same.map_err(CallError::Api)?);
     session.publish_presence();
     Ok(())
 }
@@ -257,11 +281,11 @@ fn span(start: i64, end: i64) -> TimeRange {
 
 /// Where a target is.
 #[derive(Debug, Clone, PartialEq)]
-struct Spot {
+pub(crate) struct Spot {
     /// When, in the time of the session that links to it.
-    range: TimeRange,
+    pub(crate) range: TimeRange,
     /// The tracks it is on, none for a time.
-    tracks: Vec<TrackRef>,
+    pub(crate) tracks: Vec<TrackRef>,
     /// The items it is, at most [SELECTION_MAX]; none for one that is a stretch of time or whole tracks.
     items: Vec<ItemRef>,
     /// It is its tracks from start to end, no time of them.
@@ -269,8 +293,13 @@ struct Spot {
 }
 
 impl Spot {
-    fn at(range: TimeRange) -> Self {
-        Self { range, tracks: Vec::new(), items: Vec::new(), is_whole: false }
+    pub(crate) fn at(range: TimeRange) -> Self {
+        Self::on(range, Vec::new())
+    }
+
+    /// `range` on `tracks`.
+    pub(crate) fn on(range: TimeRange, tracks: Vec<TrackRef>) -> Self {
+        Self { range, tracks, items: Vec::new(), is_whole: false }
     }
 
     /// The selection that is the target: its items, else its time on its tracks.
@@ -310,6 +339,10 @@ impl<'a> Look<'a> {
             TargetOwned::Track(track) | TargetOwned::Stretch { track, .. } => self.track(*track),
             TargetOwned::Entry(entry) => self.entry(*entry).map(drop),
             TargetOwned::Source(source) => self.source(source),
+            TargetOwned::Lasso(lasso) => {
+                let is_kept = locked(&self.process.lassos).has(self.session.id, *lasso);
+                is_kept.then_some(()).ok_or(LookupError::UnknownItem)
+            }
             others => self.spot(others).map(drop),
         }
     }
@@ -325,6 +358,7 @@ impl<'a> Look<'a> {
             TargetOwned::Items { first, count } => self.items(*first, *count),
             TargetOwned::Entry(entry) => self.entry_spot(*entry),
             TargetOwned::Source(_) => Err(LookupError::UnknownSource),
+            TargetOwned::Lasso(lasso) => locked(&self.process.lassos).spot(*lasso).ok_or(LookupError::UnknownItem),
             TargetOwned::Unknown(_) => Err(LookupError::UnknownItem),
         }
     }

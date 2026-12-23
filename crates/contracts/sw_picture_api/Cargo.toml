@@ -1,0 +1,33 @@
+[package]
+name = "sw_picture_api"
+description = "Picture commands: the tiles on screen, and pictures of a lane, a tile, a window and the area of a lasso, each told in text"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+# Wire version of the types (wire_weaver docs/evolution/versions.md): w0, the design line, until the command API
+# crosses a process boundary in a release (AI-6)
+[package.metadata.wire_weaver]
+wire = "w0.0"
+
+[features]
+default = ["std"]
+# std in the dependencies and the owned forms of the types; off, the types need only core and alloc
+std = ["ww_api/std", "ww_si/std", "sw_api_types/std", "sw_view_api/std"]
+# The area as a local trait, `Pictures`, that sw_commands implements (AI-1)
+local = ["std", "dep:wire_weaver"]
+
+[dependencies]
+wire_weaver = { workspace = true, features = ["std"], optional = true }
+sw_api_types = { workspace = true }
+sw_view_api = { workspace = true }
+ww_api = { workspace = true }
+# the length of a picture file and how far it is scaled
+ww_si = { workspace = true, features = ["dimensionless", "information"] }
+
+[lints]
+workspace = true

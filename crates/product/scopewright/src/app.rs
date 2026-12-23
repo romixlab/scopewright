@@ -7,10 +7,14 @@
 #[cfg(not(target_arch = "wasm32"))]
 mod agents;
 mod closed;
+mod lassoed;
 mod opened;
+mod photographed;
 mod placing;
 mod quit;
 mod start;
+#[cfg(not(target_arch = "wasm32"))]
+mod updated;
 
 use eframe::egui;
 use eframe::egui_wgpu::RenderState;
@@ -26,6 +30,7 @@ use ve_theme::topbar::Logo;
 use crate::arrange::Arrangements;
 use crate::names::DISPLAY_NAME;
 use crate::pages::{self, Page, SOURCES_TOOL};
+use crate::pictures::Pictures;
 use crate::project_window::{First, Placed, ProjectWindow};
 use crate::session::Session;
 use crate::settings::Layered;
@@ -63,6 +68,7 @@ pub fn options(build: BuildInfo) -> ShellOptions {
             "A protocol analyzer and device bench for WireWeaver devices: buses, signals, power and packets on one \
              timeline.",
         )
+        .over_windows(crate::lasso::over_tiles)
         .actions(pages::actions())
         .actions(crate::edit::actions())
         .actions(sw_session_ui::actions())
@@ -95,6 +101,10 @@ pub struct App {
     windows: Vec<ProjectWindow>,
     /// Transient: the arrangements a layout or a project saves and restores.
     arrangements: Arrangements,
+    /// Transient: the pictures agents ask for (AI-33).
+    pictures: Pictures,
+    /// Transient: the lasso no agent got yet (AI-34).
+    lassoed: Option<lassoed::Lassoed>,
     /// Transient: the projects opened anew and the layouts they kept, until they are laid out.
     opened: Vec<(SessionId, serde_json::Value)>,
     /// The shell's options, for a project window's shell.
@@ -208,16 +218,7 @@ impl App {
         // Every widget takes the session's commands and the render state from the shared context.
         let cx = sw_panels::context(session.commands().clone(), calls.clone(), (cc.egui_ctx.clone(), cc.wgpu_render_state.clone()));
         let shell = Shell::new(cc, cx, options());
-        if let Some(moved) = guard.as_ref().and_then(|g| g.recovered.as_ref()) {
-            shell.messages().push(Message::new(
-                Tone::Warn,
-                format!(
-                    "The last start failed before the window appeared: the saved state moved to {} and the app \
-                     started with defaults",
-                    moved.display()
-                ),
-            ));
-        }
+        start::tell_recovered(&shell, guard.as_ref());
         let bursts_given = layered.settings().bursts.clone();
         let session_given = (layered.settings().session, machine_ram());
         let commands = session.commands().clone();
@@ -229,6 +230,9 @@ impl App {
         let picker: Option<Arc<dyn Picker>> = None;
         let (arrangements, arranger) = Arrangements::new(&cc.egui_ctx);
         commands.use_arranger(arranger);
+        let (pictures, photographer) = Pictures::new(&cc.egui_ctx);
+        commands.use_photographer(photographer);
+        crate::lasso::use_commands(&cc.egui_ctx, commands.clone());
         let tabs = ProjectTabs::new(commands.caller().promises(calls.clone()));
         let dialogs = Dialogs {
             picker,
@@ -249,6 +253,8 @@ impl App {
             main,
             windows: Vec::new(),
             arrangements,
+            pictures,
+            lassoed: None,
             opened: Vec::new(),
             options,
             render_state: cc.wgpu_render_state.clone(),
@@ -295,22 +301,6 @@ impl App {
             Err(error) => self.warn(format!("Agents cannot connect: {error}")),
         }
         self.tell_tiles();
-    }
-
-    /// Shows the updates over `source` in the top bar's badge, Restart planning into `relaunch`, and answers the `updates` commands
-    /// from it (PLAT-48); a restart closes `ctx`'s window.
-    #[cfg(not(target_arch = "wasm32"))]
-    pub fn use_updates(&mut self, ctx: &egui::Context, source: Arc<dyn crate::updates::UpdateSource>, relaunch: ve_update::Relaunch) {
-        let commands = self.session.commands().clone();
-        self.show_updates(ctx, crate::updates::Updates::new(source, self.layered.settings().updates, relaunch, commands));
-    }
-
-    /// Shows `updates` in the top bar's badge and answers the `updates` commands from its source (PLAT-48); a restart
-    /// closes `ctx`'s window.
-    #[cfg(not(target_arch = "wasm32"))]
-    pub fn show_updates(&mut self, ctx: &egui::Context, updates: crate::updates::Updates) {
-        self.session.commands().use_updater(updates.updater(ctx));
-        self.main.updates = Some(updates);
     }
 
     /// Shows `text` as a warning in the bottom bar's messages.
@@ -547,6 +537,9 @@ impl eframe::App for App {
         }
         let _frame = logweaver_marks::span!("app.frame", page: str = self.main.page().key());
         let ctx = ui.ctx().clone();
+        // first: its picture is one of those taken next
+        self.follow_lasso(&ctx);
+        self.take_pictures(&ctx);
         self.main.tabs.set_elsewhere(self.windowed());
         // before the desk in front changes: the project's desk is its own from its first frame on
         self.lay_out_opened(&ctx);

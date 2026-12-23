@@ -23,6 +23,8 @@ egui-wgpu = { version = "0.36", default-features = false }
 # Its backend on the web, where eframe's defaults are off
 wgpu = { version = "30", default-features = false }
 serde = { version = "1", default-features = false, features = ["derive", "std"] }
+# a picture in an MCP answer (AI-33)
+base64 = { version = "0.23", default-features = false, features = ["alloc"] }
 # The command line of scopewright: clap, and vhrd_cli's completion with live values, colour and error line
 clap = { version = "4.6", default-features = false, features = [
     "std",
@@ -64,6 +66,8 @@ ve_device = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = 
 ve_dash = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 # the launcher of an installed release (CHR-50): plain std, so it starts fast every time the app does
 ve_launch = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
+# pictures of the app's windows from their own frame, and the lasso (AI-33, AI-34)
+ve_picture = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 # the kept release folders and state.toml of an install, written by `scopewright self` (PLAT-52)
 ve_release = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 ve_native = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
@@ -274,6 +278,7 @@ sw_script = { path = "crates/domain/sw_script" }
 sw_script_rhai = { path = "crates/domain/sw_script_rhai" }
 sw_script_ui = { path = "crates/ui/sw_script_ui" }
 sw_script_api = { path = "crates/contracts/sw_script_api", default-features = false }
+sw_picture_api = { path = "crates/contracts/sw_picture_api", default-features = false }
 sw_updates_api = { path = "crates/contracts/sw_updates_api", default-features = false }
 sw_link = { path = "crates/domain/sw_link" }
 sw_log = { path = "crates/domain/sw_log" }

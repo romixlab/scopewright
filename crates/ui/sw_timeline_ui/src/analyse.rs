@@ -27,7 +27,8 @@
 //! the tile's light (TL-315). A job that failed since the last read and a Compute again that was refused are told in a
 //! toast too (TL-330, module `toasts`).
 
-use crate::spans::{respan_command, session_span, span_command, told, track_label, track_name};
+use crate::names::{track_label, track_name};
+use crate::spans::{respan_command, session_span, span_command, told};
 use crate::{bursts, operators, rate};
 use eventfull_timeline::widget::{LaneActionChosen, LaneActions, SelectionActions, UnsavedChosen};
 use eventfull_view::status::LaneState;
