@@ -5,7 +5,7 @@ use crate::session::TestSession;
 use crate::sound::{RATE, SECONDS, opened_channels, opened_in, opened_with, person_at_held, press_with};
 use crate::{State, harness_of, settle};
 use egui::PointerButton;
-use egui::accesskit::Toggled;
+use egui::accesskit::{Role, Toggled};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use eventfull_timeline::widget::{DISCARD_LABEL, SAVE_LABEL, UNSAVED_TIP};
@@ -74,7 +74,7 @@ pub(crate) fn choose(h: &mut Harness<'_, State>, label: &str) {
 
 /// The slider `name` of an open menu.
 fn slider<'h>(h: &'h Harness<'_, State>, name: &'h str) -> egui_kittest::Node<'h> {
-    h.get_by_role_and_label(egui::accesskit::Role::Slider, name)
+    h.get_by_role_and_label(Role::Slider, name)
 }
 
 /// The stop the slider `name` of an open menu is at.
@@ -82,27 +82,15 @@ pub(crate) fn stop(h: &Harness<'_, State>, name: &str) -> String {
     slider(h, name).accesskit_node().value().unwrap_or_default()
 }
 
-/// Drags the slider `name` of an open menu from its low end up to the first stop whose text starts with `to`, and lets
-/// it go there.
-pub(crate) fn slide(h: &mut Harness<'_, State>, name: &str, to: &str) {
-    let bar = slider(h, name).rect();
-    let y = bar.center().y;
-    let mut at = egui::pos2(bar.left(), y);
-    h.hover_at(at);
-    press_with(h, at, true, PointerButton::Primary);
-    h.step();
-    while !stop(h, name).starts_with(to) {
-        at.x += SLIDE_STEP_PX;
-        assert!(at.x < bar.right(), "{name} has no stop {to}");
-        h.hover_at(at);
-        h.step();
-    }
-    press_with(h, at, false, PointerButton::Primary);
+/// Picks the first stop whose text starts with `to` in the list that the number of slider `name` opens. The slider
+/// shows it once the result computed with it is there.
+pub(crate) fn pick_stop(h: &mut Harness<'_, State>, name: &str, to: &str) {
+    let shown = format!("{name}: ");
+    h.get_by(|n| n.role() == Role::ComboBox && n.label().is_some_and(|l| l.starts_with(&shown))).click();
+    h.run_steps(2);
+    h.get_by(|n| n.role() == Role::Button && n.label().is_some_and(|l| l.starts_with(to))).click();
     h.run_steps(2);
 }
-
-/// How far [slide] moves the pointer in a frame, less than the room between two stops.
-const SLIDE_STEP_PX: f32 = 2.0;
 
 /// Steps the window until the session's one spectrogram is computed and its lane drawn; that spectrogram.
 pub(crate) fn computed(h: &mut Harness<'_, State>, commands: &Commands) -> SpectrogramInfo {
@@ -184,7 +172,7 @@ fn analyse_spectrogram_shows_a_heat_map_under_the_sound_and_its_settings_rerun_i
 
     open_menu(&mut h, output);
     assert_eq!(stop(&h, "FFT size"), "4096 · 512 ms", "the size that holds, and its frame's length");
-    slide(&mut h, "FFT size", "1024 ");
+    pick_stop(&mut h, "FFT size", "1024 ");
     let second = computed(&mut h, &commands);
     assert_eq!(
         (second.settings.fft.get(), second.settings.overlap.get()),
@@ -225,7 +213,7 @@ fn a_second_spectrogram_of_a_sound_is_a_lane_of_its_own_whose_head_names_what_di
     assert!(h.query_by_label("FFT 4096").is_none(), "nothing differs yet: the heads say their numbers");
 
     open_menu(&mut h, two.output.track);
-    slide(&mut h, "FFT size", "1024 ");
+    pick_stop(&mut h, "FFT size", "1024 ");
     let [still, again] = computed_n(&mut h, &commands);
     assert_eq!(still, one, "the first lane untouched");
     assert_eq!(
@@ -478,7 +466,8 @@ fn a_spectrogram_lane_follows_the_levels_setting_until_its_menu_sets_its_own() {
     h.run_steps(2);
     assert_eq!(quietest(&h), Some(Toggled::True), "the setting's");
 
-    slide(&mut h, LEVELS, "60");
+    h.get_by_role_and_label(Role::RadioButton, "60").click();
+    h.run_steps(3);
     sw_timeline_ui::give_levels(&h.ctx, sw_settings::SpectrogramLevels::Db120);
     h.run_steps(2);
     assert_eq!(stop(&h, LEVELS), "60", "the lane's own stands");

@@ -686,7 +686,7 @@ impl Tile {
     /// The tile over the store `captures`, on a view context of its own: nothing the person sees shares it.
     fn new(captures: &Captures) -> Self {
         Self {
-            view: XyView::new(&ViewContext::new(captures.clock().key())),
+            view: XyView::new(&ViewContext::new(captures.clock().key()), captures.clock()),
             reading: None,
             whole: false,
         }
@@ -719,7 +719,7 @@ impl Tile {
         if let Some(fit) = XyTransform::fit(Bounds::new(pair.min, pair.max), size, YAxis::Up) {
             self.view.set_transform(fit);
         }
-        self.view.show(ui, rect, theme, None);
+        self.view.show(ui, rect, (theme, None), None);
     }
 }
 

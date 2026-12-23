@@ -2,12 +2,16 @@
 //! first across and the second up, on eventfull's `XyView`. It draws the runs of the two lanes that the timeline's
 //! selection covers, and those it was opened on until something is selected. It shares the cursor, the skim and the selection with the timeline through the view
 //! context (module `linked`): a click on the path puts the cursor at that sample's time, and the timeline's cursor
-//! shows on the path as a dot. While the run records, each frame reads and draws only the samples the path grew by.
+//! shows on the path as a dot. Its Phosphor switch draws the path as a CRT's light instead of lines; the look is saved
+//! with the view. While the run records, each frame reads and draws only the samples the path grew by.
 
 use crate::linked::{self, Follow};
+use eventfull_gpu::GpuLanes;
 use eventfull_time::{Clock, ClockKey};
+use eventfull_timeline::phosphor::BeamProvider;
 use eventfull_timeline::xy::{XyCost, XyFrame, XyLayer, XyResponse, XyView};
-use eventfull_view::xy::{XyChannel, XyError, XyPath, XyRead, XyRuns, XyTracks};
+use eventfull_view::xy::{XyChannel, XyError, XyLook, XyPath, XyRead, XyRuns, XyStyle, XyTracks};
+use exact_units::Nanos;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::time::Duration;
@@ -102,6 +106,35 @@ impl PairBound {
 impl From<TrackPair> for PairBound {
     fn from(pair: TrackPair) -> Self {
         Self { x: pair.x.into(), y: pair.y.into() }
+    }
+}
+
+/// How the view draws its path, as a layout saves it: lines, unless a person switched the phosphor on.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+struct Look {
+    /// Whether the path draws as light on a CRT's phosphor.
+    phosphor: bool,
+    /// The time in which that light falls to a tenth; none keeps it for ever.
+    #[serde(rename = "persistence_ns")]
+    persistence: Option<Nanos<u64>>,
+}
+
+impl From<XyLook> for Look {
+    fn from(look: XyLook) -> Self {
+        Self {
+            phosphor: look.style.known() == XyStyle::Phosphor,
+            persistence: look.persistence,
+        }
+    }
+}
+
+impl From<Look> for XyLook {
+    fn from(look: Look) -> Self {
+        Self {
+            style: if look.phosphor { XyStyle::Phosphor } else { XyStyle::Lines },
+            persistence: look.persistence,
+        }
     }
 }
 
@@ -279,6 +312,8 @@ pub struct XyWidget {
     /// Settings: the pair, as the layout saves it; `None` too for one saved in a form no longer read.
     #[serde(deserialize_with = "sw_layouts::readable")]
     bound: Option<PairBound>,
+    /// Settings: how it draws the path, the switch and the persistence on the view.
+    look: Look,
     /// Transient: the session, taken from the context in [Widget::init].
     #[serde(skip)]
     commands: Option<Commands>,
@@ -299,6 +334,8 @@ pub struct XyWidget {
 /// A view of its pair.
 struct Shown {
     view: XyView,
+    /// What draws the phosphor's light; `None` where the window draws without wgpu.
+    lanes: Option<GpuLanes>,
     /// The path's read, while its run records.
     reading: Option<PairRead>,
     /// When it last read the path from its start, or failed to read it, in egui's seconds; `None` before the first read.
@@ -409,11 +446,18 @@ impl Shown {
         }
     }
 
-    fn ui(&mut self, ui: &mut egui::Ui) {
+    /// Draws the path as `look` says, and puts there what a person chose on the view.
+    fn ui(&mut self, ui: &mut egui::Ui, look: &mut Look) {
         let theme = linked::lane_theme(ui);
         let rect = ui.available_rect_before_wrap();
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect));
-        self.response = Some(self.view.show(&mut child, rect, &theme, None));
+        let beams = self.lanes.as_mut().map(|lanes| lanes as &mut dyn BeamProvider);
+        self.view.set_look((*look).into());
+        let response = self.view.show(&mut child, rect, (&theme, beams), None);
+        if let Some(chosen) = response.look_changed {
+            *look = chosen.into();
+        }
+        self.response = Some(response);
         ui.advance_cursor_after_rect(rect);
     }
 }
@@ -451,7 +495,7 @@ impl Widget for XyWidget {
         }
     }
 
-    fn ui(&mut self, ui: &mut egui::Ui, _cx: &Context, _id: egui::Id) {
+    fn ui(&mut self, ui: &mut egui::Ui, cx: &Context, _id: egui::Id) {
         let Some(bound) = self.bound else {
             ve_theme::props::notice(ui, Tone::Crit, NO_PAIR);
             self.remove_ui(ui);
@@ -470,9 +514,10 @@ impl Widget for XyWidget {
         self.look_at_selection(ui.ctx(), &captures, bound.pair());
         let pair = self.selected.unwrap_or_else(|| bound.pair());
         let shown = self.shown.get_or_insert_with(|| {
-            let view = XyView::new(&linked::view_context(ui.ctx(), captures.clock().key()));
+            let clock = captures.clock();
             Shown {
-                view,
+                view: XyView::new(&linked::view_context(ui.ctx(), clock.key()), clock),
+                lanes: sw_panels::render_state(cx).and_then(|rs| GpuLanes::new(ui.ctx(), Some(&rs)).ok()),
                 reading: None,
                 begun_at: None,
                 failed: None,
@@ -485,7 +530,7 @@ impl Widget for XyWidget {
             self.remove_ui(ui);
         }
         if let Some(shown) = &mut self.shown {
-            shown.ui(ui);
+            shown.ui(ui, &mut self.look);
         }
     }
 
@@ -496,7 +541,7 @@ impl Widget for XyWidget {
     fn frame_spec(&self) -> FrameSpec {
         FrameSpec {
             led: self.error().map(|error| (Status::Crit, error)),
-            about: "Two series on one clock drawn against each other, a point per sample, of the runs the timeline's selection covers. A click on the path puts the cursor at that sample's time; the timeline's cursor shows on the path.".to_owned(),
+            about: "Two series on one clock drawn against each other, a point per sample, of the runs the timeline's selection covers. A click on the path puts the cursor at that sample's time; the timeline's cursor shows on the path. Phosphor draws it as a CRT would: bright where it is slow or crosses itself.".to_owned(),
             ..FrameSpec::default()
         }
     }

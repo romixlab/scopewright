@@ -1,7 +1,7 @@
 //! A series lane's menu offers Analyse ▸ XY with ▸ each other channel of its run: it opens the XY view bound to the
 //! pair (TL-262). The view draws the first channel across and the second up, and shares the timeline's view context: a
 //! click on the path puts the cursor at that sample's time, on the session's clock. While its run records, a frame reads
-//! only the samples written since the last (eventfull's TL-271).
+//! only the samples written since the last (eventfull's TL-271). The view keeps its phosphor look as a layout saves it.
 
 use crate::session::TestSession;
 use crate::sound::{opened_at, opened_channels, person_at_held};
@@ -17,6 +17,7 @@ use sw_api_types::{SeriesChannel, TrackPair};
 use sw_capture::eventfull_store::SeriesWriter;
 use sw_capture::{Capture, SeriesTrack, Tick, TrackHints};
 use sw_timeline_ui::{TimelinePanel, XY_VIEW, XyWidget};
+use ve_widget::Widget;
 use ww_si::{Magnitude, Nanos};
 use ww_tape::Element;
 
@@ -89,6 +90,44 @@ fn analyse_xy_with_draws_a_stereo_clips_channels_as_a_circle_and_a_click_moves_t
         Some(at_ns),
         "the sample's time on the session's clock"
     );
+}
+
+/// Whether the view's Phosphor switch is on.
+fn phosphor_on(h: &Harness<'_, State>) -> bool {
+    h.get_by_label("Phosphor").accesskit_node().toggled() == Some(egui::accesskit::Toggled::True)
+}
+
+#[test]
+fn the_phosphor_switch_and_its_persistence_come_back_as_the_view_opens_again() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let (mut h, _commands, pair) = circle(dir.path());
+    beside(&mut h, Side::Xy(Box::new(XyWidget::on(pair))));
+    assert!(!h.get_by_label("Phosphor").accesskit_node().is_disabled(), "the window draws with wgpu");
+    assert!(!phosphor_on(&h), "lines at first");
+    h.get_by_label("Phosphor").click();
+    h.run_steps(2);
+    assert!(phosphor_on(&h), "switched on");
+    h.snapshot_options("xy_circle_phosphor", &sw_ui_testkit::snapshot_options());
+    h.get_by_label("For ever").click();
+    h.run_steps(2);
+    h.get_by_label("1 s").click();
+    h.run_steps(2);
+
+    // as a layout keeps it and brings it back
+    let open: &dyn Widget = xy(&h);
+    let saved = serde_json::to_value(open).expect("saved");
+    assert_eq!(saved["look"], serde_json::json!({"phosphor": true, "persistence_ns": 1_000_000_000}));
+    let mut earlier = saved.clone();
+    let again: XyWidget = serde_json::from_value(saved).expect("read back");
+    beside(&mut h, Side::Xy(Box::new(again)));
+    assert!(phosphor_on(&h), "still on");
+    assert!(h.query_by_label("1 s").is_some(), "the persistence chosen");
+
+    earlier.as_object_mut().expect("fields").remove("look");
+    let again: XyWidget = serde_json::from_value(earlier).expect("a view saved without a look");
+    beside(&mut h, Side::Xy(Box::new(again)));
+    assert_eq!(xy(&h).error(), None);
+    assert!(!phosphor_on(&h), "lines, as it drew then");
 }
 
 /// Two tracks of a run being written, drawn against each other.

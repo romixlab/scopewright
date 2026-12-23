@@ -25,5 +25,8 @@ cursor and selection; opened and closed by command.
 - Done: the view reads tracks on the session's clock or a file's, placed on the session's. While the run records it
   reads each frame only the samples new since the last (eventfull TL-271), and refuses a channel of more than
   `SAMPLES_MAX` samples (`sw_timeline_ui/src/xy.rs`).
-- Tests: `sw_timeline_ui/tests/it/xy.rs` (a stereo clip draws a circle, a click moves the cursor),
+- Done: the Phosphor switch on the view draws the path as light on a CRT's phosphor (eventfull TL-329). It
+  glows for 100 µs to for ever, as picked beside the switch. The look is saved with the view, so each project keeps its own; without wgpu the switch is
+  off and says why.
+- Tests: `sw_timeline_ui/tests/it/xy.rs` (a stereo clip draws a circle, a click moves the cursor, the look comes back),
   `sw_commands/tests/it/analyses.rs` and `layouts.rs`.

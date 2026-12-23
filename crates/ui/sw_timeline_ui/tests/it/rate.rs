@@ -4,7 +4,7 @@
 
 use crate::bursts::with_bursts;
 use crate::record::Bench;
-use crate::spectrogram::{choose, open_menu, slide, stop};
+use crate::spectrogram::{choose, open_menu, pick_stop, stop};
 use crate::{HELD_AT_NS, State, harness, settle};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
@@ -76,7 +76,7 @@ fn analyse_rate_counts_the_bursts_per_second_and_a_new_window_counts_again() {
 
     open_menu(&mut h, first.output.track);
     assert_eq!(stop(&h, "Window"), "1 s", "the window that holds");
-    slide(&mut h, "Window", "10 s");
+    pick_stop(&mut h, "Window", "10 s");
     let second = counted(&mut h, &commands, first.job, &|| ());
     assert_eq!(
         (second.settings.window.get(), second.settings.step.get()),

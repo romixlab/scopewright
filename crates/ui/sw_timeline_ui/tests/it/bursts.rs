@@ -4,7 +4,7 @@
 
 use crate::session::TestSession;
 use crate::sound::opened_at;
-use crate::spectrogram::{choose, open_menu, slide, stop};
+use crate::spectrogram::{choose, open_menu, pick_stop, stop};
 use crate::{State, harness_of, settle};
 use egui::accesskit::Toggled;
 use egui_kittest::Harness;
@@ -102,7 +102,7 @@ fn analyse_bursts_shows_a_span_per_click_under_the_sound_and_its_thresholds_and_
 
     open_menu(&mut h, output);
     assert_eq!(stop(&h, "Ratio on"), "12 dB", "the threshold that holds");
-    slide(&mut h, "Ratio on", "15 dB");
+    pick_stop(&mut h, "Ratio on", "15 dB");
     let second = found(&mut h, &commands, first.job);
     let ratio = second.settings.ratio.expect("a ratio criterion");
     assert_eq!((ratio.on.get(), ratio.off.get()), (150, 60), "a new start, the end kept");
