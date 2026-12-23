@@ -40,8 +40,8 @@ pub fn find_inputs(captures: &Captures, run: RunId, (ports, sources): (&[Port], 
             .values()
             .find(|def| source_of(&def.label, &def.dimensions).as_ref() == Some(source));
         let Some(def) = def else { return Ok(None) };
-        if !may_hold(&def.items, port.item) {
-            return Err(DecodeError::WrongItems { port: port.name });
+        if !may_hold(&def.items, &port.item) {
+            return Err(DecodeError::WrongItems { port: port.name.clone().into_owned() });
         }
         found.push(track_def_id(def));
     }
@@ -90,7 +90,7 @@ fn source_of(label: &str, dimensions: &[DimensionOwned]) -> Option<Source> {
 }
 
 /// Whether `items` may be of type `wanted`: a track that names no type may hold it, and the decoder tells.
-fn may_hold(items: &ItemsOwned, wanted: ItemType) -> bool {
+fn may_hold(items: &ItemsOwned, wanted: &ItemType) -> bool {
     match items {
         ItemsOwned::ShrinkWrap(item) | ItemsOwned::WireWeaver { item: Some(item), .. } => {
             item.krate.crate_id.as_str() == wanted.krate && item.path.as_str() == wanted.path

@@ -108,7 +108,7 @@ mod tests {
         assert_eq!((denied.line.as_str(), denied.class), ("devices.pw0.plug.vbus_cycle: denied", ACT_DENIED));
         assert!(denied.rows().iter().any(|row| row.name == "outcome" && row.marked), "{denied:?}");
         assert_eq!(denied.title.as_deref(), Some("devices.pw0.plug.vbus_cycle"), "the outcome stands beside it");
-        assert_eq!(denied.fields().first().map(|field| field.name), Some("path"), "an agent reads the path first");
+        assert_eq!(denied.fields().first().map(|field| &*field.name), Some("path"), "an agent reads the path first");
     }
 
     #[test]

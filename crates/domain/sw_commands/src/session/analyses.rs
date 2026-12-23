@@ -78,7 +78,8 @@ impl sw_session_api::analyses::Analyses for AnalysesLevel<'_> {
             AnalysisKind::Filter => sw_jobs::filter::drop_one(&*session, (track, lane)),
             AnalysisKind::HeatMap => sw_jobs::heat_map::drop_one(&*session, (track, lane)),
             AnalysisKind::Operator => sw_jobs::operator::drop_one(&*session, (track, lane)),
-            AnalysisKind::Unknown(_) => Err(Error::unimplemented(NO_KIND).into()),
+            // TODO(SCR-4): the lanes of sw_jobs::scripted
+            AnalysisKind::Script | AnalysisKind::Unknown(_) => Err(Error::unimplemented(NO_KIND).into()),
         }
     }
 
@@ -125,6 +126,8 @@ pub(crate) fn known(process: &Process, session: &Arc<Session>) -> sw_jobs::Known
         filters: sw_jobs::filter::list(&**session),
         heat_maps: sw_jobs::heat_map::list(&**session),
         operators: sw_jobs::operator::list(&**session),
+        // TODO(SCR-4): sw_jobs::scripted
+        scripted: Vec::new(),
         running,
         recording,
     }
@@ -147,7 +150,8 @@ impl AnalysesLevel<'_> {
             AnalysisSettingsOwned::Filter(settings) => sw_jobs::filter::start(me, on, settings),
             AnalysisSettingsOwned::HeatMap(settings) => sw_jobs::heat_map::start(me, on, settings),
             AnalysisSettingsOwned::Operator(settings) => sw_jobs::operator::start(me, on, settings),
-            AnalysisSettingsOwned::Unknown(_) => Err(Error::unimplemented(NO_KIND).into()),
+            // TODO(SCR-4): sw_jobs::scripted
+            AnalysisSettingsOwned::Script(_) | AnalysisSettingsOwned::Unknown(_) => Err(Error::unimplemented(NO_KIND).into()),
         }
     }
 }

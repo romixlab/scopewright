@@ -44,7 +44,7 @@ async fn the_bridge_takes_the_window_asked_for_or_the_first_that_answers() {
     let (first, second) = (Bench::new(), Bench::new());
     let one = first.host();
     let start = |bench: &Bench| sw_mcp::McpFace::new(&bench.commands, sw_settings::McpSettings::default());
-    let _two = sw_serve::McpHost::start(start(&second), &first.dir()).expect("the second window");
+    let _two = sw_serve::McpHost::start(start(&second), &first.dir(), crate::OUTSIDE).expect("the second window");
     let (stdio, _ended) = bridged(first.dir(), Some(window(2)));
     let _client = open(stdio).await;
     assert_eq!((first.actors(), second.actors()), (1, 2), "window 2 was asked for");
@@ -97,6 +97,7 @@ fn seated(bench: &Bench, token: Token) -> Shown {
         session: bench.commands.focused(),
         name: "Claude 2".to_owned(),
         preset: Preset::Claude,
+        host: None,
     };
     let shown = agents.sit(seat, token).expect("room");
     agents.started(TileId(1), Arc::new(Quiet));

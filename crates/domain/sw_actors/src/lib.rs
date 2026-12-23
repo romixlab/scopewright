@@ -13,6 +13,7 @@ mod places;
 mod policy;
 mod registry;
 mod ruling;
+mod scripts;
 mod watch;
 
 pub use approvals::{Settled, Waiter};
@@ -23,6 +24,7 @@ pub use places::Bound;
 pub use policy::{Device, PERSON_ASKED, counted, counted_for, default_policy};
 pub use registry::{ACTORS_KEPT_MAX, CONNECTIONS_PER_ACTOR_MAX, Connection, JoinError, Joining, Tile, actor_id};
 pub use ruling::{Call, Refusal, Rights, Ruling, clipped, head};
+pub use scripts::{LISTED_MAX, Trust};
 pub use watch::{Follower, Moved, WATCHERS_MAX, WatchersFull, Watching};
 
 use std::sync::{Mutex, MutexGuard};
@@ -69,6 +71,8 @@ struct State {
     /// The policy changed since [State::take_moved].
     policy_moved: bool,
     grants: grants::Grants,
+    /// The scripts that run, and on whose behalf.
+    scripts: scripts::Scripts,
     approvals: approvals::Approvals,
     /// The device each role has or had last.
     places: places::Places,
@@ -102,6 +106,7 @@ impl Actors {
             rules: policy::Rules::new(default_policy(), |_| None),
             policy_moved: false,
             grants: grants::Grants::default(),
+            scripts: scripts::Scripts::default(),
             approvals: approvals::Approvals::default(),
             places: places::Places::default(),
             reach: Reach::default(),
@@ -332,8 +337,7 @@ impl Actors {
             let why = MaxLen::new("stopped".to_owned()).expect("short");
             for id in targets {
                 state.registry.set_stopped(id, true).ok_or(ActorsError::UnknownActor)?;
-                state.grants.revoke_actor(id);
-                state.approvals.end_actor(id, &ApprovalStateOwned::Refused { by, why: why.clone() });
+                end_allowed(state, id, &ApprovalStateOwned::Refused { by, why: why.clone() });
             }
             Ok(())
         })
@@ -357,9 +361,21 @@ fn fit<const MAX: usize>(text: &str) -> Option<MaxLen<String, MAX>> {
 fn unbind(state: &mut State, connection: Connection) {
     state.approvals.end_connection(connection, &ApprovalStateOwned::Withdrawn);
     let Some(id) = state.registry.leave(connection) else { return };
-    state.approvals.end_actor(id, &ApprovalStateOwned::Withdrawn);
     if state.registry.get(id).is_some_and(|a| a.kind != ActorKind::Person) {
+        end_allowed(state, id, &ApprovalStateOwned::Withdrawn);
+    } else {
+        state.approvals.end_actor(id, &ApprovalStateOwned::Withdrawn);
+    }
+    state.scripts.ended(id);
+}
+
+/// Ends the grants of the agent or tool `id` and of the scripts it started, and settles their open
+/// approvals as `settled`.
+fn end_allowed(state: &mut State, id: ActorId, settled: &ApprovalStateOwned) {
+    let scripts = state.scripts.started_by(id);
+    for id in core::iter::once(id).chain(scripts) {
         state.grants.revoke_actor(id);
+        state.approvals.end_actor(id, settled);
     }
 }
 

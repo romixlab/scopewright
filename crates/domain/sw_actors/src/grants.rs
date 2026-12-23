@@ -80,6 +80,17 @@ impl Grants {
         Some(id)
     }
 
+    /// The grant of `actor`, else of `of` on whose behalf it calls, that covers the call as [Self::cover] says.
+    pub(crate) fn cover_either(
+        &mut self,
+        (actor, of): (ActorId, ActorId),
+        device: Device<'_>,
+        effects: Effects,
+        now: SessionTime,
+    ) -> Option<GrantId> {
+        self.cover(actor, device, effects, now).or_else(|| self.cover(of, device, effects, now))
+    }
+
     pub(crate) fn list(&mut self, now: SessionTime) -> Vec<GrantOwned> {
         self.prune(now);
         self.live.iter().map(|l| l.grant.clone()).collect()

@@ -8,7 +8,7 @@ use ww_api::prelude::*;
 use ww_si::units::Item;
 use ww_si::{Count, Nanos};
 
-const TEXT: ItemType = ItemType { krate: "sw_items", path: "Text" };
+const TEXT: ItemType = ItemType::linked("sw_items", "Text");
 
 /// Gives each item back, tells a gap as `gap`, the end as `end`; an empty item is none.
 struct Echo;
@@ -22,7 +22,7 @@ impl Decoder for Echo {
         Ok(())
     }
 
-    fn gap(&mut self, _port: &'static str, _lost: Option<Count<Item, u64>>, out: &mut dyn Output) {
+    fn gap(&mut self, _port: &str, _lost: Option<Count<Item, u64>>, out: &mut dyn Output) {
         out.put("out", Span::at(Nanos::new(0)), b"gap");
     }
 
@@ -39,17 +39,11 @@ fn make(params: &[u8]) -> Result<Box<dyn Decoder>, BadParams> {
     }
 }
 
-static ECHO: DecoderKind = DecoderKind {
-    about: About {
-        id: "echo",
-        name: "Echo",
-        description: "Gives each item back.",
-        inputs: &[Port { name: "in", item: TEXT }],
-        outputs: &[Port { name: "out", item: TEXT }],
-    },
-    params: no_params,
-    make,
-};
+static INPUTS: [Port; 1] = [Port::linked("in", TEXT)];
+static OUTPUTS: [Port; 1] = [Port::linked("out", TEXT)];
+
+static ECHO: DecoderKind =
+    DecoderKind::linked(About::linked(("echo", "Echo"), "Gives each item back.", (&INPUTS, &OUTPUTS)), no_params, make);
 
 fn open(contract: u32, decoder: &str, params: &[u8]) -> RequestOwned {
     RequestOwned::Open {
@@ -142,7 +136,7 @@ fn a_request_of_a_newer_app_is_refused_and_ends_the_decoder() {
 
 #[test]
 fn work_of_a_newer_app_counts_as_not_read() {
-    let mut engine = Engine::new(&ECHO, &[]).expect("it is made");
+    let mut engine = Engine::new(std::sync::Arc::new(ECHO.clone()), &[]).expect("it is made");
     let step = engine.feed(&[WorkOwned::Unknown(15), item(1, b"a")]).expect("it goes on");
     assert_eq!((step.puts.len(), step.refused.get()), (1, 1));
 }

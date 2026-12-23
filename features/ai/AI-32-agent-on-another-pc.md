@@ -1,0 +1,47 @@
+---
+id: AI-32
+title: Agent on another PC
+status: done
+summary: A tile starts an agent on another PC over ssh; it works on the tile's project through the tailnet.
+code:
+  - crates/domain/sw_agent/src/remote.rs
+  - crates/domain/sw_agent/src/life/door.rs
+  - crates/faces/sw_serve/src/outside.rs
+  - crates/faces/sw_serve/src/bridge.rs
+  - crates/ui/sw_agent_ui/src/start/remote.rs
+  - crates/ui/sw_agent_ui/src/start/native/remote.rs
+tests:
+  - crates/faces/sw_serve/tests/it/outside.rs
+  - crates/tests/sw_fake_agent/tests/it/remote.rs
+---
+
+- The start page's part "On another PC" takes a host of the ssh settings or `user@host`, a command, a folder there and a
+  name. Started ones are kept on this PC only: start again, edit, forget. A project never names the PC.
+- `ssh -t` runs in the tile. The person's ssh settings hold; ssh asks about an unknown host or a password in the terminal.
+- Scopewright knows nothing of logins. The command may be `claude`, `codex`, a script or a wrapper. Claude and Codex get
+  the arguments that connect them; any command finds these variables:
+
+| Variable | What |
+|---|---|
+| `SCOPEWRIGHT_MCP_CONFIG` | A file with the MCP server, as Claude Code takes it with `--mcp-config` |
+| `SCOPEWRIGHT_MCP` | The command line of the MCP server |
+| `SCOPEWRIGHT_ADDRESS`, `SCOPEWRIGHT_TILE` | The app's address and the tile's token |
+| `SCOPEWRIGHT_RUN` | The folder of the start, removed at its end |
+
+- The way back goes over the tailnet. The app listens on its tailnet address alone, from `mcp.remote_port` (47290) up, while
+  a remote agent runs; with none, nothing listens.
+- The MCP server there is `scopewright mcp` where it is installed and new enough, else `socat` or `nc`.
+- The agent is named with its PC, `Claude@build-1`, and its start text says that it sees that PC's files, not this one's.
+- A lost connection ends the agent. The tile says so, and Resume goes on with the conversation by its id.
+- The start is disabled with the reason: no ssh, no tailnet, or agents turned off in the settings.
+
+What guards the port:
+
+- A connection says the token of a running remote tile first, within 5 seconds, or it is closed. Nothing else is read before.
+- A token of an agent of this PC opens nothing from outside.
+- After 10 wrong tries in a minute a PC waits. At most 8 connections may be without a token at once.
+- The token goes over the terminal with its echo off, into a file only the user there reads. It is in no argument and no log.
+- Whoever has the user's account on the other PC can read the token and act as that agent while it runs. The policy still
+  asks the person about its calls, as for any agent (AI-3).
+
+Missing: PCs outside the tailnet, by a port that ssh forwards. On Windows the firewall must let the port in.

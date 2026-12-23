@@ -1,42 +1,75 @@
 //! What a decoder is: its name, its inputs and outputs, its parameters.
 
 use crate::Decoder;
+use alloc::borrow::Cow;
 use alloc::boxed::Box;
 use alloc::string::String;
+use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::fmt;
 
 /// The type of the items of a track: the crate that defines it and its path there.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ItemType {
     /// The id of the crate: `sw_items`.
-    pub krate: &'static str,
+    pub krate: Cow<'static, str>,
     /// The type's path in the crate: `I2cCall`.
-    pub path: &'static str,
+    pub path: Cow<'static, str>,
+}
+
+impl ItemType {
+    /// The type at `path` in crate `krate`, both fixed at build time.
+    pub const fn linked(krate: &'static str, path: &'static str) -> Self {
+        Self { krate: Cow::Borrowed(krate), path: Cow::Borrowed(path) }
+    }
 }
 
 /// An input or an output of a decoder: one track.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Port {
     /// Its name: `transactions`.
-    pub name: &'static str,
+    pub name: Cow<'static, str>,
     /// The type of its items.
     pub item: ItemType,
 }
 
+impl Port {
+    /// The port `name` of items of type `item`, its name fixed at build time.
+    pub const fn linked(name: &'static str, item: ItemType) -> Self {
+        Self { name: Cow::Borrowed(name), item }
+    }
+}
+
 /// What the library lists of a decoder.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct About {
     /// Its id, kept in projects: `usb-pd`.
-    pub id: &'static str,
+    pub id: Cow<'static, str>,
     /// Its name: `USB Power Delivery`.
-    pub name: &'static str,
+    pub name: Cow<'static, str>,
     /// What it decodes, as a sentence.
-    pub description: &'static str,
+    pub description: Cow<'static, str>,
     /// The tracks it reads.
-    pub inputs: &'static [Port],
+    pub inputs: Cow<'static, [Port]>,
     /// The tracks it writes.
-    pub outputs: &'static [Port],
+    pub outputs: Cow<'static, [Port]>,
+}
+
+impl About {
+    /// The decoder `id`, called `name`, all of it fixed at build time; `inputs` and `outputs` are its tracks.
+    pub const fn linked(
+        (id, name): (&'static str, &'static str),
+        description: &'static str,
+        (inputs, outputs): (&'static [Port], &'static [Port]),
+    ) -> Self {
+        Self {
+            id: Cow::Borrowed(id),
+            name: Cow::Borrowed(name),
+            description: Cow::Borrowed(description),
+            inputs: Cow::Borrowed(inputs),
+            outputs: Cow::Borrowed(outputs),
+        }
+    }
 }
 
 /// The parameters a decoder takes: a type of the decoder's own crate.
@@ -67,14 +100,73 @@ impl fmt::Display for BadParams {
 
 impl core::error::Error for BadParams {}
 
-/// A decoder as its crate exports it, one `pub static DECODER` each.
+/// Makes the decoders of a kind made while the app runs, such as one written as a script.
+pub trait MakeDecoder: Send + Sync {
+    /// The parameters it takes.
+    fn params(&self) -> Params;
+
+    /// A new decoder with the parameters `params`, in shrink_wrap bytes; those of [Params::initial] always work.
+    ///
+    /// # Errors
+    ///
+    /// [BadParams] when it does not take them, or cannot start with them.
+    fn make(&self, params: &[u8]) -> Result<Box<dyn Decoder>, BadParams>;
+}
+
+/// Makes a decoder with the parameters given, in shrink_wrap bytes.
+type Make = fn(params: &[u8]) -> Result<Box<dyn Decoder>, BadParams>;
+
+/// What makes the decoders of a kind.
+#[derive(Clone)]
+enum Maker {
+    Linked { params: fn() -> Params, make: Make },
+    Made(Arc<dyn MakeDecoder>),
+}
+
+/// A kind of decoder: one its crate exports, a `pub static DECODER` each, or one made while the app runs.
+#[derive(Clone)]
 pub struct DecoderKind {
     /// What it is.
     pub about: About,
+    maker: Maker,
+}
+
+impl DecoderKind {
+    /// A kind built into the app: `make` makes a decoder with the parameters given, in shrink_wrap bytes, and takes
+    /// those of [Params::initial] always.
+    pub const fn linked(about: About, params: fn() -> Params, make: Make) -> Self {
+        Self { about, maker: Maker::Linked { params, make } }
+    }
+
+    /// A kind made while the app runs, its decoders made by `maker`. No worker process has it.
+    pub fn made(about: About, maker: Arc<dyn MakeDecoder>) -> Self {
+        Self { about, maker: Maker::Made(maker) }
+    }
+
+    /// Whether it is built into the app, so a worker process of the same build has it too.
+    pub const fn is_linked(&self) -> bool {
+        matches!(self.maker, Maker::Linked { .. })
+    }
+
     /// The parameters it takes.
-    pub params: fn() -> Params,
+    pub fn params(&self) -> Params {
+        match &self.maker {
+            Maker::Linked { params, .. } => params(),
+            Maker::Made(maker) => maker.params(),
+        }
+    }
+
     /// A new decoder with the parameters `params`, in shrink_wrap bytes; those of [Params::initial] always work.
-    pub make: fn(params: &[u8]) -> Result<Box<dyn Decoder>, BadParams>,
+    ///
+    /// # Errors
+    ///
+    /// [BadParams] when it does not take them.
+    pub fn make(&self, params: &[u8]) -> Result<Box<dyn Decoder>, BadParams> {
+        match &self.maker {
+            Maker::Linked { make, .. } => make(params),
+            Maker::Made(maker) => maker.make(params),
+        }
+    }
 }
 
 impl fmt::Debug for DecoderKind {

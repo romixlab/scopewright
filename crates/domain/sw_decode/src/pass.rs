@@ -16,7 +16,7 @@ use ww_si::{Count, Nanos, Permille};
 #[derive(Debug, Clone)]
 pub struct Recipe {
     /// The decoder.
-    pub kind: &'static DecoderKind,
+    pub kind: Arc<DecoderKind>,
     /// Its serialized parameters.
     pub params: Vec<u8>,
     /// What runs it.
@@ -34,13 +34,13 @@ impl Recipe {
     pub fn check(&self) -> Result<Option<String>, DecodeError> {
         // the wire version of another crate's items is not known
         if let Some(port) = self.kind.about.outputs.iter().find(|port| port.item.krate != sw_items::ITEMS_CRATE) {
-            return Err(DecodeError::ForeignItems { port: port.name });
+            return Err(DecodeError::ForeignItems { port: port.name.clone().into_owned() });
         }
         self.start().map(|running| running.instead())
     }
 
     fn start(&self) -> Result<Running, DecodeError> {
-        Running::start(self.kind, &self.params, &self.host)
+        Running::start(&self.kind, &self.params, &self.host)
     }
 }
 
@@ -62,12 +62,12 @@ pub enum DecodeError {
     /// The track given for an input holds items of another type.
     WrongItems {
         /// The input.
-        port: &'static str,
+        port: String,
     },
     /// An output holds items of a crate the app does not keep.
     ForeignItems {
         /// The output.
-        port: &'static str,
+        port: String,
     },
     /// The run of the inputs has no place on the session's clock.
     Unplaced,
@@ -201,7 +201,7 @@ impl Pass {
         let batch = self.inputs.next(&self.captures, grows)?;
         let fed = !batch.is_empty();
         if fed && let Some(mut running) = self.running.take() {
-            let step = running.feed(batch)?;
+            let step = running.feed(batch).or_else(|error| self.keep(error))?;
             self.write(&step)?;
             self.running = Some(running);
         }
@@ -222,11 +222,19 @@ impl Pass {
     /// [DecodeError] when the decoder or the store fails at its end.
     pub fn finish(mut self) -> Result<(), DecodeError> {
         let ended = self.running.take().map_or(Ok(()), |running| {
-            let step = running.finish()?;
+            let step = running.finish().or_else(|error| self.keep(error))?;
             self.write(&step)
         });
         self.outputs.close(&self.captures)?;
         ended
+    }
+
+    /// Writes what a decoder made before it stopped by itself, and gives `error` back.
+    fn keep(&mut self, error: DecodeError) -> Result<StepOwned, DecodeError> {
+        if let DecodeError::Engine(EngineError::Stopped { step, .. }) = &error {
+            self.write(step)?;
+        }
+        Err(error)
     }
 
     fn write(&mut self, step: &StepOwned) -> Result<(), DecodeError> {

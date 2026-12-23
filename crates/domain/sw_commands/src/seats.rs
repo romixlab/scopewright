@@ -154,6 +154,7 @@ mod tests {
             session: SessionId(session),
             name: "Claude".to_owned(),
             preset: Preset::Claude,
+            host: None,
         }
     }
 

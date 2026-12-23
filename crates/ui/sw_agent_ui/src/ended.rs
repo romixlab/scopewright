@@ -86,7 +86,7 @@ pub(crate) struct Stopped<'a> {
     /// What this PC knows of its conversation.
     pub(crate) past: Past<'a>,
     /// Why it cannot start now.
-    pub(crate) off: Option<&'static str>,
+    pub(crate) off: Option<&'a str>,
 }
 
 /// Draws the line for `stopped`; what the person chose.

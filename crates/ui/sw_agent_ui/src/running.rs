@@ -8,7 +8,7 @@ use std::any::Any;
 use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use sw_agent::{Command, Program, TellError};
+use sw_agent::{Command, Handover, Opened, Program, TellError};
 use ve_basics::Repainter;
 use ve_pty::{End, Pty, PtySize, SEND_MAX, SendError, Sink, Start, StartError};
 use ve_terminal::{Access, AppLinks, LinkUse, Links, Report, SharedTerminal, Size, TerminalView, paste_bytes};
@@ -40,6 +40,17 @@ pub(crate) struct Running {
     said: Arc<Mutex<Said>>,
 }
 
+/// What a program that runs on another PC needs of this one, for as long as it runs (AI-32).
+pub(crate) struct Far {
+    /// Tells its start the tile's token.
+    pub(crate) handover: Handover,
+    /// Its way back into the app.
+    pub(crate) _door: Opened,
+}
+
+/// The exit code of `ssh` itself, for a PC it did not reach or lost.
+const SSH_FAILED: i32 = 255;
+
 /// The end of the pseudo terminal that reads.
 struct Feed {
     terminal: SharedTerminal,
@@ -47,6 +58,7 @@ struct Feed {
     /// What the table of programs does once this one is over. It drops with the feed, once nothing of the program runs
     /// any more: a quit waits for that.
     on_end: OnEnd,
+    far: Option<Far>,
 }
 
 /// Called once, on the program's thread, when the program is over, and dropped with that thread's [Feed].
@@ -58,7 +70,7 @@ fn locked(said: &Mutex<Said>) -> MutexGuard<'_, Said> {
 
 impl Sink for Feed {
     fn output(&mut self, bytes: &[u8]) -> Vec<u8> {
-        let mut answers = Vec::new();
+        let mut answers = self.far.as_mut().and_then(|far| far.handover.answer(bytes)).unwrap_or_default();
         let mut said = Vec::new();
         for report in self.terminal.feed(bytes) {
             match report {
@@ -75,14 +87,15 @@ impl Sink for Feed {
     fn ended(&mut self, end: End) {
         (self.on_end)();
         let mut said = locked(&self.said);
-        said.outcome = Some(outcome(&end));
+        said.outcome = Some(outcome(&end, self.far.is_some()));
         said.repainter.repaint();
     }
 }
 
-/// `end` in words.
-fn outcome(end: &End) -> Outcome {
+/// `end` in words, of a program that `is_far`.
+fn outcome(end: &End, is_far: bool) -> Outcome {
     let text = match end {
+        End::Code(SSH_FAILED) if is_far => "was cut off: ssh did not reach the other PC, or lost it".to_owned(),
         End::Code(code) => format!("ended with exit code {code}"),
         End::Signal(signal) => format!("was ended by signal {signal}"),
         End::Unknown => "ended".to_owned(),
@@ -110,7 +123,7 @@ fn in_words(error: &StartError) -> String {
 
 impl Running {
     /// Starts `command` in `folder` with the variables `env` and its own; `ctx` is woken by what it prints, and `on_end`
-    /// called once it is over. It may block on the disk.
+    /// called once it is over. `far` is given for one on another PC. It may block on the disk.
     ///
     /// # Errors
     ///
@@ -119,6 +132,7 @@ impl Running {
         command: Command,
         (mut env, folder): (HashMap<String, String>, Option<PathBuf>),
         (ctx, on_end): (&Context, OnEnd),
+        far: Option<Far>,
     ) -> Result<Arc<Self>, String> {
         let links = AppLinks { short: "sw", scheme: "scopewright" };
         let terminal = SharedTerminal::new(Size::CONSOLE, Access { app_links: Some(links), ..Access::PROGRAM });
@@ -135,7 +149,7 @@ impl Running {
             folder,
             ..Start::new(command.program.display().to_string(), size)
         };
-        let feed = Feed { terminal: terminal.clone(), said: Arc::clone(&said), on_end };
+        let feed = Feed { terminal: terminal.clone(), said: Arc::clone(&said), on_end, far };
         let pty = ve_pty::start(start, feed).map_err(|error| in_words(&error))?;
         Ok(Arc::new(Self { terminal, pty, said }))
     }
@@ -239,9 +253,10 @@ mod tests {
 
     #[test]
     fn an_end_is_good_with_exit_code_0_alone() {
-        assert!(outcome(&End::Code(0)).is_good);
+        assert!(outcome(&End::Code(0), true).is_good);
+        assert!(outcome(&End::Code(255), true).text.contains("ssh") && !outcome(&End::Code(255), false).text.contains("ssh"));
         for (end, text) in [(End::Code(3), "ended with exit code 3"), (End::Unknown, "ended")] {
-            let outcome = outcome(&end);
+            let outcome = outcome(&end, false);
             assert_eq!((outcome.is_good, outcome.text.as_str()), (false, text));
         }
     }
@@ -264,6 +279,7 @@ mod tests {
             session: SessionId(1),
             name: "Command".to_owned(),
             preset: Preset::Other,
+            host: None,
         };
         let _shown = agents.sit(seat, token.clone()).expect("room");
         let script = "sh -c 'trap \"\" HUP; echo $$ > new; mv new child; exec sleep 60' & wait";
@@ -274,7 +290,7 @@ mod tests {
         };
         let place = (std::env::vars().collect(), Some(folder.path().to_owned()));
         let on_end = Box::new(agents.on_end(&token));
-        let running = Running::start(command, place, (&egui::Context::default(), on_end)).expect("a shell starts");
+        let running = Running::start(command, place, (&egui::Context::default(), on_end), None).expect("a shell starts");
         agents.started(tile, running);
 
         let deadline = Instant::now() + Duration::from_secs(20);

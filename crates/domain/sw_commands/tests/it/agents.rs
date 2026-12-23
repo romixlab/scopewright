@@ -41,6 +41,7 @@ fn seated(bench: &Bench, program: Arc<Told>) -> Shown {
         session: bench.commands.focused(),
         name: "Claude".to_owned(),
         preset: Preset::Claude,
+        host: None,
     };
     let shown = bench.commands.agents().sit(seat.clone(), Token::new([1; 16])).expect("room");
     bench.commands.agents().started(TILE, program);

@@ -1,0 +1,112 @@
+//! What a language of scripts gives. `sw_script_rhai` is the one there is.
+
+use crate::analysis::{MadeTrack, Samples};
+use crate::host::Host;
+use crate::limits::Limits;
+use crate::table::Table;
+use crate::value::Value;
+use core::fmt;
+use std::sync::Arc;
+use sw_api_types::Effects;
+use sw_decode_api::DecoderKind;
+use sw_script_api::{ScriptUse, Severity, TextPlace};
+
+/// Reads the texts of scripts and runs them.
+pub trait Language: Send + Sync {
+    /// Checks `text` without running it.
+    fn check(&self, text: &str, used_as: ScriptUse, table: &Table) -> Checked;
+
+    /// Runs the program `text` on the calling thread, then the `on_end` it gave, also after an error and a stop.
+    ///
+    /// # Errors
+    ///
+    /// What ended it before its end.
+    fn run(&self, text: &str, host: &Arc<dyn Host>, limits: &Limits) -> Result<(), Fault>;
+
+    /// Runs the analysis `text` over `input` with `settings`, while `go` says to go on.
+    ///
+    /// # Errors
+    ///
+    /// What ended it before its end.
+    fn analyse(
+        &self,
+        text: &str,
+        input: &Arc<dyn Samples>,
+        settings: &Value,
+        limits: &Limits,
+        go: Arc<dyn Fn() -> crate::Go + Send + Sync>,
+    ) -> Result<Vec<MadeTrack>, Fault>;
+
+    /// The decoder `text` as a kind called `name`.
+    ///
+    /// # Errors
+    ///
+    /// When the text is no decoder.
+    fn decoder(&self, name: &str, text: &str, limits: &Limits) -> Result<DecoderKind, Fault>;
+}
+
+/// One thing a check noted.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Noted {
+    /// How much it matters.
+    pub severity: Severity,
+    /// Where; `None` when it has no place in the text.
+    pub at: Option<TextPlace>,
+    /// What.
+    pub message: String,
+}
+
+/// A command a text names.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Named {
+    /// Where.
+    pub at: TextPlace,
+    /// Its path, `[*]` for an index; `None` when the text does not name it.
+    pub path: Option<String>,
+    /// Its effects; destructive ones when it is not named.
+    pub effects: Effects,
+}
+
+/// What a language found in a text.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Checked {
+    /// Errors and warnings.
+    pub findings: Vec<Noted>,
+    /// The commands it names.
+    pub calls: Vec<Named>,
+    /// Whether it gives an `on_end`.
+    pub has_on_end: bool,
+}
+
+/// What kind of end a [Fault] is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FaultKind {
+    /// The script was stopped.
+    Stopped,
+    /// The text has an error, or it met one.
+    Script,
+    /// It passed one of its [Limits].
+    Limit,
+}
+
+/// What ended a script before its end.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Fault {
+    /// What kind.
+    pub kind: FaultKind,
+    /// Where; `None` when it has no place in the text.
+    pub at: Option<TextPlace>,
+    /// What, with the values it met.
+    pub message: String,
+}
+
+impl fmt::Display for Fault {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.at {
+            Some(at) => write!(f, "line {}: {}", at.line, self.message),
+            None => f.write_str(&self.message),
+        }
+    }
+}
+
+impl core::error::Error for Fault {}

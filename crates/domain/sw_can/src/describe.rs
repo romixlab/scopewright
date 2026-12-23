@@ -65,10 +65,10 @@ impl Describe for FrameDescriber {
         if let Some(filter) = received.filter {
             told.row("filter", filter.get().0.to_string());
         }
-        told.field(ID_FIELD, FieldValue::Integer { value: i64::from(frame.id.raw()), unit: "" });
+        told.field(ID_FIELD, FieldValue::Integer { value: i64::from(frame.id.raw()), unit: "".into() });
         told.field("extended", FieldValue::Flag(frame.id.is_extended()));
         if let Ok(value) = i64::try_from(length) {
-            told.measured("length", FieldValue::Integer { value, unit: "B" }, Decimals::Places(0)).key();
+            told.measured("length", FieldValue::Integer { value, unit: "B".into() }, Decimals::Places(0)).key();
         }
         told.text("data", data);
         told.text("kind", kind.to_owned());
@@ -161,7 +161,7 @@ mod tests {
         let extended = CanId::Extended(U29::new(0x18FF_0001).expect("29 bits"));
         let fd = told(&payload(extended, FrameKind::Fd { brs: true, esi: false }, &[1, 2]));
         assert_eq!(fd.title.as_deref(), Some("0x18FF0001"));
-        let rows: Vec<_> = fd.rows().iter().map(|row| (row.name, row.text.as_str(), row.place, row.marked)).collect();
+        let rows: Vec<_> = fd.rows().iter().map(|row| (&*row.name, row.text.as_str(), row.place, row.marked)).collect();
         let expected = [
             ("id", "0x18FF0001", Place::Title, false),
             ("data", "01 02", Place::Main, false),
@@ -177,7 +177,7 @@ mod tests {
     fn its_fields_name_the_identifier_a_filter_reads() {
         let told = told(&payload(standard(0x10F), FrameKind::Data, &[1, 2]));
         let id = told.fields().iter().find(|field| field.name == ID_FIELD).expect("an id field");
-        assert_eq!(id.value, FieldValue::Integer { value: 0x10F, unit: "" });
+        assert_eq!(id.value, FieldValue::Integer { value: 0x10F, unit: "".into() });
         assert!(FrameDescriber.describe(&[0xFF; 3], 0, 3).is_none(), "bytes that are no frame tell nothing");
     }
 }

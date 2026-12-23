@@ -35,7 +35,11 @@ cursor and selection; opened and closed by command.
 - Done: a menu beside the switch chooses the tube: P1, P3, P4, P7, P11, P31, P39 or the path's own colour. Another
   chooses the grid under the path and its strength (eventfull TL-355). A tube brings its own persistence and, on the light theme, its
   own dark screen. A tube or grid of a later version opens as the default.
-- Done: `layouts.set_xy_tube` and `layouts.set_xy_grid` set them on every open view of a pair, for agents too. A view
+- Done: the Screen menu chooses the ground apart from the tube, for lines too: as the tube, the theme's, black or a real
+  tube's face behind clear glass or a filter, each with 0 to 100 % of glass over it (eventfull TL-361). The Selection
+  switch hides the outline of the timeline's selection on the path; the selection and the runs drawn stay.
+- Done: `layouts.set_xy_tube`, `layouts.set_xy_grid`, `layouts.set_xy_screen` and `layouts.set_xy_selection` set them on
+  every open view of a pair, for agents too. A view
   the window has not opened yet gets them as it opens. A choice on a view stays on that view.
 - Tests: `sw_timeline_ui/tests/it/xy.rs` (a stereo clip draws a circle, a click moves the cursor, the look comes back, commands
   change it), `src/xy_look.rs` (what is saved), `sw_commands/tests/it/xy.rs`, `analyses.rs` and `layouts.rs`.

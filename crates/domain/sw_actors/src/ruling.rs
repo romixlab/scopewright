@@ -3,7 +3,7 @@
 use crate::approvals::{Opening, Waiter};
 use crate::policy::{self, Device};
 use crate::registry::Connection;
-use crate::{Actors, State, fit};
+use crate::{Actors, State, fit, scripts};
 use sw_api_types::{
     APPROVAL_ARGS_MAX, ActorId, ActorInfoOwned, ActorKind, ApprovalId, ApprovalOwned, ApprovalStateOwned, Authority, Decision,
     DeviceKeyOwned, DeviceMatchOwned, Effects, PATH_MAX, RoleOwned, SESSION_NAME_MAX, SessionId, SessionSpan, SessionTime,
@@ -144,16 +144,18 @@ impl Actors {
                 Rights::Policy => {}
             }
             let effects = policy::counted_for(actor.kind, call.effects);
-            if actor.stopped && effects != Effects::READ {
+            let script = scripts::ruled(state, &actor, (call.device, call.path), effects);
+            if (actor.stopped || script.as_ref().is_some_and(|script| script.stopped)) && effects != Effects::READ {
                 return refuse(Refusal::Stopped);
             }
-            let decided = policy::decide(&state.rules, &actor, call.device, effects);
+            let of = script.as_ref().map_or(actor.id, |script| script.of);
+            let decided = script.map_or_else(|| policy::decide(&state.rules, &actor, call.device, effects), |script| script.decided);
             let unseen = unseen(state, &actor, call, effects, decided.asked);
             match decided.decision {
                 Decision::Allow => Ruling::Allow { actor: actor.id, via: Authority::Policy },
                 Decision::Ask if unseen => Ruling::Allow { actor: actor.id, via: Authority::Policy },
                 Decision::Refuse | Decision::Unknown(_) => refuse(Refusal::Policy { effects }),
-                Decision::Ask => match state.grants.cover(actor.id, call.device, decided.asked, now) {
+                Decision::Ask => match state.grants.cover_either((actor.id, of), call.device, decided.asked, now) {
                     Some(grant) => Ruling::Allow { actor: actor.id, via: Authority::Grant(grant) },
                     None => hold(state, call, (actor.id, effects, decided.asked), now, wait),
                 },

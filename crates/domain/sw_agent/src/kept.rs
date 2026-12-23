@@ -3,7 +3,7 @@
 //! A project may come from someone else: it names a preset and never a command line, a folder or a program, so opening
 //! one starts nothing and shows nothing of another PC. Neither keeps the text, the environment or the token.
 
-use crate::{Preset, TileId};
+use crate::{Preset, REMOTES_MAX, Remote, TileId};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs::{self, File, OpenOptions};
@@ -43,6 +43,9 @@ pub struct KeptHere {
     pub folder: Option<PathBuf>,
     /// The command line the person typed, for [Preset::Other].
     pub typed: Option<String>,
+    /// The agent on another PC it was; `None` for a program of this one.
+    #[serde(default)]
+    pub remote: Option<Remote>,
     /// When it was last started, seconds since 1970: past [HERE_MAX] the oldest goes.
     #[serde(default)]
     pub used: u64,
@@ -87,6 +90,9 @@ pub struct Here {
     /// Each tile's last start.
     #[serde(default)]
     pub tiles: BTreeMap<TileId, KeptHere>,
+    /// The agents on other PCs the person started, the last one last (AI-32).
+    #[serde(default)]
+    pub remotes: Vec<Remote>,
 }
 
 /// `file` with `ending` after its whole name.
@@ -137,6 +143,19 @@ fn replace(file: &Path, text: &[u8]) -> io::Result<()> {
 }
 
 impl Here {
+    /// Keeps `remote` as the last one, in place of the one of its name; past [REMOTES_MAX] the first goes.
+    pub fn keep_remote(&mut self, remote: Remote) {
+        self.forget_remote(&remote.name);
+        self.remotes.push(remote);
+        let over = self.remotes.len().saturating_sub(REMOTES_MAX);
+        self.remotes.drain(..over);
+    }
+
+    /// Forgets the agent on another PC called `name`.
+    pub fn forget_remote(&mut self, name: &str) {
+        self.remotes.retain(|kept| kept.name != name);
+    }
+
     /// Reads `file`; empty when there is none. One that is not this file's text is renamed to end in `.broken`, in place
     /// of an earlier one, so nothing overwrites it.
     ///
@@ -243,6 +262,27 @@ mod tests {
         assert_eq!(kept.tiles.len(), HERE_MAX);
         assert!(kept.tiles.contains_key(&TileId(0)), "the last used stays");
         assert_eq!(kept.tiles.keys().next_back(), Some(&TileId(count - 3)), "the two oldest went");
+    }
+
+    #[test]
+    fn an_agent_on_another_pc_is_kept_once_by_name() {
+        let on = |name: &str, host: &str| crate::Remote {
+            name: name.to_owned(),
+            host: host.to_owned(),
+            preset: Preset::Claude,
+            command: "claude".to_owned(),
+            folder: String::new(),
+        };
+        let mut here = Here::default();
+        here.keep_remote(on("a", "one"));
+        here.keep_remote(on("b", "two"));
+        here.keep_remote(on("a", "three"));
+        assert_eq!(here.remotes, [on("b", "two"), on("a", "three")]);
+        for number in 0..crate::REMOTES_MAX {
+            here.keep_remote(on(&number.to_string(), "many"));
+        }
+        assert_eq!(here.remotes.len(), crate::REMOTES_MAX);
+        assert!(here.remotes.iter().all(|kept| kept.host == "many"), "the oldest went");
     }
 
     #[test]

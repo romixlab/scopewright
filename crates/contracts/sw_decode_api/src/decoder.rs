@@ -1,5 +1,7 @@
 //! A decoder at work: items in, items out.
 
+use alloc::borrow::ToOwned as _;
+use alloc::string::String;
 use alloc::vec::Vec;
 use core::fmt;
 use ww_si::units::Item;
@@ -30,7 +32,7 @@ impl Span {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Input<'a> {
     /// The name of the input it comes from, one of [About::inputs](crate::About::inputs).
-    pub port: &'static str,
+    pub port: &'a str,
     /// When it was.
     pub span: Span,
     /// The item in shrink_wrap bytes, of the input's item type.
@@ -41,14 +43,14 @@ pub struct Input<'a> {
 pub trait Output {
     /// Writes `item`, shrink_wrap bytes of the output's item type, onto the track of the output `port`, one of
     /// [About::outputs](crate::About::outputs). Items of one output come in the order of their starts.
-    fn put(&mut self, port: &'static str, span: Span, item: &[u8]);
+    fn put(&mut self, port: &str, span: Span, item: &[u8]);
 }
 
 /// An item a decoder wrote.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Decoded {
     /// The output it is for.
-    pub port: &'static str,
+    pub port: String,
     /// When it was.
     pub span: Span,
     /// The item in shrink_wrap bytes, of the output's item type.
@@ -57,8 +59,8 @@ pub struct Decoded {
 
 /// Keeps what is written, in its order.
 impl Output for Vec<Decoded> {
-    fn put(&mut self, port: &'static str, span: Span, item: &[u8]) {
-        self.push(Decoded { port, span, item: item.to_vec() });
+    fn put(&mut self, port: &str, span: Span, item: &[u8]) {
+        self.push(Decoded { port: port.to_owned(), span, item: item.to_vec() });
     }
 }
 
@@ -76,10 +78,16 @@ pub trait Decoder: Send {
 
     /// `lost` items of the input `port` are missing here: a message in the making is dropped or marked. `None` when
     /// nobody knows how many.
-    fn gap(&mut self, port: &'static str, lost: Option<Count<Item, u64>>, out: &mut dyn Output);
+    fn gap(&mut self, port: &str, lost: Option<Count<Item, u64>>, out: &mut dyn Output);
 
     /// No more items come: a message in the making is written as it is.
     fn finish(&mut self, out: &mut dyn Output);
+
+    /// Why the decoder stopped by itself, taken once: a script that failed or used up its limits. The host asks after
+    /// each call, keeps what was put before, and feeds it no more. A decoder of a crate never stops.
+    fn stopped(&mut self) -> Option<String> {
+        None
+    }
 }
 
 /// The bytes fed to a decoder are no item of the input's type.

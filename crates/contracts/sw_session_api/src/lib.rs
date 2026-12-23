@@ -42,6 +42,7 @@ mod heat_map;
 mod operator;
 mod rate;
 mod readings;
+mod scripted;
 mod spectrogram;
 mod takes;
 pub use bursts::{BURSTS_MAX, BurstsInfo, BurstsSettings, CENTROID_FFT_MAX, CENTROID_FFT_MIN, Db, Thresholds};
@@ -64,6 +65,9 @@ pub use readings::{
 };
 #[cfg(feature = "std")]
 pub use readings::{ChannelReadingOwned, InputChoiceOwned, InputInfoOwned, InputScaleOwned, InputUserOwned, SourceReadingOwned};
+pub use scripted::{DecodeRate, SCRIPT_SETTINGS_MAX, SCRIPT_TRACKS_MAX, SCRIPTED_MAX, ScriptedInfo, ScriptedSettings};
+#[cfg(feature = "std")]
+pub use scripted::{ScriptedInfoOwned, ScriptedSettingsOwned};
 pub use spectrogram::{FFT_MAX, FFT_MIN, SPECTROGRAMS_MAX, SpectrogramInfo, SpectrogramSettings, SpectrumEngine, SpectrumWindow};
 pub use takes::{SourceTakes, TAKE_CHANNELS_OFF_MAX, TakeLayout, TakeOnto, TakeSpread};
 #[cfg(feature = "std")]

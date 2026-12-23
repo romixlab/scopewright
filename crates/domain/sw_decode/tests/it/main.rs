@@ -1,5 +1,6 @@
 //! A decoder over the tracks of a run in memory: what it is fed, and what comes of its outputs and its failures.
 
+mod made;
 mod stopped;
 
 use std::sync::Arc;
@@ -11,7 +12,7 @@ use sw_decode_api::{About, BadParams, Decoder, DecoderKind, Input, ItemType, Not
 use ww_si::units::Item;
 use ww_si::{Count, Nanos};
 
-const TEXT: ItemType = ItemType { krate: "sw_items", path: "Text" };
+const TEXT: ItemType = ItemType::linked("sw_items", "Text");
 
 /// The session time long after every item here.
 const LATER: Nanos<i64> = Nanos::new(10_000_000_000);
@@ -32,7 +33,7 @@ impl Decoder for Joiner {
         Ok(())
     }
 
-    fn gap(&mut self, _port: &'static str, _lost: Option<Count<Item, u64>>, out: &mut dyn Output) {
+    fn gap(&mut self, _port: &str, _lost: Option<Count<Item, u64>>, out: &mut dyn Output) {
         out.put("joined", self.last, b"gap");
     }
 
@@ -47,21 +48,18 @@ fn make(params: &[u8]) -> Result<Box<dyn Decoder>, BadParams> {
     }
 }
 
-static JOINER: DecoderKind = DecoderKind {
-    about: About {
-        id: "joiner",
-        name: "Joiner",
-        description: "Writes the items of two tracks onto one.",
-        inputs: &[Port { name: "a", item: TEXT }, Port { name: "b", item: TEXT }],
-        outputs: &[Port { name: "joined", item: TEXT }],
-    },
-    params: no_params,
+static INPUTS: [Port; 2] = [Port::linked("a", TEXT), Port::linked("b", TEXT)];
+static OUTPUTS: [Port; 1] = [Port::linked("joined", TEXT)];
+
+static JOINER: DecoderKind = DecoderKind::linked(
+    About::linked(("joiner", "Joiner"), "Writes the items of two tracks onto one.", (&INPUTS, &OUTPUTS)),
+    no_params,
     make,
-};
+);
 
 fn recipe() -> Recipe {
     Recipe {
-        kind: &JOINER,
+        kind: Arc::new(JOINER.clone()),
         params: Vec::new(),
         host: Arc::new(Host::new(Place::App, ANSWER_MAX)),
         name: "decoder-1".to_owned(),
@@ -274,7 +272,7 @@ fn a_source_is_found_by_its_device_and_path() {
     let written = Written::new();
     let run = written.run();
     assert_eq!(sources_of(&written.captures, run).expect("it reads").len(), 2);
-    let ports = JOINER.about.inputs;
+    let ports = &*JOINER.about.inputs;
     let found = find_inputs(&written.captures, run, (ports, &[source("b"), source("a")])).expect("it reads");
     let swapped: Vec<TrackId> = written.tracks.iter().rev().copied().collect();
     assert_eq!(found, Some(swapped), "in the order of the inputs");
@@ -285,12 +283,9 @@ fn a_source_is_found_by_its_device_and_path() {
 #[test]
 fn a_track_of_other_items_is_refused() {
     let written = Written::new();
-    let ports = [Port {
-        name: "calls",
-        item: ItemType { krate: "sw_items", path: "I2cCall" },
-    }];
+    let ports = [Port::linked("calls", ItemType::linked("sw_items", "I2cCall"))];
     let refused = find_inputs(&written.captures, written.run(), (&ports, &[source("a")]));
-    assert!(matches!(refused, Err(DecodeError::WrongItems { port: "calls" })), "{refused:?}");
+    assert!(matches!(refused, Err(DecodeError::WrongItems { ref port }) if port == "calls"), "{refused:?}");
 }
 
 #[test]

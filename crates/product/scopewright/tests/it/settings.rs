@@ -71,8 +71,11 @@ fn config_show_names_the_origin_of_each_value() {
         format!("mcp.batch_max = 16  # project file {}:2", project.display()),
         "mcp.reply_max = 65536  # default".to_owned(),
         "mcp.greet = true  # default".to_owned(),
+        "mcp.remote_port = 47290  # default".to_owned(),
         "agents.read_anywhere = true  # default".to_owned(),
         "agents.write_anywhere = false  # default".to_owned(),
+        r#"scripts.confirm = "when_new"  # default"#.to_owned(),
+        r#"scripts.at_end = "list_left_on"  # default"#.to_owned(),
         concat!(
             r#"bursts.presets = [{ name = "Ice crackle", channel = 0, short = "0.0001 s", long = "0.25 s", "#,
             r#"ratio = { on = "15 dB", off = "6 dB" }, gap = "0.003 s", longest = "0.1 s", fft = 512 }, "#,

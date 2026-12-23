@@ -15,8 +15,11 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The XY view's Phosphor switch draws the path as light on a CRT, saved with the view (TL-262).
 - The XY view glows in the colour and for the time of real CRT tubes, from P1 to P39 (TL-262).
 - The XY view draws grids under the path: lines, dots, a scope's graticule, polar and constellations, at any strength (TL-262).
+- The XY view draws its path on a real tube's screen or on black, with a rounded, shaded glass (TL-262).
+- The XY view's Selection switch hides the outline of the selected stretch; the selection stays (TL-262).
 - `layouts.set_xy_tube` and `layouts.set_xy_grid` choose an XY view's tube and grid, for agents too (TL-262, AI-1).
-- The demo's XY views open with the phosphor on, its light kept for ever (PLAT-59, PLAT-60).
+- `layouts.set_xy_screen` and `layouts.set_xy_selection` choose its screen, glass and outline, for agents too (TL-262, AI-1).
+- The demo's XY views open as a P31 oscilloscope: blue filter, glass, graticule, light kept for ever (PLAT-59, PLAT-60).
 - A stale result's lane offers Compute again in its light's card and its menu, stale inputs first (TL-330).
 - `session.analyses.recompute` computes a stale result again, for agents too (TL-330, AI-1).
 - An old result shows until its recomputed one does; one refused stays, and a toast says why (TL-330).
@@ -28,6 +31,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Closing a tile, a project or the app asks once before agents that work or wait end (AI-25).
 - A tile's agent keeps to its own project, and its connections end when the program or project does (AI-27).
 - Agent tile: a line says whether the agent is connected, to which project, or why not (AI-30).
+- Agent tile: start an agent on another PC over ssh; it works on the tile's project through the tailnet (AI-32).
+- `mcp.remote_port` sets the port that agents of other PCs connect to, open only while one runs (AI-32).
 - Agents learn Scopewright at the start of their session, and a `guide` tool gives worked calls by topic (AI-31).
 - A new conversation of Claude or Codex greets with the open project's name; `mcp.greet` turns it off (AI-30).
 - `layouts.open_widget` takes a place, and an agent of a tile opens views beside its own (AI-28).
@@ -41,6 +46,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A second play button, Shift+Space, plays to the end of a recording and pauses there (TL-356).
 - Two jump buttons, Shift+[ and Shift+], go to the previous or next start or end of a recording (TL-356).
 - `view.play_stretch` and `view.jump_stretch` play and jump the same way, for agents too (TL-356, AI-1).
+- `scripts`: agents write, check and run Rhai scripts, with their own permissions and limits on steps and memory (SCR-1).
+- `scripts.confirm` and `scripts.at_end` set what is asked before a script runs and what follows its end (SCR-1).
 - Play, Space, pauses at a recording's end; a second play button, Shift+Space, plays on to the project's end (TL-356).
 
 ### Changed
