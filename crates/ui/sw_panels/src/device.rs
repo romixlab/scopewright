@@ -232,6 +232,20 @@ impl<M: Model> DevicePanel<M> {
         }
     }
 
+    /// Sends the request `request` that needs no device under the role, as the update of one that waits in its
+    /// bootloader: `asked` runs at once, and what it did shows as after [Self::send]. While one of the same name is on
+    /// its way, nothing is sent.
+    pub fn send_apart(&mut self, request: &'static str, asked: impl Future<Output = Result<String, Failed>> + Send + 'static) {
+        if self.is_waiting(request) {
+            return;
+        }
+        let call = async move { Ok(Told::Answered(request, asked.await, Vec::new())) };
+        match self.feed.send(|| spawn(&self.api, request, move |_| call)) {
+            Ok(()) => self.waiting.push(request),
+            Err(full) => self.answered(request, Err(Failed::new(full.to_string()))),
+        }
+    }
+
     /// The device's state as far as it is known.
     pub fn model(&self) -> &M {
         &self.live.model

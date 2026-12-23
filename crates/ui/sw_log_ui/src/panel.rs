@@ -4,6 +4,7 @@
 //! its bytes.
 
 use crate::lines::{self, Show};
+use crate::pick::{self, Picker};
 use egui::Ui;
 use std::sync::{Arc, Mutex, PoisonError};
 use sw_log::firmware::{Firmware, FirmwareError, Fit};
@@ -38,8 +39,8 @@ type Opened = Arc<Mutex<Option<Arc<Firmware>>>>;
 
 /// What the person asked for.
 enum Ask {
-    /// A firmware file to be picked and put here.
-    Open(Opened),
+    /// A firmware file to be picked with this and put here.
+    Open(Arc<dyn Picker>, Opened),
 }
 
 /// The Log panel: which lines are shown, the opened file, and the lines read with it.
@@ -75,8 +76,8 @@ impl DeviceView for LogView {
         self.lines.follow(device.model(), usable);
         let mut asks = Vec::new();
         device.card(ui).show(ui, |ui| {
-            if firmware(ui, device, file.as_ref()) {
-                asks.push(Ask::Open(Arc::clone(&self.opened)));
+            if let Some(picker) = firmware(ui, device, file.as_ref()) {
+                asks.push(Ask::Open(picker, Arc::clone(&self.opened)));
             }
             self.section(ui, device, usable.is_some());
         });
@@ -84,14 +85,14 @@ impl DeviceView for LogView {
     }
 
     #[cfg(not(target_arch = "wasm32"))]
-    fn send(device: &mut DevicePanel<Log>, Ask::Open(opened): Ask) {
+    fn send(device: &mut DevicePanel<Log>, Ask::Open(picker, opened): Ask) {
         let Some(info) = device.model().defmt.clone() else { return };
-        device.send(OPEN, |_| open(opened, info));
+        device.send(OPEN, |_| open(picker, opened, info));
     }
 
     // the button is off on the web
     #[cfg(target_arch = "wasm32")]
-    fn send(_device: &mut DevicePanel<Log>, Ask::Open(_): Ask) {}
+    fn send(_device: &mut DevicePanel<Log>, Ask::Open(..): Ask) {}
 }
 
 impl LogView {
@@ -147,10 +148,11 @@ fn counts(ui: &mut Ui, log: &Log) {
     }
 }
 
-/// The firmware file: which is open and whether it is the device's. Gives back whether another is asked for.
-fn firmware(ui: &mut Ui, device: &DevicePanel<Log>, file: Option<&File>) -> bool {
+/// The firmware file: which is open and whether it is the device's. Gives back what asks for another once that is wanted.
+fn firmware(ui: &mut Ui, device: &DevicePanel<Log>, file: Option<&File>) -> Option<Arc<dyn Picker>> {
+    let picker = pick::picker(ui.ctx());
     let about = "Opens the ELF file the firmware was built as. The texts of the lines are in it.";
-    let button = PanelButton::new("Open file", about).state(open_state(device));
+    let button = PanelButton::new("Open file", about).state(open_state(device, picker.is_some()));
     let (button, ()) = Section::new(sign::CHIP, "Firmware file").show_with(
         ui,
         |ui| ui.add(button),
@@ -175,12 +177,12 @@ fn firmware(ui: &mut Ui, device: &DevicePanel<Log>, file: Option<&File>) -> bool
             }
         },
     );
-    button.clicked()
+    picker.filter(|_| button.clicked())
 }
 
-/// Whether a file can be opened now.
-fn open_state(device: &DevicePanel<Log>) -> State {
-    if cfg!(target_arch = "wasm32") {
+/// Whether a file can be opened now; `has_picker`: something can ask for it.
+fn open_state(device: &DevicePanel<Log>, has_picker: bool) -> State {
+    if !has_picker {
         State::not_now("A web page cannot open the file. Use the app.")
     } else if let Some(why) = device.missing(INFO) {
         State::not_now(why)
@@ -189,15 +191,13 @@ fn open_state(device: &DevicePanel<Log>) -> State {
     }
 }
 
-/// Asks for a file and puts it in `opened` when it can read the log of the firmware that said `info`.
+/// Asks for a file with `picker` and puts it in `opened` when it can read the log of the firmware that said `info`.
 #[cfg(not(target_arch = "wasm32"))]
-async fn open(opened: Opened, info: DefmtInfoOwned) -> Result<String, Failed> {
-    // no filter: a firmware file of cargo has no extension
-    let picked = rfd::AsyncFileDialog::new().set_title("Open the firmware file of this device").pick_file().await;
-    let Some(picked) = picked else {
+async fn open(picker: Arc<dyn Picker>, opened: Opened, info: DefmtInfoOwned) -> Result<String, Failed> {
+    let Some(path) = picker.pick().await else {
         return Ok("No file was opened.".to_owned());
     };
-    put(&opened, &info, Firmware::open(picked.path()))
+    put(&opened, &info, Firmware::open(&path))
 }
 
 /// Puts `firmware` in `opened` when it fits `info`; the file opened before stays when it does not.

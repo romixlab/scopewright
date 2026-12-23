@@ -8,7 +8,7 @@ use sw_tree::live::{Model, Plan};
 use sw_tree::typed::{Device, Value};
 use wire_weaver::call::Error;
 use ww_si::ww_numeric::NumericValue;
-use ww_si::{Ampere, Overflow, Prefix, Rounding, Second, Volt, Watt};
+use ww_si::{Ampere, Millis, Overflow, Prefix, Rounding, Second, Volt, Watt};
 use ww_uart::{Baud, DataBits, Parity, StopBits};
 
 pub use ww_uart::UartConfig;
@@ -76,6 +76,9 @@ pub struct Settings {
 }
 
 impl Model for Settings {
+    // the settings cannot be followed, and another program may change them
+    const READ_EVERY: Option<Millis<u32>> = Some(Millis::new(2_000));
+
     async fn plan(_device: &Device) -> Result<Plan, Error> {
         Ok(Plan::new()
             .read(PLUG_VBUS)

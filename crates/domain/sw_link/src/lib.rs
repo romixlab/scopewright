@@ -1,5 +1,22 @@
 //! Connections between Scopewright processes over wire_weaver byte streams: decoder workers here or on another
 //! machine, later a session served elsewhere.
+//!
+//! A host and a worker speak over any byte stream: each message is one [frame], the host asks, the worker answers each
+//! [Request] with one [Answer]. [serve] is the worker's side; [Worker] starts one as a process of this machine. Both
+//! sides run a decoder through [Engine], so it behaves the same in the app and in a worker.
 
-// The edges of the crate map; each `as _` goes once code names the crate.
-use sw_decode_api as _;
+mod engine;
+pub mod frame;
+mod message;
+mod serve;
+#[cfg(not(target_arch = "wasm32"))]
+mod worker;
+
+pub use engine::{Engine, EngineError};
+pub use message::{
+    Answer, AnswerOwned, BATCH_MAX, DECODER_MAX, ITEM_MAX, PARAMS_MAX, PUTS_MAX, Put, PutOwned, REASON_MAX, Request, RequestOwned, Step,
+    StepOwned, Work, WorkOwned, reason,
+};
+pub use serve::{ServeError, serve};
+#[cfg(not(target_arch = "wasm32"))]
+pub use worker::{Worker, WorkerError};

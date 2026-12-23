@@ -9,8 +9,11 @@ use sw_mock_portwright::mock::Supply;
 use sw_panel_testkit::{Bench, Opened, shows, snapshot_options, until};
 use ww_si::{Second, Watt};
 
+/// The width of the panel in the tests, in points.
+const WIDTH: f32 = 420.0;
+
 fn open(bench: &Bench) -> Harness<'static, Opened> {
-    let mut h = bench.open("portwright-settings", "device.settings", vec2(420.0, 700.0));
+    let mut h = bench.open("portwright-settings", "device.settings", vec2(WIDTH, 700.0));
     until(&mut h, "the settings", |h| shows(h, "Plug VBUS at power-on: off"));
     h
 }
@@ -57,7 +60,7 @@ fn plug_vbus_is_kept_for_the_next_start_with_its_limits() {
     let mut h = open(&bench);
     h.get_by_label("auto").click();
     until(&mut h, "the mode", |h| shows(h, "Plug VBUS at power-on: auto"));
-    assert!(shows(&h, "≤ 5.5 V, 2.00 A"));
+    assert!(shows(&h, "≤ 5.50 V, 2.00 A"));
     assert!(shows(&h, "From the next start on, plug VBUS is on at once."));
     let limits = VbusMode::Auto {
         max_voltage: Volt::milli(5_500_u32),
@@ -65,6 +68,15 @@ fn plug_vbus_is_kept_for_the_next_start_with_its_limits() {
         max_power: Watt::milli(11_000_u32),
     };
     assert_eq!(bench.mock.with(|state| state.settings.plug_vbus_at_boot.clone()), limits);
+}
+
+#[test]
+fn a_limit_between_two_tenths_of_a_volt_is_not_rounded() {
+    let bench = Bench::start();
+    let kept = VbusMode::ForceOn { max_voltage: Volt::milli(5_250_u32) };
+    bench.mock.with(move |state| state.settings.plug_vbus_at_boot = kept);
+    let mut h = bench.open("portwright-settings", "device.settings", vec2(420.0, 700.0));
+    until(&mut h, "the limit", |h| shows(h, "≤ 5.25 V"));
 }
 
 #[test]
@@ -129,6 +141,44 @@ fn a_text_that_is_no_speed_never_reaches_the_dongle() {
 }
 
 #[test]
+fn a_typed_speed_keeps_a_guard_that_was_switched_elsewhere() {
+    let bench = Bench::start();
+    let mut h = open(&bench);
+    bench.mock.with(|state| state.settings.uart_plug.prevent_back_feed = false);
+    type_uart(&mut h, "9600");
+    until(&mut h, "the speed", |h| shows(h, "Plug UART: 9\u{2009}600 8N1"));
+    assert!(!bench.mock.with(|state| state.settings.uart_plug.prevent_back_feed), "only the speed was asked for");
+}
+
+#[test]
+fn a_setting_changed_elsewhere_shows_and_leaves_a_typed_text_alone() {
+    let bench = Bench::start();
+    let mut h = open(&bench);
+    h.get_by_label("Plug UART").focus();
+    h.run_steps(2);
+    h.key_press_modifiers(Modifiers::COMMAND, Key::A);
+    h.run_steps(2);
+    h.get_by_label("Plug UART").type_text("9600 7E1");
+    h.run_steps(2);
+    bench.mock.with(|state| {
+        state.settings.button_action = ButtonAction::ToggleData;
+        state.settings.uart_plug.prevent_back_feed = false;
+    });
+    until(&mut h, "the other action", |h| shows(h, "A press of the button: data"));
+    until(&mut h, "the guard to be off", |h| shows(h, "Back-feed guard: no guard"));
+    h.key_press(Key::Enter);
+    until(&mut h, "the typed speed", |h| shows(h, "Plug UART: 9\u{2009}600 7E1"));
+}
+
+#[test]
+fn auto_says_which_limits_it_takes() {
+    let bench = Bench::start();
+    let mut h = open(&bench);
+    h.get_by_label("auto").hover();
+    until(&mut h, "the tooltip", |h| shows(h, "up to 2 A and the voltage limit kept here"));
+}
+
+#[test]
 fn the_guard_is_switched_and_the_speed_stays() {
     let bench = Bench::start();
     let mut h = open(&bench);
@@ -136,6 +186,16 @@ fn the_guard_is_switched_and_the_speed_stays() {
     until(&mut h, "the guard to be off", |h| shows(h, "Back-feed guard: no guard"));
     assert!(shows(&h, "Plug UART: 115\u{2009}200 8N1"));
     assert!(!bench.mock.with(|state| state.settings.uart_plug.prevent_back_feed));
+}
+
+#[test]
+fn every_button_lies_inside_the_panel() {
+    let bench = Bench::start();
+    let h = open(&bench);
+    for name in ["Defaults", "Copy Meter"] {
+        let right = h.get_by_label(name).rect().right();
+        assert!(right <= WIDTH, "{name} ends at {right}");
+    }
 }
 
 #[test]

@@ -72,6 +72,21 @@ pub fn show(bytes: &[u8], ty: Option<&TypeOwned>, model: &ApiBundleOwned, style:
     Ok(Shown { text, user_error: matches!(value, ValueOwned::Result(Err(_))) })
 }
 
+/// The `bytes` a refused write answered as text in `style`, as a method's `Err` is shown; `error` is the error type
+/// of the property, [write_error](wire_weaver::by_path::write_error) of its path.
+///
+/// # Errors
+///
+/// [ValueError] when the property has no error type or the bytes are no refusal of it.
+pub fn refused(bytes: &[u8], error: Option<&TypeOwned>, model: &ApiBundleOwned, style: Style) -> Result<Shown, ValueError> {
+    let error = error.ok_or_else(|| ValueError::Text("refused, for a reason the device's API does not name".to_owned()))?;
+    let answered = TypeOwned::Result {
+        ok_ty: Box::new(TypeOwned::Tuple(Vec::new())),
+        err_ty: Box::new(error.clone()),
+    };
+    show(bytes, Some(&answered), model, style)
+}
+
 /// `bytes` in hex, as the answer's tooltip shows them: "[0A, 1B]".
 pub fn hex(bytes: &[u8]) -> String {
     format!("{bytes:02X?}")

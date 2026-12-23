@@ -1,10 +1,11 @@
 //! What needs a yes is asked for before it is sent, in every panel (DEV-34): Cancel is the default, nothing is sent
-//! before the yes, and a question goes with its device and with its panel.
+//! before the yes, and a question goes with its device and with its panel. A setting is only kept, so it runs at once.
 
 use egui::accesskit::Role;
 use egui::{Key, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
+use portwright_api::ButtonAction;
 use sw_api::sw_actors_api::ApprovalFilter;
 use sw_panel_testkit::{Bench, Opened, shows, until};
 use ww_si::Millis;
@@ -16,6 +17,13 @@ fn open(bench: &Bench) -> Harness<'static, Opened> {
     bench.mock.with(|state| state.totals.charge = ww_si::Coulomb::base(3.6));
     let mut h = bench.open("portwright-meter", "meter", vec2(420.0, 700.0));
     until(&mut h, "the charge", |h| shows(h, "charge: 1.00 mAh"));
+    h
+}
+
+/// The settings of a dongle, read.
+fn settings(bench: &Bench) -> Harness<'static, Opened> {
+    let mut h = bench.open("portwright-settings", "device.settings", vec2(420.0, 800.0));
+    until(&mut h, "the settings", |h| shows(h, "Plug VBUS at power-on: off"));
     h
 }
 
@@ -53,6 +61,35 @@ fn a_harmless_request_runs_at_once() {
         assert!(!shows(h, QUESTION), "a new window loses nothing");
         shows(h, "One value is averaged over")
     });
+}
+
+#[test]
+fn a_setting_is_kept_without_a_question() {
+    let bench = Bench::start();
+    let mut h = settings(&bench);
+    h.get_by_label("data").click();
+    until(&mut h, "the action", |h| {
+        assert!(!shows(h, QUESTION), "a setting can be moved back");
+        shows(h, "A press of the button: data")
+    });
+    assert_eq!(bench.mock.with(|state| state.settings.button_action), ButtonAction::ToggleData);
+}
+
+#[test]
+fn defaults_asks_as_it_loses_every_setting() {
+    let bench = Bench::start();
+    bench.mock.with(|state| state.settings.button_action = ButtonAction::ToggleData);
+    let mut h = settings(&bench);
+    h.get_by_label("Defaults").click();
+    until(&mut h, "the question", |h| shows(h, QUESTION));
+    assert!(shows(&h, "Data on the device is lost."));
+    assert_eq!(
+        bench.mock.with(|state| state.settings.button_action),
+        ButtonAction::ToggleData,
+        "nothing is sent yet"
+    );
+    h.get_by_label("Send it").click();
+    until(&mut h, "the first action", |h| shows(h, "A press of the button: nothing"));
 }
 
 #[test]

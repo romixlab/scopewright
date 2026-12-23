@@ -1,7 +1,7 @@
 //! What the button of the Firmware panel does now, and why it may do nothing.
 
 use std::sync::Arc;
-use sw_dfu::{Firmware, Progress, Release, Stage, Step, VersionOwned};
+use sw_dfu::{Firmware, Flash, Progress, Release, Stage, Step, VersionOwned};
 use ve_device::State;
 
 /// What the panel knows of the latest release.
@@ -25,6 +25,8 @@ pub(super) enum Press {
     Look,
     /// Updates to this release.
     Update(Arc<Release>),
+    /// Writes this release once more to a device that waits in its bootloader.
+    Finish(Arc<Release>),
 }
 
 /// The button of the panel.
@@ -84,6 +86,26 @@ impl Seen {
         matches!((&self.look, &self.running), (Look::Found(release), Some(running)) if release.version == *running)
     }
 
+    /// Whether the last update failed in a way that no longer matters: its restart was never sent, or the device runs
+    /// the latest release by now.
+    pub(super) fn is_failure_over(&self) -> bool {
+        let Some(Progress { stage: Stage::Failed(failure), .. }) = &self.progress else {
+            return false;
+        };
+        failure.is_unsent() || self.is_latest()
+    }
+
+    /// The release to write once more: the last write broke, and the device is still away in its bootloader.
+    pub(super) fn half_written(&self) -> Option<&Arc<Release>> {
+        let Some(Progress { stage: Stage::Failed(failure), .. }) = &self.progress else {
+            return None;
+        };
+        match (&self.look, &self.device) {
+            (Look::Found(release), State::Gone(_)) if failure.flash() == Flash::Partial && !self.is_updating => Some(release),
+            _ => None,
+        }
+    }
+
     /// What the button does.
     pub(super) fn offer(&self) -> Offer {
         let about = "Plug VBUS is off while the image is written.";
@@ -97,6 +119,14 @@ impl Seen {
         }
         if let Some(why) = self.cannot {
             return update(State::not_now(why));
+        }
+        if let Some(release) = self.half_written() {
+            return Offer {
+                label: "Try again",
+                about: "Writes the image once more. The dongle waits for it in its bootloader.",
+                state: State::Ready,
+                press: Some(Press::Finish(release.clone())),
+            };
         }
         if !matches!(self.device, State::Ready) {
             return update(self.device.clone());
@@ -151,7 +181,7 @@ pub(super) fn busy(now: &Progress) -> State {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sw_dfu::{Cause, Failure};
+    use sw_dfu::{Cause, Failure, Flash};
 
     /// The latest release is 0.25.0 and the device runs 0.`minor`.0.
     fn seen(minor: u32) -> Seen {
@@ -207,6 +237,7 @@ mod tests {
             role: "portwright0".to_owned(),
             step: Step::Check,
             cause: Cause::SumDiffers,
+            before: Flash::Untouched,
         };
         let progress = Progress { stage: Stage::Failed(Arc::new(failure)), ..Progress::default() };
         assert_eq!(Seen { progress: Some(progress), ..seen(24) }.offer().label, "Try again");
@@ -215,6 +246,42 @@ mod tests {
             ..seen(24)
         };
         assert!(matches!(offline.offer().press, Some(Press::Look)));
+    }
+
+    #[test]
+    fn a_failure_is_over_once_the_latest_release_runs() {
+        let failure = Failure {
+            role: "portwright0".to_owned(),
+            step: Step::Back,
+            cause: Cause::SumDiffers,
+            before: Flash::Untouched,
+        };
+        let progress = Some(Progress { stage: Stage::Failed(Arc::new(failure)), ..Progress::default() });
+        assert!(!Seen { progress: progress.clone(), ..seen(24) }.is_failure_over());
+        assert!(Seen { progress, ..seen(25) }.is_failure_over());
+        assert!(!seen(25).is_failure_over());
+    }
+
+    #[test]
+    fn a_broken_write_is_finished_while_the_device_is_away() {
+        let failure = |step| Failure {
+            role: "portwright0".to_owned(),
+            step,
+            cause: Cause::SumDiffers,
+            before: Flash::Untouched,
+        };
+        let after = |step| Seen {
+            device: State::gone("The device left."),
+            progress: Some(Progress {
+                stage: Stage::Failed(Arc::new(failure(step))),
+                ..Progress::default()
+            }),
+            ..seen(24)
+        };
+        assert!(matches!(after(Step::Write).offer().press, Some(Press::Finish(_))));
+        assert_eq!(why(&after(Step::Check)), "The device left.");
+        let back = Seen { device: State::Ready, ..after(Step::Write) };
+        assert!(matches!(back.offer().press, Some(Press::Update(_))), "it answers, so it is asked to restart");
     }
 
     #[test]

@@ -9,7 +9,7 @@ use crate::device::{self, Api, DeviceError, Reached};
 use core::fmt;
 use futures_lite::StreamExt as _;
 use std::sync::Arc;
-use wire_weaver::by_path::{self, PathOp};
+use wire_weaver::by_path::{self, PathOp, Written};
 use wire_weaver::call::{CallError, Error, ItemStream};
 use wire_weaver::observe::{ObserveMode, ObserveProperty, Observed};
 use wire_weaver::prelude::{DeserializeShrinkWrapOwned, SerializeShrinkWrapOwned};
@@ -194,12 +194,9 @@ impl Device {
         T: SerializeShrinkWrapOwned,
         E: DeserializeShrinkWrapOwned,
     {
-        let written = self.bytes(name, PathOp::Write(by_path::encode(value)?)).await;
-        match written {
-            Ok(bytes) if bytes.is_empty() => Ok(()),
-            // an API in this process answers the write's result
-            Ok(bytes) => by_path::decode::<Result<(), E>>(&bytes)?.map_err(CallError::Api),
-            Err(error) => Err(refusal(&error).map_or_else(|| error.into(), CallError::Api)),
+        match self.written(name, value).await? {
+            Written::Done => Ok(()),
+            Written::Refused(bytes) => by_path::decode::<Result<(), E>>(&bytes)?.map_err(CallError::Api),
         }
     }
 
@@ -207,9 +204,14 @@ impl Device {
     ///
     /// # Errors
     ///
-    /// The gate's or the device's refusal.
+    /// The gate's or the device's refusal; [ErrorKind::Internal](wire_weaver::call::ErrorKind::Internal) when the
+    /// property does have an error type and refused the value with it: [Self::write] gives that one typed.
     pub async fn set<T: SerializeShrinkWrapOwned>(&self, name: &str, value: &T) -> Result<(), Error> {
-        self.bytes(name, PathOp::Write(by_path::encode(value)?)).await.map(drop)
+        let written = self.written(name, value).await?;
+        match written.error(&self.model, &self.ids(name)?)? {
+            None => Ok(()),
+            Some(error) => Err(Error::internal(format!("{name} refused the value: {error:?}"))),
+        }
     }
 
     /// Calls the method `name` declared without a `Result`, with `args`: one struct or tuple of all of them, `()` for
@@ -305,6 +307,13 @@ impl Device {
         answer.into_bytes()
     }
 
+    /// Writes `value` to the property `name`; whether the device took it.
+    async fn written<T: SerializeShrinkWrapOwned>(&self, name: &str, value: &T) -> Result<Written, Error> {
+        let op = PathOp::Write(by_path::encode(value)?);
+        let answer = device::request(self.api.clone(), self.role.clone(), self.ids(name)?, op).await?;
+        answer.into_written()
+    }
+
     /// The ids of the item `name`.
     fn ids(&self, name: &str) -> Result<Vec<u32>, Error> {
         let path = Path::parse(name, &self.model).map_err(|why| Error::unimplemented(format!("{name}: {why}")))?;
@@ -339,27 +348,6 @@ fn followed(change: Observed, known: &[(u32, String)]) -> Option<Followed> {
         Observed::Ended(_) => Some(Followed::Ended),
         _ => None,
     }
-}
-
-/// The error a device refused a property's write with: a connection keeps its bytes in the client's own error.
-#[cfg(not(target_arch = "wasm32"))]
-fn refusal<E: DeserializeShrinkWrapOwned>(error: &Error) -> Option<E> {
-    use wire_weaver_client::Error as ClientError;
-    use wire_weaver_client::ww_client_server::ErrorKindOwned;
-
-    let ClientError::RemoteError(remote) = error.cause()?.downcast_ref::<ClientError>()? else {
-        return None;
-    };
-    let ErrorKindOwned::UserBytes(bytes) = &remote.kind else {
-        return None;
-    };
-    E::from_ww_bytes_owned(bytes).ok()
-}
-
-/// The web build has no connection of its own that would keep the bytes.
-#[cfg(target_arch = "wasm32")]
-fn refusal<E: DeserializeShrinkWrapOwned>(_error: &Error) -> Option<E> {
-    None
 }
 
 impl From<DeviceError> for Error {

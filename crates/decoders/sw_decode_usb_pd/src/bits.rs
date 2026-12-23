@@ -20,8 +20,8 @@ impl Bits {
 
 /// The 32-bit objects in `bytes`, little endian; a rest shorter than an object is left out.
 pub(crate) fn objects(bytes: &[u8]) -> Vec<u32> {
-    let whole = bytes.chunks_exact(4).filter_map(|object| object.try_into().ok());
-    whole.map(u32::from_le_bytes).collect()
+    let (whole, _rest) = bytes.as_chunks::<4>();
+    whole.iter().map(|object| u32::from_le_bytes(*object)).collect()
 }
 
 #[cfg(test)]

@@ -14,11 +14,14 @@ publish = false
 sw_tree = { workspace = true }
 # the dongle's values in words, for tracks and lists
 sw_describe = { workspace = true }
+# the item of a decoded USB PD message, told as text
+sw_items = { workspace = true, features = ["std"] }
 # the describers are found by the app through it
 inventory = { workspace = true }
 # the dongle's API: the types it sends and the errors it refuses with
 portwright_api = { workspace = true, features = ["std"] }
 wire_weaver = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
 # what the dongle says of itself: its firmware, its counters, its board and its label
 ww_firmware_info = { workspace = true, features = ["std"] }
 ww_board_info = { workspace = true, features = ["std"] }

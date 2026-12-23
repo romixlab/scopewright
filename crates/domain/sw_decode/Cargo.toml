@@ -10,6 +10,8 @@ license.workspace = true
 publish = false
 
 [dependencies]
+# what a track says of its items
+eventfull_core = { workspace = true, features = ["std"] }
 # the decoders the app links
 inventory = { workspace = true }
 sw_capture = { workspace = true }
@@ -17,6 +19,8 @@ sw_describe = { workspace = true }
 sw_decode_api = { workspace = true }
 sw_items = { workspace = true }
 sw_link = { workspace = true }
+ww_api = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std", "time", "counting"] }
 
 [lints]
 workspace = true

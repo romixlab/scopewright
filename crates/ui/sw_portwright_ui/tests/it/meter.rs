@@ -40,7 +40,9 @@ fn reset_starts_the_totals_anew() {
     let mut h = open(&bench);
     until(&mut h, "the charge", |h| shows(h, "charge: 1.00 mAh"));
     h.get_by_label("Reset").click();
-    until(&mut h, "the question", |h| shows(h, "Send this to portwright0?"));
+    until(&mut h, "the question", |h| shows(h, "Send it"));
+    // the question scrolls into the window in the frame after its first one
+    h.step();
     h.get_by_label("Send it").click();
     until(&mut h, "the answer", |h| shows(h, "The totals start at zero."));
     // the dongle sends a change of the totals once its clock has moved on

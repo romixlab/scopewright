@@ -2,6 +2,7 @@
 
 mod lines;
 pub mod panel;
+pub mod pick;
 
 // The edges of the crate map; each `as _` goes once code names the crate.
 use sw_api as _;

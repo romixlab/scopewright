@@ -17,5 +17,9 @@ sw_decode_usb_pd = { workspace = true }
 sw_items = { workspace = true }
 sw_link = { workspace = true }
 
+[dev-dependencies]
+ww_api = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["time"] }
+
 [lints]
 workspace = true

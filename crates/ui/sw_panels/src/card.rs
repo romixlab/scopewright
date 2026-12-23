@@ -118,7 +118,11 @@ mod tests {
         let refused = Err("In use by the meter.");
         let held = Foot { then: "SBU pins: UART.", ..Foot::default() };
         assert_eq!(text(held, refused), (Kind::Trouble, "In use by the meter.".into(), "SBU pins: UART.".into()));
-        let cut = Foot { kind: Kind::Trouble, matter: "Cut at 1.4 A.", then: "Lower the load." };
+        let cut = Foot {
+            kind: Kind::Trouble,
+            matter: "Cut at 1.4 A.",
+            then: "Lower the load.",
+        };
         let both = (Kind::Trouble, "Cut at 1.4 A.".into(), "Lower the load. In use by the meter.".into());
         assert_eq!(text(cut, refused), both);
     }

@@ -1,6 +1,7 @@
 //! A frame: its header, and the header of an extended message.
 
 use sw_items::pd::{PD_DATA_MAX, PdClass, PdDataRole, PdHeader, PdKind, PdPacket, PdPowerRole, PdRevision, PdSender, PdTrouble};
+use ww_si::Bytes;
 
 /// Bytes of the header, and of the extended header after it.
 const HEADER_LEN: usize = 2;
@@ -31,8 +32,8 @@ pub(crate) enum Part<'a> {
     Data {
         /// Which part, from 0.
         part: u8,
-        /// Bytes of the whole message, at most [PD_DATA_MAX].
-        size: u16,
+        /// How long the whole message is, at most [PD_DATA_MAX].
+        size: Bytes<u16>,
         /// The data in this part.
         data: &'a [u8],
     },
@@ -91,8 +92,8 @@ impl<'a> Frame<'a> {
     pub(crate) fn part(&self) -> Result<Part<'a>, PdTrouble> {
         let (head, rest) = self.rest.split_first_chunk::<HEADER_LEN>().ok_or(PdTrouble::WrongLength)?;
         let head = u16::from_le_bytes(*head);
-        let size = head & 0x1ff;
-        if usize::from(size) > PD_DATA_MAX {
+        let size = Bytes::new(head & 0x1ff);
+        if usize::from(size.get()) > PD_DATA_MAX {
             return Err(PdTrouble::TooLong);
         }
         let chunked = head >> 15 == 1;
@@ -100,7 +101,7 @@ impl<'a> Frame<'a> {
         if chunked && head >> 10 & 1 == 1 {
             return self.holds(0).then_some(Part::Asked { part }).ok_or(PdTrouble::WrongLength);
         }
-        let left = usize::from(size).checked_sub(usize::from(part) * PART_MAX).ok_or(PdTrouble::WrongLength)?;
+        let left = usize::from(size.get()).checked_sub(usize::from(part) * PART_MAX).ok_or(PdTrouble::WrongLength)?;
         let len = if chunked { left.min(PART_MAX) } else { left };
         if !self.holds(len) || (len == 0 && part > 0) {
             return Err(PdTrouble::WrongLength);

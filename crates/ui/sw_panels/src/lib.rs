@@ -30,6 +30,7 @@ mod view;
 use egui_wgpu::RenderState;
 use std::future::Future;
 use sw_api::Caller;
+use sw_api::sw_api_types::Effects;
 use sw_commands::Commands;
 use ve_basics::calls::im_promise::{Promise, Runtime, Spec};
 use ve_widget::context::Context;
@@ -146,8 +147,12 @@ impl Asking {
     ///
     /// [sw_commands::AskingError] when too many are open, or `commands`' caller is no person.
     pub fn of(commands: &Commands, runtime: Runtime) -> Result<Self, sw_commands::AskingError> {
-        let held = commands.asking()?;
-        Ok(Self { api: held.caller().promises(runtime), _held: held })
+        Ok(Self::on(commands.asking()?, runtime))
+    }
+
+    /// The API on the caller `held`, its calls promises on `runtime`.
+    fn on(held: sw_commands::Asking, runtime: Runtime) -> Self {
+        Self { api: held.caller().promises(runtime), _held: held }
     }
 
     /// The command API on this caller.
@@ -173,6 +178,13 @@ pub fn asking(cx: &Context) -> Option<Result<Asking, sw_commands::AskingError>> 
     let user = cx.user.try_read().ok()?;
     let shared = user.downcast_ref::<Shared>()?;
     Some(Asking::of(&shared.commands, shared.runtime.clone()))
+}
+
+/// As [asking], for a panel of labelled controls: a call of which only `unasked` would ask runs at once (DEV-34).
+fn asking_except(cx: &Context, unasked: Effects) -> Option<Result<Asking, sw_commands::AskingError>> {
+    let user = cx.user.try_read().ok()?;
+    let shared = user.downcast_ref::<Shared>()?;
+    Some(shared.commands.asking_except(unasked).map(|held| Asking::on(held, shared.runtime.clone())))
 }
 
 /// The window's wgpu render state in the widgets' context `cx`, for what draws on the GPU.

@@ -373,10 +373,10 @@ impl TreePanel {
             Done::Indices { path, result } => {
                 self.places.entry(&path).indices = Some(result.map_or_else(Indices::Failed, Indices::Known));
             }
-            Done::Answer { path, ticket, result } => {
+            Done::Answer { path, ticket, answer } => {
                 let place = self.places.entry(&path);
                 if let Some(last) = place.last.as_mut().filter(|last| last.ticket == ticket) {
-                    last.answer = result.map_or_else(Answer::Failed, Answer::Bytes);
+                    last.answer = answer;
                 }
             }
             Done::Views(result) | Done::Connected(result) | Done::Given(result) => self.failed = result.err(),

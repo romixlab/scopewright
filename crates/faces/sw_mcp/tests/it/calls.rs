@@ -48,3 +48,14 @@ async fn a_batch_runs_in_order_and_stops_at_the_first_error() {
     assert_eq!(answer["failed"]["at"], 1);
     assert!(answer["failed"]["error"].as_str().expect("text").contains("capture.nope"), "{answer}");
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_refused_write_answers_the_error_of_the_api() {
+    let bench = Bench::new().await;
+    let write = |value: u16| json!({ "path": "devices.pw0.bank[0].threshold", "value": value });
+    let refused = bench.ok("execute", write(5000)).await;
+    assert_eq!(refused, json!({ "Err": "OverThreshold" }));
+    assert_eq!(bench.device.bank_threshold(0), Some(0), "nothing written");
+    assert_eq!(bench.ok("execute", write(700)).await, json!(null));
+    assert_eq!(bench.device.bank_threshold(0), Some(700));
+}

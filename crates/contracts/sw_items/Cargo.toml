@@ -12,7 +12,7 @@ publish = false
 # Wire version of the item types (wire_weaver docs/evolution/versions.md): tapes store them, so a stable line; a
 # change bumps it as the evolution test in tests/it asks
 [package.metadata.wire_weaver]
-wire = "w1.13"
+wire = "w1.14"
 
 [features]
 default = ["std"]
@@ -26,7 +26,7 @@ ww_api = { workspace = true }
 ww_self = { workspace = true, features = ["std"], optional = true }
 # the address of a chip an I2C call talks to
 ww_i2c = { workspace = true }
-ww_si = { workspace = true, features = ["time", "information"] }
+ww_si = { workspace = true, features = ["time", "information", "electrical"] }
 
 [dev-dependencies]
 wire_weaver_evolution = { workspace = true, features = ["source"] }

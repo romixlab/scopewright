@@ -57,7 +57,7 @@ fn source(bench: &Bench) -> PdSource {
 #[test]
 fn it_opens_on_a_source_that_is_off() {
     let h = open(&Bench::start());
-    assert!(shows(&h, "USB PD: live"));
+    assert!(shows(&h, "portwright0: live"));
     assert!(shows(&h, "Negotiation: source, 0 of 4 done"));
     assert!(shows(&h, "The source is off."));
     assert!(shows(&h, "taken: \u{2013} A"));

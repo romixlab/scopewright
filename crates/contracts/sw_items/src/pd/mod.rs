@@ -36,7 +36,6 @@ pub type PdCurrent = Fixed<units::Ampere, prefix::Milli, u32>;
 pub type PdPower = Fixed<units::Watt, prefix::Milli, u32>;
 
 /// One message of USB Power Delivery, or a reset, as a port's PD track stores it.
-// spirit-level: allow(dead-pub) the wire type that defines the item; std code takes its generated PdMessageOwned
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
 pub struct PdMessage<'i> {
     /// When its first frame was logged, from the session's zero.

@@ -129,12 +129,13 @@ pub async fn act(api: Caller, role: String, act: Act) -> Result<Acted, String> {
 async fn ask(api: &Caller, role: &str, act: Act) -> Result<Acted, String> {
     let (name, op) = request(act)?;
     let model = read::model(api, role).await?.ok_or_else(|| "no device is connected".to_owned())?;
-    let call = matches!(op, PathOp::Call(_));
+    if let PathOp::Write(bytes) = op {
+        return read::write(api, role, &model, name, bytes).await.map(|()| Acted::Set);
+    }
     let bytes = read::request(api, role, &model, name, op).await?;
     match name {
         "reprobe" => read::answer::<ProbeOwned>(&bytes).map(|probe| Acted::Probed(Box::new(probe))),
-        _ if call => read::answer::<()>(&bytes).map(|()| Acted::Set),
-        _ => Ok(Acted::Set),
+        _ => read::answer::<()>(&bytes).map(|()| Acted::Set),
     }
 }
 

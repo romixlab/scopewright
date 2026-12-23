@@ -13,6 +13,8 @@ use ww_api::prelude::MaxLen;
 use ww_dfu::{BootTarget, Error as DfuError};
 use ww_firmware_info::{BuildProfileOwned, Bytes, FirmwareSummaryOwned};
 
+/// What the panel asks before the restart.
+const QUESTION: &str = "Send this to portwright0?";
 const SIZE: Bytes<u32> = Bytes::new(214 * 1024);
 const PART: Bytes<u32> = Bytes::new(90 * 1024);
 
@@ -23,6 +25,7 @@ enum Script {
     Offline,
     SumDiffers,
     StopsWriting,
+    BreaksWriting,
     /// The dongle is not back until the script is [Script::Works].
     WaitsForBack,
 }
@@ -89,6 +92,9 @@ impl FirmwareUpdater for FakeUpdater {
             if is(Script::StopsWriting) {
                 pending::<()>().await;
             }
+            if is(Script::BreaksWriting) {
+                return Err(Cause::Updater("The bootloader stopped answering.".into()));
+            }
             written(SIZE);
             Ok(())
         })
@@ -122,6 +128,12 @@ fn update(bench: &Bench, script: Script) -> Harness<'static, Opened> {
     until(&mut h, "the latest release", |h| shows(h, "latest: 0.25.0 9 Dec 2026"));
     h.get_by_label("Update").click();
     h
+}
+
+/// Says yes to the restart, which the panel asks about.
+fn say_yes(h: &mut Harness<'_, Opened>) {
+    until(h, "the question", |h| shows(h, QUESTION));
+    h.get_by_label("Send it").click();
 }
 
 /// Whether a value says that it is the last one of a dongle that left.
@@ -159,6 +171,7 @@ fn an_update_is_done_when_the_dongle_says_so() {
     let _turn = locked(&TURN);
     let bench = Bench::start();
     let mut h = update(&bench, Script::WaitsForBack);
+    say_yes(&mut h);
     until(&mut h, "the last step", |h| shows(h, "Update steps: back, 3 of 4 done"));
     assert_eq!(reboots(&bench), [BootTarget::Updater]);
     assert!(shows(&h, "runs: 0.24.0"));
@@ -183,12 +196,48 @@ fn the_write_goes_on_while_the_dongle_is_away() {
     let _turn = locked(&TURN);
     let bench = Bench::start();
     let mut h = update(&bench, Script::StopsWriting);
+    say_yes(&mut h);
     until(&mut h, "the bytes", |h| shows(h, "90 of 214 KiB"));
     assert!(shows(&h, "Update: 42 %"));
     bench.unplug();
     until(&mut h, "the dongle to be gone", is_grey);
     assert!(shows(&h, "Update: 42 %"));
     assert!(shows(&h, "Plug VBUS is off until the dongle is back."));
+}
+
+#[test]
+fn a_broken_write_is_finished_from_the_panel() {
+    let _turn = locked(&TURN);
+    let bench = Bench::start();
+    let mut h = update(&bench, Script::BreaksWriting);
+    say_yes(&mut h);
+    until(&mut h, "the failure", |h| shows(h, "Update steps: failed, 2 of 4 done"));
+    bench.unplug();
+    until(&mut h, "the dongle to be gone", is_grey);
+    assert!(shows(&h, "The image is not whole."));
+
+    // a second try that fails before the write still leaves half an image
+    play(Script::SumDiffers);
+    h.get_by_label("Try again").click();
+    until(&mut h, "the sum", |h| shows(h, "Update steps: differs, 0 of 4 done"));
+    assert!(shows(&h, "The image is not whole."));
+
+    play(Script::Works);
+    h.get_by_label("Try again").click();
+    until(&mut h, "the end", |h| shows(h, "It runs 0.25.0."));
+    assert_eq!(reboots(&bench), [BootTarget::Updater], "a dongle in its bootloader is asked nothing");
+}
+
+#[test]
+fn a_dongle_that_leaves_before_the_answer_ends_the_update() {
+    let _turn = locked(&TURN);
+    let bench = Bench::start();
+    let mut h = update(&bench, Script::Works);
+    until(&mut h, "the question", |h| shows(h, QUESTION));
+    bench.unplug();
+    until(&mut h, "the end", |h| shows(h, "Not sent: the device left before the answer."));
+    assert!(!shows(&h, "Update: restarting"));
+    assert!(reboots(&bench).is_empty());
 }
 
 #[test]
@@ -208,10 +257,27 @@ fn a_refused_restart_shows_the_reason() {
     let bench = Bench::start();
     bench.mock.answer("device.boot.reboot", &Err::<(), _>(DfuError::Busy));
     let mut h = update(&bench, Script::Works);
+    say_yes(&mut h);
     until(&mut h, "the refusal", |h| {
         shows(h, "Nothing was written. Another update of this device is under way.")
     });
     assert!(shows(&h, "runs: 0.24.0"));
+}
+
+#[test]
+fn a_no_to_the_restart_leaves_the_update_to_be_started() {
+    let _turn = locked(&TURN);
+    let bench = Bench::start();
+    let mut h = update(&bench, Script::Works);
+    until(&mut h, "the question", |h| shows(h, QUESTION));
+    assert!(shows(&h, "Nothing is written yet."));
+    assert!(!shows(&h, "Plug VBUS is off until the dongle is back."));
+
+    h.get_by_label("Cancel").click();
+    until(&mut h, "the no", |h| shows(h, "Not sent: cancelled in the panel."));
+    assert!(reboots(&bench).is_empty());
+    assert!(!shows(&h, "Update steps: refused"), "a no is no trouble");
+    assert!(!shows(&h, "Try again"));
 }
 
 #[test]
