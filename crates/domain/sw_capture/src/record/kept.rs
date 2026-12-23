@@ -30,9 +30,7 @@ impl Items {
     /// The next item.
     pub(super) fn poll(&mut self, cx: &mut Context<'_>) -> Poll<Option<Result<Taken, Error>>> {
         match self {
-            Self::Plain(items) => {
-                futures_lite::Stream::poll_next(items.as_mut(), cx).map(|next| next.map(|item| item.map(Taken::Plain)))
-            }
+            Self::Plain(items) => futures_lite::Stream::poll_next(items.as_mut(), cx).map(|next| next.map(|item| item.map(Taken::Plain))),
             Self::Positioned(items) => {
                 futures_lite::Stream::poll_next(items.as_mut(), cx).map(|next| next.map(|item| item.map(Taken::Positioned)))
             }
@@ -48,8 +46,12 @@ impl Lane {
     /// Ready once the stream is open, with whether it is: `false` when it is never opened again.
     pub(super) fn opened(&mut self, cx: &mut Context<'_>) -> Poll<bool> {
         let Some(kept) = &mut self.kept else { return Poll::Ready(true) };
-        let Some(opening) = &mut kept.opening else { return Poll::Ready(true) };
-        let Poll::Ready(items) = opening.as_mut().poll(cx) else { return Poll::Pending };
+        let Some(opening) = &mut kept.opening else {
+            return Poll::Ready(true);
+        };
+        let Poll::Ready(items) = opening.as_mut().poll(cx) else {
+            return Poll::Pending;
+        };
         kept.opening = None;
         let Some(items) = items else {
             given_up(&self.name);

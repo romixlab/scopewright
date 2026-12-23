@@ -48,7 +48,11 @@ impl ClockFollower {
     /// Follows the device's clock from its first reading, `clock`.
     #[must_use]
     pub fn new(clock: DeviceClock) -> Self {
-        let first = Reading { counted: clock.bend, host: clock.followed(clock.bend), trip: clock.trip };
+        let first = Reading {
+            counted: clock.bend,
+            host: clock.followed(clock.bend),
+            trip: clock.trip,
+        };
         Self { clock, readings: VecDeque::from([first]), slow: 0 }
     }
 
@@ -63,7 +67,11 @@ impl ClockFollower {
     pub fn read(&mut self, reading: Nanos<u64>, sent: Tick, answered: Tick) -> Option<DeviceClock> {
         let anew = DeviceClock::read(reading, sent, answered)?;
         let since_boot = anew.bend.checked_since(anew.boot)?;
-        let new = Reading { counted: self.clock.boot.checked_add(since_boot)?, host: anew.bend, trip: anew.trip };
+        let new = Reading {
+            counted: self.clock.boot.checked_add(since_boot)?,
+            host: anew.bend,
+            trip: anew.trip,
+        };
         if self.readings.back().is_some_and(|last| !goes_on(last, &new)) {
             *self = Self::new(anew);
             return Some(anew);

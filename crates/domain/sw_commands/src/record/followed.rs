@@ -203,7 +203,10 @@ mod tests {
         assert!(off.abs() < 100_000, "off by {off} ns, where the drift alone makes 6.5 ms");
 
         drop(clock);
-        tokio::time::timeout(Duration::from_secs(20), work).await.expect("it ends with the last stream").expect("no panic");
+        tokio::time::timeout(Duration::from_secs(20), work)
+            .await
+            .expect("it ends with the last stream")
+            .expect("no panic");
     }
 
     #[tokio::test(start_paused = true)]

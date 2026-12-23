@@ -225,7 +225,9 @@ impl Link {
     /// Takes the changes that are there.
     fn look(&mut self, cx: &mut Context<'_>) {
         while !self.over {
-            let Poll::Ready(change) = Stream::poll_next(self.changes.as_mut(), cx) else { return };
+            let Poll::Ready(change) = Stream::poll_next(self.changes.as_mut(), cx) else {
+                return;
+            };
             self.moved = true;
             self.over = change.is_none();
             self.served = match change {

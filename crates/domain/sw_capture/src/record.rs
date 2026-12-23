@@ -348,7 +348,9 @@ impl Lane {
     /// The host time of what the device took at `head` and what arrived at `arrived`: the head times count on the
     /// device's clock, so its drift is taken out last.
     fn head_time(&mut self, head: &Second, arrived: Tick) -> Option<Tick> {
-        let Some(clock) = self.clock else { return self.head.place(head, arrived) };
+        let Some(clock) = self.clock else {
+            return self.head.place(head, arrived);
+        };
         self.head.place(head, clock.counted(arrived)).map(|at| clock.followed(at))
     }
 
