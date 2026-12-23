@@ -54,17 +54,17 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Closing the window of a popped-out tile closes the tile, as its menu does; it no longer docks back (PLAT-8).
 - Controls of panels and bars show one card on hover, and live numbers keep their places when they change (PLAT-76).
 - The UART terminal shows its cursor and draws with the terminal the agents use (UART-1).
+- Rewind is the jump back: repeat it, or click with Shift, to reach the session's start (TL-356, TL-286).
+- In a window under 1200 px the transport shows the playhead's time alone; its tooltip tells the length (TL-356).
 - What a person allows a role is for its one device; another device in the role asks again (AI-3).
 - An approval names its project; the call runs there or not at all (AI-3).
 - An approval shows the whole call, long ones under a fold; one too big can only be refused (AI-3).
-- Rewind is the jump back: repeat it, or click with Shift, to reach the session's start (TL-356, TL-286).
-- In a window under 1200 px the transport shows the playhead's time alone; its tooltip tells the length (TL-356).
 
 ### Fixed
 
+- A later recording on a track no longer marks the results of earlier ones stale (TL-330).
 - Agents that speak MCP 2026-07-28, such as Claude Code 2.1.357, can call again: they send no `initialize` (AI-27).
 - The UART terminal keeps receiving in a hidden tab, reopens a stopped stream, and sends Break after earlier keys (UART-1).
-- A name handed to an agent leaves out every character that does not show (AI-29).
 - An agent or client that leaves goes out of the list of who is present (AI-5).
 - Every run the app writes holds the definitions of its item types, units and settings (PLAT-77).
 - On Hyprland a popped-out tile or a hidden tab no longer freezes the main window (PLAT-8).
@@ -86,6 +86,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Play goes on past the end of a sound lane to the project's end, backwards past its start too (FILE-7).
 - Play starts again wherever it stopped; at the project's end it begins at the start (FILE-7).
 - The view no longer jumps when a sound starts to play; it moves to the playhead smoothly (FILE-7).
+- A name handed to an agent leaves out every character that does not show (AI-29).
+- Closing an agent's tile also ends the background jobs of its shell (AI-25).
 
 ## [0.35.0] - 2026-12-23
 
