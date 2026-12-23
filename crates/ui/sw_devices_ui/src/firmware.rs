@@ -30,8 +30,6 @@ const UPDATE: &str = "firmware.update";
 
 /// How often the progress of an update is drawn.
 const REDRAW: Millis<u32> = Millis::new(100);
-/// How many notes of a release are listed.
-const NOTES_MAX: usize = 8;
 /// The steps by their names.
 const STEPS: [&str; 4] = ["check", "restart", "write", "back"];
 
@@ -98,7 +96,7 @@ impl DeviceView for FirmwareView {
                 let (look, said) = match updater.latest().await {
                     Ok(release) => {
                         let said = format!("The latest release is {}.", version_text(&release.version));
-                        (Look::Found(Arc::new(release)), said)
+                        (Look::Found(Arc::new(release.clipped())), said)
                     }
                     Err(why) => (Look::Unknown(why.to_string()), "The dongle itself is fine.".to_owned()),
                 };
@@ -236,8 +234,7 @@ fn versions(ui: &mut Ui, seen: &Seen) {
         if seen.is_latest() {
             ui.muted_label("nothing to do").on_hover_text("The dongle runs the latest release.");
         } else if let Some(release) = seen.newer().filter(|release| !release.notes.is_empty()) {
-            let notes: Vec<&str> = release.notes.iter().take(NOTES_MAX).map(String::as_str).collect();
-            ui.muted_label("what is new").on_hover_text(notes.join("\n"));
+            ui.muted_label("what is new").on_hover_text(release.notes.join("\n"));
         }
     });
 }
