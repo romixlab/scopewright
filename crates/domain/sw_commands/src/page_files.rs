@@ -91,7 +91,11 @@ pub(crate) async fn save(process: &Process, cx: &CallContext, files: &dyn PageFi
     let layout = layouts::project_layout(process, session.id).await;
     keep_layout(&session, layout.as_ref());
     let (now, recipes) = (session.clock.now(), Recipes::of(&*session));
-    let captures = session.change_tapes(|tapes| stored(tapes, now, &recipes))?;
+    let captures = session.change_tapes(|tapes| {
+        let captures = stored(tapes, now, &recipes)?;
+        tapes.seal_recording().map_err(project::tape_error)?;
+        Ok::<_, CallError<SessionError>>(captures)
+    })?;
     let mut bytes = Vec::new();
     captures.write_bytes(&mut bytes).map_err(|e| project::io("written", &e))?;
     files.give(&name, bytes).map_err(Error::unavailable)?;

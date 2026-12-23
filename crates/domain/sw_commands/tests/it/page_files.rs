@@ -9,7 +9,7 @@ use crate::session::{cycle, name, refused};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use sw_api::Scopewright as _;
-use sw_api_types::SessionId;
+use sw_api_types::{SessionId, TapeRun};
 use sw_capture_api::Capture as _;
 use sw_commands::PageFiles;
 use sw_session_api::{FileOpened, FilePathOwned, Project as _, Session as _, SessionError, Spill, Tapes as _};
@@ -99,7 +99,16 @@ async fn a_recording_goes_on_past_a_download_that_holds_it_so_far() {
 
     let again = bench_in(&page);
     again.served.session().open(&cx, path("live.wwt")).await.expect("a project");
-    assert_eq!(recorded(&again, run, 1).await.iter().map(Vec::len).sum::<usize>(), 1, "up to the save");
+    assert_eq!(items_kept(&again, run), 1, "up to the save");
+}
+
+/// How many items the tracks of the run `at` hold in a project opened again, where no run is written.
+fn items_kept(bench: &Bench, at: TapeRun) -> usize {
+    let captures = bench.commands.captures();
+    let run = captures.store().read_run(at.run).expect("the run is in the project");
+    let tracks = run.events.tracks().map(|(track, _)| track);
+    let items = tracks.map(|track| run.chain_of(track).items(track, None).expect("the track reads").items.len());
+    items.sum()
 }
 
 #[tokio::test(start_paused = true)]
