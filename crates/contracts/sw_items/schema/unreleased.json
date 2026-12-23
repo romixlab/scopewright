@@ -55,6 +55,12 @@
       "value": {
         "$ref": "#/$defs/PdMessage"
       }
+    },
+    "sw_items::registers::RegisterAccess": {
+      "description": "One access of a chip's registers, or a command sent to it, as a register decoder writes it.",
+      "value": {
+        "$ref": "#/$defs/RegisterAccess"
+      }
     }
   },
   "$defs": {
@@ -2326,6 +2332,118 @@
       ],
       "description": "Why a frame could not be read. Since w1.14.",
       "title": "PdTrouble"
+    },
+    "RegisterAccess": {
+      "type": "object",
+      "properties": {
+        "direction": {
+          "$ref": "#/$defs/Direction",
+          "description": "Which way the bytes went."
+        },
+        "space": {
+          "$ref": "#/$defs/Space",
+          "description": "What address counts."
+        },
+        "address": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 65535
+            }
+          ],
+          "description": "The register's address or the command's number; null when the bus did not show it."
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 64
+            }
+          ],
+          "description": "Its name in the chip's register map; null for what the map does not know. At most 64 bytes of UTF-8."
+        },
+        "data": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255
+          },
+          "maxItems": 512,
+          "description": "The bytes moved, in bus order, without the address; empty for a command alone or an access that failed. At most 512."
+        },
+        "text": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 256
+            }
+          ],
+          "description": "What the bytes say, for a person: \"3.700 V\"; null when the map does not tell. At most 256 bytes of UTF-8."
+        },
+        "problem": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 128
+            }
+          ],
+          "description": "What was wrong with the access; null when nothing was. At most 128 bytes of UTF-8."
+        }
+      },
+      "required": [
+        "direction",
+        "space",
+        "address",
+        "name",
+        "data",
+        "text",
+        "problem"
+      ],
+      "additionalProperties": false,
+      "description": "One access of a chip's registers, or a command sent to it. Since w1.14.",
+      "title": "RegisterAccess"
+    },
+    "Direction": {
+      "oneOf": [
+        {
+          "const": "Read",
+          "description": "From the chip."
+        },
+        {
+          "const": "Write",
+          "description": "To the chip."
+        }
+      ],
+      "description": "Which way the bytes of an access went. Since w1.14.",
+      "title": "Direction"
+    },
+    "Space": {
+      "oneOf": [
+        {
+          "const": "Register",
+          "description": "The chip's registers."
+        },
+        {
+          "const": "Command",
+          "description": "The chip's commands, reached through a few of its registers."
+        }
+      ],
+      "description": "What the address of an access counts. Since w1.14.",
+      "title": "Space"
     }
   }
 }
