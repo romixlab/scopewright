@@ -459,3 +459,27 @@ fn trust(confirm: ConfirmScript, risky: BTreeSet<String>) -> Trust {
         ConfirmScript::Never => Trust::Every,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sw_api_types::Effects;
+    use sw_script_api::TextPlace;
+
+    #[test]
+    fn a_command_past_the_end_of_the_report_is_never_trusted() {
+        let calls = u32::try_from(CALLS_MAX).expect("a small number") + 1;
+        let call = |line| Named {
+            at: TextPlace { line, column: 1 },
+            path: Some(format!("devices.pw0.command{line}")),
+            effects: Effects::ACTUATE,
+        };
+        // the last one of the text is the first one found
+        let calls: Vec<_> = (1..=calls).rev().map(call).collect();
+        let last = calls[0].path.clone().expect("it is named");
+        let trusted = effects::risky(&shown(&calls));
+        assert_eq!(trusted.len(), CALLS_MAX, "all that the report shows");
+        assert!(!trusted.contains(&last), "the one nobody saw asks when it is called");
+        assert!(listed(&calls).contains(UNNAMED), "and the list says that there is more");
+    }
+}
