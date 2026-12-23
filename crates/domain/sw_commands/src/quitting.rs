@@ -46,20 +46,25 @@ pub(crate) fn unfinished(process: &Process) -> Vec<Unfinished> {
 /// Ends every open session of `process`, one after the other. A spill or a save that runs goes on to its end first, as
 /// it moves the store. A second quit waits for the first, so the process never ends with a file half closed.
 pub(crate) fn quit(process: &Process) {
-    let _one = locked(&process.quitting);
     for session in process.sessions() {
-        if session.left.swap(true, Ordering::AcqRel) {
-            continue;
-        }
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            moves_ended(&session);
-            // the sound cards' takes place their runs before the runs close, through the tapes (DEV-19)
-            crate::sound_take::stop(&session);
-        }
-        let mut project = locked(&session.project);
-        end(&session, project.as_mut(), session.tapes(), |captures| session.leave(captures));
+        // forced: after a panic in the first quit the session has left, and a second one goes on to the next
+        session.ended.call_once_force(|_| end_open(&session));
     }
+}
+
+/// Ends `session`, whose work may still run, unless it left.
+fn end_open(session: &Session) {
+    if session.left.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        moves_ended(session);
+        // the sound cards' takes place their runs before the runs close, through the tapes (DEV-19)
+        crate::sound_take::stop(session);
+    }
+    let mut project = locked(&session.project);
+    end(session, project.as_mut(), session.tapes(), |captures| session.leave(captures));
 }
 
 /// Waits until neither a save nor a spill of `session` runs.

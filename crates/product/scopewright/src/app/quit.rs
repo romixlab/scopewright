@@ -219,7 +219,8 @@ impl App {
     /// When the system refuses the signal handler or its thread: a stop then ends the app as a crash does.
     #[cfg(unix)]
     pub fn follow_stops(&self, ctx: &Context) -> std::io::Result<()> {
-        crate::stop::follow(self.session.commands().clone(), self.stopped.clone(), ctx.clone())
+        let ctx = ctx.clone();
+        crate::stop::follow(self.session.commands().clone(), self.stopped.clone(), move || ctx.request_repaint())
     }
 
     /// Closes the window once the system stopped the app.

@@ -8,7 +8,7 @@ use crate::memory::{self, Limits, Nudge};
 use crate::project::Project;
 use crate::{Clock, Tasks, marks};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, Once};
 use sw_actors::Actors;
 use sw_api_types::{ActViewOwned, ActorKind, SessionId, TimeRange, TrackRef};
 use sw_capture::Captures;
@@ -120,6 +120,8 @@ pub(crate) struct Session {
     pub(crate) stores: AtomicU64,
     /// The session ended with its process: its runs and its store closed ([crate::quitting]).
     pub(crate) left: AtomicBool,
+    /// Runs the session's end with its process, so a second quit waits for the first.
+    pub(crate) ended: Once,
     pub(crate) view: Mutex<View>,
     /// The callers that follow the presence of actors in the view.
     pub(crate) presence: Mutex<Watchers<PresenceOwned, PRESENCE_WATCHERS_MAX>>,
@@ -196,6 +198,7 @@ impl Session {
             project: Mutex::new(project),
             stores: AtomicU64::new(0),
             left: AtomicBool::new(false),
+            ended: Once::new(),
             view: Mutex::new(view),
             presence: Mutex::default(),
             work: Work::default(),

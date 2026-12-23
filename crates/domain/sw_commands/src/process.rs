@@ -40,8 +40,6 @@ pub(crate) struct Process {
     /// What a save keeps of the analyses' results, in each session (TL-230).
     pub(crate) analysis: Arc<Mutex<sw_settings::AnalysisSettings>>,
     sessions: Mutex<Sessions<Session>>,
-    /// Held while the sessions end with the process, so a second quit waits for the first.
-    pub(crate) quitting: Mutex<()>,
     /// The folders the untitled project of a new session goes in; none for sessions in memory.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) folders: Mutex<Option<sw_paths::Folders>>,
@@ -92,7 +90,6 @@ impl Process {
             describers: common.describers.clone(),
             analysis: common.analysis.clone(),
             sessions: Mutex::new(Sessions::new(Arc::new(first))),
-            quitting: Mutex::default(),
             #[cfg(not(target_arch = "wasm32"))]
             folders: Mutex::default(),
             #[cfg(not(target_arch = "wasm32"))]

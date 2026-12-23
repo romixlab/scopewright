@@ -5,7 +5,6 @@
 //! frame nor an ask nobody answers holds them open. Then the window closes. One that does not within [WINDOW_MAX]
 //! is ended by the signal: the files are closed by then.
 
-use eframe::egui::Context;
 use exact_units::Millis;
 use logweaver_marks::{info, warn};
 use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
@@ -28,8 +27,9 @@ impl Stopped {
     }
 }
 
-/// Closes the projects of `commands` at the first signal to stop, then sets `stopped` and wakes the window of `ctx`.
-pub(crate) fn follow(commands: Commands, stopped: Stopped, ctx: Context) -> std::io::Result<()> {
+/// Closes the projects of `commands` at the first signal to stop, then sets `stopped` and calls `wake`, which has the
+/// window draw a frame.
+pub(crate) fn follow(commands: Commands, stopped: Stopped, wake: impl FnOnce() + Send + 'static) -> std::io::Result<()> {
     let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
     // under nohup the app outlives its terminal
     let hangup = (!ignores(&status, SIGHUP)).then_some(SIGHUP);
@@ -39,7 +39,7 @@ pub(crate) fn follow(commands: Commands, stopped: Stopped, ctx: Context) -> std:
         info!("asked to stop by signal {signal}", signal = signal);
         commands.quit();
         stopped.0.store(true, Ordering::Release);
-        ctx.request_repaint();
+        wake();
         std::thread::sleep(WINDOW_MAX.into());
         warn!("the window did not close after signal {signal}", signal = signal);
         // it fails for a signal without a default alone, and these have one
