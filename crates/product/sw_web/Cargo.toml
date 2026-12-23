@@ -1,0 +1,38 @@
+[package]
+name = "sw_web"
+description = "The web build's entry: starts the app in a browser page, on the device the page is about"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+# `just web` makes the page's module of the cdylib; the tests of the address link the rlib
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+scopewright = { workspace = true }
+sw_settings = { workspace = true }
+eframe = { workspace = true, features = ["wgpu"] }
+log = { workspace = true }
+# both of wgpu's web backends in the one bundle, and which of them the page draws with
+ve_gpu = { workspace = true, features = ["webgl"] }
+wasm-bindgen = { workspace = true }
+wasm-bindgen-futures = { workspace = true }
+web-sys = { workspace = true, features = [
+    "CssStyleDeclaration",
+    "Document",
+    "Element",
+    "HtmlCanvasElement",
+    "HtmlElement",
+    "Location",
+    "Node",
+    "UrlSearchParams",
+    "Window",
+] }
+
+[lints]
+workspace = true

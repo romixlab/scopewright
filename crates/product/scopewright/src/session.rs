@@ -267,7 +267,7 @@ impl Session {
     }
 
     /// Finds no device: a browser page reaches no hub, USB device or sound card. The Devices page lists every source
-    /// off, the sound cards with the reason (DEV-19).
+    /// off, the sound cards with the reason (DEV-19). [Self::reach_device] lists the device the page is about.
     ///
     /// # Errors
     ///
@@ -276,6 +276,12 @@ impl Session {
     pub fn find_devices(&self) -> std::io::Result<()> {
         self.commands.use_hub(with_sound(Arc::new(sw_devices::NoDevices)));
         Ok(())
+    }
+
+    /// Lists the one device at the WebSocket address `url` in place of any other, its connections on `spawn`: the
+    /// device a browser page is about (PLAT-6). It is connected by a command, as every device is.
+    pub fn reach_device(&self, url: &str, spawn: sw_devices::Spawn) {
+        self.commands.use_hub(with_sound(Arc::new(sw_devices::PageDevice::new(url, spawn))));
     }
 
     /// Takes agents over MCP on a socket in `dir` that only this user opens, with the limits of `settings`, until the
@@ -313,7 +319,16 @@ fn source_of(error: &dyn std::error::Error) -> String {
     error.source().map(ToString::to_string).unwrap_or_default()
 }
 
+/// A record id no other start shares: random bytes of the browser, which an `http://` page has too.
+#[cfg(target_arch = "wasm32")]
+fn fresh_record() -> [u8; 16] {
+    let mut record = [0; 16];
+    getrandom::fill(&mut record).expect("a browser with WebAssembly has random bytes");
+    record
+}
+
 /// A record id no other start shares: the wall clock's nanoseconds, the process id in the last bytes.
+#[cfg(not(target_arch = "wasm32"))]
 fn fresh_record() -> [u8; 16] {
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)

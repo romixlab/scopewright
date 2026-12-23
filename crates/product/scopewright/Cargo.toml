@@ -78,8 +78,13 @@ exact_units = { workspace = true }
 sw_settings = { workspace = true }
 vc_settings = { workspace = true }
 # the API snapshots of the build's crates, embedded for the filter of a rate (TL-17)
-ww_api = { workspace = true }
+ww_api = { workspace = true, features = ["std"] }
 ww_snapshots = { workspace = true }
+# the port to the devices: the WireWeaver hub of this PC's user, or the one device of a browser page
+sw_devices = { workspace = true }
+# the commands' answers: errors, bounded texts and sizes
+wire_weaver = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std"] }
 # the rows of the Settings window, made from the settings type: value, origin, problem, Reset (PLAT-18)
 ve_settings = { workspace = true }
 
@@ -97,8 +102,6 @@ ve_release = { workspace = true }
 clap_complete = { workspace = true }
 vc_complete = { workspace = true }
 vc_ui = { workspace = true }
-# the port to the WireWeaver hub of this PC's user
-sw_devices = { workspace = true }
 # the pretend dongle of the demo (PLAT-10)
 sw_demo_dongle = { workspace = true }
 # The log is a folder of files, and the console prints what libraries report through tracing (PLAT-15)
@@ -118,10 +121,10 @@ tracing-subscriber = { workspace = true }
 # The updates in the top bar's badge and their updater (PLAT-48): the background check, the badge and the restart
 ve_self_update = { workspace = true }
 ve_update = { workspace = true }
-# the commands' answers: errors, bounded texts and sizes
-wire_weaver = { workspace = true, features = ["std"] }
-ww_api = { workspace = true, features = ["std"] }
-ww_si = { workspace = true, features = ["std"] }
+
+# In a browser page: its clock and its random bytes for the record of a start (PLAT-6)
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+getrandom = { workspace = true, features = ["wasm_js"] }
 
 # A sound card's inputs as devices: WASAPI exclusive on Windows (DEV-19)
 [target.'cfg(windows)'.dependencies]

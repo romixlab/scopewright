@@ -5,6 +5,7 @@
 //! device up by [TestHub::key] and never counts the list.
 
 mod device;
+mod network;
 
 use core::time::Duration;
 use device::Server;
@@ -19,6 +20,8 @@ use ww_hub::{Bound, Exit, HubConfig, Shutdown};
 use ww_si::origins::DeviceMicros;
 use ww_si::units::Item;
 use ww_si::{Count, Secs, Timed};
+
+pub use network::NetworkDevice;
 
 /// The firmware line the device's summary gives: its name, version and commit.
 pub const FIRMWARE: &str = "hub_testkit_fw 1.2.3-rc.1 (a1b2c3d-dirty)";

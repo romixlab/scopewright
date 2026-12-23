@@ -1,6 +1,7 @@
 //! The device list as the session sees it.
 
 use super::device::OpenedDevices;
+use crate::client::cut;
 use crate::port::{Found, Presence, Route};
 use sw_api::sw_api_types::{PRODUCT_MAX, ROLE_MAX};
 use sw_api::sw_devices_api::{API_NAME_MAX, FIRMWARE_MAX, HOLDER_MAX, LOCATION_MAX, SERIAL_MAX};
@@ -30,11 +31,6 @@ pub(super) fn found(device: &ListedDevice, opened: &OpenedDevices) -> Found {
         route,
         holder: holder.map(|holder| cut(holder, HOLDER_MAX)),
     }
-}
-
-/// The start of `text`, at most `max` bytes, cut at a character boundary.
-fn cut(text: &str, max: usize) -> String {
-    text.get(..text.floor_char_boundary(max)).unwrap_or_default().to_owned()
 }
 
 /// Where `device` stands, how it is reached, and who else has it; `ours` is this app's connection to it.

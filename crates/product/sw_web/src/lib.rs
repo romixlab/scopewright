@@ -1,0 +1,11 @@
+//! The web build's entry (PLAT-6): starts the app in a browser page, on the device the page is about.
+//!
+//! `wasm-bindgen` makes one JavaScript module of this crate. Its default export loads the WebAssembly that lies beside
+//! it and starts the app over the whole page, so a device's page needs one `import()` and one call. [device] says which
+//! device the app opens on. Everything else is for wasm32 alone.
+
+mod address;
+#[cfg(target_arch = "wasm32")]
+mod page;
+
+pub use address::{ADDRESS_MAX, BadAddress, device};

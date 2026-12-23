@@ -8,7 +8,7 @@ mod device;
 mod list;
 mod marks;
 
-use crate::locked;
+use crate::{client, locked};
 use crate::port::{Follower, HubPort, Listing, PortError, Route, Sound, Sources};
 use core::time::Duration;
 use device::OpenedDevices;
@@ -200,7 +200,7 @@ impl HubPort for WwHub {
         self.on_runtime(async move {
             let opened = locked(&inner.opened).take(&key);
             let Some(opened) = opened else { return Ok(()) };
-            let closed = device::close(opened).await;
+            let closed = client::close(opened).await;
             inner.changed.notify_one();
             closed
         })
@@ -211,7 +211,7 @@ impl HubPort for WwHub {
         self.on_runtime(async move {
             let client = locked(&inner.opened).client(&key);
             match client {
-                Some(client) => device::identify(&client).await,
+                Some(client) => client::identify(&client).await,
                 None => device::identify_closed(&inner.at, &key, inner.listed(&key).as_ref()).await,
             }
         })
@@ -311,7 +311,7 @@ impl Inner {
         }
         let opened = match device::connect(&self.at, key, self.listed(key).as_ref()).await {
             Ok(client) => {
-                let firmware = device::firmware(&client).await;
+                let firmware = client::firmware(&client).await;
                 Ok((Arc::new(client), firmware))
             }
             Err(e) => Err(e),
