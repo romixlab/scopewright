@@ -89,6 +89,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The view no longer jumps when a sound starts to play; it moves to the playhead smoothly (FILE-7).
 - A name handed to an agent leaves out every character that does not show (AI-29).
 - Closing an agent's tile also ends the background jobs of its shell (AI-25).
+- A run whose log project cannot be read logs beside it; the bottom bar names folder and reason (PLAT-15).
 
 ## [0.35.0] - 2026-12-23
 
