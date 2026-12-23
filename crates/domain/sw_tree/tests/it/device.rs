@@ -3,11 +3,12 @@
 use crate::{ROLE, bench, model};
 use futures_lite::StreamExt as _;
 use futures_lite::future::block_on;
-use sw_fake_device::{Mode, TICKS};
+use sw_fake_device::{FakeError, Mode, THRESHOLD_MAX, TICKS};
 use sw_tree::device::{self, Reached};
 use sw_tree::value::{self, Style};
-use sw_tree::{DeviceError, Path};
+use sw_tree::{Device, DeviceError, Path};
 use wire_weaver::by_path::{PathAnswer, PathOp};
+use wire_weaver::call::CallError;
 
 #[test]
 fn the_slot_of_a_role_tells_whether_its_device_is_up() {
@@ -59,4 +60,21 @@ fn a_stream_brings_its_items() {
     let items: Vec<_> = block_on(items.collect::<Vec<_>>());
     assert_eq!(items.len(), TICKS as usize);
     assert!(items.iter().all(Result::is_ok));
+}
+
+#[test]
+fn a_refused_write_is_no_done_one() {
+    let (api, device) = bench(true);
+    let named = block_on(Device::reach(api, ROLE.to_owned())).expect("reads").expect("connected");
+    let over = THRESHOLD_MAX + 1;
+
+    let refused = block_on(named.write::<u16, FakeError>("bank[1].threshold", &over));
+    assert!(matches!(refused, Err(CallError::Api(FakeError::OverThreshold))), "{refused:?}");
+    let untyped = block_on(named.set("bank[1].threshold", &over)).expect_err("refused as well");
+    assert!(untyped.to_string().contains("bank[1].threshold"), "{untyped}");
+    assert_eq!(device.bank_threshold(1), Some(0), "nothing written");
+
+    let done = block_on(named.write::<u16, FakeError>("bank[1].threshold", &THRESHOLD_MAX));
+    assert!(done.is_ok(), "{done:?}");
+    assert_eq!(device.bank_threshold(1), Some(THRESHOLD_MAX));
 }

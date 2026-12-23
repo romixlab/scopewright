@@ -1,7 +1,7 @@
 //! What the view asks of the session and what comes back. Each request goes through the session's commands by the
 //! device's role, so it passes the gate as an agent's would; a view opens through `layouts.open_widget`.
 
-use crate::state::Op;
+use crate::state::{Answer, Op};
 use futures_lite::{Stream, StreamExt as _, stream};
 use std::future::Future;
 use std::pin::Pin;
@@ -10,7 +10,7 @@ use sw_api::sw_actors_api::ApprovalFilter;
 use sw_api::sw_api_types::{AnswerOwned, ApprovalId, ApprovalOwned, PolicyOwned, RoleOwned, SourceRefOwned, WidgetSourceOwned};
 use sw_tree::Path;
 use sw_tree::device::{self, Reached};
-use wire_weaver::by_path::{PathAnswer, PathOp};
+use wire_weaver::by_path::{PathAnswer, PathOp, Written};
 use wire_weaver::call::{Error, item_source};
 use wire_weaver::observe::{ObserveMode, ObserveProperty, Observed};
 use ww_api::prelude::MaxLen;
@@ -60,11 +60,7 @@ pub(crate) enum Done {
     /// The valid indices of the array at `path`.
     Indices { path: Path, result: Result<Vec<u32>, String> },
     /// The answer to the request `ticket` at `path`.
-    Answer {
-        path: Path,
-        ticket: u64,
-        result: Result<Vec<u8>, String>,
-    },
+    Answer { path: Path, ticket: u64, answer: Answer },
     /// Every view asked for opened, or why one did not.
     Views(Result<(), String>),
     /// The device of the role was connected, or why not.
@@ -123,6 +119,7 @@ pub(crate) fn indices(api: Caller, role: String, path: Path) -> Pending {
 
 /// Does `op` at `path` with `bytes`: the arguments, the value written or the item sent.
 pub(crate) fn request(api: Caller, role: String, path: Path, op: Op, bytes: Vec<u8>, ticket: u64) -> Pending {
+    let writes = op == Op::Write;
     let op = match op {
         Op::Call => PathOp::Call(bytes),
         Op::Read => PathOp::Read,
@@ -131,8 +128,19 @@ pub(crate) fn request(api: Caller, role: String, path: Path, op: Op, bytes: Vec<
     };
     Box::pin(async move {
         let answer = device::request(api, role, path.wire(), op).await.map_err(|error| error.to_string());
-        let result = answer.and_then(|answer| answer.into_bytes().map_err(|error| error.to_string()));
-        Done::Answer { path, ticket, result }
+        let answer = answer.and_then(|answer| answered(answer, writes).map_err(|error| error.to_string()));
+        Done::Answer { path, ticket, answer: answer.unwrap_or_else(Answer::Failed) }
+    })
+}
+
+/// What the device's `answer` says; `writes` when it is one to a write, which the device may refuse.
+fn answered(answer: PathAnswer, writes: bool) -> Result<Answer, Error> {
+    if !writes {
+        return answer.into_bytes().map(Answer::Bytes);
+    }
+    Ok(match answer.into_written()? {
+        Written::Done => Answer::Bytes(Vec::new()),
+        Written::Refused(bytes) => Answer::Refused(bytes),
     })
 }
 
