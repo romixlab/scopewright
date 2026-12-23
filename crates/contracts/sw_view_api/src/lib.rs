@@ -82,7 +82,8 @@ pub trait ViewApi {
     fn presence() -> Result<(), ViewError>;
 
     /// Plays to the end of the recording under the playhead, or of the next one, and pauses there: of the lanes
-    /// selected, else of all lanes shown. Pauses while it does. Without an open timeline nothing happens.
+    /// selected, else of all lanes shown. Pauses while it does. Without an open timeline nothing happens. The first play
+    /// button, a plain triangle, and Space play this way; the second, Shift+Space, plays on to the end of the project.
     #[effect(edit)]
     fn play_stretch() -> Result<(), ViewError>;
 

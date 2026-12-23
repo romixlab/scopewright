@@ -2,7 +2,7 @@
 id: FILE-7
 title: Play across a lane of files
 status: done
-summary: Space plays the files' runs on a lane as one.
+summary: Shift+Space plays the files' runs on a lane as one, Space one run at a time.
 code:
   - crates/domain/sw_sound/src/lane.rs
   - crates/ui/sw_timeline_ui/src/play.rs

@@ -8,6 +8,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- `scopewright --data FOLDER` keeps the window's state, logs and unsaved projects apart, such as for a preview (PLAT-78).
 - Farm: many dongles as tiles by computer, with cut, cycle and update for all or the picked ones (DEV-35).
 - Try the demo also connects a pretend Portwright with a charging phone, to try every device panel without hardware (PLAT-10).
 - `session.adc_read_every_ms` sets how often a device's ADC channel is read while it records, 100 ms at first (ADC-1).
@@ -37,6 +38,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A second play button, Shift+Space, plays to the end of a recording and pauses there (TL-356).
 - Two jump buttons, Shift+[ and Shift+], go to the previous or next start or end of a recording (TL-356).
 - `view.play_stretch` and `view.jump_stretch` play and jump the same way, for agents too (TL-356, AI-1).
+- Play, Space, pauses at a recording's end; a second play button, Shift+Space, plays on to the project's end (TL-356).
 
 ### Changed
 
@@ -58,6 +60,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- Agents that speak MCP 2026-07-28, such as Claude Code 2.1.357, can call again: they send no `initialize` (AI-27).
 - The UART terminal keeps receiving in a hidden tab, reopens a stopped stream, and sends Break after earlier keys (UART-1).
 - A name handed to an agent leaves out every character that does not show (AI-29).
 - An agent or client that leaves goes out of the list of who is present (AI-5).

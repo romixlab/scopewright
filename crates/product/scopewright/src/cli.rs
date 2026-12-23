@@ -13,6 +13,7 @@ const EXAMPLES: &str = "Examples:
   claude mcp add scopewright -- scopewright mcp        let Claude Code use the running app
   scopewright config show --origin                     the settings and where each value comes from
   scopewright --set mcp.socket=false                   a window that takes no agents this run
+  scopewright --data /tmp/try                          a window with a data folder of its own
   scopewright self releases                            the kept releases of this install
   source <(COMPLETE=bash scopewright)                  complete commands and windows in bash (also zsh, fish)";
 
@@ -62,6 +63,9 @@ pub struct Cli {
     /// Set the setting KEY to VALUE for this run, over the files and variables; read as its variable is
     #[arg(long, global = true, value_name = "KEY=VALUE", value_parser = key_value, add = ArgValueCandidates::new(set_keys))]
     pub set: Vec<(String, String)>,
+    /// Keep the window's state, logs and unsaved projects in FOLDER, so a preview build leaves the installed app's alone
+    #[arg(long, value_name = "FOLDER", value_hint = ValueHint::DirPath)]
+    pub data: Option<PathBuf>,
     /// Check that this release can run here, say which release of which install it is, and exit
     #[arg(long, exclusive = true)]
     pub self_check: bool,

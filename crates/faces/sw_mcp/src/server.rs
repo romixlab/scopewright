@@ -11,16 +11,16 @@ use core::pin::pin;
 use core::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use core::time::Duration;
 use rmcp::model::{
-    CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, Implementation, InitializeRequestParams, InitializeResult,
-    JsonObject, ListToolsResult, PaginatedRequestParams, ProgressNotificationParam, ProgressToken, ServerCapabilities, ServerConfig,
-    Tool as McpTool, ToolAnnotations,
+    CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, DiscoverResult, Implementation, InitializeRequestParams,
+    InitializeResult, JsonObject, ListToolsResult, PaginatedRequestParams, ProgressNotificationParam, ProgressToken, ServerCapabilities,
+    ServerConfig, Tool as McpTool, ToolAnnotations,
 };
 use rmcp::service::{RequestContext, RoleServer, ServerInitializeError};
 use rmcp::transport::async_rw::AsyncRwTransport;
 use rmcp::{ErrorData, ServerHandler, ServiceExt as _};
 use serde_json::{Value, json};
 use std::borrow::Cow;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 use sw_actors::{Actors, Connection, JoinError, Joining, Tile, clipped};
 use sw_agent::{Agents, Seat};
 use sw_api::sw_actors_api::ApprovalFilter;
@@ -28,6 +28,7 @@ use sw_api_types::{ACTOR_NAME_MAX, ActorId, ActorKind, CLIENT_MAX, Face, Session
 use sw_commands::{Clock, Commands};
 use sw_settings::{McpSettings, ReplySize};
 use tokio::io::{AsyncRead, AsyncWrite};
+use tokio::sync::OnceCell;
 use wire_weaver::{CallContext, ConnectionId, SpanId, TraceContext, TraceFlags, TraceId};
 use ww_si::{Nanos, Secs};
 
@@ -126,7 +127,7 @@ impl McpFace {
     ///
     /// # Errors
     ///
-    /// When the client does not open the session with `initialize`, or the session's task failed.
+    /// When the client does not open the session, or the session's task failed.
     pub async fn serve<S>(&self, stream: S) -> Result<(), ServeError>
     where
         S: AsyncRead + AsyncWrite + Send + 'static,
@@ -146,7 +147,7 @@ impl McpFace {
     {
         let (read, write) = tokio::io::split(stream);
         let transport = AsyncRwTransport::new_server(read, write).with_max_line_length(MESSAGE_MAX);
-        let joined = Arc::new(Joined { actors: self.shared.actors.clone(), on: OnceLock::new() });
+        let joined = Arc::new(Joined { actors: self.shared.actors.clone(), on: OnceCell::new() });
         let session = Session {
             shared: self.shared.clone(),
             seat,
@@ -167,7 +168,7 @@ impl McpFace {
 /// The actor a session joined as, which leaves when the session ends.
 struct Joined {
     actors: Arc<Actors>,
-    on: OnceLock<(Connection, ActorId)>,
+    on: OnceCell<(Connection, ActorId)>,
 }
 
 impl Joined {
@@ -197,6 +198,13 @@ struct Session {
 }
 
 impl Session {
+    /// The session's actor. The first request joins it, named by its `client`: `initialize` up to MCP 2025-11-25; since
+    /// 2026-07-28 there is none, and `server/discover` or a call comes first.
+    async fn actor(&self, client: Option<Implementation>) -> Result<(Connection, ActorId), ErrorData> {
+        let client = client.unwrap_or_else(|| Implementation::new(NAME_UNNAMED, ""));
+        self.joined.on.get_or_try_init(|| async { self.join(&client) }).await.copied()
+    }
+
     /// Joins the actors as an agent named after its tile, else after `client`, on a fresh connection.
     fn join(&self, client: &Implementation) -> Result<(Connection, ActorId), ErrorData> {
         let name = clipped(&printable(&client.name), ACTOR_NAME_MAX - NAME_NUMBER_ROOM);
@@ -368,14 +376,15 @@ impl ServerHandler for Session {
         request: InitializeRequestParams,
         context: RequestContext<RoleServer>,
     ) -> Result<InitializeResult, ErrorData> {
-        if self.joined.on.get().is_none() {
-            let joined = self.join(&request.client_info)?;
-            if self.joined.on.set(joined).is_err() {
-                self.shared.actors.leave(joined.0);
-            }
-        }
+        self.actor(Some(request.client_info.clone())).await?;
         context.peer.set_peer_info(request.clone());
         self.negotiate_initialize(&request)
+    }
+
+    async fn discover(&self, context: RequestContext<RoleServer>) -> Result<DiscoverResult, ErrorData> {
+        self.actor(context.client_info()).await?;
+        let versions = self.supported_protocol_versions().into_owned();
+        Ok(DiscoverResult::from_server_info(versions, self.get_info()))
     }
 
     async fn list_tools(
@@ -387,9 +396,7 @@ impl ServerHandler for Session {
     }
 
     async fn call_tool(&self, request: CallToolRequestParams, context: RequestContext<RoleServer>) -> Result<CallToolResponse, ErrorData> {
-        let Some((connection, actor)) = self.joined.on.get().copied() else {
-            return Err(ErrorData::invalid_request("the session is not initialized", None));
-        };
+        let (connection, actor) = self.actor(context.client_info()).await?;
         let args = request.arguments.unwrap_or_default();
         let token = context.meta.get_progress_token();
         let caller = Caller {

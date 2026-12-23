@@ -87,7 +87,7 @@ impl Commands {
     /// What to hand over of the lanes of `tracks` over `span` or whole: the link's target, and the lanes' names, the
     /// span and how many items start in it as text. `None` when that is nothing: several whole lanes, or a lane without
     /// data. What this process cannot read is not counted, and then no count is told; such a lane is called what
-    /// `known` says. However many `tracks` there are, `known` is asked for the first [COUNTED_MAX] at most.
+    /// `known` says. However many `tracks` there are, `known` is asked for the first `COUNTED_MAX` at most.
     pub fn handed(&self, tracks: &[TrackId], known: impl Fn(TrackId) -> String, span: Option<TimeRange>) -> Option<HandOver> {
         let session = self.shown();
         let captures = session.tapes().captures().clone();
