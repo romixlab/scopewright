@@ -538,7 +538,14 @@ impl Shown {
             .iter()
             .filter_map(|lane| lane.kind.made().map(|(text, note)| (lane.track, text, note.to_owned())));
         self.made = made
-            .map(|(track, text, note)| Head { track, text, title: String::new(), rows: Vec::new(), note })
+            .map(|(track, text, note)| Head {
+                track,
+                text,
+                title: String::new(),
+                rows: Vec::new(),
+                note,
+                over: None,
+            })
             .collect();
         self.lanes_sized = lanes;
     }

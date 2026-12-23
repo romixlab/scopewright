@@ -15,7 +15,7 @@ use crate::work::{Host, locked};
 use std::sync::Arc;
 use sw_api_types::{ActorId, LimitError, RunId};
 use sw_capture::Captures;
-use sw_session_api::{ChangeKind, SessionError};
+use sw_session_api::{ChangeKind, JobId, SessionError};
 use sw_settings::AddedRun;
 use wire_weaver::call::CallError;
 
@@ -28,14 +28,14 @@ impl<S> Entry<S> {
 }
 
 impl<S: PartialEq> Entry<S> {
-    /// Holds those of `old`, the results of its lane it takes the place of, that show with the same settings: the
-    /// rest, which go now. A job that still writes one it holds is asked to stop there.
+    /// Holds those of `old`, the results of its lane it takes the place of, that show with the same settings, over
+    /// whichever span: the rest, which go now. A job that still writes one it holds is asked to stop there.
     pub(super) fn hold(&mut self, old: Vec<Self>) -> Vec<Self> {
         let mut going = Vec::new();
         for mut old in old {
             let held = core::mem::take(&mut old.before);
             let shows = old.written > 0 || held.is_empty();
-            let same = old.settings == self.settings && old.span == self.span;
+            let same = old.settings == self.settings;
             let (keep, rest) = if same { (&mut self.before, held) } else { (&mut going, held) };
             keep.extend(rest);
             if same && shows {
@@ -49,6 +49,27 @@ impl<S: PartialEq> Entry<S> {
         }
         going
     }
+}
+
+/// Lets the results of `kind` that `gone` names, parts of a lane over runs it covers no more, go once the result `job`
+/// writes shows: that one holds them till then ([Entry::hold]). They go at once where it shows already.
+pub(super) fn give_way<H: Host, S: PartialEq>(kind: &Kind<S>, session: &H, job: JobId, gone: impl Fn(&Entry<S>) -> bool) {
+    let (store, captures) = super::store_now(session);
+    let mut list = locked((kind.results)(session.work()));
+    let entries = list.of(kind, (store, &captures));
+    let mut going: Vec<Entry<S>> = entries.extract_if(.., |entry| gone(entry)).collect();
+    if going.is_empty() {
+        return;
+    }
+    let new = entries.iter_mut().find(|entry| entry.job == Some(job));
+    if let Some(new) = new.filter(|new| new.running.is_some() && new.written == 0) {
+        going = new.hold(going);
+    }
+    drop(list);
+    for old in &going {
+        retire(session, &captures, old);
+    }
+    session.note(ChangeKind::Jobs);
 }
 
 /// The runs of the results of every analysis.

@@ -1,0 +1,329 @@
+//! The tracks the session holds: of every run of its tapes, written now, closed or saved in a project opened again,
+//! and of the runs an analysis wrote. Each is told by the definition its run carries (TL-7).
+//!
+//! The tapes are locked only to note which runs there are ([Held::of]); their definitions are read after.
+
+use super::{name, tick, unknown, unread};
+use crate::marks;
+use crate::sources::source_ref;
+use crate::state::Session;
+use core::ops::Range;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+use sw_api_types::{LookupError, RoleOwned, RunId, SourceRefOwned, TapeId, TrackId, TrackRef};
+use sw_capture::eventfull_store::describe::track_def_id;
+use sw_capture::eventfull_store::{RunSnapshot, Store, StoreError};
+use sw_capture::{Clock, ClockKey, DEVICE_DIMENSION, DeviceSource, Placement, StoreNote, Tick, Ticks, TrackShape};
+use sw_capture_api::{TrackInfoOwned, TrackKind};
+use sw_describe::Describers;
+use sw_items::act::WHO_LABEL;
+use sw_items::i2c::{BUS_DIMENSION, I2C_LABEL};
+use sw_reader::{ItemDecoder, TrackSource};
+use sw_session::{Run, Tapes};
+use wire_weaver::call::Error;
+use wire_weaver::shrink_wrap::DeserializeShrinkWrapOwned as _;
+use ww_api::prelude::MaxLen;
+use ww_self::ApiBundleOwned;
+use ww_tape::{Ends, EventsDef, ItemsOwned, TrackDefOwned, TrackKindOwned, TrackRepeat};
+
+/// The runs of the session, and the store that holds them.
+pub(super) struct Held {
+    store: Arc<Store>,
+    placement: Arc<Placement>,
+    /// Which runs show each track on the timeline.
+    shown: BTreeMap<TrackId, BTreeSet<RunId>>,
+    /// The runs of the tapes, oldest tape first, then those on no tape.
+    runs: Vec<HeldRun>,
+}
+
+/// One run, as the tapes tell it.
+pub(super) struct HeldRun {
+    pub(super) id: RunId,
+    tape: Option<TapeId>,
+    /// The name of the file it read, for the run of a file (FILE-4).
+    file: Option<String>,
+    /// The session still writes it, a decoder's run too.
+    open: bool,
+    /// When it began, and how long it was written: to its end, or to now. `None` for a run on no tape.
+    written: Option<Range<Tick>>,
+    /// The APIs of its devices known already, by the hash the run names each by.
+    apis: Apis,
+}
+
+/// APIs decoded, by hash; `None` for one that does not decode.
+type Apis = BTreeMap<Vec<u8>, Option<Arc<ApiBundleOwned>>>;
+
+/// One track of a run.
+pub(super) struct Found {
+    pub(super) info: TrackInfoOwned,
+    pub(super) decoder: ItemDecoder,
+    /// The key of the clock its items count; `None` for one its run does not define.
+    clock: Option<ClockKey>,
+    /// Whether it holds a series of numbers, not events.
+    series: bool,
+}
+
+impl HeldRun {
+    fn of(tape: TapeId, run: &Run, now: Tick) -> Self {
+        // a device that tells no hash has its API named by one of its own in the run
+        let named = run.devices().iter().filter(|device| !device.source.hash.is_empty());
+        Self {
+            id: run.id(),
+            tape: Some(tape),
+            file: run.file().map(str::to_owned),
+            open: run.is_written(),
+            written: Some(tick(run.start())..run.end().map_or(now, tick)),
+            apis: named.map(|device| (device.source.hash.clone(), Some(Arc::clone(&device.source.api)))).collect(),
+        }
+    }
+
+    fn on_no_tape(id: RunId, open: bool) -> Self {
+        Self {
+            id,
+            tape: None,
+            file: None,
+            open,
+            written: None,
+            apis: Apis::new(),
+        }
+    }
+}
+
+impl Held {
+    /// The runs `session` holds now.
+    ///
+    /// # Errors
+    ///
+    /// An internal error when the store does not read.
+    pub(super) fn of(session: &Session) -> super::Reply<Self> {
+        let now = Tick(session.clock.now().raw());
+        let (store, placement, mut runs) = {
+            let tapes = session.tapes();
+            let captures = tapes.captures();
+            (Arc::clone(captures.store()), captures.placement(), of_tapes(&tapes, now))
+        };
+        let on_tapes: BTreeSet<RunId> = runs.iter().map(|run| run.id).collect();
+        let written = store.snapshot().map_err(|error| unread(&error))?.runs;
+        let kept = store.project().state();
+        let others = kept.runs.iter().filter(|(id, run)| !run.hidden && !run.removed && !on_tapes.contains(id));
+        runs.extend(others.map(|(id, _)| HeldRun::on_no_tape(*id, written.contains_key(id))));
+        let shown = store.all_layers().into_iter();
+        let shown = shown.map(|(track, layers)| (track, layers.iter().map(|layer| layer.run).collect())).collect();
+        Ok(Self { store, placement, shown, runs })
+    }
+
+    /// Its runs, those before the one that holds `after` left out.
+    ///
+    /// # Errors
+    ///
+    /// [LookupError::UnknownTrack] when no run holds `after`.
+    pub(super) fn runs_from(&mut self, after: Option<TrackRef>) -> super::Reply<Vec<HeldRun>> {
+        let mut runs = core::mem::take(&mut self.runs);
+        if let Some(after) = after {
+            let at = runs.iter().position(|run| run.id == after.run);
+            runs.drain(..at.ok_or_else(|| unknown(LookupError::UnknownTrack))?);
+        }
+        Ok(runs)
+    }
+
+    /// The tracks of `run`: of its devices, then the lanes of acts, its I2C buses, and any other, each by number. Late
+    /// items are in the track they belong to, so the run that keeps them has none of its own.
+    ///
+    /// # Errors
+    ///
+    /// [StoreError] when its definitions cannot be read.
+    pub(super) fn tracks(&self, run: &mut HeldRun, describers: &Describers) -> Result<Vec<Found>, StoreError> {
+        let described = self.store.described(run.id)?;
+        if described.notes.iter().any(|note| matches!(note, StoreNote::Backfill { .. })) {
+            return Ok(Vec::new());
+        }
+        let mut found: Vec<(u8, Found)> = Vec::with_capacity(described.tracks.len());
+        for def in described.tracks.values() {
+            let api = api_of(def, &described.bundles, &mut run.apis);
+            let source = api.as_ref().and_then(|api| match DeviceSource::stored(def, Arc::clone(api)) {
+                Ok(source) => source,
+                Err(error) => {
+                    marks::api_not_read(&error);
+                    None
+                }
+            });
+            let id = track_def_id(def);
+            let on_timeline = self.shown.get(&id).is_some_and(|runs| runs.contains(&run.id));
+            let info = TrackInfoOwned {
+                track: TrackRef { run: run.id, track: id },
+                source: source_of(def, source.as_ref()),
+                name: name(&name_of(def, source.as_ref(), run.file.as_deref())),
+                kind: kind_of(def, source.as_ref()),
+                tape: run.tape,
+                open: run.open,
+                on_timeline,
+            };
+            let found_here = Found {
+                info,
+                decoder: ItemDecoder::of_def(def, source.as_ref(), api.as_ref(), describers),
+                clock: described.clocks.get(&def.clock.0.0).map(Clock::key),
+                series: matches!(def.kind, TrackKindOwned::Series(_)),
+            };
+            found.push((place_in_list(def, source.is_some()), found_here));
+        }
+        found.sort_by_key(|(place, _)| *place);
+        Ok(found.into_iter().map(|(_, found)| found).collect())
+    }
+
+    /// The run whose tracks hold the items of `run`: another one for a run of late items.
+    pub(super) fn home(&self, run: RunId) -> RunId {
+        let described = self.store.described(run).ok();
+        let of = described.and_then(|run| {
+            run.notes.iter().find_map(|note| match note {
+                StoreNote::Backfill { of } => Some(*of),
+                _ => None,
+            })
+        });
+        of.unwrap_or(run)
+    }
+
+    /// The track `track`, with where its items are read from.
+    pub(super) fn track(&mut self, session: &Session, track: TrackRef) -> super::Reply<Placed> {
+        let at = self.runs.iter().position(|run| run.id == track.run);
+        let mut run = self.runs.swap_remove(at.ok_or_else(|| unknown(LookupError::UnknownTape))?);
+        let all = self.tracks(&mut run, &session.describers).map_err(|error| unread(&error))?;
+        let found = all.into_iter().find(|found| found.info.track == track);
+        let found = found.ok_or_else(|| unknown(LookupError::UnknownTrack))?;
+        let shift = found.clock.and_then(|clock| self.placement.shift(clock));
+        let shift = shift.ok_or_else(|| Error::internal("the track's clock has no place on the session's".to_owned()))?;
+        // the items of an open events track not final yet are in the writer's memory alone
+        let written = if run.open && !found.series {
+            written(session, run.id)?.map(|(run, _)| run)
+        } else {
+            None
+        };
+        let source = match written {
+            Some(run) => TrackSource::Written { run, cache: Arc::clone(self.store.cache()) },
+            None => TrackSource::Stored {
+                run: run.id,
+                held: Box::new(self.store.read_relations(run.id).map_err(|error| unread(&error))?),
+            },
+        };
+        Ok(Placed { found, source, shift, written: run.written })
+    }
+}
+
+/// A track found, and what its items are read with.
+pub(super) struct Placed {
+    pub(super) found: Found,
+    pub(super) source: TrackSource,
+    /// The ticks from its clock to the session's: a recording with a clock of its own has another shift than its run.
+    pub(super) shift: Ticks,
+    /// When its run was written, as [HeldRun] has it.
+    pub(super) written: Option<Range<Tick>>,
+}
+
+#[cfg(test)]
+impl Placed {
+    /// A track of a run of a test, its items told as bytes.
+    pub(super) fn of_test(info: TrackInfoOwned, source: TrackSource, shift: Ticks) -> Self {
+        let found = Found {
+            info,
+            decoder: ItemDecoder::untyped(),
+            clock: None,
+            series: false,
+        };
+        Self { found, source, shift, written: None }
+    }
+}
+
+/// What the session writes of `run` now, and whether its recording ended: it closes soon after. `None` once it closed.
+///
+/// # Errors
+///
+/// An internal error when the store does not read.
+pub(super) fn written(session: &Session, run: RunId) -> super::Reply<Option<(RunSnapshot, bool)>> {
+    let store = {
+        let tapes = session.tapes();
+        if let Some((_, run)) = tapes.run(run) {
+            return Ok(run.snapshot().map(|snapshot| (snapshot, run.end().is_some())));
+        }
+        Arc::clone(tapes.captures().store())
+    };
+    // a decoder and an analysis write runs of their own
+    let snapshot = store.snapshot().map_err(|error| unread(&error))?.runs.remove(&run);
+    Ok(snapshot.map(|snapshot| (snapshot, false)))
+}
+
+fn of_tapes(tapes: &Tapes, now: Tick) -> Vec<HeldRun> {
+    let runs = tapes.list().iter().flat_map(|tape| tape.runs().iter().map(|run| HeldRun::of(tape.id(), run, now)));
+    runs.collect()
+}
+
+/// The API `def` names by its hash, decoded once for a run from the bundles it carries.
+fn api_of(def: &TrackDefOwned, bundles: &BTreeMap<Vec<u8>, Arc<[u8]>>, known: &mut Apis) -> Option<Arc<ApiBundleOwned>> {
+    let hash = match &def.items {
+        ItemsOwned::WireWeaver { bundle, .. } => bundle,
+        ItemsOwned::ShrinkWrap(ty) => &ty.bundle,
+        _ => return None,
+    };
+    if let Some(api) = known.get(hash) {
+        return api.clone();
+    }
+    let api = bundles.get(hash).and_then(|bytes| match ApiBundleOwned::from_ww_bytes_owned(bytes) {
+        Ok(api) => Some(Arc::new(api)),
+        Err(error) => {
+            marks::bundle_not_read(&error);
+            None
+        }
+    });
+    known.insert(hash.clone(), api.clone());
+    api
+}
+
+/// Where a track stands in the list of its run.
+fn place_in_list(def: &TrackDefOwned, of_device: bool) -> u8 {
+    match def.label.as_str() {
+        _ if of_device => 0,
+        WHO_LABEL => 1,
+        I2C_LABEL => 2,
+        _ => 3,
+    }
+}
+
+fn kind_of(def: &TrackDefOwned, source: Option<&DeviceSource>) -> TrackKind {
+    match &def.kind {
+        TrackKindOwned::Series(_) => TrackKind::Series,
+        TrackKindOwned::Events(EventsDef { ends: Ends::Spans, .. }) => TrackKind::Spans,
+        _ if def.repeat == TrackRepeat::STATE => TrackKind::State,
+        // a device's series is kept as an event per sample: its API states no period
+        _ if source.is_some_and(|source| source.shape() == TrackShape::Series) => TrackKind::Series,
+        _ => TrackKind::Points,
+    }
+}
+
+fn dimension<'a>(def: &'a TrackDefOwned, name: &str) -> Option<&'a str> {
+    let found = def.dimensions.iter().find(|dimension| dimension.name == name)?;
+    Some(&found.value)
+}
+
+/// The stream or the bus of a device the track comes from; `None` for a bus with a path longer than a source's.
+fn source_of(def: &TrackDefOwned, source: Option<&DeviceSource>) -> Option<SourceRefOwned> {
+    if let Some(source) = source {
+        return Some(source_ref(&source.role, &source.stream));
+    }
+    let (role, bus) = (dimension(def, DEVICE_DIMENSION)?, dimension(def, BUS_DIMENSION)?);
+    Some(SourceRefOwned {
+        role: RoleOwned(MaxLen::new(role.to_owned()).ok()?),
+        path: MaxLen::new(bus.to_owned()).ok()?,
+    })
+}
+
+/// The name of a track: a device's stream by its path, any other by its label and what tells it from its like, such
+/// as `Who person` or `I2C i2c[0]`. The recording of a file goes by the name of the file its run read: one placed onto
+/// the track of an earlier file is written under that one's (FILE-4).
+fn name_of(def: &TrackDefOwned, source: Option<&DeviceSource>, file: Option<&str>) -> String {
+    if source.is_some() {
+        return def.label.clone();
+    }
+    if let (Some(file), TrackKindOwned::Series(_)) = (file, &def.kind) {
+        return format!("{} {file}", def.label);
+    }
+    let told = def.dimensions.iter().filter(|dimension| dimension.name != DEVICE_DIMENSION);
+    told.fold(def.label.clone(), |name, dimension| format!("{name} {}", dimension.value))
+}

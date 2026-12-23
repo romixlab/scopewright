@@ -7,13 +7,14 @@
 //! shows until its new one does, and one whose new one is refused stays and says why (module `analysis::replace`).
 
 use crate::analysis::replace::Left;
+use crate::links::{Link, links};
 use crate::offer::Offer;
 use crate::offers::Known;
 use crate::recipes::Recipes;
 use crate::work::{Host, Reply};
 use std::collections::BTreeSet;
 use std::sync::Arc;
-use sw_api_types::{ActorId, RunId, TrackId, TrackRef};
+use sw_api_types::{ActorId, RunId, TrackId};
 use sw_capture::eventfull_store::{Stale, StaleInput, Store, StoreError};
 use sw_session_api::{JobId, SessionError};
 use wire_weaver::call::CallError;
@@ -24,29 +25,6 @@ const SUFFIX: &str = ".recompute";
 /// Whether `id` is that of the entry that computes a stale result again.
 pub fn is_entry(id: &str) -> bool {
     id.ends_with(SUFFIX)
-}
-
-/// A part of a result lane: what it reads and what it writes.
-#[derive(Debug, Clone, Copy)]
-struct Link {
-    /// What begins the ids of its kind's entries: "rate".
-    kind: &'static str,
-    input: TrackRef,
-    output: TrackRef,
-    job: Option<JobId>,
-}
-
-/// The parts of every result lane of `known`.
-fn links(known: &Known) -> Vec<Link> {
-    let link = |kind| move |(input, output, job)| Link { kind, input, output, job };
-    let spectrograms = known.spectrograms.iter().map(|s| (s.input, s.output, s.job)).map(link("spectrogram"));
-    let bursts = known.bursts.iter().map(|b| (b.input, b.output, b.job)).map(link("bursts"));
-    let rates = known.rates.iter().map(|r| (r.input, r.output, r.job)).map(link("rate"));
-    let filters = known.filters.iter().map(|f| (f.input, f.output, f.job)).map(link("filter"));
-    let heat_maps = known.heat_maps.iter().map(|h| (h.input, h.output, h.job)).map(link("heat_map"));
-    let operators = known.operators.iter().map(|o| (o.input, o.output, o.job)).map(link("operator"));
-    let events = rates.chain(filters).chain(heat_maps);
-    spectrograms.chain(bursts).chain(events).chain(operators).collect()
 }
 
 /// Why a lane's result is not computed again.

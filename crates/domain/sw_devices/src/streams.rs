@@ -304,6 +304,19 @@ pub fn item_type_at<'a>(api: &'a ApiBundleOwned, path: &[u32]) -> Option<&'a Typ
     }
 }
 
+/// The stream or the observable property at `path` of `api`, named `name`, its keyed elements told by `keys`: the one a
+/// recording kept, without a device to ask. `None` when a host can record nothing there.
+///
+/// # Errors
+///
+/// [StreamsError] when the API does not hold together.
+pub fn stream_at(api: &ApiBundleOwned, name: String, path: Vec<u32>, keys: Vec<ElementKey>) -> Result<Option<DeviceStream>, StreamsError> {
+    match item_at(api, &path) {
+        Some(item) => stream(api, item, Place { name, path, keys }),
+        None => Ok(None),
+    }
+}
+
 /// Whether `ty` is one number, with a unit or without: a yes or no is none.
 fn is_number(api: &ApiBundleOwned, ty: &TypeOwned) -> bool {
     !matches!(ty, TypeOwned::Bool) && matches!(api.series_shape(ty), Ok(SeriesShape::Channels(1)))

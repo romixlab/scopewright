@@ -6,7 +6,7 @@ use crate::batched::TimedEntries;
 use crate::stamp::stamp_of;
 use std::sync::Arc;
 use sw_clock::Stamp;
-use sw_devices::{DeviceStream, Feed, item_type_at};
+use sw_devices::{DeviceStream, ElementKey, Feed, StreamsError, item_type_at, stream_at};
 use wire_weaver::shrink_wrap::{self, SerializeShrinkWrapOwned as _};
 use wire_weaver::ww_api::prelude::UNib32;
 use ww_self::{ApiBundleOwned, TypeLocationOwned, TypeOwned};
@@ -92,6 +92,30 @@ impl core::fmt::Debug for Extent {
 }
 
 impl DeviceSource {
+    /// The source of the track `def` of a run that names the device's API by hash, as it was recorded: `api` is the one
+    /// the run carries. `None` for a track of no device, or one whose API has nothing to record there.
+    ///
+    /// # Errors
+    ///
+    /// [StreamsError] when the API does not hold together.
+    pub fn stored(def: &TrackDefOwned, api: Arc<ApiBundleOwned>) -> Result<Option<Self>, StreamsError> {
+        let role = def.dimensions.iter().find(|dimension| dimension.name == DEVICE_DIMENSION);
+        let (Some(role), ItemsOwned::WireWeaver { bundle, path, keys, .. }) = (role, &def.items) else {
+            return Ok(None);
+        };
+        let path = path.iter().map(|id| id.0).collect();
+        let keys = keys.iter().map(|key| ElementKey { at: key.at.0 as usize, key: key.bytes.clone() }).collect();
+        let stream = stream_at(&api, def.label.clone(), path, keys)?;
+        Ok(stream.map(|stream| Self {
+            role: role.value.clone(),
+            hash: bundle.clone(),
+            api,
+            stream,
+            extent: None,
+            origin: None,
+        }))
+    }
+
     /// How its items are stamped with the device's time, if they are.
     pub fn stamp(&self) -> Option<Stamp> {
         stamp_of(&self.api, &self.stream.path)

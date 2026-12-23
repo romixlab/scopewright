@@ -17,7 +17,8 @@ A word in capitals stands for a value of an earlier answer.
 {"tool":"execute","arguments":{"path":"view.link","args":{"target":{"Time":"1.5 s"},"name":"the reset"}}}
 ```
 
-2. What the person looks at now: the selection, the cursors, the visible range. `view.linked` says where a link leads.
+2. What the person looks at now: the selection, the cursors, the visible range. `view.linked` says where a link leads,
+   `capture.find` the tracks, time and items behind a link or the selection.
 
 ```json
 {"tool":"query","arguments":{"path":"view.get"}}
