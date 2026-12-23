@@ -37,6 +37,7 @@ mod comments;
 mod compared;
 mod cursor;
 mod demo;
+mod demo_xy;
 mod described;
 mod drawn;
 mod facts;
@@ -96,6 +97,7 @@ use ve_widget::{FrameSpec, Owner, Widget, WidgetInfo};
 
 pub use app_bar::{AppBar, app_bar};
 pub use demo::{allow_demo, demo_plays_over, end_demo};
+pub use demo_xy::{DemoXyWidget, demo_xy_scene, is_demo_xy};
 pub use described::decoders;
 pub use glide::{glide_to_runs, glide_to_session};
 pub use hints::{DEMO_TITLE, ELSEWHERE, EMPTY_TITLE, Start, shown_span, take_start, time_at};
@@ -116,7 +118,7 @@ pub use spectrum::{SPECTRUM_VIEW, SpectrumWidget};
 pub use sw_jobs::xy::XY_VIEW;
 pub use table::{EVENT_TABLE, EventTableWidget};
 pub use transport::{RECORD, RECORDING, REWIND, STOP, TransportBar, transport};
-pub use xy::{SAMPLES_MAX, XyFailure, XyWidget};
+pub use xy::{SAMPLES_MAX, XyFailure, XyWidget, is_xy};
 
 /// The widget's entry in the open-widget menu.
 const INFO: WidgetInfo = WidgetInfo {

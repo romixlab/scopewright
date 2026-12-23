@@ -17,6 +17,7 @@ use crate::project::{self, After, Project};
 use crate::session::UNTITLED;
 use crate::state::{Session, record_of};
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use sw_api_types::{LimitError, SessionId};
 use sw_capture::{Captures, SessionClock};
 use sw_session::Tapes;
@@ -185,6 +186,7 @@ pub(crate) fn close(process: &Process, cx: &CallContext, discard: bool) -> Reply
     let session = process.session(cx);
     if process.with_sessions(|sessions| sessions.alone(session.id)) {
         project::close(&session, discard, After::Untitled)?;
+        session.is_demo.store(false, Ordering::Release);
         crate::demo_dongle::let_go(&session);
         process.note(ChangeKind::Sessions);
         return Ok(());

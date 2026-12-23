@@ -10,6 +10,7 @@ code:
   - crates/ui/sw_timeline_ui/src/hints.rs
   - crates/product/scopewright/src/window.rs
 tests:
+  - crates/domain/sw_demo/tests/it/main.rs
   - crates/ui/sw_timeline_ui/tests/it/demo.rs
   - crates/product/scopewright/tests/it/demo_loop.rs
 ---
@@ -19,7 +20,10 @@ lanes. Any click, key, scroll or drop pauses it where it is; the transport's Pla
 while the window is minimized. The transport's Stop puts it back to its start, held there until Play, so Stop then Play
 replays it. A track or a recording ends it. While it records, the newest time stands at 80% of the view, under the
 playhead. The setting `start.demo_loop` turns it off; while it is on, the app starts on the Timeline page, whichever
-page was left. Scene 1: 8 bit lanes record the word live in a pixel font, then the view fits it. After the last scene, 3
+page was left. Scene 1: 8 bit lanes record the word live in a pixel font, then the view fits it. Where the view holds a
+finished word it draws back slowly, so the picture never stands still (`sw_demo/src/creep.rs`). The next scene and the
+CAN heat map are made on a thread ahead of their time (`sw_demo/src/ahead.rs`); a release test holds each frame of the
+loop under 50 ms. After the last scene, 3
 s of the plain start page follow (`crates/domain/sw_demo`, `crates/ui/sw_timeline_ui/src/demo.rs`; tests in
 `sw_timeline_ui/tests/it/demo.rs`). While it plays, the project's tab, the window's title and the timeline's head say
 Demo, and the start card says *Demo playing*; the session keeps its own name. New project or the project's Close ends it

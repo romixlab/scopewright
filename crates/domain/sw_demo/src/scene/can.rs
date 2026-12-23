@@ -4,11 +4,13 @@
 
 use super::{NONCE, RECORD, Writer};
 use crate::DemoError;
+use crate::ahead::Ahead;
 use crate::can::{self, COLUMN, COLUMNS, Frame, ID_FIRST, IDS_A_ROW, RECORDING, ROWS};
 use eventfull_filter::FilterOwned;
 use eventfull_histogram::TILE_BINS_DEFAULT;
+use std::sync::Arc;
 use sw_can::{BUS_DIMENSION, carrying_frames, frame_track};
-use sw_capture::eventfull_store::{EventsWriter, RunOptions, StoreError};
+use sw_capture::eventfull_store::{EventsWriter, RunOptions, Store, StoreError};
 use sw_capture::{Capture, CaptureError, Captures, RunId, SessionClock, Tick, TickSpan, TrackHints, TrackId};
 use sw_producers::filter::{Filter, FilterSettings};
 use sw_producers::heat_map::{HeatMap, HeatMapSettings};
@@ -44,7 +46,7 @@ const _: () = assert!(ROWS % FILTERS as u16 == 0, "each filter lane holds whole 
 
 /// Scene 5 in a store of its own: the frames' run and track, the filters following it, then the heat map.
 pub(crate) struct Can {
-    /// The filters, top to bottom, while the frames record; dropped before the store.
+    /// The filters still open, top to bottom; dropped before the store.
     filters: Vec<Filter>,
     /// The frames' run and its bus, open until the scene ends so the timeline shows it as it was written; dropped
     /// before the store.
@@ -56,11 +58,16 @@ pub(crate) struct Can {
     pub(crate) track: TrackId,
     /// The filter lanes' runs and tracks, top to bottom.
     pub(crate) filtered: Vec<(RunId, TrackId)>,
+    /// The heat map in the making, from the last frame on until the filter lanes fold into it.
+    counting: Option<Ahead<Counted>>,
     /// The heat map's track, once the filter lanes folded into it.
     pub(crate) heat_map: Option<TrackId>,
     /// What finds the API snapshots the frames' bundle leaves out, which the heat map reads their identifiers with.
     snapshots: Option<&'static Resolver>,
 }
+
+/// A heat map counted whole and kept off the timeline: its run and its track.
+type Counted = (RunId, TrackId);
 
 impl Can {
     /// Scene 5 in a store of its own, the frames' track added and the filters begun over it, nothing written yet;
@@ -80,6 +87,7 @@ impl Can {
             captures,
             run,
             track,
+            counting: None,
             heat_map: None,
             snapshots,
         })
@@ -90,41 +98,45 @@ impl Can {
     pub(crate) fn record(&mut self, into: Micros<u32>) -> Result<(), DemoError> {
         let wrote = self.writing.1.write(Tick(i64::from(into.get()) * 1_000))?;
         self.follow(wrote)?;
-        if into >= FOLD && self.heat_map.is_none() {
-            self.fold()?;
+        if into >= FOLD
+            && let Some(counting) = self.counting.take()
+        {
+            self.fold(counting.take()?)?;
         }
         Ok(())
     }
 
-    /// Steps the filters over the frames written, when `wrote`, and finishes them once every frame is.
+    /// Steps the filters over the frames written, when `wrote`; the last frame written, counts the heat map on a thread
+    /// of its own, long before the fold. From then on each call closes one filter: a close, and the timeline reading the
+    /// closed run anew, takes a good part of a frame, so all of them in one frame would stop the view.
     fn follow(&mut self, wrote: bool) -> Result<(), DemoError> {
         if wrote {
             for filter in &mut self.filters {
                 filter.step()?;
             }
-        }
-        if !self.writing.1.recording() {
-            for filter in self.filters.drain(..) {
-                filter.finish()?;
+            if !self.writing.1.recording() {
+                let (store, frames, snapshots) = (Arc::clone(self.captures.store()), (self.run, self.track), self.snapshots);
+                self.counting = Some(Ahead::start(move || count(&store, frames, snapshots))?);
             }
+        } else if !self.writing.1.recording()
+            && let Some(filter) = self.filters.pop()
+        {
+            filter.finish()?;
         }
         Ok(())
     }
 
-    /// Takes the filter lanes off the timeline and counts the frames per identifier and column into the heat map,
-    /// shown in their place.
-    fn fold(&mut self) -> Result<(), DemoError> {
+    /// Takes the filter lanes off the timeline and shows the heat map in their place. A run still written shows itself,
+    /// so a filter still open closes first: none is, unless the loop took fewer steps than there are filters.
+    fn fold(&mut self, (counted, track): Counted) -> Result<(), DemoError> {
+        for filter in self.filters.drain(..) {
+            filter.finish()?;
+        }
         for &(run, _) in &self.filtered {
             self.captures.unshow(run)?;
         }
-        let settings = heat_map_settings();
-        let options = RunOptions { nonce: HEAT_MAP_NONCE, ..RunOptions::deterministic() };
-        let snapshots = self.snapshots;
-        let resolve = |version: &_| snapshots.and_then(|resolver| resolver.snapshot(version));
-        let mut heat_map = HeatMap::begin(self.captures.store(), (self.run, self.track), (&settings, options), (None, &resolve))?;
-        heat_map.step()?;
-        self.heat_map = Some(heat_map.track());
-        heat_map.finish()?;
+        self.captures.show(counted)?;
+        self.heat_map = Some(track);
         Ok(())
     }
 
@@ -137,6 +149,18 @@ impl Can {
     pub(crate) fn span() -> TickSpan {
         TickSpan::new(Tick(0), Tick(i64::from(COLUMNS) * COLUMN.get())).expect("the frames last")
     }
+}
+
+/// Counts the frames of track `track` of run `run` in `store` per identifier and column of the word into the heat map.
+fn count(store: &Arc<Store>, (run, track): (RunId, TrackId), snapshots: Option<&'static Resolver>) -> Result<Counted, DemoError> {
+    let settings = heat_map_settings();
+    let options = RunOptions { nonce: HEAT_MAP_NONCE, ..RunOptions::deterministic() };
+    let resolve = |version: &_| snapshots.and_then(|resolver| resolver.snapshot(version));
+    let mut heat_map = HeatMap::begin(store, (run, track), (&settings, options), (None, &resolve))?.kept_back();
+    heat_map.step()?;
+    let counted = (heat_map.run(), heat_map.track());
+    heat_map.finish()?;
+    Ok(counted)
 }
 
 /// The frames' track being written, from its tick 0.

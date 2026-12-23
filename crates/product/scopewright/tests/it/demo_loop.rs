@@ -97,9 +97,5 @@ fn closing_the_demo_project_leaves_an_empty_untitled_project_without_the_loop() 
     until(&mut h, "the untitled project", |_| {
         open(&session).iter().map(|(_, name)| name.as_str()).eq(["untitled"])
     });
-    // The XY view stays in front of the timeline: its tab shows the timeline again.
-    let title = scopewright::pages::Page::Timeline.title();
-    let rail = crate::ui::rail_button(&h, title).rect();
-    h.query_all_by_label(title).find(|n| n.rect() != rail).expect("the timeline's tab").click();
     untitled_without_loop(&mut h, &session);
 }

@@ -2,6 +2,7 @@
 
 use super::{NONCE, RECORD, Writer};
 use crate::DemoError;
+use crate::creep::{creep, span_of};
 use crate::pwm::{BIT_RATE, BITS, OUT_RATE, PERIOD, Pwm as Signals};
 use crate::zoom::{between, smoothstep};
 use core::num::NonZeroU16;
@@ -94,7 +95,7 @@ impl Pwm {
     }
 
     /// The span the view shows `into` the scene: none while the PWM records and the view follows it; then a zoom from
-    /// the whole recording into a few carrier periods, which holds.
+    /// the whole recording into a few carrier periods, from which the camera creeps back.
     pub(crate) fn span_at(into: Micros<u32>) -> Option<TickSpan> {
         let after = into.get().checked_sub(RECORDING.get())?;
         let whole = (0.0, f64::from(RECORDING.get()) * 1_000.0);
@@ -103,11 +104,8 @@ impl Pwm {
         let periods = (ZOOM_PERIODS * PERIOD.get() * (1_000_000_000 / u64::from(BIT_RATE.get()))) as f64;
         let target = (f64::from(ZOOM_AT.get()) * 1_000.0, periods);
         let part = (f64::from(after) / f64::from(ZOOM_IN.get())).min(1.0);
-        let (start, length) = between(whole, target, smoothstep(part));
-        // Ticks of the 8 s recording, far inside an i64 and exact in an f64.
-        #[expect(clippy::cast_possible_truncation, reason = "a tick of the recording, rounded")]
-        let (from, to) = (start.round() as i64, (start + length).round() as i64);
-        TickSpan::new(Tick(from), Tick(to.max(from + 1)))
+        let holds = Micros::new(after.saturating_sub(ZOOM_IN.get()));
+        Some(span_of(creep(between(whole, target, smoothstep(part)), holds)))
     }
 }
 

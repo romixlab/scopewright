@@ -7,8 +7,9 @@
 
 use serde_json::Value;
 use sw_api::sw_api_types::SessionId;
+use sw_commands::Commands;
 use ve_app::prelude::Widget;
-use ve_app::{ArrangementError, Shell};
+use ve_app::{ArrangementError, Shell, Side};
 
 /// The key of the project `widget` shows whichever desk it is on; `None` for one that shows none or the one in front.
 fn project_of(widget: &dyn Widget) -> Option<String> {
@@ -24,11 +25,39 @@ pub(crate) fn of(shell: &Shell, id: SessionId) -> Option<Value> {
     taken(shell, &key, kept).ok().flatten()
 }
 
-/// The tiles of the desk `key` that `kept` keeps; `None` when `shell` has no such desk.
+/// The tiles of the desk `key` that `kept` keeps, without the demo loop's own; `None` when `shell` has no such desk.
 fn taken(shell: &Shell, key: &str, kept: impl Fn(&dyn Widget) -> bool) -> Result<Option<Value>, ArrangementError> {
     let known = shell.owners().any(|owner| owner == key);
-    known.then(|| shell.arrangement_of(key, |widget, _| kept(widget))).transpose()
+    known
+        .then(|| shell.arrangement_of(key, |widget, _| !sw_timeline_ui::is_demo_xy(widget) && kept(widget)))
+        .transpose()
 }
+
+/// The desk of no project that `left` holds, for a session that takes its place.
+fn of_no_project(shell: &Shell, left: SessionId) -> Result<Option<Value>, ArrangementError> {
+    taken(shell, &left.to_string(), |widget| project_of(widget).is_none())
+}
+
+/// The person's own desk while the demo project shows (PLAT-60).
+#[derive(Debug, Clone, Copy)]
+struct Aside {
+    /// The session of the demo.
+    demo: SessionId,
+    /// The session the demo was opened from, whose desk stays in the shell also once it closed.
+    own: SessionId,
+}
+
+/// Where a widget opens among the tiles of a desk.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Place {
+    /// A tab beside the others, in front.
+    Tab,
+    /// A tile right of the others, which stay as they are.
+    Beside,
+}
+
+/// The share of the width a tile takes that opens beside the timeline.
+pub(crate) const BESIDE_SHARE: f32 = 0.45;
 
 /// The desks of a window's shell.
 #[derive(Default)]
@@ -37,6 +66,8 @@ pub(crate) struct Desks {
     of: Vec<SessionId>,
     /// The session whose desk shows.
     front: Option<SessionId>,
+    /// The person's own desk behind the demo's.
+    aside: Option<Aside>,
 }
 
 impl Desks {
@@ -57,26 +88,57 @@ impl Desks {
         self.lay_out(shell, id, last?.into_iter().collect())
     }
 
-    /// Brings the desk of session `id` to the front and closes those of the sessions that are not open, as `is_open`
-    /// says. A session without a desk that takes the place of a closed one, such as a project opened over the untitled
-    /// one nobody touched, keeps the tiles that showed no project.
+    /// Brings the desk of the session `commands` shows to the front and closes those of the sessions that are not open. A
+    /// session without a desk that takes the place of a closed one, such as a project opened over the untitled one nobody
+    /// touched, keeps the tiles that showed no project.
+    ///
+    /// The demo project starts on a fresh desk instead, and the one the person came from waits: it is laid out again for
+    /// the untitled project that takes the demo's place.
     ///
     /// # Errors
     ///
     /// When those tiles cannot be moved: the session starts on a fresh desk.
-    pub(crate) fn show(&mut self, shell: &mut Shell, id: SessionId, is_open: impl Fn(SessionId) -> bool) -> Result<(), ArrangementError> {
-        let left = self.front.replace(id).filter(|left| *left != id && !is_open(*left) && !self.of.contains(&id));
-        let moved = left.map_or(Ok(None), |left| taken(shell, &left.to_string(), |widget| project_of(widget).is_none()));
+    pub(crate) fn show(&mut self, shell: &mut Shell, commands: &Commands) -> Result<(), ArrangementError> {
+        let is_open = |id| commands.captures_of(id).is_some();
+        let id = commands.focused();
+        let left = self.front.replace(id).filter(|left| *left != id && !self.of.contains(&id));
+        let own = self.demo_left(id, commands).filter(|own| !is_open(*own));
+        let from = match left {
+            Some(left) if commands.is_demo(id) => {
+                self.aside.get_or_insert(Aside { demo: id, own: left });
+                None
+            }
+            _ => own.or_else(|| left.filter(|left| !is_open(*left))),
+        };
+        let moved = from.map_or(Ok(None), |from| of_no_project(shell, from));
         shell.show_owner(&id.to_string());
+        let own = self.aside.map(|aside| aside.own);
         self.of.retain(|had| {
             let open = is_open(*had);
-            if !open {
+            if !open && own != Some(*had) {
                 shell.close_owner(&had.to_string());
             }
-            open
+            open || own == Some(*had)
         });
         self.note(id);
         self.lay_out(shell, id, moved?.into_iter().collect())
+    }
+
+    /// Once the demo closed: the session whose desk waited behind it, when session `id`, now shown, took the demo's place.
+    /// Another demo still open takes the wait over.
+    fn demo_left(&mut self, id: SessionId, commands: &Commands) -> Option<SessionId> {
+        let aside = self.aside.take_if(|aside| !commands.is_demo(aside.demo))?;
+        if commands.is_demo(id) {
+            self.aside = Some(Aside { demo: id, ..aside });
+            return None;
+        }
+        (id == aside.demo || !self.of.contains(&id)).then_some(aside.own)
+    }
+
+    /// The key of the desk the next start goes on with: the one in front, or the person's own behind the demo's.
+    pub(crate) fn to_resume(&self, shell: &Shell) -> String {
+        let behind = self.aside.filter(|aside| self.front == Some(aside.demo));
+        behind.map_or_else(|| shell.owner().to_owned(), |aside| aside.own.to_string())
     }
 
     /// Lays out the desk of session `id` as `kept`, parts of a layout: the first as it was, each next one's tabs beside
@@ -111,11 +173,14 @@ impl Desks {
         Some(desk)
     }
 
-    /// Opens `widget` on the desk of session `id`, on the page shown, whichever desk is in front.
-    pub(crate) fn open_on(&mut self, shell: &mut Shell, id: SessionId, widget: Box<dyn Widget>) {
+    /// Opens `widget` at `place` on the desk of session `id`, on the page shown, whichever desk is in front.
+    pub(crate) fn open_on(&mut self, shell: &mut Shell, id: SessionId, (widget, place): (Box<dyn Widget>, Place)) {
         let front = shell.owner().to_owned();
         shell.show_owner(&id.to_string());
-        shell.open_widget(widget);
+        match place {
+            Place::Tab => shell.open_widget(widget),
+            Place::Beside => shell.open_widget_beside(widget, Side::Right, BESIDE_SHARE),
+        }
         shell.show_owner(&front);
         self.note(id);
     }

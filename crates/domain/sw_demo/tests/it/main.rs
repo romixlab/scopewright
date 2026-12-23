@@ -3,6 +3,7 @@
 
 use std::path::Path;
 use std::sync::LazyLock;
+use sw_capture::TickSpan;
 use sw_demo::{Camera, Director, FILTERS, HEAT_MAP_LABEL, LOOP, LaneKind, STEP_MAX};
 use ww_si::Micros;
 use ww_snapshots::Resolver;
@@ -42,7 +43,7 @@ fn the_bits_scene_records_then_fits_the_word_then_rests() {
         panic!("the whole word is written by 6.2 s")
     };
     assert_eq!(span.end().0, 3_072_832 * 2_000, "the fit spans the word's samples, 2 µs each");
-    step_to(&mut director, Micros::new(9_050_000));
+    step_to(&mut director, Micros::new(10_000_000));
     let Camera::Show(diving) = director.camera() else {
         panic!("scene 2 moves the view itself")
     };
@@ -109,9 +110,13 @@ fn the_pwm_scene_records_its_four_lanes_then_zooms_into_the_carrier_then_rests()
     assert!(zooming.end().0 - zooming.start().0 < 8_000_000_000, "it zooms in from the whole 8 s");
     step_to(&mut director, Micros::new(40_000_000));
     let Camera::Show(periods) = director.camera() else {
-        panic!("the zoom holds")
+        panic!("the view stays on the periods")
     };
-    assert_eq!(periods.end().0 - periods.start().0, 800_000, "8 carrier periods of 100 µs");
+    let shown = periods.end().0 - periods.start().0;
+    assert!(
+        (800_000..820_000).contains(&shown),
+        "8 carrier periods of 100 µs and what the camera crept back: {shown}"
+    );
     let captures = director.captures().expect("the scene's store");
     let held = captures.store().read_run(xy.run).expect("the run reads");
     let (timeline, _) = held.chain_of(xy.x).series_timeline(xy.x).expect("the X output's samples");
@@ -197,4 +202,51 @@ fn a_late_frame_moves_the_loop_on_by_no_more_than_a_step() {
     let mut director = Director::new(Some(&SNAPSHOTS));
     director.advance(Micros::new(30_000_000)).expect("a late step");
     assert_eq!(director.at(), STEP_MAX);
+}
+
+/// Frames a fit shows at most, the timeline gliding to it: once it arrived, it is one picture.
+const FIT_FRAMES_MAX: usize = 31;
+
+#[test]
+fn the_camera_never_stands_still_while_a_scene_shows() {
+    let mut director = Director::new(Some(&SNAPSHOTS));
+    let mut last: Option<(Camera, TickSpan)> = None;
+    let mut fits = 0;
+    director.advance(FRAME).expect("the first step");
+    while director.captures().is_some() {
+        match director.camera() {
+            Camera::Follow => (last, fits) = (None, 0),
+            Camera::Fit(_) => {
+                fits += 1;
+                assert!(fits <= FIT_FRAMES_MAX, "the fit is held at {:?}", director.at());
+            }
+            camera @ Camera::Show(span) => {
+                assert!(last != Some((camera, span)), "the camera stands still at {:?}", director.at());
+                (last, fits) = (Some((camera, span)), 0);
+            }
+        }
+        director.advance(FRAME).expect("the demo writes its scene");
+    }
+}
+
+/// The hold begins where the fit before it ended, and scene 2 dives from where the hold crept to.
+#[test]
+fn the_camera_creeps_on_from_where_it_was() {
+    let mut director = Director::new(Some(&SNAPSHOTS));
+    step_to(&mut director, Micros::new(6_200_000));
+    let Camera::Fit(word) = director.camera() else {
+        panic!("the word is fitted")
+    };
+    let mut before = word;
+    step_to(&mut director, Micros::new(6_640_000));
+    while director.at() < Micros::new(9_100_000) {
+        director.advance(FRAME).expect("a step");
+        let span = match director.camera() {
+            Camera::Show(span) | Camera::Fit(span) => span,
+            Camera::Follow => panic!("the word is recorded"),
+        };
+        let moved = (span.start().0 - before.start().0).abs().max((span.end().0 - before.end().0).abs());
+        assert!(moved < (word.end().0 - word.start().0) / 50, "a jump of {moved} ticks at {:?}", director.at());
+        before = span;
+    }
 }

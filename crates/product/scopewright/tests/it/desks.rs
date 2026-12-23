@@ -64,7 +64,7 @@ fn shape_of(desk: &Value, id: &Value) -> Value {
 }
 
 /// The [shape] of session `id`'s desk in the main window.
-fn shown(h: &Harness<'static, Settled>, id: SessionId) -> Value {
+pub(crate) fn shown(h: &Harness<'static, Settled>, id: SessionId) -> Value {
     shape(&desk(h.state().shell(), id))
 }
 
@@ -205,7 +205,7 @@ fn a_restart_keeps_the_tiles_of_both_projects() {
 }
 
 /// What the app keeps at its exit.
-fn quit_kept(h: &mut Harness<'static, Settled>) -> &'static MemStorage {
+pub(crate) fn quit_kept(h: &mut Harness<'static, Settled>) -> &'static MemStorage {
     let mut storage = MemStorage::default();
     eframe::App::save(h.state_mut(), &mut storage);
     Box::leak(Box::new(storage))

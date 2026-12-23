@@ -40,6 +40,17 @@ impl From<Progress> for Followed {
     }
 }
 
+/// When a result's run shows over its track.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Shows {
+    /// Once it holds an item, and it holds none yet.
+    Waits,
+    /// Now.
+    Shown,
+    /// When the caller shows it: [Follow::kept_back].
+    KeptBack,
+}
+
 /// A result being made by producer `F` over an events track.
 pub struct Follow<F> {
     store: Arc<Store>,
@@ -50,8 +61,8 @@ pub struct Follow<F> {
     track: TrackId,
     /// The span of the timeline the run shows over; `None`: all of it.
     range: Option<ClockSpan>,
-    /// Whether the run shows over its track: from the first item on.
-    shown: bool,
+    /// When the run shows over its track.
+    shows: Shows,
     /// The input's clock, and how far before the last event read the result is complete.
     behind: Option<(Clock, Ticks)>,
 }
@@ -101,9 +112,17 @@ where
             producer,
             track,
             range,
-            shown: false,
+            shows: Shows::Waits,
             behind,
         })
+    }
+
+    /// The same result, kept off the timeline however much it holds: the caller shows its run when the time comes, as
+    /// for a result made ahead of its use.
+    #[must_use]
+    pub fn kept_back(mut self) -> Self {
+        self.shows = Shows::KeptBack;
+        self
     }
 
     /// The result's run.
@@ -140,9 +159,9 @@ where
             self.producer.seal()?;
         }
         self.cover(followed)?;
-        if !self.shown && self.producer.written() > 0 {
+        if self.shows == Shows::Waits && self.producer.written() > 0 {
             super::show(&self.store, (self.run(), self.track), self.range)?;
-            self.shown = true;
+            self.shows = Shows::Shown;
         }
         Ok(followed)
     }
@@ -157,8 +176,9 @@ where
         Ok(())
     }
 
-    /// Writes what is left and closes the result's run, shown over its track if it holds an item: what is written is
-    /// the whole result. A result stopped early closes so too; the caller drops its run where it is not wanted.
+    /// Writes what is left and closes the result's run, shown over its track if it holds an item and is not
+    /// [kept back](Self::kept_back): what is written is the whole result. A result stopped early closes so too; the
+    /// caller drops its run where it is not wanted.
     ///
     /// # Errors
     ///
@@ -167,7 +187,7 @@ where
         let (run, track) = (self.run(), self.track);
         let closed = self.producer.finish()?;
         let written = written_of(&self.store, run, track)?;
-        if !self.shown && written > 0 {
+        if self.shows == Shows::Waits && written > 0 {
             super::show(&self.store, (run, track), self.range)?;
         }
         Ok((closed, written))

@@ -13,14 +13,14 @@ use sw_api::sw_api_types::{RunId, SessionId};
 use sw_commands::Commands;
 use sw_session_ui::{Dialogs, Files, Keeper, Notice, ProjectTabs, Projects, Recoverer, SourcesPanel};
 use ve_app::prelude::Widget;
-use ve_app::{Layout, Shell, ShellOptions, ShellOutput, Slots};
+use ve_app::{Layout, Shell, ShellOptions, ShellOutput, Side, Slots};
 use ve_basics::actions::Fired;
 use ve_dash::{BarOutput, Item, Message};
 use ve_theme::panel::Shown;
 
 use crate::edit::{self, AgentsWindow, Waits};
 use crate::inputs::Inputs;
-use crate::own_tabs::{self, Desks};
+use crate::own_tabs::{self, BESIDE_SHARE, Desks, Place};
 use crate::pages::{self, PAGES_GROUP, PAGES_TITLE, Page, SOURCES_TOOL};
 use crate::record;
 use crate::settings::{self, Layered};
@@ -81,6 +81,8 @@ pub(crate) struct Window {
     desks: Desks,
     /// Where the session's data lies, Save, Save as and the close ask.
     pub(crate) keeper: Keeper,
+    /// The scene of the demo loop its XY view last opened for.
+    demo_xy: Option<u64>,
     /// The dialogs and drops that open a file (FILE-3).
     pub(crate) files: Files,
     /// Save as…, Open projects folder and the recent projects.
@@ -125,6 +127,7 @@ impl Window {
         Self {
             shell,
             desks: Desks::default(),
+            demo_xy: None,
             keeper: Keeper::new(caller.clone()),
             projects: Projects::new(caller.clone(), dialogs.picker.clone()),
             files: Files::new(caller.clone(), dialogs),
@@ -218,7 +221,7 @@ impl Window {
 
     /// The desk in front with every tile, for a saved layout; `None` for one that cannot be read.
     pub(crate) fn desk_shown(&self) -> Option<serde_json::Value> {
-        self.shell.arrangement_of(self.shell.owner(), |_, _| true).ok()
+        self.shell.arrangement_of(self.shell.owner(), |widget, _| !sw_timeline_ui::is_demo_xy(widget)).ok()
     }
 
     /// Goes on with the desk in front at the end of the last run, `was`, for the session shown first.
@@ -229,8 +232,7 @@ impl Window {
 
     /// Brings the desk of the session the window shows to the front, and closes those of closed projects.
     pub(crate) fn show_desk(&mut self) {
-        let commands = &self.commands;
-        let shown = self.desks.show(&mut self.shell, commands.focused(), |id| commands.captures_of(id).is_some());
+        let shown = self.desks.show(&mut self.shell, &self.commands);
         self.say_fresh(shown);
     }
 
@@ -246,10 +248,18 @@ impl Window {
         self.commands.holding(run, None).map(|held| held.session)
     }
 
-    /// Opens `widget` on the desk of session `of`, of the one shown when `None`.
+    /// The key of the desk the next start goes on with.
+    pub(crate) fn desk_to_resume(&self) -> String {
+        self.desks.to_resume(&self.shell)
+    }
+
+    /// Opens `widget` on the desk of session `of`, of the one shown when `None`: a tab in front. The demo's XY view is a
+    /// tile beside the timeline instead, which stays in front (PLAT-60).
     pub(crate) fn open_widget(&mut self, of: Option<SessionId>, widget: Box<dyn Widget>) {
         let of = of.unwrap_or_else(|| self.commands.focused());
-        self.desks.open_on(&mut self.shell, of, widget);
+        let beside = self.commands.is_demo(of) && sw_timeline_ui::is_xy(&*widget);
+        let place = if beside { Place::Beside } else { Place::Tab };
+        self.desks.open_on(&mut self.shell, of, (widget, place));
     }
 
     /// Closes the tiles, on every page, whose project closed; those of no project stay.
@@ -273,6 +283,25 @@ impl Window {
         }
     }
 
+    /// Opens the demo loop's XY view beside the timeline as a scene that has one begins, and closes it with the scene
+    /// (PLAT-59). One the person closed stays closed until the next such scene.
+    fn follow_demo(&mut self, ctx: &egui::Context) {
+        let scene = sw_timeline_ui::demo_xy_scene(ctx, self.commands.focused());
+        // The tile belongs on the Timeline page: a scene that began as the person left it waits for them.
+        let waits = scene.is_some() && self.shell.page() != Page::Timeline.key();
+        if scene == self.demo_xy || waits {
+            return;
+        }
+        self.demo_xy = scene;
+        if self.shell.widgets().any(sw_timeline_ui::is_demo_xy) {
+            self.shell.retain(|widget, _| !sw_timeline_ui::is_demo_xy(widget));
+        }
+        if scene.is_some() {
+            self.shell
+                .open_widget_beside(Box::<sw_timeline_ui::DemoXyWidget>::default(), Side::Right, BESIDE_SHARE);
+        }
+    }
+
     /// Runs the File menu's action `id`. An untitled session has no file of its own to save to: Save asks where, as
     /// Save as does.
     fn fire(&mut self, id: &str) {
@@ -292,6 +321,7 @@ impl Window {
             self.shell.actions_mut().set_checked(page.action_id(), page == shown);
         }
         self.keep_anchor(ui.ctx());
+        self.follow_demo(ui.ctx());
         self.enable_actions();
         self.agents.check(&mut self.shell);
         let demo = self.tabs.current().filter(|&id| sw_timeline_ui::demo_plays_over(ui.ctx(), id));

@@ -9,7 +9,6 @@ use crate::demo::{Loop, Scene, Session};
 use crate::hints::{self, Card};
 use crate::transport::{Ask, State};
 use eventfull_timeline::active::{self, TimelineId};
-use eventfull_timeline::xy::XyCost;
 use eventfull_view::ViewState;
 use eventfull_view::series::ValueAxis;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -23,7 +22,7 @@ use ve_widget::context::Context;
 const PAGES_MAX: usize = 8;
 
 /// A session's demo loop, which the timeline that shows the start page draws and the others' transport drives.
-type Shared = Arc<Mutex<Loop>>;
+pub(crate) type Shared = Arc<Mutex<Loop>>;
 
 /// A timeline and the session it last showed.
 #[derive(Debug, Clone, Copy)]
@@ -126,16 +125,26 @@ impl Pages {
     }
 }
 
+/// The start pages of `ctx`.
+fn pages(ctx: &egui::Context) -> Arc<Mutex<Pages>> {
+    let id = egui::Id::new("sw_timeline_ui::start_pages");
+    ctx.data_mut(|data| Arc::clone(data.get_temp_mut_or_default::<Arc<Mutex<Pages>>>(id)))
+}
+
+/// The loop of session `id`'s start page in the timelines of `ctx`, whichever draws it.
+pub(crate) fn loop_over(ctx: &egui::Context, id: SessionId) -> Option<Shared> {
+    let pages = pages(ctx);
+    let pages = pages.lock().unwrap_or_else(PoisonError::into_inner);
+    pages.pages.iter().find(|page| page.session == id).map(|page| Arc::clone(&page.demo))
+}
+
 /// What the timeline of `session` shows of its start page in the pass `ctx` draws.
 fn turn(ctx: &egui::Context, session: &Session) -> Turn {
     let active = active::active(ctx);
     let (viewport, pass) = (ctx.viewport_id(), ctx.cumulative_pass_nr());
     let open: Vec<_> = ctx.input(|i| i.raw.viewports.keys().copied().collect());
     let passes: Vec<_> = open.into_iter().map(|viewport| (viewport, ctx.cumulative_pass_nr_for(viewport))).collect();
-    let pages = ctx.data_mut(|data| {
-        let id = egui::Id::new("sw_timeline_ui::start_pages");
-        Arc::clone(data.get_temp_mut_or_default::<Arc<Mutex<Pages>>>(id))
-    });
+    let pages = pages(ctx);
     let mut pages = pages.lock().unwrap_or_else(PoisonError::into_inner);
     // one closed or hidden misses its window's last pass; a window idle since counts none
     pages
@@ -152,7 +161,7 @@ fn turn(ctx: &egui::Context, session: &Session) -> Turn {
 }
 
 /// The loop, a panic while it was drawn or not: each frame builds on what it finds.
-fn locked(demo: &Shared) -> MutexGuard<'_, Loop> {
+pub(crate) fn locked(demo: &Shared) -> MutexGuard<'_, Loop> {
     demo.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -253,16 +262,6 @@ impl TimelinePanel {
     /// The span the demo loop's view shows, on its scene's clock (PLAT-57); none while no scene shows.
     pub fn demo_visible(&self) -> Option<TickSpan> {
         self.start.scene.visible()
-    }
-
-    /// The points of the path the demo loop's XY tile draws, while its scene shows it (PLAT-59).
-    pub fn demo_xy_points(&self) -> Option<usize> {
-        self.start.scene.xy_points()
-    }
-
-    /// What drawing the demo loop's XY tile took in the last frame, while its scene shows it (PLAT-59).
-    pub fn demo_xy_cost(&self) -> Option<XyCost> {
-        self.start.scene.xy_cost()
     }
 
     /// The value axis each of the demo loop's lanes of `kind` was last drawn on, and how many marks the lane draws

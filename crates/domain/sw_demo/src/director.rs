@@ -1,8 +1,10 @@
 //! The loop's director: its clock, the scene it shows, and the store that scene records into.
 
+use crate::ahead::Ahead;
 use crate::bits::WORD_SAMPLES;
+use crate::creep::{SETTLE, creep_from};
 use crate::pen;
-use crate::scene::{Bits, Can, Lane, Pwm, RECORDING, Scene, Sound, XyPair};
+use crate::scene::{BITS_RECORDING, Bits, Can, Lane, Pwm, RECORDING, Scene, Sound, XyPair};
 use crate::zoom::{self, ZOOM};
 use sw_capture::eventfull_store::StoreError;
 use sw_capture::{CaptureError, Captures, Tick, TickSpan};
@@ -10,8 +12,11 @@ use sw_sound::SoundError;
 use ww_si::Micros;
 use ww_snapshots::Resolver;
 
-/// How long scene 1, bits, shows: the word records for 6.1 s, then the whole word holds.
+/// How long scene 1, bits, shows: the word records for 6.1 s, then the view holds the whole word, creeping back.
 const BITS: Micros<u32> = Micros::new(9_000_000);
+
+/// How long the camera creeps back from the whole word before scene 2 dives into it.
+pub(crate) const WORD_HOLDS: Micros<u32> = Micros::new(BITS.get() - BITS_RECORDING.get() - SETTLE.get());
 
 /// How long before scene 1 ends the view marks the column scene 2 dives into.
 const MARK: Micros<u32> = Micros::new(1_500_000);
@@ -67,6 +72,8 @@ pub enum DemoError {
     Filter(eventfull_filter::Error),
     /// The heat map of the CAN frames could not be counted.
     HeatMap(eventfull_histogram::Error),
+    /// The OS gave no thread to make the next scene on.
+    Thread(std::io::Error),
 }
 
 impl core::fmt::Display for DemoError {
@@ -77,6 +84,7 @@ impl core::fmt::Display for DemoError {
             Self::Sound(_) => f.write_str("the demo's spectrogram failed"),
             Self::Filter(_) => f.write_str("the demo's filter lane failed"),
             Self::HeatMap(_) => f.write_str("the demo's heat map failed"),
+            Self::Thread(_) => f.write_str("the demo got no thread for its next scene"),
         }
     }
 }
@@ -89,6 +97,7 @@ impl core::error::Error for DemoError {
             Self::Sound(e) => Some(e),
             Self::Filter(e) => Some(e),
             Self::HeatMap(e) => Some(e),
+            Self::Thread(e) => Some(e),
         }
     }
 }
@@ -143,6 +152,8 @@ pub struct Director {
     at: Micros<u32>,
     /// The scene shown; none at rest.
     scene: Option<Scene>,
+    /// The scene after the one shown and when it begins, into the loop.
+    next: Option<(Micros<u32>, Ahead<Scene>)>,
     /// When the scene shown began, into the loop.
     start: Micros<u32>,
     /// Scenes begun since the director was made: one more is another store.
@@ -177,7 +188,7 @@ impl Director {
         }
         let Some(start) = start else { return Ok(()) };
         if self.scene.is_none() {
-            self.scene = Some(begin(start, self.snapshots)?);
+            self.scene = Some(self.due(start)?);
             self.start = start;
             self.begun += 1;
         }
@@ -186,6 +197,19 @@ impl Director {
             Some(scene) => scene.record(into),
             None => Ok(()),
         }
+    }
+
+    /// The scene that begins at `start` into the loop, made ahead while the one before showed, or now for the first; the
+    /// one after it starts being made.
+    fn due(&mut self, start: Micros<u32>) -> Result<Scene, DemoError> {
+        let snapshots = self.snapshots;
+        let scene = match self.next.take() {
+            Some((at, ahead)) if at == start => ahead.take()?,
+            _ => begin(start, snapshots)?,
+        };
+        let after = start_after(start);
+        self.next = Some((after, Ahead::start(move || begin(after, snapshots))?));
+        Ok(scene)
     }
 
     /// The store of the scene shown; none at rest, when the start page shows plain.
@@ -228,15 +252,23 @@ impl Director {
     /// How the view shows the scene now: following while the word records, then fitting it whole, then diving into
     /// it in scene 2; following the sound as it records, then fitting it whole while its spectrogram paints; following
     /// the PWM as it records, then zooming into a few of its periods; following the CAN frames as they record, then
-    /// fitting them whole.
+    /// fitting them whole. Where it would hold it creeps back, so the picture never stands still.
     pub fn camera(&self) -> Camera {
         match &self.scene {
             Some(Scene::Bits(_)) if self.at >= BITS => Camera::Show(zoom::span_at(Micros::new(self.at.get() - BITS.get()))),
-            Some(Scene::Bits(bits)) if bits.written().get() == WORD_SAMPLES.get() => Camera::Fit(zoom::word_span()),
-            Some(Scene::Sound(_)) if self.scene_time() >= RECORDING => Camera::Fit(Sound::span()),
+            Some(Scene::Bits(bits)) if bits.written().get() == WORD_SAMPLES.get() => self.fitted(zoom::word_span(), BITS_RECORDING),
+            Some(Scene::Sound(_)) if self.scene_time() >= RECORDING => self.fitted(Sound::span(), RECORDING),
             Some(Scene::Pwm(_)) => Pwm::span_at(self.scene_time()).map_or(Camera::Follow, Camera::Show),
-            Some(Scene::Can(can)) if !can.recording() => Camera::Fit(Can::span()),
+            Some(Scene::Can(can)) if !can.recording() => self.fitted(Can::span(), crate::can::RECORDING),
             _ => Camera::Follow,
+        }
+    }
+
+    /// The view of `span`, what the scene recorded until `recorded` into it: a glide to it, then the creep back.
+    fn fitted(&self, span: TickSpan, recorded: Micros<u32>) -> Camera {
+        match self.scene_time().get().checked_sub(recorded.get() + SETTLE.get()) {
+            Some(after) => Camera::Show(creep_from(span, Micros::new(after))),
+            None => Camera::Fit(span),
         }
     }
 
@@ -271,6 +303,16 @@ fn begin(start: Micros<u32>, snapshots: Option<&'static Resolver>) -> Result<Sce
         start if start == CAN_START => Scene::Can(Can::begin(snapshots)?),
         _ => Scene::Bits(Bits::begin()?),
     })
+}
+
+/// When the scene after the one that began at `start` begins, into the loop: after the last, the first again.
+fn start_after(start: Micros<u32>) -> Micros<u32> {
+    match start {
+        start if start == SOUND_START => PWM_START,
+        start if start == PWM_START => CAN_START,
+        start if start == CAN_START => Micros::new(0),
+        _ => SOUND_START,
+    }
 }
 
 /// When the scene due at `at` into the loop began; none at rest.

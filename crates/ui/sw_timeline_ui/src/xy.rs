@@ -31,7 +31,7 @@ use ve_widget::{FrameSpec, Owner, Widget};
 use ww_api::prelude::MaxLen;
 
 /// What the XY view is called before it reads its pair.
-const TITLE: &str = "XY view";
+pub(crate) const TITLE: &str = "XY view";
 /// What a view without a pair says: why, and what to do.
 const NO_PAIR: &str = "This XY view names no pair of series: it was opened without one, or saved by an earlier version, \
                        which named the pair in a form no longer read. Remove it and open a new one from a series lane's \
@@ -462,9 +462,19 @@ impl Shown {
     }
 }
 
+/// What draws a path's phosphor light in the window of `cx`; `None` where it draws without wgpu.
+pub(crate) fn gpu_lanes(ctx: &egui::Context, cx: &Context) -> Option<GpuLanes> {
+    sw_panels::render_state(cx).and_then(|rs| GpuLanes::new(ctx, Some(&rs)).ok())
+}
+
 /// Whether `run` of the store of `captures` is still being written: a run that ended is read from its file.
 fn recording(captures: &Captures, run: RunId) -> bool {
     captures.store().snapshot().is_ok_and(|snap| snap.runs.contains_key(&run))
+}
+
+/// Whether `widget` is an XY view of a pair of tracks.
+pub fn is_xy(widget: &dyn Widget) -> bool {
+    widget.typetag_name() == "XyWidget"
 }
 
 #[typetag::serde]
@@ -517,7 +527,7 @@ impl Widget for XyWidget {
             let clock = captures.clock();
             Shown {
                 view: XyView::new(&linked::view_context(ui.ctx(), clock.key()), clock),
-                lanes: sw_panels::render_state(cx).and_then(|rs| GpuLanes::new(ui.ctx(), Some(&rs)).ok()),
+                lanes: gpu_lanes(ui.ctx(), cx),
                 reading: None,
                 begun_at: None,
                 failed: None,
