@@ -79,7 +79,7 @@ enum Stage {
     /// A file is there already: the person says whether to write over it.
     Exists,
     /// The job writes the file.
-    Running(Running),
+    Running(Box<Running>),
 }
 
 /// A job followed to its end.
@@ -167,16 +167,17 @@ impl ExportWindow {
             _ => "Export".to_owned(),
         };
         let height = ctx.content_rect().height() * HEIGHT_SHARE;
-        let outcome = Dialog::new("sw_export_ui", title).width(WIDTH).show(ctx, |ui, answers| match &self.stage {
-            Stage::Running(running) => running.ui(ui, answers),
-            _ => {
-                // Without a least height it would keep that of the first frame, before the formats are read.
-                ScrollArea::vertical()
-                    .max_height(height)
-                    .min_scrolled_height(height)
-                    .show(ui, |ui| self.choices(ui, api));
-                self.answers(ui, answers);
+        let outcome = Dialog::new("sw_export_ui", title).width(WIDTH).show(ctx, |ui, answers| {
+            if let Stage::Running(running) = &self.stage {
+                running.ui(ui, answers);
+                return;
             }
+            // Without a least height it would keep that of the first frame, before the formats are read.
+            ScrollArea::vertical()
+                .max_height(height)
+                .min_scrolled_height(height)
+                .show(ui, |ui| self.choices(ui, api));
+            self.answers(ui, answers);
         });
         match outcome {
             None => true,
@@ -294,7 +295,8 @@ impl ExportWindow {
         match &mut self.stage {
             Stage::Starting(start) => match taken(start) {
                 Some(Ok(Started::Job(job))) => {
-                    self.stage = Stage::Running(Running { job, look: None, next: 0.0, done: 0.0, stopping: None });
+                    let running = Running { job, look: None, next: 0.0, done: 0.0, stopping: None };
+                    self.stage = Stage::Running(Box::new(running));
                 }
                 Some(Ok(Started::Exists)) => (self.stage, self.background) = (Stage::Exists, false),
                 Some(Err(error)) => self.back(format!("Nothing was exported: {error}")),

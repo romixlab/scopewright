@@ -16,6 +16,7 @@ pub use sw_actors_api;
 pub use sw_api_types;
 pub use sw_capture_api;
 pub use sw_devices_api;
+pub use sw_items;
 pub use sw_layouts_api;
 pub use sw_library_api;
 pub use sw_script_api;
