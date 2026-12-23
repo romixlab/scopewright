@@ -1,7 +1,7 @@
 ---
 id: PWR-3
 title: Plug state
-status: planned
+status: wip
 summary: The board with what each pin carries, with data path, orientation, CC, SBU owner and level, header, I/O voltage.
 code:
   - crates/domain/sw_portwright/src/pins.rs
@@ -9,4 +9,11 @@ code:
   - crates/ui/sw_portwright_ui/src/board.rs
 tests:
   - crates/ui/sw_portwright_ui/tests/it/pins.rs
+media:
+  - crates/ui/sw_portwright_ui/tests/snapshots/pins.png
+related: [PLAT-75]
 ---
+
+The Pins panel draws the board and the plug's front with what each pin carries, and says who holds the SBU pins and H1
+and H2. It frees them, routes SBU to USB, cuts the USB data, picks the side, sets VIO and finds the target's level.
+Left: starting SWD, UART, I2C or GPIO from here, and the side that an SWD session found.
