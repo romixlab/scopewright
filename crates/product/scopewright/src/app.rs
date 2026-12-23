@@ -425,12 +425,7 @@ impl App {
             window.set_similar_opens(similar_opens);
         }
         #[cfg(not(target_arch = "wasm32"))]
-        if let Some((dir, running)) = &self.agents_on
-            && *running != self.layered.settings().mcp
-        {
-            let dir = dir.clone();
-            self.take_agents(self.layered.settings().mcp, Ok(dir));
-        }
+        self.follow_agents();
     }
 
     /// The window's session: the command API every panel calls.

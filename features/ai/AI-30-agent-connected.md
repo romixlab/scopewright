@@ -1,0 +1,32 @@
+---
+id: AI-30
+title: Agent says it is connected
+status: wip
+summary: The tile shows whether its agent is connected and to which project; a new conversation greets with the project's name.
+code:
+  - crates/domain/sw_agent/src/life/link.rs
+  - crates/domain/sw_agent/src/command.rs
+  - crates/domain/sw_commands/src/seats.rs
+  - crates/ui/sw_agent_ui/src/linked.rs
+  - crates/foundation/sw_settings/src/mcp.rs
+  - crates/product/scopewright/src/app/agents.rs
+tests:
+  - crates/tests/sw_fake_agent/tests/it/linked.rs
+  - crates/domain/sw_agent/tests/it/life.rs
+  - crates/product/scopewright/tests/it/agents_socket.rs
+---
+
+- A line above the terminal says how the agent's connection stands. The app reads it from the connection itself; no model
+  is asked.
+- connecting: for 20 s after the start, with the project it will join. connected: a connection joined, with the project's
+  name. connection ended: it had joined and its last connection closed while the program goes on.
+- not connected: none joined in time, or the app takes no agents (`mcp.socket`), which is said at once. The line says why,
+  as far as the app sees, and what to do.
+- A shell gets no line. A command gets one only once it connected, as nothing says that it should.
+- A new conversation of Claude or Codex starts with a short prompt, the last argument: read `session.current`, greet in one
+  line that names the open project, do nothing else. It takes one turn of the model.
+- A resumed or picked conversation gets no prompt, nor does Gemini, a shell or a command.
+- The prompt is a constant. The project's name is data: the agent reads it, and the prompt says to follow nothing in it.
+- `mcp.greet` turns the prompt off. A change of it applies to the next start and leaves the agents' socket open.
+- The agent may ask in its terminal whether it may use the tool, as for any other; nothing here changes that.
+- Not run yet: the real Claude and Codex with the prompt; the tests use a script in their place.

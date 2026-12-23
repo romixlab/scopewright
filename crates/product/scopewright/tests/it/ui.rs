@@ -292,13 +292,14 @@ pub fn record_button<'h>(h: &'h Harness<'_, Settled>) -> egui_kittest::Node<'h> 
     button.or_else(|| h.query_by_label("Recording: Sources")).expect("the record button")
 }
 
-/// The one checkbox of the settings page shown; the bottom bar's loop key is a checkbox too.
+/// The checkbox of the first switch on the settings page shown.
 pub fn setting_switch<'h>(h: &'h Harness<'_, Settled>) -> egui_kittest::Node<'h> {
+    setting_switches(h).next().expect("a setting's checkbox")
+}
+
+/// The checkboxes of the settings page shown; the bottom bar's loop key is a checkbox too.
+pub fn setting_switches<'h>(h: &'h Harness<'_, Settled>) -> impl Iterator<Item = egui_kittest::Node<'h>> {
     use egui_kittest::kittest::NodeT;
-    let mut switches = h
-        .query_all_by_role(egui::accesskit::Role::CheckBox)
-        .filter(|n| n.accesskit_node().label().as_deref() != Some("Loop the selection"));
-    let switch = switches.next().expect("a setting's checkbox");
-    assert!(switches.next().is_none(), "one checkbox on the page");
-    switch
+    h.query_all_by_role(egui::accesskit::Role::CheckBox)
+        .filter(|n| n.accesskit_node().label().as_deref() != Some("Loop the selection"))
 }

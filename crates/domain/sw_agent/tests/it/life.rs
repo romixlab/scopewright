@@ -3,9 +3,12 @@
 use crate::support::{Clock, Counted, start, token};
 use futures_lite::future::{block_on, poll_once};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::task::{Wake, Waker};
 use std::time::Duration;
-use sw_agent::{AGENTS_MAX, Agents, Calls, Phase, Preset, Seat, SitError, TellError, TileId};
-use sw_api_types::SessionId;
+use sw_agent::{AGENTS_MAX, Agents, Calls, Link, Phase, Preset, Seat, SitError, TellError, TileId};
+use sw_api_types::{SessionId, SessionTime};
+use ww_si::Nanos;
 
 #[test]
 fn a_token_is_good_while_its_program_runs() {
@@ -337,4 +340,49 @@ fn an_agents_calls_are_counted_until_they_end() {
     let (_next, _program) = start(&agents, 1, 1);
     drop((second, agents.call(TileId(7))));
     assert_eq!(agents.calls(TileId(1)), Calls::default(), "a call of the program before is not the next one's");
+}
+
+/// Counts how often it is woken.
+#[derive(Default)]
+struct Wakes(AtomicUsize);
+
+impl Wake for Wakes {
+    fn wake(self: Arc<Self>) {
+        self.0.fetch_add(1, Ordering::AcqRel);
+    }
+}
+
+#[test]
+fn a_tile_hears_that_its_agent_connected_and_that_it_left() {
+    let agents = Agents::default();
+    let (_shown, _program) = start(&agents, 1, 1);
+    let wakes = Arc::new(Wakes::default());
+    let waker = Waker::from(wakes.clone());
+    let link = |seconds| agents.link(TileId(1), at(seconds), &waker);
+    let woken = || wakes.0.swap(0, Ordering::AcqRel);
+    let since = at(5);
+    assert_eq!(link(5), Some(Link::Awaited { since, is_open: false }));
+    assert_eq!(link(6), Some(Link::Awaited { since, is_open: false }), "waited for since it was first asked");
+
+    let first = agents.hold(&token(1)).expect("it runs");
+    assert_eq!(woken(), 1, "however often it asked");
+    assert_eq!(link(7), Some(Link::Awaited { since, is_open: true }));
+    agents.joined(TileId(1));
+    assert_eq!((woken(), link(8)), (1, Some(Link::Joined)));
+
+    let second = agents.hold(&token(1)).expect("it runs");
+    drop(first);
+    assert_eq!(link(9), Some(Link::Joined), "one of two connections goes on");
+    woken();
+    drop(second);
+    assert_eq!((woken(), link(10)), (1, Some(Link::Lost)), "the end is seen once the window is woken");
+
+    let _third = agents.hold(&token(1)).expect("it runs");
+    assert_eq!(link(30), Some(Link::Awaited { since: at(30), is_open: true }), "waited for anew");
+    agents.end(TileId(1));
+    assert_eq!(link(31), None, "no program");
+}
+
+fn at(seconds: i64) -> SessionTime {
+    SessionTime::new(Nanos::new(seconds * 1_000_000_000))
 }
