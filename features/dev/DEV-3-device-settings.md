@@ -14,5 +14,5 @@ related: [PLAT-75]
 ---
 
 The Settings panel shows and sets what the dongle does at power-on, its button, the plug's UART and the limits of plug
-VBUS. It keeps the Meter's values and puts everything back to the defaults.
-Left: the question before the defaults (they clear the dongle's name too), and the settings of other devices.
+VBUS. It keeps the Meter's values. Defaults puts everything back, the dongle's name too, and asks first (DEV-34).
+Left: the settings of other devices.
