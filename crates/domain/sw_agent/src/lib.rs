@@ -23,7 +23,7 @@ pub use find::{NotFound, find, find_in};
 pub use kept::{HERE_MAX, Here, KeptError, KeptHere, KeptTile};
 #[cfg(not(target_arch = "wasm32"))]
 pub use life::Ends;
-pub use life::{AGENTS_MAX, Agents, Calling, Calls, Full, Host, Phase, Program, Shown, TellError, Working};
+pub use life::{AGENTS_MAX, Agents, Calling, Calls, Host, Phase, Program, Shown, SitError, TellError, Working};
 pub use presets::Preset;
 pub use shell_env::{ENV_WAIT_MAX, ShellEnv, ShellEnvError, parse as parse_env};
 pub use token::{Held, Seat, TOKEN_TEXT_LEN, TileId, Token};

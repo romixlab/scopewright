@@ -1,9 +1,10 @@
 //! Seats, tokens and ends.
 
-use crate::support::{Clock, start, token};
+use crate::support::{Clock, Counted, start, token};
 use futures_lite::future::{block_on, poll_once};
+use std::sync::Arc;
 use std::time::Duration;
-use sw_agent::{AGENTS_MAX, Agents, Calls, Phase, TellError, TileId};
+use sw_agent::{AGENTS_MAX, Agents, Calls, Phase, Preset, Seat, SitError, TellError, TileId};
 use sw_api_types::SessionId;
 
 #[test]
@@ -42,8 +43,79 @@ fn a_bounded_number_runs() {
     let agents = Agents::default();
     let tiles = 0..u64::try_from(AGENTS_MAX).expect("small");
     let _shown: Vec<_> = tiles.map(|tile| start(&agents, tile, 1)).collect();
-    let seat = agents.seats().into_iter().next().map(|seat| sw_agent::Seat { tile: TileId(99), ..seat });
-    assert!(agents.sit(seat.expect("some run"), token(99)).is_err());
+    assert_eq!(agents.sit(seat(99), token(99)).err(), Some(SitError::Full));
+}
+
+/// A seat for a Claude in tile `tile` of session 1.
+fn seat(tile: u64) -> Seat {
+    Seat {
+        tile: TileId(tile),
+        session: SessionId(1),
+        name: "Claude".to_owned(),
+        preset: Preset::Claude,
+    }
+}
+
+#[test]
+fn a_start_refused_for_room_keeps_the_tile_s_old_text() {
+    let agents = Agents::default();
+    let (_over, _program) = start(&agents, 99, 1);
+    agents.on_end(&token(99))();
+    let tiles = 0..u64::try_from(AGENTS_MAX).expect("small");
+    let _shown: Vec<_> = tiles.map(|tile| start(&agents, tile, 1)).collect();
+    assert_eq!(agents.sit(seat(99), token(100)).err(), Some(SitError::Full));
+    assert!(agents.show(TileId(99)).is_some(), "the text of the ended one is still there");
+}
+
+#[test]
+fn a_restart_needs_no_room_of_its_own() {
+    let agents = Agents::default();
+    let tiles = 0..u64::try_from(AGENTS_MAX).expect("small");
+    let shown: Vec<_> = tiles.map(|tile| start(&agents, tile, 1)).collect();
+    let _again = agents.sit(seat(0), token(99)).expect("it takes the place of the one before");
+    assert_eq!(shown[0].1.ends(), 1);
+}
+
+#[test]
+fn names_differ_however_many_ended_ones_keep_theirs() {
+    let agents = Agents::default();
+    let count = u64::try_from(AGENTS_MAX).expect("small") + 1;
+    let mut shown = Vec::new();
+    for tile in 0..count {
+        shown.push(start(&agents, tile, 1));
+        agents.on_end(&token(tile))();
+    }
+    let names: Vec<String> = [count, count + 1]
+        .into_iter()
+        .map(|tile| {
+            shown.push(start(&agents, tile, 1));
+            agents.seats().pop().expect("it runs").name
+        })
+        .collect();
+    assert_eq!(names, [format!("Claude {}", count + 1), format!("Claude {}", count + 2)]);
+}
+
+#[test]
+fn an_agent_that_works_and_lost_its_tile_is_told_once() {
+    let clock = Clock::default();
+    let agents = clock.agents();
+    let (working, _one) = start(&agents, 1, 1);
+    let (idle, _two) = start(&agents, 2, 1);
+    let (_shown, _three) = start(&agents, 3, 1);
+    agents.set_phase(TileId(1), Phase::Working);
+    agents.set_phase(TileId(3), Phase::Working);
+    assert_eq!(agents.take_lost(), [], "each has its tile");
+    drop((working, idle));
+    let lost = || agents.take_lost().into_iter().map(|lost| lost.seat.tile).collect::<Vec<_>>();
+    assert_eq!(lost(), [TileId(1)]);
+    assert_eq!(lost(), [], "once per loss");
+
+    let again = agents.show(TileId(1)).expect("it still runs");
+    assert_eq!(lost(), []);
+    drop(again);
+    assert_eq!(lost(), [TileId(1)], "the next loss is a new one");
+    clock.pass(2_000);
+    assert_eq!(lost(), [], "it ended");
 }
 
 #[test]
@@ -115,7 +187,7 @@ fn a_program_that_ended_by_itself_leaves_its_text_and_a_spent_token() {
     let clock = Clock::default();
     let agents = clock.agents();
     let (_shown, _program) = start(&agents, 1, 1);
-    let ended = agents.on_end(&token(1));
+    let mut ended = agents.on_end(&token(1));
     agents.set_phase(TileId(1), Phase::Working);
     let held = agents.hold(&token(1)).expect("it runs").ended();
     ended();
@@ -150,21 +222,87 @@ fn a_quit_asks_every_program_and_waits_for_those_that_go_on() {
     let agents = Agents::default();
     let (_one, first) = start(&agents, 1, 1);
     let (_two, second) = start(&agents, 2, 2);
-    let (over, goes_on) = (agents.on_end(&token(1)), agents.on_end(&token(2)));
+    let (mut over, goes_on) = (agents.on_end(&token(1)), agents.on_end(&token(2)));
     let ends = agents.end_all();
     assert_eq!((first.ends(), second.ends()), (1, 1));
     assert!(agents.hold(&token(1)).is_none() && agents.hold(&token(2)).is_none(), "no token is good any more");
     over();
+    drop(over);
     assert!(!ends.wait(Duration::ZERO), "the second still runs");
     drop(goes_on);
     assert!(agents.end_all().wait(Duration::ZERO), "nothing is left to wait for");
+}
 
-    let (_three, _third) = start(&agents, 3, 1);
-    let over = agents.on_end(&token(3));
+#[test]
+fn a_quit_waits_until_nothing_of_a_program_runs() {
+    let agents = Agents::default();
+    let (_shown, _program) = start(&agents, 1, 1);
+    let mut over = agents.on_end(&token(1));
+    over();
+    assert!(!agents.end_all().wait(Duration::ZERO), "it is over, a child of it is not");
+
+    let agents = Agents::default();
+    let (_shown, _program) = start(&agents, 1, 1);
+    let mut over = agents.on_end(&token(1));
     let ends = agents.end_all();
-    let thread = std::thread::spawn(over);
+    let thread = std::thread::spawn(move || {
+        over();
+        drop(over);
+    });
     assert!(ends.wait(Duration::from_secs(20)), "it returns as the program ends");
     thread.join().expect("no panic");
+}
+
+#[test]
+fn a_quit_waits_for_the_programs_asked_to_end_before() {
+    // each way a program leaves the table while it still runs
+    let ways: [(&str, fn(&Agents)); 3] = [
+        ("its project closed", |agents| agents.end_session(SessionId(1))),
+        ("its tile closed", |agents| agents.end(TileId(1))),
+        ("another took its tile", |agents| drop(start(agents, 1, 1))),
+    ];
+    for (way, leave) in ways {
+        let clock = Clock::default();
+        for is_gone in [false, true] {
+            let agents = clock.agents();
+            let (_shown, _program) = start(&agents, 1, 1);
+            let over = agents.on_end(&token(1));
+            leave(&agents);
+            let held = (!is_gone).then_some(over);
+            assert_eq!(agents.end_all().wait(Duration::ZERO), is_gone, "{way}");
+            drop(held);
+        }
+    }
+
+    let clock = Clock::default();
+    let agents = clock.agents();
+    let (shown, _program) = start(&agents, 1, 1);
+    let _over = agents.on_end(&token(1));
+    drop(shown);
+    clock.pass(2_000);
+    assert!(!agents.end_all().wait(Duration::ZERO), "no tile came");
+}
+
+#[test]
+fn a_quit_waits_for_a_program_whose_project_closed_as_it_started() {
+    for is_taken_before in [false, true] {
+        let agents = Agents::default();
+        let _shown = agents.sit(seat(1), token(1)).expect("room");
+        let taken = is_taken_before.then(|| agents.on_end(&token(1)));
+        agents.end_session(SessionId(1));
+        let _over = taken.unwrap_or_else(|| agents.on_end(&token(1)));
+        let program = Arc::new(Counted::default());
+        agents.started(TileId(1), program.clone());
+        assert_eq!(program.ends(), 1, "its seat is gone");
+        assert!(!agents.end_all().wait(Duration::ZERO), "it still runs");
+    }
+}
+
+#[test]
+fn nothing_starts_once_the_app_quits() {
+    let agents = Agents::default();
+    assert!(agents.end_all().wait(Duration::ZERO));
+    assert_eq!(agents.sit(seat(1), token(1)).err(), Some(SitError::Quits));
 }
 
 #[test]
