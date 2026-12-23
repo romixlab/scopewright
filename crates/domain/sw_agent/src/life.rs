@@ -47,13 +47,15 @@ pub trait Program: Any + Send + Sync {
     fn paste(&self, line: &str) -> Result<(), TellError>;
 }
 
-/// Why a program gets no seat.
+/// Why a tile gets no seat.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SitError {
-    /// [AGENTS_MAX] run already.
+    /// No room for one more program: [AGENTS_MAX] run.
     Full,
     /// The app quits: nobody would end the program ([Agents::end_all]).
     Quits,
+    /// A tile of another project with the same number runs a program, which goes on: this one is a copy of that tile.
+    Elsewhere,
 }
 
 impl core::fmt::Display for SitError {
@@ -61,6 +63,7 @@ impl core::fmt::Display for SitError {
         match self {
             Self::Full => write!(f, "{AGENTS_MAX} agents run already"),
             Self::Quits => f.write_str("the app quits"),
+            Self::Elsewhere => f.write_str("the tile this one was copied from runs a program in another project"),
         }
     }
 }
@@ -372,11 +375,15 @@ impl Agents {
     ///
     /// # Errors
     ///
-    /// [SitError] when [AGENTS_MAX] run in other tiles, or the app quits.
+    /// [SitError] when [AGENTS_MAX] run in other tiles, the app quits, or the tile has a program in another project.
     pub fn sit(&self, mut seat: Seat, token: Token) -> Result<Shown, SitError> {
         let mut table = locked(&self.table);
         if table.is_quitting {
             return Err(SitError::Quits);
+        }
+        let is_elsewhere = |entry: &Entry| entry.seat.tile == seat.tile && entry.seat.session != seat.session;
+        if table.entries.iter().any(is_elsewhere) {
+            return Err(SitError::Elsewhere);
         }
         let others = table.entries.iter().filter(|entry| !entry.is_over && entry.seat.tile != seat.tile);
         if others.count() >= AGENTS_MAX {
@@ -443,11 +450,28 @@ impl Agents {
         }
     }
 
-    /// The program of `tile` for a tile that shows it from now on, also one that is over and left its text; `None` when the
-    /// tile has none.
-    pub fn show(&self, tile: TileId) -> Option<(Shown, Seat, Arc<dyn Program>)> {
+    /// The session whose project `tile` has a program in, also one that is over; `None` when the tile has none.
+    pub fn session_of(&self, tile: TileId) -> Option<SessionId> {
+        self.at(tile, |entry| entry.seat.session)
+    }
+
+    /// The program of `tile` in the project of `session`, for a tile that shows it from now on, also one that is over and
+    /// left its text; `None` when the tile has none there. A layout or a copy of a project brings the number of a tile to
+    /// another project, whose tile gets nothing of this one.
+    pub fn show(&self, tile: TileId, session: SessionId) -> Option<(Shown, Seat, Arc<dyn Program>)> {
+        self.show_if(tile, |entry| entry.seat.session == session)
+    }
+
+    /// As [Self::show], for a tile built anew that does not know its project yet: the program only while no other tile
+    /// shows it, as after the tile it was built from is gone.
+    pub fn show_left(&self, tile: TileId) -> Option<(Shown, Seat, Arc<dyn Program>)> {
+        self.show_if(tile, |entry| entry.shown == 0)
+    }
+
+    /// The program of `tile` when `is_its`, for a tile that shows it from now on.
+    fn show_if(&self, tile: TileId, is_its: impl FnOnce(&Entry) -> bool) -> Option<(Shown, Seat, Arc<dyn Program>)> {
         let (number, seat, program) = self.at(tile, |entry| {
-            let program = entry.program.clone()?;
+            let program = entry.program.clone().filter(|_| is_its(entry))?;
             entry.shown += 1;
             Some((entry.number, entry.seat.clone(), program))
         })??;

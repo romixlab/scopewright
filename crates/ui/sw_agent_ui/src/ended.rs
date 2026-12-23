@@ -24,12 +24,12 @@ pub(crate) enum Past<'a> {
     Unread,
     /// How the tile was last started here; `None` when it never was.
     Read(Option<&'a KeptHere>),
-    /// As [Self::Read], and another tile ran in its folder: the last conversation there may be the other's.
+    /// As [Self::Read], and another tile ran the same program in its folder: the last conversation there may be the other's.
     Shared(&'a KeptHere),
 }
 
 impl<'a> Past<'a> {
-    /// `kept` as this PC's file has it; another tile ran in its folder when `is_shared`.
+    /// `kept` as this PC's file has it; another tile ran the same program in its folder when `is_shared`.
     pub(crate) const fn of(kept: Option<&'a KeptHere>, is_shared: bool) -> Self {
         match kept {
             Some(kept) if is_shared => Self::Shared(kept),
@@ -52,6 +52,10 @@ pub(crate) fn conversation(preset: Preset, past: Past<'_>) -> Result<Conversatio
         (_, Past::Read(Some(kept))) => (kept, false),
         (_, Past::Shared(kept)) => (kept, true),
     };
+    if kept.preset != Some(preset) {
+        // the tile ran another program last
+        return Err("This PC knows no conversation of this tile");
+    }
     match (&kept.conversation, preset) {
         (Some(id), _) => Ok(Conversation::Resume(Some(id.clone()))),
         (None, Preset::Claude) => Err("This PC knows no conversation of this tile"),
@@ -63,8 +67,8 @@ pub(crate) fn conversation(preset: Preset, past: Past<'_>) -> Result<Conversatio
 /// What a click on Resume does for `preset` with `conversation`.
 const fn resumes(preset: Preset, conversation: &Conversation) -> &'static str {
     match (conversation, preset) {
-        (Conversation::Pick, Preset::Gemini) => "Starts Gemini: two tiles ran in this folder, and /resume in it lists the conversations",
-        (Conversation::Pick, _) => "Shows the agent's own list of conversations: two tiles ran in this folder",
+        (Conversation::Pick, Preset::Gemini) => "Starts Gemini: two tiles ran it in this folder, and /resume in it lists the conversations",
+        (Conversation::Pick, _) => "Shows the agent's own list of conversations: two tiles ran it in this folder",
         (Conversation::Resume(None), _) => "Goes on with the last conversation of this folder",
         (Conversation::Resume(Some(_)) | Conversation::New(_), _) => "Goes on with the conversation it had",
     }
@@ -118,14 +122,18 @@ mod tests {
     use super::{Past, conversation, resumes};
     use sw_agent::{Conversation, KeptHere, Preset};
 
-    fn kept(id: Option<&str>) -> KeptHere {
-        KeptHere { conversation: id.map(str::to_owned), ..KeptHere::default() }
+    fn kept(preset: Preset, id: Option<&str>) -> KeptHere {
+        KeptHere {
+            preset: Some(preset),
+            conversation: id.map(str::to_owned),
+            ..KeptHere::default()
+        }
     }
 
     #[test]
     fn a_shell_and_a_command_have_nothing_to_resume() {
-        let kept = kept(None);
         for preset in [Preset::Shell, Preset::Other] {
+            let kept = kept(preset, None);
             let why = conversation(preset, Past::Read(Some(&kept))).expect_err("no conversation");
             assert!(why.contains("start it again"), "{why}");
         }
@@ -137,20 +145,31 @@ mod tests {
             let why = conversation(preset, Past::Read(None)).expect_err("never started here");
             assert_eq!(why, "This PC knows no conversation of this tile");
         }
-        assert!(conversation(Preset::Claude, Past::Read(Some(&kept(None)))).is_err(), "Claude is resumed by its id");
+        assert!(
+            conversation(Preset::Claude, Past::Read(Some(&kept(Preset::Claude, None)))).is_err(),
+            "Claude is resumed by its id"
+        );
     }
 
     #[test]
     fn the_kept_id_goes_first_then_the_folders_last_one() {
-        let (known, unknown) = (kept(Some("6f1c")), kept(None));
+        let (known, unknown) = (kept(Preset::Claude, Some("6f1c")), kept(Preset::Codex, None));
         let by_id = Conversation::Resume(Some("6f1c".to_owned()));
         assert_eq!(conversation(Preset::Claude, Past::Shared(&known)), Ok(by_id));
         assert_eq!(conversation(Preset::Codex, Past::Read(Some(&unknown))), Ok(Conversation::Resume(None)));
     }
 
     #[test]
+    fn a_conversation_is_resumed_by_the_program_that_had_it_alone() {
+        let claude = kept(Preset::Claude, Some("6f1c"));
+        for preset in [Preset::Codex, Preset::Gemini] {
+            assert!(conversation(preset, Past::Read(Some(&claude))).is_err(), "{preset:?} knows nothing of Claude's id");
+        }
+    }
+
+    #[test]
     fn two_tiles_of_one_folder_let_the_person_pick() {
-        let unknown = kept(None);
+        let unknown = kept(Preset::Codex, None);
         assert_eq!(conversation(Preset::Codex, Past::Shared(&unknown)), Ok(Conversation::Pick));
         assert!(resumes(Preset::Gemini, &Conversation::Pick).contains("/resume"), "Gemini shows no list by itself");
     }

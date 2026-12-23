@@ -1,6 +1,8 @@
 //! A program in a pseudo terminal and its screen: what `sw_agent`'s table holds of a tile, and what a tile draws.
 
 use crate::area::{Area, Outcome};
+use core::fmt::Debug;
+use core::hash::Hash;
 use egui::{Context, Ui};
 use std::any::Any;
 use std::collections::{HashMap, VecDeque};
@@ -8,7 +10,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use sw_agent::{Command, Program, TellError};
 use ve_basics::Repainter;
-use ve_pty::{End, Pty, PtySize, SendError, Sink, Start, StartError};
+use ve_pty::{End, Pty, PtySize, SEND_MAX, SendError, Sink, Start, StartError};
 use ve_terminal::{Access, AppLinks, LinkUse, Links, Report, SharedTerminal, Size, TerminalView, paste_bytes};
 
 /// Most reports that wait for a tile to take them: a tile on a hidden page takes them late. The oldest go past it.
@@ -89,6 +91,15 @@ fn outcome(end: &End) -> Outcome {
     Outcome { is_good: *end == End::Code(0), text }
 }
 
+/// What the person hears of input the program did not get because of `error`; `None` once it ended, which the tile shows.
+fn lost(error: SendError) -> Option<String> {
+    match error {
+        SendError::Ended => None,
+        SendError::Full => Some("The program does not read its input now. Send it again once it does".to_owned()),
+        SendError::TooLong => Some(format!("A terminal takes at most {} KiB at once: paste it in parts", SEND_MAX / 1024)),
+    }
+}
+
 /// `error` with what the system said, which its own text leaves out.
 fn in_words(error: &StartError) -> String {
     match error {
@@ -158,20 +169,22 @@ pub(crate) struct TerminalArea {
 }
 
 impl TerminalArea {
-    /// The view of `running` in the window of `ctx`; `tile` tells it from the other tiles'.
-    pub(crate) fn new(running: Arc<Running>, tile: sw_agent::TileId, ctx: &Context) -> Self {
+    /// The view of `running` in the window of `ctx`; `id` tells it from every other one, which would share its keyboard.
+    pub(crate) fn new(running: Arc<Running>, id: impl Hash + Debug, ctx: &Context) -> Self {
         locked(&running.said).repainter = Repainter::new(ctx.clone());
-        Self { running, view: TerminalView::new(("sw_agent_ui", tile.0)) }
+        Self { running, view: TerminalView::new(("sw_agent_ui", id)) }
     }
 }
 
 impl Area for TerminalArea {
     fn ui(&mut self, ui: &mut Ui, links: &dyn Links) -> Option<LinkUse> {
         let answer = self.view.show(ui, &self.running.terminal, links);
-        // A program that ended takes neither; its outcome says so. One that does not read loses what is typed past the
-        // queue, as a terminal does.
-        if !answer.bytes.is_empty() {
-            let _taken = self.running.pty.send(&answer.bytes);
+        // A program that ended takes neither; its outcome says so.
+        if !answer.bytes.is_empty()
+            && let Err(error) = self.running.pty.send(&answer.bytes)
+            && let Some(why) = lost(error)
+        {
+            sw_panels::notice::raise(ui.ctx(), "Your input was not sent", why);
         }
         if let Some(size) = answer.resized {
             let _taken = self.running.pty.resize(PtySize { columns: size.columns, rows: size.rows });

@@ -8,7 +8,6 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::SystemTime;
 use sw_agent::{Command, Conversation, Here, KeptHere, Launch, Preset, Seat, ShellEnv, Shown, TileId, Token, expanded};
-use sw_api::Caller;
 use sw_api::sw_api_types::SessionId;
 use sw_commands::Commands;
 use sw_panels::{Api, Failed};
@@ -19,6 +18,35 @@ static ENV: OnceLock<ShellEnv> = OnceLock::new();
 
 /// Held while this PC's file of the tiles is read, changed and written: two tiles may start at once.
 static KEEPING: Mutex<()> = Mutex::new(());
+
+/// The tiles whose program starts now, each with its project. App-wide: a tile built again in another window waits for the
+/// start of the tile it was built from.
+static STARTING: Mutex<Vec<(TileId, SessionId, Preset)>> = Mutex::new(Vec::new());
+
+/// A tile's entry in [STARTING], for as long as its start takes.
+struct Starting(TileId, SessionId);
+
+impl Starting {
+    fn new(tile: TileId, session: SessionId, preset: Preset) -> Self {
+        STARTING.lock().unwrap_or_else(PoisonError::into_inner).push((tile, session, preset));
+        Self(tile, session)
+    }
+}
+
+impl Drop for Starting {
+    fn drop(&mut self) {
+        let mut all = STARTING.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(at) = all.iter().position(|(tile, session, _)| (*tile, *session) == (self.0, self.1)) {
+            all.swap_remove(at);
+        }
+    }
+}
+
+/// What starts now in `tile` of the project of `session`.
+pub(crate) fn starting(tile: TileId, session: SessionId) -> Option<Preset> {
+    let all = STARTING.lock().unwrap_or_else(PoisonError::into_inner);
+    all.iter().find(|(of, its, _)| (*of, *its) == (tile, session)).map(|(_, _, preset)| *preset)
+}
 
 /// The login shell's environment; the first call waits for it.
 fn env() -> &'static ShellEnv {
@@ -31,6 +59,8 @@ pub(super) struct Jobs {
     look: Option<Promise<Known, Failed>>,
     start: Option<Promise<Begun, Failed>>,
     connect: Option<Promise<Arc<Running>, Failed>>,
+    /// The start the page shows is of the tile this one was built from.
+    awaits: bool,
 }
 
 /// A program that began.
@@ -43,7 +73,7 @@ pub(crate) struct Begun {
     pub(crate) running: Arc<Running>,
     /// What this PC keeps of the start.
     kept: KeptHere,
-    /// Another tile ran in the same folder.
+    /// Another tile ran the same program in the same folder.
     is_shared: bool,
     /// Why the start is not kept.
     trouble: Option<String>,
@@ -62,22 +92,20 @@ struct Order {
     kept: Option<KeptHere>,
 }
 
-/// The folder of the project `caller` is on; `None` for a project without a file.
-async fn project_folder(caller: &Caller) -> Result<Option<PathBuf>, Failed> {
-    let cx = caller.cx();
-    let info = caller.session().current(&cx).await?;
-    let file = info.path.map(|path| PathBuf::from(path.0.into_inner()));
-    Ok(file.and_then(|file| file.parent().map(Path::to_owned)))
+/// The folder of the project of `session`; `None` for a project without a file.
+fn project_folder(commands: &Commands, session: SessionId) -> Option<PathBuf> {
+    let file = commands.session_info(session)?.path?;
+    PathBuf::from(file.0.into_inner()).parent().map(Path::to_owned)
 }
 
 impl StartPage {
     /// Looks at this PC for the page of `tile`: the environment, the programs, the folder and the tile's last start.
     pub(crate) fn look(&mut self, (commands, api): (&Commands, &Api), tile: Option<TileId>) {
         self.is_known = false;
+        let project = project_folder(commands, commands.focused());
         let commands = commands.clone();
         let given = self.given.clone();
-        self.jobs.look = Some(sw_panels::spawn(api, "agents.look", move |caller| async move {
-            let project = project_folder(&caller).await?;
+        self.jobs.look = Some(sw_panels::spawn(api, "agents.look", move |_caller| async move {
             let host = commands.agents().host();
             let look = move || {
                 let (here, trouble) = read(host.kept_in.as_deref());
@@ -104,18 +132,45 @@ impl StartPage {
             given: choice.preset.program().and_then(|program| self.given.get(program)).cloned(),
             kept: self.known.kept.clone(),
         };
+        let project = project_folder(commands, order.session);
+        let starting = Starting::new(tile, order.session, choice.preset);
         let (commands, ctx) = (commands.clone(), ctx.clone());
-        self.jobs.start = Some(sw_panels::spawn(api, "agents.start", move |caller| async move {
-            let project = project_folder(&caller).await?;
+        self.jobs.start = Some(sw_panels::spawn(api, "agents.start", move |_caller| async move {
             let table = commands.clone();
-            let begun = commands.blocking("sw-agent-start", move || begin(&table, order, project, &ctx)).await?;
-            Ok(begun?)
+            let work = move || {
+                // Gone once the program is in the table, or did not start.
+                let _starting = starting;
+                begin(&table, order, project, &ctx)
+            };
+            Ok(commands.blocking("sw-agent-start", work).await??)
         }));
+    }
+
+    /// Shows the start of `preset` by the tile this one was built from.
+    pub(crate) fn await_start(&mut self, preset: Preset) {
+        if self.starting.is_none() {
+            self.starting = Some(preset);
+            self.jobs.awaits = true;
+        }
+    }
+
+    /// Whether the page shows the start of another tile, whose program it does not get from [Self::poll].
+    pub(crate) fn awaits(&self) -> bool {
+        self.jobs.awaits
+    }
+
+    /// The start of the other tile is over, and `failed` when it left no program.
+    pub(crate) fn awaited(&mut self, failed: Option<String>) {
+        if core::mem::take(&mut self.jobs.awaits) {
+            self.starting = None;
+            self.failed = failed;
+        }
     }
 
     /// Runs the command that connects Gemini, which the person saw.
     pub(crate) fn connect(&mut self, (commands, api, ctx): (&Commands, &Api, &egui::Context)) {
         let Some(Ok(command)) = self.known.connect.clone() else { return };
+        self.connecting.is_starting = true;
         let (commands, ctx) = (commands.clone(), ctx.clone());
         self.jobs.connect = Some(sw_panels::spawn(api, "agents.connect", move |_caller| async move {
             let run = move || {
@@ -136,15 +191,7 @@ impl StartPage {
             }
             None => {}
         }
-        match self.jobs.connect.as_mut().and_then(Promise::take) {
-            Some(Ok(running)) => {
-                // No tile has this number: its view is told from every tile's.
-                let area = TerminalArea::new(running, TileId(u64::MAX), ctx);
-                self.connecting.area = Some(Box::new(area));
-            }
-            Some(Err(why)) => self.failed = Some(format!("Gemini was not connected: {why}")),
-            None => {}
-        }
+        self.poll_connect(ctx);
         let begun = self.jobs.start.as_mut().and_then(Promise::take)?;
         self.jobs.start = None;
         let preset = self.starting.take();
@@ -159,6 +206,27 @@ impl StartPage {
                 self.failed = Some(format!("{} did not start: {why}", preset.map_or("The program", Preset::name)));
                 None
             }
+        }
+    }
+
+    /// Takes in the terminal of the command that connects Gemini; one the person closed meanwhile goes, and its program ends.
+    fn poll_connect(&mut self, ctx: &egui::Context) {
+        if !self.connecting.is_starting {
+            self.jobs.connect = None;
+            return;
+        }
+        let Some(ran) = self.jobs.connect.as_mut().and_then(Promise::take) else {
+            return;
+        };
+        self.connecting.is_starting = false;
+        match ran {
+            Ok(running) => {
+                // Two pages of one window may run it at once, and a tile has no number before its first start: the place of
+                // the program in memory is no other's while it lives.
+                let id = ("connect", Arc::as_ptr(&running).addr());
+                self.connecting.area = Some(Box::new(TerminalArea::new(running, id, ctx)));
+            }
+            Err(why) => self.failed = Some(format!("Gemini was not connected: {why}")),
         }
     }
 
@@ -227,10 +295,11 @@ fn folder(kept: Option<&KeptHere>, project: Option<PathBuf>, here: &Here) -> Opt
     last.or(project).or_else(|| here.folder.clone()).or_else(home)
 }
 
-/// Whether another tile of `here` ran in the folder of `tile`, whose start was `kept`: then the folder's last conversation
+/// Whether another tile of `here` ran the same program in the folder of `tile`, whose start was `kept`: then the folder's last conversation
 /// may be the other's. One with an id or a typed line of its own is no matter.
 fn is_shared(here: &Here, tile: TileId, kept: &KeptHere) -> bool {
     let others = here.tiles.iter().filter(|(other, _)| **other != tile);
+    let others = others.filter(|(_, other)| other.preset == kept.preset);
     let mut others = others.filter(|(_, other)| other.conversation.is_none() && other.typed.is_none());
     kept.folder.is_some() && others.any(|(_, other)| other.folder == kept.folder)
 }
@@ -298,6 +367,7 @@ fn wanted(order: &Order, here: &Here) -> Result<Conversation, String> {
 fn kept(order: &Order, folder: Option<PathBuf>, conversation: Conversation) -> KeptHere {
     let since = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH);
     KeptHere {
+        preset: Some(order.choice.preset),
         conversation: match conversation {
             Conversation::New(id) => Some(id).filter(|id| !id.is_empty()),
             Conversation::Resume(id) => id,
@@ -364,7 +434,7 @@ fn begin(commands: &Commands, order: Order, project: Option<PathBuf>, ctx: &egui
     let on_end: OnEnd = Box::new(agents.on_end(&token));
     let running = Running::start(command, (env.for_program(&program), folder.clone()), (ctx, on_end))?;
     agents.started(order.tile, running.clone());
-    let (_, seat, _) = agents.show(order.tile).ok_or("the project closed")?;
+    let (_, seat, _) = agents.show(order.tile, order.session).ok_or("the project closed")?;
     let kept = kept(&order, folder, conversation);
     let (is_shared, trouble) = keep(host.kept_in.as_deref(), &order, &kept);
     Ok(Begun { seat, shown, running, kept, is_shared, trouble })
@@ -378,8 +448,13 @@ mod tests {
     use sw_agent::{Conversation, Here, KeptHere, Preset, TileId};
     use sw_api::sw_api_types::SessionId;
 
+    /// The start of Codex in `folder`.
     fn in_folder(folder: &str) -> KeptHere {
-        KeptHere { folder: Some(folder.into()), ..KeptHere::default() }
+        KeptHere {
+            preset: Some(Preset::Codex),
+            folder: Some(folder.into()),
+            ..KeptHere::default()
+        }
     }
 
     fn order(preset: Preset) -> Order {
@@ -427,14 +502,18 @@ mod tests {
             ..Here::default()
         };
         assert_eq!(wanted(&order(Preset::Codex), &here), Ok(Conversation::Resume(None)));
+        let shell = KeptHere { preset: Some(Preset::Shell), ..in_folder("/work") };
+        here.tiles.insert(TileId(8), shell);
+        let beside_a_shell = wanted(&order(Preset::Codex), &here);
+        assert_eq!(beside_a_shell, Ok(Conversation::Resume(None)), "a shell has no conversation");
         here.tiles.insert(TileId(8), in_folder("/work"));
         assert_eq!(wanted(&order(Preset::Codex), &here), Ok(Conversation::Pick));
     }
 
     #[test]
     fn a_tile_with_an_id_of_its_own_shares_no_conversation() {
-        let claude = KeptHere { conversation: Some("6f1c".to_owned()), ..in_folder("/work") };
-        let here = Here { tiles: [(TileId(8), claude)].into(), ..Here::default() };
+        let named = KeptHere { conversation: Some("6f1c".to_owned()), ..in_folder("/work") };
+        let here = Here { tiles: [(TileId(8), named)].into(), ..Here::default() };
         assert!(!is_shared(&here, TileId(7), &in_folder("/work")));
     }
 

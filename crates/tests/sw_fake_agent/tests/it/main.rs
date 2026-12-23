@@ -19,7 +19,7 @@ use sw_actors::{Actors, Settings};
 use sw_agent::{Conversation, Launch, Preset, Program, Seat, Shown, TellError, TileId, Token};
 use sw_agent_ui::AgentWidget;
 use sw_api::sw_api_types::SessionId;
-use sw_commands::{Clock as _, Commands, SystemClock, Threads};
+use sw_commands::{Clock as _, Commands, SystemClock, Tasks, Threads};
 use sw_mcp::McpFace;
 use sw_serve::McpHost;
 use sw_settings::McpSettings;
@@ -56,9 +56,14 @@ struct Bench {
 
 impl Bench {
     fn new() -> Self {
+        Self::on(Arc::new(Threads))
+    }
+
+    /// A bench whose work in the background runs on `tasks`.
+    fn on(tasks: Arc<dyn Tasks>) -> Self {
         let clock = Arc::new(SystemClock::new());
         let actors = Actors::new("person", Settings::default(), clock.now()).expect("the person joins");
-        let commands = Commands::new(Arc::new(actors), clock, Arc::new(Threads), [7; 16]);
+        let commands = Commands::new(Arc::new(actors), clock, tasks, [7; 16]);
         let folder = tempfile::tempdir().expect("a scratch folder");
         let dir = folder.path().join("ww/scopewright");
         std::fs::create_dir_all(folder.path().join("ww")).expect("the runtime folder");

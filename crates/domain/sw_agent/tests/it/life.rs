@@ -64,7 +64,7 @@ fn a_start_refused_for_room_keeps_the_tile_s_old_text() {
     let tiles = 0..u64::try_from(AGENTS_MAX).expect("small");
     let _shown: Vec<_> = tiles.map(|tile| start(&agents, tile, 1)).collect();
     assert_eq!(agents.sit(seat(99), token(100)).err(), Some(SitError::Full));
-    assert!(agents.show(TileId(99)).is_some(), "the text of the ended one is still there");
+    assert!(agents.show(TileId(99), SessionId(1)).is_some(), "the text of the ended one is still there");
 }
 
 #[test]
@@ -110,12 +110,32 @@ fn an_agent_that_works_and_lost_its_tile_is_told_once() {
     assert_eq!(lost(), [TileId(1)]);
     assert_eq!(lost(), [], "once per loss");
 
-    let again = agents.show(TileId(1)).expect("it still runs");
+    let again = agents.show(TileId(1), SessionId(1)).expect("it still runs");
     assert_eq!(lost(), []);
     drop(again);
     assert_eq!(lost(), [TileId(1)], "the next loss is a new one");
     clock.pass(2_000);
     assert_eq!(lost(), [], "it ended");
+}
+
+#[test]
+fn a_copy_of_a_tile_in_another_project_gets_nothing_of_its_program() {
+    let clock = Clock::default();
+    let agents = clock.agents();
+    let (shown, program) = start(&agents, 1, 1);
+    let (tile, other) = (TileId(1), SessionId(2));
+    assert!(agents.show(tile, other).is_none(), "it runs for the first project");
+    assert!(agents.show_left(tile).is_none(), "its own tile shows it");
+    let seat = Seat {
+        session: other,
+        ..agents.seats().first().expect("it runs").clone()
+    };
+    assert_eq!(agents.sit(seat, token(2)).err(), Some(SitError::Elsewhere));
+    assert_eq!(program.ends(), 0, "a start of the copy ends nothing");
+    assert_eq!(agents.session_of(tile), Some(SessionId(1)));
+
+    drop(shown);
+    assert!(agents.show_left(tile).is_some(), "a tile built anew finds the program the old one left");
 }
 
 #[test]
@@ -127,7 +147,7 @@ fn a_tile_rebuilt_within_2_s_keeps_its_program_and_its_connections() {
     drop(shown);
     clock.pass(1_999);
     assert!(agents.hold(&token(1)).is_some(), "it still runs, and may connect");
-    let (again, seat, _program) = agents.show(TileId(1)).expect("the tile of the other window finds it");
+    let (again, seat, _program) = agents.show(TileId(1), SessionId(1)).expect("the tile of the other window finds it");
     assert_eq!(seat.name, "Claude");
     clock.pass(10_000);
     assert_eq!(program.ends(), 0, "the wait is off");
@@ -139,7 +159,7 @@ fn a_tile_rebuilt_within_2_s_keeps_its_program_and_its_connections() {
     clock.pass(1);
     assert_eq!(program.ends(), 1, "no tile came");
     block_on(held);
-    assert!(agents.show(TileId(1)).is_none() && agents.hold(&token(1)).is_none());
+    assert!(agents.show(TileId(1), SessionId(1)).is_none() && agents.hold(&token(1)).is_none());
 }
 
 #[test]
@@ -149,7 +169,7 @@ fn a_tile_that_moves_twice_in_2_s_has_the_whole_time_again() {
     let (shown, program) = start(&agents, 1, 1);
     drop(shown);
     clock.pass(1_500);
-    drop(agents.show(TileId(1)).expect("it runs"));
+    drop(agents.show(TileId(1), SessionId(1)).expect("it runs"));
     clock.pass(1_500);
     assert_eq!(program.ends(), 0, "the first wait is over, the second is not");
     clock.pass(500);
@@ -161,7 +181,7 @@ fn a_program_goes_on_while_one_of_two_tiles_shows_it() {
     let clock = Clock::default();
     let agents = clock.agents();
     let (one, program) = start(&agents, 1, 1);
-    let two = agents.show(TileId(1)).expect("it runs");
+    let two = agents.show(TileId(1), SessionId(1)).expect("it runs");
     drop(one);
     clock.pass(5_000);
     assert_eq!(program.ends(), 0);
@@ -198,7 +218,7 @@ fn a_program_that_ended_by_itself_leaves_its_text_and_a_spent_token() {
     assert_eq!(agents.phase(TileId(1)), None);
     assert_eq!(agents.tell(TileId(1), "x"), Err(TellError::Ended));
     assert_eq!(agents.seats(), []);
-    assert!(agents.show(TileId(1)).is_some(), "a tile rebuilt shows its last text");
+    assert!(agents.show(TileId(1), SessionId(1)).is_some(), "a tile rebuilt shows its last text");
 }
 
 #[test]

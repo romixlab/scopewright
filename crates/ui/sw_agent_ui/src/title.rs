@@ -103,16 +103,16 @@ pub(crate) enum Told {
 }
 
 impl Title {
-    /// The title of a program another tile showed before, which was in `phase` then.
+    /// The title of a program another tile showed before, which was in `phase` then and had made `calls`.
     #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) fn resumed(phase: Phase) -> Self {
+    pub(crate) fn resumed(phase: Phase, calls: Calls) -> Self {
         let seen = match phase {
             Phase::Idle => None,
             Phase::Working => Some(Doing::Working),
             Phase::Waiting => Some(Doing::Waiting),
             Phase::Done => Some(Doing::Done),
         };
-        Self { seen, ..Self::default() }
+        Self { seen, calls_begun: calls.begun, ..Self::default() }
     }
 
     /// Takes in what the program said of itself.
@@ -132,12 +132,14 @@ impl Title {
         Told::Nothing
     }
 
-    /// Takes in whether one of the program's calls waits for the person; once it is answered, the program works on.
-    pub(crate) fn hold(&mut self, is_held: bool) {
+    /// Takes in whether one of the program's calls waits for the person at `now`. Once it is answered, the program works on
+    /// for as long as after any call: nothing else may come from it to end that.
+    pub(crate) fn hold(&mut self, is_held: bool, now: SessionTime) {
         if is_held {
             self.seen = Some(Doing::Waiting);
         } else if self.is_held {
-            self.seen = Some(Doing::Working);
+            self.seen = None;
+            self.called = Some(now);
         }
         self.is_held = is_held;
     }
@@ -304,13 +306,27 @@ mod tests {
     #[test]
     fn a_call_that_waits_shows_until_it_is_answered() {
         let mut title = Title::default();
-        title.hold(false);
+        title.hold(false, at(0));
         assert_eq!(title.phase(), Known::Idle, "no call was made yet");
-        title.hold(true);
+        title.calls(Calls { begun: 1, open: 1 }, at(0));
+        title.hold(true, at(1));
         title.typed();
         assert_eq!(title.phase(), Known::Waiting, "typing answers no call");
-        title.hold(false);
+        title.hold(false, at(60));
+        assert!(title.calls(Calls { begun: 1, open: 0 }, at(60)).is_some(), "it asks to be looked at again");
         assert_eq!(title.phase(), Known::Working);
+        title.calls(Calls { begun: 1, open: 0 }, at(66));
+        assert_eq!(title.phase(), Known::Idle, "nothing came after it: a close asks nothing");
+    }
+
+    #[test]
+    fn a_tile_built_again_goes_on_from_the_calls_made_before() {
+        let calls = Calls { begun: 3, open: 0 };
+        let mut title = Title::resumed(Known::Waiting, calls);
+        assert_eq!(title.calls(calls, at(0)), None);
+        assert_eq!(title.phase(), Known::Waiting, "no call is new");
+        title.calls(Calls { begun: 4, open: 0 }, at(1));
+        assert_eq!(title.phase(), Known::Working, "the next one is");
     }
 
     fn at(seconds: i64) -> SessionTime {
@@ -331,7 +347,7 @@ mod tests {
         title.calls(calls(2, 1), at(10));
         title.calls(calls(2, 1), at(60));
         assert_eq!(title.phase(), Known::Working, "a long call still runs");
-        title.hold(true);
+        title.hold(true, at(61));
         assert_eq!(title.phase(), Known::Waiting, "it waits for the person");
     }
 
