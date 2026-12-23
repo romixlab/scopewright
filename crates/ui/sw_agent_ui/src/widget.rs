@@ -69,6 +69,12 @@ pub struct AgentWidget {
     ready: Option<Ready>,
 }
 
+/// A window on a thread of its own takes its tiles along.
+const _: () = {
+    const fn is_send<T: Send>() {}
+    is_send::<AgentWidget>();
+};
+
 /// What a tile has once the app gave it the session.
 struct Ready {
     commands: Commands,
