@@ -35,6 +35,7 @@ mod tapes;
 mod unsaved;
 mod view;
 mod who;
+mod why;
 
 pub use buses::{BusError, BusTracks};
 pub use changes::{Changes, Position, Reading};
@@ -51,6 +52,7 @@ pub use tape_error::{TapeError, TrackError};
 pub use tapes::{ActRef, Joins, TAPES_MAX, Tapes, TapesMoved};
 pub use view::{Cursor, Mover, Pointer, View};
 pub use who::{Doer, WhoError, WhoTrack};
+pub use why::Stopped;
 
 // The edges of the crate map; each `as _` goes once code names the crate.
 use sw_decode as _;

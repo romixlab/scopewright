@@ -6,8 +6,10 @@ summary: "Every lane marks the time its source did not record with a quiet hatch
 code:
   - crates/ui/sw_timeline_ui/src/drawn.rs
   - crates/ui/sw_timeline_ui/src/lib.rs
+  - crates/domain/sw_session/src/why.rs
 tests:
   - crates/ui/sw_timeline_ui/tests/it/not_recording.rs
+  - crates/domain/sw_commands/tests/it/memory.rs
 ---
 
 Every lane marks the time its source did not record with a quiet hatched band, named "not recording" where it fits:
@@ -19,5 +21,8 @@ stay as they were.
   of its last recording (`Now::marks_to` in `sw_timeline_ui/src/drawn.rs`). While it records, the panel redraws
   without input, also in a view that let go of the live edge (`src/lib.rs`). `TimelinePanel::not_recording` reads a
   lane's marks.
+- Done: the session knows why a track stopped: asked, at its memory limit, or its recorder did not start
+  (`Commands::why_stopped`). It also names the source a recorded track waits for (`Commands::waits_for`).
+- Next: a card over the band says that reason, once eventfull's timeline takes it from the app.
 - Tests: `sw_timeline_ui/tests/it/not_recording.rs`; the snapshots `three_days_folded`, `rate_of_uart`,
   `table_of_uart`, `histogram_of_uart`, `sound_card_second_take`.

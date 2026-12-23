@@ -37,14 +37,15 @@ use sw_api::sw_capture_api::{Capture as _, CaptureState};
 #[cfg(not(target_arch = "wasm32"))]
 use sw_api::sw_session_api::SpectrogramSettings;
 use sw_api::sw_session_api::{
-    Analyses as _, AnalysesByKind, AnalysisKind, AnalysisSettingsOwned, BurstsSettings, ChangeKind, JobInfoOwned, JobStateOwned,
-    RateSettingsOwned, ResultLane,
+    Analyses as _, AnalysesByKind, AnalysisKind, AnalysisSettingsOwned, BurstsSettings, ChangeKind, JobInfoOwned, RateSettingsOwned,
+    ResultLane,
 };
 use sw_api_types::ww_si::Millis;
 use sw_api_types::{RunId, TrackId, TrackRef};
 use sw_capture::TickSpan;
 use sw_capture::eventfull_store::{LaneTrack, Store};
 use sw_commands::Commands;
+use sw_jobs::NoResult;
 use sw_panels::{Api, Changes, Failed};
 use ve_basics::calls::Feed;
 use ve_basics::calls::im_promise::{Promise, Spec};
@@ -499,20 +500,13 @@ async fn read(api: Caller) -> Result<Answer, Failed> {
     Ok(Answer { on: None, done: Done::Read { known, failed } })
 }
 
-/// The tracks of the results of `known` whose job, of `jobs`, failed, and why.
+/// The tracks of the results of `known` whose job, of `jobs`, failed, and why; a cancelled one is no trouble.
 fn failed_results(known: &Known, jobs: &[JobInfoOwned]) -> Vec<(TrackId, String)> {
-    let results = known.spectrograms.iter().map(|s| (s.job, s.output));
-    let results = results.chain(known.bursts.iter().map(|b| (b.job, b.output)));
-    let results = results.chain(known.rates.iter().map(|r| (r.job, r.output)));
-    let results = results.chain(known.filters.iter().map(|f| (f.job, f.output)));
-    let results = results.chain(known.heat_maps.iter().map(|h| (h.job, h.output)));
-    let results = results.chain(known.operators.iter().map(|o| (o.job, o.output)));
-    let failed = results.filter_map(|(job, output)| {
-        let job = jobs.iter().find(|j| Some(j.id) == job)?;
-        let JobStateOwned::Failed { error } = &job.state else { return None };
-        Some((output.track, format!("Its computing failed: {}", error.as_str())))
-    });
-    failed.collect()
+    let ended = sw_jobs::without_result(known, jobs).into_iter();
+    ended
+        .filter(|(_, why)| matches!(why, NoResult::Failed(_)))
+        .map(|(track, why)| (track, why.to_string()))
+        .collect()
 }
 
 /// Starts the analysis of `input` with the default `settings` of its kind on a result lane beside those it has

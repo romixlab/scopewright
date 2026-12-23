@@ -10,6 +10,7 @@ use crate::tape::{RUNS_MAX, Tape};
 use crate::tape_error::{TapeError, TrackError};
 use crate::unsaved::Unsaved;
 use crate::who::{Doer, WhoTrack};
+use crate::why::{Stopped, Stops};
 use logweaver_marks::Text;
 use sw_api_types::eventfull_core::TypedItemOwned;
 use sw_api_types::{ActViewOwned, ActorId, RunId, SessionTime, TAPE_NAME_MAX, TapeId, TapeRun, TimeRange, TrackId, TrackRef};
@@ -67,6 +68,8 @@ pub struct Tapes {
     pub(crate) moved: TapesMoved,
     /// The entries of comments, markers and edits no save has sealed yet.
     pub(crate) unsaved: Option<Unsaved>,
+    /// Why each stretch this session recorded ended.
+    pub(crate) stops: Stops,
 }
 
 impl core::fmt::Debug for Tapes {
@@ -93,6 +96,7 @@ impl Tapes {
             named: std::collections::BTreeSet::new(),
             moved: TapesMoved::default(),
             unsaved: None,
+            stops: Stops::default(),
         }
     }
 
@@ -231,6 +235,15 @@ impl Tapes {
     ///
     /// When the recording's run is on no tape, which the session never lets happen.
     pub fn stop_recording(&mut self, now: SessionTime) -> Option<(&Tape, &Run)> {
+        self.stop_recording_for(now, Stopped::Asked)
+    }
+
+    /// As [Self::stop_recording], because of `why`: each track recorded says so past `now` ([Self::why_stopped]).
+    ///
+    /// # Panics
+    ///
+    /// When the recording's run is on no tape, which the session never lets happen.
+    pub fn stop_recording_for(&mut self, now: SessionTime, why: Stopped) -> Option<(&Tape, &Run)> {
         self.recording.take()?;
         let id = self.current.take().expect("a recording has its run");
         self.moved = TapesMoved { tapes: true, recording: true };
@@ -243,6 +256,7 @@ impl Tapes {
         if let Some(Err(error)) = run.capture.as_ref().map(Capture::seal) {
             not_shown(&error);
         }
+        self.stops.note(id, &ended, (now, why));
         self.show_ended(id, ended, now);
         let tape = self.tapes.get(at).expect("located");
         Some((tape, tape.run(id).expect("located")))

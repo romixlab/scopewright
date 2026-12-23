@@ -1,0 +1,94 @@
+//! Why a result's lane is empty where its job ended without it: the job failed, or was cancelled (TL-315).
+
+use crate::offers::Known;
+use sw_api_types::TrackId;
+use sw_session_api::{JobInfoOwned, JobStateOwned};
+
+/// Why a job left no result.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NoResult {
+    /// It failed, with this error.
+    Failed(String),
+    /// Somebody cancelled it: no trouble.
+    Cancelled,
+}
+
+impl core::fmt::Display for NoResult {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::Failed(error) => write!(f, "Its computing failed: {error}"),
+            Self::Cancelled => f.write_str("Its computing was cancelled."),
+        }
+    }
+}
+
+/// The output tracks of the results of `known` whose job, of `jobs`, ended without one, and why.
+pub fn without_result(known: &Known, jobs: &[JobInfoOwned]) -> Vec<(TrackId, NoResult)> {
+    let results = known.spectrograms.iter().map(|s| (s.job, s.output));
+    let results = results.chain(known.bursts.iter().map(|b| (b.job, b.output)));
+    let results = results.chain(known.rates.iter().map(|r| (r.job, r.output)));
+    let results = results.chain(known.filters.iter().map(|f| (f.job, f.output)));
+    let results = results.chain(known.heat_maps.iter().map(|h| (h.job, h.output)));
+    let results = results.chain(known.operators.iter().map(|o| (o.job, o.output)));
+    let ended = results.filter_map(|(job, output)| {
+        let job = jobs.iter().find(|j| Some(j.id) == job)?;
+        let why = match &job.state {
+            JobStateOwned::Failed { error } => NoResult::Failed(error.as_str().to_owned()),
+            JobStateOwned::Cancelled => NoResult::Cancelled,
+            JobStateOwned::Running | JobStateOwned::Done => return None,
+        };
+        Some((output.track, why))
+    });
+    ended.collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sw_api_types::ww_si::{Count, Permille};
+    use sw_api_types::{ActorId, RunId, TrackRef};
+    use sw_session_api::{JobId, ResultLane, SpectrogramInfo, SpectrogramSettings};
+    use ww_api::prelude::MaxLen;
+
+    fn job(id: u32, state: JobStateOwned) -> JobInfoOwned {
+        JobInfoOwned {
+            id: JobId(id),
+            path: MaxLen::new("session.analyses.start".to_owned()).expect("short"),
+            actor: ActorId(0),
+            done: Permille::new(0),
+            phase: MaxLen::new(String::new()).expect("empty"),
+            state,
+        }
+    }
+
+    fn result(track: u32, job: u32) -> SpectrogramInfo {
+        let of = |nonce, track| TrackRef { run: RunId { record: [1; 16], nonce }, track: TrackId(track) };
+        SpectrogramInfo {
+            input: of(1, 1),
+            lane: ResultLane(0),
+            settings: SpectrogramSettings::DEFAULT,
+            job: Some(JobId(job)),
+            steps: Count::new(0),
+            span: None,
+            output: of(2, track),
+        }
+    }
+
+    #[test]
+    fn a_result_says_whether_its_job_failed_or_was_cancelled() {
+        let error = MaxLen::new("the disk is full".to_owned()).expect("short");
+        let jobs = [
+            job(1, JobStateOwned::Failed { error }),
+            job(2, JobStateOwned::Cancelled),
+            job(3, JobStateOwned::Running),
+        ];
+        let spectrograms = vec![result(5, 1), result(6, 2), result(7, 3), result(8, 9)];
+        let known = Known { spectrograms, ..Known::default() };
+        let why: Vec<_> = without_result(&known, &jobs).iter().map(|(track, why)| (*track, why.to_string())).collect();
+        let expected = [
+            (TrackId(5), "Its computing failed: the disk is full"),
+            (TrackId(6), "Its computing was cancelled."),
+        ];
+        assert_eq!(why, expected.map(|(track, why)| (track, why.to_owned())));
+    }
+}

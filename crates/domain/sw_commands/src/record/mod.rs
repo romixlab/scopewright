@@ -28,7 +28,7 @@ use sw_api_types::{LimitError, LookupError, SourceRefOwned, TapeRun, TimeRange};
 use sw_capture::{DeviceSource, Now, OpenStream, Tick};
 use sw_capture_api::{CaptureError, RECORD_SOURCES_MAX, RecordOntoOwned, RecordSpecOwned, StoppedTapeOwned};
 use sw_devices::{DeviceStream, Feed};
-use sw_session::{Joins, TapeError, Tapes};
+use sw_session::{Joins, Stopped, TapeError, Tapes};
 use sw_session_api::ChangeKind;
 use sw_session_host::recorders::ClaimId;
 use wire_weaver::CallContext;
@@ -254,8 +254,8 @@ impl Started {
     /// Stops what it began at `now`.
     fn undo(&self, tapes: &mut Tapes, now: sw_api_types::SessionTime) {
         match self {
-            Started::Recording => drop(tapes.stop_recording(now)),
-            Started::Joined(joined) => drop(tapes.stop_streams(now, |source| joined.contains(&source_ref(source)))),
+            Started::Recording => drop(tapes.stop_recording_for(now, Stopped::NotStarted)),
+            Started::Joined(joined) => drop(tapes.stop_streams((now, Stopped::NotStarted), |source| joined.contains(&source_ref(source)))),
         }
     }
 }
@@ -342,7 +342,7 @@ pub(crate) fn stop(
 
 /// Stops the streams and takes of `sources` at `now`; gives those stopped.
 fn stop_some(session: &Session, sources: &[SourceRefOwned], now: sw_api_types::SessionTime) -> Vec<SourceRefOwned> {
-    let streams = session.change_tapes(|tapes| tapes.stop_streams(now, |source| sources.contains(&source_ref(source))));
+    let streams = session.change_tapes(|tapes| tapes.stop_streams((now, Stopped::Asked), |source| sources.contains(&source_ref(source))));
     let mut stopped: Vec<SourceRefOwned> = streams.iter().map(source_ref).collect();
     #[cfg(not(target_arch = "wasm32"))]
     {

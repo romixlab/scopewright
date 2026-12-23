@@ -7,6 +7,7 @@ related: [TL-10, TL-249, TL-300, TL-307]
 code:
   - crates/domain/sw_sound/src/spectrogram.rs
   - crates/domain/sw_jobs/src/spectrogram.rs
+  - crates/domain/sw_jobs/src/why.rs
   - crates/ui/sw_timeline_ui/src/analyse.rs
   - crates/ui/sw_timeline_ui/src/drawn.rs
 tests:
@@ -21,4 +22,5 @@ tests:
 - Done: the lane shows right after the click, empty and marked as computing, before the first frame is whole.
 - Done: a spectrogram that does not start, or fails later, marks its lane as failed with the reason: the sound's lane
   where it has none of its own yet.
+- Done: a result whose job was cancelled is told apart from a failed one (`sw_jobs/src/why.rs`), and is no trouble.
 - Done: it does so for any series of numbers (TL-307), a converter as well as a sound.
