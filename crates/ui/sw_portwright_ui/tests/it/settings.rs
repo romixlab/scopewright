@@ -151,6 +151,34 @@ fn a_typed_speed_keeps_a_guard_that_was_switched_elsewhere() {
 }
 
 #[test]
+fn a_setting_changed_elsewhere_shows_and_leaves_a_typed_text_alone() {
+    let bench = Bench::start();
+    let mut h = open(&bench);
+    h.get_by_label("Plug UART").focus();
+    h.run_steps(2);
+    h.key_press_modifiers(Modifiers::COMMAND, Key::A);
+    h.run_steps(2);
+    h.get_by_label("Plug UART").type_text("9600 7E1");
+    h.run_steps(2);
+    bench.mock.with(|state| {
+        state.settings.button_action = ButtonAction::ToggleData;
+        state.settings.uart_plug.prevent_back_feed = false;
+    });
+    until(&mut h, "the other action", |h| shows(h, "A press of the button: data"));
+    until(&mut h, "the guard to be off", |h| shows(h, "Back-feed guard: no guard"));
+    h.key_press(Key::Enter);
+    until(&mut h, "the typed speed", |h| shows(h, "Plug UART: 9\u{2009}600 7E1"));
+}
+
+#[test]
+fn auto_says_which_limits_it_takes() {
+    let bench = Bench::start();
+    let mut h = open(&bench);
+    h.get_by_label("auto").hover();
+    until(&mut h, "the tooltip", |h| shows(h, "up to 2 A and the voltage limit kept here"));
+}
+
+#[test]
 fn the_guard_is_switched_and_the_speed_stays() {
     let bench = Bench::start();
     let mut h = open(&bench);
