@@ -120,7 +120,7 @@ pub fn is_timeline(widget: &dyn Widget) -> bool {
     widget.base_title() == INFO.base_title
 }
 pub use histogram::{EVENT_HISTOGRAM, HistogramWidget};
-pub use linked::{outlived_project, view_context};
+pub use linked::view_context;
 #[cfg(not(target_arch = "wasm32"))]
 pub use spectrum::{SPECTRUM_VIEW, SpectrumWidget};
 pub use sw_jobs::xy::XY_VIEW;

@@ -77,7 +77,7 @@ impl core::error::Error for SitError {}
 pub enum TellError {
     /// Its program ended, or the tile runs none.
     Ended,
-    /// Its program reads nothing now, and its queue is full.
+    /// Its program reads nothing now: its queue is full, or it does not ask for pastes in brackets.
     Busy,
 }
 
@@ -463,6 +463,11 @@ impl Agents {
     /// another project, whose tile gets nothing of this one.
     pub fn show(&self, tile: TileId, session: SessionId) -> Option<(Shown, Seat, Arc<dyn Program>)> {
         self.show_if(tile, |entry| entry.seat.session == session)
+    }
+
+    /// Whether one tile alone shows the program of `tile`.
+    pub fn is_shown_once(&self, tile: TileId) -> bool {
+        self.at(tile, |entry| entry.shown == 1).unwrap_or_default()
     }
 
     /// As [Self::show], for a tile built anew that does not know its project yet: the program only while no other tile

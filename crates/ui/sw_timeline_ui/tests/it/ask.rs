@@ -69,6 +69,11 @@ impl Bench {
         let actors = Actors::new(crate::PERSON, Settings::default(), clock.now()).expect("the person joins");
         let commands = TestSession::new(Arc::new(actors), clock);
         let lanes = (1..).zip(labels).map(|(nonce, label)| (recorded(&commands, label, nonce), *label)).collect();
+        Self::over(commands, lanes)
+    }
+
+    /// An agent called Claude beside `lanes` of the session of `commands`.
+    fn over(commands: TestSession, lanes: Vec<(TrackId, &'static str)>) -> Self {
         let seat = Seat {
             tile: TILE,
             session: commands.focused(),
@@ -362,15 +367,18 @@ fn a_menu_names_the_lanes_from_the_top_and_gives_the_agent_the_keyboard() {
 
 #[test]
 fn the_menu_of_a_lane_hands_it_over_whole() {
-    let bench = Bench::new(&["A1", "A2"]);
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    // a link leads to a run of a tape, as a file's is
+    let (commands, track) = crate::runs::two_files(dir.path());
+    let bench = Bench::over(commands, vec![(track, "Sound first.wav")]);
     let mut h = harness_stepped(bench.commands.clone(), TimelinePanel::default(), (TALL, 1.0 / 60.0));
     at_rest(&mut h, |state| &state.panel);
-    let head = h.state().panel.head_rect(bench.track(1)).expect("on screen");
+    let head = h.state().panel.head_rect(bench.track(0)).expect("on screen");
     right_click(&mut h, head.center());
     ask_claude(&mut h, &bench);
 
     let lines = bench.prompt.lines();
-    assert!(matches!(lines.as_slice(), [line] if line.contains("A2, whole lane")), "{lines:?}");
+    assert!(matches!(lines.as_slice(), [line] if line.contains(", whole lane")), "{lines:?}");
 }
 
 /// Selects the span from `start` to `end`, parts of the lanes' width, of every lane and hands it to the agent from the

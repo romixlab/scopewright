@@ -268,8 +268,8 @@ impl Window {
 
     /// Closes the tiles, on every page, whose project closed; those of no project stay.
     pub(crate) fn close_outlived(&mut self) {
-        if self.shell.widgets().any(sw_timeline_ui::outlived_project) {
-            self.shell.retain(|widget, _| !sw_timeline_ui::outlived_project(widget));
+        if self.shell.widgets().any(sw_panels::outlived_project) {
+            self.shell.retain(|widget, _| !sw_panels::outlived_project(widget));
         }
     }
 

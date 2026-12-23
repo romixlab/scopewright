@@ -301,7 +301,7 @@ mod tests {
         };
         egui.begin_pass(input);
         let is_left = pointed.is_left(egui);
-        drop(egui.end_pass());
+        egui.end_pass().textures_delta.clear();
         is_left
     }
 
