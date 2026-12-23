@@ -141,7 +141,7 @@ impl Tile<'_> {
             let bar = Rect::from_min_max(pos2(rect.left() + 4.0, rect.bottom() - 2.0), pos2(rect.right() - 4.0, rect.bottom()));
             painter.rect_filled(bar, 0.0, c.red);
         }
-        painter.rect_stroke(rect, 5.0, Stroke::new(1.0, edge), StrokeKind::Inside);
+        painter.rect_stroke(rect, 5.0, Stroke::new(look.t.stroke.thin, edge), StrokeKind::Inside);
         let own = sw_panels::role_colour(self.dongle.role.as_deref().unwrap_or(""), &look.t);
         let own = own.filter(|_| self.standing.is_answering()).unwrap_or(c.text_muted);
         painter.rect_filled(Rect::from_min_size(rect.min + vec2(10.0, 9.0), vec2(3.0, 14.0)), 1.0, own);
@@ -156,10 +156,10 @@ impl Tile<'_> {
             light = light.share(None);
         }
         light.paint_at(painter, rect.right_top() + vec2(-14.0, 16.0));
-        let word = painter.layout_no_wrap(self.word(), FontId::monospace(11.0), look.tone_ink);
+        let word = painter.layout_no_wrap(self.word(), caption_mono(&look.t), look.tone_ink);
         let word_left = rect.right() - 24.0 - word.size().x;
         painter.galley(pos2(word_left, rect.top() + 16.0 - word.size().y / 2.0), word, look.tone_ink);
-        let name = one_line(self.dongle.name(), FontId::monospace(12.0), look.ink, word_left - rect.left() - 25.0);
+        let name = one_line(self.dongle.name(), look.t.type_scale.monospace.font_id(), look.ink, word_left - rect.left() - 25.0);
         let name = painter.layout_job(name);
         let at = pos2(rect.left() + 19.0, rect.top() + 16.0 - name.size().y / 2.0);
         // drawn twice, half a point apart: the monospace face has no bold cut
@@ -174,7 +174,7 @@ impl Tile<'_> {
         let digits = current.digits();
         ui.painter()
             .text(pos2(rect.left() + 62.0, y), Align2::RIGHT_CENTER, digits, number_font(ui.ctx(), 13.0), look.ink);
-        let unit = (FontId::proportional(11.0), look.t.colors.text_muted);
+        let unit = (look.t.type_scale.caption.font_id(), look.t.colors.text_muted);
         ui.painter().text(pos2(rect.left() + 67.0, y), Align2::LEFT_CENTER, current.unit(), unit.0, unit.1);
     }
 
@@ -184,7 +184,7 @@ impl Tile<'_> {
         let trace: &Trace = &self.member.power().meter.trace;
         let sizes: Vec<f32> = trace.current().iter().map(|sample| sample.abs()).collect();
         if sizes.is_empty() || *self.standing == Standing::Old {
-            let line = Stroke::new(1.0, look.t.colors.line_strong);
+            let line = Stroke::new(look.t.stroke.thin, look.t.colors.line_strong);
             ui.painter().hline(place.x_range(), place.bottom() - 0.5, line);
             return;
         }
@@ -208,7 +208,7 @@ impl Tile<'_> {
         let response = ui.interact(place, ui.id().with("console"), sense);
         let ground = if ui.visuals().dark_mode { c.bg } else { c.surface_raised };
         let edge = if response.has_focus() { c.focus } else { c.line };
-        ui.painter().rect(place, 2.0, ground, Stroke::new(1.0, edge), StrokeKind::Inside);
+        ui.painter().rect(place, 2.0, ground, Stroke::new(look.t.stroke.thin, edge), StrokeKind::Inside);
         let ink = match &line {
             None => c.text_muted,
             Some(_) if !is_open => c.text_muted,
@@ -216,7 +216,7 @@ impl Tile<'_> {
             Some(_) => c.text,
         };
         let shown = line.as_deref().unwrap_or("no console");
-        let text = ui.painter().layout_job(one_line(shown, FontId::monospace(11.0), ink, place.width() - 12.0));
+        let text = ui.painter().layout_job(one_line(shown, caption_mono(&look.t), ink, place.width() - 12.0));
         ui.painter().galley(pos2(place.left() + 6.0, place.center().y - text.size().y / 2.0), text, ink);
         let name = format!("Console of {}", self.dongle.name());
         ui.ctx().accesskit_node_builder(response.id, |node| {
@@ -365,7 +365,7 @@ impl Tile<'_> {
         let picture = Rect::from_center_size(pos2(place.left() + at, place.center().y), Vec2::splat(16.0));
         let mut labels = vec![picture];
         if !self.is_small {
-            let text = painter.layout_no_wrap(off.to_owned(), FontId::monospace(11.0), ink);
+            let text = painter.layout_no_wrap(off.to_owned(), caption_mono(&t), ink);
             let text_at = pos2(place.right() - 7.0 - text.size().x, place.center().y - text.size().y / 2.0);
             labels.push(Rect::from_min_size(text_at, text.size()));
             painter.galley(text_at, text, ink);
@@ -413,6 +413,11 @@ impl Tile<'_> {
         }
         ui.label("A click picks it, a double click opens its power panel.");
     }
+}
+
+/// The font of a word or a line in digits' width: as small as a caption.
+fn caption_mono(t: &Tokens) -> FontId {
+    FontId::monospace(t.type_scale.caption.size)
 }
 
 /// The ink of a word in `tone`.

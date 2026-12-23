@@ -124,7 +124,7 @@ fn word(tokens: &Tokens, outcome: &Outcome) -> (&'static str, Color32) {
 /// A dongle by its colour, its role and its serial number, with a `word` on it.
 fn name(ui: &mut Ui, tokens: &Tokens, target: &Target, word: Option<(&str, Color32)>) {
     let colour = sw_panels::role_colour(&target.role, tokens).unwrap_or(tokens.colors.text_muted);
-    let text = |text: String| RichText::new(text).monospace().size(11.0);
+    let text = |text: String| RichText::new(text).monospace().size(tokens.type_scale.caption.size);
     // one piece, so that a line never breaks inside of it
     let mut job = egui::text::LayoutJob::default();
     let style = ui.style();

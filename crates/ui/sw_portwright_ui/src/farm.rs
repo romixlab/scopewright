@@ -166,7 +166,8 @@ impl Farm {
         for group in rows.chunk_by(|a, b| a.dongle.host == b.dongle.host) {
             self.group(ui, group, now);
         }
-        ui.add_space(4.0);
+        let gap = ui.tokens().space.s;
+        ui.add_space(gap);
         ui.muted_label("Trouble has a red ground and says its reason. A picked tile has the thin bar of a choice and a paler ground.");
     }
 

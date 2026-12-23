@@ -224,7 +224,8 @@ fn the_open_widget_menu_offers_the_app_s_panels() {
     assert!(open.iter().any(|(_, title)| *title == sw_actors_ui::AGENTS_TITLE), "{open:?}");
     assert!(open.iter().any(|(_, title)| *title == sw_devices_ui::DEVICES_TITLE), "{open:?}");
     assert!(open.contains(&("View/Open widget", "Decoders")), "{open:?}");
-    assert_eq!(open.len(), 5, "{open:?}");
+    assert!(open.contains(&("View/Open widget", "Farm")), "{open:?}");
+    assert_eq!(open.len(), 6, "{open:?}");
 }
 
 #[test]
