@@ -1,0 +1,255 @@
+//! Every command by its path, from the models of the API and of the devices.
+//!
+//! A device's model is untrusted input: the depth, the items looked at and the commands kept are bounded.
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use sw_api_types::{Effects, PATH_MAX};
+use ww_self::{ApiBundleOwned, ApiItemKindOwned, ApiItemOwned, ApiLevelOwned};
+
+/// Most commands in a table.
+pub const COMMANDS_MAX: usize = 16_384;
+/// Deepest path.
+const DEPTH_MAX: usize = 16;
+/// Most items looked at while a model is added: one that names itself again and again ends there.
+const LOOKS_MAX: usize = 65_536;
+/// Stands for any index in a path.
+pub const ANY_INDEX: &str = "[*]";
+
+/// What a path names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CommandKind {
+    /// A method.
+    Method,
+    /// A property, read or written.
+    Property,
+    /// A stream to read.
+    Stream,
+    /// A sink to write to.
+    Sink,
+    /// A resource array: reading it gives its valid indices.
+    Array,
+}
+
+/// One id on the way to an item.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Step {
+    /// An item's id, or a known index.
+    Id(u32),
+    /// The next index of the path.
+    Index,
+}
+
+/// One command.
+#[derive(Debug, Clone)]
+pub struct Command {
+    /// Its path, with [ANY_INDEX] for each index.
+    pub path: String,
+    /// What it is.
+    pub kind: CommandKind,
+    /// Its effects; none declared, or one this app does not know, counts as destructive.
+    pub effects: Effects,
+    /// Its item in [Self::model].
+    pub item: ApiItemOwned,
+    /// The model it is in.
+    pub model: Arc<ApiBundleOwned>,
+    steps: Vec<Step>,
+}
+
+impl Command {
+    /// The first line of its docs.
+    #[must_use]
+    pub fn summary(&self) -> &str {
+        self.item.docs.first().map_or("", |line| line.trim())
+    }
+}
+
+/// A path found: its command and the ids a request by path takes.
+#[derive(Debug, Clone)]
+pub struct Found<'t> {
+    /// The command.
+    pub command: &'t Command,
+    /// The ids from the root, with the path's indices.
+    // spirit-level: allow(exact-units-plain-number) the ids of a wire_weaver path, which mixes items and indices
+    pub ids: Vec<u32>,
+}
+
+/// Every command by its path.
+#[derive(Debug, Clone, Default)]
+pub struct Table {
+    commands: BTreeMap<String, Command>,
+    /// The prefixes that are areas or devices, not commands: `session`, `devices.pw0`.
+    areas: std::collections::BTreeSet<String>,
+    cut: bool,
+}
+
+/// Where a walk of a model is.
+struct Walk {
+    model: Arc<ApiBundleOwned>,
+    looks: usize,
+}
+
+impl Table {
+    /// Adds the commands of `model` under `prefix`, empty or ending with a dot; `ids` lead to its root.
+    // spirit-level: allow(exact-units-plain-number) the ids of a wire_weaver path, which mixes items and indices
+    pub fn add(&mut self, prefix: &str, ids: &[u32], model: &Arc<ApiBundleOwned>) {
+        let steps: Vec<Step> = ids.iter().copied().map(Step::Id).collect();
+        let mut walk = Walk { model: model.clone(), looks: 0 };
+        if let Some(area) = prefix.strip_suffix('.') {
+            self.areas.insert(area.to_owned());
+        }
+        let model = model.clone();
+        self.level(&mut walk, &model.root, prefix, &steps);
+    }
+
+    fn level(&mut self, walk: &mut Walk, level: &ApiLevelOwned, prefix: &str, steps: &[Step]) {
+        for item in &level.items {
+            walk.looks += 1;
+            if walk.looks > LOOKS_MAX || self.commands.len() >= COMMANDS_MAX || steps.len() >= DEPTH_MAX * 2 {
+                self.cut = true;
+                return;
+            }
+            let path = format!("{prefix}{}", item.ident);
+            if path.len() > PATH_MAX {
+                self.cut = true;
+                continue;
+            }
+            let mut steps = steps.to_vec();
+            steps.push(Step::Id(item.id.0));
+            self.item(walk, item, path, steps);
+        }
+    }
+
+    fn item(&mut self, walk: &mut Walk, item: &ApiItemOwned, path: String, mut steps: Vec<Step>) {
+        let kind = match &item.kind {
+            ApiItemKindOwned::Keys { .. } | ApiItemKindOwned::Mount { .. } => return,
+            ApiItemKindOwned::Trait { .. } => {
+                let model = walk.model.clone();
+                // a level the model does not hold has no commands to name
+                let Ok(inner) = item.get_as_level(&model) else { return };
+                let below = if item.is_array() {
+                    self.keep(walk, item, (path.clone(), CommandKind::Array), steps.clone());
+                    steps.push(Step::Index);
+                    format!("{path}{ANY_INDEX}.")
+                } else {
+                    self.areas.insert(path.clone());
+                    format!("{path}.")
+                };
+                return self.level(walk, inner, &below, &steps);
+            }
+            ApiItemKindOwned::Method { .. } => CommandKind::Method,
+            ApiItemKindOwned::Property { .. } => CommandKind::Property,
+            ApiItemKindOwned::Stream { is_up: false, .. } | ApiItemKindOwned::FlowSink { .. } => CommandKind::Sink,
+            ApiItemKindOwned::Stream { .. } | ApiItemKindOwned::StreamFn { .. } => CommandKind::Stream,
+        };
+        self.keep(walk, item, (path, kind), steps);
+    }
+
+    fn keep(&mut self, walk: &Walk, item: &ApiItemOwned, (path, kind): (String, CommandKind), steps: Vec<Step>) {
+        let effects = match kind {
+            CommandKind::Array => Effects::READ,
+            _ => sw_actors::counted(item.effects()),
+        };
+        let model = walk.model.clone();
+        let command = Command {
+            path: path.clone(),
+            kind,
+            effects,
+            item: item.clone(),
+            model,
+            steps,
+        };
+        self.commands.insert(path, command);
+    }
+
+    /// The command `path` names, whose indices are numbers or [ANY_INDEX].
+    #[must_use]
+    pub fn command(&self, path: &str) -> Option<&Command> {
+        let (pattern, _) = pattern_of(path)?;
+        self.commands.get(&pattern)
+    }
+
+    /// The command `path` names with a number for each index, and the ids that lead to it.
+    #[must_use]
+    pub fn find(&self, path: &str) -> Option<Found<'_>> {
+        let (pattern, indices) = pattern_of(path)?;
+        let command = self.commands.get(&pattern)?;
+        let mut indices = indices.into_iter();
+        let ids = command.steps.iter().map(|step| match step {
+            Step::Id(id) => Some(*id),
+            Step::Index => indices.next().flatten(),
+        });
+        let ids: Option<Vec<u32>> = ids.collect();
+        Some(Found { command, ids: ids? })
+    }
+
+    /// Whether `path` is an area, a device or an element of an array, which has commands below it.
+    #[must_use]
+    pub fn is_area(&self, path: &str) -> bool {
+        let Some((pattern, _)) = pattern_of(path) else { return false };
+        let element = pattern.strip_suffix(ANY_INDEX).is_some_and(|array| self.commands.contains_key(array));
+        element || self.areas.contains(&pattern)
+    }
+
+    /// The commands whose path starts with `prefix`, by path.
+    pub fn starts<'t>(&'t self, prefix: &'t str) -> impl Iterator<Item = &'t Command> {
+        self.commands
+            .range(prefix.to_owned()..)
+            .map(|(_, command)| command)
+            .take_while(move |command| command.path.starts_with(prefix))
+    }
+
+    /// All commands, by path.
+    pub fn iter(&self) -> impl Iterator<Item = &Command> {
+        self.commands.values()
+    }
+
+    /// Whether some commands were left out: the models hold more than the table.
+    #[must_use]
+    pub fn is_cut(&self) -> bool {
+        self.cut
+    }
+}
+
+/// `path` with [ANY_INDEX] for each index, and the indices, `None` for one that is [ANY_INDEX] already. `None` for a
+/// path whose brackets hold something else.
+fn pattern_of(path: &str) -> Option<(String, Vec<Option<u32>>)> {
+    let mut pattern = String::with_capacity(path.len());
+    let mut indices = Vec::new();
+    let mut rest = path;
+    while let Some((before, after)) = rest.split_once('[') {
+        let (index, after) = after.split_once(']')?;
+        indices.push(if index == "*" { None } else { Some(index.parse().ok()?) });
+        pattern.push_str(before);
+        pattern.push_str(ANY_INDEX);
+        rest = after;
+    }
+    pattern.push_str(rest);
+    Some((pattern, indices))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_path_gives_its_pattern_and_indices() {
+        assert_eq!(pattern_of("a.b[3].c[*]"), Some(("a.b[*].c[*]".to_owned(), vec![Some(3), None])));
+        assert_eq!(pattern_of("a.b"), Some(("a.b".to_owned(), vec![])));
+        for wrong in ["a[", "a[x]", "a[-1]", "a[4294967296]"] {
+            assert_eq!(pattern_of(wrong), None, "{wrong}");
+        }
+    }
+
+    #[test]
+    fn the_api_gives_its_commands_with_their_effects() {
+        let table = crate::fake_table();
+        let undo = table.find("session.history.undo").expect("a command");
+        assert_eq!(undo.command.kind, CommandKind::Method);
+        assert!(!undo.command.effects.is_read(), "undo changes the project");
+        assert!(table.is_area("session.history"), "an area is no command");
+        assert!(table.command("session.history").is_none(), "an area is no command");
+        assert!(table.starts("session.").count() > 10, "the area's commands");
+        assert!(!table.is_cut(), "the API fits");
+    }
+}

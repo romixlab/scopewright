@@ -5,7 +5,7 @@ use crate::ScriptErrorOwned;
 use crate::{ScriptError, ScriptId, ScriptRevision, ScriptUse, TextPlace};
 use sw_api_types::{ActorId, PATH_MAX, SessionTime};
 use ww_api::prelude::*;
-use ww_si::units::{Item, Line};
+use ww_si::units::{Item, Line, Step};
 use ww_si::{Count, Index};
 
 /// Most scripts that run at once in the app.
@@ -120,7 +120,7 @@ pub struct ScriptRun<'i> {
     /// How far it says it is.
     pub progress: Option<RunProgress>,
     /// The steps it computed.
-    pub steps: Count<Item, u64>,
+    pub steps: Count<Step, u64>,
     /// The lines it printed, also those no longer kept.
     pub lines: Count<Line, u32>,
     /// What it left on, once it ended.

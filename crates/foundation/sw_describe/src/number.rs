@@ -8,7 +8,7 @@ use exact_units::{Prefix, Unit as _, UnitExpr};
 use std::borrow::Cow;
 
 /// The decimals of a number whose field states none.
-pub(crate) const DECIMALS: Decimals = Decimals::significant(4);
+pub const DECIMALS: Decimals = Decimals::significant(4);
 
 /// The unit of `symbol` where a number of it takes a prefix: `ms`, `kHz`. `None` for one written as it is.
 fn prefixed(symbol: &str) -> Option<&'static UnitExpr> {

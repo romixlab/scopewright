@@ -1,0 +1,44 @@
+[package]
+name = "sw_script"
+description = "Scripts without their language: the table of commands a script names, the rules of the check, the runs with their limits and output, and the host a script calls"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[features]
+# FakeHost, a host that records what a script asks and answers from a list, for the tests of the languages
+test-support = []
+
+[dependencies]
+# the one waiting future of a run's thread, and its waker
+atomic-waker = { workspace = true }
+futures-lite = { workspace = true }
+# the describer of a script's items registers itself (SCR-1)
+inventory = { workspace = true }
+serde_json = { workspace = true }
+sw_actors = { workspace = true }
+sw_api = { workspace = true, features = ["local"] }
+sw_api_types = { workspace = true, features = ["std"] }
+sw_decode_api = { workspace = true }
+sw_describe = { workspace = true }
+sw_items = { workspace = true, features = ["std"] }
+sw_script_api = { workspace = true, features = ["std"] }
+wire_weaver = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
+ww_json = { workspace = true }
+# numbers with units, computed exactly
+ww_quantity = { workspace = true }
+ww_self = { workspace = true, features = ["std", "expr"] }
+ww_si = { workspace = true, features = ["std", "time"] }
+# the received chunks a decoder script reads
+ww_uart = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+sw_script = { workspace = true, features = ["test-support"] }
+
+[lints]
+workspace = true

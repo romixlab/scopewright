@@ -1,0 +1,21 @@
+[package]
+name = "sw_script_ui"
+description = "The script tile: the editor, the list of what a script does before it runs, its output, and Run, Pause and Stop"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+egui = { workspace = true }
+sw_api = { workspace = true, features = ["local"] }
+sw_api_types = { workspace = true, features = ["std"] }
+sw_panels = { workspace = true }
+sw_script = { workspace = true }
+sw_script_api = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

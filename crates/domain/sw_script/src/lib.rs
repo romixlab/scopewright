@@ -1,0 +1,46 @@
+//! Scripts without their language (SCR-1): what a script can reach, what it may use, and how its runs go.
+//!
+//! A script is an untrusted text. A [Language] reads it (`sw_script_rhai` is the one there is) and reaches the app only
+//! through a [Host]: [RunHost] calls the command API as the script's own actor, `FakeHost` answers a test. [Table] holds
+//! every command by its path, from the API's own model, so the check, the completion and a run name the same ones.
+//! [Runs] gives each run a thread, and [Control] stops or pauses it.
+
+pub mod analysis;
+pub mod api;
+pub mod bytes;
+pub mod check;
+pub mod complete;
+pub mod describe;
+pub mod edit;
+pub mod effects;
+pub mod end;
+#[cfg(any(test, feature = "test-support"))]
+mod fake;
+pub mod head;
+pub mod help;
+pub mod host;
+pub mod items;
+pub mod known;
+pub mod language;
+pub mod limits;
+mod lock;
+pub mod output;
+pub mod run;
+pub mod store;
+pub mod table;
+pub mod value;
+
+pub use analysis::{Edge, MadeData, MadeTrack, Samples, Stats};
+pub use api::{Api, CallFailed};
+#[cfg(any(test, feature = "test-support"))]
+pub use fake::{FakeHost, FakeSamples, fake_table};
+pub use host::{Args, Call, Go, Host, HostError, Op, StreamId};
+pub use language::{Checked, Fault, FaultKind, Language, Named, Noted};
+pub use limits::{Limits, Steps};
+pub use run::{AtEnd, Control, NewRun, RunHost, Runs, StartError, Started, Time};
+pub use store::Store;
+pub use table::{Command, CommandKind, Found, Table};
+pub use value::Value;
+
+/// How a script is written, for a person and for an agent that writes one.
+pub const GUIDE: &str = include_str!("guide.md");

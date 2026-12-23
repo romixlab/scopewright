@@ -1,0 +1,69 @@
+//! What one script may use. A script is untrusted input: every engine is made with a [Limits], none without.
+
+use sw_script_api::{LINE_MAX, OUTPUT_LINES_MAX};
+use ww_si::units::{Byte, Item, Line, Step};
+use ww_si::{Count, Millis};
+
+/// Steps of the language's machine.
+pub type Steps = Count<Step, u64>;
+
+/// The limits of one script.
+///
+/// A program may run for a day, so its steps are counted anew from each command and each wait. A call of an analysis or
+/// of a decoder has neither, so there they bound the whole call.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Limits {
+    /// Most steps between two commands or waits.
+    pub steps_max: Steps,
+    /// Deepest call of a function in a function.
+    pub calls_max: Count<Item, u32>,
+    /// Longest text and longest run of bytes.
+    pub text_max: Count<Byte, u32>,
+    /// Longest list.
+    pub list_max: Count<Item, u32>,
+    /// Most entries of a map.
+    pub map_max: Count<Item, u32>,
+    /// Most variables at once.
+    pub variables_max: Count<Item, u32>,
+    /// Most functions in a text.
+    pub functions_max: Count<Item, u32>,
+    /// Deepest nesting of an expression.
+    pub nesting_max: Count<Item, u32>,
+    /// Most lines of output kept.
+    pub lines_max: Count<Line, u32>,
+    /// Longest line of output.
+    pub line_max: Count<Byte, u32>,
+    /// Longest an `on_end` runs.
+    pub end_max: Millis<u32>,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        const fn bound(value: usize) -> u32 {
+            // the bounds of the contract are far below u32's
+            value as u32
+        }
+        Self {
+            steps_max: Count::new(20_000_000_000),
+            calls_max: Count::new(32),
+            text_max: Count::new(1_000_000),
+            list_max: Count::new(100_000),
+            map_max: Count::new(10_000),
+            variables_max: Count::new(256),
+            functions_max: Count::new(256),
+            nesting_max: Count::new(48),
+            lines_max: Count::new(bound(OUTPUT_LINES_MAX)),
+            line_max: Count::new(bound(LINE_MAX)),
+            end_max: Millis::new(5_000),
+        }
+    }
+}
+
+impl Limits {
+    /// The limits of one call of an analysis or a decoder, which has no command and no wait to start over at.
+    #[must_use]
+    pub fn of_a_call(self) -> Self {
+        const CALL_STEPS_MAX: Steps = Steps::new(2_000_000_000);
+        Self { steps_max: self.steps_max.min(CALL_STEPS_MAX), ..self }
+    }
+}
