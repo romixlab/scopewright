@@ -6,9 +6,6 @@ use std::sync::Arc;
 use ww_si::units::Item;
 use ww_si::{Count, Index};
 
-/// Why a frame is bytes while no firmware file reads it.
-pub const NO_FILE: &str = "the device's firmware file is not open";
-
 /// How much a message matters, the least first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Level {
@@ -60,20 +57,20 @@ pub enum What {
         /// Its words.
         text: String,
     },
-    /// A frame nobody could read.
+    /// A frame that was not read.
     Bytes {
         /// Its bytes, as hexadecimal numbers.
         hex: String,
-        /// Why it could not be read.
-        why: &'static str,
+        /// Why the firmware file could not read it; `None` while no file is open.
+        why: Option<&'static str>,
     },
     /// So many frames are missing here.
     Lost(Count<Item, u64>),
 }
 
 impl What {
-    /// `bytes` as they came, and `why` they could not be read.
-    pub fn bytes(bytes: &[u8], why: &'static str) -> Self {
+    /// `bytes` as they came, and `why` a firmware file could not read them.
+    pub fn bytes(bytes: &[u8], why: Option<&'static str>) -> Self {
         let hex: Vec<String> = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
         Self::Bytes { hex: hex.join(" "), why }
     }
@@ -139,7 +136,7 @@ impl Lines {
     fn read(&mut self, entry: &Entry) {
         let read = match (&entry.what, &self.firmware) {
             (Came::Lost(frames), _) => vec![(None, What::Lost(*frames))],
-            (Came::Frames(bytes), None) => vec![(None, What::bytes(bytes, NO_FILE))],
+            (Came::Frames(bytes), None) => vec![(None, What::bytes(bytes, None))],
             (Came::Frames(bytes), Some(firmware)) => firmware.read(bytes),
         };
         let sent = entry.at.map(|at| format!("{:.3}", at.to_f64()));
@@ -152,7 +149,7 @@ impl Lines {
 
 #[cfg(test)]
 mod tests {
-    use super::{Level, Lines, NO_FILE, What};
+    use super::{Level, Lines, What};
     use crate::firmware::Firmware;
     use crate::fixture::elf;
     use crate::log::{ENTRIES_MAX, FRAMES, Log};
@@ -185,7 +182,7 @@ mod tests {
         log.missed(FRAMES, Count::new(2));
         let mut lines = Lines::default();
         lines.follow(&log, None);
-        let bytes = What::Bytes { hex: "01 00 05".to_owned(), why: NO_FILE };
+        let bytes = What::Bytes { hex: "01 00 05".to_owned(), why: None };
         assert_eq!(whats(&lines), [bytes, What::Lost(Count::new(2))]);
         assert_eq!(lines.all().first().and_then(|line| line.time.as_deref()), Some("1.500"));
 
@@ -213,7 +210,7 @@ mod tests {
         assert!(lines.all().is_empty());
         sample(&mut anew, 3);
         lines.follow(&anew, None);
-        assert_eq!(whats(&lines), [What::Bytes { hex: "01 00 03".to_owned(), why: NO_FILE }]);
+        assert_eq!(whats(&lines), [What::Bytes { hex: "01 00 03".to_owned(), why: None }]);
     }
 
     #[test]
@@ -221,7 +218,7 @@ mod tests {
         assert!(said("a").is_from(None) && said("a").is_from(Some(Level::Warn)));
         assert!(!said("a").is_from(Some(Level::Error)));
         assert!(!What::Message { level: None, text: String::new() }.is_from(Some(Level::Warn)));
-        assert!(What::bytes(&[1], NO_FILE).is_from(Some(Level::Error)));
+        assert!(What::bytes(&[1], None).is_from(Some(Level::Error)));
         assert!(What::Lost(Count::new(1)).is_from(Some(Level::Error)));
     }
 }

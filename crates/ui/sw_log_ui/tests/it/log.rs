@@ -35,12 +35,13 @@ impl Picker for Picks {
 }
 
 #[test]
-fn without_the_file_a_line_is_its_bytes_and_the_reason() {
+fn without_the_file_a_line_is_its_bytes_and_the_reason_stands_once() {
     let bench = Bench::start();
     log(&bench, &[1, 10, 0x7a, 0]);
     let mut h = open(&bench);
     until(&mut h, "the line", |h| shows(h, "01 0a 7a 00"));
     assert!(shows(&h, "Not open. A line is shown as its bytes until it is."));
+    assert!(!shows(&h, "01 0a 7a 00 ("), "the line does not repeat the reason");
     until(&mut h, "Open file to be ready", |h| !h.get_by_label("Open file").accesskit_node().is_disabled());
     assert!(shows(&h, "0.250"));
     log(&bench, &[2, 10, 0x7a, 0]);

@@ -176,7 +176,7 @@ impl Firmware {
 
     fn read_encoded(&self, encoded: &[u8]) -> (Option<String>, What) {
         let read = rzcobs::decode(encoded).ok_or(Unread::Cut).and_then(|frame| self.read_one(&frame));
-        read.map_or_else(|unread| (None, What::bytes(encoded, unread.why())), |(line, _)| line)
+        read.map_or_else(|unread| (None, What::bytes(encoded, Some(unread.why()))), |(line, _)| line)
     }
 
     /// Raw frames say nowhere how long they are: after one that cannot be read, the rest is bytes too.
@@ -190,7 +190,7 @@ impl Firmware {
                     rest = rest.get(used.max(1)..).unwrap_or_default();
                 }
                 Err(unread) => {
-                    lines.push((None, What::bytes(rest, unread.why())));
+                    lines.push((None, What::bytes(rest, Some(unread.why()))));
                     break;
                 }
             }
@@ -348,7 +348,7 @@ mod tests {
     fn an_encoded_frame_is_read_and_a_broken_one_costs_only_itself() {
         let firmware = firmware("rzcobs", ENTRIES);
         let lines = firmware.read(&[10, 0x7a, 0, 1, 10, 0x7a, 0]);
-        let cut = What::Bytes { hex: "0a 7a".to_owned(), why: "the frame is cut" };
+        let cut = What::Bytes { hex: "0a 7a".to_owned(), why: Some("the frame is cut") };
         assert_eq!(lines, [(None, cut), (None, message(Level::Info, "sample 10"))]);
     }
 
@@ -360,14 +360,14 @@ mod tests {
 
     #[test]
     fn a_cut_or_unknown_frame_is_its_bytes_and_the_reason() {
-        assert_eq!(read(&[1, 0, 10]), [What::Bytes { hex: "01 00 0a".to_owned(), why: "the frame is cut" }]);
-        let why = "the firmware file does not know this frame";
+        assert_eq!(read(&[1, 0, 10]), [What::Bytes { hex: "01 00 0a".to_owned(), why: Some("the frame is cut") }]);
+        let why = Some("the firmware file does not know this frame");
         assert_eq!(read(&[99, 0]), [What::Bytes { hex: "63 00".to_owned(), why }]);
     }
 
     #[test]
     fn a_list_of_any_length_never_reaches_the_decoder() {
-        let why = "holds a list the decoder cannot bound";
+        let why = Some("holds a list the decoder cannot bound");
         let max = u32::MAX.to_le_bytes();
         let list = [&[2, 0][..], &max, &[4, 0]].concat();
         assert!(matches!(read(&list).as_slice(), [What::Bytes { why: said, .. }] if *said == why));
@@ -387,7 +387,7 @@ mod tests {
         let firmware = firmware("raw", &entries);
         let refused = |frame: &[u8]| {
             let bytes = [frame, &u32::MAX.to_le_bytes(), &[5, 0]].concat();
-            let why = "holds a list the decoder cannot bound";
+            let why = Some("holds a list the decoder cannot bound");
             assert!(matches!(firmware.read(&bytes).as_slice(), [(None, What::Bytes { why: said, .. })] if *said == why));
         };
         refused(&[1, 0, 3, 0, 9]);
@@ -400,7 +400,7 @@ mod tests {
     #[test]
     fn a_panic_of_the_decoder_is_an_error_of_that_frame() {
         let frame = [&[6, 0][..], &u64::MAX.to_le_bytes()].concat();
-        let why = "the decoder gave up on this frame";
+        let why = Some("the decoder gave up on this frame");
         assert!(matches!(read(&frame).as_slice(), [What::Bytes { why: said, .. }] if *said == why));
     }
 
