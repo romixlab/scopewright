@@ -37,6 +37,15 @@ pub(crate) enum Bus {
     Up(Methods),
 }
 
+/// Who a send is for, with the ticket its answer comes back under.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Target {
+    /// The row `row`.
+    Row { row: u64, ticket: u64 },
+    /// The register editor.
+    Register { ticket: u64 },
+}
+
 /// What a finished request gave.
 pub(crate) enum Done {
     /// The bus as now reached, and the list saved for it; each the error's text when it failed.
@@ -44,12 +53,8 @@ pub(crate) enum Done {
         bus: Result<Bus, String>,
         list: Result<I2cListOwned, String>,
     },
-    /// The answer to the send `ticket` of the row `row`.
-    Sent {
-        row: u64,
-        ticket: u64,
-        result: Result<Reply, String>,
-    },
+    /// The answer to the send for `target`.
+    Sent { target: Target, result: Result<Reply, String> },
     /// The list was saved as `list`, or why not.
     Saved(Result<I2cListOwned, String>),
 }
@@ -83,12 +88,12 @@ async fn reach(api: Caller, role: String, bus: &str) -> Result<Bus, String> {
     Ok(Bus::Up(Methods { write: method(Method::Write)?, read: method(Method::Read)? }))
 }
 
-/// Calls `method` at `path` of the device of `role` with the bytes `args`, for the row `row`.
-pub(crate) async fn send(api: Caller, role: String, path: Vec<u32>, (method, args): (Method, Vec<u8>), row: u64, ticket: u64) -> Done {
+/// Calls `method` at `path` of the device of `role` with the bytes `args`, for `target`.
+pub(crate) async fn send(api: Caller, role: String, path: Vec<u32>, (method, args): (Method, Vec<u8>), target: Target) -> Done {
     let answer = device::request(api, role, path, PathOp::Call(args)).await;
     let bytes = answer.map_err(|e| e.to_string()).and_then(|answer| answer.into_bytes().map_err(|e| e.to_string()));
     let result = bytes.and_then(|bytes| sw_i2c::reply(method, &bytes).map_err(|e| e.to_string()));
-    Done::Sent { row, ticket, result }
+    Done::Sent { target, result }
 }
 
 /// Saves `list` for the bus `bus` of `role`.

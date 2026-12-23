@@ -14,7 +14,13 @@ sw_decode_api = { workspace = true }
 # the records of the input
 portwright_api = { workspace = true }
 sw_items = { workspace = true }
-ww_si = { workspace = true, features = ["counting"] }
+# the bytes of the items, in and out
+ww_api = { workspace = true }
+ww_si = { workspace = true, features = ["counting", "electrical", "information", "time"] }
+
+[dev-dependencies]
+# the owned form of the items and their text
+sw_items = { workspace = true, features = ["std"] }
 
 [lints]
 workspace = true

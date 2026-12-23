@@ -75,7 +75,7 @@ impl Widget for I2cWidget {
     fn frame_spec(&self) -> FrameSpec {
         FrameSpec {
             about: "Read, write and write-read transactions on one I2C bus, sent one at a time and saved as the \
-                    bus's list for the next session."
+                    bus's list for the next session; and a chip's registers by name, read and written."
                 .to_owned(),
             stats: self.panel.iter().map(|panel| ("transactions".to_owned(), panel.rows().to_string())).collect(),
             ..FrameSpec::default()

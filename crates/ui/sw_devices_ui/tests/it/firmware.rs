@@ -98,7 +98,11 @@ impl FirmwareUpdater for FakeUpdater {
         Box::pin(poll_fn(|cx| {
             // the waker first: a script that changes in between still wakes it
             *locked(&WAITING) = Some(cx.waker().clone());
-            if is(Script::WaitsForBack) { Poll::Pending } else { Poll::Ready(Ok(VersionOwned::new(0, 25, 0))) }
+            if is(Script::WaitsForBack) {
+                Poll::Pending
+            } else {
+                Poll::Ready(Ok(VersionOwned::new(0, 25, 0)))
+            }
         }))
     }
 }
@@ -123,7 +127,8 @@ fn update(bench: &Bench, script: Script) -> Harness<'static, Opened> {
 /// Whether a value says that it is the last one of a dongle that left.
 fn is_grey(h: &Harness<'_, Opened>) -> bool {
     let all = h.query_all(By::new().predicate(|_| true));
-    all.filter_map(|node| node.accesskit_node().description()).any(|why| why.contains("this is its last value"))
+    all.filter_map(|node| node.accesskit_node().description())
+        .any(|why| why.contains("this is its last value"))
 }
 
 fn reboots(bench: &Bench) -> Vec<BootTarget> {
@@ -203,7 +208,9 @@ fn a_refused_restart_shows_the_reason() {
     let bench = Bench::start();
     bench.mock.answer("device.boot.reboot", &Err::<(), _>(DfuError::Busy));
     let mut h = update(&bench, Script::Works);
-    until(&mut h, "the refusal", |h| shows(h, "Nothing was written. Another update of this device is under way."));
+    until(&mut h, "the refusal", |h| {
+        shows(h, "Nothing was written. Another update of this device is under way.")
+    });
     assert!(shows(&h, "runs: 0.24.0"));
 }
 

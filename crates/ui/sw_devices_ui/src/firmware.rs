@@ -148,9 +148,15 @@ impl FirmwareView {
 fn card<'a>(device: &'a DevicePanel<Firmware>, seen: &'a Seen) -> PanelCard<'a> {
     let card = device.card("Firmware");
     if seen.is_updating {
-        let is_untouched =
-            seen.progress.as_ref().is_none_or(|now| matches!(now.stage, Stage::Waiting | Stage::At(Step::Check)));
-        let note = if is_untouched { "Nothing is written yet." } else { "Plug VBUS is off until the dongle is back." };
+        let is_untouched = seen
+            .progress
+            .as_ref()
+            .is_none_or(|now| matches!(now.stage, Stage::Waiting | Stage::At(Step::Check)));
+        let note = if is_untouched {
+            "Nothing is written yet."
+        } else {
+            "Plug VBUS is off until the dongle is back."
+        };
         return card.state(State::busy("updating")).note(note);
     }
     match (&seen.device, seen.cannot, &seen.look) {
@@ -166,14 +172,18 @@ fn section(ui: &mut Ui, seen: &Seen) -> Option<Press> {
     let (fact, state) = fact(seen);
     let button = PanelButton::new(offer.label, offer.about).state(offer.state);
     let head = Section::new(sign::UPDATE, "Version").fact(&fact).state(state);
-    let (button, ()) = head.show_with(ui, |ui| ui.add(button), |ui| {
-        versions(ui, seen);
-        if let Some(now) = &seen.progress {
-            steps(ui, now, seen);
-        } else if seen.newer().is_some() {
-            steps(ui, &Progress::default(), seen);
-        }
-    });
+    let (button, ()) = head.show_with(
+        ui,
+        |ui| ui.add(button),
+        |ui| {
+            versions(ui, seen);
+            if let Some(now) = &seen.progress {
+                steps(ui, now, seen);
+            } else if seen.newer().is_some() {
+                steps(ui, &Progress::default(), seen);
+            }
+        },
+    );
     offer.press.filter(|_| button.clicked())
 }
 

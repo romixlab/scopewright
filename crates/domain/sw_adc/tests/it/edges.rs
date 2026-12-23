@@ -11,7 +11,11 @@ use ww_gpio::IoPinEnabledEventsOwned;
 fn a_recording_opens_the_edges_of_a_pin_both_ways() {
     let mock = MockPortwright::start();
     let found = block_on(device_streams(&*mock.api(), &CallContext::local())).expect("the mock describes itself");
-    let edges = found.streams.iter().find(|stream| stream.name == "gpio[0].pin[0].event").expect("the pin sends its edges");
+    let edges = found
+        .streams
+        .iter()
+        .find(|stream| stream.name == "gpio[0].pin[0].event")
+        .expect("the pin sends its edges");
     assert_eq!(edges.blocked, None, "a recording can open it");
     let enabled: IoPinEnabledEventsOwned = decode(&edges.arguments).expect("what `event` takes");
     assert!(enabled.rising, "rising edges come");
@@ -23,7 +27,11 @@ fn a_recording_opens_the_edges_of_a_pin_both_ways() {
 fn a_stream_whose_arguments_are_a_choice_stays_blocked() {
     let mock = MockPortwright::start();
     let found = block_on(device_streams(&*mock.api(), &CallContext::local())).expect("the mock describes itself");
-    let monitor = found.streams.iter().find(|stream| stream.name == "uart[0].monitor").expect("the port has a monitor");
+    let monitor = found
+        .streams
+        .iter()
+        .find(|stream| stream.name == "uart[0].monitor")
+        .expect("the port has a monitor");
     assert_eq!(monitor.blocked, Some(Blocked::Arguments));
     assert_eq!(monitor.arguments, Vec::<u8>::new());
 }

@@ -8,7 +8,7 @@ use sw_devices::{DeviceStream, Feed, PATH_MAX};
 use wire_weaver::CallContext;
 use wire_weaver::by_path::{ByPath, PathAnswer, PathOp, decode, encode, no_item};
 use wire_weaver::call::{BoxFuture, Error, ErrorKind};
-use wire_weaver::observe::{ObserveProperty, ObserveRefusal, ObserveRefused, Observation};
+use wire_weaver::observe::{Observation, ObserveProperty, ObserveRefusal, ObserveRefused};
 use ww_adc::{AdcCapabilitiesOwned, Channel, Index, Prefix};
 use ww_self::{ApiBundleOwned, ApiItemKindOwned};
 use ww_si::Count;
@@ -63,12 +63,7 @@ impl Converter {
     /// # Errors
     ///
     /// When the device does not answer with its channels.
-    pub async fn of(
-        device: Arc<dyn ByPath>,
-        api: &ApiBundleOwned,
-        cx: &CallContext,
-        timer: Arc<dyn Timer>,
-    ) -> Result<Option<Self>, Error> {
+    pub async fn of(device: Arc<dyn ByPath>, api: &ApiBundleOwned, cx: &CallContext, timer: Arc<dyn Timer>) -> Result<Option<Self>, Error> {
         let Some(found) = find(api) else { return Ok(None) };
         let answer = match device.request(cx, &found.capabilities, PathOp::Call(Vec::new())).await {
             Ok(answer) => answer.into_bytes()?,
@@ -197,12 +192,9 @@ fn recordable(converter: &str, capabilities: &AdcCapabilitiesOwned) -> (Vec<Chan
             format!("{converter}.{own}")
         };
         match Measured::of(&info.unit) {
-            Some(measured) if name.len() <= PATH_MAX => channels.push(ChannelTrack {
-                index: Index::new(index),
-                name,
-                measured,
-                prefix: info.prefix,
-            }),
+            Some(measured) if name.len() <= PATH_MAX => {
+                channels.push(ChannelTrack { index: Index::new(index), name, measured, prefix: info.prefix })
+            }
             _ => left_out += 1,
         }
     }

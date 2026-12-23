@@ -1,5 +1,6 @@
 //! The device log view: lines with level and source, filters, jump to the timeline.
 
+mod lines;
 pub mod panel;
 
 // The edges of the crate map; each `as _` goes once code names the crate.
