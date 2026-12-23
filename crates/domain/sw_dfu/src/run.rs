@@ -8,7 +8,7 @@ use ww_firmware_info::VersionOwned;
 use ww_si::prefix::Kibi;
 use ww_si::{Bytes, Rounding};
 
-use crate::{Cause, Failure, FirmwareUpdater, Refusal, Release, Step};
+use crate::{Cause, Failure, FirmwareUpdater, Flash, Refusal, Release, Step};
 
 /// Asks a device to restart into its bootloader.
 type Restart = Box<dyn FnOnce() -> BoxFuture<'static, Result<(), CallError<Refusal>>> + Send>;
@@ -80,7 +80,8 @@ impl Run {
 /// A device to update.
 pub struct Target {
     role: String,
-    restart: Restart,
+    /// `None` for a device that is in its bootloader already.
+    restart: Option<Restart>,
 }
 
 impl Target {
@@ -100,7 +101,12 @@ impl Target {
         role: impl Into<String>,
         restart: impl FnOnce() -> BoxFuture<'static, Result<(), CallError<Refusal>>> + Send + 'static,
     ) -> Self {
-        Self { role: role.into(), restart: Box::new(restart) }
+        Self { role: role.into(), restart: Some(Box::new(restart)) }
+    }
+
+    /// The device that was `role` until its update broke in the write: it waits in its bootloader and is asked nothing.
+    pub fn in_bootloader(role: impl Into<String>) -> Self {
+        Self { role: role.into(), restart: None }
     }
 }
 
@@ -111,6 +117,7 @@ impl Target {
 /// The step that failed and why; [Failure::flash] says what is in the flash.
 pub async fn update(updater: &dyn FirmwareUpdater, target: Target, release: &Release, run: &Run) -> Result<VersionOwned, Arc<Failure>> {
     let Target { role, restart } = target;
+    let before = if restart.is_some() { Flash::Untouched } else { Flash::Partial };
     *run.progress() = Progress::default();
     match steps(updater, (&role, restart), release, run).await {
         Ok(version) => {
@@ -118,7 +125,7 @@ pub async fn update(updater: &dyn FirmwareUpdater, target: Target, release: &Rel
             Ok(version)
         }
         Err((step, cause)) => {
-            let failure = Arc::new(Failure { role, step, cause });
+            let failure = Arc::new(Failure { role, step, cause, before });
             run.enter(Stage::Failed(failure.clone()));
             Err(failure)
         }
@@ -141,7 +148,7 @@ pub async fn update_all(updater: &dyn FirmwareUpdater, targets: Vec<(Target, Run
 /// The steps themselves; a failure comes with its step.
 async fn steps(
     updater: &dyn FirmwareUpdater,
-    (role, restart): (&str, Restart),
+    (role, restart): (&str, Option<Restart>),
     release: &Release,
     run: &Run,
 ) -> Result<VersionOwned, (Step, Cause)> {
@@ -150,7 +157,9 @@ async fn steps(
     run.progress().size = Some(size);
 
     run.enter(Stage::At(Step::Restart));
-    restart().await.map_err(|refused| (Step::Restart, Cause::Restart(refused)))?;
+    if let Some(restart) = restart {
+        restart().await.map_err(|refused| (Step::Restart, Cause::Restart(refused)))?;
+    }
     updater.restarted(role).await.map_err(|cause| (Step::Restart, cause))?;
 
     run.enter(Stage::At(Step::Write));
@@ -169,7 +178,6 @@ async fn steps(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Flash;
     use futures_lite::future::{block_on, pending, poll_once};
     use std::pin::pin;
     use wire_weaver::call::Source;
@@ -329,6 +337,22 @@ mod tests {
         let (failure, run) = failed(&Fake::new(Wrong::WriteBreaks));
         assert_eq!((failure.step, failure.flash()), (Step::Write, Flash::Partial));
         assert_eq!(run.now().written, HALF);
+    }
+
+    #[test]
+    fn a_broken_write_is_finished_without_a_second_restart() {
+        let fake = Fake::new(Wrong::Nothing);
+        let target = Target::in_bootloader("a");
+        block_on(update(&fake, target, &release(), &Run::default())).expect("an update");
+        assert_eq!(fake.said(), ["a check", "a restarted", "a write", "a back"]);
+    }
+
+    #[test]
+    fn a_second_try_that_fails_early_still_leaves_half_an_image() {
+        let fake = Fake::new(Wrong::Sum);
+        let target = Target::in_bootloader("b");
+        let failure = block_on(update(&fake, target, &release(), &Run::default())).expect_err("a failure");
+        assert_eq!((failure.step, failure.flash()), (Step::Check, Flash::Partial));
     }
 
     #[test]

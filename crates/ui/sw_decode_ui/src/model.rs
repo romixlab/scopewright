@@ -153,7 +153,7 @@ fn rank(state: &JobStateOwned) -> u8 {
         JobStateOwned::Done => 0,
         JobStateOwned::Cancelled => 1,
         JobStateOwned::Running => 2,
-        JobStateOwned::Failed { .. } => 3,
+        JobStateOwned::Failed { .. } | JobStateOwned::Unknown(_) => 3,
     }
 }
 

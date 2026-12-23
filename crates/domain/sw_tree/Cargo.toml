@@ -23,10 +23,6 @@ ww_self = { workspace = true, features = ["std"] }
 # the count of a stream's items
 ww_si = { workspace = true, features = ["std"] }
 
-# the error a device refused a write with, typed; its sockets do not build for the web
-[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-wire_weaver_client = { workspace = true }
-
 [dev-dependencies]
 sw_actors = { workspace = true }
 sw_commands = { workspace = true }

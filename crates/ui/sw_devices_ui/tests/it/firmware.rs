@@ -25,6 +25,7 @@ enum Script {
     Offline,
     SumDiffers,
     StopsWriting,
+    BreaksWriting,
     /// The dongle is not back until the script is [Script::Works].
     WaitsForBack,
 }
@@ -90,6 +91,9 @@ impl FirmwareUpdater for FakeUpdater {
             written(PART);
             if is(Script::StopsWriting) {
                 pending::<()>().await;
+            }
+            if is(Script::BreaksWriting) {
+                return Err(Cause::Updater("The bootloader stopped answering.".into()));
             }
             written(SIZE);
             Ok(())
@@ -199,6 +203,41 @@ fn the_write_goes_on_while_the_dongle_is_away() {
     until(&mut h, "the dongle to be gone", is_grey);
     assert!(shows(&h, "Update: 42 %"));
     assert!(shows(&h, "Plug VBUS is off until the dongle is back."));
+}
+
+#[test]
+fn a_broken_write_is_finished_from_the_panel() {
+    let _turn = locked(&TURN);
+    let bench = Bench::start();
+    let mut h = update(&bench, Script::BreaksWriting);
+    say_yes(&mut h);
+    until(&mut h, "the failure", |h| shows(h, "Update steps: failed, 2 of 4 done"));
+    bench.unplug();
+    until(&mut h, "the dongle to be gone", is_grey);
+    assert!(shows(&h, "The image is not whole."));
+
+    // a second try that fails before the write still leaves half an image
+    play(Script::SumDiffers);
+    h.get_by_label("Try again").click();
+    until(&mut h, "the sum", |h| shows(h, "Update steps: differs, 0 of 4 done"));
+    assert!(shows(&h, "The image is not whole."));
+
+    play(Script::Works);
+    h.get_by_label("Try again").click();
+    until(&mut h, "the end", |h| shows(h, "It runs 0.25.0."));
+    assert_eq!(reboots(&bench), [BootTarget::Updater], "a dongle in its bootloader is asked nothing");
+}
+
+#[test]
+fn a_dongle_that_leaves_before_the_answer_ends_the_update() {
+    let _turn = locked(&TURN);
+    let bench = Bench::start();
+    let mut h = update(&bench, Script::Works);
+    until(&mut h, "the question", |h| shows(h, QUESTION));
+    bench.unplug();
+    until(&mut h, "the end", |h| shows(h, "Not sent: the device left before the answer."));
+    assert!(!shows(&h, "Update: restarting"));
+    assert!(reboots(&bench).is_empty());
 }
 
 #[test]

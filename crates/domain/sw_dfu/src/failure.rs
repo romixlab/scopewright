@@ -63,6 +63,8 @@ pub struct Failure {
     pub step: Step,
     /// Why it failed.
     pub cause: Cause,
+    /// What was in the flash before it: [Flash::Partial] when it was to finish an update that broke.
+    pub before: Flash,
 }
 
 impl Failure {
@@ -71,7 +73,7 @@ impl Failure {
     /// The bootloader erases before it writes, so a write that failed at once also counts as [Flash::Partial].
     pub fn flash(&self) -> Flash {
         match self.step {
-            Step::Check | Step::Restart => Flash::Untouched,
+            Step::Check | Step::Restart => self.before,
             Step::Write => Flash::Partial,
             Step::Back => Flash::Written,
         }
@@ -147,7 +149,12 @@ mod tests {
     use super::*;
 
     fn failure(step: Step, cause: Cause) -> Failure {
-        Failure { role: "portwright0".to_owned(), step, cause }
+        Failure {
+            role: "portwright0".to_owned(),
+            step,
+            cause,
+            before: Flash::Untouched,
+        }
     }
 
     #[test]
@@ -159,6 +166,16 @@ mod tests {
         assert_eq!(cut.flash(), Flash::Partial);
         assert!(cut.to_string().ends_with("bootloader. The USB cable was pulled."));
         assert_eq!(failure(Step::Back, Cause::SumDiffers).flash(), Flash::Written);
+    }
+
+    #[test]
+    fn a_second_try_that_wrote_nothing_leaves_half_an_image() {
+        let again = Failure {
+            before: Flash::Partial,
+            ..failure(Step::Check, Cause::SumDiffers)
+        };
+        assert_eq!(again.flash(), Flash::Partial);
+        assert!(again.to_string().starts_with("The image is not whole."));
     }
 
     #[test]
