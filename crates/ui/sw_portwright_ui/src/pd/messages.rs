@@ -8,6 +8,7 @@ use sw_panels::DevicePanel;
 use sw_portwright::pd::{Entry, Message, Pd};
 use ve_device::{Kind, Number, Section, State, row_with, sign};
 use ve_theme::Tokens;
+use ww_si::Second;
 
 /// The height of the list; more messages scroll.
 const LIST: f32 = 190.0;
@@ -151,10 +152,10 @@ fn hex(bytes: &[u8]) -> String {
 
 /// How long after the first message `message` came.
 fn time(message: &Message) -> String {
-    let secs = message.since.map(|since| since.to_f64());
-    if secs.is_some_and(|secs| secs >= 1.0) {
-        Number::of(secs, &SecondUnit::EXPR, Prefix::Unit, 3).to_string()
+    let plain = message.since.map(|since| since.to_f64());
+    if message.since.is_some_and(|since| since >= Second::base(1)) {
+        Number::of(plain, &SecondUnit::EXPR, Prefix::Unit, 3).to_string()
     } else {
-        Number::of(secs, &SecondUnit::EXPR, Prefix::Milli, 1).to_string()
+        Number::of(plain, &SecondUnit::EXPR, Prefix::Milli, 1).to_string()
     }
 }

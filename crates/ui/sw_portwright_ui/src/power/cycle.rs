@@ -100,7 +100,7 @@ pub(super) fn cycle(
         |ui| dip.show_with(ui, |ui| *cuts = lines(ui, *cuts, &marks)),
     );
     if let Some(wanted) = dip.wanted {
-        match send::millis(Second::base(rounded(wanted))) {
+        match send::millis(rounded(Second::base(wanted))) {
             Ok(wanted) => *off = wanted,
             Err(why) => return Some(Ask::Refused(CYCLE, why)),
         }
@@ -162,7 +162,7 @@ pub(super) fn pulse(ui: &mut Ui, device: &DevicePanel<Power>, is_cycling: bool, 
         },
     );
     if let Some(wanted) = dip.wanted {
-        match send::micros(Second::base(rounded(wanted))) {
+        match send::micros(rounded(Second::base(wanted))) {
             Ok(wanted) => *length = wanted,
             Err(why) => return Some(Ask::Refused(PULSE, why)),
         }
@@ -208,7 +208,7 @@ pub(super) fn send_pulse(device: &mut DevicePanel<Power>, length: Micros<u32>) {
     device.send(PULSE, move |device| async move {
         let args = (Second::from(length), None::<Second>);
         let pulse: VbusPulse = device.ask::<_, _, PowerError>("plug.vbus_pulse", &args).await.map_err(words::told)?;
-        let (time, late) = (measured(pulse.off.to_f64()), Number::secs(Some(pulse.late.to_f64())));
+        let (time, late) = (measured(pulse.off), Number::secs(Some(pulse.late.to_f64())));
         match pulse.state {
             VbusState::On => Ok(format!("VBUS was cut for {time}, {late} late.")),
             state => Err(Failed::new(format!("VBUS did not come back after {time}. It is {}", state_text(state)))),
@@ -217,21 +217,23 @@ pub(super) fn send_pulse(device: &mut DevicePanel<Power>, length: Micros<u32>) {
 }
 
 /// A measured time to the microsecond: `1.003 ms`.
-fn measured(secs: f64) -> Number {
-    if secs < 1e-3 {
-        Number::secs(Some(secs))
+fn measured(time: Second) -> Number {
+    let plain = Some(time.to_f64());
+    if time < Second::milli(1) {
+        Number::secs(plain)
     } else {
-        Number::of(Some(secs), &SecondUnit::EXPR, Prefix::Milli, 3)
+        Number::of(plain, &SecondUnit::EXPR, Prefix::Milli, 3)
     }
 }
 
-/// `secs`, which is above zero, to two digits.
-fn rounded(secs: f64) -> f64 {
-    if !secs.is_normal() {
-        return secs;
+/// `time`, which is above zero, to two digits.
+fn rounded(time: Second) -> Second {
+    let plain = time.to_f64();
+    if !plain.is_normal() {
+        return time;
     }
-    let step = 10_f64.powf(secs.log10().floor() - 1.0);
-    (secs / step).round() * step
+    let step = 10_f64.powf(plain.log10().floor() - 1.0);
+    Second::base((plain / step).round() * step)
 }
 
 #[cfg(test)]
@@ -255,7 +257,7 @@ mod tests {
 
     #[test]
     fn a_dragged_time_has_two_digits() {
-        assert!((rounded(0.5123) - 0.51).abs() < 1e-9);
-        assert!((rounded(0.000_012_7) - 0.000_013).abs() < 1e-12);
+        assert!((rounded(Second::base(0.5123)).to_f64() - 0.51).abs() < 1e-9);
+        assert!((rounded(Second::base(0.000_012_7)).to_f64() - 0.000_013).abs() < 1e-12);
     }
 }
