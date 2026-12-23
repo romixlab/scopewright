@@ -4,7 +4,8 @@
 
 use crate::linked;
 use crate::start_page::{locked, loop_over};
-use crate::xy::{Look, PairRead, TITLE, gpu_lanes};
+use crate::xy::{PairRead, TITLE, gpu_lanes};
+use crate::xy_look::Look;
 use eventfull_gpu::GpuLanes;
 use eventfull_timeline::phosphor::BeamProvider;
 use eventfull_timeline::theme::Theme;

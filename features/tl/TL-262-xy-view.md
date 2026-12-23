@@ -7,9 +7,13 @@ summary: An XY view beside the timeline draws two series channels on one clock a
 code:
   - crates/domain/sw_jobs/src/xy.rs
   - crates/ui/sw_timeline_ui/src/xy.rs
+  - crates/ui/sw_timeline_ui/src/xy_look.rs
+  - crates/domain/sw_commands/src/xy.rs
+  - crates/contracts/sw_layouts_api/src/xy.rs
 tests:
   - crates/ui/sw_timeline_ui/tests/it/xy.rs
   - crates/domain/sw_commands/tests/it/analyses.rs
+  - crates/domain/sw_commands/tests/it/xy.rs
 ---
 
 A widget beside the timeline that draws two series channels as x and y, on eventfull's `XyView`, linked to the timeline's
@@ -28,5 +32,10 @@ cursor and selection; opened and closed by command.
 - Done: the Phosphor switch on the view draws the path as light on a CRT's phosphor (eventfull TL-329). It
   glows for 100 µs to for ever, as picked beside the switch. The look is saved with the view, so each project keeps its own; without wgpu the switch is
   off and says why.
-- Tests: `sw_timeline_ui/tests/it/xy.rs` (a stereo clip draws a circle, a click moves the cursor, the look comes back),
-  `sw_commands/tests/it/analyses.rs` and `layouts.rs`.
+- Done: a menu beside the switch chooses the tube: P1, P3, P4, P7, P11, P31, P39 or the path's own colour. Another
+  chooses the grid under the path and its strength (eventfull TL-355). A tube brings its own persistence and, on the light theme, its
+  own dark screen. A tube or grid of a later version opens as the default.
+- Done: `layouts.set_xy_tube` and `layouts.set_xy_grid` set them on every open view of a pair, for agents too. A view
+  the window has not opened yet gets them as it opens. A choice on a view stays on that view.
+- Tests: `sw_timeline_ui/tests/it/xy.rs` (a stereo clip draws a circle, a click moves the cursor, the look comes back, commands
+  change it), `src/xy_look.rs` (what is saved), `sw_commands/tests/it/xy.rs`, `analyses.rs` and `layouts.rs`.

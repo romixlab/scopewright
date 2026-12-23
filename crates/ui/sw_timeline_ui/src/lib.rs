@@ -72,6 +72,7 @@ mod table;
 mod toasts;
 mod transport;
 mod xy;
+mod xy_look;
 
 use comments::Sending;
 use drawn::{Chosen, Drawn, Menus, Now};

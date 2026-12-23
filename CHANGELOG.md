@@ -12,6 +12,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Try the demo also connects a pretend Portwright with a charging phone, to try every device panel without hardware (PLAT-10).
 - `session.adc_read_every_ms` sets how often a device's ADC channel is read while it records, 100 ms at first (ADC-1).
 - The XY view's Phosphor switch draws the path as light on a CRT, saved with the view (TL-262).
+- The XY view glows in the colour and for the time of real CRT tubes, from P1 to P39 (TL-262).
+- The XY view draws grids under the path: lines, dots, a scope's graticule, polar and constellations, at any strength (TL-262).
+- `layouts.set_xy_tube` and `layouts.set_xy_grid` choose an XY view's tube and grid, for agents too (TL-262, AI-1).
 - The demo's XY views open with the phosphor on, its light kept for ever (PLAT-59, PLAT-60).
 - A stale result's lane offers Compute again in its light's card and its menu, stale inputs first (TL-330).
 - `session.analyses.recompute` computes a stale result again, for agents too (TL-330, AI-1).

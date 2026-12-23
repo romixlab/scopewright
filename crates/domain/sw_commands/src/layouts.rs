@@ -18,6 +18,7 @@ use crate::hub;
 use crate::lock::locked;
 use crate::process::Process;
 use crate::state::Session;
+use crate::xy;
 use std::sync::Arc;
 use sw_actors::Access;
 use sw_api_types::{
@@ -25,13 +26,15 @@ use sw_api_types::{
     WIDGET_KIND_MAX, WidgetRefOwned, WidgetSourceOwned,
 };
 use sw_devices::{RolesError, Wanted};
+use sw_jobs::xy::XY_VIEW;
 use sw_layouts::{Arrangement, Channel, Current, Layout, LayoutName, LayoutsError, NamedRole, Shelf, Source, Widget};
-use sw_layouts_api::{LAYOUT_PATH_MAX, LAYOUT_WIDGETS_MAX, LAYOUTS_MAX, LayoutError, LayoutInfoOwned};
+use sw_layouts_api::{LAYOUT_PATH_MAX, LAYOUT_WIDGETS_MAX, LAYOUTS_MAX, LayoutError, LayoutInfoOwned, XyGrid, XyTube};
 use sw_paths::Folders;
 use sw_session_api::ChangeKind;
 use wire_weaver::CallContext;
 use wire_weaver::call::{BoxFuture, CallError, Error};
 use ww_api::prelude::MaxLen;
+use ww_si::Percent;
 
 /// A layout name as the commands take it.
 type Name = MaxLen<String, LAYOUT_NAME_MAX>;
@@ -303,6 +306,25 @@ impl sw_layouts_api::Layouts for LayoutsArea<'_> {
         self.process.note(ChangeKind::Layout);
         Ok(())
     }
+
+    async fn set_xy_tube(&self, _cx: &CallContext, pair: TrackPair, tube: XyTube) -> Reply<()> {
+        xy::set_tube(self.process, pair, tube)
+    }
+
+    async fn set_xy_grid(&self, _cx: &CallContext, pair: TrackPair, grid: XyGrid, strength: Percent<u8>) -> Reply<()> {
+        xy::set_grid(self.process, pair, grid, strength)
+    }
+}
+
+/// The pairs of the XY views the current layout holds.
+pub(crate) fn xy_pairs(process: &Process) -> Vec<TrackPair> {
+    let current = locked(&process.layout);
+    let views = current.layout().widgets.iter().filter(|widget| widget.kind == XY_VIEW);
+    let pairs = views.filter_map(|view| match view.source {
+        Some(Source::Pair { x, y }) => Some(TrackPair { x: series_channel(x), y: series_channel(y) }),
+        _ => None,
+    });
+    pairs.collect()
 }
 
 /// `name`, argument `arg` of the call, as a layout name.

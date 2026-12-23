@@ -90,6 +90,7 @@ mod tasks;
 mod updates;
 mod view;
 mod window;
+mod xy;
 
 pub use actors::ActorsArea;
 pub use asking::{ASKING_MAX, Asking, AskingError};
@@ -129,6 +130,7 @@ pub use tasks::Threads;
 pub use updates::{Updater, UpdatesArea, UpdatesReply};
 pub use view::ViewArea;
 pub use window::{ConnectionError, Holding, WINDOWS_MAX, Window, WindowError};
+pub use xy::{XyViewLink, XyWanted};
 
 use lock::locked;
 use process::Process;

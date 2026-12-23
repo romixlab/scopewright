@@ -4,8 +4,13 @@
 //! never loads a layout by itself; `load` is a person's or an agent's command.
 #![cfg_attr(not(feature = "std"), no_std)]
 
-use sw_api_types::{LAYOUT_NAME_MAX, LimitError, LookupError, WIDGET_KIND_MAX, WidgetRef, WidgetSource};
+pub mod xy;
+
+use sw_api_types::{LAYOUT_NAME_MAX, LimitError, LookupError, TrackPair, WIDGET_KIND_MAX, WidgetRef, WidgetSource};
 use ww_api::prelude::*;
+use ww_si::Percent;
+
+pub use xy::*;
 
 /// Most layouts listed.
 pub const LAYOUTS_MAX: usize = 128;
@@ -65,6 +70,16 @@ pub trait LayoutsApi {
     /// each.
     #[effect(read)]
     fn widgets() -> Result<MaxLen<RefVec<'i, WidgetRef<'i>>, LAYOUT_WIDGETS_MAX>, LayoutError>;
+
+    /// Draws the open XY views of `pair` as `tube` does: as a line, or as the light of a CRT, which then glows as long
+    /// as that tube's phosphor did. Without an open view of the pair: [LayoutError::UnknownWidget].
+    #[effect(edit)]
+    fn set_xy_tube(pair: TrackPair, tube: XyTube) -> Result<(), LayoutError>;
+
+    /// Draws `grid` under the path of the open XY views of `pair`, `strength` strong: 0 % hides it, more than 100 % is
+    /// refused. Without an open view of the pair: [LayoutError::UnknownWidget].
+    #[effect(edit)]
+    fn set_xy_grid(pair: TrackPair, grid: XyGrid, strength: Percent<u8>) -> Result<(), LayoutError>;
 }
 
 /// A layout.

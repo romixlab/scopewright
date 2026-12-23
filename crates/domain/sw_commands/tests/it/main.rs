@@ -60,6 +60,7 @@ mod updates;
 mod view;
 mod windows;
 mod ww_hub;
+mod xy;
 
 use std::sync::Arc;
 use std::time::Duration;
