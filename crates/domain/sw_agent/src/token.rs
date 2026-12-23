@@ -1,6 +1,7 @@
 //! The token that ties a connection to a tile, and who sits there.
 
 use crate::Preset;
+use crate::life::link::Gone;
 use futures_channel::oneshot;
 use serde::{Deserialize, Serialize};
 use sw_api_types::SessionId;
@@ -100,6 +101,8 @@ pub struct Held {
     pub seat: Seat,
     /// Resolves once the program ended.
     pub(crate) ended: oneshot::Receiver<()>,
+    /// After `ended`: a window woken by it finds the connection closed.
+    pub(crate) _gone: Gone,
 }
 
 impl Held {

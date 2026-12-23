@@ -2,7 +2,7 @@
 
 use serde_json::{Value, json};
 use std::io::{self, BufRead as _, BufReader, Write as _};
-use std::process::{Command, ExitCode, Stdio};
+use std::process::{Child, ChildStdin, ChildStdout, Command, ExitCode, Stdio};
 
 /// The screen it starts with, as a terminal program prints one: cleared, a box, the prompt.
 const SCREEN: &str =
@@ -40,22 +40,27 @@ fn talk(server: &[String]) -> io::Result<ExitCode> {
     let mut out = io::stdout();
     write!(out, "{SCREEN}{WORKING}")?;
     out.flush()?;
+    let mut connected = None;
     if let Some((program, args)) = server.split_first() {
-        let me = ask_who(program, args)?;
-        write!(out, "I am {me}\r\n")?;
+        let mut to = Connected::start(program, args)?;
+        write!(out, "I am {}\r\n", to.ask_who()?)?;
+        connected = Some(to);
     }
     write!(out, "{DONE}{PASTES_ON}ready\r\n")?;
     out.flush()?;
-    repeat(&mut out)
+    repeat(&mut out, connected)
 }
 
 /// Says each line typed or pasted again, until `quit CODE` or the end of the input. `menu` asks a question that takes
-/// keys alone until the next line.
-fn repeat(out: &mut impl io::Write) -> io::Result<ExitCode> {
+/// keys alone until the next line, and `leave` closes the server it is `connected` to.
+fn repeat(out: &mut impl io::Write, mut connected: Option<Connected>) -> io::Result<ExitCode> {
     for line in io::stdin().lock().lines() {
         let line = line?.replace("\x1b[200~", "").replace("\x1b[201~", "");
         if let Some(code) = line.strip_prefix("quit ") {
             return Ok(code.trim().parse().map_or(ExitCode::FAILURE, |code: u8| ExitCode::from(code)));
+        }
+        if line == "leave" {
+            drop(connected.take());
         }
         if line == "menu" {
             write!(out, "{PASTES_OFF}pick y or n\r\n")?;
@@ -67,21 +72,41 @@ fn repeat(out: &mut impl io::Write) -> io::Result<ExitCode> {
     Ok(ExitCode::SUCCESS)
 }
 
-/// Starts the MCP server `program` with this program's environment, as an agent does, and asks it `actors.me`: the text
-/// of its answer.
-fn ask_who(program: &str, args: &[String]) -> io::Result<String> {
-    let mut server = Command::new(program).args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()?;
-    let closed = || io::Error::other("the server has no pipe");
-    let to = server.stdin.take().ok_or_else(closed)?;
-    let mut from = BufReader::new(server.stdout.take().ok_or_else(closed)?);
-    let result = call_me(to, &mut from)?;
-    server.wait()?;
-    let text = result.pointer("/content/0/text").and_then(Value::as_str);
-    Ok(text.ok_or_else(|| io::Error::other(format!("not a tool's answer: {result}")))?.to_owned())
+/// The MCP server the agent started. Dropped, its input closes, and it is waited for.
+struct Connected {
+    server: Child,
+    to: Option<ChildStdin>,
+    from: BufReader<ChildStdout>,
 }
 
-/// Greets the server and calls `actors.me`: the result of the call. The server hears the end as `to` closes.
-fn call_me(mut to: impl io::Write, from: &mut impl io::BufRead) -> io::Result<Value> {
+impl Connected {
+    /// Starts the MCP server `program` with this program's environment, as an agent does.
+    fn start(program: &str, args: &[String]) -> io::Result<Self> {
+        let mut server = Command::new(program).args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()?;
+        let closed = || io::Error::other("the server has no pipe");
+        let to = Some(server.stdin.take().ok_or_else(closed)?);
+        let from = BufReader::new(server.stdout.take().ok_or_else(closed)?);
+        Ok(Self { server, to, from })
+    }
+
+    /// Asks it `actors.me`: the text of its answer.
+    fn ask_who(&mut self) -> io::Result<String> {
+        let to = self.to.as_mut().ok_or_else(|| io::Error::other("the server is closed"))?;
+        let result = call_me(to, &mut self.from)?;
+        let text = result.pointer("/content/0/text").and_then(Value::as_str);
+        Ok(text.ok_or_else(|| io::Error::other(format!("not a tool's answer: {result}")))?.to_owned())
+    }
+}
+
+impl Drop for Connected {
+    fn drop(&mut self) {
+        drop(self.to.take()); // the server ends with its input
+        self.server.wait().ok();
+    }
+}
+
+/// Greets the server and calls `actors.me`: the result of the call.
+fn call_me(to: &mut impl io::Write, from: &mut impl io::BufRead) -> io::Result<Value> {
     let hello = json!({
         "protocolVersion": "2025-06-18",
         "capabilities": {},
