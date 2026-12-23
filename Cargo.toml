@@ -308,7 +308,6 @@ sw_uart_ui = { path = "crates/ui/sw_uart_ui" }
 sw_audio_in_ui = { path = "crates/ui/sw_audio_in_ui" }
 sw_spi = { path = "crates/domain/sw_spi" }
 sw_view_api = { path = "crates/contracts/sw_view_api", default-features = false }
-sw_web_cli = { path = "crates/product/sw_web_cli" }
 
 [profile.dev]
 opt-level = 1 # debug builds run faster

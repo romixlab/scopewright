@@ -234,7 +234,7 @@ async fn device(stream: TcpStream, shared: &Shared) -> io::Result<()> {
             from_page = socket.next() => match from_page {
                 Some(Ok(Message::Binary(bytes))) => {
                     let Some((kind, message)) = bytes.split_first() else { continue };
-                    host.send(*kind, message.to_vec()).map_err(|_| io::Error::other("the device is gone"))?;
+                    host.send(*kind, message.to_vec()).map_err(|_unsent| io::Error::other("the device is gone"))?;
                 }
                 Some(Ok(_)) => {}
                 Some(Err(_)) | None => return Ok(()),

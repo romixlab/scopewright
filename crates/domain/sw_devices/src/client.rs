@@ -44,10 +44,6 @@ macro_rules! trait_client {
             }
         }
 
-        #[cfg_attr(
-            not(test),
-            expect(clippy::wildcard_imports, reason = "the generated client names what it needs from the parent module")
-        )]
         mod $module {
             use super::*;
             wire_weaver::ww_codegen!(
