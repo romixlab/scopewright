@@ -58,7 +58,7 @@ impl Decoder for Messages {
         Ok(())
     }
 
-    fn gap(&mut self, _port: &'static str, _lost: Option<Count<Item, u64>>, out: &mut dyn Output) {
+    fn gap(&mut self, _port: &str, _lost: Option<Count<Item, u64>>, out: &mut dyn Output) {
         self.plug = PortState::default();
         self.host = PortState::default();
         self.other = PortState::default();
@@ -190,7 +190,7 @@ impl Messages {
             };
             let mut message = PdMessage::from_ww_bytes(&held.item).expect("an item this decoder wrote");
             message.receipt = receipt;
-            out.put(crate::MESSAGES.name, held.span, &encode(&message));
+            out.put(&crate::MESSAGES.name, held.span, &encode(&message));
             self.waiting.pop_front();
         }
     }

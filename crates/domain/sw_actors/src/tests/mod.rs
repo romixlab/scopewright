@@ -1,5 +1,7 @@
 //! The actors as the gate and the commands use them, and the helpers the module tests share.
 
+mod scripts;
+
 use crate::{
     Actors, Call, Connection, Device, Joining, Moved, Refusal, Rights, Ruling, Settings, Settled, Tile, WATCHERS_MAX, WatchersFull,
     Watching, actor_id,

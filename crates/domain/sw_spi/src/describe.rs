@@ -55,7 +55,7 @@ impl Describe for FrameDescriber {
             told.row("cut", "longer than the device holds".to_owned()).mark().main();
         }
         if let Ok(value) = i64::try_from(length) {
-            told.measured("length", FieldValue::Integer { value, unit: "B" }, Decimals::Places(0)).key();
+            told.measured("length", FieldValue::Integer { value, unit: "B".into() }, Decimals::Places(0)).key();
         }
         told.field("truncated", FieldValue::Flag(frame.truncated));
         Some(told)
@@ -113,7 +113,7 @@ mod tests {
         let told = told(&[0x9F, 0], &[0xFF, 0xEF], false);
         assert_eq!((told.line.as_str(), told.short.as_str(), told.class), ("out 9F 00, in FF EF", "2 B", FRAME_WHOLE));
         assert_eq!(told.title.as_deref(), Some("SPI frame"));
-        let rows: Vec<_> = told.rows().iter().map(|row| (row.name, row.text.as_str(), row.place)).collect();
+        let rows: Vec<_> = told.rows().iter().map(|row| (&*row.name, row.text.as_str(), row.place)).collect();
         let expected = [
             ("out", "9F 00", Place::Main),
             ("in", "FF EF", Place::Main),

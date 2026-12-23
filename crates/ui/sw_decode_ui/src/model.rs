@@ -119,7 +119,7 @@ pub(crate) async fn send(api: Caller, ask: Ask) -> Done {
 // TODO(DEC-1): edited by their model, once a decoder takes any.
 fn params(id: &str, type_hash: [u8; 8]) -> Result<DecoderParamsOwned, String> {
     let kind = sw_decode::decoder(id).ok_or_else(|| format!("The app has no decoder {id}."))?;
-    let bytes = MaxLen::new((kind.params)().initial).map_err(|error| error.to_string())?;
+    let bytes = MaxLen::new(kind.params().initial).map_err(|error| error.to_string())?;
     Ok(DecoderParamsOwned { type_hash, bytes })
 }
 

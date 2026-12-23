@@ -45,13 +45,14 @@ fn feature(told: &mut Description, name: &'static str, measured: FieldValue) {
     let FieldValue::Number { value, .. } = measured else { return };
     match name {
         "peak" => {
-            told.number(name, &FieldValue::Number { value: db_of_amplitude(value), unit: "dBFS" }, TENTHS).key();
+            told.number(name, &FieldValue::Number { value: db_of_amplitude(value), unit: "dBFS".into() }, TENTHS)
+                .key();
             told.field(name, measured);
         }
         "ratio" => {
             // 0 where the detector measured no background
             if value > 0.0 {
-                let over = FieldValue::Number { value: 10.0 * value.log10(), unit: "dB" };
+                let over = FieldValue::Number { value: 10.0 * value.log10(), unit: "dB".into() };
                 told.number("over background", &over, TENTHS).main();
             }
             told.field(name, measured);
@@ -88,7 +89,7 @@ impl Describe for BurstDescriber {
         let told = Description::new(format!("{peak} dBFS, {centroid} kHz"), format!("{peak} dBFS"), class);
         let mut told = told.titled(if burst.cut { "burst, cut" } else { "burst" }.to_owned()).like("burst".to_owned());
         for (name, value, unit) in fields(&burst) {
-            feature(&mut told, name, FieldValue::Number { value, unit });
+            feature(&mut told, name, FieldValue::Number { value, unit: unit.into() });
         }
         if burst.cut {
             told.row("cut", "yes".to_owned()).mark().in_title();
@@ -138,7 +139,7 @@ mod tests {
     #[test]
     fn its_rows_tell_every_feature() {
         let cut = told(true);
-        let rows: Vec<_> = cut.rows().iter().map(|row| (row.name, format!("{} {}", row.text, row.unit), row.place)).collect();
+        let rows: Vec<_> = cut.rows().iter().map(|row| (&*row.name, format!("{} {}", row.text, row.unit), row.place)).collect();
         let expected = [
             ("peak", "−12.0 dBFS", Place::Key(Tone::Plain)),
             ("rise", "500 µs", Place::Main),
@@ -156,7 +157,7 @@ mod tests {
     #[test]
     fn its_fields_are_its_quantities_by_the_names_a_filter_reads() {
         let cut = told(true);
-        let names: Vec<_> = cut.fields().iter().map(|field| field.name).collect();
+        let names: Vec<_> = cut.fields().iter().map(|field| &*field.name).collect();
         assert_eq!(names, ["peak", "rise", "energy", "centroid", "ratio", "cut"]);
         let numbers: Vec<_> = cut.numbers().map(|(name, _, unit)| (name, unit)).collect();
         assert_eq!(numbers, [("peak", ""), ("rise", "s"), ("energy", "FS²·s"), ("centroid", "Hz"), ("ratio", "")]);
@@ -169,7 +170,7 @@ mod tests {
         let bare: Vec<_> = cut
             .fields()
             .iter()
-            .map(|field| field.name)
+            .map(|field| &*field.name)
             .filter(|name| BurstDescriber.about(name).is_none())
             .collect();
         assert_eq!(bare, Vec::<&str>::new(), "fields with no description");

@@ -6,8 +6,10 @@ mod number;
 mod row;
 
 pub use exact_units::format::Decimals;
+pub use number::DECIMALS;
 pub use row::{Place, Row, Tone};
 
+use std::borrow::Cow;
 use std::fmt;
 use std::sync::Arc;
 
@@ -79,7 +81,7 @@ pub struct Description {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Field {
     /// Its name, as a filter names it: `peak`.
-    pub name: &'static str,
+    pub name: Cow<'static, str>,
     /// Its value.
     pub value: FieldValue,
     /// The decimals a person reads it with.
@@ -96,14 +98,14 @@ pub enum FieldValue {
         /// The number.
         value: f64,
         /// Its unit; empty for none.
-        unit: &'static str,
+        unit: Cow<'static, str>,
     },
     /// A whole number in `unit`.
     Integer {
         /// The number.
         value: i64,
         /// Its unit; empty for none.
-        unit: &'static str,
+        unit: Cow<'static, str>,
     },
     /// Yes or no.
     Flag(bool),
@@ -114,9 +116,9 @@ impl fmt::Display for FieldValue {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             FieldValue::Text(text) => f.write_str(text),
-            FieldValue::Number { value, unit: "" } => write!(f, "{value}"),
+            FieldValue::Number { value, unit } if unit.is_empty() => write!(f, "{value}"),
             FieldValue::Number { value, unit } => write!(f, "{value} {unit}"),
-            FieldValue::Integer { value, unit: "" } => write!(f, "{value}"),
+            FieldValue::Integer { value, unit } if unit.is_empty() => write!(f, "{value}"),
             FieldValue::Integer { value, unit } => write!(f, "{value} {unit}"),
             FieldValue::Flag(flag) => write!(f, "{flag}"),
         }
@@ -129,7 +131,7 @@ impl FieldValue {
         clippy::cast_precision_loss,
         reason = "a count past 2^53 is drawn and counted as near as an f64 holds it"
     )]
-    pub fn number(&self) -> Option<(f64, &'static str)> {
+    pub fn number(&self) -> Option<(f64, &str)> {
         match self {
             FieldValue::Number { value, unit } => Some((*value, unit)),
             FieldValue::Integer { value, unit } => Some((*value as f64, unit)),
@@ -167,12 +169,12 @@ impl Description {
     }
 
     /// Adds the row `name` with `text`, to give a unit, a mark or its place in a card.
-    pub fn row(&mut self, name: &'static str, text: String) -> &mut Row {
+    pub fn row(&mut self, name: impl Into<Cow<'static, str>>, text: String) -> &mut Row {
         self.rows.push_mut(Row::new(name, text))
     }
 
     /// Adds the row `name` with `value` as a person reads it, a number with `decimals`.
-    pub fn number(&mut self, name: &'static str, value: &FieldValue, decimals: Decimals) -> &mut Row {
+    pub fn number(&mut self, name: impl Into<Cow<'static, str>>, value: &FieldValue, decimals: Decimals) -> &mut Row {
         let (text, unit) = number::written(value, decimals);
         let row = self.row(name, text);
         row.unit = unit;
@@ -180,18 +182,19 @@ impl Description {
     }
 
     /// Adds the field `name` with `value`, and the row that writes it with `decimals`.
-    pub fn measured(&mut self, name: &'static str, value: FieldValue, decimals: Decimals) -> &mut Row {
-        self.fields.push(Field { name, value: value.clone(), decimals });
+    pub fn measured(&mut self, name: impl Into<Cow<'static, str>>, value: FieldValue, decimals: Decimals) -> &mut Row {
+        let name = name.into();
+        self.fields.push(Field { name: name.clone(), value: value.clone(), decimals });
         self.number(name, &value, decimals)
     }
 
     /// Adds the field `name` with `value`.
-    pub fn field(&mut self, name: &'static str, value: FieldValue) {
-        self.fields.push(Field { name, value, decimals: number::DECIMALS });
+    pub fn field(&mut self, name: impl Into<Cow<'static, str>>, value: FieldValue) {
+        self.fields.push(Field { name: name.into(), value, decimals: number::DECIMALS });
     }
 
     /// Adds the field `name`, a text.
-    pub fn text(&mut self, name: &'static str, text: String) {
+    pub fn text(&mut self, name: impl Into<Cow<'static, str>>, text: String) {
         self.field(name, FieldValue::Text(text));
     }
 
@@ -206,10 +209,10 @@ impl Description {
     }
 
     /// Its fields that are numbers: name, value and unit.
-    pub fn numbers(&self) -> impl Iterator<Item = (&'static str, f64, &'static str)> + '_ {
+    pub fn numbers(&self) -> impl Iterator<Item = (&str, f64, &str)> {
         self.fields
             .iter()
-            .filter_map(|field| field.value.number().map(|(value, unit)| (field.name, value, unit)))
+            .filter_map(|field| field.value.number().map(|(value, unit)| (&*field.name, value, unit)))
     }
 }
 
@@ -278,7 +281,7 @@ mod tests {
         fn describe(&self, payload: &[u8], _flags: u32, _digits: u8) -> Option<Description> {
             let mut told = Description::new(format!("{} bytes", payload.len()), String::new(), 0);
             told.row("length", payload.len().to_string()).unit("B").mark();
-            told.field("length", FieldValue::Integer { value: i64::try_from(payload.len()).ok()?, unit: "B" });
+            told.field("length", FieldValue::Integer { value: i64::try_from(payload.len()).ok()?, unit: "B".into() });
             told.text("first", format!("{:?}", payload.first()));
             Some(told)
         }
@@ -322,10 +325,10 @@ mod tests {
     #[test]
     fn a_measured_field_is_a_row_with_the_decimals_it_states() {
         let mut told = Description::new("one".to_owned(), String::new(), 0);
-        let level = FieldValue::Number { value: -12.041, unit: "dB" };
+        let level = FieldValue::Number { value: -12.041, unit: "dB".into() };
         told.measured("level", level.clone(), Decimals::Places(1)).main();
         let [row] = told.rows() else { panic!("one row: {told:?}") };
-        assert_eq!((row.name, row.text.as_str(), &*row.unit, row.place), ("level", "−12.0", "dB", Place::Main));
+        assert_eq!((&*row.name, row.text.as_str(), &*row.unit, row.place), ("level", "−12.0", "dB", Place::Main));
         let [field] = told.fields() else { panic!("one field: {told:?}") };
         assert_eq!((&field.value, field.decimals), (&level, Decimals::Places(1)), "the field keeps every digit");
     }

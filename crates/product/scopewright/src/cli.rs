@@ -313,6 +313,8 @@ mod tests {
             "mcp.remote_port",
             "agents.read_anywhere",
             "agents.write_anywhere",
+            "scripts.confirm",
+            "scripts.at_end",
             "bursts.presets",
             "session.new_tape_offer_bytes",
             "session.import_spill_bytes",
@@ -365,6 +367,7 @@ mod tests {
         let sections = [
             "mcp",
             "agents",
+            "scripts",
             "bursts",
             "session",
             "calls",

@@ -19,9 +19,11 @@ pub use pass::{DecodeError, Pass, Recipe, Stepped};
 #[cfg(not(target_arch = "wasm32"))]
 pub use running::WORKER_FILE;
 pub use running::{Host, Place};
-pub use sw_decode_api::{BadParams, DecoderKind, ItemType, Params, Port};
+pub use sw_decode_api::{BadParams, DecoderKind, ItemType, MakeDecoder, Params, Port};
 pub use sw_link::{ANSWER_MAX, EngineError};
 pub use tracks::{DECODER_DIMENSION, OUTPUT_DIMENSION, Source, find_inputs, items_held, sources_of};
+
+use std::sync::Arc;
 
 /// A decoder the app links, submitted with `inventory::submit!`.
 pub struct Linked(pub &'static DecoderKind);
@@ -29,15 +31,19 @@ pub struct Linked(pub &'static DecoderKind);
 inventory::collect!(Linked);
 
 /// The decoders the app links, in the order of their ids.
-pub fn decoders() -> Vec<&'static DecoderKind> {
-    let mut all: Vec<_> = inventory::iter::<Linked>.into_iter().map(|linked| linked.0).collect();
-    all.sort_by_key(|kind| kind.about.id);
+pub fn decoders() -> Vec<Arc<DecoderKind>> {
+    let mut all: Vec<_> = inventory::iter::<Linked>.into_iter().map(|linked| Arc::new(linked.0.clone())).collect();
+    all.sort_by(|one, other| one.about.id.cmp(&other.about.id));
     all
 }
 
 /// The decoder `id`; `None` when the app links none of that id.
-pub fn decoder(id: &str) -> Option<&'static DecoderKind> {
-    inventory::iter::<Linked>.into_iter().map(|linked| linked.0).find(|kind| kind.about.id == id)
+pub fn decoder(id: &str) -> Option<Arc<DecoderKind>> {
+    inventory::iter::<Linked>
+        .into_iter()
+        .map(|linked| linked.0)
+        .find(|kind| kind.about.id == id)
+        .map(|kind| Arc::new(kind.clone()))
 }
 
 // The edges of the crate map; each `as _` goes once code names the crate.

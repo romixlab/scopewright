@@ -101,7 +101,7 @@ mod tests {
         let done = CallDescriber.describe(&payload(I2cOutcomeOwned::Done), 0, 3).expect("a call");
         assert_eq!((done.line.as_str(), done.short.as_str(), done.class), ("0x68 R 71", "0x68", CALL_DONE));
         assert_eq!(done.title.as_deref(), Some("0x68 read"));
-        let rows: Vec<_> = done.rows().iter().map(|row| (row.name, row.text.as_str(), row.place)).collect();
+        let rows: Vec<_> = done.rows().iter().map(|row| (&*row.name, row.text.as_str(), row.place)).collect();
         let done_well = Place::Key(Tone::Plain);
         assert_eq!(
             rows,
@@ -111,7 +111,7 @@ mod tests {
                 ("read", "71", Place::Main)
             ]
         );
-        let fields: Vec<_> = done.fields().iter().map(|field| (field.name, field.value.to_string())).collect();
+        let fields: Vec<_> = done.fields().iter().map(|field| (&*field.name, field.value.to_string())).collect();
         assert_eq!(
             fields,
             [

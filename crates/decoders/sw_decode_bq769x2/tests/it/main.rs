@@ -34,7 +34,7 @@ impl Bench {
 
     fn feed(&mut self, item: &[u8]) {
         let span = Span::at(Nanos::new(7));
-        let input = Input { port: TRANSACTIONS.name, span, item };
+        let input = Input { port: &TRANSACTIONS.name, span, item };
         self.decoder.feed(input, &mut self.out).expect("a call");
     }
 
@@ -71,7 +71,7 @@ fn without_input_it_writes_nothing() {
 
 #[test]
 fn unknown_parameters_are_refused() {
-    assert!((DECODER.make)(&[0xff; 64]).is_err());
+    assert!(DECODER.make(&[0xff; 64]).is_err());
 }
 
 #[test]
@@ -119,7 +119,7 @@ fn a_read_alone_goes_on_where_the_last_access_ended() {
 fn after_a_gap_a_read_alone_says_its_register_is_not_known() {
     let mut bench = Bench::new();
     bench.done(&[write(&[0x14])]);
-    bench.decoder.gap(TRANSACTIONS.name, None, &mut bench.out);
+    bench.decoder.gap(&TRANSACTIONS.name, None, &mut bench.out);
     let told = bench.done(&[read(&[0x74, 0x0e])]);
     assert_eq!(told, ["R ? [74 0e] !which register it read is not known: its address was sent before"]);
 }
@@ -238,7 +238,7 @@ fn another_chip_on_the_bus_is_not_decoded() {
 fn bytes_that_are_no_call_are_refused() {
     let mut out: Vec<Decoded> = Vec::new();
     let input = Input {
-        port: TRANSACTIONS.name,
+        port: &TRANSACTIONS.name,
         span: Span::at(Nanos::new(0)),
         item: &[],
     };

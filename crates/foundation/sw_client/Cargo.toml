@@ -1,0 +1,16 @@
+[package]
+name = "sw_client"
+description = "Connects a program outside the app to its command API: finds the running app, starts one without a window, shows the token of its tile"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+sw_api = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

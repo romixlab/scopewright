@@ -210,6 +210,19 @@ ww_json = { git = "https://github.com/vhrdtech/wire_weaver", default-features = 
 ww_quantity = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
 # The evolution test of the crates of stored types: their source against their API snapshots
 wire_weaver_evolution = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
+# The scripts' language and its bytecode (SCR-1). Without files, modules, new syntax or a clock of its own; `unchecked`
+# would take its limits away. `internals` gives the parsed text to the check. About 90 s of CPU to build
+rhai = { version = "=1.27.0", default-features = false, features = [
+    "std",
+    "sync",
+    "grain",
+    "internals",
+    "no_module",
+    "no_custom_syntax",
+    "no_time",
+] }
+# SHA-256 of a script known on this PC (SCR-1); eventfull_store has it in the graph already
+sha2 = { version = "0.11", default-features = false }
 # The MCP face: the protocol, its session and its transports over any byte stream (sw_mcp)
 rmcp = { version = "3.11", default-features = false }
 # The format strings of a device's log, taken apart (LOG-1)
@@ -263,6 +276,10 @@ sw_layouts = { path = "crates/foundation/sw_layouts" }
 sw_layouts_api = { path = "crates/contracts/sw_layouts_api", default-features = false }
 sw_library_api = { path = "crates/contracts/sw_library_api", default-features = false }
 sw_producers = { path = "crates/domain/sw_producers" }
+sw_script = { path = "crates/domain/sw_script" }
+sw_script_rhai = { path = "crates/domain/sw_script_rhai" }
+sw_script_ui = { path = "crates/ui/sw_script_ui" }
+sw_script_api = { path = "crates/contracts/sw_script_api", default-features = false }
 sw_updates_api = { path = "crates/contracts/sw_updates_api", default-features = false }
 sw_link = { path = "crates/domain/sw_link" }
 sw_log = { path = "crates/domain/sw_log" }
