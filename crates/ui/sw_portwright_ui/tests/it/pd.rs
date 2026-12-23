@@ -62,7 +62,7 @@ fn it_keeps_the_margin_of_the_other_panels() {
 
 /// What the dongle's source is set to.
 fn source(bench: &Bench) -> PdSource {
-    bench.mock.with(|state| state.pd_source.clone())
+    bench.mock.look(|state| state.pd_source.clone())
 }
 
 #[test]
