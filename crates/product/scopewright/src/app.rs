@@ -11,6 +11,8 @@ mod opened;
 mod placing;
 mod quit;
 mod start;
+#[cfg(not(target_arch = "wasm32"))]
+mod updated;
 
 use eframe::egui;
 use eframe::egui_wgpu::RenderState;
@@ -208,16 +210,7 @@ impl App {
         // Every widget takes the session's commands and the render state from the shared context.
         let cx = sw_panels::context(session.commands().clone(), calls.clone(), (cc.egui_ctx.clone(), cc.wgpu_render_state.clone()));
         let shell = Shell::new(cc, cx, options());
-        if let Some(moved) = guard.as_ref().and_then(|g| g.recovered.as_ref()) {
-            shell.messages().push(Message::new(
-                Tone::Warn,
-                format!(
-                    "The last start failed before the window appeared: the saved state moved to {} and the app \
-                     started with defaults",
-                    moved.display()
-                ),
-            ));
-        }
+        start::tell_recovered(&shell, guard.as_ref());
         let bursts_given = layered.settings().bursts.clone();
         let session_given = (layered.settings().session, machine_ram());
         let commands = session.commands().clone();
@@ -295,22 +288,6 @@ impl App {
             Err(error) => self.warn(format!("Agents cannot connect: {error}")),
         }
         self.tell_tiles();
-    }
-
-    /// Shows the updates over `source` in the top bar's badge, Restart planning into `relaunch`, and answers the `updates` commands
-    /// from it (PLAT-48); a restart closes `ctx`'s window.
-    #[cfg(not(target_arch = "wasm32"))]
-    pub fn use_updates(&mut self, ctx: &egui::Context, source: Arc<dyn crate::updates::UpdateSource>, relaunch: ve_update::Relaunch) {
-        let commands = self.session.commands().clone();
-        self.show_updates(ctx, crate::updates::Updates::new(source, self.layered.settings().updates, relaunch, commands));
-    }
-
-    /// Shows `updates` in the top bar's badge and answers the `updates` commands from its source (PLAT-48); a restart
-    /// closes `ctx`'s window.
-    #[cfg(not(target_arch = "wasm32"))]
-    pub fn show_updates(&mut self, ctx: &egui::Context, updates: crate::updates::Updates) {
-        self.session.commands().use_updater(updates.updater(ctx));
-        self.main.updates = Some(updates);
     }
 
     /// Shows `text` as a warning in the bottom bar's messages.

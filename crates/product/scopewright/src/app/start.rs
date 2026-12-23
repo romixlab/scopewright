@@ -3,6 +3,7 @@
 use std::sync::Arc;
 use sw_commands::Commands;
 use ve_app::Shell;
+use ve_basics::StartupGuard;
 use ve_dash::Message;
 use ve_theme::Tone;
 
@@ -22,4 +23,18 @@ pub(super) fn give_settings(commands: &Commands, layered: &Layered, shell: &Shel
     commands.use_analysis_settings(settings.analysis);
     commands.use_agents_settings(settings.agents());
     commands.use_scripts(Arc::new(sw_script_rhai::Rhai), settings.scripts());
+}
+
+/// Warns that the last start failed before its window appeared, so the saved state was moved away.
+pub(super) fn tell_recovered(shell: &Shell, guard: Option<&StartupGuard>) {
+    if let Some(moved) = guard.and_then(|g| g.recovered.as_ref()) {
+        shell.messages().push(Message::new(
+            Tone::Warn,
+            format!(
+                "The last start failed before the window appeared: the saved state moved to {} and the app \
+                 started with defaults",
+                moved.display()
+            ),
+        ));
+    }
 }
