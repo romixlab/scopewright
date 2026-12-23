@@ -35,10 +35,11 @@ const PAGES: [(&str, &str, &str); 6] = [
     ),
 ];
 
-/// Declares the pages of `layered` on the Settings window.
-pub fn declare(layered: &mut Layered, s: &mut SettingsUi<'_>) {
+/// Declares the pages of `layered` on the Settings window, and those of the devices and the page `ctx` keeps.
+pub fn declare(ctx: &egui::Context, layered: &mut Layered, s: &mut SettingsUi<'_>) {
     for (section, title, about) in PAGES {
         layered.category(s, section, title, about);
     }
     crate::puck::declare(s);
+    crate::drawing::declare(ctx, s);
 }

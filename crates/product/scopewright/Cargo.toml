@@ -24,6 +24,8 @@ egui = { workspace = true }
 serde = { workspace = true }
 # the frame's spans and the app's messages in its own log (PLAT-15)
 logweaver_marks = { workspace = true }
+# The browser's graphics interfaces, for the choice of one (PLAT-6)
+ve_gpu = { workspace = true }
 # the app shell: top and bottom bars, side panels, pages with tiles of their own, palette, settings (PLAT-2)
 ve_app = { workspace = true }
 ve_basics = { workspace = true }
@@ -127,6 +129,8 @@ ve_update = { workspace = true }
 # In a browser page: its clock and its random bytes for the record of a start (PLAT-6)
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 getrandom = { workspace = true, features = ["wasm_js"] }
+# the stores are written between frames, a page having no thread for it (PLAT-6)
+sw_capture = { workspace = true }
 
 # A sound card's inputs as devices: WASAPI exclusive on Windows (DEV-19)
 [target.'cfg(windows)'.dependencies]

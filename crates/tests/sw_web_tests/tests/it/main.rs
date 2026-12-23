@@ -25,7 +25,13 @@ fn bundle() -> (Server, String) {
 /// Opens the app's own page with `query`; `None` when the browser is missing.
 fn site(kind: Kind, backend: Backend, query: &str, busy: bool) -> Option<(Server, Page, Browser)> {
     let (server, index) = bundle();
-    let start = Start { front: Front::Site(index), ip: LOCALHOST, bundle: server.address(), device: None, busy };
+    let start = Start {
+        front: Front::Site(index),
+        ip: LOCALHOST,
+        bundle: server.address(),
+        device: None,
+        busy,
+    };
     let page = Page::start(start);
     let browser = open(kind, backend, &format!("{}{query}", page.url()))?;
     Some((server, page, browser))
@@ -71,7 +77,9 @@ fn renderer(seen: &Seen) -> &str {
 }
 
 fn opens_the_demo(kind: Kind, backend: Backend, query: &str, name: &str) {
-    let Some((_server, page, _browser)) = site(kind, backend, query, true) else { return };
+    let Some((_server, page, _browser)) = site(kind, backend, query, true) else {
+        return;
+    };
     let first = painted(&page, name);
     let wanted = match backend {
         Backend::WebGl => "WebGL",
@@ -84,7 +92,10 @@ fn opens_the_demo(kind: Kind, backend: Backend, query: &str, name: &str) {
     keep(&page, name);
     assert_eq!(seen.errors, Vec::<String>::new());
     let (median, most, rate) = seen.times_from(from).expect("frames were timed");
-    println!("{name}: a frame takes the app {median:.1} ms, 95 % at most {most:.1} ms; {:.0} a second", rate.get());
+    println!(
+        "{name}: a frame takes the app {median:.1} ms, 95 % at most {most:.1} ms; {:.0} a second",
+        rate.get()
+    );
 }
 
 #[test]
@@ -114,9 +125,17 @@ fn runs_from_the_dongles_page(kind: Kind, name: &str) {
     let (server, _) = bundle();
     let device = format!("web-{name}");
     let _mock = MockDevice::start_scene(&device, Scene::Phone);
-    let start = Start { front: Front::Dongle, ip, bundle: server.address(), device: Some(device), busy: false };
+    let start = Start {
+        front: Front::Dongle,
+        ip,
+        bundle: server.address(),
+        device: Some(device),
+        busy: false,
+    };
     let page = Page::start(start);
-    let Some(_browser) = open(kind, Backend::WebGl, &format!("{}?here", page.url())) else { return };
+    let Some(_browser) = open(kind, Backend::WebGl, &format!("{}?here", page.url())) else {
+        return;
+    };
     let seen = painted(&page, name);
     assert!(renderer(&seen).contains("WebGL"), "a page that is not secure has no WebGPU: {:?}", renderer(&seen));
     let told = page.from_device();
@@ -152,7 +171,9 @@ fn a_device_without_a_panel_opens() {
     });
     let url = url.recv_timeout(Duration::from_secs(20)).expect("the device started");
     let query = format!("?device={url}");
-    let Some((_server, page, _browser)) = site(Kind::Chromium, Backend::WebGl, &query, true) else { return };
+    let Some((_server, page, _browser)) = site(Kind::Chromium, Backend::WebGl, &query, true) else {
+        return;
+    };
     let first = painted(&page, "no-panel");
     let seen = page.wait(PATIENCE, |seen| seen.last() >= first.last() + 200).expect("the app draws on");
     keep(&page, "no-panel");

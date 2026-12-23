@@ -22,7 +22,10 @@ impl fmt::Display for BadAddress {
         match self {
             Self::TooLong => write!(f, "the device's address in ?device= is longer than {ADDRESS_MAX} bytes"),
             Self::NotWebSocket(given) => {
-                write!(f, "?device={given} is no device's address: it starts with ws:// or wss://, such as ws://10.0.0.1/ww")
+                write!(
+                    f,
+                    "?device={given} is no device's address: it starts with ws:// or wss://, such as ws://10.0.0.1/ww"
+                )
             }
         }
     }

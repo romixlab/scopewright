@@ -1,6 +1,7 @@
 //! The app in the page: its canvas, its wgpu backend and what the page says when the app cannot run.
 
-use scopewright::{App, Layered};
+use crate::files::{Dialog, Files};
+use scopewright::{App, Drawing, Layered};
 use std::sync::Arc;
 use ve_gpu::web::Choice;
 use wasm_bindgen::prelude::*;
@@ -43,8 +44,10 @@ async fn run() -> Result<(), JsValue> {
     let (asked, demo) = (keys.get(DEVICE_KEY), keys.has(DEMO_KEY));
     let device = crate::device(asked.as_deref(), &host, site);
 
+    let (forced, setting) = (Choice::from_query(&query), kept_choice());
+
     let options = eframe::WebOptions {
-        wgpu_options: ve_gpu::web::configuration(Choice::from_query(&query).unwrap_or_default()),
+        wgpu_options: ve_gpu::web::configuration(forced.unwrap_or(setting)),
         ..eframe::WebOptions::default()
     };
     let canvas = canvas_over(&document)?;
@@ -52,10 +55,22 @@ async fn run() -> Result<(), JsValue> {
         let build = scopewright::build_info();
         if let Some(render_state) = &cc.wgpu_render_state {
             // For the tests of the page, and for a report of a drawing fault.
-            canvas_attribute("data-renderer", ve_gpu::web::in_use(render_state));
+            let in_use = ve_gpu::web::in_use(render_state);
+            canvas_attribute("data-renderer", in_use);
+            App::show_drawing(
+                &cc.egui_ctx,
+                Drawing {
+                    in_use,
+                    setting,
+                    forced: forced.is_some(),
+                    keep: Box::new(keep_choice),
+                },
+            );
         }
         let layered = Layered::defaults(sw_settings::tool(build.version));
         let mut app = App::new(cc, None, build, layered)?;
+        let files = Arc::new(Files::default());
+        ask_before_close(app.use_page(Arc::new(Dialog(Arc::clone(&files))), files));
         match device {
             Ok(Some(url)) => app.open_device_at(&url, Arc::new(|work| wasm_bindgen_futures::spawn_local(work))),
             Ok(None) => {}
@@ -67,6 +82,42 @@ async fn run() -> Result<(), JsValue> {
         Ok(Box::new(app))
     });
     eframe::WebRunner::new().start(canvas, options, create).await
+}
+
+/// The key of the browser's storage that keeps the renderer setting.
+const RENDERER_KEY: &str = "scopewright.renderer";
+
+/// The storage the browser keeps for the page's address.
+fn storage() -> Result<web_sys::Storage, JsValue> {
+    let window = web_sys::window().ok_or("this is no page")?;
+    window.local_storage()?.ok_or_else(|| "this page has no storage".into())
+}
+
+/// The renderer setting as kept; `Auto` when none is, or the browser keeps nothing for this page.
+fn kept_choice() -> Choice {
+    let word = storage().and_then(|storage| storage.get_item(RENDERER_KEY)).ok().flatten();
+    word.and_then(|word| Choice::from_word(&word)).unwrap_or_default()
+}
+
+fn keep_choice(choice: Choice) -> Result<(), String> {
+    let kept = storage().and_then(|storage| storage.set_item(RENDERER_KEY, choice.word()));
+    kept.map_err(|error| format!("The browser did not keep the setting: {}", text_of(&error)))
+}
+
+/// Has the browser ask before the page closes while `unsaved` says yes: what is not saved lives in the page alone.
+fn ask_before_close(unsaved: impl Fn() -> bool + 'static) {
+    let ask = Closure::<dyn Fn(web_sys::Event)>::new(move |closing: web_sys::Event| {
+        if unsaved() {
+            closing.prevent_default();
+        }
+    });
+    let window = web_sys::window();
+    let listens = window.map(|window| window.add_event_listener_with_callback("beforeunload", ask.as_ref().unchecked_ref()));
+    if !matches!(listens, Some(Ok(()))) {
+        log::warn!("the page closes without a question about unsaved changes");
+    }
+    // The page calls it for as long as it is open.
+    ask.forget();
 }
 
 /// A canvas over the whole page.
@@ -99,7 +150,9 @@ fn cover(element: &HtmlElement) -> Result<(), JsValue> {
 
 /// Puts `text` over the page, in place of the canvas.
 fn failed(text: &str) {
-    let Some(document) = web_sys::window().and_then(|window| window.document()) else { return };
+    let Some(document) = web_sys::window().and_then(|window| window.document()) else {
+        return;
+    };
     if document.get_element_by_id(FAILED_ID).is_some() {
         return; // the first failure is the cause
     }
@@ -111,7 +164,13 @@ fn write_over(document: &Document, text: &str) -> Result<(), JsValue> {
     let note: HtmlElement = document.create_element("p")?.dyn_into()?;
     note.set_id(FAILED_ID);
     cover(&note)?;
-    for (name, value) in [("margin", "0"), ("padding", "2em"), ("box-sizing", "border-box"), ("background", "Canvas"), ("color", "CanvasText")] {
+    for (name, value) in [
+        ("margin", "0"),
+        ("padding", "2em"),
+        ("box-sizing", "border-box"),
+        ("background", "Canvas"),
+        ("color", "CanvasText"),
+    ] {
         note.style().set_property(name, value)?;
     }
     note.set_text_content(Some(text));
@@ -121,6 +180,6 @@ fn write_over(document: &Document, text: &str) -> Result<(), JsValue> {
 }
 
 /// What a JavaScript error says.
-fn text_of(error: &JsValue) -> String {
+pub(crate) fn text_of(error: &JsValue) -> String {
     error.as_string().unwrap_or_else(|| format!("{error:?}"))
 }

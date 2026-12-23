@@ -32,6 +32,7 @@ mod memory;
 mod moves;
 mod observed;
 mod onto;
+mod page_files;
 mod project;
 mod quitting;
 mod rate;

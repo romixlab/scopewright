@@ -39,6 +39,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Two jump buttons, Shift+[ and Shift+], go to the previous or next start or end of a recording (TL-356).
 - `view.play_stretch` and `view.jump_stretch` play and jump the same way, for agents too (TL-356, AI-1).
 - Play, Space, pauses at the end of a recording; a second play button, Shift+Space, plays on to the project's end (TL-356).
+- Scopewright runs in a browser: `just web` builds it, for a website or a device's start page (PLAT-6).
+- In a browser, a project opens from a picked file and saves as a download (PLAT-6).
 
 ### Changed
 

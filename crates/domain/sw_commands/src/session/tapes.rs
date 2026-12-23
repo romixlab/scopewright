@@ -56,8 +56,14 @@ impl sw_session_api::tapes::Tapes for TapesLevel<'_> {
         return Err(Error::unavailable(crate::project::NO_FILES).into());
     }
 
-    #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser opens no files by path"))]
+    #[cfg_attr(
+        target_arch = "wasm32",
+        expect(unused_variables, reason = "a page imports no sound, which these place")
+    )]
     async fn open_file(&self, cx: &CallContext, path: FilePathOwned, at: Option<SessionTime>, spill: Spill) -> Reply<FileOpened> {
+        if let Some(files) = crate::page_files::of(self.area.process) {
+            return crate::page_files::open_file(self.area.process, cx, &*files, &path.0);
+        }
         #[cfg(not(target_arch = "wasm32"))]
         {
             let (process, cx) = (Arc::clone(self.area.process), *cx);

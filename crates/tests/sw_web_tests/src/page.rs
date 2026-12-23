@@ -142,7 +142,9 @@ impl Page {
             if enough(&seen) {
                 return Ok(seen.clone());
             }
-            let Some(left) = until.checked_duration_since(Instant::now()) else { return Err(seen.clone()) };
+            let Some(left) = until.checked_duration_since(Instant::now()) else {
+                return Err(seen.clone());
+            };
             seen = self.shared.told.wait_timeout(seen, left).unwrap_or_else(PoisonError::into_inner).0;
         }
     }

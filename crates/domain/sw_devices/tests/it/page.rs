@@ -66,7 +66,9 @@ async fn followers_learn_that_the_device_went_away() {
             port.open(port.key()).await.expect("the device answers");
             drop(served);
             let gone = |listing: &Option<Listing>| {
-                listing.as_ref().is_some_and(|l| l.found[0].firmware.is_some() && l.found[0].presence == Presence::Present)
+                listing
+                    .as_ref()
+                    .is_some_and(|l| l.found[0].firmware.is_some() && l.found[0].presence == Presence::Present)
             };
             lists.wait_for(gone).await.expect("the port tells while it lives");
         })
@@ -84,6 +86,7 @@ async fn a_device_that_takes_no_connection_says_what_to_do() {
     };
     let refused = refused.to_string();
     assert!(refused.contains(&url) && refused.contains("one network client at a time"), "{refused}");
+    assert!(refused.contains("allow this site to reach the local network"), "{refused}");
     assert_eq!(device(&port).await.presence, Presence::Present, "it can be tried again");
 }
 

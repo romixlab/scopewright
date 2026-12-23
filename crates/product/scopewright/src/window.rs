@@ -12,7 +12,7 @@ use sw_actors_ui::AgentsPanel;
 use sw_api::sw_api_types::{RunId, SessionId};
 use sw_api::sw_layouts_api::WidgetPlace;
 use sw_commands::{Commands, Placement};
-use sw_session_ui::{Dialogs, Files, Keeper, Notice, ProjectTabs, Projects, Recoverer, SourcesPanel};
+use sw_session_ui::{Dialogs, Files, Keeper, Notice, PickKind, ProjectTabs, Projects, Recoverer, SourcesPanel};
 use ve_app::prelude::Widget;
 use ve_app::{Layout, Shell, ShellOptions, ShellOutput, Side, Slots};
 use ve_basics::actions::Fired;
@@ -423,23 +423,18 @@ impl Window {
         // spirit-level: allow(ui-disabled-without-reason) set_enabled's Err is the reason the menu shows
         self.shell.actions_mut().set_enabled(sw_session_ui::SAVE_AS, no_save_dialog);
         self.shell.actions_mut().set_dynamic(self.projects.menu());
-        let no_dialog = self.files.blocked().map(std::borrow::Cow::Borrowed).map_or(Ok(()), Err);
-        // spirit-level: allow(ui-disabled-without-reason) set_enabled's Err is the reason the menu shows
-        self.shell.actions_mut().set_enabled(sw_session_ui::OPEN, no_dialog.clone());
-        // spirit-level: allow(ui-disabled-without-reason) set_enabled's Err is the reason the menu shows
-        self.shell.actions_mut().set_enabled(sw_session_ui::IMPORT_AUDIO, no_dialog);
-        // spirit-level: allow(ui-disabled-without-reason) set_enabled's Err is the reason the menu shows
-        self.shell
-            .actions_mut()
-            .set_enabled(sw_session_ui::IMPORT_CSV, Err(std::borrow::Cow::Borrowed(sw_session_ui::NO_CSV)));
-        // spirit-level: allow(ui-disabled-without-reason) set_enabled's Err is the reason the menu shows
-        self.shell
-            .actions_mut()
-            .set_enabled(sw_session_ui::IMPORT_PCAP, Err(std::borrow::Cow::Borrowed(sw_session_ui::NO_PCAP)));
-        // spirit-level: allow(ui-disabled-without-reason) set_enabled's Err is the reason the menu shows
-        self.shell
-            .actions_mut()
-            .set_enabled(sw_session_ui::IMPORT_LOG, Err(std::borrow::Cow::Borrowed(sw_session_ui::NO_LOG)));
+        for (id, why) in [
+            (sw_session_ui::OPEN_FOLDER, self.projects.folder_blocked()),
+            (sw_session_ui::OPEN, self.files.blocked(PickKind::Project)),
+            (sw_session_ui::IMPORT_AUDIO, self.files.blocked(PickKind::Audio)),
+            (sw_session_ui::IMPORT_CSV, Some(sw_session_ui::NO_CSV)),
+            (sw_session_ui::IMPORT_PCAP, Some(sw_session_ui::NO_PCAP)),
+            (sw_session_ui::IMPORT_LOG, Some(sw_session_ui::NO_LOG)),
+        ] {
+            let may = why.map(std::borrow::Cow::Borrowed).map_or(Ok(()), Err);
+            // spirit-level: allow(ui-disabled-without-reason) set_enabled's Err is the reason the menu shows
+            self.shell.actions_mut().set_enabled(id, may);
+        }
     }
 
     /// The shell with the window's slots.
@@ -454,6 +449,7 @@ impl Window {
         let pressed = Cell::new(false);
         let places = pages::places(|key| self.shell.is_page_empty(key));
         let timeline = sw_timeline_ui::app_bar(ui.ctx());
+        let ctx = ui.ctx().clone();
         let slots = Slots::new()
             .documents(self.tabs.strip(ui))
             .nav(PAGES_TITLE, places, pages::empty)
@@ -463,7 +459,7 @@ impl Window {
                 }
             })
             .right(sw_inspector_ui::INSPECTOR_TITLE, sw_inspector_ui::inspector)
-            .settings(|s| settings::declare(layered, s))
+            .settings(|s| settings::declare(&ctx, layered, s))
             .palette_group(PAGES_GROUP, '@', pages::palette());
         // the first of the bar's left, on every page
         let transport = sw_timeline_ui::transport(ui.ctx(), record::key(commands, sources_open));

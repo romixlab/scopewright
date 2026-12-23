@@ -8,8 +8,8 @@ mod device;
 mod list;
 mod marks;
 
-use crate::{client, locked};
 use crate::port::{Follower, HubPort, Listing, PortError, Route, Sound, Sources};
+use crate::{client, locked};
 use core::time::Duration;
 use device::OpenedDevices;
 use futures_lite::future::or;

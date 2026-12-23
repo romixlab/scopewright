@@ -71,7 +71,13 @@ fn nothing_outside_the_folder_is_served() {
     let (folder, _) = folder();
     let inside = folder.path().join("app");
     let server = Server::start(LOCAL, &inside).expect("a free port");
-    for path in ["/../index.html", "/%2e%2e/index.html", "//etc/passwd", "/1.2.3/../../index.html", "index.html"] {
+    for path in [
+        "/../index.html",
+        "/%2e%2e/index.html",
+        "//etc/passwd",
+        "/1.2.3/../../index.html",
+        "index.html",
+    ] {
         let (head, _) = ask(&server, &format!("GET {path}"));
         assert!(head.starts_with("HTTP/1.1 404"), "{path}: {head}");
     }

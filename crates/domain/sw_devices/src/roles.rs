@@ -279,7 +279,9 @@ impl Roles {
     /// once it is connected.
     fn drop_misnamed(&mut self, here: &[&Found]) {
         self.bindings.retain(|binding| {
-            let Some(bound) = binding.device.as_ref().filter(|_| binding.named_on_arrival) else { return true };
+            let Some(bound) = binding.device.as_ref().filter(|_| binding.named_on_arrival) else {
+                return true;
+            };
             !here.iter().any(|device| device.key == bound.key && device.product != binding.product)
         });
     }

@@ -41,6 +41,11 @@ use sw_session_ui::{Dialogs, Folders, PickKind, Picker, ProjectTabs};
 /// The app's icon, also its mark in the top bar.
 const ICON_PNG: &[u8] = include_bytes!("../assets/icon_256.png");
 
+/// The longest one frame writes to the sessions' stores: a page has no thread for it, and a frame drawn at 60 Hz has
+/// 16 ms. What stays queued is written in the next frames.
+#[cfg(target_arch = "wasm32")]
+const STORE_WRITES_MAX: Duration = Duration::from_millis(4);
+
 /// What the user configured; persisted between runs through eframe storage (`app.ron`).
 #[derive(Default, serde::Serialize, serde::Deserialize)]
 #[serde(default)]
@@ -227,6 +232,7 @@ impl App {
         commands.set_widget_kinds(sw_panels::widget_kinds().map(|known| known.kind.to_owned()));
         #[cfg(not(target_arch = "wasm32"))]
         let picker = Some(Arc::new(sw_session_ui::Dialog) as Arc<dyn Picker>);
+        // the page gives its own: [App::use_page]
         #[cfg(target_arch = "wasm32")]
         let picker: Option<Arc<dyn Picker>> = None;
         let (arrangements, arranger) = Arrangements::new(&cc.egui_ctx);
@@ -331,6 +337,11 @@ impl App {
         self.main.tabs.open_demo();
     }
 
+    /// Shows how the browser page draws in the Settings window, with the choice to change it (PLAT-6).
+    pub fn show_drawing(ctx: &egui::Context, drawing: crate::Drawing) {
+        crate::drawing::show(ctx, drawing);
+    }
+
     /// Shows `text` as a warning in the bottom bar's messages.
     pub fn warn(&self, text: String) {
         self.main.warn(text);
@@ -355,6 +366,17 @@ impl App {
             self.warn(format!("The device was not opened: {error}"));
         }
         self.reveal_asked();
+    }
+
+    /// Opens and saves projects as files of the browser page the app runs in (PLAT-6): `files` reads what the person
+    /// picked through `picker` and gives back downloads.
+    ///
+    /// Returns what says whether a project holds unsaved changes, for the page to ask before it closes.
+    pub fn use_page(&mut self, picker: Arc<dyn Picker>, files: Arc<dyn sw_commands::PageFiles>) -> impl Fn() -> bool + use<> {
+        let commands = self.session.commands().clone();
+        commands.use_page_files(files);
+        self.use_picker(picker);
+        move || !commands.unfinished().is_empty()
     }
 
     /// Asks for a file through `picker` in place of the system's dialog, such as a test's answer, in every window.
@@ -557,6 +579,10 @@ impl eframe::App for App {
             window.logic(ctx);
         }
         self.main.close_outlived();
+        #[cfg(target_arch = "wasm32")]
+        if sw_capture::eventfull_store::write_queued(STORE_WRITES_MAX) {
+            ctx.request_repaint();
+        }
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {

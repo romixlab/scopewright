@@ -75,7 +75,10 @@ impl TestProcessEventsAsync for OverNetwork {
         let answer = self.0.process_request_from(origin, bytes, scratch, &mut kept, medium)?;
         for event in kept.0 {
             let sent = out.send_with(|buffer| {
-                buffer.get_mut(..event.len()).ok_or(ShrinkWrapError::OutOfBoundsWriteRawSlice)?.copy_from_slice(&event);
+                buffer
+                    .get_mut(..event.len())
+                    .ok_or(ShrinkWrapError::OutOfBoundsWriteRawSlice)?
+                    .copy_from_slice(&event);
                 Ok(event.len())
             });
             // A client that left takes no events.

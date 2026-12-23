@@ -46,15 +46,17 @@ impl Browser {
     #[must_use]
     pub fn open(kind: Kind, backend: Backend, url: &str) -> Option<Self> {
         let profile = tempfile::tempdir().expect("a folder for the profile");
-        kind.programs().iter().find_map(|program| {
-            let mut command = Command::new(program);
-            match kind {
-                Kind::Chromium => chromium(&mut command, backend, profile.path()),
-                Kind::Firefox => firefox(&mut command, profile.path()),
-            }
-            command.arg(url).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().ok()
-        })
-        .map(|process| Self { process, _profile: profile })
+        kind.programs()
+            .iter()
+            .find_map(|program| {
+                let mut command = Command::new(program);
+                match kind {
+                    Kind::Chromium => chromium(&mut command, backend, profile.path()),
+                    Kind::Firefox => firefox(&mut command, profile.path()),
+                }
+                command.arg(url).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().ok()
+            })
+            .map(|process| Self { process, _profile: profile })
     }
 }
 
@@ -68,12 +70,21 @@ impl Drop for Browser {
 
 fn chromium(command: &mut Command, backend: Backend, profile: &Path) {
     command
-        .args(["--headless=new", "--no-first-run", "--disable-extensions", "--disable-background-networking"])
+        .args([
+            "--headless=new",
+            "--no-first-run",
+            "--disable-extensions",
+            "--disable-background-networking",
+        ])
         .args(["--window-size=1280,800", "--enable-unsafe-swiftshader"])
         .arg(format!("--user-data-dir={}", profile.display()));
     match backend {
         Backend::WebGl => command.arg("--use-angle=swiftshader"),
-        Backend::WebGpu => command.args(["--enable-unsafe-webgpu", "--use-webgpu-adapter=swiftshader", "--enable-features=Vulkan"]),
+        Backend::WebGpu => command.args([
+            "--enable-unsafe-webgpu",
+            "--use-webgpu-adapter=swiftshader",
+            "--enable-features=Vulkan",
+        ]),
     };
 }
 

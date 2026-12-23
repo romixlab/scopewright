@@ -278,8 +278,10 @@ impl sw_session_api::Session for SessionArea<'_> {
         crate::demo::open(self.process, cx).await
     }
 
-    #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser keeps no project files"))]
     async fn open(&self, cx: &CallContext, path: ProjectPathOwned) -> Reply<SessionId> {
+        if let Some(files) = crate::page_files::of(self.process) {
+            return crate::page_files::open(self.process, cx, &*files, &path.0);
+        }
         #[cfg(not(target_arch = "wasm32"))]
         {
             let (process, cx) = (Arc::clone(self.process), *cx);

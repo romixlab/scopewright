@@ -214,11 +214,7 @@ const ACTIONS: [(&str, &str, &str); 4] = [
         "Import a file",
         "Pick a sound file (WAV, FLAC) to add as a track; File, Import has the other importers",
     ),
-    (
-        DEMO,
-        "Try the demo",
-        DEMO_HELP,
-    ),
+    (DEMO, "Try the demo", DEMO_HELP),
 ];
 
 /// How much of the start card the lanes have room for.

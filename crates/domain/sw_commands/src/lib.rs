@@ -56,6 +56,7 @@ mod observing;
 #[cfg(not(target_arch = "wasm32"))]
 mod onto;
 mod opening;
+mod page_files;
 mod places;
 mod process;
 mod project;
@@ -69,7 +70,6 @@ mod recent;
 mod record;
 mod recovery;
 mod regmaps;
-#[cfg(not(target_arch = "wasm32"))]
 mod renaming;
 mod root;
 #[cfg(not(target_arch = "wasm32"))]
@@ -87,7 +87,7 @@ mod sources;
 #[cfg(not(target_arch = "wasm32"))]
 mod spilling;
 mod state;
-#[cfg(not(target_arch = "wasm32"))]
+mod storing;
 mod suggest;
 mod tabs;
 mod take_layout;
@@ -119,6 +119,7 @@ pub use layouts::{ARRANGEMENT_WAIT_MAX, Arranger, IMPORT_TASK, LayoutsArea};
 pub use library::LibraryArea;
 pub use links::LinkCard;
 pub use memory::Limits;
+pub use page_files::PageFiles;
 pub use places::{Placement, REVEALS_MAX, Reveal};
 pub use project::{EXTENSION, ProjectError};
 pub use quitting::Unfinished;
@@ -462,6 +463,11 @@ impl Commands {
         }
         self.process.agents.keep_in(folders.agents());
         *locked(&self.process.files) = Some(Arc::new(layouts::Files::new(folders)));
+    }
+
+    /// Opens and saves projects through `files`, the page the process runs in, where it has no folders (PLAT-6).
+    pub fn use_page_files(&self, files: Arc<dyn PageFiles>) {
+        *locked(&self.process.page_files) = Some(files);
     }
 
     /// Groups the sessions' runs into tapes and bounds how many may be open at once, as `settings` says (PLAT-8).

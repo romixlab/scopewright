@@ -107,9 +107,7 @@ fn send(stream: &mut TcpStream, status: &str, kind: &str, body: &[u8], with_body
 /// The file `target` asks for; `None` for a path that could leave the folder.
 fn file_of(folder: &Path, target: &str) -> Option<PathBuf> {
     let path = target.split(['?', '#']).next()?.strip_prefix('/')?;
-    let plain = |part: &str| {
-        !part.starts_with('.') && part.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'))
-    };
+    let plain = |part: &str| !part.starts_with('.') && part.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_'));
     if path.is_empty() {
         return Some(folder.join("index.html"));
     }

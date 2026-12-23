@@ -180,6 +180,7 @@ futures-channel = { version = "0.3", default-features = false, features = ["std"
 gloo-timers = { version = "0.3", default-features = false }
 wasm-bindgen = { version = "0.2", default-features = false, features = ["std"] }
 wasm-bindgen-futures = { version = "0.4", default-features = false }
+js-sys = { version = "0.3", default-features = false, features = ["std"] }
 web-sys = { version = "0.3", default-features = false, features = ["std"] }
 # The tool that makes the web build's folder: the module around the WebAssembly, the compressed sizes and the hashes.
 # wasm-bindgen's parts must have one version; Cargo.lock keeps them together
