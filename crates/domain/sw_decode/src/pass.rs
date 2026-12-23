@@ -2,14 +2,16 @@
 
 use crate::inputs::Inputs;
 use crate::outputs::Outputs;
-use crate::running::{Place, Running};
+use crate::running::{Host, Running};
 use core::fmt;
+use core::time::Duration;
+use std::sync::Arc;
 use sw_capture::eventfull_store::StoreError;
 use sw_capture::{CaptureError, Captures, RunId, TrackId};
 use sw_decode_api::DecoderKind;
 use sw_link::{EngineError, StepOwned};
 use ww_si::units::Item;
-use ww_si::{Count, Nanos, Permille};
+use ww_si::{Count, Millis, Nanos, Permille};
 
 /// A decoder with its parameters, to be run over a run.
 #[derive(Debug, Clone)]
@@ -18,24 +20,28 @@ pub struct Recipe {
     pub kind: &'static DecoderKind,
     /// Its serialized parameters.
     pub params: Vec<u8>,
-    /// Where it runs.
-    pub place: Place,
+    /// What runs it.
+    pub host: Arc<Host>,
     /// What tells its tracks from another's of the same decoder: `decoder-1`.
     pub name: String,
 }
 
 impl Recipe {
-    /// Makes the decoder once and drops it.
+    /// Makes the decoder once and drops it; says why it runs in the app when a worker was to run it.
     ///
     /// # Errors
     ///
     /// [DecodeError] when it does not take its parameters, or writes items the app cannot keep.
-    pub fn check(&self) -> Result<(), DecodeError> {
+    pub fn check(&self) -> Result<Option<String>, DecodeError> {
         // the wire version of another crate's items is not known
         if let Some(port) = self.kind.about.outputs.iter().find(|port| port.item.krate != sw_items::ITEMS_CRATE) {
             return Err(DecodeError::ForeignItems { port: port.name });
         }
-        Running::start(self.kind, &self.params, &Place::App).map(drop)
+        self.start().map(|running| running.instead())
+    }
+
+    fn start(&self) -> Result<Running, DecodeError> {
+        Running::start(self.kind, &self.params, &self.host)
     }
 }
 
@@ -53,6 +59,15 @@ pub enum DecodeError {
     Worker(sw_link::WorkerError),
     /// It crashed in the app.
     Crashed,
+    /// It gave no answer in the app for so long.
+    Hangs {
+        /// How long it was waited for.
+        after: Millis<u32>,
+    },
+    /// It hung in the app before, where it cannot be stopped.
+    HungBefore,
+    /// The app has no thread for it.
+    Thread(std::io::Error),
     /// The track given for an input holds items of another type.
     WrongItems {
         /// The input.
@@ -76,6 +91,9 @@ impl fmt::Display for DecodeError {
             #[cfg(not(target_arch = "wasm32"))]
             Self::Worker(error) => write!(f, "{error}"),
             Self::Crashed => f.write_str("the decoder crashed"),
+            Self::Hangs { after } => write!(f, "the decoder hangs: no answer for {:?}", Duration::from(*after)),
+            Self::HungBefore => f.write_str("the decoder hung before: start the app again to use it"),
+            Self::Thread(error) => write!(f, "the decoder got no thread: {error}"),
             Self::WrongItems { port } => write!(f, "{port} takes other items than this source has"),
             Self::ForeignItems { port } => write!(f, "{port} has items the app cannot keep"),
             Self::Unplaced => f.write_str("the recording has no place on the session's clock"),
@@ -91,7 +109,9 @@ impl core::error::Error for DecodeError {
             Self::Engine(error) => Some(error),
             #[cfg(not(target_arch = "wasm32"))]
             Self::Worker(error) => Some(error),
-            Self::Crashed | Self::WrongItems { .. } | Self::ForeignItems { .. } | Self::Unplaced => None,
+            Self::Thread(error) => Some(error),
+            Self::Crashed | Self::Hangs { .. } | Self::HungBefore => None,
+            Self::WrongItems { .. } | Self::ForeignItems { .. } | Self::Unplaced => None,
         }
     }
 }
@@ -161,7 +181,7 @@ impl Pass {
     ///
     /// [DecodeError] when the decoder does not start, the inputs do not read or the outputs cannot be written.
     pub fn begin(captures: &Captures, recipe: &Recipe, (run, tracks): (RunId, &[TrackId]), nonce: u64) -> Result<Self, DecodeError> {
-        let running = Running::start(recipe.kind, &recipe.params, &recipe.place)?;
+        let running = recipe.start()?;
         Ok(Self {
             captures: captures.clone(),
             inputs: Inputs::of(captures, run, tracks)?,

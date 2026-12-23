@@ -10,10 +10,10 @@ use crate::marks;
 use crate::session::Reply;
 use crate::state::Session;
 use futures_channel::oneshot;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use sw_api_types::{ActorId, LimitError, LookupError, RoleOwned, SourceRefOwned};
-use sw_decode::{DecodeError, DecoderKind, Place, Recipe, Source, find_inputs, sources_of};
+use sw_decode::{DecodeError, DecoderKind, Host, Recipe, Source, find_inputs, sources_of};
 use sw_jobs::Ended;
 use sw_session_api::{
     Attached, AttachmentId, ChangeKind, DecoderParamsOwned, JOBS_MAX, SOURCE_NAME_MAX, SessionError, SourceInfoOwned, SourceKind,
@@ -24,11 +24,17 @@ use ww_api::prelude::MaxLen;
 /// Most decoders attached in the app at once: each may run a process of its own.
 const ATTACHMENTS_MAX: usize = 32;
 
-/// The decoders attached, of every open session.
-static ATTACHED: Mutex<Vec<Entry>> = Mutex::new(Vec::new());
-
-/// The number of the next attachment.
-static NEXT: AtomicU32 = AtomicU32::new(1);
+/// The decoders of the process.
+#[derive(Default)]
+pub(crate) struct Decoders {
+    host: Arc<Host>,
+    /// Those attached, of every open session.
+    attached: Mutex<Vec<Entry>>,
+    /// The number of the last attachment.
+    last: AtomicU32,
+    /// Whether the log says already that they run in the app, as no worker process does.
+    in_app_told: AtomicBool,
+}
 
 /// A decoder attached; its task ends once this is dropped.
 struct Entry {
@@ -55,8 +61,8 @@ fn role(id: AttachmentId) -> String {
     format!("decoder-{}", id.0)
 }
 
-/// Attaches the decoder `asked` names in `session` for `actor`.
-pub(super) async fn attach(session: &Arc<Session>, actor: ActorId, asked: Asked) -> Reply<Attached> {
+/// The decoder `asked` names, once its parameters and the number of its inputs are right.
+fn kind_of(asked: &Asked) -> Reply<&'static DecoderKind> {
     let kind = sw_decode::decoder(&asked.decoder).ok_or(CallError::Api(SessionError::UnknownDecoder))?;
     if (kind.params)().hash != asked.params.type_hash {
         return Err(CallError::Api(SessionError::WrongParams));
@@ -64,15 +70,31 @@ pub(super) async fn attach(session: &Arc<Session>, actor: ActorId, asked: Asked)
     if asked.inputs.len() != kind.about.inputs.len() {
         return Err(invalid(1, "the decoder takes one source for each of its inputs"));
     }
-    let id = AttachmentId(NEXT.fetch_add(1, Ordering::Relaxed));
+    Ok(kind)
+}
+
+/// Makes the decoder of `recipe` once to see that it can be; the log says the first time that no worker runs it.
+async fn try_out(decoders: &Decoders, session: &Session, recipe: Recipe) -> Reply<()> {
+    let in_app = blocking(&*session.tasks, TASK, move || recipe.check()).await?.map_err(refusal)?;
+    if let Some(why) = in_app
+        && !decoders.in_app_told.swap(true, Ordering::Relaxed)
+    {
+        marks::decodes_in_app(&why);
+    }
+    Ok(())
+}
+
+/// Attaches the decoder `asked` names in `session` for `actor`.
+pub(super) async fn attach(decoders: &Decoders, session: &Arc<Session>, (actor, asked): (ActorId, Asked)) -> Reply<Attached> {
+    let kind = kind_of(&asked)?;
+    let id = AttachmentId(decoders.last.fetch_add(1, Ordering::Relaxed).wrapping_add(1));
     let recipe = Recipe {
         kind,
         params: asked.params.bytes.into_inner(),
-        place: Place::here(),
+        host: Arc::clone(&decoders.host),
         name: role(id),
     };
-    let checked = recipe.clone();
-    blocking(&*session.tasks, TASK, move || checked.check()).await?.map_err(refusal)?;
+    try_out(decoders, session, recipe.clone()).await?;
     let sources: Vec<Source> = asked.inputs.iter().map(source).collect();
     let live: Vec<Source> = asked.live.iter().map(source).collect();
     let held = Arc::clone(session);
@@ -82,7 +104,7 @@ pub(super) async fn attach(session: &Arc<Session>, actor: ActorId, asked: Asked)
     })
     .await?;
     known?;
-    if !has_room() {
+    if !decoders.has_room() {
         return Err(too_many(ATTACHMENTS_MAX));
     }
     let following = Following::new(session, Plan { recipe, sources, actor });
@@ -92,19 +114,21 @@ pub(super) async fn attach(session: &Arc<Session>, actor: ActorId, asked: Asked)
         (following, first)
     })
     .await?;
-    begin(session, (id, kind), (following, first.or(Err(too_many(JOBS_MAX)))?))
+    begin((decoders, session), (id, kind), (following, first.or(Err(too_many(JOBS_MAX)))?))
 }
 
-/// Forgets the attachments of sessions that ended; whether one more may be made.
-fn has_room() -> bool {
-    let mut attached = locked(&ATTACHED);
-    attached.retain(|entry| entry.session.strong_count() > 0);
-    attached.len() < ATTACHMENTS_MAX
+impl Decoders {
+    /// Forgets the attachments of sessions that ended; whether one more may be made.
+    fn has_room(&self) -> bool {
+        let mut attached = locked(&self.attached);
+        attached.retain(|entry| entry.session.strong_count() > 0);
+        attached.len() < ATTACHMENTS_MAX
+    }
 }
 
 /// Starts the task of attachment `id` of decoder `kind`, on the run `first` when one is stored.
 fn begin(
-    session: &Arc<Session>,
+    (decoders, session): (&Decoders, &Arc<Session>),
     (id, kind): (AttachmentId, &'static DecoderKind),
     (following, first): (Following, Option<Turn>),
 ) -> Reply<Attached> {
@@ -117,16 +141,16 @@ fn begin(
         }
         return Err(Error::unavailable(format!("the decoder did not start: {error}")).into());
     }
-    locked(&ATTACHED).push(Entry { id, session: Arc::downgrade(session), kind, stop, ended });
+    locked(&decoders.attached).push(Entry { id, session: Arc::downgrade(session), kind, stop, ended });
     session.note(ChangeKind::Sources);
     session.note(ChangeKind::Jobs);
     Ok(Attached { attachment: id, job })
 }
 
 /// Detaches `id` from `session` and waits until its tracks are dropped.
-pub(super) async fn detach(session: &Arc<Session>, id: AttachmentId) -> Reply<()> {
+pub(super) async fn detach(decoders: &Decoders, session: &Arc<Session>, id: AttachmentId) -> Reply<()> {
     let entry = {
-        let mut attached = locked(&ATTACHED);
+        let mut attached = locked(&decoders.attached);
         let at = attached.iter().position(|entry| entry.id == id && is_of(entry, session));
         attached.remove(at.ok_or(CallError::Api(SessionError::UnknownJob))?)
     };
@@ -143,8 +167,8 @@ pub(super) async fn detach(session: &Arc<Session>, id: AttachmentId) -> Reply<()
 
 /// The outputs of the decoders attached in `session`, then what its tapes hold of devices, but for the sources `listed`
 /// already; `max` at most.
-pub(super) fn sources(session: &Arc<Session>, listed: &[SourceInfoOwned], max: usize) -> Vec<SourceInfoOwned> {
-    let decoded: Vec<_> = locked(&ATTACHED)
+pub(super) fn sources((decoders, session): (&Decoders, &Arc<Session>), listed: &[SourceInfoOwned], max: usize) -> Vec<SourceInfoOwned> {
+    let decoded: Vec<_> = locked(&decoders.attached)
         .iter()
         .filter(|entry| is_of(entry, session))
         .map(|entry| (entry.id, entry.kind))

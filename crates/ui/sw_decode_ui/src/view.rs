@@ -2,6 +2,8 @@
 
 use crate::model::{Ask, Attachment, Shown, doing, role, source_text};
 use egui::{ComboBox, Ui, WidgetInfo, WidgetType};
+use exact_units::Rounding;
+use exact_units::prefix::Centi;
 use std::collections::BTreeMap;
 use sw_api::sw_api_types::SourceRefOwned;
 use sw_api::sw_library_api::DecoderDetailOwned;
@@ -21,6 +23,9 @@ pub(crate) struct Status {
     /// What the last command came to.
     pub(crate) last: Option<Result<String, String>>,
 }
+
+/// Why there is nothing to choose.
+const NO_SOURCES: &str = "No sources: connect a device or open a recording.";
 
 /// The sources chosen, by the decoder's id and its input's name.
 pub(crate) type Chosen = BTreeMap<(String, String), SourceRefOwned>;
@@ -90,7 +95,7 @@ fn job(ui: &mut Ui, job: Option<&JobInfoOwned>) {
     };
     match &job.state {
         JobStateOwned::Running => {
-            let percent = job.done.get() / 10;
+            let percent = job.done.to_rounded::<Centi, u16>(Rounding::Floor).map_or(0, |share| share.get());
             ui.label(format!("{}, {percent} %", doing(job)))
                 .on_hover_text("The share of the recording read so far.");
         }
@@ -135,6 +140,7 @@ fn available(ui: &mut Ui, (decoder, shown, status): (&DecoderDetailOwned, &Shown
             inputs,
         };
         let state = match missing {
+            Some(_) if shown.sources.is_empty() => State::not_now(NO_SOURCES),
             Some(port) => State::not_now(format!("Choose a source for {port} first.")),
             None => command_state(status, &attach, "attaching"),
         };
@@ -161,7 +167,7 @@ fn source(
     };
     let combo = ComboBox::from_id_salt(port).selected_text(text).show_ui(ui, |ui| {
         if sources.is_empty() {
-            ui.muted_label("No sources: connect a device or open a recording.");
+            ui.muted_label(NO_SOURCES);
         }
         for offered in sources {
             let is_picked = current.as_ref() == Some(&offered.source);

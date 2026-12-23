@@ -21,6 +21,9 @@ const SIZE: Vec2 = vec2(460.0, 420.0);
 const SOURCE: &str = "Source of records for Refuser";
 const ATTACH: &str = "Attach Refuser";
 
+/// The frames a list takes to scroll to an entry.
+const SCROLL_STEPS: usize = 30;
+
 struct Refuser;
 
 impl Decoder for Refuser {
@@ -66,18 +69,25 @@ fn is_disabled(h: &Harness<'_, Opened>, label: &str) -> bool {
     h.get_by_label(label).accesskit_node().is_disabled()
 }
 
-/// Picks the dongle's PD records as the decoder's source and attaches it.
-fn attach(h: &mut Harness<'_, Opened>) {
+/// Picks the dongle's PD records as the decoder's source: they stand past the end of what the open list shows.
+fn choose(h: &mut Harness<'_, Opened>) {
     let records = format!("{ROLE} pd_log");
     h.get_by_label(SOURCE).click();
     until(h, "the sources", |h| h.query_by_label(&records).is_some());
+    h.get_by_label(&records).scroll_to_me();
+    h.run_steps(SCROLL_STEPS);
     h.get_by_label(&records).click();
     until(h, "a source chosen", |h| !is_disabled(h, ATTACH));
+}
+
+/// Chooses the decoder's source and attaches it.
+fn attach(h: &mut Harness<'_, Opened>) {
+    choose(h);
     h.get_by_label(ATTACH).click();
     until(h, "the decoder attached", |h| shows(h, "is attached as decoder-"));
 }
 
-/// Records the dongle's PD records, of which one comes.
+/// Records the dongle's PD records, of which one comes; the mock sends it to a stream opened after it was fed.
 fn record(bench: &Bench) {
     let source = SourceRefOwned {
         role: RoleOwned(MaxLen::new(ROLE.to_owned()).expect("a short role")),
@@ -88,13 +98,13 @@ fn record(bench: &Bench) {
         onto: RecordOntoOwned::Gathering,
     };
     let served = bench.commands.clone().served();
-    futures_lite::future::block_on(served.capture().record(&CallContext::local(), spec)).expect("it records");
     let switched = PdRecordOwned {
         time: Second::milli(1_u32),
         port: PdPort::Plug,
         event: PdEventOwned::Vbus { on: true },
     };
     bench.mock.feed("pd_log", None, &switched);
+    futures_lite::future::block_on(served.capture().record(&CallContext::local(), spec)).expect("it records");
 }
 
 #[test]
@@ -141,11 +151,16 @@ fn items_a_decoder_cannot_read_are_counted_while_it_follows() {
 fn a_source_taken_away_can_no_longer_be_attached() {
     let bench = Bench::start();
     let mut h = opened(&bench);
-    let records = format!("{ROLE} pd_log");
-    h.get_by_label(SOURCE).click();
-    until(&mut h, "the sources", |h| h.query_by_label(&records).is_some());
-    h.get_by_label(&records).click();
-    until(&mut h, "a source chosen", |h| !is_disabled(h, ATTACH));
+    choose(&mut h);
     bench.unplug();
     until(&mut h, "the source gone", |h| is_disabled(h, ATTACH));
+}
+
+#[test]
+fn without_a_source_the_panel_says_why_none_can_be_chosen() {
+    let bench = Bench::start();
+    bench.unplug();
+    let mut h = opened(&bench);
+    h.get_by_label(SOURCE).click();
+    until(&mut h, "the reason", |h| shows(h, "No sources: connect a device"));
 }

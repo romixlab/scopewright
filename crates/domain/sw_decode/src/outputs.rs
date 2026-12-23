@@ -49,7 +49,9 @@ impl Outputs {
     /// Writes `puts`, and shows the run from its first item on.
     pub(crate) fn write(&mut self, captures: &Captures, puts: &[PutOwned]) -> Result<(), DecodeError> {
         for put in puts {
-            let (start, end) = (Tick(put.start.get()), Tick(put.end.get().max(put.start.get())));
+            let start = Tick(put.start.get());
+            // a decoder may say an end before its start
+            let end = start.max(Tick(put.end.get()));
             let (_, writer) = self.writers.get_mut(usize::from(put.port)).ok_or(EngineError::UnknownOutput("a port it lacks"))?;
             writer.push(start, end, 0, &put.item)?;
             if let Some(shown) = &mut self.shown {
