@@ -9,13 +9,28 @@ repository.workspace = true
 license.workspace = true
 publish = false
 
+# Wire version of the API the channels are recorded with: a stable line, as a tape needs it
+[package.metadata.wire_weaver]
+wire = "w1.0"
+
 [dependencies]
+# the readings as they are polled, one after another
+futures-lite = { workspace = true }
 sw_capture = { workspace = true }
 sw_devices = { workspace = true }
 sw_tree = { workspace = true }
 wire_weaver = { workspace = true, features = ["std"] }
 # the interface of a converter
 ww_adc = { workspace = true, features = ["std"] }
+# the API of the recorded channels
+ww_api = { workspace = true, features = ["std"] }
+ww_self = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std", "dimensionless", "electrical", "thermal", "time"] }
+
+[dev-dependencies]
+sw_mock_portwright = { workspace = true }
+# the edges of a pin, a stream opened with arguments
+ww_gpio = { workspace = true, features = ["std"] }
 
 [lints]
 workspace = true

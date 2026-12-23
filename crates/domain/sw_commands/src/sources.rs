@@ -1,9 +1,10 @@
 //! The session's sources: every stream a device under a role serves and every property it lets a host observe, as
-//! `session.sources.list` lists them and `capture.record` opens them. A sound card's input under a role
-//! (DEV-19) has one source, its samples ([SOUND_SOURCE]), which a recording takes from the endpoint itself, not through
-//! the mount.
+//! `session.sources.list` lists them and `capture.record` opens them. The channels of its converter are sources too,
+//! read again and again while they record (ADC-1). A sound card's input under a role (DEV-19)
+//! has one source, its samples ([SOUND_SOURCE]), which a recording takes from the endpoint itself, not through the mount.
 
 use crate::devices::Presences;
+use crate::host::Clock;
 use crate::marks;
 use crate::process::Process;
 use core::future::poll_fn;
@@ -12,8 +13,9 @@ use futures_channel::mpsc::Receiver;
 use futures_lite::StreamExt as _;
 use std::sync::{Arc, Weak};
 use sw_actors::clipped;
-use sw_api_types::{RoleOwned, SourceRefOwned};
-use sw_devices::{Blocked, DeviceStream, DeviceStreams, Feed, SOUND_KEY_PREFIX, SoundInput, device_streams};
+use sw_adc::{Converter, Timer};
+use sw_api_types::{RoleOwned, SessionTime, SourceRefOwned};
+use sw_devices::{Blocked, DeviceStream, DeviceStreams, Feed, SOUND_KEY_PREFIX, SoundInput, StreamsError, device_streams};
 use sw_session_api::{ChangeKind, RecordBlock, SOURCE_NAME_MAX, SourceInfoOwned, SourceKind, SourceTakesOwned};
 use wire_weaver::CallContext;
 use wire_weaver::by_path::{ByPath, PathAnswer, PathOp};
@@ -22,8 +24,9 @@ use wire_weaver::slot::{MountBackend as _, MountCell};
 use wire_weaver::ww_api::mount::MountPresenceOwned;
 use ww_api::prelude::MaxLen;
 use ww_self::ApiBundleOwned;
+use ww_si::Nanos;
 
-/// A device under a role with its streams.
+/// A device under a role with its streams, or its converter with the channels. A role with both is there twice.
 pub(crate) struct Streaming {
     pub(crate) role: String,
     /// What answers at the paths of `streams` and `clock`.
@@ -52,14 +55,64 @@ pub(crate) async fn streaming(process: &Process, cx: &CallContext) -> Vec<Stream
                 if left_out.get() > 0 {
                     marks::properties_left_out(&role, left_out);
                 }
+                let channels = match &sound {
+                    Some(_) => None,
+                    None => channels(process, cx, &role, device.clone(), &api, clock.clone()).await,
+                };
                 let streams = if sound.is_some() { vec![samples()] } else { streams };
                 let device = Arc::new(Filled::new(device, &streams));
                 all.push(Streaming { role, device, api, hash, streams, clock, sound });
+                all.extend(channels);
             }
             Err(e) => marks::no_streams(&role, &e),
         }
     }
     all
+}
+
+/// The channels of the converter of `device`, under `role`; `None` for a device without one, or whose converter does
+/// not tell its channels, which is logged.
+async fn channels(
+    process: &Process,
+    cx: &CallContext,
+    role: &str,
+    device: Arc<MountCell>,
+    api: &ApiBundleOwned,
+    clock: Option<Vec<u32>>,
+) -> Option<Streaming> {
+    let timer = Arc::new(SessionTimer(process.clock.clone()));
+    let converter = match Converter::of(device, api, cx, timer).await {
+        Ok(converter) => converter?,
+        Err(e) => {
+            marks::no_streams(role, &StreamsError::Device(e));
+            return None;
+        }
+    };
+    if converter.left_out().get() > 0 {
+        marks::properties_left_out(role, converter.left_out());
+    }
+    Some(Streaming {
+        role: role.to_owned(),
+        streams: converter.streams(),
+        device: Arc::new(converter),
+        api: sw_adc::tracks::api(),
+        hash: sw_adc::tracks::hash(),
+        clock,
+        sound: None,
+    })
+}
+
+/// The session's clock as it paces the readings of a converter.
+struct SessionTimer(Arc<dyn Clock>);
+
+impl Timer for SessionTimer {
+    fn now(&self) -> Nanos<i64> {
+        Nanos::new(self.0.now().raw())
+    }
+
+    fn sleep_until(&self, at: Nanos<i64>) -> BoxFuture<'static, ()> {
+        self.0.sleep_until(SessionTime::new(at))
+    }
 }
 
 /// A device whose streams with arguments open without any: each with the arguments its [DeviceStream] has.
