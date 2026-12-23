@@ -103,15 +103,23 @@ impl Bank {
 }
 
 impl Pin {
-    /// Takes `value` as the pin's `item`.
+    /// Takes `value` as the pin's `item`: one of its levels, or how it is set up.
     fn take(&mut self, item: &str, value: &Value) -> Result<(), Error> {
+        match item {
+            "output_level" => self.output = Some(value.read()?),
+            "input_level" => self.read_level(value.read()?),
+            _ => self.take_setup(item, value)?,
+        }
+        Ok(())
+    }
+
+    /// Takes `value` as the `item` of the pin's setup: what it can do, and what a click on its row changes.
+    fn take_setup(&mut self, item: &str, value: &Value) -> Result<(), Error> {
         match item {
             "capabilities" => self.capabilities = Some(value.read()?),
             "mode" => self.mode = Some(value.read()?),
             "pull" => self.pull = Some(value.read()?),
             "speed" => self.speed = Some(value.read()?),
-            "output_level" => self.output = Some(value.read()?),
-            "input_level" => self.read_level(value.read()?),
             _ => {}
         }
         Ok(())
