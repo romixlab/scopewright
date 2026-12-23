@@ -1,11 +1,243 @@
 //! The approval strip above the terminal (AI-29).
 
-use crate::Bench;
+use crate::{Bench, FAKE, until};
+use egui::{Event, Key, Modifiers, PointerButton};
+use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
+use sw_actors::{Call, Connection, Device, Joining, Rights, Ruling, Settled, Waiter};
+use sw_agent_ui::AgentWidget;
+use sw_api::sw_api_types::{ActorKind, Effects, Face};
+
+const APPROVE: &str = "Approve once";
+const REFUSE: &str = "Refuse";
+
+/// The frames of a quarter second each after which the buttons are awake.
+const AWAKE_STEPS: usize = 3;
+
+/// A tile with the fake agent running in it, and the calls its agent makes.
+struct Asking {
+    bench: Bench,
+    h: Harness<'static, AgentWidget>,
+    /// The name of the tile's agent.
+    name: String,
+    /// The connection the next call comes on.
+    next: u32,
+}
+
+impl Asking {
+    fn new() -> Self {
+        let bench = Bench::new();
+        let mut h = bench.tile();
+        h.get_by_label("Command line").focus();
+        h.run_steps(2);
+        h.get_by_label("Command line").type_text(FAKE);
+        h.run_steps(2);
+        h.get_by_label("Command").click();
+        h.run_steps(4);
+        let name = bench.commands.agents().seats().first().expect("the program runs").name.clone();
+        Self { bench, h, name, next: 900 }
+    }
+
+    /// The tile's agent calls `path` on pw0, which the policy asks the person about.
+    fn asks(&mut self, path: &str) -> Waiter {
+        let connection = Connection(self.next);
+        self.next += 1;
+        let (actors, now) = (self.bench.commands.actors(), self.bench.commands.now());
+        let joining = Joining {
+            name: &self.name,
+            kind: ActorKind::Agent,
+            face: Face::Mcp,
+            client: None,
+        };
+        actors.join_named(connection, &joining, now).expect("the tile's agent joins");
+        let call = Call {
+            connection,
+            device: Device::Role("pw0"),
+            path,
+            args: r#"{"off_ms":250}"#,
+            effects: Effects::ACTUATE,
+            rights: Rights::Policy,
+        };
+        match actors.rule(&call, now) {
+            Ruling::Held { waiter, .. } => waiter,
+            other => panic!("the call waits for the person: {other:?}"),
+        }
+    }
+
+    /// Presses and lets go of the mouse on `label` within one frame.
+    fn click_at_once(&mut self, label: &str) {
+        let pos = self.h.get_by_label(label).rect().center();
+        let button = |pressed| Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        };
+        self.h.input_mut().events.extend([Event::PointerMoved(pos), button(true), button(false)]);
+        self.h.step();
+    }
+
+    fn is_off(&self, label: &str) -> bool {
+        self.h.get_by_label(label).accesskit_node().is_disabled()
+    }
+
+    /// The answer the call of `waiter` gets.
+    fn answer(&mut self, waiter: &mut Waiter) -> Settled {
+        until("an answer to the call", || {
+            self.h.step();
+            settled(waiter)
+        })
+    }
+}
+
+/// How the call of `waiter` was settled, once it was.
+fn settled(waiter: &mut Waiter) -> Option<Settled> {
+    waiter.try_recv().expect("the actors hold the call")
+}
 
 #[test]
 fn no_strip_while_no_call_waits() {
     let bench = Bench::new();
     let h = bench.tile();
     assert!(h.query_by_label("waiting for you").is_none());
+}
+
+#[test]
+fn a_waiting_call_is_shown_above_a_smaller_terminal() {
+    let mut asking = Asking::new();
+    let before = asking.h.get_by_label("Terminal").rect();
+    let _call = asking.asks("devices.pw0.plug.vbus_cycle");
+    asking.h.run_steps(2);
+    let h = &asking.h;
+    assert!(h.query_by_label("waiting for you").is_some());
+    assert!(h.query_by_label_contains("asks to run plug vbus cycle").is_some(), "the command in words");
+    assert!(h.query_by_label("on pw0").is_some(), "its device");
+    assert!(h.query_by_label("actuate").is_some(), "its effect");
+    assert!(h.query_by_label(r#"{"off_ms":250}"#).is_some(), "its arguments");
+    assert!(h.query_by_label_contains(" left").is_some(), "the time it has");
+    let (terminal, refuse) = (h.get_by_label("Terminal").rect(), h.get_by_label(REFUSE).rect());
+    assert!(refuse.bottom() <= terminal.top(), "the strip is above the terminal, not over it");
+    assert!(terminal.height() < before.height(), "the terminal has the smaller room");
+}
+
+#[test]
+fn a_click_at_once_does_nothing_and_one_after_half_a_second_approves() {
+    let mut asking = Asking::new();
+    let mut call = asking.asks("devices.pw0.plug.vbus_cycle");
+    asking.h.step();
+    assert!(asking.is_off(APPROVE), "asleep it looks off");
+    asking.click_at_once(APPROVE);
+    asking.h.run_steps(AWAKE_STEPS);
+    assert_eq!(settled(&mut call), None, "the click came too early");
+
+    assert!(!asking.is_off(APPROVE), "it is awake");
+    asking.click_at_once(APPROVE);
+    let answer = asking.answer(&mut call);
+    assert!(matches!(answer, Settled::Approved { grant: None, .. }), "approved once: {answer:?}");
+    asking.h.run_steps(2);
+    assert!(asking.h.query_by_label("waiting for you").is_none(), "the strip went with its call");
+}
+
+#[test]
+fn a_press_that_began_while_the_buttons_slept_answers_nothing() {
+    let mut asking = Asking::new();
+    let mut call = asking.asks("devices.pw0.plug.vbus_cycle");
+    asking.h.step();
+    let pos = asking.h.get_by_label(APPROVE).rect().center();
+    asking.h.hover_at(pos);
+    asking.h.drag_at(pos);
+    asking.h.step();
+    asking.h.run_steps(AWAKE_STEPS);
+    assert!(!asking.is_off(APPROVE), "it woke under the pressed button");
+    asking.h.drop_at(pos);
+    asking.h.run_steps(4);
+    assert_eq!(settled(&mut call), None);
+}
+
+#[test]
+fn a_grant_runs_the_next_call_unasked() {
+    let mut asking = Asking::new();
+    let mut call = asking.asks("devices.pw0.plug.vbus_cycle");
+    asking.h.run_steps(1 + AWAKE_STEPS);
+    asking.click_at_once("Grant pw0 actuate for this session");
+    let answer = asking.answer(&mut call);
+    assert!(matches!(answer, Settled::Approved { grant: Some(_), .. }), "approved with a grant: {answer:?}");
+}
+
+#[test]
+fn enter_in_the_terminal_approves_nothing() {
+    let mut asking = Asking::new();
+    asking.h.get_by_label("Terminal").focus();
+    asking.h.run_steps(2);
+    let mut call = asking.asks("devices.pw0.plug.vbus_cycle");
+    asking.h.run_steps(1 + AWAKE_STEPS);
+    asking.h.key_press(Key::Enter);
+    asking.h.key_press(Key::Space);
+    asking.h.run_steps(4);
+    assert_eq!(settled(&mut call), None);
+    assert!(asking.h.get_by_label("Terminal").is_focused(), "the person goes on typing");
+}
+
+#[test]
+fn no_key_reaches_the_buttons_from_outside_the_terminal() {
+    let mut asking = Asking::new();
+    let mut call = asking.asks("devices.pw0.plug.vbus_cycle");
+    asking.h.run_steps(1 + AWAKE_STEPS);
+    asking.h.ctx.memory_mut(|memory| {
+        if let Some(id) = memory.focused() {
+            memory.surrender_focus(id);
+        }
+    });
+    for _ in 0..6 {
+        asking.h.key_press(Key::Tab);
+        asking.h.run_steps(2);
+        for label in [APPROVE, REFUSE] {
+            assert!(!asking.h.get_by_label(label).is_focused(), "Tab passes {label}");
+        }
+    }
+    assert_eq!(settled(&mut call), None);
+}
+
+#[test]
+fn a_click_on_the_strip_leaves_the_keyboard_with_the_terminal() {
+    let mut asking = Asking::new();
+    asking.h.get_by_label("Terminal").focus();
+    asking.h.run_steps(2);
+    let mut call = asking.asks("devices.pw0.plug.vbus_cycle");
+    asking.h.run_steps(1 + AWAKE_STEPS);
+    asking.click_at_once(REFUSE);
+    let answer = asking.answer(&mut call);
+    assert!(matches!(answer, Settled::Refused { .. }), "refused: {answer:?}");
+    asking.h.run_steps(2);
+    assert!(asking.h.get_by_label("Terminal").is_focused());
+}
+
+#[test]
+fn a_second_call_folds_and_sleeps_when_it_takes_the_place_of_the_first() {
+    let mut asking = Asking::new();
+    let mut first = asking.asks("devices.pw0.plug.vbus_cycle");
+    let mut second = asking.asks("devices.pw0.power.cut");
+    asking.h.run_steps(1 + AWAKE_STEPS);
+    assert!(asking.h.query_by_label_contains("run plug vbus cycle").is_some(), "the oldest shows");
+    assert!(asking.h.query_by_label_contains("run power cut").is_none(), "the other is folded");
+    asking.h.get_by_label("1 more call waits").click();
+    asking.h.run_steps(6);
+    assert!(asking.h.query_by_label_contains("run power cut").is_some(), "the fold opens");
+
+    asking.click_at_once(REFUSE);
+    let answer = until("the first call's answer, and the second in its place", || {
+        asking.h.step();
+        settled(&mut first)
+    });
+    assert!(matches!(answer, Settled::Refused { .. }), "refused: {answer:?}");
+    until("the second call alone", || {
+        if asking.h.query_by_label_contains("run plug vbus cycle").is_none() {
+            return Some(());
+        }
+        asking.h.step();
+        None
+    });
+    assert!(asking.is_off(APPROVE), "the buttons sleep again");
+    asking.click_at_once(APPROVE);
+    assert_eq!(settled(&mut second), None, "a click meant for the first call answers nothing");
 }
