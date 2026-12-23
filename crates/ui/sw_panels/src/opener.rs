@@ -7,6 +7,7 @@ use egui::Context;
 use sw_api::sw_api_types::{RunId, WidgetRefOwned, WidgetSourceOwned};
 use sw_api::sw_layouts_api::LayoutError;
 use sw_api::sw_session_api::ChangeKind;
+use sw_commands::{Commands, Placement};
 use ve_basics::calls::im_promise::{Promise, Spec};
 use ve_basics::calls::{Feed, Full};
 use ve_widget::Widget;
@@ -18,12 +19,15 @@ pub struct Opened {
     pub widget: Box<dyn Widget>,
     /// The run of the track it is bound to, whose project it shows; `None` for one bound to a device or nothing.
     pub run: Option<RunId>,
+    /// Where it opens among the tiles; `None` for a tab.
+    pub placement: Option<Placement>,
 }
 
 /// Follows the widgets of the current layout and builds each new one from its kind.
 // TODO(PLAT-9): close a layout's widget when its tab closes, and place the tabs as the layout arranges them.
 pub struct Opener {
     api: Api,
+    commands: Commands,
     feed: Feed<Vec<WidgetRefOwned>, Failed, Changes>,
     /// The widgets of the layout as last read, each opened once.
     shown: Vec<WidgetRefOwned>,
@@ -34,11 +38,12 @@ pub struct Opener {
 }
 
 impl Opener {
-    /// Follows the layout of `api`'s session from the first frame on.
-    pub fn new(api: Api) -> Self {
+    /// Follows the layout of the session of `commands`, whose command API `api` is, from the first frame on.
+    pub fn new(api: Api, commands: Commands) -> Self {
         let feed = following(api.clone(), |kind| *kind == ChangeKind::Layout);
         Self {
             api,
+            commands,
             feed,
             shown: Vec::new(),
             closing: Started::new(),
@@ -70,14 +75,14 @@ impl Opener {
     /// The widgets added to the layout since the last frame, each built from its kind; for one that could not be
     /// built, or a read that failed, why. Never blocks.
     pub fn poll(&mut self, ctx: &Context) -> Vec<Result<Opened, String>> {
-        let api = &self.api;
+        let (api, commands) = (&self.api, &self.commands);
         let failed = self.closing.poll().into_iter().filter_map(Result::err);
         let mut opened: Vec<_> = failed.map(|e| Err(format!("The layout still holds a widget removed: {e}"))).collect();
         for read in self.feed.poll(ctx, || widgets(api)) {
             // A read gives the widgets; a command of the feed, none is sent, would end here too.
             if let Ok(listed) = read {
                 let new = listed.iter().filter(|widget| !self.shown.contains(widget));
-                opened.extend(new.map(build));
+                opened.extend(new.map(|widget| build(widget, commands)));
                 self.shown = listed;
             }
         }
@@ -102,7 +107,7 @@ fn widgets(api: &Api) -> Promise<Vec<WidgetRefOwned>, Failed> {
 }
 
 /// `widget` built from its kind.
-fn build(widget: &WidgetRefOwned) -> Result<Opened, String> {
+fn build(widget: &WidgetRefOwned, commands: &Commands) -> Result<Opened, String> {
     let kind = widget.kind.as_str();
     let known = widget_kind(kind).ok_or_else(|| format!("The layout opens a widget this app has not: {kind}"))?;
     let run = widget.source.as_ref().and_then(|source| match source {
@@ -110,7 +115,8 @@ fn build(widget: &WidgetRefOwned) -> Result<Opened, String> {
         WidgetSourceOwned::Pair(pair) => Some(pair.x.run),
         WidgetSourceOwned::Device(_) | WidgetSourceOwned::Unknown(_) => None,
     });
-    Ok(Opened { widget: (known.spawn)(widget.source.as_ref()), run })
+    let placement = commands.take_placement(widget);
+    Ok(Opened { widget: (known.spawn)(widget.source.as_ref()), run, placement })
 }
 
 #[cfg(test)]
@@ -141,7 +147,7 @@ mod tests {
             role: RoleOwned(MaxLen::new("pw0".to_owned()).expect("short")),
             path: MaxLen::new(String::new()).expect("short"),
         };
-        let mut opened = api.layouts().open_widget(kind, Some(WidgetSourceOwned::Device(source)));
+        let mut opened = api.layouts().open_widget(kind, Some(WidgetSourceOwned::Device(source)), None);
         manual.settle();
         assert!(opened.take().is_some_and(|opened| opened.is_ok()), "a kind of the app");
     }
@@ -154,7 +160,7 @@ mod tests {
         commands.set_widget_kinds(["blank-bank".to_owned(), "radar".to_owned()]);
         let (runtime, manual) = Runtime::manual(Wake::None, PromiseSettings::default());
         let api: Api = commands.caller().promises(runtime);
-        let mut opener = Opener::new(api.clone());
+        let mut opener = Opener::new(api.clone(), commands.clone());
         let ctx = Context::default();
         assert_eq!(frames(&ctx, &manual, &mut opener), [], "the layout has none");
 

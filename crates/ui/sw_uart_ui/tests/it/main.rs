@@ -98,6 +98,11 @@ fn type_draft(h: &mut Harness<'_, TerminalPanel>, text: &str) {
     h.run_steps(2);
 }
 
+/// The text on the terminal's screen.
+fn screen(h: &Harness<'_, TerminalPanel>) -> String {
+    h.get_by_label("Terminal").accesskit_node().value().unwrap_or_default()
+}
+
 /// Whether the control named `label` is off.
 fn disabled(h: &Harness<'_, TerminalPanel>, label: &str) -> bool {
     h.get_by_label(label).accesskit_node().is_disabled()
@@ -167,7 +172,7 @@ fn received_text_shows_in_colour_and_a_query_of_the_cursor_is_answered() {
     let uart = &bench.device.uarts()[0];
     uart.receive(Second::milli(1u16), b"boot \x1b[32mok\x1b[0m\r\n");
     let mut h = bench.terminal();
-    until(&mut h, "the first chunk shows", |h| h.query_by_label("boot ok").is_some());
+    until(&mut h, "the first chunk shows", |h| screen(h).starts_with("boot ok"));
     h.snapshot_options("uart_receiving", &sw_ui_testkit::snapshot_options());
 
     uart.receive(Second::milli(2u16), b"\x1b[6n");

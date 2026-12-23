@@ -25,6 +25,8 @@ sw_uart = { workspace = true }
 sw_tree = { workspace = true }
 # a panel's requests, run from its frames
 ve_basics = { workspace = true }
+# the screen: escape codes onto a grid with scrollback, painted
+ve_terminal = { workspace = true }
 ve_theme = { workspace = true }
 # a request and its answer by path, and the items of the tx sink
 futures-lite = { workspace = true }

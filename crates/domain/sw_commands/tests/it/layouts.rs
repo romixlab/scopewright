@@ -41,7 +41,7 @@ async fn the_person_saves_and_loads_a_layout() {
     let bench = Bench::new();
     let layouts = bench.served.layouts();
     let cx = Bench::person();
-    let widget = layouts.open_widget(&cx, text("terminal"), None).await.expect("a known kind");
+    let widget = layouts.open_widget(&cx, text("terminal"), None, None).await.expect("a known kind");
     layouts.save(&cx, text("UART debug")).await.expect("a new name");
     let listed = layouts.list(&cx).await.expect("readable").into_inner();
     let [saved] = listed.as_slice() else {
@@ -63,8 +63,8 @@ async fn the_widgets_of_the_current_layout_are_listed_in_the_order_they_opened()
     let layouts = bench.served.layouts();
     let cx = Bench::person();
     let source = WidgetSourceOwned::Device(SourceRefOwned { role: RoleOwned(text("pw0")), path: text("uart[0]") });
-    let first = layouts.open_widget(&cx, text("terminal"), Some(source.clone())).await.expect("a known kind");
-    let second = layouts.open_widget(&cx, text("terminal"), Some(source)).await.expect("a known kind");
+    let first = layouts.open_widget(&cx, text("terminal"), Some(source.clone()), None).await.expect("a known kind");
+    let second = layouts.open_widget(&cx, text("terminal"), Some(source), None).await.expect("a known kind");
     assert_eq!(second.instance, 1, "a second terminal on the same source");
     let listed = layouts.widgets(&cx).await.expect("readable").into_inner();
     assert_eq!(listed, [first.clone(), second.clone()]);
@@ -95,7 +95,7 @@ async fn keeps_its_source_through_a_save_and_a_load(source: WidgetSourceOwned) {
     let bench = Bench::new();
     let layouts = bench.served.layouts();
     let cx = Bench::person();
-    let opened = layouts.open_widget(&cx, text("terminal"), Some(source.clone())).await.expect("a known kind");
+    let opened = layouts.open_widget(&cx, text("terminal"), Some(source.clone()), None).await.expect("a known kind");
     assert_eq!(opened.source, Some(source));
     layouts.save(&cx, text("cracks")).await.expect("a new name");
     layouts.close_widget(&cx, opened.clone()).await.expect("open");

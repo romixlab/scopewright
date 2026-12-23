@@ -1,0 +1,33 @@
+//! Agents that run in a tile of the app (AI-25): which programs, how each one starts, the token that ties one to its
+//! tile, and its life.
+//!
+//! A program belongs to the process's [Agents], not to its tile: it goes on while the tile moves to another window, and
+//! ends once no tile shows it. A program started from a tile finds the app's window and its own tile in two environment
+//! variables, [WINDOW_VARIABLE] and [TILE_VARIABLE]; `scopewright mcp`, which the agent starts, hands the second to the
+//! app, and the connection becomes that tile's.
+//!
+//! Nothing here changes what an agent trusts, its sandbox or its permissions.
+
+mod ask;
+mod command;
+mod find;
+mod kept;
+mod life;
+mod presets;
+mod shell_env;
+mod token;
+
+pub use ask::{LINE_MAX, line_of};
+pub use command::{Command, Conversation, Launch, SplitError, command, connect_gemini, split};
+pub use find::{NotFound, find, find_in};
+pub use kept::{HERE_MAX, Here, KeptError, KeptHere, KeptTile};
+pub use life::{AGENTS_MAX, Agents, Full, Host, Phase, Program, Shown, TellError, Working};
+pub use presets::Preset;
+pub use shell_env::{ENV_WAIT_MAX, ShellEnv, ShellEnvError, parse as parse_env};
+pub use token::{Held, Seat, TOKEN_TEXT_LEN, TileId, Token};
+
+/// The environment variable with the number of the app's window, which `scopewright mcp` connects to.
+pub const WINDOW_VARIABLE: &str = "SCOPEWRIGHT_WINDOW";
+
+/// The environment variable with the tile's token. Never an argument: the arguments of a program are seen by everyone.
+pub const TILE_VARIABLE: &str = "SCOPEWRIGHT_TILE";

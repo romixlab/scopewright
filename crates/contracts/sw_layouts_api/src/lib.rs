@@ -58,9 +58,20 @@ pub trait LayoutsApi {
     #[effect(persist)]
     fn import(path: MaxLen<&'i str, LAYOUT_PATH_MAX>) -> Result<LayoutInfo<'i>, LayoutError>;
 
-    /// Opens a widget in the current layout, bound to a source of a device or to a track of the session.
+    /// Opens a widget in the current layout, bound to a source of a device or to a track of the session, at `place` of
+    /// the caller's own tile. Without a `place` an agent that runs in a tile gets it beside its tile, any other caller as
+    /// a tab.
     #[effect(edit)]
-    fn open_widget(kind: MaxLen<&'i str, WIDGET_KIND_MAX>, source: Option<WidgetSource<'i>>) -> Result<WidgetRef<'i>, LayoutError>;
+    fn open_widget(
+        kind: MaxLen<&'i str, WIDGET_KIND_MAX>,
+        source: Option<WidgetSource<'i>>,
+        place: Option<WidgetPlace>,
+    ) -> Result<WidgetRef<'i>, LayoutError>;
+
+    /// Brings a widget of the current layout to the front, on its page and in its window, and lights it up for a moment.
+    /// Without such a widget: [LayoutError::UnknownWidget].
+    #[effect(edit)]
+    fn reveal(widget: WidgetRef<'i>) -> Result<(), LayoutError>;
 
     /// Closes a widget of the current layout.
     #[effect(edit)]
@@ -80,6 +91,22 @@ pub trait LayoutsApi {
     /// refused. Without an open view of the pair: [LayoutError::UnknownWidget].
     #[effect(edit)]
     fn set_xy_grid(pair: TrackPair, grid: XyGrid, strength: Percent<u8>) -> Result<(), LayoutError>;
+}
+
+/// Where a widget opens, relative to the caller's own tile; for a caller without a tile, relative to all of them.
+#[derive_shrink_wrap(
+    borrowed,
+    owned(feature = "std"),
+    derive(Debug, Clone, Copy, PartialEq, Eq),
+    ww_repr = u4
+)]
+pub enum WidgetPlace {
+    /// Right of it.
+    Beside,
+    /// Under it.
+    Below,
+    /// In a tab in front of it.
+    Tab,
 }
 
 /// A layout.

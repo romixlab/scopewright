@@ -194,7 +194,7 @@ async fn open(api: sw_api::Caller, role: String) -> Result<(), String> {
     let role = RoleOwned(MaxLen::new(role).map_err(|_too_long| long("the role"))?);
     let path = MaxLen::new(String::new()).map_err(|_too_long| long("the path"))?;
     let source = Some(WidgetSourceOwned::Device(SourceRefOwned { role, path }));
-    let opened = api.layouts().open_widget(&api.cx(), kind, source).await;
+    let opened = api.layouts().open_widget(&api.cx(), kind, source, None).await;
     opened.map(|_widget| ()).map_err(|e| e.to_string())
 }
 

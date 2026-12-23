@@ -1,5 +1,6 @@
 //! The socket of a running app: agents connect to it, each to a session of its own.
 
+use crate::greeting::{self, Greeting};
 use crate::marks;
 use crate::window::Window;
 use core::time::Duration;
@@ -7,7 +8,8 @@ use std::fs::{File, TryLockError};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use sw_mcp::McpFace;
+use sw_mcp::{McpFace, OPEN_WAIT_MAX};
+use tokio::io::AsyncReadExt as _;
 use tokio::runtime::{Builder, Runtime};
 use tokio::sync::Semaphore;
 use ww_local_socket::{Listener, Peer, PeerPolicy, Stream};
@@ -143,8 +145,26 @@ async fn accept(face: McpFace, _lock: File, listener: Listener) {
 /// One connection's session, from its opening to its end.
 async fn serve(face: &McpFace, stream: Stream, peer: &Peer) {
     marks::connected(peer);
-    let how = face.serve(stream.into_inner()).await;
-    marks::ended(peer, &how);
+    let (mut read, write) = tokio::io::split(stream.into_inner());
+    let greeting = tokio::time::timeout(Duration::from(OPEN_WAIT_MAX), greeting::read(&mut read)).await;
+    match greeting {
+        Ok(Ok(Greeting::Plain(first))) => {
+            let stream = tokio::io::join(io::Cursor::new(first).chain(read), write);
+            marks::ended(peer, &face.serve(stream).await);
+        }
+        Ok(Ok(Greeting::Tile(token))) => {
+            let Some(held) = face.agents().hold(&token) else {
+                return marks::refused(peer, "its tile runs it no more");
+            };
+            let seat = held.seat.clone();
+            tokio::select! {
+                how = face.serve_as(tokio::io::join(read, write), Some(seat)) => marks::ended(peer, &how),
+                () = held.ended() => marks::ended(peer, &Ok(())),
+            }
+        }
+        Ok(Err(_)) => marks::refused(peer, "its first line is not one of a tile"),
+        Err(_) => marks::refused(peer, "it sent nothing in time"),
+    }
 }
 
 /// Why the app takes no agents.

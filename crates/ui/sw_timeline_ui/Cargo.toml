@@ -29,6 +29,8 @@ sw_capture = { workspace = true }
 sw_describe = { workspace = true }
 # the bursts and the rate a lane shows (TL-15, TL-17)
 sw_jobs = { workspace = true }
+# the agents a stretch or a lane is handed to (AI-29)
+sw_agent = { workspace = true }
 sw_commands = { workspace = true }
 # the start page's demo loop and its store (PLAT-56)
 sw_demo = { workspace = true }

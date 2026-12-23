@@ -38,6 +38,9 @@ ve_theme = { workspace = true, features = ["icons"] }
 # The panels, the in-process decoders and the headless host the app links, as crates.toml lists them
 sw_actors = { workspace = true }
 sw_actors_ui = { workspace = true }
+# the programs that run in tiles, and the agent tile (AI-25)
+sw_agent = { workspace = true }
+sw_agent_ui = { workspace = true }
 sw_adc = { workspace = true }
 sw_can_ui = { workspace = true }
 # the session: its commands behind the gate, the actors, the tapes

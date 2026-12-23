@@ -34,6 +34,7 @@ mod feed;
 mod file;
 mod following;
 mod gate;
+mod hand_over;
 mod held;
 #[cfg(feature = "test-support")]
 mod held_tasks;
@@ -45,6 +46,7 @@ mod latest;
 mod layouts;
 mod library;
 mod lines;
+mod links;
 mod lock;
 mod marks;
 mod memory;
@@ -52,6 +54,7 @@ mod observing;
 #[cfg(not(target_arch = "wasm32"))]
 mod onto;
 mod opening;
+mod places;
 mod process;
 mod project;
 mod quitting;
@@ -69,6 +72,7 @@ mod renaming;
 mod root;
 #[cfg(not(target_arch = "wasm32"))]
 mod saving;
+mod seats;
 mod session;
 #[cfg(all(feature = "test-support", not(target_arch = "wasm32")))]
 mod settled_tasks;
@@ -103,6 +107,7 @@ pub use demo::DEMO_TASK;
 pub use devices::{DEVICES_MAX, KEY_WATCHERS_MAX, MountError};
 pub use feed::CHANGE_READERS_MAX;
 pub use gate::{BINDINGS_MAX, Gate};
+pub use hand_over::{HandOver, HandOverError};
 #[cfg(feature = "test-support")]
 pub use held_tasks::HeldTasks;
 pub use host::{Clock, Tasks};
@@ -110,12 +115,14 @@ pub use hub::HubArea;
 pub use layouts::{ARRANGEMENT_WAIT_MAX, Arranger, IMPORT_TASK, LayoutsArea};
 pub use library::LibraryArea;
 pub use memory::Limits;
+pub use places::{Placement, REVEALS_MAX, Reveal};
 pub use project::{EXTENSION, ProjectError};
 pub use quitting::Unfinished;
 #[cfg(not(target_arch = "wasm32"))]
 pub use reading::TASK as READ_TASK;
 #[cfg(not(target_arch = "wasm32"))]
 pub use saving::TASK as SAVE_TASK;
+pub use seats::SeatError;
 pub use session::{FILE_OPEN_TASK, KEEP_TASK, OPEN_TASK, RECENT_TASK, SessionArea, UNTITLED};
 #[cfg(all(feature = "test-support", not(target_arch = "wasm32")))]
 pub use settled_tasks::SettledTasks;
@@ -437,13 +444,14 @@ impl Commands {
         self.process.counts.shown.load(Ordering::Acquire)
     }
 
-    /// Keeps the saved layouts, the saved I2C lists and how each source is recorded in `folders`, and confines an agent's layout files to its
-    /// layouts folder.
+    /// Keeps the saved layouts, the saved I2C lists, how each source is recorded and how each agent's tile was started in
+    /// `folders`, and confines an agent's layout files to its layouts folder.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn use_folders(&self, folders: sw_paths::Folders) {
         if let Err(error) = self.process.take_layouts.keep_in(folders.sources()) {
             marks::take_layouts_not_read(&error);
         }
+        self.process.agents.keep_in(folders.agents());
         *locked(&self.process.files) = Some(Arc::new(layouts::Files::new(folders)));
     }
 

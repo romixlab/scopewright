@@ -1,0 +1,82 @@
+//! Where a widget opened by a command goes among the tiles, and which one comes to the front (AI-28).
+//!
+//! The layout says which widgets are open; the app's shell says where. So a place is asked for once: the app takes it
+//! with the widget ([Commands::take_placement]), and it is never saved here.
+
+use crate::Commands;
+use crate::calls::connection;
+use crate::lock::locked;
+use crate::process::Process;
+use std::collections::VecDeque;
+use sw_agent::TileId;
+use sw_api_types::{SessionId, WidgetRefOwned};
+use sw_layouts_api::{LAYOUT_WIDGETS_MAX, WidgetPlace};
+use wire_weaver::CallContext;
+
+/// Most widgets waiting to come to the front; the oldest is forgotten past it.
+pub const REVEALS_MAX: usize = 16;
+
+/// Where a widget opens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Placement {
+    /// The side it opens on.
+    pub place: WidgetPlace,
+    /// The caller's own tile it opens at; `None` for all tiles together.
+    pub at: Option<TileId>,
+}
+
+/// A widget to bring to the front.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Reveal {
+    /// The widget.
+    pub widget: WidgetRefOwned,
+    /// The project of the caller, whose window shows it.
+    pub session: SessionId,
+}
+
+/// What the app has not taken yet.
+#[derive(Default)]
+pub(crate) struct Places {
+    /// The widgets opened at a place, at most [LAYOUT_WIDGETS_MAX].
+    opened: VecDeque<(WidgetRefOwned, Placement)>,
+    /// The widgets to bring to the front, at most [REVEALS_MAX].
+    reveals: VecDeque<Reveal>,
+}
+
+/// Notes where `widget`, just opened by the caller of `cx`, goes: at `place`, else beside the caller's own tile. A caller
+/// of no tile that names no place gets a tab, for which nothing is noted.
+pub(crate) fn place(process: &Process, cx: &CallContext, widget: &WidgetRefOwned, place: Option<WidgetPlace>) {
+    let at = process.tile_of(connection(cx));
+    let Some(place) = place.or_else(|| at.map(|_| WidgetPlace::Beside)) else {
+        return;
+    };
+    let mut places = locked(&process.places);
+    if places.opened.len() >= LAYOUT_WIDGETS_MAX {
+        places.opened.pop_front();
+    }
+    places.opened.push_back((widget.clone(), Placement { place, at }));
+}
+
+/// Asks the app to bring `widget` to the front in the window of the project the caller of `cx` acts on.
+pub(crate) fn reveal(process: &Process, cx: &CallContext, widget: WidgetRefOwned) {
+    let session = process.session(cx).id;
+    let mut places = locked(&process.places);
+    if places.reveals.len() >= REVEALS_MAX {
+        places.reveals.pop_front();
+    }
+    places.reveals.push_back(Reveal { widget, session });
+}
+
+impl Commands {
+    /// Takes where `widget` opens; `None` for a tab as always.
+    pub fn take_placement(&self, widget: &WidgetRefOwned) -> Option<Placement> {
+        let mut places = locked(&self.process.places);
+        let at = places.opened.iter().position(|(opened, _)| opened == widget)?;
+        places.opened.remove(at).map(|(_, placement)| placement)
+    }
+
+    /// Takes the widgets to bring to the front, in the order they were asked for.
+    pub fn take_reveals(&self) -> Vec<Reveal> {
+        locked(&self.process.places).reveals.drain(..).collect()
+    }
+}

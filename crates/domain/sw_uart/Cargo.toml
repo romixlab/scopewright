@@ -10,8 +10,6 @@ license.workspace = true
 publish = false
 
 [dependencies]
-# the terminal grid: received bytes through the escape codes onto a screen with scrollback
-alacritty_terminal = { workspace = true }
 # the clock of the tracks the received bytes are on
 sw_capture = { workspace = true }
 sw_describe = { workspace = true }

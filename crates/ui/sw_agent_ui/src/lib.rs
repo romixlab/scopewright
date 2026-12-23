@@ -1,0 +1,22 @@
+//! The agent tile (AI-25): an agent's program in a terminal, its start and end, and the approvals it waits for.
+//!
+//! [AgentWidget] is the tile. `sw_agent` knows the programs that run, by tile, so a tile rebuilt on another page or in
+//! another window shows the program it left. The area the agent talks in is behind one trait, `area::Area`: a terminal
+//! today, and another view of an agent can take its place without a change to the rest of the tile.
+//!
+//! A browser starts no program: the web build has the tile with its presets off.
+
+mod area;
+mod ask;
+mod ended;
+mod links;
+mod question;
+#[cfg(not(target_arch = "wasm32"))]
+mod running;
+mod start;
+mod strip;
+mod title;
+mod widget;
+
+pub use question::{EndAnswer, EndQuestion};
+pub use widget::{AGENT, AGENT_INFO, AgentWidget, tile_of};

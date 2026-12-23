@@ -12,6 +12,8 @@ publish = false
 [dependencies]
 # connections and failures in the app's own log (PLAT-15)
 logweaver_marks = { workspace = true }
+# the token a tile's agent brings, read from the bridge's environment and looked up by the host (AI-27)
+sw_agent = { workspace = true }
 sw_commands = { workspace = true }
 sw_link = { workspace = true }
 sw_mcp = { workspace = true }
