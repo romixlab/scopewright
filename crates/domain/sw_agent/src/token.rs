@@ -1,0 +1,114 @@
+//! The token that ties a connection to a tile, and who sits there.
+
+use crate::Preset;
+use futures_channel::oneshot;
+use serde::{Deserialize, Serialize};
+use sw_api_types::SessionId;
+
+/// The length of a token as text: 32 hexadecimal digits.
+pub const TOKEN_TEXT_LEN: usize = 32;
+
+/// A tile of the app. Random and kept with the project, so a tile rebuilt in another window finds its program again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub struct TileId(pub u64);
+
+impl TileId {
+    /// A tile no other has.
+    ///
+    /// # Errors
+    ///
+    /// When the system gives no random bytes.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn random() -> Result<Self, getrandom::Error> {
+        let mut bytes = [0; 8];
+        getrandom::fill(&mut bytes)?;
+        Ok(Self(u64::from_le_bytes(bytes)))
+    }
+}
+
+/// The secret of a running program. Whoever has it speaks as the tile's agent, so it goes to the program's environment
+/// alone, and is never an argument, saved, logged or shown. Valid while the program runs.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Token([u8; 16]);
+
+impl core::fmt::Debug for Token {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("Token(hidden)")
+    }
+}
+
+impl Token {
+    /// The token of `bytes`, which must be random.
+    pub const fn new(bytes: [u8; 16]) -> Self {
+        Self(bytes)
+    }
+
+    /// A new token from the system's random bytes.
+    ///
+    /// # Errors
+    ///
+    /// When the system gives none: the program does not start then.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn random() -> Result<Self, getrandom::Error> {
+        let mut bytes = [0; 16];
+        getrandom::fill(&mut bytes)?;
+        Ok(Self(bytes))
+    }
+
+    /// The token as the environment variable holds it: [TOKEN_TEXT_LEN] digits.
+    pub fn to_text(&self) -> String {
+        format!("{:032x}", u128::from_be_bytes(self.0))
+    }
+
+    /// The token in `text`; `None` for anything but [TOKEN_TEXT_LEN] hexadecimal digits.
+    pub fn parse(text: &str) -> Option<Self> {
+        let is_digits = text.len() == TOKEN_TEXT_LEN && text.bytes().all(|byte| byte.is_ascii_hexdigit());
+        let number = is_digits.then(|| u128::from_str_radix(text, 16).ok()).flatten()?;
+        Some(Self(number.to_be_bytes()))
+    }
+}
+
+/// Who runs in a tile.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Seat {
+    /// The tile.
+    pub tile: TileId,
+    /// The session of the tile's project, which its connections act on.
+    pub session: SessionId,
+    /// The name of its actor, one of its own among the tiles: "Claude 2".
+    pub name: String,
+    /// What it runs.
+    pub preset: Preset,
+}
+
+/// A connection's hold on a seat, until the tile's program ends.
+#[derive(Debug)]
+pub struct Held {
+    /// Who runs in the tile.
+    pub seat: Seat,
+    /// Resolves once the program ended.
+    pub(crate) ended: oneshot::Receiver<()>,
+}
+
+impl Held {
+    /// Waits until the tile's program ended or its project closed: the connection ends then.
+    pub async fn ended(self) {
+        // The sender is only dropped, never used.
+        let _gone = self.ended.await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Token;
+
+    #[test]
+    fn a_token_is_read_back_and_never_printed() {
+        let token = Token::new([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 255]);
+        assert_eq!(token.to_text(), "000102030405060708090a0b0c0d0eff");
+        assert_eq!(Token::parse(&token.to_text()), Some(token.clone()));
+        assert_eq!(format!("{token:?}"), "Token(hidden)");
+        assert_eq!(Token::parse("0001"), None);
+        assert_eq!(Token::parse(&"+0".repeat(16)), None, "digits alone");
+    }
+}

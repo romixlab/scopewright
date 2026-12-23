@@ -106,13 +106,46 @@ impl Registry {
         connected_max: usize,
         now: SessionTime,
     ) -> Result<ActorId, JoinError> {
+        self.admits(connection, connected_max)?;
+        let name = self.name_for(joining)?;
+        self.enter(connection, (name, joining), now)
+    }
+
+    /// Joins the agent of a tile under its tile's name as given; the same actor for each of its connections.
+    pub(crate) fn join_named(
+        &mut self,
+        connection: Connection,
+        joining: &Joining<'_>,
+        connected_max: usize,
+        now: SessionTime,
+    ) -> Result<ActorId, JoinError> {
+        let known = self.connected().find(|e| e.info.name.as_str() == joining.name);
+        if let Some((kind, of)) = known.and_then(|e| Some((e.info.kind, *e.connections.first()?))) {
+            if kind != joining.kind {
+                return Err(JoinError::NameInUse);
+            }
+            return self.also_on(of, connection);
+        }
+        self.admits(connection, connected_max)?;
+        if joining.name.is_empty() {
+            return Err(JoinError::BadName);
+        }
+        self.enter(connection, (joining.name.to_owned(), joining), now)
+    }
+
+    /// Whether one more actor may join on `connection`.
+    fn admits(&self, connection: Connection, connected_max: usize) -> Result<(), JoinError> {
         if self.on(connection).is_some() {
             return Err(JoinError::ConnectionInUse);
         }
         if self.connected().count() >= connected_max {
             return Err(JoinError::TooMany { max: connected_max });
         }
-        let name = self.name_for(joining)?;
+        Ok(())
+    }
+
+    /// Adds the actor `joining` under `name`.
+    fn enter(&mut self, connection: Connection, (name, joining): (String, &Joining<'_>), now: SessionTime) -> Result<ActorId, JoinError> {
         let client = joining.client.map(|c| MaxLen::new(c.to_owned())).transpose().map_err(|_| JoinError::BadClient)?;
         let id = actor_id(&name);
         let name = MaxLen::new(name).map_err(|_| JoinError::BadName)?;
@@ -273,6 +306,17 @@ mod tests {
             face: Face::Mcp,
             client: Some("claude-code 3.1"),
         }
+    }
+
+    #[test]
+    fn the_agent_of_a_tile_keeps_its_name_on_every_connection() {
+        let mut registry = Registry::default();
+        let two = agent("Claude 2");
+        let id = registry.join_named(Connection(1), &two, 8, at(0)).expect("it joins");
+        assert_eq!(registry.join_named(Connection(2), &two, 8, at(1)), Ok(id), "a second connection is the same agent");
+        let names: Vec<String> = registry.connected().map(|entry| entry.info.name.to_string()).collect();
+        assert_eq!(names, ["Claude 2"], "without a number");
+        assert_eq!(registry.join_named(Connection(3), &agent(""), 8, at(2)), Err(JoinError::BadName));
     }
 
     #[test]

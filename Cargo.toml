@@ -70,6 +70,9 @@ ve_native = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = 
 ve_os = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 # the background updater the update bar shows (CHR-51): its HTTPS goes through rustls on ring
 ve_self_update = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
+# a program in a pseudo terminal, and the screen that draws one: the agent tile (AI-25), the UART terminal (UART-1)
+ve_pty = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
+ve_terminal = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 ve_settings = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 ve_spacemouse = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 ve_theme = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
@@ -170,6 +173,8 @@ ww_self = { git = "https://github.com/vhrdtech/wire_weaver", default-features = 
 # The API snapshots a type's bundle leaves out, found by crate version: the field a rate filters on (TL-17)
 ww_snapshots = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
 ww_si = { git = "https://github.com/vhrdtech/ww_base", default-features = false }
+# The system's random bytes: the token of an agent's tile (AI-27)
+getrandom = { version = "0.4", default-features = false }
 # A held approval's answer: a oneshot future, on any executor and on wasm32
 futures-channel = { version = "0.3", default-features = false, features = ["std"] }
 # The waker of the window that watches the waiting calls, set and woken without a lock
@@ -206,6 +211,8 @@ object = { version = "0.39", default-features = false, features = ["read_core", 
 sw_actors = { path = "crates/domain/sw_actors" }
 sw_actors_api = { path = "crates/contracts/sw_actors_api", default-features = false }
 sw_actors_ui = { path = "crates/ui/sw_actors_ui" }
+sw_agent = { path = "crates/domain/sw_agent" }
+sw_agent_ui = { path = "crates/ui/sw_agent_ui" }
 sw_adc = { path = "crates/domain/sw_adc" }
 sw_api = { path = "crates/contracts/sw_api", default-features = false }
 sw_api_types = { path = "crates/contracts/sw_api_types", default-features = false }

@@ -1,0 +1,42 @@
+---
+id: AI-25
+title: Agent tile
+status: wip
+summary: A coding agent such as Claude Code runs in a terminal in a tile, and lives as long as its tile or its project is open.
+code:
+  - crates/ui/sw_agent_ui/src/widget.rs
+  - crates/ui/sw_agent_ui/src/title.rs
+  - crates/ui/sw_agent_ui/src/ended.rs
+  - crates/ui/sw_agent_ui/src/question.rs
+  - crates/ui/sw_agent_ui/src/area.rs
+  - crates/ui/sw_agent_ui/src/running.rs
+  - crates/domain/sw_agent/src/life.rs
+  - crates/domain/sw_agent/src/kept.rs
+  - crates/product/scopewright/src/app/agents.rs
+tests:
+  - crates/tests/sw_fake_agent/tests/it/tile.rs
+  - crates/domain/sw_agent/tests/it/life.rs
+---
+
+The widget `agent` holds one agent. What it draws under its title is an `Area`: today a terminal (`ve_terminal` over
+`ve_pty`), later another view of an agent can take its place.
+
+- One program per tile, at most `AGENTS_MAX` (16) in the app; one more is refused with that number.
+- Title: the agent's name, one of its own ("Claude 2"), and its state as a badge with text: working, waiting for you, done,
+  failed. The state comes from the program's OSC 7501; without one from its notices (OSC 9), its bell and its MCP calls.
+  A bell alone means waiting for you. Typing into the tile clears waiting and done.
+- The program goes on while its tile is on another page, tab or layout, and when the tile moves to another window: the
+  tile is shown again within 2 s, or the program ends.
+- Closing a tile, a project, a window or the app while an agent works or waits asks once: one question that names all of
+  them, "End them and close" or "Keep open". An idle or ended agent does not ask.
+- An end is a hang-up, then after 3 s a kill (`ve_pty`). The app waits for that at quit, no longer.
+- An ended program keeps its text, with how it ended under it, Resume, Start again and Another program. Resume is off with
+  the reason for a shell, a command, and an agent this PC knows no conversation of.
+- The project file keeps the tile's place, preset and name, never a command line. This PC's `library/agents.json` keeps
+  the conversation's id, folder, program path and typed command line (`HERE_MAX` tiles, mode 0600, written beside and
+  renamed). Scrollback, environment and token are never saved.
+- A reopened project shows its agent tiles stopped, with Resume. Nothing starts by itself.
+- The program may put up to 64 KiB on the clipboard; a toast names the agent. It never reads the clipboard.
+- The web build shows the tile with its presets off: "Programs run in the installed app only".
+- Missing: the 2 s of a move, the question where projects, windows and the app close, the state from notices, bell and
+  calls, Resume with the kept conversation, the toast, `agents.json` written safely.

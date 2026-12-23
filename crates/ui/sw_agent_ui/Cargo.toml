@@ -1,0 +1,41 @@
+[package]
+name = "sw_agent_ui"
+description = "The agent tile: an agent's program in a terminal, its start and end, the approvals it waits for"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+egui = { workspace = true }
+# the tile as a widget of the app: its kind for layouts, its saved form
+inventory = { workspace = true }
+serde = { workspace = true }
+# the tile a widget is, read from what is saved of it
+serde_json = { workspace = true }
+typetag = { workspace = true }
+ve_widget = { workspace = true }
+# the presets, the table of running programs, what is kept of a tile
+sw_agent = { workspace = true }
+# the calls a tile's agent waits on, and their cards
+sw_actors_ui = { workspace = true }
+# the table of running programs, and the actors behind the strip
+sw_commands = { workspace = true }
+# the session's commands, taken from the widgets' context
+sw_panels = { workspace = true }
+# the command API's local traits: a link is made and shown through the gate
+sw_api = { workspace = true, features = ["local"] }
+ve_basics = { workspace = true }
+# the agent's screen
+ve_terminal = { workspace = true }
+ve_theme = { workspace = true }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# the agent's program in a pseudo terminal; a browser starts none
+ve_pty = { workspace = true }
+
+[lints]
+workspace = true

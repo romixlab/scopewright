@@ -26,6 +26,11 @@ pub(crate) fn full(peer: &Peer) {
     logweaver_marks::warn!(name: "mcp.full", "process {pid} turned away: too many sessions", pid: u64 = pid(peer));
 }
 
+/// `peer` got no session, for `why`.
+pub(crate) fn refused(peer: &Peer, why: &'static str) {
+    logweaver_marks::warn!(name: "mcp.refuse", "process {pid} got no session: {why}", pid: u64 = pid(peer), why: str = why);
+}
+
 /// The session of `peer` ended. A client that did not open one is named without its message, which is not logged.
 pub(crate) fn ended(peer: &Peer, how: &Result<(), ServeError>) {
     let why = match how {

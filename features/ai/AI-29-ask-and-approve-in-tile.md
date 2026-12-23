@@ -1,0 +1,30 @@
+---
+id: AI-29
+title: Ask and approve in the tile
+status: wip
+summary: The approvals an agent waits for show in a strip on its tile, and the timeline hands spans and lanes to its prompt.
+code:
+  - crates/ui/sw_agent_ui/src/strip.rs
+  - crates/ui/sw_agent_ui/src/ask.rs
+  - crates/domain/sw_agent/src/ask.rs
+  - crates/domain/sw_commands/src/hand_over.rs
+  - crates/ui/sw_timeline_ui/src/ask.rs
+  - crates/ui/sw_actors_ui/src/waiting.rs
+tests:
+  - crates/tests/sw_fake_agent/tests/it/strip.rs
+  - crates/tests/sw_fake_agent/tests/it/ask.rs
+  - crates/domain/sw_commands/tests/it/agents.rs
+---
+
+- The strip stands between the title and the terminal, never over the text. It shows the oldest call that waits: the
+  command in words, its effects, its device, and until when; more calls are under a fold.
+- Approve, Grant for this session and Refuse are the Agents panel's own answers. For 0.5 s after a call appears they are
+  asleep, so a click meant for the terminal approves nothing. The strip takes no key and never the focus.
+- What a program prints cannot look like the strip: it is drawn outside the terminal's rows.
+- A selection's menu on the timeline has Ask, with an entry per agent of the project. It puts one line on the agent's
+  prompt: `[sw:14 I2C1, 12.4 to 13.1 ms, 38 transfers]`, a link and what it is.
+- A lane's menu and a drag of a lane or a selected span onto the tile do the same; the tile's edge lights while it is
+  over it.
+- The line is at most 256 bytes, without control characters, pasted in brackets when the program asked for that. The
+  app never presses Enter.
+- Missing: the strip's call and buttons, the names and counts of the line, a lane's entry, the drag.

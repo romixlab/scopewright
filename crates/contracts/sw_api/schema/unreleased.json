@@ -4615,6 +4615,152 @@
         ]
       }
     },
+    "view.link": {
+      "description": "Makes a link to a target, called `name`, and returns its text, such as `sw:12`: written in an agent's answer, the app shows it as a chip that leads there. A link to the same target keeps its number and takes the new name.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "target": {
+            "$ref": "#/$defs/Target"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "At most 64 bytes of UTF-8."
+          }
+        },
+        "required": [
+          "target"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "string",
+                "maxLength": 16,
+                "description": "At most 16 bytes of UTF-8."
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ViewError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "view.linked": {
+      "description": "Where the link of that number leads: 12 for `sw:12`.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "link": {
+            "$ref": "#/$defs/LinkId"
+          }
+        },
+        "required": [
+          "link"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/LinkInfo"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ViewError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "view.show_link": {
+      "description": "Selects and shows the target of a link, as a click on its chip does.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "link": {
+            "$ref": "#/$defs/LinkId"
+          }
+        },
+        "required": [
+          "link"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ViewError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "view.follow": {
       "description": "Switches \"follow this agent\" on or off: only an actor followed may move the shared view. Persons alone may call it.",
       "effects": [
@@ -5199,7 +5345,7 @@
       }
     },
     "layouts.open_widget": {
-      "description": "Opens a widget in the current layout, bound to a source of a device or to a track of the session.",
+      "description": "Opens a widget in the current layout, bound to a source of a device or to a track of the session, at `place` of the caller's own tile. Without a `place` an agent that runs in a tile gets it beside its tile, any other caller as a tab.",
       "effects": [
         "edit"
       ],
@@ -5221,6 +5367,16 @@
                 "$ref": "#/$defs/WidgetSource"
               }
             ]
+          },
+          "place": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/WidgetPlace"
+              }
+            ]
           }
         },
         "required": []
@@ -5232,6 +5388,53 @@
             "properties": {
               "Ok": {
                 "$ref": "#/$defs/WidgetRef"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/LayoutError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "layouts.reveal": {
+      "description": "Brings a widget of the current layout to the front, on its page and in its window, and lights it up for a moment. Without such a widget: [LayoutError::UnknownWidget].",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "widget": {
+            "$ref": "#/$defs/WidgetRef"
+          }
+        },
+        "required": [
+          "widget"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
               }
             },
             "required": [
@@ -10645,6 +10848,39 @@
       "description": "A request beyond a limit.",
       "title": "LimitError"
     },
+    "LinkId": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295,
+      "description": "The number of a link, unique in its session and never given twice.",
+      "title": "LinkId"
+    },
+    "LinkInfo": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "What it is called. At most 64 bytes of UTF-8."
+        },
+        "target": {
+          "$ref": "#/$defs/Target",
+          "description": "Its target."
+        },
+        "is_gone": {
+          "type": "boolean",
+          "description": "The target is no longer in the project."
+        }
+      },
+      "required": [
+        "name",
+        "target",
+        "is_gone"
+      ],
+      "additionalProperties": false,
+      "description": "Where a link leads.",
+      "title": "LinkInfo"
+    },
     "LookupError": {
       "oneOf": [
         {
@@ -14417,6 +14653,29 @@
       "additionalProperties": false,
       "description": "How a file placed onto a track widens it, so that no sample loses a bit (FILE-10).",
       "title": "Widening"
+    },
+    "WidgetPlace": {
+      "oneOf": [
+        {
+          "const": "Beside",
+          "description": "Right of it."
+        },
+        {
+          "const": "Below",
+          "description": "Under it."
+        },
+        {
+          "const": "Tab",
+          "description": "In a tab in front of it."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Where a widget opens, relative to the caller's own tile; for a caller without a tile, relative to all of them.",
+      "title": "WidgetPlace"
     },
     "WidgetRef": {
       "type": "object",

@@ -20,6 +20,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `session.analyses.recompute` computes a stale result again, for agents too (TL-330, AI-1).
 - An old result shows until its recomputed one does; one refused stays, and a toast says why (TL-330).
 - An SPI monitor's frames read as their bytes out and in, on the timeline and for agents (AI-20).
+- The Agent tile runs a program in a terminal inside the app, bound to its tile's project (AI-25, AI-27).
+- `layouts.open_widget` takes a place, and an agent of a tile opens views beside its own (AI-28).
+- `view.link` gives an agent a short text that leads to a target, and `view.linked` tells where (AI-28).
+- A selection's menu puts a link to the span on an agent's prompt (AI-29).
 
 ### Changed
 

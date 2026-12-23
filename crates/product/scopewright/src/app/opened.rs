@@ -126,13 +126,14 @@ impl App {
         }
     }
 
-    /// Opens `opened`, a widget the layout gained, on the desk of the project it shows, else of the one in front: a
-    /// tile of the demo does not land among those of the project the person went back to meanwhile.
+    /// Opens `opened`, a widget the layout gained, on the desk of the project it shows, else of the agent that opened it,
+    /// else of the one in front: a tile of the demo does not land among those of the project the person went back to
+    /// meanwhile.
     pub(super) fn open_gained(&mut self, opened: Opened) {
-        let Opened { widget, run } = opened;
-        let of = run.and_then(|run| self.main.session_with(run));
-        let own = self.windows.iter_mut().find(|own| of.is_some() && own.session() == of);
-        own.map_or(&mut self.main, ProjectWindow::window_mut).open_widget(of, widget);
+        let Opened { widget, run, placement } = opened;
+        let shown = run.and_then(|run| self.main.session_with(run));
+        let of = shown.or_else(|| self.session_of(placement));
+        self.window_of(of).open_widget(of, (widget, placement));
     }
 }
 

@@ -32,6 +32,8 @@
 mod analyse;
 mod app_bar;
 #[cfg(not(target_arch = "wasm32"))]
+mod ask;
+#[cfg(not(target_arch = "wasm32"))]
 mod bursts;
 mod comments;
 mod compared;
@@ -377,7 +379,7 @@ impl TimelinePanel {
     #[cfg(not(target_arch = "wasm32"))]
     fn menus(&self, commands: &Commands) -> Menus {
         let Some(analyses) = &self.analyses else { return (None, None) };
-        let spans = analyse::Analyses::span_actions(commands.clone());
+        let spans = ask::offered(commands.clone(), analyse::Analyses::span_actions(commands.clone()));
         (Some(analyses.actions(Arc::clone(commands.captures().store()))), Some(spans))
     }
 
@@ -446,7 +448,7 @@ impl TimelinePanel {
 /// Takes the answers of `analyses` and runs what was `chosen`: an entry in a lane's menu over `store`, a discard of
 /// an unsaved result.
 #[cfg(not(target_arch = "wasm32"))]
-fn analysed(analyses: &mut analyse::Analyses, ctx: &egui::Context, chosen: &Chosen, store: &Arc<Store>) {
+fn analysed(analyses: &mut analyse::Analyses, (ctx, commands): (&egui::Context, &Commands), chosen: &Chosen, store: &Arc<Store>) {
     analyses.poll(ctx);
     toasts::show(ctx);
     if let Some(entry) = &chosen.0 {
@@ -456,7 +458,10 @@ fn analysed(analyses: &mut analyse::Analyses, ctx: &egui::Context, chosen: &Chos
         analyses.unsaved(unsaved);
     }
     if let Some((id, range)) = &chosen.2 {
-        analyses.analyse_span(id, *range, store);
+        match ask::chosen(commands, id, *range) {
+            Some(asked) => analyses.told(asked),
+            None => analyses.analyse_span(id, *range, store),
+        }
     }
     // The store says nothing to the panel while a spectrogram grows.
     if analyses.computing() {
@@ -551,7 +556,7 @@ impl Widget for TimelinePanel {
         self.error = unshared.or(steered.err()).or(asked.err()).or(not_drawn);
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(analyses) = &mut self.analyses {
-            analysed(analyses, ui.ctx(), &chosen, drawn.captures.store());
+            analysed(analyses, (ui.ctx(), &commands), &chosen, drawn.captures.store());
         }
         #[cfg(not(target_arch = "wasm32"))]
         self.onto.frame(

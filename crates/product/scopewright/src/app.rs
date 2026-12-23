@@ -4,8 +4,11 @@
 //! *visual* layout state (persisted: the shell keeps each page's tiles and the panels), *transient* caches and
 //! connections (rebuilt at start, never saved).
 
+#[cfg(not(target_arch = "wasm32"))]
+mod agents;
 mod closed;
 mod opened;
+mod placing;
 mod quit;
 mod start;
 
@@ -234,7 +237,7 @@ impl App {
         }
         let now = Arc::new(move || commands.now());
         let waiting = Waiting::new(session.commands().actors().clone(), now, &cc.egui_ctx);
-        let opener = Opener::new(session.commands().caller().promises(calls.clone()));
+        let opener = Opener::new(session.commands().caller().promises(calls.clone()), session.commands().clone());
         Self {
             main,
             windows: Vec::new(),
@@ -276,13 +279,14 @@ impl App {
         };
         self.agents_on = Some((dir.clone(), settings));
         if !settings.socket {
-            return;
+            return self.tell_tiles();
         }
         let host = self.session.take_agents(settings, &dir);
         match host {
             Ok(host) => self.agents = Some(host),
             Err(error) => self.warn(format!("Agents cannot connect: {error}")),
         }
+        self.tell_tiles();
     }
 
     /// Shows the updates over `source` in the top bar's badge, Restart planning into `relaunch`, and answers the `updates` commands
@@ -321,6 +325,7 @@ impl App {
                 Err(error) => self.warn(error),
             }
         }
+        self.reveal_asked();
     }
 
     /// Asks for a file through `picker` in place of the system's dialog, such as a test's answer, in every window.

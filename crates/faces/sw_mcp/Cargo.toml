@@ -18,6 +18,8 @@ logweaver_marks = { workspace = true }
 rmcp = { workspace = true, features = ["server", "transport-async-rw"] }
 serde_json = { workspace = true }
 sw_actors = { workspace = true }
+# the tile an agent comes from: its name, its session, its end (AI-27)
+sw_agent = { workspace = true }
 sw_api = { workspace = true, features = ["local"] }
 sw_api_types = { workspace = true, features = ["std"] }
 sw_commands = { workspace = true }

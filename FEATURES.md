@@ -94,6 +94,11 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [AI-20 Items told once](features/ai/AI-20-items-told-once.md): Each item type's crate describes its items once, as a line, a label, a class, details and fields, for the timeline and agents alike.
 - ✅ [AI-21 Analyses offers](features/ai/AI-21-analyses-offers.md): `session.analyses.offers(track)` answers exactly the entries a track's lane menu offers, so an agent sees what a person sees.
 - ✅ [AI-22 Session API levels](features/ai/AI-22-session-api-levels.md): The `session` area holds the process's sessions and one level per concern of the caller's session, each name without its area's prefix.
+- 🚧 [AI-25 Agent tile](features/ai/AI-25-agent-tile.md): A coding agent such as Claude Code runs in a terminal in a tile, and lives as long as its tile or its project is open.
+- 🚧 [AI-26 Start of an agent](features/ai/AI-26-agent-presets.md): The tile starts Claude, Codex, Gemini, the login shell or any command, with the login shell's environment, in the project's folder.
+- 🚧 [AI-27 Agent bound to its tile](features/ai/AI-27-agent-seat.md): A random token in the program's environment binds its connection to the tile, the tile's project and the tile's name.
+- 🚧 [AI-28 Links and places for agents](features/ai/AI-28-links-and-places.md): An agent links to a target as `sw:12`, opens views beside its own tile and brings an open one to the front.
+- 🚧 [AI-29 Ask and approve in the tile](features/ai/AI-29-ask-and-approve-in-tile.md): The approvals an agent waits for show in a strip on its tile, and the timeline hands spans and lanes to its prompt.
 
 ## Devices (`DEV`)
 
@@ -138,7 +143,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 
 ## UART (`UART`)
 
-- ✅ [UART-1 Terminal](features/uart/UART-1-terminal.md): Received bytes as text with escape codes, send, line settings.
+- 🚧 [UART-1 Terminal](features/uart/UART-1-terminal.md): Received bytes as text with escape codes, send, line settings.
 - ✅ [UART-2 Bytes on the timeline](features/uart/UART-2-bytes-on-the-timeline.md): Received UART bytes are drawn on the timeline, split into chunks by time.
 
 ## I2C (`I2C`)

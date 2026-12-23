@@ -1,0 +1,40 @@
+[package]
+name = "sw_fake_agent"
+description = "A program that behaves like an agent in a tile: prints a recorded screen, tells its status and calls one MCP tool"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# the messages of an MCP client, one JSON object per line
+serde_json = { workspace = true }
+# the bridge an agent starts as its MCP server, behind `mcp`
+sw_serve = { workspace = true }
+
+[dev-dependencies]
+sw_actors = { workspace = true }
+sw_agent = { workspace = true }
+# the tile itself, headless, with this program in it
+sw_agent_ui = { workspace = true }
+sw_panels = { workspace = true }
+sw_ui_testkit = { workspace = true }
+egui = { workspace = true }
+egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
+ve_basics = { workspace = true, features = ["test-support"] }
+ve_theme = { workspace = true }
+ve_widget = { workspace = true }
+sw_api = { workspace = true, features = ["local"] }
+sw_commands = { workspace = true }
+sw_mcp = { workspace = true }
+sw_settings = { workspace = true }
+tempfile = { workspace = true }
+# the program runs in a pseudo terminal, as in the tile
+ve_pty = { workspace = true }
+ve_terminal = { workspace = true }
+
+[lints]
+workspace = true

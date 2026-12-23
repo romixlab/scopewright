@@ -152,6 +152,13 @@ impl Actors {
         self.change(|state| state.registry.join(connection, joining, max, now))
     }
 
+    /// Binds the agent of a tile to `connection` under the name of its tile as given, without a number (AI-27). Another
+    /// connection of it, already here under that name, is the same actor.
+    pub fn join_named(&self, connection: Connection, joining: &Joining<'_>, now: SessionTime) -> Result<ActorId, JoinError> {
+        let max = self.settings.connected_max.min(ACTORS_MAX);
+        self.change(|state| state.registry.join_named(connection, joining, max, now))
+    }
+
     /// Binds `connection` to the actor on `of` too, as the person's window binds one connection per tab.
     pub fn also_on(&self, of: Connection, connection: Connection) -> Result<ActorId, JoinError> {
         self.change(|state| state.registry.also_on(of, connection))

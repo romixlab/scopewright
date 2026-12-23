@@ -21,6 +21,8 @@ futures-lite = { workspace = true }
 # spans and events in the app's own log (PLAT-15)
 logweaver_marks = { workspace = true }
 sw_actors = { workspace = true }
+# the programs that run in tiles, and the tile a connection comes from (AI-25)
+sw_agent = { workspace = true }
 sw_actors_api = { workspace = true, features = ["local"] }
 # the channels of a converter as sources (ADC-1)
 sw_adc = { workspace = true }

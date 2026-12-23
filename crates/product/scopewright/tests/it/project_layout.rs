@@ -35,7 +35,7 @@ const LANE: &str = "info on ";
 pub(crate) fn open_table(session: &Session, track: TrackRef) {
     let kind = MaxLen::new(sw_timeline_ui::EVENT_TABLE.to_owned()).expect("short");
     let source = Some(WidgetSourceOwned::Track(track));
-    block_on(session.served().layouts().open_widget(&CallContext::local(), kind, source)).expect("a known kind");
+    block_on(session.served().layouts().open_widget(&CallContext::local(), kind, source, None)).expect("a known kind");
 }
 
 /// A session on files under `root`, its untitled project at first. Its runs are its own, not those of
@@ -103,7 +103,7 @@ fn an_xy_view_saved_with_a_pair_no_longer_read_says_why_and_is_removed_by_its_bu
     let session = TestSession::new("roman", [1; 16]);
     let mut h = app_on(session.clone());
     let kind = MaxLen::new(sw_timeline_ui::XY_VIEW.to_owned()).expect("short");
-    block_on(session.served().layouts().open_widget(&CallContext::local(), kind, None)).expect("a known kind");
+    block_on(session.served().layouts().open_widget(&CallContext::local(), kind, None, None)).expect("a known kind");
     until(&mut h, "the view is open", |h| h.query_by_label("Remove").is_some());
 
     // the pair as it was saved before TL-307: one run for both sides

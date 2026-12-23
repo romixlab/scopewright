@@ -1,0 +1,31 @@
+[package]
+name = "sw_agent"
+description = "Agents that run in a tile: which programs, how each starts, the token that ties one to its tile, and its life"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# a tile's connections hear that its program ended
+futures-channel = { workspace = true }
+# what a project and this PC keep of a tile
+serde = { workspace = true }
+serde_json = { workspace = true }
+# the session a tile's agent acts on, the target a line hands over
+sw_api_types = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std"] }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# the system's random bytes for the tokens and the ids of conversations; a browser starts no program
+getrandom = { workspace = true }
+
+[dev-dependencies]
+futures-lite = { workspace = true }
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

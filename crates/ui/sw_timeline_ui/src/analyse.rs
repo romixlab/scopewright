@@ -284,6 +284,11 @@ impl Analyses {
         self.send_or_say(Some(chosen.track), self.command(chosen, store));
     }
 
+    /// Notes what a hand-over to an agent came to, as of a command (AI-29).
+    pub(crate) fn told(&mut self, asked: Result<(), String>) {
+        self.warning.failed = asked.err().map(|text| Failure { on: None, text });
+    }
+
     /// Sends the call of the menu entry chosen on lane `on`; without one, says why nothing starts.
     fn send_or_say(&mut self, on: Option<LaneTrack>, chosen: Option<(String, Call)>) {
         match chosen {
@@ -558,7 +563,7 @@ pub(crate) async fn started(
 async fn open(api: Caller, kind: &'static str, source: WidgetSourceOwned, what: String) -> Done {
     let result = match MaxLen::new(kind.to_owned()) {
         Ok(kind) => {
-            let opened = api.layouts().open_widget(&api.cx(), kind, Some(source)).await;
+            let opened = api.layouts().open_widget(&api.cx(), kind, Some(source), None).await;
             opened.map(drop).map_err(|e| e.to_string())
         }
         Err(e) => Err(e.to_string()),
