@@ -7,7 +7,7 @@ use crate::lines::{Level, What};
 use crate::rzcobs;
 use defmt_decoder::{Encoding, Table};
 use object::{Object as _, ObjectSection as _, ObjectSymbol as _};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::{fmt, io};
 use ww_log::{DefmtEncoding, DefmtInfoOwned};
@@ -216,13 +216,14 @@ impl Firmware {
     }
 }
 
-/// The format strings of a firmware file, by the index a frame names them with.
+/// What the format strings of a firmware file hold, by the index a frame names them with.
 ///
 /// The decoder makes room for a list of formats (`{=[?]}`) by the length the frame gives, up to 4 294 967 295 elements,
 /// before it reads one: a broken frame would end the app. So a frame that may hold such a list is never decoded.
 #[derive(Debug, Default)]
 struct Formats {
-    by_index: BTreeMap<u16, String>,
+    /// Those with a place for another format.
+    nests: BTreeSet<u16>,
     /// Those with a list.
     lists: BTreeSet<u16>,
     /// The format of the time at the start of each frame.
@@ -246,34 +247,36 @@ impl Formats {
             if tag == "defmt_timestamp" {
                 formats.time = format;
             } else if let Ok(index) = u16::try_from(symbol.address()) {
-                formats.add(index, format);
+                formats.add(index, &format);
             }
         }
         formats
     }
 
-    fn add(&mut self, index: u16, format: String) {
-        if has_list(&format) {
+    fn add(&mut self, index: u16, format: &str) {
+        if has_list(format) {
             self.lists.insert(index);
         }
-        self.by_index.insert(index, format);
+        if has_format(format) {
+            self.nests.insert(index);
+        }
     }
 
     /// Whether the decoder could meet a list in the frame at the start of `bytes`.
     ///
-    /// A format inside another (`{=?}`) is named in the frame by its index. So where one is possible, the index of any
-    /// list anywhere in the bytes counts, which now and then is a number that only looks like it.
+    /// A format inside another (`{=?}`) is named in the frame by its index, at any depth: a struct with a list in a
+    /// struct too. So where one is possible, the index of any list anywhere in the bytes counts, which now and then is
+    /// a number that only looks like it.
     fn may_hold_list(&self, bytes: &[u8]) -> bool {
         let Some((index, rest)) = bytes.split_first_chunk::<2>() else {
             return false;
         };
         let index = u16::from_le_bytes(*index);
-        let format = self.by_index.get(&index).map_or("", String::as_str);
         if self.lists.contains(&index) || has_list(&self.time) {
             return true;
         }
         let names_list = |pair: &[u8]| matches!(pair, [low, high] if self.lists.contains(&u16::from_le_bytes([*low, *high])));
-        (has_format(format) || has_format(&self.time)) && rest.windows(2).any(names_list)
+        (self.nests.contains(&index) || has_format(&self.time)) && rest.windows(2).any(names_list)
     }
 }
 
@@ -370,6 +373,28 @@ mod tests {
         assert!(matches!(read(&list).as_slice(), [What::Bytes { why: said, .. }] if *said == why));
         let nested = [&[3, 0, 5, 0][..], &max, &[4, 0]].concat();
         assert!(matches!(read(&nested).as_slice(), [What::Bytes { why: said, .. }] if *said == why));
+    }
+
+    #[test]
+    fn a_list_in_a_derived_type_is_found_at_any_depth() {
+        let entries = [
+            ("defmt_info", "got {=?}"),
+            ("defmt_derived", "Outer {{ inner: {=?} }}"),
+            ("defmt_derived", "Reading {{ at: {=u8}, list: {=[?]} }}"),
+            ("defmt_derived", "Idle|Busy {{ list: {=[?]} }}"),
+            ("defmt_derived", "Plain {{ at: {=u8} }}"),
+        ];
+        let firmware = firmware("raw", &entries);
+        let refused = |frame: &[u8]| {
+            let bytes = [frame, &u32::MAX.to_le_bytes(), &[5, 0]].concat();
+            let why = "holds a list the decoder cannot bound";
+            assert!(matches!(firmware.read(&bytes).as_slice(), [(None, What::Bytes { why: said, .. })] if *said == why));
+        };
+        refused(&[1, 0, 3, 0, 9]);
+        refused(&[1, 0, 2, 0, 3, 0, 9]);
+        refused(&[1, 0, 4, 0, 1]);
+        let plain = message(Level::Info, "got Outer { inner: Plain { at: 9 } }");
+        assert_eq!(firmware.read(&[1, 0, 2, 0, 5, 0, 9]), [(None, plain)], "one without a list is read");
     }
 
     #[test]
