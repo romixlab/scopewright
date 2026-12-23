@@ -13,6 +13,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `session.adc_read_every_ms` sets how often a device's ADC channel is read while it records, 100 ms at first (ADC-1).
 - The XY view's Phosphor switch draws the path as light on a CRT, saved with the view (TL-262).
 - The demo's XY views open with the phosphor on, its light kept for ever (PLAT-59, PLAT-60).
+- A stale result's lane offers Compute again in its light's card and its menu, stale inputs first (TL-330).
+- `session.analyses.recompute` computes a stale result again, for agents too (TL-330, AI-1).
 
 ### Changed
 

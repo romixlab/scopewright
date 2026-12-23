@@ -18,6 +18,7 @@ mod linked;
 mod not_recording;
 mod puck;
 mod rate;
+mod recompute;
 mod record;
 mod runs;
 mod session;

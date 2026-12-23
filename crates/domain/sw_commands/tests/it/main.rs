@@ -35,6 +35,7 @@ mod quitting;
 mod rate;
 mod read_only;
 mod reads;
+mod recompute;
 mod reconnect;
 mod record;
 mod recover;

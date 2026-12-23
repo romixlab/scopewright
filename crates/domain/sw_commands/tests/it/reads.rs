@@ -55,7 +55,7 @@ async fn listed(bench: &Bench, filter: TrackFilterOwned) -> Vec<TrackInfoOwned> 
 }
 
 /// The track of the stream at `path`.
-async fn track(bench: &Bench, path: &str) -> TrackRef {
+pub(crate) async fn track(bench: &Bench, path: &str) -> TrackRef {
     let of = |info: &TrackInfoOwned| info.source.as_ref().is_some_and(|source| source.path.as_str() == path);
     listed(bench, everything()).await.into_iter().find(of).expect("the stream has a track").track
 }

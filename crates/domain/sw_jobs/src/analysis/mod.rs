@@ -251,17 +251,34 @@ pub(crate) fn start<H: Host, S: Send + 'static, P: Producer>(
 /// The span of the timeline a result over `input` shows over: that over which `input`'s run shows on its track, else
 /// the span of the session's run from its start to its end, on the clock the run counts; `None`, all of it, for a run
 /// that shows over all of it and has not ended. A part of a lane of several files so shows over its own file alone
-/// (TL-244).
+/// (TL-244). A result not shown yet, as its job just began, shows where what it reads does.
 fn range_of<H: Host>(session: &H, captures: &Captures, input: TrackRef) -> Option<ClockSpan> {
     if let Some(range) = put_range(captures, input) {
         return Some(range);
     }
     let tapes = session.tapes();
-    let (_, run) = tapes.run(input.run)?;
+    let Some((_, run)) = tapes.run(input.run) else {
+        drop(tapes);
+        return if shown_run(captures, input.run) {
+            None
+        } else {
+            range_read(session, captures, input.run)
+        };
+    };
     let place = run.place();
     let own = |time: SessionTime| Some(Tick(time.raw().checked_sub(place.shift.0)?));
     let span = TickSpan::new(own(run.start())?, own(run.end()?)?)?;
     Some(ClockSpan { clock: place.clock, span })
+}
+
+/// The span of the timeline what the result written to `run` reads shows over: the range its record names, else that of
+/// its input.
+fn range_read<H: Host>(session: &H, captures: &Captures, run: RunId) -> Option<ClockSpan> {
+    let record = captures.store().run_record(run).ok()?;
+    let input = record.inputs.first()?;
+    let read = input.tracks.first()?;
+    read.range
+        .or_else(|| range_of(session, captures, TrackRef { run: input.run, track: read.identity.id() }))
 }
 
 /// Where the newest put of `input`'s run on its track shows it in `captures`' store; `None` for a run no put shows over
@@ -285,10 +302,10 @@ fn room<S>(kind: &Kind<S>, list: &mut Results<S>, store: (u64, &Captures), (inpu
 }
 
 /// A nonce for a run of the session, refused for an input on a run the session does not hold: a run of its tapes, or
-/// the run of a result it shows, such as the bursts a rate counts.
+/// the run of a result it shows or writes, such as the bursts a rate counts.
 fn nonce_of<H: Host>(session: &H, captures: &Captures, input: TrackRef) -> Reply<u64> {
     let mut tapes = session.tapes();
-    if tapes.run(input.run).is_none() && !shown_run(captures, input.run) {
+    if tapes.run(input.run).is_none() && !shown_run(captures, input.run) && !captures.store().is_written(input.run) {
         return Err(CallError::Api(SessionError::Lookup { lookup: LookupError::UnknownTape }));
     }
     Ok(tapes.take_nonce())

@@ -33,6 +33,7 @@ use eventfull_timeline::widget::{LaneActionChosen, LaneActions, SelectionActions
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 use sw_api::Caller;
 use sw_api::sw_api_types::WidgetSourceOwned;
+use sw_api::sw_capture_api::{Capture as _, CaptureState};
 #[cfg(not(target_arch = "wasm32"))]
 use sw_api::sw_session_api::SpectrogramSettings;
 use sw_api::sw_session_api::{
@@ -116,7 +117,7 @@ impl Analyses {
     /// The analyses through `api`, the command API behind its gate.
     pub(crate) fn new(api: Api) -> Self {
         Self {
-            feed: sw_panels::following(api.clone(), |what| matches!(what, ChangeKind::Jobs)),
+            feed: sw_panels::following(api.clone(), |what| matches!(what, ChangeKind::Jobs | ChangeKind::Capture)),
             api,
             known: Arc::default(),
             jobs_failed: Vec::new(),
@@ -314,6 +315,10 @@ impl Analyses {
         let api = self.caller();
         let track = chosen.track.track;
         let id = chosen.id.as_str();
+        if sw_jobs::recompute::is_entry(id) {
+            let what = "Compute again".to_owned();
+            return Some((what.clone(), Box::pin(recompute(api, track, what))));
+        }
         let begun = begin_spectrogram(api.clone(), store, track, id)
             .or_else(|| spectrum_view(api.clone(), store, (track, id)))
             .or_else(|| begin_on_track(api.clone(), store, (track, id)));
@@ -466,7 +471,8 @@ fn opened(api: Caller, kind: &'static str, source: WidgetSourceOwned, what: &str
 /// A command sent from a lane's menu.
 pub(crate) type Call = std::pin::Pin<Box<dyn std::future::Future<Output = Done> + Send>>;
 
-/// Reads the spectrograms, the bursts, their presets, the rates, the filters, the heat maps, the operators and the jobs that run.
+/// Reads the spectrograms, the bursts, their presets, the rates, the filters, the heat maps, the operators, the jobs that run
+/// and the run that is recorded.
 async fn read(api: Caller) -> Result<Answer, Failed> {
     let (cx, session) = (api.cx(), api.session());
     let list = session.analyses().list(&cx).await?.into_inner();
@@ -474,6 +480,10 @@ async fn read(api: Caller) -> Result<Answer, Failed> {
     let presets = session.analyses().presets(&cx).await?.into_inner();
     let jobs = session.jobs().list(&cx).await?.into_inner();
     let running = jobs.iter().filter(|job| job.state == JobStateOwned::Running).map(|job| job.id).collect();
+    let recording = match api.capture().state(&cx).await? {
+        CaptureState::Recording { at, .. } => Some(at.run),
+        _ => None,
+    };
     let known = Known {
         spectrograms,
         bursts,
@@ -483,6 +493,7 @@ async fn read(api: Caller) -> Result<Answer, Failed> {
         heat_maps,
         operators,
         running,
+        recording,
     };
     let failed = failed_results(&known, &jobs);
     Ok(Answer { on: None, done: Done::Read { known, failed } })
@@ -532,6 +543,12 @@ async fn open(api: Caller, kind: &'static str, source: WidgetSourceOwned, what: 
         Err(e) => Err(e.to_string()),
     };
     Done::Sent { what, result }
+}
+
+/// Computes the stale result of derived track `track` again.
+async fn recompute(api: Caller, track: TrackId, what: String) -> Done {
+    let result = api.session().analyses().recompute(&api.cx(), track).await;
+    Done::Sent { what, result: result.map(drop).map_err(|e| e.to_string()) }
 }
 
 /// Keeps derived track `output` with the project.

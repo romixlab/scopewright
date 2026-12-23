@@ -224,18 +224,17 @@ pub(crate) fn fill<H: Host>((session, actor): (&Arc<H>, ActorId)) {
 }
 
 /// Makes again, as one job, the parts over `input` that a project's recipes name, each its producer's `settings` in
-/// shrink_wrap bytes: the run of each, in their order.
+/// shrink_wrap bytes: the job and the track of each, in their order.
 ///
 /// # Errors
 ///
 /// [settings_refused] for settings this version cannot read; what the begin of a part answers. None is begun then.
-pub(crate) fn again<H: Host>(session: (&Arc<H>, ActorId), input: TrackRef, settings: &[&[u8]]) -> Reply<Vec<RunId>> {
+pub(crate) fn again<H: Host>(session: (&Arc<H>, ActorId), input: TrackRef, settings: &[&[u8]]) -> Reply<analysis::Begun> {
     let read = |settings: &sw_producers::operator::OperatorSettings| settings.span;
     let on = settings
         .iter()
         .map(|settings| analysis::span::of_recipe_settings(&**session.0, (input.run, settings), (read, wire)));
-    let begun = parts(session, input, on.collect::<Reply<Vec<_>>>()?)?;
-    Ok(begun.outputs.into_iter().map(|output| output.run).collect())
+    parts(session, input, on.collect::<Reply<Vec<_>>>()?)
 }
 
 /// The session's operator results, of its store now.
