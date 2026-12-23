@@ -174,6 +174,6 @@ fn forward(mut from: ChildStdout, answers: &SyncSender<Result<Vec<u8>, FrameErro
 fn unexpected(answer: AnswerOwned) -> WorkerError {
     match answer {
         AnswerOwned::Refused { reason } => WorkerError::Refused(reason.into_inner()),
-        AnswerOwned::Ready | AnswerOwned::Stepped { .. } => WorkerError::Confused,
+        AnswerOwned::Ready | AnswerOwned::Stepped { .. } | AnswerOwned::Unknown(_) => WorkerError::Confused,
     }
 }
