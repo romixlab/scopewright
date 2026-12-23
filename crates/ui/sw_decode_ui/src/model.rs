@@ -49,7 +49,12 @@ pub(crate) enum Done {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Ask {
     /// This decoder on these sources, one for each input.
-    Attach { decoder: String, name: String, hash: [u8; 8], inputs: Vec<SourceRefOwned> },
+    Attach {
+        decoder: String,
+        name: String,
+        hash: [u8; 8],
+        inputs: Vec<SourceRefOwned>,
+    },
     /// This attachment to end.
     Detach(AttachmentId),
 }
@@ -191,8 +196,15 @@ mod tests {
 
     #[test]
     fn outputs_of_one_decoder_are_one_attachment_with_its_own_job() {
-        let made = [made("decoder-12", "messages"), made("decoder-1", "bytes"), made("decoder-1", "frames")];
-        let jobs = [job(1, "decoder-1: reading", JobStateOwned::Running), job(2, "decoder-12: following live", JobStateOwned::Running)];
+        let made = [
+            made("decoder-12", "messages"),
+            made("decoder-1", "bytes"),
+            made("decoder-1", "frames"),
+        ];
+        let jobs = [
+            job(1, "decoder-1: reading", JobStateOwned::Running),
+            job(2, "decoder-12: following live", JobStateOwned::Running),
+        ];
         let all = attachments(&made, &jobs);
         let seen: Vec<_> = all.iter().map(|one| (one.id.0, one.outputs.len(), one.job.as_ref().map(doing))).collect();
         assert_eq!(seen, [(1, 2, Some("reading")), (12, 1, Some("following live"))]);
@@ -200,8 +212,13 @@ mod tests {
 
     #[test]
     fn a_failure_is_not_hidden_by_a_later_run_that_was_read() {
-        let failed = JobStateOwned::Failed { error: MaxLen::new("the decoder crashed".to_owned()).expect("short") };
-        let jobs = [job(1, "decoder-1: reading", failed.clone()), job(2, "decoder-1: reading", JobStateOwned::Done)];
+        let failed = JobStateOwned::Failed {
+            error: MaxLen::new("the decoder crashed".to_owned()).expect("short"),
+        };
+        let jobs = [
+            job(1, "decoder-1: reading", failed.clone()),
+            job(2, "decoder-1: reading", JobStateOwned::Done),
+        ];
         assert_eq!(job_of(AttachmentId(1), &jobs).map(|job| job.state), Some(failed));
     }
 }

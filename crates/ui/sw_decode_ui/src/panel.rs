@@ -99,9 +99,9 @@ impl Decoders {
 
     fn send(&mut self, ask: Ask) {
         let (api, waiting) = (&self.api, ask.clone());
-        let sent = self.calls.send(|| {
-            sw_panels::spawn(api, ask.request(), move |caller| sw_panels::answered(model::send(caller, ask)))
-        });
+        let sent = self
+            .calls
+            .send(|| sw_panels::spawn(api, ask.request(), move |caller| sw_panels::answered(model::send(caller, ask))));
         match sent {
             Ok(()) => (self.status.waiting, self.status.last) = (Some(waiting), None),
             Err(_full) => self.status.last = Some(Err("Not sent: too many requests wait".to_owned())),

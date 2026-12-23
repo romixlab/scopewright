@@ -45,7 +45,10 @@ impl From<io::Error> for FrameError {
 ///
 /// [FrameError] for a message longer than [FRAME_MAX], or when the stream fails.
 pub fn write(to: &mut impl Write, message: &[u8]) -> Result<(), FrameError> {
-    let len = u32::try_from(message.len()).ok().filter(|_| message.len() <= FRAME_MAX).ok_or(FrameError::TooLong)?;
+    let len = u32::try_from(message.len())
+        .ok()
+        .filter(|_| message.len() <= FRAME_MAX)
+        .ok_or(FrameError::TooLong)?;
     to.write_all(&len.to_le_bytes())?;
     to.write_all(message)?;
     to.flush()?;

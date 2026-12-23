@@ -118,7 +118,12 @@ struct Written {
 
 impl Written {
     fn of(kind: &DecoderKind) -> Self {
-        Self { outputs: kind.about.outputs, puts: Vec::new(), bytes: 0, failed: None }
+        Self {
+            outputs: kind.about.outputs,
+            puts: Vec::new(),
+            bytes: 0,
+            failed: None,
+        }
     }
 
     fn take(&mut self, port: &'static str, span: Span, item: &[u8]) -> Result<(), EngineError> {

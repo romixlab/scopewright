@@ -67,7 +67,9 @@ impl Outputs {
         let (run, tracks) = (self.run(), self.tracks());
         drop(self.writers);
         self.capture.close()?;
-        let Some(Shown { put, first, last }) = self.shown else { return Ok(()) };
+        let Some(Shown { put, first, last }) = self.shown else {
+            return Ok(());
+        };
         // the end of a span is past its last tick
         if let Some(span) = TickSpan::new(first, Tick(last.0.saturating_add(1))) {
             captures.show_over(run, &tracks, (captures.clock().key(), span))?;

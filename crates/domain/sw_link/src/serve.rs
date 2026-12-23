@@ -82,7 +82,9 @@ fn answer(kinds: &[&'static DecoderKind], engine: &mut Option<Engine>, request: 
         }
         (RequestOwned::Finish, Some(running)) => running.finish(),
         (RequestOwned::Open { .. }, Some(_)) => return AnswerOwned::Refused { reason: reason("a decoder is made already") },
-        (RequestOwned::Feed { .. } | RequestOwned::Finish, None) => return AnswerOwned::Refused { reason: reason("no decoder is made yet") },
+        (RequestOwned::Feed { .. } | RequestOwned::Finish, None) => {
+            return AnswerOwned::Refused { reason: reason("no decoder is made yet") };
+        }
     };
     match stepped {
         Ok(step) => AnswerOwned::Stepped { step },
@@ -96,6 +98,9 @@ fn open(kinds: &[&'static DecoderKind], contract: u32, (id, params): (&str, &[u8
         let own = sw_decode_api::VERSION;
         return Err(format!("the worker speaks version {own} of the decoder contract, the app version {contract}"));
     }
-    let kind = kinds.iter().find(|kind| kind.about.id == id).ok_or_else(|| format!("the worker has no decoder {id}"))?;
+    let kind = kinds
+        .iter()
+        .find(|kind| kind.about.id == id)
+        .ok_or_else(|| format!("the worker has no decoder {id}"))?;
     Engine::new(kind, params).map_err(|error: EngineError| error.to_string())
 }

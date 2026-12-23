@@ -30,7 +30,11 @@ impl Decoder for Echo {
 }
 
 fn make(params: &[u8]) -> Result<Box<dyn Decoder>, BadParams> {
-    if params.is_empty() { Ok(Box::new(Echo)) } else { Err(BadParams("it takes none".to_owned())) }
+    if params.is_empty() {
+        Ok(Box::new(Echo))
+    } else {
+        Err(BadParams("it takes none".to_owned()))
+    }
 }
 
 static ECHO: DecoderKind = DecoderKind {
@@ -78,7 +82,9 @@ fn answers(requests: &[RequestOwned]) -> Vec<AnswerOwned> {
 
 /// The texts `answer` wrote and how many items it refused.
 fn stepped(answer: &AnswerOwned) -> (Vec<String>, u64) {
-    let AnswerOwned::Stepped { step } = answer else { panic!("no step: {answer:?}") };
+    let AnswerOwned::Stepped { step } = answer else {
+        panic!("no step: {answer:?}")
+    };
     let texts = step.puts.iter().map(|put| String::from_utf8_lossy(&put.item).into_owned());
     (texts.collect(), step.refused.get())
 }
@@ -87,7 +93,9 @@ fn stepped(answer: &AnswerOwned) -> (Vec<String>, u64) {
 fn a_worker_feeds_its_decoder_and_ends_it() {
     let batch = vec![item(1, b"a"), item(2, b""), WorkOwned::Gap { port: 0, lost: None }, item(3, b"b")];
     let all = answers(&[open(sw_decode_api::VERSION, "echo", &[]), feed(batch), RequestOwned::Finish]);
-    let [ready, fed, ended] = all.as_slice() else { panic!("three answers: {all:?}") };
+    let [ready, fed, ended] = all.as_slice() else {
+        panic!("three answers: {all:?}")
+    };
     assert_eq!(*ready, AnswerOwned::Ready);
     assert_eq!(stepped(fed), (vec!["a".to_owned(), "gap".to_owned(), "b".to_owned()], 1));
     assert_eq!(stepped(ended), (vec!["end".to_owned()], 0));
@@ -103,7 +111,9 @@ fn a_worker_says_why_it_opens_nothing_and_ends() {
     ];
     for (request, why) in cases {
         let all = answers(&[request, RequestOwned::Finish]);
-        let [AnswerOwned::Refused { reason }] = all.as_slice() else { panic!("one refusal: {all:?}") };
+        let [AnswerOwned::Refused { reason }] = all.as_slice() else {
+            panic!("one refusal: {all:?}")
+        };
         assert!(reason.as_str().contains(why), "{reason:?} says {why}");
     }
 }

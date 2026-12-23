@@ -71,7 +71,10 @@ impl Lane {
                 break;
             }
             if self.lost > 0 {
-                let work = WorkOwned::Gap { port: self.port, lost: Some(Count::new(core::mem::take(&mut self.lost))) };
+                let work = WorkOwned::Gap {
+                    port: self.port,
+                    lost: Some(Count::new(core::mem::take(&mut self.lost))),
+                };
                 self.queue.push_back(Queued { start, work });
             }
             let silent = gaps.iter().map(|gap| gap.start().0).filter(|at| *at <= item.start && Some(*at) > self.told).max();
@@ -96,7 +99,12 @@ impl Lane {
 fn work_of(port: u8, item: EventItem, shift: i64) -> WorkOwned {
     let start = Nanos::new(item.start.saturating_add(shift));
     let end = Nanos::new(item.end.saturating_add(shift));
-    MaxLen::new(item.payload).map_or(WorkOwned::Gap { port, lost: Some(Count::new(1)) }, |item| WorkOwned::Item { port, start, end, item })
+    MaxLen::new(item.payload).map_or(WorkOwned::Gap { port, lost: Some(Count::new(1)) }, |item| WorkOwned::Item {
+        port,
+        start,
+        end,
+        item,
+    })
 }
 
 /// The inputs of a decoder over one run.
@@ -134,7 +142,13 @@ impl Inputs {
             queue: VecDeque::new(),
         };
         let lanes = (0..u8::MAX).zip(tracks).map(lane).collect();
-        Ok(Self { run, shift: place.shift.0, lanes, taken: Nanos::new(i64::MIN), closed: None })
+        Ok(Self {
+            run,
+            shift: place.shift.0,
+            lanes,
+            taken: Nanos::new(i64::MIN),
+            closed: None,
+        })
     }
 
     /// The next batch, in the order of the starts: up to all the run holds at `now` while it `grows`, else to its end.
@@ -193,7 +207,10 @@ impl Inputs {
     /// How far it is read.
     pub(crate) fn progress(&self) -> Progress {
         let sum = |of: fn(&Lane) -> u64| self.lanes.iter().map(of).fold(0_u64, u64::saturating_add);
-        Progress { read: Count::new(sum(|lane| lane.next)), held: Count::new(sum(|lane| lane.end)) }
+        Progress {
+            read: Count::new(sum(|lane| lane.next)),
+            held: Count::new(sum(|lane| lane.end)),
+        }
     }
 }
 

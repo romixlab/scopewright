@@ -146,7 +146,10 @@ pub struct Pass {
 
 impl fmt::Debug for Pass {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Pass").field("run", &self.run()).field("refused", &self.refused).finish_non_exhaustive()
+        f.debug_struct("Pass")
+            .field("run", &self.run())
+            .field("refused", &self.refused)
+            .finish_non_exhaustive()
     }
 }
 

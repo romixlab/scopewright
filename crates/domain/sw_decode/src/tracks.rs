@@ -35,7 +35,10 @@ pub fn find_inputs(captures: &Captures, run: RunId, (ports, sources): (&[Port], 
     let described = captures.store().described(run)?;
     let mut found = Vec::new();
     for (port, source) in ports.iter().zip(sources) {
-        let def = described.tracks.values().find(|def| source_of(&def.label, &def.dimensions).as_ref() == Some(source));
+        let def = described
+            .tracks
+            .values()
+            .find(|def| source_of(&def.label, &def.dimensions).as_ref() == Some(source));
         let Some(def) = def else { return Ok(None) };
         if !may_hold(&def.items, port.item) {
             return Err(DecodeError::WrongItems { port: port.name });
@@ -51,7 +54,13 @@ pub fn find_inputs(captures: &Captures, run: RunId, (ports, sources): (&[Port], 
 ///
 /// [DecodeError::Store] when the run does not read.
 pub fn sources_of(captures: &Captures, run: RunId) -> Result<Vec<Source>, DecodeError> {
-    Ok(captures.store().described(run)?.tracks.values().filter_map(|def| source_of(&def.label, &def.dimensions)).collect())
+    Ok(captures
+        .store()
+        .described(run)?
+        .tracks
+        .values()
+        .filter_map(|def| source_of(&def.label, &def.dimensions))
+        .collect())
 }
 
 /// How many items `tracks` of `run` hold while the run is still written; `None` once it closed, and changes no more.
@@ -60,7 +69,9 @@ pub fn sources_of(captures: &Captures, run: RunId) -> Result<Vec<Source>, Decode
 ///
 /// [DecodeError::Store] when the store does not read.
 pub fn items_held(captures: &Captures, run: RunId, tracks: &[TrackId]) -> Result<Option<Count<Item, u64>>, DecodeError> {
-    let Some(live) = captures.store().snapshot()?.runs.remove(&run) else { return Ok(None) };
+    let Some(live) = captures.store().snapshot()?.runs.remove(&run) else {
+        return Ok(None);
+    };
     let held = tracks.iter().filter_map(|track| live.tracks.get(track)).map(TrackSnapshot::len);
     Ok(Some(Count::new(held.fold(0_u64, u64::saturating_add))))
 }
@@ -70,7 +81,11 @@ pub fn items_held(captures: &Captures, run: RunId, tracks: &[TrackId]) -> Result
 fn source_of(label: &str, dimensions: &[DimensionOwned]) -> Option<Source> {
     let value = |name: &str| dimensions.iter().find(|dimension| dimension.name == name).map(|dimension| dimension.value.clone());
     let role = value(DEVICE_DIMENSION)?;
-    let path = if label == I2C_LABEL { value(BUS_DIMENSION)? } else { label.to_owned() };
+    let path = if label == I2C_LABEL {
+        value(BUS_DIMENSION)?
+    } else {
+        label.to_owned()
+    };
     Some(Source { role, path })
 }
 

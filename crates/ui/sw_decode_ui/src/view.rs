@@ -65,13 +65,17 @@ fn attached(ui: &mut Ui, (shown, status): (&Shown, &Status), ask: &mut Option<As
 fn attachment(ui: &mut Ui, (one, status): (&Attachment, &Status), ask: &mut Option<Ask>) {
     let name = role(one.id);
     row(ui, &name, |ui| {
-        ui.label(one.outputs.join(", ")).on_hover_text("The tracks it writes; the timeline shows them under this name.");
+        ui.label(one.outputs.join(", "))
+            .on_hover_text("The tracks it writes; the timeline shows them under this name.");
     });
     row(ui, "", |ui| job(ui, one.job.as_ref()));
     let detach = Ask::Detach(one.id);
     let label = format!("Detach {name}");
-    let button = PanelButton::new(&label, "Ends the decoder and removes the tracks it wrote; what it read stays.")
-        .state(command_state(status, &detach, "detaching"));
+    let button = PanelButton::new(&label, "Ends the decoder and removes the tracks it wrote; what it read stays.").state(command_state(
+        status,
+        &detach,
+        "detaching",
+    ));
     if ui.add(button).clicked() {
         *ask = Some(detach);
     }
@@ -80,13 +84,15 @@ fn attachment(ui: &mut Ui, (one, status): (&Attachment, &Status), ask: &mut Opti
 /// What a decoder's job does, in words.
 fn job(ui: &mut Ui, job: Option<&JobInfoOwned>) {
     let Some(job) = job else {
-        ui.muted_label("waits for its sources").on_hover_text("It starts once a recording holds all of its sources.");
+        ui.muted_label("waits for its sources")
+            .on_hover_text("It starts once a recording holds all of its sources.");
         return;
     };
     match &job.state {
         JobStateOwned::Running => {
             let percent = job.done.get() / 10;
-            ui.label(format!("{}, {percent} %", doing(job))).on_hover_text("The share of the recording read so far.");
+            ui.label(format!("{}, {percent} %", doing(job)))
+                .on_hover_text("The share of the recording read so far.");
         }
         JobStateOwned::Done => {
             ui.label("all read").on_hover_text("It read the whole recording and goes on with the next one.");
@@ -95,18 +101,14 @@ fn job(ui: &mut Ui, job: Option<&JobInfoOwned>) {
             ve_theme::props::notice(ui, Tone::Crit, error.as_str());
         }
         JobStateOwned::Cancelled => {
-            ui.label("cancelled").on_hover_text("Its job was cancelled. Detach it and attach it again to go on.");
+            ui.label("cancelled")
+                .on_hover_text("Its job was cancelled. Detach it and attach it again to go on.");
         }
     }
 }
 
 /// One decoder of the app: what it does, a source for each input, and the button that attaches it.
-fn available(
-    ui: &mut Ui,
-    (decoder, shown, status): (&DecoderDetailOwned, &Shown, &Status),
-    chosen: &mut Chosen,
-    ask: &mut Option<Ask>,
-) {
+fn available(ui: &mut Ui, (decoder, shown, status): (&DecoderDetailOwned, &Shown, &Status), chosen: &mut Chosen, ask: &mut Option<Ask>) {
     let (id, name) = (decoder.info.id.as_str(), decoder.info.name.as_str());
     Section::new(sign::CHIP, name).show(ui, |ui| {
         ui.muted_label(decoder.info.description.as_str());
@@ -115,14 +117,20 @@ fn available(
         for input in decoder.inputs.iter() {
             let port = input.name.as_str();
             let key = (id.to_owned(), port.to_owned());
-            row(ui, port, |ui| source(ui, (name, port, input.item_type.as_str()), &shown.sources, (&key, &mut *chosen)));
+            row(ui, port, |ui| {
+                source(ui, (name, port, input.item_type.as_str()), &shown.sources, (&key, &mut *chosen))
+            });
             match chosen.get(&key).filter(|source| is_known(source, &shown.sources)) {
                 Some(source) => inputs.push(source.clone()),
                 None => missing = missing.or(Some(port)),
             }
         }
-        let attach =
-            Ask::Attach { decoder: id.to_owned(), name: name.to_owned(), hash: decoder.params_hash, inputs };
+        let attach = Ask::Attach {
+            decoder: id.to_owned(),
+            name: name.to_owned(),
+            hash: decoder.params_hash,
+            inputs,
+        };
         let state = match missing {
             Some(port) => State::not_now(format!("Choose a source for {port} first.")),
             None => command_state(status, &attach, "attaching"),
@@ -154,7 +162,11 @@ fn source(
         }
         for offered in sources {
             let is_picked = current.as_ref() == Some(&offered.source);
-            let about = if offered.live { "Its device is connected." } else { "On a tape of this session." };
+            let about = if offered.live {
+                "Its device is connected."
+            } else {
+                "On a tape of this session."
+            };
             if ui.selectable_label(is_picked, source_text(&offered.source)).on_hover_text(about).clicked() {
                 chosen.insert(key.clone(), offered.source.clone());
             }

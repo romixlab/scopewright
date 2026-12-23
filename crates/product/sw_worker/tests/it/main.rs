@@ -1,7 +1,7 @@
 //! The worker's program, started as the app starts it.
 
 use std::path::Path;
-use sw_link::{Worker, WorkerError, WorkOwned};
+use sw_link::{WorkOwned, Worker, WorkerError};
 use ww_api::prelude::MaxLen;
 use ww_si::Nanos;
 
@@ -28,7 +28,9 @@ fn every_decoder_runs_in_a_process_and_outlives_a_bad_item() {
 #[test]
 fn a_decoder_the_worker_lacks_is_refused_with_its_name() {
     let refused = Worker::start(Path::new(PROGRAM), "morse", &[]).expect_err("no such decoder");
-    let WorkerError::Refused(why) = refused else { panic!("a refusal: {refused:?}") };
+    let WorkerError::Refused(why) = refused else {
+        panic!("a refusal: {refused:?}")
+    };
     assert!(why.contains("morse"), "{why}");
 }
 

@@ -65,7 +65,12 @@ pub(super) async fn attach(session: &Arc<Session>, actor: ActorId, asked: Asked)
         return Err(invalid(1, "the decoder takes one source for each of its inputs"));
     }
     let id = AttachmentId(NEXT.fetch_add(1, Ordering::Relaxed));
-    let recipe = Recipe { kind, params: asked.params.bytes.into_inner(), place: Place::here(), name: role(id) };
+    let recipe = Recipe {
+        kind,
+        params: asked.params.bytes.into_inner(),
+        place: Place::here(),
+        name: role(id),
+    };
     let checked = recipe.clone();
     blocking(&*session.tasks, TASK, move || checked.check()).await?.map_err(refusal)?;
     let sources: Vec<Source> = asked.inputs.iter().map(source).collect();
@@ -139,7 +144,11 @@ pub(super) async fn detach(session: &Arc<Session>, id: AttachmentId) -> Reply<()
 /// The outputs of the decoders attached in `session`, then what its tapes hold of devices, but for the sources `listed`
 /// already; `max` at most.
 pub(super) fn sources(session: &Arc<Session>, listed: &[SourceInfoOwned], max: usize) -> Vec<SourceInfoOwned> {
-    let decoded: Vec<_> = locked(&ATTACHED).iter().filter(|entry| is_of(entry, session)).map(|entry| (entry.id, entry.kind)).collect();
+    let decoded: Vec<_> = locked(&ATTACHED)
+        .iter()
+        .filter(|entry| is_of(entry, session))
+        .map(|entry| (entry.id, entry.kind))
+        .collect();
     let outputs = decoded.into_iter().flat_map(|(id, kind)| {
         let named = move |port: &sw_decode::Port| {
             let source = Source { role: role(id), path: port.name.to_owned() };
@@ -193,7 +202,10 @@ fn is_of(entry: &Entry, session: &Arc<Session>) -> bool {
 }
 
 fn source(of: &SourceRefOwned) -> Source {
-    Source { role: of.role.0.as_str().to_owned(), path: of.path.as_str().to_owned() }
+    Source {
+        role: of.role.0.as_str().to_owned(),
+        path: of.path.as_str().to_owned(),
+    }
 }
 
 /// Refuses a source that is neither `live` nor on a tape of `session`, and one whose track holds other items than its
@@ -229,7 +241,9 @@ fn refusal(error: DecodeError) -> CallError<SessionError> {
 }
 
 fn too_many(max: usize) -> CallError<SessionError> {
-    CallError::Api(SessionError::Limit { limit: LimitError::TooMany { max: u32::try_from(max).unwrap_or(u32::MAX) } })
+    CallError::Api(SessionError::Limit {
+        limit: LimitError::TooMany { max: u32::try_from(max).unwrap_or(u32::MAX) },
+    })
 }
 
 #[cfg(test)]

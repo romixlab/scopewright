@@ -42,8 +42,14 @@ static REFUSER: DecoderKind = DecoderKind {
         id: "refuser",
         name: "Refuser",
         description: "Reads no item.",
-        inputs: &[Port { name: "records", item: ItemType { krate: "portwright_api", path: "PdRecord" } }],
-        outputs: &[Port { name: "nothing", item: ItemType { krate: "sw_items", path: "Text" } }],
+        inputs: &[Port {
+            name: "records",
+            item: ItemType { krate: "portwright_api", path: "PdRecord" },
+        }],
+        outputs: &[Port {
+            name: "nothing",
+            item: ItemType { krate: "sw_items", path: "Text" },
+        }],
     },
     params: no_params,
     make,
@@ -77,10 +83,17 @@ fn record(bench: &Bench) {
         role: RoleOwned(MaxLen::new(ROLE.to_owned()).expect("a short role")),
         path: MaxLen::new("pd_log".to_owned()).expect("a short path"),
     };
-    let spec = RecordSpecOwned { sources: Some(MaxLen::new(vec![source]).expect("one source")), onto: RecordOntoOwned::Gathering };
+    let spec = RecordSpecOwned {
+        sources: Some(MaxLen::new(vec![source]).expect("one source")),
+        onto: RecordOntoOwned::Gathering,
+    };
     let served = bench.commands.clone().served();
     futures_lite::future::block_on(served.capture().record(&CallContext::local(), spec)).expect("it records");
-    let switched = PdRecordOwned { time: Second::milli(1_u32), port: PdPort::Plug, event: PdEventOwned::Vbus { on: true } };
+    let switched = PdRecordOwned {
+        time: Second::milli(1_u32),
+        port: PdPort::Plug,
+        event: PdEventOwned::Vbus { on: true },
+    };
     bench.mock.feed("pd_log", None, &switched);
 }
 
@@ -106,7 +119,10 @@ fn a_decoder_attached_waits_for_a_recording_until_it_is_detached() {
     attach(&mut h);
     until(&mut h, "the attachment", |h| shows(h, "waits for its sources"));
 
-    let detach = texts(&h).into_iter().find(|text| text.starts_with("Detach decoder-")).expect("the button that detaches it");
+    let detach = texts(&h)
+        .into_iter()
+        .find(|text| text.starts_with("Detach decoder-"))
+        .expect("the button that detaches it");
     h.get_by_label(&detach).click();
     until(&mut h, "the end of it", |h| shows(h, "is detached") && !shows(h, &detach));
     assert!(shows(&h, "None yet"), "{:?}", texts(&h));

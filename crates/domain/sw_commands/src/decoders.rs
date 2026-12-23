@@ -44,7 +44,10 @@ fn info(kind: &'static DecoderKind) -> Result<DecoderInfoOwned, CallError<Librar
 
 fn ports(of: &[Port]) -> Result<MaxLen<Vec<PortInfoOwned>, PORTS_MAX>, CallError<LibraryError>> {
     let ports = of.iter().map(|port| {
-        Ok(PortInfoOwned { name: text(port.name)?, item_type: text::<NAME_MAX>(&format!("{}::{}", port.item.krate, port.item.path))? })
+        Ok(PortInfoOwned {
+            name: text(port.name)?,
+            item_type: text::<NAME_MAX>(&format!("{}::{}", port.item.krate, port.item.path))?,
+        })
     });
     MaxLen::new(ports.collect::<Result<Vec<_>, CallError<LibraryError>>>()?).or(Err(too_many(PORTS_MAX)))
 }
@@ -55,5 +58,7 @@ fn text<const N: usize>(text: &str) -> Result<MaxLen<String, N>, CallError<Libra
 }
 
 fn too_many(max: usize) -> CallError<LibraryError> {
-    CallError::Api(LibraryError::Limit { limit: LimitError::TooMany { max: u32::try_from(max).unwrap_or(u32::MAX) } })
+    CallError::Api(LibraryError::Limit {
+        limit: LimitError::TooMany { max: u32::try_from(max).unwrap_or(u32::MAX) },
+    })
 }

@@ -34,7 +34,11 @@ impl Decoder for Joiner {
 }
 
 fn make(params: &[u8]) -> Result<Box<dyn Decoder>, BadParams> {
-    if params.is_empty() { Ok(Box::new(Joiner)) } else { Err(BadParams("it takes none".to_owned())) }
+    if params.is_empty() {
+        Ok(Box::new(Joiner))
+    } else {
+        Err(BadParams("it takes none".to_owned()))
+    }
 }
 
 static JOINER: DecoderKind = DecoderKind {
@@ -50,7 +54,12 @@ static JOINER: DecoderKind = DecoderKind {
 };
 
 fn recipe() -> Recipe {
-    Recipe { kind: &JOINER, params: Vec::new(), place: Place::App, name: "decoder-1".to_owned() }
+    Recipe {
+        kind: &JOINER,
+        params: Vec::new(),
+        place: Place::App,
+        name: "decoder-1".to_owned(),
+    }
 }
 
 fn source(path: &str) -> Source {
@@ -231,7 +240,10 @@ fn a_source_is_found_by_its_device_and_path() {
 #[test]
 fn a_track_of_other_items_is_refused() {
     let written = Written::new();
-    let ports = [Port { name: "calls", item: ItemType { krate: "sw_items", path: "I2cCall" } }];
+    let ports = [Port {
+        name: "calls",
+        item: ItemType { krate: "sw_items", path: "I2cCall" },
+    }];
     let refused = find_inputs(&written.captures, written.run(), (&ports, &[source("a")]));
     assert!(matches!(refused, Err(DecodeError::WrongItems { port: "calls" })), "{refused:?}");
 }

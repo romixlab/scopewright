@@ -102,8 +102,15 @@ impl sw_session_api::sources::Sources for SourcesLevel<'_> {
     ) -> Reply<Attached> {
         let actor = self.area.me(cx)?;
         let devices = streaming(self.area.process, cx).await;
-        let live = devices.iter().flat_map(|device| device.streams.iter().map(|stream| source_ref(&device.role, stream)));
-        let asked = Asked { decoder, inputs: inputs.into_inner(), params, live: live.collect() };
+        let live = devices
+            .iter()
+            .flat_map(|device| device.streams.iter().map(|stream| source_ref(&device.role, stream)));
+        let asked = Asked {
+            decoder,
+            inputs: inputs.into_inner(),
+            params,
+            live: live.collect(),
+        };
         attached::attach(&self.area.session(cx), actor, asked).await
     }
 

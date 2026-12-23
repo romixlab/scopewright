@@ -96,7 +96,12 @@ pub(super) fn runs(session: &Session) -> (Captures, Vec<RunId>) {
 impl Following {
     pub(super) fn new(session: &Arc<Session>, plan: Plan) -> Self {
         let stores = session.stores.load(Ordering::Acquire);
-        Self { session: Arc::downgrade(session), plan, stores, decoded: Vec::new() }
+        Self {
+            session: Arc::downgrade(session),
+            plan,
+            stores,
+            decoded: Vec::new(),
+        }
     }
 
     /// The first run not decoded yet, its job started; `None` when there is none.
@@ -110,7 +115,9 @@ impl Following {
         for run in runs.into_iter().filter(|run| !known(run)) {
             let inputs = (self.plan.recipe.kind.about.inputs, self.plan.sources.as_slice());
             // a run that does not read, or holds other items under that name, is not one to decode
-            let Ok(Some(tracks)) = find_inputs(&captures, run, inputs) else { continue };
+            let Ok(Some(tracks)) = find_inputs(&captures, run, inputs) else {
+                continue;
+            };
             let (job, stop) = session.work.jobs().start(COMMAND, self.plan.actor, &self.phase("reading"))?;
             return Ok(Some(Turn { captures, run, tracks, job, stop }));
         }
@@ -139,7 +146,12 @@ impl Following {
 
     /// Decodes the run of `turn` until it ends, or the decoder is to stop.
     async fn decode(&mut self, turn: Turn, stopped: &mut oneshot::Receiver<()>) -> How {
-        let mut decoded = Decoded { input: turn.run, tracks: turn.tracks.clone(), output: None, read: None };
+        let mut decoded = Decoded {
+            input: turn.run,
+            tracks: turn.tracks.clone(),
+            output: None,
+            read: None,
+        };
         let (how, pass) = match self.begin(&turn).await {
             Ok(pass) => {
                 decoded.output = Some(pass.run());
@@ -174,7 +186,9 @@ impl Following {
     ) -> (How, Option<Pass>) {
         let mut told = None;
         loop {
-            let Some(session) = self.session.upgrade().filter(|_| !is_over(stopped)) else { return (How::Over, Some(pass)) };
+            let Some(session) = self.session.upgrade().filter(|_| !is_over(stopped)) else {
+                return (How::Over, Some(pass));
+            };
             if let Some(how) = self.stop_of(&session, turn) {
                 return (how, Some(pass));
             }
@@ -372,7 +386,12 @@ mod tests {
     use ww_si::Permille;
 
     fn stepped(all: bool, refused: u64) -> Stepped {
-        Stepped { all, done: Permille::new(1_000), read: Count::new(9), refused: Count::new(refused) }
+        Stepped {
+            all,
+            done: Permille::new(1_000),
+            read: Count::new(9),
+            refused: Count::new(refused),
+        }
     }
 
     #[test]
