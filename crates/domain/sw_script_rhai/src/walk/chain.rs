@@ -1,0 +1,264 @@
+//! Chains of names, indices and calls: `pw0.uart[1].send(data)`.
+
+use super::held::Held;
+use super::scan::{Scan, THIS};
+use super::words::is_reading;
+use super::written::written;
+use crate::node::root;
+use rhai::{ASTFlags, Expr, FnCallExpr, INT, Position};
+use sw_api_types::Effects;
+use sw_script::check::args::{wrong_args, wrong_write};
+use sw_script::check::no_such;
+use sw_script::table::ANY_INDEX;
+use sw_script::{Command, CommandKind};
+
+/// One link of a chain.
+pub enum Link<'e> {
+    /// `.name`
+    Name(&'e str, Position),
+    /// `.name(..)`
+    Call(&'e FnCallExpr, Position),
+    /// `[index]`
+    Index(&'e Expr),
+}
+
+/// A value written to the end of a chain.
+#[derive(Clone, Copy)]
+pub struct Write<'e> {
+    /// What it may be.
+    pub held: &'e Held,
+    /// The value itself; `None` when it is not all that is written, as with `+=`.
+    pub value: Option<&'e Expr>,
+}
+
+/// Where in a chain a link stands.
+pub struct Step<'e> {
+    /// Whether the chain names its path from the app's own name on, so a name that is not there is an error.
+    is_certain: bool,
+    /// The variable the chain starts at.
+    pub owner: Option<&'e str>,
+    after: &'e [Link<'e>],
+    write: Option<Write<'e>>,
+}
+
+/// The start of the chain `expr` and its links.
+fn links(expr: &Expr) -> (&Expr, Vec<Link<'_>>) {
+    let start = match expr {
+        Expr::Dot(first, ..) | Expr::Index(first, ..) => &first.lhs,
+        other => return (other, Vec::new()),
+    };
+    let mut links = Vec::new();
+    let mut rest = Some(expr);
+    while let Some((link, after)) = rest.and_then(link) {
+        links.push(link);
+        rest = after;
+    }
+    (start, links)
+}
+
+/// The first link of `rest`, and what follows it.
+fn link(rest: &Expr) -> Option<(Link<'_>, Option<&Expr>)> {
+    let (both, ends) = match rest {
+        Expr::Dot(both, ..) => (both, false),
+        // an index that ends its chain may be a chain of its own
+        Expr::Index(both, flags, _) => (both, flags.contains(ASTFlags::BREAK)),
+        _ => return None,
+    };
+    let (this, after) = match &both.rhs {
+        Expr::Dot(next, ..) | Expr::Index(next, ..) if !ends => (&next.lhs, Some(&both.rhs)),
+        this => (this, None),
+    };
+    let link = match this {
+        _ if matches!(rest, Expr::Index(..)) => Link::Index(this),
+        Expr::Property(name, at) => Link::Name(&name.2, *at),
+        Expr::MethodCall(call, at) => Link::Call(call, *at),
+        // a chain holds nothing else after a dot
+        _ => return None,
+    };
+    Some((link, after))
+}
+
+/// A value that is no part of the API: what a command answers, and what a property holds.
+pub fn data() -> Held {
+    let mut data = Held::text();
+    data.has_text = true;
+    data
+}
+
+impl Scan<'_> {
+    /// Looks at the chain `expr`, whose end is set to `write` when that is given. Gives what it may be.
+    pub fn chain(&mut self, expr: &Expr, write: Option<Write<'_>>) -> Held {
+        let (start, links) = links(expr);
+        let (owner, is_certain) = match start {
+            Expr::Variable(name, ..) if root(&name.1, self.table).is_some() => (None, true),
+            Expr::Variable(name, ..) => (Some(name.1.as_str()), false),
+            Expr::ThisPtr(_) => (Some(THIS), false),
+            _ => (None, false),
+        };
+        let mut held = self.expr(start);
+        let mut is_certain = is_certain;
+        for (index, link) in links.iter().enumerate() {
+            let step = Step { is_certain, owner, after: &links[index + 1..], write };
+            held = match link {
+                Link::Name(name, at) => self.name(&held, name, *at, &step),
+                Link::Index(index) => self.index(&held, index, &step),
+                Link::Call(call, at) => {
+                    is_certain = false;
+                    self.method(&held, call, *at, &step)
+                }
+            };
+        }
+        if let (Some(write), Some(owner)) = (write, owner) {
+            self.assign(owner, &write.held.contained());
+            self.changed.insert((self.scope, owner.to_owned()));
+        }
+        held
+    }
+
+    /// Whether the rest of a chain changes the value it goes on from.
+    fn changes(&self, step: &Step<'_>) -> bool {
+        let is_change = |link: &Link<'_>| match link {
+            Link::Call(call, _) => !is_reading(&call.name) || !self.find(&call.name, call.args.len()).is_empty(),
+            Link::Name(..) | Link::Index(_) => false,
+        };
+        step.write.is_some() || step.after.iter().any(is_change)
+    }
+
+    /// `.name` on `held`.
+    fn name(&mut self, held: &Held, name: &str, at: Position, step: &Step<'_>) -> Held {
+        let mut next = held.elements();
+        for path in &held.direct {
+            next.add(&self.below(path, name, at, step));
+        }
+        if held.is_unknown && self.is_property(name) && self.changes(step) {
+            self.unnamed(at);
+        }
+        next
+    }
+
+    /// `name` below `path`.
+    fn below(&mut self, path: &str, name: &str, at: Position, step: &Step<'_>) -> Held {
+        let table = self.table;
+        let here = format!("{path}.{name}");
+        let Some(command) = table.command(&here) else {
+            if table.is_area(&here) {
+                return Held::node(here);
+            }
+            if step.is_certain {
+                self.error(at, no_such(&here, table));
+                // what the text does with it is not named, and the list says so
+                return Held::unknown();
+            }
+            return Held::default();
+        };
+        if command.kind == CommandKind::Property {
+            self.property(command, here, at, step);
+            return data();
+        }
+        let is_named_later = match step.after.first() {
+            Some(Link::Index(_)) => command.kind == CommandKind::Array,
+            Some(Link::Call(call, _)) => matches!(call.name.as_str(), "open" | "send"),
+            _ => false,
+        };
+        if !is_named_later {
+            let effects = if command.kind == CommandKind::Array { Effects::READ } else { command.effects };
+            self.named(at, here.clone(), effects);
+        }
+        Held::node(here)
+    }
+
+    /// The property `command` at `here`: a read, or a write when the chain changes it.
+    fn property(&mut self, command: &Command, here: String, at: Position, step: &Step<'_>) {
+        let effects = if self.changes(step) { command.effects } else { Effects::READ };
+        self.named(at, here, effects);
+        let value = step.write.and_then(|write| write.value).filter(|_| step.is_certain && step.after.is_empty());
+        if self.is_noting()
+            && let Some(wrong) = value.and_then(|value| wrong_write(command, &written(value)))
+        {
+            self.error(at, wrong);
+        }
+    }
+
+    /// `[index]` on `held`. A text as the index is a name.
+    fn index(&mut self, held: &Held, index: &Expr, step: &Step<'_>) -> Held {
+        let number = match index {
+            Expr::StringConstant(name, at) => return self.name(held, name, *at, step),
+            Expr::IntegerConstant(number, _) => Some(*number),
+            other => {
+                self.expr(other);
+                None
+            }
+        };
+        self.element(held, number, index.start_position(), step)
+    }
+
+    /// The element `number` of `held`, `None` for one known only at the run.
+    fn element(&mut self, held: &Held, number: Option<INT>, at: Position, step: &Step<'_>) -> Held {
+        let mut next = held.elements();
+        for path in &held.direct {
+            let is_array = self.table.command(path).is_some_and(|command| command.kind == CommandKind::Array);
+            match number {
+                Some(number) => next.add(&Held::node(format!("{path}[{number}]"))),
+                None if is_array => next.add(&Held::node(format!("{path}{ANY_INDEX}"))),
+                None => {
+                    // a name made at the run, as in `session[name]`
+                    self.unnamed(at);
+                    next.add(&Held::unknown())
+                }
+            };
+        }
+        if held.is_unknown && number.is_none() && self.changes(step) {
+            self.unnamed(at);
+        }
+        next
+    }
+
+    /// `.name(..)` on `held`.
+    fn method(&mut self, held: &Held, call: &FnCallExpr, at: Position, step: &Step<'_>) -> Held {
+        let args: Vec<Held> = call.args.iter().map(|arg| self.expr(arg)).collect();
+        let own = self.find(&call.name, args.len());
+        let mut is_command = !held.direct.is_empty() && !held.is_unknown && held.inside.is_empty();
+        for path in &held.direct {
+            let is_reached = self.reach(path, call, &call.args, at, step.is_certain);
+            is_command &= is_reached;
+            if !is_reached && step.is_certain && own.is_empty() && !is_reading(&call.name) {
+                self.error(at, no_such(&format!("{path}.{}", call.name), self.table));
+            }
+        }
+        if held.is_unknown && self.is_method(&call.name) {
+            self.unnamed(at);
+        }
+        let mut next = data();
+        for index in &own {
+            next.add(&self.call_own(*index, &args, Some((held, step.owner))));
+        }
+        if !is_command && own.is_empty() {
+            next.add(&self.native(call, at, Some(held), &args, step.owner));
+        }
+        next
+    }
+
+    /// Notes the command that `call` calls on `path` with `args`, or that it opens or sends to. Gives whether there is
+    /// one.
+    pub fn reach(&mut self, path: &str, call: &FnCallExpr, args: &[Expr], at: Position, is_certain: bool) -> bool {
+        let table = self.table;
+        let here = format!("{path}.{}", call.name);
+        if let Some(command) = table.command(&here) {
+            self.named(at, here, command.effects);
+            if is_certain && self.is_noting() {
+                let given: Vec<_> = args.iter().map(written).collect();
+                for wrong in wrong_args(command, &given) {
+                    self.error(at, wrong);
+                }
+            }
+            return true;
+        }
+        match table.command(path).filter(|_| matches!(call.name.as_str(), "open" | "send")) {
+            Some(command) => {
+                self.named(at, path.to_owned(), command.effects);
+                true
+            }
+            None => false,
+        }
+    }
+}
