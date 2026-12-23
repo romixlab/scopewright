@@ -265,7 +265,7 @@ mod tests {
         assert_eq!(short(register(0x14), Some(3700)).to_string(), "3.700 V");
         assert_eq!(short(register(0x14), None).to_string(), "– V");
         assert_eq!(short(register(0x3a), Some(5)).to_string(), "5 userA");
-        assert_eq!(short(register(0x62), Some(0x82)).digits(), "0x0082");
+        assert_eq!(short(register(0x62), Some(0x82)).to_string(), "0x0082");
         assert_eq!(hex(register(0x02), 0x4), "0x04");
     }
 }

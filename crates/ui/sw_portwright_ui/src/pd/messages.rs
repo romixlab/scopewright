@@ -161,8 +161,8 @@ fn hex(bytes: &[u8]) -> String {
 fn time(message: &Message) -> String {
     let since = message.since.as_ref().map(|since| since.to_f64());
     if since >= Some(Second::from(IN_SECONDS_FROM).to_f64()) {
-        Number::of(since, &SecondUnit::EXPR, Prefix::Unit, 3).to_string()
+        Number::of(since, SecondUnit::EXPR, Prefix::Unit, 3).to_string()
     } else {
-        Number::of(since, &SecondUnit::EXPR, Prefix::Milli, 1).to_string()
+        Number::of(since, SecondUnit::EXPR, Prefix::Milli, 1).to_string()
     }
 }

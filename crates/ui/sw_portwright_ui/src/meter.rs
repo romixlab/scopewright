@@ -204,8 +204,8 @@ fn window(ui: &mut Ui, device: &DevicePanel<Meter>, asks: &mut Vec<Ask>) {
 fn deadband(ui: &mut Ui, device: &DevicePanel<Meter>, asks: &mut Vec<Ask>) {
     let deadband = device.model().deadband.as_ref();
     let state = device.known(DEADBAND);
-    let volts = |volts| Number::of(volts, &VoltUnit::EXPR, Prefix::Milli, 0);
-    let amps = |amps| Number::of(amps, &AmpereUnit::EXPR, Prefix::Milli, 0);
+    let volts = |volts| Number::of(volts, VoltUnit::EXPR, Prefix::Milli, 0);
+    let amps = |amps| Number::of(amps, AmpereUnit::EXPR, Prefix::Milli, 0);
     let about = "Only the marks on the timeline get fewer. The totals count everything.";
     Section::new(sign::LOG, "Mark a new value when it moves by").show(ui, |ui| {
         let voltage = deadband.map(|deadband| deadband.voltage.to_f64());

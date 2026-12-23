@@ -105,7 +105,7 @@ impl Offer {
 
 /// `value` in amperes, as an offer is written.
 pub(super) fn amps(value: Option<f64>) -> Number {
-    Number::of(value, &AmpereUnit::EXPR, Prefix::Unit, 2)
+    Number::of(value, AmpereUnit::EXPR, Prefix::Unit, 2)
 }
 
 /// The offer and what the device took of it; gives back a new offer that was asked for, or why it cannot be sent.
@@ -164,7 +164,7 @@ fn numbers(ui: &mut Ui, device: &DevicePanel<Pd>, offer: &Offer) {
     let could_use = contract.map(|contract| contract.max_current);
     let guard = pd.source.as_ref().map(|_| offer.current.to_f64() * GUARD);
     let is_guarding = pd.source.as_ref().and_then(Offer::of).is_some();
-    let drawn = Number::of(pd.drawn().map(|drawn| drawn.to_f64()), &AmpereUnit::EXPR, Prefix::Unit, 3);
+    let drawn = Number::of(pd.drawn().map(|drawn| drawn.to_f64()), AmpereUnit::EXPR, Prefix::Unit, 3);
     let more = match device.state() {
         State::Ready if could_use > taken => State::warning("more", "It took less than it could use."),
         state => state,

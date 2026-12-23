@@ -58,6 +58,7 @@ pub(super) fn show(ui: &mut Ui, rows: &[Row], sum: Number, look: &mut Look, butt
             }
         }
         ui.muted_label("sum");
+        let sum = sum.written(ui, ui.id().with("sum"));
         let digits = RichText::new(sum.digits()).font(number_font(ui.ctx(), 13.0));
         let layout = egui::Layout::right_to_left(egui::Align::Center);
         ui.allocate_ui_with_layout(vec2(SUM_WIDTH, ui.spacing().interact_size.y), layout, |ui| ui.label(digits))

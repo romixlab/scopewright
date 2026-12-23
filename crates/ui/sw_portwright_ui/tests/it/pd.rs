@@ -85,7 +85,7 @@ fn start_offers_and_the_phone_takes_it() {
         assert!(h.query_by_label(word).is_some(), "{word}");
     }
     until(&mut h, "what it could use", |h| shows(h, "could use: 3.00 A"));
-    assert!(shows(&h, "Takes less than it could use: 0.50 of 3.00 A."));
+    assert!(shows(&h, "Takes less than it could use: 0.50 A of 3.00 A."));
     h.snapshot_options("pd", &snapshot_options());
 }
 
