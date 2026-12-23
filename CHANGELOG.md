@@ -8,6 +8,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- `scopewright --data FOLDER` keeps the window's state, logs and unsaved projects apart, such as for a preview (PLAT-78).
 - Farm: many dongles as tiles by computer, with cut, cycle and update for all or the picked ones (DEV-35).
 - Try the demo also connects a pretend Portwright with a charging phone, to try every device panel without hardware (PLAT-10).
 - `session.adc_read_every_ms` sets how often a device's ADC channel is read while it records, 100 ms at first (ADC-1).
