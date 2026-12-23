@@ -335,10 +335,10 @@ mod tests {
     fn command<'t>(table: &'t Table, path: &str) -> (&'t ApiBundleOwned, &'t [ArgumentOwned]) {
         let command = table.find(path).expect(path).command;
         let args = match &command.item.kind {
-            ApiItemKindOwned::Method { args, .. } => args,
+            ApiItemKindOwned::Method { args, .. } => args.as_slice(),
             kind => kind.as_stream_fn().expect("a method or a stream").args,
         };
-        (&command.model, args)
+        (command.model.as_ref(), args)
     }
 
     /// `value` as an argument of type `ty`, and read back.
