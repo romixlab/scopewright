@@ -62,6 +62,26 @@ jobs:
           tools: just@1.59.0,cargo-nextest@0.9.151
       - run: just test
 
+  # The runner's own Chrome and Firefox open the bundle, drawing on the CPU
+  web:
+    name: just web
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/test-setup
+        with:
+          tools: just@1.59.0,cargo-nextest@0.9.151
+      - run: just web
+      - run: just test-web
+      # what the browsers drew, to look at after a failure
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-pictures
+          path: target/web-tests/
+          if-no-files-found: ignore
+
   # Reports only: no outside service, no threshold that fails the run
   coverage:
     name: just coverage

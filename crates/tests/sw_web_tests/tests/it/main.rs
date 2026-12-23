@@ -1,0 +1,160 @@
+//! The app in real browsers. Each test needs the bundle (`just web`) and a browser; without the browser it is skipped.
+
+use portwright_mock::MockDevice;
+use portwright_mock::scene::Scene;
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::time::Duration;
+use sw_hub_testkit::NetworkDevice;
+use sw_web_cli::Server;
+use sw_web_tests::{Backend, Browser, Front, Kind, Page, Seen, Start};
+
+const LOCALHOST: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
+
+/// How long a browser may take from its start to the app's first picture: it compiles the bundle on a busy CPU.
+const PATIENCE: Duration = Duration::from_secs(120);
+
+/// Pictures that differ, without a hand on the app, before a value counts as live.
+const LIVE_PICTURES: usize = 4;
+
+fn bundle() -> (Server, String) {
+    let folder = sw_web_tests::bundle().expect("the bundle is built: just web");
+    let index = std::fs::read_to_string(folder.join("index.html")).expect("the bundle has a start page");
+    (Server::start(SocketAddr::new(LOCALHOST, 0), &folder).expect("a free port"), index)
+}
+
+/// Opens the app's own page with `query`; `None` when the browser is missing.
+fn site(kind: Kind, backend: Backend, query: &str, busy: bool) -> Option<(Server, Page, Browser)> {
+    let (server, index) = bundle();
+    let start = Start { front: Front::Site(index), ip: LOCALHOST, bundle: server.address(), device: None, busy };
+    let page = Page::start(start);
+    let browser = open(kind, backend, &format!("{}{query}", page.url()))?;
+    Some((server, page, browser))
+}
+
+fn open(kind: Kind, backend: Backend, url: &str) -> Option<Browser> {
+    let browser = Browser::open(kind, backend, url);
+    if browser.is_none() {
+        println!("skipped: {kind:?} missing");
+    }
+    browser
+}
+
+/// Waits for the app's first picture and keeps it as `name`.png; no error was told by then.
+fn painted(page: &Page, name: &str) -> Seen {
+    let seen = page.wait(PATIENCE, |seen| seen.painted() || !seen.errors.is_empty());
+    keep(page, name);
+    let seen = seen.unwrap_or_else(|seen| panic!("no picture: {} frames, {:?}", seen.last(), seen.errors));
+    assert_eq!(seen.errors, Vec::<String>::new());
+    seen
+}
+
+/// Keeps the picture of the canvas, to look at after a failure.
+fn keep(page: &Page, name: &str) {
+    let folder = sw_web_tests::pictures();
+    std::fs::create_dir_all(&folder).expect("a folder for the pictures");
+    if let Some(picture) = page.picture() {
+        std::fs::write(folder.join(format!("{name}.png")), picture).expect("the picture is kept");
+    }
+}
+
+/// The picture changes by itself from now on, and no error was told.
+fn live(page: &Page, name: &str) {
+    let from = page.wait(Duration::ZERO, |_| true).unwrap_or_default().last();
+    let seen = page.wait(PATIENCE, |seen| seen.pictures_from(from) >= LIVE_PICTURES || !seen.errors.is_empty());
+    keep(page, name);
+    let seen = seen.unwrap_or_else(|seen| panic!("{} pictures only", seen.pictures_from(from)));
+    assert_eq!(seen.errors, Vec::<String>::new());
+}
+
+fn renderer(seen: &Seen) -> &str {
+    seen.frames.last().map_or("", |frame| &frame.renderer)
+}
+
+fn opens_the_demo(kind: Kind, backend: Backend, query: &str, name: &str) {
+    let Some((_server, page, _browser)) = site(kind, backend, query, true) else { return };
+    let first = painted(&page, name);
+    let wanted = match backend {
+        Backend::WebGl => "WebGL",
+        Backend::WebGpu => "WebGPU",
+    };
+    assert!(renderer(&first).contains(wanted), "drawn by {:?}", renderer(&first));
+    // The demo is open once the pictures are; the start of the app is not in the times.
+    let from = first.last() + 60;
+    let seen = page.wait(PATIENCE, |seen| seen.last() >= from + 200).expect("the app draws on");
+    keep(&page, name);
+    assert_eq!(seen.errors, Vec::<String>::new());
+    let (median, most, rate) = seen.times_from(from).expect("frames were timed");
+    println!("{name}: a frame takes the app {median:.1} ms, 95 % at most {most:.1} ms; {:.0} a second", rate.get());
+}
+
+#[test]
+#[ignore = "needs the bundle and a browser: just test-web"]
+fn chromium_opens_the_demo_with_webgl() {
+    opens_the_demo(Kind::Chromium, Backend::WebGl, "?demo&renderer=webgl", "chromium-webgl");
+}
+
+#[test]
+#[ignore = "needs the bundle and a browser: just test-web"]
+fn chromium_opens_the_demo_with_webgpu() {
+    opens_the_demo(Kind::Chromium, Backend::WebGpu, "?demo&renderer=webgpu", "chromium-webgpu");
+}
+
+#[test]
+#[ignore = "needs the bundle and a browser: just test-web"]
+fn firefox_opens_the_demo_with_webgl() {
+    opens_the_demo(Kind::Firefox, Backend::WebGl, "?demo&renderer=webgl", "firefox-webgl");
+}
+
+/// The dongle's page and policy on plain http and an address of the network, the bundle from elsewhere.
+fn runs_from_the_dongles_page(kind: Kind, name: &str) {
+    let Some(ip) = sw_web_tests::network_address() else {
+        println!("skipped: a network missing");
+        return;
+    };
+    let (server, _) = bundle();
+    let device = format!("web-{name}");
+    let _mock = MockDevice::start_scene(&device, Scene::Phone);
+    let start = Start { front: Front::Dongle, ip, bundle: server.address(), device: Some(device), busy: false };
+    let page = Page::start(start);
+    let Some(_browser) = open(kind, Backend::WebGl, &format!("{}?here", page.url())) else { return };
+    let seen = painted(&page, name);
+    assert!(renderer(&seen).contains("WebGL"), "a page that is not secure has no WebGPU: {:?}", renderer(&seen));
+    let told = page.from_device();
+    live(&page, name);
+    assert!(page.from_device() > told, "the device tells its readings");
+}
+
+#[test]
+#[ignore = "needs the bundle and a browser: just test-web"]
+fn chromium_shows_live_values_from_the_dongles_page() {
+    runs_from_the_dongles_page(Kind::Chromium, "chromium-dongle");
+}
+
+#[test]
+#[ignore = "needs the bundle and a browser: just test-web"]
+fn firefox_shows_live_values_from_the_dongles_page() {
+    runs_from_the_dongles_page(Kind::Firefox, "firefox-dongle");
+}
+
+/// A device the app has no panel for opens in the generic view.
+#[test]
+#[ignore = "needs the bundle and a browser: just test-web"]
+fn a_device_without_a_panel_opens() {
+    let (told, url) = std::sync::mpsc::channel();
+    let (_end, ended) = tokio::sync::oneshot::channel::<()>();
+    std::thread::spawn(move || {
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("a runtime");
+        tokio::task::LocalSet::new().block_on(&runtime, async {
+            let device = NetworkDevice::start();
+            told.send(device.url()).expect("the test waits for it");
+            ended.await.ok();
+        });
+    });
+    let url = url.recv_timeout(Duration::from_secs(20)).expect("the device started");
+    let query = format!("?device={url}");
+    let Some((_server, page, _browser)) = site(Kind::Chromium, Backend::WebGl, &query, true) else { return };
+    let first = painted(&page, "no-panel");
+    let seen = page.wait(PATIENCE, |seen| seen.last() >= first.last() + 200).expect("the app draws on");
+    keep(&page, "no-panel");
+    assert_eq!(seen.errors, Vec::<String>::new());
+}
