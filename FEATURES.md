@@ -105,6 +105,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [AI-31 Guide for agents](features/ai/AI-31-guide.md): An agent learns the app from a short start text, reads worked calls by topic with `guide`, and describes single commands.
 - ✅ [AI-32 Agent on another PC](features/ai/AI-32-agent-on-another-pc.md): A tile starts an agent on another PC over ssh; it works on the tile's project through the tailnet.
 - ✅ [AI-35 Find what is meant](features/ai/AI-35-find-what-is-meant.md): An agent gets the tracks, time and items that a person selected, a link leads to or a lane's name means.
+- 📋 [AI-36 Questions over the project](features/ai/AI-36-questions-over-the-tape.md): An agent asks the open project eventfull's questions, such as what a result was made from, its layers, storage or statistics.
 
 ## Devices (`DEV`)
 
