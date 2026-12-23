@@ -1,22 +1,139 @@
-//! Removes the widgets that asked for it: their tiles in every window, and what the layout holds of them (PLAT-9).
+//! What closes at the end of a frame: the widgets that asked for it, their tiles in every window and what the layout
+//! holds of them (PLAT-9), and the project of a tab. One question comes first while agents work there (AI-25): "Keep
+//! open" closes nothing.
 
-use eframe::egui;
+use eframe::egui::{Context, ViewportCommand, ViewportId};
+use sw_agent::{TileId, Working};
+use sw_agent_ui::{EndAnswer, EndQuestion, tile_of};
+use sw_api::sw_api_types::SessionId;
+use sw_panels::Closing;
+use ve_app::Shell;
+use ve_app::prelude::Widget;
 
 use super::App;
 use crate::project_window::ProjectWindow;
 
+/// A close that waits for the person's answer about the agents that would end with it.
+pub(super) struct Ending {
+    question: EndQuestion,
+    what: Closes,
+}
+
+/// What closes after the answer.
+enum Closes {
+    /// The agents' tiles that asked for it.
+    Tiles(Vec<(TileId, Closing)>),
+    /// The project of the session.
+    Project(SessionId),
+}
+
+impl Closes {
+    /// It in the question.
+    const fn name(&self) -> &'static str {
+        match self {
+            Self::Tiles(_) => "the tile",
+            Self::Project(_) => "the project",
+        }
+    }
+}
+
 impl App {
-    /// Closes the tile of each widget that asked to be removed in this frame, and takes it out of the layout.
-    pub(super) fn close_asked(&mut self, ctx: &egui::Context) {
+    /// Closes the tile of each widget that asked to be removed in this frame, and takes it out of the layout; asks first
+    /// about an agent that works there. Call it once per frame, after the windows: it draws the open question.
+    pub(super) fn close_asked(&mut self, ctx: &Context) {
         let asked = sw_panels::take_closing(ctx);
-        if asked.is_empty() {
+        if !asked.is_empty() {
+            let working = self.working_agents(None);
+            let (mut free, mut held) = (Vec::new(), Vec::new());
+            for closing in asked {
+                let tile = self.tile_that_asked(&closing);
+                match tile.filter(|tile| working.iter().any(|agent| agent.seat.tile == *tile)) {
+                    Some(tile) => held.push((tile, closing)),
+                    None => free.push(closing),
+                }
+            }
+            self.close_tiles(|widget| free.iter().any(|closing| closing.is(widget)));
+            self.forget(free);
+            let of_held = working.into_iter().filter(|agent| held.iter().any(|(tile, _)| agent.seat.tile == *tile));
+            if let Some(question) = EndQuestion::new(of_held.collect()) {
+                self.ask_first(ctx, Ending { question, what: Closes::Tiles(held) });
+            }
+        }
+        self.follow_ending(ctx);
+    }
+
+    /// Closes the project of session `id`, asking first about the agents that work in it. The changes that are not saved
+    /// are asked about after that.
+    pub(super) fn close_project(&mut self, ctx: &Context, id: SessionId) {
+        match EndQuestion::new(self.working_agents(Some(id))) {
+            Some(question) => self.ask_first(ctx, Ending { question, what: Closes::Project(id) }),
+            None => self.close_session(id),
+        }
+    }
+
+    /// The agents that work or wait in the project of `session`, or in every one: what closes asks once about them all.
+    pub(super) fn working_agents(&self, session: Option<SessionId>) -> Vec<Working> {
+        self.session.commands().agents().working(session)
+    }
+
+    /// Opens the question of `ending` over the main window. While one is open a second close is dropped, and what it asked
+    /// for stays open.
+    fn ask_first(&mut self, ctx: &Context, ending: Ending) {
+        if self.ending.is_none() {
+            self.ending = Some(ending);
+            ctx.send_viewport_cmd_to(ViewportId::ROOT, ViewportCommand::Focus);
+        }
+    }
+
+    /// Draws the open question and does what the person answered. A quit asks about all agents itself.
+    fn follow_ending(&mut self, ctx: &Context) {
+        self.ending.take_if(|_| self.quitting.is_some());
+        let Some(ending) = &self.ending else { return };
+        let Some(answer) = ending.question.modal(ctx, ending.what.name()) else {
             return;
+        };
+        ctx.request_repaint();
+        let Some(Ending { what, .. }) = self.ending.take().filter(|_| answer == EndAnswer::End) else {
+            return;
+        };
+        match what {
+            Closes::Tiles(tiles) => {
+                self.close_tiles(|widget| tile_of(widget).is_some_and(|tile| tiles.iter().any(|(held, _)| *held == tile)));
+                for (tile, _) in &tiles {
+                    self.session.commands().agents().end(*tile);
+                }
+                self.forget(tiles.into_iter().map(|(_, closing)| closing).collect());
+            }
+            Closes::Project(id) => self.close_session(id),
         }
-        let shells = self.windows.iter_mut().map(ProjectWindow::shell_mut);
-        for shell in core::iter::once(&mut self.main.shell).chain(shells) {
-            shell.retain(|widget, _| !asked.iter().any(|closing| closing.is(widget)));
+    }
+
+    /// Closes session `id` in the window that shows it, which asks when it has changes that are not saved.
+    fn close_session(&mut self, id: SessionId) {
+        let window = self.windows.iter_mut().find(|window| window.session() == Some(id));
+        window.map_or(&mut self.main.keeper, ProjectWindow::keeper_mut).close_tab(id);
+    }
+
+    /// The shell of every window, the main one's first.
+    fn shells(&mut self) -> impl Iterator<Item = &mut Shell> {
+        core::iter::once(&mut self.main.shell).chain(self.windows.iter_mut().map(ProjectWindow::shell_mut))
+    }
+
+    /// The agent's tile that asked with `closing`; `None` for another widget.
+    fn tile_that_asked(&mut self, closing: &Closing) -> Option<TileId> {
+        self.shells().find_map(|shell| shell.widgets().find(|widget| closing.is(*widget)).and_then(tile_of))
+    }
+
+    /// Closes the tiles of the widgets that `goes`, in every window.
+    fn close_tiles(&mut self, goes: impl Fn(&dyn Widget) -> bool) {
+        for shell in self.shells() {
+            shell.retain(|widget, _| !goes(widget));
         }
-        for closing in asked {
+    }
+
+    /// Takes the widgets `closed` out of the layout.
+    fn forget(&mut self, closed: Vec<Closing>) {
+        for closing in closed {
             if let Err(full) = self.opener.close(closing) {
                 self.warn(format!("The layout still holds a widget removed: {full}"));
             }
