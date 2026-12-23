@@ -122,6 +122,6 @@ async fn shown(api: Caller, range: TimeRange) -> Done {
 fn with_margin(span: TimeRange) -> TimeRange {
     let (start, end) = (span.start.raw(), span.end.raw());
     let margin = end.saturating_sub(start) / MARGIN_PARTS;
-    let at = |ns: i64| SessionTime::new(Nanos::new(ns));
+    let at = |raw: i64| SessionTime::new(Nanos::new(raw));
     TimeRange::new(at(start.saturating_sub(margin)), at(end.saturating_add(margin))).unwrap_or(span)
 }
