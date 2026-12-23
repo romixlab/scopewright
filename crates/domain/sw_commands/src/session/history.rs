@@ -7,7 +7,7 @@ use crate::following;
 use crate::process::Process;
 use std::sync::Arc;
 use sw_api_types::EntryRef;
-use sw_session::{Editor, ItemError, Placed, Tapes};
+use sw_session::{Editor, ItemError, Tapes};
 use sw_session_api::{Change, Revision, SessionError};
 use wire_weaver::CallContext;
 use wire_weaver::call::{Error, ItemStream};
@@ -24,7 +24,7 @@ impl<'a> HistoryLevel<'a> {
     }
 
     /// Takes entries back or does them again by `edit`, and tells the scripts whose text that changed.
-    fn back(&self, cx: &CallContext, edit: impl FnOnce(&mut Tapes, Editor<'_>) -> Result<Placed, ItemError>) -> Reply<()> {
+    fn back(&self, cx: &CallContext, edit: impl FnOnce(&mut Tapes, Editor<'_>) -> Result<EntryRef, ItemError>) -> Reply<()> {
         let session = self.process.session(cx);
         let me = self.process.actors.me(connection(cx)).map_err(|error| Error::denied(error.to_string()))?;
         edit_in(&session, cx, Args::FIRST, edit)?;
