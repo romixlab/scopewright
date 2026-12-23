@@ -104,7 +104,12 @@ pub fn resume<H: Host>((session, actor): (&Arc<H>, ActorId)) {
     let captures = session.tapes().captures().clone();
     // an unsaved result held came along from the store the project lay in before (TL-278)
     let held = |recipe: &DerivedOwned| recipe.data == DerivedData::Whole || captures.store().is_unsaved(recipe.run);
-    Recipes(sw_session::recipes::load(&captures)).run((session, actor), held, |_| {});
+    let recipes = Recipes(sw_session::recipes::load(&captures));
+    // a result whose input was computed again, its own new one refused, is saved over the run it has yet to read
+    for recipe in recipes.0.iter().filter(|recipe| held(recipe)) {
+        crate::kinds::found_over(&**session, (recipe.run, recipe.input_run));
+    }
+    recipes.run((session, actor), held);
     crate::kinds::fill(session, actor);
 }
 
@@ -113,22 +118,17 @@ pub fn resume<H: Host>((session, actor): (&Arc<H>, ActorId)) {
 pub(crate) struct Anew {
     /// The run each result computed anew was written to before, and the job and the run that write it now; `None` where
     /// it did not begin.
-    runs: BTreeMap<RunId, Option<(JobId, RunId)>>,
-    /// Why those that did not begin were refused, in the order they ran.
-    pub(crate) refused: Vec<CallError<SessionError>>,
+    pub(crate) runs: BTreeMap<RunId, Option<(JobId, RunId)>>,
+    /// Those that did not begin, by the run each was written to before, and why, in the order they ran.
+    pub(crate) refused: Vec<(Vec<RunId>, CallError<SessionError>)>,
 }
 
 impl Anew {
-    /// The job that computes anew the result that was written to `run`.
-    pub(crate) fn job_of(&self, run: RunId) -> Option<JobId> {
-        self.runs.get(&run).copied().flatten().map(|(job, _)| job)
-    }
-
     /// Notes that the results written to `runs` did not begin because of `error`, one of `producer`.
-    fn refuse(&mut self, runs: impl Iterator<Item = RunId>, (producer, error): (&str, CallError<SessionError>)) {
+    fn refuse(&mut self, runs: Vec<RunId>, (producer, error): (&str, CallError<SessionError>)) {
         not_resumed(producer, &error);
-        self.runs.extend(runs.map(|run| (run, None)));
-        self.refused.push(error);
+        self.runs.extend(runs.iter().map(|run| (*run, None)));
+        self.refused.push((runs, error));
     }
 }
 
@@ -139,10 +139,9 @@ impl Recipes {
     }
 
     /// Computes the results anew as jobs of `actor`, inputs before what reads them, each over the new run of its input
-    /// where that is computed anew too. One `held` says is there stays, unless its input is computed anew; `replaced`
-    /// is told the run a result was written to before, once its new one begins. One that does not begin is logged and
-    /// left, and so is what reads it.
-    pub(crate) fn run<H: Host>(self, session: (&Arc<H>, ActorId), held: impl Fn(&DerivedOwned) -> bool, replaced: impl Fn(RunId)) -> Anew {
+    /// where that is computed anew too. One `held` says is there stays, unless its input is computed anew. One
+    /// that does not begin is logged and left, and so is what reads it.
+    pub(crate) fn run<H: Host>(self, session: (&Arc<H>, ActorId), held: impl Fn(&DerivedOwned) -> bool) -> Anew {
         let mut pending = self.0;
         let mut anew = Anew::default();
         while let Some(at) = next(&pending) {
@@ -163,9 +162,6 @@ impl Recipes {
             together.push(recipe);
             let input = |recipe: &DerivedOwned| TrackRef { run: input_run, track: recipe.input_track };
             begin(session, (&together, input), &mut anew);
-            for old in together.iter().filter(|old| anew.job_of(old.run).is_some()) {
-                replaced(old.run);
-            }
         }
         anew
     }
@@ -203,7 +199,7 @@ fn begin<H: Host>(session: (&Arc<H>, ActorId), (recipes, input): (&[DerivedOwned
             let begun = recipes.iter().zip(runs).map(|(recipe, run)| (recipe.run, Some((job, run))));
             anew.runs.extend(begun);
         }
-        Err(error) => anew.refuse(recipes.iter().map(|recipe| recipe.run), (producer, error)),
+        Err(error) => anew.refuse(recipes.iter().map(|recipe| recipe.run).collect(), (producer, error)),
     }
 }
 

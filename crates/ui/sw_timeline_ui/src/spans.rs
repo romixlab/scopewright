@@ -21,7 +21,15 @@ pub(crate) fn session_span(range: TickSpan) -> Option<TimeRange> {
 
 /// What `track`'s submenu under Analyse span says: its label, and the file of its first run where it has one.
 pub(crate) fn track_name(commands: &Commands, store: &Store, track: TrackId) -> String {
-    let run = sw_jobs::runs_over(store, track).into_iter().next();
+    let label = track_label(store, track);
+    match sw_jobs::runs_over(store, track).first().and_then(|run| commands.file_of(*run)) {
+        Some(file) => format!("{label} · {file}"),
+        None => label,
+    }
+}
+
+/// What the first run of `track` calls it.
+pub(crate) fn track_label(store: &Store, track: TrackId) -> String {
     let def = |run| {
         store
             .described(run)
@@ -31,11 +39,8 @@ pub(crate) fn track_name(commands: &Commands, store: &Store, track: TrackId) -> 
             .find(|def| describe::track_def_id(def) == track)
             .map(|def| def.label.clone())
     };
-    let label = run.and_then(def).unwrap_or_else(|| format!("track {:#x}", track.0));
-    match run.and_then(|run| commands.file_of(run)) {
-        Some(file) => format!("{label} · {file}"),
-        None => label,
-    }
+    let run = sw_jobs::runs_over(store, track).into_iter().next();
+    run.and_then(def).unwrap_or_else(|| format!("track {:#x}", track.0))
 }
 
 /// The call of Analyse span entry `id` over `range` of the view's clock, said in words: the analysis of its track with

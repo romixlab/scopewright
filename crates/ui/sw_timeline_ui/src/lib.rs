@@ -68,6 +68,8 @@ mod spans;
 mod spectrum;
 mod start_page;
 mod table;
+#[cfg(not(target_arch = "wasm32"))]
+mod toasts;
 mod transport;
 mod xy;
 
@@ -445,6 +447,7 @@ impl TimelinePanel {
 #[cfg(not(target_arch = "wasm32"))]
 fn analysed(analyses: &mut analyse::Analyses, ctx: &egui::Context, chosen: &Chosen, store: &Arc<Store>) {
     analyses.poll(ctx);
+    toasts::show(ctx);
     if let Some(entry) = &chosen.0 {
         analyses.choose(entry, store);
     }

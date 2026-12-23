@@ -3,8 +3,10 @@
 //!
 //! [plan] says which results that takes, for a lane's menu, its light's card and `session.analyses.recompute` alike:
 //! the parts of the lane whose input changed since, the stale results the lane reads, however far up, and each result
-//! that reads one of those. [run] computes them, inputs before what reads them.
+//! that reads one of those. [run] computes them, inputs before what reads them. No lane is lost on the way: a result
+//! shows until its new one does, and one whose new one is refused stays and says why (module `analysis::replace`).
 
+use crate::analysis::replace::Left;
 use crate::offer::Offer;
 use crate::offers::Known;
 use crate::recipes::Recipes;
@@ -31,17 +33,18 @@ struct Link {
     kind: &'static str,
     input: TrackRef,
     output: TrackRef,
+    job: Option<JobId>,
 }
 
 /// The parts of every result lane of `known`.
 fn links(known: &Known) -> Vec<Link> {
-    let link = |kind| move |(input, output)| Link { kind, input, output };
-    let spectrograms = known.spectrograms.iter().map(|s| (s.input, s.output)).map(link("spectrogram"));
-    let bursts = known.bursts.iter().map(|b| (b.input, b.output)).map(link("bursts"));
-    let rates = known.rates.iter().map(|r| (r.input, r.output)).map(link("rate"));
-    let filters = known.filters.iter().map(|f| (f.input, f.output)).map(link("filter"));
-    let heat_maps = known.heat_maps.iter().map(|h| (h.input, h.output)).map(link("heat_map"));
-    let operators = known.operators.iter().map(|o| (o.input, o.output)).map(link("operator"));
+    let link = |kind| move |(input, output, job)| Link { kind, input, output, job };
+    let spectrograms = known.spectrograms.iter().map(|s| (s.input, s.output, s.job)).map(link("spectrogram"));
+    let bursts = known.bursts.iter().map(|b| (b.input, b.output, b.job)).map(link("bursts"));
+    let rates = known.rates.iter().map(|r| (r.input, r.output, r.job)).map(link("rate"));
+    let filters = known.filters.iter().map(|f| (f.input, f.output, f.job)).map(link("filter"));
+    let heat_maps = known.heat_maps.iter().map(|h| (h.input, h.output, h.job)).map(link("heat_map"));
+    let operators = known.operators.iter().map(|o| (o.input, o.output, o.job)).map(link("operator"));
     let events = rates.chain(filters).chain(heat_maps);
     spectrograms.chain(bursts).chain(events).chain(operators).collect()
 }
@@ -55,6 +58,10 @@ pub enum Off {
     Recording,
     /// Its input is gone from its track.
     Gone,
+    /// The result it reads was computed again and holds nothing.
+    Empty,
+    /// Its job runs.
+    Running,
     /// Another run lies over its input, or its input counts another clock than its track now.
     Covered,
     /// No analysis of this version computed it.
@@ -67,26 +74,46 @@ impl Off {
     /// The reason in a few words, as a refused command answers it.
     pub fn short(&self) -> String {
         match self {
-            Self::Current => "the result is up to date".to_owned(),
-            Self::Recording => "its input is still recorded: stop the recording first".to_owned(),
-            Self::Gone => "its input is gone from its track".to_owned(),
-            Self::Covered => "another run covers its input: the same would come out".to_owned(),
-            Self::Unknown => "no analysis of this version computed it".to_owned(),
             Self::Unread(error) => format!("the project does not read: {error}"),
+            off => off.words().0.to_owned(),
         }
     }
 
     /// The reason and what would help, as the entry says it on hover.
     fn hover(&self) -> String {
         match self {
-            Self::Current => "Nothing to compute again: what this lane reads has not changed since.".to_owned(),
-            Self::Recording => "What this lane reads is still being recorded: stop the recording first.".to_owned(),
-            Self::Gone => "What this lane was computed from is gone from its track: place it there again first.".to_owned(),
-            Self::Covered => "Another run lies over what this lane was computed from. The same samples would be read again: move or \
-                              remove the run on top."
-                .to_owned(),
-            Self::Unknown => "This version of Scopewright has no analysis that computed this lane.".to_owned(),
             Self::Unread(error) => format!("The project does not read: {error}"),
+            off => off.words().1.to_owned(),
+        }
+    }
+
+    /// The reason in a few words, then with what would help.
+    fn words(&self) -> (&'static str, &'static str) {
+        match self {
+            Self::Current => ("the result is up to date", "Nothing to compute again: what this lane reads has not changed since."),
+            Self::Recording => (
+                "its input is still recorded: stop the recording first",
+                "What this lane reads is still being recorded: stop the recording first.",
+            ),
+            Self::Gone => (
+                "its input is gone from its track",
+                "What this lane was computed from is gone from its track: place it there again first.",
+            ),
+            Self::Empty => (
+                "the result it reads holds nothing: compute that again first",
+                "The lane this one reads was computed again and holds nothing: compute that one again first.",
+            ),
+            Self::Running => ("it is being computed", "This lane is being computed: wait until its job ends."),
+            Self::Covered => (
+                "another run covers its input: the same would come out",
+                "Another run lies over what this lane was computed from. The same samples would be read again: move or remove the \
+                 run on top.",
+            ),
+            Self::Unknown => (
+                "no analysis of this version computed it",
+                "This version of Scopewright has no analysis that computed this lane.",
+            ),
+            Self::Unread(_) => ("the project does not read", "The project does not read."),
         }
     }
 }
@@ -120,14 +147,18 @@ pub fn plan(store: &Store, known: &Known, track: TrackId) -> Result<Plan, Off> {
     let mut again = BTreeSet::new();
     let mut off = Off::Current;
     for stale in stale_up_from(store, &links, track).map_err(Off::Unread)? {
-        match refused(store, known, &stale) {
+        match refused(store, known, (&links, &stale)) {
             None => _ = again.insert(stale.run),
             Some(why) if matches!(off, Off::Current) => off = why,
             Some(_) => {}
         }
     }
     if again.is_empty() {
-        return Err(off);
+        return Err(if matches!(off, Off::Current) {
+            current(known, &links, track)
+        } else {
+            off
+        });
     }
     // what reads a result computed again reads the new one
     while let Some(reader) = links.iter().find(|link| again.contains(&link.input.run) && !again.contains(&link.output.run)) {
@@ -135,6 +166,16 @@ pub fn plan(store: &Store, known: &Known, track: TrackId) -> Result<Plan, Off> {
     }
     let parts = links.into_iter().filter(|link| again.contains(&link.output.run)).collect();
     Ok(Plan { track, parts })
+}
+
+/// Why the result lane of `track`, which reads nothing stale, is not computed again: its job runs, or it is up to date.
+fn current(known: &Known, links: &[Link], track: TrackId) -> Off {
+    let mut jobs = links.iter().filter(|link| link.output.track == track).filter_map(|link| link.job);
+    if jobs.any(|job| known.running.contains(&job)) {
+        Off::Running
+    } else {
+        Off::Current
+    }
 }
 
 /// The stale inputs of `track` and of each result of `links` it reads, however far up.
@@ -159,8 +200,14 @@ fn stale_up_from(store: &Store, links: &[Link], track: TrackId) -> Result<Vec<St
 }
 
 /// Why the part `stale` names is not computed again; `None`: it can be.
-fn refused(store: &Store, known: &Known, stale: &StaleInput) -> Option<Off> {
-    if !crate::analysis::runs_over(store, stale.track).contains(&stale.input) {
+fn refused(store: &Store, known: &Known, (links, stale): (&[Link], &StaleInput)) -> Option<Off> {
+    let on = crate::analysis::runs_over(store, stale.track);
+    let part = links.iter().find(|link| link.output.run == stale.run && link.input.track == stale.track);
+    if let Some(anew) = part.map(|part| part.input.run).filter(|run| *run != stale.input) {
+        // what it read was computed again: it reads the run written in its place
+        return (!on.contains(&anew) && !store.is_written(anew)).then_some(Off::Empty);
+    }
+    if !on.contains(&stale.input) {
         return Some(Off::Gone);
     }
     match stale.why {
@@ -190,19 +237,37 @@ pub(crate) fn entry(store: &Store, known: &Known, track: TrackId) -> Option<Offe
     })
 }
 
-/// Computes the results of `plan` again as jobs of `actor`, each in place of the one before: the job of the lane the
-/// plan is for.
+/// Computes the results of `plan` again as jobs of `actor`, each in place of the one before once it shows: the job of
+/// the lane the plan is for. Where that lane's new part follows once what it reads is computed, the job of that.
+///
+/// A result whose new one is refused stays as it was, and its lane says why.
 ///
 /// # Errors
 ///
-/// What the begin of that lane's part answers, or of the result it reads. A refusal of another result is logged.
+/// What the begin of that lane's part answers, or of the result it reads; a refusal no job of the full list could say.
 pub fn run<H: Host>((session, actor): (&Arc<H>, ActorId), plan: &Plan) -> Reply<JobId> {
     let runs: BTreeSet<RunId> = plan.parts.iter().map(|part| part.output.run).collect();
-    // the results that read the old run read the new one next, begun after it
-    let replaced = |old: RunId| crate::kinds::drop_of_runs(&**session, &[old]);
-    let mut anew = Recipes::of(&**session).only(&runs).run((session, actor), |_| false, replaced);
+    let anew = Recipes::of(&**session).only(&runs).run((session, actor), |_| false);
+    let mut follow: BTreeSet<RunId> = BTreeSet::new();
+    let mut untold = None;
+    for (runs, error) in anew.refused {
+        match crate::kinds::left((session, actor), &runs, &error) {
+            Some(Left::Follows) => follow.extend(runs),
+            Some(Left::Told) if !runs.iter().any(|run| own(plan).any(|part| part.output.run == *run)) => {}
+            _ => untold = Some(error),
+        }
+    }
     crate::kinds::fill(session, actor);
-    let own = plan.parts.iter().filter(|part| part.output.track == plan.track);
-    let job = own.filter_map(|part| anew.job_of(part.output.run)).next();
-    job.ok_or_else(|| anew.refused.pop().unwrap_or(CallError::Api(SessionError::NotFound)))
+    let job = |run| anew.runs.get(&run).copied().flatten().map(|(job, _)| job);
+    let follows = || own(plan).filter(|part| follow.contains(&part.output.run)).find_map(|part| job(part.input.run));
+    let begun = own(plan).find_map(|part| job(part.output.run)).or_else(follows);
+    match (begun, untold) {
+        (Some(job), None) => Ok(job),
+        (_, error) => Err(error.unwrap_or(CallError::Api(SessionError::NotFound))),
+    }
+}
+
+/// The parts of the lane `plan` is for.
+fn own(plan: &Plan) -> impl Iterator<Item = &Link> {
+    plan.parts.iter().filter(|part| part.output.track == plan.track)
 }

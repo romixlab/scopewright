@@ -4,9 +4,10 @@
 //! the run covers (TL-300). One over a span ends once the run holds the span.
 
 use super::growth::Growth;
+use super::replace::{let_go, set_written, settle};
 use super::{Kind, Producer, Stepped, drop_run, failed, span};
 use crate::jobs::{Ended, Stop};
-use crate::work::{Host, locked};
+use crate::work::Host;
 use eventfull_core::ClockSpan;
 use std::sync::Arc;
 use sw_api_types::{ActorId, RunId, TrackRef};
@@ -53,6 +54,7 @@ pub(super) fn spawn<H: Host, S: Send + 'static, P: Producer>(
 ) {
     let task = Arc::clone(session);
     let id = job.id;
+    let held = captures.clone();
     let results: Vec<RunId> = job.parts.iter().map(|part| part.producer.run()).collect();
     let work = Box::pin(async move {
         run(kind, &*task, &captures, job).await;
@@ -61,7 +63,9 @@ pub(super) fn spawn<H: Host, S: Send + 'static, P: Producer>(
     if let Err(error) = session.spawn(kind.task, work) {
         failed(kind, &error);
         for result in results {
-            settle(kind, &**session, result, None);
+            if !settle(kind, (&**session, &held), (result, None), false) {
+                let_go(&**session, &held, result);
+            }
         }
         session.work().jobs().end(id, Ended::Failed("no task started"));
     }
@@ -75,7 +79,7 @@ async fn run<H: Host, S, P: Producer>(kind: &Kind<S>, session: &H, captures: &Ca
         show_whole(kind, captures, &mut job);
     }
     for part in job.parts {
-        end(kind, session, captures, part);
+        end(kind, (session, captures), part, ended == Ok(true));
     }
     let how = match &ended {
         Ok(true) => Ended::Done,
@@ -108,7 +112,9 @@ async fn steps<H: Host, S, P: Producer>(kind: &Kind<S>, session: &H, captures: &
         }
         // read before the step: what a run that ended held is then sealed, and this step reads it all
         let grows = grows(session, captures, (job, &growth));
-        let Some(stepped) = round(kind, session, job)? else { continue };
+        let Some(stepped) = round(kind, (session, captures), job)? else {
+            continue;
+        };
         let phase = if stepped.all && grows { FOLLOWING } else { kind.phase };
         session.work().jobs().progress(job.id, stepped.done.unbounded(), phase);
         let stuck = before.replace(stepped.read) == Some(stepped.read);
@@ -139,7 +145,7 @@ fn after(grows: bool, (all, stuck): (bool, bool)) -> Result<After, String> {
 fn end_stopped<H: Host, S, P: Producer>(kind: &Kind<S>, session: &H, captures: &Captures, job: &mut Job<P>) {
     let stopped: Vec<Part<P>> = job.parts.extract_if(.., |part| part.stop.asked()).collect();
     for part in stopped {
-        end(kind, session, captures, part);
+        end(kind, (session, captures), part, false);
     }
 }
 
@@ -162,7 +168,11 @@ fn sealed_to(captures: &Captures, input: TrackRef, until: Tick) -> bool {
 
 /// One step of each of `job`'s producers: how far the one behind the others got; `None` when one was asked to stop as it
 /// stepped, its store closed under it.
-fn round<H: Host, S, P: Producer>(kind: &Kind<S>, session: &H, job: &mut Job<P>) -> Result<Option<Stepped>, String> {
+fn round<H: Host, S, P: Producer>(
+    kind: &Kind<S>,
+    (session, captures): (&H, &Captures),
+    job: &mut Job<P>,
+) -> Result<Option<Stepped>, String> {
     let mut least: Option<Stepped> = None;
     for part in &mut job.parts {
         let stepped = match part.producer.step() {
@@ -173,7 +183,7 @@ fn round<H: Host, S, P: Producer>(kind: &Kind<S>, session: &H, job: &mut Job<P>)
                 return Err(error.to_string());
             }
         };
-        set_written(kind, session, (part.producer.run(), part.producer.written()));
+        set_written(kind, (session, captures), (part.producer.run(), part.producer.written()));
         least = Some(least.map_or(stepped, |least| least.behind(stepped)));
     }
     Ok(least)
@@ -194,36 +204,13 @@ fn show_whole<S, P: Producer>(kind: &Kind<S>, captures: &Captures, job: &mut Job
     }
 }
 
-/// Closes the run of `part`, which its job is done with, and drops it when its result is no longer listed.
-fn end<H: Host, S, P: Producer>(kind: &Kind<S>, session: &H, captures: &Captures, part: Part<P>) {
+/// Closes the run of `part`, which its job is through with, `done` or not, and drops it when its result is no longer
+/// listed.
+fn end<H: Host, S, P: Producer>(kind: &Kind<S>, (session, captures): (&H, &Captures), part: Part<P>, done: bool) {
     let result = part.producer.run();
     let written = close(kind, captures, part.producer, false);
-    if !settle(kind, session, result, written) {
-        drop_run(captures, result);
-    }
-}
-
-/// Notes that no job writes run `result` any more, closed with `written` written: whether its result is still listed,
-/// its run then the list's to drop; else the job drops it.
-fn settle<H: Host, S>(kind: &Kind<S>, session: &H, result: RunId, written: Option<u64>) -> bool {
-    let mut list = locked((kind.results)(session.work()));
-    let entry = list.entries.iter_mut().find(|entry| entry.output.run == result);
-    entry
-        .map(|entry| {
-            entry.running = None;
-            entry.written = written.unwrap_or(entry.written);
-        })
-        .is_some()
-}
-
-/// Notes that run `result` holds `written` so far.
-fn set_written<H: Host, S>(kind: &Kind<S>, session: &H, (result, written): (RunId, u64)) {
-    let mut list = locked((kind.results)(session.work()));
-    let entry = list.entries.iter_mut().find(|entry| entry.output.run == result);
-    if let Some(entry) = entry.filter(|entry| entry.written != written) {
-        entry.written = written;
-        drop(list);
-        session.note(ChangeKind::Jobs);
+    if !settle(kind, (session, captures), (result, written), done) {
+        let_go(session, captures, result);
     }
 }
 

@@ -217,8 +217,10 @@ pub(crate) fn fill<H: Host>((session, actor): (&Arc<H>, ActorId)) {
         by_input.entry((input.run, input.track)).or_default().push(on);
     }
     for ((run, track), on) in by_input {
-        if let Err(error) = parts((session, actor), TrackRef { run, track }, on) {
-            analysis::lane::not_begun(&KIND, &error);
+        let input = TrackRef { run, track };
+        let lanes: Vec<ResultLane> = on.iter().map(|on| on.0).collect();
+        if let Err(error) = parts((session, actor), input, on) {
+            analysis::lane::refused(&KIND, (session, actor), (input, &lanes), &error);
         }
     }
 }
