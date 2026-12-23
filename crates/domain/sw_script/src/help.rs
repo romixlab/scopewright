@@ -148,8 +148,8 @@ fn does(command: &Command) -> String {
         (Effects::JOB, "starts work that goes on after the call"),
     ];
     let has_unknown = !declared.unknown().is_empty();
-    let known = words.into_iter().filter(|(effect, _)| if has_unknown { declared } else { command.effects }.contains(*effect));
-    let mut known: Vec<&str> = known.map(|(_, words)| words).collect();
+    let told = if has_unknown { declared } else { command.effects };
+    let mut known: Vec<&str> = words.into_iter().filter(|(effect, _)| told.contains(*effect)).map(|(_, words)| words).collect();
     if has_unknown {
         known.push("does something this version does not know, so it counts as losing data");
     }

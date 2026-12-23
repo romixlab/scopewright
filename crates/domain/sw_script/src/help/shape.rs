@@ -78,6 +78,8 @@ pub struct Variant<'d> {
     pub name: &'d str,
     /// What it holds; `None` for a name alone.
     pub inner: Option<Shape<'d>>,
+    /// Its doc comment; empty without one.
+    pub docs: &'d str,
 }
 
 /// A name a map may hold.
@@ -194,16 +196,17 @@ impl<'d> Shape<'d> {
     #[must_use]
     pub fn variants(self) -> Vec<Variant<'d>> {
         if let Some(names) = self.form()["enum"].as_array() {
-            return names.iter().filter_map(Json::as_str).map(|name| Variant { name, inner: None }).collect();
+            return names.iter().filter_map(Json::as_str).map(|name| Variant { name, inner: None, docs: "" }).collect();
         }
         let branches = self.at["oneOf"].as_array().into_iter().flatten();
         branches
             .filter_map(|branch| {
+                let docs = branch["description"].as_str().unwrap_or_default();
                 if let Some(name) = branch["const"].as_str() {
-                    return Some(Variant { name, inner: None });
+                    return Some(Variant { name, inner: None, docs });
                 }
                 let (name, inner) = branch["properties"].as_object()?.iter().next()?;
-                Some(Variant { name, inner: Some(self.inner(inner)) })
+                Some(Variant { name, inner: Some(self.inner(inner)), docs })
             })
             .collect()
     }
