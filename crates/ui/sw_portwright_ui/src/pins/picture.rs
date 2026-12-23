@@ -1,5 +1,6 @@
 //! The board from above and the plug from its front, each contact in the colour of what it carries.
 
+use super::copper::power_and_data;
 use super::{Ask, DATA, ORIENTATION, sbu_said};
 use crate::board::{BOARD, contact_tone, header_io_tone, plug_tone, sbu_tone};
 use egui::Ui;
@@ -104,12 +105,13 @@ pub(super) fn board(ui: &mut Ui, device: &DevicePanel<Pins>) {
 fn drawn(ui: &mut Ui, device: &DevicePanel<Pins>, board: &Board) {
     let pins = device.model();
     let (sbu, header) = (sbu_tone(pins), header_io_tone(pins));
-    let copper = [
+    let signals = [
         Copper { path: &SBU1_WIRE, tone: sbu, width: SIGNAL },
         Copper { path: &SBU2_WIRE, tone: sbu, width: SIGNAL },
         Copper { path: &H1_WIRE, tone: header, width: SIGNAL },
         Copper { path: &H2_WIRE, tone: header, width: SIGNAL },
     ];
+    let copper: Vec<_> = power_and_data(pins).into_iter().chain(signals).collect();
     let names = HEADER.map(|(_, name, _)| name);
     let (word, note) = chip_words(pins.sbu);
     let shown = BoardPicture::new("Portwright", "The dongle from above, its plug to the left.", board)

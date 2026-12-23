@@ -1,8 +1,9 @@
 //! The Pins panel: the board and the plug with what each pin carries, who holds the pins, and the signal level (PWR-3).
 //!
-//! `picture` draws the board and the plug, `sbu` the side channel and the header, `level` VIO; `requests` sends what the
+//! `picture` draws the board and the plug, `copper` the board's VBUS and USB, `sbu` the side channel and the header, `level` VIO; `requests` sends what the
 //! person asks for.
 
+mod copper;
 mod level;
 mod picture;
 mod requests;
