@@ -82,7 +82,9 @@ impl Following {
     /// tries again.
     pub(super) fn tell(&mut self, session: &Session) {
         let Some(why) = self.untold.take() else { return };
-        match session.work.jobs().start(COMMAND, self.plan.actor, &self.phase("not decoding")) {
+        // the lock of the jobs goes before the job ends
+        let started = session.work.jobs().start(COMMAND, self.plan.actor, &self.phase("not decoding"));
+        match started {
             Ok((job, _)) => {
                 session.work.jobs().end(job, Ended::Failed(&why));
                 session.note(ChangeKind::Jobs);
