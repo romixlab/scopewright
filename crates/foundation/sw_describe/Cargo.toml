@@ -10,6 +10,8 @@ license.workspace = true
 publish = false
 
 [dependencies]
+# the numbers of an item, written with the decimals their fields state (AI-20)
+exact_units = { workspace = true, features = ["time", "electrical"] }
 # the describers the linked crates submit
 inventory = { workspace = true }
 

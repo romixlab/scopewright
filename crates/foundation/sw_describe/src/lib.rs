@@ -2,6 +2,12 @@
 //! and its fields. The domain crate that owns an item type writes it once, through [Describe]; the timeline draws it,
 //! `capture.items` answers with it.
 
+mod number;
+mod row;
+
+pub use exact_units::format::Decimals;
+pub use row::{Place, Row, Tone};
+
 use std::fmt;
 use std::sync::Arc;
 
@@ -54,41 +60,19 @@ pub struct Holds {
 /// An item as text: its line, its label for a narrow span, its class, the rows of its details and its fields.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Description {
-    /// The item in one line: its label where it fits, the title of its details, the line `capture.items` gives.
+    /// The item in one line: its label where it fits, the line `capture.items` gives.
     pub line: String,
+    /// What the item is, over its details; `None` where that is the line.
+    pub title: Option<String>,
+    /// The kind of item it is among those of its track, as people name it: `0x123`, `burst`. A card says how long ago
+    /// the last one of its kind was; `None` says nothing of it.
+    pub like: Option<String>,
     /// Its label where the line does not fit; empty for none.
     pub short: String,
     /// Its class among the items of its type, 0 the usual one: what a lane colours it by.
     pub class: u8,
     rows: Vec<Row>,
     fields: Vec<Field>,
-}
-
-/// One row of an item's details: a name, a text in the unit given, marked when it tells why the item is of its class.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Row {
-    /// What the row tells: `outcome`.
-    pub name: &'static str,
-    /// Its value as text, without its unit.
-    pub text: String,
-    /// The unit of [Self::text]; empty for none.
-    pub unit: &'static str,
-    /// It tells why the item is of its class: a lane marks it with the class's colour.
-    pub marked: bool,
-}
-
-impl Row {
-    /// Gives the row the unit `unit`.
-    pub fn unit(&mut self, unit: &'static str) -> &mut Self {
-        self.unit = unit;
-        self
-    }
-
-    /// Marks the row as telling the item's class.
-    pub fn mark(&mut self) -> &mut Self {
-        self.marked = true;
-        self
-    }
 }
 
 /// One field of an item: a table's cell, a filter's operand, a number a histogram counts.
@@ -98,6 +82,8 @@ pub struct Field {
     pub name: &'static str,
     /// Its value.
     pub value: FieldValue,
+    /// The decimals a person reads it with.
+    pub decimals: Decimals,
 }
 
 /// The value of a [Field].
@@ -124,7 +110,7 @@ pub enum FieldValue {
 }
 
 impl fmt::Display for FieldValue {
-    /// The value with its unit: `0.25`, `5 ms`, `4 B`, `true`.
+    /// The value with its unit as an agent and a filter read it, every digit it has: `0.25`, `5 ms`, `4 B`, `true`.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             FieldValue::Text(text) => f.write_str(text),
@@ -155,17 +141,53 @@ impl FieldValue {
 impl Description {
     /// An item told by `line`, `short` where the line does not fit, of class `class`.
     pub fn new(line: String, short: String, class: u8) -> Self {
-        Self { line, short, class, rows: Vec::new(), fields: Vec::new() }
+        Self {
+            line,
+            title: None,
+            like: None,
+            short,
+            class,
+            rows: Vec::new(),
+            fields: Vec::new(),
+        }
     }
 
-    /// Adds the row `name` with `text`, to give a unit or a mark.
+    /// Titles its details `title`, where the line says what the rows say too.
+    #[must_use]
+    pub fn titled(mut self, title: String) -> Self {
+        self.title = Some(title);
+        self
+    }
+
+    /// Says it is one of the items `kind` of its track.
+    #[must_use]
+    pub fn like(mut self, kind: String) -> Self {
+        self.like = Some(kind);
+        self
+    }
+
+    /// Adds the row `name` with `text`, to give a unit, a mark or its place in a card.
     pub fn row(&mut self, name: &'static str, text: String) -> &mut Row {
-        self.rows.push_mut(Row { name, text, unit: "", marked: false })
+        self.rows.push_mut(Row::new(name, text))
+    }
+
+    /// Adds the row `name` with `value` as a person reads it, a number with `decimals`.
+    pub fn number(&mut self, name: &'static str, value: &FieldValue, decimals: Decimals) -> &mut Row {
+        let (text, unit) = number::written(value, decimals);
+        let row = self.row(name, text);
+        row.unit = unit;
+        row
+    }
+
+    /// Adds the field `name` with `value`, and the row that writes it with `decimals`.
+    pub fn measured(&mut self, name: &'static str, value: FieldValue, decimals: Decimals) -> &mut Row {
+        self.fields.push(Field { name, value: value.clone(), decimals });
+        self.number(name, &value, decimals)
     }
 
     /// Adds the field `name` with `value`.
     pub fn field(&mut self, name: &'static str, value: FieldValue) {
-        self.fields.push(Field { name, value });
+        self.fields.push(Field { name, value, decimals: number::DECIMALS });
     }
 
     /// Adds the field `name`, a text.
@@ -295,5 +317,25 @@ mod tests {
         let texts: Vec<_> = told.fields().iter().map(|field| field.value.to_string()).collect();
         assert_eq!(texts, ["3 B", "Some(97)"]);
         assert!(told.rows().iter().all(|row| row.marked), "the one row tells the class");
+    }
+
+    #[test]
+    fn a_measured_field_is_a_row_with_the_decimals_it_states() {
+        let mut told = Description::new("one".to_owned(), String::new(), 0);
+        let level = FieldValue::Number { value: -12.041, unit: "dB" };
+        told.measured("level", level.clone(), Decimals::Places(1)).main();
+        let [row] = told.rows() else { panic!("one row: {told:?}") };
+        assert_eq!((row.name, row.text.as_str(), &*row.unit, row.place), ("level", "−12.0", "dB", Place::Main));
+        let [field] = told.fields() else { panic!("one field: {told:?}") };
+        assert_eq!((&field.value, field.decimals), (&level, Decimals::Places(1)), "the field keeps every digit");
+    }
+
+    #[test]
+    fn a_row_has_one_place_in_a_card() {
+        let mut told = Description::new("one".to_owned(), String::new(), 0);
+        assert_eq!(told.row("plain", String::new()).place, Place::Rest);
+        assert_eq!(told.row("size", String::new()).main().key().place, Place::Key(Tone::Plain));
+        assert_eq!(told.row("ended", String::new()).outcome(Tone::Error).place, Place::Key(Tone::Error));
+        assert_eq!(told.row("path", String::new()).in_title().place, Place::Title);
     }
 }
