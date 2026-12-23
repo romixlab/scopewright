@@ -11,6 +11,7 @@
 use eventfull_timeline::theme::Theme;
 use eventfull_timeline::widget::Timeline;
 use eventfull_timeline::window::bar::{BarAsk, BarParts};
+use ve_theme::Tip;
 
 /// The longest the readout's slot in the app's bar gets; the fields drop by rank to fit it.
 const READOUT_MAX_PX: f32 = 520.0;
@@ -111,7 +112,8 @@ impl AppBar {
     /// Draws the readout's fields into `ui`, the readout's slot.
     pub fn readout_ui(&self, ui: &mut egui::Ui) {
         let rect = ui.max_rect();
-        ui.interact(rect, ui.id().with("readout"), egui::Sense::hover()).on_hover_text(READOUT_HOVER);
+        let readout = ui.interact(rect, ui.id().with("readout"), egui::Sense::hover());
+        Tip::new("Readout").text(READOUT_HOVER).show(readout);
         self.parts.readout_ui(ui, &theme(ui.ctx()));
     }
 

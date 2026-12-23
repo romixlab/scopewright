@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use sw_dfu::{Cause, Failure, Firmware, FirmwareUpdater, Progress, Release, Run, Stage, Step, Target, version_text};
 use sw_panels::{DeviceCard, DevicePanel, DeviceView, Failed};
 use ve_device::{Number, PanelButton, Section, State, Steps, Value, row, sign};
-use ve_theme::UiExt as _;
+use ve_theme::{Tip, UiExt as _};
 use wire_weaver::call::CallError;
 use ww_si::Millis;
 
@@ -251,9 +251,11 @@ fn versions(ui: &mut Ui, seen: &Seen) {
     row(ui, "latest", |ui| {
         ui.add(Value::new("latest", "The project's latest release and its day.", latest).state(seen.device.clone()));
         if seen.is_latest() {
-            ui.muted_label("nothing to do").on_hover_text("The dongle runs the latest release.");
+            Tip::new("Nothing to do")
+                .text("The dongle runs the latest release.")
+                .show(ui.muted_label("nothing to do"));
         } else if let Some(release) = seen.newer().filter(|release| !release.notes.is_empty()) {
-            ui.muted_label("what is new").on_hover_text(release.notes.join("\n"));
+            Tip::new("What is new").text(release.notes.join("\n")).show(ui.muted_label("what is new"));
         }
     });
 }
@@ -280,7 +282,7 @@ fn steps(ui: &mut Ui, now: &Progress, seen: &Seen) {
     ui.horizontal(|ui| {
         ui.add(Steps::new("Update steps", about, &names, done).with_names().state(state));
         if let Some(written) = now.written_text() {
-            ui.muted_label(written).on_hover_text("How much of the image is in the flash.");
+            Tip::new("Written").text("How much of the image is in the flash.").show(ui.muted_label(written));
         }
     });
 }

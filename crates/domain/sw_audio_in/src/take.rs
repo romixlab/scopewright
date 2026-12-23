@@ -1,26 +1,9 @@
-//! A take in the panel's words: its size, its marks on the take strip, and what a toast says of a mark.
+//! A take in the panel's words: its marks on the take strip, and what a toast says of a mark.
 
 use crate::words;
 use eventfull_audio_in::{EventOwned, Gain, Rate, StopCauseOwned, TakeMarkOwned, TakeOwned, VolumeOwned};
 use exact_units::Count;
-use exact_units::units::{Byte, Frame};
-
-/// The decimal units a size is written in, from a thousand bytes up.
-const SIZE_UNITS: [&str; 4] = ["kB", "MB", "GB", "TB"];
-
-/// A size in decimal units with one decimal: `133.9 MB`, `1.2 kB`; whole bytes under a thousand.
-pub fn size(stored: Count<Byte, u64>) -> String {
-    if stored.get() < 1_000 {
-        return format!("{} B", stored.get());
-    }
-    let mut value = stored.get() as f64 / 1e3;
-    let mut unit = 0;
-    while value >= 999.95 && unit + 1 < SIZE_UNITS.len() {
-        value /= 1e3;
-        unit += 1;
-    }
-    format!("{value:.1} {}", SIZE_UNITS[unit])
-}
+use exact_units::units::Frame;
 
 /// Frames at `rate` as minutes and whole seconds, for the strip: `2:41`.
 pub fn minutes(frames: Count<Frame, u64>, rate: Rate) -> String {

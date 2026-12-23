@@ -11,7 +11,7 @@ use sw_api::sw_session_api::ChangeKind;
 use sw_panels::{Api, Changes, Failed};
 use ve_basics::calls::Feed;
 use ve_basics::calls::im_promise::{Failure, Spec};
-use ve_theme::{Tone, UiExt as _};
+use ve_theme::{Tip, Tone, UiExt as _};
 
 /// The commander of one bus of the device of one role.
 pub struct CommanderPanel {
@@ -136,7 +136,8 @@ impl CommanderPanel {
                 ve_theme::props::notice(ui, Tone::Crit, format!("{} {} cannot be reached: {why}", self.role, self.bus));
             }
             Some(Ok(Bus::Absent)) => {
-                ui.label("No device connected.").on_hover_text(format!("No device is connected as {}", self.role));
+                let about = format!("No device is connected as {}", self.role);
+                Tip::new("No device").text(about).show(ui.label("No device connected."));
             }
             Some(Ok(Bus::Up(_))) => return true,
         }

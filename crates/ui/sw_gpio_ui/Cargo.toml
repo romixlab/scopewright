@@ -17,6 +17,7 @@ sw_panels = { workspace = true }
 sw_tree = { workspace = true }
 # the parts every device panel is drawn with
 ve_device = { workspace = true }
+ve_theme = { workspace = true }
 # the types of a pin
 ww_gpio = { workspace = true, features = ["std"] }
 

@@ -6,7 +6,7 @@ use egui::{Button, Popup, Response, Ui, WidgetType};
 use sw_audio_in::place::{Label, Listed, Place};
 use sw_audio_in::{Act, Card, Phase};
 use ve_theme::props::TextField;
-use ve_theme::{ActionButton, UiExt as _};
+use ve_theme::{ActionButton, Tip, UiExt as _};
 
 /// Width of the label's field, in points.
 const LABEL_WIDTH: f32 = 104.0;
@@ -102,7 +102,7 @@ fn entry(ui: &mut Ui, place: &Place, listed: &Listed) -> Response {
     let button = Button::new(name.as_str()).shortcut_text(listed.role.clone().unwrap_or_default());
     let response = ui.add_enabled(why.is_none(), button);
     crate::look::name(&response, WidgetType::Button, &name);
-    response.on_hover_text(about).on_disabled_hover_text(why.unwrap_or_default())
+    Tip::new(name).text(about).off_because(why).show(response)
 }
 
 /// What the role's row says under the bind button.

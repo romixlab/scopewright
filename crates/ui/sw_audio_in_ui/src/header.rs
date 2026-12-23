@@ -6,7 +6,7 @@ use crate::place;
 use crate::view::{Asked, View};
 use egui::Ui;
 use sw_audio_in::{Card, Phase};
-use ve_theme::{Tokens, Tone, UiExt as _};
+use ve_theme::{Tip, Tokens, Tone, UiExt as _};
 
 /// Draws the header of `view`, showing `card` (the card or, while absent, the one it waits for) in `phase` with the notices
 /// `rows`; a label typed goes to `asked`.
@@ -23,8 +23,9 @@ pub(crate) fn header(ui: &mut Ui, view: &View, card: Option<&Card>, (phase, rows
         ui.badge(phase.word(), look::phase_tone(phase), look::phase_about(phase));
         if let Some(card) = card {
             let endpoint = &card.probe.endpoint;
-            ui.label(format!("{} · {}", endpoint.name, endpoint.device))
-                .on_hover_text("The input as the system names it, and the device it belongs to");
+            Tip::new("Input")
+                .text("The input as the system names it, and the device it belongs to")
+                .show(ui.label(format!("{} · {}", endpoint.name, endpoint.device)));
         }
         if !rows.is_empty() {
             let blocking = rows.iter().any(Row::blocks);
@@ -38,8 +39,9 @@ pub(crate) fn header(ui: &mut Ui, view: &View, card: Option<&Card>, (phase, rows
         }
         if let Some(card) = card {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.muted_label(card.probe.backend.as_str())
-                    .on_hover_text("How the input is opened: exclusively, nothing else shares it or converts its samples");
+                Tip::new("Backend")
+                    .text("How the input is opened: exclusively, nothing else shares it or converts its samples")
+                    .show(ui.muted_label(card.probe.backend.as_str()));
             });
         }
     });

@@ -9,6 +9,7 @@ use sw_api::sw_library_api::{I2cTransactionKindOwned, I2cTransactionOwned};
 use sw_i2c::Reply;
 use sw_i2c::text::parse_address;
 use sw_regmap_ui::{Reach, RegisterEditor, RegisterRequest};
+use ve_theme::Tip;
 use ww_api::prelude::MaxLen;
 use ww_si::Bytes;
 
@@ -43,11 +44,12 @@ impl Registers {
 
     /// The field of the chip's address; another address forgets what was read.
     pub(crate) fn bar(&mut self, ui: &mut Ui) {
-        ui.label("Chip at").on_hover_text("Which chip on this bus the registers belong to");
+        Tip::new("Chip at").text("Which chip on this bus the registers belong to").show(ui.label("Chip at"));
         let edit = TextEdit::singleline(&mut self.address).min_size(vec2(ADDR_WIDTH, 0.0)).desired_width(ADDR_WIDTH);
         let edit = ui.add(edit);
         table::name(&edit, WidgetType::TextEdit, "Address of the chip");
-        if edit.on_hover_text("The chip's I2C address in hex; a BQ76952 leaves the factory at 0x08").changed() {
+        let about = "The chip's I2C address in hex; a BQ76952 leaves the factory at 0x08";
+        if Tip::new("Address of the chip").text(about).show(edit).changed() {
             self.editor.forget();
         }
     }

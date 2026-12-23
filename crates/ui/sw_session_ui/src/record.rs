@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 use std::time::Duration;
 use sw_api::sw_api_types::{SessionTime, SourceRefOwned};
 use sw_api::sw_capture_api::CaptureState;
-use ve_theme::{ActionButton, Tone, UiExt as _};
+use ve_theme::{ActionButton, Tip, Tone, UiExt as _};
 use ww_si::Millis;
 use ww_si::prefix::Nano;
 
@@ -48,8 +48,9 @@ fn record(ui: &mut Ui, sources: Option<Vec<SourceRefOwned>>, busy: bool) -> Opti
     let what = format!("Record {count} {}", if count == 1 { "source" } else { "sources" });
     let help = format!("{what} onto a new tape, from now until Stop");
     let clicked = ui.add(ActionButton::new(RECORD, help).primary().disabled_because(why)).clicked();
-    ui.muted_label(format!("{count} picked"))
-        .on_hover_text("The sources ticked below that can be recorded now");
+    Tip::new("Picked")
+        .text("The sources ticked below that can be recorded now")
+        .show(ui.muted_label(format!("{count} picked")));
     clicked.then(|| (Command::Record(sources.unwrap_or_default()), what))
 }
 
@@ -63,8 +64,9 @@ fn stop(ui: &mut Ui, since: SessionTime, busy: bool, now: &Now) -> Option<(Comma
         Tone::Crit,
         "A tape records the sources marked rec below; tick or untick one to start or stop it",
     );
-    ui.monospace(length(since, now()))
-        .on_hover_text("How long the recording runs, in minutes and seconds of session time");
+    Tip::new("Recorded for")
+        .text("How long the recording runs, in minutes and seconds of session time")
+        .show(ui.monospace(length(since, now())));
     ui.ctx().request_repaint_after(TICK.into());
     clicked.then(|| (Command::Stop(None), "Stop the recording".to_owned()))
 }

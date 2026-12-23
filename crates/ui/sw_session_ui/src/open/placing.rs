@@ -9,7 +9,7 @@ use sw_api::sw_api_types::ww_si::Nanos;
 use sw_api::sw_api_types::{RunId, SessionTime};
 use sw_api::sw_session_api::MOVE_RUNS_MAX;
 use sw_panels::clock::{date_text, parse_at};
-use ve_theme::Tokens;
+use ve_theme::{Tip, Tokens};
 
 /// The heading of the question of the session's undated runs.
 pub const UNDATED: &str = "Undated runs";
@@ -180,8 +180,9 @@ impl Anchor {
     pub(super) fn ui(&mut self, ui: &mut Ui, named: &str) {
         let space = Tokens::of_ui(ui).space;
         let count = self.runs.len();
-        ui.strong(UNDATED)
-            .on_hover_text("Runs that carry no date: files without one, or runs placed by hand");
+        Tip::new(UNDATED)
+            .text("Runs that carry no date: files without one, or runs placed by hand")
+            .show(ui.strong(UNDATED));
         ui.label(format!(
             "{named} is dated, and the session's {count} runs are not. Anchor them to a date as one group, or keep them where \
              they are."
@@ -190,29 +191,27 @@ impl Anchor {
         ui.horizontal(|ui| {
             let refused = self.refused();
             let radio = ui.add_enabled(refused.is_none(), RadioButton::new(self.choice == Some(Choice::Anchor), ANCHOR_THEM));
-            let radio = match refused {
-                Some(why) => radio.on_disabled_hover_text(why),
-                None => {
-                    radio.on_hover_text("The earliest undated run starts at the date beside, in UTC; the others keep their distance to it")
-                }
-            };
+            let radio = Tip::new(ANCHOR_THEM)
+                .text("The earliest undated run starts at the date beside, in UTC; the others keep their distance to it")
+                .off_because(refused)
+                .show(radio);
             if radio.clicked() {
                 self.choice = Some(Choice::Anchor);
             }
             let field = TextEdit::singleline(&mut self.typed).hint_text("YYYY-MM-DD hh:mm:ss").desired_width(DATE_WIDTH);
-            let response = ui
-                .add(field)
-                .on_hover_text("The date and time in UTC the earliest undated run starts at. Typing here picks Anchor them at");
+            let response = Tip::new(ANCHOR_FIELD)
+                .text("The date and time in UTC the earliest undated run starts at. Typing here picks Anchor them at")
+                .show(ui.add(field));
             response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, ANCHOR_FIELD));
             if response.changed() {
                 self.choice = Some(Choice::Anchor);
             }
         });
         let apart = ui.radio(self.choice == Some(Choice::Apart), KEEP_APART);
-        if apart
-            .on_hover_text("The undated runs stay where they are; the dated file goes where its date says")
-            .clicked()
-        {
+        let apart = Tip::new(KEEP_APART)
+            .text("The undated runs stay where they are; the dated file goes where its date says")
+            .show(apart);
+        if apart.clicked() {
             self.choice = Some(Choice::Apart);
         }
     }

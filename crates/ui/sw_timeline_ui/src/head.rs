@@ -5,6 +5,7 @@ use egui::{ScrollArea, Ui, WidgetInfo, WidgetType};
 use eventfull_timeline::widget::LaneActionChosen;
 use sw_capture::eventfull_store::LaneTrack;
 use sw_jobs::heads::{ChannelSwitch, Head};
+use ve_theme::Tip;
 
 /// The tallest the switch's list of channels grows before it scrolls, in points.
 const LIST_MAX_PX: f32 = 240.0;
@@ -47,9 +48,9 @@ fn channel_switch(switch: &ChannelSwitch, ui: &mut Ui) -> Option<String> {
         ui.spacing_mut().button_padding = kept;
         ScrollArea::vertical().max_height(LIST_MAX_PX).show(ui, |ui| {
             for (channel, id) in &switch.offered {
-                let chosen = ui
-                    .radio(*channel == switch.now, format!("Channel {}", channel.saturating_add(1)))
-                    .on_hover_text("Computes the spectrogram again from this channel of the track.");
+                let name = format!("Channel {}", channel.saturating_add(1));
+                let chosen = ui.radio(*channel == switch.now, name.as_str());
+                let chosen = Tip::new(name).text("Computes the spectrogram again from this channel of the track.").show(chosen);
                 if chosen.clicked() {
                     picked = (*channel != switch.now).then(|| id.clone());
                     ui.close();
@@ -57,9 +58,9 @@ fn channel_switch(switch: &ChannelSwitch, ui: &mut Ui) -> Option<String> {
             }
         });
     });
-    let response = button
-        .response
-        .on_hover_text("The channel of the track this spectrogram shows. Click to pick another.");
+    let response = Tip::new("Spectrogram channel")
+        .text("The channel of the track this spectrogram shows. Click to pick another.")
+        .show(button.response);
     response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, "Spectrogram channel"));
     picked
 }

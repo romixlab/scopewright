@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 use sw_api::sw_api_types::{ROLE_MAX, RoleOwned};
 use sw_api::sw_devices_api::{DeviceInfoOwned, DeviceRoute, DeviceState, LABEL_MAX};
 use ve_theme::props::{Checkbox, Group, TextField};
-use ve_theme::{ActionButton, EmptyState, Tokens, Tone, UiExt as _};
+use ve_theme::{ActionButton, EmptyState, Tip, Tokens, Tone, UiExt as _};
 use ww_api::prelude::MaxLen;
 
 /// Why a command that goes by role is off for a device without one.
@@ -124,42 +124,40 @@ fn standing(ui: &mut Ui, device: &DeviceInfoOwned) {
         ),
     };
     ui.badge(text, tone, help);
-    match device.route {
-        Some(DeviceRoute::Direct) => {
-            ui.muted_label("direct")
-                .on_hover_text("How it is reached: the program that opened it holds it itself");
-        }
-        Some(DeviceRoute::Hub) => {
-            ui.muted_label("through the hub")
-                .on_hover_text("How it is reached: the hub holds it, and several programs may use it at once");
-        }
-        Some(DeviceRoute::Unknown(_)) => {
-            ui.muted_label("route unknown")
-                .on_hover_text("The session is newer than this panel and told a route it does not know");
-        }
-        None => {}
+    let route = device.route.as_ref().map(|route| match route {
+        DeviceRoute::Direct => ("direct", "How it is reached: the program that opened it holds it itself"),
+        DeviceRoute::Hub => ("through the hub", "How it is reached: the hub holds it, and several programs may use it at once"),
+        DeviceRoute::Unknown(_) => ("route unknown", "The session is newer than this panel and told a route it does not know"),
+    });
+    if let Some((said, about)) = route {
+        Tip::new("Route").text(about).show(ui.muted_label(said));
     }
     if let Some(holder) = &device.holder {
-        ui.muted_label(format!("held by {}", holder.as_str()))
-            .on_hover_text("The program that has this device now");
+        let held = ui.muted_label(format!("held by {}", holder.as_str()));
+        Tip::new("Held by").text("The program that has this device now").show(held);
     }
 }
 
 /// What the device is: product, serial number, firmware, API, and where it is plugged in.
 fn identity(ui: &mut Ui, device: &DeviceInfoOwned) {
-    ui.strong(device.product.as_str()).on_hover_text("The product, as the device names itself");
-    ui.label(RichText::new(device.serial.as_str()).monospace()).on_hover_text("The serial number");
-    match &device.firmware {
-        Some(firmware) => ui.label(firmware.as_str()).on_hover_text("The firmware it runs: name, version and commit"),
-        None => ui
-            .muted_label("firmware not read")
-            .on_hover_text("The device tells its firmware once this app connects to it"),
+    Tip::new("Product")
+        .text("The product, as the device names itself")
+        .show(ui.strong(device.product.as_str()));
+    Tip::new("Serial number")
+        .text("It tells this device from others of its kind")
+        .show(ui.label(RichText::new(device.serial.as_str()).monospace()));
+    let (firmware, about) = match &device.firmware {
+        Some(firmware) => (ui.label(firmware.as_str()), "The firmware it runs: name, version and commit"),
+        None => (ui.muted_label("firmware not read"), "The device tells its firmware once this app connects to it"),
     };
+    Tip::new("Firmware").text(about).show(firmware);
     if !device.api.as_str().is_empty() {
-        ui.muted_label(device.api.as_str()).on_hover_text("The WireWeaver API it speaks, with its version");
+        Tip::new("API")
+            .text("The WireWeaver API it speaks, with its version")
+            .show(ui.muted_label(device.api.as_str()));
     }
     if !device.location.as_str().is_empty() {
-        ui.muted_label(device.location.as_str()).on_hover_text("Where it is plugged in");
+        Tip::new("Place").text("Where it is plugged in").show(ui.muted_label(device.location.as_str()));
     }
 }
 
@@ -206,7 +204,7 @@ fn commands(ui: &mut Ui, device: &DeviceInfoOwned, shown: &Shown, working: bool,
     moving(ui, device, why_not, asks);
     keep_role(ui, device, shown, why_not, asks);
     if working {
-        ui.muted_label("working…").on_hover_text(WORKING);
+        Tip::new("Working").text(WORKING).show(ui.muted_label("working…"));
     }
 }
 

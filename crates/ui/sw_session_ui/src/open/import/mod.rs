@@ -17,7 +17,7 @@ use egui::{RadioButton, TextEdit, Ui};
 use std::path::PathBuf;
 use sw_api::sw_api_types::SessionTime;
 use sw_api::sw_session_api::{FileTime, FileTimeSource, OntoStart, OntoTrackOwned, SampleType, SessionError, Widening};
-use ve_theme::{ActionButton, Dialog, DialogOutcome, Tokens};
+use ve_theme::{ActionButton, Dialog, DialogOutcome, Tip, Tokens};
 
 /// The heading of the choice of the track.
 pub const ONTO: &str = "Onto";
@@ -191,7 +191,7 @@ impl Question {
         ui.add_space(space.m);
         self.tracks_ui(ui, named);
         ui.add_space(space.m);
-        ui.strong(START).on_hover_text("Where on its track the file starts");
+        Tip::new(START).text("Where on its track the file starts").show(ui.strong(START));
         let new = self.target == 0;
         let dates = self.dates();
         for start in Start::ALL {
@@ -199,10 +199,7 @@ impl Question {
             let why = self.why_not(start);
             ui.horizontal(|ui| {
                 let radio = ui.add_enabled(why.is_none(), RadioButton::new(self.start == Some(start), label));
-                let radio = match why {
-                    Some(why) => radio.on_disabled_hover_text(why),
-                    None => radio.on_hover_text(hover),
-                };
+                let radio = Tip::new(label).text(hover).off_because(why).show(radio);
                 if radio.clicked() {
                     self.start = Some(start);
                 }
@@ -218,15 +215,16 @@ impl Question {
         if self.files.len() > 1 || self.each {
             ui.add_space(space.m);
             let hover = "On: each file is asked about on its own, the first first. Off: one answer places all of them";
-            ui.checkbox(&mut self.each, EACH_FILE).on_hover_text(hover);
+            Tip::new(EACH_FILE).text(hover).show(ui.checkbox(&mut self.each, EACH_FILE));
         }
     }
 
     /// The choice of the track: a new one, or a track of the session, with how the chosen one widens.
     fn tracks_ui(&mut self, ui: &mut Ui, named: &str) {
-        ui.strong(ONTO)
-            .on_hover_text(format!("The track {named} goes onto: a sound track of the session, or a new track of its own"));
-        let new = ui.radio(self.target == 0, NEW_TRACK).on_hover_text(format!("{named} goes on a track of its own"));
+        let about = format!("The track {named} goes onto: a sound track of the session, or a new track of its own");
+        Tip::new(ONTO).text(about).show(ui.strong(ONTO));
+        let new = ui.radio(self.target == 0, NEW_TRACK);
+        let new = Tip::new(NEW_TRACK).text(format!("{named} goes on a track of its own")).show(new);
         if new.clicked() {
             self.choose_target(0);
         }
@@ -234,11 +232,12 @@ impl Question {
             let (Some(track), why) = (self.tracks.get(at), self.refused(at)) else {
                 continue;
             };
-            let radio = ui.add_enabled(why.is_none(), RadioButton::new(self.target == at + 1, track.name.as_str()));
-            let radio = match why {
-                Some(why) => radio.on_disabled_hover_text(format!("{} refuses {named}: {why}", track.name.as_str())),
-                None => radio.on_hover_text(format!("{named} goes onto {}", track.name.as_str())),
-            };
+            let onto = track.name.as_str();
+            let radio = ui.add_enabled(why.is_none(), RadioButton::new(self.target == at + 1, onto));
+            let radio = Tip::new(onto)
+                .text(format!("{named} goes onto {onto}"))
+                .off_because(why.map(|why| format!("{onto} refuses {named}: {why}")))
+                .show(radio);
             if radio.clicked() {
                 self.choose_target(at + 1);
             }
@@ -258,11 +257,10 @@ impl Question {
             let line = if several { format!("{}: {line}", super::name(file)) } else { line };
             ui.horizontal(|ui| {
                 ui.add_space(space.l);
-                ui.label(line).on_hover_text(
-                    "Every run on a track stores a sample the same way, and no sample may lose a bit: the track goes to \
+                let about = "Every run on a track stores a sample the same way, and no sample may lose a bit: the track goes to \
                      the narrowest type that holds the file and its runs, and its earlier runs are written anew that \
-                     way before the file is read. The size is what the copies add to the project",
-                );
+                     way before the file is read. The size is what the copies add to the project";
+                Tip::new("Sample type").text(about).show(ui.label(line));
             });
         }
     }
@@ -275,11 +273,10 @@ impl Question {
             "hh:mm:ss.mmm"
         };
         let field = TextEdit::singleline(&mut self.typed).hint_text(hint).desired_width(DATE_WIDTH);
-        let response = ui.add(field).on_hover_text(
-            "The time the file starts at: a date and time in UTC, as 2026-12-17 13:25:00, or a session time as the \
+        let about = "The time the file starts at: a date and time in UTC, as 2026-12-17 13:25:00, or a session time as the \
              ruler reads it, hours, minutes, seconds and thousandths, a minus before the session's start. Typing here \
-             picks At time",
-        );
+             picks At time";
+        let response = Tip::new(TIME_FIELD).text(about).show(ui.add(field));
         response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, TIME_FIELD));
         if response.changed() {
             self.start = Some(Start::At);

@@ -3,18 +3,28 @@
 
 use super::{FftSize, Look, Window};
 use egui_plot::{GridInput, GridMark, HoverPosition, Legend, Line, Plot, PlotPoints};
+use exact_units::Prefix;
+use exact_units::Unit as _;
+use exact_units::format::{Decimals, Field, Held, SignPlace};
+use exact_units::units::{Hertz, Ratio};
 use sw_sound::Spectrum;
-use ve_theme::Tokens;
 use ve_theme::segments::{self, Segment, Segments};
+use ve_theme::{Tip, Tokens};
 
 /// The lowest level drawn, in dB at full scale: a bin of no power, digital silence, sits on it.
 const FLOOR_DB: f64 = -160.0;
 /// The names of the first channels of a stereo sound.
 const STEREO: [&str; 2] = ["Left", "Right"];
-/// Decimal digits of a level in the readout.
-const LEVEL_DECIMALS: usize = 1;
-/// Most decimals of a label of the frequency axis.
-const AXIS_DECIMALS: usize = 6;
+/// A frequency in the readout: to a tenth of a hertz, three decimals at most, in the one prefix of the axis.
+const FREQUENCY: Field = Field::live(Decimals::DownTo { step: -1, most: 3 }).sign(SignPlace::WhenNegative);
+/// A level in the readout, in dBFS: tenths.
+const LEVEL: Field = Field::live(Decimals::Places(1)).prefix(Prefix::Unit);
+/// A label of an axis: as many decimals as its grid needs.
+const AXIS: Field = Field::still(Decimals::Places(12));
+/// Most decimals of a sample rate in the heading.
+const RATE_DECIMALS: usize = 6;
+/// What a mark of an axis is rounded to, as a share of its unit: finer than any grid, coarser than a float's noise.
+const PER_UNIT: f64 = 1e6;
 /// Most pixel columns the line is reduced to: past any screen's width.
 const COLUMNS_MAX: f32 = 16_384.0;
 /// The multiples of a decade a log axis labels.
@@ -54,14 +64,15 @@ pub(super) fn toolbar(ui: &mut egui::Ui, look: &mut Look, computing: bool) {
         if let Some(button) = out.segment(&Tool::Window) {
             egui::Popup::menu(button).show(|ui| {
                 for window in Window::ALL {
-                    ui.selectable_value(&mut look.window, window, window.name()).on_hover_text(window.hover());
+                    let option = ui.selectable_value(&mut look.window, window, window.name());
+                    Tip::new(window.name()).text(window.hover()).show(option);
                 }
             });
         }
         if computing {
             ui.add_space(tokens.space.s);
-            ui.add(egui::Spinner::new().size(TOOLBAR_PX - tokens.space.s))
-                .on_hover_text("Computing the spectrum");
+            let spinner = ui.add(egui::Spinner::new().size(TOOLBAR_PX - tokens.space.s));
+            Tip::new("Computing").text("Computing the spectrum").show(spinner);
         }
     });
 }
@@ -94,11 +105,14 @@ fn tools(look: Look) -> Segments<Tool> {
 fn fft_menu(ui: &mut egui::Ui, picked: &mut FftSize) {
     for size in FftSize::all() {
         let points = size.points().get();
-        ui.selectable_value(picked, size, format!("{points} points")).on_hover_text(format!(
+        let about = format!(
             "Frames of {points} samples: {} frequency bins, finer in frequency as it grows. A span shorter than a \
              frame takes the largest power of two it holds.",
             points / 2 + 1
-        ));
+        );
+        let name = format!("{points} points");
+        let option = ui.selectable_value(picked, size, name.as_str());
+        Tip::new(name).text(about).show(option);
     }
 }
 
@@ -117,11 +131,12 @@ pub(super) fn spectrum_plot(ui: &mut egui::Ui, (spectrum, sound): (&Spectrum, bo
     let names: Vec<String> = (0..count).map(|c| channel_name(c, (count, sound))).collect();
     let half = spectrum.hertz() / 2.0;
     let low = if spectrum.complex && !log { -half } else { spectrum.bin_width() };
+    let ends = [if spectrum.complex { -half } else { 0.0 }, half];
     let mut plot = Plot::new(("spectrum.plot", log))
         .y_axis_label("Level (dBFS)")
-        .x_axis_formatter(move |mark, _| axis_frequency(mark.value, log))
-        .y_axis_formatter(|mark, _| format!("{}", mark.value))
-        .label_formatter(move |position| Some(readout(position, log)))
+        .x_axis_formatter(move |mark, _| axis_frequency(mark.value, (log, ends)))
+        .y_axis_formatter(|mark, _| axis_level(mark.value))
+        .label_formatter(move |position| Some(readout(position, (log, ends))))
         .allow_boxed_zoom(true)
         .allow_double_click_reset(true)
         .include_y(0.0)
@@ -239,49 +254,54 @@ fn hertz_of(x: f64, log: bool) -> f64 {
     if log { 10f64.powf(x) } else { x }
 }
 
-/// A frequency in words: hertz below 1 kHz, kilohertz above.
-fn frequency_words(hz: f64) -> String {
-    if hz.abs() < 1000.0 {
-        format!("{hz:.1} Hz")
-    } else {
-        format!("{:.3} kHz", hz / 1000.0)
-    }
-}
-
 /// The hover readout at `position`: the frequency and the level of the bin nearest the pointer, with its channel's
-/// name, else those under the pointer.
-fn readout(position: &HoverPosition<'_>, log: bool) -> String {
-    match position {
-        HoverPosition::NearDataPoint { plot_name, position, .. } => {
-            let at = format!("{}, {:.*} dBFS", frequency_words(hertz_of(position.x, log)), LEVEL_DECIMALS, position.y);
-            if plot_name.is_empty() { at } else { format!("{plot_name}\n{at}") }
-        }
-        HoverPosition::Elsewhere { position } => {
-            format!("{}, {:.*} dBFS", frequency_words(hertz_of(position.x, log)), LEVEL_DECIMALS, position.y)
-        }
-    }
+/// name, else those under the pointer. On the axis from `ends[0]` to `ends[1]` hertz every readout is as wide.
+fn readout(position: &HoverPosition<'_>, (log, ends): (bool, [f64; 2])) -> String {
+    let (name, at) = match position {
+        HoverPosition::NearDataPoint { plot_name, position, .. } => (*plot_name, position),
+        HoverPosition::Elsewhere { position } => ("", position),
+    };
+    let mut held = Held::new();
+    FREQUENCY.range(&mut held, ends[0], ends[1], &Hertz::EXPR);
+    let frequency = FREQUENCY.show(&mut held, Some(hertz_of(at.x, log)), &Hertz::EXPR).to_string();
+    let mut held = Held::new();
+    LEVEL.range(&mut held, FLOOR_DB, 0.0, &Ratio::EXPR);
+    let level = LEVEL.show(&mut held, Some(at.y), &Ratio::EXPR).number().to_string();
+    let text = format!("{frequency}  {level} dBFS");
+    if name.is_empty() { text } else { format!("{name}\n{text}") }
 }
 
-/// A label of the frequency axis at `x`: on a log axis only the 1, 2 and 5 of each decade are named.
-fn axis_frequency(x: f64, log: bool) -> String {
+/// A label of the frequency axis at `x`: a linear axis from `ends[0]` to `ends[1]` hertz has one prefix; on a log one
+/// each decade has its own, and only its 1, 2 and 5 are named.
+fn axis_frequency(x: f64, (log, ends): (bool, [f64; 2])) -> String {
     let hz = hertz_of(x, log);
+    let mut held = Held::new();
     if log {
         let decade = 10f64.powf(x.floor());
         let named = LOG_LABELS.iter().any(|m| ((hz / decade) - m).abs() < 1e-6);
         if !named {
             return String::new();
         }
-    }
-    if hz.abs() < 1000.0 {
-        format!("{} Hz", trimmed(hz))
     } else {
-        format!("{} kHz", trimmed(hz / 1000.0))
+        AXIS.range(&mut held, ends[0], ends[1], &Hertz::EXPR);
     }
+    AXIS.show(&mut held, Some(without_noise(hz)), &Hertz::EXPR).to_string()
 }
 
-/// `value` with [AXIS_DECIMALS] decimals at most and no trailing zeros: a grid's step, free of the float's noise.
+/// A label of the level axis at `db`.
+fn axis_level(db: f64) -> String {
+    let field = AXIS.prefix(Prefix::Unit);
+    field.show(&mut Held::new(), Some(without_noise(db)), &Ratio::EXPR).number().to_string()
+}
+
+/// `mark`, a multiple of a grid's step, free of the float's noise.
+fn without_noise(mark: f64) -> f64 {
+    (mark * PER_UNIT).round() / PER_UNIT
+}
+
+/// `value` with [RATE_DECIMALS] decimals at most and no trailing zeros.
 pub(super) fn trimmed(value: f64) -> String {
-    let text = format!("{value:.AXIS_DECIMALS$}");
+    let text = format!("{value:.RATE_DECIMALS$}");
     text.trim_end_matches('0').trim_end_matches('.').to_owned()
 }
 
@@ -310,11 +330,39 @@ mod tests {
     use sw_api_types::ww_si::exact_units::Ratio64;
     use sw_capture::{Tick, TickSpan};
 
+    /// The ends of the axis of a sound at 48 kHz, in hertz.
+    const SOUND: [f64; 2] = [0.0, 24_000.0];
+
     #[test]
     fn a_log_axis_names_the_one_two_and_five_of_each_decade() {
-        assert_eq!(axis_frequency(2.0, true), "100 Hz");
-        assert_eq!(axis_frequency(3.0 + 2f64.log10(), true), "2 kHz");
-        assert_eq!(axis_frequency(3.0 + 3f64.log10(), true), "");
+        let label = |x: f64| axis_frequency(x, (true, SOUND));
+        assert_eq!(label(2.0), "100 Hz");
+        assert_eq!(label(3.0 + 2f64.log10()), "2 kHz");
+        assert_eq!(label(3.0 + 3f64.log10()), "");
+    }
+
+    #[test]
+    fn a_linear_axis_has_one_prefix_and_no_float_noise() {
+        let label = |hz: f64| axis_frequency(hz, (false, SOUND));
+        assert_eq!(label(500.0), "0.5 kHz");
+        assert_eq!(label(3.0 * 1_000.1), "3.0003 kHz");
+        assert_eq!(axis_frequency(-5_000.0, (false, [-24_000.0, 24_000.0])), "\u{2212}5 kHz");
+        assert_eq!(axis_level(-20.0), "\u{2212}20");
+        assert_eq!(axis_level(-0.1 - 0.2), "\u{2212}0.3");
+    }
+
+    #[test]
+    fn a_readout_keeps_its_width_and_its_prefix_over_the_whole_axis() {
+        let at = |hz: f64, db: f64| {
+            let position = egui_plot::PlotPoint::new(hz, db);
+            readout(&HoverPosition::Elsewhere { position }, (false, SOUND))
+        };
+        assert_eq!(at(991.0, -31.4), "\u{2007}0.991 kHz  \u{2007}\u{2212}31.4 dBFS");
+        let wide = at(12_345.6, -120.0);
+        assert_eq!(wide, "12.346 kHz  \u{2212}120.0 dBFS");
+        for (hz, db) in [(0.0, 0.0), (999.9, -9.9), (1_000.1, -10.1), (23_999.0, -159.9)] {
+            assert_eq!(at(hz, db).chars().count(), wide.chars().count(), "{hz} Hz at {db} dBFS");
+        }
     }
 
     #[test]

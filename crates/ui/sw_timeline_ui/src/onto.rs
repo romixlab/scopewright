@@ -315,7 +315,7 @@ mod hover {
                 egui::pos2(x, shown.body.top() + tokens.space.xs)
             };
             painter.galley(place, galley, c.text);
-            body.on_hover_text(tooltip(Zone::At, named, (time, &at_text)));
+            ve_theme::Tip::new(Zone::At.label()).text(tooltip(Zone::At, named, (time, &at_text))).show(body);
         }
         for (zone, rect) in shown.ends {
             let hovered = under == Some(zone);
@@ -334,7 +334,7 @@ mod hover {
                 info.current_text_value.clone_from(&detail);
                 info
             });
-            response.on_hover_text(tooltip(zone, named, (time, &at_text)));
+            ve_theme::Tip::new(zone.label()).text(tooltip(zone, named, (time, &at_text))).show(response);
         }
     }
 

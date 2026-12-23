@@ -14,7 +14,7 @@ use sw_panels::{Api, Changes, Failed};
 use ve_basics::calls::Feed;
 use ve_basics::calls::im_promise::{Promise, Spec};
 use ve_theme::icons::ph;
-use ve_theme::{ActionButton, Tokens, Tone, UiExt as _};
+use ve_theme::{ActionButton, Tip, Tokens, Tone, UiExt as _};
 use ww_api::prelude::MaxLen;
 
 use crate::widget::AUDIO_INPUT;
@@ -171,12 +171,12 @@ impl TakeToasts {
             let (older, newest) = self.toasts.split_at(older);
             if !older.is_empty() {
                 let count = format!("{} older", older.len());
-                let (header, _) = ve_basics::fold_rest(ui, "audio-input-older-toasts", count, |ui| {
+                let (header, _) = ve_basics::fold_rest(ui, "audio-input-older-toasts", count.as_str(), |ui| {
                     for toast in older {
                         draw(ui, &t, toast, &mut asked, &mut closed);
                     }
                 });
-                header.on_hover_text("What happened in the takes before: click to show or hide it");
+                Tip::new(count).text("What happened in the takes before: click to show or hide it").show(header);
             }
             for toast in newest {
                 draw(ui, &t, toast, &mut asked, &mut closed);
@@ -221,8 +221,10 @@ fn draw(ui: &mut Ui, t: &Tokens, toast: &Toast, asked: &mut Option<String>, clos
         });
         ui.horizontal(|ui| {
             ui.muted_label(toast.told.place.as_str());
-            let link = ui.link(format!("Show in {}", toast.role));
-            if link.on_hover_text("Shows the panel of this input, with the take and its marks").clicked() {
+            let name = format!("Show in {}", toast.role);
+            let link = ui.link(name.as_str());
+            let tip = Tip::new(name).text("Shows the panel of this input, with the take and its marks");
+            if tip.show(link).clicked() {
                 *asked = Some(toast.role.clone());
                 *closed = Some(toast.number);
             }

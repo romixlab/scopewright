@@ -9,6 +9,7 @@
 
 #[cfg(unix)]
 use std::sync::{Arc, Mutex};
+use ve_theme::Tip;
 use ve_theme::settings::SettingsUi;
 
 /// The Settings window's page: its key, title and what it is about.
@@ -81,8 +82,8 @@ impl Puck {
     /// The page's body: the link to spacenavd, then the shared panel with the puck's motion live.
     fn ui(&mut self, ui: &mut egui::Ui) {
         let status = self.mouse.status();
-        ui.label(format!("spacenavd: {}", status.line()))
-            .on_hover_text(format!("The socket {}; the client tries again every 2 s", self.mouse.socket().display()));
+        let about = format!("The socket {}; the client tries again every 2 s", self.mouse.socket().display());
+        Tip::new("spacenavd").text(about).show(ui.label(format!("spacenavd: {}", status.line())));
         let axes = self.mouse.axes();
         self.panel.ui(ui, Some(&axes));
     }

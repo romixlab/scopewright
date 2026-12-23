@@ -6,7 +6,7 @@ use crate::view::{Asked, View};
 use egui::{RichText, Ui};
 use eventfull_audio_in::Presence;
 use sw_audio_in::{Card, words};
-use ve_theme::{Tone, UiExt as _};
+use ve_theme::{Tip, Tone, UiExt as _};
 
 /// The input fold of `card`; one line while `live` (recording or just stopped).
 pub(crate) fn fold(ui: &mut Ui, view: &View, card: &Card, live: bool, asked: &mut Option<Asked>) {
@@ -46,8 +46,9 @@ pub(crate) fn fold(ui: &mut Ui, view: &View, card: &Card, live: bool, asked: &mu
                     ui.muted_label(device.serial.as_ref().map_or_else(|| "no serial".to_owned(), |serial| format!("serial {serial}")));
                     if let Some(path) = &device.path {
                         ui.muted_label("port");
-                        ui.label(mono(path.to_string()))
-                            .on_hover_text("The port's location path: another port is a new identity");
+                        Tip::new("Port")
+                            .text("The port's location path: another port is a new identity")
+                            .show(ui.label(mono(path.to_string())));
                     }
                 }
                 None => {
@@ -66,14 +67,24 @@ pub(crate) fn fold(ui: &mut Ui, view: &View, card: &Card, live: bool, asked: &mu
             row(ui, "Role", |ui| {
                 ui.label(format!("{} keeps {} of", view.role, endpoint.name));
                 let identity = usb.as_deref().map_or_else(|| endpoint.device.clone(), words::usb_tail);
-                ui.label(mono(identity)).on_hover_text(usb.clone().unwrap_or_default());
+                usb_identity(ui, identity, usb.as_deref());
             });
             moves(ui, view, asked);
             row(ui, "Id", |ui| {
-                ui.label(mono(endpoint.id.as_str()).small()).on_hover_text("The system's id of the endpoint")
+                Tip::new("Endpoint id")
+                    .text("The system's id of the endpoint")
+                    .show(ui.label(mono(endpoint.id.as_str()).small()))
             });
         },
     );
+}
+
+/// The short `identity` of a USB device, all of it, `usb`, in its card.
+fn usb_identity(ui: &mut Ui, identity: String, usb: Option<&str>) {
+    let shown = ui.label(mono(identity));
+    if let Some(usb) = usb {
+        Tip::new("USB identity").text(usb).show(shown);
+    }
 }
 
 /// What a role whose device is gone waits for: the endpoint as last seen, that it is not here, and that the role
@@ -84,7 +95,7 @@ fn waits(ui: &mut Ui, view: &View, card: &Card, asked: &mut Option<Asked>) {
     row(ui, "Waits for", |ui| {
         ui.label(format!("{} of {} ·", endpoint.name, endpoint.device));
         let identity = usb.as_deref().map_or_else(|| endpoint.id.clone(), words::usb_tail);
-        ui.label(mono(identity)).on_hover_text(usb.clone().unwrap_or_default());
+        usb_identity(ui, identity, usb.as_deref());
     });
     row(ui, "Now", |ui| {
         look::toned(ui, Tone::Crit, RichText::new("not on this computer"));

@@ -13,8 +13,8 @@ publish = false
 egui = { workspace = true }
 # the card's API types: probe, state, notices, settings and readings
 eventfull_audio_in = { workspace = true }
-# periods and spans in their units
-exact_units = { workspace = true }
+# periods and spans in their units; the size of a take in bytes, the fitted rate in hertz, frames
+exact_units = { workspace = true, features = ["counting", "information", "time"] }
 # the panel as a widget of the app's tiles: its kind for layouts, its saved form
 inventory = { workspace = true }
 serde = { workspace = true }
@@ -28,6 +28,8 @@ sw_panels = { workspace = true }
 sw_api = { workspace = true, features = ["local"] }
 # a panel's requests, run from its frames
 ve_basics = { workspace = true }
+# live numbers in columns that do not move
+ve_dash = { workspace = true }
 ve_theme = { workspace = true, features = ["phosphor"] }
 # bounded strings of the API's arguments
 ww_api = { workspace = true, features = ["std"] }

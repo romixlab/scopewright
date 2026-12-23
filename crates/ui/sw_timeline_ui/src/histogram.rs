@@ -18,7 +18,7 @@ use sw_capture::Captures;
 use sw_capture::eventfull_store::StoreError;
 use sw_commands::Commands;
 use sw_panels::WidgetKind;
-use ve_theme::Tone;
+use ve_theme::{Tip, Tone};
 use ve_widget::context::Context;
 use ve_widget::ve_frame::Status;
 use ve_widget::{FrameSpec, Owner, Widget};
@@ -173,7 +173,7 @@ impl Shown {
     fn controls(&mut self, ui: &mut egui::Ui, log_log: &mut bool) {
         let mut chosen = self.values.quantity().clone();
         ui.horizontal(|ui| {
-            egui::ComboBox::from_label("of the events")
+            let counted = egui::ComboBox::from_label("of the events")
                 .selected_text(chosen.name().to_owned())
                 .show_ui(ui, |ui| {
                     for quantity in &self.choices {
@@ -182,14 +182,18 @@ impl Shown {
                             Quantity::Duration => "Each event's end minus its start, in seconds",
                             Quantity::Gap => "The seconds from one event's start to the next one's",
                         };
-                        ui.selectable_value(&mut chosen, quantity.clone(), quantity.name()).on_hover_text(hover);
+                        let option = ui.selectable_value(&mut chosen, quantity.clone(), quantity.name());
+                        Tip::new(quantity.name()).text(hover).show(option);
                     }
                 })
-                .response
-                .on_hover_text("What the histogram counts: a number of the events, their durations or the gaps between them");
+                .response;
+            Tip::new("Counted")
+                .text("What the histogram counts: a number of the events, their durations or the gaps between them")
+                .show(counted);
             let mut wanted = *log_log;
-            ui.checkbox(&mut wanted, "Log-log")
-                .on_hover_text("Log bins and log heights, as size distributions of crackling noise are shown; the toolbar sets each axis");
+            Tip::new("Log-log")
+                .text("Log bins and log heights, as size distributions of crackling noise are shown; the toolbar sets each axis")
+                .show(ui.checkbox(&mut wanted, "Log-log"));
             if wanted != *log_log {
                 *log_log = wanted;
                 let scale = if wanted { Scale::Log } else { Scale::Linear };
@@ -197,8 +201,9 @@ impl Shown {
                 now.value_scale = scale;
                 now.height_scale = scale;
             }
-            ui.label(format!("{} values", self.values.distribution().len()))
-                .on_hover_text("The events counted; an event without the number, or the first event's gap, is left out");
+            Tip::new("Values")
+                .text("The events counted; an event without the number, or the first event's gap, is left out")
+                .show(ui.label(format!("{} values", self.values.distribution().len())));
         });
         if chosen != *self.values.quantity() {
             self.count(chosen);

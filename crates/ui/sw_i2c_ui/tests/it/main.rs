@@ -246,3 +246,13 @@ fn a_register_is_as_wide_as_the_list_under_its_group() {
     assert!(row("Cells").bottom() <= cell.top(), "under the name of its group");
     assert!(row("Alarm").top() > row("Stack Voltage").bottom());
 }
+
+#[test]
+fn a_button_that_is_off_says_why_in_its_card() {
+    let bench = Bench::new();
+    let mut h = bench.commander();
+    assert!(disabled(&h, "Undo remove"), "no row was removed");
+    h.get_by_label("Undo remove").hover();
+    h.run_steps(60);
+    assert!(h.query_by_label("Off: No row was removed").is_some(), "the reason, in place of what it does");
+}

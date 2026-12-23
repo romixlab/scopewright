@@ -7,7 +7,7 @@ use egui::{Color32, FontId, ScrollArea, TextStyle, Ui};
 use std::sync::Arc;
 use sw_uart::terminal::{Ink, Run, Terminal};
 use ve_theme::UiExt as _;
-use ve_theme::{Tokens, Tone};
+use ve_theme::{Tip, Tokens, Tone};
 use ww_si::Index;
 
 /// The colour of `ink` in the theme of `tokens`: the ANSI colours as their nearest tokens, so they follow light and
@@ -45,9 +45,13 @@ fn status(ui: &mut Ui, receiving: &Receiving) {
     let (received, lost) = receiving.counts();
     ui.horizontal(|ui| {
         match receiving.flow() {
-            Flow::Off => ui.muted_label("Not receiving").on_hover_text("The port is not reached: nothing is opened"),
-            Flow::Opening => ui.muted_label("Opening the receive stream…").on_hover_text("Waiting for the port"),
-            Flow::Live => ui.muted_label(format!("Receiving: {received}")).on_hover_text("Bytes received since it opened"),
+            Flow::Off => Tip::new("Not receiving")
+                .text("The port is not reached: nothing is opened")
+                .show(ui.muted_label("Not receiving")),
+            Flow::Opening => Tip::new("Opening").text("Waiting for the port").show(ui.muted_label("Opening the receive stream…")),
+            Flow::Live => Tip::new("Received")
+                .text("Bytes received since it opened")
+                .show(ui.muted_label(format!("Receiving: {received}"))),
             Flow::Down => ui.badge("link down", Tone::Warn, "The link to the device went down; receiving resumes by itself"),
             Flow::Stopped(why) => ve_theme::props::notice(ui, Tone::Crit, format!("Receiving stopped: {why}")),
         };

@@ -9,10 +9,17 @@ use crate::state::{Last, Op, Values};
 use crate::watching::LIVE_MAX;
 use crate::{label, method, outcome, property};
 use egui::{Button, Id, Ui, WidgetType};
+use exact_units::format::{Decimals, Field, SignPlace};
 use sw_tree::{Flow, Form, Path, RATE_WINDOW, Watch};
+use ve_dash::{Reading, Readout};
 use ve_theme::segments::{Segment, SegmentSize, Segments, picture};
-use ve_theme::{Tone, UiExt as _};
+use ve_theme::{Tip, Tokens, Tone, UiExt as _};
 use ww_self::{ApiBundleOwned, ApiItemKindOwned, ApiItemOwned, ArgumentOwned, TypeOwned};
+
+/// How many items came: whole, never negative, with room for hundreds of thousands.
+const ITEMS: Field = Field::live(Decimals::Places(0)).sign(SignPlace::WhenNegative).room(7);
+/// How many items come a second: tenths, with room for thousands.
+const RATE: Field = Field::live(Decimals::Places(1)).sign(SignPlace::WhenNegative).room(7);
 
 /// The arguments of a stream function and the type its opening answers.
 pub(crate) type Call<'a> = (&'a [ArgumentOwned], Option<&'a TypeOwned>);
@@ -63,7 +70,8 @@ pub(crate) fn observe(draw: &mut Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, pat
 fn switch(draw: &mut Draw<'_>, ui: &mut Ui, path: &Path, about: &str, why: Option<&'static str>) -> bool {
     let named = label::named(path, draw.model);
     if draw.lives.is_live(path) {
-        let stop = ui.button("Stop").on_hover_text(format!("Stop watching {named}; the device sends no more of it"));
+        let about = format!("Stop watching {named}; the device sends no more of it");
+        let stop = Tip::new("Stop").text(about).show(ui.button("Stop"));
         label::name(&stop, WidgetType::Button, &format!("Stop {named}"));
         if stop.clicked() {
             draw.asks.push(Ask::Stop(path.clone()));
@@ -74,7 +82,7 @@ fn switch(draw: &mut Draw<'_>, ui: &mut Ui, path: &Path, about: &str, why: Optio
     let blocked = draw.places.blocked(path);
     let why = blocked.or_else(|| full.then_some("As many streams as may be are watched; stop one first")).or(why);
     let start = ui.add_enabled(why.is_none(), Button::new("Watch"));
-    let start = start.on_hover_text(about).on_disabled_hover_text(why.unwrap_or_default());
+    let start = Tip::new("Watch").text(about).off_because(why).show(start);
     label::name(&start, WidgetType::Button, &format!("Watch {named}"));
     start.clicked()
 }
@@ -124,7 +132,7 @@ pub(crate) fn items(draw: &mut Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, path:
     ui.indent(id.with("items"), |ui| {
         ui.horizontal(|ui| {
             flow(ui, watch);
-            counts(ui, watch);
+            counts(ui, watch, &named);
             controls(ui, watch, &named);
         });
         let mut kept = watch.items().rev();
@@ -147,22 +155,24 @@ fn shown(ui: &mut Ui, bytes: &[u8], ty: Option<&TypeOwned>, model: &ApiBundleOwn
     match ty {
         Some(ty) => outcome::answer(ui, bytes, Some(ty), model, values, Op::Read),
         None => {
-            ui.monospace(sw_tree::value::hex(bytes))
-                .on_hover_text("An item of a type the model doesn't describe, as its bytes");
+            Tip::new("Item")
+                .text("An item of a type the model doesn't describe, as its bytes")
+                .show(ui.monospace(sw_tree::value::hex(bytes)));
         }
     }
 }
 
-/// How many items came, how fast, and how many were lost.
-fn counts(ui: &mut Ui, watch: &Watch) {
-    let seen = watch.seen().get();
-    ui.muted_label(format!("{seen} items"))
-        .on_hover_text("Items that came since the watch began or was cleared; the latest of them are kept");
-    if let Some(rate) = watch.per_second() {
-        let window = RATE_WINDOW.get() / 1_000;
-        ui.muted_label(format!("{rate:.1}/s"))
-            .on_hover_text(format!("Items per second over the last {window} s"));
-    }
+/// How many items of the stream `named` came, how fast, and how many were lost.
+fn counts(ui: &mut Ui, watch: &Watch, named: &str) {
+    let muted = Tokens::of_ui(ui).colors.text_muted;
+    let name = format!("Items of {named}");
+    let seen = Readout::new(&name, Reading::plain(ITEMS, Some(watch.seen().get()), "items")).color(muted);
+    Tip::new("Items")
+        .text("Items that came since the watch began or was cleared; the latest of them are kept")
+        .show(ui.add(seen));
+    let name = format!("Rate of {named}");
+    let rate = Readout::new(&name, Reading::plain(RATE, watch.per_second(), "/s")).color(muted);
+    Tip::new("Rate").text(format!("Items per second over the last {RATE_WINDOW}")).show(ui.add(rate));
     let lost = watch.lost().get();
     if lost > 0 {
         let about = "Items the device or the view fell behind on; they were counted but never shown";

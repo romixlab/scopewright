@@ -293,7 +293,7 @@ fn the_bar_says_what_happens_at_the_ram_limit_and_spills_from_there() {
     let session = TestSession::on_files("roman", [1; 16], root.path().to_owned(), limits).expect("an untitled project");
     let mut h = app_with_data(&session);
     until(&mut h, "the bar says what happens at the limit", |h| shows(h, "Limit: drop oldest"));
-    assert!(shows(&h, "RAM 0%"), "how full its RAM limit is");
+    assert!(shows(&h, "RAM \u{2007}\u{2007}0%"), "how full its RAM limit is");
     h.get_by_label_contains("Limit: drop oldest").click();
     until(&mut h, "the popover offers a spill", |h| h.query_by_label("Spill to disk").is_some());
     assert!(h.query_by_label("Save as").is_some(), "and Save as");

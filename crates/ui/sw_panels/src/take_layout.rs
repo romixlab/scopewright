@@ -3,9 +3,9 @@
 
 use egui::Ui;
 use sw_api::sw_session_api::{SourceTakesOwned, TAKE_CHANNELS_OFF_MAX, TakeLayoutOwned, TakeOnto, TakeSpread};
-use ve_theme::UiExt as _;
 use ve_theme::props::Segmented;
 use ve_theme::segments::{Segment, Segments};
+use ve_theme::{Tip, UiExt as _};
 use ww_api::prelude::MaxLen;
 use ww_si::Count;
 use ww_si::exact_units::Index;
@@ -33,8 +33,9 @@ const CHANNEL_ROW: usize = 8;
 /// for. With `why` nothing changes, and each control says it. Every place a source is set up draws this one.
 pub fn take_layout(ui: &mut Ui, takes: &SourceTakesOwned, why: Option<&str>) -> Option<TakeLayoutOwned> {
     let mut layout = takes.layout.clone();
-    ui.strong(TRACKS)
-        .on_hover_text("Which channels the next recording of this source keeps, and the tracks they go onto");
+    Tip::new(TRACKS)
+        .text("Which channels the next recording of this source keeps, and the tracks they go onto")
+        .show(ui.strong(TRACKS));
     row(ui, "Channels", "Which channels of the source are recorded, counted from 1", |ui| {
         channels(ui, takes.channels, &mut layout, why);
     });
@@ -54,7 +55,7 @@ fn row(ui: &mut Ui, name: &str, about: &str, value: impl FnOnce(&mut Ui)) {
         let left = egui::Layout::left_to_right(egui::Align::Center);
         ui.allocate_ui_with_layout(size, left, |ui| {
             ui.set_min_width(NAME_WIDTH);
-            ui.muted_label(name).on_hover_text(about);
+            Tip::new(name).text(about).show(ui.muted_label(name));
         });
         ui.horizontal_wrapped(value);
     });
@@ -81,8 +82,9 @@ pub fn take_layout_summary(takes: &SourceTakesOwned) -> String {
 /// A toggle per channel, on while it is recorded, in rows of [CHANNEL_ROW].
 fn channels(ui: &mut Ui, count: Option<Count<Channel, u16>>, layout: &mut TakeLayoutOwned, why: Option<&str>) {
     let Some(count) = count else {
-        ui.muted_label("set a format first")
-            .on_hover_text("How many channels the source has comes with its sample format: Devices > the source's page > Format");
+        Tip::new("Set a format first")
+            .text("How many channels the source has comes with its sample format: Devices > the source's page > Format")
+            .show(ui.muted_label("set a format first"));
         return;
     };
     let toggles: Vec<_> = (0..count.get())

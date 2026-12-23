@@ -174,3 +174,15 @@ fn received_text_shows_in_colour_and_a_query_of_the_cursor_is_answered() {
     until(&mut h, "the terminal answers where its cursor is", |_| uart.sent() == b"\x1b[2;1R");
     assert!(h.query_by_label("Receiving: 22 B").is_some(), "both chunks counted");
 }
+
+#[test]
+fn a_setting_of_a_port_out_of_reach_shows_one_card_with_the_reason() {
+    let bench = Bench::new(false);
+    let mut h = bench.terminal();
+    assert!(disabled(&h, "Mode"), "no port to set");
+    h.get_by_label("Mode").hover();
+    let why = "Off: The port cannot be reached";
+    until(&mut h, "the reason", |h| h.query_all_by_label(why).next().is_some());
+    h.run_steps(2);
+    assert_eq!(h.query_all_by_label(why).count(), 1, "the row's card, not one of the box too");
+}

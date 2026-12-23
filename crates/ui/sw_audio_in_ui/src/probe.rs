@@ -8,7 +8,7 @@ use egui::{Grid, Response, RichText, Sense, Ui};
 use eventfull_audio_in::{ClockOwned, DeclaredRange, Format, Rate, SampleKind, VolumeRange};
 use sw_audio_in::words::{self, RateNote};
 use sw_audio_in::{Act, Card, Phase};
-use ve_theme::{ActionButton, Tokens, Tone, UiExt as _};
+use ve_theme::{ActionButton, Tip, Tokens, Tone, UiExt as _};
 
 /// Width of the probe's table of formats, in points.
 const TABLE_WIDTH: f32 = 330.0;
@@ -64,8 +64,9 @@ pub(crate) fn fold(ui: &mut Ui, view: &View, card: &Card, phase: Phase, asked: &
 /// "Probe again", or the probe that runs and how long it has; whether it was clicked.
 fn again(ui: &mut Ui, view: &View, phase: Phase) -> bool {
     if let Some(seconds) = view.probing {
-        ui.label(format!("probing, {seconds:.0} s"))
-            .on_hover_text("Every format is asked of the device, one by one; the card's API tells no progress, only when it is done");
+        Tip::new("Probing")
+            .text("Every format is asked of the device, one by one; the card's API tells no progress, only when it is done")
+            .show(ui.label(format!("probing, {seconds:.0} s")));
         ui.spinner();
         return false;
     }
@@ -112,7 +113,7 @@ fn formats(ui: &mut Ui, view: &View, card: &Card, phase: Phase) -> Option<Format
             } else {
                 "Pick this format for the recording"
             };
-            if row.on_hover_text(about).clicked() && !chosen {
+            if Tip::new(words::format(format)).text(about).show(row).clicked() && !chosen {
                 picked = Some(*format);
             }
             ui.end_row();

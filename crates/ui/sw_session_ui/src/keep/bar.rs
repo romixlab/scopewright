@@ -7,7 +7,7 @@ use egui::{TextEdit, Ui};
 use sw_api::sw_session_api::{AtLimit, KeptOwned, PROJECT_PATH_MAX, SpillNote, SpillWhy, StorageOwned};
 use ve_basics::trim::bytes_text;
 use ve_dash::{Item, Jobs};
-use ve_theme::{ActionButton, Tone};
+use ve_theme::{ActionButton, Tip, Tone};
 
 /// The readout of the session's size and where it lies; its id in the bar's settings.
 pub const STORAGE: &str = "session.project.storage";
@@ -147,9 +147,9 @@ impl Keeper {
         }
         let mut path = self.path_to_save().unwrap_or_default();
         let field = TextEdit::singleline(&mut path).char_limit(PROJECT_PATH_MAX).desired_width(f32::INFINITY);
-        let edited = ui
-            .add(field)
-            .on_hover_text("The project file to save to: a free name in the projects folder, or a path of your own")
+        let edited = Tip::new("Project file")
+            .text("The project file to save to: a free name in the projects folder, or a path of your own")
+            .show(ui.add(field))
             .changed();
         if edited {
             self.path = Some(path.clone());

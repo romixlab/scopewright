@@ -4,6 +4,7 @@
 //!
 //! After an intended visual change: `just snapshots`, then commit the PNG files under `tests/snapshots/`.
 
+mod columns;
 mod meters;
 mod no_backend;
 mod states;

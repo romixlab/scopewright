@@ -39,7 +39,7 @@ fn snapshot(name: &str, view: View, theme: egui::Theme) {
 }
 
 /// The card of `endpoint` with 96 kHz set and the hardware set up as on the bench, its probe taken at [`TAKEN`].
-fn card_of(endpoint: FakeEndpoint) -> Card {
+pub(crate) fn card_of(endpoint: FakeEndpoint) -> Card {
     let bench = Bench::new(endpoint);
     bench.act(Act::Format(Some(AT_96K)));
     let line = ChannelSetupOwned {
@@ -101,7 +101,7 @@ fn place(card: &Card, present: bool) -> Place {
 }
 
 /// A view of `card` connected.
-fn up(card: Card) -> View {
+pub(crate) fn up(card: Card) -> View {
     View {
         role: "audio0".to_owned(),
         place: Some(Ok(place(&card, true))),
@@ -112,7 +112,7 @@ fn up(card: Card) -> View {
 }
 
 /// A view of the role without its device, `seen` kept.
-fn gone(seen: Card) -> View {
+pub(crate) fn gone(seen: Card) -> View {
     View {
         role: "audio0".to_owned(),
         place: Some(Ok(place(&seen, false))),
@@ -123,12 +123,12 @@ fn gone(seen: Card) -> View {
 }
 
 /// A ppm.
-fn ppm(value: f64) -> eventfull_audio_in::Ppm {
+pub(crate) fn ppm(value: f64) -> eventfull_audio_in::Ppm {
     Fixed::try_new(value).expect("finite")
 }
 
 /// Readings of a take of `frames` at 96 kHz, every counter 0, stopped by `stopped` when it ended.
-fn readings(frames: u64, stopped: Option<StopCauseOwned>) -> Readings {
+pub(crate) fn readings(frames: u64, stopped: Option<StopCauseOwned>) -> Readings {
     let seconds = frames / RATE;
     let level = |value: f32| Fixed::try_new(value).expect("finite");
     let levels = LevelsOwned {

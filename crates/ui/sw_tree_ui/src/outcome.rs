@@ -4,7 +4,7 @@
 use crate::state::{Answer, Last, Op, Values};
 use egui::Ui;
 use sw_tree::value::{self, Shown, ValueError};
-use ve_theme::UiExt as _;
+use ve_theme::{Tip, UiExt as _};
 use ww_self::{ApiBundleOwned, TypeOwned};
 
 /// Draws "=" and the last request's outcome; `ty` is the type a call or a read answers, or the error a
@@ -13,15 +13,19 @@ pub(crate) fn last(ui: &mut Ui, last: &Last, ty: Option<&TypeOwned>, model: &Api
     ui.label("=");
     match &last.answer {
         Answer::Waiting => {
-            ui.spinner().on_hover_text("Waiting for the device's answer");
+            Tip::new("Waiting").text("Waiting for the device's answer").show(ui.spinner());
         }
         Answer::Asking(_) => {
             let warn = ui.tokens().colors.warn;
-            ui.colored_label(warn, "asks first").on_hover_text("It runs once you answer the question below");
+            Tip::new("Asks first")
+                .text("It runs once you answer the question below")
+                .show(ui.colored_label(warn, "asks first"));
         }
         Answer::Failed(why) => {
             let crit = ui.tokens().colors.crit;
-            ui.colored_label(crit, why).on_hover_text("The request failed: the device did not answer it");
+            Tip::new("Failed")
+                .text("The request failed: the device did not answer it")
+                .show(ui.colored_label(crit, why));
         }
         Answer::Bytes(bytes) => {
             let ty = match last.op {
@@ -57,14 +61,14 @@ fn colored(ui: &mut Ui, bytes: &[u8], shown: Result<Shown, ValueError>) {
             } else {
                 (tokens.colors.good, "The device's answer")
             };
-            ui.colored_label(color, shown.text).on_hover_ui(|ui| {
-                ui.label(about);
-                ui.monospace(format!("Bytes: {hex}"));
-            });
+            Tip::new("Answer")
+                .text(about)
+                .foot(Some(format!("Bytes: {hex}")))
+                .show(ui.colored_label(color, shown.text));
         }
         Err(error) => {
             let about = format!("The answer is no value of its type. Bytes: {hex}");
-            ui.colored_label(tokens.colors.crit, error.to_string()).on_hover_text(about);
+            Tip::new("Answer").text(about).show(ui.colored_label(tokens.colors.crit, error.to_string()));
         }
     }
 }

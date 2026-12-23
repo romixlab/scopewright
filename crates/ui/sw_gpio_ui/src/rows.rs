@@ -5,6 +5,7 @@ use egui::{Align, RichText, Ui, WidgetInfo, WidgetType, vec2};
 use sw_gpio::bank::{Bank, Pin, PinIndex};
 use sw_panels::DevicePanel;
 use ve_device::{Choice, Kind, Lane, State, row_with};
+use ve_theme::Tip;
 use ww_gpio::{Level, Mode, Pull, Speed};
 
 /// The room of a pin's name.
@@ -79,7 +80,8 @@ impl<'a> Row<'a> {
             ui.spacing_mut().item_spacing.x = GAP;
             if let Some(held) = &self.held {
                 let text = RichText::new(held).weak();
-                ui.add_sized(HOLDER, egui::Label::new(text).truncate()).on_hover_text(HELD);
+                let shown = ui.add_sized(HOLDER, egui::Label::new(text).truncate());
+                Tip::new(self.name.as_str()).value(held.as_str()).text(HELD).show(shown);
             } else {
                 self.modes(ui, asks);
                 self.pulls(ui, asks);
@@ -188,7 +190,7 @@ impl<'a> Row<'a> {
         let shown = ui.add_sized(LEVEL, egui::Label::new(text));
         let said = format!("{} level {digit}", self.name);
         shown.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, &said));
-        shown.on_hover_text(about);
+        Tip::new(format!("{} level", self.name)).value(digit).text(about).show(shown);
     }
 
     /// The state of the control `control`, which shows the pin's `item`; `why` it is of no use in the pin's mode.

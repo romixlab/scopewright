@@ -19,7 +19,7 @@ use sw_capture::Captures;
 use sw_capture::eventfull_store::StoreError;
 use sw_commands::Commands;
 use sw_panels::WidgetKind;
-use ve_theme::Tone;
+use ve_theme::{Tip, Tone};
 use ve_widget::context::Context;
 use ve_widget::ve_frame::Status;
 use ve_widget::{FrameSpec, Owner, Widget};
@@ -176,14 +176,14 @@ fn heading(ui: &mut egui::Ui, shown: &Shown) {
         } else {
             format!("{}: {held} events", shown.reading.label)
         };
-        ui.label(what).on_hover_text(
-            "The track's events, a row each in time order. A click selects the event on the timeline, a double-click \
+        let about = "The track's events, a row each in time order. A click selects the event on the timeline, a double-click \
              zooms to it; a click on a column's head sorts by it. A track of more rows than the table holds counts \
-             the rest.",
-        );
+             the rest.";
+        Tip::new("Events").text(about).show(ui.label(what));
         if let Some(building) = &shown.building {
-            ui.weak(format!("reading {} of {}", building.next, building.last))
-                .on_hover_text("The table is read a share of rows per frame; the one shown stays until it is whole");
+            Tip::new("Reading")
+                .text("The table is read a share of rows per frame; the one shown stays until it is whole")
+                .show(ui.weak(format!("reading {} of {}", building.next, building.last)));
         }
     });
     if let Some(failed) = &shown.failed {

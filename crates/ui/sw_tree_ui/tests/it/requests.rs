@@ -1,7 +1,7 @@
 //! Calls, reads, writes and watches, each sent to the fake device through the session's gate.
 
 use crate::{Bench, METER, NUMBERS, click, type_in};
-use egui_kittest::kittest::Queryable as _;
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use sw_fake_device::{Mode, Supply, TICKS, sample_time};
 
 #[test]
@@ -48,12 +48,17 @@ fn a_value_that_does_not_parse_keeps_its_text_and_is_refused() {
     assert!(h.query_by_label("written").is_none());
 }
 
+/// How many items of the stream `named` the view counts.
+fn items(h: &egui_kittest::Harness<'_, crate::View>, named: &str) -> String {
+    h.get_by_label(&format!("Items of {named}")).accesskit_node().value().unwrap_or_default()
+}
+
 #[test]
 fn a_watched_stream_shows_its_items_until_it_ends() {
     let bench = Bench::new(true);
     let mut h = bench.view();
     click(&mut h, "Watch ticks");
-    h.get_by_label(&format!("{TICKS} items"));
+    assert_eq!(items(&h, "ticks"), format!("{TICKS} items"));
     h.get_by_label("ended");
     h.get_by_label(&TICKS.to_string());
 }
@@ -64,7 +69,7 @@ fn a_watched_batched_stream_shows_each_entry_with_its_time() {
     bench.connect_to(NUMBERS);
     let mut h = bench.view_of(NUMBERS);
     click(&mut h, "Watch burst");
-    h.get_by_label(&format!("{TICKS} items"));
+    assert_eq!(items(&h, "burst"), format!("{TICKS} items"));
     h.get_by_label("ended");
     let last = u64::from(TICKS) - 1;
     h.get_by_label(&format!("Timed {{ t: {}, value: {TICKS} }}", sample_time(last.into()).raw()));
@@ -75,9 +80,9 @@ fn a_watched_stream_clears_its_items_and_counts() {
     let bench = Bench::new(true);
     let mut h = bench.view();
     click(&mut h, "Watch ticks");
-    h.get_by_label(&format!("{TICKS} items"));
+    assert_eq!(items(&h, "ticks"), format!("{TICKS} items"));
     click(&mut h, "Clear ticks");
-    h.get_by_label("0 items");
+    assert_eq!(items(&h, "ticks"), "0 items");
     assert!(h.query_by_label(&TICKS.to_string()).is_none(), "the items went");
 }
 
@@ -88,13 +93,13 @@ fn a_paused_stream_holds_what_it_shows_and_counts_on() {
     click(&mut h, "Watch console[0].received");
     bench.device.consoles()[0].receive("boot");
     h.run_steps(20);
-    h.get_by_label("1 items");
+    assert_eq!(items(&h, "console[0].received"), "1 items");
     let readies = |h: &egui_kittest::Harness<'_, crate::View>| h.query_all_by_label_contains("ready").count();
     let before = readies(&h);
     click(&mut h, "Pause console[0].received");
     bench.device.consoles()[0].receive("ready");
     h.run_steps(20);
-    h.get_by_label("2 items");
+    assert_eq!(items(&h, "console[0].received"), "2 items");
     assert_eq!(readies(&h), before, "held at the pause");
     click(&mut h, "Pause console[0].received");
     assert_eq!(readies(&h), before + 1);
@@ -107,15 +112,15 @@ fn a_watched_property_shows_its_value_and_each_change() {
     let mut h = bench.view_of(METER);
     assert!(h.query_by_label("Watch number").is_none(), "a property the device does not send cannot be watched");
     click(&mut h, "Watch supply");
-    h.get_by_label("1 items");
+    assert_eq!(items(&h, "supply"), "1 items");
     bench.meter.set_supply(Supply::Jack);
     h.run_steps(20);
-    h.get_by_label("2 items");
+    assert_eq!(items(&h, "supply"), "2 items");
     click(&mut h, "Stop supply");
     h.get_by_label("stopped");
     bench.meter.set_supply(Supply::Host);
     h.run_steps(20);
-    h.get_by_label("2 items");
+    assert_eq!(items(&h, "supply"), "2 items");
 }
 
 #[test]
@@ -127,4 +132,22 @@ fn a_refused_write_shows_the_error_of_the_api() {
     h.get_by_label("Err(FakeError::OverThreshold)");
     assert!(h.query_by_label("written").is_none());
     assert_eq!(bench.device.bank_threshold(0), Some(0), "nothing written");
+}
+
+#[test]
+fn a_count_that_gains_a_digit_moves_nothing_beside_it() {
+    let bench = Bench::new(true);
+    let mut h = bench.view();
+    click(&mut h, "Watch console[0].received");
+    bench.device.consoles()[0].receive("boot");
+    h.run_steps(20);
+    assert_eq!(items(&h, "console[0].received"), "1 items");
+    let clear = |h: &egui_kittest::Harness<'_, crate::View>| h.get_by_label("Clear console[0].received").rect();
+    let before = clear(&h);
+    for _ in 0..11 {
+        bench.device.consoles()[0].receive("ready");
+    }
+    h.run_steps(20);
+    assert_eq!(items(&h, "console[0].received"), "12 items");
+    assert_eq!(clear(&h), before);
 }

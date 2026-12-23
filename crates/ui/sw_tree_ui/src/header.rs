@@ -6,17 +6,18 @@ use crate::request::Ask;
 use crate::state::{Arrays, Values};
 use egui::{RichText, Ui};
 use sw_tree::Path;
-use ve_theme::UiExt as _;
 use ve_theme::segments::{Segment, Segments, picture};
+use ve_theme::{Tip, UiExt as _};
 
 /// Draws the header of the API `named` "crate x.y.z"; `walking` while "open all" reads the arrays on its way.
 pub(crate) fn header(draw: &mut Draw<'_>, ui: &mut Ui, named: &str, walking: bool) {
     // It wraps at the view's width, so the controls never lie over the name.
     ui.horizontal_wrapped(|ui| {
         let root = RichText::new(&draw.model.root.trait_name).strong();
-        ui.label(root).on_hover_text("The trait at the root of the device's API");
-        ui.muted_label(named)
-            .on_hover_text("The crate of the device's API and its version, as the device tells");
+        Tip::new("Root").text("The trait at the root of the device's API").show(ui.label(root));
+        Tip::new("API")
+            .text("The crate of the device's API and its version, as the device tells")
+            .show(ui.muted_label(named));
         ui.separator();
         arrays(draw, ui);
         ui.separator();
@@ -24,7 +25,8 @@ pub(crate) fn header(draw: &mut Draw<'_>, ui: &mut Ui, named: &str, walking: boo
         ui.separator();
         let mut shown = !draw.settings.hide_docs;
         let about = "Show the API's doc comments above each item and trait";
-        if ui.checkbox(&mut shown, "Docs").on_hover_text(about).changed() {
+        let docs = ui.checkbox(&mut shown, "Docs");
+        if Tip::new("Docs").text(about).show(docs).changed() {
             draw.settings.hide_docs = !shown;
         }
         ui.separator();
@@ -49,7 +51,7 @@ fn open_all(draw: &Draw<'_>, walking: bool) -> Segment {
 
 /// How values are written: Rust expressions or the model's debug form.
 fn values(draw: &mut Draw<'_>, ui: &mut Ui) {
-    ui.muted_label("Values").on_hover_text("How answers and stream items are written");
+    Tip::new("Values").text("How answers and stream items are written").show(ui.muted_label("Values"));
     let modes = [
         (
             Values::Rust,
@@ -68,7 +70,7 @@ fn values(draw: &mut Draw<'_>, ui: &mut Ui) {
 
 /// How arrays show: one element with a selector, or all; changing it opens or folds every trait.
 fn arrays(draw: &mut Draw<'_>, ui: &mut Ui) {
-    ui.muted_label("Arrays").on_hover_text("How the elements of arrays show");
+    Tip::new("Arrays").text("How the elements of arrays show").show(ui.muted_label("Arrays"));
     let modes = [
         (
             Arrays::Stack,

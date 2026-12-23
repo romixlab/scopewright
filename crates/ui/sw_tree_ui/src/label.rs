@@ -7,7 +7,7 @@ use egui::text::LayoutJob;
 use egui::{Color32, Label, Response, ScrollArea, TextFormat, TextStyle, Ui, WidgetInfo, WidgetType};
 use sw_tree::{Path, Toward, adjacent};
 use ve_theme::segments::{Segment, SegmentLook, SegmentSize, SegmentValue, Segments, picture};
-use ve_theme::{Tokens, UiExt as _};
+use ve_theme::{Tip, Tokens, UiExt as _};
 use ww_self::{ApiBundleOwned, ApiItemKindOwned, ApiItemOwned, Multiplicity, TypeOwned};
 
 /// Most height of the list of an array's indices to jump to, in points; it scrolls past it.
@@ -85,8 +85,9 @@ pub(crate) fn label(draw: &Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, path: &Pa
     let Multiplicity::Array { index_type_idx } = item.multiplicity else {
         return;
     };
-    ui.colored_label(tokens.colors.text_muted, "[")
-        .on_hover_text("An array: the index of the element shown is inside");
+    Tip::new("Array")
+        .text("The index of the element shown is inside the brackets")
+        .show(ui.colored_label(tokens.colors.text_muted, "["));
     if let Some(type_idx) = index_type_idx {
         ui.label("Custom index").on_hover_ui(|ui| {
             match draw.model.get_ty(type_idx.0) {
@@ -114,11 +115,12 @@ fn index_selector(draw: &Draw<'_>, ui: &mut Ui, element: &Path, selector: Select
     if !stack {
         let text = egui::RichText::new(chosen.to_string());
         let shown = ui.label(if invalid { text.color(crit) } else { text });
-        shown.on_hover_text(if invalid {
+        let about = if invalid {
             "Index is invalid: the array has no element of it"
         } else {
-            "The element's index"
-        });
+            "Which element of the array this is"
+        };
+        Tip::new("Index").text(about).show(shown);
         return;
     }
     let array = element.parent().map_or_else(String::new, |array| named(&array, draw.model));
@@ -189,7 +191,7 @@ fn jump(draw: &Draw<'_>, ui: &mut Ui, element: &Path, chosen: &mut u32, valid: O
     ScrollArea::vertical().max_height(JUMP_HEIGHT_MAX).show(ui, |ui| {
         for &index in valid {
             if index == *chosen {
-                ui.label(format!("{index} (current)")).on_hover_text("The element shown now");
+                Tip::new("Current").text("The element shown now").show(ui.label(format!("{index} (current)")));
                 continue;
             }
             let used = if draw.places.is_child_used(&array.index(index)) {
@@ -198,7 +200,8 @@ fn jump(draw: &Draw<'_>, ui: &mut Ui, element: &Path, chosen: &mut u32, valid: O
                 ""
             };
             let about = "Show this element; (used) marks one where a call, a read, a write or a watch happened";
-            if ui.button(format!("{index}{used}")).on_hover_text(about).clicked() {
+            let element = ui.button(format!("{index}{used}"));
+            if Tip::new(format!("Element {index}")).text(about).show(element).clicked() {
                 *chosen = index;
                 ui.close();
             }

@@ -13,7 +13,7 @@ use eventfull_view::lanes::Lanes;
 use eventfull_view::{LayoutOwned, ViewState, Viewport};
 use sw_api_types::SessionTime;
 use sw_api_types::ww_si::Nanos;
-use ve_theme::{EMPTY_STATE_WIDTH_MAX, EmptyAction, EmptyState, Tokens};
+use ve_theme::{EMPTY_STATE_WIDTH_MAX, EmptyAction, EmptyState, Tip, Tokens};
 
 /// What the panel is headed while the session has no track.
 pub const EMPTY_TITLE: &str = "No tracks yet";
@@ -348,7 +348,8 @@ fn row(ui: &mut egui::Ui, t: &Tokens, (title, area): (&str, egui::Rect), parts: 
     let mut at = egui::pos2(area.center().x - parts.side_by_side().x / 2.0, head.bottom() + t.space.s);
     let mut clicked = None;
     for ((id, label, help), size) in ACTIONS.into_iter().zip(&parts.buttons) {
-        if ui.put(egui::Rect::from_min_size(at, *size), egui::Button::new(label)).on_hover_text(help).clicked() {
+        let button = ui.put(egui::Rect::from_min_size(at, *size), egui::Button::new(label));
+        if Tip::new(label).text(help).show(button).clicked() {
             clicked = Some(id.to_owned());
         }
         at.x += size.x + parts.gap.x;

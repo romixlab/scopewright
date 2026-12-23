@@ -5,7 +5,7 @@
 use crate::Asks;
 use egui::Ui;
 use sw_api::sw_devices_api::{DeviceSourcesOwned, SoundCardsOwned};
-use ve_theme::{ActionButton, Tone, UiExt as _};
+use ve_theme::{ActionButton, Tip, Tone, UiExt as _};
 
 /// Why debug probes are not searched by this app (DEV-16).
 pub(crate) const NO_RTT: &str = "RTT devices show only through a running hub: this app does not search debug probes itself";
@@ -35,8 +35,9 @@ const DISCOVER_HELP: &str = "Searches the local network for WireWeaver devices f
 /// `starting` is true while a Discover is on its way.
 pub(crate) fn line(ui: &mut Ui, sources: &DeviceSourcesOwned, starting: bool, asks: &mut Asks) {
     ui.horizontal_wrapped(|ui| {
-        ui.muted_label("Looked for on")
-            .on_hover_text("Where this app looks for devices; the list follows each of them live");
+        Tip::new("Looked for on")
+            .text("Where this app looks for devices; the list follows each of them live")
+            .show(ui.muted_label("Looked for on"));
         for source in all(sources) {
             let (tone, help) = if source.on {
                 (source.tone, source.help)

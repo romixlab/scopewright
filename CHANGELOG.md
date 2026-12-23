@@ -29,6 +29,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Loading a layout lays out the project in front and leaves the other projects' tiles (PLAT-9).
 - Tiles open at the last exit of 0.35 are not restored; projects and saved layouts keep theirs (PLAT-8).
 - Closing the window of a popped-out tile closes the tile, as its menu does; it no longer docks back (PLAT-8).
+- Controls of panels and bars show one card on hover, and live numbers keep their places when they change (PLAT-76).
 
 ### Fixed
 

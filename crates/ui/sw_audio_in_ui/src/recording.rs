@@ -2,23 +2,27 @@
 //! the clock fitted against the host, the stream and its continuity counters. Live while it records; the last
 //! recording's, shaded, after.
 
-use crate::look::{self, mono, row, toned};
+use crate::look::{self, row, toned};
 use crate::meters;
 use crate::notices;
+use crate::numbers;
 use crate::take;
 use crate::view::{Asked, View};
 use egui::{Color32, Pos2, Rect, RichText, Sense, Stroke, Ui, WidgetInfo, WidgetType, pos2, vec2};
-use eventfull_audio_in::{ClockReadingOwned, CountersOwned, InputKind, LevelsOwned, TakeOwned};
+use eventfull_audio_in::{ChannelLevel, ClockFitted, ClockReadingOwned, CountersOwned, InputKind, LevelsOwned, TakeOwned};
 use sw_audio_in::meter::{Bar, FLOOR};
 use sw_audio_in::{Act, Phase, words};
-use ve_theme::{ActionButton, Tokens, Tone, UiExt as _};
+use ve_dash::Readout;
+use ve_theme::{ActionButton, Tip, Tokens, Tone, UiExt as _};
 
 /// The level marks under the bars, in dBFS.
 const MARKS: [f32; 6] = [-90.0, -72.0, -54.0, -36.0, -18.0, 0.0];
 /// Height of a level bar, in points.
 const BAR_HEIGHT: f32 = 14.0;
 /// Width of the numbers beside the bars, in points.
-const NUMBERS_WIDTH: f32 = 150.0;
+const NUMBERS_WIDTH: f32 = 170.0;
+/// The numbers beside a bar, left to right.
+const COLUMNS: [&str; 3] = ["peak", "rms", "held"];
 /// Height of the clock's plot, in points.
 const PLOT_HEIGHT: f32 = 90.0;
 /// Width of the stream's queue gauge, in points.
@@ -33,8 +37,9 @@ pub(crate) fn fold(ui: &mut Ui, view: &View, phase: Phase, asked: &mut Option<As
         (true, _) | (false, None) => "Recording",
     };
     let header = |ui: &mut Ui| {
-        ui.label(title)
-            .on_hover_text("Record and Stop, and the card's readings while it records, served by its API");
+        Tip::new(title)
+            .text("Record and Stop, and the card's readings while it records, served by its API")
+            .show(ui.label(title));
         match readings.and_then(|readings| readings.counters.as_ref()) {
             Some(counters) => {
                 if running {
@@ -42,8 +47,7 @@ pub(crate) fn fold(ui: &mut Ui, view: &View, phase: Phase, asked: &mut Option<As
                 }
                 ui.label(RichText::new(words::length(counters.frames, counters.info.format.rate)).strong().monospace());
                 let kept = readings.and_then(|readings| readings.take.as_ref());
-                ui.muted_label(take::summary(counters, kept, &view.role, running))
-                    .on_hover_text("Frames read since Record, the bytes the take's sealed data holds in the project, and its number among the role's takes");
+                take::summary(ui, counters, kept, (view.role.as_str(), running));
             }
             None => {
                 ui.muted_label("nothing recorded yet");
@@ -123,7 +127,6 @@ fn record_why(view: &View, phase: Phase) -> Option<String> {
     (!why.is_empty()).then(|| why.join("\n"))
 }
 
-/// The levels of each channel: a bar of the rms, paler to the peak, a line at the held peak, and the numbers.
 /// Each channel's name beside its bar: the driver's, else the input the setup says is wired to it.
 fn channel_names(card: &sw_audio_in::Card) -> Vec<String> {
     if !card.probe.channel_names.is_empty() {
@@ -138,6 +141,7 @@ fn channel_names(card: &sw_audio_in::Card) -> Vec<String> {
     card.setup.channels.iter().map(|channel| input(channel.input).to_owned()).collect()
 }
 
+/// The levels of each channel: a bar of the rms, paler to the peak, a line at the held peak, and the numbers.
 fn levels(ui: &mut Ui, view: &View, levels: &LevelsOwned) {
     let t = Tokens::of_ui(ui);
     ui.horizontal(|ui| {
@@ -146,6 +150,7 @@ fn levels(ui: &mut Ui, view: &View, levels: &LevelsOwned) {
     });
     let names: Vec<String> = view.card().or(view.seen.as_ref()).map(channel_names).unwrap_or_default();
     let mut bars = Rect::NOTHING;
+    let mut columns = [0.0; COLUMNS.len()];
     for (at, channel) in levels.channels.iter().enumerate() {
         ui.horizontal(|ui| {
             let name = names
@@ -180,32 +185,17 @@ fn levels(ui: &mut Ui, view: &View, levels: &LevelsOwned) {
                 info.value = Some(f64::from(level.peak.get()));
                 info
             });
-            bar.on_hover_text(format!("At full scale: {} samples", words::grouped(channel.full_scale.get())));
-            for level in [channel.peak, channel.rms, channel.held] {
-                ui.label(mono(words::signed(f64::from(level.get()), 1)));
-            }
+            Tip::new(format!("Level of channel {}", at + 1))
+                .text(format!("At full scale: {} samples", words::grouped(channel.full_scale.get())))
+                .show(bar);
+            columns = level_numbers(ui, at, channel);
         });
     }
     if ui.is_rect_visible(bars) {
         meters::note_drawn(ui.ctx(), &view.role);
     }
     if bars.is_positive() {
-        let (marks, _) = ui.allocate_exact_size(vec2(ui.available_width(), BAR_HEIGHT), Sense::hover());
-        for mark in MARKS {
-            let x = bars.left() + bars.width() * (mark - FLOOR) / -FLOOR;
-            let text = words::signed(f64::from(mark), 0);
-            ui.painter().text(
-                pos2(x, marks.center().y),
-                egui::Align2::CENTER_CENTER,
-                text,
-                egui::TextStyle::Small.resolve(ui.style()),
-                t.colors.text_muted,
-            );
-        }
-        let numbers = pos2(bars.right() + t.space.m, marks.center().y);
-        let small = egui::TextStyle::Small.resolve(ui.style());
-        ui.painter()
-            .text(numbers, egui::Align2::LEFT_CENTER, "peak     rms     held", small, t.colors.text_muted);
+        level_marks(ui, bars, columns);
     }
     let full: u64 = levels.channels.iter().map(|channel| channel.full_scale.get()).sum();
     ui.small(format!(
@@ -214,6 +204,33 @@ fn levels(ui: &mut Ui, view: &View, levels: &LevelsOwned) {
         seconds(levels.hold)
     ));
     ui.add_space(t.space.s);
+}
+
+/// The numbers of the channel at `at`, a column each; where each column ends.
+fn level_numbers(ui: &mut Ui, at: usize, channel: &ChannelLevel) -> [f32; COLUMNS.len()] {
+    let levels = [channel.peak, channel.rms, channel.held];
+    let mut ends = [0.0; COLUMNS.len()];
+    for ((end, column), level) in ends.iter_mut().zip(COLUMNS).zip(levels) {
+        let name = format!("{column} of channel {}", at + 1);
+        *end = ui.add(Readout::new(&name, numbers::level(level))).rect.right();
+    }
+    ends
+}
+
+/// The scale under `bars`, and the name of each number under its column, which ends where `columns` says.
+fn level_marks(ui: &mut Ui, bars: Rect, columns: [f32; COLUMNS.len()]) {
+    let muted = Tokens::of_ui(ui).colors.text_muted;
+    let small = egui::TextStyle::Small.resolve(ui.style());
+    let (marks, _) = ui.allocate_exact_size(vec2(ui.available_width(), BAR_HEIGHT), Sense::hover());
+    for mark in MARKS {
+        let at = pos2(bars.left() + bars.width() * (mark - FLOOR) / -FLOOR, marks.center().y);
+        let text = words::signed(f64::from(mark), 0);
+        ui.painter().text(at, egui::Align2::CENTER_CENTER, text, small.clone(), muted);
+    }
+    for (name, end) in COLUMNS.into_iter().zip(columns) {
+        let at = pos2(end, marks.center().y);
+        ui.painter().text(at, egui::Align2::RIGHT_CENTER, name, small.clone(), muted);
+    }
 }
 
 /// The device's clock against the host's: the fit now, whether it is trusted, and how it got there.
@@ -227,16 +244,8 @@ fn clock(ui: &mut Ui, view: &View, clock: &ClockReadingOwned) {
         ui.muted_label("Not fitted yet: it needs three blocks with host times apart.");
         return;
     };
-    ui.horizontal(|ui| {
-        ui.label(
-            RichText::new(format!("{} ppm", words::signed(fit.ppm.get(), 1)))
-                .strong()
-                .size(t.type_scale.title.size),
-        )
-        .on_hover_text("The device's rate against the nominal one, in parts per million");
-        ui.label(format!("± {:.1}", fit.ppm_error.get()))
-            .on_hover_text("How far the estimate can be off either way");
-        ui.muted_label(format!("rate {} Hz · residual {} rms", decimal(fit.rate.get(), 2), millis_f(fit.residual)));
+    ui.horizontal_wrapped(|ui| {
+        clock_numbers(ui, fit);
         if fit.trusted {
             ui.badge("trusted", Tone::Good, "The estimate's error is within the trusted bound");
         } else {
@@ -246,6 +255,28 @@ fn clock(ui: &mut Ui, view: &View, clock: &ClockReadingOwned) {
     });
     plot(ui, clock);
     ui.add_space(t.space.s);
+}
+
+/// The numbers of `fit`, each in a column of its own.
+fn clock_numbers(ui: &mut Ui, fit: &ClockFitted) {
+    let t = Tokens::of_ui(ui);
+    let muted = t.colors.text_muted;
+    let error = Readout::new("Clock error", numbers::clock_error(fit.ppm)).size(t.type_scale.title.size);
+    Tip::new("Clock error")
+        .text("The device's rate against the nominal one, in parts per million")
+        .show(ui.add(error));
+    ui.label("±");
+    let within = Readout::new("Estimate's error", numbers::estimate_error(fit.ppm_error));
+    Tip::new("Estimate's error")
+        .text("How far the estimate can be off either way, in parts per million")
+        .show(ui.add(within));
+    ui.muted_label("rate");
+    let rate = Readout::new("Fitted rate", numbers::fitted_rate(fit.rate)).color(muted);
+    Tip::new("Fitted rate").text("Frames a second by the host's clock").show(ui.add(rate));
+    ui.muted_label("· residual");
+    let residual = Readout::new("Residual", numbers::residual(fit.residual)).color(muted);
+    Tip::new("Residual").text("How far the blocks lie from the fit, rms").show(ui.add(residual));
+    ui.muted_label("rms");
 }
 
 /// The fit over the stream: the estimate as a line in its error band, the moment it became trusted.
@@ -375,14 +406,25 @@ fn stream(ui: &mut Ui, counters: &CountersOwned) {
             ui.painter().rect_filled(rect, t.radius.s, t.colors.surface_raised);
             let fill = Rect::from_min_max(rect.left_top(), pos2(rect.left() + rect.width() * share.clamp(0.0, 1.0), rect.bottom()));
             ui.painter().rect_filled(fill, t.radius.s, t.colors.accent);
-            gauge.on_hover_text(format!("{} frames queued in the device's buffer", words::grouped(u64::from(queued.get()))));
-            ui.label(mono(format!("{:.0} %", share * 100.0)));
+            Tip::new("Queue")
+                .text(format!("{} frames queued in the device's buffer", words::grouped(u64::from(queued.get()))))
+                .show(gauge);
+            ui.add(Readout::new("Queue of the buffer", numbers::queue(queued, info.buffer)));
         }
     });
     row(ui, "Position", |ui| {
-        let position = counters.position.map_or_else(|| "not reported".to_owned(), |at| words::grouped(at.get()));
         let offset = counters.start_offset.map_or(0, |offset| offset.get());
-        ui.label(format!("frame {position} · start offset {} frames", words::grouped(offset)));
+        let offset = format!("· start offset {} frames", words::grouped(offset));
+        match counters.position {
+            Some(at) => {
+                ui.label("frame");
+                ui.add(Readout::new("Position", numbers::position(at)));
+                ui.label(offset);
+            }
+            None => {
+                ui.label(format!("frame not reported {offset}"));
+            }
+        }
     });
     row(ui, "Thread", |ui| {
         let thread = if info.realtime {
@@ -446,26 +488,9 @@ fn seconds(span: exact_units::Nanos<u64>) -> String {
     }
 }
 
-/// A span in milliseconds with three decimals: `0.289 ms`.
-fn millis_f(span: exact_units::Nanos<u64>) -> String {
-    format!("{:.3} ms", span.get() as f64 / 1e6)
-}
-
 /// A host time since the first block as minutes and seconds: `2:30`.
 fn clock_time(since: exact_units::Nanos<u64>) -> String {
     // spirit-level: allow(exact-units-in-bodies) whole seconds of the span, for the words
     let seconds = since.get() / 1_000_000_000;
     format!("{}:{:02}", seconds / 60, seconds % 60)
-}
-
-/// `value` with `decimals` decimals, its whole part grouped by thousands: `95 981.55`.
-fn decimal(value: f64, decimals: usize) -> String {
-    let text = format!("{value:.decimals$}");
-    let (whole, fraction) = text.split_once('.').unwrap_or((&text, ""));
-    let grouped = whole.parse::<u64>().map_or_else(|_| whole.to_owned(), words::grouped);
-    if fraction.is_empty() {
-        grouped
-    } else {
-        format!("{grouped}.{fraction}")
-    }
 }

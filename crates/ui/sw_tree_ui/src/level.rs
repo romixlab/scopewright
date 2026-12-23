@@ -12,7 +12,7 @@ use egui::collapsing_header::CollapsingState;
 use egui::{Id, Ui};
 use sw_tree::Path;
 use ve_theme::segments::{Segment, SegmentSize, Segments, picture};
-use ve_theme::{Tone, UiExt as _};
+use ve_theme::{Tip, Tone, UiExt as _};
 use ww_self::{ApiBundleOwned, ApiItemKindOwned, ApiItemOwned, ApiLevelOwned};
 
 /// What the drawing of one frame reads and changes.
@@ -92,12 +92,15 @@ fn one(draw: &mut Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, path: &Path, selec
                 stream::sink(draw, ui, item, path, ty, id);
             }
             ApiItemKindOwned::Keys { .. } => {
-                ui.muted_label("names the elements of its array by key")
-                    .on_hover_text("The view picks an element by its index; picking one by key is not offered.");
+                let keys = ui.muted_label("names the elements of its array by key");
+                Tip::new("Keys")
+                    .text("The view picks an element by its index; picking one by key is not offered.")
+                    .show(keys);
             }
             ApiItemKindOwned::Mount { .. } => {
-                ui.muted_label("a slot for another API")
-                    .on_hover_text("What it holds has an API of its own, read at run time: open that device's view to reach it.");
+                Tip::new("Slot")
+                    .text("What it holds has an API of its own, read at run time: open that device's view to reach it.")
+                    .show(ui.muted_label("a slot for another API"));
             }
             ApiItemKindOwned::Trait { .. } => {}
         }
