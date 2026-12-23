@@ -78,7 +78,7 @@ pub(crate) async fn record(process: &Arc<Process>, cx: &CallContext, spec: Recor
     let session = process.session(cx);
     let joins = joins(spec.onto)?;
     let devices = streaming(process, cx).await;
-    let mut picked = asked_for(&devices, spec.sources.as_deref()).map_err(CallError::Api)?;
+    let mut picked = asked_for(&devices, spec.sources.as_ref().map(|sources| sources.as_slice())).map_err(CallError::Api)?;
     if let Some(at) = left_to_record(&session, &joins, &mut picked).map_err(CallError::Api)? {
         return Ok(at);
     }
