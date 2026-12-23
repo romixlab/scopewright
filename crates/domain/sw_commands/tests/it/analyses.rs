@@ -71,9 +71,9 @@ pub(crate) async fn known(bench: &Bench, cx: &CallContext) -> sw_jobs::Known {
 /// `track`'s entries as `sw_jobs::offers::of` gives them over `bench`'s store and session, read the same way a
 /// lane's menu reads them.
 async fn menu(bench: &Bench, cx: &CallContext, track: TrackId) -> Vec<sw_jobs::Offer> {
-    let store = bench.commands.captures().store().clone();
     let known = known(bench, cx).await;
-    sw_jobs::offers::of(&store, track, &known)
+    let captures = bench.commands.captures();
+    sw_jobs::offers::of(&captures, track, (&known, None))
 }
 
 /// Asserts that `session.analyses.offers(track)` carries exactly the entries `sw_jobs::offers::of` gives, which is what

@@ -39,7 +39,7 @@ fn analyse_span_computes_a_spectrogram_of_the_selection_alone_whose_relation_dim
     assert!(0 < span.start.raw() && span.end.raw() < clip_end, "inside the clip: {span:?}");
 
     let known = sw_jobs::Known { spectrograms: vec![found], ..Default::default() };
-    let [head] = sw_jobs::heads::of(&known).try_into().expect("one head");
+    let [head] = sw_jobs::heads::of(&known, None).try_into().expect("one head");
     assert_eq!(head.track, found.output.track, "on the spectrogram's lane");
     assert!(h.query_by_label(&head.text).is_some(), "the head names the span: {}", head.text);
 

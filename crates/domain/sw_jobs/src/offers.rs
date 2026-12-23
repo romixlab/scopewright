@@ -13,7 +13,7 @@ use crate::analysis::{Kind, lane, runs_over};
 use crate::offer::{ANALYSE, Offer};
 use crate::{bursts, rate};
 use sw_api_types::{RunId, TimeRange, TrackId, TrackRef};
-use sw_capture::Captures;
+use sw_capture::{Captures, Tick};
 use sw_capture::eventfull_store::Store;
 use sw_producers::series::Series;
 use sw_session_api::{
@@ -53,11 +53,13 @@ pub struct Known {
     pub recording: Option<RunId>,
 }
 
-/// The entries the lane of `track` offers, of `store`: a result's own settings and Remove where `track` is one, and
-/// the Analyse and Operators submenus' entries, those that do not apply to `track`'s kind off with the reason.
-pub fn of(store: &Store, track: TrackId, known: &Known) -> Vec<Offer> {
+/// The entries the lane of `track` offers, in `captures`: a result's own settings, its span's entries (TL-361) and
+/// Remove where `track` is one, `selection` the span selected, and the Analyse and Operators submenus' entries, those that do not apply to `track`'s kind off with the reason.
+pub fn of(captures: &Captures, track: TrackId, (known, selection): (&Known, Option<TimeRange>)) -> Vec<Offer> {
+    let store = captures.store();
     let mut entries = own_entries(known, store, track);
     entries.extend(crate::recompute::entry(store, known, track));
+    entries.extend(crate::respan::offers(captures, track, (known, selection)));
     entries.extend(analyse_entries(store, track));
     entries.extend(crate::operator::operator_entries(store, track, &known.operators));
     entries
@@ -65,9 +67,11 @@ pub fn of(store: &Store, track: TrackId, known: &Known) -> Vec<Offer> {
 
 /// The Analyse span entries of a selection's menu over `span` (TL-255): per track of `named`, with the name its
 /// submenu takes, the spectrogram, bursts or rate its lane offers, each over the selected span alone. The entries of
-/// one track sit in Analyse span itself. One whose span holds no run of its track is off.
-pub fn span_offers(captures: &Captures, span: TimeRange, named: &[(TrackId, String)]) -> Vec<Offer> {
+/// one track sit in Analyse span itself. One whose span holds no run of its track is off. `wall_zero` is the UTC of
+/// session time 0 where the ruler reads dates.
+pub fn span_offers(captures: &Captures, (span, wall_zero): (TimeRange, Option<Tick>), named: &[(TrackId, String)]) -> Vec<Offer> {
     let store = captures.store();
+    let over = crate::words::span_words(span, wall_zero);
     let mut entries = Vec::new();
     for (track, name) in named {
         let mut menu = vec![ANALYSE_SPAN.to_owned()];
@@ -78,7 +82,7 @@ pub fn span_offers(captures: &Captures, span: TimeRange, named: &[(TrackId, Stri
             .into_iter()
             .any(|run| crate::analysis::span::shown_covers(captures, TrackRef { run, track: *track }, span));
         let applies = analyse_entries(store, *track).into_iter().filter(|entry| entry.off.is_none());
-        let analyses = applies.filter_map(|entry| span_entry(entry, span, *track));
+        let analyses = applies.filter_map(|entry| span_entry(entry, &over, *track));
         entries.extend(analyses.map(|entry| {
             Offer {
                 menu: menu.clone(),
@@ -97,15 +101,15 @@ pub fn span_chosen(id: &str) -> Option<(TrackId, &str)> {
     Some((TrackId(track.parse().ok()?), analysis))
 }
 
-/// The Analyse span entry over `span` of `track` that stands for its lane's Analyse `entry`; `None` for an entry that
+/// The Analyse span entry over a span, `over` in words, of `track` that stands for its lane's Analyse `entry`; `None` for an entry that
 /// opens a view, such as a table, but the Spectrum view, which reads the selection.
-fn span_entry(entry: Offer, span: TimeRange, track: TrackId) -> Option<Offer> {
+fn span_entry(entry: Offer, over: &str, track: TrackId) -> Option<Offer> {
     let what = match entry.id.as_str() {
         #[cfg(not(target_arch = "wasm32"))]
         crate::spectrogram::SPECTROGRAM => "spectrogram",
         #[cfg(not(target_arch = "wasm32"))]
         crate::spectrum::SPECTRUM => {
-            let hover = crate::spectrum::span_hover(&crate::words::span_words(span));
+            let hover = crate::spectrum::span_hover(over);
             return Some(Offer {
                 id: format!("{SPAN_PREFIX}{}/{}", track.0, entry.id),
                 hover,
@@ -116,7 +120,6 @@ fn span_entry(entry: Offer, span: TimeRange, track: TrackId) -> Option<Offer> {
         rate::RATE => "rate",
         _ => return None,
     };
-    let over = crate::words::span_words(span);
     Some(Offer {
         id: format!("{SPAN_PREFIX}{}/{}", track.0, entry.id),
         hover: format!(

@@ -90,9 +90,10 @@ impl sw_session_api::analyses::Analyses for AnalysesLevel<'_> {
 
     async fn offers(&self, cx: &CallContext, track: TrackId) -> Reply<MaxLen<Vec<AnalysisOfferOwned>, OFFERS_MAX>> {
         let session = self.area.session(cx);
-        let store = session.tapes().captures().store().clone();
+        let captures = session.tapes().captures().clone();
         let known = known(self.area.process, &session);
-        let offers = sw_jobs::offers::of(&store, track, &known);
+        let selection = session.view().get().selection.range;
+        let offers = sw_jobs::offers::of(&captures, track, (&known, selection));
         Ok(MaxLen::new(offers.into_iter().map(offer_wire).collect()).expect("OFFERS_MAX bounds a track's lane"))
     }
 
@@ -108,6 +109,20 @@ impl sw_session_api::analyses::Analyses for AnalysesLevel<'_> {
         let known = known(self.area.process, &session);
         let plan = sw_jobs::recompute::plan(&store, &known, track).map_err(|off| crate::calls::wrong_state(&off.short()))?;
         sw_jobs::recompute::run((&session, me), &plan)
+    }
+
+    async fn set_span(&self, cx: &CallContext, track: TrackId, span: Option<TimeRange>) -> Reply<JobId> {
+        use sw_jobs::respan::{Refused, refused, set};
+        let session = self.area.session(cx);
+        let me = self.area.me(cx)?;
+        let captures = session.tapes().captures().clone();
+        let known = known(self.area.process, &session);
+        let no = |why: Refused| crate::calls::wrong_state(why.short());
+        if let Some(why) = refused(&captures, &known, (track, span)) {
+            return Err(no(why));
+        }
+        // it may have gone since it was looked at
+        set((&session, me), (track, span)).unwrap_or_else(|| Err(no(Refused::Unknown)))
     }
 }
 

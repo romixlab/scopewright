@@ -76,8 +76,8 @@ pub(crate) struct Drawn {
     facts: Facts,
     /// Whether a frame drew it.
     drawn: bool,
-    /// The lanes marked failed in the last frame.
-    failed: Vec<LaneTrack>,
+    /// The lanes given a state in the last frame.
+    marked: Vec<LaneTrack>,
 }
 
 /// The host's colour for each project open, read through `commands`, resolved against `ui`'s current theme, for
@@ -144,7 +144,7 @@ impl Drawn {
             lane_folds,
             facts: Facts::new(Arc::clone(commands.describers())),
             drawn: false,
-            failed: Vec::new(),
+            marked: Vec::new(),
         };
         if places.put(&mut drawn, commands.runs_span())? && commands.records() {
             // left off the live edge of a recording: the window stays there, and the follow button goes back
@@ -155,14 +155,15 @@ impl Drawn {
         Ok(drawn)
     }
 
-    /// Marks the lanes of `failed` failed, each with why, and those no longer among them not (TL-315).
-    pub(crate) fn mark_failed(&mut self, failed: Vec<(LaneTrack, String)>) {
-        for lane in core::mem::take(&mut self.failed) {
+    /// Gives each lane of `states` its state, the last where it has several, and those no longer among them none:
+    /// failed with why (TL-315), or computing while its new result does not show (TL-361).
+    pub(crate) fn mark(&mut self, states: Vec<(LaneTrack, LaneState)>) {
+        for lane in core::mem::take(&mut self.marked) {
             self.timeline.set_lane_status(lane, None);
         }
-        for (lane, reason) in failed {
-            self.timeline.set_lane_status(lane, Some(LaneState::Failed { reason }));
-            self.failed.push(lane);
+        for (lane, state) in states {
+            self.timeline.set_lane_status(lane, Some(state));
+            self.marked.push(lane);
         }
     }
 

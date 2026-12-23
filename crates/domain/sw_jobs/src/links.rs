@@ -1,0 +1,39 @@
+//! The parts of every result lane, whatever their kind: what each reads, covers and writes.
+
+use crate::offers::Known;
+use sw_api_types::{TimeRange, TrackId, TrackRef};
+use sw_capture::eventfull_store::Store;
+use sw_session_api::JobId;
+
+/// A part of a result lane: what it reads and what it writes.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Link {
+    /// What begins the ids of its kind's entries: "rate".
+    pub(crate) kind: &'static str,
+    pub(crate) input: TrackRef,
+    /// The span its lane covers alone; `None`: the whole track.
+    pub(crate) span: Option<TimeRange>,
+    pub(crate) output: TrackRef,
+    pub(crate) job: Option<JobId>,
+}
+
+/// The parts of every result lane of `known`.
+pub(crate) fn links(known: &Known) -> Vec<Link> {
+    let link = |kind| move |(input, span, output, job)| Link { kind, input, span, output, job };
+    let spectrograms = known.spectrograms.iter().map(|s| (s.input, s.span, s.output, s.job)).map(link("spectrogram"));
+    let bursts = known.bursts.iter().map(|b| (b.input, b.span, b.output, b.job)).map(link("bursts"));
+    let rates = known.rates.iter().map(|r| (r.input, r.span, r.output, r.job)).map(link("rate"));
+    let filters = known.filters.iter().map(|f| (f.input, f.span, f.output, f.job)).map(link("filter"));
+    let heat_maps = known.heat_maps.iter().map(|h| (h.input, h.span, h.output, h.job)).map(link("heat_map"));
+    let operators = known.operators.iter().map(|o| (o.input, o.span, o.output, o.job)).map(link("operator"));
+    let events = rates.chain(filters).chain(heat_maps);
+    spectrograms.chain(bursts).chain(events).chain(operators).collect()
+}
+
+/// The result lanes of `known` whose job runs while `store` does not show what it writes: the result before still
+/// shows, or nothing yet. Once the new one shows, the store itself says how far it is.
+pub fn computing_unshown(store: &Store, known: &Known) -> Vec<TrackId> {
+    let running = links(known).into_iter().filter(|link| link.job.is_some_and(|job| known.running.contains(&job)));
+    let unshown = running.filter(|link| !crate::analysis::runs_over(store, link.output.track).contains(&link.output.run));
+    unshown.map(|link| link.output.track).collect()
+}

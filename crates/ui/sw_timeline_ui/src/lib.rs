@@ -81,6 +81,7 @@ mod xy_look;
 use comments::Sending;
 use drawn::{Chosen, Drawn, Menus, Now};
 use eventfull_timeline::theme;
+use eventfull_view::absence::Absence;
 use eventfull_view::comments::CommentView;
 use eventfull_view::status::LaneState;
 use eventfull_view::{PlayClock, Window};
@@ -240,8 +241,19 @@ impl TimelinePanel {
 
     /// The stretches of `track`'s lane the last frame marked not recording, in ticks of the session's clock (TL-276).
     pub fn not_recording(&self, track: TrackId) -> Vec<TickSpan> {
+        self.absent(track, Absence::NotRecording)
+    }
+
+    /// The stretches of `track`'s lane the last frame marked not computed, outside the span the lane covers (TL-361).
+    pub fn not_computed(&self, track: TrackId) -> Vec<TickSpan> {
+        self.absent(track, Absence::NotComputed)
+    }
+
+    /// The stretches of `track`'s lane the last frame marked with `absence`.
+    fn absent(&self, track: TrackId, absence: Absence) -> Vec<TickSpan> {
         let Some(drawn) = &self.drawn else { return Vec::new() };
-        drawn.timeline.unrecorded(track).into_iter().map(|m| m.span).collect()
+        let marks = drawn.timeline.unrecorded(track).into_iter();
+        marks.filter(|mark| mark.absence == absence).map(|mark| mark.span).collect()
     }
 
     /// The commentary lane's threads, focus and draft, once the panel draws a track.
@@ -386,7 +398,7 @@ impl TimelinePanel {
     fn menus(&self, commands: &Commands) -> Menus {
         let Some(analyses) = &self.analyses else { return (None, None) };
         let spans = ask::offered(commands.clone(), analyse::Analyses::span_actions(commands.clone()));
-        let lanes = ask::offered_on_lane(commands.clone(), analyses.actions(Arc::clone(commands.captures().store())));
+        let lanes = ask::offered_on_lane(commands.clone(), analyses.actions(commands.clone()));
         (Some(lanes), Some(spans))
     }
 
@@ -394,7 +406,7 @@ impl TimelinePanel {
     #[cfg(not(target_arch = "wasm32"))]
     fn heads(&self, commands: &Commands) -> Heads {
         let analyses = self.analyses.as_ref();
-        analyses.map(|analyses| analyses.heads(commands.captures().store())).unwrap_or_default()
+        analyses.map(|analyses| analyses.heads(commands.captures().store(), self.wall_zero())).unwrap_or_default()
     }
 
     /// The tracks of the heat maps whose lowest bin draws on top (TL-266).
@@ -403,15 +415,16 @@ impl TimelinePanel {
         self.analyses.as_ref().map(analyse::Analyses::falling).unwrap_or_default()
     }
 
-    /// The lanes whose analysis failed, and why (TL-315).
+    /// The states of the result lanes the store does not tell of: failed, and why (TL-315), or computing (TL-361).
     #[cfg(not(target_arch = "wasm32"))]
-    fn failed_lanes(&self) -> Vec<(LaneTrack, String)> {
-        self.analyses.as_ref().map(analyse::Analyses::failed_lanes).unwrap_or_default()
+    fn lane_states(&self, commands: &Commands) -> Vec<(LaneTrack, LaneState)> {
+        let analyses = self.analyses.as_ref();
+        analyses.map(|analyses| analyses.lane_states(commands.captures().store())).unwrap_or_default()
     }
 
-    /// The web build analyses nothing: no analysis fails.
+    /// The web build analyses nothing: no lane has a state of its own.
     #[cfg(target_arch = "wasm32")]
-    fn failed_lanes(&self) -> Vec<(LaneTrack, String)> {
+    fn lane_states(&self, _commands: &Commands) -> Vec<(LaneTrack, LaneState)> {
         Vec::new()
     }
 
@@ -492,10 +505,11 @@ impl Widget for TimelinePanel {
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(analyses) = &mut self.analyses {
             analyses.over(&commands);
+            analyses.select(self.drawn.as_ref().and_then(|drawn| drawn.view.selection().range()));
         }
         let heads = self.heads(&commands);
         let falling = self.falling();
-        let failed = self.failed_lanes();
+        let states = self.lane_states(&commands);
         let now = self.now(&commands);
         let Some(drawn) = &mut self.drawn else { return };
         self.sending.frame(ui, self.api.as_ref());
@@ -522,7 +536,7 @@ impl Widget for TimelinePanel {
         let steered = drawn.steer(ui.ctx());
         let asked = drawn.asked(ask, now);
         drawn.fall(&falling);
-        drawn.mark_failed(failed);
+        drawn.mark(states);
         let shown = drawn.show(ui, (now, &mut self.playback), (&commands, &heads));
         // the timeline's own keys play, pause and stop too
         let asked = asked.and(drawn.hold(now));

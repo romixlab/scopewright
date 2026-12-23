@@ -5,16 +5,18 @@
 use crate::analyses::analysed;
 use crate::files::sound;
 use crate::lanes::{clock_of, done, layers, onto, saw, track_of};
-use crate::project::at;
+use crate::project::{at, wrong_state};
 use crate::session::refused;
 use crate::spectrogram::SMALL;
 use crate::{Bench, TokioTasks};
 use std::sync::Arc;
 use sw_api::Scopewright as _;
-use sw_api_types::{SessionTime, TimeRange, TrackRef};
+use sw_api_types::{RunId, SelectionOwned, SessionTime, TimeRange, TrackId, TrackRef};
 use sw_commands::HeldTasks;
 use sw_session_api::{Analyses as _, JobStateOwned, Jobs as _, Project as _, ResultLane, Session as _, SessionError, SpectrogramSettings};
 use sw_settings::{AnalysisKind, AnalysisSettings, SaveData};
+use sw_view_api::View as _;
+use ww_api::prelude::MaxLen;
 use ww_si::{Count, Nanos};
 
 /// A millisecond, on the session's clock.
@@ -162,4 +164,138 @@ async fn a_span_spectrogram_computed_at_a_save_is_computed_again_over_its_span()
     assert_eq!(bench.ended(job).await, JobStateOwned::Done);
     let found = analysed(&session, &cx).await.spectrograms.first().copied().expect("one part");
     assert_eq!((found.span, found.settings, found.steps), (Some(inside()), SMALL, whole.steps), "the same recipe");
+}
+
+/// The runs each part of the session's one spectrogram lane reads, with the span each covers, and the lane's track.
+async fn parts(bench: &Bench) -> (TrackId, Vec<(TrackRef, Option<TimeRange>)>) {
+    let listed = analysed(&bench.served.session(), &Bench::person()).await.spectrograms;
+    let output = listed.first().expect("a part").output.track;
+    assert!(
+        listed.iter().all(|part| (part.output.track, part.lane) == (output, ResultLane(0))),
+        "one lane on one track: {listed:?}"
+    );
+    (output, listed.iter().map(|part| (part.input, part.span)).collect())
+}
+
+/// Lets every job of the session's spectrograms run until it ends.
+async fn all_done(bench: &Bench) {
+    let listed = analysed(&bench.served.session(), &Bench::person()).await.spectrograms;
+    done(bench, listed.iter().map(|part| part.job)).await;
+}
+
+/// A lane over a span takes the whole track, on its own track with its settings, and its span again, which undoes that
+/// (TL-361).
+#[tokio::test(start_paused = true)]
+async fn a_span_lane_takes_the_whole_track_and_its_span_back() {
+    let bench = Bench::new();
+    let session = bench.served.session();
+    let cx = Bench::person();
+    let track = two_files(&bench).await;
+    session.analyses().start_span(&cx, track, inside(), SMALL.into()).await.expect("begun over the span");
+    all_done(&bench).await;
+    let (output, before) = parts(&bench).await;
+    assert_eq!(before, [(track, Some(inside()))]);
+    let spans = |shown: Vec<(RunId, Option<(u64, i64, i64)>)>| shown.into_iter().map(|(_, range)| range).collect::<Vec<_>>();
+    let shown = spans(layers(&bench, output));
+
+    session.analyses().set_span(&cx, output, None).await.expect("begun over the whole track");
+    all_done(&bench).await;
+    let (now, whole) = parts(&bench).await;
+    assert_eq!(now, output, "the lane keeps its track, and so its place, name and colours");
+    assert_eq!(whole.len(), 2, "a part for each file: {whole:?}");
+    assert!(whole.iter().all(|(_, span)| span.is_none()), "{whole:?}");
+    assert_eq!(layers(&bench, output).len(), 2, "both show");
+    let listed = analysed(&session, &cx).await.spectrograms;
+    assert!(listed.iter().all(|part| part.settings == SMALL), "with the settings it had: {listed:?}");
+
+    session.analyses().set_span(&cx, output, Some(inside())).await.expect("begun over the span again");
+    all_done(&bench).await;
+    assert_eq!(parts(&bench).await, (output, before), "as it was");
+    assert_eq!(spans(layers(&bench, output)), shown, "shown over the span alone again");
+}
+
+/// What a lane showed stays until its new result shows, also the parts of files the new span leaves out (TL-361).
+#[tokio::test(start_paused = true)]
+async fn a_lane_shows_what_it_held_until_its_new_span_is_computed() {
+    let tasks = Arc::new(HeldTasks::new(sw_jobs::spectrogram::TASK, Arc::new(TokioTasks)));
+    let bench = Bench::on_files_on(tasks.clone());
+    let session = bench.served.session();
+    let cx = Bench::person();
+    let track = two_files(&bench).await;
+    session.analyses().start(&cx, track, None, SMALL.into()).await.expect("begun whole");
+    while let Some(work) = tasks.take() {
+        work.await;
+    }
+    all_done(&bench).await;
+    let (output, _) = parts(&bench).await;
+    let whole = layers(&bench, output);
+    assert_eq!(whole.len(), 2, "a part for each file");
+
+    session.analyses().set_span(&cx, output, Some(inside())).await.expect("begun over the span");
+    assert_eq!(parts(&bench).await.1, [(track, Some(inside()))], "listed over its new span at once");
+    assert_eq!(layers(&bench, output), whole, "both files' parts show while the new one is computed");
+    while let Some(work) = tasks.take() {
+        work.await;
+    }
+    all_done(&bench).await;
+    let now = layers(&bench, output);
+    let (start, end) = own_ticks(&bench, track, inside());
+    let [(run, range)] = now[..] else { panic!("the new part alone: {now:?}") };
+    assert_eq!(range, Some((clock_of(&bench, track.run), start, end)));
+    assert!(whole.iter().all(|(old, _)| *old != run), "a new run");
+}
+
+/// A span the lane covers already, one over no file, and a track of no result are refused with the reason, and nothing
+/// changes (TL-361).
+#[tokio::test(start_paused = true)]
+async fn a_span_a_lane_cannot_take_is_refused() {
+    let bench = Bench::new();
+    let session = bench.served.session();
+    let cx = Bench::person();
+    let track = two_files(&bench).await;
+    session.analyses().start_span(&cx, track, inside(), SMALL.into()).await.expect("begun");
+    all_done(&bench).await;
+    let before = parts(&bench).await;
+    let gap = TimeRange::new(ms(200), ms(700)).expect("a range");
+    for (on, span) in [(before.0, Some(inside())), (before.0, Some(gap)), (track.track, None)] {
+        let reply = session.analyses().set_span(&cx, on, span).await;
+        assert!(wrong_state(&reply), "{on:?} over {span:?}: {reply:?}");
+    }
+    assert_eq!(parts(&bench).await, before, "nothing changed");
+    session.analyses().set_span(&cx, before.0, None).await.expect("begun");
+    all_done(&bench).await;
+    let reply = session.analyses().set_span(&cx, before.0, None).await;
+    assert!(wrong_state(&reply), "over the whole track already: {reply:?}");
+}
+
+/// The lane's entries go by the selection of the session's view: off with the reason where they would do nothing
+/// (TL-361).
+#[tokio::test(start_paused = true)]
+async fn the_entries_of_a_lanes_span_go_by_the_shared_selection() {
+    let bench = Bench::new();
+    let session = bench.served.session();
+    let cx = Bench::person();
+    let track = two_files(&bench).await;
+    session.analyses().start_span(&cx, track, inside(), SMALL.into()).await.expect("begun");
+    all_done(&bench).await;
+    let (output, _) = parts(&bench).await;
+    let offered = async || {
+        let offers = session.analyses().offers(&cx, output).await.expect("listed").into_inner();
+        let ours = offers.into_iter().filter(|offer| sw_jobs::respan::Entry::of(offer.id.as_str()).is_some());
+        ours.map(|offer| (offer.label.as_str().to_owned(), offer.off.is_none())).collect::<Vec<_>>()
+    };
+    let expected = |selection| {
+        [("Compute the whole track", true), ("Compute the selection", selection), ("Show it", true)].map(|(label, on)| (label.to_owned(), on))
+    };
+    assert_eq!(offered().await, expected(false), "nothing is selected");
+    let wider = TimeRange::new(ms(5), ms(40)).expect("a range");
+    for (range, on) in [(wider, true), (inside(), false)] {
+        let selection = SelectionOwned {
+            items: MaxLen::new(Vec::new()).expect("empty"),
+            range: Some(range),
+            tracks: MaxLen::new(Vec::new()).expect("empty"),
+        };
+        bench.served.view().select(&cx, selection).await.expect("selected");
+        assert_eq!(offered().await, expected(on), "{range:?} selected");
+    }
 }
