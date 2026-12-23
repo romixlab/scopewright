@@ -22,6 +22,8 @@ futures-lite = { workspace = true }
 logweaver_marks = { workspace = true }
 sw_actors = { workspace = true }
 sw_actors_api = { workspace = true, features = ["local"] }
+# the channels of a converter as sources (ADC-1)
+sw_adc = { workspace = true }
 sw_api = { workspace = true, features = ["local"] }
 sw_api_types = { workspace = true, features = ["std"] }
 sw_capture = { workspace = true }
