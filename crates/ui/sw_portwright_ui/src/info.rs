@@ -1,10 +1,11 @@
 //! The Device panel: which dongle it is, the name and notes the person gave it, its firmware, last reset and counters
 //! (DEV-2).
 
+use crate::board::BOARD;
 use egui::Ui;
 use sw_panels::{DevicePanel, DeviceView, Failed};
 use sw_portwright::info::Info;
-use ve_device::{Number, PanelButton, Section, State, TextEntry, Value, block, row, sign};
+use ve_device::{BoardPicture, Number, PanelButton, Section, State, TextEntry, Value, block, row, row_with, sign};
 use ww_user_info::UserInfoError;
 
 sw_panels::role_panel! {
@@ -20,14 +21,16 @@ const NAME: &str = "device.label.name";
 const NOTES: &str = "device.label.notes";
 
 /// The items a line shows.
-const BOARD: &str = "device.board.BOARD";
+const BOARD_INFO: &str = "device.board.BOARD";
 const FIRMWARE: &str = "device.firmware.FIRMWARE";
 const LAST_RESET: &str = "device.last_reset.last_reset";
 
-/// The room of the name and of the serial number.
-const NAME_ROOM: f32 = 178.0;
-/// The room of the notes.
-const NOTES_ROOM: f32 = 280.0;
+/// How large the small picture of the board is drawn, points a millimetre.
+const PICTURE_SCALE: f32 = 2.0;
+/// The room of the names beside the picture.
+const HEAD_NAMES: f32 = 48.0;
+/// The room of the name, the notes and the serial number beside the picture.
+const HEAD_ROOM: f32 = 178.0;
 /// The characters of a serial number that are shown at each of its ends.
 const SERIAL_ENDS: usize = 8;
 
@@ -52,7 +55,13 @@ impl DeviceView for InfoView {
         let mut asks = Vec::new();
         device.card("Device").show(ui, |ui| {
             block(ui, |ui| {
-                label(ui, device, &mut asks);
+                ui.horizontal_top(|ui| {
+                    picture(ui, device);
+                    ui.vertical(|ui| {
+                        label(ui, device, &mut asks);
+                        serial(ui, device);
+                    });
+                });
                 board(ui, device);
             });
             firmware(ui, device);
@@ -88,38 +97,55 @@ impl DeviceView for InfoView {
     }
 }
 
+/// The board from above, small. It lights no contact: this panel does not read what they carry.
+fn picture(ui: &mut Ui, device: &DevicePanel<Info>) {
+    match &*BOARD {
+        Ok(board) => {
+            let about = "The dongle from above, its plug to the left. The Pins panel shows what each pin carries.";
+            let picture = BoardPicture::new("Portwright", about, board).scale(PICTURE_SCALE);
+            picture.state(device.state()).show(ui).response.on_hover_text(about);
+        }
+        Err(why) => {
+            ve_theme::props::notice(ui, ve_theme::Tone::Crit, why);
+        }
+    }
+}
+
 /// The name and the notes, which the person can change.
 fn label(ui: &mut Ui, device: &DevicePanel<Info>, asks: &mut Vec<Ask>) {
     let info = device.model();
-    let entry = |ui: &mut Ui, (name, about): (&str, &str), item, current: Option<&str>, room| {
-        row(ui, name, |ui| {
-            let field = TextEntry::new(name, about, current.unwrap_or_default()).width(room);
+    let entry = |ui: &mut Ui, (name, about): (&str, &str), item, current: Option<&str>| {
+        row_with(ui, name, HEAD_NAMES, |ui| {
+            let field = TextEntry::new(name, about, current.unwrap_or_default()).width(HEAD_ROOM);
             field.state(part(device, item)).show(ui).wanted
         })
     };
     let about = "Kept in the dongle, so every computer shows it.";
-    asks.extend(entry(ui, ("name", about), NAME, info.name.as_deref(), NAME_ROOM).map(Ask::Name));
+    asks.extend(entry(ui, ("name", about), NAME, info.name.as_deref()).map(Ask::Name));
     let about = "What to know about this dongle. Kept in it, like the name.";
-    asks.extend(entry(ui, ("notes", about), NOTES, info.notes.as_deref(), NOTES_ROOM).map(Ask::Notes));
+    asks.extend(entry(ui, ("notes", about), NOTES, info.notes.as_deref()).map(Ask::Notes));
+}
+
+/// The serial number, short; a click copies all of it.
+fn serial(ui: &mut Ui, device: &DevicePanel<Info>) {
+    row_with(ui, "serial", HEAD_NAMES, |ui| match device.model().serial() {
+        Some(serial) => {
+            let short = short(serial);
+            let about = format!("The serial number, {serial}. A click copies it.");
+            // copying needs no dongle, so the button works while it is away
+            if ui.add(PanelButton::new(&short, &about).width(HEAD_ROOM)).clicked() {
+                ui.ctx().copy_text(serial.to_owned());
+            }
+        }
+        None => words(ui, ("serial", "The serial number."), None, part(device, BOARD_INFO)),
+    });
 }
 
 /// Which board it is.
 fn board(ui: &mut Ui, device: &DevicePanel<Info>) {
     let info = device.model();
-    match info.serial() {
-        Some(serial) => {
-            let short = short(serial);
-            let about = format!("The serial number, {serial}. A click copies it.");
-            // copying needs no dongle, so the button works while it is away
-            let copy = PanelButton::new(&short, &about).width(NAME_ROOM);
-            if row(ui, "serial", |ui| ui.add(copy)).clicked() {
-                ui.ctx().copy_text(serial.to_owned());
-            }
-        }
-        None => line(ui, ("serial", "The serial number."), None, part(device, BOARD)),
-    }
     let about = "The board and its revision. \"Assumed\": nothing on the board told the firmware.";
-    line(ui, ("board", about), info.board_words(), part(device, BOARD));
+    line(ui, ("board", about), info.board_words(), part(device, BOARD_INFO));
     let variant = info.variant_words().map(str::to_owned);
     line(ui, ("variant", "Which USB hub is on the board."), variant, part(device, "device.variant"));
 }
@@ -165,10 +191,15 @@ fn counters(ui: &mut Ui, device: &DevicePanel<Info>) {
 }
 
 /// A line with a value in words; a dash while there is none.
-fn line(ui: &mut Ui, (name, about): (&str, &str), words: Option<String>, state: State) {
+fn line(ui: &mut Ui, (name, about): (&str, &str), text: Option<String>, state: State) {
+    row(ui, name, |ui| words(ui, (name, about), text, state));
+}
+
+/// A value in words, without the name beside it.
+fn words(ui: &mut Ui, (name, about): (&str, &str), text: Option<String>, state: State) {
     // the words start at the left end, unlike digits
-    let value = Value::new(name, about, Number::text(words, "")).digits_width(0.0);
-    row(ui, name, |ui| ui.add(value.state(state)));
+    let value = Value::new(name, about, Number::text(text, "")).digits_width(0.0);
+    ui.add(value.state(state));
 }
 
 /// The state of what shows or writes `item`; an older firmware can lack it.
