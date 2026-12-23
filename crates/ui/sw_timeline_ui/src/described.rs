@@ -61,7 +61,7 @@ impl Decoder for Described {
         let mark = Mark::Category(told.class);
         out.title(format_args!("{}", told.title.as_deref().unwrap_or(&told.line)), mark);
         for row in told.rows() {
-            let drawn = out.row(row.name, format_args!("{}", row.text));
+            let drawn = out.row(&*row.name, format_args!("{}", row.text));
             let drawn = if row.unit.is_empty() { drawn } else { drawn.unit(&row.unit) };
             let drawn = if row.marked { drawn.mark(mark) } else { drawn };
             match row.place {
@@ -90,10 +90,10 @@ impl Decoder for Described {
         };
         for field in told.fields() {
             match &field.value {
-                FieldValue::Text(text) => out.text(field.name, format_args!("{text}")),
-                FieldValue::Number { value, unit } => out.number(field.name, *value, unit),
-                FieldValue::Integer { value, .. } => out.int(field.name, *value),
-                FieldValue::Flag(flag) => out.flag(field.name, *flag),
+                FieldValue::Text(text) => out.text(&field.name, format_args!("{text}")),
+                FieldValue::Number { value, unit } => out.number(&field.name, *value, unit),
+                FieldValue::Integer { value, .. } => out.int(&field.name, *value),
+                FieldValue::Flag(flag) => out.flag(&field.name, *flag),
             }
         }
         true
@@ -153,7 +153,7 @@ mod tests {
             if odd {
                 told.row("odd", "yes".to_owned()).mark().main();
             }
-            told.field("value", FieldValue::Number { value: f64::from(*byte), unit: "B" });
+            told.field("value", FieldValue::Number { value: f64::from(*byte), unit: "B".into() });
             told.text("name", format!("byte {byte}"));
             Some(told)
         }
@@ -183,7 +183,7 @@ mod tests {
         assert_eq!(card.title, "odd one");
         let key = card.key.expect("a key value");
         assert_eq!((key.value, key.unit, key.tone), ("3", "B", CardTone::Error));
-        let names: Vec<_> = card.fields.iter().flatten().map(|row| row.name).collect();
+        let names: Vec<_> = card.fields.iter().flatten().map(|row| &*row.name).collect();
         assert_eq!(names, ["odd", "rest"], "the main row first, and none for what the title says");
         tooltip.clear();
         tooltip.item(0);

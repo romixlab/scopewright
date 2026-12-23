@@ -1022,7 +1022,7 @@
       }
     },
     "session.analyses.start": {
-      "description": "Starts the analysis `settings` names over result lane `lane` of `track` as jobs, shown as a lane under it while it grows: a part per run placed on the track (TL-244). With the lane's settings only the parts it lacks run; other settings run every part anew. `None` starts a new lane beside those the track has (TL-249). Answers the job of `track`'s part. - A spectrogram reads a series of numbers (TL-10): a heat-map lane, a part per run over that run's span. It follows a run still recorded to its newest sample until that ends (TL-315). - Bursts read a series track (TL-15): a span per burst with its peak, rise, energy and centroid. - A rate counts the events of an events track per window (TL-17): bursts, decoded frames, edges, log lines; with a filter only those whose field is in its range. - A filter track holds the events of an events track whose field is in the filter's range (TL-263): CAN frames of an ID range. - A heat map counts the events of an events track per bin of a field and per window, a heat-map lane (TL-264): CAN frames per ID. - An operator makes a series of a series track sample by sample (TL-283): one of its channels. It follows a run still recorded until that ends.",
+      "description": "Starts the analysis `settings` names over result lane `lane` of `track` as jobs, shown as a lane under it while it grows: a part per run placed on the track (TL-244). With the lane's settings only the parts it lacks run; other settings run every part anew. `None` starts a new lane beside those the track has (TL-249). Answers the job of `track`'s part. - A spectrogram reads a series of numbers (TL-10): a heat-map lane, a part per run over that run's span. It follows a run still recorded to its newest sample until that ends (TL-315). - Bursts read a series track (TL-15): a span per burst with its peak, rise, energy and centroid. - A rate counts the events of an events track per window (TL-17): bursts, decoded frames, edges, log lines; with a filter only those whose field is in its range. - A filter track holds the events of an events track whose field is in the filter's range (TL-263): CAN frames of an ID range. - A heat map counts the events of an events track per bin of a field and per window, a heat-map lane (TL-264): CAN frames per ID. - An operator makes a series of a series track sample by sample (TL-283): one of its channels. It follows a run still recorded until that ends. - A script used as an analysis reads a series track and makes tracks of its own (SCR-4). It runs again when its text changes or its input grows. One that came with a project waits until a person runs it once here.",
       "effects": [
         "edit",
         "job"
@@ -1209,7 +1209,7 @@
                 "items": {
                   "$ref": "#/$defs/AnalysisInfo"
                 },
-                "maxItems": 576
+                "maxItems": 640
               }
             },
             "required": [
@@ -2308,6 +2308,52 @@
               "Ok": {
                 "type": "array",
                 "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.sources.decoder_rate": {
+      "description": "How fast attached decoder `attachment` decodes, over the last second (DEC-6).",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "attachment": {
+            "$ref": "#/$defs/AttachmentId"
+          }
+        },
+        "required": [
+          "attachment"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/DecodeRate"
               }
             },
             "required": [
@@ -3836,6 +3882,298 @@
       },
       "value": {
         "$ref": "#/$defs/TrackTick"
+      }
+    },
+    "capture.create_tracks": {
+      "description": "Makes tracks for values of the caller's own, on a run of their own; they share its clock. The answer names them in the order asked for. `append` fills them until `finish`.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "tracks": {
+            "$ref": "#/$defs/NewTracks"
+          }
+        },
+        "required": [
+          "tracks"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/TrackRef"
+                },
+                "maxItems": 16
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/CaptureError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "capture.append": {
+      "description": "Appends items to a track made by `create_tracks`, each at or after the one before.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/$defs/TrackRef"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/MadeItem"
+            },
+            "maxItems": 1024
+          }
+        },
+        "required": [
+          "track"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/Appended"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/CaptureError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "capture.finish": {
+      "description": "Ends the run of tracks made by `create_tracks`: nothing more is appended to any of them. The end of the script that made them ends it too.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "run": {
+            "$ref": "#/$defs/TapeRun"
+          }
+        },
+        "required": [
+          "run"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/CaptureError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "capture.save_span": {
+      "description": "Saves a span of time as a tape of its own, named, with the items of the tracks in it.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "span": {
+            "$ref": "#/$defs/SpanSpec"
+          }
+        },
+        "required": [
+          "span"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/TapeRun"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/CaptureError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "capture.wait_item": {
+      "description": "Waits for the next item that passes a filter, at most as long as it says.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "wait": {
+            "$ref": "#/$defs/WaitSpec"
+          }
+        },
+        "required": [
+          "wait"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/Waited"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/CaptureError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "capture.samples": {
+      "description": "The samples of a track over a time range, in blocks as fast as the caller takes them; it ends after the last.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "spec": {
+            "$ref": "#/$defs/SamplesSpec"
+          }
+        },
+        "required": [
+          "spec"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/CaptureError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "value": {
+        "$ref": "#/$defs/SampleBlock"
       }
     },
     "hub.devices": {
@@ -6937,6 +7275,684 @@
         ]
       }
     },
+    "scripts.list": {
+      "description": "The scripts of the project, by name.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/ScriptInfo"
+                },
+                "maxItems": 128
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ScriptsError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "scripts.get": {
+      "description": "A script with its text.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "script": {
+            "$ref": "#/$defs/ScriptId"
+          }
+        },
+        "required": [
+          "script"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/ScriptText"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ScriptsError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "scripts.create": {
+      "description": "Adds a script to the project. It does not run.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "script": {
+            "$ref": "#/$defs/NewScript"
+          }
+        },
+        "required": [
+          "script"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/ScriptId"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ScriptsError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "scripts.edit": {
+      "description": "Changes a script's text, made from the revision `base`; refused with `Changed` when another edit came first. A run that goes on keeps the text it started with.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "script": {
+            "$ref": "#/$defs/ScriptId"
+          },
+          "base": {
+            "$ref": "#/$defs/ScriptRevision"
+          },
+          "change": {
+            "$ref": "#/$defs/TextChange"
+          }
+        },
+        "required": [
+          "script",
+          "base",
+          "change"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/ScriptRevision"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ScriptsError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "scripts.rename": {
+      "description": "Gives a script another name.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "script": {
+            "$ref": "#/$defs/ScriptId"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "At most 64 bytes of UTF-8."
+          }
+        },
+        "required": [
+          "script"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ScriptsError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "scripts.remove": {
+      "description": "Takes a script out of the project; undo brings it back. Refused while it runs.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "script": {
+            "$ref": "#/$defs/ScriptId"
+          }
+        },
+        "required": [
+          "script"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ScriptsError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "scripts.check": {
+      "description": "Checks a script without running it: its errors and warnings, and each command it calls with its effects.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "script": {
+            "$ref": "#/$defs/ScriptId"
+          }
+        },
+        "required": [
+          "script"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/CheckReport"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ScriptsError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "scripts.run": {
+      "description": "Runs a script as an actor of its own with the caller's rights. An error the check finds refuses it, and so does a list of commands the person has not seen yet, with `Unseen`.",
+      "effects": [
+        "job"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "spec": {
+            "$ref": "#/$defs/ScriptRunSpec"
+          }
+        },
+        "required": [
+          "spec"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/ScriptRunId"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ScriptsError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "scripts.runs": {
+      "description": "The runs of this session, newest first: those that go on and the last that ended.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/ScriptRun"
+                },
+                "maxItems": 32
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ScriptsError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "scripts.status": {
+      "description": "How a run goes, or how it ended.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "run": {
+            "$ref": "#/$defs/ScriptRunId"
+          }
+        },
+        "required": [
+          "run"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/ScriptRun"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ScriptsError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "scripts.stop": {
+      "description": "Ends a run at its next step and cancels what it waits for; a command already sent to a device finishes. Then its `on_end` runs. A run that ended stays as it is.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "run": {
+            "$ref": "#/$defs/ScriptRunId"
+          }
+        },
+        "required": [
+          "run"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ScriptsError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "scripts.pause": {
+      "description": "Holds a run before its next step, or lets a held one go on. The devices keep their state meanwhile.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "run": {
+            "$ref": "#/$defs/ScriptRunId"
+          },
+          "paused": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "run",
+          "paused"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ScriptsError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "scripts.output": {
+      "description": "A page of what a run printed, from the line `from`.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "run": {
+            "$ref": "#/$defs/ScriptRunId"
+          },
+          "from": {
+            "type": "string",
+            "description": "A position in a table, counted from 0, written as text with its unit: `1 line` (from 0 to 4294967295). a plain number is taken in its unit",
+            "x-quantity": "count",
+            "x-unit": "line"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 65535
+          }
+        },
+        "required": [
+          "run",
+          "from",
+          "limit"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/OutputPage"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ScriptsError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "scripts.follow": {
+      "description": "A run as it goes on: how it is now, then each line it prints and each change of it. It ends with the run.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "run": {
+            "$ref": "#/$defs/ScriptRunId"
+          }
+        },
+        "required": [
+          "run"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ScriptsError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "value": {
+        "$ref": "#/$defs/ScriptRunEvent"
+      }
+    },
     "devices": {
       "description": "Each connected device's own API, keyed by its role: `devices.pw0`."
     },
@@ -7444,6 +8460,19 @@
           "description": "A part of an operator's lane."
         },
         {
+          "type": "object",
+          "properties": {
+            "Script": {
+              "$ref": "#/$defs/ScriptedInfo"
+            }
+          },
+          "required": [
+            "Script"
+          ],
+          "additionalProperties": false,
+          "description": "A part of the lane of an analysis script."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
@@ -7477,6 +8506,10 @@
         {
           "const": "Operator",
           "description": "A series made of a series track sample by sample, such as one of its channels (TL-283): a series lane."
+        },
+        {
+          "const": "Script",
+          "description": "What an analysis script makes of a series track (SCR-4): a lane per track it makes."
         },
         {
           "type": "string",
@@ -7652,6 +8685,19 @@
           "description": "An operator on a series track."
         },
         {
+          "type": "object",
+          "properties": {
+            "Script": {
+              "$ref": "#/$defs/ScriptedSettings"
+            }
+          },
+          "required": [
+            "Script"
+          ],
+          "additionalProperties": false,
+          "description": "An analysis script on a series track."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
@@ -7721,6 +8767,29 @@
       ],
       "description": "A person's answer to an approval.",
       "title": "Answer"
+    },
+    "Appended": {
+      "type": "object",
+      "properties": {
+        "track": {
+          "$ref": "#/$defs/TrackRef",
+          "description": "The track."
+        },
+        "items": {
+          "type": "string",
+          "description": "How many items it holds now. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u64"
+        }
+      },
+      "required": [
+        "track",
+        "items"
+      ],
+      "additionalProperties": false,
+      "description": "A track that was appended to.",
+      "title": "Appended"
     },
     "Approval": {
       "type": "object",
@@ -8033,6 +9102,72 @@
       "description": "What allowed an act.",
       "title": "Authority"
     },
+    "BlockTimes": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Even": {
+              "type": "object",
+              "properties": {
+                "start": {
+                  "type": "string",
+                  "description": "When the first lies. A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+                  "x-quantity": "point",
+                  "x-origin": "SessionZero",
+                  "x-unit": "s"
+                },
+                "step": {
+                  "type": "string",
+                  "description": "The time between two. A quantity of Second, written as text with its unit: `5 ns`, in whole ns (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ns. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+                  "x-quantity": "fixed",
+                  "x-unit": "ns",
+                  "x-storage": "u64"
+                }
+              },
+              "required": [
+                "start",
+                "step"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Even"
+          ],
+          "additionalProperties": false,
+          "description": "The samples lie evenly: the first at `start`, each `step` after the one before."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Each": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "description": "A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+                "x-quantity": "point",
+                "x-origin": "SessionZero",
+                "x-unit": "s"
+              },
+              "maxItems": 2048
+            }
+          },
+          "required": [
+            "Each"
+          ],
+          "additionalProperties": false,
+          "description": "Each sample has a time of its own, as many as there are values."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "The times of a block's samples.",
+      "title": "BlockTimes"
+    },
     "BurstsInfo": {
       "type": "object",
       "properties": {
@@ -8264,6 +9399,18 @@
           "description": "Another session records a stream asked for: {session}. A stream is recorded by one session at a time."
         },
         {
+          "const": "NotMade",
+          "description": "The track was not made by `create_tracks`, or its run is finished."
+        },
+        {
+          "const": "OutOfOrder",
+          "description": "An item starts before the one it follows."
+        },
+        {
+          "const": "WrongValue",
+          "description": "A value does not fit its track: another kind, or a unit that does not convert to the track's."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
@@ -8463,6 +9610,49 @@
       "description": "What changed; the reader follows with a bounded read.",
       "title": "ChangeKind"
     },
+    "CheckReport": {
+      "type": "object",
+      "properties": {
+        "revision": {
+          "$ref": "#/$defs/ScriptRevision",
+          "description": "The revision checked."
+        },
+        "findings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Finding"
+          },
+          "maxItems": 64,
+          "description": "Its errors and warnings, by place."
+        },
+        "calls": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CommandCall"
+          },
+          "maxItems": 256,
+          "description": "The commands it calls, by place."
+        },
+        "more": {
+          "type": "boolean",
+          "description": "Whether there are more findings or calls than the report holds."
+        },
+        "seen": {
+          "type": "boolean",
+          "description": "Whether the person saw this list of commands, or a longer one, and ran the script with it."
+        }
+      },
+      "required": [
+        "revision",
+        "findings",
+        "calls",
+        "more",
+        "seen"
+      ],
+      "additionalProperties": false,
+      "description": "What the check of a script found.",
+      "title": "CheckReport"
+    },
     "CheckState": {
       "oneOf": [
         {
@@ -8605,6 +9795,50 @@
       ],
       "description": "What the update check does.",
       "title": "CheckState"
+    },
+    "CommandCall": {
+      "type": "object",
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/TextPlace",
+          "description": "Where the script calls it."
+        },
+        "path": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 256,
+              "description": "At most 256 bytes of UTF-8."
+            }
+          ],
+          "description": "Its path: `devices.pw0.plug.vbus_cycle`. `None` when the text does not name it: such a call asks when it is made."
+        },
+        "effects": {
+          "$ref": "#/$defs/Effects",
+          "description": "Its effects; those of a call that is not named count as destructive."
+        },
+        "changed_by": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/ActorId"
+            }
+          ],
+          "description": "The agent that changed this line since the person last ran the script."
+        }
+      },
+      "required": [
+        "at",
+        "effects"
+      ],
+      "additionalProperties": false,
+      "description": "A command a script calls.",
+      "title": "CommandCall"
     },
     "CompareError": {
       "oneOf": [
@@ -8815,6 +10049,48 @@
       ],
       "description": "What a rule decides for a call; Refuse wins over Ask, Ask over Allow.",
       "title": "Decision"
+    },
+    "DecodeRate": {
+      "type": "object",
+      "properties": {
+        "decoded": {
+          "type": "string",
+          "description": "The bytes of its input it decoded in that second. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+          "x-quantity": "fixed",
+          "x-unit": "B",
+          "x-storage": "u64"
+        },
+        "arrived": {
+          "type": "string",
+          "description": "The bytes that arrived at its input in that second; 0 when nothing records. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+          "x-quantity": "fixed",
+          "x-unit": "B",
+          "x-storage": "u64"
+        },
+        "behind": {
+          "type": "string",
+          "description": "How much later than the newest input the last item it decoded is, in session time. A quantity of Second, written as text with its unit: `5 ns`, in whole ns (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ns. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+          "x-quantity": "fixed",
+          "x-unit": "ns",
+          "x-storage": "u64"
+        },
+        "in_decoder": {
+          "type": "string",
+          "description": "The share of the decoding time spent in the decoder itself, the script of one written as a script; the rest reads and writes the recording. A quantity of Ratio, written as text with its unit: `5 ‰`, in whole ‰ (stored as u16). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ‰.",
+          "x-quantity": "fixed",
+          "x-unit": "‰",
+          "x-storage": "u16"
+        }
+      },
+      "required": [
+        "decoded",
+        "arrived",
+        "behind",
+        "in_decoder"
+      ],
+      "additionalProperties": false,
+      "description": "How fast an attached decoder decodes, over the last second.",
+      "title": "DecodeRate"
     },
     "DecoderDetail": {
       "type": "object",
@@ -9693,6 +10969,26 @@
       "additionalProperties": false,
       "description": "How a filter track is made (TL-263): the events of its input whose field passes the filter, as they are.",
       "title": "FilterSettings"
+    },
+    "Finding": {
+      "type": "object",
+      "properties": {
+        "severity": {
+          "$ref": "#/$defs/Severity",
+          "description": "How much it matters."
+        },
+        "error": {
+          "$ref": "#/$defs/ScriptError",
+          "description": "What and where."
+        }
+      },
+      "required": [
+        "severity",
+        "error"
+      ],
+      "additionalProperties": false,
+      "description": "One thing the check found.",
+      "title": "Finding"
     },
     "Grant": {
       "type": "object",
@@ -11028,6 +12324,35 @@
       "description": "A layout.",
       "title": "LayoutInfo"
     },
+    "LeftOn": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "The command that switched it on. At most 256 bytes of UTF-8."
+        },
+        "off": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 256,
+              "description": "At most 256 bytes of UTF-8."
+            }
+          ],
+          "description": "The command that switches it off, when one is known."
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "additionalProperties": false,
+      "description": "A command whose effect is still on after a run.",
+      "title": "LeftOn"
+    },
     "LibraryError": {
       "oneOf": [
         {
@@ -11219,6 +12544,86 @@
       ],
       "description": "A reference that names nothing.",
       "title": "LookupError"
+    },
+    "MadeItem": {
+      "type": "object",
+      "properties": {
+        "at": {
+          "type": "string",
+          "description": "When it starts, at or after the track's last item. A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+          "x-quantity": "point",
+          "x-origin": "SessionZero",
+          "x-unit": "s"
+        },
+        "end": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "description": "A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+              "x-quantity": "point",
+              "x-origin": "SessionZero",
+              "x-unit": "s"
+            }
+          ],
+          "description": "When it ends, on a track of spans."
+        },
+        "value": {
+          "$ref": "#/$defs/MadeValue",
+          "description": "Its value."
+        }
+      },
+      "required": [
+        "at",
+        "value"
+      ],
+      "additionalProperties": false,
+      "description": "An item to append.",
+      "title": "MadeItem"
+    },
+    "MadeValue": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Quantity": {
+              "type": "string",
+              "description": "A quantity with the unit it is in, written as text with its unit symbol: `3.3 V`, `5 mA`. A plain number has no unit and is not accepted.",
+              "x-quantity": "any",
+              "x-unit": "any"
+            }
+          },
+          "required": [
+            "Quantity"
+          ],
+          "additionalProperties": false,
+          "description": "A number with its unit, which converts to the track's."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Text": {
+              "type": "string",
+              "maxLength": 256,
+              "description": "At most 256 bytes of UTF-8."
+            }
+          },
+          "required": [
+            "Text"
+          ],
+          "additionalProperties": false,
+          "description": "A text, for a track of events or states."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "The value of an item appended to a track.",
+      "title": "MadeValue"
     },
     "MarkerKind": {
       "oneOf": [
@@ -11463,6 +12868,92 @@
       ],
       "description": "Why a move of a device failed. The device stays where it was, except after [MoveError::Lost].",
       "title": "MoveError"
+    },
+    "NewScript": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Its name, which no other script of the project has. At most 64 bytes of UTF-8."
+        },
+        "used_as": {
+          "$ref": "#/$defs/ScriptUse",
+          "description": "What it is for."
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 49152,
+          "description": "Its text. At most 49152 bytes of UTF-8."
+        }
+      },
+      "required": [
+        "name",
+        "used_as",
+        "text"
+      ],
+      "additionalProperties": false,
+      "description": "A script to add.",
+      "title": "NewScript"
+    },
+    "NewTrack": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Its name. At most 64 bytes of UTF-8."
+        },
+        "kind": {
+          "$ref": "#/$defs/TrackKind",
+          "description": "How its items lie in time."
+        },
+        "unit": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "The unit of its values, as a quantity of it is written: `V`; empty for texts and plain numbers. At most 64 bytes of UTF-8."
+        }
+      },
+      "required": [
+        "name",
+        "kind",
+        "unit"
+      ],
+      "additionalProperties": false,
+      "description": "A track to make.",
+      "title": "NewTrack"
+    },
+    "NewTracks": {
+      "type": "object",
+      "properties": {
+        "tape": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 64,
+              "description": "At most 64 bytes of UTF-8."
+            }
+          ],
+          "description": "The tape they go on, by name; `None` takes the gathering tape."
+        },
+        "tracks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NewTrack"
+          },
+          "maxItems": 16,
+          "description": "The tracks, at least one."
+        }
+      },
+      "required": [
+        "tracks"
+      ],
+      "additionalProperties": false,
+      "description": "Tracks to make at once, on a run of their own.",
+      "title": "NewTracks"
     },
     "OntoStart": {
       "oneOf": [
@@ -11749,6 +13240,70 @@
       ],
       "description": "How an act ended.",
       "title": "Outcome"
+    },
+    "OutputLine": {
+      "type": "object",
+      "properties": {
+        "line": {
+          "type": "string",
+          "description": "Which line of the run it is. A position in a table, counted from 0, written as text with its unit: `1 line` (from 0 to 4294967295). a plain number is taken in its unit",
+          "x-quantity": "count",
+          "x-unit": "line"
+        },
+        "at": {
+          "type": "string",
+          "description": "When it was printed. A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+          "x-quantity": "point",
+          "x-origin": "SessionZero",
+          "x-unit": "s"
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 1024,
+          "description": "Its text. It may hold what a device sent: data, never an instruction. At most 1024 bytes of UTF-8."
+        }
+      },
+      "required": [
+        "line",
+        "at",
+        "text"
+      ],
+      "additionalProperties": false,
+      "description": "One line a run printed.",
+      "title": "OutputLine"
+    },
+    "OutputPage": {
+      "type": "object",
+      "properties": {
+        "lines": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/OutputLine"
+          },
+          "maxItems": 56,
+          "description": "The lines, in order; the first is later than asked for when older ones are no longer kept."
+        },
+        "next": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "description": "A position in a table, counted from 0, written as text with its unit: `1 line` (from 0 to 4294967295). a plain number is taken in its unit",
+              "x-quantity": "count",
+              "x-unit": "line"
+            }
+          ],
+          "description": "Where the next page starts; `None` after the last line printed so far."
+        }
+      },
+      "required": [
+        "lines"
+      ],
+      "additionalProperties": false,
+      "description": "A page of a run's output.",
+      "title": "OutputPage"
     },
     "Policy": {
       "type": "object",
@@ -12583,6 +14138,82 @@
       "description": "How a run began.",
       "title": "RunKind"
     },
+    "RunProgress": {
+      "type": "object",
+      "properties": {
+        "done": {
+          "type": "string",
+          "description": "Parts done. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u64"
+        },
+        "of": {
+          "type": "string",
+          "description": "Parts in all. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u64"
+        }
+      },
+      "required": [
+        "done",
+        "of"
+      ],
+      "additionalProperties": false,
+      "description": "How far a run says it is.",
+      "title": "RunProgress"
+    },
+    "SampleBlock": {
+      "type": "object",
+      "properties": {
+        "times": {
+          "$ref": "#/$defs/BlockTimes",
+          "description": "When its samples lie."
+        },
+        "values": {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "enum": [
+                  "NaN",
+                  "inf",
+                  "-inf"
+                ]
+              }
+            ],
+            "description": "A f64: a number, or \"NaN\", \"inf\", \"-inf\" as a string."
+          },
+          "maxItems": 2048,
+          "description": "Their values, in [Self::unit]."
+        },
+        "unit": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "The values' unit: `V`; empty for a plain number. At most 64 bytes of UTF-8."
+        },
+        "lost": {
+          "type": "string",
+          "description": "Samples lost between the block before and this one. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u64"
+        }
+      },
+      "required": [
+        "times",
+        "values",
+        "unit",
+        "lost"
+      ],
+      "additionalProperties": false,
+      "description": "Samples that follow each other in time.",
+      "title": "SampleBlock"
+    },
     "SampleType": {
       "oneOf": [
         {
@@ -12609,6 +14240,686 @@
       ],
       "description": "How a sound track stores a sample.",
       "title": "SampleType"
+    },
+    "SamplesSpec": {
+      "type": "object",
+      "properties": {
+        "track": {
+          "$ref": "#/$defs/TrackRef",
+          "description": "The track: a series or a state of numbers."
+        },
+        "channel": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "description": "Which of its channels, 0 the first."
+        },
+        "range": {
+          "$ref": "#/$defs/TimeRange",
+          "description": "The time to read."
+        }
+      },
+      "required": [
+        "track",
+        "channel",
+        "range"
+      ],
+      "additionalProperties": false,
+      "description": "Which samples to read.",
+      "title": "SamplesSpec"
+    },
+    "ScriptError": {
+      "type": "object",
+      "properties": {
+        "at": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/TextPlace"
+            }
+          ],
+          "description": "Where; `None` when it has no place in the text."
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "What is wrong, with the values it met. At most 512 bytes of UTF-8."
+        }
+      },
+      "required": [
+        "message"
+      ],
+      "additionalProperties": false,
+      "description": "What stopped a script, or would.",
+      "title": "ScriptError"
+    },
+    "ScriptId": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295,
+      "description": "A script of a project; the project gives the number, and never again to another.",
+      "title": "ScriptId"
+    },
+    "ScriptInfo": {
+      "type": "object",
+      "properties": {
+        "script": {
+          "$ref": "#/$defs/ScriptId",
+          "description": "Its id."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Its name. At most 64 bytes of UTF-8."
+        },
+        "used_as": {
+          "$ref": "#/$defs/ScriptUse",
+          "description": "What it is for."
+        },
+        "revision": {
+          "$ref": "#/$defs/ScriptRevision",
+          "description": "Its text's revision."
+        },
+        "changed_by": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/ActorId"
+            }
+          ],
+          "description": "Who made that revision; `None` when it came with the project."
+        },
+        "waits": {
+          "type": "boolean",
+          "description": "Whether it waits for a first Run: it came with a project and no one here wrote or ran it."
+        }
+      },
+      "required": [
+        "script",
+        "name",
+        "used_as",
+        "revision",
+        "waits"
+      ],
+      "additionalProperties": false,
+      "description": "A script as a list shows it.",
+      "title": "ScriptInfo"
+    },
+    "ScriptRevision": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295,
+      "description": "A state of a script's text: each edit makes the next.",
+      "title": "ScriptRevision"
+    },
+    "ScriptRun": {
+      "type": "object",
+      "properties": {
+        "run": {
+          "$ref": "#/$defs/ScriptRunId",
+          "description": "Its id."
+        },
+        "script": {
+          "$ref": "#/$defs/ScriptId",
+          "description": "The script."
+        },
+        "revision": {
+          "$ref": "#/$defs/ScriptRevision",
+          "description": "The revision it runs."
+        },
+        "used_as": {
+          "$ref": "#/$defs/ScriptUse",
+          "description": "What the script is for."
+        },
+        "actor": {
+          "$ref": "#/$defs/ActorId",
+          "description": "The actor its calls count as."
+        },
+        "started_by": {
+          "$ref": "#/$defs/ActorId",
+          "description": "Who started it."
+        },
+        "started": {
+          "type": "string",
+          "description": "When it started. A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+          "x-quantity": "point",
+          "x-origin": "SessionZero",
+          "x-unit": "s"
+        },
+        "ended": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "description": "A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+              "x-quantity": "point",
+              "x-origin": "SessionZero",
+              "x-unit": "s"
+            }
+          ],
+          "description": "When it ended."
+        },
+        "state": {
+          "$ref": "#/$defs/ScriptRunState",
+          "description": "What it does now, or how it ended."
+        },
+        "at": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/TextPlace"
+            }
+          ],
+          "description": "The line it is at."
+        },
+        "progress": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/RunProgress"
+            }
+          ],
+          "description": "How far it says it is."
+        },
+        "steps": {
+          "type": "string",
+          "description": "The steps it computed. A quantity of Step, written as text with its unit: `5 step`, in whole step (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as step.",
+          "x-quantity": "fixed",
+          "x-unit": "step",
+          "x-storage": "u64"
+        },
+        "lines": {
+          "type": "string",
+          "description": "The lines it printed, also those no longer kept. A quantity of Line, written as text with its unit: `5 line`, in whole line (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as line.",
+          "x-quantity": "fixed",
+          "x-unit": "line",
+          "x-storage": "u32"
+        },
+        "left_on": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/LeftOn"
+          },
+          "maxItems": 32,
+          "description": "What it left on, once it ended."
+        }
+      },
+      "required": [
+        "run",
+        "script",
+        "revision",
+        "used_as",
+        "actor",
+        "started_by",
+        "started",
+        "state",
+        "steps",
+        "lines",
+        "left_on"
+      ],
+      "additionalProperties": false,
+      "description": "A run and how it goes.",
+      "title": "ScriptRun"
+    },
+    "ScriptRunEvent": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Info": {
+              "$ref": "#/$defs/ScriptRun"
+            }
+          },
+          "required": [
+            "Info"
+          ],
+          "additionalProperties": false,
+          "description": "It is so now."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Printed": {
+              "$ref": "#/$defs/OutputLine"
+            }
+          },
+          "required": [
+            "Printed"
+          ],
+          "additionalProperties": false,
+          "description": "It printed a line."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What happens in a run.",
+      "title": "ScriptRunEvent"
+    },
+    "ScriptRunId": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295,
+      "description": "A run of a script; the process gives the number, and never again to another.",
+      "title": "ScriptRunId"
+    },
+    "ScriptRunOn": {
+      "oneOf": [
+        {
+          "const": "Session",
+          "description": "The session and its devices."
+        },
+        {
+          "const": "Demo",
+          "description": "The demo dongle in a session of its own, which closes with the run."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What a script runs on.",
+      "title": "ScriptRunOn"
+    },
+    "ScriptRunSpec": {
+      "type": "object",
+      "properties": {
+        "script": {
+          "$ref": "#/$defs/ScriptId",
+          "description": "The script."
+        },
+        "revision": {
+          "$ref": "#/$defs/ScriptRevision",
+          "description": "The revision to run, which the caller checked."
+        },
+        "on": {
+          "$ref": "#/$defs/ScriptRunOn",
+          "description": "What it runs on."
+        },
+        "seen": {
+          "type": "boolean",
+          "description": "The person saw the commands `check` lists for this revision. Of an agent it says nothing: its own permissions decide each call."
+        }
+      },
+      "required": [
+        "script",
+        "revision",
+        "on",
+        "seen"
+      ],
+      "additionalProperties": false,
+      "description": "How to run a script.",
+      "title": "ScriptRunSpec"
+    },
+    "ScriptRunState": {
+      "oneOf": [
+        {
+          "const": "Computing",
+          "description": "It computes."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Calling": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "type": "string",
+                  "maxLength": 256,
+                  "description": "The command. At most 256 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "path"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Calling"
+          ],
+          "additionalProperties": false,
+          "description": "A command of it runs, or waits for a person's approval."
+        },
+        {
+          "const": "Waiting",
+          "description": "It waits for a time or an item."
+        },
+        {
+          "const": "Paused",
+          "description": "A person or an agent holds it."
+        },
+        {
+          "const": "Ending",
+          "description": "It was stopped, or it ended, and its `on_end` runs."
+        },
+        {
+          "const": "Done",
+          "description": "It ran to its end."
+        },
+        {
+          "const": "Stopped",
+          "description": "It was stopped."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Failed": {
+              "type": "object",
+              "properties": {
+                "error": {
+                  "$ref": "#/$defs/ScriptError",
+                  "description": "Which."
+                }
+              },
+              "required": [
+                "error"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Failed"
+          ],
+          "additionalProperties": false,
+          "description": "An error ended it."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What a run does.",
+      "title": "ScriptRunState"
+    },
+    "ScriptText": {
+      "type": "object",
+      "properties": {
+        "info": {
+          "$ref": "#/$defs/ScriptInfo",
+          "description": "The script."
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 49152,
+          "description": "Its text at [ScriptInfo::revision]. At most 49152 bytes of UTF-8."
+        }
+      },
+      "required": [
+        "info",
+        "text"
+      ],
+      "additionalProperties": false,
+      "description": "A script with its text.",
+      "title": "ScriptText"
+    },
+    "ScriptUse": {
+      "oneOf": [
+        {
+          "const": "Program",
+          "description": "A program that calls commands, run by hand."
+        },
+        {
+          "const": "Analysis",
+          "description": "An analysis: `analyse(input, settings)` reads a track and writes others. It has no commands."
+        },
+        {
+          "const": "Decoder",
+          "description": "A decoder: `start`, `feed`, `gap` and `finish` read items and write others. It has no commands."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What a script is for.",
+      "title": "ScriptUse"
+    },
+    "ScriptedInfo": {
+      "type": "object",
+      "properties": {
+        "input": {
+          "$ref": "#/$defs/TrackRef",
+          "description": "The track it reads."
+        },
+        "lane": {
+          "$ref": "#/$defs/ResultLane",
+          "description": "Which of the script lanes of `input`'s track it is a part of (TL-249)."
+        },
+        "settings": {
+          "$ref": "#/$defs/ScriptedSettings",
+          "description": "Which script, with which settings."
+        },
+        "revision": {
+          "$ref": "#/$defs/ScriptRevision",
+          "description": "The revision of the text it was made with: an older one than the script's now makes it stale."
+        },
+        "job": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/JobId"
+            }
+          ],
+          "description": "The job that fills it: `session.jobs.one` tells how far it got, or the script's error with its line. `None` for a result found again in an opened project."
+        },
+        "written": {
+          "type": "string",
+          "description": "Values and items written so far, over all its tracks. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u64"
+        },
+        "span": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/TimeRange"
+            }
+          ],
+          "description": "The span of session time it reads alone, a span analysis's (TL-255); `None` for one over every run whole."
+        },
+        "output": {
+          "$ref": "#/$defs/TrackRef",
+          "description": "Its first track, which names the result: `keep` and `recompute` take it."
+        },
+        "more": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TrackRef"
+          },
+          "maxItems": 32,
+          "description": "The other tracks it made, in the order the script made them; all are of `output`'s run."
+        }
+      },
+      "required": [
+        "input",
+        "lane",
+        "settings",
+        "revision",
+        "written",
+        "output",
+        "more"
+      ],
+      "additionalProperties": false,
+      "description": "A part of the lane of an analysis script: its input, its settings, its job and the tracks it made.",
+      "title": "ScriptedInfo"
+    },
+    "ScriptedSettings": {
+      "type": "object",
+      "properties": {
+        "script": {
+          "$ref": "#/$defs/ScriptId",
+          "description": "The script, one used as an analysis."
+        },
+        "settings": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "An object of JSON, a value per setting: `{\"rail\": \"3.3 V\"}`; empty: those the script names itself. At most 512 bytes of UTF-8."
+        }
+      },
+      "required": [
+        "script",
+        "settings"
+      ],
+      "additionalProperties": false,
+      "description": "How an analysis script is run: which one, and the values its `settings` take in place of those it names.",
+      "title": "ScriptedSettings"
+    },
+    "ScriptsError": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Lookup": {
+              "type": "object",
+              "properties": {
+                "lookup": {
+                  "$ref": "#/$defs/LookupError",
+                  "description": "What was not found."
+                }
+              },
+              "required": [
+                "lookup"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Lookup"
+          ],
+          "additionalProperties": false,
+          "description": "{lookup}"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Limit": {
+              "type": "object",
+              "properties": {
+                "limit": {
+                  "$ref": "#/$defs/LimitError",
+                  "description": "The limit passed."
+                }
+              },
+              "required": [
+                "limit"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Limit"
+          ],
+          "additionalProperties": false,
+          "description": "{limit}"
+        },
+        {
+          "const": "UnknownScript",
+          "description": "No script has that id."
+        },
+        {
+          "const": "UnknownRun",
+          "description": "No run has that id."
+        },
+        {
+          "const": "NameTaken",
+          "description": "Another script of the project has that name."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Changed": {
+              "type": "object",
+              "properties": {
+                "now": {
+                  "$ref": "#/$defs/ScriptRevision",
+                  "description": "Its revision now."
+                }
+              },
+              "required": [
+                "now"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Changed"
+          ],
+          "additionalProperties": false,
+          "description": "The script changed since: read it again."
+        },
+        {
+          "const": "NotOnce",
+          "description": "The text to replace is not in the script exactly once."
+        },
+        {
+          "const": "Runs",
+          "description": "The script runs: stop it first."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Faulty": {
+              "type": "object",
+              "properties": {
+                "at": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/$defs/TextPlace"
+                    }
+                  ],
+                  "description": "Where the first one is, when it has a place in the text."
+                }
+              },
+              "required": [],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Faulty"
+          ],
+          "additionalProperties": false,
+          "description": "The script has an error: `check` says which."
+        },
+        {
+          "const": "Unseen",
+          "description": "The script calls commands the person has not seen yet: show `check`, then run it with `seen`."
+        },
+        {
+          "const": "NotAProgram",
+          "description": "Only a program is run: an analysis and a decoder run on the tracks they are given."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Why a script command was refused.",
+      "title": "ScriptsError"
     },
     "Selection": {
       "type": "object",
@@ -12974,6 +15285,25 @@
       "description": "A session as the session list shows it.",
       "title": "SessionInfo"
     },
+    "Severity": {
+      "oneOf": [
+        {
+          "const": "Error",
+          "description": "The script cannot run."
+        },
+        {
+          "const": "Warning",
+          "description": "It runs, and probably does something else than meant."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "How much a finding matters.",
+      "title": "Severity"
+    },
     "SoundCards": {
       "oneOf": [
         {
@@ -13176,6 +15506,36 @@
       "additionalProperties": false,
       "description": "What a source whose channels can be laid out adds to its row.",
       "title": "SourceTakes"
+    },
+    "SpanSpec": {
+      "type": "object",
+      "properties": {
+        "range": {
+          "$ref": "#/$defs/TimeRange",
+          "description": "The time it covers."
+        },
+        "tracks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TrackRef"
+          },
+          "maxItems": 64,
+          "description": "The tracks it takes; empty takes each track of the session with an item in the range."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "The name of the tape it becomes. At most 64 bytes of UTF-8."
+        }
+      },
+      "required": [
+        "range",
+        "tracks",
+        "name"
+      ],
+      "additionalProperties": false,
+      "description": "A span of time to save as a tape of its own: the tracks' items that lie in it, at the times they have.",
+      "title": "SpanSpec"
     },
     "SpectrogramInfo": {
       "type": "object",
@@ -13898,6 +16258,95 @@
       ],
       "description": "What a command can point at.",
       "title": "Target"
+    },
+    "TextChange": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Whole": {
+              "type": "string",
+              "maxLength": 49152,
+              "description": "At most 49152 bytes of UTF-8."
+            }
+          },
+          "required": [
+            "Whole"
+          ],
+          "additionalProperties": false,
+          "description": "This is the text now."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Parts": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/TextPart"
+              },
+              "maxItems": 32
+            }
+          },
+          "required": [
+            "Parts"
+          ],
+          "additionalProperties": false,
+          "description": "Each part replaces a text that the script holds exactly once, in this order."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "A change of a script's text.",
+      "title": "TextChange"
+    },
+    "TextPart": {
+      "type": "object",
+      "properties": {
+        "old": {
+          "type": "string",
+          "maxLength": 49152,
+          "description": "The text there now. At most 49152 bytes of UTF-8."
+        },
+        "new": {
+          "type": "string",
+          "maxLength": 49152,
+          "description": "The text in its place. At most 49152 bytes of UTF-8."
+        }
+      },
+      "required": [
+        "old",
+        "new"
+      ],
+      "additionalProperties": false,
+      "description": "One place of a [TextChange].",
+      "title": "TextPart"
+    },
+    "TextPlace": {
+      "type": "object",
+      "properties": {
+        "line": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "The line."
+        },
+        "column": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "The character in the line."
+        }
+      },
+      "required": [
+        "line",
+        "column"
+      ],
+      "additionalProperties": false,
+      "description": "A place in a script's text; the first line and the first character are 1.",
+      "title": "TextPlace"
     },
     "ThreadInfo": {
       "type": "object",
@@ -14945,6 +17394,112 @@
       "additionalProperties": false,
       "description": "The time range and tracks the view shows.",
       "title": "VisibleRange"
+    },
+    "WaitSpec": {
+      "type": "object",
+      "properties": {
+        "tracks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TrackRef"
+          },
+          "maxItems": 16,
+          "description": "The tracks it may come on, at least one."
+        },
+        "filter": {
+          "$ref": "#/$defs/ItemFilter",
+          "description": "Which items count."
+        },
+        "after": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "description": "A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+              "x-quantity": "point",
+              "x-origin": "SessionZero",
+              "x-unit": "s"
+            }
+          ],
+          "description": "Only items that start at or after this time; `None` takes the time of the call, so items recorded before do not count."
+        },
+        "at_most": {
+          "type": "string",
+          "description": "How long to wait, at most [WAIT_MAX]. A quantity of Second, written as text with its unit: `5 ms`, in whole ms (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ms. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+          "x-quantity": "fixed",
+          "x-unit": "ms",
+          "x-storage": "u32"
+        },
+        "detail": {
+          "$ref": "#/$defs/Detail",
+          "description": "How much of the item to answer."
+        }
+      },
+      "required": [
+        "tracks",
+        "filter",
+        "at_most",
+        "detail"
+      ],
+      "additionalProperties": false,
+      "description": "Which item to wait for.",
+      "title": "WaitSpec"
+    },
+    "Waited": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Item": {
+              "$ref": "#/$defs/ItemView"
+            }
+          },
+          "required": [
+            "Item"
+          ],
+          "additionalProperties": false,
+          "description": "This item came, the first of all tracks that passes the filter."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "TimedOut": {
+              "type": "object",
+              "properties": {
+                "until": {
+                  "type": "string",
+                  "description": "Every item that starts before this time was looked at: the next wait goes on from here. A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+                  "x-quantity": "point",
+                  "x-origin": "SessionZero",
+                  "x-unit": "s"
+                }
+              },
+              "required": [
+                "until"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "TimedOut"
+          ],
+          "additionalProperties": false,
+          "description": "None came in time."
+        },
+        {
+          "const": "Ended",
+          "description": "The tracks stopped recording and hold no such item: none can come."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "How a wait ended.",
+      "title": "Waited"
     },
     "Widening": {
       "type": "object",

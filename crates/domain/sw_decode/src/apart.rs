@@ -56,7 +56,7 @@ type Answer = Result<Option<StepOwned>, EngineError>;
 
 /// One decoder on its thread, which ends once this is dropped and the decoder returned.
 pub(crate) struct Apart {
-    id: &'static str,
+    id: String,
     host: Arc<Host>,
     asks: SyncSender<Ask>,
     /// Closed when the thread ends.
@@ -65,9 +65,9 @@ pub(crate) struct Apart {
 
 impl Apart {
     /// Makes `kind` with `params` for `host`, whose patience it has for each answer.
-    pub(crate) fn start(kind: &'static DecoderKind, params: &[u8], host: &Arc<Host>) -> Result<Self, DecodeError> {
-        let id = kind.about.id;
-        if host.has_hung(id) {
+    pub(crate) fn start(kind: Arc<DecoderKind>, params: &[u8], host: &Arc<Host>) -> Result<Self, DecodeError> {
+        let id = kind.about.id.clone().into_owned();
+        if host.has_hung(&id) {
             return Err(AppError::HungBefore.into());
         }
         let (asks, asked) = sync_channel(1);
@@ -99,7 +99,7 @@ impl Apart {
         match self.answers.recv_timeout(Duration::from(self.host.patience)) {
             Ok(answer) => Ok(answer?),
             Err(RecvTimeoutError::Timeout) => {
-                self.host.hangs(self.id);
+                self.host.hangs(&self.id);
                 Err(AppError::Hangs { after: self.host.patience }.into())
             }
             Err(RecvTimeoutError::Disconnected) => Err(AppError::Crashed.into()),
@@ -108,7 +108,7 @@ impl Apart {
 }
 
 /// The thread: makes the decoder and answers what is `asked`, until it is finished, fails or nobody asks any more.
-fn run(kind: &'static DecoderKind, params: &[u8], (asked, answer): (&Receiver<Ask>, &SyncSender<Answer>)) {
+fn run(kind: Arc<DecoderKind>, params: &[u8], (asked, answer): (&Receiver<Ask>, &SyncSender<Answer>)) {
     let mut engine = match Engine::new(kind, params) {
         Ok(engine) => engine,
         Err(error) => {

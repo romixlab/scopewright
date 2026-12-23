@@ -150,7 +150,7 @@ fn every_variant_of_every_type_round_trips() {
 }
 
 #[test]
-fn the_root_has_the_eight_areas_and_the_devices_mount() {
+fn the_root_has_the_nine_areas_and_the_devices_mount() {
     let names: Vec<&str> = bundle().root.items.iter().map(|i| i.ident.as_str()).collect();
     assert_eq!(
         names,
@@ -163,6 +163,7 @@ fn the_root_has_the_eight_areas_and_the_devices_mount() {
             "library",
             "actors",
             "updates",
+            "scripts",
             "devices",
             "devices_keys"
         ]

@@ -1,0 +1,99 @@
+//! Counts the steps of a script and ends it: at its limit, or when it is stopped.
+
+use rhai::{Dynamic, Engine};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
+use sw_script::host::STEPS_PER_LOOK;
+use sw_script::{FaultKind, Go, Steps};
+
+/// Nothing ended the script.
+const NONE: u8 = 0;
+/// It was stopped.
+const STOPPED: u8 = 1;
+/// It passed its steps.
+const STEPS: u8 = 2;
+
+/// What is asked every [STEPS_PER_LOOK] steps whether the script goes on.
+type Look = Box<dyn Fn(Steps) -> Go + Send + Sync>;
+
+/// The steps of one engine.
+///
+/// One thread runs the script, so its counters need no order between them.
+pub struct Meter {
+    /// The steps the machine counted.
+    now: AtomicU64,
+    /// The count at the last look.
+    looked: AtomicU64,
+    /// The count at the last command or wait, from which the limit counts.
+    since: AtomicU64,
+    ended: AtomicU8,
+    steps_max: Steps,
+    look: Look,
+}
+
+impl Meter {
+    /// Bounds the scripts of `engine` to `steps_max` between two calls of [Self::restart], and asks `look` whether to
+    /// go on.
+    pub fn install(engine: &mut Engine, steps_max: Steps, look: Look) -> Arc<Self> {
+        let meter = Arc::new(Self {
+            now: AtomicU64::new(0),
+            looked: AtomicU64::new(0),
+            since: AtomicU64::new(0),
+            ended: AtomicU8::new(NONE),
+            steps_max,
+            look,
+        });
+        let counting = meter.clone();
+        engine.on_progress(move |steps| counting.count(steps));
+        meter
+    }
+
+    /// Notes that the machine is at `steps`; a value ends the script, and the script cannot catch it.
+    fn count(&self, steps: u64) -> Option<Dynamic> {
+        self.now.store(steps, Ordering::Relaxed);
+        let done = steps.saturating_sub(self.looked.load(Ordering::Relaxed));
+        if done >= STEPS_PER_LOOK.get() {
+            self.looked.store(steps, Ordering::Relaxed);
+            if (self.look)(Steps::new(done)) == Go::End {
+                self.stopped();
+            }
+        }
+        if steps.saturating_sub(self.since.load(Ordering::Relaxed)) > self.steps_max.get() {
+            self.ended.store(STEPS, Ordering::Relaxed);
+        }
+        (self.ended.load(Ordering::Relaxed) != NONE).then_some(Dynamic::UNIT)
+    }
+
+    /// Counts the limit anew: the script called a command or waited.
+    pub fn restart(&self) {
+        self.since.store(self.now.load(Ordering::Relaxed), Ordering::Relaxed);
+    }
+
+    /// Starts over for a machine that counts from zero.
+    pub fn begin(&self) {
+        for counter in [&self.now, &self.looked, &self.since] {
+            counter.store(0, Ordering::Relaxed);
+        }
+        self.ended.store(NONE, Ordering::Relaxed);
+    }
+
+    /// Lets what follows an end run: the `on_end`.
+    pub fn go_on(&self) {
+        self.restart();
+        self.ended.store(NONE, Ordering::Relaxed);
+    }
+
+    /// Ends the script at its next step: it was stopped.
+    pub fn stopped(&self) {
+        self.ended.store(STOPPED, Ordering::Relaxed);
+    }
+
+    /// What ended the script, when the meter did.
+    pub fn ended(&self) -> Option<FaultKind> {
+        match self.ended.load(Ordering::Relaxed) {
+            STOPPED => Some(FaultKind::Stopped),
+            STEPS => Some(FaultKind::Limit),
+            _ => None,
+        }
+    }
+}

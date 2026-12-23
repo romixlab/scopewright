@@ -8,7 +8,7 @@ use sw_link::{EngineError, PUTS_MAX};
 use ww_si::units::Item;
 use ww_si::{Count, Millis};
 
-const TEXT: ItemType = ItemType { krate: "sw_items", path: "Text" };
+const TEXT: ItemType = ItemType::linked("sw_items", "Text");
 
 /// Hangs on `hang`, writes more than one step may on anything else.
 struct Bad;
@@ -24,7 +24,7 @@ impl Decoder for Bad {
         Ok(())
     }
 
-    fn gap(&mut self, _port: &'static str, _lost: Option<Count<Item, u64>>, _out: &mut dyn Output) {}
+    fn gap(&mut self, _port: &str, _lost: Option<Count<Item, u64>>, _out: &mut dyn Output) {}
 
     fn finish(&mut self, _out: &mut dyn Output) {}
 }
@@ -34,18 +34,14 @@ fn make(_params: &[u8]) -> Result<Box<dyn Decoder>, BadParams> {
 }
 
 fn about(id: &'static str) -> About {
-    About {
-        id,
-        name: "Bad",
-        description: "Hangs or floods.",
-        inputs: &[Port { name: "in", item: TEXT }],
-        outputs: &[Port { name: "out", item: TEXT }],
-    }
+    static INPUTS: [Port; 1] = [Port::linked("in", TEXT)];
+    static OUTPUTS: [Port; 1] = [Port::linked("out", TEXT)];
+    About::linked((id, "Bad"), "Hangs or floods.", (&INPUTS, &OUTPUTS))
 }
 
 /// How a pass of a [Bad] decoder called `id` over the item `what` fails, and its recipe.
 fn failure(id: &'static str, what: &str) -> (DecodeError, Recipe) {
-    let kind: &'static DecoderKind = Box::leak(Box::new(DecoderKind { about: about(id), params: no_params, make }));
+    let kind: Arc<DecoderKind> = Arc::new(DecoderKind::linked(about(id), no_params, make));
     let bad = Recipe {
         kind,
         host: Arc::new(Host::new(Place::App, Millis::new(3_000))),

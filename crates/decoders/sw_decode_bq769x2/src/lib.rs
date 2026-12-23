@@ -21,34 +21,29 @@ use messages::Messages;
 use sw_decode_api::{About, BadParams, DecoderKind, ItemType, Port, no_params};
 
 /// The input: the transactions of one I2C bus.
-pub const TRANSACTIONS: Port = Port {
-    name: "transactions",
-    item: ItemType { krate: "sw_items", path: "I2cCall" },
-};
+pub const TRANSACTIONS: Port = Port::linked("transactions", ItemType::linked("sw_items", "I2cCall"));
 /// The output: one item per register read or written.
-pub const ACCESSES: Port = Port {
-    name: "accesses",
-    item: ItemType { krate: "sw_items", path: "registers::RegisterAccess" },
-};
+pub const ACCESSES: Port = Port::linked("accesses", ItemType::linked("sw_items", "registers::RegisterAccess"));
+
+static INPUTS: [Port; 1] = [TRANSACTIONS];
+static OUTPUTS: [Port; 1] = [ACCESSES];
 
 /// The decoder, as the app and the worker link it.
-pub static DECODER: DecoderKind = DecoderKind {
-    about: About {
-        id: "bq769x2",
-        name: "TI BQ76952",
-        description: "Direct commands and subcommands of the BQ76952 battery monitor, from the I2C transactions with the chip.",
-        inputs: &[TRANSACTIONS],
-        outputs: &[ACCESSES],
-    },
-    params: no_params,
-    make: |params| {
+pub static DECODER: DecoderKind = DecoderKind::linked(
+    About::linked(
+        ("bq769x2", "TI BQ76952"),
+        "Direct commands and subcommands of the BQ76952 battery monitor, from the I2C transactions with the chip.",
+        (&INPUTS, &OUTPUTS),
+    ),
+    no_params,
+    |params| {
         if params.is_empty() {
             Ok(Box::new(Messages::default()))
         } else {
             Err(BadParams("it takes none".into()))
         }
     },
-};
+);
 
 // The edges of the crate map; each `as _` goes once code names the crate.
 use sw_items as _;

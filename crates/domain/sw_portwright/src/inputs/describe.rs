@@ -77,7 +77,7 @@ fn event(event: &InputEvent) -> Description {
         InputEvent::Released { held } => {
             let mut told = Description::new(format!("button released after {}", held_text(held)), "released".to_owned(), USUAL);
             told.row("held", held_text(held));
-            told.field("held", FieldValue::Number { value: held.to_f64(), unit: "s" });
+            told.field("held", FieldValue::Number { value: held.to_f64(), unit: "s".into() });
             told
         }
         InputEvent::Switched { to } => {
@@ -129,7 +129,7 @@ fn hub(state: &HubState) -> Description {
     let mut told = plain(&format!("hub {phase}"), phase, class);
     told.text("phase", phase.to_owned());
     told.row("since power-on", recovery_words(state.recoveries));
-    told.field("recoveries", FieldValue::Integer { value: state.recoveries.into(), unit: "" });
+    told.field("recoveries", FieldValue::Integer { value: state.recoveries.into(), unit: "".into() });
     if let Some(cause) = state.last_cause {
         told.row("last loss", loss_words(cause).to_owned());
     }
@@ -144,7 +144,7 @@ fn session(session: &SwdSession) -> Description {
             let clock_text = clock_words(clock);
             let mut told = Description::new(format!("SWD {clock_text}"), "SWD".to_owned(), UNDER_WAY);
             told.row("clock", clock_text);
-            told.field("clock", FieldValue::Number { value: clock.to_f64(), unit: "Hz" });
+            told.field("clock", FieldValue::Number { value: clock.to_f64(), unit: "Hz".into() });
             told.row("lines", swd_lines(*orientation).to_owned());
             told
         }

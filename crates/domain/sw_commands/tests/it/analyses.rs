@@ -47,7 +47,15 @@ pub(crate) async fn analysed(session: &impl sw_session_api::Session, cx: &CallCo
 /// jobs are, read the way a lane's menu reads them.
 pub(crate) async fn known(bench: &Bench, cx: &CallContext) -> sw_jobs::Known {
     let session = bench.served.session();
-    let AnalysesByKind { spectrograms, bursts, rates, filters, heat_maps, operators } = analysed(&session, cx).await;
+    let AnalysesByKind {
+        spectrograms,
+        bursts,
+        rates,
+        filters,
+        heat_maps,
+        operators,
+        scripted,
+    } = analysed(&session, cx).await;
     let presets = session.analyses().presets(cx).await.expect("read").into_inner();
     let jobs = session.jobs().list(cx).await.expect("read").into_inner();
     let running = jobs.iter().filter(|job| job.state == JobStateOwned::Running).map(|job| job.id).collect();
@@ -63,6 +71,7 @@ pub(crate) async fn known(bench: &Bench, cx: &CallContext) -> sw_jobs::Known {
         filters,
         heat_maps,
         operators,
+        scripted,
         running,
         recording,
     }

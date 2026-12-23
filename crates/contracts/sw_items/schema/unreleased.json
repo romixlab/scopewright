@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "sw_items",
   "description": "Item types on tracks that no ww_stdlib crate owns: power readings, USB Power Delivery messages, register accesses, decoded fields, acts on the Who track, the tapes of a project, the recipes of derived tracks, the I2C transactions the app sent, what a sound file said of itself.",
-  "wire": "w1.14",
+  "wire": "w1.16",
   "items": {
     "sw_items::act::Act": {
       "description": "One act on hardware: a span item of a tape's Who track, from the call's start to its answer. One track per actor, labelled Who, with the dimension actor.",
@@ -60,6 +60,18 @@
       "description": "One access of a chip's registers, or a command sent to it, as a register decoder writes it.",
       "value": {
         "$ref": "#/$defs/RegisterAccess"
+      }
+    },
+    "sw_items::script::ScriptItem": {
+      "description": "One item a script wrote, as a decoder or an analysis: a title, named values with their units, bytes and what a check of it said.",
+      "value": {
+        "$ref": "#/$defs/ScriptItem"
+      }
+    },
+    "sw_items::project_script::ProjectScript": {
+      "description": "A script of a project: its text and what it is for. A user item of the project without anchors, one per script.",
+      "value": {
+        "$ref": "#/$defs/ProjectScript"
       }
     }
   },
@@ -2444,6 +2456,243 @@
       ],
       "description": "What the address of an access counts. Since w1.14.",
       "title": "Space"
+    },
+    "ScriptItem": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "What it is, in a word or a few: GPGGA. At most 128 bytes of UTF-8."
+        },
+        "verdict": {
+          "$ref": "#/$defs/Verdict",
+          "description": "What a check of it said, a checksum for one."
+        },
+        "values": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ScriptField"
+          },
+          "maxItems": 32,
+          "description": "Its values, in the order the script named them. At most 32."
+        },
+        "bytes": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255
+          },
+          "maxItems": 512,
+          "description": "The bytes it was read from; empty when the script gave none. At most 512."
+        }
+      },
+      "required": [
+        "title",
+        "verdict",
+        "values",
+        "bytes"
+      ],
+      "additionalProperties": false,
+      "description": "One item a script wrote. Since w1.16.",
+      "title": "ScriptItem"
+    },
+    "Verdict": {
+      "oneOf": [
+        {
+          "const": "Unchecked",
+          "description": "The script checked nothing."
+        },
+        {
+          "const": "Ok",
+          "description": "It is as it should be."
+        },
+        {
+          "const": "Bad",
+          "description": "It is not: a wrong checksum, a value out of its range."
+        }
+      ],
+      "description": "What a check of an item said. Since w1.16.",
+      "title": "Verdict"
+    },
+    "ScriptField": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 48,
+          "description": "Its name: latitude. At most 48 bytes of UTF-8."
+        },
+        "value": {
+          "$ref": "#/$defs/FieldValue",
+          "description": "Its value."
+        }
+      },
+      "required": [
+        "name",
+        "value"
+      ],
+      "additionalProperties": false,
+      "description": "One named value of an item. Since w1.16.",
+      "title": "ScriptField"
+    },
+    "FieldValue": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Flag": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "Flag"
+          ],
+          "additionalProperties": false,
+          "description": "Yes or no."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Integer": {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "type": "integer",
+                  "description": "The number."
+                },
+                "unit": {
+                  "type": "string",
+                  "maxLength": 24,
+                  "description": "Its unit: B. At most 24 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "value",
+                "unit"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Integer"
+          ],
+          "additionalProperties": false,
+          "description": "A whole number, with its unit; an empty one for a plain number."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Number": {
+              "type": "object",
+              "properties": {
+                "value": {
+                  "type": "number",
+                  "description": "The number."
+                },
+                "unit": {
+                  "type": "string",
+                  "maxLength": 24,
+                  "description": "Its unit: V. At most 24 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "value",
+                "unit"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Number"
+          ],
+          "additionalProperties": false,
+          "description": "A number, with its unit; an empty one for a ratio."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Text": {
+              "type": "string",
+              "maxLength": 256
+            }
+          },
+          "required": [
+            "Text"
+          ],
+          "additionalProperties": false,
+          "description": "A text. At most 256 bytes of UTF-8."
+        }
+      ],
+      "description": "The value of a ScriptField. Since w1.16.",
+      "title": "FieldValue"
+    },
+    "ProjectScript": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "Its number in the project, which its analyses and decoders name."
+        },
+        "given": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "The greatest number the project had given when this item was put: a new script gets a greater one than any item says, so no other script takes the number of a removed one."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Its name. At most 64 bytes of UTF-8."
+        },
+        "used_as": {
+          "$ref": "#/$defs/ScriptPurpose",
+          "description": "What it is for."
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "The revision of its text."
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 49152,
+          "description": "Its text. At most 49152 bytes of UTF-8."
+        }
+      },
+      "required": [
+        "id",
+        "given",
+        "name",
+        "used_as",
+        "revision",
+        "text"
+      ],
+      "additionalProperties": false,
+      "title": "ProjectScript",
+      "description": "One script, as the project stores it. Since w1.16."
+    },
+    "ScriptPurpose": {
+      "oneOf": [
+        {
+          "const": "Program",
+          "description": "A program that calls commands, run by hand."
+        },
+        {
+          "const": "Analysis",
+          "description": "An analysis: it reads a track and writes others."
+        },
+        {
+          "const": "Decoder",
+          "description": "A decoder: it reads items and writes others."
+        }
+      ],
+      "description": "What a stored script is for. Since w1.16.",
+      "title": "ScriptPurpose"
     }
   }
 }

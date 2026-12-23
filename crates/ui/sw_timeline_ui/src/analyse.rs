@@ -530,7 +530,15 @@ pub(crate) type Call = std::pin::Pin<Box<dyn std::future::Future<Output = Done> 
 async fn read(api: Caller) -> Result<Answer, Failed> {
     let (cx, session) = (api.cx(), api.session());
     let list = session.analyses().list(&cx).await?.into_inner();
-    let AnalysesByKind { spectrograms, bursts, rates, filters, heat_maps, operators } = AnalysesByKind::of(list);
+    let AnalysesByKind {
+        spectrograms,
+        bursts,
+        rates,
+        filters,
+        heat_maps,
+        operators,
+        scripted,
+    } = AnalysesByKind::of(list);
     let presets = session.analyses().presets(&cx).await?.into_inner();
     let jobs = session.jobs().list(&cx).await?.into_inner();
     let running = jobs.iter().filter(|job| job.state == JobStateOwned::Running).map(|job| job.id).collect();
@@ -546,6 +554,7 @@ async fn read(api: Caller) -> Result<Answer, Failed> {
         filters,
         heat_maps,
         operators,
+        scripted,
         running,
         recording,
     };

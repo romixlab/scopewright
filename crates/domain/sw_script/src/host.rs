@@ -1,0 +1,147 @@
+//! All a script can reach.
+//!
+//! The calls are sync: a run has a thread of its own, and a [Host] that waits wakes at once when the run is stopped.
+
+use crate::table::Table;
+use crate::value::Value;
+use core::fmt;
+use std::sync::Arc;
+use sw_api_types::{SessionSpan, SessionTime};
+use sw_script_api::{RunProgress, TextPlace};
+
+/// The arguments of a call.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub enum Args {
+    /// None.
+    #[default]
+    None,
+    /// In the order of the definition.
+    Positional(Vec<Value>),
+    /// By name.
+    Named(Vec<(String, Value)>),
+}
+
+/// What a script does at a path.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Op {
+    /// Calls the method.
+    Call(Args),
+    /// Reads the property, or the valid indices of an array.
+    Read,
+    /// Writes the property.
+    Write(Value),
+    /// Sends the items to the sink, in order.
+    Send(Vec<Value>),
+}
+
+/// One command of a script.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Call {
+    /// Its path, with indices: `devices.pw0.uart[1].send`.
+    pub path: String,
+    /// What it does there.
+    pub op: Op,
+}
+
+/// A stream a script opened, by the order it opened them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct StreamId(pub u32);
+
+/// Why the host did not do what a script asked.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum HostError {
+    /// The run was stopped: the script ends here, and may not catch it.
+    Stopped,
+    /// The command failed or was refused; the script may catch it.
+    Failed(String),
+}
+
+impl fmt::Display for HostError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Stopped => f.write_str("the script was stopped"),
+            Self::Failed(why) => f.write_str(why),
+        }
+    }
+}
+
+impl core::error::Error for HostError {}
+
+/// Whether a script goes on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[must_use = "a script that is to end ends at this step"]
+pub enum Go {
+    /// It does.
+    On,
+    /// It was stopped, or its `on_end` ran for too long.
+    End,
+}
+
+/// All a running script can reach: the commands, the time, its output.
+pub trait Host: Send + Sync {
+    /// The commands there are.
+    fn table(&self) -> &Arc<Table>;
+
+    /// Does `call` and answers its result; a method's own error is a [HostError::Failed].
+    ///
+    /// # Errors
+    ///
+    /// [HostError::Stopped] when the run was stopped before the answer, [HostError::Failed] for every other reason.
+    fn call(&self, call: &Call) -> Result<Value, HostError>;
+
+    /// Opens the stream at `path`.
+    ///
+    /// # Errors
+    ///
+    /// As [Self::call].
+    fn open(&self, path: &str, args: &Args) -> Result<StreamId, HostError>;
+
+    /// The next item of `stream`, waited for until `until` when one is given; `None` once the time or the stream ended.
+    ///
+    /// # Errors
+    ///
+    /// As [Self::call].
+    fn next(&self, stream: StreamId, until: Option<SessionTime>) -> Result<Option<Value>, HostError>;
+
+    /// Closes `stream`.
+    fn close(&self, stream: StreamId);
+
+    /// The session's time now.
+    fn now(&self) -> SessionTime;
+
+    /// Waits until `at`.
+    ///
+    /// # Errors
+    ///
+    /// [HostError::Stopped] when the run was stopped before.
+    fn sleep_until(&self, at: SessionTime) -> Result<(), HostError>;
+
+    /// Waits for `span`.
+    ///
+    /// # Errors
+    ///
+    /// Those of [Self::sleep_until].
+    fn sleep(&self, span: SessionSpan) -> Result<(), HostError> {
+        let now = self.now().raw();
+        self.sleep_until(SessionTime::new(SessionSpan::new(now.saturating_add(span.get()))))
+    }
+
+    /// Prints `text`, a line or more.
+    fn print(&self, text: &str);
+
+    /// Says how far the script is.
+    fn progress(&self, progress: RunProgress);
+
+    /// Says where in the text the script is.
+    fn at(&self, place: TextPlace);
+
+    /// Counts `steps` more and waits while the run is paused. The language calls it at least every
+    /// [STEPS_PER_LOOK] steps.
+    fn step(&self, steps: crate::Steps) -> Go;
+
+    /// The script ended or was stopped: from here on its `on_end` runs, for a short time that no stop ends.
+    fn ending(&self);
+}
+
+/// Most steps a language computes between two calls of [Host::step].
+pub const STEPS_PER_LOOK: crate::Steps = crate::Steps::new(1_024);
