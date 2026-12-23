@@ -21,6 +21,8 @@ pub struct Held {
     pub is_text: bool,
     /// Whether it may hold a text.
     pub has_text: bool,
+    /// Whether it may be, or hold, a stream the text opened.
+    pub is_stream: bool,
 }
 
 impl Held {
@@ -30,6 +32,7 @@ impl Held {
             is_unknown: true,
             is_text: true,
             has_text: true,
+            is_stream: true,
             ..Self::default()
         }
     }
@@ -53,6 +56,7 @@ impl Held {
         self.is_unknown |= other.is_unknown;
         self.is_text |= other.is_text;
         self.has_text |= other.has_text;
+        self.is_stream |= other.is_stream;
         // an unknown value with paths keeps them: they are named in the list as well
         for (own, new) in [(&mut self.direct, &other.direct), (&mut self.inside, &other.inside)] {
             for path in new {
@@ -66,8 +70,8 @@ impl Held {
         self.size() != before
     }
 
-    fn size(&self) -> (usize, usize, [bool; 3]) {
-        (self.direct.len(), self.inside.len(), [self.is_unknown, self.is_text, self.has_text])
+    fn size(&self) -> (usize, usize, [bool; 4]) {
+        (self.direct.len(), self.inside.len(), [self.is_unknown, self.is_text, self.has_text, self.is_stream])
     }
 
     /// This, or what `other` may be.
@@ -83,6 +87,7 @@ impl Held {
         let inside = Self { inside: self.direct.clone(), ..Self::default() };
         let mut held = inside.or(&Self { inside: self.inside.clone(), ..Self::default() });
         held.is_unknown |= self.is_unknown;
+        held.is_stream |= self.is_stream;
         held.has_text = self.is_text || self.has_text;
         held
     }
@@ -96,6 +101,7 @@ impl Held {
             is_unknown: self.is_unknown,
             is_text: self.has_text,
             has_text: self.has_text,
+            is_stream: self.is_stream,
         }
     }
 
@@ -103,6 +109,11 @@ impl Held {
     #[must_use]
     pub fn mixed(&self) -> Self {
         self.clone().or(&self.contained()).or(&self.elements())
+    }
+
+    /// Whether this is a stream and nothing else: what a command answers counts as a text.
+    pub fn is_only_stream(&self) -> bool {
+        self.is_stream && !self.is_unknown && !self.is_text && self.direct.is_empty()
     }
 
     /// Whether a function that gets this, or a part of it, may get a path.

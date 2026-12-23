@@ -68,6 +68,8 @@ pub struct Scan<'a> {
     pub from_pointers: Held,
     /// The variables whose value the text changes in its place, by scope.
     pub changed: BTreeSet<(usize, String)>,
+    /// Whether the text may give a map a function called `next`.
+    pub makes_next: bool,
     /// The scope that is looked at: 0 for the text outside functions, then one for each function.
     pub scope: usize,
     own: BTreeMap<(&'a str, usize), Vec<usize>>,
@@ -102,6 +104,7 @@ impl<'a> Scan<'a> {
             escaped: Held::default(),
             from_pointers: Held::default(),
             changed: BTreeSet::new(),
+            makes_next: false,
             scope: 0,
             own,
             variables: BTreeMap::new(),
@@ -368,13 +371,19 @@ impl<'a> Scan<'a> {
                 // a function is no text, so a list that gets one gets no name
                 if value.is_fnptr() { Held::default() } else { super::chain::data() }
             }
-            Expr::StringConstant(..) => Held::text(),
+            Expr::StringConstant(text, _) => {
+                self.may_make(text);
+                Held::text()
+            }
             Expr::InterpolatedString(parts, _) => {
                 self.all(parts.iter());
                 Held::text()
             }
             Expr::Array(values, _) => self.all(values.iter()).contained(),
-            Expr::Map(parts, _) => self.all(parts.0.iter().map(|(_, value)| value)).contained(),
+            Expr::Map(parts, _) => {
+                parts.0.iter().for_each(|(key, _)| self.may_make(&key.name));
+                self.all(parts.0.iter().map(|(_, value)| value)).contained()
+            }
             Expr::Variable(name, ..) => match root(&name.1, self.table) {
                 Some(path) => Held::node(path),
                 None => self.variable_of(self.scope, &name.1),

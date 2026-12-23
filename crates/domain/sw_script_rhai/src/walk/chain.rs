@@ -5,6 +5,7 @@ use super::scan::{Scan, THIS};
 use super::words::is_reading;
 use super::written::written;
 use crate::node::root;
+use crate::waits::WAIT_ERROR;
 use rhai::{ASTFlags, Expr, FnCallExpr, INT, Position};
 use sw_api_types::Effects;
 use sw_script::check::args::{wrong_args, wrong_write};
@@ -107,6 +108,11 @@ impl Scan<'_> {
                     self.method(&held, call, *at, &step)
                 }
             };
+        }
+        match links.last().filter(|_| write.is_some()) {
+            Some(Link::Name(name, _)) => self.may_make(name),
+            Some(Link::Index(Expr::StringConstant(name, _))) => self.may_make(name),
+            _ => {}
         }
         if let (Some(write), Some(owner)) = (write, owner) {
             self.assign(owner, &write.held.contained());
@@ -237,11 +243,12 @@ impl Scan<'_> {
         if held.is_unknown && self.is_method(&call.name) {
             self.unnamed(at);
         }
-        let mut next = data();
+        let mut next = self.answered(held, call, is_command);
         for index in &own {
             next.add(&self.call_own(*index, &args, Some((held, step.owner))));
         }
         if !is_command && own.is_empty() {
+            self.wait(held, &call.name, &call.args, at);
             next.add(&self.native(call, at, Some(held), &args, step.owner));
         }
         next
@@ -260,6 +267,10 @@ impl Scan<'_> {
                     self.error(at, wrong);
                 }
             }
+            return true;
+        }
+        if here == WAIT_ERROR {
+            self.wait_error(args, at, is_certain);
             return true;
         }
         match table.command(path).filter(|_| matches!(call.name.as_str(), "open" | "send")) {

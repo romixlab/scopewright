@@ -124,8 +124,31 @@ fn takes(args: &[ArgumentOwned]) -> String {
     if args.is_empty() {
         return "it takes none".to_owned();
     }
-    let names: Vec<_> = args.iter().map(|arg| format!("`{}`", arg.ident)).collect();
+    let names: Vec<_> = args.iter().map(|arg| arg.ident.as_str()).collect();
+    takes_names(&names)
+}
+
+/// What something with the arguments `names` takes, for a person.
+fn takes_names(names: &[&str]) -> String {
+    let names: Vec<_> = names.iter().map(|name| format!("`{name}`")).collect();
     format!("it takes {}", names.join(", "))
+}
+
+/// What is wrong with `given` arguments for the function `name` of a language, which takes each of `names`.
+#[must_use]
+pub fn wrong_count(name: &str, names: &[&str], given: usize) -> Option<String> {
+    if given > names.len() {
+        return Some(format!("too many arguments for `{name}`, {given} given: {}", takes_names(names)));
+    }
+    let missing = names.get(given)?;
+    Some(format!("too few arguments for `{name}`, `{missing}` is missing: {}", takes_names(names)))
+}
+
+/// What is wrong with `value` as `name`, a time.
+#[must_use]
+pub fn wrong_time(name: &str, value: &Written) -> Option<String> {
+    let time = QUANTITIES.iter().find(|quantity| quantity.symbol == "s")?;
+    wrong_quantity(name, value, &time.unit)
 }
 
 /// Whether a map can be a value of `ty`; also for a type the model does not hold.
@@ -261,6 +284,18 @@ mod tests {
         let few = wrong_args(&command, &[]);
         assert!(few.len() == 1 && few[0].contains("too few arguments") && few[0].contains("`level`"), "{few:?}");
         assert!(wrong_args(&one_argument(true), &[]).is_empty(), "one with a default may be left out");
+    }
+
+    #[test]
+    fn a_function_of_a_language_is_held_to_its_arguments() {
+        assert_eq!(wrong_count("next", &["at_most"], 1), None, "one is right");
+        let few = wrong_count("next", &["at_most"], 0).expect("one is missing");
+        assert!(few.contains("too few") && few.contains("`at_most` is missing"), "{few}");
+        let many = wrong_count("next", &["at_most"], 2).expect("one too many");
+        assert!(many.contains("too many") && many.contains("2 given"), "{many}");
+        let said = wrong_time("at_most", &number("5"));
+        assert_eq!(said.as_deref(), Some("`at_most` takes a time: write `q(\"5 s\")`"));
+        assert_eq!(wrong_time("at_most", &Written::Other), None, "the run knows it");
     }
 
     #[test]
