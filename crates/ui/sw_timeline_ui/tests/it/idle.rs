@@ -1,10 +1,12 @@
 //! An idle session holds the view still: the session's clock goes on, but nothing records, so the window, the ruler
 //! and the lines under the pointer stay where they are. A recording takes the view along (TL-231).
 
+use crate::not_recording::stop_at;
 use crate::record::Bench;
 use crate::session::TestSession;
 use crate::{PERSON, SteppingClock, harness, settle};
 use egui::pos2;
+use egui_kittest::kittest::Queryable as _;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use sw_actors::{Actors, Settings};
@@ -67,10 +69,31 @@ fn a_recording_turns_follow_on_and_the_window_moves_with_it() {
     );
 }
 
+/// The follow button at rest went after the session's clock: the window jumped past the last run and slid on (TL-231).
+#[test]
+fn follow_after_the_recording_ended_stays_with_the_data() {
+    let bench = Bench::new();
+    let mut h = harness(bench.commands.clone());
+    bench.record(&["plug.current"]);
+    settle(&mut h);
+    stop_at(&bench, LOOK_NS);
+    h.run_steps(120);
+    assert!(!h.state().panel.follows(), "the recording ended, and follow with it");
+    let window = h.state().panel.window().expect("the view is drawn");
+
+    h.get_by_label(eventfull_timeline::ruler::FOLLOW_LABEL).click();
+    h.run_steps(120);
+    assert!(h.state().panel.follows(), "the click turned follow on");
+    for look in 2..=LOOKS {
+        bench.clock.now_ns.store(look * LOOK_NS, Ordering::SeqCst);
+        h.run_steps(4);
+        assert_eq!(h.state().panel.window(), Some(window), "the window stays at {} s of session time", look * 4);
+    }
+}
+
 /// The window's head names the session: an untitled one is `untitled`, never a fixed "Session".
 #[test]
 fn the_windows_head_names_the_session() {
-    use egui_kittest::kittest::Queryable as _;
     let (_clock, commands) = fresh();
     let mut h = harness(commands);
     settle(&mut h);

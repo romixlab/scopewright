@@ -27,6 +27,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- Follow at rest stays with the recording; it ran after the session's clock, past the project's end (TL-231).
 - The start page's demo no longer stands still for seconds, and no frame of it takes over 50 ms (PLAT-56).
 - Your own tiles come back when the demo project closes (PLAT-60).
 - A project opens on its recordings' span, its tiles, lane heights and head texts right from the first frame (PLAT-8).
