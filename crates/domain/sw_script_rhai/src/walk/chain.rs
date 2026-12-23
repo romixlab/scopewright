@@ -146,6 +146,8 @@ impl Scan<'_> {
             }
             if step.is_certain {
                 self.error(at, no_such(&here, table));
+                // what the text does with it is not named, and the list says so
+                return Held::unknown();
             }
             return Held::default();
         };
