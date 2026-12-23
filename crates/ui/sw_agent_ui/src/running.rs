@@ -42,12 +42,13 @@ pub(crate) struct Running {
 struct Feed {
     terminal: SharedTerminal,
     said: Arc<Mutex<Said>>,
-    /// What the table of programs does once this one is over. Kept until then: a quit waits for it.
-    on_end: Option<OnEnd>,
+    /// What the table of programs does once this one is over. It drops with the feed, once nothing of the program runs
+    /// any more: a quit waits for that.
+    on_end: OnEnd,
 }
 
-/// Called once, on the program's thread, when the program is over.
-pub(crate) type OnEnd = Box<dyn FnOnce() + Send>;
+/// Called once, on the program's thread, when the program is over, and dropped with that thread's [Feed].
+pub(crate) type OnEnd = Box<dyn FnMut() + Send>;
 
 fn locked(said: &Mutex<Said>) -> MutexGuard<'_, Said> {
     said.lock().unwrap_or_else(PoisonError::into_inner)
@@ -70,9 +71,7 @@ impl Sink for Feed {
     }
 
     fn ended(&mut self, end: End) {
-        if let Some(on_end) = self.on_end.take() {
-            on_end();
-        }
+        (self.on_end)();
         let mut said = locked(&self.said);
         said.outcome = Some(outcome(&end));
         said.repainter.repaint();
@@ -125,11 +124,7 @@ impl Running {
             folder,
             ..Start::new(command.program.display().to_string(), size)
         };
-        let feed = Feed {
-            terminal: terminal.clone(),
-            said: Arc::clone(&said),
-            on_end: Some(on_end),
-        };
+        let feed = Feed { terminal: terminal.clone(), said: Arc::clone(&said), on_end };
         let pty = ve_pty::start(start, feed).map_err(|error| in_words(&error))?;
         Ok(Arc::new(Self { terminal, pty, said }))
     }
@@ -213,6 +208,14 @@ mod tests {
     use super::{in_words, outcome};
     use ve_pty::{End, StartError};
 
+    #[cfg(unix)]
+    use {
+        super::Running,
+        std::time::{Duration, Instant},
+        sw_agent::{Agents, Command, Preset, Seat, TileId, Token},
+        sw_api::sw_api_types::SessionId,
+    };
+
     #[test]
     fn an_end_is_good_with_exit_code_0_alone() {
         assert!(outcome(&End::Code(0)).is_good);
@@ -226,5 +229,45 @@ mod tests {
     fn a_program_the_system_refuses_says_why() {
         let refused = StartError::System(std::io::Error::other("exec format error"));
         assert!(in_words(&refused).ends_with(": exec format error"));
+    }
+
+    /// A program ends at the hang-up, and its child ignores it: a quit waits until the child is killed.
+    #[cfg(unix)]
+    #[test]
+    fn a_quit_waits_for_the_children_of_a_program() {
+        let folder = tempfile::tempdir().expect("a scratch folder");
+        let agents = Agents::default();
+        let (tile, token) = (TileId(1), Token::new([1; 16]));
+        let seat = Seat {
+            tile,
+            session: SessionId(1),
+            name: "Command".to_owned(),
+            preset: Preset::Other,
+        };
+        let _shown = agents.sit(seat, token.clone()).expect("room");
+        let script = "sh -c 'trap \"\" HUP; echo $$ > new; mv new child; exec sleep 60' & wait";
+        let command = Command {
+            program: "/bin/sh".into(),
+            args: vec!["-c".to_owned(), script.to_owned()],
+            env: Vec::new(),
+        };
+        let place = (std::env::vars().collect(), Some(folder.path().to_owned()));
+        let on_end = Box::new(agents.on_end(&token));
+        let running = Running::start(command, place, (&egui::Context::default(), on_end)).expect("a shell starts");
+        agents.started(tile, running);
+
+        let deadline = Instant::now() + Duration::from_secs(20);
+        let child = loop {
+            if let Ok(child) = std::fs::read_to_string(folder.path().join("child")) {
+                break child.trim().to_owned();
+            }
+            assert!(Instant::now() < deadline, "the child runs");
+            std::thread::sleep(Duration::from_millis(10));
+        };
+        assert!(agents.end_all().wait(Duration::from_secs(20)), "all are over");
+        let ps = std::process::Command::new("ps").args(["-o", "stat=", "-p", &child]).output().expect("ps runs");
+        let state = String::from_utf8_lossy(&ps.stdout).trim().to_owned();
+        // one that ended may wait for the system to take it away
+        assert!(state.is_empty() || state.starts_with('Z'), "the child still runs: {state}");
     }
 }
