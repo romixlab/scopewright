@@ -6,7 +6,7 @@ use egui::{Event, Key, Modifiers, PointerButton, Pos2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use std::sync::Arc;
-use sw_actors::{Call, Connection, Device, Joining, Rights, Ruling, Waiter};
+use sw_actors::{Call, Connection, Device, Joining, Rights, Ruling, Tile, Waiter};
 use sw_agent::{Preset, Seat, TellError, TileId, Token};
 use sw_agent_ui::AgentWidget;
 use sw_api::sw_api_types::ww_si::Nanos;
@@ -237,15 +237,15 @@ fn a_hand_over_from_a_menu_gives_the_terminal_the_keyboard() {
 
 /// The agent of the tile makes a call that waits for the person: the strip stands above the terminal.
 fn waiting_call(bench: &Bench) -> Waiter {
-    let name = bench.commands.agents().seats().first().expect("a program runs").name.clone();
+    let seat = bench.commands.agents().seats().first().expect("a program runs").clone();
     let (actors, now, connection) = (bench.commands.actors(), bench.commands.now(), Connection(900));
     let joining = Joining {
-        name: &name,
+        name: &seat.name,
         kind: ActorKind::Agent,
         face: Face::Mcp,
         client: None,
     };
-    actors.join_named(connection, &joining, now).expect("the tile's agent joins");
+    actors.join_named(connection, (&joining, Tile(seat.tile.0)), now).expect("the tile's agent joins");
     let call = Call {
         connection,
         device: Device::Role("pw0"),

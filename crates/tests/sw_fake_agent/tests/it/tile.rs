@@ -448,6 +448,6 @@ fn a_paste_too_long_for_the_program_is_told() {
     h.run_steps(2);
     h.event(egui::Event::Paste("a".repeat(ve_pty::SEND_MAX + 1)));
     h.run_steps(3);
-    assert!(h.query_by_label_contains("Your input was not sent").is_some());
-    assert!(h.query_by_label_contains("at most 1024 KiB").is_some());
+    assert!(h.query_all_by_label_contains("Your input was not sent").next().is_some());
+    assert!(h.query_all_by_label_contains("at most 1024 KiB").next().is_some());
 }

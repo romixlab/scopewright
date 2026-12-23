@@ -241,7 +241,7 @@ fn drag_onto_tile(h: &mut Harness<'static, Pair>, from: Pos2, by: Pos2) {
 }
 
 /// The one thing dropped on the tile.
-fn dropped(h: &Harness<'static, Pair>) -> &Load {
+fn dropped<'h>(h: &'h Harness<'static, Pair>) -> &'h Load {
     match h.state().loads.as_slice() {
         [load] => load,
         loads => panic!("one drop: {loads:?}"),
