@@ -1,6 +1,7 @@
-//! The session's sources: every stream a device under a role serves and every property it lets a host observe, as `session.sources.list` lists them and
-//! `capture.record` opens them. A sound card's input under a role (DEV-19) has one source, its samples
-//! ([SOUND_SOURCE]), which a recording takes from the endpoint itself, not through the mount.
+//! The session's sources: every stream a device under a role serves and every property it lets a host observe, as
+//! `session.sources.list` lists them and `capture.record` opens them. A sound card's input under a role
+//! (DEV-19) has one source, its samples ([SOUND_SOURCE]), which a recording takes from the endpoint itself, not through
+//! the mount.
 
 use crate::devices::Presences;
 use crate::marks;
@@ -15,6 +16,8 @@ use sw_api_types::{RoleOwned, SourceRefOwned};
 use sw_devices::{Blocked, DeviceStream, DeviceStreams, Feed, SOUND_KEY_PREFIX, SoundInput, device_streams};
 use sw_session_api::{ChangeKind, RecordBlock, SOURCE_NAME_MAX, SourceInfoOwned, SourceKind, SourceTakesOwned};
 use wire_weaver::CallContext;
+use wire_weaver::by_path::{ByPath, PathAnswer, PathOp};
+use wire_weaver::call::{BoxFuture, Error};
 use wire_weaver::slot::{MountBackend as _, MountCell};
 use wire_weaver::ww_api::mount::MountPresenceOwned;
 use ww_api::prelude::MaxLen;
@@ -23,7 +26,8 @@ use ww_self::ApiBundleOwned;
 /// A device under a role with its streams.
 pub(crate) struct Streaming {
     pub(crate) role: String,
-    pub(crate) device: Arc<MountCell>,
+    /// What answers at the paths of `streams` and `clock`.
+    pub(crate) device: Arc<dyn ByPath>,
     pub(crate) api: Arc<ApiBundleOwned>,
     /// The hash of `api`; empty when the device tells none.
     pub(crate) hash: Vec<u8>,
@@ -49,12 +53,45 @@ pub(crate) async fn streaming(process: &Process, cx: &CallContext) -> Vec<Stream
                     marks::properties_left_out(&role, left_out);
                 }
                 let streams = if sound.is_some() { vec![samples()] } else { streams };
+                let device = Arc::new(Filled::new(device, &streams));
                 all.push(Streaming { role, device, api, hash, streams, clock, sound });
             }
             Err(e) => marks::no_streams(&role, &e),
         }
     }
     all
+}
+
+/// A device whose streams with arguments open without any: each with the arguments its [DeviceStream] has.
+struct Filled<D> {
+    device: D,
+    /// The path of each such stream, with its arguments.
+    arguments: Vec<(Vec<u32>, Vec<u8>)>,
+}
+
+impl<D> Filled<D> {
+    fn new(device: D, streams: &[DeviceStream]) -> Self {
+        let with = streams.iter().filter(|stream| !stream.arguments.is_empty());
+        let arguments = with.map(|stream| (stream.path.clone(), stream.arguments.clone())).collect();
+        Self { device, arguments }
+    }
+}
+
+impl<D: ByPath> ByPath for Filled<D> {
+    fn api(&self) -> Option<Arc<ApiBundleOwned>> {
+        self.device.api()
+    }
+
+    fn request<'a>(&'a self, cx: &'a CallContext, path: &'a [u32], op: PathOp) -> BoxFuture<'a, Result<PathAnswer, Error>> {
+        let op = match op {
+            PathOp::Open(given) if given.is_empty() => {
+                let known = self.arguments.iter().find(|(at, _)| at == path);
+                PathOp::Open(known.map(|(_, arguments)| arguments.clone()).unwrap_or_default())
+            }
+            op => op,
+        };
+        self.device.request(cx, path, op)
+    }
 }
 
 /// The sound card's input under `role`, while the hub's port has it open.
@@ -73,6 +110,7 @@ pub(crate) fn samples() -> DeviceStream {
         feed: Feed::Stream,
         series: true,
         blocked: None,
+        arguments: Vec::new(),
     }
 }
 
@@ -164,5 +202,42 @@ fn block(blocked: Blocked) -> RecordBlock {
     match blocked {
         Blocked::Arguments => RecordBlock::Arguments,
         Blocked::WireLine => RecordBlock::WireLine,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use futures_lite::future::block_on;
+
+    /// A device that answers a request to open a stream with the arguments it got.
+    struct Echo;
+
+    impl ByPath for Echo {
+        fn api(&self) -> Option<Arc<ApiBundleOwned>> {
+            None
+        }
+
+        fn request<'a>(&'a self, _: &'a CallContext, path: &'a [u32], op: PathOp) -> BoxFuture<'a, Result<PathAnswer, Error>> {
+            let answer = match op {
+                PathOp::Open(arguments) => Ok(PathAnswer::Bytes(arguments)),
+                op => Err(wire_weaver::by_path::not_done(&op, path)),
+            };
+            Box::pin(core::future::ready(answer))
+        }
+    }
+
+    #[test]
+    fn a_stream_opens_with_the_arguments_it_is_listed_with() {
+        let edges = DeviceStream { path: vec![1, 0, 7], arguments: vec![0xC0, 0], ..samples() };
+        let plain = DeviceStream { path: vec![2], ..samples() };
+        let device = Filled::new(Echo, &[edges, plain]);
+        let opened = |path: &[u32], given: Vec<u8>| {
+            let answer = block_on(device.request(&CallContext::local(), path, PathOp::Open(given))).expect("the device opens it");
+            answer.into_bytes().expect("the echo")
+        };
+        assert_eq!(opened(&[1, 0, 7], Vec::new()), [0xC0, 0], "a recording gives none");
+        assert_eq!(opened(&[1, 0, 7], vec![0x40, 0]), [0x40, 0], "given ones stay");
+        assert_eq!(opened(&[2], Vec::new()), Vec::<u8>::new(), "a stream without arguments");
     }
 }

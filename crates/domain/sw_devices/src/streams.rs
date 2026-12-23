@@ -8,7 +8,10 @@ use wire_weaver::call::{Error, ErrorKind};
 use wire_weaver::ww_api::prelude::{DeserializeShrinkWrapOwned, ShrinkWrapError, UNib32};
 use wire_weaver::{CallContext, ValidIndicesOwned};
 use ww_self::keys::KEY;
-use ww_self::{ApiBundleOwned, ApiItemKindOwned, ApiItemOwned, ApiLevelOwned, PropertyAccess, SeriesShape, TrackLayout, TypeOwned};
+use ww_self::{
+    ApiBundleOwned, ApiItemKindOwned, ApiItemOwned, ApiLevelOwned, ArgumentOwned, FieldsValueOwned, PropertyAccess, SeriesShape,
+    TrackLayout, TypeOwned, ValueOwned,
+};
 use ww_si::Count;
 use ww_si::units::Item;
 
@@ -30,10 +33,13 @@ pub const PATH_MAX: usize = sw_api::sw_api_types::SOURCE_PATH_MAX;
 /// Deepest level walked, the root being the first: an API that contains itself ends here.
 pub const DEPTH_MAX: usize = 8;
 
+/// The type of the one argument a recording fills in, and the crate that declares it: which edges of a pin to send.
+const EDGES: (&str, &str) = ("ww_gpio", "IoPinEnabledEvents");
+
 /// Why a recording cannot open a stream.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Blocked {
-    /// Opening it takes arguments without a default.
+    /// Opening it takes arguments without a default, and what to pass is the person's choice.
     Arguments,
     /// The device's API has no stable wire version, so its items could not be read back later.
     WireLine,
@@ -85,6 +91,8 @@ pub struct DeviceStream {
     pub series: bool,
     /// Why a recording cannot open it; `None` when it can.
     pub blocked: Option<Blocked>,
+    /// What a recording opens it with, encoded; empty for a stream that opens without arguments.
+    pub arguments: Vec<u8>,
 }
 
 /// The streams and observable properties of one device, with the API they were found in.
@@ -370,11 +378,15 @@ fn stream(api: &ApiBundleOwned, item: &ApiItemOwned, place: Place) -> Result<Opt
         let track = item.meta.as_ref().and_then(|meta| meta.track.as_ref());
         track.is_some_and(|track| track.layout == TrackLayout::Series)
     };
+    let mut arguments = Vec::new();
     let (feed, series, opens) = match &item.kind {
         ApiItemKindOwned::Stream { is_up: true, .. } => (Feed::Stream, tracked(), None),
         ApiItemKindOwned::StreamFn { args, .. } => {
             let missing = args.iter().any(|arg| arg.default.is_none());
-            (Feed::Stream, tracked(), missing.then_some(Blocked::Arguments))
+            let filled = if missing { every_edge(api, args) } else { Some(Vec::new()) };
+            let opens = filled.is_none().then_some(Blocked::Arguments);
+            arguments = filled.unwrap_or_default();
+            (Feed::Stream, tracked(), opens)
         }
         ApiItemKindOwned::Property { ty, .. } => match observed(item) {
             Some(feed) => (feed, is_number(api, ty), None),
@@ -388,5 +400,26 @@ fn stream(api: &ApiBundleOwned, item: &ApiItemOwned, place: Place) -> Result<Opt
     }
     let unstable = api.wire.is_none_or(|wire| wire.is_design_line()).then_some(Blocked::WireLine);
     let blocked = unstable.or(opens);
-    Ok(Some(DeviceStream { name, path, keys, feed, series, blocked }))
+    Ok(Some(DeviceStream { name, path, keys, feed, series, blocked, arguments }))
+}
+
+/// The arguments that open a pin's edges for a recording: rising and falling, none of the device's own events. `None`
+/// for a stream that takes anything else.
+fn every_edge(api: &ApiBundleOwned, args: &[ArgumentOwned]) -> Option<Vec<u8>> {
+    let [arg] = args else { return None };
+    let TypeOwned::Struct(taken) = arg.ty.get_in_line(api).ok()? else {
+        return None;
+    };
+    if (api.crate_name(taken.crate_idx.0).ok()?, taken.ident.as_str()) != EDGES {
+        return None;
+    }
+    let mut value = ValueOwned::default(&arg.ty, api).ok()?;
+    let ValueOwned::Struct { fields: FieldsValueOwned::Named(fields), .. } = &mut value else {
+        return None;
+    };
+    for edge in ["rising", "falling"] {
+        let (_, on) = fields.iter_mut().find(|(name, _)| name == edge)?;
+        *on = ValueOwned::Bool(true);
+    }
+    ValueOwned::ser_args_dyn(&[value], args, api).ok()
 }
