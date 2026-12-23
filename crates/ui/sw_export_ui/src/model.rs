@@ -7,7 +7,7 @@ use sw_api::sw_session_api::{
 };
 use sw_items::export::ExportSettings;
 use sw_panels::{Api, Failed};
-use ve_basics::calls::im_promise::Promise;
+use ve_basics::calls::im_promise::{Failure, Promise};
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
 
@@ -104,7 +104,11 @@ pub(crate) fn taken<T: Send + 'static>(slot: &mut Option<Promise<T, Failed>>) ->
     if slot.as_mut()?.is_waiting() {
         return None;
     }
-    slot.take()?.take()
+    let answer = slot.take()?.take()?;
+    Some(answer.map_err(|failure| match failure {
+        Failure::Failed { error, .. } => error,
+        other => Failed::new(other.to_string()),
+    }))
 }
 
 /// `id` as the commands take it.

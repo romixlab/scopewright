@@ -106,7 +106,7 @@ pub fn options(settings: ExportSettings, info: &FormatInfo) -> Result<Options, E
 pub(crate) fn refused(error: OptionsError) -> ExportRefused {
     match error {
         OptionsError::SameMark => ExportRefused::SameMark,
-        OptionsError::Decimals(_) => ExportRefused::Decimals { max: DECIMALS_MAX },
+        OptionsError::Decimals => ExportRefused::Decimals { max: DECIMALS_MAX },
     }
 }
 

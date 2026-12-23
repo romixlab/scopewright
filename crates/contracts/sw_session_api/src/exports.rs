@@ -36,8 +36,8 @@ pub const EXPORT_FACTS_MAX: usize = 64;
 pub const EXPORT_LOSSES_MAX: usize = 32;
 /// Most channels one export names.
 pub const EXPORT_CHANNELS_MAX: usize = 8;
-/// Most text `text` answers: what a clipboard and a reply take without a halt.
-pub const EXPORT_TEXT_MAX: usize = 4 << 20;
+/// Most text `text` answers, 4 MiB: what a clipboard and a reply take without a halt.
+pub const EXPORT_TEXT_MAX: usize = 4_194_304;
 
 /// What of a track is exported, without its parameters.
 #[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq, Hash), ww_repr = u4)]

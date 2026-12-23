@@ -36,6 +36,9 @@ pub(crate) fn check(store: &Store, asked: &SpectrumExportOwned) -> Result<RunId,
     if !asked.fft.get().is_power_of_two() || !(FFT_MIN..=FFT_MAX).contains(&asked.fft) {
         return Err(OpenError::Refused(ExportRefused::Fft { min: FFT_MIN, max: FFT_MAX }));
     }
+    if matches!(asked.window, SpectrumWindow::Unknown(_)) {
+        return Err(OpenError::Refused(ExportRefused::UnknownKind));
+    }
     let held = sw_jobs::series::series_of(store, asked.track.track).ok_or(OpenError::NotSeries)?;
     Ok(held.run)
 }
@@ -46,7 +49,7 @@ impl SpectrumTable {
         let store = captures.store();
         let track = asked.track.track;
         let run = check(store, asked)?;
-        let span = asked.span.map_or(EVERYTHING, |span| (Tick(span.start.0), Tick(span.end.0)));
+        let span = asked.span.map_or(EVERYTHING, |span| (Tick(span.start.raw()), Tick(span.end.raw())));
         let span = TickSpan::new(span.0, span.1).ok_or(OpenError::Spectrum(SoundError::Span))?;
         let parts = sw_jobs::series::shown_over(captures, track, span).map_err(OpenError::Store)?;
         let settings = SpectrumSettings { fft: asked.fft, window: window_of(asked.window), ..SpectrumSettings::default() };

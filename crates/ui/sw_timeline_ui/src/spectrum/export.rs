@@ -117,7 +117,9 @@ pub(super) fn menu(plot: &egui::Response, off: Option<&str>) -> Option<Take> {
 pub(super) fn request(ctx: &egui::Context, captures: &Captures, shown: &Shown) -> ExportRequest {
     let target = shown.ask.target;
     let window = linked::view_context(ctx, captures.clock().key()).get().1.window;
-    let visible = window.visible(captures.clock()).map_err(|error| error.to_string());
+    let visible = window
+        .ok_or_else(|| "No timeline shows a span yet".to_owned())
+        .and_then(|window| window.visible(captures.clock()).map_err(|error| error.to_string()));
     let spans = vec![
         SpanChoice {
             label: "Selection",
@@ -162,5 +164,6 @@ const fn window_of(window: WindowKind) -> SpectrumWindow {
         WindowKind::Hann => SpectrumWindow::Hann,
         WindowKind::BlackmanHarris => SpectrumWindow::BlackmanHarris,
         WindowKind::Rectangular => SpectrumWindow::Rectangular,
+        WindowKind::Unknown(kind) => SpectrumWindow::Unknown(kind),
     }
 }
