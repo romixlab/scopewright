@@ -140,8 +140,16 @@ impl Program for Running {
         let _ended = self.pty.end();
     }
 
+    /// A program that did not ask for pastes in brackets would read the text as keys: a menu or a question of an agent
+    /// takes them for the person's answer. It gets nothing.
     fn paste(&self, text: &str) -> Result<(), TellError> {
+        if locked(&self.said).outcome.is_some() {
+            return Err(TellError::Ended);
+        }
         let modes = self.terminal.with(|terminal| terminal.snapshot().modes);
+        if !modes.has_bracketed_paste() {
+            return Err(TellError::Busy);
+        }
         self.pty.send(&paste_bytes(text, modes)).map_err(|error| match error {
             SendError::Ended => TellError::Ended,
             SendError::Full | SendError::TooLong => TellError::Busy,

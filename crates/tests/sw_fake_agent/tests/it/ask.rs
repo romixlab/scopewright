@@ -1,7 +1,7 @@
 //! A lane or a stretch handed to the agent of a tile (AI-29).
 
 use crate::{Bench, Fake, until};
-use egui::{Event, Modifiers, PointerButton, Pos2};
+use egui::{Event, Key, Modifiers, PointerButton, Pos2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use sw_agent::{Preset, Seat, TellError, TileId, Token};
@@ -82,6 +82,50 @@ fn a_shell_is_offered_nothing_and_takes_nothing() {
     assert!(bench.commands.agents_here().is_empty(), "it is no agent to ask");
     let refused = bench.commands.hand_over(tile, stretch(&bench, "I2C1"));
     assert_eq!(refused, Err(HandOverError::Shell));
+}
+
+/// The text on the tile's screen; empty while there is none.
+fn screen(h: &Harness<'static, AgentWidget>) -> String {
+    h.query_by_label("Terminal").and_then(|screen| screen.accesskit_node().value()).unwrap_or_default()
+}
+
+/// Waits until the tile's screen shows `text`.
+fn shows(h: &mut Harness<'static, AgentWidget>, text: &str) {
+    until(text, || {
+        h.step();
+        screen(h).contains(text).then_some(())
+    });
+}
+
+/// Types `line` into the terminal, and Enter.
+fn type_line(h: &mut Harness<'static, AgentWidget>, line: &str) {
+    h.get_by_label("Terminal").focus();
+    h.run_steps(2);
+    h.event(Event::Text(line.to_owned()));
+    h.key_press(Key::Enter);
+    h.run_steps(2);
+}
+
+/// The tile of the one program that runs.
+fn the_tile(bench: &Bench) -> TileId {
+    bench.commands.agents().seats().first().expect("a program runs").tile
+}
+
+#[test]
+fn a_menu_of_the_agent_is_not_answered_by_a_hand_over() {
+    let bench = Bench::new();
+    let mut h = bench.tile();
+    crate::tile::start_fake(&mut h);
+    type_line(&mut h, "menu");
+    shows(&mut h, "pick y or n");
+    let refused = bench.commands.hand_over(the_tile(&bench), stretch(&bench, "I2C1"));
+    assert_eq!(refused, Err(HandOverError::Tell(TellError::Busy)));
+
+    type_line(&mut h, "y");
+    shows(&mut h, "got y");
+    assert!(!screen(&h).contains("[sw:"), "the menu read nothing but the person's key: {}", screen(&h));
+    bench.commands.hand_over(the_tile(&bench), stretch(&bench, "I2C1")).expect("the prompt is back");
+    shows(&mut h, "I2C1, 12.4 to 13.1 ms]");
 }
 
 /// Presses or releases the primary button at `at`.
