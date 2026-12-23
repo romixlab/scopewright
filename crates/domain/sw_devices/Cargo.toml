@@ -46,6 +46,8 @@ exact_units = { workspace = true }
 # Calls of the port and the mount, waited on in a test
 futures-lite = { workspace = true }
 # A device with streams to list
+# the fake hub
+sw_devices = { workspace = true, features = ["test-support"] }
 sw_fake_device = { workspace = true }
 
 # The port against a real hub

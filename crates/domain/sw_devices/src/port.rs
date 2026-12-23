@@ -1,7 +1,7 @@
 //! The port to the devices: those the WireWeaver hub finds and those this PC reaches directly, opening and closing
 //! one, blinking one.
 
-use crate::SoundInput;
+use crate::{DemoPlug, SoundInput};
 use core::fmt;
 use std::sync::Arc;
 pub use sw_api::sw_devices_api::DeviceRoute as Route;
@@ -202,5 +202,11 @@ pub trait HubPort: Send + Sync {
     /// The sound card's capture endpoint of `key`, while it is open; `None` for every other device (DEV-19).
     fn sound(&self, _key: &str) -> Option<Arc<dyn SoundInput>> {
         None
+    }
+
+    /// Plugs in the pretend device of the demo (PLAT-10) until the answer is dropped: a second caller shares the
+    /// running one. `None` from a port that has none. Only the person's click on the demo calls this.
+    fn plug_demo(&self) -> BoxFuture<'_, Result<Option<DemoPlug>, wire_weaver::call::Error>> {
+        Box::pin(core::future::ready(Ok(None)))
     }
 }
