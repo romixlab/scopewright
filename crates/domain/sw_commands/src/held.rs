@@ -15,7 +15,7 @@ use wire_weaver::authorize::{Denied, Verdict};
 pub(crate) const DEVICE_MOVED: &str = "the role has another device now than the one this call was for; call again for this one";
 
 /// Why a call ends whose caller changed session before it ran.
-const SESSION_MOVED: &str = "the caller is on another session now than the one this call was for; call again for this one";
+pub(crate) const SESSION_MOVED: &str = "the caller is on another session now than the one this call was for; call again for this one";
 
 /// A call the actors hold for a person's answer.
 pub(crate) struct Held {
@@ -93,6 +93,7 @@ pub(crate) async fn wait(process: Arc<Process>, asked: Asked, held: Held) -> Ver
     let (asked, span) = given_up.disarm();
     marks::held_ended(span, woke.name());
     let (outcome, why) = match woke {
+        Woke::Settled(Ok(Settled::Approved { .. })) if !asked.stays(&process) => (OutcomeOwned::Cancelled, String::from(SESSION_MOVED)),
         Woke::Settled(Ok(Settled::Approved { by, .. })) => {
             asked.bind(&process, actor, Some(by), Authority::Approval(approval));
             return Verdict::AllowFor(Principal(by.0));

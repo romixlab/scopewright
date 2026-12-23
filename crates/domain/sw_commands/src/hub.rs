@@ -9,6 +9,7 @@ use crate::devices::{MountError, Seating};
 use crate::lock::locked;
 use crate::process::Process;
 use std::sync::Arc;
+use sw_actors::Bound;
 use sw_api_types::{DEVICE_KEY_MAX, DeviceKeyOwned, LimitError, LookupError, PRODUCT_MAX, ROLE_MAX, RoleBindingOwned, RoleOwned};
 use sw_capture::DeviceOrigin;
 use sw_devices::{Binding, Found, HubPort, Listing, MoveRefusal, PortError, Presence, Roles, RolesError, Sound, Sources, Wanted};
@@ -51,6 +52,14 @@ impl Bench {
         self.roles.bindings().iter().map(shown).collect()
     }
 
+    /// Each role with the key of its device.
+    fn bound(&self) -> Vec<Bound> {
+        let bindings = self.roles.bindings().iter();
+        bindings
+            .map(|binding| (binding.role.clone(), binding.device.as_ref().map(|device| device.key.clone())))
+            .collect()
+    }
+
     /// What `hub.devices` shows of each device: the hub's findings, its label and its role.
     fn devices(&self) -> Vec<(Found, Option<String>, Option<String>)> {
         let shown = |found: &Found| {
@@ -64,13 +73,20 @@ impl Bench {
 /// Runs `change` on the roles and devices, and notes what the hub area shows otherwise then. Each read of the devices
 /// comes here, so only a difference is a change: a reader of the changes that reads the devices again gets no new one.
 fn change<T>(process: &Process, change: impl FnOnce(&mut Bench) -> T) -> T {
-    let (done, roles, devices) = {
+    let (done, roles, devices, bound) = {
         let mut bench = locked(&process.roles);
         let (bindings, devices, reached, sources) = (bench.bindings(), bench.devices(), bench.reached, bench.sources.clone());
+        let before = bench.roles.revision();
         let done = change(&mut bench);
         let devices = bench.devices() != devices || bench.reached != reached || bench.sources != sources;
-        (done, bench.bindings() != bindings, devices)
+        let revision = bench.roles.revision();
+        let bound = (revision != before).then(|| (bench.bound(), revision));
+        (done, bench.bindings() != bindings, devices, bound)
     };
+    // Before a device is mounted under another role: what was allowed on the one before does not reach it.
+    if let Some((bound, revision)) = bound {
+        process.actors.roles_are(&bound, revision);
+    }
     if devices {
         process.note(ChangeKind::Devices);
     }
@@ -137,7 +153,9 @@ pub(crate) fn rearrange(process: &Arc<Process>) -> Result<(), MountError> {
 /// Views of a role read its slot on a change of the devices: one comes after each mount, also of a device the hub
 /// told of as open before it was.
 fn seat(process: &Arc<Process>, seating: &Seating) -> Result<(), MountError> {
-    let seated = process.devices.seat(seating, |role, backend| acting::around(backend, process, role));
+    let seated = process
+        .devices
+        .seat(seating, |role, key, backend| acting::around(backend, process, role, Some(key)));
     crate::sources::follow(process);
     if seated.as_ref().map_or(true, |changed| *changed) {
         process.note(ChangeKind::Devices);

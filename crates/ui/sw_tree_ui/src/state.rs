@@ -100,6 +100,8 @@ pub(crate) struct Asked {
     pub(crate) approval: ApprovalId,
     /// What the call counts as, the effects the question names.
     pub(crate) effects: Effects,
+    /// Why it can only be cancelled: some of what it sends is not shown.
+    pub(crate) cancel_only: Option<String>,
     /// Cancel took the focus once, so Enter cancels.
     pub(crate) focused: bool,
 }

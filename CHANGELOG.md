@@ -40,7 +40,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `view.play_stretch` and `view.jump_stretch` play and jump the same way, for agents too (TL-356, AI-1).
 - `scripts`: agents write, check and run Rhai scripts, with their own permissions and limits on steps and memory (SCR-1).
 - `scripts.confirm` and `scripts.at_end` set what is asked before a script runs and what follows its end (SCR-1).
-- Play, Space, pauses at the end of a recording; a second play button, Shift+Space, plays on to the project's end (TL-356).
+- Play, Space, pauses at a recording's end; a second play button, Shift+Space, plays on to the project's end (TL-356).
 
 ### Changed
 
@@ -56,9 +56,13 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The UART terminal shows its cursor and draws with the terminal the agents use (UART-1).
 - Rewind is the jump back: repeat it, or click with Shift, to reach the session's start (TL-356, TL-286).
 - In a window under 1200 px the transport shows the playhead's time alone; its tooltip tells the length (TL-356).
+- What a person allows a role is for its one device; another device in the role asks again (AI-3).
+- An approval names its project; the call runs there or not at all (AI-3).
+- An approval shows the whole call, long ones under a fold; one too big can only be refused (AI-3).
 
 ### Fixed
 
+- A later recording on a track no longer marks the results of earlier ones stale (TL-330).
 - Agents that speak MCP 2026-07-28, such as Claude Code 2.1.357, can call again: they send no `initialize` (AI-27).
 - The UART terminal keeps receiving in a hidden tab, reopens a stopped stream, and sends Break after earlier keys (UART-1).
 - An agent or client that leaves goes out of the list of who is present (AI-5).
@@ -82,6 +86,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Play goes on past the end of a sound lane to the project's end, backwards past its start too (FILE-7).
 - Play starts again wherever it stopped; at the project's end it begins at the start (FILE-7).
 - The view no longer jumps when a sound starts to play; it moves to the playhead smoothly (FILE-7).
+- A name handed to an agent leaves out every character that does not show (AI-29).
+- Closing an agent's tile also ends the background jobs of its shell (AI-25).
 
 ## [0.35.0] - 2026-12-23
 

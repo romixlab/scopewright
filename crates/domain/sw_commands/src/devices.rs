@@ -184,13 +184,13 @@ impl Devices {
         emptied
     }
 
-    /// Mounts each opened device under the role `seating` gives it, as `mounted` wraps it, and takes it out of any
+    /// Mounts each opened device under the role `seating` gives it, as `mounted` wraps it for its role and key, and takes it out of any
     /// other: a role never reaches a device that is not its own. A seating older than the last changes nothing.
     /// Whether a slot was mounted or emptied.
     pub(crate) fn seat(
         &self,
         seating: &Seating,
-        mounted: impl Fn(&str, Arc<dyn MountBackend>) -> Arc<dyn MountBackend>,
+        mounted: impl Fn(&str, &str, Arc<dyn MountBackend>) -> Arc<dyn MountBackend>,
     ) -> Result<bool, MountError> {
         let mut state = self.lock();
         if seating.revision.is_before(state.seated) {
@@ -209,7 +209,8 @@ impl Devices {
         for (key, backend) in opened {
             let Some(role) = seating.roles.get(&key) else { continue };
             if !state.slots.iter().any(|slot| slot.key.as_ref() == Some(&key)) {
-                state.mount(role, Some(key), mounted(role, backend))?;
+                let backend = mounted(role, &key, backend);
+                state.mount(role, Some(key), backend)?;
                 changed = true;
             }
         }
