@@ -2,13 +2,13 @@
 //! answered ones under a fold.
 
 use crate::model::{Command, Shown};
-use crate::{Ask, actors, is_pending, text};
-use egui::{RichText, TextEdit, TextWrapMode, Ui};
+use crate::{Ask, Waiting, actors, is_pending, text};
+use egui::{Button, RichText, TextEdit, TextWrapMode, Ui};
 use sw_api::sw_api_types::{
     ActorInfoOwned, AnswerOwned, ApprovalId, ApprovalOwned, ApprovalStateOwned, Effects, GrantEnd, REASON_MAX, SessionTime,
 };
 use ve_theme::props::Group;
-use ve_theme::{Tip, Tokens, Tone, UiExt as _};
+use ve_theme::{ActionButton, Tip, Tokens, Tone, UiExt as _};
 use ww_api::prelude::MaxLen;
 
 /// The width of the field for a refusal's reason.
@@ -89,17 +89,26 @@ fn head(ui: &mut Ui, actors: &[ActorInfoOwned], approval: &ApprovalOwned, now: S
 
 fn what(ui: &mut Ui, approval: &ApprovalOwned) {
     called(ui, approval);
-    if !approval.args.as_str().is_empty() {
-        let args = ui.label(RichText::new(approval.args.as_str()).monospace());
-        Tip::new("Arguments").text("The command's arguments, as JSON").show(args);
-    }
+    sw_panels::whole(ui, approval, approval.args.as_str());
     ui.horizontal_wrapped(|ui| {
-        let device = approval.role.as_ref().map_or("the app".to_owned(), |r| r.0.as_str().to_owned());
-        Tip::new("Device")
-            .text("The device the command goes to")
-            .show(ui.muted_label(format!("on {device}")));
+        place(ui, approval);
         effects(ui, approval.effects);
     });
+}
+
+/// The device and the project the call of `approval` is for.
+pub(crate) fn place(ui: &mut Ui, approval: &ApprovalOwned) {
+    let device = ui.muted_label(format!("on {}", Waiting::device(approval)));
+    let key = approval.device.as_ref().map(|key| sw_panels::shown(key.0.as_str()));
+    let about = key.map_or_else(
+        || "The device the command goes to".to_owned(),
+        |key| format!("The device the command goes to: {key}. With another device in its place, the call does not run"),
+    );
+    Tip::new("Device").text(about).show(device);
+    let project = ui.muted_label(format!("in {}", sw_panels::shown(approval.project.as_str())));
+    Tip::new("Project")
+        .text("The project the call asked in. It runs there, or not at all")
+        .show(project);
 }
 
 /// The path of the command `approval` is about.
@@ -123,21 +132,25 @@ pub(crate) fn effects(ui: &mut Ui, set: Effects) {
 fn answers(ui: &mut Ui, actors: &[ActorInfoOwned], approval: &ApprovalOwned, reason: &mut String, asks: &mut Vec<Ask>) {
     let who = text::actor_name(actors, approval.actor);
     let path = approval.path.as_str();
+    let off = sw_panels::refusal_only(approval);
     ui.horizontal_wrapped(|ui| {
         // a button too wide for the line moves to the next one whole, its text never broken
         ui.style_mut().wrap_mode = Some(TextWrapMode::Extend);
-        if ui.primary_button("Approve once", "Runs this call only; the next one like it asks again").clicked() {
+        let once = ActionButton::new("Approve once", "Runs this call only; the next one like it asks again").primary();
+        if ui.add(once.disabled_because(off.as_deref())).clicked() {
             let what = format!("Approve {path} for {who}");
             asks.push(Ask { command: Command::Answer(approval.id, AnswerOwned::Once), what });
         }
-        let device = approval.role.as_ref().map_or("the app", |r| r.0.as_str());
+        let device = Waiting::device(approval);
         let allow = format!(
             "Runs this call, and lets {who} make calls with the effects that asked on {device} without asking \
              until the session ends. Revoke it under Grants"
         );
         let effects = approval.effects;
-        let grant = ui.button(format!("Grant {device} {effects} for this session"));
-        if Tip::new("Grant for this session").text(allow).show(grant).clicked() {
+        let grant = Button::new(format!("Grant {device} {effects} for this session"));
+        let grant = ui.add_enabled(off.is_none(), grant);
+        let tip = Tip::new("Grant for this session").text(allow).off_because(off.as_deref());
+        if tip.show(grant).clicked() {
             let answer = AnswerOwned::Grant { ends: GrantEnd::SessionEnd };
             asks.push(Ask {
                 command: Command::Answer(approval.id, answer),
@@ -201,7 +214,7 @@ fn outcome(actors: &[ActorInfoOwned], state: &ApprovalStateOwned) -> (Tone, Stri
         ApprovalStateOwned::Withdrawn => (
             Tone::Off,
             "withdrawn".to_owned(),
-            "The call went away before an answer, or its agent was stopped".to_owned(),
+            "The call went away before an answer: its agent was stopped or changed project, or its role got another device".to_owned(),
         ),
         ApprovalStateOwned::Unknown(_) => (Tone::Neutral, "unknown".to_owned(), "A state this build does not know".to_owned()),
     }

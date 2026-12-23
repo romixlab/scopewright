@@ -18,7 +18,9 @@ tests:
 ---
 
 - The strip stands between the title and the terminal, never over the text. It shows the oldest call that waits: the
-  command in words, its effects, its device, and until when; more calls are under a fold.
+  command in words, its effects, its device, its project, and until when; more calls are under a fold.
+- All that the call sends can be read there: its first lines, the rest under a fold that scrolls (`sw_panels::whole`). A
+  character that does not show is written as its number. Of a call too big to show whole, only Refuse is on.
 - Approve, Grant for this session and Refuse are the Agents panel's own answers. For 0.5 s after a call appears they are
   asleep, so a click meant for the terminal approves nothing. The strip takes no key and never the focus.
 - What a program prints cannot look like the strip: it is drawn outside the terminal's rows.
@@ -26,6 +28,6 @@ tests:
   prompt: `[sw:14 I2C1, 12.4 to 13.1 ms, 38 transfers]`, a link and what it is.
 - A lane's menu and a drag of a lane or a selected span onto the tile do the same; the tile's edge lights while it is
   over it.
-- The line is at most 256 bytes, without control characters, pasted in brackets. While the program does not ask for
+- The line is at most 256 bytes, without control characters or others that do not show, pasted in brackets. While the program does not ask for
   such pastes, as at a menu of its own, the line is refused with the reason. The app never presses Enter.
 - Missing: a decoder's lane cannot be handed over, as no link leads to it (AI-28). Asking says so.

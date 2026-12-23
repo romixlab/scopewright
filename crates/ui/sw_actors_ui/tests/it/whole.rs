@@ -1,0 +1,84 @@
+//! A held call is shown whole before it can be approved, with the project and the device it is for.
+
+use crate::{AGENT, Bench, disabled};
+use egui_kittest::kittest::Queryable;
+use sw_actors::{Call, Device, Rights, Ruling, Waiter};
+use sw_api::sw_api_types::{Effects, SessionId};
+use ww_si::Bytes;
+
+const GRANT: &str = "Grant pw0 actuate for this session";
+
+/// The agent's call with `args`, of which `hidden` bytes are not shown, held for an answer.
+fn held(bench: &Bench, args: &str, hidden: u32) -> Waiter {
+    let call = Call {
+        connection: AGENT,
+        device: Device::Role { name: "pw0", key: None },
+        path: "devices.pw0.plug.vbus_cycle",
+        args,
+        args_hidden: Bytes::new(hidden),
+        session: SessionId(1),
+        project: "bench\u{202e}",
+        effects: Effects::ACTUATE,
+        rights: Rights::Policy,
+    };
+    match bench.commands.actors().rule(&call, bench.commands.now()) {
+        Ruling::Held { waiter, .. } => waiter,
+        other => panic!("the call waits for the person: {other:?}"),
+    }
+}
+
+/// Arguments of many lines that end in `tail`.
+fn long(tail: &str) -> String {
+    format!("{{\"script\":\"{}{tail}\"}}", "harmless; ".repeat(2_000))
+}
+
+#[test]
+fn a_long_call_can_be_read_to_its_end_before_it_is_approved() {
+    let bench = Bench::new();
+    let _call = held(&bench, &long("THE-END"), 0);
+    let mut h = bench.harness();
+    h.get_by_label_contains(&format!("{} bytes in all", long("THE-END").len()));
+    assert!(h.query_by_label_contains("THE-END").is_none(), "the rest is folded");
+    h.get_by_label_contains("bytes in all").click();
+    h.run_steps(30);
+    let line = h.get_all_by_label_contains("harmless").nth(6).expect("a line under the fold").rect();
+    h.hover_at(line.center());
+    let down = egui::vec2(0.0, -10_000.0);
+    h.step();
+    h.event(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: down,
+        phase: egui::TouchPhase::Move,
+        modifiers: egui::Modifiers::NONE,
+    });
+    h.run_steps(120);
+    let end = h.get_by_label_contains("THE-END").rect();
+    assert!(end.right() <= 760.0, "no line runs out of the window: {end:?}");
+    assert!(!disabled(&h, "Approve once"), "all of it can be read");
+}
+
+#[test]
+fn a_call_that_is_not_shown_whole_can_only_be_refused() {
+    let bench = Bench::new();
+    let mut call = held(&bench, "{}", 77);
+    let mut h = bench.harness();
+    h.get_by_label_contains("77 bytes of this call");
+    assert!(disabled(&h, "Approve once") && disabled(&h, GRANT));
+    assert!(!disabled(&h, "Refuse"));
+    h.get_by_label("Approve once").click();
+    h.run_steps(4);
+    assert_eq!(call.try_recv(), Ok(None), "a click on it answers nothing");
+    h.get_by_label("Refuse").click();
+    h.run_steps(4);
+    assert!(matches!(call.try_recv(), Ok(Some(sw_actors::Settled::Refused { .. }))));
+}
+
+#[test]
+fn a_card_names_the_project_and_the_device_and_hides_no_character() {
+    let bench = Bench::new();
+    let _call = held(&bench, "{\"a\":\"x\u{202e}y\"}", 0);
+    let h = bench.harness();
+    h.get_by_label(r"in bench\u{202e}");
+    h.get_by_label("on pw0");
+    h.get_by_label(r#"{"a":"x\u{202e}y"}"#);
+}

@@ -9,8 +9,8 @@ use std::sync::Arc;
 use sw_actors::{Call, Connection, Device, Joining, Rights, Ruling, Tile, Waiter};
 use sw_agent::{Preset, Seat, TellError, TileId, Token};
 use sw_agent_ui::AgentWidget;
-use sw_api::sw_api_types::ww_si::Nanos;
-use sw_api::sw_api_types::{ActorKind, Effects, Face, SessionTime, TargetOwned, TimeRange, TrackId};
+use sw_api::sw_api_types::ww_si::{Bytes, Nanos};
+use sw_api::sw_api_types::{ActorKind, Effects, Face, SessionId, SessionTime, TargetOwned, TimeRange, TrackId};
 use sw_commands::{HandOver, HandOverError};
 use sw_panels::carry::{self, Carried, Load};
 use ve_basics::calls::im_promise::{Runtime, Settings as PromiseSettings, Wake};
@@ -248,9 +248,12 @@ fn waiting_call(bench: &Bench) -> Waiter {
     actors.join_named(connection, (&joining, Tile(seat.tile.0)), now).expect("the tile's agent joins");
     let call = Call {
         connection,
-        device: Device::Role("pw0"),
+        device: Device::Role { name: "pw0", key: None },
         path: "devices.pw0.plug.vbus_cycle",
         args: r#"{"off_ms":250}"#,
+        args_hidden: Bytes::new(0),
+        session: SessionId(1),
+        project: "bench",
         effects: Effects::ACTUATE,
         rights: Rights::Policy,
     };

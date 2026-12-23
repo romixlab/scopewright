@@ -1,11 +1,16 @@
 //! Approvals: calls held until a person answers, the wait runs out or the caller gives up.
 
 use crate::registry::Connection;
+use crate::ruling::clipped;
 use futures_channel::oneshot;
+use std::collections::BTreeMap;
 use sw_actors_api::{APPROVALS_MAX, ActorsError};
 use sw_api_types::{
-    APPROVALS_OPEN_MAX, ActorId, ApprovalId, ApprovalOwned, ApprovalStateOwned, DeviceMatchOwned, Effects, GrantId, SessionTime,
+    APPROVALS_OPEN_MAX, ARGS_TEXT_MAX, ActorId, ApprovalId, ApprovalOwned, ApprovalStateOwned, DeviceMatchOwned, Effects, GrantId,
+    SessionId, SessionTime,
 };
+use ww_api::prelude::MaxLen;
+use ww_si::Bytes;
 
 /// How a held call was settled; the gate turns it into its verdict.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -30,6 +35,10 @@ pub enum Settled {
     Expired,
     /// The caller was stopped, or left, while the call waited.
     Stopped,
+    /// The role got another device than the one the call was for.
+    DeviceMoved,
+    /// The caller moved to another session than the one the call was for.
+    SessionMoved,
 }
 
 /// The answer to a held call, awaited by the gate; dropping it withdraws nothing by itself.
@@ -41,6 +50,8 @@ struct Held {
     connection: Connection,
     /// What a grant made with the answer covers: the call's device and the effects that asked.
     device: DeviceMatchOwned,
+    /// The hub's key of that device.
+    key: Option<String>,
     asked: Effects,
     reply: Option<oneshot::Sender<Settled>>,
 }
@@ -50,6 +61,7 @@ pub(crate) struct Opening {
     pub(crate) approval: ApprovalOwned,
     pub(crate) connection: Connection,
     pub(crate) device: DeviceMatchOwned,
+    pub(crate) key: Option<String>,
     pub(crate) asked: Effects,
 }
 
@@ -57,6 +69,7 @@ pub(crate) struct Opening {
 pub(crate) struct Taken {
     pub(crate) actor: ActorId,
     pub(crate) device: DeviceMatchOwned,
+    pub(crate) key: Option<String>,
     pub(crate) asked: Effects,
 }
 
@@ -87,6 +100,7 @@ impl Approvals {
             approval,
             connection: opening.connection,
             device: opening.device,
+            key: opening.key,
             asked: opening.asked,
             reply: Some(reply),
         });
@@ -107,6 +121,7 @@ impl Approvals {
             return Err(ActorsError::NotPending);
         }
         held.approval.state = state;
+        shorten(&mut held.approval);
         if let Some(reply) = held.reply.take() {
             // The gate may have gone already (its caller dropped the call); nobody is left to hear it then.
             reply.send(settled).ok();
@@ -114,21 +129,27 @@ impl Approvals {
         let taken = Taken {
             actor: held.approval.actor,
             device: held.device.clone(),
+            key: held.key.clone(),
             asked: held.asked,
         };
         self.moved.push(id);
         Ok(taken)
     }
 
-    /// What a grant made from a pending approval would cover.
-    pub(crate) fn peek(&self, id: ApprovalId) -> Result<Taken, ActorsError> {
+    /// What a grant made from a pending approval would cover; refused while the approval does not show all of the
+    /// call, as nobody can say yes to what they cannot read.
+    pub(crate) fn approvable(&self, id: ApprovalId) -> Result<Taken, ActorsError> {
         let held = self.held.iter().find(|h| h.approval.id == id).ok_or(ActorsError::UnknownApproval)?;
         if held.approval.state != ApprovalStateOwned::Pending {
             return Err(ActorsError::NotPending);
         }
+        if held.approval.args_hidden != Bytes::new(0) {
+            return Err(ActorsError::NotWhole);
+        }
         Ok(Taken {
             actor: held.approval.actor,
             device: held.device.clone(),
+            key: held.key.clone(),
             asked: held.asked,
         })
     }
@@ -156,6 +177,29 @@ impl Approvals {
         let ids: Vec<ApprovalId> = self.pending().filter(|h| h.connection == connection).map(|h| h.approval.id).collect();
         for id in ids {
             self.settle(id, state.clone(), Settled::Stopped).ok();
+        }
+    }
+
+    /// Withdraws every pending approval of a call on `role` for another device than the one of `key`; for any device
+    /// with `None`.
+    pub(crate) fn end_role(&mut self, role: &str, key: Option<&str>) {
+        self.withdraw_where(&Settled::DeviceMoved, |h| {
+            let on_role = h.approval.role.as_ref().is_some_and(|r| r.0.as_str() == role);
+            on_role && (key.is_none() || h.key.as_deref() != key)
+        });
+    }
+
+    /// Withdraws every pending approval whose caller is on another session, by `now`, than the one it was asked for.
+    pub(crate) fn end_moved(&mut self, now: &BTreeMap<Connection, SessionId>) {
+        self.withdraw_where(&Settled::SessionMoved, |h| {
+            now.get(&h.connection).is_some_and(|session| *session != h.approval.session)
+        });
+    }
+
+    fn withdraw_where(&mut self, settled: &Settled, ends: impl Fn(&Held) -> bool) {
+        let ids: Vec<ApprovalId> = self.pending().filter(|h| ends(h)).map(|h| h.approval.id).collect();
+        for id in ids {
+            self.settle(id, ApprovalStateOwned::Withdrawn, settled.clone()).ok();
         }
     }
 
@@ -198,13 +242,26 @@ impl Approvals {
     }
 }
 
+/// Keeps of a settled call's arguments what its act keeps too: the approvals stay for long, and nobody answers them.
+fn shorten(approval: &mut ApprovalOwned) {
+    let text = approval.args.as_str();
+    if text.len() <= ARGS_TEXT_MAX {
+        return;
+    }
+    let kept = clipped(text, ARGS_TEXT_MAX);
+    let cut = u32::try_from(text.len() - kept.len()).unwrap_or(u32::MAX);
+    approval.args_hidden = approval.args_hidden.saturating_add(Bytes::new(cut));
+    approval.args = MaxLen::new(kept).expect("shorter than before");
+}
+
 #[cfg(test)]
 mod tests {
     use super::{Approvals, Connection, Opening, Settled};
     use crate::tests::{agent, at, person, role};
     use sw_actors_api::ActorsError;
-    use sw_api_types::{APPROVALS_OPEN_MAX, ApprovalId, ApprovalOwned, ApprovalStateOwned, DeviceMatchOwned, Effects};
+    use sw_api_types::{APPROVALS_OPEN_MAX, ApprovalId, ApprovalOwned, ApprovalStateOwned, DeviceMatchOwned, Effects, SessionId};
     use ww_api::prelude::MaxLen;
+    use ww_si::Bytes;
 
     fn opening(expires: i64) -> Opening {
         let approval = ApprovalOwned {
@@ -212,8 +269,12 @@ mod tests {
             actor: agent().id,
             path: MaxLen::new("devices.pw0.plug.vbus_cycle".to_owned()).expect("short"),
             args: MaxLen::new("off_ms: 500".to_owned()).expect("short"),
+            args_hidden: Bytes::new(0),
             effects: Effects::ACTUATE,
             role: Some(role("pw0")),
+            device: None,
+            session: SessionId(1),
+            project: MaxLen::new("bench".to_owned()).expect("short"),
             asked: at(0),
             expires: at(expires),
             state: ApprovalStateOwned::Pending,
@@ -222,6 +283,7 @@ mod tests {
             approval,
             connection: Connection(7),
             device: DeviceMatchOwned::Role(role("pw0")),
+            key: None,
             asked: Effects::ACTUATE,
         }
     }

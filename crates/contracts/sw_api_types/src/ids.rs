@@ -8,6 +8,8 @@ use eventfull_core::{EntryRef, ItemRef, RunId, TrackId};
 use ww_si::Count;
 use ww_si::units::Item;
 
+/// Longest session name, in bytes.
+pub const SESSION_NAME_MAX: usize = 64;
 /// Longest role name, in bytes.
 pub const ROLE_MAX: usize = 32;
 /// Longest hub device key, in bytes.

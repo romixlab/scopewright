@@ -222,6 +222,25 @@ async fn both_connections_of_a_tile_end_with_its_program_and_so_does_a_waiting_c
 }
 
 #[tokio::test]
+async fn a_running_call_stops_when_its_tiles_program_ends() {
+    let bench = Bench::new();
+    let _host = bench.host();
+    let shown = seated(&bench, Token::new([3; 16]));
+    let (client, ended) = agent_of(&bench, [3; 16]).await;
+    let followers = || bench.device.consoles()[0].level_followers();
+    let before = followers();
+    let peer = client.peer().clone();
+    let follow = json!({ "path": "devices.pw0.console[0].level", "wait_ms": 30_000 });
+    let ran = tokio::spawn(async move { peer.call_tool(call("follow", follow)).await });
+    until("the call runs", || followers() > before).await;
+
+    drop(shown);
+    closed(ended).await;
+    until("the call stops on the device too", || followers() == before).await;
+    assert!(ran.await.expect("no panic").is_err(), "it has no answer");
+}
+
+#[tokio::test]
 async fn a_tiles_agent_acts_on_its_project_with_a_second_one_in_front() {
     let bench = Bench::new();
     let _host = bench.host();

@@ -8,6 +8,7 @@ mod follow;
 mod policy;
 mod stop;
 mod waiting;
+mod whole;
 mod widget;
 
 use egui::vec2;

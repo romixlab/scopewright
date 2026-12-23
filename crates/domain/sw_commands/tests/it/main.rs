@@ -29,6 +29,7 @@ mod leaving;
 mod library;
 mod marks;
 mod memory;
+mod moved;
 mod moves;
 mod observed;
 mod onto;
