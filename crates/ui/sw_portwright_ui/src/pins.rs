@@ -120,7 +120,7 @@ fn written(volts: Option<f64>) -> Number {
 
 /// What has the SBU pins, as a sentence: `free` while nothing does, `missing` or that it is not read before the dongle
 /// said it.
-fn sbu_said(pins: &Pins, missing: Option<&str>, free: &str) -> String {
+pub(crate) fn sbu_said(pins: &Pins, missing: Option<&str>, free: &str) -> String {
     match (pins.sbu, pins.sbu_holder()) {
         (None, _) => missing.unwrap_or("Not read from the device yet.").to_owned(),
         (Some(_), Some(holder)) => format!("{}.", words::held(&holder)),
