@@ -105,6 +105,7 @@ mod tests {
             "mcp.list_page_max",
             "mcp.batch_max",
             "mcp.reply_max",
+            "mcp.greet",
             "agents.read_anywhere",
             "agents.write_anywhere",
             "scripts.confirm",

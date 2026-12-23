@@ -14,7 +14,7 @@ use ve_basics::calls::im_promise::{Runtime, Settings as PromiseSettings, Wake};
 use ve_widget::Widget as _;
 
 /// The agent tile that a project kept as `kept`, as it opens with the project.
-fn restored(bench: &Bench, kept: &str) -> Harness<'static, AgentWidget> {
+pub(crate) fn restored(bench: &Bench, kept: &str) -> Harness<'static, AgentWidget> {
     restored_in(&bench.commands, kept)
 }
 
@@ -101,7 +101,7 @@ fn with_gemini(held: &'static str) -> (Bench, Arc<HeldTasks>) {
 }
 
 /// Clicks the button `label` of the tile `at` in the window, scrolled to.
-fn press<S>(h: &mut Harness<'_, S>, label: &str, at: usize) {
+pub(crate) fn press<S>(h: &mut Harness<'_, S>, label: &str, at: usize) {
     let button = |h: &Harness<'_, S>, act: fn(&egui_kittest::Node<'_>)| {
         act(&h.get_all_by_label(label).nth(at).expect("one in each tile"));
     };
@@ -116,7 +116,7 @@ pub(crate) fn is_off(h: &Harness<'_, AgentWidget>, button: &str) -> bool {
 }
 
 /// The text on the tile's screen; empty while there is none.
-fn screen(h: &Harness<'_, AgentWidget>) -> String {
+pub(crate) fn screen(h: &Harness<'_, AgentWidget>) -> String {
     h.query_by_label("Terminal").and_then(|screen| screen.accesskit_node().value()).unwrap_or_default()
 }
 
@@ -155,7 +155,7 @@ pub(crate) fn start_fake(h: &mut Harness<'_, AgentWidget>) {
 }
 
 /// Hands the program `line` and presses Enter in its terminal.
-fn enter(bench: &Bench, h: &mut Harness<'_, AgentWidget>, line: &str) {
+pub(crate) fn enter(bench: &Bench, h: &mut Harness<'_, AgentWidget>, line: &str) {
     let tile = bench.commands.agents().seats().first().expect("a program runs").tile;
     bench.commands.agents().tell(tile, line).expect("it takes a line");
     h.get_by_label("Terminal").focus();

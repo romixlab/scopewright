@@ -9,6 +9,7 @@
 mod area;
 mod ask;
 mod ended;
+mod linked;
 mod links;
 mod question;
 #[cfg(not(target_arch = "wasm32"))]
