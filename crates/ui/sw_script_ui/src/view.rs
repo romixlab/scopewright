@@ -106,7 +106,7 @@ impl ScriptView {
         self.run.as_ref()
     }
 
-    /// The lines the run printed, the last [LINES_MAX] of them.
+    /// The lines the run printed, the last `LINES_MAX` of them.
     pub fn lines(&self) -> impl ExactSizeIterator<Item = &OutputLineOwned> {
         self.lines.iter()
     }

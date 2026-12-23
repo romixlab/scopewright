@@ -205,7 +205,15 @@ ww_quantity = { git = "https://github.com/vhrdtech/wire_weaver", default-feature
 wire_weaver_evolution = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
 # The scripts' language and its bytecode (SCR-1). Without files, modules, new syntax or a clock of its own; `unchecked`
 # would take its limits away. `internals` gives the parsed text to the check. About 90 s of CPU to build
-rhai = { version = "=1.27.0", default-features = false, features = ["std", "sync", "grain", "internals", "no_module", "no_custom_syntax", "no_time"] }
+rhai = { version = "=1.27.0", default-features = false, features = [
+    "std",
+    "sync",
+    "grain",
+    "internals",
+    "no_module",
+    "no_custom_syntax",
+    "no_time",
+] }
 # SHA-256 of a script known on this PC (SCR-1); eventfull_store has it in the graph already
 sha2 = { version = "0.11", default-features = false }
 # The MCP face: the protocol, its session and its transports over any byte stream (sw_mcp)

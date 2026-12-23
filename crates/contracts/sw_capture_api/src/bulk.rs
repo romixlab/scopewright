@@ -7,6 +7,7 @@ use ww_si::units::Item;
 use ww_si::{Count, Nanos};
 
 /// Most samples in one block.
+// spirit-level: allow(exact-units-plain-number) a MaxLen bound, which wire_weaver takes as a plain usize
 pub const BLOCK_SAMPLES_MAX: usize = 4096;
 
 /// Which samples to read.
@@ -15,7 +16,6 @@ pub struct SamplesSpec {
     /// The track: a series or a state of numbers.
     pub track: TrackRef,
     /// Which of its channels, 0 the first.
-    // spirit-level: allow(exact-units-plain-number) the number of a channel of the track, as SeriesChannel names it
     pub channel: u16,
     /// The time to read.
     pub range: TimeRange,

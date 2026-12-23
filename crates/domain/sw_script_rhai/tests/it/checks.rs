@@ -21,7 +21,7 @@ fn a_call_is_named_with_its_line_wherever_it_stands() {
 
 #[test]
 fn a_wrong_name_and_a_wrong_text_are_errors_with_their_place() {
-    for (text, line) in [("let a = 1;\nsession.histroy.undo();", 2), ("let a = 1;\nlet b = ;", 2)] {
+    for (text, line) in [("let a = 1;\nsession.past.undo();", 2), ("let a = 1;\nlet b = ;", 2)] {
         let found = checked(text, ScriptUse::Program);
         let error = check::first_error(&found).expect(text);
         assert_eq!(error.at.expect("it has a place").line, line, "{text}");

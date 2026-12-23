@@ -49,8 +49,8 @@ fn a_stop_in_a_command_cannot_be_caught() {
 #[test]
 fn a_name_that_is_no_command_is_an_error() {
     let host = Arc::new(FakeHost::default());
-    let fault = run("session.histroy.undo();", &host).expect_err("there is none");
-    assert!(fault.message.contains("session.histroy"), "{fault:?}");
+    let fault = run("session.past.undo();", &host).expect_err("there is none");
+    assert!(fault.message.contains("session.past"), "{fault:?}");
     assert!(host.calls().is_empty());
 }
 

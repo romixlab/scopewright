@@ -13,7 +13,7 @@ pub const OK: u8 = 1;
 /// Class of an item that is not.
 pub const BAD: u8 = 2;
 
-/// Tells a [ScriptItem](sw_items::ScriptItem).
+/// Tells a [ScriptItemOwned].
 #[derive(Clone, Copy, Debug, Default)]
 pub struct ScriptItemDescriber;
 

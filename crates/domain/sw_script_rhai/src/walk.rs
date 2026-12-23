@@ -113,41 +113,40 @@ fn continues(expr: &Expr, above: Option<&ASTNode<'_>>) -> bool {
 
 /// The start of the chain `expr` and its links.
 fn links(expr: &Expr) -> (&Expr, Vec<Link<'_>>) {
-    let mut links = Vec::new();
     let start = match expr {
         Expr::Dot(first, ..) | Expr::Index(first, ..) => &first.lhs,
-        other => return (other, links),
+        other => return (other, Vec::new()),
     };
-    let mut rest = expr;
-    loop {
-        let (is_index, both, flags) = match rest {
-            Expr::Dot(both, flags, _) => (false, both, flags),
-            Expr::Index(both, flags, _) => (true, both, flags),
-            _ => break,
-        };
-        // an index that ends its chain may be a chain of its own
-        let has_more = matches!(both.rhs, Expr::Dot(..) | Expr::Index(..)) && !(is_index && flags.contains(ASTFlags::BREAK));
-        let link = match &both.rhs {
-            Expr::Dot(next, ..) | Expr::Index(next, ..) if has_more => &next.lhs,
-            link => link,
-        };
-        links.push(match link {
-            _ if is_index => Link::Index(if let Expr::IntegerConstant(index, _) = link {
-                Some(*index)
-            } else {
-                None
-            }),
-            Expr::Property(name, at) => Link::Name(&name.2, *at),
-            Expr::MethodCall(call, at) => Link::Call(&call.name, *at),
-            // a chain holds nothing else after a dot
-            _ => break,
-        });
-        if !has_more {
-            break;
-        }
-        rest = &both.rhs;
+    let mut links = Vec::new();
+    let mut rest = Some(expr);
+    while let Some((link, after)) = rest.and_then(link) {
+        links.push(link);
+        rest = after;
     }
     (start, links)
+}
+
+/// The first link of `rest`, and what follows it.
+fn link(rest: &Expr) -> Option<(Link<'_>, Option<&Expr>)> {
+    let (both, ends) = match rest {
+        Expr::Dot(both, ..) => (both, false),
+        // an index that ends its chain may be a chain of its own
+        Expr::Index(both, flags, _) => (both, flags.contains(ASTFlags::BREAK)),
+        _ => return None,
+    };
+    let (this, after) = match &both.rhs {
+        Expr::Dot(next, ..) | Expr::Index(next, ..) if !ends => (&next.lhs, Some(&both.rhs)),
+        this => (this, None),
+    };
+    let link = match this {
+        Expr::IntegerConstant(index, _) if matches!(rest, Expr::Index(..)) => Link::Index(Some(*index)),
+        _ if matches!(rest, Expr::Index(..)) => Link::Index(None),
+        Expr::Property(name, at) => Link::Name(&name.2, *at),
+        Expr::MethodCall(call, at) => Link::Call(&call.name, *at),
+        // a chain holds nothing else after a dot
+        _ => return None,
+    };
+    Some((link, after))
 }
 
 /// Notes the command the chain `expr` names, and each call in it that is not named.
@@ -158,8 +157,8 @@ fn chain(expr: &Expr, above: Option<&ASTNode<'_>>, table: &Table, checked: &mut 
         _ => None,
     };
     let is_written = matches!(above, Some(ASTNode::Stmt(Stmt::Assignment(both))) if std::ptr::eq(expr, &raw const both.1.lhs));
-    let last = links.len().saturating_sub(1);
-    for (index, link) in links.iter().enumerate() {
+    let mut links = links.iter().peekable();
+    while let Some(link) = links.next() {
         let (name, at) = match link {
             Link::Index(index) => {
                 let index = index.map_or(ANY_INDEX.to_owned(), |index| format!("[{index}]"));
@@ -168,28 +167,32 @@ fn chain(expr: &Expr, above: Option<&ASTNode<'_>>, table: &Table, checked: &mut 
             }
             Link::Name(name, at) | Link::Call(name, at) => (*name, *at),
         };
-        let is_act = matches!(link, Link::Call(..)) || (is_written && index == last);
-        let Some(base) = path.take() else {
-            if is_act {
-                unnamed(name, at, table, checked);
-            }
-            continue;
-        };
-        let here = format!("{base}.{name}");
-        if let Some(command) = table.command(&here) {
-            // an array is an area too: its elements follow
-            let is_area = matches!(links.get(index + 1), Some(Link::Index(_)));
-            if is_area {
-                path = Some(here);
-            } else if let Some(at) = place(at) {
-                checked.calls.push(Named { at, path: Some(here), effects: command.effects });
-            }
-        } else if table.is_area(&here) {
-            path = Some(here);
-        } else {
-            checked.findings.push(error_at(place(at), format!("`{here}` names no command")));
+        let next = links.peek();
+        if let Some(base) = path.take() {
+            path = step(format!("{base}.{name}"), at, matches!(next, Some(Link::Index(_))), table, checked);
+        } else if matches!(link, Link::Call(..)) || (is_written && next.is_none()) {
+            unnamed(name, at, table, checked);
         }
     }
+}
+
+/// Notes the command at `here`, or that nothing is there. Gives `here` back when the chain goes on in it: an area, or
+/// an array whose element follows.
+fn step(here: String, at: Position, is_indexed: bool, table: &Table, checked: &mut Checked) -> Option<String> {
+    if let Some(command) = table.command(&here) {
+        if is_indexed {
+            return Some(here);
+        }
+        if let Some(at) = place(at) {
+            checked.calls.push(Named { at, path: Some(here), effects: command.effects });
+        }
+        return None;
+    }
+    if table.is_area(&here) {
+        return Some(here);
+    }
+    checked.findings.push(error_at(place(at), format!("`{here}` names no command")));
+    None
 }
 
 /// Notes a call or a write of `name` on something the text does not name, when a command that does more than read has

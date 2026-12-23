@@ -2,14 +2,12 @@
 
 use crate::engine::{Failed, fail};
 use rhai::{Blob, Dynamic, Engine, FLOAT, INT, ImmutableString, Map, Position};
+use std::time::Duration;
 use sw_api_types::{SessionSpan, SessionTime};
 use sw_script::Value;
 use sw_script::decimal::Decimal;
 use ww_quantity::{DynQuantity, float_number, parse_quantity, whole_number};
 use ww_si::Prefix;
-
-/// Nanoseconds in a second.
-const NANOS_PER_SECOND: f64 = 1e9;
 
 /// `value` as the script holds it.
 pub fn to_script(value: Value) -> Dynamic {
@@ -33,80 +31,90 @@ pub fn to_script(value: Value) -> Dynamic {
 /// `value` of the script as the app takes it.
 pub fn from_script(value: &Dynamic) -> Result<Value, String> {
     let value = value.flatten_clone();
-    let kind = value.type_name();
-    if value.is_unit() {
-        return Ok(Value::Unit);
+    if let Some(plain) = plain(&value) {
+        return Ok(plain);
     }
-    if let Ok(flag) = value.as_bool() {
-        return Ok(Value::Flag(flag));
-    }
-    if let Ok(value) = value.as_int() {
-        return Ok(Value::Integer(value));
-    }
-    if let Ok(value) = value.as_float() {
-        return Ok(Value::Float(value));
-    }
-    if let Ok(letter) = value.as_char() {
-        return Ok(Value::Text(letter.to_string()));
-    }
-    if value.is_string() {
-        return Ok(Value::Text(value.to_string()));
-    }
-    if let Some(quantity) = value.clone().try_cast::<DynQuantity>() {
-        return Ok(Value::Quantity(quantity));
-    }
-    if let Some(at) = value.clone().try_cast::<SessionTime>() {
-        return Ok(Value::Time(at));
-    }
-    if let Some(bytes) = value.clone().try_cast::<Blob>() {
-        return Ok(Value::Bytes(bytes));
-    }
-    if let Some(values) = value.clone().try_cast::<rhai::Array>() {
+    if let Some(values) = value.read_lock::<rhai::Array>() {
         return values.iter().map(from_script).collect::<Result<_, _>>().map(Value::List);
     }
-    if let Some(fields) = value.try_cast::<Map>() {
+    if let Some(fields) = value.read_lock::<Map>() {
         let fields = fields.iter().map(|(name, value)| Ok((name.to_string(), from_script(value)?)));
         return fields.collect::<Result<_, String>>().map(Value::Map);
     }
-    Err(format!("a command takes no {kind}"))
+    app_type(&value).ok_or_else(|| format!("a command takes no {}", value.type_name()))
+}
+
+/// `value` when it is one of the language's own that holds no others.
+fn plain(value: &Dynamic) -> Option<Value> {
+    if value.is_unit() {
+        return Some(Value::Unit);
+    }
+    if let Ok(flag) = value.as_bool() {
+        return Some(Value::Flag(flag));
+    }
+    if let Ok(value) = value.as_int() {
+        return Some(Value::Integer(value));
+    }
+    if let Ok(value) = value.as_float() {
+        return Some(Value::Float(value));
+    }
+    if let Ok(letter) = value.as_char() {
+        return Some(Value::Text(letter.to_string()));
+    }
+    if value.is_string() {
+        return Some(Value::Text(value.to_string()));
+    }
+    value.read_lock::<Blob>().map(|bytes| Value::Bytes(bytes.clone()))
+}
+
+/// `value` when it is of a type the app gave the language.
+fn app_type(value: &Dynamic) -> Option<Value> {
+    let quantity = value.read_lock::<DynQuantity>().map(|quantity| Value::Quantity(quantity.clone()));
+    quantity.or_else(|| value.read_lock::<SessionTime>().map(|at| Value::Time(*at)))
 }
 
 /// How long `quantity` is.
 pub fn span(quantity: &DynQuantity) -> Result<SessionSpan, String> {
     let second = parse_quantity("1 s", None)?.unit;
     let seconds = quantity.convert(&second)?.to_f64();
-    // a float to an integer saturates: a longer time than the session's clock holds is its longest
-    Ok(SessionSpan::new((seconds * NANOS_PER_SECOND).round() as i64))
+    let length = Duration::try_from_secs_f64(seconds.abs()).map_err(|error| format!("{quantity} is no time to use: {error}"))?;
+    // a longer time than the session's clock holds is its longest
+    let nanos = i64::try_from(length.as_nanos()).unwrap_or(i64::MAX);
+    Ok(SessionSpan::new(if seconds < 0.0 { -nanos } else { nanos }))
 }
 
-/// `nanos` as a quantity in seconds.
-fn seconds(nanos: i64) -> Result<DynQuantity, String> {
+/// `span` as a quantity in seconds.
+fn seconds(span: SessionSpan) -> Result<DynQuantity, String> {
     let second = parse_quantity("1 s", None)?.unit;
-    Ok(DynQuantity::new(Prefix::Nano, whole_number(nanos.into()), second))
+    Ok(DynQuantity::new(Prefix::Nano, whole_number(span.get().into()), second))
 }
 
 /// `a` and `b` added, `b` negated for a difference: exact in decimal where the numbers allow it.
 fn sum(a: &DynQuantity, b: &DynQuantity, is_minus: bool) -> Result<DynQuantity, String> {
     let same = b.convert(&a.unit)?;
     let own = a.convert(&a.unit)?;
-    let whole = |quantity: &DynQuantity| Some((quantity.prefix.si()?.si_pow10()?, quantity.value.to_i128()?));
     if let (Some(own), Some(same)) = (Decimal::of(&own), Decimal::of(&same)) {
-        let same = if is_minus { same.negated() } else { same };
-        // two whole numbers of one prefix keep it: times in ns are exact beyond a float's digits
-        let shared = whole(a).zip(whole(b)).filter(|((a, _), (b, _))| a == b).and_then(|_| a.prefix.si());
-        if let Some(total) = own.plus(same) {
-            if let Some((prefix, power)) = shared.and_then(|prefix| Some((prefix, prefix.si_pow10()?)))
-                && let Some(digits) = total.at(i32::from(power))
-            {
-                return Ok(DynQuantity::new(prefix, whole_number(digits), a.unit.clone()));
-            }
-            if let Some(quantity) = total.quantity(&a.unit) {
-                return Ok(quantity);
-            }
+        let total = own.plus(if is_minus { same.negated() } else { same });
+        if let Some(sum) = total.and_then(|total| exact(total, a, b)) {
+            return Ok(sum);
         }
     }
     let same = if is_minus { -same.to_f64() } else { same.to_f64() };
     Ok(DynQuantity::new(Prefix::Unit, float_number(own.to_f64() + same), a.unit.clone()))
+}
+
+/// `total` in the unit of `a`. Two whole numbers of one prefix keep it: times in ns are exact beyond a float's digits.
+fn exact(total: Decimal, a: &DynQuantity, b: &DynQuantity) -> Option<DynQuantity> {
+    let whole = |quantity: &DynQuantity| {
+        quantity.value.to_i128()?;
+        quantity.prefix.si()?.si_pow10()
+    };
+    let shared = whole(a).filter(|power| whole(b) == Some(*power));
+    let digits = shared.and_then(|power| total.at(i32::from(power)));
+    match digits.zip(a.prefix.si()) {
+        Some((digits, prefix)) => Some(DynQuantity::new(prefix, whole_number(digits), a.unit.clone())),
+        None => total.quantity(&a.unit),
+    }
 }
 
 /// `a` against `b`; an error for two dimensions.
@@ -142,7 +150,7 @@ pub fn register(engine: &mut Engine) {
     engine.register_fn("to_debug", |at: &mut T| format!("{} ns", at.raw()));
     engine.register_fn("+", |at: T, by: Q| at_call(span(&by).map(|by| moved(at, by.get()))));
     engine.register_fn("-", |at: T, by: Q| at_call(span(&by).map(|by| moved(at, by.get().saturating_neg()))));
-    engine.register_fn("-", |a: T, b: T| at_call(seconds(a.raw().saturating_sub(b.raw()))));
+    engine.register_fn("-", |a: T, b: T| at_call(seconds(SessionSpan::new(a.raw().saturating_sub(b.raw())))));
     engine.register_fn("<", |a: T, b: T| a.raw() < b.raw());
     engine.register_fn("<=", |a: T, b: T| a.raw() <= b.raw());
     engine.register_fn(">", |a: T, b: T| a.raw() > b.raw());

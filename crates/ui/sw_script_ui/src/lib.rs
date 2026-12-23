@@ -3,11 +3,7 @@
 //! [ScriptView] is what a script tile shows. It holds what it was told and asks through [ScriptAsk]; the tile turns
 //! each ask into a command of the `scripts` area. The view starts nothing by itself.
 
-mod ask;
-mod editor;
-mod output;
 mod view;
-mod widget;
 
 pub use view::{ScriptAsk, ScriptView};
 

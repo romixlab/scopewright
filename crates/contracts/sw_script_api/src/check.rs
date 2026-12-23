@@ -15,10 +15,8 @@ pub const MESSAGE_MAX: usize = 512;
 #[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord))]
 pub struct TextPlace {
     /// The line.
-    // spirit-level: allow(exact-units-plain-number) a line number as an editor shows it, from 1
     pub line: u32,
     /// The character in the line.
-    // spirit-level: allow(exact-units-plain-number) a column number as an editor shows it, from 1
     pub column: u32,
 }
 

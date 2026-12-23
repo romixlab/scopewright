@@ -151,18 +151,8 @@ impl Api {
     pub async fn open(&self, table: &Table, path: &str, args: &Args) -> Result<Items, CallFailed> {
         let Found { command, ids } = table.find(path).ok_or_else(|| CallFailed::Unknown(path.to_owned()))?;
         let model = &command.model;
-        let (op, ty, return_ty) = if let ApiItemKindOwned::Stream { ty, is_up: true } = &command.item.kind {
-            if *args != Args::None {
-                return Err(not_so(path, "takes no arguments"));
-            }
-            (PathOp::Open(Vec::new()), ty.clone(), None)
-        } else if let Some(stream) = command.item.kind.as_stream_fn() {
-            let ty = stream.path_item_ty(model).map_err(|error| CallFailed::Model(error.to_string()))?;
-            (PathOp::Open(encoded(model, stream.args, args)?), ty, stream.return_ty.cloned())
-        } else {
-            return Err(not_so(path, "is no stream"));
-        };
-        let items = match self.root.request(&self.caller.cx(), &ids, op).await.map_err(CallFailed::Call)? {
+        let Opening { args, ty, return_ty } = opening(command, path, args)?;
+        let items = match self.root.request(&self.caller.cx(), &ids, PathOp::Open(args)).await.map_err(CallFailed::Call)? {
             PathAnswer::Stream { items, .. } => Source::Plain(items),
             PathAnswer::Positioned { items, .. } => Source::Positioned(items),
             // a stream function answers bytes when it refused to open
@@ -207,10 +197,37 @@ fn not_so(path: &str, what: &'static str) -> CallFailed {
     CallFailed::NotSo { path: path.to_owned(), what }
 }
 
+/// How a stream opens.
+struct Opening {
+    /// The bytes of its arguments.
+    args: Vec<u8>,
+    /// The type of its items.
+    ty: TypeOwned,
+    /// The type of what it answers when it refuses.
+    return_ty: Option<TypeOwned>,
+}
+
+/// How the stream `command` at `path` opens with `args`.
+fn opening(command: &Command, path: &str, args: &Args) -> Result<Opening, CallFailed> {
+    let model = &command.model;
+    if let ApiItemKindOwned::Stream { ty, is_up: true } = &command.item.kind {
+        return match args {
+            Args::None => Ok(Opening { args: Vec::new(), ty: ty.clone(), return_ty: None }),
+            _ => Err(not_so(path, "takes no arguments")),
+        };
+    }
+    let stream = command.item.kind.as_stream_fn().ok_or_else(|| not_so(path, "is no stream"))?;
+    let ty = stream.path_item_ty(model).map_err(|error| CallFailed::Model(error.to_string()))?;
+    Ok(Opening {
+        args: encoded(model, stream.args, args)?,
+        ty,
+        return_ty: stream.return_ty.cloned(),
+    })
+}
+
 /// What `call` sends to `command`, and how its answer reads.
 fn plan(command: &Command, call: &Call) -> Result<(PathOp, Answer), CallFailed> {
     let model = &command.model;
-    let not = |what| Err(not_so(&call.path, what));
     match (&command.item.kind, &call.op) {
         (_, Op::Read) if command.kind == CommandKind::Array => Ok((PathOp::Read, Answer::Indices)),
         (ApiItemKindOwned::Method { args, return_ty, .. }, Op::Call(given)) => {
@@ -224,11 +241,18 @@ fn plan(command: &Command, call: &Call) -> Result<(PathOp, Answer), CallFailed> 
             let items = items.iter().map(|value| item(model, ty, value)).collect::<Result<Vec<_>, _>>()?;
             Ok((PathOp::Sink(item_source(futures_lite::stream::iter(items))), Answer::Done))
         }
-        (ApiItemKindOwned::Method { .. }, _) => not("is a method: call it"),
-        (ApiItemKindOwned::Property { .. }, _) => not("is a property: read it or give it a value"),
-        (ApiItemKindOwned::Stream { is_up: false, .. } | ApiItemKindOwned::FlowSink { .. }, _) => not("is a sink: send to it"),
-        (ApiItemKindOwned::Trait { .. }, _) => not("is an array: take an element by its index"),
-        _ => not("is a stream: open it"),
+        (kind, _) => Err(not_so(&call.path, used(kind))),
+    }
+}
+
+/// What an item of `kind` is, and what a script does with it.
+fn used(kind: &ApiItemKindOwned) -> &'static str {
+    match kind {
+        ApiItemKindOwned::Method { .. } => "is a method: call it",
+        ApiItemKindOwned::Property { .. } => "is a property: read it or give it a value",
+        ApiItemKindOwned::Stream { is_up: false, .. } | ApiItemKindOwned::FlowSink { .. } => "is a sink: send to it",
+        ApiItemKindOwned::Trait { .. } => "is an array: take an element by its index",
+        _ => "is a stream: open it",
     }
 }
 

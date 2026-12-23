@@ -39,8 +39,6 @@ ww_si = { workspace = true, features = ["std", "time"] }
 # the received chunks a decoder script reads
 ww_uart = { workspace = true, features = ["std"] }
 
-[dev-dependencies]
-sw_script = { workspace = true, features = ["test-support"] }
 
 [lints]
 workspace = true

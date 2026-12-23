@@ -17,8 +17,8 @@ pub struct Output {
 }
 
 /// How many lines, as an index into them.
-fn length(count: usize) -> u32 {
-    u32::try_from(count).unwrap_or(u32::MAX)
+fn length(lines: impl ExactSizeIterator) -> u32 {
+    u32::try_from(lines.len()).unwrap_or(u32::MAX)
 }
 
 /// `text` cut to `max` bytes, at a character.
@@ -55,7 +55,7 @@ impl Output {
     /// At most `limit` lines from `from` on, of those still kept.
     #[must_use]
     pub fn page(&self, from: Index<Line, u32>, limit: u16) -> OutputPageOwned {
-        let first = self.printed.get().saturating_sub(length(self.lines.len()));
+        let first = self.printed.get().saturating_sub(length(self.lines.iter()));
         let start = from.get().max(first);
         let limit = usize::from(limit).clamp(1, LINES_PAGE_MAX);
         let skipped = usize::try_from(start - first).unwrap_or(usize::MAX);
@@ -64,7 +64,7 @@ impl Output {
             .take(limit)
             .map(|(line, kept)| owned(line, kept))
             .collect();
-        let next = start.saturating_add(length(lines.len()));
+        let next = start.saturating_add(length(lines.iter()));
         OutputPageOwned {
             next: (next < self.printed.get()).then(|| Index::new(next)),
             lines: MaxLen::new(lines).expect("at most LINES_PAGE_MAX lines were taken"),

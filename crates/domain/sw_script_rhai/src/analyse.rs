@@ -29,6 +29,7 @@ type Made = Arc<Mutex<Vec<MadeTrack>>>;
 #[derive(Clone)]
 struct Track {
     made: Made,
+    // spirit-level: allow(exact-units-plain-number) a place in the Vec of `made`, used for nothing else
     index: usize,
 }
 

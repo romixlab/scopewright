@@ -306,7 +306,6 @@ fn sink_item(resource: &Resource<'_>) -> bool {
 }
 
 /// The role of the device at `at`, and the hub's key of the device it has or, while it is unplugged, had last.
-// spirit-level: allow(exact-units-plain-number) the index of the generated devices[] array, a plain u32 on the wire
 fn seat(process: &Process, at: u32) -> Option<(String, Option<String>)> {
     let (role, mounted) = process.devices.seat_of(at)?;
     let key = mounted.unwrap_or_else(|| process.actors.device_of(&role));
@@ -346,6 +345,7 @@ impl Args {
 }
 
 /// `count` bytes, or as many as fit.
+// spirit-level: allow(exact-units-plain-number) the length of a slice, which gets its unit here
 fn bytes(count: usize) -> Bytes<u32> {
     Bytes::new(u32::try_from(count).unwrap_or(u32::MAX))
 }

@@ -10,6 +10,7 @@ use wire_weaver::call::{CallError, Error};
 type Reply<T> = Result<T, CallError<CaptureError>>;
 
 /// Waits for the item `wait` asks for.
+// spirit-level: allow(near-duplicate-fns) alike with `span::save` only until each has its body (SCR-1)
 #[expect(clippy::unused_async, reason = "the wait sleeps until the tracks grow (SCR-1)")]
 pub(crate) async fn item(_process: &Arc<Process>, _cx: &CallContext, _wait: &WaitSpecOwned) -> Reply<WaitedOwned> {
     // TODO(SCR-1): the wait

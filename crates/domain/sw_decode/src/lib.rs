@@ -10,9 +10,7 @@ mod apart;
 mod inputs;
 mod outputs;
 mod pass;
-pub mod rate;
 mod running;
-pub mod scripted;
 mod tracks;
 
 #[cfg(not(target_arch = "wasm32"))]

@@ -17,7 +17,6 @@ pub const OUTPUT_LINES_MAX: usize = 10_000;
 /// Longest line a run prints, in bytes; a longer one is cut.
 pub const LINE_MAX: usize = 1024;
 /// Most lines one page of output holds.
-// spirit-level: allow(exact-units-plain-number) a MaxLen bound, which wire_weaver takes as a plain usize
 pub const LINES_PAGE_MAX: usize = 56;
 /// Most commands listed as left on after a run.
 pub const LEFT_ON_MAX: usize = 32;

@@ -6920,7 +6920,6 @@ dependencies = [
  "sw_decode_api",
  "sw_describe",
  "sw_items",
- "sw_script",
  "sw_script_api",
  "wire_weaver",
  "ww_api",

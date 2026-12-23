@@ -2,7 +2,6 @@
 
 mod model;
 pub mod panel;
-mod rate;
 mod view;
 
 pub use panel::{DECODERS_INFO, DecodersWidget};

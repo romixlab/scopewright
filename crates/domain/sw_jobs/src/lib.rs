@@ -10,6 +10,10 @@
 //! burst as text (AI-20). A track takes an analysis several times, a result lane each, whose [heads] name what
 //! differs (TL-249). Which lanes hold what an analysis reads is asked of [series].
 
+// TODO(SCR-4): the analyses written as scripts
+use sw_script as _;
+use sw_script_api as _;
+
 mod analysis;
 pub mod bursts;
 mod describe;
@@ -25,7 +29,6 @@ pub mod operator;
 pub mod rate;
 pub mod recipes;
 pub mod recompute;
-pub mod scripted;
 pub mod series;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod spectrogram;

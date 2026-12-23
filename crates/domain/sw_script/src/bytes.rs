@@ -25,9 +25,9 @@ mod tests {
 
     #[test]
     fn whole_lines_are_taken_and_the_rest_stays() {
-        let mut rest = b"one\r\ntwo\n\nthr".to_vec();
+        let mut rest = b"one\r\ntwo\n\nend".to_vec();
         assert_eq!(take_lines(&mut rest), ["one", "two", ""]);
-        assert_eq!(rest, b"thr");
+        assert_eq!(rest, b"end");
         assert!(take_lines(&mut rest).is_empty(), "no whole line");
     }
 

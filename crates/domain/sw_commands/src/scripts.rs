@@ -160,13 +160,7 @@ impl<'a> ScriptsArea<'a> {
     /// The script `spec` names, checked, with what its starter lets it do.
     async fn ready(&self, cx: &CallContext, spec: &ScriptRunSpec) -> Reply<Ready> {
         let (language, settings) = self.language()?;
-        let text = self.store(cx, |store| store.get(spec.script))?;
-        if text.info.used_as != ScriptUse::Program {
-            return Err(CallError::Api(ScriptsError::NotAProgram));
-        }
-        if text.info.revision != spec.revision {
-            return Err(CallError::Api(ScriptsError::Changed { now: text.info.revision }));
-        }
+        let text = self.store(cx, |store| program(store, spec))?;
         let (table, checked) = self.checked(cx, &language, &text).await?;
         if let Some(error) = check::first_error(&checked) {
             return Err(CallError::Api(ScriptsError::Faulty { at: error.at }));
@@ -175,10 +169,10 @@ impl<'a> ScriptsArea<'a> {
         let is_person = self.caller(cx)?.kind == ActorKind::Person;
         if is_person {
             let is_seen = settings.confirm != ConfirmScript::WhenNew || spec.seen;
-            if !is_seen && !self.store(cx, |store| store.saw(spec.script, &risky))? {
-                return Err(CallError::Api(ScriptsError::Unseen));
-            }
             self.store(cx, |store| {
+                if !is_seen && !store.saw(spec.script, &risky)? {
+                    return Err(ScriptsError::Unseen);
+                }
                 store.sees(spec.script, risky.clone());
                 Ok(())
             })?;
@@ -332,4 +326,16 @@ fn known(is_known: bool) -> Reply<()> {
     } else {
         Err(CallError::Api(ScriptsError::UnknownRun))
     }
+}
+
+/// The text of the program `spec` asks for, at the revision it names.
+fn program(store: &Store, spec: &ScriptRunSpec) -> Result<ScriptTextOwned, ScriptsError> {
+    let text = store.get(spec.script)?;
+    if text.info.used_as != ScriptUse::Program {
+        return Err(ScriptsError::NotAProgram);
+    }
+    if text.info.revision != spec.revision {
+        return Err(ScriptsError::Changed { now: text.info.revision });
+    }
+    Ok(text)
 }
