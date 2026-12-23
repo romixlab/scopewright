@@ -32,6 +32,9 @@ const RELEASE_IO: &str = "header.release_io";
 const VIO: &str = "vio.level";
 const DETECT: &str = "vio.detect";
 
+/// Why a Main board offers no USB on the SBU pins.
+const NO_SBU_USB: &str = "Only the Plus board has a port of its hub wired to the SBU pins.";
+
 /// What the person asked for.
 #[derive(Debug, Clone, PartialEq)]
 enum Ask {
@@ -66,6 +69,11 @@ impl DeviceView for PinsView {
         let holder = device.model().sbu_holder().filter(|_| device.state() == State::Ready);
         let foot = holder.map(|holder| format!("SBU pins: {}. The others wait for it.", words::held(&holder)));
         let card = device.card(ui).not_here("H0 at VIO", "H0 works at 3.3 V only.");
+        let card = if device.model().lacks_sbu_usb() {
+            card.not_here("SBU as USB", NO_SBU_USB)
+        } else {
+            card
+        };
         let card = match &foot {
             Some(foot) => card.note(foot),
             None => card,
@@ -143,4 +151,31 @@ impl DeviceView for PinsView {
 /// A signal level as the panel writes it.
 fn written(volts: Option<f64>) -> Number {
     Number::volts(volts)
+}
+
+/// What has the SBU pins, as a sentence: `free` while nothing does, `missing` or that it is not read before the dongle
+/// said it.
+fn sbu_said(pins: &Pins, missing: Option<&str>, free: &str) -> String {
+    match (pins.sbu, pins.sbu_holder()) {
+        (None, _) => missing.unwrap_or("Not read from the device yet.").to_owned(),
+        (Some(_), Some(holder)) => format!("{}.", words::held(&holder)),
+        (Some(_), None) => free.to_owned(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use portwright_api::SbuFunction;
+
+    #[test]
+    fn the_sbu_pins_are_not_free_before_the_dongle_said_so() {
+        let mut pins = Pins::default();
+        assert_eq!(sbu_said(&pins, None, "Free."), "Not read from the device yet.");
+        assert_eq!(sbu_said(&pins, Some("The firmware lacks it"), "Free."), "The firmware lacks it");
+        pins.sbu = Some(SbuFunction::Off);
+        assert_eq!(sbu_said(&pins, None, "Free."), "Free.");
+        pins.sbu = Some(SbuFunction::Swd);
+        assert_eq!(sbu_said(&pins, None, "Free."), "In use by an SWD session.");
+    }
 }

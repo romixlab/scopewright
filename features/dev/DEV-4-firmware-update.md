@@ -1,7 +1,7 @@
 ---
 id: DEV-4
 title: Firmware update
-status: partial
+status: wip
 summary: Check, restart into the updater, write, back with the new version; several devices one after another.
 code:
   - crates/domain/sw_dfu/src

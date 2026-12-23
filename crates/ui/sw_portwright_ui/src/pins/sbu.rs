@@ -1,6 +1,6 @@
 //! Who holds the SBU pins and the header's H1 and H2, and what frees them.
 
-use super::{Ask, PULLUPS, RELEASE, RELEASE_IO, ROUTE_USB};
+use super::{Ask, NO_SBU_USB, PULLUPS, RELEASE, RELEASE_IO, ROUTE_USB, sbu_said};
 use egui::Ui;
 use portwright_api::{HeaderFunction, SbuFunction};
 use sw_panels::{DevicePanel, held_back};
@@ -140,7 +140,7 @@ const USES: [Use; 5] = [
     },
     Use {
         name: "USB",
-        about: "Both pins on port 4 of the hub, as USB data. Only the Plus board has that port wired.",
+        about: "Both pins on port 4 of the hub, as USB data.",
         starts: None,
         picture: &[
             &[
@@ -177,7 +177,7 @@ pub(super) fn lines(ui: &mut Ui, device: &DevicePanel<Pins>, asks: &mut Vec<Ask>
         (None, Some(_)) => "free",
         (None, None) => "",
     };
-    let nothing = held.is_none().then(|| "Nothing holds the pins.".to_owned());
+    let nothing = held.is_none().then(|| sbu_said(pins, device.missing("sbu.function"), "Nothing holds the pins."));
     let release =
         PanelButton::new("Let go", "Ends what holds the SBU pins. They turn high impedance.").state(device.held(RELEASE, nothing));
     let (release, (usb, pullups)) = Section::new(sign::CHIP, "SBU pins").fact(fact).show_with(
@@ -210,6 +210,7 @@ fn tiles(ui: &mut Ui, device: &DevicePanel<Pins>, held: Option<&str>) -> Option<
 fn tile_state(device: &DevicePanel<Pins>, of: &Use, held: Option<&str>) -> State {
     let held = held.map(|held| format!("{held}. Let go first."));
     match of.starts {
+        None if device.model().lacks_sbu_usb() => held_back(device.state(), Some(NO_SBU_USB.to_owned())),
         Some(starts) => held_back(device.state(), held.or_else(|| Some(starts.to_owned()))),
         None => device.held(ROUTE_USB, held),
     }

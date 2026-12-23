@@ -6,7 +6,7 @@ use portwright_api::VioRange;
 use sw_panels::DevicePanel;
 use sw_portwright::pins::{Pins, found};
 use sw_portwright::{send, words};
-use ve_device::{Choice, Kind, LimitBar, PanelButton, Section, State, Value, row, sign};
+use ve_device::{Choice, Kind, LimitBar, Live, PanelButton, Section, State, Value, row, sign};
 use ww_si::Volt;
 
 /// What VIO is, for its tooltips.
@@ -60,7 +60,8 @@ fn bar(ui: &mut Ui, pins: &Pins, state: State) -> Option<Ask> {
     let now = pins.vio.as_ref().map(|level| level.to_f64());
     // before the range is read the bar is empty and takes no input
     let scale = pins.vio_range.as_ref().map_or(0.0..=1.0, |range| range.min.to_f64()..=range.max.to_f64());
-    let bar = LimitBar::new("VIO", ABOUT, Kind::Level, scale).limit(now);
+    let live = Live { now, ..Live::default() };
+    let bar = LimitBar::new("VIO", ABOUT, Kind::Level, scale).live(live).limit(now);
     let asked = bar.written(|volts| written(Some(volts))).width(BAR).link("vio").state(state.clone()).show(ui);
     let shown = asked.held.or(now);
     // a level that cannot be changed is still a live value
