@@ -118,15 +118,15 @@ fn file_recent_lists_saved_and_untitled_projects_and_opens_one() {
     h.run_steps(4);
     h.get_by_label("File").click();
     h.run_steps(2);
-    h.snapshot_options("file_menu", &sw_ui_testkit::snapshot_options());
+    crate::picture::picture(&mut h, "file_menu");
     h.get_by_label("Recent").click();
     h.run_steps(30);
-    h.snapshot_options("file_recent", &sw_ui_testkit::snapshot_options());
+    crate::picture::picture(&mut h, "file_recent");
     until(&mut h, "both kinds are listed", |h| {
         h.query_by_label_contains("untitled, ").is_some() && h.query_by_label("bench").is_some()
     });
     h.run_steps(2);
-    h.snapshot_options("file_recent", &sw_ui_testkit::snapshot_options());
+    crate::picture::picture(&mut h, "file_recent");
     h.get_by_label_contains("bench").click();
     until(&mut h, "the project opens in a tab of its own", |h| {
         h.query_all_by_label("bench").count() > 0 && h.query_by_label("Recent").is_none()

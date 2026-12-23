@@ -218,7 +218,7 @@ fn open_menu(h: &mut Harness<'static, Updates>) {
 fn snapshot(view: View, name: &str) -> Harness<'static, Updates> {
     let session = TestSession::new("roman", [1; 16]);
     let mut h = bar(&Fake::new(view), &session, &Relaunch::new(), STRIP);
-    h.snapshot_options(name, &sw_ui_testkit::snapshot_options());
+    crate::picture::picture(&mut h, name);
     h
 }
 
@@ -268,7 +268,7 @@ fn a_newer_release_downloads_on_a_click() {
     let fake = Fake::new(managed("c", "c", available));
     let session = TestSession::new("roman", [1; 16]);
     let mut h = bar(&fake, &session, &Relaunch::new(), STRIP);
-    h.snapshot_options("update_badge_available", &sw_ui_testkit::snapshot_options());
+    crate::picture::picture(&mut h, "update_badge_available");
     h.get_by_label(DOWNLOAD).click();
     h.run_steps(2);
     assert_eq!(fake.downloads.load(Ordering::Relaxed), 1);
@@ -302,7 +302,7 @@ fn a_newer_installed_release_restarts_on_a_click() {
     let fake = Fake::new(managed("b", "c", UpdateState::Idle));
     let (session, relaunch) = (TestSession::new("roman", [1; 16]), Relaunch::new());
     let mut h = bar(&fake, &session, &relaunch, STRIP);
-    h.snapshot_options("update_badge_restart", &sw_ui_testkit::snapshot_options());
+    crate::picture::picture(&mut h, "update_badge_restart");
     h.get_by_label(BADGE_HOVER).hover();
     h.run();
     h.get_by_label_contains("New version 0.4.2 (a1b2c3d) installed: Restart starts it.");
@@ -346,7 +346,7 @@ fn restart_asks_first_while_a_capture_records() {
     let mut h = bar(&fake, &session, &relaunch, STRIP);
     h.get_by_label(RESTART).click();
     h.run();
-    h.snapshot_options("update_badge_confirm_recording", &sw_ui_testkit::snapshot_options());
+    crate::picture::picture(&mut h, "update_badge_confirm_recording");
     h.get_by_label(&format!("{RECORDING} Restart anyway?"));
     assert!(relaunch.planned().is_none(), "nothing restarts before the answer");
     h.get_by_label("Keep running").click();
@@ -365,7 +365,7 @@ fn the_menu_checks_and_switches_to_a_kept_release() {
     let session = TestSession::new("roman", [1; 16]);
     let mut h = bar(&fake, &session, &Relaunch::new(), STRIP);
     open_menu(&mut h);
-    h.snapshot_options("update_badge_menu", &sw_ui_testkit::snapshot_options());
+    crate::picture::picture(&mut h, "update_badge_menu");
     h.get_by_label(CHECK).click();
     h.run();
     assert_eq!(fake.checks.load(Ordering::Relaxed), 1);
@@ -388,7 +388,7 @@ fn a_build_without_keys_says_why_in_the_menu() {
     let session = TestSession::new("roman", [1; 16]);
     let mut h = bar(&Fake::new(view), &session, &Relaunch::new(), STRIP);
     open_menu(&mut h);
-    h.snapshot_options("update_badge_no_keys", &sw_ui_testkit::snapshot_options());
+    crate::picture::picture(&mut h, "update_badge_no_keys");
     h.get_by_label(NO_KEYS);
     assert_eq!(h.get_all_by_label(SWITCH).count(), 2, "the kept releases still switch");
 }
@@ -428,7 +428,7 @@ fn the_badge_holds_the_updates_and_tells_of_a_new_release() {
     h.get_by_label(BADGE_HOVER).click();
     h.run_steps(2);
     h.get_by_label_contains("Updated to 0.4.2 (a1b2c3d)");
-    h.snapshot_options("update_badge_in_app", &sw_ui_testkit::snapshot_options());
+    crate::picture::picture(&mut h, "update_badge_in_app");
     assert_eq!(fake.marks.load(Ordering::Relaxed), 1, "the trial ends once, after the first frame");
 
     let mut saved = MemStorage::default();
@@ -447,7 +447,7 @@ fn restart_in_the_top_bar_asks_first_while_a_capture_records() {
     let mut h = app(&fake, session, ran_before(Some("b")), &relaunch);
     h.get_by_label(RESTART).click();
     h.run_steps(4);
-    h.snapshot_options("update_badge_in_app_confirm", &sw_ui_testkit::snapshot_options());
+    crate::picture::picture(&mut h, "update_badge_in_app_confirm");
     h.get_by_label("Restart anyway").click();
     h.run_steps(2);
     assert!(relaunch.planned().is_some(), "restarted on the answer");

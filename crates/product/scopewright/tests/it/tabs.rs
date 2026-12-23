@@ -120,7 +120,7 @@ fn two_projects_open_into_two_tabs_each_with_its_own_lanes() {
     until(&mut h, "the bench's sound lane", |h| h.query_by_label(SOUND_LANE).is_some());
     assert!(h.query_by_label("empty").is_some(), "the empty project keeps its tab");
     assert_eq!(open(&session).len(), 2, "two sessions, one per project");
-    h.snapshot_options("tabs_two_projects", &sw_ui_testkit::snapshot_options());
+    crate::picture::picture(&mut h, "tabs_two_projects");
 
     h.get_by_label("empty").click();
     until(&mut h, "the empty project's tab, focused", |h| focused(h, "empty"));
@@ -215,7 +215,7 @@ fn a_similar_project_opens_compared_with_the_open_one_in_a_tab_of_the_comparison
     let root = tempfile::tempdir().expect("a scratch folder");
     let (_session, mut h) = rig_vs_bench(root.path());
     // The tag is drawn on the tab, not named to accessibility: the snapshot shows it and the lanes apart.
-    h.snapshot_options("tabs_comparison", &sw_ui_testkit::snapshot_options());
+    crate::picture::picture(&mut h, "tabs_comparison");
 }
 
 /// PLAT-36: the timeline once drew the compared projects' lanes in either order, at random from run to run, because
@@ -252,5 +252,5 @@ fn a_project_another_window_writes_opens_read_only_and_its_tab_says_so() {
     assert!(current.read_only, "the writer holds it");
     h.run_steps(2);
     // The tag is drawn on the tab, not named to accessibility: the snapshot shows it.
-    h.snapshot_options("tabs_read_only", &sw_ui_testkit::snapshot_options());
+    crate::picture::picture(&mut h, "tabs_read_only");
 }

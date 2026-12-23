@@ -31,7 +31,7 @@ fn connect_a_device_leads_to_the_device_list() {
     crate::ui::record_button(&h).click();
     // the sources come from the device's description, a few frames after it connects
     crate::keep::until(&mut h, "the device's sources listed", |h| h.query_by_label("plug.current").is_some());
-    h.snapshot_options("devices_connected", &sw_ui_testkit::snapshot_options());
+    crate::picture::picture(&mut h, "devices_connected");
 }
 
 /// The open device lists of the Devices page.
@@ -140,7 +140,7 @@ fn a_device_api_view_waits_for_its_device() {
     h.run_steps(8);
     h.get_by_label("portwright0 API");
     h.get_by_label("No device connected as portwright0, waiting");
-    h.snapshot_options("device_api_waiting", &sw_ui_testkit::snapshot_options());
+    crate::picture::picture(&mut h, "device_api_waiting");
 
     connect(&probe, true);
     h.run_steps(6);
@@ -210,7 +210,7 @@ fn unroll_after_calls_leaves_every_row_in_view() {
     h.get_by_label("Dedicated views of uart[1]").click();
     h.run_steps(4);
     h.get_by_label("Open dedicated view");
-    h.snapshot_options("device_api_unrolled", &sw_ui_testkit::snapshot_options());
+    crate::picture::picture(&mut h, "device_api_unrolled");
 }
 
 /// On a PC no capture backend serves (macOS), the Devices page says why no sound card is listed, and "Audio input…"
