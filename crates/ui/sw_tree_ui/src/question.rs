@@ -10,7 +10,7 @@ use crate::state::{Answer, Asked};
 use egui::{Button, Frame, Key, RichText, Ui, WidgetType};
 use sw_api::sw_api_types::{ActorKind, ActorMatch, Decision, DeviceMatchOwned, Effects, PolicyOwned, RuleOwned};
 use sw_tree::Path;
-use ve_theme::UiExt as _;
+use ve_theme::{Tip, UiExt as _};
 use ww_api::prelude::MaxLen;
 
 /// The effects the header's switch adds to or takes from the person's rule that asks.
@@ -61,24 +61,29 @@ fn is_persons_ask(rule: &RuleOwned) -> bool {
     rule.actor == ActorMatch::Kind(ActorKind::Person) && rule.device == DeviceMatchOwned::Any && rule.decision == Decision::Ask
 }
 
+/// The words of the header's switch.
+const ASK_FIRST: &str = "Ask before reset and persist";
+
 /// The header's switch: whether reset and persist ask; it changes the person's rule in the policy.
 pub(crate) fn switch(draw: &mut Draw<'_>, ui: &mut Ui) {
     if let Some(why) = &draw.guard.cannot_ask {
         let warn = ui.tokens().colors.warn;
-        ui.colored_label(warn, "runs without asking")
-            .on_hover_text(format!("This view's calls run without asking first: {why}"));
+        Tip::new("Runs without asking")
+            .text(format!("This view's calls run without asking first: {why}"))
+            .show(ui.colored_label(warn, "runs without asking"));
         return;
     }
     let Some(policy) = &draw.guard.policy else {
-        ui.add_enabled(false, egui::Checkbox::new(&mut false, "Ask before reset and persist"))
-            .on_disabled_hover_text("Reading the policy");
+        let unread = ui.add_enabled(false, egui::Checkbox::new(&mut false, ASK_FIRST));
+        Tip::new(ASK_FIRST).off_because(Some("Reading the policy")).show(unread);
         return;
     };
     let mut on = asks_person(policy, SWITCHED);
     let about = "Ask before a call that resets the device or saves to its memory; off, they run as soon as clicked. \
                  Destructive and permanent calls, and effects this app does not know, always ask. It is the person's rule in the \
                  policy, also shown on the Agents panel.";
-    if ui.checkbox(&mut on, "Ask before reset and persist").on_hover_text(about).changed() {
+    let ask_first = ui.checkbox(&mut on, ASK_FIRST);
+    if Tip::new(ASK_FIRST).text(about).show(ask_first).changed() {
         draw.asks.push(Ask::Policy(switched(policy, SWITCHED, on)));
     }
 }
@@ -101,13 +106,16 @@ pub(crate) fn question(draw: &mut Draw<'_>, ui: &mut Ui, path: &Path, named: &st
             ui.label("It declares an effect this app does not know: it may lose anything.");
         }
         ui.horizontal(|ui| {
-            let cancel = ui.add(Button::new("Cancel")).on_hover_text("Do not run it: the call ends refused (Enter, Escape)");
+            let cancel = Tip::new("Cancel")
+                .key("Esc")
+                .text("Do not run it: the call ends refused. Enter does the same while Cancel has the keyboard")
+                .show(ui.add(Button::new("Cancel")));
             crate::label::name(&cancel, WidgetType::Button, &format!("Cancel {named}"));
             if !asked.focused {
                 cancel.request_focus();
             }
             let run = ui.add(Button::new(RichText::new("Run").color(tokens.colors.crit)));
-            let run = run.on_hover_text("Run it once, as it is; the next call asks again");
+            let run = Tip::new("Run").text("Run it once, as it is; the next call asks again").show(run);
             crate::label::name(&run, WidgetType::Button, &format!("Run {named}"));
             let escape = ui.input(|input| input.key_pressed(Key::Escape));
             if run.clicked() {

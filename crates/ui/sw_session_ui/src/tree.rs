@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 use sw_api::sw_api_types::SourceRefOwned;
 use sw_api::sw_session_api::{RecordBlock, SourceInfoOwned, SourceKind};
 use ve_theme::props::Checkbox;
-use ve_theme::{Tokens, Tone, UiExt as _};
+use ve_theme::{Tip, Tokens, Tone, UiExt as _};
 
 /// A command a tick asks for, with its words for a notice.
 pub(crate) type Ask = Option<(Command, String)>;
@@ -101,7 +101,7 @@ fn row(ui: &mut Ui, shown: &Shown, source: &SourceInfoOwned, picked: &mut BTreeS
             None
         };
         let (kind, what) = kind(source.kind);
-        ui.muted_label(kind).on_hover_text(what);
+        Tip::new(kind).text(what).show(ui.muted_label(kind));
         if records {
             ui.add_space(Tokens::of_ui(ui).space.xs);
             ui.badge("rec", Tone::Crit, "The session records this source now");

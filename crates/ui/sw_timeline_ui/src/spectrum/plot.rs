@@ -8,8 +8,8 @@ use exact_units::Unit as _;
 use exact_units::format::{Decimals, Field, Held, SignPlace};
 use exact_units::units::{Hertz, Ratio};
 use sw_sound::Spectrum;
-use ve_theme::Tokens;
 use ve_theme::segments::{self, Segment, Segments};
+use ve_theme::{Tip, Tokens};
 
 /// The lowest level drawn, in dB at full scale: a bin of no power, digital silence, sits on it.
 const FLOOR_DB: f64 = -160.0;
@@ -64,14 +64,15 @@ pub(super) fn toolbar(ui: &mut egui::Ui, look: &mut Look, computing: bool) {
         if let Some(button) = out.segment(&Tool::Window) {
             egui::Popup::menu(button).show(|ui| {
                 for window in Window::ALL {
-                    ui.selectable_value(&mut look.window, window, window.name()).on_hover_text(window.hover());
+                    let option = ui.selectable_value(&mut look.window, window, window.name());
+                    Tip::new(window.name()).text(window.hover()).show(option);
                 }
             });
         }
         if computing {
             ui.add_space(tokens.space.s);
-            ui.add(egui::Spinner::new().size(TOOLBAR_PX - tokens.space.s))
-                .on_hover_text("Computing the spectrum");
+            let spinner = ui.add(egui::Spinner::new().size(TOOLBAR_PX - tokens.space.s));
+            Tip::new("Computing").text("Computing the spectrum").show(spinner);
         }
     });
 }
@@ -104,11 +105,14 @@ fn tools(look: Look) -> Segments<Tool> {
 fn fft_menu(ui: &mut egui::Ui, picked: &mut FftSize) {
     for size in FftSize::all() {
         let points = size.points().get();
-        ui.selectable_value(picked, size, format!("{points} points")).on_hover_text(format!(
+        let about = format!(
             "Frames of {points} samples: {} frequency bins, finer in frequency as it grows. A span shorter than a \
              frame takes the largest power of two it holds.",
             points / 2 + 1
-        ));
+        );
+        let name = format!("{points} points");
+        let option = ui.selectable_value(picked, size, name.as_str());
+        Tip::new(name).text(about).show(option);
     }
 }
 

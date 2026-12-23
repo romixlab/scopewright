@@ -9,7 +9,7 @@ use crate::request::Ask;
 use crate::state::{Last, Op};
 use egui::{Button, Id, Label, Ui, WidgetType};
 use sw_tree::{Form, Path};
-use ve_theme::UiExt as _;
+use ve_theme::{Tip, UiExt as _};
 use ww_self::{ApiBundleOwned, ApiItemOwned, ArgumentOwned, TypeOwned};
 
 /// The arguments of `args` of the call `named`, each with its editor named `"limit of set_mode"`, and the return
@@ -42,7 +42,9 @@ pub(crate) fn signature(
         }
         Err(why) => {
             let crit = ui.tokens().colors.crit;
-            ui.colored_label(crit, "…").on_hover_text(format!("The arguments cannot be filled in: {why}"));
+            Tip::new("No editor")
+                .text(format!("The arguments cannot be filled in: {why}"))
+                .show(ui.colored_label(crit, "…"));
         }
     }
     ui.label(") -> ");
@@ -51,7 +53,7 @@ pub(crate) fn signature(
     match return_ty {
         Some(ty) => type_label(ui, ty, model),
         None => {
-            ui.label("()").on_hover_text("It answers nothing but that it was done");
+            Tip::new("No value").text("It answers nothing but that it was done").show(ui.label("()"));
         }
     }
 }
@@ -75,9 +77,10 @@ pub(crate) fn method(
     signature(ui, form, (args, return_ty), model, id, &named);
     let why = blocked.or_else(|| form.is_err().then_some("The arguments cannot be filled in"));
     let call = ui.add_enabled(why.is_none(), Button::new("Call"));
-    let call = call
-        .on_hover_text(format!("Call {} on the device with these arguments; its answer shows after =", item.ident))
-        .on_disabled_hover_text(why.unwrap_or_default());
+    let call = Tip::new("Call")
+        .text(format!("Call {} on the device with these arguments; its answer shows after =", item.ident))
+        .off_because(why)
+        .show(call);
     label::name(&call, WidgetType::Button, &format!("Call {named}"));
     if call.clicked()
         && let Ok(form) = form

@@ -5,7 +5,7 @@ use crate::{Api, Failed};
 use egui::{Context, Ui};
 use sw_api::sw_session_api::ChangeKind;
 use ve_basics::calls::{Feed, Trigger};
-use ve_theme::{Tone, UiExt as _};
+use ve_theme::{Tip, Tone, UiExt as _};
 use ww_si::Millis;
 
 /// A feed of reads and commands that reads in the first frame, then when the session of `api` changed in a way
@@ -27,7 +27,7 @@ pub fn failed_read<T, G: Trigger>(feed: &mut Feed<T, Failed, G>, ctx: &Context, 
 pub fn outcome(ui: &mut Ui, last: Option<&Result<String, String>>) {
     match last {
         Some(Ok(done)) => {
-            ui.muted_label(done.as_str()).on_hover_text("What the last request came to");
+            Tip::new("Last request").text("What the last request came to").show(ui.muted_label(done.as_str()));
         }
         Some(Err(why)) => {
             ve_theme::props::notice(ui, Tone::Crit, why.as_str());

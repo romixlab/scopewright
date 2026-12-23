@@ -172,8 +172,7 @@ fn counts(ui: &mut Ui, watch: &Watch, named: &str) {
         .show(ui.add(seen));
     let name = format!("Rate of {named}");
     let rate = Readout::new(&name, Reading::plain(RATE, watch.per_second(), "/s")).color(muted);
-    let window = RATE_WINDOW.get() / 1_000;
-    Tip::new("Rate").text(format!("Items per second over the last {window} s")).show(ui.add(rate));
+    Tip::new("Rate").text(format!("Items per second over the last {RATE_WINDOW}")).show(ui.add(rate));
     let lost = watch.lost().get();
     if lost > 0 {
         let about = "Items the device or the view fell behind on; they were counted but never shown";

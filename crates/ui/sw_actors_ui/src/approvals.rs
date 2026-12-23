@@ -8,7 +8,7 @@ use sw_api::sw_api_types::{
     ActorInfoOwned, AnswerOwned, ApprovalId, ApprovalOwned, ApprovalStateOwned, Effects, GrantEnd, REASON_MAX, SessionTime,
 };
 use ve_theme::props::Group;
-use ve_theme::{Tokens, Tone, UiExt as _};
+use ve_theme::{Tip, Tokens, Tone, UiExt as _};
 use ww_api::prelude::MaxLen;
 
 /// The width of the field for a refusal's reason.
@@ -80,22 +80,32 @@ fn head(ui: &mut Ui, actors: &[ActorInfoOwned], approval: &ApprovalOwned, now: S
     ui.horizontal_wrapped(|ui| {
         actors::name(ui, actors, approval.actor);
         ui.badge("waiting", Tone::Warn, "This call waits for your answer");
-        ui.muted_label(format!("{} left", text::left(now, approval.expires)))
-            .on_hover_text("Minutes and seconds until the call expires unanswered and is refused");
+        let left = ui.muted_label(format!("{} left", text::left(now, approval.expires)));
+        Tip::new("Time left")
+            .text("Minutes and seconds until the call expires unanswered and is refused")
+            .show(left);
     });
 }
 
 fn what(ui: &mut Ui, approval: &ApprovalOwned) {
-    ui.label(RichText::new(approval.path.as_str()).monospace()).on_hover_text("The command it called");
+    called(ui, approval);
     if !approval.args.as_str().is_empty() {
-        ui.label(RichText::new(approval.args.as_str()).monospace())
-            .on_hover_text("The command's arguments, as JSON");
+        let args = ui.label(RichText::new(approval.args.as_str()).monospace());
+        Tip::new("Arguments").text("The command's arguments, as JSON").show(args);
     }
     ui.horizontal_wrapped(|ui| {
         let device = approval.role.as_ref().map_or("the app".to_owned(), |r| r.0.as_str().to_owned());
-        ui.muted_label(format!("on {device}")).on_hover_text("The device the command goes to");
+        Tip::new("Device")
+            .text("The device the command goes to")
+            .show(ui.muted_label(format!("on {device}")));
         effects(ui, approval.effects);
     });
+}
+
+/// The path of the command `approval` is about.
+fn called(ui: &mut Ui, approval: &ApprovalOwned) {
+    let path = ui.label(RichText::new(approval.path.as_str()).monospace());
+    Tip::new("Command").text("The command it called").show(path);
 }
 
 /// A badge per effect of `set`, each saying what it means.
@@ -126,7 +136,8 @@ fn answers(ui: &mut Ui, actors: &[ActorInfoOwned], approval: &ApprovalOwned, rea
              until the session ends. Revoke it under Grants"
         );
         let effects = approval.effects;
-        if ui.button(format!("Grant {device} {effects} for this session")).on_hover_text(allow).clicked() {
+        let grant = ui.button(format!("Grant {device} {effects} for this session"));
+        if Tip::new("Grant for this session").text(allow).show(grant).clicked() {
             let answer = AnswerOwned::Grant { ends: GrantEnd::SessionEnd };
             asks.push(Ask {
                 command: Command::Answer(approval.id, answer),
@@ -134,8 +145,8 @@ fn answers(ui: &mut Ui, actors: &[ActorInfoOwned], approval: &ApprovalOwned, rea
             });
         }
         let field = TextEdit::singleline(reason).hint_text("Why refused (optional)").char_limit(REASON_MAX);
-        ui.add(field.desired_width(REASON_WIDTH_POINTS))
-            .on_hover_text("The reason the agent gets with the refusal");
+        let field = ui.add(field.desired_width(REASON_WIDTH_POINTS));
+        Tip::new("Why refused").text("The reason the agent gets with the refusal").show(field);
         if ui.danger_button("Refuse", "Refuses this call; the agent gets your reason").clicked() {
             let why = MaxLen::new(sw_actors::clipped(reason, REASON_MAX)).expect("clipped to REASON_MAX");
             let answer = AnswerOwned::Refuse { why };
@@ -154,20 +165,21 @@ pub(crate) fn answered(ui: &mut Ui, shown: &Shown) {
         return;
     }
     let header = format!("{} answered calls", answered.len());
-    ve_basics::fold_rest(ui, "sw_actors_ui::answered", header, |ui| {
+    let (fold, _) = ve_basics::fold_rest(ui, "sw_actors_ui::answered", header, |ui| {
         for approval in answered {
             ui.push_id(approval.id.0, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     actors::name(ui, &shown.actors, approval.actor);
-                    ui.label(RichText::new(approval.path.as_str()).monospace()).on_hover_text("The command it called");
+                    called(ui, approval);
                     let (tone, said, help) = outcome(&shown.actors, &approval.state);
                     ui.badge(said, tone, help);
                 });
             });
         }
-    })
-    .0
-    .on_hover_text("Calls that asked earlier in this session, newest first, and how each ended");
+    });
+    Tip::new("Answered calls")
+        .text("Calls that asked earlier in this session, newest first, and how each ended")
+        .show(fold);
 }
 
 fn outcome(actors: &[ActorInfoOwned], state: &ApprovalStateOwned) -> (Tone, String, String) {

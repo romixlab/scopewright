@@ -17,7 +17,7 @@ use ve_basics::calls::im_promise::Failure;
 use ve_basics::fold_rest;
 use ve_basics::trim::bytes_text;
 use ve_dash::Item;
-use ve_theme::{ActionButton, Tone};
+use ve_theme::{ActionButton, Tip, Tone};
 use ww_si::prefix::One;
 use ww_si::units::{Day, Hour};
 use ww_si::{Days, Hours, Rounding, Secs};
@@ -109,7 +109,8 @@ impl Recoverer {
         let size = bytes_text(found.bytes.get());
         let age = age_text(found.age);
         ui.horizontal(|ui| {
-            ui.label(format!("{name} · {size} · {age} old")).on_hover_text(path.clone());
+            let shown = ui.label(format!("{name} · {size} · {age} old"));
+            Tip::new(name.as_str()).text(path.as_str()).show(shown);
             let why = busy.then(|| "A command of the session still runs".to_owned());
             let open = ActionButton::new("Open", "Open this session back, as it was")
                 .primary()

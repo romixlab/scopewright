@@ -10,7 +10,7 @@ use sw_api::sw_api_types::{
 };
 use ve_basics::{Checklist, Draft};
 use ve_theme::icons::ph;
-use ve_theme::{ActionButton, Tone, UiExt as _};
+use ve_theme::{ActionButton, Tip, Tone, UiExt as _};
 use ww_api::prelude::MaxLen;
 
 /// The columns of the rules: who, device, effects, decision, order.
@@ -191,11 +191,9 @@ fn rules(ui: &mut Ui, draft: &mut Vec<Row>, actors: &[ActorInfoOwned]) -> Option
     // the rules are wider than a side panel: they scroll sideways, the rest of the panel wraps
     let drawn = ScrollArea::horizontal().id_salt("sw_actors_ui::policy_rules").show(ui, |ui| {
         Grid::new("sw_actors_ui::policy").num_columns(COLUMNS).striped(true).show(ui, |ui| {
-            ui.strong("Who").on_hover_text("The actors the rule matches");
-            ui.strong("Device").on_hover_text("The devices the rule matches: any, the app itself, or one role");
-            ui.strong("Effects").on_hover_text("The effects of a call the rule decides");
-            ui.strong("Decision").on_hover_text("What happens to those effects of a matching call");
-            ui.strong("Order").on_hover_text("Move a rule up or down, or remove it");
+            for (name, about) in HEADS {
+                Tip::new(name).text(about).show(ui.strong(name));
+            }
             ui.end_row();
             for (at, row) in draft.iter_mut().enumerate() {
                 who(ui, at, row, actors);
@@ -220,8 +218,17 @@ fn rules(ui: &mut Ui, draft: &mut Vec<Row>, actors: &[ActorInfoOwned]) -> Option
     Some(drawn.content_size.x)
 }
 
+/// The names over the rules' columns and what each holds.
+const HEADS: [(&str, &str); COLUMNS] = [
+    ("Who", "The actors the rule matches"),
+    ("Device", "The devices the rule matches: any, the app itself, or one role"),
+    ("Effects", "The effects of a call the rule decides"),
+    ("Decision", "What happens to those effects of a matching call"),
+    ("Order", "Move a rule up or down, or remove it"),
+];
+
 fn who(ui: &mut Ui, at: usize, row: &mut Row, actors: &[ActorInfoOwned]) {
-    ComboBox::from_id_salt(("who", at))
+    let who = ComboBox::from_id_salt(("who", at))
         .selected_text(text::actor_match(actors, row.actor))
         .show_ui(ui, |ui| {
             ui.selectable_value(&mut row.actor, ActorMatch::Any, "anyone");
@@ -232,8 +239,8 @@ fn who(ui: &mut Ui, at: usize, row: &mut Row, actors: &[ActorInfoOwned]) {
                 ui.selectable_value(&mut row.actor, ActorMatch::One(actor.id), actor.name.as_str());
             }
         })
-        .response
-        .on_hover_text("Anyone, every actor of a kind, or one connected actor");
+        .response;
+    Tip::new("Who").text("Anyone, every actor of a kind, or one connected actor").show(who);
 }
 
 fn device(ui: &mut Ui, at: usize, row: &mut Row) {
@@ -248,18 +255,20 @@ fn device(ui: &mut Ui, at: usize, row: &mut Row) {
             Device::Role(role) => role.clone(),
             _ => String::new(),
         };
-        ComboBox::from_id_salt(("device", at))
+        let device = ComboBox::from_id_salt(("device", at))
             .selected_text(shown)
             .show_ui(ui, |ui| {
                 ui.selectable_value(&mut row.device, Device::Any, "any device");
                 ui.selectable_value(&mut row.device, Device::App, "the app");
                 ui.selectable_value(&mut row.device, Device::Role(role), "role");
             })
-            .response
-            .on_hover_text("Any device, the app's own commands, or the device of one role");
+            .response;
+        Tip::new("Device")
+            .text("Any device, the app's own commands, or the device of one role")
+            .show(device);
         if let Device::Role(role) = &mut row.device {
-            ui.add(TextEdit::singleline(role).hint_text("pw0").char_limit(ROLE_MAX))
-                .on_hover_text("The device's role, as it is mounted: letters, digits and '-'");
+            let field = ui.add(TextEdit::singleline(role).hint_text("pw0").char_limit(ROLE_MAX));
+            Tip::new("Role").text("The device's role, as it is mounted: letters, digits and '-'").show(field);
             if !role_is_valid(role) {
                 ui.badge("not a role", Tone::Crit, "A role is 1 to 32 letters, digits and '-'; Save waits for one");
             }
@@ -280,17 +289,20 @@ fn effects(ui: &mut Ui, row: &mut Row) {
     let button = egui::Button::new(said).truncate();
     ui.scope(|ui| {
         ui.set_max_width(EFFECTS_WIDTH_POINTS);
-        Checklist::from_button(button)
+        let effects = Checklist::from_button(button)
             .ui(ui, |ui| {
                 for (bit, name) in Effects::NAMED {
                     let mut on = row.effects.contains(bit);
-                    if ui.check(&mut on, name).on_hover_text(text::effect_help(bit)).changed() {
+                    let tick = ui.check(&mut on, name);
+                    if Tip::new(name).text(text::effect_help(bit)).show(tick).changed() {
                         row.effects = toggled(row.effects, bit, on);
                     }
                 }
             })
-            .response
-            .on_hover_text(format!("The effects this rule decides: {full}. Open to tick them"))
+            .response;
+        Tip::new("Effects")
+            .text(format!("The effects this rule decides: {full}. Open to tick them"))
+            .show(effects)
     });
 }
 
@@ -303,16 +315,18 @@ fn toggled(set: Effects, bit: Effects, on: bool) -> Effects {
 }
 
 fn decision(ui: &mut Ui, at: usize, row: &mut Row) {
-    ComboBox::from_id_salt(("decision", at))
+    let decision = ComboBox::from_id_salt(("decision", at))
         .selected_text(text::decision(row.decision).0)
         .show_ui(ui, |ui| {
             for d in [Decision::Allow, Decision::Ask, Decision::Refuse] {
                 let (name, help) = text::decision(d);
-                ui.selectable_value(&mut row.decision, d, name).on_hover_text(help);
+                let option = ui.selectable_value(&mut row.decision, d, name);
+                Tip::new(name).text(help).show(option);
             }
         })
-        .response
-        .on_hover_text(text::decision(row.decision).1);
+        .response;
+    let (name, help) = text::decision(row.decision);
+    Tip::new("Decision").value(name).text(help).show(decision);
 }
 
 /// A button showing `glyph`, named `name` for screen readers and tests, saying `help` on hover; disabled while

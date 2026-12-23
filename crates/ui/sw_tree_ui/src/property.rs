@@ -10,7 +10,7 @@ use crate::state::{Last, Op, Place};
 use crate::stream;
 use egui::{Button, Id, Ui, WidgetType};
 use sw_tree::{Field, Path};
-use ve_theme::UiExt as _;
+use ve_theme::{Tip, UiExt as _};
 use wire_weaver::by_path::write_error;
 use ww_self::{ApiBundleOwned, ApiItemOwned, PropertyAccess, TypeOwned};
 
@@ -36,7 +36,8 @@ pub(crate) fn property(draw: &mut Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, pa
     let place = draw.places.entry(path);
     if let Some(why) = unwritable {
         // No editor for a value that cannot be written; the button stays to say why.
-        let write = ui.add_enabled(false, Button::new("Write")).on_disabled_hover_text(why);
+        let write = ui.add_enabled(false, Button::new("Write"));
+        let write = Tip::new("Write").off_because(Some(why)).show(write);
         label::name(&write, WidgetType::Button, &format!("Write {named}"));
     } else {
         let about = format!("Write this value to {} on the device", item.ident);
@@ -67,9 +68,10 @@ fn answered<'m>(op: Op, ty: &'m TypeOwned, model: &'m ApiBundleOwned, path: &Pat
 /// Read for the property `item` at `path`, disabled for the reason `why`.
 fn read(draw: &mut Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, path: &Path, why: Option<&'static str>) {
     let read = ui.add_enabled(why.is_none(), Button::new("Read"));
-    let read = read
-        .on_hover_text(format!("Read {} from the device; its value shows after =", item.ident))
-        .on_disabled_hover_text(why.unwrap_or_default());
+    let read = Tip::new("Read")
+        .text(format!("Read {} from the device; its value shows after =", item.ident))
+        .off_because(why)
+        .show(read);
     label::name(&read, WidgetType::Button, &format!("Read {}", label::named(path, draw.model)));
     if read.clicked() {
         draw.asks.push(Ask::Request { path: path.clone(), op: Op::Read, bytes: Vec::new() });
@@ -109,12 +111,14 @@ pub(crate) fn value_form(
         }
         Err(error) => {
             let crit = ui.tokens().colors.crit;
-            ui.colored_label(crit, "…").on_hover_text(format!("No editor for its type: {error}"));
+            Tip::new("No editor")
+                .text(format!("No editor for its type: {error}"))
+                .show(ui.colored_label(crit, "…"));
             Some("Its type has no editor")
         }
     };
     let button = ui.add_enabled(why.is_none(), Button::new(text));
-    let button = button.on_hover_text(about).on_disabled_hover_text(why.unwrap_or_default());
+    let button = Tip::new(text).text(about).off_because(why).show(button);
     label::name(&button, WidgetType::Button, &format!("{text} {named}"));
     let clicked = button.clicked();
     let Ok(field) = field else { return None };

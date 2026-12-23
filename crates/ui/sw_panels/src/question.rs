@@ -9,7 +9,7 @@ use sw_api::Caller;
 use sw_api::sw_actors_api::ApprovalFilter;
 use sw_api::sw_api_types::{AnswerOwned, ApprovalId, ApprovalOwned, Effects};
 use ve_device::PanelButton;
-use ve_theme::{Tone, UiExt as _};
+use ve_theme::{Tip, Tone, UiExt as _};
 use ww_api::prelude::MaxLen;
 
 /// What a panel does not ask about: its controls say what they set, and can be moved back. A call that also loses
@@ -172,7 +172,8 @@ fn draw(ui: &mut Ui, question: &ApprovalOwned, role: &str, is_new: bool) -> Opti
         ui.set_width(ui.available_width());
         ui.label(RichText::new(format!("Send this to {role}?")).strong());
         let sent = sent(question, role);
-        ui.add(Label::new(RichText::new(sent.as_str()).monospace()).truncate()).on_hover_text(sent.as_str());
+        let shown = ui.add(Label::new(RichText::new(sent.as_str()).monospace()).truncate());
+        Tip::new("What is sent").text(sent.as_str()).show(shown);
         for meaning in meanings(question.effects) {
             ui.label(meaning);
         }

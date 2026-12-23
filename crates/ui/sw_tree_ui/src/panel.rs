@@ -17,7 +17,7 @@ use sw_panels::{Api, Changes, Failed};
 use sw_tree::{Flow, Path, Reached, Watch};
 use ve_basics::calls::im_promise::{Failure, Follow, Spec};
 use ve_basics::calls::{Feed, Full};
-use ve_theme::{Tone, UiExt as _};
+use ve_theme::{Tip, Tone, UiExt as _};
 use ww_self::ApiBundleOwned;
 use ww_si::Millis;
 
@@ -162,9 +162,13 @@ impl TreePanel {
                 ve_theme::props::notice(ui, Tone::Crit, format!("The device of {} cannot be reached: {why}", self.role));
             }
             Some(Ok(Reached::Absent)) => {
-                ui.label(format!("No device connected as {}, waiting", self.role))
-                    .on_hover_text("The view opens the device by itself once it is connected, on the Devices page or by an agent");
-                let connect = ui.button("Reconnect").on_hover_text(format!("Connect the device of {}", self.role));
+                let waiting = ui.label(format!("No device connected as {}, waiting", self.role));
+                Tip::new("No device")
+                    .text("The view opens the device by itself once it is connected, on the Devices page or by an agent")
+                    .show(waiting);
+                let connect = Tip::new("Reconnect")
+                    .text(format!("Connect the device of {}", self.role))
+                    .show(ui.button("Reconnect"));
                 if connect.clicked() {
                     self.ask_connect();
                 }

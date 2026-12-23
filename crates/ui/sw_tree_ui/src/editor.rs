@@ -5,7 +5,7 @@
 use crate::label::name;
 use egui::{ComboBox, Id, TextEdit, Ui, WidgetType};
 use sw_tree::{Choice, Field, Group, value};
-use ve_theme::UiExt as _;
+use ve_theme::{Tip, UiExt as _};
 use ww_self::ApiBundleOwned;
 
 /// Width of a value's text, in points.
@@ -15,7 +15,7 @@ const TEXT_WIDTH: f32 = 96.0;
 pub(crate) fn field(ui: &mut Ui, field: &mut Field, model: &ApiBundleOwned, id: Id, named: &str) {
     match field {
         Field::Bool(on) => {
-            let check = ui.checkbox(on, "").on_hover_text("true when checked");
+            let check = Tip::new(named).text("true when checked").show(ui.checkbox(on, ""));
             name(&check, WidgetType::Checkbox, named);
         }
         Field::Choice(choice) => self::choice(ui, choice, model, id, named),
@@ -31,12 +31,13 @@ pub(crate) fn field(ui: &mut Ui, field: &mut Field, model: &ApiBundleOwned, id: 
             });
             name(&edit.inner, WidgetType::TextEdit, named);
             let ty = ty.human_name(false, model).unwrap_or_default();
-            match parsed {
-                Ok(_) => edit.inner.on_hover_text(format!(
-                    "A value of {ty}, written as a Rust expression; a quantity as q!(120 Ω) or a number in its unit"
-                )),
-                Err(error) => edit.inner.on_hover_text(format!("Not a value of {ty}: {error}")),
+            let about = match parsed {
+                Ok(_) => {
+                    format!("A value of {ty}, written as a Rust expression; a quantity as q!(120 Ω) or a number in its unit")
+                }
+                Err(error) => format!("Not a value of {ty}: {error}"),
             };
+            Tip::new(named).text(about).show(edit.inner);
         }
     }
 }
@@ -51,8 +52,8 @@ fn choice(ui: &mut Ui, choice: &mut Choice, model: &ApiBundleOwned, id: Id, name
                 ui.selectable_value(&mut chosen, variant.to_owned(), variant);
             }
         })
-        .response
-        .on_hover_text(format!("A variant of {}", choice.item.ident));
+        .response;
+    let combo = Tip::new(named).text(format!("A variant of {}", choice.item.ident)).show(combo);
     name(&combo, WidgetType::ComboBox, named);
     if chosen != choice.variant
         && let Err(error) = choice.choose(&chosen, model)
@@ -70,8 +71,9 @@ fn choice(ui: &mut Ui, choice: &mut Choice, model: &ApiBundleOwned, id: Id, name
 /// A struct: its name, then each field's editor in braces.
 fn group(ui: &mut Ui, group: &mut Group, model: &ApiBundleOwned, id: Id, named: &str) {
     let ident = group.item.ident.split('<').next().unwrap_or_default();
-    ui.label(format!("{ident} {{"))
-        .on_hover_text(format!("A struct {}: fill in each field", group.item.ident));
+    Tip::new(named)
+        .text(format!("A struct {}: fill in each field", group.item.ident))
+        .show(ui.label(format!("{ident} {{")));
     for (at, (field_name, inner)) in group.fields.iter_mut().enumerate() {
         ui.label(format!("{field_name}:"));
         field(ui, inner, model, id.with(at), &format!("{named}.{field_name}"));
@@ -87,7 +89,7 @@ fn maybe(ui: &mut Ui, maybe: &mut Field, model: &ApiBundleOwned, id: Id, named: 
     } else {
         ("None", "Click to switch to Some")
     };
-    let switch = ui.button(text).on_hover_text(about);
+    let switch = Tip::new(named).value(text).text(about).show(ui.button(text));
     name(&switch, WidgetType::Button, &format!("{named}: Some or None"));
     if switch.clicked()
         && let Err(error) = maybe.set_some(!some, model)

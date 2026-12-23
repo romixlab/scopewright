@@ -4,7 +4,7 @@ use crate::model::{Command, Shown};
 use crate::{Ask, text};
 use egui::{Response, Stroke, Ui};
 use sw_api::sw_api_types::{ActorId, ActorInfoOwned, ActorKind};
-use ve_theme::{ActionButton, Tokens, Tone, UiExt as _};
+use ve_theme::{ActionButton, Tip, Tokens, Tone, UiExt as _};
 
 /// Hovering an actor's name anywhere in the panel lights it up everywhere: its row, its calls, its grants.
 pub(crate) fn link(ui: &Ui, actor: ActorId, response: &Response) {
@@ -15,9 +15,9 @@ pub(crate) fn link(ui: &Ui, actor: ActorId, response: &Response) {
 
 /// An actor's name, linked to its other places in the panel.
 pub(crate) fn name(ui: &mut Ui, actors: &[ActorInfoOwned], actor: ActorId) -> Response {
-    let response = ui
-        .strong(text::actor_name(actors, actor))
-        .on_hover_text("Hover to see this actor's row, calls and grants");
+    let name = text::actor_name(actors, actor);
+    let response = ui.strong(name.clone());
+    let response = Tip::new(name).text("Hover to see this actor's row, calls and grants").show(response);
     link(ui, actor, &response);
     response
 }
@@ -51,8 +51,10 @@ fn row(ui: &mut Ui, actors: &[ActorInfoOwned], actor: &ActorInfoOwned, asks: &mu
     name(ui, actors, actor.id);
     ui.badge(text::kind(actor.kind), Tone::Neutral, "What kind of actor: a person, an agent or a tool");
     let client = actor.client.as_ref().map_or(String::new(), |c| format!(", {}", c.as_str()));
-    ui.muted_label(format!("through {}{client}", text::face(actor.face)))
-        .on_hover_text("How it reaches the session, and the client it named when it joined");
+    let through = ui.muted_label(format!("through {}{client}", text::face(actor.face)));
+    Tip::new("Through")
+        .text("How it reaches the session, and the client it named when it joined")
+        .show(through);
     if actor.stopped {
         state_stopped(ui, actor, asks);
     } else {
@@ -63,7 +65,9 @@ fn row(ui: &mut Ui, actors: &[ActorInfoOwned], actor: &ActorInfoOwned, asks: &mu
 /// A stopped badge and Resume, laid out in the caller's wrapping row.
 fn state_stopped(ui: &mut Ui, actor: &ActorInfoOwned, asks: &mut Vec<Ask>) {
     ui.badge("stopped", Tone::Crit, "Every call of this actor is refused until you resume it");
-    if ui.button("Resume").on_hover_text("Lets its calls through again, as the policy says").clicked() {
+    let resume = ui.button("Resume");
+    let resume = Tip::new("Resume").text("Lets its calls through again, as the policy says").show(resume);
+    if resume.clicked() {
         let what = format!("Resume {}", actor.name.as_str());
         asks.push(Ask { command: Command::Resume(actor.id), what });
     }

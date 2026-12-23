@@ -10,8 +10,8 @@ use egui::{Button, Popup, RichText, Ui, WidgetType};
 use sw_panels::views_of;
 use sw_tree::walk::trait_of;
 use sw_tree::{Path, TraitRef, walk};
-use ve_theme::UiExt as _;
 use ve_theme::icons::ph;
+use ve_theme::{Tip, UiExt as _};
 use ww_self::{ApiBundleOwned, ApiItemOwned, ApiLevelOwned};
 
 /// Whether a `_ui` crate shows trait `name` on its own.
@@ -43,20 +43,26 @@ pub(crate) fn menu(draw: &mut Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, level:
     }
     let accent = ui.tokens().colors.accent;
     let button = ui.button(RichText::new(ph::MAGIC_WAND).color(accent));
-    let button = button.on_hover_text(format!("{} has a dedicated view: open it in a tab of its own", name.name));
+    let button = Tip::new("Dedicated views")
+        .text(format!("{} has a dedicated view: open it in a tab of its own", name.name))
+        .show(button);
     label::name(&button, WidgetType::Button, &format!("Dedicated views of {}", label::named(path, draw.model)));
     let array = path.parent().filter(|_| item.is_array() && path.is_element());
     let valid = array.as_ref().and_then(|array| draw.places.indices(array)).map(<[u32]>::to_vec);
     Popup::menu(&button).show(|ui| {
-        let one = ui.button("Open dedicated view").on_hover_text("Opens the view of this place");
+        let one = Tip::new("Open dedicated view")
+            .text("Opens the view of this place")
+            .show(ui.button("Open dedicated view"));
         if one.clicked() {
             draw.asks.push(Ask::Views(openings(draw.model, &name, std::iter::once(path.clone()))));
         }
         let Some(array) = &array else { return };
         let all = ui.add_enabled(valid.is_some(), Button::new("Open dedicated view for all items"));
-        let all = all
-            .on_hover_text("Opens a view of each valid element of the array")
-            .on_disabled_hover_text("The array's valid indices are not read yet");
+        let unread = valid.is_none().then_some("The array's valid indices are not read yet");
+        let all = Tip::new("Open dedicated view for all items")
+            .text("Opens a view of each valid element of the array")
+            .off_because(unread)
+            .show(all);
         if all.clicked()
             && let Some(valid) = &valid
         {

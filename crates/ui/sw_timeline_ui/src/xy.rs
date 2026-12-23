@@ -24,7 +24,7 @@ use sw_capture::{Captures, Tick, TickSpan, Ticks};
 use sw_commands::Commands;
 use sw_jobs::xy::XY_VIEW;
 use sw_panels::WidgetKind;
-use ve_theme::Tone;
+use ve_theme::{Tip, Tone};
 use ve_widget::context::Context;
 use ve_widget::ve_frame::Status;
 use ve_widget::{FrameSpec, Owner, Widget};
@@ -397,9 +397,9 @@ impl XyWidget {
     /// Offers to remove the view, which cannot show its pair.
     // spirit-level: allow(ui-destructive-unconfirmed) it closes a view that shows nothing; the recorded data stays
     fn remove_ui(&self, ui: &mut egui::Ui) {
-        let remove = ui
-            .button("Remove")
-            .on_hover_text("Closes this view and takes it out of the layout. The recorded data stays.");
+        let remove = Tip::new("Remove")
+            .text("Closes this view and takes it out of the layout. The recorded data stays.")
+            .show(ui.button("Remove"));
         if remove.clicked()
             && let Ok(kind) = MaxLen::new(XY_VIEW.to_owned())
         {

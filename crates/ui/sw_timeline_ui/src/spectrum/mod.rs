@@ -23,7 +23,7 @@ pub use sw_jobs::spectrum::SPECTRUM_VIEW;
 use sw_panels::{Api, Failed, WidgetKind};
 use sw_sound::{SoundError, Spectrum, SpectrumSettings, WindowKind};
 use ve_basics::calls::im_promise::Promise;
-use ve_theme::Tone;
+use ve_theme::{Tip, Tone};
 use ve_widget::context::Context;
 use ve_widget::ve_frame::Status;
 use ve_widget::{FrameSpec, Owner, Widget, WidgetInfo};
@@ -328,12 +328,11 @@ impl SpectrumWidget {
         }
         let sound = self.shown.as_ref().is_some_and(|shown| shown.sound);
         if let (Some(spectrum), Some(heading)) = (self.spectrum(), self.heading()) {
-            ve_theme::props::hint(ui, heading).on_hover_text(
-                "The series; the span read, in session time, cut to the samples it holds, called the last selection once that is \
+            let about = "The series; the span read, in session time, cut to the samples it holds, called the last selection once that is \
                  cleared or, on Hold, another; how much of it when it is \
                  too long to read whole, in pieces spread evenly over it; the sample rate; and how many frames of the \
-                 FFT the level is averaged over.",
-            );
+                 FFT the level is averaged over.";
+            Tip::new("Spectrum").text(about).show(ve_theme::props::hint(ui, heading));
             plot::spectrum_plot(ui, (spectrum, sound), self.look);
         } else if let Some(shown) = &self.shown {
             let text = format!("The selection holds too little of {} for a spectrum.", shown.name);
