@@ -3,6 +3,7 @@
 //! The chip's card says what the target is, its time and its lane. The chip and the target light up together, and a click
 //! runs `view.show_link`, as the palette and an agent do.
 
+#[cfg(not(target_arch = "wasm32"))]
 use std::sync::{Arc, Mutex, PoisonError};
 use sw_api::sw_api_types::{SessionId, TargetOwned, TimeRange};
 use sw_api::sw_view_api::LinkId;
@@ -32,13 +33,29 @@ struct Clicks {
 
 /// Runs `with` on the clicks made in `ctx`, those answered taken in.
 fn clicks<T>(ctx: &egui::Context, with: impl FnOnce(&mut Clicks) -> T) -> T {
+    on_shared(ctx, |clicks| {
+        if let Some(failure) = clicks.calls.poll().into_iter().find_map(Result::err) {
+            clicks.failed = Some(failure.to_string());
+        }
+        with(clicks)
+    })
+}
+
+/// Runs `with` on the clicks kept in `ctx`.
+#[cfg(not(target_arch = "wasm32"))]
+fn on_shared<T>(ctx: &egui::Context, with: impl FnOnce(&mut Clicks) -> T) -> T {
     let id = egui::Id::new("sw_agent_ui::link_clicks");
     let shared = ctx.data_mut(|data| data.get_temp_mut_or_default::<Arc<Mutex<Clicks>>>(id).clone());
     let mut clicks = shared.lock().unwrap_or_else(PoisonError::into_inner);
-    if let Some(failure) = clicks.calls.poll().into_iter().find_map(Result::err) {
-        clicks.failed = Some(failure.to_string());
-    }
     with(&mut clicks)
+}
+
+/// As the native one. A promise of the browser stays on its thread, so a context cannot keep it; the page has one of both.
+#[cfg(target_arch = "wasm32")]
+fn on_shared<T>(_ctx: &egui::Context, with: impl FnOnce(&mut Clicks) -> T) -> T {
+    // spirit-level: allow(thread-local-state) a page has one thread and one context, and this function alone reaches it
+    thread_local!(static CLICKS: core::cell::RefCell<Clicks> = core::cell::RefCell::default());
+    CLICKS.with_borrow_mut(with)
 }
 
 /// The number in `target`: 12 for `12` and `12/a-name`.

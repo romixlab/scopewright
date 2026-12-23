@@ -9,10 +9,12 @@ use eventfull_timeline::widget::Timeline;
 use eventfull_view::lanes::{Entry, Fold, Lanes};
 use eventfull_view::{GroupKeyOwned, LayoutOwned, Orientation};
 use sw_api::sw_api_types::TrackRef;
+use sw_api::sw_api_types::ww_si::Count;
+use sw_api::sw_api_types::ww_si::units::Item;
 use sw_capture::eventfull_store::{LaneTrack, Store};
 
 /// Most frames a lane is looked for.
-const FRAMES_MAX: u16 = 240;
+const FRAMES_MAX: Count<Item, u16> = Count::new(240);
 /// The part of the view one frame scrolls while the lane is off screen: less than all of it, as pinned lanes cover some.
 const SCROLLED_PART: f32 = 0.5;
 
@@ -23,7 +25,8 @@ pub(super) struct Bring {
     lanes: Vec<LaneTrack>,
     /// How far the lanes were scrolled and where that lane was in the last frame.
     last: Option<(f32, Option<egui::Rect>)>,
-    frames: u16,
+    /// The frames drawn since.
+    frames: Count<Item, u16>,
 }
 
 impl Bring {
@@ -40,12 +43,12 @@ impl Bring {
             project: project_of(track),
             run: Some(track.run),
         });
-        Some(Self { lanes: lanes.collect(), last: None, frames: 0 })
+        Some(Self { lanes: lanes.collect(), last: None, frames: Count::new(0) })
     }
 
     /// Goes on after `drawn` was drawn; whether another frame is needed.
     pub(super) fn step(&mut self, drawn: &mut Drawn) -> bool {
-        self.frames = self.frames.saturating_add(1);
+        self.frames = self.frames.saturating_add(Count::new(1));
         if self.frames > FRAMES_MAX {
             return false;
         }

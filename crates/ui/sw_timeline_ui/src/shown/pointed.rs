@@ -4,7 +4,6 @@
 
 use eventfull_view::{Highlight, SELECTION_ITEMS_MAX, Shared, ViewContext, ViewLink};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
 use sw_api::sw_api_types::ww_si::Millis;
 use sw_api::sw_api_types::{ItemRef, SessionId, TargetOwned, TimeRange, TrackRef};
 use sw_capture::Tick;
@@ -13,6 +12,8 @@ use sw_commands::Commands;
 /// How long a mark stays without a pass of its chip's window, by the clock of another window; the window itself draws
 /// again as late, where nothing else makes it.
 const AGE_MAX: Millis<u64> = Millis::new(1_000);
+/// The age at which that window is asked to draw.
+const AGE_HALF: Millis<u64> = Millis::new(500);
 
 /// The target the pointer is over on a chip, marked in the linked views until it leaves. Dropped, it takes back what it
 /// marked.
@@ -95,7 +96,7 @@ impl Pointed {
         }
         if self.pass < pass {
             if ctx.pointer_latest_pos() == self.at {
-                ctx.request_repaint_after(duration(AGE_MAX));
+                ctx.request_repaint_after(AGE_MAX.into());
             } else {
                 ctx.request_repaint();
             }
@@ -107,7 +108,6 @@ impl Pointed {
     /// window to draw once half of it is over.
     fn is_outlived(&mut self, ctx: &egui::Context) -> bool {
         let (own, now) = (ctx.viewport_id(), sw_panels::window_time(ctx));
-        let half = Millis::new(AGE_MAX.get() / 2);
         let since = self.seen.iter().find(|(window, _)| *window == own).map(|(_, since)| *since);
         let since = since.unwrap_or_else(|| {
             self.seen.push((own, now));
@@ -117,16 +117,12 @@ impl Pointed {
         if age >= AGE_MAX {
             return true;
         }
-        if age >= half {
+        if age >= AGE_HALF {
             ctx.request_repaint_of(self.window);
         }
-        ctx.request_repaint_after(duration(half));
+        ctx.request_repaint_after(AGE_HALF.into());
         false
     }
-}
-
-fn duration(time: Millis<u64>) -> Duration {
-    Duration::from_millis(time.get())
 }
 
 /// The one target pointed at, shared by the windows of `ctx`.
