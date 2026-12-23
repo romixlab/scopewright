@@ -165,7 +165,7 @@ fn current(device: &DevicePanel<Power>, limits: &Limits, state: &State) -> Row {
         limit,
         step: 0.01,
         reading: Number::amps,
-        setting: |value| Number::of(value, &AmpereUnit::EXPR, Prefix::Unit, 2),
+        setting: |value| Number::of(value, AmpereUnit::EXPR, Prefix::Unit, 2),
         reading_state: device.state(),
         limit_state: tripped(device, state, &[GuardTrip::OverCurrent, GuardTrip::HardwareOverCurrent]),
     }
@@ -186,7 +186,7 @@ fn power(device: &DevicePanel<Power>, limits: &Limits, state: &State) -> Row {
         limit,
         step: 0.1,
         reading: Number::watts,
-        setting: |value| Number::of(value, &WattUnit::EXPR, Prefix::Unit, 1),
+        setting: |value| Number::of(value, WattUnit::EXPR, Prefix::Unit, 1),
         reading_state: device.state(),
         limit_state: tripped(device, state, &[GuardTrip::OverPower]),
     }

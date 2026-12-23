@@ -355,7 +355,7 @@ fn header_limit(power: &Power) -> Number {
 
 /// A voltage with `decimals`: the third one is noise here.
 fn volts(volts: Option<f64>, decimals: u8) -> Number {
-    Number::of(volts, &VoltUnit::EXPR, Prefix::Unit, decimals)
+    Number::of(volts, VoltUnit::EXPR, Prefix::Unit, decimals)
 }
 
 #[cfg(test)]

@@ -121,7 +121,7 @@ enum Foot {
 fn foot(pd: &Pd) -> Option<Foot> {
     if let Some(contract) = pd.contract() {
         let (taken, could_use) = (contract.operating_current, contract.max_current);
-        let then = format!("{} of {}.", offer::amps(Some(taken.to_f64())).digits(), offer::amps(Some(could_use.to_f64())));
+        let then = format!("{} of {}.", offer::amps(Some(taken.to_f64())), offer::amps(Some(could_use.to_f64())));
         return (could_use > taken).then_some(Foot::Look("Takes less than it could use:", then));
     }
     match pd.state.as_ref()? {

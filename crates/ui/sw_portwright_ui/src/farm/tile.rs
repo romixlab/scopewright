@@ -170,6 +170,7 @@ impl Tile<'_> {
     fn paint_current(&self, ui: &Ui, look: &Look, rect: Rect) {
         let reading = self.member.power().meter.reading.as_ref().filter(|_| *self.standing != Standing::Old);
         let current = Number::amps(reading.map(|reading| reading.current.to_f64()));
+        let current = current.written(ui, ui.id().with(("current", &self.dongle.key)));
         let y = rect.top() + 41.0;
         let digits = current.digits();
         ui.painter()

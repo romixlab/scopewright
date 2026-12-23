@@ -406,11 +406,11 @@ fn in_hundredths(wanted: f64) -> f64 {
 }
 
 fn volts(value: Option<f64>) -> Number {
-    Number::of(value, &VoltUnit::EXPR, Prefix::Unit, 2)
+    Number::of(value, VoltUnit::EXPR, Prefix::Unit, 2)
 }
 
 fn amps(value: Option<f64>) -> Number {
-    Number::of(value, &AmpereUnit::EXPR, Prefix::Unit, 2)
+    Number::of(value, AmpereUnit::EXPR, Prefix::Unit, 2)
 }
 
 /// A level of VIO, where 0 V is off.
@@ -424,7 +424,7 @@ fn vio_level(value: Option<f64>) -> Number {
 /// How the meter averages and marks: `10.0 ms ± 20 mV ± 10 mA`.
 fn meter_text(window: Second, deadband: &MeterDeadband) -> String {
     let window = Number::secs(Some(window.to_f64()));
-    let voltage = Number::of(Some(deadband.voltage.to_f64()), &VoltUnit::EXPR, Prefix::Milli, 0);
-    let current = Number::of(Some(deadband.current.to_f64()), &AmpereUnit::EXPR, Prefix::Milli, 0);
+    let voltage = Number::of(Some(deadband.voltage.to_f64()), VoltUnit::EXPR, Prefix::Milli, 0);
+    let current = Number::of(Some(deadband.current.to_f64()), AmpereUnit::EXPR, Prefix::Milli, 0);
     format!("{window} ± {voltage} ± {current}")
 }

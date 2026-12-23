@@ -212,7 +212,7 @@ fn buttons(ui: &mut egui::Ui, busy: bool, blocked: Option<String>, save: Command
     let mut answer = None;
     let save_off = wait.clone().or(blocked);
     let tooltip = "Save the session, then close";
-    if ui.add(ActionButton::new(ASK_SAVE, tooltip).primary().disabled_because(save_off)).clicked() {
+    if ui.add(ActionButton::new(ASK_SAVE, tooltip).disabled_because(save_off)).clicked() {
         answer = Some(Answer::Save(save));
     }
     let tooltip = "Close without saving: the changes not saved are lost";

@@ -85,7 +85,7 @@ pub(crate) fn label(draw: &Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, path: &Pa
     let Multiplicity::Array { index_type_idx } = item.multiplicity else {
         return;
     };
-    ui.colored_label(tokens.colors.red, "[")
+    ui.colored_label(tokens.colors.text_muted, "[")
         .on_hover_text("An array: the index of the element shown is inside");
     if let Some(type_idx) = index_type_idx {
         ui.label("Custom index").on_hover_ui(|ui| {
@@ -101,7 +101,7 @@ pub(crate) fn label(draw: &Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, path: &Pa
     if let Some(selector) = selector {
         index_selector(draw, ui, path, selector);
     }
-    ui.colored_label(tokens.colors.red, "]");
+    ui.colored_label(tokens.colors.text_muted, "]");
 }
 
 /// `<` index `>` to pick an element while arrays stack, with a list of the valid ones on a right click; the index

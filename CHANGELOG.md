@@ -12,6 +12,11 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Try the demo also connects a pretend Portwright with a charging phone, to try every device panel without hardware (PLAT-10).
 - `session.adc_read_every_ms` sets how often a device's ADC channel is read while it records, 100 ms at first (ADC-1).
 
+### Changed
+
+- Save, Save as and Save policy are plain buttons, no longer filled red (PLAT-8, AI-3).
+- The brackets of an array in the device API view are grey: red is for trouble (DEV-5).
+
 ### Fixed
 
 - The start page's demo no longer stands still for seconds, and no frame of it takes over 50 ms (PLAT-56).

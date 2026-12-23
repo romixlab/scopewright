@@ -239,7 +239,7 @@ fn measured(time: &Second) -> Number {
     if value < Some(Second::from(IN_MILLIS_FROM).to_f64()) {
         Number::secs(value)
     } else {
-        Number::of(value, &SecondUnit::EXPR, Prefix::Milli, 3)
+        Number::of(value, SecondUnit::EXPR, Prefix::Milli, 3)
     }
 }
 

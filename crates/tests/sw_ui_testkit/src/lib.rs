@@ -3,7 +3,8 @@
 // The edges of the crate map; each `as _` goes once code names the crate.
 use sw_fake_device as _;
 
-use egui::{Ui, Vec2};
+use egui::{Color32, Rect, Shape, Ui, Vec2};
+use egui_kittest::kittest::Queryable as _;
 use egui_kittest::{Harness, SnapshotOptions};
 use im_promise::Manual;
 use std::sync::Arc;
@@ -97,4 +98,36 @@ pub fn settled_with<S: 'static>(
         calls.settle_with(&tasks);
     };
     Harness::builder().with_size(size).wgpu().build_ui_state(frame, state)
+}
+
+/// Whether the last frame filled something under the control `label` with `color`, as a main button is with the
+/// theme's `primary`.
+#[must_use]
+pub fn filled_with<S>(h: &Harness<'_, S>, label: &str, color: Color32) -> bool {
+    fn within(shape: &Shape, control: Rect, color: Color32) -> bool {
+        match shape {
+            Shape::Vec(shapes) => shapes.iter().any(|s| within(s, control, color)),
+            Shape::Rect(r) => r.fill == color && control.expand(1.0).contains_rect(r.rect),
+            _ => false,
+        }
+    }
+    let control = h.get_by_label(label).rect();
+    h.output().shapes.iter().any(|clipped| within(&clipped.shape, control, color))
+}
+
+/// Whether the last frame wrote a text that is `text` alone in `color`.
+#[must_use]
+pub fn writes_in<S>(h: &Harness<'_, S>, text: &str, color: Color32) -> bool {
+    fn written(shape: &Shape, text: &str, color: Color32) -> bool {
+        match shape {
+            Shape::Vec(shapes) => shapes.iter().any(|s| written(s, text, color)),
+            Shape::Text(t) if t.galley.text() == text => {
+                let first = t.galley.job.sections.first().map(|s| s.format.color);
+                let own = first.filter(|&c| c != Color32::PLACEHOLDER).unwrap_or(t.fallback_color);
+                t.override_text_color.unwrap_or(own) == color
+            }
+            _ => false,
+        }
+    }
+    h.output().shapes.iter().any(|clipped| written(&clipped.shape, text, color))
 }
