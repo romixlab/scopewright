@@ -14,6 +14,7 @@ code:
 tests:
   - crates/faces/sw_serve/tests/it/bridge.rs
   - crates/tests/sw_fake_agent/tests/it/binding.rs
+  - crates/faces/sw_mcp/tests/it/opening.rs
   - crates/domain/sw_commands/tests/it/agents.rs
 ---
 
@@ -32,3 +33,4 @@ tests:
   of no tile. The policy asks the person about its calls as about any client's.
 - A token gives no right beyond the tile's name, project and place: the policy asks the person as for any agent (AI-3).
 - Missing: the pointer over the actor in the Agents panel lights its tile.
+- The first request joins the actor: `initialize`, or since MCP 2026-07-28 `server/discover` or a call.

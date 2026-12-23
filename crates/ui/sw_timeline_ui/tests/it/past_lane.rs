@@ -212,7 +212,7 @@ fn is_smooth(frames: &[Seen]) {
 fn play_goes_through_the_sound_lane_to_the_end() {
     let dir = tempfile::tempdir().expect("a scratch folder");
     let mut desk = Desk::new(dir.path());
-    desk.key(Key::Space);
+    desk.shift(Key::Space);
     let frames = desk.play_out();
     assert_eq!(desk.h.state().panel.error(), None);
     assert!(frames.last().expect("frames").playhead_ns >= SECOND_NS.1, "to the end: {:?}", frames.last());
@@ -225,11 +225,11 @@ fn play_starts_again_at_every_stop() {
     let dir = tempfile::tempdir().expect("a scratch folder");
     let mut desk = Desk::new(dir.path());
     desk.put(3);
-    desk.key(Key::Space);
+    desk.shift(Key::Space);
     assert!(desk.playing(), "it plays on from the lane's end");
     let end = desk.play_out();
     assert!(end.last().expect("frames").playhead_ns >= SECOND_NS.1, "to the end: {:?}", end.last());
-    desk.key(Key::Space);
+    desk.shift(Key::Space);
     assert!(desk.playing(), "it begins again");
     let at = desk.frame().playhead_ns;
     assert!(at < FIRST_NS.1, "at the beginning: {at}");
@@ -255,13 +255,38 @@ fn a_stretch_play_stops_at_every_recordings_end() {
     let mut desk = Desk::new(dir.path());
     desk.put(0);
     for (name, end) in [("first", FIRST_NS.1), ("sound", SOUND_NS.1), ("second", SECOND_NS.1)] {
-        desk.shift(Key::Space);
+        desk.key(Key::Space);
         assert!(desk.playing(), "it plays to the end of the {name}");
         let frames = desk.play_out();
         let at = frames.last().expect("frames").playhead_ns;
         is_near(at, end);
         is_smooth(&frames);
     }
+}
+
+/// Shift+Space during a play to a recording's end goes on past the end without a stop, into the sound's lane and out of
+/// it; Space pauses it.
+#[test]
+fn a_stretch_play_goes_on_to_the_end_when_asked() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let mut desk = Desk::new(dir.path());
+    for from in [0, 2] {
+        desk.put(from);
+        desk.key(Key::Space);
+        for _ in 0..3 {
+            desk.frame();
+        }
+        assert!(desk.playing(), "to the recording's end");
+        desk.shift(Key::Space);
+        let frames = desk.play_out();
+        assert!(frames.last().expect("frames").playhead_ns >= SECOND_NS.1, "to the end: {:?}", frames.last());
+        is_smooth(&frames);
+    }
+    desk.put(0);
+    desk.shift(Key::Space);
+    assert!(desk.playing());
+    desk.key(Key::Space);
+    assert!(!desk.playing(), "Space pauses it");
 }
 
 /// The jumps go over the ends of the recordings one by one, both ways, and an agent's command does as the key.

@@ -30,6 +30,7 @@ use crate::project_window::{First, Placed, ProjectWindow};
 use crate::session::Session;
 use crate::settings::Layered;
 use crate::window::{Asked, Window, anchored};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 use sw_actors_ui::Waiting;
@@ -45,9 +46,9 @@ const ICON_PNG: &[u8] = include_bytes!("../assets/icon_256.png");
 #[serde(default)]
 pub struct Settings {
     /// The folder File, Open last picked a project from, where its dialog opens (FILE-8).
-    pub projects_folder: Option<std::path::PathBuf>,
+    pub projects_folder: Option<PathBuf>,
     /// The folder File, Import last picked a sound file from, where its dialog opens (FILE-8).
-    pub audio_folder: Option<std::path::PathBuf>,
+    pub audio_folder: Option<PathBuf>,
     /// The kept release that ran last, for "Updated to VERSION" after a restart into another (PLAT-48).
     pub last_release: Option<String>,
     /// The key of the main window's desk in front at the last save, which the next start goes on with (PLAT-8).
@@ -129,7 +130,7 @@ pub struct App {
     /// Transient: the folder of the agents' socket and the settings it runs with, once it was taken; a change of
     /// the settings opens it again.
     #[cfg(not(target_arch = "wasm32"))]
-    agents_on: Option<(std::path::PathBuf, sw_settings::McpSettings)>,
+    agents_on: Option<(PathBuf, sw_settings::McpSettings)>,
     /// Transient: the bursts settings the session's presets were last made from (TL-15).
     bursts_given: sw_settings::BurstsSettings,
     /// Transient: the session settings the limits were last made from, and the machine's RAM, read at start (PLAT-8).
@@ -142,13 +143,20 @@ impl App {
     /// Builds the app from eframe's creation context with [`options`].
     ///
     /// `guard` is the startup crash guard from `main` (`None` in tests). `build` is the binary's build info, which
-    /// the top bar's badge shows. `layered` are the settings `main` loaded.
+    /// the top bar's badge shows. `layered` are the settings `main` loaded. `data` is the folder of the logs and of
+    /// projects not saved yet; without one they stay in memory.
     ///
     /// # Errors
     ///
     /// When the system starts no thread for the session runtime: no call of the window could run.
-    pub fn new(cc: &eframe::CreationContext<'_>, guard: Option<StartupGuard>, build: BuildInfo, layered: Layered) -> std::io::Result<Self> {
-        Self::with_options(cc, guard, move || options(build.clone()), layered)
+    pub fn new(
+        cc: &eframe::CreationContext<'_>,
+        guard: Option<StartupGuard>,
+        build: BuildInfo,
+        layered: Layered,
+        data: Option<PathBuf>,
+    ) -> std::io::Result<Self> {
+        Self::with_options(cc, guard, move || options(build.clone()), layered, data)
     }
 
     /// [`Self::new`] on the shell's `options`, such as [`options`] made the same on every machine for a test; each
@@ -162,14 +170,11 @@ impl App {
         guard: Option<StartupGuard>,
         options: impl Fn() -> ShellOptions + 'static,
         layered: Layered,
+        data: Option<PathBuf>,
     ) -> std::io::Result<Self> {
-        #[cfg(not(target_arch = "wasm32"))]
-        let root = eframe::storage_dir(crate::names::APP_ID);
-        #[cfg(target_arch = "wasm32")]
-        let root = None;
         let limits = sw_commands::Limits::of(&layered.settings().session, machine_ram());
         let calls = crate::session::promise_settings(&layered.settings().calls);
-        let (session, calls, no_project) = Session::for_this_user(root, limits, layered.settings().session.threads, calls)?;
+        let (session, calls, no_project) = Session::for_this_user(data, limits, layered.settings().session.threads, calls)?;
         let found = session.find_devices();
         #[cfg(not(target_arch = "wasm32"))]
         let mcp = layered.settings().mcp;

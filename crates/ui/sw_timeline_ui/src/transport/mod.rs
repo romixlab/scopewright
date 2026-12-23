@@ -1,5 +1,5 @@
-//! The transport of the app's bottom bar (TL-286): play or pause, play to the end of a
-//! recording, stop, the jumps between recordings' starts and ends (TL-356), loop, speed and the playhead's place,
+//! The transport of the app's bottom bar (TL-286): play to the end of a recording or pause, play to the end of the
+//! project, stop, the jumps between recordings' starts and ends (TL-356), loop, speed and the playhead's place,
 //! shown on every page and tab, of the active timeline.
 //!
 //! The window's bar and its timelines meet in egui's data, per viewport. Each timeline of the window says each frame
@@ -22,7 +22,7 @@ use sw_capture::TickSpan;
 use sw_commands::{Commands, PlayAsk};
 use ve_theme::transport::RecordKey;
 
-pub use bar::{BACK, NEXT, RECORD, RECORDING, STOP, STRETCH, TransportBar};
+pub use bar::{BACK, NEXT, RECORD, RECORDING, STOP, THROUGH, TransportBar};
 pub(crate) use unseen::Seen;
 
 /// Why nothing plays while the session holds nothing.
@@ -35,12 +35,14 @@ const NO_TIMELINE: &str = "no timeline is open: show the Timeline page once";
 /// What a click on the bar's transport asks of the timeline it shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Ask {
-    /// Play from the playhead at real time, or pause.
-    PlayPause,
+    /// Pause.
+    Pause,
     /// Pause and put the playhead back where play began.
     Stop,
     /// Play to the end of the recorded stretch under the playhead, or of the next one; pause while it does.
     Stretch,
+    /// Play on through the gaps to the end of the run, also from a play to a stretch's end.
+    Through,
     /// Put the playhead at the start or end of a recorded stretch before it; play goes on from there.
     Back,
     /// Put the playhead at the start or end of a recorded stretch after it; play goes on from there.
@@ -67,9 +69,11 @@ impl From<PlayAsk> for Ask {
 /// Why each control of a transport cannot act now, a sentence's rest for its tooltip; none where it can.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Off {
+    /// The first play button, which plays to the end of a recorded stretch.
     pub(crate) play: Option<String>,
+    /// The second, which plays on to the end of the run; the speeds with it.
+    pub(crate) through: Option<String>,
     pub(crate) stop: Option<String>,
-    pub(crate) stretch: Option<String>,
     pub(crate) back: Option<String>,
     pub(crate) next: Option<String>,
     pub(crate) looping: Option<String>,
@@ -81,8 +85,8 @@ impl Off {
         let why = Some(why.to_owned());
         Self {
             play: why.clone(),
+            through: why.clone(),
             stop: why.clone(),
-            stretch: why.clone(),
             back: why.clone(),
             next: why.clone(),
             looping: why,
@@ -95,8 +99,8 @@ impl Off {
 pub(crate) struct State {
     /// The speed while playing.
     pub(crate) playing: Option<Speed>,
-    /// Whether it plays to the end of a recorded stretch.
-    pub(crate) stretch: bool,
+    /// Whether it plays on to the end of the run, past the ends of recorded stretches.
+    pub(crate) through: bool,
     /// Whether play loops the selection.
     pub(crate) looping: bool,
     /// The fastest the speed menu offers, in times real time.
@@ -113,7 +117,7 @@ impl State {
     pub(crate) fn off(why: &str) -> Self {
         Self {
             playing: None,
-            stretch: false,
+            through: false,
             looping: false,
             top: Speed::FORWARD.magnitude(),
             off: Off::all(why),
@@ -142,13 +146,13 @@ impl State {
         let looping = (!ranged && !transport.is_looping()).then_some("select a time range on the timeline first");
         Self {
             playing,
-            stretch: transport.plays_stretch(),
+            through: transport.plays_through(),
             looping: transport.is_looping(),
             top: transport.top_speed(),
             off: Off {
-                play: None,
+                play: (none && playing.is_none()).then(|| NO_STRETCH.to_owned()),
+                through: None,
                 stop: stop.map(str::to_owned),
-                stretch: none.then(|| NO_STRETCH.to_owned()),
                 back: edge(false, "no recording starts or ends before the playhead"),
                 next: edge(true, "no recording starts or ends after the playhead"),
                 looping: looping.map(str::to_owned),
@@ -167,8 +171,12 @@ impl State {
 pub(crate) fn apply(view: &mut ViewState, ask: Ask, run: Option<TickSpan>) -> Result<(), String> {
     let Some(run) = run else { return Ok(()) };
     let moved = match ask {
-        Ask::PlayPause => {
-            view.transport_mut().play_pause();
+        Ask::Pause => {
+            view.transport_mut().pause();
+            Ok(())
+        }
+        Ask::Through => {
+            view.transport_mut().play_through();
             Ok(())
         }
         Ask::Speed(speed) => {
