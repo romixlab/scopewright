@@ -23,6 +23,8 @@ const CUTS: [(&str, bool); 3] = [("take_lines", false), ("take", true), ("take_u
 enum Work {
     /// Each byte is looked at, or written as text.
     Read,
+    /// The bytes are only moved.
+    Move,
     /// Each byte goes bit by bit through a CRC.
     Bits,
 }
@@ -32,6 +34,7 @@ impl Work {
     const fn share(self) -> usize {
         match self {
             Self::Read => 8,
+            Self::Move => 64,
             Self::Bits => 1,
         }
     }
@@ -81,8 +84,10 @@ fn cuts(engine: &mut Engine, cost: &Cost) {
     // where the script called: the hook is not told
     let called = Arc::new(Mutex::new(Position::NONE));
     for (name, has_argument) in CUTS {
-        let types = [TypeId::of::<Blob>(), TypeId::of::<INT>()];
-        let types = if has_argument { &types[..] } else { &types[..1] };
+        let mut types = vec![TypeId::of::<Blob>()];
+        if has_argument {
+            types.push(TypeId::of::<INT>());
+        }
         let calling = called.clone();
         engine.register_raw_fn(name, types, move |cx: Cx<'_>, _: &mut [&mut Dynamic]| -> Result<Dynamic, Failed> {
             let at = cx.call_position();
@@ -112,7 +117,7 @@ fn cut(name: &str, args: &mut [&mut Dynamic], engine: &Engine, cost: &Cost, at: 
         return Err(EvalAltResult::ErrorNonPureMethodCallOnConstant(name.to_owned(), at).into());
     }
     let Some(mut rest) = buffer.write_lock::<Blob>() else { return Ok(None) };
-    cost.pay(Work::Read, rest.len(), at)?;
+    cost.pay(if name == "take" { Work::Move } else { Work::Read }, rest.len(), at)?;
     let given = |data: Option<Blob>| data.map_or(Dynamic::UNIT, Dynamic::from_blob);
     let taken = match name {
         "take_lines" => {
@@ -135,7 +140,8 @@ fn limit(of_engine: usize) -> usize {
 fn finds(engine: &mut Engine, cost: &Cost) {
     let paying = cost.clone();
     let find = move |data: &[u8], wanted: &[u8], from: INT, at: Position| -> Result<INT, Failed> {
-        paying.pay(Work::Read, data.len().saturating_mul(wanted.len().max(1)), at)?;
+        let looked_at = data.len().saturating_sub(usize::try_from(from).unwrap_or(0));
+        paying.pay(Work::Read, looked_at.saturating_mul(wanted.len().max(1)), at)?;
         let found = bytes::find(data, wanted, from).map_err(|error| failed(&error, at))?;
         Ok(found.and_then(|place| INT::try_from(place).ok()).unwrap_or(-1))
     };
@@ -287,7 +293,7 @@ fn texts(engine: &mut Engine, cost: &Cost) {
     // a command's answer may hold bytes or their hexadecimal text: a script reads both the same way
     let paying = cost.clone();
     engine.register_fn("from_hex", move |cx: Cx<'_>, data: Blob| -> Result<Blob, Failed> {
-        paying.pay(Work::Read, data.len(), cx.call_position())?;
+        paying.pay(Work::Move, data.len(), cx.call_position())?;
         Ok(data)
     });
 }
