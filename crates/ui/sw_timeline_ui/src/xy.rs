@@ -2,16 +2,17 @@
 //! first across and the second up, on eventfull's `XyView`. It draws the runs of the two lanes that the timeline's
 //! selection covers, and those it was opened on until something is selected. It shares the cursor, the skim and the selection with the timeline through the view
 //! context (module `linked`): a click on the path puts the cursor at that sample's time, and the timeline's cursor
-//! shows on the path as a dot. Its Phosphor switch draws the path as a CRT's light instead of lines; the look is saved
-//! with the view. While the run records, each frame reads and draws only the samples the path grew by.
+//! shows on the path as a dot. Its Phosphor switch draws the path as a CRT's light instead of lines, in the colour of
+//! the tube chosen beside it, over a grid. The look (module `xy_look`) is saved with the view, and commands change it.
+//! While the run records, each frame reads and draws only the samples the path grew by.
 
 use crate::linked::{self, Follow};
+use crate::xy_look::Look;
 use eventfull_gpu::GpuLanes;
 use eventfull_time::{Clock, ClockKey};
 use eventfull_timeline::phosphor::BeamProvider;
 use eventfull_timeline::xy::{XyCost, XyFrame, XyLayer, XyResponse, XyView};
-use eventfull_view::xy::{XyChannel, XyError, XyLook, XyPath, XyRead, XyRuns, XyStyle, XyTracks};
-use exact_units::Nanos;
+use eventfull_view::xy::{XyChannel, XyError, XyPath, XyRead, XyRuns, XyTracks};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::time::Duration;
@@ -21,7 +22,7 @@ use sw_api_types::ww_si::{Count, Millis};
 use sw_api_types::{RunId, SeriesChannel, TrackId, TrackPair};
 use sw_capture::eventfull_store::{Described, HeldRun, StoreError};
 use sw_capture::{Captures, Tick, TickSpan, Ticks};
-use sw_commands::Commands;
+use sw_commands::{Commands, XyViewLink, XyWanted};
 use sw_jobs::xy::XY_VIEW;
 use sw_panels::WidgetKind;
 use ve_theme::Tone;
@@ -106,40 +107,6 @@ impl PairBound {
 impl From<TrackPair> for PairBound {
     fn from(pair: TrackPair) -> Self {
         Self { x: pair.x.into(), y: pair.y.into() }
-    }
-}
-
-/// How a view draws its path, as a layout saves it: lines at first.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-pub(crate) struct Look {
-    /// Whether the path draws as light on a CRT's phosphor.
-    phosphor: bool,
-    /// The time in which that light falls to a tenth; none keeps it for ever.
-    #[serde(rename = "persistence_ns")]
-    persistence: Option<Nanos<u64>>,
-}
-
-impl Look {
-    /// Phosphor whose light never fades: how the demo's XY views open, in the loop and in its project.
-    pub(crate) const FOR_EVER: Self = Self { phosphor: true, persistence: None };
-}
-
-impl From<XyLook> for Look {
-    fn from(look: XyLook) -> Self {
-        Self {
-            phosphor: look.style.known() == XyStyle::Phosphor,
-            persistence: look.persistence,
-        }
-    }
-}
-
-impl From<Look> for XyLook {
-    fn from(look: Look) -> Self {
-        Self {
-            style: if look.phosphor { XyStyle::Phosphor } else { XyStyle::Lines },
-            persistence: look.persistence,
-        }
     }
 }
 
@@ -317,7 +284,7 @@ pub struct XyWidget {
     /// Settings: the pair, as the layout saves it; `None` too for one saved in a form no longer read.
     #[serde(deserialize_with = "sw_layouts::readable")]
     bound: Option<PairBound>,
-    /// Settings: how it draws the path, the switch and the persistence on the view; `None` before it first draws, for
+    /// Settings: how it draws the path, as chosen on the view or by a command; `None` before it first draws, for
     /// [Look::FOR_EVER] in the demo project and lines in any other.
     look: Option<Look>,
     /// Transient: the session, taken from the context in [Widget::init].
@@ -335,6 +302,9 @@ pub struct XyWidget {
     /// Transient: the pair in the runs the last selection covered; `None` before the first, for the runs it is bound to.
     #[serde(skip)]
     selected: Option<TrackPair>,
+    /// Transient: where the commands leave what they want of its look.
+    #[serde(skip)]
+    link: Option<Arc<XyViewLink>>,
 }
 
 /// A view of its pair.
@@ -391,6 +361,23 @@ impl XyWidget {
             && pair != self.selected.unwrap_or(bound)
         {
             (self.selected, self.shown) = (Some(pair), None);
+        }
+    }
+
+    /// Takes what the commands want of its look, before it draws and in a tab behind too, so that a save has it. A view
+    /// that found no project waits: its first look depends on that.
+    fn take_wanted(&mut self) {
+        let (Some(commands), Some(bound)) = (&self.commands, self.bound) else {
+            return;
+        };
+        let link = self.link.get_or_insert_with(|| commands.xy_view(bound.pair()));
+        if self.follow.missing().is_some() {
+            return;
+        }
+        let wanted = link.take();
+        if wanted != XyWanted::default() {
+            let look = self.look.unwrap_or_else(|| first_look(&self.follow, commands));
+            self.look = Some(look.with(wanted));
         }
     }
 
@@ -468,6 +455,15 @@ impl Shown {
     }
 }
 
+/// How a view that follows `follow` draws before anybody chose: the demo project's as its loop does.
+fn first_look(follow: &Follow, commands: &Commands) -> Look {
+    if follow.is_demo(commands) {
+        Look::FOR_EVER
+    } else {
+        Look::default()
+    }
+}
+
 /// What draws a path's phosphor light in the window of `cx`; `None` where it draws without wgpu.
 pub(crate) fn gpu_lanes(ctx: &egui::Context, cx: &Context) -> Option<GpuLanes> {
     sw_panels::render_state(cx).and_then(|rs| GpuLanes::new(ctx, Some(&rs)).ok())
@@ -509,6 +505,7 @@ impl Widget for XyWidget {
         if same.is_none() {
             (self.shown, self.looked, self.selected) = (None, None, None);
         }
+        self.take_wanted();
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, cx: &Context, _id: egui::Id) {
@@ -546,14 +543,7 @@ impl Widget for XyWidget {
             self.remove_ui(ui);
         }
         if let Some(shown) = &mut self.shown {
-            let first = || {
-                if self.follow.is_demo(&commands) {
-                    Look::FOR_EVER
-                } else {
-                    Look::default()
-                }
-            };
-            shown.ui(ui, self.look.get_or_insert_with(first));
+            shown.ui(ui, self.look.get_or_insert_with(|| first_look(&self.follow, &commands)));
         }
     }
 
@@ -564,7 +554,7 @@ impl Widget for XyWidget {
     fn frame_spec(&self) -> FrameSpec {
         FrameSpec {
             led: self.error().map(|error| (Status::Crit, error)),
-            about: "Two series on one clock drawn against each other, a point per sample, of the runs the timeline's selection covers. A click on the path puts the cursor at that sample's time; the timeline's cursor shows on the path. Phosphor draws it as a CRT would: bright where it is slow or crosses itself.".to_owned(),
+            about: "Two series on one clock drawn against each other, a point per sample, of the runs the timeline's selection covers. A click on the path puts the cursor at that sample's time; the timeline's cursor shows on the path. Phosphor draws it as a CRT would: bright where it is slow or crosses itself. The menus beside it choose the tube whose colour it glows in and the grid under it.".to_owned(),
             ..FrameSpec::default()
         }
     }

@@ -70,6 +70,7 @@ mod start_page;
 mod table;
 mod transport;
 mod xy;
+mod xy_look;
 
 use comments::Sending;
 use drawn::{Chosen, Drawn, Menus, Now};

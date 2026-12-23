@@ -22,6 +22,7 @@ highlight in one shows in the others.
 
 A series lane's menu offers Analyse ▸ XY with ▸ each other channel of its run. It opens the XY view (`XyWidget`), bound
 to the pair: the lane's first channel across, the chosen one up. It shares the same view context, so a click on the
-path puts the timeline's cursor at that sample's time.
+path puts the timeline's cursor at that sample's time. Its tube and grid are chosen on it, or by
+`layouts.set_xy_tube` and `layouts.set_xy_grid`.
 
 A series lane of several channels offers Operators ▸ Split channels: a lane per channel under it, saved with the project.

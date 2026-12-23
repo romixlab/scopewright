@@ -10,15 +10,19 @@ use crate::{Side, State, harness_of, settle};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use eventfull_time::ClockKey;
+use futures_lite::future::block_on;
 use std::f64::consts::TAU;
 use std::num::{NonZeroU16, NonZeroU32};
+use sw_api::Scopewright as _;
 use sw_api::sw_api_types::WidgetSourceOwned;
+use sw_api::sw_layouts_api::{Layouts as _, XyGrid, XyModulation, XyTube};
 use sw_api_types::{SeriesChannel, TrackPair};
 use sw_capture::eventfull_store::SeriesWriter;
 use sw_capture::{Capture, SeriesTrack, Tick, TrackHints};
 use sw_timeline_ui::{TimelinePanel, XY_VIEW, XyWidget};
 use ve_widget::Widget;
-use ww_si::{Magnitude, Nanos};
+use wire_weaver::CallContext;
+use ww_si::{Magnitude, Nanos, Percent};
 use ww_tape::Element;
 
 /// The clip's rate, in frames a second.
@@ -128,6 +132,44 @@ fn the_phosphor_switch_and_its_persistence_come_back_as_the_view_opens_again() {
     beside(&mut h, Side::Xy(Box::new(again)));
     assert_eq!(xy(&h).error(), None);
     assert!(!phosphor_on(&h), "lines, as it drew then");
+}
+
+/// The look of the view beside the timeline as a layout saves it.
+fn saved_look(h: &Harness<'_, State>) -> serde_json::Value {
+    let open: &dyn Widget = xy(h);
+    serde_json::to_value(open).expect("saved")["look"].take()
+}
+
+#[test]
+fn commands_choose_the_tube_and_the_grid_of_an_open_view_and_its_layout_keeps_them() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let (mut h, commands, pair) = circle(dir.path());
+    beside(&mut h, Side::Xy(Box::new(XyWidget::on(pair))));
+    assert!(!phosphor_on(&h), "lines at first");
+
+    let served = commands.clone().served();
+    let layouts = served.layouts();
+    let cx = CallContext::local();
+    block_on(layouts.set_xy_tube(&cx, pair, XyTube::P1)).expect("an open view");
+    h.run_steps(2);
+    assert!(phosphor_on(&h), "a tube draws as phosphor");
+    let look = saved_look(&h);
+    assert_eq!(look["phosphor"], true);
+    assert_eq!(look["tube"], "p1");
+    assert!(look["persistence_ns"].is_u64(), "it glows as long as the tube does: {look}");
+
+    let grid = XyGrid::Constellation { modulation: XyModulation::Qam16 };
+    block_on(layouts.set_xy_grid(&cx, pair, grid, Percent::new(80))).expect("an open view");
+    h.run_steps(2);
+    let look = saved_look(&h);
+    assert_eq!(look["tube"], "p1", "the tube stays");
+    let grid = serde_json::json!({"kind": "constellation", "strength": 80, "modulation": "qam16"});
+    assert_eq!(look["grid"], grid);
+
+    block_on(layouts.set_xy_tube(&cx, pair, XyTube::Lines)).expect("an open view");
+    h.run_steps(2);
+    assert!(!phosphor_on(&h), "lines again");
+    assert_eq!(saved_look(&h)["grid"], grid, "over the same grid");
 }
 
 /// Two tracks of a run being written, drawn against each other.
