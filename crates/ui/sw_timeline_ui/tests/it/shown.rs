@@ -1,0 +1,106 @@
+//! The timeline and the session's shared view (AI-28): it goes where a link, the palette or an agent moves the view, and
+//! the view tells where the person moves the timeline.
+
+use crate::record::Bench;
+use crate::{State, harness, settle};
+use egui_kittest::Harness;
+use sw_api::Scopewright as _;
+use sw_api::sw_api_types::ww_si::{Fixed, Nanos};
+use sw_api::sw_api_types::{SelectionOwned, SessionTime, TimeRange, TrackId, TrackRef, ViewStateOwned};
+use sw_api::sw_capture_api::Capture as _;
+use sw_api::sw_view_api::View as _;
+use sw_timeline_ui::{Puck, give_puck};
+use wire_weaver::CallContext;
+use ww_api::prelude::MaxLen;
+
+/// Steps in which a glide ends and the calls of both ways are answered.
+const REST_STEPS: usize = 90;
+
+/// A timeline at rest over one recorded track.
+fn recorded() -> (Bench, Harness<'static, State>, TrackRef) {
+    let bench = Bench::new();
+    let mut h = harness(bench.commands.clone());
+    settle(&mut h);
+    let run = bench.record(&["plug.current"]);
+    bench.send(run, 1_000_000_000, |pw0| pw0.plug().measure(Fixed::new(250)));
+    let served = bench.commands.clone().served();
+    bench.run(served.capture().stop(&CallContext::local(), None)).expect("stopped");
+    settle(&mut h);
+    h.run_steps(REST_STEPS);
+    let track: TrackId = *bench.tracks(run).0.first().expect("a lane per stream");
+    (bench, h, TrackRef { run, track })
+}
+
+fn range(start: i64, end: i64) -> TimeRange {
+    let at = |ns| SessionTime::new(Nanos::new(ns));
+    TimeRange::new(at(start), at(end)).expect("in order")
+}
+
+/// What the shared view holds.
+fn view(bench: &Bench) -> ViewStateOwned {
+    bench.run(bench.commands.clone().served().view().get(&CallContext::local())).expect("readable")
+}
+
+/// Shows `range` in the shared view and lets the timeline take it.
+fn show(bench: &Bench, h: &mut Harness<'_, State>, range: TimeRange) {
+    bench
+        .run(bench.commands.clone().served().view().show(&CallContext::local(), range, None))
+        .expect("shown");
+    h.run_steps(REST_STEPS);
+}
+
+/// The middle of the timeline's window and its length, in seconds of the session.
+fn window(h: &Harness<'_, State>) -> (f64, f64) {
+    let window = h.state().panel.window().expect("drawn");
+    #[expect(clippy::cast_precision_loss, reason = "a time of seconds")]
+    let anchor = window.anchor().tick.0 as f64 / 1e9;
+    (anchor + window.center().get(), window.span().get())
+}
+
+#[test]
+fn the_timeline_goes_where_the_shared_view_is_moved_and_stays() {
+    let (bench, mut h, _) = recorded();
+    let asked = range(400_000_000, 600_000_000);
+    show(&bench, &mut h, asked);
+    let (middle, length) = window(&h);
+    assert!((middle - 0.5).abs() < 0.01, "the range is in the middle: {middle}");
+    assert!((0.2..0.3).contains(&length), "it fills the window: {length}");
+    assert_eq!(view(&bench).visible.range, asked, "what was asked is not overwritten");
+    h.run_steps(REST_STEPS);
+    assert_eq!(window(&h), (middle, length), "nothing moves it on");
+}
+
+#[test]
+fn a_range_shown_again_brings_the_timeline_back_after_the_person_moved_it() {
+    let (bench, mut h, _) = recorded();
+    let asked = range(400_000_000, 600_000_000);
+    show(&bench, &mut h, asked);
+    give_puck(&h.ctx, Puck { pan_px_per_s: egui::vec2(-6_000.0, 0.0), zoom_per_s: 0.0 });
+    h.run_steps(REST_STEPS);
+    let moved = window(&h).0;
+    assert!((moved - 0.5).abs() > 0.02, "the person moved it: {moved}");
+    assert_ne!(view(&bench).visible.range, asked, "the view tells where the person is");
+
+    show(&bench, &mut h, asked);
+    assert!((window(&h).0 - 0.5).abs() < 0.01, "back at the range: {:?}", window(&h));
+}
+
+#[test]
+fn a_selection_of_the_shared_view_is_the_timelines() {
+    let (bench, mut h, track) = recorded();
+    let selection = SelectionOwned {
+        items: MaxLen::new(Vec::new()).expect("empty"),
+        range: Some(range(200_000_000, 700_000_000)),
+        tracks: MaxLen::new(vec![track]).expect("one"),
+    };
+    let served = bench.commands.clone().served();
+    bench.run(served.view().select(&CallContext::local(), selection.clone())).expect("selected");
+    h.run_steps(REST_STEPS);
+    assert_eq!(view(&bench).selection, selection, "it is not sent back changed");
+
+    // a click on the lane drops the selection in the timeline, and so in the view
+    let lane = h.state().panel.lane_rect(track.track).expect("the lane is on screen");
+    crate::runs::click_at(&mut h, (crate::runs::first, track.track), lane.center().x);
+    h.run_steps(REST_STEPS);
+    assert_eq!(view(&bench).selection.range, None, "the view tells what the person selects");
+}
