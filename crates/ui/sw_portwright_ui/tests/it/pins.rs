@@ -70,6 +70,16 @@ fn the_usb_tile_routes_free_pins_to_the_hub() {
 }
 
 #[test]
+fn nothing_reaches_past_the_right_edge() {
+    let bench = held_by(SbuFunction::Swd, Orientation::Normal);
+    let mut h = open(&bench);
+    until(&mut h, "the level", |h| shows(h, "VIO level: 3.300"));
+    let right = |label: &str| h.get_by_label(label).rect().right();
+    let (above, below) = (right("Let go"), right("Give back"));
+    assert!((above - below).abs() < 0.5, "\"Let go\" ends at {above}, \"Give back\" under the level at {below}");
+}
+
+#[test]
 fn pullups_without_vio_say_why_not() {
     let bench = Bench::start();
     let mut h = open(&bench);

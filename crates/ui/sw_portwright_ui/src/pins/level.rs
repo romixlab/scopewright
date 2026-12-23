@@ -12,7 +12,7 @@ use ww_si::Volt;
 /// What VIO is, for its tooltips.
 const ABOUT: &str = "High level of the SBU pins and of H1 to H3. Set it to the level of the device before a session starts.";
 /// The room of the bar that sets it.
-const BAR: f32 = 190.0;
+const BAR: f32 = 170.0;
 /// How near a level is to a usual one to count as it, in volts: the dongle rounds to its own steps.
 const NEAR: f64 = 0.01;
 
