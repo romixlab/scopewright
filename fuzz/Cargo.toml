@@ -1,0 +1,29 @@
+[package]
+name = "scopewright_fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+# usb_pd: the decoder, its input and its output
+portwright_api = { git = "https://github.com/vhrdtech/portwright", default-features = false }
+sw_decode_api = { path = "../crates/contracts/sw_decode_api" }
+sw_decode_usb_pd = { path = "../crates/decoders/sw_decode_usb_pd" }
+sw_items = { path = "../crates/contracts/sw_items" }
+ww_api = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false, features = ["std"] }
+ww_si = { git = "https://github.com/vhrdtech/ww_base", default-features = false, features = ["time"] }
+
+# Not a member of the workspace above: a fuzz target needs a nightly compiler and its own flags
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "usb_pd"
+path = "fuzz_targets/usb_pd.rs"
+test = false
+doc = false
+bench = false

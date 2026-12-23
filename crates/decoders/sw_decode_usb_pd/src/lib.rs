@@ -1,13 +1,25 @@
 //! USB Power Delivery: messages and their data objects decoded from raw frames.
+//!
+//! The input is the log of a device's PD controller: every frame it heard or sent, and the resets. Each message
+//! becomes one item with its receipt folded in, so a talk reads as offer, request, answer. What a request means
+//! depends on the offers before it, so the decoder keeps the last list of each connector.
 
 #![no_std]
 
 extern crate alloc;
 
+mod bits;
+mod frame;
+mod messages;
+mod parts;
+mod port;
+mod request;
+mod supply;
+
+use crate::messages::Messages;
 use alloc::boxed::Box;
-use sw_decode_api::{About, BadParams, Decoder, DecoderKind, Input, ItemType, NotAnItem, Output, Port, no_params};
-use ww_si::Count;
-use ww_si::units::Item;
+use sw_decode_api::{About, BadParams, DecoderKind, ItemType, Port, no_params};
+use sw_items::pd::PD_MESSAGE_PATH;
 
 /// The input: the frames of the CC wire, as Portwright logs them.
 pub const FRAMES: Port = Port {
@@ -17,7 +29,7 @@ pub const FRAMES: Port = Port {
 /// The output: one item per message.
 pub const MESSAGES: Port = Port {
     name: "messages",
-    item: ItemType { krate: "sw_items", path: "pd::PdMessage" },
+    item: ItemType { krate: sw_items::ITEMS_CRATE, path: PD_MESSAGE_PATH },
 };
 
 /// The decoder, as the app and the worker link it.
@@ -32,26 +44,13 @@ pub static DECODER: DecoderKind = DecoderKind {
     params: no_params,
     make: |params| {
         if params.is_empty() {
-            Ok(Box::new(Messages))
+            Ok(Box::new(Messages::default()))
         } else {
             Err(BadParams("it takes none".into()))
         }
     },
 };
 
-/// The decoder at work.
-struct Messages;
-
-impl Decoder for Messages {
-    fn feed(&mut self, _input: Input<'_>, _out: &mut dyn Output) -> Result<(), NotAnItem> {
-        Ok(())
-    }
-
-    fn gap(&mut self, _port: &'static str, _lost: Option<Count<Item, u64>>, _out: &mut dyn Output) {}
-
-    fn finish(&mut self, _out: &mut dyn Output) {}
-}
-
-// The edges of the crate map; each `as _` goes once code names the crate.
+// The edges of the crate map; an `as _` goes once code names the crate.
 use portwright_api as _;
 use sw_items as _;
