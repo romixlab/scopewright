@@ -61,6 +61,7 @@ tests:
   - crates/domain/sw_commands/tests/it/sessions.rs
   - crates/domain/sw_commands/tests/it/layouts.rs
   - crates/product/scopewright/tests/it/project_layout.rs
+  - crates/product/scopewright/tests/it/desks.rs
   - crates/domain/sw_commands/tests/it/project.rs
   - crates/product/scopewright/tests/it/layouts.rs
   - crates/ui/sw_timeline_ui/tests/it/main.rs
@@ -118,7 +119,8 @@ time or by a marker (`sw_session`).
 - Done: closing the app, also by the update's Restart, asks the same about every open project with unsaved changes,
   one after the other. Each is asked about in the window that shows it, a hidden tab brought to the front. Cancel at
   any one keeps the app open and discards nothing; a save made before stays. The discards run after the last answer
-  and save; one that fails keeps the app open and says why (`Commands::unfinished`, `scopewright/src/app/quit.rs`). Tests: `scopewright/tests/it/quit_ask.rs`.
+  and save; one that fails keeps the app open and says why (`Commands::unfinished`, `scopewright/src/app/quit.rs`).
+  An app that stays open forgets the restart planned: the next quit only quits. Tests: `scopewright/tests/it/quit_ask.rs`.
 - Done: the process holds up to `session.open_max` sessions (default 16, never past the contract's own bound,
   `sw_session_api::SESSIONS_MAX`), one per open project, apart from its own state: actors, gate, devices, hub,
   roles, UART lines and layouts (`sw_settings/src/session.rs`, `sw_commands/src/process.rs`, `state.rs`,
@@ -180,15 +182,21 @@ time or by a marker (`sw_session`).
 - Done: comments and markers are eventfull's own user items, put, changed and deleted as entries of the project
   track, each by its actor (`sw_session/src/items/`). An actor undoes its own entries; anyone reverts any entry.
   `session.threads.user_items` lists them. A discard of a saved project takes back the entries since its last save.
-- Done: a project keeps its own layout as a user item of its project track: its tabs in the main window with their
-  tiles, and its own OS window with its place and tiles (`sw_items::layout::ProjectLayout`,
-  `sw_session/src/layout.rs`, `scopewright/src/own_layout.rs` and `own_tabs.rs`). A save asks
-  the shell's `Arranger` for it, waiting at most 2 s. A tab with tiles of several projects is kept with this
-  project's and the shared ones.
-- Done: an opened project adds its tabs beside the tabs open and opens its own window; other projects' tiles stay.
-  The main window's only project opens its window's tiles there (`sw_commands/src/layouts.rs`,
+- Done: each open project has its own tabs and tiles on every page, its timelines and device panels among them. The
+  project in front shows its own; a switch leaves the others' as they are. They move with the project to a window of
+  its own and back (`scopewright/src/own_tabs.rs`, `app/opened.rs`). A widget the layout gains opens among the tiles
+  of the project whose track it shows, so a demo's stay off a project beside it. Tests: `scopewright/tests/it/desks.rs`.
+- Done: a start goes on with the tiles in front at the last exit (`Settings::desk`); the other projects' come back as
+  their projects open. Test: `scopewright/tests/it/desks.rs`.
+- Done: a project keeps its own layout as a user item of its project track: its tabs with their tiles, and the place
+  of its own OS window when one shows it (`sw_items::layout::ProjectLayout`, `sw_session/src/layout.rs`,
+  `scopewright/src/own_layout.rs`). A save asks the shell's `Arranger` for it, waiting at most 2 s. A tile that shows
+  another project stays out. A layout saved by 0.35 or older is read in its form, with its splits
+  (`arrange::of_this_version`).
+- Done: an opened project is laid out as it was saved, in the main window or its own; other projects' tiles stay. The
+  main window's only project opens its window's tiles there (`sw_commands/src/layouts.rs`,
   `scopewright/src/app/opened.rs`). Tests: `sw_commands/tests/it/layouts.rs`,
-  `scopewright/tests/it/project_layout.rs`.
+  `scopewright/tests/it/project_layout.rs` and `desks.rs`, on projects 0.35.0 wrote (`tests/fixtures/`).
 - Done: a project keeps its timeline's layout as a user item: the lanes' order, groups and sizes as the person left
   them (`sw_items::timeline`, eventfull TL-18). `session.set_layout` puts it once a change settles; a timeline nobody
   changed keeps none, and such a change alone does not mark the project unsaved.

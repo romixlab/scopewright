@@ -3,8 +3,9 @@
 //!
 //! A layout's arrangement is a JSON object: `{"windows": [{"project": "/path/to/a.wwt", "rect": [x, y, width,
 //! height]}], "shell": {...}}`. Each project shown in an OS window of its own is kept by its saved path, with the rect
-//! in points on the desktop, left out where the system did not say; a project never saved stays out. `shell` is the
-//! main window's tiles and widgets as `ve_app`'s `Shell::arrangement` gives them.
+//! in points on the desktop, left out where the system did not say; a project never saved stays out. `shell` holds the
+//! tiles of the project in front in the main window, as `ve_app`'s `Shell::arrangement_of` gives them: a load lays out
+//! the project in front then, and leaves the others' tiles.
 //!
 //! A project's arrangement is an [OwnLayout](crate::own_layout::OwnLayout).
 
@@ -78,17 +79,34 @@ fn arrangement(kept: &[Kept], shell: Option<Arrangement>) -> Arrangement {
     json!({ "windows": windows.collect::<Vec<_>>(), "shell": shell })
 }
 
-/// The main window's shell `arrangement` keeps; `None` for one that keeps the project windows alone.
+/// The main window's tiles `arrangement` keeps; `None` for one that keeps the project windows alone.
 pub(crate) fn shell_of(arrangement: &Arrangement) -> Option<Arrangement> {
-    arrangement.get("shell").filter(|shell| !shell.is_null()).cloned()
+    arrangement.get("shell").filter(|shell| !shell.is_null()).cloned().map(of_this_version)
+}
+
+/// The version of a shell's arrangement whose pages belong to no owner, which Scopewright 0.35 and older saved.
+const OWNERLESS: u64 = 3;
+
+/// `shell`, an arrangement a project or a layout kept, in the form `ve_app` reads now: in an [OWNERLESS] one, its pages
+/// become those of one owner. Another is left as it is.
+pub(crate) fn of_this_version(mut shell: Arrangement) -> Arrangement {
+    let version = shell.get_mut("version").and_then(|version| version.get_mut(0));
+    let Some(version) = version.filter(|version| version.as_u64() == Some(OWNERLESS)) else {
+        return shell;
+    };
+    *version = (OWNERLESS + 1).into();
+    if let Some(desks) = shell.get_mut("desks") {
+        *desks = json!({ "": desks.take() });
+    }
+    shell
 }
 
 /// What an ask for an arrangement wants.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Wanted {
-    /// A layout's: the project windows and the main window's shell.
+    /// A layout's: the project windows and the tiles the main window shows.
     Layout,
-    /// The project of a session: the shell of the window that shows it.
+    /// The project of a session: its tiles in the window that shows it.
     Project(SessionId),
 }
 
@@ -121,8 +139,8 @@ impl Arrangements {
         self.shared.lock().ok()?.asked.take()
     }
 
-    /// Answers each ask since the last frame from the windows as drawn: a layout's with `main`'s shell and the project
-    /// windows of `windows`, a project's with its own tabs and window.
+    /// Answers each ask since the last frame from the windows as drawn: a layout's with the tiles `main` shows and
+    /// the project windows of `windows`, a project's with its own tiles and window.
     pub(crate) fn answer(&self, main: &Window, windows: &[ProjectWindow]) {
         let Some(wanted) = self.shared.lock().ok().map(|mut shared| std::mem::take(&mut shared.wanted)) else {
             return;
@@ -131,7 +149,7 @@ impl Arrangements {
             let arrangement = match wanted {
                 Wanted::Layout => {
                     let kept: Vec<Kept> = windows.iter().filter_map(ProjectWindow::kept).collect();
-                    Some(arrangement(&kept, main.shell.arrangement().ok()))
+                    Some(arrangement(&kept, main.desk_shown()))
                 }
                 Wanted::Project(id) => crate::own_layout::of(id, main, windows),
             };

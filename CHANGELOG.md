@@ -24,6 +24,17 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A recording discarded from a saved project no longer shows on its timeline when the project opens again (PLAT-8).
 - Quitting keeps a recording nobody saved on its tape, so it shows when the project opens again (PLAT-8).
 
+### Changed
+
+- Each open project keeps its own tabs, splits and panels when switched, closed and reopened, or restarted (PLAT-8).
+- Loading a layout lays out the project in front and leaves the other projects' tiles (PLAT-9).
+- Tiles open at the last exit of 0.35 are not restored; projects and saved layouts keep theirs (PLAT-8).
+
+### Fixed
+
+- A reopened project gets its second timeline back while another project is open (PLAT-8).
+- A Restart cancelled in the save question no longer restarts into the update at the next quit (PLAT-48).
+
 ## [0.35.0] - 2026-12-23
 
 ### Added
