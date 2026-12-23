@@ -182,8 +182,7 @@ impl Process {
         self.follow_presence();
     }
 
-    /// Takes the actors that left out of every session's view, tells the callers that follow the presence there, and
-    /// ends the runs of tracks those actors made (SCR-1).
+    /// Takes the actors that left out of every session's view, and tells the callers that follow the presence there.
     fn follow_presence(&self) {
         for session in self.sessions() {
             let connected: Vec<_> = self.actors.list().iter().map(|actor| actor.id).collect();
@@ -191,8 +190,6 @@ impl Process {
             if moved {
                 session.publish_presence();
             }
-            let now = session.clock.now();
-            session.change_tapes(|tapes| tapes.finish_made_of_left(&connected, now));
         }
     }
 
