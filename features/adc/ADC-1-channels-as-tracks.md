@@ -25,4 +25,5 @@ tests:
   choice stays blocked.
 - Done: channels and pin edges record when they are named. A recording of every source leaves them out.
 - Done: each run carries the API of `sw_adc::tracks`, so a tape of channels tells its units to any reader.
-- To do: the person sets the rate of a recording.
+- Done: the setting `session.adc_read_every_ms` says how often a channel is read while it records, 100 ms by default,
+  1 ms at least. A recording takes it as it starts.

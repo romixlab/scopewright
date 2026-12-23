@@ -91,6 +91,7 @@ fn config_show_names_the_origin_of_each_value() {
         "session.untitled_keep_days = 14  # default".to_owned(),
         "session.fold_from = 600  # default".to_owned(),
         "session.threads = 2  # default".to_owned(),
+        "session.adc_read_every_ms = 100  # default".to_owned(),
         "calls.calls_max = 64  # default".to_owned(),
         "calls.follows_max = 32  # default".to_owned(),
         "calls.follow_queue_max = 1024  # default".to_owned(),

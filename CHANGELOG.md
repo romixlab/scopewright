@@ -9,6 +9,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 ### Added
 
 - Farm: many dongles as tiles by computer, with cut, cycle and update for all or the picked ones (DEV-35).
+- `session.adc_read_every_ms` sets how often a device's ADC channel is read while it records, 100 ms at first (ADC-1).
 
 ### Fixed
 

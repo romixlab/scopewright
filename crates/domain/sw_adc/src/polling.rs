@@ -9,7 +9,7 @@ use wire_weaver::observe::{ObserveEnd, ObserveMode, Observed};
 use ww_adc::{AdcError, Prefix};
 use ww_si::{Micros, Nanos};
 
-/// How often a channel is read when the observer names no rate.
+/// How often a channel is read when neither the observer nor the host's settings name a rate.
 pub const PERIOD: Micros<u32> = Micros::new(100_000);
 
 /// The shortest time between two readings of a channel.
@@ -24,12 +24,12 @@ pub trait Timer: Send + Sync {
     fn sleep_until(&self, at: Nanos<i64>) -> BoxFuture<'static, ()>;
 }
 
-/// The mode a channel is observed in when `asked`, and the time between two readings; `None` for a mode a polled
-/// property does not have.
-pub(crate) fn period(asked: ObserveMode) -> Option<(ObserveMode, Micros<u32>)> {
+/// The mode a channel is observed in when `asked`, and the time between two readings: `usual` at least for an observer
+/// that wants the changes. `None` for a mode a polled property does not have.
+pub(crate) fn period(asked: ObserveMode, usual: Micros<u32>) -> Option<(ObserveMode, Micros<u32>)> {
     let every = match asked {
         ObserveMode::Periodic { every } => every.max(PERIOD_MIN),
-        ObserveMode::OnChange { min } | ObserveMode::OnChangeOrBeat { min, .. } => min.max(PERIOD),
+        ObserveMode::OnChange { min } | ObserveMode::OnChangeOrBeat { min, .. } => min.max(usual).max(PERIOD_MIN),
         _ => return None,
     };
     Some((ObserveMode::Periodic { every }, every))
@@ -138,11 +138,18 @@ mod tests {
 
     #[test]
     fn a_rate_is_kept_and_a_change_is_polled_for() {
-        let every = |asked| period(asked).map(|(_, every)| every);
+        let every = |asked| period(asked, PERIOD).map(|(_, every)| every);
         let asked = Micros::new(20_000);
         assert_eq!(every(ObserveMode::Periodic { every: asked }), Some(asked));
         assert_eq!(every(ObserveMode::Periodic { every: Micros::new(0) }), Some(PERIOD_MIN));
         assert_eq!(every(ObserveMode::OnChange { min: Micros::new(0) }), Some(PERIOD));
+        let usual = |usual| period(ObserveMode::OnChange { min: asked }, usual).map(|(_, every)| every);
+        assert_eq!(usual(Micros::new(50_000)), Some(Micros::new(50_000)), "slower than the changes asked for");
+        assert_eq!(usual(Micros::new(0)), Some(asked), "never faster than the observer takes");
+        assert_eq!(
+            period(ObserveMode::OnChange { min: Micros::new(0) }, Micros::new(0)).map(|(_, every)| every),
+            Some(PERIOD_MIN)
+        );
         assert_eq!(every(ObserveMode::Samples { every: asked, max_age: asked }), None, "no samples in between");
     }
 }

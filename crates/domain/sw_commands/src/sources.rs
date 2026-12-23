@@ -5,6 +5,7 @@
 
 use crate::devices::Presences;
 use crate::host::Clock;
+use crate::locked;
 use crate::marks;
 use crate::process::Process;
 use core::future::poll_fn;
@@ -24,7 +25,7 @@ use wire_weaver::slot::{MountBackend as _, MountCell};
 use wire_weaver::ww_api::mount::MountPresenceOwned;
 use ww_api::prelude::MaxLen;
 use ww_self::ApiBundleOwned;
-use ww_si::Nanos;
+use ww_si::{Micros, Nanos};
 
 /// A device under a role with its streams, or its converter with the channels. A role with both is there twice.
 pub(crate) struct Streaming {
@@ -88,7 +89,7 @@ async fn channels(
 ) -> Option<Streaming> {
     let timer = Arc::new(SessionTimer(process.clock.clone()));
     let converter = match Converter::of(mount.clone(), api, cx, timer).await {
-        Ok(converter) => converter?,
+        Ok(converter) => converter?.read_every(channel_period(process)),
         Err(e) => {
             marks::no_streams(role, &StreamsError::Device(e));
             return None;
@@ -108,6 +109,12 @@ async fn channels(
         clock,
         sound: None,
     })
+}
+
+/// How often the settings have a converter's channel read while it records.
+fn channel_period(process: &Process) -> Micros<u32> {
+    let every = locked(&process.tape_settings).adc_read_every;
+    Micros::new(every.get().saturating_mul(1_000))
 }
 
 /// The session's clock as it paces the readings of a converter.
