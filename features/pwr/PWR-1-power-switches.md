@@ -1,11 +1,28 @@
 ---
 id: PWR-1
 title: Power switches
-status: planned
+status: wip
 summary: Plug VBUS, header VBUS and the relay; power cycle with an off time, a pulse, why a guard switched off.
 code:
   - crates/domain/sw_portwright/src/power.rs
+  - crates/domain/sw_portwright/src/power/describe.rs
+  - crates/domain/sw_portwright/src/power/limits.rs
   - crates/ui/sw_portwright_ui/src/power.rs
+  - crates/ui/sw_portwright_ui/src/power/cycle.rs
+  - crates/ui/sw_portwright_ui/src/power/guard.rs
 tests:
   - crates/ui/sw_portwright_ui/tests/it/power.rs
+media:
+  - crates/ui/sw_portwright_ui/tests/snapshots/power.png
+related: [PLAT-75]
 ---
+
+The Power panel shows the way of the power from the computer to the device. The plug's switch, the three limits of its
+guard, the power cycle and the short pulse are drawn as what they do. The header's VBUS and the relay stand below.
+
+- A limit set while the switch is off goes out with the next switching on. A write of the mode would switch on.
+- The switch, the limits and the cycles are off while the PD source drives plug VBUS.
+- A power cycle cuts VBUS, the data lines or both, and lets SBU go. The dongle times it.
+- The states and the modes of a VBUS switch read as words on a track, with the reason of a cut.
+
+Left: the measured value and the time of a cut, and how long the switch has been on: the dongle does not say them.
