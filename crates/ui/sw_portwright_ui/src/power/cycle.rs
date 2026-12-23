@@ -177,7 +177,7 @@ fn action_state(device: &DevicePanel<Power>, request: &str, cuts_vbus: bool) -> 
     } else if let Some(why) = device.missing("plug.vbus") {
         State::not_now(why)
     } else if power.vbus.is_none() {
-        State::unread("Not read from the dongle yet.")
+        super::unread()
     } else if !power.is_on() {
         State::not_now("Plug VBUS is off, so there is nothing to cycle.")
     } else {

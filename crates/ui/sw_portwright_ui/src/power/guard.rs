@@ -91,7 +91,7 @@ fn limit_state(device: &DevicePanel<Power>, is_cycling: bool) -> State {
     } else if let Some(why) = device.missing(super::SWITCH) {
         State::not_now(why)
     } else if device.model().mode.is_none() {
-        State::unread("Not read from the dongle yet.")
+        super::unread()
     } else if device.is_waiting(super::SWITCH) {
         // both write the mode: a limit that arrives after a switching off would switch on again
         device.state_of(super::SWITCH)

@@ -232,8 +232,13 @@ fn contact_state(device: &DevicePanel<Power>, (mode, name): (&str, &str), is_mod
     if let Some(why) = device.missing(name) {
         return State::not_now(why);
     }
-    match (known(device, mode), vbus) {
-        (State::Ready, _) if !is_mode_read => vbus_state(None),
+    settled(known(device, mode), is_mode_read, vbus)
+}
+
+/// The state of a VBUS switch that says `vbus`, where its mode is `asked` for and was read or not, `is_mode_read`.
+fn settled(asked: State, is_mode_read: bool, vbus: Option<VbusState>) -> State {
+    match (asked, vbus) {
+        (State::Ready, _) if !is_mode_read => unread(),
         // a cut goes before an older refusal, which the panel's foot says
         (State::Ready, _) | (State::Trouble { .. }, Some(VbusState::Tripped(_) | VbusState::Fault)) => vbus_state(vbus),
         (asked, _) => asked,
@@ -247,10 +252,15 @@ fn above(power: &Power, limits: &Limits) -> String {
     format!("The computer side has {now}, above the limit of {limit}.")
 }
 
+/// The state of what the dongle has not said yet.
+fn unread() -> State {
+    State::unread("Not read from the dongle yet.")
+}
+
 /// What a switch that says `vbus` looks like.
 fn vbus_state(vbus: Option<VbusState>) -> State {
     match vbus {
-        None => State::unread("Not read from the dongle yet."),
+        None => unread(),
         Some(VbusState::On | VbusState::Off) => State::Ready,
         Some(VbusState::Tripped(trip)) => State::trouble("tripped", trip_reason(trip)),
         Some(VbusState::Fault) => State::trouble("fault", "The switch went off on its own, or a debugger stopped the dongle."),
@@ -307,8 +317,7 @@ fn path(ui: &mut Ui, device: &DevicePanel<Power>, (limits, switch): (&Limits, St
 /// The two contacts of the header.
 fn header(ui: &mut Ui, device: &DevicePanel<Power>, asks: &mut Vec<Ask>) {
     let power = device.model();
-    // before the mode is read the limit is a guess, so none is said
-    let limit = volts(power.header_mode.as_ref().map(|_| power.header_limits.voltage.to_f64()), 1);
+    let limit = header_limit(power);
     Section::new(sign::PINS, "Header").show(ui, |ui| {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 12.0;
@@ -322,7 +331,7 @@ fn header(ui: &mut Ui, device: &DevicePanel<Power>, asks: &mut Vec<Ask>) {
             let about = "An isolated contact for up to 60 V and 0.55 A.";
             let relay = ContactBox::new("Relay", about, power.relay).words("closed", "open").place("pins 11 and 12");
             let state = match known(device, RELAY) {
-                State::Ready if power.relay.is_none() => vbus_state(None),
+                State::Ready if power.relay.is_none() => unread(),
                 asked => asked,
             };
             let asked = relay.rating("60 V").state(state).show(ui);
@@ -331,7 +340,32 @@ fn header(ui: &mut Ui, device: &DevicePanel<Power>, asks: &mut Vec<Ask>) {
     });
 }
 
+/// The limit of the header's switch; none is said before the mode is read, as it would be a guess.
+fn header_limit(power: &Power) -> Number {
+    volts(power.header_mode.as_ref().map(|_| power.header_limits.voltage.to_f64()), 1)
+}
+
 /// A voltage with `decimals`: the third one is noise here.
 fn volts(volts: Option<f64>, decimals: u8) -> Number {
     Number::of(volts, &VoltUnit::EXPR, Prefix::Unit, decimals)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_switch_takes_no_click_before_its_mode_is_read() {
+        assert_eq!(settled(State::Ready, false, Some(VbusState::Off)), unread());
+        assert_eq!(settled(State::Ready, true, None), unread());
+        assert_eq!(settled(State::Ready, true, Some(VbusState::Off)), State::Ready);
+    }
+
+    #[test]
+    fn the_header_says_no_limit_before_its_mode_is_read() {
+        let mut power = Power::default();
+        assert_eq!(header_limit(&power).to_string(), "– V");
+        power.header_mode = Some(VbusMode::ForceOff);
+        assert_eq!(header_limit(&power).to_string(), "5.5 V");
+    }
 }
