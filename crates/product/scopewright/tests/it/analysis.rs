@@ -102,8 +102,8 @@ fn a_rate_filters_on_a_bursts_peak_by_the_embedded_snapshots() {
     assert_eq!(rates.first().expect("one result").windows.get(), 2, "{rates:?}");
 }
 
-/// A table of the bursts of one project keeps its rows when a new project comes to the front: it reads its own
-/// project's store, never the one in front, where its run is not.
+/// A table of the bursts of one project keeps its rows while a new project is in front: it reads its own project's
+/// store, never the one in front, where its run is not.
 #[test]
 fn a_table_keeps_its_project_s_rows_when_another_project_comes_to_the_front() {
     let dir = tempfile::tempdir().expect("a scratch folder");
@@ -119,6 +119,11 @@ fn a_table_keeps_its_project_s_rows_when_another_project_comes_to_the_front() {
     h.get_by_label(sw_session_ui::NEW_PROJECT).click();
     until(&mut h, "a new project in front", |_| current(&session) != first);
     h.run_steps(4);
-    assert!(h.query_by_label_contains("could not be read").is_none(), "no error for the project in front");
-    assert!(h.query_by_label_contains("Table of").is_some(), "the table keeps its track");
+    assert!(h.query_by_label_contains("Table of").is_none(), "the new project has tiles of its own");
+    block_on(session.served().session().attach(&CallContext::local(), first)).expect("open");
+    until(&mut h, "the table with its track", |h| h.query_by_label_contains("Table of").is_some());
+    assert!(
+        h.query_by_label_contains("could not be read").is_none(),
+        "no error for the project that was in front"
+    );
 }

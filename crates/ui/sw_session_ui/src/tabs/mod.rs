@@ -210,14 +210,24 @@ impl ProjectTabs {
         tab.info.path.as_ref().map(|path| path.0.as_str())
     }
 
+    /// The newest tab of the main window that is none of `leaving`; `None` when there is none.
+    pub fn other_than(&self, leaving: &[SessionId]) -> Option<SessionId> {
+        let listed = self.listed.as_ref()?;
+        let stays = |id: &SessionId| !leaving.contains(id) && !self.elsewhere.contains(id);
+        listed.tabs.iter().rev().map(|tab| tab.info.id).find(stays)
+    }
+
+    /// The session of the project saved at `path`, once read; `None` when no tab has it.
+    pub fn session_at(&self, path: &str) -> Option<SessionId> {
+        let listed = self.listed.as_ref()?;
+        let saved_there = |tab: &&model::Tab| tab.info.path.as_ref().is_some_and(|saved| saved.0.as_str() == path);
+        listed.tabs.iter().find(saved_there).map(|tab| tab.info.id)
+    }
+
     /// Focuses another tab of the main window than `leaving`, the newest not shown elsewhere; `false` when there is
     /// none.
     pub fn pick_other(&mut self, leaving: SessionId) -> bool {
-        let other = self.listed.as_ref().and_then(|listed| {
-            let stays = |tab: &&model::Tab| tab.info.id != leaving && !self.elsewhere.contains(&tab.info.id);
-            listed.tabs.iter().rev().find(stays).map(|tab| tab.info.id)
-        });
-        match other {
+        match self.other_than(&[leaving]) {
             Some(id) => {
                 self.send(Command::Attach(id));
                 true

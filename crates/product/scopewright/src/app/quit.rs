@@ -78,7 +78,11 @@ impl App {
             if requested && !closes {
                 ctx.send_viewport_cmd(ViewportCommand::CancelClose);
             }
-            let Some(next) = next else { return };
+            let Some(next) = next else {
+                #[cfg(not(target_arch = "wasm32"))]
+                self.main.updates.iter().for_each(crate::updates::Updates::cancel_restart);
+                return;
+            };
             self.go_on(ctx, &mut quitting, next);
             if closes && !requested {
                 ctx.send_viewport_cmd(ViewportCommand::Close);

@@ -4,13 +4,21 @@
 use crate::changes::Changes;
 use crate::{Api, Closing, Failed, Started, following, widget_kind};
 use egui::Context;
-use sw_api::sw_api_types::WidgetRefOwned;
+use sw_api::sw_api_types::{RunId, WidgetRefOwned, WidgetSourceOwned};
 use sw_api::sw_layouts_api::LayoutError;
 use sw_api::sw_session_api::ChangeKind;
 use ve_basics::calls::im_promise::{Promise, Spec};
 use ve_basics::calls::{Feed, Full};
 use ve_widget::Widget;
 use wire_weaver::call::CallError;
+
+/// A widget the layout gained.
+pub struct Opened {
+    /// The widget, built from its kind, not yet initialized.
+    pub widget: Box<dyn Widget>,
+    /// The run of the track it is bound to, whose project it shows; `None` for one bound to a device or nothing.
+    pub run: Option<RunId>,
+}
 
 /// Follows the widgets of the current layout and builds each new one from its kind.
 // TODO(PLAT-9): close a layout's widget when its tab closes, and place the tabs as the layout arranges them.
@@ -59,9 +67,9 @@ impl Opener {
         })
     }
 
-    /// The widgets added to the layout since the last frame, each built from its kind, not yet initialized; for one
-    /// that could not be built, or a read that failed, why. Never blocks.
-    pub fn poll(&mut self, ctx: &Context) -> Vec<Result<Box<dyn Widget>, String>> {
+    /// The widgets added to the layout since the last frame, each built from its kind; for one that could not be
+    /// built, or a read that failed, why. Never blocks.
+    pub fn poll(&mut self, ctx: &Context) -> Vec<Result<Opened, String>> {
         let api = &self.api;
         let failed = self.closing.poll().into_iter().filter_map(Result::err);
         let mut opened: Vec<_> = failed.map(|e| Err(format!("The layout still holds a widget removed: {e}"))).collect();
@@ -94,10 +102,15 @@ fn widgets(api: &Api) -> Promise<Vec<WidgetRefOwned>, Failed> {
 }
 
 /// `widget` built from its kind.
-fn build(widget: &WidgetRefOwned) -> Result<Box<dyn Widget>, String> {
+fn build(widget: &WidgetRefOwned) -> Result<Opened, String> {
     let kind = widget.kind.as_str();
     let known = widget_kind(kind).ok_or_else(|| format!("The layout opens a widget this app has not: {kind}"))?;
-    Ok((known.spawn)(widget.source.as_ref()))
+    let run = widget.source.as_ref().and_then(|source| match source {
+        WidgetSourceOwned::Track(track) => Some(track.run),
+        WidgetSourceOwned::Pair(pair) => Some(pair.x.run),
+        WidgetSourceOwned::Device(_) | WidgetSourceOwned::Unknown(_) => None,
+    });
+    Ok(Opened { widget: (known.spawn)(widget.source.as_ref()), run })
 }
 
 #[cfg(test)]
@@ -105,7 +118,7 @@ mod tests {
     use super::*;
     use std::sync::Arc;
     use sw_actors::{Actors, Settings};
-    use sw_api::sw_api_types::{RoleOwned, SourceRefOwned, WIDGET_KIND_MAX, WidgetSourceOwned};
+    use sw_api::sw_api_types::{RoleOwned, SourceRefOwned, WIDGET_KIND_MAX};
     use sw_commands::{Clock as _, Commands, SystemClock, Threads};
     use ve_basics::calls::im_promise::{Manual, Runtime, Settings as PromiseSettings, Wake};
     use ww_api::prelude::MaxLen;
@@ -118,7 +131,7 @@ mod tests {
             shown.textures_delta.clear();
             manual.settle();
         }
-        opened.into_iter().map(|widget| widget.map(|w| w.base_title())).collect()
+        opened.into_iter().map(|opened| opened.map(|o| o.widget.base_title())).collect()
     }
 
     /// Opens a widget of `kind` on the source `pw0` in the layout of `api`.

@@ -194,6 +194,19 @@ pub fn app_laid(layout: fn() -> ve_app::Layout) -> Harness<'static, Settled> {
     h
 }
 
+/// [app_on] with its layout saved: restored from `storage` where given.
+pub fn app_resumed(session: TestSession, storage: Option<&'static MemStorage>) -> Harness<'static, Settled> {
+    let mut h = Harness::builder().with_size(vec2(1100.0, 700.0)).build_eframe(move |cc| {
+        if let Some(storage) = storage {
+            cc.storage = Some(storage);
+        }
+        let options = || fixed().persist(true);
+        Settled::new(&session, |session, calls| App::with_session(cc, None, options, (session, calls), layered(&[])))
+    });
+    h.run_steps(4);
+    h
+}
+
 /// [app_on] with the settings `layered`, such as ones from a scratch file.
 pub fn app_started(session: TestSession, layered: Layered) -> Harness<'static, Settled> {
     let mut h = Harness::builder()

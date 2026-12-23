@@ -137,22 +137,6 @@ pub(crate) fn tables_held(h: &Harness<'static, Settled>) -> usize {
     h.state().shell().widgets().filter(|widget| widget.base_title() == TABLE).count()
 }
 
-/// Lays all tiles of the main window side by side in one tab, as a person drags them.
-fn in_one_tab(h: &mut Harness<'static, Settled>) {
-    let mut all = h.state().shell().arrangement().expect("readable");
-    let tree = all["desks"].as_object_mut().and_then(|desks| desks.values_mut().next()).expect("a page");
-    let root = tree["tree"]["root"].to_string();
-    let tiles = &mut tree["tree"]["tiles"];
-    let tab = tiles["next_tile_id"].as_u64().expect("an id");
-    tiles["next_tile_id"] = (tab + 1).into();
-    let tabs = &mut tiles["tiles"][root.as_str()]["Container"]["Tabs"];
-    let children = tabs["children"].take();
-    *tabs = serde_json::json!({ "children": [tab], "active": tab });
-    let row = serde_json::json!({ "children": children, "dir": "Horizontal", "shares": { "shares": {} } });
-    tiles["tiles"][tab.to_string()] = serde_json::json!({ "Container": { "Linear": row } });
-    h.state_mut().shell_mut().arrange(all).expect("arranged");
-}
-
 /// How many timelines the main window holds.
 pub(crate) fn timelines(h: &Harness<'static, Settled>) -> usize {
     h.state().shell().widgets().filter(|widget| sw_timeline_ui::is_timeline(*widget)).count()
@@ -179,7 +163,7 @@ fn a_project_opened_beside_another_adds_its_tiles_and_leaves_the_others() {
 }
 
 #[test]
-fn a_tab_of_two_projects_is_kept_with_the_saved_one_s_tiles() {
+fn a_tile_of_another_project_stays_out_of_the_saved_one_s_layout() {
     let root = tempfile::tempdir().expect("a scratch folder");
     let file = root.path().join("tables.wwt");
     saved_with_a_table(root.path(), &file);
@@ -187,10 +171,17 @@ fn a_tab_of_two_projects_is_kept_with_the_saved_one_s_tiles() {
     let scratch = tempfile::tempdir().expect("a folder for the other project's clip");
     open_table(&session, bursts(&session, scratch.path()));
     until(&mut h, "the other project's table", |h| tables(h).len() == 1);
-    block_on(session.served().session().open(&CallContext::local(), at(&file))).expect("opened");
+    let other = current(&session);
+    let opened = block_on(session.served().session().open(&CallContext::local(), at(&file))).expect("opened");
     until(&mut h, "a table of each", |h| tables(h).len() == 2);
-    in_one_tab(&mut h);
-    until(&mut h, "a table of each in the tab", |h| tables(h).len() == 2);
+    let shell = h.state_mut().shell_mut();
+    let foreign = shell
+        .arrangement_of(&other.to_string(), |widget, _| widget.base_title() == TABLE)
+        .expect("readable");
+    shell
+        .arrange_beside(&opened.to_string(), foreign)
+        .expect("the other project's table beside this one's");
+    until(&mut h, "both among its tiles", |h| tables(h).len() == 3);
     while_drawn(&mut h, session.served().session().project().save(&CallContext::local())).expect("saved");
     quit(h, session);
 
@@ -199,7 +190,7 @@ fn a_tab_of_two_projects_is_kept_with_the_saved_one_s_tiles() {
     let opened = block_on(again.served().session().open(&CallContext::local(), at(&file))).expect("opened");
     until(&mut h, "its own table alone", |h| tables(h) == [opened.to_string()]);
     assert_eq!(tables_held(&h), 1, "the other project's stays out");
-    assert_eq!(timelines(&h), 1, "its tab replaces the bare timeline the app started on");
+    assert_eq!(timelines(&h), 1, "its tiles replace the bare timeline the app started on");
 }
 
 #[test]
@@ -215,7 +206,7 @@ fn a_project_without_tiles_of_its_own_opens_on_the_timeline_there() {
     block_on(session.served().session().open(&CallContext::local(), at(&root.path().join("empty.wwt")))).expect("opened");
     until(&mut h, "the project in front", |h| focused(h, "empty"));
     h.run_steps(4);
-    assert_eq!(timelines(&h), 1, "a second timeline would show the same");
+    assert_eq!(timelines(&h), 2, "one for each project");
 }
 
 /// The app over a session on files under `root` that shows the saved project `other`, so another opens beside it.
@@ -243,8 +234,7 @@ fn saved_in_its_window(root: &Path, file: &Path) {
     let ctx = h.ctx.clone();
     h.state_mut().move_out(&ctx, project, None);
     until(&mut h, "the main window on the other project", |h| focused(h, "other"));
-    // The project's table stays in the main window until closed there.
-    h.state_mut().shell_mut().retain(|widget, _| widget.base_title() != TABLE);
+    until(&mut h, "its table with it", |h| tables_held(h) == 0);
     // The window keeps its project in a layout once it read the project's path: its lanes show then.
     until(&mut h, "the project's lanes in its window", |h| {
         h.query_all_by_label_contains(LANE).next().is_some()

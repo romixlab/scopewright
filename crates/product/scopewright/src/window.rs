@@ -9,7 +9,7 @@ use eframe::egui;
 use std::cell::Cell;
 use std::sync::Arc;
 use sw_actors_ui::AgentsPanel;
-use sw_api::sw_api_types::SessionId;
+use sw_api::sw_api_types::{RunId, SessionId};
 use sw_commands::Commands;
 use sw_session_ui::{Dialogs, Files, Keeper, Notice, ProjectTabs, Projects, Recoverer, SourcesPanel};
 use ve_app::prelude::Widget;
@@ -20,7 +20,7 @@ use ve_theme::panel::Shown;
 
 use crate::edit::{self, AgentsWindow, Waits};
 use crate::inputs::Inputs;
-use crate::own_tabs;
+use crate::own_tabs::{self, Desks};
 use crate::pages::{self, PAGES_GROUP, PAGES_TITLE, Page, SOURCES_TOOL};
 use crate::record;
 use crate::settings::{self, Layered};
@@ -77,6 +77,8 @@ pub(crate) enum Asked {
 /// The parts of one window: its shell and the panels over its caller.
 pub(crate) struct Window {
     pub(crate) shell: Shell,
+    /// The desks of the shell, one per project.
+    desks: Desks,
     /// Where the session's data lies, Save, Save as and the close ask.
     pub(crate) keeper: Keeper,
     /// The dialogs and drops that open a file (FILE-3).
@@ -122,6 +124,7 @@ impl Window {
         };
         Self {
             shell,
+            desks: Desks::default(),
             keeper: Keeper::new(caller.clone()),
             projects: Projects::new(caller.clone(), dialogs.picker.clone()),
             files: Files::new(caller.clone(), dialogs),
@@ -194,18 +197,59 @@ impl Window {
         self.shell.chrome_mut().pick_place(page.key());
     }
 
-    /// The tabs of session `id`'s project, for the project to keep; `None` when the window shows nothing of it.
+    /// The tabs of session `id`'s project, for the project to keep; `None` when the window has no desk of it.
     pub(crate) fn tabs_of(&self, id: SessionId) -> Option<serde_json::Value> {
-        own_tabs::of(&self.shell, &id.to_string(), self.tabs.current() == Some(id))
+        own_tabs::of(&self.shell, id)
     }
 
-    /// Adds `tabs`, the tabs session `id`'s project kept, beside the tabs open.
+    /// Lays out the desk of session `id` as `kept`, the parts its project kept.
     ///
     /// # Errors
     ///
-    /// As [`own_tabs::add`].
-    pub(crate) fn add_tabs(&mut self, id: SessionId, tabs: Vec<serde_json::Value>) -> Result<(), ve_app::ArrangementError> {
-        own_tabs::add(&mut self.shell, &id.to_string(), tabs)
+    /// As [`Desks::lay_out`].
+    pub(crate) fn lay_out(&mut self, id: SessionId, kept: Vec<serde_json::Value>) -> Result<(), ve_app::ArrangementError> {
+        self.desks.lay_out(&mut self.shell, id, kept)
+    }
+
+    /// Takes the desk of session `id` out of the window, for the window the project moves to.
+    pub(crate) fn take_desk(&mut self, id: SessionId) -> Option<serde_json::Value> {
+        self.desks.take(&mut self.shell, id)
+    }
+
+    /// The desk in front with every tile, for a saved layout; `None` for one that cannot be read.
+    pub(crate) fn desk_shown(&self) -> Option<serde_json::Value> {
+        self.shell.arrangement_of(self.shell.owner(), |_, _| true).ok()
+    }
+
+    /// Goes on with the desk in front at the end of the last run, `was`, for the session shown first.
+    pub(crate) fn resume_desk(&mut self, was: Option<&str>) {
+        let resumed = self.desks.resume(&mut self.shell, was, self.commands.focused());
+        self.say_fresh(resumed);
+    }
+
+    /// Brings the desk of the session the window shows to the front, and closes those of closed projects.
+    pub(crate) fn show_desk(&mut self) {
+        let commands = &self.commands;
+        let shown = self.desks.show(&mut self.shell, commands.focused(), |id| commands.captures_of(id).is_some());
+        self.say_fresh(shown);
+    }
+
+    /// Warns when `laid_out` failed, which leaves a fresh desk.
+    fn say_fresh(&self, laid_out: Result<(), ve_app::ArrangementError>) {
+        if let Err(error) = laid_out {
+            self.warn(format!("The tiles open before are not restored: {error}"));
+        }
+    }
+
+    /// The session whose store holds `run`: the one shown when it does; `None` when no open one does.
+    pub(crate) fn session_with(&self, run: RunId) -> Option<SessionId> {
+        self.commands.holding(run, None).map(|held| held.session)
+    }
+
+    /// Opens `widget` on the desk of session `of`, of the one shown when `None`.
+    pub(crate) fn open_widget(&mut self, of: Option<SessionId>, widget: Box<dyn Widget>) {
+        let of = of.unwrap_or_else(|| self.commands.focused());
+        self.desks.open_on(&mut self.shell, of, widget);
     }
 
     /// Closes the tiles, on every page, whose project closed; those of no project stay.
@@ -216,12 +260,14 @@ impl Window {
     }
 
     /// Opens the widget the page shown always holds when none of its tiles, floating windows or OS windows has it:
-    /// after a close, or in a layout saved without it.
+    /// after a close, or in a layout saved without it. A page the project never showed gets it with its fresh layout.
     fn keep_anchor(&mut self, ctx: &egui::Context) {
         let Some(Anchor { is, new }) = Page::of(self.shell.page()).and_then(anchor) else {
             return;
         };
-        if !self.shell.page_widgets(self.shell.page()).any(is) {
+        let page = self.shell.page();
+        let never_shown = self.shell.page_widgets(page).next().is_none() && !self.shell.is_page_empty(page);
+        if !never_shown && !self.shell.page_widgets(page).any(is) {
             self.shell.open_widget(new());
             ctx.request_repaint();
         }
@@ -240,6 +286,7 @@ impl Window {
     /// Draws the window in `ui` and follows what the person did there. `waits` are the calls waiting for the person;
     /// `layered` the settings its Settings window changes.
     pub(crate) fn frame(&mut self, ui: &mut egui::Ui, layered: &mut Layered, waits: Waits) -> (ShellOutput, Vec<Asked>) {
+        self.show_desk();
         let shown = self.page();
         for page in Page::ALL {
             self.shell.actions_mut().set_checked(page.action_id(), page == shown);

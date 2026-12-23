@@ -103,9 +103,14 @@ impl ProjectWindow {
         self.rect
     }
 
-    /// The window's shell, which holds its tiles.
-    pub(crate) fn shell(&self) -> &Shell {
-        &self.window.shell
+    /// The window's panels and its shell, which holds the project's tiles.
+    pub(crate) fn window(&self) -> &Window {
+        &self.window
+    }
+
+    /// The window, to lay out the project's tiles.
+    pub(crate) fn window_mut(&mut self) -> &mut Window {
+        &mut self.window
     }
 
     /// The window's shell, to arrange its tiles.

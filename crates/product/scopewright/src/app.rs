@@ -21,7 +21,7 @@ use ve_theme::panel::Shown;
 use ve_theme::topbar::Logo;
 
 use crate::DISPLAY_NAME;
-use crate::arrange::{self, Arrangements, Kept};
+use crate::arrange::Arrangements;
 use crate::pages::{self, Page, SOURCES_TOOL};
 use crate::project_window::{First, Placed, ProjectWindow};
 use crate::session::Session;
@@ -47,6 +47,8 @@ pub struct Settings {
     pub audio_folder: Option<std::path::PathBuf>,
     /// The kept release that ran last, for "Updated to VERSION" after a restart into another (PLAT-48).
     pub last_release: Option<String>,
+    /// The key of the main window's desk in front at the last save, which the next start goes on with (PLAT-8).
+    pub desk: Option<String>,
 }
 
 /// The shell's options for Scopewright: the pages' actions, both side panels from the app, a fresh layout's left one on
@@ -225,6 +227,7 @@ impl App {
         let mut main = Window::new(shell, (&commands, &calls), tabs, dialogs.clone(), &layered)
             .recovering(commands.caller().promises(calls.clone()))
             .telling_takes(commands.caller().promises(calls.clone()));
+        main.resume_desk(settings.desk.as_deref());
         // The app starts on an empty session: the demo loop plays on the Timeline page, whichever page was left.
         if layered.settings().start.demo_loop {
             main.show_page(Page::Timeline);
@@ -311,9 +314,10 @@ impl App {
         }
         let notices = self.main.poll(ctx);
         self.main.tell(notices);
+        self.main.show_desk();
         for opened in self.opener.poll(ctx) {
             match opened {
-                Ok(widget) => self.main.shell.open_widget(widget),
+                Ok(opened) => self.open_gained(opened),
                 Err(error) => self.warn(error),
             }
         }
@@ -418,6 +422,7 @@ impl App {
             return self.warn(format!("The project stays: {}", sw_session_ui::KEEPS_ONE));
         }
         self.open_window(ctx, connection, First::Session(id), at);
+        self.desk_out(id);
     }
 
     /// A project window over `connection` showing `first`, at `at`.
@@ -428,39 +433,12 @@ impl App {
         self.main.tabs.set_elsewhere(self.windowed());
     }
 
-    /// Arranges the main window's tiles as a layout's `arrangement` keeps them, and opens each project it keeps in a
-    /// window of its own that no window shows.
-    fn restore(&mut self, ctx: &egui::Context, arrangement: &serde_json::Value) {
-        if let Some(shell) = arrange::shell_of(arrangement)
-            && let Err(error) = self.main.shell.arrange(shell)
-        {
-            self.warn(format!("The layout's tiles could not be restored: {error}"));
-        }
-        for Kept { project, rect } in arrange::kept(arrangement) {
-            if self.windows.iter().any(|window| window.path() == Some(project.as_str())) {
-                continue;
-            }
-            match self.session.commands().window() {
-                Ok(connection) => self.open_window(ctx, connection, First::Project(project), rect),
-                Err(error) => return self.warn(format!("The layout's window for {project} stays closed: {error}")),
-            }
-        }
-    }
-
     /// Moves session `id`, shown in an OS window of its own, back to a tab of the main window, which focuses it.
     pub fn move_back(&mut self, id: SessionId) {
         if let Some(index) = self.windows.iter().position(|window| window.session() == Some(id)) {
             let window = self.windows.remove(index);
-            self.back(&window);
+            self.back(window);
         }
-    }
-
-    /// Moves the project of `window`, taken out of the windows, back to a tab of the main window, which focuses it.
-    fn back(&mut self, window: &ProjectWindow) {
-        if let Some(id) = window.session() {
-            self.main.tabs.focus(id);
-        }
-        self.main.tabs.set_elsewhere(self.windowed());
     }
 
     /// Does what a window asked of the app.
@@ -499,7 +477,7 @@ impl App {
             }
             if asked.contains(&Asked::Back) {
                 let window = self.windows.remove(index);
-                self.back(&window);
+                self.back(window);
                 continue;
             }
             self.follow_asked(ctx, asked);
@@ -578,6 +556,7 @@ impl eframe::App for App {
         eframe::App::save(&mut self.main.shell, storage);
         self.settings.projects_folder = self.dialogs.folders.of(PickKind::Project);
         self.settings.audio_folder = self.dialogs.folders.of(PickKind::Audio);
+        self.settings.desk = Some(self.main.shell.owner().to_owned());
         eframe::set_value(storage, eframe::APP_KEY, &self.settings);
     }
 
