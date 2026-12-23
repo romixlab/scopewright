@@ -33,6 +33,7 @@ fn it_shows_the_pins_of_the_bank() {
     assert!(shows(&h, "signal level: 3.300 V"));
     assert!(shows(&h, "H0 level –"), "a pin that is off has no level");
     until(&mut h, "the level of a pin the UART holds", |h| shows(h, "H1 level 1"));
+    until(&mut h, "the rest of the picture", |h| shows(h, "H2 level 0") && shows(h, "H3 speed: Slow"));
     h.snapshot_options("gpio", &snapshot_options());
 }
 
