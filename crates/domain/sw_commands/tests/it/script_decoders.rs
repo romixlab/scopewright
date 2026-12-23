@@ -1,0 +1,373 @@
+//! A script attached as a decoder over the command API (DEC-6), in a language of the test's own: a text is `tag WORD`,
+//! which gives each item back behind that word, or `loop`, which never ends its first item; any other does not compile.
+
+use crate::record::{TURNS_MAX, gaps, of_pw0, record, recorded, sources as refs};
+use crate::sources::sources;
+use crate::{Bench, TokioTasks};
+use std::borrow::Cow;
+use std::sync::Arc;
+use std::time::Duration;
+use sw_api::Scopewright as _;
+use sw_commands::Tasks;
+use sw_decode_api::{
+    About, BadParams, Decoder, DecoderKind, Input, ItemType, MakeDecoder, NotAnItem, Output, Params, Port, no_params,
+};
+use sw_library_api::{Library as _, LibraryError};
+use sw_script::{Checked, Fault, FaultKind, Go, Host, Language, Limits, MadeTrack, Samples, Table, Value};
+use sw_script_api::{NewScriptOwned, ScriptId, ScriptRevision, ScriptUse, Scripts as _, TextChangeOwned, TextPlace};
+use sw_session_api::{
+    Attached, AttachmentId, DecoderParamsOwned, JobInfoOwned, JobStateOwned, Jobs as _, Session as _, SessionError, SourceKind,
+    Sources as _,
+};
+use tokio::sync::Notify;
+use wire_weaver::call::{BoxFuture, CallError};
+use ww_api::prelude::MaxLen;
+use ww_si::units::Item;
+use ww_si::Count;
+
+const CONSOLE: &str = "console[0].received";
+const RECEIVED: ItemType = ItemType::linked("sw_fake_device", "Received");
+const TEXT: ItemType = ItemType::linked("sw_items", "Text");
+
+type GoOn = Arc<dyn Fn() -> Go + Send + Sync>;
+
+/// The test's language of decoders.
+#[derive(Default)]
+struct Tags {
+    /// Told when a `loop` got its first item.
+    loops: Arc<Notify>,
+}
+
+/// What a text says.
+#[derive(Clone)]
+enum Says {
+    Tag(String),
+    Loop,
+}
+
+/// Makes the decoders of a text.
+struct Maker {
+    says: Says,
+    go: GoOn,
+    loops: Arc<Notify>,
+}
+
+/// A decoder at work.
+struct Tagger {
+    says: Says,
+    go: GoOn,
+    loops: Arc<Notify>,
+    why: Option<String>,
+}
+
+impl MakeDecoder for Maker {
+    fn params(&self) -> Params {
+        no_params()
+    }
+
+    fn make(&self, _params: &[u8]) -> Result<Box<dyn Decoder>, BadParams> {
+        Ok(Box::new(Tagger {
+            says: self.says.clone(),
+            go: Arc::clone(&self.go),
+            loops: Arc::clone(&self.loops),
+            why: None,
+        }))
+    }
+}
+
+impl Decoder for Tagger {
+    fn feed(&mut self, input: Input<'_>, out: &mut dyn Output) -> Result<(), NotAnItem> {
+        match &self.says {
+            Says::Tag(word) => out.put("items", input.span, &[word.as_bytes(), input.item].concat()),
+            Says::Loop => {
+                self.loops.notify_one();
+                while (self.go)() == Go::On {
+                    std::thread::yield_now();
+                }
+                self.why = Some("stopped".to_owned());
+            }
+        }
+        Ok(())
+    }
+
+    fn gap(&mut self, _port: &str, _lost: Option<Count<Item, u64>>, _out: &mut dyn Output) {}
+
+    fn finish(&mut self, _out: &mut dyn Output) {}
+
+    fn stopped(&mut self) -> Option<String> {
+        self.why.take()
+    }
+}
+
+impl Language for Tags {
+    fn check(&self, _text: &str, _used_as: ScriptUse, _table: &Table) -> Checked {
+        Checked::default()
+    }
+
+    fn run(&self, _text: &str, _host: &Arc<dyn Host>, _limits: &Limits) -> Result<(), Fault> {
+        Ok(())
+    }
+
+    fn analyse(
+        &self,
+        _text: &str,
+        _input: &Arc<dyn Samples>,
+        _settings: &Value,
+        _limits: &Limits,
+        _go: GoOn,
+    ) -> Result<Vec<MadeTrack>, Fault> {
+        Ok(Vec::new())
+    }
+
+    fn decoder(&self, name: &str, text: &str, _limits: &Limits, go: GoOn) -> Result<DecoderKind, Fault> {
+        let says = match text.split_once(' ') {
+            Some(("tag", word)) => Says::Tag(word.to_owned()),
+            _ if text == "loop" => Says::Loop,
+            _ => {
+                let at = Some(TextPlace { line: 3, column: 1 });
+                return Err(Fault { kind: FaultKind::Script, at, message: "not a word it knows".to_owned() });
+            }
+        };
+        let port = |name: &'static str, item: ItemType| Cow::Owned(vec![Port { name: Cow::Borrowed(name), item }]);
+        let about = About {
+            id: Cow::Borrowed("tags"),
+            name: Cow::Owned(name.to_owned()),
+            description: Cow::Borrowed("A text of the test."),
+            inputs: port("in", RECEIVED),
+            outputs: port("items", TEXT),
+        };
+        Ok(DecoderKind::made(about, Arc::new(Maker { says, go, loops: Arc::clone(&self.loops) })))
+    }
+}
+
+/// [TokioTasks], but for the decoders' work, which gets threads of its own.
+struct DecodersApart;
+
+impl Tasks for DecodersApart {
+    fn spawn(&self, name: &str, work: BoxFuture<'static, ()>) -> std::io::Result<()> {
+        TokioTasks.spawn(name, work)
+    }
+
+    fn blocking(&self, name: &str, work: Box<dyn FnOnce() + Send>) -> std::io::Result<()> {
+        if name == "sw-decoder" {
+            std::thread::Builder::new().name(name.to_owned()).spawn(work).map(|_detached| ())
+        } else {
+            TokioTasks.blocking(name, work)
+        }
+    }
+}
+
+/// A bench whose scripts are texts of [Tags].
+fn speaking() -> Bench {
+    let bench = Bench::new();
+    bench.commands.use_scripts(Arc::new(Tags::default()), sw_settings::ScriptsSettings::default());
+    bench
+}
+
+/// Adds the decoder script `name` with `text`.
+async fn script(bench: &Bench, name: &str, text: &str) -> ScriptId {
+    let new = NewScriptOwned {
+        name: MaxLen::new(name.to_owned()).expect("a short name"),
+        used_as: ScriptUse::Decoder,
+        text: MaxLen::new(text.to_owned()).expect("a short text"),
+    };
+    bench.served.scripts().create(&Bench::person(), new).await.expect("it is added")
+}
+
+/// Gives `script` the text `text` in place of the one at `base`.
+async fn rewrite(bench: &Bench, script: ScriptId, base: ScriptRevision, text: &str) -> ScriptRevision {
+    let change = TextChangeOwned::Whole(MaxLen::new(text.to_owned()).expect("a short text"));
+    bench.served.scripts().edit(&Bench::person(), script, base, change).await.expect("it is changed")
+}
+
+/// The revision `script` has.
+async fn revision(bench: &Bench, script: ScriptId) -> ScriptRevision {
+    bench.served.scripts().get(&Bench::person(), script).await.expect("it is there").info.revision
+}
+
+/// Attaches `script` to the console of `pw0`.
+async fn attach(bench: &Bench, script: ScriptId) -> Result<Attached, CallError<SessionError>> {
+    let id = MaxLen::new(format!("script:{}", script.0)).expect("a short id");
+    let inputs = MaxLen::new(refs("pw0", &[CONSOLE]).into_inner()).expect("one input");
+    let params = DecoderParamsOwned {
+        type_hash: no_params().hash,
+        bytes: MaxLen::new(Vec::new()).expect("none"),
+    };
+    bench.served.session().sources().attach_decoder(&Bench::person(), id, inputs, params).await
+}
+
+async fn detach(bench: &Bench, id: AttachmentId) {
+    bench.served.session().sources().detach_decoder(&Bench::person(), id).await.expect("it detaches");
+}
+
+/// The first word of each item that decoders called `name` made, in every run.
+fn tags(bench: &Bench, name: &str) -> Vec<String> {
+    let captures = bench.commands.captures();
+    let store = captures.store();
+    let snapshot = store.snapshot().expect("the store is readable");
+    let is_made = |run: &sw_capture::RunId| {
+        let described = store.described(*run).expect("the run reads");
+        described.tracks.values().any(|def| def.label == name)
+    };
+    let runs = snapshot.runs.iter().filter(|(run, _)| is_made(run));
+    runs.flat_map(|(_, run)| run.tracks.values())
+        .flat_map(|track| track.items(None, store.cache()).expect("the track reads").items)
+        .map(|item| item.payload.iter().take_while(|byte| byte.is_ascii_uppercase()).map(|byte| char::from(*byte)).collect())
+        .collect()
+}
+
+/// Lets the session go on until `is_so`.
+async fn until(bench: &Bench, what: &str, is_so: impl Fn(&Bench) -> bool) {
+    for _ in 0..TURNS_MAX {
+        if is_so(bench) {
+            return;
+        }
+        // the decoder looks for more every quarter of a second
+        tokio::time::advance(Duration::from_millis(100)).await;
+        tokio::task::yield_now().await;
+    }
+    panic!("it never came to {what}");
+}
+
+/// The jobs, once one is as `wanted` says.
+async fn job(bench: &Bench, wanted: impl Fn(&JobInfoOwned) -> bool) -> JobInfoOwned {
+    for _ in 0..TURNS_MAX {
+        let jobs = bench.served.session().jobs().list(&Bench::person()).await.expect("the jobs are listed").into_inner();
+        if let Some(job) = jobs.into_iter().find(&wanted) {
+            return job;
+        }
+        tokio::time::advance(Duration::from_millis(100)).await;
+        tokio::task::yield_now().await;
+    }
+    panic!("no job came to that");
+}
+
+/// The error of `job`, when it failed.
+fn error(job: &JobInfoOwned) -> &str {
+    match &job.state {
+        JobStateOwned::Failed { error } => error.as_str(),
+        _ => "",
+    }
+}
+
+async fn has_decoded_source(bench: &Bench) -> bool {
+    sources(bench).await.iter().any(|info| info.kind == SourceKind::Decoded)
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_library_lists_the_scripts_beside_the_linked_decoders() {
+    let bench = speaking();
+    let script = script(&bench, "Sentences", "tag A").await;
+    let library = bench.served.library();
+    let listed = library.decoders(&Bench::person()).await.expect("they are listed").into_inner();
+    let id = format!("script:{}", script.0);
+    let info = listed.iter().find(|info| info.id.as_str() == id).expect("the script is listed");
+    assert_eq!(info.name.as_str(), "Sentences");
+    assert!(listed.iter().any(|info| info.id.as_str() == "copier"), "the linked ones stay: {listed:?}");
+
+    let detail = library.decoder(&Bench::person(), info.id.clone()).await.expect("it compiles");
+    assert_eq!((detail.info.id.as_str(), detail.inputs.len(), detail.outputs.len()), (id.as_str(), 1, 1));
+    let unknown = MaxLen::new("script:999".to_owned()).expect("short");
+    let unknown = library.decoder(&Bench::person(), unknown).await;
+    assert!(matches!(unknown, Err(CallError::Api(LibraryError::UnknownDecoder))), "{unknown:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_script_that_does_not_compile_is_not_attached_and_says_its_line() {
+    let bench = speaking();
+    let script = script(&bench, "Wrong", "nonsense").await;
+    let refused = attach(&bench, script).await.expect_err("it has an error");
+    assert!(format!("{refused:?}").contains("line 3"), "{refused:?}");
+    let gone = attach(&bench, ScriptId(999)).await;
+    assert!(matches!(gone, Err(CallError::Api(SessionError::UnknownDecoder))), "{gone:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_new_text_decodes_again_from_the_start() {
+    let bench = speaking();
+    let tape = record(&bench, of_pw0(&[CONSOLE])).await.expect("a tape");
+    bench.device.consoles()[0].receive("boot");
+    recorded(&bench, tape, 1).await;
+    let script = script(&bench, "Tags", "tag OLD").await;
+    attach(&bench, script).await.expect("it attaches");
+    until(&bench, "an item of the first text", |bench| tags(bench, "Tags") == ["OLD"]).await;
+
+    rewrite(&bench, script, revision(&bench, script).await, "tag NEW").await;
+    until(&bench, "the item of the new text alone", |bench| tags(bench, "Tags") == ["NEW"]).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_text_that_no_longer_compiles_leaves_the_old_items() {
+    let bench = speaking();
+    let tape = record(&bench, of_pw0(&[CONSOLE])).await.expect("a tape");
+    bench.device.consoles()[0].receive("boot");
+    recorded(&bench, tape, 1).await;
+    let script = script(&bench, "Tags", "tag OLD").await;
+    attach(&bench, script).await.expect("it attaches");
+    until(&bench, "an item of the first text", |bench| tags(bench, "Tags") == ["OLD"]).await;
+
+    let broken = rewrite(&bench, script, revision(&bench, script).await, "nonsense").await;
+    let failed = job(&bench, |job| error(job).contains("line 3")).await;
+    assert!(error(&failed).contains("of the text before"), "{failed:?}");
+    assert_eq!(tags(&bench, "Tags"), ["OLD"], "what it made stays");
+
+    rewrite(&bench, script, broken, "tag NEW").await;
+    until(&bench, "the item of the text put right", |bench| tags(bench, "Tags") == ["NEW"]).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_script_removed_is_detached() {
+    let bench = speaking();
+    let tape = record(&bench, of_pw0(&[CONSOLE])).await.expect("a tape");
+    bench.device.consoles()[0].receive("boot");
+    recorded(&bench, tape, 1).await;
+    let script = script(&bench, "Tags", "tag OLD").await;
+    attach(&bench, script).await.expect("it attaches");
+    until(&bench, "an item", |bench| !tags(bench, "Tags").is_empty()).await;
+
+    bench.served.scripts().remove(&Bench::person(), script).await.expect("it is removed");
+    until(&bench, "no item of it", |bench| tags(bench, "Tags").is_empty()).await;
+    assert!(!has_decoded_source(&bench).await, "its output is no source any more");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_decoder_that_never_ends_costs_the_recording_nothing() {
+    let bench = Bench::on_files_on(Arc::new(DecodersApart));
+    let language = Tags::default();
+    let loops = Arc::clone(&language.loops);
+    bench.commands.use_scripts(Arc::new(language), sw_settings::ScriptsSettings::default());
+    let tape = record(&bench, of_pw0(&[CONSOLE])).await.expect("a tape");
+    let script = script(&bench, "Endless", "loop").await;
+    let attached = attach(&bench, script).await.expect("it attaches");
+    bench.device.consoles()[0].receive("first");
+    loops.notified().await;
+
+    for index in 0..20 {
+        bench.device.consoles()[0].receive(&format!("line {index}"));
+    }
+    let tracks = recorded(&bench, tape, 21).await;
+    assert_eq!(tracks.iter().map(Vec::len).sum::<usize>(), 21, "each line is on the tape");
+    assert!(gaps(&bench, tape).iter().all(Vec::is_empty), "nothing was lost while the decoder ran");
+
+    // the decoder is in its first item still: this ends it there
+    detach(&bench, attached.attachment).await;
+    assert!(!has_decoded_source(&bench).await, "it is gone");
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_rate_tells_what_was_decoded_in_the_last_second() {
+    let bench = speaking();
+    let tape = record(&bench, of_pw0(&[CONSOLE])).await.expect("a tape");
+    let script = script(&bench, "Tags", "tag A").await;
+    let attached = attach(&bench, script).await.expect("it attaches");
+    bench.device.consoles()[0].receive("boot");
+    recorded(&bench, tape, 1).await;
+    until(&bench, "an item", |bench| !tags(bench, "Tags").is_empty()).await;
+
+    let sources = bench.served.session().sources();
+    let rate = sources.decoder_rate(&Bench::person(), attached.attachment).await.expect("it is attached");
+    assert!(rate.decoded.get() > 0, "{rate:?}");
+    assert!(rate.behind.get() < 2_000_000_000, "it keeps up: {rate:?}");
+    let unknown = sources.decoder_rate(&Bench::person(), AttachmentId(999)).await;
+    assert!(matches!(unknown, Err(CallError::Api(SessionError::UnknownJob))), "{unknown:?}");
+}

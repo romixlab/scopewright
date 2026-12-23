@@ -2,6 +2,7 @@
 
 mod attached;
 mod decoding;
+mod scripted;
 
 use self::attached::Asked;
 pub(crate) use self::attached::Decoders;
@@ -17,7 +18,7 @@ use sw_session_api::{
     Attached, AttachmentId, ChangeKind, DecodeRate, DecoderParamsOwned, SOURCES_MAX, SessionError, SourceInfoOwned, TakeLayoutOwned,
 };
 use wire_weaver::CallContext;
-use wire_weaver::call::{CallError, Error};
+use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
 use ww_si::Count;
 
@@ -114,12 +115,11 @@ impl sw_session_api::sources::Sources for SourcesLevel<'_> {
             params,
             live: live.collect(),
         };
-        attached::attach(&self.area.process.decoders, &self.area.session(cx), (actor, asked)).await
+        attached::attach(self.area.process, &self.area.session(cx), (actor, asked)).await
     }
 
-    async fn decoder_rate(&self, _cx: &CallContext, _attachment: AttachmentId) -> Reply<DecodeRate> {
-        // TODO(DEC-6): the counts of the attachment's task
-        Err(Error::unimplemented("session.sources.decoder_rate").into())
+    async fn decoder_rate(&self, cx: &CallContext, attachment: AttachmentId) -> Reply<DecodeRate> {
+        attached::rate(&self.area.process.decoders, &self.area.session(cx), attachment).await
     }
 
     async fn detach_decoder(&self, cx: &CallContext, attachment: AttachmentId) -> Reply<()> {

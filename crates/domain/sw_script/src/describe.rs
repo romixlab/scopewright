@@ -1,8 +1,9 @@
 //! The items of scripts, told as text (SCR-1): the timeline, the table and the search show them without the script.
 
 use std::sync::Arc;
-use sw_describe::{DECIMALS, Describe, Description, FieldValue as Told, Holds, ItemKind};
+use sw_describe::{DECIMALS, Describe, Description, FieldValue as Told, Holds, ItemKind, Tone};
 use sw_items::ITEMS_CRATE;
+use sw_items::i2c::bytes_text;
 use sw_items::script::{FieldValueOwned, SCRIPT_ITEM_PATH, ScriptItemOwned, Verdict};
 use ww_api::prelude::DeserializeShrinkWrapOwned as _;
 
@@ -12,6 +13,11 @@ pub const UNCHECKED: u8 = 0;
 pub const OK: u8 = 1;
 /// Class of an item that is not.
 pub const BAD: u8 = 2;
+
+/// The row that says what the script's check found.
+const CHECK: &str = "check";
+/// The row with the item's bytes, in hex.
+const BYTES: &str = "bytes";
 
 /// Tells a [ScriptItemOwned].
 #[derive(Clone, Copy, Debug, Default)]
@@ -41,6 +47,15 @@ impl Describe for ScriptItemDescriber {
         let title = item.title.to_string();
         let line = if class == BAD { format!("{title}, bad") } else { title.clone() };
         let mut told = Description::new(line, title, class);
+        let check = match class {
+            OK => Some(("good", Tone::Plain)),
+            BAD => Some(("bad", Tone::Error)),
+            _ => None,
+        };
+        if let Some((text, tone)) = check {
+            told.row(CHECK, text.to_owned()).outcome(tone);
+            told.text(CHECK, text.to_owned());
+        }
         for field in item.values.iter() {
             let name = field.name.to_string();
             let value = match &field.value {
@@ -52,6 +67,10 @@ impl Describe for ScriptItemDescriber {
                 FieldValueOwned::Unknown(_) => Told::Text("?".to_owned()),
             };
             told.measured(name, value, DECIMALS);
+        }
+        if !item.bytes.is_empty() {
+            told.row(BYTES, bytes_text(&item.bytes));
+            told.text(BYTES, bytes_text(&item.bytes));
         }
         Some(told)
     }
@@ -75,13 +94,27 @@ mod tests {
                 field("fields", FieldValueOwned::Integer { value: 15, unit: MaxLen::new(String::new()).expect("short") }),
             ])
             .expect("few"),
-            bytes: MaxLen::new(Vec::new()).expect("none"),
+            bytes: MaxLen::new(vec![0x24, 0x0A]).expect("few"),
         };
         let payload = item.to_ww_bytes_owned().expect("it encodes");
         let told = ScriptItemDescriber.describe(&payload, 0, 3).expect("an item");
         assert_eq!((told.line.as_str(), told.class), ("GPGGA, bad", BAD));
         let rows: Vec<_> = told.rows().iter().map(|row| (&*row.name, row.text.as_str())).collect();
-        assert_eq!(rows, [("ok", "no"), ("fields", "15")]);
+        assert_eq!(rows, [("check", "bad"), ("ok", "no"), ("fields", "15"), ("bytes", "24 0A")]);
+    }
+
+    #[test]
+    fn an_item_without_a_check_says_nothing_of_one() {
+        let item = ScriptItemOwned {
+            title: MaxLen::new("boot".to_owned()).expect("short"),
+            verdict: Verdict::Unchecked,
+            values: MaxLen::new(Vec::new()).expect("none"),
+            bytes: MaxLen::new(Vec::new()).expect("none"),
+        };
+        let payload = item.to_ww_bytes_owned().expect("it encodes");
+        let told = ScriptItemDescriber.describe(&payload, 0, 3).expect("an item");
+        assert_eq!((told.line.as_str(), told.class), ("boot", UNCHECKED));
+        assert!(told.rows().is_empty(), "{:?}", told.rows());
     }
 
     #[test]
