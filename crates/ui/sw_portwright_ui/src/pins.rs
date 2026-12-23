@@ -1,15 +1,17 @@
 //! The Pins panel: the board and the plug with what each pin carries, who holds the pins, and the signal level (PWR-3).
 //!
-//! `picture` draws the board and the plug, `sbu` the side channel and the header, `level` VIO.
+//! `picture` draws the board and the plug, `sbu` the side channel and the header, `level` VIO; `requests` sends what the
+//! person asks for.
 
 mod level;
 mod picture;
+mod requests;
 mod sbu;
 
 use egui::Ui;
-use portwright_api::{DataPath, Orientation, TargetLevel, VioError};
-use sw_panels::{DevicePanel, DeviceView, Failed};
-use sw_portwright::pins::{Pins, found};
+use portwright_api::{DataPath, Orientation};
+use sw_panels::{DevicePanel, DeviceView};
+use sw_portwright::pins::Pins;
 use sw_portwright::words;
 use ve_device::{Number, State};
 use ww_si::Volt;
@@ -90,51 +92,14 @@ impl DeviceView for PinsView {
 
     fn send(device: &mut DevicePanel<Pins>, ask: Ask) {
         match ask {
-            Ask::Data(data) => device.send(DATA, move |device| async move {
-                device.set("plug.data", &data).await.map_err(words::told_plain)?;
-                Ok::<_, Failed>(match data {
-                    DataPath::Connected => "USB data is connected.".to_owned(),
-                    DataPath::Cut => "USB data is cut.".to_owned(),
-                })
-            }),
-            Ask::Orientation(orientation) => device.send(ORIENTATION, move |device| async move {
-                device.set("plug.orientation", &orientation).await?;
-                Ok("The next session on the SBU pins uses that side.".to_owned())
-            }),
-            Ask::Release => device.send(RELEASE, |device| async move {
-                device.call::<_, ()>("sbu.release", &()).await?;
-                Ok("The SBU pins are free.".to_owned())
-            }),
-            Ask::RouteUsb => device.send(ROUTE_USB, |device| async move {
-                device.call::<_, ()>("sbu.route_usb", &true).await.map_err(words::told_plain)?;
-                Ok::<_, Failed>("The SBU pins carry USB.".to_owned())
-            }),
-            Ask::Pullups(on) => device.send(PULLUPS, move |device| async move {
-                device.set("sbu.pullups", &on).await.map_err(words::told_plain)?;
-                Ok::<_, Failed>(if on {
-                    "The pull-ups are on.".to_owned()
-                } else {
-                    "The pull-ups are off.".to_owned()
-                })
-            }),
-            Ask::ReleaseIo => device.send(RELEASE_IO, |device| async move {
-                device.call::<_, ()>("header.release_io", &()).await?;
-                Ok("The header UART has H1 and H2 again.".to_owned())
-            }),
-            Ask::Vio(level) => device.send(VIO, move |device| async move {
-                device.write::<_, VioError>("vio.level", &level).await.map_err(words::told)?;
-                let volts = level.to_f64();
-                let is_on = volts > 0.0;
-                Ok::<_, Failed>(if is_on {
-                    format!("VIO goes to {}.", written(Some(volts)))
-                } else {
-                    "VIO goes off.".to_owned()
-                })
-            }),
-            Ask::Detect => device.send(DETECT, |device| async move {
-                let target = device.ask::<_, TargetLevel, VioError>("vio.detect", &()).await.map_err(words::told)?;
-                Ok::<_, Failed>(found(&target))
-            }),
+            Ask::Data(path) => requests::data(device, path),
+            Ask::Orientation(side) => requests::orientation(device, side),
+            Ask::Release => requests::let_go(device, RELEASE, "The SBU pins are free."),
+            Ask::RouteUsb => requests::route_usb(device),
+            Ask::Pullups(on) => requests::pullups(device, on),
+            Ask::ReleaseIo => requests::let_go(device, RELEASE_IO, "The header UART has H1 and H2 again."),
+            Ask::Vio(level) => requests::vio(device, level),
+            Ask::Detect => requests::detect(device),
         }
     }
 
