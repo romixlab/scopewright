@@ -4,10 +4,17 @@ use crate::greeting;
 use crate::window::{Window, socket_dir};
 use std::ffi::OsString;
 use std::io;
+use std::net::SocketAddr;
 use std::path::Path;
-use sw_agent::{TILE_VARIABLE, Token, WINDOW_VARIABLE};
+use sw_agent::{ADDRESS_VARIABLE, TILE_VARIABLE, Token, WINDOW_VARIABLE};
 use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt as _, copy};
+use tokio::net::TcpStream;
+use tokio::time::timeout;
 use ww_local_socket::Stream;
+use ww_si::Secs;
+
+/// How long the app on another PC may take to answer.
+const CONNECT_WAIT_MAX: Secs<u32> = Secs::new(10);
 
 /// Bridges this process's stdin and stdout to the running app until the agent closes stdin: to window `window`, or
 /// to the lowest-numbered one that answers.
@@ -15,15 +22,24 @@ use ww_local_socket::Stream;
 /// An agent in a tile of the app has the window and the tile's token in its environment: without `window` the bridge goes
 /// to that window, and it tells the app the token. Another `window` than that one is reached as by an agent of no tile.
 ///
+/// An agent that a tile started on another PC (AI-32) has the app's address there in place of the window.
+///
 /// # Errors
 ///
 /// When no window answers, or it closes before the agent does; when a variable of the environment is not what the app set.
 pub fn stdio(window: Option<Window>) -> Result<(), BridgeError> {
     let own = variable(WINDOW_VARIABLE, |text| text.parse().ok())?;
-    let to = addressed(window, (own, variable(TILE_VARIABLE, Token::parse)?));
-    let dir = socket_dir().map_err(BridgeError::Folder)?;
+    let token = variable(TILE_VARIABLE, Token::parse)?;
+    let far = variable(ADDRESS_VARIABLE, |text| text.parse().ok())?.filter(|_| window.is_none());
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(BridgeError::Lost)?;
-    let ended = runtime.block_on(bridge(&dir, to, tokio::io::stdin(), tokio::io::stdout()));
+    let (input, output) = (tokio::io::stdin(), tokio::io::stdout());
+    let ended = if let Some(address) = far {
+        let token = token.ok_or(BridgeError::Variable(TILE_VARIABLE))?;
+        runtime.block_on(far_bridge(address, token, input, output))
+    } else {
+        let dir = socket_dir().map_err(BridgeError::Folder)?;
+        runtime.block_on(bridge(&dir, addressed(window, (own, token)), input, output))
+    };
     // A read of stdin cannot be cancelled: its thread ends with the process.
     runtime.shutdown_background();
     ended
@@ -58,17 +74,39 @@ fn value<T>(name: &'static str, text: Option<OsString>, read: impl FnOnce(&str) 
 /// # Errors
 ///
 /// As [stdio].
-pub async fn bridge<I, O>(
-    dir: &Path,
-    (window, token): (Option<Window>, Option<Token>),
-    mut input: I,
-    mut output: O,
-) -> Result<(), BridgeError>
+pub async fn bridge<I, O>(dir: &Path, (window, token): (Option<Window>, Option<Token>), input: I, output: O) -> Result<(), BridgeError>
 where
     I: AsyncRead + Unpin,
     O: AsyncWrite + Unpin,
 {
     let stream = open(dir, window).await?.into_inner();
+    carry(stream, token, input, output).await
+}
+
+/// [stdio] over `input` and `output` to the app of another PC at `address`, for the agent of the tile that has `token`.
+///
+/// # Errors
+///
+/// As [stdio].
+pub async fn far_bridge<I, O>(address: SocketAddr, token: Token, input: I, output: O) -> Result<(), BridgeError>
+where
+    I: AsyncRead + Unpin,
+    O: AsyncWrite + Unpin,
+{
+    let connecting = timeout(CONNECT_WAIT_MAX.into(), TcpStream::connect(address)).await;
+    let far = |error| BridgeError::Far(address, error);
+    let stream = connecting.map_err(|late| far(late.into()))?.map_err(far)?;
+    // Only a delay is lost without it.
+    let _no_delay = stream.set_nodelay(true);
+    carry(stream, Some(token), input, output).await
+}
+
+/// Says `token` to the app at the other end of `stream`, then copies both ways until one ends.
+async fn carry<I, O>(stream: impl AsyncRead + AsyncWrite, token: Option<Token>, mut input: I, mut output: O) -> Result<(), BridgeError>
+where
+    I: AsyncRead + Unpin,
+    O: AsyncWrite + Unpin,
+{
     let (mut from_app, mut to_app) = tokio::io::split(stream);
     if let Some(token) = token {
         to_app.write_all(&greeting::line(&token)).await.map_err(BridgeError::Lost)?;
@@ -104,6 +142,8 @@ pub enum BridgeError {
     NoWindow(Option<Window>),
     /// A window's socket did not let this process in.
     Connect(io::Error),
+    /// The app of another PC does not answer at this address.
+    Far(SocketAddr, io::Error),
     /// The window closed.
     Closed,
     /// A read or a write failed.
@@ -118,6 +158,12 @@ impl core::fmt::Display for BridgeError {
             Self::NoWindow(None) => write!(f, "no running Scopewright takes agents: start the app first"),
             Self::NoWindow(Some(window)) => write!(f, "no running Scopewright takes agents as window {window}"),
             Self::Connect(error) => write!(f, "Scopewright's socket did not open: {error}"),
+            Self::Far(address, error) => {
+                write!(
+                    f,
+                    "Scopewright does not answer at {address}: {error}. A firewall or the tailnet's rules may be in the way"
+                )
+            }
             Self::Closed => write!(f, "Scopewright closed the connection"),
             Self::Lost(error) => write!(f, "the connection to Scopewright was lost: {error}"),
         }
@@ -127,7 +173,7 @@ impl core::fmt::Display for BridgeError {
 impl core::error::Error for BridgeError {
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
-            Self::Folder(error) | Self::Connect(error) | Self::Lost(error) => Some(error),
+            Self::Folder(error) | Self::Connect(error) | Self::Far(_, error) | Self::Lost(error) => Some(error),
             Self::Variable(_) | Self::NoWindow(_) | Self::Closed => None,
         }
     }

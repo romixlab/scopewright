@@ -97,7 +97,7 @@ impl Shown {
     /// shares it. `lanes` draw its light.
     fn new(captures: &Captures, begun: u64, lanes: Option<GpuLanes>) -> Self {
         let mut view = XyView::new(&ViewContext::new(captures.clock().key()), captures.clock());
-        view.set_look(Look::FOR_EVER.into());
+        view.set_look(Look::DEMO.into());
         Self { begun, view, lanes, reading: None, whole: false }
     }
 

@@ -285,7 +285,7 @@ pub struct XyWidget {
     #[serde(deserialize_with = "sw_layouts::readable")]
     bound: Option<PairBound>,
     /// Settings: how it draws the path, as chosen on the view or by a command; `None` before it first draws, for
-    /// [Look::FOR_EVER] in the demo project and lines in any other.
+    /// [Look::DEMO] in the demo project and lines in any other.
     look: Option<Look>,
     /// Transient: the session, taken from the context in [Widget::init].
     #[serde(skip)]
@@ -457,11 +457,7 @@ impl Shown {
 
 /// How a view that follows `follow` draws before anybody chose: the demo project's as its loop does.
 fn first_look(follow: &Follow, commands: &Commands) -> Look {
-    if follow.is_demo(commands) {
-        Look::FOR_EVER
-    } else {
-        Look::default()
-    }
+    if follow.is_demo(commands) { Look::DEMO } else { Look::default() }
 }
 
 /// What draws a path's phosphor light in the window of `cx`; `None` where it draws without wgpu.
@@ -554,7 +550,7 @@ impl Widget for XyWidget {
     fn frame_spec(&self) -> FrameSpec {
         FrameSpec {
             led: self.error().map(|error| (Status::Crit, error)),
-            about: "Two series on one clock drawn against each other, a point per sample, of the runs the timeline's selection covers. A click on the path puts the cursor at that sample's time; the timeline's cursor shows on the path. Phosphor draws it as a CRT would: bright where it is slow or crosses itself. The menus beside it choose the tube whose colour it glows in and the grid under it.".to_owned(),
+            about: "Two series on one clock drawn against each other, a point per sample, of the runs the timeline's selection covers. A click on the path puts the cursor at that sample's time; the timeline's cursor shows on the path. Phosphor draws it as a CRT would: bright where it is slow or crosses itself. The menus beside it choose the tube whose colour it glows in, the screen it is drawn on and the grid under it.".to_owned(),
             ..FrameSpec::default()
         }
     }

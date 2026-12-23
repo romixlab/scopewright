@@ -70,6 +70,10 @@ struct Shared {
     settings: McpSettings,
 }
 
+/// What an agent on another PC than the app is told before the guide (AI-32).
+const FAR: &str = "You run on another PC than Scopewright. Your shell and your files are of that PC: a path in a call of \
+Scopewright, and one in its answers, names a file on the PC of Scopewright, which you cannot read.";
+
 /// Why a session ended badly.
 #[derive(Debug)]
 pub enum ServeError {
@@ -372,9 +376,12 @@ fn optional_str<'a>(args: &'a JsonObject, key: &'static str) -> Result<Option<&'
 impl ServerHandler for Session {
     fn get_info(&self) -> ServerConfig {
         let capabilities = ServerCapabilities::builder().enable_tools().build();
+        let start = sw_api::guide::START;
+        let is_far = self.seat.as_ref().is_some_and(|seat| seat.host.is_some());
+        let start = if is_far { format!("{FAR}\n\n{start}") } else { start.to_owned() };
         InitializeResult::new(capabilities)
             .with_server_info(Implementation::new("scopewright", env!("CARGO_PKG_VERSION")))
-            .with_instructions(sw_api::guide::START)
+            .with_instructions(start)
     }
 
     async fn initialize(

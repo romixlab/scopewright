@@ -116,8 +116,9 @@ fn the_demo_project_has_tiles_of_its_own_and_gives_the_person_s_back() {
         "the timeline and its XY view, none of the person's: {demo}"
     );
     until(&mut h, "the XY view drawn", |h| h.query_by_label("Phosphor").is_some());
-    let toggled = h.get_by_label("Phosphor").accesskit_node().toggled();
-    assert_eq!(toggled, Some(egui::accesskit::Toggled::True), "it opens with the phosphor on");
+    let toggled = |label| h.get_by_label(label).accesskit_node().toggled();
+    assert_eq!(toggled("Phosphor"), Some(egui::accesskit::Toggled::True), "it opens with the phosphor on");
+    assert_eq!(toggled("Selection"), Some(egui::accesskit::Toggled::False), "without a selection's outline");
     assert!(h.query_by_label("For ever").is_some(), "and keeps its light");
     until(&mut h, "the timeline's lanes in view", |h| h.query_all_by_label_contains(LANE).next().is_some());
 

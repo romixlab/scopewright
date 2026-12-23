@@ -79,6 +79,7 @@ impl Bench {
             session: commands.focused(),
             name: "Claude".to_owned(),
             preset: Preset::Claude,
+            host: None,
         };
         let shown = commands.agents().sit(seat, Token::random().expect("random numbers")).expect("there is room");
         let prompt = Arc::new(Prompt::default());

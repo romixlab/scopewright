@@ -14,6 +14,7 @@ mod find;
 mod kept;
 mod life;
 mod presets;
+mod remote;
 mod shell_env;
 mod token;
 
@@ -23,9 +24,14 @@ pub use find::{NotFound, expanded, find, find_in};
 pub use kept::{HERE_MAX, Here, KeptError, KeptHere, KeptTile};
 #[cfg(not(target_arch = "wasm32"))]
 pub use life::Ends;
+pub use life::door::{Door, DoorError, Opened};
 pub use life::link::Link;
 pub use life::{AGENTS_MAX, Agents, Calling, Calls, Host, Phase, Program, Shown, SitError, TellError, Working};
 pub use presets::Preset;
+pub use remote::{
+    ADDRESS_VARIABLE, CONFIG_VARIABLE, HOSTS_MAX, Handover, MCP_VARIABLE, REMOTES_MAX, RUN_VARIABLE, Remote, RemoteError, Trip, hosts,
+    remote_command,
+};
 pub use shell_env::{ENV_WAIT_MAX, ShellEnv, ShellEnvError, parse as parse_env};
 pub use token::{Held, Seat, TOKEN_TEXT_LEN, TileId, Token};
 

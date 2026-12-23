@@ -10,6 +10,8 @@ license.workspace = true
 publish = false
 
 [dependencies]
+# The address of this PC in its tailnet, where agents of other PCs connect (AI-32)
+if-addrs = { workspace = true }
 # connections and failures in the app's own log (PLAT-15)
 logweaver_marks = { workspace = true }
 # the token a tile's agent brings, read from the bridge's environment and looked up by the host (AI-27)
@@ -18,7 +20,7 @@ sw_commands = { workspace = true }
 sw_link = { workspace = true }
 sw_mcp = { workspace = true }
 # The host's own thread, and the copies of the bridge
-tokio = { workspace = true, features = ["io-std", "io-util", "macros", "rt-multi-thread", "sync", "time"] }
+tokio = { workspace = true, features = ["io-std", "io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
 # Sockets only this user opens, with the peer checked at accept
 ww_local_socket = { workspace = true, features = ["socket"] }
 ww_si = { workspace = true, features = ["std"] }
