@@ -12,6 +12,10 @@ const TARGET: &str = "wasm32-unknown-unknown";
 /// The cargo profile of the bundle: small before fast to build.
 const PROFILE: &str = "web";
 
+/// What is built of `sw_web`: the `cdylib` alone. With an `rlib` beside it cargo builds without LTO, and the linker then
+/// drops the panels, which nothing calls by name.
+const CRATE_TYPE: &str = "cdylib";
+
 /// Builds the app of the workspace at `root` and writes its folder to `target/web` there, in place of an earlier one;
 /// its manifest. The version is this crate's: the workspace has one.
 ///
@@ -47,7 +51,7 @@ fn build(root: &Path) -> Result<PathBuf, Error> {
     let status = Command::new(cargo)
         .current_dir(root)
         .args([
-            "build",
+            "rustc",
             "--locked",
             "--package",
             "sw_web",
@@ -56,6 +60,8 @@ fn build(root: &Path) -> Result<PathBuf, Error> {
             TARGET,
             "--profile",
             PROFILE,
+            "--crate-type",
+            CRATE_TYPE,
         ])
         .env("CARGO_ENCODED_RUSTFLAGS", rustflags(root))
         .status()

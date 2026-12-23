@@ -9,10 +9,6 @@ repository.workspace = true
 license.workspace = true
 publish = false
 
-# `just web` makes the page's module of the cdylib; the tests of the address link the rlib
-[lib]
-crate-type = ["cdylib", "rlib"]
-
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 scopewright = { workspace = true }
 sw_commands = { workspace = true }
