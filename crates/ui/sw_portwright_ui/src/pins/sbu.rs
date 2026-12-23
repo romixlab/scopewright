@@ -6,10 +6,16 @@ use portwright_api::{HeaderFunction, SbuFunction};
 use sw_panels::{DevicePanel, held_back};
 use sw_portwright::pins::Pins;
 use sw_portwright::words;
-use ve_device::{Kind, Number, PanelButton, Pin, Section, State, Tile, Traces, Value, WordSwitch, row, sign};
+use ve_device::{Kind, Number, PanelButton, Pin, Section, State, Tile, Traces, Value, WordSwitch, row, row_with, sign};
 
 /// Between two tiles, points.
 const TILE_GAP: f32 = 4.0;
+/// Between two things on the line of the wires, points.
+const WIRE_GAP: f32 = 4.0;
+/// The room of a pin's name, of its wire and of the level's digits on that line, points.
+const WIRE_NAME: f32 = 34.0;
+const WIRE: f32 = 64.0;
+const LEVEL: f32 = 40.0;
 
 /// A use of the two SBU pins.
 struct Use {
@@ -216,33 +222,36 @@ fn tile_state(device: &DevicePanel<Pins>, of: &Use, held: Option<&str>) -> State
     }
 }
 
-/// The wire on each SBU pin, their level and their pull-ups.
+/// The wire on each SBU pin, their level and their pull-ups, on one line.
 fn wires(ui: &mut Ui, device: &DevicePanel<Pins>) -> Option<Ask> {
     let pins = device.model();
     // a holder this app does not know has the pins too, they are not free then
     let unnamed = pins.sbu_holder().map(|_| "in use");
     let wires = pins.wires().map_or([unnamed; 2], |wires| wires.map(Some));
-    for (name, wire) in ["SBU1", "SBU2"].into_iter().zip(wires) {
-        row(ui, name, |ui| {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = WIRE_GAP;
+        for (name, wire) in ["SBU1", "SBU2"].into_iter().zip(wires) {
             let about = "The wire on this pin of the plug.";
-            let pin = Pin::new(name, about).link("sbu").state(device.state());
-            ui.add(match wire {
+            let pin = Pin::new(name, about).width(WIRE).link("sbu").state(device.state());
+            let pin = match wire {
                 Some(wire) => pin.carries(Kind::Sideband, wire),
                 None => pin,
-            });
-        });
-    }
-    row(ui, "level", |ui| {
+            };
+            row_with(ui, name, WIRE_NAME, |ui| ui.add(pin));
+        }
         let about = "The high level of the SBU pins now: VIO, or 0 V while it is off.";
-        let level = pins.sbu_level.as_ref().map(|level| level.to_f64());
-        ui.add(Value::new("SBU level", about, Number::volts(level)).link("vio").state(device.state()));
-    });
-    row(ui, "pull-ups", |ui| {
-        let about = "2.2 kΩ from both SBU pins to VIO, for I2C and open-drain pins. They need VIO.";
-        let hold = device.missing(PULLUPS).map(str::to_owned);
-        let switch = WordSwitch::new("Pull-ups", about, pins.pullups).state(device.held(PULLUPS, hold));
-        switch.show(ui).wanted.map(Ask::Pullups)
+        let level = Number::volts(pins.sbu_level.as_ref().map(|level| level.to_f64()));
+        ui.add(Value::new("SBU level", about, level).digits_width(LEVEL).link("vio").state(device.state()));
+        pullups(ui, device)
     })
+    .inner
+}
+
+fn pullups(ui: &mut Ui, device: &DevicePanel<Pins>) -> Option<Ask> {
+    let about = "2.2 kΩ from both SBU pins to VIO, for I2C and open-drain pins. They need VIO.";
+    let hold = device.missing(PULLUPS).map(str::to_owned);
+    let switch = WordSwitch::new("Pull-ups", about, device.model().pullups).words("pulled up", "no pull-up");
+    switch.state(device.held(PULLUPS, hold)).show(ui).wanted.map(Ask::Pullups)
 }
 
 /// Who has H1 and H2 of the header.
