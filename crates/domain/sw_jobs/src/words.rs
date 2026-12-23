@@ -1,8 +1,8 @@
 //! Times and spans in words, for the entries of a lane's menu and the heads of result lanes.
 
-use sw_api_types::{SessionTime, TimeRange};
 use eventfull_view::ruler::{APPROX, Grid, WallShape, fmt_wall};
 use eventfull_view::time_text;
+use sw_api_types::{SessionTime, TimeRange};
 use sw_capture::Tick;
 use ww_si::Nanos;
 use ww_si::exact_units::prefix::Micro;
@@ -77,7 +77,11 @@ mod tests {
     #[test]
     fn a_dated_span_is_named_by_the_time_of_day_and_its_length() {
         assert_eq!(span_words(span(120_000_000, 1_260_000_000), Some(EVENING)), "20:46:18.1, 1.26 s");
-        assert_eq!(span_words(span(0, 1_159_659_000), Some(EVENING)), "20:46:18.0, 1.16 s", "as many digits for a whole second");
+        assert_eq!(
+            span_words(span(0, 1_159_659_000), Some(EVENING)),
+            "20:46:18.0, 1.16 s",
+            "as many digits for a whole second"
+        );
         let zero = Tick(EVENING.0 + 82_014_460_000_000);
         assert_eq!(
             span_words(span(-82_014_460_000_000, 1_260_000_000), Some(zero)),
@@ -89,6 +93,10 @@ mod tests {
     #[test]
     fn an_undated_span_is_named_by_session_time() {
         assert_eq!(span_words(span(78_120_000_000, 1_260_000_000), None), "00:01:18.1, 1.26 s");
-        assert_eq!(span_words(span(10_000_000, 20_000_000), None), "00:00:00.010, 20 ms", "a short one to the millisecond");
+        assert_eq!(
+            span_words(span(10_000_000, 20_000_000), None),
+            "00:00:00.010, 20 ms",
+            "a short one to the millisecond"
+        );
     }
 }

@@ -113,7 +113,9 @@ fn refused_by(captures: &Captures, link: &Link, span: Option<TimeRange>) -> Opti
         return Some(Refused::Same);
     }
     let track = link.input.track;
-    let covered = runs_over(captures.store(), track).into_iter().any(|run| shown_covers(captures, TrackRef { run, track }, over));
+    let covered = runs_over(captures.store(), track)
+        .into_iter()
+        .any(|run| shown_covers(captures, TrackRef { run, track }, over));
     (!covered).then_some(Refused::Uncovered)
 }
 
@@ -130,7 +132,9 @@ pub fn span_of(known: &Known, track: TrackId) -> Option<TimeRange> {
 /// The entries about the span of the result lane of `track` in `captures`, `selection` the span selected; none for a
 /// lane that is no result. All of them always, those that do nothing now off with the reason.
 pub(crate) fn offers(captures: &Captures, track: TrackId, (known, selection): (&Known, Option<TimeRange>)) -> Vec<Offer> {
-    let Some(link) = newest(&links(known), track) else { return Vec::new() };
+    let Some(link) = newest(&links(known), track) else {
+        return Vec::new();
+    };
     let off = |entry| match entry {
         Entry::Whole => refused_by(captures, &link, None).map(Refused::hover),
         Entry::Selection if selection.is_none() => Some("Nothing is selected: drag over a stretch of time first."),

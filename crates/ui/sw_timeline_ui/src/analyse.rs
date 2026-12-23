@@ -29,7 +29,8 @@
 
 use crate::spans::{respan_command, session_span, span_command, told, track_label, track_name};
 use crate::{bursts, operators, rate};
-use eventfull_timeline::widget::{LaneActionChosen, LaneActions, LaneState, SelectionActions, UnsavedChosen};
+use eventfull_timeline::widget::{LaneActionChosen, LaneActions, SelectionActions, UnsavedChosen};
+use eventfull_view::status::LaneState;
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 use sw_api::Caller;
 use sw_api::sw_api_types::WidgetSourceOwned;
@@ -42,8 +43,8 @@ use sw_api::sw_session_api::{
 };
 use sw_api_types::ww_si::Millis;
 use sw_api_types::{RunId, TimeRange, TrackId, TrackRef};
-use sw_capture::{Tick, TickSpan};
 use sw_capture::eventfull_store::{LaneTrack, Store};
+use sw_capture::{Tick, TickSpan};
 use sw_commands::Commands;
 use sw_jobs::NoResult;
 use sw_panels::{Api, Changes, Failed};

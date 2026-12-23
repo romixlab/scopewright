@@ -78,8 +78,8 @@ fn recordings(dir: &Path) -> (TestSession, Arc<HeldTasks>, TrackRef) {
         let path = MaxLen::<String, PROJECT_PATH_MAX>::new(file.to_str().expect("text").to_owned()).expect("a short path");
         let served = commands.clone().served();
         let session = served.session();
-        let tapes = session.tapes();
-        let placed = tapes.open_file_onto(&CallContext::local(), FilePathOwned(path), input, OntoStart::FileTime, Spill::Ask);
+        let (tapes, cx) = (session.tapes(), CallContext::local());
+        let placed = tapes.open_file_onto(&cx, FilePathOwned(path), input, OntoStart::FileTime, Spill::Ask);
         let FileOpened::Sound(opened) = futures_lite::future::block_on(placed).expect("placed") else {
             panic!("a sound, read at once")
         };
@@ -102,7 +102,8 @@ fn over_a_span(dir: &Path) -> (Harness<'static, State>, TestSession, Arc<HeldTas
     settle(&mut h);
     let served = commands.clone().served();
     let session = served.session();
-    let begun = session.analyses().start_span(&CallContext::local(), input, inside(), SpectrogramSettings::DEFAULT.into());
+    let (analyses, cx) = (session.analyses(), CallContext::local());
+    let begun = analyses.start_span(&cx, input, inside(), SpectrogramSettings::DEFAULT.into());
     futures_lite::future::block_on(begun).expect("begun over the span");
     compute(&tasks);
     let [found] = computed_n(&mut h, &commands);
@@ -119,7 +120,8 @@ fn over_a_span(dir: &Path) -> (Harness<'static, State>, TestSession, Arc<HeldTas
 fn set_span(commands: &Commands, track: TrackId, span: Option<TimeRange>) {
     let served = commands.clone().served();
     let session = served.session();
-    let begun = session.analyses().set_span(&CallContext::local(), track, span);
+    let (analyses, cx) = (session.analyses(), CallContext::local());
+    let begun = analyses.set_span(&cx, track, span);
     futures_lite::future::block_on(begun).expect("begun");
 }
 
@@ -144,7 +146,9 @@ fn a_lane_over_a_span_names_it_as_the_ruler_does_and_says_not_computed_outside_i
     assert_eq!(head.text, "20:46:21.1, 1.26 s");
     assert!(h.query_by_label(&head.text).is_some(), "the head names the span");
     let empty = h.state().panel.not_computed(track);
-    let [before, after] = empty[..] else { panic!("before and after the span: {empty:?}") };
+    let [before, after] = empty[..] else {
+        panic!("before and after the span: {empty:?}")
+    };
     let near = |tick: Tick, ns: SessionTime| (tick.0 - ns.raw()).abs() < S / 1_000;
     assert!(near(before.end(), inside().start) && near(after.start(), inside().end), "{empty:?}");
     assert_eq!(h.state().panel.not_recording(track), [], "it says one thing of a stretch");
@@ -213,14 +217,18 @@ fn a_lane_whose_span_is_out_of_view_says_it_is_computed() {
     let dir = tempfile::tempdir().expect("a scratch folder");
     let (mut h, commands, tasks, found) = over_a_span(dir.path());
     let track = found.output.track;
-    let third = sw_jobs::runs_over(commands.captures().store(), found.input.track).last().copied().expect("three runs");
+    let third = sw_jobs::runs_over(commands.captures().store(), found.input.track)
+        .last()
+        .copied()
+        .expect("three runs");
     sw_timeline_ui::glide_to_runs(&h.ctx, &[third]);
     h.run_steps(GLIDE_FRAMES);
     settle(&mut h);
     let served = commands.clone().served();
     let session = served.session();
     let finer = SpectrogramSettings { fft: ww_si::Count::new(2048), ..SpectrogramSettings::DEFAULT };
-    let begun = session.analyses().start(&CallContext::local(), found.input, Some(found.lane), finer.into());
+    let (analyses, cx) = (session.analyses(), CallContext::local());
+    let begun = analyses.start(&cx, found.input, Some(found.lane), finer.into());
     futures_lite::future::block_on(begun).expect("begun with new settings");
     h.run_steps(8);
     assert!(matches!(h.state().panel.lane_state(track), Some(LaneState::Computing { .. })), "its light says so");

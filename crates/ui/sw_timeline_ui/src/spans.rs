@@ -103,13 +103,19 @@ pub(crate) fn respan_command(
 /// Gives the result lane of `track` the span, the whole track with `None`.
 async fn respanned(api: Caller, (track, span): (TrackId, Option<TimeRange>), what: &str) -> Done {
     let result = api.session().analyses().set_span(&api.cx(), track, span).await;
-    Done::Sent { what: what.to_owned(), result: result.map(drop).map_err(|e| e.to_string()) }
+    Done::Sent {
+        what: what.to_owned(),
+        result: result.map(drop).map_err(|e| e.to_string()),
+    }
 }
 
 /// Shows `range` in the session's view, which the timeline follows.
 async fn shown(api: Caller, range: TimeRange) -> Done {
     let result = api.view().show(&api.cx(), range, None).await;
-    Done::Sent { what: SHOW.to_owned(), result: result.map(drop).map_err(|e| e.to_string()) }
+    Done::Sent {
+        what: SHOW.to_owned(),
+        result: result.map(drop).map_err(|e| e.to_string()),
+    }
 }
 
 /// `span` with its margin on either side.

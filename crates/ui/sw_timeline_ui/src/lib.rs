@@ -406,7 +406,9 @@ impl TimelinePanel {
     #[cfg(not(target_arch = "wasm32"))]
     fn heads(&self, commands: &Commands) -> Heads {
         let analyses = self.analyses.as_ref();
-        analyses.map(|analyses| analyses.heads(commands.captures().store(), self.wall_zero())).unwrap_or_default()
+        analyses
+            .map(|analyses| analyses.heads(commands.captures().store(), self.wall_zero()))
+            .unwrap_or_default()
     }
 
     /// The tracks of the heat maps whose lowest bin draws on top (TL-266).

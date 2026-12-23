@@ -191,7 +191,11 @@ async fn a_span_lane_takes_the_whole_track_and_its_span_back() {
     let session = bench.served.session();
     let cx = Bench::person();
     let track = two_files(&bench).await;
-    session.analyses().start_span(&cx, track, inside(), SMALL.into()).await.expect("begun over the span");
+    session
+        .analyses()
+        .start_span(&cx, track, inside(), SMALL.into())
+        .await
+        .expect("begun over the span");
     all_done(&bench).await;
     let (output, before) = parts(&bench).await;
     assert_eq!(before, [(track, Some(inside()))]);
@@ -240,7 +244,9 @@ async fn a_lane_shows_what_it_held_until_its_new_span_is_computed() {
     all_done(&bench).await;
     let now = layers(&bench, output);
     let (start, end) = own_ticks(&bench, track, inside());
-    let [(run, range)] = now[..] else { panic!("the new part alone: {now:?}") };
+    let [(run, range)] = now[..] else {
+        panic!("the new part alone: {now:?}")
+    };
     assert_eq!(range, Some((clock_of(&bench, track.run), start, end)));
     assert!(whole.iter().all(|(old, _)| *old != run), "a new run");
 }
@@ -285,7 +291,12 @@ async fn the_entries_of_a_lanes_span_go_by_the_shared_selection() {
         ours.map(|offer| (offer.label.as_str().to_owned(), offer.off.is_none())).collect::<Vec<_>>()
     };
     let expected = |selection| {
-        [("Compute the whole track", true), ("Compute the selection", selection), ("Show it", true)].map(|(label, on)| (label.to_owned(), on))
+        [
+            ("Compute the whole track", true),
+            ("Compute the selection", selection),
+            ("Show it", true),
+        ]
+        .map(|(label, on)| (label.to_owned(), on))
     };
     assert_eq!(offered().await, expected(false), "nothing is selected");
     let wider = TimeRange::new(ms(5), ms(40)).expect("a range");

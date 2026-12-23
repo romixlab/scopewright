@@ -197,7 +197,14 @@ fn told(kind: &str, lane: &Lane, text: String, note: String) -> Head {
     let mut letters = kind.chars();
     let title = letters.next().map_or_else(String::new, |first| first.to_uppercase().chain(letters).collect());
     let rows = lane.facets.iter().map(|f| (f.name.to_owned(), f.value.clone())).collect();
-    Head { track: lane.output, text, title, rows, note, over: lane.over.clone() }
+    Head {
+        track: lane.output,
+        text,
+        title,
+        rows,
+        note,
+        over: lane.over.clone(),
+    }
 }
 
 /// A spectrogram's settings in words: its FFT size, window, overlap, engine and channel.
