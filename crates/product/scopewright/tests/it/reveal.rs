@@ -1,0 +1,70 @@
+//! A widget asked to the front by a command (AI-28): its tab, its page and its project come forward.
+
+use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable as _;
+use futures_lite::future::block_on;
+use scopewright::pages::Page;
+use sw_api::Scopewright as _;
+use sw_api::sw_api_types::{RoleOwned, SourceRefOwned, WidgetRefOwned, WidgetSourceOwned};
+use sw_api::sw_layouts_api::Layouts as _;
+use sw_api::sw_session_api::Session as _;
+use wire_weaver::CallContext;
+use wire_weaver::prelude::MaxLen;
+
+use crate::keep::until;
+use crate::settled::TestSession;
+use crate::tabs::current;
+use crate::ui::{Settled, app_on};
+
+/// Opens the API view of the device connected as `role`, as an agent does.
+fn open(session: &TestSession, role: &str) -> WidgetRefOwned {
+    let source = SourceRefOwned {
+        role: RoleOwned(MaxLen::new(role.to_owned()).expect("short")),
+        path: MaxLen::new(String::new()).expect("empty"),
+    };
+    let kind = MaxLen::new(sw_panels::DEVICE_API.to_owned()).expect("short");
+    let layouts = session.served().layouts();
+    block_on(layouts.open_widget(&CallContext::local(), kind, Some(WidgetSourceOwned::Device(source)), None)).expect("a known kind")
+}
+
+/// Asks for `widget` at the front, as an agent does.
+fn reveal(session: &TestSession, widget: WidgetRefOwned) {
+    block_on(session.served().layouts().reveal(&CallContext::local(), widget)).expect("it is open");
+}
+
+/// Whether the view of the device `role` is drawn: its tab is the active one of its tile, on the page shown.
+fn shows(h: &Harness<'static, Settled>, role: &str) -> bool {
+    h.query_by_label(&format!("No device connected as {role}, waiting")).is_some()
+}
+
+#[test]
+fn a_widget_comes_to_the_front_of_its_tile_and_its_page() {
+    let session = TestSession::new("roman", [1; 16]);
+    let mut h = app_on(session.clone());
+    let first = open(&session, "pw0");
+    open(&session, "pw1");
+    until(&mut h, "the second is in front", |h| shows(h, "pw1") && !shows(h, "pw0"));
+    h.state_mut().show_page(Page::Devices);
+    h.run_steps(4);
+
+    reveal(&session, first);
+    until(&mut h, "the first is in front", |h| shows(h, "pw0") && !shows(h, "pw1"));
+    assert_eq!(h.state().page(), Page::Timeline);
+}
+
+#[test]
+fn a_widget_of_another_project_brings_its_project_along() {
+    let session = TestSession::new("roman", [1; 16]);
+    let mut h = app_on(session.clone());
+    let bench = current(&session);
+    let view = open(&session, "pw0");
+    until(&mut h, "the view is open", |h| shows(h, "pw0"));
+    let name = MaxLen::new("notes".to_owned()).expect("short");
+    let notes = block_on(session.served().session().new(&CallContext::local(), name)).expect("a new session");
+    until(&mut h, "the new project is in front", |h| h.state().shell().owner() == notes.to_string());
+    assert!(!shows(&h, "pw0"), "it stays on the desk of its project");
+
+    reveal(&session, view);
+    until(&mut h, "the view is back", |h| shows(h, "pw0"));
+    assert_eq!(current(&session), bench);
+}

@@ -18,6 +18,12 @@ fn project_of(widget: &dyn Widget) -> Option<String> {
     owner.map(|owner| owner.key)
 }
 
+/// The session whose desk has the key `owner`; `None` for the desk of no project.
+pub(crate) fn session_of(owner: &str) -> Option<SessionId> {
+    let id = owner.rsplit(' ').next()?.parse().ok().map(SessionId)?;
+    (id.to_string() == owner).then_some(id)
+}
+
 /// The desk of session `id`'s project in `shell`, for its layout. A tile that shows another project stays out. `None`
 /// when the shell has no desk of it.
 pub(crate) fn of(shell: &Shell, id: SessionId) -> Option<Value> {
@@ -195,5 +201,17 @@ impl Desks {
         if !self.of.contains(&id) {
             self.of.push(id);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{SessionId, session_of};
+
+    #[test]
+    fn a_desks_key_leads_back_to_its_session() {
+        assert_eq!(session_of(&SessionId(12).to_string()), Some(SessionId(12)));
+        assert_eq!(session_of(""), None, "the desk of no project");
+        assert_eq!(session_of("12"), None);
     }
 }
