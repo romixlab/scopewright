@@ -20,8 +20,32 @@ use sw_items::{ITEMS_VERSION, WIRE};
 const ASIDE_MAX: usize = 64;
 /// The dimension that tells the tracks of one call apart: their place in it.
 const INDEX_DIMENSION: &str = "index";
+/// The dimension that tells how the items of a track lie in time, for a project opened again.
+const KIND_DIMENSION: &str = "kind";
 /// The dimension that tells the tracks of two calls apart: the nonce of their run.
 const MADE_DIMENSION: &str = "made";
+
+/// The shapes of made tracks, by the name their definition keeps.
+const KINDS: [(&str, TrackShape); 4] =
+    [("points", TrackShape::Points), ("spans", TrackShape::Spans), ("series", TrackShape::Series), ("state", TrackShape::State)];
+
+/// The shape of a made track by the dimensions its run defines it with, of which `dimension` tells the value by name;
+/// `None` for a track no caller made. It holds after the run closed and the project was opened again.
+pub fn made_shape<'d>(dimension: impl Fn(&str) -> Option<&'d str>) -> Option<TrackShape> {
+    dimension(MADE_DIMENSION)?;
+    let kind = dimension(KIND_DIMENSION)?;
+    KINDS.iter().find(|(name, _)| *name == kind).map(|(_, shape)| *shape)
+}
+
+/// The name a definition keeps for `shape`.
+fn kind_name(shape: TrackShape) -> &'static str {
+    match shape {
+        TrackShape::Points => "points",
+        TrackShape::Spans => "spans",
+        TrackShape::Series => "series",
+        TrackShape::State => "state",
+    }
+}
 
 /// Items could not be appended to a track, or its run not finished.
 #[derive(Debug)]
@@ -196,7 +220,11 @@ impl MadeTracks {
             let index = index.to_string();
             let shape = EventsTrack {
                 label: &new.name,
-                dimensions: &[(INDEX_DIMENSION, index.as_str()), (MADE_DIMENSION, nonce.as_str())],
+                dimensions: &[
+                    (INDEX_DIMENSION, index.as_str()),
+                    (KIND_DIMENSION, kind_name(new.shape)),
+                    (MADE_DIMENSION, nonce.as_str()),
+                ],
                 item_crate: ITEMS_VERSION,
                 item_path: SCRIPT_ITEM_PATH,
                 item_wire: WIRE,
@@ -401,4 +429,23 @@ fn not_ended(error: &TapeError) {
         "a run of made tracks did not end: {error}",
         error: str = Text::format(format_args!("{error}")).as_str()
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_shape_reads_back_from_the_dimensions_of_its_track() {
+        for shape in [TrackShape::Points, TrackShape::Spans, TrackShape::Series, TrackShape::State] {
+            let told = |name: &str| match name {
+                MADE_DIMENSION => Some("00"),
+                KIND_DIMENSION => Some(kind_name(shape)),
+                _ => None,
+            };
+            assert_eq!(made_shape(told), Some(shape), "{shape:?}");
+        }
+        let other = |name: &str| (name == KIND_DIMENSION).then_some("series");
+        assert_eq!(made_shape(other), None, "a track no caller made");
+    }
 }
