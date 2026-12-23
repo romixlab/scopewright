@@ -66,6 +66,19 @@ fn a_call_that_cannot_be_named_is_listed_as_destructive() {
 }
 
 #[test]
+fn a_read_that_cannot_be_named_is_listed_as_a_read() {
+    for text in ["fn never(d) { print(d.level); }", "fn never(d, name) { print(d[name]); }"] {
+        let found = on_bench(text);
+        let calls = unnamed(&found);
+        assert_eq!(calls.len(), 1, "{text}: {found:?}");
+        assert!(calls[0].effects.is_read(), "{text}: it changes nothing: {found:?}");
+        assert!(effects::risky(&found.calls).is_empty(), "{text}: nothing new to ask the person about");
+    }
+    let found = on_bench("fn never(d) { d.level = 1; }");
+    assert_eq!(unnamed(&found)[0].effects, Effects::DESTRUCTIVE, "a write is no read: {found:?}");
+}
+
+#[test]
 fn a_write_of_a_property_is_no_read() {
     let texts = [
         "pw0.vio.level = q(\"3.3 V\");",

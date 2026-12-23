@@ -130,8 +130,8 @@ impl Scan<'_> {
         for path in &held.direct {
             next.add(&self.below(path, name, at, step));
         }
-        if held.is_unknown && self.is_property(name) && self.changes(step) {
-            self.unnamed(at);
+        if held.is_unknown && self.is_property(name) {
+            self.unnamed_value(at, step);
         }
         next
     }
@@ -207,10 +207,19 @@ impl Scan<'_> {
                 }
             };
         }
-        if held.is_unknown && number.is_none() && self.changes(step) {
-            self.unnamed(at);
+        if held.is_unknown && number.is_none() {
+            self.unnamed_value(at, step);
         }
         next
+    }
+
+    /// Notes what may be a property the text does not name: a read, or a destructive write when the chain changes it.
+    fn unnamed_value(&mut self, at: Position, step: &Step<'_>) {
+        if self.changes(step) {
+            self.unnamed(at);
+        } else {
+            self.unnamed_read(at);
+        }
     }
 
     /// `.name(..)` on `held`.

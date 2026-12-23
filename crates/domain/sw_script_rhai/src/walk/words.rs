@@ -15,9 +15,10 @@ const READING: [&str; 23] = [
 ];
 
 /// Functions that change their first argument in its place.
-const CHANGING: [&str; 26] = [
+const CHANGING: [&str; 28] = [
     "append", "chop", "clear", "crop", "dedup", "drain", "fill_with", "insert", "make_lower", "make_upper", "mixin", "pad", "pop", "push",
-    "remove", "replace", "retain", "reverse", "set", "shift", "sort", "sort_by", "sort_desc", "splice", "take_lines", "truncate",
+    "remove", "replace", "retain", "reverse", "set", "shift", "sort", "sort_by", "sort_desc", "splice", "take", "take_lines",
+    "take_until", "truncate",
 ];
 
 /// Functions of a list that also take a function by its name in a text.
