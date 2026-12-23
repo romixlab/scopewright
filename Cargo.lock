@@ -7078,6 +7078,7 @@ dependencies = [
  "sw_devices",
  "sw_fake_device",
  "wire_weaver",
+ "ww_board_info",
  "ww_quantity",
  "ww_self",
  "ww_si",

@@ -1,6 +1,6 @@
 //! The board from above and the plug from its front, each contact in the colour of what it carries.
 
-use super::{Ask, DATA, ORIENTATION, control, sbu_said};
+use super::{Ask, DATA, ORIENTATION, sbu_said};
 use crate::board::{BOARD, contact_tone, header_io_tone, plug_tone, sbu_tone};
 use egui::Ui;
 use portwright_api::{CcPolarity, CcPull, CcState, DataPath, Orientation, SbuFunction};
@@ -176,8 +176,7 @@ fn orientation(ui: &mut Ui, device: &DevicePanel<Pins>) -> Option<Ask> {
     let now = device.model().orientation;
     let picked = SIDES.iter().position(|(side, ..)| Some(*side) == now);
     let about = "Which SBU pin is wire 1. It counts from the next session on.";
-    let hold = device.missing(ORIENTATION).map(str::to_owned);
-    let choice = Choice::new("Orientation", about, picked).state(control(device, ORIENTATION, hold));
+    let choice = Choice::new("Orientation", about, picked).state(device.known(ORIENTATION));
     let choice = SIDES.iter().fold(choice, |choice, (_, name, about)| choice.item(name, about));
     let (side, ..) = SIDES.get(choice.show(ui).wanted?)?;
     Some(Ask::Orientation(*side))
@@ -186,10 +185,7 @@ fn orientation(ui: &mut Ui, device: &DevicePanel<Pins>) -> Option<Ask> {
 fn data_switch(ui: &mut Ui, device: &DevicePanel<Pins>) -> Option<Ask> {
     let about = "The USB data lines from port 2 of the hub to the device. Cut, the device sees an unplug and keeps its power.";
     let on = device.model().data.map(|data| data == DataPath::Connected);
-    let hold = device.missing(DATA).map(str::to_owned);
-    let switch = WordSwitch::new("Data lines", about, on)
-        .words("connected", "cut")
-        .state(control(device, DATA, hold));
+    let switch = WordSwitch::new("Data lines", about, on).words("connected", "cut").state(device.known(DATA));
     let on = switch.show(ui).wanted?;
     Some(Ask::Data(if on { DataPath::Connected } else { DataPath::Cut }))
 }

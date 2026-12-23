@@ -4,8 +4,9 @@
 //! errors of the power switches, the PD source, VIO and the meter, and the holder or the reason inside a common error.
 //! Every Portwright panel calls it, so one refusal reads the same everywhere.
 
+use core::convert::Infallible;
 use portwright_api::{ActionOutcome, Cause, Holder, MeterError, PdSourceError, PowerError, VioError};
-use wire_weaver::call::{CallError, CommonCall};
+use wire_weaver::call::{CallError, CommonCall, Error};
 use ww_si::{Micros, Millis};
 
 /// An error of the dongle's API that reads as plain words.
@@ -23,12 +24,24 @@ pub fn told<E: Words>(error: CallError<E>) -> CallError<String> {
     }
 }
 
+/// As [told], for the error of a call or a property that declares no error type: what `set` and `call` give.
+pub fn told_plain(error: Error) -> CallError<String> {
+    told::<Infallible>(error.into())
+}
+
 /// `common` with its detail read as the dongle's [Cause]: "In use by the power meter".
 fn named(common: CommonCall) -> CommonCall {
     match common.common().typed::<Cause>() {
         Ok(typed) => CommonCall::rendered(common.into_common(), typed.to_string()),
         // a detail of a newer firmware: as the client showed it
         Err(_) => common,
+    }
+}
+
+/// The refusal of what has no refusals of its own.
+impl Words for Infallible {
+    fn words(&self) -> String {
+        match *self {}
     }
 }
 
@@ -155,6 +168,7 @@ fn millis(time: Millis<u32>) -> String {
 mod tests {
     use super::*;
     use wire_weaver::call::ErrorKind;
+    use wire_weaver::prelude::{CommonErrorOwned, DetailOwned};
     use ww_si::Volt;
 
     #[test]
@@ -176,6 +190,16 @@ mod tests {
         assert_eq!(gone.kind(), Some(ErrorKind::Unavailable));
         let refused = told(CallError::Api(PowerError::ForceOff));
         assert_eq!(refused.to_string(), "The switch is off");
+    }
+
+    #[test]
+    fn an_error_without_a_type_names_the_holder_too() {
+        let by = DetailOwned::Typed(Cause::Holder(Holder::Meter));
+        let in_use = CommonErrorOwned::InUse { by }.to_raw().expect("it encodes");
+        let refused = told_plain(Error::common(in_use)).to_string();
+        assert!(refused.contains(&Holder::Meter.to_string()), "{refused}");
+        let gone = told_plain(Error::unavailable("the device left"));
+        assert_eq!(gone.kind(), Some(ErrorKind::Unavailable));
     }
 
     #[test]

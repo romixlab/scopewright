@@ -8,8 +8,8 @@
 
 use crate::changes::window_time;
 use crate::question::{self, PanelApi, Questions};
-use crate::{Api, Changes, Failed, Place, following, outcome, run, spawn};
-use egui::{Context, Ui};
+use crate::{Api, Changes, DeviceCard, Failed, Place, following, run, spawn};
+use egui::{Color32, Context, Ui};
 use std::collections::BTreeMap;
 use std::future::Future;
 use sw_api::sw_api_types::{AnswerOwned, ApprovalId, ApprovalOwned};
@@ -19,7 +19,7 @@ use sw_tree::typed::Device;
 use ve_basics::calls::Feed;
 use ve_basics::calls::im_promise::{Follow, Promise, Spec};
 use ve_device::{PanelCard, State};
-use ve_theme::Tone;
+use ve_theme::{Tokens, Tone};
 use ww_si::units::Item;
 use ww_si::{Count, Millis};
 
@@ -29,10 +29,13 @@ const CHANGES_PER_FRAME_MAX: Count<Item, u32> = Count::new(1_024);
 /// How long after the device was lost it is looked for again, when the session tells of no change before.
 const LOOK_AGAIN: Millis<u32> = Millis::new(1_000);
 
+/// A connected device, and its kind in words.
+type Connected = (Device, String);
+
 /// What a call of the panel answers.
 enum Told {
     /// The device of the role, if one is connected, and the person's open questions.
-    Reached(Option<Device>, Result<Vec<ApprovalOwned>, Failed>),
+    Reached(Option<Connected>, Result<Vec<ApprovalOwned>, Failed>),
     /// The answer to a request, and what is read once, read again.
     Answered(&'static str, Result<String, Failed>, Vec<Change>),
     /// What is read once, read again.
@@ -47,6 +50,8 @@ pub struct DevicePanel<M> {
     place: Place,
     feed: Feed<Told, Failed, Changes>,
     device: Option<Device>,
+    /// What the device is, "Portwright B153 rev B": the last one known, empty before the first.
+    kind: String,
     follow: Option<Follow<Change>>,
     live: Live<M>,
     /// The time of the window's clock at which what is read once is read again; `None` while it is.
@@ -69,6 +74,7 @@ impl<M: Model> DevicePanel<M> {
             api,
             place,
             device: None,
+            kind: String::new(),
             follow: None,
             live: Live::default(),
             read_due: None,
@@ -133,8 +139,8 @@ impl<M: Model> DevicePanel<M> {
     }
 
     /// The device of the role now: a new one is followed from the start, a known one goes on.
-    fn reached(&mut self, device: Option<Device>, ctx: &Context) {
-        let Some(device) = device else {
+    fn reached(&mut self, connected: Option<Connected>, ctx: &Context) {
+        let Some((device, kind)) = connected else {
             self.live.gone();
             (self.device, self.follow, self.read_due) = (None, None, None);
             return;
@@ -146,7 +152,7 @@ impl<M: Model> DevicePanel<M> {
             self.read_due = M::READ_EVERY.map(|every| window_time(ctx).saturating_add(widened(every)));
             self.refused.clear();
         }
-        self.device = Some(device);
+        (self.device, self.kind) = (Some(device), kind);
     }
 
     /// Takes the changes the device sent, and looks for the device again once they ended.
@@ -270,28 +276,22 @@ impl<M: Model> DevicePanel<M> {
         self.waiting.contains(&request)
     }
 
-    /// What the last request did, or why it was refused: for [outcome](crate::outcome) at the panel's foot.
+    /// What the last request did, or why it was refused: as the foot of [Self::card] says it.
     pub fn last(&self) -> Option<&Result<String, String>> {
         self.last.as_ref()
     }
 
-    /// Draws the panel's foot: the question of a request that waits for the person's answer, else what the last request
-    /// came to. While a request waits here, a question of another panel of the same device shows here too, and either
-    /// place answers it.
-    pub(crate) fn foot(&mut self, ui: &mut Ui) {
+    /// Draws the question of a request that waits for the person's answer, under the card. While a request waits here, a
+    /// question of another panel of the same device shows here too, and either place answers it.
+    pub(crate) fn question(&mut self, ui: &mut Ui) {
         if let Some(why) = self.questions.cannot_ask() {
             ve_theme::props::notice(ui, Tone::Warn, format!("Dangerous requests run without asking: {why}."));
         }
         if self.waiting.is_empty() {
-            self.questions.rest();
-            return outcome(ui, self.last());
+            return self.questions.rest();
         }
-        let (is_asking, answer) = self.questions.ui(ui);
-        if let Some((id, send)) = answer {
+        if let Some((id, send)) = self.questions.ui(ui) {
             self.answer(id, question::said(send));
-        }
-        if !is_asking {
-            outcome(ui, self.last());
         }
     }
 
@@ -327,9 +327,32 @@ impl<M: Model> DevicePanel<M> {
         }
     }
 
-    /// The card the panel `title` draws in, which says how the device stands.
-    pub fn card<'a>(&'a self, title: &'a str) -> PanelCard<'a> {
-        let card = PanelCard::new(title, &self.place.role);
+    /// The state of what shows or sets the item `name`: disabled with the reason on a firmware without it, else
+    /// [Self::state_of] the request of the same name.
+    pub fn known(&self, name: &str) -> State {
+        self.known_as(name, name)
+    }
+
+    /// As [Self::known], for a control of the item `name` whose request has the name `request`.
+    pub fn known_as(&self, name: &str, request: &str) -> State {
+        self.missing(name).map_or_else(|| self.state_of(request), State::not_now)
+    }
+
+    /// The state of the control that sends `request` while `hold`, if any, keeps it from being used.
+    pub fn held(&self, request: &str, hold: Option<String>) -> State {
+        held_back(self.state_of(request), hold)
+    }
+
+    /// The card the panel draws in. It opens with the device: its colour, its role and small under it what kind it
+    /// is, then how it stands. Its foot says what the last request came to. The panel's own title is on its tab.
+    pub fn card(&self, ui: &Ui) -> DeviceCard<'_> {
+        let (name, what) = heading(&self.place.role, &self.kind);
+        let card = PanelCard::new(name, what);
+        let card = match role_colour(&self.place.role, &Tokens::of_ui(ui)) {
+            Some(colour) => card.mark(colour),
+            None => card,
+        };
+        let card = DeviceCard::new(card, self.last());
         match &self.live.link {
             Link::Reading => card.state(State::busy("reading")).note("Reads the state of every part."),
             Link::Live => card,
@@ -349,12 +372,79 @@ fn reach(api: &Api, place: Place) -> Promise<Told, Failed> {
     run(api, Spec::read("device.reach"), move |caller| {
         let Place { role, path } = place.clone();
         async move {
-            let device = Device::reach(caller.clone(), role).await?.map(|device| device.at(path));
-            Ok(Told::Reached(device, question::open(&caller).await))
+            let connected = match Device::reach(caller.clone(), role).await? {
+                Some(device) => {
+                    let kind = device.kind().await;
+                    Some((device.at(path), kind))
+                }
+                None => None,
+            };
+            Ok(Told::Reached(connected, question::open(&caller).await))
         }
     })
 }
 
 fn widened(time: Millis<u32>) -> Millis<u64> {
     Millis::new(time.get().into())
+}
+
+/// `state`, or disabled with the reason `hold` where the control could be used otherwise: one that is at work or whose
+/// device is away says that first.
+pub fn held_back(state: State, hold: Option<String>) -> State {
+    match (state, hold) {
+        (State::Ready | State::Trouble { .. }, Some(why)) => State::not_now(why),
+        (state, _) => state,
+    }
+}
+
+/// The first and the second line of a card: the role and the kind, or the kind alone while no role is named.
+fn heading<'a>(role: &'a str, kind: &'a str) -> (&'a str, &'a str) {
+    match (role, kind) {
+        ("", "") => ("No device", ""),
+        ("", kind) => (kind, ""),
+        named => named,
+    }
+}
+
+/// The colour of the device under `role`, one of the theme's categories: the same on every panel, and the next one for
+/// the next number of a role, `portwright1` after `portwright0`. `None` without a role.
+// TODO(PLAT-75): the timeline's lanes of the device take it too.
+fn role_colour(role: &str, tokens: &Tokens) -> Option<Color32> {
+    if role.is_empty() {
+        return None;
+    }
+    let palette = &tokens.colors.cat;
+    palette.get(role.bytes().map(usize::from).sum::<usize>() % palette.len()).copied()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_card_opens_with_the_role_and_without_one_with_the_kind() {
+        assert_eq!(heading("board", "Portwright B153 rev B"), ("board", "Portwright B153 rev B"));
+        assert_eq!(heading("", "Portwright B153 rev B"), ("Portwright B153 rev B", ""));
+        assert_eq!(heading("board", ""), ("board", ""), "not reached yet");
+    }
+
+    #[test]
+    fn two_devices_of_one_product_have_two_colours() {
+        let tokens = Tokens::dark();
+        let first = role_colour("portwright0", &tokens);
+        assert!(first.is_some());
+        assert_eq!(first, role_colour("portwright0", &tokens));
+        assert_ne!(first, role_colour("portwright1", &tokens));
+        assert_eq!(role_colour("", &tokens), None);
+    }
+
+    #[test]
+    fn a_hold_disables_what_could_be_used_and_nothing_else() {
+        let hold = || Some("The meter holds it".to_owned());
+        assert!(matches!(held_back(State::Ready, hold()), State::NotNow(_)));
+        assert!(matches!(held_back(State::refused("no"), hold()), State::NotNow(_)));
+        assert!(matches!(held_back(State::busy("asked"), hold()), State::Busy { .. }));
+        assert!(matches!(held_back(State::gone("left"), hold()), State::Gone(_)));
+        assert!(matches!(held_back(State::Ready, None), State::Ready));
+    }
 }

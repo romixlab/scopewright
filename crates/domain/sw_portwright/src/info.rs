@@ -104,7 +104,7 @@ impl Info {
             RevisionSource::Provisional => ", provisional",
             _ => "",
         };
-        Some(format!("{} rev {}{source}", board.name.as_str(), board.revision.as_str()))
+        Some(format!("{}{source}", sw_tree::typed::board_kind(board)))
     }
 
     /// Which hub the board has.

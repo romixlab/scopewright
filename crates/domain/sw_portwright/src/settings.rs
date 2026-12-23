@@ -134,7 +134,7 @@ impl PowerOn {
     /// The voltage limit that is kept.
     fn vbus_voltage(&self) -> Volt {
         match &self.plug_vbus {
-            Some(VbusMode::ForceOn { max_voltage } | VbusMode::Auto { max_voltage, .. }) => *max_voltage,
+            Some(VbusMode::ForceOn { max_voltage } | VbusMode::Auto { max_voltage, .. }) => crate::send::volts(max_voltage.to_f64()),
             _ => VBUS_VOLTAGE,
         }
     }
