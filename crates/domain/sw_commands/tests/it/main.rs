@@ -33,6 +33,7 @@ mod quitting;
 mod rate;
 mod read_only;
 mod reads;
+mod reconnect;
 mod record;
 mod recover;
 mod rename;

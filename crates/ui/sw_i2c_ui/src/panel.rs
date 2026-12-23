@@ -1,11 +1,12 @@
 //! The commander's panel: reaches its bus as the session's devices and roles change, keeps the rows the person
-//! edits, sends a row's transaction and saves the rows as the bus's list; never blocks.
+//! edits, sends a row's transaction or the register editor's, and saves the rows as the bus's list; never blocks.
 
-use crate::request::{self, Bus, Done};
+use crate::registers::Registers;
+use crate::request::{self, Bus, Done, Target};
 use crate::rows::{self, Last, Row};
-use crate::table;
+use crate::table::{self, View};
 use egui::Ui;
-use sw_api::sw_library_api::I2cListOwned;
+use sw_api::sw_library_api::{I2cListOwned, I2cTransactionOwned};
 use sw_api::sw_session_api::ChangeKind;
 use sw_panels::{Api, Changes, Failed};
 use ve_basics::calls::Feed;
@@ -21,6 +22,8 @@ pub struct CommanderPanel {
     reached: Option<Result<Bus, String>>,
     /// The list as saved; `None` until read.
     saved: Option<I2cListOwned>,
+    view: View,
+    registers: Registers,
     rows: Vec<Row>,
     /// The row removed last and where it stood, for Undo remove.
     removed: Option<(usize, Row)>,
@@ -53,6 +56,8 @@ impl CommanderPanel {
             feed,
             reached: None,
             saved: None,
+            view: View::default(),
+            registers: Registers::new(),
             rows: Vec::new(),
             removed: None,
             row_id: 0,
@@ -85,16 +90,36 @@ impl CommanderPanel {
                     row.last = Some(Last::Failed("no answer came".to_owned()));
                 }
             }
+            self.registers.lost();
         }
         if let Some(failed) = &self.failed {
             ve_theme::props::notice(ui, Tone::Crit, failed.as_str());
         }
         let up = self.bus(ui);
+        self.registers.follow(self.reached.as_ref());
+        match self.view {
+            View::Transactions => self.transactions(ui, up),
+            View::Registers => {
+                ui.horizontal(|ui| {
+                    table::views(ui, &mut self.view);
+                    self.registers.bar(ui);
+                });
+                self.registers.ui(ui);
+            }
+        }
+        self.send_register();
+    }
+
+    /// Draws the rows with their bar and does what the person asked for; `up` when the bus can be sent to.
+    fn transactions(&mut self, ui: &mut Ui, up: bool) {
         let mut asks = Vec::new();
         let saved = self.saved.is_some();
         let unsaved = self.unsaved();
         let removed = self.removed.as_ref().map(|(_, row)| row);
-        table::bar(ui, (&self.rows, removed), saved, unsaved, &mut asks);
+        ui.horizontal(|ui| {
+            table::views(ui, &mut self.view);
+            table::bar(ui, (&self.rows, removed), saved, unsaved, &mut asks);
+        });
         table::rows(ui, &mut self.rows, up, &mut asks);
         for ask in asks {
             self.ask(ask);
@@ -139,27 +164,43 @@ impl CommanderPanel {
         }
     }
 
+    /// Sends the transaction of the row `row`.
     fn send(&mut self, row: u64) {
-        let Some(Ok(Bus::Up(methods))) = &self.reached else { return };
-        let Some(at) = self.rows.iter().position(|kept| kept.id == row) else {
-            return;
-        };
-        let call = self.rows[at]
-            .transaction()
-            .and_then(|transaction| sw_i2c::call(&transaction).map_err(|e| e.to_string()));
-        let path = call.as_ref().ok().and_then(|(method, _)| methods.path(*method)).map(<[u32]>::to_vec);
-        let (Ok(call), Some(path)) = (call, path) else {
-            self.rows[at].last = Some(Last::Failed("not sent: the row names no transaction".to_owned()));
+        let Some(transaction) = self.rows.iter().find(|kept| kept.id == row).map(Row::transaction) else {
             return;
         };
         self.ticket = self.ticket.saturating_add(1);
-        let (api, role, ticket) = (&self.api, self.role.clone(), self.ticket);
-        let send = |api| sw_panels::answered(request::send(api, role, path, call, row, ticket));
+        let ticket = self.ticket;
+        let sent = transaction.and_then(|transaction| self.call(&transaction, Target::Row { row, ticket }));
+        if let Some(row) = self.rows.iter_mut().find(|kept| kept.id == row) {
+            row.last = Some(match sent {
+                Ok(()) => Last::Waiting { ticket },
+                Err(why) => Last::Failed(format!("not sent: {why}")),
+            });
+        }
+    }
+
+    /// Sends the transaction the register editor asks for next, if any.
+    fn send_register(&mut self) {
+        let Some((ticket, transaction)) = self.registers.take() else {
+            return;
+        };
+        if let Err(why) = self.call(&transaction, Target::Register { ticket }) {
+            self.registers.answered(ticket, Err(why));
+        }
+    }
+
+    /// Calls the bus with `transaction`; the answer comes for `target`.
+    fn call(&mut self, transaction: &I2cTransactionOwned, target: Target) -> Result<(), String> {
+        let Some(Ok(Bus::Up(methods))) = &self.reached else {
+            return Err("the bus cannot be reached".to_owned());
+        };
+        let call = sw_i2c::call(transaction).map_err(|e| e.to_string())?;
+        let path = methods.path(call.0).ok_or_else(|| "the bus has no such call".to_owned())?.to_vec();
+        let (api, role) = (&self.api, self.role.clone());
+        let send = |api| sw_panels::answered(request::send(api, role, path, call, target));
         let sent = self.feed.send(|| sw_panels::spawn(api, "i2c.send", send));
-        self.rows[at].last = Some(match sent {
-            Ok(()) => Last::Waiting { ticket: self.ticket },
-            Err(_full) => Last::Failed("not sent: too many requests wait".to_owned()),
-        });
+        sent.map_err(|_full| "too many requests wait".to_owned())
     }
 
     fn save(&mut self) {
@@ -194,7 +235,8 @@ impl CommanderPanel {
                     Err(why) => self.failed = Some(format!("The saved list cannot be read: {why}")),
                 }
             }
-            Done::Sent { row, ticket, result } => {
+            Done::Sent { target: Target::Register { ticket }, result } => self.registers.answered(ticket, result),
+            Done::Sent { target: Target::Row { row, ticket }, result } => {
                 let waiting = Some(Last::Waiting { ticket });
                 if let Some(row) = self.rows.iter_mut().find(|kept| kept.id == row && kept.last == waiting) {
                     row.last = Some(result.map_or_else(Last::Failed, Last::Replied));

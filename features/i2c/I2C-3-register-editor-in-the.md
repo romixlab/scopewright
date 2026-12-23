@@ -1,9 +1,17 @@
 ---
 id: I2C-3
 title: Register editor in the commander
-status: planned
-summary: The commander edits a chip's registers by its register map, once `sw_regmap` models them.
+status: done
+summary: The commander's register view reads a chip's registers by name and writes them bit by bit, each read back after a write; BQ769x2 for now.
 code:
   - crates/ui/sw_regmap_ui/src
+  - crates/ui/sw_i2c_ui/src/registers.rs
+tests:
+  - crates/ui/sw_i2c_ui/tests/it/main.rs
 related: [DEC-2]
 ---
+
+- Done: every register of the BQ769x2 with its last value, Read and Read all, and Write for Alarm Enable and Alarm
+  Status, by tick or in hex; a refusal shows the bus's own reason.
+- Done: each transfer goes out as a row's does, so it stands on the bus's I2C track.
+- Missing: sending subcommands, reading again on a timer.

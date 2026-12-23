@@ -82,7 +82,12 @@ mod tests {
     use super::*;
 
     fn release(version: VersionOwned) -> Release {
-        Release { version, published: String::new(), notes: Vec::new(), takes: None }
+        Release {
+            version,
+            published: String::new(),
+            notes: Vec::new(),
+            takes: None,
+        }
     }
 
     #[test]

@@ -54,7 +54,7 @@ pub use record::{Input, Items, Now, OpenStream, Recorder, RecorderTask};
 pub use series::SeriesTrack;
 pub use sound::{SOUND_NOTICES_MAX, SoundTake, SoundTakeError, TakeCalls, TakeDone, Taken};
 pub use stamp::is_timed;
-pub use sw_clock::DeviceClock;
+pub use sw_clock::{ClockFollower, DeviceClock};
 
 /// Most bytes a store of [Captures::in_memory] holds; past it the oldest pieces of every run go.
 pub(crate) const STORE_MAX: Count<Byte, u64> = Count::new(256 << 20);

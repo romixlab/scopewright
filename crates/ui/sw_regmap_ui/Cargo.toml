@@ -15,6 +15,8 @@ sw_panels = { workspace = true }
 sw_regmap = { workspace = true }
 # the parts a panel is drawn with
 ve_device = { workspace = true }
+# the spacing, and the notice of a refusal
+ve_theme = { workspace = true }
 
 [lints]
 workspace = true

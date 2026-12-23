@@ -13,7 +13,14 @@ publish = false
 sw_decode_api = { workspace = true }
 sw_items = { workspace = true }
 sw_regmap = { workspace = true }
+# reading and writing the items' bytes
+ww_api = { workspace = true }
+# the address of the chip a call talks to
+ww_i2c = { workspace = true }
 ww_si = { workspace = true, features = ["counting"] }
+
+[dev-dependencies]
+ww_si = { workspace = true, features = ["counting", "information", "time"] }
 
 [lints]
 workspace = true

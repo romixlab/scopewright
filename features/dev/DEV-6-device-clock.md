@@ -1,11 +1,15 @@
 ---
 id: DEV-6
 title: Device clock
-status: wip
+status: done
 summary: Device time mapped onto the host clock, so tracks of several devices align.
 code:
+  - crates/domain/sw_clock
   - crates/domain/sw_devices/src/clock.rs
+  - crates/domain/sw_commands/src/record/followed.rs
 ---
 
-- Done: a recording reads each device's clock once, at its start (`sw_clock`, `sw_devices/src/clock.rs`).
-- Missing: the drift of the device's crystal, followed while the recording runs.
+- A recording reads each device's clock at its start, then every 10 s while a stream of the device is recorded: the
+  drift of the device's crystal is taken out of the times of its items.
+- When the device comes back, its clock is read anew before its streams open. One that does not answer is recorded at
+  arrival times.

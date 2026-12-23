@@ -138,7 +138,7 @@ impl Row {
 }
 
 /// `bytes` within the limit `N`, which [parse_bytes] held them to.
-fn bounded<const N: usize>(bytes: Vec<u8>) -> Result<MaxLen<Vec<u8>, N>, String> {
+pub(crate) fn bounded<const N: usize>(bytes: Vec<u8>) -> Result<MaxLen<Vec<u8>, N>, String> {
     MaxLen::new(bytes).map_err(|_too_many| format!("bytes: at most {N}"))
 }
 
