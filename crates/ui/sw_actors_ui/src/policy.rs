@@ -131,7 +131,7 @@ fn save(ui: &mut Ui, draft: &[Row], edited: bool) -> Option<PolicyOwned> {
         (Ok(_), true) => None,
     };
     let help = "Puts the draft in force for every call from now on, and keeps it";
-    let response = ui.add(ActionButton::new("Save policy", help).primary().disabled_because(why_not));
+    let response = ui.add(ActionButton::new("Save policy", help).disabled_because(why_not));
     if response.clicked() { policy.ok() } else { None }
 }
 

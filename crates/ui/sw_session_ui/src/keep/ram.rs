@@ -100,7 +100,7 @@ impl Keeper {
         let why = blocked.or_else(|| busy.clone());
         let tooltip = "Save the session to this path and go on there; a recording goes on into it";
         ui.horizontal(|ui| {
-            if ui.add(ActionButton::new("Save as", tooltip).primary().disabled_because(why)).clicked() {
+            if ui.add(ActionButton::new("Save as", tooltip).disabled_because(why)).clicked() {
                 let path = self.path_to_save().unwrap_or_default();
                 self.send(Command::SaveAs(path));
             }
