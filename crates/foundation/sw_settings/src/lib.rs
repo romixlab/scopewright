@@ -9,6 +9,7 @@ mod agents;
 mod analysis;
 mod bursts;
 mod calls;
+mod exports;
 mod mcp;
 mod projects;
 mod session;
@@ -20,6 +21,7 @@ pub use agents::AgentsSettings;
 pub use analysis::{AddedRun, AnalysisKind, AnalysisSettings, SaveData};
 pub use bursts::{BurstsPreset, BurstsSettings, Db, Thresholds};
 pub use calls::{CallsSettings, SlowFrame};
+pub use exports::{Decimals, ExportDecimal, ExportDigits, ExportLineEnd, ExportSeparator, ExportTime, ExportUnits, ExportsSettings, Provenance};
 pub use mcp::{McpSettings, ReplySize};
 pub use projects::{ProjectsSettings, SimilarOpens};
 pub use session::{Bytes, MACHINE_BYTES_UNKNOWN, MemoryFull, MemoryMax, SessionSettings, SpillBytes, SpillIdle};
@@ -61,6 +63,8 @@ pub struct Settings {
     pub start: StartSettings,
     /// How the timeline draws its lanes where a lane sets nothing of its own (TL-304).
     pub timeline: TimelineSettings,
+    /// How exported files are written where the project sets nothing of its own (FILE-15).
+    pub exports: ExportsSettings,
 }
 
 impl Settings {
@@ -143,6 +147,13 @@ mod tests {
             "timeline.spectrogram_levels",
             "timeline.fold_lanes",
             "timeline.folded_height",
+            "exports.separator",
+            "exports.decimal",
+            "exports.line_end",
+            "exports.units",
+            "exports.time",
+            "exports.digits",
+            "exports.provenance",
         ];
         assert_eq!(names, expected);
         for key in &keys {
