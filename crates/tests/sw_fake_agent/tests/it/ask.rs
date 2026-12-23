@@ -3,7 +3,7 @@
 use crate::{Bench, FAKE, Fake, until};
 use egui::{Event, Modifiers, PointerButton, Pos2};
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable as _;
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use sw_agent::{Preset, Seat, TellError, TileId, Token};
 use sw_agent_ui::AgentWidget;
 use sw_api::sw_api_types::ww_si::Nanos;

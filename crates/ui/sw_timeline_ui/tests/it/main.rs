@@ -22,6 +22,7 @@ mod recompute;
 mod record;
 mod runs;
 mod session;
+mod shown;
 mod sound;
 mod sound_card;
 mod span;

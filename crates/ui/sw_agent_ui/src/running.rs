@@ -87,7 +87,7 @@ fn outcome(end: &End) -> Outcome {
 fn in_words(error: &StartError) -> String {
     match error {
         StartError::System(cause) => format!("{error}: {cause}"),
-        StartError::NoFolder(_) | StartError::ForeignConpty(_) => error.to_string(),
+        _ => error.to_string(),
     }
 }
 

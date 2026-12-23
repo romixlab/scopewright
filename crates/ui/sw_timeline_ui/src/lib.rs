@@ -64,6 +64,7 @@ mod play_web;
 mod puck;
 #[cfg(not(target_arch = "wasm32"))]
 mod rate;
+mod shown;
 #[cfg(not(target_arch = "wasm32"))]
 mod spans;
 #[cfg(not(target_arch = "wasm32"))]
@@ -110,6 +111,7 @@ pub use lane_folds::give_lane_folds;
 pub use levels::give_levels;
 pub use onto::{Onto, Zone, onto_at};
 pub use puck::{Puck, forget_puck, give_puck, given_puck};
+pub use shown::{is_pointed, point_at};
 pub use sw_demo::NAME as DEMO_NAME;
 
 /// Whether `widget` is the timeline panel.
@@ -176,6 +178,9 @@ pub struct TimelinePanel {
     /// Transient: the cursor last sent to the session's view (AI-5).
     #[serde(skip)]
     cursor: cursor::Shared,
+    /// Transient: its selection and window in the shared view (AI-28).
+    #[serde(skip)]
+    shown: shown::Shown,
     /// Transient: the zones over a sound lane while a file is dragged over it (FILE-4).
     #[cfg(not(target_arch = "wasm32"))]
     #[serde(skip)]
@@ -557,7 +562,8 @@ impl Widget for TimelinePanel {
         let (chosen, not_drawn) = chosen(ui, shown, card);
         let moving = drawn.view.transport().holds() || self.playback.plays();
         let unshared = self.cursor.frame(ui.ctx(), self.api.as_ref(), (&drawn.view, moving));
-        self.error = unshared.or(steered.err()).or(asked.err()).or(not_drawn);
+        let unshown = self.shown.frame(ui.ctx(), self.api.as_ref(), (&commands, &mut *drawn, moving));
+        self.error = unshared.or(unshown).or(steered.err()).or(asked.err()).or(not_drawn);
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(analyses) = &mut self.analyses {
             analysed(analyses, (ui.ctx(), &commands), &chosen, drawn.captures.store());

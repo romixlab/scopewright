@@ -126,9 +126,9 @@ impl Ready {
         if is_typed_in(ui.ctx(), room) {
             self.title.typed();
         }
-        let links = ProjectLinks { commands: &self.commands, session: live.seat.session };
+        let links = ProjectLinks { ctx: &self.ctx, commands: &self.commands, session: live.seat.session };
         if let Some(used) = live.area.ui(ui, &links) {
-            links::follow(ui.ctx(), &self.api, &used);
+            links::follow(&links, &self.api, &used);
         }
         if std::mem::take(&mut live.takes_keys) {
             live.area.focus(ui.ctx());

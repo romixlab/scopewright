@@ -341,6 +341,7 @@ impl Window {
         asked.extend(closes);
         self.keeper.ask_ui(ui.ctx());
         self.files.dialog_ui(ui.ctx());
+        sw_panels::notice::show(ui.ctx());
         sw_timeline_ui::glide_to_runs(ui.ctx(), &self.files.take_imported());
         let connect = self.follow_start(ui.ctx());
         let shell = &self.shell;

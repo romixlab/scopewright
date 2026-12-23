@@ -2,7 +2,7 @@
 
 use crate::{Bench, FAKE, until};
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable as _;
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use sw_agent::{Phase, Preset, ShellEnv};
 use sw_agent_ui::AgentWidget;
 use ve_basics::calls::im_promise::{Runtime, Settings as PromiseSettings, Wake};

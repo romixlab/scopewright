@@ -32,6 +32,7 @@ mod quit_ask;
 mod quitting;
 pub(crate) mod recover;
 mod replaced;
+mod reveal;
 mod settings;
 mod settled;
 #[cfg(windows)]
