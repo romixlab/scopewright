@@ -96,6 +96,17 @@ fn a_pick_is_sent_only_with_start() {
 }
 
 #[test]
+fn a_panel_opened_late_does_not_claim_the_whole_log() {
+    let bench = phone();
+    let mut early = open(&bench);
+    agree(&bench, &mut early);
+    until(&mut early, "the device's arrival", |h| shows(h, "since the device came"));
+    let mut late = open(&bench);
+    until(&mut late, "the contract", |h| shows(h, "taken: 0.50 A"));
+    assert!(!shows(&late, "since the device came"));
+}
+
+#[test]
 fn a_new_offer_goes_to_a_running_source_at_once() {
     let bench = phone();
     let mut h = open(&bench);
@@ -103,6 +114,7 @@ fn a_new_offer_goes_to_a_running_source_at_once() {
     nudge(&mut h, "Offered current");
     let wanted = PdSource::Source { max_current: Ampere::milli(550_u32), sender_response: None };
     until(&mut h, "the dongle to take it", |_| source(&bench) == wanted);
+    until(&mut h, "the answer", |h| shows(h, "The source starts over with the new offer."));
     bench.mock.advance(AGREED_ANEW);
     until(&mut h, "the new offer", |h| shows(h, "Offered current: 0.55 A"));
     until(&mut h, "the new contract", |h| shows(h, "taken: 0.55 A"));

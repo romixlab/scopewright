@@ -22,6 +22,8 @@ const STEPS_PER_AMPERE: f64 = 20.0;
 const GUARD: f64 = 1.25;
 /// How long the standard lets a device take for its answer.
 const STANDARD_ANSWER: Millis<u32> = Millis::new(30);
+/// Offers nearer to each other than this, in amperes and in seconds, are the same.
+const HALF_A_MILLI: f64 = 0.000_5;
 /// The longest time the dongle waits for an answer.
 const LONGEST_ANSWER: Millis<u32> = Millis::new(1_000);
 
@@ -64,6 +66,18 @@ impl Offer {
         }
     }
 
+    /// How long the source waits for an answer, in seconds.
+    fn waits(&self) -> f64 {
+        self.answer.unwrap_or(Second::from(STANDARD_ANSWER)).to_f64()
+    }
+
+    /// Whether `other` offers the same to the milliampere and the millisecond: another program may have set the
+    /// source with numbers that are a rounding away.
+    fn is_same_as(&self, other: &Self) -> bool {
+        let is_near = |one: f64, two: f64| (one - two).abs() < HALF_A_MILLI;
+        is_near(self.current.to_f64(), other.current.to_f64()) && is_near(self.waits(), other.waits())
+    }
+
     /// This offer with the current `wanted` in amperes, on the nearest step.
     fn with_current(&self, wanted: f64) -> Option<Self> {
         let stepped = (wanted.clamp(OFFERS.0, OFFERS.1) * STEPS_PER_AMPERE).round() / STEPS_PER_AMPERE;
@@ -89,21 +103,23 @@ pub(super) fn amps(value: Option<f64>) -> Number {
 
 /// The offer and what the device took of it; gives back a new offer that was asked for.
 pub(super) fn section(ui: &mut Ui, device: &DevicePanel<Pd>, offer: &Offer) -> Option<Offer> {
-    Section::new(sign::POWER, "Offer").fact(fact(device)).show(ui, |ui| {
+    Section::new(sign::POWER, "Offer").fact(fact(device.model().state.as_ref())).show(ui, |ui| {
         let current = current(ui, device, offer);
         numbers(ui, device);
         let answer = answer(ui, device, offer);
         // a click that changes nothing must not start the source over
-        current.or(answer).filter(|wanted| wanted != offer)
+        current.or(answer).filter(|wanted| !wanted.is_same_as(offer))
     })
 }
 
 /// How the offer stands with the device.
-fn fact(device: &DevicePanel<Pd>) -> &'static str {
-    match &device.model().state {
+fn fact(state: Option<&PdState>) -> &'static str {
+    match state {
         None => "",
         Some(PdState::Off) => "sent when the source starts",
         Some(PdState::Unattached) => "sent when a device comes",
+        // the state does not say whether the offer went out: VBUS comes on before it
+        Some(PdState::Attached { .. }) => "no answer yet",
         Some(PdState::Contract { .. }) => "taken",
         Some(PdState::Failed { .. }) => "not sent",
         Some(_) => "sent",
@@ -123,7 +139,11 @@ fn current(ui: &mut Ui, device: &DevicePanel<Pd>, offer: &Offer) -> Option<Offer
     let wanted = row_with(ui, "offered", NAME, |ui| {
         let bar = LimitBar::new("Offered current", about, Kind::Contract, 0.0..=OFFERS.1).limit(offered).live(live);
         let asked = bar.written(|value| amps(Some(value))).width(BAR).state(control(device)).show(ui);
-        ui.add(Value::new("offered", about, amps(asked.held.or(offered))).state(device.state()));
+        ui.add(
+            Value::new("offered", about, amps(asked.held.or(offered)))
+                
+                .state(device.state()),
+        );
         asked.wanted
     });
     offer.with_current(wanted?)
@@ -159,9 +179,8 @@ fn numbers(ui: &mut Ui, device: &DevicePanel<Pd>) {
 fn answer(ui: &mut Ui, device: &DevicePanel<Pd>, offer: &Offer) -> Option<Offer> {
     let about = "The standard says 30 ms. Longer is a test setting for slow devices.";
     let [standard, longest] = [STANDARD_ANSWER, LONGEST_ANSWER].map(|time| Second::from(time).to_f64());
-    let waits = offer.answer.map_or(standard, |answer| answer.to_f64());
+    let waits = offer.waits();
     let state = match control(device) {
-        State::Ready if device.model().source.is_none() => State::unread("Not read from the device yet."),
         State::Ready if offer.answer.is_some() => State::warning("test", "Longer than the standard's 30 ms."),
         state => state,
     };
@@ -174,4 +193,29 @@ fn answer(ui: &mut Ui, device: &DevicePanel<Pd>, offer: &Offer) -> Option<Offer>
         asked.wanted
     });
     offer.with_answer(wanted?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use portwright_api::CcPolarity;
+
+    #[test]
+    fn a_rounding_is_no_new_offer() {
+        let set_elsewhere = Offer {
+            current: Ampere::base(0.55_f32),
+            answer: Some(Second::base(0.03_f32)),
+        };
+        let picked = Offer { current: Ampere::milli(550_u32), answer: None };
+        assert!(picked.is_same_as(&set_elsewhere));
+        assert!(!picked.is_same_as(&Offer { current: Ampere::milli(551_u32), ..picked.clone() }));
+        assert!(!picked.is_same_as(&Offer { answer: Some(Second::milli(31_u32)), ..picked.clone() }));
+    }
+
+    #[test]
+    fn a_device_that_was_only_found_has_no_offer_said_to_be_sent() {
+        let cc = CcPolarity::Cc1;
+        assert_eq!(fact(Some(&PdState::Attached { cc })), "no answer yet");
+        assert_eq!(fact(Some(&PdState::NoPd { cc })), "sent");
+    }
 }
