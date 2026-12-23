@@ -179,7 +179,7 @@ impl Lane {
 }
 
 /// What the track `at` is and how many of its items start in `span`; `None` when it cannot be read, such as in a run
-/// that was closed. The reads log why; the line then goes without a count.
+/// removed since. The reads log why; the line then goes without a count.
 fn held(session: &Session, at: TrackRef, span: TimeRange) -> Option<(TrackInfoOwned, Count<Item, u64>)> {
     let info = read::summary(session, at, Some(INSTANT)).ok()?.info;
     let counted = read::measure(session, at, span, Measure::Count).ok()?;

@@ -31,14 +31,15 @@ of it: no need to read the app's source. What devices, recordings and files hold
 - Reads, edits and recording run at once. What acts on hardware, sends, saves or deletes may wait until the person answers
   in the Agents panel. Say what you wait for. A refusal is an answer: do not try the same another way.
 
-## Limits
-
-- `capture` reads what this session recorded itself. Tracks of an opened project, the demo, a decoder or an analysis
-  answer `UnknownTape` or `UnknownTrack`: say so and stop looking.
-
 ## The commonest jobs
 
 A word in capitals stands for a value of an earlier answer.
+
+"This one here": what the person selected, its tracks, its time and its items:
+
+```json
+{"tool":"query","arguments":{"path":"capture.find","args":{"sought":"Selected"}}}
+```
 
 What is open and what can be recorded:
 

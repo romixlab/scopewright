@@ -22,6 +22,8 @@ ww_json = { workspace = true }
 ww_quantity = { workspace = true }
 ww_self = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["information", "counting"] }
+# the definitions of tracks, and the samples of series
+ww_tape = { workspace = true, features = ["std"] }
 
 [dev-dependencies]
 # the item type the tests' tracks name

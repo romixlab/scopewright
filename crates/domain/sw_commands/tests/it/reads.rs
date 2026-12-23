@@ -21,15 +21,15 @@ fn ms(at: i64) -> SessionTime {
     SessionTime::new(Nanos::new(at * 1_000_000))
 }
 
-fn span(start: i64, end: i64) -> TimeRange {
+pub(crate) fn span(start: i64, end: i64) -> TimeRange {
     TimeRange::new(ms(start), ms(end)).expect("start before end")
 }
 
-fn everything() -> TrackFilterOwned {
+pub(crate) fn everything() -> TrackFilterOwned {
     TrackFilterOwned { tape: None, source: None, name: None }
 }
 
-fn unfiltered() -> ItemFilterOwned {
+pub(crate) fn unfiltered() -> ItemFilterOwned {
     ItemFilterOwned { types: MaxLen::default(), text: None, field: None }
 }
 
@@ -43,7 +43,7 @@ fn field(field: &str, op: FieldOp, value: &str) -> ItemFilterOwned {
     ItemFilterOwned { field: Some(test), ..unfiltered() }
 }
 
-async fn listed(bench: &Bench, filter: TrackFilterOwned) -> Vec<TrackInfoOwned> {
+pub(crate) async fn listed(bench: &Bench, filter: TrackFilterOwned) -> Vec<TrackInfoOwned> {
     let page = bench
         .served
         .capture()
@@ -60,11 +60,11 @@ pub(crate) async fn track(bench: &Bench, path: &str) -> TrackRef {
     listed(bench, everything()).await.into_iter().find(of).expect("the stream has a track").track
 }
 
-async fn page(bench: &Bench, query: ItemQueryOwned) -> ItemPageOwned {
+pub(crate) async fn page(bench: &Bench, query: ItemQueryOwned) -> ItemPageOwned {
     bench.served.capture().items(&Bench::agent(), query).await.expect("the items are read")
 }
 
-fn query(track: TrackRef, range: TimeRange) -> ItemQueryOwned {
+pub(crate) fn query(track: TrackRef, range: TimeRange) -> ItemQueryOwned {
     ItemQueryOwned {
         track,
         range,
@@ -109,13 +109,13 @@ async fn of_acts(bench: &Bench, paths: &[&str]) -> TapeRun {
 const SAID: [&str; 3] = ["boot", "ready", "ready"];
 
 /// A recording of what `console[0]` gets: "boot", "ready" and "ready" at 1, 2 and 3 ms.
-async fn of_text(bench: &Bench) -> TrackRef {
+pub(crate) async fn of_text(bench: &Bench) -> TrackRef {
     recording(bench, &["console[0].received"], SAID.len(), |nth| bench.device.consoles()[0].receive(SAID[nth])).await;
     track(bench, "console[0].received").await
 }
 
 /// A recording of a current of 100 mA from 1 ms, 300 mA from 2 ms, 200 mA from 3 ms.
-async fn of_current(bench: &Bench) -> TrackRef {
+pub(crate) async fn of_current(bench: &Bench) -> TrackRef {
     let currents = [100, 300, 200];
     recording(bench, &["plug.current"], currents.len(), |nth| {
         bench.device.plug().measure(Fixed::new(currents[nth]))

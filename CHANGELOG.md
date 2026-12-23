@@ -8,6 +8,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- Agents read every track of a saved or opened project: recordings, sound files, spectrograms and bursts (TL-7).
+- `capture.find` gives agents the tracks, time and items behind the selection, a link or a lane's name (AI-35).
+- `capture.tracks` tells each track's tape, whether it still records and whether the timeline shows it (TL-7).
 - `scopewright --data FOLDER` keeps the window's state, logs and unsaved projects apart, such as for a preview (PLAT-78).
 - Farm: many dongles as tiles by computer, with cut, cycle and update for all or the picked ones (DEV-35).
 - Try the demo also connects a pretend Portwright with a charging phone, to try every device panel without hardware (PLAT-10).
