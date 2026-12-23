@@ -52,7 +52,7 @@ impl Linked {
             return;
         };
         let takes_agents = agents.host().window.is_some();
-        let Some(line) = line(link, seat.preset, (now, takes_agents)) else {
+        let Some(line) = line(link, (seat.preset, seat.host.as_deref()), (now, takes_agents)) else {
             return;
         };
         if let Some(rest) = rest(link, now) {
@@ -93,8 +93,9 @@ fn rest(link: Link, now: SessionTime) -> Option<Duration> {
     u64::try_from(left).ok().filter(|left| *left > 0).map(Duration::from_nanos)
 }
 
-/// What to say of `link` of an agent of `preset` at `now`, in an app that takes agents or not.
-fn line(link: Link, preset: Preset, (now, takes_agents): (SessionTime, bool)) -> Option<Line> {
+/// What to say of `link` of an agent of `preset` at `now`, in an app that takes agents or not; `host` is the other PC it
+/// runs on.
+fn line(link: Link, (preset, host): (Preset, Option<&str>), (now, takes_agents): (SessionTime, bool)) -> Option<Line> {
     let is_open = match link {
         Link::Joined => {
             return Some(Line {
@@ -128,7 +129,10 @@ fn line(link: Link, preset: Preset, (now, takes_agents): (SessionTime, bool)) ->
         badge: "not connected",
         tone: Tone::Warn,
         about: "The agent cannot see or do anything in Scopewright",
-        said: Said::Why(why(preset, (takes_agents, is_open))),
+        said: Said::Why(match host {
+            Some(host) if takes_agents && !is_open => why_far(preset, host),
+            _ => why(preset, (takes_agents, is_open)),
+        }),
     })
 }
 
@@ -140,6 +144,15 @@ fn lost(preset: Preset) -> String {
             "Start the agent again to connect it; Resume goes on with its conversation".to_owned()
         }
     }
+}
+
+/// As [why] for an agent on the PC `host`, of which no connection came.
+fn why_far(preset: Preset, host: &str) -> String {
+    let name = preset.name();
+    format!(
+        "Nothing came from {host} yet. Answer the questions of ssh and of {name} in the terminal first. Then look at what may \
+         stop it: this PC's firewall, the rules of the tailnet, or none of scopewright, socat and nc on {host}"
+    )
 }
 
 /// Why no connection of an agent of `preset` joined, as far as the app sees, and what to do.
@@ -176,7 +189,7 @@ mod tests {
 
     /// The badge and the reason of `link` after `seconds`.
     fn told(link: Link, preset: Preset, seconds: i64, takes_agents: bool) -> Option<(&'static str, String)> {
-        let line = line(link, preset, (at(seconds), takes_agents))?;
+        let line = line(link, (preset, None), (at(seconds), takes_agents))?;
         let why = match line.said {
             Said::Project => String::new(),
             Said::Why(why) => why,
@@ -195,6 +208,13 @@ mod tests {
         assert!(why.starts_with("Codex started"), "{why}");
         let (_, why) = told(awaited(false), Preset::Gemini, 20, true).expect("a line");
         assert!(why.contains("Press Connect"), "{why}");
+    }
+
+    #[test]
+    fn one_on_another_pc_is_told_what_may_stop_it() {
+        let link = awaited(false);
+        let line = line(link, (Preset::Claude, Some("build")), (at(20), true)).expect("a line");
+        assert!(matches!(line.said, Said::Why(why) if why.contains("from build") && why.contains("firewall")));
     }
 
     #[test]

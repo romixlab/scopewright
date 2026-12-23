@@ -158,6 +158,8 @@ futures-lite = { workspace = true }
 # a library that logs through `log`, and the log's run read back from a scratch folder
 log = { workspace = true }
 logweaver_testkit = { workspace = true }
+# the store's errors, as a refused log shows them
+eventfull_store = { workspace = true }
 tempfile = { workspace = true }
 sw_fake_device = { workspace = true }
 # a sound file of clicks whose bursts a rate filters on their peak (TL-17)
