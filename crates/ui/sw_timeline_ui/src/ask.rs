@@ -5,7 +5,7 @@ use crate::drawn::Drawn;
 use crate::hints::time_at;
 use crate::spans::{session_span, track_name};
 use egui::{CursorIcon, Pos2, Ui};
-use eventfull_timeline::widget::{LaneAction, LaneActionChosen, LaneActions, SelectionActions, Timeline};
+use eventfull_timeline::widget::{LaneAction, LaneActionChosen, LaneActions, LaneId, SelectionActions, Timeline};
 use eventfull_view::lanes::Entry;
 use eventfull_view::{LayoutOwned, Selection};
 use std::sync::Arc;
@@ -13,7 +13,7 @@ use sw_agent::TileId;
 use sw_api_types::{TimeRange, TrackId};
 use sw_capture::TickSpan;
 use sw_commands::{Commands, HandOver};
-use sw_panels::carry::{self, Carried};
+use sw_panels::carry::{self, Carried, Load};
 
 /// The submenu, with an entry per agent.
 const ASK: &str = "Ask";
@@ -78,47 +78,46 @@ fn read_id(id: &str) -> Option<(TileId, Vec<TrackId>)> {
     Some((TileId(tile.parse().ok()?), tracks))
 }
 
-/// Hands `range` to the agent of entry `id` of the selection's menu; `None` for another entry's id, the reason when it
-/// was not handed over.
-pub(crate) fn chosen(commands: &Commands, id: &str, range: TickSpan) -> Option<Result<(), String>> {
+/// Hands `range` to the agent of entry `id` of the selection's menu over `timeline`; `None` for another entry's id, else
+/// the agent's tile, or the reason when it was not handed over.
+pub(crate) fn chosen(commands: &Commands, (id, range): (&str, TickSpan), timeline: &Timeline) -> Option<Result<TileId, String>> {
     let (tile, tracks) = read_id(id)?;
     let Some(span) = session_span(range) else {
         return Some(Err("the selection is an instant".to_owned()));
     };
-    let tracks = if tracks.is_empty() { every(commands) } else { tracks };
+    let tracks = shown_of(timeline, |track| tracks.is_empty() || tracks.contains(&track));
     Some(hand(commands, tile, (&tracks, Some(span))))
 }
 
-/// Hands a lane to the agent of the entry `chosen` in its menu; `None` for another entry, the reason when it was not
-/// handed over.
-pub(crate) fn chosen_on_lane(commands: &Commands, chosen: &LaneActionChosen) -> Option<Result<(), String>> {
+/// Hands a lane to the agent of the entry `chosen` in its menu; `None` for another entry, else the agent's tile, or the
+/// reason when it was not handed over.
+pub(crate) fn chosen_on_lane(commands: &Commands, chosen: &LaneActionChosen) -> Option<Result<TileId, String>> {
     let (tile, _) = read_id(&chosen.id)?;
     Some(hand(commands, tile, (&[chosen.track.track], None)))
 }
 
-/// Tells in a notice why nothing was handed over, when `asked` says so.
-pub(crate) fn tell(ctx: &egui::Context, asked: Result<(), String>) {
-    if let Err(why) = asked {
-        sw_panels::notice::raise(ctx, REFUSED, why);
+/// Gives the keyboard to the tile that was `asked`, where the person goes on typing, or tells in a notice why nothing
+/// was handed over.
+pub(crate) fn tell(ctx: &egui::Context, asked: Result<TileId, String>) {
+    match asked {
+        Ok(tile) => carry::give_keys(ctx, tile),
+        Err(why) => sw_panels::notice::raise(ctx, REFUSED, why),
     }
 }
 
-/// Hands `tracks` over a span, or whole, to the agent in `tile`.
-fn hand(commands: &Commands, tile: TileId, what: (&[TrackId], Option<TimeRange>)) -> Result<(), String> {
-    let what = handed(commands, what).ok_or_else(|| "the lane holds no data".to_owned())?;
-    commands.hand_over(tile, what).map_err(|why| why.to_string())
+/// Hands `tracks` over a span, or whole, to the agent in `tile`; that tile.
+fn hand(commands: &Commands, tile: TileId, what: (&[TrackId], Option<TimeRange>)) -> Result<TileId, String> {
+    let what = handed(commands, what)?;
+    commands.hand_over(tile, what).map_err(|why| why.to_string())?;
+    Ok(tile)
 }
 
-/// What to hand over of `tracks` over a span, or whole, by the names their lanes have; `None` for a lane without data.
-fn handed(commands: &Commands, (tracks, span): (&[TrackId], Option<TimeRange>)) -> Option<HandOver> {
+/// What to hand over of `tracks` over a span, or whole, by the names their lanes have; the reason for a lane without
+/// data.
+fn handed(commands: &Commands, (tracks, span): (&[TrackId], Option<TimeRange>)) -> Result<HandOver, String> {
     let captures = commands.captures();
-    let named = |track: &TrackId| (*track, track_name(commands, captures.store(), *track));
-    commands.handed(&tracks.iter().map(named).collect::<Vec<_>>(), span)
-}
-
-/// Every track of the session `commands` shows.
-fn every(commands: &Commands) -> Vec<TrackId> {
-    commands.captures().store().all_layers().into_keys().collect()
+    let what = commands.handed(tracks, |track| track_name(commands, captures.store(), track), span);
+    what.ok_or_else(|| "the lane holds no data".to_owned())
 }
 
 /// A drag of a lane's head or of the selected span, from its press until the frame after its release.
@@ -127,6 +126,8 @@ struct Held {
     tracks: Vec<TrackId>,
     /// The span dragged; `None` for a whole lane.
     span: Option<TimeRange>,
+    /// The timeline moves other lanes along with the one held, all selected by their heads. That one alone goes over.
+    is_one_of_several: bool,
     /// The selection and the layout before the drag: the timeline moves the one along time and the lane among the
     /// others with the same drag.
     selection: Selection,
@@ -155,7 +156,10 @@ pub(crate) fn dragged(ui: &Ui, commands: &Commands, drawn: &mut Drawn) {
         return;
     }
     if held.carried.is_none() && has_left(ui) {
-        held.carried = handed(commands, (&held.tracks, held.span)).map(|what| carry::carry(ctx, what));
+        held.carried = Some(carry::carry(ctx, load(commands, &held)));
+    }
+    if let Some(carried) = &held.carried {
+        carried.keep_pointer(ctx);
     }
     if !ctx.input(|input| input.pointer.primary_down()) {
         if held.carried.is_none() {
@@ -166,6 +170,14 @@ pub(crate) fn dragged(ui: &Ui, commands: &Commands, drawn: &mut Drawn) {
         ctx.request_repaint();
     }
     ctx.data_mut(|data| data.insert_temp(key, held));
+}
+
+/// What the drag `held` takes to a tile.
+fn load(commands: &Commands, held: &Held) -> Load {
+    let what = handed(commands, (&held.tracks, held.span));
+    let one = what.as_ref().ok().filter(|_| held.is_one_of_several);
+    let aside = one.map(|one| format!("{} alone, the lane you held. Select a span over several lanes to hand them over", one.name));
+    Load { what, aside }
 }
 
 /// Puts the selection back where a drag of the span found it, or the lanes where a drag of a head did.
@@ -188,11 +200,12 @@ fn has_left(ui: &Ui) -> bool {
 /// What a press at the pointer may drag out of the timeline; `None` elsewhere and while no agent would take it.
 fn pressed(ctx: &egui::Context, commands: &Commands, drawn: &Drawn) -> Option<Held> {
     let at = ctx.input(|input| input.pointer.press_origin())?;
-    let (tracks, span) = grabbed(ctx, commands, (drawn, at))?;
+    let (tracks, span) = grabbed(ctx, (drawn, at))?;
     if commands.agents_here().is_empty() {
         return None;
     }
     Some(Held {
+        is_one_of_several: span.is_none() && tracks.iter().any(|track| moves_others(&drawn.timeline, *track)),
         tracks,
         span,
         selection: drawn.view.selection().clone(),
@@ -203,7 +216,7 @@ fn pressed(ctx: &egui::Context, commands: &Commands, drawn: &Drawn) -> Option<He
 }
 
 /// The lane whose head is at `at`, or the selected span when `at` is on it, with the tracks it covers.
-fn grabbed(ctx: &egui::Context, commands: &Commands, (drawn, at): (&Drawn, Pos2)) -> Option<(Vec<TrackId>, Option<TimeRange>)> {
+fn grabbed(ctx: &egui::Context, (drawn, at): (&Drawn, Pos2)) -> Option<(Vec<TrackId>, Option<TimeRange>)> {
     let timeline = &drawn.timeline;
     let is_at = |rect: Option<egui::Rect>| rect.is_some_and(|rect| rect.contains(at));
     if let Some(track) = own_lanes(timeline).find(|track| is_at(timeline.head_rect(*track))) {
@@ -213,15 +226,26 @@ fn grabbed(ctx: &egui::Context, commands: &Commands, (drawn, at): (&Drawn, Pos2)
     let span = selection.range().and_then(session_span)?;
     let is_on_span = time_at(ctx, at).is_some_and(|time| span.contains(time))
         && own_lanes(timeline).any(|track| selection.covers(track) && is_at(timeline.lane_rect(track)));
-    let tracks = || selection.tracks().map_or_else(|| every(commands), <[TrackId]>::to_vec);
-    is_on_span.then(|| (tracks(), Some(span)))
+    is_on_span.then(|| (shown_of(timeline, |track| selection.covers(track)), Some(span)))
+}
+
+/// Whether a drag of `track`'s head in `timeline` takes other lanes along: it is one of several selected.
+fn moves_others(timeline: &Timeline, track: TrackId) -> bool {
+    let is_it = |lane: &LaneId| matches!(lane, LaneId::Track(lane) if lane.project.is_none() && lane.track == track);
+    timeline.selected_lanes().any(is_it) && timeline.selected_lanes().nth(1).is_some()
+}
+
+/// The tracks of [own_lanes] that `is_meant`, in the order their lanes are shown: the first are the ones a line names.
+fn shown_of(timeline: &Timeline, is_meant: impl Fn(TrackId) -> bool) -> Vec<TrackId> {
+    own_lanes(timeline).filter(|track| is_meant(*track)).collect()
 }
 
 /// The tracks with a lane in `timeline`, without those of a project compared with the session's: a link leads into the
-/// session's own.
+/// session's own. In the order shown, the pinned ones first.
 fn own_lanes(timeline: &Timeline) -> impl Iterator<Item = TrackId> + '_ {
-    let entries = timeline.lanes().groups.iter().flat_map(|group| group.pinned.iter().chain(&group.entries));
-    entries.filter_map(|entry| match entry {
+    let groups = &timeline.lanes().groups;
+    let pinned = groups.iter().flat_map(|group| &group.pinned);
+    pinned.chain(groups.iter().flat_map(|group| &group.entries)).filter_map(|entry| match entry {
         Entry::Track { track, .. } if track.project.is_none() => Some(track.track),
         _ => None,
     })
