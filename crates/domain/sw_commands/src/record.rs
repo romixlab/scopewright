@@ -5,6 +5,12 @@
 //!
 //! Each source starts and stops on its own (TL-275): sources asked for while a run records join it, and
 //! `capture.stop` of some sources lets the others go on. The run ends with its last source.
+//!
+//! A stream whose device leaves is opened again once it is back (TL-4, [reopen]), and the drift of each device's clock
+//! is followed meanwhile (DEV-6, [followed]).
+
+mod followed;
+mod reopen;
 
 use crate::calls::{connection, invalid};
 use crate::lines;
@@ -14,17 +20,18 @@ use crate::process::Process;
 use crate::session::tape_name;
 use crate::sources::{Streaming, streaming};
 use crate::state::Session;
-use std::collections::{BTreeMap, BTreeSet};
+use followed::FollowedClock;
+use reopen::Opener;
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use sw_api_types::{LimitError, LookupError, SourceRefOwned, TapeRun, TimeRange};
-use sw_capture::{DeviceClock, DeviceSource, Items, Now, OpenStream, Tick};
+use sw_capture::{DeviceSource, Now, OpenStream, Tick};
 use sw_capture_api::{CaptureError, RECORD_SOURCES_MAX, RecordOntoOwned, RecordSpecOwned, StoppedTapeOwned};
-use sw_devices::{DeviceStream, Feed, device_time};
+use sw_devices::{DeviceStream, Feed};
 use sw_session::{Joins, TapeError, Tapes};
 use sw_session_api::ChangeKind;
 use sw_session_host::recorders::ClaimId;
 use wire_weaver::CallContext;
-use wire_weaver::by_path::{ByPath as _, PathAnswer, PathOp};
 use wire_weaver::call::{CallError, Error};
 
 /// What the background work that writes a recording is called.
@@ -86,6 +93,9 @@ pub(crate) async fn record(process: &Arc<Process>, cx: &CallContext, spec: Recor
     let streams = open_all(process, cx, picked, &clocks, spec.sources.is_some()).await?;
     let tape = start_with_takes(&session, joins, streams, sounds)?;
     claimed.started = true;
+    for clock in clocks.values() {
+        followed::follow(clock, *cx, &*session.tasks);
+    }
     follow(process, cx, &session);
     Ok(tape)
 }
@@ -196,19 +206,21 @@ fn joins(onto: RecordOntoOwned) -> Result<Joins, CallError<CaptureError>> {
 /// Opens the streams of `picked`. One that does not open ends the call when the sources were `named`; else it is
 /// logged and left out.
 async fn open_all(
-    process: &Process,
+    process: &Arc<Process>,
     cx: &CallContext,
     picked: Vec<Picked<'_>>,
-    clocks: &BTreeMap<String, DeviceClock>,
+    clocks: &BTreeMap<String, Arc<FollowedClock>>,
     named: bool,
 ) -> Result<Vec<OpenStream>, CallError<CaptureError>> {
     let mut streams = Vec::with_capacity(picked.len());
     for picked in picked {
-        match picked.open(cx).await {
+        let clock = clocks.get(&picked.device.role);
+        let opener = Opener::new(process, cx, picked.device, picked.stream, clock.cloned());
+        match opener.items().await {
             Ok(items) => streams.push(OpenStream {
                 source: picked.source(process),
                 items,
-                clock: clocks.get(&picked.device.role).copied(),
+                clock: clock.and_then(|clock| clock.now()),
             }),
             Err(error) if named => return Err(error.into()),
             Err(error) => marks::not_opened(&picked.device.role, &picked.stream.name, &error),
@@ -218,22 +230,17 @@ async fn open_all(
 }
 
 /// The clocks of the devices of `picked` that tell their time, by role: they place stamped items and the head times
-/// of counted streams. One that does not answer is logged and left out: its items are placed at their arrival.
-async fn clocks(session: &Session, cx: &CallContext, picked: &[Picked<'_>]) -> BTreeMap<String, DeviceClock> {
-    let now = || Tick(session.clock.now().raw());
+/// of counted streams. One that does not answer is logged: its items are placed at their arrival until it does.
+async fn clocks(session: &Session, cx: &CallContext, picked: &[Picked<'_>]) -> BTreeMap<String, Arc<FollowedClock>> {
     let mut clocks = BTreeMap::new();
-    let mut asked = BTreeSet::new();
-    for source in picked {
-        let device = source.device;
+    for Picked { device, .. } in picked {
         let Some(path) = &device.clock else { continue };
-        if !asked.insert(&device.role) {
+        if clocks.contains_key(&device.role) {
             continue;
         }
-        let sent = now();
-        match device_time(&*device.device, cx, path).await {
-            Ok(time) => clocks.extend(DeviceClock::read(time, sent, now()).map(|clock| (device.role.clone(), clock))),
-            Err(error) => marks::no_clock(&device.role, &error),
-        }
+        let clock = FollowedClock::new(&device.role, &device.device, path, &session.clock);
+        clock.read_anew(cx).await;
+        clocks.insert(device.role.clone(), Arc::new(clock));
     }
     clocks
 }
@@ -382,16 +389,6 @@ impl Picked<'_> {
             origin: crate::hub::origin(process, &self.device.role),
         }
     }
-
-    async fn open(&self, cx: &CallContext) -> Result<Items, Error> {
-        if let Feed::Property { batched } = self.stream.feed {
-            return crate::observing::open(&*self.device.device, cx, &self.stream.path, batched).await;
-        }
-        match self.device.device.request(cx, &self.stream.path, PathOp::Open(Vec::new())).await? {
-            PathAnswer::Positioned { items, .. } => Ok(Items::Positioned(items)),
-            opened => opened.into_stream().map(Items::Plain),
-        }
-    }
 }
 
 /// The sources named, each once.
@@ -401,23 +398,30 @@ fn named<'a>(devices: &'a [Streaming], sources: &[SourceRefOwned]) -> Result<Vec
         if sources.iter().take(at).any(|earlier| earlier == source) {
             continue;
         }
-        let device = devices.iter().find(|device| device.role == source.role.0.as_str());
-        let device = device.ok_or(CaptureError::Lookup { lookup: LookupError::UnknownRole })?;
-        let stream = device.streams.iter().find(|stream| stream.name == source.path.as_str());
-        let stream = stream.ok_or(CaptureError::Lookup { lookup: LookupError::UnknownSource })?;
-        if stream.blocked.is_some() {
+        // A device can come as several: itself, and what it carries under an API of its own.
+        let mut of_role = devices.iter().filter(|device| device.role == source.role.0.as_str()).peekable();
+        if of_role.peek().is_none() {
+            return Err(CaptureError::Lookup { lookup: LookupError::UnknownRole });
+        }
+        let named = of_role.find_map(|device| {
+            let stream = device.streams.iter().find(|stream| stream.name == source.path.as_str())?;
+            Some(Picked { device, stream })
+        });
+        let named = named.ok_or(CaptureError::Lookup { lookup: LookupError::UnknownSource })?;
+        if named.stream.blocked.is_some() {
             return Err(CaptureError::NotRecordable);
         }
-        picked.push(Picked { device, stream });
+        picked.push(named);
     }
     Ok(picked)
 }
 
-/// Every stream that can be recorded: a device has far more properties than a recording asks for, so those are named.
+/// Every stream that opens without arguments: a device has far more properties, and pins whose edges it could send,
+/// than a recording asks for, so those are named.
 fn every(devices: &[Streaming]) -> Result<Vec<Picked<'_>>, CaptureError> {
     let streams = devices.iter().flat_map(|device| device.streams.iter().map(move |stream| Picked { device, stream }));
     let picked: Vec<_> = streams
-        .filter(|source| source.stream.blocked.is_none() && source.stream.feed == Feed::Stream)
+        .filter(|source| source.stream.blocked.is_none() && source.stream.feed == Feed::Stream && source.stream.arguments.is_empty())
         .collect();
     if picked.len() > RECORD_SOURCES_MAX {
         return Err(too_many(RECORD_SOURCES_MAX));
@@ -439,5 +443,51 @@ fn tape_error(error: TapeError) -> CallError<CaptureError> {
             marks::not_recorded(&error);
             Error::internal(error.to_string()).into()
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sw_api_types::RoleOwned;
+    use wire_weaver::slot::MountCell;
+    use ww_api::prelude::{DeserializeShrinkWrapOwned as _, MaxLen};
+    use ww_self::ApiBundleOwned;
+
+    /// What `pw0` streams under one of its APIs: one stream of `name`.
+    fn of_one(name: &str) -> Streaming {
+        let api = ApiBundleOwned::from_ww_bytes_owned(&sw_api::SCOPEWRIGHT_API_BUNDLE).expect("the bundle loads");
+        Streaming {
+            role: "pw0".to_owned(),
+            device: Arc::new(MountCell::new()),
+            mount: Arc::new(MountCell::new()),
+            served: Vec::new(),
+            api: Arc::new(api),
+            hash: Vec::new(),
+            streams: vec![DeviceStream { name: name.to_owned(), ..crate::sources::samples() }],
+            clock: None,
+            sound: None,
+        }
+    }
+
+    fn source(role: &str, path: &str) -> SourceRefOwned {
+        SourceRefOwned {
+            role: RoleOwned(MaxLen::new(role.to_owned()).expect("short")),
+            path: MaxLen::new(path.to_owned()).expect("short"),
+        }
+    }
+
+    #[test]
+    fn a_stream_is_found_in_each_api_of_its_role() {
+        let devices = [of_one("rx"), of_one("samples")];
+        let picked = named(&devices, &[source("pw0", "samples"), source("pw0", "rx")]).expect("both are there");
+        let found: Vec<_> = picked.iter().map(|picked| picked.stream.name.as_str()).collect();
+        assert_eq!(found, ["samples", "rx"]);
+        assert!(core::ptr::eq(picked[0].device, &devices[1]), "with the device it was found in");
+
+        let refused = |role, path| named(&devices, &[source(role, path)]).err();
+        let lookup = |lookup| Some(CaptureError::Lookup { lookup });
+        assert_eq!(refused("pw0", "tx"), lookup(LookupError::UnknownSource));
+        assert_eq!(refused("pw1", "rx"), lookup(LookupError::UnknownRole));
     }
 }

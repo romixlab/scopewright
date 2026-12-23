@@ -4,35 +4,81 @@
 //! that it wraps. [DeviceClock] tells where the device's zero lies on the host clock, from one reading of the device's
 //! clock; [Stamp] tells how the stamps of a stream count. Together they place an item: the stamp's full time is the one
 //! closest to the moment the item arrived.
+//!
+//! The device's crystal drifts from the host's by some tens of ppm, milliseconds in a minute. [ClockFollower] takes
+//! further readings and gives the [DeviceClock] that follows the drift. Its times never step back: what the last clock
+//! was off by goes away over the time to the next reading.
+
+mod follow;
+
+pub use follow::ClockFollower;
 
 use eventfull_time::{Tick, Ticks};
 use exact_units::units::{Byte, Cycle};
-use exact_units::{Count, Magnitude, Nanos, Ratio64, Rounding};
+use exact_units::{Count, Magnitude, Nanos, Ppb, Ratio64, Rounding};
 
 /// Steps of a device's clock.
 type Steps = Count<Cycle, i64>;
 
-/// Where a device's boot lies on the host clock, whose tick is a nanosecond.
+/// Where a device's boot lies on the host clock, whose tick is a nanosecond, and how the device's clock drifts from it.
+///
+/// A time of the device is *counted* on the host clock by adding it to the boot, as if the device's clock never
+/// drifted; [Self::followed] takes the drift out of a counted time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DeviceClock {
     boot: Tick,
+    /// How long the request for the reading was under way: the reading is off by half of it at most.
+    trip: Ticks,
+    /// The counted time of the last reading: the drift is `before` up to it and `after` from it on.
+    bend: Tick,
+    /// How far the host clock is ahead of the counted time at `bend`.
+    ahead: Ticks,
+    before: Ppb<i64>,
+    after: Ppb<i64>,
 }
 
 impl DeviceClock {
     /// The clock of a device that answered with `reading`, the time since its boot, to a request sent at `sent` and
     /// answered at `answered`: it read its clock halfway between. `None` for a reading past the host clock's range.
-    // TODO(DEV-6): follow the device's crystal, which drifts from the host's by some tens of ppm.
     pub fn read(reading: Nanos<u64>, sent: Tick, answered: Tick) -> Option<Self> {
         let trip = answered.checked_since(sent)?;
         let halfway = sent.0.checked_add(trip.0 / 2)?;
         let boot = halfway.checked_sub(i64::try_from(reading.get()).ok()?)?;
-        Some(Self { boot: Tick(boot) })
+        Some(Self {
+            boot: Tick(boot),
+            trip,
+            bend: Tick(halfway),
+            ahead: Ticks(0),
+            before: Ppb::new(0),
+            after: Ppb::new(0),
+        })
     }
 
-    /// Where the device booted on the host clock: its time 0.
+    /// Where the device booted on the host clock: the counted time of its time 0.
     #[must_use]
     pub fn boot(&self) -> Tick {
         self.boot
+    }
+
+    /// The host time of the `counted` time, with the drift taken out.
+    #[must_use]
+    pub fn followed(&self, counted: Tick) -> Tick {
+        Tick(counted.0.saturating_add(self.ahead_at(counted).0))
+    }
+
+    /// The counted time of the `host` time: what [Self::followed] turns into `host`, to the nanosecond or so.
+    #[must_use]
+    pub fn counted(&self, host: Tick) -> Tick {
+        // The clocks are milliseconds apart, so the drift taken at the wrong one of the two times is off by nanoseconds.
+        let near = Tick(host.0.saturating_sub(self.ahead_at(host).0));
+        Tick(host.0.saturating_sub(self.ahead_at(near).0))
+    }
+
+    /// How far the host clock is ahead of the `counted` time.
+    fn ahead_at(&self, counted: Tick) -> Ticks {
+        let since = Ticks(counted.0.saturating_sub(self.bend.0));
+        let drift = if since.0 < 0 { self.before } else { self.after };
+        Ticks(self.ahead.0.saturating_add(follow::part(since, drift).0))
     }
 
     /// When on the host clock the item was taken that starts with `stamp` and arrived at `arrived`. A stamp that wraps
@@ -40,12 +86,12 @@ impl DeviceClock {
     /// than its stamp, or a time past the host clock's range.
     pub fn place(&self, stamp: &Stamp, item: &[u8], arrived: Tick) -> Option<Tick> {
         let low = stamp.read(item)?;
-        let expected = stamp.steps_in(Nanos::new(arrived.checked_since(self.boot)?.0))?;
+        let expected = stamp.steps_in(Nanos::new(self.counted(arrived).checked_since(self.boot)?.0))?;
         let full = match stamp.wrap() {
             Some(wrap) => closest(low, expected, wrap)?,
             None => low,
         };
-        self.boot.checked_add(Ticks(stamp.time_of(full)?.get()))
+        Some(self.followed(self.boot.checked_add(Ticks(stamp.time_of(full)?.get()))?))
     }
 }
 
@@ -120,13 +166,13 @@ mod tests {
 
     /// A device that booted at `boot` on the host clock.
     fn booted(boot: i64) -> DeviceClock {
-        DeviceClock { boot: Tick(boot) }
+        DeviceClock::read(Nanos::new(0), Tick(boot), Tick(boot)).expect("a time in range")
     }
 
     #[test]
     fn the_reading_stands_halfway_through_the_request() {
         let clock = DeviceClock::read(Nanos::new(3_000), Tick(10_000), Tick(14_000));
-        assert_eq!(clock, Some(booted(9_000)));
+        assert_eq!(clock.map(|clock| clock.boot()), Some(Tick(9_000)));
         assert_eq!(DeviceClock::read(Nanos::new(u64::MAX), Tick(0), Tick(0)), None, "past the host clock's range");
     }
 

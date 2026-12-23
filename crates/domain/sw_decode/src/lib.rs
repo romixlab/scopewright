@@ -2,9 +2,20 @@
 //! or on another machine.
 //!
 //! The app links the decoder crates and submits each as a [Linked]; [decoders] lists them, [decoder] finds one by its
-//! id.
+//! id. A [Pass] runs one over the tracks of a run, in the app or in a worker process ([Place]), and writes what it
+//! makes as tracks of a run of its own.
 
-use sw_decode_api::DecoderKind;
+mod inputs;
+mod outputs;
+mod pass;
+mod running;
+mod tracks;
+
+pub use pass::{DecodeError, Pass, Recipe, Stepped};
+pub use running::Place;
+pub use sw_decode_api::{BadParams, DecoderKind, ItemType, Params, Port};
+pub use sw_link::EngineError;
+pub use tracks::{DECODER_DIMENSION, OUTPUT_DIMENSION, Source, find_inputs, items_held, sources_of};
 
 /// A decoder the app links, submitted with `inventory::submit!`.
 pub struct Linked(pub &'static DecoderKind);

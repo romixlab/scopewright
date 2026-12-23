@@ -11,7 +11,7 @@ publish = false
 
 [dependencies]
 eventfull_time = { workspace = true, features = ["std"] }
-exact_units = { workspace = true, features = ["time", "information", "counting"] }
+exact_units = { workspace = true, features = ["time", "information", "counting", "dimensionless"] }
 
 [lints]
 workspace = true

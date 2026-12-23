@@ -5,7 +5,7 @@ use super::{
     PdRevision, PdSender, PdStep, PdSupply, PdTaken, PdTrouble, PdVendor, PdWish,
 };
 use crate::i2c::bytes_text;
-use ww_si::{Rounding, prefix};
+use ww_si::{Bytes, Rounding, prefix};
 
 /// The ID under which the specification defines its own commands.
 const PD_SVID: u16 = 0xff00;
@@ -70,8 +70,8 @@ impl PdBodyOwned {
             Self::Take { place, offer, asked, .. } => take_text(*place, *offer, *asked),
             Self::Vendor { vendor, .. } => vendor_text(*vendor),
             Self::Objects { objects } => objects_text(objects),
-            Self::Data { data } => format!("{} bytes", data.len()),
-            Self::Part { part, size } => format!("part {} of {} bytes", u16::from(*part) + 1, size.get()),
+            Self::Data { data } => Bytes::new(data.len() as u64).to_string(),
+            Self::Part { part, size } => format!("part {} of {size}", u16::from(*part) + 1),
             Self::PartAsked { part } => format!("asks for part {}", u16::from(*part) + 1),
             Self::Unreadable { trouble } => trouble_text(*trouble).to_owned(),
             Self::Unknown(_) => "of a later version".to_owned(),
@@ -356,6 +356,14 @@ mod tests {
         let request = request(PdTaken::Offer { supply: five_volts() }, asked);
         assert_eq!(request.line(), "Request: takes offer 1, 5 V, with 0.50 A");
         assert!(request.facts().contains(&("could use", "3.00 A".to_owned())));
+    }
+
+    #[test]
+    fn a_part_says_how_long_the_whole_is() {
+        let part = message(PdKind::Status, PdBodyOwned::Part { part: 0, size: Bytes::new(30) });
+        assert_eq!(part.line(), "Status: part 1 of 30 B");
+        let whole = PdBodyOwned::Data { data: MaxLen::new_unchecked(vec![0; 30]) };
+        assert_eq!(message(PdKind::Status, whole).line(), "Status: 30 B");
     }
 
     #[test]

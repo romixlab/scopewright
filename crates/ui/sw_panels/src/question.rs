@@ -11,6 +11,10 @@ use ve_device::PanelButton;
 use ve_theme::{Tone, UiExt as _};
 use ww_api::prelude::MaxLen;
 
+/// What a panel does not ask about: its controls say what they set, and can be moved back. A call that also loses
+/// data, restarts the device or cannot be undone still asks.
+const UNASKED: Effects = Effects::PERSIST;
+
 /// Why a call was not sent: the person said no.
 const CANCELLED: &str = "cancelled in the panel";
 
@@ -38,7 +42,7 @@ impl PanelApi {
     ///
     /// `None` when `cx` was not made by [context](crate::context), or while something writes it.
     pub fn of(cx: &ve_widget::context::Context) -> Option<Self> {
-        match crate::asking(cx)? {
+        match crate::asking_except(cx, UNASKED)? {
             Ok(asking) => Some(Self { api: asking.api().clone(), asking: Ok(asking) }),
             Err(why) => Some(Self { api: crate::api(cx)?, asking: Err(why.to_string()) }),
         }

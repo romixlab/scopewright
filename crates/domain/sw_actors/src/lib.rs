@@ -27,7 +27,7 @@ use std::sync::{Mutex, MutexGuard};
 use std::task::Waker;
 use sw_actors_api::{ACTORS_MAX, ActorsError, ApprovalFilter};
 use sw_api_types::{
-    ActorId, ActorInfoOwned, ActorKind, AnswerOwned, ApprovalId, ApprovalOwned, ApprovalStateOwned, Face, GrantId, GrantOwned,
+    ActorId, ActorInfoOwned, ActorKind, AnswerOwned, ApprovalId, ApprovalOwned, ApprovalStateOwned, Effects, Face, GrantId, GrantOwned,
     GrantSpecOwned, PolicyOwned, REASON_MAX, SessionSpan, SessionTime,
 };
 use ww_api::prelude::MaxLen;
@@ -160,8 +160,11 @@ impl Actors {
     /// Binds `connection` to the person on `of` as a caller that shows a held call's question where it was made, as
     /// the device API view does (DEV-27): only on such a connection is a person's call held for an answer. An
     /// agent's or a tool's connection is refused.
-    pub fn also_asking_on(&self, of: Connection, connection: Connection) -> Result<ActorId, JoinError> {
-        self.change(|state| state.registry.also_asking_on(of, connection))
+    ///
+    /// A call of which only `unasked` would ask runs at once on it, as persist does from a panel (DEV-34);
+    /// [Effects::NONE] asks about all the policy does.
+    pub fn also_asking_on(&self, of: Connection, connection: Connection, unasked: Effects) -> Result<ActorId, JoinError> {
+        self.change(|state| state.registry.also_asking_on(of, connection, unasked))
     }
 
     /// Unbinds `connection`: the approvals of the calls it made are withdrawn. When it was its actor's last, the

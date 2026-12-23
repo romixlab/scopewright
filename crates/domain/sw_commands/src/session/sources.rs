@@ -1,15 +1,20 @@
 //! `session.sources`: the sources the caller's session reads, and the decoders attached to them.
 
+mod attached;
+mod decoding;
+
+use self::attached::Asked;
 use super::{Reply, SessionArea};
+use crate::host::blocking;
 use crate::marks;
 use crate::process::Process;
-use crate::sources::{SOUND_SOURCE, Streaming, sound_of, source_info, streaming};
+use crate::sources::{SOUND_SOURCE, Streaming, sound_of, source_info, source_ref, streaming};
 use std::sync::Arc;
 use sw_api_types::{LimitError, SourceRefOwned};
 use sw_devices::{DeviceStream, Feed};
 use sw_session_api::{Attached, AttachmentId, ChangeKind, DecoderParamsOwned, SOURCES_MAX, SessionError, SourceInfoOwned, TakeLayoutOwned};
 use wire_weaver::CallContext;
-use wire_weaver::call::{CallError, Error};
+use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
 use ww_si::Count;
 
@@ -24,6 +29,9 @@ impl<'a> SourcesLevel<'a> {
         Self { area: SessionArea::new(process) }
     }
 }
+
+/// The name of the work that reads which sources the tapes hold.
+const LISTING: &str = "sw-sources-stored";
 
 /// Leaves the last observable properties of `devices` out past `max` sources, so that they hide no stream; a stream is
 /// never left out.
@@ -46,11 +54,11 @@ fn keep_within(devices: &mut [Streaming], max: usize) {
 }
 
 impl sw_session_api::sources::Sources for SourcesLevel<'_> {
-    // TODO(DEC-1): what decoders and tapes make, once a decoder takes them as inputs.
+    // What the devices serve comes first; past the limit a decoder's output or a track of a tape is left out.
     async fn list(&self, cx: &CallContext) -> Reply<MaxLen<Vec<SourceInfoOwned>, SOURCES_MAX>> {
         let mut devices = streaming(self.area.process, cx).await;
         keep_within(&mut devices, SOURCES_MAX);
-        let sources: Vec<_> = devices
+        let mut sources: Vec<_> = devices
             .iter()
             .flat_map(|device| {
                 let input = device.sound.as_deref();
@@ -62,6 +70,15 @@ impl sw_session_api::sources::Sources for SourcesLevel<'_> {
             let max = u32::try_from(SOURCES_MAX).expect("the limit fits u32");
             return Err(CallError::Api(SessionError::Limit { limit: LimitError::TooMany { max } }));
         }
+        let room = SOURCES_MAX - sources.len();
+        let session = self.area.session(cx);
+        let (listed, more) = blocking(&*Arc::clone(&session.tasks), LISTING, move || {
+            let more = attached::sources(&session, &sources, room);
+            (sources, more)
+        })
+        .await?;
+        sources = listed;
+        sources.extend(more);
         Ok(MaxLen::new(sources).expect("checked against SOURCES_MAX"))
     }
 
@@ -78,17 +95,26 @@ impl sw_session_api::sources::Sources for SourcesLevel<'_> {
 
     async fn attach_decoder(
         &self,
-        _cx: &CallContext,
-        _decoder: MaxLen<String, 64>,
-        _inputs: MaxLen<Vec<SourceRefOwned>, 8>,
-        _params: DecoderParamsOwned,
+        cx: &CallContext,
+        decoder: MaxLen<String, 64>,
+        inputs: MaxLen<Vec<SourceRefOwned>, 8>,
+        params: DecoderParamsOwned,
     ) -> Reply<Attached> {
-        // TODO(DEC-1): attach a decoder through the decoder host.
-        Err(Error::unimplemented("session.sources.attach_decoder").into())
+        let actor = self.area.me(cx)?;
+        let devices = streaming(self.area.process, cx).await;
+        let live = devices
+            .iter()
+            .flat_map(|device| device.streams.iter().map(|stream| source_ref(&device.role, stream)));
+        let asked = Asked {
+            decoder,
+            inputs: inputs.into_inner(),
+            params,
+            live: live.collect(),
+        };
+        attached::attach(&self.area.session(cx), actor, asked).await
     }
 
-    async fn detach_decoder(&self, _cx: &CallContext, _attachment: AttachmentId) -> Reply<()> {
-        // TODO(DEC-1): detach a decoder through the decoder host.
-        Err(Error::unimplemented("session.sources.detach_decoder").into())
+    async fn detach_decoder(&self, cx: &CallContext, attachment: AttachmentId) -> Reply<()> {
+        attached::detach(&self.area.session(cx), attachment).await
     }
 }
