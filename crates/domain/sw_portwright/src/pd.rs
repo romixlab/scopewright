@@ -1,7 +1,9 @@
 //! USB Power Delivery of the plug: what it offers, the contract in force and the messages that led to it (PWR-4).
 
+mod describe;
 mod log;
 
+pub use describe::{MESSAGE_RESET, MESSAGE_TROUBLE, MESSAGE_USUAL, MessageDescriber};
 pub use log::{Entry, Message, PdLog};
 
 use portwright_api::{CcPolarity, MeterReading, PdContract, PdSource, PdState};
