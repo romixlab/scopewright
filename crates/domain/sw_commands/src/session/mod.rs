@@ -15,6 +15,7 @@ mod tapes;
 mod threads;
 
 pub use analyses::KEEP_TASK;
+pub(crate) use sources::Decoders;
 pub use tapes::FILE_OPEN_TASK;
 
 use crate::calls::{connection, invalid};

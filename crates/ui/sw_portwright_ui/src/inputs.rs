@@ -58,7 +58,7 @@ impl DeviceView for InputsView {
 
     fn draw(&mut self, ui: &mut Ui, device: &DevicePanel<Inputs>) -> Vec<Ask> {
         let mut asks = Vec::new();
-        device.card("Inputs").show(ui, |ui| {
+        device.card(ui).show(ui, |ui| {
             button_and_switch(ui, device);
             action(ui, device, &mut asks);
             hub(ui, device, &mut asks);
@@ -109,7 +109,7 @@ fn action_name(action: ButtonAction) -> &'static str {
 fn button_and_switch(ui: &mut Ui, device: &DevicePanel<Inputs>) {
     let inputs = device.model();
     let button = inputs.button.as_ref();
-    let [pressed, switched] = ["inputs.button", "inputs.switch"].map(|name| known(device, name));
+    let [pressed, switched] = ["inputs.button", "inputs.switch"].map(|name| device.known(name));
     let held = button.map(|button| button.last_held.to_f64()).filter(|held| *held > 0.0);
     let position = Number::text(button.map(|button| button_word(button.pressed)), "");
     let presses = Number::count(button.map(|button| button.presses.into()), "");
@@ -147,7 +147,7 @@ fn action(ui: &mut Ui, device: &DevicePanel<Inputs>, asks: &mut Vec<Ask>) {
     let inputs = device.model();
     let picked = inputs.action.and_then(|action| ACTIONS.iter().position(|(known, ..)| *known == action));
     let about = "What a press does on the dongle itself, also without this app.";
-    let mut choice = Choice::new("At a press", about, picked).state(known(device, ACTION));
+    let mut choice = Choice::new("At a press", about, picked).state(device.known(ACTION));
     for (_, name, about) in &ACTIONS {
         choice = choice.item(name, about);
     }
@@ -181,12 +181,9 @@ fn last_press(ui: &mut Ui, device: &DevicePanel<Inputs>) {
 /// The hub's way to work, how often it was lost, and its reset.
 fn hub(ui: &mut Ui, device: &DevicePanel<Inputs>, asks: &mut Vec<Ask>) {
     let hub = device.model().hub;
-    let state = known(device, "hub.state");
+    let state = device.known("hub.state");
     let about = "The dongle leaves USB for about 2 s, with everything behind it. It helps when the device or the header port hangs.";
-    let reset = PanelButton::new("Reset the hub", about).state(match &state {
-        State::NotNow(_) => state.clone(),
-        _ => device.state_of(RECOVER),
-    });
+    let reset = PanelButton::new("Reset the hub", about).state(device.known_as("hub.state", RECOVER));
     let (done, steps_state) = match hub.filter(|_| matches!(state, State::Ready)) {
         Some(hub) => progress(&hub),
         None => (hub.map_or(0, |hub| progress(&hub).0), state.clone()),
@@ -234,7 +231,7 @@ fn loss_worth_a_look(hub: HubState) -> Option<HubLoss> {
 /// The debugger's session: whether there is one, its clock, its lines and how they are driven.
 fn swd(ui: &mut Ui, device: &DevicePanel<Inputs>) {
     let inputs = device.model();
-    let state = known(device, "swd.session");
+    let state = device.known("swd.session");
     let session = inputs.session.as_ref();
     let (clock, lines) = match session {
         Some(SwdSession::Connected { clock, orientation }) => (Some(clock_words(clock)), Some(swd_lines(*orientation))),
@@ -246,7 +243,7 @@ fn swd(ui: &mut Ui, device: &DevicePanel<Inputs>) {
         ("debugger", "Whether a debugger on the computer uses the dongle's SWD now.", debugger, state.clone()),
         ("clock", "The clock of SWCLK the dongle really makes.", Number::text(clock, ""), state.clone()),
         ("lines", "Which SBU contact of the plug carries which SWD line.", Number::text(lines, ""), state),
-        ("driven by", "What makes the SWD signals in the dongle.", driven, known(device, "swd.mode")),
+        ("driven by", "What makes the SWD signals in the dongle.", driven, device.known("swd.mode")),
     ];
     Section::new(sign::CHIP, "SWD").fact("debug lines on the plug").show(ui, |ui| {
         for (name, about, number, state) in rows {
@@ -270,13 +267,5 @@ fn mode_words(mode: SwdMode) -> &'static str {
         SwdMode::BitBang => "firmware, up to 3 MHz",
         SwdMode::Spi => "SPI hardware",
         SwdMode::Unknown(_) => "unknown to this app",
-    }
-}
-
-/// The state of the part that shows or sets the item `name`: disabled with the reason on a firmware without it.
-fn known(device: &DevicePanel<Inputs>, name: &str) -> State {
-    match device.missing(name) {
-        Some(why) => State::not_now(why),
-        None => device.state_of(name),
     }
 }

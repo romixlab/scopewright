@@ -73,7 +73,7 @@ fn the_installer_installs_updates_switches_and_uninstalls() {
     let install = Install::new(&root, sw_launch::LAUNCHER.program);
     let first = current(&install);
     assert_eq!(install.state().expect("a state").good.as_ref(), Some(&first), "installed as good: {setup_log}");
-    for file in [sw_launch::LAUNCHER.program, sw_launch::LAUNCHER_FILE] {
+    for file in [sw_launch::LAUNCHER.program, sw_launch::LAUNCHER_FILE, "sw_worker.exe"] {
         assert!(install.release_dir(&first).join(file).is_file(), "release {first} lacks {file}");
     }
     assert!(launcher.is_file() && root.join("scopewright.ico").is_file(), "the launcher and the icon");

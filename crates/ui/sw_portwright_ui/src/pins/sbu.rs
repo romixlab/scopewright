@@ -1,9 +1,9 @@
 //! Who holds the SBU pins and the header's H1 and H2, and what frees them.
 
-use super::{Ask, NO_SBU_USB, PULLUPS, RELEASE, RELEASE_IO, ROUTE_USB, control, held_back, sbu_said};
+use super::{Ask, NO_SBU_USB, PULLUPS, RELEASE, RELEASE_IO, ROUTE_USB, sbu_said};
 use egui::Ui;
 use portwright_api::{HeaderFunction, SbuFunction};
-use sw_panels::DevicePanel;
+use sw_panels::{DevicePanel, held_back};
 use sw_portwright::pins::Pins;
 use sw_portwright::words;
 use ve_device::{Kind, Number, PanelButton, Pin, Section, State, Tile, Traces, Value, WordSwitch, row, sign};
@@ -179,7 +179,7 @@ pub(super) fn lines(ui: &mut Ui, device: &DevicePanel<Pins>, asks: &mut Vec<Ask>
     };
     let nothing = held.is_none().then(|| sbu_said(pins, device.missing("sbu.function"), "Nothing holds the pins."));
     let release =
-        PanelButton::new("Let go", "Ends what holds the SBU pins. They turn high impedance.").state(control(device, RELEASE, nothing));
+        PanelButton::new("Let go", "Ends what holds the SBU pins. They turn high impedance.").state(device.held(RELEASE, nothing));
     let (release, (usb, pullups)) = Section::new(sign::CHIP, "SBU pins").fact(fact).show_with(
         ui,
         |ui| ui.add(release),
@@ -212,7 +212,7 @@ fn tile_state(device: &DevicePanel<Pins>, of: &Use, held: Option<&str>) -> State
     match of.starts {
         None if device.model().lacks_sbu_usb() => held_back(device.state(), Some(NO_SBU_USB.to_owned())),
         Some(starts) => held_back(device.state(), held.or_else(|| Some(starts.to_owned()))),
-        None => control(device, ROUTE_USB, held),
+        None => device.held(ROUTE_USB, held),
     }
 }
 
@@ -240,7 +240,7 @@ fn wires(ui: &mut Ui, device: &DevicePanel<Pins>) -> Option<Ask> {
     row(ui, "pull-ups", |ui| {
         let about = "2.2 kΩ from both SBU pins to VIO, for I2C and open-drain pins. They need VIO.";
         let hold = device.missing(PULLUPS).map(str::to_owned);
-        let switch = WordSwitch::new("Pull-ups", about, pins.pullups).state(control(device, PULLUPS, hold));
+        let switch = WordSwitch::new("Pull-ups", about, pins.pullups).state(device.held(PULLUPS, hold));
         switch.show(ui).wanted.map(Ask::Pullups)
     })
 }
@@ -253,7 +253,7 @@ pub(super) fn header(ui: &mut Ui, device: &DevicePanel<Pins>, asks: &mut Vec<Ask
         _ => device.missing("header.io_function").map(str::to_owned),
     };
     let about = "Ends I2C or GPIO on H1 and H2. The header UART has them again.";
-    let give_back = PanelButton::new("Give back", about).state(control(device, RELEASE_IO, hold));
+    let give_back = PanelButton::new("Give back", about).state(device.held(RELEASE_IO, hold));
     let (give_back, ()) = Section::new(sign::PINS, "Header").show_with(
         ui,
         |ui| ui.add(give_back),

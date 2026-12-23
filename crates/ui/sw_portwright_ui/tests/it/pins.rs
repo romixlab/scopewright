@@ -9,7 +9,9 @@ use sw_panel_testkit::{Bench, Opened, shows, snapshot_options, until};
 
 fn open(bench: &Bench) -> Harness<'static, Opened> {
     let mut h = bench.open("portwright-pins", "sbu", vec2(420.0, 960.0));
-    until(&mut h, "the dongle to be read", |h| shows(h, "Pins: live") && shows(h, "Data lines: connected"));
+    until(&mut h, "the dongle to be read", |h| {
+        shows(h, "portwright0: live") && shows(h, "Data lines: connected")
+    });
     h
 }
 

@@ -9,12 +9,30 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 ### Added
 
 - The Meter panel of a Portwright: current, VBUS and power live, totals with reset, averaging window and deadband (PWR-2).
-- The device list offers a Portwright's panels by name; all but the Meter are still empty (PLAT-75).
+- A device's panel opens with its colour, role and kind; its foot says what the last request came to (PLAT-75).
+- The device list offers a Portwright's panels by name (PLAT-75).
+- Every device panel asks before a call that loses data, is permanent or restarts the device (DEV-34).
+- Device panel for a Portwright: board with its picture, firmware, last reset, name, notes and serial (DEV-2).
+- Power panel: switch plug VBUS, header VBUS and the relay, set limits, cycle and pulse power (PWR-1).
+- Pins panel: what each pin of the dongle carries and who holds it; set the signal level (PWR-3).
+- USB PD panel: start the source, set its offer, see the contract and the messages with the device (PWR-4).
+- Inputs panel: button, switch, USB hub and SWD session; choose what a press does, reset the hub (TL-2).
+- GPIO panel: set mode, pull, level and edge speed per pin; recorded edges read as text (GPIO-1, GPIO-2).
+- Settings panel: what the dongle does at power-on, its button, plug UART and VBUS limits (DEV-3).
+- Firmware panel: the running version and an update step by step; no updater is linked yet (DEV-4).
+- Log panel: a device's log, read with its firmware file, and what of it was lost (LOG-1).
+- The I2C commander reads and writes a BQ76952 battery monitor by register name and bit (I2C-3).
+- Decoders panel: attach decoders to sources; they decode recordings and follow live ones (DEC-1).
+- I2C transactions with a BQ76952 are decoded into named registers and subcommands (DEC-2).
+- USB PD messages of a device's log are decoded: offers, requests, vendor messages, and why a frame is unreadable (DEC-5).
+- Record the channels of a device's ADC as tracks in volts, and the edges of its GPIO pins (ADC-1).
+- A recording goes on when its device returns, with a gap, and follows the drift of its clock (TL-4, DEV-6).
 - Properties a device sends at each change can be recorded: numbers as series, others as states (DEV-33).
 - The device view watches such a property: its value now and at each change (DEV-33).
 
 ### Fixed
 
+- A Portwright takes the meter's window and deadband, levels, limits and PD offers: they go as whole numbers (PWR-2).
 - A write the device refuses shows its reason in the device view, over MCP and on the Who track (DEV-5).
 - Bursts of a running recording show as soon as they end, not up to 5.5 s later (TL-300).
 - The tracks split from a recording are kept in whole chunks, not one for each block read (TL-283).

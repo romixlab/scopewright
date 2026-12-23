@@ -1,15 +1,15 @@
 //! The guard of the plug's switch: voltage, current and power now, and the limit each is cut above.
 
-use super::{LIMITS, known, volts};
+use super::{LIMITS, volts};
 use egui::{Align, Ui};
 use exact_units::units::{Ampere as AmpereUnit, Watt as WattUnit};
 use exact_units::{Prefix, Unit as _};
 use portwright_api::{GuardTrip, VbusState};
 use sw_panels::DevicePanel;
 use sw_portwright::power::{Limits, Power, trip_reason};
+use sw_portwright::send;
 use ve_device::{Kind, LimitBar, Live, Number, Section, State, Value, row_with, sign};
 use ve_theme::Tokens;
-use ww_si::{Ampere, Volt, Watt};
 
 /// The room of the names, of a reading, of a bar and of a limit.
 const NAMES: f32 = 50.0;
@@ -67,18 +67,13 @@ pub(super) fn show(ui: &mut Ui, device: &DevicePanel<Power>, limits: &Limits, is
             let kind = row.kind;
             let Some(value) = draw(ui, row) else { continue };
             wanted = Some(match kind {
-                Kind::Voltage => limits.with_voltage(Volt::milli(thousandths(value))),
-                Kind::Current => limits.with_current(Ampere::milli(thousandths(value))),
-                _ => limits.with_power(Watt::new(ww_si::Prefix::Milli, thousandths(value))),
+                Kind::Voltage => limits.with_voltage(send::volts(value)),
+                Kind::Current => limits.with_current(send::amps(value)),
+                _ => limits.with_power(send::watts(value)),
             });
         }
     });
     wanted.filter(|wanted| wanted != limits)
-}
-
-/// `value` in whole thousandths, as the dongle takes it.
-fn thousandths(value: f64) -> i32 {
-    (value * 1_000.0).round() as i32
 }
 
 /// The state every limit is in: the three are one property.
@@ -97,7 +92,7 @@ fn limit_state(device: &DevicePanel<Power>, is_cycling: bool) -> State {
         // both write the mode: a limit that arrives after a switching off would switch on again
         device.state_of(super::SWITCH)
     } else {
-        known(device, LIMITS)
+        device.known_as(super::SWITCH, LIMITS)
     }
 }
 

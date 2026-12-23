@@ -5,4 +5,4 @@ later a session served elsewhere.
 
 Layer `domain`. `Request` and `Answer` are the messages between a decoder's host and a worker, `frame` puts them on a
 byte stream. `serve` is the worker's side, `Worker` starts a worker process on this machine and asks it. `Engine` runs
-one decoder, on either side (DEC-1).
+one decoder, on either side (DEC-1). A worker that crashes, or gives no answer in the time its host allows, is stopped.

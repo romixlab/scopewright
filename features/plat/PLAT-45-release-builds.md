@@ -11,7 +11,7 @@ x86_64 and aarch64 Linux build on Ubuntu 22.04, x86_64 Windows on windows-latest
 
 - Each package, `scopewright-VERSION-TARGET.tar.gz` (`.zip` on Windows), is the release folder, files at its top:
   the app `scopewright`, the launcher `scopewright-launch` (`crates/product/sw_launch`, vhrd_egui's `ve_launch`),
-  the icon, the licences; on Linux also the desktop entry.
+  the decoder worker `sw_worker` (DEC-1), the icon, the licences; on Linux also the desktop entry.
 - The launcher watches a graphical start (vhrd_egui CHR-50): the app runs as its child, stop requests reach it, an
   exit with `ve_launch::RESTART_CODE` starts it again, and an end other than 0 or a stop leaves a crash note.
 - Each package gets a `.sha256` and a build attestation (`gh attestation verify FILE -R romixlab/scopewright`).

@@ -5,6 +5,8 @@
 //! id. A [Pass] runs one over the tracks of a run, in the app or in a worker process ([Place]), and writes what it
 //! makes as tracks of a run of its own.
 
+#[cfg(not(target_arch = "wasm32"))]
+mod apart;
 mod inputs;
 mod outputs;
 mod pass;
@@ -12,9 +14,11 @@ mod running;
 mod tracks;
 
 pub use pass::{DecodeError, Pass, Recipe, Stepped};
-pub use running::Place;
+#[cfg(not(target_arch = "wasm32"))]
+pub use running::WORKER_FILE;
+pub use running::{Host, Place};
 pub use sw_decode_api::{BadParams, DecoderKind, ItemType, Params, Port};
-pub use sw_link::EngineError;
+pub use sw_link::{ANSWER_MAX, EngineError};
 pub use tracks::{DECODER_DIMENSION, OUTPUT_DIMENSION, Source, find_inputs, items_held, sources_of};
 
 /// A decoder the app links, submitted with `inventory::submit!`.

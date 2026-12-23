@@ -1,42 +1,14 @@
-//! The tree over the fake Portwright, reached by its role through the session's gate as the view reaches a device.
+//! The tree over the model of the fake Portwright. The requests to the device itself, through the session's gate, are
+//! among the tests of `sw_commands`.
 
-mod device;
 mod model;
-mod termination;
 
 use std::sync::Arc;
-use sw_actors::{Actors, Settings};
-use sw_api::sw_api_types::RoleOwned;
-use sw_commands::{Clock as _, Commands, SystemClock, Threads};
-use sw_devices::FakeHub;
 use sw_fake_device::FakePortwright;
-use sw_tree::Api;
-use wire_weaver::CallContext;
 use wire_weaver::by_path::ByPath as _;
-use wire_weaver::ww_api::prelude::MaxLen;
 use ww_self::ApiBundleOwned;
-
-/// The role the fake hub names the first device by.
-const ROLE: &str = "portwright0";
 
 /// The model of the fake device's API.
 fn model() -> Arc<ApiBundleOwned> {
     FakePortwright::new().api().expect("the fake device has a model")
-}
-
-/// A session of the person with one fake Portwright found, connected under [ROLE] when `connected`; the device too.
-fn bench(connected: bool) -> (Api, Arc<FakePortwright>) {
-    let clock = Arc::new(SystemClock::new());
-    let actors = Actors::new("roman", Settings::default(), clock.now()).expect("the person joins");
-    let commands = Commands::new(Arc::new(actors), clock, Arc::new(Threads), [1; 16]);
-    let hub = FakeHub::new();
-    let device = Arc::new(FakePortwright::new());
-    hub.plug("portwright", "0A1B", device.clone());
-    commands.use_hub(Arc::new(hub));
-    let api: Api = commands.caller();
-    if connected {
-        let role = RoleOwned(MaxLen::new(ROLE.to_owned()).expect("short"));
-        futures_lite::future::block_on(api.hub().connect(&CallContext::local(), role)).expect("found");
-    }
-    (api, device)
 }

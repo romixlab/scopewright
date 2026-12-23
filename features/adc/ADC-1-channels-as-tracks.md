@@ -8,11 +8,13 @@ code:
   - crates/domain/sw_adc/src/converter.rs
   - crates/domain/sw_adc/src/polling.rs
   - crates/domain/sw_adc/src/tracks.rs
+  - crates/domain/sw_commands/src/record.rs
   - crates/domain/sw_commands/src/sources.rs
   - crates/domain/sw_devices/src/streams.rs
 tests:
   - crates/domain/sw_adc/tests/it/converter.rs
   - crates/domain/sw_adc/tests/it/edges.rs
+  - crates/domain/sw_commands/tests/it/adc.rs
 ---
 
 - Done: each channel of a converter at the root of a device's API is a source, `adc.vdda`, listed beside the device's
@@ -21,5 +23,6 @@ tests:
   without one. A late reading skips the ones it missed; a reading that fails leaves a gap.
 - Done: the edges of a pin (GPIO-2) open for a recording, rising and falling; a stream whose arguments are a person's
   choice stays blocked.
-- To do: the person sets the rate of a recording; `capture.record` finds a channel by its name; a recording carries the
-  API of `sw_adc::tracks`, so a tape of channels reads without this crate.
+- Done: channels and pin edges record when they are named. A recording of every source leaves them out.
+- Done: each run carries the API of `sw_adc::tracks`, so a tape of channels tells its units to any reader.
+- To do: the person sets the rate of a recording.

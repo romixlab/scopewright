@@ -93,8 +93,8 @@ impl DeviceView for PowerView {
         let cycling = self.cycling(ui, device);
         let cut = cut_note(device, &limits);
         let card = match &cut {
-            Some((matter, then)) => device.card("Power").trouble(matter, then),
-            None => device.card("Power"),
+            Some((matter, then)) => device.card(ui).trouble(matter, then),
+            None => device.card(ui),
         };
         card.show(ui, |ui| {
             let switch = switch_state(device, &limits, cycling.as_ref().filter(|_| self.cuts.vbus));
@@ -179,14 +179,6 @@ fn write_mode(device: &mut DevicePanel<Power>, (request, name): (&'static str, &
     });
 }
 
-/// The state of the control of the property `name`: disabled with the reason on a firmware without it.
-fn known(device: &DevicePanel<Power>, name: &str) -> State {
-    match device.missing(name) {
-        Some(why) => State::not_now(why),
-        None => device.state_of(name),
-    }
-}
-
 /// What cut the plug's VBUS and what to do about it, for the panel's foot; `None` while nothing did.
 fn cut_note(device: &DevicePanel<Power>, limits: &Limits) -> Option<(String, &'static str)> {
     if device.state() != State::Ready {
@@ -233,7 +225,7 @@ fn contact_state(device: &DevicePanel<Power>, (mode, name): (&str, &str), is_mod
     if let Some(why) = device.missing(name) {
         return State::not_now(why);
     }
-    settled(known(device, mode), is_mode_read, vbus)
+    settled(device.known(mode), is_mode_read, vbus)
 }
 
 /// The state of a VBUS switch that says `vbus`, where its mode is `asked` for and was read or not, `is_mode_read`.
@@ -336,7 +328,7 @@ fn header(ui: &mut Ui, device: &DevicePanel<Power>, asks: &mut Vec<Ask>) {
             asks.extend(asked.wanted.map(|on| Ask::Header(mode(on))));
             let about = "An isolated contact for up to 60 V and 0.55 A.";
             let relay = ContactBox::new("Relay", about, power.relay).words("closed", "open").place("pins 11 and 12");
-            let state = match known(device, RELAY) {
+            let state = match device.known(RELAY) {
                 State::Ready if power.relay.is_none() => unread(),
                 asked => asked,
             };

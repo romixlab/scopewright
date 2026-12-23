@@ -4,6 +4,11 @@ The decoder host: the registry of decoders, attaching one to tracks, running it 
 another machine.
 
 Layer `domain`. Crates submit their decoders as `Linked`; `decoders` lists them (DEC-1). A `Pass` runs one over the
-tracks of one run, live or stored, and writes its outputs as tracks of a run of their own. It runs in the program
-`sw_worker` where that sits beside the app's own program, else in the app; either way a crash ends the pass alone.
-Another machine is planned.
+tracks of one run, live or stored, and writes its outputs as tracks of a run of their own. Another machine is planned.
+
+It runs in the program `sw_worker` beside the app's own program. Where that does not start or lacks the decoder, it runs
+in the app on a thread of its own, and `Recipe::check` says why. A decoder that crashes, gives no answer in time or
+writes too much ends its pass alone, with the reason. A thread cannot be stopped: a decoder that hung in the app is not
+started there again until the app is.
+
+An item that comes after later ones were fed is told to the decoder as lost, never out of its turn.

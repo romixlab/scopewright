@@ -1,7 +1,8 @@
 //! The items a decoder reads: those of its tracks, merged in the order of their starts, with the gaps between them.
 //!
 //! While the run grows, an item is read once its place is final, or once it is [LATE_MAX] old: the store lets the
-//! newest items of a track move for as long as no more follow. An input that is behind holds the others back no longer
+//! newest items of a track move for as long as no more follow. One that comes before items read by then is told as lost,
+//! since out of its turn it would mislead the decoder. An input that is behind holds the others back no longer
 //! than that either, as it may stay silent for good.
 
 use crate::pass::DecodeError;
@@ -31,11 +32,27 @@ struct Lane {
     next: u64,
     /// Where the items ended at the last look.
     end: u64,
-    /// Items a full memory dropped before they were read, not told yet.
+    /// Items that were never read, not told yet: a full memory dropped them, or they came too late.
     lost: u64,
+    /// The items the store keeps apart as too late for the track, at the last look.
+    late: u64,
+    /// The last item read.
+    last: Option<Last>,
     /// The start of the last gap told, as the run counts.
     told: Option<i64>,
     queue: VecDeque<Queued>,
+}
+
+/// The last item a lane read. While its place is not final, one that comes late may go in before it, but behind every
+/// item with its own start.
+#[derive(Clone, Copy)]
+struct Last {
+    /// Whether its place was final.
+    is_final: bool,
+    /// Its start, as the run counts.
+    start: i64,
+    /// How many items with that start are read.
+    same: u64,
 }
 
 /// Which items of a track may be read now.
@@ -52,15 +69,25 @@ impl Ready {
     const ALL: Self = Self { stable: u64::MAX, ripe: Nanos::new(i64::MAX) };
 }
 
+/// A track of a run still in memory.
+struct LiveTrack {
+    reads: EventReads<'static>,
+    /// How many of its items have their final place.
+    stable: u64,
+    /// How many came too late for it and are not among them.
+    late: u64,
+}
+
 impl Lane {
     /// Queues what `reads` hold and is `ready`, a batch at most, with the `gaps` before each item.
     fn fill(&mut self, reads: &EventReads<'_>, ready: Ready, (gaps, shift): (&[TickSpan], i64)) -> Result<(), DecodeError> {
         let end = reads.end_ordinal();
         self.end = end;
-        if self.queue.len() >= BATCH_MAX || self.next >= end {
+        if self.queue.len() >= BATCH_MAX {
             return Ok(());
         }
         let first = reads.first_ordinal().unwrap_or(end).min(end);
+        self.find_place(reads, first)?;
         self.lost = self.lost.saturating_add(first.saturating_sub(self.next));
         self.next = self.next.max(first);
         let until = end.min(self.next.saturating_add(BATCH_MAX as u64));
@@ -83,8 +110,28 @@ impl Lane {
                 self.queue.push_back(Queued { start, work: WorkOwned::Gap { port: self.port, lost: None } });
             }
             self.next = item.ordinal.saturating_add(1);
+            self.last = Some(Last {
+                is_final: item.ordinal < ready.stable,
+                start: item.start,
+                same: self.last.filter(|last| last.start == item.start).map_or(1, |last| last.same.saturating_add(1)),
+            });
             let work = work_of(self.port, item, shift);
             self.queue.push_back(Queued { start, work });
+        }
+        Ok(())
+    }
+
+    /// Moves past the items that came before the last one read, and counts them as lost; `first` is the first held.
+    fn find_place(&mut self, reads: &EventReads<'_>, first: u64) -> Result<(), DecodeError> {
+        let Some(last) = self.last.filter(|last| !last.is_final) else {
+            return Ok(());
+        };
+        let at = reads.lower_bound(last.start)?;
+        // with the items of that start dropped from memory, what is left of them does not tell the place
+        if at > first || first == 0 {
+            let next = at.saturating_add(last.same);
+            self.lost = self.lost.saturating_add(next.saturating_sub(self.next));
+            self.next = self.next.max(next);
         }
         Ok(())
     }
@@ -138,6 +185,8 @@ impl Inputs {
             next: 0,
             end: 0,
             lost: 0,
+            late: 0,
+            last: None,
             told: None,
             queue: VecDeque::new(),
         };
@@ -160,17 +209,7 @@ impl Inputs {
             self.closed = Some(store.read_run(self.run)?);
         }
         let ripe = grows.map(|now| Nanos::new(now.get().saturating_sub(LATE_MAX.get())));
-        for lane in &mut self.lanes {
-            let gaps = store.gaps(self.run, lane.track);
-            if let Some((reads, stable)) = live.as_ref().map(|run| live_reads(captures, run, lane.track)).transpose()?.flatten() {
-                let ready = ripe.map_or(Ready::ALL, |ripe| Ready { stable, ripe });
-                lane.fill(&reads, ready, (&gaps, self.shift))?;
-            } else if let Some(held) = &self.closed {
-                let chain = held.chain_of(lane.track);
-                let reads = chain.event_reads(lane.track)?;
-                lane.fill(&reads, Ready::ALL, (&gaps, self.shift))?;
-            }
-        }
+        self.fill(captures, live.as_ref(), ripe)?;
         let mut batch = Vec::new();
         while batch.len() < BATCH_MAX
             && let Some(work) = self.take(ripe)
@@ -178,6 +217,25 @@ impl Inputs {
             batch.push(work);
         }
         Ok(batch)
+    }
+
+    /// Queues what each track holds: of the run in memory, `live`, what is final or `ripe`; of the closed one, all.
+    fn fill(&mut self, captures: &Captures, live: Option<&RunSnapshot>, ripe: Option<Nanos<i64>>) -> Result<(), DecodeError> {
+        let store = captures.store();
+        for lane in &mut self.lanes {
+            let gaps = store.gaps(self.run, lane.track);
+            if let Some(track) = live.map(|run| live_track(captures, run, lane.track)).transpose()?.flatten() {
+                let ready = ripe.map_or(Ready::ALL, |ripe| Ready { stable: track.stable, ripe });
+                lane.lost = lane.lost.saturating_add(track.late.saturating_sub(lane.late));
+                lane.late = track.late;
+                lane.fill(&track.reads, ready, (&gaps, self.shift))?;
+            } else if let Some(held) = &self.closed {
+                let chain = held.chain_of(lane.track);
+                let reads = chain.event_reads(lane.track)?;
+                lane.fill(&reads, Ready::ALL, (&gaps, self.shift))?;
+            }
+        }
+        Ok(())
     }
 
     /// The first of what is queued; `None` while an input may still have an earlier one: an item is `ripe`, too old
@@ -214,9 +272,12 @@ impl Inputs {
     }
 }
 
-/// The reads of `track` of the run `run` still in memory, and how many of its items have their final place; `None`
-/// when it has no such track.
-fn live_reads(captures: &Captures, run: &RunSnapshot, track: TrackId) -> Result<Option<(EventReads<'static>, u64)>, DecodeError> {
+/// The `track` of the run `run` still in memory; `None` when it has no such track.
+fn live_track(captures: &Captures, run: &RunSnapshot, track: TrackId) -> Result<Option<LiveTrack>, DecodeError> {
     let Some(track) = run.tracks.get(&track) else { return Ok(None) };
-    Ok(Some((track.reads(captures.store().cache().clone())?, track.stable_items())))
+    Ok(Some(LiveTrack {
+        reads: track.reads(captures.store().cache().clone())?,
+        stable: track.stable_items(),
+        late: track.late_items(),
+    }))
 }
