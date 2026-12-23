@@ -1,7 +1,7 @@
 //! What the button of the Firmware panel does now, and why it may do nothing.
 
 use std::sync::Arc;
-use sw_dfu::{Firmware, Flash, Progress, Release, Stage, Step, VersionOwned};
+use sw_dfu::{Flash, Progress, Release, Stage, Step, VersionOwned};
 use ve_device::State;
 
 /// What the panel knows of the latest release.
@@ -168,7 +168,7 @@ pub(super) fn busy(now: &Progress) -> State {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sw_dfu::{Cause, Failure, Flash};
+    use sw_dfu::{Cause, Failure, Firmware};
 
     /// The latest release is 0.25.0 and the device runs 0.`minor`.0.
     fn seen(minor: u32) -> Seen {

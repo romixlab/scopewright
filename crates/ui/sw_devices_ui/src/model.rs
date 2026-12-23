@@ -4,9 +4,9 @@
 use core::fmt;
 use std::future::Future;
 use sw_api::Caller;
-use sw_api::sw_api_types::{DeviceKeyOwned, RoleBindingOwned, RoleOwned, SourceRefOwned, WidgetRefOwned, WidgetSourceOwned};
+use sw_api::sw_api_types::{DeviceKeyOwned, RoleBindingOwned, RoleOwned, WidgetRefOwned};
 use sw_api::sw_devices_api::{DeviceInfoOwned, DeviceRoute, DeviceSourcesOwned, HubError, LABEL_MAX};
-use sw_panels::{AUDIO_INPUT, DEVICE_API, Failed, WidgetKind, views_of};
+use sw_panels::{AUDIO_INPUT, DEVICE_API, Failed, WidgetKind, open_widget, views_of};
 use sw_tree::Reached;
 use sw_tree::walk::trait_of;
 use ve_theme::Tone;
@@ -163,16 +163,16 @@ async fn open(api: &Caller, cx: &CallContext, view: Open) -> Result<(), String> 
     match view {
         Open::Api(role) => {
             api.hub().connect(cx, role.clone()).await.map_err(|e| e.to_string())?;
-            open_widget(api, cx, DEVICE_API, role).await
+            open_widget(api, DEVICE_API, role, "").await
         }
         Open::View(role) => {
             api.hub().connect(cx, role.clone()).await.map_err(|e| e.to_string())?;
             match root_view(api, &role).await? {
-                Some(view) => open_widget(api, cx, view.kind, role).await,
+                Some(view) => open_widget(api, view.kind, role, "").await,
                 None => Err(format!("the API of {} has no dedicated view", role.0.as_str())),
             }
         }
-        Open::AudioInput(role) => open_widget(api, cx, AUDIO_INPUT, role).await,
+        Open::AudioInput(role) => open_widget(api, AUDIO_INPUT, role, "").await,
     }
 }
 
@@ -203,16 +203,5 @@ async fn open_view_once(api: &Caller, cx: &CallContext, role: RoleOwned) -> Resu
     if widgets.iter().any(|widget| widget.kind.as_str() == view.kind && on_role(widget)) {
         return Ok(());
     }
-    open_widget(api, cx, view.kind, role).await
-}
-
-/// Opens the widget of `kind` on the device of `role` in the current layout.
-async fn open_widget(api: &Caller, cx: &CallContext, kind: &str, role: RoleOwned) -> Result<(), String> {
-    let kind = MaxLen::new(kind.to_owned()).map_err(|_too_long| format!("the kind {kind} is too long"))?;
-    let path = MaxLen::new(String::new()).map_err(|_too_long| "an empty path is too long".to_owned())?;
-    let opened = api
-        .layouts()
-        .open_widget(cx, kind, Some(WidgetSourceOwned::Device(SourceRefOwned { role, path })))
-        .await;
-    opened.map(drop).map_err(|e| e.to_string())
+    open_widget(api, view.kind, role, "").await
 }

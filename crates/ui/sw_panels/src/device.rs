@@ -418,7 +418,7 @@ fn heading<'a>(role: &'a str, kind: &'a str) -> (&'a str, &'a str) {
 /// The colour of the device under `role`, one of the theme's categories: the same on every panel, and the next one for
 /// the next number of a role, `portwright1` after `portwright0`. `None` without a role.
 // TODO(PLAT-75): the timeline's lanes of the device take it too.
-fn role_colour(role: &str, tokens: &Tokens) -> Option<Color32> {
+pub fn role_colour(role: &str, tokens: &Tokens) -> Option<Color32> {
     if role.is_empty() {
         return None;
     }

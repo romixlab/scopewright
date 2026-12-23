@@ -36,11 +36,13 @@ use ve_basics::calls::im_promise::{Promise, Runtime, Spec};
 use ve_widget::context::Context;
 
 pub use card::DeviceCard;
-pub use changes::Changes;
+pub use changes::{Changes, window_time};
 pub use closing::{Closing, ask_to_close, take_closing};
-pub use device::{DevicePanel, held_back};
+pub use device::{DevicePanel, held_back, role_colour};
 pub use failed::Failed;
-pub use kinds::{AUDIO_INPUT, DEVICE_API, TraitName, WidgetKind, device_source, views_of, views_of_crate, widget_kind, widget_kinds};
+pub use kinds::{
+    AUDIO_INPUT, DEVICE_API, TraitName, WidgetKind, device_source, open_widget, views_of, views_of_crate, widget_kind, widget_kinds,
+};
 pub use opener::Opener;
 pub use panel::{failed_read, following, outcome, show};
 pub use question::PanelApi;
