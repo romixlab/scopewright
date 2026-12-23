@@ -9,8 +9,11 @@ use sw_mock_portwright::mock::Supply;
 use sw_panel_testkit::{Bench, Opened, shows, snapshot_options, until};
 use ww_si::{Second, Watt};
 
+/// The width of the panel in the tests, in points.
+const WIDTH: f32 = 420.0;
+
 fn open(bench: &Bench) -> Harness<'static, Opened> {
-    let mut h = bench.open("portwright-settings", "device.settings", vec2(420.0, 700.0));
+    let mut h = bench.open("portwright-settings", "device.settings", vec2(WIDTH, 700.0));
     until(&mut h, "the settings", |h| shows(h, "Plug VBUS at power-on: off"));
     h
 }
@@ -136,6 +139,16 @@ fn the_guard_is_switched_and_the_speed_stays() {
     until(&mut h, "the guard to be off", |h| shows(h, "Back-feed guard: no guard"));
     assert!(shows(&h, "Plug UART: 115\u{2009}200 8N1"));
     assert!(!bench.mock.with(|state| state.settings.uart_plug.prevent_back_feed));
+}
+
+#[test]
+fn every_button_lies_inside_the_panel() {
+    let bench = Bench::start();
+    let h = open(&bench);
+    for name in ["Defaults", "Copy Meter"] {
+        let right = h.get_by_label(name).rect().right();
+        assert!(right <= WIDTH, "{name} ends at {right}");
+    }
 }
 
 #[test]

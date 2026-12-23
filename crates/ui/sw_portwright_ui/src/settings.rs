@@ -297,6 +297,8 @@ fn meter(ui: &mut Ui, device: &DevicePanel<Settings>, asks: &mut Vec<Ask>) {
         let about = "The averaging window and the smallest moves the meter starts with.";
         let text = Number::text(now.map(|(window, deadband)| meter_text(window, deadband)), "");
         ui.add(Value::new("Meter at power-on", about, text).state(device.state()));
+    });
+    row(ui, "", |ui| {
         let state = match device.missing(settings::METER_WINDOW) {
             Some(why) => State::not_now(why),
             None => device.state_of(METER),
