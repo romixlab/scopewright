@@ -2,8 +2,8 @@
 //! store (a sound, an ADC, a pair of currents), its result a run of the same store whose series track the timeline
 //! draws as a lane of its own. Taking one channel is the first operator.
 //!
-//! [Operator::begin] registers the result's run with the store and shows it over its track at once, over the span of
-//! the timeline it was begun for; each [Operator::step] reads what the input holds since, the samples its writer has not
+//! [Operator::begin] registers the result's run with the store, and [Operator::show] shows it over its track, over the
+//! span of the timeline it was begun for; each [Operator::step] reads what the input holds since, the samples its writer has not
 //! sealed yet included, so a run still written is followed as it grows. Once that run ended, [Operator::show_over] shows the result over what the run covers.
 //! [Operator::of_run] finds a result again in a project opened later.
 
@@ -34,7 +34,9 @@ pub struct Operator {
     input: TrackId,
     producer: Producer,
     track: TrackId,
-    /// The puts that show the result.
+    /// The span of the timeline [Self::show] shows it over; `None`: all of it.
+    range: Option<ClockSpan>,
+    /// The puts that show the result; none before [Self::show].
     shown: Vec<FactRef>,
 }
 
@@ -46,8 +48,7 @@ impl core::fmt::Debug for Operator {
 
 impl Operator {
     /// Begins the operator `settings` name over series track `input` of run `input_run` in `store`, as a run of `store`
-    /// written with `options` that shows over its track from now on: over `range` of the timeline, or all of it when
-    /// `None`.
+    /// written with `options`. [Self::show] shows it over `range` of the timeline, or all of it when `None`.
     ///
     /// # Errors
     ///
@@ -62,14 +63,14 @@ impl Operator {
         let held = store.read_run(input_run)?;
         let producer = Producer::begin(store, &[(input_run, held.chain_of(input), input)], settings, options)?;
         let track = producer.track();
-        let put = store.put(producer.run().id(), &[track], range, Aborted::Refuse)?;
         Ok(Self {
             store: Arc::clone(store),
             held,
             input,
             producer,
             track,
-            shown: vec![put],
+            range,
+            shown: Vec::new(),
         })
     }
 
@@ -109,6 +110,19 @@ impl Operator {
             self.producer.run().cover_to(&self.producer.source().clock, edge);
         }
         Ok(read)
+    }
+
+    /// Shows the result over its track, over the range it was begun for, however little it holds; one that shows already
+    /// stays as it is.
+    ///
+    /// # Errors
+    ///
+    /// [StoreError] when the store refuses the put.
+    pub fn show(&mut self) -> Result<(), StoreError> {
+        if self.shown.is_empty() {
+            self.shown.push(self.store.put(self.run(), &[self.track], self.range, Aborted::Refuse)?);
+        }
+        Ok(())
     }
 
     /// Shows the result over `ranges` of the timeline alone, in place of where it shows now; none leaves it as it is.

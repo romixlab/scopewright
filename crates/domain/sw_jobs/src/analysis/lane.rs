@@ -50,8 +50,8 @@ struct Lane<S> {
 fn lanes<S: Clone>(entries: &[Entry<S>]) -> Vec<Lane<S>> {
     let mut lanes: Vec<Lane<S>> = Vec::new();
     for entry in entries {
-        // one refused is not begun by itself again: it counts as there
-        let (part, anew) = if entry.waits() && !entry.refused {
+        // one refused is not begun by itself again, nor one whose job gives its place back: it counts as there
+        let (part, anew) = if entry.waits() && !entry.refused && !entry.gives_back() {
             (None, Some(entry.input.run))
         } else {
             (Some(entry.input.run), None)

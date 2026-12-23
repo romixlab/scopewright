@@ -69,6 +69,10 @@ impl analysis::Producer for Running {
         Ok(Stepped::of(read.read, read.held))
     }
 
+    fn show(&mut self) -> Result<(), OpError> {
+        Self::show(self).map_err(OpError::Store)
+    }
+
     fn show_over(&mut self, ranges: &[ClockSpan]) -> Result<(), OpError> {
         Self::show_over(self, ranges).map_err(OpError::Store)
     }

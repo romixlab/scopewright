@@ -2,8 +2,8 @@
 //! an ADC channel, a current), its result a run of the same store whose events track the timeline draws as a lane of
 //! spans, one per burst.
 //!
-//! [Bursts::begin] registers the result's run with the store and shows it over its track at once, over the span of the
-//! timeline it was begun for; each
+//! [Bursts::begin] registers the result's run with the store, and [Bursts::show] shows it over its track, over the span
+//! of the timeline it was begun for; each
 //! [Bursts::step] reads what the input holds, sealed or not, and writes the bursts it closes, so the caller reports progress
 //! and stops between steps. [Bursts::of_run] finds a result again in a project opened later: its run's record names
 //! the input and the settings.
@@ -40,6 +40,10 @@ pub struct Bursts {
     input: TrackId,
     producer: Producer,
     track: TrackId,
+    /// The span of the timeline [Self::show] shows it over; `None`: all of it.
+    range: Option<ClockSpan>,
+    /// Whether it shows over its track.
+    shown: bool,
     /// How long before the last sample read a burst not written yet may start; `None` for a rate past 64 bits.
     open_max: Option<Count<Sample, u64>>,
 }
@@ -52,8 +56,7 @@ impl core::fmt::Debug for Bursts {
 
 impl Bursts {
     /// Begins the bursts of series track `input` of run `input_run` in `store`, found with `settings`, as a run of
-    /// `store` written with `options` that shows over its track from now on: over `range` of the timeline, or all of it
-    /// when `None`.
+    /// `store` written with `options`. [Self::show] shows it over `range` of the timeline, or all of it when `None`.
     ///
     /// # Errors
     ///
@@ -69,9 +72,30 @@ impl Bursts {
         let producer = Producer::begin(store, input_run, held.chain_of(input), input, settings, options)?;
         let track = describe::track_def_id(producer.def());
         let open_max = open_max(&settings, producer.input().rate);
-        let bursts = Self { store: Arc::clone(store), held, input, producer, track, open_max };
-        super::show(store, (bursts.run(), track), range)?;
-        Ok(bursts)
+        Ok(Self {
+            store: Arc::clone(store),
+            held,
+            input,
+            producer,
+            track,
+            range,
+            shown: false,
+            open_max,
+        })
+    }
+
+    /// Shows the result over its track, over the range it was begun for, however little it holds; one that shows already
+    /// stays as it is.
+    ///
+    /// # Errors
+    ///
+    /// [StoreError] when the store refuses the put.
+    pub fn show(&mut self) -> Result<(), StoreError> {
+        if !self.shown {
+            super::show(&self.store, (self.run(), self.track), self.range)?;
+            self.shown = true;
+        }
+        Ok(())
     }
 
     /// The result's run.

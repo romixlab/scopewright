@@ -4,8 +4,8 @@ use crate::session::TestSession;
 use crate::{HELD_AT_NS, PERSON, SteppingClock, harness, settle};
 use egui_kittest::kittest::Queryable as _;
 use std::future::Future;
-use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::sync::{Arc, Mutex};
 use sw_actors::{Actors, Settings};
 use sw_api::Scopewright as _;
 use sw_api_types::{RoleOwned, RunId, SourceRefOwned, TrackId};
@@ -26,11 +26,18 @@ const TURNS_MAX: usize = 1_000;
 const SAMPLE_NS: i64 = 100_000_000;
 
 /// Background work that goes on only while the test waits.
-struct OnTest(Handle);
+struct OnTest {
+    runtime: Handle,
+    /// The name of the work that cannot start, as on a host out of threads.
+    refused: Arc<Mutex<Option<&'static str>>>,
+}
 
 impl Tasks for OnTest {
-    fn spawn(&self, _name: &str, work: BoxFuture<'static, ()>) -> std::io::Result<()> {
-        self.0.spawn(work);
+    fn spawn(&self, name: &str, work: BoxFuture<'static, ()>) -> std::io::Result<()> {
+        if *self.refused.lock().expect("no test panics holding it") == Some(name) {
+            return Err(std::io::ErrorKind::WouldBlock.into());
+        }
+        self.runtime.spawn(work);
         Ok(())
     }
     fn blocking(&self, _name: &str, work: Box<dyn FnOnce() + Send>) -> std::io::Result<()> {
@@ -49,6 +56,7 @@ pub(crate) struct Bench {
     pub(crate) device: Arc<FakePortwright>,
     /// Where pw0 is mounted.
     pub(crate) index: u32,
+    refused: Arc<Mutex<Option<&'static str>>>,
 }
 
 impl Bench {
@@ -65,11 +73,17 @@ impl Bench {
         let runtime = Builder::new_current_thread().build().expect("a runtime");
         let clock = Arc::new(clock);
         let actors = Actors::new(PERSON, Settings::default(), clock.now()).expect("the person joins");
-        let tasks = Arc::new(OnTest(runtime.handle().clone()));
+        let refused = Arc::<Mutex<Option<&str>>>::default();
+        let tasks = Arc::new(OnTest { runtime: runtime.handle().clone(), refused: refused.clone() });
         let commands = TestSession::driven(Commands::new(Arc::new(actors), clock.clone(), tasks, [7; 16]));
         let device = Arc::new(FakePortwright::new());
         let index = commands.mount("pw0", device.clone()).expect("pw0 is a role");
-        Self { runtime, clock, commands, device, index }
+        Self { runtime, clock, commands, device, index, refused }
+    }
+
+    /// Lets no background work called `name` start from now on.
+    pub(crate) fn refuse(&self, name: &'static str) {
+        *self.refused.lock().expect("no test panics holding it") = Some(name);
     }
 
     pub(crate) fn run<T>(&self, work: impl Future<Output = T>) -> T {

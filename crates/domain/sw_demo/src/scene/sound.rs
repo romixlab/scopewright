@@ -131,10 +131,7 @@ impl Voice {
 fn begin(captures: &Captures, (capture, track): (&Capture, TrackId)) -> Result<Spectrogram, DemoError> {
     let settings = SpectrogramSettings::stft(FFT, FFT - HOP);
     let options = RunOptions { nonce: SPECTROGRAM_NONCE, ..RunOptions::deterministic() };
-    Ok(Spectrogram::begin(
-        captures,
-        (capture.id(), track),
-        (settings, options),
-        (None, SpectrogramThreads::caller()),
-    )?)
+    let mut spectrogram = Spectrogram::begin(captures, (capture.id(), track), (settings, options), (None, SpectrogramThreads::caller()))?;
+    spectrogram.show()?;
+    Ok(spectrogram)
 }

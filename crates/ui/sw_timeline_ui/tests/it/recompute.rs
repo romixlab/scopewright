@@ -1,5 +1,5 @@
 //! A stale result's lane offers to compute it again (TL-330): in the card of its light and in its menu; off with the
-//! reason once it is up to date. One whose new result is refused stays, and a toast and its light say why.
+//! reason once it is up to date. One whose new job fails stays, and a toast and its light say why.
 
 use crate::record::Bench;
 use crate::spectrogram::{choose, open_menu};
@@ -15,11 +15,11 @@ use sw_api::sw_session_api::{
     RateSettingsOwned, Session as _,
 };
 use sw_api_types::{TrackId, TrackRef};
-use sw_capture_api::Capture as _;
-use sw_settings::{AddedRun, AnalysisKind, AnalysisSettings};
+use sw_capture::eventfull_store::EventsWriter;
+use sw_capture::{EventsTrack, Tick, TrackHints};
 use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
-use ww_si::{Index, Nanos, Second};
+use ww_si::{Index, Nanos};
 
 /// Against a hang only: a rate of two chunks is counted well under a second.
 const WAIT: Duration = Duration::from_secs(10);
@@ -28,6 +28,11 @@ const LABEL: &str = "Compute again";
 
 /// The session's one rate, once no job runs.
 fn rate(bench: &Bench) -> Option<RateInfoOwned> {
+    counted(bench).filter(|(_, ended)| *ended).map(|(rate, _)| rate)
+}
+
+/// The session's one rate as it is now, and whether no job runs.
+fn counted(bench: &Bench) -> Option<(RateInfoOwned, bool)> {
     let served = bench.commands.clone().served();
     let cx = CallContext::local();
     bench.run(async {
@@ -35,7 +40,7 @@ fn rate(bench: &Bench) -> Option<RateInfoOwned> {
         let jobs = served.session().jobs().list(&cx).await.expect("listed");
         let listed = served.session().analyses().list(&cx).await.expect("listed").into_inner();
         let ended = jobs.iter().all(|job| job.state != JobStateOwned::Running);
-        AnalysesByKind::of(listed).rates.pop().filter(|_| ended)
+        AnalysesByKind::of(listed).rates.pop().map(|rate| (rate, ended))
     })
 }
 
@@ -60,25 +65,48 @@ fn current(h: &Harness<'_, State>, track: TrackId) -> bool {
     h.state().panel.lane_state(track).is_none()
 }
 
-/// A rate counted live over a UART to the recording's stop, its window 2 s: its lane is drawn, and says stale.
+/// An event at each of `seconds`, sealed: a rate reads what is sealed.
+fn beats(writer: &mut EventsWriter, seconds: &[i64]) {
+    for at in seconds {
+        let tick = Tick(at * 1_000_000_000);
+        writer.push(tick, tick, 0, &[]).expect("written");
+    }
+    writer.seal().expect("sealed");
+}
+
+/// A rate of events, its window 2 s, cancelled before the last event came: its lane is drawn, and says stale.
 fn stale_rate() -> (Bench, Harness<'static, State>, RateInfoOwned) {
     let bench = Bench::new();
-    let tape = bench.record(&["uart[0].rx"]);
-    let uart = &bench.device.uarts()[0];
-    let receive = |at_us: u32| bench.send(tape, i64::from(at_us) * 1_000, |_| uart.receive(Second::micro(at_us), b"line\r\n"));
-    receive(1_000_000);
-    let (tracks, _) = bench.tracks(tape);
-    let rx = TrackRef { run: tape, track: *tracks.first().expect("the rx track") };
+    let mut capture = bench.commands.captures().begin(1).expect("a run");
+    let shape = EventsTrack {
+        label: "beats",
+        dimensions: &[],
+        item_crate: sw_items::ITEMS_VERSION,
+        item_path: "Text",
+        item_wire: sw_items::WIRE,
+        spans: false,
+    };
+    let (track, mut writer) = capture.add_events(&shape, TrackHints::default()).expect("a track");
+    beats(&mut writer, &[0, 1, 2, 3]);
+    bench.commands.captures().show(capture.id()).expect("on its track");
+    let input = TrackRef { run: capture.id(), track };
     let served = bench.commands.clone().served();
     let cx = CallContext::local();
     let settings = RateSettingsOwned::every(Nanos::new(2_000_000_000), Nanos::new(1_000_000_000));
-    bench
-        .run(async { served.session().analyses().start(&cx, rx, None, settings.into()).await })
+    let job = bench
+        .run(async { served.session().analyses().start(&cx, input, None, settings.into()).await })
         .expect("begun");
-    receive(3_000_000);
-    // the last line takes its time on the wire: the recording stops after its end
-    bench.clock.now_ns.store(3_100_000_000, Ordering::SeqCst);
-    bench.run(async { served.capture().stop(&cx, None).await }).expect("a recording runs");
+    let started = Instant::now();
+    while counted(&bench).is_none_or(|(rate, _)| rate.windows.get() == 0) {
+        assert!(started.elapsed() < WAIT, "no window came");
+    }
+    bench.run(async { served.session().jobs().cancel(&cx, job).await }).expect("it runs");
+    while rate(&bench).is_none() {
+        assert!(started.elapsed() < WAIT, "the cancelled job did not end");
+    }
+    beats(&mut writer, &[4]);
+    drop(writer);
+    capture.close().expect("closed");
     let mut h = harness(bench.commands.clone());
     bench.clock.now_ns.store(HELD_AT_NS, Ordering::SeqCst);
     until(&mut h, &bench, |_| rate(&bench).is_some());
@@ -142,7 +170,7 @@ fn reader(bench: &Bench) -> OperatorInfoOwned {
 }
 
 #[test]
-fn a_reader_refused_stays_and_a_toast_and_its_light_say_why() {
+fn a_reader_whose_job_fails_stays_and_a_toast_and_its_light_say_why() {
     let (bench, mut h, first) = stale_rate();
     let served = bench.commands.clone().served();
     let label = MaxLen::new("counted".to_owned()).expect("a short label");
@@ -153,17 +181,14 @@ fn a_reader_refused_stays_and_a_toast_and_its_light_say_why() {
     until(&mut h, &bench, |_| rate(&bench).is_some() && reader(&bench).samples.get() > 0);
     let before = reader(&bench);
     let lane = before.output.track;
-    let defaults = AnalysisSettings::default();
-    let operator = AnalysisKind { added: AddedRun::Wait, ..defaults.operator };
-    let waits = AnalysisSettings { operator, ..defaults };
-    bench.commands.use_analysis_settings(waits);
+    bench.refuse("sw-operator");
     settle(&mut h);
     assert!(h.query_by_label("Not computed: counted").is_none(), "nothing failed yet");
 
     open_menu(&mut h, first.output.track);
     choose(&mut h, LABEL);
     until(&mut h, &bench, |h| h.query_by_label("Not computed: counted").is_some());
-    let why = "Its computing failed: what it reads has no result yet";
+    let why = "Its computing failed: no task started";
     assert!(h.query_by_label(why).is_some(), "the toast says why");
     until(&mut h, &bench, |h| {
         h.state().panel.lane_state(lane) == Some(&LaneState::Failed { reason: why.to_owned() })

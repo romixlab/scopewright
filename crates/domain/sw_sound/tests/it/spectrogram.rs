@@ -74,6 +74,7 @@ fn a_sine_peaks_at_its_bin_over_batches() {
     let begun = Spectrogram::begin(&captures, (input, opened.track), (settings, options), (None, threads));
     let mut spectrogram = begun.expect("begun");
     let (run, track) = (spectrogram.run(), spectrogram.track());
+    spectrogram.show().expect("shown");
     let shown = || {
         let snapshot = captures.store().snapshot().expect("a snapshot");
         snapshot.layers.get(&track).is_some_and(|l| l.iter().any(|l| l.run == run))
@@ -117,6 +118,7 @@ fn a_clip_shorter_than_one_frame_shows_an_empty_track_with_a_note() {
     let begun = Spectrogram::begin(&captures, (input, opened.track), (settings, options), (None, threads));
     let mut spectrogram = begun.expect("begun");
     while !spectrogram.step(Count::new(4096)).expect("a batch").is_done() {}
+    spectrogram.show().expect("shown");
     let run = spectrogram.run();
     spectrogram.finish().expect("closed");
     let described = captures.store().described(run).expect("the result described");
