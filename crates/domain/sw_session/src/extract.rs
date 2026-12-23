@@ -97,7 +97,7 @@ impl Tapes {
     }
 
     /// Puts each run on the tape whose item lists it, after an entry that may have changed the items. A run no item
-    /// lists stays on its tape; a tape left without runs goes from the session.
+    /// lists stays on its tape, except one of made tracks, which an undo took back (SCR-1); a tape left without runs goes from the session.
     pub(crate) fn resync(&mut self) {
         let before = self.layout();
         let state = self.captures().store().project().state();
@@ -111,6 +111,9 @@ impl Tapes {
             };
             for listed in stored::runs_of(found) {
                 if let Some(run) = pool.remove(&listed.run) {
+                    tape.runs.push(run);
+                } else if let Some(run) = self.take_aside(listed.run) {
+                    tape.stored = false;
                     tape.runs.push(run);
                 }
             }
@@ -126,7 +129,11 @@ impl Tapes {
             let tape = tapes.iter_mut().find(|tape| Some(tape.id()) == origin.get(&id).copied());
             let tape = tape.expect("a run's tape is kept as a shell");
             tape.stored = false;
-            tape.push(run);
+            if run.made().is_some() {
+                self.set_aside(run);
+            } else {
+                tape.push(run);
+            }
         }
         tapes.retain(|tape| !tape.runs.is_empty());
         for tape in &mut tapes {

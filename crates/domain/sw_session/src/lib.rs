@@ -7,7 +7,7 @@
 //! text (AI-20). [Changes] keeps what changed, for the session's change feed (AI-10), and [View] is the shared view.
 //! The I2C transactions the session made are spans of a track per bus ([BusTracks], I2C-2). A saved project stores
 //! each tape as a user item, and the recipe of each derived track ([recipes]); [Tapes::extract] moves runs to a tape of
-//! their own as one entry.
+//! their own as one entry. [Tapes::make_tracks] adds a run of tracks a script or an agent fills (SCR-1).
 //! Comments and markers are user items too, put and changed by the actors as entries of the project track ([Editor]).
 
 mod buses;
@@ -23,6 +23,7 @@ mod fixtures;
 mod item;
 mod items;
 mod layout;
+mod made;
 pub mod recipes;
 mod record;
 mod run;
@@ -46,6 +47,7 @@ pub use extract::Extracted;
 pub use file::{FileRun, Recorded};
 pub use items::{ArgumentError, Editor, ItemError, Placed, TakeBackError, ThreadError};
 pub use layout::ProjectLayoutError;
+pub use made::{MadeError, MadePayload, MadeRun, MadeTrack, MadeTracks, NewMade};
 pub use run::{DeviceTrack, Run, RunKind};
 pub use tape::{RUNS_MAX, Tape};
 pub use tape_error::{TapeError, TrackError};

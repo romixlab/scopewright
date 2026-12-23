@@ -14,6 +14,11 @@ pub enum TapeError {
         /// The most tapes allowed.
         max: usize,
     },
+    /// As many runs of made tracks are open as may be (SCR-1).
+    TooManyOpen {
+        /// The most runs allowed.
+        max: usize,
+    },
     /// The tape holds [RUNS_MAX](crate::RUNS_MAX) runs.
     Full {
         /// The most runs allowed.
@@ -45,6 +50,7 @@ impl core::fmt::Display for TapeError {
         match self {
             TapeError::Unknown => f.write_str("no such tape or run in the session"),
             TapeError::TooMany { max } => write!(f, "the session holds {max} tapes, the most it may"),
+            TapeError::TooManyOpen { max } => write!(f, "{max} runs of made tracks are open, the most there may be"),
             TapeError::Full { max } => write!(f, "the tape holds {max} runs, the most it may"),
             TapeError::PartOfRun => f.write_str("a track shares its run with tracks not named; a run moves whole"),
             TapeError::Capture(_) => f.write_str("the store refused the tape"),
@@ -64,6 +70,7 @@ impl core::error::Error for TapeError {
         match self {
             TapeError::Unknown
             | TapeError::TooMany { .. }
+            | TapeError::TooManyOpen { .. }
             | TapeError::Full { .. }
             | TapeError::PartOfRun
             | TapeError::Recording

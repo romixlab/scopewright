@@ -22,8 +22,9 @@ use sw_describe::Describers;
 use sw_items::ITEMS_CRATE;
 use sw_items::act::ACT_PATH;
 use sw_items::i2c::I2C_CALL_PATH;
+use sw_items::script::SCRIPT_ITEM_PATH;
 use sw_reader::{ItemDecoder, ReadError, TrackReader};
-use sw_session::{Run, RunKind, Tapes};
+use sw_session::{MadeTracks, Run, RunKind, Tapes};
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
 use ww_si::Nanos;
@@ -51,7 +52,7 @@ struct Found {
 }
 
 /// A page of the tracks that pass `filter`, after the track `after`: the tapes oldest first, their runs oldest first,
-/// each with its device tracks, then the lanes of its acts, then its I2C tracks.
+/// each with its device tracks, then the lanes of its acts, then its I2C tracks, then those a caller made.
 pub(crate) fn tracks(session: &Session, filter: &TrackFilterOwned, after: Option<TrackRef>, limit: u16) -> Reply<TrackPageOwned> {
     let limit = page_limit(2, limit, TRACKS_PAGE_MAX)?;
     let mut all: Vec<(TapeId, TrackInfoOwned)> = {
@@ -91,12 +92,7 @@ fn in_run<'a>(run: &'a Run, store: &'a Store, describers: &'a Describers) -> imp
             track: TrackRef { run: id, track: device.id },
             source: Some(source_ref(&device.source.role, &device.source.stream)),
             name: name(&device.source.stream.name),
-            kind: match device.source.shape() {
-                TrackShape::Points => TrackKind::Points,
-                TrackShape::Spans => TrackKind::Spans,
-                TrackShape::Series => TrackKind::Series,
-                TrackShape::State => TrackKind::State,
-            },
+            kind: kind_of(device.source.shape()),
         },
         decoder: ItemDecoder::device(&device.source, describers),
     });
@@ -113,8 +109,28 @@ fn in_run<'a>(run: &'a Run, store: &'a Store, describers: &'a Describers) -> imp
         },
         decoder: told(describers, I2C_CALL_PATH),
     });
+    let made = run.made().into_iter().flat_map(MadeTracks::tracks).filter(|_| run.is_written());
+    let made = made.map(move |track| Found {
+        info: TrackInfoOwned {
+            track: TrackRef { run: id, track: track.id() },
+            source: None,
+            name: name(track.name()),
+            kind: kind_of(track.shape()),
+        },
+        decoder: told(describers, SCRIPT_ITEM_PATH),
+    });
     let sound = sound_found(run, store, id);
-    devices.chain(lanes).chain(buses).chain(sound)
+    devices.chain(lanes).chain(buses).chain(made).chain(sound)
+}
+
+/// The kind of a track of `shape` as a list shows it.
+fn kind_of(shape: TrackShape) -> TrackKind {
+    match shape {
+        TrackShape::Points => TrackKind::Points,
+        TrackShape::Spans => TrackKind::Spans,
+        TrackShape::Series => TrackKind::Series,
+        TrackShape::State => TrackKind::State,
+    }
 }
 
 /// The decoder of the items of `sw_items`' type at `path`, told by its describer among `describers`.
