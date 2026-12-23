@@ -8,7 +8,7 @@ use serde_json::{Map, Value as Json};
 use sw_api_types::{SessionSpan, SessionTime};
 use ww_json::{ErrorKind, JsonError, Step};
 use ww_quantity::{DynCount, DynQuantity, DynUnit, coded_of, fixed_of, parse_quantity, point_of, same_quantity, unit_of};
-use ww_self::{ApiBundleOwned, ArgumentOwned, FieldsOwned, FieldsValueOwned, TypeOwned, ValueOwned};
+use ww_self::{ApiBundleOwned, ArgumentOwned, FieldOwned, FieldsOwned, FieldsValueOwned, TypeOwned, ValueOwned};
 use ww_si::ww_numeric::{NumericAnyTypeOwned, NumericBaseType, NumericValue};
 
 /// The origin of a [SessionTime] in a model.
@@ -20,20 +20,22 @@ const TOLD_MAX: usize = 40;
 /// Longest text of the codec an error repeats, in letters: it may hold a text of the script.
 const CAUSE_MAX: usize = 300;
 
-/// The bytes of the arguments `given` for `params`.
+/// The bytes of the arguments `given` for `params`. A flattened argument's fields stand in its place, also by position.
 pub(super) fn encoded(model: &ApiBundleOwned, params: &[ArgumentOwned], given: &Args) -> Result<Vec<u8>, CallFailed> {
+    let fields = ArgumentOwned::as_fields(params, model).map_err(|error| CallFailed::Model(error.to_string()))?;
     let named: Map<String, Json> = match given {
         Args::None => Map::new(),
         Args::Named(values) => values.iter().map(|(name, value)| (name.clone(), value.to_json())).collect(),
         Args::Positional(values) => {
-            if values.len() > params.len() {
-                return Err(CallFailed::Answered(format!("it takes {} arguments, not {}", params.len(), values.len())));
+            if values.len() > fields.len() {
+                return Err(CallFailed::Answered(format!("it takes {} arguments, not {}", fields.len(), values.len())));
             }
-            params.iter().zip(values).map(|(param, value)| (param.ident.clone(), value.to_json())).collect()
+            let placed = fields.iter().zip(values);
+            placed.filter_map(|(field, value)| Some((field.ident.clone()?, value.to_json()))).collect()
         }
     };
     let values = ww_json::Codec::new(model).args_from_json(&Json::Object(named), params);
-    let values: Vec<ValueOwned> = values.map_err(|error| wrong_argument(model, params, given, error))?.into_iter().map(widened).collect();
+    let values: Vec<ValueOwned> = values.map_err(|error| wrong_argument(model, &fields, given, error))?.into_iter().map(widened).collect();
     ValueOwned::ser_args_dyn(&values, params, model).map_err(|error| CallFailed::Model(error.to_string()))
 }
 
@@ -47,18 +49,18 @@ pub(super) fn item(model: &ApiBundleOwned, path: &str, ty: &TypeOwned, value: &V
     widened(fitting).ser_shrink_wrap_dyn(ty, model).map_err(|error| CallFailed::Model(error.to_string()))
 }
 
-/// `cause` in a script's words: which of `params` it is about, what that takes and what `given` has for it.
-fn wrong_argument(model: &ApiBundleOwned, params: &[ArgumentOwned], given: &Args, cause: JsonError) -> CallFailed {
+/// `cause` in a script's words: which of `fields` it is about, what that takes and what `given` has for it.
+fn wrong_argument(model: &ApiBundleOwned, fields: &[FieldOwned], given: &Args, cause: JsonError) -> CallFailed {
     let Some((Step::Field(name), steps)) = cause.path.steps.split_first() else {
         return CallFailed::Argument { told: format!("its arguments: {}", clipped(&cause.kind.to_string(), CAUSE_MAX)), cause };
     };
-    let at = params.iter().position(|param| param.ident == *name);
+    let at = fields.iter().position(|field| field.ident.as_ref() == Some(name));
     let value = match given {
         Args::None => None,
         Args::Positional(values) => at.and_then(|at| values.get(at)),
         Args::Named(values) => values.iter().find(|(given, _)| given == name).map(|(_, value)| value),
     };
-    let ty = at.and_then(|at| params.get(at)).map(|param| &param.ty);
+    let ty = at.and_then(|at| fields.get(at)).map(|field| &field.ty);
     CallFailed::Argument { told: told(model, name, &cause, steps, value.zip(ty)), cause }
 }
 
@@ -413,6 +415,22 @@ mod tests {
         assert!(error.ends_with("this is a flag (true)"), "{error}");
         let error = refused("capture.live", &Args::Named(vec![("evry".to_owned(), quantity("1 s"))]));
         assert!(error.contains("no field `evry`"), "{error}");
+    }
+
+    #[test]
+    fn the_fields_of_a_flattened_argument_go_by_position_and_by_name() {
+        let table = fake_table();
+        let (model, params) = command(&table, "capture.measure");
+        let range = params.get(1).expect("the range").ty.clone();
+        let flat = [ArgumentOwned::new("range".to_owned(), range, None, true)];
+        let at = |nanos: i64| Value::Time(SessionTime::new(SessionSpan::new(nanos)));
+        let by_place = encoded(model, &flat, &Args::Positional(vec![at(5), at(9)])).expect("by position");
+        let named = Args::Named(vec![("end".to_owned(), at(9)), ("start".to_owned(), at(5))]);
+        assert_eq!(by_place, encoded(model, &flat, &named).expect("by name"));
+        let error = encoded(model, &flat, &Args::Positional(vec![at(5), Value::Flag(true)])).expect_err("a flag is no time");
+        assert_eq!(error.to_string(), "`end` takes a time of the session, this is a flag (true)");
+        let error = encoded(model, &flat, &Args::Positional(vec![at(5), at(9), at(9)])).expect_err("one too many");
+        assert!(error.to_string().contains("takes 2 arguments, not 3"), "{error}");
     }
 
     #[test]
