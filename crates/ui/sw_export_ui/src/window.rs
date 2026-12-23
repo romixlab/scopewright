@@ -167,7 +167,8 @@ impl ExportWindow {
         let outcome = Dialog::new("sw_export_ui", title).width(WIDTH).show(ctx, |ui, answers| match &self.stage {
             Stage::Running(running) => running.ui(ui, answers),
             _ => {
-                ScrollArea::vertical().max_height(height).show(ui, |ui| self.choices(ui, api));
+                // Without a least height it would keep that of the first frame, before the formats are read.
+                ScrollArea::vertical().max_height(height).min_scrolled_height(height).show(ui, |ui| self.choices(ui, api));
                 self.answers(ui, answers);
             }
         });

@@ -62,6 +62,17 @@ async fn an_export_is_a_job_that_writes_the_file_whole() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_persons_relative_path_is_in_the_projects_folder() {
+    let bench = Bench::on_files();
+    let what = spectrum(&bench).await;
+    let job = start(&bench, &Bench::person(), &what, ("tones.csv", false)).await.expect("started");
+    assert_eq!(bench.ended(job).await, JobStateOwned::Done);
+    assert!(bench.root.path().join("projects").join("tones.csv").is_file(), "not in the folder the app was started in");
+    let again = start(&bench, &Bench::person(), &what, ("tones.csv", false)).await;
+    assert!(matches!(again, Err(CallError::Api(SessionError::Exists))), "{again:?}");
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_project_is_never_exported_over() {
     let bench = Bench::on_files();
     let what = spectrum(&bench).await;
