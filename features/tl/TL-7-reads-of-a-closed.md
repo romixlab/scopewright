@@ -1,9 +1,25 @@
 ---
 id: TL-7
-title: Reads of a closed tape
-status: planned
-summary: A tape's run closes at a save or an open, and its device tracks then leave `capture.tracks`, the lanes and the reads.
+title: Reads of saved and opened projects
+status: done
+summary: The reads of `capture` answer for every track of the open project, recorded now, saved or opened again, analyses' results too.
+code:
+  - crates/domain/sw_commands/src/read/held.rs
+  - crates/domain/sw_commands/src/read/mod.rs
+  - crates/domain/sw_reader/src/source.rs
+  - crates/domain/sw_reader/src/series.rs
+  - crates/domain/sw_reader/src/steps.rs
+  - crates/domain/sw_reader/src/numbers.rs
+tests:
+  - crates/domain/sw_commands/tests/it/closed.rs
+  - crates/domain/sw_reader/src/read.rs
 ---
 
-A tape's run closes at a save or an open; its device tracks and lanes then leave `capture.tracks` and the reads, and a
-project does not store its device tracks yet.
+- `capture.tracks` lists the tracks of each tape's runs, then those of the runs on no tape, such as an analysis's
+  result. Each says its tape, whether its run is still written and whether the timeline shows it.
+- A track is told by the definition its run carries, and a device's items decode by the API saved with the run, so a
+  project opened without its device answers as it did while it recorded.
+- Times are on the session's clock, also for a recording with a clock of its own, such as a sound file that was moved.
+- A sample of a series reads as an item: its channels in the track's unit. A time step of a spectrogram sums up its
+  cells: how many, the least, the most and where, the mean.
+- A page of the list reads the definitions of the runs it needs, never the items.

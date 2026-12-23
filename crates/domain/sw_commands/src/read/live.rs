@@ -1,14 +1,14 @@
 //! `capture.live`: how the tracks of a recording grow, told at most once per interval.
 
-use super::{Opened, Reply, time};
+use super::{Opened, Reply, find, time, unread};
+use crate::Clock;
 use crate::calls::invalid;
 use crate::state::Session;
-use crate::{Clock, marks};
 use core::future::poll_fn;
 use futures_lite::stream;
 use std::collections::VecDeque;
 use std::sync::{Arc, Weak};
-use sw_api_types::{SessionTime, TrackRef};
+use sw_api_types::{SessionTime, TrackId, TrackRef};
 use sw_capture::Tick;
 use sw_capture::eventfull_store::{RunSnapshot, Subscription};
 use sw_capture_api::{ItemPlace, LIVE_EVERY_MAX, LIVE_EVERY_MIN, TrackTick};
@@ -27,7 +27,7 @@ pub(crate) fn live(session: &Arc<Session>, tracks: &[TrackRef], every: Millis<u3
     let mut followed = Vec::with_capacity(tracks.len());
     for track in tracks {
         if !followed.iter().any(|known: &Followed| known.track == *track) {
-            Opened::new(session, *track)?;
+            Opened::new(&find(session, *track)?)?;
             followed.push(Followed { track: *track, told: None });
         }
     }
@@ -95,19 +95,15 @@ impl Live {
         self.looked = Some(session.clock.now());
         // From here on a change is news: a look drops what the store told before it.
         self.news.take();
-        let (ready, clock) = (&mut self.ready, &session);
+        let ready = &mut self.ready;
         self.tracks.retain_mut(|followed| {
-            let Some((run, ended)) = run_of(clock, followed.track) else {
-                return false;
+            let (grown, ended) = match grown(&session, followed.track) {
+                Ok(looked) => looked,
+                // its run left the session, or it does not read, which the log tells
+                Err(_) => return false,
             };
-            let cache = clock.tapes().captures().store().cache().clone();
-            match Grown::of(&run, followed.track.track, &cache) {
-                Ok(grown) => {
-                    if followed.told.replace(grown) != Some(grown) {
-                        ready.push_back(told(followed.track, grown));
-                    }
-                }
-                Err(error) => marks::not_read(&error),
+            if followed.told.replace(grown) != Some(grown) {
+                ready.push_back(told(followed.track, grown));
             }
             !ended
         });
@@ -115,12 +111,31 @@ impl Live {
     }
 }
 
-/// What the run of `track` holds now, and whether its recording ended. `None` once its run left the session or its
-/// run closed.
-fn run_of(session: &Session, track: TrackRef) -> Option<(RunSnapshot, bool)> {
-    let tapes = session.tapes();
-    let run = super::run_of(&tapes, track).ok()?;
-    Some((run.snapshot()?, run.end().is_some()))
+/// What `track` holds now, and whether it can grow no more: its recording ended, or its run closed.
+fn grown(session: &Session, track: TrackRef) -> Reply<(Grown, bool)> {
+    let written = {
+        let tapes = session.tapes();
+        let cache = tapes.captures().store().cache().clone();
+        let run = tapes.run(track.run).map(|(_, run)| run);
+        run.and_then(|run| Some((run.snapshot()?, run.end().is_some(), cache)))
+    };
+    let ended = written.as_ref().is_none_or(|(_, ended, _)| *ended);
+    match written {
+        Some((run, _, cache)) if holds(&run, track.track) => {
+            Ok((Grown::of(&run, track.track, &cache).map_err(|error| unread(&error))?, ended))
+        }
+        // a series, or a run that closed
+        _ => {
+            let placed = find(session, track)?;
+            let grown = Opened::new(&placed)?.reader.grown().map_err(|error| unread(&error))?;
+            Ok((grown, ended))
+        }
+    }
+}
+
+/// Whether `run` keeps the items of events track `track` in memory.
+fn holds(run: &RunSnapshot, track: TrackId) -> bool {
+    run.tracks.contains_key(&track) || run.backfill.as_ref().is_some_and(|run| run.tracks.contains_key(&track))
 }
 
 fn told(track: TrackRef, grown: Grown) -> TrackTick {

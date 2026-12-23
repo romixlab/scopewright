@@ -3441,7 +3441,7 @@
       }
     },
     "capture.tracks": {
-      "description": "One page of the session's tracks, after the track `after`.",
+      "description": "One page of the tracks of the open project, after the track `after`: of its tapes, recorded now or before it was saved, and of the analyses of them. Every track listed can be read, its times on the session's clock.",
       "effects": [
         "read"
       ],
@@ -16611,12 +16611,33 @@
         "kind": {
           "$ref": "#/$defs/TrackKind",
           "description": "How its items lie in time."
+        },
+        "tape": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/TapeId"
+            }
+          ],
+          "description": "The tape its run is of; `None` for a run on no tape, such as the result of an analysis."
+        },
+        "open": {
+          "type": "boolean",
+          "description": "Its run is still written, so it may grow. The runs of a tape close with its session: those of a project opened again are closed."
+        },
+        "on_timeline": {
+          "type": "boolean",
+          "description": "The timeline shows it from this run."
         }
       },
       "required": [
         "track",
         "name",
-        "kind"
+        "kind",
+        "open",
+        "on_timeline"
       ],
       "additionalProperties": false,
       "description": "A track as a list shows it.",

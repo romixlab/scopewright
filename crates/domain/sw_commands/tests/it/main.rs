@@ -9,6 +9,7 @@ mod big;
 mod bursts;
 mod changes;
 mod clocks;
+mod closed;
 mod compare;
 mod decoders;
 mod defined;

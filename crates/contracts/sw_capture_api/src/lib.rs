@@ -81,7 +81,8 @@ pub trait CaptureApi {
     #[effect(read)]
     fn recorded() -> Result<MaxLen<RefVec<'i, SourceRef<'i>>, RECORD_SOURCES_MAX>, CaptureError>;
 
-    /// One page of the session's tracks, after the track `after`.
+    /// One page of the tracks of the open project, after the track `after`: of its tapes, recorded now or before it was
+    /// saved, and of the analyses of them. Every track listed can be read, its times on the session's clock.
     #[effect(read)]
     fn tracks(filter: TrackFilter<'i>, after: Option<TrackRef>, limit: u16) -> Result<TrackPage<'i>, CaptureError>;
 
@@ -226,6 +227,13 @@ pub struct TrackInfo<'i> {
     pub name: MaxLen<&'i str, NAME_MAX>,
     /// How its items lie in time.
     pub kind: TrackKind,
+    /// The tape its run is of; `None` for a run on no tape, such as the result of an analysis.
+    pub tape: Option<TapeId>,
+    /// Its run is still written, so it may grow. The runs of a tape close with its session: those of a project opened
+    /// again are closed.
+    pub open: bool,
+    /// The timeline shows it from this run.
+    pub on_timeline: bool,
 }
 
 /// One page of tracks.

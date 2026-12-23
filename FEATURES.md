@@ -174,7 +174,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [TL-4 Recording goes on when a device returns](features/tl/TL-4-recording-goes-on-when.md): A stream that ends while it is recorded is opened again once its device is back, with a gap on its track.
 - ✅ [TL-5 Record button](features/tl/TL-5-record-button.md): Start and stop a recording from the window, its sources picked from the Sources tree.
 - 📋 [TL-6 Device lanes show decoded values](features/tl/TL-6-device-lanes-show-decoded.md): A lane shows its items as text or hex until eventfull's timeline takes a decoder that a device's own API description built.
-- 📋 [TL-7 Reads of a closed tape](features/tl/TL-7-reads-of-a-closed.md): A tape's run closes at a save or an open, and its device tracks then leave `capture.tracks`, the lanes and the reads.
+- ✅ [TL-7 Reads of saved and opened projects](features/tl/TL-7-reads-of-a-closed.md): The reads of `capture` answer for every track of the open project, recorded now, saved or opened again, analyses' results too.
 - 🐛 [TL-8 Hub recording test times out under load](features/tl/TL-8-hub-recording-test-times.md): `ww_hub.rs`'s stamped-item test failed once with `a tape: DeadlineExceeded(Timeout)` while four crates' tests ran at once.
 - ✅ [TL-9 Batched streams recorded](features/tl/TL-9-batched-streams-recorded.md): Batched streams are recorded entry by entry, on wire_weaver's by-path reading of batches.
 - ✅ [TL-10 Spectrogram lane](features/tl/TL-10-spectrogram-lane.md): Spectrogram lane of any series of numbers, from eventfull's spectrogram producer, as a heat-map lane under it.
