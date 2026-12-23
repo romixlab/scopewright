@@ -6,7 +6,8 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use sw_actors::{Call, Connection, Device, Joining, Rights, Ruling, Settled, Tile, Waiter};
 use sw_agent_ui::AgentWidget;
-use sw_api::sw_api_types::{ActorKind, Effects, Face};
+use sw_api::sw_api_types::ww_si::Bytes;
+use sw_api::sw_api_types::{ActorKind, Effects, Face, SessionId};
 
 const APPROVE: &str = "Approve once";
 const REFUSE: &str = "Refuse";
@@ -49,9 +50,12 @@ impl Asking {
         actors.join_named(connection, (&joining, self.tile), now).expect("the tile's agent joins");
         let call = Call {
             connection,
-            device: Device::Role("pw0"),
+            device: Device::Role { name: "pw0", key: None },
             path,
             args: r#"{"off_ms":250}"#,
+            args_hidden: Bytes::new(0),
+            session: SessionId(1),
+            project: "bench",
             effects: Effects::ACTUATE,
             rights: Rights::Policy,
         };

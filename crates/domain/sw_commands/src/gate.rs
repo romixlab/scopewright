@@ -8,11 +8,15 @@ use crate::read_only;
 use std::collections::VecDeque;
 use std::sync::Arc;
 use sw_actors::{Call, Connection, Device, Rights, Ruling, clipped, counted};
-use sw_api_types::{ARGS_TEXT_MAX, ActViewOwned, ActorId, Authority, Effects, OutcomeOwned, PATH_MAX, RoleOwned, SessionTime, TimeRange};
+use sw_api_types::{
+    APPROVAL_ARGS_MAX, ARGS_TEXT_MAX, ActViewOwned, ActorId, Authority, Effects, OutcomeOwned, PATH_MAX, RoleOwned, SessionId, SessionTime,
+    TimeRange,
+};
 use wire_weaver::CallContext;
 use wire_weaver::authorize::{Access, Authorize, Denied, Mounted, Pending, Resource, Verdict};
 use ww_api::prelude::MaxLen;
 use ww_self::{ApiBundleOwned, ApiItemKindOwned, ApiItemOwned};
+use ww_si::Bytes;
 
 /// Most rulings kept for device calls on their way to the device; one more drops the oldest, whose act is then
 /// written without them.
@@ -52,9 +56,15 @@ impl Authorize for Gate {
         }
         let call = Call {
             connection: Connection(cx.connection.0),
-            device: asked.role.as_deref().map_or(Device::App, Device::Role),
+            device: asked
+                .role
+                .as_deref()
+                .map_or(Device::App, |name| Device::Role { name, key: asked.device.as_deref() }),
             path: &asked.path,
-            args: &asked.args,
+            args: &asked.args.text,
+            args_hidden: asked.args.hidden,
+            session: asked.session,
+            project: &asked.project,
             effects: asked.declared,
             rights: asked.rights,
         };
@@ -83,8 +93,13 @@ impl Authorize for Gate {
 pub(crate) struct Asked {
     /// The role of the device it reaches, `None` for an app command.
     role: Option<String>,
+    /// The hub's key of that device; `None` for one not from the hub.
+    device: Option<String>,
     path: String,
-    args: String,
+    args: Args,
+    /// The session the caller was on when it asked, and the name of its project.
+    session: SessionId,
+    project: String,
     /// What the call declares; the actors count it by who calls.
     declared: Effects,
     /// What the call counts as for an agent.
@@ -103,7 +118,8 @@ impl Asked {
             Access::Call | Access::Write | Access::Stream => resource.effects(),
         };
         let effects = counted(declared);
-        let role = resource.mount.and_then(device_index).and_then(|at| process.devices.role(at));
+        let (role, device) = resource.mount.and_then(device_index).and_then(|at| seat(process, at)).unzip();
+        let session = process.session(cx);
         let path = match (resource.mount, &role) {
             (Some(mount), Some(role)) => {
                 let below = resource.path.and_then(|path| path.get(mount.api_path.len()..)).unwrap_or_default();
@@ -114,7 +130,10 @@ impl Asked {
         // An item of a sink is part of the sink's open, which has the act.
         let acting = role.is_some() && effects.bits() & ACTING.bits() != 0 && !sink_item(resource);
         Asked {
-            args: args_text(resource),
+            args: Args::of(resource),
+            session: session.id,
+            project: session.info().name.as_str().to_owned(),
+            device: device.flatten(),
             rights: rights(resource),
             acting,
             key: BindingKey::of(cx, &path),
@@ -146,7 +165,7 @@ impl Asked {
             approver,
             via,
             start: self.start,
-            args: self.args,
+            args: self.args.text,
             effects: self.effects,
         };
         crate::lock::locked(&process.bindings).put(self.key, binding);
@@ -162,7 +181,7 @@ impl Asked {
             approver: None,
             via: Authority::Policy,
             start: self.start,
-            args: self.args,
+            args: self.args.text,
             effects: self.effects,
         };
         let session = process.session_of(sw_actors::Connection(self.key.connection));
@@ -286,13 +305,49 @@ fn sink_item(resource: &Resource<'_>) -> bool {
     resource.access == Access::Write && resource.item_model().is_some_and(|(_, item)| sink(item))
 }
 
-/// The call's arguments as JSON text for the approval, or why they cannot be shown.
-fn args_text(resource: &Resource<'_>) -> String {
-    match resource.payload_text(ARGS_TEXT_MAX) {
-        Ok(Some(text)) => text.text,
-        Ok(None) => String::new(),
-        Err(e) => format!("(arguments not readable: {e})"),
+/// The role of the device at `at`, and the hub's key of the device it has or, while it is unplugged, had last.
+// spirit-level: allow(exact-units-plain-number) the index of the generated devices[] array, a plain u32 on the wire
+fn seat(process: &Process, at: u32) -> Option<(String, Option<String>)> {
+    let (role, mounted) = process.devices.seat_of(at)?;
+    let key = mounted.unwrap_or_else(|| process.actors.device_of(&role));
+    Some((role, key))
+}
+
+/// A call's arguments as JSON text for the approval.
+struct Args {
+    /// The text, or why there is none.
+    text: String,
+    /// How much of them `text` does not show; not 0 for arguments that cannot be read.
+    hidden: Bytes<u32>,
+}
+
+impl Args {
+    fn of(resource: &Resource<'_>) -> Self {
+        match resource.payload_text(APPROVAL_ARGS_MAX) {
+            Ok(Some(shown)) if shown.cut => {
+                // Only the whole text tells its length.
+                let whole = resource.payload_text(usize::MAX).ok().flatten().map_or(usize::MAX, |whole| whole.text.len());
+                Self {
+                    hidden: bytes(whole.saturating_sub(shown.text.len())),
+                    text: shown.text,
+                }
+            }
+            Ok(Some(shown)) => Self { text: shown.text, hidden: Bytes::new(0) },
+            Ok(None) => Self { text: String::new(), hidden: Bytes::new(0) },
+            Err(e) => {
+                let carried = resource.payload.as_ref().and_then(|payload| payload.bytes().ok()).map_or(1, |bytes| bytes.len());
+                Self {
+                    text: format!("(arguments not readable: {e})"),
+                    hidden: bytes(carried.max(1)),
+                }
+            }
+        }
     }
+}
+
+/// `count` bytes, or as many as fit.
+fn bytes(count: usize) -> Bytes<u32> {
+    Bytes::new(u32::try_from(count).unwrap_or(u32::MAX))
 }
 
 /// How the call touches the actors' rights: the `actors` commands that give or take them pass hard rules, not the

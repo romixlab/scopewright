@@ -1,11 +1,14 @@
 //! Grants: a person's leave for an actor to do without asking what the policy would ask.
 
-use crate::policy::{Device, device_matches};
+use crate::fit;
+use crate::policy::{Device, covers, role_of};
 use sw_actors_api::{ActorsError, GRANTS_MAX};
-use sw_api_types::{ActorId, Effects, GrantEnd, GrantId, GrantOwned, GrantSpecOwned, LimitError, SessionTime};
+use sw_api_types::{ActorId, DeviceKeyOwned, Effects, GrantEnd, GrantId, GrantOwned, GrantSpecOwned, LimitError, SessionTime};
 
 struct Live {
     grant: GrantOwned,
+    /// The hub's key of the device the role it names had when it was granted.
+    key: Option<String>,
     /// Calls left of a [GrantEnd::Calls] grant.
     calls_left: Option<u16>,
 }
@@ -20,8 +23,13 @@ pub(crate) struct Grants {
 }
 
 impl Grants {
-    /// Adds a grant by person `by`; refused past [GRANTS_MAX].
-    pub(crate) fn add(&mut self, spec: GrantSpecOwned, by: ActorId, now: SessionTime) -> Result<GrantId, ActorsError> {
+    /// Adds a grant by person `by`, for the device of `key` when it names a role; refused past [GRANTS_MAX].
+    pub(crate) fn add(
+        &mut self,
+        (spec, key): (GrantSpecOwned, Option<String>),
+        by: ActorId,
+        now: SessionTime,
+    ) -> Result<GrantId, ActorsError> {
         self.prune(now);
         if self.live.len() >= GRANTS_MAX {
             return Err(ActorsError::Limit { limit: LimitError::TooMany { max: GRANTS_MAX as u32 } });
@@ -32,7 +40,9 @@ impl Grants {
             GrantEnd::Calls(n) => Some(n),
             GrantEnd::SessionEnd | GrantEnd::At(_) | GrantEnd::Unknown(_) => None,
         };
-        self.live.push(Live { grant: GrantOwned { id, spec, by }, calls_left });
+        let key = key.filter(|_| role_of(&spec.device).is_some());
+        let device = key.as_deref().and_then(fit).map(DeviceKeyOwned);
+        self.live.push(Live { grant: GrantOwned { id, spec, by, device }, key, calls_left });
         self.moved = true;
         Ok(id)
     }
@@ -50,12 +60,17 @@ impl Grants {
         self.keep(|l| l.grant.spec.actor != actor);
     }
 
+    /// Ends every grant that names `role` for another device than the one of `key`; for any device with `None`.
+    pub(crate) fn end_role(&mut self, role: &str, key: Option<&str>) {
+        self.keep(|l| role_of(&l.grant.spec.device) != Some(role) || (key.is_some() && l.key.as_deref() == key));
+    }
+
     /// The grant that lets `actor` do `effects` on `device` now, counting the call against it.
     pub(crate) fn cover(&mut self, actor: ActorId, device: Device<'_>, effects: Effects, now: SessionTime) -> Option<GrantId> {
         self.prune(now);
         let live = self.live.iter_mut().find(|l| {
             let spec = &l.grant.spec;
-            spec.actor == actor && spec.effects.contains(effects) && device_matches(&spec.device, device)
+            spec.actor == actor && spec.effects.contains(effects) && covers(&spec.device, l.key.as_deref(), device)
         })?;
         let id = live.grant.id;
         if let Some(left) = live.calls_left.as_mut() {
@@ -111,8 +126,7 @@ impl Grants {
 #[cfg(test)]
 mod tests {
     use super::Grants;
-    use crate::policy::Device;
-    use crate::tests::{agent, at, person, role};
+    use crate::tests::{agent, at, device, person, role};
     use sw_actors_api::ActorsError;
     use sw_api_types::{DeviceMatchOwned, Effects, GrantEnd, GrantSpecOwned};
 
@@ -125,43 +139,64 @@ mod tests {
         }
     }
 
+    /// A grant for pw0 while it has the device "usb:a".
+    fn on_a(ends: GrantEnd) -> (GrantSpecOwned, Option<String>) {
+        (spec(ends), Some("usb:a".to_owned()))
+    }
+
+    #[test]
+    fn a_grant_for_a_role_stays_with_its_device() {
+        let mut grants = Grants::default();
+        let id = grants.add(on_a(GrantEnd::SessionEnd), person().id, at(0)).expect("added");
+        let key = grants.list(at(0)).first().and_then(|grant| grant.device.clone());
+        assert_eq!(key.map(|key| key.0.as_str().to_owned()).as_deref(), Some("usb:a"), "the grant names its device");
+        let mut on = |key| grants.cover(agent().id, device("pw0", key), Effects::ACTUATE, at(1));
+        assert_eq!(on(Some("usb:b")), None, "another device under the role");
+        assert_eq!(on(None), None, "one not from the hub");
+        assert_eq!(on(Some("usb:a")), Some(id));
+        grants.end_role("pw0", Some("usb:a"));
+        assert_eq!(grants.list(at(1)).len(), 1, "the same device came back");
+        grants.end_role("pw0", Some("usb:b"));
+        assert!(grants.list(at(1)).is_empty());
+    }
+
     #[test]
     fn a_grant_covers_its_actor_device_and_effects_only() {
         let mut grants = Grants::default();
-        let id = grants.add(spec(GrantEnd::SessionEnd), person().id, at(0)).expect("added");
-        let pw1 = Device::Role("pw0");
-        assert_eq!(grants.cover(agent().id, pw1, Effects::ACTUATE, at(1)), Some(id));
-        assert_eq!(grants.cover(agent().id, Device::Role("pw1"), Effects::ACTUATE, at(1)), None);
+        let id = grants.add(on_a(GrantEnd::SessionEnd), person().id, at(0)).expect("added");
+        let pw0 = device("pw0", Some("usb:a"));
+        assert_eq!(grants.cover(agent().id, pw0, Effects::ACTUATE, at(1)), Some(id));
+        assert_eq!(grants.cover(agent().id, device("pw1", Some("usb:a")), Effects::ACTUATE, at(1)), None);
         assert_eq!(
-            grants.cover(agent().id, pw1, Effects::ACTUATE.union(Effects::RESET), at(1)),
+            grants.cover(agent().id, pw0, Effects::ACTUATE.union(Effects::RESET), at(1)),
             None,
             "every bit asked"
         );
-        assert_eq!(grants.cover(person().id, pw1, Effects::ACTUATE, at(1)), None, "another actor");
+        assert_eq!(grants.cover(person().id, pw0, Effects::ACTUATE, at(1)), None, "another actor");
     }
 
     #[test]
     fn a_grant_ends_after_its_calls_or_at_its_time() {
         let mut grants = Grants::default();
-        grants.add(spec(GrantEnd::Calls(2)), person().id, at(0)).expect("added");
-        let pw1 = Device::Role("pw0");
-        assert!(grants.cover(agent().id, pw1, Effects::ACTUATE, at(1)).is_some());
-        assert!(grants.cover(agent().id, pw1, Effects::ACTUATE, at(2)).is_some());
-        assert!(grants.cover(agent().id, pw1, Effects::ACTUATE, at(3)).is_none(), "two calls used");
+        grants.add(on_a(GrantEnd::Calls(2)), person().id, at(0)).expect("added");
+        let pw0 = device("pw0", Some("usb:a"));
+        assert!(grants.cover(agent().id, pw0, Effects::ACTUATE, at(1)).is_some());
+        assert!(grants.cover(agent().id, pw0, Effects::ACTUATE, at(2)).is_some());
+        assert!(grants.cover(agent().id, pw0, Effects::ACTUATE, at(3)).is_none(), "two calls used");
         assert!(grants.list(at(3)).is_empty());
 
-        grants.add(spec(GrantEnd::At(at(10))), person().id, at(0)).expect("added");
-        assert!(grants.cover(agent().id, pw1, Effects::ACTUATE, at(9)).is_some());
-        assert!(grants.cover(agent().id, pw1, Effects::ACTUATE, at(10)).is_none(), "its end is past");
+        grants.add(on_a(GrantEnd::At(at(10))), person().id, at(0)).expect("added");
+        assert!(grants.cover(agent().id, pw0, Effects::ACTUATE, at(9)).is_some());
+        assert!(grants.cover(agent().id, pw0, Effects::ACTUATE, at(10)).is_none(), "its end is past");
     }
 
     #[test]
     fn revoking_ends_a_grant() {
         let mut grants = Grants::default();
-        let id = grants.add(spec(GrantEnd::SessionEnd), person().id, at(0)).expect("added");
+        let id = grants.add(on_a(GrantEnd::SessionEnd), person().id, at(0)).expect("added");
         grants.revoke(id).expect("revoked");
         assert_eq!(grants.revoke(id), Err(ActorsError::UnknownGrant));
-        grants.add(spec(GrantEnd::SessionEnd), person().id, at(0)).expect("added");
+        grants.add(on_a(GrantEnd::SessionEnd), person().id, at(0)).expect("added");
         grants.revoke_actor(agent().id);
         assert!(grants.list(at(0)).is_empty());
     }

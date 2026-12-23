@@ -1,8 +1,10 @@
 //! What a script may do: the rights of whoever started it, never more.
 
-use super::{AGENT, agent, at, bench, cycle, refusal};
-use crate::{Actors, Call, Connection, JoinError, Refusal, Ruling, Trust};
+use super::{AGENT, agent, at, bench, cycle, device, refusal, role};
+use crate::{Actors, Call, Connection, JoinError, Refusal, Ruling, Settled, Trust};
 use sw_api_types::{AnswerOwned, DeviceMatchOwned, Effects, GrantEnd, GrantSpecOwned};
+use ww_si::Seq;
+use ww_si::units::Event;
 
 const SCRIPT: Connection = Connection(40);
 
@@ -99,4 +101,94 @@ fn a_call_without_declared_effects_counts_as_destructive() {
     script(&actors, Connection::LOCAL, Trust::Listed(Vec::new()));
     let undeclared = Call { effects: Effects::NONE, ..cycle(SCRIPT) };
     assert!(held(&actors.rule(&undeclared, at(2))));
+}
+
+/// The role pw0 has the device of `key` at `revision`.
+fn pw0_is(actors: &Actors, key: &str, revision: u64) {
+    actors.roles_are(&[("pw0".to_owned(), Some(key.to_owned()))], Seq::<Event, u64>::new(revision));
+}
+
+/// The script's call on pw0 while it has the device of `key`.
+fn on(key: &str) -> Call<'_> {
+    Call { device: device("pw0", Some(key)), ..cycle(SCRIPT) }
+}
+
+/// Answers the script's held call on `key` with a grant until the session ends.
+fn grant_the_script(actors: &Actors, key: &str) {
+    let Ruling::Held { approval, .. } = actors.rule(&on(key), at(2)) else {
+        panic!("held")
+    };
+    let answer = AnswerOwned::Grant { ends: GrantEnd::SessionEnd };
+    actors.answer(Connection::LOCAL, approval, answer, at(3)).expect("answered");
+}
+
+#[test]
+fn an_agents_grant_covers_its_script_no_wider_than_the_agent() {
+    let actors = bench();
+    pw0_is(&actors, "usb:a", 1);
+    script(&actors, AGENT, Trust::Every);
+    let spec = GrantSpecOwned {
+        actor: agent().id,
+        device: DeviceMatchOwned::Role(role("pw0")),
+        effects: Effects::ACTUATE,
+        ends: GrantEnd::Calls(2),
+    };
+    actors.grant(Connection::LOCAL, spec, at(1)).expect("granted");
+    let wider = Call { effects: Effects::ACTUATE.union(Effects::RESET), ..on("usb:a") };
+    assert!(held(&actors.rule(&wider, at(2))), "an effect the grant does not name");
+    let elsewhere = Call { device: device("pw1", Some("usb:a")), ..on("usb:a") };
+    assert!(held(&actors.rule(&elsewhere, at(2))), "a role the grant does not name");
+    assert!(allowed(&actors.rule(&on("usb:a"), at(2))));
+    assert!(allowed(&actors.rule(&Call { connection: AGENT, ..on("usb:a") }, at(2))));
+    assert!(held(&actors.rule(&on("usb:a"), at(2))), "the agent and its script share the calls");
+}
+
+#[test]
+fn what_an_agents_script_may_do_ends_when_the_role_gets_another_device() {
+    let actors = bench();
+    pw0_is(&actors, "usb:a", 1);
+    script(&actors, AGENT, Trust::Every);
+    grant_the_script(&actors, "usb:a");
+    assert!(allowed(&actors.rule(&on("usb:a"), at(4))));
+    pw0_is(&actors, "usb:b", 2);
+    let Ruling::Held { mut waiter, .. } = actors.rule(&on("usb:b"), at(5)) else {
+        panic!("another device asks")
+    };
+    pw0_is(&actors, "usb:c", 3);
+    assert_eq!(waiter.try_recv().expect("sent"), Some(Settled::DeviceMoved));
+}
+
+#[test]
+fn a_list_the_person_saw_is_for_the_device_the_role_had() {
+    let actors = bench();
+    pw0_is(&actors, "usb:a", 1);
+    script(&actors, Connection::LOCAL, Trust::Listed(vec![cycle(SCRIPT).path.to_owned()]));
+    pw0_is(&actors, "usb:a", 2);
+    assert!(allowed(&actors.rule(&on("usb:a"), at(2))), "the same device");
+    pw0_is(&actors, "usb:b", 3);
+    assert!(held(&actors.rule(&on("usb:b"), at(2))), "the person saw the list for another device");
+}
+
+#[test]
+fn a_scripts_own_grant_ends_when_its_agent_stops_or_leaves() {
+    for leaves in [false, true] {
+        let actors = bench();
+        pw0_is(&actors, "usb:a", 1);
+        script(&actors, AGENT, Trust::Every);
+        grant_the_script(&actors, "usb:a");
+        let reset = Call { effects: Effects::RESET, ..on("usb:a") };
+        let Ruling::Held { mut waiter, .. } = actors.rule(&reset, at(4)) else {
+            panic!("held")
+        };
+        if leaves {
+            actors.leave(AGENT);
+        } else {
+            actors.stop(Connection::LOCAL, Some(agent().id)).expect("stopped");
+        }
+        assert!(actors.grants(at(5)).is_empty(), "leaves: {leaves}");
+        assert_eq!(waiter.try_recv().expect("sent"), Some(Settled::Stopped), "leaves: {leaves}");
+        assert_eq!(refusal(actors.rule(&on("usb:a"), at(5))), Refusal::Stopped, "leaves: {leaves}");
+        let read = Call { effects: Effects::READ, ..on("usb:a") };
+        assert!(allowed(&actors.rule(&read, at(5))), "it may read; leaves: {leaves}");
+    }
 }

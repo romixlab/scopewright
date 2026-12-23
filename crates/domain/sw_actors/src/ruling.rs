@@ -3,12 +3,13 @@
 use crate::approvals::{Opening, Waiter};
 use crate::policy::{self, Device};
 use crate::registry::Connection;
-use crate::{Actors, State, scripts};
+use crate::{Actors, State, fit, scripts};
 use sw_api_types::{
-    ARGS_TEXT_MAX, ActorId, ActorInfoOwned, ActorKind, ApprovalId, ApprovalOwned, ApprovalStateOwned, Authority, Decision,
-    DeviceMatchOwned, Effects, PATH_MAX, RoleOwned, SessionSpan, SessionTime,
+    APPROVAL_ARGS_MAX, ActorId, ActorInfoOwned, ActorKind, ApprovalId, ApprovalOwned, ApprovalStateOwned, Authority, Decision,
+    DeviceKeyOwned, DeviceMatchOwned, Effects, PATH_MAX, RoleOwned, SESSION_NAME_MAX, SessionId, SessionSpan, SessionTime,
 };
 use ww_api::prelude::MaxLen;
+use ww_si::Bytes;
 
 /// A call the gate asks about.
 #[derive(Debug, Clone, Copy)]
@@ -21,6 +22,12 @@ pub struct Call<'a> {
     pub path: &'a str,
     /// Its arguments as text, as the approval shows them.
     pub args: &'a str,
+    /// How much of the arguments `args` leaves out, or that they cannot be read; anything but 0 can only be refused.
+    pub args_hidden: Bytes<u32>,
+    /// The session it runs on.
+    pub session: SessionId,
+    /// The name of that session's project, as the approval shows it.
+    pub project: &'a str,
     /// The effects it declares; [policy::counted] decides what they count as.
     pub effects: Effects,
     /// How it touches the actors' rights, which decides whether the policy is asked at all.
@@ -142,7 +149,7 @@ impl Actors {
                 return refuse(Refusal::Stopped);
             }
             let of = script.as_ref().map_or(actor.id, |script| script.of);
-            let decided = script.map_or_else(|| policy::decide(&state.policy, &actor, call.device, effects), |script| script.decided);
+            let decided = script.map_or_else(|| policy::decide(&state.rules, &actor, call.device, effects), |script| script.decided);
             let unseen = unseen(state, &actor, call, effects, decided.asked);
             match decided.decision {
                 Decision::Allow => Ruling::Allow { actor: actor.id, via: Authority::Policy },
@@ -182,23 +189,36 @@ fn hold(
     let Ok(path) = MaxLen::new(call.path.to_owned()) else {
         return refuse(Refusal::PathTooLong);
     };
-    let role = match call.device {
-        Device::App => None,
-        Device::Role(name) => MaxLen::new(name.to_owned()).ok().map(RoleOwned),
+    let (role, key) = match call.device {
+        Device::App => (None, None),
+        Device::Role { name, key } => (fit(name).map(RoleOwned), key),
     };
+    let args = clipped(call.args, APPROVAL_ARGS_MAX);
+    let cut = u32::try_from(call.args.len() - args.len()).unwrap_or(u32::MAX);
     let device = role.clone().map_or(DeviceMatchOwned::App, DeviceMatchOwned::Role);
     let approval = ApprovalOwned {
         id: ApprovalId(0),
         actor,
         path,
-        args: MaxLen::new(clipped(call.args, ARGS_TEXT_MAX)).expect("clipped to ARGS_TEXT_MAX"),
+        args: MaxLen::new(args).expect("clipped to APPROVAL_ARGS_MAX"),
+        args_hidden: call.args_hidden.saturating_add(Bytes::new(cut)),
         effects,
         role,
+        device: key.and_then(fit).map(DeviceKeyOwned),
+        session: call.session,
+        project: MaxLen::new(clipped(call.project, SESSION_NAME_MAX)).expect("clipped to SESSION_NAME_MAX"),
         asked: now,
         expires,
         state: ApprovalStateOwned::Pending,
     };
-    match state.approvals.open(Opening { approval, connection: call.connection, device, asked }, now) {
+    let opening = Opening {
+        approval,
+        connection: call.connection,
+        device,
+        key: key.map(str::to_owned),
+        asked,
+    };
+    match state.approvals.open(opening, now) {
         Some((approval, waiter)) => Ruling::Held { actor, approval, expires, waiter },
         None => refuse(Refusal::Overloaded),
     }

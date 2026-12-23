@@ -8,10 +8,12 @@ use crate::{
 };
 use sw_actors_api::{ActorsError, ApprovalFilter};
 use sw_api_types::{
-    ActorInfoOwned, ActorKind, AnswerOwned, ApprovalStateOwned, Authority, Effects, Face, GrantEnd, RoleOwned, SessionTime,
+    ActorInfoOwned, ActorKind, AnswerOwned, ApprovalStateOwned, Authority, Effects, Face, GrantEnd, RoleOwned, SessionId, SessionTime,
 };
 use ww_api::prelude::MaxLen;
-use ww_si::Nanos;
+use ww_si::{Bytes, Nanos};
+
+mod places;
 
 /// The session time `seconds` after its zero.
 pub(crate) fn at(seconds: i64) -> SessionTime {
@@ -20,6 +22,11 @@ pub(crate) fn at(seconds: i64) -> SessionTime {
 
 pub(crate) fn role(name: &str) -> RoleOwned {
     RoleOwned(MaxLen::new(name.to_owned()).expect("a short role"))
+}
+
+/// The device of `key` under the role `name`.
+pub(crate) fn device<'a>(name: &'a str, key: Option<&'a str>) -> Device<'a> {
+    Device::Role { name, key }
 }
 
 fn info(name: &str, kind: ActorKind, face: Face) -> ActorInfoOwned {
@@ -60,9 +67,12 @@ fn bench() -> Actors {
 fn cycle(connection: Connection) -> Call<'static> {
     Call {
         connection,
-        device: Device::Role("pw0"),
+        device: device("pw0", None),
         path: "devices.pw0.plug.vbus_cycle",
         args: "off_ms: 500",
+        args_hidden: Bytes::new(0),
+        session: SessionId(1),
+        project: "bench",
         effects: Effects::ACTUATE,
         rights: Rights::Policy,
     }

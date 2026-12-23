@@ -295,6 +295,11 @@ impl Registry {
     }
 
     /// Stops `id`, or lets it go on; `None` for an actor not known.
+    /// Whether `id` is on a connection now.
+    pub(crate) fn is_connected(&self, id: ActorId) -> bool {
+        self.connected().any(|e| e.info.id == id)
+    }
+
     pub(crate) fn set_stopped(&mut self, id: ActorId, stopped: bool) -> Option<()> {
         let entry = self.entries.iter_mut().find(|e| e.info.id == id)?;
         self.moved |= entry.info.stopped != stopped;

@@ -1,7 +1,8 @@
 //! Scripts (SCR-1): a run is an actor of its own, of kind tool, whose calls are ruled by the rights of whoever started
 //! it.
 //!
-//! An agent's script has the agent's rules and grants, and stops with it. A person's script does what the person may
+//! An agent's script has the agent's rules and grants, and stops with it: once the agent is stopped or gone, what was
+//! granted to its script ends too, and the script may only read. A person's script does what the person may
 //! do from a panel, without a question for the commands the person saw listed ([Trust]). No script ever makes a
 //! permanent change.
 
@@ -21,6 +22,7 @@ pub enum Trust {
     /// Every command.
     Every,
     /// The commands at these paths, which the person saw; a risky one at another path asks. `[*]` stands for any index.
+    /// Those on a role hold for the device it had then: once it gets another, they ask too.
     Listed(Vec<String>),
     /// The commands an agent may call without a question; the others ask, each time.
     Asks,
@@ -31,6 +33,8 @@ struct Behalf {
     script: ActorId,
     of: ActorId,
     trust: Trust,
+    /// The roles that got another device since it started.
+    moved: Vec<String>,
 }
 
 /// The scripts that run.
@@ -45,7 +49,7 @@ pub(crate) struct Ruled {
     pub(crate) decided: Decided,
     /// Whose grants cover it besides the script's own.
     pub(crate) of: ActorId,
-    /// Whoever started it is stopped.
+    /// Whoever started it is stopped, or is an agent that left.
     pub(crate) stopped: bool,
 }
 
@@ -53,6 +57,20 @@ impl Scripts {
     /// Forgets the run `script`, which left.
     pub(crate) fn ended(&mut self, script: ActorId) {
         self.running.retain(|behalf| behalf.script != script);
+    }
+
+    /// The runs that `of` started.
+    pub(crate) fn started_by(&self, of: ActorId) -> Vec<ActorId> {
+        self.running.iter().filter(|behalf| behalf.of == of).map(|behalf| behalf.script).collect()
+    }
+
+    /// Notes that `role` has another device now, or none: what a person saw listed for it holds no more.
+    pub(crate) fn role_moved(&mut self, role: &str) {
+        for behalf in &mut self.running {
+            if !behalf.moved.iter().any(|known| known == role) {
+                behalf.moved.push(role.to_owned());
+            }
+        }
     }
 
     fn of(&self, script: ActorId) -> Option<&Behalf> {
@@ -70,25 +88,29 @@ pub(crate) fn ruled(state: &State, actor: &ActorInfoOwned, (device, path): (Devi
     let decided = if effects.contains(Effects::PERMANENT) {
         refused
     } else if starter.kind == ActorKind::Person {
-        let own = policy::decide(&state.policy, starter, device, effects);
+        let own = policy::decide(&state.rules, starter, device, effects);
         match own.decision {
-            Decision::Allow | Decision::Ask if behalf.trust.covers(path) => Decided { decision: Decision::Allow, asked: Effects::NONE },
-            Decision::Allow | Decision::Ask => policy::decide(&state.policy, actor, device, effects),
+            Decision::Allow | Decision::Ask if behalf.covers(device, path) => Decided { decision: Decision::Allow, asked: Effects::NONE },
+            Decision::Allow | Decision::Ask => policy::decide(&state.rules, actor, device, effects),
             Decision::Refuse | Decision::Unknown(_) => own,
         }
     } else {
-        policy::decide(&state.policy, starter, device, effects)
+        policy::decide(&state.rules, starter, device, effects)
     };
-    Some(Ruled { decided, of: behalf.of, stopped: starter.stopped })
+    let gone = starter.kind != ActorKind::Person && !state.registry.is_connected(behalf.of);
+    Some(Ruled { decided, of: behalf.of, stopped: starter.stopped || gone })
 }
 
-impl Trust {
-    /// Whether a call at `path` needs no question.
-    fn covers(&self, path: &str) -> bool {
-        match self {
-            Self::Every => true,
-            Self::Listed(paths) => paths.iter().any(|listed| same_path(listed, path)),
-            Self::Asks => false,
+impl Behalf {
+    /// Whether a call at `path` of `device` needs no question.
+    fn covers(&self, device: Device<'_>, path: &str) -> bool {
+        match &self.trust {
+            Trust::Every => true,
+            Trust::Listed(paths) => {
+                let moved = matches!(device, Device::Role { name, .. } if self.moved.iter().any(|role| role == name));
+                !moved && paths.iter().any(|listed| same_path(listed, path))
+            }
+            Trust::Asks => false,
         }
     }
 }
@@ -132,7 +154,7 @@ impl Actors {
         self.change(|state| {
             let of = starter(&state.registry, &state.scripts, of)?;
             let script = state.registry.join(connection, &joining, max, now)?;
-            state.scripts.running.push(Behalf { script, of, trust: trust.bounded() });
+            state.scripts.running.push(Behalf { script, of, trust: trust.bounded(), moved: Vec::new() });
             Ok(script)
         })
     }
