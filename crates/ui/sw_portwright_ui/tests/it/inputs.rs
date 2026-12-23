@@ -83,6 +83,7 @@ fn reset_the_hub_asks_the_dongle() {
     assert!(shows(&h, "hub losses: never lost"));
     h.get_by_label("Reset the hub").click();
     until(&mut h, "the question", |h| shows(h, "Send it"));
+    assert_eq!(bench.mock.with(|state| state.hub.recoveries), 0, "nothing is sent before the yes");
     h.get_by_label("Send it").click();
     until(&mut h, "the answer", |h| shows(h, "The hub resets now"));
     bench.mock.advance(Millis::new(100));
