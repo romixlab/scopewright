@@ -49,6 +49,11 @@ impl FakeConsole {
             fed.push(level);
         });
     }
+
+    /// How many follow its level now.
+    pub fn level_followers(&self) -> usize {
+        self.level.receiver_count()
+    }
 }
 
 impl FakeConsole {

@@ -26,7 +26,7 @@ tests:
 - A variable that is empty, or left as its own name (`$SCOPEWRIGHT_TILE`), counts as not set. Gemini hands on an unset one
   like that.
 - A wrong token, or one of a program that ended, is refused: the connection closes and no actor joins.
-- At the end of the program its connections close and its actor leaves.
+- At the end of the program its connections close, its running calls stop and its actor leaves.
 - A stop holds for the tile and the name. The agent of another tile that gets the name later is not stopped.
 - A stop is no wall against the program itself: a child that starts `scopewright mcp` without the token joins as a client
   of no tile. The policy asks the person about its calls as about any client's.
