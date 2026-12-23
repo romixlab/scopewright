@@ -3,28 +3,36 @@
 use egui::{CursorIcon, Rect, Stroke, StrokeKind, Ui};
 use sw_agent::TileId;
 use sw_commands::Commands;
-use sw_panels::carry;
+use sw_panels::{carry, notice};
 use ve_theme::Tokens;
 
 /// Takes what the person dropped in `area` of the tile `tile`: its link and one line about it go to the program's input,
 /// where the person goes on typing. While it is over the tile, the tile's edge is lit where an agent would take it, and
-/// the pointer says no where none would. Why it was not handed over, for the tile to say.
-pub(crate) fn take_drop(ui: &Ui, area: Rect, (commands, tile): (&Commands, TileId)) -> Result<(), String> {
-    if !carry::carried(ui.ctx()) || !ui.rect_contains_pointer(area) {
-        return Ok(());
-    }
-    if commands.agents_here().iter().any(|(agent, _)| *agent == tile) {
-        ui.ctx().set_cursor_icon(CursorIcon::Copy);
+/// the pointer says no where none would. A notice says why it was not handed over, or that less was than was dragged.
+/// Whether it was, so the terminal takes the keyboard.
+pub(crate) fn take_drop(ui: &Ui, area: Rect, (commands, tile): (&Commands, TileId)) -> bool {
+    let ctx = ui.ctx();
+    let Some(carried) = carry::carried(ctx).filter(|_| ui.rect_contains_pointer(area)) else {
+        return false;
+    };
+    if !carried.is_refused() && commands.agents_here().iter().any(|(agent, _)| *agent == tile) {
+        carried.point(ctx, CursorIcon::Copy);
         light(ui, area);
     } else {
-        ui.ctx().set_cursor_icon(CursorIcon::NotAllowed);
+        carried.point(ctx, CursorIcon::NotAllowed);
     }
     if !ui.input(|input| input.pointer.primary_released()) {
-        return Ok(());
+        return false;
     }
     // A tile that is no target takes the drop too: the reason answers what the person did.
-    let Some(what) = carry::take(ui.ctx()) else { return Ok(()) };
-    commands.hand_over(tile, what).map_err(|why| why.to_string())
+    let Some(load) = carry::take(ctx) else { return false };
+    let handed = load.what.and_then(|what| commands.hand_over(tile, what).map_err(|why| why.to_string()));
+    match (&handed, load.aside) {
+        (Err(why), _) => notice::raise(ctx, "Not handed over", why.as_str()),
+        (Ok(()), Some(aside)) => notice::raise(ctx, "One lane handed over", aside),
+        (Ok(()), None) => {}
+    }
+    handed.is_ok()
 }
 
 /// Lights the edge of `area`.

@@ -527,6 +527,9 @@ impl eframe::App for App {
         self.close_stopped(ctx);
         self.main.shell.host_frame(frame);
         self.main.shell.logic(ctx);
+        for window in &mut self.windows {
+            window.logic(ctx);
+        }
         self.main.close_outlived();
     }
 

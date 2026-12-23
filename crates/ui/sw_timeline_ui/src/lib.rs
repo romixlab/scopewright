@@ -124,7 +124,7 @@ pub use linked::{outlived_project, view_context};
 pub use spectrum::{SPECTRUM_VIEW, SpectrumWidget};
 pub use sw_jobs::xy::XY_VIEW;
 pub use table::{EVENT_TABLE, EventTableWidget};
-pub use transport::{RECORD, RECORDING, REWIND, STOP, TransportBar, transport};
+pub use transport::{BACK, NEXT, RECORD, RECORDING, STOP, STRETCH, TransportBar, transport};
 pub use xy::{SAMPLES_MAX, XyFailure, XyWidget, is_xy};
 
 /// The widget's entry in the open-widget menu.
@@ -451,10 +451,11 @@ impl TimelinePanel {
     }
 }
 
-/// Takes the answers of `analyses` and runs what was `chosen`: an entry in a lane's menu over `store`, a discard of
-/// an unsaved result.
+/// Takes the answers of `analyses` and runs what was `chosen` in `drawn`: an entry in a lane's menu, a discard of an
+/// unsaved result.
 #[cfg(not(target_arch = "wasm32"))]
-fn analysed(analyses: &mut analyse::Analyses, (ctx, commands): (&egui::Context, &Commands), chosen: &Chosen, store: &Arc<Store>) {
+fn analysed(analyses: &mut analyse::Analyses, (ctx, commands): (&egui::Context, &Commands), chosen: &Chosen, drawn: &Drawn) {
+    let store = drawn.captures.store();
     analyses.poll(ctx);
     toasts::show(ctx);
     if let Some(entry) = &chosen.0 {
@@ -467,7 +468,7 @@ fn analysed(analyses: &mut analyse::Analyses, (ctx, commands): (&egui::Context, 
         analyses.unsaved(unsaved);
     }
     if let Some((id, range)) = &chosen.2 {
-        match ask::chosen(commands, id, *range) {
+        match ask::chosen(commands, (id, *range), &drawn.timeline) {
             Some(asked) => ask::tell(ctx, asked),
             None => analyses.analyse_span(id, *range, store),
         }
@@ -532,7 +533,7 @@ impl Widget for TimelinePanel {
             snapshots: commands.snapshots(),
             timeline: key,
         };
-        let mut ask = transport::take(ui.ctx(), key);
+        let mut ask = transport::take(ui.ctx(), key, Some((&commands, &drawn.view)));
         if self.start.frame(ui, (cx, id), (&session, &mut ask), &drawn.view) {
             transport::publish(
                 ui.ctx(),
@@ -546,7 +547,7 @@ impl Widget for TimelinePanel {
         let card = self.start.card();
         let hosting = app_bar::Hosting::begin(ui.ctx(), id, &mut drawn.timeline);
         let steered = drawn.steer(ui.ctx());
-        let asked = drawn.asked(ask, (now, self.playback.lane_start()));
+        let asked = drawn.asked(ask, now);
         drawn.fall(&falling);
         drawn.mark_failed(failed);
         let shown = drawn.show(ui, (now, &mut self.playback), (&commands, &heads));
@@ -566,7 +567,7 @@ impl Widget for TimelinePanel {
         self.error = unshared.or(unshown).or(steered.err()).or(asked.err()).or(not_drawn);
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(analyses) = &mut self.analyses {
-            analysed(analyses, (ui.ctx(), &commands), &chosen, drawn.captures.store());
+            analysed(analyses, (ui.ctx(), &commands), &chosen, drawn);
         }
         #[cfg(not(target_arch = "wasm32"))]
         self.onto.frame(

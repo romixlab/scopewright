@@ -43,5 +43,8 @@ ww_si = { workspace = true, features = ["std"] }
 # the agent's program in a pseudo terminal; a browser starts none
 ve_pty = { workspace = true }
 
+[dev-dependencies]
+tempfile = { workspace = true }
+
 [lints]
 workspace = true

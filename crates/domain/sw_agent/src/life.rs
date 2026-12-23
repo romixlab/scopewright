@@ -5,7 +5,7 @@ use core::any::Any;
 use core::time::Duration;
 use futures_channel::oneshot;
 use std::path::PathBuf;
-use std::sync::mpsc::{self, Receiver};
+use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 #[cfg(not(target_arch = "wasm32"))]
 use std::time::Instant;
@@ -47,17 +47,28 @@ pub trait Program: Any + Send + Sync {
     fn paste(&self, line: &str) -> Result<(), TellError>;
 }
 
-/// No room for one more program: [AGENTS_MAX] run.
+/// Why a tile gets no seat.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Full;
+pub enum SitError {
+    /// No room for one more program: [AGENTS_MAX] run.
+    Full,
+    /// The app quits: nobody would end the program ([Agents::end_all]).
+    Quits,
+    /// A tile of another project with the same number runs a program, which goes on: this one is a copy of that tile.
+    Elsewhere,
+}
 
-impl core::fmt::Display for Full {
+impl core::fmt::Display for SitError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        write!(f, "{AGENTS_MAX} agents run already")
+        match self {
+            Self::Full => write!(f, "{AGENTS_MAX} agents run already"),
+            Self::Quits => f.write_str("the app quits"),
+            Self::Elsewhere => f.write_str("the tile this one was copied from runs a program in another project"),
+        }
     }
 }
 
-impl core::error::Error for Full {}
+impl core::error::Error for SitError {}
 
 /// Why a line did not reach an agent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -132,10 +143,11 @@ struct Entry {
     shown: usize,
     /// How often the last tile that showed it went: a wait begun at an earlier time ends nothing.
     left: u64,
+    /// [Entry::left] as the app last heard that no tile shows it ([Agents::take_lost]).
+    told: u64,
     /// It ended by itself: the table only keeps its text for the tile.
     is_over: bool,
-    /// Closes once it is over, when its thread says so ([Agents::on_end]).
-    #[cfg_attr(target_arch = "wasm32", expect(dead_code, reason = "a browser runs no program to wait for"))]
+    /// Closes once nothing of it runs any more ([Agents::on_end]).
     over: Option<Receiver<()>>,
     /// Its connections; dropping them ends each.
     held: Vec<oneshot::Sender<()>>,
@@ -145,8 +157,12 @@ struct Entry {
 #[derive(Default)]
 struct Table {
     entries: Vec<Entry>,
+    /// Of each program taken out while it still ran: a quit waits for them too.
+    ending: Vec<Receiver<()>>,
     /// The programs started so far.
     started: u64,
+    /// The app quits: no program gets a seat any more.
+    is_quitting: bool,
 }
 
 impl core::fmt::Debug for Table {
@@ -161,10 +177,20 @@ impl Table {
         self.entries.iter_mut().find(|entry| entry.number == number)
     }
 
-    /// Takes out the first program that `is_it`.
+    /// Takes out the first program that `is_it`, and notes that it may still run.
     fn take(&mut self, is_it: impl FnMut(&Entry) -> bool) -> Option<Entry> {
         let at = self.entries.iter().position(is_it)?;
-        Some(self.entries.remove(at))
+        let mut gone = self.entries.remove(at);
+        if let Some(over) = gone.over.take() {
+            self.ends(over);
+        }
+        Some(gone)
+    }
+
+    /// Notes a program without a seat that runs until `over` closes, and forgets those that are over.
+    fn ends(&mut self, over: Receiver<()>) {
+        self.ending.retain(|over| over.try_recv() == Err(TryRecvError::Empty));
+        self.ending.push(over);
     }
 }
 
@@ -246,6 +272,8 @@ pub struct Host {
     pub window: Option<u8>,
     /// The file with what this PC keeps of its agents ([crate::Here]); `None` for an app that keeps nothing.
     pub kept_in: Option<PathBuf>,
+    /// The app's own program, as the app started: once an update replaced the file, the system names one that is gone.
+    pub app: Option<PathBuf>,
 }
 
 /// The programs that run in the tiles of this app; every clone is the same table.
@@ -294,7 +322,8 @@ impl Drop for Shown {
 /// `name`, or the first of "`name` 2", "`name` 3" that no entry has.
 fn free(entries: &[Entry], name: &str) -> String {
     let is_free = |name: &String| !entries.iter().any(|entry| entry.seat.name == *name);
-    let numbered = (2..=AGENTS_MAX + 1).map(|number| format!("{name} {number}"));
+    // one more than there are entries: one of them is free
+    let numbered = (2..=entries.len() + 1).map(|number| format!("{name} {number}"));
     let mut names = core::iter::once(name.to_owned()).chain(numbered);
     names.find(is_free).unwrap_or_else(|| name.to_owned())
 }
@@ -303,9 +332,10 @@ impl Agents {
     /// An empty table that waits for a tile to be rebuilt with `timer`: it holds what it is given for the time given,
     /// then drops it.
     pub fn with_timer(timer: impl Fn(Duration, Box<dyn Send>) + Send + Sync + 'static) -> Self {
+        let host = Host { app: std::env::current_exe().ok(), ..Host::default() };
         Self {
             table: Arc::default(),
-            host: Arc::default(),
+            host: Arc::new(Mutex::new(host)),
             timer: Arc::new(timer),
         }
     }
@@ -340,18 +370,26 @@ impl Agents {
         free(&locked(&self.table).entries, preset.name())
     }
 
-    /// Gives `seat` to a program about to start with `token`; the seat the tile had before ends. A name another tile
-    /// runs under gets a number: the name is who its agent is ([Self::seats] tells it).
+    /// Gives `seat` to a program about to start with `token`; the seat the tile had before ends, unless this one is
+    /// refused. A name another tile runs under gets a number: the name is who its agent is ([Self::seats] tells it).
     ///
     /// # Errors
     ///
-    /// [Full] when [AGENTS_MAX] run.
-    pub fn sit(&self, mut seat: Seat, token: Token) -> Result<Shown, Full> {
-        self.end(seat.tile);
+    /// [SitError] when [AGENTS_MAX] run in other tiles, the app quits, or the tile has a program in another project.
+    pub fn sit(&self, mut seat: Seat, token: Token) -> Result<Shown, SitError> {
         let mut table = locked(&self.table);
-        if table.entries.iter().filter(|entry| !entry.is_over).count() >= AGENTS_MAX {
-            return Err(Full);
+        if table.is_quitting {
+            return Err(SitError::Quits);
         }
+        let is_elsewhere = |entry: &Entry| entry.seat.tile == seat.tile && entry.seat.session != seat.session;
+        if table.entries.iter().any(is_elsewhere) {
+            return Err(SitError::Elsewhere);
+        }
+        let others = table.entries.iter().filter(|entry| !entry.is_over && entry.seat.tile != seat.tile);
+        if others.count() >= AGENTS_MAX {
+            return Err(SitError::Full);
+        }
+        let before = table.take(|entry| entry.seat.tile == seat.tile);
         seat.name = free(&table.entries, &seat.name);
         table.started += 1;
         let number = Number(table.started);
@@ -364,11 +402,13 @@ impl Agents {
             program: None,
             shown: 1,
             left: 0,
+            told: 0,
             is_over: false,
             over: None,
             held: Vec::new(),
         });
         drop(table);
+        end(before); // outside the lock
         Ok(Shown { agents: self.clone(), number })
     }
 
@@ -382,20 +422,24 @@ impl Agents {
 
     /// What the thread of the program with `token` calls once the program ended by itself: the token is refused from then
     /// on, its connections end, and it neither works nor waits. Its tile keeps the text. Take it before the program
-    /// starts, and drop it no sooner than the program is over: [Self::end_all] waits for that.
-    pub fn on_end(&self, token: &Token) -> impl FnOnce() + Send + 'static + use<> {
+    /// starts, and drop it once nothing the program started runs any more: [Self::end_all] waits for that, not for the
+    /// call.
+    pub fn on_end(&self, token: &Token) -> impl FnMut() + Send + 'static + use<> {
         let (alive, over) = mpsc::sync_channel::<()>(0);
         let mut table = locked(&self.table);
-        let entry = table.entries.iter_mut().find(|entry| entry.token == *token);
-        let number = entry.map(|entry| {
+        let mut number = None;
+        if let Some(entry) = table.entries.iter_mut().find(|entry| entry.token == *token) {
             entry.over = Some(over);
-            entry.number
-        });
+            number = Some(entry.number);
+        } else {
+            table.ends(over); // its project closed meanwhile: it starts and ends at once
+        }
         drop(table);
         // weak: the program's thread holds this, and the table holds the program
         let table = Arc::downgrade(&self.table);
         move || {
-            if let Some((table, number)) = table.upgrade().zip(number) {
+            let _until_dropped = &alive;
+            if let Some((table, number)) = table.upgrade().zip(number.take()) {
                 let held = locked(&table).numbered(number).map(|entry| {
                     entry.is_over = true;
                     entry.phase = Phase::Idle;
@@ -403,15 +447,31 @@ impl Agents {
                 });
                 drop(held); // the connections wake outside the lock
             }
-            drop(alive);
         }
     }
 
-    /// The program of `tile` for a tile that shows it from now on, also one that is over and left its text; `None` when the
-    /// tile has none.
-    pub fn show(&self, tile: TileId) -> Option<(Shown, Seat, Arc<dyn Program>)> {
+    /// The session whose project `tile` has a program in, also one that is over; `None` when the tile has none.
+    pub fn session_of(&self, tile: TileId) -> Option<SessionId> {
+        self.at(tile, |entry| entry.seat.session)
+    }
+
+    /// The program of `tile` in the project of `session`, for a tile that shows it from now on, also one that is over and
+    /// left its text; `None` when the tile has none there. A layout or a copy of a project brings the number of a tile to
+    /// another project, whose tile gets nothing of this one.
+    pub fn show(&self, tile: TileId, session: SessionId) -> Option<(Shown, Seat, Arc<dyn Program>)> {
+        self.show_if(tile, |entry| entry.seat.session == session)
+    }
+
+    /// As [Self::show], for a tile built anew that does not know its project yet: the program only while no other tile
+    /// shows it, as after the tile it was built from is gone.
+    pub fn show_left(&self, tile: TileId) -> Option<(Shown, Seat, Arc<dyn Program>)> {
+        self.show_if(tile, |entry| entry.shown == 0)
+    }
+
+    /// The program of `tile` when `is_its`, for a tile that shows it from now on.
+    fn show_if(&self, tile: TileId, is_its: impl FnOnce(&Entry) -> bool) -> Option<(Shown, Seat, Arc<dyn Program>)> {
         let (number, seat, program) = self.at(tile, |entry| {
-            let program = entry.program.clone()?;
+            let program = entry.program.clone().filter(|_| is_its(entry))?;
             entry.shown += 1;
             Some((entry.number, entry.seat.clone(), program))
         })??;
@@ -445,17 +505,18 @@ impl Agents {
         }
     }
 
-    /// Asks every program to end, as the app does; [Ends::wait] waits for them.
+    /// Asks every program to end, as the app does, and lets no other start; [Ends::wait] waits for them and for those
+    /// asked before that still run.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn end_all(&self) -> Ends {
-        let entries = core::mem::take(&mut locked(&self.table).entries);
+        let mut table = locked(&self.table);
+        table.is_quitting = true;
+        let gone: Vec<Entry> = core::iter::from_fn(|| table.take(|_| true)).collect();
+        let over = core::mem::take(&mut table.ending);
+        drop(table);
         let asked = Instant::now();
-        let ends = entries.into_iter().filter_map(|mut entry| {
-            let over = entry.over.take();
-            end(Some(entry));
-            over
-        });
-        Ends { over: ends.collect(), asked }
+        gone.into_iter().for_each(|entry| end(Some(entry)));
+        Ends { over, asked }
     }
 
     /// Puts `line` at the prompt of the agent in `tile`, without Enter.
@@ -506,5 +567,18 @@ impl Agents {
         let busy = table.entries.iter().filter(|entry| matches!(entry.phase, Phase::Working | Phase::Waiting));
         let here = busy.filter(|entry| session.is_none_or(|session| entry.seat.session == session));
         here.map(|entry| Working { seat: entry.seat.clone(), phase: entry.phase }).collect()
+    }
+
+    /// The agents that work or wait and lost their last tile, each once per loss: the app shows them again before their
+    /// 2 s end, as a tile's own close asks about them first.
+    pub fn take_lost(&self) -> Vec<Working> {
+        let mut table = locked(&self.table);
+        let busy = table.entries.iter_mut().filter(|entry| matches!(entry.phase, Phase::Working | Phase::Waiting));
+        let lost = busy.filter(|entry| entry.shown == 0 && entry.program.is_some());
+        lost.filter_map(|entry| {
+            let told = core::mem::replace(&mut entry.told, entry.left);
+            (told != entry.left).then(|| Working { seat: entry.seat.clone(), phase: entry.phase })
+        })
+        .collect()
     }
 }

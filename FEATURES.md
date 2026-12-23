@@ -224,7 +224,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🐛 [TL-282 A recording card's wave trails its newest sample](features/tl/TL-282-a-recording-card-s-wave-trails.md): While a card records, its wave can end before the newest sample while its blocks reach it.
 - ✅ [TL-283 Split channels](features/tl/TL-283-split-channels.md): Operators ▸ Split channels makes a track of each channel of any series of several; they follow a recording and are saved.
 - ✅ [TL-284 Spectrogram channel choice](features/tl/TL-284-spectrogram-channel-choice.md): The spectrogram of a series with several channels reads the channel picked in its lane's head or menu.
-- ✅ [TL-286 Transport in the bottom bar](features/tl/TL-286-transport-in-the-bottom-bar.md): Record, play or pause, stop, rewind, loop, speed and the playhead's place sit in the bottom bar on every page; playback runs beside a recording.
+- ✅ [TL-286 Transport in the bottom bar](features/tl/TL-286-transport-in-the-bottom-bar.md): Record, play or pause, stop, jumps, loop, speed and the playhead's place sit in the bottom bar on every page; playback runs beside a recording.
 - ✅ [TL-291 Spectrum view](features/tl/TL-291-spectrum-view.md): A Spectrum view beside the timeline draws a series' level against frequency, averaged over the selected span.
 - ✅ [TL-296 Tracks of a sound card's recording](features/tl/TL-296-recording-tracks.md): A sound card's chosen channels go onto one track or a track each, continuing its last tracks or starting new ones.
 - ✅ [TL-298 Blocks lane of a recording hidden](features/tl/TL-298-blocks-lane-hidden.md): The blocks lane of a sound card's recording starts hidden, and a lane's menu shows it again.
@@ -241,6 +241,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [TL-318 Lane fold settings](features/tl/TL-318-lane-fold-settings.md): Two settings say whether timeline lanes fold to one line and how high a folded lane is.
 - ✅ [TL-320 Lane heads say what the lane holds](features/tl/TL-320-lane-facts.md): Each lane's head says in a few words what the lane holds or how it was made, and explains it on hover.
 - ✅ [TL-330 A stale result is computed again](features/tl/TL-330-a-stale-result-is-computed-again.md): The card and the menu of a stale result's lane compute it again, with the settings it has and its stale inputs first.
+- ✅ [TL-356 Play and jump by recordings](features/tl/TL-356-play-and-jump-by-recordings.md): A second play stops at the end of a recording, and two buttons jump to the previous or next start or end of one.
 
 ## Decoding (`DEC`)
 

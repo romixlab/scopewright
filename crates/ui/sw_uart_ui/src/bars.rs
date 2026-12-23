@@ -1,7 +1,7 @@
 //! The bars over the screen: the line settings with Apply, and the text to send with Send and Break. Each option the
 //! port can't take is shown disabled with the reason.
 
-use crate::panel::{Ask, SendSettings, Waiting};
+use crate::panel::{Ask, SendSettings};
 use egui::{Button, ComboBox, Response, TextEdit, Ui, WidgetInfo, WidgetType};
 use sw_uart::line;
 use sw_uart::send::{self, Encoding, LineEnding};
@@ -41,7 +41,8 @@ pub(crate) struct Line<'a> {
     pub capabilities: Option<&'a CapabilitiesOwned>,
     /// The settings it took last in this session.
     pub set: Option<&'a UartConfig>,
-    pub waiting: Option<Waiting>,
+    /// Whether a request of the person waits for its answer.
+    pub waiting: bool,
 }
 
 /// The line settings `config` and Apply.
@@ -178,9 +179,9 @@ fn apply_button(ui: &mut Ui, config: &UartConfig, line: &Line<'_>) -> Response {
     let set = line.set == Some(config);
     let why = match (&refused, line.waiting) {
         (None, _) => Some("The port cannot be reached".to_owned()),
-        (Some(_), Some(_)) => Some("A request to the port waits for its answer".to_owned()),
-        (Some(why), None) if !why.is_empty() => Some(format!("The port can't take these settings: {}", why.join("; "))),
-        (Some(_), None) => None,
+        (Some(_), true) => Some("A request to the port waits for its answer".to_owned()),
+        (Some(why), false) if !why.is_empty() => Some(format!("The port can't take these settings: {}", why.join("; "))),
+        (Some(_), false) => None,
     };
     let about = if set {
         "Set these settings on the port again"
@@ -195,7 +196,8 @@ fn apply_button(ui: &mut Ui, config: &UartConfig, line: &Line<'_>) -> Response {
 pub(crate) struct Send {
     /// Whether the port is reached.
     pub up: bool,
-    pub waiting: Option<Waiting>,
+    /// Whether a request of the person waits for its answer.
+    pub waiting: bool,
 }
 
 /// The text to send, how it is sent, Send and Break.
@@ -231,8 +233,8 @@ enum Act {
 fn busy(bar: &Send) -> Option<String> {
     let why = match (bar.up, bar.waiting) {
         (false, _) => "The port cannot be reached",
-        (true, Some(_)) => "A request to the port waits for its answer",
-        (true, None) => return None,
+        (true, true) => "A request to the port waits for its answer",
+        (true, false) => return None,
     };
     Some(why.to_owned())
 }

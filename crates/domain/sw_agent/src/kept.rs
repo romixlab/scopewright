@@ -34,6 +34,9 @@ pub struct KeptTile {
 /// How a tile was last started, on this PC alone.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct KeptHere {
+    /// What it ran: the conversation is this one's alone. `None` in a file of an earlier app.
+    #[serde(default)]
+    pub preset: Option<Preset>,
     /// The id of the agent's conversation, for Resume.
     pub conversation: Option<String>,
     /// The folder it runs in.

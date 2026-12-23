@@ -4920,6 +4920,94 @@
         "$ref": "#/$defs/Presence"
       }
     },
+    "view.play_stretch": {
+      "description": "Plays to the end of the recording under the playhead, or of the next one, and pauses there: of the lanes selected, else of all lanes shown. Pauses while it does. Without an open timeline nothing happens.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ViewError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "view.jump_stretch": {
+      "description": "Puts the playhead at the start or end of a recording: of the lanes selected, else of all lanes shown. Play goes on from there. Without an open timeline, or with none that way, nothing happens.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "to": {
+            "$ref": "#/$defs/StretchJump"
+          }
+        },
+        "required": [
+          "to"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ViewError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "layouts.list": {
       "description": "The saved layouts, at most [LAYOUTS_MAX].",
       "effects": [
@@ -13263,6 +13351,29 @@
       "additionalProperties": false,
       "description": "How much data a session holds, and where (PLAT-8).",
       "title": "Storage"
+    },
+    "StretchJump": {
+      "oneOf": [
+        {
+          "const": "Previous",
+          "description": "At the nearest start or end before it; before the first one, at the session's start."
+        },
+        {
+          "const": "Next",
+          "description": "At the nearest start or end after it."
+        },
+        {
+          "const": "Start",
+          "description": "At the session's start."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Where [ViewApi::jump_stretch] puts the playhead.",
+      "title": "StretchJump"
     },
     "TakeLayout": {
       "type": "object",

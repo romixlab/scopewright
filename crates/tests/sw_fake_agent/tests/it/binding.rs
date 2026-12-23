@@ -140,7 +140,7 @@ fn a_token_is_refused_once_its_program_ended() {
     let bench = Bench::new();
     let token = Token::random().expect("random numbers");
     let (tile, _shown) = seated(&bench, &token);
-    let ended = bench.commands.agents().on_end(&token);
+    let mut ended = bench.commands.agents().on_end(&token);
     let running = Running::start(Start::new(FAKE.to_owned(), PtySize { columns: 80, rows: 24 }));
     bench.commands.agents().started(tile, running.clone());
     let mut open = Server::start(&bench, &token);

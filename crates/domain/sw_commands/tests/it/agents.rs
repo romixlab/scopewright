@@ -7,8 +7,8 @@ use std::sync::{Arc, Mutex};
 use sw_agent::{Preset, Program, Seat, Shown, TellError, TileId, Token};
 use sw_api::Scopewright as _;
 use sw_api::sw_api_types::{
-    EntryRef, ItemRef, LookupError, MarkerKind, RoleOwned, SessionTime, SourceRefOwned, TargetOwned, TrackId, TrackRef, WidgetRefOwned,
-    WidgetSourceOwned,
+    EntryRef, ItemRef, LookupError, MarkerKind, RoleOwned, SessionId, SessionTime, SourceRefOwned, TargetOwned, TrackId, TrackRef,
+    WidgetRefOwned, WidgetSourceOwned,
 };
 use sw_commands::{HandOver, HandOverError, Placement, Reveal, SESSION};
 use sw_layouts_api::{Layouts as _, WidgetPlace};
@@ -253,6 +253,37 @@ async fn what_the_person_hands_over_is_one_line_on_the_prompt() {
     drop(shown);
     let ended = bench.commands.hand_over(TILE, what);
     assert_eq!(ended, Err(HandOverError::Tell(TellError::Ended)));
+}
+
+/// The session the calls of the bench's agent act on.
+async fn agents_session(bench: &Bench) -> SessionId {
+    bench.served.session().current(&Bench::agent()).await.expect("its project is open").id
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_agent_in_a_tile_does_not_attach_to_another_project() {
+    let bench = Bench::new();
+    let _shown = seated(&bench, Arc::default());
+    let session = bench.served.session();
+    let b = session.new(&Bench::person(), name("bench B")).await.expect("room for one more");
+    let refused = session.attach(&Bench::agent(), b).await;
+    assert!(matches!(refused, Err(CallError::Common(_))), "{refused:?}");
+    assert_eq!(agents_session(&bench).await, SESSION, "it acts on its tile's project");
+    session.attach(&Bench::agent(), SESSION).await.expect("its own is no other");
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_agent_in_a_tile_stays_there_when_it_opens_a_project() {
+    let bench = Bench::new();
+    let _shown = seated(&bench, Arc::default());
+    let session = bench.served.session();
+    let made = session.new(&Bench::agent(), name("bench B")).await.expect("room for one more");
+    assert_eq!(agents_session(&bench).await, SESSION, "after new");
+    let demo = session.demo(&Bench::agent()).await.expect("the demo opens");
+    assert_eq!(agents_session(&bench).await, SESSION, "after demo");
+    let open: Vec<SessionId> = session.list(&Bench::agent()).await.expect("readable").iter().map(|one| one.id).collect();
+    assert_eq!(open, [SESSION, made, demo], "each is there for the person, and its own empty one stays");
+    assert_eq!(bench.commands.focused(), SESSION);
 }
 
 /// The agent of the closed project is gone by the time the close answers: its next call acts on no other project.

@@ -1,8 +1,8 @@
 //! The actors as the gate and the commands use them, and the helpers the module tests share.
 
 use crate::{
-    Actors, Call, Connection, Device, Joining, Moved, Refusal, Rights, Ruling, Settings, Settled, WATCHERS_MAX, WatchersFull, Watching,
-    actor_id,
+    Actors, Call, Connection, Device, Joining, Moved, Refusal, Rights, Ruling, Settings, Settled, Tile, WATCHERS_MAX, WatchersFull,
+    Watching, actor_id,
 };
 use sw_actors_api::{ActorsError, ApprovalFilter};
 use sw_api_types::{
@@ -100,6 +100,31 @@ fn a_grant_from_an_answer_lets_the_next_calls_through() {
         panic!("the grant covers the next call");
     };
     assert!(matches!(actors.rule(&cycle(AGENT), at(4)), Ruling::Held { .. }), "one call only");
+}
+
+#[test]
+fn the_agent_of_another_tile_takes_a_name_without_what_the_last_one_was_granted() {
+    let actors = bench();
+    let claude = Joining {
+        name: "Claude",
+        kind: ActorKind::Agent,
+        face: Face::Mcp,
+        client: None,
+    };
+    let (ended, new) = (Connection(20), Connection(21));
+    actors.join_named(ended, (&claude, Tile(1)), at(0)).expect("it joins");
+    let Ruling::Held { approval, .. } = actors.rule(&cycle(ended), at(1)) else {
+        panic!("held")
+    };
+    let answer = AnswerOwned::Grant { ends: GrantEnd::Calls(5) };
+    actors.answer(Connection::LOCAL, approval, answer, at(2)).expect("answered");
+
+    // the program of tile 1 ended, and its connection is still to leave
+    actors.join_named(new, (&claude, Tile(2)), at(3)).expect("the name is free");
+    assert!(actors.me(ended).is_err(), "the ended one left");
+    assert!(matches!(actors.rule(&cycle(new), at(4)), Ruling::Held { .. }), "the grant was not for this one");
+    actors.leave(ended);
+    assert!(actors.me(new).is_ok(), "the late leave of the ended one takes nothing from it");
 }
 
 #[test]

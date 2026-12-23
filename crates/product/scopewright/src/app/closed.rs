@@ -1,11 +1,16 @@
 //! What closes at the end of a frame: the widgets that asked for it, their tiles in every window and what the layout
 //! holds of them (PLAT-9), and the project of a tab. One question comes first while agents work there (AI-25): "Keep
 //! open" closes nothing.
+//!
+//! Whatever else takes the tile of a working agent away, such as a layout's load or Reset layout, asks as well: the
+//! agent's tile opens again first ([App::bring_back]).
 
 use eframe::egui::{Context, ViewportCommand, ViewportId};
-use sw_agent::{TileId, Working};
-use sw_agent_ui::{EndAnswer, EndQuestion, tile_of};
+use sw_agent::{KeptTile, Seat, TileId, Working};
+use sw_agent_ui::{AgentWidget, EndAnswer, EndQuestion, tile_of};
 use sw_api::sw_api_types::SessionId;
+use sw_api::sw_layouts_api::WidgetPlace;
+use sw_commands::Placement;
 use sw_panels::Closing;
 use ve_app::Shell;
 use ve_app::prelude::Widget;
@@ -21,8 +26,13 @@ pub(super) struct Ending {
 
 /// What closes after the answer.
 enum Closes {
-    /// The agents' tiles that asked for it.
-    Tiles(Vec<(TileId, Closing)>),
+    /// These tiles of agents.
+    Tiles {
+        /// The tiles.
+        tiles: Vec<TileId>,
+        /// What those that asked for it are in the layout.
+        closings: Vec<Closing>,
+    },
     /// The project of the session.
     Project(SessionId),
 }
@@ -31,15 +41,27 @@ impl Closes {
     /// It in the question.
     const fn name(&self) -> &'static str {
         match self {
-            Self::Tiles(_) => "the tile",
+            Self::Tiles { .. } => "the tile",
             Self::Project(_) => "the project",
         }
     }
 }
 
+/// The tile of the agent of `seat`, as its project keeps it; opened, it shows the agent's program.
+fn tile_for(seat: &Seat) -> Result<Box<dyn Widget>, serde_json::Error> {
+    let kept = KeptTile {
+        tile: Some(seat.tile),
+        preset: Some(seat.preset),
+        name: seat.name.clone(),
+    };
+    let tile: AgentWidget = serde_json::from_value(serde_json::to_value(kept)?)?;
+    Ok(Box::new(tile))
+}
+
 impl App {
     /// Closes the tile of each widget that asked to be removed in this frame, and takes it out of the layout; asks first
-    /// about an agent that works there. Call it once per frame, after the windows: it draws the open question.
+    /// about an agent that works there. Call it once per frame, after the windows and all that lays out tiles: it draws the
+    /// open question, and an agent without a tile by then has lost it.
     pub(super) fn close_asked(&mut self, ctx: &Context) {
         let asked = sw_panels::take_closing(ctx);
         if !asked.is_empty() {
@@ -56,10 +78,39 @@ impl App {
             self.forget(free);
             let of_held = working.into_iter().filter(|agent| held.iter().any(|(tile, _)| agent.seat.tile == *tile));
             if let Some(question) = EndQuestion::new(of_held.collect()) {
-                self.ask_first(ctx, Ending { question, what: Closes::Tiles(held) });
+                let (tiles, closings) = held.into_iter().unzip();
+                self.ask_first(ctx, Ending { question, what: Closes::Tiles { tiles, closings } });
             }
         }
+        self.bring_back(ctx);
         self.follow_ending(ctx);
+    }
+
+    /// Opens the tile of each agent that works and lost it again, beside the others of its project, and asks whether the
+    /// agents shall end. The tile that opens keeps the program from its end.
+    fn bring_back(&mut self, ctx: &Context) {
+        let lost = self.session.commands().agents().take_lost();
+        let mut opened: Vec<(SessionId, TileId)> = Vec::new();
+        for Working { seat, .. } in &lost {
+            let (session, tile) = (seat.session, seat.tile);
+            let widget = match tile_for(seat) {
+                Ok(widget) => widget,
+                Err(error) => {
+                    self.warn(format!("The tile of {} did not open again: {error}", seat.name));
+                    continue;
+                }
+            };
+            // the first stands beside the others, the next ones are its tabs
+            let at = opened.iter().find(|(of, _)| *of == session).map(|(_, first)| *first);
+            let place = if at.is_some() { WidgetPlace::Tab } else { WidgetPlace::Beside };
+            self.window_of(Some(session)).open_widget(Some(session), (widget, Some(Placement { place, at })));
+            opened.push((session, tile));
+        }
+        if let Some(question) = EndQuestion::new(lost) {
+            let tiles = opened.into_iter().map(|(_, tile)| tile).collect();
+            self.ask_first(ctx, Ending { question, what: Closes::Tiles { tiles, closings: Vec::new() } });
+            ctx.request_repaint(); // this frame drew the windows without the tiles
+        }
     }
 
     /// Closes the project of session `id`, asking first about the agents that work in it. The changes that are not saved
@@ -97,12 +148,12 @@ impl App {
             return;
         };
         match what {
-            Closes::Tiles(tiles) => {
-                self.close_tiles(|widget| tile_of(widget).is_some_and(|tile| tiles.iter().any(|(held, _)| *held == tile)));
-                for (tile, _) in &tiles {
-                    self.session.commands().agents().end(*tile);
+            Closes::Tiles { tiles, closings } => {
+                self.close_tiles(|widget| tile_of(widget).is_some_and(|tile| tiles.contains(&tile)));
+                for tile in tiles {
+                    self.session.commands().agents().end(tile);
                 }
-                self.forget(tiles.into_iter().map(|(_, closing)| closing).collect());
+                self.forget(closings);
             }
             Closes::Project(id) => self.close_session(id),
         }

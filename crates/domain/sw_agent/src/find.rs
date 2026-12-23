@@ -21,19 +21,38 @@ impl core::fmt::Display for NotFound {
 
 impl core::error::Error for NotFound {}
 
-/// The file that runs `program`: `given` when the person named one that may be run, else the first in the folders of
-/// `path`, the value of `PATH` in the environment the program will get, then in the folders the installers use.
+/// The file that runs `program`: `given` when the person named one that may be run, by its whole path or from `~`, else
+/// the first in the folders of `path`, the value of `PATH` in the environment the program will get, then in the folders
+/// the installers use.
 ///
 /// # Errors
 ///
 /// [NotFound] with the folders searched.
 pub fn find(program: &str, path: Option<&OsStr>, given: Option<&Path>) -> Result<PathBuf, NotFound> {
-    if let Some(given) = given.filter(|given| may_run(given)) {
-        return Ok(given.to_owned());
+    let home = std::env::home_dir();
+    if let Some(given) = given.and_then(|given| named(given, home.as_deref())) {
+        return Ok(given);
     }
     let on_path = path.map(|path| std::env::split_paths(path).collect()).unwrap_or_default();
     let app_data = std::env::var_os("APPDATA").map(PathBuf::from);
-    find_in(program, in_order(on_path, installers(std::env::home_dir().as_deref(), app_data.as_deref())))
+    find_in(program, in_order(on_path, installers(home.as_deref(), app_data.as_deref())))
+}
+
+/// The file the person named as `given`, when it may be run. A relative path is none: it would mean another file in each
+/// folder the app is started in.
+fn named(given: &Path, home: Option<&Path>) -> Option<PathBuf> {
+    let file = given.to_str().map_or_else(|| given.to_owned(), |text| expanded(text, home));
+    (file.is_absolute() && may_run(&file)).then_some(file)
+}
+
+/// `path` as the person typed it, with a leading `~` as the folder `home`.
+pub fn expanded(path: &str, home: Option<&Path>) -> PathBuf {
+    let path = path.trim();
+    let below = path.strip_prefix('~').filter(|rest| rest.is_empty() || rest.starts_with(['/', '\\']));
+    match below.zip(home) {
+        Some((rest, home)) => home.join(rest.trim_start_matches(['/', '\\'])),
+        None => path.into(),
+    }
 }
 
 /// The first file of `folders` that runs `program`.
@@ -109,7 +128,7 @@ fn may_run(file: &Path) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{NotFound, in_order, installers, names};
+    use super::{NotFound, expanded, in_order, installers, names};
     use std::path::{Path, PathBuf};
 
     #[cfg(unix)]
@@ -135,6 +154,35 @@ mod tests {
         assert_eq!(find("claude", Some(&path), None), Ok(good.join("claude")));
         assert_eq!(find("claude", Some(&path), Some(&later.join("claude"))), Ok(later.join("claude")), "the person's");
         assert_eq!(find("claude", Some(&path), Some(&text.join("claude"))), Ok(good.join("claude")), "it cannot be run");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_path_the_person_named_starts_at_the_root_or_at_home() {
+        use super::named;
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let home = tempfile::tempdir().expect("a scratch folder");
+        let file = home.path().join("claude");
+        std::fs::write(&file, "").expect("a file");
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o755)).expect("it may be run");
+        assert_eq!(named(Path::new("~/claude"), Some(home.path())), Some(file.clone()));
+        assert_eq!(named(&file, None), Some(file));
+        // Tests run in their crate's folder; the way up from there to the root leads to a file that may be run.
+        let here = std::env::current_dir().expect("a folder");
+        let up: PathBuf = here.components().skip(1).map(|_| "..").collect();
+        let relative = up.join("bin/sh");
+        assert!(super::may_run(&relative), "{} is there", relative.display());
+        assert_eq!(named(&relative, Some(home.path())), None);
+    }
+
+    #[test]
+    fn a_tilde_is_the_home_folder_and_only_at_the_start() {
+        let home = Some(Path::new("/home/me"));
+        assert_eq!(expanded(" ~/work ", home), PathBuf::from("/home/me/work"));
+        assert_eq!(expanded("~", home), PathBuf::from("/home/me"));
+        assert_eq!(expanded("~other/work", home), PathBuf::from("~other/work"));
+        assert_eq!(expanded("/data/~x", home), PathBuf::from("/data/~x"));
     }
 
     #[test]

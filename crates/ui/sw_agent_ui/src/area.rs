@@ -17,6 +17,9 @@ pub(crate) trait Area: Send {
     /// Draws it in the rest of `ui`, its links named by `links`; the link under the pointer.
     fn ui(&mut self, ui: &mut Ui, links: &dyn Links) -> Option<LinkUse>;
 
+    /// Tells the program that the keyboard is gone. Call it for each frame that does not draw the tile.
+    fn hidden(&mut self);
+
     /// Gives it the keyboard.
     fn focus(&self, ctx: &Context);
 

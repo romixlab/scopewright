@@ -9,6 +9,7 @@ code:
   - crates/ui/sw_timeline_ui/src/lib.rs
 tests:
   - crates/ui/sw_timeline_ui/tests/it/runs.rs
+  - crates/ui/sw_timeline_ui/tests/it/past_lane.rs
   - crates/domain/sw_sound/tests/it/lane.rs
 ---
 
@@ -19,3 +20,7 @@ Play starts at the cursor, is silent over a gap and goes on into the next file.
 - Done: the timeline's run reaches the end of the last run, also of a file placed past the session's time. Play from
   a cursor there no longer jumps to 0 (`Commands::runs_end`, `sw_timeline_ui/src/lib.rs`).
   Tests: `sw_timeline_ui/tests/it/runs.rs`, `sw_sound/tests/it/lane.rs`.
+- Done: at the end of the lane's last file the timeline's own clock takes over on the same tick, so play goes on to the
+  project's end or into the next sound lane; backwards likewise at the first file's start. Play starts again wherever it
+  stopped; at the project's end it begins at the start. The view moves to the playhead smoothly when the sound's player
+  takes over. The sound device opens as soon as a sound lies ahead. Tests: `sw_timeline_ui/tests/it/past_lane.rs`.

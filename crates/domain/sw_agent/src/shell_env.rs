@@ -5,14 +5,27 @@
 
 use crate::{TILE_VARIABLE, WINDOW_VARIABLE};
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use ww_si::Millis;
 
 /// How long the shell may take: then the app's own environment is used, and a notice says so.
 pub const ENV_WAIT_MAX: Millis<u32> = Millis::new(5_000);
 
-/// The variables no program gets from here: the place in another app's tile this app was started from, whose token is
-/// that tile's alone, and what a shell counts for itself.
-const LEFT_OUT: [&str; 6] = [WINDOW_VARIABLE, TILE_VARIABLE, "PWD", "OLDPWD", "SHLVL", "_"];
+/// The variables of the place this app was started from: another app's tile, whose token is that tile's alone, and another
+/// terminal. A program also inherits the app's own variables, so one the app has is given empty, not only left out.
+const OF_ANOTHER_PLACE: [&str; 8] = [
+    WINDOW_VARIABLE,
+    TILE_VARIABLE,
+    "TERM_PROGRAM",
+    "TERM_PROGRAM_VERSION",
+    "TMUX",
+    "TERMINFO",
+    "COLUMNS",
+    "LINES",
+];
+
+/// The variables that are only left out: the tile's terminal sets the first two itself, and a shell the others.
+const LEFT_OUT: [&str; 6] = ["TERM", "COLORTERM", "PWD", "OLDPWD", "SHLVL", "_"];
 
 /// The variables a program in a tile gets.
 #[derive(Clone, Default, PartialEq, Eq)]
@@ -60,23 +73,67 @@ impl ShellEnv {
     /// The app's own environment, and why it is used; a variable that is not UTF-8 stays out.
     pub fn of_app(fallback: Option<ShellEnvError>) -> Self {
         let variables = std::env::vars_os().filter_map(|(name, value)| Some((name.into_string().ok()?, value.into_string().ok()?)));
-        Self { variables: for_a_program(variables.collect()), fallback }
+        Self {
+            variables: for_a_program(variables.collect(), is_the_apps),
+            fallback,
+        }
     }
 
     /// Asks the person's login shell; blocks up to [ENV_WAIT_MAX], so never on the UI's thread.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn ask() -> Self {
         match asked() {
-            Some(Ok(variables)) => Self { variables: for_a_program(variables), fallback: None },
+            Some(Ok(variables)) => Self { variables: for_a_program(variables, is_the_apps), fallback: None },
             Some(Err(why)) => Self::of_app(Some(why)),
             None => Self::of_app(None),
         }
     }
+
+    /// Its `PATH`.
+    pub fn path(&self) -> Option<&str> {
+        self.variables.iter().find(|(name, _)| is_path(name)).map(|(_, value)| value.as_str())
+    }
+
+    /// The variables for the file `program`: its folder stands last in `PATH`. A program found in an installer's folder
+    /// may be a script whose interpreter lies beside it, as with npm and Homebrew.
+    pub fn for_program(&self, program: &Path) -> HashMap<String, String> {
+        let mut variables = self.variables.clone();
+        let folder = program.parent().filter(|folder| folder.is_absolute());
+        let path = variables.iter_mut().find(|(name, _)| is_path(name)).map(|(_, value)| value);
+        if let Some((folder, path)) = folder.zip(path) {
+            let mut folders: Vec<PathBuf> = std::env::split_paths(path.as_str()).collect();
+            if !folders.iter().any(|on_path| on_path == folder) {
+                folders.push(folder.to_owned());
+                // A folder with the separator in its name cannot stand in `PATH`, which stays as it is then.
+                if let Some(longer) = std::env::join_paths(folders).ok().and_then(|path| path.into_string().ok()) {
+                    *path = longer;
+                }
+            }
+        }
+        variables
+    }
 }
 
-/// `variables` without those of [LEFT_OUT].
-fn for_a_program(mut variables: HashMap<String, String>) -> HashMap<String, String> {
-    variables.retain(|name, _| !LEFT_OUT.contains(&name.as_str()));
+/// Whether `name` is `PATH`, which Windows writes `Path`.
+fn is_path(name: &str) -> bool {
+    if cfg!(windows) {
+        name.eq_ignore_ascii_case("PATH")
+    } else {
+        name == "PATH"
+    }
+}
+
+/// Whether the app itself has the variable `name`.
+fn is_the_apps(name: &str) -> bool {
+    std::env::var_os(name).is_some()
+}
+
+/// `variables` without those of [LEFT_OUT] and [OF_ANOTHER_PLACE]; one of the second is empty where a program would
+/// inherit it, as `is_inherited` says.
+fn for_a_program(mut variables: HashMap<String, String>, is_inherited: impl Fn(&str) -> bool) -> HashMap<String, String> {
+    variables.retain(|name, _| !LEFT_OUT.contains(&name.as_str()) && !OF_ANOTHER_PLACE.contains(&name.as_str()));
+    let inherited = OF_ANOTHER_PLACE.into_iter().filter(|name| is_inherited(name));
+    variables.extend(inherited.map(|name| (name.to_owned(), String::new())));
     variables
 }
 
@@ -245,6 +302,7 @@ pub fn parse(output: &[u8], marker: &str) -> Result<HashMap<String, String>, She
 mod tests {
     use super::{ShellEnv, ShellEnvError, TILE_VARIABLE, for_a_program, parse};
     use std::collections::HashMap;
+    use std::path::Path;
 
     #[test]
     fn a_greeting_around_the_markers_is_left_out() {
@@ -271,10 +329,48 @@ mod tests {
     #[test]
     fn the_token_of_another_tile_and_the_values_stay_hidden() {
         let variables = [(TILE_VARIABLE, "of another app"), ("PWD", "/there"), ("KEY", "secret")];
-        let variables = for_a_program(variables.map(|(name, value)| (name.to_owned(), value.to_owned())).into());
+        let variables = for_a_program(variables.map(|(name, value)| (name.to_owned(), value.to_owned())).into(), |_| false);
         assert_eq!(variables.keys().collect::<Vec<_>>(), ["KEY"]);
         let shown = format!("{:?}", ShellEnv { variables, fallback: None });
         assert!(!shown.contains("secret"), "{shown}");
+    }
+
+    #[test]
+    fn what_a_program_would_inherit_of_another_tile_is_empty() {
+        let variables = HashMap::from([(TILE_VARIABLE.to_owned(), "of another app".to_owned())]);
+        let variables = for_a_program(variables, |name| name == TILE_VARIABLE || name == "PWD");
+        assert_eq!(variables, HashMap::from([(TILE_VARIABLE.to_owned(), String::new())]));
+    }
+
+    #[test]
+    fn the_terminal_the_app_was_started_from_is_not_the_programs() {
+        let variables = [
+            "TERM",
+            "COLORTERM",
+            "TERMINFO",
+            "COLUMNS",
+            "LINES",
+            "TERM_PROGRAM",
+            "TERM_PROGRAM_VERSION",
+            "TMUX",
+        ];
+        let variables = variables.map(|name| (name.to_owned(), "of kitty".to_owned())).into();
+        assert_eq!(for_a_program(variables, |_| false), HashMap::new());
+        let inherited = for_a_program(HashMap::new(), |_| true);
+        assert!(!inherited.contains_key("TERM"), "an empty one would keep the tile's terminal from setting its own");
+    }
+
+    #[test]
+    fn the_folder_of_a_program_is_last_in_its_path_and_only_once() {
+        let root = std::env::temp_dir();
+        let [first, second, tools] = ["first", "second", "tools"].map(|name| root.join(name));
+        let text = |folders: &[&Path]| std::env::join_paths(folders).expect("a PATH").into_string().expect("text");
+        let variables = HashMap::from([("PATH".to_owned(), text(&[&first, &second]))]);
+        let env = ShellEnv { variables, fallback: None };
+        let path = |program: &Path| env.for_program(program).remove("PATH").expect("it stays");
+        assert_eq!(path(&tools.join("codex")), text(&[&first, &second, &tools]));
+        assert_eq!(path(&first.join("codex")), text(&[&first, &second]), "it is there already");
+        assert_eq!(path(Path::new("codex")), text(&[&first, &second]), "a name has no folder");
     }
 
     /// Shells of the tests' own: small scripts that get the arguments a login shell gets.

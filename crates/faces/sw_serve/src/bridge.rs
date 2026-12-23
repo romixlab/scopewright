@@ -2,6 +2,7 @@
 
 use crate::greeting;
 use crate::window::{Window, socket_dir};
+use std::ffi::OsString;
 use std::io;
 use std::path::Path;
 use sw_agent::{TILE_VARIABLE, Token, WINDOW_VARIABLE};
@@ -39,7 +40,14 @@ fn addressed(given: Option<Window>, (own, token): (Option<Window>, Option<Token>
 
 /// What `read` makes of the environment variable `name`; `None` when it is not set.
 fn variable<T>(name: &'static str, read: impl FnOnce(&str) -> Option<T>) -> Result<Option<T>, BridgeError> {
-    let Some(text) = std::env::var_os(name) else { return Ok(None) };
+    value(name, std::env::var_os(name), read)
+}
+
+/// What `read` makes of `text`, the value of the variable `name`. An empty one is not set, nor is the text `$NAME`: an
+/// agent whose settings name the variable, as Gemini's do, hands that on where it runs in no tile.
+fn value<T>(name: &'static str, text: Option<OsString>, read: impl FnOnce(&str) -> Option<T>) -> Result<Option<T>, BridgeError> {
+    let is_set = |text: &OsString| !text.is_empty() && text.to_str().and_then(|text| text.strip_prefix('$')) != Some(name);
+    let Some(text) = text.filter(is_set) else { return Ok(None) };
     text.to_str().and_then(read).map(Some).ok_or(BridgeError::Variable(name))
 }
 
@@ -127,9 +135,30 @@ impl core::error::Error for BridgeError {
 
 #[cfg(test)]
 mod tests {
-    use super::addressed;
+    use super::{BridgeError, addressed, value};
     use crate::window::Window;
-    use sw_agent::Token;
+    use sw_agent::{TILE_VARIABLE, Token, WINDOW_VARIABLE};
+
+    /// Where a bridge started with these values of its two variables goes, and as whose agent.
+    fn started(window: &str, tile: &str) -> Result<(Option<Window>, Option<Token>), BridgeError> {
+        let own = value(WINDOW_VARIABLE, Some(window.into()), |text| text.parse().ok())?;
+        Ok(addressed(None, (own, value(TILE_VARIABLE, Some(tile.into()), Token::parse)?)))
+    }
+
+    #[test]
+    fn variables_left_as_their_names_or_empty_are_an_agent_of_no_tile() {
+        let plain = (None, None);
+        let named = started("$SCOPEWRIGHT_WINDOW", "$SCOPEWRIGHT_TILE").expect("as Gemini hands them on");
+        assert_eq!(named, plain);
+        assert_eq!(started("", "").expect("not set"), plain);
+        let swapped = started("$SCOPEWRIGHT_TILE", "");
+        assert!(
+            matches!(swapped, Err(BridgeError::Variable(WINDOW_VARIABLE))),
+            "another variable's name: {swapped:?}"
+        );
+        let cut = started("", "0303");
+        assert!(matches!(cut, Err(BridgeError::Variable(TILE_VARIABLE))), "a token cut short: {cut:?}");
+    }
 
     #[test]
     fn the_token_goes_to_the_tiles_own_window_alone() {

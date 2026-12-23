@@ -5,6 +5,7 @@
 //! After an intended visual change: `just snapshots`, then commit the PNG under `tests/snapshots/`.
 
 mod any_series;
+mod ask;
 mod bursts;
 mod comments;
 mod cursor;
@@ -16,6 +17,7 @@ mod idle;
 mod lane_order;
 mod linked;
 mod not_recording;
+mod past_lane;
 mod puck;
 mod rate;
 mod recompute;

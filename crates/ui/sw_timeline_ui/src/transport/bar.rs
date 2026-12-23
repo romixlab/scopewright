@@ -6,8 +6,12 @@ use eventfull_timeline::input::keys_label;
 use eventfull_view::Speed;
 use ve_theme::transport::{KeyText, Playhead, RecordKey, RecordLight, Transport, TransportAsk, TransportState, TransportWords};
 
-/// What the rewind button is named.
-pub const REWIND: &str = "Rewind";
+/// What the button that plays to the end of a recording is named.
+pub const STRETCH: &str = "Play to the end of a recording";
+/// What the button that jumps back is named.
+pub const BACK: &str = "Back to a recording's start or end";
+/// What the button that jumps on is named.
+pub const NEXT: &str = "Forward to a recording's start or end";
 /// What the stop button is named: Sources has a Stop too, which ends a recording.
 pub const STOP: &str = "Stop playback";
 /// What the record key is named while nothing records: it opens and closes the Sources tool.
@@ -19,6 +23,12 @@ const SPEED: &str = "Play speed";
 
 /// The most the transport is high, points: the fold's list gives it more room than the bar.
 const HEIGHT_MAX_PX: f32 = 32.0;
+/// Below this width of the window the transport takes its narrow form, points: the parts beside it keep their places.
+const NARROW_BELOW_PX: f32 = 1200.0;
+/// How much of its full width the narrow form gives up at least, points: the length of the session goes to the tooltip.
+const NARROW_BY_PX: f32 = 52.0;
+/// What the narrow form says with nothing recorded.
+const NARROW_EMPTY: &str = "empty";
 /// The speeds the menu offers each way up to the top speed, in times real time; the top speed joins them.
 const SPEED_STEPS: [u8; 7] = [1, 2, 4, 8, 16, 32, 64];
 
@@ -28,6 +38,8 @@ pub struct TransportBar {
     /// The timeline a click goes to; none while the window has none.
     key: Option<TimelineId>,
     state: TransportState,
+    /// The most it is wide in a narrow window; none in a wide one.
+    room: Option<f32>,
     width: f32,
 }
 
@@ -36,8 +48,11 @@ impl TransportBar {
     pub(super) fn new(ctx: &egui::Context, of: Option<(TimelineId, State)>, record: RecordKey) -> Self {
         let (key, state) = of.map_or_else(|| (None, State::off(NO_TIMELINE)), |(key, state)| (Some(key), state));
         let state = shown(ctx, &state, record);
-        let width = widget(&state).width(&ctx.layer_painter(egui::LayerId::background()));
-        Self { key, state, width }
+        let painter = ctx.layer_painter(egui::LayerId::background());
+        let full = widget(&state, None).width(&painter);
+        let room = (ctx.content_rect().width() < NARROW_BELOW_PX).then_some(full - NARROW_BY_PX);
+        let width = room.map_or(full, |_| widget(&state, room).width(&painter));
+        Self { key, state, room, width }
     }
 
     /// The slot's width, points.
@@ -49,7 +64,7 @@ impl TransportBar {
     /// goes to the timeline.
     pub fn ui(&self, ui: &mut egui::Ui) -> bool {
         let slot = ui.max_rect();
-        let out = widget(&self.state).height(slot.height().min(HEIGHT_MAX_PX)).show(ui);
+        let out = widget(&self.state, self.room).height(slot.height().min(HEIGHT_MAX_PX)).show(ui);
         let frame = ui.ctx().cumulative_frame_nr();
         let asked = self.key.zip(out.ask.and_then(ask)).map(|(of, ask)| Asked { of, ask, frame });
         shared(ui.ctx(), |s| {
@@ -69,22 +84,31 @@ fn ask(ask: TransportAsk) -> Option<Ask> {
         TransportAsk::Record => None,
         TransportAsk::PlayPause => Some(Ask::PlayPause),
         TransportAsk::Stop => Some(Ask::Stop),
+        TransportAsk::Stretch => Some(Ask::Stretch),
+        TransportAsk::Back => Some(Ask::Back),
+        TransportAsk::Next => Some(Ask::Next),
         TransportAsk::Rewind => Some(Ask::Rewind),
         TransportAsk::Loop => Some(Ask::Loop),
         TransportAsk::Speed(times) => Speed::new(times).map(Ask::Speed),
     }
 }
 
-/// The widget showing `state`.
-fn widget(state: &TransportState) -> Transport<'_> {
+/// The widget showing `state`, in its narrow form where it has a `room`.
+fn widget(state: &TransportState, room: Option<f32>) -> Transport<'_> {
     let record = match state.record.as_ref().map(|key| key.light) {
         Some(RecordLight::Recording | RecordLight::Elsewhere) => RECORDING,
         Some(RecordLight::Idle) | None => RECORD,
     };
-    Transport::new("scopewright-transport", state).words(TransportWords {
+    let words = TransportWords::default();
+    let empty = room.map_or(words.empty, |_| NARROW_EMPTY.to_owned());
+    let transport = Transport::new("scopewright-transport", state).room(room.unwrap_or(f32::INFINITY));
+    transport.words(TransportWords {
+        empty,
         record: record.to_owned(),
         stop: STOP.to_owned(),
-        rewind: REWIND.to_owned(),
+        stretch: STRETCH.to_owned(),
+        back: BACK.to_owned(),
+        next: NEXT.to_owned(),
         speed: SPEED.to_owned(),
         ..TransportWords::default()
     })
@@ -105,7 +129,13 @@ fn shown(ctx: &egui::Context, state: &State, record: RecordKey) -> TransportStat
         "Stops playback and puts the playhead back where play began; a recording goes on{}",
         key(&["transport.stop"])
     );
-    let rewind = "Puts the playhead at the start of the track that plays, else of the session; play goes on from there";
+    let stretch = if state.stretch {
+        "Pauses playback at the playhead"
+    } else {
+        "Plays to the end of the recording under the playhead, or of the next one, and pauses there. It goes by the lanes selected, else by all shown"
+    };
+    let back = "Puts the playhead at the start or end of a recording before it; again goes further back, to the session's start in the end. With Shift, a click goes there at once";
+    let next = "Puts the playhead at the start or end of a recording after it";
     let looped = if state.looping {
         "Stops the loop and pauses"
     } else {
@@ -122,7 +152,10 @@ fn shown(ctx: &egui::Context, state: &State, record: RecordKey) -> TransportStat
         playing: state.playing.is_some(),
         play: KeyText::new(play).off_because(off(&state.off.play)),
         stop: KeyText::new(stop).off_because(off(&state.off.stop)),
-        rewind: KeyText::new(rewind).off_because(off(&state.off.rewind)),
+        stretch: state.stretch,
+        stretch_key: KeyText::new(format!("{stretch}{}", key(&["transport.play_stretch"]))).off_because(off(&state.off.stretch)),
+        back: KeyText::new(format!("{back}{}", key(&["transport.previous_edge"]))).off_because(off(&state.off.back)),
+        next: KeyText::new(format!("{next}{}", key(&["transport.next_edge"]))).off_because(off(&state.off.next)),
         looping: state.looping,
         loop_key: KeyText::new(format!("{looped}{}", key(&["transport.loop"]))).off_because(off(&state.off.looping)),
         speed: state.playing.unwrap_or(Speed::FORWARD).times(),
