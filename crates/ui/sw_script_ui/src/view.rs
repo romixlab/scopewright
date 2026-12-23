@@ -144,14 +144,9 @@ impl ScriptView {
         &self.text
     }
 
-    /// The text for the editor to change; [ScriptView::typed] follows a change.
+    /// The text for the editor to change; [ScriptView::accept] follows a change.
     pub fn text_mut(&mut self) -> &mut String {
         &mut self.text
-    }
-
-    /// The person changed the text: what another writer changed is no longer marked.
-    pub fn typed(&mut self) {
-        self.changed = None;
     }
 
     /// Whether the editor holds changes the app does not have.
@@ -271,7 +266,7 @@ impl ScriptView {
         }
     }
 
-    /// The person is fine with what another writer changed.
+    /// The person accepted what another writer changed, or edited it: it is no longer marked.
     pub fn accept(&mut self) {
         self.changed = None;
     }
@@ -370,17 +365,14 @@ impl ScriptView {
             Some("the script changed elsewhere too: choose a text first")
         } else if self.is_too_long() {
             Some("the text is longer than the 48 KiB a script may be")
-        } else if !self.is_edited() {
-            Some("nothing changed since it was saved")
         } else {
-            None
+            (!self.is_edited()).then_some("nothing changed since it was saved")
         }
     }
 
     /// Why the text shown cannot run `on` a session now; `None` when it can.
     #[must_use]
     pub fn why_no_run(&self, on: ScriptRunOn) -> Option<&'static str> {
-        let is_session = matches!(on, ScriptRunOn::Session);
         if cfg!(target_arch = "wasm32") {
             Some("a browser runs no scripts: open the project in the app")
         } else if self.running().is_some() {
@@ -389,7 +381,7 @@ impl ScriptView {
             self.why_no_save()
         } else if self.faults_of_check() {
             Some("the script has an error, see its red line")
-        } else if is_session && !self.kept.info.waits {
+        } else if matches!(on, ScriptRunOn::Session) && !self.kept.info.waits {
             match self.kept.info.used_as {
                 ScriptUse::Analysis => Some("an analysis runs on the tracks it is given: add it to a track"),
                 ScriptUse::Decoder => Some("a decoder runs on the tracks it is given: attach it in the Decoders panel"),
