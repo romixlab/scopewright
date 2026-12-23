@@ -4,6 +4,7 @@
 use crate::run::{DeviceTrack, LiveTrack, Run, RunKind, Stretch};
 use crate::tape_error::TapeError;
 use crate::tapes::{Joins, Tapes};
+use crate::why::Stopped;
 use sw_api_types::{RunId, SessionTime, TapeRun, TrackId};
 use sw_capture::{CaptureError, Captures, DeviceSource, FactRef, Input, Now, OpenStream, Recorder, RecorderTask, Tick, TickSpan};
 
@@ -80,14 +81,14 @@ impl Tapes {
         Ok((placed, work))
     }
 
-    /// Stops the streams of the running recording that `which` picks, at `now`: each track shows what it holds from
-    /// where its stream joined up to `now`, and the recording goes on with the others. Gives the streams stopped;
-    /// none while nothing records.
+    /// Stops the streams of the running recording that `which` picks, at `now` because of `why`: each track shows
+    /// what it holds from where its stream joined up to `now`, and the recording goes on with the others. Gives the
+    /// streams stopped; none while nothing records.
     ///
     /// # Panics
     ///
     /// When the recording's run is on no tape, which the session never lets happen.
-    pub fn stop_streams(&mut self, now: SessionTime, which: impl Fn(&DeviceSource) -> bool) -> Vec<DeviceSource> {
+    pub fn stop_streams(&mut self, (now, why): (SessionTime, Stopped), which: impl Fn(&DeviceSource) -> bool) -> Vec<DeviceSource> {
         let Some((placed, _)) = self.recording() else { return Vec::new() };
         let run = self.run_mut(placed.run);
         let picked = |live: &LiveTrack| run.devices.iter().any(|device| device.id == live.stretch.track && which(&device.source));
@@ -95,7 +96,9 @@ impl Tapes {
         run.live = kept;
         let sources = stopped.iter().filter_map(|live| run.devices.iter().find(|device| device.id == live.stretch.track));
         let sources: Vec<DeviceSource> = sources.map(|device| device.source.clone()).collect();
-        self.show_ended(placed.run, crate::run::end(stopped), now);
+        let ended = crate::run::end(stopped);
+        self.stops.note(placed.run, &ended, (now, why));
+        self.show_ended(placed.run, ended, now);
         self.moved.recording |= !sources.is_empty();
         sources
     }

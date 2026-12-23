@@ -1,7 +1,7 @@
 //! An act of the Who track as a person and an agent read it (AI-8, AI-20): its command, its class by outcome, who
 //! acted and on what authority.
 
-use sw_describe::{Describe, Description, Holds, ItemKind};
+use sw_describe::{Describe, Description, Holds, ItemKind, Tone};
 use sw_items::ITEMS_CRATE;
 use sw_items::act::{ACT_PATH, ActOwned, OutcomeOwned};
 use ww_api::shrink_wrap::DeserializeShrinkWrapOwned as _;
@@ -30,6 +30,15 @@ fn class_of(outcome: &OutcomeOwned) -> u8 {
     }
 }
 
+/// How `outcome` reads: a refusal and a failure are trouble, a cancelled act is none.
+fn tone_of(outcome: &OutcomeOwned) -> Tone {
+    match outcome {
+        OutcomeOwned::Ok => Tone::Plain,
+        OutcomeOwned::Cancelled | OutcomeOwned::Unknown(_) => Tone::Warn,
+        OutcomeOwned::Denied | OutcomeOwned::Failed { .. } | OutcomeOwned::TimedOut => Tone::Error,
+    }
+}
+
 impl Describe for ActDescriber {
     fn kind(&self) -> ItemKind {
         ItemKind { krate: ITEMS_CRATE, path: ACT_PATH }
@@ -45,13 +54,17 @@ impl Describe for ActDescriber {
     fn describe(&self, payload: &[u8], _flags: u32, _digits: u8) -> Option<Description> {
         let act = ActOwned::from_ww_bytes_owned(payload).ok()?;
         let path = act.path.as_str();
-        let mut told = Description::new(act.line(), short(path).to_owned(), class_of(&act.outcome));
+        let label = short(path).to_owned();
+        let told = Description::new(act.line(), label.clone(), class_of(&act.outcome));
+        let mut told = told.titled(path.to_owned()).like(label);
         told.text("path", path.to_owned());
         for (name, text) in act.facts() {
             let row = told.row(name, text.clone());
-            if name == "outcome" {
-                row.mark();
-            }
+            match name {
+                "outcome" => row.mark().outcome(tone_of(&act.outcome)),
+                "error" | "actor" | "arguments" => row.main(),
+                _ => row,
+            };
             told.text(name, text);
         }
         Some(told)
@@ -62,6 +75,7 @@ impl Describe for ActDescriber {
 mod tests {
     use super::*;
     use sw_api_types::{ActorId, Effects};
+    use sw_describe::Place;
     use sw_items::act::Authority;
     use ww_api::prelude::MaxLen;
     use ww_api::shrink_wrap::SerializeShrinkWrapOwned as _;
@@ -93,7 +107,19 @@ mod tests {
         let denied = ActDescriber.describe(&payload(OutcomeOwned::Denied), 0, 3).expect("an act");
         assert_eq!((denied.line.as_str(), denied.class), ("devices.pw0.plug.vbus_cycle: denied", ACT_DENIED));
         assert!(denied.rows().iter().any(|row| row.name == "outcome" && row.marked), "{denied:?}");
+        assert_eq!(denied.title.as_deref(), Some("devices.pw0.plug.vbus_cycle"), "the outcome stands beside it");
         assert_eq!(denied.fields().first().map(|field| field.name), Some("path"), "an agent reads the path first");
+    }
+
+    #[test]
+    fn an_outcome_reads_as_trouble_only_when_it_is() {
+        let tone = |outcome| {
+            let told = ActDescriber.describe(&payload(outcome), 0, 3).expect("an act");
+            told.rows().iter().find(|row| row.name == "outcome").map(|row| row.place)
+        };
+        assert_eq!(tone(OutcomeOwned::Ok), Some(Place::Key(Tone::Plain)));
+        assert_eq!(tone(OutcomeOwned::Cancelled), Some(Place::Key(Tone::Warn)));
+        assert_eq!(tone(OutcomeOwned::Denied), Some(Place::Key(Tone::Error)));
     }
 
     #[test]

@@ -1,15 +1,15 @@
 //! How the timeline draws an item its type's [Describe] tells (AI-20): the act of the Who track (AI-8), the
 //! transaction of a bus's I2C track (I2C-2), a UART's received chunk (UART-2), a burst of a bursts lane (TL-15) and a
 //! CAN bus's received frame (CAN-2).
-//! Its label is the line, its colour the class, its tooltip's title the line again: what `capture.items` gives an
-//! agent. Its cells are its fields, for the event table (TL-18), and its numbers those fields that count, for the
+//! Its label is the line, what `capture.items` gives an agent, and its colour the class. Its card is titled by what it
+//! is, with its key value at the right and its main rows first; what the title says is no row. Its cells are its fields, for the event table (TL-18), and its numbers those fields that count, for the
 //! histogram (TL-19) and a rate's filter (TL-17).
 
 use eventfull_view::Texts;
-use eventfull_view::card::Mark;
+use eventfull_view::card::{Mark, Tone as CardTone};
 use eventfull_view::decode::{Cells, Decoder, Decoders, ItemType, NumberField, Tooltip};
 use std::sync::Arc;
-use sw_describe::{Describe, Describers, FieldValue};
+use sw_describe::{Describe, Describers, FieldValue, Place, Tone};
 
 /// The decoders of the item types `describers` tell.
 pub fn decoders(describers: &Describers) -> Decoders {
@@ -44,14 +44,29 @@ impl Decoder for Described {
             return;
         };
         let mark = Mark::Category(told.class);
-        out.title(format_args!("{}", told.line), mark);
+        out.title(format_args!("{}", told.title.as_deref().unwrap_or(&told.line)), mark);
         for row in told.rows() {
             let drawn = out.row(row.name, format_args!("{}", row.text));
-            let drawn = if row.unit.is_empty() { drawn } else { drawn.unit(row.unit) };
-            if row.marked {
-                drawn.mark(mark);
+            let drawn = if row.unit.is_empty() { drawn } else { drawn.unit(&row.unit) };
+            let drawn = if row.marked { drawn.mark(mark) } else { drawn };
+            match row.place {
+                Place::Rest => {}
+                Place::Main => {
+                    drawn.main();
+                }
+                Place::Title => {
+                    drawn.in_title();
+                }
+                Place::Key(tone) => {
+                    drawn.outcome(card_tone(tone));
+                }
             }
         }
+    }
+
+    fn item_kind(&self, payload: &[u8], flags: u32, out: &mut String) -> bool {
+        let kind = self.0.describe(payload, flags, 0).and_then(|told| told.like);
+        kind.inspect(|kind| out.push_str(kind)).is_some()
     }
 
     fn cells(&self, payload: &[u8], flags: u32, out: &mut Cells) -> bool {
@@ -85,6 +100,15 @@ impl Decoder for Described {
     }
 }
 
+/// The card's tone of `tone`.
+fn card_tone(tone: Tone) -> CardTone {
+    match tone {
+        Tone::Plain => CardTone::Plain,
+        Tone::Warn => CardTone::Warn,
+        Tone::Error => CardTone::Error,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -102,10 +126,17 @@ mod tests {
         fn describe(&self, payload: &[u8], _flags: u32, _digits: u8) -> Option<Description> {
             let [byte] = payload else { return None };
             let odd = byte % 2 == 1;
-            let mut told = Description::new(format!("one {byte}"), format!("{byte}"), u8::from(odd));
-            told.row("value", byte.to_string()).unit("B");
+            let told = Description::new(format!("one {byte}"), format!("{byte}"), u8::from(odd));
+            let mut told = if odd {
+                told.titled("odd one".to_owned()).like("odd".to_owned())
+            } else {
+                told
+            };
+            told.row("name", "said".to_owned()).in_title();
+            told.row("rest", "later".to_owned());
+            told.row("value", byte.to_string()).unit("B").outcome(Tone::Error);
             if odd {
-                told.row("odd", "yes".to_owned()).mark();
+                told.row("odd", "yes".to_owned()).mark().main();
             }
             told.field("value", FieldValue::Number { value: f64::from(*byte), unit: "B" });
             told.text("name", format!("byte {byte}"));
@@ -124,6 +155,35 @@ mod tests {
         assert_eq!(decoder.category(&[3], 0), Some(1));
         assert_eq!(decoder.category(&[2], 0), Some(0));
         assert_eq!(decoder.category(&[2, 2], 0), None, "a payload that is no item has no class");
+    }
+
+    #[test]
+    fn its_card_has_the_title_the_key_value_and_the_main_rows_first() {
+        let decoder = Described(Arc::new(Bytes));
+        let mut tooltip = Tooltip::default();
+        tooltip.item(0);
+        decoder.tooltip(&[3], 0, 3, &mut tooltip);
+        let item = tooltip.items().next().expect("one item");
+        let card = item.quick();
+        assert_eq!(card.title, "odd one");
+        let key = card.key.expect("a key value");
+        assert_eq!((key.value, key.unit, key.tone), ("3", "B", CardTone::Error));
+        let names: Vec<_> = card.fields.iter().flatten().map(|row| row.name).collect();
+        assert_eq!(names, ["odd", "rest"], "the main row first, and none for what the title says");
+        tooltip.clear();
+        tooltip.item(0);
+        decoder.tooltip(&[2], 0, 3, &mut tooltip);
+        let plain = tooltip.items().next().expect("one item");
+        assert_eq!(plain.quick().title, "one 2", "an item without a title has its line");
+    }
+
+    #[test]
+    fn it_is_of_the_kind_its_describer_names() {
+        let decoder = Described(Arc::new(Bytes));
+        let mut kind = String::new();
+        assert!(decoder.item_kind(&[3], 0, &mut kind));
+        assert_eq!(kind, "odd");
+        assert!(!decoder.item_kind(&[2], 0, &mut String::new()), "one that names none");
     }
 
     #[test]

@@ -156,6 +156,8 @@ alacritty_terminal = { git = "https://github.com/alacritty/alacritty", default-f
 ww_uart = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = false }
 # A CAN bus: its frames as a track's items and the bit timing they take on the wire (CAN-2)
 ww_can_bus = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = false }
+# An SPI bus: the frames its monitor saw (AI-20)
+ww_spi = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = false }
 # Portwright's API, its types as the dongle sends them, and the mock dongle its own tests run against
 portwright_api = { git = "https://github.com/vhrdtech/portwright", default-features = false }
 portwright_mock = { git = "https://github.com/vhrdtech/portwright", default-features = false }
@@ -277,6 +279,7 @@ sw_ui_testkit = { path = "crates/tests/sw_ui_testkit" }
 sw_uart = { path = "crates/domain/sw_uart" }
 sw_uart_ui = { path = "crates/ui/sw_uart_ui" }
 sw_audio_in_ui = { path = "crates/ui/sw_audio_in_ui" }
+sw_spi = { path = "crates/domain/sw_spi" }
 sw_view_api = { path = "crates/contracts/sw_view_api", default-features = false }
 
 [profile.dev]

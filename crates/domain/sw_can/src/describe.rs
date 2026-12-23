@@ -3,7 +3,7 @@
 //! event table and the histogram name them.
 
 use core::fmt::Write as _;
-use sw_describe::{Describe, Description, FieldValue, Holds, ItemKind};
+use sw_describe::{Decimals, Describe, Description, FieldValue, Holds, ItemKind};
 use ww_api::prelude::DeserializeShrinkWrapOwned as _;
 use ww_can_bus::{CanId, FrameKind, RxFrameOwned};
 
@@ -49,36 +49,26 @@ impl Describe for FrameDescriber {
             _ if data.is_empty() => id.clone(),
             _ => format!("{id} {data}"),
         };
-        let mut told = Description::new(line, id.clone(), class);
-        told.row(ID_FIELD, id);
-        told.row(
-            "format",
-            if frame.id.is_extended() {
-                "extended, 29 bits"
-            } else {
-                "standard, 11 bits"
-            }
-            .to_owned(),
-        );
-        let marked = told.row("kind", kind.to_owned());
+        let mut told = Description::new(line, id.clone(), class).titled(id.clone()).like(id.clone());
+        told.row(ID_FIELD, id).in_title();
+        if !data.is_empty() {
+            told.row("data", data.clone()).main();
+        }
+        let format = told.row("format", format_text(frame.id, frame.kind));
         if class != FRAME_DATA {
-            marked.mark();
+            format.mark();
         }
         let length = match frame.kind {
             FrameKind::Remote { len } => usize::from(len.value()),
             _ => frame.data.len(),
         };
-        told.row("length", length.to_string()).unit("B");
-        if !data.is_empty() {
-            told.row("data", data.clone());
-        }
         if let Some(filter) = received.filter {
             told.row("filter", filter.get().0.to_string());
         }
         told.field(ID_FIELD, FieldValue::Integer { value: i64::from(frame.id.raw()), unit: "" });
         told.field("extended", FieldValue::Flag(frame.id.is_extended()));
         if let Ok(value) = i64::try_from(length) {
-            told.field("length", FieldValue::Integer { value, unit: "B" });
+            told.measured("length", FieldValue::Integer { value, unit: "B" }, Decimals::Places(0)).key();
         }
         told.text("data", data);
         told.text("kind", kind.to_owned());
@@ -93,6 +83,19 @@ pub fn id_text(id: CanId) -> String {
         CanId::Standard(id) => format!("0x{:03X}", id.value()),
         CanId::Extended(id) => format!("0x{:08X}", id.value()),
     }
+}
+
+/// What sets a frame's form apart, its identifier's length first: `standard`, `extended, FD, fast data`.
+fn format_text(id: CanId, kind: FrameKind) -> String {
+    let length = if id.is_extended() { "extended" } else { "standard" };
+    let form = match kind {
+        FrameKind::Data => "",
+        FrameKind::DataLongDlc { .. } => ", DLC above 8",
+        FrameKind::Remote { .. } => ", remote",
+        FrameKind::Fd { brs: true, .. } => ", FD, fast data",
+        FrameKind::Fd { brs: false, .. } => ", FD",
+    };
+    format!("{length}{form}")
 }
 
 /// The name of a frame's kind and its class.
@@ -120,6 +123,7 @@ fn hex(bytes: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sw_describe::{Place, Tone};
     use ww_api::prelude::{MaxLen, U4, U11, U29};
     use ww_api::shrink_wrap::SerializeShrinkWrapOwned as _;
     use ww_can_bus::FrameOwned;
@@ -150,6 +154,23 @@ mod tests {
         let extended = CanId::Extended(U29::new(0x18FF_0001).expect("29 bits"));
         let fd = told(&payload(extended, FrameKind::Fd { brs: true, esi: false }, &[0; 12]));
         assert_eq!((fd.short.as_str(), fd.class), ("0x18FF0001", FRAME_FD));
+    }
+
+    #[test]
+    fn its_details_say_each_fact_once() {
+        let extended = CanId::Extended(U29::new(0x18FF_0001).expect("29 bits"));
+        let fd = told(&payload(extended, FrameKind::Fd { brs: true, esi: false }, &[1, 2]));
+        assert_eq!(fd.title.as_deref(), Some("0x18FF0001"));
+        let rows: Vec<_> = fd.rows().iter().map(|row| (row.name, row.text.as_str(), row.place, row.marked)).collect();
+        let expected = [
+            ("id", "0x18FF0001", Place::Title, false),
+            ("data", "01 02", Place::Main, false),
+            ("format", "extended, FD, fast data", Place::Rest, true),
+            ("length", "2", Place::Key(Tone::Plain), false),
+        ];
+        assert_eq!(rows, expected);
+        let plain = told(&payload(standard(0x7), FrameKind::Data, &[1]));
+        assert!(plain.rows().iter().any(|row| row.text == "standard" && !row.marked), "{plain:?}");
     }
 
     #[test]

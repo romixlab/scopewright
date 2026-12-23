@@ -30,6 +30,7 @@ pub mod series;
 pub mod spectrogram;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod spectrum;
+mod why;
 mod words;
 mod work;
 pub mod xy;
@@ -44,4 +45,5 @@ pub use offer::{ANALYSE, OPERATORS, Offer};
 pub use offers::Known;
 pub use sw_producers::bursts::{BURST_CRATE, BURST_PATH, Burst, Bursts};
 pub use sw_producers::follow::follows;
+pub use why::{NoResult, without_result};
 pub use work::{Host, Reply, Work};

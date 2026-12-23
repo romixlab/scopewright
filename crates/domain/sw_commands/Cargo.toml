@@ -30,6 +30,7 @@ sw_capture = { workspace = true }
 sw_describe = { workspace = true }
 # the frames a CAN bus received, told as text and fields (CAN-2)
 sw_can = { workspace = true }
+sw_spi = { workspace = true }
 # the start page's scenes, written whole as the demo project (PLAT-60)
 sw_demo = { workspace = true }
 sw_capture_api = { workspace = true, features = ["local"] }

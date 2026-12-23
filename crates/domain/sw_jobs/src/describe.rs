@@ -3,7 +3,7 @@
 //! the names a rate's filter reads (TL-17).
 
 use eventfull_view::decode::{BURST_ENERGY_UNIT, burst_about, float};
-use sw_describe::{Describe, Description, FieldValue, Holds, ItemKind};
+use sw_describe::{Decimals, Describe, Description, FieldValue, Holds, ItemKind};
 use sw_producers::bursts::{BURST_CRATE, BURST_PATH, Burst};
 use ww_api::shrink_wrap::DeserializeShrinkWrap as _;
 
@@ -16,9 +16,16 @@ pub const BURST_CUT: u8 = 1;
 #[derive(Clone, Copy, Debug, Default)]
 pub struct BurstDescriber;
 
+/// The decimals of a level and of a frequency in its prefix: `−12.4 dBFS`, `3.7 kHz`.
+const TENTHS: Decimals = Decimals::Places(1);
+/// The decimals of a time: `1.1 ms`, and none below 1 µs.
+const TIME: Decimals = Decimals::DownTo { step: -6, most: 1 };
+/// The digits of an energy, which spans many powers of ten.
+const ENERGY: Decimals = Decimals::significant(3);
+
 /// `ratio` of full scale in dB: 20 log10 of an amplitude.
-fn db_of_amplitude(ratio: f32) -> f64 {
-    20.0 * f64::from(ratio).log10()
+fn db_of_amplitude(ratio: f64) -> f64 {
+    20.0 * ratio.log10()
 }
 
 /// A burst's quantities: name, value, unit. Peak is a ratio of full scale; energy is the square at full scale 1 times
@@ -31,6 +38,34 @@ fn fields(burst: &Burst) -> [(&'static str, f64, &'static str); 5] {
         ("centroid", f64::from(burst.centroid.get()), "Hz"),
         ("ratio", f64::from(burst.ratio.get()), ""),
     ]
+}
+
+/// Adds the feature `name` of a burst to `told`: a row in a card's words, and the field as the burst holds it.
+fn feature(told: &mut Description, name: &'static str, measured: FieldValue) {
+    let FieldValue::Number { value, .. } = measured else { return };
+    match name {
+        "peak" => {
+            told.number(name, &FieldValue::Number { value: db_of_amplitude(value), unit: "dBFS" }, TENTHS).key();
+            told.field(name, measured);
+        }
+        "ratio" => {
+            // 0 where the detector measured no background
+            if value > 0.0 {
+                let over = FieldValue::Number { value: 10.0 * value.log10(), unit: "dB" };
+                told.number("over background", &over, TENTHS).main();
+            }
+            told.field(name, measured);
+        }
+        "energy" => {
+            told.measured(name, measured, ENERGY);
+        }
+        "rise" => {
+            told.measured(name, measured, TIME).main();
+        }
+        _ => {
+            told.measured(name, measured, TENTHS).main();
+        }
+    }
 }
 
 impl Describe for BurstDescriber {
@@ -47,25 +82,16 @@ impl Describe for BurstDescriber {
 
     fn describe(&self, payload: &[u8], _flags: u32, digits: u8) -> Option<Description> {
         let burst = Burst::from_ww_bytes(payload).ok()?;
-        let peak = float(db_of_amplitude(burst.peak.get()), digits).to_string();
+        let peak = float(db_of_amplitude(f64::from(burst.peak.get())), digits).to_string();
         let centroid = float(f64::from(burst.centroid.get()) / 1_000.0, digits).to_string();
         let class = if burst.cut { BURST_CUT } else { BURST_WHOLE };
-        let mut told = Description::new(format!("{peak} dBFS, {centroid} kHz"), format!("{peak} dBFS"), class);
-        told.row("peak", peak).unit("dBFS");
-        told.row("rise", float(f64::from(burst.rise.get()) * 1_000.0, digits).to_string()).unit("ms");
-        told.row("energy", float(f64::from(burst.energy.get()), digits).to_string()).unit(BURST_ENERGY_UNIT);
-        told.row("centroid", centroid).unit("kHz");
-        let ratio = burst.ratio.get();
-        if ratio > 0.0 {
-            told.row("over background", float(10.0 * f64::from(ratio).log10(), digits).to_string()).unit("dB");
-        } else {
-            told.row("over background", "not measured: no ratio criterion, or the background was not ready".to_owned());
+        let told = Description::new(format!("{peak} dBFS, {centroid} kHz"), format!("{peak} dBFS"), class);
+        let mut told = told.titled(if burst.cut { "burst, cut" } else { "burst" }.to_owned()).like("burst".to_owned());
+        for (name, value, unit) in fields(&burst) {
+            feature(&mut told, name, FieldValue::Number { value, unit });
         }
         if burst.cut {
-            told.row("cut", "at the longest burst, or where the input ends or breaks off".to_owned()).mark();
-        }
-        for (name, value, unit) in fields(&burst) {
-            told.field(name, FieldValue::Number { value, unit });
+            told.row("cut", "yes".to_owned()).mark().in_title();
         }
         told.field("cut", FieldValue::Flag(burst.cut));
         Some(told)
@@ -80,6 +106,7 @@ impl Describe for BurstDescriber {
 mod tests {
     use super::*;
     use sw_api_types::ww_si::Fixed;
+    use sw_describe::{Place, Tone};
     use ww_api::shrink_wrap::SerializeShrinkWrap as _;
 
     fn payload(cut: bool) -> Vec<u8> {
@@ -110,8 +137,20 @@ mod tests {
 
     #[test]
     fn its_rows_tell_every_feature() {
-        let names: Vec<_> = told(true).rows().iter().map(|row| row.name).collect();
-        assert_eq!(names, ["peak", "rise", "energy", "centroid", "over background", "cut"]);
+        let cut = told(true);
+        let rows: Vec<_> = cut.rows().iter().map(|row| (row.name, format!("{} {}", row.text, row.unit), row.place)).collect();
+        let expected = [
+            ("peak", "−12.0 dBFS", Place::Key(Tone::Plain)),
+            ("rise", "500 µs", Place::Main),
+            ("energy", "10.00e−6 FS²·s", Place::Rest),
+            ("centroid", "12.0 kHz", Place::Main),
+            ("over background", "20.0 dB", Place::Main),
+            ("cut", "yes ", Place::Title),
+        ];
+        assert_eq!(rows, expected.map(|(name, text, place)| (name, text.to_owned(), place)));
+        assert_eq!(cut.title.as_deref(), Some("burst, cut"));
+        assert_eq!(told(false).title.as_deref(), Some("burst"));
+        assert!(told(false).rows().iter().all(|row| row.name != "cut"), "a whole burst says nothing of a cut");
     }
 
     #[test]

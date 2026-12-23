@@ -139,7 +139,7 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, OnceLock};
 use sw_actors::Actors;
 use sw_api_types::eventfull_core::AnchorOwned;
-use sw_api_types::{ActorId, RunId, SessionId, SessionTime, TargetOwned, TrackId};
+use sw_api_types::{ActorId, RunId, SessionId, SessionTime, TargetOwned, TrackId, TrackRef};
 use sw_capture::{Captures, SessionClock};
 use sw_describe::Describers;
 use sw_devices::HubPort;
@@ -346,6 +346,17 @@ impl Commands {
         let session = self.shown();
         let tapes = session.tapes();
         session::run_date(tapes.run(run)?.1, tapes.captures().session().wall_zero())
+    }
+
+    /// Why `track` of the shown session does not record at `at`, as a sentence; `None` while it records and where the
+    /// session does not know.
+    pub fn why_stopped(&self, track: TrackRef, at: SessionTime) -> Option<&'static str> {
+        self.shown().tapes().why_stopped(track, at).map(sw_session::Stopped::text)
+    }
+
+    /// The source `track` of the shown session waits for while it records, such as `pw0 · uart[0].received`.
+    pub fn waits_for(&self, track: TrackRef) -> Option<String> {
+        self.shown().tapes().waits_for(track)
     }
 
     /// Where run `run` of the shown session starts and ends; `None` for a run it does not list, or one still written.

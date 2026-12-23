@@ -8,7 +8,7 @@ use crate::record::{of_pw0, record, recorded, sources};
 use crate::session::cycle;
 use std::time::Duration;
 use sw_api::Scopewright as _;
-use sw_api_types::TapeRun;
+use sw_api_types::{TapeRun, TrackRef};
 use sw_capture_api::{Capture as _, CaptureState, RecordOntoOwned, RecordSpecOwned};
 use sw_commands::Limits;
 use sw_session_api::{
@@ -94,6 +94,14 @@ async fn until_kept(bench: &Bench, kept: fn(&KeptOwned) -> bool) -> StorageOwned
 fn ended(tapes: &[TapeInfoOwned], at: TapeRun) -> bool {
     let mut runs = tapes.iter().filter(|listed| listed.tape == at.tape).flat_map(|listed| listed.runs.iter());
     runs.any(|run| run.run == at.run && run.end.is_some())
+}
+
+/// Every track of the run `at`.
+fn tracks_of(bench: &Bench, at: TapeRun) -> Vec<TrackRef> {
+    let captures = bench.commands.captures();
+    let state = captures.store().project().state();
+    let held = state.runs.get(&at.run).expect("a run of the store");
+    held.tracks.iter().map(|track| TrackRef { run: at.run, track: *track }).collect()
 }
 
 /// `count` bytes that do not compress.
@@ -217,7 +225,14 @@ async fn without_a_disk_a_recording_stops_at_the_ram_limit() {
     let tape = record(&bench, uarts()).await.expect("a tape");
     let capture = bench.served.capture();
     let mut fed = 0_u32;
+    let commands = &bench.commands;
     while matches!(capture.state(&cx).await.expect("readable"), CaptureState::Recording { .. }) {
+        if fed == 1 {
+            let track = tracks_of(&bench, tape).into_iter().find(|track| commands.waits_for(*track).is_some());
+            let track = track.expect("a track records");
+            assert!(commands.waits_for(track).is_some_and(|source| source.starts_with("pw0 · ")), "its source by name");
+            assert_eq!(commands.why_stopped(track, commands.now()), None, "it records");
+        }
         assert!(fed < 4_000, "the recording ran past its RAM limit: {:?}", storage(&bench).await);
         feed(&bench, fed, Duration::from_millis(1)).await;
         fed += 1;
@@ -227,6 +242,11 @@ async fn without_a_disk_a_recording_stops_at_the_ram_limit() {
     assert_eq!((held.kept, held.memory_max.get()), (KeptOwned::Memory, MIB));
     assert_eq!((held.at_limit, held.dropped.get()), (AtLimit::Stop, 0), "nothing dropped");
     assert!(fed > 1_000, "it held 1 MiB first: {fed} chunks a port");
+    let now = commands.now();
+    let tracks = tracks_of(&bench, tape);
+    assert!(tracks.iter().all(|track| commands.waits_for(*track).is_none()), "nothing records");
+    let why: Vec<_> = tracks.iter().filter_map(|track| commands.why_stopped(*track, now)).collect();
+    assert_eq!(why.first(), Some(&"Recording stopped at the session's memory limit."), "{why:?}");
     let reply = bench.served.session().project().spill(&cx).await;
     assert!(matches!(reply, Err(CallError::Unavailable(_))), "no disk to spill to: {reply:?}");
     let tapes = bench.served.session().tapes().list(&cx).await.expect("readable");

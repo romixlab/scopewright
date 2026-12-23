@@ -1,0 +1,19 @@
+[package]
+name = "sw_spi"
+description = "SPI buses: the frames a monitor saw, told as text"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+sw_describe = { workspace = true }
+# the frames, decoded from a track's items
+ww_spi = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true
