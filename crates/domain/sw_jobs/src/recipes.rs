@@ -9,14 +9,14 @@
 
 use crate::analysis::{self, Kind};
 use crate::work::{Host, Reply};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use sw_api_types::{ActorId, RunId, TrackRef};
 use sw_capture::Captures;
 use sw_items::derived::{DerivedData, DerivedOwned};
 use sw_session::TapeError;
 use sw_session_api::{JobId, SessionError};
-use wire_weaver::call::CallError;
+use wire_weaver::call::{CallError, Error};
 
 /// The eventfull producers of the analyses this build runs.
 fn producers() -> Vec<&'static str> {
@@ -102,37 +102,109 @@ pub fn keep_derived<H: Host>(session: &H, output: TrackRef) -> Reply<()> {
 /// A recipe that does not begin is logged and left: its result shows what the project holds.
 pub fn resume<H: Host>((session, actor): (&Arc<H>, ActorId)) {
     let captures = session.tapes().captures().clone();
-    let mut pending = sw_session::recipes::load(&captures);
-    // The run each result computed anew was written to before, and the run it writes now.
-    let mut anew: BTreeMap<RunId, Option<RunId>> = BTreeMap::new();
-    while let Some(at) = next(&pending) {
-        let recipe = pending.swap_remove(at);
-        let input = anew.get(&recipe.input_run).copied();
-        // an unsaved result held came along from the store the project lay in before (TL-278)
-        let held = |recipe: &DerivedOwned| recipe.data == DerivedData::Whole || captures.store().is_unsaved(recipe.run);
-        if held(&recipe) && input.is_none() {
-            continue;
-        }
-        let Some(input_run) = input.unwrap_or(Some(recipe.input_run)) else {
-            anew.insert(recipe.run, None);
-            continue;
-        };
-        let input = TrackRef { run: input_run, track: recipe.input_track };
-        if recipe.producer.as_str() == crate::operator::KIND.producer {
-            // the channels of one run are one job, as a split begins them
-            let of_run = |other: &mut DerivedOwned| {
-                let same =
-                    other.producer == recipe.producer && (other.input_run, other.input_track) == (recipe.input_run, recipe.input_track);
-                same && (anew.contains_key(&recipe.input_run) || !held(other))
-            };
-            let mut together: Vec<DerivedOwned> = pending.extract_if(.., of_run).collect();
-            together.push(recipe);
-            anew.extend(operators_again((session, actor), &together, input));
-            continue;
-        }
-        anew.insert(recipe.run, again((session, actor), &recipe, input));
-    }
+    // an unsaved result held came along from the store the project lay in before (TL-278)
+    let held = |recipe: &DerivedOwned| recipe.data == DerivedData::Whole || captures.store().is_unsaved(recipe.run);
+    Recipes(sw_session::recipes::load(&captures)).run((session, actor), held, |_| {});
     crate::kinds::fill(session, actor);
+}
+
+/// What became of recipes run again.
+#[derive(Default)]
+pub(crate) struct Anew {
+    /// The run each result computed anew was written to before, and the job and the run that write it now; `None` where
+    /// it did not begin.
+    runs: BTreeMap<RunId, Option<(JobId, RunId)>>,
+    /// Why those that did not begin were refused, in the order they ran.
+    pub(crate) refused: Vec<CallError<SessionError>>,
+}
+
+impl Anew {
+    /// The job that computes anew the result that was written to `run`.
+    pub(crate) fn job_of(&self, run: RunId) -> Option<JobId> {
+        self.runs.get(&run).copied().flatten().map(|(job, _)| job)
+    }
+
+    /// Notes that the results written to `runs` did not begin because of `error`, one of `producer`.
+    fn refuse(&mut self, runs: impl Iterator<Item = RunId>, (producer, error): (&str, CallError<SessionError>)) {
+        not_resumed(producer, &error);
+        self.runs.extend(runs.map(|run| (run, None)));
+        self.refused.push(error);
+    }
+}
+
+impl Recipes {
+    /// The recipes of the results written to `runs` alone.
+    pub(crate) fn only(self, runs: &BTreeSet<RunId>) -> Self {
+        Self(self.0.into_iter().filter(|recipe| runs.contains(&recipe.run)).collect())
+    }
+
+    /// Computes the results anew as jobs of `actor`, inputs before what reads them, each over the new run of its input
+    /// where that is computed anew too. One `held` says is there stays, unless its input is computed anew; `replaced`
+    /// is told the run a result was written to before, once its new one begins. One that does not begin is logged and
+    /// left, and so is what reads it.
+    pub(crate) fn run<H: Host>(self, session: (&Arc<H>, ActorId), held: impl Fn(&DerivedOwned) -> bool, replaced: impl Fn(RunId)) -> Anew {
+        let mut pending = self.0;
+        let mut anew = Anew::default();
+        while let Some(at) = next(&pending) {
+            let recipe = pending.swap_remove(at);
+            let input = anew.runs.get(&recipe.input_run).copied();
+            if input.is_none() && held(&recipe) {
+                continue;
+            }
+            let input_run = match input {
+                None => recipe.input_run,
+                Some(Some((_, run))) => run,
+                Some(None) => {
+                    anew.runs.insert(recipe.run, None);
+                    continue;
+                }
+            };
+            let mut together = of_one_job(&mut pending, &recipe, |other| input.is_some() || !held(other));
+            together.push(recipe);
+            let input = |recipe: &DerivedOwned| TrackRef { run: input_run, track: recipe.input_track };
+            begin(session, (&together, input), &mut anew);
+            for old in together.iter().filter(|old| anew.job_of(old.run).is_some()) {
+                replaced(old.run);
+            }
+        }
+        anew
+    }
+}
+
+/// Takes out of `pending` the recipes that run as one job with `recipe`: the `wanted` channels of the same run, as a
+/// split begins them. None for a producer other than the operators.
+fn of_one_job(pending: &mut Vec<DerivedOwned>, recipe: &DerivedOwned, wanted: impl Fn(&DerivedOwned) -> bool) -> Vec<DerivedOwned> {
+    if recipe.producer.as_str() != crate::operator::KIND.producer {
+        return Vec::new();
+    }
+    let of_run = |other: &mut DerivedOwned| {
+        let same = other.producer == recipe.producer && (other.input_run, other.input_track) == (recipe.input_run, recipe.input_track);
+        same && wanted(other)
+    };
+    pending.extract_if(.., of_run).collect()
+}
+
+/// Begins the results of `recipes`, of one producer over the one input `input` names, and notes in `anew` what came of
+/// it.
+fn begin<H: Host>(session: (&Arc<H>, ActorId), (recipes, input): (&[DerivedOwned], impl Fn(&DerivedOwned) -> TrackRef), anew: &mut Anew) {
+    let Some(first) = recipes.first() else { return };
+    let producer = first.producer.as_str();
+    let begun = if producer == crate::operator::KIND.producer {
+        let settings: Vec<&[u8]> = recipes.iter().map(|recipe| recipe.settings.as_slice()).collect();
+        crate::operator::again(session, input(first), &settings).map(|begun| {
+            let runs = begun.outputs.into_iter().map(|output| output.run).collect();
+            (begun.job, runs)
+        })
+    } else {
+        again(session, first, input(first)).map(|(job, run)| (job, vec![run]))
+    };
+    match begun {
+        Ok((job, runs)) => {
+            let begun = recipes.iter().zip(runs).map(|(recipe, run)| (recipe.run, Some((job, run))));
+            anew.runs.extend(begun);
+        }
+        Err(error) => anew.refuse(recipes.iter().map(|recipe| recipe.run), (producer, error)),
+    }
 }
 
 /// The recipe of `pending` to run first: one whose input no other pending recipe writes. `None` once none is left.
@@ -142,8 +214,8 @@ fn next(pending: &[DerivedOwned]) -> Option<usize> {
     first.or_else(|| (!pending.is_empty()).then_some(0))
 }
 
-/// Begins the result of `recipe` over `input` again: the run it writes now, `None` when it did not begin.
-fn again<H: Host>(session: (&Arc<H>, ActorId), recipe: &DerivedOwned, input: TrackRef) -> Option<RunId> {
+/// Begins the result of `recipe` over `input` again: its job and the run it writes now.
+fn again<H: Host>(session: (&Arc<H>, ActorId), recipe: &DerivedOwned, input: TrackRef) -> Reply<(JobId, RunId)> {
     let settings = recipe.settings.as_slice();
     let producer = recipe.producer.as_str();
     #[cfg(not(target_arch = "wasm32"))]
@@ -168,36 +240,18 @@ fn again<H: Host>(session: (&Arc<H>, ActorId), recipe: &DerivedOwned, input: Tra
             crate::follow::again::<eventfull_histogram::Producer, _>(s, (input, settings))
         });
     }
-    not_resumed(producer, &"a producer this build does not run");
-    None
+    Err(Error::unimplemented("a producer this build does not run").into())
 }
 
-/// Begins the operators of `recipes` over `input` again, as one job: the run each was written to before, and the run it
-/// writes now, `None` when they did not begin.
-fn operators_again<H: Host>(session: (&Arc<H>, ActorId), recipes: &[DerivedOwned], input: TrackRef) -> Vec<(RunId, Option<RunId>)> {
-    let settings: Vec<&[u8]> = recipes.iter().map(|recipe| recipe.settings.as_slice()).collect();
-    match crate::operator::again(session, input, &settings) {
-        Ok(runs) => recipes.iter().zip(runs).map(|(recipe, run)| (recipe.run, Some(run))).collect(),
-        Err(error) => {
-            not_resumed(crate::operator::KIND.producer, &error);
-            recipes.iter().map(|recipe| (recipe.run, None)).collect()
-        }
-    }
-}
-
-/// Runs `begin` and gives the run of the result of `kind` it began.
+/// Runs `begin` and gives the job and the run of the result of `kind` it began.
 fn output<H: Host, S>(
     kind: &Kind<S>,
     (session, actor): (&Arc<H>, ActorId),
     begin: impl FnOnce((&Arc<H>, ActorId)) -> Reply<JobId>,
-) -> Option<RunId> {
-    match begin((session, actor)) {
-        Ok(job) => analysis::output_of(kind, &**session, job),
-        Err(error) => {
-            not_resumed(kind.path, &error);
-            None
-        }
-    }
+) -> Reply<(JobId, RunId)> {
+    let job = begin((session, actor))?;
+    let run = analysis::output_of(kind, &**session, job).ok_or(CallError::Api(SessionError::NotFound))?;
+    Ok((job, run))
 }
 
 /// A result of `what` was not computed again because of `why`.
