@@ -36,5 +36,6 @@ and the time of its `on_end` each have a limit, and reaching one is an error wit
 network, no import and no `eval`.
 
 Works: the commands of `scripts`, the check, a run through the gate, its output and its end. Missing: the tile, the
-stored list a person saw, a run on the demo, the values from before a run put back, the commands `capture.create_tracks`,
-`save_span`, `wait_item` and `samples`, and the command line.
+scripts saved with the project (their item `ProjectScript` exists), the stored list a person saw, a run on the demo, the
+values from before a run put back, the commands `capture.create_tracks`, `save_span`, `wait_item` and `samples`, and the
+command line.

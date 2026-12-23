@@ -67,6 +67,12 @@
       "value": {
         "$ref": "#/$defs/ScriptItem"
       }
+    },
+    "sw_items::project_script::ProjectScript": {
+      "description": "A script of a project: its text and what it is for. A user item of the project without anchors, one per script.",
+      "value": {
+        "$ref": "#/$defs/ProjectScript"
+      }
     }
   },
   "$defs": {
@@ -2621,6 +2627,72 @@
       ],
       "description": "The value of a ScriptField. Since w1.16.",
       "title": "FieldValue"
+    },
+    "ProjectScript": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "Its number in the project, which its analyses and decoders name."
+        },
+        "given": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "The greatest number the project had given when this item was put: a new script gets a greater one than any item says, so no other script takes the number of a removed one."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Its name. At most 64 bytes of UTF-8."
+        },
+        "used_as": {
+          "$ref": "#/$defs/ScriptPurpose",
+          "description": "What it is for."
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "The revision of its text."
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 49152,
+          "description": "Its text. At most 49152 bytes of UTF-8."
+        }
+      },
+      "required": [
+        "id",
+        "given",
+        "name",
+        "used_as",
+        "revision",
+        "text"
+      ],
+      "additionalProperties": false,
+      "title": "ProjectScript",
+      "description": "One script, as the project stores it. Since w1.16."
+    },
+    "ScriptPurpose": {
+      "oneOf": [
+        {
+          "const": "Program",
+          "description": "A program that calls commands, run by hand."
+        },
+        {
+          "const": "Analysis",
+          "description": "An analysis: it reads a track and writes others."
+        },
+        {
+          "const": "Decoder",
+          "description": "A decoder: it reads items and writes others."
+        }
+      ],
+      "description": "What a stored script is for. Since w1.16.",
+      "title": "ScriptPurpose"
     }
   }
 }

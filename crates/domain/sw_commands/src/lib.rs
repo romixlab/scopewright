@@ -74,6 +74,7 @@ mod renaming;
 mod root;
 #[cfg(not(target_arch = "wasm32"))]
 mod saving;
+mod script_demo;
 mod scripts;
 mod seats;
 mod session;

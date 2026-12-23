@@ -1022,7 +1022,7 @@
       }
     },
     "session.analyses.start": {
-      "description": "Starts the analysis `settings` names over result lane `lane` of `track` as jobs, shown as a lane under it while it grows: a part per run placed on the track (TL-244). With the lane's settings only the parts it lacks run; other settings run every part anew. `None` starts a new lane beside those the track has (TL-249). Answers the job of `track`'s part. - A spectrogram reads a series of numbers (TL-10): a heat-map lane, a part per run over that run's span. It follows a run still recorded to its newest sample until that ends (TL-315). - Bursts read a series track (TL-15): a span per burst with its peak, rise, energy and centroid. - A rate counts the events of an events track per window (TL-17): bursts, decoded frames, edges, log lines; with a filter only those whose field is in its range. - A filter track holds the events of an events track whose field is in the filter's range (TL-263): CAN frames of an ID range. - A heat map counts the events of an events track per bin of a field and per window, a heat-map lane (TL-264): CAN frames per ID. - An operator makes a series of a series track sample by sample (TL-283): one of its channels. It follows a run still recorded until that ends.",
+      "description": "Starts the analysis `settings` names over result lane `lane` of `track` as jobs, shown as a lane under it while it grows: a part per run placed on the track (TL-244). With the lane's settings only the parts it lacks run; other settings run every part anew. `None` starts a new lane beside those the track has (TL-249). Answers the job of `track`'s part. - A spectrogram reads a series of numbers (TL-10): a heat-map lane, a part per run over that run's span. It follows a run still recorded to its newest sample until that ends (TL-315). - Bursts read a series track (TL-15): a span per burst with its peak, rise, energy and centroid. - A rate counts the events of an events track per window (TL-17): bursts, decoded frames, edges, log lines; with a filter only those whose field is in its range. - A filter track holds the events of an events track whose field is in the filter's range (TL-263): CAN frames of an ID range. - A heat map counts the events of an events track per bin of a field and per window, a heat-map lane (TL-264): CAN frames per ID. - An operator makes a series of a series track sample by sample (TL-283): one of its channels. It follows a run still recorded until that ends. - A script used as an analysis reads a series track and makes tracks of its own (SCR-4). It runs again when its text changes or its input grows. One that came with a project waits until a person runs it once here.",
       "effects": [
         "edit",
         "job"
@@ -1209,7 +1209,7 @@
                 "items": {
                   "$ref": "#/$defs/AnalysisInfo"
                 },
-                "maxItems": 576
+                "maxItems": 640
               }
             },
             "required": [
@@ -2251,6 +2251,52 @@
               "Ok": {
                 "type": "array",
                 "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.sources.decoder_rate": {
+      "description": "How fast attached decoder `attachment` decodes, over the last second (DEC-6).",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "attachment": {
+            "$ref": "#/$defs/AttachmentId"
+          }
+        },
+        "required": [
+          "attachment"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/DecodeRate"
               }
             },
             "required": [
@@ -8247,6 +8293,19 @@
           "description": "A part of an operator's lane."
         },
         {
+          "type": "object",
+          "properties": {
+            "Script": {
+              "$ref": "#/$defs/ScriptedInfo"
+            }
+          },
+          "required": [
+            "Script"
+          ],
+          "additionalProperties": false,
+          "description": "A part of the lane of an analysis script."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
@@ -8280,6 +8339,10 @@
         {
           "const": "Operator",
           "description": "A series made of a series track sample by sample, such as one of its channels (TL-283): a series lane."
+        },
+        {
+          "const": "Script",
+          "description": "What an analysis script makes of a series track (SCR-4): a lane per track it makes."
         },
         {
           "type": "string",
@@ -8453,6 +8516,19 @@
           ],
           "additionalProperties": false,
           "description": "An operator on a series track."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Script": {
+              "$ref": "#/$defs/ScriptedSettings"
+            }
+          },
+          "required": [
+            "Script"
+          ],
+          "additionalProperties": false,
+          "description": "An analysis script on a series track."
         },
         {
           "type": "string",
@@ -9806,6 +9882,48 @@
       ],
       "description": "What a rule decides for a call; Refuse wins over Ask, Ask over Allow.",
       "title": "Decision"
+    },
+    "DecodeRate": {
+      "type": "object",
+      "properties": {
+        "decoded": {
+          "type": "string",
+          "description": "The bytes of its input it decoded in that second. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+          "x-quantity": "fixed",
+          "x-unit": "B",
+          "x-storage": "u64"
+        },
+        "arrived": {
+          "type": "string",
+          "description": "The bytes that arrived at its input in that second; 0 when nothing records. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+          "x-quantity": "fixed",
+          "x-unit": "B",
+          "x-storage": "u64"
+        },
+        "behind": {
+          "type": "string",
+          "description": "How much later than the newest input the last item it decoded is, in session time. A quantity of Second, written as text with its unit: `5 ns`, in whole ns (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ns. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+          "x-quantity": "fixed",
+          "x-unit": "ns",
+          "x-storage": "u64"
+        },
+        "in_decoder": {
+          "type": "string",
+          "description": "The share of the decoding time spent in the decoder itself, the script of one written as a script; the rest reads and writes the recording. A quantity of Ratio, written as text with its unit: `5 ‰`, in whole ‰ (stored as u16). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ‰.",
+          "x-quantity": "fixed",
+          "x-unit": "‰",
+          "x-storage": "u16"
+        }
+      },
+      "required": [
+        "decoded",
+        "arrived",
+        "behind",
+        "in_decoder"
+      ],
+      "additionalProperties": false,
+      "description": "How fast an attached decoder decodes, over the last second.",
+      "title": "DecodeRate"
     },
     "DecoderDetail": {
       "type": "object",
@@ -14148,9 +14266,9 @@
         },
         "steps": {
           "type": "string",
-          "description": "The steps it computed. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "description": "The steps it computed. A quantity of Step, written as text with its unit: `5 step`, in whole step (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as step.",
           "x-quantity": "fixed",
-          "x-unit": "item",
+          "x-unit": "step",
           "x-storage": "u64"
         },
         "lines": {
@@ -14404,6 +14522,101 @@
       ],
       "description": "What a script is for.",
       "title": "ScriptUse"
+    },
+    "ScriptedInfo": {
+      "type": "object",
+      "properties": {
+        "input": {
+          "$ref": "#/$defs/TrackRef",
+          "description": "The track it reads."
+        },
+        "lane": {
+          "$ref": "#/$defs/ResultLane",
+          "description": "Which of the script lanes of `input`'s track it is a part of (TL-249)."
+        },
+        "settings": {
+          "$ref": "#/$defs/ScriptedSettings",
+          "description": "Which script, with which settings."
+        },
+        "revision": {
+          "$ref": "#/$defs/ScriptRevision",
+          "description": "The revision of the text it was made with: an older one than the script's now makes it stale."
+        },
+        "job": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/JobId"
+            }
+          ],
+          "description": "The job that fills it: `session.jobs.one` tells how far it got, or the script's error with its line. `None` for a result found again in an opened project."
+        },
+        "written": {
+          "type": "string",
+          "description": "Values and items written so far, over all its tracks. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u64"
+        },
+        "span": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/TimeRange"
+            }
+          ],
+          "description": "The span of session time it reads alone, a span analysis's (TL-255); `None` for one over every run whole."
+        },
+        "output": {
+          "$ref": "#/$defs/TrackRef",
+          "description": "Its first track, which names the result: `keep` and `recompute` take it."
+        },
+        "more": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TrackRef"
+          },
+          "maxItems": 32,
+          "description": "The other tracks it made, in the order the script made them; all are of `output`'s run."
+        }
+      },
+      "required": [
+        "input",
+        "lane",
+        "settings",
+        "revision",
+        "written",
+        "output",
+        "more"
+      ],
+      "additionalProperties": false,
+      "description": "A part of the lane of an analysis script: its input, its settings, its job and the tracks it made.",
+      "title": "ScriptedInfo"
+    },
+    "ScriptedSettings": {
+      "type": "object",
+      "properties": {
+        "script": {
+          "$ref": "#/$defs/ScriptId",
+          "description": "The script, one used as an analysis."
+        },
+        "settings": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "An object of JSON, a value per setting: `{\"rail\": \"3.3 V\"}`; empty: those the script names itself. At most 512 bytes of UTF-8."
+        }
+      },
+      "required": [
+        "script",
+        "settings"
+      ],
+      "additionalProperties": false,
+      "description": "How an analysis script is run: which one, and the values its `settings` take in place of those it names.",
+      "title": "ScriptedSettings"
     },
     "ScriptsError": {
       "oneOf": [

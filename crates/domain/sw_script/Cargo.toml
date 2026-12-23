@@ -20,6 +20,8 @@ futures-lite = { workspace = true }
 # the describer of a script's items registers itself (SCR-1)
 inventory = { workspace = true }
 serde_json = { workspace = true }
+# a known text is kept as its hash (SCR-1)
+sha2 = { workspace = true }
 sw_actors = { workspace = true }
 sw_api = { workspace = true, features = ["local"] }
 sw_api_types = { workspace = true, features = ["std"] }

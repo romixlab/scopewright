@@ -25,6 +25,7 @@ pub mod operator;
 pub mod rate;
 pub mod recipes;
 pub mod recompute;
+pub mod scripted;
 pub mod series;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod spectrogram;

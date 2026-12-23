@@ -5282,6 +5282,7 @@ dependencies = [
  "sw_portwright_ui",
  "sw_regmap_ui",
  "sw_script_rhai",
+ "sw_script_ui",
  "sw_serve",
  "sw_session_ui",
  "sw_settings",
@@ -6575,6 +6576,8 @@ dependencies = [
  "sw_describe",
  "sw_items",
  "sw_producers",
+ "sw_script",
+ "sw_script_api",
  "sw_session",
  "sw_session_api",
  "sw_settings",
@@ -6910,6 +6913,7 @@ dependencies = [
  "futures-lite",
  "inventory",
  "serde_json",
+ "sha2",
  "sw_actors",
  "sw_api",
  "sw_api_types",
@@ -7023,6 +7027,7 @@ name = "sw_session_api"
 version = "0.35.0"
 dependencies = [
  "sw_api_types",
+ "sw_script_api",
  "wire_weaver",
  "ww_api",
  "ww_si",

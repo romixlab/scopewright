@@ -26,6 +26,7 @@ mod layout;
 pub mod recipes;
 mod record;
 mod run;
+pub mod scripts;
 mod stored;
 mod tape;
 mod tape_error;

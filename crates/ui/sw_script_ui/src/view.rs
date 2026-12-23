@@ -140,6 +140,8 @@ impl ScriptView {
                 }
                 self.lines.push_back(line);
             }
+            // what a newer app tells and this build cannot show
+            ScriptRunEventOwned::Unknown(_) => {}
         }
     }
 

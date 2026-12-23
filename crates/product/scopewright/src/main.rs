@@ -7,6 +7,7 @@
 mod cli;
 mod config;
 mod install;
+mod script_cli;
 
 use cli::Command;
 use core::error::Error;

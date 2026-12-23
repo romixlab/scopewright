@@ -1,6 +1,9 @@
 //! `session.sources`: the sources the caller's session reads, and the decoders attached to them.
 
-use crate::{Attached, AttachmentId, DECODER_ID_MAX, DECODER_INPUTS_MAX, DecoderParams, SOURCES_MAX, SessionError, SourceInfo, TakeLayout};
+use crate::{
+    Attached, AttachmentId, DECODER_ID_MAX, DECODER_INPUTS_MAX, DecodeRate, DecoderParams, SOURCES_MAX, SessionError, SourceInfo,
+    TakeLayout,
+};
 use sw_api_types::SourceRef;
 use ww_api::prelude::*;
 
@@ -31,6 +34,10 @@ pub trait SourcesApi {
     /// Detaches a decoder and drops the tracks it made.
     #[effect(edit)]
     fn detach_decoder(attachment: AttachmentId) -> Result<(), SessionError>;
+
+    /// How fast attached decoder `attachment` decodes, over the last second (DEC-6).
+    #[effect(read)]
+    fn decoder_rate(attachment: AttachmentId) -> Result<DecodeRate, SessionError>;
 }
 
 #[cfg(feature = "local")]
