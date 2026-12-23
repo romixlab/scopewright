@@ -2,9 +2,10 @@
 
 Portwright's own mock (`portwright_mock`) in the test's process, mounted as a device.
 
-Layer `tests`. `MockPortwright::start` runs the mock and a connection to it on threads of their own, so a test needs
-no tokio runtime. `MockPortwright::api` is what `FakeHub::plug` and `Commands::mount` take: the real API of
-`portwright_api` over a real link, with its effects, its typed refusals and its observed properties.
+Layer `tests`, over `sw_demo_dongle::Mount`. `MockPortwright::start` runs the mock and a connection to it on a thread
+of their own, so a test needs no tokio runtime. `MockPortwright::api` is what `FakeHub::plug` and `Commands::mount`
+take: the real API of `portwright_api` over a real link, with its effects, its typed refusals and its observed
+properties.
 
 `with` changes the mock's state, `start_scene` puts one of the mock's scenes on the plug. The mock's clock moves by
 1 ms with each request and each `with`, and by `advance`: a test sees the same values on any machine. A change by a

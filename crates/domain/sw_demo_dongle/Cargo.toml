@@ -1,0 +1,33 @@
+[package]
+name = "sw_demo_dongle"
+description = "The pretend dongle of the demo: Portwright's own mock in this process, mounted as a device, and the script that makes it live; empty on the web"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+# The mock runs on a thread of its own, which a browser page has not
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+sw_devices = { workspace = true }
+sw_tree = { workspace = true }
+futures-lite = { workspace = true }
+# the settings the script reads and writes, as the dongle takes them
+portwright_api = { workspace = true, features = ["std"] }
+portwright_mock = { workspace = true }
+tokio = { workspace = true, features = ["rt", "sync", "time"] }
+wire_weaver = { workspace = true, features = ["std"] }
+wire_weaver_client = { workspace = true, features = ["in_process"] }
+ww_api = { workspace = true, features = ["std"] }
+# what the dongle says of updates: it takes none
+ww_dfu = { workspace = true, features = ["std"] }
+# an edge of a pin and a frame of the log, which the mock does not send
+ww_gpio = { workspace = true, features = ["std"] }
+ww_log = { workspace = true, features = ["std"] }
+ww_self = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std", "electrical", "time"] }
+
+[lints]
+workspace = true

@@ -10,17 +10,15 @@ license.workspace = true
 publish = false
 
 [dependencies]
-sw_tree = { workspace = true }
+sw_demo_dongle = { workspace = true }
 futures-lite = { workspace = true }
 portwright_mock = { workspace = true }
-tokio = { workspace = true, features = ["rt", "sync", "time"] }
+tokio = { workspace = true, features = ["rt", "time"] }
 wire_weaver = { workspace = true, features = ["std"] }
-wire_weaver_client = { workspace = true, features = ["in_process"] }
-ww_api = { workspace = true, features = ["std"] }
-ww_self = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std", "time"] }
 
 [dev-dependencies]
+sw_tree = { workspace = true }
 portwright_api = { workspace = true, features = ["std"] }
 
 [lints]

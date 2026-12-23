@@ -64,8 +64,6 @@ licence = "MIT OR Apache-2.0"
 [forbid]
 sw_worker = ["egui", "eframe", "wgpu", "winit", "portwright_mock"]
 sw_serve = ["egui", "eframe", "wgpu", "winit", "portwright_mock"]
-# Portwright's mock is test support: no release build carries it
-scopewright = ["portwright_mock"]
 
 [crates]
 
@@ -109,6 +107,7 @@ sw_commands = { layer = "domain", wasm = true, desc = "Implements the command AP
 sw_reader = { layer = "domain", wasm = true, desc = "Reads a capture's tracks: items in time order, their values as fields and text, a series as a signal", deps = ["sw_capture", "sw_describe", "sw_items"] }
 sw_jobs = { layer = "domain", wasm = true, desc = "A session's jobs: long commands run in the background, their progress and limits, and the analyses of tracks run as jobs", deps = ["sw_api_types", "sw_capture", "sw_describe", "sw_items", "sw_session", "sw_session_api", "sw_settings", "sw_sound", "sw_producers"] }
 sw_producers = { layer = "domain", wasm = true, desc = "The eventfull producers run over a track of the store: the bursts of a series, and the rate, filter and heat map of an events track, each writing its result as a run of its own", deps = ["sw_capture", "sw_items"] }
+sw_demo_dongle = { layer = "domain", wasm = true, desc = "The pretend dongle of the demo: Portwright's own mock in this process, mounted as a device, and the script that makes it live; empty on the web", deps = ["sw_devices", "sw_tree"] }
 sw_demo = { layer = "domain", wasm = true, desc = "The start page's demo loop: scenes whose signals draw the word SCOPEWRIGHT, written into a store of its own", deps = ["sw_capture", "sw_sound", "sw_can", "sw_producers"] }
 sw_link = { layer = "domain", wasm = true, desc = "Connections between Scopewright processes over wire_weaver byte streams: decoder workers here or on another machine, later a session served elsewhere", deps = ["sw_decode_api"] }
 
@@ -161,7 +160,7 @@ sw_mcp = { layer = "faces", desc = "The MCP face: list, describe, execute and ba
 sw_serve = { layer = "faces", desc = "The hosts of the MCP face: the socket on this PC a running app takes agents on, the bridge from stdio to it, later a session without a window", deps = ["sw_commands", "sw_mcp", "sw_link"] }
 
 # --- product
-scopewright = { layer = "product", tiers = ["ui", "egui"], deps = ["sw_actors", "sw_actors_ui", "sw_api", "sw_capture", "sw_commands", "sw_inspector_ui", "sw_panels", "sw_paths", "sw_serve", "sw_session_ui", "sw_adc", "sw_can_ui", "sw_decode", "sw_decode_bq769x2", "sw_decode_dbc", "sw_decode_ui", "sw_decode_usb_pd", "sw_devices", "sw_devices_ui", "sw_gpio_ui", "sw_i2c_ui", "sw_import_ui", "sw_log_ui", "sw_mcp", "sw_net_ui", "sw_portwright_ui", "sw_regmap_ui", "sw_settings", "sw_sound_testkit", "sw_timeline_ui", "sw_tree_ui", "sw_uart_ui", "sw_audio_in_ui", "sw_launch"] }
+scopewright = { layer = "product", tiers = ["ui", "egui"], deps = ["sw_actors", "sw_actors_ui", "sw_api", "sw_capture", "sw_commands", "sw_inspector_ui", "sw_panels", "sw_paths", "sw_serve", "sw_session_ui", "sw_adc", "sw_can_ui", "sw_decode", "sw_decode_bq769x2", "sw_decode_dbc", "sw_decode_ui", "sw_decode_usb_pd", "sw_devices", "sw_devices_ui", "sw_gpio_ui", "sw_i2c_ui", "sw_import_ui", "sw_log_ui", "sw_mcp", "sw_net_ui", "sw_portwright_ui", "sw_regmap_ui", "sw_settings", "sw_sound_testkit", "sw_timeline_ui", "sw_tree_ui", "sw_uart_ui", "sw_audio_in_ui", "sw_demo_dongle", "sw_launch"] }
 sw_launch = { layer = "product", desc = "The launcher of an installed Scopewright: starts the current release of the install, falling back to the last good one", deps = [] }
 sw_worker = { layer = "product", desc = "The decoder worker: a process here or on another machine that runs decoders, so a bad packet ends one worker, not the session", deps = ["sw_decode_api", "sw_items", "sw_link", "sw_decode_usb_pd", "sw_decode_bq769x2", "sw_decode_dbc"] }
 
@@ -169,7 +168,7 @@ sw_worker = { layer = "product", desc = "The decoder worker: a process here or o
 sw_fake_device = { layer = "tests", desc = "A fake device in memory that serves the Portwright interface with a fixed clock, for tests without hardware", deps = ["sw_items"] }
 sw_hub_testkit = { layer = "tests", desc = "A real WireWeaver hub in a directory of its own with one device behind it, for the tests of the code that reaches the hub", deps = ["sw_hub_testkit_api"] }
 sw_hub_testkit_api = { layer = "tests", desc = "The API of the test hub's device: wire_weaver generates its server only outside the crate that declares it", deps = [] }
-sw_mock_portwright = { layer = "tests", desc = "Portwright's own mock in the test's process, mounted as a device, with what the mock does not serve fed by the test", deps = ["sw_tree"] }
+sw_mock_portwright = { layer = "tests", desc = "Portwright's own mock in the test's process, mounted as a device, with what the mock does not serve fed by the test", deps = ["sw_tree", "sw_demo_dongle"] }
 sw_sound_testkit = { layer = "tests", desc = "Short sound clips written as WAV files, for the tests of the code that opens and plays sound files", deps = [] }
 sw_ui_testkit = { layer = "tests", tiers = ["ui", "egui"], desc = "The headless UI harness: a window with the app's theme, fixed build info, image snapshots", deps = ["sw_fake_device", "sw_commands"] }
 sw_panel_testkit = { layer = "tests", tiers = ["ui", "egui"], desc = "Portwright's mock in a session and a panel opened on it by its kind, for the tests of the device panels", deps = ["sw_ui_testkit", "sw_mock_portwright", "sw_commands", "sw_actors", "sw_api", "sw_panels"] }
@@ -243,7 +242,7 @@ ww_uart = { git = "https://github.com/vhrdtech/ww_stdlib", role = "domain" }
 ww_can_bus = { git = "https://github.com/vhrdtech/ww_stdlib", role = "domain" }
 # no_std data types; the decoder of its USB PD log reads them
 portwright_api = { git = "https://github.com/vhrdtech/portwright", role = "foundation" }
-portwright_mock = { git = "https://github.com/vhrdtech/portwright", role = "tests" }
+portwright_mock = { git = "https://github.com/vhrdtech/portwright", role = "domain" }
 im_promise = { git = "https://github.com/romixlab/im_promise", role = "ui" }
 alacritty_terminal = { git = "https://github.com/alacritty/alacritty", role = "domain" }
 ww_api = { git = "https://github.com/vhrdtech/wire_weaver", role = "contracts" }
