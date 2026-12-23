@@ -9,6 +9,7 @@ use crate::Commands;
 use crate::window::ConnectionError;
 use sw_actors::Connection;
 use sw_api::Caller;
+use sw_api_types::Effects;
 use wire_weaver::ConnectionId;
 
 /// The first connection number of an asking caller: above the windows' (`window`), below the tabs' (`tabs`).
@@ -58,12 +59,21 @@ impl Commands {
     /// [ConnectionError::TooMany] past [ASKING_MAX], [ConnectionError::Join] when the caller is no person or is on as many
     /// connections as one actor takes.
     pub fn asking(&self) -> Result<Asking, AskingError> {
+        self.asking_except(Effects::NONE)
+    }
+
+    /// As [Self::asking], but a call of which only `unasked` would ask runs at once (DEV-34).
+    ///
+    /// # Errors
+    ///
+    /// Those of [Self::asking].
+    pub fn asking_except(&self, unasked: Effects) -> Result<Asking, AskingError> {
         let of = self.caller;
         let max = u32::try_from(ASKING_MAX).expect("the limit fits u32");
         let taken = self.process.actors.connections();
         let free = (ASKING_FIRST..ASKING_FIRST + max).map(Connection).find(|free| !taken.contains(free));
         let connection = free.ok_or(AskingError::TooMany { what: "views that ask their own questions", max: ASKING_MAX })?;
-        self.process.actors.also_asking_on(of, connection).map_err(AskingError::Join)?;
+        self.process.actors.also_asking_on(of, connection, unasked).map_err(AskingError::Join)?;
         let session = self.process.with_sessions(|sessions| sessions.id_of(of));
         self.process.with_sessions(|sessions| sessions.bind(connection, session, false));
         let commands = self.on(ConnectionId(connection.0));

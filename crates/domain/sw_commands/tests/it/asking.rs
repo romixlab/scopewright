@@ -83,6 +83,24 @@ async fn every_effect_the_person_is_asked_about_holds_on_an_asking_caller() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_caller_that_leaves_out_persist_asks_about_the_rest() {
+    let bench = Bench::new();
+    let panel = bench.commands.asking_except(Effects::PERSIST).expect("the person's");
+    let view = bench.commands.asking().expect("the person's");
+    let on_panel = CallContext::local().with_connection(panel.connection());
+    call(&bench, on_panel, "save").await.expect("the task ends").expect("it runs at once");
+    assert_eq!(bench.device.store().calls().save, 1);
+    let on_view = CallContext::local().with_connection(view.connection());
+    for (cx, name) in [(on_view, "save"), (on_panel, "erase"), (on_panel, "lock"), (on_panel, "reboot")] {
+        let held = call(&bench, cx, name);
+        assert_eq!(pending_now(&bench).await, 1, "{name} asks");
+        held.abort();
+        held.await.ok();
+    }
+    assert_eq!(bench.device.store().calls(), StoreCalls { save: 1, ..StoreCalls::default() }, "no other ran");
+}
+
+#[tokio::test(start_paused = true)]
 async fn the_question_goes_when_its_caller_goes() {
     let bench = Bench::new();
     let asking = bench.commands.asking().expect("the person's");
