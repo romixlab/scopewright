@@ -32,12 +32,12 @@ pub fn item(title: &str, values: &Map) -> Result<ScriptItemOwned, String> {
         match from_script(value)? {
             Value::Flag(ok) if name == VERDICT => item.verdict = if ok { Verdict::Ok } else { Verdict::Bad },
             Value::Bytes(bytes) if name == BYTES => {
-                item.bytes = MaxLen::new(bytes).map_err(|_| format!("an item has at most {BYTES_MAX} bytes"))?;
+                item.bytes = MaxLen::new(bytes).ok().ok_or_else(|| format!("an item has at most {BYTES_MAX} bytes"))?;
             }
             value => fields.push(ScriptFieldOwned { name: cut::<NAME_MAX>(name), value: field(name, value)? }),
         }
     }
-    item.values = MaxLen::new(fields).map_err(|_| format!("an item has at most {VALUES_MAX} values"))?;
+    item.values = MaxLen::new(fields).ok().ok_or_else(|| format!("an item has at most {VALUES_MAX} values"))?;
     Ok(item)
 }
 

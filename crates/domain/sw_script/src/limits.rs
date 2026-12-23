@@ -60,10 +60,17 @@ impl Default for Limits {
 }
 
 impl Limits {
-    /// The limits of one call of an analysis or a decoder, which has no command and no wait to start over at.
+    /// The limits of one analysis, which has no command and no wait to start over at.
     #[must_use]
-    pub fn of_a_call(self) -> Self {
-        const CALL_STEPS_MAX: Steps = Steps::new(2_000_000_000);
-        Self { steps_max: self.steps_max.min(CALL_STEPS_MAX), ..self }
+    pub fn of_an_analysis(self) -> Self {
+        const STEPS_MAX: Steps = Steps::new(2_000_000_000);
+        Self { steps_max: self.steps_max.min(STEPS_MAX), ..self }
+    }
+
+    /// The limits of a decoder for one item: it ends by itself before its host takes it for one that hangs.
+    #[must_use]
+    pub fn of_an_item(self) -> Self {
+        const STEPS_MAX: Steps = Steps::new(100_000_000);
+        Self { steps_max: self.steps_max.min(STEPS_MAX), ..self }
     }
 }

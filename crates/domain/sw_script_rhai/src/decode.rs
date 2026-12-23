@@ -82,7 +82,7 @@ struct Script {
 
 impl Script {
     fn new(text: &str, limits: &Limits) -> Result<Self, Fault> {
-        let limits = limits.of_a_call();
+        let limits = limits.of_an_item();
         let mut engine = engine(&limits);
         let meter = Meter::install(&mut engine, limits.steps_max, Box::new(|_| Go::On));
         register(&mut engine);

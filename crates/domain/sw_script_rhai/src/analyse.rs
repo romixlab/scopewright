@@ -44,7 +44,7 @@ pub fn run(
     limits: &Limits,
     go: Arc<dyn Fn() -> Go + Send + Sync>,
 ) -> Result<Vec<MadeTrack>, Fault> {
-    let limits = limits.of_a_call();
+    let limits = limits.of_an_analysis();
     let mut engine = engine(&limits);
     let meter = Meter::install(&mut engine, limits.steps_max, Box::new(move |_| go()));
     let made = Made::default();
