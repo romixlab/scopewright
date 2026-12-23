@@ -3,7 +3,8 @@
 //! `configure` its line (UART-2). A setting written to a sound card tells that the sources changed: its format says
 //! how many channels it records (TL-296).
 
-use crate::gate::{BindingKey, device_path};
+use crate::gate::{Binding, BindingKey, Leave, device_path};
+use crate::held::{DEVICE_MOVED, SESSION_MOVED};
 use crate::lines::{configure_of, configured};
 use crate::lock::locked;
 use crate::marks;
@@ -17,7 +18,7 @@ use sw_i2c::{Answered, BusCall};
 use sw_session_api::ChangeKind;
 use wire_weaver::CallContext;
 use wire_weaver::by_path::{ByPath, PathAnswer, PathOp, Written, write_error};
-use wire_weaver::call::{BoxFuture, Error, ItemStream};
+use wire_weaver::call::{BoxFuture, Error, ErrorKind, ItemStream};
 use wire_weaver::slot::MountBackend;
 use wire_weaver::ww_api::mount::MountPresenceOwned;
 use ww_self::ApiBundleOwned;
@@ -30,14 +31,17 @@ struct Acting {
     /// The process; a device outliving it forwards its requests without acts.
     process: Weak<Process>,
     role: String,
+    /// The hub's key of the device; `None` for one not from the hub.
+    key: Option<String>,
 }
 
-/// `backend` as the process mounts it under `role`.
-pub(crate) fn around(backend: Arc<dyn MountBackend>, process: &Arc<Process>, role: &str) -> Arc<dyn MountBackend> {
+/// `backend`, the device of `key` when it came from the hub, as the process mounts it under `role`.
+pub(crate) fn around(backend: Arc<dyn MountBackend>, process: &Arc<Process>, role: &str, key: Option<&str>) -> Arc<dyn MountBackend> {
     Arc::new(Acting {
         inner: backend,
         process: Arc::downgrade(process),
         role: role.to_owned(),
+        key: key.map(str::to_owned),
     })
 }
 
@@ -53,7 +57,10 @@ impl ByPath for Acting {
         let session = process.session(cx);
         let api = self.inner.api();
         let text = device_path(&self.role, api.as_deref(), path);
-        let binding = locked(&process.bindings).take(&BindingKey::of(cx, &text));
+        let binding = match self.leave(&process, &session, cx, &op, &text) {
+            Ok(binding) => binding,
+            Err(denied) => return Box::pin(core::future::ready(Err(denied))),
+        };
         let line = configure_of(api.as_deref(), path);
         let writes = matches!(op, PathOp::Write(_));
         let sets_card = writes && sound_of(&process, &self.role).is_some();
@@ -97,6 +104,30 @@ impl MountBackend for Acting {
 
     fn presence_changes(&self) -> ItemStream<MountPresenceOwned> {
         self.inner.presence_changes()
+    }
+}
+
+impl Acting {
+    /// What let the call `op` at `path` run, for its act; `None` for a call that gets none.
+    ///
+    /// # Errors
+    ///
+    /// The call was let run, but not on this device or not in `session`: it makes no request to the device, and one
+    /// that acts on hardware leaves its act here.
+    fn leave(&self, process: &Process, session: &Session, cx: &CallContext, op: &PathOp, path: &str) -> Result<Option<Binding>, Error> {
+        let carried = op.payload().map_or(&[][..], |(_, bytes)| bytes);
+        // `inner` is the device of `key` for good: what is compared here is what the call reaches.
+        let leave = locked(&process.bindings).take(&BindingKey::of(cx, op.access(), path), self.key.as_deref(), carried);
+        let (binding, why) = match leave {
+            Leave::Unasked => return Ok(None),
+            Leave::Given(binding) if binding.left(session.id) => (binding, SESSION_MOVED),
+            Leave::Given(binding) => return Ok(Some(binding).filter(|binding| binding.acting)),
+            Leave::Other(binding) => (binding, DEVICE_MOVED),
+        };
+        if binding.acting {
+            session.record(binding.act(Some(&self.role), path, process.clock.now(), OutcomeOwned::Denied));
+        }
+        Err(Error::new(ErrorKind::Denied, why.to_owned()))
     }
 }
 

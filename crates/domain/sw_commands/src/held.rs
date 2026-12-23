@@ -11,6 +11,12 @@ use sw_api_types::{ActorId, ApprovalId, Authority, OutcomeOwned, SessionTime};
 use wire_weaver::Principal;
 use wire_weaver::authorize::{Denied, Verdict};
 
+/// Why a call ends whose role got another device before it ran.
+pub(crate) const DEVICE_MOVED: &str = "the role has another device now than the one this call was for; call again for this one";
+
+/// Why a call ends whose caller changed session before it ran.
+pub(crate) const SESSION_MOVED: &str = "the caller is on another session now than the one this call was for; call again for this one";
+
 /// A call the actors hold for a person's answer.
 pub(crate) struct Held {
     pub(crate) actor: ActorId,
@@ -33,6 +39,8 @@ impl Woke {
             Self::Settled(Ok(Settled::Refused { .. })) => "refused",
             Self::Settled(Ok(Settled::Expired)) | Self::Expired => "expired",
             Self::Settled(Ok(Settled::Stopped)) => "stopped",
+            Self::Settled(Ok(Settled::DeviceMoved)) => "device moved",
+            Self::Settled(Ok(Settled::SessionMoved)) => "session moved",
             Self::Settled(Err(Canceled)) => "closed",
         }
     }
@@ -85,6 +93,7 @@ pub(crate) async fn wait(process: Arc<Process>, asked: Asked, held: Held) -> Ver
     let (asked, span) = given_up.disarm();
     marks::held_ended(span, woke.name());
     let (outcome, why) = match woke {
+        Woke::Settled(Ok(Settled::Approved { .. })) if !asked.stays(&process) => (OutcomeOwned::Cancelled, String::from(SESSION_MOVED)),
         Woke::Settled(Ok(Settled::Approved { by, .. })) => {
             asked.bind(&process, actor, Some(by), Authority::Approval(approval));
             return Verdict::AllowFor(Principal(by.0));
@@ -96,6 +105,8 @@ pub(crate) async fn wait(process: Arc<Process>, asked: Asked, held: Held) -> Ver
         }
         Woke::Settled(Ok(Settled::Expired)) => (OutcomeOwned::TimedOut, String::from("the approval expired")),
         Woke::Settled(Ok(Settled::Stopped)) => (OutcomeOwned::Cancelled, String::from("the caller was stopped")),
+        Woke::Settled(Ok(Settled::DeviceMoved)) => (OutcomeOwned::Cancelled, String::from(DEVICE_MOVED)),
+        Woke::Settled(Ok(Settled::SessionMoved)) => (OutcomeOwned::Cancelled, String::from(SESSION_MOVED)),
         Woke::Settled(Err(Canceled)) => (OutcomeOwned::Cancelled, String::from("the approval was closed unanswered")),
     };
     asked.ended(&process, actor, outcome);

@@ -23,6 +23,7 @@ tests:
 - The folder is the project file's, else the last one used on this PC; the page shows it and lets it be changed.
 - Claude: `--mcp-config` with the server as JSON text, and `--session-id UUID` or `--resume UUID`. Never
   `--strict-mcp-config`, so the person's own servers stay.
+- A new conversation of Claude or Codex ends with a first prompt (AI-30).
 - Codex: `-c mcp_servers.scopewright.command`, `.args` and `.env_vars`, which names both variables; Codex passes no other. A
   conversation goes on with `codex resume --last`, or its picker.
 - Gemini takes no server on its command line. Connect shows and runs, once, `gemini mcp add -s user` with both variables.

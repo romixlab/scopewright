@@ -8,11 +8,15 @@ use crate::read_only;
 use std::collections::VecDeque;
 use std::sync::Arc;
 use sw_actors::{Call, Connection, Device, Rights, Ruling, clipped, counted};
-use sw_api_types::{ARGS_TEXT_MAX, ActViewOwned, ActorId, Authority, Effects, OutcomeOwned, PATH_MAX, RoleOwned, SessionTime, TimeRange};
+use sw_api_types::{
+    APPROVAL_ARGS_MAX, ARGS_TEXT_MAX, ActViewOwned, ActorId, Authority, Effects, OutcomeOwned, PATH_MAX, RoleOwned, SessionId, SessionTime,
+    TimeRange,
+};
 use wire_weaver::CallContext;
 use wire_weaver::authorize::{Access, Authorize, Denied, Mounted, Pending, Resource, Verdict};
 use ww_api::prelude::MaxLen;
 use ww_self::{ApiBundleOwned, ApiItemKindOwned, ApiItemOwned};
+use ww_si::Bytes;
 
 /// Most rulings kept for device calls on their way to the device; one more drops the oldest, whose act is then
 /// written without them.
@@ -52,9 +56,15 @@ impl Authorize for Gate {
         }
         let call = Call {
             connection: Connection(cx.connection.0),
-            device: asked.role.as_deref().map_or(Device::App, Device::Role),
+            device: asked
+                .role
+                .as_deref()
+                .map_or(Device::App, |name| Device::Role { name, key: asked.device.as_deref() }),
             path: &asked.path,
-            args: &asked.args,
+            args: &asked.args.text,
+            args_hidden: asked.args.hidden,
+            session: asked.session,
+            project: &asked.project,
             effects: asked.declared,
             rights: asked.rights,
         };
@@ -83,8 +93,13 @@ impl Authorize for Gate {
 pub(crate) struct Asked {
     /// The role of the device it reaches, `None` for an app command.
     role: Option<String>,
+    /// The hub's key of that device; `None` for one not from the hub.
+    device: Option<String>,
     path: String,
-    args: String,
+    args: Args,
+    /// The session the caller was on when it asked, and the name of its project.
+    session: SessionId,
+    project: String,
     /// What the call declares; the actors count it by who calls.
     declared: Effects,
     /// What the call counts as for an agent.
@@ -93,6 +108,10 @@ pub(crate) struct Asked {
     /// A device call that acts on hardware: it gets an act.
     acting: bool,
     key: BindingKey,
+    /// The bytes a device call carries, which its device must get.
+    payload: Vec<u8>,
+    /// A device call that leaves what let it run, for the device to compare.
+    bound: bool,
     pub(crate) start: SessionTime,
 }
 
@@ -103,7 +122,8 @@ impl Asked {
             Access::Call | Access::Write | Access::Stream => resource.effects(),
         };
         let effects = counted(declared);
-        let role = resource.mount.and_then(device_index).and_then(|at| process.devices.role(at));
+        let (role, device) = resource.mount.and_then(device_index).and_then(|at| seat(process, at)).unzip();
+        let session = process.session(cx);
         let path = match (resource.mount, &role) {
             (Some(mount), Some(role)) => {
                 let below = resource.path.and_then(|path| path.get(mount.api_path.len()..)).unwrap_or_default();
@@ -114,10 +134,15 @@ impl Asked {
         // An item of a sink is part of the sink's open, which has the act.
         let acting = role.is_some() && effects.bits() & ACTING.bits() != 0 && !sink_item(resource);
         Asked {
-            args: args_text(resource),
+            args: Args::of(resource),
+            session: session.id,
+            project: session.info().name.as_str().to_owned(),
+            device: device.flatten(),
             rights: rights(resource),
             acting,
-            key: BindingKey::of(cx, &path),
+            key: BindingKey::of(cx, resource.access, &path),
+            payload: payload(resource, role.is_some()),
+            bound: role.is_some() && declared != Effects::READ && !sink_item(resource),
             role,
             path,
             declared,
@@ -130,6 +155,11 @@ impl Asked {
         &self.path
     }
 
+    /// Whether the caller is still on the session it asked for.
+    pub(crate) fn stays(&self, process: &Process) -> bool {
+        process.session_of(Connection(self.key.connection)).id == self.session
+    }
+
     /// Whether the call would change the caller's session while it follows a project another process writes.
     fn changes_read_only(&self, process: &Process, cx: &CallContext) -> bool {
         let read = self.effects == Effects::READ;
@@ -138,7 +168,7 @@ impl Asked {
 
     /// Leaves what let the call run for the device's act.
     pub(crate) fn bind(self, process: &Process, actor: ActorId, approver: Option<ActorId>, via: Authority) {
-        if !self.acting {
+        if !self.bound {
             return;
         }
         let binding = Binding {
@@ -146,8 +176,12 @@ impl Asked {
             approver,
             via,
             start: self.start,
-            args: self.args,
+            args: clipped(&self.args.text, ARGS_TEXT_MAX),
             effects: self.effects,
+            acting: self.acting,
+            device: self.device,
+            payload: self.payload,
+            session: self.session,
         };
         crate::lock::locked(&process.bindings).put(self.key, binding);
     }
@@ -162,10 +196,14 @@ impl Asked {
             approver: None,
             via: Authority::Policy,
             start: self.start,
-            args: self.args,
+            args: clipped(&self.args.text, ARGS_TEXT_MAX),
             effects: self.effects,
+            acting: true,
+            device: self.device,
+            payload: self.payload,
+            session: self.session,
         };
-        let session = process.session_of(sw_actors::Connection(self.key.connection));
+        let session = process.session_of(Connection(self.key.connection));
         session.record(binding.act(self.role.as_deref(), &self.path, process.clock.now(), outcome));
     }
 }
@@ -179,9 +217,27 @@ pub(crate) struct Binding {
     pub(crate) start: SessionTime,
     pub(crate) args: String,
     pub(crate) effects: Effects,
+    /// The call acts on hardware: it gets an act.
+    pub(crate) acting: bool,
+    /// The hub's key of the device it was let run on.
+    device: Option<String>,
+    /// The bytes it was let carry.
+    payload: Vec<u8>,
+    /// The session it was asked for.
+    session: SessionId,
 }
 
 impl Binding {
+    /// Whether it let run the call that carries `payload` to the device of `device`.
+    fn lets(&self, device: Option<&str>, payload: &[u8]) -> bool {
+        self.device.as_deref() == device && self.payload == payload
+    }
+
+    /// Whether a person approved the call for another session than `session`, where its caller is now.
+    pub(crate) fn left(&self, session: SessionId) -> bool {
+        matches!(self.via, Authority::Approval(_)) && self.session != session
+    }
+
     /// The act of the call at `path` on the device under `role`, ended at `end` with `outcome`.
     pub(crate) fn act(&self, role: Option<&str>, path: &str, end: SessionTime, outcome: OutcomeOwned) -> ActViewOwned {
         let span = TimeRange::new(self.start, end.max(self.start)).expect("the end is at or after the start");
@@ -199,18 +255,24 @@ impl Binding {
     }
 }
 
-/// Which call a binding is for: the connection, the caller's trace and the path.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// Which call a binding is for: the connection, the caller's trace, what it does and the path.
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct BindingKey {
     connection: u32,
     trace: Option<[u8; 16]>,
+    access: Access,
     path: String,
 }
 
 impl BindingKey {
-    pub(crate) fn of(cx: &CallContext, path: &str) -> Self {
+    pub(crate) fn of(cx: &CallContext, access: Access, path: &str) -> Self {
         let trace = cx.trace.map(|trace| trace.trace_id.0);
-        Self { connection: cx.connection.0, trace, path: path.to_owned() }
+        Self {
+            connection: cx.connection.0,
+            trace,
+            access,
+            path: path.to_owned(),
+        }
     }
 }
 
@@ -228,11 +290,31 @@ impl Bindings {
         self.queue.push_back((key, binding));
     }
 
-    /// The oldest binding for `key`, taken out.
-    pub(crate) fn take(&mut self, key: &BindingKey) -> Option<Binding> {
-        let at = self.queue.iter().position(|(k, _)| k == key)?;
-        self.queue.remove(at).map(|(_, binding)| binding)
+    /// What let the call of `key` run, which carries `payload` to the device of `device`; taken out.
+    pub(crate) fn take(&mut self, key: &BindingKey, device: Option<&str>, payload: &[u8]) -> Leave {
+        let lets = |(k, binding): &(BindingKey, Binding)| k == key && binding.lets(device, payload);
+        if let Some((_, binding)) = self.queue.iter().position(lets).and_then(|at| self.queue.remove(at)) {
+            return Leave::Given(binding);
+        }
+        let other = self.queue.iter().position(|(k, _)| k == key).and_then(|at| self.queue.remove(at));
+        other.map_or(Leave::Unasked, |(_, binding)| Leave::Other(binding))
     }
+}
+
+/// What the gate left for a call that reached its device.
+pub(crate) enum Leave {
+    /// The call may run on this device.
+    Given(Binding),
+    /// The gate let it run on another device, so not on this one.
+    Other(Binding),
+    /// The gate leaves nothing for such a call: a read, an item of an open sink.
+    Unasked,
+}
+
+/// The bytes `resource` carries to its device (`device`), none for a call of the app or one that carries none.
+fn payload(resource: &Resource<'_>, device: bool) -> Vec<u8> {
+    let carried = resource.payload.as_ref().filter(|_| device);
+    carried.and_then(|payload| payload.bytes().ok()).map(|bytes| bytes.into_owned()).unwrap_or_default()
 }
 
 /// The index of the device a request into a mount slot goes to: the root's only slots are `devices[]`, so the
@@ -286,13 +368,49 @@ fn sink_item(resource: &Resource<'_>) -> bool {
     resource.access == Access::Write && resource.item_model().is_some_and(|(_, item)| sink(item))
 }
 
-/// The call's arguments as JSON text for the approval, or why they cannot be shown.
-fn args_text(resource: &Resource<'_>) -> String {
-    match resource.payload_text(ARGS_TEXT_MAX) {
-        Ok(Some(text)) => text.text,
-        Ok(None) => String::new(),
-        Err(e) => format!("(arguments not readable: {e})"),
+/// The role of the device at `at`, and the hub's key of the device it has or, while it is unplugged, had last.
+fn seat(process: &Process, at: u32) -> Option<(String, Option<String>)> {
+    let (role, mounted) = process.devices.seat_of(at)?;
+    let key = mounted.unwrap_or_else(|| process.actors.device_of(&role));
+    Some((role, key))
+}
+
+/// A call's arguments as JSON text for the approval.
+struct Args {
+    /// The text, or why there is none.
+    text: String,
+    /// How much of them `text` does not show; not 0 for arguments that cannot be read.
+    hidden: Bytes<u32>,
+}
+
+impl Args {
+    fn of(resource: &Resource<'_>) -> Self {
+        match resource.payload_text(APPROVAL_ARGS_MAX) {
+            Ok(Some(shown)) if shown.cut => {
+                // Only the whole text tells its length.
+                let whole = resource.payload_text(usize::MAX).ok().flatten();
+                let hidden = whole.as_ref().and_then(|whole| whole.text.as_bytes().get(shown.text.len()..));
+                Self {
+                    hidden: hidden.map_or(Bytes::new(u32::MAX), size),
+                    text: shown.text,
+                }
+            }
+            Ok(Some(shown)) => Self { text: shown.text, hidden: Bytes::new(0) },
+            Ok(None) => Self { text: String::new(), hidden: Bytes::new(0) },
+            Err(e) => {
+                let carried = resource.payload.as_ref().and_then(|payload| payload.bytes().ok());
+                Self {
+                    text: format!("(arguments not readable: {e})"),
+                    hidden: carried.map_or(Bytes::new(1), |bytes| size(&bytes).max(Bytes::new(1))),
+                }
+            }
+        }
     }
+}
+
+/// How long `bytes` are, or the most that fits.
+fn size(bytes: &[u8]) -> Bytes<u32> {
+    Bytes::new(u32::try_from(bytes.len()).unwrap_or(u32::MAX))
 }
 
 /// How the call touches the actors' rights: the `actors` commands that give or take them pass hard rules, not the

@@ -99,7 +99,10 @@ impl Commands {
         let runs = |other: &Seat| (other.tile, other.session) == (seat.tile, seat.session);
         let taken = match settled {
             None => Err(SeatError::Closed),
-            Some(()) if self.agents().seats().iter().any(runs) => Ok(()),
+            Some(()) if self.agents().seats().iter().any(runs) => {
+                self.agents().joined(seat.tile);
+                Ok(())
+            }
             Some(()) => Err(SeatError::Ended),
         };
         if taken.is_err() {

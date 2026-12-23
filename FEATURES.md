@@ -101,6 +101,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [AI-27 Agent bound to its tile](features/ai/AI-27-agent-seat.md): A random token in the program's environment binds its connection to its tile, with the tile's project and name.
 - 🚧 [AI-28 Links and places for agents](features/ai/AI-28-links-and-places.md): An agent links to a target as `sw:12`, opens views beside its tile and brings an open one to the front.
 - 🚧 [AI-29 Ask and approve in the tile](features/ai/AI-29-ask-and-approve-in-tile.md): The approvals an agent waits for show on its tile, and the timeline hands spans and lanes to its prompt.
+- 🚧 [AI-30 Agent says it is connected](features/ai/AI-30-agent-connected.md): The tile shows whether its agent is connected and to which project; a new conversation greets with the project's name.
 
 ## Devices (`DEV`)
 
@@ -242,7 +243,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [TL-318 Lane fold settings](features/tl/TL-318-lane-fold-settings.md): Two settings say whether timeline lanes fold to one line and how high a folded lane is.
 - ✅ [TL-320 Lane heads say what the lane holds](features/tl/TL-320-lane-facts.md): Each lane's head says in a few words what the lane holds or how it was made, and explains it on hover.
 - ✅ [TL-330 A stale result is computed again](features/tl/TL-330-a-stale-result-is-computed-again.md): The card and the menu of a stale result's lane compute it again, with the settings it has and its stale inputs first.
-- ✅ [TL-356 Play and jump by recordings](features/tl/TL-356-play-and-jump-by-recordings.md): Play stops at the end of a recording, a second play goes on to the project's end, and two buttons jump to the previous or next start or end of a recording.
+- ✅ [TL-356 Play and jump by recordings](features/tl/TL-356-play-and-jump-by-recordings.md): Play stops at a recording's end, a second play goes on, and two buttons jump between the starts and ends of recordings.
 
 ## Decoding (`DEC`)
 

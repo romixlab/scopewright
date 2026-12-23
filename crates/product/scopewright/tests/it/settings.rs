@@ -70,6 +70,7 @@ fn config_show_names_the_origin_of_each_value() {
         "mcp.list_page_max = 10  # environment SCOPEWRIGHT_MCP_LIST_PAGE_MAX".to_owned(),
         format!("mcp.batch_max = 16  # project file {}:2", project.display()),
         "mcp.reply_max = 65536  # default".to_owned(),
+        "mcp.greet = true  # default".to_owned(),
         "agents.read_anywhere = true  # default".to_owned(),
         "agents.write_anywhere = false  # default".to_owned(),
         concat!(

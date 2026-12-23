@@ -425,6 +425,7 @@ fn begin(commands: &Commands, order: Order, project: Option<PathBuf>, ctx: &egui
         window: host.window,
         token: &token,
         conversation: &conversation,
+        greets: host.greets,
     });
     let seat = Seat {
         tile: order.tile,

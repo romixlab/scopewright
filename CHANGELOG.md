@@ -27,6 +27,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Agent tile: the title says working, waiting, done or failed; Resume and Start again after the end (AI-25).
 - Closing a tile, a project or the app asks once before agents that work or wait end (AI-25).
 - A tile's agent keeps to its own project, and its connections end when the program or project does (AI-27).
+- Agent tile: a line says whether the agent is connected, to which project, or why not (AI-30).
+- A new conversation of Claude or Codex greets with the open project's name; `mcp.greet` turns it off (AI-30).
 - `layouts.open_widget` takes a place, and an agent of a tile opens views beside its own (AI-28).
 - `view.link` gives an agent a short text that leads to a target, and `view.linked` tells where (AI-28).
 - A link in an agent's terminal is a chip with a card; a click shows the target (AI-28).
@@ -38,7 +40,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A second play button, Shift+Space, plays to the end of a recording and pauses there (TL-356).
 - Two jump buttons, Shift+[ and Shift+], go to the previous or next start or end of a recording (TL-356).
 - `view.play_stretch` and `view.jump_stretch` play and jump the same way, for agents too (TL-356, AI-1).
-- Play, Space, pauses at the end of a recording; a second play button, Shift+Space, plays on to the project's end (TL-356).
+- Play, Space, pauses at a recording's end; a second play button, Shift+Space, plays on to the project's end (TL-356).
 - Spectrum: Export… writes the frequencies and every channel's level as CSV or Excel, Copy to the clipboard (FILE-15).
 - The export window shows the first rows and what a format cannot hold exactly, before writing (FILE-15).
 - `exports.*` settings: separator, decimal sign, units, times and digits of exports; a project can keep its own (FILE-15).
@@ -58,9 +60,13 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The UART terminal shows its cursor and draws with the terminal the agents use (UART-1).
 - Rewind is the jump back: repeat it, or click with Shift, to reach the session's start (TL-356, TL-286).
 - In a window under 1200 px the transport shows the playhead's time alone; its tooltip tells the length (TL-356).
+- What a person allows a role is for its one device; another device in the role asks again (AI-3).
+- An approval names its project; the call runs there or not at all (AI-3).
+- An approval shows the whole call, long ones under a fold; one too big can only be refused (AI-3).
 
 ### Fixed
 
+- A later recording on a track no longer marks the results of earlier ones stale (TL-330).
 - Agents that speak MCP 2026-07-28, such as Claude Code 2.1.357, can call again: they send no `initialize` (AI-27).
 - The UART terminal keeps receiving in a hidden tab, reopens a stopped stream, and sends Break after earlier keys (UART-1).
 - An agent or client that leaves goes out of the list of who is present (AI-5).
@@ -84,6 +90,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Play goes on past the end of a sound lane to the project's end, backwards past its start too (FILE-7).
 - Play starts again wherever it stopped; at the project's end it begins at the start (FILE-7).
 - The view no longer jumps when a sound starts to play; it moves to the playhead smoothly (FILE-7).
+- A name handed to an agent leaves out every character that does not show (AI-29).
+- Closing an agent's tile also ends the background jobs of its shell (AI-25).
 
 ## [0.35.0] - 2026-12-23
 
