@@ -7,6 +7,7 @@
 #[cfg(not(target_arch = "wasm32"))]
 mod agents;
 mod closed;
+mod lassoed;
 mod opened;
 mod photographed;
 mod placing;
@@ -67,6 +68,7 @@ pub fn options(build: BuildInfo) -> ShellOptions {
             "A protocol analyzer and device bench for WireWeaver devices: buses, signals, power and packets on one \
              timeline.",
         )
+        .over_windows(crate::lasso::over_tiles)
         .actions(pages::actions())
         .actions(crate::edit::actions())
         .actions(sw_session_ui::actions())
@@ -101,6 +103,8 @@ pub struct App {
     arrangements: Arrangements,
     /// Transient: the pictures agents ask for (AI-33).
     pictures: Pictures,
+    /// Transient: the lasso no agent got yet (AI-34).
+    lassoed: Option<lassoed::Lassoed>,
     /// Transient: the projects opened anew and the layouts they kept, until they are laid out.
     opened: Vec<(SessionId, serde_json::Value)>,
     /// The shell's options, for a project window's shell.
@@ -228,6 +232,7 @@ impl App {
         commands.use_arranger(arranger);
         let (pictures, photographer) = Pictures::new(&cc.egui_ctx);
         commands.use_photographer(photographer);
+        crate::lasso::use_commands(&cc.egui_ctx, commands.clone());
         let tabs = ProjectTabs::new(commands.caller().promises(calls.clone()));
         let dialogs = Dialogs {
             picker,
@@ -249,6 +254,7 @@ impl App {
             windows: Vec::new(),
             arrangements,
             pictures,
+            lassoed: None,
             opened: Vec::new(),
             options,
             render_state: cc.wgpu_render_state.clone(),
@@ -531,6 +537,8 @@ impl eframe::App for App {
         }
         let _frame = logweaver_marks::span!("app.frame", page: str = self.main.page().key());
         let ctx = ui.ctx().clone();
+        // first: its picture is one of those taken next
+        self.follow_lasso(&ctx);
         self.take_pictures(&ctx);
         self.main.tabs.set_elsewhere(self.windowed());
         // before the desk in front changes: the project's desk is its own from its first frame on

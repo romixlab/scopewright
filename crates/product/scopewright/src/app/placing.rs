@@ -26,6 +26,13 @@ impl App {
         own.map_or(&mut self.main, ProjectWindow::window_mut)
     }
 
+    /// Every window, the main one first.
+    pub(super) fn all_windows(&mut self) -> Vec<&mut Window> {
+        core::iter::once(&mut self.main)
+            .chain(self.windows.iter_mut().map(ProjectWindow::window_mut))
+            .collect()
+    }
+
     /// Brings each widget asked for since the last frame to the front of its tile, page and project. No window is raised
     /// over another.
     pub(super) fn reveal_asked(&mut self) {
@@ -59,7 +66,7 @@ impl App {
 
 /// Brings the tile of `window` that `is_asked` for to the front, one on the desk of `session` before one on another;
 /// whether there is one.
-fn bring(window: &mut Window, session: SessionId, is_asked: &dyn Fn(&dyn Widget) -> bool) -> bool {
+pub(super) fn bring(window: &mut Window, session: SessionId, is_asked: &dyn Fn(&dyn Widget) -> bool) -> bool {
     let front = window.shell.owner().to_owned();
     // the pages asked for, and the search of `reveal_widget`, start at the desk in front
     window.shell.show_owner(&session.to_string());

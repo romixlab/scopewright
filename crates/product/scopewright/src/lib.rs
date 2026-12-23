@@ -11,6 +11,7 @@ mod arrange;
 mod decoders;
 mod edit;
 mod inputs;
+mod lasso;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod logging;
 mod names;
