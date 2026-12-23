@@ -98,10 +98,9 @@ struct Said {
     facets: Vec<Facet>,
 }
 
-/// A result lane of one kind: its input, its number, its output track, whether it covers a span alone, what it says
+/// A result lane of one kind: its number, its output track, whether it covers a span alone, what it says
 /// alone, and its span and settings in words, in the kind's order.
 struct Lane {
-    input: TrackRef,
     lane: ResultLane,
     output: TrackId,
     spans: bool,
@@ -144,7 +143,7 @@ fn siblings(kind: &str, parts: impl Iterator<Item = Part>) -> Vec<Head> {
         if !lanes.iter().any(|known| known.lane == lane) {
             let over = span.map_or_else(|| WHOLE.to_owned(), span_words);
             let facets = core::iter::once(Facet::plain("reads", over)).chain(facets).collect();
-            lanes.push(Lane { input, lane, output, spans: span.is_some(), brief, facets });
+            lanes.push(Lane { lane, output, spans: span.is_some(), brief, facets });
         }
     }
     let mut heads = Vec::new();
