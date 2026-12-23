@@ -7,7 +7,7 @@ use exact_units::{Prefix, Unit as _};
 use portwright_api::{PdSource, PdState};
 use sw_panels::DevicePanel;
 use sw_portwright::pd::Pd;
-use sw_portwright::send;
+use sw_portwright::send::{self, NotSendable};
 use ve_device::{Dip, Kind, LimitBar, Live, Number, Section, State, Value, row_with, sign};
 use ww_si::{Ampere, Millis, Second};
 
@@ -48,17 +48,17 @@ impl Offer {
     /// The offer `source` runs with; `None` while it is off.
     pub(super) fn of(source: &PdSource) -> Option<Self> {
         match source {
-            PdSource::Source { max_current, sender_response } => Some(Self {
-                current: send::amps(max_current.to_f64()),
-                answer: sender_response.map(|answer| send::secs(answer.to_f64())),
-            }),
+            PdSource::Source { max_current, sender_response } => Some(Self { current: *max_current, answer: *sender_response }),
             _ => None,
         }
     }
 
-    /// The source that makes this offer.
-    pub(super) fn source(&self) -> PdSource {
-        PdSource::Source { max_current: self.current, sender_response: self.answer }
+    /// The source that makes this offer. Its numbers may come from the dongle, set by another program.
+    pub(super) fn source(&self) -> Result<PdSource, NotSendable> {
+        Ok(PdSource::Source {
+            max_current: send::amps(self.current.to_f64())?,
+            sender_response: self.answer.map(|answer| send::secs(answer.to_f64())).transpose()?,
+        })
     }
 
     /// What a device without PD may draw: the CC line tells it one of three currents.
@@ -85,18 +85,19 @@ impl Offer {
     }
 
     /// This offer with the current `wanted` in amperes, on the nearest step.
-    fn with_current(&self, wanted: f64) -> Self {
+    fn with_current(&self, wanted: f64) -> Result<Self, NotSendable> {
+        let wanted = send::amps(wanted)?.to_f64();
         let stepped = (wanted.clamp(OFFERS.0, OFFERS.1) * STEPS_PER_AMPERE).round() / STEPS_PER_AMPERE;
-        Self { current: send::amps(stepped), ..self.clone() }
+        Ok(Self { current: send::amps(stepped)?, ..self.clone() })
     }
 
     /// This offer with the time `wanted` in seconds for an answer, in whole milliseconds.
-    fn with_answer(&self, wanted: f64) -> Self {
-        let answer = send::secs((wanted * 1e3).round() / 1e3);
-        Self {
+    fn with_answer(&self, wanted: f64) -> Result<Self, NotSendable> {
+        let answer = send::secs((wanted * 1e3).round() / 1e3)?;
+        Ok(Self {
             answer: (answer > Second::from(STANDARD_ANSWER)).then_some(answer),
             ..self.clone()
-        }
+        })
     }
 }
 
@@ -105,14 +106,14 @@ pub(super) fn amps(value: Option<f64>) -> Number {
     Number::of(value, &AmpereUnit::EXPR, Prefix::Unit, 2)
 }
 
-/// The offer and what the device took of it; gives back a new offer that was asked for.
-pub(super) fn section(ui: &mut Ui, device: &DevicePanel<Pd>, offer: &Offer) -> Option<Offer> {
+/// The offer and what the device took of it; gives back a new offer that was asked for, or why it cannot be sent.
+pub(super) fn section(ui: &mut Ui, device: &DevicePanel<Pd>, offer: &Offer) -> Option<Result<Offer, NotSendable>> {
     Section::new(sign::POWER, "Offer").fact(fact(device.model().state.as_ref())).show(ui, |ui| {
         let current = current(ui, device, offer);
         numbers(ui, device);
         let answer = answer(ui, device, offer);
         // a click that changes nothing must not start the source over
-        current.or(answer).filter(|wanted| !wanted.is_same_as(offer))
+        current.or(answer).filter(|wanted| !wanted.as_ref().is_ok_and(|wanted| wanted.is_same_as(offer)))
     })
 }
 
@@ -131,7 +132,7 @@ fn fact(state: Option<&PdState>) -> &'static str {
 }
 
 /// The offered current, with the drawn one on the same scale.
-fn current(ui: &mut Ui, device: &DevicePanel<Pd>, offer: &Offer) -> Option<Offer> {
+fn current(ui: &mut Ui, device: &DevicePanel<Pd>, offer: &Offer) -> Option<Result<Offer, NotSendable>> {
     let pd = device.model();
     let about = if pd.cc().is_some() {
         "From 0.1 to 3 A at 5 V. A new offer cuts VBUS for 1 s and starts over."
@@ -180,7 +181,7 @@ fn numbers(ui: &mut Ui, device: &DevicePanel<Pd>) {
 }
 
 /// How long the source waits for the device's answer to its offer.
-fn answer(ui: &mut Ui, device: &DevicePanel<Pd>, offer: &Offer) -> Option<Offer> {
+fn answer(ui: &mut Ui, device: &DevicePanel<Pd>, offer: &Offer) -> Option<Result<Offer, NotSendable>> {
     let about = "The standard says 30 ms. Longer is a test setting for slow devices.";
     let [standard, longest] = [STANDARD_ANSWER, LONGEST_ANSWER].map(|time| Second::from(time).to_f64());
     let waits = offer.waits();
@@ -203,6 +204,16 @@ fn answer(ui: &mut Ui, device: &DevicePanel<Pd>, offer: &Offer) -> Option<Offer>
 mod tests {
     use super::*;
     use portwright_api::CcPolarity;
+
+    #[test]
+    fn an_offer_that_is_no_number_is_refused() {
+        let offer = Offer::default();
+        assert_eq!(offer.with_current(f64::NAN), Err(NotSendable::NotANumber { what: "current" }));
+        assert_eq!(offer.with_current(f64::INFINITY), Err(NotSendable::Infinite { what: "current" }));
+        assert_eq!(offer.with_answer(f64::NAN), Err(NotSendable::NotANumber { what: "time" }));
+        let set_elsewhere = Offer { current: Ampere::base(f32::NAN), answer: None };
+        assert!(set_elsewhere.source().is_err());
+    }
 
     #[test]
     fn a_rounding_is_no_new_offer() {

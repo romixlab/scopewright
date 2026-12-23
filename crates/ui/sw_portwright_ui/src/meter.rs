@@ -9,7 +9,8 @@ use exact_units::{Prefix, Unit as _};
 use portwright_api::{MeterDeadband, MeterError};
 use sw_panels::{DevicePanel, DeviceView, Failed};
 use sw_portwright::meter::{Meter, WINDOWS};
-use sw_portwright::{send, words};
+use sw_portwright::send::{self, NotSendable};
+use sw_portwright::words;
 use ve_device::{Kind, Lane, LimitBar, Number, PanelButton, Section, State, Value, block, row, row_with, sign};
 use ww_si::Second;
 
@@ -46,6 +47,8 @@ enum Ask {
     Window(Second),
     /// These smallest moves.
     Deadband(MeterDeadband),
+    /// A value for this request that the dongle cannot read: nothing is sent.
+    Refused(&'static str, NotSendable),
 }
 
 /// The Meter panel; nothing is typed in it, so it keeps nothing.
@@ -69,6 +72,7 @@ impl DeviceView for MeterView {
 
     fn send(device: &mut DevicePanel<Meter>, ask: Ask) {
         match ask {
+            Ask::Refused(request, why) => device.refuse(request, &why),
             Ask::Reset => device.send(RESET, |device| async move {
                 device.call::<_, ()>("meter.reset_totals", &()).await?;
                 Ok("The totals start at zero.".to_owned())
@@ -187,7 +191,11 @@ fn window(ui: &mut Ui, device: &DevicePanel<Meter>, asks: &mut Vec<Ask>) {
             let bar = LimitBar::new("Averaging window", about, Kind::Level, shortest..=longest).limit(secs);
             let asked = bar.written(|secs| Number::secs(Some(secs))).width(BAR).state(state.clone()).show(ui);
             ui.add(Value::new("Averaging window", about, Number::secs(secs)).state(state));
-            asks.extend(asked.wanted.map(|wanted| Ask::Window(send::secs(wanted))));
+            asks.extend(
+                asked
+                    .wanted
+                    .map(|wanted| send::secs(wanted).map_or_else(|why| Ask::Refused(WINDOW, why), Ask::Window)),
+            );
         });
     });
 }
@@ -214,7 +222,8 @@ fn deadband(ui: &mut Ui, device: &DevicePanel<Meter>, asks: &mut Vec<Ask>) {
         let wanted_amps = moved(ui, "current", Kind::Current, (DEADBAND_TOPS.1, current), amps);
         // the two are one property: the one not moved is sent as it is
         let Some((voltage, current)) = voltage.zip(current) else { return };
-        let asked = |volts, amps| Ask::Deadband(MeterDeadband { voltage: send::volts(volts), current: send::amps(amps) });
+        let made = |volts, amps| Ok(MeterDeadband { voltage: send::volts(volts)?, current: send::amps(amps)? });
+        let asked = |volts, amps| made(volts, amps).map_or_else(|why| Ask::Refused(DEADBAND, why), Ask::Deadband);
         asks.extend(wanted_volts.map(|wanted| asked(wanted, current)));
         asks.extend(wanted_amps.map(|wanted| asked(voltage, wanted)));
     });

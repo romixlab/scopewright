@@ -1,6 +1,6 @@
 //! The limits a VBUS switch is guarded by, and the mode that says them.
 
-use crate::send;
+use crate::send::{self, NotSendable};
 use portwright_api::VbusMode;
 use ww_si::{Ampere, Volt, Watt};
 
@@ -46,10 +46,10 @@ impl Limits {
     }
 
     /// The mode that switches on with these limits.
-    pub fn mode(&self) -> VbusMode {
-        let max_voltage = send::volts(self.voltage.to_f64());
+    pub fn mode(&self) -> Result<VbusMode, NotSendable> {
+        let max_voltage = send::volts(self.voltage.to_f64())?;
         if self.current.is_none() && self.power.is_none() {
-            return VbusMode::ForceOn { max_voltage };
+            return Ok(VbusMode::ForceOn { max_voltage });
         }
         // the dongle takes current and power together only: one that is not set is the most it takes
         let max_current = self.current.map_or(CURRENT.1, |current| current.to_f64());
@@ -57,48 +57,48 @@ impl Limits {
             Some(power) => power.to_f64(),
             None => within(self.voltage.to_f64() * max_current, FOLLOWING),
         };
-        VbusMode::Auto {
+        Ok(VbusMode::Auto {
             max_voltage,
-            max_current: send::amps(max_current),
-            max_power: send::watts(max_power),
-        }
+            max_current: send::amps(max_current)?,
+            max_power: send::watts(max_power)?,
+        })
     }
 
     /// These limits with the voltage `wanted`. A power limit that follows the current limit goes on following it.
-    #[must_use]
-    pub fn with_voltage(self, wanted: Volt) -> Self {
-        let voltage = send::volts(within(wanted.to_f64(), VOLTAGE));
+    pub fn with_voltage(self, wanted: Volt) -> Result<Self, NotSendable> {
+        let voltage = send::volts(within(wanted.to_f64(), VOLTAGE))?;
         let power = match self.current {
-            Some(current) if self.is_following() => Some(product(voltage, current)),
+            Some(current) if self.is_following() => Some(product(voltage, current)?),
             _ => self.power,
         };
-        Self { voltage, current: self.current, power }
+        Ok(Self { voltage, current: self.current, power })
     }
 
     /// These limits with the current `wanted`, and the power that goes with it unless it was set by itself.
-    #[must_use]
-    pub fn with_current(self, wanted: Ampere) -> Self {
-        let current = send::amps(within(wanted.to_f64(), CURRENT));
+    pub fn with_current(self, wanted: Ampere) -> Result<Self, NotSendable> {
+        let current = send::amps(within(wanted.to_f64(), CURRENT))?;
         let follows = self.power.is_none() || self.is_following();
         let power = if follows {
-            Some(product(self.voltage, current))
+            Some(product(self.voltage, current)?)
         } else {
             self.power
         };
-        Self { voltage: self.voltage, current: Some(current), power }
+        Ok(Self { voltage: self.voltage, current: Some(current), power })
     }
 
     /// These limits with the power `wanted`. The dongle guards power only together with the current, so that one is
     /// set too: the most it takes.
-    #[must_use]
-    pub fn with_power(self, wanted: Watt) -> Self {
-        let power = send::watts(within(wanted.to_f64(), POWER));
-        let current = self.current.unwrap_or_else(|| send::amps(CURRENT.1));
-        Self {
+    pub fn with_power(self, wanted: Watt) -> Result<Self, NotSendable> {
+        let power = send::watts(within(wanted.to_f64(), POWER))?;
+        let current = match self.current {
+            Some(current) => current,
+            None => send::amps(CURRENT.1)?,
+        };
+        Ok(Self {
             voltage: self.voltage,
             current: Some(current),
             power: Some(power),
-        }
+        })
     }
 
     /// Whether the power limit is the voltage limit times the current limit.
@@ -106,12 +106,12 @@ impl Limits {
         let (Some(current), Some(power)) = (self.current, self.power) else {
             return false;
         };
-        (product(self.voltage, current).to_f64() - power.to_f64()).abs() < FOLLOWING.2 / 2.0
+        product(self.voltage, current).is_ok_and(|both| (both.to_f64() - power.to_f64()).abs() < FOLLOWING.2 / 2.0)
     }
 }
 
 /// `voltage` times `current`.
-fn product(voltage: Volt, current: Ampere) -> Watt {
+fn product(voltage: Volt, current: Ampere) -> Result<Watt, NotSendable> {
     send::watts(within(voltage.to_f64() * current.to_f64(), FOLLOWING))
 }
 
@@ -125,39 +125,47 @@ mod tests {
     use super::*;
 
     fn guarded() -> Limits {
-        Limits::default().with_current(Ampere::milli(2_000))
+        Limits::default().with_current(Ampere::milli(2_000)).expect("it fits")
     }
 
     #[test]
     fn a_voltage_alone_only_forces_the_switch_on() {
-        assert_eq!(Limits::default().mode(), VbusMode::ForceOn { max_voltage: Volt::milli(5_500) });
+        assert_eq!(Limits::default().mode().expect("it fits"), VbusMode::ForceOn { max_voltage: Volt::milli(5_500) });
         assert_eq!(Limits::of(&VbusMode::ForceOff), None);
     }
 
     #[test]
     fn a_mode_says_the_limits_it_was_made_of() {
-        assert_eq!(Limits::of(&guarded().mode()), Some(guarded()));
-        assert_eq!(Limits::of(&Limits::default().mode()), Some(Limits::default()));
+        assert_eq!(Limits::of(&guarded().mode().expect("it fits")), Some(guarded()));
+        assert_eq!(Limits::of(&Limits::default().mode().expect("it fits")), Some(Limits::default()));
     }
 
     #[test]
     fn the_power_follows_the_current_until_it_is_set() {
         assert_eq!(guarded().power, Some(Watt::milli(11_000)));
-        assert_eq!(guarded().with_voltage(Volt::milli(9_000)).power, Some(Watt::milli(18_000)));
-        let set = guarded().with_power(Watt::milli(5_000));
-        assert_eq!(set.with_current(Ampere::milli(1_000)).power, Some(Watt::milli(5_000)));
-        assert_eq!(set.with_voltage(Volt::milli(9_000)).power, Some(Watt::milli(5_000)));
+        assert_eq!(guarded().with_voltage(Volt::milli(9_000)).expect("it fits").power, Some(Watt::milli(18_000)));
+        let set = guarded().with_power(Watt::milli(5_000)).expect("it fits");
+        assert_eq!(set.with_current(Ampere::milli(1_000)).expect("it fits").power, Some(Watt::milli(5_000)));
+        assert_eq!(set.with_voltage(Volt::milli(9_000)).expect("it fits").power, Some(Watt::milli(5_000)));
     }
 
     #[test]
     fn a_power_limit_alone_takes_the_most_current() {
-        let limits = Limits::default().with_power(Watt::milli(5_000));
+        let limits = Limits::default().with_power(Watt::milli(5_000)).expect("it fits");
         assert_eq!(limits.current, Some(Ampere::milli(3_300)));
     }
 
     #[test]
+    fn a_limit_that_is_no_number_makes_no_mode() {
+        let broken = Limits { voltage: Volt::base(f32::NAN), ..Limits::default() };
+        assert_eq!(broken.mode(), Err(NotSendable::NotANumber { what: "voltage" }));
+        assert!(Limits::default().with_current(Ampere::base(f32::NAN)).is_err());
+        assert!(broken.with_current(Ampere::milli(500)).is_err(), "its power follows from the voltage");
+    }
+
+    #[test]
     fn a_limit_stays_in_its_range_and_on_its_steps() {
-        let volts = |millis: i32| Limits::default().with_voltage(Volt::milli(millis)).voltage;
+        let volts = |millis: i32| Limits::default().with_voltage(Volt::milli(millis)).expect("it fits").voltage;
         assert_eq!(volts(1_000), Volt::milli(4_000));
         assert_eq!(volts(30_000), Volt::milli(21_000));
         assert_eq!(volts(5_633), Volt::milli(5_600));

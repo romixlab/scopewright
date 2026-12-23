@@ -7,7 +7,7 @@ use exact_units::{Prefix, Unit as _};
 use portwright_api::{PowerError, VbusPulse, VbusState};
 use sw_panels::{DevicePanel, Failed};
 use sw_portwright::power::{Power, state_text};
-use sw_portwright::words;
+use sw_portwright::{send, words};
 use ve_device::{Dip, Kind, Number, PanelButton, Section, State, Tick, sign};
 use ww_si::{Micros, Millis, Second};
 
@@ -100,7 +100,10 @@ pub(super) fn cycle(
         |ui| dip.show_with(ui, |ui| *cuts = lines(ui, *cuts, &marks)),
     );
     if let Some(wanted) = dip.wanted {
-        *off = Millis::new((rounded(wanted) * 1e3).round() as u32);
+        match send::millis(rounded(wanted)) {
+            Ok(wanted) => *off = wanted,
+            Err(why) => return Some(Ask::Refused(CYCLE, why)),
+        }
     }
     button.clicked().then_some(Ask::Cycle(*cuts, *off))
 }
@@ -159,7 +162,10 @@ pub(super) fn pulse(ui: &mut Ui, device: &DevicePanel<Power>, is_cycling: bool, 
         },
     );
     if let Some(wanted) = dip.wanted {
-        *length = Micros::new((rounded(wanted) * 1e6).round() as u32);
+        match send::micros(rounded(wanted)) {
+            Ok(wanted) => *length = wanted,
+            Err(why) => return Some(Ask::Refused(PULSE, why)),
+        }
     }
     button.clicked().then_some(Ask::Pulse(*length))
 }
@@ -221,6 +227,9 @@ fn measured(secs: f64) -> Number {
 
 /// `secs`, which is above zero, to two digits.
 fn rounded(secs: f64) -> f64 {
+    if !secs.is_normal() {
+        return secs;
+    }
     let step = 10_f64.powf(secs.log10().floor() - 1.0);
     (secs / step).round() * step
 }

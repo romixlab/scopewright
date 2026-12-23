@@ -208,6 +208,9 @@ All are methods of `sw_tree::typed::Device`, all go through the gate, so an agen
 
 **A quantity is sent as a whole number.** The firmware reads `u16`, `u32` and `i32`, and refuses a quantity made of a
 float. `sw_portwright::send` makes them: `send::volts(1.8)` is 1800 mV, and `amps`, `watts` and `secs` go the same way.
+Each gives a `Result`: a value that is not a number, infinite or beyond the dongle's numbers is a `NotSendable`.
+The panel makes `Ask::Refused(REQUEST, why)` of it, and `send` hands it to `device.refuse(REQUEST, &why)`: the control
+and the foot say the reason, and nothing is sent.
 What was read from the device goes through it too before it is sent back. Never `Volt::base(x as f32)`.
 
 **A refusal is never dropped.** A write can be refused with a typed error. Use `write::<_, E>` for each property that

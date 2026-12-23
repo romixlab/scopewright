@@ -10,6 +10,7 @@ use offer::Offer;
 use portwright_api::{PdSource, PdSourceError, PdState};
 use sw_panels::{DevicePanel, DeviceView, Failed};
 use sw_portwright::pd::Pd;
+use sw_portwright::send::NotSendable;
 use sw_portwright::words;
 use ve_device::{PanelButton, State, Steps, block};
 
@@ -38,10 +39,9 @@ struct PdView {
 
 impl DeviceView for PdView {
     type Model = Pd;
-    /// What the source is to do.
-    type Ask = PdSource;
+    type Ask = Ask;
 
-    fn draw(&mut self, ui: &mut Ui, device: &DevicePanel<Pd>) -> Vec<PdSource> {
+    fn draw(&mut self, ui: &mut Ui, device: &DevicePanel<Pd>) -> Vec<Ask> {
         let running = device.model().source.as_ref().and_then(Offer::of);
         let is_running = running.is_some();
         if let Some(running) = running {
@@ -60,8 +60,9 @@ impl DeviceView for PdView {
         card.show(ui, |ui| {
             asks.extend(block(ui, |ui| progress(ui, device, (&self.offer, is_running))));
             match offer::section(ui, device, &self.offer) {
-                Some(wanted) if is_running => asks.push(wanted.source()),
-                Some(wanted) => self.offer = wanted,
+                Some(Ok(wanted)) if is_running => asks.push(asked(wanted.source())),
+                Some(Ok(wanted)) => self.offer = wanted,
+                Some(Err(why)) => asks.push(Ask::Refused(why)),
                 None => {}
             }
             messages::section(ui, device);
@@ -69,7 +70,11 @@ impl DeviceView for PdView {
         asks
     }
 
-    fn send(device: &mut DevicePanel<Pd>, source: PdSource) {
+    fn send(device: &mut DevicePanel<Pd>, ask: Ask) {
+        let source = match ask {
+            Ask::Source(source) => source,
+            Ask::Refused(why) => return device.refuse(SOURCE, &why),
+        };
         let is_running = device.model().source.as_ref().and_then(Offer::of).is_some();
         device.send(SOURCE, move |device| async move {
             device.write::<_, PdSourceError>(SOURCE, &source).await.map_err(words::told)?;
@@ -86,6 +91,20 @@ impl DeviceView for PdView {
         let taken = pd.contract().map(|contract| contract.operating_current.to_f64());
         vec![("contract".to_owned(), offer::amps(taken).to_string())]
     }
+}
+
+/// What the person asked for.
+#[derive(Debug, Clone, PartialEq)]
+enum Ask {
+    /// The source to do this.
+    Source(PdSource),
+    /// An offer the dongle cannot read: nothing is sent.
+    Refused(NotSendable),
+}
+
+/// The request for `source`; its refusal when it cannot be sent.
+fn asked(source: Result<PdSource, NotSendable>) -> Ask {
+    source.map_or_else(Ask::Refused, Ask::Source)
 }
 
 /// What the foot of the card says: the matter, and what follows from it.
@@ -117,20 +136,20 @@ fn foot(pd: &Pd) -> Option<Foot> {
 }
 
 /// How far the source got with the device, and the button that starts and stops it.
-fn progress(ui: &mut Ui, device: &DevicePanel<Pd>, (offer, is_running): (&Offer, bool)) -> Option<PdSource> {
+fn progress(ui: &mut Ui, device: &DevicePanel<Pd>, (offer, is_running): (&Offer, bool)) -> Option<Ask> {
     let (done, state) = reached(device);
     let about = "The source is on, a device is found, it gets VBUS, and both agree on a current.";
     ui.horizontal(|ui| {
         ui.add(Steps::new("Negotiation", about, &STEPS, done).with_names().state(state));
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let (label, about, wanted) = if is_running {
-                ("Stop", "Plug VBUS goes back to its own switch.", PdSource::Off)
+                ("Stop", "Plug VBUS goes back to its own switch.", Ok(PdSource::Off))
             } else {
                 let about = "The dongle offers power like a charger. From then on it alone switches plug VBUS.";
                 ("Start", about, offer.source())
             };
             let button = PanelButton::new(label, about).width(BUTTON).state(control(device));
-            ui.add(button).clicked().then_some(wanted)
+            ui.add(button).clicked().then(|| asked(wanted))
         })
         .inner
     })

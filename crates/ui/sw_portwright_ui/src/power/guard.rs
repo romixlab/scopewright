@@ -7,7 +7,7 @@ use exact_units::{Prefix, Unit as _};
 use portwright_api::{GuardTrip, VbusState};
 use sw_panels::DevicePanel;
 use sw_portwright::power::{Limits, Power, trip_reason};
-use sw_portwright::send;
+use sw_portwright::send::{self, NotSendable};
 use ve_device::{Kind, LimitBar, Live, Number, Section, State, Value, row_with, sign};
 
 /// The room of the names, of a reading, of a bar and of a limit.
@@ -49,8 +49,8 @@ struct Row {
     limit_state: State,
 }
 
-/// Draws the three limits, `limits`, on their live values; gives back the limits asked for.
-pub(super) fn show(ui: &mut Ui, device: &DevicePanel<Power>, limits: &Limits, is_cycling: bool) -> Option<Limits> {
+/// Draws the three limits, `limits`, on their live values; gives back the limits asked for, or why they cannot be sent.
+pub(super) fn show(ui: &mut Ui, device: &DevicePanel<Power>, limits: &Limits, is_cycling: bool) -> Option<Result<Limits, NotSendable>> {
     let state = limit_state(device, is_cycling);
     let rows = [
         voltage(device, limits, &state),
@@ -64,9 +64,9 @@ pub(super) fn show(ui: &mut Ui, device: &DevicePanel<Power>, limits: &Limits, is
             let kind = row.kind;
             let Some(value) = draw(ui, row) else { continue };
             wanted = Some(match kind {
-                Kind::Voltage => limits.with_voltage(send::volts(value)),
-                Kind::Current => limits.with_current(send::amps(value)),
-                _ => limits.with_power(send::watts(value)),
+                Kind::Voltage => send::volts(value).and_then(|wanted| limits.with_voltage(wanted)),
+                Kind::Current => send::amps(value).and_then(|wanted| limits.with_current(wanted)),
+                _ => send::watts(value).and_then(|wanted| limits.with_power(wanted)),
             });
         }
     });
