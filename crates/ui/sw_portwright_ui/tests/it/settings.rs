@@ -1,11 +1,188 @@
-//! The Settings panel on the mock dongle.
+//! The Settings panel: it shows what the dongle keeps and asks it to keep what the person picks.
 
-use egui::vec2;
-use sw_panel_testkit::{Bench, shows, until};
+use egui::accesskit::Role;
+use egui::{Key, Modifiers, vec2};
+use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable as _;
+use portwright_api::{Ampere, ButtonAction, MeterDeadband, VbusMode, Volt};
+use sw_mock_portwright::mock::Supply;
+use sw_panel_testkit::{Bench, Opened, shows, snapshot_options, until};
+use ww_si::{Second, Watt};
+
+fn open(bench: &Bench) -> Harness<'static, Opened> {
+    let mut h = bench.open("portwright-settings", "device.settings", vec2(420.0, 620.0));
+    until(&mut h, "the settings", |h| shows(h, "Plug VBUS at power-on: off"));
+    h
+}
+
+/// Moves the bar `name` one step up with the keyboard.
+fn step_up(h: &mut Harness<'_, Opened>, name: &str) {
+    h.get_by_role_and_label(Role::Slider, name).focus();
+    h.run_steps(2);
+    h.key_press(Key::ArrowRight);
+}
+
+/// Types `text` in place of the UART's speed and format.
+fn type_uart(h: &mut Harness<'_, Opened>, text: &str) {
+    h.get_by_label("Plug UART").focus();
+    h.run_steps(2);
+    h.key_press_modifiers(Modifiers::COMMAND, Key::A);
+    h.run_steps(2);
+    h.get_by_label("Plug UART").type_text(text);
+    h.run_steps(2);
+    h.key_press(Key::Enter);
+}
 
 #[test]
-fn it_opens_on_the_dongle() {
+fn it_shows_what_the_dongle_keeps() {
     let bench = Bench::start();
-    let mut h = bench.open("portwright-settings", "device.settings", vec2(420.0, 400.0));
-    until(&mut h, "the dongle to be read", |h| shows(h, "Settings: live"));
+    let mut h = open(&bench);
+    for kept in [
+        "VIO at power-on: off",
+        "A press of the button: nothing",
+        "Plug UART: 115\u{2009}200 8N1",
+        "Meter at power-on: 10.0 ms ± 20 mV ± 10 mA",
+        "Cut current: 5.00 A",
+        "Back-flow margin: 1.00 V",
+        "from the next start on",
+    ] {
+        assert!(shows(&h, kept), "{kept}");
+    }
+    h.snapshot_options("settings", &snapshot_options());
+}
+
+#[test]
+fn plug_vbus_is_kept_for_the_next_start_with_its_limits() {
+    let bench = Bench::start();
+    let mut h = open(&bench);
+    h.get_by_label("auto").click();
+    until(&mut h, "the mode", |h| shows(h, "Plug VBUS at power-on: auto"));
+    assert!(shows(&h, "≤ 5.5 V, 2.00 A"));
+    assert!(shows(&h, "From the next start on, plug VBUS is on at once."));
+    let limits = VbusMode::Auto {
+        max_voltage: Volt::milli(5_500_u32),
+        max_current: Ampere::milli(2_000_u32),
+        max_power: Watt::milli(11_000_u32),
+    };
+    assert_eq!(bench.mock.with(|state| state.settings.plug_vbus_at_boot.clone()), limits);
+}
+
+#[test]
+fn vio_goes_from_off_to_its_lowest_level() {
+    let bench = Bench::start();
+    let mut h = open(&bench);
+    step_up(&mut h, "VIO at power-on");
+    until(&mut h, "the level", |h| shows(h, "VIO at power-on: 1.20 V"));
+    assert!(shows(&h, "From the next start on, VIO is 1.20 V."));
+    assert_eq!(bench.mock.with(|state| state.settings.vio_at_boot), Volt::milli(1_200_u32));
+}
+
+#[test]
+fn a_refused_level_goes_back_and_says_why() {
+    let bench = Bench::start();
+    bench.mock.with(|state| state.vio_supply = Supply::Fixed);
+    let mut h = open(&bench);
+    step_up(&mut h, "VIO at power-on");
+    until(&mut h, "the refusal", |h| shows(h, "VIO is fixed at 3.3 V on this board"));
+    assert!(shows(&h, "VIO at power-on: off"));
+}
+
+#[test]
+fn the_button_does_what_is_picked() {
+    let bench = Bench::start();
+    let mut h = open(&bench);
+    h.get_by_label("cycle").click();
+    until(&mut h, "the action", |h| shows(h, "A press of the button: cycle"));
+    assert_eq!(bench.mock.with(|state| state.settings.button_action), ButtonAction::CycleVbus);
+}
+
+#[test]
+fn a_fault_leaves_the_setting_as_the_dongle_has_it() {
+    let bench = Bench::start();
+    bench.mock.with(|state| state.settings_fault = Some(0x2a));
+    let mut h = open(&bench);
+    h.get_by_label("cycle").click();
+    until(&mut h, "the fault", |h| shows(h, "0x2a"));
+    assert!(shows(&h, "A press of the button: nothing"));
+}
+
+#[test]
+fn the_uart_takes_a_typed_speed_and_format() {
+    let bench = Bench::start();
+    let mut h = open(&bench);
+    type_uart(&mut h, "9600 7E1");
+    until(&mut h, "the speed", |h| shows(h, "Plug UART: 9\u{2009}600 7E1"));
+    assert!(bench.mock.with(|state| state.settings.uart_plug.prevent_back_feed), "the guard stays");
+}
+
+#[test]
+fn a_text_that_is_no_speed_never_reaches_the_dongle() {
+    let bench = Bench::start();
+    let before = bench.mock.with(|state| state.settings.uart_plug.clone());
+    let mut h = open(&bench);
+    type_uart(&mut h, "fast");
+    until(&mut h, "the reason", |h| shows(h, "Write the speed and the format as 115200 8N1"));
+    assert_eq!(bench.mock.with(|state| state.settings.uart_plug.clone()), before);
+}
+
+#[test]
+fn the_guard_is_switched_and_the_speed_stays() {
+    let bench = Bench::start();
+    let mut h = open(&bench);
+    h.get_by_label("Back-feed guard").click();
+    until(&mut h, "the guard to be off", |h| shows(h, "Back-feed guard: no guard"));
+    assert!(shows(&h, "Plug UART: 115\u{2009}200 8N1"));
+    assert!(!bench.mock.with(|state| state.settings.uart_plug.prevent_back_feed));
+}
+
+#[test]
+fn it_keeps_what_the_meter_is_set_to() {
+    let bench = Bench::start();
+    let deadband = MeterDeadband { voltage: Volt::milli(50_u32), current: Ampere::milli(5_u32) };
+    let live = deadband.clone();
+    bench.mock.with(move |state| {
+        state.meter_window = Second::milli(20_u32);
+        state.meter_deadband = live;
+    });
+    let mut h = open(&bench);
+    h.get_by_label("Copy Meter").click();
+    until(&mut h, "the values", |h| shows(h, "Meter at power-on: 20.0 ms ± 50 mV ± 5 mA"));
+    assert_eq!(bench.mock.with(|state| state.settings.meter_window), Second::milli(20_u32));
+    assert_eq!(bench.mock.with(|state| state.settings.meter_deadband.clone()), deadband);
+}
+
+#[test]
+fn the_limits_of_plug_vbus_are_set() {
+    let bench = Bench::start();
+    let mut h = open(&bench);
+    step_up(&mut h, "Cut current");
+    until(&mut h, "the cut current", |h| shows(h, "The hardware cuts plug VBUS above 5.05 A."));
+    step_up(&mut h, "Back-flow margin");
+    until(&mut h, "the margin", |h| shows(h, "Plug VBUS may be 1.08 V above the computer's."));
+    assert_eq!(bench.mock.with(|state| state.settings.plug_vbus_cut_current), Ampere::milli(5_050_u32));
+    assert_eq!(bench.mock.with(|state| state.settings.plug_vbus_reverse_margin), Volt::milli(1_080_u32));
+}
+
+#[test]
+fn defaults_puts_back_every_setting_and_the_name() {
+    let bench = Bench::start();
+    bench.mock.with(|state| {
+        state.settings.button_action = ButtonAction::ToggleData;
+        state.label = "left bench".to_owned();
+    });
+    let mut h = open(&bench);
+    until(&mut h, "the action", |h| shows(h, "A press of the button: data"));
+    h.get_by_label("Defaults").click();
+    until(&mut h, "the first action", |h| shows(h, "A press of the button: nothing"));
+    assert_eq!(bench.mock.with(|state| state.label.clone()), "");
+}
+
+#[test]
+fn it_keeps_the_last_values_of_a_dongle_that_left() {
+    let bench = Bench::start();
+    let mut h = open(&bench);
+    bench.unplug();
+    until(&mut h, "the dongle to be gone", |h| shows(h, "Not connected."));
+    assert!(shows(&h, "Plug UART: 115\u{2009}200 8N1"));
+    assert!(h.get_by_label("Defaults").accesskit_node().is_disabled());
 }
