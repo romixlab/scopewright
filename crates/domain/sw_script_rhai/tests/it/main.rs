@@ -3,6 +3,7 @@
 mod analyses;
 mod checks;
 mod decoders;
+mod examples;
 mod gate;
 mod limits;
 mod programs;
