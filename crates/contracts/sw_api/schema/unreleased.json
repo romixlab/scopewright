@@ -1083,7 +1083,7 @@
       }
     },
     "session.analyses.start_span": {
-      "description": "Starts the analysis `settings` names over span `span` of `track` alone, as jobs on a new result lane beside those the track has (TL-255): a part per run placed on the track that the span covers, each read and shown over the span only. [Self::start] on that lane keeps its span. Answers the job of `track`'s part, else the first begun; refused with [SessionError::WrongParams] for a span that covers no run of the track.",
+      "description": "Starts the analysis `settings` names over span `span` of `track` alone, as jobs on a new result lane beside those the track has (TL-255): a part per run placed on the track that the span covers, each read and shown over the span only. [Self::start] on that lane keeps its span, [Self::set_span] gives it another. Answers the job of `track`'s part, else the first begun; refused with [SessionError::WrongParams] for a span that covers no run of the track.",
       "effects": [
         "edit",
         "job"
@@ -1335,7 +1335,7 @@
       }
     },
     "session.analyses.offers": {
-      "description": "What `track`'s lane offers to analyse: its own settings, Compute again and Remove where it already holds a result, and the Analyse and Operators submenus' entries where it is a series or an events track. The same entries a window's lane menu offers (AI-1).",
+      "description": "What `track`'s lane offers to analyse: its own settings, Compute again, the entries of its span (the selection is the session view's) and Remove where it already holds a result, and the Analyse and Operators submenus' entries where it is a series or an events track. The same entries a window's lane menu offers (AI-1).",
       "effects": [
         "read"
       ],
@@ -1440,6 +1440,63 @@
         "properties": {
           "track": {
             "$ref": "#/$defs/TrackId"
+          }
+        },
+        "required": [
+          "track"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/JobId"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.analyses.set_span": {
+      "description": "Lets the result lane of derived track `track` cover `span` alone from now on, or its whole track with none (TL-361), computed anew as jobs with the settings it has. The lane keeps its track and its place, and shows what it held until the new result does; to undo it, give the span it had. Answers the job of its first part. Refused with the reason when it covers that already, the span covers no run of the track, or no analysis of this version computed it.",
+      "effects": [
+        "edit",
+        "job"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/$defs/TrackId"
+          },
+          "span": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/TimeRange"
+              }
+            ]
           }
         },
         "required": [

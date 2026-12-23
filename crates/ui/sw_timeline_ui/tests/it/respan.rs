@@ -169,7 +169,18 @@ fn a_lane_over_a_span_names_it_as_the_ruler_does_and_says_not_computed_outside_i
     h.hover_at(pos2(1.0, 1.0));
     h.run_steps(30);
     h.snapshot_options("span_lane_whole", &sw_ui_testkit::snapshot_options());
+}
 
+/// The span a lane had, given back, undoes the whole track.
+#[test]
+fn a_lane_given_its_span_back_is_as_it_was() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let (mut h, commands, tasks, found) = over_a_span(dir.path());
+    let track = found.output.track;
+    let empty = h.state().panel.not_computed(track);
+    set_span(&commands, track, None);
+    compute(&tasks);
+    let _whole: [SpectrogramInfo; 3] = computed_n(&mut h, &commands);
     set_span(&commands, track, Some(inside()));
     compute(&tasks);
     let [back] = computed_n(&mut h, &commands);
@@ -203,7 +214,7 @@ fn a_span_lanes_menu_shows_the_span_and_takes_the_selection() {
     settle(&mut h);
     let empty = h.state().panel.not_computed(track);
     let lane = h.state().panel.lane_rect(track).expect("the lane");
-    h.hover_at(pos2(lane.left() + 4.0, lane.center().y));
+    h.hover_at(pos2(lane.left() + 60.0, lane.center().y));
     h.run_steps(60);
     assert!(h.query_all_by_label("Not computed").next().is_some(), "a margin before the span: {empty:?}");
     h.hover_at(lane.center());
@@ -217,18 +228,18 @@ fn a_lane_whose_span_is_out_of_view_says_it_is_computed() {
     let dir = tempfile::tempdir().expect("a scratch folder");
     let (mut h, commands, tasks, found) = over_a_span(dir.path());
     let track = found.output.track;
-    let third = sw_jobs::runs_over(commands.captures().store(), found.input.track)
+    let other = sw_jobs::runs_over(commands.captures().store(), found.input.track)
         .last()
         .copied()
         .expect("three runs");
-    sw_timeline_ui::glide_to_runs(&h.ctx, &[third]);
+    sw_timeline_ui::glide_to_runs(&h.ctx, &[other]);
     h.run_steps(GLIDE_FRAMES);
     settle(&mut h);
     let served = commands.clone().served();
     let session = served.session();
-    let finer = SpectrogramSettings { fft: ww_si::Count::new(2048), ..SpectrogramSettings::DEFAULT };
+    let coarser = SpectrogramSettings { overlap: ww_si::Count::new(2048), ..SpectrogramSettings::DEFAULT };
     let (analyses, cx) = (session.analyses(), CallContext::local());
-    let begun = analyses.start(&cx, found.input, Some(found.lane), finer.into());
+    let begun = analyses.start(&cx, found.input, Some(found.lane), coarser.into());
     futures_lite::future::block_on(begun).expect("begun with new settings");
     h.run_steps(8);
     assert!(matches!(h.state().panel.lane_state(track), Some(LaneState::Computing { .. })), "its light says so");
@@ -236,6 +247,6 @@ fn a_lane_whose_span_is_out_of_view_says_it_is_computed() {
     h.snapshot_options("span_lane_computing_unseen", &sw_ui_testkit::snapshot_options());
     compute(&tasks);
     let [again] = computed_n(&mut h, &commands);
-    assert_eq!((again.settings, again.span), (finer, Some(inside())));
+    assert_eq!((again.settings, again.span), (coarser, Some(inside())));
     assert!(!matches!(h.state().panel.lane_state(track), Some(LaneState::Computing { .. })), "done");
 }

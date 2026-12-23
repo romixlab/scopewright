@@ -263,7 +263,9 @@ async fn a_span_a_lane_cannot_take_is_refused() {
     all_done(&bench).await;
     let before = parts(&bench).await;
     let gap = TimeRange::new(ms(200), ms(700)).expect("a range");
-    for (on, span) in [(before.0, Some(inside())), (before.0, Some(gap)), (track.track, None)] {
+    let reply = session.analyses().set_span(&cx, before.0, Some(gap)).await;
+    assert_eq!(refused(reply), Some(SessionError::WrongParams), "the gap between the files holds no run");
+    for (on, span) in [(before.0, Some(inside())), (track.track, None)] {
         let reply = session.analyses().set_span(&cx, on, span).await;
         assert!(wrong_state(&reply), "{on:?} over {span:?}: {reply:?}");
     }
