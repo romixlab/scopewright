@@ -83,7 +83,8 @@ impl sw_session_api::exports::Exports for ExportsLevel<'_> {
     ) -> Reply<ExportPreviewOwned> {
         let session = self.area.session(cx);
         let (format, options) = self.how(&session, &format, settings)?;
-        let (captures, origin) = (session.tapes().captures().clone(), origin(&session, &what));
+        let captures = session.tapes().captures().clone();
+        let origin = origin(&session, &what);
         let work = move || {
             let mut source = sw_export::open(&captures, &what, &origin).map_err(not_opened)?;
             sw_export::preview(&mut *source, format, options).map_err(not_written)
@@ -94,7 +95,8 @@ impl sw_session_api::exports::Exports for ExportsLevel<'_> {
     async fn text(&self, cx: &CallContext, what: ExportWhatOwned, settings: ExportSettings) -> Reply<MaxLen<String, EXPORT_TEXT_MAX>> {
         let session = self.area.session(cx);
         let (_, options) = self.how(&session, sw_export::TEXT_FORMAT, settings)?;
-        let (captures, origin) = (session.tapes().captures().clone(), origin(&session, &what));
+        let captures = session.tapes().captures().clone();
+        let origin = origin(&session, &what);
         let work = move || {
             let mut source = sw_export::open(&captures, &what, &origin).map_err(not_opened)?;
             sw_export::text(&mut *source, options).map_err(|error| match error {

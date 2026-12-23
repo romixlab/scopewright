@@ -4,6 +4,7 @@
 use crate::Bench;
 use crate::files::sound;
 use crate::sound::{clip, path};
+use std::sync::Arc;
 use sw_api::Scopewright as _;
 use sw_api_types::TapeRun;
 use sw_items::export::{ExportDecimal, ExportSeparator, ExportSettings};
@@ -45,7 +46,7 @@ async fn start(bench: &Bench, cx: &CallContext, what: &ExportWhatOwned, (to, rep
 
 #[tokio::test(start_paused = true)]
 async fn an_export_is_a_job_that_writes_the_file_whole() {
-    let bench = Bench::new();
+    let bench = Bench::on_files();
     let what = spectrum(&bench).await;
     let to = bench.root.path().join("out");
     let to_text = to.to_str().expect("text");
@@ -62,23 +63,36 @@ async fn an_export_is_a_job_that_writes_the_file_whole() {
 
 #[tokio::test(start_paused = true)]
 async fn a_project_is_never_exported_over() {
-    let bench = Bench::new();
+    let bench = Bench::on_files();
     let what = spectrum(&bench).await;
     let to = bench.root.path().join("bench.WWT");
     let refused = start(&bench, &Bench::person(), &what, (to.to_str().expect("text"), true)).await;
-    assert!(refused.is_err(), "{refused:?}");
+    assert!(matches!(refused, Err(CallError::Common(_))), "an invalid argument: {refused:?}");
     assert!(!to.exists());
+}
+
+/// The agent's export of `what` to `to`, which the person approves.
+async fn agent_exports(bench: &Bench, what: &ExportWhatOwned, to: &str) -> Result<JobId, CallError<SessionError>> {
+    let served = Arc::clone(&bench.served);
+    let (what, to) = (what.clone(), path(to));
+    let call = tokio::spawn(async move {
+        served.session().exports().start(&Bench::agent(), what, id("csv"), ExportSettings::default(), to, false).await
+    });
+    bench.approve_next().await;
+    call.await.expect("the task ends")
 }
 
 #[tokio::test(start_paused = true)]
 async fn an_agent_writes_only_where_it_may() {
-    let bench = Bench::new();
+    let bench = Bench::on_files();
     let what = spectrum(&bench).await;
-    let outside = tempfile::tempdir().expect("a folder");
-    let to = outside.path().join("spectrum.csv");
-    let refused = start(&bench, &Bench::agent(), &what, (to.to_str().expect("text"), false)).await;
+    let to = bench.root.path().join("outside.csv");
+    let refused = agent_exports(&bench, &what, to.to_str().expect("text")).await;
     assert!(matches!(refused, Err(CallError::Api(SessionError::PathRefused))), "{refused:?}");
     assert!(!to.exists());
+    let job = agent_exports(&bench, &what, "tones").await.expect("in the projects folder");
+    assert_eq!(bench.ended(job).await, JobStateOwned::Done);
+    assert!(bench.root.path().join("projects").join("tones.csv").is_file());
 }
 
 #[tokio::test(start_paused = true)]
