@@ -12,23 +12,29 @@ use ww_local_socket::Stream;
 /// to the lowest-numbered one that answers.
 ///
 /// An agent in a tile of the app has the window and the tile's token in its environment: without `window` the bridge goes
-/// to that window, and it tells the app the token.
+/// to that window, and it tells the app the token. Another `window` than that one is reached as by an agent of no tile.
 ///
 /// # Errors
 ///
 /// When no window answers, or it closes before the agent does; when a variable of the environment is not what the app set.
 pub fn stdio(window: Option<Window>) -> Result<(), BridgeError> {
-    let window = match window {
-        None => variable(WINDOW_VARIABLE, |text| text.parse().ok())?,
-        given => given,
-    };
-    let token = variable(TILE_VARIABLE, Token::parse)?;
+    let own = variable(WINDOW_VARIABLE, |text| text.parse().ok())?;
+    let to = addressed(window, (own, variable(TILE_VARIABLE, Token::parse)?));
     let dir = socket_dir().map_err(BridgeError::Folder)?;
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(BridgeError::Lost)?;
-    let ended = runtime.block_on(bridge(&dir, (window, token), tokio::io::stdin(), tokio::io::stdout()));
+    let ended = runtime.block_on(bridge(&dir, to, tokio::io::stdin(), tokio::io::stdout()));
     // A read of stdin cannot be cancelled: its thread ends with the process.
     runtime.shutdown_background();
     ended
+}
+
+/// Where the bridge goes and as whose agent: `given` is the window asked for, `own` that of the agent's tile. The `token`
+/// means nothing to another window than the tile's, so it is not told there.
+fn addressed(given: Option<Window>, (own, token): (Option<Window>, Option<Token>)) -> (Option<Window>, Option<Token>) {
+    match given {
+        Some(other) if own != Some(other) => (given, None),
+        _ => (own, token),
+    }
 }
 
 /// What `read` makes of the environment variable `name`; `None` when it is not set.
@@ -116,5 +122,22 @@ impl core::error::Error for BridgeError {
             Self::Folder(error) | Self::Connect(error) | Self::Lost(error) => Some(error),
             Self::Variable(_) | Self::NoWindow(_) | Self::Closed => None,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::addressed;
+    use crate::window::Window;
+    use sw_agent::Token;
+
+    #[test]
+    fn the_token_goes_to_the_tiles_own_window_alone() {
+        let (one, two) = (Window::new(1), Window::new(2));
+        let token = Some(Token::new([5; 16]));
+        assert_eq!(addressed(None, (two, token.clone())), (two, token.clone()));
+        assert_eq!(addressed(two, (two, token.clone())), (two, token.clone()), "asked for by its number");
+        assert_eq!(addressed(one, (two, token)), (one, None), "another window");
+        assert_eq!(addressed(one, (None, None)), (one, None), "an agent of no tile");
     }
 }

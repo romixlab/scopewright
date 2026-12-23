@@ -112,6 +112,8 @@ impl Registry {
     }
 
     /// Joins the agent of a tile under its tile's name as given; the same actor for each of its connections.
+    ///
+    /// An agent the person stopped stays stopped when it comes back under its name: a new connection is no way around it.
     pub(crate) fn join_named(
         &mut self,
         connection: Connection,
@@ -130,7 +132,12 @@ impl Registry {
         if joining.name.is_empty() {
             return Err(JoinError::BadName);
         }
-        self.enter(connection, (joining.name.to_owned(), joining), now)
+        let stopped = self.get(actor_id(joining.name)).is_some_and(|known| known.kind == joining.kind && known.stopped);
+        let id = self.enter(connection, (joining.name.to_owned(), joining), now)?;
+        if stopped {
+            self.set_stopped(id, true).expect("it just joined");
+        }
+        Ok(id)
     }
 
     /// Whether one more actor may join on `connection`.
@@ -317,6 +324,46 @@ mod tests {
         let names: Vec<String> = registry.connected().map(|entry| entry.info.name.to_string()).collect();
         assert_eq!(names, ["Claude 2"], "without a number");
         assert_eq!(registry.join_named(Connection(3), &agent(""), 8, at(2)), Err(JoinError::BadName));
+    }
+
+    #[test]
+    fn the_agent_of_a_tile_leaves_with_its_last_connection() {
+        let mut registry = Registry::default();
+        let two = agent("Claude 2");
+        let id = registry.join_named(Connection(1), &two, 8, at(0)).expect("it joins");
+        registry.join_named(Connection(2), &two, 8, at(0)).expect("it joins");
+        assert_eq!(registry.leave(Connection(1)), None, "it is still on the other");
+        assert_eq!(registry.leave(Connection(2)), Some(id));
+        assert_eq!(registry.join_named(Connection(3), &two, 8, at(1)), Ok(id), "the same agent when it comes back");
+    }
+
+    #[test]
+    fn a_stopped_agent_of_a_tile_comes_back_stopped() {
+        let mut registry = Registry::default();
+        let two = agent("Claude 2");
+        let id = registry.join_named(Connection(1), &two, 8, at(0)).expect("it joins");
+        registry.set_stopped(id, true).expect("known");
+        registry.leave(Connection(1));
+        registry.join_named(Connection(2), &two, 8, at(1)).expect("it joins");
+        assert!(registry.get(id).expect("known").stopped, "a new connection does not let it go on");
+        registry.set_stopped(id, false).expect("known");
+        registry.leave(Connection(2));
+        registry.join_named(Connection(3), &two, 8, at(2)).expect("it joins");
+        assert!(!registry.get(id).expect("known").stopped, "the person let it go on");
+    }
+
+    #[test]
+    fn a_tiles_agent_never_becomes_the_person_of_that_name() {
+        let mut registry = Registry::default();
+        let person = Joining {
+            name: "Claude",
+            kind: ActorKind::Person,
+            face: Face::Ui,
+            client: None,
+        };
+        registry.join(Connection::LOCAL, &person, 8, at(0)).expect("joins");
+        assert_eq!(registry.join_named(Connection(1), &agent("Claude"), 8, at(0)), Err(JoinError::NameInUse));
+        assert!(registry.on(Connection(1)).is_none(), "the connection has no actor");
     }
 
     #[test]
