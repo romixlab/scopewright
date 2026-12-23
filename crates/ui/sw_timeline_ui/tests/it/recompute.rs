@@ -17,7 +17,7 @@ use wire_weaver::CallContext;
 use ww_si::{Nanos, Second};
 
 /// Against a hang only: a rate of two chunks is counted well under a second.
-const WAIT: Duration = Duration::from_secs(60);
+const WAIT: Duration = Duration::from_secs(10);
 /// The entry of the card and of the menu.
 const LABEL: &str = "Compute again";
 
@@ -35,10 +35,11 @@ fn rate(bench: &Bench) -> Option<RateInfoOwned> {
 }
 
 /// Steps the window and the session's jobs until `wanted` holds.
+#[track_caller]
 fn until(h: &mut Harness<'_, State>, bench: &Bench, wanted: impl Fn(&Harness<'_, State>) -> bool) {
     let started = Instant::now();
     while !wanted(h) {
-        assert!(started.elapsed() < WAIT, "it never came");
+        assert!(started.elapsed() < WAIT, "it never came: {:?}", h.state().panel.error());
         bench.run(tokio::task::yield_now());
         h.step();
     }
@@ -47,6 +48,11 @@ fn until(h: &mut Harness<'_, State>, bench: &Bench, wanted: impl Fn(&Harness<'_,
 /// Whether the light of the lane of `track` says stale.
 fn stale(h: &Harness<'_, State>, track: TrackId) -> bool {
     matches!(h.state().panel.lane_state(track), Some(LaneState::Stale { .. }))
+}
+
+/// Whether the light of the lane of `track` says it is neither stale nor being computed: up to date, it has none.
+fn current(h: &Harness<'_, State>, track: TrackId) -> bool {
+    h.state().panel.lane_state(track).is_none()
 }
 
 /// A rate counted live over a UART to the recording's stop, its window 2 s: its lane is drawn, and says stale.
@@ -65,6 +71,8 @@ fn stale_rate() -> (Bench, Harness<'static, State>, RateInfoOwned) {
         .run(async { served.session().analyses().start(&cx, rx, None, settings.into()).await })
         .expect("begun");
     receive(3_000_000);
+    // the last line takes its time on the wire: the recording stops after its end
+    bench.clock.now_ns.store(3_100_000_000, Ordering::SeqCst);
     bench.run(async { served.capture().stop(&cx, None).await }).expect("a recording runs");
     let mut h = harness(bench.commands.clone());
     bench.clock.now_ns.store(HELD_AT_NS, Ordering::SeqCst);
@@ -75,12 +83,13 @@ fn stale_rate() -> (Bench, Harness<'static, State>, RateInfoOwned) {
     (bench, h, first)
 }
 
-/// Waits for the rate computed in place of `first`, not stale, with the settings that one had.
+/// Waits for the rate computed in place of `first`, up to date, with the settings that one had.
+#[track_caller]
 fn computed_again(h: &mut Harness<'_, State>, bench: &Bench, first: &RateInfoOwned) {
     until(h, bench, |_| rate(bench).is_some_and(|rate| rate.output.run != first.output.run));
     let second = rate(bench).expect("counted");
     assert_eq!((&second.settings, second.output.track), (&first.settings, first.output.track));
-    until(h, bench, |h| !stale(h, first.output.track));
+    until(h, bench, |h| current(h, first.output.track));
     settle(h);
     assert_eq!(h.state().panel.error(), None);
     assert!(h.state().panel.lane_rect(first.output.track).is_some(), "its lane is drawn");

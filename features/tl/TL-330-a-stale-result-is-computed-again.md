@@ -25,5 +25,7 @@ A result is stale once what it was computed from changed: eventfull's status lig
   It is off too when another run lies over the input, or this version has no analysis that computed the lane.
 - Done: a stopped recording's run is closed first, as a save closes it. Its writer stays open until then, and a result
   of a run that could grow is stale.
+- Not yet: bursts or an operator over a rate computed again. eventfull adds the rate's track only with its first window,
+  so what reads it is refused, and its lane goes with the old rate; the log says why.
 - A result under another run stays stale: its input's own samples would be read again, with the same outcome.
 - A result kept by hand (TL-242) is kept no more once computed again, as after a change of its settings.
