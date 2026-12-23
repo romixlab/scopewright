@@ -48,3 +48,27 @@ fn a_follow_reads_what_its_input_seals_after_it_began() {
     capture.close().expect("the input closed");
     rate.finish().expect("the rate closed");
 }
+
+/// A result kept back holds its items and still shows nowhere, closed or not, until its run is shown.
+#[test]
+fn a_result_kept_back_stays_off_the_timeline_until_it_is_shown() {
+    let captures = Captures::in_memory(SessionClock::new([1; 16], Tick(0))).expect("a store in memory");
+    let store: &Arc<Store> = captures.store();
+    let mut capture = captures.begin(7).expect("a run");
+    let (track, mut writer) = capture.add_events(&TEXT, TrackHints::default()).expect("a track");
+    for at in 0..EVENTS {
+        writer.push(Tick(at * 1_000_000), Tick(at * 1_000_000), 0, &[]).expect("an event");
+    }
+    writer.seal().expect("sealed");
+    let settings = RateSettings::every(Nanos::new(10_000_000), Nanos::new(10_000_000));
+    let options = RunOptions { nonce: 8, ..RunOptions::deterministic() };
+    let rate = Rate::begin(store, (capture.id(), track), (&settings, options), (None, &no_resolve)).expect("the rate");
+    let mut rate = rate.kept_back();
+    rate.step().expect("a step");
+    let (run, result) = (rate.run(), rate.track());
+    let (_, written) = rate.finish().expect("the rate closed");
+    assert!(written > 0, "it holds the rate");
+    assert!(store.layers(result).is_empty(), "and shows nowhere");
+    captures.show(run).expect("shown");
+    assert_eq!(store.layers(result).len(), 1, "until the caller shows it");
+}
