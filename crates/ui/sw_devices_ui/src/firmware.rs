@@ -11,6 +11,7 @@ use sw_dfu::{Cause, Failure, Firmware, Progress, Release, Run, Stage, Step, Targ
 use sw_panels::{DevicePanel, DeviceView, Failed};
 use ve_device::{Number, PanelButton, PanelCard, Section, State, Steps, Value, row, sign};
 use ve_theme::UiExt as _;
+use wire_weaver::call::CallError;
 use ww_si::Millis;
 
 use offer::{Look, Press, Seen, busy, why_not};
@@ -133,14 +134,18 @@ impl FirmwareView {
             look => look,
         };
         let firmware = device.model();
-        Seen {
+        let mut seen = Seen {
             cannot: why_not(firmware, sw_dfu::linked().is_some()),
             device: device.state(),
             running: firmware.version().cloned(),
             look,
             progress: self.run.as_ref().map(Run::now),
             is_updating: device.is_waiting(UPDATE),
+        };
+        if seen.is_failure_over() {
+            seen.progress = None;
         }
+        seen
     }
 }
 
@@ -148,10 +153,12 @@ impl FirmwareView {
 fn card<'a>(device: &'a DevicePanel<Firmware>, seen: &'a Seen) -> PanelCard<'a> {
     let card = device.card("Firmware");
     if seen.is_updating {
-        let is_untouched = seen
-            .progress
-            .as_ref()
-            .is_none_or(|now| matches!(now.stage, Stage::Waiting | Stage::At(Step::Check)));
+        let is_untouched = seen.progress.as_ref().is_none_or(|now| match now.stage {
+            Stage::Waiting | Stage::At(Step::Check) => true,
+            // a device that is still there did not restart: the person may not have said yes
+            Stage::At(Step::Restart) => matches!(seen.device, State::Ready),
+            _ => false,
+        });
         let note = if is_untouched {
             "Nothing is written yet."
         } else {
@@ -276,7 +283,7 @@ fn place(step: Step) -> usize {
 fn failed_word(failure: &Failure) -> &'static str {
     match failure.cause {
         Cause::SumDiffers => "differs",
-        Cause::Restart(_) => "refused",
-        Cause::OtherVersion { .. } | Cause::Updater(_) => "failed",
+        Cause::Restart(CallError::Api(_)) => "refused",
+        Cause::Restart(_) | Cause::OtherVersion { .. } | Cause::Updater(_) => "failed",
     }
 }

@@ -76,6 +76,11 @@ impl Failure {
             Step::Back => Flash::Written,
         }
     }
+
+    /// Whether the restart was never sent: the person or the policy said no. The device then did nothing.
+    pub fn is_unsent(&self) -> bool {
+        matches!(self.cause, Cause::Restart(CallError::Denied(_)))
+    }
 }
 
 impl fmt::Display for Refusal {
@@ -154,6 +159,14 @@ mod tests {
         assert_eq!(cut.flash(), Flash::Partial);
         assert!(cut.to_string().ends_with("bootloader. The USB cable was pulled."));
         assert_eq!(failure(Step::Back, Cause::SumDiffers).flash(), Flash::Written);
+    }
+
+    #[test]
+    fn only_a_denied_restart_was_never_sent() {
+        let restart = |refused| failure(Step::Restart, Cause::Restart(refused));
+        assert!(restart(CallError::Denied(None)).is_unsent());
+        assert!(!restart(CallError::Api(Refusal(DfuError::Busy))).is_unsent());
+        assert!(!failure(Step::Check, Cause::SumDiffers).is_unsent());
     }
 
     #[test]
