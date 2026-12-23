@@ -201,3 +201,30 @@ fn a_text_that_is_no_decoder_is_refused() {
         Rhai.decoder("wrong", text, &Limits::default(), Arc::new(|| Go::On)).expect_err(text);
     }
 }
+
+/// Ten seconds of a GPS receiver's text at 100,000 bytes each second, in chunks of 100 bytes.
+fn ten_seconds_of_gps() -> Vec<Vec<u8>> {
+    const BYTES: usize = 1_000_000;
+    let mut text = Vec::with_capacity(BYTES + 100);
+    let mut second = 0_u32;
+    while text.len() < BYTES {
+        let body = format!("GPGGA,{second:06},4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,");
+        let sum = body.bytes().fold(0, |sum, byte| sum ^ byte);
+        text.extend_from_slice(format!("${body}*{sum:02X}\r\n").as_bytes());
+        second += 1;
+    }
+    text.chunks(100).map(<[u8]>::to_vec).collect()
+}
+
+#[test]
+#[ignore = "measures time, so a busy PC can fail it: run it alone, in a release build"]
+fn the_gps_decoder_keeps_up_with_100_000_bytes_each_second() {
+    let text = ten_seconds_of_gps();
+    let chunks: Vec<&[u8]> = text.iter().map(Vec::as_slice).collect();
+    let begun = std::time::Instant::now();
+    let (items, error) = decode(GPS, &Limits::default(), &chunks);
+    let took = begun.elapsed();
+    assert!(error.is_none(), "{error:?}");
+    assert!(items.len() > 10_000 && items.iter().all(|item| item.verdict == Verdict::Ok), "each sentence is right");
+    assert!(took < std::time::Duration::from_secs(10), "ten seconds of text took {took:?}");
+}
