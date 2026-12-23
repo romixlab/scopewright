@@ -3,9 +3,9 @@
 //! A new session is untitled, its data in RAM ([crate::memory]): it spills to a scratch folder of its own when the
 //! process has folders.
 //! A project opens in a session of its own, or the session that has it open already is attached to; one opened
-//! anew hands the layout it kept to the window that will show it. The caller's connection binds to the session made
-//! or opened, and the person's moves the focus there; the session the caller leaves closes when it holds nothing and
-//! nobody else is on it. A close ends the caller's session and its connections move to the focused one; the only
+//! anew hands the layout it kept to the window that will show it, before the focus moves there. The caller's
+//! connection binds to the session made or opened, and the person's moves the focus there; the session the caller
+//! leaves closes when it holds nothing and nobody else is on it. A close ends the caller's session and its connections move to the focused one; the only
 //! session gets a new untitled project in its place instead.
 
 use crate::calls::{connection, invalid};
@@ -115,16 +115,21 @@ pub(crate) fn open(process: &Process, cx: &CallContext, path: &str) -> Reply<Ses
     let folders = locked(&process.folders).clone().ok_or_else(|| Error::unavailable(project::NO_FILES))?;
     let file = project::file_for(&folders, &process.actors, (cx, sw_actors::Access::Read), path)?;
     let references_in = project::references_in(&folders, &process.actors, cx)?;
+    let me = process.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
     let left = process.session(cx);
     let (id, fresh) = session_for(process, &folders, (&file, references_in.as_deref()))?;
+    let session = process.with_sessions(|sessions| sessions.get(id).cloned());
+    // Before the caller's focus moves: the first frame that shows the project has its results' jobs and its tiles.
+    if let Some(session) = session.as_ref().filter(|_| fresh) {
+        session.opening.store(true, Ordering::Release);
+        sw_jobs::recipes::resume((session, me.id));
+        crate::layouts::arrange_project(process, session);
+    }
     attach(process, cx, id)?;
-    // Before the window lays the project out: one moved to its own window would leave the main one on the empty session.
     replace_empty(process, &left, id);
-    if let Some(session) = process.with_sessions(|sessions| sessions.get(id).cloned()) {
-        if fresh {
-            resume(process, cx, &session)?;
-            crate::layouts::arrange_project(process, &session);
-        }
+    if let Some(session) = session {
+        // Until here one laid out in its own window would leave the main one on the empty session.
+        session.opening.store(false, Ordering::Release);
         crate::compare::opened(process, cx, &folders, &session)?;
     }
     Ok(id)
@@ -145,14 +150,6 @@ fn session_for(
         Some(session) => Ok((session.id, false)),
         None => Ok((open_new(process, folders, (file, references_in))?, true)),
     }
-}
-
-/// Computes again, as jobs of the caller, the derived tracks the project just opened in `session` lacks the data of.
-#[cfg(not(target_arch = "wasm32"))]
-fn resume(process: &Process, cx: &CallContext, session: &Arc<Session>) -> Reply<()> {
-    let me = process.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
-    sw_jobs::recipes::resume((session, me.id));
-    Ok(())
 }
 
 /// The project opened or made in session `id` takes the place of the empty session `left` the caller was on, also when

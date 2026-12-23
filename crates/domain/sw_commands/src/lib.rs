@@ -27,6 +27,7 @@ mod demo_dongle;
 mod describe;
 mod devices;
 mod edits;
+mod extent;
 mod extract;
 mod feed;
 #[cfg(not(target_arch = "wasm32"))]
@@ -122,6 +123,7 @@ pub use spilling::TASK as SPILL_TASK;
 pub use state::PRESENCE_WATCHERS_MAX;
 pub use sw_capture::Tick;
 pub use sw_jobs::bursts::PresetLeftOut;
+pub use sw_session::RunsExtent;
 #[cfg(not(target_arch = "wasm32"))]
 pub use tasks::Threads;
 pub use updates::{Updater, UpdatesArea, UpdatesReply};
@@ -145,7 +147,6 @@ use sw_view_api::{ActivityOwned, ViewError};
 use wire_weaver::authorize::Authorized;
 use wire_weaver::slot::MountBackend;
 use ww_self::ApiBundleOwned;
-use ww_si::Nanos;
 
 /// The id of the process's first session, which it starts with.
 pub const SESSION: SessionId = SessionId(1);
@@ -352,32 +353,6 @@ impl Commands {
         let tapes = session.tapes();
         let (_, run) = tapes.run(run)?;
         Some((run.start(), run.end()?))
-    }
-
-    /// Where the closed runs of the shown session start and end together, those of the projects it compares for a
-    /// comparison (PLAT-32); `None` without one. The timeline opens on this span (PLAT-8), and glides to it for an
-    /// opened demo's scenes (PLAT-60).
-    pub fn runs_span(&self) -> Option<(SessionTime, SessionTime)> {
-        let session = self.shown();
-        let tapes = session.tapes();
-        if tapes.compares() {
-            let (start, end) = tapes.attached_span().ok().flatten()?;
-            return Some((SessionTime::new(Nanos::new(start.0)), SessionTime::new(Nanos::new(end.0))));
-        }
-        let spans = tapes
-            .list()
-            .iter()
-            .flat_map(sw_session::Tape::runs)
-            .filter_map(|run| Some((run.start(), run.end()?)));
-        spans.reduce(|(s0, e0), (s1, e1)| (s0.min(s1), e0.max(e1)))
-    }
-
-    /// Where the last closed run of the shown session ends; `None` without one. A file placed later than the
-    /// session's time ends after it (FILE-7): the timeline's run reaches that far.
-    pub fn runs_end(&self) -> Option<SessionTime> {
-        let session = self.shown();
-        let tapes = session.tapes();
-        tapes.list().iter().flat_map(sw_session::Tape::runs).filter_map(sw_session::Run::end).max()
     }
 
     /// Whether the shown session holds a dated run, by its file or its device (FILE-13): its timeline folds long gaps.

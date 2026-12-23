@@ -12,17 +12,18 @@ use crate::project_window::{First, ProjectWindow};
 use sw_panels::Opened;
 
 impl App {
-    /// Takes the projects opened anew since the last call. Call it before the widgets' logic: the tiles know their
-    /// projects when [App::lay_out_opened] runs.
-    pub(super) fn take_opened(&mut self) {
+    /// Takes the projects opened anew since the last call.
+    fn take_opened(&mut self) {
         self.opened.extend(self.arrangements.take_projects());
         let over = self.opened.len().saturating_sub(PROJECTS_MAX);
         self.opened.drain(..over);
     }
 
-    /// Lays out each project taken by [App::take_opened]; one the main window's tabs do not list yet waits, one closed
-    /// is let go.
-    pub(super) fn lay_out_opened(&mut self, ctx: &egui::Context) {
+    /// Lays out each project opened anew; one that no window can take yet waits, one closed is let go. Whether one was
+    /// laid out. Call it before a window brings a desk to the front: a project shows its tiles from its first frame on.
+    pub(super) fn lay_out_opened(&mut self, ctx: &egui::Context) -> bool {
+        self.take_opened();
+        let mut any = false;
         for (id, kept) in std::mem::take(&mut self.opened) {
             let commands = self.session.commands();
             let Some(info) = commands.session_info(id) else { continue };
@@ -30,16 +31,36 @@ impl App {
             let laid_out = if let Some(window) = self.windows.iter_mut().find(|window| window.shows(id)) {
                 // The project opened in this window, which stays where it is.
                 window.window_mut().lay_out(id, parts(layout.tabs, layout.window))
-            } else if self.main.tabs.lists(id, |other| commands.session_info(other).is_some()) {
+            } else if self.takes(id, &layout) {
                 self.lay_out(ctx, id, layout)
             } else {
                 self.opened.push((id, kept));
                 continue;
             };
+            any = true;
             if let Err(error) = laid_out {
                 self.warn(format!("{}'s own layout is not restored: {error}", &*info.name));
             }
         }
+        any
+    }
+
+    /// Lays out each project opened while the windows drew, and has the frame drawn again with its tiles before it shows.
+    pub(super) fn lay_out_late(&mut self, ctx: &egui::Context) {
+        if self.lay_out_opened(ctx) {
+            ctx.request_discard("a project's tiles are laid out");
+            // Where egui draws no more passes the next frame has them.
+            ctx.request_repaint();
+        }
+    }
+
+    /// Whether the main window can take the project of session `id`, which kept `layout`: once it shows the project,
+    /// or its tabs list it. A project of a window of its own waits for both the tabs and the end of its opening: until
+    /// then the main window counts the empty project it takes the place of, and would be left with no other.
+    fn takes(&self, id: SessionId, layout: &OwnLayout) -> bool {
+        let commands = self.session.commands();
+        let shown = layout.window.is_none() && commands.focused() == id;
+        shown || (!commands.opens(id) && self.main.tabs.lists(id, |other| commands.session_info(other).is_some()))
     }
 
     /// Lays out session `id` as `layout` says: in the main window, or in the window of its own it opens. The main

@@ -8,4 +8,5 @@ code:
 related: [PLAT-19]
 ---
 
-Code: `sw_session/src/stored.rs` (`closed_run`).
+Code: `sw_session/src/stored.rs` (`closed_run`). Such a run counts in no span a timeline opens on
+(`Run::is_placed`, `sw_session/src/extent.rs`).

@@ -263,7 +263,7 @@ fn a_layout_saved_on_the_session_page_opens_the_timeline() {
 }
 
 /// Try the demo opens the demo as a new untitled project (PLAT-60): its session takes the empty one's place, the
-/// timeline shows its tapes, and the view glides to the span its scenes cover.
+/// timeline shows its tapes, and the view opens on the span its scenes cover.
 #[test]
 fn try_the_demo_opens_the_demo_project() {
     let session = TestSession::new("roman", [1; 16]);
@@ -279,7 +279,7 @@ fn try_the_demo_opens_the_demo_project() {
     let start = spans.iter().map(|(_, start, _)| start.raw()).min().expect("the scenes' runs");
     let end = spans.iter().filter_map(|(.., end)| end.map(|end| end.raw())).max().expect("closed runs");
     let room = (end - start) / 5;
-    // The XY view of the PWM outputs opens in front: the timeline glides once its tab shows.
+    // The XY view of the PWM outputs opens in front of the timeline.
     let rail = crate::ui::rail_button(&h, Page::Timeline.title()).rect();
     let tab = h.query_all_by_label(Page::Timeline.title()).find(|n| n.rect() != rail).expect("the timeline's tab");
     tab.click();

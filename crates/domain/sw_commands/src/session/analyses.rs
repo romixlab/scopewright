@@ -91,22 +91,7 @@ impl sw_session_api::analyses::Analyses for AnalysesLevel<'_> {
     async fn offers(&self, cx: &CallContext, track: TrackId) -> Reply<MaxLen<Vec<AnalysisOfferOwned>, OFFERS_MAX>> {
         let session = self.area.session(cx);
         let store = session.tapes().captures().store().clone();
-        let known = sw_jobs::Known {
-            spectrograms: spectrograms(&session),
-            bursts: sw_jobs::bursts::list(&*session),
-            presets: locked(&self.area.process.analysis_presets).clone(),
-            rates: sw_jobs::rate::list(&*session),
-            filters: sw_jobs::filter::list(&*session),
-            heat_maps: sw_jobs::heat_map::list(&*session),
-            operators: sw_jobs::operator::list(&*session),
-            running: session
-                .work
-                .jobs()
-                .list()
-                .filter(|job| job.state == JobStateOwned::Running)
-                .map(|job| job.id)
-                .collect(),
-        };
+        let known = known(self.area.process, &session);
         let offers = sw_jobs::offers::of(&store, track, &known);
         Ok(MaxLen::new(offers.into_iter().map(offer_wire).collect()).expect("OFFERS_MAX bounds a track's lane"))
     }
@@ -114,6 +99,23 @@ impl sw_session_api::analyses::Analyses for AnalysesLevel<'_> {
     async fn presets(&self, _cx: &CallContext) -> Reply<MaxLen<Vec<AnalysisPresetOwned>, PRESETS_MAX>> {
         let presets = locked(&self.area.process.analysis_presets).clone();
         Ok(MaxLen::new(presets).expect("the process keeps at most PRESETS_MAX"))
+    }
+}
+
+/// What the analyses of `session`, one of `process`, are now, with its presets and the jobs that run.
+pub(crate) fn known(process: &Process, session: &Arc<Session>) -> sw_jobs::Known {
+    let jobs = session.work.jobs();
+    let running = jobs.list().filter(|job| job.state == JobStateOwned::Running).map(|job| job.id).collect();
+    drop(jobs);
+    sw_jobs::Known {
+        spectrograms: spectrograms(session),
+        bursts: sw_jobs::bursts::list(&**session),
+        presets: locked(&process.analysis_presets).clone(),
+        rates: sw_jobs::rate::list(&**session),
+        filters: sw_jobs::filter::list(&**session),
+        heat_maps: sw_jobs::heat_map::list(&**session),
+        operators: sw_jobs::operator::list(&**session),
+        running,
     }
 }
 

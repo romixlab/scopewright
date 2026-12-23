@@ -139,6 +139,8 @@ pub(crate) struct Session {
     pub(crate) compares: AtomicBool,
     /// A comparison attaches the session's project (PLAT-32).
     pub(crate) compared: AtomicBool,
+    /// Its project is being opened: the empty session it takes the place of is still there ([crate::opening]).
+    pub(crate) opening: AtomicBool,
     /// When its store is expected to hold its RAM limit, as its keeper last forecast it: within the setting
     /// `session.memory_warn` alone ([sw_session_host::fill]).
     pub(crate) full_in: Mutex<Option<Secs<u32>>>,
@@ -211,6 +213,7 @@ impl Session {
             coloured: AtomicBool::new(false),
             compares: AtomicBool::new(false),
             compared: AtomicBool::new(false),
+            opening: AtomicBool::new(false),
             full_in: Mutex::new(None),
         }
     }

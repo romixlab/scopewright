@@ -311,10 +311,10 @@ async fn a_project_keeps_its_windows_arrangement_and_opens_with_it() {
     assert!(shell.arranged.lock().expect("not poisoned").is_empty(), "the app's other windows stay as they are");
 }
 
-/// A shell that notes which sessions are open when a project's arrangement comes.
+/// A shell that notes whether a project is still being opened when its arrangement comes.
 struct Noting {
     commands: sw_commands::Commands,
-    open: std::sync::Mutex<Vec<SessionId>>,
+    opening: std::sync::Mutex<Vec<(SessionId, bool)>>,
 }
 
 impl sw_commands::Arranger for Noting {
@@ -329,19 +329,18 @@ impl sw_commands::Arranger for Noting {
     }
 
     fn arrange_project(&self, id: SessionId, _arrangement: serde_json::Value) {
-        let known = (1..=id.0).map(SessionId).filter(|known| self.commands.session_info(*known).is_some());
-        *self.open.lock().expect("not poisoned") = known.collect();
+        self.opening.lock().expect("not poisoned").push((id, self.commands.opens(id)));
     }
 }
 
-/// A project that opens a window of its own does so once the empty session it replaces is gone, so the main window is
-/// not left on that one (PLAT-73).
+/// The layout of a project comes before its first frame, while the empty session it replaces is still there; a project
+/// with a window of its own waits for the end of the opening, so the main window is not left on that one (PLAT-73).
 #[tokio::test(start_paused = true)]
-async fn an_untouched_untitled_project_is_gone_before_the_opened_one_is_laid_out() {
+async fn a_layout_comes_while_its_project_opens_and_the_untitled_one_is_gone_after() {
     let bench = Bench::on_files();
     let shell = Arc::new(Noting {
         commands: bench.commands.clone(),
-        open: std::sync::Mutex::default(),
+        opening: std::sync::Mutex::default(),
     });
     bench.commands.use_arranger(shell.clone());
     let (cx, session) = (Bench::person(), bench.served.session());
@@ -351,7 +350,9 @@ async fn an_untouched_untitled_project_is_gone_before_the_opened_one_is_laid_out
     let left = session.current(&cx).await.expect("readable").id;
     session.tab(&cx, left).await.expect("a tab");
     let opened = session.open(&cx, at(&file)).await.expect("opened");
-    assert_eq!(*shell.open.lock().expect("not poisoned"), [opened]);
+    assert_eq!(*shell.opening.lock().expect("not poisoned"), [(opened, true)], "once, before the opening ends");
+    assert!(!bench.commands.opens(opened), "the opening has ended");
+    assert!(bench.commands.session_info(left).is_none(), "the untitled project is gone");
 }
 
 /// A save whose window does not answer keeps the project's data all the same, with the layout it had.

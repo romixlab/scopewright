@@ -15,6 +15,7 @@ mod changes;
 mod colour;
 mod compare;
 mod describe;
+mod extent;
 mod extract;
 mod file;
 #[cfg(test)]
@@ -39,6 +40,7 @@ pub use buses::{BusError, BusTracks};
 pub use changes::{Changes, Position, Reading};
 pub use compare::{CompareFault, apart};
 pub use describe::{ACT_DENIED, ACT_FAILED, ACT_OK, ActDescriber};
+pub use extent::RunsExtent;
 pub use extract::Extracted;
 pub use file::{FileRun, Recorded};
 pub use items::{ArgumentError, Editor, ItemError, Placed, TakeBackError, ThreadError};

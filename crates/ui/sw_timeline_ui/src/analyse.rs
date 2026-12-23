@@ -83,7 +83,7 @@ pub(crate) struct Analyses {
     /// The results whose job failed and why, from the last read.
     jobs_failed: Vec<(TrackId, String)>,
     warning: Warning,
-    /// The store the panel showed at the last poll. Weak: it keeps no closed project open.
+    /// The store of the session the analyses are of. Weak: it keeps no closed project open.
     shown: Weak<Store>,
 }
 
@@ -158,8 +158,22 @@ impl Analyses {
         self.send_or_say(on, span_command(self.caller(), (id, range), store));
     }
 
-    /// Takes the answers of finished calls, the panel showing `store`; reads again when a job moved. Never blocks.
-    pub(crate) fn poll(&mut self, ctx: &egui::Context, store: &Arc<Store>) {
+    /// Knows the analyses of the session `commands` shows from its first frame on: the reads of [Self::poll] answer
+    /// frames later, and the heads and heights of a project's result lanes go by them.
+    pub(crate) fn over(&mut self, commands: &Commands) {
+        let captures = commands.captures();
+        if std::ptr::eq(self.shown.as_ptr(), Arc::as_ptr(captures.store())) {
+            return;
+        }
+        self.shown = Arc::downgrade(captures.store());
+        *self.known.lock().unwrap_or_else(PoisonError::into_inner) = commands.known_analyses();
+        // A command that failed says nothing about another project's analyses.
+        self.warning.failed = None;
+        self.jobs_failed.clear();
+    }
+
+    /// Takes the answers of finished calls; reads again when a job moved. Never blocks.
+    pub(crate) fn poll(&mut self, ctx: &egui::Context) {
         let api = &self.api;
         for done in self.feed.poll(ctx, || sw_panels::run(api, Spec::read("session.analyses.read"), read)) {
             let Answer { on, done } = match done {
@@ -181,12 +195,6 @@ impl Analyses {
                     self.warning.failed = failed.map(|text| Failure { on, text });
                 }
             }
-        }
-        // A command that failed says nothing about another project's analyses.
-        if !std::ptr::eq(self.shown.as_ptr(), Arc::as_ptr(store)) {
-            self.shown = Arc::downgrade(store);
-            self.warning.failed = None;
-            self.jobs_failed.clear();
         }
         if let Some(error) = sw_panels::failed_read(&mut self.feed, ctx, RETRY) {
             self.warning.unread = Some(format!("The analyses could not be read: {error}"));
