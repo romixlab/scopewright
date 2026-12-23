@@ -3,3 +3,9 @@ allow-print-in-tests = true
 allow-unwrap-in-tests = true
 cognitive-complexity-threshold = 15
 max-fn-params-bools = 1
+# a control shows the one card of ve_theme, not egui's plain text (PLAT-76); a crate without egui has no
+# such path, which allow-invalid passes
+disallowed-methods = [
+    { path = "egui::Response::on_hover_text", reason = "show a ve_theme::Tip: the name, what a click does, why it is off", allow-invalid = true },
+    { path = "egui::Response::on_disabled_hover_text", reason = "a ve_theme::Tip says it with off_because", allow-invalid = true },
+]
