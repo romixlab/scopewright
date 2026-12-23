@@ -55,6 +55,8 @@ pub(crate) struct Process {
     pub(crate) arranger: Mutex<Option<Arc<dyn Arranger>>>,
     /// The app's updater, once it gave one (PLAT-48).
     pub(crate) updater: Mutex<Option<Arc<dyn crate::updates::Updater>>>,
+    /// The scripts of the sessions and their runs (SCR-1).
+    pub(crate) scripts: crate::scripts::Scripting,
     pub(crate) devices: Devices,
     /// The WireWeaver hub, once the app gave one.
     pub(crate) hub: Mutex<Option<Arc<dyn HubPort>>>,
@@ -113,6 +115,7 @@ impl Process {
             files: Mutex::default(),
             arranger: Mutex::default(),
             updater: Mutex::default(),
+            scripts: crate::scripts::Scripting::default(),
             devices: Devices::default(),
             hub: Mutex::default(),
             demo: Mutex::default(),
@@ -261,10 +264,10 @@ impl Process {
         self.is_person(connection) && !self.actors.asks_on(connection)
     }
 
-    /// Closes session `id` when it holds nothing, is not focused, no tab or window of the person is bound to it and no
-    /// agent runs in one of its tiles.
+    /// Closes session `id` when it holds nothing, is not focused, no tab or window of the person is bound to it, it has
+    /// no script and no agent runs in one of its tiles.
     pub(crate) fn close_if_unused(&self, id: SessionId) {
-        if self.agents.seats().iter().any(|seat| seat.session == id) {
+        if self.scripts.holds(id) || self.agents.seats().iter().any(|seat| seat.session == id) {
             return;
         }
         // Read before the lock: the actors take their own.
@@ -314,6 +317,7 @@ impl Process {
         }
         if let Some(session) = &removed {
             crate::tabs::end(self, id);
+            self.scripts.forget(id);
             locked(&self.links).forget(id);
             session.feed.wake();
             self.note(ChangeKind::Sessions);

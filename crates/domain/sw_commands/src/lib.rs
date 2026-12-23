@@ -128,7 +128,7 @@ pub use quitting::Unfinished;
 pub use reading::TASK as READ_TASK;
 #[cfg(not(target_arch = "wasm32"))]
 pub use saving::TASK as SAVE_TASK;
-pub use scripts::{Scripting, ScriptsArea};
+pub use scripts::ScriptsArea;
 pub use seats::SeatError;
 pub use session::{FILE_OPEN_TASK, KEEP_TASK, OPEN_TASK, RECENT_TASK, SessionArea, UNTITLED};
 #[cfg(all(feature = "test-support", not(target_arch = "wasm32")))]
@@ -493,6 +493,11 @@ impl Commands {
     /// layout's to it.
     pub fn use_arranger(&self, arranger: Arc<dyn Arranger>) {
         *locked(&self.process.arranger) = Some(arranger);
+    }
+
+    /// Lets the `scripts` commands check and run texts in `language`, for a person as `settings` say (SCR-1).
+    pub fn use_scripts(&self, language: Arc<dyn sw_script::Language>, settings: sw_settings::ScriptsSettings) {
+        self.process.scripts.use_language(language, settings);
     }
 
     /// Lets the `updates` commands act on the app's releases through `updater` (PLAT-48).

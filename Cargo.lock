@@ -6128,6 +6128,7 @@ dependencies = [
  "sw_paths",
  "sw_reader",
  "sw_regmap",
+ "sw_script",
  "sw_script_api",
  "sw_session",
  "sw_session_api",

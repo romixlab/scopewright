@@ -31,6 +31,12 @@ pub struct Store {
 }
 
 impl Store {
+    /// Whether it has no script.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.scripts.is_empty()
+    }
+
     /// The scripts, by name.
     #[must_use]
     pub fn list(&self) -> MaxLen<Vec<ScriptInfoOwned>, SCRIPTS_MAX> {

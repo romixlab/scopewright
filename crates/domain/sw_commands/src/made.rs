@@ -12,7 +12,11 @@ use ww_api::prelude::MaxLen;
 type Reply<T> = Result<T, CallError<CaptureError>>;
 
 /// Makes `tracks` on a run of their own.
-pub(crate) fn create(_process: &Arc<Process>, _cx: &CallContext, _tracks: &NewTracksOwned) -> Reply<MaxLen<Vec<TrackRef>, MADE_TRACKS_MAX>> {
+pub(crate) fn create(
+    _process: &Arc<Process>,
+    _cx: &CallContext,
+    _tracks: &NewTracksOwned,
+) -> Reply<MaxLen<Vec<TrackRef>, MADE_TRACKS_MAX>> {
     // TODO(SCR-1): the run, its tracks and who may fill them
     Err(Error::unimplemented("capture.create_tracks").into())
 }

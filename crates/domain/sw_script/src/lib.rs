@@ -37,7 +37,7 @@ pub use fake::{FakeHost, FakeSamples, fake_table};
 pub use host::{Args, Call, Go, Host, HostError, Op, StreamId};
 pub use language::{Checked, Fault, FaultKind, Language, Named, Noted};
 pub use limits::{Limits, Steps};
-pub use run::{AtEnd, Control, NewRun, RunHost, Runs, StartError, Started, Time};
+pub use run::{AtEnd, Control, Follow, NewRun, RunHost, RunOf, Runs, StartError, Started, Time};
 pub use store::Store;
 pub use table::{Command, CommandKind, Found, Table};
 pub use value::Value;

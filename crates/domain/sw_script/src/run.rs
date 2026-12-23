@@ -17,7 +17,7 @@ use core::task::{Poll, Waker};
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
-use sw_api_types::{ActorId, SessionTime};
+use sw_api_types::{ActorId, SessionId, SessionTime};
 use sw_script_api::{
     LINES_PAGE_MAX, OutputPageOwned, RUNS_KEPT_MAX, RunProgress, SCRIPT_RUNS_MAX, ScriptErrorOwned, ScriptId, ScriptRevision,
     ScriptRunEventOwned, ScriptRunId, ScriptRunOwned, ScriptRunStateOwned, ScriptUse, TextPlace,
@@ -55,6 +55,8 @@ pub enum AtEnd {
 /// Whose run it is, and of what.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RunOf {
+    /// The session whose script it is.
+    pub session: SessionId,
     /// The script.
     pub script: ScriptId,
     /// The revision of its text.
@@ -314,10 +316,23 @@ impl Runs {
         locked(&self.0).runs.get(&run).cloned()
     }
 
-    /// The runs, the newest first.
+    /// Whose `run` is; `None` for an unknown one.
     #[must_use]
-    pub fn list(&self) -> MaxLen<Vec<ScriptRunOwned>, RUNS_KEPT_MAX> {
-        let runs: Vec<_> = locked(&self.0).runs.values().rev().take(RUNS_KEPT_MAX).cloned().collect();
+    pub fn of(&self, run: ScriptRunId) -> Option<RunOf> {
+        self.run(run).map(|run| run.of)
+    }
+
+    /// The runs of `session`, the newest first.
+    #[must_use]
+    pub fn list(&self, session: SessionId) -> MaxLen<Vec<ScriptRunOwned>, RUNS_KEPT_MAX> {
+        let runs: Vec<_> = locked(&self.0)
+            .runs
+            .values()
+            .rev()
+            .filter(|run| run.of.session == session)
+            .take(RUNS_KEPT_MAX)
+            .cloned()
+            .collect();
         let infos = runs.iter().map(|run| run.info(&locked(&run.shown))).collect();
         MaxLen::new(infos).expect("at most RUNS_KEPT_MAX were taken")
     }
@@ -349,9 +364,9 @@ impl Runs {
         })
     }
 
-    /// Stops every run `is_of` picks: those of a session that closes.
-    pub fn stop_all(&self, is_of: impl Fn(&RunOf) -> bool) {
-        for run in locked(&self.0).runs.values().filter(|run| is_of(&run.of)) {
+    /// Stops every run of `session`, which closes.
+    pub fn stop_all(&self, session: SessionId) {
+        for run in locked(&self.0).runs.values().filter(|run| run.of.session == session) {
             run.control.stop();
         }
     }
