@@ -157,9 +157,11 @@ impl Pin {
         self.input.filter(|_| !self.is_off())
     }
 
-    /// The levels it read in the last [TRACE], 1 for high, the newest last.
+    /// The levels it read in the last [TRACE], 1 for high, the newest last. The first reading alone counts twice, so it
+    /// already draws as a line.
     pub fn trace(&self) -> Vec<f32> {
-        self.levels.iter().map(|level| if level.is_high() { 1.0 } else { 0.0 }).collect()
+        let first = self.levels.front().filter(|_| self.levels.len() == 1);
+        first.into_iter().chain(&self.levels).map(|level| if level.is_high() { 1.0 } else { 0.0 }).collect()
     }
 
     /// Whether it can be set to `mode`; `None` while the pin has not said.
@@ -237,7 +239,7 @@ mod tests {
         let mut bank = Bank::default();
         take(&mut bank, "gpio[1].pin[0].mode", &Mode::Input);
         take(&mut bank, "gpio[1].pin[0].input_level", &Level::High);
-        assert_eq!(pin(&bank, 0).trace(), [1.0]);
+        assert_eq!(pin(&bank, 0).trace(), [1.0, 1.0]);
         take(&mut bank, "gpio[1].pin[0].mode", &Mode::Analog);
         take(&mut bank, "gpio[1].pin[0].input_level", &Level::Low);
         assert_eq!(pin(&bank, 0).level(), None);
