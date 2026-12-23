@@ -59,13 +59,12 @@ release-files:
 # After a release tag is pushed (PLAT-50): waits for the release workflow, verifies each package's attestation and
 # checksum, signs the manifest with the minisign secret key, publishes the draft and moves the channel's manifest.
 # The key is the attachment scopewright.key of the entry "Scopewright signing key" in the KeePassXC database at
-# SCOPEWRIGHT_RELEASE_KDBX, piped by keepassxc-cli into `ve-release sign --secret-key -`, never a file. ve-release
-# comes from the vhrd_egui commit Cargo.lock pins, as in the release workflow. FLAGS go to `ve-release sign`, such
-# as `--dry-run`.
+# SCOPEWRIGHT_RELEASE_KDBX; ve-release reads it into memory, never into a file. ve-release comes from the vhrd_egui
+# commit Cargo.lock pins, as in the release workflow. FLAGS go to `ve-release sign`, such as `--dry-run`.
 # Sign and publish the release VERSION
 release-sign version *flags:
     cargo install --quiet --locked --root target/release-tools --git https://github.com/vhrdtech/vhrd_egui --rev "$(grep -A2 '^name = "ve_launch"$' Cargo.lock | sed -n 's/^source = ".*#\([0-9a-f]*\)"$/\1/p')" ve_release_cli
-    keepassxc-cli attachment-export --stdout "${SCOPEWRIGHT_RELEASE_KDBX:?set it to the KeePassXC database that holds the entry Scopewright signing key}" "Scopewright signing key" scopewright.key | target/release-tools/bin/ve-release sign --app scopewright --repo romixlab/scopewright --version {{ version }} --keys deploy/release-keys --secret-key - --wait {{ flags }}
+    target/release-tools/bin/ve-release sign --app scopewright --repo romixlab/scopewright --version {{ version }} --keys deploy/release-keys --key-database-env SCOPEWRIGHT_RELEASE_KDBX --key-entry "Scopewright signing key" --key-attachment scopewright.key --wait {{ flags }}
 
 # LIB: eventfull, vhrd_egui, wire_weaver, or any crate of a git dependency; every crate of its repo moves. ALSO:
 # crates of the git dependencies LIB shares, moved to their newest commit, as cargo moves the part LIB uses: one

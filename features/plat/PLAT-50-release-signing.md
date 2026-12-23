@@ -14,7 +14,7 @@ packages, signs it with the owner's minisign key, publishes the draft and puts `
 fixed `manifest` release the app reads. A `vX.Y.Z-beta.N` tag publishes a pre-release and moves only `beta.json`.
 
 - The keys: `deploy/release-keys/release.pub` and `backup.pub`, made with stock `minisign -G`; the secret keys stay
-  in the owner's KeePassXC, encrypted. `keepassxc-cli` reads the attachment `scopewright.key` of the entry
-  "Scopewright signing key" from the database at `SCOPEWRIGHT_RELEASE_KDBX` into a pipe, never a file; the
-  database password and the key's passphrase are typed.
+  in the owner's KeePassXC, encrypted. `ve-release sign` reads the attachment `scopewright.key` of the entry
+  "Scopewright signing key" from the database at `SCOPEWRIGHT_RELEASE_KDBX` into memory, never into a file. It asks
+  for the database password and the key's passphrase.
 - Code: `justfile` (`release-sign`), `deploy/release-keys/`. Tests: vhrd_egui `ve_release_cli_fixture`.
