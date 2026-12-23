@@ -1,12 +1,14 @@
 //! VIO, the signal level of the SBU pins and of H1 to H3.
 
 use super::{Ask, DETECT, VIO, written};
-use egui::Ui;
+use egui::{Align2, FontId, Rect, Sense, Stroke, Ui, pos2, vec2};
 use portwright_api::VioRange;
+use std::ops::RangeInclusive;
 use sw_panels::DevicePanel;
 use sw_portwright::pins::{Pins, found};
 use sw_portwright::{send, words};
 use ve_device::{Choice, Kind, LimitBar, Live, PanelButton, Section, State, Value, row, sign};
+use ve_theme::Tokens;
 use ww_si::Volt;
 
 /// What VIO is, for its tooltips.
@@ -15,6 +17,11 @@ const ABOUT: &str = "High level of the SBU pins and of H1 to H3. Set it to the l
 const BAR: f32 = 170.0;
 /// How near a level is to a usual one to count as it, in volts: the dongle rounds to its own steps.
 const NEAR: f64 = 0.01;
+/// How near to a usual level the mark stops at it, in volts: less than one step of an arrow key, which must get away.
+const STOP: f64 = 0.05;
+/// The room of the ticks' words under the bar, and how long a tick is, points.
+const TICKS: f32 = 12.0;
+const TICK: f32 = 5.0;
 
 /// The usual levels, by the names of their choices.
 fn usual() -> [(&'static str, Volt); 5] {
@@ -32,7 +39,7 @@ pub(super) fn vio(ui: &mut Ui, device: &DevicePanel<Pins>, asks: &mut Vec<Ask>) 
     let pins = device.model();
     let state = level_state(device);
     Section::new(sign::POWER, "VIO, the signal level").show(ui, |ui| {
-        asks.extend(row(ui, "level", |ui| bar(ui, pins, state.clone())));
+        asks.extend(bar(ui, pins, state.clone()));
         asks.extend(row(ui, "usual", |ui| choice(ui, pins, state)));
         asks.extend(row(ui, "target", |ui| detect(ui, device)));
         if let Some(target) = pins.target.as_ref() {
@@ -55,19 +62,56 @@ fn fixed(pins: &Pins) -> Option<String> {
     Some(format!("VIO is fixed at {} on this board.", written(Some(range.max.to_f64()))))
 }
 
-/// VIO on the range of the board.
+/// VIO on a bar from 0 V, where the mark stands while it is off, with ticks at the usual levels.
 fn bar(ui: &mut Ui, pins: &Pins, state: State) -> Option<Ask> {
     let now = pins.vio.as_ref().map(|level| level.to_f64());
-    // before the range is read the bar is empty and takes no input
-    let scale = pins.vio_range.as_ref().map_or(0.0..=1.0, |range| range.min.to_f64()..=range.max.to_f64());
+    let taken = |place: f64| pins.vio_range.as_ref().map_or(place, |range| nearest(range, now, place));
     let live = Live { now, ..Live::default() };
-    let bar = LimitBar::new("VIO", ABOUT, Kind::Level, scale).live(live).limit(now);
-    let asked = bar.written(|volts| written(Some(volts))).width(BAR).link("vio").state(state.clone()).show(ui);
-    let shown = asked.held.or(now);
-    // a level that cannot be changed is still a live value
-    let state = if matches!(state, State::NotNow(_)) { State::Ready } else { state };
-    ui.add(Value::new("VIO level", ABOUT, written(shown)).link("vio").state(state));
-    asked.wanted.map(|volts| Ask::Vio(send::volts(volts)))
+    let bar = LimitBar::new("VIO", ABOUT, Kind::Level, scale(pins)).live(live).limit(now);
+    let bar = bar.written(|volts| written(Some(volts))).width(BAR).link("vio").state(state.clone());
+    let asked = row(ui, "level", |ui| {
+        let asked = bar.show(ui);
+        let shown = asked.held.map(taken).or(now);
+        // a level that cannot be changed is still a live value
+        let state = if matches!(state, State::NotNow(_)) { State::Ready } else { state };
+        ui.add(Value::new("VIO level", ABOUT, written(shown)).link("vio").state(state));
+        asked
+    });
+    ticks(ui, pins, asked.response.rect);
+    asked.wanted.map(|place| Ask::Vio(send::volts(taken(place))))
+}
+
+/// The bar's ends. Before the range is read the bar is empty and takes no input.
+fn scale(pins: &Pins) -> RangeInclusive<f64> {
+    0.0..=pins.vio_range.as_ref().map_or(1.0, |range| range.max.to_f64())
+}
+
+/// The level a board of `range` is asked for when the mark is let go at `place`: a usual one close by, else the place
+/// itself. Between 0 V and the lowest level there is nothing: a mark that comes from off goes to the lowest, one that
+/// comes from a level goes to the nearer end.
+fn nearest(range: &VioRange, now: Option<f64>, place: f64) -> f64 {
+    let (min, max) = (range.min.to_f64(), range.max.to_f64());
+    let is_off = now.is_none_or(|now| now < NEAR);
+    let off_below = if is_off { STOP } else { min / 2.0 };
+    if place < off_below {
+        return 0.0;
+    }
+    let levels = usual().into_iter().filter(|(_, level)| takes(range, level));
+    let mut stops = levels.map(|(_, level)| level.to_f64());
+    stops.find(|stop| (stop - place).abs() < STOP).unwrap_or(place.clamp(min, max))
+}
+
+/// The usual levels this board makes, as ticks under the bar at `bar`.
+fn ticks(ui: &mut Ui, pins: &Pins, bar: Rect) {
+    let (strip, _) = ui.allocate_exact_size(vec2(ui.available_width(), TICKS), Sense::hover());
+    let Some(range) = &pins.vio_range else { return };
+    let ink = Tokens::of_ui(ui).colors.text_muted;
+    let end = range.max.to_f64();
+    for (name, level) in usual().iter().filter(|(_, level)| takes(range, level)) {
+        let x = bar.left() + bar.width() * (level.to_f64() / end) as f32;
+        ui.painter().vline(x, bar.bottom() - TICK..=bar.bottom(), Stroke::new(1.0, ink));
+        ui.painter().text(pos2(x, strip.top()), Align2::CENTER_TOP, name, FontId::monospace(10.0), ink);
+    }
 }
 
 /// The usual levels to pick from.
@@ -99,4 +143,41 @@ fn detect(ui: &mut Ui, device: &DevicePanel<Pins>) -> Option<Ask> {
         3.3 V meanwhile, and the pull-ups go off.";
     let button = PanelButton::new("Find the level", about).state(device.held(DETECT, hold));
     ui.add(button).clicked().then_some(Ask::Detect)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn board() -> VioRange {
+        VioRange { min: Volt::milli(1_200), max: Volt::milli(3_300) }
+    }
+
+    fn asked(now: f64, place: f64) -> Volt {
+        send::volts(nearest(&board(), Some(now), place))
+    }
+
+    #[test]
+    fn the_bar_has_a_place_for_off() {
+        let pins = Pins {
+            vio: Some(Volt::milli(0)),
+            vio_range: Some(board()),
+            ..Pins::default()
+        };
+        assert_eq!(scale(&pins), 0.0..=3.3);
+    }
+
+    #[test]
+    fn the_mark_never_asks_for_a_level_the_board_does_not_make() {
+        assert_eq!(asked(0.0, 0.02), Volt::milli(0), "a click on the mark at off");
+        assert_eq!(asked(0.0, 0.066), Volt::milli(1_200), "one step up from off");
+        assert_eq!(asked(1.8, 0.9), Volt::milli(1_200));
+        assert_eq!(asked(1.8, 0.4), Volt::milli(0));
+    }
+
+    #[test]
+    fn the_mark_stops_at_a_usual_level_and_gets_away_from_it() {
+        assert_eq!(asked(3.3, 1.83), Volt::milli(1_800));
+        assert_eq!(asked(1.8, 1.866), Volt::milli(1_866));
+    }
 }

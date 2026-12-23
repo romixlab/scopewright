@@ -1,6 +1,6 @@
 //! The Pins panel on the mock dongle: who holds the pins, and what each control asks for.
 
-use egui::vec2;
+use egui::{pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use portwright_api::{BoardVariant, Orientation, SbuFunction};
@@ -99,7 +99,7 @@ fn nothing_reaches_past_the_right_edge() {
 fn pullups_without_vio_say_why_not() {
     let bench = Bench::start();
     let mut h = open(&bench);
-    until(&mut h, "the pull-ups", |h| shows(h, "Pull-ups: off"));
+    until(&mut h, "the pull-ups", |h| shows(h, "Pull-ups: no pull-up"));
     h.get_by_label("Pull-ups").click();
     until(&mut h, "the reason", |h| shows(h, "No power on VIO"));
     assert!(!bench.mock.with(|state| state.sbu_pull_ups()));
@@ -112,6 +112,30 @@ fn a_usual_level_is_set() {
     until(&mut h, "VIO off", |h| shows(h, "VIO level: 0.000"));
     h.get_by_label("1.8").click();
     until(&mut h, "the level", |h| shows(h, "VIO level: 1.800"));
+}
+
+#[test]
+fn the_bar_starts_at_off() {
+    let bench = Bench::start();
+    let mut h = open(&bench);
+    until(&mut h, "VIO off", |h| shows(h, "VIO level: 0.000"));
+    let bar = h.get_by_label("VIO").rect();
+    let place = pos2(bar.left() + bar.width() * (1.8 / 3.3), bar.center().y);
+    h.drag_at(place);
+    h.drop_at(place);
+    until(&mut h, "the level under the pointer", |h| shows(h, "VIO level: 1.800"));
+}
+
+#[test]
+fn the_wires_stand_on_one_line() {
+    let bench = held_by(SbuFunction::Swd, Orientation::Normal);
+    let mut h = open(&bench);
+    until(&mut h, "the wires", |h| shows(h, "SBU1: SWCLK"));
+    let middle = |label: &str| h.get_by_label(label).rect().center().y;
+    let line = middle("SBU1");
+    for label in ["SBU2", "SBU level", "Pull-ups"] {
+        assert!((middle(label) - line).abs() < 1.0, "{label} is on another line");
+    }
 }
 
 #[test]
