@@ -1,11 +1,12 @@
-//! The commander's drawing: the bar with Add and Save, and a row per transaction with its fields, Send, Remove and
-//! the answer of its last send.
+//! The commander's drawing: the choice of the view, the bar with Add and Save, and a row per transaction with its
+//! fields, Send, Remove and the answer of its last send.
 
 use crate::panel::Ask;
 use crate::rows::{Kind, Last, Row, reply_text};
 use egui::{Button, ComboBox, Grid, Response, ScrollArea, TextEdit, Ui, WidgetInfo, WidgetType, vec2};
 use sw_i2c::Reply;
 use ve_theme::UiExt as _;
+use ve_theme::props::Segmented;
 
 /// Width of the name field, in points.
 const NAME_WIDTH: f32 = 120.0;
@@ -17,26 +18,42 @@ const BYTES_WIDTH: f32 = 140.0;
 const LEN_WIDTH: f32 = 36.0;
 
 /// Names the control `response`, a `kind`, `name` for screen readers and tests: "Send row 1".
-fn name(response: &Response, kind: WidgetType, name: &str) {
+pub(crate) fn name(response: &Response, kind: WidgetType, name: &str) {
     response.widget_info(|| WidgetInfo::labeled(kind, response.enabled(), name));
+}
+
+/// What the commander shows of its bus.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum View {
+    /// The rows, each a transaction.
+    #[default]
+    Transactions,
+    /// The registers of a chip.
+    Registers,
+}
+
+/// The choice of the view.
+pub(crate) fn views(ui: &mut Ui, view: &mut View) {
+    Segmented::new(view)
+        .item(View::Transactions, "Transactions", "Reads and writes you put together, saved for this bus")
+        .item(View::Registers, "Registers", "The registers of a chip by name: read them, change their bits")
+        .show(ui);
 }
 
 /// The bar over the rows: Add, Undo remove of the row `removed` last, Save and whether the rows are saved.
 pub(crate) fn bar(ui: &mut Ui, (rows, removed): (&[Row], Option<&Row>), read: bool, unsaved: bool, asks: &mut Vec<Ask>) {
-    ui.horizontal(|ui| {
-        if ui.button("Add").on_hover_text("Add a transaction to the end of the list").clicked() {
-            asks.push(Ask::Add);
-        }
-        if undo_button(ui, removed).clicked() {
-            asks.push(Ask::UndoRemove);
-        }
-        if save_button(ui, rows, read, unsaved).clicked() {
-            asks.push(Ask::Save);
-        }
-        if unsaved {
-            ui.muted_label("unsaved").on_hover_text("The rows differ from the list saved for this bus");
-        }
-    });
+    if ui.button("Add").on_hover_text("Add a transaction to the end of the list").clicked() {
+        asks.push(Ask::Add);
+    }
+    if undo_button(ui, removed).clicked() {
+        asks.push(Ask::UndoRemove);
+    }
+    if save_button(ui, rows, read, unsaved).clicked() {
+        asks.push(Ask::Save);
+    }
+    if unsaved {
+        ui.muted_label("unsaved").on_hover_text("The rows differ from the list saved for this bus");
+    }
 }
 
 /// Undo remove, which puts back the row `removed` last.
