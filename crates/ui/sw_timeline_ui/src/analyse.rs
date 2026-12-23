@@ -27,10 +27,10 @@
 //! the tile's light (TL-315). A job that failed since the last read and a Compute again that was refused are told in a
 //! toast too (TL-330, module `toasts`).
 
-use crate::spans::{session_span, span_command, track_label, track_name};
+use crate::spans::{respan_command, session_span, span_command, told, track_label, track_name};
 use crate::{bursts, operators, rate};
 use eventfull_timeline::widget::{LaneActionChosen, LaneActions, SelectionActions, UnsavedChosen};
-
+use eventfull_view::status::LaneState;
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 use sw_api::Caller;
 use sw_api::sw_api_types::WidgetSourceOwned;
@@ -42,9 +42,9 @@ use sw_api::sw_session_api::{
     RateSettingsOwned, ResultLane,
 };
 use sw_api_types::ww_si::Millis;
-use sw_api_types::{RunId, TrackId, TrackRef};
-use sw_capture::TickSpan;
+use sw_api_types::{RunId, TimeRange, TrackId, TrackRef};
 use sw_capture::eventfull_store::{LaneTrack, Store};
+use sw_capture::{Tick, TickSpan};
 use sw_commands::Commands;
 use sw_jobs::NoResult;
 use sw_panels::{Api, Changes, Failed};
@@ -59,7 +59,7 @@ const RETRY: Millis<u32> = Millis::new(1_000);
 const NOTHING_TO_READ: &str = "Nothing started: the track no longer holds what this choice reads";
 
 /// What the panel calls the command that computes a stale result again.
-const COMPUTE_AGAIN: &str = "Compute again";
+pub(crate) const COMPUTE_AGAIN: &str = "Compute again";
 
 /// What the menus know of the session's analyses, from the last read.
 pub(crate) type Known = sw_jobs::Known;
@@ -89,6 +89,8 @@ pub(crate) struct Analyses {
     feed: Feed<Answer, Failed, Changes>,
     /// Shared with the menus the timeline draws.
     known: Arc<Mutex<Known>>,
+    /// The span selected in the timeline as of the last frame, shared with the menus it draws.
+    selection: Arc<Mutex<Option<TimeRange>>>,
     /// The results whose job failed and why, from the last read; `None` before the first of the store.
     jobs_failed: Option<Vec<(TrackId, JobId, String)>>,
     warning: Warning,
@@ -128,18 +130,25 @@ impl Analyses {
             feed: sw_panels::following(api.clone(), |what| matches!(what, ChangeKind::Jobs | ChangeKind::Capture)),
             api,
             known: Arc::default(),
+            selection: Arc::default(),
             jobs_failed: None,
             warning: Warning::default(),
             shown: Weak::new(),
         }
     }
 
-    /// The entries of a lane's menu over `store`, for [eventfull_timeline::widget::Timeline::set_lane_actions].
-    pub(crate) fn actions(&self, store: Arc<Store>) -> LaneActions {
-        let known = Arc::clone(&self.known);
+    /// Takes the span selected in the timeline, which a result lane's menu offers to compute (TL-361).
+    pub(crate) fn select(&self, range: Option<TickSpan>) {
+        *self.selection.lock().unwrap_or_else(PoisonError::into_inner) = range.and_then(session_span);
+    }
+
+    /// The entries of a lane's menu over the session `commands` shows, for [eventfull_timeline::widget::Timeline::set_lane_actions].
+    pub(crate) fn actions(&self, commands: Commands) -> LaneActions {
+        let (known, selection) = (Arc::clone(&self.known), Arc::clone(&self.selection));
         Box::new(move |lane| {
             let known = known.lock().unwrap_or_else(PoisonError::into_inner);
-            crate::lane_entries::drawn(sw_jobs::offers::of(&store, lane.track, &known))
+            let selection = *selection.lock().unwrap_or_else(PoisonError::into_inner);
+            crate::lane_entries::drawn(sw_jobs::offers::of(&commands.captures(), lane.track, (&known, selection)))
         })
     }
 
@@ -152,9 +161,10 @@ impl Analyses {
             };
             let captures = commands.captures();
             let store = captures.store();
+            let wall_zero = crate::folds::Folds::of(&commands).wall_zero();
             let tracks = selection.tracks().map_or_else(|| store.all_layers().into_keys().collect(), <[TrackId]>::to_vec);
             let named: Vec<(TrackId, String)> = tracks.into_iter().map(|track| (track, track_name(&commands, store, track))).collect();
-            sw_jobs::offers::span_offers(&captures, span, &named)
+            sw_jobs::offers::span_offers(&captures, (span, wall_zero), &named)
                 .into_iter()
                 .map(crate::lane_entries::plain)
                 .collect()
@@ -202,7 +212,7 @@ impl Analyses {
                 }
                 Done::Sent { what, result } => {
                     let failed = result.err().map(|error| format!("{what} failed: {error}"));
-                    if let (Some(why), Some(on), COMPUTE_AGAIN) = (&failed, on, what.as_str()) {
+                    if let (Some(why), Some(on), true) = (&failed, on, told(&what)) {
                         self.tell(ctx, on.track, why);
                     }
                     self.warning.failed = failed.map(|text| Failure { on, text });
@@ -247,11 +257,12 @@ impl Analyses {
     }
 
     /// What the heads of the result lanes hold: the settings that set a lane apart from its siblings (TL-249), the
-    /// channel switch of a spectrogram of a series in `store` with several channels.
-    pub(crate) fn heads(&self, store: &Store) -> crate::head::Heads {
+    /// channel switch of a spectrogram of a series in `store` with several channels. `wall_zero` is the UTC of session
+    /// time 0 where the ruler reads dates.
+    pub(crate) fn heads(&self, store: &Store, wall_zero: Option<Tick>) -> crate::head::Heads {
         let known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
         crate::head::Heads {
-            texts: sw_jobs::heads::of(&known),
+            texts: sw_jobs::heads::of(&known, wall_zero),
             channels: sw_jobs::heads::channel_switches(store, &known),
         }
     }
@@ -277,6 +288,16 @@ impl Analyses {
         let jobs = self.jobs_failed.iter().flatten().map(|(track, _, why)| ((*track).into(), why.clone()));
         let command = self.warning.failed.as_ref().and_then(|failed| Some((failed.on?, failed.text.clone())));
         jobs.chain(command).collect()
+    }
+
+    /// The states of result lanes `store` does not tell of: the failed ones, and those whose new result is computed but
+    /// not shown yet (TL-361), which come last as a job that runs says more than one that failed before it.
+    pub(crate) fn lane_states(&self, store: &Store) -> Vec<(LaneTrack, LaneState)> {
+        let known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
+        let computing = sw_jobs::computing_unshown(store, &known).into_iter();
+        let computing = computing.map(|track| (track.into(), LaneState::Computing { progress: None }));
+        let failed = self.failed_lanes().into_iter().map(|(lane, reason)| (lane, LaneState::Failed { reason }));
+        failed.chain(computing).collect()
     }
 
     /// Runs the command of the entry `chosen` in a lane's menu over `store`.
@@ -346,6 +367,11 @@ impl Analyses {
         if sw_jobs::recompute::is_entry(id) {
             let what = COMPUTE_AGAIN.to_owned();
             return Some((what.clone(), Box::pin(recompute(api, track, what))));
+        }
+        if let Some(entry) = sw_jobs::respan::Entry::of(id) {
+            let known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
+            let selection = *self.selection.lock().unwrap_or_else(PoisonError::into_inner);
+            return respan_command(api, (track, entry), (sw_jobs::respan::span_of(&known, track), selection));
         }
         let begun = begin_spectrogram(api.clone(), store, track, id)
             .or_else(|| spectrum_view(api.clone(), store, (track, id)))

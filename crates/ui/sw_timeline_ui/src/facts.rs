@@ -2,11 +2,12 @@
 //! what its items are, an imported sound what its file said. Any other lane keeps eventfull's own line, a series' rate
 //! and channels or an item's type.
 
-use eventfull_timeline::widget::{HeadFact, HeadFacts, Timeline};
+use eventfull_timeline::widget::{ComputedOver, HeadFact, HeadFacts, Timeline};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use sw_api::sw_api_types::eventfull_core::ItemsOwned;
 use sw_capture::eventfull_store::{LaneTrack, Store, TrackFacts};
+use sw_capture::{Tick, TickSpan};
 use sw_describe::Describers;
 use sw_jobs::heads::Head;
 
@@ -34,7 +35,8 @@ impl Facts {
         Self { describers, ..Self::default() }
     }
 
-    /// Gives `timeline`, over `store`, what its lanes say, `results` those of the result lanes; whether anything
+    /// Gives `timeline`, over `store`, what its lanes say, `results` those of the result lanes, and the span a result
+    /// lane covers alone, outside which it is drawn as not computed (TL-361); whether anything
     /// changed, so the next frame draws it.
     pub(crate) fn give(&mut self, timeline: &mut Timeline, store: &Store, results: &[Head]) -> bool {
         let version = timeline.tracks().version();
@@ -49,6 +51,8 @@ impl Facts {
                 .filter_map(|track| Some((track.lane(), of(store, &self.describers, track)?)))
                 .collect();
         }
+        let computed = results.iter().filter_map(computed_over).collect();
+        timeline.set_computed_over(computed);
         self.results = results.to_vec();
         let mut now = self.known.clone();
         now.extend(results.iter().map(|head| {
@@ -71,6 +75,13 @@ impl Facts {
         self.given = now;
         changed
     }
+}
+
+/// The span the lane of `head` covers alone, with its words; `None` for one over its whole track.
+fn computed_over(head: &Head) -> Option<(LaneTrack, ComputedOver)> {
+    let (span, text) = head.over.as_ref()?;
+    let span = TickSpan::new(Tick(span.start.raw()), Tick(span.end.raw()))?;
+    Some((head.track.into(), ComputedOver { span, text: text.clone() }))
 }
 
 /// What the lane of `track` in `store` says by its items, told by `describers`, or by its file; none for a type the app

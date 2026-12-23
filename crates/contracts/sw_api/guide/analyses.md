@@ -43,5 +43,5 @@ analysis to show something.
 {"tool":"query","arguments":{"path":"library.decoders"}}
 ```
 
-`library.decoder` gives one with its inputs and parameters. A decoder's lane is for the person too: it has no link and
-its items cannot be read.
+`library.decoder` gives one with its inputs and parameters. A decoder's lane is read like any
+other track, but no link leads to it.

@@ -29,5 +29,5 @@ tests:
   over another app. One that is not open is an error.
 - Missing: a source already open from a menu gets a second view from a link.
 - Missing: a whole track and a source get no light in the timeline.
-- Missing: a decoder's lane is on no tape, so no link leads to it and no call reads it.
+- Missing: a decoder's lane is on no tape, so no link leads to it. The reads of `capture` have it (TL-7).
 - Missing: `reveal` finds neither of two equal tiles restored from a saved arrangement.

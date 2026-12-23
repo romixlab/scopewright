@@ -5,7 +5,7 @@
 
 use crate::bursts::with_bursts;
 use crate::record::Bench;
-use crate::spectrogram::{choose, open_menu};
+use crate::spectrogram::{choose_far, open_menu};
 use crate::{HELD_AT_NS, Side, State, harness, settle};
 use egui::{Pos2, pos2};
 use egui_kittest::Harness;
@@ -45,7 +45,7 @@ pub(crate) fn opened_from(
     commands.set_widget_kinds(sw_panels::widget_kinds().map(|known| known.kind.to_owned()));
     open_menu(h, track);
     for entry in path {
-        choose(h, entry);
+        choose_far(h, entry);
     }
     widget_opened(h, commands, (kind, title), source);
 }
