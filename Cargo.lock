@@ -7072,11 +7072,13 @@ name = "sw_tree"
 version = "0.34.0"
 dependencies = [
  "futures-lite",
+ "portwright_api",
  "sw_actors",
  "sw_api",
  "sw_commands",
  "sw_devices",
  "sw_fake_device",
+ "sw_mock_portwright",
  "wire_weaver",
  "ww_quantity",
  "ww_self",

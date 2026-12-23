@@ -24,10 +24,12 @@ ww_self = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std"] }
 
 [dev-dependencies]
+portwright_api = { workspace = true, features = ["std"] }
 sw_actors = { workspace = true }
 sw_commands = { workspace = true }
 sw_devices = { workspace = true, features = ["test-support"] }
 sw_fake_device = { workspace = true }
+sw_mock_portwright = { workspace = true }
 
 [lints]
 workspace = true
