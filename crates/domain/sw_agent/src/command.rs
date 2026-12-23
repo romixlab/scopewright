@@ -32,7 +32,7 @@ pub struct Launch<'a> {
     pub token: &'a Token,
     /// The conversation.
     pub conversation: &'a Conversation,
-    /// Whether a new conversation starts with [FIRST_PROMPT], where the program takes one.
+    /// Whether a new conversation starts with a short prompt that greets (AI-30), where the program takes one.
     pub greets: bool,
 }
 
