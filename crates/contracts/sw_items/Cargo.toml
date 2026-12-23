@@ -12,7 +12,7 @@ publish = false
 # Wire version of the item types (wire_weaver docs/evolution/versions.md): tapes store them, so a stable line; a
 # change bumps it as the evolution test in tests/it asks
 [package.metadata.wire_weaver]
-wire = "w1.14"
+wire = "w1.15"
 
 [features]
 default = ["std"]

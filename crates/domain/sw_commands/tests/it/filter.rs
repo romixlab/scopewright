@@ -57,10 +57,7 @@ async fn the_bursts_that_pass_are_copied_to_a_lane_of_their_own() {
     let input = bursts(&bench).await;
     let store = bench.commands.captures().store().clone();
 
-    let reply = session.analyses().start(&cx, input, Some(ResultLane(0)), peak_over(0.25, None).into()).await;
-    assert!(matches!(reply, Err(CallError::Common(_))), "no snapshots, no quantity field: {reply:?}");
-
-    bench.commands.set_snapshots(&SNAPSHOTS);
+    // no snapshots given: the file holds the definition of a burst's numbers
     let listed = filtered(&bench, input, (0, peak_over(0.25, Some("Loud clicks")))).await;
     let loud = listed.first().cloned().expect("one result");
     assert_eq!((loud.input, loud.events.get()), (input, 3), "each click peaks at half of full scale");

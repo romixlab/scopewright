@@ -84,10 +84,7 @@ async fn the_bursts_are_counted_per_bin_of_their_peak_and_per_window() {
     let input = bursts(&bench).await;
     let store = bench.commands.captures().store().clone();
 
-    let reply = session.analyses().start(&cx, input, Some(ResultLane(0)), peaks(None).into()).await;
-    assert!(matches!(reply, Err(CallError::Common(_))), "no snapshots, no quantity field: {reply:?}");
-
-    bench.commands.set_snapshots(&SNAPSHOTS);
+    // no snapshots given: the file holds the definition of a burst's numbers
     let listed = counted(&bench, input, (0, peaks(Some("Clicks per peak")))).await;
     let first = listed.first().cloned().expect("one result");
     let want = vec![vec![0, 1, 0, 0], vec![0, 2, 0, 0]];

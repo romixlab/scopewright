@@ -105,19 +105,14 @@ async fn the_bursts_are_counted_per_window_and_new_settings_count_them_again() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn a_filter_on_the_peak_reads_it_by_the_snapshots_given() {
+async fn a_filter_on_the_peak_reads_it_by_the_files_own_definition() {
     let bench = Bench::new();
     let session = bench.served.session();
     let cx = Bench::person();
     let input = bursts(&bench).await;
     let store = bench.commands.captures().store().clone();
 
-    let before = session.jobs().list(&cx).await.expect("the jobs");
-    let reply = session.analyses().start(&cx, input, Some(ResultLane(0)), peak_over(0.25).into()).await;
-    assert!(matches!(reply, Err(CallError::Common(_))), "no snapshots, no quantity field: {reply:?}");
-    assert_eq!(session.jobs().list(&cx).await.expect("the jobs"), before, "no job started");
-
-    bench.commands.set_snapshots(&SNAPSHOTS);
+    // no snapshots given: the file holds the definition of a burst's numbers
     let loud = counted(&bench, input, peak_over(0.25)).await;
     assert_eq!(
         counts(&store, loud.first().expect("one result").output),
