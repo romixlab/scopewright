@@ -84,23 +84,24 @@ impl Commands {
             .collect()
     }
 
-    /// What to hand over of `lanes`, each with the name to fall back on, over `span` or whole: the link's target, and the
-    /// lanes' names, the span and how many items start in it as text. `None` when that is nothing: several whole lanes,
-    /// or a lane without data. What this process cannot read is not counted, and then no count is told.
-    pub fn handed(&self, lanes: &[(TrackId, String)], span: Option<TimeRange>) -> Option<HandOver> {
+    /// What to hand over of the lanes of `tracks` over `span` or whole: the link's target, and the lanes' names, the
+    /// span and how many items start in it as text. `None` when that is nothing: several whole lanes, or a lane without
+    /// data. What this process cannot read is not counted, and then no count is told; such a lane is called what
+    /// `known` says. However many `tracks` there are, `known` is asked for the first [COUNTED_MAX] at most.
+    pub fn handed(&self, tracks: &[TrackId], known: impl Fn(TrackId) -> String, span: Option<TimeRange>) -> Option<HandOver> {
         let session = self.shown();
         let captures = session.tapes().captures().clone();
-        let read = lanes.iter().take(COUNTED_MAX);
-        let read: Vec<Lane> = read.map(|lane| Lane::of(&session, captures.store(), (lane, span))).collect();
+        let read = tracks.iter().take(COUNTED_MAX);
+        let read: Vec<Lane> = read.map(|track| Lane::of(&session, captures.store(), (*track, span), &known)).collect();
         let target = match (read.as_slice(), span) {
             ([Lane { at: Some(track), .. }], Some(range)) => TargetOwned::Stretch { track: *track, range },
             ([Lane { at: Some(track), .. }], None) => TargetOwned::Track(*track),
             (_, Some(range)) => TargetOwned::Range(range),
             (_, None) => return None,
         };
-        let name = names(&read, lanes.len());
+        let name = names(&read, tracks.len());
         let when = span.map_or_else(|| "whole lane".to_owned(), span_text);
-        let count = if lanes.len() > COUNTED_MAX { None } else { count_text(&read) };
+        let count = if tracks.len() > COUNTED_MAX { None } else { count_text(&read) };
         let parts = [Some(name.clone()), Some(when), count];
         let what = parts.into_iter().flatten().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(", ");
         Some(HandOver { target, name, what })
@@ -157,18 +158,19 @@ type Noun = (&'static str, &'static str);
 const ITEMS: Noun = ("item", "items");
 
 impl Lane {
-    /// The lane of `track` in `store`, the store of `session`, over `span` or whole.
-    fn of(session: &Session, store: &Store, ((track, known), span): (&(TrackId, String), Option<TimeRange>)) -> Self {
-        let runs = sw_jobs::runs_over(store, *track).into_iter();
+    /// The lane of `track` in `store`, the store of `session`, over `span` or whole; called what `known` says when it
+    /// cannot be read.
+    fn of(session: &Session, store: &Store, (track, span): (TrackId, Option<TimeRange>), known: &impl Fn(TrackId) -> String) -> Self {
+        let runs = sw_jobs::runs_over(store, track).into_iter();
         let runs: Vec<_> = runs
-            .map(|run| TrackRef { run, track: *track })
+            .map(|run| TrackRef { run, track })
             .map(|at| (at, held(session, at, span.unwrap_or(WHOLE))))
             .collect();
         let most = runs.iter().max_by_key(|(_, held)| held.as_ref().map(|(_, items)| items.get()));
         let info = most.and_then(|(_, held)| held.as_ref()).map(|(info, _)| info);
         let items = runs.iter().map(|(_, held)| held.as_ref().map(|(_, items)| *items)).collect::<Option<Vec<_>>>();
         Self {
-            name: info.map_or_else(|| known.clone(), |info| info.name.as_str().to_owned()),
+            name: info.map_or_else(|| known(track), |info| info.name.as_str().to_owned()),
             at: most.map(|(at, _)| *at),
             items: items.filter(|items| !items.is_empty()).map(|items| sum(&items)),
             noun: info.map_or(ITEMS, noun),

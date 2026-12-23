@@ -114,6 +114,8 @@ impl Ready {
     fn run(&mut self, ui: &mut Ui) -> Option<After> {
         let live = self.live.as_mut()?;
         let name = live.seat.name.as_str();
+        // All of the tile takes a drop, the strip and the card of an ended program too.
+        let whole = ui.available_rect_before_wrap();
         self.strip.ui(ui, name);
         let mut after = None;
         if let Some(outcome) = live.area.outcome() {
@@ -133,8 +135,9 @@ impl Ready {
         if std::mem::take(&mut live.takes_keys) {
             live.area.focus(ui.ctx());
         }
-        if let Err(why) = crate::ask::take_drop(ui, room, (&self.commands, live.seat.tile)) {
-            sw_panels::notice::raise(ui.ctx(), "Not handed over", why);
+        let is_given = sw_panels::carry::takes_keys(ui.ctx(), live.seat.tile);
+        if crate::ask::take_drop(ui, whole, (&self.commands, live.seat.tile)) || is_given {
+            live.area.focus(ui.ctx());
         }
         after
     }

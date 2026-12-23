@@ -451,10 +451,11 @@ impl TimelinePanel {
     }
 }
 
-/// Takes the answers of `analyses` and runs what was `chosen`: an entry in a lane's menu over `store`, a discard of
-/// an unsaved result.
+/// Takes the answers of `analyses` and runs what was `chosen` in `drawn`: an entry in a lane's menu, a discard of an
+/// unsaved result.
 #[cfg(not(target_arch = "wasm32"))]
-fn analysed(analyses: &mut analyse::Analyses, (ctx, commands): (&egui::Context, &Commands), chosen: &Chosen, store: &Arc<Store>) {
+fn analysed(analyses: &mut analyse::Analyses, (ctx, commands): (&egui::Context, &Commands), chosen: &Chosen, drawn: &Drawn) {
+    let store = drawn.captures.store();
     analyses.poll(ctx);
     toasts::show(ctx);
     if let Some(entry) = &chosen.0 {
@@ -467,7 +468,7 @@ fn analysed(analyses: &mut analyse::Analyses, (ctx, commands): (&egui::Context, 
         analyses.unsaved(unsaved);
     }
     if let Some((id, range)) = &chosen.2 {
-        match ask::chosen(commands, id, *range) {
+        match ask::chosen(commands, (id, *range), &drawn.timeline) {
             Some(asked) => ask::tell(ctx, asked),
             None => analyses.analyse_span(id, *range, store),
         }
@@ -566,7 +567,7 @@ impl Widget for TimelinePanel {
         self.error = unshared.or(unshown).or(steered.err()).or(asked.err()).or(not_drawn);
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(analyses) = &mut self.analyses {
-            analysed(analyses, (ui.ctx(), &commands), &chosen, drawn.captures.store());
+            analysed(analyses, (ui.ctx(), &commands), &chosen, drawn);
         }
         #[cfg(not(target_arch = "wasm32"))]
         self.onto.frame(
