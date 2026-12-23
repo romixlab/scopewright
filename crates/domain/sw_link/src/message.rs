@@ -102,9 +102,6 @@ pub enum Answer<'i> {
 
 /// `text` as the reason of a refusal, cut to [REASON_MAX] bytes.
 pub fn reason(text: &str) -> MaxLen<String, REASON_MAX> {
-    let mut end = text.len().min(REASON_MAX);
-    while !text.is_char_boundary(end) {
-        end = end.saturating_sub(1);
-    }
-    MaxLen::new(text.get(..end).unwrap_or_default().to_owned()).unwrap_or_default()
+    let kept = text.get(..text.floor_char_boundary(REASON_MAX)).unwrap_or_default();
+    MaxLen::new(kept.to_owned()).unwrap_or_default()
 }

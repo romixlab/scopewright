@@ -2,11 +2,49 @@
 
 use crate::pass::DecodeError;
 use crate::running::Host;
+use core::fmt;
 use core::time::Duration;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, sync_channel};
 use sw_decode_api::DecoderKind;
 use sw_link::{Engine, EngineError, StepOwned, WorkOwned};
+use ww_si::Millis;
+
+/// How a decoder fails in the app.
+#[derive(Debug)]
+pub enum AppError {
+    /// It crashed.
+    Crashed,
+    /// It gave no answer for so long.
+    Hangs {
+        /// How long it was waited for.
+        after: Millis<u32>,
+    },
+    /// It hung before, and cannot be stopped.
+    HungBefore,
+    /// The app has no thread for it.
+    Thread(std::io::Error),
+}
+
+impl fmt::Display for AppError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Crashed => f.write_str("the decoder crashed"),
+            Self::Hangs { after } => write!(f, "the decoder hangs: no answer for {:?}", Duration::from(*after)),
+            Self::HungBefore => f.write_str("the decoder hung before: start the app again to use it"),
+            Self::Thread(error) => write!(f, "the decoder got no thread: {error}"),
+        }
+    }
+}
+
+impl core::error::Error for AppError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        match self {
+            Self::Thread(error) => Some(error),
+            Self::Crashed | Self::Hangs { .. } | Self::HungBefore => None,
+        }
+    }
+}
 
 enum Ask {
     Feed(Vec<WorkOwned>),
@@ -30,13 +68,13 @@ impl Apart {
     pub(crate) fn start(kind: &'static DecoderKind, params: &[u8], host: &Arc<Host>) -> Result<Self, DecodeError> {
         let id = kind.about.id;
         if host.has_hung(id) {
-            return Err(DecodeError::HungBefore);
+            return Err(AppError::HungBefore.into());
         }
         let (asks, asked) = sync_channel(1);
         let (answer, answers) = sync_channel(1);
         let params = params.to_vec();
         let thread = std::thread::Builder::new().name("decoder".to_owned());
-        thread.spawn(move || run(kind, &params, (&asked, &answer))).map_err(DecodeError::Thread)?;
+        thread.spawn(move || run(kind, &params, (&asked, &answer))).map_err(AppError::Thread)?;
         let apart = Self { id, host: Arc::clone(host), asks, answers };
         apart.answer()?;
         Ok(apart)
@@ -53,8 +91,8 @@ impl Apart {
     }
 
     fn ask(&self, ask: Ask) -> Result<StepOwned, DecodeError> {
-        self.asks.send(ask).or(Err(DecodeError::Crashed))?;
-        self.answer()?.ok_or(DecodeError::Crashed)
+        self.asks.send(ask).or(Err(AppError::Crashed))?;
+        self.answer()?.ok_or(DecodeError::App(AppError::Crashed))
     }
 
     fn answer(&self) -> Result<Option<StepOwned>, DecodeError> {
@@ -62,9 +100,9 @@ impl Apart {
             Ok(answer) => Ok(answer?),
             Err(RecvTimeoutError::Timeout) => {
                 self.host.hangs(self.id);
-                Err(DecodeError::Hangs { after: self.host.patience })
+                Err(AppError::Hangs { after: self.host.patience }.into())
             }
-            Err(RecvTimeoutError::Disconnected) => Err(DecodeError::Crashed),
+            Err(RecvTimeoutError::Disconnected) => Err(AppError::Crashed.into()),
         }
     }
 }

@@ -4,14 +4,13 @@ use crate::inputs::Inputs;
 use crate::outputs::Outputs;
 use crate::running::{Host, Running};
 use core::fmt;
-use core::time::Duration;
 use std::sync::Arc;
 use sw_capture::eventfull_store::StoreError;
 use sw_capture::{CaptureError, Captures, RunId, TrackId};
 use sw_decode_api::DecoderKind;
 use sw_link::{EngineError, StepOwned};
 use ww_si::units::Item;
-use ww_si::{Count, Millis, Nanos, Permille};
+use ww_si::{Count, Nanos, Permille};
 
 /// A decoder with its parameters, to be run over a run.
 #[derive(Debug, Clone)]
@@ -57,17 +56,9 @@ pub enum DecodeError {
     /// Its worker process failed.
     #[cfg(not(target_arch = "wasm32"))]
     Worker(sw_link::WorkerError),
-    /// It crashed in the app.
-    Crashed,
-    /// It gave no answer in the app for so long.
-    Hangs {
-        /// How long it was waited for.
-        after: Millis<u32>,
-    },
-    /// It hung in the app before, where it cannot be stopped.
-    HungBefore,
-    /// The app has no thread for it.
-    Thread(std::io::Error),
+    /// It failed in the app.
+    #[cfg(not(target_arch = "wasm32"))]
+    App(crate::apart::AppError),
     /// The track given for an input holds items of another type.
     WrongItems {
         /// The input.
@@ -90,10 +81,8 @@ impl fmt::Display for DecodeError {
             Self::Engine(error) => write!(f, "{error}"),
             #[cfg(not(target_arch = "wasm32"))]
             Self::Worker(error) => write!(f, "{error}"),
-            Self::Crashed => f.write_str("the decoder crashed"),
-            Self::Hangs { after } => write!(f, "the decoder hangs: no answer for {:?}", Duration::from(*after)),
-            Self::HungBefore => f.write_str("the decoder hung before: start the app again to use it"),
-            Self::Thread(error) => write!(f, "the decoder got no thread: {error}"),
+            #[cfg(not(target_arch = "wasm32"))]
+            Self::App(error) => write!(f, "{error}"),
             Self::WrongItems { port } => write!(f, "{port} takes other items than this source has"),
             Self::ForeignItems { port } => write!(f, "{port} has items the app cannot keep"),
             Self::Unplaced => f.write_str("the recording has no place on the session's clock"),
@@ -109,8 +98,8 @@ impl core::error::Error for DecodeError {
             Self::Engine(error) => Some(error),
             #[cfg(not(target_arch = "wasm32"))]
             Self::Worker(error) => Some(error),
-            Self::Thread(error) => Some(error),
-            Self::Crashed | Self::Hangs { .. } | Self::HungBefore => None,
+            #[cfg(not(target_arch = "wasm32"))]
+            Self::App(error) => Some(error),
             Self::WrongItems { .. } | Self::ForeignItems { .. } | Self::Unplaced => None,
         }
     }
@@ -131,6 +120,13 @@ impl From<CaptureError> for DecodeError {
 impl From<EngineError> for DecodeError {
     fn from(error: EngineError) -> Self {
         Self::Engine(error)
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl From<crate::apart::AppError> for DecodeError {
+    fn from(error: crate::apart::AppError) -> Self {
+        Self::App(error)
     }
 }
 
