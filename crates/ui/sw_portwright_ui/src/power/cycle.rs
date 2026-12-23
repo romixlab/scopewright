@@ -7,7 +7,7 @@ use exact_units::{Prefix, Unit as _};
 use portwright_api::{PowerError, VbusPulse, VbusState};
 use sw_panels::{DevicePanel, Failed};
 use sw_portwright::power::{Power, state_text};
-use sw_portwright::words;
+use sw_portwright::{send, words};
 use ve_device::{Dip, Kind, Number, PanelButton, Section, State, Tick, sign};
 use ve_theme::Tokens;
 use ww_si::{Micros, Millis, Second};
@@ -106,7 +106,10 @@ pub(super) fn cycle(
         |ui| dip.show_with(ui, |ui| *cuts = lines(ui, *cuts, &marks)),
     );
     if let Some(wanted) = dip.wanted {
-        *off = Millis::new((rounded(wanted) * 1e3).round() as u32);
+        match send::millis(rounded(Second::base(wanted))) {
+            Ok(wanted) => *off = wanted,
+            Err(why) => return Some(Ask::Refused(CYCLE, why)),
+        }
     }
     button.clicked().then_some(Ask::Cycle(*cuts, *off))
 }
@@ -170,7 +173,10 @@ pub(super) fn pulse(ui: &mut Ui, device: &DevicePanel<Power>, is_cycling: bool, 
         },
     );
     if let Some(wanted) = dip.wanted {
-        *length = Micros::new((rounded(wanted) * 1e6).round() as u32);
+        match send::micros(rounded(Second::base(wanted))) {
+            Ok(wanted) => *length = wanted,
+            Err(why) => return Some(Ask::Refused(PULSE, why)),
+        }
     }
     button.clicked().then_some(Ask::Pulse(*length))
 }
@@ -237,10 +243,14 @@ fn measured(time: &Second) -> Number {
     }
 }
 
-/// `value`, which is above zero, to two digits.
-fn rounded(value: f64) -> f64 {
-    let step = 10_f64.powf(value.log10().floor() - 1.0);
-    (value / step).round() * step
+/// `time`, which is above zero, to two digits.
+fn rounded(time: Second) -> Second {
+    let plain = time.to_f64();
+    if !plain.is_normal() {
+        return time;
+    }
+    let step = 10_f64.powf(plain.log10().floor() - 1.0);
+    Second::base((plain / step).round() * step)
 }
 
 #[cfg(test)]
@@ -264,7 +274,7 @@ mod tests {
 
     #[test]
     fn a_dragged_time_has_two_digits() {
-        assert!((rounded(0.5123) - 0.51).abs() < 1e-9);
-        assert!((rounded(0.000_012_7) - 0.000_013).abs() < 1e-12);
+        assert!((rounded(Second::base(0.5123)).to_f64() - 0.51).abs() < 1e-9);
+        assert!((rounded(Second::base(0.000_012_7)).to_f64() - 0.000_013).abs() < 1e-12);
     }
 }

@@ -132,8 +132,13 @@ mod tests {
 
     #[test]
     fn a_mode_says_its_limits() {
-        assert_eq!(mode(&Limits::default().mode()).line, "on, cuts above 5.5 V");
-        let limited = mode(&Limits::default().with_current(Ampere::milli(2_000)).mode());
+        assert_eq!(mode(&Limits::default().mode().expect("it fits")).line, "on, cuts above 5.5 V");
+        let limited = mode(
+            &Limits::default()
+                .with_current(Ampere::milli(2_000))
+                .and_then(|limits| limits.mode())
+                .expect("it fits"),
+        );
         assert_eq!((limited.line.as_str(), limited.class), ("on, cuts above 5.5 V, 2.00 A, 11.0 W", MODE_LIMITED));
         assert_eq!(mode(&VbusMode::ForceOff).class, MODE_OFF);
     }

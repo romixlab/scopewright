@@ -6,8 +6,9 @@ use exact_units::units::{Ampere as AmpereUnit, Volt as VoltUnit};
 use exact_units::{Prefix, Unit as _};
 use portwright_api::{ButtonAction, MeterDeadband, MeterError, PowerError, VbusMode, VioError};
 use sw_panels::{DevicePanel, DeviceView, Failed};
+use sw_portwright::send::{self, NotSendable};
 use sw_portwright::settings::{self, PowerOn, Settings, UartConfig, UartTextError};
-use sw_portwright::{send, words};
+use sw_portwright::words;
 use sw_tree::typed::Device;
 use ve_device::{Choice, Kind, LimitBar, Number, PanelButton, Section, State, TextEntry, Value, WordSwitch, row, sign};
 use ww_si::{Ampere, Second, Volt};
@@ -49,9 +50,9 @@ impl Start {
     }
 
     /// The mode that does this, with the limits `kept` has.
-    fn mode(self, kept: &PowerOn) -> VbusMode {
+    fn mode(self, kept: &PowerOn) -> Result<VbusMode, NotSendable> {
         match self {
-            Self::Off => VbusMode::ForceOff,
+            Self::Off => Ok(VbusMode::ForceOff),
             Self::On => kept.vbus_on(),
             Self::Auto => kept.vbus_auto(),
         }
@@ -98,6 +99,8 @@ enum Ask {
     CutCurrent(Ampere),
     /// How far plug VBUS may be above the computer's.
     ReverseMargin(Volt),
+    /// A value for this request that the dongle cannot read: nothing is sent.
+    Refused(&'static str, NotSendable),
 }
 
 /// The Settings panel; the text being typed is the entry's own.
@@ -119,6 +122,7 @@ impl DeviceView for SettingsView {
 
     fn send(device: &mut DevicePanel<Settings>, ask: Ask) {
         match ask {
+            Ask::Refused(request, why) => device.refuse(request, &why),
             Ask::Defaults => device.send(DEFAULTS, reset),
             Ask::PlugVbus(mode) => device.send(settings::PLUG_VBUS, |device| keep_plug_vbus(device, mode)),
             Ask::Vio(level) => device.send(settings::VIO, |device| keep_vio(device, level)),
@@ -183,10 +187,11 @@ where
 async fn keep_meter(device: Device) -> Result<String, Failed> {
     let window: Second = device.read("meter.window").await?;
     let deadband: MeterDeadband = device.read("meter.deadband").await?;
-    let window = send::secs(window.to_f64());
+    let unsendable = |why: NotSendable| Failed::new(why.to_string());
+    let window = send::secs(window).map_err(unsendable)?;
     let deadband = MeterDeadband {
-        voltage: send::volts(deadband.voltage.to_f64()),
-        current: send::amps(deadband.current.to_f64()),
+        voltage: send::volts(deadband.voltage).map_err(unsendable)?,
+        current: send::amps(deadband.current).map_err(unsendable)?,
     };
     device.write::<_, MeterError>(settings::METER_WINDOW, &window).await.map_err(words::told)?;
     device.write::<_, MeterError>(settings::METER_DEADBAND, &deadband).await.map_err(words::told)?;
@@ -250,7 +255,7 @@ fn plug_vbus(ui: &mut Ui, device: &DevicePanel<Settings>, asks: &mut Vec<Ask>) {
             ui.weak(note).on_hover_text(about);
         }
         let wanted = asked.wanted.and_then(|wanted| STARTS.get(wanted));
-        asks.extend(wanted.map(|(start, ..)| Ask::PlugVbus(start.mode(kept))));
+        asks.extend(wanted.map(|(start, ..)| start.mode(kept).map_or_else(|why| Ask::Refused(settings::PLUG_VBUS, why), Ask::PlugVbus)));
     });
 }
 
@@ -265,7 +270,10 @@ fn vio(ui: &mut Ui, device: &DevicePanel<Settings>, asks: &mut Vec<Ask>) {
         written: vio_level,
     };
     let wanted = row(ui, "VIO", |ui| bar.show(ui, device.known(settings::VIO)));
-    asks.extend(wanted.map(|wanted| Ask::Vio(kept.vio_for(Volt::milli(in_tens(wanted))))));
+    asks.extend(wanted.map(|wanted| {
+        send::volts(Volt::base(in_hundredths(wanted)))
+            .map_or_else(|why| Ask::Refused(settings::VIO, why), |level| Ask::Vio(kept.vio_for(level)))
+    }));
 }
 
 /// The settings that need no new start.
@@ -349,7 +357,9 @@ fn limits(ui: &mut Ui, device: &DevicePanel<Settings>, asks: &mut Vec<Ask>) {
         written: amps,
     };
     let wanted = row(ui, "cut above", |ui| cut.show(ui, device.known(settings::CUT_CURRENT)));
-    asks.extend(wanted.map(|wanted| Ask::CutCurrent(Ampere::milli(in_tens(wanted)))));
+    asks.extend(wanted.map(|wanted| {
+        send::amps(Ampere::base(in_hundredths(wanted))).map_or_else(|why| Ask::Refused(settings::CUT_CURRENT, why), Ask::CutCurrent)
+    }));
     let margin = Bar {
         name: "Back-flow margin",
         about: "Plug VBUS goes off this far above the computer's, so the device does not feed it. It applies at once.",
@@ -359,7 +369,9 @@ fn limits(ui: &mut Ui, device: &DevicePanel<Settings>, asks: &mut Vec<Ask>) {
         written: volts,
     };
     let wanted = row(ui, "back flow", |ui| margin.show(ui, device.known(settings::REVERSE_MARGIN)));
-    asks.extend(wanted.map(|wanted| Ask::ReverseMargin(Volt::milli(in_tens(wanted)))));
+    asks.extend(wanted.map(|wanted| {
+        send::volts(Volt::base(in_hundredths(wanted))).map_or_else(|why| Ask::Refused(settings::REVERSE_MARGIN, why), Ask::ReverseMargin)
+    }));
 }
 
 /// A value set on a bar, with its number beside it.
@@ -388,10 +400,9 @@ fn ends<Q>(range: &RangeInclusive<Q>, plain: fn(&Q) -> f64) -> RangeInclusive<f6
     plain(range.start())..=plain(range.end())
 }
 
-/// `wanted` in thousandths, to the next ten: the firmware reads whole millivolts and milliamperes, and the panel shows
-/// two decimals.
-fn in_tens(wanted: f64) -> u32 {
-    (wanted * 100.0).round() as u32 * 10
+/// `wanted` to the two decimals the panel shows.
+fn in_hundredths(wanted: f64) -> f64 {
+    (wanted * 100.0).round() / 100.0
 }
 
 fn volts(value: Option<f64>) -> Number {

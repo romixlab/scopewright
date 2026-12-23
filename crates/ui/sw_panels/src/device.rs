@@ -232,6 +232,15 @@ impl<M: Model> DevicePanel<M> {
         }
     }
 
+    /// Refuses the request `request` before it is sent: `why` shows at its control and in the foot, as a refusal of the
+    /// device does. While one of the same name is on its way, that one's answer is waited for.
+    pub fn refuse(&mut self, request: &'static str, why: &impl std::fmt::Display) {
+        if self.is_waiting(request) {
+            return;
+        }
+        self.answered(request, Err(Failed::new(why.to_string())));
+    }
+
     /// Sends the request `request` that needs no device under the role, as the update of one that waits in its
     /// bootloader: `asked` runs at once, and what it did shows as after [Self::send]. While one of the same name is on
     /// its way, nothing is sent.
@@ -420,6 +429,13 @@ fn role_colour(role: &str, tokens: &Tokens) -> Option<Color32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Arc;
+    use sw_actors::{Actors, Settings};
+    use sw_commands::{Clock as _, Commands, SystemClock, Threads};
+    use sw_tree::live::Plan;
+    use sw_tree::typed::Value;
+    use ve_basics::calls::im_promise::{self, Runtime, Wake};
+    use wire_weaver::call::Error;
 
     #[test]
     fn a_card_opens_with_the_role_and_without_one_with_the_kind() {
@@ -436,6 +452,43 @@ mod tests {
         assert_eq!(first, role_colour("portwright0", &tokens));
         assert_ne!(first, role_colour("portwright1", &tokens));
         assert_eq!(role_colour("", &tokens), None);
+    }
+
+    /// A device of which nothing is read.
+    #[derive(Default)]
+    struct Nothing;
+
+    impl Model for Nothing {
+        async fn plan(_device: &Device) -> Result<Plan, Error> {
+            Ok(Plan::new())
+        }
+
+        fn take(&mut self, _value: &Value) -> Result<(), Error> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_request_refused_before_it_is_sent_says_why() {
+        let clock = Arc::new(SystemClock::new());
+        let actors = Actors::new("tester", Settings::default(), clock.now()).expect("the person joins");
+        let commands = Commands::new(Arc::new(actors), clock, Arc::new(Threads), [1; 16]);
+        let (runtime, _manual) = Runtime::manual(Wake::None, im_promise::Settings::default());
+        let api = PanelApi {
+            api: commands.caller().promises(runtime),
+            asking: Err("nothing asks here".to_owned()),
+        };
+        let place = Place { role: "board".to_owned(), path: String::new() };
+        let mut device = DevicePanel::<Nothing>::new(api, place);
+        device.live.link = Link::Live;
+        device.refuse("vio.level", &"the voltage is not a number");
+        assert_eq!(device.last(), Some(&Err("the voltage is not a number".to_owned())));
+        assert_eq!(device.state_of("vio.level"), State::refused("the voltage is not a number"));
+        assert!(!device.is_waiting("vio.level"), "nothing is sent");
+
+        device.waiting.push("meter.window");
+        device.refuse("meter.window", &"the time is infinite");
+        assert!(device.is_waiting("meter.window"), "the one on its way is waited for");
     }
 
     #[test]

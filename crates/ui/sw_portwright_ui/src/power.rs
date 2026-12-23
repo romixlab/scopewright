@@ -12,6 +12,7 @@ use exact_units::{Prefix, Unit as _};
 use portwright_api::{DataPath, PowerError, VbusMode, VbusState};
 use sw_panels::{DevicePanel, DeviceView, Failed};
 use sw_portwright::power::{Limits, Power, state_text, trip_reason, trip_word};
+use sw_portwright::send::NotSendable;
 use sw_portwright::words;
 use ve_device::{ContactBox, Flow, Number, PlugEnd, Section, State, Wire, WireSwitch, block, sign, wire_row};
 use ve_theme::Tokens;
@@ -51,6 +52,8 @@ enum Ask {
     Header(VbusMode),
     /// The relay's contact closed or open.
     Relay(bool),
+    /// A value for this request that the dongle cannot read: nothing is sent.
+    Refused(&'static str, NotSendable),
 }
 
 /// The Power panel, with what the next request will say.
@@ -99,12 +102,11 @@ impl DeviceView for PowerView {
         card.show(ui, |ui| {
             let switch = switch_state(device, &limits, cycling.as_ref().filter(|_| self.cuts.vbus));
             block(ui, |ui| path(ui, device, (&limits, switch), &mut asks));
-            if let Some(wanted) = guard::show(ui, device, &limits, cycling.is_some() || device.is_waiting(cycle::PULSE)) {
-                if power.is_on() {
-                    asks.push(Ask::Limits(wanted.mode()));
-                } else {
-                    self.draft = Some(wanted);
-                }
+            match guard::show(ui, device, &limits, cycling.is_some() || device.is_waiting(cycle::PULSE)) {
+                Some(Ok(wanted)) if power.is_on() => asks.push(asked(LIMITS, wanted.mode(), Ask::Limits)),
+                Some(Ok(wanted)) => self.draft = Some(wanted),
+                Some(Err(why)) => asks.push(Ask::Refused(LIMITS, why)),
+                None => {}
             }
             asks.extend(cycle::cycle(ui, device, cycling.as_ref(), (&mut self.cuts, &mut self.off)));
             asks.extend(cycle::pulse(ui, device, cycling.is_some(), &mut self.pulse));
@@ -115,6 +117,7 @@ impl DeviceView for PowerView {
 
     fn send(device: &mut DevicePanel<Power>, ask: Ask) {
         match ask {
+            Ask::Refused(request, why) => device.refuse(request, &why),
             Ask::Switch(mode) => write_mode(device, (SWITCH, "plug.vbus_mode"), mode, "Plug VBUS is switched"),
             Ask::Limits(mode) => write_mode(device, (LIMITS, "plug.vbus_mode"), mode, "Plug VBUS stays"),
             Ask::Header(mode) => write_mode(device, (HEADER, "header.vbus_sw_mode"), mode, "Header VBUS is switched"),
@@ -166,6 +169,16 @@ impl PowerView {
         let word = format!("off {}", Number::secs(Some(passed.as_secs_f64())));
         Some(State::busy(word).at(passed.as_secs_f32() / off.as_secs_f32().max(f32::MIN_POSITIVE)))
     }
+}
+
+/// The mode of a switch that goes on with `limits`, or off.
+fn switched(on: bool, limits: &Limits) -> Result<VbusMode, NotSendable> {
+    if on { limits.mode() } else { Ok(VbusMode::ForceOff) }
+}
+
+/// What `ask` makes of `mode` for the request `request`; its refusal when `mode` cannot be sent.
+fn asked(request: &'static str, mode: Result<VbusMode, NotSendable>, ask: fn(VbusMode) -> Ask) -> Ask {
+    mode.map_or_else(|why| Ask::Refused(request, why), ask)
 }
 
 /// Writes `mode` to the property `name` as the request `request`; `done` starts the sentence that says it was taken.
@@ -305,8 +318,8 @@ fn path(ui: &mut Ui, device: &DevicePanel<Power>, (limits, switch): (&Limits, St
     wire_row(ui, |ui| {
         ui.add(Wire::new(comes_in).from(&computer).state(&state).length(90.0).caption("computer"));
         let plug = WireSwitch::new("Plug VBUS", about, is_closed(power.vbus)).caption("plug VBUS");
-        let asked = plug.state(switch).show(ui);
-        asks.extend(asked.wanted.map(|on| Ask::Switch(if on { limits.mode() } else { VbusMode::ForceOff })));
+        let clicked = plug.state(switch).show(ui);
+        asks.extend(clicked.wanted.map(|on| asked(SWITCH, switched(on, limits), Ask::Switch)));
         ui.add(Wire::new(goes_out).number(&amps).state(&state).length(152.0).caption(held).arrow());
         ui.add(PlugEnd::new(goes_out).caption("device").note(note));
     });
@@ -323,9 +336,8 @@ fn header(ui: &mut Ui, device: &DevicePanel<Power>, asks: &mut Vec<Ask>) {
             let rating = format!("≤ {limit}");
             let state = contact_state(device, (HEADER, "header.vbus_sw"), power.header_mode.is_some(), power.header_vbus);
             let vbus = ContactBox::new("VBUS out", &about, is_closed(power.header_vbus)).place("pin 10").rating(&rating);
-            let asked = vbus.state(state).show(ui);
-            let mode = |on| if on { power.header_limits.mode() } else { VbusMode::ForceOff };
-            asks.extend(asked.wanted.map(|on| Ask::Header(mode(on))));
+            let clicked = vbus.state(state).show(ui);
+            asks.extend(clicked.wanted.map(|on| asked(HEADER, switched(on, &power.header_limits), Ask::Header)));
             let about = "An isolated contact for up to 60 V and 0.55 A.";
             let relay = ContactBox::new("Relay", about, power.relay).words("closed", "open").place("pins 11 and 12");
             let state = match device.known(RELAY) {

@@ -177,7 +177,7 @@ mod tests {
         let reading = MeterReading { vbus_in: Volt::milli(9_100), current: Ampere::milli(0) };
         told(&mut power, "meter.reading", &reading);
         assert!(power.is_above(&power.limits));
-        assert!(!power.is_above(&power.limits.with_voltage(Volt::milli(12_000))));
+        assert!(!power.is_above(&power.limits.with_voltage(Volt::milli(12_000)).expect("it fits")));
     }
 
     #[test]

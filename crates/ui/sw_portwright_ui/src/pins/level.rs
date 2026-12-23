@@ -78,7 +78,9 @@ fn bar(ui: &mut Ui, pins: &Pins, state: State) -> Option<Ask> {
         asked
     });
     ticks(ui, pins, asked.response.rect);
-    asked.wanted.map(|place| Ask::Vio(send::volts(taken(place))))
+    asked
+        .wanted
+        .map(|place| send::volts(Volt::base(taken(place))).map_or_else(|why| Ask::Refused(VIO, why), Ask::Vio))
 }
 
 /// The bar's ends. Before the range is read the bar is empty and takes no input.
@@ -154,7 +156,7 @@ mod tests {
     }
 
     fn asked(now: f64, place: f64) -> Volt {
-        send::volts(nearest(&board(), Some(now), place))
+        send::volts(Volt::base(nearest(&board(), Some(now), place))).expect("the board makes it")
     }
 
     #[test]

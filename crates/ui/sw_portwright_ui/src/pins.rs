@@ -13,6 +13,7 @@ use egui::Ui;
 use portwright_api::{DataPath, Orientation};
 use sw_panels::{DevicePanel, DeviceView};
 use sw_portwright::pins::Pins;
+use sw_portwright::send::NotSendable;
 use sw_portwright::words;
 use ve_device::{Number, State};
 use ww_si::Volt;
@@ -57,6 +58,8 @@ enum Ask {
     Vio(Volt),
     /// The target's level measured and taken.
     Detect,
+    /// A value for this request that the dongle cannot read: nothing is sent.
+    Refused(&'static str, NotSendable),
 }
 
 /// The Pins panel; nothing is typed in it, so it keeps nothing.
@@ -101,6 +104,7 @@ impl DeviceView for PinsView {
             Ask::ReleaseIo => requests::let_go(device, RELEASE_IO, "The header UART has H1 and H2 again."),
             Ask::Vio(level) => requests::vio(device, level),
             Ask::Detect => requests::detect(device),
+            Ask::Refused(request, why) => device.refuse(request, &why),
         }
     }
 

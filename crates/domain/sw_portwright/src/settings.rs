@@ -1,6 +1,7 @@
 //! What the dongle keeps over a power cycle: what it does at power-on, its button, the plug's UART, the meter and the
 //! limits of plug VBUS (DEV-3).
 
+use crate::send::{self, NotSendable};
 use core::fmt;
 use core::ops::RangeInclusive;
 use portwright_api::{ButtonAction, MeterDeadband, VbusMode};
@@ -120,22 +121,22 @@ impl PowerOn {
     }
 
     /// Plug VBUS on at power-on, with the voltage limit that is kept, or 5.5 V.
-    pub fn vbus_on(&self) -> VbusMode {
-        VbusMode::ForceOn { max_voltage: self.vbus_voltage() }
+    pub fn vbus_on(&self) -> Result<VbusMode, NotSendable> {
+        Ok(VbusMode::ForceOn { max_voltage: self.vbus_voltage()? })
     }
 
     /// Plug VBUS on at power-on with every limit: the voltage of [Self::vbus_on], 2 A, and the power of the two.
-    pub fn vbus_auto(&self) -> VbusMode {
-        let max_voltage = self.vbus_voltage();
-        let max_power = Watt::milli((max_voltage.to_f64() * VBUS_CURRENT.to_f64() * 1_000.0).round() as u32);
-        VbusMode::Auto { max_voltage, max_current: VBUS_CURRENT, max_power }
+    pub fn vbus_auto(&self) -> Result<VbusMode, NotSendable> {
+        let max_voltage = self.vbus_voltage()?;
+        let max_power = send::watts(Watt::base(max_voltage.to_f64() * VBUS_CURRENT.to_f64()))?;
+        Ok(VbusMode::Auto { max_voltage, max_current: VBUS_CURRENT, max_power })
     }
 
     /// The voltage limit that is kept.
-    fn vbus_voltage(&self) -> Volt {
+    fn vbus_voltage(&self) -> Result<Volt, NotSendable> {
         match &self.plug_vbus {
-            Some(VbusMode::ForceOn { max_voltage } | VbusMode::Auto { max_voltage, .. }) => crate::send::volts(max_voltage.to_f64()),
-            _ => VBUS_VOLTAGE,
+            Some(VbusMode::ForceOn { max_voltage } | VbusMode::Auto { max_voltage, .. }) => send::volts(*max_voltage),
+            _ => Ok(VBUS_VOLTAGE),
         }
     }
 
@@ -319,15 +320,15 @@ mod tests {
     #[test]
     fn vbus_keeps_the_voltage_limit_the_dongle_has() {
         let nine = Volt::milli(9_000_u32);
-        let kept = with_vbus(VbusMode::ForceOn { max_voltage: nine }).vbus_auto();
+        let kept = with_vbus(VbusMode::ForceOn { max_voltage: nine }).vbus_auto().expect("it fits");
         let all = VbusMode::Auto {
             max_voltage: nine,
             max_current: Ampere::milli(2_000_u32),
             max_power: Watt::milli(18_000_u32),
         };
         assert_eq!(kept, all);
-        assert_eq!(with_vbus(all).vbus_on(), VbusMode::ForceOn { max_voltage: nine });
-        let first = with_vbus(VbusMode::ForceOff).vbus_on();
+        assert_eq!(with_vbus(all).vbus_on().expect("it fits"), VbusMode::ForceOn { max_voltage: nine });
+        let first = with_vbus(VbusMode::ForceOff).vbus_on().expect("it fits");
         assert_eq!(first, VbusMode::ForceOn { max_voltage: Volt::milli(5_500_u32) });
     }
 
