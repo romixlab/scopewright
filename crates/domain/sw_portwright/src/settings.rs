@@ -13,21 +13,21 @@ use ww_uart::{Baud, DataBits, Parity, StopBits};
 
 pub use ww_uart::UartConfig;
 
-/// The setting [Settings::plug_vbus_at_boot].
+/// The setting [PowerOn::plug_vbus].
 pub const PLUG_VBUS: &str = "device.settings.plug_vbus_at_boot";
-/// The setting [Settings::vio_at_boot].
+/// The setting [PowerOn::vio].
 pub const VIO: &str = "device.settings.vio_at_boot";
 /// The setting [Settings::button_action].
 pub const BUTTON: &str = "device.settings.button_action";
 /// The setting [Settings::uart_plug].
 pub const UART: &str = "device.settings.uart_plug";
-/// The setting [Settings::meter_window].
+/// The setting [MeterStart::window].
 pub const METER_WINDOW: &str = "device.settings.meter_window";
-/// The setting [Settings::meter_deadband].
+/// The setting [MeterStart::deadband].
 pub const METER_DEADBAND: &str = "device.settings.meter_deadband";
-/// The setting [Settings::cut_current].
+/// The setting [VbusLimits::cut_current].
 pub const CUT_CURRENT: &str = "device.settings.plug_vbus_cut_current";
-/// The setting [Settings::reverse_margin].
+/// The setting [VbusLimits::reverse_margin].
 pub const REVERSE_MARGIN: &str = "device.settings.plug_vbus_reverse_margin";
 
 /// From VIO off to its highest level.
@@ -57,22 +57,16 @@ const fn milliamperes(whole: u32) -> Ampere {
 /// What the settings last said.
 #[derive(Debug, Clone, Default)]
 pub struct Settings {
-    /// Plug VBUS from the next start on.
-    pub plug_vbus_at_boot: Option<VbusMode>,
-    /// VIO from the next start on; 0 V is off.
-    pub vio_at_boot: Option<Volt>,
+    /// What the dongle does when it gets power.
+    pub power_on: PowerOn,
     /// What a press of the button does.
     pub button_action: Option<ButtonAction>,
     /// How the plug's UART starts.
     pub uart_plug: Option<UartConfig>,
-    /// The averaging window the meter starts with.
-    pub meter_window: Option<Second>,
-    /// The smallest moves the meter starts with.
-    pub meter_deadband: Option<MeterDeadband>,
-    /// The current at which the hardware cuts plug VBUS, in any mode.
-    pub cut_current: Option<Ampere>,
-    /// How far plug VBUS may be above the computer's before it goes off.
-    pub reverse_margin: Option<Volt>,
+    /// How the meter starts.
+    pub meter: MeterStart,
+    /// The limits of plug VBUS in any mode.
+    pub limits: VbusLimits,
 }
 
 impl Model for Settings {
@@ -93,21 +87,38 @@ impl Model for Settings {
 
     fn take(&mut self, value: &Value) -> Result<(), Error> {
         match value.name.as_str() {
-            PLUG_VBUS => self.plug_vbus_at_boot = Some(value.read()?),
-            VIO => self.vio_at_boot = Some(value.read()?),
             BUTTON => self.button_action = Some(value.read()?),
             UART => self.uart_plug = Some(value.read()?),
-            METER_WINDOW => self.meter_window = Some(value.read()?),
-            METER_DEADBAND => self.meter_deadband = Some(value.read()?),
-            CUT_CURRENT => self.cut_current = Some(value.read()?),
-            REVERSE_MARGIN => self.reverse_margin = Some(value.read()?),
-            _ => {}
+            _ => {
+                self.power_on.take(value)?;
+                self.meter.take(value)?;
+                self.limits.take(value)?;
+            }
         }
         Ok(())
     }
 }
 
-impl Settings {
+/// What the dongle does when it gets power.
+#[derive(Debug, Clone, Default)]
+pub struct PowerOn {
+    /// Plug VBUS from the next start on.
+    pub plug_vbus: Option<VbusMode>,
+    /// VIO from the next start on; 0 V is off.
+    pub vio: Option<Volt>,
+}
+
+impl PowerOn {
+    /// Takes `value` when it is one of these settings.
+    fn take(&mut self, value: &Value) -> Result<(), Error> {
+        match value.name.as_str() {
+            PLUG_VBUS => self.plug_vbus = Some(value.read()?),
+            VIO => self.vio = Some(value.read()?),
+            _ => {}
+        }
+        Ok(())
+    }
+
     /// Plug VBUS on at power-on, with the voltage limit that is kept, or 5.5 V.
     pub fn vbus_on(&self) -> VbusMode {
         VbusMode::ForceOn { max_voltage: self.vbus_voltage() }
@@ -122,7 +133,7 @@ impl Settings {
 
     /// The voltage limit that is kept.
     fn vbus_voltage(&self) -> Volt {
-        match &self.plug_vbus_at_boot {
+        match &self.plug_vbus {
             Some(VbusMode::ForceOn { max_voltage } | VbusMode::Auto { max_voltage, .. }) => *max_voltage,
             _ => VBUS_VOLTAGE,
         }
@@ -132,7 +143,7 @@ impl Settings {
     /// level, from a level to off.
     pub fn vio_for(&self, wanted: Volt) -> Volt {
         let off = *VIO_LEVELS.start();
-        let is_on = self.vio_at_boot.is_some_and(|level| level > off);
+        let is_on = self.vio.is_some_and(|level| level > off);
         if wanted >= VIO_LOWEST {
             wanted
         } else if is_on || wanted <= off {
@@ -140,6 +151,48 @@ impl Settings {
         } else {
             VIO_LOWEST
         }
+    }
+}
+
+/// How the meter starts.
+#[derive(Debug, Clone, Default)]
+pub struct MeterStart {
+    /// The averaging window.
+    pub window: Option<Second>,
+    /// The smallest moves it reports.
+    pub deadband: Option<MeterDeadband>,
+}
+
+impl MeterStart {
+    /// Takes `value` when it is one of these settings.
+    fn take(&mut self, value: &Value) -> Result<(), Error> {
+        match value.name.as_str() {
+            METER_WINDOW => self.window = Some(value.read()?),
+            METER_DEADBAND => self.deadband = Some(value.read()?),
+            _ => {}
+        }
+        Ok(())
+    }
+}
+
+/// The limits of plug VBUS that hold in any mode.
+#[derive(Debug, Clone, Default)]
+pub struct VbusLimits {
+    /// The current at which the hardware cuts plug VBUS.
+    pub cut_current: Option<Ampere>,
+    /// How far plug VBUS may be above the computer's before it goes off.
+    pub reverse_margin: Option<Volt>,
+}
+
+impl VbusLimits {
+    /// Takes `value` when it is one of these settings.
+    fn take(&mut self, value: &Value) -> Result<(), Error> {
+        match value.name.as_str() {
+            CUT_CURRENT => self.cut_current = Some(value.read()?),
+            REVERSE_MARGIN => self.reverse_margin = Some(value.read()?),
+            _ => {}
+        }
+        Ok(())
     }
 }
 
@@ -244,8 +297,8 @@ mod tests {
         }
     }
 
-    fn with_vbus(mode: VbusMode) -> Settings {
-        Settings { plug_vbus_at_boot: Some(mode), ..Settings::default() }
+    fn with_vbus(mode: VbusMode) -> PowerOn {
+        PowerOn { plug_vbus: Some(mode), ..PowerOn::default() }
     }
 
     #[test]
@@ -253,11 +306,14 @@ mod tests {
         let mut settings = Settings::default();
         let margin = Value::of(REVERSE_MARGIN, None, &Volt::milli(900_u32)).expect("a voltage");
         settings.take(&margin).expect("a voltage");
+        let window = Value::of(METER_WINDOW, None, &Second::milli(10_u32)).expect("a time");
+        settings.take(&window).expect("a time");
         let button = Value::of(BUTTON, None, &ButtonAction::CycleVbus).expect("an action");
         settings.take(&button).expect("an action");
-        assert_eq!(settings.reverse_margin, Some(Volt::milli(900_u32)));
+        assert_eq!(settings.meter.window, Some(Second::milli(10_u32)));
+        assert_eq!(settings.limits.reverse_margin, Some(Volt::milli(900_u32)));
         assert_eq!(settings.button_action, Some(ButtonAction::CycleVbus));
-        assert_eq!(settings.vio_at_boot, None);
+        assert_eq!(settings.power_on.vio, None);
     }
 
     #[test]
@@ -277,7 +333,7 @@ mod tests {
 
     #[test]
     fn vio_has_no_level_between_off_and_its_lowest() {
-        let at = |level: u32| Settings { vio_at_boot: Some(Volt::milli(level)), ..Settings::default() };
+        let at = |level: u32| PowerOn { vio: Some(Volt::milli(level)), ..PowerOn::default() };
         let asked = |level: u32| Volt::milli(level);
         assert_eq!(at(0).vio_for(asked(70)), VIO_LOWEST);
         assert_eq!(at(0).vio_for(asked(0)), asked(0));
