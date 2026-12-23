@@ -7,17 +7,17 @@ use sw_items::pd::{PD_MESSAGE_PATH, PdBodyOwned, PdKind, PdMessageOwned, PdRecei
 use ww_api::shrink_wrap::DeserializeShrinkWrapOwned as _;
 
 /// Class of a message that was read and did what it should.
-pub const MESSAGE_USUAL: u8 = 0;
+const MESSAGE_USUAL: u8 = 0;
 /// Class of a reset: the talk starts over.
-pub const MESSAGE_RESET: u8 = 1;
+const MESSAGE_RESET: u8 = 1;
 /// Class of a frame that could not be read, and of a message without its receipt.
-pub const MESSAGE_TROUBLE: u8 = 2;
+const MESSAGE_TROUBLE: u8 = 2;
 
 inventory::submit!(Linked { make: || Arc::new(MessageDescriber) });
 
 /// Tells a [PdMessageOwned] in shrink_wrap bytes, as a port's PD track stores it.
 #[derive(Clone, Copy, Debug, Default)]
-pub struct MessageDescriber;
+struct MessageDescriber;
 
 /// The class of `message`, and the fact that tells why.
 fn class_of(message: &PdMessageOwned) -> (u8, Option<&'static str>) {

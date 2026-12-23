@@ -3,7 +3,6 @@
 mod describe;
 mod log;
 
-pub use describe::{MESSAGE_RESET, MESSAGE_TROUBLE, MESSAGE_USUAL, MessageDescriber};
 pub use log::{Entry, Message, PdLog};
 
 use portwright_api::{CcPolarity, MeterReading, PdContract, PdSource, PdState};
