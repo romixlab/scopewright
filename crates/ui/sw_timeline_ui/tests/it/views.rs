@@ -79,6 +79,7 @@ pub(crate) fn beside(h: &mut Harness<'_, State>, mut side: Side) {
             Some(Side::Timeline(timeline)) => timeline.settled(),
             Some(Side::Xy(xy)) => xy.path().is_some(),
             Some(Side::Spectrum(spectrum)) => !spectrum.computing(),
+            Some(Side::DemoXy(xy)) => xy.points().is_some(),
             None => false,
         };
         if whole && h.state().panel.settled() {

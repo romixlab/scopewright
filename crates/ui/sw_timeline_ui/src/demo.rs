@@ -2,14 +2,13 @@
 //! store of its own, the start card under its lane. A click, key, scroll or file pauses it where it is; the
 //! transport's play goes on from there, and its Stop puts the loop back to its start, Play then playing it from there.
 //! A minimized window holds it too. While it plays, the session's head says [`sw_demo::NAME`] and the start card
-//! [`DEMO_TITLE`](crate::DEMO_TITLE). [end_demo] ends it for the rest of the run. A scene that draws two series
-//! against each other gets an XY tile right of the timeline, beside its lanes (PLAT-59).
+//! [`DEMO_TITLE`](crate::DEMO_TITLE). [end_demo] ends it for the rest of the run.
+//! The XY view of a scene that draws two series against each other is a tile of its own (`demo_xy`, PLAT-59).
 
 use crate::drawn::{CLOCK_NAME, view_on};
 use crate::facts::Facts;
 use crate::lane_folds::LaneFolds;
 use crate::transport::{self, Ask, NOTHING_TO_PLAY, State};
-use crate::xy::PairRead;
 use crate::{app_bar, hints};
 use eventfull_gpu::GpuLanes;
 use eventfull_timeline::active::TimelineId;
@@ -18,18 +17,16 @@ use eventfull_timeline::theme::Theme;
 use eventfull_timeline::widget::{Frame, Timeline};
 use eventfull_timeline::window::bar::BarAsk;
 use eventfull_timeline::window::transport::TransportAsk;
-use eventfull_timeline::xy::{XyCost, XyView};
 use eventfull_view::arrange::NarrowRuler;
 use eventfull_view::heatmap::AxisDirection;
 use eventfull_view::series::{RangeRule, SeriesLane, ValueBounds};
-use eventfull_view::xy::{Bounds, XyTransform, YAxis};
-use eventfull_view::{LayoutOwned, Orientation, PlaySource, Selection, Speed, ViewContext, ViewState};
+use eventfull_view::{LayoutOwned, Orientation, PlaySource, Selection, Speed, ViewState};
 use std::sync::Arc;
 use std::time::Duration;
+use sw_api_types::SessionId;
 use sw_api_types::ww_si::{Micros, Secs};
-use sw_api_types::{SeriesChannel, SessionId, TrackPair};
 use sw_capture::{Captures, Tick, TickSpan};
-use sw_demo::{Camera, Director, Lane, LaneKind, XyPair};
+use sw_demo::{Camera, Director, Lane, LaneKind};
 use sw_jobs::heads::Head;
 use ve_theme::Tokens;
 use ve_widget::context::Context;
@@ -68,17 +65,11 @@ const FILTER_LANE_PX: u16 = 22;
 /// The CAN scene's heat map across the time axis: 32 identifier rows, 5 px each.
 const HEAT_MAP_PX: u16 = 160;
 
-/// The share of the width the XY tile takes, right of the timeline, while a scene draws two series against each other.
-const XY_SHARE: f32 = 0.45;
-
 /// The lane headers' width in a timeline of [HEAD_FROM_PX] or wider: the longest name, "Sound spectrogram", is whole
 /// beside its scale.
 const HEAD_PX: u16 = 216;
 /// The narrowest timeline that gives its lane headers [HEAD_PX]; a narrower one keeps eventfull's own width.
 const HEAD_FROM_PX: f32 = 720.0;
-
-/// The width the timeline keeps beside the XY tile: the lane headers and the start card at its full width.
-const TIMELINE_MIN_PX: f32 = 580.0;
 
 /// The scene time the view shows while it follows the recording.
 const FOLLOW_SPAN: Secs<u32> = Secs::new(3);
@@ -218,9 +209,14 @@ impl Loop {
         self.playing.as_ref().map(|playing| playing.state.clone())
     }
 
+    /// What directs the loop, while it plays or is paused.
+    pub(crate) fn director(&self) -> Option<&Director> {
+        self.playing.as_ref().map(|playing| &playing.director)
+    }
+
     /// Time into the loop, while it plays or is paused.
     pub(crate) fn at(&self) -> Option<Micros<u32>> {
-        Some(self.playing.as_ref()?.director.at())
+        Some(self.director()?.at())
     }
 
     /// Where the newest time of `scene`, the loop's, stands across the view, a share of its width from the left; none at
@@ -248,17 +244,6 @@ impl Scene {
     /// Whether the scene drawn shows what its store holds, its reads done; none while no scene is drawn.
     pub(crate) fn settled(&self) -> Option<bool> {
         Some(self.0.as_ref()?.timeline.settled())
-    }
-
-    /// The points of the path the XY tile draws, while a scene shows it.
-    pub(crate) fn xy_points(&self) -> Option<usize> {
-        let tile = self.0.as_ref()?.tile.as_ref()?;
-        Some(tile.view.path().map_or(0, |layer| layer.path.len()))
-    }
-
-    /// What drawing the XY tile took in the last frame, while a scene shows it.
-    pub(crate) fn xy_cost(&self) -> Option<XyCost> {
-        Some(self.0.as_ref()?.tile.as_ref()?.view.cost())
     }
 
     /// The lanes of `kind` as last drawn, those of them that hold a series; none while no scene shows one.
@@ -465,8 +450,6 @@ struct Shown {
     fitted: bool,
     /// The span the view marks as the director said last.
     marked: Option<TickSpan>,
-    /// The XY tile, while the scene draws two series against each other.
-    tile: Option<Tile>,
 }
 
 /// What a frame of [Shown::show] did besides drawing.
@@ -518,7 +501,6 @@ impl Shown {
             lanes,
             fitted: false,
             marked: None,
-            tile: None,
         })
     }
 
@@ -570,10 +552,7 @@ impl Shown {
             run: TickSpan::new(Tick(0), director.run_end()),
             narrow_ruler: NarrowRuler::AsSet,
         };
-        let whole = ui.available_rect_before_wrap();
-        let gap = Tokens::of_ui(ui).space.l;
-        let xy = director.xy();
-        let rect = if xy.is_some() { beside_tile(whole, gap) } else { whole };
+        let rect = ui.available_rect_before_wrap();
         self.widen_heads(rect);
         let lanes = self.lanes.as_mut().map(|l| l as &mut dyn SurfaceProvider);
         let before = self.view.cursor();
@@ -586,47 +565,22 @@ impl Shown {
             ui.ctx().request_repaint();
         }
         let stopped = shown.transport_changed && self.stopped_since(before);
-        ui.advance_cursor_after_rect(whole);
+        ui.advance_cursor_after_rect(rect);
         let own_bar = self.timeline.own_bar();
         let area = hints::lanes_rect(&theme, rect, (&self.layout, &frame), own_bar);
         hints::publish_pointer(ui.ctx(), self.timeline.id(), pointer, area, self.layout.arrangement.orientation);
+        let gap = Tokens::of_ui(ui).space.l;
         let bottoms = self
             .lanes_sized
             .iter()
             .filter_map(|lane| self.timeline.lane_rect(lane.track))
             .map(|rect| rect.bottom() + gap);
         let top = bottoms.reduce(f32::max).unwrap_or(area.top());
-        self.tile(
-            ui,
-            (director, xy),
-            egui::Rect::from_x_y_ranges(rect.right() + gap..=whole.right(), area.top()..=top - gap),
-            &theme,
-        )?;
         let card = egui::Rect::from_min_max(egui::pos2(area.left(), top.min(area.bottom())), area.max);
         hints::empty(ui, card, hints::DEMO_TITLE);
         let bar = own_bar.then(|| egui::Rect::from_min_max(egui::pos2(rect.left(), area.bottom()), rect.max));
         let exempt = bar.into_iter().chain(transport::slot(ui.ctx())).collect();
         Ok(Drawn { exempt, stopped })
-    }
-
-    /// Draws the XY tile in `rect` while `xy`, `director`'s pair, shows; drops it once the pair goes.
-    fn tile(
-        &mut self,
-        ui: &mut egui::Ui,
-        (director, xy): (&Director, Option<XyPair>),
-        rect: egui::Rect,
-        theme: &Theme,
-    ) -> Result<(), String> {
-        let (Some(pair), Some(captures)) = (xy, director.captures()) else {
-            self.tile = None;
-            return Ok(());
-        };
-        let tile = self.tile.get_or_insert_with(|| Tile::new(captures));
-        tile.read(captures, pair)?;
-        if rect.height() > 0.0 && rect.width() > 0.0 {
-            tile.show(ui, rect, theme, pair);
-        }
-        Ok(())
     }
 
     /// Moves the view as `director`'s camera says: with the recording, then once to the whole word over `theme`'s
@@ -664,62 +618,6 @@ impl Shown {
             }
         }
         .map_err(|e| e.to_string())
-    }
-}
-
-/// The timeline's part of `whole` with the XY tile `gap` to its right.
-fn beside_tile(whole: egui::Rect, gap: f32) -> egui::Rect {
-    let tile = (whole.width() * XY_SHARE).min(whole.width() - TIMELINE_MIN_PX - gap).max(0.0);
-    whole.with_max_x(whole.right() - tile - gap)
-}
-
-/// The XY tile beside the timeline: two series of the scene drawn against each other, read on as they grow.
-struct Tile {
-    view: XyView,
-    /// The path's read, while it grows.
-    reading: Option<PairRead>,
-    /// The last read came once the path stopped growing: it is whole and no read follows.
-    whole: bool,
-}
-
-impl Tile {
-    /// The tile over the store `captures`, on a view context of its own: nothing the person sees shares it.
-    fn new(captures: &Captures) -> Self {
-        Self {
-            view: XyView::new(&ViewContext::new(captures.clock().key())),
-            reading: None,
-            whole: false,
-        }
-    }
-
-    /// Reads what the path of `pair` in `captures` grew by since the last frame, until it is whole.
-    fn read(&mut self, captures: &Captures, pair: XyPair) -> Result<(), String> {
-        if self.whole {
-            return Ok(());
-        }
-        match (&mut self.reading, self.view.path_mut()) {
-            (Some(reading), Some(path)) => reading.read_on(captures, path, pair.growing).map_err(|e| e.to_string())?,
-            _ => {
-                let channel = |track| SeriesChannel { run: pair.run, track, channel: 0 };
-                let tracks = TrackPair { x: channel(pair.x), y: channel(pair.y) };
-                let (reading, layer) = PairRead::begin(captures, tracks, pair.growing).map_err(|e| e.to_string())?;
-                self.view.set_path(Some(layer));
-                self.reading = Some(reading);
-            }
-        }
-        if !pair.growing {
-            (self.reading, self.whole) = (None, true);
-        }
-        Ok(())
-    }
-
-    /// Draws the path in `rect`, fitted to the box the whole of `pair`'s path takes, so the word grows in place.
-    fn show(&mut self, ui: &mut egui::Ui, rect: egui::Rect, theme: &Theme, pair: XyPair) {
-        let size = [f64::from(rect.width()), f64::from(rect.height())];
-        if let Some(fit) = XyTransform::fit(Bounds::new(pair.min, pair.max), size, YAxis::Up) {
-            self.view.set_transform(fit);
-        }
-        self.view.show(ui, rect, theme, None);
     }
 }
 

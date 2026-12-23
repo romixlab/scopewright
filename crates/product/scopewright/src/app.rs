@@ -556,7 +556,7 @@ impl eframe::App for App {
         eframe::App::save(&mut self.main.shell, storage);
         self.settings.projects_folder = self.dialogs.folders.of(PickKind::Project);
         self.settings.audio_folder = self.dialogs.folders.of(PickKind::Audio);
-        self.settings.desk = Some(self.main.shell.owner().to_owned());
+        self.settings.desk = Some(self.main.desk_to_resume());
         eframe::set_value(storage, eframe::APP_KEY, &self.settings);
     }
 

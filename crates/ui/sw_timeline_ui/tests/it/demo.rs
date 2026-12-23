@@ -18,7 +18,7 @@ use sw_api::sw_session_api::{SESSION_NAME_MAX, Session as _};
 use sw_api_types::ww_si::Micros;
 use sw_commands::Clock as _;
 use sw_demo::{Camera, Director};
-use sw_timeline_ui::{DEMO_TITLE, ELSEWHERE, Start, TimelinePanel, take_start};
+use sw_timeline_ui::{DEMO_TITLE, DemoXyWidget, ELSEWHERE, Start, TimelinePanel, demo_xy_scene, take_start};
 use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
 use ww_snapshots::Resolver;
@@ -232,19 +232,68 @@ fn pwm_shows(h: &Harness<'_, State>) -> bool {
     sw_demo::PWM_LABELS.iter().all(|label| h.query_by_label(label).is_some())
 }
 
+/// [demo_sized] at [WIDE] with the loop's XY view beside the timeline, as the app opens it, in every scene.
+fn demo_with_xy() -> Harness<'static, State> {
+    let (mut h, _) = demo_sized(WIDE);
+    with_xy(&mut h);
+    h
+}
+
+/// Opens the loop's XY view beside the timeline of `h`, which drew a frame.
+fn with_xy(h: &mut Harness<'_, State>) {
+    let mut side = Side::DemoXy(Box::default());
+    side.widget().init(&h.state().cx);
+    h.state_mut().side = Some(side);
+}
+
+/// The loop's XY view beside the timeline.
+fn xy<'h>(h: &'h Harness<'_, State>) -> &'h DemoXyWidget {
+    let Some(Side::DemoXy(xy)) = &h.state().side else {
+        panic!("the loop's XY view is open");
+    };
+    xy
+}
+
+/// The points of the path the loop's XY view draws, while the scene has one.
+fn xy_points(h: &Harness<'_, State>) -> Option<usize> {
+    xy(h).points()
+}
+
+/// The scene of the loop with an XY pair, which the app opens the view for.
+fn xy_scene(h: &Harness<'_, State>, commands: &TestSession) -> Option<u64> {
+    demo_xy_scene(&h.ctx, commands.focused())
+}
+
+/// The app opens the XY view when a scene with a pair begins, and closes it with that scene.
+#[test]
+fn the_pwm_scene_alone_has_an_xy_pair_and_each_loop_s_is_another() {
+    let (mut h, commands) = demo_over();
+    assert_eq!(xy_scene(&h, &commands), None, "the bits have none");
+    step_to(&mut h, Micros::new(30_000_000));
+    let first = xy_scene(&h, &commands).expect("the PWM outputs");
+    step_to(&mut h, Micros::new(41_000_000));
+    assert_eq!(xy_scene(&h, &commands), Some(first), "the same scene to its end");
+    step_to(&mut h, Micros::new(43_000_000));
+    assert_eq!(xy_scene(&h, &commands), None, "the frames have none");
+    until(&mut h, "the next loop", |h| h.state().panel.demo_at().is_some_and(|at| at < Micros::new(1_000_000)));
+    step_to(&mut h, Micros::new(30_000_000));
+    let second = xy_scene(&h, &commands).expect("the PWM outputs again");
+    assert_ne!(second, first, "another scene, so its view opens again");
+}
+
 #[test]
 fn the_pwm_scene_draws_the_word_in_its_xy_tile_then_zooms_into_the_carrier() {
-    let (mut h, _) = demo_sized(WIDE);
+    let mut h = demo_with_xy();
     step_to(&mut h, Micros::new(33_000_000));
-    let before = h.state().panel.demo_xy_points().expect("the XY tile beside the lanes");
+    let before = xy_points(&h).expect("the XY tile beside the lanes");
     h.step();
-    let grown = h.state().panel.demo_xy_points().expect("the XY tile beside the lanes") - before;
-    let cost = h.state().panel.demo_xy_cost().expect("the tile drawn");
+    let grown = xy_points(&h).expect("the XY tile beside the lanes") - before;
+    let cost = xy(&h).cost().expect("the tile drawn");
     assert!(grown > 0, "a frame reads the samples written since the last");
     assert_eq!((cost.traced_whole, cost.traced_on), (0, grown), "and draws only those");
     pause(&mut h);
     assert!(pwm_shows(&h) && !sound_shows(&h), "the PWM records in a store of its own");
-    let drawn = h.state().panel.demo_xy_points().expect("the XY tile beside the lanes");
+    let drawn = xy_points(&h).expect("the XY tile beside the lanes");
     assert!((40_000..120_000).contains(&drawn), "half the word drawn by 4 s of 8: {drawn} points");
     let lane = h.get_by_label(sw_demo::PWM_LABELS[3]).rect();
     assert!(h.get_by_label(DEMO_TITLE).rect().min.y > lane.max.y, "the start card under the lanes");
@@ -252,7 +301,7 @@ fn the_pwm_scene_draws_the_word_in_its_xy_tile_then_zooms_into_the_carrier() {
     h.get_by_label("Play").click();
     step_to(&mut h, Micros::new(40_500_000));
     pause(&mut h);
-    assert_eq!(h.state().panel.demo_xy_points(), Some(160_000), "the whole word: 8 s at 20 kHz");
+    assert_eq!(xy_points(&h), Some(160_000), "the whole word: 8 s at 20 kHz");
     h.snapshot_options("demo_pwm_xy", &sw_ui_testkit::snapshot_options());
 }
 
@@ -302,14 +351,14 @@ fn the_transport_holds_the_loop_and_plays_it_on() {
 
 #[test]
 fn the_loop_rests_on_the_plain_start_page_then_starts_again() {
-    let mut h = demo();
+    let mut h = demo_with_xy();
     assert!(lane_shows(&h), "the scene shows from the first frame");
     step_to(&mut h, Micros::new(57_500_000));
     assert!(
         !lane_shows(&h) && !sound_shows(&h) && !pwm_shows(&h) && !can_shows(&h),
         "at rest the scene's lanes are gone"
     );
-    assert_eq!(h.state().panel.demo_xy_points(), None, "and so is the XY tile");
+    assert_eq!(xy_points(&h), None, "and so is the XY path");
     h.get_by_label(DEMO_TITLE);
     until(&mut h, "the next loop", |h| h.state().panel.demo_at().is_some_and(|at| at < Micros::new(1_000_000)));
     h.step();
@@ -589,6 +638,9 @@ fn frames_of_the_loop() -> Vec<(Micros<u32>, Duration)> {
     let (mut h, _) = demo_unstarted([1_672.0, 557.0], 1.0 / 60.0);
     let mut frames = Vec::new();
     loop {
+        if frames.len() == 1 {
+            with_xy(&mut h);
+        }
         let start = Instant::now();
         h.step();
         let took = start.elapsed();

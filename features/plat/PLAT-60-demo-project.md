@@ -7,10 +7,12 @@ code:
   - crates/domain/sw_commands/src/demo.rs
   - crates/domain/sw_demo/src/project.rs
   - crates/ui/sw_timeline_ui/src/hints.rs
+  - crates/product/scopewright/src/own_tabs.rs
 tests:
   - crates/domain/sw_commands/tests/it/demo.rs
   - crates/product/scopewright/tests/it/pages.rs
   - crates/product/scopewright/tests/it/demo_loop.rs
+  - crates/product/scopewright/tests/it/demo_tiles.rs
 related: [PLAT-10]
 ---
 
@@ -24,3 +26,6 @@ The pretend Portwright that comes with it is PLAT-10.
   (`Session::forget_name`; test `sw_commands/tests/it/demo.rs`). Once it opened, the timeline glides to the span its
   scenes cover (`glide_to_session`, `Commands::runs_span`; test `scopewright/tests/it/pages.rs`). Its Close ends the
   loop too, so the untitled project left stays empty (test `scopewright/tests/it/demo_loop.rs`).
+- Done: the demo has tiles of its own: the timeline in front and its XY view beside it. The person's tiles wait behind
+  it and come back when it closes. A start after a quit within the demo goes on with them too (`Desks::show`,
+  `Desks::to_resume` in `crates/product/scopewright/src/own_tabs.rs`; test `scopewright/tests/it/demo_tiles.rs`).

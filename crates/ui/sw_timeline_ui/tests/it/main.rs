@@ -46,7 +46,7 @@ use sw_api::sw_session_api::{Project as _, Session as _};
 use sw_api_types::SessionTime;
 use sw_commands::{Clock, SettledTasks};
 use sw_fake_device::{FakePortwright, vbus_cycle_args, vbus_cycle_path};
-use sw_timeline_ui::{EventTableWidget, HistogramWidget, SpectrumWidget, TimelinePanel, XyWidget};
+use sw_timeline_ui::{DemoXyWidget, EventTableWidget, HistogramWidget, SpectrumWidget, TimelinePanel, XyWidget};
 use ve_basics::calls::im_promise::{Runtime, Settings as PromiseSettings, Wake};
 use ve_theme::transport::{KeyText, RecordKey, RecordLight};
 use ve_widget::Widget;
@@ -198,6 +198,7 @@ enum Side {
     Timeline(Box<TimelinePanel>),
     Xy(Box<XyWidget>),
     Spectrum(Box<SpectrumWidget>),
+    DemoXy(Box<DemoXyWidget>),
 }
 
 impl Side {
@@ -208,6 +209,7 @@ impl Side {
             Self::Timeline(timeline) => timeline.as_mut(),
             Self::Xy(xy) => xy.as_mut(),
             Self::Spectrum(spectrum) => spectrum.as_mut(),
+            Self::DemoXy(xy) => xy.as_mut(),
         }
     }
 }

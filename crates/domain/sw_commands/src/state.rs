@@ -114,6 +114,8 @@ pub(crate) struct Session {
     pub(crate) tapes: Mutex<Tapes>,
     /// The demo's pretend dongle, while this session is the demo (PLAT-10).
     pub(crate) demo: Mutex<Option<Arc<crate::demo_dongle::Stay>>>,
+    /// The session shows the demo project (PLAT-60), until that one closes.
+    pub(crate) is_demo: AtomicBool,
     /// Whether a recording runs on the tapes, read without their lock.
     recording: Arc<AtomicBool>,
     /// Where the project lies on disk; none for a session in memory.
@@ -197,6 +199,7 @@ impl Session {
             named: AtomicBool::new(false),
             tapes: Mutex::new(tapes),
             demo: Mutex::default(),
+            is_demo: AtomicBool::new(false),
             recording: Arc::default(),
             project: Mutex::new(project),
             stores: AtomicU64::new(0),

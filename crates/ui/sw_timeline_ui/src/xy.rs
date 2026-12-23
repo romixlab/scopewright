@@ -27,7 +27,7 @@ use ve_widget::{FrameSpec, Owner, Widget};
 use ww_api::prelude::MaxLen;
 
 /// What the XY view is called before it reads its pair.
-const TITLE: &str = "XY view";
+pub(crate) const TITLE: &str = "XY view";
 /// What a view without a pair says: why, and what to do.
 const NO_PAIR: &str = "This XY view names no pair of series: it was opened without one, or saved by an earlier version, \
                        which named the pair in a form no longer read. Remove it and open a new one from a series lane's \
@@ -421,6 +421,11 @@ impl Shown {
 /// Whether `run` of the store of `captures` is still being written: a run that ended is read from its file.
 fn recording(captures: &Captures, run: RunId) -> bool {
     captures.store().snapshot().is_ok_and(|snap| snap.runs.contains_key(&run))
+}
+
+/// Whether `widget` is an XY view of a pair of tracks.
+pub fn is_xy(widget: &dyn Widget) -> bool {
+    widget.typetag_name() == "XyWidget"
 }
 
 #[typetag::serde]

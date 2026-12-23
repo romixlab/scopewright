@@ -8,6 +8,7 @@
 use crate::Commands;
 use crate::state::Session;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use sw_actors::{Connection, JoinError};
 use sw_api::Caller;
 use sw_api_types::{RunId, SessionId};
@@ -146,6 +147,13 @@ impl Commands {
     /// `None` once it closed.
     pub fn session_info(&self, id: SessionId) -> Option<SessionInfoOwned> {
         self.process.with_sessions(|sessions| sessions.get(id).cloned()).map(|session| session.info())
+    }
+
+    /// Whether session `id` shows the demo project (PLAT-60): from before its opening moves the focus there until that
+    /// project closes.
+    pub fn is_demo(&self, id: SessionId) -> bool {
+        self.process
+            .with_sessions(|sessions| sessions.get(id).is_some_and(|session| session.is_demo.load(Ordering::Acquire)))
     }
 }
 

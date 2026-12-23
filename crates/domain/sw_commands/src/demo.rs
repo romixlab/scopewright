@@ -14,6 +14,7 @@ use crate::opening;
 use crate::process::Process;
 use crate::state::Session;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use sw_api_types::{ActorId, ActorKind, RunId, SeriesChannel, SessionId, SessionTime, TrackPair, TrackRef, WidgetSourceOwned};
 use sw_demo::{Take, Written};
 use sw_layouts_api::{LayoutError, Layouts as _};
@@ -39,6 +40,8 @@ pub(crate) async fn open(process: &Arc<Process>, cx: &CallContext) -> Reply<Sess
     let me = process.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
     let name = MaxLen::new(sw_demo::NAME.to_owned()).expect("the name is short");
     let session = opening::make(process, name, |record| opening::untitled(process, record, sw_can::carrying_frames))?;
+    // Before a window shows the session: the window lays the demo out apart from the person's tiles.
+    session.is_demo.store(true, Ordering::Release);
     opening::attach(process, cx, session.id)?;
     let writer = Arc::clone(&session);
     let written = crate::host::blocking(&*session.tasks, DEMO_TASK, move || write(&writer)).await??;
