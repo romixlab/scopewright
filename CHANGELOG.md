@@ -27,6 +27,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - USB PD messages of a device's log are decoded: offers, requests, vendor messages, and why a frame is unreadable (DEC-5).
 - Record the channels of a device's ADC as tracks in volts, and the edges of its GPIO pins (ADC-1).
 - A recording goes on when its device returns, with a gap, and follows the drift of its clock (TL-4, DEV-6).
+- A state's value is unknown while its device is away (TL-4).
 - Properties a device sends at each change can be recorded: numbers as series, others as states (DEV-33).
 - The device view watches such a property: its value now and at each change (DEV-33).
 - The Log panel shows a device's defmt log as text, lists included, read with the firmware's ELF file (LOG-1).
