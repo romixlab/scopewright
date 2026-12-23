@@ -15,6 +15,8 @@ use sw_script::{Args, Call, Op, Value};
 use ww_quantity::{DynQuantity, parse_quantity, whole_number};
 use ww_si::Prefix;
 
+/// The path of the wait for an error, which the check of a text knows too.
+pub const WAIT_ERROR: &str = "session.wait_error";
 /// The longest wait of one `capture.wait_item`.
 const WAIT_MAX: SessionSpan = SessionSpan::new(60_000_000_000);
 /// Most tracks of one `capture.wait_item`.
@@ -301,7 +303,7 @@ pub fn register(engine: &mut Engine, reach: &Reach) {
             at,
         })
     });
-    if reach.host.table().command("session.wait_error").is_some() {
+    if reach.host.table().command(WAIT_ERROR).is_some() {
         // the app has the command itself
         return;
     }

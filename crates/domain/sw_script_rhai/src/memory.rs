@@ -1,15 +1,17 @@
 //! The memory of a program: all its variables together stay under a limit.
 //!
 //! Rhai bounds each value and the count of variables, but not their sum. Its one hook that sees the variables runs at
-//! a `let`, so [Looks] puts a `let` of its own at the start of each loop and each function. There [Memory] looks: most
-//! of the time it only counts the values that could be large, and it walks them when those could pass the limit.
+//! a `let`, so [Looks] puts a `let` of its own at the start of each loop and each function, and before each statement
+//! that calls something: a function sees only its own variables, so what its caller holds is counted before the call.
+//! There [Memory] looks: most of the time it only counts the values that could be large, and it walks them when those
+//! could pass the limit.
 //!
-//! Between two looks a script can fill the variables it has, each up to Rhai's limit of one value.
+//! Between two looks, one statement can still fill the variables it names, each up to Rhai's limit of one value.
 
-use crate::engine::{Failed, compile};
+use crate::engine::{Failed, compile, names_after_a_dot};
 use crate::meter::{Meter, Over};
 use rhai::grain::Program;
-use rhai::{AST, ASTNode, Array, Blob, Dynamic, Engine, EvalAltResult, FnPtr, Map, Position, Scope, Stmt};
+use rhai::{AST, ASTNode, Array, Blob, Dynamic, Engine, EvalAltResult, FnPtr, Map, Position, Scope, Stmt, Token};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -24,10 +26,8 @@ pub const DEPTH_MAX: u32 = 2_000;
 const PLAIN: u64 = 32;
 /// Bytes of an entry of a map beside its value: its name and its part of the tree.
 const ENTRY: u64 = 64;
-/// Most looks between two walks.
-const LOOKS_MAX: u64 = 16;
-/// How much a script is taken to add between two looks, when the next walk is planned.
-const STEP: u64 = 16_000_000;
+/// Most looks between two walks in a text whose closures capture: one kept in a list hides what it holds from a count.
+const LOOKS_MAX: u32 = 64;
 
 /// Why values are not walked to their end.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -115,9 +115,8 @@ struct Level {
 #[derive(Default)]
 struct Seen {
     /// Looks since the last walk.
-    since: u64,
-    /// After how many looks the next walk is due.
-    due: u64,
+    // spirit-level: allow(exact-units-plain-number) a count of looks, compared with its limit
+    since: u32,
     /// Each function that runs, the outermost first.
     levels: Vec<Level>,
 }
@@ -126,7 +125,7 @@ struct Seen {
 pub struct Memory {
     max: AtomicU64,
     value_max: u64,
-    /// Whether a closure captures: what it holds is in no limit of Rhai, so each look may need a walk.
+    /// Whether a closure captures: what it holds is in no limit of Rhai.
     captures: bool,
     meter: Arc<Meter>,
     seen: Mutex<Seen>,
@@ -170,15 +169,11 @@ impl Memory {
             let counted = seen.levels[..level].iter().filter(|level| all || level.is_walked);
             counted.fold(0_u64, |sum, level| sum.saturating_add(level.bytes))
         };
-        if !self.captures {
-            let bytes = scope.iter_raw().fold(0_u64, |sum, (_, _, value)| sum.saturating_add(self.at_most(value)));
-            if outer(&seen, true).saturating_add(bytes) <= max {
-                seen.levels[level] = Level { bytes, is_walked: false };
-                return Ok(());
-            }
-        }
-        seen.since += 1;
-        if seen.since < seen.due {
+        let bytes = scope.iter_raw().fold(0_u64, |sum, (_, _, value)| sum.saturating_add(self.at_most(value, true)));
+        let is_known = !self.captures || seen.since < LOOKS_MAX;
+        if is_known && outer(&seen, true).saturating_add(bytes) <= max {
+            seen.since += u32::from(self.captures);
+            seen.levels[level] = Level { bytes, is_walked: false };
             return Ok(());
         }
         // outer functions that were not walked are left out: together they were within the limit when they were counted,
@@ -189,16 +184,27 @@ impl Memory {
             self.meter.over(if why == Refused::Deep { Over::Depth } else { Over::Memory });
             return Err(EvalAltResult::ErrorTerminated(Dynamic::UNIT, Position::NONE).into());
         }
-        seen.levels[level] = Level { bytes: walk.bytes - outer, is_walked: true };
+        seen.levels[level] = Level { bytes: walk.bytes.saturating_sub(outer), is_walked: true };
         seen.since = 0;
-        seen.due = (max.saturating_sub(walk.bytes) / STEP).clamp(1, LOOKS_MAX);
         Ok(())
     }
 
-    /// The most bytes `value` can hold, without a walk.
-    fn at_most(&self, value: &Dynamic) -> u64 {
-        let holds = value.is_shared()
-            || value.read_lock::<Array>().is_some_and(|list| !list.is_empty())
+    /// The most bytes `value` can hold, without a walk: of a closure what it captured, when it `follows` it. One kept in
+    /// a list is not seen.
+    fn at_most(&self, value: &Dynamic, follows: bool) -> u64 {
+        if value.is_shared() {
+            let inner = value.read_lock::<Dynamic>();
+            return inner.map_or(self.value_max, |inner| self.unshared(&inner, follows));
+        }
+        self.unshared(value, follows)
+    }
+
+    fn unshared(&self, value: &Dynamic, follows: bool) -> u64 {
+        if let Some(function) = value.read_lock::<FnPtr>() {
+            let captured = function.iter_curry();
+            return captured.fold(PLAIN, |sum, held| sum.saturating_add(if follows { self.at_most(held, false) } else { self.value_max }));
+        }
+        let holds = value.read_lock::<Array>().is_some_and(|list| !list.is_empty())
             || value.read_lock::<Map>().is_some_and(|map| !map.is_empty());
         if holds { self.value_max } else { PLAIN + plain(value) }
     }
@@ -212,11 +218,49 @@ pub fn compile_watched(
     limits: &Limits,
     meter: &Arc<Meter>,
 ) -> Result<(Program<'static>, Arc<Memory>, Looks), Fault> {
-    let (ast, _) = compile(engine, text)?;
-    let (looked, looks) = Looks::put(text, &ast)?;
+    let calls = Arc::new(Mutex::new(Calls::default()));
+    let (noting, names) = (calls.clone(), names_after_a_dot());
+    #[expect(deprecated, reason = "Rhai marks this hook as one that may change; its version is pinned")]
+    engine.on_parse_token(move |token, at, state| {
+        let token = names(token, at, state);
+        noting.lock().unwrap_or_else(PoisonError::into_inner).note(&token, at);
+        token
+    });
+    let compiled = compile(engine, text);
+    #[expect(deprecated, reason = "Rhai marks this hook as one that may change; its version is pinned")]
+    engine.on_parse_token(names_after_a_dot());
+    let (ast, _) = compiled?;
+    let ends = std::mem::take(&mut calls.lock().unwrap_or_else(PoisonError::into_inner).ends);
+    let (looked, looks) = Looks::put(text, &ast, ends)?;
     let (_, program) = compile(engine, &looked).map_err(|fault| looks.fault(fault))?;
     let memory = Memory::install(engine, limits, &looks, meter.clone());
     Ok((program, memory, looks))
+}
+
+/// The statements of a text that call something, found from its tokens as the parser reads them.
+#[derive(Default)]
+struct Calls {
+    /// The semicolon last read, until a call follows it.
+    end: Option<(u32, u32)>,
+    is_name: bool,
+    /// The semicolons before a statement with a call.
+    ends: Vec<(u32, u32)>,
+}
+
+impl Calls {
+    fn note(&mut self, token: &Token, at: Position) {
+        match token {
+            Token::SemiColon => self.end = place(at),
+            Token::LeftParen if self.is_name => self.ends.extend(self.end.take()),
+            _ => {}
+        }
+        self.is_name = matches!(token, Token::Identifier(_) | Token::Reserved(_));
+    }
+}
+
+/// `at` as a line and a column.
+fn place(at: Position) -> Option<(u32, u32)> {
+    crate::engine::place(at).map(|at| (at.line, at.column))
 }
 
 /// Where looks were put into a text, to find the places of the text as it was written.
@@ -224,16 +268,18 @@ pub fn compile_watched(
 pub struct Looks {
     /// How long one is, in characters.
     width: u32,
-    /// The columns of the braces they follow, by line, in order.
-    braces: BTreeMap<u32, Vec<u32>>,
+    /// The columns of the braces and semicolons they follow, by line, in order.
+    follows: BTreeMap<u32, Vec<u32>>,
     /// Whether the text has a closure that captures.
     captures: bool,
 }
 
 impl Looks {
-    /// `text` with a look at the start of each loop and each function, and where they are. `ast` is the tree of `text`.
-    pub fn put(text: &str, ast: &AST) -> Result<(String, Self), Fault> {
-        let (mut braces, captures) = braces(ast);
+    /// `text` with a look at the start of each loop and each function and after the semicolons `ends`, and where they
+    /// are. `ast` is the tree of `text`.
+    fn put(text: &str, ast: &AST, ends: Vec<(u32, u32)>) -> Result<(String, Self), Fault> {
+        let (mut places, captures) = braces(ast);
+        places.extend(ends.into_iter().map(|end| (end, true)));
         let mut name = "look".to_owned();
         while text.contains(&name) {
             name.push('_');
@@ -242,7 +288,7 @@ impl Looks {
         let mut looks = Self {
             // spirit-level: allow(as-cast) a few characters: the name is shorter than the text, whose length is bounded
             width: look.len() as u32,
-            braces: BTreeMap::new(),
+            follows: BTreeMap::new(),
             captures,
         };
         let mut looked = String::with_capacity(text.len());
@@ -250,11 +296,11 @@ impl Looks {
         for letter in text.chars() {
             at.column += 1;
             looked.push(letter);
-            if let Some(is_loop) = braces.remove(&(at.line, at.column)) {
-                if letter == '{' {
+            if let Some(is_needed) = places.remove(&(at.line, at.column)) {
+                if letter == '{' || letter == ';' {
                     looked.push_str(&look);
-                    looks.braces.entry(at.line).or_default().push(at.column);
-                } else if is_loop {
+                    looks.follows.entry(at.line).or_default().push(at.column);
+                } else if is_needed {
                     return Err(unseen(at));
                 }
             }
@@ -262,7 +308,7 @@ impl Looks {
                 at = TextPlace { line: at.line + 1, column: 0 };
             }
         }
-        match braces.into_iter().find(|(_, is_loop)| *is_loop) {
+        match places.into_iter().find(|(_, is_needed)| *is_needed) {
             Some(((line, column), _)) => Err(unseen(TextPlace { line, column })),
             None => Ok((looked, looks)),
         }
@@ -276,20 +322,21 @@ impl Looks {
     /// The place `at` of the text with looks as a place of the text as it was written.
     pub fn written(&self, at: TextPlace) -> TextPlace {
         let mut column = at.column;
-        for brace in self.braces.get(&at.line).into_iter().flatten() {
-            if column <= *brace {
+        for before in self.follows.get(&at.line).into_iter().flatten() {
+            if column <= *before {
                 break;
             }
-            // a place inside the look is its brace
-            column = column.saturating_sub(self.width).max(*brace);
+            // a place inside the look is what it follows
+            column = column.saturating_sub(self.width).max(*before);
         }
         TextPlace { line: at.line, column }
     }
 }
 
-/// A loop whose start is not where the tree says: its memory could not be watched.
+/// A loop or a statement that is not where the parser says, as in a line of more than 65,535 characters: its memory
+/// could not be watched.
 fn unseen(at: TextPlace) -> Fault {
-    let message = "the start of this loop was not found: write it another way".to_owned();
+    let message = "the memory of this line cannot be watched: write it on several lines".to_owned();
     Fault { kind: FaultKind::Script, at: Some(at), message }
 }
 
@@ -298,7 +345,6 @@ fn unseen(at: TextPlace) -> Fault {
 fn braces(ast: &AST) -> (BTreeMap<(u32, u32), bool>, bool) {
     let mut braces = BTreeMap::new();
     let mut captures = false;
-    let place = |at: Position| crate::engine::place(at).map(|at| (at.line, at.column));
     for function in ast.iter_fn_def() {
         if let Some(at) = place(function.body.start_position()) {
             braces.insert(at, false);
@@ -328,8 +374,11 @@ mod tests {
     use super::*;
 
     fn looked(text: &str) -> (String, Looks) {
-        let ast = crate::engine::engine(&Limits::default()).compile(text).expect("it compiles");
-        Looks::put(text, &ast).expect("each loop is found")
+        let engine = crate::engine::engine(&Limits::default());
+        let ends = text.match_indices(';').map(|(at, _)| (1, u32::try_from(at + 1).expect("a short text")));
+        let ends = ends.filter(|(_, at)| text[*at as usize..].trim_start().starts_with("call(")).collect();
+        let ast = engine.compile(text).expect("it compiles");
+        Looks::put(text, &ast, ends).expect("each loop is found")
     }
 
     #[test]
@@ -337,6 +386,25 @@ mod tests {
         let (text, _) = looked("fn f(x) { x }\nfor i in 0..3 { while f(i) > 5 { print(i); } }\nloop { break; }");
         assert_eq!(text.matches("{let look=();}").count(), 4, "{text}");
         assert!(text.contains("loop {{let look=();} break; }"), "after the brace: {text}");
+    }
+
+    #[test]
+    fn a_look_is_put_before_a_statement_that_calls() {
+        let mut engine = crate::engine::engine(&Limits::default());
+        let mut calls = Calls::default();
+        let at = |column| Position::new(1, column);
+        for (token, column) in [(Token::SemiColon, 4), (Token::Identifier(Box::new("f".into())), 6), (Token::LeftParen, 7)] {
+            calls.note(&token, at(column));
+        }
+        for (token, column) in [(Token::SemiColon, 9), (Token::LeftParen, 11), (Token::SemiColon, 14)] {
+            calls.note(&token, at(column));
+        }
+        assert_eq!(calls.ends, [(1, 4)], "brackets alone are no call");
+
+        let meter = Meter::install(&mut engine, sw_script::Steps::new(1_000), Box::new(|_| sw_script::Go::On));
+        let text = "let a = 1; print(`x; ${a}; y(`); a += 1; print(a);";
+        let (_, _, looks) = compile_watched(&mut engine, text, &Limits::default(), &meter).expect("it compiles");
+        assert_eq!(looks.follows[&1], [10, 40], "after `a = 1` and `a += 1`, none inside the text");
     }
 
     #[test]
@@ -374,7 +442,12 @@ mod tests {
 
     #[test]
     fn a_value_nested_too_deep_is_refused() {
-        let nested = (0..=DEPTH_MAX).fold(Dynamic::UNIT, |inner, _| Dynamic::from_array(vec![inner]));
-        assert_eq!(size(&nested, Count::new(u64::MAX)), Err(Refused::Deep), "it ends at the depth");
+        let test = || {
+            let nested = (0..=DEPTH_MAX).fold(Dynamic::UNIT, |inner, _| Dynamic::from_array(vec![inner]));
+            assert_eq!(size(&nested, Count::new(u64::MAX)), Err(Refused::Deep), "it ends at the depth");
+        };
+        // on a stack as a run's own thread has
+        let thread = std::thread::Builder::new().stack_size(64 * 1024 * 1024).spawn(test);
+        thread.expect("a thread starts").join().expect("the test passes");
     }
 }

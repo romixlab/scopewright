@@ -46,7 +46,7 @@ pub fn engine(limits: &Limits) -> Engine {
 }
 
 /// Reads each word after a dot as a name, also one that Rhai keeps for itself: `session.new`, `updates.switch`.
-fn names_after_a_dot() -> impl Fn(Token, Position, &TokenizeState) -> Token + Send + Sync + 'static {
+pub fn names_after_a_dot() -> impl Fn(Token, Position, &TokenizeState) -> Token + Send + Sync + 'static {
     let is_after_dot = AtomicBool::new(false);
     move |token, _, _| {
         let is_dot = matches!(token, Token::Period | Token::Elvis);
