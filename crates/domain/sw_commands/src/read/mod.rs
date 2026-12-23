@@ -23,7 +23,9 @@ use sw_items::ITEMS_CRATE;
 use sw_items::act::ACT_PATH;
 use sw_items::i2c::I2C_CALL_PATH;
 use sw_reader::{ItemDecoder, ReadError, TrackReader};
-use sw_session::{Run, RunKind, Tapes};
+#[cfg(not(target_arch = "wasm32"))]
+use sw_session::RunKind;
+use sw_session::{Run, Tapes};
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
 use ww_si::Nanos;

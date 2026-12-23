@@ -212,6 +212,7 @@ pub(crate) fn memory_dropping(memory_max: u64) {
 }
 
 /// A session's data in RAM moved to the untitled folder, as `note` says (PLAT-8).
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn spilled(note: &sw_session_api::SpillNote) {
     use sw_session_api::SpillWhy;
     let why = match note.why {

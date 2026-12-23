@@ -29,7 +29,6 @@ use sw_capture::{DeviceSource, Now, OpenStream, Tick};
 use sw_capture_api::{CaptureError, RECORD_SOURCES_MAX, RecordOntoOwned, RecordSpecOwned, StoppedTapeOwned};
 use sw_devices::{DeviceStream, Feed};
 use sw_session::{Joins, Stopped, TapeError, Tapes};
-use sw_session_api::ChangeKind;
 use sw_session_host::recorders::ClaimId;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
@@ -343,23 +342,23 @@ pub(crate) fn stop(
 /// Stops the streams and takes of `sources` at `now`; gives those stopped.
 fn stop_some(session: &Session, sources: &[SourceRefOwned], now: sw_api_types::SessionTime) -> Vec<SourceRefOwned> {
     let streams = session.change_tapes(|tapes| tapes.stop_streams((now, Stopped::Asked), |source| sources.contains(&source_ref(source))));
-    let mut stopped: Vec<SourceRefOwned> = streams.iter().map(source_ref).collect();
+    let stopped = streams.iter().map(source_ref);
     #[cfg(not(target_arch = "wasm32"))]
-    {
+    let stopped = {
         let takes = crate::sound_take::stop_some(session, sources);
         if !takes.is_empty() {
-            session.note(ChangeKind::Capture);
+            session.note(sw_session_api::ChangeKind::Capture);
         }
-        stopped.extend(takes);
-    }
-    stopped
+        stopped.chain(takes)
+    };
+    stopped.collect()
 }
 
 /// The sources `session` records now: its device streams and its sound cards' takes.
 pub(crate) fn recorded(session: &Session) -> Vec<SourceRefOwned> {
-    let mut recorded: Vec<SourceRefOwned> = session.tapes().recorded().into_iter().map(source_ref).collect();
+    let recorded: Vec<SourceRefOwned> = session.tapes().recorded().into_iter().map(source_ref).collect();
     #[cfg(not(target_arch = "wasm32"))]
-    recorded.extend(crate::sound_take::recorded(session));
+    let recorded = [recorded, crate::sound_take::recorded(session)].concat();
     recorded
 }
 

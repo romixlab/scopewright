@@ -68,7 +68,7 @@ async fn run() -> Result<(), JsValue> {
             );
         }
         let layered = Layered::defaults(sw_settings::tool(build.version));
-        let mut app = App::new(cc, None, build, layered)?;
+        let mut app = App::new(cc, None, build, layered, None)?;
         let files = Arc::new(Files::default());
         ask_before_close(app.use_page(Arc::new(Dialog(Arc::clone(&files))), files));
         match device {

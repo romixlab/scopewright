@@ -183,7 +183,7 @@ impl App {
         let found = session.find_devices();
         #[cfg(not(target_arch = "wasm32"))]
         let mcp = layered.settings().mcp;
-        let mut app = Self::with_session(cc, guard, options, (session, calls), layered);
+        let app = Self::with_session(cc, guard, options, (session, calls), layered);
         if let Some(error) = no_project {
             app.warn(error);
         }
@@ -191,7 +191,11 @@ impl App {
             app.warn(format!("No device is found: the port to the WireWeaver hub did not start: {error}"));
         }
         #[cfg(not(target_arch = "wasm32"))]
-        app.take_agents(mcp, sw_serve::socket_dir());
+        let app = {
+            let mut app = app;
+            app.take_agents(mcp, sw_serve::socket_dir());
+            app
+        };
         // a test's app, made from a session, has no 3D mouse: it would reach the system's spacenavd
         #[cfg(unix)]
         crate::puck::Puck::start_default(&cc.egui_ctx);

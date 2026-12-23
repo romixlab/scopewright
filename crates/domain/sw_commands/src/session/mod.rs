@@ -41,6 +41,7 @@ use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
 use ww_si::Index;
 use ww_si::Nanos;
+#[cfg(not(target_arch = "wasm32"))]
 use ww_si::Secs;
 use ww_si::units::Entry;
 
