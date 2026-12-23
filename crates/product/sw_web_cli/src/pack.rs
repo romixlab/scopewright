@@ -71,6 +71,8 @@ fn bindgen(wasm: &Path, out: &Path) -> Result<(), Error> {
     let mut bindgen = Bindgen::new();
     bindgen.web(true).map_err(failed)?;
     bindgen.input_path(wasm).out_name("scopewright").typescript(false);
+    // A device's page calls the module without a word: it finds the WebAssembly beside itself.
+    bindgen.omit_default_module_path(false);
     bindgen.remove_name_section(true).remove_producers_section(true);
     bindgen.generate(out).map_err(failed)
 }
