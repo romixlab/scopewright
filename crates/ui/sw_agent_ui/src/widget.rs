@@ -5,6 +5,7 @@
 
 use crate::area::Area;
 use crate::ended::{self, After, Stopped};
+use crate::linked::Linked;
 use crate::links::{self, ProjectLinks};
 use crate::start::{Asked, Choice, StartPage};
 use crate::strip::Strip;
@@ -104,6 +105,7 @@ struct Ready {
     ctx: egui::Context,
     page: StartPage,
     strip: Strip,
+    linked: Linked,
     title: Title,
     live: Option<Live>,
     /// The project the tile was last drawn in: its own. A tile is made before its window shows its project.
@@ -131,13 +133,14 @@ fn is_held(commands: &Commands, name: &str) -> bool {
 }
 
 impl Ready {
-    /// Draws the program of the tile under its strip; what the person chose once it ended.
+    /// Draws the program of the tile under how it is connected and its strip; what the person chose once it ended.
     fn run(&mut self, ui: &mut Ui) -> Option<After> {
         let live = self.live.as_mut()?;
         live.is_drawn = true;
         let name = live.seat.name.as_str();
         // All of the tile takes a drop, the strip and the card of an ended program too.
         let whole = ui.available_rect_before_wrap();
+        self.linked.ui(ui, &self.commands, &live.seat);
         self.strip.ui(ui, name);
         let mut after = None;
         if let Some(outcome) = live.area.outcome() {
@@ -369,6 +372,7 @@ impl Widget for AgentWidget {
             api,
             ctx,
             page: StartPage::default(),
+            linked: Linked::default(),
             title: Title::default(),
             live: None,
             #[cfg(not(target_arch = "wasm32"))]

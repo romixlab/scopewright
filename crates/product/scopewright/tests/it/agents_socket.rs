@@ -68,6 +68,41 @@ fn the_agents_switch_closes_the_socket_and_opens_it_again() {
 }
 
 #[test]
+fn the_greeting_is_turned_off_without_closing_the_socket() {
+    let folder = tempfile::tempdir().expect("a scratch folder");
+    let dir = folder.path().join("scopewright");
+    let files = vc_settings::Files {
+        user: Some(folder.path().join("scopewright.toml")),
+        ..Default::default()
+    };
+    let tool = sw_settings::tool("0.0.0");
+    let sources =
+        scopewright::Sources::new(&tool, files, |_| None, vec![(crate::ui::NO_DEMO.0.to_owned(), crate::ui::NO_DEMO.1.to_owned())]);
+    let mut h = crate::ui::app_started(TestSession::new("roman", [1; 16]), scopewright::Layered::load(tool, sources));
+    h.state_mut().take_agents(McpSettings::default(), Ok(dir.clone()));
+    assert!(h.state().session().commands().agents().host().greets, "on at first");
+    let [window] = running(&dir)[..] else {
+        panic!("one window listens")
+    };
+    let mut agent = UnixStream::connect(window.socket(&dir)).expect("the socket opens");
+    writeln!(agent, "{INITIALIZE}").expect("sent");
+    let mut answers = BufReader::new(agent.try_clone().expect("a second handle"));
+    answers.read_line(&mut String::new()).expect("an answer");
+
+    h.state_mut().show_page(scopewright::pages::Page::Captures);
+    h.state_mut().open_settings("mcp");
+    h.run_steps(4);
+    crate::ui::setting_switches(&h).last().expect("the greeting's").click();
+    h.run_steps(4);
+    assert!(!h.state().settings().settings().mcp.greet);
+    assert!(!h.state().session().commands().agents().host().greets, "the next start asks for none");
+    writeln!(agent, r#"{{"jsonrpc":"2.0","id":2,"method":"ping"}}"#).expect("the connection is open");
+    let mut answer = String::new();
+    answers.read_line(&mut answer).expect("an answer");
+    assert!(answer.contains(r#""id":2"#), "the agent stays connected: {answer}");
+}
+
+#[test]
 fn a_socket_that_cannot_be_made_is_a_warning() {
     let folder = tempfile::tempdir().expect("a scratch folder");
     let file = folder.path().join("scopewright");

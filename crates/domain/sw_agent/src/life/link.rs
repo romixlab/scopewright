@@ -1,0 +1,131 @@
+//! How the connection of a tile's agent to the app stands, as the tile tells it without asking the agent (AI-30).
+
+use super::{Agents, Number, Table, locked};
+use crate::{Held, TileId, Token};
+use core::task::Waker;
+use futures_channel::oneshot;
+use std::sync::{Mutex, Weak};
+use sw_api_types::SessionTime;
+
+/// Most windows woken by one program's connections: more tiles than show one program.
+const WAKERS_MAX: usize = 8;
+
+/// The connection of a tile's agent to the app.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Link {
+    /// No connection joined yet.
+    Awaited {
+        /// When the tile was first asked about it.
+        since: SessionTime,
+        /// A connection of the program is open, but has asked for nothing: it joins with its first request.
+        is_open: bool,
+    },
+    /// The agent acts on the tile's project.
+    Joined,
+    /// It had joined, and its last connection ended while the program goes on.
+    Lost,
+}
+
+/// The connections of one program.
+#[derive(Default)]
+pub(super) struct Links {
+    /// The open ones; dropping one ends it.
+    held: Vec<oneshot::Sender<()>>,
+    is_joined: bool,
+    since: Option<SessionTime>,
+    /// The windows that show how it stands.
+    wakers: Vec<Waker>,
+}
+
+impl Links {
+    /// Takes out the open connections, for the caller to drop outside the table's lock.
+    pub(super) fn close(&mut self) -> Vec<oneshot::Sender<()>> {
+        core::mem::take(&mut self.held)
+    }
+
+    fn is_open(&self) -> bool {
+        self.held.iter().any(|held| !held.is_canceled())
+    }
+
+    /// Notes one more connection. One after all others ended has yet to join, and is waited for anew.
+    fn hold(&mut self) -> oneshot::Receiver<()> {
+        self.held.retain(|held| !held.is_canceled());
+        if self.held.is_empty() && self.is_joined {
+            self.is_joined = false;
+            self.since = None;
+        }
+        let (alive, ended) = oneshot::channel();
+        self.held.push(alive);
+        ended
+    }
+
+    fn at(&mut self, now: SessionTime) -> Link {
+        match (self.is_joined, self.is_open()) {
+            (true, true) => Link::Joined,
+            (true, false) => Link::Lost,
+            (false, is_open) => Link::Awaited { since: *self.since.get_or_insert(now), is_open },
+        }
+    }
+
+    /// Wakes `waker` at the next change.
+    fn wake(&mut self, waker: &Waker) {
+        if self.wakers.iter().any(|known| known.will_wake(waker)) {
+            return;
+        }
+        if self.wakers.len() >= WAKERS_MAX {
+            self.wakers.remove(0); // the oldest: its window may be gone
+        }
+        self.wakers.push(waker.clone());
+    }
+}
+
+/// Dropped with a connection, after its end can be seen: the windows that show it are woken.
+#[derive(Debug)]
+pub(crate) struct Gone {
+    /// Weak: a connection keeps no program of an app that is gone.
+    table: Weak<Mutex<Table>>,
+    number: Number,
+}
+
+impl Drop for Gone {
+    fn drop(&mut self) {
+        let Some(table) = self.table.upgrade() else { return };
+        let wakers = locked(&table).numbered(self.number).map(|entry| core::mem::take(&mut entry.links.wakers));
+        wakers.into_iter().flatten().for_each(Waker::wake); // outside the lock
+    }
+}
+
+impl Agents {
+    /// The seat of the running program with `token`, for a connection of it; `None` for a token of none.
+    pub fn hold(&self, token: &Token) -> Option<Held> {
+        let mut table = locked(&self.table);
+        let entry = table.entries.iter_mut().find(|entry| !entry.is_over && entry.token == *token)?;
+        let ended = entry.links.hold();
+        let gone = Gone {
+            table: std::sync::Arc::downgrade(&self.table),
+            number: entry.number,
+        };
+        let (seat, wakers) = (entry.seat.clone(), core::mem::take(&mut entry.links.wakers));
+        drop(table);
+        wakers.into_iter().for_each(Waker::wake);
+        Some(Held { seat, ended, _gone: gone })
+    }
+
+    /// Notes that a connection of the agent in `tile` joined the session and acts on the tile's project.
+    pub fn joined(&self, tile: TileId) {
+        let wakers = self.running(tile, |entry| {
+            entry.links.is_joined = true;
+            core::mem::take(&mut entry.links.wakers)
+        });
+        wakers.into_iter().flatten().for_each(Waker::wake);
+    }
+
+    /// How the connection of the agent in `tile` stands at `now`; `None` when none runs there. `waker` is woken once, at the
+    /// next change.
+    pub fn link(&self, tile: TileId, now: SessionTime, waker: &Waker) -> Option<Link> {
+        self.running(tile, |entry| {
+            entry.links.wake(waker);
+            entry.links.at(now)
+        })
+    }
+}

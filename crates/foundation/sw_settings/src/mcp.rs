@@ -25,6 +25,9 @@ pub struct McpSettings {
     /// The default, 64 KiB, is about 16k tokens; Claude Code cuts an MCP tool's output at 25,000 tokens by default.
     #[schemars(with = "u64")]
     pub reply_max: ReplySize,
+    /// Whether a new conversation of Claude or Codex in an agent tile starts with a short prompt: the agent reads which
+    /// project is open and greets you in one line. It takes one turn of the model. A resumed conversation gets none.
+    pub greet: bool,
 }
 
 impl Default for McpSettings {
@@ -37,6 +40,7 @@ impl Default for McpSettings {
             list_page_max: LIST_PAGE_MAX,
             batch_max: BATCH_MAX,
             reply_max: READ_REPLY_MAX,
+            greet: true,
         }
     }
 }

@@ -1,10 +1,12 @@
 //! The programs that run in tiles: who sits where, what each does, and when one ends.
 
-use crate::{Held, Preset, Seat, TileId, Token};
+pub(crate) mod link;
+
+use crate::{Preset, Seat, TileId, Token};
 use core::any::Any;
 #[cfg(not(target_arch = "wasm32"))]
 use core::time::Duration;
-use futures_channel::oneshot;
+use link::Links;
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
@@ -152,7 +154,7 @@ struct Entry {
     /// Closes once nothing of it runs any more ([Agents::on_end]).
     over: Option<Receiver<()>>,
     /// Its connections; dropping them ends each.
-    held: Vec<oneshot::Sender<()>>,
+    links: Links,
 }
 
 /// The programs, in the order they started.
@@ -277,6 +279,8 @@ pub struct Host {
     pub kept_in: Option<PathBuf>,
     /// The app's own program, as the app started: once an update replaced the file, the system names one that is gone.
     pub app: Option<PathBuf>,
+    /// Whether a new conversation of Claude or Codex starts with a short prompt (AI-30).
+    pub greets: bool,
 }
 
 /// The programs that run in the tiles of this app; every clone is the same table.
@@ -368,6 +372,11 @@ impl Agents {
         self.host.lock().unwrap_or_else(PoisonError::into_inner).kept_in = Some(file);
     }
 
+    /// Notes whether a new conversation starts with a short prompt.
+    pub fn set_greets(&self, greets: bool) {
+        self.host.lock().unwrap_or_else(PoisonError::into_inner).greets = greets;
+    }
+
     /// The first free name of `preset` among the tiles: "Claude", then "Claude 2".
     pub fn free_name(&self, preset: Preset) -> String {
         free(&locked(&self.table).entries, preset.name())
@@ -408,7 +417,7 @@ impl Agents {
             told: 0,
             is_over: false,
             over: None,
-            held: Vec::new(),
+            links: Links::default(),
         });
         drop(table);
         end(before); // outside the lock
@@ -446,7 +455,7 @@ impl Agents {
                 let held = locked(&table).numbered(number).map(|entry| {
                     entry.is_over = true;
                     entry.phase = Phase::Idle;
-                    core::mem::take(&mut entry.held)
+                    entry.links.close()
                 });
                 drop(held); // the connections wake outside the lock
             }
@@ -484,16 +493,6 @@ impl Agents {
             Some((entry.number, entry.seat.clone(), program))
         })??;
         Some((Shown { agents: self.clone(), number }, seat, program))
-    }
-
-    /// The seat of the running program with `token`, for a connection of it; `None` for a token of none.
-    pub fn hold(&self, token: &Token) -> Option<Held> {
-        let mut table = locked(&self.table);
-        let entry = table.entries.iter_mut().find(|entry| !entry.is_over && entry.token == *token)?;
-        let (alive, ended) = oneshot::channel();
-        entry.held.retain(|held| !held.is_canceled());
-        entry.held.push(alive);
-        Some(Held { seat: entry.seat.clone(), ended })
     }
 
     /// Takes the program of `tile` out: its token is refused from now on, its connections end, and it is asked to end.

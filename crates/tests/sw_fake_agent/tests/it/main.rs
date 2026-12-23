@@ -7,6 +7,7 @@
 mod ask;
 mod binding;
 mod inherited;
+mod linked;
 mod strip;
 mod tile;
 
@@ -90,6 +91,7 @@ impl Bench {
             window: Some(self.host.window().number()),
             token: &token,
             conversation: &Conversation::New(String::new()),
+            greets: false,
         });
         let session = self.commands.focused();
         let seat = Seat { tile, session, name: name.to_owned(), preset: Preset::Other };
