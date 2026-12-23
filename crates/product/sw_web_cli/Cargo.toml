@@ -25,7 +25,11 @@ wasm-bindgen-cli-support = { workspace = true }
 ww_si = { workspace = true, features = ["std"] }
 
 [dev-dependencies]
+portwright_mock = { workspace = true }
+sw_hub_testkit = { workspace = true }
+sw_web_testkit = { workspace = true }
 tempfile = { workspace = true }
+tokio = { workspace = true, features = ["rt", "sync"] }
 
 [lints]
 workspace = true

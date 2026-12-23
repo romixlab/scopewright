@@ -6,7 +6,7 @@ summary: A subset of the native app for wasm32, as one bundle with both wgpu bac
 code:
   - crates/product/sw_web
   - crates/product/sw_web_cli
-  - crates/tests/sw_web_tests
+  - crates/tests/sw_web_testkit
   - crates/domain/sw_commands/src/clock_web.rs
   - crates/domain/sw_commands/src/page_files.rs
   - crates/domain/sw_devices/src/page.rs

@@ -51,7 +51,7 @@ web-serve address:
 
 # Test the web build in headless Chromium and Firefox, after `just web`; the pictures go to target/web-tests
 test-web:
-    cargo nextest run --locked --package sw_web_tests --run-ignored only --no-capture
+    cargo nextest run --locked --package sw_web_cli --run-ignored only --no-capture
 
 # Refresh the kittest image snapshots after an intended visual change (then commit tests/snapshots/*.png)
 snapshots:

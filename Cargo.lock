@@ -7248,25 +7248,26 @@ dependencies = [
  "brotli",
  "clap",
  "flate2",
+ "portwright_mock",
  "serde",
  "serde_json",
  "sha2",
+ "sw_hub_testkit",
+ "sw_web_testkit",
  "tempfile",
+ "tokio",
  "vc_ui",
  "wasm-bindgen-cli-support",
  "ww_si",
 ]
 
 [[package]]
-name = "sw_web_tests"
+name = "sw_web_testkit"
 version = "0.35.0"
 dependencies = [
  "futures-util",
- "portwright_mock",
  "serde",
  "serde_json",
- "sw_hub_testkit",
- "sw_web_cli",
  "tempfile",
  "tokio",
  "tokio-tungstenite",

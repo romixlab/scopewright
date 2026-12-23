@@ -1,6 +1,7 @@
-# sw_web_tests
+# sw_web_testkit
 
-The tests of the web build (PLAT-6) in real browsers: Chromium and Firefox, headless, with profiles of their own.
+The harness for tests of the web build (PLAT-6) in real browsers: Chromium and Firefox, headless, with profiles of
+their own. The tests are `browsers` in `sw_web_cli/tests/it`.
 
 ```sh
 just web        # the folder the tests serve

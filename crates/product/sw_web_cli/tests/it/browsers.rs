@@ -5,8 +5,8 @@ use portwright_mock::scene::Scene;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::time::Duration;
 use sw_hub_testkit::NetworkDevice;
-use sw_web_cli::Server;
-use sw_web_tests::{Backend, Browser, Front, Kind, Page, Seen, Start};
+use sw_web_cli::{MANIFEST, Server};
+use sw_web_testkit::{Backend, Browser, Front, Kind, Page, Seen, Start};
 
 const LOCALHOST: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
 
@@ -17,7 +17,8 @@ const PATIENCE: Duration = Duration::from_secs(120);
 const LIVE_PICTURES: usize = 4;
 
 fn bundle() -> (Server, String) {
-    let folder = sw_web_tests::bundle().expect("the bundle is built: just web");
+    let folder = sw_web_testkit::bundle();
+    assert!(folder.join(MANIFEST).exists(), "the bundle is built: just web");
     let index = std::fs::read_to_string(folder.join("index.html")).expect("the bundle has a start page");
     (Server::start(SocketAddr::new(LOCALHOST, 0), &folder).expect("a free port"), index)
 }
@@ -56,7 +57,7 @@ fn painted(page: &Page, name: &str) -> Seen {
 
 /// Keeps the picture of the canvas, to look at after a failure.
 fn keep(page: &Page, name: &str) {
-    let folder = sw_web_tests::pictures();
+    let folder = sw_web_testkit::pictures();
     std::fs::create_dir_all(&folder).expect("a folder for the pictures");
     if let Some(picture) = page.picture() {
         std::fs::write(folder.join(format!("{name}.png")), picture).expect("the picture is kept");
@@ -118,7 +119,7 @@ fn firefox_opens_the_demo_with_webgl() {
 
 /// The dongle's page and policy on plain http and an address of the network, the bundle from elsewhere.
 fn runs_from_the_dongles_page(kind: Kind, name: &str) {
-    let Some(ip) = sw_web_tests::network_address() else {
+    let Some(ip) = sw_web_testkit::network_address() else {
         println!("skipped: a network missing");
         return;
     };

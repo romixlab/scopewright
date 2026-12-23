@@ -1,5 +1,7 @@
 //! The folder and its server, with a stand-in for the app: the build itself takes minutes and has its own CI job.
 
+mod browsers;
+
 use std::io::{Read as _, Write as _};
 use std::net::{SocketAddr, TcpStream};
 use sw_web_cli::{API_PATHS, Error, MANIFEST, Manifest, Server, write};

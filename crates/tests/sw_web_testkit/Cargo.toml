@@ -1,6 +1,6 @@
 [package]
-name = "sw_web_tests"
-description = "The web build in headless browsers: a stand-in of a device's start page, the harness that watches the app's canvas, and the tests"
+name = "sw_web_testkit"
+description = "The web build's harness in headless browsers: a stand-in of a device's start page, and what watches the app's canvas"
 authors.workspace = true
 edition.workspace = true
 version.workspace = true
@@ -11,11 +11,8 @@ publish = false
 
 [dependencies]
 futures-util = { workspace = true }
-portwright_mock = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-sw_hub_testkit = { workspace = true }
-sw_web_cli = { workspace = true }
 tempfile = { workspace = true }
 tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "sync", "time"] }
 tokio-tungstenite = { workspace = true }

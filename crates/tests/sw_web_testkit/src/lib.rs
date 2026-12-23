@@ -11,11 +11,10 @@ pub use seen::{Frame, Seen};
 use std::net::{IpAddr, SocketAddr, UdpSocket};
 use std::path::PathBuf;
 
-/// The folder `just web` makes; `None` before it ran.
+/// The folder `just web` makes the bundle in.
 #[must_use]
-pub fn bundle() -> Option<PathBuf> {
-    let folder = target().join("web");
-    folder.join(sw_web_cli::MANIFEST).exists().then_some(folder)
+pub fn bundle() -> PathBuf {
+    target().join("web")
 }
 
 /// Where the pictures of the tests go, to look at after a failure.
