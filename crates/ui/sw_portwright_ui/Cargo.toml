@@ -26,6 +26,8 @@ ve_theme = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std", "electrical", "time"] }
+# why a dongle does not keep a name or notes
+ww_user_info = { workspace = true, features = ["std"] }
 
 [dev-dependencies]
 egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
