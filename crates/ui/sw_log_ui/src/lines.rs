@@ -182,7 +182,11 @@ mod tests {
 
     #[test]
     fn trouble_has_its_colour_and_a_device_that_left_has_none() {
-        drawn(Show::All, true).snapshot_options("lines", &snapshot_options());
-        drawn(Show::All, false).snapshot_options("lines_gone", &snapshot_options());
+        let mut live = drawn(Show::All, true);
+        live.snapshot_options("lines", &snapshot_options());
+        let mut gone = drawn(Show::All, false);
+        gone.snapshot_options("lines_gone", &snapshot_options());
+        let mut pictures = live.take_snapshot_results();
+        pictures.extend(gone.take_snapshot_results());
     }
 }

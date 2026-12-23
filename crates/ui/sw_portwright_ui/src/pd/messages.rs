@@ -18,14 +18,19 @@ const TIME: f32 = 62.0;
 pub(super) fn section(ui: &mut Ui, device: &DevicePanel<Pd>) {
     let log = &device.model().log;
     let empty = none_yet(device.model());
-    let fact = if empty.is_some() { "" } else { "since the device came" };
+    let fact = match empty {
+        Some(_) => "",
+        None if log.has_arrival() => "since the device came",
+        None => "since this panel opened",
+    };
     Section::new(sign::LOG, "Messages").fact(fact).show(ui, |ui| {
         if let Some(why) = device.missing("pd_log") {
             ui.weak(why);
             return;
         }
         if let Some(why) = empty {
-            ui.weak(why);
+            // a state that cannot be read never comes
+            ui.weak(device.missing("plug.pd.state").unwrap_or(why));
             return;
         }
         if log.is_cut() {
@@ -53,7 +58,7 @@ pub(super) fn section(ui: &mut Ui, device: &DevicePanel<Pd>) {
 /// Why there is no message of a device; `None` when there are some.
 fn none_yet(pd: &Pd) -> Option<&'static str> {
     match &pd.state {
-        None => Some("Waits for the first values."),
+        None => pd.log.is_empty().then_some("Waits for the first values."),
         Some(PdState::Off) => Some("The source is off."),
         Some(PdState::Unattached) => Some("Waits for a device on the plug."),
         Some(_) => pd.log.is_empty().then_some("No message since this panel opened."),
