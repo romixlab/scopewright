@@ -1,11 +1,11 @@
 //! VIO, the signal level of the SBU pins and of H1 to H3.
 
-use super::{Ask, DETECT, VIO, control, written};
+use super::{Ask, DETECT, VIO, written};
 use egui::Ui;
 use portwright_api::VioRange;
 use sw_panels::DevicePanel;
 use sw_portwright::pins::{Pins, found};
-use sw_portwright::words;
+use sw_portwright::{send, words};
 use ve_device::{Choice, Kind, LimitBar, Live, PanelButton, Section, State, Value, row, sign};
 use ww_si::Volt;
 
@@ -43,7 +43,7 @@ pub(super) fn vio(ui: &mut Ui, device: &DevicePanel<Pins>, asks: &mut Vec<Ask>) 
 
 /// The state of the controls that set VIO. A level that cannot be read is trouble: the next one set may end it.
 fn level_state(device: &DevicePanel<Pins>) -> State {
-    match (control(device, VIO, fixed(device.model())), device.missing(VIO)) {
+    match (device.held(VIO, fixed(device.model())), device.missing(VIO)) {
         (State::Ready, Some(why)) => State::trouble("off", why),
         (state, _) => state,
     }
@@ -67,7 +67,7 @@ fn bar(ui: &mut Ui, pins: &Pins, state: State) -> Option<Ask> {
     // a level that cannot be changed is still a live value
     let state = if matches!(state, State::NotNow(_)) { State::Ready } else { state };
     ui.add(Value::new("VIO level", ABOUT, written(shown)).link("vio").state(state));
-    asked.wanted.map(|volts| Ask::Vio(Volt::base(volts as f32)))
+    asked.wanted.map(|volts| Ask::Vio(send::volts(volts)))
 }
 
 /// The usual levels to pick from.
@@ -97,6 +97,6 @@ fn detect(ui: &mut Ui, device: &DevicePanel<Pins>) -> Option<Ask> {
     let hold = fixed(pins).or_else(|| device.missing("vio.target").map(str::to_owned)).or(held);
     let about = "Measures the level the device holds the SBU pins at and sets VIO to it. It takes up to 1 s; VIO goes to \
         3.3 V meanwhile, and the pull-ups go off.";
-    let button = PanelButton::new("Find the level", about).state(control(device, DETECT, hold));
+    let button = PanelButton::new("Find the level", about).state(device.held(DETECT, hold));
     ui.add(button).clicked().then_some(Ask::Detect)
 }

@@ -1,7 +1,8 @@
 //! The limits a VBUS switch is guarded by, and the mode that says them.
 
+use crate::send;
 use portwright_api::VbusMode;
-use ww_si::{Ampere, Prefix, Volt, Watt};
+use ww_si::{Ampere, Volt, Watt};
 
 /// What a dragged voltage limit can be: the least, the most and its step, in volts.
 const VOLTAGE: (f64, f64, f64) = (4.0, 21.0, 0.1);
@@ -45,30 +46,28 @@ impl Limits {
     }
 
     /// The mode that switches on with these limits.
-    ///
-    /// The numbers are whole thousandths: the firmware reads no floats.
     pub fn mode(&self) -> VbusMode {
-        let max_voltage = Volt::milli(thousandths(self.voltage.to_f64()));
+        let max_voltage = send::volts(self.voltage.to_f64());
         if self.current.is_none() && self.power.is_none() {
             return VbusMode::ForceOn { max_voltage };
         }
         // the dongle takes current and power together only: one that is not set is the most it takes
         let max_current = self.current.map_or(CURRENT.1, |current| current.to_f64());
         let max_power = match self.power {
-            Some(power) => thousandths(power.to_f64()),
+            Some(power) => power.to_f64(),
             None => within(self.voltage.to_f64() * max_current, FOLLOWING),
         };
         VbusMode::Auto {
             max_voltage,
-            max_current: Ampere::milli(thousandths(max_current)),
-            max_power: Watt::new(Prefix::Milli, max_power),
+            max_current: send::amps(max_current),
+            max_power: send::watts(max_power),
         }
     }
 
     /// These limits with the voltage `wanted`. A power limit that follows the current limit goes on following it.
     #[must_use]
     pub fn with_voltage(self, wanted: Volt) -> Self {
-        let voltage = Volt::milli(within(wanted.to_f64(), VOLTAGE));
+        let voltage = send::volts(within(wanted.to_f64(), VOLTAGE));
         let power = match self.current {
             Some(current) if self.is_following() => Some(product(voltage, current)),
             _ => self.power,
@@ -79,7 +78,7 @@ impl Limits {
     /// These limits with the current `wanted`, and the power that goes with it unless it was set by itself.
     #[must_use]
     pub fn with_current(self, wanted: Ampere) -> Self {
-        let current = Ampere::milli(within(wanted.to_f64(), CURRENT));
+        let current = send::amps(within(wanted.to_f64(), CURRENT));
         let follows = self.power.is_none() || self.is_following();
         let power = if follows {
             Some(product(self.voltage, current))
@@ -93,8 +92,8 @@ impl Limits {
     /// set too: the most it takes.
     #[must_use]
     pub fn with_power(self, wanted: Watt) -> Self {
-        let power = Watt::new(Prefix::Milli, within(wanted.to_f64(), POWER));
-        let current = self.current.unwrap_or_else(|| Ampere::milli(thousandths(CURRENT.1)));
+        let power = send::watts(within(wanted.to_f64(), POWER));
+        let current = self.current.unwrap_or_else(|| send::amps(CURRENT.1));
         Self {
             voltage: self.voltage,
             current: Some(current),
@@ -113,17 +112,12 @@ impl Limits {
 
 /// `voltage` times `current`.
 fn product(voltage: Volt, current: Ampere) -> Watt {
-    Watt::new(Prefix::Milli, within(voltage.to_f64() * current.to_f64(), FOLLOWING))
+    send::watts(within(voltage.to_f64() * current.to_f64(), FOLLOWING))
 }
 
-/// `value` on the steps of its range, in thousandths.
-fn within(value: f64, (least, most, step): (f64, f64, f64)) -> i32 {
-    thousandths(((value / step).round() * step).clamp(least, most))
-}
-
-/// `value` in whole thousandths.
-fn thousandths(value: f64) -> i32 {
-    (value * 1_000.0).round() as i32
+/// `value` on the steps of its range.
+fn within(value: f64, (least, most, step): (f64, f64, f64)) -> f64 {
+    ((value / step).round() * step).clamp(least, most)
 }
 
 #[cfg(test)]
@@ -148,17 +142,16 @@ mod tests {
 
     #[test]
     fn the_power_follows_the_current_until_it_is_set() {
-        let power = |limits: &Limits| limits.power.map(|power| thousandths(power.to_f64()));
-        assert_eq!(power(&guarded()), Some(11_000));
-        assert_eq!(power(&guarded().with_voltage(Volt::milli(9_000))), Some(18_000));
-        let set = guarded().with_power(Watt::new(Prefix::Milli, 5_000));
-        assert_eq!(power(&set.with_current(Ampere::milli(1_000))), Some(5_000));
-        assert_eq!(power(&set.with_voltage(Volt::milli(9_000))), Some(5_000));
+        assert_eq!(guarded().power, Some(Watt::milli(11_000)));
+        assert_eq!(guarded().with_voltage(Volt::milli(9_000)).power, Some(Watt::milli(18_000)));
+        let set = guarded().with_power(Watt::milli(5_000));
+        assert_eq!(set.with_current(Ampere::milli(1_000)).power, Some(Watt::milli(5_000)));
+        assert_eq!(set.with_voltage(Volt::milli(9_000)).power, Some(Watt::milli(5_000)));
     }
 
     #[test]
     fn a_power_limit_alone_takes_the_most_current() {
-        let limits = Limits::default().with_power(Watt::new(Prefix::Milli, 5_000));
+        let limits = Limits::default().with_power(Watt::milli(5_000));
         assert_eq!(limits.current, Some(Ampere::milli(3_300)));
     }
 

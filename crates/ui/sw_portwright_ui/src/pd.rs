@@ -50,7 +50,7 @@ impl DeviceView for PdView {
         let mut asks = Vec::new();
         let foot = foot(device.model()).filter(|_| device.state() == State::Ready);
         let why = "The dongle passes the computer's 5 V on. It cannot make other voltages.";
-        let card = device.card("USB PD").not_here("9 to 20 V", why);
+        let card = device.card(ui).not_here("9 to 20 V", why);
         let card = match &foot {
             Some(Foot::Note(text)) => card.note(text),
             Some(Foot::Look(matter, then)) => card.warning(matter, then),
@@ -166,10 +166,7 @@ fn steps_of(pd: &Pd) -> (usize, State) {
 
 /// The state of the controls of the source: disabled with the reason on a firmware without it.
 fn control(device: &DevicePanel<Pd>) -> State {
-    match device.missing(SOURCE) {
-        Some(why) => State::not_now(why),
-        None => once_read(device.model(), device.state_of(SOURCE)),
-    }
+    once_read(device.model(), device.known(SOURCE))
 }
 
 /// `state`, but unread until the device said what its source does: Start would cut a contract nobody saw.

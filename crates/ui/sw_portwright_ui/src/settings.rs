@@ -7,7 +7,7 @@ use exact_units::{Prefix, Unit as _};
 use portwright_api::{ButtonAction, MeterDeadband, MeterError, PowerError, VbusMode, VioError};
 use sw_panels::{DevicePanel, DeviceView, Failed};
 use sw_portwright::settings::{self, PowerOn, Settings, UartConfig, UartTextError};
-use sw_portwright::words;
+use sw_portwright::{send, words};
 use sw_tree::typed::Device;
 use ve_device::{Choice, Kind, LimitBar, Number, PanelButton, Section, State, TextEntry, Value, WordSwitch, row, sign};
 use ww_si::{Ampere, Second, Volt};
@@ -110,7 +110,7 @@ impl DeviceView for SettingsView {
 
     fn draw(&mut self, ui: &mut Ui, device: &DevicePanel<Settings>) -> Vec<Ask> {
         let mut asks = Vec::new();
-        device.card("Settings").show(ui, |ui| {
+        device.card(ui).show(ui, |ui| {
             at_power_on(ui, device, &mut asks);
             kept(ui, device, &mut asks);
         });
@@ -183,6 +183,11 @@ where
 async fn keep_meter(device: Device) -> Result<String, Failed> {
     let window: Second = device.read("meter.window").await?;
     let deadband: MeterDeadband = device.read("meter.deadband").await?;
+    let window = send::secs(window.to_f64());
+    let deadband = MeterDeadband {
+        voltage: send::volts(deadband.voltage.to_f64()),
+        current: send::amps(deadband.current.to_f64()),
+    };
     device.write::<_, MeterError>(settings::METER_WINDOW, &window).await.map_err(words::told)?;
     device.write::<_, MeterError>(settings::METER_DEADBAND, &deadband).await.map_err(words::told)?;
     Ok(format!("The meter starts with {}.", meter_text(window, &deadband)))
@@ -240,7 +245,7 @@ fn plug_vbus(ui: &mut Ui, device: &DevicePanel<Settings>, asks: &mut Vec<Ask>) {
         for (_, word, about) in STARTS {
             choice = choice.item(word, about);
         }
-        let asked = choice.width(150.0).state(known(device, settings::PLUG_VBUS)).show(ui);
+        let asked = choice.width(150.0).state(device.known(settings::PLUG_VBUS)).show(ui);
         if let Some((note, about)) = mode.map(mode_note) {
             ui.weak(note).on_hover_text(about);
         }
@@ -259,7 +264,7 @@ fn vio(ui: &mut Ui, device: &DevicePanel<Settings>, asks: &mut Vec<Ask>) {
         now: kept.vio.map(|level| level.to_f64()),
         written: vio_level,
     };
-    let wanted = row(ui, "VIO", |ui| bar.show(ui, known(device, settings::VIO)));
+    let wanted = row(ui, "VIO", |ui| bar.show(ui, device.known(settings::VIO)));
     asks.extend(wanted.map(|wanted| Ask::Vio(kept.vio_for(Volt::milli(in_tens(wanted))))));
 }
 
@@ -281,7 +286,7 @@ fn button(ui: &mut Ui, device: &DevicePanel<Settings>, asks: &mut Vec<Ask>) {
         for (_, word, about) in ACTIONS {
             choice = choice.item(word, about);
         }
-        let asked = choice.width(226.0).state(known(device, settings::BUTTON)).show(ui);
+        let asked = choice.width(226.0).state(device.known(settings::BUTTON)).show(ui);
         let wanted = asked.wanted.and_then(|wanted| ACTIONS.get(wanted));
         asks.extend(wanted.map(|(action, ..)| Ask::Button(*action)));
     });
@@ -309,10 +314,10 @@ fn uart(ui: &mut Ui, device: &DevicePanel<Settings>, asks: &mut Vec<Ask>) {
 /// The state of the part of the UART's row that sends `request`. Both write the whole setting, so while one is on its
 /// way the other waits too.
 fn uart_state(device: &DevicePanel<Settings>, request: &str) -> State {
-    match device.missing(settings::UART) {
-        Some(why) => State::not_now(why),
-        None if [settings::UART, GUARD].iter().any(|part| device.is_waiting(part)) => State::busy("asked"),
-        None => device.state_of(request),
+    if [settings::UART, GUARD].iter().any(|part| device.is_waiting(part)) {
+        State::busy("asked")
+    } else {
+        device.known_as(settings::UART, request)
     }
 }
 
@@ -325,10 +330,7 @@ fn meter(ui: &mut Ui, device: &DevicePanel<Settings>, asks: &mut Vec<Ask>) {
         ui.add(Value::new("Meter at power-on", about, text).state(device.state()));
     });
     row(ui, "", |ui| {
-        let state = match device.missing(settings::METER_WINDOW) {
-            Some(why) => State::not_now(why),
-            None => device.state_of(METER),
-        };
+        let state = device.known_as(settings::METER_WINDOW, METER);
         let about = "Keeps what the Meter panel is set to now. Without it, a change there is lost with the power.";
         let copy = ui.add(PanelButton::new("Copy Meter", about).state(state));
         asks.extend(copy.clicked().then_some(Ask::Meter));
@@ -346,7 +348,7 @@ fn limits(ui: &mut Ui, device: &DevicePanel<Settings>, asks: &mut Vec<Ask>) {
         now: limits.cut_current.map(|current| current.to_f64()),
         written: amps,
     };
-    let wanted = row(ui, "cut above", |ui| cut.show(ui, known(device, settings::CUT_CURRENT)));
+    let wanted = row(ui, "cut above", |ui| cut.show(ui, device.known(settings::CUT_CURRENT)));
     asks.extend(wanted.map(|wanted| Ask::CutCurrent(Ampere::milli(in_tens(wanted)))));
     let margin = Bar {
         name: "Back-flow margin",
@@ -356,7 +358,7 @@ fn limits(ui: &mut Ui, device: &DevicePanel<Settings>, asks: &mut Vec<Ask>) {
         now: limits.reverse_margin.map(|margin| margin.to_f64()),
         written: volts,
     };
-    let wanted = row(ui, "back flow", |ui| margin.show(ui, known(device, settings::REVERSE_MARGIN)));
+    let wanted = row(ui, "back flow", |ui| margin.show(ui, device.known(settings::REVERSE_MARGIN)));
     asks.extend(wanted.map(|wanted| Ask::ReverseMargin(Volt::milli(in_tens(wanted)))));
 }
 
@@ -414,9 +416,4 @@ fn meter_text(window: Second, deadband: &MeterDeadband) -> String {
     let voltage = Number::of(Some(deadband.voltage.to_f64()), &VoltUnit::EXPR, Prefix::Milli, 0);
     let current = Number::of(Some(deadband.current.to_f64()), &AmpereUnit::EXPR, Prefix::Milli, 0);
     format!("{window} ± {voltage} ± {current}")
-}
-
-/// The state of the control of the setting `name`: disabled with the reason on a firmware without it.
-fn known(device: &DevicePanel<Settings>, name: &str) -> State {
-    device.missing(name).map_or_else(|| device.state_of(name), State::not_now)
 }

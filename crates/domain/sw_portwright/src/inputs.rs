@@ -61,21 +61,46 @@ impl Model for Inputs {
     }
 
     fn take(&mut self, value: &Value) -> Result<(), Error> {
-        match value.name.as_str() {
-            "inputs.button" => self.button = Some(value.read()?),
-            "inputs.switch" => self.switch = Some(value.read()?),
-            "inputs.button_action" => self.set_action(value.read()?),
-            "inputs.events" => self.happened(value.read()?),
-            "hub.state" => self.hub = Some(value.read()?),
-            "swd.session" => self.session = Some(value.read()?),
-            "swd.mode" => self.mode = Some(value.read()?),
-            _ => {}
+        match value.name.split_once('.') {
+            Some(("inputs", member)) => self.take_input(member, value),
+            Some(("hub", member)) => self.take_hub(member, value),
+            Some(("swd", member)) => self.take_swd(member, value),
+            _ => Ok(()),
         }
-        Ok(())
     }
 }
 
 impl Inputs {
+    /// Takes a value of the button and the switch.
+    fn take_input(&mut self, member: &str, value: &Value) -> Result<(), Error> {
+        match member {
+            "button" => self.button = Some(value.read()?),
+            "switch" => self.switch = Some(value.read()?),
+            "button_action" => self.set_action(value.read()?),
+            "events" => self.happened(value.read()?),
+            _ => {}
+        }
+        Ok(())
+    }
+
+    /// Takes a value of the USB hub.
+    fn take_hub(&mut self, member: &str, value: &Value) -> Result<(), Error> {
+        if member == "state" {
+            self.hub = Some(value.read()?);
+        }
+        Ok(())
+    }
+
+    /// Takes a value of the SWD session.
+    fn take_swd(&mut self, member: &str, value: &Value) -> Result<(), Error> {
+        match member {
+            "session" => self.session = Some(value.read()?),
+            "mode" => self.mode = Some(value.read()?),
+            _ => {}
+        }
+        Ok(())
+    }
+
     /// Takes the action that is set; what a press did with another one is no longer of use.
     fn set_action(&mut self, action: ButtonAction) {
         if self.acted.as_ref().is_some_and(|acted| acted.action != action) {

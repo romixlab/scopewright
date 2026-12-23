@@ -63,6 +63,13 @@ fn a_stream_brings_its_items() {
 }
 
 #[test]
+fn a_device_that_does_not_tell_its_board_is_known_by_its_api() {
+    let (api, _) = bench(true);
+    let device = block_on(Device::reach(api, ROLE.to_owned())).expect("it answers").expect("it is connected");
+    assert_eq!(block_on(device.kind()), device.api());
+}
+
+#[test]
 fn a_refused_write_is_no_done_one() {
     let (api, device) = bench(true);
     let named = block_on(Device::reach(api, ROLE.to_owned())).expect("reads").expect("connected");
