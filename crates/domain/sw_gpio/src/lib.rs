@@ -2,6 +2,3 @@
 
 pub mod bank;
 pub mod edges;
-
-// The edges of the crate map; each `as _` goes once code names the crate.
-use ww_si as _;
