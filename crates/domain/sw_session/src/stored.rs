@@ -127,11 +127,12 @@ fn closed_run(captures: &Captures, state: &ProjectState, run: &TapeRun) -> Resul
         stored::TapeKind::File => RunKind::File,
     };
     // TODO(PLAT-24): a run with no track names no clock; it stays where its own session put it.
-    let place = captures.place_of(run.run).map_err(TapeError::Capture)?;
-    let place = place.unwrap_or_else(|| RunPlace::own(captures.clock().key()));
+    let known = captures.place_of(run.run).map_err(TapeError::Capture)?;
+    let place = known.unwrap_or_else(|| RunPlace::own(captures.clock().key()));
     let on_session = |at: Nanos<i64>| SessionTime::new(Nanos::new(at.get().saturating_add(place.shift.0)));
     let span = (on_session(run.start), run.end.map(on_session));
-    Ok(Some(Run::closed((run.run, place), kind, span, who)))
+    let closed = Run::closed((run.run, place), kind, span, who);
+    Ok(Some(if known.is_some() { closed } else { closed.unplaced() }))
 }
 
 /// The type of the item: `sw_items::Tape` on the crate's stable line.

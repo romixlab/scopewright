@@ -65,6 +65,8 @@ pub struct Run {
     pub(crate) end: Option<SessionTime>,
     /// Where it sits on the session's clock: a run of an earlier session is shifted by when it was recorded.
     place: RunPlace,
+    /// Whether `place` is where it was recorded: false for a run that names no clock (PLAT-24).
+    placed: bool,
     /// Its writer while the session writes it.
     pub(crate) capture: Option<Capture>,
     /// Appears with its first act.
@@ -104,6 +106,7 @@ impl Run {
             start,
             end: None,
             place: RunPlace::own(clock),
+            placed: true,
             capture: Some(capture),
             who: None,
             devices: Vec::new(),
@@ -128,6 +131,7 @@ impl Run {
             start,
             end,
             place,
+            placed: true,
             capture: None,
             who,
             devices: Vec::new(),
@@ -138,6 +142,12 @@ impl Run {
         }
     }
 
+    /// The run, which names no clock: where it was recorded is not known (PLAT-24).
+    pub(crate) fn unplaced(mut self) -> Self {
+        self.placed = false;
+        self
+    }
+
     /// Sets it at `place`, its clock set anew on the session's: its start and end move by the change of shift.
     pub(crate) fn replace(&mut self, place: RunPlace) {
         let by = place.shift.0.saturating_sub(self.place.shift.0);
@@ -145,6 +155,7 @@ impl Run {
         self.start = moved(self.start);
         self.end = self.end.map(moved);
         self.place = place;
+        self.placed = true;
     }
 
     /// Its id in the store.
@@ -181,6 +192,11 @@ impl Run {
     /// Where it sits on the session's clock.
     pub fn place(&self) -> RunPlace {
         self.place
+    }
+
+    /// Whether [Self::place] is where it was recorded; a run without a track names no clock to tell by (PLAT-24).
+    pub fn is_placed(&self) -> bool {
+        self.placed
     }
 
     /// Its Who track, once it has an act.
