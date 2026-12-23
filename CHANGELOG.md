@@ -28,6 +28,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Closing a tile, a project or the app asks once before agents that work or wait end (AI-25).
 - A tile's agent keeps to its own project, and its connections end when the program or project does (AI-27).
 - Agent tile: a line says whether the agent is connected, to which project, or why not (AI-30).
+- Agents learn Scopewright at the start of their session, and a `guide` tool gives worked calls by topic (AI-31).
 - A new conversation of Claude or Codex greets with the open project's name; `mcp.greet` turns it off (AI-30).
 - `layouts.open_widget` takes a place, and an agent of a tile opens views beside its own (AI-28).
 - `view.link` gives an agent a short text that leads to a target, and `view.linked` tells where (AI-28).
