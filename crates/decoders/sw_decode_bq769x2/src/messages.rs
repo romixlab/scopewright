@@ -14,6 +14,12 @@ use ww_i2c::I2cAddress;
 use ww_si::Count;
 use ww_si::units::Item;
 
+/// Control Status: written, it takes a subcommand's number as [COMMAND] does (section 6.1 of the manual, page 53).
+const CONTROL: u8 = 0x00;
+/// The register after Control Status.
+const AFTER_CONTROL: u8 = 0x02;
+/// What Control Status reads once after it was written.
+const CONTROL_WRITTEN: u16 = 0xffa5;
 /// The first of the two registers a subcommand's number is written to.
 const COMMAND: u8 = 0x3e;
 /// The first of the 32 registers a subcommand's data goes through.
@@ -22,6 +28,8 @@ const BUFFER: u8 = 0x40;
 const CHECK: u8 = 0x60;
 /// The first register after the length.
 const AFTER_CHECK: u8 = 0x62;
+/// How many bytes the checksum and the length take.
+const CHECK_BYTES: usize = 2;
 /// Most bytes a subcommand's data takes: the registers from [BUFFER] to [CHECK].
 const BUFFER_MAX: usize = 32;
 /// How much longer the length is than the data: the number, the checksum and the length itself.
@@ -56,10 +64,12 @@ enum Place {
     Unknown,
 }
 
-/// What `address` belongs to, and how many bytes from it on do.
-fn place(address: u8) -> (Place, usize) {
+/// What `address` belongs to when it is accessed in `direction`, and how many bytes from it on do.
+fn place(direction: Direction, address: u8) -> (Place, usize) {
     let up_to = |end: u8| usize::from(end.saturating_sub(address));
-    if (COMMAND..BUFFER).contains(&address) {
+    if direction == Direction::Write && address < AFTER_CONTROL {
+        (Place::Command, up_to(AFTER_CONTROL))
+    } else if (COMMAND..BUFFER).contains(&address) {
         (Place::Command, up_to(BUFFER))
     } else if (BUFFER..CHECK).contains(&address) {
         (Place::Buffer, up_to(CHECK))
@@ -73,7 +83,7 @@ fn place(address: u8) -> (Place, usize) {
     }
 }
 
-/// The checksum the chip expects for `command` with `data`.
+/// The checksum the chip expects for `command` with `data`: their sum, inverted (section 3.1, page 13).
 fn checksum(command: u16, data: &[u8]) -> u8 {
     let bytes = command.to_le_bytes();
     !bytes.iter().chain(data).fold(0u8, |sum, byte| sum.wrapping_add(*byte))
@@ -141,7 +151,7 @@ impl Messages {
     fn moved(&mut self, direction: Direction, mut address: u8, data: &[u8], span: Span, out: &mut dyn Output) {
         let mut rest = data;
         while !rest.is_empty() {
-            let (place, room) = place(address);
+            let (place, room) = place(direction, address);
             let (here, after) = rest.split_at_checked(room).unwrap_or((rest, &[]));
             self.access(direction, &place, address, here).put(span, out);
             address = here.iter().fold(address, |next, _| next.wrapping_add(1));
@@ -167,16 +177,17 @@ impl Messages {
 
     /// The registers of a subcommand's number: writing them sends it, reading them tells whether it is done.
     fn number<'a>(&mut self, direction: Direction, address: u8, data: &'a [u8]) -> Access<'a> {
+        let is_low = matches!(address, CONTROL | COMMAND);
         let before = self.low.take();
         let writes = direction == Direction::Write;
         let number = match (data, before) {
             (&[low, high], _) => Some(u16::from_le_bytes([low, high])),
-            (&[high], Some(low)) if writes && address != COMMAND => Some(u16::from_le_bytes([low, high])),
+            (&[high], Some(low)) if writes && !is_low => Some(u16::from_le_bytes([low, high])),
             _ => None,
         };
         let Some(number) = number else {
             if writes {
-                self.low = data.first().copied().filter(|_| address == COMMAND);
+                self.low = data.first().copied().filter(|_| is_low);
                 self.open(None);
             }
             return plain(direction, address, data);
@@ -209,7 +220,7 @@ impl Messages {
     }
 
     /// The checksum and the length of the subcommand's data.
-    fn check<'a>(&self, direction: Direction, address: u8, data: &'a [u8]) -> Access<'a> {
+    fn check<'a>(&mut self, direction: Direction, address: u8, data: &'a [u8]) -> Access<'a> {
         let (text, problem) = match data {
             &[sum, length] => match self.verdict(direction, sum, usize::from(length)) {
                 Ok(text) => (Some(text.to_owned()), None),
@@ -217,6 +228,10 @@ impl Messages {
             },
             _ => (None, None),
         };
+        if direction == Direction::Read && data.len() == CHECK_BYTES {
+            // read together, they can make the chip load the block after this one (section 3.1, page 14)
+            self.open(None);
+        }
         Access {
             name: Some("Checksum and length"),
             text,
@@ -259,7 +274,7 @@ impl Messages {
             _ => None,
         });
         let access = match (written, self.pointer) {
-            (Some(&[COMMAND, low, high, ..]), _) => command(direction, Some(u16::from_le_bytes([low, high]))),
+            (Some(&[CONTROL | COMMAND, low, high, ..]), _) => command(direction, Some(u16::from_le_bytes([low, high]))),
             (Some(&[address, ..]), _) | (_, Some(address)) => Access {
                 name: BQ769X2.register(address).map(|register| register.name),
                 ..plain(direction, address, &[])
@@ -273,6 +288,9 @@ impl Messages {
 
 /// The value `raw` in words, as it went over the bus.
 fn said(register: &Register, direction: Direction, raw: u16) -> String {
+    if register.address == CONTROL && raw == CONTROL_WRITTEN {
+        return "answers the write before".to_owned();
+    }
     let text = register.text(raw);
     if direction == Direction::Write && register.access == Allowed::ClearBits && raw != 0 {
         format!("clears {text}")
