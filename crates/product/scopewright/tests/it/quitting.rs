@@ -7,7 +7,7 @@ use std::path::Path;
 use crate::windows::bench_in_its_window;
 
 /// Whether the project file at `file` was closed: it ends with the tail a close writes after the final index.
-fn closed(file: &Path) -> bool {
+pub(crate) fn closed(file: &Path) -> bool {
     let bytes = std::fs::read(file).expect("the project file");
     let tail = bytes.len().checked_sub(ww_tape::TAIL_LEN).expect("longer than a tail");
     ww_tape::Tail::read(&bytes[tail..]).is_ok()

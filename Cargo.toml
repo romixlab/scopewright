@@ -181,6 +181,8 @@ rfd = { version = "0.18", default-features = false, features = ["xdg-portal"] }
 trash = { version = "5", default-features = false, features = ["freedesktop", "coinit_multithreaded"] }
 # The runtime of the hub port, the races of the MCP face, and tests of async code; each crate names what it uses
 tokio = { version = "1", default-features = false, features = ["rt"] }
+# The signals a logout or a shutdown sends the app (PLAT-8); no C: it calls the system through libc
+signal-hook = { version = "0.4", default-features = false, features = ["iterator"] }
 # Scratch folders in tests
 tempfile = { version = "3", default-features = false }
 # a test pair of release keys, as minisign makes them

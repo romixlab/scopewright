@@ -104,6 +104,10 @@ fn window(info: BuildInfo, layered: Layered) -> eframe::Result<ExitCode> {
         Box::new(move |cc| {
             let mut app = App::new(cc, Some(guard), info, layered)?;
             no_log.into_iter().chain(bad_launch).for_each(|text| app.warn(text));
+            #[cfg(unix)]
+            if let Err(error) = app.follow_stops(&cc.egui_ctx) {
+                app.warn(format!("A logout will not close the open projects properly: {error}"));
+            }
             match scopewright::updates::start(&cc.egui_ctx, &updates, launched.as_ref(), RELEASE_KEYS) {
                 Ok((source, warnings)) => {
                     app.use_updates(&cc.egui_ctx, source, relaunch);

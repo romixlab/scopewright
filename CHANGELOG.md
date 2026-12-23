@@ -12,6 +12,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- A logout, a shutdown or Ctrl-C closes the open projects properly and keeps a recording that runs (PLAT-8).
 - Quitting keeps a recording nobody saved on its tape, so it shows when the project opens again (PLAT-8).
 
 ## [0.35.0] - 2026-12-23

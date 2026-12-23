@@ -96,9 +96,7 @@ fn end(session: &Session, project: Option<&mut Project>, mut tapes: MutexGuard<'
     let empty = tapes.list().is_empty() && !tapes.has_items();
     // a run on no tape of the file is seen by nobody, and the next start removes an untitled file that lists none
     let writable = project.as_ref().is_some_and(|project| !project.read_only());
-    if writable
-        && let Err(error) = tapes.store()
-    {
+    if writable && let Err(error) = tapes.store() {
         marks::project_failed("stored", &error);
     }
     let captures = tapes.captures().clone();

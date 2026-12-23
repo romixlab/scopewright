@@ -23,6 +23,8 @@ mod record;
 pub mod runtime;
 pub mod session;
 pub mod settings;
+#[cfg(unix)]
+mod stop;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod updates;
 mod window;
