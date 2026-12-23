@@ -147,7 +147,20 @@ impl Widget for RoleWidget {
         FrameSpec {
             about: self.kind().map(|kind| kind.about.to_owned()).unwrap_or_default(),
             stats: self.panel.as_ref().map(|panel| panel.stats()).unwrap_or_default(),
+            // a question at the foot of a short panel scrolls into view as it comes (DEV-34)
+            scroll: egui::Vec2b::new(false, true),
             ..FrameSpec::default()
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::RoleWidget;
+    use ve_widget::Widget as _;
+
+    #[test]
+    fn a_short_panel_scrolls_down_to_its_question() {
+        assert!(RoleWidget::new("portwright-meter", None).frame_spec().scroll.y);
     }
 }
