@@ -7,6 +7,7 @@ use portwright_api::PdSource;
 use portwright_mock::scene::Scene;
 use portwright_mock::{MockHandle, MockState};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
 use sw_devices::{DemoDevice, DemoMaker, Found, Presence};
 use tokio::sync::Mutex;
 use wire_weaver::CallContext;
@@ -56,14 +57,23 @@ struct Running {
     /// The API it speaks, `crate@version`.
     api: String,
     bench: Mutex<Bench>,
+    /// Lines logged so far.
+    lines: AtomicU32,
 }
 
 /// How far the bench is.
 struct Bench {
     now: Millis<u64>,
     script: Script,
-    /// Lines logged so far.
-    lines: u32,
+}
+
+impl Bench {
+    /// Moves the bench on by `by`: the acts due in that time, and when it ends.
+    fn plan(&mut self, by: Millis<u32>) -> (Vec<(Millis<u64>, Act)>, Millis<u64>) {
+        self.now += Millis::new(u64::from(by.get()));
+        let acts = core::iter::from_fn(|| self.script.next(self.now)).collect();
+        (acts, self.now)
+    }
 }
 
 impl DemoMaker for DemoPortwright {
@@ -113,8 +123,8 @@ impl Running {
         let state = mount.mock().handle();
         let api = format!("portwright_api@{}", state.api_version().await);
         let zero = Micros::new(mount.mock().scene_clock().await.unwrap_or_default());
-        let bench = Mutex::new(Bench { now: Millis::new(0), script: Script::new(), lines: 0 });
-        Ok(Self { mount, state, zero, api, bench })
+        let bench = Mutex::new(Bench { now: Millis::new(0), script: Script::new() });
+        Ok(Self { mount, state, zero, api, bench, lines: AtomicU32::new(0) })
     }
 
     /// Offers the phone 5 V at 3 A over USB PD, which it takes.
@@ -138,15 +148,12 @@ impl Running {
     }
 
     /// Lets `act` happen now.
-    async fn act(&self, act: Act, lines: &mut u32) -> Result<(), Error> {
+    async fn act(&self, act: Act) -> Result<(), Error> {
         match act {
             Act::Press => self.state.with(MockState::press_button).await,
             Act::Release => self.state.with(MockState::release_button).await,
             Act::Flip => self.flip().await?,
-            Act::Log => {
-                self.log(*lines).await?;
-                *lines = lines.wrapping_add(1);
-            }
+            Act::Log => self.log(self.lines.fetch_add(1, Ordering::Relaxed)).await?,
             Act::Replug => {
                 let source = self.state.with(|state| state.pd_source.clone()).await;
                 // the person may have taken the offer back: then the phone stays without
@@ -218,14 +225,13 @@ impl DemoDevice for Running {
 
     fn advance(&self, by: Millis<u32>) -> BoxFuture<'_, Result<(), Error>> {
         Box::pin(async move {
-            let mut bench = self.bench.lock().await;
-            let until = bench.now + Millis::new(u64::from(by.get()));
-            while let Some((at, act)) = bench.script.next(until) {
+            // The lock is for the plan alone; one task moves the time on, so no two plans play at once.
+            let (acts, until) = self.bench.lock().await.plan(by);
+            for (at, act) in acts {
                 self.play_to(at).await;
-                self.act(act, &mut bench.lines).await?;
+                self.act(act).await?;
             }
             self.play_to(until).await;
-            bench.now = until;
             Ok(())
         })
     }
