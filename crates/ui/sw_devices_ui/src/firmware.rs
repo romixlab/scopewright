@@ -14,7 +14,7 @@ use ve_theme::UiExt as _;
 use wire_weaver::call::CallError;
 use ww_si::Millis;
 
-use offer::{Look, Press, Seen, busy, why_not};
+use offer::{Look, Press, Seen, busy};
 
 sw_panels::role_panel! {
     kind: "device-firmware",
@@ -150,7 +150,7 @@ impl FirmwareView {
         };
         let firmware = device.model();
         let mut seen = Seen {
-            cannot: why_not(firmware, sw_dfu::linked().is_some()),
+            cannot: firmware.why_not(sw_dfu::linked().is_some()),
             device: device.state(),
             running: firmware.version().cloned(),
             look,

@@ -59,19 +59,6 @@ pub(super) struct Seen {
     pub(super) is_updating: bool,
 }
 
-/// Why this app cannot update a device with `firmware`; `has_updater` says whether the app links an updater.
-pub(super) fn why_not(firmware: &Firmware, has_updater: bool) -> Option<&'static str> {
-    if cfg!(target_arch = "wasm32") {
-        Some("The desktop app does the update.")
-    } else if firmware.has_no_bootloader() {
-        Some("This firmware cannot restart into its bootloader.")
-    } else if has_updater {
-        None
-    } else {
-        Some("This version of the app cannot update it yet.")
-    }
-}
-
 impl Seen {
     /// The latest release, where it is newer than what runs.
     pub(super) fn newer(&self) -> Option<&Arc<Release>> {
@@ -227,8 +214,8 @@ mod tests {
         let cannot = Seen { cannot: Some("The desktop app does the update."), ..seen(24) };
         assert_eq!(why(&cannot), "The desktop app does the update.");
         assert_eq!(why(&Seen { look: Look::Asked, ..seen(24) }), "The latest release is being looked up.");
-        assert!(why_not(&Firmware::default(), false).is_some());
-        assert!(why_not(&Firmware::default(), true).is_none());
+        assert!(Firmware::default().why_not(false).is_some());
+        assert!(Firmware::default().why_not(true).is_none());
     }
 
     #[test]

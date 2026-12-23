@@ -32,11 +32,30 @@ impl Firmware {
     pub fn has_no_bootloader(&self) -> bool {
         self.node.as_ref().is_some_and(|node| !node.offers.boot_control)
     }
+
+    /// Why this app cannot update the device; `None` when it can. `has_updater` says whether the app links an updater.
+    pub fn why_not(&self, has_updater: bool) -> Option<&'static str> {
+        if cfg!(target_arch = "wasm32") {
+            Some("The desktop app does the update.")
+        } else if self.has_no_bootloader() {
+            Some("This firmware cannot restart into its bootloader.")
+        } else if has_updater {
+            None
+        } else {
+            Some("This version of the app cannot update it yet.")
+        }
+    }
+
+    /// `plan` with what this reads of the device, for a model that holds a [Firmware] among others.
+    #[must_use]
+    pub fn wanted(plan: Plan) -> Plan {
+        plan.call(NODE).read(SUMMARY)
+    }
 }
 
 impl Model for Firmware {
     async fn plan(_device: &Device) -> Result<Plan, Error> {
-        Ok(Plan::new().call(NODE).read(SUMMARY))
+        Ok(Self::wanted(Plan::new()))
     }
 
     fn take(&mut self, value: &Value) -> Result<(), Error> {
