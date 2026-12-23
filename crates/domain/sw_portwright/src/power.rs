@@ -4,7 +4,7 @@ mod describe;
 mod limits;
 
 use crate::meter::Meter;
-use portwright_api::{GuardTrip, PdSource, VbusMode, VbusState};
+use portwright_api::{DataPath, GuardTrip, PdSource, VbusMode, VbusState};
 use sw_tree::live::{Model, Plan};
 use sw_tree::typed::{Device, Value};
 use wire_weaver::call::Error;
@@ -27,8 +27,12 @@ pub struct Power {
     pub mode: Option<VbusMode>,
     /// The last limits of the plug's switch: a switch that is forced off no longer says them.
     pub limits: Limits,
+    /// Whether the plug has the USB data lines.
+    pub data: Option<DataPath>,
     /// Whether the header has VBUS.
     pub header_vbus: Option<VbusState>,
+    /// How the header's switch is driven.
+    pub header_mode: Option<VbusMode>,
     /// The last limits of the header's switch.
     pub header_limits: Limits,
     /// Whether the relay's contact is closed.
@@ -42,7 +46,7 @@ pub struct Power {
 impl Model for Power {
     async fn plan(_device: &Device) -> Result<Plan, Error> {
         Ok(Plan::new()
-            .follow("plug", &["vbus", "vbus_mode"], CHANGES_MIN)
+            .follow("plug", &["vbus", "vbus_mode", "data"], CHANGES_MIN)
             .follow("plug.pd", &["source"], CHANGES_MIN)
             .follow("header", &["vbus_sw", "vbus_sw_mode", "relay"], CHANGES_MIN)
             .follow_beating("meter", &["reading", "totals"], READING_TIMES))
@@ -56,11 +60,13 @@ impl Model for Power {
                 self.limits = Limits::of(&mode).unwrap_or(self.limits);
                 self.mode = Some(mode);
             }
+            "plug.data" => self.data = Some(value.read()?),
             "plug.pd.source" => self.pd_source = Some(value.read()?),
             "header.vbus_sw" => self.header_vbus = Some(value.read()?),
             "header.vbus_sw_mode" => {
                 let mode: VbusMode = value.read()?;
                 self.header_limits = Limits::of(&mode).unwrap_or(self.header_limits);
+                self.header_mode = Some(mode);
             }
             "header.relay" => self.relay = Some(value.read()?),
             _ => self.meter.take(value)?,
@@ -178,5 +184,8 @@ mod tests {
         assert!(power.is_on());
         assert_eq!(power.header_vbus.map(state_text).as_deref(), Some("cut: VBUS changed"));
         assert_eq!(power.relay, Some(true));
+        assert_eq!(power.header_mode, None);
+        told(&mut power, "header.vbus_sw_mode", &VbusMode::ForceOff);
+        assert_eq!(power.header_mode, Some(VbusMode::ForceOff));
     }
 }

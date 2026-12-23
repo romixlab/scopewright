@@ -15,6 +15,8 @@ const NAMES: f32 = 50.0;
 const NOW: f32 = 45.0;
 const BAR: f32 = 150.0;
 const SET: f32 = 42.0;
+/// How far beside a mark a click still only takes hold of it.
+const GRAB: f32 = 3.0;
 /// The heads of the columns, each at its edge.
 const COLUMNS: [(f32, Align, &str); 3] = [
     (100.0, Align::Max, "now"),
@@ -70,7 +72,7 @@ pub(super) fn show(ui: &mut Ui, device: &DevicePanel<Power>, limits: &Limits, is
             });
         }
     });
-    wanted
+    wanted.filter(|wanted| wanted != limits)
 }
 
 /// `value` in whole thousandths, as the dongle takes it.
@@ -85,9 +87,14 @@ fn limit_state(device: &DevicePanel<Power>, is_cycling: bool) -> State {
     } else if device.model().is_held() {
         State::not_now("The PD source sets the limits: the offer plus 25 %.")
     } else if is_cycling {
-        State::not_now("A power cycle is running.")
+        State::not_now("The dongle is cutting VBUS now.")
     } else if let Some(why) = device.missing(super::SWITCH) {
         State::not_now(why)
+    } else if device.model().mode.is_none() {
+        State::unread("Not read from the dongle yet.")
+    } else if device.is_waiting(super::SWITCH) {
+        // both write the mode: a limit that arrives after a switching off would switch on again
+        device.state_of(super::SWITCH)
     } else {
         known(device, LIMITS)
     }
@@ -218,17 +225,21 @@ fn draw(ui: &mut Ui, row: Row) -> Option<f64> {
             _ => Value::new(limit_name, &row.about, (row.setting)(row.limit)),
         };
         ui.add(set.digits_width(SET).state(row.limit_state));
-        asked.wanted
-    })?;
-    moved(row.limit, wanted, (row.step, row.top))
+        let is_key = !asked.response.drag_stopped() && !asked.response.clicked();
+        asked.wanted.map(|wanted| (wanted, is_key))
+    });
+    let (wanted, is_key) = wanted?;
+    moved(row.limit, wanted, (row.step, row.top), is_key)
 }
 
-/// The limit `wanted` from `limit`: at least one step away, so that an arrow key always moves it. `None` when the
-/// mark of a limit that is not set was let go at the right end.
-fn moved(limit: Option<f64>, wanted: f64, (step, top): (f64, f64)) -> Option<f64> {
+/// The limit `wanted` from `limit`: one step away by an arrow key, else where the pointer let the mark go. `None` when
+/// that is where the mark was, or at the right end for a limit that is not set.
+fn moved(limit: Option<f64>, wanted: f64, (step, top): (f64, f64), is_key: bool) -> Option<f64> {
+    let untouched = f64::from(GRAB / BAR) * top;
     match limit {
         None => (wanted < UNSET_FROM * top).then_some(wanted),
-        Some(limit) if (wanted - limit).abs() < step => Some(limit + step.copysign(wanted - limit)),
+        Some(limit) if is_key => Some(limit + step.copysign(wanted - limit)),
+        Some(limit) if (wanted - limit).abs() < untouched => None,
         Some(_) => Some(wanted),
     }
 }
@@ -238,16 +249,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_small_move_is_one_step() {
-        assert_eq!(moved(Some(2.0), 2.01, (0.5, 10.0)), Some(2.5));
-        assert_eq!(moved(Some(2.0), 1.99, (0.5, 10.0)), Some(1.5));
-        assert_eq!(moved(Some(2.0), 7.0, (0.5, 10.0)), Some(7.0));
+    fn an_arrow_key_is_one_step() {
+        assert_eq!(moved(Some(2.0), 2.01, (0.5, 10.0), true), Some(2.5));
+        assert_eq!(moved(Some(2.0), 1.2, (0.5, 10.0), true), Some(1.5));
+        assert_eq!(moved(Some(2.0), 7.0, (0.5, 10.0), false), Some(7.0));
+    }
+
+    #[test]
+    fn a_click_on_the_mark_moves_nothing() {
+        assert_eq!(moved(Some(5.5), 5.43, (0.1, 6.5), false), None);
+        assert_eq!(moved(Some(5.5), 5.5, (0.1, 6.5), false), None);
     }
 
     #[test]
     fn a_hollow_mark_left_at_the_end_sets_nothing() {
-        assert_eq!(moved(None, 9.9, (0.1, 10.0)), None);
-        assert_eq!(moved(None, 5.0, (0.1, 10.0)), Some(5.0));
+        assert_eq!(moved(None, 9.9, (0.1, 10.0), false), None);
+        assert_eq!(moved(None, 5.0, (0.1, 10.0), false), Some(5.0));
     }
 
     #[test]

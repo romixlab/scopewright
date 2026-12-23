@@ -9,7 +9,7 @@ use cycle::Cuts;
 use egui::Ui;
 use exact_units::units::Volt as VoltUnit;
 use exact_units::{Prefix, Unit as _};
-use portwright_api::{PowerError, VbusMode, VbusState};
+use portwright_api::{DataPath, PowerError, VbusMode, VbusState};
 use sw_panels::{DevicePanel, DeviceView, Failed};
 use sw_portwright::power::{Limits, Power, state_text, trip_reason, trip_word};
 use sw_portwright::words;
@@ -62,7 +62,7 @@ struct PowerView {
     off: Millis<u32>,
     /// How long a pulse is.
     pulse: Micros<u32>,
-    /// When the running power cycle was asked for, on egui's clock.
+    /// When the dongle said that the running power cycle has cut its lines, on egui's clock.
     since: Option<Duration>,
 }
 
@@ -98,7 +98,7 @@ impl DeviceView for PowerView {
         card.show(ui, |ui| {
             let switch = switch_state(device, &limits, cycling.as_ref().filter(|_| self.cuts.vbus));
             block(ui, |ui| path(ui, device, (&limits, switch), &mut asks));
-            if let Some(wanted) = guard::show(ui, device, &limits, cycling.is_some()) {
+            if let Some(wanted) = guard::show(ui, device, &limits, cycling.is_some() || device.is_waiting(cycle::PULSE)) {
                 if power.is_on() {
                     asks.push(Ask::Limits(wanted.mode()));
                 } else {
@@ -142,11 +142,20 @@ impl DeviceView for PowerView {
 
 impl PowerView {
     /// How far the running power cycle is; `None` while none runs. The dongle times the cycle and answers at its end:
-    /// this is the time since it was asked.
+    /// this is the time since it said that the lines are cut. Before that the cycle is only asked for.
     fn cycling(&mut self, ui: &Ui, device: &DevicePanel<Power>) -> Option<State> {
         if !device.is_waiting(cycle::CYCLE) || device.state() != State::Ready {
             self.since = None;
             return None;
+        }
+        let power = device.model();
+        let is_cut = if self.cuts.vbus {
+            power.vbus == Some(VbusState::Off)
+        } else {
+            power.data == Some(DataPath::Cut)
+        };
+        if self.since.is_none() && !is_cut {
+            return Some(device.state_of(cycle::CYCLE));
         }
         let now = Duration::try_from_secs_f64(ui.input(|i| i.time)).unwrap_or_default();
         let since = *self.since.get_or_insert(now);
@@ -203,17 +212,31 @@ fn switch_state(device: &DevicePanel<Power>, limits: &Limits, cycling: Option<&S
     if let Some(cycling) = cycling {
         return cycling.clone();
     }
-    if let Some(why) = device.missing("plug.vbus") {
-        return State::not_now(why);
-    }
     let power = device.model();
     if device.state() == State::Ready && power.is_held() {
         return State::not_now(HELD);
     }
-    match known(device, SWITCH) {
+    // both write the mode: the one that arrives last would win
+    if device.is_waiting(LIMITS) {
+        return device.state_of(LIMITS);
+    }
+    match contact_state(device, (SWITCH, "plug.vbus"), power.mode.is_some(), power.vbus) {
         State::Ready if power.vbus == Some(VbusState::Off) && power.is_above(limits) => State::not_now(above(power, limits)),
-        State::Ready => vbus_state(power.vbus),
-        asked => asked,
+        state => state,
+    }
+}
+
+/// The state of a VBUS switch that says `vbus` in the property `name` and is driven by the property `mode`, which the
+/// device has said or not, `is_mode_read`.
+fn contact_state(device: &DevicePanel<Power>, (mode, name): (&str, &str), is_mode_read: bool, vbus: Option<VbusState>) -> State {
+    if let Some(why) = device.missing(name) {
+        return State::not_now(why);
+    }
+    match (known(device, mode), vbus) {
+        (State::Ready, _) if !is_mode_read => vbus_state(None),
+        // a cut goes before an older refusal, which the panel's foot says
+        (State::Ready, _) | (State::Trouble { .. }, Some(VbusState::Tripped(_) | VbusState::Fault)) => vbus_state(vbus),
+        (asked, _) => asked,
     }
 }
 
@@ -265,6 +288,9 @@ fn path(ui: &mut Ui, device: &DevicePanel<Power>, (limits, switch): (&Limits, St
     };
     let about = match power.vbus {
         Some(VbusState::On) => "The device has power. A click cuts it.",
+        Some(VbusState::Tripped(_) | VbusState::Fault) if power.is_above(limits) => {
+            "It can switch on once the computer's VBUS is below the limit."
+        }
         Some(VbusState::Tripped(_) | VbusState::Fault) => "A click arms the guard again and switches on.",
         _ => "The device has no power. A click gives it power.",
     };
@@ -281,23 +307,25 @@ fn path(ui: &mut Ui, device: &DevicePanel<Power>, (limits, switch): (&Limits, St
 /// The two contacts of the header.
 fn header(ui: &mut Ui, device: &DevicePanel<Power>, asks: &mut Vec<Ask>) {
     let power = device.model();
-    let limit = volts(Some(power.header_limits.voltage.to_f64()), 1);
+    // before the mode is read the limit is a guess, so none is said
+    let limit = volts(power.header_mode.as_ref().map(|_| power.header_limits.voltage.to_f64()), 1);
     Section::new(sign::PINS, "Header").show(ui, |ui| {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 12.0;
             let about = format!("The computer's own VBUS, not a regulated 5 V. Cut above {limit}. Its current is not measured.");
             let rating = format!("≤ {limit}");
-            let state = match known(device, HEADER) {
-                State::Ready => vbus_state(power.header_vbus),
-                asked => asked,
-            };
+            let state = contact_state(device, (HEADER, "header.vbus_sw"), power.header_mode.is_some(), power.header_vbus);
             let vbus = ContactBox::new("VBUS out", &about, is_closed(power.header_vbus)).place("pin 10").rating(&rating);
             let asked = vbus.state(state).show(ui);
             let mode = |on| if on { power.header_limits.mode() } else { VbusMode::ForceOff };
             asks.extend(asked.wanted.map(|on| Ask::Header(mode(on))));
             let about = "An isolated contact for up to 60 V and 0.55 A.";
             let relay = ContactBox::new("Relay", about, power.relay).words("closed", "open").place("pins 11 and 12");
-            let asked = relay.rating("60 V").state(known(device, RELAY)).show(ui);
+            let state = match known(device, RELAY) {
+                State::Ready if power.relay.is_none() => vbus_state(None),
+                asked => asked,
+            };
+            let asked = relay.rating("60 V").state(state).show(ui);
             asks.extend(asked.wanted.map(Ask::Relay));
         });
     });

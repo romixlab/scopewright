@@ -13,7 +13,10 @@ use ww_si::{Micros, Millis, Second};
 
 /// The requests, by the names their buttons ask after.
 pub(super) const CYCLE: &str = "plug.vbus_cycle";
-const PULSE: &str = "plug.vbus_pulse";
+pub(super) const PULSE: &str = "plug.vbus_pulse";
+
+/// The shortest cut of VBUS by a cycle: the dongle measures VBUS before it switches on again.
+const VBUS_CUT_MIN: Millis<u32> = Millis::new(28);
 
 /// The width of a button and of a dip.
 const BUTTON: f32 = 104.0;
@@ -76,11 +79,11 @@ pub(super) fn cycle(
     let secs = Second::from(*off).to_f64();
     let label = format!("Cut {}", Number::secs(Some(secs)));
     let about = "Cuts the lines marked below for this long. The dongle times it, not the computer.";
-    let state = cycling.cloned().unwrap_or_else(|| action_state(device, CYCLE));
+    let state = cycling.cloned().unwrap_or_else(|| action_state(device, CYCLE, cuts.vbus));
     let button = PanelButton::new(&label, about).width(BUTTON).state(state);
     let (shortest, longest) = CYCLE_TIMES;
     let scale = Second::from(shortest).to_f64()..=Second::from(longest).to_f64();
-    let about = "Up to 60 s, on a logarithmic scale. Drag the end of the dip.";
+    let about = "Up to 60 s, on a logarithmic scale. VBUS is cut for at least about 28 ms. Drag the end of the dip.";
     let rows = [
         (None, cuts.vbus),
         (Some(Kind::Data), cuts.data),
@@ -138,7 +141,7 @@ pub(super) fn pulse(ui: &mut Ui, device: &DevicePanel<Power>, is_cycling: bool, 
     let state = if is_cycling {
         State::not_now("A power cycle is running.")
     } else {
-        action_state(device, PULSE)
+        action_state(device, PULSE, true)
     };
     let button = PanelButton::new(&label, about).width(BUTTON).state(state);
     let (shortest, longest) = PULSE_TIMES;
@@ -164,13 +167,17 @@ pub(super) fn pulse(ui: &mut Ui, device: &DevicePanel<Power>, is_cycling: bool, 
     button.clicked().then_some(Ask::Pulse(*length))
 }
 
-/// The state of the button that sends `request`, which needs the plug to be on.
-fn action_state(device: &DevicePanel<Power>, request: &str) -> State {
+/// The state of the button that sends `request`; one that cuts VBUS needs the plug to be on.
+fn action_state(device: &DevicePanel<Power>, request: &str, cuts_vbus: bool) -> State {
     let power = device.model();
-    if device.state() != State::Ready || device.is_waiting(request) {
+    if device.state() != State::Ready || device.is_waiting(request) || !cuts_vbus {
         device.state_of(request)
     } else if power.is_held() {
         State::not_now(HELD)
+    } else if let Some(why) = device.missing("plug.vbus") {
+        State::not_now(why)
+    } else if power.vbus.is_none() {
+        State::unread("Not read from the dongle yet.")
     } else if !power.is_on() {
         State::not_now("Plug VBUS is off, so there is nothing to cycle.")
     } else {
@@ -180,6 +187,7 @@ fn action_state(device: &DevicePanel<Power>, request: &str) -> State {
 
 /// Cuts `cuts` for `off`.
 pub(super) fn send_cycle(device: &mut DevicePanel<Power>, cuts: Cuts, off: Millis<u32>) {
+    let is_stretched = cuts.vbus && off < VBUS_CUT_MIN;
     device.send(CYCLE, move |device| async move {
         let off = Second::from(off);
         let state = if cuts.data {
@@ -190,6 +198,7 @@ pub(super) fn send_cycle(device: &mut DevicePanel<Power>, cuts: Cuts, off: Milli
         let state = state.map_err(words::told)?;
         let time = Number::secs(Some(off.to_f64()));
         match (cuts.vbus, state) {
+            (true, VbusState::On) if is_stretched => Ok("The device was off for about 28 ms, the shortest cycle.".to_owned()),
             (true, VbusState::On) => Ok(format!("The device was off for {time}.")),
             (true, state) => Err(Failed::new(format!("VBUS did not come back after {time}. It is {}", state_text(state)))),
             (false, _) => Ok(format!("The device was off USB for {time}.")),
