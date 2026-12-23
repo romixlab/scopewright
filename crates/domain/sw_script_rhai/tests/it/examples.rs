@@ -83,7 +83,7 @@ impl Bench {
             let report = scripts.check(&person(), script).await.expect("the script is checked");
             let findings = report.findings.iter();
             findings
-                .map(|finding| (finding.severity, format!("{:?}: {}", finding.at, finding.message.as_str())))
+                .map(|finding| (finding.severity, format!("{:?}: {}", finding.error.at, finding.error.message.as_str())))
                 .collect()
         })
     }
