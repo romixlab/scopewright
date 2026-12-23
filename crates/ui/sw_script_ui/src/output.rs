@@ -2,7 +2,7 @@
 
 use crate::view::{LINES_MAX, ScriptAsk, ScriptView};
 use egui::{Label, ProgressBar, RichText, ScrollArea, Ui, WidgetInfo, WidgetType};
-use sw_script_api::{OutputLineOwned, RunProgressOwned, ScriptRunOwned, ScriptRunStateOwned};
+use sw_script_api::{OutputLineOwned, RunProgress, ScriptRunOwned, ScriptRunStateOwned};
 use ve_theme::{ActionButton, Tip, Tokens, Tone, UiExt as _};
 
 /// The button that copies the lines.
@@ -97,7 +97,7 @@ pub(crate) fn ui(ui: &mut Ui, view: &ScriptView) -> Option<ScriptAsk> {
 }
 
 /// How far the script says it is.
-fn bar(ui: &mut Ui, progress: &RunProgressOwned) {
+fn bar(ui: &mut Ui, progress: &RunProgress) {
     let (done, of) = (progress.done.get(), progress.of.get());
     // a script may say any two numbers
     let part = if of == 0 { 0.0 } else { (done as f64 / of as f64).clamp(0.0, 1.0) };
