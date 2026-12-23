@@ -57,7 +57,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
-- A result over an earlier recording is no longer marked stale when a later one is made on its track (TL-330).
+- A later recording on a track no longer marks the results of earlier ones stale (TL-330).
 - Agents that speak MCP 2026-07-28, such as Claude Code 2.1.357, can call again: they send no `initialize` (AI-27).
 - The UART terminal keeps receiving in a hidden tab, reopens a stopped stream, and sends Break after earlier keys (UART-1).
 - An agent or client that leaves goes out of the list of who is present (AI-5).
