@@ -398,14 +398,20 @@ fn named<'a>(devices: &'a [Streaming], sources: &[SourceRefOwned]) -> Result<Vec
         if sources.iter().take(at).any(|earlier| earlier == source) {
             continue;
         }
-        let device = devices.iter().find(|device| device.role == source.role.0.as_str());
-        let device = device.ok_or(CaptureError::Lookup { lookup: LookupError::UnknownRole })?;
-        let stream = device.streams.iter().find(|stream| stream.name == source.path.as_str());
-        let stream = stream.ok_or(CaptureError::Lookup { lookup: LookupError::UnknownSource })?;
-        if stream.blocked.is_some() {
+        // A device can come as several: itself, and what it carries under an API of its own.
+        let mut of_role = devices.iter().filter(|device| device.role == source.role.0.as_str()).peekable();
+        if of_role.peek().is_none() {
+            return Err(CaptureError::Lookup { lookup: LookupError::UnknownRole });
+        }
+        let named = of_role.find_map(|device| {
+            let stream = device.streams.iter().find(|stream| stream.name == source.path.as_str())?;
+            Some(Picked { device, stream })
+        });
+        let named = named.ok_or(CaptureError::Lookup { lookup: LookupError::UnknownSource })?;
+        if named.stream.blocked.is_some() {
             return Err(CaptureError::NotRecordable);
         }
-        picked.push(Picked { device, stream });
+        picked.push(named);
     }
     Ok(picked)
 }
@@ -436,5 +442,49 @@ fn tape_error(error: TapeError) -> CallError<CaptureError> {
             marks::not_recorded(&error);
             Error::internal(error.to_string()).into()
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sw_api_types::RoleOwned;
+    use wire_weaver::slot::MountCell;
+    use ww_api::prelude::{DeserializeShrinkWrapOwned as _, MaxLen};
+    use ww_self::ApiBundleOwned;
+
+    /// What `pw0` streams under one of its APIs: one stream of `name`.
+    fn of_one(name: &str) -> Streaming {
+        let api = ApiBundleOwned::from_ww_bytes_owned(&sw_api::SCOPEWRIGHT_API_BUNDLE).expect("the bundle loads");
+        Streaming {
+            role: "pw0".to_owned(),
+            device: Arc::new(MountCell::new()),
+            api: Arc::new(api),
+            hash: Vec::new(),
+            streams: vec![DeviceStream { name: name.to_owned(), ..crate::sources::samples() }],
+            clock: None,
+            sound: None,
+        }
+    }
+
+    fn source(role: &str, path: &str) -> SourceRefOwned {
+        SourceRefOwned {
+            role: RoleOwned(MaxLen::new(role.to_owned()).expect("short")),
+            path: MaxLen::new(path.to_owned()).expect("short"),
+        }
+    }
+
+    #[test]
+    fn a_stream_is_found_in_each_api_of_its_role() {
+        let devices = [of_one("rx"), of_one("samples")];
+        let picked = named(&devices, &[source("pw0", "samples"), source("pw0", "rx")]).expect("both are there");
+        let found: Vec<_> = picked.iter().map(|picked| picked.stream.name.as_str()).collect();
+        assert_eq!(found, ["samples", "rx"]);
+        assert!(core::ptr::eq(picked[0].device, &devices[1]), "with the device it was found in");
+
+        let refused = |role, path| named(&devices, &[source(role, path)]).err();
+        let lookup = |lookup| Some(CaptureError::Lookup { lookup });
+        assert_eq!(refused("pw0", "tx"), lookup(LookupError::UnknownSource));
+        assert_eq!(refused("pw1", "rx"), lookup(LookupError::UnknownRole));
     }
 }
