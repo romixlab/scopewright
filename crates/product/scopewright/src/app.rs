@@ -116,6 +116,8 @@ pub struct App {
     guard: Option<StartupGuard>,
     /// Transient: a close of the main window that asks about the unsaved projects first (PLAT-8).
     quitting: Option<quit::Quitting>,
+    /// Transient: a close that asks about the agents that would end with it (AI-25).
+    ending: Option<closed::Ending>,
     /// Transient: the system asked the app to stop, such as at a logout, and its projects are closed.
     #[cfg(unix)]
     stopped: crate::stop::Stopped,
@@ -254,6 +256,7 @@ impl App {
             waiting,
             guard,
             quitting: None,
+            ending: None,
             #[cfg(unix)]
             stopped: crate::stop::Stopped::default(),
             #[cfg(not(target_arch = "wasm32"))]
@@ -462,6 +465,7 @@ impl App {
                     }
                     self.main.tabs.set_elsewhere(self.windowed());
                 }
+                Asked::Close(id) => self.close_project(ctx, id),
                 // Only a project window asks it, and its frame does it.
                 Asked::Back => {}
             }

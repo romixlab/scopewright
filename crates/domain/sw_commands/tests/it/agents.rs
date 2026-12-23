@@ -113,6 +113,7 @@ async fn what_the_person_hands_over_is_one_line_on_the_prompt() {
     };
     bench.commands.hand_over(TILE, what.clone()).expect("it runs");
     assert_eq!(*program.0.lock().expect("no test panicked"), ["[sw:1 I2C1, 12.4 ms]"], "no Enter");
+    bench.commands.agents().end(TILE);
     drop(shown);
     let ended = bench.commands.hand_over(TILE, what);
     assert_eq!(ended, Err(HandOverError::Tell(TellError::Ended)));

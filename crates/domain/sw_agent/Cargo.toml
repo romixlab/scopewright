@@ -19,14 +19,21 @@ serde_json = { workspace = true }
 sw_api_types = { workspace = true, features = ["std"] }
 # how long the login shell may take
 ww_si = { workspace = true, features = ["std"] }
+# the settings Codex takes as arguments
+toml = { workspace = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 # the system's random bytes for the tokens and the ids of conversations; a browser starts no program
 getrandom = { workspace = true }
 
+# ends the login shell's process group when it takes too long
+[target.'cfg(unix)'.dependencies]
+rustix = { workspace = true }
+
 [dev-dependencies]
 futures-lite = { workspace = true }
 tempfile = { workspace = true }
+toml = { workspace = true, features = ["parse"] }
 
 [lints]
 workspace = true

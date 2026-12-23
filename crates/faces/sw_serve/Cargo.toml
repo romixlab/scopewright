@@ -32,6 +32,8 @@ sw_api = { workspace = true, features = ["local"] }
 sw_fake_device = { workspace = true }
 sw_settings = { workspace = true }
 tempfile = { workspace = true }
+tokio = { workspace = true, features = ["test-util"] }
+ww_api = { workspace = true, features = ["std"] }
 
 [lints]
 workspace = true

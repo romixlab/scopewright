@@ -6,6 +6,8 @@
 //! project is answered about, so a Cancel leaves the projects as they were.
 //! The last question is about the agents that still work (AI-25).
 
+#[cfg(not(target_arch = "wasm32"))]
+use core::time::Duration;
 use eframe::egui::{Context, ViewportCommand, ViewportId};
 use sw_agent_ui::{EndAnswer, EndQuestion};
 use sw_api::sw_api_types::SessionId;
@@ -20,6 +22,11 @@ use super::App;
 
 /// How soon a quit that waits for a save looks again: the save may be of a project no window shows.
 const SAVED_YET: Millis<u32> = Millis::new(100);
+
+/// How long a quit waits for the agents' programs: a program that ignores the hang-up is killed after
+/// [ve_pty::GRACE], and the app has to be there to do it.
+#[cfg(not(target_arch = "wasm32"))]
+const PROGRAMS_MAX: Duration = ve_pty::GRACE.saturating_add(Duration::from_secs(1));
 
 /// A close of the main window on its way.
 #[derive(Default)]
@@ -280,7 +287,7 @@ impl App {
     }
 
     /// Lets no agent call any more and asks their programs to end, then closes the file of every open project. The app
-    /// waits for the programs last, and no longer than a pseudo terminal lets one go on.
+    /// waits for the programs last, at most [PROGRAMS_MAX].
     pub(super) fn quit(&mut self) {
         #[cfg(not(target_arch = "wasm32"))]
         let programs = {
@@ -291,6 +298,8 @@ impl App {
         };
         self.session.commands().quit();
         #[cfg(not(target_arch = "wasm32"))]
-        programs.wait(ve_pty::GRACE);
+        if !programs.wait(PROGRAMS_MAX) {
+            logweaver_marks::warn!("an agent's program did not end with the app");
+        }
     }
 }

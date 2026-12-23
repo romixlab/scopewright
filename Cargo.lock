@@ -5211,6 +5211,7 @@ dependencies = [
  "ve_launch",
  "ve_native",
  "ve_os",
+ "ve_pty",
  "ve_release",
  "ve_self_update",
  "ve_settings",
@@ -5790,10 +5791,12 @@ dependencies = [
  "futures-channel",
  "futures-lite",
  "getrandom 0.4.4",
+ "rustix 1.1.6",
  "serde",
  "serde_json",
  "sw_api_types",
  "tempfile",
+ "toml",
  "ww_si",
 ]
 
@@ -6791,6 +6794,7 @@ dependencies = [
  "sw_settings",
  "tempfile",
  "tokio",
+ "ww_api",
  "ww_local_socket",
  "ww_si",
 ]

@@ -112,6 +112,8 @@ tracing = { workspace = true }
 tokio = { workspace = true, features = ["rt-multi-thread", "time"] }
 # the panels' promises on the session runtime
 im_promise = { workspace = true, features = ["tokio"] }
+# how long an agent's program may take to end with the app (AI-25)
+ve_pty = { workspace = true }
 # the machine's RAM, which the setting session.memory_max takes its share of (PLAT-8)
 ve_os = { workspace = true }
 tracing-subscriber = { workspace = true }
