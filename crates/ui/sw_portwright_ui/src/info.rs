@@ -53,7 +53,7 @@ impl DeviceView for InfoView {
 
     fn draw(&mut self, ui: &mut Ui, device: &DevicePanel<Info>) -> Vec<Ask> {
         let mut asks = Vec::new();
-        device.card("Device").show(ui, |ui| {
+        device.card(ui).show(ui, |ui| {
             block(ui, |ui| {
                 ui.horizontal_top(|ui| {
                     picture(ui, device);
@@ -117,7 +117,7 @@ fn label(ui: &mut Ui, device: &DevicePanel<Info>, asks: &mut Vec<Ask>) {
     let entry = |ui: &mut Ui, (name, about): (&str, &str), item, current: Option<&str>| {
         row_with(ui, name, HEAD_NAMES, |ui| {
             let field = TextEntry::new(name, about, current.unwrap_or_default()).width(HEAD_ROOM);
-            field.state(part(device, item)).show(ui).wanted
+            field.state(device.known(item)).show(ui).wanted
         })
     };
     let (about, about_notes) = if info.is_label_kept() {
@@ -144,7 +144,7 @@ fn serial(ui: &mut Ui, device: &DevicePanel<Info>) {
                 ui.ctx().copy_text(serial.to_owned());
             }
         }
-        None => words(ui, ("serial", "The serial number."), None, part(device, BOARD_INFO)),
+        None => words(ui, ("serial", "The serial number."), None, device.known(BOARD_INFO)),
     });
 }
 
@@ -152,18 +152,18 @@ fn serial(ui: &mut Ui, device: &DevicePanel<Info>) {
 fn board(ui: &mut Ui, device: &DevicePanel<Info>) {
     let info = device.model();
     let about = "The board and its revision. \"Assumed\": nothing on the board told the firmware.";
-    line(ui, ("board", about), info.board_words(), part(device, BOARD_INFO));
+    line(ui, ("board", about), info.board_words(), device.known(BOARD_INFO));
     let variant = info.variant_words().map(str::to_owned);
-    line(ui, ("variant", "Which USB hub is on the board."), variant, part(device, "device.variant"));
+    line(ui, ("variant", "Which USB hub is on the board."), variant, device.known("device.variant"));
 }
 
 /// The firmware that runs.
 fn firmware(ui: &mut Ui, device: &DevicePanel<Info>) {
     let info = device.model();
     Section::new(sign::CHIP, "Firmware").show(ui, |ui| {
-        line(ui, ("runs", "The version of the firmware that runs."), info.version(), part(device, FIRMWARE));
+        line(ui, ("runs", "The version of the firmware that runs."), info.version(), device.known(FIRMWARE));
         let about = "How the firmware was built: the profile, the commit and the day.";
-        line(ui, ("build", about), info.build(), part(device, FIRMWARE));
+        line(ui, ("build", about), info.build(), device.known(FIRMWARE));
     });
 }
 
@@ -171,7 +171,7 @@ fn firmware(ui: &mut Ui, device: &DevicePanel<Info>) {
 fn last_reset(ui: &mut Ui, device: &DevicePanel<Info>) {
     let info = device.model();
     Section::new(sign::RESET, "Last reset").show(ui, |ui| {
-        let state = match part(device, LAST_RESET) {
+        let state = match device.known(LAST_RESET) {
             State::Ready if info.has_failed() => State::warning("failure", "The dongle did not restart on purpose."),
             state => state,
         };
@@ -180,7 +180,7 @@ fn last_reset(ui: &mut Ui, device: &DevicePanel<Info>) {
         let starts = info.starts.boots.map(|boots| i64::from(boots.get()));
         let about = "How often the dongle started since the count was last cleared.";
         let value = Value::new("boots", about, Number::count(starts, "")).digits_width(0.0);
-        row(ui, "boots", |ui| ui.add(value.state(part(device, "device.last_reset.boot_count"))));
+        row(ui, "boots", |ui| ui.add(value.state(device.known("device.last_reset.boot_count"))));
         if let Some(crash) = info.crash() {
             let about = "What the firmware saved of its last crash.";
             // greyed with the other values once the dongle is gone
@@ -196,7 +196,7 @@ fn counters(ui: &mut Ui, device: &DevicePanel<Info>) {
     Section::new(sign::LOG, "Counters").show(ui, |ui| {
         let number = Number::text(device.model().counters_room(), "words");
         let value = Value::new("in use", about, number).digits_width(0.0);
-        row(ui, "in use", |ui| ui.add(value.state(part(device, "device.counters.INFO"))));
+        row(ui, "in use", |ui| ui.add(value.state(device.known("device.counters.INFO"))));
     });
 }
 
@@ -210,14 +210,6 @@ fn words(ui: &mut Ui, (name, about): (&str, &str), text: Option<String>, state: 
     // the words start at the left end, unlike digits
     let value = Value::new(name, about, Number::text(text, "")).digits_width(0.0);
     ui.add(value.state(state));
-}
-
-/// The state of what shows or writes `item`; an older firmware can lack it.
-fn part(device: &DevicePanel<Info>, item: &str) -> State {
-    match (device.state_of(item), device.missing(item)) {
-        (State::Ready, Some(why)) => State::not_now(why),
-        (state, _) => state,
-    }
 }
 
 /// Both ends of a long serial number: `0035002B…37363436`.

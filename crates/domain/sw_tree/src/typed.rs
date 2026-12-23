@@ -14,9 +14,21 @@ use wire_weaver::call::{CallError, Error, ItemStream};
 use wire_weaver::observe::{ObserveMode, ObserveProperty, Observed};
 use wire_weaver::prelude::{DeserializeShrinkWrapOwned, SerializeShrinkWrapOwned};
 use wire_weaver::stream::Positioned;
+use ww_board_info::BoardSummaryOwned;
 use ww_self::ApiBundleOwned;
 use ww_si::units::Item;
 use ww_si::{Count, Second};
+
+/// The property a device tells its board by, where the device information of the standard library stands.
+const BOARD: &str = "device.board.BOARD";
+
+/// The board and its revision: "Portwright B153 rev B".
+pub fn board_kind(board: &BoardSummaryOwned) -> String {
+    match (board.name.as_str(), board.revision.as_str()) {
+        (name, "") => name.to_owned(),
+        (name, revision) => format!("{name} rev {revision}"),
+    }
+}
 
 /// The connected device of a role, and the model its items are named by.
 #[derive(Clone)]
@@ -135,6 +147,16 @@ impl Device {
     /// Its API's crate and version: "portwright_api 0.13.1".
     pub fn api(&self) -> &str {
         &self.named
+    }
+
+    /// What kind of device it is, in a few words: its board and revision, "Portwright B153 rev B", or [Self::api] for
+    /// one that does not tell its board.
+    pub async fn kind(&self) -> String {
+        if !self.has(BOARD) {
+            return self.named.clone();
+        }
+        let board = self.read::<BoardSummaryOwned>(BOARD).await;
+        board.map_or_else(|_| self.named.clone(), |board| board_kind(&board))
     }
 
     /// Whether its API has the item `name`: an older firmware lacks newer items.
