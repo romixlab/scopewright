@@ -1,13 +1,15 @@
 //! An agent in a tile through the gate (AI-27, AI-28, AI-29): the project and the place it acts on, its links, and what
 //! the person hands it.
 
+use crate::session::name;
 use crate::{AGENT, Bench};
 use std::sync::{Arc, Mutex};
 use sw_agent::{Preset, Program, Seat, Shown, TellError, TileId, Token};
 use sw_api::Scopewright as _;
 use sw_api::sw_api_types::{SessionTime, TargetOwned, WidgetRefOwned};
-use sw_commands::{HandOver, HandOverError, Placement, Reveal};
+use sw_commands::{HandOver, HandOverError, Placement, Reveal, SESSION};
 use sw_layouts_api::{Layouts as _, WidgetPlace};
+use sw_session_api::{Project as _, Session as _};
 use sw_view_api::{LinkId, View as _, ViewError};
 use wire_weaver::ConnectionId;
 use wire_weaver::call::CallError;
@@ -114,4 +116,37 @@ async fn what_the_person_hands_over_is_one_line_on_the_prompt() {
     drop(shown);
     let ended = bench.commands.hand_over(TILE, what);
     assert_eq!(ended, Err(HandOverError::Tell(TellError::Ended)));
+}
+
+/// The agent of the closed project is gone by the time the close answers: its next call acts on no other project.
+async fn gone(bench: &Bench) {
+    assert_eq!(bench.commands.agents().seats(), [], "its program ended");
+    assert!(bench.commands.actors().me(AGENT).is_err(), "its actor left");
+    assert_eq!(bench.commands.tile_of(ConnectionId(AGENT.0)), None);
+    let late = bench.served.session().current(&Bench::agent()).await;
+    assert!(late.is_err(), "a late call is refused: {late:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_closed_project_takes_its_agents_with_it() {
+    let bench = Bench::new();
+    let _shown = seated(&bench, Arc::default());
+    let session = bench.served.session();
+    let b = session.new(&Bench::person(), name("bench B")).await.expect("room for one more");
+    // A window closes it: the main one stays on B, which is empty and would close when left.
+    let window = bench.commands.window().expect("a window opens");
+    let caller = window.commands().caller();
+    caller.session().attach(&caller.cx(), SESSION).await.expect("its agent keeps it open");
+    caller.session().project().discard_and_close(&caller.cx()).await.expect("closed");
+    assert_eq!(bench.commands.focused(), b);
+    gone(&bench).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_only_project_takes_its_agents_with_it_too() {
+    let bench = Bench::new();
+    let _shown = seated(&bench, Arc::default());
+    bench.served.session().project().discard_and_close(&Bench::person()).await.expect("closed");
+    assert_eq!(bench.commands.focused(), SESSION, "the session goes on, untitled");
+    gone(&bench).await;
 }
