@@ -86,8 +86,13 @@ sw_commands = { workspace = true, features = ["test-support"] }
 sw_devices = { workspace = true, features = ["test-support"] }
 sw_fake_device = { workspace = true }
 sw_hub_testkit = { workspace = true }
+# a dongle with a converter and pins
+sw_mock_portwright = { workspace = true }
 sw_sound_testkit = { workspace = true }
+# the device view's requests, through the gate
+sw_tree = { workspace = true }
 tempfile = { workspace = true }
+ww_gpio = { workspace = true, features = ["std"] }
 tokio = { workspace = true, features = ["macros", "sync", "test-util", "time"] }
 
 [lints]

@@ -1,7 +1,7 @@
 //! An enum carrying a quantity, filled in on the form: the whole number goes as the typed client writes it, in the
 //! narrowest type, so firmware built without `i32` reads it (the B135B's `set_termination` refused `I32(120)`).
 
-use crate::{ROLE, bench, model};
+use super::{ROLE, bench, model};
 use futures_lite::future::block_on;
 use sw_fake_device::Termination;
 use sw_tree::form::Field;

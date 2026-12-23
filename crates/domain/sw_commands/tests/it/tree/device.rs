@@ -1,6 +1,6 @@
 //! Requests to the fake device by its role, through the gate.
 
-use crate::{ROLE, bench, model};
+use super::{ROLE, bench, model};
 use futures_lite::StreamExt as _;
 use futures_lite::future::block_on;
 use sw_fake_device::{FakeError, Mode, THRESHOLD_MAX, TICKS};
