@@ -14,6 +14,7 @@ mod batched;
 mod carried;
 mod clocks;
 mod compare;
+mod copy;
 mod device;
 mod events;
 mod files;
@@ -45,6 +46,7 @@ use {
 use carried::Carried;
 pub use clocks::{Placement, RunPlace, SessionClock, WALL_CLOCK, is_estimated};
 pub use compare::{FIT_PAIRS_MAX, Member};
+pub use copy::{CopyWriter, TrackCopy};
 pub use device::{DEVICE_DIMENSION, DeviceSource, DeviceTrackError, END_ESTIMATED, End, Extent, TrackShape};
 pub use eventfull_core::{Actor, ActorDefOwned, ActorId, ActorKind, CallOwned, FactRef, RunId, StoreNote, TrackHints, TrackId};
 pub use eventfull_store;

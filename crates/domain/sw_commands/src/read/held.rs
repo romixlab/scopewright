@@ -209,11 +209,11 @@ impl Held {
 }
 
 /// A track found, and what its items are read with.
-pub(super) struct Placed {
+pub(crate) struct Placed {
     pub(super) found: Found,
     pub(super) source: TrackSource,
     /// The ticks from its clock to the session's: a recording with a clock of its own has another shift than its run.
-    pub(super) shift: Ticks,
+    pub(crate) shift: Ticks,
     /// When its run was written, as [HeldRun] has it.
     pub(super) written: Option<Range<Tick>>,
 }

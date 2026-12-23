@@ -13,7 +13,7 @@ use crate::marks;
 use crate::record::too_many;
 use crate::state::Session;
 use core::ops::Range;
-use held::{Held, Placed};
+use held::Held;
 use sw_actors::clipped;
 use sw_api_types::{LookupError, SessionTime, TimeRange, TrackRef};
 use sw_capture::Tick;
@@ -25,7 +25,8 @@ use ww_api::prelude::MaxLen;
 use ww_si::Nanos;
 
 pub(crate) use found::found;
-pub(crate) use items::{item, page, value_at};
+pub(crate) use held::Placed;
+pub(crate) use items::{item, page, passes as item_passes, value_at};
 pub(crate) use live::live;
 pub(crate) use stats::{measure, summary};
 
@@ -33,10 +34,10 @@ pub(crate) use stats::{measure, summary};
 type Reply<T> = Result<T, CallError<CaptureError>>;
 
 /// A track opened for reading.
-struct Opened<'a> {
-    info: &'a TrackInfoOwned,
-    reader: TrackReader<'a>,
-    decoder: &'a ItemDecoder,
+pub(crate) struct Opened<'a> {
+    pub(crate) info: &'a TrackInfoOwned,
+    pub(crate) reader: TrackReader<'a>,
+    pub(crate) decoder: &'a ItemDecoder,
     /// When its run began, and how long it was written: to the end of its recording, or to now. Of a run on no tape,
     /// from its first item to the end of its last.
     written: Range<Tick>,
@@ -87,13 +88,13 @@ fn passes(filter: &TrackFilterOwned, info: &TrackInfoOwned) -> bool {
 }
 
 /// Finds `track` in `session`, to be opened.
-fn find(session: &Session, track: TrackRef) -> Reply<Placed> {
+pub(crate) fn find(session: &Session, track: TrackRef) -> Reply<Placed> {
     Held::of(session)?.track(session, track)
 }
 
 impl<'a> Opened<'a> {
     /// Opens the track found for reading.
-    fn new(placed: &'a Placed) -> Reply<Self> {
+    pub(crate) fn new(placed: &'a Placed) -> Reply<Self> {
         let info = &placed.found.info;
         let reader = TrackReader::open(&placed.source, info.track.track, placed.shift, SCAN_MAX).map_err(|error| match error {
             ReadError::TooManyLate { max } => CallError::Api(too_many(max)),
@@ -137,7 +138,7 @@ fn unknown(lookup: LookupError) -> CallError<CaptureError> {
 }
 
 /// The store could not read a track: the caller is told no more than that, the log holds the cause.
-fn unread(error: &StoreError) -> CallError<CaptureError> {
+pub(crate) fn unread(error: &StoreError) -> CallError<CaptureError> {
     marks::not_read(error);
     Error::internal("the track could not be read".to_owned()).into()
 }
@@ -146,15 +147,15 @@ fn name(text: &str) -> MaxLen<String, NAME_MAX> {
     MaxLen::new(clipped(text, NAME_MAX)).expect("clipped to NAME_MAX")
 }
 
-fn tick(at: SessionTime) -> Tick {
+pub(crate) fn tick(at: SessionTime) -> Tick {
     Tick(at.raw())
 }
 
-fn ticks(range: TimeRange) -> Range<Tick> {
+pub(crate) fn ticks(range: TimeRange) -> Range<Tick> {
     tick(range.start)..tick(range.end)
 }
 
-fn time(at: Tick) -> SessionTime {
+pub(crate) fn time(at: Tick) -> SessionTime {
     SessionTime::new(Nanos::new(at.0))
 }
 

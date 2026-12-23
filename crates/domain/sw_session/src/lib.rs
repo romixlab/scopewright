@@ -12,6 +12,7 @@
 
 mod buses;
 mod changes;
+mod clip;
 mod colour;
 mod compare;
 mod describe;
@@ -41,6 +42,7 @@ mod why;
 
 pub use buses::{BusError, BusTracks};
 pub use changes::{Changes, Position, Reading};
+pub use clip::Clip;
 pub use compare::{CompareFault, apart};
 pub use describe::ActDescriber;
 pub use extent::RunsExtent;

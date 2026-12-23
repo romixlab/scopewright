@@ -175,12 +175,20 @@ pub(super) fn follow(process: &Process, session: &Session) {
 
 /// The state `tapes`, those of `session`, are in.
 fn stamp(session: &Session, tapes: &Tapes) -> Stamp {
-    Stamp { project: session.stores.load(Ordering::Acquire), version: tapes.project_version() }
+    Stamp {
+        project: session.stores.load(Ordering::Acquire),
+        version: tapes.project_version(),
+    }
 }
 
 fn stored(process: &Process, StoredScript { item, script, changed_by }: StoredScript) -> Stored {
     let is_person = |id: &ActorId| process.actors.get(*id).is_some_and(|actor| actor.kind == ActorKind::Person);
-    Stored { item, script, changed_by, agent: changed_by.filter(|id| !is_person(id)) }
+    Stored {
+        item,
+        script,
+        changed_by,
+        agent: changed_by.filter(|id| !is_person(id)),
+    }
 }
 
 /// Logs the scripts of a project that were not read.

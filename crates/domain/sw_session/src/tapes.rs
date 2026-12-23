@@ -72,6 +72,8 @@ pub struct Tapes {
     pub(crate) stops: Stops,
     /// The runs of made tracks an undo took back, closed, for a redo (SCR-1).
     pub(crate) aside: Vec<Run>,
+    /// The clips of this session, those an undo took off the tapes included (SCR-1).
+    pub(crate) clips: std::collections::BTreeMap<RunId, crate::clip::ClipRun>,
 }
 
 impl core::fmt::Debug for Tapes {
@@ -100,6 +102,7 @@ impl Tapes {
             unsaved: None,
             stops: Stops::default(),
             aside: Vec::new(),
+            clips: std::collections::BTreeMap::new(),
         }
     }
 

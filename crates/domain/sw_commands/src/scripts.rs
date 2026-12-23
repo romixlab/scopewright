@@ -25,16 +25,17 @@ use sw_actors::{Connection, Trust};
 use sw_api::ScopewrightByPath;
 use sw_api_types::{ActorId, ActorInfoOwned, ActorKind, SessionId, SessionTime};
 use sw_script::{
-    Api, AtEnd, Checked, Follow, Language, Limits, Named, NewRun, RunOf, Runs, StartError, Started, Store, Table, Time, check, effects, store,
+    Api, AtEnd, Checked, Follow, Language, Limits, Named, NewRun, RunOf, Runs, StartError, Started, Store, Table, Time, check, effects,
+    store,
 };
 use sw_script_api::{
     CALLS_MAX, CheckReportOwned, NewScriptOwned, OutputPageOwned, RUNS_KEPT_MAX, SCRIPT_NAME_MAX, SCRIPTS_MAX, ScriptId, ScriptInfoOwned,
     ScriptRevision, ScriptRunEventOwned, ScriptRunId, ScriptRunOn, ScriptRunOwned, ScriptRunSpec, ScriptTextOwned, ScriptUse, ScriptsError,
-    TextChangeOwned,
+    TextChangeOwned, TextPlace,
 };
-use texts::{List, Texts, Write};
 use sw_session_api::ChangeKind;
 use sw_settings::{ConfirmScript, ScriptEnd, ScriptsSettings};
+use texts::{List, Texts, Write};
 use wire_weaver::CallContext;
 use wire_weaver::call::{BoxFuture, CallError, Error, ItemStream};
 use ww_api::prelude::MaxLen;
@@ -354,8 +355,9 @@ impl sw_script_api::Scripts for ScriptsArea<'_> {
         let (text, lines) = self.text(&session, script)?;
         let (_, checked) = self.checked(cx, &language, &text).await?;
         let is_seen = locked(&self.process.scripts.texts).saw(session.id, &text, &listed(&checked.calls));
-        let report = check::report(&checked, text.info.revision, is_seen.map_err(CallError::Api)?);
-        Ok(marked(report, &lines))
+        Ok(check::report(&checked, text.info.revision, is_seen.map_err(CallError::Api)?, &|at| {
+            writer_of(&lines, at)
+        }))
     }
 
     async fn run(&self, cx: &CallContext, spec: ScriptRunSpec) -> Reply<ScriptRunId> {
@@ -469,15 +471,10 @@ fn listed(calls: &[Named]) -> BTreeSet<String> {
     listed
 }
 
-/// `report` with the agent behind the line of each call, from `lines`, those of the text it checked.
-fn marked(mut report: CheckReportOwned, lines: &[Option<ActorId>]) -> CheckReportOwned {
-    let mut calls = report.calls.into_inner();
-    for call in &mut calls {
-        let line = usize::try_from(call.at.line).ok().and_then(|line| line.checked_sub(1));
-        call.changed_by = line.and_then(|line| lines.get(line)).copied().flatten();
-    }
-    report.calls = MaxLen::new(calls).expect("as many as before");
-    report
+/// The agent behind the line of `at`, from `lines`, those of the text that was checked.
+fn writer_of(lines: &[Option<ActorId>], at: TextPlace) -> Option<ActorId> {
+    let line = usize::try_from(at.line).ok()?.checked_sub(1)?;
+    lines.get(line).copied().flatten()
 }
 
 /// Which of its `risky` calls a script makes without a question.
