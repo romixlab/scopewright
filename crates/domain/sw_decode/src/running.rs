@@ -51,7 +51,7 @@ pub struct Host {
     pub patience: Millis<u32>,
     /// Those that hung in the app, by their ids: a thread cannot be stopped, so none gets a second one.
     #[cfg(not(target_arch = "wasm32"))]
-    hung: Mutex<Vec<&'static str>>,
+    hung: Mutex<Vec<String>>,
 }
 
 impl Default for Host {
@@ -77,14 +77,14 @@ impl Host {
 impl Host {
     /// Whether decoder `id` hung in the app.
     pub(crate) fn has_hung(&self, id: &str) -> bool {
-        self.hung.lock().unwrap_or_else(PoisonError::into_inner).contains(&id)
+        self.hung.lock().unwrap_or_else(PoisonError::into_inner).iter().any(|hung| hung == id)
     }
 
     /// Notes that decoder `id` hangs in the app.
-    pub(crate) fn hangs(&self, id: &'static str) {
+    pub(crate) fn hangs(&self, id: &str) {
         let mut hung = self.hung.lock().unwrap_or_else(PoisonError::into_inner);
-        if !hung.contains(&id) {
-            hung.push(id);
+        if !hung.iter().any(|known| known == id) {
+            hung.push(id.to_owned());
         }
     }
 }
@@ -107,17 +107,19 @@ pub(crate) enum Running {
 #[cfg(not(target_arch = "wasm32"))]
 impl Running {
     /// Makes `kind` with `params` for `host`.
-    pub(crate) fn start(kind: &'static DecoderKind, params: &[u8], host: &Arc<Host>) -> Result<Self, DecodeError> {
+    pub(crate) fn start(kind: &Arc<DecoderKind>, params: &[u8], host: &Arc<Host>) -> Result<Self, DecodeError> {
         let instead = match &host.place {
+            // a worker lacks what was made in the app
+            _ if !kind.is_linked() => None,
             Place::App => None,
-            Place::Worker(program) => match Worker::start(program, (kind.about.id, params), host.patience) {
+            Place::Worker(program) => match Worker::start(program, (&kind.about.id, params), host.patience) {
                 Ok(worker) => return Ok(Self::Worker(worker)),
                 Err(error @ (WorkerError::Start(_) | WorkerError::Refused(_))) => Some(error),
                 // it crashed or hangs there: in the app it would do so too
                 Err(error) => return Err(error.into()),
             },
         };
-        let decoder = Apart::start(kind, params, host)?;
+        let decoder = Apart::start(Arc::clone(kind), params, host)?;
         Ok(Self::App { decoder, instead })
     }
 
@@ -149,8 +151,8 @@ impl Running {
 #[cfg(target_arch = "wasm32")]
 impl Running {
     /// Makes `kind` with `params`.
-    pub(crate) fn start(kind: &'static DecoderKind, params: &[u8], _host: &Arc<Host>) -> Result<Self, DecodeError> {
-        Ok(Self::App { decoder: Engine::new(kind, params)? })
+    pub(crate) fn start(kind: &Arc<DecoderKind>, params: &[u8], _host: &Arc<Host>) -> Result<Self, DecodeError> {
+        Ok(Self::App { decoder: Engine::new(Arc::clone(kind), params)? })
     }
 
     /// Nothing else was to run it.

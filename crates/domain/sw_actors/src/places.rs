@@ -74,4 +74,5 @@ impl Actors {
 fn end_role(state: &mut State, role: &str, key: Option<&str>) {
     state.grants.end_role(role, key);
     state.approvals.end_role(role, key);
+    state.scripts.role_moved(role);
 }

@@ -373,6 +373,9 @@ impl App {
         self.session.commands().use_session_settings(self.layered.settings().session);
         self.session.commands().use_analysis_settings(self.layered.settings().analysis);
         self.session.commands().use_agents_settings(self.layered.settings().agents());
+        self.session
+            .commands()
+            .use_scripts(Arc::new(sw_script_rhai::Rhai), self.layered.settings().scripts());
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(updates) = self.main.updates.as_mut() {
             updates.follow(self.layered.settings().updates);

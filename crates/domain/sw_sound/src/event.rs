@@ -98,7 +98,7 @@ fn numbers(told: &mut Description, event: &EventOwned) {
         EventOwned::StateChanged { volume, mute } => {
             let gain = f64::from(volume.master.get());
             told.row("gain", gain.to_string()).unit("dB");
-            told.field("gain", FieldValue::Number { value: gain, unit: "dB" });
+            told.field("gain", FieldValue::Number { value: gain, unit: "dB".into() });
             told.row("muted", if *mute { "yes" } else { "no" }.to_owned());
             told.field("muted", FieldValue::Flag(*mute));
         }
@@ -110,6 +110,6 @@ fn numbers(told: &mut Description, event: &EventOwned) {
 fn count(told: &mut Description, name: &'static str, value: u64) {
     told.row(name, value.to_string());
     if let Ok(value) = i64::try_from(value) {
-        told.field(name, FieldValue::Integer { value, unit: "" });
+        told.field(name, FieldValue::Integer { value, unit: "".into() });
     }
 }

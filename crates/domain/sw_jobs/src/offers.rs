@@ -18,7 +18,7 @@ use sw_capture::eventfull_store::Store;
 use sw_producers::series::Series;
 use sw_session_api::{
     AnalysisPresetOwned, BurstsInfo, FilterInfoOwned, HeatMapInfoOwned, JobId, OperatorInfoOwned, RateInfoOwned, ResultLane,
-    SpectrogramInfo,
+    ScriptedInfoOwned, SpectrogramInfo,
 };
 
 /// The submenu of a selection's analyses (TL-255).
@@ -47,6 +47,8 @@ pub struct Known {
     pub heat_maps: Vec<HeatMapInfoOwned>,
     /// The session's operators on series tracks.
     pub operators: Vec<OperatorInfoOwned>,
+    /// The session's results of analysis scripts.
+    pub scripted: Vec<ScriptedInfoOwned>,
     /// The jobs that run.
     pub running: Vec<JobId>,
     /// The run a recording writes now.

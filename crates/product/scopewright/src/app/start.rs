@@ -1,5 +1,6 @@
 //! What the start of the app gives the session: the settings read from their files.
 
+use std::sync::Arc;
 use sw_commands::Commands;
 use ve_app::Shell;
 use ve_dash::Message;
@@ -20,4 +21,5 @@ pub(super) fn give_settings(commands: &Commands, layered: &Layered, shell: &Shel
     commands.use_session_settings(settings.session);
     commands.use_analysis_settings(settings.analysis);
     commands.use_agents_settings(settings.agents());
+    commands.use_scripts(Arc::new(sw_script_rhai::Rhai), settings.scripts());
 }

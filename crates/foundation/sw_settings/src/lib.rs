@@ -11,6 +11,7 @@ mod bursts;
 mod calls;
 mod mcp;
 mod projects;
+mod scripts;
 mod session;
 mod start;
 mod timeline;
@@ -22,6 +23,7 @@ pub use bursts::{BurstsPreset, BurstsSettings, Db, Thresholds};
 pub use calls::{CallsSettings, SlowFrame};
 pub use mcp::{McpSettings, ReplySize};
 pub use projects::{ProjectsSettings, SimilarOpens};
+pub use scripts::{ConfirmScript, ScriptEnd, ScriptsSettings};
 pub use session::{Bytes, MACHINE_BYTES_UNKNOWN, MemoryFull, MemoryMax, SessionSettings, SpillBytes, SpillIdle};
 pub use start::StartSettings;
 pub use timeline::{FoldedHeight, SpectrogramLevels, TimelineSettings};
@@ -44,6 +46,8 @@ pub struct Settings {
     pub mcp: McpSettings,
     /// Where agents may read and write files (AI-9).
     pub agents: MustUnderstand<AgentsSettings>,
+    /// What a person's scripts may do without a question, and what they leave behind (SCR-1).
+    pub scripts: MustUnderstand<ScriptsSettings>,
     /// What the bursts lanes offer (TL-15).
     pub bursts: BurstsSettings,
     /// How a session groups its runs into tapes, when its data in RAM moves to disk, and how much RAM it may hold
@@ -69,6 +73,14 @@ impl Settings {
         match self.agents.get() {
             Ok(agents) => *agents,
             Err(_held) => AgentsSettings::HELD,
+        }
+    }
+
+    /// How a person's scripts run: the section, or [ScriptsSettings::HELD] while it is held.
+    pub fn scripts(&self) -> ScriptsSettings {
+        match self.scripts.get() {
+            Ok(scripts) => *scripts,
+            Err(_held) => ScriptsSettings::HELD,
         }
     }
 }
@@ -97,6 +109,8 @@ mod tests {
             "mcp.remote_port",
             "agents.read_anywhere",
             "agents.write_anywhere",
+            "scripts.confirm",
+            "scripts.at_end",
             "bursts.presets",
             "session.new_tape_offer_bytes",
             "session.import_spill_bytes",
@@ -264,6 +278,17 @@ mod tests {
         let loaded = tool.layers().text(Layer::User, "/u/scopewright.toml", file).load().expect("it loads");
         assert!(loaded.problems.is_empty(), "{:?}", loaded.problems);
         assert_eq!(loaded.settings.agents(), AgentsSettings { read_anywhere: false, write_anywhere: true });
+    }
+
+    #[test]
+    fn a_checkout_cannot_turn_the_questions_of_scripts_off() {
+        use super::{ConfirmScript, ScriptsSettings};
+        let tool = tool("0.0.0");
+        let never = "[scripts]\nconfirm = \"never\"\n";
+        let loaded = tool.layers().text(Layer::Project, "/p/scopewright.toml", never).load().expect("it loads");
+        assert_eq!(loaded.settings.scripts(), ScriptsSettings::HELD, "a checkout's file sets no rights");
+        let loaded = tool.layers().text(Layer::User, "/u/scopewright.toml", never).load().expect("it loads");
+        assert_eq!(loaded.settings.scripts().confirm, ConfirmScript::Never, "the person's own file does");
     }
 
     #[test]

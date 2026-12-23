@@ -63,7 +63,7 @@ mod tests {
         assert_eq!((rising.line.as_str(), rising.short.as_str(), rising.class), ("goes high", "high", EDGE_RISING));
         let falling = told(IoPinEvent::FallingEdge);
         assert_eq!((falling.line.as_str(), falling.short.as_str(), falling.class), ("goes low", "low", EDGE_FALLING));
-        let rows: Vec<_> = falling.rows().iter().map(|row| (row.name, row.text.as_str())).collect();
+        let rows: Vec<_> = falling.rows().iter().map(|row| (&*row.name, row.text.as_str())).collect();
         assert_eq!(rows, [("level", "low")]);
     }
 

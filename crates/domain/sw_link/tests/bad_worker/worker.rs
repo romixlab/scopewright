@@ -6,7 +6,7 @@ use sw_link::PUTS_MAX;
 use ww_si::Count;
 use ww_si::units::Item;
 
-const TEXT: ItemType = ItemType { krate: "sw_items", path: "Text" };
+const TEXT: ItemType = ItemType::linked("sw_items", "Text");
 
 /// Crashes on `crash`, hangs on `hang`, writes more than a message holds on `flood`; other items it gives back.
 struct Bad;
@@ -24,7 +24,7 @@ impl Decoder for Bad {
         Ok(())
     }
 
-    fn gap(&mut self, _port: &'static str, _lost: Option<Count<Item, u64>>, _out: &mut dyn Output) {}
+    fn gap(&mut self, _port: &str, _lost: Option<Count<Item, u64>>, _out: &mut dyn Output) {}
 
     fn finish(&mut self, _out: &mut dyn Output) {}
 }
@@ -35,17 +35,11 @@ fn make(params: &[u8]) -> Result<Box<dyn Decoder>, BadParams> {
     Ok(Box::new(Bad))
 }
 
-static BAD: DecoderKind = DecoderKind {
-    about: About {
-        id: "bad",
-        name: "Bad",
-        description: "Misbehaves as its items say.",
-        inputs: &[Port { name: "in", item: TEXT }],
-        outputs: &[Port { name: "out", item: TEXT }],
-    },
-    params: no_params,
-    make,
-};
+static INPUTS: [Port; 1] = [Port::linked("in", TEXT)];
+static OUTPUTS: [Port; 1] = [Port::linked("out", TEXT)];
+
+static BAD: DecoderKind =
+    DecoderKind::linked(About::linked(("bad", "Bad"), "Misbehaves as its items say.", (&INPUTS, &OUTPUTS)), no_params, make);
 
 fn main() -> ExitCode {
     match sw_link::serve(&[&BAD], &mut std::io::stdin().lock(), &mut std::io::stdout().lock()) {

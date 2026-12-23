@@ -54,7 +54,7 @@ pub fn call(address: u8, parts: &[I2cPart<'_>], outcome: I2cOutcome<'_>) -> Vec<
 
 /// A decoder that has seen nothing.
 pub fn decoder() -> Box<dyn Decoder> {
-    (DECODER.make)(&(DECODER.params)().initial).expect("its own parameters")
+    DECODER.make(&DECODER.params().initial).expect("its own parameters")
 }
 
 /// Feeds a decoder the calls of `script` and gives back what it wrote. A call keeps its first [PARTS_MAX] parts.
@@ -82,7 +82,7 @@ pub fn run(script: &[u8]) -> Vec<Decoded> {
             }
             4 => call(CHIP, &parts, I2cOutcome::Failed { error: MaxLen::new_unchecked("arbitration lost") }),
             5 => {
-                decoder.gap(TRANSACTIONS.name, None, &mut out);
+                decoder.gap(&TRANSACTIONS.name, None, &mut out);
                 continue;
             }
             6 => taken(&mut rest).to_vec(),
@@ -92,7 +92,7 @@ pub fn run(script: &[u8]) -> Vec<Decoded> {
         // bytes that are no call are refused; what matters here is that nothing panics
         let _refused = decoder.feed(
             Input {
-                port: TRANSACTIONS.name,
+                port: &TRANSACTIONS.name,
                 span: Span::at(Nanos::new(0)),
                 item: &ended,
             },

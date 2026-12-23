@@ -5,9 +5,10 @@ use crate::read;
 use std::sync::Arc;
 use sw_api_types::{SessionTime, SourceRefOwned, TapeRun, TimeRange, TrackRef};
 use sw_capture_api::{
-    CaptureError, CaptureState, ItemDetailOwned, ItemPageOwned, ItemPlace, ItemQueryOwned, ItemViewOwned, LIVE_TRACKS_MAX, Measure,
-    MeasurementOwned, RECORD_SOURCES_MAX, RecordSpecOwned, StoppedTapeOwned, TrackFilterOwned, TrackPageOwned, TrackSummaryOwned,
-    TrackTick,
+    Appended, CaptureError, CaptureState, ItemDetailOwned, ItemPageOwned, ItemPlace, ItemQueryOwned, ItemViewOwned, LIVE_TRACKS_MAX,
+    MADE_TRACKS_MAX, MADE_VALUES_MAX, MadeItemOwned, Measure, MeasurementOwned, NewTracksOwned, RECORD_SOURCES_MAX, RecordSpecOwned,
+    SampleBlockOwned, SamplesSpec, SpanSpecOwned, StoppedTapeOwned, TrackFilterOwned, TrackPageOwned, TrackSummaryOwned, TrackTick,
+    WaitSpecOwned, WaitedOwned,
 };
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error, ItemStream};
@@ -90,6 +91,37 @@ impl sw_capture_api::Capture for CaptureArea<'_> {
         let session = self.process.session(cx);
         match read::live(&session, &tracks, every) {
             Ok(ticks) => Ok(Ok(((), ticks))),
+            Err(error) => error.into_api().map(Err),
+        }
+    }
+
+    async fn create_tracks(&self, cx: &CallContext, tracks: NewTracksOwned) -> Reply<MaxLen<Vec<TrackRef>, MADE_TRACKS_MAX>> {
+        crate::made::create(self.process, cx, &tracks)
+    }
+
+    async fn append(&self, cx: &CallContext, track: TrackRef, items: MaxLen<Vec<MadeItemOwned>, MADE_VALUES_MAX>) -> Reply<Appended> {
+        crate::made::append(self.process, cx, track, &items)
+    }
+
+    async fn finish(&self, cx: &CallContext, run: TapeRun) -> Reply<()> {
+        crate::made::finish(self.process, cx, run)
+    }
+
+    async fn save_span(&self, cx: &CallContext, span: SpanSpecOwned) -> Reply<TapeRun> {
+        crate::span::save(self.process, cx, &span).await
+    }
+
+    async fn wait_item(&self, cx: &CallContext, wait: WaitSpecOwned) -> Reply<WaitedOwned> {
+        crate::wait::item(self.process, cx, &wait).await
+    }
+
+    async fn samples(
+        &self,
+        cx: &CallContext,
+        spec: SamplesSpec,
+    ) -> Result<Result<((), ItemStream<SampleBlockOwned>), CaptureError>, Error> {
+        match crate::bulk::samples(self.process, cx, spec) {
+            Ok(blocks) => Ok(Ok(((), blocks))),
             Err(error) => error.into_api().map(Err),
         }
     }

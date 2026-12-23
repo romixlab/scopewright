@@ -5,6 +5,7 @@ use crate::frame::{self, FrameError};
 use crate::message::{AnswerOwned, RequestOwned, reason};
 use core::fmt;
 use std::io::{Read, Write};
+use std::sync::Arc;
 use sw_decode_api::DecoderKind;
 use ww_api::prelude::*;
 
@@ -103,5 +104,5 @@ fn open(kinds: &[&'static DecoderKind], contract: u32, (id, params): (&str, &[u8
         .iter()
         .find(|kind| kind.about.id == id)
         .ok_or_else(|| format!("the worker has no decoder {id}"))?;
-    Engine::new(kind, params).map_err(|error: EngineError| error.to_string())
+    Engine::new(Arc::new(DecoderKind::clone(kind)), params).map_err(|error: EngineError| error.to_string())
 }

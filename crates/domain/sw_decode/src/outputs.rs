@@ -28,12 +28,12 @@ impl Outputs {
     pub(crate) fn begin(captures: &Captures, recipe: &Recipe, nonce: u64) -> Result<Self, DecodeError> {
         let mut capture = captures.begin(nonce)?;
         let mut writers = Vec::new();
-        for output in recipe.kind.about.outputs {
+        for output in recipe.kind.about.outputs.iter() {
             let shape = EventsTrack {
-                label: recipe.kind.about.name,
-                dimensions: &[(DECODER_DIMENSION, &recipe.name), (OUTPUT_DIMENSION, output.name)],
+                label: &recipe.kind.about.name,
+                dimensions: &[(DECODER_DIMENSION, &recipe.name), (OUTPUT_DIMENSION, &output.name)],
                 item_crate: sw_items::ITEMS_VERSION,
-                item_path: output.item.path,
+                item_path: &output.item.path,
                 item_wire: sw_items::WIRE,
                 spans: true,
             };
@@ -52,7 +52,10 @@ impl Outputs {
             let start = Tick(put.start.get());
             // a decoder may say an end before its start
             let end = start.max(Tick(put.end.get()));
-            let (_, writer) = self.writers.get_mut(usize::from(put.port)).ok_or(EngineError::UnknownOutput("a port it lacks"))?;
+            let (_, writer) = self
+                .writers
+                .get_mut(usize::from(put.port))
+                .ok_or(EngineError::UnknownOutput("a port it lacks".to_owned()))?;
             writer.push(start, end, 0, &put.item)?;
             if let Some(shown) = &mut self.shown {
                 shown.last = shown.last.max(end);

@@ -24,6 +24,7 @@ std = [
     "sw_devices_api/std",
     "sw_layouts_api/std",
     "sw_library_api/std",
+    "sw_script_api/std",
     "sw_session_api/std",
     "sw_updates_api/std",
     "sw_view_api/std",
@@ -41,6 +42,7 @@ local = [
     "sw_devices_api/local",
     "sw_layouts_api/local",
     "sw_library_api/local",
+    "sw_script_api/local",
     "sw_session_api/local",
     "sw_updates_api/local",
     "sw_view_api/local",
@@ -54,6 +56,7 @@ sw_capture_api = { workspace = true }
 sw_devices_api = { workspace = true }
 sw_layouts_api = { workspace = true }
 sw_library_api = { workspace = true }
+sw_script_api = { workspace = true }
 sw_session_api = { workspace = true }
 sw_updates_api = { workspace = true }
 sw_view_api = { workspace = true }
