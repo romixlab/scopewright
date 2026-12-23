@@ -10,7 +10,7 @@ use wire_weaver::call::Error;
 use ww_si::{Millis, Volt};
 
 /// The shortest time between two values of one property.
-const CHANGES_MIN: Millis<u32> = Millis::new(50);
+pub(crate) const CHANGES_MIN: Millis<u32> = Millis::new(50);
 
 /// What the pins last said.
 #[derive(Debug, Clone, Default)]

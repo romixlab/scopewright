@@ -10,7 +10,11 @@ pub mod fixture;
 pub mod lines;
 pub mod log;
 
+mod decode;
+mod layout;
 mod rzcobs;
+mod show;
+mod table;
 
 // The edges of the crate map; each `as _` goes once code names the crate.
 use sw_describe as _;

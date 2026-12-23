@@ -14,7 +14,7 @@ media:
 related: [PLAT-75]
 ---
 
-The Pins panel draws the board and the plug's front with what each pin carries, and says who holds the SBU pins and H1
+The Pins panel draws the board and the plug's front with what each pin carries, lights the copper of VBUS and USB, and says who holds the SBU pins and H1
 and H2. It frees them, routes SBU to USB on a Plus board, cuts the USB data, picks the side, sets VIO and finds the
 target's level.
 Left: starting SWD, UART, I2C or GPIO from here, and the side that an SWD session found.

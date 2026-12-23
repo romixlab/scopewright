@@ -97,11 +97,11 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 ## Devices (`DEV`)
 
 - ✅ [DEV-1 Device list](features/dev/DEV-1-device-list.md): The device list shows devices found through the WireWeaver hub and directly, with role, serial, firmware and state, and connects or identifies them.
-- 📋 [DEV-2 Device info](features/dev/DEV-2-device-info.md): Firmware, board, last reset, label and counters of a device.
-- 📋 [DEV-3 Device settings](features/dev/DEV-3-device-settings.md): Read, edit and reset the settings a device keeps over a power cycle.
-- 📋 [DEV-4 Firmware update](features/dev/DEV-4-firmware-update.md): Check, restart into the updater, write, back with the new version; several devices one after another.
+- 🚧 [DEV-2 Device info](features/dev/DEV-2-device-info.md): Firmware, board, last reset, label and counters of a device.
+- 🚧 [DEV-3 Device settings](features/dev/DEV-3-device-settings.md): Read, edit and reset the settings a device keeps over a power cycle.
+- 🚧 [DEV-4 Firmware update](features/dev/DEV-4-firmware-update.md): Check, restart into the updater, write, back with the new version; several devices one after another.
 - ✅ [DEV-5 Generic device view](features/dev/DEV-5-generic-device-view.md): The API tree from introspection; call any method, read and write any property, watch any stream.
-- 🚧 [DEV-6 Device clock](features/dev/DEV-6-device-clock.md): Device time mapped onto the host clock, so tracks of several devices align.
+- ✅ [DEV-6 Device clock](features/dev/DEV-6-device-clock.md): Device time mapped onto the host clock, so tracks of several devices align.
 - 📋 [DEV-7 Devices in the browser](features/dev/DEV-7-devices-in-the-browser.md): A device's own start page reaches it over same-origin WebSocket.
 - ✅ [DEV-8 Devices without a hub](features/dev/DEV-8-devices-without-a-hub.md): The list shows every device reachable, through the hub while it runs and directly on USB, the LAN and in this process, live.
 - ✅ [DEV-9 Move a device](features/dev/DEV-9-move-a-device.md): An open device moves from direct to the hub and back from its card, its route shown.
@@ -125,14 +125,14 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [DEV-30 Stream controls](features/dev/DEV-30-stream-controls.md): A watched stream shows its rate over the last 2 s and the items lost when the view fell behind.
 - ✅ [DEV-31 Hub tests flake under load](features/dev/DEV-31-hub-tests-flake-under.md): Hub tests no longer time out on a loaded PC, as a port's maker sets its call deadline.
 - ✅ [DEV-33 Observed properties](features/dev/DEV-33-observed-properties.md): Properties a device sends at each change are listed as sources, recorded as tracks and watched in the device view.
-- 📋 [DEV-34 Every panel asks before dangerous calls](features/dev/DEV-34-every-panel-asks.md): A person's destructive or permanent call asks first in every panel, as in the device view.
+- ✅ [DEV-34 Every panel asks before dangerous calls](features/dev/DEV-34-every-panel-asks.md): A person's destructive, permanent or reset call asks first in every device panel; a setting acts at once.
 
 ## Power (`PWR`)
 
-- 📋 [PWR-1 Power switches](features/pwr/PWR-1-power-switches.md): Plug VBUS, header VBUS and the relay; power cycle with an off time, a pulse, why a guard switched off.
+- 🚧 [PWR-1 Power switches](features/pwr/PWR-1-power-switches.md): Plug VBUS, header VBUS and the relay; power cycle with an off time, a pulse, why a guard switched off.
 - 🚧 [PWR-2 Power meter](features/pwr/PWR-2-power-meter.md): Voltage, current and power as live tracks; totals with reset; window and deadband.
-- 📋 [PWR-3 Plug state](features/pwr/PWR-3-plug-state.md): The board with what each pin carries, with data path, orientation, CC, SBU owner and level, header, I/O voltage.
-- 📋 [PWR-4 USB PD](features/pwr/PWR-4-usb-pd.md): What the plug offers as a source, and the contract in force.
+- 🚧 [PWR-3 Plug state](features/pwr/PWR-3-plug-state.md): The board with what each pin carries, with data path, orientation, CC, SBU owner and level, header, I/O voltage.
+- 🚧 [PWR-4 USB PD](features/pwr/PWR-4-usb-pd.md): What the plug offers as a source, and the contract in force.
 
 ## UART (`UART`)
 
@@ -143,23 +143,23 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 
 - ✅ [I2C-1 Commander](features/i2c/I2C-1-commander.md): Read, write and write-read transactions, saved per device.
 - ✅ [I2C-2 Transactions on the timeline](features/i2c/I2C-2-transactions-on-the-timeline.md): Every call the session sends to an I2C bus is a span on the bus's track, from request to answer.
-- 📋 [I2C-3 Register editor in the commander](features/i2c/I2C-3-register-editor-in-the.md): The commander edits a chip's registers by its register map, once `sw_regmap` models them.
+- ✅ [I2C-3 Register editor in the commander](features/i2c/I2C-3-register-editor-in-the.md): The commander's register view reads a chip's registers by name and writes them bit by bit, each read back after a write; BQ76952 for now.
 
 ## GPIO (`GPIO`)
 
-- 📋 [GPIO-1 Pin table](features/gpio/GPIO-1-pin-table.md): Mode, level, pull and speed per pin, read and set.
-- 📋 [GPIO-2 Edges on the timeline](features/gpio/GPIO-2-edges-on-the-timeline.md): GPIO pin edges are recorded and drawn on the timeline.
+- 🚧 [GPIO-1 Pin table](features/gpio/GPIO-1-pin-table.md): Mode, level, pull and speed per pin, read and set.
+- 🚧 [GPIO-2 Edges on the timeline](features/gpio/GPIO-2-edges-on-the-timeline.md): GPIO pin edges are recorded and drawn on the timeline.
 
 ## ADC (`ADC`)
 
-- 📋 [ADC-1 Channels as tracks](features/adc/ADC-1-channels-as-tracks.md): Each ADC channel of a device records as a track on the timeline.
+- 🚧 [ADC-1 Channels as tracks](features/adc/ADC-1-channels-as-tracks.md): Each ADC channel of a device records as a track on the timeline.
 
 ## Timeline (`TL`)
 
 - ✅ [TL-1 Timeline](features/tl/TL-1-timeline.md): Tracks of every source on one time axis, on eventfull's store and widgets.
-- 📋 [TL-2 Button and switch events](features/tl/TL-2-button-and-switch-events.md): Button and switch events of a device on the timeline; a panel with the button, switch, USB hub and SWD.
+- 🚧 [TL-2 Button and switch events](features/tl/TL-2-button-and-switch-events.md): Button and switch events of a device on the timeline; a panel with the button, switch, USB hub and SWD.
 - ✅ [TL-3 Counted and reliable streams recorded](features/tl/TL-3-counted-and-reliable-streams.md): Counted and reliable streams are recorded, on wire_weaver's positioned items.
-- 📋 [TL-4 Recording goes on when a device returns](features/tl/TL-4-recording-goes-on-when.md): A stream that ends while it is recorded is opened again once its device is back, with a gap on its track.
+- 🚧 [TL-4 Recording goes on when a device returns](features/tl/TL-4-recording-goes-on-when.md): A stream that ends while it is recorded is opened again once its device is back, with a gap on its track.
 - ✅ [TL-5 Record button](features/tl/TL-5-record-button.md): Start and stop a recording from the window, its sources picked from the Sources tree.
 - 📋 [TL-6 Device lanes show decoded values](features/tl/TL-6-device-lanes-show-decoded.md): A lane shows its items as text or hex until eventfull's timeline takes a decoder that a device's own API description built.
 - 📋 [TL-7 Reads of a closed tape](features/tl/TL-7-reads-of-a-closed.md): A tape's run closes at a save or an open, and its device tracks then leave `capture.tracks`, the lanes and the reads.
@@ -236,15 +236,15 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 
 ## Decoding (`DEC`)
 
-- 📋 [DEC-1 Decoder host](features/dec/DEC-1-decoder-host.md): A decoder reads tracks and writes tracks; it runs in the app or in a worker process.
-- 📋 [DEC-2 Register decoders](features/dec/DEC-2-register-decoders.md): Register decoders for I2C chips, starting with the TI BQ769x2 direct commands.
+- 🚧 [DEC-1 Decoder host](features/dec/DEC-1-decoder-host.md): A decoder reads tracks and writes tracks; it runs in the app or in a worker process, over recordings and live.
+- 🚧 [DEC-2 Register decoders](features/dec/DEC-2-register-decoders.md): Register decoders for I2C chips; the first names the registers and subcommands of a TI BQ769x2 and reads their values.
 - 📋 [DEC-3 Remote decoder workers](features/dec/DEC-3-remote-decoder-workers.md): Heavy decoding runs in a worker on another machine, over wire_weaver.
 - 📋 [DEC-4 Decoders in other languages](features/dec/DEC-4-decoders-in-other-languages.md): A decoder written in another language runs as a wasm component in a sandbox, or as a worker process speaking `sw_decode_api` over wire_weaver. `later`
-- 📋 [DEC-5 USB PD messages](features/dec/DEC-5-usb-pd-messages.md): The USB PD log of a device decoded into messages with their data objects, as a track.
+- 🚧 [DEC-5 USB PD messages](features/dec/DEC-5-usb-pd-messages.md): The USB PD log of a device decoded into messages with their offers, requests and receipts, as a track.
 
 ## Device log (`LOG`)
 
-- 📋 [LOG-1 Device log](features/log/LOG-1-device-log.md): The lines a device logs, decoded with the table of its firmware, live and on the timeline.
+- 🚧 [LOG-1 Device log](features/log/LOG-1-device-log.md): The lines a device logs, decoded with the table of its firmware file, live and on the timeline.
 
 ## CAN bus (`CAN`)
 

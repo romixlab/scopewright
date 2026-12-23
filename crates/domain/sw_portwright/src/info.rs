@@ -1,5 +1,6 @@
 //! What a Portwright says of itself: its board, firmware, last reset and counters, and the label the person gave it.
 
+use crate::pins::{CHANGES_MIN, Pins};
 use portwright_api::BoardVariant;
 use sw_tree::live::{Model, Plan};
 use sw_tree::typed::{Device, Value};
@@ -29,13 +30,13 @@ pub struct Info {
     pub counters: Option<CountersInfoOwned>,
 }
 
-/// Which board it is.
+/// Which board it is and what its contacts carry.
 #[derive(Debug, Clone, Default)]
 pub struct Board {
-    /// Which of the Portwright boards.
-    pub variant: Option<BoardVariant>,
     /// Its name, revision and serial number.
     pub summary: Option<BoardSummaryOwned>,
+    /// Which of the Portwright boards, and what lights a contact; the rest of the pins is not read.
+    pub pins: Pins,
 }
 
 /// Why and how often the device started.
@@ -61,6 +62,10 @@ pub struct Label {
 impl Model for Info {
     async fn plan(_device: &Device) -> Result<Plan, Error> {
         Ok(Plan::new()
+            .follow("plug", &["vbus", "data"], CHANGES_MIN)
+            .follow("plug.pd", &["state"], CHANGES_MIN)
+            .follow("header", &["vbus_sw", "relay", "io_function"], CHANGES_MIN)
+            .follow("sbu", &["function"], CHANGES_MIN)
             .read("device.variant")
             .read("device.board.BOARD")
             .read("device.firmware.FIRMWARE")
@@ -87,12 +92,10 @@ impl Model for Info {
 
 impl Board {
     fn take(&mut self, value: &Value) -> Result<(), Error> {
-        match value.name.as_str() {
-            "device.variant" => self.variant = Some(value.read()?),
-            "device.board.BOARD" => self.summary = Some(value.read()?),
-            _ => {}
+        if value.name == "device.board.BOARD" {
+            self.summary = Some(value.read()?);
         }
-        Ok(())
+        self.pins.take(value)
     }
 }
 
@@ -153,7 +156,7 @@ impl Info {
 
     /// Which hub the board has.
     pub fn variant_words(&self) -> Option<&'static str> {
-        self.board.variant.map(|variant| match variant {
+        self.board.pins.variant.map(|variant| match variant {
             BoardVariant::Main => "Main, 2-port hub",
             BoardVariant::Plus => "Plus, 4-port hub",
             _ => "hub not recognised",
@@ -255,6 +258,7 @@ fn planned(cause: ResetCause) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use portwright_api::SbuFunction;
     use wire_weaver::shrink_wrap::{MaxLen, UNib32};
     use ww_firmware_info::VersionOwned;
     use ww_user_info::{NameMax, NotesMax};
@@ -345,6 +349,17 @@ mod tests {
         info.take(&Value::of("device.label.name", None, &"bench 2".to_owned()).expect("a name"))
             .expect("a name");
         assert_eq!(info.label.name.as_deref(), Some("bench 2"));
+    }
+
+    #[test]
+    fn what_a_contact_carries_is_taken_with_the_board() {
+        let mut info = Info::default();
+        info.take(&Value::of("sbu.function", None, &SbuFunction::Swd).expect("a function"))
+            .expect("a function");
+        info.take(&Value::of("device.variant", None, &BoardVariant::Plus).expect("a board"))
+            .expect("a board");
+        assert_eq!(info.board.pins.sbu, Some(SbuFunction::Swd));
+        assert_eq!(info.variant_words(), Some("Plus, 4-port hub"));
     }
 
     #[test]

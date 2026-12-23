@@ -1,8 +1,9 @@
 //! The Device panel: it shows what the dongle says of itself and keeps the name and the notes in it.
 
-use egui::{Key, OutputCommand, vec2};
+use egui::{Event, Key, OutputCommand, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
+use portwright_api::SbuFunction;
 use sw_mock_portwright::mock::ResetCause;
 use sw_panel_testkit::{Bench, Opened, shows, snapshot_options, until};
 
@@ -10,6 +11,14 @@ fn open(bench: &Bench) -> Harness<'static, Opened> {
     let mut h = bench.open("portwright-info", "device", vec2(420.0, 540.0));
     until(&mut h, "the board", |h| shows(h, "board: Portwright B153 rev B, assumed"));
     h
+}
+
+/// Waits until the tooltip of `label` holds `text`, then takes the pointer away.
+fn until_told(h: &mut Harness<'_, Opened>, label: &str, text: &str) {
+    h.get_by_label(label).hover();
+    until(h, text, |h| shows(h, text));
+    h.event(Event::PointerGone);
+    until(h, "the tooltip to close", |h| !shows(h, text));
 }
 
 /// Types `text` into the field `label` and presses Enter.
@@ -27,6 +36,9 @@ fn it_shows_what_the_dongle_is() {
     let bench = Bench::start();
     let mut h = open(&bench);
     until(&mut h, "the last item", |h| shows(h, "in use: 0 of 0 words"));
+    // what lights the contacts of the board comes after what is read once
+    until_told(&mut h, "Plug", "USB data: Connected. SBU pins: Free.");
+    until_told(&mut h, "Header", "H1 and H2: In use by");
     for line in [
         "variant: Main, 2-port hub",
         "runs: 0.2.0",
@@ -37,6 +49,14 @@ fn it_shows_what_the_dongle_is() {
         assert!(shows(&h, line), "{line}");
     }
     h.snapshot_options("info", &snapshot_options());
+}
+
+#[test]
+fn the_board_says_who_holds_the_pins_of_the_plug() {
+    let bench = Bench::start();
+    bench.mock.with(|state| state.sbu_function = SbuFunction::Swd);
+    let mut h = open(&bench);
+    until_told(&mut h, "Plug", "SBU pins: In use by an SWD session.");
 }
 
 #[test]

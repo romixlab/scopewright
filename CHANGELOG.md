@@ -14,7 +14,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Every device panel asks before a call that loses data, is permanent or restarts the device (DEV-34).
 - Device panel for a Portwright: board with its picture, firmware, last reset, name, notes and serial (DEV-2).
 - Power panel: switch plug VBUS, header VBUS and the relay, set limits, cycle and pulse power (PWR-1).
-- Pins panel: what each pin of the dongle carries and who holds it; set the signal level (PWR-3).
+- Pins panel: what each pin and the copper of the dongle carry, who holds the pins; set the signal level (PWR-3).
 - USB PD panel: start the source, set its offer, see the contract and the messages with the device (PWR-4).
 - Inputs panel: button, switch, USB hub and SWD session; choose what a press does, reset the hub (TL-2).
 - GPIO panel: set mode, pull, level and edge speed per pin; recorded edges read as text (GPIO-1, GPIO-2).
@@ -29,6 +29,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A recording goes on when its device returns, with a gap, and follows the drift of its clock (TL-4, DEV-6).
 - Properties a device sends at each change can be recorded: numbers as series, others as states (DEV-33).
 - The device view watches such a property: its value now and at each change (DEV-33).
+- The Log panel shows a device's defmt log as text, lists included, read with the firmware's ELF file (LOG-1).
 
 ### Fixed
 

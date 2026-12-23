@@ -1,10 +1,13 @@
 //! The Device panel: which dongle it is, the name and notes the person gave it, its firmware, last reset and counters
 //! (DEV-2).
 
-use crate::board::BOARD;
+use crate::board::{BOARD, contact_tone};
+use crate::pins::sbu_said;
 use egui::{Label, Ui};
+use portwright_api::DataPath;
 use sw_panels::{DevicePanel, DeviceView, Failed};
 use sw_portwright::info::Info;
+use sw_portwright::words::held;
 use ve_device::{BoardPicture, Number, PanelButton, Section, State, TextEntry, Value, block, row, row_with, sign};
 use ww_user_info::UserInfoError;
 
@@ -97,18 +100,43 @@ impl DeviceView for InfoView {
     }
 }
 
-/// The board from above, small. It lights no contact: this panel does not read what they carry.
+/// The board from above, small, each contact in the colour of what it carries.
 fn picture(ui: &mut Ui, device: &DevicePanel<Info>) {
     match &*BOARD {
         Ok(board) => {
             let about = "The dongle from above, its plug to the left. The Pins panel shows what each pin carries.";
-            let picture = BoardPicture::new("Portwright", about, board).scale(PICTURE_SCALE);
-            picture.state(device.state()).show(ui).response.on_hover_text(about);
+            let pins = &device.model().board.pins;
+            let picture = BoardPicture::new("Portwright", about, board)
+                .contacts(|part, contact| contact_tone(pins, part, contact))
+                .scale(PICTURE_SCALE);
+            let shown = picture.state(device.state()).show(ui);
+            shown.part(ui, "J501", "Plug", &plug_words(device));
+            let header = pins.header_holder().map(|holder| format!("H1 and H2: {}.", held(&holder)));
+            let none = || unread(device, "header.io_function").to_owned();
+            shown.part(ui, "J701", "Header", &header.unwrap_or_else(none));
+            shown.response.on_hover_text(about);
         }
         Err(why) => {
             ve_theme::props::notice(ui, ve_theme::Tone::Crit, why);
         }
     }
+}
+
+/// What the lit contacts of the plug carry.
+fn plug_words(device: &DevicePanel<Info>) -> String {
+    let pins = &device.model().board.pins;
+    let data = match pins.data {
+        Some(DataPath::Connected) => "Connected.",
+        Some(DataPath::Cut) => "Cut.",
+        None => unread(device, "plug.data"),
+    };
+    let sbu = sbu_said(pins, device.missing("sbu.function"), "Free.");
+    format!("USB data: {data} SBU pins: {sbu}")
+}
+
+/// Why there is no value of `item`.
+fn unread<'a>(device: &'a DevicePanel<Info>, item: &str) -> &'a str {
+    device.missing(item).unwrap_or("Not read from the device yet.")
 }
 
 /// The name and the notes, which the person can change.
