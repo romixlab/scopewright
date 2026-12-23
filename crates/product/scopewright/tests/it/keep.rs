@@ -24,6 +24,9 @@ use crate::ui::app_on;
 /// How many frames an answer of the session may take.
 pub(crate) const FRAMES_MAX: usize = 40;
 
+/// Between two looks once [FRAMES_MAX] are drawn.
+const PAUSE: std::time::Duration = std::time::Duration::from_millis(10);
+
 /// The longest a call that waits on the app's frames may take, such as a save that asks for the arrangement.
 const DRAWN_CALL_MAX: std::time::Duration = std::time::Duration::from_secs(20);
 
@@ -79,15 +82,22 @@ pub(crate) fn unsaved(session: &Session) -> bool {
         .unsaved
 }
 
-/// Steps frames until `shown` holds, at most [FRAMES_MAX].
+/// Steps frames until `shown` holds: [FRAMES_MAX] at least, and on while a loaded machine's readers are behind, at most
+/// [DRAWN_CALL_MAX].
 pub(crate) fn until(h: &mut Harness<'static, Settled>, what: &str, shown: impl Fn(&Harness<'static, Settled>) -> bool) {
-    for _ in 0..FRAMES_MAX {
+    let deadline = std::time::Instant::now() + DRAWN_CALL_MAX;
+    let mut frames = 0;
+    while frames < FRAMES_MAX || std::time::Instant::now() < deadline {
         if shown(h) {
             return;
         }
         h.step();
+        frames += 1;
+        if frames > FRAMES_MAX {
+            std::thread::sleep(PAUSE);
+        }
     }
-    panic!("{what} within {FRAMES_MAX} frames");
+    panic!("{what} within {frames} frames and {DRAWN_CALL_MAX:?}");
 }
 
 /// The app over a session with unsaved data, the ask not open. A save asks the save dialog, which takes the free

@@ -103,6 +103,10 @@ fn recorded(session: &TestSession) -> (i64, i64) {
 /// Sets the timeline to the width `label` names, by its width button, and waits until the window stands.
 fn widen(h: &mut Harness<'static, Settled>, label: &str) {
     until(h, "the width button", |h| h.query_by_label_contains("view width").is_some());
+    // a click on a button that moves with the layout misses it
+    let place = |h: &Harness<'static, Settled>| h.get_by_label_contains("view width").rect();
+    let was = std::cell::Cell::new(egui::Rect::NOTHING);
+    until(h, "the width button at rest", |h| was.replace(place(h)) == place(h));
     h.get_by_label_contains("view width").click();
     until(h, "the widths", |h| h.query_by_label(label).is_some());
     // the menu finds its place in its first frames

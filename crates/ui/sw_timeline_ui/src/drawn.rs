@@ -273,11 +273,12 @@ impl Drawn {
     pub(crate) fn follow(&mut self, now: Now, playback: &Playback) -> Result<(), String> {
         self.turn_follow(now, playback)?;
         self.hold(now)?;
-        let live = self.replay == transport::Replay::Live;
-        if live {
+        // at rest the session's clock goes on past the last run, and follow stays with what there is
+        let grows = now.records || now.runs.is_some_and(|runs| runs.open);
+        if grows && self.replay == transport::Replay::Live {
             self.view.follow_to(now.at).map_err(|e| e.to_string())?;
         }
-        if now.records || now.empty || (live && self.view.transport().holds()) {
+        if grows || now.empty {
             self.run_end = now.at;
         }
         self.timeline.set_now(now.marks_to());

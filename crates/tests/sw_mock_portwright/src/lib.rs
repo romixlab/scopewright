@@ -101,6 +101,16 @@ impl MockPortwright {
         })
     }
 
+    /// What `read` finds in the mock's state. The device's clock stands still, so a test may look as often as it has to.
+    ///
+    /// # Panics
+    ///
+    /// When `read` panicked.
+    pub fn look<T: Send + 'static>(&self, read: impl FnOnce(&MockState) -> T + Send + 'static) -> T {
+        let mock = self.mount.mock().clone();
+        self.run(async move { mock.with(|state| read(state)).await })
+    }
+
     /// Moves the device's clock on by `by`, with the scene on its plug: samples, observed changes, log lines and PD
     /// records go out as they come due.
     ///

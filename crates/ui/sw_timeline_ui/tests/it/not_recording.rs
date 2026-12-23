@@ -20,7 +20,7 @@ use ww_si::Fixed;
 const S: i64 = 1_000_000_000;
 
 /// Stops what `bench` records at `at_ns` of session time.
-fn stop_at(bench: &Bench, at_ns: i64) {
+pub(crate) fn stop_at(bench: &Bench, at_ns: i64) {
     stop_some_at(bench, None, at_ns);
 }
 
