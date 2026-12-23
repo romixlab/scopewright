@@ -1,0 +1,217 @@
+//! One decoder over one run: what its inputs hold is fed in batches, what it makes is written.
+
+use crate::inputs::Inputs;
+use crate::outputs::Outputs;
+use crate::running::{Place, Running};
+use core::fmt;
+use sw_capture::eventfull_store::StoreError;
+use sw_capture::{CaptureError, Captures, RunId, TrackId};
+use sw_decode_api::DecoderKind;
+use sw_link::{EngineError, StepOwned};
+use ww_si::units::Item;
+use ww_si::{Count, Nanos, Permille};
+
+/// A decoder with its parameters, to be run over a run.
+#[derive(Debug, Clone)]
+pub struct Recipe {
+    /// The decoder.
+    pub kind: &'static DecoderKind,
+    /// Its serialized parameters.
+    pub params: Vec<u8>,
+    /// Where it runs.
+    pub place: Place,
+    /// What tells its tracks from another's of the same decoder: `decoder-1`.
+    pub name: String,
+}
+
+impl Recipe {
+    /// Makes the decoder once and drops it.
+    ///
+    /// # Errors
+    ///
+    /// [DecodeError] when it does not take its parameters, or writes items the app cannot keep.
+    pub fn check(&self) -> Result<(), DecodeError> {
+        // the wire version of another crate's items is not known
+        if let Some(port) = self.kind.about.outputs.iter().find(|port| port.item.krate != sw_items::ITEMS_CRATE) {
+            return Err(DecodeError::ForeignItems { port: port.name });
+        }
+        Running::start(self.kind, &self.params, &Place::App).map(drop)
+    }
+}
+
+/// Why a pass cannot go on, or not begin.
+#[derive(Debug)]
+pub enum DecodeError {
+    /// The store could not read an input or write an output.
+    Store(StoreError),
+    /// The run of the outputs failed.
+    Capture(CaptureError),
+    /// The decoder broke a rule of its contract, or does not take its parameters.
+    Engine(EngineError),
+    /// Its worker process failed.
+    #[cfg(not(target_arch = "wasm32"))]
+    Worker(sw_link::WorkerError),
+    /// It crashed in the app.
+    Crashed,
+    /// The track given for an input holds items of another type.
+    WrongItems {
+        /// The input.
+        port: &'static str,
+    },
+    /// An output holds items of a crate the app does not keep.
+    ForeignItems {
+        /// The output.
+        port: &'static str,
+    },
+    /// The run of the inputs has no place on the session's clock.
+    Unplaced,
+}
+
+impl fmt::Display for DecodeError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Store(error) => write!(f, "the store failed: {error}"),
+            Self::Capture(error) => write!(f, "the decoded track failed: {error}"),
+            Self::Engine(error) => write!(f, "{error}"),
+            #[cfg(not(target_arch = "wasm32"))]
+            Self::Worker(error) => write!(f, "{error}"),
+            Self::Crashed => f.write_str("the decoder crashed"),
+            Self::WrongItems { port } => write!(f, "{port} takes other items than this source has"),
+            Self::ForeignItems { port } => write!(f, "{port} has items the app cannot keep"),
+            Self::Unplaced => f.write_str("the recording has no place on the session's clock"),
+        }
+    }
+}
+
+impl core::error::Error for DecodeError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        match self {
+            Self::Store(error) => Some(error),
+            Self::Capture(error) => Some(error),
+            Self::Engine(error) => Some(error),
+            #[cfg(not(target_arch = "wasm32"))]
+            Self::Worker(error) => Some(error),
+            Self::Crashed | Self::WrongItems { .. } | Self::ForeignItems { .. } | Self::Unplaced => None,
+        }
+    }
+}
+
+impl From<StoreError> for DecodeError {
+    fn from(error: StoreError) -> Self {
+        Self::Store(error)
+    }
+}
+
+impl From<CaptureError> for DecodeError {
+    fn from(error: CaptureError) -> Self {
+        Self::Capture(error)
+    }
+}
+
+impl From<EngineError> for DecodeError {
+    fn from(error: EngineError) -> Self {
+        Self::Engine(error)
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl From<sw_link::WorkerError> for DecodeError {
+    fn from(error: sw_link::WorkerError) -> Self {
+        Self::Worker(error)
+    }
+}
+
+/// How far a pass got.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Stepped {
+    /// Nothing more can be fed now: of a run that ended, the pass is done.
+    pub all: bool,
+    /// How much of what the inputs hold was read.
+    pub done: Permille<u16>,
+    /// Items of the inputs read so far.
+    pub read: Count<Item, u64>,
+    /// Items the decoder could not read so far.
+    pub refused: Count<Item, u64>,
+}
+
+/// One decoder at work over the tracks of one run.
+pub struct Pass {
+    captures: Captures,
+    inputs: Inputs,
+    outputs: Outputs,
+    /// `None` once it failed.
+    running: Option<Running>,
+    refused: Count<Item, u64>,
+}
+
+impl fmt::Debug for Pass {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Pass").field("run", &self.run()).field("refused", &self.refused).finish_non_exhaustive()
+    }
+}
+
+impl Pass {
+    /// Starts the decoder of `recipe` over `tracks` of run `run`, one for each of its inputs; its outputs go to a run
+    /// told by `nonce`.
+    ///
+    /// # Errors
+    ///
+    /// [DecodeError] when the decoder does not start, the inputs do not read or the outputs cannot be written.
+    pub fn begin(captures: &Captures, recipe: &Recipe, (run, tracks): (RunId, &[TrackId]), nonce: u64) -> Result<Self, DecodeError> {
+        let running = Running::start(recipe.kind, &recipe.params, &recipe.place)?;
+        Ok(Self {
+            captures: captures.clone(),
+            inputs: Inputs::of(captures, run, tracks)?,
+            outputs: Outputs::begin(captures, recipe, nonce)?,
+            running: Some(running),
+            refused: Count::new(0),
+        })
+    }
+
+    /// The run its outputs are on.
+    pub fn run(&self) -> RunId {
+        self.outputs.run()
+    }
+
+    /// Feeds one batch; `grows` is the session time now while more of the inputs' run may come, `None` once it ended.
+    ///
+    /// # Errors
+    ///
+    /// [DecodeError]; the decoder is fed no more then, and [Self::finish] keeps what it made.
+    pub fn step(&mut self, grows: Option<Nanos<i64>>) -> Result<Stepped, DecodeError> {
+        let batch = self.inputs.next(&self.captures, grows)?;
+        let fed = !batch.is_empty();
+        if fed && let Some(mut running) = self.running.take() {
+            let step = running.feed(batch)?;
+            self.write(&step)?;
+            self.running = Some(running);
+        }
+        let progress = self.inputs.progress();
+        let share = progress.read.get().saturating_mul(1_000).checked_div(progress.held.get()).unwrap_or(0);
+        Ok(Stepped {
+            all: if grows.is_some() { !fed } else { self.inputs.is_empty() },
+            done: Permille::new(u16::try_from(share.min(1_000)).unwrap_or(1_000)),
+            read: progress.read,
+            refused: self.refused,
+        })
+    }
+
+    /// Ends the decoder and closes its tracks, which stay with what it made.
+    ///
+    /// # Errors
+    ///
+    /// [DecodeError] when the decoder or the store fails at its end.
+    pub fn finish(mut self) -> Result<(), DecodeError> {
+        let ended = self.running.take().map_or(Ok(()), |running| {
+            let step = running.finish()?;
+            self.write(&step)
+        });
+        self.outputs.close(&self.captures)?;
+        ended
+    }
+
+    fn write(&mut self, step: &StepOwned) -> Result<(), DecodeError> {
+        self.refused = self.refused.saturating_add(step.refused);
+        self.outputs.write(&self.captures, &step.puts)
+    }
+}

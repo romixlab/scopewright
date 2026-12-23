@@ -1,0 +1,205 @@
+//! The items a decoder reads: those of its tracks, merged in the order of their starts, with the gaps between them.
+//!
+//! While the run grows, an item is read once its place is final, or once it is [LATE_MAX] old: the store lets the
+//! newest items of a track move for as long as no more follow. An input that is behind holds the others back no longer
+//! than that either, as it may stay silent for good.
+
+use crate::pass::DecodeError;
+use std::collections::VecDeque;
+use sw_capture::eventfull_store::{EventItem, EventReads, HeldRun, RunSnapshot};
+use sw_capture::{Captures, RunId, TickSpan, TrackId};
+use sw_link::{BATCH_MAX, WorkOwned};
+use ww_api::prelude::MaxLen;
+use ww_si::units::Item;
+use ww_si::{Count, Nanos};
+
+/// How long an item waits for an earlier one, of its own input or of one that is behind.
+const LATE_MAX: Nanos<i64> = Nanos::new(1_000_000_000);
+
+/// Something of an input that waits for its turn.
+struct Queued {
+    start: Nanos<i64>,
+    work: WorkOwned,
+}
+
+/// One input.
+struct Lane {
+    /// Its place in the decoder's list.
+    port: u8,
+    track: TrackId,
+    /// The ordinal of the next item to read.
+    next: u64,
+    /// Where the items ended at the last look.
+    end: u64,
+    /// Items a full memory dropped before they were read, not told yet.
+    lost: u64,
+    /// The start of the last gap told, as the run counts.
+    told: Option<i64>,
+    queue: VecDeque<Queued>,
+}
+
+/// Which items of a track may be read now.
+#[derive(Clone, Copy)]
+struct Ready {
+    /// Those before this ordinal, whose place is final.
+    stable: u64,
+    /// And those that start by this session time, too old for an earlier one to come.
+    ripe: Nanos<i64>,
+}
+
+impl Ready {
+    /// Every item, of a run that ended.
+    const ALL: Self = Self { stable: u64::MAX, ripe: Nanos::new(i64::MAX) };
+}
+
+impl Lane {
+    /// Queues what `reads` hold and is `ready`, a batch at most, with the `gaps` before each item.
+    fn fill(&mut self, reads: &EventReads<'_>, ready: Ready, (gaps, shift): (&[TickSpan], i64)) -> Result<(), DecodeError> {
+        let end = reads.end_ordinal();
+        self.end = end;
+        if self.queue.len() >= BATCH_MAX || self.next >= end {
+            return Ok(());
+        }
+        let first = reads.first_ordinal().unwrap_or(end).min(end);
+        self.lost = self.lost.saturating_add(first.saturating_sub(self.next));
+        self.next = self.next.max(first);
+        let until = end.min(self.next.saturating_add(BATCH_MAX as u64));
+        for item in reads.iter_items(self.next..until) {
+            let item = item?;
+            let start = Nanos::new(item.start.saturating_add(shift));
+            if item.ordinal >= ready.stable && start > ready.ripe {
+                break;
+            }
+            if self.lost > 0 {
+                let work = WorkOwned::Gap { port: self.port, lost: Some(Count::new(core::mem::take(&mut self.lost))) };
+                self.queue.push_back(Queued { start, work });
+            }
+            let silent = gaps.iter().map(|gap| gap.start().0).filter(|at| *at <= item.start && Some(*at) > self.told).max();
+            if silent.is_some() {
+                self.told = silent;
+                self.queue.push_back(Queued { start, work: WorkOwned::Gap { port: self.port, lost: None } });
+            }
+            self.next = item.ordinal.saturating_add(1);
+            let work = work_of(self.port, item, shift);
+            self.queue.push_back(Queued { start, work });
+        }
+        Ok(())
+    }
+
+    /// Whether all its track holds is queued.
+    fn is_read(&self) -> bool {
+        self.next >= self.end
+    }
+}
+
+/// `item` for input `port`; a gap for one longer than an item may be.
+fn work_of(port: u8, item: EventItem, shift: i64) -> WorkOwned {
+    let start = Nanos::new(item.start.saturating_add(shift));
+    let end = Nanos::new(item.end.saturating_add(shift));
+    MaxLen::new(item.payload).map_or(WorkOwned::Gap { port, lost: Some(Count::new(1)) }, |item| WorkOwned::Item { port, start, end, item })
+}
+
+/// The inputs of a decoder over one run.
+pub(crate) struct Inputs {
+    run: RunId,
+    /// What to add to a tick of the run for session time.
+    shift: i64,
+    lanes: Vec<Lane>,
+    /// The start of the last item taken.
+    taken: Nanos<i64>,
+    /// The run once it closed: it changes no more.
+    closed: Option<HeldRun>,
+}
+
+/// How far the inputs are read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Progress {
+    /// Items read.
+    pub(crate) read: Count<Item, u64>,
+    /// Items the tracks hold that can be read.
+    pub(crate) held: Count<Item, u64>,
+}
+
+impl Inputs {
+    /// The inputs `tracks` of `run`, in the order of the decoder's ports.
+    pub(crate) fn of(captures: &Captures, run: RunId, tracks: &[TrackId]) -> Result<Self, DecodeError> {
+        let place = captures.place_of(run)?.ok_or(DecodeError::Unplaced)?;
+        let lane = |(port, track): (u8, &TrackId)| Lane {
+            port,
+            track: *track,
+            next: 0,
+            end: 0,
+            lost: 0,
+            told: None,
+            queue: VecDeque::new(),
+        };
+        let lanes = (0..u8::MAX).zip(tracks).map(lane).collect();
+        Ok(Self { run, shift: place.shift.0, lanes, taken: Nanos::new(i64::MIN), closed: None })
+    }
+
+    /// The next batch, in the order of the starts: up to all the run holds at `now` while it `grows`, else to its end.
+    /// Empty when nothing can be fed yet.
+    pub(crate) fn next(&mut self, captures: &Captures, grows: Option<Nanos<i64>>) -> Result<Vec<WorkOwned>, DecodeError> {
+        let store = captures.store();
+        let live = store.snapshot()?.runs.remove(&self.run);
+        if live.is_none() && self.closed.is_none() {
+            self.closed = Some(store.read_run(self.run)?);
+        }
+        let ripe = grows.map(|now| Nanos::new(now.get().saturating_sub(LATE_MAX.get())));
+        for lane in &mut self.lanes {
+            let gaps = store.gaps(self.run, lane.track);
+            if let Some((reads, stable)) = live.as_ref().map(|run| live_reads(captures, run, lane.track)).transpose()?.flatten() {
+                let ready = ripe.map_or(Ready::ALL, |ripe| Ready { stable, ripe });
+                lane.fill(&reads, ready, (&gaps, self.shift))?;
+            } else if let Some(held) = &self.closed {
+                let chain = held.chain_of(lane.track);
+                let reads = chain.event_reads(lane.track)?;
+                lane.fill(&reads, Ready::ALL, (&gaps, self.shift))?;
+            }
+        }
+        let mut batch = Vec::new();
+        while batch.len() < BATCH_MAX
+            && let Some(work) = self.take(ripe)
+        {
+            batch.push(work);
+        }
+        Ok(batch)
+    }
+
+    /// The first of what is queued; `None` while an input may still have an earlier one: an item is `ripe`, too old
+    /// to wait, up to that time.
+    fn take(&mut self, ripe: Option<Nanos<i64>>) -> Option<WorkOwned> {
+        let starts = self.lanes.iter().enumerate().filter_map(|(at, lane)| Some((lane.queue.front()?.start, at)));
+        let (start, at) = starts.min()?;
+        let holds = |lane: &Lane| lane.queue.is_empty() && (!lane.is_read() || ripe.is_some_and(|ripe| start > ripe));
+        if self.lanes.iter().any(holds) {
+            return None;
+        }
+        let lane = self.lanes.get_mut(at)?;
+        let queued = lane.queue.pop_front()?;
+        if start < self.taken {
+            // it came after a later item of another input was fed: out of its turn it would mislead the decoder
+            return Some(WorkOwned::Gap { port: lane.port, lost: Some(Count::new(1)) });
+        }
+        self.taken = start;
+        Some(queued.work)
+    }
+
+    /// Whether everything its tracks held at the last look was taken.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.lanes.iter().all(|lane| lane.queue.is_empty() && lane.is_read())
+    }
+
+    /// How far it is read.
+    pub(crate) fn progress(&self) -> Progress {
+        let sum = |of: fn(&Lane) -> u64| self.lanes.iter().map(of).fold(0_u64, u64::saturating_add);
+        Progress { read: Count::new(sum(|lane| lane.next)), held: Count::new(sum(|lane| lane.end)) }
+    }
+}
+
+/// The reads of `track` of the run `run` still in memory, and how many of its items have their final place; `None`
+/// when it has no such track.
+fn live_reads(captures: &Captures, run: &RunSnapshot, track: TrackId) -> Result<Option<(EventReads<'static>, u64)>, DecodeError> {
+    let Some(track) = run.tracks.get(&track) else { return Ok(None) };
+    Ok(Some((track.reads(captures.store().cache().clone())?, track.stable_items())))
+}
