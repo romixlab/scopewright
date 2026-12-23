@@ -95,13 +95,13 @@ fn card(target: &TargetOwned, place: Option<(TimeRange, Vec<String>)>, is_gone: 
 impl Links for ProjectLinks<'_> {
     fn chip(&self, target: &str) -> Option<Chip> {
         let number = number(target)?;
-        let link = self.commands.link_of(self.session, number)?;
-        let place = if link.is_gone {
-            None
-        } else {
-            self.commands.target_place(self.session, &link.target)
-        };
-        let mut tooltip = card(&link.target, place, link.is_gone);
+        let shown = self.commands.link_card(self.session, number)?;
+        let link = shown.link;
+        if shown.is_looking {
+            // the answer comes from another thread
+            self.ctx.request_repaint();
+        }
+        let mut tooltip = card(&link.target, shown.place, link.is_gone);
         let failed = clicks(self.ctx, |clicks| {
             let of_this = clicks.last == Some((self.session, number));
             clicks.failed.clone().filter(|_| of_this)
@@ -138,9 +138,10 @@ pub(crate) fn follow(links: &ProjectLinks<'_>, api: &Api, used: &LinkUse) {
         Target::App(target) => target,
     };
     let Some(number) = number(target) else { return };
-    let Some(link) = links.commands.link_of(links.session, number).filter(|link| !link.is_gone) else {
+    let Some(shown) = links.commands.link_card(links.session, number).filter(|card| !card.link.is_gone) else {
         return;
     };
+    let link = shown.link;
     sw_timeline_ui::point_at(links.ctx, links.commands, (links.session, &link.target));
     if used.is_clicked {
         clicks(links.ctx, |clicks| {

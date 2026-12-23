@@ -23,6 +23,8 @@ struct Pointed {
     link: ViewLink,
     /// The items it marked, and those marked before.
     marked: Option<(Highlight, Option<Highlight>)>,
+    /// The time it marks; `None` while it is not known.
+    time: Option<Tick>,
     /// Where and when the chip was last under the pointer: the window, its pass, and the pointer.
     window: egui::ViewportId,
     pass: u64,
@@ -60,6 +62,7 @@ impl Pointed {
             target: target.clone(),
             link,
             marked,
+            time: at,
             window: ctx.viewport_id(),
             pass: ctx.cumulative_pass_nr(),
             at: ctx.pointer_latest_pos(),
@@ -67,8 +70,13 @@ impl Pointed {
         }
     }
 
-    /// The chip is under the pointer in this pass of `ctx`.
-    fn renew(&mut self, ctx: &egui::Context) {
+    /// The chip is under the pointer in this pass of `ctx`; the time of its target is `at`, once it is known.
+    fn renew(&mut self, at: Option<Tick>, ctx: &egui::Context) {
+        if self.time.is_none() && at.is_some() {
+            self.time = at;
+            self.link.set_skim(at);
+            ctx.request_repaint();
+        }
         self.window = ctx.viewport_id();
         self.pass = ctx.cumulative_pass_nr();
         self.at = ctx.pointer_latest_pos();
@@ -154,9 +162,10 @@ fn context_of(ctx: &egui::Context, commands: &Commands, session: SessionId) -> O
 /// An item is outlined as under the pointer, items in a row are marked, and a line shows where in time it starts. A whole
 /// track and a source have no mark there.
 pub fn point_at(ctx: &egui::Context, commands: &Commands, (session, target): (SessionId, &TargetOwned)) {
+    let at = start_of(commands, (session, target));
     pointing(ctx, |pointed| {
         if let Some(same) = pointed.as_mut().filter(|now| now.session == session && now.target == *target) {
-            same.renew(ctx);
+            same.renew(at, ctx);
             return;
         }
         // the last one first: it puts back what was marked before it
@@ -164,9 +173,6 @@ pub fn point_at(ctx: &egui::Context, commands: &Commands, (session, target): (Se
         let Some(context) = context_of(ctx, commands, session) else {
             return;
         };
-        let is_timed = !matches!(target, TargetOwned::Track(_) | TargetOwned::Source(_));
-        let place = is_timed.then(|| commands.target_place(session, target)).flatten();
-        let at = place.map(|(range, _)| Tick(range.start.raw()));
         *pointed = Some(Pointed::new((session, target), &context, at, ctx));
         ctx.request_repaint();
     });
@@ -190,6 +196,18 @@ pub fn is_pointed(ctx: &egui::Context, commands: &Commands, (session, target): (
     let item = hover.filter(|hover| own.is_none() || hover.by != own).map(|hover| hover.item);
     let time = skim.filter(|skim| own.is_none() || skim.by != own).map(|skim| skim.at);
     is_under(target, item, time)
+}
+
+/// When `target` of session `session` starts, as far as it is known without a wait for a file; `None` for a whole track and
+/// a source.
+fn start_of(commands: &Commands, (session, target): (SessionId, &TargetOwned)) -> Option<Tick> {
+    let start = match target {
+        TargetOwned::Time(at) => *at,
+        TargetOwned::Range(range) | TargetOwned::Stretch { range, .. } => range.start,
+        TargetOwned::Track(_) | TargetOwned::Source(_) | TargetOwned::Unknown(_) => return None,
+        TargetOwned::Item(_) | TargetOwned::Items { .. } | TargetOwned::Entry(_) => commands.place_known(session, target)?.0.start,
+    };
+    Some(Tick(start.raw()))
 }
 
 /// The item of `target` to outline, and its items to mark: more than a selection holds are not marked.
@@ -295,7 +313,7 @@ mod tests {
         let other = egui::ViewportId::from_hash_of("another window");
         assert!(!is_left_at(&egui, &mut pointed, (other, 5.0)), "seen for the first time");
         assert!(!is_left_at(&egui, &mut pointed, (other, 5.9)));
-        pointed.renew(&egui);
+        pointed.renew(None, &egui);
         assert!(!is_left_at(&egui, &mut pointed, (other, 6.1)), "its window drew the chip again");
         assert!(!is_left_at(&egui, &mut pointed, (other, 6.9)));
         assert!(is_left_at(&egui, &mut pointed, (other, 7.2)), "its window draws no more");

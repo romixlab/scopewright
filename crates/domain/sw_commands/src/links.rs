@@ -3,8 +3,14 @@
 //! A link lives as long as its session is open: an agent that goes on in a later run makes new ones. Whether its target
 //! is still there is looked up each time it is asked, so an undo brings a link back.
 //!
+//! A chip shows what was found last ([Commands::link_card]), as it is painted each frame.
+//!
 //! A link made in a comparison (PLAT-32) keeps its number there. Its target is looked up in the compared project that
 //! holds it, and shown in the comparison's time.
+
+mod card;
+
+pub use card::LinkCard;
 
 use crate::Commands;
 use crate::calls::{invalid, wrong_state};
@@ -39,6 +45,8 @@ const POINT_SHOWN_MIN: i64 = 1_000_000;
 struct Link {
     name: MaxLen<String, MARKER_NAME_MAX>,
     target: TargetOwned,
+    /// What its chip shows.
+    looked: card::Looked,
 }
 
 /// The links given out, by session: link N is the N-th, at most [LINKS_MAX] each.
@@ -60,7 +68,7 @@ impl Links {
     fn number(&mut self, session: SessionId, link: Link) -> Option<LinkId> {
         let links = self.made.entry(session).or_default();
         let at = if let Some((at, known)) = links.iter_mut().enumerate().find(|(_, known)| known.target == link.target) {
-            *known = link;
+            known.name = link.name;
             at
         } else {
             links.push(link);
@@ -116,7 +124,7 @@ pub(crate) fn made(
 ) -> Result<MaxLen<String, LINK_TEXT_MAX>, ViewError> {
     let look = Look::of(process, session).ok_or(ViewError::Lookup { lookup: LookupError::NoSession })?;
     look.find(&target).map_err(|lookup| ViewError::Lookup { lookup })?;
-    let number = locked(&process.links).number(session, Link { name, target });
+    let number = locked(&process.links).number(session, Link { name, target, looked: card::Looked::default() });
     let number = number.ok_or(ViewError::Limit { limit: LimitError::TooMany { max: LINKS_MAX } })?;
     Ok(MaxLen::new(format!("{LINK_PREFIX}{}", number.0)).expect("a prefix and at most ten digits"))
 }
@@ -498,7 +506,7 @@ impl Commands {
     /// The kind of the widget a link to a source opens: the view of a device's whole API.
     pub const DEVICE_VIEW: &str = "device-api";
 
-    /// Where link `link` of `session` leads, for its chip; `None` for a number not given.
+    /// Where link `link` of `session` leads, looked up now, which may read the project's files; `None` for a number not given.
     pub fn link_of(&self, session: SessionId, link: LinkId) -> Option<LinkInfoOwned> {
         linked(&self.process, session, link)
     }
@@ -509,18 +517,12 @@ impl Commands {
         locked(&self.process.links).again.get(&session).copied().unwrap_or_default()
     }
 
-    /// When `target` is in the time of `session` and the lanes it is on, for a link's chip; `None` for one that is gone
-    /// or, as a source, in no time.
+    /// When `target` is in the time of `session` and the lanes it is on, looked up now, which may read the project's
+    /// files; `None` for one that is gone or, as a source, in no time.
     pub fn target_place(&self, session: SessionId, target: &TargetOwned) -> Option<(TimeRange, Vec<String>)> {
         let look = Look::of(&self.process, session)?;
         let spot = look.spot(target).ok()?;
-        let lanes = spot
-            .tracks
-            .iter()
-            .filter_map(|track| look.label(*track))
-            .filter(|label| !label.is_empty())
-            .collect();
-        Some((spot.range, lanes))
+        Some((spot.range, look.labels(&spot)))
     }
 }
 
