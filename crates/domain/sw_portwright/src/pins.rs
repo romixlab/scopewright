@@ -10,7 +10,7 @@ use wire_weaver::call::Error;
 use ww_si::{Millis, Volt};
 
 /// The shortest time between two values of one property.
-pub(crate) const CHANGES_MIN: Millis<u32> = Millis::new(50);
+const CHANGES_MIN: Millis<u32> = Millis::new(50);
 
 /// What the pins last said.
 #[derive(Debug, Clone, Default)]
@@ -47,18 +47,24 @@ pub struct Pins {
     pub target: Option<TargetLevel>,
 }
 
+/// What the picture of the board needs: the properties `plug` of the plug and `sbu` of the SBU pins, the PD state, the
+/// header and the variant.
+pub(crate) fn picture_plan(plug: &[&str], sbu: &[&str]) -> Plan {
+    Plan::new()
+        .follow("plug", plug, CHANGES_MIN)
+        .follow("plug.pd", &["state"], CHANGES_MIN)
+        .follow("header", &["vbus_sw", "relay", "io_function"], CHANGES_MIN)
+        .follow("sbu", sbu, CHANGES_MIN)
+        .read("device.variant")
+}
+
 impl Model for Pins {
     // the pull-ups cannot be followed, and a function that takes the lines may switch them off
     const READ_EVERY: Option<Millis<u32>> = Some(Millis::new(2_000));
 
     async fn plan(_device: &Device) -> Result<Plan, Error> {
-        Ok(Plan::new()
-            .follow("plug", &["vbus", "data", "orientation", "cc"], CHANGES_MIN)
-            .follow("plug.pd", &["state"], CHANGES_MIN)
-            .follow("header", &["vbus_sw", "relay", "io_function"], CHANGES_MIN)
-            .follow("sbu", &["function", "level"], CHANGES_MIN)
+        Ok(picture_plan(&["vbus", "data", "orientation", "cc"], &["function", "level"])
             .follow("vio", &["level", "target"], CHANGES_MIN)
-            .read("device.variant")
             .read("sbu.pullups")
             .read("vio.range"))
     }

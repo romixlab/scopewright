@@ -8,7 +8,7 @@ code:
   - crates/domain/sw_adc/src/converter.rs
   - crates/domain/sw_adc/src/polling.rs
   - crates/domain/sw_adc/src/tracks.rs
-  - crates/domain/sw_commands/src/record.rs
+  - crates/domain/sw_commands/src/record/mod.rs
   - crates/domain/sw_commands/src/sources.rs
   - crates/domain/sw_devices/src/streams.rs
 tests:

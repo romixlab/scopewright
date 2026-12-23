@@ -1,6 +1,6 @@
 //! What a Portwright says of itself: its board, firmware, last reset and counters, and the label the person gave it.
 
-use crate::pins::{CHANGES_MIN, Pins};
+use crate::pins::{Pins, picture_plan};
 use portwright_api::BoardVariant;
 use sw_tree::live::{Model, Plan};
 use sw_tree::typed::{Device, Value};
@@ -61,12 +61,7 @@ pub struct Label {
 
 impl Model for Info {
     async fn plan(_device: &Device) -> Result<Plan, Error> {
-        Ok(Plan::new()
-            .follow("plug", &["vbus", "data"], CHANGES_MIN)
-            .follow("plug.pd", &["state"], CHANGES_MIN)
-            .follow("header", &["vbus_sw", "relay", "io_function"], CHANGES_MIN)
-            .follow("sbu", &["function"], CHANGES_MIN)
-            .read("device.variant")
+        Ok(picture_plan(&["vbus", "data"], &["function"])
             .read("device.board.BOARD")
             .read("device.firmware.FIRMWARE")
             .call("device.last_reset.last_reset")

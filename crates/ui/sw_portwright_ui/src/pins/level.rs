@@ -1,7 +1,7 @@
 //! VIO, the signal level of the SBU pins and of H1 to H3.
 
 use super::{Ask, DETECT, VIO, written};
-use egui::{Align2, FontId, Rect, Sense, Stroke, Ui, pos2, vec2};
+use egui::{Align2, FontId, Rect, Sense, Ui, pos2, vec2};
 use portwright_api::VioRange;
 use std::ops::RangeInclusive;
 use sw_panels::DevicePanel;
@@ -19,8 +19,9 @@ const BAR: f32 = 170.0;
 const NEAR: f64 = 0.01;
 /// How near to a usual level the mark stops at it, in volts: less than one step of an arrow key, which must get away.
 const STOP: f64 = 0.05;
-/// The room of the ticks' words under the bar, and how long a tick is, points.
-const TICKS: f32 = 12.0;
+/// The room of the ticks' words under the bar, points.
+const WORDS_ROOM: f32 = 14.0;
+/// How long a tick is, points.
 const TICK: f32 = 5.0;
 
 /// The usual levels, by the names of their choices.
@@ -105,14 +106,15 @@ fn nearest(range: &VioRange, now: Option<f64>, place: f64) -> f64 {
 
 /// The usual levels this board makes, as ticks under the bar at `bar`.
 fn ticks(ui: &mut Ui, pins: &Pins, bar: Rect) {
-    let (strip, _) = ui.allocate_exact_size(vec2(ui.available_width(), TICKS), Sense::hover());
+    let (strip, _) = ui.allocate_exact_size(vec2(ui.available_width(), WORDS_ROOM), Sense::hover());
     let Some(range) = &pins.vio_range else { return };
-    let ink = Tokens::of_ui(ui).colors.text_muted;
+    let tokens = Tokens::of_ui(ui);
+    let (ink, words) = (tokens.colors.text_muted, FontId::monospace(tokens.type_scale.small.size));
     let end = range.max.to_f64();
     for (name, level) in usual().iter().filter(|(_, level)| takes(range, level)) {
         let x = bar.left() + bar.width() * (level.to_f64() / end) as f32;
-        ui.painter().vline(x, bar.bottom() - TICK..=bar.bottom(), Stroke::new(1.0, ink));
-        ui.painter().text(pos2(x, strip.top()), Align2::CENTER_TOP, name, FontId::monospace(10.0), ink);
+        ui.painter().vline(x, bar.bottom() - TICK..=bar.bottom(), (1.0, ink));
+        ui.painter().text(pos2(x, strip.top()), Align2::CENTER_TOP, name, words.clone(), ink);
     }
 }
 
