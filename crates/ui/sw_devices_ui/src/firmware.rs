@@ -127,8 +127,10 @@ impl FirmwareView {
     /// What there is to show now.
     fn seen(&self, device: &DevicePanel<Firmware>) -> Seen {
         let look = match self.latest.get() {
+            // its request has not ended yet, and until then the panel sends no other
+            _ if device.is_waiting(LOOK) => Look::Asked,
             // the request ended without an answer: the device left as it was sent
-            Look::Asked if !device.is_waiting(LOOK) => Look::Unknown("The question was not sent.".to_owned()),
+            Look::Asked => Look::Unknown("The question was not sent.".to_owned()),
             look => look,
         };
         let firmware = device.model();
