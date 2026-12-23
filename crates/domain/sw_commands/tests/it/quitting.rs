@@ -5,11 +5,14 @@ use crate::project::{at, scratch};
 use crate::record::{of_pw0, record};
 use crate::session::{cycle, name};
 use crate::{Bench, WALL_ZERO};
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::time::{Duration, SystemTime};
 use sw_api::Scopewright as _;
+use sw_api_types::RunId;
+use sw_capture_api::Capture as _;
 use sw_commands::{Limits, SESSION};
-use sw_session_api::{Project as _, Session as _, Tapes as _};
+use sw_session_api::{Project as _, Session as _, TapeInfoOwned, Tapes as _};
 
 /// Whether the project file at `file` was closed: it ends with the tail a close writes after the final index.
 fn closed(file: &Path) -> bool {
@@ -151,4 +154,77 @@ async fn a_quit_puts_a_recording_not_saved_on_its_tape() {
     let tapes = again.served.session().tapes().list(&cx).await.expect("listed");
     let runs: usize = tapes.iter().map(|tape| tape.runs.len()).sum();
     assert_eq!(runs, 2, "the bench run and the recording: {tapes:?}");
+}
+
+/// What a person sees of the project at `file`, opened by another process: its tapes, how many acts, and the runs its
+/// timeline shows. A run discarded stays in the file's log, which only grows, on no tape and not shown.
+async fn seen_in(file: &Path) -> (Vec<TapeInfoOwned>, usize, BTreeSet<RunId>) {
+    let again = Bench::on_files();
+    let cx = Bench::person();
+    let id = again.served.session().open(&cx, at(file)).await.expect("opened");
+    let tapes = again.served.session().tapes().list(&cx).await.expect("listed").into_inner();
+    let snapshot = again.commands.captures_of(id).expect("open").store().snapshot().expect("a snapshot");
+    let shown = snapshot.layers.values().flatten().map(|layer| layer.run).collect();
+    (tapes, again.acts().await.len(), shown)
+}
+
+/// A recording stopped and then discarded with its project stays gone: the quit, which stores what nobody was asked
+/// about, does not bring it back. So it is for the only session, which goes on untitled, and for one beside another,
+/// which ends.
+#[tokio::test(start_paused = true)]
+async fn a_quit_does_not_bring_back_a_discarded_recording() {
+    for beside in [false, true] {
+        let kept = tempfile::tempdir().expect("a folder that outlives the bench");
+        let file = kept.path().join("saved.wwt");
+        let cx = Bench::person();
+        let bench = Bench::on_files();
+        cycle(&bench).await;
+        let session = bench.served.session();
+        session.project().save_as(&cx, at(&file)).await.expect("saved");
+        session.project().close(&cx).await.expect("nothing to save");
+        let before = seen_in(&file).await;
+        assert_eq!(before.0.iter().map(|tape| tape.runs.len()).sum::<usize>(), 1, "the bench run: {before:?}");
+
+        if beside {
+            session.tab(&cx, SESSION).await.expect("its tab keeps session 1 open");
+            session.new(&cx, name("other")).await.expect("room for one more");
+        }
+        session.open(&cx, at(&file)).await.expect("opened");
+        record(&bench, of_pw0(&["plug.current"])).await.expect("recording");
+        tokio::time::advance(Duration::from_millis(5)).await;
+        bench.served.capture().stop(&cx, None).await.expect("it records");
+        assert!(session.current(&cx).await.expect("the session").unsaved, "the recording is not saved");
+        session.project().discard_and_close(&cx).await.expect("discarded");
+        let discarded = std::fs::read(&file).expect("the file");
+
+        bench.commands.quit();
+        drop(bench);
+        assert_eq!(std::fs::read(&file).expect("the file"), discarded, "the quit wrote nothing, beside: {beside}");
+        assert_eq!(seen_in(&file).await, before, "as before the recording, beside: {beside}");
+    }
+}
+
+/// A sound file opened and discarded goes with its bursts and with their rate, both saved by default as they are found.
+#[tokio::test(start_paused = true)]
+async fn a_discard_takes_the_results_over_what_it_discards_along() {
+    let kept = tempfile::tempdir().expect("a folder that outlives the bench");
+    let file = kept.path().join("saved.wwt");
+    let cx = Bench::person();
+    let bench = Bench::on_files();
+    cycle(&bench).await;
+    let session = bench.served.session();
+    session.project().save_as(&cx, at(&file)).await.expect("saved");
+    session.project().close(&cx).await.expect("nothing to save");
+    let before = seen_in(&file).await;
+
+    session.open(&cx, at(&file)).await.expect("opened");
+    let bursts = crate::rate::bursts(&bench).await;
+    let rates = crate::rate::counted(&bench, bursts, crate::rate::windows()).await;
+    let rate = rates.first().expect("one result").output.run;
+    let store = bench.commands.captures().store().clone();
+    assert!(!store.is_unsaved(bursts.run) && !store.is_unsaved(rate), "both are in the file");
+    session.project().discard_and_close(&cx).await.expect("discarded");
+    bench.commands.quit();
+    drop((bench, store));
+    assert_eq!(seen_in(&file).await, before, "as before the file was opened");
 }

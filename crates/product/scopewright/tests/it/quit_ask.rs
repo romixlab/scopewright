@@ -120,6 +120,23 @@ fn a_hidden_tabs_unsaved_recording_is_discarded_on_the_answer() {
 }
 
 #[test]
+fn of_one_discarded_and_one_saved_only_the_saved_gains_its_recording() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    let (session, mut h, [bench, _]) = two_unsaved(root.path());
+    close_window(&mut h);
+    asks_about(&mut h, "empty");
+    answer(&mut h, ASK_DISCARD);
+    asks_about(&mut h, "bench");
+    answer(&mut h, ASK_SAVE);
+    closes(&mut h);
+    assert!(!unsaved(&session, bench), "saved");
+    eframe::App::on_exit(h.state_mut());
+    drop((h, session));
+    assert_eq!(runs_on_tapes(&root.path().join("empty.wwt")), 0, "the discarded recording is gone");
+    assert_eq!(runs_on_tapes(&root.path().join("bench.wwt")), 2, "the sound file and the recording");
+}
+
+#[test]
 fn cancel_at_the_second_project_keeps_the_app_open() {
     let root = tempfile::tempdir().expect("a scratch folder");
     let (session, mut h, [bench, empty]) = two_unsaved(root.path());

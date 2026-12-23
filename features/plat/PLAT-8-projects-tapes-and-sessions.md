@@ -96,6 +96,8 @@ time or by a marker (`sw_session`).
   as it drops (`sw_commands/src/quitting.rs`, `scopewright/src/app/quit.rs`).
 - Done: a quit puts every run on its tape, also a recording nobody saved, as nobody may be there to ask. What a person
   discards is taken back before the quit.
+- Done: a discard of a saved project hides the runs no save put on a tape, so neither they nor what was computed over
+  them show again (`sw_session/src/unsaved.rs`). Their bytes stay in the file until it is compacted.
 - Done: SIGTERM, SIGINT and SIGHUP on Linux and macOS close the open projects at once and without an ask, on a thread of
   their own, then the window. A SIGHUP ignored at the start, as under nohup, stays ignored. A window that does not close
   within 5 s ends by the signal (`scopewright/src/stop.rs`). Tests: `scopewright/tests/it/stop.rs`, on a real process

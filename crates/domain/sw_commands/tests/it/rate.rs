@@ -27,7 +27,7 @@ pub(crate) static SNAPSHOTS: LazyLock<Resolver> =
 
 /// Windows of 350 ms a step apart: the clicks at 600 ms, 800 ms and 1 s fall one into the window from 350 ms, two
 /// into the one from 700 ms.
-fn windows() -> RateSettingsOwned {
+pub(crate) fn windows() -> RateSettingsOwned {
     RateSettingsOwned::every(Nanos::new(350_000_000), Nanos::new(350_000_000))
 }
 
@@ -55,7 +55,7 @@ pub(crate) async fn bursts(bench: &Bench) -> TrackRef {
 }
 
 /// Counts `input` with `settings` to the end; the rates `session.analyses.list` then lists.
-async fn counted(bench: &Bench, input: TrackRef, settings: RateSettingsOwned) -> Vec<RateInfoOwned> {
+pub(crate) async fn counted(bench: &Bench, input: TrackRef, settings: RateSettingsOwned) -> Vec<RateInfoOwned> {
     let session = bench.served.session();
     let job = session
         .analyses()
