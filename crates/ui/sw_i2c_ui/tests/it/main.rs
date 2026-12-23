@@ -28,6 +28,9 @@ const BUS: &str = "i2c[0]";
 /// The chip on [BUS]: register `0x75` holds `0x71`, as an MPU-6050's WHO_AM_I does.
 const CHIP: u8 = 0x68;
 
+/// The battery monitor on [BUS]: a BQ769x2, at its factory address.
+const MONITOR: u8 = 0x08;
+
 /// A session of the person with one fake Portwright connected under [ROLE], its library in a scratch folder.
 struct Bench {
     api: sw_api::Caller,
@@ -47,6 +50,11 @@ impl Bench {
         let mut registers = [0u8; 0x80];
         registers[0x75] = 0x71;
         device.i2cs()[0].add_chip(CHIP, &registers);
+        let mut registers = [0u8; 0x80];
+        // Cell 1 Voltage: 3700 mV; Alarm Enable: SSBC, SSA, PF, MSK_SFALERT and MSK_PFALERT
+        registers[0x14..0x16].copy_from_slice(&3700u16.to_le_bytes());
+        registers[0x66..0x68].copy_from_slice(&0xf800u16.to_le_bytes());
+        device.i2cs()[0].add_chip(MONITOR, &registers);
         hub.plug("portwright", "0A1B", device.clone());
         commands.use_hub(Arc::new(hub));
         let api = commands.caller();
@@ -57,9 +65,20 @@ impl Bench {
 
     /// The commander of [BUS], settled; its calls run on a manual runtime, settled at the start of each frame.
     fn commander(&self) -> Harness<'static, CommanderPanel> {
+        self.commander_of(vec2(760.0, 96.0))
+    }
+
+    /// The commander's register view, high enough for the whole list.
+    fn registers(&self) -> Harness<'static, CommanderPanel> {
+        let mut h = self.commander_of(vec2(760.0, 1400.0));
+        click(&mut h, "Registers");
+        h
+    }
+
+    fn commander_of(&self, size: egui::Vec2) -> Harness<'static, CommanderPanel> {
         let (runtime, manual) = Runtime::manual(Wake::None, PromiseSettings::default());
         let panel = CommanderPanel::new(self.api.clone().promises(runtime), ROLE.to_owned(), BUS.to_owned());
-        let mut h = sw_ui_testkit::settled(vec2(760.0, 96.0), manual, CommanderPanel::ui, panel);
+        let mut h = sw_ui_testkit::settled(size, manual, CommanderPanel::ui, panel);
         ve_theme::setup(&h.ctx);
         h.run_steps(6);
         h
@@ -157,4 +176,60 @@ fn a_write_changes_the_chip_and_a_row_that_names_nothing_cannot_be_sent() {
     click(&mut h, "Undo remove");
     assert_eq!(h.state().rows(), 1, "the row is back");
     assert_eq!(shown(&h, "Bytes of row 1"), "10 AB", "as it was");
+}
+
+#[test]
+fn a_register_shows_its_value_once_it_was_read() {
+    let bench = Bench::new();
+    let mut h = bench.registers();
+    click(&mut h, "Cell 1 Voltage");
+    assert_eq!(shown(&h, "Cell 1 Voltage value"), "–", "nothing was read yet");
+    click(&mut h, "Read");
+    h.run_steps(6);
+    assert_eq!(shown(&h, "Cell 1 Voltage value"), "3.700 V");
+    assert_eq!(shown(&h, "Raw value"), "0x0e74");
+    assert!(disabled(&h, "Write"), "the chip only lets a cell's voltage be read");
+}
+
+#[test]
+fn a_bit_is_written_to_the_chip_and_read_back() {
+    let bench = Bench::new();
+    let mut h = bench.registers();
+    click(&mut h, "Alarm Enable");
+    assert!(disabled(&h, "CB"), "a change starts from a value read");
+    click(&mut h, "Read");
+    h.run_steps(6);
+    click(&mut h, "CB");
+    assert_eq!(shown(&h, "New value"), "0xf804");
+    assert_eq!(shown(&h, "Raw value"), "0xf800", "not written yet");
+    h.snapshot_options("i2c_registers", &sw_ui_testkit::snapshot_options());
+    click(&mut h, "Write");
+    h.run_steps(12);
+    let registers = bench.device.i2cs()[0].registers(MONITOR).expect("the chip");
+    assert_eq!(registers[0x66..0x68], [0x04, 0xf8]);
+    assert_eq!(shown(&h, "Raw value"), "0xf804", "read back from the chip");
+    assert!(disabled(&h, "Write"), "nothing is left to write");
+}
+
+#[test]
+fn a_chip_that_is_not_there_refuses_with_the_reason_of_the_bus() {
+    let bench = Bench::new();
+    let mut h = bench.registers();
+    type_in(&mut h, "Address of the chip", "0x50");
+    click(&mut h, "Read");
+    h.run_steps(6);
+    assert!(h.query_by_label("Refused: not read: NACK on the address").is_some(), "no chip at 0x50");
+    type_in(&mut h, "Address of the chip", "0x");
+    assert!(disabled(&h, "Read all"), "no address, no chip");
+}
+
+#[test]
+fn read_all_reads_every_register() {
+    let bench = Bench::new();
+    let mut h = bench.registers();
+    click(&mut h, "Read all");
+    h.run_steps(400);
+    assert_eq!(shown(&h, "Cell 1 Voltage value"), "3.700 V");
+    assert_eq!(shown(&h, "Alarm Enable value"), "0xf800");
+    assert!(!disabled(&h, "Read all"), "all were read");
 }
