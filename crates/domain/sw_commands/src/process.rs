@@ -77,6 +77,8 @@ pub(crate) struct Process {
     pub(crate) decoders: crate::session::Decoders,
     /// The window's tabs, one per session (PLAT-8).
     pub(crate) tabs: Mutex<crate::tabs::Tabs>,
+    /// The open XY views, which commands change the look of (TL-262).
+    pub(crate) xy_views: Mutex<crate::xy::XyViews>,
 }
 
 impl Process {
@@ -113,6 +115,7 @@ impl Process {
             tape_settings: Mutex::default(),
             decoders: crate::session::Decoders::default(),
             tabs: Mutex::default(),
+            xy_views: Mutex::default(),
         });
         process.follow_actors();
         process
