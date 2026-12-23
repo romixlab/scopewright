@@ -3,6 +3,7 @@
 
 use crate::record::Bench;
 use crate::spectrogram::{choose, open_menu};
+use crate::views::click;
 use crate::{HELD_AT_NS, State, harness, settle};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
@@ -129,18 +130,14 @@ fn computed_again(h: &mut Harness<'_, State>, bench: &Bench, first: &RateInfoOwn
 }
 
 #[test]
-fn the_card_of_a_stale_lanes_light_computes_it_again() {
+fn a_click_on_a_stale_lanes_light_computes_it_again_as_its_card_says() {
     let (bench, mut h, first) = stale_rate();
     let light = h.state().panel.lane_light_rect(first.output.track).expect("its light").center();
     h.hover_at(light);
     // the card opens after egui's delay, at its place a frame after its first; a frame is 1/60 s
     h.run_steps(35);
-    // the card stays as the pointer goes to its button
-    let button = h.get_by_label(LABEL).rect().center();
-    h.hover_at(button);
-    h.run_steps(2);
-    h.get_by_label(LABEL).click();
-    h.step();
+    assert!(h.query_by_label_contains(LABEL).is_some(), "the card says what a click does");
+    click(&mut h, light);
     computed_again(&mut h, &bench, &first);
 }
 
