@@ -79,8 +79,14 @@ pub enum Go {
 
 /// All a running script can reach: the commands, the time, its output.
 pub trait Host: Send + Sync {
-    /// The commands there are.
-    fn table(&self) -> &Arc<Table>;
+    /// The commands there are, as last read.
+    fn table(&self) -> Arc<Table>;
+
+    /// The commands there are now, for a name [Self::table] does not have: a device may have connected since. A host
+    /// reads them at most once a second.
+    fn table_again(&self) -> Arc<Table> {
+        self.table()
+    }
 
     /// Does `call` and answers its result; a method's own error is a [HostError::Failed].
     ///

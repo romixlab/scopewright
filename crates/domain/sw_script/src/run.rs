@@ -8,13 +8,15 @@ use crate::host::Host;
 use crate::language::{Fault, FaultKind, Language};
 use crate::limits::{Limits, Steps};
 use crate::lock::locked;
-use crate::output::Output;
+use crate::output::{Output, OutputFile};
 use crate::run_host::RunHost;
 use crate::table::Table;
 use core::fmt;
 use core::future::poll_fn;
 use core::task::{Poll, Waker};
 use std::collections::BTreeMap;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use sw_api_types::{ActorId, SessionId, SessionTime};
 use sw_script_api::{
@@ -24,7 +26,13 @@ use sw_script_api::{
 use wire_weaver::call::BoxFuture;
 use ww_api::prelude::MaxLen;
 use ww_si::units::Line;
-use ww_si::{Count, Index};
+use ww_si::{Count, Index, Nanos};
+
+/// Shortest time between two events that tell how a run goes, in nanoseconds; its end is told at once.
+const TOLD_EVERY: i64 = 200_000_000;
+/// The stack of a script's thread, in bytes. A value within the limits nests 100,000 deep, and Rhai drops and copies
+/// it level by level. Only what is used takes memory.
+const STACK_SIZE: usize = 256 * 1024 * 1024;
 
 /// The session's time, as a run waits on it.
 pub trait Time: Send + Sync {
@@ -41,8 +49,7 @@ pub enum AtEnd {
     /// Lists what is still on, each with what switches it off.
     #[default]
     ListLeftOn,
-    /// Puts back the values from before the run.
-    // TODO(SCR-1): the values from before; until the run keeps them, it lists what is on
+    /// Puts back the values of properties from before the run; lists the rest as [Self::ListLeftOn].
     PutBack,
     /// Says nothing.
     Nothing,
@@ -83,6 +90,8 @@ pub struct NewRun {
     pub limits: Limits,
     /// What it leaves behind.
     pub at_end: AtEnd,
+    /// Where the output goes that is no longer kept: a folder of the app's data. `None` drops it.
+    pub output_folder: Option<PathBuf>,
     /// Dropped as the run ends: what holds the script's connection.
     pub keep: Box<dyn Send>,
 }
@@ -125,6 +134,8 @@ pub(crate) struct Shown {
     ended: Option<SessionTime>,
     /// Raised by each change a follower is told.
     version: u64,
+    /// When the followers were last woken for a step or a place.
+    ticked: SessionTime,
     wakers: Vec<Waker>,
 }
 
@@ -133,8 +144,11 @@ pub(crate) struct Run {
     id: ScriptRunId,
     of: RunOf,
     started: SessionTime,
+    pub(crate) time: Arc<dyn Time>,
     pub(crate) control: Control,
     pub(crate) shown: Mutex<Shown>,
+    /// Apart from what is shown: nobody who looks at the run waits for the disk.
+    file: Mutex<OutputFile>,
 }
 
 impl Run {
@@ -151,6 +165,53 @@ impl Run {
         }
     }
 
+    /// Changes what is shown, and wakes the followers only when they were not woken for this lately.
+    pub(crate) fn tick(&self, change: impl FnOnce(&mut Shown)) {
+        let now = self.time.now();
+        let is_due = {
+            let mut shown = locked(&self.shown);
+            change(&mut shown);
+            let is_due = now.raw().saturating_sub(shown.ticked.raw()) >= TOLD_EVERY;
+            if is_due {
+                shown.ticked = now;
+            }
+            is_due
+        };
+        if is_due {
+            self.change(|_| {});
+        }
+    }
+
+    /// Prints `text`; the lines that make room for it go to the file.
+    pub(crate) fn print(&self, text: &str) {
+        let now = self.time.now();
+        let mut gone = Vec::new();
+        self.change(|shown| gone = shown.output.print(now, text));
+        let written = locked(&self.file).add(&gone);
+        if let Err(error) = written {
+            self.no_file(&error);
+        }
+    }
+
+    /// Says once that the output goes to no file: the file takes nothing after an error.
+    fn no_file(&self, error: &std::io::Error) {
+        let now = self.time.now();
+        let text = format!("the older output is lost, its file cannot be written: {error}");
+        self.change(|shown| drop(shown.output.print(now, &text)));
+    }
+
+    /// Puts the lines still kept into the file too, when there is one.
+    fn finish_file(&self) {
+        if locked(&self.file).path().is_none() {
+            return;
+        }
+        let kept = locked(&self.shown).output.kept();
+        let written = locked(&self.file).finish(&kept);
+        if let Err(error) = written {
+            self.no_file(&error);
+        }
+    }
+
     fn info(&self, shown: &Shown) -> ScriptRunOwned {
         ScriptRunOwned {
             run: self.id,
@@ -162,7 +223,7 @@ impl Run {
             started: self.started,
             ended: shown.ended,
             state: match &shown.state {
-                ScriptRunStateOwned::Computing if self.control.is_paused() => ScriptRunStateOwned::Paused,
+                ScriptRunStateOwned::Computing | ScriptRunStateOwned::Waiting if self.control.is_paused() => ScriptRunStateOwned::Paused,
                 state => state.clone(),
             },
             at: shown.at,
@@ -214,10 +275,13 @@ impl Runs {
             }
             kept.last += 1;
             let id = ScriptRunId(kept.last);
+            let started = new.time.now();
             let run = Arc::new(Run {
                 id,
                 of: new.of,
-                started: new.time.now(),
+                started,
+                time: new.time.clone(),
+                file: Mutex::new(OutputFile::new(new.output_folder.clone(), id.0.to_string(), &new.limits)),
                 control: Control::default(),
                 shown: Mutex::new(Shown {
                     state: ScriptRunStateOwned::Computing,
@@ -228,6 +292,7 @@ impl Runs {
                     left_on: LeftOn::default(),
                     ended: None,
                     version: 1,
+                    ticked: started,
                     wakers: Vec::new(),
                 }),
             });
@@ -235,7 +300,7 @@ impl Runs {
             run
         };
         let id = run.id;
-        let thread = std::thread::Builder::new().name(format!("script {}", id.0));
+        let thread = std::thread::Builder::new().name(format!("script {}", id.0)).stack_size(STACK_SIZE);
         if let Err(error) = thread.spawn(move || work(new, &run)) {
             locked(&self.0).runs.remove(&id);
             return Err(StartError::Thread(error));
@@ -308,11 +373,17 @@ impl Runs {
         Some(locked(&self.run(run)?.shown).output.page(from, limit))
     }
 
-    /// Follows `run`: its state as it is, then each change and each line.
+    /// The file with all output of `run`, once more was printed than is kept; it goes with the run.
+    #[must_use]
+    pub fn output_file(&self, run: ScriptRunId) -> Option<PathBuf> {
+        locked(&self.run(run)?.file).path().map(PathBuf::from)
+    }
+
+    /// Follows `run`: its state as it is, then how it goes at most five times a second, and each line.
     #[must_use]
     pub fn follow(&self, run: ScriptRunId) -> Option<Follow> {
         let run = self.run(run)?;
-        Some(Follow { run, told: 0, next: Index::new(0), lines: Vec::new() })
+        Some(Follow { run, told: 0, quiet: None, next: Index::new(0), lines: Vec::new() })
     }
 }
 
@@ -321,6 +392,8 @@ pub struct Follow {
     run: Arc<Run>,
     /// The version last told.
     told: u64,
+    /// Ready once the next change may be told.
+    quiet: Option<BoxFuture<'static, ()>>,
     next: Index<Line, u32>,
     /// Lines taken and not told yet, the last first.
     lines: Vec<ScriptRunEventOwned>,
@@ -340,8 +413,13 @@ impl Follow {
                 self.lines = page.lines.into_inner().into_iter().rev().map(ScriptRunEventOwned::Printed).collect();
                 return Poll::Ready(self.lines.pop());
             }
-            if self.told < shown.version {
+            // the end is told at once
+            self.quiet.take_if(|quiet| shown.ended.is_some() || quiet.as_mut().poll(cx).is_ready());
+            if self.told < shown.version && self.quiet.is_none() {
                 self.told = shown.version;
+                let now = self.run.time.now().raw();
+                let until = SessionTime::new(Nanos::new(now.saturating_add(TOLD_EVERY)));
+                self.quiet = Some(self.run.time.sleep_until(until));
                 return Poll::Ready(Some(ScriptRunEventOwned::Info(self.run.info(&shown))));
             }
             if shown.ended.is_some() {
@@ -368,7 +446,6 @@ impl fmt::Debug for Follow {
 /// Notes the end of a run also when its thread panics.
 struct Ending<'r> {
     run: &'r Run,
-    time: Arc<dyn Time>,
     at_end: AtEnd,
     result: Option<Result<(), Fault>>,
 }
@@ -387,7 +464,8 @@ impl Drop for Ending<'_> {
                 ScriptRunStateOwned::Failed { error }
             }
         };
-        let now = self.time.now();
+        self.run.finish_file();
+        let now = self.run.time.now();
         self.run.change(|shown| {
             shown.state = state;
             shown.ended = Some(now);
@@ -400,10 +478,16 @@ impl Drop for Ending<'_> {
 
 /// The work of a run's thread.
 fn work(new: NewRun, run: &Arc<Run>) {
-    let NewRun { text, language, api, table, time, limits, at_end, keep, .. } = new;
+    let NewRun { text, language, api, table, limits, at_end, keep, .. } = new;
     // the end is told first, then the script's connection leaves
     let _keep = keep;
-    let mut ending = Ending { run, time: time.clone(), at_end, result: None };
-    let host: Arc<dyn Host> = Arc::new(RunHost::new(run.clone(), (api, table), time, limits));
-    ending.result = Some(language.run(&text, &host, &limits));
+    let mut ending = Ending { run, at_end, result: None };
+    let own = Arc::new(RunHost::new(run.clone(), (api, table), (limits, at_end)));
+    let host: Arc<dyn Host> = own.clone();
+    // a language that panics is told as such, after the values are back
+    let ran = catch_unwind(AssertUnwindSafe(|| language.run(&text, &host, &limits)));
+    if at_end == AtEnd::PutBack {
+        own.put_back();
+    }
+    ending.result = ran.ok();
 }

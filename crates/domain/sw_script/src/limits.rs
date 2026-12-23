@@ -22,9 +22,9 @@ pub struct Limits {
     pub steps_max: Steps,
     /// Deepest call of a function in a function.
     pub calls_max: Count<Item, u32>,
-    /// Longest text and longest run of bytes.
+    /// Longest text.
     pub text_max: Count<Byte, u32>,
-    /// Longest list.
+    /// Longest list, and longest run of bytes: Rhai counts bytes as the items of a list.
     pub list_max: Count<Item, u32>,
     /// Most entries of a map.
     pub map_max: Count<Item, u32>,

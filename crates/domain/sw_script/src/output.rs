@@ -5,7 +5,7 @@ use std::collections::VecDeque;
 use std::fs::{File, OpenOptions};
 use std::io::{self, BufWriter, Write as _};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 use sw_api_types::SessionTime;
 use sw_script_api::{LINE_MAX, LINES_PAGE_MAX, OutputLineOwned, OutputPageOwned};
 use ww_api::prelude::MaxLen;
@@ -183,7 +183,9 @@ fn create(folder: &Path, name: &str) -> io::Result<(PathBuf, BufWriter<File>)> {
     }
     std::fs::create_dir_all(folder)?;
     remove_old(folder);
-    let path = folder.join(format!("{FILE_PREFIX}{}-{name}.txt", std::process::id()));
+    // the time too: a crashed app may have had this app's number
+    let started = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |since| since.as_nanos());
+    let path = folder.join(format!("{FILE_PREFIX}{}-{name}-{started}.txt", std::process::id()));
     let file = OpenOptions::new().write(true).create_new(true).open(&path)?;
     Ok((path, BufWriter::new(file)))
 }
