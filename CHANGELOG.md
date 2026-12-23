@@ -39,6 +39,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Two jump buttons, Shift+[ and Shift+], go to the previous or next start or end of a recording (TL-356).
 - `view.play_stretch` and `view.jump_stretch` play and jump the same way, for agents too (TL-356, AI-1).
 - Play, Space, pauses at the end of a recording; a second play button, Shift+Space, plays on to the project's end (TL-356).
+- Spectrum: Export… writes the frequencies and every channel's level as CSV or Excel, Copy to the clipboard (FILE-15).
+- The export window shows the first rows and what a format cannot hold exactly, before writing (FILE-15).
+- `exports.*` settings: separator, decimal sign, units, times and digits of exports; a project can keep its own (FILE-15).
+- `session.exports` lists formats, previews, copies and writes an export as a job, for agents too (FILE-15, AI-1).
 
 ### Changed
 
