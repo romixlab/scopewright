@@ -50,7 +50,7 @@ pub use run::{DeviceTrack, Run, RunKind};
 pub use tape::{RUNS_MAX, Tape};
 pub use tape_error::{TapeError, TrackError};
 pub use tapes::{ActRef, Joins, TAPES_MAX, Tapes, TapesMoved};
-pub use view::{Cursor, Mover, Pointer, View};
+pub use view::{Cursor, Mover, PlayAsk, Pointer, View};
 pub use who::{Doer, WhoError, WhoTrack};
 pub use why::Stopped;
 
