@@ -5,8 +5,8 @@ use crate::item::{item_of, put_payload};
 use crate::tape_error::TapeError;
 use crate::tapes::Tapes;
 use sw_api_types::eventfull_core::{TypeRefOwned, TypedItemOwned};
+use sw_items::ITEMS_CRATE;
 use sw_items::layout::{LAYOUT_FILE_MAX, PROJECT_LAYOUT_PATH, ProjectLayoutOwned};
-use sw_items::{ITEMS_CRATE, ITEMS_VERSION, WIRE};
 use sw_layouts::{FormatError, Layout};
 use ww_api::prelude::MaxLen;
 use ww_api::shrink_wrap::{DeserializeShrinkWrapOwned, SerializeShrinkWrapOwned};
@@ -82,12 +82,7 @@ impl Tapes {
 
 /// The type of the layout item: `sw_items::ProjectLayout` on the crate's stable line.
 fn layout_type() -> TypeRefOwned {
-    TypeRefOwned {
-        bundle: Vec::new(),
-        krate: ITEMS_VERSION.make_owned(),
-        path: PROJECT_LAYOUT_PATH.into(),
-        wire: Some(WIRE),
-    }
+    sw_items::type_ref_owned(PROJECT_LAYOUT_PATH)
 }
 
 #[cfg(test)]

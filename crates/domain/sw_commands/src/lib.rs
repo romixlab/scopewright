@@ -518,6 +518,17 @@ impl Commands {
         *locked(&self.process.snapshots)
     }
 
+    /// Takes the definitions of the types the app knows by itself (PLAT-77): the timeline shows a type by them where
+    /// the project's file has only its name.
+    pub fn set_known_types(&self, known: &'static ww_snapshots::Set) {
+        *locked(&self.process.known_types) = Some(known);
+    }
+
+    /// The definitions [Self::set_known_types] gave, if any.
+    pub fn known_types(&self) -> Option<&'static ww_snapshots::Set> {
+        *locked(&self.process.known_types)
+    }
+
     /// Acts that could not be written because the tapes were full, in every session.
     pub fn unrecorded(&self) -> u64 {
         self.process.counts.unrecorded.load(Ordering::Relaxed)

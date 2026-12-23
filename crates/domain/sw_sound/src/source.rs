@@ -3,12 +3,12 @@
 //! track's lane shows of it.
 
 use crate::write::samples;
-use eventfull_core::{RunRecordOwned, TypeRefOwned, TypedItemOwned};
+use eventfull_core::{RunRecordOwned, TypedItemOwned};
 use eventfull_symphonia::{Encoding, SoundFile};
+use sw_items::ITEMS_CRATE;
 use sw_items::sound::{
     FORMAT_NAME_MAX, SOUND_SOURCE_PATH, SampleFormat, SoundSourceOwned, SoundTagOwned, TAG_NAME_MAX, TAG_VALUE_MAX, TAGS_MAX,
 };
-use sw_items::{ITEMS_CRATE, ITEMS_VERSION, WIRE};
 use ww_api::prelude::MaxLen;
 use ww_api::shrink_wrap::{DeserializeShrinkWrapOwned, SerializeShrinkWrapOwned};
 use ww_si::exact_units::format::{Digits, Format};
@@ -45,12 +45,7 @@ pub fn source(file: &SoundFile) -> SoundSourceOwned {
 ///
 /// The error of encoding it.
 pub fn source_item(source: &SoundSourceOwned) -> Result<TypedItemOwned, ww_api::shrink_wrap::Error> {
-    let ty = TypeRefOwned {
-        bundle: Vec::new(),
-        krate: ITEMS_VERSION.make_owned(),
-        path: SOUND_SOURCE_PATH.into(),
-        wire: Some(WIRE),
-    };
+    let ty = sw_items::type_ref_owned(SOUND_SOURCE_PATH);
     Ok(TypedItemOwned { ty, value: source.to_ww_bytes_owned()? })
 }
 

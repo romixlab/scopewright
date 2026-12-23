@@ -47,7 +47,7 @@ fn labelled(bench: &Bench, tape: sw_api_types::RunId) -> Vec<(String, u32)> {
     let (id, track) = snapshot.runs.get(&tape).expect("the tape is written").tracks.iter().next().expect("one track");
     let held = store.read_run(tape).expect("the tape reads");
     let def = held.events.described().track_by_id(*id).expect("the track is described");
-    let decoder = sw_timeline_ui::decoders(bench.commands.describers()).for_track(&def.items);
+    let decoder = sw_timeline_ui::decoders(&bench.commands).for_track(&def.items);
     let items = track.items(None, store.cache()).expect("the track reads").items;
     let label = |payload: &[u8], flags: u32| {
         let mut texts = Texts::default();

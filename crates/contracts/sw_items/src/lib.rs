@@ -17,6 +17,7 @@ pub mod act;
 #[cfg(feature = "std")]
 mod act_text;
 pub mod colour;
+pub mod definitions;
 pub mod derived;
 pub mod i2c;
 #[cfg(feature = "std")]
@@ -29,6 +30,9 @@ pub mod tape;
 pub mod timeline;
 
 use ww_api::ww_version::{FullVersion, WireVersion};
+
+#[cfg(feature = "std")]
+pub use definitions::type_ref_owned;
 
 /// The crate that names every item type here: the first half of an eventfull item type.
 pub const ITEMS_CRATE: &str = "sw_items";

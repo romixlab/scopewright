@@ -9,8 +9,8 @@ use crate::who::WhoTrack;
 use sw_api_types::eventfull_core::{EntryRef, ProjectState, TypeRefOwned, TypedItemOwned};
 use sw_api_types::{RunId, SessionTime, TAPE_NAME_MAX, TapeId};
 use sw_capture::{Captures, RunPlace};
+use sw_items::ITEMS_CRATE;
 use sw_items::tape::{self as stored, FILE_NAME_MAX, FileDate, NAME_MAX, RunFileOwned, TAPE_PATH, TapeOwned, TapeRun};
-use sw_items::{ITEMS_CRATE, ITEMS_VERSION, WIRE};
 use ww_api::prelude::MaxLen;
 use ww_api::shrink_wrap::{DeserializeShrinkWrapOwned, SerializeShrinkWrapOwned};
 use ww_si::Nanos;
@@ -137,12 +137,7 @@ fn closed_run(captures: &Captures, state: &ProjectState, run: &TapeRun) -> Resul
 
 /// The type of the item: `sw_items::Tape` on the crate's stable line.
 fn type_ref() -> TypeRefOwned {
-    TypeRefOwned {
-        bundle: Vec::new(),
-        krate: ITEMS_VERSION.make_owned(),
-        path: TAPE_PATH.into(),
-        wire: Some(WIRE),
-    }
+    sw_items::type_ref_owned(TAPE_PATH)
 }
 
 /// A tape of `parts` and `runs` as the project stores it, each run on its own clock. The fields of w1.3 name its

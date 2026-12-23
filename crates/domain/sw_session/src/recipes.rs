@@ -9,8 +9,8 @@ use crate::tape_error::TapeError;
 use std::collections::BTreeMap;
 use sw_api_types::eventfull_core::{EntryRef, ProjectState, RunId, TrackId, TypeRefOwned, TypedItemOwned};
 use sw_capture::Captures;
+use sw_items::ITEMS_CRATE;
 use sw_items::derived::{DERIVED_PATH, DerivedOwned};
-use sw_items::{ITEMS_CRATE, ITEMS_VERSION, WIRE};
 use ww_api::shrink_wrap::{DeserializeShrinkWrapOwned, SerializeShrinkWrapOwned};
 
 /// Most recipes a project's items give: one per result of every analysis, with room to spare.
@@ -75,10 +75,5 @@ fn key(recipe: &DerivedOwned) -> Key {
 
 /// The type of the item: `sw_items::Derived` on the crate's stable line.
 fn type_ref() -> TypeRefOwned {
-    TypeRefOwned {
-        bundle: Vec::new(),
-        krate: ITEMS_VERSION.make_owned(),
-        path: DERIVED_PATH.into(),
-        wire: Some(WIRE),
-    }
+    sw_items::type_ref_owned(DERIVED_PATH)
 }

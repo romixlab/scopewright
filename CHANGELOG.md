@@ -20,6 +20,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `session.analyses.recompute` computes a stale result again, for agents too (TL-330, AI-1).
 - An old result shows until its recomputed one does; one refused stays, and a toast says why (TL-330).
 - An SPI monitor's frames read as their bytes out and in, on the timeline and for agents (AI-20).
+- The inspector shows the definition of units, ww_stdlib types and the app's own items a file only names (PLAT-77).
 
 ### Changed
 
@@ -35,6 +36,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- Every run the app writes holds the definitions of its item types, units and settings (PLAT-77).
 - On Hyprland a popped-out tile or a hidden tab no longer freezes the main window (PLAT-8).
 - Follow at rest stays with the recording; it ran after the session's clock, past the project's end (TL-231).
 - The start page's demo no longer stands still for seconds, and no frame of it takes over 50 ms (PLAT-56).

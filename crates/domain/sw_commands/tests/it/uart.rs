@@ -61,6 +61,7 @@ async fn each_chunk_spans_its_bytes_on_the_line_set() {
         (25_000_000, 25_300_000, 0),
     ];
     assert_eq!(spans(&bench, tape), expected, "115 200 Bd before the line is set, 9 600 Bd after, then measured");
+    assert_eq!(crate::defined::undefined(&bench), [""; 0], "every type is defined in its run");
 }
 
 #[tokio::test(start_paused = true)]

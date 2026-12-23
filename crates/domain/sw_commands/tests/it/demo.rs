@@ -61,6 +61,7 @@ async fn the_demo_opens_every_scene_as_a_tape_with_its_analyses() {
         .find(|widget| widget.kind.as_str() == sw_jobs::xy::XY_VIEW)
         .expect("the XY view open");
     assert!(matches!(xy.source, Some(WidgetSourceOwned::Pair(_))), "on the filtered outputs: {xy:?}");
+    assert_eq!(crate::defined::undefined(&bench), [""; 0], "every type is defined in its run");
 }
 
 /// Background work that notes which session is in front once the demo's scenes are written.
