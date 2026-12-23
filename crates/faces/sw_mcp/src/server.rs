@@ -1,5 +1,6 @@
 //! The MCP session: its actor, its tools, and the progress it sends while a call waits for a person.
 
+use crate::activity::{Caller, Running};
 use crate::calls::{self, Request, Tool};
 use crate::catalogue::Page;
 use crate::streams;
@@ -151,6 +152,7 @@ impl McpFace {
             seat,
             joined: joined.clone(),
             calls: AtomicU64::new(0),
+            running: Running::default(),
         };
         let running = tokio::time::timeout(Duration::from(OPEN_WAIT_MAX), session.serve(transport))
             .await
@@ -190,6 +192,8 @@ struct Session {
     joined: Arc<Joined>,
     /// Calls made so far, which number each call's trace.
     calls: AtomicU64,
+    /// The calls on their way.
+    running: Running,
 }
 
 impl Session {
@@ -383,11 +387,18 @@ impl ServerHandler for Session {
     }
 
     async fn call_tool(&self, request: CallToolRequestParams, context: RequestContext<RoleServer>) -> Result<CallToolResponse, ErrorData> {
-        let Some((connection, _)) = self.joined.on.get().copied() else {
+        let Some((connection, actor)) = self.joined.on.get().copied() else {
             return Err(ErrorData::invalid_request("the session is not initialized", None));
         };
         let args = request.arguments.unwrap_or_default();
         let token = context.meta.get_progress_token();
+        let caller = Caller {
+            commands: &self.shared.commands,
+            connection,
+            actor,
+            seat: self.seat.as_ref(),
+        };
+        let _shown = self.running.begin(caller, &request.name, &args);
         let call = marks::tool_call(&request.name, &args);
         let work = self.with_progress(self.run(connection, &request.name, &args), token, &context);
         // A cancelled request drops the call and its span: an approval it waits for is withdrawn and nothing runs.

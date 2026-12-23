@@ -1,12 +1,19 @@
 //! The tile's title: the program's name and what it does now (AI-25).
 //!
 //! A program that tells its status (OSC 7501) is believed. Of one that does not, its notices (OSC 9), its bell and its
-//! calls that wait for the person tell it.
+//! calls to the app tell it.
 
 use crate::area::Outcome;
-use sw_agent::Phase;
+use core::time::Duration;
+use sw_agent::{Calls, Phase};
+use sw_api::sw_api_types::{SessionSpan, SessionTime};
 use ve_terminal::Report;
 use ve_widget::ve_frame::Status as Led;
+use ww_si::Nanos;
+
+/// How long after its last call to the app a program still shows as working: most calls end within a frame, and more
+/// follow in the same turn.
+const CALLED_FOR: SessionSpan = Nanos::new(5_000_000_000);
 
 /// What a program does, as its title says it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -78,6 +85,10 @@ pub(crate) struct Title {
     seen: Option<Doing>,
     /// One of its calls waits for the person's answer.
     is_held: bool,
+    /// How many calls to the app it had begun when last asked.
+    calls_begun: u64,
+    /// When it last called the app; `None` once it said something since, or [CALLED_FOR] passed.
+    called: Option<SessionTime>,
     /// How it ended.
     ended: Option<Doing>,
 }
@@ -106,6 +117,9 @@ impl Title {
 
     /// Takes in what the program said of itself.
     pub(crate) fn take(&mut self, report: Report) -> Told {
+        if matches!(report, Report::Notice(_) | Report::Bell) {
+            self.called = None; // newer than its last call
+        }
         match report {
             // One without a phase takes the program's status back.
             Report::Status(status) => self.said = status.phase.map(doing),
@@ -126,6 +140,25 @@ impl Title {
             self.seen = Some(Doing::Working);
         }
         self.is_held = is_held;
+    }
+
+    /// Takes in the calls the program made to the app until `now`: a new one says that what it waited for or was done with
+    /// is over. The time after which to ask again, while they show as working.
+    pub(crate) fn calls(&mut self, calls: Calls, now: SessionTime) -> Option<Duration> {
+        let is_new = core::mem::replace(&mut self.calls_begun, calls.begun) != calls.begun;
+        if is_new && !self.is_held {
+            self.seen = None;
+        }
+        if is_new || (calls.open > 0 && self.called.is_some()) {
+            self.called = Some(now);
+        }
+        let until = self.called?.checked_add(CALLED_FOR)?;
+        if until > now {
+            let left = until.raw().saturating_sub(now.raw());
+            return Some(Duration::from_nanos(left.unsigned_abs()));
+        }
+        self.called = None;
+        None
     }
 
     /// Whether one of the program's calls waits for the person.
@@ -152,7 +185,8 @@ impl Title {
 
     /// What the program does.
     fn doing(&self) -> Doing {
-        self.ended.or(self.said).or(self.seen).unwrap_or(Doing::Idle)
+        let calls = (self.called.is_some() && !self.is_held).then_some(Doing::Working);
+        self.ended.or(self.said).or(calls).or(self.seen).unwrap_or(Doing::Idle)
     }
 
     /// What the program does, for the table of running programs.
@@ -196,7 +230,7 @@ fn told_by(notice: &str) -> Doing {
 
 #[cfg(test)]
 mod tests {
-    use super::{Title, Told};
+    use super::{Calls, Duration, Nanos, SessionTime, Title, Told};
     use crate::area::Outcome;
     use sw_agent::Phase as Known;
     use ve_terminal::{Phase, Report, Status};
@@ -277,6 +311,42 @@ mod tests {
         assert_eq!(title.phase(), Known::Waiting, "typing answers no call");
         title.hold(false);
         assert_eq!(title.phase(), Known::Working);
+    }
+
+    fn at(seconds: i64) -> SessionTime {
+        SessionTime::new(Nanos::new(seconds * 1_000_000_000))
+    }
+
+    #[test]
+    fn a_call_shows_as_working_for_a_while_after_it() {
+        let mut title = after([Report::Bell]);
+        let calls = |begun, open| Calls { begun, open };
+        assert_eq!(title.calls(calls(1, 0), at(0)), Some(Duration::from_secs(5)));
+        assert_eq!(title.phase(), Known::Working, "what it waited for is over");
+        assert!(title.calls(calls(1, 0), at(4)).is_some());
+        assert_eq!(title.phase(), Known::Working);
+        assert_eq!(title.calls(calls(1, 0), at(5)), None, "nothing to look at again");
+        assert_eq!(title.phase(), Known::Idle);
+
+        title.calls(calls(2, 1), at(10));
+        title.calls(calls(2, 1), at(60));
+        assert_eq!(title.phase(), Known::Working, "a long call still runs");
+        title.hold(true);
+        assert_eq!(title.phase(), Known::Waiting, "it waits for the person");
+    }
+
+    #[test]
+    fn what_a_program_says_goes_before_its_calls() {
+        let calls = Calls { begun: 1, open: 0 };
+        let mut title = Title::default();
+        title.calls(calls, at(0));
+        assert_eq!(title.take(Report::Notice("Agent turn complete".to_owned())), Told::Nothing);
+        title.calls(calls, at(1));
+        assert_eq!(title.phase(), Known::Done);
+
+        let mut title = after([status(Some(Phase::Done))]);
+        title.calls(calls, at(0));
+        assert_eq!(title.phase(), Known::Done, "a program that tells its status is believed");
     }
 
     #[test]

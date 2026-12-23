@@ -213,3 +213,21 @@ fn a_tile_built_again_shows_the_program_that_runs() {
     });
     assert_eq!(bench.commands.agents().seats().len(), 1, "no second program started");
 }
+
+#[test]
+fn a_call_to_the_app_shows_as_working_in_the_title() {
+    let bench = Bench::new();
+    let mut h = bench.tile();
+    // a program that says nothing of itself
+    command(&mut h, "cat");
+    let tile = until("the program", || {
+        h.step();
+        h.query_by_label("Terminal")?;
+        bench.commands.agents().seats().first().map(|seat| seat.tile)
+    });
+    assert_eq!(title(&h), "Command");
+    drop(bench.commands.agents().call(tile));
+    h.step();
+    assert_eq!(title(&h), "Command, working");
+    assert_eq!(bench.commands.agents().phase(tile), Some(Phase::Working), "closing it asks");
+}

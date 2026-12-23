@@ -172,6 +172,10 @@ impl Ready {
         if let Some(outcome) = live.area.outcome() {
             self.title.end(&outcome);
         }
+        let made = self.commands.agents().calls(live.seat.tile);
+        if let Some(wait) = self.title.calls(made, self.commands.now()) {
+            self.ctx.request_repaint_after(wait);
+        }
         self.commands.agents().set_phase(live.seat.tile, self.title.phase());
     }
 

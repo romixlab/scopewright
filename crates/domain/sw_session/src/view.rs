@@ -190,6 +190,9 @@ impl View {
     ///
     /// [ViewError::Limit] when [PRESENCE_MAX] other actors are present.
     pub fn set_activity(&mut self, actor: ActorId, activity: ActivityOwned) -> Result<(), ViewError> {
+        if activity == ActivityOwned::Idle && !self.present.contains_key(&actor) {
+            return Ok(()); // the last call of one that left ends after it
+        }
         self.present_mut(actor)?.activity = activity;
         Ok(())
     }
@@ -200,9 +203,12 @@ impl View {
         self.present.entry(person).or_default();
     }
 
-    /// Takes `actor` out of the view: its pointer, its activity and the person's follow.
-    pub fn leave(&mut self, actor: ActorId) {
-        self.present.remove(&actor);
+    /// Takes the actors that are not `connected` out of the view: their pointer, their activity and the person's follow.
+    /// Whether one was in it.
+    pub fn keep_present(&mut self, connected: &[ActorId]) -> bool {
+        let before = self.present.len();
+        self.present.retain(|actor, _| connected.contains(actor));
+        self.present.len() != before
     }
 
     /// Every present actor: its pointer, what it looks at and what it does.
@@ -286,7 +292,9 @@ mod tests {
         let entries: Vec<_> = presence.actors.iter().map(|entry| (entry.actor, entry.pointer.clone(), entry.looking_at)).collect();
         let visible = view.get().visible.range;
         assert_eq!(entries, vec![(PERSON.actor, None, Some(visible)), (AGENT.actor, Some(pointer.target), None)]);
-        view.leave(AGENT.actor);
+        assert!(!view.keep_present(&[PERSON.actor, AGENT.actor]), "both are here");
+        assert!(view.keep_present(&[PERSON.actor]), "the agent left");
+        view.set_activity(AGENT.actor, ActivityOwned::Idle).expect("nothing to note");
         assert_eq!(view.presence().actors.len(), 1);
     }
 
@@ -294,9 +302,9 @@ mod tests {
     fn presence_holds_at_most_its_limit() {
         let mut view = View::default();
         for actor in 0..PRESENCE_MAX as u64 {
-            view.set_activity(ActorId(actor), ActivityOwned::Idle).expect("room");
+            view.set_activity(ActorId(actor), ActivityOwned::Reading).expect("room");
         }
-        let one_more = view.set_activity(ActorId(PRESENCE_MAX as u64), ActivityOwned::Idle);
+        let one_more = view.set_activity(ActorId(PRESENCE_MAX as u64), ActivityOwned::Reading);
         assert!(matches!(one_more, Err(ViewError::Limit { .. })));
         view.set_activity(ActorId(0), ActivityOwned::Reading).expect("a present actor stays");
     }

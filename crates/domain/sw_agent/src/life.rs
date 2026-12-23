@@ -88,6 +88,34 @@ pub struct Working {
     pub phase: Phase,
 }
 
+/// The calls an agent made to the app.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Calls {
+    /// How many it began since its program started.
+    pub begun: u64,
+    /// How many of them run or wait now.
+    pub open: usize,
+}
+
+/// A call of a tile's agent on its way; dropped once it ended, however it did.
+#[derive(Debug)]
+pub struct Calling {
+    /// Weak: a call keeps no program of an app that is gone.
+    table: Weak<Mutex<Table>>,
+    /// The program that calls; `None` once it was gone as the call began.
+    number: Option<Number>,
+}
+
+impl Drop for Calling {
+    fn drop(&mut self) {
+        if let Some((table, number)) = self.table.upgrade().zip(self.number)
+            && let Some(entry) = locked(&table).numbered(number)
+        {
+            entry.calls.open = entry.calls.open.saturating_sub(1);
+        }
+    }
+}
+
 /// Tells the programs of a table apart, also those that ran one after the other in the same tile.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Number(u64);
@@ -98,6 +126,7 @@ struct Entry {
     seat: Seat,
     token: Token,
     phase: Phase,
+    calls: Calls,
     program: Option<Arc<dyn Program>>,
     /// How many tiles show it; without one it ends.
     shown: usize,
@@ -118,6 +147,12 @@ struct Table {
     entries: Vec<Entry>,
     /// The programs started so far.
     started: u64,
+}
+
+impl core::fmt::Debug for Table {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("Table").field("started", &self.started).finish_non_exhaustive()
+    }
 }
 
 impl Table {
@@ -325,6 +360,7 @@ impl Agents {
             seat,
             token,
             phase: Phase::Idle,
+            calls: Calls::default(),
             program: None,
             shown: 1,
             left: 0,
@@ -440,6 +476,21 @@ impl Agents {
     /// What the agent in `tile` does; `None` when none runs there.
     pub fn phase(&self, tile: TileId) -> Option<Phase> {
         self.running(tile, |entry| entry.phase)
+    }
+
+    /// Notes that the agent in `tile` calls the app, until what this returns is dropped.
+    pub fn call(&self, tile: TileId) -> Calling {
+        let number = self.running(tile, |entry| {
+            entry.calls.begun += 1;
+            entry.calls.open += 1;
+            entry.number
+        });
+        Calling { table: Arc::downgrade(&self.table), number }
+    }
+
+    /// The calls the agent in `tile` made; none when none runs there.
+    pub fn calls(&self, tile: TileId) -> Calls {
+        self.running(tile, |entry| entry.calls).unwrap_or_default()
     }
 
     /// Who runs, in the order they started.

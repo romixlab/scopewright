@@ -1,6 +1,7 @@
 //! The MCP face as an agent's client drives it: an rmcp client over an in-memory pipe, the command API behind its
 //! gate, a fake Portwright under role `pw0`, a device that counts under `nb0` and the person at the app.
 
+mod activity;
 mod calls;
 mod catalogue;
 mod held;

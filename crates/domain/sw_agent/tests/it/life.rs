@@ -3,7 +3,7 @@
 use crate::support::{Clock, start, token};
 use futures_lite::future::{block_on, poll_once};
 use std::time::Duration;
-use sw_agent::{AGENTS_MAX, Agents, Phase, TellError, TileId};
+use sw_agent::{AGENTS_MAX, Agents, Calls, Phase, TellError, TileId};
 use sw_api_types::SessionId;
 
 #[test]
@@ -165,4 +165,18 @@ fn a_quit_asks_every_program_and_waits_for_those_that_go_on() {
     let thread = std::thread::spawn(over);
     assert!(ends.wait(Duration::from_secs(20)), "it returns as the program ends");
     thread.join().expect("no panic");
+}
+
+#[test]
+fn an_agents_calls_are_counted_until_they_end() {
+    let agents = Agents::default();
+    let (_shown, _program) = start(&agents, 1, 1);
+    let first = agents.call(TileId(1));
+    let second = agents.call(TileId(1));
+    assert_eq!(agents.calls(TileId(1)), Calls { begun: 2, open: 2 });
+    drop(first);
+    assert_eq!(agents.calls(TileId(1)), Calls { begun: 2, open: 1 }, "the other runs on");
+    let (_next, _program) = start(&agents, 1, 1);
+    drop((second, agents.call(TileId(7))));
+    assert_eq!(agents.calls(TileId(1)), Calls::default(), "a call of the program before is not the next one's");
 }

@@ -172,6 +172,19 @@ impl Process {
         self.with_sessions(|sessions| sessions.follow(&self.actors.connections()));
         let mut seats = locked(&self.seats);
         seats.follow(&self.actors.connections());
+        drop(seats);
+        self.follow_presence();
+    }
+
+    /// Takes the actors that left out of every session's view, and tells the callers that follow the presence there.
+    fn follow_presence(&self) {
+        for session in self.sessions() {
+            let connected: Vec<_> = self.actors.list().iter().map(|actor| actor.id).collect();
+            let moved = session.view().keep_present(&connected);
+            if moved {
+                session.publish_presence();
+            }
+        }
     }
 
     /// The session the caller of `cx` acts on.
