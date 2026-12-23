@@ -10,7 +10,7 @@ use sw_panel_testkit::{Bench, Opened, shows, snapshot_options, until};
 use ww_si::{Second, Watt};
 
 fn open(bench: &Bench) -> Harness<'static, Opened> {
-    let mut h = bench.open("portwright-settings", "device.settings", vec2(420.0, 620.0));
+    let mut h = bench.open("portwright-settings", "device.settings", vec2(420.0, 700.0));
     until(&mut h, "the settings", |h| shows(h, "Plug VBUS at power-on: off"));
     h
 }
@@ -102,7 +102,10 @@ fn a_fault_leaves_the_setting_as_the_dongle_has_it() {
     bench.mock.with(|state| state.settings_fault = Some(0x2a));
     let mut h = open(&bench);
     h.get_by_label("cycle").click();
-    until(&mut h, "the fault", |h| shows(h, "0x2a"));
+    until(&mut h, "the fault", |h| {
+        assert!(!shows(h, "Send it"), "a setting is sent at once");
+        shows(h, "Hardware fault 0x2a")
+    });
     assert!(shows(&h, "A press of the button: nothing"));
 }
 
@@ -173,6 +176,9 @@ fn defaults_puts_back_every_setting_and_the_name() {
     let mut h = open(&bench);
     until(&mut h, "the action", |h| shows(h, "A press of the button: data"));
     h.get_by_label("Defaults").click();
+    until(&mut h, "the question", |h| shows(h, "Send it"));
+    assert_eq!(bench.mock.with(|state| state.label.clone()), "left bench", "nothing is sent before the yes");
+    h.get_by_label("Send it").click();
     until(&mut h, "the first action", |h| shows(h, "A press of the button: nothing"));
     assert_eq!(bench.mock.with(|state| state.label.clone()), "");
 }
