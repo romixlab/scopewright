@@ -131,7 +131,10 @@ impl Pin {
 
     /// The name printed beside it: `H0`.
     pub fn name(&self) -> Option<&str> {
-        self.capabilities.as_ref().map(|capabilities| capabilities.name.as_str()).filter(|name| !name.is_empty())
+        self.capabilities
+            .as_ref()
+            .map(|capabilities| capabilities.name.as_str())
+            .filter(|name| !name.is_empty())
     }
 
     /// Whether it is off: high impedance, with no digital level.

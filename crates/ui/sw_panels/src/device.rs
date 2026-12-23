@@ -63,7 +63,9 @@ impl<M: Model> DevicePanel<M> {
         let PanelApi { api, asking } = panel_api;
         Self {
             questions: Questions::new(asking, place.role.clone()),
-            feed: following(api.clone(), |kind| matches!(kind, ChangeKind::Devices | ChangeKind::Roles | ChangeKind::Approval(_))),
+            feed: following(api.clone(), |kind| {
+                matches!(kind, ChangeKind::Devices | ChangeKind::Roles | ChangeKind::Approval(_))
+            }),
             api,
             place,
             device: None,

@@ -2,7 +2,7 @@
 
 use egui::{Key, vec2};
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable as _;
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use portwright_api::{Ampere, PdSource, Second};
 use sw_mock_portwright::{MockPortwright, Scene};
 use sw_panel_testkit::{Bench, Opened, shows, until};
@@ -116,7 +116,10 @@ fn a_longer_wait_for_an_answer_is_marked_and_sent() {
     nudge(&mut h, "Waits for an answer");
     until(&mut h, "the pick", |h| shows(h, "Waits for an answer: 32.0 ms"));
     start(&bench, &mut h);
-    let wanted = PdSource::Source { max_current: Ampere::milli(500_u32), sender_response: Some(Second::milli(32_u32)) };
+    let wanted = PdSource::Source {
+        max_current: Ampere::milli(500_u32),
+        sender_response: Some(Second::milli(32_u32)),
+    };
     assert_eq!(source(&bench), wanted);
 }
 

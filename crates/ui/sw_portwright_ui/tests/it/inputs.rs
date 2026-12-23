@@ -93,7 +93,11 @@ fn a_hub_that_was_lost_says_why() {
     let bench = Bench::start();
     let mut h = open(&bench);
     bench.mock.with(|state| {
-        state.hub = HubState { phase: HubPhase::Configuring, recoveries: 3, last_cause: Some(HubLoss::I2cProbe) };
+        state.hub = HubState {
+            phase: HubPhase::Configuring,
+            recoveries: 3,
+            last_cause: Some(HubLoss::I2cProbe),
+        };
     });
     bench.mock.advance(Millis::new(100));
     until(&mut h, "the phase", |h| shows(h, "hub: configuring, 1 of 3 done"));

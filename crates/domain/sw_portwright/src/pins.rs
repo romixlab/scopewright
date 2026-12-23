@@ -1,8 +1,7 @@
 //! Who drives the pins: the plug's data and SBU lines, the header, the level of the I/O (PWR-3).
 
 use portwright_api::{
-    Cause, CcState, DataPath, HeaderFunction, Holder, Orientation, PdState, SbuFunction, TargetLevel, TargetState,
-    VbusState, VioRange,
+    Cause, CcState, DataPath, HeaderFunction, Holder, Orientation, PdState, SbuFunction, TargetLevel, TargetState, VbusState, VioRange,
 };
 use sw_tree::live::{Model, Plan};
 use sw_tree::typed::{Device, Value};
@@ -185,10 +184,7 @@ mod tests {
     fn a_measurement_says_what_it_found() {
         let target = |state, level| TargetLevel { state, level, sbu1: Volt::milli(1_800), sbu2: Volt::milli(0) };
         assert_eq!(found(&target(TargetState::Found, Some(Volt::milli(1_800)))), "The target is at 1.80 V.");
-        assert_eq!(
-            found(&target(TargetState::Unusual, None)),
-            "No usual level: SBU1 is at 1.80 V, SBU2 at 0.00 V."
-        );
+        assert_eq!(found(&target(TargetState::Unusual, None)), "No usual level: SBU1 is at 1.80 V, SBU2 at 0.00 V.");
     }
 
     #[test]

@@ -82,7 +82,10 @@ impl Power {
 
     /// Whether the computer's VBUS is above the voltage of `limits`, so the switch stays off.
     pub fn is_above(&self, limits: &Limits) -> bool {
-        self.meter.reading.as_ref().is_some_and(|reading| reading.vbus_in.to_f64() > limits.voltage.to_f64())
+        self.meter
+            .reading
+            .as_ref()
+            .is_some_and(|reading| reading.vbus_in.to_f64() > limits.voltage.to_f64())
     }
 }
 

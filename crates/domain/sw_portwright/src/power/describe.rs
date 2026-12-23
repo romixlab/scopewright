@@ -36,7 +36,10 @@ impl Describe for StateDescriber {
     }
 
     fn holds(&self) -> Option<Holds> {
-        Some(Holds { text: "states of a VBUS switch", hover: "When the switch went on or off, and what cut it." })
+        Some(Holds {
+            text: "states of a VBUS switch",
+            hover: "When the switch went on or off, and what cut it.",
+        })
     }
 
     fn describe(&self, payload: &[u8], _flags: u32, _digits: u8) -> Option<Description> {
@@ -69,13 +72,20 @@ impl Describe for ModeDescriber {
     }
 
     fn holds(&self) -> Option<Holds> {
-        Some(Holds { text: "settings of a VBUS switch", hover: "How the switch was set, and the limits it cuts above." })
+        Some(Holds {
+            text: "settings of a VBUS switch",
+            hover: "How the switch was set, and the limits it cuts above.",
+        })
     }
 
     fn describe(&self, payload: &[u8], _flags: u32, _digits: u8) -> Option<Description> {
         let mode: VbusMode = by_path::decode(payload).ok()?;
         let Some(limits) = Limits::of(&mode) else {
-            let text = if mode == VbusMode::ForceOff { "off" } else { "a mode this app does not know" };
+            let text = if mode == VbusMode::ForceOff {
+                "off"
+            } else {
+                "a mode this app does not know"
+            };
             return Some(Description::new(text.to_owned(), "off".to_owned(), MODE_OFF));
         };
         let texts = [

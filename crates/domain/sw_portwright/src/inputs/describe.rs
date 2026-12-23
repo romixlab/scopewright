@@ -165,7 +165,11 @@ fn unknown(what: &str, number: u32) -> Description {
 /// How long the button was held: `120 ms`, `2.5 s`.
 fn held_text(held: &Second) -> String {
     let held = held.to_f64();
-    if held < 1.0 { format!("{:.0} ms", held * 1e3) } else { format!("{held:.1} s") }
+    if held < 1.0 {
+        format!("{:.0} ms", held * 1e3)
+    } else {
+        format!("{held:.1} s")
+    }
 }
 
 #[cfg(test)]
@@ -204,7 +208,11 @@ mod tests {
 
     #[test]
     fn a_lost_hub_is_trouble_with_its_cause() {
-        let state = HubState { phase: HubPhase::Lost, recoveries: 2, last_cause: Some(HubLoss::I2cProbe) };
+        let state = HubState {
+            phase: HubPhase::Lost,
+            recoveries: 2,
+            last_cause: Some(HubLoss::I2cProbe),
+        };
         let lost = told("HubState", &state);
         assert_eq!((lost.line.as_str(), lost.class), ("hub lost", TROUBLE));
         let cause = lost.rows().iter().find(|row| row.name == "last loss").expect("the cause");

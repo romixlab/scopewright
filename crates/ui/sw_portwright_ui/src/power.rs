@@ -119,7 +119,14 @@ impl DeviceView for PowerView {
             Ask::Header(mode) => write_mode(device, (HEADER, "header.vbus_sw_mode"), mode, "Header VBUS is switched"),
             Ask::Relay(is_closed) => device.send(RELAY, move |device| async move {
                 device.set("header.relay", &is_closed).await?;
-                Ok::<_, Failed>(if is_closed { "The relay is asked to close." } else { "The relay is asked to open." }.to_owned())
+                Ok::<_, Failed>(
+                    if is_closed {
+                        "The relay is asked to close."
+                    } else {
+                        "The relay is asked to open."
+                    }
+                    .to_owned(),
+                )
             }),
             Ask::Cycle(cuts, off) => cycle::send_cycle(device, cuts, off),
             Ask::Pulse(off) => cycle::send_pulse(device, off),
@@ -251,7 +258,11 @@ fn path(ui: &mut Ui, device: &DevicePanel<Power>, (limits, switch): (&Limits, St
         _ => Flow::Idle,
     };
     let goes_out = if is_live && power.is_on() { Flow::Live } else { Flow::Idle };
-    let (held, note) = if power.is_held() { ("held by the PD source", "PD") } else { ("", "") };
+    let (held, note) = if power.is_held() {
+        ("held by the PD source", "PD")
+    } else {
+        ("", "")
+    };
     let about = match power.vbus {
         Some(VbusState::On) => "The device has power. A click cuts it.",
         Some(VbusState::Tripped(_) | VbusState::Fault) => "A click arms the guard again and switches on.",
@@ -274,8 +285,7 @@ fn header(ui: &mut Ui, device: &DevicePanel<Power>, asks: &mut Vec<Ask>) {
     Section::new(sign::PINS, "Header").show(ui, |ui| {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 12.0;
-            let about =
-                format!("The computer's own VBUS, not a regulated 5 V. Cut above {limit}. Its current is not measured.");
+            let about = format!("The computer's own VBUS, not a regulated 5 V. Cut above {limit}. Its current is not measured.");
             let rating = format!("≤ {limit}");
             let state = match known(device, HEADER) {
                 State::Ready => vbus_state(power.header_vbus),

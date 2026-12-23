@@ -16,8 +16,11 @@ const NOW: f32 = 45.0;
 const BAR: f32 = 150.0;
 const SET: f32 = 42.0;
 /// The heads of the columns, each at its edge.
-const COLUMNS: [(f32, Align, &str); 3] =
-    [(100.0, Align::Max, "now"), (140.0, Align::Min, "last 8 s and peak"), (376.0, Align::Max, "cuts above")];
+const COLUMNS: [(f32, Align, &str); 3] = [
+    (100.0, Align::Max, "now"),
+    (140.0, Align::Min, "last 8 s and peak"),
+    (376.0, Align::Max, "cuts above"),
+];
 
 /// The right ends a bar can have, so that it does not move with every reading: volts, amperes, watts.
 const VOLTAGE_TOPS: [f64; 3] = [6.5, 13.0, 22.0];
@@ -49,7 +52,11 @@ struct Row {
 /// Draws the three limits, `limits`, on their live values; gives back the limits asked for.
 pub(super) fn show(ui: &mut Ui, device: &DevicePanel<Power>, limits: &Limits, is_cycling: bool) -> Option<Limits> {
     let state = limit_state(device, is_cycling);
-    let rows = [voltage(device, limits, &state), current(device, limits, &state), power(device, limits, &state)];
+    let rows = [
+        voltage(device, limits, &state),
+        current(device, limits, &state),
+        power(device, limits, &state),
+    ];
     let mut wanted = None;
     Section::new(sign::METER, "Guard").columns(&COLUMNS).show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
@@ -171,11 +178,7 @@ fn power(device: &DevicePanel<Power>, limits: &Limits, state: &State) -> Row {
         kind: Kind::Power,
         about: format!("Follows the current limit until it is dragged. {}", how(limit)),
         top: top(&POWER_TOPS, 1.12 * highest),
-        live: Live {
-            now: meter.power().map(|power| power.to_f64()),
-            span,
-            peak: None,
-        },
+        live: Live { now: meter.power().map(|power| power.to_f64()), span, peak: None },
         limit,
         step: 0.1,
         reading: Number::watts,

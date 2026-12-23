@@ -98,12 +98,19 @@ impl DeviceView for PinsView {
                 Ok("The SBU pins are free.".to_owned())
             }),
             Ask::RouteUsb => device.send(ROUTE_USB, |device| async move {
-                device.call::<_, ()>("sbu.route_usb", &true).await.map_err(|why| words::told::<VioError>(why.into()))?;
+                device
+                    .call::<_, ()>("sbu.route_usb", &true)
+                    .await
+                    .map_err(|why| words::told::<VioError>(why.into()))?;
                 Ok::<_, Failed>("The SBU pins carry USB.".to_owned())
             }),
             Ask::Pullups(on) => device.send(PULLUPS, move |device| async move {
                 device.set("sbu.pullups", &on).await.map_err(|why| words::told::<VioError>(why.into()))?;
-                Ok::<_, Failed>(if on { "The pull-ups are on.".to_owned() } else { "The pull-ups are off.".to_owned() })
+                Ok::<_, Failed>(if on {
+                    "The pull-ups are on.".to_owned()
+                } else {
+                    "The pull-ups are off.".to_owned()
+                })
             }),
             Ask::ReleaseIo => device.send(RELEASE_IO, |device| async move {
                 device.call::<_, ()>("header.release_io", &()).await?;
@@ -113,7 +120,11 @@ impl DeviceView for PinsView {
                 device.write::<_, VioError>("vio.level", &level).await.map_err(words::told)?;
                 let volts = level.to_f64();
                 let is_on = volts > 0.0;
-                Ok::<_, Failed>(if is_on { format!("VIO goes to {}.", written(Some(volts))) } else { "VIO goes off.".to_owned() })
+                Ok::<_, Failed>(if is_on {
+                    format!("VIO goes to {}.", written(Some(volts)))
+                } else {
+                    "VIO goes off.".to_owned()
+                })
             }),
             Ask::Detect => device.send(DETECT, |device| async move {
                 let target = device.ask::<_, TargetLevel, VioError>("vio.detect", &()).await.map_err(words::told)?;
@@ -125,7 +136,10 @@ impl DeviceView for PinsView {
     fn stats(pins: &Pins) -> Vec<(String, String)> {
         let holder = pins.sbu_holder().map_or_else(|| "free".to_owned(), |holder| words::held(&holder));
         let sbu = pins.sbu.map_or_else(|| "–".to_owned(), |_| holder);
-        vec![("SBU".to_owned(), sbu), ("VIO".to_owned(), written(pins.vio.as_ref().map(|level| level.to_f64())).to_string())]
+        vec![
+            ("SBU".to_owned(), sbu),
+            ("VIO".to_owned(), written(pins.vio.as_ref().map(|level| level.to_f64())).to_string()),
+        ]
     }
 }
 

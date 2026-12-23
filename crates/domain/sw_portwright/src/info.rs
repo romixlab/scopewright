@@ -138,7 +138,9 @@ impl Info {
 
     /// Why the device last reset, in words.
     pub fn reset_words(&self) -> Option<&'static str> {
-        self.last_reset.as_ref().map(|record| failure(record.cause).unwrap_or_else(|| planned(record.cause)))
+        self.last_reset
+            .as_ref()
+            .map(|record| failure(record.cause).unwrap_or_else(|| planned(record.cause)))
     }
 
     /// Whether the last reset was a failure: a crash, the watchdog or a supply that sagged.
@@ -249,8 +251,17 @@ mod tests {
 
     #[test]
     fn a_build_names_its_commit() {
-        let git = GitInfoOwned { commit: MaxLen::new_unchecked(vec![0xa1, 0xb2, 0xc3, 0xd4, 0xe5]), dirty: true };
-        let version = VersionOwned { major: UNib32(0), minor: UNib32(25), patch: UNib32(1), pre: None, build: None };
+        let git = GitInfoOwned {
+            commit: MaxLen::new_unchecked(vec![0xa1, 0xb2, 0xc3, 0xd4, 0xe5]),
+            dirty: true,
+        };
+        let version = VersionOwned {
+            major: UNib32(0),
+            minor: UNib32(25),
+            patch: UNib32(1),
+            pre: None,
+            build: None,
+        };
         let firmware = FirmwareSummaryOwned {
             name: MaxLen::new_unchecked("portwright".to_owned()),
             version,
@@ -269,8 +280,13 @@ mod tests {
     fn a_label_is_as_long_as_any_device_keeps_until_this_one_says() {
         let mut info = Info::default();
         assert_eq!(info.name_max().get(), MAX_NAME_LEN.get());
-        let told = UserInfoCaps { name_max: NameMax::bounded(12), notes_max: NotesMax::bounded(0), persistent: true };
-        info.take(&Value::of("device.label.CAPABILITIES", None, &told).expect("the limits")).expect("the limits");
+        let told = UserInfoCaps {
+            name_max: NameMax::bounded(12),
+            notes_max: NotesMax::bounded(0),
+            persistent: true,
+        };
+        info.take(&Value::of("device.label.CAPABILITIES", None, &told).expect("the limits"))
+            .expect("the limits");
         assert_eq!((info.name_max().get(), info.notes_max().get()), (12, 0));
         assert!(info.is_label_kept());
     }
@@ -278,7 +294,8 @@ mod tests {
     #[test]
     fn a_name_is_taken_as_text() {
         let mut info = Info::default();
-        info.take(&Value::of("device.label.name", None, &"bench 2".to_owned()).expect("a name")).expect("a name");
+        info.take(&Value::of("device.label.name", None, &"bench 2".to_owned()).expect("a name"))
+            .expect("a name");
         assert_eq!(info.name.as_deref(), Some("bench 2"));
     }
 

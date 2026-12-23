@@ -27,8 +27,11 @@ const PULL_AT: f32 = NAME + MODES + 2.0 * GAP;
 const DRIVE_AT: f32 = PULL_AT + PULLS + GAP;
 const LEVEL_AT: f32 = DRIVE_AT + DRIVES + GAP;
 /// The names over the columns; the modes stand under the bank's own name.
-pub(crate) const COLUMNS: [(f32, Align, &str); 3] =
-    [(PULL_AT, Align::LEFT, "pull"), (DRIVE_AT, Align::LEFT, "drive"), (LEVEL_AT, Align::LEFT, "level")];
+pub(crate) const COLUMNS: [(f32, Align, &str); 3] = [
+    (PULL_AT, Align::LEFT, "pull"),
+    (DRIVE_AT, Align::LEFT, "drive"),
+    (LEVEL_AT, Align::LEFT, "level"),
+];
 /// The top of the trace: a high stays a little under it.
 const TRACE_TOP: f32 = 1.2;
 
@@ -109,7 +112,11 @@ impl<'a> Row<'a> {
             (Mode::PushPullOutput, "Out", "Output: drives high and low."),
             (Mode::OpenDrainOutput, "Open", "Open drain: drives low only, a pull-up makes high."),
         ];
-        let picked = if self.pin.is_off() { Some(0) } else { items.iter().position(|(mode, ..)| self.pin.mode == Some(*mode)) };
+        let picked = if self.pin.is_off() {
+            Some(0)
+        } else {
+            items.iter().position(|(mode, ..)| self.pin.mode == Some(*mode))
+        };
         let name = format!("{} mode", self.name);
         let mut choice = Choice::new(&name, "What the pin does.", picked).width(MODES);
         for (mode, label, about) in items {
@@ -121,7 +128,11 @@ impl<'a> Row<'a> {
 
     /// The mode of a pin that is off: the one that also reads the analog input, where the pin has it.
     fn off(&self) -> Mode {
-        if self.pin.can_mode(Mode::Analog) == Some(false) { Mode::HighZ } else { Mode::Analog }
+        if self.pin.can_mode(Mode::Analog) == Some(false) {
+            Mode::HighZ
+        } else {
+            Mode::Analog
+        }
     }
 
     fn pulls(&self, ui: &mut Ui, asks: &mut Vec<Ask>) {
@@ -169,7 +180,11 @@ impl<'a> Row<'a> {
             Some(Level::Low) => "0",
             None => "–",
         };
-        let text = if state == State::Ready { RichText::new(digit).strong() } else { RichText::new(digit).weak() };
+        let text = if state == State::Ready {
+            RichText::new(digit).strong()
+        } else {
+            RichText::new(digit).weak()
+        };
         let shown = ui.add_sized(LEVEL, egui::Label::new(text));
         let said = format!("{} level {digit}", self.name);
         shown.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, &said));

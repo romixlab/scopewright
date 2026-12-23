@@ -24,7 +24,10 @@ impl Describe for EdgeDescriber {
     }
 
     fn holds(&self) -> Option<Holds> {
-        Some(Holds { text: "pin edges", hover: "Each time the pin went high or low, at the device's own time." })
+        Some(Holds {
+            text: "pin edges",
+            hover: "Each time the pin went high or low, at the device's own time.",
+        })
     }
 
     fn describe(&self, payload: &[u8], _flags: u32, _digits: u8) -> Option<Description> {

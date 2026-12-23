@@ -73,7 +73,11 @@ fn pins(ui: &mut Ui, device: &DevicePanel<Bank>, asks: &mut Vec<Ask>) {
     let name = capitalised(bank.name.as_deref().unwrap_or("pins"));
     Section::new(sign::PINS, &name).columns(&COLUMNS).state(device.state()).show(ui, |ui| {
         if bank.pins.is_empty() {
-            let text = if device.state() == State::Ready { "This bank has no pins." } else { "The pins are not read yet." };
+            let text = if device.state() == State::Ready {
+                "This bank has no pins."
+            } else {
+                "The pins are not read yet."
+            };
             ui.weak(text);
         }
         for row in table(device) {

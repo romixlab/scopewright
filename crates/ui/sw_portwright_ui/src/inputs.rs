@@ -33,7 +33,11 @@ const ACTIONS: [(ButtonAction, &str, &str); 4] = [
         "A press cuts the plug's VBUS, the next one switches it on again. It never switches on what something else cut.",
     ),
     (ButtonAction::CycleVbus, "cycle", "A press cuts the plug's VBUS for 500 ms."),
-    (ButtonAction::ToggleData, "data", "A press cuts the plug's USB data lines, the next one connects them again."),
+    (
+        ButtonAction::ToggleData,
+        "data",
+        "A press cuts the plug's USB data lines, the next one connects them again.",
+    ),
 ];
 
 /// What the person asked for.
@@ -95,7 +99,10 @@ fn button_word(is_pressed: bool) -> &'static str {
 
 /// The name of `action` on its choice.
 fn action_name(action: ButtonAction) -> &'static str {
-    ACTIONS.iter().find(|(known, ..)| *known == action).map_or("an action this app does not know", |(_, name, _)| *name)
+    ACTIONS
+        .iter()
+        .find(|(known, ..)| *known == action)
+        .map_or("an action this app does not know", |(_, name, _)| *name)
 }
 
 /// The button, its presses and the switch.
@@ -109,7 +116,10 @@ fn button_and_switch(ui: &mut Ui, device: &DevicePanel<Inputs>) {
     let values = [
         ("button", Value::new("button", "The button SW202 on the dongle.", position).state(pressed.clone())),
         ("presses", Value::new("presses", "Presses since power-on.", presses).state(pressed.clone())),
-        ("last held", Value::new("last held", "How long the last press was held.", Number::secs(held)).state(pressed)),
+        (
+            "last held",
+            Value::new("last held", "How long the last press was held.", Number::secs(held)).state(pressed),
+        ),
         (
             "switch",
             Value::new(
@@ -120,14 +130,16 @@ fn button_and_switch(ui: &mut Ui, device: &DevicePanel<Inputs>) {
             .state(switched),
         ),
     ];
-    Section::new(sign::PLUG, "Button and switch").fact("each change is a mark on the timeline").show(ui, |ui| {
-        ui.columns(values.len(), |columns| {
-            for (ui, (name, value)) in columns.iter_mut().zip(values) {
-                ui.weak(name);
-                ui.add(value.digits_width(DIGITS));
-            }
+    Section::new(sign::PLUG, "Button and switch")
+        .fact("each change is a mark on the timeline")
+        .show(ui, |ui| {
+            ui.columns(values.len(), |columns| {
+                for (ui, (name, value)) in columns.iter_mut().zip(values) {
+                    ui.weak(name);
+                    ui.add(value.digits_width(DIGITS));
+                }
+            });
         });
-    });
 }
 
 /// What a press does, and what the last one did.

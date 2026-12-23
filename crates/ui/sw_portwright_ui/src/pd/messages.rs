@@ -32,17 +32,21 @@ pub(super) fn section(ui: &mut Ui, device: &DevicePanel<Pd>) {
             ui.weak("The oldest messages are gone: there were too many.");
         }
         let inks = Inks::of(ui, &device.state());
-        ScrollArea::vertical().max_height(LIST).auto_shrink([false, true]).stick_to_bottom(true).show(ui, |ui| {
-            for entry in log.entries() {
-                match entry {
-                    Entry::Message(message) => row(ui, message, &inks),
-                    Entry::Lost(items) => {
-                        let text = format!("lost on the way from the dongle: {}", items.get());
-                        line(ui, "", (text, inks.trouble));
+        ScrollArea::vertical()
+            .max_height(LIST)
+            .auto_shrink([false, true])
+            .stick_to_bottom(true)
+            .show(ui, |ui| {
+                for entry in log.entries() {
+                    match entry {
+                        Entry::Message(message) => row(ui, message, &inks),
+                        Entry::Lost(items) => {
+                            let text = format!("lost on the way from the dongle: {}", items.get());
+                            line(ui, "", (text, inks.trouble));
+                        }
                     }
                 }
-            }
-        });
+            });
     });
 }
 
@@ -69,7 +73,12 @@ impl Inks {
         let tokens = Tokens::of_ui(ui);
         let quiet = tokens.colors.text_muted;
         if *state != State::Ready {
-            return Self { to_device: quiet, from_device: quiet, event: quiet, trouble: quiet };
+            return Self {
+                to_device: quiet,
+                from_device: quiet,
+                event: quiet,
+                trouble: quiet,
+            };
         }
         Self {
             to_device: Kind::Contract.color(&tokens),

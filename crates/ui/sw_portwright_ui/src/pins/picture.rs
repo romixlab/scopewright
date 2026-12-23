@@ -7,9 +7,7 @@ use portwright_api::{CcPolarity, CcPull, CcState, DataPath, Orientation, SbuFunc
 use sw_panels::DevicePanel;
 use sw_portwright::pins::Pins;
 use sw_portwright::words;
-use ve_device::{
-    Board, BoardPicture, Choice, Copper, Number, PlugContact, PlugFront, Section, Value, WordSwitch, block, row, sign,
-};
+use ve_device::{Board, BoardPicture, Choice, Copper, Number, PlugContact, PlugFront, Section, Value, WordSwitch, block, row, sign};
 
 /// The header's pins in their order: the number of the contact, the short name, what it is for.
 const HEADER: [(&str, &str, &str); 12] = [
@@ -59,10 +57,22 @@ const SIDE_B: [(&str, &str); 12] = [
 ];
 
 /// The copper from the plug's SBU contacts to the microcontroller, in millimetres on the board.
-const SBU1_WIRE: [[f32; 2]; 6] =
-    [[7.0, 17.667], [10.0, 17.667], [10.0, 15.833], [16.333, 15.833], [16.333, 19.0], [20.0, 19.0]];
-const SBU2_WIRE: [[f32; 2]; 6] =
-    [[7.0, 18.167], [9.5, 18.167], [9.5, 15.333], [16.833, 15.333], [16.833, 19.667], [20.0, 19.667]];
+const SBU1_WIRE: [[f32; 2]; 6] = [
+    [7.0, 17.667],
+    [10.0, 17.667],
+    [10.0, 15.833],
+    [16.333, 15.833],
+    [16.333, 19.0],
+    [20.0, 19.0],
+];
+const SBU2_WIRE: [[f32; 2]; 6] = [
+    [7.0, 18.167],
+    [9.5, 18.167],
+    [9.5, 15.333],
+    [16.833, 15.333],
+    [16.833, 19.667],
+    [20.0, 19.667],
+];
 /// The copper from H1 and H2 to the microcontroller.
 const H1_WIRE: [[f32; 2]; 4] = [[26.88, 2.667], [26.88, 7.333], [22.333, 7.333], [22.333, 17.333]];
 const H2_WIRE: [[f32; 2]; 4] = [[29.42, 2.667], [29.42, 8.0], [23.0, 8.0], [23.0, 17.333]];
@@ -71,7 +81,11 @@ const SIGNAL: f32 = 1.4;
 
 /// The sides of the plug in the order they are offered: what it is called and what it means.
 const SIDES: [(Orientation, &str, &str); 3] = [
-    (Orientation::Auto, "auto", "Follows the side an SWD session finds the device on. Everything else takes the normal side."),
+    (
+        Orientation::Auto,
+        "auto",
+        "Follows the side an SWD session finds the device on. Everything else takes the normal side.",
+    ),
     (Orientation::Normal, "normal", "SBU1 is wire 1."),
     (Orientation::Swapped, "swapped", "SBU2 is wire 1."),
 ];
@@ -137,23 +151,27 @@ pub(super) fn plug(ui: &mut Ui, device: &DevicePanel<Pins>, asks: &mut Vec<Ask>)
     let pins = device.model();
     let section = Section::new(sign::PLUG, "Plug, seen from its front");
     let section = if pins.is_turned() { section.fact("turned") } else { section };
-    let (side, data) = section.show_with(ui, |ui| orientation(ui, device), |ui| {
-        let held = match pins.sbu_holder() {
-            Some(holder) => format!("{}.", words::held(&holder)),
-            None => "Free: high impedance.".to_owned(),
-        };
-        let side = |contacts: [(&'static str, &'static str); 12]| contacts.map(|contact| plug_contact(pins, contact, &held));
-        PlugFront::new("Plug contacts", "The contacts in the colour of what they carry.", side(SIDE_A), side(SIDE_B))
-            .turned(pins.is_turned())
-            .state(device.state())
-            .show(ui);
-        let data = row(ui, "USB data", |ui| data_switch(ui, device));
-        row(ui, "CC", |ui| {
-            let about = "What the device does with the plug’s CC line. It is known once USB Power Delivery runs.";
-            ui.add(Value::new("CC", about, Number::text(pins.cc.map(cc_words), "")).quiet().state(device.state()));
-        });
-        data
-    });
+    let (side, data) = section.show_with(
+        ui,
+        |ui| orientation(ui, device),
+        |ui| {
+            let held = match pins.sbu_holder() {
+                Some(holder) => format!("{}.", words::held(&holder)),
+                None => "Free: high impedance.".to_owned(),
+            };
+            let side = |contacts: [(&'static str, &'static str); 12]| contacts.map(|contact| plug_contact(pins, contact, &held));
+            PlugFront::new("Plug contacts", "The contacts in the colour of what they carry.", side(SIDE_A), side(SIDE_B))
+                .turned(pins.is_turned())
+                .state(device.state())
+                .show(ui);
+            let data = row(ui, "USB data", |ui| data_switch(ui, device));
+            row(ui, "CC", |ui| {
+                let about = "What the device does with the plug’s CC line. It is known once USB Power Delivery runs.";
+                ui.add(Value::new("CC", about, Number::text(pins.cc.map(cc_words), "")).quiet().state(device.state()));
+            });
+            data
+        },
+    );
     asks.extend(side);
     asks.extend(data);
 }
@@ -172,7 +190,9 @@ fn orientation(ui: &mut Ui, device: &DevicePanel<Pins>) -> Option<Ask> {
 fn data_switch(ui: &mut Ui, device: &DevicePanel<Pins>) -> Option<Ask> {
     let about = "The USB data lines from port 2 of the hub to the device. Cut, the device sees an unplug and keeps its power.";
     let on = device.model().data.map(|data| data == DataPath::Connected);
-    let switch = WordSwitch::new("Data lines", about, on).words("connected", "cut").state(control(device, DATA, None));
+    let switch = WordSwitch::new("Data lines", about, on)
+        .words("connected", "cut")
+        .state(control(device, DATA, None));
     let on = switch.show(ui).wanted?;
     Some(Ask::Data(if on { DataPath::Connected } else { DataPath::Cut }))
 }

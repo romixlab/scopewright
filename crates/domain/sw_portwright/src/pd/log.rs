@@ -102,7 +102,10 @@ mod tests {
     }
 
     fn received(byte: u8) -> PdEventOwned {
-        PdEventOwned::Rx { sop: PdSop::Sop, bytes: MaxLen::new(vec![byte]).expect("one byte fits") }
+        PdEventOwned::Rx {
+            sop: PdSop::Sop,
+            bytes: MaxLen::new(vec![byte]).expect("one byte fits"),
+        }
     }
 
     #[test]

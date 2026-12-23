@@ -35,9 +35,11 @@ impl Limits {
     pub fn of(mode: &VbusMode) -> Option<Self> {
         match mode {
             VbusMode::ForceOn { max_voltage } => Some(Self { voltage: *max_voltage, current: None, power: None }),
-            VbusMode::Auto { max_voltage, max_current, max_power } => {
-                Some(Self { voltage: *max_voltage, current: Some(*max_current), power: Some(*max_power) })
-            }
+            VbusMode::Auto { max_voltage, max_current, max_power } => Some(Self {
+                voltage: *max_voltage,
+                current: Some(*max_current),
+                power: Some(*max_power),
+            }),
             _ => None,
         }
     }
@@ -79,7 +81,11 @@ impl Limits {
     pub fn with_current(self, wanted: Ampere) -> Self {
         let current = Ampere::milli(within(wanted.to_f64(), CURRENT));
         let follows = self.power.is_none() || self.is_following();
-        let power = if follows { Some(product(self.voltage, current)) } else { self.power };
+        let power = if follows {
+            Some(product(self.voltage, current))
+        } else {
+            self.power
+        };
         Self { voltage: self.voltage, current: Some(current), power }
     }
 
@@ -89,12 +95,18 @@ impl Limits {
     pub fn with_power(self, wanted: Watt) -> Self {
         let power = Watt::new(Prefix::Milli, within(wanted.to_f64(), POWER));
         let current = self.current.unwrap_or_else(|| Ampere::milli(thousandths(CURRENT.1)));
-        Self { voltage: self.voltage, current: Some(current), power: Some(power) }
+        Self {
+            voltage: self.voltage,
+            current: Some(current),
+            power: Some(power),
+        }
     }
 
     /// Whether the power limit is the voltage limit times the current limit.
     fn is_following(&self) -> bool {
-        let (Some(current), Some(power)) = (self.current, self.power) else { return false };
+        let (Some(current), Some(power)) = (self.current, self.power) else {
+            return false;
+        };
         (product(self.voltage, current).to_f64() - power.to_f64()).abs() < FOLLOWING.2 / 2.0
     }
 }

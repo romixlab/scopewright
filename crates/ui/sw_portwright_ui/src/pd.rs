@@ -155,7 +155,10 @@ fn steps_of(pd: &Pd) -> (usize, State) {
         Some(PdState::Contract { .. }) => (4, State::Ready),
         Some(PdState::NoPd { .. }) => (3, State::Ready),
         Some(PdState::Failed { .. }) => (2, State::trouble("off", "VBUS stays off until the device is plugged in again.")),
-        Some(_) => (0, State::warning("unknown", "The firmware is newer than this app: it reports a state the app does not know.")),
+        Some(_) => (
+            0,
+            State::warning("unknown", "The firmware is newer than this app: it reports a state the app does not know."),
+        ),
     }
 }
 
@@ -180,7 +183,11 @@ mod tests {
     #[test]
     fn a_device_without_pd_is_told_what_it_may_draw() {
         let offer = |max_current| PdSource::Source { max_current, sender_response: None };
-        let pd = |max_current| Pd { source: Some(offer(max_current)), state: Some(PdState::NoPd { cc: CC }), ..Pd::default() };
+        let pd = |max_current| Pd {
+            source: Some(offer(max_current)),
+            state: Some(PdState::NoPd { cc: CC }),
+            ..Pd::default()
+        };
         let note = |allowed: &str| Some(Foot::Note(format!("No PD: it may draw what CC allows, {allowed}.")));
         assert_eq!(foot(&pd(Ampere::milli(1_490_u32))), note("0.9 A"));
         assert_eq!(foot(&pd(Ampere::milli(1_500_u32))), note("1.5 A"));
@@ -192,7 +199,11 @@ mod tests {
     fn vbus_is_done_only_when_the_dongle_logged_it() {
         let mut pd = Pd { state: Some(PdState::Attached { cc: CC }), ..Pd::default() };
         assert_eq!(steps_of(&pd).0, 2);
-        let on = PdRecordOwned { time: Second::milli(5_u32), port: PdPort::Plug, event: PdEventOwned::Vbus { on: true } };
+        let on = PdRecordOwned {
+            time: Second::milli(5_u32),
+            port: PdPort::Plug,
+            event: PdEventOwned::Vbus { on: true },
+        };
         pd.take(&Value::of("pd_log", None, &on).expect("a record")).expect("a record");
         assert_eq!(steps_of(&pd).0, 3);
     }

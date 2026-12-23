@@ -20,8 +20,14 @@ const BUTTON: f32 = 104.0;
 const DIP: f32 = 314.0;
 /// The times a dip is marked at, in seconds.
 const CYCLE_TICKS: [(f64, &str); 5] = [(0.01, "10 ms"), (0.1, "100 ms"), (1.0, "1 s"), (10.0, "10 s"), (60.0, "60 s")];
-const PULSE_TICKS: [(f64, &str); 6] =
-    [(1e-5, "10 µs"), (1e-4, "100 µs"), (1e-3, "1 ms"), (1e-2, "10 ms"), (0.1, "100 ms"), (1.0, "1 s")];
+const PULSE_TICKS: [(f64, &str); 6] = [
+    (1e-5, "10 µs"),
+    (1e-4, "100 µs"),
+    (1e-3, "1 ms"),
+    (1e-2, "10 ms"),
+    (0.1, "100 ms"),
+    (1.0, "1 s"),
+];
 /// The shortest and the longest off time and pulse the panel offers.
 const CYCLE_TIMES: (Millis<u32>, Millis<u32>) = (Millis::new(10), Millis::new(60_000));
 const PULSE_TIMES: (Micros<u32>, Micros<u32>) = (Micros::new(10), Micros::new(1_000_000));
@@ -62,7 +68,10 @@ impl Cuts {
 
 /// Draws the power cycle, with `cycling` while one runs; gives back what was asked for.
 pub(super) fn cycle(
-    ui: &mut Ui, device: &DevicePanel<Power>, cycling: Option<&State>, (cuts, off): (&mut Cuts, &mut Millis<u32>),
+    ui: &mut Ui,
+    device: &DevicePanel<Power>,
+    cycling: Option<&State>,
+    (cuts, off): (&mut Cuts, &mut Millis<u32>),
 ) -> Option<Ask> {
     let secs = Second::from(*off).to_f64();
     let label = format!("Cut {}", Number::secs(Some(secs)));
@@ -72,11 +81,19 @@ pub(super) fn cycle(
     let (shortest, longest) = CYCLE_TIMES;
     let scale = Second::from(shortest).to_f64()..=Second::from(longest).to_f64();
     let about = "Up to 60 s, on a logarithmic scale. Drag the end of the dip.";
-    let rows = [(None, cuts.vbus), (Some(Kind::Data), cuts.data), (Some(Kind::Sideband), cuts.has_sbu())];
+    let rows = [
+        (None, cuts.vbus),
+        (Some(Kind::Data), cuts.data),
+        (Some(Kind::Sideband), cuts.has_sbu()),
+    ];
     let dip = Dip::new("Off time", about, secs, scale).width(DIP).ticks(&CYCLE_TICKS);
     let dip = rows.into_iter().fold(dip, |dip, (kind, falls)| dip.line(kind, falls));
     let dip = dip.state(cycling.cloned().unwrap_or_else(|| device.state()));
-    let marks = if cycling.is_some() { State::not_now("A power cycle is running.") } else { device.state() };
+    let marks = if cycling.is_some() {
+        State::not_now("A power cycle is running.")
+    } else {
+        device.state()
+    };
     let (button, dip) = Section::new(sign::CYCLE, "Power cycle").show_with(
         ui,
         |ui| ui.add(button),
@@ -118,7 +135,11 @@ pub(super) fn pulse(ui: &mut Ui, device: &DevicePanel<Power>, is_cycling: bool, 
     let secs = Second::from(*length).to_f64();
     let label = format!("Pulse {}", Number::secs(Some(secs)));
     let about = "Cuts VBUS for this long, to see how a device takes a dip.";
-    let state = if is_cycling { State::not_now("A power cycle is running.") } else { action_state(device, PULSE) };
+    let state = if is_cycling {
+        State::not_now("A power cycle is running.")
+    } else {
+        action_state(device, PULSE)
+    };
     let button = PanelButton::new(&label, about).width(BUTTON).state(state);
     let (shortest, longest) = PULSE_TIMES;
     let scale = Second::from(shortest).to_f64()..=Second::from(longest).to_f64();

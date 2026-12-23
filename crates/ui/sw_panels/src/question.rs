@@ -61,7 +61,14 @@ pub(crate) struct Questions {
 impl Questions {
     /// The questions that calls to the device of `role` wait for, on the caller `asking`.
     pub(crate) fn new(asking: Result<Asking, String>, role: String) -> Self {
-        Self { asking, role, open: Vec::new(), answered: None, focused: None, failed: None }
+        Self {
+            asking,
+            role,
+            open: Vec::new(),
+            answered: None,
+            focused: None,
+            failed: None,
+        }
     }
 
     /// Why the panel's calls run without asking; `None` when they ask.
@@ -107,7 +114,9 @@ impl Questions {
         if let Some(why) = &self.failed {
             ve_theme::props::notice(ui, Tone::Crit, format!("The question before a request failed: {why}"));
         }
-        let Some(question) = self.current().cloned() else { return (false, None) };
+        let Some(question) = self.current().cloned() else {
+            return (false, None);
+        };
         let is_new = self.focused != Some(question.id);
         self.focused = Some(question.id);
         let answer = draw(ui, &question, &self.role, is_new);
@@ -192,7 +201,10 @@ fn sent(question: &ApprovalOwned, role: &str) -> String {
 
 /// What `effects` do, the worst first.
 fn meanings(effects: Effects) -> impl Iterator<Item = &'static str> {
-    let known = MEANINGS.into_iter().filter(move |(effect, _)| effects.contains(*effect)).map(|(_, meaning)| meaning);
+    let known = MEANINGS
+        .into_iter()
+        .filter(move |(effect, _)| effects.contains(*effect))
+        .map(|(_, meaning)| meaning);
     let unknown = !effects.unknown().is_empty();
     known.chain(unknown.then_some("This app does not know all it does: data may be lost."))
 }

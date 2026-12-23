@@ -131,7 +131,11 @@ pub fn swd_lines(orientation: Orientation) -> &'static str {
 /// A clock in words: `400 kHz`, `4.0 MHz`.
 pub fn clock_words(clock: &Hertz) -> String {
     let clock = clock.to_f64();
-    if clock < 1e6 { format!("{:.0} kHz", clock / 1e3) } else { format!("{:.1} MHz", clock / 1e6) }
+    if clock < 1e6 {
+        format!("{:.0} kHz", clock / 1e3)
+    } else {
+        format!("{:.1} MHz", clock / 1e6)
+    }
 }
 
 #[cfg(test)]

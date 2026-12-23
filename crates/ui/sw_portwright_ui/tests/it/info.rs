@@ -27,7 +27,13 @@ fn it_shows_what_the_dongle_is() {
     let bench = Bench::start();
     let mut h = open(&bench);
     until(&mut h, "the last item", |h| shows(h, "in use: 0 of 0 words"));
-    for line in ["variant: Main, 2-port hub", "runs: 0.2.0", "build: debug", "cause: power on", "boots: 1"] {
+    for line in [
+        "variant: Main, 2-port hub",
+        "runs: 0.2.0",
+        "build: debug",
+        "cause: power on",
+        "boots: 1",
+    ] {
         assert!(shows(&h, line), "{line}");
     }
     h.snapshot_options("info", &snapshot_options());

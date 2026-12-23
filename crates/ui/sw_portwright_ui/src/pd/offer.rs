@@ -75,7 +75,10 @@ impl Offer {
     fn with_answer(&self, wanted: f64) -> Option<Self> {
         let whole = Second::base(wanted as f32).to_in::<u32>(Prefix::Milli, Rounding::NearestEven, Overflow::Checked)?;
         let answer = Millis::new(whole);
-        Some(Self { answer: (answer > STANDARD_ANSWER).then(|| Second::from(answer)), ..self.clone() })
+        Some(Self {
+            answer: (answer > STANDARD_ANSWER).then(|| Second::from(answer)),
+            ..self.clone()
+        })
     }
 }
 

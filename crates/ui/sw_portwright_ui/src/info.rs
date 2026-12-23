@@ -68,7 +68,11 @@ impl DeviceView for InfoView {
             Ask::Name(name) => (NAME, name, info.name_max()),
             Ask::Notes(notes) => (NOTES, notes, info.notes_max()),
         };
-        let kept = if info.is_label_kept() { "Kept in the dongle." } else { "Kept until the dongle loses its power." };
+        let kept = if info.is_label_kept() {
+            "Kept in the dongle."
+        } else {
+            "Kept until the dongle loses its power."
+        };
         device.send(request, move |device| async move {
             // a longer text does not fit the call, so the dongle could not say why it is refused
             if text.len() > usize::from(max.get()) {
