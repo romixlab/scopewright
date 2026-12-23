@@ -62,6 +62,17 @@ impl Command {
     pub fn summary(&self) -> &str {
         self.item.docs.first().map_or("", |line| line.trim())
     }
+
+    /// The names of its arguments, in order; none for what takes none.
+    #[must_use]
+    pub fn args(&self) -> Vec<&str> {
+        match &self.item.kind {
+            ApiItemKindOwned::Method { args, .. } | ApiItemKindOwned::StreamFn { args, .. } => {
+                args.iter().map(|arg| arg.ident.as_str()).collect()
+            }
+            _ => Vec::new(),
+        }
+    }
 }
 
 /// A path found: its command and the ids a request by path takes.

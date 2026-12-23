@@ -16,6 +16,7 @@ sw_decode_api = { workspace = true }
 sw_items = { workspace = true, features = ["std"] }
 sw_script = { workspace = true }
 sw_script_api = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
 ww_quantity = { workspace = true }
 ww_si = { workspace = true, features = ["std", "time"] }
 

@@ -1,1 +1,49 @@
-pub fn placeholder() {}
+//! Scripts in Rhai, compiled to bytecode (SCR-1): programs, analyses (SCR-4) and decoders (DEC-6).
+//!
+//! [Rhai] is the one public type. Every engine is made in `engine`, with its limits; nothing else makes one. A script
+//! has no files, no network, no `eval` and no import, and reaches the app only through [sw_script::Host].
+
+mod analyse;
+mod bytes;
+mod decode;
+mod engine;
+mod item;
+mod meter;
+mod node;
+mod program;
+mod value;
+mod walk;
+
+use std::sync::Arc;
+use sw_decode_api::DecoderKind;
+use sw_script::{Checked, Fault, Go, Host, Language, Limits, MadeTrack, Samples, Table, Value};
+use sw_script_api::ScriptUse;
+
+/// The language of Scopewright's scripts.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Rhai;
+
+impl Language for Rhai {
+    fn check(&self, text: &str, used_as: ScriptUse, table: &Table) -> Checked {
+        walk::check(text, used_as, table)
+    }
+
+    fn run(&self, text: &str, host: &Arc<dyn Host>, limits: &Limits) -> Result<(), Fault> {
+        program::run(text, host, limits)
+    }
+
+    fn analyse(
+        &self,
+        text: &str,
+        input: &Arc<dyn Samples>,
+        settings: &Value,
+        limits: &Limits,
+        go: Arc<dyn Fn() -> Go + Send + Sync>,
+    ) -> Result<Vec<MadeTrack>, Fault> {
+        analyse::run(text, input, settings, limits, go)
+    }
+
+    fn decoder(&self, name: &str, text: &str, limits: &Limits) -> Result<DecoderKind, Fault> {
+        decode::kind(name, text, limits)
+    }
+}

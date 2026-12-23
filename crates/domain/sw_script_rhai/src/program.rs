@@ -1,0 +1,78 @@
+//! A program: it runs once, calls commands, and ends with its `on_end`.
+
+use crate::engine::{Failed, compile, engine, fail, fault};
+use crate::meter::Meter;
+use crate::node::{self, Reach};
+use crate::value::span;
+use rhai::grain::{Program, SharedProgram, Vm};
+use rhai::{CallFnOptions, Dynamic, Engine, FnPtr, INT, NativeCallContext, Scope};
+use std::sync::{Arc, Mutex, PoisonError};
+use sw_api_types::SessionTime;
+use sw_script::{Fault, Host, Limits};
+use sw_script_api::RunProgress;
+use ww_quantity::DynQuantity;
+use ww_si::Count;
+
+/// The function a script gave to `on_end`, the last one given.
+type AtEnd = Arc<Mutex<Option<FnPtr>>>;
+
+/// Runs `text`, then its `on_end`, also after an error and a stop.
+pub fn run(text: &str, host: &Arc<dyn Host>, limits: &Limits) -> Result<(), Fault> {
+    let mut engine = engine(limits);
+    let looking = host.clone();
+    let meter = Meter::install(&mut engine, limits.steps_max, Box::new(move |steps| looking.step(steps)));
+    let reach = Reach { host: host.clone(), meter: meter.clone() };
+    node::register(&mut engine, &reach);
+    let at_end = AtEnd::default();
+    register(&mut engine, &reach, &at_end);
+    let (_, program) = compile(&engine, text)?;
+    let program = program.into_shared();
+    let mut vm = Vm::new(&engine);
+    let ran = vm.eval_with_callbacks(&mut Scope::new(), &program);
+    let ran = ran.map(|_| ()).map_err(|error| fault(error, &meter));
+    let given = at_end.lock().unwrap_or_else(PoisonError::into_inner).take();
+    let ended = given.map_or(Ok(()), |given| {
+        host.ending();
+        meter.go_on();
+        call_end(&mut vm, &program, &given).map_err(|error| fault(error, &meter))
+    });
+    // the first error is the one that matters; one of `on_end` alone is told
+    ran.and(ended)
+}
+
+/// Calls the function given to `on_end`, with what it captured.
+fn call_end(vm: &mut Vm<'_>, program: &SharedProgram, given: &FnPtr) -> Result<(), Failed> {
+    let program: &Program<'_> = program;
+    let options = CallFnOptions::new().eval_ast(false);
+    let captured = given.curry().to_vec();
+    vm.call_fn_with_options::<Dynamic>(options, &mut Scope::new(), program, given.fn_name(), captured)
+        .map(|_| ())
+}
+
+/// Gives `engine` what only a program has: time, output, progress and `on_end`.
+fn register(engine: &mut Engine, reach: &Reach, at_end: &AtEnd) {
+    type Cx<'a> = NativeCallContext<'a>;
+    let printing = reach.host.clone();
+    engine.on_print(move |text| printing.print(text));
+    let clock = reach.host.clone();
+    engine.register_fn("now", move || clock.now());
+    let sleeping = reach.clone();
+    engine.register_fn("sleep", move |cx: Cx<'_>, time: DynQuantity| {
+        let at = cx.call_position();
+        let time = span(&time).map_err(|why| fail(why, at))?;
+        sleeping.act(at, |host| host.sleep(time))
+    });
+    let sleeping = reach.clone();
+    engine.register_fn("sleep_until", move |cx: Cx<'_>, until: SessionTime| {
+        sleeping.act(cx.call_position(), |host| host.sleep_until(until))
+    });
+    let telling = reach.host.clone();
+    engine.register_fn("progress", move |done: INT, of: INT| {
+        let count = |value: INT| Count::new(u64::try_from(value).unwrap_or(0));
+        telling.progress(RunProgress { done: count(done), of: count(of) });
+    });
+    let given = at_end.clone();
+    engine.register_fn("on_end", move |function: FnPtr| {
+        *given.lock().unwrap_or_else(PoisonError::into_inner) = Some(function);
+    });
+}
