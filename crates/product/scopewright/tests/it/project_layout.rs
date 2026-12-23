@@ -23,7 +23,7 @@ use crate::tabs::{at, current, focused};
 use crate::ui::{Settled, app_on};
 
 /// What a table shows in its title once it reads its track.
-const READ_TABLE: &str = "Table of";
+pub(crate) const READ_TABLE: &str = "Table of";
 
 /// What a table is called whatever it shows.
 const TABLE: &str = "Event table";

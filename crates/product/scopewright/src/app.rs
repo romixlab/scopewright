@@ -516,7 +516,6 @@ impl eframe::App for App {
         let _logic = logweaver_marks::span!("app.logic");
         #[cfg(unix)]
         self.close_stopped(ctx);
-        self.take_opened();
         self.main.shell.host_frame(frame);
         self.main.shell.logic(ctx);
         self.main.close_outlived();
@@ -528,13 +527,15 @@ impl eframe::App for App {
         }
         let _frame = logweaver_marks::span!("app.frame", page: str = self.main.page().key());
         let ctx = ui.ctx().clone();
+        self.main.tabs.set_elsewhere(self.windowed());
+        // before the desk in front changes: the project's desk is its own from its first frame on
+        self.lay_out_opened(&ctx);
         self.take_news(&ctx);
         crate::puck::frame(&ctx);
         sw_timeline_ui::allow_demo(&ctx, self.layered.settings().start.demo_loop);
         sw_timeline_ui::give_levels(&ctx, self.layered.settings().timeline.spectrogram_levels);
         sw_timeline_ui::give_lane_folds(&ctx, self.layered.settings().timeline);
         let waits = crate::edit::Waits { count: self.waiting.count(), lit: self.waiting.is_lit(&ctx) };
-        self.main.tabs.set_elsewhere(self.windowed());
         let (_, asked) = self.main.frame(ui, &mut self.layered, waits);
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(news) = self.main.updates.as_mut().and_then(|u| u.take_start(&mut self.settings.last_release)) {
@@ -546,7 +547,7 @@ impl eframe::App for App {
             self.restore(&ctx, &arrangement);
         }
         self.show_windows(&ctx, waits);
-        self.lay_out_opened(&ctx);
+        self.lay_out_late(&ctx);
         self.close_asked(&ctx);
         self.ask_before_quit(&ctx);
         self.arrangements.answer(&self.main, &self.windows);

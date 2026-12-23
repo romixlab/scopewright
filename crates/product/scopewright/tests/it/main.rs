@@ -22,6 +22,7 @@ mod log;
 mod onto;
 mod open;
 mod opens_on_span;
+mod opens_still;
 mod pages;
 mod picture;
 mod project_layout;

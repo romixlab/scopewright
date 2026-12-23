@@ -56,6 +56,7 @@ tests:
   - crates/product/scopewright/tests/it/stop.rs
   - crates/product/scopewright/tests/it/tabs.rs
   - crates/product/scopewright/tests/it/opens_on_span.rs
+  - crates/product/scopewright/tests/it/opens_still.rs
   - crates/product/scopewright/tests/it/windows.rs
   - crates/domain/sw_commands/tests/it/windows.rs
   - crates/domain/sw_commands/tests/it/sessions.rs
@@ -78,7 +79,11 @@ time or by a marker (`sw_session`).
 - Done: every widget takes its commands from the shared context (`sw_panels`).
 - Done: a timeline first drawn on a session that holds recordings opens on the span they cover, an opened project's too;
   one drawn while it records keeps the live window (`sw_timeline_ui/src/glide.rs`, `open`; test
-  `scopewright/tests/it/opens_on_span.rs`).
+  `scopewright/tests/it/opens_on_span.rs`). It takes the window kept with the project unless the recordings would be
+  under a hundredth of it (`sw_timeline_ui/src/place.rs`).
+- Done: an opened project is laid out before the focus moves to it, and its first frame shows the heads, heights, tiles
+  and window it settles on (`sw_commands/src/opening.rs`, `scopewright/src/app/opened.rs`; test
+  `scopewright/tests/it/opens_still.rs`).
 - Done: tapes are named, renamed and removed (`sw_session/src/tapes.rs`, `sw_commands/src/session.rs`).
 - Done: a new session keeps its data in RAM, up to `session.memory_max`, a share of the machine's RAM; what happens
   there is PLAT-39 ram-limit-mode. It spills to `untitled/<record>-<n>.wwt` under `~/Scopewright` (PLAT-46) on

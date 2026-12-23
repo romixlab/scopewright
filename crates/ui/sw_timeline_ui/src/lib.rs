@@ -357,7 +357,7 @@ impl TimelinePanel {
             at: Tick(commands.now().raw()),
             records: commands.records(),
             empty: self.empty,
-            runs_end: commands.runs_end().map_or(Tick(0), |end| Tick(end.raw())),
+            runs: commands.runs_extent(),
             folds: folds::Folds::of(commands),
             demo: self.start.plays(),
         }
@@ -437,7 +437,7 @@ impl TimelinePanel {
 /// an unsaved result.
 #[cfg(not(target_arch = "wasm32"))]
 fn analysed(analyses: &mut analyse::Analyses, ctx: &egui::Context, chosen: &Chosen, store: &Arc<Store>) {
-    analyses.poll(ctx, store);
+    analyses.poll(ctx);
     if let Some(entry) = &chosen.0 {
         analyses.choose(entry, store);
     }
@@ -489,6 +489,10 @@ impl Widget for TimelinePanel {
             ui.label(format!("{NOT_DRAWN}: {error}"));
             self.error = Some(error);
             return;
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(analyses) = &mut self.analyses {
+            analyses.over(&commands);
         }
         let heads = self.heads(&commands);
         let falling = self.falling();

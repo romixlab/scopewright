@@ -18,13 +18,13 @@ use eventfull_view::heatmap::AxisDirection;
 use eventfull_view::status::LaneState;
 use eventfull_view::{LayoutOwned, PlayClock, ViewState, Window};
 use std::sync::Arc;
-use sw_api_types::TrackId;
 use sw_api_types::ww_si::Secs;
+use sw_api_types::{SessionTime, TrackId};
 #[cfg(not(target_arch = "wasm32"))]
 use sw_capture::Captures;
 use sw_capture::eventfull_store::{LaneTrack, Store};
 use sw_capture::{Tick, TickSpan};
-use sw_commands::Commands;
+use sw_commands::{Commands, RunsExtent};
 use ve_theme::Tokens;
 use ve_widget::context::Context;
 
@@ -62,8 +62,8 @@ pub(crate) struct Drawn {
     moved: bool,
     /// Who holds the window while the session records.
     pub(crate) replay: transport::Replay,
-    /// Where the run ends for the overview strip: the session's time while it records, follows or holds nothing yet,
-    /// held still otherwise.
+    /// Where the run ends for the overview strip while a run is written or none is there yet: the session's time while
+    /// it records, follows or holds nothing yet, held still otherwise.
     run_end: Tick,
     /// How the session's gaps fold by default, as last set: a change, such as its first dated run, sets it again.
     folds: Option<folds::Folds>,
@@ -74,6 +74,8 @@ pub(crate) struct Drawn {
     lane_folds: LaneFolds,
     /// What the lanes' heads were given to say (TL-320).
     facts: Facts,
+    /// Whether a frame drew it.
+    drawn: bool,
     /// The lanes marked failed in the last frame.
     failed: Vec<LaneTrack>,
 }
@@ -141,9 +143,10 @@ impl Drawn {
             fallen,
             lane_folds,
             facts: Facts::new(Arc::clone(commands.describers())),
+            drawn: false,
             failed: Vec::new(),
         };
-        if places.put(&mut drawn)? && commands.records() {
+        if places.put(&mut drawn, commands.runs_span())? && commands.records() {
             // left off the live edge of a recording: the window stays there, and the follow button goes back
             drawn.view.set_following(true).map_err(|e| e.to_string())?;
             drawn.view.pan(FloatSecs::of(0.0)).map_err(|e| e.to_string())?;
@@ -218,23 +221,40 @@ impl Drawn {
             .show_with(ui, rect, &theme, &mut self.view, &mut self.layout, &frame, lanes, named)
             .map_err(|e| e.to_string())?;
         ui.advance_cursor_after_rect(rect);
-        if self.facts.give(&mut self.timeline, &self.store, &heads.texts) {
-            ui.ctx().request_repaint();
-        }
         self.lanes_area = hints::lanes_rect(&theme, rect, (&self.layout, &frame), self.timeline.own_bar());
+        self.settle(ui.ctx(), heads);
         hints::publish_pointer(ui.ctx(), self.timeline.id(), &self.view, self.lanes_area, self.layout.arrangement.orientation);
         let spanned = response.selection_action.and_then(|id| Some((id, self.view.selection().range()?)));
         Ok(((response.lane_action.or(switched), response.unsaved, spanned), self.lanes_area))
     }
 
-    /// The run the session at `now` shows. An empty session has none: the overview strip draws no window box over it.
-    /// A file placed past the session's time ends the run, so play from a cursor on it does not wrap to the start
-    /// (FILE-7).
+    /// Gives the lanes just drawn what `heads` say of them. Their kinds, and so their heights and what their heads say,
+    /// are known only once they were drawn: a frame that shows new ones is drawn again before it shows.
+    fn settle(&mut self, ctx: &egui::Context, heads: &Heads) {
+        let first = !core::mem::replace(&mut self.drawn, true);
+        if self.facts.give(&mut self.timeline, &self.store, &heads.texts) || first {
+            ctx.request_discard("the timeline's lanes are new");
+            // Where egui draws no more passes the next frame has them.
+            ctx.request_repaint();
+        }
+    }
+
+    /// The run the session at `now` shows: from its first recording to the end of its last one, wherever they lie in
+    /// the session's time, or on to [Self::run_end] while one is written. An empty session has none: the overview strip
+    /// draws no window box over it. A file placed past the session's time ends the run, so play from a cursor on it
+    /// does not wrap to the start (FILE-7).
     pub(crate) fn run(&self, now: Now) -> Option<TickSpan> {
         if now.empty {
             return None;
         }
-        TickSpan::new(Tick(0), self.run_end.max(now.runs_end))
+        let Some(runs) = now.runs else {
+            return TickSpan::new(Tick(0), self.run_end);
+        };
+        let end = match runs.end.map(tick) {
+            Some(end) if !runs.open => end,
+            closed => self.run_end.max(closed.unwrap_or(self.run_end)),
+        };
+        TickSpan::new(tick(runs.start), end)
     }
 
     /// Moves `playback`'s player on by a frame, asking `ctx` for the next one while it plays.
@@ -293,6 +313,11 @@ pub(crate) type Chosen = (Option<LaneActionChosen>, Option<UnsavedChosen>, Optio
 /// The host's entries of a lane's menu and of the selection's.
 pub(crate) type Menus = (Option<LaneActions>, Option<SelectionActions>);
 
+/// `at` as a tick of the session's clock.
+fn tick(at: SessionTime) -> Tick {
+    Tick(at.raw())
+}
+
 /// The session as a frame draws it.
 #[derive(Clone, Copy)]
 pub(crate) struct Now {
@@ -302,8 +327,8 @@ pub(crate) struct Now {
     pub(crate) records: bool,
     /// Whether its store holds no track yet.
     pub(crate) empty: bool,
-    /// Where its last closed run ends, such as a file placed past its time.
-    pub(crate) runs_end: Tick,
+    /// Where its runs lie, such as a file placed past its time; `None` without one of its own, as in a comparison.
+    pub(crate) runs: Option<RunsExtent>,
     /// How its gaps fold by default, by whether it holds a dated run (FILE-13).
     pub(crate) folds: folds::Folds,
     /// Whether the demo loop plays over it, at rest between scenes.
@@ -320,7 +345,7 @@ impl Now {
         } else if self.records {
             Some(self.at)
         } else {
-            (self.runs_end > Tick(0)).then_some(self.runs_end)
+            self.runs.and_then(|runs| runs.end).map(tick)
         }
     }
 }
@@ -330,4 +355,33 @@ pub(crate) fn view_on(clock: Clock, span: Secs<u32>) -> Result<ViewState, String
     let anchor = eventfull_time::AxisAnchor::new(clock.key(), Tick(0));
     let window = Window::new(anchor, FloatSecs::of(0.0), FloatSecs::of(f64::from(span.get()))).map_err(|e| e.to_string())?;
     ViewState::new(clock, window).map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Now, RunsExtent, SessionTime, Tick, folds};
+    use sw_api_types::ww_si::Nanos;
+
+    #[test]
+    fn marks_stop_at_the_last_closed_run_while_a_result_is_written_and_follow_a_recording() {
+        // the store holds a run still open, a result being computed, long after the recording ended
+        let runs = RunsExtent {
+            start: SessionTime::new(Nanos::new(10)),
+            end: Some(SessionTime::new(Nanos::new(30))),
+            open: true,
+        };
+        let mut now = Now {
+            at: Tick(9_000),
+            records: false,
+            empty: false,
+            runs: Some(runs),
+            folds: folds::Folds::TrueTime,
+            demo: false,
+        };
+        assert_eq!(now.marks_to(), Some(Tick(30)), "nothing recorded since");
+        now.records = true;
+        assert_eq!(now.marks_to(), Some(Tick(9_000)), "the session records on");
+        now.empty = true;
+        assert_eq!(now.marks_to(), None);
+    }
 }
