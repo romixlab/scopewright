@@ -12,6 +12,7 @@ tests:
   - crates/domain/sw_devices/tests/it/main.rs
   - crates/product/scopewright/tests/it/layouts.rs
   - crates/product/scopewright/tests/it/windows.rs
+  - crates/product/scopewright/tests/it/desks.rs
 ---
 
 Layouts are files. They name sources by role; pinning a role to one device is optional (`sw_layouts`). Done: layout
@@ -30,9 +31,10 @@ files with their widgets, saved, loaded, exported and imported through the `layo
 - Done: the app's arranger keeps the projects in OS windows of their own, by saved path, with where each window
   was; a load opens each one in a window again (`scopewright/src/arrange.rs`). Test:
   `scopewright/tests/it/windows.rs`.
-- Done: the arrangement holds the main window's tiles and widgets beside the project windows, as vhrd_egui's
-  `Shell::arrangement` gives them; a load arranges them in place (`scopewright/src/arrange.rs`). The app answers a
-  save's ask at its next frame. Test: `scopewright/tests/it/windows.rs`.
+- Done: the arrangement holds the tiles of the project in front in the main window beside the project windows, as
+  vhrd_egui's `Shell::arrangement_of` gives them. A load lays out the project in front with them and leaves the
+  others' tiles (`scopewright/src/arrange.rs`, `app/opened.rs`). The app answers a save's ask at its next frame.
+  Tests: `scopewright/tests/it/windows.rs`, `desks.rs`.
 - Done: a widget whose source is in a form no longer read opens without one and the rest of the layout opens as saved
   (`sw_layouts::readable`). A widget can remove itself: its tile and the layout's entry go
   (`sw_panels/src/closing.rs`, `scopewright/src/app/closed.rs`). Test: `scopewright/tests/it/project_layout.rs`.

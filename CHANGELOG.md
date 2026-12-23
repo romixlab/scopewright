@@ -10,6 +10,16 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 - Farm: many dongles as tiles by computer, with cut, cycle and update for all or the picked ones (DEV-35).
 
+### Changed
+
+- Each open project keeps its own tabs, splits and panels when switched, closed and reopened, or restarted (PLAT-8).
+- Loading a layout lays out the project in front and leaves the other projects' tiles (PLAT-9).
+- Tiles open at the last exit of 0.35 are not restored; projects and saved layouts keep theirs (PLAT-8).
+
+### Fixed
+
+- A reopened project gets its second timeline back while another project is open (PLAT-8).
+
 ## [0.35.0] - 2026-12-23
 
 ### Added

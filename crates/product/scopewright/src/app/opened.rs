@@ -1,12 +1,15 @@
-//! Lays out a project opened anew as it was saved (PLAT-8): its tabs in the main window, and its own OS window.
+//! Lays out a project opened anew as it was saved (PLAT-8), in the main window or in its own OS window, and moves its
+//! tiles between the two; lays out a saved layout (PLAT-9).
 
 use eframe::egui;
 use serde_json::Value;
 use sw_api::sw_api_types::SessionId;
 
 use super::App;
-use crate::arrange::PROJECTS_MAX;
+use crate::arrange::{self, Kept, PROJECTS_MAX};
 use crate::own_layout::{OwnLayout, OwnWindow};
+use crate::project_window::{First, ProjectWindow};
+use sw_panels::Opened;
 
 impl App {
     /// Takes the projects opened anew since the last call. Call it before the widgets' logic: the tiles know their
@@ -25,9 +28,8 @@ impl App {
             let Some(info) = commands.session_info(id) else { continue };
             let layout = OwnLayout::read(&kept);
             let laid_out = if let Some(window) = self.windows.iter_mut().find(|window| window.shows(id)) {
-                // The project opened in this window: it takes the whole layout, the main window none.
-                let shell = layout.window.map(|window| window.shell).or(layout.tabs);
-                shell.map_or(Ok(()), |shell| window.shell_mut().arrange(shell))
+                // The project opened in this window, which stays where it is.
+                window.window_mut().lay_out(id, parts(layout.tabs, layout.window))
             } else if self.main.tabs.lists(id, |other| commands.session_info(other).is_some()) {
                 self.lay_out(ctx, id, layout)
             } else {
@@ -40,20 +42,79 @@ impl App {
         }
     }
 
-    /// Adds the tabs of `layout` to the main window for session `id`, and opens its own window; the main window's last
-    /// project has none, so that window's tiles go to the main window too.
+    /// Lays out session `id` as `layout` says: in the main window, or in the window of its own it opens. The main
+    /// window's last project has none, so its tiles go to the main window.
     fn lay_out(&mut self, ctx: &egui::Context, id: SessionId, layout: OwnLayout) -> Result<(), ve_app::ArrangementError> {
         let OwnLayout { tabs, window } = layout;
-        let mut to_main: Vec<Value> = tabs.into_iter().collect();
-        if let Some(OwnWindow { rect, shell }) = window {
-            if self.main.tabs.stays(id).is_none() {
-                self.move_out(ctx, id, rect);
-            }
-            match self.windows.iter_mut().find(|window| window.session() == Some(id)) {
-                Some(window) => window.shell_mut().arrange(shell)?,
-                None => to_main.push(shell),
-            }
+        if let Some(OwnWindow { rect, .. }) = &window
+            && self.main.tabs.stays(id).is_none()
+        {
+            self.move_out(ctx, id, *rect);
         }
-        self.main.add_tabs(id, to_main)
+        let own = self.windows.iter_mut().find(|own| own.session() == Some(id));
+        let shows = own.map_or(&mut self.main, ProjectWindow::window_mut);
+        shows.lay_out(id, parts(tabs, window))
     }
+
+    /// Moves the desk of session `id` from the main window to the window opened last, which is to show it.
+    pub(super) fn desk_out(&mut self, id: SessionId) {
+        let Some(own) = self.windows.last_mut() else { return };
+        let desk = self.main.take_desk(id);
+        if let Err(error) = own.window_mut().lay_out(id, desk.into_iter().collect()) {
+            self.warn(format!("The project's tiles did not move with it: {error}"));
+        }
+    }
+
+    /// Moves the project of `window`, taken out of the windows, back to a tab of the main window with its tiles; the
+    /// main window focuses it.
+    pub(super) fn back(&mut self, mut window: ProjectWindow) {
+        if let Some(id) = window.session() {
+            let desk = window.window_mut().take_desk(id);
+            if let Err(error) = self.main.lay_out(id, desk.into_iter().collect()) {
+                self.warn(format!("The project's tiles did not move with it: {error}"));
+            }
+            self.main.tabs.focus(id);
+        }
+        self.main.tabs.set_elsewhere(self.windowed());
+    }
+
+    /// Lays out the main window's project as a layout's `arrangement` keeps that window's tiles, and opens each project
+    /// it keeps in a window of its own that no window shows.
+    pub(super) fn restore(&mut self, ctx: &egui::Context, arrangement: &Value) {
+        let mut kept = arrange::kept(arrangement);
+        kept.retain(|kept| !self.windows.iter().any(|window| window.path() == Some(kept.project.as_str())));
+        let leaving: Vec<SessionId> = kept.iter().filter_map(|kept| self.main.tabs.session_at(&kept.project)).collect();
+        let front = self.session.commands().focused();
+        // the tiles are for the project the main window goes to when the one in front leaves it
+        let stays = leaving.contains(&front).then(|| self.main.tabs.other_than(&leaving)).flatten();
+        if let Some(shell) = arrange::shell_of(arrangement)
+            && let Err(error) = self.main.lay_out(stays.unwrap_or(front), vec![shell])
+        {
+            self.warn(format!("The layout's tiles could not be restored: {error}"));
+        }
+        for Kept { project, rect } in kept {
+            let connection = match self.session.commands().window() {
+                Ok(connection) => connection,
+                Err(error) => return self.warn(format!("The layout's window for {project} stays closed: {error}")),
+            };
+            let open = self.main.tabs.session_at(&project);
+            self.open_window(ctx, connection, First::Project(project), rect);
+            open.into_iter().for_each(|id| self.desk_out(id));
+        }
+    }
+
+    /// Opens `opened`, a widget the layout gained, on the desk of the project it shows, else of the one in front: a
+    /// tile of the demo does not land among those of the project the person went back to meanwhile.
+    pub(super) fn open_gained(&mut self, opened: Opened) {
+        let Opened { widget, run } = opened;
+        let of = run.and_then(|run| self.main.session_with(run));
+        let own = self.windows.iter_mut().find(|own| of.is_some() && own.session() == of);
+        own.map_or(&mut self.main, ProjectWindow::window_mut).open_widget(of, widget);
+    }
+}
+
+/// The parts of a layout one window lays out: `tabs`, then those of the project's own `window`, whose active tab is
+/// shown.
+fn parts(tabs: Option<Value>, window: Option<OwnWindow>) -> Vec<Value> {
+    tabs.into_iter().chain(window.map(|window| window.shell)).collect()
 }

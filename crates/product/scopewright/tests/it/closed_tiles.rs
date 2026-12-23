@@ -1,4 +1,4 @@
-//! A project's close takes its tiles with it (PLAT-73): those of the other projects and of none stay.
+//! A project's close takes its tiles with it (PLAT-73): those of the other projects stay.
 
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
@@ -14,7 +14,7 @@ use crate::project_layout::{on_files, open_table, saved_with_a_table, tables, ta
 use crate::tabs::{at, current, focused};
 use crate::ui::{Settled, app_on};
 
-/// How many tiles show the devices: tiles of no project.
+/// How many tiles show the devices, over the desks of all projects.
 fn device_lists(h: &Harness<'static, Settled>) -> usize {
     h.state().shell().widgets().filter(|widget| sw_devices_ui::is_devices(*widget)).count()
 }
@@ -32,17 +32,17 @@ fn a_closed_project_s_tiles_close_and_the_others_stay() {
     h.state_mut().shell_mut().open_widget(Box::new(sw_devices_ui::DevicesWidget::default()));
     let untitled = current(&session);
     until(&mut h, "the untitled project's table", |h| tables(h) == [untitled.to_string()]);
+    let before = (timelines(&h), device_lists(&h));
     let area = session.served().session();
     block_on(area.open(&CallContext::local(), at(&file))).expect("opened");
     until(&mut h, "a table of each", |h| tables(h).len() == 2);
-    let before = (timelines(&h), device_lists(&h));
 
     block_on(area.project().close(&CallContext::local())).expect("saved, nothing to ask");
     until(&mut h, "the other project in front", |h| focused(h, sw_commands::UNTITLED));
     h.run_steps(4);
     assert_eq!(tables_held(&h), 1, "the closed project's table went");
     assert_eq!(tables(&h), [untitled.to_string()], "the other project's stays");
-    assert_eq!((timelines(&h), device_lists(&h)), before, "so do the tiles of no project");
+    assert_eq!((timelines(&h), device_lists(&h)), before, "so do its timeline and its device list");
 }
 
 #[test]

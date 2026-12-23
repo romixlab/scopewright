@@ -10,6 +10,7 @@ mod audio_panel;
 mod closed_tiles;
 mod dated;
 mod demo_loop;
+mod desks;
 mod devices;
 mod import;
 mod inputs;

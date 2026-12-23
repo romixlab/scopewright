@@ -1,12 +1,13 @@
-//! The layout a project keeps as its own (PLAT-8): its tabs in the main window with their tiles, and its own OS window.
+//! The layout a project keeps as its own (PLAT-8): its tabs with their tiles, in the main window or in its own OS window.
 //!
 //! It is a JSON object: `{"tabs": {...}, "window": {"rect": [x, y, width, height], "shell": {...}}}`, each part left
-//! out when the project has none. `tabs` and `shell` are in the shell's own form.
+//! out when the project has none. `tabs` and `shell` are in the shell's own form. A project saved by Scopewright 0.35 or
+//! older may have both: tiles of its own in the main window beside those of its OS window.
 
 use serde_json::{Map, Value, json};
 use sw_api::sw_api_types::SessionId;
 
-use crate::arrange::{read_rect, write_rect};
+use crate::arrange::{of_this_version, read_rect, write_rect};
 use crate::project_window::{Placed, ProjectWindow};
 use crate::window::Window;
 
@@ -33,10 +34,10 @@ impl OwnLayout {
     pub(crate) fn read(value: &Value) -> Self {
         let part = |value: &Value, key: &str| value.get(key).filter(|part| !part.is_null()).cloned();
         let window = value.get("window").and_then(|window| {
-            let shell = part(window, "shell")?;
+            let shell = of_this_version(part(window, "shell")?);
             Some(OwnWindow { rect: window.get("rect").and_then(read_rect), shell })
         });
-        Self { tabs: part(value, "tabs"), window }
+        Self { tabs: part(value, "tabs").map(of_this_version), window }
     }
 
     /// The layout as [OwnLayout::read] reads it; `None` for one with no part.
@@ -58,11 +59,17 @@ impl OwnLayout {
 
 /// The layout session `id`'s project has now in `main` and `windows`; `None` when nothing shows the project.
 pub(crate) fn of(id: SessionId, main: &Window, windows: &[ProjectWindow]) -> Option<Value> {
-    let window = windows.iter().find(|window| window.shows(id)).and_then(|window| {
-        let shell = window.shell().arrangement().ok()?;
-        Some(OwnWindow { rect: window.rect(), shell })
-    });
-    OwnLayout { tabs: main.tabs_of(id), window }.write()
+    let layout = match windows.iter().find(|window| window.shows(id)) {
+        Some(window) => {
+            let shell = window.window().tabs_of(id)?;
+            OwnLayout {
+                tabs: None,
+                window: Some(OwnWindow { rect: window.rect(), shell }),
+            }
+        }
+        None => OwnLayout { tabs: main.tabs_of(id), window: None },
+    };
+    layout.write()
 }
 
 #[cfg(test)]
