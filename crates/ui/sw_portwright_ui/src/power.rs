@@ -92,8 +92,8 @@ impl DeviceView for PowerView {
         let cycling = self.cycling(ui, device);
         let cut = cut_note(device, &limits);
         let card = match &cut {
-            Some((matter, then)) => device.card("Power").trouble(matter, then),
-            None => device.card("Power"),
+            Some((matter, then)) => device.card(ui).trouble(matter, then),
+            None => device.card(ui),
         };
         card.show(ui, |ui| {
             let switch = switch_state(device, &limits, cycling.as_ref().filter(|_| self.cuts.vbus));
@@ -169,14 +169,6 @@ fn write_mode(device: &mut DevicePanel<Power>, (request, name): (&'static str, &
     });
 }
 
-/// The state of the control of the property `name`: disabled with the reason on a firmware without it.
-fn known(device: &DevicePanel<Power>, name: &str) -> State {
-    match device.missing(name) {
-        Some(why) => State::not_now(why),
-        None => device.state_of(name),
-    }
-}
-
 /// What cut the plug's VBUS and what to do about it, for the panel's foot; `None` while nothing did.
 fn cut_note(device: &DevicePanel<Power>, limits: &Limits) -> Option<(String, &'static str)> {
     if device.state() != State::Ready {
@@ -210,7 +202,7 @@ fn switch_state(device: &DevicePanel<Power>, limits: &Limits, cycling: Option<&S
     if device.state() == State::Ready && power.is_held() {
         return State::not_now(HELD);
     }
-    match known(device, SWITCH) {
+    match device.known(SWITCH) {
         State::Ready if power.vbus == Some(VbusState::Off) && power.is_above(limits) => State::not_now(above(power, limits)),
         State::Ready => vbus_state(power.vbus),
         asked => asked,
@@ -287,7 +279,7 @@ fn header(ui: &mut Ui, device: &DevicePanel<Power>, asks: &mut Vec<Ask>) {
             ui.spacing_mut().item_spacing.x = 12.0;
             let about = format!("The computer's own VBUS, not a regulated 5 V. Cut above {limit}. Its current is not measured.");
             let rating = format!("≤ {limit}");
-            let state = match known(device, HEADER) {
+            let state = match device.known(HEADER) {
                 State::Ready => vbus_state(power.header_vbus),
                 asked => asked,
             };
@@ -297,7 +289,7 @@ fn header(ui: &mut Ui, device: &DevicePanel<Power>, asks: &mut Vec<Ask>) {
             asks.extend(asked.wanted.map(|on| Ask::Header(mode(on))));
             let about = "An isolated contact for up to 60 V and 0.55 A.";
             let relay = ContactBox::new("Relay", about, power.relay).words("closed", "open").place("pins 11 and 12");
-            let asked = relay.rating("60 V").state(known(device, RELAY)).show(ui);
+            let asked = relay.rating("60 V").state(device.known(RELAY)).show(ui);
             asks.extend(asked.wanted.map(Ask::Relay));
         });
     });

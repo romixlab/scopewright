@@ -1,8 +1,8 @@
 //! A USB PD message as text: one line and its facts, the same wherever a person or an agent reads them.
 
 use super::{
-    PdAbility, PdAsked, PdBodyOwned, PdDataRole, PdDirection, PdHeader, PdMessageOwned, PdPacket, PdPort, PdPowerRole, PdReceipt,
-    PdRevision, PdSender, PdStep, PdSupply, PdTaken, PdTrouble, PdVendor, PdWish,
+    PdAbility, PdAsked, PdBodyOwned, PdCurrent, PdDataRole, PdDirection, PdHeader, PdMessageOwned, PdPacket, PdPort, PdPowerRole,
+    PdReceipt, PdRevision, PdSender, PdStep, PdSupply, PdTaken, PdTrouble, PdVendor, PdWish,
 };
 use crate::i2c::bytes_text;
 use ww_si::{Bytes, Rounding, prefix};
@@ -185,11 +185,19 @@ fn supply_text(supply: &PdSupply) -> String {
             format!("PPS {lowest:#} to {highest:#} {current:#.2}{limited}")
         }
         PdSupply::AdjustableEpr { lowest, highest, power } => format!("AVS {lowest:#} to {highest:#} {power:#}"),
-        PdSupply::AdjustableSpr { low, high } if high.get() == 0 => format!("AVS 9 V to 15 V {low:#.2}"),
-        PdSupply::AdjustableSpr { low, high } => format!("AVS 9 V to 15 V {low:#.2}, to 20 V {high:#.2}"),
+        PdSupply::AdjustableSpr { low, high } => adjustable_text(*low, *high),
         PdSupply::Empty => "none".to_owned(),
         PdSupply::Reserved { object } => format!("unknown supply {object:#010x}"),
         PdSupply::Unknown(_) => "of a later version".to_owned(),
+    }
+}
+
+/// An adjustable supply of the standard range: `low` up to 15 V, `high` up to 20 V, zero when it ends at 15 V.
+fn adjustable_text(low: PdCurrent, high: PdCurrent) -> String {
+    if high.get() == 0 {
+        format!("AVS 9 V to 15 V {low:#.2}")
+    } else {
+        format!("AVS 9 V to 15 V {low:#.2}, to 20 V {high:#.2}")
     }
 }
 
@@ -201,6 +209,7 @@ fn list_facts(name: &'static str, supplies: &[PdSupply], abilities: &[PdAbility]
     facts
 }
 
+// spirit-level: allow(function-complexity) a list of names, one per ability, that the compiler keeps complete
 fn ability_text(ability: PdAbility) -> &'static str {
     match ability {
         PdAbility::DualRolePower => "can give and take power",
@@ -303,7 +312,7 @@ fn trouble_text(trouble: PdTrouble) -> &'static str {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{PdCurrent, PdKind, PdVoltage};
+    use super::super::{PdKind, PdVoltage};
     use super::*;
     use ww_api::prelude::MaxLen;
     use ww_si::Nanos;
@@ -356,6 +365,13 @@ mod tests {
         let request = request(PdTaken::Offer { supply: five_volts() }, asked);
         assert_eq!(request.line(), "Request: takes offer 1, 5 V, with 0.50 A");
         assert!(request.facts().contains(&("could use", "3.00 A".to_owned())));
+    }
+
+    #[test]
+    fn an_adjustable_supply_names_20_v_only_where_it_goes_there() {
+        let text = |high| supply_text(&PdSupply::AdjustableSpr { low: PdCurrent::new(3000), high: PdCurrent::new(high) });
+        assert_eq!(text(0), "AVS 9 V to 15 V 3.00 A");
+        assert_eq!(text(2250), "AVS 9 V to 15 V 3.00 A, to 20 V 2.25 A");
     }
 
     #[test]

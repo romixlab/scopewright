@@ -1,7 +1,8 @@
 //! Who drives the pins: the plug's data and SBU lines, the header, the level of the I/O (PWR-3).
 
 use portwright_api::{
-    Cause, CcState, DataPath, HeaderFunction, Holder, Orientation, PdState, SbuFunction, TargetLevel, TargetState, VbusState, VioRange,
+    BoardVariant, Cause, CcState, DataPath, HeaderFunction, Holder, Orientation, PdState, SbuFunction, TargetLevel, TargetState, VbusState,
+    VioRange,
 };
 use sw_tree::live::{Model, Plan};
 use sw_tree::typed::{Device, Value};
@@ -14,6 +15,8 @@ const CHANGES_MIN: Millis<u32> = Millis::new(50);
 /// What the pins last said.
 #[derive(Debug, Clone, Default)]
 pub struct Pins {
+    /// Which board it is: only one of them has the SBU lines on the hub.
+    pub variant: Option<BoardVariant>,
     /// Whether the plug has power.
     pub vbus: Option<VbusState>,
     /// Whether the USB data lines reach the plug.
@@ -55,6 +58,7 @@ impl Model for Pins {
             .follow("header", &["vbus_sw", "relay", "io_function"], CHANGES_MIN)
             .follow("sbu", &["function", "level"], CHANGES_MIN)
             .follow("vio", &["level", "target"], CHANGES_MIN)
+            .read("device.variant")
             .read("sbu.pullups")
             .read("vio.range"))
     }
@@ -62,6 +66,7 @@ impl Model for Pins {
     // spirit-level: allow(function-complexity) one line per property, a split would scatter them
     fn take(&mut self, value: &Value) -> Result<(), Error> {
         match value.name.as_str() {
+            "device.variant" => self.variant = Some(value.read()?),
             "plug.vbus" => self.vbus = Some(value.read()?),
             "plug.data" => self.data = Some(value.read()?),
             "plug.orientation" => self.orientation = Some(value.read()?),
@@ -106,6 +111,11 @@ impl Pins {
             HeaderFunction::Gpio => Cause::Holder(Holder::HeaderGpioH1H2),
             HeaderFunction::Unknown(_) => Cause::Unknown(0),
         })
+    }
+
+    /// Whether the board has no port of its hub wired to the SBU lines; `false` until it said which board it is.
+    pub fn lacks_sbu_usb(&self) -> bool {
+        self.variant == Some(BoardVariant::Main)
     }
 
     /// Whether the plug's row B counts as its first side.
