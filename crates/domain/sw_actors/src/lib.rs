@@ -12,6 +12,7 @@ mod paths;
 mod policy;
 mod registry;
 mod ruling;
+mod scripts;
 mod watch;
 
 pub use approvals::{Settled, Waiter};
@@ -21,6 +22,7 @@ pub use paths::{Access, PathRefused, Reach, confine};
 pub use policy::{Device, PERSON_ASKED, counted, counted_for, default_policy};
 pub use registry::{ACTORS_KEPT_MAX, CONNECTIONS_PER_ACTOR_MAX, Connection, JoinError, Joining, actor_id};
 pub use ruling::{Call, Refusal, Rights, Ruling, clipped, head};
+pub use scripts::{LISTED_MAX, Trust};
 pub use watch::{Follower, Moved};
 
 use std::sync::{Mutex, MutexGuard};
@@ -67,6 +69,8 @@ struct State {
     /// The policy changed since [State::take_moved].
     policy_moved: bool,
     grants: grants::Grants,
+    /// The scripts that run, and on whose behalf.
+    scripts: scripts::Scripts,
     approvals: approvals::Approvals,
     /// How far an agent's or a tool's file paths reach.
     reach: Reach,
@@ -98,6 +102,7 @@ impl Actors {
             policy: default_policy(),
             policy_moved: false,
             grants: grants::Grants::default(),
+            scripts: scripts::Scripts::default(),
             approvals: approvals::Approvals::default(),
             reach: Reach::default(),
             follower: None,
@@ -181,6 +186,7 @@ impl Actors {
             state.approvals.end_connection(connection, &ApprovalStateOwned::Withdrawn);
             let Some(id) = state.registry.leave(connection) else { return };
             state.approvals.end_actor(id, &ApprovalStateOwned::Withdrawn);
+            state.scripts.ended(id);
             if state.registry.get(id).is_some_and(|a| a.kind != ActorKind::Person) {
                 state.grants.revoke_actor(id);
             }

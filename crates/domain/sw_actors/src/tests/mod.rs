@@ -1,5 +1,7 @@
 //! The actors as the gate and the commands use them, and the helpers the module tests share.
 
+mod scripts;
+
 use crate::{Actors, Call, Connection, Device, Joining, Moved, Refusal, Rights, Ruling, Settings, Settled, actor_id};
 use sw_actors_api::{ActorsError, ApprovalFilter};
 use sw_api_types::{

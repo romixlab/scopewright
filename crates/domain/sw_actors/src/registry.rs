@@ -53,6 +53,8 @@ pub enum JoinError {
     TooManyConnections,
     /// Only a person's connection may ask its own questions.
     NotAPerson,
+    /// The caller is a script, and no script starts another.
+    IsAScript,
 }
 
 impl core::fmt::Display for JoinError {
@@ -65,6 +67,7 @@ impl core::fmt::Display for JoinError {
             Self::ConnectionInUse => f.write_str("the connection already has an actor"),
             Self::NoActor => f.write_str("no actor is on that connection"),
             Self::TooManyConnections => write!(f, "the actor is on {CONNECTIONS_PER_ACTOR_MAX} connections already"),
+            Self::IsAScript => f.write_str("a script starts no other script"),
             Self::NotAPerson => f.write_str("only a person's caller asks its own questions"),
         }
     }
