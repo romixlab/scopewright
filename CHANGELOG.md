@@ -20,7 +20,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - GPIO panel: set mode, pull, level and edge speed per pin; recorded edges read as text (GPIO-1, GPIO-2).
 - Settings panel: what the dongle does at power-on, its button, plug UART and VBUS limits (DEV-3).
 - Firmware panel: the running version and an update step by step; no updater is linked yet (DEV-4).
-- Log panel: a device's log, read with its firmware file, and what of it was lost (LOG-1).
+- Log panel: a device's defmt log as text, read with the firmware's ELF file, and what was lost (LOG-1).
 - The I2C commander reads and writes a BQ76952 battery monitor by register name and bit (I2C-3).
 - Decoders panel: attach decoders to sources; they decode recordings and follow live ones (DEC-1).
 - I2C transactions with a BQ76952 are decoded into named registers and subcommands (DEC-2).
@@ -30,7 +30,6 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A state's value is unknown while its device is away (TL-4).
 - Properties a device sends at each change can be recorded: numbers as series, others as states (DEV-33).
 - The device view watches such a property: its value now and at each change (DEV-33).
-- The Log panel shows a device's defmt log as text, lists included, read with the firmware's ELF file (LOG-1).
 
 ### Fixed
 
