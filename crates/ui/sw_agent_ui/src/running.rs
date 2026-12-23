@@ -22,6 +22,15 @@ struct Said {
     repainter: Repainter,
 }
 
+impl Said {
+    /// Keeps `reports` for the tile, the newest [REPORTS_MAX].
+    fn add(&mut self, reports: Vec<Report>) {
+        self.reports.extend(reports);
+        let over = self.reports.len().saturating_sub(REPORTS_MAX);
+        self.reports.drain(..over);
+    }
+}
+
 /// The program of a tile: [sw_agent::Agents] keeps it while its tile is rebuilt in another window.
 pub(crate) struct Running {
     terminal: SharedTerminal,
@@ -55,9 +64,7 @@ impl Sink for Feed {
             }
         }
         let mut kept = locked(&self.said);
-        kept.reports.extend(said);
-        let over = kept.reports.len().saturating_sub(REPORTS_MAX);
-        kept.reports.drain(..over);
+        kept.add(said);
         kept.repainter.repaint();
         answers
     }
@@ -174,7 +181,18 @@ impl Area for TerminalArea {
         if let Some(size) = answer.resized {
             let _taken = self.running.pty.resize(PtySize { columns: size.columns, rows: size.rows });
         }
+        if !answer.reports.is_empty() {
+            locked(&self.running.said).add(answer.reports);
+            ui.ctx().request_repaint();
+        }
         answer.link
+    }
+
+    fn hidden(&mut self) {
+        let bytes = self.view.hidden();
+        if !bytes.is_empty() {
+            let _taken = self.running.pty.send(&bytes);
+        }
     }
 
     fn focus(&self, ctx: &Context) {

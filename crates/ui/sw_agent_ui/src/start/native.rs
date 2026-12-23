@@ -374,7 +374,7 @@ fn begin(commands: &Commands, order: Order, project: Option<PathBuf>, ctx: &egui
 mod tests {
     use super::{Order, connect, folder, is_shared, keep, kept, uuid, wanted};
     use crate::start::Choice;
-    use std::path::{Path, PathBuf};
+    use std::path::PathBuf;
     use sw_agent::{Conversation, Here, KeptHere, Preset, TileId};
     use sw_api::sw_api_types::SessionId;
 

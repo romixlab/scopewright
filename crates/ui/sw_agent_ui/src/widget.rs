@@ -58,6 +58,8 @@ struct Live {
     seat: Seat,
     /// It takes the keyboard once it is drawn: a program the person just started.
     takes_keys: bool,
+    /// The last frame drew it: a tile behind another tab is not.
+    is_drawn: bool,
     /// Dropped with the tile: the program ends once no tile shows it.
     _shown: Shown,
 }
@@ -113,6 +115,7 @@ impl Ready {
     /// Draws the program of the tile under its strip; what the person chose once it ended.
     fn run(&mut self, ui: &mut Ui) -> Option<After> {
         let live = self.live.as_mut()?;
+        live.is_drawn = true;
         let name = live.seat.name.as_str();
         self.strip.ui(ui, name);
         let mut after = None;
@@ -126,7 +129,11 @@ impl Ready {
         if is_typed_in(ui.ctx(), room) {
             self.title.typed();
         }
-        let links = ProjectLinks { ctx: &self.ctx, commands: &self.commands, session: live.seat.session };
+        let links = ProjectLinks {
+            ctx: &self.ctx,
+            commands: &self.commands,
+            session: live.seat.session,
+        };
         if let Some(used) = live.area.ui(ui, &links) {
             links::follow(&links, &self.api, &used);
         }
@@ -156,6 +163,9 @@ impl Ready {
     /// Takes in what the program said, how it ended, and whether one of its calls waits.
     fn listen(&mut self) {
         let Some(live) = &mut self.live else { return };
+        if !std::mem::take(&mut live.is_drawn) {
+            live.area.hidden();
+        }
         let name = live.seat.name.as_str();
         for report in live.area.take_reports() {
             if let Told::Clipboard(text) = self.title.take(report) {
@@ -187,6 +197,7 @@ impl Ready {
         self.calls_seen = None;
         self.live = Some(Live {
             takes_keys: true,
+            is_drawn: true,
             area: Box::new(area),
             seat: begun.seat,
             _shown: begun.shown,
@@ -211,7 +222,13 @@ impl AgentWidget {
         };
         let area = crate::running::TerminalArea::new(running, tile, &ready.ctx);
         ready.title = Title::resumed(phase);
-        ready.live = Some(Live { takes_keys: false, area: Box::new(area), seat, _shown: shown });
+        ready.live = Some(Live {
+            takes_keys: false,
+            is_drawn: true,
+            area: Box::new(area),
+            seat,
+            _shown: shown,
+        });
     }
 
     /// Does what the person `asked` for with a click.
