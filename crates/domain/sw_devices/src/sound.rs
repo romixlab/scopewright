@@ -105,7 +105,7 @@ pub trait SoundInput: Send + Sync {
 
 impl<I> SoundInput for AudioInputServer<I>
 where
-    I: AudioInput + Send + Sync + 'static,
+    I: AudioInput<Stream: Send> + Send + Sync + 'static,
     I::Stream: Send + 'static,
 {
     fn format(&self) -> Option<Format> {
@@ -158,12 +158,12 @@ fn endpoint(input: &impl AudioInput, id: &str) -> Result<EndpointOwned, RefusalO
 ///
 /// An endpoint's key is [SOUND_KEY_PREFIX] and its id. Its server lives as long as the port, so the settings a client
 /// set survive a close and an open. A sound card has no light to blink and never moves into the hub.
-pub struct SoundPort<I: AudioInput + Send + Sync + 'static> {
+pub struct SoundPort<I: AudioInput<Stream: Send> + Send + Sync + 'static> {
     shared: Arc<Shared<I>>,
 }
 
 /// What the port and the follower it gave the other port share.
-struct Shared<I: AudioInput + Send + Sync + 'static> {
+struct Shared<I: AudioInput<Stream: Send> + Send + Sync + 'static> {
     inner: Arc<dyn HubPort>,
     input: Arc<I>,
     heard: Heard,
@@ -171,7 +171,7 @@ struct Shared<I: AudioInput + Send + Sync + 'static> {
 }
 
 /// The port's state.
-struct Held<I: AudioInput + Send + Sync + 'static> {
+struct Held<I: AudioInput<Stream: Send> + Send + Sync + 'static> {
     /// A server per endpoint opened once, by key, each probing again as the system tells changes while it lives;
     /// `None` where the backend tells none.
     servers: Vec<(String, Arc<AudioInputServer<I>>, Option<Following>)>,
@@ -181,7 +181,7 @@ struct Held<I: AudioInput + Send + Sync + 'static> {
 
 impl<I> SoundPort<I>
 where
-    I: AudioInput + Send + Sync + 'static,
+    I: AudioInput<Stream: Send> + Send + Sync + 'static,
     I::Stream: Send + 'static,
 {
     /// The devices of `inner` with the capture endpoints of `input`.
@@ -214,7 +214,7 @@ where
     }
 }
 
-impl<I: AudioInput + Send + Sync + 'static> Shared<I> {
+impl<I: AudioInput<Stream: Send> + Send + Sync + 'static> Shared<I> {
     fn held(&self) -> MutexGuard<'_, Held<I>> {
         crate::locked(&self.held)
     }
@@ -239,7 +239,7 @@ impl<I: AudioInput + Send + Sync + 'static> Shared<I> {
     }
 }
 
-impl<I: AudioInput + Send + Sync + 'static> Beside for Shared<I> {
+impl<I: AudioInput<Stream: Send> + Send + Sync + 'static> Beside for Shared<I> {
     fn inner(&self) -> &Arc<dyn HubPort> {
         &self.inner
     }
@@ -323,7 +323,7 @@ fn no_move() -> PortError {
 
 impl<I> HubPort for SoundPort<I>
 where
-    I: AudioInput + Send + Sync + 'static,
+    I: AudioInput<Stream: Send> + Send + Sync + 'static,
     I::Stream: Send + 'static,
 {
     fn devices(&self) -> BoxFuture<'_, Result<Listing, PortError>> {
