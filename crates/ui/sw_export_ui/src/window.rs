@@ -302,6 +302,11 @@ impl ExportWindow {
                     notices::raise(ctx, "Export cancelled", "No file was left behind");
                     return false;
                 }
+                Some(Ended::Lost(why)) => {
+                    let why = format!("{why}. The file appears once it is whole: {}", self.path);
+                    notices::raise(ctx, "Export goes on unseen", why);
+                    return false;
+                }
                 Some(Ended::Failed(why)) => self.back(format!("The file was not written: {why}")),
                 None => {}
             },
@@ -495,6 +500,8 @@ enum Ended {
     Written,
     Stopped,
     Failed(String),
+    /// The job could not be read, as when the window turned to another project: it goes on unseen.
+    Lost(String),
 }
 
 impl Running {
@@ -521,7 +528,7 @@ impl Running {
                     JobStateOwned::Unknown(_) => Some(Ended::Failed("the job ended in a state this app does not know".to_owned())),
                 }
             }
-            Err(error) => Some(Ended::Failed(format!("the job is not listed any more: {error}"))),
+            Err(error) => Some(Ended::Lost(error.to_string())),
         }
     }
 
