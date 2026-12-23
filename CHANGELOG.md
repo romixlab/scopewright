@@ -40,6 +40,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `view.play_stretch` and `view.jump_stretch` play and jump the same way, for agents too (TL-356, AI-1).
 - `scripts`: agents write, check and run Rhai scripts, with their own permissions and limits on steps and memory (SCR-1).
 - `scripts.confirm` and `scripts.at_end` set what is asked before a script runs and what follows its end (SCR-1).
+- Play, Space, pauses at the end of a recording; a second play button, Shift+Space, plays on to the project's end (TL-356).
 
 ### Changed
 

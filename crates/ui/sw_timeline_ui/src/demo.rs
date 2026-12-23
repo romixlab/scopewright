@@ -271,8 +271,9 @@ impl Scene {
 /// `ask` as the scene's own timeline takes it.
 fn bar_ask(ask: Ask) -> TransportAsk {
     match ask {
-        Ask::PlayPause => TransportAsk::PlayPause,
+        Ask::Pause => TransportAsk::Pause,
         Ask::Stretch => TransportAsk::Stretch,
+        Ask::Through => TransportAsk::Through,
         Ask::Stop => TransportAsk::Stop,
         Ask::Back => TransportAsk::Back,
         Ask::Next => TransportAsk::Next,
@@ -328,7 +329,8 @@ impl Playing {
         let transport = bar_ask(ask);
         match &mut scene.0 {
             Some(shown) => shown.timeline.ask_bar(ctx, BarAsk { transport: Some(transport), ..BarAsk::default() }),
-            None if ask == Ask::PlayPause => self.held = plays,
+            // between two scenes nothing is recorded: both plays go on with the loop
+            None if matches!(ask, Ask::Pause | Ask::Stretch | Ask::Through) => self.held = plays,
             None => {}
         }
         Ok(())
@@ -343,8 +345,9 @@ impl Playing {
     fn transport(&self, scene: &Scene) -> State {
         let Some(shown) = &scene.0 else {
             let mut state = State::off(BETWEEN_SCENES);
-            state.off.play = None;
+            (state.off.play, state.off.through) = (None, None);
             state.playing = self.plays(scene).then_some(Speed::FORWARD);
+            state.through = state.playing.is_some();
             return state;
         };
         let mut state = State::of(&shown.view, TickSpan::new(Tick(0), self.director.run_end()), false);
