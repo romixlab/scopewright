@@ -6,6 +6,13 @@ use ww_si::{Bytes, Secs};
 
 use crate::Cause;
 
+/// How many notes of a release are kept.
+pub const NOTES_MAX: usize = 8;
+/// How long a note of a release is, in bytes.
+pub const NOTE_LEN_MAX: usize = 200;
+/// How long the day of a release is as text, in bytes.
+pub const PUBLISHED_LEN_MAX: usize = 32;
+
 /// A released firmware.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Release {
@@ -32,7 +39,8 @@ pub trait FirmwareUpdater: Send + Sync {
     /// It changes nothing.
     fn check<'a>(&'a self, role: &'a str, release: &'a Release) -> BoxFuture<'a, Result<Bytes<u32>, Cause>>;
 
-    /// Waits until the device of `role`, which was asked to restart, is in its bootloader.
+    /// Waits until the device of `role`, which was asked to restart, is in its bootloader. One whose last write broke is
+    /// there already; one that is not found has to end this with a reason.
     fn restarted<'a>(&'a self, role: &'a str) -> BoxFuture<'a, Result<(), Cause>>;
 
     /// Writes the image of `release` and tells `written` how much is in the flash.
@@ -58,11 +66,36 @@ pub fn linked() -> Option<&'static dyn FirmwareUpdater> {
 }
 
 impl Release {
+    /// This release with its texts cut to their limits: they come from outside.
+    #[must_use]
+    pub fn clipped(mut self) -> Self {
+        self.published.truncate(self.published.floor_char_boundary(PUBLISHED_LEN_MAX));
+        self.notes.truncate(NOTES_MAX);
+        for note in &mut self.notes {
+            note.truncate(note.floor_char_boundary(NOTE_LEN_MAX));
+        }
+        self
+    }
+
     /// Whether it is newer than `running`. A release is newer than its own previews.
     pub fn is_newer_than(&self, running: &VersionOwned) -> bool {
-        let rank = |version: &VersionOwned| (version.major, version.minor, version.patch, version.pre.is_none());
         rank(&self.version) > rank(running)
     }
+}
+
+/// One part of a preview's name, in the order of semantic versions: numbers by value, and before words.
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum PreviewPart<'a> {
+    Number(u64),
+    Word(&'a str),
+}
+
+/// What orders `version` among others: its numbers, a release after its previews, then the preview's parts.
+fn rank(version: &VersionOwned) -> ([u32; 3], bool, Vec<PreviewPart<'_>>) {
+    let numbers = [version.major, version.minor, version.patch].map(|part| part.0);
+    let parts = version.pre.iter().flat_map(|pre| pre.split('.'));
+    let parts = parts.map(|part| part.parse().map_or(PreviewPart::Word(part), PreviewPart::Number));
+    (numbers, version.pre.is_none(), parts.collect())
 }
 
 /// `version` as people write it: `0.25.0-rc.1`.
@@ -104,5 +137,27 @@ mod tests {
         assert!(release(VersionOwned::new(0, 10, 0)).is_newer_than(&preview));
         assert!(!release(preview.clone()).is_newer_than(&VersionOwned::new(0, 10, 0)));
         assert_eq!(version_text(&preview), "0.10.0-rc.1");
+    }
+
+    #[test]
+    fn long_texts_are_cut_at_a_character() {
+        let long = Release {
+            published: "é".repeat(PUBLISHED_LEN_MAX),
+            notes: vec![format!("a{}", "é".repeat(NOTE_LEN_MAX)); NOTES_MAX + 1],
+            ..release(VersionOwned::new(0, 10, 0))
+        };
+        let cut = long.clipped();
+        assert_eq!(cut.published.len(), PUBLISHED_LEN_MAX);
+        assert_eq!(cut.notes.len(), NOTES_MAX);
+        assert!(cut.notes.iter().all(|note| note.len() == NOTE_LEN_MAX - 1));
+    }
+
+    #[test]
+    fn previews_come_in_their_order() {
+        let preview = |pre: &str| VersionOwned { pre: Some(pre.to_owned()), ..VersionOwned::new(0, 10, 0) };
+        for (older, newer) in [("rc.1", "rc.2"), ("rc.9", "rc.10"), ("beta.3", "rc.1"), ("rc", "rc.1"), ("1", "rc")] {
+            assert!(release(preview(newer)).is_newer_than(&preview(older)), "{newer} after {older}");
+            assert!(!release(preview(older)).is_newer_than(&preview(newer)), "{older} before {newer}");
+        }
     }
 }

@@ -14,4 +14,4 @@ related: [PLAT-75]
 
 The Inputs panel shows the button, the switch, the USB hub and the SWD session, sets what a press does and resets the
 hub. Button and switch events, hub states and SWD sessions are told in words on the timeline.
-Left: pictures of the button and the switch, and the question before a hub reset.
+Left: pictures of the button and the switch.

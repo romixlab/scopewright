@@ -5,10 +5,10 @@ use crate::catalogue::{self, LookupError, Named, Target};
 use crate::{FaceError, Root};
 use serde_json::{Map, Value, json};
 use sw_settings::{McpSettings, ReplySize};
-use wire_weaver::by_path::{ByPath as _, PathOp};
+use wire_weaver::by_path::{ByPath as _, PathAnswer, PathOp, Written};
 use wire_weaver::prelude::DeserializeShrinkWrapOwned as _;
 use wire_weaver::{CallContext, ValidIndicesOwned};
-use ww_self::{ApiBundleOwned, ApiItemKindOwned, ApiItemOwned, Effects, TypeOwned, ValueOwned};
+use ww_self::{ApiBundleOwned, ApiItemKindOwned, ApiItemOwned, ArgumentOwned, Effects, TypeOwned, ValueOwned};
 
 /// Most valid indices of an array in one reply.
 const INDICES_MAX: usize = 1024;
@@ -56,8 +56,10 @@ struct Plan {
 enum Answer {
     /// A value of this type.
     Value(TypeOwned),
-    /// Nothing: a write, or a method without a return value.
+    /// Nothing: a method without a return value.
     Done,
+    /// Nothing, or the value was refused with an error of this type; `None` for a property without one.
+    Written(Option<TypeOwned>),
     /// An array's valid indices.
     Indices,
 }
@@ -77,8 +79,7 @@ pub(crate) async fn call(
         return Err(FaceError::NotRead { path: target.path, effects, instead: "call it with `execute`" });
     }
     let answer = root.request(cx, &target.ids, plan.op).await.map_err(FaceError::Call)?;
-    let encoded = answer.into_bytes().map_err(FaceError::Call)?;
-    let json = plan.answer.read(&target.model, &encoded)?;
+    let json = plan.answer.read(&target.model, answer)?;
     let size = size_of(&json);
     if size > reply_max {
         return Err(FaceError::TooBig { size, max: reply_max });
@@ -136,40 +137,45 @@ fn plan(target: &Target, request: &Request<'_>) -> Result<Plan, FaceError> {
     };
     match &item.kind {
         ApiItemKindOwned::Method { .. } if request.value.is_some() => not("a method: give `args`, not `value`"),
-        ApiItemKindOwned::Method { args, return_ty, .. } => {
-            let empty = Value::Object(Map::new());
-            let model = &target.model;
-            let values = codec(model).args_from_json(request.args.unwrap_or(&empty), args).map_err(FaceError::Json)?;
-            let encoded = ValueOwned::ser_args_dyn(&values, args, model).map_err(|error| FaceError::Model(error.into()))?;
-            let answer = return_ty.clone().map_or(Answer::Done, Answer::Value);
-            Ok(Plan {
-                op: PathOp::Call(encoded),
-                effects: catalogue::item_effects(item),
-                answer,
-            })
-        }
+        ApiItemKindOwned::Method { args, return_ty, .. } => Ok(Plan {
+            op: PathOp::Call(encoded_args(&target.model, args, request.args)?),
+            effects: catalogue::item_effects(item),
+            answer: return_ty.clone().map_or(Answer::Done, Answer::Value),
+        }),
         ApiItemKindOwned::Property { .. } if request.args.is_some() => not("a property: give `value` to write it, nothing to read it"),
-        ApiItemKindOwned::Property { ty, .. } => property(&target.model, item, ty, request.value),
+        ApiItemKindOwned::Property { ty, write_err_ty, .. } => match request.value {
+            Some(value) => write(&target.model, item, (ty, write_err_ty.as_ref()), value),
+            None => Ok(Plan {
+                op: PathOp::Read,
+                effects: Effects::READ,
+                answer: Answer::Value(ty.clone()),
+            }),
+        },
         ApiItemKindOwned::Stream { is_up: false, .. } | ApiItemKindOwned::FlowSink { .. } => not("a sink: write to it with `send`"),
         _ => not("a stream: read it with `follow`"),
     }
 }
 
-/// A read of the property `item`, or a write of `value` to it.
-fn property(model: &ApiBundleOwned, item: &ApiItemOwned, ty: &TypeOwned, value: Option<&Value>) -> Result<Plan, FaceError> {
-    let Some(value) = value else {
-        return Ok(Plan {
-            op: PathOp::Read,
-            effects: Effects::READ,
-            answer: Answer::Value(ty.clone()),
-        });
-    };
+/// The bytes of the arguments `params` of a method or a stream function from the agent's `args`.
+pub(crate) fn encoded_args(model: &ApiBundleOwned, params: &[ArgumentOwned], args: Option<&Value>) -> Result<Vec<u8>, FaceError> {
+    let empty = Value::Object(Map::new());
+    let values = codec(model).args_from_json(args.unwrap_or(&empty), params).map_err(FaceError::Json)?;
+    ValueOwned::ser_args_dyn(&values, params, model).map_err(|error| FaceError::Model(error.into()))
+}
+
+/// A write of `value` to the property `item` of type `ty`, which refuses one with an `error`.
+fn write(
+    model: &ApiBundleOwned,
+    item: &ApiItemOwned,
+    (ty, error): (&TypeOwned, Option<&TypeOwned>),
+    value: &Value,
+) -> Result<Plan, FaceError> {
     let value = codec(model).from_json(value, ty).map_err(FaceError::Json)?;
     let encoded = value.ser_shrink_wrap_dyn(ty, model).map_err(|error| FaceError::Model(error.into()))?;
     Ok(Plan {
         op: PathOp::Write(encoded),
         effects: catalogue::item_effects(item),
-        answer: Answer::Done,
+        answer: Answer::Written(error.cloned()),
     })
 }
 
@@ -179,22 +185,37 @@ pub(crate) fn codec(model: &ApiBundleOwned) -> ww_json::Codec<'_> {
 }
 
 impl Answer {
-    /// The answer's `encoded` bytes as JSON.
-    fn read(self, model: &ApiBundleOwned, encoded: &[u8]) -> Result<Value, FaceError> {
+    /// The device's `answer` as JSON.
+    fn read(self, model: &ApiBundleOwned, answer: PathAnswer) -> Result<Value, FaceError> {
         match self {
-            Self::Value(ty) => {
-                let value = ValueOwned::des_shrink_wrap_dyn(encoded, &ty, model).map_err(|error| FaceError::Model(error.into()))?;
-                codec(model).to_json(&value, &ty).map_err(FaceError::Json)
-            }
-            Self::Done => Ok(Value::Null),
+            Self::Value(ty) => value_json(model, &ty, &answer.into_bytes().map_err(FaceError::Call)?),
+            Self::Done => answer.into_bytes().map(|_empty| Value::Null).map_err(FaceError::Call),
+            Self::Written(error) => match answer.into_written().map_err(FaceError::Call)? {
+                Written::Done => Ok(Value::Null),
+                Written::Refused(encoded) => {
+                    let error = error.ok_or_else(|| FaceError::model("a write was refused with an error its property does not name"))?;
+                    let answered = TypeOwned::Result {
+                        ok_ty: Box::new(TypeOwned::Tuple(Vec::new())),
+                        err_ty: Box::new(error),
+                    };
+                    value_json(model, &answered, &encoded)
+                }
+            },
             Self::Indices => {
-                let indices = ValidIndicesOwned::from_ww_bytes_owned(encoded).map_err(|error| FaceError::Model(Box::new(error)))?;
+                let encoded = answer.into_bytes().map_err(FaceError::Call)?;
+                let indices = ValidIndicesOwned::from_ww_bytes_owned(&encoded).map_err(|error| FaceError::Model(Box::new(error)))?;
                 let mut all = indices.iter();
                 let listed: Vec<u32> = all.by_ref().take(INDICES_MAX).collect();
                 Ok(json!({ "indices": listed, "more": all.next().is_some() }))
             }
         }
     }
+}
+
+/// The `encoded` value of type `ty` as JSON.
+pub(crate) fn value_json(model: &ApiBundleOwned, ty: &TypeOwned, encoded: &[u8]) -> Result<Value, FaceError> {
+    let value = ValueOwned::des_shrink_wrap_dyn(encoded, ty, model).map_err(|error| FaceError::Model(error.into()))?;
+    codec(model).to_json(&value, ty).map_err(FaceError::Json)
 }
 
 /// The size of `json` as text.

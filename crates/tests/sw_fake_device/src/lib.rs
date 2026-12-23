@@ -147,7 +147,7 @@ pub trait BankApi {
     property!(rw enabled: bool);
     /// The threshold of the bank's inputs.
     #[effect(edit)]
-    property!(rw threshold: u16);
+    property!(rw threshold: u16, FakeError);
 }
 
 /// What the plug does.
@@ -166,6 +166,8 @@ pub enum Mode {
 pub enum FakeError {
     /// A current limit of 0.
     ZeroLimit,
+    /// A threshold above [THRESHOLD_MAX].
+    OverThreshold,
 }
 
 ww_api::api_error!(FakeError);
@@ -174,12 +176,16 @@ impl core::fmt::Display for FakeError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             FakeError::ZeroLimit => write!(f, "a current limit of 0"),
+            FakeError::OverThreshold => write!(f, "a threshold above {THRESHOLD_MAX}"),
             FakeError::Unknown(n) => write!(f, "unknown error {n}"),
         }
     }
 }
 
 impl core::error::Error for FakeError {}
+
+/// The highest threshold a bank takes.
+pub const THRESHOLD_MAX: u16 = 4095;
 
 /// How many GPIO banks the fake has.
 pub(crate) const BANKS: u32 = 2;
@@ -360,7 +366,10 @@ impl Bank for &BankCell {
         Ok(held(&self.threshold))
     }
 
-    async fn write_threshold(&self, _cx: &CallContext, threshold: u16) -> Result<(), Error> {
+    async fn write_threshold(&self, _cx: &CallContext, threshold: u16) -> Result<(), CallError<FakeError>> {
+        if threshold > THRESHOLD_MAX {
+            return Err(CallError::Api(FakeError::OverThreshold));
+        }
         hold(&self.threshold, threshold);
         Ok(())
     }

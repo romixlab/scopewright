@@ -15,6 +15,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- A write the device refuses shows its reason in the device view, over MCP and on the Who track (DEV-5).
 - Bursts of a running recording show as soon as they end, not up to 5.5 s later (TL-300).
 - The tracks split from a recording are kept in whole chunks, not one for each block read (TL-283).
 

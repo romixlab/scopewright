@@ -26,7 +26,8 @@ pub struct Message {
     pub event: PdEventOwned,
 }
 
-/// The messages on the plug since the device came. A device that comes anew starts it anew.
+/// The messages on the plug since the device came, or since the log was opened with a device there already. A device
+/// that comes anew starts it anew.
 #[derive(Debug, Clone, Default)]
 pub struct PdLog {
     entries: VecDeque<Entry>,
@@ -34,6 +35,7 @@ pub struct PdLog {
     start: Option<Second>,
     has_vbus: bool,
     is_cut: bool,
+    has_arrival: bool,
 }
 
 impl PdLog {
@@ -43,7 +45,7 @@ impl PdLog {
             return;
         }
         match &record.event {
-            PdEventOwned::Attached { .. } => *self = Self::default(),
+            PdEventOwned::Attached { .. } => *self = Self { has_arrival: true, ..Self::default() },
             PdEventOwned::Detached => self.has_vbus = false,
             PdEventOwned::Vbus { on } => self.has_vbus = *on,
             _ => {}
@@ -80,6 +82,11 @@ impl PdLog {
     /// Whether the oldest entries were dropped to make room.
     pub fn is_cut(&self) -> bool {
         self.is_cut
+    }
+
+    /// Whether it goes back to when the device came; without that, earlier messages were not seen.
+    pub fn has_arrival(&self) -> bool {
+        self.has_arrival
     }
 
     /// Whether the source said that it switched plug VBUS on, and not off since.
@@ -127,6 +134,15 @@ mod tests {
         log.push(record(Micros::new(30), ATTACHED));
         assert!(!log.has_vbus());
         assert_eq!(log.entries().count(), 1);
+    }
+
+    #[test]
+    fn a_log_opened_late_does_not_go_back_to_the_arrival() {
+        let mut log = PdLog::default();
+        log.push(record(Micros::new(10), received(1)));
+        assert!(!log.has_arrival());
+        log.push(record(Micros::new(20), ATTACHED));
+        assert!(log.has_arrival());
     }
 
     #[test]
