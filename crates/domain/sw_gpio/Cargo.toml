@@ -13,10 +13,14 @@ publish = false
 sw_tree = { workspace = true }
 # an edge told as text
 sw_describe = { workspace = true }
+# the describer of an edge is found by linking this crate
+inventory = { workspace = true }
 wire_weaver = { workspace = true, features = ["std"] }
+# the bytes of an edge
+ww_api = { workspace = true, features = ["std"] }
 # the interface of a bank and its pins
 ww_gpio = { workspace = true, features = ["std"] }
-ww_si = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std", "time"] }
 
 [lints]
 workspace = true
