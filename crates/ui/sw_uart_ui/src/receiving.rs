@@ -3,8 +3,8 @@
 
 use crate::request::Rx;
 use sw_uart::port;
-use sw_uart::terminal::Terminal;
 use ve_basics::calls::im_promise::{Follow, FollowEnd};
+use ve_terminal::{Report, SharedTerminal};
 use wire_weaver::call::Error;
 use wire_weaver::stream::Positioned;
 use ww_si::units::Item;
@@ -84,9 +84,11 @@ impl Receiving {
         self.flow = Flow::Off;
     }
 
-    /// Feeds `terminal` with the chunks that came since the last frame; more than a frame takes ask for another.
-    pub(crate) fn poll(&mut self, ctx: &egui::Context, terminal: &mut Terminal) {
-        let Some(follow) = self.follow.as_mut() else { return };
+    /// Feeds `terminal` with the chunks that came since the last frame; more than a frame takes ask for another. Gives
+    /// back what the terminal answers to the device's queries.
+    pub(crate) fn poll(&mut self, ctx: &egui::Context, terminal: &SharedTerminal) -> Vec<u8> {
+        let mut answers = Vec::new();
+        let Some(follow) = self.follow.as_mut() else { return answers };
         let items = follow.take(ITEMS_PER_FRAME_MAX);
         let more = follow.has_items();
         let end = if more { None } else { follow.ended() };
@@ -99,11 +101,12 @@ impl Receiving {
                     self.flow = Flow::Live;
                     Ok(())
                 }
-                Rx::Item(item) => self.take(item, terminal),
+                Rx::Item(item) => self.take(item, terminal).map(|answer| answers.extend(answer)),
                 Rx::Refused(why) => Err(why),
             };
             if let Err(why) = taken {
-                return self.stop(why);
+                self.stop(why);
+                return answers;
             }
         }
         if more {
@@ -111,6 +114,7 @@ impl Receiving {
         } else if let Some(end) = end {
             self.ended(end);
         }
+        answers
     }
 
     /// Stops at the end of the receive stream, saying why it ended.
@@ -122,11 +126,18 @@ impl Receiving {
         }
     }
 
-    fn take(&mut self, item: Result<Positioned<Vec<u8>>, Error>, terminal: &mut Terminal) -> Result<(), String> {
+    /// Takes one item of the stream; what the terminal answers to it.
+    fn take(&mut self, item: Result<Positioned<Vec<u8>>, Error>, terminal: &SharedTerminal) -> Result<Vec<u8>, String> {
+        let mut answers = Vec::new();
         let item = item.map_err(|e| e.to_string())?;
         match item.try_map(|bytes| port::answer::<RxChunkOwned>(&bytes)).map_err(|e| e.to_string())? {
             Positioned::Item { value, .. } => {
-                terminal.feed(&value.bytes);
+                for report in terminal.feed(&value.bytes) {
+                    // A device gets no title, bell or clipboard: [ve_terminal::Access::DEVICE].
+                    if let Report::Answer(answer) = report {
+                        answers.extend(answer);
+                    }
+                }
                 self.received = Bytes::new(self.received.get() + length(&value.bytes));
             }
             Positioned::Gap { units, .. } => self.lost = Bytes::new(self.lost.get() + units),
@@ -135,7 +146,7 @@ impl Receiving {
             // A kind of item this version doesn't know carries no bytes for the screen.
             _ => {}
         }
-        Ok(())
+        Ok(answers)
     }
 
     fn stop(&mut self, why: String) {

@@ -11,9 +11,9 @@ use sw_api::Caller;
 use sw_api::sw_session_api::ChangeKind;
 use sw_panels::{Api, Changes, Failed};
 use sw_uart::send::{Encoding, LineEnding};
-use sw_uart::terminal::Terminal;
 use ve_basics::calls::Feed;
 use ve_basics::calls::im_promise::{Failure, Follow, Spec};
+use ve_terminal::{Access, SharedTerminal, Size, TerminalView};
 use ve_theme::{Tip, Tone, UiExt as _};
 use ww_uart::{CapabilitiesOwned, Second, UartConfig};
 
@@ -55,7 +55,8 @@ pub struct TerminalPanel {
     port: String,
     feed: Feed<Done, Failed, Changes>,
     reached: Option<Result<Reach, String>>,
-    terminal: Terminal,
+    terminal: SharedTerminal,
+    view: TerminalView,
     receiving: Receiving,
     /// The line settings in the form.
     line: UartConfig,
@@ -74,13 +75,15 @@ impl TerminalPanel {
     /// behind its gate, sending as `send` says.
     pub fn new(api: Api, role: String, port: String, send: SendSettings) -> Self {
         let feed = sw_panels::following(api.clone(), |kind| matches!(kind, ChangeKind::Devices | ChangeKind::Roles));
+        let view = TerminalView::new(("sw_uart_ui", &role, &port));
         Self {
             api,
             role,
             port,
             feed,
             reached: None,
-            terminal: Terminal::default(),
+            terminal: SharedTerminal::new(Size::CONSOLE, Access::DEVICE),
+            view,
             receiving: Receiving::default(),
             line: sw_uart::line::default_config(),
             set: None,
@@ -122,7 +125,8 @@ impl TerminalPanel {
         sw_panels::outcome(ui, self.last.as_ref());
         let send = bars::Send { up, waiting: self.waiting };
         bars::send(ui, (&mut self.draft, &mut self.send), &send, &mut asks);
-        screen::show(ui, &self.terminal, &self.receiving);
+        // TODO(UART-1): what is typed onto the screen goes to the port as it is typed.
+        screen::show(ui, (&mut self.view, &self.terminal), &self.receiving);
         for ask in asks {
             self.ask(ask);
         }
@@ -161,11 +165,7 @@ impl TerminalPanel {
             let open = move || request::rx(caller.clone(), role.clone(), &port);
             self.receiving.open(Follow::spawn(self.api.runtime(), "uart.rx", open));
         }
-        self.receiving.poll(ctx, &mut self.terminal);
-        let mut answer = Vec::new();
-        while let Some(bytes) = self.terminal.next_answer() {
-            answer.extend_from_slice(bytes.as_bytes());
-        }
+        let answer = self.receiving.poll(ctx, &self.terminal);
         if !answer.is_empty() && self.request("uart.answer", |api| request::answer(api, role, port, answer)).is_err() {
             self.last = Some(Err("The answer to the device's query was not sent: too many requests wait".to_owned()));
         }
