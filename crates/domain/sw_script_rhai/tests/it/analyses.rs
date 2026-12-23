@@ -78,3 +78,64 @@ fn too_many_tracks_are_refused() {
     let fault = ran.expect_err("it makes too many");
     assert!(fault.message.contains("at most"), "{fault:?}");
 }
+
+/// The settings `text` names.
+fn settings(text: &str) -> Result<Value, sw_script::Fault> {
+    Rhai.settings(text, &Limits::default(), Arc::new(|| Go::On))
+}
+
+#[test]
+fn the_settings_a_script_names_are_read() {
+    let named = settings(r#"fn settings() { #{ level: "1.65 V" } } fn analyse(input, settings) {}"#).expect("it names one");
+    assert_eq!(named, Value::Map(vec![("level".to_owned(), Value::Text("1.65 V".to_owned()))]));
+    let none = settings("fn analyse(input, settings) {}").expect("it names none");
+    assert_eq!(none, Value::Unit, "a script without `settings` has none");
+}
+
+#[test]
+fn settings_that_are_no_map_or_do_not_end_are_refused() {
+    let fault = settings("fn settings() { 3 }").expect_err("no map");
+    assert!(fault.message.contains("a map"), "{fault:?}");
+    let limits = Limits::default();
+    let ran = Rhai.settings("fn settings() { loop {} }", &limits, Arc::new(|| Go::End));
+    let fault = ran.expect_err("it is stopped");
+    assert_eq!(fault.kind, sw_script::FaultKind::Stopped, "{fault:?}");
+}
+
+#[test]
+fn settings_reach_neither_the_input_nor_a_track() {
+    settings(r#"fn settings() { track("x"); #{} }"#).expect_err("it makes no track");
+}
+
+#[test]
+fn a_level_is_a_quantity_of_the_inputs_kind() {
+    let text = r#"
+fn analyse(input, settings) {
+    let on = track("on");
+    for edge in input.edges(input.start, input.end, q(settings.level)) {
+        on.item(edge.at, edge.at, "edge", #{});
+    }
+}"#;
+    let level = |level: &str| Value::Map(vec![("level".to_owned(), Value::Text(level.to_owned()))]);
+    let tracks = analyse(text, &level("1650 mV"));
+    assert!(matches!(&tracks[0].data, MadeData::Items(items) if items.len() == 4), "{tracks:?}");
+    let ran = Rhai.analyse(text, &rail(), &level("2 A"), &Limits::default(), Arc::new(|| Go::On));
+    let fault = ran.expect_err("a current is no level of a voltage");
+    assert!(fault.message.contains("`V`"), "{fault:?}");
+    assert_eq!(fault.at.map(|at| at.line), Some(4), "it names the line");
+}
+
+#[test]
+fn a_hundred_spans_of_an_hour_take_a_hundred_questions() {
+    let text = r#"
+fn analyse(input, settings) {
+    let mean = track("mean", input.unit);
+    let step = (input.end - input.start) / 100;
+    for i in 0..100 {
+        let from = input.start + step * i;
+        mean.put(from, input.mean(from, from + step));
+    }
+}"#;
+    let tracks = analyse(text, &Value::Unit);
+    assert!(matches!(&tracks[0].data, MadeData::Series { points, .. } if points.len() == 100), "{tracks:?}");
+}
