@@ -148,6 +148,7 @@ impl Timer {
         let mut state = locked(&self.shared.state);
         if !state.started {
             let shared = self.shared.clone();
+            // spirit-level: allow(lock-held-across) once in a clock's life; without the lock two sleeps start two threads
             std::thread::Builder::new().name("sw-timer".to_owned()).spawn(move || shared.run())?;
             state.started = true;
         }
