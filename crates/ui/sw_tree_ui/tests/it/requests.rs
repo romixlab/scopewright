@@ -117,3 +117,14 @@ fn a_watched_property_shows_its_value_and_each_change() {
     h.run_steps(20);
     h.get_by_label("2 items");
 }
+
+#[test]
+fn a_refused_write_shows_the_error_of_the_api() {
+    let bench = Bench::new(true);
+    let mut h = bench.view();
+    type_in(&mut h, "Value of bank[0].threshold", "5000");
+    click(&mut h, "Write bank[0].threshold");
+    h.get_by_label("Err(FakeError::OverThreshold)");
+    assert!(h.query_by_label("written").is_none());
+    assert_eq!(bench.device.bank_threshold(0), Some(0), "nothing written");
+}

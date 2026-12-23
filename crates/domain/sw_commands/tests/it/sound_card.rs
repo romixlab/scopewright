@@ -57,7 +57,8 @@ async fn card(bench: &Bench, endpoint: FakeEndpoint) -> u32 {
 async fn set_format(bench: &Bench, index: u32, format: Option<Format>) {
     let bytes = format.to_ww_bytes_owned().expect("encodes");
     let slot = bench.served.devices(&Bench::person(), index).await.expect("mounted");
-    slot.write(&Bench::person(), &[FORMAT], bytes).await.expect("written through the gate");
+    let written = slot.write(&Bench::person(), &[FORMAT], bytes).await.expect("written through the gate");
+    assert_eq!(written, wire_weaver::by_path::Written::Done);
 }
 
 /// The notices the card in slot `index` serves.
