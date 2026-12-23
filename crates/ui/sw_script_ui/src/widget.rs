@@ -17,7 +17,7 @@ use sw_script::Table;
 use sw_script_api::{ScriptId, ScriptInfoOwned, ScriptRunEventOwned, ScriptRunId, ScriptRunOn, ScriptRunStateOwned, ScriptUse, ScriptsError};
 use ve_basics::calls::Feed;
 use ve_basics::calls::im_promise::{Follow, Spec};
-use ve_theme::{Split, SplitState};
+use ve_theme::split::{Split, SplitState};
 use ve_widget::context::Context;
 use ve_widget::{FrameSpec, Widget, WidgetInfo};
 use wire_weaver::call::CallError;
@@ -378,7 +378,9 @@ impl Tile {
         if let Some(on) = self.card {
             let name = view.info().name.to_string();
             match view.report().map(|report| ask::show(ui, report, &name)) {
-                None => ve_theme::props::hint(ui, "Reading what the script does"),
+                None => {
+                    ve_theme::props::hint(ui, "Reading what the script does");
+                }
                 Some(Some(Answer::Run)) => {
                     self.card = None;
                     asks.extend(view.start(on, true));

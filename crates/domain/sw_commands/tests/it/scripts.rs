@@ -68,7 +68,13 @@ impl Language for Lines {
         Ok(Vec::new())
     }
 
-    fn decoder(&self, _name: &str, _text: &str, _limits: &Limits) -> Result<DecoderKind, Fault> {
+    fn decoder(
+        &self,
+        _name: &str,
+        _text: &str,
+        _limits: &Limits,
+        _go: Arc<dyn Fn() -> Go + Send + Sync>,
+    ) -> Result<DecoderKind, Fault> {
         let message = "the tests have no decoder".to_owned();
         Err(Fault { kind: FaultKind::Script, at: None, message })
     }

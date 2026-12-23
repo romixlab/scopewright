@@ -513,7 +513,7 @@ mod tests {
         assert_eq!(lines(&view), [2, 5]);
         assert_eq!(view.changed().map(|changed| changed.removed), Some(1));
         view.accept();
-        assert_eq!(lines(&view), []);
+        assert!(lines(&view).is_empty());
         assert!(!view.is_edited());
     }
 

@@ -130,6 +130,7 @@ fn said<T>(reply: Result<T, CallError<CaptureError>>) -> String {
     match reply {
         Err(CallError::Common(error)) => format!("{error:?}"),
         Err(CallError::Api(error)) => panic!("an error of the area: {error:?}"),
+        Err(other) => panic!("another error: {other:?}"),
         Ok(_) => panic!("the call was not refused"),
     }
 }

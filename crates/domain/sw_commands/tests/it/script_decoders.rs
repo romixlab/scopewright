@@ -364,7 +364,8 @@ async fn the_rate_tells_what_was_decoded_in_the_last_second() {
     recorded(&bench, tape, 1).await;
     until(&bench, "an item", |bench| !tags(bench, "Tags").is_empty()).await;
 
-    let sources = bench.served.session().sources();
+    let session = bench.served.session();
+    let sources = session.sources();
     let rate = sources.decoder_rate(&Bench::person(), attached.attachment).await.expect("it is attached");
     assert!(rate.decoded.get() > 0, "{rate:?}");
     assert!(rate.behind.get() < 2_000_000_000, "it keeps up: {rate:?}");

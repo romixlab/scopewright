@@ -341,7 +341,7 @@ impl Told {
                 let lost = number.saturating_sub(self.next);
                 self.next = number.saturating_add(1);
                 if output.json {
-                    let at = line.at.raw().get();
+                    let at = line.at.raw();
                     return output.event(&json!({ "event": "printed", "index": number, "at_ns": at, "text": line.text.as_str() }));
                 }
                 if lost > 0 {

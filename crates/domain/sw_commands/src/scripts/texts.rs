@@ -62,10 +62,6 @@ pub(super) enum Write {
 }
 
 impl Texts {
-    pub(super) fn known(&self) -> &Known {
-        &self.known
-    }
-
     pub(super) fn store(&mut self, session: SessionId) -> &mut Store {
         self.stores.entry(session).or_default()
     }

@@ -5,7 +5,8 @@ use crate::view::{ScriptAsk, ScriptView};
 use egui::{RichText, ScrollArea, TextEdit, Ui, WidgetInfo, WidgetType};
 use sw_commands::Commands;
 use sw_script_api::{ScriptId, ScriptInfoOwned, ScriptRunOn, ScriptRunStateOwned, ScriptUse};
-use ve_theme::{ActionButton, Split, SplitState, Tip, Tone, UiExt as _};
+use ve_theme::split::{Split, SplitState};
+use ve_theme::{ActionButton, Tip, Tone, UiExt as _};
 
 /// The other writer's text to a screen reader and to a test.
 pub(crate) const THEIR_TEXT: &str = "The other text";

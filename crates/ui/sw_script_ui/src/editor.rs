@@ -5,7 +5,7 @@ use crate::view::{Fault, ScriptView};
 use crate::words::{Word, byte_of, index_of, path_before, place_of, words};
 use egui::text::{CCursor, CCursorRange, LayoutJob, TextFormat};
 use egui::{Align, Align2, Area, Color32, Context, FontId, Frame, Galley, Id, Key, Label, Margin, Modifiers, Order, Pos2, Rect, Response};
-use egui::{RichText, ScrollArea, Sense, Shape, Stroke, TextBuffer, TextEdit, Ui, UiBuilder, Vec2, WidgetInfo, WidgetType, pos2, vec2};
+use egui::{RichText, ScrollArea, Sense, Shape, Stroke, TextBuffer, TextEdit, Ui, UiBuilder, WidgetInfo, WidgetType, pos2, vec2};
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::ops::Range;
 use std::sync::Arc;
@@ -135,8 +135,8 @@ impl Editor {
         ScrollArea::both().id_salt("script text").auto_shrink([false; 2]).show(ui, |ui| {
             shown = Some(self.text(ui, id, view, &Marks { faults: &faults, look: &look, why_no_agent }));
         });
-        let Some(text) = shown else { return ask };
-        ask = text.asked.or(ask);
+        let Some(mut text) = shown else { return ask };
+        ask = text.asked.take().or(ask);
         self.offer(ui, view, table, (&text, pick));
         docs(view.text(), table, &text);
         ask
