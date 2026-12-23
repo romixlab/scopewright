@@ -1,6 +1,6 @@
 //! Who holds the SBU pins and the header's H1 and H2, and what frees them.
 
-use super::{Ask, NO_SBU_USB, PULLUPS, RELEASE, RELEASE_IO, ROUTE_USB, control, held_back};
+use super::{Ask, NO_SBU_USB, PULLUPS, RELEASE, RELEASE_IO, ROUTE_USB, control, held_back, sbu_said};
 use egui::Ui;
 use portwright_api::{HeaderFunction, SbuFunction};
 use sw_panels::DevicePanel;
@@ -177,7 +177,7 @@ pub(super) fn lines(ui: &mut Ui, device: &DevicePanel<Pins>, asks: &mut Vec<Ask>
         (None, Some(_)) => "free",
         (None, None) => "",
     };
-    let nothing = held.is_none().then(|| "Nothing holds the pins.".to_owned());
+    let nothing = held.is_none().then(|| sbu_said(pins, device.missing("sbu.function"), "Nothing holds the pins."));
     let release =
         PanelButton::new("Let go", "Ends what holds the SBU pins. They turn high impedance.").state(control(device, RELEASE, nothing));
     let (release, (usb, pullups)) = Section::new(sign::CHIP, "SBU pins").fact(fact).show_with(

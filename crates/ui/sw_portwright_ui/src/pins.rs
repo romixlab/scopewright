@@ -156,6 +156,16 @@ fn written(volts: Option<f64>) -> Number {
     Number::volts(volts)
 }
 
+/// What has the SBU pins, as a sentence: `free` while nothing does, `missing` or that it is not read before the dongle
+/// said it.
+fn sbu_said(pins: &Pins, missing: Option<&str>, free: &str) -> String {
+    match (pins.sbu, pins.sbu_holder()) {
+        (None, _) => missing.unwrap_or("Not read from the device yet.").to_owned(),
+        (Some(_), Some(holder)) => format!("{}.", words::held(&holder)),
+        (Some(_), None) => free.to_owned(),
+    }
+}
+
 /// The state of the control that sends `request`: disabled with the reason `hold` while the dongle answers and there is
 /// one.
 fn control(device: &DevicePanel<Pins>, request: &str, hold: Option<String>) -> State {
@@ -167,5 +177,22 @@ fn held_back(state: State, hold: Option<String>) -> State {
     match (state, hold) {
         (State::Ready | State::Trouble { .. }, Some(why)) => State::not_now(why),
         (state, _) => state,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use portwright_api::SbuFunction;
+
+    #[test]
+    fn the_sbu_pins_are_not_free_before_the_dongle_said_so() {
+        let mut pins = Pins::default();
+        assert_eq!(sbu_said(&pins, None, "Free."), "Not read from the device yet.");
+        assert_eq!(sbu_said(&pins, Some("The firmware lacks it"), "Free."), "The firmware lacks it");
+        pins.sbu = Some(SbuFunction::Off);
+        assert_eq!(sbu_said(&pins, None, "Free."), "Free.");
+        pins.sbu = Some(SbuFunction::Swd);
+        assert_eq!(sbu_said(&pins, None, "Free."), "In use by an SWD session.");
     }
 }
