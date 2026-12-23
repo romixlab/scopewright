@@ -9,13 +9,28 @@ repository.workspace = true
 license.workspace = true
 publish = false
 
+[features]
+# `fixture`: a firmware file made in memory, for the tests of the crates above
+test-support = ["object/write_std"]
+
 [dependencies]
+# the table of a firmware file and the frames read with it
+defmt-decoder = { workspace = true }
+# the build id and the format strings of a firmware file, which the decoder keeps to itself
+object = { workspace = true }
+# a symbol of a firmware file is JSON
+serde_json = { workspace = true }
 # a line told as text
 sw_describe = { workspace = true }
 sw_tree = { workspace = true }
 wire_weaver = { workspace = true, features = ["std"] }
 # the interface of a log of defmt frames
 ww_log = { workspace = true, features = ["std"] }
+# typed counts, times and sizes
+ww_si = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+object = { workspace = true, features = ["write_std"] }
 
 [lints]
 workspace = true
