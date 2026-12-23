@@ -6158,6 +6158,7 @@ dependencies = [
  "futures-lite",
  "inventory",
  "logweaver_marks",
+ "portwright_api",
  "serde_json",
  "sw_actors",
  "sw_actors_api",
@@ -7077,14 +7078,8 @@ name = "sw_tree"
 version = "0.34.0"
 dependencies = [
  "futures-lite",
-<<<<<<< HEAD
-=======
- "portwright_api",
- "sw_actors",
->>>>>>> origin/s/23dec2026-pw-pins
  "sw_api",
  "sw_fake_device",
- "sw_mock_portwright",
  "wire_weaver",
  "ww_board_info",
  "ww_quantity",

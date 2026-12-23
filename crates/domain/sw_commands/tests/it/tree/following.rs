@@ -1,6 +1,6 @@
 //! What a panel learns of the properties it follows on Portwright's own mock.
 
-use crate::ROLE;
+use super::ROLE;
 use futures_lite::StreamExt as _;
 use futures_lite::future::block_on;
 use portwright_api::TargetLevel;

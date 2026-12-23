@@ -1,11 +1,6 @@
 //! The tree over the model of the fake Portwright. The requests to the device itself, through the session's gate, are
 //! among the tests of `sw_commands`.
 
-<<<<<<< HEAD
-=======
-mod device;
-mod following;
->>>>>>> origin/s/23dec2026-pw-pins
 mod model;
 
 use std::sync::Arc;

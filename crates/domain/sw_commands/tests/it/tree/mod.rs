@@ -2,6 +2,7 @@
 //! reaches a device. They need this crate, which `sw_tree`'s own tests can't take: it depends on `sw_tree`.
 
 mod device;
+mod following;
 mod termination;
 
 use std::sync::Arc;
