@@ -3,21 +3,21 @@
 //! person leaves the timeline goes the other way once it rests, so the view tells what the person sees, and a link
 //! followed a second time moves the timeline back. The cursor goes by [crate::cursor].
 //!
-//! No loop: a value heard is applied only when it is neither the one heard before nor the timeline's own coming back
-//! ([Echo]), and where the timeline comes to rest after it applied one is not sent. A person who holds a button on the
-//! lanes wins: what is heard meanwhile is not applied, and their own place is sent when they let go.
-//!
-//! A link's chip and its target light up together: [point_at] marks the target in the linked views while the pointer is
-//! over the chip, and [is_pointed] tells a chip that the pointer is over its target there.
+//! No loop: a value heard is applied only when it is neither the one heard before, nor where the timeline stands, nor
+//! the place of a timeline of the session coming back ([Echo], [Told]), and where the timeline comes to rest after it
+//! applied one is not sent. A person who holds a button on the lanes wins: what is heard meanwhile is not applied, and
+//! their own place is sent when they let go.
+
+mod pointed;
+
+pub use pointed::{is_pointed, point_at};
 
 use crate::drawn::Drawn;
 use eventfull_time::FloatSecs;
-use eventfull_view::{Highlight, SELECTION_ITEMS_MAX, Selection, Shared, ViewContext, ViewLink, ViewState};
-use std::sync::{Arc, Mutex, PoisonError};
+use eventfull_view::{Selection, ViewState};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use sw_api::sw_api_types::ww_si::Nanos;
-use sw_api::sw_api_types::{
-    ItemRef, SELECTION_MAX, SelectionOwned, SessionId, SessionTime, TRACKS_SHOWN_MAX, TargetOwned, TimeRange, TrackRef, ViewStateOwned,
-};
+use sw_api::sw_api_types::{SELECTION_MAX, SelectionOwned, SessionId, SessionTime, TRACKS_SHOWN_MAX, TimeRange, TrackRef, ViewStateOwned};
 use sw_api::sw_session_api::ChangeKind;
 use sw_capture::eventfull_store::Store;
 use sw_capture::{Tick, TickSpan};
@@ -74,16 +74,24 @@ impl<S> Default for Echo<S> {
 }
 
 impl<S: PartialEq + Clone> Echo<S> {
-    /// Takes the value read `now`; whether it is news, set by another than this timeline. The first is where the view
-    /// stood before, no news.
-    fn hear(&mut self, now: &S) -> bool {
+    /// Takes the value read `now`; whether it is news, set by another than the timelines, which sent `told`. The first
+    /// is where the view stood before, no news.
+    fn hear(&mut self, now: &S, told: &mut Vec<S>) -> bool {
         // a read under way while a value was sent may still give the one before it
         if self.heard.as_ref() == Some(now) {
             return false;
         }
         let first = self.heard.replace(now.clone()).is_none();
-        let own = self.sent.take().as_ref() == Some(now);
-        !first && !own
+        self.sent = None;
+        if let Some(own) = told.iter().position(|value| value == now) {
+            // those sent before it were overwritten unread
+            told.drain(..=own);
+            return false;
+        }
+        if !first {
+            told.clear();
+        }
+        !first
     }
 
     /// Whether a value may be sent: one at a time, and none before the first read.
@@ -102,10 +110,11 @@ impl<S: PartialEq + Clone> Echo<S> {
 }
 
 impl<L: PartialEq, S: PartialEq + Clone> Part<L, S> {
-    /// Takes the value read `now`: whether the timeline moves to it. While the person `holds` the lanes it does not, and
-    /// where they leave it is sent, moved or not.
-    fn hear(&mut self, now: &S, holds: bool) -> bool {
-        let news = self.echo.hear(now);
+    /// Takes the value read `now`: whether the timeline, which `stands` there and sent `told`, moves to it. One it stands
+    /// at already does not move it. While the person `holds` the lanes it does not either, and where they leave it is
+    /// sent, moved or not.
+    fn hear(&mut self, now: &S, (stands, told): (Option<&S>, &mut Vec<S>), holds: bool) -> bool {
+        let news = self.echo.hear(now, told) && stands != Some(now);
         if news && holds {
             self.rested = None;
         }
@@ -137,8 +146,10 @@ impl<L: PartialEq, S: PartialEq + Clone> Part<L, S> {
 
 impl Shown {
     /// A frame of `drawn`, just drawn on the session `commands` show: takes what the shared view holds anew, and sends
-    /// through `api` where the timeline rests, `moving` false. Why a send failed, once. Of a project's timelines the active one takes and
-    /// sends.
+    /// through `api` where the timeline rests, `moving` false. Why a send failed, once.
+    ///
+    /// Of a project's timelines only the active one does. One that takes the lead starts anew: it keeps its place and
+    /// sends it.
     pub(crate) fn frame(
         &mut self,
         ctx: &egui::Context,
@@ -146,6 +157,10 @@ impl Shown {
         (commands, drawn, moving): (&Commands, &mut Drawn, bool),
     ) -> Option<String> {
         let api = api?;
+        if !drawn.view.leads() {
+            *self = Self::default();
+            return None;
+        }
         let session = commands.focused();
         if self.session != Some(session) {
             *self = Self { session: Some(session), ..Self::default() };
@@ -154,22 +169,18 @@ impl Shown {
         let read = feed.poll(ctx, || view(api)).into_iter().filter_map(Result::ok).last();
         let failed = self.selection.failed().or_else(|| self.window.failed());
         let holds = held(ctx, drawn.lanes_area);
-        let leads = drawn.view.leads();
         if holds {
             // the person takes over a move under way
             (self.selection.moves, self.window.moves) = (false, false);
         }
+        let told = told(ctx, session);
+        let captures = commands.captures();
         let mut applied = Ok(());
         if let Some(read) = read {
-            // one that does not lead only notes what the view holds
-            applied = self.take(ctx, &read, (&mut drawn.view, holds || !leads));
+            applied = self.take(ctx, (&read, &told), (&mut drawn.view, captures.store(), holds));
         }
-        if !leads {
-            // another timeline is what the person sees: this one's place is sent anew once it leads again
-            self.selection.rested = None;
-            self.window.rested = None;
-        } else if !moving && !holds && !drawn.view.gliding() {
-            self.send(api, &drawn.view, commands.captures().store());
+        if !moving && !holds && !drawn.view.gliding() {
+            self.send((api, &told), &drawn.view, captures.store());
         }
         if !self.selection.calls.is_empty() || !self.window.calls.is_empty() {
             ctx.request_repaint();
@@ -178,17 +189,27 @@ impl Shown {
         failed.or_else(|| applied.err().map(|why| format!("the timeline did not go where the view is: {why}")))
     }
 
-    /// Moves `view` to what is new in `read`, unless it is held.
-    fn take(&mut self, ctx: &egui::Context, read: &ViewStateOwned, (view, held): (&mut ViewState, bool)) -> Result<(), String> {
+    /// Moves `view`, over `store`, to what is new in `read`, unless the person `holds` it.
+    fn take(
+        &mut self,
+        ctx: &egui::Context,
+        (read, told): (&ViewStateOwned, &Mutex<Told>),
+        (view, store, holds): (&mut ViewState, &Store, bool),
+    ) -> Result<(), String> {
         let before = self.window.echo.heard;
-        if self.selection.hear(&read.selection, held) {
+        let range = read.visible.range;
+        let selected = shared_selection(view.selection(), store);
+        let stands = view.visible().ok().map(range_of);
+        let (selects, shows) = {
+            let mut told = locked(told);
+            let selects = self.selection.hear(&read.selection, (Some(&selected), &mut told.selection), holds);
+            (selects, self.window.hear(&range, (stands.as_ref(), &mut told.window), holds))
+        };
+        if selects {
             view.select(selection_of(&read.selection));
             ctx.request_repaint();
         }
-        let range = read.visible.range;
-        if self.window.hear(&range, held)
-            && let Some(span) = target(range, before)
-        {
+        if shows && let Some(span) = target(range, before) {
             // lets go of the live edge or a playhead, as a pan of the person does
             view.pan(FloatSecs::of(0.0)).map_err(|e| e.to_string())?;
             view.fit(span).map_err(|e| e.to_string())?;
@@ -197,13 +218,16 @@ impl Shown {
         Ok(())
     }
 
-    /// Sends the selection and the window of `view`, over `store`, where the person moved them.
-    fn send(&mut self, api: &Api, view: &ViewState, store: &Store) {
+    /// Sends the selection and the window of `view`, over `store`, where the person moved them, and notes them in `told`.
+    fn send(&mut self, (api, told): (&Api, &Mutex<Told>), view: &ViewState, store: &Store) {
         if let Some(selection) = self.selection.rest(view.selection().clone(), |own| shared_selection(own, store)) {
-            let call = |caller: sw_api::Caller| async move { caller.view().select(&caller.cx(), selection).await.map_err(Failed::from) };
+            let sent = selection.clone();
+            let call = |caller: sw_api::Caller| async move { caller.view().select(&caller.cx(), sent).await.map_err(Failed::from) };
             // one call at a time: none waits, as nothing is sent before the last came back
             if self.selection.calls.start(|| sw_panels::spawn(api, "timeline.selection", call)).is_err() {
                 (self.selection.rested, self.selection.echo.sent) = (None, None);
+            } else {
+                tell(&mut locked(told).selection, selection);
             }
         }
         let Ok(visible) = view.visible() else { return };
@@ -211,9 +235,40 @@ impl Shown {
             let call = |caller: sw_api::Caller| async move { caller.view().show(&caller.cx(), range, None).await.map_err(Failed::from) };
             if self.window.calls.start(|| sw_panels::spawn(api, "timeline.window", call)).is_err() {
                 (self.window.rested, self.window.echo.sent) = (None, None);
+            } else {
+                tell(&mut locked(told).window, range);
             }
         }
     }
+}
+
+/// Most values a timeline sent that are kept until they are read back.
+const TOLD_MAX: usize = 8;
+
+/// What the timelines of one session sent to its view and did not read back yet, oldest first. A timeline that takes the
+/// lead tells by it that a value still on its way is the last leader's place, not one to go to.
+#[derive(Default)]
+struct Told {
+    selection: Vec<SelectionOwned>,
+    window: Vec<TimeRange>,
+}
+
+/// What the timelines of `session` in the windows of `ctx` sent.
+fn told(ctx: &egui::Context, session: SessionId) -> Arc<Mutex<Told>> {
+    let id = egui::Id::new(("sw_timeline_ui::told", session.0));
+    ctx.data_mut(|data| data.get_temp_mut_or_default::<Arc<Mutex<Told>>>(id).clone())
+}
+
+fn locked(told: &Mutex<Told>) -> MutexGuard<'_, Told> {
+    told.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Adds `value` to those `told`; past [TOLD_MAX] the oldest goes.
+fn tell<S>(told: &mut Vec<S>, value: S) {
+    if told.len() >= TOLD_MAX {
+        told.remove(0);
+    }
+    told.push(value);
 }
 
 /// The session's shared view, on `api`'s runtime.
@@ -274,253 +329,90 @@ fn shared_selection(own: &Selection, store: &Store) -> SelectionOwned {
     }
 }
 
-/// The target the pointer is over on a chip, marked in the linked views until it leaves. Dropped, it takes back what it
-/// marked.
-struct Pointed {
-    session: SessionId,
-    target: TargetOwned,
-    /// Its part in the views' shared state: the item under the pointer and the time.
-    link: ViewLink,
-    /// The items it marked, and those marked before.
-    marked: Option<(Highlight, Option<Highlight>)>,
-    /// Where and when the chip was last under the pointer: the window, its pass, and the pointer.
-    window: egui::ViewportId,
-    pass: u64,
-    at: Option<egui::Pos2>,
-}
-
-impl Drop for Pointed {
-    fn drop(&mut self) {
-        if let Some((own, before)) = self.marked.take() {
-            self.link.push(|shared| {
-                if shared.highlight.as_ref() == Some(&own) {
-                    shared.highlight = before;
-                }
-            });
-        }
-    }
-}
-
-impl Pointed {
-    /// Marks `target` of `session` in the views of `context`; its time is `at`.
-    fn new((session, target): (SessionId, &TargetOwned), context: &ViewContext, at: Option<Tick>, ctx: &egui::Context) -> Self {
-        let mut link = ViewLink::new(context);
-        let (item, marks) = marks_of(target);
-        link.set_hover(item);
-        link.set_skim(at);
-        let marked = marks.map(|own| {
-            let mut before = None;
-            link.push(|shared| before = shared.highlight.replace(own.clone()));
-            (own, before)
-        });
-        Self {
-            session,
-            target: target.clone(),
-            link,
-            marked,
-            window: ctx.viewport_id(),
-            pass: ctx.cumulative_pass_nr(),
-            at: ctx.pointer_latest_pos(),
-        }
-    }
-
-    /// Whether the chip was not under the pointer in the last pass of its window. Asks for one more pass when the pointer
-    /// moved since: that one tells.
-    fn is_left(&self, ctx: &egui::Context) -> bool {
-        if ctx.viewport_id() != self.window {
-            return false;
-        }
-        let pass = ctx.cumulative_pass_nr();
-        if self.pass.saturating_add(1) < pass {
-            return true;
-        }
-        if self.pass < pass && ctx.pointer_latest_pos() != self.at {
-            ctx.request_repaint();
-        }
-        false
-    }
-}
-
-/// The one target pointed at, shared by the windows of `ctx`.
-type Pointing = Arc<Mutex<Option<Pointed>>>;
-
-/// Runs `with` on the target pointed at in `ctx`, after one the pointer left is taken back.
-fn pointing<T>(ctx: &egui::Context, with: impl FnOnce(&mut Option<Pointed>) -> T) -> T {
-    let id = egui::Id::new("sw_timeline_ui::pointed");
-    let shared = ctx.data_mut(|data| data.get_temp_mut_or_default::<Pointing>(id).clone());
-    let mut pointed = shared.lock().unwrap_or_else(PoisonError::into_inner);
-    if pointed.as_ref().is_some_and(|pointed| pointed.is_left(ctx)) {
-        *pointed = None;
-        ctx.request_repaint();
-    }
-    with(&mut pointed)
-}
-
-/// The views' shared state of session `session`; `None` for one that is not open.
-fn context_of(ctx: &egui::Context, commands: &Commands, session: SessionId) -> Option<ViewContext> {
-    let captures = commands.captures_of(session)?;
-    Some(crate::linked::view_context(ctx, captures.clock().key()))
-}
-
-/// Lights `target` of session `session` in the timeline and the views linked to it, for the pass a chip that leads there
-/// is under the pointer.
-///
-/// An item is outlined as under the pointer, items in a row are marked, and a line shows where in time it starts. A whole
-/// track and a source have no mark there.
-pub fn point_at(ctx: &egui::Context, commands: &Commands, (session, target): (SessionId, &TargetOwned)) {
-    pointing(ctx, |pointed| {
-        if let Some(same) = pointed.as_mut().filter(|now| now.session == session && now.target == *target) {
-            same.window = ctx.viewport_id();
-            same.pass = ctx.cumulative_pass_nr();
-            same.at = ctx.pointer_latest_pos();
-            return;
-        }
-        // the last one first: it puts back what was marked before it
-        *pointed = None;
-        let Some(context) = context_of(ctx, commands, session) else {
-            return;
-        };
-        let is_timed = !matches!(target, TargetOwned::Track(_) | TargetOwned::Source(_));
-        let place = is_timed.then(|| commands.target_place(session, target)).flatten();
-        let at = place.map(|(range, _)| Tick(range.start.raw()));
-        *pointed = Some(Pointed::new((session, target), &context, at, ctx));
-        ctx.request_repaint();
-    });
-}
-
-/// Whether the pointer is over `target` of session `session` in a view, or over another chip that leads to it.
-pub fn is_pointed(ctx: &egui::Context, commands: &Commands, (session, target): (SessionId, &TargetOwned)) -> bool {
-    let by_chip = pointing(ctx, |pointed| {
-        let pointed = pointed.as_ref()?;
-        Some((pointed.session == session && pointed.target == *target, pointed.link.id()))
-    });
-    if by_chip.is_some_and(|(same, _)| same) {
-        return true;
-    }
-    let Some(context) = context_of(ctx, commands, session) else {
-        return false;
-    };
-    let Shared { hover, skim, .. } = context.get().1;
-    let own = by_chip.map(|(_, id)| id);
-    // what a chip marks is not under the pointer itself
-    let item = hover.filter(|hover| own.is_none() || hover.by != own).map(|hover| hover.item);
-    let time = skim.filter(|skim| own.is_none() || skim.by != own).map(|skim| skim.at);
-    is_under(target, item, time)
-}
-
-/// The item of `target` to outline, and its items to mark: more than a selection holds are not marked.
-fn marks_of(target: &TargetOwned) -> (Option<ItemRef>, Option<Highlight>) {
-    match target {
-        TargetOwned::Item(item) => (Some(*item), None),
-        TargetOwned::Items { first, count } => {
-            let few = usize::try_from(count.get()).is_ok_and(|count| count <= SELECTION_ITEMS_MAX);
-            let ordinals = first.ordinal..first.ordinal.saturating_add(u64::from(count.get()));
-            (Some(*first), few.then(|| Highlight::new((first.run, first.track), ordinals.collect())))
-        }
-        _ => (None, None),
-    }
-}
-
-/// Whether `target` is under a pointer that is over `item`, at `time`.
-fn is_under(target: &TargetOwned, item: Option<ItemRef>, time: Option<Tick>) -> bool {
-    let on = |track: TrackRef| item.is_some_and(|item| item.run == track.run && item.track == track.track);
-    let within = |range: &TimeRange| time.is_some_and(|at| (range.start.raw()..=range.end.raw()).contains(&at.0));
-    match target {
-        TargetOwned::Item(own) => item == Some(*own),
-        TargetOwned::Items { first, count } => {
-            let end = first.ordinal.saturating_add(u64::from(count.get()));
-            on(TrackRef { run: first.run, track: first.track }) && item.is_some_and(|item| (first.ordinal..end).contains(&item.ordinal))
-        }
-        TargetOwned::Track(track) => on(*track),
-        TargetOwned::Stretch { track, range } => on(*track) && within(range),
-        TargetOwned::Range(range) => within(range),
-        _ => false,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sw_api::sw_api_types::ww_si::Count;
-    use sw_api::sw_api_types::{RunId, TrackId};
-
-    const TRACK: TrackRef = TrackRef { run: RunId { record: [1; 16], nonce: 1 }, track: TrackId(7) };
-
-    fn item(ordinal: u64) -> ItemRef {
-        ItemRef { run: TRACK.run, track: TRACK.track, ordinal }
-    }
-
-    #[test]
-    fn a_target_is_lit_by_the_pointer_over_it_alone() {
-        let other = ItemRef { track: TrackId(8), ..item(5) };
-        let at = Some(Tick(15));
-        let items = TargetOwned::Items { first: item(4), count: Count::new(2) };
-        assert!(is_under(&items, Some(item(5)), at));
-        assert!(!is_under(&items, Some(item(6)), at), "past its last");
-        assert!(!is_under(&items, Some(other), at), "another lane");
-        assert!(is_under(&TargetOwned::Track(TRACK), Some(item(9)), None));
-        let stretch = TargetOwned::Stretch { track: TRACK, range: range(10, 20) };
-        assert!(is_under(&stretch, Some(item(9)), at));
-        assert!(!is_under(&stretch, Some(other), at));
-        assert!(!is_under(&stretch, Some(item(9)), Some(Tick(21))));
-        assert!(is_under(&TargetOwned::Range(range(10, 20)), None, at));
-        assert!(!is_under(&TargetOwned::Range(range(10, 20)), None, None), "no pointer");
-    }
-
-    #[test]
-    fn a_target_no_longer_pointed_at_gives_back_what_was_marked_before() {
-        let egui = egui::Context::default();
-        let context = ViewContext::new(sw_capture::SessionClock::new([1; 16], Tick(0)).key());
-        let before = Highlight::new((TRACK.run, TRACK.track), vec![1]);
-        context.update(|shared| shared.highlight = Some(before.clone())).expect("no window is set");
-        let target = TargetOwned::Items { first: item(4), count: Count::new(2) };
-        let pointed = Pointed::new((SessionId(1), &target), &context, Some(Tick(3)), &egui);
-        let lit = context.get().1;
-        assert_eq!(lit.highlight, Some(Highlight::new((TRACK.run, TRACK.track), vec![4, 5])));
-        assert_eq!((lit.hover.map(|h| h.item), lit.skim.map(|s| s.at)), (Some(item(4)), Some(Tick(3))));
-        drop(pointed);
-        let dark = context.get().1;
-        assert_eq!((dark.highlight, dark.hover, dark.skim), (Some(before), None, None));
-    }
 
     fn range(start: i64, end: i64) -> TimeRange {
         range_of(TickSpan::new(Tick(start), Tick(end)).expect("in order"))
     }
 
-    /// A window that read `at` first and rests there.
-    fn resting(at: u8) -> Part<u8, u8> {
-        let mut part = Part::default();
-        assert!(!part.hear(&at, false), "where the view stood before is no news");
-        assert_eq!(part.rest(at, |own| *own), None, "the view holds it");
-        part
+    /// A timeline's window and what the timelines sent.
+    #[derive(Default)]
+    struct Timeline {
+        part: Part<u8, u8>,
+        told: Vec<u8>,
+    }
+
+    impl Timeline {
+        /// One that read `at` first and rests there.
+        fn resting(at: u8) -> Self {
+            let mut timeline = Self::default();
+            assert!(!timeline.hear(at), "where the view stood before is no news");
+            assert_eq!(timeline.rest(at), None, "the view holds it");
+            timeline
+        }
+
+        /// Whether it moves to `now`, standing elsewhere.
+        fn hear(&mut self, now: u8) -> bool {
+            self.part.hear(&now, (None, &mut self.told), false)
+        }
+
+        /// What it sends, resting at `at`.
+        fn rest(&mut self, at: u8) -> Option<u8> {
+            let sent = self.part.rest(at, |own| *own);
+            sent.into_iter().for_each(|value| tell(&mut self.told, value));
+            sent
+        }
     }
 
     #[test]
     fn a_value_applied_is_not_sent_back() {
-        let mut part = resting(1);
-        assert!(part.hear(&2, false), "another moved the view");
+        let mut timeline = Timeline::resting(1);
+        assert!(timeline.hear(2), "another moved the view");
         // the timeline fits it with a margin, so it rests at another value
-        assert_eq!(part.rest(3, |own| *own), None);
-        assert_eq!(part.rest(3, |own| *own), None);
-        assert_eq!(part.rest(4, |own| *own), Some(4), "the person moved on");
+        assert_eq!(timeline.rest(3), None);
+        assert_eq!(timeline.rest(3), None);
+        assert_eq!(timeline.rest(4), Some(4), "the person moved on");
     }
 
     #[test]
     fn a_value_sent_is_not_applied_when_it_comes_back() {
-        let mut part = resting(1);
-        assert_eq!(part.rest(2, |own| *own), Some(2));
-        assert!(!part.hear(&1, false), "a read from before the send");
-        assert_eq!(part.rest(3, |own| *own), None, "one at a time");
-        assert!(!part.hear(&2, false), "its own");
-        assert_eq!(part.rest(3, |own| *own), Some(3));
-        assert!(part.hear(&1, false), "a link followed again moves the timeline back");
+        let mut timeline = Timeline::resting(1);
+        assert_eq!(timeline.rest(2), Some(2));
+        assert!(!timeline.hear(1), "a read from before the send");
+        assert_eq!(timeline.rest(3), None, "one at a time");
+        assert!(!timeline.hear(2), "its own");
+        assert_eq!(timeline.rest(3), Some(3));
+        assert!(timeline.hear(1), "a link followed again moves the timeline back");
+    }
+
+    #[test]
+    fn a_timeline_that_takes_the_lead_keeps_its_place_and_sends_it() {
+        let mut last = Timeline::resting(1);
+        assert_eq!(last.rest(2), Some(2));
+        // the lead changes while that place is on its way
+        let mut next = Timeline { told: last.told, ..Timeline::default() };
+        assert!(!next.hear(1), "where the view stood before");
+        assert_eq!(next.rest(5), Some(5), "its own place");
+        assert!(!next.hear(2), "the last leader's place moves nothing");
+        assert!(!next.hear(5), "its own comes back");
+        assert!(next.hear(2), "a link to that place does");
+    }
+
+    #[test]
+    fn a_value_the_timeline_stands_at_moves_nothing() {
+        let mut timeline = Timeline::resting(1);
+        assert!(!timeline.part.hear(&2, (Some(&2), &mut timeline.told), false), "it is there");
+        assert_eq!(timeline.rest(2), None, "the view holds it");
+        assert_eq!(timeline.rest(3), Some(3), "the person's next move is sent");
     }
 
     #[test]
     fn a_person_who_drags_wins() {
-        let mut part = resting(1);
-        assert!(!part.hear(&2, true), "the drag goes on");
-        assert_eq!(part.rest(1, |own| *own), Some(1), "the view is told where the person is, moved or not");
+        let mut timeline = Timeline::resting(1);
+        assert!(!timeline.part.hear(&2, (None, &mut timeline.told), true), "the drag goes on");
+        assert_eq!(timeline.rest(1), Some(1), "the view is told where the person is, moved or not");
     }
 
     #[test]
