@@ -194,10 +194,10 @@ ww_quantity = { git = "https://github.com/vhrdtech/wire_weaver", default-feature
 wire_weaver_evolution = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
 # The MCP face: the protocol, its session and its transports over any byte stream (sw_mcp)
 rmcp = { version = "3.11", default-features = false }
-# A device's log frames as text, with the table of its firmware file (LOG-1)
-defmt-decoder = { version = "1.2", default-features = false }
-# The build id and the format strings of a firmware file (LOG-1): the version and features defmt-decoder takes
-object = { version = "0.36", default-features = false, features = ["read_core", "elf", "std"] }
+# The format strings of a device's log, taken apart (LOG-1)
+defmt-parser = { version = "1.1", default-features = false }
+# The build id and the format strings of a firmware file (LOG-1)
+object = { version = "0.39", default-features = false, features = ["read_core", "elf", "std"] }
 # The workspace's own crates, as crates.toml lists them
 sw_actors = { path = "crates/domain/sw_actors" }
 sw_actors_api = { path = "crates/contracts/sw_actors_api", default-features = false }

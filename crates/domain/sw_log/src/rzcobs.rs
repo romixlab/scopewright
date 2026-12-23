@@ -1,4 +1,4 @@
-//! The rzCOBS encoding of a defmt frame, undone here so a frame can be checked before it is decoded.
+//! The rzCOBS encoding of a defmt frame, undone. What it writes is said in defmt 1.2.0, `src/encoding/rzcobs.rs`.
 
 /// How many bytes a plain run holds, and the fewest of one that ends in a zero.
 const LONG_RUN: u8 = 134;
@@ -13,27 +13,30 @@ pub fn decode(data: &[u8]) -> Option<Vec<u8>> {
     while let Some(control) = rest.next() {
         match control {
             0 => return None,
-            // one bit a byte, the highest first: set for a zero
-            0x01..=0x7f => {
-                for bit in (0..SHORT_RUN).rev() {
-                    frame.push(if control & (1 << bit) == 0 { rest.next()? } else { 0 });
-                }
-            }
+            0x01..=0x7f => frame.extend(mixed_run(control, &mut rest)?),
             0x80..=0xfe => {
                 frame.push(0);
-                for _ in 0..(control & 0x7f) + SHORT_RUN {
-                    frame.push(rest.next()?);
-                }
+                plain_run((control & 0x7f) + SHORT_RUN, &mut rest, &mut frame)?;
             }
-            0xff => {
-                for _ in 0..LONG_RUN {
-                    frame.push(rest.next()?);
-                }
-            }
+            0xff => plain_run(LONG_RUN, &mut rest, &mut frame)?,
         }
     }
     frame.reverse();
     Some(frame)
+}
+
+/// Seven bytes, one a bit of `control`, the highest first: a set bit is a zero, for another the byte is in `rest`.
+fn mixed_run(control: u8, rest: &mut impl Iterator<Item = u8>) -> Option<Vec<u8>> {
+    let bits = (0..SHORT_RUN).rev();
+    bits.map(|bit| if control & (1 << bit) == 0 { rest.next() } else { Some(0) }).collect()
+}
+
+/// `length` bytes as they are.
+fn plain_run(length: u8, rest: &mut impl Iterator<Item = u8>, frame: &mut Vec<u8>) -> Option<()> {
+    for _ in 0..length {
+        frame.push(rest.next()?);
+    }
+    Some(())
 }
 
 #[cfg(test)]
@@ -47,6 +50,27 @@ mod tests {
         let mut long = vec![9; 134];
         long.push(0xff);
         assert_eq!(decode(&long), Some(vec![9; 134]));
+    }
+
+    /// Pairs of defmt 1.2.0, `src/encoding/rzcobs.rs`, test `it_works`. The decoder adds zeros up to a whole run.
+    #[test]
+    fn it_undoes_what_defmt_encodes() {
+        let pairs: [(&[u8], &[u8]); 5] = [
+            (&[0x00, 0x01], &[0x01, 0x7d]),
+            (&[0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x00], &[0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x40]),
+            (
+                &[0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88],
+                &[0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x81],
+            ),
+            (&[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff], &[0x7f, 0xff, 0x3f]),
+            (&[0, 0, 0, 0, 0, 0x44, 0, 0, 0, 0, 0, 0, 0, 0xff], &[0x44, 0x5f, 0xff, 0x3f]),
+        ];
+        for (frame, encoded) in pairs {
+            let decoded = decode(encoded).expect("defmt encoded it");
+            let (start, padding) = decoded.split_at(frame.len());
+            assert_eq!(start, frame);
+            assert!(padding.iter().all(|byte| *byte == 0));
+        }
     }
 
     #[test]
