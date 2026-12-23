@@ -7,12 +7,13 @@ use crate::ended::Past;
 use egui::{Ui, vec2};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
-use sw_agent::{Command, KeptHere, NotFound, Preset};
+use sw_agent::{Command, KeptHere, NotFound, Preset, Remote};
 use ve_theme::loading::Spinner;
 use ve_theme::{ActionButton, Tip, Tone, UiExt as _, props};
 
 #[cfg(not(target_arch = "wasm32"))]
 mod native;
+mod remote;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use native::{Begun, starting};
 
@@ -26,6 +27,17 @@ const WEB: Option<&str> = if cfg!(target_arch = "wasm32") {
 /// The height of the terminal under Connect, in rows of its text.
 const CONNECT_ROWS: f32 = 8.0;
 
+/// Where a program starts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Place {
+    /// On this PC.
+    Here,
+    /// On the PC in the page's fields.
+    There,
+    /// Where the tile's last one ran.
+    Same,
+}
+
 /// What to start.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Choice {
@@ -33,6 +45,8 @@ pub(crate) struct Choice {
     pub(crate) preset: Preset,
     /// It goes on with the conversation the tile had, in place of a new one.
     pub(crate) resumes: bool,
+    /// Where.
+    pub(crate) place: Place,
 }
 
 /// What the person asked for on the page.
@@ -67,6 +81,12 @@ struct Known {
     trouble: Option<String>,
     /// The command that adds the app to Gemini's servers, or why there is none; `None` without a Gemini.
     connect: Option<Result<Command, &'static str>>,
+    /// The hosts the person's settings of ssh name.
+    hosts: Vec<String>,
+    /// The agents on other PCs started before, the last one last.
+    remotes: Vec<Remote>,
+    /// Why no agent on another PC can start.
+    closed: Option<String>,
 }
 
 /// The command that connects Gemini, before and while it runs.
@@ -98,6 +118,7 @@ pub(crate) struct StartPage {
     /// Why the last start failed.
     failed: Option<String>,
     connecting: Connecting,
+    far: remote::Far,
     #[cfg(not(target_arch = "wasm32"))]
     jobs: native::Jobs,
 }
@@ -160,6 +181,11 @@ impl StartPage {
         }
     }
 
+    /// Why `preset` cannot start again where the tile's last one ran.
+    pub(crate) fn off_again(&self, preset: Preset) -> Option<&str> {
+        if self.far().is_some() { self.far_off() } else { self.off(preset) }
+    }
+
     /// Says on the page why nothing started.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn fail(&mut self, why: String) {
@@ -180,6 +206,7 @@ impl StartPage {
             asked = self.row(ui, preset).or(asked);
         }
         self.command_line_ui(ui);
+        asked = self.far_ui(ui).or(asked);
         let again = ActionButton::new("Look again", "Looks for the programs once more, such as after you installed one");
         let why = if !self.is_known {
             Some("The app looks for the programs now")
@@ -238,7 +265,7 @@ impl StartPage {
         let found = self.found(preset).cloned();
         ui.horizontal_wrapped(|ui| {
             if ui.add(start).clicked() {
-                asked = Some(Asked::Start(Choice { preset, resumes: false }));
+                asked = Some(Asked::Start(Choice { preset, resumes: false, place: Place::Here }));
             }
             match &found {
                 Some(Ok(program)) => {

@@ -1,6 +1,7 @@
 //! What the host leaves in the app's own log (PLAT-15): who connected, who was turned away, how a session ended.
 
 use crate::window::Window;
+use core::net::{IpAddr, SocketAddr};
 use logweaver_marks::Text;
 use sw_mcp::ServeError;
 use ww_local_socket::Peer;
@@ -43,6 +44,35 @@ pub(crate) fn ended(peer: &Peer, how: &Result<(), ServeError>) {
         Err(ServeError::Session(_)) => "its task failed",
     };
     logweaver_marks::warn!(name: "mcp.fail", "no session for process {pid}: {why}", pid: u64 = pid(peer), why: str = why);
+}
+
+/// Agents of other PCs may connect to `address`.
+pub(crate) fn outside_open(address: SocketAddr) {
+    let address = Text::format(format_args!("{address}"));
+    logweaver_marks::info!(name: "mcp.outside.open", "agents of other PCs connect to {address}", address: str = address.as_str());
+}
+
+/// No agent of another PC may connect any more.
+pub(crate) fn outside_closed() {
+    logweaver_marks::info!(name: "mcp.outside.close", "agents of other PCs cannot connect any more");
+}
+
+/// The agent of a tile connected from `pc`.
+pub(crate) fn outside_joined(pc: IpAddr) {
+    let pc = Text::format(format_args!("{pc}"));
+    logweaver_marks::info!(name: "mcp.outside.connect", "a tile's agent connected from {pc}", pc: str = pc.as_str());
+}
+
+/// The connection from `pc` ended.
+pub(crate) fn outside_ended(pc: IpAddr) {
+    let pc = Text::format(format_args!("{pc}"));
+    logweaver_marks::info!(name: "mcp.outside.end", "a tile's agent disconnected from {pc}", pc: str = pc.as_str());
+}
+
+/// `pc` got no session, for `why`.
+pub(crate) fn outside_refused(pc: IpAddr, why: &'static str) {
+    let pc = Text::format(format_args!("{pc}"));
+    logweaver_marks::warn!(name: "mcp.outside.refuse", "{pc} got no session: {why}", pc: str = pc.as_str(), why: str = why);
 }
 
 /// The socket gave no connection.

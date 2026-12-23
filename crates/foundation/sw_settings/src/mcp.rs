@@ -28,6 +28,10 @@ pub struct McpSettings {
     /// Whether a new conversation of Claude or Codex in an agent tile starts with a short prompt: the agent reads which
     /// project is open and greets you in one line. It takes one turn of the model. A resumed conversation gets none.
     pub greet: bool,
+    /// The first TCP port agents of your tiles on other PCs connect to; each further window takes the next one, up to
+    /// seven more. The app listens only while such an agent runs, and on this PC's tailnet address alone. A firewall of
+    /// this PC and the tailnet's rules must let the other PC in.
+    pub remote_port: u16,
 }
 
 impl Default for McpSettings {
@@ -41,6 +45,7 @@ impl Default for McpSettings {
             batch_max: BATCH_MAX,
             reply_max: READ_REPLY_MAX,
             greet: true,
+            remote_port: 47_290,
         }
     }
 }

@@ -6795,6 +6795,7 @@ dependencies = [
 name = "sw_serve"
 version = "0.35.0"
 dependencies = [
+ "if-addrs",
  "logweaver_marks",
  "rmcp",
  "serde_json",

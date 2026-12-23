@@ -3,7 +3,7 @@
 //! The shell is asked once, off the UI's thread, for its variables between two markers. Its own output around them, such
 //! as a greeting, is thrown away. Windows gives every program the same environment, so it asks nothing there.
 
-use crate::{TILE_VARIABLE, WINDOW_VARIABLE};
+use crate::{ADDRESS_VARIABLE, CONFIG_VARIABLE, MCP_VARIABLE, RUN_VARIABLE, TILE_VARIABLE, WINDOW_VARIABLE};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use ww_si::Millis;
@@ -13,9 +13,13 @@ pub const ENV_WAIT_MAX: Millis<u32> = Millis::new(5_000);
 
 /// The variables of the place this app was started from: another app's tile, whose token is that tile's alone, and another
 /// terminal. A program also inherits the app's own variables, so one the app has is given empty, not only left out.
-const OF_ANOTHER_PLACE: [&str; 8] = [
+const OF_ANOTHER_PLACE: [&str; 12] = [
     WINDOW_VARIABLE,
     TILE_VARIABLE,
+    ADDRESS_VARIABLE,
+    MCP_VARIABLE,
+    CONFIG_VARIABLE,
+    RUN_VARIABLE,
     "TERM_PROGRAM",
     "TERM_PROGRAM_VERSION",
     "TMUX",

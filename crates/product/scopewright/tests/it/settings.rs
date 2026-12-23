@@ -71,6 +71,7 @@ fn config_show_names_the_origin_of_each_value() {
         format!("mcp.batch_max = 16  # project file {}:2", project.display()),
         "mcp.reply_max = 65536  # default".to_owned(),
         "mcp.greet = true  # default".to_owned(),
+        "mcp.remote_port = 47290  # default".to_owned(),
         "agents.read_anywhere = true  # default".to_owned(),
         "agents.write_anywhere = false  # default".to_owned(),
         concat!(
