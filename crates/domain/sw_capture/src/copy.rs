@@ -63,7 +63,7 @@ impl TrackCopy {
         match &self.def.kind {
             TrackKindOwned::Series(_) => numbers && !is_grid(&self.def),
             TrackKindOwned::Events(_) => !matches!(self.def.repeat, TrackRepeat::Keyed(_)),
-            TrackKindOwned::Bytes => false,
+            TrackKindOwned::Bytes | TrackKindOwned::Unknown(_) => false,
         }
     }
 
@@ -88,7 +88,7 @@ fn bundle_of(items: &ItemsOwned) -> Option<&[u8]> {
         ItemsOwned::WireWeaver { bundle, .. } => Some(bundle),
         ItemsOwned::ShrinkWrap(ty) => Some(&ty.bundle),
         ItemsOwned::Numbers { unit, .. } => unit.as_ref().map(|ty| ty.bundle.as_slice()),
-        ItemsOwned::RawBytes | ItemsOwned::Foreign(_) => None,
+        ItemsOwned::RawBytes | ItemsOwned::Foreign(_) | ItemsOwned::Unknown(_) => None,
     }
 }
 

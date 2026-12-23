@@ -124,6 +124,11 @@ impl Folders {
         self.root.join("library").join("agents.json")
     }
 
+    /// The output of running scripts that is too long to keep in memory (SCR-1); a file goes with its run.
+    pub fn script_output(&self) -> PathBuf {
+        self.root.join("script_output")
+    }
+
     /// The app's own logs, one logweaver project per process that logs at the same time.
     pub fn logs(&self) -> PathBuf {
         self.root.join("logs")

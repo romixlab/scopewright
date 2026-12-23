@@ -389,6 +389,7 @@ impl sw_script_api::Scripts for ScriptsArea<'_> {
                 ScriptEnd::PutBack => AtEnd::PutBack,
                 ScriptEnd::Nothing => AtEnd::Nothing,
             },
+            output_folder: self.process.script_output(),
             // dropped in this order: the end is told once the run's connection left
             keep: Box::new((held, Told::new(self.process, self.session(cx)))),
         };

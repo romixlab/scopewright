@@ -98,3 +98,123 @@ fn progress_is_told() {
     let told = host.progress_said().expect("it said so");
     assert_eq!((told.done.get(), told.of.get()), (3, 10));
 }
+
+#[test]
+fn an_error_says_the_values_it_met() {
+    let said = |text: &str| run(text, &Arc::new(FakeHost::default())).expect_err(text).message;
+    assert_eq!(said("let list = [1, 2, 3]; list[7]"), "index 7 of a list with 3");
+    assert_eq!(said("let text = \"abc\"; text[7]"), "index 7 of a text with 3 characters");
+    assert!(said("let map = #{ a: 1 }; map.level").contains("level"), "it names the property");
+    assert!(said("missing(1)").contains("missing"), "it names the function");
+}
+
+fn map<const N: usize>(fields: [(&str, Value); N]) -> Value {
+    Value::Map(fields.map(|(name, value)| (name.to_owned(), value)).into())
+}
+
+fn text(text: &str) -> Value {
+    Value::Text(text.to_owned())
+}
+
+/// An answer of `capture.wait_item`: an item at `at` with the line `line` and the line errors `errors`.
+fn item(at: &str, line: &str, errors: &str) -> Value {
+    let track = map([("run", Value::Integer(1)), ("track", Value::Integer(2))]);
+    let place = map([("track", track), ("at", text(at)), ("nth", Value::Integer(0))]);
+    let field = map([("name", text("line errors")), ("value", text(errors))]);
+    let view = map([
+        ("item", place),
+        ("at", text(at)),
+        ("end", Value::Unit),
+        ("line", text(line)),
+        ("fields", Value::List(vec![field])),
+    ]);
+    map([("Item", view)])
+}
+
+fn timed_out(until: &str) -> Value {
+    map([("TimedOut", map([("until", text(until))]))])
+}
+
+/// The field `name` of what each `capture.wait_item` of `host` asked for.
+fn asked(host: &FakeHost, name: &str) -> Vec<Value> {
+    let fields = |value: &Value| if let Value::Map(fields) = value { fields.clone() } else { Vec::new() };
+    let find = |fields: Vec<(String, Value)>, name: &str| fields.into_iter().find(|(field, _)| field == name).map(|(_, value)| value);
+    let waits = host.calls().into_iter().filter(|call| call.path == "capture.wait_item");
+    let specs = waits.filter_map(|call| if let Op::Call(Args::Named(args)) = call.op { find(args, "wait") } else { None });
+    specs.filter_map(|spec| find(fields(&spec), name)).collect()
+}
+
+/// The next item of a track, for at most `at_most`.
+fn next(at_most: &str) -> String {
+    format!("track.next(q(\"{at_most}\"))")
+}
+
+#[test]
+fn a_track_gives_its_next_item_and_goes_on_after_it() {
+    let host = Arc::new(FakeHost::default());
+    for answer in [item("1.5 s", "first", ""), timed_out("61 s"), item("62 s", "second", ""), timed_out("70 s")] {
+        host.answer("capture.wait_item", Ok(answer));
+    }
+    let script = format!(
+        "let track = #{{ track: #{{ run: 1, track: 2 }} }}; let one = {}; print(one.text); print(one.start);
+        print({}.text); print({} == ());",
+        next("1 s"),
+        next("120 s"),
+        next("1 s")
+    );
+    run(&script, &host).expect("it runs");
+    assert_eq!(host.lines(), ["first", "1500000000 ns", "second", "true"]);
+    let after = asked(&host, "after");
+    assert_eq!(after.len(), 4, "a long wait asks twice: {after:?}");
+    assert_eq!(after[2], text("61 s"), "it goes on where the first ask ended");
+    let Value::Quantity(at_most) = &asked(&host, "at_most")[1] else { panic!("a time") };
+    assert!((at_most.to_f64() - 60.0).abs() < 1e-9, "one ask is at most a minute: {at_most}");
+}
+
+#[test]
+fn a_stop_ends_a_wait_for_an_item() {
+    let host = Arc::new(FakeHost::default());
+    host.answer("capture.wait_item", Err(HostError::Stopped));
+    let script = format!("let track = #{{ run: 1, track: 2 }}; try {{ {}; }} catch {{ }} print(\"went on\");", next("1 h"));
+    assert_eq!(run(&script, &host).expect_err("it is stopped").kind, FaultKind::Stopped);
+    assert!(host.lines().is_empty(), "nothing ran after it");
+}
+
+#[test]
+fn an_ended_track_gives_nothing() {
+    let host = Arc::new(FakeHost::default());
+    host.answer("capture.wait_item", Ok(text("Ended")));
+    run(&format!("let track = #{{ run: 1, track: 2 }}; print({} == ());", next("1 h")), &host).expect("it runs");
+    assert_eq!(host.lines(), ["true"]);
+}
+
+/// Answers `capture.tracks` with one track of `pw0.uart[0]`.
+fn one_uart(host: &FakeHost) {
+    let track = map([
+        ("track", map([("run", Value::Integer(1)), ("track", Value::Integer(2))])),
+        ("source", map([("role", text("pw0")), ("path", text("uart[0]"))])),
+        ("name", text("rx")),
+        ("kind", text("Spans")),
+    ]);
+    host.answer("capture.tracks", Ok(map([("tracks", Value::List(vec![track])), ("next", Value::Unit)])));
+}
+
+#[test]
+fn a_wait_for_an_error_passes_over_items_without_one() {
+    let host = Arc::new(FakeHost::default());
+    one_uart(&host);
+    for answer in [item("1 s", "hello", ""), item("2 s", "he?lo", "framing")] {
+        host.answer("capture.wait_item", Ok(answer));
+    }
+    let script = r#"let error = session.wait_error("uart", q("60 s")); print(error.text); print(error.start - q("1 s"));"#;
+    run(script, &host).expect("it runs");
+    assert_eq!(host.lines(), ["he?lo", "1000000000 ns"]);
+}
+
+#[test]
+fn a_wait_for_an_error_of_nothing_known_says_so() {
+    let host = Arc::new(FakeHost::default());
+    one_uart(&host);
+    let fault = run(r#"session.wait_error("spi", q("60 s"));"#, &host).expect_err("no track is of it");
+    assert!(fault.message.contains("spi"), "it names it: {fault:?}");
+}

@@ -4,11 +4,13 @@
 //! gate rules the call as any other.
 
 use crate::engine::{Failed, end, fail};
+use crate::memory::Looks;
 use crate::meter::Meter;
-use crate::value::{from_script, span, to_script};
+use crate::nested::{NESTED_MAX, is_shallow};
+use crate::value::{self, span, to_script};
 use rhai::{Array, Dynamic, Engine, INT, ImmutableString, Map, NativeCallContext, Position};
 use std::any::TypeId;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, PoisonError};
 use sw_api_types::{SessionSpan, SessionTime};
 use sw_script::{Args, Call, Command, CommandKind, Host, HostError, Op, StreamId, Table, Value};
@@ -20,6 +22,10 @@ const DEVICES: &str = "devices.";
 const ARGS_MAX: usize = 12;
 /// Most properties whose last value is kept.
 const READS_MAX: usize = 4_096;
+/// Most names after a dot taken from the text for devices that connect later.
+const NAMES_MAX: usize = 512;
+/// Names every value of the language has: a device's own are known only once it is connected.
+const COMMON: [&str; 6] = ["next", "open", "send", "to_debug", "to_string", "type_of"];
 
 /// The host with the meter its calls restart.
 #[derive(Clone)]
@@ -28,6 +34,8 @@ pub struct Reach {
     pub host: Arc<dyn Host>,
     /// Its steps.
     pub meter: Arc<Meter>,
+    /// Where the text that runs differs from the one written.
+    looks: Arc<Looks>,
     reads: Reads,
 }
 
@@ -38,9 +46,15 @@ pub struct Reach {
 type Reads = Arc<Mutex<BTreeMap<String, (Position, Value)>>>;
 
 impl Reach {
-    /// The way to `host`, which counts in `meter`.
-    pub fn new(host: Arc<dyn Host>, meter: Arc<Meter>) -> Self {
-        Self { host, meter, reads: Reads::default() }
+    /// The way to `host`, which counts in `meter`, from a text with `looks`.
+    pub fn new(host: Arc<dyn Host>, meter: Arc<Meter>, looks: Arc<Looks>) -> Self {
+        Self { host, meter, looks, reads: Reads::default() }
+    }
+
+    /// The commands, read again when `has` finds not what it needs: a device may have connected since.
+    fn table_with(&self, has: impl Fn(&Table) -> bool) -> Arc<Table> {
+        let table = self.host.table();
+        if has(&table) { table } else { self.host.table_again() }
     }
 
     /// Notes that `path` was read as `value` at `at`.
@@ -61,7 +75,7 @@ impl Reach {
     /// Does `act`, a command or a wait, at `at`.
     pub fn act<T>(&self, at: Position, act: impl FnOnce(&dyn Host) -> Result<T, HostError>) -> Result<T, Failed> {
         if let Some(place) = crate::engine::place(at) {
-            self.host.at(place);
+            self.host.at(self.looks.written(place));
         }
         let done = act(&*self.host);
         self.meter.restart();
@@ -100,6 +114,15 @@ pub fn root(name: &str, table: &Table) -> Option<String> {
     [name.to_owned(), device].into_iter().find(|path| table.is_area(path))
 }
 
+/// `value` as the app takes it, when it is not nested too deep for that.
+fn from_script(value: &Dynamic) -> Result<Value, String> {
+    if is_shallow(value) {
+        value::from_script(value)
+    } else {
+        Err(format!("a command takes a value nested at most {NESTED_MAX} deep"))
+    }
+}
+
 /// `values` as the arguments of `command`: one map with only names of arguments gives them by name.
 fn args(command: &Command, values: &[&mut Dynamic]) -> Result<Args, String> {
     let names = command.args();
@@ -118,6 +141,11 @@ fn args(command: &Command, values: &[&mut Dynamic]) -> Result<Args, String> {
 }
 
 impl Node {
+    /// What it names.
+    pub fn path(&self) -> &str {
+        &self.path
+    }
+
     fn below(&self, name: &str) -> Self {
         Self { path: format!("{}.{name}", self.path), reach: self.reach.clone() }
     }
@@ -131,7 +159,7 @@ impl Node {
 
     /// What the script gets for the bare name of `self`: a property's value, or the node itself.
     fn read(self, at: Position) -> Result<Dynamic, Failed> {
-        let table = self.reach.host.table().clone();
+        let table = self.reach.table_with(|table| table.command(&self.path).is_some() || table.is_area(&self.path));
         match table.command(&self.path).map(|command| command.kind) {
             Some(CommandKind::Property) => {
                 let call = Call { path: self.path, op: Op::Read };
@@ -161,7 +189,7 @@ impl Node {
     /// Calls the method `name`, or opens it when it is a stream.
     fn call(&self, name: &str, values: &[&mut Dynamic], at: Position) -> Result<Dynamic, Failed> {
         let node = self.below(name);
-        let table = self.reach.host.table().clone();
+        let table = self.reach.table_with(|table| table.command(&node.path).is_some());
         let Some(command) = table.command(&node.path) else {
             return Err(fail(format!("`{}` names no command", node.path), at));
         };
@@ -216,12 +244,26 @@ fn names(table: &Table) -> BTreeMap<String, usize> {
     names
 }
 
-/// Gives `engine` the commands `reach` reaches.
-pub fn register(engine: &mut Engine, reach: &Reach) {
+/// The names `text` calls after a dot: a device that connects while it runs may have them.
+fn called(text: &str) -> BTreeSet<&str> {
+    let after_dots = text.split('.').skip(1).filter_map(|rest| {
+        let rest = rest.trim_start();
+        let end = rest.find(|letter: char| !letter.is_ascii_alphanumeric() && letter != '_')?;
+        let (name, rest) = rest.split_at(end);
+        let is_name = name.starts_with(|first: char| first.is_ascii_alphabetic() || first == '_');
+        (is_name && rest.trim_start().starts_with('(') && !COMMON.contains(&name)).then_some(name)
+    });
+    after_dots.take(NAMES_MAX).collect()
+}
+
+/// Gives `engine` the commands `reach` reaches, for the program `text`.
+pub fn register(engine: &mut Engine, reach: &Reach, text: &str) {
     engine.register_type_with_name::<Node>("command").register_type_with_name::<Stream>("stream");
     engine.register_fn("to_string", |node: &mut Node| node.path.clone());
     engine.register_fn("to_debug", |node: &mut Node| node.path.clone());
-    for (name, most) in names(reach.host.table()) {
+    let mut names = names(&reach.host.table());
+    names.extend(called(text).into_iter().map(|name| (name.to_owned(), ARGS_MAX)));
+    for (name, most) in names {
         for count in 0..=most {
             let mut types = vec![TypeId::of::<Node>()];
             types.resize(count + 1, TypeId::of::<Dynamic>());
@@ -240,12 +282,13 @@ pub fn register(engine: &mut Engine, reach: &Reach) {
     register_reads(engine);
     let table_reach = reach.clone();
     // shared, because Rhai holds a plain value of this hook for a constant and refuses `pw0.led = true`;
-    // shared, because Rhai holds a plain value of this hook for a constant and refuses `pw0.led = true`;
     // the volatile hook is the only way to a name inside a function, which sees no variable of the text around it
     #[expect(deprecated, reason = "Rhai marks this hook as one that may change; its version is pinned")]
-    engine.on_var(move |name, _, _| {
-        let path = root(name, table_reach.host.table());
-        Ok(path.map(|path| Dynamic::from(Node { path, reach: table_reach.clone() }).into_shared().into_shared()))
+    engine.on_var(move |name, _, context| {
+        let path = root(name, &table_reach.host.table());
+        let is_missing = path.is_none() && !context.scope().contains(name);
+        let path = if is_missing { root(name, &table_reach.host.table_again()) } else { path };
+        Ok(path.map(|path| Dynamic::from(Node { path, reach: table_reach.clone() }).into_shared()))
     });
 }
 
@@ -265,4 +308,15 @@ fn register_reads(engine: &mut Engine) {
         let within = span(&within).map_err(|why| fail(why, at))?;
         stream.next(Some(within), at)
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::called;
+
+    #[test]
+    fn the_names_a_text_calls_are_found() {
+        let text = "pw1.uart[0].write (data); pw1.led = true; pw1\n  .plug.\n  reset(); q(\"1.5 V\"); x.to_string()";
+        assert_eq!(called(text).into_iter().collect::<Vec<_>>(), ["reset", "write"], "calls after a dot, nothing else");
+    }
 }

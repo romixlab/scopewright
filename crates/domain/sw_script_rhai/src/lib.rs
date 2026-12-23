@@ -8,10 +8,13 @@ mod bytes;
 mod decode;
 mod engine;
 mod item;
+mod memory;
 mod meter;
+mod nested;
 mod node;
 mod program;
 mod value;
+mod waits;
 mod walk;
 
 use std::sync::Arc;

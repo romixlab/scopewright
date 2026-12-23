@@ -101,8 +101,8 @@ impl FakeHost {
 }
 
 impl Host for FakeHost {
-    fn table(&self) -> &Arc<Table> {
-        &self.table
+    fn table(&self) -> Arc<Table> {
+        self.table.clone()
     }
 
     fn call(&self, call: &Call) -> Result<Value, HostError> {

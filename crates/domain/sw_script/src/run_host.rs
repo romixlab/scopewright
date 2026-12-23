@@ -1,12 +1,14 @@
 //! The host of a run: each call of a script as a call of the command API.
 
 use crate::api::{Api, Items};
-use crate::host::{Args, Call, Go, Host, HostError, StreamId};
+use crate::end::Written;
+use crate::host::{Args, Call, Go, Host, HostError, Op, StreamId};
 use crate::limits::{Limits, Steps};
 use crate::lock::locked;
-use crate::run::{Run, Time};
+use crate::run::{AtEnd, Run, Time};
 use crate::table::Table;
 use crate::value::Value;
+use core::cell::Cell;
 use core::fmt;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
@@ -17,6 +19,10 @@ use ww_si::Nanos;
 
 /// Most streams a script has open at once.
 const STREAMS_MAX: usize = 32;
+/// Shortest time between two reads of the commands, in nanoseconds.
+const TABLE_EVERY: i64 = 1_000_000_000;
+/// Longest text of an error said in the output, in bytes.
+const WHY_MAX: usize = 256;
 
 /// The open streams of a run; one that is waited on is out of the map.
 #[derive(Default)]
@@ -25,20 +31,29 @@ struct Streams {
     last: u32,
 }
 
+/// The commands as last read, and when they were read again.
+struct Known {
+    table: Arc<Table>,
+    again: Option<SessionTime>,
+}
+
 /// The [Host] of a run: the command API through its gate.
 pub struct RunHost {
     run: Arc<Run>,
     api: Api,
-    table: Arc<Table>,
+    known: Mutex<Known>,
     time: Arc<dyn Time>,
     limits: Limits,
+    at_end: AtEnd,
     streams: Mutex<Streams>,
 }
 
 impl RunHost {
-    /// The host of `run`, which calls `api`.
-    pub(crate) fn new(run: Arc<Run>, (api, table): (Api, Arc<Table>), time: Arc<dyn Time>, limits: Limits) -> Self {
-        Self { run, api, table, time, limits, streams: Mutex::default() }
+    /// The host of `run`, which calls `api`, within `limits`, and keeps what `at_end` needs.
+    pub(crate) fn new(run: Arc<Run>, (api, table): (Api, Arc<Table>), (limits, at_end): (Limits, AtEnd)) -> Self {
+        let known = Mutex::new(Known { table, again: None });
+        let time = run.time.clone();
+        Self { run, api, known, time, limits, at_end, streams: Mutex::default() }
     }
 
     /// Waits for `future` on this thread, shown as `state`, unless the script is to end first.
@@ -55,7 +70,83 @@ impl RunHost {
         };
         let done = futures_lite::future::block_on(futures_lite::future::or(done, over));
         self.show(before);
+        // paused during the wait: the script goes on when it is let go
+        self.run.control.hold();
         done.ok_or(HostError::Stopped)
+    }
+
+    /// Does `call`, and notes what it leaves on.
+    fn act(&self, call: &Call) -> Result<Value, HostError> {
+        let table = self.table();
+        let sent = Cell::new(false);
+        let answer = self.wait(calling(&call.path), async {
+            sent.set(true);
+            self.api.call(&table, call).await
+        });
+        let is_done = match &answer {
+            Ok(answered) => answered.is_ok(),
+            // a stopped call may have reached the device all the same
+            Err(_) => sent.get(),
+        };
+        if is_done {
+            locked(&self.run.shown).left_on.did(&call.path, &call.op, &table);
+        }
+        answer?.map_err(failed)
+    }
+
+    /// Reads the value of `path` before the run writes it first.
+    fn keep_before(&self, path: &str) -> Result<(), HostError> {
+        if self.at_end == AtEnd::Nothing || !locked(&self.run.shown).left_on.wants(path) {
+            return Ok(());
+        }
+        let read = Call { path: path.to_owned(), op: Op::Read };
+        let before = match self.act(&read) {
+            Ok(value) => Ok(value),
+            Err(HostError::Failed(why)) => Err(why),
+            Err(HostError::Stopped) => return Err(HostError::Stopped),
+        };
+        locked(&self.run.shown).left_on.was(path, before);
+        Ok(())
+    }
+
+    /// Writes each property the run left with another value back to its value from before, the last written first, and
+    /// says in the output which it could not.
+    pub(crate) fn put_back(&self) {
+        let (away, is_cut) = {
+            let shown = locked(&self.run.shown);
+            (shown.left_on.away(), shown.left_on.is_cut())
+        };
+        if away.is_empty() && !is_cut {
+            return;
+        }
+        // a time of its own, as short as the one of `on_end`: the script may have used that up
+        self.run.control.puts_back_until(self.end());
+        self.show(ScriptRunStateOwned::Ending);
+        for Written { path, before, .. } in away {
+            let done = match before {
+                Ok(value) => {
+                    let call = Call { path: path.clone(), op: Op::Write(value) };
+                    self.act(&call).map(|_| ()).map_err(|error| match error {
+                        HostError::Stopped => "there was no more time".to_owned(),
+                        HostError::Failed(why) => why,
+                    })
+                }
+                Err(why) => Err(format!("its value before could not be read: {why}")),
+            };
+            if let Err(why) = done {
+                let why = &why[..why.floor_char_boundary(WHY_MAX)];
+                self.print(&format!("`{path}` could not be put back: {why}"));
+            }
+        }
+        if is_cut {
+            self.print("the script wrote more properties than are kept: some were not put back");
+        }
+    }
+
+    /// When a cleanup that starts now is over.
+    fn end(&self) -> SessionTime {
+        let length = i64::from(self.limits.end_max.get()) * 1_000_000;
+        SessionTime::new(Nanos::new(self.time.now().raw().saturating_add(length)))
     }
 
     /// Shows `state` and answers the one before.
@@ -76,21 +167,38 @@ fn failed(error: impl fmt::Display) -> HostError {
 }
 
 impl Host for RunHost {
-    fn table(&self) -> &Arc<Table> {
-        &self.table
+    fn table(&self) -> Arc<Table> {
+        locked(&self.known).table.clone()
+    }
+
+    fn table_again(&self) -> Arc<Table> {
+        let now = self.time.now();
+        {
+            let mut known = locked(&self.known);
+            if known.again.is_some_and(|again| now.raw().saturating_sub(again.raw()) < TABLE_EVERY) {
+                return known.table.clone();
+            }
+            known.again = Some(now);
+        }
+        // when it cannot be read the name stays unknown, and the script is told that
+        if let Ok(Ok(table)) = self.wait(ScriptRunStateOwned::Waiting, self.api.table()) {
+            locked(&self.known).table = Arc::new(table);
+        }
+        self.table()
     }
 
     fn call(&self, call: &Call) -> Result<Value, HostError> {
-        let value = self.wait(calling(&call.path), self.api.call(&self.table, call))?.map_err(failed)?;
-        locked(&self.run.shown).left_on.did(&call.path, &call.op, &self.table);
-        Ok(value)
+        if matches!(call.op, Op::Write(_)) {
+            self.keep_before(&call.path)?;
+        }
+        self.act(call)
     }
 
     fn open(&self, path: &str, args: &Args) -> Result<StreamId, HostError> {
         if locked(&self.streams).open.len() >= STREAMS_MAX {
             return Err(HostError::Failed(format!("a script has at most {STREAMS_MAX} streams open")));
         }
-        let items = self.wait(calling(path), self.api.open(&self.table, path, args))?.map_err(failed)?;
+        let items = self.wait(calling(path), self.api.open(&self.table(), path, args))?.map_err(failed)?;
         let mut streams = locked(&self.streams);
         streams.last += 1;
         let id = StreamId(streams.last);
@@ -133,8 +241,7 @@ impl Host for RunHost {
     }
 
     fn print(&self, text: &str) {
-        let now = self.time.now();
-        self.run.change(|shown| shown.output.print(now, text));
+        self.run.print(text);
     }
 
     fn progress(&self, progress: RunProgress) {
@@ -142,23 +249,17 @@ impl Host for RunHost {
     }
 
     fn at(&self, place: TextPlace) {
-        // looked at with the next change: a running line needs no event of its own
-        locked(&self.run.shown).at = Some(place);
+        self.run.tick(|shown| shown.at = Some(place));
     }
 
     fn step(&self, steps: Steps) -> Go {
-        {
-            let mut shown = locked(&self.run.shown);
-            shown.steps = Steps::new(shown.steps.get().saturating_add(steps.get()));
-        }
+        self.run.tick(|shown| shown.steps = Steps::new(shown.steps.get().saturating_add(steps.get())));
         self.run.control.hold();
         if self.run.control.is_over(&*self.time) { Go::End } else { Go::On }
     }
 
     fn ending(&self) {
-        let length = i64::from(self.limits.end_max.get()) * 1_000_000;
-        let end = SessionTime::new(Nanos::new(self.time.now().raw().saturating_add(length)));
-        self.run.control.ends_at(end);
+        self.run.control.ends_at(self.end());
         self.show(ScriptRunStateOwned::Ending);
     }
 }

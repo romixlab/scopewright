@@ -6697,6 +6697,7 @@ dependencies = [
  "sw_api_types",
  "sw_commands",
  "sw_fake_device",
+ "sw_script_rhai",
  "sw_settings",
  "tokio",
  "wire_weaver",

@@ -53,9 +53,10 @@ pub struct CommandCall<'i> {
     /// Where the script calls it.
     pub at: TextPlace,
     /// Its path: `devices.pw0.plug.vbus_cycle`. `None` when the text does not name it: such a call asks when it is
-    /// made.
+    /// made, unless it only reads.
     pub path: Option<MaxLen<&'i str, PATH_MAX>>,
-    /// Its effects; those of a call that is not named count as destructive.
+    /// Its effects; those of a call that is not named count as destructive, except a read of a value
+    /// the check does not know, which counts as a read.
     pub effects: Effects,
     /// The agent that changed this line since the person last ran the script.
     pub changed_by: Option<ActorId>,
