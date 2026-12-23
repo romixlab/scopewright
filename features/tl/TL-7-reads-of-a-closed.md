@@ -16,7 +16,7 @@ tests:
 ---
 
 - `capture.tracks` lists the tracks of each tape's runs, then those of the runs on no tape, such as an analysis's
-  result. Each says its tape, whether its run is still written and whether the timeline shows it.
+  result or a decoder's lane, also while it decodes. Each says its tape, whether its run is still written and whether the timeline shows it.
 - A track is told by the definition its run carries, and a device's items decode by the API saved with the run, so a
   project opened without its device answers as it did while it recorded.
 - Times are on the session's clock, also for a recording with a clock of its own, such as a sound file that was moved.

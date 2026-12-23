@@ -42,7 +42,7 @@ pub(super) struct HeldRun {
     tape: Option<TapeId>,
     /// The name of the file it read, for the run of a file (FILE-4).
     file: Option<String>,
-    /// The session still writes it.
+    /// The session still writes it, a decoder's run too.
     open: bool,
     /// When it began, and how long it was written: to its end, or to now. `None` for a run on no tape.
     written: Option<Range<Tick>>,
@@ -77,12 +77,12 @@ impl HeldRun {
         }
     }
 
-    fn on_no_tape(id: RunId) -> Self {
+    fn on_no_tape(id: RunId, open: bool) -> Self {
         Self {
             id,
             tape: None,
             file: None,
-            open: false,
+            open,
             written: None,
             apis: Apis::new(),
         }
@@ -91,7 +91,11 @@ impl HeldRun {
 
 impl Held {
     /// The runs `session` holds now.
-    pub(super) fn of(session: &Session) -> Self {
+    ///
+    /// # Errors
+    ///
+    /// An internal error when the store does not read.
+    pub(super) fn of(session: &Session) -> super::Reply<Self> {
         let now = Tick(session.clock.now().raw());
         let (store, placement, mut runs) = {
             let tapes = session.tapes();
@@ -99,12 +103,13 @@ impl Held {
             (Arc::clone(captures.store()), captures.placement(), of_tapes(&tapes, now))
         };
         let on_tapes: BTreeSet<RunId> = runs.iter().map(|run| run.id).collect();
+        let written = store.snapshot().map_err(|error| unread(&error))?.runs;
         let kept = store.project().state();
         let others = kept.runs.iter().filter(|(id, run)| !run.hidden && !run.removed && !on_tapes.contains(id));
-        runs.extend(others.map(|(id, _)| HeldRun::on_no_tape(*id)));
+        runs.extend(others.map(|(id, _)| HeldRun::on_no_tape(*id, written.contains_key(id))));
         let shown = store.all_layers().into_iter();
         let shown = shown.map(|(track, layers)| (track, layers.iter().map(|layer| layer.run).collect())).collect();
-        Self { store, placement, shown, runs }
+        Ok(Self { store, placement, shown, runs })
     }
 
     /// Its runs, those before the one that holds `after` left out.
@@ -176,7 +181,7 @@ impl Held {
         let shift = shift.ok_or_else(|| Error::internal("the track's clock has no place on the session's".to_owned()))?;
         // the items of an open events track not final yet are in the writer's memory alone
         let written = if run.open && !found.series {
-            snapshot(session, run.id)
+            written(session, run.id)?.map(|(run, _)| run)
         } else {
             None
         };
@@ -215,11 +220,22 @@ impl Placed {
     }
 }
 
-/// What the session writes of `run` now; `None` once it closed.
-fn snapshot(session: &Session, run: RunId) -> Option<RunSnapshot> {
-    let tapes = session.tapes();
-    let (_, run) = tapes.run(run)?;
-    run.snapshot()
+/// What the session writes of `run` now, and whether its recording ended: it closes soon after. `None` once it closed.
+///
+/// # Errors
+///
+/// An internal error when the store does not read.
+pub(super) fn written(session: &Session, run: RunId) -> super::Reply<Option<(RunSnapshot, bool)>> {
+    let store = {
+        let tapes = session.tapes();
+        if let Some((_, run)) = tapes.run(run) {
+            return Ok(run.snapshot().map(|snapshot| (snapshot, run.end().is_some())));
+        }
+        Arc::clone(tapes.captures().store())
+    };
+    // a decoder and an analysis write runs of their own
+    let snapshot = store.snapshot().map_err(|error| unread(&error))?.runs.remove(&run);
+    Ok(snapshot.map(|snapshot| (snapshot, false)))
 }
 
 fn of_tapes(tapes: &Tapes, now: Tick) -> Vec<HeldRun> {

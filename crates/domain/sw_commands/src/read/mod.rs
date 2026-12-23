@@ -45,7 +45,7 @@ struct Opened<'a> {
 /// definitions of the runs the page needs are read, and no more.
 pub(crate) fn tracks(session: &Session, filter: &TrackFilterOwned, after: Option<TrackRef>, limit: u16) -> Reply<TrackPageOwned> {
     let limit = page_limit(2, limit, TRACKS_PAGE_MAX)?;
-    let mut held = Held::of(session);
+    let mut held = Held::of(session)?;
     let mut page: Vec<TrackInfoOwned> = Vec::new();
     // the cursor, until it is reached
     let mut skipping = after;
@@ -86,7 +86,7 @@ fn passes(filter: &TrackFilterOwned, info: &TrackInfoOwned) -> bool {
 
 /// Finds `track` in `session`, to be opened.
 fn find(session: &Session, track: TrackRef) -> Reply<Placed> {
-    Held::of(session).track(session, track)
+    Held::of(session)?.track(session, track)
 }
 
 impl<'a> Opened<'a> {

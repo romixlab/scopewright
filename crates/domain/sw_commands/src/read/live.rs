@@ -1,5 +1,6 @@
 //! `capture.live`: how the tracks of a recording grow, told at most once per interval.
 
+use super::held::written;
 use super::{Opened, Reply, find, time, unread};
 use crate::Clock;
 use crate::calls::invalid;
@@ -113,15 +114,11 @@ impl Live {
 
 /// What `track` holds now, and whether it can grow no more: its recording ended, or its run closed.
 fn grown(session: &Session, track: TrackRef) -> Reply<(Grown, bool)> {
-    let written = {
-        let tapes = session.tapes();
-        let cache = tapes.captures().store().cache().clone();
-        let run = tapes.run(track.run).map(|(_, run)| run);
-        run.and_then(|run| Some((run.snapshot()?, run.end().is_some(), cache)))
-    };
-    let ended = written.as_ref().is_none_or(|(_, ended, _)| *ended);
+    let written = written(session, track.run)?;
+    let ended = written.as_ref().is_none_or(|(_, ended)| *ended);
     match written {
-        Some((run, _, cache)) if holds(&run, track.track) => {
+        Some((run, _)) if holds(&run, track.track) => {
+            let cache = Arc::clone(session.tapes().captures().store().cache());
             Ok((Grown::of(&run, track.track, &cache).map_err(|error| unread(&error))?, ended))
         }
         // a series, or a run that closed

@@ -2,6 +2,7 @@
 
 use crate::Bench;
 use crate::marks::logged;
+use crate::reads::{everything, listed, page, query, span};
 use crate::record::{TURNS_MAX, of_pw0, record, recorded, sources as refs};
 use crate::sources::sources;
 use std::time::Duration;
@@ -103,6 +104,15 @@ fn copies(bench: &Bench) -> Vec<Vec<u8>> {
         .collect()
 }
 
+/// How many items an agent reads on the copier's lane, and whether it is told as still written.
+async fn read_on_lane(bench: &Bench) -> (usize, bool) {
+    let lanes = listed(bench, everything()).await;
+    let lane = lanes.iter().find(|info| info.name.starts_with(COPIER.about.name));
+    let lane = lane.unwrap_or_else(|| panic!("the copier's lane is listed: {lanes:?}"));
+    let page = page(bench, query(lane.track, span(0, 3_600_000))).await;
+    (page.items.len(), lane.open)
+}
+
 #[tokio::test(start_paused = true)]
 async fn an_attached_decoder_follows_a_recording_until_it_ends() {
     let bench = Bench::new();
@@ -121,10 +131,12 @@ async fn an_attached_decoder_follows_a_recording_until_it_ends() {
         tokio::task::yield_now().await;
     }
     assert_eq!(copies(&bench), [first], "the item is decoded though none follows");
+    assert_eq!(read_on_lane(&bench).await, (1, true), "its lane reads while it decodes");
     assert_eq!(crate::defined::undefined(&bench), ["sw_items::Text"], "only the type the test's decoder makes up");
 
     bench.served.capture().stop(&Bench::person(), None).await.expect("it records");
     job(&bench, |job| job.state == JobStateOwned::Done).await;
+    assert_eq!(read_on_lane(&bench).await, (1, false), "and once it is done");
     detach(&bench, attached.attachment).await.expect("it detaches");
 }
 
