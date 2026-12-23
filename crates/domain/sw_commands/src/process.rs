@@ -306,8 +306,15 @@ impl Process {
     }
 
     /// Where a script's output goes that is no longer kept in memory (SCR-1); `None` for sessions in memory.
+    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn script_output(&self) -> Option<std::path::PathBuf> {
         locked(&self.folders).as_ref().map(sw_paths::Folders::script_output)
+    }
+
+    /// The web keeps no files.
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn script_output(&self) -> Option<std::path::PathBuf> {
+        None
     }
 
     /// The spilled untitled projects left in the untitled folder at start, still not opened or discarded (PLAT-20).

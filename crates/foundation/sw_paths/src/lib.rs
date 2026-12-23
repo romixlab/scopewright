@@ -152,6 +152,7 @@ mod tests {
         assert_eq!(folders.logs(), PathBuf::from("/data/scopewright/logs"), "the logs beside them");
         assert_eq!(folders.i2c_lists(), PathBuf::from("/data/scopewright/library/i2c"), "I2C lists in the library");
         assert_eq!(folders.sounds(), PathBuf::from("/data/scopewright/sounds"), "sound files of agents");
+        assert_eq!(folders.script_output(), PathBuf::from("/data/scopewright/script_output"), "long output of scripts");
         assert_eq!(folders.trash(), &Trash::Folder(PathBuf::from("/data/scopewright/trash")), "a trash of its own");
         let folders = folders.with_trash(Trash::System);
         assert_eq!(folders.trash(), &Trash::System, "until told the system's");
