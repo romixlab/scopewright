@@ -8,8 +8,8 @@ use std::sync::Arc;
 use sw_api_types::{
     ActorId, ActorKind, CursorId, EntryRef, MarkerKind, SelectionOwned, SessionTime, TargetOwned, TimeRange, TrackRef, ViewStateOwned,
 };
-use sw_session::{Cursor, Editor, Mover, Pointer, Tapes};
-use sw_view_api::{LINK_TEXT_MAX, LinkId, LinkInfoOwned, MARKER_NAME_MAX, NOTE_MAX, PresenceOwned, ViewError};
+use sw_session::{Cursor, Editor, Mover, PlayAsk, Pointer, Tapes};
+use sw_view_api::{LINK_TEXT_MAX, LinkId, LinkInfoOwned, MARKER_NAME_MAX, NOTE_MAX, PresenceOwned, StretchJump, ViewError};
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error, ItemStream};
 use ww_api::prelude::MaxLen;
@@ -28,6 +28,15 @@ impl<'a> ViewArea<'a> {
     fn mover(&self, cx: &CallContext) -> Result<Mover, Error> {
         let me = self.process.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
         Ok(Mover { actor: me.id, kind: me.kind })
+    }
+
+    /// Asks `ask` of the session's timeline, and wakes it.
+    fn ask_play(&self, cx: &CallContext, ask: PlayAsk) -> Result<(), CallError<ViewError>> {
+        let session = self.process.session(cx);
+        let (by, now) = (self.mover(cx)?, session.clock.now());
+        session.view().ask_play(by, ask, now).map_err(CallError::Api)?;
+        session.nudge.nudge();
+        Ok(())
     }
 }
 
@@ -138,5 +147,19 @@ impl sw_view_api::View for ViewArea<'_> {
         let now = session.view().presence();
         let stream = locked(&session.presence).watch(now);
         Ok(Ok(((), Box::pin(stream))))
+    }
+
+    async fn play_stretch(&self, cx: &CallContext) -> Result<(), CallError<ViewError>> {
+        self.ask_play(cx, PlayAsk::Stretch)
+    }
+
+    async fn jump_stretch(&self, cx: &CallContext, to: StretchJump) -> Result<(), CallError<ViewError>> {
+        let ask = match to {
+            StretchJump::Previous => PlayAsk::Previous,
+            StretchJump::Next => PlayAsk::Next,
+            StretchJump::Start => PlayAsk::Start,
+            StretchJump::Unknown(_) => return Err(invalid(0, "a jump this build does not know")),
+        };
+        self.ask_play(cx, ask)
     }
 }

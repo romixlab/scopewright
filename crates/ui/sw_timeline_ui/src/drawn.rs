@@ -190,7 +190,7 @@ impl Drawn {
         self.timeline.set_levels_default(crate::levels::given(ui.ctx()));
         self.lane_folds.follow(ui.ctx(), &mut self.layout);
         #[cfg(not(target_arch = "wasm32"))]
-        self.drive(ui.ctx(), playback)?;
+        self.drive(ui.ctx(), (now, playback))?;
         self.follow(now, playback)?;
         let theme = if ui.visuals().dark_mode { Theme::DARK } else { Theme::LIGHT };
         self.glide_to_given(ui.ctx(), commands, &theme)?;
@@ -259,8 +259,9 @@ impl Drawn {
 
     /// Moves `playback`'s player on by a frame, asking `ctx` for the next one while it plays.
     #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) fn drive(&mut self, ctx: &egui::Context, playback: &mut Playback) -> Result<(), String> {
-        let stage = crate::play::Stage { captures: &self.captures, clock: self.view.clock().key(), ctx };
+    pub(crate) fn drive(&mut self, ctx: &egui::Context, (now, playback): (Now, &mut Playback)) -> Result<(), String> {
+        let (clock, run) = (self.view.clock().key(), self.run(now));
+        let stage = crate::play::Stage { captures: &self.captures, clock, ctx, run };
         playback.drive(&mut self.view, &stage)?;
         if playback.plays() {
             ctx.request_repaint();

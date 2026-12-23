@@ -25,6 +25,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `view.link` gives an agent a short text that leads to a target, and `view.linked` tells where (AI-28).
 - A selection's menu puts a link to the span on an agent's prompt (AI-29).
 - The inspector shows the definition of units, ww_stdlib types and the app's own items a file only names (PLAT-77).
+- A second play button, Shift+Space, plays to the end of a recording and pauses there (TL-356).
+- Two jump buttons, Shift+[ and Shift+], go to the previous or next start or end of a recording (TL-356).
+- `view.play_stretch` and `view.jump_stretch` play and jump the same way, for agents too (TL-356, AI-1).
 
 ### Changed
 
@@ -38,6 +41,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Closing the window of a popped-out tile closes the tile, as its menu does; it no longer docks back (PLAT-8).
 - Controls of panels and bars show one card on hover, and live numbers keep their places when they change (PLAT-76).
 - The UART terminal shows its cursor and draws with the terminal the agents use (UART-1).
+- Rewind is the jump back: repeat it, or click with Shift, to reach the session's start (TL-356, TL-286).
+- In a window under 1200 px the transport shows the playhead's time alone; its tooltip tells the length (TL-356).
 
 ### Fixed
 
@@ -58,6 +63,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A Restart cancelled in the save question no longer restarts into the update at the next quit (PLAT-48).
 - The demo's CAN lanes no longer say stale; its heat map shows only once the lanes fold into it (PLAT-61).
 - On Wayland, moving a window to another workspace no longer freezes the app's other windows (PLAT-8).
+- Play goes on past the end of a sound lane to the project's end, backwards past its start too (FILE-7).
+- Play starts again wherever it stopped; at the project's end it begins at the start (FILE-7).
+- The view no longer jumps when a sound starts to play; it moves to the playhead smoothly (FILE-7).
 
 ## [0.35.0] - 2026-12-23
 
