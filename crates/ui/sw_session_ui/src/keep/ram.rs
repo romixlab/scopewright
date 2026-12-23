@@ -9,14 +9,26 @@ use ve_basics::trim::bytes_text;
 use ve_dash::Item;
 use ve_theme::ActionButton;
 use ww_si::Secs;
+use ww_si::exact_units::format::{Decimals, Field, Held, SignPlace};
+use ww_si::exact_units::units::Ratio;
+use ww_si::exact_units::{Prefix, Unit as _};
 
 /// The item of the session's RAM limit while its data lies in RAM.
 pub const MEMORY: &str = "session.memory";
 
-/// How full the RAM limit is: "45%".
+/// A share in percent: whole, never negative.
+const SHARE: Field = Field::live(Decimals::Places(0)).sign(SignPlace::WhenNegative).prefix(Prefix::Unit);
+
+/// How full the RAM limit is, in whole percent.
+fn share(storage: &StorageOwned) -> u64 {
+    storage.in_memory.get().saturating_mul(100) / storage.memory_max.get().max(1)
+}
+
+/// How full the RAM limit is, as wide from 0 to 100: " 45%".
 pub(super) fn share_text(storage: &StorageOwned) -> String {
-    let max = storage.memory_max.get().max(1);
-    format!("{}%", storage.in_memory.get().saturating_mul(100) / max)
+    let mut held = Held::new();
+    SHARE.range(&mut held, 0, 100, &Ratio::EXPR);
+    format!("{}%", SHARE.show(&mut held, Some(share(storage)), &Ratio::EXPR).number())
 }
 
 /// What happens at the RAM limit, after "then": "the recording stops".
@@ -118,9 +130,9 @@ impl Keeper {
 /// The RAM item's tooltip: how full the limit is, what happens there and when, and what was dropped.
 fn memory_hover(storage: &StorageOwned) -> String {
     let held = format!(
-        "The session holds {} in RAM, {} of its limit of {} (setting session.memory_max).",
+        "The session holds {} in RAM, {}% of its limit of {} (setting session.memory_max).",
         bytes_text(storage.in_memory.get()),
-        share_text(storage),
+        share(storage),
         bytes_text(storage.memory_max.get())
     );
     let then = format!("At the limit {} (setting session.memory_full).", then_text(storage.at_limit));
@@ -158,6 +170,14 @@ mod tests {
             dropped: Count::new(0),
             full_in: None,
         }
+    }
+
+    #[test]
+    fn the_share_is_as_wide_empty_as_full() {
+        let text = |in_memory: u64| share_text(&storage(AtLimit::Stop, in_memory));
+        assert_eq!(text(9 * MIB), "\u{2007}\u{2007}9%");
+        assert_eq!(text(10 * MIB), "\u{2007}10%");
+        assert_eq!(text(100 * MIB), "100%");
     }
 
     #[test]

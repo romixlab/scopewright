@@ -5,8 +5,12 @@ status: testing
 summary: Every control of a bar or panel shows the same card on hover, and a live number that changes moves nothing beside it.
 code:
   - crates/ui/sw_audio_in_ui/src/numbers.rs
+  - crates/ui/sw_timeline_ui/src/spectrum/plot.rs
+  - crates/ui/sw_tree_ui/src/stream.rs
+  - crates/ui/sw_session_ui/src/keep/ram.rs
 tests:
   - crates/ui/sw_audio_in_ui/tests/it/columns.rs
+  - crates/ui/sw_tree_ui/tests/it/requests.rs
 related: [DEV-20]
 ---
 
@@ -15,3 +19,6 @@ related: [DEV-20]
 - A live number is a `ve_dash::Reading` over `exact_units`' `Field`: sign, digits and unit keep their columns. Without a
   value it is a dash with the unit.
 - Audio input (DEV-20): levels, clock error, rate and residual, queue, frames, position and the take's size.
+- The Spectrum view (TL-291): the readout has one width over the whole axis, `0.991 kHz  −31.4 dBFS`; a linear frequency
+  axis has one prefix, a log one a prefix per decade.
+- A watched stream: its items and their rate, a dash until there is one. The bottom bar: the share of the RAM limit.
