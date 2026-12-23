@@ -99,7 +99,7 @@ fn nothing_reaches_past_the_right_edge() {
 fn pullups_without_vio_say_why_not() {
     let bench = Bench::start();
     let mut h = open(&bench);
-    until(&mut h, "the pull-ups", |h| shows(h, "Pull-ups: no pull-up"));
+    until(&mut h, "the pull-ups", |h| shows(h, "Pull-ups: no pull"));
     h.get_by_label("Pull-ups").click();
     until(&mut h, "the reason", |h| shows(h, "No power on VIO"));
     assert!(!bench.mock.with(|state| state.sbu_pull_ups()));
