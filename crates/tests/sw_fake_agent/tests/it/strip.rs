@@ -3,7 +3,7 @@
 use crate::{Bench, FAKE, until};
 use egui::{Event, Key, Modifiers, PointerButton};
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable as _;
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use sw_actors::{Call, Connection, Device, Joining, Rights, Ruling, Settled, Waiter};
 use sw_agent_ui::AgentWidget;
 use sw_api::sw_api_types::{ActorKind, Effects, Face};

@@ -21,7 +21,7 @@ pub use paths::{Access, PathRefused, Reach, confine};
 pub use policy::{Device, PERSON_ASKED, counted, counted_for, default_policy};
 pub use registry::{ACTORS_KEPT_MAX, CONNECTIONS_PER_ACTOR_MAX, Connection, JoinError, Joining, actor_id};
 pub use ruling::{Call, Refusal, Rights, Ruling, clipped, head};
-pub use watch::{Follower, Moved};
+pub use watch::{Follower, Moved, WATCHERS_MAX, WatchersFull, Watching};
 
 use std::sync::{Mutex, MutexGuard};
 use std::task::Waker;
@@ -140,10 +140,14 @@ impl Actors {
         self.watch.generation()
     }
 
-    /// Wakes `waker` whenever [Self::waiting_generation] moves, such as a window's repaint; it replaces the one
-    /// given before.
-    pub fn wake_on_waiting(&self, waker: Waker) {
-        self.watch.wake_with(&waker);
+    /// Wakes `waker` whenever [Self::waiting_generation] moves, such as a window's repaint, until the answer is
+    /// dropped. Each watcher has its own.
+    ///
+    /// # Errors
+    ///
+    /// [WatchersFull] when [WATCHERS_MAX] watch already; the one asking then looks at the generation by itself.
+    pub fn wake_on_waiting(&self, waker: Waker) -> Result<Watching, WatchersFull> {
+        self.watch.wake_with(waker)
     }
 
     /// Binds an arriving actor to `connection`.

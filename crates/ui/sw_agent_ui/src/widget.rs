@@ -69,7 +69,8 @@ pub struct AgentWidget {
     ready: Option<Ready>,
 }
 
-/// A window on a thread of its own takes its tiles along.
+/// A window on a thread of its own takes its tiles along; the web has one thread and its promises stay on it.
+#[cfg(not(target_arch = "wasm32"))]
 const _: () = {
     const fn is_send<T: Send>() {}
     is_send::<AgentWidget>();

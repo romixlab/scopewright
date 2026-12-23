@@ -8,18 +8,21 @@
 
 use crate::model::Now;
 use crate::{Notice, approvals, text};
-use egui::{RichText, ScrollArea, Ui};
+use egui::{RichText, ScrollArea, Ui, ViewportId};
 use std::sync::Arc;
-use sw_actors::Actors;
+use sw_actors::{Actors, Watching};
 use sw_api::sw_actors_api::ApprovalFilter;
 use sw_api::sw_api_types::{AnswerOwned, ApprovalId, ApprovalOwned};
 use ve_theme::{Tip, Tone, UiExt as _, motion};
 use ww_api::prelude::MaxLen;
-use ww_si::Count;
 use ww_si::units::Entry;
+use ww_si::{Count, Millis};
 
 /// The height a call's arguments take at most; longer ones scroll, so all of them can be read before an answer.
 const ARGS_HEIGHT_MAX_POINTS: f32 = 60.0;
+
+/// How often a watch looks by itself when the actors have no place for one more waker.
+const LOOK_EVERY: Millis<u32> = Millis::new(1_000);
 
 /// A call that waits, with its actor's name.
 struct Held {
@@ -31,6 +34,8 @@ struct Held {
 pub struct Waiting {
     actors: Arc<Actors>,
     now: Now,
+    /// The window the actors wake, and the wakes; `None` while they have no place for one more.
+    woken: Option<(ViewportId, Watching)>,
     seen: Option<u64>,
     pending: Vec<Held>,
     /// When the newest call started to wait, on the window's clock (egui's input time, in seconds).
@@ -41,18 +46,36 @@ impl Waiting {
     /// Watches the calls held by `actors`, counting time by the session clock `now`; repaints the window of `ctx`
     /// when a call starts or stops waiting.
     pub fn new(actors: Arc<Actors>, now: Now, ctx: &egui::Context) -> Self {
-        actors.wake_on_waiting(ve_basics::calls::waker(ctx));
-        Self::unwoken(actors, now)
+        let mut waiting = Self {
+            actors,
+            now,
+            woken: None,
+            seen: None,
+            pending: Vec::new(),
+            arrived: None,
+        };
+        waiting.stay_woken(ctx);
+        waiting
     }
 
-    /// [Self::new] without a wake, for a view that is drawn again by the session's change feed: the actors wake one
-    /// watcher only, and that is the app's shell.
-    pub fn unwoken(actors: Arc<Actors>, now: Now) -> Self {
-        Self { actors, now, seen: None, pending: Vec::new(), arrived: None }
+    /// Has the actors wake the window of `ctx`, which is another one after a tile moved; without a place for one more
+    /// waker, a frame is due soon instead.
+    fn stay_woken(&mut self, ctx: &egui::Context) {
+        let window = ctx.viewport_id();
+        if self.woken.as_ref().is_some_and(|(woken, _)| *woken == window) {
+            return;
+        }
+        // The old place is free before a new one is asked for.
+        self.woken = None;
+        match self.actors.wake_on_waiting(ve_basics::calls::waker(ctx)) {
+            Ok(watching) => self.woken = Some((window, watching)),
+            Err(_full) => ctx.request_repaint_after(LOOK_EVERY.into()),
+        }
     }
 
     /// Takes in what changed since the last frame; the notices name each call that started to wait.
     pub fn poll(&mut self, ctx: &egui::Context) -> Vec<Notice> {
+        self.stay_woken(ctx);
         let generation = self.actors.waiting_generation();
         if self.seen == Some(generation) {
             return Vec::new();

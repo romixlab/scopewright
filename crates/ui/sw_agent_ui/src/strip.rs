@@ -7,10 +7,8 @@ use egui::{Button, Color32, Context, Id, Rect, Response, ScrollArea, Sense, Stro
 use std::sync::Arc;
 use sw_actors_ui::Waiting;
 use sw_api::sw_api_types::{AnswerOwned, ApprovalId, ApprovalOwned, GrantEnd};
-use sw_api::sw_session_api::ChangeKind;
 use sw_commands::Commands;
-use sw_panels::{Api, Changes, Failed, window_time};
-use ve_basics::calls::Feed;
+use sw_panels::{Api, Started, window_time};
 use ve_basics::calls::im_promise::Spec;
 use ve_theme::props::{Group, notice};
 use ve_theme::{ActionButton, Tip, Tokens, Tone, UiExt as _};
@@ -32,14 +30,6 @@ const FAILURE_SHOWN: Millis<u64> = Millis::new(10_000);
 /// The height the calls behind the oldest take at most when unfolded; more scroll, so the terminal keeps its room.
 const LATER_HEIGHT_MAX_POINTS: f32 = 160.0;
 
-/// What the strip's calls to the session gave.
-enum Told {
-    /// An approval opened or settled; [Waiting] reads which.
-    Moved,
-    /// An answer arrived: taken, or why not.
-    Answered(Result<(), String>),
-}
-
 /// The call whose buttons show.
 #[derive(Clone, Copy)]
 struct Front {
@@ -54,7 +44,8 @@ struct Front {
 pub(crate) struct Strip {
     waiting: Waiting,
     api: Api,
-    feed: Feed<Told, Failed, Changes>,
+    /// The answers on their way: each comes back taken, or with why not.
+    answers: Started<Result<(), String>>,
     front: Option<Front>,
     /// Why the last answer was not taken, and when that came.
     failed: Option<(Millis<u64>, String)>,
@@ -63,13 +54,13 @@ pub(crate) struct Strip {
 }
 
 impl Strip {
-    /// Watches the calls of the session of `commands`; answers go through `api`, as the person. The session's change feed
-    /// brings the frames, so `ctx` is asked for none here.
-    pub(crate) fn new(commands: &Commands, api: Api, _ctx: &Context) -> Self {
+    /// Watches the calls of the session of `commands`; answers go through `api`, as the person. The window of
+    /// `ctx` is drawn when a call comes or goes.
+    pub(crate) fn new(commands: &Commands, api: Api, ctx: &Context) -> Self {
         let now = commands.clone();
         Self {
-            waiting: Waiting::unwoken(Arc::clone(commands.actors()), Arc::new(move || now.now())),
-            feed: sw_panels::following(api.clone(), |what| matches!(what, ChangeKind::Approval(_))),
+            waiting: Waiting::new(Arc::clone(commands.actors()), Arc::new(move || now.now()), ctx),
+            answers: Started::new(),
             api,
             front: None,
             failed: None,
@@ -90,10 +81,10 @@ impl Strip {
         };
         ui.ctx().request_repaint_after(COUNTDOWN.into());
         let asleep = follow(&mut self.front, oldest.id, ui.ctx());
-        let off = if self.feed.commands_waiting() > 0 {
-            Some("your answer is on its way")
-        } else {
+        let off = if self.answers.is_empty() {
             asleep.then_some(ASLEEP)
+        } else {
+            Some("your answer is on its way")
         };
         let card = Group::untitled().raised().edge(Some(Tone::Warn)).show(ui, |ui| {
             ui.badge(
@@ -116,13 +107,9 @@ impl Strip {
 
     /// Takes in the calls that came or went and the answers that arrived.
     fn poll(&mut self, ctx: &Context) {
-        let api = &self.api;
-        let moved = || sw_panels::run(api, Spec::read("strip.moved"), |_| std::future::ready(Ok(Told::Moved)));
-        for told in self.feed.poll(ctx, moved) {
-            let why = match told {
-                Ok(Told::Moved) => continue,
-                Ok(Told::Answered(Ok(()))) => None,
-                Ok(Told::Answered(Err(why))) => Some(why),
+        for answered in self.answers.poll() {
+            let why = match answered {
+                Ok(taken) => taken.err(),
                 Err(failure) => Some(failure.to_string()),
             };
             self.failed = why.map(|why| (window_time(ctx), why));
@@ -136,9 +123,9 @@ impl Strip {
         let api = &self.api;
         let make = move |api| {
             let answer = answer.clone();
-            async move { sw_actors_ui::answer(api, id, answer).await.map(Told::Answered) }
+            async move { sw_actors_ui::answer(api, id, answer).await }
         };
-        let sent = self.feed.send(|| sw_panels::run(api, Spec::command("strip.answer"), make));
+        let sent = self.answers.start(|| sw_panels::run(api, Spec::command("strip.answer"), make));
         self.failed = sent.err().map(|full| (window_time(ctx), full.to_string()));
         ctx.request_repaint();
     }
