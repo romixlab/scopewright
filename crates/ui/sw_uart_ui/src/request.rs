@@ -32,7 +32,7 @@ pub(crate) enum Done {
     Sent(Result<Bytes<u32>, String>),
     /// A break was sent.
     Broke(Result<(), String>),
-    /// The terminal's answer to a query of the device was sent.
+    /// The keys typed on the screen or the terminal's answers were sent.
     Answered(Result<(), String>),
 }
 
@@ -86,7 +86,7 @@ pub(crate) async fn send(api: Caller, role: String, port: Port, bytes: Vec<u8>) 
     Done::Sent(transmit(api, role, &port, &bytes).await.and(count))
 }
 
-/// Sends the terminal's answer `bytes` to a query of the device, on the port `port` of `role`.
+/// Sends `bytes`, keys typed on the screen or the terminal's answers, on the port `port` of `role`.
 pub(crate) async fn answer(api: Caller, role: String, port: Port, bytes: Vec<u8>) -> Done {
     Done::Answered(transmit(api, role, &port, &bytes).await)
 }

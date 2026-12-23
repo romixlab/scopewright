@@ -24,6 +24,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `layouts.open_widget` takes a place, and an agent of a tile opens views beside its own (AI-28).
 - `view.link` gives an agent a short text that leads to a target, and `view.linked` tells where (AI-28).
 - A selection's menu puts a link to the span on an agent's prompt (AI-29).
+- UART terminal: keys typed on the screen go to the port as typed; bytes not sent are reported (UART-1).
 
 ### Changed
 
