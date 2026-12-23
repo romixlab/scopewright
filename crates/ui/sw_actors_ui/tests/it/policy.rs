@@ -22,6 +22,9 @@ fn an_added_rule_is_a_draft_until_saved() {
     h.get_by_label("Add rule").click();
     h.run_steps(2);
     h.get_by_label("Policy (edited, not saved)");
+    assert!(!crate::disabled(&h, "Save policy"), "the draft can be saved");
+    let red = ve_theme::Tokens::of(&h.ctx, h.ctx.theme()).colors.primary;
+    assert!(!sw_ui_testkit::filled_with(&h, "Save policy", red), "a Save is a plain button (AI-3)");
     assert_eq!(in_force(&bench).rules.len(), before, "a draft changes nothing in force");
 
     h.get_by_label("Save policy").click();

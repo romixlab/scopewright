@@ -148,6 +148,8 @@ fn save_in_the_ask_saves_to_the_suggested_path_then_closes() {
     let mut h = app_with_data(&session);
     h.key_press_modifiers(Modifiers::COMMAND, Key::W);
     asks(&mut h);
+    until(&mut h, "Save is on", |h| !h.get_by_label(ASK_SAVE).accesskit_node().is_disabled());
+    assert!(!filled_red(&h, ASK_SAVE), "Save is a plain button");
     h.get_by_label(ASK_SAVE).click();
     until(&mut h, "the ask closes on Save", |h| h.query_by_label(ASK_TITLE).is_none());
 
@@ -156,6 +158,11 @@ fn save_in_the_ask_saves_to_the_suggested_path_then_closes() {
     let name = saved[0].as_ref().expect("an entry").file_name();
     assert!(name.to_string_lossy().starts_with("pw0-"), "named after the first role: {name:?}");
     assert!(!unsaved(&session), "the session closed after its save");
+}
+
+/// Whether the control `label` is filled as the one main button of a view is.
+fn filled_red(h: &Harness<'static, Settled>, label: &str) -> bool {
+    sw_ui_testkit::filled_with(h, label, ve_theme::Tokens::of(&h.ctx, h.ctx.theme()).colors.primary)
 }
 
 /// Whether some node of `h` has a label holding `text`.
@@ -259,6 +266,11 @@ fn a_spill_says_when_and_why_in_a_notice() {
     });
     assert!(shows(&h, "session.project.spill moved its"), "the notice names the reason");
     assert!(shows(&h, "On disk in untitled/"), "the bar says where");
+    h.get_by_label_contains("On disk in untitled/").click();
+    until(&mut h, "the item's popover offers Save as", |h| {
+        h.query_by_label("Save as").is_some_and(|b| !b.accesskit_node().is_disabled())
+    });
+    assert!(!filled_red(&h, "Save as"), "Save as is a plain button");
 }
 
 #[test]
@@ -277,6 +289,8 @@ fn the_bar_says_what_happens_at_the_ram_limit_and_spills_from_there() {
     assert!(h.query_by_label("Save as").is_some(), "and Save as");
     let enabled = |h: &Harness<'static, Settled>| h.query_by_label("Spill to disk").is_some_and(|b| !b.accesskit_node().is_disabled());
     until(&mut h, "Spill is on once the popover is laid out", enabled);
+    assert!(!h.get_by_label("Save as").accesskit_node().is_disabled(), "Save as is on");
+    assert!(!filled_red(&h, "Save as"), "Save as is a plain button");
     h.get_by_label("Spill to disk").click();
     until(&mut h, "the bar shows the session in the untitled folder", |h| shows(h, "On disk in untitled/"));
     assert!(!shows(&h, "Limit: "), "on disk, the RAM limit is no more the bar's");
