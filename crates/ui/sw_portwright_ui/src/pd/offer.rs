@@ -1,14 +1,15 @@
 //! What the source offers: the current and how long it waits for an answer, and what the device made of it.
 
-use super::control;
+use super::SOURCE;
 use egui::Ui;
 use exact_units::units::Ampere as AmpereUnit;
 use exact_units::{Prefix, Unit as _};
 use portwright_api::{PdSource, PdState};
 use sw_panels::DevicePanel;
 use sw_portwright::pd::Pd;
+use sw_portwright::send;
 use ve_device::{Dip, Kind, LimitBar, Live, Number, Section, State, Value, row_with, sign};
-use ww_si::{Ampere, Millis, Overflow, Rounding, Second};
+use ww_si::{Ampere, Millis, Second};
 
 /// The room of a row's name.
 const NAME: f32 = 100.0;
@@ -43,7 +44,10 @@ impl Offer {
     /// The offer `source` runs with; `None` while it is off.
     pub(super) fn of(source: &PdSource) -> Option<Self> {
         match source {
-            PdSource::Source { max_current, sender_response } => Some(Self { current: *max_current, answer: *sender_response }),
+            PdSource::Source { max_current, sender_response } => Some(Self {
+                current: send::amps(max_current.to_f64()),
+                answer: sender_response.map(|answer| send::secs(answer.to_f64())),
+            }),
             _ => None,
         }
     }
@@ -65,20 +69,18 @@ impl Offer {
     }
 
     /// This offer with the current `wanted` in amperes, on the nearest step.
-    fn with_current(&self, wanted: f64) -> Option<Self> {
+    fn with_current(&self, wanted: f64) -> Self {
         let stepped = (wanted.clamp(OFFERS.0, OFFERS.1) * STEPS_PER_AMPERE).round() / STEPS_PER_AMPERE;
-        let whole = Ampere::base(stepped as f32).to_in::<u32>(Prefix::Milli, Rounding::NearestEven, Overflow::Checked)?;
-        Some(Self { current: Ampere::milli(whole), ..self.clone() })
+        Self { current: send::amps(stepped), ..self.clone() }
     }
 
     /// This offer with the time `wanted` in seconds for an answer, in whole milliseconds.
-    fn with_answer(&self, wanted: f64) -> Option<Self> {
-        let whole = Second::base(wanted as f32).to_in::<u32>(Prefix::Milli, Rounding::NearestEven, Overflow::Checked)?;
-        let answer = Millis::new(whole);
-        Some(Self {
-            answer: (answer > STANDARD_ANSWER).then(|| Second::from(answer)),
+    fn with_answer(&self, wanted: f64) -> Self {
+        let answer = send::secs((wanted * 1e3).round() / 1e3);
+        Self {
+            answer: (answer > Second::from(STANDARD_ANSWER)).then_some(answer),
             ..self.clone()
-        })
+        }
     }
 }
 
@@ -122,11 +124,11 @@ fn current(ui: &mut Ui, device: &DevicePanel<Pd>, offer: &Offer) -> Option<Offer
     let live = Live { now: pd.drawn().map(|drawn| drawn.to_f64()), ..Live::default() };
     let wanted = row_with(ui, "offered", NAME, |ui| {
         let bar = LimitBar::new("Offered current", about, Kind::Contract, 0.0..=OFFERS.1).limit(offered).live(live);
-        let asked = bar.written(|value| amps(Some(value))).width(BAR).state(control(device)).show(ui);
+        let asked = bar.written(|value| amps(Some(value))).width(BAR).state(device.known(SOURCE)).show(ui);
         ui.add(Value::new("offered", about, amps(asked.held.or(offered))).state(device.state()));
         asked.wanted
     });
-    offer.with_current(wanted?)
+    Some(offer.with_current(wanted?))
 }
 
 /// What the device took, draws and could use, and where the guard cuts.
@@ -160,7 +162,7 @@ fn answer(ui: &mut Ui, device: &DevicePanel<Pd>, offer: &Offer) -> Option<Offer>
     let about = "The standard says 30 ms. Longer is a test setting for slow devices.";
     let [standard, longest] = [STANDARD_ANSWER, LONGEST_ANSWER].map(|time| Second::from(time).to_f64());
     let waits = offer.answer.map_or(standard, |answer| answer.to_f64());
-    let state = match control(device) {
+    let state = match device.known(SOURCE) {
         State::Ready if device.model().source.is_none() => State::unread("Not read from the device yet."),
         State::Ready if offer.answer.is_some() => State::warning("test", "Longer than the standard's 30 ms."),
         state => state,
@@ -173,5 +175,5 @@ fn answer(ui: &mut Ui, device: &DevicePanel<Pd>, offer: &Offer) -> Option<Offer>
         ui.add(Value::new("answer within", about, Number::secs(shown)).state(state));
         asked.wanted
     });
-    offer.with_answer(wanted?)
+    Some(offer.with_answer(wanted?))
 }

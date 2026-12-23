@@ -20,6 +20,8 @@ wire_weaver = { workspace = true, features = ["std"] }
 ww_quantity = { workspace = true }
 # the model of a device's API from its introspection
 ww_self = { workspace = true, features = ["std"] }
+# which board a device is
+ww_board_info = { workspace = true, features = ["std"] }
 # the count of a stream's items
 ww_si = { workspace = true, features = ["std"] }
 

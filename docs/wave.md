@@ -147,7 +147,7 @@ impl DeviceView for MeterView {
 
     fn draw(&mut self, ui: &mut Ui, device: &DevicePanel<Meter>) -> Vec<Ask> {
         let mut asks = Vec::new();
-        device.card("Meter").show(ui, |ui| {
+        device.card(ui).show(ui, |ui| {
             let amps = device.model().reading.as_ref().map(|reading| reading.current.to_f64());
             ui.add(Value::new("current", "Current to the device.", Number::amps(amps)).big().state(device.state()));
             let about = "Charge, energy, time and peak start again at zero.";
@@ -178,12 +178,15 @@ impl DeviceView for MeterView {
 
 | `DevicePanel` | What it gives |
 |---|---|
-| `card(title)` | The `PanelCard` with the role, and what to say when the device is away |
+| `card(ui)` | The `DeviceCard`, a `PanelCard` which opens with the device: its colour, its role, its kind ("Portwright B153 rev B"), and what to say when it is away. The panel's title is on its tab only |
 | `state()` | The `State` of a part that only shows |
 | `state_of(request)` | The `State` of the control that sends `request`: at work, refused with the reason, or as `state()` |
-| `missing(name)` | Why this item cannot be had. Then draw the control with `State::not_now(why)`, or `PanelCard::not_here` for what this board never has |
+| `known(name)` | The `State` of what shows or sets the item `name`: disabled with the reason on a firmware without it, else `state_of(name)` |
+| `known_as(name, request)` | The same where the request has another name than the item |
+| `held(request, hold)` | `state_of(request)`, disabled with the reason `hold` when there is one. `held_back(state, hold)` does it to any state |
+| `missing(name)` | Why this item cannot be had, for `PanelCard::not_here`: what this board never has |
 | `is_waiting(request)` | Whether it is on its way; a second `send` of it does nothing |
-| `send(request, make)` | Sends; the `Ok` text appears at the foot of the panel, an `Err` too |
+| `send(request, make)` | Sends; the `Ok` text or the refusal appears in the foot of the card, after the note of the panel |
 
 ### The calls to a device
 
@@ -203,6 +206,10 @@ All are methods of `sw_tree::typed::Device`, all go through the gate, so an agen
 `args` are the arguments in the order of the API: none is `&()`, one is the argument itself, `&level`, more are a tuple,
 `&(off, release_sbu, after)`. A tuple of one does not compile.
 
+**A quantity is sent as a whole number.** The firmware reads `u16`, `u32` and `i32`, and refuses a quantity made of a
+float. `sw_portwright::send` makes them: `send::volts(1.8)` is 1800 mV, and `amps`, `watts` and `secs` go the same way.
+What was read from the device goes through it too before it is sent back. Never `Volt::base(x as f32)`.
+
 **A refusal is never dropped.** A write can be refused with a typed error. Use `write::<_, E>` for each property that
 declares one, never `set`: `set` cannot tell why. Then `.map_err(words::told)?` turns the error into plain words.
 `told` knows the four errors of Portwright's own API. The errors of the mounted interfaces, `GpioError`, `AdcError`,
@@ -213,6 +220,7 @@ declares one, never `set`: `set` cannot tell why. Then `.map_err(words::told)?` 
 | Function | For |
 |---|---|
 | `told(CallError<E>)` | The error of any call with a typed refusal; also names who holds a part ("In use by the power meter") |
+| `told_plain(Error)` | The error of `set` and `call`, which declare no type; names the holder too |
 | `action_refusal(&ActionOutcome)` | Why a press of the dongle's button did nothing; `None` when it was done |
 | `held(&Cause)` | An owner in words. A cause of a newer firmware reads as one, so no panel matches on `Cause` itself |
 

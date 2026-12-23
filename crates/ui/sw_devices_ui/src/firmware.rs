@@ -8,8 +8,8 @@ mod offer;
 use egui::Ui;
 use std::sync::{Arc, Mutex, PoisonError};
 use sw_dfu::{Cause, Failure, Firmware, Progress, Release, Run, Stage, Step, Target, version_text};
-use sw_panels::{DevicePanel, DeviceView, Failed};
-use ve_device::{Number, PanelButton, PanelCard, Section, State, Steps, Value, row, sign};
+use sw_panels::{DeviceCard, DevicePanel, DeviceView, Failed};
+use ve_device::{Number, PanelButton, Section, State, Steps, Value, row, sign};
 use ve_theme::UiExt as _;
 use ww_si::Millis;
 
@@ -73,7 +73,7 @@ impl DeviceView for FirmwareView {
         if matches!((&seen.look, &seen.device, seen.cannot), (Look::Unasked, State::Ready, None)) {
             asks.push(self.look());
         }
-        let pressed = card(device, &seen).show(ui, |ui| section(ui, &seen)).inner;
+        let pressed = card(ui, device, &seen).show(ui, |ui| section(ui, &seen)).inner;
         match pressed {
             Some(Press::Look) => asks.push(self.look()),
             Some(Press::Update(release)) => {
@@ -145,8 +145,8 @@ impl FirmwareView {
 }
 
 /// The card with what matters most at its foot.
-fn card<'a>(device: &'a DevicePanel<Firmware>, seen: &'a Seen) -> PanelCard<'a> {
-    let card = device.card("Firmware");
+fn card<'a>(ui: &Ui, device: &'a DevicePanel<Firmware>, seen: &'a Seen) -> DeviceCard<'a> {
+    let card = device.card(ui);
     if seen.is_updating {
         let is_untouched = seen
             .progress

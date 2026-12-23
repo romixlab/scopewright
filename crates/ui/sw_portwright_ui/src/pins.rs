@@ -65,7 +65,7 @@ impl DeviceView for PinsView {
         let mut asks = Vec::new();
         let holder = device.model().sbu_holder().filter(|_| device.state() == State::Ready);
         let foot = holder.map(|holder| format!("SBU pins: {}. The others wait for it.", words::held(&holder)));
-        let card = device.card("Pins").not_here("H0 at VIO", "H0 works at 3.3 V only.");
+        let card = device.card(ui).not_here("H0 at VIO", "H0 works at 3.3 V only.");
         let card = match &foot {
             Some(foot) => card.note(foot),
             None => card,
@@ -83,7 +83,7 @@ impl DeviceView for PinsView {
     fn send(device: &mut DevicePanel<Pins>, ask: Ask) {
         match ask {
             Ask::Data(data) => device.send(DATA, move |device| async move {
-                device.set("plug.data", &data).await.map_err(|why| words::told::<VioError>(why.into()))?;
+                device.set("plug.data", &data).await.map_err(words::told_plain)?;
                 Ok::<_, Failed>(match data {
                     DataPath::Connected => "USB data is connected.".to_owned(),
                     DataPath::Cut => "USB data is cut.".to_owned(),
@@ -98,14 +98,11 @@ impl DeviceView for PinsView {
                 Ok("The SBU pins are free.".to_owned())
             }),
             Ask::RouteUsb => device.send(ROUTE_USB, |device| async move {
-                device
-                    .call::<_, ()>("sbu.route_usb", &true)
-                    .await
-                    .map_err(|why| words::told::<VioError>(why.into()))?;
+                device.call::<_, ()>("sbu.route_usb", &true).await.map_err(words::told_plain)?;
                 Ok::<_, Failed>("The SBU pins carry USB.".to_owned())
             }),
             Ask::Pullups(on) => device.send(PULLUPS, move |device| async move {
-                device.set("sbu.pullups", &on).await.map_err(|why| words::told::<VioError>(why.into()))?;
+                device.set("sbu.pullups", &on).await.map_err(words::told_plain)?;
                 Ok::<_, Failed>(if on {
                     "The pull-ups are on.".to_owned()
                 } else {
@@ -146,18 +143,4 @@ impl DeviceView for PinsView {
 /// A signal level as the panel writes it.
 fn written(volts: Option<f64>) -> Number {
     Number::volts(volts)
-}
-
-/// The state of the control that sends `request`: disabled with the reason `hold` while the dongle answers and there is
-/// one.
-fn control(device: &DevicePanel<Pins>, request: &str, hold: Option<String>) -> State {
-    held_back(device.state_of(request), hold)
-}
-
-/// `state`, or disabled with the reason `hold` where the control could be used otherwise.
-fn held_back(state: State, hold: Option<String>) -> State {
-    match (state, hold) {
-        (State::Ready | State::Trouble { .. }, Some(why)) => State::not_now(why),
-        (state, _) => state,
-    }
 }

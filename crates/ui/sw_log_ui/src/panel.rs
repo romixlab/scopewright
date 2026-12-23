@@ -74,7 +74,7 @@ impl DeviceView for LogView {
         let usable = file.as_ref().filter(|file| file.fit.is_ok()).map(|file| &file.firmware);
         self.lines.follow(device.model(), usable);
         let mut asks = Vec::new();
-        device.card("Log").show(ui, |ui| {
+        device.card(ui).show(ui, |ui| {
             if firmware(ui, device, file.as_ref()) {
                 asks.push(Ask::Open(Arc::clone(&self.opened)));
             }

@@ -50,7 +50,7 @@ impl DeviceView for PdView {
         let mut asks = Vec::new();
         let foot = foot(device.model()).filter(|_| device.state() == State::Ready);
         let why = "The dongle passes the computer's 5 V on. It cannot make other voltages.";
-        let card = device.card("USB PD").not_here("9 to 20 V", why);
+        let card = device.card(ui).not_here("9 to 20 V", why);
         let card = match &foot {
             Some(Foot::Note(text)) => card.note(text),
             Some(Foot::Look(matter, then)) => card.warning(matter, then),
@@ -127,7 +127,7 @@ fn progress(ui: &mut Ui, device: &DevicePanel<Pd>, (offer, is_running): (&Offer,
                 let about = "The dongle offers power like a charger. From then on it alone switches plug VBUS.";
                 ("Start", about, offer.source())
             };
-            let button = PanelButton::new(label, about).width(BUTTON).state(control(device));
+            let button = PanelButton::new(label, about).width(BUTTON).state(device.known(SOURCE));
             ui.add(button).clicked().then_some(wanted)
         })
         .inner
@@ -159,14 +159,6 @@ fn steps_of(pd: &Pd) -> (usize, State) {
             0,
             State::warning("unknown", "The firmware is newer than this app: it reports a state the app does not know."),
         ),
-    }
-}
-
-/// The state of the controls of the source: disabled with the reason on a firmware without it.
-fn control(device: &DevicePanel<Pd>) -> State {
-    match device.missing(SOURCE) {
-        Some(why) => State::not_now(why),
-        None => device.state_of(SOURCE),
     }
 }
 

@@ -13,6 +13,7 @@
 
 pub mod clock;
 
+mod card;
 mod changes;
 mod closing;
 mod device;
@@ -33,9 +34,10 @@ use sw_commands::Commands;
 use ve_basics::calls::im_promise::{Promise, Runtime, Spec};
 use ve_widget::context::Context;
 
+pub use card::DeviceCard;
 pub use changes::Changes;
 pub use closing::{Closing, ask_to_close, take_closing};
-pub use device::DevicePanel;
+pub use device::{DevicePanel, held_back};
 pub use failed::Failed;
 pub use kinds::{AUDIO_INPUT, DEVICE_API, TraitName, WidgetKind, device_source, views_of, views_of_crate, widget_kind, widget_kinds};
 pub use opener::Opener;
