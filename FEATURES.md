@@ -276,7 +276,8 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 
 ## Scripting (`SCR`)
 
-- 📋 [SCR-1 Scripting and a CLI](features/scr/SCR-1-scripting-and-a-cli.md): Scripts and a command line drive Scopewright through the command API, over one connection that stays open. `later`
+- 📋 [SCR-1 Scripting and a CLI](features/scr/SCR-1-scripting-and-a-cli.md): Scripts in the app and a command line drive Scopewright through the command API. `later`
+- 📋 [SCR-3 Python and Rust clients](features/scr/SCR-3-python-and-rust-clients.md): A Python package and a Rust crate drive a running Scopewright over one connection that stays open. `later`
 
 ## Dropped and superseded
 
