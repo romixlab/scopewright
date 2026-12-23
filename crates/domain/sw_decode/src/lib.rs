@@ -14,6 +14,8 @@ mod running;
 mod tracks;
 
 pub use pass::{DecodeError, Pass, Recipe, Stepped};
+#[cfg(not(target_arch = "wasm32"))]
+pub use running::WORKER_FILE;
 pub use running::{Host, Place};
 pub use sw_decode_api::{BadParams, DecoderKind, ItemType, Params, Port};
 pub use sw_link::{ANSWER_MAX, EngineError};

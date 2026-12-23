@@ -16,9 +16,9 @@ use {
     sw_link::{Worker, WorkerError},
 };
 
-/// The program of the worker, beside the app's own.
+/// The file of the worker's program, beside the app's own; a release folder holds both.
 #[cfg(not(target_arch = "wasm32"))]
-const WORKER: &str = "sw_worker";
+pub const WORKER_FILE: &str = if cfg!(windows) { "sw_worker.exe" } else { "sw_worker" };
 
 /// Where a decoder runs.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -36,7 +36,7 @@ impl Place {
     fn here() -> Self {
         #[cfg(not(target_arch = "wasm32"))]
         if let Ok(app) = std::env::current_exe() {
-            return Self::Worker(app.with_file_name(format!("{WORKER}{}", std::env::consts::EXE_SUFFIX)));
+            return Self::Worker(app.with_file_name(WORKER_FILE));
         }
         Self::App
     }
