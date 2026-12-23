@@ -6,11 +6,18 @@
 use crate::{Preset, TileId};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use std::io;
+use std::fs::{self, File, OpenOptions};
+use std::io::{self, Read as _, Write as _};
 use std::path::{Path, PathBuf};
 
 /// Most tiles this PC keeps the start of; the oldest used goes first.
 pub const HERE_MAX: usize = 256;
+
+/// Most bytes read of this PC's file: far more than [HERE_MAX] tiles take.
+const FILE_BYTES_MAX: u64 = 4 * 1024 * 1024;
+
+/// What a file that is not readable is called from then on, after its own name.
+const BROKEN: &str = ".broken";
 
 /// A tile as its project keeps it.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -51,7 +58,7 @@ impl core::fmt::Display for KeptError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::File(error) => write!(f, "how the agents were started is not kept: {error}"),
-            Self::Format(error) => write!(f, "the file of the agents' starts is not readable: {error}"),
+            Self::Format(error) => write!(f, "the file of the agents' starts is not readable, and kept beside as {BROKEN}: {error}"),
         }
     }
 }
@@ -79,35 +86,103 @@ pub struct Here {
     pub tiles: BTreeMap<TileId, KeptHere>,
 }
 
+/// `file` with `ending` after its whole name.
+fn beside(file: &Path, ending: &str) -> PathBuf {
+    let mut name = file.as_os_str().to_owned();
+    name.push(ending);
+    name.into()
+}
+
+/// The bytes of `file`, at most [FILE_BYTES_MAX].
+fn bytes_of(file: &Path) -> io::Result<Vec<u8>> {
+    let mut text = Vec::new();
+    File::open(file)?.take(FILE_BYTES_MAX + 1).read_to_end(&mut text)?;
+    if u64::try_from(text.len()).is_ok_and(|len| len <= FILE_BYTES_MAX) {
+        Ok(text)
+    } else {
+        let why = format!("it has more than {FILE_BYTES_MAX} bytes");
+        Err(io::Error::new(io::ErrorKind::InvalidData, why))
+    }
+}
+
+/// Writes `text` to `file`, a new one only this user may read, down to the disk.
+fn write_new(file: &Path, text: &[u8]) -> io::Result<()> {
+    let mut options = OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let mut new = options.open(file)?;
+    new.write_all(text)?;
+    new.sync_all()
+}
+
+/// Puts `text` in the place of `file` at once: whoever reads it finds the old text or the new one.
+fn replace(file: &Path, text: &[u8]) -> io::Result<()> {
+    if let Some(folder) = file.parent() {
+        fs::create_dir_all(folder)?;
+    }
+    // named after the process: two apps on this PC write their own
+    let new = beside(file, &format!(".{}.new", std::process::id()));
+    match fs::remove_file(&new) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
+        _ => {}
+    }
+    write_new(&new, text).and_then(|()| fs::rename(&new, file)).inspect_err(|_| {
+        // the first error says why; a rest of the new file is removed at the next write
+        _ = fs::remove_file(&new);
+    })
+}
+
 impl Here {
-    /// Reads `file`; empty when there is none.
+    /// Reads `file`; empty when there is none. One that is not this file's text is renamed to end in `.broken`, in place
+    /// of an earlier one, so nothing overwrites it.
     ///
     /// # Errors
     ///
     /// [KeptError] when it is not readable: the caller goes on with an empty one and says so.
     pub fn read(file: &Path) -> Result<Self, KeptError> {
-        match std::fs::read(file) {
-            Ok(text) => serde_json::from_slice(&text).map_err(KeptError::Format),
-            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(Self::default()),
-            Err(error) => Err(KeptError::File(error)),
-        }
+        let text = match bytes_of(file) {
+            Ok(text) => text,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Self::default()),
+            Err(error) => return Err(KeptError::File(error)),
+        };
+        serde_json::from_slice(&text).map_err(|error| match fs::rename(file, beside(file, BROKEN)) {
+            Ok(()) => KeptError::Format(error),
+            Err(error) => KeptError::File(error),
+        })
     }
 
-    /// Writes `file`, which only this user may read.
+    /// Writes `file`, which only this user may read, with the [HERE_MAX] tiles used last. A file there that is not
+    /// readable is kept beside, as [Self::read] does.
     ///
     /// # Errors
     ///
-    /// [KeptError] when it is not written.
+    /// [KeptError] when it is not written: the file is as it was.
     pub fn write(&self, file: &Path) -> Result<(), KeptError> {
-        // TODO(AI-25): written beside and renamed, mode 0600, at most HERE_MAX tiles.
-        let text = serde_json::to_vec_pretty(self).map_err(KeptError::Format)?;
-        std::fs::write(file, text).map_err(KeptError::File)
+        match Self::read(file) {
+            Ok(_) | Err(KeptError::Format(_)) => {}
+            Err(error) => return Err(error),
+        }
+        let text = serde_json::to_vec_pretty(&self.newest()).map_err(KeptError::Format)?;
+        replace(file, &text).map_err(KeptError::File)
+    }
+
+    /// This with the [HERE_MAX] tiles used last.
+    fn newest(&self) -> Self {
+        let mut kept = self.clone();
+        let mut by_use: Vec<(u64, TileId)> = kept.tiles.iter().map(|(tile, here)| (here.used, *tile)).collect();
+        by_use.sort_unstable();
+        let over = by_use.len().saturating_sub(HERE_MAX);
+        for (_, tile) in by_use.into_iter().take(over) {
+            kept.tiles.remove(&tile);
+        }
+        kept
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Here, KeptHere, KeptTile};
+    use super::{FILE_BYTES_MAX, HERE_MAX, Here, KeptError, KeptHere, KeptTile};
     use crate::{Preset, TileId};
 
     #[test]
@@ -126,5 +201,74 @@ mod tests {
         let here = Here { tiles: [(TileId(7), typed)].into(), ..Here::default() };
         here.write(&file).expect("writes");
         assert_eq!(Here::read(&file).expect("reads"), here);
+    }
+
+    /// The names in `folder`, sorted.
+    fn names(folder: &std::path::Path) -> Vec<String> {
+        let files = std::fs::read_dir(folder).expect("a folder");
+        let mut names: Vec<_> = files.map(|file| file.expect("a file").file_name().display().to_string()).collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn the_file_is_this_users_alone_and_nothing_is_left_beside() {
+        let folder = tempfile::tempdir().expect("a scratch folder");
+        let file = folder.path().join("library/agents.json");
+        Here::default().write(&file).expect("the folder is made too");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let mode = |file| std::fs::metadata(file).expect("written").permissions().mode() & 0o777;
+            assert_eq!(mode(&file), 0o600);
+            std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).expect("ours");
+            Here::default().write(&file).expect("writes again");
+            assert_eq!(mode(&file), 0o600, "also in place of one everybody could read");
+        }
+        assert_eq!(names(&folder.path().join("library")), ["agents.json"]);
+    }
+
+    #[test]
+    fn past_the_most_tiles_those_used_longest_ago_go() {
+        let folder = tempfile::tempdir().expect("a scratch folder");
+        let file = folder.path().join("agents.json");
+        let count = u64::try_from(HERE_MAX).expect("small") + 2;
+        // the tile with the lowest number was used last
+        let tiles = (0..count).map(|tile| (TileId(tile), KeptHere { used: count - tile, ..KeptHere::default() }));
+        Here { tiles: tiles.collect(), ..Here::default() }.write(&file).expect("writes");
+        let kept = Here::read(&file).expect("reads");
+        assert_eq!(kept.tiles.len(), HERE_MAX);
+        assert!(kept.tiles.contains_key(&TileId(0)), "the last used stays");
+        assert_eq!(kept.tiles.keys().next_back(), Some(&TileId(count - 3)), "the two oldest went");
+    }
+
+    #[test]
+    fn a_broken_file_is_said_and_kept_aside() {
+        let folder = tempfile::tempdir().expect("a scratch folder");
+        let file = folder.path().join("agents.json");
+        let aside = folder.path().join("agents.json.broken");
+        std::fs::write(&file, "{ \"tiles\": ").expect("writes");
+        let error = Here::read(&file).expect_err("it is cut");
+        assert!(matches!(error, KeptError::Format(_)), "{error}");
+        assert!(error.to_string().contains(".broken"), "it says where the file is: {error}");
+        assert_eq!(std::fs::read_to_string(&aside).expect("kept"), "{ \"tiles\": ");
+        assert_eq!(Here::read(&file).expect("none now"), Here::default());
+
+        // one that broke since it was read is not overwritten either
+        std::fs::write(&file, "nonsense").expect("writes");
+        Here::default().write(&file).expect("writes");
+        assert_eq!(std::fs::read_to_string(&aside).expect("kept"), "nonsense");
+        assert_eq!(Here::read(&file).expect("reads"), Here::default());
+    }
+
+    #[test]
+    fn a_file_far_too_long_is_neither_read_nor_overwritten() {
+        let folder = tempfile::tempdir().expect("a scratch folder");
+        let file = folder.path().join("agents.json");
+        let long = std::fs::File::create(&file).expect("creates");
+        long.set_len(FILE_BYTES_MAX + 1).expect("a file of zeros");
+        assert!(matches!(Here::read(&file), Err(KeptError::File(_))));
+        assert!(Here::default().write(&file).is_err());
+        assert_eq!(std::fs::metadata(&file).expect("there").len(), FILE_BYTES_MAX + 1);
     }
 }
