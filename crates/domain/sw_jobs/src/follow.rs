@@ -4,21 +4,20 @@
 
 use crate::analysis::{self, Kind, Recording};
 use crate::work::{Host, Reply, settings_refused};
-use eventfull_follow::{Cause, EventsProducer};
+use eventfull_follow::Cause;
 use std::sync::Arc;
 use sw_api_types::{ActorId, RunId, TimeRange, TrackRef};
 use sw_capture::TickSpan;
 use sw_capture::eventfull_store::Store;
 use sw_producers::Recorded;
+use sw_producers::edge::Behind;
 use sw_producers::follow::Follow;
 use sw_session_api::{JobId, ResultLane, SessionError};
 use wire_weaver::call::{CallError, Error};
 use wire_weaver::shrink_wrap::DeserializeShrinkWrapOwned;
 
 /// An analysis that follows an events track with eventfull producer `Self`.
-pub(crate) trait FollowKind:
-    EventsProducer<Settings: DeserializeShrinkWrapOwned, Error: core::error::Error> + Send + 'static
-{
+pub(crate) trait FollowKind: Behind<Settings: DeserializeShrinkWrapOwned, Error: core::error::Error> + Send + 'static {
     /// Its settings on the wire.
     type Wire: Clone + PartialEq + Send + 'static;
 
@@ -104,7 +103,7 @@ fn refused<F: FollowKind>(error: &F::Error, resolving: bool) -> CallError<Sessio
     }
 }
 
-impl<F: EventsProducer + Send + 'static> crate::analysis::Producer for Follow<F>
+impl<F: Behind + Send + 'static> crate::analysis::Producer for Follow<F>
 where
     F::Settings: DeserializeShrinkWrapOwned,
     F::Error: core::error::Error,

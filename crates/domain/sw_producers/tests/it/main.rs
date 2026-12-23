@@ -1,5 +1,7 @@
 //! The producers over a store: a result follows its input while the input is still written.
 
+mod edge;
+
 use std::sync::Arc;
 use sw_capture::eventfull_store::{RunOptions, Store};
 use sw_capture::{Captures, EventsTrack, SessionClock, Tick, TrackHints};

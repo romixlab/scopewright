@@ -97,7 +97,7 @@ fn the_empty_timeline_offers_the_ways_to_start() {
     for label in ["Connect a device", "Open a project", "Import a file", "Try the demo"] {
         assert!(!h.get_by_label(label).accesskit_node().is_disabled(), "{label} is on");
     }
-    h.snapshot_options("timeline_empty", &sw_ui_testkit::snapshot_options());
+    crate::picture::picture(&mut h, "timeline_empty");
     h.get_by_label("Close").click();
     h.run_steps(4);
     assert_alone(&h, Page::Timeline);
@@ -234,12 +234,12 @@ fn page_snapshots() {
     for page in Page::ALL {
         h.state_mut().show_page(page);
         h.run_steps(4);
-        h.snapshot_options(format!("page_{}", page.key()), &sw_ui_testkit::snapshot_options());
+        crate::picture::picture(&mut h, format!("page_{}", page.key()));
     }
     h.state_mut().show_page(Page::Timeline);
     crate::ui::record_button(&h).click();
     h.run_steps(8);
-    h.snapshot_options("sources_tool", &sw_ui_testkit::snapshot_options());
+    crate::picture::picture(&mut h, "sources_tool");
 }
 
 /// A layout saved on the Session page, the Timeline page's name before, opens on the Timeline page.

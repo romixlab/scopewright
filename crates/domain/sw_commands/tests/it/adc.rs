@@ -9,6 +9,7 @@ use sw_api_types::TapeRun;
 use sw_capture_api::{Capture as _, RecordOntoOwned, RecordSpecOwned};
 use sw_mock_portwright::MockPortwright;
 use sw_session_api::{SourceInfoOwned, SourceKind};
+use sw_settings::SessionSettings;
 use wire_weaver::by_path::decode;
 use ww_gpio::IoPinEvent;
 use ww_si::prefix::Micro;
@@ -108,6 +109,31 @@ async fn a_channel_of_the_converter_is_recorded_in_volts() {
     let microvolts = decode::<Fixed<Volt, Micro, i64>>(&seen[0]).expect("a voltage").get();
     assert!((3_000_000..3_600_000).contains(&microvolts), "the supply of the dongle's chip: {microvolts} uV");
     assert!(carries_channels(&bench, tape), "a reader of the tape knows the unit");
+}
+
+#[tokio::test]
+async fn a_channel_is_read_as_often_as_the_settings_say() {
+    let (bench, mock) = dongled();
+    let every = Millis::new(3_600_000);
+    bench
+        .commands
+        .use_session_settings(SessionSettings { adc_read_every: every, ..SessionSettings::default() });
+    let begun = tokio::time::Instant::now();
+    let tape = record(&bench, of_m0(&[VDDA])).await.expect("the channel records");
+    mock.advance(Millis::new(100));
+    let first = items(&bench, tape, 1).await.len();
+    // From here the session's time goes on by these steps alone.
+    tokio::time::pause();
+    let step = Millis::new(60_000);
+    while items(&bench, tape, first).await.len() == first {
+        mock.advance(step);
+        tokio::time::advance(Duration::from_millis(u64::from(step.get()))).await;
+    }
+    assert!(
+        begun.elapsed() >= Duration::from_millis(u64::from(every.get())),
+        "read again after {:?}",
+        begun.elapsed()
+    );
 }
 
 #[tokio::test]

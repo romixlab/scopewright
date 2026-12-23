@@ -316,6 +316,7 @@ mod tests {
             "session.untitled_keep_days",
             "session.fold_from",
             "session.threads",
+            "session.adc_read_every_ms",
             "calls.calls_max",
             "calls.follows_max",
             "calls.follow_queue_max",

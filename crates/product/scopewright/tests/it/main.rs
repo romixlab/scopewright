@@ -22,6 +22,7 @@ mod onto;
 mod open;
 mod opens_on_span;
 mod pages;
+mod picture;
 mod project_layout;
 mod projects;
 mod quit_ask;
@@ -32,6 +33,8 @@ mod settings;
 mod settled;
 #[cfg(windows)]
 mod sound_card;
+#[cfg(unix)]
+mod stop;
 mod tabs;
 mod timeline_bar;
 mod transport;

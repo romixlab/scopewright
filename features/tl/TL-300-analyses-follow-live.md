@@ -11,7 +11,11 @@ code:
   - crates/domain/sw_session/src/tapes.rs
   - crates/domain/sw_sound/src/spectrogram.rs
   - crates/domain/sw_producers/src/bursts.rs
+  - crates/domain/sw_producers/src/edge.rs
+  - crates/domain/sw_producers/src/follow.rs
+  - crates/domain/sw_producers/src/operator.rs
 tests:
+  - crates/domain/sw_producers/tests/it/edge.rs
   - crates/ui/sw_timeline_ui/tests/it/sound_card.rs
   - crates/ui/sw_timeline_ui/tests/it/rate.rs
   - crates/domain/sw_commands/tests/it/bursts.rs
@@ -30,6 +34,8 @@ A spectrogram, the bursts, a rate, a filter and a heat map grow with the recordi
 - Done: the result's lane shows while it is computed; eventfull says an unsaved run is put (its CORE-203).
 - Done: a spectrogram (TL-315), a channel split (TL-283) and bursts read the newest samples, before a chunk holds them.
   A burst shows once it ended.
+- Done: a result being computed says how far it is complete after each step (`edge.rs`), so its lane shows the share
+  of the input done. A rate is complete a window before the last event read, bursts the longest burst before it.
 - A rate, a filter and a heat map read events, and see those their writer has sealed.
 - Tests: `sw_timeline_ui/tests/it/sound_card.rs` (a spectrogram followed over a change of its FFT size to the stop; a
   span's ends while the card records), `rate.rs` (a UART's rate begun live counts what comes after and ends at Stop).

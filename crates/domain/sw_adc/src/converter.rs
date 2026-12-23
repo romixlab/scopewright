@@ -1,7 +1,7 @@
 //! The channels of a device's converter as properties a host observes (ADC-1): the converter answers one reading per
 //! call, so [Converter] calls it as often as the observer asks and gives each reading as a value.
 
-use crate::polling::{Polling, Reading, Timer, period};
+use crate::polling::{PERIOD, Polling, Reading, Timer, period};
 use crate::tracks::{self, CHANNEL, Measured};
 use std::sync::Arc;
 use sw_devices::{DeviceStream, Feed, PATH_MAX};
@@ -11,8 +11,8 @@ use wire_weaver::call::{BoxFuture, Error, ErrorKind};
 use wire_weaver::observe::{Observation, ObserveProperty, ObserveRefusal, ObserveRefused};
 use ww_adc::{AdcCapabilitiesOwned, Channel, Index, Prefix};
 use ww_self::{ApiBundleOwned, ApiItemKindOwned};
-use ww_si::Count;
 use ww_si::units::Item;
+use ww_si::{Count, Micros};
 
 /// The converter's trait and the crate that declares it.
 const ADC: (&str, &str) = ("ww_adc", "Adc");
@@ -24,6 +24,8 @@ const ADC: (&str, &str) = ("ww_adc", "Adc");
 pub struct Converter {
     device: Arc<dyn ByPath>,
     timer: Arc<dyn Timer>,
+    /// How often a channel is read for an observer that names no rate.
+    usual: Micros<u32>,
     /// The path of the converter's `read`.
     read: Vec<u32>,
     channels: Vec<ChannelTrack>,
@@ -72,7 +74,20 @@ impl Converter {
             Err(error) => return Err(error),
         };
         let (channels, left_out) = recordable(&found.name, &decode(&answer)?);
-        Ok(Some(Self { device, timer, read: found.read, channels, left_out }))
+        Ok(Some(Self {
+            device,
+            timer,
+            usual: PERIOD,
+            read: found.read,
+            channels,
+            left_out,
+        }))
+    }
+
+    /// The converter whose channels are read every `usual` for an observer that names no rate, in place of [PERIOD].
+    #[must_use]
+    pub fn read_every(self, usual: Micros<u32>) -> Self {
+        Self { usual, ..self }
     }
 
     /// The channels as sources of a recording: each a property that is a number.
@@ -109,7 +124,7 @@ impl Converter {
                 ObserveRefusal::NoSuchIndex
             } else if polled.is_some() {
                 ObserveRefusal::Duplicate
-            } else if let Some((mode, period)) = period(property.mode) {
+            } else if let Some((mode, period)) = period(property.mode, self.usual) {
                 granted.push(ObserveProperty { index: property.index, mode });
                 polled = Some(period);
                 continue;

@@ -414,7 +414,7 @@ pub(crate) fn close(session: &Session, discard: bool, after: After) -> Reply<()>
         After::Untitled => Some(fresh(session)?),
         After::Ended => None,
     };
-    let saved = project.as_ref().is_some_and(|project| !project.untitled_now());
+    let saved = project.as_ref().is_some_and(|project| !project.untitled_now() && !project.read_only());
     close_tapes(session, saved, captures)?;
     if let Some(project) = project.as_mut() {
         after_close(project, after);
@@ -426,8 +426,8 @@ pub(crate) fn close(session: &Session, discard: bool, after: After) -> Reply<()>
     Ok(())
 }
 
-/// Stops the recording of `session` and closes its tapes' runs. A `saved` project takes back what it did not save;
-/// `captures`, when given, replace the tapes. The store they lay in closes.
+/// Stops the recording of `session` and closes its tapes' runs. A `saved` project takes back what it did not save, its
+/// runs too; `captures`, when given, replace the tapes. The store they lay in closes.
 fn close_tapes(session: &Session, saved: bool, captures: Option<Captures>) -> Reply<()> {
     // the sound cards' takes place their runs before the runs close, through the tapes (DEV-19)
     #[cfg(not(target_arch = "wasm32"))]
@@ -439,6 +439,7 @@ fn close_tapes(session: &Session, saved: bool, captures: Option<Captures>) -> Re
     tapes.close_runs(now).map_err(tape_error)?;
     if saved {
         tapes.take_back().map_err(|e| io("taken back", &e))?;
+        tapes.drop_unsaved_runs().map_err(tape_error)?;
     }
     let left = tapes.captures().clone();
     if let Some(captures) = captures {

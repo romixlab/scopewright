@@ -111,6 +111,9 @@ pub struct App {
     guard: Option<StartupGuard>,
     /// Transient: a close of the main window that asks about the unsaved projects first (PLAT-8).
     quitting: Option<quit::Quitting>,
+    /// Transient: the system asked the app to stop, such as at a logout, and its projects are closed.
+    #[cfg(unix)]
+    stopped: crate::stop::Stopped,
     /// Transient: the socket agents connect to, open as long as the window.
     #[cfg(not(target_arch = "wasm32"))]
     agents: Option<sw_serve::McpHost>,
@@ -245,6 +248,8 @@ impl App {
             waiting,
             guard,
             quitting: None,
+            #[cfg(unix)]
+            stopped: crate::stop::Stopped::default(),
             #[cfg(not(target_arch = "wasm32"))]
             agents: None,
             #[cfg(not(target_arch = "wasm32"))]
@@ -531,6 +536,8 @@ fn shell_options(
 impl eframe::App for App {
     fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         let _logic = logweaver_marks::span!("app.logic");
+        #[cfg(unix)]
+        self.close_stopped(ctx);
         self.take_opened();
         self.main.shell.host_frame(frame);
         self.main.shell.logic(ctx);

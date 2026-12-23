@@ -8,10 +8,11 @@
 //! and stops between steps. [Bursts::of_run] finds a result again in a project opened later: its run's record names
 //! the input and the settings.
 
-use super::{Recorded, recorded};
+use super::{Recorded, edge, recorded};
 use eventfull_bursts::{Error, PRODUCER, Producer, Settings};
-use eventfull_core::{ClockSpan, RunId, TrackId};
-use eventfull_store::{HeldRun, RunClosed, RunOptions, Store, describe};
+use eventfull_core::eventfull_time::Ratio64;
+use eventfull_core::{ClockSpan, RunId, Tick, TrackId};
+use eventfull_store::{HeldRun, RunClosed, RunOptions, Store, StoreError, describe};
 use std::sync::Arc;
 use ww_si::Count;
 use ww_si::units::Sample;
@@ -39,6 +40,8 @@ pub struct Bursts {
     input: TrackId,
     producer: Producer,
     track: TrackId,
+    /// How long before the last sample read a burst not written yet may start; `None` for a rate past 64 bits.
+    open_max: Option<Count<Sample, u64>>,
 }
 
 impl core::fmt::Debug for Bursts {
@@ -65,7 +68,8 @@ impl Bursts {
         let held = store.read_run(input_run)?;
         let producer = Producer::begin(store, input_run, held.chain_of(input), input, settings, options)?;
         let track = describe::track_def_id(producer.def());
-        let bursts = Self { store: Arc::clone(store), held, input, producer, track };
+        let open_max = open_max(&settings, producer.input().rate);
+        let bursts = Self { store: Arc::clone(store), held, input, producer, track, open_max };
         super::show(store, (bursts.run(), track), range)?;
         Ok(bursts)
     }
@@ -87,6 +91,7 @@ impl Bursts {
 
     /// Reads the input's samples since the last step, those the writer of a run still written has not sealed yet
     /// included, and writes the bursts they close. Those are sealed: an analysis of the bursts reads sealed events.
+    /// The run's live edge moves up to where no burst can start any more.
     ///
     /// # Errors
     ///
@@ -97,13 +102,35 @@ impl Bursts {
         }
         let before = self.producer.written();
         let progress = self.producer.catch_up(self.held.chain_of(self.input))?;
-        if self.producer.written() != before {
-            self.producer.seal()?;
-        }
-        Ok(BurstsRead {
+        let read = BurstsRead {
             read: Count::new(progress.read),
             held: Count::new(progress.sealed),
-        })
+        };
+        self.cover_read(read)?;
+        if self.producer.written() != before {
+            self.producer.seal()?;
+            self.cover_written()?;
+        }
+        Ok(read)
+    }
+
+    /// Says the result is complete up to where the longest burst still open could start, once `read` is read.
+    fn cover_read(&self, read: BurstsRead) -> Result<(), StoreError> {
+        let Some(open_max) = self.open_max else { return Ok(()) };
+        if let Some(edge) = edge::sample_before(self.held.chain_of(self.input), self.input, (read.read, open_max))? {
+            self.producer.run().cover_to(&self.producer.input().clock, edge);
+        }
+        Ok(())
+    }
+
+    /// Says the result is complete up to the end of the last burst written: the next one starts at it or later.
+    fn cover_written(&self) -> Result<(), StoreError> {
+        let written = self.store.read_run(self.run())?;
+        let end = written.chain_of(self.track).sealed_end(self.track)?.latest_end;
+        if let Some(edge) = end.and_then(|end| end.checked_sub(1)) {
+            self.producer.run().cover_to(&self.producer.input().clock, Tick(edge));
+        }
+        Ok(())
     }
 
     /// Writes what is still open, cut, and closes the result's run: what is written is the whole result. A result
@@ -126,6 +153,14 @@ impl Bursts {
         let found = held.chain_of(track).event_reads(track).ok()?.len();
         Some(Recorded { input, settings, track, written: found })
     }
+}
+
+/// How many samples at `rate` a burst found with `settings` may start before the last sample read, and not be written:
+/// the longest burst, and the half frame of its spectrum after its end. `None` for a rate past 64 bits.
+fn open_max(settings: &Settings, rate: Ratio64) -> Option<Count<Sample, u64>> {
+    let longest = Ratio64::new(u64::from(settings.longest.get()), 1_000_000)?;
+    let (samples, over) = longest.checked_mul(rate)?.parts();
+    samples.div_ceil(over).checked_add(u64::from(settings.fft / 2)).map(Count::new)
 }
 
 #[cfg(test)]

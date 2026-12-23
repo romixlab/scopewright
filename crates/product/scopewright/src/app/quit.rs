@@ -63,6 +63,10 @@ impl App {
     /// Holds a close of the main window until the person answered about every open project with unsaved changes and
     /// no save runs; Cancel at any one keeps the app open. Call it once per frame, after the windows.
     pub(super) fn ask_before_quit(&mut self, ctx: &Context) {
+        #[cfg(unix)]
+        if self.stopped.is_set() {
+            return; // the projects are closed: nothing to ask, nobody to answer
+        }
         let requested = ctx.input(|input| input.viewport().close_requested());
         if self.quitting.is_none() && !requested {
             return;
@@ -204,6 +208,26 @@ impl App {
         // one that found no room is tried again at the next frame
         if quitting.discarding.start(|| sw_panels::spawn(&api, "session.quit.discard", |_| call)).is_ok() {
             quitting.noted.clear();
+        }
+    }
+
+    /// Closes the open projects and the window without an ask once the system asks the app to stop, as at a logout or
+    /// a shutdown.
+    ///
+    /// # Errors
+    ///
+    /// When the system refuses the signal handler or its thread: a stop then ends the app as a crash does.
+    #[cfg(unix)]
+    pub fn follow_stops(&self, ctx: &Context) -> std::io::Result<()> {
+        let ctx = ctx.clone();
+        crate::stop::follow(self.session.commands().clone(), self.stopped.clone(), move || ctx.request_repaint())
+    }
+
+    /// Closes the window once the system stopped the app.
+    #[cfg(unix)]
+    pub(super) fn close_stopped(&self, ctx: &Context) {
+        if self.stopped.is_set() {
+            ctx.send_viewport_cmd(ViewportCommand::Close);
         }
     }
 

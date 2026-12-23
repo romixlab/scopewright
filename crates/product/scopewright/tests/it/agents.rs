@@ -143,7 +143,7 @@ fn a_call_that_waits_is_named_in_the_bottom_bar_and_answered_in_the_window() {
     h.get_by_label("1 call waits").click();
     h.run_steps(6);
     h.get_by_label("Waiting for you (1)");
-    h.snapshot_options("agents_window", &sw_ui_testkit::snapshot_options());
+    crate::picture::picture(&mut h, "agents_window");
     h.get_by_label("Approve once").click();
     h.run_steps(4);
     assert!(poll(&mut call).expect("the call ends once approved").is_ok(), "the cycle runs");

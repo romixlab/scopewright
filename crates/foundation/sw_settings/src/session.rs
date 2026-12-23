@@ -3,7 +3,7 @@
 
 use core::num::NonZeroUsize;
 use exact_units::units::Byte;
-use exact_units::{Count, Days, Percent, Secs};
+use exact_units::{Count, Days, Millis, Percent, Secs};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -61,6 +61,12 @@ pub struct SessionSettings {
     /// Worker threads of the session runtime, which serve the window's calls so none runs on the GUI thread; disk
     /// work runs on a pool beside them. Read at start. The default is 2 (PLAT-53).
     pub threads: NonZeroUsize,
+    /// Milliseconds between two readings of a converter's channel while it records (ADC-1); 0 counts as 1. A
+    /// recording takes it as it starts. The setting is `session.adc_read_every_ms`; the default is 100, 10 readings a
+    /// second.
+    #[schemars(with = "u32")]
+    #[serde(rename = "adc_read_every_ms")]
+    pub adc_read_every: Millis<u32>,
 }
 
 impl Default for SessionSettings {
@@ -77,6 +83,7 @@ impl Default for SessionSettings {
             untitled_keep: Days::new(14),
             fold_from: Secs::new(600),
             threads: NonZeroUsize::new(2).expect("not zero"),
+            adc_read_every: Millis::new(100),
         }
     }
 }

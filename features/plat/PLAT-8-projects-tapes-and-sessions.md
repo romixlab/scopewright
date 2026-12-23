@@ -12,6 +12,7 @@ code:
   - crates/domain/sw_commands/src/quitting.rs
   - crates/domain/sw_commands/src/recovery.rs
   - crates/product/scopewright/src/app/quit.rs
+  - crates/product/scopewright/src/stop.rs
   - crates/domain/sw_commands/src/suggest.rs
   - crates/ui/sw_session_ui/src/keep
   - crates/product/scopewright/src/app.rs
@@ -52,6 +53,7 @@ tests:
   - crates/domain/sw_commands/tests/it/quitting.rs
   - crates/product/scopewright/tests/it/quit_ask.rs
   - crates/product/scopewright/tests/it/quitting.rs
+  - crates/product/scopewright/tests/it/stop.rs
   - crates/product/scopewright/tests/it/tabs.rs
   - crates/product/scopewright/tests/it/opens_on_span.rs
   - crates/product/scopewright/tests/it/windows.rs
@@ -92,6 +94,14 @@ time or by a marker (`sw_session`).
   or a spill that runs goes to its end. The recording, the jobs and the runs end, and the file closes with its final
   index. An untitled project with tapes or comments spills first. A session let go of without a quit closes its file
   as it drops (`sw_commands/src/quitting.rs`, `scopewright/src/app/quit.rs`).
+- Done: a quit puts every run on its tape, also a recording nobody saved, as nobody may be there to ask. What a person
+  discards is taken back before the quit.
+- Done: a discard of a saved project hides the runs no save put on a tape, so neither they nor what was computed over
+  them show again (`sw_session/src/unsaved.rs`). Their bytes stay in the file until it is compacted.
+- Done: SIGTERM, SIGINT and SIGHUP on Linux and macOS close the open projects at once and without an ask, on a thread of
+  their own, then the window. A SIGHUP ignored at the start, as under nohup, stays ignored. A window that does not close
+  within 5 s ends by the signal (`scopewright/src/stop.rs`). Tests: `scopewright/tests/it/stop.rs`, on a real process
+  stopped while it records.
 - Done: the start's look into the untitled files closes them too and keeps their modified times
   (`sw_commands/src/recovery.rs`).
 - Done: `session.project.suggest_path` names a free file in the projects folder after the first opened file, else the
@@ -185,6 +195,8 @@ time or by a marker (`sw_session`).
 - Tests: `sw_commands/tests/it/project.rs`, `saving.rs`, `spilling.rs`, `sessions.rs`, `edits.rs`, `tapes.rs` and
   `memory.rs`, `sw_session/src/stored.rs`, `tape_tests.rs` and `items/tests.rs`, `scopewright/tests/it/layouts.rs`
   and `keep.rs`, `sw_timeline_ui/tests/it/main.rs`.
+- Missing: the end of a Windows session, which still leaves the files as after a crash: its messages need a window hook
+  in vhrd_egui.
 - Missing: menu, palette and shortcut entries for open; the tab strip, a tab per session bound as its own
   connection of the person; markers in the window; the bar offering a large file a tape of its own. Comments are
   TL-11's. A measured rate is PLAT-26, a part of a run extracted is PLAT-27, a rate the device declares is PLAT-28.

@@ -7,9 +7,11 @@
 //! between steps: each step first reads on its chain what its writer sealed since. [Follow::of_run] finds a result
 //! again in a project opened later: its run's record names the input and the settings.
 
+use super::edge::{self, Behind};
 use super::{Recorded, recorded};
-use eventfull_core::{ClockSpan, RunId, TrackId, TrackKindOwned};
-use eventfull_follow::{EventsProducer, Progress};
+use eventfull_core::eventfull_time::Clock;
+use eventfull_core::{ClockSpan, RunId, Tick, Ticks, TrackId, TrackKindOwned};
+use eventfull_follow::{EventsInput, EventsProducer, Progress};
 use eventfull_store::{HeldRun, RunClosed, RunOptions, Store, StoreError, describe};
 use std::sync::Arc;
 use wire_weaver::shrink_wrap::DeserializeShrinkWrapOwned;
@@ -50,6 +52,8 @@ pub struct Follow<F> {
     range: Option<ClockSpan>,
     /// Whether the run shows over its track: from the first item on.
     shown: bool,
+    /// The input's clock, and how far before the last event read the result is complete.
+    behind: Option<(Clock, Ticks)>,
 }
 
 impl<F: EventsProducer> core::fmt::Debug for Follow<F> {
@@ -67,7 +71,7 @@ pub fn follows(store: &Store, (input_run, input): (RunId, TrackId)) -> bool {
         .is_some_and(|def| matches!(def.kind, TrackKindOwned::Events(_)) && def.repeat.state().is_none())
 }
 
-impl<F: EventsProducer> Follow<F>
+impl<F: Behind> Follow<F>
 where
     F::Settings: DeserializeShrinkWrapOwned,
 {
@@ -88,6 +92,8 @@ where
         let held = store.read_run(input_run)?;
         let producer = F::begin(store, (input_run, held.chain_of(input), input), settings, options, resolve)?;
         let track = describe::track_def_id(producer.def());
+        let clock = EventsInput::of(held.chain_of(input), input).ok().map(|input| input.clock);
+        let behind = clock.and_then(|clock| F::behind(settings, &clock).map(|behind| (clock, behind)));
         Ok(Self {
             store: Arc::clone(store),
             held,
@@ -96,6 +102,7 @@ where
             track,
             range,
             shown: false,
+            behind,
         })
     }
 
@@ -115,7 +122,7 @@ where
     }
 
     /// Reads at most `STEP_EVENTS_MAX` of the input's events sealed since the last step, those of a run still written
-    /// included, and writes what they make, sealed, so the store's readers find it.
+    /// included, and writes what they make, sealed, so the store's readers find it. The run's live edge moves with it.
     ///
     /// # Errors
     ///
@@ -128,15 +135,26 @@ where
         };
         chain.refresh()?;
         let before = self.producer.written();
-        let followed = self.producer.catch_up_by(self.held.chain_of(self.input), STEP_EVENTS_MAX)?.into();
+        let followed: Followed = self.producer.catch_up_by(self.held.chain_of(self.input), STEP_EVENTS_MAX)?.into();
         if self.producer.written() != before {
             self.producer.seal()?;
         }
+        self.cover(followed)?;
         if !self.shown && self.producer.written() > 0 {
             super::show(&self.store, (self.run(), self.track), self.range)?;
             self.shown = true;
         }
         Ok(followed)
+    }
+
+    /// Says how far the result is complete once `followed` is read.
+    fn cover(&self, followed: Followed) -> Result<(), StoreError> {
+        let Some((clock, behind)) = &self.behind else { return Ok(()) };
+        let last = edge::last_event(self.held.chain_of(self.input), self.input, followed.read.get())?;
+        if let Some(edge) = last.and_then(|last| last.0.checked_sub(behind.0)) {
+            self.producer.run().cover_to(clock, Tick(edge));
+        }
+        Ok(())
     }
 
     /// Writes what is left and closes the result's run, shown over its track if it holds an item: what is written is

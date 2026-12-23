@@ -7,7 +7,7 @@
 //! sealed yet included, so a run still written is followed as it grows. Once that run ended, [Operator::show_over] shows the result over what the run covers.
 //! [Operator::of_run] finds a result again in a project opened later.
 
-use super::{Recorded, recorded};
+use super::{Recorded, edge, recorded};
 use eventfull_core::{ClockSpan, FactRef, RunId, TrackId};
 use eventfull_series_op::{Error, PRODUCER, Producer};
 use eventfull_store::{Aborted, HeldRun, RunClosed, RunOptions, Store, StoreError, describe};
@@ -89,7 +89,7 @@ impl Operator {
     }
 
     /// Reads the input's samples since the last step, those its writer added meanwhile included, and writes what they
-    /// make: the store's readers find it at once, before a chunk holds it.
+    /// make: the store's readers find it at once, before a chunk holds it. The run's live edge moves with it.
     ///
     /// # Errors
     ///
@@ -99,10 +99,16 @@ impl Operator {
             return Err(error.into());
         }
         let progress = self.producer.catch_up(&[self.held.chain_of(self.input)])?;
-        Ok(OperatorRead {
+        let read = OperatorRead {
             read: Count::new(progress.read),
             held: Count::new(progress.sealed),
-        })
+        };
+        // a sample is written as it is read
+        let edge = edge::sample_before(self.held.chain_of(self.input), self.input, (read.read, Count::new(0)))?;
+        if let Some(edge) = edge {
+            self.producer.run().cover_to(&self.producer.source().clock, edge);
+        }
+        Ok(read)
     }
 
     /// Shows the result over `ranges` of the timeline alone, in place of where it shows now; none leaves it as it is.

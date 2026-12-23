@@ -5124,6 +5124,7 @@ dependencies = [
  "minisign",
  "serde",
  "serde_json",
+ "signal-hook",
  "sw_actors",
  "sw_actors_ui",
  "sw_adc",

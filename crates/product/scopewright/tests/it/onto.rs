@@ -233,7 +233,7 @@ fn a_dated_wav_dropped_on_file_time_starts_at_its_date() {
     }
     let shown = read(&h).expect("the zone says the file's time");
     assert_eq!(shown, "00:30:00.000", "half an hour after the session's zero, from the header: no doubt");
-    h.snapshot_options("onto_zones", &sw_ui_testkit::snapshot_options());
+    crate::picture::picture(&mut h, "onto_zones");
     let zone = zone_point(&h, Zone::FileTime);
     drop_after_hover(&mut h, zone, dated);
     let joined = |_: &Harness<'static, Settled>| layers(&session).iter().any(|(t, runs)| *t == track && runs.len() == 2);
@@ -284,7 +284,7 @@ fn an_import_asks_where_and_appends_to_the_sound_track() {
     assert!(chosen(&h, "first.wav"), "the offer is the sound track");
     assert!(chosen(&h, "Append"), "after its end");
     assert_eq!(spans(&session).len(), 1, "nothing is read before the answer");
-    h.snapshot_options("import_dialog", &sw_ui_testkit::snapshot_options());
+    crate::picture::picture(&mut h, "import_dialog");
     h.get_by_label(sw_session_ui::IMPORT).click();
     let joined = |_: &Harness<'static, Settled>| layers(&session).iter().any(|(t, runs)| *t == track && runs.len() == 2);
     until(&mut h, "the second file joins the first's track", joined);
@@ -316,7 +316,7 @@ fn an_import_that_widens_the_track_says_so_first() {
     let said = "the track becomes 32-bit; its earlier run is rewritten (+7.5 KiB)";
     assert!(h.query_by_label(said).is_some(), "the widening is said before the import");
     assert_eq!(spans(&session).len(), 1, "nothing is read before the answer");
-    h.snapshot_options("import_dialog_widens", &sw_ui_testkit::snapshot_options());
+    crate::picture::picture(&mut h, "import_dialog_widens");
     h.get_by_label(sw_session_ui::IMPORT).click();
     let joined = |_: &Harness<'static, Settled>| layers(&session).iter().any(|(t, runs)| *t == track && runs.len() == 2);
     until(&mut h, "the wide file joins the first's track", joined);

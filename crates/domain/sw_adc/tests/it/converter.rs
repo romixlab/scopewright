@@ -109,6 +109,17 @@ fn a_recording_that_names_no_rate_gets_the_usual_one() {
 }
 
 #[test]
+fn a_recording_that_names_no_rate_takes_the_one_the_host_set() {
+    let mock = MockPortwright::start();
+    let every = Micros::new(20_000);
+    let converter = converter(&mock, Arc::default()).read_every(every);
+    let granted = |mode| observe(&converter, &VDDA, VOLTAGE, mode).granted.first().map(|granted| granted.mode);
+    assert_eq!(granted(ObserveMode::OnChange { min: Micros::new(0) }), Some(ObserveMode::Periodic { every }));
+    let own = ObserveMode::Periodic { every: Micros::new(5_000) };
+    assert_eq!(granted(own), Some(own), "an observer that names a rate gets that one");
+}
+
+#[test]
 fn a_channel_without_power_leaves_a_gap_and_goes_on() {
     let mock = MockPortwright::start();
     let converter = converter(&mock, Arc::default());

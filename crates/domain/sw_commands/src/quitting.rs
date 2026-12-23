@@ -3,7 +3,9 @@
 //!
 //! [quit] ends each session while its work still runs; a session let go of without it ends in [dropped]. Either way a
 //! session ends once. An untitled project with something in it spills to the untitled folder first, to be offered back
-//! at the next start; one with nothing goes with its file. Unlike a close that discards, nothing is taken back.
+//! at the next start; one with nothing goes with its file. Unlike a close that discards, nothing is taken back: what a
+//! person discards closes before the quit, so a recording not saved is on its tape in the file, also when nobody could
+//! be asked, as after a SIGTERM.
 
 use crate::lock::locked;
 use crate::process::Process;
@@ -42,23 +44,29 @@ pub(crate) fn unfinished(process: &Process) -> Vec<Unfinished> {
 }
 
 /// Ends every open session of `process`, one after the other. A spill or a save that runs goes on to its end first, as
-/// it moves the store.
+/// it moves the store. A second quit waits for the first, so the process never ends with a file half closed.
 pub(crate) fn quit(process: &Process) {
     for session in process.sessions() {
-        if session.left.swap(true, Ordering::AcqRel) {
-            continue;
-        }
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            moves_ended(&session);
-            // the sound cards' takes place their runs before the runs close, through the tapes (DEV-19)
-            crate::sound_take::stop(&session);
-        }
-        let mut project = locked(&session.project);
-        end(&session, project.as_mut(), session.tapes(), |captures| session.leave(captures));
-        drop(project);
-        crate::demo_dongle::let_go(&session);
+        // forced: after a panic in the first quit the session has left, and a second one goes on to the next
+        session.ended.call_once_force(|_| end_open(&session));
     }
+}
+
+/// Ends `session`, whose work may still run, unless it left.
+fn end_open(session: &Session) {
+    if session.left.swap(true, Ordering::AcqRel) {
+        return;
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        moves_ended(session);
+        // the sound cards' takes place their runs before the runs close, through the tapes (DEV-19)
+        crate::sound_take::stop(session);
+    }
+    let mut project = locked(&session.project);
+    end(session, project.as_mut(), session.tapes(), |captures| session.leave(captures));
+    drop(project);
+    crate::demo_dongle::let_go(session);
 }
 
 /// Waits until neither a save nor a spill of `session` runs.
@@ -84,8 +92,8 @@ pub(crate) fn dropped(session: &Session) {
     end(session, project.as_mut(), tapes, close);
 }
 
-/// Ends the recording and the runs of `tapes`, stores and spills an untitled `project` that holds something, and lets go
-/// of the store with `leave`. What a saved project has unsaved stays so: only a save puts it on the project's tapes.
+/// Ends the recording and the runs of `tapes`, puts the tapes changed on their `project`, spills an untitled one that
+/// holds something, and lets go of the store with `leave`. A project open read-only is not written to.
 fn end(session: &Session, project: Option<&mut Project>, mut tapes: MutexGuard<'_, Tapes>, leave: impl FnOnce(&Captures)) {
     let now = session.clock.now();
     tapes.stop_recording(now);
@@ -93,17 +101,15 @@ fn end(session: &Session, project: Option<&mut Project>, mut tapes: MutexGuard<'
         marks::project_failed("ended", &error);
     }
     let empty = tapes.list().is_empty() && !tapes.has_items();
-    let untitled = project.filter(|project| project.untitled_now());
-    // its file must list its tapes: the next start removes one that holds none
-    if untitled.is_some()
-        && let Err(error) = tapes.store()
-    {
+    // a run on no tape of the file is seen by nobody, and the next start removes an untitled file that lists none
+    let writable = project.as_ref().is_some_and(|project| !project.read_only());
+    if writable && let Err(error) = tapes.store() {
         marks::project_failed("stored", &error);
     }
     let captures = tapes.captures().clone();
     session.swapped(&tapes);
     drop(tapes);
-    let Some(project) = untitled else {
+    let Some(project) = project.filter(|project| project.untitled_now()) else {
         return leave(&captures);
     };
     let dropped = empty || project.ended();
