@@ -14,6 +14,7 @@ use core::error::Error;
 use logweaver_marks::Text;
 use scopewright::logging::{self, Log};
 use scopewright::{APP_ID, App, DISPLAY_NAME, Layered};
+use std::path::PathBuf;
 use std::process::ExitCode;
 use ve_basics::BuildInfo;
 
@@ -38,8 +39,9 @@ fn main() -> ExitCode {
     let ran: Result<(), Box<dyn Error>> = match &cli.command {
         None if cli.self_check => install::self_check(&build, out).map_err(Into::into),
         Some(_) if cli.self_check => Err("--self-check stands alone: give it without a command".into()),
+        Some(_) if cli.data.is_some() => Err("--data is the window's: give it without a command".into()),
         // an app has to start: a bad value falls back and is a warning in the window
-        None => return window(build, Layered::load(tool, sources)).unwrap_or_else(|error| exit(Err(error.into()))),
+        None => return window(build, Layered::load(tool, sources), Data::new(cli.data)).unwrap_or_else(|error| exit(Err(error.into()))),
         Some(Command::Mcp { window }) => sw_serve::stdio(*window).map_err(Into::into),
         Some(Command::Config { command }) => config::config(&tool, &sources, command, out, err).map_err(Into::into),
         Some(Command::Check) => config::check(sources.layers(&tool), out, err).map_err(Into::into),
@@ -53,11 +55,31 @@ fn exit(ran: Result<(), Box<dyn Error>>) -> ExitCode {
     vc_ui::finish("scopewright", ran, |_| None).into()
 }
 
-/// Runs the app with the settings `layered` until its window closes; the exit code asks a watching launcher for a
+/// Where the window keeps its state, its logs and what is not saved yet.
+struct Data {
+    /// The folder; `None` where the system names none.
+    folder: Option<PathBuf>,
+    /// The file of the window's state, for a folder given with `--data`; eframe finds its own otherwise.
+    state: Option<PathBuf>,
+}
+
+impl Data {
+    /// The folder `given` with `--data`, else the system's for the app.
+    fn new(given: Option<PathBuf>) -> Self {
+        // absolute: a later change of the working folder must not move it
+        let given = given.map(|folder| std::path::absolute(&folder).unwrap_or(folder));
+        Self {
+            state: given.as_ref().map(|folder| folder.join("app.ron")),
+            folder: given.or_else(|| eframe::storage_dir(APP_ID)),
+        }
+    }
+}
+
+/// Runs the app with the settings `layered` and its files in `data` until its window closes; the exit code asks a watching launcher for a
 /// restart when the badge's Restart closed it.
-fn window(info: BuildInfo, layered: Layered) -> eframe::Result<ExitCode> {
+fn window(info: BuildInfo, layered: Layered, data: Data) -> eframe::Result<ExitCode> {
     // The log starts before the rest, so a start that fails is in it; without it the app still runs, and says so.
-    let log = logging::install_bridges().and_then(|()| Log::start(eframe::storage_dir(APP_ID)));
+    let log = logging::install_bridges().and_then(|()| Log::start(data.folder.clone()));
     let no_log = log.as_ref().err().map(|error| format!("This run keeps no log: {error}"));
     if let Some(text) = &no_log {
         tracing::warn!("{text}");
@@ -71,7 +93,7 @@ fn window(info: BuildInfo, layered: Layered) -> eframe::Result<ExitCode> {
     }
 
     // A start that died before its first frame moves the saved state aside (ve_basics StartupGuard).
-    let guard = ve_basics::StartupGuard::begin(eframe::storage_dir(APP_ID));
+    let guard = ve_basics::StartupGuard::begin(data.folder.clone());
     if let Some(moved) = &guard.recovered {
         let moved = Text::format(format_args!("{}", moved.display()));
         logweaver_marks::warn!("last start failed before the first frame; saved state moved to {moved}", moved = moved.as_str());
@@ -92,6 +114,7 @@ fn window(info: BuildInfo, layered: Layered) -> eframe::Result<ExitCode> {
             None => viewport,
         },
         renderer: eframe::Renderer::Wgpu,
+        persistence_path: data.state,
         // vsync off on Wayland, where a hidden window would block the event loop (vhrd_egui PLT-11)
         ..ve_native::native_options()
     };
@@ -103,7 +126,7 @@ fn window(info: BuildInfo, layered: Layered) -> eframe::Result<ExitCode> {
         APP_ID,
         options,
         Box::new(move |cc| {
-            let mut app = App::new(cc, Some(guard), info, layered)?;
+            let mut app = App::new(cc, Some(guard), info, layered, data.folder)?;
             no_log.into_iter().chain(bad_launch).for_each(|text| app.warn(text));
             #[cfg(unix)]
             if let Err(error) = app.follow_stops(&cc.egui_ctx) {
@@ -135,7 +158,18 @@ fn window(info: BuildInfo, layered: Layered) -> eframe::Result<ExitCode> {
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
+    use super::Data;
+    use std::path::{Path, PathBuf};
+
+    #[test]
+    fn a_data_folder_given_holds_the_state_too_and_none_given_is_the_systems() {
+        let given = Data::new(Some(PathBuf::from("try")));
+        let folder = std::env::current_dir().expect("a working folder").join("try");
+        assert_eq!(given.state, Some(folder.join("app.ron")));
+        assert_eq!(given.folder, Some(folder));
+        let own = Data::new(None);
+        assert_eq!((own.folder, own.state), (eframe::storage_dir(super::APP_ID), None));
+    }
 
     #[test]
     fn the_build_carries_the_release_keys_exactly_when_both_files_are_there() {

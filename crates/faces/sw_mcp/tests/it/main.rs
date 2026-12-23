@@ -7,6 +7,7 @@ mod catalogue;
 mod held;
 mod limits;
 mod marks;
+mod opening;
 mod streams;
 mod updates;
 
