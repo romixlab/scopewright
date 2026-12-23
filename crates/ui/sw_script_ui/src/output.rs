@@ -179,6 +179,114 @@ fn left_on(ui: &mut Ui, view: &ScriptView, run: &ScriptRunOwned) -> Option<Scrip
 #[cfg(test)]
 mod tests {
     use super::*;
+    use egui::{Id, vec2};
+    use egui_kittest::kittest::{NodeT as _, Queryable as _};
+    use serde::{Deserialize, Serialize};
+    use std::sync::{Arc, Mutex};
+    use sw_api_types::{ActorId, SessionTime};
+    use sw_panel_testkit::{Bench, shows, snapshot_options};
+    use sw_script_api::{
+        LeftOnOwned, ScriptId, ScriptInfoOwned, ScriptRevision, ScriptRunEventOwned, ScriptRunId, ScriptTextOwned, ScriptUse,
+    };
+    use ve_widget::Widget;
+    use ww_api::prelude::MaxLen;
+    use ww_si::{Count, Nanos};
+
+    type Asked = Arc<Mutex<Option<ScriptAsk>>>;
+
+    /// The output alone, over a run given by the test.
+    #[derive(Default, Serialize, Deserialize)]
+    struct OutputTile {
+        #[serde(skip)]
+        view: Option<ScriptView>,
+        #[serde(skip)]
+        asked: Asked,
+    }
+
+    #[typetag::serde(name = "sw_script_ui::OutputTile")]
+    impl Widget for OutputTile {
+        fn init(&mut self, _cx: &ve_widget::context::Context) {}
+
+        fn base_title(&self) -> &'static str {
+            "Output"
+        }
+
+        fn ui(&mut self, ui: &mut Ui, _cx: &ve_widget::context::Context, _id: Id) {
+            let view = self.view.as_ref().expect("the test gave one");
+            if let Some(ask) = super::ui(ui, view) {
+                *self.asked.lock().expect("no test panicked") = Some(ask);
+            }
+        }
+    }
+
+    fn text<const N: usize>(text: &str) -> MaxLen<String, N> {
+        MaxLen::new(text.to_owned()).expect("short")
+    }
+
+    /// A run that ended after 3.2 s and left two commands on, one of them with no command that switches it off.
+    fn left_on() -> ScriptView {
+        let info = ScriptInfoOwned {
+            script: ScriptId(1),
+            name: text("sweep"),
+            used_as: ScriptUse::Program,
+            revision: ScriptRevision(1),
+            changed_by: None,
+            waits: false,
+        };
+        let mut view = ScriptView::new(ScriptTextOwned { info, text: text("") });
+        let left = vec![
+            LeftOnOwned { path: text("devices.pw0.load.enable"), off: Some(text("devices.pw0.load.disable")) },
+            LeftOnOwned { path: text("devices.pw0.lamp.light"), off: None },
+        ];
+        view.follow(ScriptRunEventOwned::Info(ScriptRunOwned {
+            run: ScriptRunId(1),
+            script: ScriptId(1),
+            revision: ScriptRevision(1),
+            used_as: ScriptUse::Program,
+            actor: ActorId(2),
+            started_by: ActorId(1),
+            started: SessionTime::new(Nanos::new(1_000_000_000)),
+            ended: Some(SessionTime::new(Nanos::new(4_200_000_000))),
+            state: ScriptRunStateOwned::Done,
+            at: None,
+            progress: Some(RunProgress { done: Count::new(3), of: Count::new(10) }),
+            steps: Count::new(840),
+            lines: Count::new(0),
+            left_on: MaxLen::new(left).expect("two"),
+        }));
+        view
+    }
+
+    #[test]
+    fn what_is_left_on_is_listed_with_its_switch() {
+        let bench = Bench::start();
+        let asked = Asked::default();
+        let tile = OutputTile { view: Some(left_on()), asked: asked.clone() };
+        let mut h = bench.show(Box::new(tile), vec2(520.0, 260.0));
+        assert!(shows(&h, "Still on after the script") && shows(&h, "Progress: 3 of 10"));
+        let lamp = h.get_by_label("Switch off devices.pw0.lamp.light");
+        assert!(lamp.accesskit_node().is_disabled(), "no command switches it off");
+        h.snapshot_options("still_on", &snapshot_options());
+        h.get_by_label("Switch off devices.pw0.load.enable").click();
+        h.run_steps(2);
+        let asked = asked.lock().expect("no test panicked").take();
+        assert_eq!(asked, Some(ScriptAsk::SwitchOff { off: "devices.pw0.load.disable".to_owned() }));
+    }
+
+    #[test]
+    fn a_switched_off_command_is_not_offered_again() {
+        let mut view = left_on();
+        view.switched("devices.pw0.load.disable");
+        assert!(view.is_switched_off("devices.pw0.load.disable"));
+        view.switched("devices.pw0.other.off");
+        assert!(!view.is_switched_off("devices.pw0.other.off"), "the run did not list it");
+    }
+
+    #[test]
+    fn the_time_a_run_took_is_told() {
+        let run = left_on().run().cloned().expect("a run");
+        assert_eq!(state(&run), (Tone::Good, "done after 3.2 s".to_owned()));
+    }
 
     #[test]
     fn steps_are_told_in_words() {
