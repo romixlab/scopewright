@@ -114,6 +114,7 @@ pub use host::{Clock, Tasks};
 pub use hub::HubArea;
 pub use layouts::{ARRANGEMENT_WAIT_MAX, Arranger, IMPORT_TASK, LayoutsArea};
 pub use library::LibraryArea;
+pub use links::LinkCard;
 pub use memory::Limits;
 pub use places::{Placement, REVEALS_MAX, Reveal};
 pub use project::{EXTENSION, ProjectError};

@@ -2,19 +2,23 @@
 //! the view tells where the person moves the timeline.
 
 use crate::record::Bench;
-use crate::{State, harness, settle};
+use crate::{State, harness, harness_stepped, settle};
 use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable as _;
 use sw_api::Scopewright as _;
-use sw_api::sw_api_types::ww_si::{Fixed, Nanos};
-use sw_api::sw_api_types::{SelectionOwned, SessionTime, TimeRange, TrackId, TrackRef, ViewStateOwned};
+use sw_api::sw_api_types::ww_si::{Count, Fixed, Nanos};
+use sw_api::sw_api_types::{ItemRef, SelectionOwned, SessionTime, TargetOwned, TimeRange, TrackId, TrackRef, ViewStateOwned};
 use sw_api::sw_capture_api::Capture as _;
-use sw_api::sw_view_api::View as _;
-use sw_timeline_ui::{Puck, give_puck};
+use sw_api::sw_view_api::{LinkId, View as _};
+use sw_timeline_ui::{Puck, TimelinePanel, give_puck};
 use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
 
 /// Steps in which a glide ends and the calls of both ways are answered.
 const REST_STEPS: usize = 90;
+
+/// A window too low for three lanes.
+const LOW: [f32; 2] = [900.0, 200.0];
 
 /// A timeline at rest over one recorded track.
 fn recorded() -> (Bench, Harness<'static, State>, TrackRef) {
@@ -46,6 +50,20 @@ fn show(bench: &Bench, h: &mut Harness<'_, State>, range: TimeRange) {
     bench
         .run(bench.commands.clone().served().view().show(&CallContext::local(), range, None))
         .expect("shown");
+    h.run_steps(REST_STEPS);
+}
+
+/// Makes link 1 of the session, to `target`.
+fn link(bench: &Bench, target: TargetOwned) {
+    let name = MaxLen::new("the dip".to_owned()).expect("short");
+    let served = bench.commands.clone().served();
+    bench.run(served.view().link(&CallContext::local(), target, name)).expect("it is there");
+}
+
+/// Follows link 1, as a click on its chip does, and lets the timeline take it.
+fn follow_link(bench: &Bench, h: &mut Harness<'_, State>) {
+    let served = bench.commands.clone().served();
+    bench.run(served.view().show_link(&CallContext::local(), LinkId(1))).expect("shown");
     h.run_steps(REST_STEPS);
 }
 
@@ -82,6 +100,83 @@ fn a_range_shown_again_brings_the_timeline_back_after_the_person_moved_it() {
     assert_ne!(view(&bench).visible.range, asked, "the view tells where the person is");
 
     show(&bench, &mut h, asked);
+    assert!((window(&h).0 - 0.5).abs() < 0.01, "back at the range: {:?}", window(&h));
+}
+
+/// Whether the lane of `track` is whole on screen.
+fn is_on_screen(h: &Harness<'_, State>, track: TrackId) -> bool {
+    let panel = &h.state().panel;
+    let area = panel.lanes_rect().expect("drawn");
+    panel
+        .lane_rect(track)
+        .is_some_and(|lane| area.top() <= lane.top() && lane.bottom() <= area.bottom())
+}
+
+#[test]
+fn a_track_shown_in_the_shared_view_comes_on_screen() {
+    let bench = Bench::new();
+    let mut h = harness_stepped(bench.commands.clone(), TimelinePanel::default(), (LOW, 1.0 / 60.0));
+    settle(&mut h);
+    let run = bench.record(&["plug.current", "plug.port", "console[0].received"]);
+    bench.send(run, 1_000_000_000, |pw0| pw0.plug().measure(Fixed::new(250)));
+    let served = bench.commands.clone().served();
+    bench.run(served.capture().stop(&CallContext::local(), None)).expect("stopped");
+    settle(&mut h);
+    h.run_steps(REST_STEPS);
+
+    let bottom = |track: &TrackId| h.state().panel.lane_rect(*track).map_or(f32::INFINITY, |lane| lane.bottom());
+    let (tracks, _) = bench.tracks(run);
+    let last = tracks.into_iter().max_by(|a, b| bottom(a).total_cmp(&bottom(b))).expect("a lane per stream");
+    assert!(!is_on_screen(&h, last), "it starts below the view");
+
+    let lanes = MaxLen::new(vec![TrackRef { run, track: last }]).expect("one");
+    bench
+        .run(served.view().show(&CallContext::local(), range(0, 2_000_000_000), Some(lanes)))
+        .expect("shown");
+    h.run_steps(REST_STEPS);
+    assert!(
+        is_on_screen(&h, last),
+        "{:?} in {:?}",
+        h.state().panel.lane_rect(last),
+        h.state().panel.lanes_rect()
+    );
+}
+
+/// A chip that scrolled away or whose tile closed draws no pass that could take its mark back.
+#[test]
+fn the_mark_of_a_chip_that_is_gone_goes_with_the_next_frames() {
+    let (bench, mut h, track) = recorded();
+    let first = ItemRef { run: track.run, track: track.track, ordinal: 0 };
+    let target = TargetOwned::Items { first, count: Count::new(1) };
+    link(&bench, target.clone());
+    let commands = &bench.commands;
+    let context = sw_timeline_ui::view_context(&h.ctx, commands.captures().clock().key());
+    sw_timeline_ui::point_at(&h.ctx, commands, (commands.focused(), &target));
+    let lit = context.get().1;
+    assert_eq!(lit.hover.map(|hover| hover.item), Some(first), "lit while the pointer is on the chip");
+    assert!(lit.skim.is_some() && lit.highlight.is_some());
+
+    h.run_steps(4);
+    let dark = context.get().1;
+    assert_eq!((dark.hover, dark.skim, dark.highlight), (None, None, None));
+}
+
+/// The view keeps the range of the link while the timeline follows the live edge, so the second click changed nothing in it.
+#[test]
+fn a_link_followed_again_lets_go_of_the_live_edge() {
+    let (bench, mut h, _) = recorded();
+    let asked = range(400_000_000, 600_000_000);
+    link(&bench, TargetOwned::Range(asked));
+    follow_link(&bench, &mut h);
+    assert!((window(&h).0 - 0.5).abs() < 0.01, "at the range: {:?}", window(&h));
+
+    h.get_by_label(eventfull_timeline::ruler::FOLLOW_LABEL).click();
+    h.run_steps(REST_STEPS);
+    assert!(h.state().panel.follows(), "the click turned follow on");
+    assert_eq!(view(&bench).visible.range, asked, "a timeline that follows tells no place of its own");
+
+    follow_link(&bench, &mut h);
+    assert!(!h.state().panel.follows(), "the link lets go of the live edge");
     assert!((window(&h).0 - 0.5).abs() < 0.01, "back at the range: {:?}", window(&h));
 }
 

@@ -3,8 +3,14 @@
 //! A link lives as long as its session is open: an agent that goes on in a later run makes new ones. Whether its target
 //! is still there is looked up each time it is asked, so an undo brings a link back.
 //!
+//! A chip shows what was found last ([Commands::link_card]), as it is painted each frame.
+//!
 //! A link made in a comparison (PLAT-32) keeps its number there. Its target is looked up in the compared project that
 //! holds it, and shown in the comparison's time.
+
+mod card;
+
+pub use card::LinkCard;
 
 use crate::Commands;
 use crate::calls::{invalid, wrong_state};
@@ -17,6 +23,7 @@ use sw_api_types::{
     EntryRef, ItemRef, LimitError, LookupError, RoleOwned, RunId, SELECTION_MAX, SelectionOwned, SessionId, SessionTime, SourceRefOwned,
     TRACKS_SHOWN_MAX, TargetOwned, TimeRange, TrackRef, WidgetRefOwned, WidgetSourceOwned,
 };
+use sw_capture::eventfull_store::{ItemTimes, RunSnapshot};
 use sw_capture::{Captures, Tick};
 use sw_layouts::{LayoutsError, Source};
 use sw_session::{Mover, Tapes};
@@ -25,7 +32,8 @@ use sw_view_api::{LINK_PREFIX, LINK_TEXT_MAX, LINKS_MAX, LinkId, LinkInfoOwned, 
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
-use ww_si::Nanos;
+use ww_si::units::Item;
+use ww_si::{Count, Nanos};
 
 /// No link has the number.
 pub(crate) const UNKNOWN: ViewError = ViewError::Lookup { lookup: LookupError::UnknownEntry };
@@ -37,25 +45,30 @@ const POINT_SHOWN_MIN: i64 = 1_000_000;
 struct Link {
     name: MaxLen<String, MARKER_NAME_MAX>,
     target: TargetOwned,
+    /// What its chip shows.
+    looked: card::Looked,
 }
 
 /// The links given out, by session: link N is the N-th, at most [LINKS_MAX] each.
 #[derive(Default)]
 pub(crate) struct Links {
     made: HashMap<SessionId, Vec<Link>>,
+    /// How often one was followed to a selection and to a window the view held already, by session.
+    again: HashMap<SessionId, (u64, u64)>,
 }
 
 impl Links {
     /// Forgets the links of `session`, which closed.
     pub(crate) fn forget(&mut self, session: SessionId) {
         self.made.remove(&session);
+        self.again.remove(&session);
     }
 
     /// The number of the link to `target`, made when there is none; `None` past [LINKS_MAX].
     fn number(&mut self, session: SessionId, link: Link) -> Option<LinkId> {
         let links = self.made.entry(session).or_default();
         let at = if let Some((at, known)) = links.iter_mut().enumerate().find(|(_, known)| known.target == link.target) {
-            *known = link;
+            known.name = link.name;
             at
         } else {
             links.push(link);
@@ -111,7 +124,7 @@ pub(crate) fn made(
 ) -> Result<MaxLen<String, LINK_TEXT_MAX>, ViewError> {
     let look = Look::of(process, session).ok_or(ViewError::Lookup { lookup: LookupError::NoSession })?;
     look.find(&target).map_err(|lookup| ViewError::Lookup { lookup })?;
-    let number = locked(&process.links).number(session, Link { name, target });
+    let number = locked(&process.links).number(session, Link { name, target, looked: card::Looked::default() });
     let number = number.ok_or(ViewError::Limit { limit: LimitError::TooMany { max: LINKS_MAX } })?;
     Ok(MaxLen::new(format!("{LINK_PREFIX}{}", number.0)).expect("a prefix and at most ten digits"))
 }
@@ -142,14 +155,33 @@ pub(crate) fn show(process: &Process, cx: &CallContext, by: Mover, link: LinkId)
         return open_device(process, cx, source.role);
     }
     let spot = look.spot(&target).map_err(lookup)?;
-    let moved = session.change_view(|view| {
-        let shown = view.get().visible.clone();
+    let same = session.change_view(|view| -> Result<(bool, bool), ViewError> {
+        let before = view.get().clone();
+        let shown = &before.visible;
         view.select(by, spot.selection())?;
-        view.show(by, around(spot.range, shown.range), with_shown(&spot.tracks, &shown.tracks))
+        view.show(by, around(spot.range, shown.range), with_shown(&spot.tracks, &shown.tracks))?;
+        let now = view.get();
+        Ok((now.selection == before.selection, now.visible.range == shown.range))
     });
-    moved.map_err(CallError::Api)?;
+    asked_again(process, &session, same.map_err(CallError::Api)?);
     session.publish_presence();
     Ok(())
+}
+
+/// Counts what the view of `session` was asked for though it held the `same` selection or window already: the view does
+/// not change, but a timeline that went elsewhere meanwhile, such as one that follows a recording, comes back.
+pub(crate) fn asked_again(process: &Process, session: &Session, same: (bool, bool)) {
+    if same == (false, false) {
+        return;
+    }
+    {
+        let mut links = locked(&process.links);
+        let (selection, window) = links.again.entry(session.id).or_default();
+        *selection += u64::from(same.0);
+        *window += u64::from(same.1);
+    }
+    // after the count: who reads the view on this finds it
+    session.note(ChangeKind::View);
 }
 
 /// Opens the view of the device connected as `role`, or asks the app to bring the open one to the front.
@@ -285,21 +317,27 @@ impl<'a> Look<'a> {
         match target {
             TargetOwned::Time(at) => Ok(Spot::at(TimeRange { start: *at, end: *at })),
             TargetOwned::Range(range) => Ok(Spot::at(*range)),
-            TargetOwned::Track(track) => {
-                self.track(*track)?;
-                let range = self.run(track.run)?;
-                Ok(Spot { tracks: vec![*track], is_whole: true, ..Spot::at(range) })
-            }
-            TargetOwned::Stretch { track, range } => {
-                self.track(*track)?;
-                Ok(Spot { tracks: vec![*track], ..Spot::at(*range) })
-            }
-            TargetOwned::Item(item) => self.items(*item, 1),
-            TargetOwned::Items { first, count } => self.items(*first, u64::from(count.get())),
+            TargetOwned::Track(track) => self.whole(*track),
+            TargetOwned::Stretch { track, range } => self.stretch(*track, *range),
+            TargetOwned::Item(item) => self.items(*item, Count::new(1)),
+            TargetOwned::Items { first, count } => self.items(*first, *count),
             TargetOwned::Entry(entry) => self.entry_spot(*entry),
             TargetOwned::Source(_) => Err(LookupError::UnknownSource),
             TargetOwned::Unknown(_) => Err(LookupError::UnknownItem),
         }
+    }
+
+    /// All of `track`.
+    fn whole(&self, track: TrackRef) -> Result<Spot, LookupError> {
+        self.track(track)?;
+        let range = self.run(track.run)?;
+        Ok(Spot { tracks: vec![track], is_whole: true, ..Spot::at(range) })
+    }
+
+    /// The time `range` of `track`.
+    fn stretch(&self, track: TrackRef, range: TimeRange) -> Result<Spot, LookupError> {
+        self.track(track)?;
+        Ok(Spot { tracks: vec![track], ..Spot::at(range) })
     }
 
     /// Whether a device is or was connected as the role of `source`: one unplugged keeps its role and its view.
@@ -337,9 +375,10 @@ impl<'a> Look<'a> {
     }
 
     /// The `count` items from `first`, from the start of the first to the end of the last.
-    fn items(&self, first: ItemRef, count: u64) -> Result<Spot, LookupError> {
+    fn items(&self, first: ItemRef, count: Count<Item, u32>) -> Result<Spot, LookupError> {
         let track = TrackRef { run: first.run, track: first.track };
         self.track(track)?;
+        let count = u64::from(count.get());
         let last = count
             .checked_sub(1)
             .and_then(|more| first.ordinal.checked_add(more))
@@ -365,13 +404,23 @@ impl<'a> Look<'a> {
         let Some((shift, written)) = own else {
             return self.captures.attached_item(item).ok()?.map(|(start, end)| (start.0, end.0));
         };
-        let store = self.captures.store();
-        let times = if let Some(run) = written {
-            run.tracks.get(&item.track)?.reads(store.cache().clone()).ok()?.times(item.ordinal).ok()??
-        } else {
-            store.read_run(item.run).ok()?.events.event_reads(item.track).ok()?.times(item.ordinal).ok()??
-        };
+        let times = match written {
+            Some(run) => self.written(&run, item),
+            None => self.kept(item),
+        }?;
         Some((times.start.saturating_add(shift), times.end.saturating_add(shift)))
+    }
+
+    /// The times of `item` of `run`, which the session writes.
+    fn written(&self, run: &RunSnapshot, item: ItemRef) -> Option<ItemTimes> {
+        let cache = self.captures.store().cache().clone();
+        run.tracks.get(&item.track)?.reads(cache).ok()?.times(item.ordinal).ok()?
+    }
+
+    /// The times of `item` of a finished run of the project.
+    fn kept(&self, item: ItemRef) -> Option<ItemTimes> {
+        let run = self.captures.store().read_run(item.run).ok()?;
+        run.events.event_reads(item.track).ok()?.times(item.ordinal).ok()?
     }
 
     /// Comment or marker `entry`, as the open project that holds it lists it; `None` for one of a compared project whose
@@ -457,23 +506,23 @@ impl Commands {
     /// The kind of the widget a link to a source opens: the view of a device's whole API.
     pub const DEVICE_VIEW: &str = "device-api";
 
-    /// Where link `link` of `session` leads, for its chip; `None` for a number not given.
+    /// Where link `link` of `session` leads, looked up now, which may read the project's files; `None` for a number not given.
     pub fn link_of(&self, session: SessionId, link: LinkId) -> Option<LinkInfoOwned> {
         linked(&self.process, session, link)
     }
 
-    /// When `target` is in the time of `session` and the lanes it is on, for a link's chip; `None` for one that is gone
-    /// or, as a source, in no time.
+    /// How often the view of `session` was asked for a selection, and for a window, that it held already. Either count
+    /// moves before the change of the view is told.
+    pub fn shown_again(&self, session: SessionId) -> (u64, u64) {
+        locked(&self.process.links).again.get(&session).copied().unwrap_or_default()
+    }
+
+    /// When `target` is in the time of `session` and the lanes it is on, looked up now, which may read the project's
+    /// files; `None` for one that is gone or, as a source, in no time.
     pub fn target_place(&self, session: SessionId, target: &TargetOwned) -> Option<(TimeRange, Vec<String>)> {
         let look = Look::of(&self.process, session)?;
         let spot = look.spot(target).ok()?;
-        let lanes = spot
-            .tracks
-            .iter()
-            .filter_map(|track| look.label(*track))
-            .filter(|label| !label.is_empty())
-            .collect();
-        Some((spot.range, lanes))
+        Some((spot.range, look.labels(&spot)))
     }
 }
 
