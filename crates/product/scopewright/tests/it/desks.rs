@@ -148,7 +148,7 @@ fn two_desks(root: &Path) -> (TestSession, Harness<'static, Settled>, [SessionId
     (session, h, [bench, notes])
 }
 
-/// Asserts what [two_desks] set up: the two shapes differ in tiles, direction and shares.
+/// Asserts what [`two_desks`] set up: the two shapes differ in tiles, direction and shares.
 fn assert_apart(row: &Value, column: &Value) {
     assert_eq!(row["dir"], ROW.0, "{row}");
     assert_eq!(column["dir"], COLUMN.0, "{column}");
@@ -167,7 +167,7 @@ fn a_switch_leaves_each_project_its_own_splits() {
     assert!(!shows_table(&h), "the notes show no tile of the bench");
 
     switched(&mut h, &session, bench, "tables");
-    until(&mut h, "the bench's table", |h| shows_table(h));
+    until(&mut h, "the bench's table", shows_table);
     switched(&mut h, &session, notes, "notes");
     until(&mut h, "no table again", |h| !shows_table(h));
     assert_eq!((shown(&h, bench), shown(&h, notes)), (row, column));
@@ -246,7 +246,7 @@ fn a_project_moves_to_its_own_window_and_back_with_its_splits() {
     let ctx = h.ctx.clone();
     h.state_mut().move_out(&ctx, bench, None);
     until(&mut h, "the bench in its window", |h| h.state().windowed() == [bench]);
-    until(&mut h, "its table there", |h| shows_table(h));
+    until(&mut h, "its table there", shows_table);
     assert!(h.state().shell().owners().eq([notes.to_string()]), "the main window holds nothing of it");
     assert_eq!(shown(&h, notes), column);
 
@@ -306,7 +306,7 @@ fn a_project_saved_by_0_35_opens_with_its_splits() {
     let session = on_files(root.path());
     let mut h = app_on(session.clone());
     let id = opened(&mut h, &session, &file, "project-0.35");
-    until(&mut h, "its table", |h| shows_table(h));
+    until(&mut h, "its table", shows_table);
     let shape = shown(&h, id);
     let types: Vec<&Value> = shape["parts"].as_array().expect("three tiles").iter().map(|part| &part[1]).collect();
     assert_eq!(types, [&json!("TimelinePanel"), &json!("EventTableWidget"), &json!("TimelinePanel")], "{shape}");
@@ -330,7 +330,7 @@ fn a_project_saved_by_0_35_in_its_own_window_opens_in_it_with_the_tiles_of_both(
     let mut h = app_on(session.clone());
     let id = block_on(session.served().session().open(&CallContext::local(), at(&file))).expect("opened");
     until(&mut h, "the project in its window", |h| h.state().windowed() == [id]);
-    until(&mut h, "its table there", |h| shows_table(h));
+    until(&mut h, "its table there", shows_table);
     h.state_mut().move_back(id);
     until(&mut h, "it in the main window", |h| h.state().shell().owner() == id.to_string());
     let shape = shown(&h, id).to_string();

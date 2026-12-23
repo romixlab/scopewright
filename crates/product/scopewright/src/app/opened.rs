@@ -99,7 +99,9 @@ impl App {
             };
             let open = self.main.tabs.session_at(&project);
             self.open_window(ctx, connection, First::Project(project), rect);
-            open.into_iter().for_each(|id| self.desk_out(id));
+            if let Some(id) = open {
+                self.desk_out(id);
+            }
         }
     }
 
