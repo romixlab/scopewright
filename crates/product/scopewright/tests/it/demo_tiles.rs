@@ -2,7 +2,7 @@
 //! are as they were once the demo is over.
 
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable as _;
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use futures_lite::future::block_on;
 use serde_json::Value;
 use sw_api::Scopewright as _;
@@ -114,6 +114,10 @@ fn the_demo_project_has_tiles_of_its_own_and_gives_the_person_s_back() {
         (&"TimelinePanel".into(), &"XyWidget".into()),
         "the timeline and its XY view, none of the person's: {demo}"
     );
+    until(&mut h, "the XY view drawn", |h| h.query_by_label("Phosphor").is_some());
+    let toggled = h.get_by_label("Phosphor").accesskit_node().toggled();
+    assert_eq!(toggled, Some(egui::accesskit::Toggled::True), "it opens with the phosphor on");
+    assert!(h.query_by_label("For ever").is_some(), "and keeps its light");
     until(&mut h, "the timeline's lanes in view", |h| h.query_all_by_label_contains(LANE).next().is_some());
 
     block_on(session.served().session().project().discard_and_close(&CallContext::local())).expect("closed");

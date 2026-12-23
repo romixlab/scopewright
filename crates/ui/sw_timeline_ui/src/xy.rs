@@ -109,15 +109,20 @@ impl From<TrackPair> for PairBound {
     }
 }
 
-/// How the view draws its path, as a layout saves it: lines, unless a person switched the phosphor on.
+/// How a view draws its path, as a layout saves it: lines at first.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
-struct Look {
+pub(crate) struct Look {
     /// Whether the path draws as light on a CRT's phosphor.
     phosphor: bool,
     /// The time in which that light falls to a tenth; none keeps it for ever.
     #[serde(rename = "persistence_ns")]
     persistence: Option<Nanos<u64>>,
+}
+
+impl Look {
+    /// Phosphor whose light never fades: how the demo's XY views open, in the loop and in its project.
+    pub(crate) const FOR_EVER: Self = Self { phosphor: true, persistence: None };
 }
 
 impl From<XyLook> for Look {
@@ -312,8 +317,9 @@ pub struct XyWidget {
     /// Settings: the pair, as the layout saves it; `None` too for one saved in a form no longer read.
     #[serde(deserialize_with = "sw_layouts::readable")]
     bound: Option<PairBound>,
-    /// Settings: how it draws the path, the switch and the persistence on the view.
-    look: Look,
+    /// Settings: how it draws the path, the switch and the persistence on the view; `None` before it first draws, for
+    /// [Look::FOR_EVER] in the demo project and lines in any other.
+    look: Option<Look>,
     /// Transient: the session, taken from the context in [Widget::init].
     #[serde(skip)]
     commands: Option<Commands>,
@@ -540,7 +546,14 @@ impl Widget for XyWidget {
             self.remove_ui(ui);
         }
         if let Some(shown) = &mut self.shown {
-            shown.ui(ui, &mut self.look);
+            let first = || {
+                if self.follow.is_demo(&commands) {
+                    Look::FOR_EVER
+                } else {
+                    Look::default()
+                }
+            };
+            shown.ui(ui, self.look.get_or_insert_with(first));
         }
     }
 

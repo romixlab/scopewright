@@ -97,6 +97,11 @@ impl Follow {
         self.held.as_ref().map_or_else(|| commands.captures(), |held| held.captures.clone())
     }
 
+    /// Whether the project it reads is the demo's (PLAT-60).
+    pub(crate) fn is_demo(&self, commands: &Commands) -> bool {
+        self.held.as_ref().is_some_and(|held| commands.is_demo(held.session))
+    }
+
     /// What the view says in place of its content when it looked and no open project holds its run.
     pub(crate) fn missing(&self) -> Option<&'static str> {
         (self.stores.is_some() && self.held.is_none()).then_some(MISSING)

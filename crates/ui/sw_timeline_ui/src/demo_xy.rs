@@ -4,7 +4,7 @@
 
 use crate::linked;
 use crate::start_page::{locked, loop_over};
-use crate::xy::{PairRead, TITLE, gpu_lanes};
+use crate::xy::{Look, PairRead, TITLE, gpu_lanes};
 use eventfull_gpu::GpuLanes;
 use eventfull_timeline::phosphor::BeamProvider;
 use eventfull_timeline::theme::Theme;
@@ -95,13 +95,9 @@ impl Shown {
     /// The path over the store `captures` of the scene `begun`, on a view context of its own: nothing the person sees
     /// shares it. `lanes` draw its light.
     fn new(captures: &Captures, begun: u64, lanes: Option<GpuLanes>) -> Self {
-        Self {
-            begun,
-            view: XyView::new(&ViewContext::new(captures.clock().key()), captures.clock()),
-            lanes,
-            reading: None,
-            whole: false,
-        }
+        let mut view = XyView::new(&ViewContext::new(captures.clock().key()), captures.clock());
+        view.set_look(Look::FOR_EVER.into());
+        Self { begun, view, lanes, reading: None, whole: false }
     }
 
     /// Reads what the path of `pair` in `captures` grew by since the last frame, until it is whole.

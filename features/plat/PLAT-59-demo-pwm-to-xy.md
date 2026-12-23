@@ -21,3 +21,4 @@ Then the view zooms into 8 carrier periods (`crates/domain/sw_demo/src/pen.rs`, 
 The XY tile is a tile of the window like any other (`DemoXyWidget` in `crates/ui/sw_timeline_ui/src/demo_xy.rs`). The
 window opens it beside the person's tiles as the scene begins and closes it with the scene (`Window::follow_demo`). The
 timeline stays in front. One closed by the person stays closed until the next loop. No saved layout holds it.
+It draws the word as phosphor light that stays (TL-262).

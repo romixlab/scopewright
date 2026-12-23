@@ -93,7 +93,7 @@ fn analyse_xy_with_draws_a_stereo_clips_channels_as_a_circle_and_a_click_moves_t
 }
 
 /// Whether the view's Phosphor switch is on.
-fn phosphor_on(h: &Harness<'_, State>) -> bool {
+pub(crate) fn phosphor_on(h: &Harness<'_, State>) -> bool {
     h.get_by_label("Phosphor").accesskit_node().toggled() == Some(egui::accesskit::Toggled::True)
 }
 

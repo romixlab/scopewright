@@ -29,3 +29,5 @@ The pretend Portwright that comes with it is PLAT-10.
 - Done: the demo has tiles of its own: the timeline in front and its XY view beside it. The person's tiles wait behind
   it and come back when it closes. A start after a quit within the demo goes on with them too (`Desks::show`,
   `Desks::to_resume` in `crates/product/scopewright/src/own_tabs.rs`; test `scopewright/tests/it/demo_tiles.rs`).
+- Done: its XY view opens with the phosphor on, its light kept for ever; other projects' open as lines (`XyWidget::look` in
+  `crates/ui/sw_timeline_ui/src/xy.rs`; test `scopewright/tests/it/demo_tiles.rs`).
