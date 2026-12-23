@@ -23,6 +23,8 @@ const OFFERS: (f64, f64) = (0.1, 3.0);
 const STEPS_PER_AMPERE: f64 = 20.0;
 /// Where the guard cuts VBUS, as a share of the offer. The firmware's own, which it does not report.
 const GUARD: f64 = 1.25;
+/// What the guard's value is called.
+const GUARD_NAME: &str = "guard cuts at";
 /// How long the standard lets a device take for its answer.
 const STANDARD_ANSWER: Millis<u32> = Millis::new(30);
 /// Offers nearer to each other than this, in amperes and in seconds, are the same.
@@ -110,7 +112,7 @@ pub(super) fn amps(value: Option<f64>) -> Number {
 pub(super) fn section(ui: &mut Ui, device: &DevicePanel<Pd>, offer: &Offer) -> Option<Result<Offer, NotSendable>> {
     Section::new(sign::POWER, "Offer").fact(fact(device.model().state.as_ref())).show(ui, |ui| {
         let current = current(ui, device, offer);
-        numbers(ui, device);
+        numbers(ui, device, offer);
         let answer = answer(ui, device, offer);
         // a click that changes nothing must not start the source over
         current.or(answer).filter(|wanted| !wanted.as_ref().is_ok_and(|wanted| wanted.is_same_as(offer)))
@@ -155,12 +157,13 @@ fn current(ui: &mut Ui, device: &DevicePanel<Pd>, offer: &Offer) -> Option<Resul
 }
 
 /// What the device took, draws and could use, and where the guard cuts.
-fn numbers(ui: &mut Ui, device: &DevicePanel<Pd>) {
+fn numbers(ui: &mut Ui, device: &DevicePanel<Pd>, offer: &Offer) {
     let pd = device.model();
     let contract = pd.contract();
     let taken = contract.map(|contract| contract.operating_current);
     let could_use = contract.map(|contract| contract.max_current);
-    let guard = pd.source.as_ref().and_then(Offer::of).map(|offer| offer.current.to_f64() * GUARD);
+    let guard = pd.source.as_ref().map(|_| offer.current.to_f64() * GUARD);
+    let is_guarding = pd.source.as_ref().and_then(Offer::of).is_some();
     let drawn = Number::of(pd.drawn().map(|drawn| drawn.to_f64()), &AmpereUnit::EXPR, Prefix::Unit, 3);
     let more = match device.state() {
         State::Ready if could_use > taken => State::warning("more", "It took less than it could use."),
@@ -170,12 +173,15 @@ fn numbers(ui: &mut Ui, device: &DevicePanel<Pd>) {
         ("taken", "The current of the contract.", amps(taken.map(|taken| taken.to_f64())), device.state()),
         ("drawn now", "Measured in the dongle.", drawn, device.state()),
         ("could use", "What the device said in its request.", amps(could_use.map(|most| most.to_f64())), more),
-        ("guard cuts at", "Above the offer plus 25 % the guard cuts VBUS.", amps(guard), device.state()),
+        (GUARD_NAME, "Above the offer plus 25 % the guard cuts VBUS.", amps(guard), device.state()),
     ];
     ui.columns(values.len(), |columns| {
         for (ui, (name, about, number, state)) in columns.iter_mut().zip(values) {
             ui.weak(name);
-            ui.add(Value::new(name, about, number).digits_width(DIGITS).state(state));
+            let value = Value::new(name, about, number).digits_width(DIGITS).state(state);
+            // while the source is off, the guard's value is only what it will be
+            let is_faint = name == GUARD_NAME && !is_guarding;
+            ui.add(if is_faint { value.quiet() } else { value });
         }
     });
 }

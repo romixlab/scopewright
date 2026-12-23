@@ -5,10 +5,12 @@ use eventfull_audio_in::{
     SourceOwned, TakeOwned, UMC202HD_ID,
 };
 use eventfull_audio_record::{RecorderOptions, Recording};
+use eventfull_core::RunId;
 use eventfull_store::{MemoryBound, RunOptions, Store, StoreOptions};
+use eventfull_time::ClockKey;
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
-use sw_capture::{ClockKey, RunId, SoundTake, SoundTakeError, TakeCalls, Taken};
+use sw_sound_take::{SoundTake, SoundTakeError, TakeCalls, Taken};
 use ww_si::Nanos;
 
 /// What the UMC202HD delivers at 192 kHz.

@@ -3,9 +3,12 @@
 mod describe;
 mod log;
 
+pub use describe::kind_of;
 pub use log::{Entry, Message, PdLog};
+pub use sw_items::pd::PdKind;
 
-use portwright_api::{CcPolarity, MeterReading, PdContract, PdSource, PdState};
+use crate::power::{read_into, trip_reason, trip_word};
+use portwright_api::{CcPolarity, MeterReading, PdContract, PdSource, PdState, VbusState};
 use sw_tree::live::{Model, Plan};
 use sw_tree::typed::{Device, Value};
 use wire_weaver::call::Error;
@@ -24,6 +27,8 @@ pub struct Pd {
     pub source: Option<PdSource>,
     /// Where the negotiation stands.
     pub state: Option<PdState>,
+    /// Whether the plug has VBUS, and what cut it.
+    pub vbus: Option<VbusState>,
     /// Voltage and current now.
     pub reading: Option<MeterReading>,
     /// The messages since the device came.
@@ -34,19 +39,20 @@ impl Model for Pd {
     async fn plan(_device: &Device) -> Result<Plan, Error> {
         Ok(Plan::new()
             .follow("plug.pd", &["source", "state"], CHANGES_MIN)
+            .follow("plug", &["vbus"], CHANGES_MIN)
             .follow_beating("meter", &["reading"], READING_TIMES)
             .open("pd_log"))
     }
 
     fn take(&mut self, value: &Value) -> Result<(), Error> {
         match value.name.as_str() {
-            "plug.pd.source" => self.source = Some(value.read()?),
-            "plug.pd.state" => self.state = Some(value.read()?),
-            "meter.reading" => self.reading = Some(value.read()?),
-            "pd_log" => self.log.push(value.read()?),
-            _ => {}
+            "plug.pd.source" => read_into(&mut self.source, value),
+            "plug.pd.state" => read_into(&mut self.state, value),
+            "plug.vbus" => read_into(&mut self.vbus, value),
+            "meter.reading" => read_into(&mut self.reading, value),
+            "pd_log" => value.read().map(|record| self.log.push(record)),
+            _ => Ok(()),
         }
-        Ok(())
     }
 
     fn missed(&mut self, name: &str, items: Count<Item, u64>) {
@@ -56,7 +62,34 @@ impl Model for Pd {
     }
 }
 
+/// Why the plug got no VBUS.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Refusal {
+    /// In two or three words: "over-voltage".
+    pub word: &'static str,
+    /// In a sentence.
+    pub reason: &'static str,
+}
+
 impl Pd {
+    /// Why VBUS was refused; `None` while it was not, and when the source gave up for another reason.
+    pub fn refusal(&self) -> Option<Refusal> {
+        match (self.state.as_ref()?, self.vbus?) {
+            (PdState::Failed { .. }, VbusState::Tripped(trip)) => Some(Refusal { word: trip_word(trip), reason: trip_reason(trip) }),
+            (PdState::Failed { .. }, VbusState::Fault) => Some(Refusal {
+                word: "the switch cut out",
+                reason: "The dongle's power switch went off on its own.",
+            }),
+            _ => None,
+        }
+    }
+
+    /// Whether the source gave the device VBUS. The log tells it first; without the device's arrival in the log, the
+    /// switch does.
+    pub fn has_vbus(&self) -> bool {
+        self.log.has_vbus() || (!self.log.has_arrival() && self.vbus == Some(VbusState::On))
+    }
+
     /// The CC line the device is on, while there is one.
     pub fn cc(&self) -> Option<CcPolarity> {
         match self.state.as_ref()? {
@@ -85,7 +118,7 @@ impl Pd {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use portwright_api::Volt;
+    use portwright_api::{GuardTrip, Volt};
 
     fn told(state: &PdState) -> Pd {
         let mut pd = Pd::default();
@@ -117,6 +150,29 @@ mod tests {
         let found = told(&PdState::Attached { cc: CcPolarity::Cc1 });
         assert_eq!(found.cc(), Some(CcPolarity::Cc1));
         assert_eq!(found.drawn(), None);
+    }
+
+    #[test]
+    fn only_a_cut_switch_is_a_refusal() {
+        let mut pd = told(&PdState::Failed { cc: CcPolarity::Cc1 });
+        assert_eq!(pd.refusal(), None, "the switch is not read yet");
+        let mut refused_by = |vbus: VbusState| {
+            pd.take(&Value::of("plug.vbus", None, &vbus).expect("a state")).expect("a state");
+            pd.refusal().map(|refusal| refusal.word)
+        };
+        assert_eq!(refused_by(VbusState::Off), None, "the source gave up");
+        assert_eq!(refused_by(VbusState::Tripped(GuardTrip::OverVoltage)), Some("over-voltage"));
+        assert_eq!(refused_by(VbusState::Fault), Some("the switch cut out"));
+        pd.state = Some(PdState::Unattached);
+        assert_eq!(pd.refusal(), None, "an old cut is not this device's");
+    }
+
+    #[test]
+    fn a_log_opened_late_takes_vbus_from_the_switch() {
+        let mut pd = told(&PdState::Attached { cc: CcPolarity::Cc1 });
+        assert!(!pd.has_vbus());
+        pd.vbus = Some(VbusState::On);
+        assert!(pd.has_vbus());
     }
 
     #[test]

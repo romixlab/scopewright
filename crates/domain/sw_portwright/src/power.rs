@@ -4,10 +4,11 @@ mod describe;
 mod limits;
 
 use crate::meter::Meter;
-use portwright_api::{GuardTrip, PdSource, VbusMode, VbusState};
+use portwright_api::{DataPath, GuardTrip, PdSource, VbusMode, VbusState};
 use sw_tree::live::{Model, Plan};
 use sw_tree::typed::{Device, Value};
 use wire_weaver::call::Error;
+use wire_weaver::prelude::DeserializeShrinkWrapOwned;
 use ww_si::Millis;
 
 pub use describe::{MODE_LIMITED, MODE_OFF, MODE_ON, ModeDescriber, SWITCH_CUT, SWITCH_OFF, SWITCH_ON, StateDescriber};
@@ -27,8 +28,12 @@ pub struct Power {
     pub mode: Option<VbusMode>,
     /// The last limits of the plug's switch: a switch that is forced off no longer says them.
     pub limits: Limits,
+    /// Whether the plug has the USB data lines.
+    pub data: Option<DataPath>,
     /// Whether the header has VBUS.
     pub header_vbus: Option<VbusState>,
+    /// How the header's switch is driven.
+    pub header_mode: Option<VbusMode>,
     /// The last limits of the header's switch.
     pub header_limits: Limits,
     /// Whether the relay's contact is closed.
@@ -42,7 +47,7 @@ pub struct Power {
 impl Model for Power {
     async fn plan(_device: &Device) -> Result<Plan, Error> {
         Ok(Plan::new()
-            .follow("plug", &["vbus", "vbus_mode"], CHANGES_MIN)
+            .follow("plug", &["vbus", "vbus_mode", "data"], CHANGES_MIN)
             .follow("plug.pd", &["source"], CHANGES_MIN)
             .follow("header", &["vbus_sw", "vbus_sw_mode", "relay"], CHANGES_MIN)
             .follow_beating("meter", &["reading", "totals"], READING_TIMES))
@@ -50,23 +55,30 @@ impl Model for Power {
 
     fn take(&mut self, value: &Value) -> Result<(), Error> {
         match value.name.as_str() {
-            "plug.vbus" => self.vbus = Some(value.read()?),
-            "plug.vbus_mode" => {
-                let mode: VbusMode = value.read()?;
-                self.limits = Limits::of(&mode).unwrap_or(self.limits);
-                self.mode = Some(mode);
-            }
-            "plug.pd.source" => self.pd_source = Some(value.read()?),
-            "header.vbus_sw" => self.header_vbus = Some(value.read()?),
-            "header.vbus_sw_mode" => {
-                let mode: VbusMode = value.read()?;
-                self.header_limits = Limits::of(&mode).unwrap_or(self.header_limits);
-            }
-            "header.relay" => self.relay = Some(value.read()?),
-            _ => self.meter.take(value)?,
+            "plug.vbus" => read_into(&mut self.vbus, value),
+            "plug.vbus_mode" => read_mode(&mut self.mode, &mut self.limits, value),
+            "plug.data" => read_into(&mut self.data, value),
+            "plug.pd.source" => read_into(&mut self.pd_source, value),
+            "header.vbus_sw" => read_into(&mut self.header_vbus, value),
+            "header.vbus_sw_mode" => read_mode(&mut self.header_mode, &mut self.header_limits, value),
+            "header.relay" => read_into(&mut self.relay, value),
+            _ => self.meter.take(value),
         }
-        Ok(())
     }
+}
+
+/// Keeps `value` in `kept`.
+pub(crate) fn read_into<T: DeserializeShrinkWrapOwned>(kept: &mut Option<T>, value: &Value) -> Result<(), Error> {
+    *kept = Some(value.read()?);
+    Ok(())
+}
+
+/// Keeps the mode in `value`, and its limits when it says some.
+fn read_mode(kept: &mut Option<VbusMode>, limits: &mut Limits, value: &Value) -> Result<(), Error> {
+    let mode: VbusMode = value.read()?;
+    *limits = Limits::of(&mode).unwrap_or(*limits);
+    *kept = Some(mode);
+    Ok(())
 }
 
 impl Power {
@@ -91,29 +103,28 @@ impl Power {
 
 /// What the guard cut a switch for, in two or three words: "over-current".
 pub fn trip_word(trip: GuardTrip) -> &'static str {
-    match trip {
-        GuardTrip::OverVoltage => "over-voltage",
-        GuardTrip::OverCurrent => "over-current",
-        GuardTrip::OverPower => "over-power",
-        GuardTrip::VbusAboveRating => "VBUS above 22 V",
-        GuardTrip::HardwareOverCurrent => "over the cut current",
-        GuardTrip::VbusChanged => "VBUS changed",
-        GuardTrip::ReversePower => "reverse power",
-        GuardTrip::Unknown(_) => "a reason this app does not know",
-    }
+    trip_texts(trip).0
 }
 
 /// What the guard cut a switch for, in a sentence.
 pub fn trip_reason(trip: GuardTrip) -> &'static str {
+    trip_texts(trip).1
+}
+
+/// `trip` in a few words, and in a sentence.
+fn trip_texts(trip: GuardTrip) -> (&'static str, &'static str) {
     match trip {
-        GuardTrip::OverVoltage => "VBUS went above the voltage limit.",
-        GuardTrip::OverCurrent => "The current went above its limit.",
-        GuardTrip::OverPower => "The power went above its limit.",
-        GuardTrip::VbusAboveRating => "VBUS stayed above 22 V, more than the dongle is made for.",
-        GuardTrip::HardwareOverCurrent => "The current went above the cut current of the dongle's settings.",
-        GuardTrip::VbusChanged => "The computer's VBUS moved by more than 2 V since the switch went on.",
-        GuardTrip::ReversePower => "The device's VBUS was above the computer's and would feed it.",
-        GuardTrip::Unknown(_) => "The dongle's firmware is newer than this app and gives a reason it does not know.",
+        GuardTrip::OverVoltage => ("over-voltage", "VBUS went above the voltage limit."),
+        GuardTrip::OverCurrent => ("over-current", "The current went above its limit."),
+        GuardTrip::OverPower => ("over-power", "The power went above its limit."),
+        GuardTrip::VbusAboveRating => ("VBUS above 22 V", "VBUS stayed above 22 V, more than the dongle is made for."),
+        GuardTrip::HardwareOverCurrent => ("over the cut current", "The current went above the cut current of the dongle's settings."),
+        GuardTrip::VbusChanged => ("VBUS changed", "The computer's VBUS moved by more than 2 V since the switch went on."),
+        GuardTrip::ReversePower => ("reverse power", "The device's VBUS was above the computer's and would feed it."),
+        GuardTrip::Unknown(_) => (
+            "a reason this app does not know",
+            "The dongle's firmware is newer than this app and gives a reason it does not know.",
+        ),
     }
 }
 
@@ -178,5 +189,8 @@ mod tests {
         assert!(power.is_on());
         assert_eq!(power.header_vbus.map(state_text).as_deref(), Some("cut: VBUS changed"));
         assert_eq!(power.relay, Some(true));
+        assert_eq!(power.header_mode, None);
+        told(&mut power, "header.vbus_sw_mode", &VbusMode::ForceOff);
+        assert_eq!(power.header_mode, Some(VbusMode::ForceOff));
     }
 }

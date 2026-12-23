@@ -1,7 +1,7 @@
 //! The Power panel on the mock dongle: it shows what the switches say and asks for what the person clicks.
 
 use egui::accesskit::Role;
-use egui::{Key, vec2};
+use egui::{Key, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use portwright_api::{Ampere, GuardTrip, MeterReading, PdSource, VbusMode, VbusState, Volt};
@@ -43,6 +43,104 @@ fn raise(h: &mut Harness<'_, Opened>, name: &str) {
     h.step();
     h.key_press(Key::ArrowRight);
     h.step();
+}
+
+/// A click on the slider `name` at `share` of its width.
+fn click_at(h: &mut Harness<'_, Opened>, name: &str, share: f32) {
+    let rect = h.get_by_role_and_label(Role::Slider, name).rect();
+    let at = pos2(rect.left() + share * rect.width(), rect.center().y);
+    h.hover_at(at);
+    h.step();
+    h.drag_at(at);
+    h.step();
+    h.drop_at(at);
+    h.step();
+}
+
+/// Whether the control `name`, with the value beside it, takes no click.
+fn is_off(h: &Harness<'_, Opened>, name: &str) -> bool {
+    h.get_all_by_label(name).all(|node| node.accesskit_node().is_disabled())
+}
+
+#[test]
+fn nothing_is_switched_before_the_dongle_was_read() {
+    let bench = Bench::start();
+    bench.mock.stuck(true);
+    let mut h = bench.open("portwright-power", "plug", vec2(420.0, 640.0));
+    until(&mut h, "the panel", |h| shows(h, "VBUS out"));
+    for name in ["Plug VBUS", "VBUS out", "Relay", "Voltage limit"] {
+        assert!(is_off(&h, name), "{name} has nothing to say yet");
+    }
+    assert!(!shows(&h, "5.5 V"), "a limit is said before the dongle said it");
+}
+
+#[test]
+fn a_click_on_a_mark_leaves_the_limit() {
+    let bench = Bench::start();
+    let mut h = open(&bench);
+    // 5.5 V on a bar up to 6.5 V, a point beside the mark
+    click_at(&mut h, "Voltage limit", 5.5 / 6.5 - 0.007);
+    h.run_steps(3);
+    assert!(shows(&h, "Voltage limit: 5.5 V"));
+    click_at(&mut h, "Voltage limit", 0.8);
+    until(&mut h, "the limit to follow a click beside the mark", |h| shows(h, "Voltage limit: 5.2 V"));
+}
+
+#[test]
+fn the_switch_and_its_limits_wait_for_each_other() {
+    let bench = Bench::start();
+    switch_on(&bench);
+    let mut h = open(&bench);
+    until(&mut h, "the plug to be on", |h| shows(h, "Plug VBUS: on"));
+    bench.mock.stuck(true);
+    h.get_by_label("Plug VBUS").click();
+    until(&mut h, "the limits to wait", |h| is_off(h, "Voltage limit"));
+
+    let bench = Bench::start();
+    switch_on(&bench);
+    let mut h = open(&bench);
+    until(&mut h, "the plug to be on", |h| shows(h, "Plug VBUS: on"));
+    bench.mock.stuck(true);
+    raise(&mut h, "Voltage limit");
+    until(&mut h, "the switch to wait", |h| is_off(h, "Plug VBUS"));
+}
+
+#[test]
+fn a_cut_shows_over_an_older_refusal() {
+    let bench = Bench::start();
+    supply(&bench, Volt::milli(9_100), Ampere::milli(0));
+    let mut h = open(&bench);
+    until(&mut h, "the reading", |h| shows(h, "voltage: 9.10 V"));
+    h.get_by_label("VBUS out").click();
+    until(&mut h, "the refusal", |h| shows(h, "VBUS is 9.10 V, over the allowed voltage"));
+    bench.mock.with(|state| state.header_vbus = VbusState::Tripped(GuardTrip::OverVoltage));
+    bench.mock.advance(Millis::new(100));
+    until(&mut h, "the cut", |h| shows(h, "VBUS out: tripped"));
+}
+
+#[test]
+fn the_data_lines_are_cut_without_vbus() {
+    let bench = Bench::start();
+    let mut h = open(&bench);
+    h.get_by_label("D+ D−").click();
+    h.step();
+    h.get_by_role_and_label(Role::CheckBox, "VBUS").click();
+    h.step();
+    h.get_by_label("Cut 500 ms").click();
+    until(&mut h, "the answer", |h| shows(h, "The device was off USB for 500 ms."));
+    assert_eq!(bench.mock.with(|state| (state.vbus_cycles, state.usb_cycles)), (0, 1));
+}
+
+#[test]
+fn the_shortest_cycle_says_its_real_time() {
+    let bench = Bench::start();
+    switch_on(&bench);
+    let mut h = open(&bench);
+    until(&mut h, "the plug to be on", |h| shows(h, "Plug VBUS: on"));
+    click_at(&mut h, "Off time", 0.0);
+    until(&mut h, "the shortest time", |h| shows(h, "Cut 10.0 ms"));
+    h.get_by_label("Cut 10.0 ms").click();
+    until(&mut h, "the answer", |h| shows(h, "The device was off for about 28 ms"));
 }
 
 #[test]
@@ -175,6 +273,11 @@ fn a_running_cycle_shows_until_the_dongle_answers() {
     until(&mut h, "the plug to be on", |h| shows(h, "Plug VBUS: on"));
     bench.mock.stuck(true);
     h.get_by_label("Cut 500 ms").click();
+    until(&mut h, "the cycle to be asked", |h| is_off(h, "Plug VBUS"));
+    h.run_steps(5);
+    assert!(!shows(&h, "Plug VBUS: off"), "the dongle has not said yet that VBUS is off");
+    bench.mock.with(|state| state.plug_vbus = VbusState::Off);
+    bench.mock.advance(Millis::new(100));
     // the word of a running cycle goes on with its time, that of a switch at rest ends here
     until(&mut h, "the cycle to run", |h| shows(h, "Plug VBUS: off "));
     assert!(!shows(&h, "The device was off"));

@@ -7,8 +7,8 @@
 //! [Capture] is one run being written, to which a track is added at any time: one of the session's own items
 //! ([Capture::add_events]), a device stream's ([Capture::add_device]), or samples on a fixed grid, such as a sound
 //! file's ([Capture::add_series]).
-//! [Recorder] writes the items of the streams of a recording on their tracks; [SoundTake] records a sound card's
-//! stream onto a run of its own through `eventfull_audio_record`.
+//! [Recorder] writes the items of the streams of a recording on their tracks; the crate `sw_sound_take` records a
+//! sound card's.
 
 mod batched;
 mod clocks;
@@ -22,7 +22,6 @@ pub mod project_file;
 mod record;
 mod series;
 mod shown;
-mod sound;
 mod stamp;
 
 use eventfull_core::{ProducerOwned, RunRecordOwned, TypedItemOwned};
@@ -52,7 +51,6 @@ pub use events::EventsTrack;
 pub use origin::DeviceOrigin;
 pub use record::{Input, Items, Now, OpenStream, Recorder, RecorderTask};
 pub use series::SeriesTrack;
-pub use sound::{SOUND_NOTICES_MAX, SoundTake, SoundTakeError, TakeCalls, TakeDone, Taken};
 pub use stamp::is_timed;
 pub use sw_clock::{ClockFollower, DeviceClock};
 
@@ -70,7 +68,7 @@ const PRODUCER: &str = "scopewright";
 
 /// `mutex` locked: the crate's one way to take a lock.
 pub(crate) fn locked<T>(mutex: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    mutex.lock().expect("a panic while a writer or a take's notices were held poisoned them")
+    mutex.lock().expect("a panic while a writer was held poisoned it")
 }
 
 /// A capture could not be made or written.

@@ -75,6 +75,8 @@ ww_uart = { workspace = true, features = ["std"] }
 eventfull_audio_record = { workspace = true }
 # sound files opened as tapes (FILE-2); the browser opens no files by path
 sw_sound = { workspace = true }
+# a sound card's stream recorded onto a run of its own (DEV-19)
+sw_sound_take = { workspace = true }
 # a project's folder of pieces goes to the system's trash once joined into one file (PLAT-54)
 trash = { workspace = true }
 

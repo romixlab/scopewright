@@ -22,7 +22,11 @@ guard, the power cycle and the short pulse are drawn as what they do. The header
 
 - A limit set while the switch is off goes out with the next switching on. A write of the mode would switch on.
 - The switch, the limits and the cycles are off while the PD source drives plug VBUS.
-- A power cycle cuts VBUS, the data lines or both, and lets SBU go. The dongle times it.
+- The switch and its limits wait for each other: both write the mode, and a late limit would switch on again.
+- A control takes no click before the dongle has said its state and its mode.
+- A power cycle cuts VBUS, the data lines or both, and lets SBU go. The dongle times it. The data lines alone can be cut
+  while VBUS is off.
+- A cycle shows its time from the moment the dongle says that the lines are cut.
 - The states and the modes of a VBUS switch read as words on a track, with the reason of a cut.
 
 Left: the measured value and the time of a cut, and how long the switch has been on: the dongle does not say them.

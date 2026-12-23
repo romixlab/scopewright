@@ -5853,12 +5853,9 @@ dependencies = [
 name = "sw_capture"
 version = "0.34.0"
 dependencies = [
- "eventfull_audio_in",
- "eventfull_audio_record",
  "eventfull_core",
  "eventfull_store",
  "eventfull_time",
- "exact_units",
  "futures-channel",
  "futures-lite",
  "logweaver_marks",
@@ -5937,6 +5934,7 @@ dependencies = [
  "sw_session_host",
  "sw_settings",
  "sw_sound",
+ "sw_sound_take",
  "sw_sound_testkit",
  "sw_tree",
  "sw_uart",
@@ -6756,6 +6754,21 @@ dependencies = [
  "ww_api",
  "ww_si",
  "ww_tape",
+]
+
+[[package]]
+name = "sw_sound_take"
+version = "0.34.0"
+dependencies = [
+ "eventfull_audio_in",
+ "eventfull_audio_record",
+ "eventfull_core",
+ "eventfull_store",
+ "eventfull_time",
+ "exact_units",
+ "logweaver_marks",
+ "sw_devices",
+ "ww_si",
 ]
 
 [[package]]

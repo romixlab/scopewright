@@ -78,11 +78,7 @@ pub(crate) async fn record(process: &Arc<Process>, cx: &CallContext, spec: Recor
     let session = process.session(cx);
     let joins = joins(spec.onto)?;
     let devices = streaming(process, cx).await;
-    let mut picked = match &spec.sources {
-        Some(sources) => named(&devices, sources),
-        None => every(&devices),
-    }
-    .map_err(CallError::Api)?;
+    let mut picked = asked_for(&devices, spec.sources.as_ref().map(|sources| sources.as_slice())).map_err(CallError::Api)?;
     if let Some(at) = left_to_record(&session, &joins, &mut picked).map_err(CallError::Api)? {
         return Ok(at);
     }
@@ -90,18 +86,19 @@ pub(crate) async fn record(process: &Arc<Process>, cx: &CallContext, spec: Recor
     let (sounds, picked): (Vec<_>, Vec<_>) = picked.into_iter().partition(|picked| picked.device.sound.is_some());
     let sounds = open_sounds(process, sounds, spec.sources.is_some())?;
     let clocks = clocks(&session, cx, &picked).await;
-    let streams = open_all(process, cx, picked, &clocks, spec.sources.is_some()).await?;
+    let streams = open_all((process, &session), cx, picked, &clocks, spec.sources.is_some()).await?;
     let tape = start_with_takes(&session, joins, streams, sounds)?;
     claimed.started = true;
-    for clock in clocks.values() {
-        followed::follow(clock, *cx, &*session.tasks);
-    }
-    follow(process, cx, &session);
+    follow(process, cx, &session, &clocks);
     Ok(tape)
 }
 
-/// Begins the parts of the lanes that follow a recording over the run `session` now records (TL-283), as the caller.
-fn follow(process: &Process, cx: &CallContext, session: &Arc<Session>) {
+/// Begins what goes on beside the recording of `session`: `clocks` are read again and again (DEV-6), and the lanes that
+/// follow a recording get their parts over its run (TL-283), as the caller.
+fn follow(process: &Process, cx: &CallContext, session: &Arc<Session>, clocks: &BTreeMap<String, Arc<FollowedClock>>) {
+    for clock in clocks.values() {
+        followed::follow(clock, *cx, &*session.tasks);
+    }
     if let Ok(me) = process.actors.me(connection(cx)) {
         sw_jobs::fill(session, me.id);
     }
@@ -206,7 +203,7 @@ fn joins(onto: RecordOntoOwned) -> Result<Joins, CallError<CaptureError>> {
 /// Opens the streams of `picked`. One that does not open ends the call when the sources were `named`; else it is
 /// logged and left out.
 async fn open_all(
-    process: &Arc<Process>,
+    (process, session): (&Arc<Process>, &Arc<Session>),
     cx: &CallContext,
     picked: Vec<Picked<'_>>,
     clocks: &BTreeMap<String, Arc<FollowedClock>>,
@@ -215,7 +212,7 @@ async fn open_all(
     let mut streams = Vec::with_capacity(picked.len());
     for picked in picked {
         let clock = clocks.get(&picked.device.role);
-        let opener = Opener::new(process, cx, picked.device, picked.stream, clock.cloned());
+        let opener = Opener::new((process, session), cx, picked.device, picked.stream, clock.cloned());
         match opener.items().await {
             Ok(items) => streams.push(OpenStream {
                 source: picked.source(process),
@@ -389,6 +386,11 @@ impl Picked<'_> {
             origin: crate::hub::origin(process, &self.device.role),
         }
     }
+}
+
+/// The sources a recording asks for: those named, or every one with `None`.
+fn asked_for<'a>(devices: &'a [Streaming], sources: Option<&[SourceRefOwned]>) -> Result<Vec<Picked<'a>>, CaptureError> {
+    sources.map_or_else(|| every(devices), |sources| named(devices, sources))
 }
 
 /// The sources named, each once.

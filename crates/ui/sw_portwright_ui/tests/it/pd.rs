@@ -52,6 +52,14 @@ fn nudge(h: &mut Harness<'static, Opened>, name: &str) {
     h.key_press(Key::ArrowRight);
 }
 
+#[test]
+fn it_keeps_the_margin_of_the_other_panels() {
+    let bench = phone();
+    let pd = open(&bench);
+    let power = bench.open("portwright-power", "plug", vec2(WIDTH, 640.0));
+    assert_eq!(pd.get_by_label("Offer").rect().left(), power.get_by_label("Guard").rect().left());
+}
+
 /// What the dongle's source is set to.
 fn source(bench: &Bench) -> PdSource {
     bench.mock.with(|state| state.pd_source.clone())
@@ -64,6 +72,7 @@ fn it_opens_on_a_source_that_is_off() {
     assert!(shows(&h, "Negotiation: source, 0 of 4 done"));
     assert!(shows(&h, "The source is off."));
     assert!(shows(&h, "taken: \u{2013} A"));
+    assert!(shows(&h, "guard cuts at: 0.62 A"), "the guard of the offer shows before it runs");
 }
 
 #[test]
@@ -72,6 +81,9 @@ fn start_offers_and_the_phone_takes_it() {
     let mut h = open(&bench);
     agree(&bench, &mut h);
     until(&mut h, "all steps", |h| shows(h, "Negotiation: done"));
+    for word in ["on CC1", "0.50 A"] {
+        assert!(h.query_by_label(word).is_some(), "{word}");
+    }
     until(&mut h, "what it could use", |h| shows(h, "could use: 3.00 A"));
     assert!(shows(&h, "Takes less than it could use: 0.50 of 3.00 A."));
     h.snapshot_options("pd", &snapshot_options());
@@ -82,10 +94,10 @@ fn it_lists_the_messages_as_they_were_on_the_wire() {
     let bench = phone();
     let mut h = open(&bench);
     agree(&bench, &mut h);
-    until(&mut h, "the phone's request", |h| shows(h, "from the device  82 10"));
+    until(&mut h, "the phone's request", |h| shows(h, "from the device  Request  82 10"));
     assert!(shows(&h, "device found on CC1"));
     assert!(shows(&h, "VBUS on"));
-    assert!(shows(&h, "to the device  A1 11"));
+    assert!(shows(&h, "to the device  Source Capabilities  A1 11"));
 }
 
 #[test]
@@ -184,14 +196,16 @@ fn everything_lies_inside_the_panel() {
 }
 
 #[test]
-fn a_cut_of_vbus_is_trouble() {
+fn a_refused_vbus_says_why() {
     let bench = phone();
     let mut h = open(&bench);
     agree(&bench, &mut h);
     bench.mock.with(|state| state.set_plug_supply(9_000));
     bench.mock.advance(AGREED);
-    until(&mut h, "the trouble", |h| shows(h, "Failed: VBUS is off."));
+    until(&mut h, "the refusal", |h| shows(h, "Failed: VBUS refused, the switch cut out."));
     assert!(shows(&h, "Negotiation: VBUS, 2 of 4 done"));
+    assert!(h.query_by_label("refused").is_some());
+    h.snapshot_options("pd_cut", &snapshot_options());
 }
 
 #[test]

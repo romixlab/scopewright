@@ -3,7 +3,7 @@
 use std::sync::Arc;
 use sw_describe::{Describe, Description, Holds, ItemKind, Linked};
 use sw_items::ITEMS_CRATE;
-use sw_items::pd::{PD_MESSAGE_PATH, PdBodyOwned, PdKind, PdMessageOwned, PdReceipt};
+use sw_items::pd::{PD_MESSAGE_PATH, PdBodyOwned, PdClass, PdKind, PdMessageOwned, PdReceipt};
 use ww_api::shrink_wrap::DeserializeShrinkWrapOwned as _;
 
 /// Class of a message that was read and did what it should.
@@ -18,6 +18,20 @@ inventory::submit!(Linked { make: || Arc::new(MessageDescriber) });
 /// Tells a [PdMessageOwned] in shrink_wrap bytes, as a port's PD track stores it.
 #[derive(Clone, Copy, Debug, Default)]
 struct MessageDescriber;
+
+/// What the message of `bytes` is, by the header it starts with; its name is [PdKind::name].
+pub fn kind_of(bytes: &[u8]) -> PdKind {
+    let Some((head, _)) = bytes.split_first_chunk() else {
+        return PdKind::Unread;
+    };
+    let head = u16::from_le_bytes(*head);
+    let class = match (head >> 15, head >> 12 & 0b111) {
+        (1, _) => PdClass::Extended,
+        (_, 0) => PdClass::Control,
+        _ => PdClass::Data,
+    };
+    PdKind::of(class, (head & 0b1_1111) as u8)
+}
 
 /// The class of `message`, and the fact that tells why.
 fn class_of(message: &PdMessageOwned) -> (u8, Option<&'static str>) {
@@ -100,6 +114,13 @@ mod tests {
         let fields: Vec<_> = accept.fields().iter().map(|field| field.name).collect();
         assert_eq!(fields, ["way", "receipt", "bytes"]);
         assert_eq!(marked(&accept), [] as [&str; 0]);
+    }
+
+    #[test]
+    fn bytes_on_the_wire_have_the_names_of_the_messages() {
+        let names = [&[0xa1, 0x11][..], &[0x82, 0x10], &[0xa3, 0x03], &[0x01, 0x80], &[0xa1]].map(|bytes| kind_of(bytes).name());
+        let extended = "Source Capabilities Extended";
+        assert_eq!(names, ["Source Capabilities", "Request", "Accept", extended, "Unreadable frame"]);
     }
 
     #[test]

@@ -10,7 +10,8 @@
 //! batched stream comes with its own time ([TimedEntries]), which places it the same way.
 //!
 //! [Items::Kept] go on after their stream ended ([kept]): the recorder has them opened again, and the track has a gap up
-//! to the first item that comes then. Their device's clock is followed: an item stands where the clock says it was taken,
+//! to the first item that comes then. The value of a state track is unknown from the loss on, so a recording stopped
+//! while the device is away does not hold the last value to its end. Their device's clock is followed: an item stands where the clock says it was taken,
 //! the drift taken out.
 
 mod kept;
@@ -22,7 +23,7 @@ use crate::head::HeadClock;
 use crate::{DeviceSource, Extent, Tick};
 use core::pin::Pin;
 use core::task::{Context, Poll};
-use eventfull_store::{EventsWriter, StoreError};
+use eventfull_store::{EventsWriter, Refused, StoreError};
 use futures_channel::oneshot;
 use kept::Kept;
 use logweaver_marks::Text;
@@ -122,6 +123,15 @@ impl Track {
         match self.first.take() {
             Some((arrived, value)) => self.writer.push(arrived, arrived, 0, &value),
             None => Ok(()),
+        }
+    }
+
+    /// Says that the value of a state track is unknown from `at` on, up to its next one. Any other track has items at
+    /// their times alone, so nothing is to say before the next.
+    fn unknown_from(&mut self, at: Tick) -> Result<(), StoreError> {
+        match self.writer.gap_from(at) {
+            Ok(_) | Err(StoreError::Refused(Refused::WrongKind { .. })) => Ok(()),
+            Err(error) => Err(error),
         }
     }
 }
@@ -258,7 +268,7 @@ impl Lane {
         }
         self.follow_clock();
         match self.write(cx, now) {
-            Turn::Closed => self.reopen(),
+            Turn::Closed => self.reopen(now()),
             turn => turn,
         }
     }
@@ -354,6 +364,15 @@ impl Lane {
         self.head.place(head, clock.counted(arrived)).map(|at| clock.followed(at))
     }
 
+    /// The stream was lost at `at`: the track has a gap up to its next item.
+    fn lost(&mut self, track: &mut Track, at: Tick) {
+        self.gap = true;
+        // As in mark_gap, a refusal loses only the mark.
+        if let Err(error) = track.unknown_from(at) {
+            gap_not_marked(&self.name, &error);
+        }
+    }
+
     /// Marks the loss the stream told of before the live item at `start`, if it told of one.
     fn mark_gap(&mut self, track: &mut EventsWriter, start: Tick) {
         if !core::mem::take(&mut self.gap) {
@@ -422,9 +441,13 @@ impl Lane {
     fn observed(&mut self, track: &mut Track, update: Observed, arrived: Tick) -> Result<(), StoreError> {
         match update {
             Observed::Value { t, value, .. } => self.value(track, t.as_ref(), value, arrived)?,
-            Observed::Missed { .. } | Observed::Disconnected => {
+            Observed::Missed { .. } => {
                 track.write_first()?;
                 self.gap = true;
+            }
+            Observed::Disconnected => {
+                track.write_first()?;
+                self.lost(track, arrived);
             }
             // The device may have restarted: its count of time starts over.
             Observed::Resumed => self.head.restart(),
