@@ -1,7 +1,8 @@
 // Watches the app in the page: runs before the page's own scripts and tells the test over a WebSocket of its own.
 (() => {
   const BUSY = {busy};
-  const SAMPLE_EVERY = 10;
+  // Each reading of the canvas costs time: the timed pages are read now and then, the idle ones at every frame.
+  const SAMPLE_EVERY = BUSY ? 10 : 1;
   const socket = new WebSocket("ws://" + location.host + "/report");
   const waiting = [];
   const tell = what => {
@@ -30,6 +31,14 @@
     return { colours: new Set(words).size, hash };
   };
 
+  // The canvas as last drawn: the browser clears it when the app draws nothing in a frame.
+  const kept = document.createElement("canvas");
+  const keep = canvas => {
+    kept.width = canvas.width;
+    kept.height = canvas.height;
+    kept.getContext("2d").drawImage(canvas, 0, 0);
+  };
+
   let picture = false;
   socket.onmessage = () => { picture = true; };
   const frame = requestAnimationFrame.bind(window);
@@ -45,8 +54,11 @@
     frames += 1;
     const what = { frame: frames, took_ms, gap_ms, renderer: canvas.dataset.renderer || "", device: canvas.dataset.device || "" };
     // Read in the task that drew: later the browser may have cleared the canvas.
-    if (frames % SAMPLE_EVERY === 0) Object.assign(what, look(canvas));
-    if (picture) { picture = false; canvas.toBlob(blob => socket.send(blob)); }
+    if (frames % SAMPLE_EVERY === 0) {
+      const seen = look(canvas);
+      if (seen.colours > 1) { Object.assign(what, seen); keep(canvas); }
+    }
+    if (picture && kept.width > 0) { picture = false; kept.toBlob(blob => socket.send(blob)); }
     tell(what);
     if (BUSY) {
       // A pointer that moves makes the app draw every frame.
