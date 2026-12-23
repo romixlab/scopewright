@@ -56,6 +56,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 ### Fixed
 
 - The UART terminal keeps receiving in a hidden tab, reopens a stopped stream, and sends Break after earlier keys (UART-1).
+- A name handed to an agent leaves out every character that does not show (AI-29).
 - An agent or client that leaves goes out of the list of who is present (AI-5).
 - Every run the app writes holds the definitions of its item types, units and settings (PLAT-77).
 - On Hyprland a popped-out tile or a hidden tab no longer freezes the main window (PLAT-8).

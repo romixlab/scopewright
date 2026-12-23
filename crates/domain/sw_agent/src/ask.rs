@@ -1,5 +1,7 @@
 //! The line that hands something of the timeline to an agent.
 
+use sw_api_types::is_hidden;
+
 /// Most bytes of a line handed over.
 pub const LINE_MAX: usize = 256;
 
@@ -24,12 +26,6 @@ pub fn line_of(link: &str, what: &str) -> String {
 /// `text` without the characters that do something in place of showing.
 fn clean(text: &str) -> String {
     text.chars().filter(|c| !c.is_control() && !is_hidden(*c)).collect()
-}
-
-/// Whether `c` is not seen and changes how what stands around it reads: a line separator, a mark or an override of the
-/// direction, a character of no width.
-fn is_hidden(c: char) -> bool {
-    matches!(c, '\u{61c}' | '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}')
 }
 
 /// The start of `text`, at most `max` bytes, cut at a character.
@@ -66,6 +62,11 @@ mod tests {
     #[test]
     fn a_line_leaves_out_what_turns_the_text_around() {
         assert_eq!(line_of("sw:2", "a\u{202e}b\u{200b}c\u{2028}d\u{feff}"), "[sw:2 abcd]");
+    }
+
+    #[test]
+    fn a_line_leaves_out_text_nobody_sees() {
+        assert_eq!(line_of("sw:2", "a\u{e0041}\u{e007f}b\u{e0100}c\u{e01ef}d\u{fe0f}"), "[sw:2 abcd]");
     }
 
     #[test]
