@@ -6,7 +6,7 @@
 
 use exact_units::{Bytes, Secs};
 use logweaver::files::Keep;
-use logweaver::{FinishError, Logging, StartError};
+use logweaver::{FinishError, Logging, PassedWhy, StartError};
 use logweaver_marks::{Filter, Level};
 use std::path::{Path, PathBuf};
 use sw_paths::Folders;
@@ -43,6 +43,8 @@ impl core::fmt::Display for LogError {
             Self::NoFolder => f.write_str("the system names no folder for the app's data"),
             Self::Folder { path, error } => write!(f, "the folder {} cannot be made: {error}", path.display()),
             Self::Bridge(error) => write!(f, "another logger is installed: {error}"),
+            // The bottom bar cuts a long text: the cause names the folder and the reason, so it comes first
+            Self::Start(StartError::Store(cause)) => write!(f, "{cause}"),
             Self::Start(error) => {
                 write!(f, "{error}")?;
                 match core::error::Error::source(error) {
@@ -74,7 +76,8 @@ pub struct Log {
 impl Log {
     /// Starts the log under `root`, the app's data folder: `logs/scopewright`, one file a day.
     ///
-    /// A second window logs beside the first, in `logs/scopewright_1`.
+    /// A second window logs beside the first, in `logs/scopewright_1`. So does a run whose first project cannot be
+    /// read or was begun by a release with another file format: [`Log::notices`].
     ///
     /// # Errors
     ///
@@ -97,6 +100,18 @@ impl Log {
     /// The project the log is written to.
     pub fn path(&self) -> Option<&Path> {
         self.logging.path()
+    }
+
+    /// What the window tells of the start: each log project that could not be read and was left, with the reason.
+    ///
+    /// A project of another release's file format is no failure and is not told; the log itself names it.
+    pub fn notices(&self) -> Vec<String> {
+        self.logging
+            .passed_over()
+            .iter()
+            .filter(|passed| matches!(passed.why, PassedWhy::Unreadable(_)))
+            .map(|passed| format!("This run logs into a new folder: {passed}"))
+            .collect()
     }
 
     /// Writes what is left and closes the run.

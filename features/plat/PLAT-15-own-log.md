@@ -16,6 +16,8 @@ Code: `crates/product/scopewright/src/logging.rs`, `sw_paths::Folders::logs`. Te
 - Scopewright's crates log with `logweaver_marks`; what libraries report through `tracing` and `log` lands in the
   same run. `LOGWEAVER_LOG` selects what is recorded, `RUST_LOG` what the console prints; both start at info.
 - A second window logs to `logs/scopewright_1`. A log that cannot start is a warning in the app, never fatal.
+- A project that cannot be read, or that a release with another file format began, is left as it is, and the run
+  logs into the next one. The bottom bar names an unread one with its reason, not as a warning.
 - Spans: each frame with its page, each check of the gate with path and ruling, each act written to a tape.
 - Calls held for a person, device calls and MCP tool calls are async spans (PLAT-16). A call's arguments are
   never logged.
