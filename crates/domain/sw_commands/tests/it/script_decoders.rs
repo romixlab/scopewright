@@ -23,7 +23,7 @@ use tokio::sync::Notify;
 use wire_weaver::call::{BoxFuture, CallError};
 use ww_api::prelude::MaxLen;
 use ww_si::units::Item;
-use ww_si::{Count, Index};
+use ww_si::Count;
 
 const CONSOLE: &str = "console[0].received";
 const RECEIVED: ItemType = ItemType::linked("sw_fake_device", "Received");
@@ -124,7 +124,7 @@ impl Language for Tags {
             Some(("tag", word)) => Says::Tag(word.to_owned()),
             _ if text == "loop" => Says::Loop,
             _ => {
-                let at = Some(TextPlace { line: Index::new(3), column: Index::new(1) });
+                let at = Some(TextPlace { line: 3, column: 1 });
                 return Err(Fault { kind: FaultKind::Script, at, message: "not a word it knows".to_owned() });
             }
         };
