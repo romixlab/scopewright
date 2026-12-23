@@ -130,18 +130,21 @@ fn copy(session: &Session, span: &SpanSpecOwned, gone: &AtomicBool) -> Reply<Cop
     // taken before anything is written, so what arrives from here on is not in the clip
     let taken = if named { take_named(session, &span.tracks)? } else { take_all(session, gone)? };
     let lanes = lanes(&taken, &range, named, gone)?;
-    let whole = TickSpan::new(Tick(0), Tick(range.end.0.saturating_sub(range.start.0)));
-    let whole = whole.ok_or_else(|| invalid(0, "the range ends before it starts"))?;
+    let now = Tick(session.clock.now().raw());
 
     let begun = session.change_tapes(|tapes| tapes.begin_file(&Joins::Own(None), None, span.range.start));
     let mut run = Unjoined(Some(begun.map_err(|error| not_begun(&error))?));
     let mut tracks = Vec::with_capacity(lanes.len());
+    let mut latest = now;
     for (track, sources) in &lanes {
         let clip = run.0.as_mut().ok_or_else(|| Error::internal("the clip left before it was written".to_owned()))?;
-        write(clip.capture(), sources, &range, gone)?;
+        latest = latest.max(write(clip.capture(), sources, &range, gone)?);
         tracks.push(*track);
     }
-    Ok(Copied { run, tracks, span: whole })
+    // a range may end in the future: there the clip shows nothing, so it hides nothing recorded later
+    let end = on_clip(Tick(latest.0.saturating_add(1)).min(range.end), range.start);
+    let span = TickSpan::new(Tick(0), end.max(Tick(1))).ok_or_else(|| Error::internal("the clip has no length".to_owned()))?;
+    Ok(Copied { run, tracks, span })
 }
 
 /// One track of one run, as it was when the call came.
@@ -159,7 +162,7 @@ fn take_named(session: &Session, named: &[TrackRef]) -> Reply<Vec<Taken>> {
         }
         let one = take(session, *track)?;
         if !one.copy.is_copied() {
-            return Err(invalid(0, "a spectrogram is not copied: save its source and compute it"));
+            return Err(invalid(0, "a track of this kind is not copied, such as a spectrogram"));
         }
         taken.push(one);
     }
@@ -283,9 +286,10 @@ fn lanes<'a>(taken: &'a [Taken], range: &Range<Tick>, named: bool, gone: &Atomic
 }
 
 /// Writes one track of the clip from `sources`, in order of start. An item another run holds just as well, as a clip
-/// saved before does, is written once.
-fn write(capture: &mut Capture, sources: &[Source<'_>], range: &Range<Tick>, gone: &AtomicBool) -> Reply<()> {
-    let Some(first) = sources.first() else { return Ok(()) };
+/// saved before does, is written once. Gives where the latest of its items ends, on the session's clock.
+fn write(capture: &mut Capture, sources: &[Source<'_>], range: &Range<Tick>, gone: &AtomicBool) -> Reply<Tick> {
+    let mut latest = range.start;
+    let Some(first) = sources.first() else { return Ok(latest) };
     let mut writer = capture.add_copy(&first.taken.copy).map_err(|error| not_written(&error))?;
     // where one run lost its source another may have recorded, so only a track of one run keeps its gaps
     let mut gaps = if sources.len() == 1 { Gaps::of(first, range) } else { Gaps::default() };
@@ -306,9 +310,11 @@ fn write(capture: &mut Capture, sources: &[Source<'_>], range: &Range<Tick>, gon
         let (start, end) = (on_clip(item.start, range.start), on_clip(item.end, range.start));
         let written = writer.push((start, end), item.flags, &item.payload, item.scale);
         written.map_err(|error| not_written(&error))?;
+        latest = latest.max(item.end);
     }
     gaps.write(&mut writer, range.end, range.start)?;
-    writer.finish().map_err(|error| not_written(&error))
+    writer.finish().map_err(|error| not_written(&error))?;
+    Ok(latest)
 }
 
 /// The item of `heads` that starts first, and which of them it came from. An error comes before any item.
@@ -344,7 +350,7 @@ impl Gaps {
     fn of(source: &Source<'_>, range: &Range<Tick>) -> Self {
         let on_session = |at: Tick| Tick(at.0.saturating_add(source.taken.placed.shift.0));
         let gaps = source.taken.copy.gaps().iter();
-        let gaps = gaps.map(|&(from, to)| (on_session(from), to.map(on_session)));
+        let gaps = gaps.map(|&(from, to)| (on_session(from), to.map(|to| on_session(to).min(range.end))));
         let reaching = gaps.filter(|(from, to)| *from < range.end && to.is_none_or(|to| to > range.start));
         let mut left = reaching.collect::<Vec<_>>().into_iter();
         let next = left.next();
