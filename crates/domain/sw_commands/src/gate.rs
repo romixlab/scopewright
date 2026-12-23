@@ -108,6 +108,10 @@ pub(crate) struct Asked {
     /// A device call that acts on hardware: it gets an act.
     acting: bool,
     key: BindingKey,
+    /// The bytes a device call carries, which its device must get.
+    payload: Vec<u8>,
+    /// A device call that leaves what let it run, for the device to compare.
+    bound: bool,
     pub(crate) start: SessionTime,
 }
 
@@ -136,7 +140,9 @@ impl Asked {
             device: device.flatten(),
             rights: rights(resource),
             acting,
-            key: BindingKey::of(cx, &path),
+            key: BindingKey::of(cx, resource.access, &path),
+            payload: payload(resource, role.is_some()),
+            bound: role.is_some() && declared != Effects::READ && !sink_item(resource),
             role,
             path,
             declared,
@@ -149,6 +155,11 @@ impl Asked {
         &self.path
     }
 
+    /// Whether the caller is still on the session it asked for.
+    pub(crate) fn stays(&self, process: &Process) -> bool {
+        process.session_of(Connection(self.key.connection)).id == self.session
+    }
+
     /// Whether the call would change the caller's session while it follows a project another process writes.
     fn changes_read_only(&self, process: &Process, cx: &CallContext) -> bool {
         let read = self.effects == Effects::READ;
@@ -157,7 +168,7 @@ impl Asked {
 
     /// Leaves what let the call run for the device's act.
     pub(crate) fn bind(self, process: &Process, actor: ActorId, approver: Option<ActorId>, via: Authority) {
-        if !self.acting {
+        if !self.bound {
             return;
         }
         let binding = Binding {
@@ -165,8 +176,12 @@ impl Asked {
             approver,
             via,
             start: self.start,
-            args: self.args.text,
+            args: clipped(&self.args.text, ARGS_TEXT_MAX),
             effects: self.effects,
+            acting: self.acting,
+            device: self.device,
+            payload: self.payload,
+            session: self.session,
         };
         crate::lock::locked(&process.bindings).put(self.key, binding);
     }
@@ -181,10 +196,14 @@ impl Asked {
             approver: None,
             via: Authority::Policy,
             start: self.start,
-            args: self.args.text,
+            args: clipped(&self.args.text, ARGS_TEXT_MAX),
             effects: self.effects,
+            acting: true,
+            device: self.device,
+            payload: self.payload,
+            session: self.session,
         };
-        let session = process.session_of(sw_actors::Connection(self.key.connection));
+        let session = process.session_of(Connection(self.key.connection));
         session.record(binding.act(self.role.as_deref(), &self.path, process.clock.now(), outcome));
     }
 }
@@ -198,9 +217,27 @@ pub(crate) struct Binding {
     pub(crate) start: SessionTime,
     pub(crate) args: String,
     pub(crate) effects: Effects,
+    /// The call acts on hardware: it gets an act.
+    pub(crate) acting: bool,
+    /// The hub's key of the device it was let run on.
+    device: Option<String>,
+    /// The bytes it was let carry.
+    payload: Vec<u8>,
+    /// The session it was asked for.
+    session: SessionId,
 }
 
 impl Binding {
+    /// Whether it let run the call that carries `payload` to the device of `device`.
+    fn lets(&self, device: Option<&str>, payload: &[u8]) -> bool {
+        self.device.as_deref() == device && self.payload == payload
+    }
+
+    /// Whether a person approved the call for another session than `session`, where its caller is now.
+    pub(crate) fn left(&self, session: SessionId) -> bool {
+        matches!(self.via, Authority::Approval(_)) && self.session != session
+    }
+
     /// The act of the call at `path` on the device under `role`, ended at `end` with `outcome`.
     pub(crate) fn act(&self, role: Option<&str>, path: &str, end: SessionTime, outcome: OutcomeOwned) -> ActViewOwned {
         let span = TimeRange::new(self.start, end.max(self.start)).expect("the end is at or after the start");
@@ -218,18 +255,24 @@ impl Binding {
     }
 }
 
-/// Which call a binding is for: the connection, the caller's trace and the path.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// Which call a binding is for: the connection, the caller's trace, what it does and the path.
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct BindingKey {
     connection: u32,
     trace: Option<[u8; 16]>,
+    access: Access,
     path: String,
 }
 
 impl BindingKey {
-    pub(crate) fn of(cx: &CallContext, path: &str) -> Self {
+    pub(crate) fn of(cx: &CallContext, access: Access, path: &str) -> Self {
         let trace = cx.trace.map(|trace| trace.trace_id.0);
-        Self { connection: cx.connection.0, trace, path: path.to_owned() }
+        Self {
+            connection: cx.connection.0,
+            trace,
+            access,
+            path: path.to_owned(),
+        }
     }
 }
 
@@ -247,11 +290,31 @@ impl Bindings {
         self.queue.push_back((key, binding));
     }
 
-    /// The oldest binding for `key`, taken out.
-    pub(crate) fn take(&mut self, key: &BindingKey) -> Option<Binding> {
-        let at = self.queue.iter().position(|(k, _)| k == key)?;
-        self.queue.remove(at).map(|(_, binding)| binding)
+    /// What let the call of `key` run, which carries `payload` to the device of `device`; taken out.
+    pub(crate) fn take(&mut self, key: &BindingKey, device: Option<&str>, payload: &[u8]) -> Leave {
+        let lets = |(k, binding): &(BindingKey, Binding)| k == key && binding.lets(device, payload);
+        if let Some((_, binding)) = self.queue.iter().position(lets).and_then(|at| self.queue.remove(at)) {
+            return Leave::Given(binding);
+        }
+        let other = self.queue.iter().position(|(k, _)| k == key).and_then(|at| self.queue.remove(at));
+        other.map_or(Leave::Unasked, |(_, binding)| Leave::Other(binding))
     }
+}
+
+/// What the gate left for a call that reached its device.
+pub(crate) enum Leave {
+    /// The call may run on this device.
+    Given(Binding),
+    /// The gate let it run on another device, so not on this one.
+    Other(Binding),
+    /// The gate leaves nothing for such a call: a read, an item of an open sink.
+    Unasked,
+}
+
+/// The bytes `resource` carries to its device (`device`), none for a call of the app or one that carries none.
+fn payload(resource: &Resource<'_>, device: bool) -> Vec<u8> {
+    let carried = resource.payload.as_ref().filter(|_| device);
+    carried.and_then(|payload| payload.bytes().ok()).map(|bytes| bytes.into_owned()).unwrap_or_default()
 }
 
 /// The index of the device a request into a mount slot goes to: the root's only slots are `devices[]`, so the

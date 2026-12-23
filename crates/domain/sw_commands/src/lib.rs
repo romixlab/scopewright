@@ -263,7 +263,7 @@ impl Commands {
     ///
     /// [MountError] for a role that isn't one, and past [DEVICES_MAX] roles.
     pub fn mount(&self, role: &str, backend: Arc<dyn MountBackend>) -> Result<u32, MountError> {
-        let backend = acting::around(backend, &self.process, role);
+        let backend = acting::around(backend, &self.process, role, None);
         let mounted = self.process.devices.mount(role, backend);
         sources::follow(&self.process);
         self.process.note(ChangeKind::Devices);

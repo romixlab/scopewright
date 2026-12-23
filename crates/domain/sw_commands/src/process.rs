@@ -247,7 +247,20 @@ impl Process {
             }
             self.close_if_unused(left);
         }
+        if focus_moved || left != id {
+            self.withdraw_moved();
+        }
         Some(())
+    }
+
+    /// Withdraws the waiting calls of the connections that are on another session now than they asked for. A connection
+    /// bound to none is on the focused one, so a move of the focus moves it too.
+    fn withdraw_moved(&self) {
+        // Read before the lock: the actors take their own.
+        let connections = self.actors.connections();
+        let now =
+            self.with_sessions(|sessions| connections.into_iter().map(|connection| (connection, sessions.id_of(connection))).collect());
+        self.actors.sessions_are(&now);
     }
 
     /// Whether `connection` is one of the person's.
@@ -279,7 +292,11 @@ impl Process {
         }
         let removed = self.with_sessions(|sessions| if unused(sessions) { sessions.remove(id) } else { None });
         // The session drops here, outside the lock, and removes its scratch folder.
+        let moved = removed.is_some();
         drop((session, removed));
+        if moved {
+            self.withdraw_moved();
+        }
     }
 
     /// The spilled untitled projects left in the untitled folder at start, still not opened or discarded (PLAT-20).
@@ -317,6 +334,7 @@ impl Process {
             locked(&self.links).forget(id);
             session.feed.wake();
             self.note(ChangeKind::Sessions);
+            self.withdraw_moved();
         }
         removed
     }
