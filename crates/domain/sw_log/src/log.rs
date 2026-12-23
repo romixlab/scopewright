@@ -10,7 +10,7 @@ use ww_si::units::Item;
 use ww_si::{Count, Index, Second};
 
 /// The property that says which firmware the frames belong to.
-pub const INFO: &str = "device.log.defmt";
+pub const INFO: &str = "device.log.DEFMT";
 /// The stream of the frames.
 pub const FRAMES: &str = "device.log.frames";
 /// The most entries a log keeps; the oldest go first.
