@@ -1,7 +1,40 @@
-//! What needs a yes is asked for before it is sent, in every panel (DEV-34).
+//! What needs a yes is asked for before it is sent, in every panel (DEV-34): Cancel is the default, nothing is sent
+//! before the yes, and a question goes with its device and with its panel.
 
-use egui::vec2;
-use sw_panel_testkit::{Bench, shows, until};
+use egui::accesskit::Role;
+use egui::{Key, vec2};
+use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable as _;
+use sw_api::sw_actors_api::ApprovalFilter;
+use sw_panel_testkit::{Bench, Opened, shows, until};
+use ww_si::Millis;
+
+const QUESTION: &str = "Send this to portwright0?";
+
+/// The meter of a dongle that has counted 1 mAh.
+fn open(bench: &Bench) -> Harness<'static, Opened> {
+    bench.mock.with(|state| state.totals.charge = ww_si::Coulomb::base(3.6));
+    let mut h = bench.open("portwright-meter", "meter", vec2(420.0, 700.0));
+    until(&mut h, "the charge", |h| shows(h, "charge: 1.00 mAh"));
+    h
+}
+
+/// Clicks Reset, which loses the totals, and waits for its question.
+fn reset(h: &mut Harness<'_, Opened>) {
+    h.get_by_label("Reset").click();
+    until(h, "the question", |h| shows(h, QUESTION));
+}
+
+/// How many questions wait for the person.
+fn waiting(bench: &Bench) -> usize {
+    let filter = ApprovalFilter { actor: None, pending: true };
+    bench.commands.actors().approvals(filter, bench.commands.now()).len()
+}
+
+/// The charge the dongle itself has counted, in ampere seconds.
+fn charge(bench: &Bench) -> f64 {
+    bench.mock.with(|state| state.totals.charge.to_f64())
+}
 
 #[test]
 fn a_panel_just_opened_asks_nothing() {
@@ -9,4 +42,81 @@ fn a_panel_just_opened_asks_nothing() {
     let mut h = bench.open("portwright-meter", "meter", vec2(420.0, 500.0));
     until(&mut h, "the meter to be read", |h| shows(h, "current: "));
     assert!(!shows(&h, "Cancel"), "no question without a request");
+}
+
+#[test]
+fn a_harmless_request_runs_at_once() {
+    let bench = Bench::start();
+    let mut h = open(&bench);
+    h.get_by_role_and_label(Role::Slider, "Averaging window").click();
+    until(&mut h, "the answer", |h| {
+        assert!(!shows(h, QUESTION), "a new window loses nothing");
+        shows(h, "One value is averaged over")
+    });
+}
+
+#[test]
+fn a_dangerous_request_waits_for_the_yes() {
+    let bench = Bench::start();
+    let mut h = open(&bench);
+    reset(&mut h);
+    assert!(shows(&h, "meter.reset_totals"), "the question names the call");
+    assert!(shows(&h, "Data on the device is lost."));
+    assert!(charge(&bench) > 3.0, "nothing is sent before the yes");
+    assert!(!shows(&h, "The totals start at zero."));
+
+    h.get_by_label("Send it").click();
+    until(&mut h, "the answer", |h| shows(h, "The totals start at zero."));
+    assert!(!shows(&h, QUESTION), "the question went");
+    bench.mock.advance(Millis::new(100));
+    until(&mut h, "no charge", |h| shows(h, "charge: 0.00 mAh"));
+
+    reset(&mut h);
+    assert_eq!(waiting(&bench), 1, "the next reset asks again");
+}
+
+#[test]
+fn a_no_sends_nothing() {
+    let bench = Bench::start();
+    let mut h = open(&bench);
+    reset(&mut h);
+    h.get_by_label("Cancel").click();
+    until(&mut h, "the no", |h| shows(h, "Not sent: cancelled in the panel."));
+    assert!(!shows(&h, QUESTION), "the question went");
+    assert_eq!(waiting(&bench), 0);
+    assert!(charge(&bench) > 3.0, "the dongle still has its totals");
+}
+
+#[test]
+fn enter_and_escape_say_no() {
+    for key in [Key::Enter, Key::Escape] {
+        let bench = Bench::start();
+        let mut h = open(&bench);
+        reset(&mut h);
+        h.key_press(key);
+        until(&mut h, "the no", |h| shows(h, "Not sent: cancelled in the panel."));
+        assert!(charge(&bench) > 3.0, "{key:?} sends nothing");
+    }
+}
+
+#[test]
+fn a_question_goes_with_its_device() {
+    let bench = Bench::start();
+    let mut h = open(&bench);
+    reset(&mut h);
+    bench.unplug();
+    until(&mut h, "the no", |h| shows(h, "Not sent: the device left before the answer."));
+    assert!(!shows(&h, QUESTION));
+    assert_eq!(waiting(&bench), 0);
+}
+
+#[test]
+fn a_question_goes_with_its_panel() {
+    let bench = Bench::start();
+    let mut h = open(&bench);
+    reset(&mut h);
+    assert_eq!(waiting(&bench), 1);
+    drop(h);
+    assert_eq!(waiting(&bench), 0);
+    assert!(charge(&bench) > 3.0);
 }

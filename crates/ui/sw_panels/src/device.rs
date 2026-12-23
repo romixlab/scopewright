@@ -3,19 +3,23 @@
 //!
 //! A frame of a panel, as [ViewPanel](crate::ViewPanel) does it: [DevicePanel::poll], then draw [DevicePanel::model]
 //! into a [DevicePanel::card], collect what the person asked for, and [DevicePanel::send] each. The model changes only
-//! when the device has answered.
+//! when the device has answered. A dangerous request waits for the person's yes: [ViewPanel](crate::ViewPanel) draws its
+//! question under every panel (DEV-34).
 
 use crate::changes::window_time;
-use crate::{Api, Changes, Failed, Place, following, run, spawn};
-use egui::Context;
+use crate::question::{self, PanelApi, Questions};
+use crate::{Api, Changes, Failed, Place, following, outcome, run, spawn};
+use egui::{Context, Ui};
 use std::collections::BTreeMap;
 use std::future::Future;
+use sw_api::sw_api_types::{AnswerOwned, ApprovalId, ApprovalOwned};
 use sw_api::sw_session_api::ChangeKind;
 use sw_tree::live::{self, Change, Link, Live, Model};
 use sw_tree::typed::Device;
 use ve_basics::calls::Feed;
 use ve_basics::calls::im_promise::{Follow, Promise, Spec};
 use ve_device::{PanelCard, State};
+use ve_theme::Tone;
 use ww_si::units::Item;
 use ww_si::{Count, Millis};
 
@@ -27,12 +31,14 @@ const LOOK_AGAIN: Millis<u32> = Millis::new(1_000);
 
 /// What a call of the panel answers.
 enum Told {
-    /// The device of the role, if one is connected.
-    Reached(Option<Device>),
+    /// The device of the role, if one is connected, and the person's open questions.
+    Reached(Option<Device>, Result<Vec<ApprovalOwned>, Failed>),
     /// The answer to a request, and what is read once, read again.
     Answered(&'static str, Result<String, Failed>, Vec<Change>),
     /// What is read once, read again.
     Read(Vec<Change>),
+    /// Whether an answer to a question was given.
+    Given(Result<(), Failed>),
 }
 
 /// The device of a role as a panel knows it, and the requests on their way to it.
@@ -48,13 +54,16 @@ pub struct DevicePanel<M> {
     waiting: Vec<&'static str>,
     refused: BTreeMap<&'static str, String>,
     last: Option<Result<String, String>>,
+    questions: Questions,
 }
 
 impl<M: Model> DevicePanel<M> {
     /// The device at `place`, looked for from the first [Self::poll] on.
-    pub fn new(api: Api, place: Place) -> Self {
+    pub fn new(panel_api: PanelApi, place: Place) -> Self {
+        let PanelApi { api, asking } = panel_api;
         Self {
-            feed: following(api.clone(), |kind| matches!(kind, ChangeKind::Devices | ChangeKind::Roles)),
+            questions: Questions::new(asking, place.role.clone()),
+            feed: following(api.clone(), |kind| matches!(kind, ChangeKind::Devices | ChangeKind::Roles | ChangeKind::Approval(_))),
             api,
             place,
             device: None,
@@ -71,22 +80,7 @@ impl<M: Model> DevicePanel<M> {
     pub fn poll(&mut self, ctx: &Context) {
         let (api, place) = (&self.api, &self.place);
         for told in self.feed.poll(ctx, || reach(api, place.clone())) {
-            match told {
-                Ok(Told::Reached(device)) => self.reached(device, ctx),
-                Ok(Told::Answered(request, result, changes)) => {
-                    self.answered(request, result);
-                    self.take_all(changes);
-                }
-                Ok(Told::Read(changes)) => {
-                    self.take_all(changes);
-                    self.read_due = M::READ_EVERY.map(|every| window_time(ctx).saturating_add(widened(every)));
-                }
-                // The calls of a panel answer their failures; only the runtime's end cancels one.
-                Err(failure) => {
-                    self.waiting.clear();
-                    self.last = Some(Err(failure.to_string()));
-                }
-            }
+            self.told(told.map_err(|failure| failure.to_string()), ctx);
         }
         if self.device.is_none()
             && let Some(failure) = self.feed.read_failure()
@@ -95,6 +89,45 @@ impl<M: Model> DevicePanel<M> {
         }
         self.follow(ctx);
         self.read_when_due(ctx);
+        self.leave_no_question();
+    }
+
+    /// Takes the answer of one of the panel's calls, or why it gave none.
+    fn told(&mut self, told: Result<Told, String>, ctx: &Context) {
+        match told {
+            Ok(Told::Reached(device, open)) => {
+                self.reached(device, ctx);
+                if open.is_err() {
+                    self.feed.read_within(ctx, LOOK_AGAIN.into());
+                }
+                self.questions.take(open);
+            }
+            Ok(Told::Answered(request, result, changes)) => {
+                self.answered(request, result);
+                self.take_all(changes);
+            }
+            Ok(Told::Read(changes)) => {
+                self.take_all(changes);
+                self.read_due = M::READ_EVERY.map(|every| window_time(ctx).saturating_add(widened(every)));
+            }
+            Ok(Told::Given(Ok(()))) => {}
+            Ok(Told::Given(Err(failed))) => self.questions.not_answered(failed.to_string()),
+            // The calls of a panel answer their failures; only the runtime's end cancels one.
+            Err(why) => {
+                self.waiting.clear();
+                self.last = Some(Err(why));
+            }
+        }
+    }
+
+    /// Answers no to the question of a request whose device went away.
+    fn leave_no_question(&mut self) {
+        if self.device.is_some() || self.waiting.is_empty() {
+            return;
+        }
+        if let Some(id) = self.questions.current().map(|question| question.id) {
+            self.answer(id, question::left());
+        }
     }
 
     /// The device of the role now: a new one is followed from the start, a known one goes on.
@@ -159,7 +192,7 @@ impl<M: Model> DevicePanel<M> {
 
     fn answered(&mut self, request: &'static str, result: Result<String, Failed>) {
         self.waiting.retain(|waiting| *waiting != request);
-        let result = result.map_err(|failed| failed.to_string());
+        let result = result.or_else(|failed| question::not_sent(&failed).ok_or_else(|| failed.to_string()));
         match &result {
             Ok(_) => drop(self.refused.remove(request)),
             Err(why) => drop(self.refused.insert(request, why.clone())),
@@ -168,7 +201,8 @@ impl<M: Model> DevicePanel<M> {
     }
 
     /// Sends the request `request` that `make` makes for the device; its answer is what was done, in words. While one
-    /// of the same name is on its way, nothing is sent.
+    /// of the same name is on its way, nothing is sent. A call in it that the policy asks the person about waits for
+    /// their answer; a no ends the request with nothing sent.
     pub fn send<F>(&mut self, request: &'static str, make: impl FnOnce(Device) -> F)
     where
         F: Future<Output = Result<String, Failed>> + Send + 'static,
@@ -225,6 +259,35 @@ impl<M: Model> DevicePanel<M> {
         self.last.as_ref()
     }
 
+    /// Draws the panel's foot: the question of a request that waits for the person's answer, else what the last request
+    /// came to. While a request waits here, a question of another panel of the same device shows here too, and either
+    /// place answers it.
+    pub(crate) fn foot(&mut self, ui: &mut Ui) {
+        if let Some(why) = self.questions.cannot_ask() {
+            ve_theme::props::notice(ui, Tone::Warn, format!("Dangerous requests run without asking: {why}."));
+        }
+        if self.waiting.is_empty() {
+            self.questions.rest();
+            return outcome(ui, self.last());
+        }
+        let (is_asking, answer) = self.questions.ui(ui);
+        if let Some((id, send)) = answer {
+            self.answer(id, question::said(send));
+        }
+        if !is_asking {
+            outcome(ui, self.last());
+        }
+    }
+
+    /// Gives `answer` to the question `id`.
+    fn answer(&mut self, id: ApprovalId, answer: AnswerOwned) {
+        let give = move |caller| async move { Ok::<_, Failed>(Told::Given(question::give(caller, id, answer).await)) };
+        match self.feed.send(|| spawn(&self.api, "device.answer", give)) {
+            Ok(()) => self.questions.answering(id),
+            Err(full) => self.questions.not_answered(full.to_string()),
+        }
+    }
+
     /// The state of a part that only shows a value.
     pub fn state(&self) -> State {
         match &self.live.link {
@@ -265,11 +328,14 @@ impl<M: Model> DevicePanel<M> {
     }
 }
 
-/// The device at `place`, looked for through the gate of `api`.
+/// The device at `place`, looked for through the gate of `api`, and the person's open questions.
 fn reach(api: &Api, place: Place) -> Promise<Told, Failed> {
     run(api, Spec::read("device.reach"), move |caller| {
         let Place { role, path } = place.clone();
-        async move { Ok(Told::Reached(Device::reach(caller, role).await?.map(|device| device.at(path)))) }
+        async move {
+            let device = Device::reach(caller.clone(), role).await?.map(|device| device.at(path));
+            Ok(Told::Reached(device, question::open(&caller).await))
+        }
     })
 }
 

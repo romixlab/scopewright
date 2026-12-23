@@ -1,0 +1,217 @@
+//! The question before a dangerous call of a device's panel (DEV-34). The panel calls on a caller of its own that asks:
+//! a call the policy asks the person about waits, and the panel shows the question at its foot. Cancel is the default,
+//! under Enter and Escape. The device view asks the same way under its rows (DEV-27).
+
+use crate::{Api, Asking, Failed};
+use egui::{Frame, Key, Label, RichText, Ui};
+use sw_api::Caller;
+use sw_api::sw_actors_api::ApprovalFilter;
+use sw_api::sw_api_types::{AnswerOwned, ApprovalId, ApprovalOwned, Effects};
+use ve_device::PanelButton;
+use ve_theme::{Tone, UiExt as _};
+use ww_api::prelude::MaxLen;
+
+/// Why a call was not sent: the person said no.
+const CANCELLED: &str = "cancelled in the panel";
+
+/// Why a call was not sent: its device went away while the question was open.
+const LEFT: &str = "the device left before the answer";
+
+/// What an effect that asks does, for a person who does not know its name.
+const MEANINGS: [(Effects, &str); 4] = [
+    (Effects::PERMANENT, "This can never be undone."),
+    (Effects::DESTRUCTIVE, "Data on the device is lost."),
+    (Effects::RESET, "The device restarts or drops its link."),
+    (Effects::PERSIST, "The device keeps it, also without power."),
+];
+
+/// The command API of a device's panel, on a caller of its own that asks before a dangerous call.
+pub struct PanelApi {
+    pub(crate) api: Api,
+    /// What keeps that caller; why there is none otherwise, and then nothing is asked.
+    pub(crate) asking: Result<Asking, String>,
+}
+
+impl PanelApi {
+    /// The API for a panel in the widgets' context `cx`. When too many panels ask already, its calls run at once and
+    /// the panel says so.
+    ///
+    /// `None` when `cx` was not made by [context](crate::context), or while something writes it.
+    pub fn of(cx: &ve_widget::context::Context) -> Option<Self> {
+        match crate::asking(cx)? {
+            Ok(asking) => Some(Self { api: asking.api().clone(), asking: Ok(asking) }),
+            Err(why) => Some(Self { api: crate::api(cx)?, asking: Err(why.to_string()) }),
+        }
+    }
+}
+
+/// The questions about the device of one role.
+pub(crate) struct Questions {
+    asking: Result<Asking, String>,
+    role: String,
+    open: Vec<ApprovalOwned>,
+    /// The last one answered here: a read on its way may still have it.
+    answered: Option<ApprovalId>,
+    /// The one whose Cancel was given the keyboard.
+    focused: Option<ApprovalId>,
+    /// Why the questions could not be read, or an answer not given.
+    failed: Option<String>,
+}
+
+impl Questions {
+    /// The questions that calls to the device of `role` wait for, on the caller `asking`.
+    pub(crate) fn new(asking: Result<Asking, String>, role: String) -> Self {
+        Self { asking, role, open: Vec::new(), answered: None, focused: None, failed: None }
+    }
+
+    /// Why the panel's calls run without asking; `None` when they ask.
+    pub(crate) fn cannot_ask(&self) -> Option<&str> {
+        self.asking.as_ref().err().map(String::as_str)
+    }
+
+    /// Takes the person's open questions, newest first, as [open] read them.
+    pub(crate) fn take(&mut self, open: Result<Vec<ApprovalOwned>, Failed>) {
+        match open {
+            Ok(open) => (self.open, self.failed) = (open, None),
+            Err(failed) => self.failed = Some(failed.to_string()),
+        }
+    }
+
+    /// The oldest question about the device not answered here; none for a panel whose calls do not ask.
+    pub(crate) fn current(&self) -> Option<&ApprovalOwned> {
+        self.asking.as_ref().ok()?;
+        self.open.iter().rev().find(|question| {
+            let is_ours = question.role.as_ref().is_some_and(|role| role.0.as_str() == self.role);
+            is_ours && self.answered.is_none_or(|answered| question.id.0 > answered.0)
+        })
+    }
+
+    /// An answer to the question `id` is on its way.
+    pub(crate) fn answering(&mut self, id: ApprovalId) {
+        self.answered = Some(id);
+    }
+
+    /// The last answer was not given, for `why`: its question shows again if it is still open.
+    pub(crate) fn not_answered(&mut self, why: String) {
+        self.answered = None;
+        self.failed = Some(why);
+    }
+
+    /// No request waits: what went wrong with a question is over.
+    pub(crate) fn rest(&mut self) {
+        self.failed = None;
+    }
+
+    /// Draws the oldest question. Whether there is one, and the person's answer to it: whether to send.
+    pub(crate) fn ui(&mut self, ui: &mut Ui) -> (bool, Option<(ApprovalId, bool)>) {
+        if let Some(why) = &self.failed {
+            ve_theme::props::notice(ui, Tone::Crit, format!("The question before a request failed: {why}"));
+        }
+        let Some(question) = self.current().cloned() else { return (false, None) };
+        let is_new = self.focused != Some(question.id);
+        self.focused = Some(question.id);
+        let answer = draw(ui, &question, &self.role, is_new);
+        (true, answer.map(|send| (question.id, send)))
+    }
+}
+
+/// The person's open questions, newest first.
+pub(crate) async fn open(caller: &Caller) -> Result<Vec<ApprovalOwned>, Failed> {
+    let cx = caller.cx();
+    let actors = caller.actors();
+    let me = actors.me(&cx).await?;
+    let filter = ApprovalFilter { actor: Some(me.id), pending: true };
+    Ok(actors.approvals(&cx, filter).await?.into_inner())
+}
+
+/// Gives `answer` to the question `id`.
+pub(crate) async fn give(caller: Caller, id: ApprovalId, answer: AnswerOwned) -> Result<(), Failed> {
+    caller.actors().answer(&caller.cx(), id, answer).await?;
+    Ok(())
+}
+
+/// The person's answer: to send, or not.
+pub(crate) fn said(send: bool) -> AnswerOwned {
+    if send { AnswerOwned::Once } else { refusal(CANCELLED) }
+}
+
+/// The answer to a question whose device went away.
+pub(crate) fn left() -> AnswerOwned {
+    refusal(LEFT)
+}
+
+/// What the panel says of a request that ended with `failed` because its question got a no; `None` for a refusal of the
+/// device.
+pub(crate) fn not_sent(failed: &Failed) -> Option<String> {
+    let why = [CANCELLED, LEFT].into_iter().find(|why| failed.text().contains(*why))?;
+    Some(format!("Not sent: {why}."))
+}
+
+fn refusal(why: &str) -> AnswerOwned {
+    AnswerOwned::Refuse { why: MaxLen::new(why.to_owned()).expect("short") }
+}
+
+/// Draws `question` about the device of `role`: what is sent, what follows, Cancel and Send it. A new one takes the
+/// keyboard to Cancel. Answers whether to send.
+fn draw(ui: &mut Ui, question: &ApprovalOwned, role: &str, is_new: bool) -> Option<bool> {
+    let tokens = ui.tokens();
+    let mut answer = None;
+    Frame::group(ui.style()).stroke((1.0, tokens.colors.warn)).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.label(RichText::new(format!("Send this to {role}?")).strong());
+        let sent = sent(question, role);
+        ui.add(Label::new(RichText::new(sent.as_str()).monospace()).truncate()).on_hover_text(sent.as_str());
+        for meaning in meanings(question.effects) {
+            ui.label(meaning);
+        }
+        ui.horizontal(|ui| {
+            let cancel = ui.add(PanelButton::new("Cancel", "Nothing is sent. Enter and Escape do the same."));
+            if is_new {
+                cancel.request_focus();
+                cancel.scroll_to_me(None);
+            }
+            let send = ui.add(PanelButton::new("Send it", "Sends it this once. The next time asks again."));
+            if send.clicked() {
+                answer = Some(true);
+            } else if cancel.clicked() || ui.input(|input| input.key_pressed(Key::Escape)) {
+                answer = Some(false);
+            }
+        });
+    });
+    answer
+}
+
+/// The item `question` is about and what is sent to it: `meter.reset_totals()`.
+fn sent(question: &ApprovalOwned, role: &str) -> String {
+    let path = question.path.as_str();
+    let item = path.strip_prefix(&format!("devices.{role}.")).unwrap_or(path);
+    let args = question.args.as_str();
+    let args = args.strip_prefix('{').and_then(|args| args.strip_suffix('}')).unwrap_or(args);
+    format!("{item}({args})")
+}
+
+/// What `effects` do, the worst first.
+fn meanings(effects: Effects) -> impl Iterator<Item = &'static str> {
+    let known = MEANINGS.into_iter().filter(move |(effect, _)| effects.contains(*effect)).map(|(_, meaning)| meaning);
+    let unknown = !effects.unknown().is_empty();
+    known.chain(unknown.then_some("This app does not know all it does: data may be lost."))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_no_is_no_refusal_of_the_device() {
+        let said = not_sent(&Failed::new(format!("denied: refused by you: {CANCELLED}")));
+        assert_eq!(said.as_deref(), Some("Not sent: cancelled in the panel."));
+        assert_eq!(not_sent(&Failed::new("VBUS is not measured yet")), None);
+    }
+
+    #[test]
+    fn a_question_says_every_effect_that_asks() {
+        let effects = Effects::PERSIST.union(Effects::DESTRUCTIVE).union(Effects::ACTUATE);
+        let said: Vec<&str> = meanings(effects).collect();
+        assert_eq!(said, ["Data on the device is lost.", "The device keeps it, also without power."]);
+    }
+}

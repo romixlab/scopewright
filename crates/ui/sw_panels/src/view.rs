@@ -1,7 +1,7 @@
 //! What a panel of a device adds to the shared parts: a [Model], a drawing of it and its requests. [ViewPanel] joins the
 //! three into a [RolePanel].
 
-use crate::{Api, DevicePanel, Place, RolePanel, outcome};
+use crate::{DevicePanel, PanelApi, Place, RolePanel};
 use egui::Ui;
 use sw_tree::live::Model;
 
@@ -17,7 +17,7 @@ pub trait DeviceView: Default + 'static {
     /// Draws the model and gives back what was asked for. It sends nothing itself.
     fn draw(&mut self, ui: &mut Ui, device: &DevicePanel<Self::Model>) -> Vec<Self::Ask>;
 
-    /// Sends `ask` to the device with [DevicePanel::send].
+    /// Sends `ask` to the device with [DevicePanel::send], which asks the person first where the call is dangerous.
     fn send(device: &mut DevicePanel<Self::Model>, ask: Self::Ask);
 
     /// What the panel says of itself beside its tab, name and value: "current" and "120 mA".
@@ -34,7 +34,7 @@ pub struct ViewPanel<V: DeviceView> {
 
 impl<V: DeviceView> ViewPanel<V> {
     /// The panel of the device at `place`.
-    pub fn new(api: Api, place: Place) -> Self {
+    pub fn new(api: PanelApi, place: Place) -> Self {
         Self { device: DevicePanel::new(api, place), view: V::default() }
     }
 }
@@ -45,7 +45,7 @@ impl<V: DeviceView> RolePanel for ViewPanel<V> {
         for ask in self.view.draw(ui, &self.device) {
             V::send(&mut self.device, ask);
         }
-        outcome(ui, self.device.last());
+        self.device.foot(ui);
     }
 
     fn stats(&self) -> Vec<(String, String)> {
