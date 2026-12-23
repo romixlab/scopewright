@@ -276,7 +276,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 
 ## Scripting (`SCR`)
 
-- 📋 [SCR-1 Scripting and a CLI](features/scr/SCR-1-scripting-and-a-cli.md): Scripts and a command line drive Scopewright through the command API. `later`
+- 📋 [SCR-1 Scripting and a CLI](features/scr/SCR-1-scripting-and-a-cli.md): Scripts and a command line drive Scopewright through the command API, over one connection that stays open. `later`
 
 ## Dropped and superseded
 
