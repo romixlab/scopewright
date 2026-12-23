@@ -3,7 +3,7 @@
 //!
 //! The job is one of the analyses (module `analysis`): a result per run of an events track, a part of its lane, its run
 //! shown over its grid track, which the timeline draws as a heat-map lane, growing as windows close. A field of a
-//! quantity type needs the API snapshot its items' bundle leaves out: the session's [Host::snapshots] finds them.
+//! quantity type reads by the definition in the file; an older file leaves it out: [Host::snapshots] finds it then.
 
 use crate::analysis::{self, Entry, Kind};
 use crate::follow::FollowKind;

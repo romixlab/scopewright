@@ -1,9 +1,9 @@
 //! `session.analyses.start` of a rate: the events of an events track counted per window as a job (TL-17).
 //!
 //! The job is one of the analyses (module `analysis`): a result per run of an events track, a part of its lane, its run
-//! shown over its series track at once, growing as windows close. A filter on a field of a quantity type needs the API
-//! snapshot its items' bundle leaves out (a burst's peak is an `exact_units` `Fixed`): the session's [Host::snapshots]
-//! finds them.
+//! shown over its series track at once, growing as windows close. A filter on a field of a quantity type (a burst's
+//! peak is an `exact_units` `Fixed`) reads by the definition in the file; an older file leaves it out: [Host::snapshots]
+//! finds it then.
 
 use crate::analysis::{self, Entry, Kind};
 use crate::follow::FollowKind;

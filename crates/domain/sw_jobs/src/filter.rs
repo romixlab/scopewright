@@ -3,8 +3,8 @@
 //!
 //! The job is one of the analyses (module `analysis`): a result per run of an events track, a part of its lane, its run
 //! shown over its events track once an event passes, growing as the input is read. Its events are the input's as they
-//! are, so its lane draws them as the input's lane does. A field of a quantity type needs the API snapshot its items'
-//! bundle leaves out: the session's [Host::snapshots] finds them.
+//! are, so its lane draws them as the input's lane does. A field of a quantity type reads by the definition in the
+//! file; an older file leaves it out: [Host::snapshots] finds it then.
 
 use crate::analysis::{self, Entry, Kind};
 use crate::follow::FollowKind;
