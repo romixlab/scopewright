@@ -7227,6 +7227,7 @@ name = "sw_web"
 version = "0.35.0"
 dependencies = [
  "eframe",
+ "exact_units",
  "futures-channel",
  "js-sys",
  "log",
@@ -7265,6 +7266,7 @@ dependencies = [
 name = "sw_web_testkit"
 version = "0.35.0"
 dependencies = [
+ "exact_units",
  "futures-util",
  "serde",
  "serde_json",
@@ -7272,7 +7274,6 @@ dependencies = [
  "tokio",
  "tokio-tungstenite",
  "wire_weaver_client",
- "ww_si",
 ]
 
 [[package]]

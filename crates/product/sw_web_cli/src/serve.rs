@@ -6,8 +6,7 @@ use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::thread::JoinHandle;
-use std::time::Duration;
-use ww_si::Bytes;
+use ww_si::{Bytes, Secs};
 
 /// The connections answered at once at most; more wait for the system to hand them over.
 pub const WORKERS: usize = 8;
@@ -16,7 +15,7 @@ pub const WORKERS: usize = 8;
 const HEAD_MAX: Bytes<u64> = Bytes::new(16 * 1024);
 
 /// How long a browser may take for a part of its request or of the answer.
-const PATIENCE: Duration = Duration::from_secs(10);
+const PATIENCE: Secs<u32> = Secs::new(10);
 
 /// Serves a folder on one address until the process ends.
 #[derive(Debug)]
@@ -68,8 +67,8 @@ impl Server {
 
 /// Answers the one request of `stream`.
 fn answer(mut stream: TcpStream, folder: &Path) -> std::io::Result<()> {
-    stream.set_read_timeout(Some(PATIENCE))?;
-    stream.set_write_timeout(Some(PATIENCE))?;
+    stream.set_read_timeout(Some(PATIENCE.into()))?;
+    stream.set_write_timeout(Some(PATIENCE.into()))?;
     let mut reader = BufReader::new((&stream).take(HEAD_MAX.get()));
     let mut request = String::new();
     reader.read_line(&mut request)?;

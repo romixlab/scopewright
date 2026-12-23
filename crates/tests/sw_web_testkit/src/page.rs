@@ -1,6 +1,7 @@
 //! A start page on an address of this PC, with the device behind it.
 
 use crate::Seen;
+use exact_units::Secs;
 use futures_util::{SinkExt as _, StreamExt as _};
 use std::io;
 use std::net::{IpAddr, SocketAddr};
@@ -33,7 +34,7 @@ const HARNESS: &str = include_str!("harness.js");
 const HEAD_MAX: usize = 16 * 1024;
 
 /// How long a page may take for a picture of its canvas.
-const PICTURE_PATIENCE: Duration = Duration::from_secs(20);
+const PICTURE_PATIENCE: Secs<u32> = Secs::new(20);
 
 /// Which start page the browser gets.
 #[derive(Clone, Debug)]
@@ -135,8 +136,8 @@ impl Page {
     /// # Errors
     ///
     /// What was told, when it was never enough.
-    pub fn wait(&self, patience: Duration, enough: impl Fn(&Seen) -> bool) -> Result<Seen, Seen> {
-        let until = Instant::now() + patience;
+    pub fn wait(&self, patience: Secs<u32>, enough: impl Fn(&Seen) -> bool) -> Result<Seen, Seen> {
+        let until = Instant::now() + Duration::from(patience);
         let mut seen = locked(&self.shared.seen);
         loop {
             if enough(&seen) {

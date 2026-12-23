@@ -1,5 +1,6 @@
 //! Project files in the page: the browser's own file dialog to open one, a download to save one.
 
+use exact_units::Millis;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -111,12 +112,12 @@ fn download(name: &str, bytes: &[u8]) -> Result<(), JsValue> {
     link.click();
     // The browser reads the address after the click returns.
     let forget = Closure::once_into_js(move || Url::revoke_object_url(&address));
-    window()?.set_timeout_with_callback_and_timeout_and_arguments_0(forget.unchecked_ref(), ADDRESS_KEPT_MS)?;
+    window()?.set_timeout_with_callback_and_timeout_and_arguments_0(forget.unchecked_ref(), ADDRESS_KEPT.get())?;
     Ok(())
 }
 
 /// How long a download's address stays valid: the time a browser may take to ask where it goes.
-const ADDRESS_KEPT_MS: i32 = 60_000;
+const ADDRESS_KEPT: Millis<i32> = Millis::new(60_000);
 
 fn window() -> Result<web_sys::Window, JsValue> {
     web_sys::window().ok_or_else(|| "this is no page".into())

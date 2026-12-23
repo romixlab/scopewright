@@ -7,11 +7,12 @@ use std::time::Duration;
 use sw_hub_testkit::NetworkDevice;
 use sw_web_cli::{MANIFEST, Server};
 use sw_web_testkit::{Backend, Browser, Front, Kind, Page, Seen, Start};
+use ww_si::Secs;
 
 const LOCALHOST: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
 
 /// How long a browser may take from its start to the app's first picture: it compiles the bundle on a busy CPU.
-const PATIENCE: Duration = Duration::from_secs(120);
+const PATIENCE: Secs<u32> = Secs::new(120);
 
 /// Pictures that differ, without a hand on the app, before a value counts as live.
 const LIVE_PICTURES: usize = 4;
@@ -66,7 +67,7 @@ fn keep(page: &Page, name: &str) {
 
 /// The picture changes by itself from now on, and no error was told.
 fn live(page: &Page, name: &str) {
-    let from = page.wait(Duration::ZERO, |_| true).unwrap_or_default().last();
+    let from = page.wait(Secs::new(0), |_| true).unwrap_or_default().last();
     let seen = page.wait(PATIENCE, |seen| seen.pictures_from(from) >= LIVE_PICTURES || !seen.errors.is_empty());
     keep(page, name);
     let seen = seen.unwrap_or_else(|seen| panic!("{} pictures only", seen.pictures_from(from)));
@@ -93,10 +94,7 @@ fn opens_the_demo(kind: Kind, backend: Backend, query: &str, name: &str) {
     keep(&page, name);
     assert_eq!(seen.errors, Vec::<String>::new());
     let (median, most, rate) = seen.times_from(from).expect("frames were timed");
-    println!(
-        "{name}: a frame takes the app {median:.1} ms, 95 % at most {most:.1} ms; {:.0} a second",
-        rate.get()
-    );
+    println!("{name}: a frame takes the app {median:.1}, 95 % at most {most:.1}; {:.0} a second", rate.get());
 }
 
 #[test]

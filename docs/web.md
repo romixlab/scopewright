@@ -73,7 +73,7 @@ offers it, and with WebGL2 elsewhere. The Drawing page of the app's settings set
 Browsers offer WebGPU only on pages from `https` or `localhost`. A page that a
 device serves over plain `http` therefore always uses WebGL2.
 
-## A site on https and a device on the local network
+## An https site and a local device
 
 Devices serve plain `ws://`, and a page from `https` may connect to one only with the person's permission. Chromium
 asks for access to the local network at the first connection. Without that permission the connection closes at once,

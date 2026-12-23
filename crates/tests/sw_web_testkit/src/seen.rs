@@ -1,7 +1,7 @@
 //! What the harness in the page tells.
 
+use exact_units::{Hz, Millis};
 use serde::Deserialize;
-use ww_si::Hz;
 
 /// One frame of the app's canvas.
 #[derive(Clone, Debug, Default, Deserialize)]
@@ -9,9 +9,11 @@ pub struct Frame {
     /// The frame's number, from 1.
     pub frame: u64,
     /// How long the app took to draw it.
-    pub took_ms: f64,
+    #[serde(rename = "took_ms")]
+    pub took: Millis<f64>,
     /// The time since the frame before.
-    pub gap_ms: f64,
+    #[serde(rename = "gap_ms")]
+    pub gap: Millis<f64>,
     /// The backend that drew it.
     pub renderer: String,
     /// How many colours the canvas showed, on the frames looked at.
@@ -73,15 +75,16 @@ impl Seen {
     /// The median and the 95th percentile of the time the app took for a frame from `from` on, and the rate at which
     /// the browser showed them. `None` before the first.
     #[must_use]
-    pub fn times_from(&self, from: u64) -> Option<(f64, f64, Hz<f64>)> {
+    pub fn times_from(&self, from: u64) -> Option<(Millis<f64>, Millis<f64>, Hz<f64>)> {
         let timed: Vec<&Frame> = self.frames.iter().filter(|frame| frame.frame >= from && frame.hash.is_none()).collect();
-        let sorted = |of: fn(&Frame) -> f64| {
-            let mut times: Vec<f64> = timed.iter().map(|frame| of(frame)).collect();
+        let sorted = |of: fn(&Frame) -> Millis<f64>| {
+            let mut times: Vec<f64> = timed.iter().map(|frame| of(frame).get()).collect();
             times.sort_by(f64::total_cmp);
             times
         };
-        let (took, gaps) = (sorted(|frame| frame.took_ms), sorted(|frame| frame.gap_ms));
+        let (took, gaps) = (sorted(|frame| frame.took), sorted(|frame| frame.gap));
         let median = |times: &[f64]| times.get(times.len() / 2).copied();
-        Some((median(&took)?, *took.get(took.len() * 95 / 100)?, Hz::new(1000.0 / median(&gaps)?)))
+        let most = *took.get(took.len() * 95 / 100)?;
+        Some((Millis::new(median(&took)?), Millis::new(most), Hz::new(1000.0 / median(&gaps)?)))
     }
 }

@@ -44,7 +44,7 @@ const ICON_PNG: &[u8] = include_bytes!("../assets/icon_256.png");
 /// The longest one frame writes to the sessions' stores: a page has no thread for it, and a frame drawn at 60 Hz has
 /// 16 ms. What stays queued is written in the next frames.
 #[cfg(target_arch = "wasm32")]
-const STORE_WRITES_MAX: Duration = Duration::from_millis(4);
+const STORE_WRITES_MAX: exact_units::Millis<u32> = exact_units::Millis::new(4);
 
 /// What the user configured; persisted between runs through eframe storage (`app.ron`).
 #[derive(Default, serde::Serialize, serde::Deserialize)]
@@ -579,7 +579,7 @@ impl eframe::App for App {
         }
         self.main.close_outlived();
         #[cfg(target_arch = "wasm32")]
-        if sw_capture::eventfull_store::write_queued(STORE_WRITES_MAX) {
+        if sw_capture::eventfull_store::write_queued(STORE_WRITES_MAX.into()) {
             ctx.request_repaint();
         }
     }

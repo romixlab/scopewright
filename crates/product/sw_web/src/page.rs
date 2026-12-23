@@ -35,54 +35,75 @@ fn start() {
     });
 }
 
+/// What the page's address asks for, and what the browser keeps for it.
+struct Asked {
+    device: Result<Option<String>, String>,
+    demo: bool,
+    forced: Option<Choice>,
+    setting: Choice,
+}
+
+impl Asked {
+    fn of(document: &Document) -> Result<Self, JsValue> {
+        let location = document.location().ok_or("this page has no address")?;
+        let (query, host) = (location.search()?, location.host()?);
+        let site = document.query_selector(SITE_MARK)?.is_some();
+        let keys = web_sys::UrlSearchParams::new_with_str(&query)?;
+        Ok(Self {
+            device: crate::device(keys.get(DEVICE_KEY).as_deref(), &host, site).map_err(|error| error.to_string()),
+            demo: keys.has(DEMO_KEY),
+            forced: Choice::from_query(&query),
+            setting: kept_choice(),
+        })
+    }
+}
+
 async fn run() -> Result<(), JsValue> {
     let window = web_sys::window().ok_or("this is no page")?;
     let document = window.document().ok_or("this page has no document")?;
-    let (query, host) = (window.location().search()?, window.location().host()?);
-    let site = document.query_selector(SITE_MARK)?.is_some();
-    let keys = web_sys::UrlSearchParams::new_with_str(&query)?;
-    let (asked, demo) = (keys.get(DEVICE_KEY), keys.has(DEMO_KEY));
-    let device = crate::device(asked.as_deref(), &host, site);
-
-    let (forced, setting) = (Choice::from_query(&query), kept_choice());
-
+    let asked = Asked::of(&document)?;
     let options = eframe::WebOptions {
-        wgpu_options: ve_gpu::web::configuration(forced.unwrap_or(setting)),
+        wgpu_options: ve_gpu::web::configuration(asked.forced.unwrap_or(asked.setting)),
         ..eframe::WebOptions::default()
     };
     let canvas = canvas_over(&document)?;
-    let create: eframe::AppCreator<'static> = Box::new(move |cc| {
-        let build = scopewright::build_info();
-        if let Some(render_state) = &cc.wgpu_render_state {
-            // For the tests of the page, and for a report of a drawing fault.
-            let in_use = ve_gpu::web::in_use(render_state);
-            canvas_attribute("data-renderer", in_use);
-            App::show_drawing(
-                &cc.egui_ctx,
-                Drawing {
-                    in_use,
-                    setting,
-                    forced: forced.is_some(),
-                    keep: Box::new(keep_choice),
-                },
-            );
-        }
-        let layered = Layered::defaults(sw_settings::tool(build.version));
-        let mut app = App::new(cc, None, build, layered, None)?;
-        let files = Arc::new(Files::default());
-        ask_before_close(app.use_page(Arc::new(Dialog(Arc::clone(&files))), files));
-        match device {
-            Ok(Some(url)) => app.open_device_at(&url, Arc::new(|work| wasm_bindgen_futures::spawn_local(work))),
-            Ok(None) => {}
-            Err(error) => app.warn(format!("No device was opened: {error}")),
-        }
-        if demo {
-            app.open_demo();
-        }
-        Ok(Box::new(app))
-    });
-    eframe::WebRunner::new().start(canvas, options, create).await
+    eframe::WebRunner::new().start(canvas, options, Box::new(move |cc| app(cc, asked))).await
 }
+
+/// The app with what the page asks for open in it.
+fn app(cc: &eframe::CreationContext<'_>, asked: Asked) -> AppCreated {
+    let build = scopewright::build_info();
+    if let Some(render_state) = &cc.wgpu_render_state {
+        // For the tests of the page, and for a report of a drawing fault.
+        let in_use = ve_gpu::web::in_use(render_state);
+        canvas_attribute("data-renderer", in_use);
+        App::show_drawing(
+            &cc.egui_ctx,
+            Drawing {
+                in_use,
+                setting: asked.setting,
+                forced: asked.forced.is_some(),
+                keep: Box::new(keep_choice),
+            },
+        );
+    }
+    let layered = Layered::defaults(sw_settings::tool(build.version));
+    let mut app = App::new(cc, None, build, layered, None)?;
+    let files = Arc::new(Files::default());
+    ask_before_close(app.use_page(Arc::new(Dialog(Arc::clone(&files))), files));
+    match asked.device {
+        Ok(Some(url)) => app.open_device_at(&url, Arc::new(|work| wasm_bindgen_futures::spawn_local(work))),
+        Ok(None) => {}
+        Err(error) => app.warn(format!("No device was opened: {error}")),
+    }
+    if asked.demo {
+        app.open_demo();
+    }
+    Ok(Box::new(app))
+}
+
+/// What eframe takes from the function that makes the app.
+type AppCreated = Result<Box<dyn eframe::App>, Box<dyn std::error::Error + Send + Sync>>;
 
 /// The key of the browser's storage that keeps the renderer setting.
 const RENDERER_KEY: &str = "scopewright.renderer";

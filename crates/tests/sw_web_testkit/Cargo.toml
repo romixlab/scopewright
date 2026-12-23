@@ -17,7 +17,7 @@ tempfile = { workspace = true }
 tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "sync", "time"] }
 tokio-tungstenite = { workspace = true }
 wire_weaver_client = { workspace = true }
-ww_si = { workspace = true, features = ["std"] }
+exact_units = { workspace = true, features = ["serde", "time"] }
 
 [lints]
 workspace = true

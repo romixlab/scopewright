@@ -19,6 +19,7 @@ sw_commands = { workspace = true }
 sw_session_ui = { workspace = true }
 sw_settings = { workspace = true }
 eframe = { workspace = true, features = ["wgpu"] }
+exact_units = { workspace = true, features = ["time"] }
 futures-channel = { workspace = true }
 js-sys = { workspace = true }
 log = { workspace = true }
