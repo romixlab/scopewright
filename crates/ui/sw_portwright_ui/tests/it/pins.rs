@@ -3,7 +3,7 @@
 use egui::vec2;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
-use portwright_api::{Orientation, SbuFunction};
+use portwright_api::{BoardVariant, Orientation, SbuFunction};
 use sw_mock_portwright::mock::Supply;
 use sw_panel_testkit::{Bench, Opened, shows, snapshot_options, until};
 
@@ -62,11 +62,25 @@ fn let_go_frees_the_pins() {
 #[test]
 fn the_usb_tile_routes_free_pins_to_the_hub() {
     let bench = Bench::start();
+    bench.mock.with(|state| state.variant = BoardVariant::Plus);
     let mut h = open(&bench);
     until(&mut h, "free pins", |h| !is_off(h, "USB"));
     h.get_by_label("USB").click();
     until(&mut h, "the route", |h| shows(h, "SBU1: USB"));
     assert_eq!(bench.mock.with(|state| state.sbu_function), SbuFunction::Usb);
+}
+
+#[test]
+fn a_main_board_offers_no_usb_on_the_sbu_pins() {
+    let bench = Bench::start();
+    let mut h = open(&bench);
+    until(&mut h, "the board", |h| shows(h, "SBU as USB"));
+    let usb = h.get_by_label("USB").accesskit_node();
+    assert!(usb.is_disabled());
+    assert_eq!(
+        usb.description().as_deref(),
+        Some("Only the Plus board has a port of its hub wired to the SBU pins.")
+    );
 }
 
 #[test]

@@ -32,6 +32,9 @@ const RELEASE_IO: &str = "header.release_io";
 const VIO: &str = "vio.level";
 const DETECT: &str = "vio.detect";
 
+/// Why a Main board offers no USB on the SBU pins.
+const NO_SBU_USB: &str = "Only the Plus board has a port of its hub wired to the SBU pins.";
+
 /// What the person asked for.
 #[derive(Debug, Clone, PartialEq)]
 enum Ask {
@@ -66,6 +69,11 @@ impl DeviceView for PinsView {
         let holder = device.model().sbu_holder().filter(|_| device.state() == State::Ready);
         let foot = holder.map(|holder| format!("SBU pins: {}. The others wait for it.", words::held(&holder)));
         let card = device.card("Pins").not_here("H0 at VIO", "H0 works at 3.3 V only.");
+        let card = if device.model().lacks_sbu_usb() {
+            card.not_here("SBU as USB", NO_SBU_USB)
+        } else {
+            card
+        };
         let card = match &foot {
             Some(foot) => card.note(foot),
             None => card,
