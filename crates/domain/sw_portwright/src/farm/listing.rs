@@ -119,7 +119,7 @@ pub struct Listing {
 
 impl Listing {
     /// Takes the devices the session lists at `now`. A dongle it no longer lists left: it stays with its last role
-    /// until [Self::forget].
+    /// until [`Self::forget`].
     pub fn take(&mut self, devices: impl IntoIterator<Item = DeviceInfoOwned>, now: Millis<u64>) {
         let listed = devices.into_iter().filter_map(|info| Dongle::of(info, now));
         let mut before = std::mem::take(&mut self.dongles);
@@ -143,7 +143,7 @@ impl Listing {
         self.keep_most();
     }
 
-    /// Leaves out the dongles that left first while there are more than [FARM_MAX].
+    /// Leaves out the dongles that left first while there are more than [`FARM_MAX`].
     fn keep_most(&mut self) {
         let max = usize::try_from(FARM_MAX.get()).unwrap_or(usize::MAX);
         while self.dongles.len() > max {
@@ -156,9 +156,9 @@ impl Listing {
         }
     }
 
-    /// Leaves out the dongles that left; they come back when they are plugged in again.
-    pub fn forget(&mut self) {
-        self.dongles.retain(|_, dongle| !dongle.is_gone());
+    /// Leaves out the dongles that left `host`; they come back when they are plugged in again.
+    pub fn forget(&mut self, host: &Host) {
+        self.dongles.retain(|_, dongle| !dongle.is_gone() || dongle.host != *host);
     }
 
     /// The dongle of `key`.

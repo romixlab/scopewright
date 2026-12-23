@@ -1,6 +1,6 @@
 [package]
 name = "sw_portwright_ui"
-description = "Portwright's panels: power switches, the meter, plug state, USB Power Delivery offers"
+description = "Portwright's panels: power switches, the meter, plug state, USB Power Delivery offers, the farm of many dongles"
 authors.workspace = true
 edition.workspace = true
 version.workspace = true
@@ -21,7 +21,18 @@ portwright_api = { workspace = true, features = ["std"] }
 exact_units = { workspace = true, features = ["electrical"] }
 # the parts every device panel is drawn with
 ve_device = { workspace = true }
+# the light of a tile
+ve_dash = { workspace = true }
 ve_theme = { workspace = true }
+# the farm: its feed, the update of several dongles, and its widget, which belongs to no role
+ve_basics = { workspace = true }
+ve_widget = { workspace = true }
+sw_dfu = { workspace = true }
+futures-lite = { workspace = true }
+inventory = { workspace = true }
+typetag = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
 # the board's drawing
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true, features = ["std"] }
@@ -31,8 +42,18 @@ ww_user_info = { workspace = true, features = ["std"] }
 
 [dev-dependencies]
 egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
+# the runtime a test settles by hand before each frame
+ve_basics = { workspace = true, features = ["test-support"] }
+sw_actors = { workspace = true }
+sw_commands = { workspace = true }
+sw_devices = { workspace = true, features = ["test-support"] }
+sw_fake_device = { workspace = true }
 sw_mock_portwright = { workspace = true }
 sw_panel_testkit = { workspace = true }
+sw_ui_testkit = { workspace = true }
+# a firmware from before the introspection
+ww_self = { workspace = true }
+ww_uart = { workspace = true }
 
 [lints]
 workspace = true

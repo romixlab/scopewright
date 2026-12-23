@@ -3,6 +3,7 @@
 use super::Presence;
 use crate::power::{HELD, Power, trip_reason, trip_word};
 use portwright_api::{GuardTrip, VbusState};
+use serde::{Deserialize, Serialize};
 use sw_tree::live::Link;
 use ww_si::prefix::Milli;
 use ww_si::units::Ampere as AmpereUnit;
@@ -121,7 +122,7 @@ impl Standing {
 }
 
 /// Which tiles show.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub enum Filter {
     /// Every dongle.
     #[default]

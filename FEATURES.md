@@ -126,6 +126,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [DEV-31 Hub tests flake under load](features/dev/DEV-31-hub-tests-flake-under.md): Hub tests no longer time out on a loaded PC, as a port's maker sets its call deadline.
 - ✅ [DEV-33 Observed properties](features/dev/DEV-33-observed-properties.md): Properties a device sends at each change are listed as sources, recorded as tracks and watched in the device view.
 - ✅ [DEV-34 Every panel asks before dangerous calls](features/dev/DEV-34-every-panel-asks.md): A person's destructive, permanent or reset call asks first in every device panel; a setting acts at once.
+- ✅ [DEV-35 Farm of many dongles](features/dev/DEV-35-farm.md): Every dongle as a tile by the computer it sits on, with cut, cycle and update for all or the picked ones.
 
 ## Power (`PWR`)
 

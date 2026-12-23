@@ -22,6 +22,8 @@ sw_devices_api = { workspace = true, features = ["std"] }
 sw_items = { workspace = true, features = ["std"] }
 # the describers are found by the app through it
 inventory = { workspace = true }
+# the filter of the farm is saved with its layout
+serde = { workspace = true }
 # the dongle's API: the types it sends and the errors it refuses with
 portwright_api = { workspace = true, features = ["std"] }
 wire_weaver = { workspace = true, features = ["std"] }

@@ -23,6 +23,5 @@ interface, `FirmwareUpdater`, that a crate submits.
 Not there yet:
 
 - The real updater, without which the button is off with the reason.
-- One button for several devices (`update_all` runs them one after another).
 - A dongle found in its bootloader by a panel that opens later: the updater has to list them.
 - A dongle on an older wire line, which answers no call of this app: the updater has to restart it.

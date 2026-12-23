@@ -114,8 +114,8 @@ impl Batch {
         }
     }
 
-    /// How many dongles came to an outcome that `is` is true for.
-    pub fn count(&self, is: impl Fn(&Outcome) -> bool) -> usize {
-        self.targets.iter().filter(|(_, outcome)| is(outcome)).count()
+    /// Whether a dongle refused, or did not do what was asked.
+    pub fn has_refused(&self) -> bool {
+        self.targets.iter().any(|(_, outcome)| matches!(outcome, Outcome::Refused(_)))
     }
 }

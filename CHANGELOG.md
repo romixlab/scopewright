@@ -6,6 +6,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ## [Unreleased]
 
+### Added
+
+- Farm: many dongles as tiles by computer, with cut, cycle and update for all or the picked ones (DEV-35).
+
 ## [0.35.0] - 2026-12-23
 
 ### Added

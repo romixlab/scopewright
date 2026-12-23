@@ -55,7 +55,9 @@ fn a_dongle_that_left_stays_with_its_role_until_it_is_forgotten() {
     farm.take([], at(9_000));
     let left = farm.get("usb:1:1:A").expect("it stays");
     assert_eq!((left.name(), &left.presence), ("pw0", &Presence::Gone(at(1_000))), "since when it left first");
-    farm.forget();
+    farm.forget(&Host::Network("rack-a".to_owned()));
+    assert!(farm.get("usb:1:1:A").is_some(), "it sat on another computer");
+    farm.forget(&Host::Here);
     assert!(farm.get("usb:1:1:A").is_none());
     farm.take([device("usb:1:1:A", Some("pw3"), DeviceState::Open)], at(10_000));
     assert_eq!(names(&farm), ["pw3"]);
@@ -185,6 +187,6 @@ fn dongles_are_cut_one_after_another_and_one_refusal_stops_none() {
 fn dongles_are_cycled_at_the_same_moment() {
     let mut cycle = batch(Act::Cycle);
     assert_eq!(keys(&cycle.next()), ["a", "b", "c"]);
-    assert_eq!(cycle.count(|outcome| *outcome == Outcome::Asked), 3);
+    assert!(cycle.targets().iter().all(|(_, outcome)| *outcome == Outcome::Asked));
     assert!(cycle.next().is_empty());
 }

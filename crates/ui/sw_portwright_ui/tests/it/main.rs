@@ -4,6 +4,7 @@
 //! `tests/snapshots/`.
 
 mod asking;
+mod farm;
 mod info;
 mod inputs;
 mod meter;
@@ -14,6 +15,3 @@ mod settings;
 
 // links the panels, which submit their widget kinds
 use sw_portwright_ui as _;
-
-// For the tests to come; each `as _` goes once a test names the crate.
-use sw_mock_portwright as _;
