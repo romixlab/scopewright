@@ -73,7 +73,7 @@ impl Default for RegisterEditor {
 }
 
 impl RegisterEditor {
-    /// The editor of a BQ769x2, the one chip with a map, with nothing read yet.
+    /// The editor of a BQ76952, the one chip with a map, with nothing read yet.
     pub fn new() -> Self {
         Self {
             map: &BQ769X2,
@@ -221,9 +221,16 @@ impl RegisterEditor {
         self.waiting.len() + usize::from(self.under_way.is_some())
     }
 
-    /// The value a write starts from: the one read, or no bit for a register whose written bits are cleared.
+    /// The value a write starts from: the one read without its reserved bits, or no bit for a register whose written
+    /// bits are cleared.
     pub(crate) fn start(&self, register: &Register) -> Option<u16> {
-        self.raw(register).map(|raw| if register.access == Access::ClearBits { 0 } else { raw })
+        self.raw(register).map(|raw| {
+            if register.access == Access::ClearBits {
+                0
+            } else {
+                raw & register.known_bits()
+            }
+        })
     }
 
     /// The step of `register` that is under way or waits.

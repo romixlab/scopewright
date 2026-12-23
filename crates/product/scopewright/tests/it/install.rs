@@ -6,12 +6,13 @@ use std::process::{Command, Output};
 
 use ve_launch::Install;
 
-/// The app's own program, copied with a stand-in launcher, the desktop entry and the icon into `dir`.
+/// The app's own program, copied with a stand-in launcher and worker, the desktop entry and the icon into `dir`.
 fn package(dir: &Path) -> PathBuf {
     fs::create_dir_all(dir).expect("a package folder");
     let program = dir.join("scopewright");
     fs::copy(env!("CARGO_BIN_EXE_scopewright"), &program).expect("the program copied");
     fs::write(dir.join(sw_launch::LAUNCHER_FILE), "a stand-in launcher").expect("a launcher");
+    fs::write(dir.join(sw_decode::WORKER_FILE), "a stand-in worker").expect("a worker");
     let deploy = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../deploy");
     for file in ["scopewright.desktop", "scopewright.svg"] {
         fs::copy(deploy.join(file), dir.join(file)).expect("a deploy file copied");
@@ -102,17 +103,25 @@ fn the_self_check_names_the_release_the_launcher_started() {
     let root = home.join(".local/lib/scopewright");
     let install = Install::new(&root, "scopewright");
     let id = install.state().expect("a state").current.expect("a current release");
-    let checked = Command::new(install.release_dir(&id).join("scopewright"))
-        .arg("--self-check")
-        .env(ve_launch::launch::ENV_ROOT, &root)
-        .env(ve_launch::launch::ENV_RELEASE, id.as_str())
-        .env(ve_launch::launch::ENV_TRIAL, "0")
-        .env(ve_launch::launch::ENV_LAUNCHER, home.join(".local/bin/scopewright"))
-        .output()
-        .expect("the release runs");
+    let check = || {
+        Command::new(install.release_dir(&id).join("scopewright"))
+            .arg("--self-check")
+            .env(ve_launch::launch::ENV_ROOT, &root)
+            .env(ve_launch::launch::ENV_RELEASE, id.as_str())
+            .env(ve_launch::launch::ENV_TRIAL, "0")
+            .env(ve_launch::launch::ENV_LAUNCHER, home.join(".local/bin/scopewright"))
+            .output()
+            .expect("the release runs")
+    };
+    let checked = check();
     let said = text(&checked);
     assert!(checked.status.success(), "{checked:?}");
     assert!(said.contains(&format!("release {id} of {}: current, good", root.display())), "{said}");
+
+    fs::remove_file(install.release_dir(&id).join(sw_decode::WORKER_FILE)).expect("the worker taken away");
+    let checked = check();
+    assert!(!checked.status.success(), "a release without its decoder worker is incomplete");
+    assert!(String::from_utf8_lossy(&checked.stderr).contains(sw_decode::WORKER_FILE), "{checked:?}");
 }
 
 #[test]

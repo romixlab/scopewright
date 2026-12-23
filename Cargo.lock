@@ -4664,7 +4664,7 @@ dependencies = [
 [[package]]
 name = "portwright_api"
 version = "0.13.1"
-source = "git+https://github.com/vhrdtech/portwright#84ff619a7982da302667b3df5b4b34f0ebdac718"
+source = "git+https://github.com/vhrdtech/portwright#ed8af038d06d237d3d378670fa40c45f383bdfbb"
 dependencies = [
  "ww_adc",
  "ww_api",
@@ -4686,7 +4686,7 @@ dependencies = [
 [[package]]
 name = "portwright_api_host"
 version = "0.39.0"
-source = "git+https://github.com/vhrdtech/portwright#84ff619a7982da302667b3df5b4b34f0ebdac718"
+source = "git+https://github.com/vhrdtech/portwright#ed8af038d06d237d3d378670fa40c45f383bdfbb"
 dependencies = [
  "portwright_api",
  "portwright_board",
@@ -4697,7 +4697,7 @@ dependencies = [
 [[package]]
 name = "portwright_api_update"
 version = "0.1.0"
-source = "git+https://github.com/vhrdtech/portwright#84ff619a7982da302667b3df5b4b34f0ebdac718"
+source = "git+https://github.com/vhrdtech/portwright#ed8af038d06d237d3d378670fa40c45f383bdfbb"
 dependencies = [
  "ww_api",
  "ww_board_info",
@@ -4709,7 +4709,7 @@ dependencies = [
 [[package]]
 name = "portwright_board"
 version = "0.39.0"
-source = "git+https://github.com/vhrdtech/portwright#84ff619a7982da302667b3df5b4b34f0ebdac718"
+source = "git+https://github.com/vhrdtech/portwright#ed8af038d06d237d3d378670fa40c45f383bdfbb"
 dependencies = [
  "portwright_api",
  "portwright_boot",
@@ -4723,12 +4723,12 @@ dependencies = [
 [[package]]
 name = "portwright_boot"
 version = "0.39.0"
-source = "git+https://github.com/vhrdtech/portwright#84ff619a7982da302667b3df5b4b34f0ebdac718"
+source = "git+https://github.com/vhrdtech/portwright#ed8af038d06d237d3d378670fa40c45f383bdfbb"
 
 [[package]]
 name = "portwright_mock"
 version = "0.39.0"
-source = "git+https://github.com/vhrdtech/portwright#84ff619a7982da302667b3df5b4b34f0ebdac718"
+source = "git+https://github.com/vhrdtech/portwright#ed8af038d06d237d3d378670fa40c45f383bdfbb"
 dependencies = [
  "portwright_api",
  "portwright_api_host",
@@ -6156,6 +6156,7 @@ dependencies = [
  "eventfull_audio_record",
  "futures-channel",
  "futures-lite",
+ "inventory",
  "logweaver_marks",
  "serde_json",
  "sw_actors",
@@ -6168,6 +6169,7 @@ dependencies = [
  "sw_capture_api",
  "sw_commands",
  "sw_decode",
+ "sw_decode_api",
  "sw_demo",
  "sw_describe",
  "sw_devices",
@@ -6180,6 +6182,7 @@ dependencies = [
  "sw_layouts",
  "sw_layouts_api",
  "sw_library_api",
+ "sw_mock_portwright",
  "sw_paths",
  "sw_reader",
  "sw_regmap",
@@ -6189,6 +6192,7 @@ dependencies = [
  "sw_settings",
  "sw_sound",
  "sw_sound_testkit",
+ "sw_tree",
  "sw_uart",
  "sw_updates_api",
  "sw_view_api",
@@ -6197,6 +6201,7 @@ dependencies = [
  "trash",
  "wire_weaver",
  "ww_api",
+ "ww_gpio",
  "ww_keyed",
  "ww_self",
  "ww_si",
@@ -7072,10 +7077,7 @@ name = "sw_tree"
 version = "0.34.0"
 dependencies = [
  "futures-lite",
- "sw_actors",
  "sw_api",
- "sw_commands",
- "sw_devices",
  "sw_fake_device",
  "wire_weaver",
  "ww_board_info",

@@ -41,6 +41,15 @@ fn marks<'a>(log: &'a Collect, name: &str) -> Vec<Vec<&'a Owned>> {
     of_name.map(|mark| mark.args.iter().map(|(_, value)| value).collect()).collect()
 }
 
+/// How many marks named `name` `work` leaves on this thread.
+pub(crate) async fn logged(name: &str, work: impl Future<Output = ()>) -> usize {
+    let _alone = exclusive().await;
+    logweaver_marks::set_filter(Filter::up_to(Level::Info));
+    drain();
+    work.await;
+    marks(&drain(), name).len()
+}
+
 /// The async spans named `name`, each as its arguments in the order they were set and how it ended.
 fn spans<'a>(log: &'a Collect, name: &str) -> Vec<(Vec<&'a Owned>, AsyncEnd)> {
     let ids: Vec<_> = log.callsites.iter().filter(|(_, site)| site.name() == name).map(|(id, _)| *id).collect();

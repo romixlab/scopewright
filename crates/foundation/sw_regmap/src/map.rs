@@ -15,6 +15,8 @@ pub struct RegisterMap {
     pub address: u8,
     /// The registers, by rising address; none overlaps the next.
     pub registers: &'static [Register],
+    /// The groups a list of the registers shows them in; each register is in one.
+    pub groups: &'static [Group],
     /// The commands the chip takes by number, by rising number.
     pub commands: &'static [Command],
 }
@@ -26,11 +28,26 @@ impl RegisterMap {
         registers.iter().find(|register| register.address == address)
     }
 
+    /// The registers of `group`, by rising address.
+    pub fn registers_of(&self, group: &'static Group) -> impl Iterator<Item = &'static Register> {
+        let registers = self.registers;
+        registers.iter().filter(move |register| group.holds(register))
+    }
+
     /// The command of the number `number`.
     pub fn command(&self, number: u16) -> Option<&'static Command> {
         let commands = self.commands;
         commands.iter().find(|command| command.number == number)
     }
+}
+
+/// Registers that belong together.
+#[derive(Debug)]
+pub struct Group {
+    /// Its name: "Cells".
+    pub name: &'static str,
+    /// The addresses it covers: the first and the last of each stretch.
+    pub stretches: &'static [(u8, u8)],
 }
 
 /// A register of a chip.
@@ -120,6 +137,13 @@ pub struct Command {
     pub description: &'static str,
 }
 
+impl Group {
+    /// Whether `register` is one of the group.
+    pub fn holds(&self, register: &Register) -> bool {
+        self.stretches.iter().any(|(first, last)| (*first..=*last).contains(&register.address))
+    }
+}
+
 impl Width {
     /// How many bytes, and so addresses, it takes.
     pub const fn takes(self) -> usize {
@@ -152,6 +176,14 @@ impl Register {
         match self.width {
             Width::Byte => 0xff,
             Width::Word => u16::MAX,
+        }
+    }
+
+    /// The bits that mean something, each a 1. The others are reserved: a host writes them as 0.
+    pub fn known_bits(&self) -> u16 {
+        match self.value {
+            Value::Bits(fields) => fields.iter().fold(0, |known, field| known | field.mask()),
+            Value::Number(_) => self.highest(),
         }
     }
 

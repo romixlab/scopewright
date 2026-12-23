@@ -4,4 +4,5 @@ The decoder worker: a process here or on another machine that runs decoders, so 
 the session.
 
 Layer `product`. The program `sw_worker` serves one decoder over its standard input and output, with the messages of
-`sw_link`; it lists the decoders the app links (DEC-1). The app uses it when it sits beside the app's own program.
+`sw_link`; it lists the decoders the app links (DEC-1). The app starts it from the folder of the
+app's own program; a package ships both, of one build.

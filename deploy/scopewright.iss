@@ -2,8 +2,8 @@
 ;
 ;   iscc /DAppVersion=0.27.0 /DPayload=C:\path\to\pkg /O<out> deploy\scopewright.iss
 ;
-; Payload is the unpacked release folder of the Windows package: scopewright.exe, scopewright-launch.exe and the
-; rest. Per user, no administrator: everything goes to %LOCALAPPDATA%\Programs\Scopewright and HKCU.
+; Payload is the unpacked release folder of the Windows package: scopewright.exe, scopewright-launch.exe,
+; sw_worker.exe and the rest. Per user, no administrator: everything goes to %LOCALAPPDATA%\Programs\Scopewright and HKCU.
 ;
 ;   Scopewright.exe       the launcher (scopewright-launch.exe); the Start menu entry and PATH point here
 ;   scopewright.ico

@@ -118,8 +118,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev libwayland-dev libxkbcommon-dev pkg-config
       - name: Install the toolchain of rust-toolchain.toml
         run: rustup toolchain install
-      - name: Build the app and its launcher as just install does
-        run: cargo build --profile deploy --locked -p scopewright -p sw_launch
+      - name: Build the app, its launcher and its decoder worker as just install does
+        run: cargo build --profile deploy --locked -p scopewright -p sw_launch -p sw_worker
       - name: Check that the app names its version
         run: |
           "target/deploy/scopewright$EXE" --version | tee version.txt
@@ -127,7 +127,7 @@ jobs:
       - name: Gather the release folder
         run: |
           mkdir pkg
-          cp "target/deploy/scopewright$EXE" "target/deploy/scopewright-launch$EXE" deploy/scopewright.svg LICENSE-MIT LICENSE-APACHE pkg/
+          cp "target/deploy/scopewright$EXE" "target/deploy/scopewright-launch$EXE" "target/deploy/sw_worker$EXE" deploy/scopewright.svg LICENSE-MIT LICENSE-APACHE pkg/
       - name: Add the desktop entry
         if: runner.os == 'Linux'
         run: cp deploy/scopewright.desktop pkg/

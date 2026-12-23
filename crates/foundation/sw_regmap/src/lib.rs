@@ -14,7 +14,7 @@ mod map;
 mod text;
 
 pub use bq769x2::BQ769X2;
-pub use map::{Access, Command, Field, Register, RegisterMap, Scale, Value, Width};
+pub use map::{Access, Command, Field, Group, Register, RegisterMap, Scale, Value, Width};
 
 /// Every register map, each under its own id.
 pub static MAPS: &[&RegisterMap] = &[&BQ769X2];

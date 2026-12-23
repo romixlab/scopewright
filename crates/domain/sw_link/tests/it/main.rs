@@ -1,7 +1,9 @@
 //! One decoder served over byte streams in memory: what a host asks and what comes back.
 
+mod worker;
+
 use sw_decode_api::{About, BadParams, Decoder, DecoderKind, Input, ItemType, NotAnItem, Output, Port, Span, no_params};
-use sw_link::{AnswerOwned, RequestOwned, WorkOwned, frame, serve};
+use sw_link::{AnswerOwned, Engine, RequestOwned, WorkOwned, frame, serve};
 use ww_api::prelude::*;
 use ww_si::units::Item;
 use ww_si::{Count, Nanos};
@@ -123,6 +125,26 @@ fn an_input_the_decoder_lacks_is_refused() {
     let wrong = WorkOwned::Gap { port: 7, lost: Some(Count::new(1)) };
     let all = answers(&[open(sw_decode_api::VERSION, "echo", &[]), feed(vec![wrong])]);
     assert!(matches!(all.last(), Some(AnswerOwned::Refused { .. })), "{all:?}");
+}
+
+#[test]
+fn a_request_of_a_newer_app_is_refused_and_ends_the_decoder() {
+    let all = answers(&[
+        open(sw_decode_api::VERSION, "echo", &[]),
+        RequestOwned::Unknown(15),
+        RequestOwned::Finish,
+    ]);
+    let [AnswerOwned::Ready, AnswerOwned::Refused { reason }] = all.as_slice() else {
+        panic!("ready, then a refusal: {all:?}")
+    };
+    assert!(reason.as_str().contains("does not know"), "{reason:?}");
+}
+
+#[test]
+fn work_of_a_newer_app_counts_as_not_read() {
+    let mut engine = Engine::new(&ECHO, &[]).expect("it is made");
+    let step = engine.feed(&[WorkOwned::Unknown(15), item(1, b"a")]).expect("it goes on");
+    assert_eq!((step.puts.len(), step.refused.get()), (1, 1));
 }
 
 #[test]

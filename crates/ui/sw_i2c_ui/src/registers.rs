@@ -47,7 +47,7 @@ impl Registers {
         let edit = TextEdit::singleline(&mut self.address).min_size(vec2(ADDR_WIDTH, 0.0)).desired_width(ADDR_WIDTH);
         let edit = ui.add(edit);
         table::name(&edit, WidgetType::TextEdit, "Address of the chip");
-        if edit.on_hover_text("The chip's I2C address in hex; a BQ769x2 leaves the factory at 0x08").changed() {
+        if edit.on_hover_text("The chip's I2C address in hex; a BQ76952 leaves the factory at 0x08").changed() {
             self.editor.forget();
         }
     }

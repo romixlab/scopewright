@@ -71,6 +71,8 @@ pub(crate) struct Process {
     pub(crate) snapshots: Arc<Mutex<Option<&'static ww_snapshots::Resolver>>>,
     /// How the sessions group their runs into tapes, and how many may be open at once.
     pub(crate) tape_settings: Mutex<sw_settings::SessionSettings>,
+    /// The decoders attached to the sources of the sessions (DEC-1).
+    pub(crate) decoders: crate::session::Decoders,
     /// The window's tabs, one per session (PLAT-8).
     pub(crate) tabs: Mutex<crate::tabs::Tabs>,
 }
@@ -106,6 +108,7 @@ impl Process {
             analysis_presets: Mutex::default(),
             snapshots: common.snapshots.clone(),
             tape_settings: Mutex::default(),
+            decoders: crate::session::Decoders::default(),
             tabs: Mutex::default(),
         });
         process.follow_actors();
