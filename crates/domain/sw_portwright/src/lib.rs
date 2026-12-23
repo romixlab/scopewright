@@ -4,6 +4,7 @@
 //! Each module holds what one panel shows, as a [Model](sw_tree::live::Model). [words] puts the dongle's typed
 //! refusals into plain text, [send] makes the quantities it reads.
 
+pub mod farm;
 pub mod info;
 pub mod inputs;
 pub mod meter;

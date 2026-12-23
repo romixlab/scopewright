@@ -19,6 +19,9 @@ const CHANGES_MIN: Millis<u32> = Millis::new(50);
 /// The shortest and the longest time between two readings of the meter.
 const READING_TIMES: (Millis<u32>, Millis<u32>) = (Millis::new(50), Millis::new(500));
 
+/// Why the plug's switch and its cycles take nothing while the PD source runs.
+pub const HELD: &str = "The PD source drives plug VBUS. Switch the source off first.";
+
 /// What the power switches last said.
 #[derive(Debug, Clone, Default)]
 pub struct Power {

@@ -11,7 +11,7 @@ use exact_units::units::Volt as VoltUnit;
 use exact_units::{Prefix, Unit as _};
 use portwright_api::{DataPath, PowerError, VbusMode, VbusState};
 use sw_panels::{DevicePanel, DeviceView, Failed};
-use sw_portwright::power::{Limits, Power, state_text, trip_reason, trip_word};
+use sw_portwright::power::{HELD, Limits, Power, state_text, trip_reason, trip_word};
 use sw_portwright::send::NotSendable;
 use sw_portwright::words;
 use ve_device::{ContactBox, Flow, Number, PlugEnd, Section, State, Wire, WireSwitch, block, sign, wire_row};
@@ -34,8 +34,6 @@ const RELAY: &str = "header.relay";
 
 /// How often a running power cycle is drawn.
 const PROGRESS_EVERY: Millis<u32> = Millis::new(33);
-/// Why the plug's switch and its cycles take no click while the PD source runs.
-const HELD: &str = "The PD source drives plug VBUS. Switch the source off first.";
 
 /// What the person asked for.
 #[derive(Debug, Clone, PartialEq)]

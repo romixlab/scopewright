@@ -6540,7 +6540,10 @@ version = "0.35.0"
 dependencies = [
  "inventory",
  "portwright_api",
+ "sw_api_types",
  "sw_describe",
+ "sw_devices_api",
+ "sw_dfu",
  "sw_items",
  "sw_tree",
  "wire_weaver",
