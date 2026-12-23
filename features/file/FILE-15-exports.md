@@ -17,7 +17,7 @@ tests:
 related: [TL-291, AI-1, AI-9, FILE-8]
 ---
 
-One base for every export. Eventfull's `eventfull_export_core` (CORE-222 there) writes the file; `sw_export` gives the
+One base for every export. Eventfull's `eventfull_export_base` (CORE-222 there) writes the file; `sw_export` gives the
 session's data as typed columns.
 
 - Done: CSV, Excel and tab-separated text. Values stay exact; what a format cannot hold exactly is said before the

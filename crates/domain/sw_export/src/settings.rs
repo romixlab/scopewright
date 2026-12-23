@@ -1,6 +1,6 @@
 //! The settings of an export: the program's, the project's over them, and those of one export over both.
 
-use eventfull_export_core::{DECIMALS_MAX, DecimalMark, FormatInfo, LineEnd, Options, OptionsError, Separator, TimeForm, Units};
+use eventfull_export_base::{DECIMALS_MAX, DecimalMark, FormatInfo, LineEnd, Options, OptionsError, Separator, TimeForm, Units};
 use sw_items::export::{ExportDecimal, ExportDigits, ExportLineEnd, ExportSeparator, ExportSettings, ExportTime, ExportUnits};
 use sw_session_api::ExportRefused;
 use sw_settings as program;

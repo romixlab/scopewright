@@ -1,7 +1,7 @@
 //! The formats files are written in.
 
 use crate::preview::bounded;
-use eventfull_export_core::{Csv, Format, Tsv};
+use eventfull_export_base::{Csv, Format, Tsv};
 use eventfull_export_xlsx::Xlsx;
 use sw_session_api::{EXPORT_FORMATS_MAX, ExportFormatOwned, ExportUses};
 

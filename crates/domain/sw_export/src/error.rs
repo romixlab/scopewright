@@ -1,6 +1,6 @@
 //! Why what is to be exported does not open.
 
-use eventfull_export_core::HeadError;
+use eventfull_export_base::HeadError;
 use eventfull_store::StoreError;
 use sw_session_api::ExportRefused;
 use sw_sound::SoundError;

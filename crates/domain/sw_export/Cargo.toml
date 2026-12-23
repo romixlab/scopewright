@@ -11,7 +11,7 @@ publish = false
 
 [dependencies]
 # the base of every export: sources, formats, the job that writes a file whole or not at all
-eventfull_export_core = { workspace = true }
+eventfull_export_base = { workspace = true }
 # a workbook's writer, in pure Rust
 eventfull_export_xlsx = { workspace = true }
 eventfull_store = { workspace = true }

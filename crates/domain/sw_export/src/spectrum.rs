@@ -1,7 +1,7 @@
 //! The spectrum of a span of a series as a table: a row per frequency, a column per channel.
 
 use crate::{OpenError, Origin};
-use eventfull_export_core::{Column, Fact, Head, Kind, Rows, Source, SourceError, TimeBase, Value};
+use eventfull_export_base::{Column, Fact, Head, Kind, Rows, Source, SourceError, TimeBase, Value};
 use eventfull_store::{Store, describe};
 use eventfull_time::{Tick, TickSpan};
 use exact_units::Ratio64;

@@ -178,7 +178,7 @@ fn a_workbook_reads_back_as_the_engine_gave_it_with_its_parameters_on_a_sheet_of
     let read: Vec<Vec<f64>> = data.rows().skip(1).map(|row| row.iter().map(number).collect()).collect();
     assert_eq!(read, bench.engine(256));
     let facts = book.worksheet_range(&names[1]).expect("the parameters");
-    let fact = |name: &str| facts.rows().find(|row| row[0].to_string() == name).map(|row| row[1].clone());
+    let fact = |name: &str| facts.rows().find(|row| row[0] == name).map(|row| row[1].clone());
     assert_eq!(fact("FFT size").as_ref().map(number), Some(256.0));
     assert_eq!(fact("Sample rate").as_ref().map(number), Some(8000.0));
     assert_eq!(fact("Window"), Some(Data::String("Hann".to_owned())));
@@ -275,7 +275,7 @@ impl Source for Endless {
         &self.0
     }
 
-    fn next(&mut self, rows: &mut eventfull_export_core::Rows) -> Result<(), eventfull_export_core::SourceError> {
+    fn next(&mut self, rows: &mut eventfull_export_base::Rows) -> Result<(), eventfull_export_base::SourceError> {
         while rows.room() > 0 {
             rows.push(self.0.columns().iter().map(|_| sw_export::Value::Int(1_000_000)))?;
         }
@@ -285,11 +285,11 @@ impl Source for Endless {
 
 #[test]
 fn a_text_past_the_clipboards_limit_is_refused() {
-    let column = eventfull_export_core::Column {
+    let column = eventfull_export_base::Column {
         name: "Count".to_owned(),
         unit: String::new(),
         description: String::new(),
-        kind: eventfull_export_core::Kind::Int { min: 0, max: 1_000_000 },
+        kind: eventfull_export_base::Kind::Int { min: 0, max: 1_000_000 },
     };
     let mut endless = Endless(sw_export::Head::new("Endless", vec![column]).expect("a head"));
     let max = Bytes::new(u32::try_from(EXPORT_TEXT_MAX).expect("4 MiB"));

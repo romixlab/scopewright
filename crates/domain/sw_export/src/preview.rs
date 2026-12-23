@@ -1,7 +1,7 @@
 //! A look at an export before it is written, and its text for the clipboard.
 
 use core::ops::ControlFlow;
-use eventfull_export_core::{ExportError, Format, Options, Rows, Source, Tsv, Wording, export_to};
+use eventfull_export_base::{ExportError, Format, Options, Rows, Source, Tsv, Wording, export_to};
 use std::io::{Cursor, Error, ErrorKind, Seek, SeekFrom, Write};
 use sw_session_api::{
     EXPORT_FACTS_MAX, EXPORT_LOSSES_MAX, EXPORT_PREVIEW_COLUMNS_MAX, EXPORT_PREVIEW_ROWS_MAX, EXPORT_TEXT_MAX, ExportColumnOwned,
@@ -13,7 +13,7 @@ use ww_si::{Bytes, Count};
 /// The format [text] writes, whose settings count for it.
 pub const TEXT_FORMAT: &str = "tsv";
 /// What stands in a preview for a value not recorded.
-const NOT_RECORDED: &str = eventfull_export_core::NOT_RECORDED;
+const NOT_RECORDED: &str = eventfull_export_base::NOT_RECORDED;
 
 /// The start of `text` that fits `MAX` bytes, whole characters only.
 pub(crate) fn bounded<const MAX: usize>(text: &str) -> MaxLen<String, MAX> {
