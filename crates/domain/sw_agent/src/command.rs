@@ -65,11 +65,12 @@ const SERVE: &str = "mcp";
 
 /// The command of `launch`.
 ///
-/// No argument changes what the agent trusts, its sandbox or its permissions, and none is the token.
+/// No argument changes what the agent trusts, its sandbox or its permissions, and none is the token. A shell is told
+/// neither the window nor the tile.
 pub fn command(launch: &Launch<'_>) -> Command {
-    let window = launch.window.map(|window| (WINDOW_VARIABLE.to_owned(), window.to_string()));
-    let tile = launch.preset.is_connected() || launch.preset == Preset::Other;
-    let token = tile.then(|| (TILE_VARIABLE.to_owned(), launch.token.to_text()));
+    let is_told = launch.preset.is_connected() || launch.preset == Preset::Other;
+    let window = launch.window.filter(|_| is_told).map(|window| (WINDOW_VARIABLE.to_owned(), window.to_string()));
+    let token = is_told.then(|| (TILE_VARIABLE.to_owned(), launch.token.to_text()));
     Command {
         program: launch.program.to_owned(),
         args: match launch.preset {
@@ -315,7 +316,8 @@ mod tests {
                 assert!(!format!("{command:?}").contains(&secret), "hidden");
                 let tile = command.env.iter().find(|(name, _)| name == TILE_VARIABLE).map(|(_, value)| value);
                 assert_eq!(tile, (preset != Preset::Shell).then_some(&secret), "{}", preset.name());
-                assert!(command.env.contains(&(WINDOW_VARIABLE.to_owned(), "3".to_owned())));
+                let window = command.env.iter().find(|(name, _)| name == WINDOW_VARIABLE).map(|(_, value)| value.as_str());
+                assert_eq!(window, (preset != Preset::Shell).then_some("3"), "{}", preset.name());
             }
         }
     }
