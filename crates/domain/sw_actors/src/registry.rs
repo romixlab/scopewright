@@ -1,6 +1,6 @@
 //! The actors of the process and the connections they call on.
 
-use sw_api_types::{ACTOR_NAME_MAX, ActorId, ActorInfoOwned, ActorKind, CLIENT_MAX, Face, SessionTime};
+use sw_api_types::{ACTOR_NAME_MAX, ActorId, ActorInfoOwned, ActorKind, CLIENT_MAX, Effects, Face, SessionTime};
 use ww_api::prelude::MaxLen;
 
 /// Most actors kept, the departed included, so the acts of a departed actor still name it.
@@ -84,8 +84,8 @@ struct Entry {
     /// The connections the actor is on; none once it departed.
     connections: Vec<Connection>,
     /// Those of [Entry::connections] whose caller shows a held call's question where the call was made: only a
-    /// person's (DEV-27).
-    asking: Vec<Connection>,
+    /// person's (DEV-27). With each, the effects it does not ask about (DEV-34).
+    asking: Vec<(Connection, Effects)>,
 }
 
 /// The actors known to the process, connected or departed.
@@ -146,21 +146,31 @@ impl Registry {
         Ok(entry.info.id)
     }
 
-    /// Binds `connection` to the person on `of` as a caller that shows a held call's question itself.
-    pub(crate) fn also_asking_on(&mut self, of: Connection, connection: Connection) -> Result<ActorId, JoinError> {
+    /// Binds `connection` to the person on `of` as a caller that shows a held call's question itself, but asks
+    /// nothing about a call of which only `unasked` would ask.
+    pub(crate) fn also_asking_on(&mut self, of: Connection, connection: Connection, unasked: Effects) -> Result<ActorId, JoinError> {
         if self.on(of).is_some_and(|actor| actor.kind != ActorKind::Person) {
             return Err(JoinError::NotAPerson);
         }
         let id = self.also_on(of, connection)?;
         if let Some(entry) = self.entries.iter_mut().find(|e| e.info.id == id) {
-            entry.asking.push(connection);
+            entry.asking.push((connection, unasked));
         }
         Ok(id)
     }
 
     /// Whether the caller on `connection` shows a held call's question itself.
     pub(crate) fn asks_on(&self, connection: Connection) -> bool {
-        self.entries.iter().any(|e| e.asking.contains(&connection))
+        self.unasked_on(connection).is_some()
+    }
+
+    /// The effects the caller on `connection` does not ask about; `None` for one that shows no question.
+    pub(crate) fn unasked_on(&self, connection: Connection) -> Option<Effects> {
+        self.entries
+            .iter()
+            .flat_map(|e| &e.asking)
+            .find(|(c, _)| *c == connection)
+            .map(|(_, unasked)| *unasked)
     }
 
     /// The name an arriving actor gets: a person's as given, unique among the connected; an agent's or a tool's
@@ -206,7 +216,7 @@ impl Registry {
     pub(crate) fn leave(&mut self, connection: Connection) -> Option<ActorId> {
         let entry = self.entries.iter_mut().find(|e| e.connections.contains(&connection))?;
         entry.connections.retain(|c| *c != connection);
-        entry.asking.retain(|c| *c != connection);
+        entry.asking.retain(|(c, _)| *c != connection);
         self.moved = true;
         entry.connections.is_empty().then_some(entry.info.id)
     }
