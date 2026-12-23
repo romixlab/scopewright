@@ -24,6 +24,8 @@ inventory = { workspace = true }
 jiff = { workspace = true }
 # a role's panel as a widget, saved with its layout
 serde = { workspace = true }
+# the tile a widget is, read from what is saved of it
+serde_json = { workspace = true }
 typetag = { workspace = true }
 # the session's change feed, followed through the gate
 sw_api = { workspace = true, features = ["local"] }

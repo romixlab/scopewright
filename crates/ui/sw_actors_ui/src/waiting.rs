@@ -3,16 +3,26 @@
 //!
 //! Cheap enough for every frame: it reads the actors' waiting generation, an atomic, and lists the approvals only
 //! when that moved. The actors wake the window when a call starts or stops waiting, also while it is idle.
+//!
+//! An agent's tile reads its own agent's calls here too and draws them in the panel's words (AI-29).
 
-use crate::Notice;
 use crate::model::Now;
+use crate::{Notice, approvals, text};
+use egui::{RichText, ScrollArea, Ui, ViewportId};
 use std::sync::Arc;
-use sw_actors::Actors;
+use sw_actors::{Actors, Watching};
 use sw_api::sw_actors_api::ApprovalFilter;
-use sw_api::sw_api_types::{ApprovalId, ApprovalOwned};
-use ve_theme::{Tone, motion};
-use ww_si::Count;
+use sw_api::sw_api_types::{AnswerOwned, ApprovalId, ApprovalOwned};
+use ve_theme::{Tip, Tone, UiExt as _, motion};
+use ww_api::prelude::MaxLen;
 use ww_si::units::Entry;
+use ww_si::{Count, Millis};
+
+/// The height a call's arguments take at most; longer ones scroll, so all of them can be read before an answer.
+const ARGS_HEIGHT_MAX_POINTS: f32 = 60.0;
+
+/// How often a watch looks by itself when the actors have no place for one more waker.
+const LOOK_EVERY: Millis<u32> = Millis::new(1_000);
 
 /// A call that waits, with its actor's name.
 struct Held {
@@ -24,6 +34,8 @@ struct Held {
 pub struct Waiting {
     actors: Arc<Actors>,
     now: Now,
+    /// The window the actors wake, and the wakes; `None` while they have no place for one more.
+    woken: Option<(ViewportId, Watching)>,
     seen: Option<u64>,
     pending: Vec<Held>,
     /// When the newest call started to wait, on the window's clock (egui's input time, in seconds).
@@ -34,12 +46,36 @@ impl Waiting {
     /// Watches the calls held by `actors`, counting time by the session clock `now`; repaints the window of `ctx`
     /// when a call starts or stops waiting.
     pub fn new(actors: Arc<Actors>, now: Now, ctx: &egui::Context) -> Self {
-        actors.wake_on_waiting(ve_basics::calls::waker(ctx));
-        Self { actors, now, seen: None, pending: Vec::new(), arrived: None }
+        let mut waiting = Self {
+            actors,
+            now,
+            woken: None,
+            seen: None,
+            pending: Vec::new(),
+            arrived: None,
+        };
+        waiting.stay_woken(ctx);
+        waiting
+    }
+
+    /// Has the actors wake the window of `ctx`, which is another one after a tile moved; without a place for one more
+    /// waker, a frame is due soon instead.
+    fn stay_woken(&mut self, ctx: &egui::Context) {
+        let window = ctx.viewport_id();
+        if self.woken.as_ref().is_some_and(|(woken, _)| *woken == window) {
+            return;
+        }
+        // The old place is free before a new one is asked for.
+        self.woken = None;
+        match self.actors.wake_on_waiting(ve_basics::calls::waker(ctx)) {
+            Ok(watching) => self.woken = Some((window, watching)),
+            Err(_full) => ctx.request_repaint_after(LOOK_EVERY.into()),
+        }
     }
 
     /// Takes in what changed since the last frame; the notices name each call that started to wait.
     pub fn poll(&mut self, ctx: &egui::Context) -> Vec<Notice> {
+        self.stay_woken(ctx);
         let generation = self.actors.waiting_generation();
         if self.seen == Some(generation) {
             return Vec::new();
@@ -72,6 +108,47 @@ impl Waiting {
         self.pending.iter().filter(move |h| h.who == who).map(|h| &h.approval)
     }
 
+    /// The time `approval` has left, as "4:05"; `None` once it ran out.
+    pub fn left(&self, approval: &ApprovalOwned) -> Option<String> {
+        let now = (self.now)();
+        (now < approval.expires).then(|| text::left(now, approval.expires))
+    }
+
+    /// Draws what the actor called `who` asks for with `approval`: the command in words, its device, its effects and
+    /// the time left, then its path and its arguments.
+    pub fn about(&self, ui: &mut Ui, who: &str, approval: &ApprovalOwned) {
+        ui.horizontal_wrapped(|ui| {
+            ui.label(RichText::new(format!("{who} asks to run {}", in_words(approval))).strong());
+            let device = ui.muted_label(format!("on {}", Self::device(approval)));
+            Tip::new("Device").text("The device the command goes to").show(device);
+            approvals::effects(ui, approval.effects);
+            let left = self.left(approval).unwrap_or_else(|| "0:00".to_owned());
+            Tip::new("Time left")
+                .text("Minutes and seconds until the call expires unanswered and is refused")
+                .show(ui.muted_label(format!("{left} left")));
+        });
+        let path = ui.label(RichText::new(approval.path.as_str()).monospace());
+        Tip::new("Command").text("The command it called").show(path);
+        if approval.args.as_str().is_empty() {
+            return;
+        }
+        let scroll = ScrollArea::vertical().id_salt(("sw_actors_ui::args", approval.id.0));
+        scroll.max_height(ARGS_HEIGHT_MAX_POINTS).show(ui, |ui| {
+            let args = ui.label(RichText::new(approval.args.as_str()).monospace());
+            Tip::new("Arguments").text("The command's arguments, as JSON").show(args);
+        });
+    }
+
+    /// The device `approval` is about, by its role, or "the app".
+    pub fn device(approval: &ApprovalOwned) -> &str {
+        approval.role.as_ref().map_or("the app", |role| role.0.as_str())
+    }
+
+    /// The answer that refuses a call and gives no reason.
+    pub fn refusal() -> AnswerOwned {
+        AnswerOwned::Refuse { why: MaxLen::new(String::new()).expect("an empty reason fits") }
+    }
+
     /// How many calls wait.
     pub fn count(&self) -> Count<Entry, u32> {
         Count::new(u32::try_from(self.pending.len()).expect("at most APPROVALS_MAX calls wait"))
@@ -90,4 +167,14 @@ impl Waiting {
             .map_or_else(|| "An agent".to_owned(), |a| a.name.as_str().to_owned());
         Held { approval, who }
     }
+}
+
+/// The command of `approval` in words, without its device: "plug vbus cycle" of `devices.pw0.plug.vbus_cycle`.
+fn in_words(approval: &ApprovalOwned) -> String {
+    let path = approval.path.as_str();
+    let on_device = approval.role.as_ref().and_then(|role| {
+        let of_role = path.strip_prefix("devices.")?.strip_prefix(role.0.as_str())?;
+        of_role.strip_prefix('.')
+    });
+    on_device.unwrap_or(path).replace(['.', '_'], " ")
 }

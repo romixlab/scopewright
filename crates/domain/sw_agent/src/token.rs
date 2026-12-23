@@ -28,8 +28,20 @@ impl TileId {
 
 /// The secret of a running program. Whoever has it speaks as the tile's agent, so it goes to the program's environment
 /// alone, and is never an argument, saved, logged or shown. Valid while the program runs.
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone)]
 pub struct Token([u8; 16]);
+
+/// Compares every byte whatever the first ones are, so the time it takes tells nothing about the token.
+impl PartialEq for Token {
+    fn eq(&self, other: &Self) -> bool {
+        let pairs = self.0.iter().zip(&other.0);
+        // hidden from the optimiser, which could stop at the first difference
+        let differs = pairs.fold(0, |differs, (a, b)| core::hint::black_box(differs | (a ^ b)));
+        differs == 0
+    }
+}
+
+impl Eq for Token {}
 
 impl core::fmt::Debug for Token {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
@@ -101,6 +113,17 @@ impl Held {
 #[cfg(test)]
 mod tests {
     use super::Token;
+
+    #[test]
+    fn tokens_that_differ_in_one_byte_are_not_the_same() {
+        let token = Token::new([7; 16]);
+        assert_eq!(token, Token::new([7; 16]));
+        for at in 0..16 {
+            let mut bytes = [7; 16];
+            bytes[at] ^= 0x80;
+            assert_ne!(token, Token::new(bytes), "byte {at}");
+        }
+    }
 
     #[test]
     fn a_token_is_read_back_and_never_printed() {

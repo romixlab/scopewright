@@ -284,11 +284,6 @@ impl Analyses {
         self.send_or_say(Some(chosen.track), self.command(chosen, store));
     }
 
-    /// Notes what a hand-over to an agent came to, as of a command (AI-29).
-    pub(crate) fn told(&mut self, asked: Result<(), String>) {
-        self.warning.failed = asked.err().map(|text| Failure { on: None, text });
-    }
-
     /// Sends the call of the menu entry chosen on lane `on`; without one, says why nothing starts.
     fn send_or_say(&mut self, on: Option<LaneTrack>, chosen: Option<(String, Call)>) {
         match chosen {

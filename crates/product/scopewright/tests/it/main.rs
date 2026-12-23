@@ -1,5 +1,7 @@
 //! The crate's integration tests as one binary: each module is one area.
 
+#[cfg(unix)]
+mod agent_ends;
 mod agents;
 #[cfg(unix)]
 mod agents_socket;
@@ -32,6 +34,7 @@ mod quit_ask;
 mod quitting;
 pub(crate) mod recover;
 mod replaced;
+mod reveal;
 mod settings;
 mod settled;
 #[cfg(windows)]

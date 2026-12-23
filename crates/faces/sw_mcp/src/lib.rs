@@ -16,6 +16,7 @@
 //! request by path: nothing is written per command. A call the policy holds for a person's approval stays open, with
 //! progress notifications naming the approval, until the person answers, it expires or the client gives up.
 
+mod activity;
 mod calls;
 mod catalogue;
 mod marks;

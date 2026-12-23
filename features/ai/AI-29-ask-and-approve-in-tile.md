@@ -27,4 +27,4 @@ tests:
   over it.
 - The line is at most 256 bytes, without control characters, pasted in brackets when the program asked for that. The
   app never presses Enter.
-- Missing: the strip's call and buttons, the names and counts of the line, a lane's entry, the drag.
+- Missing: the names and counts of the line, a lane's entry, the drag.

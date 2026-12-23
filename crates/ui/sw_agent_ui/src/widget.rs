@@ -3,25 +3,38 @@
 //! The project keeps where the tile is, its preset and its name, never a command line ([KeptTile]). A tile of a project
 //! opened again shows a stopped program with Resume; nothing starts without a click.
 
-use crate::area::{Area, Outcome};
-use crate::ended::{self, After};
+use crate::area::Area;
+use crate::ended::{self, After, Stopped};
 use crate::links::{self, ProjectLinks};
-use crate::start::{Choice, StartPage};
+use crate::start::{Asked, Choice, StartPage};
 use crate::strip::Strip;
 use crate::title::{Title, Told};
-use egui::{Id, Ui, WidgetText};
+use egui::{Event, Id, Rect, Ui, WidgetText};
 use serde::{Deserialize, Serialize};
-use sw_agent::{Conversation, KeptTile, Phase, Seat, Shown, TileId};
+#[cfg(not(target_arch = "wasm32"))]
+use std::sync::Arc;
+#[cfg(not(target_arch = "wasm32"))]
+use sw_agent::Program;
+use sw_agent::{KeptTile, Phase, Seat, Shown, TileId};
+use sw_api::sw_actors_api::ApprovalFilter;
+#[cfg(not(target_arch = "wasm32"))]
+use sw_api::sw_api_types::SessionId;
+use sw_api::sw_api_types::WidgetRefOwned;
 use sw_commands::Commands;
 use sw_panels::{Api, WidgetKind};
 use ve_widget::context::Context;
 use ve_widget::{FrameSpec, Widget, WidgetInfo};
+use ww_api::prelude::MaxLen;
 
 /// The widget's kind in a layout.
 pub const AGENT: &str = "agent";
 
 /// The tab's title before a program was chosen.
 const TITLE: &str = "Agent";
+
+/// How often a tile looks for the program that the tile it was built from starts.
+#[cfg(not(target_arch = "wasm32"))]
+const AWAIT_EVERY: core::time::Duration = core::time::Duration::from_millis(50);
 
 /// The menu's entry.
 pub const AGENT_INFO: WidgetInfo = WidgetInfo {
@@ -55,6 +68,10 @@ struct Live {
     seat: Seat,
     /// It takes the keyboard once it is drawn: a program the person just started.
     takes_keys: bool,
+    /// The last frame drew it: a tile behind another tab is not.
+    is_drawn: bool,
+    /// Found before the tile knew its project: nothing of it shows until the tile is drawn in the program's project.
+    is_found: bool,
     /// Dropped with the tile: the program ends once no tile shows it.
     _shown: Shown,
 }
@@ -69,7 +86,8 @@ pub struct AgentWidget {
     ready: Option<Ready>,
 }
 
-/// A window on a thread of its own takes its tiles along.
+/// A window on a thread of its own takes its tiles along; the web has one thread and its promises stay on it.
+#[cfg(not(target_arch = "wasm32"))]
 const _: () = {
     const fn is_send<T: Send>() {}
     is_send::<AgentWidget>();
@@ -84,107 +102,249 @@ struct Ready {
     strip: Strip,
     title: Title,
     live: Option<Live>,
+    /// The session the tile was last drawn in: its own. A tile is made before its window shows its project.
+    #[cfg(not(target_arch = "wasm32"))]
+    placed: Option<SessionId>,
+    /// The state of the session's calls the title was last told of.
+    calls_seen: Option<u64>,
+}
+
+/// Whether the person types into what is drawn in `room`: it has the keyboard, and a key or a text came.
+fn is_typed_in(ctx: &egui::Context, room: Rect) -> bool {
+    let is_key = |event: &Event| matches!(event, Event::Text(_) | Event::Paste(_) | Event::Key { pressed: true, .. });
+    let focused = ctx.memory(|memory| memory.focused()).and_then(|id| ctx.read_response(id));
+    focused.is_some_and(|response| room.contains(response.rect.center())) && ctx.input(|input| input.events.iter().any(is_key))
+}
+
+/// Whether a call of the actor `name` waits for the person.
+fn is_held(commands: &Commands, name: &str) -> bool {
+    let actors = commands.actors();
+    let actor = actors.list().into_iter().find(|actor| actor.name.as_str() == name);
+    actor.is_some_and(|actor| {
+        let its = ApprovalFilter { actor: Some(actor.id), pending: true };
+        !actors.approvals(its, commands.now()).is_empty()
+    })
 }
 
 impl Ready {
-    /// Draws the running program of the tile under its strip; what the person chose once it ended.
+    /// Draws the program of the tile under its strip; what the person chose once it ended.
     fn run(&mut self, ui: &mut Ui) -> Option<After> {
         let live = self.live.as_mut()?;
-        self.strip.ui(ui, &live.seat.name);
-        let outcome = live.area.outcome();
-        let after = outcome.as_ref().and_then(|outcome| ended::ui(ui, live.seat.preset, Some(outcome)));
+        live.is_drawn = true;
+        let name = live.seat.name.as_str();
+        // All of the tile takes a drop, the strip and the card of an ended program too.
+        let whole = ui.available_rect_before_wrap();
+        self.strip.ui(ui, name);
+        let mut after = None;
+        if let Some(outcome) = live.area.outcome() {
+            let preset = live.seat.preset;
+            let (past, off) = (self.page.past(), self.page.off(preset));
+            after = ended::ui(ui, Stopped { name, preset, outcome: Some(&outcome), past, off });
+            self.page.notices(ui);
+        }
         let room = ui.available_rect_before_wrap();
-        let links = ProjectLinks { commands: &self.commands, session: live.seat.session };
+        if is_typed_in(ui.ctx(), room) {
+            self.title.typed();
+        }
+        let links = ProjectLinks {
+            ctx: &self.ctx,
+            commands: &self.commands,
+            session: live.seat.session,
+        };
         if let Some(used) = live.area.ui(ui, &links) {
-            links::follow(ui.ctx(), &self.api, &used);
+            links::follow(&links, &self.api, &used);
         }
         if std::mem::take(&mut live.takes_keys) {
             live.area.focus(ui.ctx());
         }
-        if let Err(why) = crate::ask::take_drop(ui, room, (&self.commands, live.seat.tile)) {
-            self.page.failed = Some(why);
+        let is_given = sw_panels::carry::takes_keys(ui.ctx(), live.seat.tile);
+        if crate::ask::take_drop(ui, whole, (&self.commands, live.seat.tile)) || is_given {
+            live.area.focus(ui.ctx());
         }
         after
     }
 
-    /// Starts `choice` in `tile`; its name.
-    #[cfg(not(target_arch = "wasm32"))]
-    fn begin(&mut self, tile: TileId, choice: &Choice) -> Option<String> {
-        self.live = None;
-        self.title = Title::default();
-        match crate::start::begin(&self.commands, (tile, choice), &self.page.typed, &self.ctx) {
-            Ok(begun) => {
-                let area = crate::running::TerminalArea::new(begun.running, tile, &self.ctx);
-                let name = begun.seat.name.clone();
-                self.page.failed = None;
-                self.live = Some(Live {
-                    takes_keys: true,
-                    area: Box::new(area),
-                    seat: begun.seat,
-                    _shown: begun.shown,
-                });
-                Some(name)
-            }
-            Err(why) => {
-                self.page.failed = Some(why);
-                None
+    /// Draws a tile whose program does not run since its project was opened; what the person chose.
+    fn stopped(&mut self, ui: &mut Ui, kept: &KeptTile) -> Option<After> {
+        let preset = kept.preset?;
+        let name = if kept.name.is_empty() { preset.name() } else { &kept.name };
+        let (past, off) = (self.page.past(), self.page.off(preset));
+        let after = ended::ui(ui, Stopped { name, preset, outcome: None, past, off });
+        self.page.notices(ui);
+        self.page.folder_ui(ui);
+        if preset == sw_agent::Preset::Other {
+            self.page.command_line_ui(ui);
+        }
+        after
+    }
+
+    /// Takes in what the program said, how it ended, and whether one of its calls waits.
+    fn listen(&mut self) {
+        let Some(live) = self.live.as_mut().filter(|live| !live.is_found) else {
+            return;
+        };
+        if !std::mem::take(&mut live.is_drawn) {
+            live.area.hidden();
+        }
+        let name = live.seat.name.as_str();
+        for report in live.area.take_reports() {
+            if let Told::Clipboard(text) = self.title.take(report) {
+                let why = format!("{} characters are on your clipboard now", text.chars().count());
+                self.ctx.copy_text(text);
+                sw_panels::notice::raise(&self.ctx, format!("{name} copied text"), why);
             }
         }
+        let calls = self.commands.actors().waiting_generation();
+        // One that waits is asked about each time: it also ends by expiring.
+        if self.calls_seen.replace(calls) != Some(calls) || self.title.is_held() {
+            self.title.hold(is_held(&self.commands, name), self.commands.now());
+        }
+        if let Some(outcome) = live.area.outcome() {
+            self.title.end(&outcome);
+        }
+        let made = self.commands.agents().calls(live.seat.tile);
+        if let Some(wait) = self.title.calls(made, self.commands.now()) {
+            self.ctx.request_repaint_after(wait);
+        }
+        self.commands.agents().set_phase(live.seat.tile, self.title.phase());
+    }
+
+    /// Shows the program `found` for the tile, left by the tile of another page or window; whether there is one.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn take_over(&mut self, found: Option<(Shown, Seat, Arc<dyn Program>)>) -> bool {
+        let Some((shown, seat, program)) = found else { return false };
+        let Some(running) = crate::running::Running::of(program) else {
+            return false;
+        };
+        let agents = self.commands.agents();
+        let phase = agents.phase(seat.tile).unwrap_or_default();
+        self.title = Title::resumed(phase, agents.calls(seat.tile));
+        self.calls_seen = None;
+        let area = crate::running::TerminalArea::new(running, seat.tile.0, &self.ctx);
+        self.live = Some(Live {
+            takes_keys: false,
+            is_drawn: true,
+            is_found: true,
+            area: Box::new(area),
+            seat,
+            _shown: shown,
+        });
+        true
+    }
+
+    /// Shows the program of `tile` once the tile is drawn in a project (`is_new`), or once the start it waits for is over.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn join(&mut self, (tile, session): (TileId, SessionId), is_new: bool) {
+        // Asked first: a start that ends right after it left its program in the table.
+        let starts = crate::start::starting(tile, session);
+        if let Some(preset) = starts.filter(|_| is_new) {
+            self.page.await_start(preset);
+        }
+        if !is_new && !self.page.awaits() {
+            return;
+        }
+        let found = self.commands.agents().show(tile, session);
+        if self.take_over(found) {
+            self.page.awaited(None);
+        } else if self.page.awaits() && starts.is_none() {
+            self.page.awaited(Some("The program did not start. Start it again to see why".to_owned()));
+        } else if self.page.awaits() {
+            self.ctx.request_repaint_after(AWAIT_EVERY);
+        }
+    }
+
+    /// Shows `begun` in place of what the tile showed.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn show(&mut self, begun: crate::start::Begun) {
+        let area = crate::running::TerminalArea::new(begun.running, begun.seat.tile.0, &self.ctx);
+        self.title = Title::default();
+        self.calls_seen = None;
+        self.live = Some(Live {
+            takes_keys: true,
+            is_drawn: true,
+            is_found: false,
+            area: Box::new(area),
+            seat: begun.seat,
+            _shown: begun.shown,
+        });
     }
 }
 
 impl AgentWidget {
-    /// Shows the program that runs for this tile, left by the tile of another page or window.
+    /// Takes in the project the tile is drawn in, which nothing tells it before: what this PC has for it there, and its
+    /// program, also one that a tile it was built from still starts.
     #[cfg(not(target_arch = "wasm32"))]
-    fn take_over(&mut self) {
-        let Some((ready, tile)) = self.ready.as_mut().zip(self.kept.tile) else {
-            return;
-        };
-        let Some((shown, seat, program)) = ready.commands.agents().show(tile) else {
-            return;
-        };
-        let Some(running) = crate::running::Running::of(program) else {
-            return;
-        };
-        let area = crate::running::TerminalArea::new(running, tile, &ready.ctx);
-        ready.live = Some(Live { takes_keys: false, area: Box::new(area), seat, _shown: shown });
+    fn place(&mut self) {
+        let Some(ready) = &mut self.ready else { return };
+        let session = ready.commands.focused();
+        let is_new = ready.placed.replace(session) != Some(session);
+        // The program of another project whose tile has the same number.
+        if is_new && ready.live.take_if(|live| live.is_found && live.seat.session != session).is_some() {
+            ready.title = Title::default();
+        }
+        if ready.live.is_none()
+            && let Some(tile) = self.kept.tile
+        {
+            ready.join((tile, session), is_new);
+        }
+        if let Some(live) = ready.live.as_mut().filter(|live| live.is_found) {
+            live.is_found = false;
+            self.kept.preset = Some(live.seat.preset);
+            self.kept.name.clone_from(&live.seat.name);
+        }
+        if is_new {
+            self.act(Asked::Look);
+        }
     }
 
-    /// Starts `choice`, which the person clicked.
+    /// Does what the person `asked` for with a click.
     #[cfg(not(target_arch = "wasm32"))]
-    fn start(&mut self, choice: &Choice) {
+    fn act(&mut self, asked: Asked) {
         let Some(ready) = &mut self.ready else { return };
-        let tile = match self.kept.tile.map_or_else(TileId::random, Ok) {
-            Ok(tile) => tile,
-            Err(error) => {
-                ready.page.failed = Some(format!("the system gives no random number: {error}"));
-                return;
+        let app = (&ready.commands, &ready.api, &ready.ctx);
+        match asked {
+            Asked::Look => ready.page.look((&ready.commands, &ready.api), self.kept.tile),
+            Asked::Connect => ready.page.connect(app),
+            Asked::Start(choice) => {
+                let runs_in = self.kept.tile.and_then(|tile| ready.commands.agents().session_of(tile));
+                let is_copy = runs_in.is_some_and(|session| session != ready.commands.focused());
+                if is_copy && choice.resumes {
+                    let why = "This tile is a copy: its conversation is open in another project. Start again begins a new one";
+                    ready.page.fail(why.to_owned());
+                    return;
+                }
+                match self.kept.tile.filter(|_| !is_copy).map_or_else(TileId::random, Ok) {
+                    Ok(tile) => {
+                        self.kept.tile = Some(tile);
+                        ready.page.begin(app, (tile, choice));
+                    }
+                    Err(error) => ready.page.fail(format!("The system gives no random number: {error}")),
+                }
             }
-        };
-        self.kept.tile = Some(tile);
-        if let Some(name) = ready.begin(tile, choice) {
-            self.kept.preset = Some(choice.preset);
-            self.kept.name = name;
         }
     }
 
     /// A browser starts no program, and offers none.
     #[cfg(target_arch = "wasm32")]
-    fn start(&mut self, _choice: &Choice) {}
+    fn act(&mut self, _asked: Asked) {}
 
-    /// Does what the person chose under a program that ended.
+    /// Does what the person chose under a program that does not run.
     fn go_on(&mut self, after: After) {
-        let Some(preset) = self.kept.preset else { return };
-        match after {
-            After::Again => self.start(&Choice::new(preset)),
-            // TODO(AI-25): the conversation this PC kept of the tile.
-            After::Resume => self.start(&Choice { preset, resumed: Some(Conversation::Resume(None)) }),
+        let resumes = match after {
+            After::Again => false,
+            After::Resume => true,
             After::Presets => {
                 self.kept.preset = None;
+                self.kept.name.clear();
                 if let Some(ready) = &mut self.ready {
                     ready.live = None;
+                    ready.title = Title::default();
                 }
+                return;
             }
+        };
+        if let Some(preset) = self.kept.preset {
+            self.act(Asked::Start(Choice { preset, resumes }));
         }
     }
 }
@@ -201,9 +361,16 @@ impl Widget for AgentWidget {
             page: StartPage::default(),
             title: Title::default(),
             live: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            placed: None,
+            calls_seen: None,
         });
+        // A page behind the one in front is not drawn yet, and its program would end meanwhile.
         #[cfg(not(target_arch = "wasm32"))]
-        self.take_over();
+        if let Some((ready, tile)) = self.ready.as_mut().zip(self.kept.tile) {
+            let left = ready.commands.agents().show_left(tile);
+            ready.take_over(left);
+        }
     }
 
     fn base_title(&self) -> &'static str {
@@ -217,41 +384,44 @@ impl Widget for AgentWidget {
 
     fn logic(&mut self, _cx: &Context) {
         let Some(ready) = &mut self.ready else { return };
-        let Some(live) = &mut ready.live else { return };
-        for report in live.area.take_reports() {
-            if let Told::Clipboard(text) = ready.title.take(report) {
-                // TODO(AI-25): a toast that names the agent.
-                ready.ctx.copy_text(text);
-            }
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(begun) = ready.page.poll(&ready.ctx) {
+            self.kept.preset = Some(begun.seat.preset);
+            self.kept.name.clone_from(&begun.seat.name);
+            ready.show(begun);
         }
-        if let Some(phase) = ready.title.phase() {
-            ready.commands.agents().set_phase(live.seat.tile, phase);
-        }
+        ready.listen();
     }
 
     fn ui(&mut self, ui: &mut Ui, _cx: &Context, _id: Id) {
         sw_panels::show(self.ready.as_mut(), ui, |_, _| ());
+        #[cfg(not(target_arch = "wasm32"))]
+        self.place();
         let Some(ready) = &mut self.ready else { return };
-        if ready.live.is_some() {
-            if let Some(after) = ready.run(ui) {
-                self.go_on(after);
+        let after = if ready.live.is_some() {
+            ready.run(ui)
+        } else if self.kept.preset.is_some() {
+            ready.stopped(ui, &self.kept)
+        } else {
+            if let Some(asked) = ready.page.ui(ui) {
+                self.act(asked);
             }
             return;
-        }
-        let stopped: Option<&Outcome> = None;
-        if let Some(after) = self.kept.preset.and_then(|preset| ended::ui(ui, preset, stopped)) {
-            return self.go_on(after);
-        }
-        if let Some(choice) = ready.page.ui(ui) {
-            self.start(&choice);
+        };
+        if let Some(after) = after {
+            self.go_on(after);
         }
     }
 
-    fn is_closeable(&self) -> bool {
-        // TODO(AI-25): one question for every working agent of the tile, project, window or app that closes, in place of
-        // the frame's own "stays open".
-        let phase = self.ready.as_ref().and_then(|ready| ready.title.phase());
-        phase != Some(Phase::Working)
+    /// While the agent works or waits, the app asks before the tile closes.
+    fn close_asked(&mut self, ctx: &egui::Context) -> bool {
+        let phase = self.ready.as_ref().and_then(|ready| ready.commands.agents().phase(ready.live.as_ref()?.seat.tile));
+        if !matches!(phase, Some(Phase::Working | Phase::Waiting)) {
+            return false;
+        }
+        let Ok(kind) = MaxLen::new(AGENT.to_owned()) else { return false };
+        sw_panels::ask_to_close(ctx, &*self, WidgetRefOwned { kind, source: None, instance: 0 });
+        true
     }
 
     fn frame_spec(&self) -> FrameSpec {
@@ -259,6 +429,7 @@ impl Widget for AgentWidget {
             about: "An agent's program or a shell in this tile. An agent works on the project of the tile with the commands \
                     you allow it."
                 .to_owned(),
+            led: self.ready.as_ref().and_then(|ready| ready.title.led()),
             ..FrameSpec::default()
         }
     }

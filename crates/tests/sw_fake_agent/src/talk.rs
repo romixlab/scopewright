@@ -14,6 +14,12 @@ const WORKING: &str = "\x1b]7501;state=working\x1b\\";
 /// Says "done".
 const DONE: &str = "\x1b]7501;state=done\x1b\\";
 
+/// Asks for pastes in brackets, as an agent's prompt does.
+const PASTES_ON: &str = "\x1b[?2004h";
+
+/// Asks for them no more, as an agent's menu does.
+const PASTES_OFF: &str = "\x1b[?2004l";
+
 /// The program: its first argument picks the server or the agent.
 pub fn run() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -38,19 +44,24 @@ fn talk(server: &[String]) -> io::Result<ExitCode> {
         let me = ask_who(program, args)?;
         write!(out, "I am {me}\r\n")?;
     }
-    write!(out, "{DONE}ready\r\n")?;
+    write!(out, "{DONE}{PASTES_ON}ready\r\n")?;
     out.flush()?;
     repeat(&mut out)
 }
 
-/// Says each line typed again, until `quit CODE` or the end of the input.
+/// Says each line typed or pasted again, until `quit CODE` or the end of the input. `menu` asks a question that takes
+/// keys alone until the next line.
 fn repeat(out: &mut impl io::Write) -> io::Result<ExitCode> {
     for line in io::stdin().lock().lines() {
-        let line = line?;
+        let line = line?.replace("\x1b[200~", "").replace("\x1b[201~", "");
         if let Some(code) = line.strip_prefix("quit ") {
             return Ok(code.trim().parse().map_or(ExitCode::FAILURE, |code: u8| ExitCode::from(code)));
         }
-        write!(out, "got {line}\r\n")?;
+        if line == "menu" {
+            write!(out, "{PASTES_OFF}pick y or n\r\n")?;
+        } else {
+            write!(out, "{PASTES_ON}got {line}\r\n")?;
+        }
         out.flush()?;
     }
     Ok(ExitCode::SUCCESS)

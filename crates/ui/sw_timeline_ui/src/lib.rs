@@ -64,6 +64,7 @@ mod play_web;
 mod puck;
 #[cfg(not(target_arch = "wasm32"))]
 mod rate;
+mod shown;
 #[cfg(not(target_arch = "wasm32"))]
 mod spans;
 #[cfg(not(target_arch = "wasm32"))]
@@ -110,6 +111,7 @@ pub use lane_folds::give_lane_folds;
 pub use levels::give_levels;
 pub use onto::{Onto, Zone, onto_at};
 pub use puck::{Puck, forget_puck, give_puck, given_puck};
+pub use shown::{is_pointed, point_at};
 pub use sw_demo::NAME as DEMO_NAME;
 
 /// Whether `widget` is the timeline panel.
@@ -122,7 +124,7 @@ pub use linked::{outlived_project, view_context};
 pub use spectrum::{SPECTRUM_VIEW, SpectrumWidget};
 pub use sw_jobs::xy::XY_VIEW;
 pub use table::{EVENT_TABLE, EventTableWidget};
-pub use transport::{RECORD, RECORDING, REWIND, STOP, TransportBar, transport};
+pub use transport::{BACK, NEXT, RECORD, RECORDING, STOP, STRETCH, TransportBar, transport};
 pub use xy::{SAMPLES_MAX, XyFailure, XyWidget, is_xy};
 
 /// The widget's entry in the open-widget menu.
@@ -176,6 +178,9 @@ pub struct TimelinePanel {
     /// Transient: the cursor last sent to the session's view (AI-5).
     #[serde(skip)]
     cursor: cursor::Shared,
+    /// Transient: its selection and window in the shared view (AI-28).
+    #[serde(skip)]
+    shown: shown::Shown,
     /// Transient: the zones over a sound lane while a file is dragged over it (FILE-4).
     #[cfg(not(target_arch = "wasm32"))]
     #[serde(skip)]
@@ -380,7 +385,8 @@ impl TimelinePanel {
     fn menus(&self, commands: &Commands) -> Menus {
         let Some(analyses) = &self.analyses else { return (None, None) };
         let spans = ask::offered(commands.clone(), analyse::Analyses::span_actions(commands.clone()));
-        (Some(analyses.actions(Arc::clone(commands.captures().store()))), Some(spans))
+        let lanes = ask::offered_on_lane(commands.clone(), analyses.actions(Arc::clone(commands.captures().store())));
+        (Some(lanes), Some(spans))
     }
 
     /// What the heads of the session's result lanes hold.
@@ -445,21 +451,25 @@ impl TimelinePanel {
     }
 }
 
-/// Takes the answers of `analyses` and runs what was `chosen`: an entry in a lane's menu over `store`, a discard of
-/// an unsaved result.
+/// Takes the answers of `analyses` and runs what was `chosen` in `drawn`: an entry in a lane's menu, a discard of an
+/// unsaved result.
 #[cfg(not(target_arch = "wasm32"))]
-fn analysed(analyses: &mut analyse::Analyses, (ctx, commands): (&egui::Context, &Commands), chosen: &Chosen, store: &Arc<Store>) {
+fn analysed(analyses: &mut analyse::Analyses, (ctx, commands): (&egui::Context, &Commands), chosen: &Chosen, drawn: &Drawn) {
+    let store = drawn.captures.store();
     analyses.poll(ctx);
     toasts::show(ctx);
     if let Some(entry) = &chosen.0 {
-        analyses.choose(entry, store);
+        match ask::chosen_on_lane(commands, entry) {
+            Some(asked) => ask::tell(ctx, asked),
+            None => analyses.choose(entry, store),
+        }
     }
     if let Some(unsaved) = &chosen.1 {
         analyses.unsaved(unsaved);
     }
     if let Some((id, range)) = &chosen.2 {
-        match ask::chosen(commands, id, *range) {
-            Some(asked) => analyses.told(asked),
+        match ask::chosen(commands, (id, *range), &drawn.timeline) {
+            Some(asked) => ask::tell(ctx, asked),
             None => analyses.analyse_span(id, *range, store),
         }
     }
@@ -523,7 +533,7 @@ impl Widget for TimelinePanel {
             snapshots: commands.snapshots(),
             timeline: key,
         };
-        let mut ask = transport::take(ui.ctx(), key);
+        let mut ask = transport::take(ui.ctx(), key, Some((&commands, &drawn.view)));
         if self.start.frame(ui, (cx, id), (&session, &mut ask), &drawn.view) {
             transport::publish(
                 ui.ctx(),
@@ -537,7 +547,7 @@ impl Widget for TimelinePanel {
         let card = self.start.card();
         let hosting = app_bar::Hosting::begin(ui.ctx(), id, &mut drawn.timeline);
         let steered = drawn.steer(ui.ctx());
-        let asked = drawn.asked(ask, (now, self.playback.lane_start()));
+        let asked = drawn.asked(ask, now);
         drawn.fall(&falling);
         drawn.mark_failed(failed);
         let shown = drawn.show(ui, (now, &mut self.playback), (&commands, &heads));
@@ -553,10 +563,11 @@ impl Widget for TimelinePanel {
         let (chosen, not_drawn) = chosen(ui, shown, card);
         let moving = drawn.view.transport().holds() || self.playback.plays();
         let unshared = self.cursor.frame(ui.ctx(), self.api.as_ref(), (&drawn.view, moving));
-        self.error = unshared.or(steered.err()).or(asked.err()).or(not_drawn);
+        let unshown = self.shown.frame(ui.ctx(), self.api.as_ref(), (&commands, &mut *drawn, moving));
+        self.error = unshared.or(unshown).or(steered.err()).or(asked.err()).or(not_drawn);
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(analyses) = &mut self.analyses {
-            analysed(analyses, (ui.ctx(), &commands), &chosen, drawn.captures.store());
+            analysed(analyses, (ui.ctx(), &commands), &chosen, drawn);
         }
         #[cfg(not(target_arch = "wasm32"))]
         self.onto.frame(
@@ -564,6 +575,8 @@ impl Widget for TimelinePanel {
             self.api.as_ref(),
             (&drawn.timeline, drawn.captures.store(), drawn.layout.arrangement.orientation),
         );
+        #[cfg(not(target_arch = "wasm32"))]
+        ask::dragged(ui, &commands, drawn);
         #[cfg(target_arch = "wasm32")]
         debug_assert!(chosen.0.is_none(), "the web build puts no entries in a lane's menu");
         #[cfg(target_arch = "wasm32")]

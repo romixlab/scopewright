@@ -13,6 +13,7 @@
 mod acting;
 mod actors;
 mod asking;
+mod bulk;
 mod calls;
 mod capture;
 #[cfg(not(target_arch = "wasm32"))]
@@ -48,6 +49,7 @@ mod library;
 mod lines;
 mod links;
 mod lock;
+mod made;
 mod marks;
 mod memory;
 mod observing;
@@ -72,6 +74,7 @@ mod renaming;
 mod root;
 #[cfg(not(target_arch = "wasm32"))]
 mod saving;
+mod scripts;
 mod seats;
 mod session;
 #[cfg(all(feature = "test-support", not(target_arch = "wasm32")))]
@@ -82,6 +85,7 @@ mod sound;
 #[cfg(not(target_arch = "wasm32"))]
 mod sound_take;
 mod sources;
+mod span;
 #[cfg(not(target_arch = "wasm32"))]
 mod spilling;
 mod state;
@@ -93,6 +97,7 @@ mod take_layout;
 mod tasks;
 mod updates;
 mod view;
+mod wait;
 mod window;
 mod xy;
 
@@ -122,6 +127,7 @@ pub use quitting::Unfinished;
 pub use reading::TASK as READ_TASK;
 #[cfg(not(target_arch = "wasm32"))]
 pub use saving::TASK as SAVE_TASK;
+pub use scripts::{Scripting, ScriptsArea};
 pub use seats::SeatError;
 pub use session::{FILE_OPEN_TASK, KEEP_TASK, OPEN_TASK, RECENT_TASK, SessionArea, UNTITLED};
 #[cfg(all(feature = "test-support", not(target_arch = "wasm32")))]
@@ -131,7 +137,7 @@ pub use spilling::TASK as SPILL_TASK;
 pub use state::PRESENCE_WATCHERS_MAX;
 pub use sw_capture::Tick;
 pub use sw_jobs::bursts::PresetLeftOut;
-pub use sw_session::RunsExtent;
+pub use sw_session::{PlayAsk, RunsExtent};
 #[cfg(not(target_arch = "wasm32"))]
 pub use tasks::Threads;
 pub use updates::{Updater, UpdatesArea, UpdatesReply};
@@ -317,6 +323,12 @@ impl Commands {
     /// The sessions' time now, on their clock.
     pub fn now(&self) -> SessionTime {
         self.process.clock.now()
+    }
+
+    /// What `view.play_stretch` or `view.jump_stretch` just asked of the shown session's timeline, once: the timeline
+    /// that leads takes it each frame.
+    pub fn take_play(&self) -> Option<PlayAsk> {
+        self.shown().view().take_play(self.now())
     }
 
     /// The session this handle's caller is bound to: the one the person last attached to, made or opened in its window.

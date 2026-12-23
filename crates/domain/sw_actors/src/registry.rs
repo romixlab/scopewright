@@ -18,6 +18,10 @@ impl Connection {
     pub const LOCAL: Self = Self(0);
 }
 
+/// The tile of the app an agent runs in, by the number of its `TileId`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Tile(pub u64);
+
 /// An actor arriving on a connection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Joining<'a> {
@@ -43,7 +47,7 @@ pub enum JoinError {
     BadName,
     /// The client text is longer than [CLIENT_MAX] bytes.
     BadClient,
-    /// A connected person has that name.
+    /// A connected actor has that name.
     NameInUse,
     /// The connection already has an actor.
     ConnectionInUse,
@@ -63,7 +67,7 @@ impl core::fmt::Display for JoinError {
             Self::TooMany { max } => write!(f, "{max} actors are connected already"),
             Self::BadName => write!(f, "the name is empty or longer than {ACTOR_NAME_MAX} bytes"),
             Self::BadClient => write!(f, "the client text is longer than {CLIENT_MAX} bytes"),
-            Self::NameInUse => f.write_str("a connected person has that name"),
+            Self::NameInUse => f.write_str("a connected actor has that name"),
             Self::ConnectionInUse => f.write_str("the connection already has an actor"),
             Self::NoActor => f.write_str("no actor is on that connection"),
             Self::TooManyConnections => write!(f, "the actor is on {CONNECTIONS_PER_ACTOR_MAX} connections already"),
@@ -84,6 +88,8 @@ pub fn actor_id(name: &str) -> ActorId {
 
 struct Entry {
     info: ActorInfoOwned,
+    /// The tile an agent of the app's tiles runs in; `None` for every other actor.
+    tile: Option<Tile>,
     /// The connections the actor is on; none once it departed.
     connections: Vec<Connection>,
     /// Those of [Entry::connections] whose caller shows a held call's question where the call was made: only a
@@ -111,20 +117,32 @@ impl Registry {
     ) -> Result<ActorId, JoinError> {
         self.admits(connection, connected_max)?;
         let name = self.name_for(joining)?;
-        self.enter(connection, (name, joining), now)
+        self.enter(connection, (name, None, joining), now)
     }
 
-    /// Joins the agent of a tile under its tile's name as given; the same actor for each of its connections.
+    /// The connections of the agent called `name` in another tile than `tile`. Two running programs never share a name,
+    /// so its program ended and they are about to leave.
+    pub(crate) fn ended_as(&self, name: &str, tile: Tile) -> Vec<Connection> {
+        let known = self.connected().find(|e| e.info.name.as_str() == name);
+        let ended = known.filter(|e| e.tile.is_some_and(|other| other != tile));
+        ended.map(|e| e.connections.clone()).unwrap_or_default()
+    }
+
+    /// Joins the agent of `tile` under its tile's name as given; the same actor for each of its connections.
+    ///
+    /// An agent the person stopped stays stopped when it comes back from the same tile under its name; the agent of
+    /// another tile that got the name since is another one. The stop holds for connections that bring the tile's token:
+    /// one without it joins by [Self::join] as a client of no tile, whose calls the policy rules as any client's.
     pub(crate) fn join_named(
         &mut self,
         connection: Connection,
-        joining: &Joining<'_>,
+        (joining, tile): (&Joining<'_>, Tile),
         connected_max: usize,
         now: SessionTime,
     ) -> Result<ActorId, JoinError> {
         let known = self.connected().find(|e| e.info.name.as_str() == joining.name);
-        if let Some((kind, of)) = known.and_then(|e| Some((e.info.kind, *e.connections.first()?))) {
-            if kind != joining.kind {
+        if let Some((from, of)) = known.and_then(|e| Some((e.tile, *e.connections.first()?))) {
+            if from != Some(tile) {
                 return Err(JoinError::NameInUse);
             }
             return self.also_on(of, connection);
@@ -133,7 +151,13 @@ impl Registry {
         if joining.name.is_empty() {
             return Err(JoinError::BadName);
         }
-        self.enter(connection, (joining.name.to_owned(), joining), now)
+        let same = actor_id(joining.name);
+        let stopped = self.entries.iter().any(|e| e.info.id == same && e.tile == Some(tile) && e.info.stopped);
+        let id = self.enter(connection, (joining.name.to_owned(), Some(tile), joining), now)?;
+        if stopped {
+            self.set_stopped(id, true).expect("it just joined");
+        }
+        Ok(id)
     }
 
     /// Whether one more actor may join on `connection`.
@@ -147,8 +171,13 @@ impl Registry {
         Ok(())
     }
 
-    /// Adds the actor `joining` under `name`.
-    fn enter(&mut self, connection: Connection, (name, joining): (String, &Joining<'_>), now: SessionTime) -> Result<ActorId, JoinError> {
+    /// Adds the actor `joining` under `name`, of a tile when it runs in one.
+    fn enter(
+        &mut self,
+        connection: Connection,
+        (name, tile, joining): (String, Option<Tile>, &Joining<'_>),
+        now: SessionTime,
+    ) -> Result<ActorId, JoinError> {
         let client = joining.client.map(|c| MaxLen::new(c.to_owned())).transpose().map_err(|_| JoinError::BadClient)?;
         let id = actor_id(&name);
         let name = MaxLen::new(name).map_err(|_| JoinError::BadName)?;
@@ -163,7 +192,7 @@ impl Registry {
         };
         self.entries.retain(|e| e.info.id != id);
         self.forget_departed();
-        self.entries.push(Entry { info, connections: vec![connection], asking: Vec::new() });
+        self.entries.push(Entry { info, tile, connections: vec![connection], asking: Vec::new() });
         self.moved = true;
         Ok(id)
     }
@@ -298,7 +327,7 @@ impl Registry {
 
 #[cfg(test)]
 mod tests {
-    use super::{CONNECTIONS_PER_ACTOR_MAX, Connection, JoinError, Joining, Registry, actor_id};
+    use super::{CONNECTIONS_PER_ACTOR_MAX, Connection, JoinError, Joining, Registry, Tile, actor_id};
     use crate::tests::at;
     use sw_api_types::{ActorKind, Face};
 
@@ -311,15 +340,90 @@ mod tests {
         }
     }
 
+    const TILE: Tile = Tile(5);
+
     #[test]
     fn the_agent_of_a_tile_keeps_its_name_on_every_connection() {
         let mut registry = Registry::default();
         let two = agent("Claude 2");
-        let id = registry.join_named(Connection(1), &two, 8, at(0)).expect("it joins");
-        assert_eq!(registry.join_named(Connection(2), &two, 8, at(1)), Ok(id), "a second connection is the same agent");
+        let id = registry.join_named(Connection(1), (&two, TILE), 8, at(0)).expect("it joins");
+        assert_eq!(
+            registry.join_named(Connection(2), (&two, TILE), 8, at(1)),
+            Ok(id),
+            "a second connection is the same agent"
+        );
         let names: Vec<String> = registry.connected().map(|entry| entry.info.name.to_string()).collect();
         assert_eq!(names, ["Claude 2"], "without a number");
-        assert_eq!(registry.join_named(Connection(3), &agent(""), 8, at(2)), Err(JoinError::BadName));
+        assert_eq!(registry.join_named(Connection(3), (&agent(""), TILE), 8, at(2)), Err(JoinError::BadName));
+    }
+
+    #[test]
+    fn the_agent_of_a_tile_leaves_with_its_last_connection() {
+        let mut registry = Registry::default();
+        let two = agent("Claude 2");
+        let id = registry.join_named(Connection(1), (&two, TILE), 8, at(0)).expect("it joins");
+        registry.join_named(Connection(2), (&two, TILE), 8, at(0)).expect("it joins");
+        assert_eq!(registry.leave(Connection(1)), None, "it is still on the other");
+        assert_eq!(registry.leave(Connection(2)), Some(id));
+        assert_eq!(
+            registry.join_named(Connection(3), (&two, TILE), 8, at(1)),
+            Ok(id),
+            "the same agent when it comes back"
+        );
+    }
+
+    #[test]
+    fn a_stopped_agent_of_a_tile_comes_back_stopped() {
+        let mut registry = Registry::default();
+        let two = agent("Claude 2");
+        let id = registry.join_named(Connection(1), (&two, TILE), 8, at(0)).expect("it joins");
+        registry.set_stopped(id, true).expect("known");
+        registry.leave(Connection(1));
+        registry.join_named(Connection(2), (&two, TILE), 8, at(1)).expect("it joins");
+        assert!(registry.get(id).expect("known").stopped, "a new connection does not let it go on");
+        registry.set_stopped(id, false).expect("known");
+        registry.leave(Connection(2));
+        registry.join_named(Connection(3), (&two, TILE), 8, at(2)).expect("it joins");
+        assert!(!registry.get(id).expect("known").stopped, "the person let it go on");
+    }
+
+    #[test]
+    fn a_stop_does_not_reach_the_agent_of_another_tile_with_the_name() {
+        let mut registry = Registry::default();
+        let claude = agent("Claude");
+        let id = registry.join_named(Connection(1), (&claude, TILE), 8, at(0)).expect("it joins");
+        registry.set_stopped(id, true).expect("known");
+        registry.leave(Connection(1));
+        assert_eq!(registry.join_named(Connection(2), (&claude, Tile(6)), 8, at(1)), Ok(id), "the name is the id");
+        assert!(!registry.get(id).expect("known").stopped, "another agent, which the person did not stop");
+    }
+
+    #[test]
+    fn two_agents_of_one_name_never_share_an_actor() {
+        let mut registry = Registry::default();
+        let claude = agent("Claude");
+        registry.join_named(Connection(1), (&claude, TILE), 8, at(0)).expect("it joins");
+        assert!(registry.ended_as("Claude", TILE).is_empty(), "its own tile's");
+        assert_eq!(registry.ended_as("Claude", Tile(6)), [Connection(1)]);
+        assert_eq!(registry.join_named(Connection(2), (&claude, Tile(6)), 8, at(1)), Err(JoinError::NameInUse));
+
+        registry.join(Connection(3), &agent("codex"), 8, at(1)).expect("a client of no tile");
+        assert!(registry.ended_as("codex#1", TILE).is_empty(), "it did not end");
+        assert_eq!(registry.join_named(Connection(4), (&agent("codex#1"), TILE), 8, at(1)), Err(JoinError::NameInUse));
+    }
+
+    #[test]
+    fn a_tiles_agent_never_becomes_the_person_of_that_name() {
+        let mut registry = Registry::default();
+        let person = Joining {
+            name: "Claude",
+            kind: ActorKind::Person,
+            face: Face::Ui,
+            client: None,
+        };
+        registry.join(Connection::LOCAL, &person, 8, at(0)).expect("joins");
+        assert_eq!(registry.join_named(Connection(1), (&agent("Claude"), TILE), 8, at(0)), Err(JoinError::NameInUse));
+        assert!(registry.on(Connection(1)).is_none(), "the connection has no actor");
     }
 
     #[test]

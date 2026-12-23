@@ -11,7 +11,9 @@
 //! and requests a [DevicePanel] keeps; a dangerous request asks first at the panel's foot (DEV-34). [Opener] hands the
 //! app each widget the layout gained.
 
+pub mod carry;
 pub mod clock;
+pub mod notice;
 
 mod card;
 mod changes;

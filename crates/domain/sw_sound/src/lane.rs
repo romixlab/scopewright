@@ -70,6 +70,17 @@ impl LaneSound {
         Ok(later.min_by_key(|lane| lane.span.start()))
     }
 
+    /// The sound of the lane that ends last at or before `at` on the session's clock of `captures`, which play backward
+    /// comes to next; of lanes that end together, the first as for [Self::at]. None where no lane ends earlier.
+    ///
+    /// # Errors
+    ///
+    /// [SoundError::Store] when the store refuses a read.
+    pub fn before(captures: &Captures, at: Tick) -> Result<Option<Self>, SoundError> {
+        let earlier = Self::all(captures)?.into_iter().filter(|lane| lane.span.end() <= at);
+        Ok(earlier.rev().max_by_key(|lane| lane.span.end()))
+    }
+
     /// Every lane with sound of files, by its first run in the order of their ids.
     fn all(captures: &Captures) -> Result<Vec<Self>, SoundError> {
         let sounds = sounds(captures)?;

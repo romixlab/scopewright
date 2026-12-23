@@ -94,6 +94,17 @@ fn the_lane_after_a_time_is_the_next_that_starts() {
     assert_eq!(after(START), None, "a lane that starts at the time is not ahead, and its second clip is no lane");
 }
 
+/// Playing backward from where no lane stands looks for the last one behind (FILE-7).
+#[test]
+fn the_lane_before_a_time_is_the_last_that_ended() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let captures = two_runs(dir.path(), (8_192, 16_384));
+    let end = LaneSound::at(&captures, START).expect("a read").expect("the lane").span().end();
+    let before = |at| LaneSound::before(&captures, at).expect("a read").map(|lane| lane.span().end());
+    assert_eq!(before(end), Some(end), "a lane that ends at the time is behind");
+    assert_eq!(before(Tick(end.0 - 1)), None, "one that still sounds is not");
+}
+
 #[test]
 fn where_two_clips_overlap_the_one_on_top_plays() {
     let dir = tempfile::tempdir().expect("a scratch folder");

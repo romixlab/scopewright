@@ -20,10 +20,10 @@ pub use approvals::{Settled, Waiter};
 pub use paths::lies_in;
 pub use paths::{Access, PathRefused, Reach, confine};
 pub use policy::{Device, PERSON_ASKED, counted, counted_for, default_policy};
-pub use registry::{ACTORS_KEPT_MAX, CONNECTIONS_PER_ACTOR_MAX, Connection, JoinError, Joining, actor_id};
+pub use registry::{ACTORS_KEPT_MAX, CONNECTIONS_PER_ACTOR_MAX, Connection, JoinError, Joining, Tile, actor_id};
 pub use ruling::{Call, Refusal, Rights, Ruling, clipped, head};
 pub use scripts::{LISTED_MAX, Trust};
-pub use watch::{Follower, Moved};
+pub use watch::{Follower, Moved, WATCHERS_MAX, WatchersFull, Watching};
 
 use std::sync::{Mutex, MutexGuard};
 use std::task::Waker;
@@ -145,10 +145,14 @@ impl Actors {
         self.watch.generation()
     }
 
-    /// Wakes `waker` whenever [Self::waiting_generation] moves, such as a window's repaint; it replaces the one
-    /// given before.
-    pub fn wake_on_waiting(&self, waker: Waker) {
-        self.watch.wake_with(&waker);
+    /// Wakes `waker` whenever [Self::waiting_generation] moves, such as a window's repaint, until the answer is
+    /// dropped. Each watcher has its own.
+    ///
+    /// # Errors
+    ///
+    /// [WatchersFull] when [WATCHERS_MAX] watch already; the one asking then looks at the generation by itself.
+    pub fn wake_on_waiting(&self, waker: Waker) -> Result<Watching, WatchersFull> {
+        self.watch.wake_with(waker)
     }
 
     /// Binds an arriving actor to `connection`.
@@ -157,11 +161,24 @@ impl Actors {
         self.change(|state| state.registry.join(connection, joining, max, now))
     }
 
-    /// Binds the agent of a tile to `connection` under the name of its tile as given, without a number (AI-27). Another
-    /// connection of it, already here under that name, is the same actor.
-    pub fn join_named(&self, connection: Connection, joining: &Joining<'_>, now: SessionTime) -> Result<ActorId, JoinError> {
+    /// Binds the agent of `tile` to `connection` under the name of its tile as given, without a number (AI-27). Another
+    /// connection of it, already here from that tile, is the same actor.
+    ///
+    /// An agent of another tile still here under that name is one whose program ended: it leaves first, with its
+    /// approvals and grants, as [Self::leave] says.
+    pub fn join_named(
+        &self,
+        connection: Connection,
+        (joining, tile): (&Joining<'_>, Tile),
+        now: SessionTime,
+    ) -> Result<ActorId, JoinError> {
         let max = self.settings.connected_max.min(ACTORS_MAX);
-        self.change(|state| state.registry.join_named(connection, joining, max, now))
+        self.change(|state| {
+            for ended in state.registry.ended_as(joining.name, tile) {
+                unbind(state, ended);
+            }
+            state.registry.join_named(connection, (joining, tile), max, now)
+        })
     }
 
     /// Binds `connection` to the actor on `of` too, as the person's window binds one connection per tab.
@@ -182,15 +199,7 @@ impl Actors {
     /// Unbinds `connection`: the approvals of the calls it made are withdrawn. When it was its actor's last, the
     /// actor's open approvals are withdrawn too and an agent's or a tool's grants end.
     pub fn leave(&self, connection: Connection) {
-        self.change(|state| {
-            state.approvals.end_connection(connection, &ApprovalStateOwned::Withdrawn);
-            let Some(id) = state.registry.leave(connection) else { return };
-            state.approvals.end_actor(id, &ApprovalStateOwned::Withdrawn);
-            state.scripts.ended(id);
-            if state.registry.get(id).is_some_and(|a| a.kind != ActorKind::Person) {
-                state.grants.revoke_actor(id);
-            }
-        })
+        self.change(|state| unbind(state, connection));
     }
 
     /// The actor on `connection`.
@@ -332,6 +341,17 @@ impl Actors {
             person(state, caller)?;
             state.registry.set_stopped(who, false).ok_or(ActorsError::UnknownActor)
         })
+    }
+}
+
+/// Unbinds `connection`, and withdraws what [Actors::leave] says.
+fn unbind(state: &mut State, connection: Connection) {
+    state.approvals.end_connection(connection, &ApprovalStateOwned::Withdrawn);
+    let Some(id) = state.registry.leave(connection) else { return };
+    state.approvals.end_actor(id, &ApprovalStateOwned::Withdrawn);
+    state.scripts.ended(id);
+    if state.registry.get(id).is_some_and(|a| a.kind != ActorKind::Person) {
+        state.grants.revoke_actor(id);
     }
 }
 

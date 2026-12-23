@@ -73,6 +73,8 @@ pub(crate) enum Asked {
     Raise(SessionId),
     /// A project window shows the session now, so the main window shows another.
     Shown(SessionId),
+    /// Close the project of the session, after the questions about its agents and its unsaved changes.
+    Close(SessionId),
 }
 
 /// The parts of one window: its shell and the panels over its caller.
@@ -333,11 +335,13 @@ impl Window {
         self.close_outlived();
         self.agents.show(ui.ctx(), self.shell.chrome().scope());
         self.follow_bar(&out.bottom);
-        self.follow_fired(ui.ctx(), &out.fired);
+        let closes = self.follow_fired(ui.ctx(), &out.fired);
         self.files.take_drops(ui.ctx(), |pos| drop_at(ui.ctx(), pos));
-        let asked = self.follow_tabs(ui.ctx(), &out.documents);
+        let mut asked = self.follow_tabs(ui.ctx(), &out.documents);
+        asked.extend(closes);
         self.keeper.ask_ui(ui.ctx());
         self.files.dialog_ui(ui.ctx());
+        sw_panels::notice::show(ui.ctx());
         sw_timeline_ui::glide_to_runs(ui.ctx(), &self.files.take_imported());
         let connect = self.follow_start(ui.ctx());
         let shell = &self.shell;
@@ -366,8 +370,9 @@ impl Window {
         }
     }
 
-    /// Runs the actions `fired` in the menus, by a key or in the palette.
-    fn follow_fired(&mut self, ctx: &egui::Context, fired: &[Fired]) {
+    /// Runs the actions `fired` in the menus, by a key or in the palette; the close of the project, if one asked for it.
+    fn follow_fired(&mut self, ctx: &egui::Context, fired: &[Fired]) -> Option<Asked> {
+        let mut closes = None;
         for fired in fired {
             if let Some(key) = &fired.key {
                 self.projects.pick(fired.id, key);
@@ -387,9 +392,12 @@ impl Window {
             }
             if fired.id == sw_session_ui::CLOSE {
                 sw_timeline_ui::end_demo(ctx);
+                closes = self.tabs.current().map(Asked::Close);
+                continue;
             }
             self.fire(fired.id);
         }
+        closes
     }
 
     /// Follows a click on the empty timeline's ways to start; the page it shows, if any.
@@ -522,7 +530,7 @@ impl Window {
         if let Some(key) = &did.close {
             sw_timeline_ui::end_demo(ctx);
             match self.tabs.session_of(key) {
-                Some(id) => self.keeper.close_tab(id),
+                Some(id) => asked.push(Asked::Close(id)),
                 None => self.warn(format!("The tab {key} is gone: its session closed")),
             }
         }

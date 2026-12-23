@@ -80,6 +80,27 @@ pub trait ViewApi {
     #[effect(read)]
     #[stream(Presence<'i>)]
     fn presence() -> Result<(), ViewError>;
+
+    /// Plays to the end of the recording under the playhead, or of the next one, and pauses there: of the lanes
+    /// selected, else of all lanes shown. Pauses while it does. Without an open timeline nothing happens.
+    #[effect(edit)]
+    fn play_stretch() -> Result<(), ViewError>;
+
+    /// Puts the playhead at the start or end of a recording: of the lanes selected, else of all lanes shown. Play goes
+    /// on from there. Without an open timeline, or with none that way, nothing happens.
+    #[effect(edit)]
+    fn jump_stretch(to: StretchJump) -> Result<(), ViewError>;
+}
+
+/// Where [ViewApi::jump_stretch] puts the playhead.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq), ww_repr = u4)]
+pub enum StretchJump {
+    /// At the nearest start or end before it; before the first one, at the session's start.
+    Previous,
+    /// At the nearest start or end after it.
+    Next,
+    /// At the session's start.
+    Start,
 }
 
 /// The number of a link, unique in its session and never given twice.
