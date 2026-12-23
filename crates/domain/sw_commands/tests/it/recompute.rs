@@ -9,17 +9,18 @@ use crate::lanes::{done, onto, saw, track_of};
 use crate::project::wrong_state;
 use crate::reads::track;
 use crate::record::{of_pw0, record, recorded};
+use crate::split::{CHANNELS, a_round, converter, samples};
 use std::time::Duration;
 use sw_api::Scopewright as _;
 use sw_api_types::{SessionTime, TapeRun, TrackId, TrackRef};
 use sw_capture_api::Capture as _;
 use sw_jobs::recompute::Off;
 use sw_session_api::{
-    Analyses as _, AnalysisOfferOwned, BurstsSettings, FieldFilterOwned, FilterSettingsOwned, JobStateOwned, Jobs as _, RateSettingsOwned,
-    ResultLane, Session as _,
+    Analyses as _, AnalysisOfferOwned, BurstsSettings, JobStateOwned, Jobs as _, Operator, OperatorInfoOwned, OperatorSettingsOwned,
+    RateSettingsOwned, ResultLane, Session as _,
 };
 use ww_api::prelude::MaxLen;
-use ww_si::Nanos;
+use ww_si::{Index, Nanos};
 
 /// The stream the tests record: its items are numbered from 0.
 const CONSOLE: &str = "console[0].received";
@@ -100,27 +101,44 @@ async fn a_result_followed_to_the_stop_is_computed_again_with_its_settings() {
     says(&bench, next, ("again", 1)).await;
 }
 
-/// The console recorded and stopped, its items from number 1 on followed to the stop on a filter lane, and their rate:
-/// the filter's result and the rate.
-async fn chain(bench: &Bench) -> (TrackRef, TrackRef) {
-    let (session, cx) = (bench.served.session(), Bench::person());
-    let tape = record(bench, of_pw0(&[CONSOLE])).await.expect("a tape");
-    says(bench, tape, ("boot", 1)).await;
-    let input = track(bench, CONSOLE).await;
-    let field = MaxLen::new("number".to_owned()).expect("short");
-    let later = FilterSettingsOwned {
-        filter: FieldFilterOwned { field, above: Some(0.5), below: None },
-        label: None,
+/// The first channel, as it is, on a track called `label`.
+fn channel(label: &str) -> OperatorSettingsOwned {
+    OperatorSettingsOwned {
+        operator: Operator::Channel(Index::new(0)),
+        label: Some(MaxLen::new(label.to_owned()).expect("a short label")),
+    }
+}
+
+/// The session's one operator that reads the track of `input`.
+async fn reader(bench: &Bench, input: TrackId) -> OperatorInfoOwned {
+    let mut operators = analysed(&bench.served.session(), &Bench::person()).await.operators;
+    operators.retain(|operator| operator.input.track == input);
+    let [one] = operators.as_slice() else {
+        panic!("one reads it: {operators:?}")
     };
-    let filter = session.analyses().start(&cx, input, Some(ResultLane(0)), later.into()).await.expect("a filter");
-    says(bench, tape, ("ready", 2)).await;
-    says(bench, tape, ("login", 3)).await;
-    bench.served.capture().stop(&cx, None).await.expect("it records");
-    done(bench, [Some(filter)]).await;
-    let filter = analysed(&session, &cx).await.filters[0].output;
-    let rate = session.analyses().start(&cx, filter, Some(ResultLane(0)), fine().into()).await.expect("a rate");
-    done(bench, [Some(rate)]).await;
-    (filter, analysed(&session, &cx).await.rates[0].output)
+    one.clone()
+}
+
+/// A converter recorded to its end, its first channel followed until that job was cancelled halfway, and the channel of
+/// that one: the track recorded and the two results.
+async fn chain(bench: &Bench) -> [TrackRef; 3] {
+    let (session, cx) = (bench.served.session(), Bench::person());
+    let (capture, mut writer, input) = converter(bench, CHANNELS);
+    writer.push_samples(&samples(0..10)).expect("written");
+    let start = async |input, label| {
+        let settings = channel(label).into();
+        session.analyses().start(&cx, input, Some(ResultLane(0)), settings).await.expect("begun")
+    };
+    let followed = start(input, "first").await;
+    a_round().await;
+    session.jobs().cancel(&cx, followed).await.expect("it runs");
+    assert_eq!(ended(bench, followed).await, JobStateOwned::Cancelled);
+    writer.push_samples(&samples(10..30)).expect("written");
+    drop(writer);
+    capture.close().expect("closed");
+    let first = reader(bench, input.track).await.output;
+    done(bench, [Some(start(first, "second").await)]).await;
+    [input, first, reader(bench, first.track).await.output]
 }
 
 #[tokio::test(start_paused = true)]
@@ -128,28 +146,26 @@ async fn a_chain_is_computed_again_from_the_stale_result_down() {
     for from_the_end in [true, false] {
         let bench = Bench::new();
         let (session, cx) = (bench.served.session(), Bench::person());
-        let (filter, rate) = chain(&bench).await;
-        assert!(stale(&bench, filter.track), "the recording's run could be written on");
-        assert!(!stale(&bench, rate.track), "the rate's own input is as it was");
-        let asked = if from_the_end { rate.track } else { filter.track };
+        let [input, first, second] = chain(&bench).await;
+        assert!(stale(&bench, first.track), "it ended before what it reads");
+        assert!(!stale(&bench, second.track), "the second's own input is as it was");
+        let asked = if from_the_end { second.track } else { first.track };
         assert_eq!(entry(&bench, asked).await.expect("offered").off, None);
 
         let job = session.analyses().recompute(&cx, asked).await.expect("begun");
-        let listed = analysed(&session, &cx).await;
-        done(&bench, [listed.filters[0].job, listed.rates[0].job]).await;
-        let listed = analysed(&session, &cx).await;
-        let ([new_filter], [new_rate]) = (listed.filters.as_slice(), listed.rates.as_slice()) else {
-            panic!("one result each: {listed:?}")
-        };
-        let own = if from_the_end { new_rate.job } else { new_filter.job };
-        assert_eq!(own, Some(job), "the job of the lane asked for");
-        assert_ne!((new_filter.output.run, new_rate.output.run), (filter.run, rate.run), "both anew");
-        assert_ne!(new_rate.output.run, rate.run, "what reads the filter is computed again too");
-        assert_eq!(new_rate.input, new_filter.output, "the rate counts the new events");
-        assert_eq!((new_filter.output.track, new_rate.output.track), (filter.track, rate.track), "on their lanes");
-        assert!(!stale(&bench, filter.track) && !stale(&bench, rate.track));
+        let begun = [reader(&bench, input.track).await.job, reader(&bench, first.track).await.job];
+        assert_eq!(begun[usize::from(from_the_end)], Some(job), "the job of the lane asked for");
+        done(&bench, begun).await;
+        let new_first = reader(&bench, input.track).await;
+        let new_second = reader(&bench, first.track).await;
+        assert_ne!(new_first.output.run, first.run, "computed anew");
+        assert_ne!(new_second.output.run, second.run, "what reads it is computed again too");
+        assert_eq!((new_first.samples.get(), new_second.samples.get()), (30, 30), "to the end of the recording");
+        assert_eq!(new_second.input, new_first.output, "the second reads the new first");
+        assert_eq!((new_first.output.track, new_second.output.track), (first.track, second.track), "on their lanes");
+        assert!(!stale(&bench, first.track) && !stale(&bench, second.track));
         let store = bench.commands.captures().store().clone();
-        assert!(!shows(&store, filter.run) && !shows(&store, rate.run), "the old results are gone");
+        assert!(!shows(&store, first.run) && !shows(&store, second.run), "the old results are gone");
     }
 }
 
