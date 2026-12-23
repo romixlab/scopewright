@@ -21,6 +21,7 @@ async fn the_tools_carry_their_hints() {
         let annotations = tool.annotations.as_ref().expect("annotated");
         (annotations.read_only_hint, annotations.destructive_hint)
     };
+    assert_eq!(hint("guide"), (Some(true), Some(false)));
     assert_eq!(hint("list"), (Some(true), Some(false)));
     assert_eq!(hint("describe"), (Some(true), Some(false)));
     assert_eq!(hint("query"), (Some(true), Some(false)));

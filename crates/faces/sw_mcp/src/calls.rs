@@ -97,7 +97,7 @@ pub(crate) async fn batch(
 ) -> Result<Value, FaceError> {
     let calls = args.get("calls").and_then(Value::as_array).ok_or(FaceError::Request("`calls` is a list"))?;
     if calls.is_empty() || calls.len() > limits.batch_max.get() {
-        return Err(FaceError::Batch { max: limits.batch_max });
+        return Err(FaceError::Count { of: "calls", max: limits.batch_max });
     }
     let mut results = Vec::with_capacity(calls.len());
     let mut size = ReplySize::new(0);
