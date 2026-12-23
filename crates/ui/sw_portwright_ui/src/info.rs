@@ -129,8 +129,8 @@ fn label(ui: &mut Ui, device: &DevicePanel<Info>, asks: &mut Vec<Ask>) {
         let about = "Every computer shows it, until the dongle loses its power.";
         (about, "What to know about this dongle. Lost with its power, like the name.")
     };
-    asks.extend(entry(ui, ("name", about), NAME, info.name.as_deref()).map(Ask::Name));
-    asks.extend(entry(ui, ("notes", about_notes), NOTES, info.notes.as_deref()).map(Ask::Notes));
+    asks.extend(entry(ui, ("name", about), NAME, info.label.name.as_deref()).map(Ask::Name));
+    asks.extend(entry(ui, ("notes", about_notes), NOTES, info.label.notes.as_deref()).map(Ask::Notes));
 }
 
 /// The serial number, short; a click copies all of it.
@@ -177,7 +177,7 @@ fn last_reset(ui: &mut Ui, device: &DevicePanel<Info>) {
         };
         let about = "Why the dongle last started again.";
         line(ui, ("cause", about), info.reset_words().map(str::to_owned), state);
-        let starts = info.boots.map(|boots| i64::from(boots.get()));
+        let starts = info.starts.boots.map(|boots| i64::from(boots.get()));
         let about = "How often the dongle started since the count was last cleared.";
         let value = Value::new("boots", about, Number::count(starts, "")).digits_width(0.0);
         row(ui, "boots", |ui| ui.add(value.state(part(device, "device.last_reset.boot_count"))));
