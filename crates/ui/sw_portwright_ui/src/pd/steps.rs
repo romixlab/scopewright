@@ -1,7 +1,7 @@
 //! The way to a contract: a light for each step, and what it reached.
 
 use super::offer;
-use egui::{Label, RichText, Ui, vec2};
+use egui::{Label, RichText, Ui, UiBuilder, vec2};
 use portwright_api::{CcPolarity, PdState};
 use sw_panels::DevicePanel;
 use sw_portwright::pd::Pd;
@@ -30,6 +30,8 @@ pub(super) fn show(ui: &mut Ui, device: &DevicePanel<Pd>) {
         let quarter = (row.width() + BETWEEN) / STEPS.len() as f32;
         let is_refused = device.model().refusal().is_some();
         let mut place = words.expand2(vec2(BETWEEN / 2.0, 0.0));
+        // the outer words reach past the row: a child draws them, so that the card grows no wider
+        let mut under = ui.new_child(UiBuilder::new().max_rect(place));
         for (index, word) in words_of(device.model()).into_iter().enumerate() {
             let (here, rest) = place.split_left_right_at_x(place.left() + quarter);
             place = rest;
@@ -39,7 +41,8 @@ pub(super) fn show(ui: &mut Ui, device: &DevicePanel<Pd>) {
                 _ if index < done => tokens.colors.text,
                 _ => tokens.colors.text_muted,
             };
-            ui.put(here, Label::new(RichText::new(word).small().color(ink)).selectable(false))
+            under
+                .put(here, Label::new(RichText::new(word).small().color(ink)).selectable(false))
                 .on_hover_text(about);
         }
     });

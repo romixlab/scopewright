@@ -52,6 +52,14 @@ fn nudge(h: &mut Harness<'static, Opened>, name: &str) {
     h.key_press(Key::ArrowRight);
 }
 
+#[test]
+fn it_keeps_the_margin_of_the_other_panels() {
+    let bench = phone();
+    let pd = open(&bench);
+    let power = bench.open("portwright-power", "plug", vec2(WIDTH, 640.0));
+    assert_eq!(pd.get_by_label("Offer").rect().left(), power.get_by_label("Guard").rect().left());
+}
+
 /// What the dongle's source is set to.
 fn source(bench: &Bench) -> PdSource {
     bench.mock.with(|state| state.pd_source.clone())
