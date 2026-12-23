@@ -21,7 +21,7 @@ pub fn run(text: &str, host: &Arc<dyn Host>, limits: &Limits) -> Result<(), Faul
     let mut engine = engine(limits);
     let looking = host.clone();
     let meter = Meter::install(&mut engine, limits.steps_max, Box::new(move |steps| looking.step(steps)));
-    let reach = Reach { host: host.clone(), meter: meter.clone() };
+    let reach = Reach::new(host.clone(), meter.clone());
     node::register(&mut engine, &reach);
     let at_end = AtEnd::default();
     register(&mut engine, &reach, &at_end);

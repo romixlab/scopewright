@@ -4,6 +4,7 @@ use crate::engine::{Failed, fail};
 use rhai::{Blob, Dynamic, Engine, FLOAT, INT, ImmutableString, Map, Position};
 use sw_api_types::{SessionSpan, SessionTime};
 use sw_script::Value;
+use sw_script::decimal::Decimal;
 use ww_quantity::{DynQuantity, float_number, parse_quantity, whole_number};
 use ww_si::Prefix;
 
@@ -84,27 +85,24 @@ fn seconds(nanos: i64) -> Result<DynQuantity, String> {
     Ok(DynQuantity::new(Prefix::Nano, whole_number(nanos.into()), second))
 }
 
-/// `a` and `b` as whole numbers of one prefix in `a`'s unit; `None` when one is a fraction.
-fn whole(a: &DynQuantity, b: &DynQuantity) -> Option<(Prefix, i128, i128)> {
-    let of = |quantity: &DynQuantity| Some((quantity.prefix.si()?, quantity.value.to_i128()?));
-    let ((a_prefix, a), (b_prefix, b)) = (of(a)?, of(b)?);
-    let (a_pow, b_pow) = (a_prefix.si_pow10()?, b_prefix.si_pow10()?);
-    let raise = |value: i128, by: i8| 10_i128.checked_pow(u32::try_from(by).ok()?)?.checked_mul(value);
-    if a_pow <= b_pow {
-        Some((a_prefix, a, raise(b, b_pow.checked_sub(a_pow)?)?))
-    } else {
-        Some((b_prefix, raise(a, a_pow.checked_sub(b_pow)?)?, b))
-    }
-}
-
-/// `a` and `b` added, `b` negated for a difference: exact for whole numbers of a prefix.
+/// `a` and `b` added, `b` negated for a difference: exact in decimal where the numbers allow it.
 fn sum(a: &DynQuantity, b: &DynQuantity, is_minus: bool) -> Result<DynQuantity, String> {
     let same = b.convert(&a.unit)?;
     let own = a.convert(&a.unit)?;
-    if let Some((prefix, own, same)) = whole(&own, &same) {
-        let same = if is_minus { -same } else { same };
-        if let Some(sum) = own.checked_add(same) {
-            return Ok(DynQuantity::new(prefix, whole_number(sum), a.unit.clone()));
+    let whole = |quantity: &DynQuantity| Some((quantity.prefix.si()?.si_pow10()?, quantity.value.to_i128()?));
+    if let (Some(own), Some(same)) = (Decimal::of(&own), Decimal::of(&same)) {
+        let same = if is_minus { same.negated() } else { same };
+        // two whole numbers of one prefix keep it: times in ns are exact beyond a float's digits
+        let shared = whole(a).zip(whole(b)).filter(|((a, _), (b, _))| a == b).and_then(|_| a.prefix.si());
+        if let Some(total) = own.plus(same) {
+            if let Some((prefix, power)) = shared.and_then(|prefix| Some((prefix, prefix.si_pow10()?)))
+                && let Some(digits) = total.at(i32::from(power))
+            {
+                return Ok(DynQuantity::new(prefix, whole_number(digits), a.unit.clone()));
+            }
+            if let Some(quantity) = total.quantity(&a.unit) {
+                return Ok(quantity);
+            }
         }
     }
     let same = if is_minus { -same.to_f64() } else { same.to_f64() };

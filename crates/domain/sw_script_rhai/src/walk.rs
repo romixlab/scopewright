@@ -12,6 +12,9 @@ use sw_script::table::ANY_INDEX;
 use sw_script::{Checked, Limits, Named, Noted, Table};
 use sw_script_api::{ScriptUse, Severity, TextPlace};
 
+/// How the engine names a closure.
+const FN_ANONYMOUS: &str = "anon$";
+
 /// One link of a chain.
 enum Link<'a> {
     /// `.name`
@@ -42,6 +45,12 @@ pub fn check(text: &str, used_as: ScriptUse, table: &Table) -> Checked {
     {
         checked.findings.push(error_at(None, message.to_owned()));
     }
+    // a closure has the names it captured as parameters, the app's own among them
+    for function in ast.iter_functions().filter(|function| !function.name.starts_with(FN_ANONYMOUS)) {
+        for name in function.params.iter().filter(|name| root(name, table).is_some()) {
+            checked.findings.push(taken(name, None));
+        }
+    }
     ast.walk(&mut |path| {
         look(path, table, &mut checked);
         true
@@ -55,14 +64,42 @@ fn error_at(at: Option<TextPlace>, message: String) -> Noted {
 
 /// Looks at the last node of `path`.
 fn look(path: &[ASTNode<'_>], table: &Table, checked: &mut Checked) {
-    let Some((ASTNode::Expr(expr), above)) = path.split_last() else {
-        return;
+    let (expr, above) = match path.split_last() {
+        Some((ASTNode::Expr(expr), above)) => (expr, above),
+        Some((ASTNode::Stmt(stmt), _)) => return names(stmt, table, checked),
+        _ => return,
     };
     match expr {
         Expr::FnCall(call, _) if call.name == "on_end" => checked.has_on_end = true,
         Expr::Dot(..) | Expr::Index(..) if !continues(expr, above.last()) => chain(expr, above.last(), table, checked),
         _ => {}
     }
+}
+
+/// Notes each name `stmt` makes or sets that is an area's or a device's: the app's name wins there, so the script's
+/// value would be lost.
+fn names(stmt: &Stmt, table: &Table, checked: &mut Checked) {
+    let made = match stmt {
+        Stmt::Var(parts, ..) => vec![(parts.0.name.as_str(), parts.0.pos)],
+        Stmt::For(parts, _) => std::iter::once(&parts.0).chain(&parts.1).map(|name| (name.name.as_str(), name.pos)).collect(),
+        Stmt::Assignment(parts) => variable(&parts.1.lhs),
+        Stmt::TryCatch(parts, _) => variable(&parts.expr),
+        _ => Vec::new(),
+    };
+    let made = made.into_iter().filter(|(name, _)| root(name, table).is_some());
+    checked.findings.extend(made.map(|(name, at)| taken(name, place(at))));
+}
+
+/// The name of `expr`, when it is a variable and nothing more.
+fn variable(expr: &Expr) -> Vec<(&str, Position)> {
+    match expr {
+        Expr::Variable(parts, _, at) => vec![(parts.1.as_str(), *at)],
+        _ => Vec::new(),
+    }
+}
+
+fn taken(name: &str, at: Option<TextPlace>) -> Noted {
+    error_at(at, format!("`{name}` is a name of the app: give the variable another one"))
 }
 
 /// Whether `expr` is the rest of the chain that `above` starts.

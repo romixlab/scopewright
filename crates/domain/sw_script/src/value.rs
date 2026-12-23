@@ -33,7 +33,8 @@ pub enum Value {
 }
 
 impl Value {
-    /// The value as the JSON the API's codec reads: a quantity as its text, a time as its nanoseconds.
+    /// The value as the JSON the API's codec reads: a quantity as its text
+    /// ([crate::decimal::sent]), a time as its nanoseconds.
     #[must_use]
     pub fn to_json(&self) -> Json {
         match self {
@@ -49,7 +50,7 @@ impl Value {
                 let fields: Map<String, Json> = fields.iter().map(|(name, value)| (name.clone(), value.to_json())).collect();
                 Json::Object(fields)
             }
-            Self::Quantity(quantity) => Json::from(quantity.to_string()),
+            Self::Quantity(quantity) => Json::from(crate::decimal::sent(quantity)),
             Self::Time(at) => Json::from(format!("{} ns", at.raw())),
         }
     }
@@ -82,7 +83,7 @@ mod tests {
     fn a_quantity_goes_out_as_its_text() {
         let volts = parse_quantity("3.3 V", None).expect("a quantity");
         let value = Value::Map(vec![("level".to_owned(), Value::Quantity(volts))]);
-        assert_eq!(value.to_json(), serde_json::json!({ "level": "3.3 V" }));
+        assert_eq!(value.to_json(), serde_json::json!({ "level": "3300 mV" }));
     }
 
     #[test]

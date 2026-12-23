@@ -9,15 +9,17 @@ use crate::value::{from_script, span, to_script};
 use rhai::{Array, Dynamic, Engine, INT, ImmutableString, Map, NativeCallContext, Position};
 use std::any::TypeId;
 use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use sw_api_types::{SessionSpan, SessionTime};
-use sw_script::{Args, Call, Command, CommandKind, Host, HostError, Op, StreamId, Table};
+use sw_script::{Args, Call, Command, CommandKind, Host, HostError, Op, StreamId, Table, Value};
 use ww_quantity::DynQuantity;
 
 /// The area the devices are in; a script writes `pw0` for `devices.pw0`.
 const DEVICES: &str = "devices.";
 /// Most arguments of a command.
 const ARGS_MAX: usize = 12;
+/// Most properties whose last value is kept.
+const READS_MAX: usize = 4_096;
 
 /// The host with the meter its calls restart.
 #[derive(Clone)]
@@ -26,9 +28,36 @@ pub struct Reach {
     pub host: Arc<dyn Host>,
     /// Its steps.
     pub meter: Arc<Meter>,
+    reads: Reads,
 }
 
+/// What each property was last read as, and where in the text.
+///
+/// After a method on a property's value Rhai writes the value back, in case the method changed it: `pw0.mode.len()`
+/// would set the mode. A write from the place of the read with the value read is that one, and is not made.
+type Reads = Arc<Mutex<BTreeMap<String, (Position, Value)>>>;
+
 impl Reach {
+    /// The way to `host`, which counts in `meter`.
+    pub fn new(host: Arc<dyn Host>, meter: Arc<Meter>) -> Self {
+        Self { host, meter, reads: Reads::default() }
+    }
+
+    /// Notes that `path` was read as `value` at `at`.
+    fn has_read(&self, path: String, value: &Value, at: Position) {
+        let mut reads = self.reads.lock().unwrap_or_else(PoisonError::into_inner);
+        if reads.len() >= READS_MAX {
+            reads.clear();
+        }
+        reads.insert(path, (at, value.clone()));
+    }
+
+    /// Whether a write of `value` to `path` at `at` only gives back what was read there.
+    fn gives_back(&self, path: &str, value: &Value, at: Position) -> bool {
+        let read = self.reads.lock().unwrap_or_else(PoisonError::into_inner).remove(path);
+        read.is_some_and(|(place, read)| place == at && read == *value)
+    }
+
     /// Does `act`, a command or a wait, at `at`.
     pub fn act<T>(&self, at: Position, act: impl FnOnce(&dyn Host) -> Result<T, HostError>) -> Result<T, Failed> {
         if let Some(place) = crate::engine::place(at) {
@@ -106,7 +135,9 @@ impl Node {
         match table.command(&self.path).map(|command| command.kind) {
             Some(CommandKind::Property) => {
                 let call = Call { path: self.path, op: Op::Read };
-                self.reach.act(at, |host| host.call(&call)).map(to_script)
+                let value = self.reach.act(at, |host| host.call(&call))?;
+                self.reach.has_read(call.path, &value, at);
+                Ok(to_script(value))
             }
             None if !table.is_area(&self.path) => Err(fail(format!("`{}` names no command", self.path), at)),
             Some(_) | None => Ok(Dynamic::from(self)),
@@ -114,8 +145,16 @@ impl Node {
     }
 
     fn write(&self, name: &str, value: &Dynamic, at: Position) -> Result<(), Failed> {
+        if value.is::<Self>() {
+            // the area a method was called on, given back
+            return Ok(());
+        }
         let value = from_script(value).map_err(|why| fail(why, at))?;
-        let call = Call { path: self.below(name).path, op: Op::Write(value) };
+        let path = self.below(name).path;
+        if self.reach.gives_back(&path, &value, at) {
+            return Ok(());
+        }
+        let call = Call { path, op: Op::Write(value) };
         self.reach.act(at, |host| host.call(&call)).map(|_| ())
     }
 
@@ -200,11 +239,13 @@ pub fn register(engine: &mut Engine, reach: &Reach) {
     }
     register_reads(engine);
     let table_reach = reach.clone();
+    // shared, because Rhai holds a plain value of this hook for a constant and refuses `pw0.led = true`;
+    // shared, because Rhai holds a plain value of this hook for a constant and refuses `pw0.led = true`;
     // the volatile hook is the only way to a name inside a function, which sees no variable of the text around it
     #[expect(deprecated, reason = "Rhai marks this hook as one that may change; its version is pinned")]
     engine.on_var(move |name, _, _| {
         let path = root(name, table_reach.host.table());
-        Ok(path.map(|path| Dynamic::from(Node { path, reach: table_reach.clone() })))
+        Ok(path.map(|path| Dynamic::from(Node { path, reach: table_reach.clone() }).into_shared().into_shared()))
     });
 }
 

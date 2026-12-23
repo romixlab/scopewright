@@ -10,6 +10,7 @@ pub mod api;
 pub mod bytes;
 pub mod check;
 pub mod complete;
+pub mod decimal;
 pub mod describe;
 pub mod edit;
 pub mod effects;

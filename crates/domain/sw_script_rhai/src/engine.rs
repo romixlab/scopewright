@@ -3,11 +3,15 @@
 use crate::meter::Meter;
 use crate::{bytes, value};
 use rhai::grain::{Compiler, Program};
-use rhai::{AST, Engine, EvalAltResult, OptimizationLevel, Position};
+use rhai::{AST, Engine, EvalAltResult, OptimizationLevel, Position, Token, TokenizeState};
+use std::sync::atomic::{AtomicBool, Ordering};
 use sw_script::{Fault, FaultKind, Limits};
 use sw_script_api::TextPlace;
 use ww_si::Count;
 use ww_si::units::Item;
+
+/// Names after a dot that mean something to Rhai: they stay what they are.
+const KEPT: [&str; 6] = ["call", "curry", "eval", "is_shared", "this", "Fn"];
 
 /// An error inside the engine.
 pub type Failed = Box<EvalAltResult>;
@@ -31,9 +35,26 @@ pub fn engine(limits: &Limits) -> Engine {
         .disable_symbol("eval")
         .on_print(|_| {})
         .on_debug(|_, _, _| {});
+    #[expect(deprecated, reason = "Rhai marks this hook as one that may change; its version is pinned")]
+    engine.on_parse_token(names_after_a_dot());
     value::register(&mut engine);
     bytes::register(&mut engine);
     engine
+}
+
+/// Reads each word after a dot as a name, also one that Rhai keeps for itself: `session.new`, `updates.switch`.
+fn names_after_a_dot() -> impl Fn(Token, Position, &TokenizeState) -> Token + Send + Sync + 'static {
+    let is_after_dot = AtomicBool::new(false);
+    move |token, _, _| {
+        let is_dot = matches!(token, Token::Period | Token::Elvis);
+        // the tokens of one text come in order, on one thread
+        if !is_after_dot.swap(is_dot, Ordering::Relaxed) || matches!(token, Token::Identifier(_)) {
+            return token;
+        }
+        let word = token.to_string();
+        let is_word = word.starts_with(|first: char| first.is_ascii_alphabetic()) && !KEPT.contains(&word.as_str());
+        if is_word { Token::Identifier(Box::new(word.into())) } else { token }
+    }
 }
 
 /// `text` read and compiled to bytecode.

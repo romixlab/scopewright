@@ -5281,6 +5281,7 @@ dependencies = [
  "sw_paths",
  "sw_portwright_ui",
  "sw_regmap_ui",
+ "sw_script_rhai",
  "sw_serve",
  "sw_session_ui",
  "sw_settings",
@@ -6942,6 +6943,9 @@ version = "0.35.0"
 dependencies = [
  "futures-lite",
  "rhai",
+ "sw_actors",
+ "sw_actors_api",
+ "sw_api",
  "sw_api_types",
  "sw_capture",
  "sw_commands",
@@ -6951,9 +6955,12 @@ dependencies = [
  "sw_mock_portwright",
  "sw_script",
  "sw_script_api",
+ "sw_settings",
+ "wire_weaver",
  "ww_api",
  "ww_quantity",
  "ww_si",
+ "ww_uart",
 ]
 
 [[package]]
@@ -6966,6 +6973,7 @@ dependencies = [
  "sw_panels",
  "sw_script",
  "sw_script_api",
+ "ww_api",
 ]
 
 [[package]]
