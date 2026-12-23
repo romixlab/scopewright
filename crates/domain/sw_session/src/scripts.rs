@@ -264,7 +264,7 @@ mod tests {
         tapes.undo(by(ANNA)).expect("the change");
         assert_eq!(texts(&tapes), [(1, "a".to_owned())], "the text before the change");
         tapes.delete_script(by(ANNA), put.item).expect("deleted");
-        assert_eq!(texts(&tapes), [], "gone");
+        assert!(texts(&tapes).is_empty(), "gone");
         tapes.undo(by(ANNA)).expect("the delete");
         assert_eq!(texts(&tapes), [(1, "a".to_owned())], "back, with its number");
     }
