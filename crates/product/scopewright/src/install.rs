@@ -271,7 +271,7 @@ fn say(out: &mut dyn Write, line: fmt::Arguments<'_>) -> Result<(), SelfError> {
 }
 
 /// Runs `scopewright --self-check`: says which build runs and, when the launcher started it, which release of which
-/// install, and checks that this release folder holds its program and launcher.
+/// install, and checks that this release folder holds its program, its launcher and the decoder worker.
 ///
 /// # Errors
 ///
@@ -286,7 +286,7 @@ pub fn self_check(build: &BuildInfo, out: &mut dyn Write) -> Result<(), SelfErro
     let state = install.state()?;
     install.release_info(&launched.release)?;
     let dir = install.release_dir(&launched.release);
-    for file in [PROGRAM, sw_launch::LAUNCHER_FILE] {
+    for file in [PROGRAM, sw_launch::LAUNCHER_FILE, sw_decode::WORKER_FILE] {
         let path = dir.join(file);
         if !path.is_file() {
             return Err(SelfError::Incomplete { release: launched.release.clone(), missing: path });
@@ -387,7 +387,7 @@ mod tests {
     /// A release folder with the program and the launcher, as a package unpacks.
     fn package(dir: &Path) {
         fs::create_dir_all(dir).expect("a package folder");
-        for file in [PROGRAM, sw_launch::LAUNCHER_FILE, "scopewright.svg"] {
+        for file in [PROGRAM, sw_launch::LAUNCHER_FILE, sw_decode::WORKER_FILE, "scopewright.svg"] {
             fs::write(dir.join(file), file).expect("a package file");
         }
     }

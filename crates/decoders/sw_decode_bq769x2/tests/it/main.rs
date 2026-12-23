@@ -138,7 +138,7 @@ fn a_subcommand_has_its_name_and_its_data() {
     assert_eq!(bench.done(&[write(&[0x3e]), read(&[0xff, 0xff])]), ["R #0001 DEVICE_NUMBER [] not finished yet"]);
     assert_eq!(bench.done(&[write(&[0x3e]), read(&[0x01, 0x00])]), ["R #0001 DEVICE_NUMBER [] finished"]);
     assert_eq!(bench.done(&[write(&[0x40]), read(&[0x52, 0x76])]), ["R #0001 DEVICE_NUMBER [52 76]"]);
-    // 0xff - (0x01 + 0x00 + 0x52 + 0x76)
+    // the checksum is the sum of the number and the two data bytes, inverted
     assert_eq!(bench.done(&[write(&[0x60]), read(&[0x36, 0x06])]), ["R 60 Checksum and length [36 06] right"]);
 }
 
@@ -153,8 +153,37 @@ fn a_subcommand_sent_in_two_writes_is_one() {
 fn a_write_to_the_data_memory_keeps_its_address_and_checksum() {
     let mut bench = Bench::new();
     assert_eq!(bench.done(&[write(&[0x3e, 0x34, 0x92, 0x0d])]), ["W #9234 []", "W #9234 [0d]"]);
-    // 0xff - (0x34 + 0x92 + 0x0d)
+    // the checksum is the sum of the number and the one data byte, inverted
     assert_eq!(bench.done(&[write(&[0x60, 0x2c, 0x05])]), ["W 60 Checksum and length [2c 05] right"]);
+}
+
+#[test]
+fn the_write_of_the_manuals_example_is_read_as_the_manual_says() {
+    // section 13.1, page 123: Cell 1 Gain (0x9180) becomes 0x307A; checksum 0x44, length 0x06
+    let mut bench = Bench::new();
+    assert_eq!(bench.done(&[write(&[0x3e, 0x80, 0x91])]), ["W #9180 []"]);
+    assert_eq!(bench.done(&[write(&[0x40, 0x7a, 0x30])]), ["W #9180 [7a 30]"]);
+    assert_eq!(bench.done(&[write(&[0x60, 0x44, 0x06])]), ["W 60 Checksum and length [44 06] right"]);
+}
+
+#[test]
+fn a_write_to_control_status_sends_a_subcommand() {
+    // section 6.1, page 53: it behaves as 0x3E and 0x3F do, then reads 0xFFA5 once
+    let mut bench = Bench::new();
+    assert_eq!(bench.done(&[write(&[0x00, 0x12, 0x00])]), ["W #0012 RESET []"]);
+    let told = bench.done(&[write(&[0x00]), read(&[0xa5, 0xff])]);
+    assert_eq!(told, ["R 00 Control Status [a5 ff] answers the write before"]);
+    assert_eq!(bench.done(&[write(&[0x00]), read(&[0x04, 0x00])]), ["R 00 Control Status [04 00] DEEPSLEEP"]);
+}
+
+#[test]
+fn data_after_a_joint_read_of_checksum_and_length_has_no_subcommand() {
+    // section 3.1, page 14: such a read can load the block after it
+    let mut bench = Bench::new();
+    bench.done(&[write(&[0x3e, 0x01, 0x00])]);
+    bench.done(&[write(&[0x40]), read(&[0x52, 0x76])]);
+    bench.done(&[write(&[0x60]), read(&[0x36, 0x06])]);
+    assert_eq!(bench.done(&[write(&[0x40]), read(&[0x52, 0x76])]), ["R 40 [52 76]"]);
 }
 
 #[test]

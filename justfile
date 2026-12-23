@@ -82,15 +82,15 @@ icon:
     rsvg-convert -w 256 -h 256 deploy/scopewright.svg -o crates/product/scopewright/assets/icon_256.png
     magick -background none deploy/scopewright.svg -define icon:auto-resize=256,64,48,32,24,16 deploy/scopewright.ico
 
-# Builds scopewright and its launcher into a release folder as release.yml packs one, then `self install --local`
+# Builds scopewright, its launcher and its decoder worker into a release folder as release.yml packs one, then `self install --local`
 # adds it as a new kept release in ~/.local/lib/scopewright, on trial: `scopewright` on PATH, the menu entry and the
 # icon. The update bar's menu switches back to an earlier one.
 # Build scopewright and install it as a new release beside the kept ones
 [linux]
 install:
-    cargo build --profile deploy --locked -p scopewright -p sw_launch
+    cargo build --profile deploy --locked -p scopewright -p sw_launch -p sw_worker
     rm -rf target/deploy/release && mkdir target/deploy/release
-    cp target/deploy/scopewright target/deploy/scopewright-launch deploy/scopewright.desktop deploy/scopewright.svg LICENSE-MIT LICENSE-APACHE target/deploy/release/
+    cp target/deploy/scopewright target/deploy/scopewright-launch target/deploy/sw_worker deploy/scopewright.desktop deploy/scopewright.svg LICENSE-MIT LICENSE-APACHE target/deploy/release/
     target/deploy/release/scopewright self install --local
 
 # cargo puts it in ~/.cargo/bin (%USERPROFILE%\.cargo\bin on Windows), which rustup's installer adds to PATH. The

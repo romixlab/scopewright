@@ -80,7 +80,7 @@ mod tests {
     #[test]
     fn a_map_is_served_from_its_first_register() {
         let page = page("bq769x2", None).expect("a map");
-        assert_eq!(page.map.chip.as_str(), "TI BQ769x2");
+        assert_eq!(page.map.chip.as_str(), "TI BQ76952");
         assert_eq!(page.registers.len(), BQ769X2.registers.len());
         assert_eq!(page.registers[0].name.as_str(), "Control Status");
         assert!(page.next.is_none());

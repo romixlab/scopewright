@@ -14,27 +14,48 @@ use ww_user_info::{MAX_NAME_LEN, MAX_NOTES_LEN, UserInfoCaps};
 /// The hex digits of a commit that are shown.
 const COMMIT_DIGITS: usize = 7;
 
-/// What the device last said of itself.
+/// What the device last said of itself, by the sections of the Device panel.
 #[derive(Debug, Clone, Default)]
 pub struct Info {
-    /// Which of the Portwright boards it is.
-    pub variant: Option<BoardVariant>,
-    /// The board's name, revision and serial number.
-    pub board: Option<BoardSummaryOwned>,
+    /// Which board it is.
+    pub board: Board,
     /// The firmware that runs.
     pub firmware: Option<FirmwareSummaryOwned>,
+    /// Why and how often it started.
+    pub starts: Starts,
+    /// The name and the notes the person gave it.
+    pub label: Label,
+    /// How much room its counters take.
+    pub counters: Option<CountersInfoOwned>,
+}
+
+/// Which board it is.
+#[derive(Debug, Clone, Default)]
+pub struct Board {
+    /// Which of the Portwright boards.
+    pub variant: Option<BoardVariant>,
+    /// Its name, revision and serial number.
+    pub summary: Option<BoardSummaryOwned>,
+}
+
+/// Why and how often the device started.
+#[derive(Debug, Clone, Default)]
+pub struct Starts {
     /// Why it last reset, and what is left of a crash.
     pub last_reset: Option<ResetRecordOwned>,
     /// How often it started.
     pub boots: Option<Count<Boot, u32>>,
+}
+
+/// What the person wrote on the device.
+#[derive(Debug, Clone, Default)]
+pub struct Label {
     /// How long a name and notes it keeps, and whether they outlast its power.
-    pub label: Option<UserInfoCaps>,
-    /// The name the person gave it; empty without one.
+    pub limits: Option<UserInfoCaps>,
+    /// The name; empty without one.
     pub name: Option<String>,
-    /// The person's notes on it.
+    /// The notes.
     pub notes: Option<String>,
-    /// How much room its counters take.
-    pub counters: Option<CountersInfoOwned>,
 }
 
 impl Model for Info {
@@ -52,64 +73,87 @@ impl Model for Info {
     }
 
     fn take(&mut self, value: &Value) -> Result<(), Error> {
+        self.board.take(value)?;
+        self.starts.take(value)?;
+        self.label.take(value)?;
         match value.name.as_str() {
-            "device.variant" => self.variant = Some(value.read()?),
-            "device.board.BOARD" => self.board = Some(value.read()?),
             "device.firmware.FIRMWARE" => self.firmware = Some(value.read()?),
-            "device.last_reset.last_reset" => self.last_reset = Some(value.read()?),
-            "device.last_reset.boot_count" => self.boots = Some(value.read()?),
             "device.counters.INFO" => self.counters = Some(value.read()?),
-            _ => self.take_label(value)?,
+            _ => {}
         }
         Ok(())
     }
 }
 
-impl Info {
-    fn take_label(&mut self, value: &Value) -> Result<(), Error> {
+impl Board {
+    fn take(&mut self, value: &Value) -> Result<(), Error> {
         match value.name.as_str() {
-            "device.label.CAPABILITIES" => self.label = Some(value.read()?),
+            "device.variant" => self.variant = Some(value.read()?),
+            "device.board.BOARD" => self.summary = Some(value.read()?),
+            _ => {}
+        }
+        Ok(())
+    }
+}
+
+impl Starts {
+    fn take(&mut self, value: &Value) -> Result<(), Error> {
+        match value.name.as_str() {
+            "device.last_reset.last_reset" => self.last_reset = Some(value.read()?),
+            "device.last_reset.boot_count" => self.boots = Some(value.read()?),
+            _ => {}
+        }
+        Ok(())
+    }
+}
+
+impl Label {
+    fn take(&mut self, value: &Value) -> Result<(), Error> {
+        match value.name.as_str() {
+            "device.label.CAPABILITIES" => self.limits = Some(value.read()?),
             "device.label.name" => self.name = Some(value.read()?),
             "device.label.notes" => self.notes = Some(value.read()?),
             _ => {}
         }
         Ok(())
     }
+}
 
+impl Info {
     /// The longest name the device keeps.
     pub fn name_max(&self) -> Bytes<u16> {
-        self.label.as_ref().map_or(MAX_NAME_LEN, |label| Bytes::new(u16::from(label.name_max.get())))
+        self.label.limits.as_ref().map_or(MAX_NAME_LEN, |label| Bytes::new(u16::from(label.name_max.get())))
     }
 
     /// The longest notes the device keeps.
     pub fn notes_max(&self) -> Bytes<u16> {
-        self.label.as_ref().map_or(MAX_NOTES_LEN, |label| Bytes::new(label.notes_max.get()))
+        self.label.limits.as_ref().map_or(MAX_NOTES_LEN, |label| Bytes::new(label.notes_max.get()))
     }
 
     /// Whether the name and the notes outlast the device's power; `false` until it has said so.
     pub fn is_label_kept(&self) -> bool {
-        self.label.as_ref().is_some_and(|label| label.persistent)
+        self.label.limits.as_ref().is_some_and(|label| label.persistent)
     }
 
     /// The serial number; `None` for a device without one too.
     pub fn serial(&self) -> Option<&str> {
-        self.board.as_ref().map(|board| board.serial.as_str()).filter(|serial| !serial.is_empty())
+        self.board.summary.as_ref().map(|board| board.serial.as_str()).filter(|serial| !serial.is_empty())
     }
 
     /// The board and its revision: `Portwright B153 rev B`, and `assumed` where nothing on the board told it.
     pub fn board_words(&self) -> Option<String> {
-        let board = self.board.as_ref()?;
+        let board = self.board.summary.as_ref()?;
         let source = match board.revision_source {
             RevisionSource::Assumed => ", assumed",
             RevisionSource::Provisional => ", provisional",
             _ => "",
         };
-        Some(format!("{} rev {}{source}", board.name.as_str(), board.revision.as_str()))
+        Some(format!("{}{source}", sw_tree::typed::board_kind(board)))
     }
 
     /// Which hub the board has.
     pub fn variant_words(&self) -> Option<&'static str> {
-        self.variant.map(|variant| match variant {
+        self.board.variant.map(|variant| match variant {
             BoardVariant::Main => "Main, 2-port hub",
             BoardVariant::Plus => "Plus, 4-port hub",
             _ => "hub not recognised",
@@ -138,19 +182,20 @@ impl Info {
 
     /// Why the device last reset, in words.
     pub fn reset_words(&self) -> Option<&'static str> {
-        self.last_reset
+        self.starts
+            .last_reset
             .as_ref()
             .map(|record| failure(record.cause).unwrap_or_else(|| planned(record.cause)))
     }
 
     /// Whether the last reset was a failure: a crash, the watchdog or a supply that sagged.
     pub fn has_failed(&self) -> bool {
-        self.last_reset.as_ref().is_some_and(|record| failure(record.cause).is_some())
+        self.starts.last_reset.as_ref().is_some_and(|record| failure(record.cause).is_some())
     }
 
     /// What is left of the last crash and how old it is; `None` without one.
     pub fn crash(&self) -> Option<String> {
-        let record = self.last_reset.as_ref()?;
+        let record = self.starts.last_reset.as_ref()?;
         let what = match (record.message.as_str(), &record.fault) {
             ("", None) => return None,
             ("", Some(_)) => "A hardware fault without a message.",
@@ -227,7 +272,10 @@ mod tests {
     }
 
     fn after(record: ResetRecordOwned) -> Info {
-        Info { last_reset: Some(record), ..Info::default() }
+        Info {
+            starts: Starts { last_reset: Some(record), boots: None },
+            ..Info::default()
+        }
     }
 
     #[test]
@@ -296,7 +344,7 @@ mod tests {
         let mut info = Info::default();
         info.take(&Value::of("device.label.name", None, &"bench 2".to_owned()).expect("a name"))
             .expect("a name");
-        assert_eq!(info.name.as_deref(), Some("bench 2"));
+        assert_eq!(info.label.name.as_deref(), Some("bench 2"));
     }
 
     #[test]

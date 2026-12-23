@@ -1,7 +1,6 @@
 //! What the panel knows of the session's decoders, and its calls: one read of them all, attach and detach.
 
 use sw_api::Caller;
-use sw_api::Scopewright as _;
 use sw_api::sw_api_types::SourceRefOwned;
 use sw_api::sw_library_api::{DecoderDetailOwned, Library as _};
 use sw_api::sw_session_api::{

@@ -1,6 +1,6 @@
 //! Requests to the fake device by its role, through the gate.
 
-use crate::{ROLE, bench, model};
+use super::{ROLE, bench, model};
 use futures_lite::StreamExt as _;
 use futures_lite::future::block_on;
 use sw_fake_device::{FakeError, Mode, THRESHOLD_MAX, TICKS};
@@ -60,6 +60,13 @@ fn a_stream_brings_its_items() {
     let items: Vec<_> = block_on(items.collect::<Vec<_>>());
     assert_eq!(items.len(), TICKS as usize);
     assert!(items.iter().all(Result::is_ok));
+}
+
+#[test]
+fn a_device_that_does_not_tell_its_board_is_known_by_its_api() {
+    let (api, _) = bench(true);
+    let device = block_on(Device::reach(api, ROLE.to_owned())).expect("it answers").expect("it is connected");
+    assert_eq!(block_on(device.kind()), device.api());
 }
 
 #[test]

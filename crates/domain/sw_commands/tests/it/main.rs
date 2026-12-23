@@ -1,6 +1,7 @@
 //! The command API through its gate, against a fake Portwright: the worked example of command-api.md section 7 and
 //! the ways a held call ends.
 
+mod adc;
 mod analyses;
 mod asking;
 mod big;
@@ -8,6 +9,7 @@ mod bursts;
 mod changes;
 mod clocks;
 mod compare;
+mod decoders;
 mod demo;
 mod derived;
 mod edits;
@@ -51,6 +53,7 @@ mod split;
 mod tabs;
 mod tapes;
 mod threads;
+mod tree;
 mod uart;
 mod updates;
 mod view;

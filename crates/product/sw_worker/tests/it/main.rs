@@ -1,7 +1,7 @@
 //! The worker's program, started as the app starts it.
 
 use std::path::Path;
-use sw_link::{WorkOwned, Worker, WorkerError};
+use sw_link::{ANSWER_MAX, WorkOwned, Worker, WorkerError};
 use ww_api::prelude::MaxLen;
 use ww_si::Nanos;
 
@@ -16,7 +16,7 @@ fn garbage() -> WorkOwned {
 fn every_decoder_runs_in_a_process_and_outlives_a_bad_item() {
     for kind in sw_worker::DECODERS {
         let id = kind.about.id;
-        let mut worker = Worker::start(Path::new(PROGRAM), id, &(kind.params)().initial).expect("the worker starts");
+        let mut worker = Worker::start(Path::new(PROGRAM), (id, &(kind.params)().initial), ANSWER_MAX).expect("the worker starts");
         for _ in 0..2 {
             let step = worker.feed(vec![garbage()]).expect("a bad item is no crash");
             assert!(step.puts.is_empty(), "{id} makes nothing of it");
@@ -27,7 +27,7 @@ fn every_decoder_runs_in_a_process_and_outlives_a_bad_item() {
 
 #[test]
 fn a_decoder_the_worker_lacks_is_refused_with_its_name() {
-    let refused = Worker::start(Path::new(PROGRAM), "morse", &[]).expect_err("no such decoder");
+    let refused = Worker::start(Path::new(PROGRAM), ("morse", &[]), ANSWER_MAX).expect_err("no such decoder");
     let WorkerError::Refused(why) = refused else {
         panic!("a refusal: {refused:?}")
     };
@@ -37,5 +37,8 @@ fn a_decoder_the_worker_lacks_is_refused_with_its_name() {
 #[test]
 fn a_program_that_is_not_there_does_not_start() {
     let missing = Path::new(PROGRAM).with_file_name("no_such_worker");
-    assert!(matches!(Worker::start(&missing, "usb-pd", &[]), Err(WorkerError::Start(_))), "nothing runs");
+    assert!(
+        matches!(Worker::start(&missing, ("usb-pd", &[]), ANSWER_MAX), Err(WorkerError::Start(_))),
+        "nothing runs"
+    );
 }

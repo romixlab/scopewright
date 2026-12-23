@@ -1,9 +1,12 @@
 //! A decoder over the tracks of a run in memory: what it is fed, and what comes of its outputs and its failures.
 
+mod stopped;
+
+use std::sync::Arc;
 use sw_capture::eventfull_store::EventsWriter;
 use sw_capture::eventfull_store::describe::track_def_id;
 use sw_capture::{Capture, Captures, DEVICE_DIMENSION, EventsTrack, RunId, SessionClock, Tick, TrackHints, TrackId};
-use sw_decode::{DecodeError, Pass, Place, Recipe, Source, Stepped, find_inputs, items_held, sources_of};
+use sw_decode::{ANSWER_MAX, DecodeError, Host, Pass, Place, Recipe, Source, Stepped, find_inputs, items_held, sources_of};
 use sw_decode_api::{About, BadParams, Decoder, DecoderKind, Input, ItemType, NotAnItem, Output, Port, Span, no_params};
 use ww_si::units::Item;
 use ww_si::{Count, Nanos};
@@ -13,11 +16,14 @@ const TEXT: ItemType = ItemType { krate: "sw_items", path: "Text" };
 /// The session time long after every item here.
 const LATER: Nanos<i64> = Nanos::new(10_000_000_000);
 
-/// Writes each item it is fed; `!` crashes it, `?` it cannot read, a gap it writes as `gap`.
-struct Joiner;
+/// Writes each item it is fed; `!` crashes it, `?` it cannot read, a gap it writes as `gap` at the last item.
+struct Joiner {
+    last: Span,
+}
 
 impl Decoder for Joiner {
     fn feed(&mut self, input: Input<'_>, out: &mut dyn Output) -> Result<(), NotAnItem> {
+        self.last = input.span;
         match input.item {
             b"?" => return Err(NotAnItem),
             b"!" => panic!("the test's crash"),
@@ -27,7 +33,7 @@ impl Decoder for Joiner {
     }
 
     fn gap(&mut self, _port: &'static str, _lost: Option<Count<Item, u64>>, out: &mut dyn Output) {
-        out.put("joined", Span::at(Nanos::new(0)), b"gap");
+        out.put("joined", self.last, b"gap");
     }
 
     fn finish(&mut self, _out: &mut dyn Output) {}
@@ -35,7 +41,7 @@ impl Decoder for Joiner {
 
 fn make(params: &[u8]) -> Result<Box<dyn Decoder>, BadParams> {
     if params.is_empty() {
-        Ok(Box::new(Joiner))
+        Ok(Box::new(Joiner { last: Span::at(Nanos::new(0)) }))
     } else {
         Err(BadParams("it takes none".to_owned()))
     }
@@ -57,7 +63,7 @@ fn recipe() -> Recipe {
     Recipe {
         kind: &JOINER,
         params: Vec::new(),
-        place: Place::App,
+        host: Arc::new(Host::new(Place::App, ANSWER_MAX)),
         name: "decoder-1".to_owned(),
     }
 }
@@ -201,6 +207,45 @@ fn a_single_new_item_is_decoded_though_none_follows() {
     let mut pass = written.pass();
     read_all(&mut pass, Some(LATER));
     assert_eq!(shown_items(&written.captures, pass.run()), 1);
+}
+
+#[test]
+fn an_item_that_comes_late_repeats_none_and_is_told_as_lost() {
+    let mut written = Written::new();
+    push(&mut written.a, 10, "a1");
+    push(&mut written.a, 30, "a3");
+    push(&mut written.a, 30, "a4");
+    let mut pass = written.pass();
+    let output = pass.run();
+    read_all(&mut pass, Some(LATER));
+    push(&mut written.a, 20, "a2");
+    push(&mut written.a, 30, "a5");
+    read_all(&mut pass, Some(LATER));
+    push(&mut written.a, 40, "a6");
+    let (captures, ..) = written.close();
+    read_all(&mut pass, None);
+    pass.finish().expect("it ends");
+    let mut texts = texts(&captures, output);
+    texts.sort();
+    assert_eq!(texts, ["a1", "a3", "a4", "a5", "a6", "gap"], "a2 came after a4 was fed");
+}
+
+#[test]
+fn an_item_too_late_for_its_track_is_told_as_lost() {
+    let mut written = Written::new();
+    for at in 0..500 {
+        push(&mut written.a, 100 + at, "a");
+    }
+    let mut pass = written.pass();
+    let output = pass.run();
+    read_all(&mut pass, Some(LATER));
+    push(&mut written.a, 1, "late");
+    push(&mut written.a, 1_000, "end");
+    read_all(&mut pass, Some(LATER));
+    pass.finish().expect("it ends");
+    let texts = texts(&written.captures, output);
+    let told = |what: &str| texts.iter().filter(|text| *text == what).count();
+    assert_eq!((told("a"), told("gap"), told("late"), told("end")), (500, 1, 0, 1));
 }
 
 /// How many items the output `run`, still written, holds.

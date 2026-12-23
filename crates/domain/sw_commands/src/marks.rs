@@ -315,3 +315,12 @@ pub(crate) fn sources_not_followed(error: &std::io::Error) {
 pub(crate) fn not_followed(role: &str) {
     logweaver_marks::warn!(name: "sources.role_not_followed", "a change of the sources of {role} is not told", role: str = role);
 }
+
+/// Decoders run in the app, since `why` keeps them from a process of their own (DEC-1).
+pub(crate) fn decodes_in_app(why: &str) {
+    logweaver_marks::warn!(
+        name: "decoder.in_app",
+        "decoders run in the app, where a hanging one cannot be stopped: {why}",
+        why: str = head(why, PATH_HEAD_MAX)
+    );
+}

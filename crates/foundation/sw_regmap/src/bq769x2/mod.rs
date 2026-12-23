@@ -1,21 +1,42 @@
-//! Texas Instruments' BQ769x2 battery monitors, from the BQ76952 Technical Reference Manual (SLUUBY2B), chapter 12.
+//! Texas Instruments' BQ76952 battery monitor, of the BQ769x2 family, from its Technical Reference Manual SLUUBY2B
+//! (revised May 2022). `tests/it/manual.rs` holds the map to the manual's tables.
+//!
+//! The BQ76942 and BQ769142 have manuals of their own, which the map was not checked against.
 
 mod commands;
 mod fields;
 
-use crate::map::{Access, Field, Register, RegisterMap, Scale, Value, Width};
+use crate::map::{Access, Field, Group, Register, RegisterMap, Scale, Value, Width};
 use commands::COMMANDS;
 
-/// The direct commands and subcommands of the BQ76952, BQ76942 and BQ769142.
+/// The direct commands and subcommands of the BQ76952; its address is from section 9.2, page 74.
 pub static BQ769X2: RegisterMap = RegisterMap {
     id: "bq769x2",
-    chip: "TI BQ769x2",
-    description: "Battery monitors and protectors for 3 to 16 cells: BQ76952, BQ76942 and BQ769142. \
-                  The registers are the direct commands.",
+    chip: "TI BQ76952",
+    description: "Battery monitor and protector for 3 to 16 cells. The registers are its direct commands. \
+                  The BQ76942 and BQ769142 are close relatives; the map was not checked for them.",
     address: 0x08,
     registers: REGISTERS,
+    groups: GROUPS,
     commands: COMMANDS,
 };
+
+/// The direct commands by what they are about, in the order of the manual's chapter 12.2 and Table 12-1.
+const GROUPS: &[Group] = &[
+    group("Status", &[(0x00, 0x00), (0x12, 0x12)]),
+    group("Safety", &[(0x02, 0x07)]),
+    group("Permanent fail", &[(0x0a, 0x11)]),
+    group("Cells", &[(0x14, 0x32)]),
+    group("Voltages and current", &[(0x34, 0x3a)]),
+    group("Alarm", &[(0x62, 0x66)]),
+    group("Temperatures", &[(0x68, 0x7a)]),
+    group("FETs", &[(0x7f, 0x7f)]),
+];
+
+/// The group `name` of the registers in `stretches`.
+const fn group(name: &'static str, stretches: &'static [(u8, u8)]) -> Group {
+    Group { name, stretches }
+}
 
 /// A register of one byte whose bits are `fields`, only read.
 const fn flags(address: u8, name: &'static str, description: &'static str, fields: &'static [Field]) -> Register {
@@ -29,7 +50,7 @@ const fn flags(address: u8, name: &'static str, description: &'static str, field
     }
 }
 
-/// A register of two bytes whose bits are `fields`.
+/// A register of two bytes, the lower one first (section 3.3), whose bits are `fields`.
 const fn word(address: u8, name: &'static str, access: Access, description: &'static str, fields: &'static [Field]) -> Register {
     Register {
         name,
@@ -53,19 +74,24 @@ const fn measured(address: u8, name: &'static str, description: &'static str, sc
     }
 }
 
-/// The voltage of a cell, in millivolts on the bus.
+/// The voltage of a cell, in millivolts on the bus: Table 4-1, page 17.
 const fn cell(address: u8, name: &'static str) -> Register {
     let scale = Scale { signed: true, times: 1, plus: 0, decimals: 3, unit: "V" };
-    measured(address, name, "Voltage of this cell.", scale)
+    measured(
+        address,
+        name,
+        "Voltage of this cell. Above about 6 V, out of its range, the chip may report -6.06 V.",
+        scale,
+    )
 }
 
-/// A value in a unit the chip's settings choose.
+/// A value in a unit the chip's DA Configuration chooses: section 4.3, page 20, for userA; chapter 13 for userV.
 const fn chosen(address: u8, name: &'static str, description: &'static str, unit: &'static str) -> Register {
     let scale = Scale { signed: true, times: 1, plus: 0, decimals: 0, unit };
     measured(address, name, description, scale)
 }
 
-/// A temperature, in tenths of a kelvin on the bus.
+/// A temperature, in tenths of a kelvin on the bus: Table 12-1, page 93.
 const fn temperature(address: u8, name: &'static str, description: &'static str) -> Register {
     let scale = Scale { signed: true, times: 10, plus: -27_315, decimals: 2, unit: "°C" };
     measured(address, name, description, scale)
@@ -75,9 +101,9 @@ const fn temperature(address: u8, name: &'static str, description: &'static str)
 const PIN: &str = "Temperature of the thermistor on this pin. \
                    Not a temperature when the pin is set up as an ADC input: it then counts millivolts.";
 /// What a voltage in userV says of its unit.
-const USER_VOLTAGE: &str = "In userV: the chip's DA Configuration setting says how much one is.";
+const USER_VOLTAGE: &str = "In userV: 1 mV or 10 mV, as the chip's DA Configuration setting says.";
 
-/// The direct commands.
+/// The direct commands: Table 12-1, pages 91 to 93.
 const REGISTERS: &[Register] = &[
     word(
         0x00,
@@ -149,7 +175,7 @@ const REGISTERS: &[Register] = &[
     chosen(
         0x3a,
         "CC2 Current",
-        "Current through the sense resistor, in userA: the chip's DA Configuration setting says how much one is.",
+        "Current through the sense resistor, in userA: 0.1, 1, 10 or 100 mA, as the chip's DA Configuration setting says.",
         "userA",
     ),
     word(

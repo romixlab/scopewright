@@ -70,7 +70,7 @@ impl Bench {
 
     /// The commander's register view, high enough for the whole list.
     fn registers(&self) -> Harness<'static, CommanderPanel> {
-        let mut h = self.commander_of(vec2(760.0, 1400.0));
+        let mut h = self.commander_of(vec2(760.0, 1500.0));
         click(&mut h, "Registers");
         h
     }
@@ -183,7 +183,7 @@ fn a_register_shows_its_value_once_it_was_read() {
     let bench = Bench::new();
     let mut h = bench.registers();
     click(&mut h, "Cell 1 Voltage");
-    assert_eq!(shown(&h, "Cell 1 Voltage value"), "–", "nothing was read yet");
+    assert_eq!(shown(&h, "Cell 1 Voltage value"), "– V", "nothing was read yet");
     click(&mut h, "Read");
     h.run_steps(6);
     assert_eq!(shown(&h, "Cell 1 Voltage value"), "3.700 V");
@@ -232,4 +232,17 @@ fn read_all_reads_every_register() {
     assert_eq!(shown(&h, "Cell 1 Voltage value"), "3.700 V");
     assert_eq!(shown(&h, "Alarm Enable value"), "0xf800");
     assert!(!disabled(&h, "Read all"), "all were read");
+}
+
+#[test]
+fn a_register_is_as_wide_as_the_list_under_its_group() {
+    let bench = Bench::new();
+    let h = bench.registers();
+    let row = |label: &str| h.get_by_label(label).rect();
+    let (cell, flags, value) = (row("Cell 1 Voltage"), row("Safety Alert A"), row("Cell 1 Voltage value"));
+    assert_eq!((cell.left(), cell.right()), (flags.left(), flags.right()), "the rows share their edges");
+    assert!(cell.left() > 0.0, "inside the panel");
+    assert!(cell.contains_rect(value), "the value is on its row");
+    assert!(row("Cells").bottom() <= cell.top(), "under the name of its group");
+    assert!(row("Alarm").top() > row("Stack Voltage").bottom());
 }

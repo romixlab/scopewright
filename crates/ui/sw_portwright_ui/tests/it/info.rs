@@ -40,6 +40,18 @@ fn it_shows_what_the_dongle_is() {
 }
 
 #[test]
+fn the_board_stands_left_of_the_name_the_notes_and_the_serial_number() {
+    let bench = Bench::start();
+    let h = open(&bench);
+    let board = h.get_by_label("Portwright").rect();
+    for beside in ["name", "notes", "0049002A…37363436"] {
+        let place = h.get_by_label(beside).rect();
+        assert!(board.right() < place.left(), "{beside}");
+        assert!(board.top() <= place.top() + 6.0 && place.top() < board.bottom(), "{beside}");
+    }
+}
+
+#[test]
 fn a_name_is_kept_in_the_dongle() {
     let bench = Bench::start();
     let mut h = open(&bench);

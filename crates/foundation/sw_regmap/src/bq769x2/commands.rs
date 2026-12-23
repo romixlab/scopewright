@@ -1,4 +1,4 @@
-//! The subcommands, chapters 12.3 and 12.4 of the manual.
+//! The subcommands: Tables 12-22 and 12-23 of the manual, pages 106 to 117.
 
 use crate::map::Command;
 

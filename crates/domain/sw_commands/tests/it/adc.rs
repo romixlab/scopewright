@@ -1,0 +1,133 @@
+//! A dongle with a converter and pins: its channels record when named, and the edges of a pin only then (ADC-1).
+
+use crate::Bench;
+use crate::record::{record, sources};
+use crate::sources::sources as listed;
+use std::time::Duration;
+use sw_api::Scopewright as _;
+use sw_api_types::TapeRun;
+use sw_capture_api::{Capture as _, RecordOntoOwned, RecordSpecOwned};
+use sw_mock_portwright::MockPortwright;
+use sw_session_api::{SourceInfoOwned, SourceKind};
+use wire_weaver::by_path::decode;
+use ww_gpio::IoPinEvent;
+use ww_si::prefix::Micro;
+use ww_si::units::Volt;
+use ww_si::{Fixed, Millis};
+
+/// The edges of the first pin.
+const EDGES: &str = "gpio[0].pin[0].event";
+/// A channel of the converter.
+const VDDA: &str = "adc.vdda";
+
+/// How long a test waits for the dongle, which runs on a thread of its own.
+const WAIT_MAX: Duration = Duration::from_secs(10);
+
+/// How long the dongle is away, longer than its clock ran before: the new one's readings lie after the old one's.
+const AWAY: Duration = Duration::from_millis(500);
+
+/// A bench whose `m0` is a dongle that sends the edges of its first pin.
+fn dongled() -> (Bench, MockPortwright) {
+    let (bench, mock) = (Bench::new(), MockPortwright::start());
+    mock.feed(EDGES, None, &IoPinEvent::RisingEdge);
+    bench.commands.mount("m0", mock.api()).expect("m0 is a role");
+    (bench, mock)
+}
+
+/// The source of `m0` at `path`.
+async fn source(bench: &Bench, path: &str) -> SourceInfoOwned {
+    let all = listed(bench).await;
+    let is_it = |source: &SourceInfoOwned| source.source.role.0.as_str() == "m0" && source.source.path.as_str() == path;
+    all.into_iter().find(is_it).expect("the dongle has the source")
+}
+
+/// The paths of `m0` that record now.
+async fn recording_now(bench: &Bench) -> Vec<String> {
+    let recorded = bench.served.capture().recorded(&Bench::person()).await.expect("readable");
+    let of_m0 = recorded.iter().filter(|source| source.role.0.as_str() == "m0");
+    of_m0.map(|source| source.path.as_str().to_owned()).collect()
+}
+
+/// A recording of `m0` at `paths`.
+fn of_m0(paths: &[&str]) -> RecordSpecOwned {
+    RecordSpecOwned {
+        sources: Some(sources("m0", paths)),
+        onto: RecordOntoOwned::Gathering,
+    }
+}
+
+/// The items of the only track of the run `at`, once it holds `count`.
+async fn items(bench: &Bench, at: TapeRun, count: usize) -> Vec<Vec<u8>> {
+    let captures = bench.commands.captures();
+    let store = captures.store();
+    let filled = async {
+        loop {
+            let snapshot = store.snapshot().expect("the store is readable");
+            let run = snapshot.runs.get(&at.run).expect("the run is written");
+            let track = run.tracks.values().next().expect("one source, one track");
+            let read = track.items(None, store.cache()).expect("the track reads");
+            if read.items.len() >= count {
+                return read.items.into_iter().map(|item| item.payload).collect();
+            }
+            tokio::task::yield_now().await;
+        }
+    };
+    let filled = tokio::time::timeout(WAIT_MAX, filled).await;
+    filled.unwrap_or_else(|_| panic!("the dongle sends {count} items in time"))
+}
+
+#[tokio::test]
+async fn recording_everything_opens_no_pin_and_no_channel() {
+    let (bench, _mock) = dongled();
+    let everything = RecordSpecOwned { sources: None, onto: RecordOntoOwned::Gathering };
+    record(&bench, everything).await.expect("the devices have streams");
+    let recorded = recording_now(&bench).await;
+    let named_alone = |path: &String| path.starts_with("gpio[") || path.starts_with("adc.");
+    assert_eq!(recorded.iter().find(|path| named_alone(path)), None, "of {recorded:?}");
+}
+
+#[tokio::test]
+async fn the_edges_of_a_pin_are_listed_and_record_when_named() {
+    let (bench, _mock) = dongled();
+    let edges = source(&bench, EDGES).await;
+    assert_eq!((edges.kind, edges.live, edges.blocked), (SourceKind::Port, true, None), "a recording can open them");
+    let tape = record(&bench, of_m0(&[EDGES])).await.expect("the pin sends its edges");
+    assert_eq!(recording_now(&bench).await, [EDGES]);
+    let seen = items(&bench, tape, 1).await;
+    assert_eq!(decode::<IoPinEvent>(&seen[0]).expect("an edge"), IoPinEvent::RisingEdge);
+}
+
+#[tokio::test]
+async fn a_channel_of_the_converter_is_recorded_in_volts() {
+    let (bench, mock) = dongled();
+    let vdda = source(&bench, VDDA).await;
+    assert_eq!((vdda.kind, vdda.live, vdda.blocked), (SourceKind::Meter, true, None));
+    let tape = record(&bench, of_m0(&[VDDA])).await.expect("the channel records");
+    mock.advance(Millis::new(100));
+    let seen = items(&bench, tape, 1).await;
+    let microvolts = decode::<Fixed<Volt, Micro, i64>>(&seen[0]).expect("a voltage").get();
+    assert!((3_000_000..3_600_000).contains(&microvolts), "the supply of the dongle's chip: {microvolts} uV");
+    assert!(carries_channels(&bench, tape), "a reader of the tape knows the unit");
+}
+
+#[tokio::test]
+async fn a_channel_goes_on_once_its_device_is_back() {
+    let (bench, mock) = dongled();
+    let tape = record(&bench, of_m0(&[VDDA])).await.expect("the channel records");
+    mock.advance(Millis::new(100));
+    items(&bench, tape, 1).await;
+    bench.commands.unmount("m0");
+    let before = items(&bench, tape, 1).await.len();
+    tokio::time::sleep(AWAY).await;
+    let back = MockPortwright::start();
+    bench.commands.mount("m0", back.api()).expect("m0 is a role");
+    back.advance(Millis::new(100));
+    // One reading can have been on its way when the device left.
+    items(&bench, tape, before + 2).await;
+}
+
+/// Whether the run `at` holds the API the channels are recorded with.
+fn carries_channels(bench: &Bench, at: TapeRun) -> bool {
+    let described = bench.commands.captures().store().described(at.run).expect("the run tells its APIs");
+    described.bundles.contains_key(&sw_adc::tracks::hash())
+}

@@ -1,11 +1,11 @@
-//! Texas Instruments BQ769x2 battery monitors: direct commands and subcommands decoded from I2C transactions.
+//! Texas Instruments BQ76952 battery monitor, of the BQ769x2 family: direct commands and subcommands decoded from I2C transactions.
 //!
 //! The decoder reads the calls to the chip's factory address, 0x08, and writes an item per register read or written,
 //! with its name and its value in words from the map [BQ769X2](sw_regmap::BQ769X2). It follows the chip's own rules:
 //!
 //! - The register address stays where the last access left it, so a read alone goes on from there.
 //! - A subcommand is a number written to 0x3E; its data goes through the 32 bytes from 0x40, their checksum and length
-//!   through 0x60. The items name the subcommand, and the checksum is checked when all it covers was seen.
+//!   through 0x60. Written, Control Status (0x00) takes the number too. The items name the subcommand, and the checksum is checked when all it covers was seen.
 //!
 //! It does not know the CRC mode some parts of the family start in: there the checksums read as data.
 
@@ -35,8 +35,8 @@ pub const ACCESSES: Port = Port {
 pub static DECODER: DecoderKind = DecoderKind {
     about: About {
         id: "bq769x2",
-        name: "TI BQ769x2",
-        description: "Direct commands and subcommands of BQ769x2 battery monitors, from the I2C transactions with the chip.",
+        name: "TI BQ76952",
+        description: "Direct commands and subcommands of the BQ76952 battery monitor, from the I2C transactions with the chip.",
         inputs: &[TRANSACTIONS],
         outputs: &[ACCESSES],
     },

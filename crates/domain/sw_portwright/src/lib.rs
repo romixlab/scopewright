@@ -2,7 +2,7 @@
 //! switch events, USB Power Delivery offers.
 //!
 //! Each module holds what one panel shows, as a [Model](sw_tree::live::Model). [words] puts the dongle's typed
-//! refusals into plain text.
+//! refusals into plain text, [send] makes the quantities it reads.
 
 pub mod info;
 pub mod inputs;
@@ -10,6 +10,7 @@ pub mod meter;
 pub mod pd;
 pub mod pins;
 pub mod power;
+pub mod send;
 pub mod settings;
 pub mod words;
 

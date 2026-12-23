@@ -14,6 +14,7 @@ use crate::project::{self, NO_FILES};
 use crate::state::Session;
 use std::io;
 use std::path::{Path, PathBuf};
+use sw_adc::tracks::carrying_channels;
 use sw_capture::eventfull_store::UnsavedRuns;
 use sw_capture::{Captures, project_file};
 use sw_jobs::Host as _;
@@ -59,7 +60,8 @@ pub(crate) fn join(session: &Session, captures: &Captures) -> Reply<()> {
     }
     let opened = take_name(&folder, &aside, &joining)
         .map_err(|e| project::io("renamed", &e))
-        .and_then(|()| Captures::open(&folder, app_session, captures.session()).map_err(|e| project::copy_error(&e)));
+        .and_then(|()| Captures::open(&folder, app_session, captures.session()).map_err(|e| project::copy_error(&e)))
+        .map(carrying_channels);
     let joined = match opened {
         Ok(joined) => joined,
         Err(error) => {
@@ -126,7 +128,7 @@ fn go_on(session: &Session, mut tapes: Tapes, (left, unsaved): (&Captures, Unsav
 /// gives it the results `unsaved` taken off that one. A store the join left open holds the folder still: the session goes
 /// on in it, and it gets them back.
 fn reopen(session: &Session, (folder, app_session): (&Path, u64), (captures, unsaved): (&Captures, UnsavedRuns)) {
-    match Captures::open(folder, app_session, captures.session()) {
+    match Captures::open(folder, app_session, captures.session()).map(carrying_channels) {
         Ok(reopened) => match Tapes::stored(reopened, session.record) {
             Ok(stored) => go_on(session, stored, (captures, unsaved)),
             Err(error) => marks::project_failed("opened again", &error),

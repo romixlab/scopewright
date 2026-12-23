@@ -3,15 +3,13 @@
 use crate::frame::{self, FrameError};
 use crate::message::{AnswerOwned, RequestOwned, StepOwned, WorkOwned};
 use core::fmt;
+use core::time::Duration;
 use std::io;
 use std::path::Path;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, sync_channel};
 use ww_api::prelude::*;
 use ww_si::Millis;
-
-/// The longest a worker may take for one answer; past it, it hangs.
-const ANSWER_MAX: Millis<u32> = Millis::new(30_000);
 
 /// A worker did not do what it was asked: it is gone then.
 #[derive(Debug)]
@@ -24,8 +22,11 @@ pub enum WorkerError {
     Message(ShrinkWrapError),
     /// It ended without an answer: the decoder in it crashed.
     Ended,
-    /// It gave no answer in time.
-    Hangs,
+    /// It gave no answer for so long.
+    Hangs {
+        /// How long it was waited for.
+        after: Millis<u32>,
+    },
     /// It refused, for this reason.
     Refused(String),
     /// It answered something else than was asked.
@@ -39,7 +40,7 @@ impl fmt::Display for WorkerError {
             Self::Frame(error) => write!(f, "the decoder's process: {error}"),
             Self::Message(error) => write!(f, "a message with the decoder's process is garbled: {error}"),
             Self::Ended => f.write_str("the decoder crashed"),
-            Self::Hangs => f.write_str("the decoder hangs: no answer for 30 s"),
+            Self::Hangs { after } => write!(f, "the decoder hangs: no answer for {:?}", Duration::from(*after)),
             Self::Refused(why) => f.write_str(why),
             Self::Confused => f.write_str("the decoder's process gave the wrong answer"),
         }
@@ -52,7 +53,7 @@ impl core::error::Error for WorkerError {
             Self::Start(error) => Some(error),
             Self::Frame(error) => Some(error),
             Self::Message(error) => Some(error),
-            Self::Ended | Self::Hangs | Self::Refused(_) | Self::Confused => None,
+            Self::Ended | Self::Hangs { .. } | Self::Refused(_) | Self::Confused => None,
         }
     }
 }
@@ -62,6 +63,8 @@ impl core::error::Error for WorkerError {
 pub struct Worker {
     child: Child,
     to: ChildStdin,
+    /// How long it may take for one answer.
+    patience: Millis<u32>,
     /// One message each, read on a thread of its own so that a wait can end; closed when the process ends.
     answers: Receiver<Result<Vec<u8>, FrameError>>,
 }
@@ -75,22 +78,22 @@ impl Drop for Worker {
 }
 
 impl Worker {
-    /// Starts `program` and makes decoder `id` with `params` in it.
+    /// Starts `program` and makes decoder `id` with `params` in it; it may take `patience` for each answer.
     ///
     /// # Errors
     ///
     /// [WorkerError::Start] when the program does not start, [WorkerError::Refused] when it does not make the decoder.
-    pub fn start(program: &Path, id: &str, params: &[u8]) -> Result<Self, WorkerError> {
+    pub fn start(program: &Path, (id, params): (&str, &[u8]), patience: Millis<u32>) -> Result<Self, WorkerError> {
         let decoder = MaxLen::new(id.to_owned()).map_err(WorkerError::Message)?;
         let params = MaxLen::new(params.to_vec()).map_err(WorkerError::Message)?;
-        let mut worker = Self::spawn(program)?;
+        let mut worker = Self::spawn(program, patience)?;
         match worker.ask(&RequestOwned::Open { contract: sw_decode_api::VERSION, decoder, params })? {
             AnswerOwned::Ready => Ok(worker),
             other => Err(unexpected(other)),
         }
     }
 
-    fn spawn(program: &Path) -> Result<Self, WorkerError> {
+    fn spawn(program: &Path, patience: Millis<u32>) -> Result<Self, WorkerError> {
         let mut command = Command::new(program);
         // what a crash prints goes nowhere: the host says that it crashed
         command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null());
@@ -111,7 +114,7 @@ impl Worker {
             _ => Err(io::Error::other("it has no input or output")),
         };
         match reading {
-            Ok(to) => Ok(Self { child, to, answers }),
+            Ok(to) => Ok(Self { child, to, patience, answers }),
             Err(error) => {
                 child.kill().ok();
                 child.wait().ok();
@@ -152,9 +155,9 @@ impl Worker {
             Err(FrameError::Io(error)) if error.kind() == io::ErrorKind::BrokenPipe => return Err(WorkerError::Ended),
             written => written.map_err(WorkerError::Frame)?,
         }
-        match self.answers.recv_timeout(ANSWER_MAX.into()) {
+        match self.answers.recv_timeout(Duration::from(self.patience)) {
             Ok(message) => AnswerOwned::from_ww_bytes_owned(&message.map_err(WorkerError::Frame)?).map_err(WorkerError::Message),
-            Err(RecvTimeoutError::Timeout) => Err(WorkerError::Hangs),
+            Err(RecvTimeoutError::Timeout) => Err(WorkerError::Hangs { after: self.patience }),
             Err(RecvTimeoutError::Disconnected) => Err(WorkerError::Ended),
         }
     }

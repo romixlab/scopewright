@@ -6,12 +6,16 @@ summary: A panel of a device under a role follows typed values, sends requests a
 code:
   - crates/domain/sw_tree/src/typed.rs
   - crates/domain/sw_tree/src/live.rs
+  - crates/domain/sw_tree/src/live/level.rs
   - crates/foundation/sw_describe/src
   - crates/domain/sw_portwright/src/words.rs
+  - crates/domain/sw_portwright/src/send.rs
+  - crates/ui/sw_panels/src/card.rs
   - crates/ui/sw_panels/src/device.rs
   - crates/ui/sw_panels/src/role.rs
   - crates/ui/sw_panels/src/view.rs
 tests:
+  - crates/domain/sw_tree/tests/it/following.rs
   - crates/tests/sw_panel_testkit/src/bench.rs
 related: [PWR-2]
 ---

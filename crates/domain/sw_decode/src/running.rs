@@ -1,17 +1,24 @@
-//! A decoder at work, in the app or in a worker process: a crash ends it alone.
+//! A decoder at work, in a worker process or in the app: a crash or a hang ends it alone.
 
 use crate::pass::DecodeError;
-use std::panic::{AssertUnwindSafe, catch_unwind};
-#[cfg(not(target_arch = "wasm32"))]
-use std::path::PathBuf;
+use std::sync::Arc;
 use sw_decode_api::DecoderKind;
+use sw_link::ANSWER_MAX;
+#[cfg(target_arch = "wasm32")]
+use sw_link::Engine;
+use sw_link::{StepOwned, WorkOwned};
+use ww_si::Millis;
 #[cfg(not(target_arch = "wasm32"))]
-use sw_link::Worker;
-use sw_link::{Engine, EngineError, StepOwned, WorkOwned};
+use {
+    crate::apart::Apart,
+    std::path::PathBuf,
+    std::sync::{Mutex, PoisonError},
+    sw_link::{Worker, WorkerError},
+};
 
-/// The program of the worker, beside the app's own.
+/// The file of the worker's program, beside the app's own; a release folder holds both.
 #[cfg(not(target_arch = "wasm32"))]
-const WORKER: &str = "sw_worker";
+pub const WORKER_FILE: &str = if cfg!(windows) { "sw_worker.exe" } else { "sw_worker" };
 
 /// Where a decoder runs.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -25,45 +32,107 @@ pub enum Place {
 }
 
 impl Place {
-    /// The worker beside the app's program; the app where there is none.
-    pub fn here() -> Self {
+    /// The worker beside the app's program; the app where programs have no place.
+    fn here() -> Self {
         #[cfg(not(target_arch = "wasm32"))]
         if let Ok(app) = std::env::current_exe() {
-            let worker = app.with_file_name(format!("{WORKER}{}", std::env::consts::EXE_SUFFIX));
-            if worker.is_file() {
-                return Self::Worker(worker);
-            }
+            return Self::Worker(app.with_file_name(WORKER_FILE));
         }
         Self::App
     }
 }
 
+/// What runs the decoders of the app, one for all of them.
+#[derive(Debug)]
+pub struct Host {
+    /// Where they run.
+    pub place: Place,
+    /// How long one may take for a batch; past it, it hangs and is stopped.
+    pub patience: Millis<u32>,
+    /// Those that hung in the app, by their ids: a thread cannot be stopped, so none gets a second one.
+    #[cfg(not(target_arch = "wasm32"))]
+    hung: Mutex<Vec<&'static str>>,
+}
+
+impl Default for Host {
+    /// In the worker beside the app's program, with [ANSWER_MAX] for a batch.
+    fn default() -> Self {
+        Self::new(Place::here(), ANSWER_MAX)
+    }
+}
+
+impl Host {
+    /// In `place`, with `patience` for a batch.
+    pub fn new(place: Place, patience: Millis<u32>) -> Self {
+        Self {
+            place,
+            patience,
+            #[cfg(not(target_arch = "wasm32"))]
+            hung: Mutex::default(),
+        }
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl Host {
+    /// Whether decoder `id` hung in the app.
+    pub(crate) fn has_hung(&self, id: &str) -> bool {
+        self.hung.lock().unwrap_or_else(PoisonError::into_inner).contains(&id)
+    }
+
+    /// Notes that decoder `id` hangs in the app.
+    pub(crate) fn hangs(&self, id: &'static str) {
+        let mut hung = self.hung.lock().unwrap_or_else(PoisonError::into_inner);
+        if !hung.contains(&id) {
+            hung.push(id);
+        }
+    }
+}
+
 /// A decoder made, where it runs.
 pub(crate) enum Running {
-    App(Engine),
+    #[cfg(not(target_arch = "wasm32"))]
+    App {
+        decoder: Apart,
+        /// Why no worker runs it, where one was to.
+        instead: Option<WorkerError>,
+    },
+    /// The web has no threads to spare: a decoder that hangs there hangs the page.
+    #[cfg(target_arch = "wasm32")]
+    App { decoder: Engine },
     #[cfg(not(target_arch = "wasm32"))]
     Worker(Worker),
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl Running {
-    /// Makes `kind` with `params` in `place`.
-    pub(crate) fn start(kind: &'static DecoderKind, params: &[u8], place: &Place) -> Result<Self, DecodeError> {
-        #[cfg(not(target_arch = "wasm32"))]
-        if let Place::Worker(program) = place
-            && let Ok(worker) = Worker::start(program, kind.about.id, params)
-        {
-            return Ok(Self::Worker(worker));
+    /// Makes `kind` with `params` for `host`.
+    pub(crate) fn start(kind: &'static DecoderKind, params: &[u8], host: &Arc<Host>) -> Result<Self, DecodeError> {
+        let instead = match &host.place {
+            Place::App => None,
+            Place::Worker(program) => match Worker::start(program, (kind.about.id, params), host.patience) {
+                Ok(worker) => return Ok(Self::Worker(worker)),
+                Err(error @ (WorkerError::Start(_) | WorkerError::Refused(_))) => Some(error),
+                // it crashed or hangs there: in the app it would do so too
+                Err(error) => return Err(error.into()),
+            },
+        };
+        let decoder = Apart::start(kind, params, host)?;
+        Ok(Self::App { decoder, instead })
+    }
+
+    /// Why it runs in the app though a worker was to run it.
+    pub(crate) fn instead(&self) -> Option<String> {
+        match self {
+            Self::App { instead, .. } => instead.as_ref().map(ToString::to_string),
+            Self::Worker(_) => None,
         }
-        #[cfg(target_arch = "wasm32")]
-        let Place::App = place;
-        guarded(|| Engine::new(kind, params)).map(Self::App)
     }
 
     /// Feeds it `batch`; after an error it is not to be used again.
     pub(crate) fn feed(&mut self, batch: Vec<WorkOwned>) -> Result<StepOwned, DecodeError> {
         match self {
-            Self::App(engine) => guarded(|| engine.feed(&batch)),
-            #[cfg(not(target_arch = "wasm32"))]
+            Self::App { decoder, .. } => decoder.feed(batch),
             Self::Worker(worker) => Ok(worker.feed(batch)?),
         }
     }
@@ -71,18 +140,33 @@ impl Running {
     /// Tells it that nothing more comes.
     pub(crate) fn finish(self) -> Result<StepOwned, DecodeError> {
         match self {
-            Self::App(engine) => guarded(|| engine.finish()),
-            #[cfg(not(target_arch = "wasm32"))]
+            Self::App { decoder, .. } => decoder.finish(),
             Self::Worker(worker) => Ok(worker.finish()?),
         }
     }
 }
 
-/// Runs `work` of a decoder in the app; a panic in it is an error.
-fn guarded<T>(work: impl FnOnce() -> Result<T, EngineError>) -> Result<T, DecodeError> {
-    // the decoder a panic leaves half changed is dropped: the pass uses it no more
-    match catch_unwind(AssertUnwindSafe(work)) {
-        Ok(done) => Ok(done?),
-        Err(_panic) => Err(DecodeError::Crashed),
+#[cfg(target_arch = "wasm32")]
+impl Running {
+    /// Makes `kind` with `params`.
+    pub(crate) fn start(kind: &'static DecoderKind, params: &[u8], _host: &Arc<Host>) -> Result<Self, DecodeError> {
+        Ok(Self::App { decoder: Engine::new(kind, params)? })
+    }
+
+    /// Nothing else was to run it.
+    pub(crate) fn instead(&self) -> Option<String> {
+        None
+    }
+
+    /// Feeds it `batch`; after an error it is not to be used again.
+    pub(crate) fn feed(&mut self, batch: Vec<WorkOwned>) -> Result<StepOwned, DecodeError> {
+        let Self::App { decoder } = self;
+        Ok(decoder.feed(&batch)?)
+    }
+
+    /// Tells it that nothing more comes.
+    pub(crate) fn finish(self) -> Result<StepOwned, DecodeError> {
+        let Self::App { decoder } = self;
+        Ok(decoder.finish()?)
     }
 }

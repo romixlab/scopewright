@@ -1,4 +1,4 @@
-//! The bit fields of the direct commands, chapter 12.2 of the manual.
+//! The bit fields of the direct commands, chapter 12.2 of the manual. A bit without a field is reserved, RSVD_0.
 
 use crate::map::Field;
 
@@ -7,14 +7,14 @@ const fn bit(at: u8, name: &'static str, description: &'static str) -> Field {
     Field { name, high: at, low: at, description, values: &[] }
 }
 
-/// The bits of Control Status.
+/// The bits of Control Status: section 12.2.1, page 94.
 pub(super) const CONTROL_STATUS: &[Field] = &[
     bit(2, "DEEPSLEEP", "The chip is in deep sleep."),
     bit(1, "LD_TIMEOUT", "The load detection timed out and stopped checking."),
     bit(0, "LD_ON", "The load detection pulled the LD pin up at its last measurement."),
 ];
 
-/// The bits of Safety Alert A and Safety Status A.
+/// The bits of Safety Alert A and Safety Status A: sections 12.2.2 and 12.2.3, pages 94 and 95.
 pub(super) const SAFETY_A: &[Field] = &[
     bit(7, "SCD", "Short circuit in discharge."),
     bit(6, "OCD2", "Overcurrent in discharge, second tier."),
@@ -24,7 +24,7 @@ pub(super) const SAFETY_A: &[Field] = &[
     bit(2, "CUV", "A cell below its lowest voltage."),
 ];
 
-/// The bits of Safety Alert B and Safety Status B.
+/// The bits of Safety Alert B and Safety Status B: sections 12.2.4 and 12.2.5, pages 95 and 96.
 pub(super) const SAFETY_B: &[Field] = &[
     bit(7, "OTF", "FETs too hot."),
     bit(6, "OTINT", "The chip itself too hot."),
@@ -35,7 +35,7 @@ pub(super) const SAFETY_B: &[Field] = &[
     bit(0, "UTC", "Too cold to charge."),
 ];
 
-/// The bits of Safety Alert C.
+/// The bits of Safety Alert C: section 12.2.6, pages 96 and 97.
 pub(super) const SAFETY_ALERT_C: &[Field] = &[
     bit(7, "OCD3", "Overcurrent in discharge, third tier."),
     bit(6, "SCDL", "Latch of the short circuit in discharge."),
@@ -44,7 +44,7 @@ pub(super) const SAFETY_ALERT_C: &[Field] = &[
     bit(3, "PTOS", "The precharge timeout is suspended."),
 ];
 
-/// The bits of Safety Status C.
+/// The bits of Safety Status C: section 12.2.7, page 97.
 pub(super) const SAFETY_STATUS_C: &[Field] = &[
     bit(7, "OCD3", "Overcurrent in discharge, third tier."),
     bit(6, "SCDL", "Latch of the short circuit in discharge."),
@@ -54,7 +54,7 @@ pub(super) const SAFETY_STATUS_C: &[Field] = &[
     bit(1, "HWDF", "The host was silent for too long."),
 ];
 
-/// The bits of PF Alert A and PF Status A.
+/// The bits of PF Alert A and PF Status A: sections 12.2.8 and 12.2.9, pages 97 and 98.
 pub(super) const PF_A: &[Field] = &[
     bit(7, "CUDEP", "Copper deposition in a cell."),
     bit(6, "SOTF", "FETs far too hot."),
@@ -65,7 +65,7 @@ pub(super) const PF_A: &[Field] = &[
     bit(0, "SUV", "A cell far below its lowest voltage."),
 ];
 
-/// The bits of PF Alert B and PF Status B.
+/// The bits of PF Alert B and PF Status B: sections 12.2.10 and 12.2.11, pages 99 and 100.
 pub(super) const PF_B: &[Field] = &[
     bit(7, "SCDL", "Latch of the short circuit in discharge."),
     bit(4, "VIMA", "Cell voltages differ too much under load."),
@@ -75,7 +75,7 @@ pub(super) const PF_B: &[Field] = &[
     bit(0, "CFETF", "The charge FET does not switch off."),
 ];
 
-/// The bits of PF Alert C.
+/// The bits of PF Alert C: section 12.2.12, page 100.
 pub(super) const PF_ALERT_C: &[Field] = &[
     bit(6, "HWMX", "The multiplexer of the protections."),
     bit(5, "VSSF", "The measurement of VSS."),
@@ -83,7 +83,7 @@ pub(super) const PF_ALERT_C: &[Field] = &[
     bit(3, "LFOF", "The internal low-frequency oscillator."),
 ];
 
-/// The bits of PF Status C.
+/// The bits of PF Status C: section 12.2.13, pages 100 and 101.
 pub(super) const PF_STATUS_C: &[Field] = &[
     bit(7, "CMDF", "A command forced the failure."),
     bit(6, "HWMX", "The multiplexer of the protections."),
@@ -95,10 +95,10 @@ pub(super) const PF_STATUS_C: &[Field] = &[
     bit(0, "OTPF", "The OTP memory."),
 ];
 
-/// The bits of PF Alert D and PF Status D.
+/// The bits of PF Alert D and PF Status D: sections 12.2.14 and 12.2.15, page 101.
 pub(super) const PF_D: &[Field] = &[bit(0, "TOSF", "The stack voltage is not the sum of the cells.")];
 
-/// The bits of Battery Status.
+/// The bits of Battery Status: section 12.2.16, pages 101 to 103.
 pub(super) const BATTERY_STATUS: &[Field] = &[
     bit(15, "SLEEP", "The chip is in sleep mode."),
     bit(13, "SD_CMD", "A shutdown is pending, by command or by the RST_SHUT pin."),
@@ -122,7 +122,7 @@ pub(super) const BATTERY_STATUS: &[Field] = &[
     bit(0, "CFGUPDATE", "CONFIG_UPDATE mode: only now may settings change."),
 ];
 
-/// The bits of Alarm Status, Alarm Raw Status and Alarm Enable.
+/// The bits of Alarm Status, Alarm Raw Status and Alarm Enable: sections 12.2.17 to 12.2.19, pages 103 to 105.
 pub(super) const ALARM: &[Field] = &[
     bit(15, "SSBC", "A bit is set in Safety Status B or C."),
     bit(14, "SSA", "A bit is set in Safety Status A."),
@@ -141,7 +141,7 @@ pub(super) const ALARM: &[Field] = &[
     bit(0, "WAKE", "The chip woke from sleep mode."),
 ];
 
-/// The bits of FET Status.
+/// The bits of FET Status: section 12.2.20, pages 105 and 106.
 pub(super) const FET_STATUS: &[Field] = &[
     bit(6, "ALRT_PIN", "The ALERT pin."),
     bit(5, "DDSG_PIN", "The DDSG pin."),

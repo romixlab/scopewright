@@ -6,6 +6,7 @@ use egui::{Key, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
 use portwright_api::ButtonAction;
+use std::cell::Cell;
 use sw_api::sw_actors_api::ApprovalFilter;
 use sw_panel_testkit::{Bench, Opened, shows, until};
 use ww_si::Millis;
@@ -27,10 +28,22 @@ fn settings(bench: &Bench) -> Harness<'static, Opened> {
     h
 }
 
-/// Clicks Reset, which loses the totals, and waits for its question.
+/// Presses Reset, which loses the totals, and waits for its question. Not by the pointer: values that still come in
+/// can move the button away from under a click.
 fn reset(h: &mut Harness<'_, Opened>) {
-    h.get_by_label("Reset").click();
+    h.get_by_label("Reset").click_accesskit();
     until(h, "the question", |h| shows(h, QUESTION));
+}
+
+/// Scrolls to Reset and waits until it stands still.
+fn scroll_to_reset(h: &mut Harness<'_, Opened>) {
+    h.get_by_label("Reset").scroll_to_me();
+    h.run_steps(2);
+    let last = Cell::new(None);
+    until(h, "Reset to stand still", |h| {
+        let rect = h.get_by_label("Reset").rect();
+        last.replace(Some(rect)) == Some(rect)
+    });
 }
 
 /// How many questions wait for the person.
@@ -110,6 +123,24 @@ fn a_dangerous_request_waits_for_the_yes() {
 
     reset(&mut h);
     assert_eq!(waiting(&bench), 1, "the next reset asks again");
+}
+
+#[test]
+fn a_question_scrolls_into_view_once() {
+    const TALL: f32 = 260.0;
+    let is_in_view = |h: &Harness<'_, Opened>, label: &str| {
+        let rect = h.get_by_label(label).rect();
+        rect.top() >= 0.0 && rect.bottom() <= TALL
+    };
+    let bench = Bench::start();
+    let mut h = bench.open("portwright-meter", "meter", vec2(420.0, TALL));
+    until(&mut h, "the meter to be read", |h| shows(h, "charge: "));
+    reset(&mut h);
+    until(&mut h, "Send it in view", |h| is_in_view(h, "Send it"));
+    assert!(!is_in_view(&h, "Reset"), "the window is short");
+
+    scroll_to_reset(&mut h);
+    assert!(is_in_view(&h, "Reset"), "an open question leaves the person's scrolling alone");
 }
 
 #[test]

@@ -29,6 +29,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 #[cfg(not(target_arch = "wasm32"))]
 use sw_actors::{Access, Actors};
+#[cfg(not(target_arch = "wasm32"))]
+use sw_adc::tracks::carrying_channels;
 use sw_api_types::LimitError;
 use sw_capture::{CaptureError, Captures, SessionClock, Tick, project_file};
 use sw_paths::Folders;
@@ -351,7 +353,7 @@ pub(crate) fn opened(
         Err(error) if error.locked() => (Captures::open_read(&saved.file, project.session, project.clock), true),
         opened => (opened, false),
     };
-    let captures = captures.map_err(|e| open_error(&e))?;
+    let captures = captures.map(carrying_channels).map_err(|e| open_error(&e))?;
     if let Some(folder) = references_in {
         references_inside(&captures, folder)?;
     }
@@ -366,7 +368,8 @@ pub(crate) fn opened(
 pub(crate) fn created(folders: &Folders, (record, wall_zero): ([u8; 16], Tick), file: PathBuf) -> Reply<(Tapes, Project)> {
     let saved = Saved::new(file)?;
     let mut project = Project::new(folders.clone(), record, wall_zero);
-    let captures = Captures::open(&saved.file, project.session, project.clock).map_err(|e| open_error(&e))?;
+    let captures = Captures::open(&saved.file, project.session, project.clock);
+    let captures = captures.map(carrying_channels).map_err(|e| open_error(&e))?;
     project.settle(Some(saved), None);
     Ok((Tapes::new(captures, record), project))
 }
@@ -374,7 +377,7 @@ pub(crate) fn created(folders: &Folders, (record, wall_zero): ([u8; 16], Tick), 
 /// A copy at `to` of the project file on disk that `captures` write, its runs closed, opened to write.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn copied(captures: &Captures, to: &Path, app_session: u64) -> Reply<Captures> {
-    captures.transfer(to, app_session).map_err(|e| copy_error(&e))
+    captures.transfer(to, app_session).map(carrying_channels).map_err(|e| copy_error(&e))
 }
 
 /// Removes the project at `to`, a copy not taken or a project left: its file, or folder of pieces, and its folder of

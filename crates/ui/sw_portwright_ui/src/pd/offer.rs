@@ -7,8 +7,9 @@ use exact_units::{Prefix, Unit as _};
 use portwright_api::{PdSource, PdState};
 use sw_panels::DevicePanel;
 use sw_portwright::pd::Pd;
+use sw_portwright::send;
 use ve_device::{Dip, Kind, LimitBar, Live, Number, Section, State, Value, row_with, sign};
-use ww_si::{Ampere, Millis, Overflow, Rounding, Second};
+use ww_si::{Ampere, Millis, Second};
 
 /// The room of a row's name.
 const NAME: f32 = 100.0;
@@ -47,7 +48,10 @@ impl Offer {
     /// The offer `source` runs with; `None` while it is off.
     pub(super) fn of(source: &PdSource) -> Option<Self> {
         match source {
-            PdSource::Source { max_current, sender_response } => Some(Self { current: *max_current, answer: *sender_response }),
+            PdSource::Source { max_current, sender_response } => Some(Self {
+                current: send::amps(max_current.to_f64()),
+                answer: sender_response.map(|answer| send::secs(answer.to_f64())),
+            }),
             _ => None,
         }
     }
@@ -81,20 +85,18 @@ impl Offer {
     }
 
     /// This offer with the current `wanted` in amperes, on the nearest step.
-    fn with_current(&self, wanted: f64) -> Option<Self> {
+    fn with_current(&self, wanted: f64) -> Self {
         let stepped = (wanted.clamp(OFFERS.0, OFFERS.1) * STEPS_PER_AMPERE).round() / STEPS_PER_AMPERE;
-        let whole = Ampere::base(stepped as f32).to_in::<u32>(Prefix::Milli, Rounding::NearestEven, Overflow::Checked)?;
-        Some(Self { current: Ampere::milli(whole), ..self.clone() })
+        Self { current: send::amps(stepped), ..self.clone() }
     }
 
     /// This offer with the time `wanted` in seconds for an answer, in whole milliseconds.
-    fn with_answer(&self, wanted: f64) -> Option<Self> {
-        let whole = Second::base(wanted as f32).to_in::<u32>(Prefix::Milli, Rounding::NearestEven, Overflow::Checked)?;
-        let answer = Millis::new(whole);
-        Some(Self {
-            answer: (answer > STANDARD_ANSWER).then(|| Second::from(answer)),
+    fn with_answer(&self, wanted: f64) -> Self {
+        let answer = send::secs((wanted * 1e3).round() / 1e3);
+        Self {
+            answer: (answer > Second::from(STANDARD_ANSWER)).then_some(answer),
             ..self.clone()
-        })
+        }
     }
 }
 
@@ -148,7 +150,7 @@ fn current(ui: &mut Ui, device: &DevicePanel<Pd>, offer: &Offer) -> Option<Offer
         );
         asked.wanted
     });
-    offer.with_current(wanted?)
+    Some(offer.with_current(wanted?))
 }
 
 /// What the device took, draws and could use, and where the guard cuts.
@@ -194,7 +196,7 @@ fn answer(ui: &mut Ui, device: &DevicePanel<Pd>, offer: &Offer) -> Option<Offer>
         ui.add(Value::new("answer within", about, Number::secs(shown)).digits_width(DIGITS).state(state));
         asked.wanted
     });
-    offer.with_answer(wanted?)
+    Some(offer.with_answer(wanted?))
 }
 
 #[cfg(test)]
