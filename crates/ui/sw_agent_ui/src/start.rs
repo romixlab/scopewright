@@ -14,7 +14,7 @@ use ve_theme::{ActionButton, Tip, Tone, UiExt as _, props};
 #[cfg(not(target_arch = "wasm32"))]
 mod native;
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) use native::Begun;
+pub(crate) use native::{Begun, starting};
 
 /// Why nothing starts in a browser.
 const WEB: Option<&str> = if cfg!(target_arch = "wasm32") {
@@ -61,7 +61,7 @@ struct Known {
     folder: Option<PathBuf>,
     /// The tile's last start on this PC.
     kept: Option<KeptHere>,
-    /// Another tile ran in the same folder.
+    /// Another tile ran the same program in the same folder.
     is_shared: bool,
     /// What went wrong with this PC's file of the tiles.
     trouble: Option<String>,
@@ -74,6 +74,8 @@ struct Known {
 struct Connecting {
     /// The person opened the box with the command.
     is_open: bool,
+    /// The person ran it, and its terminal is not there yet.
+    is_starting: bool,
     /// Its terminal, once the person ran it: a question Gemini asks is the person's to answer.
     area: Option<Box<dyn Area>>,
 }
@@ -301,14 +303,14 @@ impl StartPage {
     fn connect_button(&mut self, ui: &mut Ui, preset: Preset) {
         let does = "Shows the command that lets Gemini use Scopewright, before anything runs. Gemini needs it once";
         if preset == Preset::Gemini && ui.add(ActionButton::new("Connect", does)).clicked() {
-            self.connecting = Connecting { is_open: true, area: None };
+            self.connecting = Connecting { is_open: true, ..Connecting::default() };
         }
     }
 
     /// Draws the box with the command that connects Gemini, and its terminal once the person ran it.
     fn connect_ui(&mut self, ui: &mut Ui) -> Option<Asked> {
         let command = line_of(self.known.connect.as_ref()?);
-        let Connecting { is_open, area } = &mut self.connecting;
+        let Connecting { is_open, is_starting, area } = &mut self.connecting;
         if !*is_open {
             return None;
         }
@@ -322,7 +324,11 @@ impl StartPage {
                 props::notice(ui, tone, format!("The command {}", outcome.text));
             }
             ui.horizontal(|ui| {
-                let why = area.is_some().then_some("It ran already: close this and press Connect to run it again");
+                let why = if *is_starting {
+                    Some("It starts already")
+                } else {
+                    area.is_some().then_some("It ran already: close this and press Connect to run it again")
+                };
                 let run = ActionButton::new("Run it", "Runs this command once and shows what it prints");
                 if ui.add(run.primary().disabled_because(why)).clicked() {
                     asked = Some(Asked::Connect);
@@ -341,8 +347,8 @@ impl StartPage {
                 let _reports = area.take_reports();
             }
         });
-        if !*is_open {
-            *area = None;
+        if !self.connecting.is_open {
+            self.connecting = Connecting::default();
         }
         asked
     }
