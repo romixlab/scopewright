@@ -13,6 +13,7 @@ media:
 related: [LOG-1, PLAT-75]
 ---
 
-The Device panel shows the board with a small picture, the firmware, the last reset with what is left of a crash, and
-the counters' memory. It keeps a name and notes in the dongle, and copies the serial number.
+The Device panel shows the board with a small picture, its contacts lit by what they carry, the firmware, the last reset
+with what is left of a crash, and the counters' memory. It keeps a name and notes in the dongle, and copies the serial
+number.
 Left: the values of the counters, which need the names from the firmware's file, and clearing the crash record.
