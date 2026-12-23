@@ -268,7 +268,8 @@ async fn in_drop_mode_a_recording_goes_on_past_the_ram_limit() {
     let held = storage(&bench).await;
     assert!(!held.full, "{held:?}");
     assert_eq!(held.at_limit, AtLimit::DropOldest);
-    assert!(held.in_memory.get() <= MIB + MIB / 8, "its limit, and the definitions its pieces carry: {held:?}");
+    // each piece carries the definitions its tracks name: the device's API and the app's items (PLAT-77)
+    assert!(held.in_memory.get() <= MIB + MIB / 4, "its limit, and the definitions its pieces carry: {held:?}");
     assert!(held.dropped.get() >= MIB / 2, "1.5 MiB more fed than it holds: {held:?}");
     assert_eq!(held.full_in, None, "it drops already: no forecast");
     let holes = holes(&bench, tape);

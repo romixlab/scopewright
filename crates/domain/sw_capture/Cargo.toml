@@ -25,14 +25,14 @@ ww_version = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["information", "counting", "time"] }
 sw_clock = { workspace = true }
 sw_devices = { workspace = true }
+# the definitions every run carries (PLAT-77)
+sw_items = { workspace = true, features = ["std"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 # tells a project file another writer holds from one that does not open
 ww_tape_fs = { workspace = true }
 
 [dev-dependencies]
-# the item type the tests' tracks name
-sw_items = { workspace = true, features = ["std"] }
 tempfile = { workspace = true }
 
 [lints]

@@ -13,9 +13,10 @@ use std::time::Duration;
 use sw_actors::{Actors, Settings};
 use sw_commands::{Clock, Commands, Limits, Served, SystemClock, Tasks, Threads};
 
-/// The API snapshots of the crates the app's build uses, embedded when it compiles: a rate's filter on a field of a
-/// quantity type reads the field by them, with nothing on disk and no network (TL-17).
-static SNAPSHOTS: ww_snapshots::Set = ww_api::snapshot_set!();
+/// The API snapshots of the crates the app's build uses and of every crate of ww_stdlib, embedded when it compiles: a
+/// rate's filter on a field of a quantity type reads the field by them, with nothing on disk and no network (TL-17),
+/// and the inspector shows a type the project's file only names (PLAT-77).
+static SNAPSHOTS: ww_snapshots::Set = ww_api::snapshot_set!(siblings_of = "ww_gpio");
 
 /// Finds the snapshots the bundle of a track's items leaves out, in [SNAPSHOTS].
 static RESOLVER: LazyLock<ww_snapshots::Resolver> = LazyLock::new(|| ww_snapshots::Resolver::new().with_set(&SNAPSHOTS));
@@ -236,6 +237,7 @@ impl Session {
     /// The session over `commands`.
     fn over(commands: Commands) -> Self {
         commands.set_snapshots(&RESOLVER);
+        commands.set_known_types(&SNAPSHOTS);
         let served = Arc::new(commands.clone().served());
         Self {
             commands,
@@ -326,7 +328,9 @@ fn fresh_record() -> [u8; 16] {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use eventfull_core::TypeRefOwned;
     use sw_actors::actor_id;
+    use ww_api::ww_version::{FullVersionOwned, WireVersion};
 
     #[test]
     fn the_person_at_the_window_is_the_sessions_first_actor() {
@@ -334,6 +338,33 @@ mod tests {
         let actors = session.commands().actors().list();
         assert_eq!(actors.len(), 1);
         assert_eq!(actors[0].id, actor_id("roman"));
+    }
+
+    /// The inspector shows a type the file only names by these (PLAT-77): the units, a crate of ww_stdlib the app does
+    /// not build with, the app's own items.
+    #[test]
+    fn the_app_knows_the_units_ww_stdlib_and_its_own_items() {
+        let session = Session::new("roman", [1; 16]);
+        let decoders = sw_timeline_ui::decoders(session.commands());
+        let known = decoders.known_types();
+        assert_eq!(known.host(), "Scopewright");
+        let order = |v: &FullVersionOwned| (v.version.major.0, v.version.minor.0, v.version.patch.0);
+        let newest = |krate: &str| SNAPSHOTS.versions().filter(|v| v.crate_id == krate).max_by_key(order).expect("embedded");
+        // as a file of an earlier version names it; the source may be a wire version past the newest snapshot
+        let earlier = Some(WireVersion::new(1, 0));
+        for (krate, path, wire) in [
+            ("exact_units", "units::Decibel", None),
+            ("ww_onewire", "RomId", None),
+            ("sw_items", sw_items::act::ACT_PATH, earlier),
+        ] {
+            let ty = TypeRefOwned {
+                bundle: Vec::new(),
+                krate: newest(krate),
+                path: path.to_owned(),
+                wire,
+            };
+            assert!(known.find(&ty).is_ok(), "{krate}::{path}: {:?}", known.find(&ty).err());
+        }
     }
 
     #[test]

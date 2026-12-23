@@ -11,6 +11,7 @@ mod changes;
 mod clocks;
 mod compare;
 mod decoders;
+mod defined;
 mod demo;
 mod derived;
 mod edits;

@@ -62,6 +62,7 @@ async fn a_sound_file_opens_as_a_run_of_tape_1_whose_track_reads_back() {
     let sound = TrackSound::open(&bench.commands.captures(), at.run, describe::track_def_id(def)).expect("the track reads as sound");
     assert_eq!(sound.info().rate.get(), 192_000, "at the file's rate");
     assert_eq!((sound.span().start().0, sound.span().end().0), (2_000_000_000, 2_010_000_000), "where the tape is");
+    assert_eq!(crate::defined::undefined(&bench), [""; 0], "every type is defined in its run");
 }
 
 /// A sound file's run is shown over its track once closed, so the timeline keeps its lane; removing the tape takes

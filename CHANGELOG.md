@@ -24,6 +24,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `layouts.open_widget` takes a place, and an agent of a tile opens views beside its own (AI-28).
 - `view.link` gives an agent a short text that leads to a target, and `view.linked` tells where (AI-28).
 - A selection's menu puts a link to the span on an agent's prompt (AI-29).
+- The inspector shows the definition of units, ww_stdlib types and the app's own items a file only names (PLAT-77).
 
 ### Changed
 
@@ -40,6 +41,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- Every run the app writes holds the definitions of its item types, units and settings (PLAT-77).
 - On Hyprland a popped-out tile or a hidden tab no longer freezes the main window (PLAT-8).
 - Follow at rest stays with the recording; it ran after the session's clock, past the project's end (TL-231).
 - The start page's demo no longer stands still for seconds, and no frame of it takes over 50 ms (PLAT-56).

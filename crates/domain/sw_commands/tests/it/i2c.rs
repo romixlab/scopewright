@@ -54,4 +54,5 @@ async fn each_bus_call_is_a_transaction_on_its_bus_track() {
     let items = bench.served.capture().items(&Bench::agent(), query).await.expect("read");
     let lines: Vec<&str> = items.items.iter().map(|item| item.line.as_str()).collect();
     assert_eq!(lines, ["0x68 W 01 R 71", "0x50 R ×2: NACK on the address"]);
+    assert_eq!(crate::defined::undefined(&bench), [""; 0], "every type is defined in its run");
 }
