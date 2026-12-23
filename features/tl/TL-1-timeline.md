@@ -5,8 +5,8 @@ status: done
 summary: Tracks of every source on one time axis, on eventfull's store and widgets.
 code:
   - crates/domain/sw_devices/src/streams.rs
-  - crates/domain/sw_commands/src/record.rs
-  - crates/domain/sw_capture/src/record.rs
+  - crates/domain/sw_commands/src/record/mod.rs
+  - crates/domain/sw_capture/src/record/mod.rs
   - crates/domain/sw_capture/src/stamp.rs
   - crates/domain/sw_commands/src/read
   - crates/domain/sw_reader/src/read.rs
@@ -20,7 +20,7 @@ related: [PLAT-2]
 - Done: a device's streams are found by walking its introspected API, each with its path and why it cannot be
   recorded, if so (`sw_devices/src/streams.rs`).
 - Done: `capture.record` opens the streams asked for, or every one that can be recorded, and writes each on a track
-  of its own at the time its items arrive (`sw_commands/src/record.rs`, `sw_capture/src/record.rs`). A sample stream
+  of its own at the time its items arrive (`sw_commands/src/record/mod.rs`, `sw_capture/src/record/mod.rs`). A sample stream
   is recorded as points too: a device's API does not state its period.
 - Done: an item its device stamped (`ww_si::Timed`) stands at the device's time, where the device serves the
   standard `Clock`; every other item stands at its arrival (`sw_clock`, `sw_capture/src/stamp.rs`).
