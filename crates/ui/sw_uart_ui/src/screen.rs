@@ -1,5 +1,6 @@
 //! The screen: whether bytes arrive, then what the port received as a terminal shows it, and the queue of what goes
-//! from it to the port: the keys typed on it, the terminal's answers and the lines sent, in order.
+//! from the panel to the port, in order: the keys typed on the screen, the terminal's answers, and what Send, Apply and
+//! Break ask for.
 
 use crate::receiving::{Flow, Receiving};
 use egui::Ui;
@@ -9,17 +10,21 @@ use ve_theme::UiExt as _;
 use ve_theme::{Tip, Tone};
 use ww_si::units::Item;
 use ww_si::{Bytes, Count};
+use ww_uart::UartConfig;
 
 /// Most bytes of keys and answers that wait for the port; what comes past it is refused, and the screen says so.
 const WAITING_MAX: Bytes<u64> = Bytes::new(64 * 1_024);
 
 /// What goes to the port in one request.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Piece {
     /// Keys typed on the screen and the terminal's answers to the device's queries.
     Keys(Vec<u8>),
     /// What Send sends.
     Line(Vec<u8>),
+    /// The line settings Apply sets.
+    Configure(UartConfig),
+    Break,
 }
 
 /// The piece the port has not answered yet.
@@ -27,7 +32,8 @@ pub(crate) enum Piece {
 enum Sending {
     /// That many bytes of keys and answers.
     Keys(Bytes<u64>),
-    Line,
+    /// What a button asked for.
+    Request,
 }
 
 /// What waits for the port, in the order it was typed. One piece is on its way at a time: two requests at once could
@@ -58,9 +64,9 @@ impl Outbox {
         }
     }
 
-    /// Queues `bytes`, which Send sends, after the keys typed before it.
-    pub(crate) fn line(&mut self, bytes: Vec<u8>) {
-        self.pieces.push_back(Piece::Line(bytes));
+    /// Queues `request`, what a button asked for, after the keys typed before it.
+    pub(crate) fn ask(&mut self, request: Piece) {
+        self.pieces.push_back(request);
     }
 
     /// The next piece to send, from now on its way; none while the last one is.
@@ -71,12 +77,12 @@ impl Outbox {
         let piece = self.pieces.pop_front()?;
         self.sending = Some(match &piece {
             Piece::Keys(bytes) => Sending::Keys(size(bytes)),
-            Piece::Line(_) => Sending::Line,
+            Piece::Line(_) | Piece::Configure(_) | Piece::Break => Sending::Request,
         });
         Some(piece)
     }
 
-    /// The port took the piece on its way.
+    /// The port answered the piece on its way; keys it took.
     pub(crate) fn sent(&mut self) {
         if let Some(Sending::Keys(_)) = self.sending.take() {
             match self.ahead.get().checked_sub(1) {
@@ -91,7 +97,7 @@ impl Outbox {
     pub(crate) fn failed(&mut self, why: &str) {
         if let Some(Sending::Keys(lost)) = self.sending.take() {
             let lost = Bytes::new(lost.get().saturating_add(self.waiting().get()));
-            self.pieces.retain(|piece| matches!(piece, Piece::Line(_)));
+            self.pieces.retain(|piece| !matches!(piece, Piece::Keys(_)));
             self.tell(format!("Up to {lost} from the screen did not reach the port: {why}"));
         }
     }
@@ -103,14 +109,15 @@ impl Outbox {
         }
     }
 
-    /// The port is gone, for the reason `why`: drops what waits for it. Whether a line of Send was among it.
+    /// The port is gone, for the reason `why`: drops what waits for it. Whether what a button asked for was
+    /// among it.
     pub(crate) fn close(&mut self, why: &str) -> bool {
-        let (waiting, had_line) = (self.waiting(), self.has_line());
+        let (waiting, had_request) = (self.waiting(), self.has_request());
         self.pieces.clear();
         if waiting.get() > 0 {
             self.tell(format!("{waiting} from the screen not sent: {why}"));
         }
-        had_line
+        had_request
     }
 
     /// Refuses `bytes`, typed on the screen, for the reason `why`.
@@ -128,16 +135,16 @@ impl Outbox {
         self.trouble = Some(trouble);
     }
 
-    /// Whether a line of Send waits for its turn.
-    pub(crate) fn has_line(&self) -> bool {
-        self.pieces.iter().any(|piece| matches!(piece, Piece::Line(_)))
+    /// Whether what a button asked for waits for its turn.
+    pub(crate) fn has_request(&self) -> bool {
+        self.pieces.iter().any(|piece| !matches!(piece, Piece::Keys(_)))
     }
 
     /// The bytes of keys and answers that wait for their turn.
     fn waiting(&self) -> Bytes<u64> {
         let keys = self.pieces.iter().filter_map(|piece| match piece {
             Piece::Keys(bytes) => Some(size(bytes).get()),
-            Piece::Line(_) => None,
+            Piece::Line(_) | Piece::Configure(_) | Piece::Break => None,
         });
         Bytes::new(keys.sum())
     }
@@ -151,8 +158,14 @@ fn size(bytes: &[u8]) -> Bytes<u64> {
 /// The line over the screen: whether chunks arrive, how many bytes came and how many were lost.
 fn status(ui: &mut Ui, receiving: &Receiving) {
     let (received, lost) = receiving.counts();
+    if let Some(why) = receiving.trouble() {
+        ve_theme::props::notice(ui, Tone::Crit, format!("Receiving stopped: {why}"));
+    }
     ui.horizontal(|ui| {
         match receiving.flow() {
+            Flow::Stopped(_) => Tip::new("Not receiving")
+                .text("The receive stream stopped; it is opened again soon")
+                .show(ui.muted_label("Not receiving")),
             Flow::Off => Tip::new("Not receiving")
                 .text("The port is not reached: nothing is opened")
                 .show(ui.muted_label("Not receiving")),
@@ -161,7 +174,6 @@ fn status(ui: &mut Ui, receiving: &Receiving) {
                 .text("Bytes received since it opened. Click the screen to type to the port")
                 .show(ui.muted_label(format!("Receiving: {received}"))),
             Flow::Down => ui.badge("link down", Tone::Warn, "The link to the device went down; receiving resumes by itself"),
-            Flow::Stopped(why) => ve_theme::props::notice(ui, Tone::Crit, format!("Receiving stopped: {why}")),
         };
         if lost.get() > 0 {
             ui.badge(format!("{lost} lost"), Tone::Warn, "Bytes the device or the link dropped: the screen misses them");
@@ -218,7 +230,7 @@ mod tests {
     fn a_line_goes_between_the_keys_typed_before_and_after_it() {
         let mut outbox = sending(b"a");
         outbox.keys(b"b".to_vec());
-        outbox.line(b"AT\n".to_vec());
+        outbox.ask(Piece::Line(b"AT\n".to_vec()));
         outbox.keys(b"c".to_vec());
         let mut order = Vec::new();
         outbox.sent();
@@ -232,6 +244,21 @@ mod tests {
             Piece::Keys(b"c".to_vec()),
         ];
         assert_eq!(order, expected);
+    }
+
+    #[test]
+    fn new_settings_and_a_break_wait_for_the_keys_typed_before_them() {
+        let line = sw_uart::line::default_config();
+        let mut outbox = sending(b"a");
+        outbox.keys(b"b".to_vec());
+        outbox.ask(Piece::Configure(line.clone()));
+        outbox.keys(b"c".to_vec());
+        outbox.ask(Piece::Break);
+        assert_eq!(outbox.take_next(), None, "one request at a time");
+        for expected in [keys(b"b"), Some(Piece::Configure(line)), keys(b"c"), Some(Piece::Break), None] {
+            outbox.sent();
+            assert_eq!(outbox.take_next(), expected);
+        }
     }
 
     #[test]
@@ -257,7 +284,7 @@ mod tests {
     fn a_failure_drops_the_keys_behind_it_and_keeps_the_line() {
         let mut outbox = sending(b"ab");
         outbox.keys(b"c".to_vec());
-        outbox.line(b"AT\n".to_vec());
+        outbox.ask(Piece::Line(b"AT\n".to_vec()));
         outbox.failed("overloaded");
         let trouble = outbox.trouble.clone().expect("told");
         assert_eq!(trouble, "Up to 3 B from the screen did not reach the port: overloaded");
@@ -285,7 +312,7 @@ mod tests {
         assert!(!outbox.close("unplugged"), "no line waited");
         assert_eq!(outbox.trouble, None, "the keys on their way get their own answer");
         outbox.keys(b"bc".to_vec());
-        outbox.line(b"AT\n".to_vec());
+        outbox.ask(Piece::Line(b"AT\n".to_vec()));
         assert!(outbox.close("unplugged"));
         assert_eq!(outbox.trouble.as_deref(), Some("2 B from the screen not sent: unplugged"));
         outbox.sent();

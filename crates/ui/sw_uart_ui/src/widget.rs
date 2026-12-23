@@ -38,13 +38,22 @@ pub struct UartWidget {
     send: SendSettings,
     #[serde(skip)]
     panel: Option<TerminalPanel>,
+    /// The egui context its window draws in, for the work of a hidden tab.
+    #[serde(skip)]
+    ctx: Option<egui::Context>,
 }
 
 impl UartWidget {
     /// The terminal of the port at the path `port` of the device of `role`; it reaches the port once the app gives it
     /// the session.
     pub fn new(role: String, port: String) -> Self {
-        Self { role, port, send: SendSettings::default(), panel: None }
+        Self {
+            role,
+            port,
+            send: SendSettings::default(),
+            panel: None,
+            ctx: None,
+        }
     }
 }
 
@@ -53,6 +62,7 @@ impl Widget for UartWidget {
     fn init(&mut self, cx: &Context) {
         let (role, port, send) = (self.role.clone(), self.port.clone(), self.send);
         self.panel = sw_panels::api(cx).map(|api| TerminalPanel::new(api, role, port, send));
+        self.ctx = sw_panels::egui_context(cx);
     }
 
     fn base_title(&self) -> &'static str {
@@ -64,6 +74,16 @@ impl Widget for UartWidget {
             TITLE.into()
         } else {
             format!("{} {}", self.role, self.port).into()
+        }
+    }
+
+    /// Also runs while the tab is hidden: the port goes on sending, and a full queue would drop what it sent.
+    fn logic(&mut self, _cx: &Context) {
+        if self.role.is_empty() || self.port.is_empty() {
+            return;
+        }
+        if let (Some(panel), Some(ctx)) = (&mut self.panel, &self.ctx) {
+            panel.logic(ctx);
         }
     }
 

@@ -6,7 +6,7 @@ use crate::receiving::Receiving;
 use crate::request::{self, Done, Reach};
 use crate::screen::{Outbox, Piece};
 use crate::{bars, screen};
-use egui::Ui;
+use egui::{Context, Ui};
 use serde::{Deserialize, Serialize};
 use std::future::Future;
 use sw_api::Caller;
@@ -42,11 +42,12 @@ pub(crate) enum Ask {
     Break,
 }
 
-/// The request that waits for its answer.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Waiting {
-    Apply,
-    Send,
+/// The request that waits for its turn or its answer, with what the person had put in the form for it: what they changed
+/// since stays.
+#[derive(Debug, Clone, PartialEq)]
+enum Waiting {
+    Apply(UartConfig),
+    Send(String),
     Break,
 }
 
@@ -109,29 +110,39 @@ impl TerminalPanel {
         self.set.as_ref()
     }
 
-    /// A frame: takes the answers that came, draws the line settings, the screen and the send bar, and sends what the
-    /// person asked for.
-    pub fn ui(&mut self, ui: &mut Ui) {
+    /// Takes the answers and the chunks that came and sends what waits for the port. Call it before each [Self::ui], and
+    /// also while the terminal is hidden: the port goes on sending then, and the device's queries want their answers.
+    pub fn logic(&mut self, ctx: &Context) {
         let (api, role, port) = (&self.api, self.role.clone(), self.port.clone());
         let load = move |api| sw_panels::answered(request::load(api, role.clone(), port.clone()));
-        for done in self.feed.poll(ui.ctx(), || sw_panels::run(api, Spec::read("uart.load"), load)) {
+        for done in self.feed.poll(ctx, || sw_panels::run(api, Spec::read("uart.load"), load)) {
             self.finish(done);
         }
         if self.feed.commands_waiting() == 0 {
-            // a request lost on its way says nothing: none waits, so only a line still in the outbox waits
+            // a request lost on its way says nothing: none waits, so only a request still in the outbox waits
             self.outbox.settle();
-            if !self.outbox.has_line() {
+            if !self.outbox.has_request() {
                 self.waiting = None;
             }
         }
-        self.receive(ui.ctx());
+        self.receive(ctx);
+        self.send_next();
+    }
+
+    /// Draws the line settings, the screen and the send bar as [Self::logic] left them, and sends what the person asked
+    /// for.
+    pub fn ui(&mut self, ui: &mut Ui) {
         let capabilities = port_state(ui, self.reached.as_ref(), (&self.role, &self.port));
         let mut asks = Vec::new();
         let up = capabilities.is_some();
-        let line = bars::Line { capabilities, set: self.set.as_ref(), waiting: self.waiting };
+        let line = bars::Line {
+            capabilities,
+            set: self.set.as_ref(),
+            waiting: self.waiting.is_some(),
+        };
         bars::line(ui, &mut self.line, &line, &mut asks);
         sw_panels::outcome(ui, self.last.as_ref());
-        let send = bars::Send { up, waiting: self.waiting };
+        let send = bars::Send { up, waiting: self.waiting.is_some() };
         bars::send(ui, (&mut self.draft, &mut self.send), &send, &mut asks);
         let typed = screen::show(ui, (&mut self.view, &self.terminal), &self.receiving, &self.outbox);
         self.type_keys(ui.ctx(), typed);
@@ -142,7 +153,7 @@ impl TerminalPanel {
     }
 
     /// Queues `typed`, what the person typed on the screen, for the port; one that can't be reached says why.
-    fn type_keys(&mut self, ctx: &egui::Context, typed: Vec<u8>) {
+    fn type_keys(&mut self, ctx: &Context, typed: Vec<u8>) {
         if typed.is_empty() {
             return;
         }
@@ -166,6 +177,8 @@ impl TerminalPanel {
         let sent = match piece {
             Piece::Keys(bytes) => self.request("uart.type", |api| request::answer(api, role, port, bytes)),
             Piece::Line(bytes) => self.request("uart.send", |api| request::send(api, role, port, bytes)),
+            Piece::Configure(line) => self.request("uart.configure", |api| request::configure(api, role, port, line)),
+            Piece::Break => self.request("uart.break", |api| request::send_break(api, role, port)),
         };
         if let Err(full) = sent {
             self.outbox.failed(&full.to_string());
@@ -173,37 +186,32 @@ impl TerminalPanel {
         }
     }
 
+    /// Queues what the person asked for behind the keys typed before it: a break or a new baud rate reaches the port
+    /// after them.
     fn ask(&mut self, ask: Ask) {
-        let Some(Ok(Reach::Up(port, _))) = &self.reached else { return };
-        let (role, port) = (self.role.clone(), port.clone());
-        let (sent, waiting) = match ask {
-            Ask::Apply => {
-                let line = self.line.clone();
-                (self.request("uart.configure", |api| request::configure(api, role, port, line)), Waiting::Apply)
-            }
+        if out_of_reach(self.reached.as_ref(), &self.role).is_some() {
+            return;
+        }
+        let (piece, waiting) = match ask {
+            Ask::Apply => (Piece::Configure(self.line.clone()), Waiting::Apply(self.line.clone())),
             Ask::Send => match sw_uart::send::encode(&self.draft, self.send.encoding, self.send.ending) {
-                Ok(bytes) => {
-                    self.outbox.line(bytes);
-                    (Ok(()), Waiting::Send)
-                }
+                Ok(bytes) => (Piece::Line(bytes), Waiting::Send(self.draft.clone())),
                 Err(why) => {
                     self.last = Some(Err(format!("Not sent: {why}")));
                     return;
                 }
             },
-            Ask::Break => (self.request("uart.break", |api| request::send_break(api, role, port)), Waiting::Break),
+            Ask::Break => (Piece::Break, Waiting::Break),
         };
-        match sent {
-            Ok(()) => self.waiting = Some(waiting),
-            Err(_full) => self.last = Some(Err("Not sent: too many requests wait".to_owned())),
-        }
+        self.outbox.ask(piece);
+        self.waiting = Some(waiting);
     }
 
     /// Opens the port's `rx` once it is reached, feeds the terminal what came on it and queues the terminal's answers
     /// to the device's queries for the port.
-    fn receive(&mut self, ctx: &egui::Context) {
+    fn receive(&mut self, ctx: &Context) {
         let Some(Ok(Reach::Up(port, _))) = &self.reached else { return };
-        if self.receiving.wants_open() {
+        if self.receiving.wants_open(ctx) {
             let (caller, role, port) = (sw_panels::caller(&self.api), self.role.clone(), port.clone());
             let open = move || request::rx(caller.clone(), role.clone(), &port);
             self.receiving.open(Follow::spawn(self.api.runtime(), "uart.rx", open));
@@ -246,7 +254,8 @@ impl TerminalPanel {
             Done::Answered(Ok(())) => self.outbox.sent(),
             Done::Answered(Err(why)) => self.outbox.failed(&why),
             Done::Configured(set) => {
-                self.waiting = None;
+                self.outbox.sent();
+                let asked = self.waiting.take();
                 self.last = Some(
                     set.as_ref()
                         .map(sw_uart::line::short)
@@ -254,19 +263,22 @@ impl TerminalPanel {
                         .map_err(|why| format!("The port refused the settings: {why}")),
                 );
                 if let Ok(set) = set {
-                    self.line = set.clone();
+                    if asked == Some(Waiting::Apply(self.line.clone())) {
+                        self.line = set.clone();
+                    }
                     self.set = Some(set);
                 }
             }
             Done::Sent(sent) => {
-                self.waiting = None;
                 self.outbox.sent();
-                if sent.is_ok() {
+                let asked = self.waiting.take();
+                if sent.is_ok() && matches!(asked, Some(Waiting::Send(text)) if text == self.draft) {
                     self.draft.clear();
                 }
                 self.last = Some(sent.map(|count| format!("Sent {count}")).map_err(|why| format!("Not sent: {why}")));
             }
             Done::Broke(sent) => {
+                self.outbox.sent();
                 self.waiting = None;
                 let length = break_length();
                 self.last = Some(sent.map(|()| format!("Sent a break of {length}")).map_err(|why| format!("No break: {why}")));
