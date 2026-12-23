@@ -3,6 +3,7 @@
 //! under Enter and Escape. The device view asks the same way under its rows (DEV-27).
 
 use crate::{Api, Asking, Failed};
+use egui::style::ScrollAnimation;
 use egui::{Frame, Key, Label, RichText, Ui};
 use sw_api::Caller;
 use sw_api::sw_actors_api::ApprovalFilter;
@@ -162,12 +163,12 @@ fn refusal(why: &str) -> AnswerOwned {
     AnswerOwned::Refuse { why: MaxLen::new(why.to_owned()).expect("short") }
 }
 
-/// Draws `question` about the device of `role`: what is sent, what follows, Cancel and Send it. A new one takes the
-/// keyboard to Cancel. Answers whether to send.
+/// Draws `question` about the device of `role`: what is sent, what follows, Cancel and Send it. A new one scrolls into
+/// view, once, and takes the keyboard to Cancel. Answers whether to send.
 fn draw(ui: &mut Ui, question: &ApprovalOwned, role: &str, is_new: bool) -> Option<bool> {
     let tokens = ui.tokens();
     let mut answer = None;
-    Frame::group(ui.style()).stroke((1.0, tokens.colors.warn)).show(ui, |ui| {
+    let shown = Frame::group(ui.style()).stroke((1.0, tokens.colors.warn)).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.label(RichText::new(format!("Send this to {role}?")).strong());
         let sent = sent(question, role);
@@ -179,7 +180,6 @@ fn draw(ui: &mut Ui, question: &ApprovalOwned, role: &str, is_new: bool) -> Opti
             let cancel = ui.add(PanelButton::new("Cancel", "Nothing is sent. Enter and Escape do the same."));
             if is_new {
                 cancel.request_focus();
-                cancel.scroll_to_me(None);
             }
             let send = ui.add(PanelButton::new("Send it", "Sends it this once. The next time asks again."));
             if send.clicked() {
@@ -189,6 +189,10 @@ fn draw(ui: &mut Ui, question: &ApprovalOwned, role: &str, is_new: bool) -> Opti
             }
         });
     });
+    if is_new {
+        // a jump: a slow scroll would move the buttons under the pointer
+        shown.response.scroll_to_me_animation(None, ScrollAnimation::none());
+    }
     answer
 }
 

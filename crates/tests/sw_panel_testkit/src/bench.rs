@@ -1,6 +1,6 @@
 //! A panel on the mock dongle, opened as the app opens it: by its kind, on a role, over the command API and its gate.
 
-use egui::{Id, Vec2};
+use egui::{Id, ScrollArea, Vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{By, NodeT as _, Queryable as _};
 use im_promise::{Runtime, Settings as PromiseSettings, Wake};
@@ -93,7 +93,7 @@ impl Bench {
         self.show((known.spawn)(Some(&source)), size)
     }
 
-    /// The panel `widget`, which belongs to no device, in a window of `size`.
+    /// The panel `widget`, which belongs to no device, in a window of `size`. It scrolls where its tile would.
     #[must_use]
     pub fn show(&self, mut widget: Box<dyn Widget>, size: Vec2) -> Harness<'static, Opened> {
         let (runtime, manual) = Runtime::manual(Wake::None, PromiseSettings::default());
@@ -101,7 +101,9 @@ impl Bench {
         widget.init(&cx);
         let draw = |opened: &mut Opened, ui: &mut egui::Ui| {
             ve_theme::setup(ui.ctx());
-            opened.widget.ui(ui, &opened.cx, Id::new("panel"));
+            // as the frame of a tile does it
+            let scroll = opened.widget.frame_spec().scroll;
+            ScrollArea::new(scroll).show(ui, |ui| opened.widget.ui(ui, &opened.cx, Id::new("panel")));
         };
         sw_ui_testkit::settled(size, manual, draw, Opened { widget, cx })
     }
