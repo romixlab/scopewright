@@ -33,7 +33,7 @@ const BAR: f32 = 190.0;
 const MODES: [(&str, &str); 3] = [
     ("off", "The device waits for a click or a script."),
     ("on", "On at once, with the voltage limit."),
-    ("auto", "On at once, with limits for voltage, current and power."),
+    ("auto", "On at once, up to 2 A and the voltage limit kept here, or 5.5 V when none is kept."),
 ];
 
 /// What a press of the button can do: the word on the control and what it means.
