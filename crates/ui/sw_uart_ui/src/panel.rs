@@ -1,8 +1,10 @@
 //! The terminal's panel: reaches its port as the session's devices and roles change, keeps the line settings and the
-//! text the person edits, sets the line, sends and sends a break; never blocks.
+//! text the person edits, sets the line, sends the text and the keys typed on the screen, and sends a break; never
+//! blocks.
 
 use crate::receiving::Receiving;
 use crate::request::{self, Done, Reach};
+use crate::screen::{Outbox, Piece};
 use crate::{bars, screen};
 use egui::Ui;
 use serde::{Deserialize, Serialize};
@@ -58,6 +60,8 @@ pub struct TerminalPanel {
     terminal: SharedTerminal,
     view: TerminalView,
     receiving: Receiving,
+    /// What goes to the port, in order.
+    outbox: Outbox,
     /// The line settings in the form.
     line: UartConfig,
     /// The line settings the port took last in this session.
@@ -85,6 +89,7 @@ impl TerminalPanel {
             terminal: SharedTerminal::new(Size::CONSOLE, Access::DEVICE),
             view,
             receiving: Receiving::default(),
+            outbox: Outbox::default(),
             line: sw_uart::line::default_config(),
             set: None,
             draft: String::new(),
@@ -113,8 +118,11 @@ impl TerminalPanel {
             self.finish(done);
         }
         if self.feed.commands_waiting() == 0 {
-            // a request lost on its way says nothing: none waits, so nothing waits for its answer
-            self.waiting = None;
+            // a request lost on its way says nothing: none waits, so only a line still in the outbox waits
+            self.outbox.settle();
+            if !self.outbox.has_line() {
+                self.waiting = None;
+            }
         }
         self.receive(ui.ctx());
         let capabilities = port_state(ui, self.reached.as_ref(), (&self.role, &self.port));
@@ -125,10 +133,43 @@ impl TerminalPanel {
         sw_panels::outcome(ui, self.last.as_ref());
         let send = bars::Send { up, waiting: self.waiting };
         bars::send(ui, (&mut self.draft, &mut self.send), &send, &mut asks);
-        // TODO(UART-1): what is typed onto the screen goes to the port as it is typed.
-        screen::show(ui, (&mut self.view, &self.terminal), &self.receiving);
+        let typed = screen::show(ui, (&mut self.view, &self.terminal), &self.receiving, &self.outbox);
+        self.type_keys(ui.ctx(), typed);
         for ask in asks {
             self.ask(ask);
+        }
+        self.send_next();
+    }
+
+    /// Queues `typed`, what the person typed on the screen, for the port; one that can't be reached says why.
+    fn type_keys(&mut self, ctx: &egui::Context, typed: Vec<u8>) {
+        if typed.is_empty() {
+            return;
+        }
+        match out_of_reach(self.reached.as_ref(), &self.role) {
+            None => self.outbox.keys(typed),
+            Some(why) => self.outbox.refuse(&typed, &why),
+        }
+        // why keys were refused is drawn above the screen, which this frame has passed
+        ctx.request_repaint();
+    }
+
+    /// Sends the next piece of the outbox once the one before it was answered; with too many requests waiting it stays
+    /// there for a later frame.
+    fn send_next(&mut self) {
+        if self.feed.is_full() {
+            return;
+        }
+        let Some(Ok(Reach::Up(port, _))) = &self.reached else { return };
+        let (role, port) = (self.role.clone(), port.clone());
+        let Some(piece) = self.outbox.take_next() else { return };
+        let sent = match piece {
+            Piece::Keys(bytes) => self.request("uart.type", |api| request::answer(api, role, port, bytes)),
+            Piece::Line(bytes) => self.request("uart.send", |api| request::send(api, role, port, bytes)),
+        };
+        if let Err(full) = sent {
+            self.outbox.failed(&full.to_string());
+            self.last = Some(Err(format!("Not sent: {full}")));
         }
     }
 
@@ -141,7 +182,10 @@ impl TerminalPanel {
                 (self.request("uart.configure", |api| request::configure(api, role, port, line)), Waiting::Apply)
             }
             Ask::Send => match sw_uart::send::encode(&self.draft, self.send.encoding, self.send.ending) {
-                Ok(bytes) => (self.request("uart.send", |api| request::send(api, role, port, bytes)), Waiting::Send),
+                Ok(bytes) => {
+                    self.outbox.line(bytes);
+                    (Ok(()), Waiting::Send)
+                }
                 Err(why) => {
                     self.last = Some(Err(format!("Not sent: {why}")));
                     return;
@@ -155,20 +199,17 @@ impl TerminalPanel {
         }
     }
 
-    /// Opens the port's `rx` once it is reached, feeds the terminal what came on it and sends the terminal's answers
-    /// to the device's queries.
+    /// Opens the port's `rx` once it is reached, feeds the terminal what came on it and queues the terminal's answers
+    /// to the device's queries for the port.
     fn receive(&mut self, ctx: &egui::Context) {
         let Some(Ok(Reach::Up(port, _))) = &self.reached else { return };
-        let (role, port) = (self.role.clone(), port.clone());
         if self.receiving.wants_open() {
-            let (caller, role, port) = (sw_panels::caller(&self.api), role.clone(), port.clone());
+            let (caller, role, port) = (sw_panels::caller(&self.api), self.role.clone(), port.clone());
             let open = move || request::rx(caller.clone(), role.clone(), &port);
             self.receiving.open(Follow::spawn(self.api.runtime(), "uart.rx", open));
         }
         let answer = self.receiving.poll(ctx, &self.terminal);
-        if !answer.is_empty() && self.request("uart.answer", |api| request::answer(api, role, port, answer)).is_err() {
-            self.last = Some(Err("The answer to the device's query was not sent: too many requests wait".to_owned()));
-        }
+        self.outbox.keys(answer);
     }
 
     /// Sends the request `make` makes, `name`, once.
@@ -180,6 +221,18 @@ impl TerminalPanel {
         self.feed.send(|| sw_panels::spawn(api, name, |caller| sw_panels::answered(make(caller))))
     }
 
+    /// Takes where the port stands now; one out of reach stops receiving and drops what waited for it.
+    fn loaded(&mut self, reached: Result<Reach, String>) {
+        if let Some(why) = out_of_reach(Some(&reached), &self.role) {
+            self.receiving.close();
+            if self.outbox.close(&why) {
+                self.waiting = None;
+                self.last = Some(Err(format!("Not sent: {why}")));
+            }
+        }
+        self.reached = Some(reached);
+    }
+
     fn finish(&mut self, done: Result<Done, Failure<Failed>>) {
         let done = match done {
             Ok(done) => done,
@@ -189,17 +242,9 @@ impl TerminalPanel {
             }
         };
         match done {
-            Done::Loaded(reached) => {
-                if !matches!(reached, Ok(Reach::Up(..))) {
-                    self.receiving.close();
-                }
-                self.reached = Some(reached);
-            }
-            Done::Answered(sent) => {
-                if let Err(why) = sent {
-                    self.last = Some(Err(format!("The answer to the device's query was not sent: {why}")));
-                }
-            }
+            Done::Loaded(reached) => self.loaded(reached),
+            Done::Answered(Ok(())) => self.outbox.sent(),
+            Done::Answered(Err(why)) => self.outbox.failed(&why),
             Done::Configured(set) => {
                 self.waiting = None;
                 self.last = Some(
@@ -215,6 +260,7 @@ impl TerminalPanel {
             }
             Done::Sent(sent) => {
                 self.waiting = None;
+                self.outbox.sent();
                 if sent.is_ok() {
                     self.draft.clear();
                 }
@@ -226,6 +272,16 @@ impl TerminalPanel {
                 self.last = Some(sent.map(|()| format!("Sent a break of {length}")).map_err(|why| format!("No break: {why}")));
             }
         }
+    }
+}
+
+/// Why nothing can go to the port of the device of `role` that stands as `reached`; none when it is reached.
+fn out_of_reach(reached: Option<&Result<Reach, String>>, role: &str) -> Option<String> {
+    match reached {
+        None => Some("the port is not reached yet".to_owned()),
+        Some(Err(why)) => Some(format!("the port cannot be reached: {why}")),
+        Some(Ok(Reach::Absent)) => Some(format!("no device is connected as {role}")),
+        Some(Ok(Reach::Up(..))) => None,
     }
 }
 

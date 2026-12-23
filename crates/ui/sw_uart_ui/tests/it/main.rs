@@ -1,10 +1,10 @@
 //! The UART terminal, headless through `egui_kittest`, over the real command API behind its gate and the fake
 //! Portwright in a hub in memory: the person sets the line, sends text and hex and sends a break by clicking and
-//! typing, and the fake port keeps what came; what it receives shows on the screen.
+//! typing, on the screen too, and the fake port keeps what came; what it receives shows on the screen.
 //!
 //! After an intended visual change: `just snapshots`, then commit the PNG under `tests/snapshots/`.
 
-use egui::vec2;
+use egui::{Event, Key, Modifiers, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use futures_lite::future::block_on;
@@ -103,6 +103,16 @@ fn screen(h: &Harness<'_, TerminalPanel>) -> String {
     h.get_by_label("Terminal").accesskit_node().value().unwrap_or_default()
 }
 
+/// Clicks the screen, so that it has the keyboard.
+fn focus_screen(h: &mut Harness<'_, TerminalPanel>) {
+    click(h, "Terminal");
+}
+
+/// Whether a line on screen holds `text`.
+fn says(h: &Harness<'_, TerminalPanel>, text: &str) -> bool {
+    h.query_all_by_label_contains(text).next().is_some()
+}
+
 /// Whether the control named `label` is off.
 fn disabled(h: &Harness<'_, TerminalPanel>, label: &str) -> bool {
     h.get_by_label(label).accesskit_node().is_disabled()
@@ -190,4 +200,65 @@ fn a_setting_of_a_port_out_of_reach_shows_one_card_with_the_reason() {
     until(&mut h, "the reason", |h| h.query_all_by_label(why).next().is_some());
     h.run_steps(2);
     assert_eq!(h.query_all_by_label(why).count(), 1, "the row's card, not one of the box too");
+}
+
+#[test]
+fn keys_typed_on_the_screen_reach_the_port_as_they_are_typed() {
+    let bench = Bench::new(true);
+    let uart = &bench.device.uarts()[0];
+    let mut h = bench.terminal();
+    h.event(Event::Text("x".to_owned()));
+    h.run_steps(6);
+    assert!(uart.sent().is_empty(), "the screen has no keyboard before a click");
+
+    focus_screen(&mut h);
+    for letter in ["l", "s"] {
+        h.event(Event::Text(letter.to_owned()));
+        h.step();
+    }
+    h.key_press(Key::Enter);
+    until(&mut h, "the keys arrive in order, Enter as CR", |_| uart.sent() == b"ls\r");
+    h.key_press(Key::ArrowUp);
+    until(&mut h, "the arrow arrives as its escape code", |_| uart.sent() == b"ls\r\x1b[A");
+    h.key_press_modifiers(Modifiers::CTRL, Key::C);
+    until(&mut h, "Ctrl+C arrives", |_| uart.sent() == b"ls\r\x1b[A\x03");
+    assert!(!says(&h, "from the screen"), "nothing was lost");
+    assert_eq!(screen(&h), "", "the port echoes, not the app");
+}
+
+#[test]
+fn the_line_field_still_sends_whole_lines_beside_the_keys() {
+    let bench = Bench::new(true);
+    let uart = &bench.device.uarts()[0];
+    let mut h = bench.terminal();
+    focus_screen(&mut h);
+    h.event(Event::Text("a".to_owned()));
+    until(&mut h, "the key arrives", |_| uart.sent() == b"a");
+    type_draft(&mut h, "AT");
+    assert_eq!(uart.sent(), b"a", "the field keeps its text until Send");
+    click(&mut h, "Send");
+    until(&mut h, "the line follows with its ending", |_| uart.sent() == b"aAT\n");
+}
+
+#[test]
+fn keys_for_a_port_out_of_reach_say_why_they_were_not_sent() {
+    let bench = Bench::new(false);
+    let mut h = bench.terminal();
+    focus_screen(&mut h);
+    h.event(Event::Text("ls".to_owned()));
+    let why = "2 B from the screen not sent: no device is connected as portwright0";
+    until(&mut h, "the reason shows", |h| says(h, why));
+    assert!(bench.device.uarts()[0].sent().is_empty());
+}
+
+#[test]
+fn keys_a_full_port_refuses_say_so() {
+    let bench = Bench::new(true);
+    let uart = &bench.device.uarts()[0];
+    let mut h = bench.terminal();
+    focus_screen(&mut h);
+    h.event(Event::Paste("a".repeat(sw_fake_device::SENT_MAX)));
+    until(&mut h, "the paste fills the port", |_| uart.sent().len() == sw_fake_device::SENT_MAX);
+    h.event(Event::Text("b".to_owned()));
+    until(&mut h, "the refusal shows", |h| says(h, "Up to 1 B from the screen did not reach the port"));
 }
