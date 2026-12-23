@@ -102,15 +102,19 @@ async fn finish(bench: &Bench, track: TrackRef) -> Result<(), CallError<CaptureE
 
 /// The items of `track` in the order of time: when each starts and ends, in ns, and its line.
 async fn items(bench: &Bench, track: TrackRef) -> Vec<(i64, Option<i64>, String)> {
+    items_as(bench, &Bench::agent(), track).await
+}
+
+async fn items_as(bench: &Bench, cx: &CallContext, track: TrackRef) -> Vec<(i64, Option<i64>, String)> {
     let query = ItemQueryOwned {
         track,
-        range: TimeRange::new(when(0), when(i64::MAX)).expect("a range"),
+        range: TimeRange::new(when(i64::MIN / 2), when(i64::MAX / 2)).expect("a range"),
         filter: ItemFilterOwned { types: MaxLen::default(), text: None, field: None },
         after: None,
         limit: 200,
         detail: Detail::Line,
     };
-    let page = bench.served.capture().items(&Bench::agent(), query).await.expect("the items are read");
+    let page = bench.served.capture().items(cx, query).await.expect("the items are read");
     page.items.iter().map(|item| (item.at.raw(), item.end.map(|end| end.raw()), item.line.to_string())).collect()
 }
 
@@ -302,6 +306,7 @@ async fn a_finished_run_takes_no_more() {
     assert_eq!(refused(finish(&bench, rail).await), Some(CaptureError::NotMade), "it ends once");
     let tapes = tapes(&bench).await;
     assert!(tapes[0].runs[0].end.is_some(), "its tape tells when it ended");
+    assert_eq!(items(&bench, rail).await, [(1, None, "1 V".to_owned())], "its items still read");
 }
 
 #[tokio::test(start_paused = true)]
@@ -377,6 +382,32 @@ async fn the_tracks_save_with_the_project_and_fill_on_over_a_save() {
     let tapes = session.tapes().list(&person).await.expect("the tapes");
     let runs: Vec<_> = tapes.iter().flat_map(|tape| tape.runs.iter()).map(|run| run.run).collect();
     assert_eq!(runs, [rail.run], "the run came back with its project");
+    let lines: Vec<_> = items_as(&bench, &person, rail).await.into_iter().map(|(_, _, line)| line).collect();
+    assert_eq!(lines, ["1 V", "2 V"], "its items read as before");
+}
+
+#[tokio::test(start_paused = true)]
+async fn made_tracks_keep_their_names_kinds_and_order_when_opened_again() {
+    let bench = Bench::on_files();
+    let person = Bench::person();
+    let session = bench.served.session();
+    let kinds = [TrackKind::Series, TrackKind::State, TrackKind::Spans, TrackKind::Points];
+    let asked = ["volts", "mode", "steps", "log"].into_iter().zip(kinds).map(|(name, kind)| track(name, kind, "")).collect();
+    let made = make(&bench, tracks(None, asked)).await;
+    let told = async || {
+        let all = TrackFilterOwned { tape: None, source: None, name: None };
+        let page = bench.served.capture().tracks(&person, all, None, 50).await.expect("the tracks are listed");
+        page.tracks.iter().map(|info| (info.track, info.name.to_string(), info.kind)).collect::<Vec<_>>()
+    };
+    let expected: Vec<_> = made.iter().zip(["volts", "mode", "steps", "log"]).zip(kinds).collect();
+    let expected: Vec<_> = expected.into_iter().map(|((track, name), kind)| (*track, name.to_owned(), kind)).collect();
+    assert_eq!(told().await, expected, "while they are filled");
+    let file = bench.root.path().join("kinds.wwt");
+    session.project().save_as(&person, at(&file)).await.expect("saved");
+    assert_eq!(told().await, expected, "after a save ended their run");
+    session.project().close(&person).await.expect("nothing left to save");
+    session.open(&person, at(&file)).await.expect("the project opens again");
+    assert_eq!(told().await, expected, "in the project opened again");
 }
 
 #[tokio::test(start_paused = true)]
