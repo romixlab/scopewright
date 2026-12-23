@@ -12,10 +12,13 @@ use ve_device::{Kind, Number, PanelButton, Pin, Section, State, Tile, Traces, Va
 const TILE_GAP: f32 = 4.0;
 /// Between two things on the line of the wires, points.
 const WIRE_GAP: f32 = 4.0;
-/// The room of a pin's name, of its wire and of the level's digits on that line, points.
-const WIRE_NAME: f32 = 34.0;
+/// The height of that line: its things are centred on it only while none is higher.
+const WIRE_ROW: f32 = 24.0;
+/// The room of a pin's name, of its wire, of the level's digits and of the pull-ups' switch on that line, points.
+const WIRE_NAME: f32 = 32.0;
 const WIRE: f32 = 64.0;
 const LEVEL: f32 = 40.0;
+const PULLUPS_SWITCH: f32 = 84.0;
 
 /// A use of the two SBU pins.
 struct Use {
@@ -228,6 +231,7 @@ fn wires(ui: &mut Ui, device: &DevicePanel<Pins>) -> Option<Ask> {
     // a holder this app does not know has the pins too, they are not free then
     let unnamed = pins.sbu_holder().map(|_| "in use");
     let wires = pins.wires().map_or([unnamed; 2], |wires| wires.map(Some));
+    ui.spacing_mut().interact_size.y = WIRE_ROW;
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = WIRE_GAP;
         for (name, wire) in ["SBU1", "SBU2"].into_iter().zip(wires) {
@@ -250,7 +254,9 @@ fn wires(ui: &mut Ui, device: &DevicePanel<Pins>) -> Option<Ask> {
 fn pullups(ui: &mut Ui, device: &DevicePanel<Pins>) -> Option<Ask> {
     let about = "2.2 kΩ from both SBU pins to VIO, for I2C and open-drain pins. They need VIO.";
     let hold = device.missing(PULLUPS).map(str::to_owned);
-    let switch = WordSwitch::new("Pull-ups", about, device.model().pullups).words("pulled up", "no pull-up");
+    let switch = WordSwitch::new("Pull-ups", about, device.model().pullups)
+        .words("pull-up", "no pull")
+        .width(PULLUPS_SWITCH);
     switch.state(device.held(PULLUPS, hold)).show(ui).wanted.map(Ask::Pullups)
 }
 
