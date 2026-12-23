@@ -1,0 +1,439 @@
+//! Between a script's values and the bytes of the API: what an argument takes, and what an answer holds.
+
+use super::CallFailed;
+use crate::decimal::{Decimal, kind_of, widened, written};
+use crate::host::Args;
+use crate::value::{DEPTH_MAX, Value};
+use serde_json::{Map, Value as Json};
+use sw_api_types::{SessionSpan, SessionTime};
+use ww_json::{ErrorKind, JsonError, Step};
+use ww_quantity::{DynCount, DynQuantity, DynUnit, coded_of, fixed_of, parse_quantity, point_of, same_quantity, unit_of};
+use ww_self::{ApiBundleOwned, ArgumentOwned, FieldsOwned, FieldsValueOwned, TypeOwned, ValueOwned};
+use ww_si::ww_numeric::{NumericAnyTypeOwned, NumericBaseType, NumericValue};
+
+/// The origin of a [SessionTime] in a model.
+const SESSION_ZERO: &str = "SessionZero";
+/// The power of ten of a nanosecond.
+const NANO: i32 = -9;
+/// Longest text of a script an error repeats, in letters.
+const TOLD_MAX: usize = 40;
+/// Longest text of the codec an error repeats, in letters: it may hold a text of the script.
+const CAUSE_MAX: usize = 300;
+
+/// The bytes of the arguments `given` for `params`.
+pub(super) fn encoded(model: &ApiBundleOwned, params: &[ArgumentOwned], given: &Args) -> Result<Vec<u8>, CallFailed> {
+    let named: Map<String, Json> = match given {
+        Args::None => Map::new(),
+        Args::Named(values) => values.iter().map(|(name, value)| (name.clone(), value.to_json())).collect(),
+        Args::Positional(values) => {
+            if values.len() > params.len() {
+                return Err(CallFailed::Answered(format!("it takes {} arguments, not {}", params.len(), values.len())));
+            }
+            params.iter().zip(values).map(|(param, value)| (param.ident.clone(), value.to_json())).collect()
+        }
+    };
+    let values = ww_json::Codec::new(model).args_from_json(&Json::Object(named), params);
+    let values: Vec<ValueOwned> = values.map_err(|error| wrong_argument(model, params, given, error))?.into_iter().map(widened).collect();
+    ValueOwned::ser_args_dyn(&values, params, model).map_err(|error| CallFailed::Model(error.to_string()))
+}
+
+/// The bytes of `value` as one of type `ty`, for the item at `path`.
+pub(super) fn item(model: &ApiBundleOwned, path: &str, ty: &TypeOwned, value: &Value) -> Result<Vec<u8>, CallFailed> {
+    let fitting = ww_json::Codec::new(model).from_json(&value.to_json(), ty).map_err(|error| {
+        let name = path.rsplit('.').next().unwrap_or(path);
+        let told = told(model, name, &error, &error.path.steps, Some((value, ty)));
+        CallFailed::Argument { told, cause: error }
+    })?;
+    widened(fitting).ser_shrink_wrap_dyn(ty, model).map_err(|error| CallFailed::Model(error.to_string()))
+}
+
+/// `cause` in a script's words: which of `params` it is about, what that takes and what `given` has for it.
+fn wrong_argument(model: &ApiBundleOwned, params: &[ArgumentOwned], given: &Args, cause: JsonError) -> CallFailed {
+    let Some((Step::Field(name), steps)) = cause.path.steps.split_first() else {
+        return CallFailed::Argument { told: format!("its arguments: {}", clipped(&cause.kind.to_string(), CAUSE_MAX)), cause };
+    };
+    let at = params.iter().position(|param| param.ident == *name);
+    let value = match given {
+        Args::None => None,
+        Args::Positional(values) => at.and_then(|at| values.get(at)),
+        Args::Named(values) => values.iter().find(|(given, _)| given == name).map(|(_, value)| value),
+    };
+    let ty = at.and_then(|at| params.get(at)).map(|param| &param.ty);
+    CallFailed::Argument { told: told(model, name, &cause, steps, value.zip(ty)), cause }
+}
+
+/// What is wrong at `steps` below the argument `name`, which got `given`.
+fn told(model: &ApiBundleOwned, name: &str, cause: &JsonError, steps: &[Step], given: Option<(&Value, &TypeOwned)>) -> String {
+    let mut path = name.to_owned();
+    for step in steps {
+        path.push_str(&match step {
+            Step::Field(name) => format!(".{name}"),
+            Step::Index(index) => format!("[{index}]"),
+        });
+    }
+    let wrong = given.and_then(|(value, ty)| {
+        let value = steps.iter().try_fold(value, inner_value)?;
+        let ty = steps.iter().try_fold(Place::Type(ty), |place, step| place.inner(step, model, DEPTH_MAX))?.ty()?;
+        Some((expected(model, value, ty, &cause.kind)?, described(value)))
+    });
+    match wrong {
+        Some((expected, described)) => format!("`{path}` takes {expected}, this is {described}"),
+        None => format!("`{path}`: {}", clipped(&cause.kind.to_string(), CAUSE_MAX)),
+    }
+}
+
+/// What a value of type `ty` is in words, when `value` is of another kind; `None` for a value that is only too large.
+fn expected(model: &ApiBundleOwned, value: &Value, ty: &TypeOwned, cause: &ErrorKind) -> Option<String> {
+    let ty = held(ty, model)?;
+    if is_time(ty, model) {
+        return (!matches!(value, Value::Time(_))).then(|| "a time of the session".to_owned());
+    }
+    let unit = unit_of(ty, model).or_else(|| fixed_of(ty, model).map(|fixed| fixed.unit));
+    if let Some(unit) = unit.or_else(|| coded_of(ty, model).map(|coded| coded.linear.unit)) {
+        return (!is_of(value, &unit)).then(|| kind_of(&unit));
+    }
+    match (cause, value) {
+        (ErrorKind::WrongType { expected, .. }, _) => Some(expected.clone()),
+        // it went out as a text, and the codec speaks of that text
+        (_, Value::Quantity(_) | Value::Time(_)) => Some(format!("a value of {}", ty.human_name(false, model).ok()?)),
+        _ => None,
+    }
+}
+
+/// Whether `value` is a number in `unit` or may stand for one.
+fn is_of(value: &Value, unit: &DynUnit) -> bool {
+    match value {
+        Value::Integer(_) | Value::Float(_) => true,
+        Value::Quantity(quantity) => same_quantity(&quantity.unit, unit),
+        Value::Text(text) => parse_quantity(text, None).is_ok_and(|quantity| same_quantity(&quantity.unit, unit)),
+        _ => false,
+    }
+}
+
+/// The first `letters` of `text`.
+// spirit-level: allow(exact-units-plain-number) a length of a text, as `chars` counts it
+fn clipped(text: &str, letters: usize) -> String {
+    text.chars().take(letters).collect()
+}
+
+/// `value` in a few words.
+fn described(value: &Value) -> String {
+    match value {
+        Value::Unit => "nothing".to_owned(),
+        Value::Flag(flag) => format!("a flag ({flag})"),
+        Value::Integer(number) => format!("a number ({number})"),
+        Value::Float(number) => format!("a number ({number})"),
+        Value::Text(text) => format!("a text (`{}`)", clipped(text, TOLD_MAX)),
+        Value::Bytes(_) => "bytes".to_owned(),
+        Value::List(_) => "a list".to_owned(),
+        Value::Map(_) => "a map".to_owned(),
+        Value::Quantity(quantity) => format!("{} ({})", kind_of(&quantity.unit), written(quantity)),
+        Value::Time(_) => "a time of the session".to_owned(),
+    }
+}
+
+fn inner_value<'v>(value: &'v Value, step: &Step) -> Option<&'v Value> {
+    match (value, step) {
+        (Value::Map(fields), Step::Field(name)) => fields.iter().find(|(field, _)| field == name).map(|(_, value)| value),
+        (Value::List(values), Step::Index(index)) => values.get(*index),
+        _ => None,
+    }
+}
+
+/// Where a path has got to in a type.
+#[derive(Clone, Copy)]
+enum Place<'m> {
+    Type(&'m TypeOwned),
+    /// The fields of a variant.
+    Fields(&'m FieldsOwned),
+}
+
+impl<'m> Place<'m> {
+    /// The place `step` leads to; `None` where the type has none, and below `depth` types that only wrap another.
+    fn inner(self, step: &Step, model: &'m ApiBundleOwned, depth: usize) -> Option<Self> {
+        let below = depth.checked_sub(1)?;
+        let fields = match self {
+            Self::Fields(fields) => fields,
+            Self::Type(ty) => match (held(ty, model)?, step) {
+                (TypeOwned::Struct(item), _) => &item.fields,
+                (TypeOwned::Enum(item), Step::Field(name)) => {
+                    return item.variants.iter().find(|variant| variant.ident == *name).map(|variant| Self::Fields(&variant.fields));
+                }
+                (TypeOwned::Vec(ty) | TypeOwned::Series(ty) | TypeOwned::Array { ty, .. }, Step::Index(_)) => {
+                    return Some(Self::Type(ty));
+                }
+                (TypeOwned::Tuple(types), Step::Index(index)) => return types.get(*index).map(Self::Type),
+                _ => return None,
+            },
+        };
+        match (fields, step) {
+            (FieldsOwned::Named(fields), Step::Field(name)) => {
+                fields.iter().find(|field| field.ident.as_ref() == Some(name)).map(|field| Self::Type(&field.ty))
+            }
+            (FieldsOwned::Unnamed(fields), step) => match (fields.as_slice(), step) {
+                // one field without a name is the value itself
+                ([field], step) => Self::Type(&field.ty).inner(step, model, below),
+                (fields, Step::Index(index)) => fields.get(*index).map(|field| Self::Type(&field.ty)),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+
+    fn ty(self) -> Option<&'m TypeOwned> {
+        match self {
+            Self::Type(ty) => Some(ty),
+            Self::Fields(FieldsOwned::Unnamed(fields)) => fields.first().filter(|_| fields.len() == 1).map(|field| &field.ty),
+            Self::Fields(_) => None,
+        }
+    }
+}
+
+/// The type of the value `ty` holds: without its option, its length limit and its box.
+fn held<'m>(ty: &'m TypeOwned, model: &'m ApiBundleOwned) -> Option<&'m TypeOwned> {
+    let mut ty = ty;
+    for _ in 0..DEPTH_MAX {
+        ty = match ty.get_in_line(model).ok()? {
+            TypeOwned::Option { some_ty } => some_ty,
+            TypeOwned::MaxLen { ty, .. } | TypeOwned::Box(ty) => ty,
+            other => return Some(other),
+        };
+    }
+    None
+}
+
+/// Whether `ty` is a [SessionTime].
+fn is_time(ty: &TypeOwned, model: &ApiBundleOwned) -> bool {
+    point_of(ty, model).is_some_and(|(origin, _)| origin.id.name == SESSION_ZERO)
+}
+
+/// `value` of type `ty` as a script sees it, nothing lost: quantities, times and bytes stay what they are at any
+/// depth. What lies below [DEPTH_MAX] is cut to [Value::Unit].
+pub(super) fn read(model: &ApiBundleOwned, ty: &TypeOwned, value: &ValueOwned) -> Result<Value, CallFailed> {
+    within(model, ty, value, DEPTH_MAX)
+}
+
+fn within(model: &ApiBundleOwned, ty: &TypeOwned, value: &ValueOwned, depth: usize) -> Result<Value, CallFailed> {
+    let Some(below) = depth.checked_sub(1) else { return Ok(Value::Unit) };
+    let ty = ty.get_in_line(model).map_err(|error| CallFailed::Model(error.to_string()))?;
+    if let Some(measured) = measured(model, ty, value) {
+        return Ok(measured);
+    }
+    let all = |values: &[ValueOwned], ty: &TypeOwned| values.iter().map(|value| within(model, ty, value, below)).collect::<Result<Vec<_>, _>>();
+    match (value, ty) {
+        (value, TypeOwned::MaxLen { ty, .. } | TypeOwned::Box(ty)) => within(model, ty, value, below),
+        // a float goes through JSON below: an f32 becomes the number a person wrote
+        (ValueOwned::Numeric(value), _) if !(value.is_float() && value.to_f64().is_finite()) => Ok(number(value)),
+        (ValueOwned::Raw(bytes), _) => Ok(Value::Bytes(bytes.clone())),
+        (ValueOwned::Vec(values), TypeOwned::Vec(ty) | TypeOwned::Series(ty)) | (ValueOwned::Array(values), TypeOwned::Array { ty, .. }) => {
+            match bytes(model, ty, values) {
+                Some(bytes) => Ok(Value::Bytes(bytes)),
+                None => all(values, ty).map(Value::List),
+            }
+        }
+        (ValueOwned::Tuple(values), TypeOwned::Tuple(types)) => {
+            let values = values.iter().zip(types).map(|(value, ty)| within(model, ty, value, below));
+            values.collect::<Result<_, _>>().map(Value::List)
+        }
+        (ValueOwned::Struct { fields }, TypeOwned::Struct(item)) => read_fields(model, &item.fields, fields, below),
+        (ValueOwned::Enum { variant, fields: FieldsValueOwned::Unit }, _) => Ok(Value::Text(variant.clone())),
+        (ValueOwned::Enum { variant, fields }, TypeOwned::Enum(item)) => {
+            let unknown = || CallFailed::Model(format!("{} has no {variant}", item.ident));
+            let known = item.variants.iter().find(|known| known.ident == *variant).ok_or_else(unknown)?;
+            Ok(Value::Map(vec![(variant.clone(), read_fields(model, &known.fields, fields, below)?)]))
+        }
+        (ValueOwned::Option(value), TypeOwned::Option { some_ty }) => {
+            value.as_ref().map_or(Ok(Value::Unit), |value| within(model, some_ty, value, below))
+        }
+        (ValueOwned::Result(result), TypeOwned::Result { ok_ty, err_ty }) => {
+            let (name, value) = match result {
+                Ok(value) => ("Ok", within(model, ok_ty, value, below)?),
+                Err(error) => ("Err", within(model, err_ty, error, below)?),
+            };
+            Ok(Value::Map(vec![(name.to_owned(), value)]))
+        }
+        (ValueOwned::Range(range), _) => Ok(Value::List(vec![number(&range.start), number(&range.end)])),
+        (ValueOwned::RangeInclusive(range), _) => Ok(Value::List(vec![number(range.start()), number(range.end())])),
+        (value, ty) => ww_json::Codec::new(model).scaled().to_json(value, ty).map(Value::from_json).map_err(CallFailed::Value),
+    }
+}
+
+/// The fields of a struct or a variant: by name in the order of the type, one without a name as itself.
+fn read_fields(model: &ApiBundleOwned, types: &FieldsOwned, values: &FieldsValueOwned, depth: usize) -> Result<Value, CallFailed> {
+    match (values, types) {
+        (FieldsValueOwned::Named(values), FieldsOwned::Named(types)) => {
+            let known = types.iter().filter(|field| !field.is_flag()).filter_map(|field| {
+                let name = field.ident.as_ref()?;
+                let (_, value) = values.iter().find(|(given, _)| given == name)?;
+                Some(within(model, &field.ty, value, depth).map(|value| (name.clone(), value)))
+            });
+            known.collect::<Result<_, _>>().map(Value::Map)
+        }
+        (FieldsValueOwned::Unnamed(values), FieldsOwned::Unnamed(types)) => match (values.as_slice(), types.as_slice()) {
+            ([value], [field]) => within(model, &field.ty, value, depth),
+            (values, types) => {
+                let values = values.iter().zip(types).map(|(value, field)| within(model, &field.ty, value, depth));
+                values.collect::<Result<_, _>>().map(Value::List)
+            }
+        },
+        (FieldsValueOwned::Unit, _) => Ok(Value::Unit),
+        _ => Err(CallFailed::Model("fields do not match their type".to_owned())),
+    }
+}
+
+/// `value` when `ty` has a unit: a time of the session, a quantity, or the number of an index.
+fn measured(model: &ApiBundleOwned, ty: &TypeOwned, value: &ValueOwned) -> Option<Value> {
+    if let Some(quantity) = DynQuantity::from_value(value, ty, model) {
+        let nanos = || i64::try_from(Decimal::of(&quantity)?.at(NANO)?).ok();
+        let time = is_time(ty, model).then(nanos).flatten();
+        return Some(match time {
+            Some(nanos) => Value::Time(SessionTime::new(SessionSpan::new(nanos))),
+            None => Value::Quantity(quantity),
+        });
+    }
+    DynCount::from_value(value, ty, model).map(|count| number(&count.value))
+}
+
+/// `value` as the script's own kind of number: a whole one that 64 bits do not hold as its digits, which a command
+/// reads as well.
+fn number(value: &NumericValue) -> Value {
+    match (value, value.to_i128()) {
+        (NumericValue::U128(digits), _) => i64::try_from(*digits).map_or_else(|_wide| Value::Text(digits.to_string()), Value::Integer),
+        (_, Some(digits)) => i64::try_from(digits).map_or_else(|_wide| Value::Text(digits.to_string()), Value::Integer),
+        (_, None) => Value::Float(value.to_f64()),
+    }
+}
+
+/// `values` as bytes, when `ty` is a byte.
+fn bytes(model: &ApiBundleOwned, ty: &TypeOwned, values: &[ValueOwned]) -> Option<Vec<u8>> {
+    let TypeOwned::NumericAny(NumericAnyTypeOwned::Base(NumericBaseType::U8)) = ty.get_in_line(model).ok()? else { return None };
+    let bytes = values.iter().map(|value| match value {
+        ValueOwned::Numeric(NumericValue::U8(byte)) => Some(*byte),
+        _ => None,
+    });
+    bytes.collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fake::fake_table;
+    use crate::table::Table;
+    use ww_self::ApiItemKindOwned;
+
+    fn number(base: NumericBaseType) -> TypeOwned {
+        TypeOwned::NumericAny(NumericAnyTypeOwned::Base(base))
+    }
+
+    fn quantity(text: &str) -> Value {
+        Value::Quantity(parse_quantity(text, None).expect("a quantity"))
+    }
+
+    /// The model and the arguments of the command at `path`.
+    fn command<'t>(table: &'t Table, path: &str) -> (&'t ApiBundleOwned, &'t [ArgumentOwned]) {
+        let command = table.find(path).expect(path).command;
+        let args = match &command.item.kind {
+            ApiItemKindOwned::Method { args, .. } => args,
+            kind => kind.as_stream_fn().expect("a method or a stream").args,
+        };
+        (&command.model, args)
+    }
+
+    /// `value` as an argument of type `ty`, and read back.
+    fn there_and_back(model: &ApiBundleOwned, ty: &TypeOwned, value: &Value) -> Value {
+        let bytes = item(model, "it", ty, value).unwrap_or_else(|error| panic!("{value:?}: {error}"));
+        let read_back = ValueOwned::des_shrink_wrap_dyn(&bytes, ty, model).expect("it decodes");
+        read(model, ty, &read_back).expect("a script reads it")
+    }
+
+    fn refused(path: &str, given: &Args) -> String {
+        let table = fake_table();
+        let (model, params) = command(&table, path);
+        encoded(model, params, given).expect_err(path).to_string()
+    }
+
+    #[test]
+    fn every_kind_of_value_comes_back_as_it_went() {
+        let table = fake_table();
+        let (model, cursor) = command(&table, "view.set_cursor");
+        let time = &cursor.get(1).expect("the time").ty;
+        let list = |ty: TypeOwned| TypeOwned::Vec(Box::new(ty));
+        let maybe = |ty: TypeOwned| TypeOwned::Option { some_ty: Box::new(ty) };
+        let at = SessionTime::new(SessionSpan::new(1_500_000_001));
+        let table: [(TypeOwned, Value); 15] = [
+            (TypeOwned::Bool, Value::Flag(true)),
+            (number(NumericBaseType::I64), Value::Integer(i64::MIN)),
+            (number(NumericBaseType::I64), Value::Integer(i64::MAX)),
+            (number(NumericBaseType::I8), Value::Integer(-5)),
+            (number(NumericBaseType::U64), Value::Text(u64::MAX.to_string())),
+            (number(NumericBaseType::F64), Value::Float(0.1)),
+            (number(NumericBaseType::F32), Value::Float(1.65)),
+            (TypeOwned::String, Value::Text("3.3 V".to_owned())),
+            (list(number(NumericBaseType::U8)), Value::Bytes(vec![0, 127, 255])),
+            (list(number(NumericBaseType::U16)), Value::List(vec![Value::Integer(1), Value::Integer(65_535)])),
+            (maybe(TypeOwned::Bool), Value::Unit),
+            (maybe(TypeOwned::Bool), Value::Flag(false)),
+            (TypeOwned::Tuple(vec![TypeOwned::Bool, TypeOwned::String]), Value::List(vec![Value::Flag(true), Value::Text(String::new())])),
+            (time.clone(), Value::Time(at)),
+            (time.clone(), Value::Unit),
+        ];
+        for (ty, value) in &table {
+            assert_eq!(there_and_back(model, ty, value), *value, "{ty:?}");
+        }
+    }
+
+    #[test]
+    fn a_map_and_an_enum_come_back_with_their_times() {
+        let table = fake_table();
+        let (model, params) = command(&table, "capture.measure");
+        let time = |nanos: i64| Value::Time(SessionTime::new(SessionSpan::new(nanos)));
+        let range = Value::Map(vec![("start".to_owned(), time(-20)), ("end".to_owned(), time(5_000_000_000))]);
+        assert_eq!(there_and_back(model, &params.get(1).expect("the range").ty, &range), range);
+        let measure = Value::Text("Mean".to_owned());
+        assert_eq!(there_and_back(model, &params.get(2).expect("the measure").ty, &measure), measure);
+    }
+
+    #[test]
+    fn a_quantity_comes_back_as_a_quantity_in_any_prefix() {
+        let table = fake_table();
+        let (model, params) = command(&table, "capture.live");
+        let every = &params.get(1).expect("the interval").ty;
+        for text in ["250 ms", "0.25 s", "250000 µs"] {
+            let Value::Quantity(back) = there_and_back(model, every, &quantity(text)) else { panic!("{text} is no quantity") };
+            assert_eq!(written(&back), "0.25 s", "{text}");
+        }
+    }
+
+    #[test]
+    fn a_wrong_kind_names_the_argument_what_it_takes_and_what_came() {
+        let given = |every: Value| Args::Positional(vec![Value::List(Vec::new()), every]);
+        let error = refused("capture.live", &given(quantity("5 mA")));
+        assert_eq!(error, "`every` takes a time, this is a current (5 mA)");
+        let error = refused("capture.live", &given(Value::Flag(true)));
+        assert!(error.ends_with("this is a flag (true)"), "{error}");
+        let error = refused("capture.live", &Args::Named(vec![("evry".to_owned(), quantity("1 s"))]));
+        assert!(error.contains("no field `evry`"), "{error}");
+    }
+
+    #[test]
+    fn a_wrong_value_inside_a_map_is_named_by_its_path() {
+        let range = Value::Map(vec![("start".to_owned(), Value::Flag(true)), ("end".to_owned(), Value::Flag(true))]);
+        let error = refused("view.show", &Args::Named(vec![("range".to_owned(), range)]));
+        assert_eq!(error, "`range.start` takes a time of the session, this is a flag (true)");
+    }
+
+    #[test]
+    fn a_number_out_of_range_is_refused_and_keeps_its_cause() {
+        let table = fake_table();
+        let (model, _) = command(&table, "capture.live");
+        let error = item(model, "x.level", &number(NumericBaseType::U8), &Value::Integer(256)).expect_err("too large");
+        assert!(error.to_string().starts_with("`level`: "), "{error}");
+        assert!(std::error::Error::source(&error).is_some(), "the codec's own error stays");
+    }
+
+    #[test]
+    fn a_long_text_is_cut_in_an_error() {
+        let error = refused("capture.live", &Args::Positional(vec![Value::List(Vec::new()), Value::Text("é".repeat(10_000))]));
+        assert!(error.len() < 200, "{} bytes", error.len());
+    }
+}

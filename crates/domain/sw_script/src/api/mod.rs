@@ -1,10 +1,13 @@
 //! The command API as a script reaches it: by path, through the gate, as the script's own actor.
 
+mod convert;
+
+use self::convert::{encoded, item, read};
 use crate::host::{Args, Call, Op};
 use crate::table::{Command, CommandKind, Found, Table};
 use crate::value::Value;
 use core::fmt;
-use serde_json::{Map, Value as Json};
+use serde_json::Value as Json;
 use std::sync::Arc;
 use sw_api::Caller;
 use wire_weaver::ValidIndicesOwned;
@@ -13,8 +16,7 @@ use wire_weaver::call::{Error, ItemStream, item_source};
 use wire_weaver::prelude::DeserializeShrinkWrapOwned as _;
 use wire_weaver::stream::Positioned;
 use ww_json::JsonError;
-use ww_quantity::DynQuantity;
-use ww_self::{ApiBundleOwned, ApiItemKindOwned, ArgumentOwned, TypeOwned, ValueOwned};
+use ww_self::{ApiBundleOwned, ApiItemKindOwned, TypeOwned, ValueOwned};
 
 /// The mount array at the root that holds the devices by role.
 const DEVICES: &str = "devices";
@@ -34,6 +36,13 @@ pub enum CallFailed {
         what: &'static str,
     },
     /// An argument does not fit its type.
+    Argument {
+        /// Which, what it takes and what came.
+        told: String,
+        /// What the codec says.
+        cause: JsonError,
+    },
+    /// An answer has no form a script reads.
     Value(JsonError),
     /// The model and the bytes do not agree.
     Model(String),
@@ -48,6 +57,7 @@ impl fmt::Display for CallFailed {
         match self {
             Self::Unknown(path) => write!(f, "`{path}` names no command"),
             Self::NotSo { path, what } => write!(f, "`{path}` {what}"),
+            Self::Argument { told, .. } => f.write_str(told),
             Self::Value(error) => error.fmt(f),
             Self::Model(why) => write!(f, "the answer cannot be read: {why}"),
             Self::Call(error) => error.fmt(f),
@@ -59,7 +69,7 @@ impl fmt::Display for CallFailed {
 impl core::error::Error for CallFailed {
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
-            Self::Value(error) => Some(error),
+            Self::Argument { cause: error, .. } | Self::Value(error) => Some(error),
             Self::Call(error) => Some(error),
             _ => None,
         }
@@ -235,10 +245,10 @@ fn plan(command: &Command, call: &Call) -> Result<(PathOp, Answer), CallFailed> 
         }
         (ApiItemKindOwned::Property { ty, .. }, Op::Read) => Ok((PathOp::Read, Answer::Value(ty.clone()))),
         (ApiItemKindOwned::Property { ty, write_err_ty, .. }, Op::Write(value)) => {
-            Ok((PathOp::Write(item(model, ty, value)?), Answer::Written(write_err_ty.clone())))
+            Ok((PathOp::Write(item(model, &call.path, ty, value)?), Answer::Written(write_err_ty.clone())))
         }
         (ApiItemKindOwned::Stream { ty, is_up: false } | ApiItemKindOwned::FlowSink { ty, .. }, Op::Send(items)) => {
-            let items = items.iter().map(|value| item(model, ty, value)).collect::<Result<Vec<_>, _>>()?;
+            let items = items.iter().map(|value| item(model, &call.path, ty, value)).collect::<Result<Vec<_>, _>>()?;
             Ok((PathOp::Sink(item_source(futures_lite::stream::iter(items))), Answer::Done))
         }
         (kind, _) => Err(not_so(&call.path, used(kind))),
@@ -254,28 +264,6 @@ fn used(kind: &ApiItemKindOwned) -> &'static str {
         ApiItemKindOwned::Trait { .. } => "is an array: take an element by its index",
         _ => "is a stream: open it",
     }
-}
-
-/// The bytes of the arguments `given` for `params`.
-fn encoded(model: &ApiBundleOwned, params: &[ArgumentOwned], given: &Args) -> Result<Vec<u8>, CallFailed> {
-    let named: Map<String, Json> = match given {
-        Args::None => Map::new(),
-        Args::Named(values) => values.iter().map(|(name, value)| (name.clone(), value.to_json())).collect(),
-        Args::Positional(values) => {
-            if values.len() > params.len() {
-                return Err(CallFailed::Answered(format!("it takes {} arguments, not {}", params.len(), values.len())));
-            }
-            params.iter().zip(values).map(|(param, value)| (param.ident.clone(), value.to_json())).collect()
-        }
-    };
-    let values = ww_json::Codec::new(model).args_from_json(&Json::Object(named), params).map_err(CallFailed::Value)?;
-    ValueOwned::ser_args_dyn(&values, params, model).map_err(|error| CallFailed::Model(error.to_string()))
-}
-
-/// The bytes of `value` as one of type `ty`.
-fn item(model: &ApiBundleOwned, ty: &TypeOwned, value: &Value) -> Result<Vec<u8>, CallFailed> {
-    let value = ww_json::Codec::new(model).from_json(&value.to_json(), ty).map_err(CallFailed::Value)?;
-    value.ser_shrink_wrap_dyn(ty, model).map_err(|error| CallFailed::Model(error.to_string()))
 }
 
 impl Answer {
@@ -321,13 +309,4 @@ fn value(model: &ApiBundleOwned, ty: &TypeOwned, encoded: &[u8]) -> Result<Value
         }
         (value, ty) => read(model, ty, &value),
     }
-}
-
-/// `value` of type `ty` as a script sees it: a quantity stays one, the rest goes through JSON.
-fn read(model: &ApiBundleOwned, ty: &TypeOwned, value: &ValueOwned) -> Result<Value, CallFailed> {
-    if let Some(quantity) = DynQuantity::from_value(value, ty, model) {
-        return Ok(Value::Quantity(quantity));
-    }
-    let json = ww_json::Codec::new(model).scaled().to_json(value, ty).map_err(CallFailed::Value)?;
-    Ok(Value::from_json(json))
 }
