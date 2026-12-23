@@ -154,6 +154,11 @@ impl ProjectWindow {
         std::mem::take(&mut self.early)
     }
 
+    /// The OS window.
+    pub(crate) fn viewport(&self) -> egui::ViewportId {
+        self.viewport
+    }
+
     /// Brings the window to the front.
     pub(crate) fn raise(&self, ctx: &egui::Context) {
         ctx.send_viewport_cmd_to(self.viewport, egui::ViewportCommand::Focus);

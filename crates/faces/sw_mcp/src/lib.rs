@@ -23,6 +23,7 @@ mod catalogue;
 mod guide;
 mod marks;
 mod path;
+mod pictures;
 mod server;
 mod streams;
 

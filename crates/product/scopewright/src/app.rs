@@ -8,6 +8,7 @@
 mod agents;
 mod closed;
 mod opened;
+mod photographed;
 mod placing;
 mod quit;
 mod start;
@@ -28,6 +29,7 @@ use ve_theme::topbar::Logo;
 use crate::arrange::Arrangements;
 use crate::names::DISPLAY_NAME;
 use crate::pages::{self, Page, SOURCES_TOOL};
+use crate::pictures::Pictures;
 use crate::project_window::{First, Placed, ProjectWindow};
 use crate::session::Session;
 use crate::settings::Layered;
@@ -97,6 +99,8 @@ pub struct App {
     windows: Vec<ProjectWindow>,
     /// Transient: the arrangements a layout or a project saves and restores.
     arrangements: Arrangements,
+    /// Transient: the pictures agents ask for (AI-33).
+    pictures: Pictures,
     /// Transient: the projects opened anew and the layouts they kept, until they are laid out.
     opened: Vec<(SessionId, serde_json::Value)>,
     /// The shell's options, for a project window's shell.
@@ -222,6 +226,8 @@ impl App {
         let picker: Option<Arc<dyn Picker>> = None;
         let (arrangements, arranger) = Arrangements::new(&cc.egui_ctx);
         commands.use_arranger(arranger);
+        let (pictures, photographer) = Pictures::new(&cc.egui_ctx);
+        commands.use_photographer(photographer);
         let tabs = ProjectTabs::new(commands.caller().promises(calls.clone()));
         let dialogs = Dialogs {
             picker,
@@ -242,6 +248,7 @@ impl App {
             main,
             windows: Vec::new(),
             arrangements,
+            pictures,
             opened: Vec::new(),
             options,
             render_state: cc.wgpu_render_state.clone(),
@@ -524,6 +531,7 @@ impl eframe::App for App {
         }
         let _frame = logweaver_marks::span!("app.frame", page: str = self.main.page().key());
         let ctx = ui.ctx().clone();
+        self.take_pictures(&ctx);
         self.main.tabs.set_elsewhere(self.windowed());
         // before the desk in front changes: the project's desk is its own from its first frame on
         self.lay_out_opened(&ctx);

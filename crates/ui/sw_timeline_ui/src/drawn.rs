@@ -20,7 +20,6 @@ use eventfull_view::{LayoutOwned, PlayClock, ViewState, Window};
 use std::sync::Arc;
 use sw_api_types::ww_si::Secs;
 use sw_api_types::{SessionTime, TrackId};
-#[cfg(not(target_arch = "wasm32"))]
 use sw_capture::Captures;
 use sw_capture::eventfull_store::{LaneTrack, Store};
 use sw_capture::{Tick, TickSpan};
@@ -43,7 +42,6 @@ pub(crate) struct Drawn {
     /// The project it draws, as the tile's places tell it from the others.
     pub(crate) home: place::Home,
     /// The captures the timeline reads, where a played file's sound is read too.
-    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) captures: Captures,
     pub(crate) view: ViewState,
     /// The clock the view's playhead moves by, the timeline's too, so play goes on from a frame drawn to one not.
@@ -127,7 +125,6 @@ impl Drawn {
             timeline,
             store: Arc::clone(captures.store()),
             home: place::Home::of(session, &captures),
-            #[cfg(not(target_arch = "wasm32"))]
             captures: captures.clone(),
             view,
             clock,
@@ -225,6 +222,7 @@ impl Drawn {
         self.lanes_area = hints::lanes_rect(&theme, rect, (&self.layout, &frame), self.timeline.own_bar());
         self.settle(ui.ctx(), heads);
         hints::publish_pointer(ui.ctx(), self.timeline.id(), &self.view, self.lanes_area, self.layout.arrangement.orientation);
+        crate::looked::answer(ui, commands, self);
         let spanned = response.selection_action.and_then(|id| Some((id, self.view.selection().range()?)));
         Ok(((response.lane_action.or(switched), response.unsaved, spanned), self.lanes_area))
     }

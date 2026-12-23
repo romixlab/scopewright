@@ -17,6 +17,7 @@ mod names;
 mod own_layout;
 mod own_tabs;
 pub mod pages;
+mod pictures;
 mod project_window;
 mod puck;
 mod record;

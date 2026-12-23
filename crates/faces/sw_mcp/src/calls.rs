@@ -2,6 +2,7 @@
 //! back to JSON. The request goes to the served root, so the gate rules on every call.
 
 use crate::catalogue::{self, LookupError, Named, Target};
+use crate::pictures::{self, Reply};
 use crate::{FaceError, Root};
 use serde_json::{Map, Value, json};
 use sw_settings::{McpSettings, ReplySize};
@@ -71,7 +72,7 @@ pub(crate) async fn call(
     tool: Tool,
     request: &Request<'_>,
     reply_max: ReplySize,
-) -> Result<Value, FaceError> {
+) -> Result<Reply, FaceError> {
     let target = catalogue::resolve(root, cx, request.path).await?;
     let plan = plan(&target, request)?;
     if tool == Tool::Query && !reads_only(plan.effects) {
@@ -79,12 +80,16 @@ pub(crate) async fn call(
         return Err(FaceError::NotRead { path: target.path, effects, instead: "call it with `execute`" });
     }
     let answer = root.request(cx, &target.ids, plan.op).await.map_err(FaceError::Call)?;
+    if let (true, Answer::Value(ty)) = (pictures::is_picture(&target.path), &plan.answer) {
+        let encoded = answer.into_bytes().map_err(FaceError::Call)?;
+        return Reply::of_picture(&target.model, (ty, &encoded), reply_max);
+    }
     let json = plan.answer.read(&target.model, answer)?;
     let size = size_of(&json);
     if size > reply_max {
         return Err(FaceError::TooBig { size, max: reply_max });
     }
-    Ok(json)
+    Ok(Reply::of(json))
 }
 
 /// Calls each of `calls` in order as `cx`'s actor, stopping at the first error. `cx_of` gives each call its own
@@ -104,7 +109,13 @@ pub(crate) async fn batch(
     for (at, call_json) in calls.iter().enumerate() {
         let object = call_json.as_object().ok_or(FaceError::Request("each call is an object"))?;
         let outcome = match Request::of(object) {
-            Ok(request) => self::call(root, &cx_of(), Tool::Execute, &request, limits.reply_max).await,
+            Ok(request) if pictures::is_picture(request.path) => {
+                Err(FaceError::Request("a picture is not taken in a `batch`: use `query` or `execute`"))
+            }
+            Ok(request) => {
+                let reply = self::call(root, &cx_of(), Tool::Execute, &request, limits.reply_max).await;
+                reply.map(|reply| reply.json)
+            }
             Err(error) => Err(error),
         };
         let result = match outcome {
