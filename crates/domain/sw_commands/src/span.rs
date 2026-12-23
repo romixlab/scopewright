@@ -218,7 +218,7 @@ impl<'a> Source<'a> {
         let leads: Vec<PlacedItem> = match opened.info.kind {
             TrackKind::State => last()?.into_iter().collect(),
             TrackKind::Spans => lasting(&opened, range.start, gone)?,
-            TrackKind::Series | TrackKind::Points => last()?.filter(lasts).into_iter().collect(),
+            TrackKind::Series | TrackKind::Points | TrackKind::Unknown(_) => last()?.filter(lasts).into_iter().collect(),
         };
         let starting = opened.reader.count(range).map_err(|error| unread(&error))?;
         let lasting = leads.iter().filter(|item| lasts(item)).count();

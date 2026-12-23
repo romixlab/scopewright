@@ -91,7 +91,7 @@ impl Waits {
     /// [LimitError::TooMany] when [WAITS_MAX] wait.
     fn enter(&self) -> Reply<Place<'_>> {
         let more = |waits: usize| (waits < WAITS_MAX).then_some(waits + 1);
-        match self.0.fetch_update(Ordering::AcqRel, Ordering::Acquire, more) {
+        match self.0.try_update(Ordering::AcqRel, Ordering::Acquire, more) {
             Ok(_) => Ok(Place(self)),
             Err(_full) => Err(CallError::Api(too_many(WAITS_MAX))),
         }
