@@ -40,6 +40,18 @@ fn it_shows_what_the_dongle_is() {
 }
 
 #[test]
+fn the_board_stands_left_of_the_name_the_notes_and_the_serial_number() {
+    let bench = Bench::start();
+    let h = open(&bench);
+    let board = h.get_by_label("Portwright").rect();
+    for beside in ["name", "notes", "0049002A…37363436"] {
+        let place = h.get_by_label(beside).rect();
+        assert!(board.right() < place.left(), "{beside}");
+        assert!(board.top() <= place.top() + 6.0 && place.top() < board.bottom(), "{beside}");
+    }
+}
+
+#[test]
 fn a_name_is_kept_in_the_dongle() {
     let bench = Bench::start();
     let mut h = open(&bench);
@@ -47,6 +59,14 @@ fn a_name_is_kept_in_the_dongle() {
     until(&mut h, "the name", |h| shows(h, "name: bench 2"));
     assert!(shows(&h, "Kept until the dongle loses its power."));
     assert_eq!(bench.mock.with(|state| state.label.clone()), "bench 2");
+}
+
+#[test]
+fn the_tooltip_says_when_a_name_is_lost_with_the_power() {
+    let bench = Bench::start();
+    let mut h = open(&bench);
+    h.get_by_label("name").hover();
+    until(&mut h, "the tooltip", |h| shows(h, "Every computer shows it, until the dongle loses its power."));
 }
 
 #[test]
@@ -109,11 +129,13 @@ fn a_click_copies_the_whole_serial_number() {
 #[test]
 fn it_keeps_the_last_values_of_a_dongle_that_left() {
     let bench = Bench::start();
+    bench.mock.with(|state| state.last_reset_message = "usb task did not answer".to_owned());
     let mut h = open(&bench);
     until(&mut h, "the version", |h| shows(h, "runs: 0.2.0"));
     bench.unplug();
     until(&mut h, "the dongle to be gone", |h| shows(h, "Not connected."));
     assert!(shows(&h, "runs: 0.2.0"));
+    assert!(h.get_by_label("usb task did not answer").accesskit_node().is_disabled(), "the crash is old too");
     assert!(h.get_by_label("name").accesskit_node().is_disabled());
     bench.plug();
     until(&mut h, "the dongle to be back", |h| !shows(h, "Not connected."));

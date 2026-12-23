@@ -11,6 +11,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
+use std::time::{Duration, Instant};
 use sw_actors::{Actors, Settings};
 use sw_api::Scopewright as _;
 use sw_api::sw_api_types::{SessionTime, SourceRefOwned};
@@ -26,8 +27,10 @@ use ww_si::Nanos;
 
 /// The size of the left panel the tab sits in.
 const SIZE: [f32; 2] = [320.0, 420.0];
-/// Frames a test waits for the tab to show what it asked for.
-const FRAMES_MAX: usize = 64;
+/// The longest a test waits for the tab to show what it asked for.
+const WAIT_MAX: Duration = Duration::from_secs(5);
+/// The pause between two frames of that wait.
+const FRAME: Duration = Duration::from_millis(5);
 
 /// A session clock that moves only when a test moves it.
 #[derive(Default)]
@@ -100,16 +103,19 @@ impl Bench {
     }
 }
 
-/// Runs frames until `done` holds; `what` names it when it never does.
+/// Runs frames until `done` holds; `what` names it when it does not within [WAIT_MAX]. The answers come from the
+/// runtime's threads, so it waits by time and lets them run between the frames.
 fn until(h: &mut Harness<'_, SourcesPanel>, what: &str, done: impl Fn(&Harness<'_, SourcesPanel>) -> bool) {
-    for _ in 0..FRAMES_MAX {
+    let end = Instant::now() + WAIT_MAX;
+    loop {
         h.step();
         if done(h) {
             h.run_steps(2);
             return;
         }
+        assert!(Instant::now() < end, "the tab never showed {what}");
+        std::thread::sleep(FRAME);
     }
-    panic!("the tab never showed {what}");
 }
 
 /// Whether the control labelled `label` is disabled.

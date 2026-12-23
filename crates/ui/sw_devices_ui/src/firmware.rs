@@ -7,9 +7,9 @@ mod offer;
 
 use egui::Ui;
 use std::sync::{Arc, Mutex, PoisonError};
-use sw_dfu::{Cause, Failure, Firmware, Progress, Release, Run, Stage, Step, Target, version_text};
-use sw_panels::{DevicePanel, DeviceView, Failed};
-use ve_device::{Number, PanelButton, PanelCard, Section, State, Steps, Value, row, sign};
+use sw_dfu::{Cause, Failure, Firmware, FirmwareUpdater, Progress, Release, Run, Stage, Step, Target, version_text};
+use sw_panels::{DeviceCard, DevicePanel, DeviceView, Failed};
+use ve_device::{Number, PanelButton, Section, State, Steps, Value, row, sign};
 use ve_theme::UiExt as _;
 use wire_weaver::call::CallError;
 use ww_si::Millis;
@@ -30,8 +30,6 @@ const UPDATE: &str = "firmware.update";
 
 /// How often the progress of an update is drawn.
 const REDRAW: Millis<u32> = Millis::new(100);
-/// How many notes of a release are listed.
-const NOTES_MAX: usize = 8;
 /// The steps by their names.
 const STEPS: [&str; 4] = ["check", "restart", "write", "back"];
 
@@ -55,6 +53,8 @@ enum Ask {
     Look(Latest),
     /// The update to this release, told here.
     Update(Arc<Release>, Run),
+    /// The same for a device that waits in its bootloader since its last update broke.
+    Finish(Arc<Release>, Run),
 }
 
 /// The Firmware panel.
@@ -74,14 +74,13 @@ impl DeviceView for FirmwareView {
         if matches!((&seen.look, &seen.device, seen.cannot), (Look::Unasked, State::Ready, None)) {
             asks.push(self.look());
         }
-        let pressed = card(device, &seen).show(ui, |ui| section(ui, &seen)).inner;
+        let pressed = card(ui, device, &seen).show(ui, |ui| section(ui, &seen)).inner;
         match pressed {
             Some(Press::Look) => asks.push(self.look()),
             Some(Press::Update(release)) => {
-                let run = Run::default();
-                self.run = Some(run.clone());
-                asks.push(Ask::Update(release, run));
+                asks.push(Ask::Update(release, self.start()));
             }
+            Some(Press::Finish(release)) => asks.push(Ask::Finish(release, self.start())),
             None => {}
         }
         if seen.is_updating {
@@ -98,19 +97,18 @@ impl DeviceView for FirmwareView {
                 let (look, said) = match updater.latest().await {
                     Ok(release) => {
                         let said = format!("The latest release is {}.", version_text(&release.version));
-                        (Look::Found(Arc::new(release)), said)
+                        (Look::Found(Arc::new(release.clipped())), said)
                     }
                     Err(why) => (Look::Unknown(why.to_string()), "The dongle itself is fine.".to_owned()),
                 };
                 latest.set(look);
                 Ok::<_, Failed>(said)
             }),
-            Ask::Update(release, run) => device.send(UPDATE, |device| async move {
-                match sw_dfu::update(updater, Target::of(device), &release, &run).await {
-                    Ok(version) => Ok(format!("It runs {}.", version_text(&version))),
-                    Err(failure) => Err(Failed::new(failure.to_string())),
-                }
-            }),
+            Ask::Update(release, run) => device.send(UPDATE, |device| updated(updater, Target::of(device), release, run)),
+            Ask::Finish(release, run) => {
+                let target = Target::in_bootloader(device.place().role.clone());
+                device.send_apart(UPDATE, updated(updater, target, release, run));
+            }
         }
     }
 
@@ -119,7 +117,22 @@ impl DeviceView for FirmwareView {
     }
 }
 
+/// Takes `target` to `release` and says how it ended.
+async fn updated(updater: &dyn FirmwareUpdater, target: Target, release: Arc<Release>, run: Run) -> Result<String, Failed> {
+    match sw_dfu::update(updater, target, &release, &run).await {
+        Ok(version) => Ok(format!("It runs {}.", version_text(&version))),
+        Err(failure) => Err(Failed::new(failure.to_string())),
+    }
+}
+
 impl FirmwareView {
+    /// The progress of an update that starts now.
+    fn start(&mut self) -> Run {
+        let run = Run::default();
+        self.run = Some(run.clone());
+        run
+    }
+
     /// Asks for the latest release.
     fn look(&self) -> Ask {
         self.latest.set(Look::Asked);
@@ -129,8 +142,10 @@ impl FirmwareView {
     /// What there is to show now.
     fn seen(&self, device: &DevicePanel<Firmware>) -> Seen {
         let look = match self.latest.get() {
+            // its request has not ended yet, and until then the panel sends no other
+            _ if device.is_waiting(LOOK) => Look::Asked,
             // the request ended without an answer: the device left as it was sent
-            Look::Asked if !device.is_waiting(LOOK) => Look::Unknown("The question was not sent.".to_owned()),
+            Look::Asked => Look::Unknown("The question was not sent.".to_owned()),
             look => look,
         };
         let firmware = device.model();
@@ -150,13 +165,12 @@ impl FirmwareView {
 }
 
 /// The card with what matters most at its foot.
-fn card<'a>(device: &'a DevicePanel<Firmware>, seen: &'a Seen) -> PanelCard<'a> {
-    let card = device.card("Firmware");
+fn card<'a>(ui: &Ui, device: &'a DevicePanel<Firmware>, seen: &'a Seen) -> DeviceCard<'a> {
+    let card = device.card(ui);
     if seen.is_updating {
         let is_untouched = seen.progress.as_ref().is_none_or(|now| match now.stage {
-            Stage::Waiting | Stage::At(Step::Check) => true,
             // a device that is still there did not restart: the person may not have said yes
-            Stage::At(Step::Restart) => matches!(seen.device, State::Ready),
+            Stage::Waiting | Stage::At(Step::Check | Step::Restart) => matches!(seen.device, State::Ready),
             _ => false,
         });
         let note = if is_untouched {
@@ -165,6 +179,9 @@ fn card<'a>(device: &'a DevicePanel<Firmware>, seen: &'a Seen) -> PanelCard<'a> 
             "Plug VBUS is off until the dongle is back."
         };
         return card.state(State::busy("updating")).note(note);
+    }
+    if seen.half_written().is_some() {
+        return card.trouble("The image is not whole.", "The dongle waits in its bootloader for another try.");
     }
     match (&seen.device, seen.cannot, &seen.look) {
         (State::Ready, Some(why), _) => card.note(why),
@@ -236,8 +253,7 @@ fn versions(ui: &mut Ui, seen: &Seen) {
         if seen.is_latest() {
             ui.muted_label("nothing to do").on_hover_text("The dongle runs the latest release.");
         } else if let Some(release) = seen.newer().filter(|release| !release.notes.is_empty()) {
-            let notes: Vec<&str> = release.notes.iter().take(NOTES_MAX).map(String::as_str).collect();
-            ui.muted_label("what is new").on_hover_text(notes.join("\n"));
+            ui.muted_label("what is new").on_hover_text(release.notes.join("\n"));
         }
     });
 }

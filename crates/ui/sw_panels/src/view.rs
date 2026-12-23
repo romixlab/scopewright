@@ -45,7 +45,7 @@ impl<V: DeviceView> RolePanel for ViewPanel<V> {
         for ask in self.view.draw(ui, &self.device) {
             V::send(&mut self.device, ask);
         }
-        self.device.foot(ui);
+        self.device.question(ui);
     }
 
     fn stats(&self) -> Vec<(String, String)> {

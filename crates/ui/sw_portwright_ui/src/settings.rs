@@ -6,8 +6,8 @@ use exact_units::units::{Ampere as AmpereUnit, Volt as VoltUnit};
 use exact_units::{Prefix, Unit as _};
 use portwright_api::{ButtonAction, MeterDeadband, MeterError, PowerError, VbusMode, VioError};
 use sw_panels::{DevicePanel, DeviceView, Failed};
-use sw_portwright::settings::{self, Settings, UartConfig, UartTextError};
-use sw_portwright::words;
+use sw_portwright::settings::{self, PowerOn, Settings, UartConfig, UartTextError};
+use sw_portwright::{send, words};
 use sw_tree::typed::Device;
 use ve_device::{Choice, Kind, LimitBar, Number, PanelButton, Section, State, TextEntry, Value, WordSwitch, row, sign};
 use ww_si::{Ampere, Second, Volt};
@@ -29,11 +29,44 @@ const METER: &str = "device.settings.meter";
 /// The room of a bar that sets a value.
 const BAR: f32 = 190.0;
 
-/// What plug VBUS can do at power-on: the word on the control and what it means.
-const MODES: [(&str, &str); 3] = [
-    ("off", "The device waits for a click or a script."),
-    ("on", "On at once, with the voltage limit."),
-    ("auto", "On at once, with limits for voltage, current and power."),
+/// What plug VBUS can do at power-on, without the limits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Start {
+    Off,
+    On,
+    Auto,
+}
+
+impl Start {
+    /// What `mode` does; none for a mode of a newer firmware.
+    fn of(mode: &VbusMode) -> Option<Self> {
+        match mode {
+            VbusMode::ForceOff => Some(Self::Off),
+            VbusMode::ForceOn { .. } => Some(Self::On),
+            VbusMode::Auto { .. } => Some(Self::Auto),
+            VbusMode::Unknown(_) => None,
+        }
+    }
+
+    /// The mode that does this, with the limits `kept` has.
+    fn mode(self, kept: &PowerOn) -> VbusMode {
+        match self {
+            Self::Off => VbusMode::ForceOff,
+            Self::On => kept.vbus_on(),
+            Self::Auto => kept.vbus_auto(),
+        }
+    }
+}
+
+/// The starts of plug VBUS: the word on the control and what it means.
+const STARTS: [(Start, &str, &str); 3] = [
+    (Start::Off, "off", "The device waits for a click or a script."),
+    (Start::On, "on", "On at once, with the voltage limit."),
+    (
+        Start::Auto,
+        "auto",
+        "On at once, up to 2 A and the voltage limit kept here, or 5.5 V when none is kept.",
+    ),
 ];
 
 /// What a press of the button can do: the word on the control and what it means.
@@ -55,10 +88,10 @@ enum Ask {
     Vio(Volt),
     /// What a press of the button does.
     Button(ButtonAction),
-    /// The speed and format of the plug's UART, or why what was typed is none.
-    Uart(Result<UartConfig, UartTextError>),
-    /// The plug's UART with its guard switched.
-    Guard(UartConfig),
+    /// The speed and format of the plug's UART, as typed.
+    Uart(String),
+    /// The guard of the plug's UART, on or off.
+    Guard(bool),
     /// What the meter is set to now, kept.
     Meter,
     /// The current the hardware cuts at.
@@ -77,7 +110,7 @@ impl DeviceView for SettingsView {
 
     fn draw(&mut self, ui: &mut Ui, device: &DevicePanel<Settings>) -> Vec<Ask> {
         let mut asks = Vec::new();
-        device.card("Settings").show(ui, |ui| {
+        device.card(ui).show(ui, |ui| {
             at_power_on(ui, device, &mut asks);
             kept(ui, device, &mut asks);
         });
@@ -90,8 +123,10 @@ impl DeviceView for SettingsView {
             Ask::PlugVbus(mode) => device.send(settings::PLUG_VBUS, |device| keep_plug_vbus(device, mode)),
             Ask::Vio(level) => device.send(settings::VIO, |device| keep_vio(device, level)),
             Ask::Button(action) => device.send(settings::BUTTON, |device| keep_button(device, action)),
-            Ask::Uart(typed) => device.send(settings::UART, |device| keep_uart(device, typed)),
-            Ask::Guard(config) => device.send(GUARD, |device| keep_uart(device, Ok(config))),
+            Ask::Uart(typed) => device.send(settings::UART, |device| keep_uart(device, move |config| settings::uart_from(&config, &typed))),
+            Ask::Guard(on) => {
+                device.send(GUARD, |device| keep_uart(device, move |config| Ok(UartConfig { prevent_back_feed: on, ..config })));
+            }
             Ask::Meter => device.send(METER, keep_meter),
             Ask::CutCurrent(current) => device.send(settings::CUT_CURRENT, |device| keep_cut_current(device, current)),
             Ask::ReverseMargin(margin) => {
@@ -101,15 +136,16 @@ impl DeviceView for SettingsView {
     }
 
     fn stats(settings: &Settings) -> Vec<(String, String)> {
-        let picked = settings.plug_vbus_at_boot.as_ref().and_then(mode_index);
-        let word = picked.and_then(|picked| MODES.get(picked)).map_or("\u{2013}", |(word, _)| *word);
+        let start = settings.power_on.plug_vbus.as_ref().and_then(Start::of);
+        let known = STARTS.iter().find(|(known, ..)| Some(*known) == start);
+        let word = known.map_or("\u{2013}", |(_, word, _)| *word);
         vec![("VBUS at power-on".to_owned(), word.to_owned())]
     }
 }
 
 async fn reset(device: Device) -> Result<String, Failed> {
     device.call::<_, ()>(DEFAULTS, &()).await?;
-    Ok("Every setting is back as it left the factory, the name too.".to_owned())
+    Ok("Every setting is back as it left the factory, the name and notes too.".to_owned())
 }
 
 async fn keep_plug_vbus(device: Device, mode: VbusMode) -> Result<String, Failed> {
@@ -131,8 +167,13 @@ async fn keep_button(device: Device, action: ButtonAction) -> Result<String, Fai
     Ok("The button does this from now on.".to_owned())
 }
 
-async fn keep_uart(device: Device, typed: Result<UartConfig, UartTextError>) -> Result<String, Failed> {
-    let config = typed.map_err(|error| Failed::new(error.to_string()))?;
+/// Keeps the plug's UART as `change` makes it. The speed and the guard are one setting, so the part not asked for is
+/// read from the dongle first: a script may have changed it since the panel last read it.
+async fn keep_uart<F>(device: Device, change: F) -> Result<String, Failed>
+where
+    F: FnOnce(UartConfig) -> Result<UartConfig, UartTextError>,
+{
+    let config = change(device.read(settings::UART).await?).map_err(|error| Failed::new(error.to_string()))?;
     device.set(settings::UART, &config).await?;
     let guard = if config.prevent_back_feed { "on" } else { "off" };
     Ok(format!("The plug's UART starts with {}, the guard {guard}.", settings::uart_text(&config)))
@@ -142,6 +183,11 @@ async fn keep_uart(device: Device, typed: Result<UartConfig, UartTextError>) -> 
 async fn keep_meter(device: Device) -> Result<String, Failed> {
     let window: Second = device.read("meter.window").await?;
     let deadband: MeterDeadband = device.read("meter.deadband").await?;
+    let window = send::secs(window.to_f64());
+    let deadband = MeterDeadband {
+        voltage: send::volts(deadband.voltage.to_f64()),
+        current: send::amps(deadband.current.to_f64()),
+    };
     device.write::<_, MeterError>(settings::METER_WINDOW, &window).await.map_err(words::told)?;
     device.write::<_, MeterError>(settings::METER_DEADBAND, &deadband).await.map_err(words::told)?;
     Ok(format!("The meter starts with {}.", meter_text(window, &deadband)))
@@ -159,7 +205,7 @@ async fn keep_reverse_margin(device: Device, margin: Volt) -> Result<String, Fai
 
 /// What applies at the next start only: plug VBUS and VIO.
 fn at_power_on(ui: &mut Ui, device: &DevicePanel<Settings>, asks: &mut Vec<Ask>) {
-    let about = "Puts every setting back as it left the factory. The dongle's name goes too, the calibration stays.";
+    let about = "Puts every setting back as it left the factory. Its name and notes go too, the calibration stays.";
     let defaults = PanelButton::new("Defaults", about).state(device.state_of(DEFAULTS));
     let (defaults, ()) = Section::new(sign::POWER, "At power-on").fact("from the next start on").show_with(
         ui,
@@ -172,26 +218,16 @@ fn at_power_on(ui: &mut Ui, device: &DevicePanel<Settings>, asks: &mut Vec<Ask>)
     asks.extend(defaults.clicked().then_some(Ask::Defaults));
 }
 
-/// The place of `mode` in [MODES]; none for a mode of a newer firmware.
-fn mode_index(mode: &VbusMode) -> Option<usize> {
-    match mode {
-        VbusMode::ForceOff => Some(0),
-        VbusMode::ForceOn { .. } => Some(1),
-        VbusMode::Auto { .. } => Some(2),
-        VbusMode::Unknown(_) => None,
-    }
-}
-
 /// What stands beside the choice of `mode`, its limits, and what they do.
 fn mode_note(mode: &VbusMode) -> (String, String) {
     match mode {
         VbusMode::ForceOff => ("the safe choice".to_owned(), "A device on the plug gets no power unasked.".to_owned()),
         VbusMode::ForceOn { max_voltage } => {
             let about = "Plug VBUS goes off when its voltage is above this.";
-            (format!("≤ {:.1} V", max_voltage.to_f64()), about.to_owned())
+            (format!("≤ {}", volts(Some(max_voltage.to_f64()))), about.to_owned())
         }
         VbusMode::Auto { max_voltage, max_current, max_power } => (
-            format!("≤ {:.1} V, {:.2} A", max_voltage.to_f64(), max_current.to_f64()),
+            format!("≤ {}, {}", volts(Some(max_voltage.to_f64())), amps(Some(max_current.to_f64()))),
             format!("Plug VBUS goes off above these, and above {:.1} W.", max_power.to_f64()),
         ),
         VbusMode::Unknown(_) => ("a newer mode".to_owned(), "This version of the app does not know it.".to_owned()),
@@ -199,40 +235,37 @@ fn mode_note(mode: &VbusMode) -> (String, String) {
 }
 
 fn plug_vbus(ui: &mut Ui, device: &DevicePanel<Settings>, asks: &mut Vec<Ask>) {
-    let settings = device.model();
-    let mode = settings.plug_vbus_at_boot.as_ref();
+    let kept = &device.model().power_on;
+    let mode = kept.plug_vbus.as_ref();
+    let start = mode.and_then(Start::of);
+    let picked = start.and_then(|start| STARTS.iter().position(|(known, ..)| *known == start));
     row(ui, "plug VBUS", |ui| {
         let about = "What plug VBUS does when the dongle gets power. It changes nothing now.";
-        let mut choice = Choice::new("Plug VBUS at power-on", about, mode.and_then(mode_index));
-        for (word, about) in MODES {
+        let mut choice = Choice::new("Plug VBUS at power-on", about, picked);
+        for (_, word, about) in STARTS {
             choice = choice.item(word, about);
         }
-        let asked = choice.width(150.0).state(known(device, settings::PLUG_VBUS)).show(ui);
+        let asked = choice.width(150.0).state(device.known(settings::PLUG_VBUS)).show(ui);
         if let Some((note, about)) = mode.map(mode_note) {
             ui.weak(note).on_hover_text(about);
         }
-        asks.extend(asked.wanted.map(|wanted| {
-            Ask::PlugVbus(match wanted {
-                0 => VbusMode::ForceOff,
-                1 => settings.vbus_on(),
-                _ => settings.vbus_auto(),
-            })
-        }));
+        let wanted = asked.wanted.and_then(|wanted| STARTS.get(wanted));
+        asks.extend(wanted.map(|(start, ..)| Ask::PlugVbus(start.mode(kept))));
     });
 }
 
 fn vio(ui: &mut Ui, device: &DevicePanel<Settings>, asks: &mut Vec<Ask>) {
-    let settings = device.model();
+    let kept = &device.model().power_on;
     let bar = Bar {
         name: "VIO at power-on",
         about: "The level of the signals when the dongle gets power: off, or 1.2 to 3.3 V. It changes nothing now.",
         kind: Kind::Level,
         range: ends(&settings::VIO_LEVELS, Volt::to_f64),
-        now: settings.vio_at_boot.map(|level| level.to_f64()),
+        now: kept.vio.map(|level| level.to_f64()),
         written: vio_level,
     };
-    let wanted = row(ui, "VIO", |ui| bar.show(ui, known(device, settings::VIO)));
-    asks.extend(wanted.map(|wanted| Ask::Vio(settings.vio_for(Volt::milli(in_tens(wanted))))));
+    let wanted = row(ui, "VIO", |ui| bar.show(ui, device.known(settings::VIO)));
+    asks.extend(wanted.map(|wanted| Ask::Vio(kept.vio_for(Volt::milli(in_tens(wanted))))));
 }
 
 /// The settings that need no new start.
@@ -253,7 +286,7 @@ fn button(ui: &mut Ui, device: &DevicePanel<Settings>, asks: &mut Vec<Ask>) {
         for (_, word, about) in ACTIONS {
             choice = choice.item(word, about);
         }
-        let asked = choice.width(226.0).state(known(device, settings::BUTTON)).show(ui);
+        let asked = choice.width(226.0).state(device.known(settings::BUTTON)).show(ui);
         let wanted = asked.wanted.and_then(|wanted| ACTIONS.get(wanted));
         asks.extend(wanted.map(|(action, ..)| Ask::Button(*action)));
     });
@@ -273,36 +306,31 @@ fn uart(ui: &mut Ui, device: &DevicePanel<Settings>, asks: &mut Vec<Ask>) {
         let guard = WordSwitch::new("Back-feed guard", about, config.map(|config| config.prevent_back_feed));
         let guard = guard.words("back-feed guard", "no guard").width(130.0);
         let switched = guard.state(uart_state(device, GUARD)).show(ui).wanted;
-        // the two are one setting: the part not asked for is sent as it is
-        let Some(config) = config else { return };
-        asks.extend(typed.map(|typed| Ask::Uart(settings::uart_from(config, &typed))));
-        asks.extend(switched.map(|on| Ask::Guard(UartConfig { prevent_back_feed: on, ..config.clone() })));
+        asks.extend(typed.map(Ask::Uart));
+        asks.extend(switched.map(Ask::Guard));
     });
 }
 
 /// The state of the part of the UART's row that sends `request`. Both write the whole setting, so while one is on its
 /// way the other waits too.
 fn uart_state(device: &DevicePanel<Settings>, request: &str) -> State {
-    match device.missing(settings::UART) {
-        Some(why) => State::not_now(why),
-        None if [settings::UART, GUARD].iter().any(|part| device.is_waiting(part)) => State::busy("asked"),
-        None => device.state_of(request),
+    if [settings::UART, GUARD].iter().any(|part| device.is_waiting(part)) {
+        State::busy("asked")
+    } else {
+        device.known_as(settings::UART, request)
     }
 }
 
 fn meter(ui: &mut Ui, device: &DevicePanel<Settings>, asks: &mut Vec<Ask>) {
-    let settings = device.model();
-    let now = settings.meter_window.zip(settings.meter_deadband.as_ref());
+    let start = &device.model().meter;
+    let now = start.window.zip(start.deadband.as_ref());
     row(ui, "meter", |ui| {
         let about = "The averaging window and the smallest moves the meter starts with.";
         let text = Number::text(now.map(|(window, deadband)| meter_text(window, deadband)), "");
         ui.add(Value::new("Meter at power-on", about, text).state(device.state()));
     });
     row(ui, "", |ui| {
-        let state = match device.missing(settings::METER_WINDOW) {
-            Some(why) => State::not_now(why),
-            None => device.state_of(METER),
-        };
+        let state = device.known_as(settings::METER_WINDOW, METER);
         let about = "Keeps what the Meter panel is set to now. Without it, a change there is lost with the power.";
         let copy = ui.add(PanelButton::new("Copy Meter", about).state(state));
         asks.extend(copy.clicked().then_some(Ask::Meter));
@@ -311,26 +339,26 @@ fn meter(ui: &mut Ui, device: &DevicePanel<Settings>, asks: &mut Vec<Ask>) {
 
 /// The two limits that hold in every mode of plug VBUS.
 fn limits(ui: &mut Ui, device: &DevicePanel<Settings>, asks: &mut Vec<Ask>) {
-    let settings = device.model();
+    let limits = &device.model().limits;
     let cut = Bar {
         name: "Cut current",
         about: "Above it the hardware cuts plug VBUS within 16 µs, in any mode. It applies at once.",
         kind: Kind::Current,
         range: ends(&settings::CUT_CURRENTS, Ampere::to_f64),
-        now: settings.cut_current.map(|current| current.to_f64()),
+        now: limits.cut_current.map(|current| current.to_f64()),
         written: amps,
     };
-    let wanted = row(ui, "cut above", |ui| cut.show(ui, known(device, settings::CUT_CURRENT)));
+    let wanted = row(ui, "cut above", |ui| cut.show(ui, device.known(settings::CUT_CURRENT)));
     asks.extend(wanted.map(|wanted| Ask::CutCurrent(Ampere::milli(in_tens(wanted)))));
     let margin = Bar {
         name: "Back-flow margin",
         about: "Plug VBUS goes off this far above the computer's, so the device does not feed it. It applies at once.",
         kind: Kind::Voltage,
         range: ends(&settings::REVERSE_MARGINS, Volt::to_f64),
-        now: settings.reverse_margin.map(|margin| margin.to_f64()),
+        now: limits.reverse_margin.map(|margin| margin.to_f64()),
         written: volts,
     };
-    let wanted = row(ui, "back flow", |ui| margin.show(ui, known(device, settings::REVERSE_MARGIN)));
+    let wanted = row(ui, "back flow", |ui| margin.show(ui, device.known(settings::REVERSE_MARGIN)));
     asks.extend(wanted.map(|wanted| Ask::ReverseMargin(Volt::milli(in_tens(wanted)))));
 }
 
@@ -388,9 +416,4 @@ fn meter_text(window: Second, deadband: &MeterDeadband) -> String {
     let voltage = Number::of(Some(deadband.voltage.to_f64()), &VoltUnit::EXPR, Prefix::Milli, 0);
     let current = Number::of(Some(deadband.current.to_f64()), &AmpereUnit::EXPR, Prefix::Milli, 0);
     format!("{window} ± {voltage} ± {current}")
-}
-
-/// The state of the control of the setting `name`: disabled with the reason on a firmware without it.
-fn known(device: &DevicePanel<Settings>, name: &str) -> State {
-    device.missing(name).map_or_else(|| device.state_of(name), State::not_now)
 }

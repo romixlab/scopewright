@@ -65,11 +65,14 @@ use sw_actors_api::{Actors as _, ApprovalFilter};
 use sw_api::Scopewright as _;
 use sw_api_types::{ActViewOwned, ActorId, ActorKind, ApprovalOwned, Face, OutcomeOwned, SessionTime, TapeRun, TimeRange};
 use sw_commands::{Clock, Commands, Limits, Served, Tasks, Tick};
-use sw_fake_device::{FakePortwright, vbus_cycle_args, vbus_cycle_path};
+use sw_fake_device::{FakePortwright, THRESHOLD_MAX, vbus_cycle_args, vbus_cycle_path};
 use sw_session_api::{JobId, JobStateOwned, Jobs as _, OpenedFile, Session as _, Tapes as _};
 use tokio::time::Instant;
+use wire_weaver::by_path::{PathOp, encode};
 use wire_weaver::call::{BoxFuture, Error};
 use wire_weaver::{CallContext, ConnectionId};
+use ww_api::prelude::MaxLen;
+use ww_self::{ApiLevelLocationOwned, Effects};
 use ww_si::{Millis, Nanos};
 
 /// The session clock on tokio's clock, which the tests pause.
@@ -393,4 +396,34 @@ async fn an_agents_read_runs_and_leaves_no_act() {
     let slot = bench.served.devices(&cx, bench.index).await.expect("pw0 is there");
     slot.read(&cx, &sw_fake_device::vbus_path()).await.expect("the agent reads");
     assert!(bench.acts().await.is_empty());
+}
+
+/// A write that actuates and that the device refuses with its own error is an act that failed, for that reason.
+#[tokio::test(start_paused = true)]
+async fn a_refused_write_is_an_act_that_failed() {
+    let bench = Bench::new();
+    let cx = Bench::person();
+    let device = Arc::new(FakePortwright::with_model(|model| {
+        let level = model.traits.iter_mut().find_map(|level| match level {
+            ApiLevelLocationOwned::InLine { level, .. } if level.trait_name == "BankApi" => Some(level),
+            _ => None,
+        });
+        let threshold = level.expect("the banks").items.iter_mut().find(|item| item.ident == "threshold");
+        let threshold = threshold.expect("a bank's threshold");
+        threshold.meta.as_mut().expect("its effects").effects = Effects::ACTUATE;
+    }));
+    let index = bench.commands.mount("pw1", device.clone()).expect("pw1 is a role");
+    let slot = bench.served.devices(&cx, index).await.expect("pw1 is there");
+    for threshold in [THRESHOLD_MAX + 1, THRESHOLD_MAX] {
+        // bank[0].threshold
+        let write = PathOp::Write(encode(&threshold).expect("a u16"));
+        slot.request(&cx, &[1, 0, 1], write).await.expect("the device answers");
+    }
+
+    assert_eq!(device.bank_threshold(0), Some(THRESHOLD_MAX));
+    let outcomes: Vec<_> = bench.acts().await.into_iter().map(|act| act.outcome).collect();
+    let refused = OutcomeOwned::Failed {
+        error: MaxLen::new("FakeError::OverThreshold".to_owned()).expect("short"),
+    };
+    assert_eq!(outcomes, [refused, OutcomeOwned::Ok]);
 }

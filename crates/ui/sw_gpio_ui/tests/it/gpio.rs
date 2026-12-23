@@ -4,12 +4,12 @@ use egui::vec2;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
 use sw_mock_portwright::MockPortwright;
-use sw_panel_testkit::{Bench, Opened, shows, snapshot_options, texts, until};
+use sw_panel_testkit::{Bench, Opened, shows, snapshot_options, until};
 
 /// The mock's header in a panel, read: its pins are `H0` to `H3`, all off but the UART's `H1` and `H2`.
 fn open(bench: &Bench) -> Harness<'static, Opened> {
     let mut h = bench.open("gpio-bank", "gpio[1]", vec2(420.0, 460.0));
-    until(&mut h, "the last pin", |h| shows(h, "H3 mode: Off") && shows(h, "GPIO: live"));
+    until(&mut h, "the last pin", |h| shows(h, "H3 mode: Off") && shows(h, "portwright0: live"));
     h
 }
 
@@ -33,6 +33,7 @@ fn it_shows_the_pins_of_the_bank() {
     assert!(shows(&h, "signal level: 3.300 V"));
     assert!(shows(&h, "H0 level –"), "a pin that is off has no level");
     until(&mut h, "the level of a pin the UART holds", |h| shows(h, "H1 level 1"));
+    until(&mut h, "the rest of the picture", |h| shows(h, "H2 level 0") && shows(h, "H3 speed: Slow"));
     h.snapshot_options("gpio", &snapshot_options());
 }
 
@@ -57,16 +58,17 @@ fn a_click_sets_the_pull_of_an_input() {
     until(&mut h, "an input", |h| shows(h, "H0 mode: In") && shows(h, "H0 pull: none"));
     click(&h, "up");
     until(&mut h, "a pull-up", |h| shows(h, "H0 pull: up") && shows(h, "H0 level 1"));
-    assert!(shows(&h, "H0 is pulled up."));
+    // a reading of the pin can come before the answer
+    until(&mut h, "the answer", |h| shows(h, "H0 is pulled up."));
 }
 
 #[test]
 fn a_pin_another_function_holds_keeps_its_row_without_controls() {
     let bench = powered();
     let h = open(&bench);
-    let held = texts(&h).iter().filter(|line| line.contains("held by another function")).count();
-    assert_eq!(held, 2, "H1 and H2 are the UART's");
-    assert!(!shows(&h, "H1 mode"), "a held pin has no mode to click");
+    assert!(shows(&h, "held by another function"));
+    let has_mode = ["H0 mode", "H1 mode", "H2 mode", "H3 mode"].map(|mode| shows(&h, mode));
+    assert_eq!(has_mode, [true, false, false, true], "H1 and H2 are the UART's: no mode to click");
     assert!(shows(&h, "H1 drive: –"));
 }
 
@@ -75,7 +77,7 @@ fn a_refusal_shows_the_dongles_reason() {
     // no signal voltage: the plug's lines cannot be driven
     let bench = Bench::start();
     let mut h = bench.open("gpio-bank", "gpio[0]", vec2(420.0, 400.0));
-    until(&mut h, "the pins", |h| shows(h, "SBU2 mode: Off") && shows(h, "GPIO: live"));
+    until(&mut h, "the pins", |h| shows(h, "SBU2 mode: Off") && shows(h, "portwright0: live"));
     click(&h, "Out");
     until(&mut h, "the reason", |h| shows(h, "No power on"));
     assert!(shows(&h, "SBU1 mode: Off"), "nothing shows as done");

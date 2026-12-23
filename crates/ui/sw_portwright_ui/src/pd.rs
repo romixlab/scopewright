@@ -50,7 +50,7 @@ impl DeviceView for PdView {
         let mut asks = Vec::new();
         let foot = foot(device.model()).filter(|_| device.state() == State::Ready);
         let why = "The dongle passes the computer's 5 V on. It cannot make other voltages.";
-        let card = device.card("USB PD").not_here("9 to 20 V", why);
+        let card = device.card(ui).not_here("9 to 20 V", why);
         let card = match &foot {
             Some(Foot::Note(text)) => card.note(text),
             Some(Foot::Look(matter, then)) => card.warning(matter, then),
@@ -70,10 +70,12 @@ impl DeviceView for PdView {
     }
 
     fn send(device: &mut DevicePanel<Pd>, source: PdSource) {
-        device.send(SOURCE, |device| async move {
+        let is_running = device.model().source.as_ref().and_then(Offer::of).is_some();
+        device.send(SOURCE, move |device| async move {
             device.write::<_, PdSourceError>(SOURCE, &source).await.map_err(words::told)?;
             let done = match source {
                 PdSource::Off => "The source is stopped.",
+                _ if is_running => "The source starts over with the new offer.",
                 _ => "The source is started.",
             };
             Ok::<_, Failed>(done.to_owned())
@@ -164,9 +166,14 @@ fn steps_of(pd: &Pd) -> (usize, State) {
 
 /// The state of the controls of the source: disabled with the reason on a firmware without it.
 fn control(device: &DevicePanel<Pd>) -> State {
-    match device.missing(SOURCE) {
-        Some(why) => State::not_now(why),
-        None => device.state_of(SOURCE),
+    once_read(device.model(), device.known(SOURCE))
+}
+
+/// `state`, but unread until the device said what its source does: Start would cut a contract nobody saw.
+fn once_read(pd: &Pd, state: State) -> State {
+    match state {
+        State::Ready if pd.source.is_none() => State::unread("Not read from the device yet."),
+        state => state,
     }
 }
 
@@ -193,6 +200,14 @@ mod tests {
         assert_eq!(foot(&pd(Ampere::milli(1_500_u32))), note("1.5 A"));
         assert_eq!(foot(&pd(Ampere::milli(3_000_u32))), note("3 A"));
         assert_eq!(steps_of(&pd(Ampere::milli(500_u32))), (3, State::Ready));
+    }
+
+    #[test]
+    fn nothing_can_be_started_before_the_source_is_read() {
+        let unread = Pd::default();
+        assert!(!once_read(&unread, State::Ready).takes_input());
+        let off = Pd { source: Some(PdSource::Off), ..Pd::default() };
+        assert_eq!(once_read(&off, State::Ready), State::Ready);
     }
 
     #[test]

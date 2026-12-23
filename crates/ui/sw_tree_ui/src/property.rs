@@ -11,6 +11,7 @@ use crate::stream;
 use egui::{Button, Id, Ui, WidgetType};
 use sw_tree::{Field, Path};
 use ve_theme::UiExt as _;
+use wire_weaver::by_path::write_error;
 use ww_self::{ApiBundleOwned, ApiItemOwned, PropertyAccess, TypeOwned};
 
 /// The property `item` at `path`, of type `ty`.
@@ -51,7 +52,15 @@ pub(crate) fn property(draw: &mut Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, pa
         }
     }
     if let Some(last) = &place.last {
-        outcome::last(ui, last, Some(ty), model, values);
+        outcome::last(ui, last, answered(last.op, ty, model, path), model, values);
+    }
+}
+
+/// The type of what `op` on the property of type `ty` at `path` answers: the value, or the error a write is refused with.
+fn answered<'m>(op: Op, ty: &'m TypeOwned, model: &'m ApiBundleOwned, path: &Path) -> Option<&'m TypeOwned> {
+    match op {
+        Op::Write => write_error(model, &path.wire()),
+        _ => Some(ty),
     }
 }
 
