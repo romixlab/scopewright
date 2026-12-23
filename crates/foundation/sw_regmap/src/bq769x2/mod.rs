@@ -6,7 +6,7 @@
 mod commands;
 mod fields;
 
-use crate::map::{Access, Field, Register, RegisterMap, Scale, Value, Width};
+use crate::map::{Access, Field, Group, Register, RegisterMap, Scale, Value, Width};
 use commands::COMMANDS;
 
 /// The direct commands and subcommands of the BQ76952; its address is from section 9.2, page 74.
@@ -17,8 +17,26 @@ pub static BQ769X2: RegisterMap = RegisterMap {
                   The BQ76942 and BQ769142 are close relatives; the map was not checked for them.",
     address: 0x08,
     registers: REGISTERS,
+    groups: GROUPS,
     commands: COMMANDS,
 };
+
+/// The direct commands by what they are about, in the order of the manual's chapter 12.2 and Table 12-1.
+const GROUPS: &[Group] = &[
+    group("Status", &[(0x00, 0x00), (0x12, 0x12)]),
+    group("Safety", &[(0x02, 0x07)]),
+    group("Permanent fail", &[(0x0a, 0x11)]),
+    group("Cells", &[(0x14, 0x32)]),
+    group("Voltages and current", &[(0x34, 0x3a)]),
+    group("Alarm", &[(0x62, 0x66)]),
+    group("Temperatures", &[(0x68, 0x7a)]),
+    group("FETs", &[(0x7f, 0x7f)]),
+];
+
+/// The group `name` of the registers in `stretches`.
+const fn group(name: &'static str, stretches: &'static [(u8, u8)]) -> Group {
+    Group { name, stretches }
+}
 
 /// A register of one byte whose bits are `fields`, only read.
 const fn flags(address: u8, name: &'static str, description: &'static str, fields: &'static [Field]) -> Register {

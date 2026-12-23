@@ -86,6 +86,22 @@ fn every_map_is_in_order_and_fits_the_library() {
     }
 }
 
+#[test]
+fn every_register_is_in_one_group() {
+    for map in MAPS {
+        for register in map.registers {
+            assert_eq!(map.groups.iter().filter(|group| group.holds(register)).count(), 1, "{}", register.name);
+        }
+        assert!(map.groups.iter().all(|group| map.registers_of(group).next().is_some()), "{}", map.id);
+    }
+    let names = |name| {
+        let group = BQ769X2.groups.iter().find(|group| group.name == name).expect("a group");
+        BQ769X2.registers_of(group).map(|register| register.name).collect::<Vec<_>>()
+    };
+    assert_eq!(names("Status"), ["Control Status", "Battery Status"]);
+    assert_eq!(names("Cells").len(), 16);
+}
+
 /// Holds the registers to a rising order, unique names and fields that lie inside them.
 fn registers_are_in_order(map: &RegisterMap) {
     let mut free = 0;
