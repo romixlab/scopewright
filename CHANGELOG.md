@@ -24,6 +24,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Each open project keeps its own tabs, splits and panels when switched, closed and reopened, or restarted (PLAT-8).
 - Loading a layout lays out the project in front and leaves the other projects' tiles (PLAT-9).
 - Tiles open at the last exit of 0.35 are not restored; projects and saved layouts keep theirs (PLAT-8).
+- Controls of panels and bars show one card on hover, and live numbers keep their places when they change (PLAT-76).
 
 ### Fixed
 

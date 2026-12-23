@@ -2,12 +2,14 @@
 //! frame to its last.
 
 use crate::look::{self, toned};
+use crate::numbers;
 use egui::{Align2, Color32, FontId, Pos2, Rect, RichText, Sense, Stroke, StrokeKind, Ui, pos2, vec2};
 use eventfull_audio_in::{CountersOwned, EventOwned, Rate, TakeOwned};
 use exact_units::Count;
 use exact_units::units::Frame;
-use sw_audio_in::{take as said, words};
-use ve_theme::{Tokens, Tone};
+use sw_audio_in::take as said;
+use ve_dash::Readout;
+use ve_theme::{Tip, Tokens, Tone, UiExt as _};
 
 /// Height of the strip, in points.
 const STRIP_HEIGHT: f32 = 18.0;
@@ -21,17 +23,25 @@ const MARKS_ROOM: f32 = 150.0;
 const NEAR: f32 = 5.0;
 
 /// The take in the fold's title after its length: its frames, its size, its number; `running` while it is written.
-pub(crate) fn summary(counters: &CountersOwned, take: Option<&TakeOwned>, role: &str, running: bool) -> String {
-    let frames = format!("{} frames", words::grouped(counters.frames.get()));
+pub(crate) fn summary(ui: &mut Ui, counters: &CountersOwned, take: Option<&TakeOwned>, (role, running): (&str, bool)) {
+    let muted = Tokens::of_ui(ui).colors.text_muted;
+    let frames = Readout::new("Frames recorded", numbers::frames(counters.frames)).color(muted);
+    Tip::new("Frames recorded").text("Frames read since Record").show(ui.add(frames));
     let Some(take) = take else {
-        return frames;
+        return;
     };
-    let (size, number) = (said::size(take.stored), take.number.get());
-    if running {
-        format!("{frames} · {size} in the project · take {number} of {role}")
+    ui.muted_label("·");
+    let size = Readout::new("Size of the take", numbers::size(take.stored)).color(muted);
+    Tip::new("Size of the take")
+        .text("What the take's sealed data holds in the project")
+        .show(ui.add(size));
+    let number = take.number.get();
+    let place = if running {
+        format!("in the project · take {number} of {role}")
     } else {
-        format!("{frames} · {size}, kept as take {number}")
-    }
+        format!("kept as take {number}")
+    };
+    Tip::new("Take").text("Its number among the takes of the role").show(ui.muted_label(place));
 }
 
 /// The strip of `take`'s marks at `rate`: a line where something happened, what it was under it, and a tint where the
@@ -72,7 +82,7 @@ pub(crate) fn strip(ui: &mut Ui, take: &TakeOwned, rate: Rate) {
     if let Some(pointer) = response.hover_pos()
         && let Some(about) = near(take, rate, pointer, &x)
     {
-        response.on_hover_text(about);
+        Tip::new("Marks here").text(about).show(response);
     }
 }
 
@@ -131,7 +141,9 @@ fn count(ui: &mut Ui, take: &TakeOwned, outer: Rect, bar: Rect) {
         } else {
             toned(ui, Tone::Warn, text)
         };
-        label.on_hover_text("What happened in the take, each where it happened; the recording keeps them with its samples");
+        Tip::new("Marks of the take")
+            .text("What happened in the take, each where it happened; the recording keeps them with its samples")
+            .show(label);
     });
 }
 

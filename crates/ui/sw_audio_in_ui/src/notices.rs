@@ -9,7 +9,7 @@ use egui::{Frame, Margin, RichText, Ui};
 use eventfull_audio_in::{EventOwned, NoticeOwned, Rate, StopCauseOwned, TakeOwned};
 use exact_units::{Count, Nanos, units};
 use sw_audio_in::{Card, Phase, words};
-use ve_theme::{ActionButton, Tokens, Tone, UiExt as _};
+use ve_theme::{ActionButton, Tip, Tokens, Tone, UiExt as _};
 
 /// One notice as the panel shows it.
 #[derive(Debug, Clone, PartialEq)]
@@ -249,8 +249,9 @@ pub(crate) fn fold(ui: &mut Ui, rows: &[Row], phase: Phase, asked: &mut Option<A
         |ui| look::title(ui, &title, &summary, about),
         |ui| {
             if rows.is_empty() {
-                ui.muted_label("No notices: the card records as it is set.")
-                    .on_hover_text("Nothing scales, mutes, holds or limits this input now");
+                Tip::new("No notices")
+                    .text("Nothing scales, mutes, holds or limits this input now")
+                    .show(ui.muted_label("No notices: the card records as it is set."));
             }
             for row in rows {
                 if let Some(page) = notice(ui, row) {

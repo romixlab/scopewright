@@ -8,7 +8,7 @@ use eventfull_audio_in::{Format, Period, SetupOwned};
 use sw_audio_in::meter::Bars;
 use sw_audio_in::place::Place;
 use sw_audio_in::{Act, Card, Phase, Reach, Readings};
-use ve_theme::{Tone, UiExt as _};
+use ve_theme::{Tip, Tone, UiExt as _};
 
 /// Everything the panel shows of the card of one role.
 #[derive(Debug, Clone, Default)]
@@ -151,8 +151,10 @@ fn nobody(ui: &mut Ui, view: &View, asked: &mut Option<Asked>) {
     if let Some(why) = place::unlisted(view) {
         ve_theme::props::notice(ui, Tone::Warn, format!("No sound card is listed: {why}."));
     }
-    ui.label("No sound card connected.").on_hover_text(format!(
-        "No device is connected as {role}: bind one from the Devices tool or here, and the panel shows it once it is there"
-    ));
+    Tip::new("No sound card")
+        .text(format!(
+            "No device is connected as {role}: bind one from the Devices tool or here, and the panel shows it once it is there"
+        ))
+        .show(ui.label("No sound card connected."));
     place::bind(ui, view, asked);
 }

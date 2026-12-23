@@ -9,7 +9,7 @@ use eventfull_audio_in::{CHANNEL_NOTE_MAX, ChannelSetupOwned, Format, Gain, Inpu
 use exact_units::Nanos;
 use sw_api::sw_session_api::SourceTakesOwned;
 use sw_audio_in::{Act, Card, Phase, words};
-use ve_theme::{ActionButton, Tone, UiExt as _};
+use ve_theme::{ActionButton, Tip, Tone, UiExt as _};
 
 /// Width of a small combo box, in points.
 const COMBO_WIDTH: f32 = 96.0;
@@ -53,11 +53,12 @@ pub(crate) fn fold(ui: &mut Ui, view: &View, card: &Card, form: &mut Form, phase
                 ui.multiply_opacity(look::KEPT_OPACITY);
             }
             let mut wanted = None;
-            ui.add_enabled_ui(why.is_none(), |ui| {
+            let settings = ui.add_enabled_ui(why.is_none(), |ui| {
                 wanted = format_row(ui, card, form, why).or_else(|| period_row(ui, card, form, why));
-            })
-            .response
-            .on_disabled_hover_text(why.unwrap_or_default());
+            });
+            if why.is_some() {
+                Tip::default().off_because(why).show(settings.response);
+            }
             wanted = wanted.or_else(|| tracks(ui, card, form.format, why));
             let device = device_why(view, phase);
             if view.card().is_some() {
@@ -67,11 +68,12 @@ pub(crate) fn fold(ui: &mut Ui, view: &View, card: &Card, form: &mut Form, phase
                     row(ui, name, |ui| ui.muted_label("read from the device when it is back"));
                 }
             }
-            ui.add_enabled_ui(why.is_none(), |ui| {
+            let wired = ui.add_enabled_ui(why.is_none(), |ui| {
                 wanted = wanted.take().or_else(|| hardware(ui, card, form, why));
-            })
-            .response
-            .on_disabled_hover_text(why.unwrap_or_default());
+            });
+            if why.is_some() {
+                Tip::default().off_because(why).show(wired.response);
+            }
             if let Some(act) = wanted {
                 *asked = Some(Asked::Act(act));
             }
@@ -127,8 +129,8 @@ fn format_row(ui: &mut Ui, card: &Card, form: &mut Form, why: Option<&str>) -> O
             .width(FORMAT_WIDTH)
             .selected_text(mono(shown))
             .show_ui(ui, |ui| {
-                ui.selectable_value(&mut form.format, None, "none")
-                    .on_hover_text("No format: the card is not recorded");
+                let none = ui.selectable_value(&mut form.format, None, "none");
+                Tip::new("No format").text("The card is not recorded").show(none);
                 for format in &card.probe.formats {
                     ui.selectable_value(&mut form.format, Some(*format), mono(words::format(format)));
                 }
@@ -137,6 +139,7 @@ fn format_row(ui: &mut Ui, card: &Card, form: &mut Form, why: Option<&str>) -> O
         look::name(&combo, WidgetType::ComboBox, "Format");
         disabled(
             combo,
+            "Format",
             "The format a recording asks for, exactly as the device delivers it: nothing is converted",
             why,
         );
@@ -152,13 +155,13 @@ fn period_row(ui: &mut Ui, card: &Card, form: &mut Form, why: Option<&str>) -> O
         let mut act = None;
         let default = ui.radio(form.period == Period::Default, format!("Default {}", words::millis(periods.default)));
         look::name(&default, WidgetType::RadioButton, "Default period");
-        if disabled(default, "The device's own period", why).clicked() {
+        if disabled(default, "Default period", "The device's own period", why).clicked() {
             form.period = Period::Default;
             act = Some(Act::Period(Period::Default));
         }
         let shortest = ui.radio(form.period == Period::Minimum, format!("Shortest {}", words::millis(periods.min)));
         look::name(&shortest, WidgetType::RadioButton, "Shortest period");
-        if disabled(shortest, "The shortest period the device takes: less latency, more wake-ups", why).clicked() {
+        if disabled(shortest, "Shortest period", "What the device takes at least: less latency, more wake-ups", why).clicked() {
             form.period = Period::Minimum;
             act = Some(Act::Period(Period::Minimum));
         }
@@ -171,10 +174,10 @@ fn period_row(ui: &mut Ui, card: &Card, form: &mut Form, why: Option<&str>) -> O
         ui.small("the device may round it up");
         form.editing |= drag.changed();
         let asked_period = Period::Asked { period: Nanos::new((form.asked * 1e6) as u64) };
-        if disabled(asked, "A period of your own, in milliseconds", why).clicked() {
+        if disabled(asked, "Asked period", "A period of your own, in milliseconds", why).clicked() {
             act = Some(Act::Period(asked_period));
         }
-        let drag = disabled(drag, "The period asked, in milliseconds (ms)", why);
+        let drag = disabled(drag, "Asked period", "In milliseconds (ms)", why);
         if drag.drag_stopped() || drag.lost_focus() {
             form.editing = false;
             act = Some(Act::Period(asked_period));
@@ -269,8 +272,9 @@ fn right<R>(ui: &mut Ui, hint: &str, button: impl FnOnce(&mut Ui) -> R) -> R {
 /// How each input is set on the hardware, which no driver reports; kept with each recording.
 fn hardware(ui: &mut Ui, card: &Card, form: &mut Form, why: Option<&str>) -> Option<Act> {
     ui.horizontal(|ui| {
-        ui.label("On the hardware")
-            .on_hover_text("How the inputs are set on the card itself, which no driver reports: each recording keeps it with its source");
+        Tip::new("On the hardware")
+            .text("How the inputs are set on the card itself, which no driver reports: each recording keeps it with its source")
+            .show(ui.label("On the hardware"));
         ui.small("what no driver reports, kept with each recording");
     });
     let names = channel_names(card, form.format);
@@ -289,7 +293,7 @@ fn hardware(ui: &mut Ui, card: &Card, form: &mut Form, why: Option<&str>) -> Opt
             let label = format!("channel {}", index + 1);
             let shown = ui.label((index + 1).to_string());
             if !driver.is_empty() {
-                shown.on_hover_text(driver.as_str());
+                Tip::new(label.as_str()).text(driver.as_str()).show(shown);
             }
             let edit = channel_row(ui, &label, channel, why);
             commit |= edit.commit;
@@ -328,18 +332,18 @@ fn channel_row(ui: &mut Ui, channel: &str, setup: &mut ChannelSetupOwned, why: O
         })
         .response;
     look::name(&input, WidgetType::ComboBox, &format!("Input of {channel}"));
-    disabled(input, about, why);
+    disabled(input, "Input", about, why);
     ui.horizontal(|ui| {
         let mut known = setup.gain.is_some();
         let check = ui.checkbox(&mut known, "");
         look::name(&check, WidgetType::Checkbox, &format!("Gain of {channel} known"));
-        disabled(check, "Whether you know the gain knob's setting in decibels", why);
+        disabled(check, "Gain known", "Whether you know the gain knob's setting in decibels", why);
         let mut level = setup.gain.map_or(0.0, |gain| gain.get());
         let drag = ui.add_enabled(known, DragValue::new(&mut level).suffix(" dB").speed(0.5));
         look::name(&drag, WidgetType::DragValue, &format!("Gain of {channel}"));
-        let drag = drag
-            .on_hover_text("The gain knob's setting, in decibels (dB)")
-            .on_disabled_hover_text(why.unwrap_or("Tick the box first: the gain is not known"));
+        let unknown = (!known).then_some("the gain is not known. Tick the box first.");
+        let tip = Tip::new("Gain knob").text("Its setting, in decibels (dB)");
+        let drag = tip.off_because(why.or(unknown)).show(drag);
         edit.typing |= drag.changed();
         edit.commit |= drag.drag_stopped() || drag.lost_focus();
         setup.gain = if known {
@@ -372,7 +376,7 @@ fn channel_row(ui: &mut Ui, channel: &str, setup: &mut ChannelSetupOwned, why: O
     );
     look::name(&note, WidgetType::TextEdit, &format!("Note of {channel}"));
     let about = format!("What else to keep with the recording: a knob's position, the sensor wired, at most {CHANNEL_NOTE_MAX} bytes");
-    let note = disabled(note, &about, why);
+    let note = disabled(note, "Note", &about, why);
     edit.typing |= note.changed();
     edit.commit |= note.lost_focus();
     let picked = before.input != setup.input || before.phantom != setup.phantom || before.pad != setup.pad;
@@ -402,16 +406,12 @@ fn tri(ui: &mut Ui, label: &str, value: &mut Option<bool>, states: (&str, &str),
         })
         .response;
     look::name(&combo, WidgetType::ComboBox, label);
-    disabled(combo, about, why);
+    disabled(combo, label, about, why);
 }
 
-/// `response` with its tooltip, and why it is off while it is.
-fn disabled(response: Response, about: &str, why: Option<&str>) -> Response {
-    let response = response.on_hover_text(about);
-    match why {
-        Some(why) => response.on_disabled_hover_text(why),
-        None => response,
-    }
+/// The card of the control `name`, and why it is off while it is.
+fn disabled(response: Response, name: &str, about: &str, why: Option<&str>) -> Response {
+    Tip::new(name).text(about).off_because(why).show(response)
 }
 
 /// The name of each channel of `format`, or of the card's device format, from the driver where it gives one.

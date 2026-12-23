@@ -4,7 +4,7 @@
 use egui::collapsing_header::CollapsingState;
 use egui::{Response, RichText, Ui, WidgetInfo, WidgetType};
 use sw_audio_in::Phase;
-use ve_theme::{Tokens, Tone, UiExt as _};
+use ve_theme::{Tip, Tokens, Tone, UiExt as _};
 
 /// How much a kept, no longer live value is shaded: the settings of a role without its device, the last recording's
 /// readings.
@@ -31,7 +31,7 @@ pub(crate) fn fold(ui: &mut Ui, salt: &str, closed: bool, header: impl FnOnce(&m
 
 /// A fold's title, with what it holds in a few words after it, muted.
 pub(crate) fn title(ui: &mut Ui, title: &str, summary: &str, about: &str) {
-    ui.label(title).on_hover_text(about);
+    Tip::new(title).text(about).show(ui.label(title));
     if !summary.is_empty() {
         ui.muted_label(summary);
     }

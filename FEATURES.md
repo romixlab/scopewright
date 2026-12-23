@@ -74,6 +74,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [PLAT-73 A closed project's tiles, an untouched untitled project](features/plat/PLAT-73-tiles-of-a-closed-project.md): Closing a project closes its tiles; a project opened or made replaces an untitled one nobody touched.
 - ✅ [PLAT-74 Button groups as segmented controls](features/plat/PLAT-74-segmented-controls.md): Every group of buttons is one piece, vhrd_egui's segmented control, and the bottom bar's transport is its transport widget.
 - 🚧 [PLAT-75 Base of the device panels](features/plat/PLAT-75-device-panels.md): A panel of a device under a role follows typed values, sends requests and shows refusals, in one way for every panel.
+- 🧪 [PLAT-76 Panel cards and steady numbers](features/plat/PLAT-76-panel-cards-and-steady-numbers.md): Every control of a bar or panel shows the same card on hover, and a live number that changes moves nothing beside it.
 
 ## Agents and the command API (`AI`)
 

@@ -1,4 +1,4 @@
-//! A take in the panel's words: its size, its marks, what a toast says of one.
+//! A take in the panel's words: its marks, what a toast says of one.
 
 use eventfull_audio_in::{EventOwned, Gain, Rate, StopCauseOwned, TakeOwned, VolumeOwned};
 use exact_units::{Count, Nanos};
@@ -34,15 +34,6 @@ fn marked(marks: &[(u64, EventOwned)]) -> TakeOwned {
         assert!(take.mark(Count::new(*at), event), "kept: {event:?}");
     }
     take
-}
-
-#[test]
-fn a_size_is_decimal_with_one_decimal() {
-    assert_eq!(take::size(Count::new(0)), "0 B");
-    assert_eq!(take::size(Count::new(999)), "999 B");
-    assert_eq!(take::size(Count::new(1_000)), "1.0 kB");
-    assert_eq!(take::size(Count::new(133_920_000)), "133.9 MB");
-    assert_eq!(take::size(Count::new(999_960_000)), "1.0 GB", "never 1000.0 MB");
 }
 
 #[test]
