@@ -235,3 +235,21 @@ fn audio_input_opens_from_the_devices_page_where_no_backend_lists_sound_cards() 
     });
     assert!(h.query_all_by_label(&said).next().is_some(), "the reason stays in view");
 }
+
+/// Try the demo plugs a pretend Portwright in, connected and named a demo, beside a real one left alone (PLAT-10).
+#[test]
+fn the_demo_comes_with_a_dongle_that_says_so() {
+    let session = TestSession::new("roman", [1; 16]);
+    let hub = FakeHub::new();
+    hub.plug("portwright", "0A1B", Arc::new(FakePortwright::new()));
+    let port = sw_devices::DemoPort::new(Arc::new(hub), Arc::new(sw_demo_dongle::DemoPortwright));
+    session.commands().use_hub(Arc::new(port));
+    let mut h = app_on(session);
+    h.get_by_label("Try the demo").click();
+    crate::open::until(&mut h, "the demo's tapes", |h| h.query_by_label(sw_timeline_ui::EMPTY_TITLE).is_none());
+    h.state_mut().show_page(Page::Devices);
+    crate::open::until(&mut h, "the demo's dongle connected", |h| h.query_by_label("connected").is_some());
+    h.get_by_label("Found (2)");
+    assert!(h.query_all_by_label(sw_demo_dongle::PRODUCT).next().is_some(), "the list calls it a demo");
+    assert!(h.query_all_by_label("Connect").next().is_some(), "the real one is not connected for it");
+}

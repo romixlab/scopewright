@@ -6,8 +6,13 @@ use crate::Bench;
 use crate::analyses::analysed;
 use crate::bursts::ended;
 use crate::rate::SNAPSHOTS;
+use crate::record::{record, sources};
+use std::sync::Arc;
 use sw_api::Scopewright as _;
 use sw_api_types::WidgetSourceOwned;
+use sw_capture_api::{RecordOntoOwned, RecordSpecOwned};
+use sw_devices_api::Hub as _;
+use sw_fake_device::FakePortwright;
 use sw_layouts_api::Layouts as _;
 use sw_session_api::{JobStateOwned, Jobs as _, Project as _, Session as _, Tapes as _};
 
@@ -89,4 +94,112 @@ async fn the_demo_closed_leaves_an_untitled_project() {
         .collect();
     assert_eq!(names, [sw_commands::UNTITLED], "no name of the demo's left");
     assert_eq!(bench.commands.session_name(), sw_commands::UNTITLED, "nor in the window's title");
+}
+
+/// A bench whose devices' port has the demo's dongle, as the app's has, beside a real one.
+fn with_dongle() -> Bench {
+    let bench = Bench::new();
+    bench.commands.set_snapshots(&SNAPSHOTS);
+    bench.hub.plug("portwright", "PW", Arc::new(FakePortwright::new()));
+    let maker = Arc::new(sw_demo_dongle::DemoPortwright);
+    bench.commands.use_hub(Arc::new(sw_devices::DemoPort::new(bench.hub.clone(), maker)));
+    bench
+}
+
+/// The products `hub.devices` lists.
+async fn products(bench: &Bench) -> Vec<String> {
+    let devices = bench.served.hub().devices(&Bench::person()).await.expect("readable");
+    devices.iter().map(|device| device.product.as_str().to_owned()).collect()
+}
+
+/// The paths of the sources the demo's dongle has.
+async fn listed(bench: &Bench) -> Vec<String> {
+    let all = crate::sources::sources(bench).await;
+    let of_demo = all.iter().filter(|source| source.source.role.0.as_str() == "demo0");
+    of_demo.map(|source| source.source.path.as_str().to_owned()).collect()
+}
+
+/// The roles of the bench, each with whether a device is bound to it.
+async fn roles(bench: &Bench) -> Vec<(String, bool)> {
+    let roles = bench.served.hub().roles(&Bench::person()).await.expect("readable");
+    roles.iter().map(|role| (role.role.0.as_str().to_owned(), role.device.is_some())).collect()
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_persons_demo_has_a_dongle_that_goes_with_it() {
+    let bench = with_dongle();
+    let person = Bench::person();
+    assert_eq!(products(&bench).await, ["portwright"], "none before the click");
+
+    bench.served.session().demo(&person).await.expect("the demo opens");
+    assert_eq!(products(&bench).await, [sw_demo_dongle::PRODUCT, "portwright"]);
+    assert!(
+        roles(&bench).await.contains(&("demo0".to_owned(), true)),
+        "a role of its own, never a real dongle's"
+    );
+    let has = listed(&bench).await;
+    assert!(has.contains(&"meter.reading".to_owned()), "connected: {has:?}");
+
+    bench.served.session().project().discard_and_close(&person).await.expect("closes");
+    assert_eq!(products(&bench).await, ["portwright"]);
+    assert!(roles(&bench).await.iter().all(|(role, _)| role != "demo0"), "its role went with it");
+    assert_eq!(listed(&bench).await, Vec::<String>::new(), "its sources too");
+}
+
+/// The dongle's thread answers in real time, so this clock is not paused.
+#[tokio::test]
+async fn the_dongle_records_as_time_passes() {
+    let bench = with_dongle();
+    bench.served.session().demo(&Bench::person()).await.expect("the demo opens");
+    let spec = RecordSpecOwned {
+        sources: Some(sources("demo0", &["meter.reading"])),
+        onto: RecordOntoOwned::Gathering,
+    };
+    let at = record(&bench, spec).await.expect("records");
+    let captures = bench.commands.captures();
+    let store = captures.store();
+    let several = async {
+        loop {
+            let snapshot = store.snapshot().expect("the store is readable");
+            let track = snapshot.runs.get(&at.run).and_then(|run| run.tracks.values().next());
+            let read = track.map(|track| track.items(None, store.cache()).expect("the track reads"));
+            let mut items: Vec<_> = read.into_iter().flat_map(|read| read.items).map(|item| item.payload).collect();
+            items.dedup();
+            if items.len() > 2 {
+                return;
+            }
+            tokio::task::yield_now().await;
+        }
+    };
+    let filled = tokio::time::timeout(std::time::Duration::from_secs(10), several).await;
+    filled.expect("the current changes with the session's clock");
+}
+
+#[tokio::test(start_paused = true)]
+async fn two_demos_share_the_dongle_until_the_last_closes() {
+    let bench = with_dongle();
+    let person = Bench::person();
+    let session = bench.served.session();
+    session.demo(&person).await.expect("the first opens");
+    session.demo(&person).await.expect("the second opens");
+    assert_eq!(products(&bench).await.len(), 2, "one dongle for both");
+    session.project().discard_and_close(&person).await.expect("closes");
+    assert_eq!(products(&bench).await.len(), 2, "the other demo still has it");
+    session.project().discard_and_close(&person).await.expect("closes");
+    assert_eq!(products(&bench).await, ["portwright"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_agents_demo_has_no_dongle() {
+    let bench = with_dongle();
+    bench.served.session().demo(&Bench::agent()).await.expect("the demo opens");
+    assert_eq!(products(&bench).await, ["portwright"]);
+}
+
+#[tokio::test(start_paused = true)]
+async fn quitting_ends_the_dongle() {
+    let bench = with_dongle();
+    bench.served.session().demo(&Bench::person()).await.expect("the demo opens");
+    bench.commands.quit();
+    assert_eq!(products(&bench).await, ["portwright"]);
 }

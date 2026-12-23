@@ -185,10 +185,12 @@ pub(crate) fn close(process: &Process, cx: &CallContext, discard: bool) -> Reply
     let session = process.session(cx);
     if process.with_sessions(|sessions| sessions.alone(session.id)) {
         project::close(&session, discard, After::Untitled)?;
+        crate::demo_dongle::let_go(&session);
         process.note(ChangeKind::Sessions);
         return Ok(());
     }
     project::close(&session, discard, After::Ended)?;
+    crate::demo_dongle::let_go(&session);
     // A session closed by another caller meanwhile is gone already.
     drop(process.remove(session.id));
     Ok(())

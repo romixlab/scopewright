@@ -698,7 +698,8 @@ pub trait SessionApi {
 
     /// Opens the start page's demo as a new, untitled session and binds the caller to it (PLAT-60): each scene of the
     /// loop a tape of its own, written whole, and what the loop shows over it run as the caller's analyses. The empty
-    /// session the caller leaves closes.
+    /// session the caller leaves closes. For a person at the app a pretend Portwright, product "portwright demo", is
+    /// connected with it until the session closes (PLAT-10); an agent gets none.
     #[effect(edit)]
     fn demo() -> Result<SessionId, SessionError>;
 

@@ -127,11 +127,12 @@ pub(crate) fn sound_failed(what: &'static str, error: &dyn core::error::Error) {
     );
 }
 
-/// A scene of the demo project was not written (PLAT-60), because of `error`.
-pub(crate) fn demo_failed(error: &dyn core::error::Error) {
+/// `what` of the demo went wrong (PLAT-60, PLAT-10), because of `error`: "a scene was not written".
+pub(crate) fn demo_failed(what: &str, error: &dyn core::error::Error) {
     logweaver_marks::warn!(
         name: "demo.failed",
-        "a scene of the demo was not written: {error}",
+        "the demo: {what}: {error}",
+        what: str = what,
         error: str = Text::format(format_args!("{error}")).as_str()
     );
 }

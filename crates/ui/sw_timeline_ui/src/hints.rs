@@ -207,7 +207,8 @@ const ACTIONS: [(&str, &str, &str); 4] = [
     (
         DEMO,
         "Try the demo",
-        "Opens every scene of the demo as a new untitled project, each scene a tape, with no hardware",
+        "Opens every scene of the demo as a new untitled project, each scene a tape. A pretend Portwright \
+         comes with it to try the device panels, with no hardware",
     ),
 ];
 

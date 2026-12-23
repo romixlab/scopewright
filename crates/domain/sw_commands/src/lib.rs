@@ -23,6 +23,7 @@ mod compare;
 mod counting_updater;
 mod decoders;
 mod demo;
+mod demo_dongle;
 mod describe;
 mod devices;
 mod edits;

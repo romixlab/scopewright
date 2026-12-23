@@ -112,6 +112,8 @@ pub(crate) struct Session {
     /// The person gave it a name ([Self::rename_to]), which then also names its file once saved.
     named: AtomicBool,
     pub(crate) tapes: Mutex<Tapes>,
+    /// The demo's pretend dongle, while this session is the demo (PLAT-10).
+    pub(crate) demo: Mutex<Option<Arc<crate::demo_dongle::Stay>>>,
     /// Whether a recording runs on the tapes, read without their lock.
     recording: Arc<AtomicBool>,
     /// Where the project lies on disk; none for a session in memory.
@@ -192,6 +194,7 @@ impl Session {
             name: Mutex::new(name),
             named: AtomicBool::new(false),
             tapes: Mutex::new(tapes),
+            demo: Mutex::default(),
             recording: Arc::default(),
             project: Mutex::new(project),
             stores: AtomicU64::new(0),

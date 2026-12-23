@@ -145,6 +145,32 @@ fn seat(process: &Arc<Process>, seating: &Seating) -> Result<(), MountError> {
     seated.map(drop)
 }
 
+/// Opens the device of `key` and mounts it under its role.
+async fn open(process: &Arc<Process>, port: &dyn HubPort, key: &str) -> Reply<()> {
+    let api = port.open(key).await.map_err(port_error)?;
+    process.devices.open(key, api);
+    let seating = Seating::of(&locked(&process.roles).roles);
+    Ok(seat(process, &seating).map_err(mount_error)?)
+}
+
+/// Reads the devices, so the one of `key` gets a role, and connects it.
+pub(crate) async fn connect_found(process: &Arc<Process>, port: &dyn HubPort, key: &str) -> Reply<()> {
+    let listing = port.devices().await.map_err(port_error)?;
+    arrange(process, &listing).map_err(mount_error)?;
+    open(process, port, key).await
+}
+
+/// The role the device of `key` is bound to.
+pub(crate) fn role_of(process: &Process, key: &str) -> Option<String> {
+    locked(&process.roles).roles.role_of(key).map(str::to_owned)
+}
+
+/// Takes `role` off the bench, and its device off its slot; does nothing for one that is gone.
+pub(crate) fn forget(process: &Arc<Process>, role: &str) -> Result<(), MountError> {
+    let seating = change(process, |bench| bench.roles.remove(role).ok().map(|()| Seating::of(&bench.roles)));
+    seating.map_or(Ok(()), |seating| seat(process, &seating))
+}
+
 /// The `hub` area, as [Commands](crate::Commands) serves it.
 pub struct HubArea<'a> {
     process: &'a Arc<Process>,
@@ -283,10 +309,7 @@ impl sw_devices_api::Hub for HubArea<'_> {
     async fn connect(&self, _cx: &CallContext, role: RoleOwned) -> Reply<()> {
         let port = self.port()?;
         let key = self.device_of(port.as_ref(), &role.0).await?;
-        let api = port.open(&key).await.map_err(port_error)?;
-        self.process.devices.open(&key, api);
-        let seating = Seating::of(&self.state().roles);
-        Ok(seat(self.process, &seating).map_err(mount_error)?)
+        open(self.process, port.as_ref(), &key).await
     }
 
     async fn disconnect(&self, _cx: &CallContext, role: RoleOwned) -> Reply<()> {
@@ -315,8 +338,8 @@ impl sw_devices_api::Hub for HubArea<'_> {
     }
 
     async fn remove(&self, _cx: &CallContext, role: RoleOwned) -> Reply<()> {
-        let seating = change(self.process, |bench| bench.roles.remove(&role.0).map(|()| Seating::of(&bench.roles))).map_err(roles_error)?;
-        Ok(seat(self.process, &seating).map_err(mount_error)?)
+        let removed = change(self.process, |bench| bench.roles.remove(&role.0).map(|()| Seating::of(&bench.roles)));
+        Ok(seat(self.process, &removed.map_err(roles_error)?).map_err(mount_error)?)
     }
 }
 

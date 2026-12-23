@@ -56,6 +56,8 @@ pub(crate) fn quit(process: &Process) {
         }
         let mut project = locked(&session.project);
         end(&session, project.as_mut(), session.tapes(), |captures| session.leave(captures));
+        drop(project);
+        crate::demo_dongle::let_go(&session);
     }
 }
 
