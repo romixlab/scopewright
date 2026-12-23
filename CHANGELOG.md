@@ -15,6 +15,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The demo's XY views open with the phosphor on, its light kept for ever (PLAT-59, PLAT-60).
 - A stale result's lane offers Compute again in its light's card and its menu, stale inputs first (TL-330).
 - `session.analyses.recompute` computes a stale result again, for agents too (TL-330, AI-1).
+- An SPI monitor's frames read as their bytes out and in, on the timeline and for agents (AI-20).
 
 ### Changed
 
@@ -23,6 +24,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The demo's XY view opens as a tile beside the timeline, which stays in front (PLAT-59, PLAT-60).
 - Each open project keeps its own tabs, splits and panels when switched, closed and reopened, or restarted (PLAT-8).
 - Loading a layout lays out the project in front and leaves the other projects' tiles (PLAT-9).
+- An item's tooltip is titled by what it is, with its main facts first, each once, in steady digits (AI-20).
 - Tiles open at the last exit of 0.35 are not restored; projects and saved layouts keep theirs (PLAT-8).
 
 ### Fixed
