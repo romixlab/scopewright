@@ -1,0 +1,30 @@
+[package]
+name = "sw_sound_take"
+description = "A sound card's capture stream recorded onto a run of its own, on a thread of its own"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+eventfull_audio_in = { workspace = true }
+eventfull_audio_record = { workspace = true }
+eventfull_core = { workspace = true, features = ["std"] }
+eventfull_store = { workspace = true }
+eventfull_time = { workspace = true, features = ["std"] }
+# the length and marks of a take
+exact_units = { workspace = true }
+# events in the app's own log (PLAT-15)
+logweaver_marks = { workspace = true }
+sw_devices = { workspace = true }
+ww_si = { workspace = true, features = ["information", "counting", "time"] }
+
+[dev-dependencies]
+# a fake sound card
+eventfull_audio_in = { workspace = true, features = ["fakes"] }
+
+[lints]
+workspace = true

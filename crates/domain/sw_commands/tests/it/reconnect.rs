@@ -3,13 +3,78 @@
 use crate::Bench;
 use crate::hub::{plug, role};
 use crate::record::{TURNS_MAX, gaps, of_pw0, record, recorded, sources};
+use futures_lite::StreamExt as _;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 use sw_api::Scopewright as _;
 use sw_api_types::TapeRun;
 use sw_capture_api::{Capture as _, CaptureState, RecordOntoOwned, RecordSpecOwned};
 use sw_devices_api::Hub as _;
 use sw_fake_device::{FakeNumbers, FakePortwright, TICKS};
+use sw_session_api::{JobStateOwned, Jobs as _, Session as _};
+use wire_weaver::CallContext;
+use wire_weaver::by_path::{ByPath, PathAnswer, PathOp};
+use wire_weaver::call::{BoxFuture, Error, ItemStream};
+use wire_weaver::slot::MountBackend;
+use wire_weaver::ww_api::mount::MountPresenceOwned;
+use ww_self::ApiBundleOwned;
+
+/// A Portwright back with other firmware.
+struct Reflashed {
+    inner: FakePortwright,
+    /// The hash of the API it says it serves.
+    hash: Vec<u8>,
+    /// Why it opens no stream, if it opens none.
+    refuses: Option<&'static str>,
+    /// How many streams it was asked for.
+    asked: AtomicUsize,
+}
+
+impl Reflashed {
+    fn new(hash: &[u8], refuses: Option<&'static str>) -> Arc<Self> {
+        Arc::new(Self {
+            inner: FakePortwright::new(),
+            hash: hash.to_vec(),
+            refuses,
+            asked: AtomicUsize::new(0),
+        })
+    }
+
+    fn asked(&self) -> usize {
+        self.asked.load(Ordering::Relaxed)
+    }
+}
+
+impl ByPath for Reflashed {
+    fn api(&self) -> Option<Arc<ApiBundleOwned>> {
+        self.inner.api()
+    }
+
+    fn request<'a>(&'a self, cx: &'a CallContext, path: &'a [u32], op: PathOp) -> BoxFuture<'a, Result<PathAnswer, Error>> {
+        if matches!(op, PathOp::Open(_)) {
+            self.asked.fetch_add(1, Ordering::Relaxed);
+            if let Some(why) = self.refuses {
+                return Box::pin(async move { Err(Error::internal(why)) });
+            }
+        }
+        self.inner.request(cx, path, op)
+    }
+}
+
+impl MountBackend for Reflashed {
+    fn presence(&self) -> MountPresenceOwned {
+        let mut presence = self.inner.presence();
+        if let MountPresenceOwned::Up { hash, .. } = &mut presence {
+            hash.no_docs.hash.clone_from(&self.hash);
+        }
+        presence
+    }
+
+    fn presence_changes(&self) -> ItemStream<MountPresenceOwned> {
+        Box::pin(futures_lite::stream::once(Ok(self.presence())).chain(futures_lite::stream::pending()))
+    }
+}
 
 /// Lets the recorder run as long as a test waits for an item, and then tells how many the run `at` holds.
 async fn settled(bench: &Bench, at: TapeRun) -> usize {
@@ -96,6 +161,65 @@ async fn another_device_under_the_role_is_not_recorded() {
     hub.connect(&cx, role("portwright0")).await.expect("B has it");
     second.consoles()[0].receive("other");
     assert_eq!(settled(&bench, tape).await, 1, "the track is A's");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_device_back_with_another_api_is_not_recorded_on() {
+    let bench = Bench::new();
+    let tape = record(&bench, of_pw0(&["console[0].received"])).await.expect("a tape");
+    bench.device.consoles()[0].receive("boot");
+    recorded(&bench, tape, 1).await;
+    bench.commands.unmount("pw0");
+    settled(&bench, tape).await;
+
+    let other = Reflashed::new(&[7; 8], None);
+    bench.commands.mount("pw0", other.clone()).expect("pw0 is a role");
+    other.inner.consoles()[0].receive("other");
+    assert_eq!(settled(&bench, tape).await, 1, "a path may mean another stream there");
+    assert_eq!(other.asked(), 0, "nor is it asked for one");
+
+    let back = Arc::new(FakePortwright::new());
+    bench.commands.mount("pw0", back.clone()).expect("pw0 is a role");
+    back.consoles()[0].receive("again");
+    recorded(&bench, tape, 2).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_stream_that_does_not_open_again_says_why() {
+    let bench = Bench::new();
+    let tape = record(&bench, of_pw0(&["console[0].received"])).await.expect("a tape");
+    bench.device.consoles()[0].receive("boot");
+    recorded(&bench, tape, 1).await;
+    bench.commands.unmount("pw0");
+    settled(&bench, tape).await;
+
+    let refusing = Reflashed::new(&[], Some("the console is off"));
+    bench.commands.mount("pw0", refusing.clone()).expect("pw0 is a role");
+    let session = bench.served.session();
+    for nth in 1..=5 {
+        settled(&bench, tape).await;
+        assert_eq!(refusing.asked(), nth, "a try each second");
+        let jobs = session.jobs().list(&Bench::person()).await.expect("listed");
+        assert_eq!(jobs.is_empty(), nth < 5, "the reason comes with the last try");
+        tokio::time::advance(Duration::from_secs(1)).await;
+    }
+    settled(&bench, tape).await;
+    assert_eq!(refusing.asked(), 5, "then it waits for the device to come again");
+
+    let jobs = session.jobs().list(&Bench::person()).await.expect("listed");
+    let [job] = &jobs[..] else { panic!("one job: {jobs:?}") };
+    assert_eq!(job.path.as_str(), "capture.record");
+    let JobStateOwned::Failed { error } = &job.state else {
+        panic!("it failed: {job:?}")
+    };
+    let why = error.as_str();
+    assert!(why.starts_with("pw0 is back, but console[0].received did not open in 5 tries: "), "{why}");
+    assert!(why.contains("the console is off"), "{why}");
+
+    let back = Arc::new(FakePortwright::new());
+    bench.commands.mount("pw0", back.clone()).expect("pw0 is a role");
+    back.consoles()[0].receive("again");
+    recorded(&bench, tape, 2).await;
 }
 
 #[tokio::test(start_paused = true)]

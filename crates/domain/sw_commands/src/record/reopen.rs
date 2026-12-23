@@ -3,20 +3,26 @@
 //! A stream ends with its device: when it says so, or when the role's slot holds another connection or none, as a
 //! stream of the old one may never end. It is opened again once the device is there after that. A stream that ended
 //! while its device stayed waits for the same: the device closed it, and would close it again.
+//!
+//! A stream that opens at none of its tries leaves a failed job of [JOB] in `session.jobs.list`, which says why.
 
 use super::followed::FollowedClock;
 use crate::Clock;
+use crate::calls::connection as caller;
 use crate::lock::locked;
 use crate::marks;
 use crate::process::Process;
 use crate::sources::Streaming;
+use crate::state::Session;
 use core::future::poll_fn;
 use core::task::{Context, Poll};
 use futures_lite::Stream;
 use std::sync::{Arc, Mutex, Weak};
-use sw_api_types::SessionSpan;
+use sw_api_types::{ActorId, SessionSpan};
 use sw_capture::Items;
 use sw_devices::{DeviceStream, Feed};
+use sw_jobs::Ended;
+use sw_session_api::ChangeKind;
 use wire_weaver::CallContext;
 use wire_weaver::by_path::{ByPath, PathAnswer, PathOp};
 use wire_weaver::call::{Error, ItemStream, item_stream};
@@ -29,6 +35,9 @@ const TRIES_MAX: u32 = 5;
 /// The time between two tries: a device that just started may not serve its streams yet.
 const TRY_AFTER: SessionSpan = SessionSpan::new(1_000_000_000);
 
+/// The command that the job of a stream that did not open again names.
+const JOB: &str = "capture.record";
+
 /// Longest name of a stream in a mark, in bytes: it shares a mark's 128 bytes of arguments with the role.
 const STREAM_HEAD_MAX: usize = 64;
 
@@ -36,6 +45,10 @@ const STREAM_HEAD_MAX: usize = 64;
 pub(super) struct Opener {
     /// Tells which device is under the role; gone with the app.
     process: Weak<Process>,
+    /// The session that records.
+    session: Weak<Session>,
+    /// Who records; `None` when they left before the stream opened.
+    actor: Option<ActorId>,
     cx: CallContext,
     role: String,
     /// What answers at the stream's path.
@@ -51,9 +64,9 @@ pub(super) struct Opener {
 }
 
 impl Opener {
-    /// An opener of `stream` of `device`, whose items `clock` places.
+    /// An opener of `stream` of `device` for a recording of `session`, whose items `clock` places.
     pub(super) fn new(
-        process: &Arc<Process>,
+        (process, session): (&Arc<Process>, &Arc<Session>),
         cx: &CallContext,
         device: &Streaming,
         stream: &DeviceStream,
@@ -64,6 +77,8 @@ impl Opener {
         cx.deadline = None;
         Self {
             process: Arc::downgrade(process),
+            session: Arc::downgrade(session),
+            actor: process.actors.me(caller(&cx)).ok().map(|me| me.id),
             cx,
             role: device.role.clone(),
             device: device.device.clone(),
@@ -107,9 +122,11 @@ impl Opener {
         }
     }
 
-    /// The items at the first try the device lets the stream open; `None` after [TRIES_MAX], and once the device that
+    /// The items at the first try the device lets the stream open; `None` after [TRIES_MAX], with the reason left in
+    /// the session's jobs, and once the device that
     /// came back is gone again, as another may be in its place.
     async fn tried(&self) -> Option<Items> {
+        let mut refused = None;
         for nth in 0..TRIES_MAX {
             if nth > 0 {
                 self.host.sleep_until(self.host.now() + TRY_AFTER).await;
@@ -122,10 +139,34 @@ impl Opener {
             }
             match self.open().await {
                 Ok(items) => return if self.gone().await { None } else { Some(items) },
-                Err(error) => marks::not_opened(&self.role, &self.stream.name, &error),
+                Err(error) => {
+                    marks::not_opened(&self.role, &self.stream.name, &error);
+                    refused = Some(error);
+                }
             }
         }
+        if let Some(error) = refused {
+            self.gave_up(&error);
+        }
         None
+    }
+
+    /// Leaves a failed job in the session that says the stream is not recorded on, and why.
+    fn gave_up(&self, error: &Error) {
+        let (Some(session), Some(actor)) = (self.session.upgrade(), self.actor) else {
+            return;
+        };
+        let (role, stream) = (&self.role, &self.stream.name);
+        let why = format!("{role} is back, but {stream} did not open in {TRIES_MAX} tries: {error}");
+        {
+            let mut jobs = session.work.jobs();
+            // With every job running there is no room for one more; the log has the reason.
+            let Ok((job, _)) = jobs.start(JOB, actor, "opening again") else {
+                return;
+            };
+            jobs.end(job, Ended::Failed(&why));
+        }
+        session.note(ChangeKind::Jobs);
     }
 
     async fn gone(&self) -> bool {

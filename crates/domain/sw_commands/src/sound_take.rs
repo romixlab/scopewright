@@ -19,12 +19,13 @@ use eventfull_audio_record::{Recorder, RecorderOptions, Recording, Route, Spread
 use std::sync::{Arc, OnceLock, Weak};
 use sw_api_types::{RunId, SourceRefOwned, TapeId};
 use sw_capture::eventfull_store::{RunOptions, Store};
-use sw_capture::{CaptureError, Captures, ClockKey, FactRef, SoundTake, SoundTakeError, TakeCalls, Taken, Tick, TrackId};
+use sw_capture::{CaptureError, Captures, ClockKey, FactRef, Tick, TrackId};
 use sw_devices::{SoundError, SoundInput, SoundOpened};
 use sw_items::tape::FILE_NAME_MAX;
 use sw_session::{Joins, Recorded, RunKind};
 use sw_session_api::{TakeLayoutOwned, TakeOnto, TakeSpread};
 use sw_sound::TakeName;
+use sw_sound_take::{SoundTake, SoundTakeError, TakeCalls, Taken};
 use wire_weaver::call::Error;
 use ww_api::prelude::MaxLen;
 use ww_si::units::{Channel, Item};

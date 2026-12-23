@@ -5,18 +5,18 @@ status: done
 summary: Counted and reliable streams are recorded, on wire_weaver's positioned items.
 code:
   - crates/domain/sw_devices/src/streams.rs
-  - crates/domain/sw_commands/src/record.rs
+  - crates/domain/sw_commands/src/record/mod.rs
   - crates/domain/sw_capture/src/head.rs
-  - crates/domain/sw_capture/src/record.rs
+  - crates/domain/sw_capture/src/record/mod.rs
 tests:
   - crates/domain/sw_commands/tests/it/record.rs
 related: [TL-9]
 ---
 
 - Done: they are sources that can be recorded (`sw_devices/src/streams.rs`). `capture.record` takes their positioned
-  items (`sw_commands/src/record.rs`); batched streams are TL-9.
+  items (`sw_commands/src/record/mod.rs`); batched streams are TL-9.
 - Done: an item stands at its head time, from the device's boot where its clock was read and the item lands near
   its arrival, else from the first item's arrival; again at each new session or clock epoch
   (`sw_capture/src/head.rs`).
-- Done: a loss the live run reports is a gap on the track up to the next item (`sw_capture/src/record.rs`).
+- Done: a loss the live run reports is a gap on the track up to the next item (`sw_capture/src/record/mod.rs`).
   Tests: `sw_commands/tests/it/record.rs`.
