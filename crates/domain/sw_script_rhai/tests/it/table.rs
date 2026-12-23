@@ -47,6 +47,20 @@ fn every_example_starts_with_its_path_and_passes_the_check() {
 }
 
 #[test]
+fn a_wrong_name_around_an_index_gives_the_nearest() {
+    let table = table();
+    for (path, meant) in [
+        ("pw0.console[1].recieved", "received"),
+        ("devices.pw0.console[*].recieved", "received"),
+        ("pw0.console[ports.first + 1].recieved", "received"),
+        ("pw0.consoel[1].received", "console"),
+    ] {
+        assert_eq!(table.nearest(path).as_deref(), Some(meant), "{path}");
+    }
+    assert_eq!(table.nearest("pw0.console[1].received"), None, "every part is right");
+}
+
+#[test]
 fn a_property_of_a_dongle_is_completed_to_its_value() {
     let table = table();
     let offered = |text: &str| {
