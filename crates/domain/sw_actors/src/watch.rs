@@ -1,11 +1,14 @@
 //! What moved among the actors, told after their lock is let go: to a follower, and for the calls waiting for a
-//! person as a generation that is read without the lock, with a waker woken then.
+//! person as a generation that is read without the lock, with the wakers of all who watch them woken then.
 
-use atomic_waker::AtomicWaker;
-use std::sync::Arc;
+use std::fmt;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::task::Waker;
 use sw_api_types::ApprovalId;
+
+/// Most watchers of the waiting calls at once: the app's shell and one per tile that shows an agent.
+pub const WATCHERS_MAX: usize = 256;
 
 /// What moved among the actors.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -21,11 +24,52 @@ pub enum Moved {
 /// What [Actors](crate::Actors) calls with each thing that moved, on the thread that moved it.
 pub type Follower = Arc<dyn Fn(Moved) + Send + Sync>;
 
-/// The generation of the approvals and the waker of the one watching them.
+/// [WATCHERS_MAX] watch the waiting calls already.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WatchersFull;
+
+impl fmt::Display for WatchersFull {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{WATCHERS_MAX} views watch the waiting calls already")
+    }
+}
+
+impl std::error::Error for WatchersFull {}
+
+/// One who watches the waiting calls, given by [Actors::wake_on_waiting](crate::Actors::wake_on_waiting): its waker is
+/// woken until this is dropped.
+#[must_use = "dropping it ends the wakes"]
+#[derive(Debug)]
+pub struct Watching {
+    id: u64,
+    watchers: Weak<Mutex<Watchers>>,
+}
+
+impl Drop for Watching {
+    fn drop(&mut self) {
+        if let Some(watchers) = self.watchers.upgrade() {
+            lock(&watchers).wakers.retain(|(id, _)| *id != self.id);
+        }
+    }
+}
+
+/// The wakers of all who watch, each with the number of its [Watching].
+#[derive(Debug, Default)]
+struct Watchers {
+    next: u64,
+    wakers: Vec<(u64, Waker)>,
+}
+
+fn lock(watchers: &Mutex<Watchers>) -> MutexGuard<'_, Watchers> {
+    // one that panicked while it held them left the list whole
+    watchers.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The generation of the approvals and those who watch them.
 #[derive(Default)]
 pub(crate) struct Watch {
     generation: AtomicU64,
-    waker: AtomicWaker,
+    watchers: Arc<Mutex<Watchers>>,
 }
 
 impl Watch {
@@ -33,8 +77,15 @@ impl Watch {
         self.generation.load(Ordering::Acquire)
     }
 
-    pub(crate) fn wake_with(&self, waker: &Waker) {
-        self.waker.register(waker);
+    pub(crate) fn wake_with(&self, waker: Waker) -> Result<Watching, WatchersFull> {
+        let mut watchers = lock(&self.watchers);
+        if watchers.wakers.len() >= WATCHERS_MAX {
+            return Err(WatchersFull);
+        }
+        let id = watchers.next;
+        watchers.next += 1;
+        watchers.wakers.push((id, waker));
+        Ok(Watching { id, watchers: Arc::downgrade(&self.watchers) })
     }
 
     /// Tells what `moved`, to `follower` too. Called without the actors' lock held.
@@ -47,13 +98,10 @@ impl Watch {
         }
     }
 
-    /// Moves the generation on and wakes the watcher.
+    /// Moves the generation on and wakes the watchers, their lock let go first: a waker may drop its [Watching].
     fn waiting_moved(&self) {
         self.generation.fetch_add(1, Ordering::AcqRel);
-        if let Some(waker) = self.waker.take() {
-            // The watcher is woken once per registration; it stays registered for the next move.
-            self.waker.register(&waker);
-            waker.wake();
-        }
+        let wakers: Vec<Waker> = lock(&self.watchers).wakers.iter().map(|(_, waker)| waker.clone()).collect();
+        wakers.into_iter().for_each(Waker::wake);
     }
 }

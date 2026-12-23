@@ -23,8 +23,8 @@ use ve_theme::Tone;
 use ve_theme::panel::Shown;
 use ve_theme::topbar::Logo;
 
-use crate::DISPLAY_NAME;
 use crate::arrange::Arrangements;
+use crate::names::DISPLAY_NAME;
 use crate::pages::{self, Page, SOURCES_TOOL};
 use crate::project_window::{First, Placed, ProjectWindow};
 use crate::session::Session;
@@ -116,6 +116,8 @@ pub struct App {
     guard: Option<StartupGuard>,
     /// Transient: a close of the main window that asks about the unsaved projects first (PLAT-8).
     quitting: Option<quit::Quitting>,
+    /// Transient: a close that asks about the agents that would end with it (AI-25).
+    ending: Option<closed::Ending>,
     /// Transient: the system asked the app to stop, such as at a logout, and its projects are closed.
     #[cfg(unix)]
     stopped: crate::stop::Stopped,
@@ -160,7 +162,7 @@ impl App {
         layered: Layered,
     ) -> std::io::Result<Self> {
         #[cfg(not(target_arch = "wasm32"))]
-        let root = eframe::storage_dir(crate::APP_ID);
+        let root = eframe::storage_dir(crate::names::APP_ID);
         #[cfg(target_arch = "wasm32")]
         let root = None;
         let limits = sw_commands::Limits::of(&layered.settings().session, machine_ram());
@@ -254,6 +256,7 @@ impl App {
             waiting,
             guard,
             quitting: None,
+            ending: None,
             #[cfg(unix)]
             stopped: crate::stop::Stopped::default(),
             #[cfg(not(target_arch = "wasm32"))]
@@ -462,6 +465,7 @@ impl App {
                     }
                     self.main.tabs.set_elsewhere(self.windowed());
                 }
+                Asked::Close(id) => self.close_project(ctx, id),
                 // Only a project window asks it, and its frame does it.
                 Asked::Back => {}
             }
@@ -523,6 +527,9 @@ impl eframe::App for App {
         self.close_stopped(ctx);
         self.main.shell.host_frame(frame);
         self.main.shell.logic(ctx);
+        for window in &mut self.windows {
+            window.logic(ctx);
+        }
         self.main.close_outlived();
     }
 

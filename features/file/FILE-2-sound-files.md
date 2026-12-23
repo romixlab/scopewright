@@ -34,7 +34,8 @@ A WAV or FLAC file opens as a run of tape 1, or of a tape of its own (PLAT-8), r
 - Done: the closed run is put over its track, so its lane shows though no writer holds it; removing the tape
   withdraws the put (`sw_capture/src/shown.rs`).
 - Done: the track draws as a waveform lane. Space plays the sound under the cursor through the sound device, the
-  cursor following it; without a device the frame's light says so (`sw_timeline_ui/src/play.rs`).
+  cursor following it, and goes on past its end (FILE-7); without a device the frame's light says so
+  (`sw_timeline_ui/src/play.rs`).
 - Done: the file's track lists through `capture.tracks`, so an agent gets a `TrackRef` for `find_bursts` and the
   like (`sw_sound/src/track.rs`, `sw_commands/src/read/mod.rs`).
   Tests: `sw_sound/tests/it`, `sw_commands/tests/it/sound.rs`, `sw_timeline_ui/tests/it/sound.rs`.

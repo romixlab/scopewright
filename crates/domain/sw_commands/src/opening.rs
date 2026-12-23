@@ -5,7 +5,9 @@
 //! A project opens in a session of its own, or the session that has it open already is attached to; one opened
 //! anew hands the layout it kept to the window that will show it, before the focus moves there. The caller's
 //! connection binds to the session made or opened, and the person's moves the focus there; the session the caller
-//! leaves closes when it holds nothing and nobody else is on it. A close ends the caller's session and its connections move to the focused one; the only
+//! leaves closes when it holds nothing and nobody else is on it. An agent in a tile stays on its tile's project
+//! (AI-27): what it makes or opens is there for the person, and an attach to another session is refused.
+//! A close ends the caller's session and its connections move to the focused one; the only
 //! session gets a new untitled project in its place instead.
 
 use crate::calls::{connection, invalid};
@@ -75,9 +77,20 @@ fn full(max: usize) -> CallError<SessionError> {
     CallError::Api(SessionError::Limit { limit: LimitError::TooMany { max } })
 }
 
-/// Binds the caller of `cx` to session `id`.
+/// Binds the caller of `cx` to session `id`; an agent in a tile only to its tile's.
 pub(crate) fn attach(process: &Process, cx: &CallContext, id: SessionId) -> Reply<()> {
+    if process.seated_in(connection(cx)).is_some_and(|own| own != id) {
+        return Err(invalid(0, "an agent in a tile stays on its tile's project"));
+    }
     process.attach(connection(cx), id).ok_or_else(|| invalid(0, "no such session"))
+}
+
+/// Binds the caller of `cx` to session `id`, which it made or opened; an agent in a tile stays where it is.
+pub(crate) fn enter(process: &Process, cx: &CallContext, id: SessionId) -> Reply<()> {
+    match process.seated_in(connection(cx)) {
+        Some(_) => Ok(()),
+        None => attach(process, cx, id),
+    }
 }
 
 /// Opens a new, untitled session named `name` and binds the caller to it; it takes the place of an empty one the caller
@@ -88,8 +101,8 @@ pub(crate) fn new(process: &Process, cx: &CallContext, name: MaxLen<String, SESS
     }
     let left = process.session(cx);
     let session = make(process, name, |record| untitled(process, record, core::convert::identity))?;
-    attach(process, cx, session.id)?;
-    replace_empty(process, &left, session.id);
+    enter(process, cx, session.id)?;
+    replace_empty(process, cx, (&left, session.id));
     Ok(session.id)
 }
 
@@ -125,8 +138,8 @@ pub(crate) fn open(process: &Process, cx: &CallContext, path: &str) -> Reply<Ses
         sw_jobs::recipes::resume((session, me.id));
         crate::layouts::arrange_project(process, session);
     }
-    attach(process, cx, id)?;
-    replace_empty(process, &left, id);
+    enter(process, cx, id)?;
+    replace_empty(process, cx, (&left, id));
     if let Some(session) = session {
         // Until here one laid out in its own window would leave the main one on the empty session.
         session.opening.store(false, Ordering::Release);
@@ -153,9 +166,9 @@ fn session_for(
 }
 
 /// The project opened or made in session `id` takes the place of the empty session `left` the caller was on, also when
-/// a tab holds that one.
-pub(crate) fn replace_empty(process: &Process, left: &Session, id: SessionId) {
-    if left.id != id && left.pristine() {
+/// a tab holds that one; not while the caller stays on it, as an agent in a tile does.
+pub(crate) fn replace_empty(process: &Process, cx: &CallContext, (left, id): (&Session, SessionId)) {
+    if left.id != id && process.session(cx).id != left.id && left.pristine() {
         crate::tabs::end(process, left.id);
         process.close_if_unused(left.id);
     }
@@ -183,6 +196,8 @@ pub(crate) fn close(process: &Process, cx: &CallContext, discard: bool) -> Reply
     let session = process.session(cx);
     if process.with_sessions(|sessions| sessions.alone(session.id)) {
         project::close(&session, discard, After::Untitled)?;
+        // The session goes on with a new project, which is not the one its tiles' agents were started in.
+        process.end_seats(session.id);
         session.is_demo.store(false, Ordering::Release);
         crate::demo_dongle::let_go(&session);
         process.note(ChangeKind::Sessions);

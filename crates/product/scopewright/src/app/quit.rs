@@ -4,8 +4,12 @@
 //! A close of the main window asks first about every open project with unsaved changes, in the window that shows it,
 //! one after the other, and waits for the saves that run ([App::ask_before_quit]). Discard is only noted until every
 //! project is answered about, so a Cancel leaves the projects as they were.
+//! The last question is about the agents that still work (AI-25).
 
+#[cfg(not(target_arch = "wasm32"))]
+use core::time::Duration;
 use eframe::egui::{Context, ViewportCommand, ViewportId};
+use sw_agent_ui::{EndAnswer, EndQuestion};
 use sw_api::sw_api_types::SessionId;
 use sw_api::sw_session_api::{Project as _, Session as _, SessionError};
 use sw_panels::{Failed, Started};
@@ -19,6 +23,12 @@ use super::App;
 /// How soon a quit that waits for a save looks again: the save may be of a project no window shows.
 const SAVED_YET: Millis<u32> = Millis::new(100);
 
+/// How long a quit waits for the agents' programs: a program that ignores the hang-up is killed after
+/// [ve_pty::GRACE], and the app has to be there to do it.
+#[cfg(not(target_arch = "wasm32"))]
+// spirit-level: allow(exact-units-plain-number) made from the time ve_pty gives, one of std's
+const PROGRAMS_MAX: Duration = ve_pty::GRACE.saturating_add(Duration::from_secs(1));
+
 /// A close of the main window on its way.
 #[derive(Default)]
 pub(super) struct Quitting {
@@ -30,10 +40,24 @@ pub(super) struct Quitting {
     discarding: Started<()>,
     /// The session asked about now.
     asking: Option<SessionId>,
+    /// The question about the agents that work.
+    agents: AgentsAsk,
     /// The person was told that a save is waited for.
     told: bool,
     /// Nothing is left to ask: the window closes.
     over: bool,
+}
+
+/// The question about the agents that end with the app, once per quit.
+#[derive(Default)]
+enum AgentsAsk {
+    /// It did not come up.
+    #[default]
+    NotYet,
+    /// It is open, about the agents that worked as it came up.
+    Open(EndQuestion),
+    /// The person answered.
+    Answered(EndAnswer),
 }
 
 /// What a quit does next.
@@ -45,6 +69,8 @@ enum Next {
         /// A save is waited for.
         saving: bool,
     },
+    /// Asks about the agents that work.
+    AskAgents(EndQuestion),
     /// Discards the sessions noted.
     Discard(Vec<SessionId>),
     /// Closes the window.
@@ -57,6 +83,20 @@ async fn discard(window: &sw_commands::Window, id: SessionId) -> Result<(), Call
     let cx = api.cx();
     api.session().attach(&cx, id).await?;
     api.session().project().discard_and_close(&cx).await
+}
+
+/// Draws `question` over the main window and notes the answer for the next frame.
+fn ask_about_agents(ctx: &Context, quitting: &mut Quitting, question: EndQuestion) {
+    if matches!(quitting.agents, AgentsAsk::NotYet) {
+        ctx.send_viewport_cmd_to(ViewportId::ROOT, ViewportCommand::Focus);
+    }
+    quitting.agents = match question.modal(ctx, "Scopewright") {
+        Some(answer) => {
+            ctx.request_repaint();
+            AgentsAsk::Answered(answer)
+        }
+        None => AgentsAsk::Open(question),
+    };
 }
 
 impl App {
@@ -92,7 +132,7 @@ impl App {
     }
 
     /// Takes the answer given and the end of the discard since the last frame; whether the quit goes on. It does not
-    /// after a Cancel or a discard that failed, which the main window says.
+    /// after a Cancel, a "Keep open", or a discard that failed, which the main window says.
     fn goes_on(&mut self, quitting: &mut Quitting) -> bool {
         match self.quit_answer() {
             Some(QuitAnswer::Cancelled) => return false,
@@ -102,6 +142,9 @@ impl App {
                 quitting.noted.push(id);
             }
             None => {}
+        }
+        if matches!(quitting.agents, AgentsAsk::Answered(EndAnswer::Stay)) {
+            return false;
         }
         match quitting.discarding.poll().into_iter().find_map(Result::err) {
             Some(failure) => {
@@ -129,22 +172,22 @@ impl App {
     }
 
     /// What `quitting` does next: the project asked about stays until it is settled, then the main window's comes
-    /// before the others.
+    /// before the others, and the agents last.
     fn next_of(&mut self, quitting: &Quitting) -> Next {
         if !quitting.discarding.is_empty() || self.keepers().any(|keeper| keeper.answering()) {
             return Next::Wait { saving: false };
         }
-        let sent: Vec<SessionId> = self.keepers().filter_map(|keeper| keeper.saves()).collect();
         let left = self.session.commands().unfinished();
-        let shown = self.main.tabs.current();
-        let saves = |id: SessionId| sent.contains(&id);
-        let asked = left.iter().filter(|found| !found.saving && !saves(found.session)).map(|found| found.session);
-        let asked = asked.filter(|id| !quitting.settled.contains(id));
-        if let Some(id) = asked.min_by_key(|id| (quitting.asking != Some(*id), shown != Some(*id))) {
-            return Next::Ask(id);
+        if let Some(next) = self.next_project(quitting, &left) {
+            return next;
         }
-        if !sent.is_empty() || left.iter().any(|found| found.saving) {
-            return Next::Wait { saving: true };
+        let agents = match &quitting.agents {
+            AgentsAsk::NotYet => EndQuestion::new(self.working_agents(None)),
+            AgentsAsk::Open(question) => Some(question.clone()),
+            AgentsAsk::Answered(_) => None,
+        };
+        if let Some(question) = agents {
+            return Next::AskAgents(question);
         }
         let noted: Vec<SessionId> = left.iter().map(|found| found.session).filter(|id| quitting.noted.contains(id)).collect();
         if !noted.is_empty() {
@@ -153,30 +196,25 @@ impl App {
         Next::Close
     }
 
+    /// The project among those `left` with unsaved changes to ask about, or the wait for one being saved; `None` once none
+    /// holds the quit.
+    fn next_project(&mut self, quitting: &Quitting, left: &[sw_commands::Unfinished]) -> Option<Next> {
+        let sent: Vec<SessionId> = self.keepers().filter_map(|keeper| keeper.saves()).collect();
+        let shown = self.main.tabs.current();
+        let saves = |id: SessionId| sent.contains(&id);
+        let asked = left.iter().filter(|found| !found.saving && !saves(found.session)).map(|found| found.session);
+        let asked = asked.filter(|id| !quitting.settled.contains(id));
+        if let Some(id) = asked.min_by_key(|id| (quitting.asking != Some(*id), shown != Some(*id))) {
+            return Some(Next::Ask(id));
+        }
+        let is_saving = !sent.is_empty() || left.iter().any(|found| found.saving);
+        is_saving.then_some(Next::Wait { saving: true })
+    }
+
     /// Does `next` of `quitting`.
     fn go_on(&mut self, ctx: &Context, quitting: &mut Quitting, next: Next) {
         match next {
-            Next::Ask(id) => {
-                let window = self.windows.iter_mut().find(|window| window.session() == Some(id));
-                let first = quitting.asking.replace(id) != Some(id);
-                match window {
-                    Some(window) => {
-                        if first {
-                            window.raise(ctx);
-                        }
-                        window.keeper_mut().ask_before_quit(id);
-                    }
-                    None => {
-                        if first {
-                            ctx.send_viewport_cmd_to(ViewportId::ROOT, ViewportCommand::Focus);
-                        }
-                        self.main.keeper.ask_before_quit(id);
-                    }
-                }
-                if first {
-                    ctx.request_repaint();
-                }
-            }
+            Next::Ask(id) => self.ask_about(ctx, quitting, id),
             Next::Wait { saving } => {
                 if saving && !core::mem::replace(&mut quitting.told, true) {
                     let text = "The window closes once the save ends".to_owned();
@@ -184,11 +222,35 @@ impl App {
                 }
                 ctx.request_repaint_after(SAVED_YET.into());
             }
+            Next::AskAgents(question) => ask_about_agents(ctx, quitting, question),
             Next::Discard(noted) => {
                 self.discard(quitting, noted);
                 ctx.request_repaint();
             }
             Next::Close => quitting.over = true,
+        }
+    }
+
+    /// Asks about session `id` in the window that shows it, brought to the front as the question comes up.
+    fn ask_about(&mut self, ctx: &Context, quitting: &mut Quitting, id: SessionId) {
+        let window = self.windows.iter_mut().find(|window| window.session() == Some(id));
+        let first = quitting.asking.replace(id) != Some(id);
+        match window {
+            Some(window) => {
+                if first {
+                    window.raise(ctx);
+                }
+                window.keeper_mut().ask_before_quit(id);
+            }
+            None => {
+                if first {
+                    ctx.send_viewport_cmd_to(ViewportId::ROOT, ViewportCommand::Focus);
+                }
+                self.main.keeper.ask_before_quit(id);
+            }
+        }
+        if first {
+            ctx.request_repaint();
         }
     }
 
@@ -235,15 +297,20 @@ impl App {
         }
     }
 
-    /// Lets no agent call any more, then closes the file of every open project.
+    /// Lets no agent call any more and asks their programs to end, then closes the file of every open project. The app
+    /// waits for the programs last, at most [PROGRAMS_MAX].
     pub(super) fn quit(&mut self) {
         #[cfg(not(target_arch = "wasm32"))]
-        {
+        let programs = {
             if let Some(agents) = self.agents.take() {
                 agents.close();
             }
-            self.end_programs();
-        }
+            self.end_programs()
+        };
         self.session.commands().quit();
+        #[cfg(not(target_arch = "wasm32"))]
+        if !programs.wait(PROGRAMS_MAX) {
+            logweaver_marks::warn!("an agent's program did not end with the app");
+        }
     }
 }

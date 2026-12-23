@@ -1,24 +1,26 @@
 //! The UART terminal, headless through `egui_kittest`, over the real command API behind its gate and the fake
 //! Portwright in a hub in memory: the person sets the line, sends text and hex and sends a break by clicking and
-//! typing, and the fake port keeps what came; what it receives shows on the screen.
+//! typing, on the screen too, and the fake port keeps what came; what it receives shows on the screen.
 //!
 //! After an intended visual change: `just snapshots`, then commit the PNG under `tests/snapshots/`.
 
-use egui::vec2;
+use egui::{Event, Key, Modifiers, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use futures_lite::future::block_on;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use sw_actors::{Actors, Settings as Grants};
 use sw_api::sw_api_types::RoleOwned;
 use sw_commands::{Clock as _, Commands, SystemClock, Threads};
 use sw_devices::FakeHub;
 use sw_fake_device::FakePortwright;
-use sw_uart_ui::{SendSettings, TerminalPanel};
+use sw_uart_ui::{SendSettings, TerminalPanel, UartWidget};
 use ve_basics::calls::im_promise::{Runtime, Settings as PromiseSettings, Wake};
+use ve_widget::Widget as _;
 use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
-use ww_uart::{Mode, Second};
+use ww_uart::{Bytes, Mode, Parity, Second};
 
 /// The role the fake hub names the first device by.
 const ROLE: &str = "portwright0";
@@ -28,6 +30,7 @@ const PORT: &str = "uart[0]";
 
 /// A session of the person with one fake Portwright under [ROLE] when `connected`, its library in a scratch folder.
 struct Bench {
+    commands: Commands,
     api: sw_api::Caller,
     device: Arc<FakePortwright>,
     _root: tempfile::TempDir,
@@ -49,7 +52,7 @@ impl Bench {
             let role = RoleOwned(MaxLen::new(ROLE.to_owned()).expect("short"));
             block_on(api.hub().connect(&CallContext::local(), role)).expect("found");
         }
-        Self { api, device, _root: root }
+        Self { commands, api, device, _root: root }
     }
 
     /// The terminal of [PORT], settled; its calls run on a manual runtime, settled at the start of each frame.
@@ -57,18 +60,47 @@ impl Bench {
         let (runtime, manual) = Runtime::manual(Wake::None, PromiseSettings::default());
         let api = self.api.clone().promises(runtime);
         let panel = TerminalPanel::new(api, ROLE.to_owned(), PORT.to_owned(), SendSettings::default());
-        let mut h = sw_ui_testkit::settled(vec2(900.0, 220.0), manual, TerminalPanel::ui, panel);
+        let mut h = sw_ui_testkit::settled(vec2(900.0, 220.0), manual, frame, panel);
+        ve_theme::setup(&h.ctx);
+        h.run_steps(6);
+        h
+    }
+
+    /// The terminal as a tab of the app, drawn while `shown`; its logic runs in each frame, as the app's shell does it.
+    fn tab(&self, shown: Arc<AtomicBool>) -> Harness<'static, UartWidget> {
+        let (runtime, manual) = Runtime::manual(Wake::None, PromiseSettings::default());
+        let commands = self.commands.clone();
+        let mut cx = None;
+        let ui = move |widget: &mut UartWidget, ui: &mut egui::Ui| {
+            let cx = cx.get_or_insert_with(|| {
+                let cx = sw_panels::context(commands.clone(), runtime.clone(), (ui.ctx().clone(), None));
+                widget.init(&cx);
+                cx
+            });
+            widget.logic(cx);
+            if shown.load(Ordering::Acquire) {
+                widget.ui(ui, cx, egui::Id::new("tab"));
+            }
+        };
+        let widget = UartWidget::new(ROLE.to_owned(), PORT.to_owned());
+        let mut h = sw_ui_testkit::settled(vec2(900.0, 220.0), manual, ui, widget);
         ve_theme::setup(&h.ctx);
         h.run_steps(6);
         h
     }
 }
 
+/// A frame of the terminal `panel`: its logic, then what it draws.
+fn frame(panel: &mut TerminalPanel, ui: &mut egui::Ui) {
+    panel.logic(ui.ctx());
+    panel.ui(ui);
+}
+
 /// Most frames a test waits for a condition: far more than a request through the session's threads takes.
 const STEPS_MAX: usize = 10_000;
 
 /// Runs frames until `done` holds, `what` naming it when it never does.
-fn until(h: &mut Harness<'_, TerminalPanel>, what: &str, done: impl Fn(&Harness<'_, TerminalPanel>) -> bool) {
+fn until<S>(h: &mut Harness<'_, S>, what: &str, done: impl Fn(&Harness<'_, S>) -> bool) {
     for _ in 0..STEPS_MAX {
         if done(h) {
             return;
@@ -99,8 +131,18 @@ fn type_draft(h: &mut Harness<'_, TerminalPanel>, text: &str) {
 }
 
 /// The text on the terminal's screen.
-fn screen(h: &Harness<'_, TerminalPanel>) -> String {
+fn screen<S>(h: &Harness<'_, S>) -> String {
     h.get_by_label("Terminal").accesskit_node().value().unwrap_or_default()
+}
+
+/// Clicks the screen, so that it has the keyboard.
+fn focus_screen(h: &mut Harness<'_, TerminalPanel>) {
+    click(h, "Terminal");
+}
+
+/// Whether a line on screen holds `text`.
+fn says<S>(h: &Harness<'_, S>, text: &str) -> bool {
+    h.query_all_by_label_contains(text).next().is_some()
 }
 
 /// Whether the control named `label` is off.
@@ -190,4 +232,159 @@ fn a_setting_of_a_port_out_of_reach_shows_one_card_with_the_reason() {
     until(&mut h, "the reason", |h| h.query_all_by_label(why).next().is_some());
     h.run_steps(2);
     assert_eq!(h.query_all_by_label(why).count(), 1, "the row's card, not one of the box too");
+}
+
+#[test]
+fn keys_typed_on_the_screen_reach_the_port_as_they_are_typed() {
+    let bench = Bench::new(true);
+    let uart = &bench.device.uarts()[0];
+    let mut h = bench.terminal();
+    h.event(Event::Text("x".to_owned()));
+    h.run_steps(6);
+    assert!(uart.sent().is_empty(), "the screen has no keyboard before a click");
+
+    focus_screen(&mut h);
+    for letter in ["l", "s"] {
+        h.event(Event::Text(letter.to_owned()));
+        h.step();
+    }
+    h.key_press(Key::Enter);
+    until(&mut h, "the keys arrive in order, Enter as CR", |_| uart.sent() == b"ls\r");
+    h.key_press(Key::ArrowUp);
+    until(&mut h, "the arrow arrives as its escape code", |_| uart.sent() == b"ls\r\x1b[A");
+    h.key_press_modifiers(Modifiers::CTRL, Key::C);
+    until(&mut h, "Ctrl+C arrives", |_| uart.sent() == b"ls\r\x1b[A\x03");
+    assert!(!says(&h, "from the screen"), "nothing was lost");
+    assert_eq!(screen(&h), "", "the port echoes, not the app");
+}
+
+#[test]
+fn the_line_field_still_sends_whole_lines_beside_the_keys() {
+    let bench = Bench::new(true);
+    let uart = &bench.device.uarts()[0];
+    let mut h = bench.terminal();
+    focus_screen(&mut h);
+    h.event(Event::Text("a".to_owned()));
+    until(&mut h, "the key arrives", |_| uart.sent() == b"a");
+    type_draft(&mut h, "AT");
+    assert_eq!(uart.sent(), b"a", "the field keeps its text until Send");
+    click(&mut h, "Send");
+    until(&mut h, "the line follows with its ending", |_| uart.sent() == b"aAT\n");
+}
+
+#[test]
+fn keys_for_a_port_out_of_reach_say_why_they_were_not_sent() {
+    let bench = Bench::new(false);
+    let mut h = bench.terminal();
+    focus_screen(&mut h);
+    h.event(Event::Text("ls".to_owned()));
+    let why = "2 B from the screen not sent: no device is connected as portwright0";
+    until(&mut h, "the reason shows", |h| says(h, why));
+    assert!(bench.device.uarts()[0].sent().is_empty());
+}
+
+#[test]
+fn keys_a_full_port_refuses_say_so() {
+    let bench = Bench::new(true);
+    let uart = &bench.device.uarts()[0];
+    let mut h = bench.terminal();
+    focus_screen(&mut h);
+    h.event(Event::Paste("a".repeat(sw_fake_device::SENT_MAX)));
+    until(&mut h, "the paste fills the port", |_| uart.sent().len() == sw_fake_device::SENT_MAX);
+    h.event(Event::Text("b".to_owned()));
+    until(&mut h, "the refusal shows", |h| says(h, "Up to 1 B from the screen did not reach the port"));
+}
+
+#[test]
+fn text_typed_while_a_send_waits_stays_in_the_field() {
+    let bench = Bench::new(true);
+    let uart = &bench.device.uarts()[0];
+    let mut h = bench.terminal();
+    uart.hold_tx();
+    type_draft(&mut h, "a");
+    click(&mut h, "Send");
+    type_draft(&mut h, "b");
+    uart.release_tx();
+    until(&mut h, "the first line is sent", |h| says(h, "Sent 2 B"));
+    click(&mut h, "Send");
+    until(&mut h, "the new text goes with the next Send", |_| uart.sent() == b"a\nab\n");
+}
+
+#[test]
+fn settings_changed_while_an_apply_waits_stay_in_the_form() {
+    let bench = Bench::new(true);
+    let uart = &bench.device.uarts()[0];
+    let mut h = bench.terminal();
+    uart.hold_tx();
+    focus_screen(&mut h);
+    h.event(Event::Text("a".to_owned()));
+    h.run_steps(6);
+    pick(&mut h, "Mode", "RTS/CTS");
+    click(&mut h, "Apply");
+    pick(&mut h, "Parity", "even");
+    assert_eq!(uart.config().mode, Mode::Asynchronous, "the settings wait for the key");
+    uart.release_tx();
+    until(&mut h, "the first settings are set", |h| says(h, "Line set"));
+    assert_eq!(uart.config().parity, Parity::None);
+    click(&mut h, "Apply");
+    until(&mut h, "the parity picked meanwhile is set next", |_| uart.config().parity == Parity::Even);
+}
+
+#[test]
+fn a_refused_receive_stream_is_opened_again() {
+    let bench = Bench::new(true);
+    let uart = &bench.device.uarts()[0];
+    uart.refuse_rx_once();
+    uart.receive(Second::milli(1u16), b"boot ok");
+    let mut h = bench.terminal();
+    until(&mut h, "the text arrives", |h| screen(h).starts_with("boot ok"));
+    assert!(!says(&h, "Receiving stopped"), "the reason goes once it receives");
+}
+
+#[test]
+fn a_break_follows_the_keys_typed_before_it() {
+    let bench = Bench::new(true);
+    let uart = &bench.device.uarts()[0];
+    let mut h = bench.terminal();
+    uart.hold_tx();
+    focus_screen(&mut h);
+    for letter in ["a", "b"] {
+        h.event(Event::Text(letter.to_owned()));
+        h.run_steps(6);
+    }
+    click(&mut h, "Break");
+    uart.release_tx();
+    until(&mut h, "the break is sent", |_| !uart.breaks().is_empty());
+    assert_eq!(uart.sent(), b"ab");
+    assert_eq!(uart.breaks_at(), [Bytes::new(2)], "after both keys");
+}
+
+/// Chunks the port receives in one go while the tab is hidden: fewer than the queue of the stream holds.
+const BATCH: usize = 256;
+
+/// Batches it receives: together more than that queue's 1,024 items.
+const BATCHES: usize = 5;
+
+#[test]
+fn a_hidden_tab_keeps_receiving_and_answers_the_device() {
+    let bench = Bench::new(true);
+    let uart = &bench.device.uarts()[0];
+    let shown = Arc::new(AtomicBool::new(false));
+    let mut h = bench.tab(Arc::clone(&shown));
+    for batch in 0..BATCHES {
+        for line in 1..BATCH {
+            uart.receive(Second::milli(1u16), format!("line {}\r\n", batch * BATCH + line).as_bytes());
+        }
+        uart.receive(Second::milli(1u16), b"\x1b[6n");
+        // each answer ends with the letter of the cursor's report
+        until(&mut h, "the hidden terminal answers", |_| {
+            uart.sent().iter().filter(|&&byte| byte == b'R').count() == batch + 1
+        });
+    }
+    shown.store(true, Ordering::Release);
+    let last = format!("line {}", BATCHES * BATCH - 1);
+    until(&mut h, "the last line shows", |h| {
+        h.query_by_label("Terminal").is_some() && screen(h).contains(&last)
+    });
+    assert!(!says(&h, "skipped"), "no chunk was dropped");
 }

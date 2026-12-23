@@ -3,6 +3,9 @@
 //!
 //! A connection acts on the session it is bound to. A connection that arrives binds to the focused session: the one
 //! the person last attached to, made or opened. A session's id is never given twice.
+//!
+//! The connection of an agent in a tile has a home: the session of the tile's project (AI-27). When it went to another
+//! session and that one closes, it goes back home, not to the session the person happens to look at.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -18,6 +21,8 @@ pub struct Sessions<S> {
     /// Oldest first; never empty.
     open: Vec<(SessionId, Arc<S>)>,
     bound: BTreeMap<Connection, SessionId>,
+    /// The session of the project each connection of a tile's agent belongs to.
+    homes: BTreeMap<Connection, SessionId>,
     focused: SessionId,
     /// The last id given.
     last: u32,
@@ -30,6 +35,7 @@ impl<S> Sessions<S> {
         Self {
             open: vec![(id, first)],
             bound: BTreeMap::new(),
+            homes: BTreeMap::new(),
             focused: id,
             last: id.0,
         }
@@ -93,10 +99,18 @@ impl<S> Sessions<S> {
         Some(())
     }
 
+    /// Binds `connection` to session `id` and makes that its home; `None` for a session not open.
+    pub fn settle(&mut self, connection: Connection, id: SessionId) -> Option<()> {
+        self.bind(connection, id, false)?;
+        self.homes.insert(connection, id);
+        Some(())
+    }
+
     /// Follows the connections the actors are on: one that arrived binds to the focused session, one that left
     /// is unbound.
     pub fn follow(&mut self, connected: &[Connection]) {
         self.bound.retain(|connection, _| connected.contains(connection));
+        self.homes.retain(|connection, _| connected.contains(connection));
         for connection in connected {
             self.bound.entry(*connection).or_insert(self.focused);
         }
@@ -113,7 +127,7 @@ impl<S> Sessions<S> {
     }
 
     /// Takes session `id` out, unless it is the last. The focus moves to the newest of the others when it was on it,
-    /// and the connections bound to it move to the focused session.
+    /// and the connections bound to it move to their home, else to the focused session.
     pub fn remove(&mut self, id: SessionId) -> Option<Arc<S>> {
         if self.open.len() < 2 {
             return None;
@@ -123,9 +137,9 @@ impl<S> Sessions<S> {
         if self.focused == id {
             self.focused = self.open.last().expect("another session is open").0;
         }
-        let focused = self.focused;
-        for bound in self.bound.values_mut().filter(|bound| **bound == id) {
-            *bound = focused;
+        self.homes.retain(|_, home| *home != id);
+        for (connection, bound) in self.bound.iter_mut().filter(|(_, bound)| **bound == id) {
+            *bound = self.homes.get(connection).copied().unwrap_or(self.focused);
         }
         Some(removed)
     }
@@ -197,6 +211,24 @@ mod tests {
         assert_eq!(sessions.id_of(AGENT), SessionId(1));
         assert!(sessions.alone(SessionId(1)));
         assert!(sessions.remove(SessionId(1)).is_none(), "the last session stays");
+    }
+
+    #[test]
+    fn an_agent_of_a_tile_goes_back_to_its_project() {
+        let mut sessions = two();
+        let c = sessions.reserve(SESSIONS_MAX).expect("room");
+        sessions.add(c, Arc::new("c"), SESSIONS_MAX).expect("room");
+        sessions.settle(AGENT, SessionId(2)).expect("open");
+        assert_eq!(sessions.id_of(AGENT), SessionId(2), "its tile's project, though another is in front");
+        assert_eq!(sessions.focused_id(), SessionId(1), "it moves no focus");
+        sessions.bind(AGENT, c, false).expect("open");
+        sessions.remove(c).expect("not the last");
+        assert_eq!(sessions.id_of(AGENT), SessionId(2), "home, not to the project in front");
+        assert_eq!(sessions.settle(AGENT, c), None, "a closed project is no home");
+
+        sessions.follow(&[Connection::LOCAL]);
+        sessions.follow(&[Connection::LOCAL, AGENT]);
+        assert_eq!(sessions.id_of(AGENT), SessionId(1), "a departed connection has no home");
     }
 
     #[test]

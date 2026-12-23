@@ -1,8 +1,11 @@
 //! The one question before working agents end with what the person closes (AI-25).
 
-use egui::Ui;
+use egui::{Context, Id, Modal, Ui};
 use sw_agent::{Phase, Working};
-use ve_theme::{Tip, UiExt as _};
+use ve_theme::{Tip, Tokens, UiExt as _};
+
+/// The question's width in points.
+const WIDTH: f32 = 380.0;
 
 /// The person's answer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -25,6 +28,19 @@ impl EndQuestion {
         (!working.is_empty()).then_some(Self { working })
     }
 
+    /// Asks over the window of `ctx` before `what` closes, such as "the project"; the answer once given. Esc and a click
+    /// beside it keep everything open. Call it once per frame until it answers.
+    pub fn modal(&self, ctx: &Context, what: &str) -> Option<EndAnswer> {
+        let shown = Modal::new(Id::new(("sw_agent_ui_end", what))).show(ctx, |ui| {
+            ui.set_width(WIDTH);
+            ui.heading(format!("End the agents and close {what}?"));
+            ui.add_space(Tokens::of_ui(ui).space.m);
+            self.ui(ui)
+        });
+        let left = shown.should_close().then_some(EndAnswer::Stay);
+        shown.inner.or(left)
+    }
+
     /// Draws it; the answer once a button was clicked.
     pub fn ui(&self, ui: &mut Ui) -> Option<EndAnswer> {
         ui.label("Agents still work. Closing ends them; their conversations can go on later.");
@@ -40,5 +56,15 @@ impl EndQuestion {
             end.clicked().then_some(EndAnswer::End).or_else(|| stays.then_some(EndAnswer::Stay))
         })
         .inner
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::EndQuestion;
+
+    #[test]
+    fn nothing_is_asked_when_nothing_works() {
+        assert!(EndQuestion::new(Vec::new()).is_none());
     }
 }

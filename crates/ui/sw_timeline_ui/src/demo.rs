@@ -77,7 +77,7 @@ const FOLLOW_SPAN: Secs<u32> = Secs::new(3);
 /// Where the newest time stands across the view while it follows the recording, a share of its width from the left.
 const FOLLOW_PLACE: f64 = 0.8;
 
-/// Why stop, rewind and loop are off while the loop rests between two scenes.
+/// Why stop, the jumps and loop are off while the loop rests between two scenes.
 const BETWEEN_SCENES: &str = "the demo rests between two scenes";
 
 /// Where the window's leave to play the loop is kept, in egui's memory.
@@ -268,6 +268,20 @@ impl Scene {
     }
 }
 
+/// `ask` as the scene's own timeline takes it.
+fn bar_ask(ask: Ask) -> TransportAsk {
+    match ask {
+        Ask::PlayPause => TransportAsk::PlayPause,
+        Ask::Stretch => TransportAsk::Stretch,
+        Ask::Stop => TransportAsk::Stop,
+        Ask::Back => TransportAsk::Back,
+        Ask::Next => TransportAsk::Next,
+        Ask::Rewind => TransportAsk::Rewind,
+        Ask::Loop => TransportAsk::Loop,
+        Ask::Speed(speed) => TransportAsk::Speed(speed),
+    }
+}
+
 /// The loop under way, playing or paused.
 struct Playing {
     director: Director,
@@ -302,18 +316,16 @@ impl Playing {
     /// Does what `ask`, a click on the bottom bar's transport, says: a `scene` drawn takes it through its timeline.
     fn answer(&mut self, ctx: &egui::Context, ask: Ask, scene: &mut Scene) -> Result<(), String> {
         let plays = self.plays(scene);
-        let transport = match ask {
-            Ask::Rewind => {
-                self.restart(scene)?;
-                self.held = !plays;
-                ctx.request_repaint();
-                return Ok(());
-            }
-            Ask::PlayPause => TransportAsk::PlayPause,
-            Ask::Stop => TransportAsk::Stop,
-            Ask::Loop => TransportAsk::Loop,
-            Ask::Speed(speed) => TransportAsk::Speed(speed),
-        };
+        let run = TickSpan::new(Tick(0), self.director.run_end());
+        let first = scene.0.as_ref().is_none_or(|shown| shown.view.stretch_edge(false, run).is_none());
+        // the loop starts anew also from before the first recording
+        if ask == Ask::Rewind || (ask == Ask::Back && first) {
+            self.restart(scene)?;
+            self.held = !plays;
+            ctx.request_repaint();
+            return Ok(());
+        }
+        let transport = bar_ask(ask);
         match &mut scene.0 {
             Some(shown) => shown.timeline.ask_bar(ctx, BarAsk { transport: Some(transport), ..BarAsk::default() }),
             None if ask == Ask::PlayPause => self.held = plays,
@@ -337,7 +349,7 @@ impl Playing {
         };
         let mut state = State::of(&shown.view, TickSpan::new(Tick(0), self.director.run_end()), false);
         // the loop starts anew wherever it stands
-        state.off.rewind = None;
+        state.off.back = None;
         state
     }
 

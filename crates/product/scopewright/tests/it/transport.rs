@@ -52,7 +52,13 @@ fn button<'h>(h: &'h Harness<'static, Settled>, name: &'h str) -> egui_kittest::
 #[test]
 fn the_record_button_and_the_transport_show_on_every_page() {
     let mut h = app_on(TestSession::new("roman", [1; 16]));
-    let names = [PLAY, sw_timeline_ui::STOP, sw_timeline_ui::REWIND];
+    let names = [
+        PLAY,
+        sw_timeline_ui::STRETCH,
+        sw_timeline_ui::STOP,
+        sw_timeline_ui::BACK,
+        sw_timeline_ui::NEXT,
+    ];
     let places = |h: &Harness<'static, Settled>| {
         let record = record_button(h).rect();
         let rest = names.map(|name| button(h, name).rect());

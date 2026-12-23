@@ -58,7 +58,7 @@ fn clip(dir: &Path, name: &str, value: f32) -> FilePathOwned {
 }
 
 /// A session whose one sound lane holds two files: [FIRST] from [FIRST_NS], [SECOND] from [SECOND_NS], a gap between.
-fn two_files(dir: &Path) -> (TestSession, TrackId) {
+pub(crate) fn two_files(dir: &Path) -> (TestSession, TrackId) {
     let (actors, clock) = person_at_held();
     let commands = TestSession::new(actors, clock);
     let served = commands.clone().served();

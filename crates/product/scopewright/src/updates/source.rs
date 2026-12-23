@@ -51,7 +51,7 @@ pub fn keys(texts: Option<(&str, &str)>) -> Result<Option<Keys>, KeyError> {
 /// release's program when `None`.
 pub fn config(exe: PathBuf, keys: Option<Keys>, launcher: Option<PathBuf>) -> Config {
     Config {
-        app: crate::APP_ID.to_owned(),
+        app: crate::names::APP_ID.to_owned(),
         program: sw_launch::LAUNCHER.program.to_owned(),
         exe,
         manifests_url: MANIFESTS_URL.to_owned(),
@@ -75,7 +75,7 @@ pub const LINUX_INSTALL: ve_release::install::App<'static> = ve_release::install
     launcher: sw_launch::LAUNCHER_FILE,
     desktop: "scopewright.desktop",
     icon: Some("scopewright.svg"),
-    desktop_id: crate::APP_ID,
+    desktop_id: crate::names::APP_ID,
 };
 
 /// The files an update places in `home`: those of [`LINUX_INSTALL`].

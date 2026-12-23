@@ -6,6 +6,7 @@
 
 use crate::feed::{fed, room};
 use futures_lite::{StreamExt, stream};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard};
 use tokio::sync::watch;
 use wire_weaver::CallContext;
@@ -34,6 +35,8 @@ struct Port {
     config: UartConfig,
     sent: Vec<u8>,
     breaks: Vec<Second>,
+    /// How many bytes were sent before each break.
+    breaks_at: Vec<Bytes<u64>>,
 }
 
 impl Default for Port {
@@ -42,6 +45,7 @@ impl Default for Port {
             config: FakeUart::default_config(),
             sent: Vec::new(),
             breaks: Vec::new(),
+            breaks_at: Vec::new(),
         }
     }
 }
@@ -55,6 +59,10 @@ const RX_SESSION: u32 = 1;
 pub struct FakeUart {
     port: Mutex<Port>,
     received: watch::Sender<Vec<Positioned<RxChunkOwned>>>,
+    /// Whether a send waits before the port takes it.
+    tx_held: watch::Sender<bool>,
+    /// Whether the next open of `rx` is refused.
+    rx_refused: AtomicBool,
 }
 
 impl FakeUart {
@@ -103,6 +111,27 @@ impl FakeUart {
     /// The length of every break it sent, in order.
     pub fn breaks(&self) -> Vec<Second> {
         self.held().breaks.clone()
+    }
+
+    /// How many bytes were sent to it before each break, in the order of [Self::breaks].
+    pub fn breaks_at(&self) -> Vec<Bytes<u64>> {
+        self.held().breaks_at.clone()
+    }
+
+    /// Holds every send from now on, as a slow line does, until [Self::release_tx]: the port takes none of its bytes
+    /// and does not answer it.
+    pub fn hold_tx(&self) {
+        self.tx_held.send_replace(true);
+    }
+
+    /// Takes the sends [Self::hold_tx] held, and those after them at once.
+    pub fn release_tx(&self) {
+        self.tx_held.send_replace(false);
+    }
+
+    /// Refuses the next open of `rx`; the one after it opens.
+    pub fn refuse_rx_once(&self) {
+        self.rx_refused.store(true, Ordering::Release);
     }
 
     /// Receives `bytes` as one chunk whose first byte arrived at `at` on the device's clock; positions count bytes
@@ -200,6 +229,9 @@ fn wrong_state(reason: &str) -> Error {
 
 impl UartLocal for &FakeUart {
     async fn rx(&self, _cx: &CallContext) -> Result<ItemStream<Positioned<RxChunkOwned>>, Error> {
+        if self.rx_refused.swap(false, Ordering::AcqRel) {
+            return Err(wrong_state("the test refuses this open"));
+        }
         Ok(self.rx_from(0))
     }
 
@@ -212,6 +244,8 @@ impl UartLocal for &FakeUart {
 
     async fn tx(&self, _cx: &CallContext, mut items: ItemSource<TailBytesOwned>) -> Result<(), Error> {
         while let Some(TailBytesOwned(bytes)) = items.next().await {
+            // an error says the fake is gone, which holds nothing
+            drop(self.tx_held.subscribe().wait_for(|held| !*held).await);
             let mut port = self.held();
             if port.sent.len() + bytes.len() > SENT_MAX {
                 return Err(ErrorKind::Overloaded.into());
@@ -249,6 +283,8 @@ impl UartLocal for &FakeUart {
             return Err(ErrorKind::Overloaded.into());
         }
         port.breaks.push(duration);
+        let sent = u64::try_from(port.sent.len()).expect("at most SENT_MAX bytes");
+        port.breaks_at.push(Bytes::new(sent));
         Ok(())
     }
 

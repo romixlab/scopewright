@@ -5,7 +5,8 @@ use crate::Bench;
 use futures_lite::StreamExt;
 use sw_api::Scopewright as _;
 use sw_api_types::{ActorId, CursorId, SessionTime, TargetOwned, TimeRange};
-use sw_view_api::{View as _, ViewError};
+use sw_commands::PlayAsk;
+use sw_view_api::{StretchJump, View as _, ViewError};
 use wire_weaver::call::CallError;
 use ww_si::Nanos;
 
@@ -79,4 +80,20 @@ async fn an_agents_pointer_reaches_the_presence_stream() {
     let next = presence.next().await.expect("the presence again").expect("an item");
     let agent = next.actors.iter().find(|entry| entry.actor == Bench::agent_id()).expect("the agent is present");
     assert_eq!(agent.pointer, Some(TargetOwned::Time(at(42))));
+}
+
+/// TL-356: a play or a jump by recordings waits for the timeline, once; an agent's only while the person follows it.
+#[tokio::test(start_paused = true)]
+async fn a_play_by_recordings_reaches_the_timeline_once() {
+    let bench = Bench::new();
+    let view = bench.served.view();
+    let refused = view.play_stretch(&Bench::agent()).await;
+    assert!(matches!(refused, Err(CallError::Api(ViewError::NotFollowed))), "{refused:?}");
+    assert_eq!(bench.commands.take_play(), None, "a refused play asks nothing");
+
+    view.play_stretch(&Bench::person()).await.expect("asked");
+    assert!(matches!(bench.commands.take_play(), Some(PlayAsk::Stretch)));
+    assert_eq!(bench.commands.take_play(), None, "taken once");
+    view.jump_stretch(&Bench::person(), StretchJump::Next).await.expect("asked");
+    assert!(bench.commands.take_play().is_some());
 }

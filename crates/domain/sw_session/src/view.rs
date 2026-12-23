@@ -69,6 +69,22 @@ impl Default for Present {
     }
 }
 
+/// What a command asks of the session's timeline, which alone knows where its recordings start and end (TL-356).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PlayAsk {
+    /// Play to the end of the recording under the playhead, or of the next one; pause while it does.
+    Stretch,
+    /// Put the playhead at the nearest start or end of a recording before it.
+    Previous,
+    /// Put the playhead at the nearest start or end of a recording after it.
+    Next,
+    /// Put the playhead at the session's start.
+    Start,
+}
+
+/// How long an ask waits for a timeline to take it: one opened later does not start to play on its own.
+const PLAY_ASK_WAIT: Nanos<i64> = Nanos::new(1_000_000_000);
+
 /// The view of one session.
 #[derive(Debug)]
 pub struct View {
@@ -77,6 +93,8 @@ pub struct View {
     present: BTreeMap<ActorId, Present>,
     /// The person's actor, whose presence looks at the visible range.
     person: Option<ActorId>,
+    /// The last [PlayAsk] and when it came, until a timeline takes it.
+    play: Option<(PlayAsk, SessionTime)>,
 }
 
 impl Default for View {
@@ -89,7 +107,7 @@ impl Default for View {
             layout: None,
             focus: None,
         };
-        Self { state, present: BTreeMap::new(), person: None }
+        Self { state, present: BTreeMap::new(), person: None, play: None }
     }
 }
 
@@ -124,6 +142,23 @@ impl View {
             Cursor::B => cursors.b = at,
         }
         Ok(())
+    }
+
+    /// Asks `ask` of the session's timeline at `now`; the last ask counts.
+    ///
+    /// # Errors
+    ///
+    /// [ViewError::NotFollowed] for an agent or a tool the person does not follow.
+    pub fn ask_play(&mut self, by: Mover, ask: PlayAsk, now: SessionTime) -> Result<(), ViewError> {
+        self.may_move(by)?;
+        self.play = Some((ask, now));
+        Ok(())
+    }
+
+    /// What was asked of the session's timeline just before `now`, once.
+    pub fn take_play(&mut self, now: SessionTime) -> Option<PlayAsk> {
+        let (ask, at) = self.play.take()?;
+        (now.raw().saturating_sub(at.raw()) <= PLAY_ASK_WAIT.get()).then_some(ask)
     }
 
     /// Shows `range`, and `tracks` top to bottom when given.
@@ -190,6 +225,9 @@ impl View {
     ///
     /// [ViewError::Limit] when [PRESENCE_MAX] other actors are present.
     pub fn set_activity(&mut self, actor: ActorId, activity: ActivityOwned) -> Result<(), ViewError> {
+        if activity == ActivityOwned::Idle && !self.present.contains_key(&actor) {
+            return Ok(()); // the last call of one that left ends after it
+        }
         self.present_mut(actor)?.activity = activity;
         Ok(())
     }
@@ -200,9 +238,12 @@ impl View {
         self.present.entry(person).or_default();
     }
 
-    /// Takes `actor` out of the view: its pointer, its activity and the person's follow.
-    pub fn leave(&mut self, actor: ActorId) {
-        self.present.remove(&actor);
+    /// Takes the actors that are not `connected` out of the view: their pointer, their activity and the person's follow.
+    /// Whether one was in it.
+    pub fn keep_present(&mut self, connected: &[ActorId]) -> bool {
+        let before = self.present.len();
+        self.present.retain(|actor, _| connected.contains(actor));
+        self.present.len() != before
     }
 
     /// Every present actor: its pointer, what it looks at and what it does.
@@ -286,7 +327,9 @@ mod tests {
         let entries: Vec<_> = presence.actors.iter().map(|entry| (entry.actor, entry.pointer.clone(), entry.looking_at)).collect();
         let visible = view.get().visible.range;
         assert_eq!(entries, vec![(PERSON.actor, None, Some(visible)), (AGENT.actor, Some(pointer.target), None)]);
-        view.leave(AGENT.actor);
+        assert!(!view.keep_present(&[PERSON.actor, AGENT.actor]), "both are here");
+        assert!(view.keep_present(&[PERSON.actor]), "the agent left");
+        view.set_activity(AGENT.actor, ActivityOwned::Idle).expect("nothing to note");
         assert_eq!(view.presence().actors.len(), 1);
     }
 
@@ -294,9 +337,9 @@ mod tests {
     fn presence_holds_at_most_its_limit() {
         let mut view = View::default();
         for actor in 0..PRESENCE_MAX as u64 {
-            view.set_activity(ActorId(actor), ActivityOwned::Idle).expect("room");
+            view.set_activity(ActorId(actor), ActivityOwned::Reading).expect("room");
         }
-        let one_more = view.set_activity(ActorId(PRESENCE_MAX as u64), ActivityOwned::Idle);
+        let one_more = view.set_activity(ActorId(PRESENCE_MAX as u64), ActivityOwned::Reading);
         assert!(matches!(one_more, Err(ViewError::Limit { .. })));
         view.set_activity(ActorId(0), ActivityOwned::Reading).expect("a present actor stays");
     }

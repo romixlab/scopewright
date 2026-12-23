@@ -188,6 +188,10 @@ trash = { version = "5", default-features = false, features = ["freedesktop", "c
 tokio = { version = "1", default-features = false, features = ["rt"] }
 # The signals a logout or a shutdown sends the app (PLAT-8); no C: it calls the system through libc
 signal-hook = { version = "0.4", default-features = false, features = ["iterator"] }
+# The login shell asked for its environment is ended with its process group, where it hangs (AI-26); Unix only
+rustix = { version = "1", default-features = false, features = ["std", "process"] }
+# The texts of Codex's settings, given on its command line (AI-26)
+toml = { version = "1", default-features = false, features = ["std", "serde", "display"] }
 # Scratch folders in tests
 tempfile = { version = "3", default-features = false }
 # a test pair of release keys, as minisign makes them

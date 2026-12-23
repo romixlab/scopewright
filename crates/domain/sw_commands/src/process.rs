@@ -168,10 +168,26 @@ impl Process {
     }
 
     /// Binds the connections the actors are on that have no session yet, and forgets those that left.
+    ///
+    /// Each list is read under the lock it is used in: an older one would unbind a connection that arrived meanwhile,
+    /// and a tile's agent would act on the focused project. The actors never call back while they hold their own lock.
     fn follow_connections(&self) {
-        let connected = self.actors.connections();
-        locked(&self.sessions).follow(&connected);
-        locked(&self.seats).follow(&connected);
+        self.with_sessions(|sessions| sessions.follow(&self.actors.connections()));
+        let mut seats = locked(&self.seats);
+        seats.follow(&self.actors.connections());
+        drop(seats);
+        self.follow_presence();
+    }
+
+    /// Takes the actors that left out of every session's view, and tells the callers that follow the presence there.
+    fn follow_presence(&self) {
+        for session in self.sessions() {
+            let connected: Vec<_> = self.actors.list().iter().map(|actor| actor.id).collect();
+            let moved = session.view().keep_present(&connected);
+            if moved {
+                session.publish_presence();
+            }
+        }
     }
 
     /// The session the caller of `cx` acts on.
@@ -281,8 +297,12 @@ impl Process {
         Some(recoverable.remove(at))
     }
 
-    /// Takes session `id` out, unless it is the only one; its connections move to the focused session.
+    /// Takes session `id` out, unless it is the only one; its connections move to the focused session, except those of
+    /// the agents in its tiles, which end first.
     pub(crate) fn remove(&self, id: SessionId) -> Option<Arc<Session>> {
+        if self.with_sessions(|sessions| sessions.get(id).is_some() && !sessions.alone(id)) {
+            self.end_seats(id);
+        }
         let (removed, focus_moved) = self.with_sessions(|sessions| {
             let focused = sessions.focused_id();
             let removed = sessions.remove(id);
@@ -294,7 +314,6 @@ impl Process {
         }
         if let Some(session) = &removed {
             crate::tabs::end(self, id);
-            self.agents.end_session(id);
             locked(&self.links).forget(id);
             session.feed.wake();
             self.note(ChangeKind::Sessions);

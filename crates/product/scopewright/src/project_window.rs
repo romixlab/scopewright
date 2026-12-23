@@ -7,13 +7,21 @@ use sw_api::sw_api_types::SessionId;
 use sw_session_ui::{Dialogs, Notice, ProjectTabs};
 use ve_app::{Shell, ShellOptions};
 
-use crate::DISPLAY_NAME;
-use crate::arrange::Kept;
+use crate::names::DISPLAY_NAME;
 use crate::settings::Layered;
 use crate::window::{Asked, Window};
 
 /// Where a project window opens: its outer rect on the desktop, in points.
 pub(crate) type Placed = egui::Rect;
+
+/// A project window as a layout keeps it.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Kept {
+    /// The project's saved path.
+    pub(crate) project: String,
+    /// Where the window was.
+    pub(crate) rect: Option<Placed>,
+}
 
 /// The share of the main window's size a new project window takes, and how far it lies from the main window's corner.
 const BESIDE_SHARE: f32 = 0.8;
@@ -37,6 +45,8 @@ pub(crate) struct ProjectWindow {
     rect: Option<Placed>,
     /// Whether the window showed its session yet.
     shown: bool,
+    /// Whether the last frame drew the window, which runs its tiles' logic too.
+    is_drawn: bool,
     /// The notices before the window showed, for the main window when it never does.
     early: Vec<Notice>,
 }
@@ -77,6 +87,7 @@ impl ProjectWindow {
             at: Some(at),
             rect: Some(at),
             shown: false,
+            is_drawn: false,
             early: Vec::new(),
         }
     }
@@ -148,6 +159,16 @@ impl ProjectWindow {
         ctx.send_viewport_cmd_to(self.viewport, egui::ViewportCommand::Focus);
     }
 
+    /// Runs the logic of the window's tiles in a frame that does not draw them: an agent's phase is noted there, and a
+    /// quit asks by it (AI-25). `ctx` is the main window's. A window that is drawn runs it itself, with its own input.
+    pub(crate) fn logic(&mut self, ctx: &egui::Context) {
+        // eframe draws no window at all while it knows the main one to be hidden
+        let is_main_hidden = ctx.input(|input| input.viewport().visible() == Some(false));
+        if is_main_hidden || !self.is_drawn {
+            self.window.shell.logic(ctx);
+        }
+    }
+
     /// Takes the window's news and draws it in its viewport, once its connection joined its session; what the
     /// person asked of the app there. A close of the OS window asks [Asked::Back]. A window on a hidden workspace is
     /// not drawn, and nothing is asked there.
@@ -176,6 +197,10 @@ impl ProjectWindow {
             }
             ui.ctx().input(|input| input.viewport().outer_rect)
         });
+        let was_drawn = std::mem::replace(&mut self.is_drawn, rect.is_some());
+        if was_drawn && !self.is_drawn {
+            ctx.request_repaint(); // this frame ran no logic of the tiles: the next one does
+        }
         self.rect = rect.flatten().or(self.rect);
         asked
     }
