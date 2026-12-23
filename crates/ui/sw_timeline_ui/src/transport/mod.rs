@@ -1,4 +1,5 @@
-//! The transport of the app's bottom bar (TL-286): play or pause, stop, rewind, loop, speed and the playhead's place,
+//! The transport of the app's bottom bar (TL-286): play or pause, play to the end of a
+//! recording, stop, the jumps between recordings' starts and ends (TL-356), loop, speed and the playhead's place,
 //! shown on every page and tab, of the active timeline.
 //!
 //! The window's bar and its timelines meet in egui's data, per viewport. Each timeline of the window says each frame
@@ -17,14 +18,17 @@ use eventfull_time::FloatSecs;
 use eventfull_timeline::active::{self, TimelineId};
 use eventfull_view::arrange::{RunPlace, run_place};
 use eventfull_view::{Speed, ViewState};
-use sw_capture::{Tick, TickSpan};
+use sw_capture::TickSpan;
+use sw_commands::{Commands, PlayAsk};
 use ve_theme::transport::RecordKey;
 
-pub use bar::{RECORD, RECORDING, REWIND, STOP, TransportBar};
+pub use bar::{BACK, NEXT, RECORD, RECORDING, STOP, STRETCH, TransportBar};
 pub(crate) use unseen::Seen;
 
 /// Why nothing plays while the session holds nothing.
 pub(crate) const NOTHING_TO_PLAY: &str = "the session holds nothing yet: record, or open a file";
+/// Why nothing plays to an end, and the jumps go nowhere, where the lanes they go by hold nothing.
+const NO_STRETCH: &str = "the lanes selected, or those shown while none is, hold no recording";
 /// Why the transport of the bar is off while the window has no timeline.
 const NO_TIMELINE: &str = "no timeline is open: show the Timeline page once";
 
@@ -35,6 +39,12 @@ pub(crate) enum Ask {
     PlayPause,
     /// Pause and put the playhead back where play began.
     Stop,
+    /// Play to the end of the recorded stretch under the playhead, or of the next one; pause while it does.
+    Stretch,
+    /// Put the playhead at the start or end of a recorded stretch before it; play goes on from there.
+    Back,
+    /// Put the playhead at the start or end of a recorded stretch after it; play goes on from there.
+    Next,
     /// Put the playhead at the start; play goes on from there.
     Rewind,
     /// Loop the selection's range, or stop the loop.
@@ -43,12 +53,25 @@ pub(crate) enum Ask {
     Speed(Speed),
 }
 
+impl From<PlayAsk> for Ask {
+    fn from(ask: PlayAsk) -> Self {
+        match ask {
+            PlayAsk::Stretch => Self::Stretch,
+            PlayAsk::Previous => Self::Back,
+            PlayAsk::Next => Self::Next,
+            PlayAsk::Start => Self::Rewind,
+        }
+    }
+}
+
 /// Why each control of a transport cannot act now, a sentence's rest for its tooltip; none where it can.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Off {
     pub(crate) play: Option<String>,
     pub(crate) stop: Option<String>,
-    pub(crate) rewind: Option<String>,
+    pub(crate) stretch: Option<String>,
+    pub(crate) back: Option<String>,
+    pub(crate) next: Option<String>,
     pub(crate) looping: Option<String>,
 }
 
@@ -59,7 +82,9 @@ impl Off {
         Self {
             play: why.clone(),
             stop: why.clone(),
-            rewind: why.clone(),
+            stretch: why.clone(),
+            back: why.clone(),
+            next: why.clone(),
             looping: why,
         }
     }
@@ -70,6 +95,8 @@ impl Off {
 pub(crate) struct State {
     /// The speed while playing.
     pub(crate) playing: Option<Speed>,
+    /// Whether it plays to the end of a recorded stretch.
+    pub(crate) stretch: bool,
     /// Whether play loops the selection.
     pub(crate) looping: bool,
     /// The fastest the speed menu offers, in times real time.
@@ -86,6 +113,7 @@ impl State {
     pub(crate) fn off(why: &str) -> Self {
         Self {
             playing: None,
+            stretch: false,
             looping: false,
             top: Speed::FORWARD.magnitude(),
             off: Off::all(why),
@@ -105,17 +133,24 @@ impl State {
             Some(began) if view.cursor() == Some(began) => Some("the playhead is where play began"),
             Some(_) => None,
         };
-        let rewind = (view.cursor() == Some(run.start())).then_some("the playhead is at the start");
+        let none = view.stretches().is_empty();
+        let edge = |later, why| {
+            let why = if none { NO_STRETCH } else { why };
+            view.stretch_edge(later, Some(run)).is_none().then(|| why.to_owned())
+        };
         let ranged = view.selection().range().is_some_and(|span| span.start() < span.end());
         let looping = (!ranged && !transport.is_looping()).then_some("select a time range on the timeline first");
         Self {
             playing,
+            stretch: transport.plays_stretch(),
             looping: transport.is_looping(),
             top: transport.top_speed(),
             off: Off {
                 play: None,
                 stop: stop.map(str::to_owned),
-                rewind: rewind.map(str::to_owned),
+                stretch: none.then(|| NO_STRETCH.to_owned()),
+                back: edge(false, "no recording starts or ends before the playhead"),
+                next: edge(true, "no recording starts or ends after the playhead"),
                 looping: looping.map(str::to_owned),
             },
             place: run_place(view, run),
@@ -124,28 +159,32 @@ impl State {
     }
 }
 
-/// Does what `ask` says to `view` over `run`, the run shown; `lane` is where the lane that plays starts.
+/// Does what `ask` says to `view` over `run`, the run shown.
 ///
 /// # Errors
 ///
 /// The window could not move to the playhead.
-pub(crate) fn apply(view: &mut ViewState, ask: Ask, (run, lane): (Option<TickSpan>, Option<Tick>)) -> Result<(), String> {
+pub(crate) fn apply(view: &mut ViewState, ask: Ask, run: Option<TickSpan>) -> Result<(), String> {
     let Some(run) = run else { return Ok(()) };
-    match ask {
-        Ask::PlayPause => view.transport_mut().play_pause(),
-        Ask::Speed(speed) => view.transport_mut().play(speed),
+    let moved = match ask {
+        Ask::PlayPause => {
+            view.transport_mut().play_pause();
+            Ok(())
+        }
+        Ask::Speed(speed) => {
+            view.transport_mut().play(speed);
+            Ok(())
+        }
         Ask::Loop => {
             view.toggle_loop();
+            Ok(())
         }
-        Ask::Stop => {
-            view.stop().map_err(|e| e.to_string())?;
-        }
-        Ask::Rewind => {
-            let to = lane.filter(|&start| view.cursor().is_some_and(|at| at > start)).unwrap_or(run.start());
-            return view.rewind(to).map_err(|e| e.to_string());
-        }
-    }
-    Ok(())
+        Ask::Stop => view.stop().map(drop),
+        Ask::Stretch => view.play_stretch().map(drop),
+        Ask::Back | Ask::Next => view.jump_stretch(ask == Ask::Next, Some(run)).map(drop),
+        Ask::Rewind => view.rewind(run.start()),
+    };
+    moved.map_err(|e| e.to_string())
 }
 
 /// Who holds a view's window while the session records.
@@ -264,8 +303,9 @@ pub(crate) fn publish(ctx: &egui::Context, key: TimelineId, state: State) {
 }
 
 /// What a click on the bar in an earlier frame asked of the timeline `key`, once: a frame egui draws in two passes
-/// sees its click in both, so the click's own frame gives nothing.
-pub(crate) fn take(ctx: &egui::Context, key: TimelineId) -> Option<Ask> {
+/// sees its click in both, so the click's own frame gives nothing. Without one, what a command asked of the session's
+/// timeline (AI-1), where the view given is the one that leads.
+pub(crate) fn take(ctx: &egui::Context, key: TimelineId, of: Option<(&Commands, &ViewState)>) -> Option<Ask> {
     let frame = ctx.cumulative_frame_nr();
     shared(ctx, |s| {
         let ask = s.ask.filter(|asked| asked.of == key && asked.frame != frame).map(|asked| asked.ask);
@@ -274,6 +314,7 @@ pub(crate) fn take(ctx: &egui::Context, key: TimelineId) -> Option<Ask> {
         }
         ask
     })
+    .or_else(|| of.filter(|(_, view)| view.leads())?.0.take_play().map(Ask::from))
 }
 
 /// Where the bar drew the transport this frame; none before it did.

@@ -113,6 +113,11 @@ fn read_at(commands: &Commands, file: &std::path::Path, start: Nanos<i64>) -> Tr
 
 /// Waits until the session of `commands` has read the file of job `job`.
 pub(crate) fn read(commands: &Commands, job: JobId) {
+    read_with(commands, job, std::thread::yield_now);
+}
+
+/// [read], calling `turn` between two looks: what lets the session's background work go on.
+pub(crate) fn read_with(commands: &Commands, job: JobId, turn: impl Fn()) {
     let served = commands.clone().served();
     let session = served.session();
     let since = std::time::Instant::now();
@@ -123,7 +128,7 @@ pub(crate) fn read(commands: &Commands, job: JobId) {
             JobStateOwned::Done => return,
             other => panic!("the clip was not read: {other:?}"),
         }
-        std::thread::yield_now();
+        turn();
     }
 }
 

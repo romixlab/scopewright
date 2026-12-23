@@ -15,4 +15,6 @@ code:
 - Done: it opens the port's counted `rx` by path and draws what came as a terminal does, colours included, with
   `ve_terminal`; it answers the device's queries and counts lost bytes (`sw_uart_ui/src/receiving.rs`, `screen.rs`).
 - A device's text gets no clipboard, title, status or links (`ve_terminal::Access::DEVICE`).
-- Missing: a key typed on the screen goes to the port as it is typed, as the terminal encodes it; select, copy and find.
+- Done: a key typed on the screen goes to the port as the terminal encodes it, one request at a time with 64 KiB
+  waiting at most; bytes that are not sent are counted and the reason is said (`Outbox` in `screen.rs`, `panel.rs`).
+- Missing: select, copy and find.

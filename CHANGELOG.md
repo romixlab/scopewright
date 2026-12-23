@@ -21,10 +21,22 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - An old result shows until its recomputed one does; one refused stays, and a toast says why (TL-330).
 - An SPI monitor's frames read as their bytes out and in, on the timeline and for agents (AI-20).
 - The Agent tile runs a program in a terminal inside the app, bound to its tile's project (AI-25, AI-27).
+- Agent tile: start Claude, Codex, Gemini, a shell or a command from its page (AI-26).
+- Agents start with their server and conversation, found in the installers' folders, with the login shell's environment (AI-26).
+- Agent tile: the title says working, waiting, done or failed; Resume and Start again after the end (AI-25).
+- Closing a tile, a project or the app asks once before agents that work or wait end (AI-25).
+- A tile's agent keeps to its own project, and its connections end when the program or project does (AI-27).
 - `layouts.open_widget` takes a place, and an agent of a tile opens views beside its own (AI-28).
 - `view.link` gives an agent a short text that leads to a target, and `view.linked` tells where (AI-28).
-- A selection's menu puts a link to the span on an agent's prompt (AI-29).
+- A link in an agent's terminal is a chip with a card; a click shows the target (AI-28).
+- `layouts.reveal` brings an open widget to the front of its page and project, for agents too (AI-28, AI-1).
+- Ask an agent about a lane or a span, from its menu or by a drag onto the tile (AI-29).
+- UART terminal: keys typed on the screen go to the port as typed; bytes not sent are reported (UART-1).
+- An agent's waiting call shows above its terminal, with Approve once, Grant for this session and Refuse (AI-29).
 - The inspector shows the definition of units, ww_stdlib types and the app's own items a file only names (PLAT-77).
+- A second play button, Shift+Space, plays to the end of a recording and pauses there (TL-356).
+- Two jump buttons, Shift+[ and Shift+], go to the previous or next start or end of a recording (TL-356).
+- `view.play_stretch` and `view.jump_stretch` play and jump the same way, for agents too (TL-356, AI-1).
 
 ### Changed
 
@@ -38,9 +50,13 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Closing the window of a popped-out tile closes the tile, as its menu does; it no longer docks back (PLAT-8).
 - Controls of panels and bars show one card on hover, and live numbers keep their places when they change (PLAT-76).
 - The UART terminal shows its cursor and draws with the terminal the agents use (UART-1).
+- Rewind is the jump back: repeat it, or click with Shift, to reach the session's start (TL-356, TL-286).
+- In a window under 1200 px the transport shows the playhead's time alone; its tooltip tells the length (TL-356).
 
 ### Fixed
 
+- The UART terminal keeps receiving in a hidden tab, reopens a stopped stream, and sends Break after earlier keys (UART-1).
+- An agent or client that leaves goes out of the list of who is present (AI-5).
 - Every run the app writes holds the definitions of its item types, units and settings (PLAT-77).
 - On Hyprland a popped-out tile or a hidden tab no longer freezes the main window (PLAT-8).
 - Follow at rest stays with the recording; it ran after the session's clock, past the project's end (TL-231).
@@ -58,6 +74,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A Restart cancelled in the save question no longer restarts into the update at the next quit (PLAT-48).
 - The demo's CAN lanes no longer say stale; its heat map shows only once the lanes fold into it (PLAT-61).
 - On Wayland, moving a window to another workspace no longer freezes the app's other windows (PLAT-8).
+- Play goes on past the end of a sound lane to the project's end, backwards past its start too (FILE-7).
+- Play starts again wherever it stopped; at the project's end it begins at the start (FILE-7).
+- The view no longer jumps when a sound starts to play; it moves to the playhead smoothly (FILE-7).
 
 ## [0.35.0] - 2026-12-23
 

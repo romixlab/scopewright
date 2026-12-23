@@ -14,6 +14,8 @@ use crate::ui::{app, app_laid};
 const WINDOW_PX: f32 = 700.0;
 /// A window width with room for every part of the bottom bar.
 const WIDE_PX: f32 = 1400.0;
+/// The narrowest window that shows every tool of the bar.
+const NARROW_PX: f32 = 1000.0;
 /// A tool button's name, as eventfull's readout bar gives it (`TOOL_LABEL` and the tool's title).
 const RANGE: &str = "Select with Time range";
 const LASSO: &str = "Select with Lasso";
@@ -135,4 +137,20 @@ fn one_timeline_puts_its_transport_first_in_the_app_bar_and_it_plays() {
     until(&mut h, "the timeline plays", |h| h.query_by_label(PAUSE).is_some());
     let pause = h.get_by_label(PAUSE).rect();
     assert!(pause.min.y >= bar_top(&h) - 0.5, "Pause in the app's bar: {pause:?}");
+}
+
+/// In a window of 1000 px the transport takes its narrow form, and the tools keep their place beside it (TL-356).
+#[test]
+fn a_narrow_window_keeps_the_tools_beside_the_transport() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let mut h = app();
+    h.set_size(egui::vec2(NARROW_PX, WINDOW_PX));
+    h.run_steps(2);
+    assert!(h.query_by_label(TOOLS).is_some(), "the tools show over an empty session");
+    let pos = over_lanes(&h);
+    drop_at(&mut h, pos, sound(dir.path(), "tone.wav"));
+    until(&mut h, "the track shows", |h| h.query_by_label(sw_timeline_ui::EMPTY_TITLE).is_none());
+    h.run_steps(2);
+    let (transport, tools) = (h.get_by_label(TRANSPORT).rect(), h.get_by_label(TOOLS).rect());
+    assert!(transport.max.x <= tools.min.x, "the tools right of the transport: {transport:?}, {tools:?}");
 }

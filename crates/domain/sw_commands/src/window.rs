@@ -166,6 +166,14 @@ pub struct Holding {
     pub captures: Captures,
 }
 
+impl Holding {
+    /// Whether the project closed: its session is gone, or goes on with another project in another store.
+    pub fn has_closed(&self, commands: &Commands) -> bool {
+        let now = commands.captures_of(self.session);
+        now.is_none_or(|now| !Arc::ptr_eq(self.captures.store(), now.store()))
+    }
+}
+
 impl core::fmt::Debug for Holding {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("Holding").field("session", &self.session).finish_non_exhaustive()

@@ -48,8 +48,8 @@ pub(crate) async fn open(process: &Arc<Process>, cx: &CallContext) -> Reply<Sess
         drop(process.remove(session.id));
         return Err(error);
     }
-    opening::attach(process, cx, session.id)?;
-    opening::replace_empty(process, &left, session.id);
+    opening::enter(process, cx, session.id)?;
+    opening::replace_empty(process, cx, (&left, session.id));
     if me.kind == ActorKind::Person {
         crate::demo_dongle::plug_in(process, &session).await?;
     }

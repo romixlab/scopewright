@@ -9,7 +9,6 @@ use eventfull_view::{PlayClock, SystemPlayClock, ViewState};
 use std::sync::Arc;
 use std::time::Duration;
 use sw_api_types::ww_si::Millis;
-use sw_capture::Tick;
 use ve_widget::context::Context;
 
 /// Why the bar's transport is off while the demo loop's timeline is not drawn.
@@ -78,15 +77,15 @@ impl Seen {
 }
 
 impl Drawn {
-    /// Does what `ask`, a click on the bar's transport, says; `lane` is where the lane that plays starts.
+    /// Does what `ask`, a click on the bar's transport, says.
     ///
     /// # Errors
     ///
     /// The window could not move.
-    pub(crate) fn asked(&mut self, ask: Option<Ask>, (now, lane): (Now, Option<Tick>)) -> Result<(), String> {
+    pub(crate) fn asked(&mut self, ask: Option<Ask>, now: Now) -> Result<(), String> {
         let Some(ask) = ask else { return Ok(()) };
         let run = self.run(now);
-        super::apply(&mut self.view, ask, (run, lane))?;
+        super::apply(&mut self.view, ask, run)?;
         self.hold(now)
     }
 
@@ -104,7 +103,7 @@ impl Drawn {
     /// Moves playback on by a frame that draws nothing.
     fn unseen(&mut self, ctx: &egui::Context, (now, playback): (Now, &mut Playback)) -> Result<(), String> {
         #[cfg(not(target_arch = "wasm32"))]
-        self.drive(ctx, playback)?;
+        self.drive(ctx, (now, playback))?;
         self.follow(now, playback)?;
         let run = self.run(now);
         if run.is_none() {
@@ -126,8 +125,8 @@ impl TimelinePanel {
         }
         let Some(commands) = self.commands.clone() else { return };
         let key = self.seen.id();
-        let ask = take(ctx, key);
         self.error = self.rebuild(ctx, cx, &commands).err();
+        let ask = take(ctx, key, self.drawn.as_ref().map(|drawn| (&commands, &drawn.view)));
         let now = self.now(&commands);
         if now.empty && self.start.transport().is_some() {
             publish(ctx, key, State::off(DEMO_UNSEEN));
@@ -144,7 +143,7 @@ impl TimelinePanel {
     /// Does what `ask` says and moves playback on.
     fn frame_unseen(&mut self, ctx: &egui::Context, (now, ask): (Now, Option<Ask>)) -> Result<(), String> {
         let Some(drawn) = &mut self.drawn else { return Ok(()) };
-        drawn.asked(ask, (now, self.playback.lane_start()))?;
+        drawn.asked(ask, now)?;
         drawn.unseen(ctx, (now, &mut self.playback))?;
         self.seen.play_alone(ctx, &mut drawn.view);
         self.places.keep(drawn, now.records);

@@ -1,12 +1,16 @@
 //! The bridge from stdio to the socket, over in-memory pipes in place of stdin and stdout.
 
-use crate::{Bench, me, open, until, window};
+use crate::{Bench, Client, WAIT_MAX, call, me, open, until, window};
+use serde_json::json;
 use std::path::PathBuf;
 use std::sync::Arc;
 use sw_agent::{Preset, Program, Seat, Shown, TellError, TileId, Token};
+use sw_api::sw_api_types::SessionId;
+use sw_api::sw_session_api::{Project as _, Session as _};
 use sw_serve::{BridgeError, Window, bridge};
-use tokio::io::DuplexStream;
+use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _, DuplexStream};
 use tokio::task::JoinHandle;
+use ww_api::prelude::MaxLen;
 
 /// Bytes the in-memory pipe buffers each way.
 const PIPE_BYTES: usize = 64 * 1024;
@@ -126,4 +130,132 @@ async fn a_token_of_no_running_tile_is_refused() {
     let error = ended.await.expect("no panic").expect_err("a wrong token");
     assert!(matches!(error, BridgeError::Closed | BridgeError::Lost(_)), "{error:?}");
     assert_eq!(bench.actors(), 1, "only the person");
+}
+
+/// The bridge of the tile's agent with `token`, and its session.
+async fn agent_of(bench: &Bench, token: [u8; 16]) -> (Client, JoinHandle<Result<(), BridgeError>>) {
+    let (stdio, ended) = bridged_as(bench.dir(), (None, Some(Token::new(token))));
+    (open(stdio).await, ended)
+}
+
+/// The project the calls of `client` act on.
+async fn project_of(client: &Client) -> SessionId {
+    let current = call("query", json!({ "path": "session.current" }));
+    let result = client.peer().call_tool(current).await.expect("it answers");
+    let text = result.content.first().and_then(|block| block.as_text()).expect("text").text.clone();
+    let session: serde_json::Value = serde_json::from_str(&text).expect("a tool answers JSON");
+    let id = session.pointer("/Ok/id").and_then(serde_json::Value::as_u64).expect("a session has an id");
+    SessionId(u32::try_from(id).expect("an id is a u32"))
+}
+
+/// The person opens a second project, which comes to the front.
+async fn second_project(bench: &Bench) -> SessionId {
+    let person = bench.commands.caller();
+    let name = MaxLen::new("bench B".to_owned()).expect("a short name");
+    let second = person.session().new(&person.cx(), name).await.expect("room for one more");
+    assert_eq!(bench.commands.focused(), second, "it is in front");
+    second
+}
+
+/// A call of `client` that waits for the person.
+async fn waiting_call(bench: &Bench, client: &Client) -> JoinHandle<bool> {
+    let peer = client.peer().clone();
+    let cycle = json!({ "path": "devices.pw0.plug.vbus_cycle", "args": { "off": "500 ms" } });
+    let ran = tokio::spawn(async move {
+        let result = peer.call_tool(call("execute", cycle)).await;
+        result.is_ok_and(|result| result.is_error != Some(true))
+    });
+    until("the call waits", || bench.waiting() == 1).await;
+    ran
+}
+
+/// The app ended the connection behind a bridge.
+async fn closed(ended: JoinHandle<Result<(), BridgeError>>) {
+    let ended = tokio::time::timeout(WAIT_MAX, ended).await.expect("the app closes the connection");
+    let error = ended.expect("no panic").expect_err("the app closed it");
+    assert!(matches!(error, BridgeError::Closed | BridgeError::Lost(_)), "{error:?}");
+}
+
+#[tokio::test]
+async fn half_a_greeting_is_closed_and_blocks_nobody() {
+    let bench = Bench::new();
+    let host = bench.host();
+    let _shown = seated(&bench, Token::new([3; 16]));
+    let (half, _) = ww_local_socket::connect(host.socket()).await.expect("the socket opens");
+    let mut half = half.into_inner();
+    half.write_all(b"SCOPEWRIGHT-TILE 0303").await.expect("half a line");
+
+    let (client, _ended) = agent_of(&bench, [3; 16]).await;
+    assert!(me(&client).await.to_string().contains("Claude 2"), "another agent gets in meanwhile");
+    let read = tokio::time::timeout(WAIT_MAX, half.read(&mut [0; 1])).await;
+    assert_eq!(read.expect("the host closes the half one").unwrap_or(0), 0, "closed unanswered");
+    assert_eq!(bench.actors(), 2, "the half one never was an agent");
+}
+
+#[tokio::test]
+async fn a_token_of_an_ended_program_is_refused() {
+    let bench = Bench::new();
+    let _host = bench.host();
+    drop(seated(&bench, Token::new([3; 16])));
+    let (_stdio, ended) = bridged_as(bench.dir(), (None, Some(Token::new([3; 16]))));
+    closed(ended).await;
+    assert_eq!(bench.actors(), 1, "only the person");
+}
+
+#[tokio::test]
+async fn both_connections_of_a_tile_end_with_its_program_and_so_does_a_waiting_call() {
+    let bench = Bench::new();
+    let _host = bench.host();
+    let shown = seated(&bench, Token::new([3; 16]));
+    let (one, one_ended) = agent_of(&bench, [3; 16]).await;
+    let (two, two_ended) = agent_of(&bench, [3; 16]).await;
+    assert_eq!(me(&one).await, me(&two).await, "one agent on two connections");
+    let ran = waiting_call(&bench, &two).await; // the token alone gives no right: the policy asks
+
+    drop(shown);
+    closed(one_ended).await;
+    closed(two_ended).await;
+    until("the call is withdrawn", || bench.waiting() == 0).await;
+    until("the agent leaves", || bench.actors() == 1).await;
+    assert!(!ran.await.expect("no panic"), "the call is refused");
+    assert!(bench.device.cycles().is_empty(), "and nothing ran");
+}
+
+#[tokio::test]
+async fn a_tiles_agent_acts_on_its_project_with_a_second_one_in_front() {
+    let bench = Bench::new();
+    let _host = bench.host();
+    let _shown = seated(&bench, Token::new([3; 16]));
+    let first = bench.commands.focused();
+    let (before, _ended) = agent_of(&bench, [3; 16]).await;
+    let second = second_project(&bench).await;
+    assert_eq!(project_of(&before).await, first, "connected before the second came to the front");
+    let (after, _ended) = agent_of(&bench, [3; 16]).await;
+    assert_eq!(project_of(&after).await, first, "and connected after");
+    assert_eq!(bench.commands.focused(), second, "the person stays where they were");
+}
+
+#[tokio::test]
+async fn a_closed_project_ends_the_connections_of_its_tiles() {
+    let bench = Bench::new();
+    let _host = bench.host();
+    let _shown = seated(&bench, Token::new([3; 16]));
+    let first = bench.commands.focused();
+    let (client, ended) = agent_of(&bench, [3; 16]).await;
+    let second = second_project(&bench).await;
+    let ran = waiting_call(&bench, &client).await;
+
+    // In a window of its own: the main one stays on the second project, which is empty and would close when left.
+    let window = bench.commands.window().expect("room for a window");
+    let person = window.commands().caller();
+    person.session().attach(&person.cx(), first).await.expect("it is open");
+    person.session().project().discard_and_close(&person.cx()).await.expect("closed");
+    closed(ended).await;
+    until("the call is withdrawn", || bench.waiting() == 0).await;
+    until("the agent leaves", || bench.actors() == 1).await;
+    assert!(!ran.await.expect("no panic"), "the call is refused");
+    assert!(bench.device.cycles().is_empty(), "and nothing ran");
+    assert_eq!(bench.commands.focused(), second, "the other project is in front");
+    let (_stdio, again) = bridged_as(bench.dir(), (None, Some(Token::new([3; 16]))));
+    closed(again).await;
 }

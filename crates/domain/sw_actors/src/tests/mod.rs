@@ -1,6 +1,9 @@
 //! The actors as the gate and the commands use them, and the helpers the module tests share.
 
-use crate::{Actors, Call, Connection, Device, Joining, Moved, Refusal, Rights, Ruling, Settings, Settled, actor_id};
+use crate::{
+    Actors, Call, Connection, Device, Joining, Moved, Refusal, Rights, Ruling, Settings, Settled, Tile, WATCHERS_MAX, WatchersFull,
+    Watching, actor_id,
+};
 use sw_actors_api::{ActorsError, ApprovalFilter};
 use sw_api_types::{
     ActorInfoOwned, ActorKind, AnswerOwned, ApprovalStateOwned, Authority, Effects, Face, GrantEnd, RoleOwned, SessionTime,
@@ -97,6 +100,31 @@ fn a_grant_from_an_answer_lets_the_next_calls_through() {
         panic!("the grant covers the next call");
     };
     assert!(matches!(actors.rule(&cycle(AGENT), at(4)), Ruling::Held { .. }), "one call only");
+}
+
+#[test]
+fn the_agent_of_another_tile_takes_a_name_without_what_the_last_one_was_granted() {
+    let actors = bench();
+    let claude = Joining {
+        name: "Claude",
+        kind: ActorKind::Agent,
+        face: Face::Mcp,
+        client: None,
+    };
+    let (ended, new) = (Connection(20), Connection(21));
+    actors.join_named(ended, (&claude, Tile(1)), at(0)).expect("it joins");
+    let Ruling::Held { approval, .. } = actors.rule(&cycle(ended), at(1)) else {
+        panic!("held")
+    };
+    let answer = AnswerOwned::Grant { ends: GrantEnd::Calls(5) };
+    actors.answer(Connection::LOCAL, approval, answer, at(2)).expect("answered");
+
+    // the program of tile 1 ended, and its connection is still to leave
+    actors.join_named(new, (&claude, Tile(2)), at(3)).expect("the name is free");
+    assert!(actors.me(ended).is_err(), "the ended one left");
+    assert!(matches!(actors.rule(&cycle(new), at(4)), Ruling::Held { .. }), "the grant was not for this one");
+    actors.leave(ended);
+    assert!(actors.me(new).is_ok(), "the late leave of the ended one takes nothing from it");
 }
 
 #[test]
@@ -220,7 +248,7 @@ impl std::task::Wake for Wakes {
 fn a_call_that_starts_or_stops_waiting_moves_the_generation_and_wakes() {
     let actors = bench();
     let wakes = std::sync::Arc::new(Wakes(std::sync::atomic::AtomicUsize::new(0)));
-    actors.wake_on_waiting(std::task::Waker::from(wakes.clone()));
+    let _watching = actors.wake_on_waiting(std::task::Waker::from(wakes.clone())).expect("room");
     let woken = || wakes.0.load(std::sync::atomic::Ordering::SeqCst);
     let start = actors.waiting_generation();
 
@@ -238,6 +266,42 @@ fn a_call_that_starts_or_stops_waiting_moves_the_generation_and_wakes() {
     actors.answer(Connection::LOCAL, approval, AnswerOwned::Once, at(2)).expect("the person answers");
     assert_ne!(actors.waiting_generation(), held, "the call stopped waiting");
     assert_eq!(woken(), 2);
+}
+
+#[test]
+fn twenty_tiles_are_all_woken_until_they_close() {
+    let actors = bench();
+    let mut tiles: Vec<_> = (0..20)
+        .map(|_| {
+            let wakes = std::sync::Arc::new(Wakes(std::sync::atomic::AtomicUsize::new(0)));
+            let watching = actors.wake_on_waiting(std::task::Waker::from(wakes.clone())).expect("room");
+            (wakes, Some(watching))
+        })
+        .collect();
+    let woken = |tiles: &[(std::sync::Arc<Wakes>, Option<Watching>)]| -> Vec<usize> {
+        tiles.iter().map(|(wakes, _)| wakes.0.load(std::sync::atomic::Ordering::SeqCst)).collect()
+    };
+
+    let Ruling::Held { approval, .. } = actors.rule(&cycle(AGENT), at(1)) else {
+        panic!("held for a person")
+    };
+    assert_eq!(woken(&tiles), [1; 20], "the call wakes every tile");
+
+    tiles.iter_mut().take(10).for_each(|(_, watching)| *watching = None);
+    actors.answer(Connection::LOCAL, approval, AnswerOwned::Once, at(2)).expect("the person answers");
+    let (closed, open) = (woken(&tiles[..10]), woken(&tiles[10..]));
+    assert_eq!((closed, open), (vec![1; 10], vec![2; 10]), "a closed tile is woken no more");
+}
+
+#[test]
+fn a_closed_watcher_makes_room_when_all_places_are_taken() {
+    let actors = bench();
+    let mut watching: Vec<_> = (0..WATCHERS_MAX)
+        .map(|_| actors.wake_on_waiting(std::task::Waker::noop().clone()).expect("room"))
+        .collect();
+    assert_eq!(actors.wake_on_waiting(std::task::Waker::noop().clone()).err(), Some(WatchersFull));
+    drop(watching.pop());
+    assert!(actors.wake_on_waiting(std::task::Waker::noop().clone()).is_ok());
 }
 
 #[test]

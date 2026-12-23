@@ -2,13 +2,14 @@
 id: AI-29
 title: Ask and approve in the tile
 status: wip
-summary: The approvals an agent waits for show in a strip on its tile, and the timeline hands spans and lanes to its prompt.
+summary: The approvals an agent waits for show on its tile, and the timeline hands spans and lanes to its prompt.
 code:
   - crates/ui/sw_agent_ui/src/strip.rs
   - crates/ui/sw_agent_ui/src/ask.rs
   - crates/domain/sw_agent/src/ask.rs
   - crates/domain/sw_commands/src/hand_over.rs
   - crates/ui/sw_timeline_ui/src/ask.rs
+  - crates/ui/sw_timeline_ui/src/menus.rs
   - crates/ui/sw_actors_ui/src/waiting.rs
 tests:
   - crates/tests/sw_fake_agent/tests/it/strip.rs
@@ -25,6 +26,6 @@ tests:
   prompt: `[sw:14 I2C1, 12.4 to 13.1 ms, 38 transfers]`, a link and what it is.
 - A lane's menu and a drag of a lane or a selected span onto the tile do the same; the tile's edge lights while it is
   over it.
-- The line is at most 256 bytes, without control characters, pasted in brackets when the program asked for that. The
-  app never presses Enter.
-- Missing: the strip's call and buttons, the names and counts of the line, a lane's entry, the drag.
+- The line is at most 256 bytes, without control characters, pasted in brackets. While the program does not ask for
+  such pastes, as at a menu of its own, the line is refused with the reason. The app never presses Enter.
+- Missing: a decoder's lane cannot be handed over, as no link leads to it (AI-28). Asking says so.

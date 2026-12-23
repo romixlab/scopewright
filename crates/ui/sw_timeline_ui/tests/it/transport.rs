@@ -1,5 +1,5 @@
 //! The transport of the app's bottom bar (TL-286): playback is the timeline's alone, so it runs, pauses, stops and
-//! rewinds while the session records, and goes on while another page shows. The playhead moves by a clock the test
+//! jumps while the session records, and goes on while another page shows. The playhead moves by a clock the test
 //! holds.
 
 use crate::record::Bench;
@@ -14,7 +14,7 @@ use eventfull_time::FloatSecs;
 use eventfull_view::{ManualPlayClock, Window};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
-use sw_timeline_ui::{REWIND, STOP, TimelinePanel};
+use sw_timeline_ui::{BACK, NEXT, STOP, STRETCH, TimelinePanel};
 use ww_si::Fixed;
 
 const PLAY: &str = "Play";
@@ -27,6 +27,9 @@ const RECORDED_NS: i64 = 8 * SEC_NS;
 const PLAYED_NS: i64 = SEC_NS;
 /// How far a playhead may lie off a whole second: a step of the clock in f64 seconds, rounded to a tick.
 const ROUND_NS: i64 = 1_000;
+
+/// Frames that hold a glide of the window.
+const GLIDE_FRAMES: usize = 30;
 
 /// The timeline with the app's bar over the session `commands`, its playhead on `clock`.
 fn window(commands: TestSession, clock: &ManualPlayClock) -> Harness<'static, State> {
@@ -118,6 +121,7 @@ fn playback_runs_and_ends_while_the_session_records() {
     press(&mut h, PLAY);
     play_on(&mut h, &clock);
     assert!(went_on(&h, from), "play moves the playhead from {from}: {}", playhead(&h));
+    h.run_steps(GLIDE_FRAMES);
     assert!(!recording_moves_the_view(&mut h, &bench), "the view stays with the playhead");
 
     press(&mut h, PAUSE);
@@ -133,24 +137,31 @@ fn playback_runs_and_ends_while_the_session_records() {
     assert_eq!(h.state().panel.error(), None);
 }
 
-/// Rewind puts the playhead at the start: play goes on from there, and while nothing plays the view goes with it.
+/// The jump back puts the playhead at the recording's start: play goes on from there, and while nothing plays the view
+/// goes with it. The jump forward puts it at the end.
 #[test]
-fn rewind_plays_on_from_the_start() {
+fn the_jumps_go_to_the_recordings_ends() {
     let clock = ManualPlayClock::new();
     let (bench, mut h) = recording(&clock);
     put_playhead(&mut h);
     press(&mut h, PLAY);
     play_on(&mut h, &clock);
-    press(&mut h, REWIND);
-    assert_eq!(playhead(&h), 0, "the playhead is at the start");
+    press(&mut h, BACK);
+    let start = playhead(&h);
+    assert!((0..=SEC_NS).contains(&start), "the playhead is at the start: {start}");
     play_on(&mut h, &clock);
-    assert!(went_on(&h, 0), "play goes on from the start: {}", playhead(&h));
+    assert!(went_on(&h, start), "play goes on from the start: {}", playhead(&h));
 
     press(&mut h, PAUSE);
-    press(&mut h, REWIND);
-    assert_eq!(playhead(&h), 0);
-    assert!(button(&h, REWIND).accesskit_node().is_disabled(), "at the start there is nothing to rewind");
+    h.key_press_modifiers(egui::Modifiers::SHIFT, egui::Key::OpenBracket);
+    h.run_steps(3);
+    assert_eq!(playhead(&h), start, "the key does as the button");
+    assert!(button(&h, BACK).accesskit_node().is_disabled(), "at the start there is nothing before");
+    h.run_steps(GLIDE_FRAMES);
     assert!(!recording_moves_the_view(&mut h, &bench), "the view stays at the start");
+
+    press(&mut h, NEXT);
+    assert!(playhead(&h) >= RECORDED_NS, "the jump forward ends at the end: {}", playhead(&h));
 }
 
 /// On a page not shown the timeline plays on, and the bar's buttons reach it.
@@ -192,7 +203,7 @@ fn a_click_in_a_frame_drawn_twice_acts_once() {
 fn an_empty_session_leaves_the_controls_shown_and_off() {
     let (_clock, commands) = crate::idle::fresh();
     let h = window(commands, &ManualPlayClock::new());
-    for name in [PLAY, STOP, REWIND] {
+    for name in [PLAY, STRETCH, STOP, BACK, NEXT] {
         assert!(button(&h, name).accesskit_node().is_disabled(), "{name} is off");
     }
     let looping = h.get_by_role_and_label(Role::CheckBox, "Loop the selection");
