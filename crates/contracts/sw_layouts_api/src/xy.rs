@@ -1,4 +1,4 @@
-//! How an XY view draws its path, as `set_xy_tube` and `set_xy_grid` take it (TL-262).
+//! How an XY view draws its path, as `set_xy_tube`, `set_xy_grid` and `set_xy_screen` take it (TL-262).
 
 use ww_api::prelude::*;
 
@@ -23,6 +23,31 @@ pub enum XyTube {
     P31,
     /// P39: green, a long afterglow.
     P39,
+}
+
+/// The ground an XY view draws its path on, chosen apart from its tube.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq), ww_repr = u4)]
+pub enum XyScreen {
+    /// A dark screen under a tube's light, otherwise the theme's ground.
+    AsTube,
+    /// The theme's ground, whatever the tube.
+    Theme,
+    /// Black.
+    Black,
+    /// Grey green: P31 or P1 behind clear glass.
+    P31Clear,
+    /// Deep green: a green filter.
+    GreenFilter,
+    /// Deep blue green: P31 behind a blue filter.
+    BlueFilter,
+    /// Dark amber: P7 behind an amber filter.
+    AmberFilter,
+    /// Blue grey: P11 behind clear glass.
+    P11Clear,
+    /// Grey white: P4 without a filter.
+    P4Bare,
+    /// Pale yellow: P7 without a filter.
+    P7Bare,
 }
 
 /// The grid under an XY view's path.
