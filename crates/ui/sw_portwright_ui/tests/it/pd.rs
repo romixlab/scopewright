@@ -205,6 +205,7 @@ fn a_refused_vbus_says_why() {
     until(&mut h, "the refusal", |h| shows(h, "Failed: VBUS refused, the switch cut out."));
     assert!(shows(&h, "Negotiation: VBUS, 2 of 4 done"));
     assert!(h.query_by_label("refused").is_some());
+    until(&mut h, "the last message", |h| shows(h, "VBUS off"));
     h.snapshot_options("pd_cut", &snapshot_options());
 }
 
