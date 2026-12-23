@@ -1,7 +1,7 @@
 //! Panels of a device under a role, each a widget kind: [role_panel!](crate::role_panel) submits one, and
 //! [RoleWidget] carries whichever its tab names, saved with the layout as its kind, role and path.
 
-use crate::{Api, device_source};
+use crate::{PanelApi, device_source};
 use egui::{Id, Ui, WidgetText};
 use serde::{Deserialize, Serialize};
 use sw_api::sw_api_types::WidgetSourceOwned;
@@ -40,7 +40,7 @@ pub struct RolePanelKind {
     /// What it shows, as a sentence.
     pub about: &'static str,
     /// A new panel of the device at the place.
-    pub open: fn(Api, Place) -> Box<dyn RolePanel>,
+    pub open: fn(PanelApi, Place) -> Box<dyn RolePanel>,
 }
 
 inventory::collect!(RolePanelKind);
@@ -114,7 +114,7 @@ impl Widget for RoleWidget {
         if self.place.role.is_empty() {
             return;
         }
-        self.panel = self.kind().zip(crate::api(cx)).map(|(kind, api)| (kind.open)(api, self.place.clone()));
+        self.panel = self.kind().zip(PanelApi::of(cx)).map(|(kind, api)| (kind.open)(api, self.place.clone()));
     }
 
     fn base_title(&self) -> &'static str {
