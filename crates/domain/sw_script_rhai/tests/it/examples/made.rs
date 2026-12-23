@@ -146,8 +146,9 @@ fn decoded(name: &str, path: &str, payloads: &[Vec<u8>]) -> Vec<ScriptItemOwned>
     let run = capture.id();
     capture.close().expect("the run closes");
 
+    let kind = Rhai.decoder(name, &example(name), &Limits::default(), Arc::new(|| Go::On));
     let recipe = Recipe {
-        kind: Arc::new(Rhai.decoder(name, &example(name), &Limits::default()).expect("it compiles")),
+        kind: Arc::new(kind.expect("it compiles")),
         params: Vec::new(),
         host: Arc::new(Host::new(Place::App, ANSWER_MAX)),
         name: name.to_owned(),
