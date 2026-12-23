@@ -2,6 +2,7 @@
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 use sw_agent::{Agents, Preset, Program, Seat, Shown, TellError, TileId, Token};
 use sw_api_types::SessionId;
 
@@ -57,4 +58,38 @@ pub(crate) fn start(agents: &Agents, tile: u64, session: u32) -> (Shown, Arc<Cou
     let program = Arc::new(Counted::default());
     agents.started(TileId(tile), program.clone());
     (shown, program)
+}
+
+/// A clock that moves when a test says so, and what waits on it.
+#[derive(Clone, Default)]
+pub(crate) struct Clock(Arc<Mutex<Waiting>>);
+
+#[derive(Default)]
+struct Waiting {
+    now: Duration,
+    /// What drops, and when.
+    held: Vec<(Duration, Box<dyn Send>)>,
+}
+
+impl Clock {
+    /// A table whose tiles are waited for on this clock.
+    pub(crate) fn agents(&self) -> Agents {
+        let waiting = Arc::clone(&self.0);
+        Agents::with_timer(move |wait, held| {
+            let mut waiting = waiting.lock().expect("no test panics with it");
+            let due = waiting.now + wait;
+            waiting.held.push((due, held));
+        })
+    }
+
+    /// Moves on by `millis`: what was held until then drops.
+    pub(crate) fn pass(&self, millis: u64) {
+        let mut waiting = self.0.lock().expect("no test panics with it");
+        waiting.now += Duration::from_millis(millis);
+        let (now, held) = (waiting.now, std::mem::take(&mut waiting.held));
+        let (due, later): (Vec<_>, Vec<_>) = held.into_iter().partition(|(at, _)| *at <= now);
+        waiting.held = later;
+        drop(waiting);
+        drop(due);
+    }
 }

@@ -1,7 +1,8 @@
 //! Seats, tokens and ends.
 
-use crate::support::{start, token};
+use crate::support::{Clock, start, token};
 use futures_lite::future::{block_on, poll_once};
+use std::time::Duration;
 use sw_agent::{AGENTS_MAX, Agents, Phase, TellError, TileId};
 use sw_api_types::SessionId;
 
@@ -43,4 +44,125 @@ fn a_bounded_number_runs() {
     let _shown: Vec<_> = tiles.map(|tile| start(&agents, tile, 1)).collect();
     let seat = agents.seats().into_iter().next().map(|seat| sw_agent::Seat { tile: TileId(99), ..seat });
     assert!(agents.sit(seat.expect("some run"), token(99)).is_err());
+}
+
+#[test]
+fn a_tile_rebuilt_within_2_s_keeps_its_program_and_its_connections() {
+    let clock = Clock::default();
+    let agents = clock.agents();
+    let (shown, program) = start(&agents, 1, 1);
+    let mut held = Box::pin(agents.hold(&token(1)).expect("it runs").ended());
+    drop(shown);
+    clock.pass(1_999);
+    assert!(agents.hold(&token(1)).is_some(), "it still runs, and may connect");
+    let (again, seat, _program) = agents.show(TileId(1)).expect("the tile of the other window finds it");
+    assert_eq!(seat.name, "Claude");
+    clock.pass(10_000);
+    assert_eq!(program.ends(), 0, "the wait is off");
+    assert!(block_on(poll_once(held.as_mut())).is_none(), "its connection never noticed");
+
+    drop(again);
+    clock.pass(1_999);
+    assert_eq!(program.ends(), 0, "the next wait is a whole one");
+    clock.pass(1);
+    assert_eq!(program.ends(), 1, "no tile came");
+    block_on(held);
+    assert!(agents.show(TileId(1)).is_none() && agents.hold(&token(1)).is_none());
+}
+
+#[test]
+fn a_tile_that_moves_twice_in_2_s_has_the_whole_time_again() {
+    let clock = Clock::default();
+    let agents = clock.agents();
+    let (shown, program) = start(&agents, 1, 1);
+    drop(shown);
+    clock.pass(1_500);
+    drop(agents.show(TileId(1)).expect("it runs"));
+    clock.pass(1_500);
+    assert_eq!(program.ends(), 0, "the first wait is over, the second is not");
+    clock.pass(500);
+    assert_eq!(program.ends(), 1);
+}
+
+#[test]
+fn a_program_goes_on_while_one_of_two_tiles_shows_it() {
+    let clock = Clock::default();
+    let agents = clock.agents();
+    let (one, program) = start(&agents, 1, 1);
+    let two = agents.show(TileId(1)).expect("it runs");
+    drop(one);
+    clock.pass(5_000);
+    assert_eq!(program.ends(), 0);
+    drop(two);
+    clock.pass(2_000);
+    assert_eq!(program.ends(), 1);
+}
+
+#[test]
+fn the_program_before_in_a_tile_takes_nothing_from_the_next() {
+    let clock = Clock::default();
+    let agents = clock.agents();
+    let (old, first) = start(&agents, 1, 1);
+    let (_new, second) = start(&agents, 1, 1);
+    assert_eq!(first.ends(), 1, "a restart ends the one before");
+    drop(old);
+    clock.pass(5_000);
+    assert_eq!(second.ends(), 0, "the new one has its own tile");
+}
+
+#[test]
+fn a_program_that_ended_by_itself_leaves_its_text_and_a_spent_token() {
+    let clock = Clock::default();
+    let agents = clock.agents();
+    let (_shown, _program) = start(&agents, 1, 1);
+    let ended = agents.on_end(&token(1));
+    agents.set_phase(TileId(1), Phase::Working);
+    let held = agents.hold(&token(1)).expect("it runs").ended();
+    ended();
+    block_on(held);
+    assert!(agents.hold(&token(1)).is_none(), "nobody speaks for it any more");
+    agents.set_phase(TileId(1), Phase::Working);
+    assert_eq!(agents.working(None), [], "a late status asks nothing at a close");
+    assert_eq!(agents.phase(TileId(1)), None);
+    assert_eq!(agents.tell(TileId(1), "x"), Err(TellError::Ended));
+    assert_eq!(agents.seats(), []);
+    assert!(agents.show(TileId(1)).is_some(), "a tile rebuilt shows its last text");
+}
+
+#[test]
+fn only_agents_that_work_or_wait_are_asked_about() {
+    let agents = Agents::default();
+    let phases = [Phase::Idle, Phase::Working, Phase::Waiting, Phase::Done];
+    let _shown: Vec<_> = (1..)
+        .zip(phases)
+        .map(|(tile, phase)| {
+            let shown = start(&agents, tile, 1);
+            agents.set_phase(TileId(tile), phase);
+            shown
+        })
+        .collect();
+    let tiles: Vec<TileId> = agents.working(Some(SessionId(1))).into_iter().map(|working| working.seat.tile).collect();
+    assert_eq!(tiles, [TileId(2), TileId(3)]);
+}
+
+#[test]
+fn a_quit_asks_every_program_and_waits_for_those_that_go_on() {
+    let agents = Agents::default();
+    let (_one, first) = start(&agents, 1, 1);
+    let (_two, second) = start(&agents, 2, 2);
+    let (over, goes_on) = (agents.on_end(&token(1)), agents.on_end(&token(2)));
+    let ends = agents.end_all();
+    assert_eq!((first.ends(), second.ends()), (1, 1));
+    assert!(agents.hold(&token(1)).is_none() && agents.hold(&token(2)).is_none(), "no token is good any more");
+    over();
+    assert!(!ends.wait(Duration::ZERO), "the second still runs");
+    drop(goes_on);
+    assert!(agents.end_all().wait(Duration::ZERO), "nothing is left to wait for");
+
+    let (_three, _third) = start(&agents, 3, 1);
+    let over = agents.on_end(&token(3));
+    let ends = agents.end_all();
+    let thread = std::thread::spawn(over);
+    assert!(ends.wait(Duration::from_secs(20)), "it returns as the program ends");
+    thread.join().expect("no panic");
 }

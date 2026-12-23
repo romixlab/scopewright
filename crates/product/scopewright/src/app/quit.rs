@@ -4,8 +4,10 @@
 //! A close of the main window asks first about every open project with unsaved changes, in the window that shows it,
 //! one after the other, and waits for the saves that run ([App::ask_before_quit]). Discard is only noted until every
 //! project is answered about, so a Cancel leaves the projects as they were.
+//! The last question is about the agents that still work (AI-25).
 
 use eframe::egui::{Context, ViewportCommand, ViewportId};
+use sw_agent_ui::{EndAnswer, EndQuestion};
 use sw_api::sw_api_types::SessionId;
 use sw_api::sw_session_api::{Project as _, Session as _, SessionError};
 use sw_panels::{Failed, Started};
@@ -30,10 +32,24 @@ pub(super) struct Quitting {
     discarding: Started<()>,
     /// The session asked about now.
     asking: Option<SessionId>,
+    /// The question about the agents that work.
+    agents: AgentsAsk,
     /// The person was told that a save is waited for.
     told: bool,
     /// Nothing is left to ask: the window closes.
     over: bool,
+}
+
+/// The question about the agents that end with the app, once per quit.
+#[derive(Default)]
+enum AgentsAsk {
+    /// It did not come up.
+    #[default]
+    NotYet,
+    /// It is open, about the agents that worked as it came up.
+    Open(EndQuestion),
+    /// The person answered.
+    Answered(EndAnswer),
 }
 
 /// What a quit does next.
@@ -45,6 +61,8 @@ enum Next {
         /// A save is waited for.
         saving: bool,
     },
+    /// Asks about the agents that work.
+    AskAgents(EndQuestion),
     /// Discards the sessions noted.
     Discard(Vec<SessionId>),
     /// Closes the window.
@@ -57,6 +75,20 @@ async fn discard(window: &sw_commands::Window, id: SessionId) -> Result<(), Call
     let cx = api.cx();
     api.session().attach(&cx, id).await?;
     api.session().project().discard_and_close(&cx).await
+}
+
+/// Draws `question` over the main window and notes the answer for the next frame.
+fn ask_about_agents(ctx: &Context, quitting: &mut Quitting, question: EndQuestion) {
+    if matches!(quitting.agents, AgentsAsk::NotYet) {
+        ctx.send_viewport_cmd_to(ViewportId::ROOT, ViewportCommand::Focus);
+    }
+    quitting.agents = match question.modal(ctx, "Scopewright") {
+        Some(answer) => {
+            ctx.request_repaint();
+            AgentsAsk::Answered(answer)
+        }
+        None => AgentsAsk::Open(question),
+    };
 }
 
 impl App {
@@ -92,7 +124,7 @@ impl App {
     }
 
     /// Takes the answer given and the end of the discard since the last frame; whether the quit goes on. It does not
-    /// after a Cancel or a discard that failed, which the main window says.
+    /// after a Cancel, a "Keep open", or a discard that failed, which the main window says.
     fn goes_on(&mut self, quitting: &mut Quitting) -> bool {
         match self.quit_answer() {
             Some(QuitAnswer::Cancelled) => return false,
@@ -102,6 +134,9 @@ impl App {
                 quitting.noted.push(id);
             }
             None => {}
+        }
+        if matches!(quitting.agents, AgentsAsk::Answered(EndAnswer::Stay)) {
+            return false;
         }
         match quitting.discarding.poll().into_iter().find_map(Result::err) {
             Some(failure) => {
@@ -129,7 +164,7 @@ impl App {
     }
 
     /// What `quitting` does next: the project asked about stays until it is settled, then the main window's comes
-    /// before the others.
+    /// before the others, and the agents last.
     fn next_of(&mut self, quitting: &Quitting) -> Next {
         if !quitting.discarding.is_empty() || self.keepers().any(|keeper| keeper.answering()) {
             return Next::Wait { saving: false };
@@ -145,6 +180,14 @@ impl App {
         }
         if !sent.is_empty() || left.iter().any(|found| found.saving) {
             return Next::Wait { saving: true };
+        }
+        let agents = match &quitting.agents {
+            AgentsAsk::NotYet => EndQuestion::new(self.working_agents(None)),
+            AgentsAsk::Open(question) => Some(question.clone()),
+            AgentsAsk::Answered(_) => None,
+        };
+        if let Some(question) = agents {
+            return Next::AskAgents(question);
         }
         let noted: Vec<SessionId> = left.iter().map(|found| found.session).filter(|id| quitting.noted.contains(id)).collect();
         if !noted.is_empty() {
@@ -184,6 +227,7 @@ impl App {
                 }
                 ctx.request_repaint_after(SAVED_YET.into());
             }
+            Next::AskAgents(question) => ask_about_agents(ctx, quitting, question),
             Next::Discard(noted) => {
                 self.discard(quitting, noted);
                 ctx.request_repaint();
@@ -235,15 +279,18 @@ impl App {
         }
     }
 
-    /// Lets no agent call any more, then closes the file of every open project.
+    /// Lets no agent call any more and asks their programs to end, then closes the file of every open project. The app
+    /// waits for the programs last, and no longer than a pseudo terminal lets one go on.
     pub(super) fn quit(&mut self) {
         #[cfg(not(target_arch = "wasm32"))]
-        {
+        let programs = {
             if let Some(agents) = self.agents.take() {
                 agents.close();
             }
-            self.end_programs();
-        }
+            self.end_programs()
+        };
         self.session.commands().quit();
+        #[cfg(not(target_arch = "wasm32"))]
+        programs.wait(ve_pty::GRACE);
     }
 }
