@@ -57,16 +57,9 @@ impl ByPath for Acting {
         let session = process.session(cx);
         let api = self.inner.api();
         let text = device_path(&self.role, api.as_deref(), path);
-        // `inner` is the device of `key` for good: what is compared here is what the call reaches.
-        let carried = op.payload().map_or(&[][..], |(_, bytes)| bytes);
-        let leave = locked(&process.bindings).take(&BindingKey::of(cx, op.access(), &text), self.key.as_deref(), carried);
-        let binding = match leave {
-            Leave::Given(binding) if binding.left(session.id) => {
-                return denied(&process, &session, &binding, (&self.role, &text), SESSION_MOVED);
-            }
-            Leave::Other(binding) => return denied(&process, &session, &binding, (&self.role, &text), DEVICE_MOVED),
-            Leave::Given(binding) => Some(binding).filter(|binding| binding.acting),
-            Leave::Unasked => None,
+        let binding = match self.leave(&process, &session, cx, &op, &text) {
+            Ok(binding) => binding,
+            Err(denied) => return Box::pin(core::future::ready(Err(denied))),
         };
         let line = configure_of(api.as_deref(), path);
         let writes = matches!(op, PathOp::Write(_));
@@ -114,19 +107,28 @@ impl MountBackend for Acting {
     }
 }
 
-/// Answers a call that was let run as `binding`, but not where it came to, without a request to the device; one that
-/// acts on hardware leaves its act.
-fn denied<'a>(
-    process: &Process,
-    session: &Session,
-    binding: &Binding,
-    (role, path): (&str, &str),
-    why: &str,
-) -> BoxFuture<'a, Result<PathAnswer, Error>> {
-    if binding.acting {
-        session.record(binding.act(Some(role), path, process.clock.now(), OutcomeOwned::Denied));
+impl Acting {
+    /// What let the call `op` at `path` run, for its act; `None` for a call that gets none.
+    ///
+    /// # Errors
+    ///
+    /// The call was let run, but not on this device or not in `session`: it makes no request to the device, and one
+    /// that acts on hardware leaves its act here.
+    fn leave(&self, process: &Process, session: &Session, cx: &CallContext, op: &PathOp, path: &str) -> Result<Option<Binding>, Error> {
+        let carried = op.payload().map_or(&[][..], |(_, bytes)| bytes);
+        // `inner` is the device of `key` for good: what is compared here is what the call reaches.
+        let leave = locked(&process.bindings).take(&BindingKey::of(cx, op.access(), path), self.key.as_deref(), carried);
+        let (binding, why) = match leave {
+            Leave::Unasked => return Ok(None),
+            Leave::Given(binding) if binding.left(session.id) => (binding, SESSION_MOVED),
+            Leave::Given(binding) => return Ok(Some(binding).filter(|binding| binding.acting)),
+            Leave::Other(binding) => (binding, DEVICE_MOVED),
+        };
+        if binding.acting {
+            session.record(binding.act(Some(&self.role), path, process.clock.now(), OutcomeOwned::Denied));
+        }
+        Err(Error::new(ErrorKind::Denied, why.to_owned()))
     }
-    Box::pin(core::future::ready(Err(Error::new(ErrorKind::Denied, why.to_owned()))))
 }
 
 /// Writes the I2C call `call` of the device of `role`, with the argument bytes `args`, answered as `answer` over

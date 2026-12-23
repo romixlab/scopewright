@@ -369,7 +369,6 @@ fn sink_item(resource: &Resource<'_>) -> bool {
 }
 
 /// The role of the device at `at`, and the hub's key of the device it has or, while it is unplugged, had last.
-// spirit-level: allow(exact-units-plain-number) the index of the generated devices[] array, a plain u32 on the wire
 fn seat(process: &Process, at: u32) -> Option<(String, Option<String>)> {
     let (role, mounted) = process.devices.seat_of(at)?;
     let key = mounted.unwrap_or_else(|| process.actors.device_of(&role));
@@ -389,28 +388,29 @@ impl Args {
         match resource.payload_text(APPROVAL_ARGS_MAX) {
             Ok(Some(shown)) if shown.cut => {
                 // Only the whole text tells its length.
-                let whole = resource.payload_text(usize::MAX).ok().flatten().map_or(usize::MAX, |whole| whole.text.len());
+                let whole = resource.payload_text(usize::MAX).ok().flatten();
+                let hidden = whole.as_ref().and_then(|whole| whole.text.as_bytes().get(shown.text.len()..));
                 Self {
-                    hidden: bytes(whole.saturating_sub(shown.text.len())),
+                    hidden: hidden.map_or(Bytes::new(u32::MAX), size),
                     text: shown.text,
                 }
             }
             Ok(Some(shown)) => Self { text: shown.text, hidden: Bytes::new(0) },
             Ok(None) => Self { text: String::new(), hidden: Bytes::new(0) },
             Err(e) => {
-                let carried = resource.payload.as_ref().and_then(|payload| payload.bytes().ok()).map_or(1, |bytes| bytes.len());
+                let carried = resource.payload.as_ref().and_then(|payload| payload.bytes().ok());
                 Self {
                     text: format!("(arguments not readable: {e})"),
-                    hidden: bytes(carried.max(1)),
+                    hidden: carried.map_or(Bytes::new(1), |bytes| size(&bytes).max(Bytes::new(1))),
                 }
             }
         }
     }
 }
 
-/// `count` bytes, or as many as fit.
-fn bytes(count: usize) -> Bytes<u32> {
-    Bytes::new(u32::try_from(count).unwrap_or(u32::MAX))
+/// How long `bytes` are, or the most that fits.
+fn size(bytes: &[u8]) -> Bytes<u32> {
+    Bytes::new(u32::try_from(bytes.len()).unwrap_or(u32::MAX))
 }
 
 /// How the call touches the actors' rights: the `actors` commands that give or take them pass hard rules, not the

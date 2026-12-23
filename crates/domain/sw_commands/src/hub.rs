@@ -52,7 +52,6 @@ impl Bench {
         self.roles.bindings().iter().map(shown).collect()
     }
 
-    /// What `hub.devices` shows of each device: the hub's findings, its label and its role.
     /// Each role with the key of its device.
     fn bound(&self) -> Vec<Bound> {
         let bindings = self.roles.bindings().iter();
@@ -61,6 +60,7 @@ impl Bench {
             .collect()
     }
 
+    /// What `hub.devices` shows of each device: the hub's findings, its label and its role.
     fn devices(&self) -> Vec<(Found, Option<String>, Option<String>)> {
         let shown = |found: &Found| {
             let label = self.roles.label(&found.key).map(str::to_owned);
