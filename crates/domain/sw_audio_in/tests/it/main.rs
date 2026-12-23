@@ -3,6 +3,7 @@
 
 mod live;
 mod meter;
+mod refused;
 mod take;
 mod watch;
 mod words;
@@ -38,6 +39,7 @@ const WAIT_MAX: Duration = Duration::from_secs(60);
 /// A session of the person with the fake card `endpoint` under [ROLE] when `connected`, its library in a scratch
 /// folder.
 struct Bench {
+    commands: Commands,
     api: sw_api::Caller,
     input: Arc<FakeInput>,
     _root: tempfile::TempDir,
@@ -78,7 +80,7 @@ impl Bench {
             block_on(api.hub().bind(&cx, role.clone(), key)).expect("the card is found");
             block_on(api.hub().connect(&cx, role)).expect("bound");
         }
-        Self { api, input, _root: root }
+        Self { commands, api, input, _root: root }
     }
 
     fn reach(&self) -> Reach {

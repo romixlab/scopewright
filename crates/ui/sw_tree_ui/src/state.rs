@@ -85,6 +85,8 @@ pub(crate) enum Answer {
     Waiting,
     /// The device answered these bytes.
     Bytes(Vec<u8>),
+    /// The device refused the value of a write with an error of its API, these bytes.
+    Refused(Vec<u8>),
     /// The gate, the slot or the device refused it, or it was not sent.
     Failed(String),
     /// On its way, held until the person answers the question under its row (DEV-27).

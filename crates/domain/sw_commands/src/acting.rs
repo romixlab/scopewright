@@ -16,11 +16,12 @@ use sw_api_types::{OutcomeOwned, REASON_MAX, SessionTime, TimeRange};
 use sw_i2c::{Answered, BusCall};
 use sw_session_api::ChangeKind;
 use wire_weaver::CallContext;
-use wire_weaver::by_path::{ByPath, PathAnswer, PathOp};
+use wire_weaver::by_path::{ByPath, PathAnswer, PathOp, Written, write_error};
 use wire_weaver::call::{BoxFuture, Error, ItemStream};
 use wire_weaver::slot::MountBackend;
 use wire_weaver::ww_api::mount::MountPresenceOwned;
 use ww_self::ApiBundleOwned;
+use ww_self::expr::to_expr;
 use ww_si::Nanos;
 
 /// A device mounted under a role; requests go to `inner`.
@@ -54,8 +55,9 @@ impl ByPath for Acting {
         let text = device_path(&self.role, api.as_deref(), path);
         let binding = locked(&process.bindings).take(&BindingKey::of(cx, &text));
         let line = configure_of(api.as_deref(), path);
-        let sets_card = matches!(op, PathOp::Write(_)) && sound_of(&process, &self.role).is_some();
-        let i2c = api.and_then(|api| sw_i2c::bus_call(&api, path)).zip(match &op {
+        let writes = matches!(op, PathOp::Write(_));
+        let sets_card = writes && sound_of(&process, &self.role).is_some();
+        let i2c = api.as_deref().and_then(|api| sw_i2c::bus_call(api, path)).zip(match &op {
             PathOp::Call(args) => Some(args.clone()),
             _ => None,
         });
@@ -71,7 +73,9 @@ impl ByPath for Acting {
             if let Some(port) = line {
                 configured(&process.lines, &self.role, port, &answer);
             }
-            if sets_card && answer.is_ok() {
+            let refused = if writes { refusal(&answer, api.as_deref(), path) } else { None };
+            let outcome = outcome(&answer, refused);
+            if sets_card && outcome == OutcomeOwned::Ok {
                 process.note(ChangeKind::Sources);
             }
             if let Some((call, args)) = i2c {
@@ -79,10 +83,6 @@ impl ByPath for Acting {
             }
             let Some(binding) = binding else {
                 return answer;
-            };
-            let outcome = match &answer {
-                Ok(_) => OutcomeOwned::Ok,
-                Err(e) => failed(e),
             };
             session.record(binding.act(Some(&self.role), &text, answered, outcome));
             answer
@@ -126,9 +126,33 @@ fn transcribe(
     session.record_i2c(&item, (role, &call.bus), span);
 }
 
+/// Why the device refused the value of a write at `path` of its `api`, as a Rust expression ("PowerError::Latched");
+/// `None` when it took the value or failed otherwise.
+fn refusal(answer: &Result<PathAnswer, Error>, api: Option<&ApiBundleOwned>, path: &[u32]) -> Option<String> {
+    let Ok(PathAnswer::Bytes(bytes)) = answer else { return None };
+    let written = PathAnswer::Bytes(bytes.clone()).into_written().ok()?;
+    if written == Written::Done {
+        return None;
+    }
+    let named = api.and_then(|api| {
+        let error = written.error(api, path).ok()??;
+        to_expr(&error, write_error(api, path)?, api).ok()
+    });
+    Some(named.unwrap_or_else(|| "refused, for a reason the device's API does not name".to_owned()))
+}
+
+/// The outcome of a request answered with `answer`, whose value the device `refused` for that reason.
+fn outcome(answer: &Result<PathAnswer, Error>, refused: Option<String>) -> OutcomeOwned {
+    match (answer, refused) {
+        (Ok(_), None) => OutcomeOwned::Ok,
+        (Ok(_), Some(why)) => failed(&why),
+        (Err(e), _) => failed(&e.to_string()),
+    }
+}
+
 /// The outcome of a call the device answered with `error`.
-fn failed(error: &Error) -> OutcomeOwned {
-    let text = clipped(&error.to_string(), REASON_MAX);
+fn failed(error: &str) -> OutcomeOwned {
+    let text = clipped(error, REASON_MAX);
     OutcomeOwned::Failed {
         error: ww_api::prelude::MaxLen::new(text).expect("clipped to REASON_MAX"),
     }

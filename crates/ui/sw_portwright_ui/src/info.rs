@@ -2,7 +2,7 @@
 //! (DEV-2).
 
 use crate::board::BOARD;
-use egui::Ui;
+use egui::{Label, Ui};
 use sw_panels::{DevicePanel, DeviceView, Failed};
 use sw_portwright::info::Info;
 use ve_device::{BoardPicture, Number, PanelButton, Section, State, TextEntry, Value, block, row, row_with, sign};
@@ -120,10 +120,17 @@ fn label(ui: &mut Ui, device: &DevicePanel<Info>, asks: &mut Vec<Ask>) {
             field.state(part(device, item)).show(ui).wanted
         })
     };
-    let about = "Kept in the dongle, so every computer shows it.";
+    let (about, about_notes) = if info.is_label_kept() {
+        (
+            "Kept in the dongle, so every computer shows it.",
+            "What to know about this dongle. Kept in it, like the name.",
+        )
+    } else {
+        let about = "Every computer shows it, until the dongle loses its power.";
+        (about, "What to know about this dongle. Lost with its power, like the name.")
+    };
     asks.extend(entry(ui, ("name", about), NAME, info.name.as_deref()).map(Ask::Name));
-    let about = "What to know about this dongle. Kept in it, like the name.";
-    asks.extend(entry(ui, ("notes", about), NOTES, info.notes.as_deref()).map(Ask::Notes));
+    asks.extend(entry(ui, ("notes", about_notes), NOTES, info.notes.as_deref()).map(Ask::Notes));
 }
 
 /// The serial number, short; a click copies all of it.
@@ -175,7 +182,10 @@ fn last_reset(ui: &mut Ui, device: &DevicePanel<Info>) {
         let value = Value::new("boots", about, Number::count(starts, "")).digits_width(0.0);
         row(ui, "boots", |ui| ui.add(value.state(part(device, "device.last_reset.boot_count"))));
         if let Some(crash) = info.crash() {
-            ui.label(crash).on_hover_text("What the firmware saved of its last crash.");
+            let about = "What the firmware saved of its last crash.";
+            // greyed with the other values once the dongle is gone
+            let is_live = device.state() == State::Ready;
+            ui.add_enabled(is_live, Label::new(crash)).on_hover_text(about).on_disabled_hover_text(about);
         }
     });
 }

@@ -49,7 +49,7 @@ fn level_state(device: &DevicePanel<Pins>) -> State {
     }
 }
 
-/// Why VIO cannot be set on a board that makes one level only.
+/// Why nothing changes VIO on a board that makes one level only.
 fn fixed(pins: &Pins) -> Option<String> {
     let range = pins.vio_range.as_ref().filter(|range| range.min == range.max)?;
     Some(format!("VIO is fixed at {} on this board.", written(Some(range.max.to_f64()))))
@@ -92,8 +92,9 @@ fn takes(range: &VioRange, level: &Volt) -> bool {
 
 /// Measures the target's level and takes it.
 fn detect(ui: &mut Ui, device: &DevicePanel<Pins>) -> Option<Ask> {
-    let held = device.model().sbu_holder().map(|holder| format!("{}. Let go first.", words::held(&holder)));
-    let hold = fixed(device.model()).or_else(|| device.missing("vio.target").map(str::to_owned)).or(held);
+    let pins = device.model();
+    let held = pins.sbu_holder().map(|holder| format!("{}. Let go first.", words::held(&holder)));
+    let hold = fixed(pins).or_else(|| device.missing("vio.target").map(str::to_owned)).or(held);
     let about = "Measures the level the device holds the SBU pins at and sets VIO to it. It takes up to 1 s; VIO goes to \
         3.3 V meanwhile, and the pull-ups go off.";
     let button = PanelButton::new("Find the level", about).state(control(device, DETECT, hold));

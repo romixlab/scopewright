@@ -104,6 +104,9 @@ fn job(ui: &mut Ui, job: Option<&JobInfoOwned>) {
             ui.label("cancelled")
                 .on_hover_text("Its job was cancelled. Detach it and attach it again to go on.");
         }
+        JobStateOwned::Unknown(_) => {
+            ve_theme::props::notice(ui, Tone::Warn, "its job ended in a state this app does not know");
+        }
     }
 }
 

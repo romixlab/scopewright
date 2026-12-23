@@ -13,7 +13,7 @@ use sw_api::sw_devices_api::SOUND_KEY_PREFIX;
 use sw_api::sw_session_api::SourceTakesOwned;
 use sw_tree::Path;
 use sw_tree::device::{self, Reached};
-use wire_weaver::by_path::PathOp;
+use wire_weaver::by_path::{PathAnswer, PathOp, Written};
 use ww_api::prelude::{DeserializeShrinkWrapOwned, MaxLen};
 use ww_self::ApiBundleOwned;
 
@@ -178,9 +178,23 @@ async fn property<T: DeserializeShrinkWrapOwned>(api: &Caller, role: &str, model
 
 /// Sends `op` to the item `name` of the card of `role`; the answer's bytes.
 pub(crate) async fn request(api: &Caller, role: &str, model: &ApiBundleOwned, name: &str, op: PathOp) -> Result<Vec<u8>, String> {
+    asked(api, role, model, name, op).await?.into_bytes().map_err(|e| e.to_string())
+}
+
+/// Writes `bytes` to the property `name` of the card of `role`.
+pub(crate) async fn write(api: &Caller, role: &str, model: &ApiBundleOwned, name: &str, bytes: Vec<u8>) -> Result<(), String> {
+    let written = asked(api, role, model, name, PathOp::Write(bytes)).await?.into_written();
+    match written.map_err(|e| e.to_string())? {
+        Written::Done => Ok(()),
+        Written::Refused(refusal) => answer(&refusal),
+    }
+}
+
+/// Sends `op` to the item `name` of the card of `role`.
+async fn asked(api: &Caller, role: &str, model: &ApiBundleOwned, name: &str, op: PathOp) -> Result<PathAnswer, String> {
     let path = at(model, name)?;
     let answer = device::request(api.clone(), role.to_owned(), path, op).await;
-    answer.map_err(|e| e.to_string())?.into_bytes().map_err(|e| e.to_string())
+    answer.map_err(|e| e.to_string())
 }
 
 /// `bytes` as a `T`.
@@ -188,7 +202,7 @@ pub(crate) fn decode<T: DeserializeShrinkWrapOwned>(bytes: &[u8]) -> Result<T, S
     T::from_ww_bytes_owned(bytes).map_err(|e| format!("the card's answer does not decode: {e:?}"))
 }
 
-/// A method's answer: what it gave, or why the card refused.
+/// The answer of a method or of a refused write: what it gave, or why the card refused.
 pub(crate) fn answer<T: DeserializeShrinkWrapOwned>(bytes: &[u8]) -> Result<T, String> {
     decode::<Result<T, RefusalOwned>>(bytes)?.map_err(|refusal| refusal.to_string())
 }

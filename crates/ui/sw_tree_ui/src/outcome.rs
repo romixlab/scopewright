@@ -3,11 +3,12 @@
 
 use crate::state::{Answer, Last, Op, Values};
 use egui::Ui;
-use sw_tree::value;
+use sw_tree::value::{self, Shown, ValueError};
 use ve_theme::UiExt as _;
 use ww_self::{ApiBundleOwned, TypeOwned};
 
-/// Draws "=" and the last request's outcome; `ty` is the type a call or a read answers.
+/// Draws "=" and the last request's outcome; `ty` is the type a call or a read answers, or the error a
+/// write is refused with.
 pub(crate) fn last(ui: &mut Ui, last: &Last, ty: Option<&TypeOwned>, model: &ApiBundleOwned, values: Values) {
     ui.label("=");
     match &last.answer {
@@ -29,22 +30,34 @@ pub(crate) fn last(ui: &mut Ui, last: &Last, ty: Option<&TypeOwned>, model: &Api
             };
             answer(ui, bytes, ty, model, values, last.op);
         }
+        Answer::Refused(bytes) => {
+            let shown = value::refused(bytes, ty, model, values.style());
+            colored(ui, bytes, shown);
+        }
     }
 }
 
 /// The `bytes` of an answer of type `ty` as text: `op` says what was done for an answer of no type.
 pub(crate) fn answer(ui: &mut Ui, bytes: &[u8], ty: Option<&TypeOwned>, model: &ApiBundleOwned, values: Values, op: Op) {
+    let shown = value::show(bytes, ty, model, values.style()).map(|shown| match ty {
+        Some(_) => shown,
+        None => Shown { text: op.done().to_owned(), ..shown },
+    });
+    colored(ui, bytes, shown);
+}
+
+/// What the `bytes` of an answer are as text, `shown`, or why they are no value.
+fn colored(ui: &mut Ui, bytes: &[u8], shown: Result<Shown, ValueError>) {
     let tokens = ui.tokens();
     let hex = value::hex(bytes);
-    match value::show(bytes, ty, model, values.style()) {
+    match shown {
         Ok(shown) => {
             let (color, about) = if shown.user_error {
                 (tokens.colors.warn, "The device answered with an error of its API")
             } else {
                 (tokens.colors.good, "The device's answer")
             };
-            let text = if ty.is_none() { op.done().to_owned() } else { shown.text };
-            ui.colored_label(color, text).on_hover_ui(|ui| {
+            ui.colored_label(color, shown.text).on_hover_ui(|ui| {
                 ui.label(about);
                 ui.monospace(format!("Bytes: {hex}"));
             });
