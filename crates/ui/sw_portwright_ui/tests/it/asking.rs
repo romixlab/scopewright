@@ -28,13 +28,14 @@ fn settings(bench: &Bench) -> Harness<'static, Opened> {
     h
 }
 
-/// Clicks Reset, which loses the totals, and waits for its question.
+/// Presses Reset, which loses the totals, and waits for its question. Not by the pointer: values that still come in
+/// can move the button away from under a click.
 fn reset(h: &mut Harness<'_, Opened>) {
-    h.get_by_label("Reset").click();
+    h.get_by_label("Reset").click_accesskit();
     until(h, "the question", |h| shows(h, QUESTION));
 }
 
-/// Scrolls to Reset and waits until it stands still: a click on a moving button misses it.
+/// Scrolls to Reset and waits until it stands still.
 fn scroll_to_reset(h: &mut Harness<'_, Opened>) {
     h.get_by_label("Reset").scroll_to_me();
     h.run_steps(2);
@@ -134,7 +135,6 @@ fn a_question_scrolls_into_view_once() {
     let bench = Bench::start();
     let mut h = bench.open("portwright-meter", "meter", vec2(420.0, TALL));
     until(&mut h, "the meter to be read", |h| shows(h, "charge: "));
-    scroll_to_reset(&mut h);
     reset(&mut h);
     until(&mut h, "Send it in view", |h| is_in_view(h, "Send it"));
     assert!(!is_in_view(&h, "Reset"), "the window is short");
