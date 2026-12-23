@@ -9,7 +9,7 @@ use std::path::Path;
 use std::time::{Duration, SystemTime};
 use sw_api::Scopewright as _;
 use sw_commands::{Limits, SESSION};
-use sw_session_api::{Project as _, Session as _};
+use sw_session_api::{Project as _, Session as _, Tapes as _};
 
 /// Whether the project file at `file` was closed: it ends with the tail a close writes after the final index.
 fn closed(file: &Path) -> bool {
@@ -134,4 +134,21 @@ async fn a_project_another_window_shows_stays_open() {
     cycle(&bench).await;
     bench.commands.quit();
     assert!(closed(&file));
+}
+
+/// A recording nobody was asked about, as at a logout, is on its tape once the project opens again.
+#[tokio::test(start_paused = true)]
+async fn a_quit_puts_a_recording_not_saved_on_its_tape() {
+    let kept = tempfile::tempdir().expect("a folder that outlives the bench");
+    let file = kept.path().join("saved.wwt");
+    let bench = recording_into(&file).await;
+    bench.commands.quit();
+    drop(bench);
+
+    let again = Bench::on_files();
+    let cx = Bench::person();
+    again.served.session().open(&cx, at(&file)).await.expect("opened");
+    let tapes = again.served.session().tapes().list(&cx).await.expect("listed");
+    let runs: usize = tapes.iter().map(|tape| tape.runs.len()).sum();
+    assert_eq!(runs, 2, "the bench run and the recording: {tapes:?}");
 }

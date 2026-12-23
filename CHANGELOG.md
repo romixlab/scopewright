@@ -10,6 +10,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 - Farm: many dongles as tiles by computer, with cut, cycle and update for all or the picked ones (DEV-35).
 
+### Fixed
+
+- Quitting keeps a recording nobody saved on its tape, so it shows when the project opens again (PLAT-8).
+
 ## [0.35.0] - 2026-12-23
 
 ### Added

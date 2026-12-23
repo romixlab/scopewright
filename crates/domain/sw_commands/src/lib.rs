@@ -413,8 +413,9 @@ impl Commands {
     }
 
     /// Ends every open session as the process quits, once (PLAT-8): its recording and runs end, the jobs that write to
-    /// its store are asked to stop, and its file closes with its final index. An untitled project with something in it
-    /// spills to the untitled folder first. Waits for a save or a spill that runs. What fails is logged.
+    /// its store are asked to stop, and its file closes with its final index, each run on its tape. An untitled project
+    /// with something in it spills to the untitled folder first. Waits for a save or a spill that runs, and for another
+    /// quit. What fails is logged.
     pub fn quit(&self) {
         quitting::quit(&self.process);
     }
