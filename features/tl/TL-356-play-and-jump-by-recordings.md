@@ -2,7 +2,7 @@
 id: TL-356
 title: Play and jump by recordings
 status: done
-summary: Play stops at the end of a recording, a second play goes on to the project's end, and two buttons jump to the previous or next start or end of a recording.
+summary: Play stops at a recording's end, a second play goes on, and two buttons jump between the starts and ends of recordings.
 code:
   - crates/ui/sw_timeline_ui/src/transport/mod.rs
   - crates/ui/sw_timeline_ui/src/play.rs
