@@ -44,7 +44,7 @@ impl Seats {
     }
 
     /// The connections from the tiles of the project of `session`.
-    fn from(&self, session: SessionId) -> Vec<Connection> {
+    fn of_project(&self, session: SessionId) -> Vec<Connection> {
         self.taken.iter().filter(|taken| taken.session == session).map(|taken| taken.connection).collect()
     }
 
@@ -120,7 +120,7 @@ impl Process {
     /// refuses the next one. The session is still open then.
     pub(crate) fn end_seats(&self, session: SessionId) {
         self.agents.end_session(session);
-        let leaving = locked(&self.seats).from(session);
+        let leaving = locked(&self.seats).of_project(session);
         // The actors tell the process who left, which takes the seats' lock again.
         for connection in leaving {
             self.actors.leave(connection);
@@ -151,9 +151,13 @@ mod tests {
         seats.take(Connection(2), &seat(5, 1));
         seats.take(Connection(3), &seat(6, 2));
         assert_eq!((seats.of(Connection(2)), seats.of(Connection(3))), (Some(TileId(5)), Some(TileId(6))));
-        assert_eq!(seats.from(SessionId(1)), [Connection(1), Connection(2)], "both of the closing project");
+        assert_eq!(seats.of_project(SessionId(1)), [Connection(1), Connection(2)], "both of the closing project");
         seats.take(Connection(3), &seat(5, 1));
-        assert_eq!((seats.of(Connection(3)), seats.from(SessionId(2))), (Some(TileId(5)), vec![]), "the last tile counts");
+        assert_eq!(
+            (seats.of(Connection(3)), seats.of_project(SessionId(2))),
+            (Some(TileId(5)), vec![]),
+            "the last tile counts"
+        );
         seats.follow(&[Connection(2)]);
         assert_eq!((seats.of(Connection(1)), seats.of(Connection(2))), (None, Some(TileId(5))));
     }
