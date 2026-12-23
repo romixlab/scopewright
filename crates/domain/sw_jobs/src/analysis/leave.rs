@@ -8,7 +8,8 @@ impl<S> Results<S> {
     /// Forgets the entries, of a store the session left, and asks the jobs that still write one to stop.
     pub(super) fn forget(&mut self) {
         self.store = None;
-        for entry in self.entries.drain(..) {
+        let entries = self.entries.drain(..);
+        for entry in entries.flat_map(|mut entry| core::mem::take(&mut entry.before).into_iter().chain([entry])) {
             if let Some(stop) = entry.running {
                 stop.ask();
                 self.left.push(entry.output.run);

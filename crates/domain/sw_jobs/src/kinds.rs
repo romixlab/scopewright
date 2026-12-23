@@ -1,8 +1,11 @@
 //! The analyses' kinds together: what the session does to all of them at once.
 
+use crate::analysis::replace::{self, Left};
 use crate::work::Host;
 use std::sync::Arc;
-use sw_api_types::ActorId;
+use sw_api_types::{ActorId, RunId};
+use sw_session_api::SessionError;
+use wire_weaver::call::CallError;
 
 /// The names of the analyses' tasks that end by themselves once their result is complete; over a run still recorded that
 /// is once it ends (TL-300). An operator's is not one: its lane begins by itself on each recording.
@@ -51,4 +54,29 @@ pub fn fill<H: Host>(session: &Arc<H>, actor: ActorId) {
     lane::fill(&crate::filter::KIND, (session, actor), crate::follow::part::<eventfull_filter::Producer, H>);
     lane::fill(&crate::heat_map::KIND, (session, actor), crate::follow::part::<eventfull_histogram::Producer, H>);
     crate::operator::fill((session, actor));
+}
+
+/// Lets result `result` of an opened project have `input` as its input, as its recipe names it (TL-330).
+pub(crate) fn found_over<H: Host>(host: &H, runs: (RunId, RunId)) {
+    #[cfg(not(target_arch = "wasm32"))]
+    replace::found_over(&crate::spectrogram::KIND, host, runs);
+    replace::found_over(&crate::bursts::KIND, host, runs);
+    replace::found_over(&crate::rate::KIND, host, runs);
+    replace::found_over(&crate::filter::KIND, host, runs);
+    replace::found_over(&crate::heat_map::KIND, host, runs);
+    replace::found_over(&crate::operator::KIND, host, runs);
+}
+
+/// Leaves the results written to `runs`, of one analysis, as they are, their new ones refused with `error`: whether
+/// they follow by themselves. `None` for runs of no result.
+pub(crate) fn left<H: Host>(session: (&Arc<H>, ActorId), runs: &[RunId], error: &CallError<SessionError>) -> Option<Left> {
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(left) = replace::left(&crate::spectrogram::KIND, session, |entry| runs.contains(&entry.output.run), error) {
+        return Some(left);
+    }
+    replace::left(&crate::bursts::KIND, session, |entry| runs.contains(&entry.output.run), error)
+        .or_else(|| replace::left(&crate::rate::KIND, session, |entry| runs.contains(&entry.output.run), error))
+        .or_else(|| replace::left(&crate::filter::KIND, session, |entry| runs.contains(&entry.output.run), error))
+        .or_else(|| replace::left(&crate::heat_map::KIND, session, |entry| runs.contains(&entry.output.run), error))
+        .or_else(|| replace::left(&crate::operator::KIND, session, |entry| runs.contains(&entry.output.run), error))
 }

@@ -8,7 +8,8 @@
 //! says, and drops the part of a run no longer on the lane. A lane over a span of session time (TL-255) has parts over
 //! the runs that span covers alone, and keeps its span through every start on it.
 
-use super::{Entry, Kind, On, drop_where, span, store_now};
+use super::replace::{Listed, left};
+use super::{Entry, Kind, On, drop_where, runs_over, span, store_now};
 use crate::work::{Host, Reply, locked};
 use std::sync::Arc;
 use sw_api_types::{ActorId, RunId, TimeRange, TrackId, TrackRef};
@@ -40,6 +41,8 @@ struct Lane<S> {
     lane: ResultLane,
     span: Option<TimeRange>,
     parts: Vec<RunId>,
+    /// The runs written in place of what a part read, that part still shown (TL-330).
+    anew: Vec<RunId>,
     settings: S,
 }
 
@@ -47,16 +50,24 @@ struct Lane<S> {
 fn lanes<S: Clone>(entries: &[Entry<S>]) -> Vec<Lane<S>> {
     let mut lanes: Vec<Lane<S>> = Vec::new();
     for entry in entries {
+        // one refused is not begun by itself again: it counts as there
+        let (part, anew) = if entry.waits() && !entry.refused {
+            (None, Some(entry.input.run))
+        } else {
+            (Some(entry.input.run), None)
+        };
         match lanes.iter_mut().find(|lane| (lane.track, lane.lane) == (entry.input.track, entry.lane)) {
             Some(lane) => {
-                lane.parts.push(entry.input.run);
+                lane.parts.extend(part);
+                lane.anew.extend(anew);
                 lane.settings = entry.settings.clone();
             }
             None => lanes.push(Lane {
                 track: entry.input.track,
                 lane: entry.lane,
                 span: entry.span,
-                parts: vec![entry.input.run],
+                parts: part.into_iter().collect(),
+                anew: anew.into_iter().collect(),
                 settings: entry.settings.clone(),
             }),
         }
@@ -139,7 +150,10 @@ pub(crate) fn runs_of<H: Host, S>(
     let store = captures.store();
     let covers = |run: RunId| span::covers(session, &captures, TrackRef { run, track: input.track }, span);
     let mut on = runs(kind, store, input.track);
-    on.retain(|run| (kind.live || *run == input.run || parts.contains(run) || !store.is_written(*run)) && covers(*run));
+    let leaving = session.work().listed().leaving;
+    on.retain(|run| {
+        !leaving.contains(run) && (kind.live || *run == input.run || parts.contains(run) || !store.is_written(*run)) && covers(*run)
+    });
     if !on.contains(&input.run) && covers(input.run) {
         on.insert(0, input.run);
     }
@@ -150,36 +164,72 @@ pub(crate) fn runs_of<H: Host, S>(
 /// with `part` the part of a run placed on it later when the kind's setting computes it at once.
 pub(crate) fn fill<H: Host, S: Clone>(kind: &Kind<S>, (session, actor): (&Arc<H>, ActorId), part: Part<H, S>) {
     for (input, on) in lacking(kind, &**session) {
+        let lane = on.0;
         if let Err(error) = part((session, actor), input, on) {
-            not_begun(kind, &error);
+            refused(kind, (session, actor), (input, &[lane]), &error);
         }
     }
 }
 
 /// The parts [fill] begins: each run a lane of `kind` in `session` lacks, with the lane; none where the kind's setting
-/// lets them wait. Drops the part of a run no longer on its lane.
+/// lets them wait. Drops the part of a run no longer on its lane, but one whose input was computed again (TL-330).
 pub(crate) fn lacking<H: Host, S: Clone>(kind: &Kind<S>, session: &H) -> Vec<(TrackRef, On<S>)> {
     let (store, captures) = store_now(session);
     if captures.store().snapshot().is_err() {
         return Vec::new();
     }
-    let lanes = lanes(locked((kind.results)(session.work())).of(kind, (store, &captures)));
-    let on: Vec<(TrackId, Vec<RunId>)> = lanes.iter().map(|lane| (lane.track, runs(kind, captures.store(), lane.track))).collect();
+    let (lanes, parts) = {
+        let mut list = locked((kind.results)(session.work()));
+        let entries = list.of(kind, (store, &captures));
+        let parts: Vec<Reads> = entries.iter().map(|entry| (entry.output.run, entry.input, entry.read)).collect();
+        (lanes(entries), parts)
+    };
+    let listed = session.work().listed();
+    let gone: Vec<Reads> = parts.into_iter().filter(|part| gone(kind, captures.store(), part, &listed)).collect();
     drop_where(kind, session, |entry| {
-        let gone = on.iter().any(|(track, runs)| *track == entry.input.track && !runs.contains(&entry.input.run));
-        gone && entry.running.is_none()
+        entry.running.is_none() && gone.contains(&(entry.output.run, entry.input, entry.read))
     });
     if (kind.added)(&session.analysis()) == AddedRun::Wait {
         return Vec::new();
     }
     let mut lacking = Vec::new();
     for lane in lanes {
-        let runs = waiting(kind, captures.store(), lane.track, &lane.parts).into_iter();
-        let inputs = runs.map(|run| TrackRef { run, track: lane.track });
+        let mut runs = waiting(kind, captures.store(), lane.track, &lane.parts);
+        runs.retain(|run| !listed.leaving.contains(run));
+        // one that ended with nothing to read is asked too: the refusal says so on the lane
+        let ended = |run: &RunId| listed.results.contains(run) && !captures.store().is_written(*run);
+        let anew: Vec<RunId> = lane.anew.iter().copied().filter(|run| ended(run) && !runs.contains(run)).collect();
+        let inputs = runs.into_iter().chain(anew).map(|run| TrackRef { run, track: lane.track });
         let covered = inputs.filter(|input| span::covers(session, &captures, *input, lane.span));
         lacking.extend(covered.map(|input| (input, (lane.lane, lane.span, lane.settings.clone()))));
     }
     lacking
+}
+
+/// A part: the run it is written to, its input and the run it read.
+type Reads = (RunId, TrackRef, RunId);
+
+/// Whether what a part of a lane of `kind` reads is no longer on its track in `store`. One whose input was computed
+/// again stays while the run written in its place, or the one before, is there or still to come.
+fn gone<S>(kind: &Kind<S>, store: &Store, (_, input, read): &Reads, listed: &Listed) -> bool {
+    if input.run == *read {
+        return !runs(kind, store, input.track).contains(read);
+    }
+    let on = runs_over(store, input.track);
+    let there = on.contains(&input.run) || on.contains(read) || store.is_written(input.run);
+    !there && !listed.results.contains(&input.run) && !listed.leaving.contains(&input.run)
+}
+
+/// The parts of `lanes` of `kind` over `input` did not begin because of `error`: it is logged, and said on each lane
+/// that shows a result from before (TL-330).
+pub(crate) fn refused<H: Host, S>(
+    kind: &Kind<S>,
+    session: (&Arc<H>, ActorId),
+    (input, lanes): (TrackRef, &[ResultLane]),
+    error: &CallError<SessionError>,
+) {
+    not_begun(kind, error);
+    left(kind, session, |entry| entry.input == input && lanes.contains(&entry.lane), error);
 }
 
 /// A part of a lane of `kind` did not begin because of `error`.

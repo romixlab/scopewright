@@ -5,7 +5,7 @@ use super::{Entry, Kind, Producer, Results, Window, close, keep, nonce_of, retir
 use crate::jobs::{Ended, Stop};
 use crate::work::{Host, Reply, locked};
 use std::sync::Arc;
-use sw_api_types::{ActorId, LimitError, TimeRange, TrackId, TrackRef};
+use sw_api_types::{ActorId, LimitError, RunId, TimeRange, TrackId, TrackRef};
 use sw_capture::eventfull_store::RunOptions;
 use sw_capture::{Captures, TickSpan};
 use sw_session_api::{JobId, ResultLane, SessionError};
@@ -22,7 +22,8 @@ pub(crate) struct Begun {
     pub(crate) outputs: Vec<TrackRef>,
 }
 
-/// Runs `kind` over `input` on each lane of `on` as one job of `actor`, in place of those lanes' results before:
+/// Runs `kind` over `input` on each lane of `on` as one job of `actor`, in place of those lanes' results before, each
+/// of which shows until its new one does where the settings are the same (TL-330):
 /// `begin` begins a lane's producer in the session's captures, its run written with the options given, over the window
 /// given, and names the result's track. A lane over a span reads and shows that span of `input` alone (TL-255). One
 /// that does not begin takes back those before it.
@@ -30,7 +31,7 @@ pub(crate) struct Begun {
 /// # Errors
 ///
 /// [span::uncovered] for a span that covers none of `input`'s run; what `begin` answers; the limit of results or jobs.
-pub(crate) fn start_all<H: Host, S: Send + 'static, P: Producer>(
+pub(crate) fn start_all<H: Host, S: PartialEq + Send + 'static, P: Producer>(
     kind: &'static Kind<S>,
     (session, actor): (&Arc<H>, ActorId),
     (input, on): (TrackRef, Vec<On<S>>),
@@ -63,16 +64,20 @@ pub(crate) fn start_all<H: Host, S: Send + 'static, P: Producer>(
         entry.job = Some(job);
     }
     let outputs = entries.iter().map(|entry| entry.output).collect();
-    let old = match put(kind, &mut locked((kind.results)(session.work())), (store, &captures), (input, entries)) {
-        Ok(old) => old,
+    let (going, anew) = match put(kind, &mut locked((kind.results)(session.work())), (store, &captures), (input, entries)) {
+        Ok(replaced) => replaced,
         Err(full) => {
             take_back(kind, &captures, parts);
             session.work().jobs().end(job, Ended::Cancelled);
             return Err(full);
         }
     };
-    for old in &old {
-        retire(&captures, old);
+    // before a replaced one goes: a reader whose input is gone would go with it
+    for replaced in anew {
+        session.work().over(replaced);
+    }
+    for old in &going {
+        retire(&**session, &captures, old);
     }
     spawn(kind, (session, actor), captures, Job { id: job, stop, input, parts });
     Ok(Begun { job, outputs })
@@ -94,6 +99,7 @@ fn one<H: Host, S, P: Producer>(
     let stop = Stop::default();
     let entry = Entry {
         input,
+        read: input.run,
         lane,
         settings,
         span,
@@ -102,6 +108,8 @@ fn one<H: Host, S, P: Producer>(
         written: 0,
         running: Some(stop.clone()),
         kept: false,
+        before: Vec::new(),
+        refused: false,
     };
     let whole = span.is_none().then_some(window.range);
     Ok((entry, Part { producer, stop, whole, until: window.read.map(TickSpan::end) }))
@@ -114,13 +122,26 @@ fn take_back<S, P: Producer>(kind: &Kind<S>, captures: &Captures, parts: Vec<Par
     }
 }
 
-/// Lists `new`, entries over `input`, each in place of the result of its lane: those they replace.
-fn put<S>(kind: &Kind<S>, list: &mut Results<S>, store: (u64, &Captures), (input, new): (TrackRef, Vec<Entry<S>>)) -> Reply<Vec<Entry<S>>> {
+/// The results new ones take the place of: those that go now, and the run of each with the one written in its place.
+type Replaced<S> = (Vec<Entry<S>>, Vec<(RunId, RunId)>);
+
+/// Lists `new`, entries over `input`, each in place of the result of its lane, which it holds until it shows
+/// ([Entry::hold]).
+fn put<S: PartialEq>(
+    kind: &Kind<S>,
+    list: &mut Results<S>,
+    store: (u64, &Captures),
+    (input, new): (TrackRef, Vec<Entry<S>>),
+) -> Reply<Replaced<S>> {
     let lanes: Vec<ResultLane> = new.iter().map(|entry| entry.lane).collect();
     room(kind, list, store, (input, &lanes))?;
     let entries = list.of(kind, store);
-    let (old, kept) = core::mem::take(entries).into_iter().partition(|e| e.input == input && lanes.contains(&e.lane));
-    *entries = kept;
-    entries.extend(new);
-    Ok(old)
+    let (mut going, mut anew) = (Vec::new(), Vec::new());
+    for mut entry in new {
+        let old: Vec<Entry<S>> = entries.extract_if(.., |e| e.input == input && e.lane == entry.lane).collect();
+        anew.extend(old.iter().map(|old| (old.output.run, entry.output.run)));
+        going.extend(entry.hold(old));
+        entries.push(entry);
+    }
+    Ok((going, anew))
 }

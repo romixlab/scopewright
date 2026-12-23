@@ -5,7 +5,8 @@
 //! result, the lane growing as it comes. A track takes an analysis several times, each a result lane of its own with
 //! its own settings (TL-249), told apart by eventfull's result instance. A run of a track keeps one result of each
 //! lane, a part of it (module `lane`, TL-244): new settings cancel and drop the one before. The job checks its stop flag between
-//! steps; a job whose result was dropped or replaced drops its own run when it stops.
+//! steps; a job whose result was dropped or replaced drops its own run when it stops. A result computed again with the
+//! settings it has shows until its new one does (module `replace`, TL-330).
 //!
 //! A result's run records its input and its settings, so a project saved with it holds them: the list of a store the
 //! session has not read yet is made from the runs of that producer it shows ([Kind::found]). A save also writes each
@@ -23,6 +24,7 @@ mod growth;
 mod keep;
 pub(crate) mod lane;
 mod leave;
+pub(crate) mod replace;
 mod run;
 pub(crate) mod span;
 
@@ -159,8 +161,10 @@ pub(crate) struct Kind<S: 'static> {
 
 /// A result of the session.
 pub(crate) struct Entry<S> {
-    /// The track it is of.
+    /// The track it is of: the run written in place of the one it read, where that was computed again (TL-330).
     pub(crate) input: TrackRef,
+    /// The run it read.
+    read: RunId,
     /// Which of the kind's result lanes over the track it is a part of.
     pub(crate) lane: ResultLane,
     pub(crate) settings: S,
@@ -176,6 +180,17 @@ pub(crate) struct Entry<S> {
     running: Option<Stop>,
     /// Kept by the person while the store had no folder to save it into: the next save keeps it (TL-242).
     kept: bool,
+    /// The results of its lane it takes the place of once it shows; none reads what it does (TL-330).
+    before: Vec<Entry<S>>,
+    /// Its new one was refused or failed: only the person computes it again.
+    refused: bool,
+}
+
+impl<S> Entry<S> {
+    /// Whether it still shows what it read of a run another was written in place of.
+    fn waits(&self) -> bool {
+        self.read != self.input.run
+    }
 }
 
 /// The session's results of one kind, one per input track and lane, of the store the session counted last.
@@ -214,6 +229,7 @@ fn shown<S>(kind: &Kind<S>, captures: &Captures) -> Vec<Entry<S>> {
     let found = runs.into_iter().filter_map(|run| Some((run, (kind.found)(captures, run)?)));
     let entries = found.map(|(run, found)| Entry {
         input: found.input,
+        read: found.input.run,
         lane: found.lane,
         settings: found.settings,
         span: found.span,
@@ -222,6 +238,8 @@ fn shown<S>(kind: &Kind<S>, captures: &Captures) -> Vec<Entry<S>> {
         written: found.written,
         running: None,
         kept: false,
+        before: Vec::new(),
+        refused: false,
     });
     entries.take(kind.max).collect()
 }
@@ -238,7 +256,7 @@ fn store_now<H: Host>(session: &H) -> (u64, Captures) {
 /// # Errors
 ///
 /// As [start_all].
-pub(crate) fn start<H: Host, S: Send + 'static, P: Producer>(
+pub(crate) fn start<H: Host, S: PartialEq + Send + 'static, P: Producer>(
     kind: &'static Kind<S>,
     session: (&Arc<H>, ActorId),
     (input, (lane, span), settings): (TrackRef, (ResultLane, Option<TimeRange>), S),
@@ -391,7 +409,7 @@ fn drop_where<H: Host, S>(kind: &Kind<S>, session: &H, gone: impl Fn(&Entry<S>) 
     list.entries = kept;
     drop(list);
     for old in &gone {
-        retire(&captures, old);
+        retire(session, &captures, old);
     }
     if !gone.is_empty() {
         session.note(ChangeKind::Jobs);
@@ -399,12 +417,18 @@ fn drop_where<H: Host, S>(kind: &Kind<S>, session: &H, gone: impl Fn(&Entry<S>) 
     gone.len()
 }
 
-/// Takes `old` off the timeline: a job still running is asked to stop and drops its run then ([settle]), the run of
-/// one that ended is dropped from `captures` now.
-fn retire<S>(captures: &Captures, old: &Entry<S>) {
+/// Takes `old` off the timeline, and what it was to replace: a job still running is asked to stop and drops its run
+/// then ([replace::settle]), the run of one that ended is dropped from `captures` now. No list of results is locked.
+fn retire<H: Host, S>(session: &H, captures: &Captures, old: &Entry<S>) {
+    for before in &old.before {
+        retire(session, captures, before);
+    }
     match &old.running {
         Some(stop) => stop.ask(),
-        None => drop_run(captures, old.output.run),
+        None => replace::let_go(session, captures, old.output.run),
+    }
+    if old.waits() && captures.store().run_record(old.read).is_ok() {
+        replace::let_go(session, captures, old.read);
     }
 }
 

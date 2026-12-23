@@ -15,6 +15,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The demo's XY views open with the phosphor on, its light kept for ever (PLAT-59, PLAT-60).
 - A stale result's lane offers Compute again in its light's card and its menu, stale inputs first (TL-330).
 - `session.analyses.recompute` computes a stale result again, for agents too (TL-330, AI-1).
+- An old result shows until its recomputed one does; one refused stays and says why (TL-330).
 
 ### Changed
 

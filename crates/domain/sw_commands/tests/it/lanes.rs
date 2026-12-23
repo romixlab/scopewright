@@ -86,7 +86,7 @@ pub(crate) fn clock_of(bench: &Bench, run: RunId) -> u64 {
 }
 
 /// The analyses' settings with `kind` for each, a run added later computed or waiting as `added` says.
-fn added(added: AddedRun) -> AnalysisSettings {
+pub(crate) fn added(added: AddedRun) -> AnalysisSettings {
     let defaults = AnalysisSettings::default();
     AnalysisSettings {
         spectrogram: AnalysisKind { added, ..defaults.spectrogram },

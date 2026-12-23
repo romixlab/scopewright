@@ -1429,7 +1429,7 @@
       }
     },
     "session.analyses.recompute": {
-      "description": "Computes the stale result lane of derived track `track` again as jobs, with the settings it has, over what its input holds now (TL-330): the stale results it reads first, each result that reads one of them after. Answers the job of `track`'s part. Refused with the reason when nothing it reads changed, its input is still recorded, gone or under another run, or no analysis of this version computed it.",
+      "description": "Computes the stale result lane of derived track `track` again as jobs, with the settings it has, over what its input holds now (TL-330): the stale results it reads first, each result that reads one of them after. Answers the job of `track`'s part, or of what that part reads where it begins once that holds something. A result shows until its new one does; one whose new one is refused stays, and its job says why. Refused with the reason when nothing it reads changed, its input is still recorded, gone, empty or under another run, its job runs, or no analysis of this version computed it.",
       "effects": [
         "edit",
         "job"

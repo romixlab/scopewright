@@ -6,6 +6,7 @@ summary: The card and the menu of a stale result's lane compute it again, with t
 related: [TL-244, TL-245, TL-300, AI-1]
 code:
   - crates/domain/sw_jobs/src/recompute.rs
+  - crates/domain/sw_jobs/src/analysis/replace.rs
   - crates/domain/sw_jobs/src/recipes.rs
   - crates/domain/sw_session/src/tapes.rs
   - crates/contracts/sw_session_api/src/analyses.rs
@@ -25,7 +26,9 @@ A result is stale once what it was computed from changed: eventfull's status lig
   It is off too when another run lies over the input, or this version has no analysis that computed the lane.
 - Done: a stopped recording's run is closed first, as a save closes it. Its writer stays open until then, and a result
   of a run that could grow is stale.
-- Not yet: bursts or an operator over a rate computed again. eventfull adds the rate's track only with its first window.
-  What reads it is refused until then: its lane goes with the old rate, and the log says why.
+- Done: no lane is lost. The old result shows, stale, until the new one holds something; a new one that is refused, fails
+  or is cancelled before that leaves the old one. The lane's light then says why, and Compute again works on.
+- Done: bursts or an operator over a rate computed again. eventfull adds the rate's track only with its first window, so
+  they begin by themselves then. Where the settings let added runs wait, they stay stale and say why.
 - A result under another run stays stale: its input's own samples would be read again, with the same outcome.
 - A result kept by hand (TL-242) is kept no more once computed again, as after a change of its settings.

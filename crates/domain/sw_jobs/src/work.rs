@@ -1,8 +1,9 @@
 //! What a job needs of the session it runs in, and what the session keeps of its jobs and their results.
 
+use crate::analysis::replace::{AnyResults, Listed};
 use crate::jobs::Jobs;
 use std::sync::{Arc, Mutex, MutexGuard};
-use sw_api_types::ActorId;
+use sw_api_types::{ActorId, RunId};
 use sw_session::Tapes;
 use sw_session_api::{BurstsSettings, ChangeKind, RateSettingsOwned, SessionError};
 use sw_settings::{AnalysisSettings, Bytes};
@@ -74,6 +75,29 @@ impl Work {
     /// The session's jobs.
     pub fn jobs(&self) -> MutexGuard<'_, Jobs> {
         locked(&self.jobs)
+    }
+
+    /// The runs of the results of every analysis. No list of results is locked by the caller, here and in [Self::over].
+    pub(crate) fn listed(&self) -> Listed {
+        let mut listed = Listed::default();
+        self.each(|results| results.list(&mut listed));
+        listed
+    }
+
+    /// Lets the results of every analysis over the first of `runs` read the second next, written in its place (TL-330).
+    pub(crate) fn over(&self, runs: (RunId, RunId)) {
+        self.each(|results| results.over(runs));
+    }
+
+    /// Gives `what` the results of each analysis, one locked at a time.
+    fn each(&self, mut what: impl FnMut(&mut dyn AnyResults)) {
+        #[cfg(not(target_arch = "wasm32"))]
+        what(&mut *locked(&self.spectrograms));
+        what(&mut *locked(&self.bursts));
+        what(&mut *locked(&self.rates));
+        what(&mut *locked(&self.filters));
+        what(&mut *locked(&self.heat_maps));
+        what(&mut *locked(&self.operators));
     }
 }
 
