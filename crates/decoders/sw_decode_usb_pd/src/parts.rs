@@ -2,6 +2,7 @@
 
 use alloc::vec::Vec;
 use sw_items::pd::{PdDirection, PdKind, PdPacket, PdSender};
+use ww_si::Bytes;
 
 /// Whose parts belong together: those one way, for one receiver, from one sender. The device hears both sides of a
 /// talk with the cable, so the first two do not tell them apart.
@@ -27,7 +28,7 @@ pub(crate) struct Parts(Vec<Long>);
 struct Long {
     way: Way,
     kind: PdKind,
-    size: u16,
+    size: Bytes<u16>,
     /// The part that comes next, from 0.
     next: u8,
     data: Vec<u8>,
@@ -40,7 +41,7 @@ impl Parts {
     }
 
     /// Takes `part` with `data`, of a message of `kind` that is `size` bytes long.
-    pub(crate) fn take(&mut self, way: Way, kind: PdKind, size: u16, (part, data): (u8, &[u8])) -> Step<'_> {
+    pub(crate) fn take(&mut self, way: Way, kind: PdKind, size: Bytes<u16>, (part, data): (u8, &[u8])) -> Step<'_> {
         if part == 0 {
             self.0.retain(|long| long.way != way);
             self.0.push(Long { way, kind, size, next: 0, data: Vec::new() });
@@ -54,7 +55,7 @@ impl Parts {
         } else if part + 1 != long.next {
             return Step::Missing;
         }
-        if long.data.len() == usize::from(size) {
+        if long.data.len() == usize::from(size.get()) {
             Step::Whole(&long.data)
         } else {
             Step::More

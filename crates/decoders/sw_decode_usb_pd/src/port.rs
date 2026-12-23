@@ -11,7 +11,6 @@ use sw_items::pd::{
     PD_SUPPLIES_MAX, PdAbility, PdBody, PdClass, PdDirection, PdKind, PdPacket, PdPort, PdSupply, PdTaken, PdTrouble, PdWish,
 };
 use ww_api::prelude::{MaxLen, RefVec};
-use ww_si::Bytes;
 
 /// A frame as the device logged it.
 #[derive(Debug, Clone, Copy)]
@@ -144,7 +143,7 @@ impl PortState {
             Ok(Part::Asked { part }) => return PdBody::PartAsked { part },
             Err(trouble) => return PdBody::Unreadable { trouble },
         };
-        let more = PdBody::Part { part, size: Bytes::new(size) };
+        let more = PdBody::Part { part, size };
         if !heard.delivered {
             return more;
         }
