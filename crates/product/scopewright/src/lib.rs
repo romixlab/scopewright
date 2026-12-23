@@ -13,6 +13,7 @@ mod edit;
 mod inputs;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod logging;
+mod names;
 mod own_layout;
 mod own_tabs;
 pub mod pages;
@@ -30,20 +31,9 @@ pub mod updates;
 mod window;
 
 pub use app::{App, options};
+pub use names::{APP_ID, APP_USER_MODEL_ID, DISPLAY_NAME};
 pub use session::Session;
 pub use settings::{Layered, Sources};
-
-/// Window class and storage id. Matches `StartupWMClass` in `deploy/scopewright.desktop`, so the taskbar
-/// shows the right icon, and names the folder eframe keeps `app.ron` in.
-pub const APP_ID: &str = "scopewright";
-
-/// The Windows AppUserModelID of the window and of the Start menu entry the installer makes
-/// (`deploy/scopewright.iss`), so the taskbar groups and pins the window under that entry and not under the
-/// release's own program, whose path changes with every release.
-pub const APP_USER_MODEL_ID: &str = "VHRD.Scopewright";
-
-/// Name shown in the title bar and the launcher.
-pub const DISPLAY_NAME: &str = "Scopewright";
 
 // The edges of the crate map; each `as _` goes once code names the crate.
 use sw_actors_ui as _;

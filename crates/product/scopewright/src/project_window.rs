@@ -7,13 +7,21 @@ use sw_api::sw_api_types::SessionId;
 use sw_session_ui::{Dialogs, Notice, ProjectTabs};
 use ve_app::{Shell, ShellOptions};
 
-use crate::DISPLAY_NAME;
-use crate::arrange::Kept;
+use crate::names::DISPLAY_NAME;
 use crate::settings::Layered;
 use crate::window::{Asked, Window};
 
 /// Where a project window opens: its outer rect on the desktop, in points.
 pub(crate) type Placed = egui::Rect;
+
+/// A project window as a layout keeps it.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Kept {
+    /// The project's saved path.
+    pub(crate) project: String,
+    /// Where the window was.
+    pub(crate) rect: Option<Placed>,
+}
 
 /// The share of the main window's size a new project window takes, and how far it lies from the main window's corner.
 const BESIDE_SHARE: f32 = 0.8;

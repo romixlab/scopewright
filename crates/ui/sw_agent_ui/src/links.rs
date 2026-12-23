@@ -3,6 +3,7 @@
 //! The chip's card says what the target is, its time and its lane. The chip and the target light up together, and a click
 //! runs `view.show_link`, as the palette and an agent do.
 
+#[cfg(not(target_arch = "wasm32"))]
 use std::sync::{Arc, Mutex, PoisonError};
 use sw_api::sw_api_types::{SessionId, TargetOwned, TimeRange};
 use sw_api::sw_view_api::LinkId;
@@ -32,13 +33,29 @@ struct Clicks {
 
 /// Runs `with` on the clicks made in `ctx`, those answered taken in.
 fn clicks<T>(ctx: &egui::Context, with: impl FnOnce(&mut Clicks) -> T) -> T {
+    on_shared(ctx, |clicks| {
+        if let Some(failure) = clicks.calls.poll().into_iter().find_map(Result::err) {
+            clicks.failed = Some(failure.to_string());
+        }
+        with(clicks)
+    })
+}
+
+/// Runs `with` on the clicks kept in `ctx`.
+#[cfg(not(target_arch = "wasm32"))]
+fn on_shared<T>(ctx: &egui::Context, with: impl FnOnce(&mut Clicks) -> T) -> T {
     let id = egui::Id::new("sw_agent_ui::link_clicks");
     let shared = ctx.data_mut(|data| data.get_temp_mut_or_default::<Arc<Mutex<Clicks>>>(id).clone());
     let mut clicks = shared.lock().unwrap_or_else(PoisonError::into_inner);
-    if let Some(failure) = clicks.calls.poll().into_iter().find_map(Result::err) {
-        clicks.failed = Some(failure.to_string());
-    }
     with(&mut clicks)
+}
+
+/// As the native one. A promise of the browser stays on its thread, so a context cannot keep it; the page has one of both.
+#[cfg(target_arch = "wasm32")]
+fn on_shared<T>(_ctx: &egui::Context, with: impl FnOnce(&mut Clicks) -> T) -> T {
+    // spirit-level: allow(thread-local-state) a page has one thread and one context, and this function alone reaches it
+    thread_local!(static CLICKS: core::cell::RefCell<Clicks> = core::cell::RefCell::default());
+    CLICKS.with_borrow_mut(with)
 }
 
 /// The number in `target`: 12 for `12` and `12/a-name`.
@@ -81,7 +98,8 @@ fn card(target: &TargetOwned, place: Option<(TimeRange, Vec<String>)>, is_gone: 
         match (named.is_empty(), more) {
             (true, _) => {}
             (false, 0) => lines.push(format!("On {named}")),
-            (false, more) => lines.push(format!("On {named} and {more} more")),
+            (false, 1) => lines.push(format!("On {named} and 1 other lane")),
+            (false, more) => lines.push(format!("On {named} and {more} other lanes")),
         }
     }
     lines.push(match target {
@@ -94,13 +112,13 @@ fn card(target: &TargetOwned, place: Option<(TimeRange, Vec<String>)>, is_gone: 
 impl Links for ProjectLinks<'_> {
     fn chip(&self, target: &str) -> Option<Chip> {
         let number = number(target)?;
-        let link = self.commands.link_of(self.session, number)?;
-        let place = if link.is_gone {
-            None
-        } else {
-            self.commands.target_place(self.session, &link.target)
-        };
-        let mut tooltip = card(&link.target, place, link.is_gone);
+        let shown = self.commands.link_card(self.session, number)?;
+        let link = shown.link;
+        if shown.is_looking {
+            // the answer comes from another thread
+            self.ctx.request_repaint();
+        }
+        let mut tooltip = card(&link.target, shown.place, link.is_gone);
         let failed = clicks(self.ctx, |clicks| {
             let of_this = clicks.last == Some((self.session, number));
             clicks.failed.clone().filter(|_| of_this)
@@ -137,9 +155,10 @@ pub(crate) fn follow(links: &ProjectLinks<'_>, api: &Api, used: &LinkUse) {
         Target::App(target) => target,
     };
     let Some(number) = number(target) else { return };
-    let Some(link) = links.commands.link_of(links.session, number).filter(|link| !link.is_gone) else {
+    let Some(shown) = links.commands.link_card(links.session, number).filter(|card| !card.link.is_gone) else {
         return;
     };
+    let link = shown.link;
     sw_timeline_ui::point_at(links.ctx, links.commands, (links.session, &link.target));
     if used.is_clicked {
         clicks(links.ctx, |clicks| {
@@ -174,7 +193,8 @@ mod tests {
         let range = TimeRange { start: at(12_630), end: at(12_640) };
         let lanes = ["VBUS", "Current", "CC1", "CC2"].map(str::to_owned).to_vec();
         let text = card(&TargetOwned::Range(range), Some((range, lanes)), false);
-        let said = "A span of time\nFrom 00:00:12.630 to 00:00:12.640\nOn VBUS, Current, CC1 and 1 more\nA click shows it in the timeline";
+        let said =
+            "A span of time\nFrom 00:00:12.630 to 00:00:12.640\nOn VBUS, Current, CC1 and 1 other lane\nA click shows it in the timeline";
         assert_eq!(text, said);
         let moment = TimeRange { start: at(5), end: at(5) };
         let text = card(&TargetOwned::Time(at(5)), Some((moment, Vec::new())), false);

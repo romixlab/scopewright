@@ -2,7 +2,7 @@
 //! the person hands it.
 
 use crate::session::{cycle, name, refused};
-use crate::{AGENT, Bench};
+use crate::{AGENT, Bench, TokioTasks};
 use std::sync::{Arc, Mutex};
 use sw_agent::{Preset, Program, Seat, Shown, TellError, TileId, Token};
 use sw_api::Scopewright as _;
@@ -10,7 +10,7 @@ use sw_api::sw_api_types::{
     EntryRef, ItemRef, LookupError, MarkerKind, RoleOwned, SessionId, SessionTime, SourceRefOwned, TargetOwned, TrackId, TrackRef,
     WidgetRefOwned, WidgetSourceOwned,
 };
-use sw_commands::{HandOver, HandOverError, Placement, Reveal, SESSION};
+use sw_commands::{Commands, HandOver, HandOverError, HeldTasks, Placement, Reveal, SESSION, Tasks};
 use sw_layouts_api::{Layouts as _, WidgetPlace};
 use sw_session_api::{History as _, Project as _, Session as _, Threads as _};
 use sw_view_api::{LinkId, View as _, ViewError};
@@ -162,6 +162,39 @@ async fn a_link_to_a_deleted_marker_is_gone_until_an_undo() {
 
     session.history().undo(&person).await.expect("the deletion is an entry");
     assert!(!view.linked(&person, LinkId(1)).await.expect("made").is_gone, "it is back");
+}
+
+/// A chip is painted each frame, and a look at an item of a finished run reads its file.
+#[tokio::test(start_paused = true)]
+async fn a_chip_painted_again_and_again_has_its_target_looked_up_once() {
+    let tasks = Arc::new(HeldTasks::new(Commands::LINK_TASK, Arc::new(TokioTasks)));
+    let bench = Bench::on_files_on(Arc::clone(&tasks) as Arc<dyn Tasks>);
+    let (view, person) = (bench.served.view(), Bench::person());
+    let mark = view.mark(&person, at(5_000_000), text("boot"), MarkerKind::Flag).await.expect("put");
+    view.link(&person, TargetOwned::Entry(mark), text("boot")).await.expect("it is there");
+    // what ten frames show, and how many looks they started; each is run after them
+    let frames = async || {
+        let paint = || bench.commands.link_card(bench.commands.focused(), LinkId(1)).expect("made");
+        let first = paint();
+        assert!((1..10).all(|_| paint() == first), "nothing changed between them");
+        let mut looks = 0;
+        while let Some(look) = tasks.take() {
+            looks += 1;
+            look.await;
+        }
+        (first, looks)
+    };
+    let (unknown, looks) = frames().await;
+    assert_eq!((unknown.place, unknown.is_looking, looks), (None, true, 1), "the frames do not wait for the file");
+    let (known, looks) = frames().await;
+    let start = known.place.map(|(range, _)| range.start.raw());
+    assert_eq!((start, known.is_looking, looks), (Some(5_000_000), false, 0));
+
+    let marks: MaxLen<Vec<EntryRef>, 64> = MaxLen::new(vec![mark]).expect("one");
+    bench.served.session().threads().delete_items(&person, marks).await.expect("deleted");
+    assert_eq!(frames().await.1, 1, "the project changed");
+    let (gone, looks) = frames().await;
+    assert_eq!((gone.link.is_gone, gone.place, looks), (true, None, 0));
 }
 
 #[tokio::test(start_paused = true)]

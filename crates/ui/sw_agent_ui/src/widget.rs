@@ -21,7 +21,11 @@ use sw_api::sw_actors_api::ApprovalFilter;
 use sw_api::sw_api_types::SessionId;
 use sw_api::sw_api_types::WidgetRefOwned;
 use sw_commands::Commands;
+#[cfg(not(target_arch = "wasm32"))]
+use sw_commands::Holding;
 use sw_panels::{Api, WidgetKind};
+#[cfg(not(target_arch = "wasm32"))]
+use ve_widget::Owner;
 use ve_widget::context::Context;
 use ve_widget::{FrameSpec, Widget, WidgetInfo};
 use ww_api::prelude::MaxLen;
@@ -34,7 +38,7 @@ const TITLE: &str = "Agent";
 
 /// How often a tile looks for the program that the tile it was built from starts.
 #[cfg(not(target_arch = "wasm32"))]
-const AWAIT_EVERY: core::time::Duration = core::time::Duration::from_millis(50);
+const AWAIT_EVERY: ww_si::Millis<u32> = ww_si::Millis::new(50);
 
 /// The menu's entry.
 pub const AGENT_INFO: WidgetInfo = WidgetInfo {
@@ -102,9 +106,9 @@ struct Ready {
     strip: Strip,
     title: Title,
     live: Option<Live>,
-    /// The session the tile was last drawn in: its own. A tile is made before its window shows its project.
+    /// The project the tile was last drawn in: its own. A tile is made before its window shows its project.
     #[cfg(not(target_arch = "wasm32"))]
-    placed: Option<SessionId>,
+    placed: Option<Holding>,
     /// The state of the session's calls the title was last told of.
     calls_seen: Option<u64>,
 }
@@ -180,9 +184,11 @@ impl Ready {
 
     /// Takes in what the program said, how it ended, and whether one of its calls waits.
     fn listen(&mut self) {
-        let Some(live) = self.live.as_mut().filter(|live| !live.is_found) else {
-            return;
-        };
+        // One on a page not drawn yet hears its program too: a close asks by its phase. Once the tile of the program's own
+        // project shows it as well, that one alone does.
+        let agents = self.commands.agents();
+        let hears = |live: &&mut Live| !live.is_found || agents.is_shown_once(live.seat.tile);
+        let Some(live) = self.live.as_mut().filter(hears) else { return };
         if !std::mem::take(&mut live.is_drawn) {
             live.area.hidden();
         }
@@ -249,7 +255,7 @@ impl Ready {
         } else if self.page.awaits() && starts.is_none() {
             self.page.awaited(Some("The program did not start. Start it again to see why".to_owned()));
         } else if self.page.awaits() {
-            self.ctx.request_repaint_after(AWAIT_EVERY);
+            self.ctx.request_repaint_after(AWAIT_EVERY.into());
         }
     }
 
@@ -277,7 +283,11 @@ impl AgentWidget {
     fn place(&mut self) {
         let Some(ready) = &mut self.ready else { return };
         let session = ready.commands.focused();
-        let is_new = ready.placed.replace(session) != Some(session);
+        let is_new = ready.placed.as_ref().is_none_or(|placed| placed.session != session);
+        if is_new {
+            let captures = ready.commands.captures_of(session);
+            ready.placed = captures.map(|captures| Holding { session, captures });
+        }
         // The program of another project whose tile has the same number.
         if is_new && ready.live.take_if(|live| live.is_found && live.seat.session != session).is_some() {
             ready.title = Title::default();
@@ -422,6 +432,14 @@ impl Widget for AgentWidget {
         let Ok(kind) = MaxLen::new(AGENT.to_owned()) else { return false };
         sw_panels::ask_to_close(ctx, &*self, WidgetRefOwned { kind, source: None, instance: 0 });
         true
+    }
+
+    /// Its desk's project owns it; once that one closed, the tile goes too: the only session goes on with another project,
+    /// which the program was not started in.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn owner(&self) -> Option<Owner> {
+        let ready = self.ready.as_ref().filter(|_| self.kept.tile.is_some())?;
+        ready.placed.as_ref()?.has_closed(&ready.commands).then(sw_panels::closed_project)
     }
 
     fn frame_spec(&self) -> FrameSpec {

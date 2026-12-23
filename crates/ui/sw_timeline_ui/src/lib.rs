@@ -52,6 +52,7 @@ mod lane_entries;
 mod lane_folds;
 mod levels;
 mod linked;
+mod menus;
 mod notes;
 mod onto;
 #[cfg(not(target_arch = "wasm32"))]
@@ -119,7 +120,7 @@ pub fn is_timeline(widget: &dyn Widget) -> bool {
     widget.base_title() == INFO.base_title
 }
 pub use histogram::{EVENT_HISTOGRAM, HistogramWidget};
-pub use linked::{outlived_project, view_context};
+pub use linked::view_context;
 #[cfg(not(target_arch = "wasm32"))]
 pub use spectrum::{SPECTRUM_VIEW, SpectrumWidget};
 pub use sw_jobs::xy::XY_VIEW;
@@ -451,34 +452,6 @@ impl TimelinePanel {
     }
 }
 
-/// Takes the answers of `analyses` and runs what was `chosen` in `drawn`: an entry in a lane's menu, a discard of an
-/// unsaved result.
-#[cfg(not(target_arch = "wasm32"))]
-fn analysed(analyses: &mut analyse::Analyses, (ctx, commands): (&egui::Context, &Commands), chosen: &Chosen, drawn: &Drawn) {
-    let store = drawn.captures.store();
-    analyses.poll(ctx);
-    toasts::show(ctx);
-    if let Some(entry) = &chosen.0 {
-        match ask::chosen_on_lane(commands, entry) {
-            Some(asked) => ask::tell(ctx, asked),
-            None => analyses.choose(entry, store),
-        }
-    }
-    if let Some(unsaved) = &chosen.1 {
-        analyses.unsaved(unsaved);
-    }
-    if let Some((id, range)) = &chosen.2 {
-        match ask::chosen(commands, (id, *range), &drawn.timeline) {
-            Some(asked) => ask::tell(ctx, asked),
-            None => analyses.analyse_span(id, *range, store),
-        }
-    }
-    // The store says nothing to the panel while a spectrogram grows.
-    if analyses.computing() {
-        ctx.request_repaint_after(Duration::from_millis(FOLLOW_REPAINT.get()));
-    }
-}
-
 #[typetag::serde]
 impl Widget for TimelinePanel {
     fn init(&mut self, cx: &Context) {
@@ -566,9 +539,7 @@ impl Widget for TimelinePanel {
         let unshown = self.shown.frame(ui.ctx(), self.api.as_ref(), (&commands, &mut *drawn, moving));
         self.error = unshared.or(unshown).or(steered.err()).or(asked.err()).or(not_drawn);
         #[cfg(not(target_arch = "wasm32"))]
-        if let Some(analyses) = &mut self.analyses {
-            analysed(analyses, (ui.ctx(), &commands), &chosen, drawn);
-        }
+        menus::run(self.analyses.as_mut(), (ui.ctx(), &commands), &chosen, drawn);
         #[cfg(not(target_arch = "wasm32"))]
         self.onto.frame(
             ui,
@@ -578,9 +549,7 @@ impl Widget for TimelinePanel {
         #[cfg(not(target_arch = "wasm32"))]
         ask::dragged(ui, &commands, drawn);
         #[cfg(target_arch = "wasm32")]
-        debug_assert!(chosen.0.is_none(), "the web build puts no entries in a lane's menu");
-        #[cfg(target_arch = "wasm32")]
-        debug_assert!(chosen.2.is_none(), "the web build puts no entries in the selection's menu");
+        menus::none(&chosen);
         drawn.kept.frame(ui.ctx(), self.api.as_ref(), &drawn.layout);
         // a recording's lanes grow also in a view that let go of the live edge
         if now.records || drawn.view.transport().holds() {

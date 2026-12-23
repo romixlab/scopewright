@@ -40,7 +40,7 @@ mod why;
 pub use buses::{BusError, BusTracks};
 pub use changes::{Changes, Position, Reading};
 pub use compare::{CompareFault, apart};
-pub use describe::{ACT_DENIED, ACT_FAILED, ACT_OK, ActDescriber};
+pub use describe::ActDescriber;
 pub use extent::RunsExtent;
 pub use extract::Extracted;
 pub use file::{FileRun, Recorded};

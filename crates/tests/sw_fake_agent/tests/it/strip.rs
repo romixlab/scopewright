@@ -217,7 +217,7 @@ fn a_second_call_folds_and_sleeps_when_it_takes_the_place_of_the_first() {
     asking.h.run_steps(1 + AWAKE_STEPS);
     assert!(asking.h.query_by_label_contains("run plug vbus cycle").is_some(), "the oldest shows");
     assert!(asking.h.query_by_label_contains("run power cut").is_none(), "the other is folded");
-    asking.h.get_by_label("1 more call waits").click();
+    asking.h.get_by_label("Behind it: 1 call").click();
     asking.h.run_steps(6);
     assert!(asking.h.query_by_label_contains("run power cut").is_some(), "the fold opens");
 

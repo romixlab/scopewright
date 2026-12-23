@@ -5,9 +5,13 @@
 //!
 //! No loop: a value heard is applied only when it is neither the one heard before, nor where the timeline stands, nor
 //! the place of a timeline of the session coming back ([Echo], [Told]), and where the timeline comes to rest after it
-//! applied one is not sent. A person who holds a button on the lanes wins: what is heard meanwhile is not applied, and
-//! their own place is sent when they let go.
+//! applied one is not sent. One asked for again is applied though it was heard before, as by a second click on a link
+//! while the timeline follows a recording ([Commands::shown_again]). A person who holds a button on the lanes wins: what
+//! is heard meanwhile is not applied, and their own place is sent when they let go.
+//!
+//! The lanes of what is shown or selected come on screen too ([lanes]).
 
+mod lanes;
 mod pointed;
 
 pub use pointed::{is_pointed, point_at};
@@ -32,6 +36,12 @@ use ww_api::prelude::MaxLen;
 pub(crate) struct Shown {
     /// The session followed; another one starts anew.
     session: Option<SessionId>,
+    /// How often the view was asked for what it held already, as of the last read; `None` before the first.
+    asked: Option<(u64, u64)>,
+    /// The tracks the view showed as of the last read; `None` before the first.
+    tracks: Option<Vec<TrackRef>>,
+    /// The lanes on their way on screen.
+    bring: Option<lanes::Bring>,
     feed: Option<Feed<ViewStateOwned, Failed, Changes>>,
     selection: Part<Selection, SelectionOwned>,
     window: Part<TimeRange, TimeRange>,
@@ -74,19 +84,19 @@ impl<S> Default for Echo<S> {
 }
 
 impl<S: PartialEq + Clone> Echo<S> {
-    /// Takes the value read `now`; whether it is news, set by another than the timelines, which sent `told`. The first
-    /// is where the view stood before, no news.
-    fn hear(&mut self, now: &S, told: &mut Vec<S>) -> bool {
+    /// Takes the value read `now`; whether it is news, set by another than the timelines, which sent `told`, or asked for
+    /// `again`. The first is where the view stood before, no news.
+    fn hear(&mut self, (now, again): (&S, bool), told: &mut Vec<S>) -> bool {
         // a read under way while a value was sent may still give the one before it
         if self.heard.as_ref() == Some(now) {
-            return false;
+            return again;
         }
         let first = self.heard.replace(now.clone()).is_none();
         self.sent = None;
         if let Some(own) = told.iter().position(|value| value == now) {
             // those sent before it were overwritten unread
             told.drain(..=own);
-            return false;
+            return again;
         }
         if !first {
             told.clear();
@@ -110,11 +120,11 @@ impl<S: PartialEq + Clone> Echo<S> {
 }
 
 impl<L: PartialEq, S: PartialEq + Clone> Part<L, S> {
-    /// Takes the value read `now`: whether the timeline, which `stands` there and sent `told`, moves to it. One it stands
-    /// at already does not move it. While the person `holds` the lanes it does not either, and where they leave it is
-    /// sent, moved or not.
-    fn hear(&mut self, now: &S, (stands, told): (Option<&S>, &mut Vec<S>), holds: bool) -> bool {
-        let news = self.echo.hear(now, told) && stands != Some(now);
+    /// Takes the value read `now`, asked for `again` or not: whether the timeline, which `stands` there and sent `told`,
+    /// moves to it. One it stands at already does not move it. While the person `holds` the lanes it does not either, and
+    /// where they leave it is sent, moved or not.
+    fn hear(&mut self, (now, again): (&S, bool), (stands, told): (Option<&S>, &mut Vec<S>), holds: bool) -> bool {
+        let news = self.echo.hear((now, again), told) && stands != Some(now);
         if news && holds {
             self.rested = None;
         }
@@ -156,6 +166,7 @@ impl Shown {
         api: Option<&Api>,
         (commands, drawn, moving): (&Commands, &mut Drawn, bool),
     ) -> Option<String> {
+        pointed::sweep(ctx);
         let api = api?;
         if !drawn.view.leads() {
             *self = Self::default();
@@ -172,39 +183,66 @@ impl Shown {
         if holds {
             // the person takes over a move under way
             (self.selection.moves, self.window.moves) = (false, false);
+            self.bring = None;
         }
         let told = told(ctx, session);
         let captures = commands.captures();
         let mut applied = Ok(());
         if let Some(read) = read {
-            applied = self.take(ctx, (&read, &told), (&mut drawn.view, captures.store(), holds));
+            let asked = commands.shown_again(session);
+            let before = self.asked.replace(asked).unwrap_or(asked);
+            let again = (asked.0 != before.0, asked.1 != before.1);
+            applied = self.take(ctx, (&read, again, &told), (&mut drawn.view, captures.store(), holds));
         }
+        self.scroll(ctx, drawn);
         if !moving && !holds && !drawn.view.gliding() {
             self.send((api, &told), &drawn.view, captures.store());
         }
-        if !self.selection.calls.is_empty() || !self.window.calls.is_empty() {
-            ctx.request_repaint();
-        }
+        self.await_calls(ctx);
         let failed = failed.map(|why| format!("the view did not take what the timeline shows: {why}"));
         failed.or_else(|| applied.err().map(|why| format!("the timeline did not go where the view is: {why}")))
     }
 
-    /// Moves `view`, over `store`, to what is new in `read`, unless the person `holds` it.
+    /// Asks for a frame while a call of its own has no answer.
+    fn await_calls(&self, ctx: &egui::Context) {
+        if !self.selection.calls.is_empty() || !self.window.calls.is_empty() {
+            ctx.request_repaint();
+        }
+    }
+
+    /// Goes on with the lanes on their way on screen.
+    fn scroll(&mut self, ctx: &egui::Context, drawn: &mut Drawn) {
+        let Some(bring) = &mut self.bring else { return };
+        if bring.step(drawn) {
+            ctx.request_repaint();
+        } else {
+            self.bring = None;
+        }
+    }
+
+    /// Moves `view`, over `store`, to what is new in `read` or was asked for `again`, the selection and the window, unless
+    /// the person `holds` it.
     fn take(
         &mut self,
         ctx: &egui::Context,
-        (read, told): (&ViewStateOwned, &Mutex<Told>),
+        (read, again, told): (&ViewStateOwned, (bool, bool), &Mutex<Told>),
         (view, store, holds): (&mut ViewState, &Store, bool),
     ) -> Result<(), String> {
-        let before = self.window.echo.heard;
         let range = read.visible.range;
         let selected = shared_selection(view.selection(), store);
         let stands = view.visible().ok().map(range_of);
+        // a timeline that went elsewhere on its own no longer shows what the view held
+        let before = if again.1 { stands } else { self.window.echo.heard };
         let (selects, shows) = {
             let mut told = locked(told);
-            let selects = self.selection.hear(&read.selection, (Some(&selected), &mut told.selection), holds);
-            (selects, self.window.hear(&range, (stands.as_ref(), &mut told.window), holds))
+            let selects = self.selection.hear((&read.selection, again.0), (Some(&selected), &mut told.selection), holds);
+            (selects, self.window.hear((&range, again.1), (stands.as_ref(), &mut told.window), holds))
         };
+        let tracks = self.tracks.replace(read.visible.tracks.to_vec());
+        if !holds {
+            let asked = asked_tracks(read, tracks.as_deref(), selects || again.0);
+            self.bring = lanes::Bring::new(&asked, store).or(self.bring.take());
+        }
         if selects {
             view.select(selection_of(&read.selection));
             ctx.request_repaint();
@@ -240,6 +278,25 @@ impl Shown {
             }
         }
     }
+}
+
+/// The tracks to bring on screen for `read`: those it shows that were not among the ones shown `before`, else those of its
+/// selection when that is `selected` anew. None for the first read, where the view stood already.
+fn asked_tracks(read: &ViewStateOwned, before: Option<&[TrackRef]>, selected: bool) -> Vec<TrackRef> {
+    let Some(before) = before else { return Vec::new() };
+    let shown = read.visible.tracks.iter().copied();
+    let new: Vec<TrackRef> = shown.filter(|track| !before.contains(track)).collect();
+    if !new.is_empty() || !selected {
+        return new;
+    }
+    let mut tracks = read.selection.tracks.to_vec();
+    for item in read.selection.items.iter() {
+        let track = TrackRef { run: item.run, track: item.track };
+        if !tracks.contains(&track) {
+            tracks.push(track);
+        }
+    }
+    tracks
 }
 
 /// Most values a timeline sent that are kept until they are read back.
@@ -355,7 +412,7 @@ mod tests {
 
         /// Whether it moves to `now`, standing elsewhere.
         fn hear(&mut self, now: u8) -> bool {
-            self.part.hear(&now, (None, &mut self.told), false)
+            self.part.hear((&now, false), (None, &mut self.told), false)
         }
 
         /// What it sends, resting at `at`.
@@ -403,15 +460,25 @@ mod tests {
     #[test]
     fn a_value_the_timeline_stands_at_moves_nothing() {
         let mut timeline = Timeline::resting(1);
-        assert!(!timeline.part.hear(&2, (Some(&2), &mut timeline.told), false), "it is there");
+        assert!(!timeline.part.hear((&2, false), (Some(&2), &mut timeline.told), false), "it is there");
         assert_eq!(timeline.rest(2), None, "the view holds it");
         assert_eq!(timeline.rest(3), Some(3), "the person's next move is sent");
     }
 
     #[test]
+    fn a_value_asked_for_again_moves_a_timeline_that_left_on_its_own() {
+        let mut timeline = Timeline::resting(1);
+        assert!(timeline.hear(2), "a link is followed");
+        assert_eq!(timeline.rest(2), None);
+        assert!(!timeline.hear(2), "read once more");
+        assert!(timeline.part.hear((&2, true), (Some(&7), &mut timeline.told), false), "followed again");
+        assert!(!timeline.part.hear((&2, true), (Some(&2), &mut timeline.told), false), "it is there");
+    }
+
+    #[test]
     fn a_person_who_drags_wins() {
         let mut timeline = Timeline::resting(1);
-        assert!(!timeline.part.hear(&2, (None, &mut timeline.told), true), "the drag goes on");
+        assert!(!timeline.part.hear((&2, false), (None, &mut timeline.told), true), "the drag goes on");
         assert_eq!(timeline.rest(1), Some(1), "the view is told where the person is, moved or not");
     }
 

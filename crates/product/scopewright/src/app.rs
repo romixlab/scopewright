@@ -23,8 +23,8 @@ use ve_theme::Tone;
 use ve_theme::panel::Shown;
 use ve_theme::topbar::Logo;
 
-use crate::DISPLAY_NAME;
 use crate::arrange::Arrangements;
+use crate::names::DISPLAY_NAME;
 use crate::pages::{self, Page, SOURCES_TOOL};
 use crate::project_window::{First, Placed, ProjectWindow};
 use crate::session::Session;
@@ -162,7 +162,7 @@ impl App {
         layered: Layered,
     ) -> std::io::Result<Self> {
         #[cfg(not(target_arch = "wasm32"))]
-        let root = eframe::storage_dir(crate::APP_ID);
+        let root = eframe::storage_dir(crate::names::APP_ID);
         #[cfg(target_arch = "wasm32")]
         let root = None;
         let limits = sw_commands::Limits::of(&layered.settings().session, machine_ram());

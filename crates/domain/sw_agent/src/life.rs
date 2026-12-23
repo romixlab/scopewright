@@ -2,6 +2,7 @@
 
 use crate::{Held, Preset, Seat, TileId, Token};
 use core::any::Any;
+#[cfg(not(target_arch = "wasm32"))]
 use core::time::Duration;
 use futures_channel::oneshot;
 use std::path::PathBuf;
@@ -10,13 +11,14 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 #[cfg(not(target_arch = "wasm32"))]
 use std::time::Instant;
 use sw_api_types::SessionId;
+use ww_si::Millis;
 
 /// Most agents one app runs at once.
 pub const AGENTS_MAX: usize = 16;
 
 /// How long a program without a tile goes on: a tile rebuilt on another page, in another layout or window shows it again
 /// within it.
-const REBUILD_MAX: Duration = Duration::from_secs(2);
+const REBUILD_MAX: Millis<u32> = Millis::new(2_000);
 
 /// What an agent does, as its tile's title tells it.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -75,7 +77,7 @@ impl core::error::Error for SitError {}
 pub enum TellError {
     /// Its program ended, or the tile runs none.
     Ended,
-    /// Its program reads nothing now, and its queue is full.
+    /// Its program reads nothing now: its queue is full, or it does not ask for pastes in brackets.
     Busy,
 }
 
@@ -200,13 +202,13 @@ fn locked(table: &Mutex<Table>) -> MutexGuard<'_, Table> {
 }
 
 /// Holds what it is given for the time given, then drops it, without making the caller wait.
-type Timer = Arc<dyn Fn(Duration, Box<dyn Send>) + Send + Sync>;
+type Timer = Arc<dyn Fn(Millis<u32>, Box<dyn Send>) + Send + Sync>;
 
 /// The timer of an app: a thread that sleeps.
 #[cfg(not(target_arch = "wasm32"))]
-fn sleep(wait: Duration, held: Box<dyn Send>) {
+fn sleep(wait: Millis<u32>, held: Box<dyn Send>) {
     let sleeps = move || {
-        std::thread::sleep(wait);
+        std::thread::sleep(wait.into());
         drop(held);
     };
     // Without a thread `held` drops here: the program ends at once instead of never.
@@ -215,7 +217,7 @@ fn sleep(wait: Duration, held: Box<dyn Send>) {
 
 /// A browser runs no program that could wait.
 #[cfg(target_arch = "wasm32")]
-fn sleep(_wait: Duration, held: Box<dyn Send>) {
+fn sleep(_wait: Millis<u32>, held: Box<dyn Send>) {
     drop(held);
 }
 
@@ -256,6 +258,7 @@ pub struct Ends {
 impl Ends {
     /// Waits until every program is over, at most until `wait_max` after they were asked; whether all are. One whose
     /// thread never said it would tell ([Agents::on_end]) is not waited for.
+    // spirit-level: allow(exact-units-plain-number) set beside the time a pseudo terminal gives, and handed to a channel: both take std's
     pub fn wait(self, wait_max: Duration) -> bool {
         self.over.iter().fold(true, |all, over| {
             let left = wait_max.saturating_sub(self.asked.elapsed());
@@ -331,7 +334,7 @@ fn free(entries: &[Entry], name: &str) -> String {
 impl Agents {
     /// An empty table that waits for a tile to be rebuilt with `timer`: it holds what it is given for the time given,
     /// then drops it.
-    pub fn with_timer(timer: impl Fn(Duration, Box<dyn Send>) + Send + Sync + 'static) -> Self {
+    pub fn with_timer(timer: impl Fn(Millis<u32>, Box<dyn Send>) + Send + Sync + 'static) -> Self {
         let host = Host { app: std::env::current_exe().ok(), ..Host::default() };
         Self {
             table: Arc::default(),
@@ -460,6 +463,11 @@ impl Agents {
     /// another project, whose tile gets nothing of this one.
     pub fn show(&self, tile: TileId, session: SessionId) -> Option<(Shown, Seat, Arc<dyn Program>)> {
         self.show_if(tile, |entry| entry.seat.session == session)
+    }
+
+    /// Whether one tile alone shows the program of `tile`.
+    pub fn is_shown_once(&self, tile: TileId) -> bool {
+        self.at(tile, |entry| entry.shown == 1).unwrap_or_default()
     }
 
     /// As [Self::show], for a tile built anew that does not know its project yet: the program only while no other tile

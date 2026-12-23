@@ -17,6 +17,7 @@ pub mod notice;
 
 mod card;
 mod changes;
+mod closed;
 mod closing;
 mod device;
 mod failed;
@@ -39,6 +40,7 @@ use ve_widget::context::Context;
 
 pub use card::DeviceCard;
 pub use changes::{Changes, window_time};
+pub use closed::{closed_project, outlived_project};
 pub use closing::{Closing, ask_to_close, take_closing};
 pub use device::{DevicePanel, held_back, role_colour};
 pub use failed::Failed;

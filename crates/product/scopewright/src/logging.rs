@@ -82,7 +82,7 @@ impl Log {
     pub fn start(root: Option<PathBuf>) -> Result<Self, LogError> {
         let logs = Folders::under(root.ok_or(LogError::NoFolder)?).logs();
         std::fs::create_dir_all(&logs).map_err(|error| LogError::Folder { path: logs.clone(), error })?;
-        let logging = logweaver::setup!(logs.join(crate::APP_ID))
+        let logging = logweaver::setup!(logs.join(crate::names::APP_ID))
             .default_filter(Filter::up_to(Level::Info))
             .keep(Keep {
                 age_max: Some(LOG_AGE_MAX),

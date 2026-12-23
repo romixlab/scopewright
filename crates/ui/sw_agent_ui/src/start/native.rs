@@ -17,10 +17,12 @@ use ve_basics::calls::im_promise::Promise;
 static ENV: OnceLock<ShellEnv> = OnceLock::new();
 
 /// Held while this PC's file of the tiles is read, changed and written: two tiles may start at once.
+// spirit-level: allow(static-interior-mutability) a lock of one file of this PC, so there is one per process; it holds no state
 static KEEPING: Mutex<()> = Mutex::new(());
 
 /// The tiles whose program starts now, each with its project. App-wide: a tile built again in another window waits for the
 /// start of the tile it was built from.
+// spirit-level: allow(static-interior-mutability) a tile built again has no owner in common with the one before it
 static STARTING: Mutex<Vec<(TileId, SessionId, Preset)>> = Mutex::new(Vec::new());
 
 /// A tile's entry in [STARTING], for as long as its start takes.

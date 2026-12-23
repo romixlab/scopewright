@@ -21,9 +21,16 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - An old result shows until its recomputed one does; one refused stays, and a toast says why (TL-330).
 - An SPI monitor's frames read as their bytes out and in, on the timeline and for agents (AI-20).
 - The Agent tile runs a program in a terminal inside the app, bound to its tile's project (AI-25, AI-27).
+- Agent tile: start Claude, Codex, Gemini, a shell or a command from its page (AI-26).
+- Agents start with their server and conversation, found in the installers' folders, with the login shell's environment (AI-26).
+- Agent tile: the title says working, waiting, done or failed; Resume and Start again after the end (AI-25).
+- Closing a tile, a project or the app asks once before agents that work or wait end (AI-25).
+- A tile's agent keeps to its own project, and its connections end when the program or project does (AI-27).
 - `layouts.open_widget` takes a place, and an agent of a tile opens views beside its own (AI-28).
 - `view.link` gives an agent a short text that leads to a target, and `view.linked` tells where (AI-28).
-- A selection's menu puts a link to the span on an agent's prompt (AI-29).
+- A link in an agent's terminal is a chip with a card; a click shows the target (AI-28).
+- `layouts.reveal` brings an open widget to the front of its page and project, for agents too (AI-28, AI-1).
+- Ask an agent about a lane or a span, from its menu or by a drag onto the tile (AI-29).
 - UART terminal: keys typed on the screen go to the port as typed; bytes not sent are reported (UART-1).
 - An agent's waiting call shows above its terminal, with Approve once, Grant for this session and Refuse (AI-29).
 - The inspector shows the definition of units, ww_stdlib types and the app's own items a file only names (PLAT-77).
@@ -48,6 +55,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- The UART terminal keeps receiving in a hidden tab, reopens a stopped stream, and sends Break after earlier keys (UART-1).
+- An agent or client that leaves goes out of the list of who is present (AI-5).
 - Every run the app writes holds the definitions of its item types, units and settings (PLAT-77).
 - On Hyprland a popped-out tile or a hidden tab no longer freezes the main window (PLAT-8).
 - Follow at rest stays with the recording; it ran after the session's clock, past the project's end (TL-231).

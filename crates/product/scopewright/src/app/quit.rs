@@ -26,6 +26,7 @@ const SAVED_YET: Millis<u32> = Millis::new(100);
 /// How long a quit waits for the agents' programs: a program that ignores the hang-up is killed after
 /// [ve_pty::GRACE], and the app has to be there to do it.
 #[cfg(not(target_arch = "wasm32"))]
+// spirit-level: allow(exact-units-plain-number) made from the time ve_pty gives, one of std's
 const PROGRAMS_MAX: Duration = ve_pty::GRACE.saturating_add(Duration::from_secs(1));
 
 /// A close of the main window on its way.
@@ -176,17 +177,9 @@ impl App {
         if !quitting.discarding.is_empty() || self.keepers().any(|keeper| keeper.answering()) {
             return Next::Wait { saving: false };
         }
-        let sent: Vec<SessionId> = self.keepers().filter_map(|keeper| keeper.saves()).collect();
         let left = self.session.commands().unfinished();
-        let shown = self.main.tabs.current();
-        let saves = |id: SessionId| sent.contains(&id);
-        let asked = left.iter().filter(|found| !found.saving && !saves(found.session)).map(|found| found.session);
-        let asked = asked.filter(|id| !quitting.settled.contains(id));
-        if let Some(id) = asked.min_by_key(|id| (quitting.asking != Some(*id), shown != Some(*id))) {
-            return Next::Ask(id);
-        }
-        if !sent.is_empty() || left.iter().any(|found| found.saving) {
-            return Next::Wait { saving: true };
+        if let Some(next) = self.next_project(quitting, &left) {
+            return next;
         }
         let agents = match &quitting.agents {
             AgentsAsk::NotYet => EndQuestion::new(self.working_agents(None)),
@@ -203,30 +196,25 @@ impl App {
         Next::Close
     }
 
+    /// The project among those `left` with unsaved changes to ask about, or the wait for one being saved; `None` once none
+    /// holds the quit.
+    fn next_project(&mut self, quitting: &Quitting, left: &[sw_commands::Unfinished]) -> Option<Next> {
+        let sent: Vec<SessionId> = self.keepers().filter_map(|keeper| keeper.saves()).collect();
+        let shown = self.main.tabs.current();
+        let saves = |id: SessionId| sent.contains(&id);
+        let asked = left.iter().filter(|found| !found.saving && !saves(found.session)).map(|found| found.session);
+        let asked = asked.filter(|id| !quitting.settled.contains(id));
+        if let Some(id) = asked.min_by_key(|id| (quitting.asking != Some(*id), shown != Some(*id))) {
+            return Some(Next::Ask(id));
+        }
+        let is_saving = !sent.is_empty() || left.iter().any(|found| found.saving);
+        is_saving.then_some(Next::Wait { saving: true })
+    }
+
     /// Does `next` of `quitting`.
     fn go_on(&mut self, ctx: &Context, quitting: &mut Quitting, next: Next) {
         match next {
-            Next::Ask(id) => {
-                let window = self.windows.iter_mut().find(|window| window.session() == Some(id));
-                let first = quitting.asking.replace(id) != Some(id);
-                match window {
-                    Some(window) => {
-                        if first {
-                            window.raise(ctx);
-                        }
-                        window.keeper_mut().ask_before_quit(id);
-                    }
-                    None => {
-                        if first {
-                            ctx.send_viewport_cmd_to(ViewportId::ROOT, ViewportCommand::Focus);
-                        }
-                        self.main.keeper.ask_before_quit(id);
-                    }
-                }
-                if first {
-                    ctx.request_repaint();
-                }
-            }
+            Next::Ask(id) => self.ask_about(ctx, quitting, id),
             Next::Wait { saving } => {
                 if saving && !core::mem::replace(&mut quitting.told, true) {
                     let text = "The window closes once the save ends".to_owned();
@@ -240,6 +228,29 @@ impl App {
                 ctx.request_repaint();
             }
             Next::Close => quitting.over = true,
+        }
+    }
+
+    /// Asks about session `id` in the window that shows it, brought to the front as the question comes up.
+    fn ask_about(&mut self, ctx: &Context, quitting: &mut Quitting, id: SessionId) {
+        let window = self.windows.iter_mut().find(|window| window.session() == Some(id));
+        let first = quitting.asking.replace(id) != Some(id);
+        match window {
+            Some(window) => {
+                if first {
+                    window.raise(ctx);
+                }
+                window.keeper_mut().ask_before_quit(id);
+            }
+            None => {
+                if first {
+                    ctx.send_viewport_cmd_to(ViewportId::ROOT, ViewportCommand::Focus);
+                }
+                self.main.keeper.ask_before_quit(id);
+            }
+        }
+        if first {
+            ctx.request_repaint();
         }
     }
 

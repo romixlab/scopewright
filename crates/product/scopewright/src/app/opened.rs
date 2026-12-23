@@ -6,9 +6,9 @@ use serde_json::Value;
 use sw_api::sw_api_types::SessionId;
 
 use super::App;
-use crate::arrange::{self, Kept, PROJECTS_MAX};
+use crate::arrange::{self, PROJECTS_MAX};
 use crate::own_layout::{OwnLayout, OwnWindow};
-use crate::project_window::{First, ProjectWindow};
+use crate::project_window::{First, Kept, ProjectWindow};
 use sw_panels::Opened;
 
 impl App {
