@@ -8,10 +8,10 @@ code:
   - crates/domain/sw_tree/src/form.rs
   - crates/ui/sw_tree_ui/src/editor.rs
 tests:
-  - crates/domain/sw_tree/tests/it/termination.rs
+  - crates/domain/sw_commands/tests/it/tree/termination.rs
   - crates/ui/sw_tree_ui/tests/it/requests.rs
 ---
 
 JSON is gone: a view saved with it opens with Rust; Debug stays, the model's form with every number's type. A struct has
 an editor per field (`Field::Group`, `sw_tree/src/form.rs`, `sw_tree_ui/src/editor.rs`). Tests:
-`sw_tree/tests/it/termination.rs`, `model.rs`; `sw_tree_ui/tests/it/requests.rs`.
+`sw_commands/tests/it/tree/termination.rs`, `sw_tree/tests/it/model.rs`; `sw_tree_ui/tests/it/requests.rs`.
