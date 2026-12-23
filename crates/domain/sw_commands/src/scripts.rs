@@ -28,7 +28,7 @@ use sw_script::{
     Api, AtEnd, Checked, Follow, Language, Limits, Named, NewRun, RunOf, Runs, StartError, Started, Store, Table, Time, check, effects, store,
 };
 use sw_script_api::{
-    CheckReportOwned, NewScriptOwned, OutputPageOwned, RUNS_KEPT_MAX, SCRIPT_NAME_MAX, SCRIPTS_MAX, ScriptId, ScriptInfoOwned,
+    CALLS_MAX, CheckReportOwned, NewScriptOwned, OutputPageOwned, RUNS_KEPT_MAX, SCRIPT_NAME_MAX, SCRIPTS_MAX, ScriptId, ScriptInfoOwned,
     ScriptRevision, ScriptRunEventOwned, ScriptRunId, ScriptRunOn, ScriptRunOwned, ScriptRunSpec, ScriptTextOwned, ScriptUse, ScriptsError,
     TextChangeOwned,
 };
@@ -214,7 +214,7 @@ impl<'a> ScriptsArea<'a> {
             return Err(CallError::Api(ScriptsError::NotAProgram));
         }
         self.seen(cx, (&session, &text), (spec, settings.confirm), listed(&checked.calls)).await?;
-        let trust = trust(settings.confirm, effects::risky(&checked.calls));
+        let trust = trust(settings.confirm, effects::risky(&shown(&checked.calls)));
         Ok(Ready { text, table, trust, language, settings })
     }
 
@@ -423,10 +423,18 @@ fn known(is_known: bool) -> Reply<()> {
     }
 }
 
-/// What the person has to see of `calls`: the risky ones by path, and whether one is not named.
+/// The `calls` a report shows: the first [CALLS_MAX] by place. The others were seen by nobody, so they are not trusted.
+fn shown(calls: &[Named]) -> Vec<Named> {
+    let mut shown = calls.to_vec();
+    shown.sort_by_key(|call| call.at);
+    shown.truncate(CALLS_MAX);
+    shown
+}
+
+/// What the person has to see of `calls`: the risky ones by path, and whether one is not named or not shown.
 fn listed(calls: &[Named]) -> BTreeSet<String> {
-    let mut listed = effects::risky(calls);
-    if calls.iter().any(|call| call.path.is_none() && !effects::is_harmless(call.effects)) {
+    let mut listed = effects::risky(&shown(calls));
+    if calls.len() > CALLS_MAX || calls.iter().any(|call| call.path.is_none() && !effects::is_harmless(call.effects)) {
         listed.insert(UNNAMED.to_owned());
     }
     listed
