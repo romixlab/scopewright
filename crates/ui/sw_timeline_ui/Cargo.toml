@@ -69,6 +69,8 @@ sw_fake_device = { workspace = true }
 # the folders of a session on disk, for the band's Save of a project opened from its file (TL-242)
 sw_paths = { workspace = true }
 sw_i2c = { workspace = true }
+# an events track a test writes and seals itself (TL-330)
+sw_items = { workspace = true }
 sw_mcp = { workspace = true }
 sw_sound_testkit = { workspace = true }
 sw_uart = { workspace = true }

@@ -41,7 +41,9 @@ pub struct Spectrogram {
     held: HeldRun,
     input: TrackId,
     producer: Producer,
-    /// The puts that show the result.
+    /// The span of the timeline [Self::show] shows it over; `None`: all of it.
+    range: Option<ClockSpan>,
+    /// The puts that show the result; none before [Self::show].
     shown: Vec<FactRef>,
     /// Whether every sample of the input was read.
     whole: bool,
@@ -59,7 +61,7 @@ impl core::fmt::Debug for Spectrogram {
 
 impl Spectrogram {
     /// Begins the spectrogram of series track `input` of run `input_run` in `captures`, computed with `settings` on
-    /// `threads`, as a run of its store written with `options` that shows from now on over `range` of the timeline: the
+    /// `threads`, as a run of its store written with `options`. [Self::show] shows it over `range` of the timeline: the
     /// span of its input's file on a lane of several (TL-244); `None` shows it over all of it.
     ///
     /// # Errors
@@ -76,8 +78,15 @@ impl Spectrogram {
         let held = store.read_run(input_run)?;
         let reader = held.chain_of(input);
         let producer = Producer::begin_on(&store, input_run, reader, input, settings, options, threads)?;
-        let shown = store.put(producer.run().id(), &[producer.track()], range, Aborted::Refuse)?;
-        Ok(Self { store, held, input, producer, shown: vec![shown], whole: false })
+        Ok(Self {
+            store,
+            held,
+            input,
+            producer,
+            range,
+            shown: Vec::new(),
+            whole: false,
+        })
     }
 
     /// The result's run.
@@ -109,6 +118,20 @@ impl Spectrogram {
         };
         self.whole = read.is_done();
         Ok(read)
+    }
+
+    /// Shows the result over its track, over the range it was begun for, however little it holds; one that shows already
+    /// stays as it is.
+    ///
+    /// # Errors
+    ///
+    /// [SoundError::Store] when the store refuses the put.
+    pub fn show(&mut self) -> Result<(), SoundError> {
+        if self.shown.is_empty() {
+            let put = self.store.put(self.run(), &[self.track()], self.range, Aborted::Refuse)?;
+            self.shown.push(put);
+        }
+        Ok(())
     }
 
     /// Shows the result over `ranges` of the timeline alone, in place of where it shows now; none leaves it as it is.

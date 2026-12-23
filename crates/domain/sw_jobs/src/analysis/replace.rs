@@ -19,6 +19,14 @@ use sw_session_api::{ChangeKind, SessionError};
 use sw_settings::AddedRun;
 use wire_weaver::call::CallError;
 
+impl<S> Entry<S> {
+    /// Whether it holds a result of the run that is its input again, what it reads given up: its job ends with nothing,
+    /// and gives its place back to that one.
+    pub(super) fn gives_back(&self) -> bool {
+        self.running.is_some() && self.written == 0 && self.before.iter().any(|old| old.read == self.input.run)
+    }
+}
+
 impl<S: PartialEq> Entry<S> {
     /// Holds those of `old`, the results of its lane it takes the place of, that show with the same settings: the
     /// rest, which go now. A job that still writes one it holds is asked to stop there.

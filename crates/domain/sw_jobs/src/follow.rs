@@ -123,6 +123,11 @@ where
         Ok(crate::analysis::Stepped::of(followed.read, followed.sealed))
     }
 
+    /// It shows itself, with the first item it holds.
+    fn show(&mut self) -> Result<(), F::Error> {
+        Ok(())
+    }
+
     fn finish(self) -> Result<u64, F::Error> {
         Self::finish(self).map(|(_, written)| written)
     }

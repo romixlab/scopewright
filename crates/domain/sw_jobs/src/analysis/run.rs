@@ -75,9 +75,10 @@ pub(super) fn spawn<H: Host, S: Send + 'static, P: Producer>(
 /// Runs `job` to its end, closes its producers and says how it ended.
 async fn run<H: Host, S, P: Producer>(kind: &Kind<S>, session: &H, captures: &Captures, mut job: Job<P>) {
     let ended = steps(kind, session, captures, &mut job).await;
-    if ended == Ok(true) {
-        show_whole(kind, captures, &mut job);
-    }
+    let ended = match ended {
+        Ok(true) => show_whole(kind, captures, &mut job).map(|()| true),
+        ended => ended,
+    };
     for part in job.parts {
         end(kind, (session, captures), part, ended == Ok(true));
     }
@@ -183,18 +184,41 @@ fn round<H: Host, S, P: Producer>(
                 return Err(error.to_string());
             }
         };
-        set_written(kind, (session, captures), (part.producer.run(), part.producer.written()));
+        let written = part.producer.written();
+        if written > 0 {
+            show(kind, part)?;
+        }
+        set_written(kind, (session, captures), (part.producer.run(), written));
         least = Some(least.map_or(stepped, |least| least.behind(stepped)));
     }
     Ok(least)
 }
 
-/// Shows the results of `job` over what its input's run covers now that it ended, where they show elsewhere: a result
-/// begun while the run was recorded shows with no end.
-fn show_whole<S, P: Producer>(kind: &Kind<S>, captures: &Captures, job: &mut Job<P>) {
+/// Shows the result of `part`, before what it takes the place of goes.
+///
+/// # Errors
+///
+/// Why the store refuses it.
+fn show<S, P: Producer>(kind: &Kind<S>, part: &mut Part<P>) -> Result<(), String> {
+    part.producer.show().map_err(|error| {
+        failed(kind, &error);
+        error.to_string()
+    })
+}
+
+/// Shows the results of `job`, done, empty ones too, over what its input's run covers now that it ended, where they
+/// show elsewhere: a result begun while the run was recorded shows with no end.
+///
+/// # Errors
+///
+/// Why the store shows one of them nowhere.
+fn show_whole<S, P: Producer>(kind: &Kind<S>, captures: &Captures, job: &mut Job<P>) -> Result<(), String> {
+    for part in &mut job.parts {
+        show(kind, part)?;
+    }
     let covered = span::covered(captures, job.input);
     if covered.is_empty() {
-        return;
+        return Ok(());
     }
     for part in &mut job.parts {
         let elsewhere = part.whole.is_some_and(|shown| shown.as_slice() != covered.as_slice());
@@ -202,6 +226,7 @@ fn show_whole<S, P: Producer>(kind: &Kind<S>, captures: &Captures, job: &mut Job
             failed(kind, &error);
         }
     }
+    Ok(())
 }
 
 /// Closes the run of `part`, which its job is through with, `done` or not, and drops it when its result is no longer

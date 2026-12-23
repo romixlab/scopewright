@@ -127,6 +127,10 @@ impl analysis::Producer for Computing {
         Ok(Stepped::of(read.read, read.total))
     }
 
+    fn show(&mut self) -> Result<(), SoundError> {
+        self.spectrogram.show()
+    }
+
     fn show_over(&mut self, ranges: &[ClockSpan]) -> Result<(), SoundError> {
         self.spectrogram.show_over(ranges)
     }

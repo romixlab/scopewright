@@ -1,7 +1,7 @@
 //! Results of one kind over one run, begun together as one job: a part of each lane named, all or none.
 
 use super::run::{Job, Part, spawn};
-use super::{Entry, Kind, Producer, Results, Window, close, keep, nonce_of, retire, room, span, store_now};
+use super::{Entry, Kind, Producer, Results, Window, close, failed, keep, nonce_of, retire, room, span, store_now};
 use crate::jobs::{Ended, Stop};
 use crate::work::{Host, Reply, locked};
 use std::sync::Arc;
@@ -9,7 +9,7 @@ use sw_api_types::{ActorId, LimitError, RunId, TimeRange, TrackId, TrackRef};
 use sw_capture::eventfull_store::RunOptions;
 use sw_capture::{Captures, TickSpan};
 use sw_session_api::{JobId, ResultLane, SessionError};
-use wire_weaver::call::CallError;
+use wire_weaver::call::{CallError, Error};
 
 /// A result lane as a part of it is begun: its number, the span it covers alone and its settings.
 pub(crate) type On<S> = (ResultLane, Option<TimeRange>, S);
@@ -84,7 +84,7 @@ pub(crate) fn start_all<H: Host, S: PartialEq + Send + 'static, P: Producer>(
 }
 
 /// Begins the producer of one lane over `input`: its entry, of no job yet, and its part of the job.
-fn one<H: Host, S, P: Producer>(
+fn one<H: Host, S: PartialEq, P: Producer>(
     kind: &Kind<S>,
     (session, captures): (&H, &Captures),
     (input, on): (TrackRef, On<S>),
@@ -94,8 +94,15 @@ fn one<H: Host, S, P: Producer>(
     let nonce = nonce_of(session, captures, input)?;
     let storage = keep::storage(kind, session, captures, input);
     let options = RunOptions { nonce, storage, ..RunOptions::deterministic() };
-    let (producer, track) = begin(captures, options, window, &on)?;
+    let (mut producer, track) = begin(captures, options, window, &on)?;
     let (lane, span, settings) = on;
+    // over the result before, an empty one would hide it: the job shows it once it holds something
+    let replaces = replaces(kind, session, captures, (input, lane, span, &settings));
+    if !replaces && let Err(error) = producer.show() {
+        failed(kind, &error);
+        close(kind, captures, producer, true);
+        return Err(Error::internal(error.to_string()).into());
+    }
     let stop = Stop::default();
     let entry = Entry {
         input,
@@ -113,6 +120,19 @@ fn one<H: Host, S, P: Producer>(
     };
     let whole = span.is_none().then_some(window.range);
     Ok((entry, Part { producer, stop, whole, until: window.read.map(TickSpan::end) }))
+}
+
+/// Whether a result over `input` on `lane` is to take the place of one with the same span and settings, which shows until
+/// the new one does ([Entry::hold]).
+fn replaces<H: Host, S: PartialEq>(
+    kind: &Kind<S>,
+    session: &H,
+    captures: &Captures,
+    (input, lane, span, settings): (TrackRef, ResultLane, Option<TimeRange>, &S),
+) -> bool {
+    let mut list = locked((kind.results)(session.work()));
+    let mut entries = list.of(kind, (session.store(), captures)).iter();
+    entries.any(|old| (old.input, old.lane, old.span) == (input, lane, span) && old.settings == *settings)
 }
 
 /// Closes and drops the runs of `parts`, whose job does not begin.

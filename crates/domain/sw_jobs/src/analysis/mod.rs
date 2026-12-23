@@ -114,6 +114,14 @@ pub(crate) trait Producer: Send + 'static {
     /// [Self::Error] when the input cannot be read or the result not written.
     fn step(&mut self) -> Result<Stepped, Self::Error>;
 
+    /// Shows the result over its track from now on, empty or not; one that shows already stays as it is. One of a new
+    /// lane shows as it begins, one that takes the place of a result once it holds something, or is done (TL-330).
+    ///
+    /// # Errors
+    ///
+    /// [Self::Error] when the store refuses it.
+    fn show(&mut self) -> Result<(), Self::Error>;
+
     /// Shows the result over `ranges` of the timeline alone, what its input's run covers now that it ended. A
     /// producer whose result shows with no end until then does.
     ///
