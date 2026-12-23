@@ -56,6 +56,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- Agents that speak MCP 2026-07-28, such as Claude Code 2.1.357, can call again: they send no `initialize` (AI-27).
 - The UART terminal keeps receiving in a hidden tab, reopens a stopped stream, and sends Break after earlier keys (UART-1).
 - An agent or client that leaves goes out of the list of who is present (AI-5).
 - Every run the app writes holds the definitions of its item types, units and settings (PLAT-77).
