@@ -22,34 +22,29 @@ use sw_decode_api::{About, BadParams, DecoderKind, ItemType, Port, no_params};
 use sw_items::pd::PD_MESSAGE_PATH;
 
 /// The input: the frames of the CC wire, as Portwright logs them.
-pub const FRAMES: Port = Port {
-    name: "frames",
-    item: ItemType { krate: "portwright_api", path: "PdRecord" },
-};
+pub const FRAMES: Port = Port::linked("frames", ItemType::linked("portwright_api", "PdRecord"));
 /// The output: one item per message.
-pub const MESSAGES: Port = Port {
-    name: "messages",
-    item: ItemType { krate: sw_items::ITEMS_CRATE, path: PD_MESSAGE_PATH },
-};
+pub const MESSAGES: Port = Port::linked("messages", ItemType::linked(sw_items::ITEMS_CRATE, PD_MESSAGE_PATH));
+
+static INPUTS: [Port; 1] = [FRAMES];
+static OUTPUTS: [Port; 1] = [MESSAGES];
 
 /// The decoder, as the app and the worker link it.
-pub static DECODER: DecoderKind = DecoderKind {
-    about: About {
-        id: "usb-pd",
-        name: "USB Power Delivery",
-        description: "Messages of USB Power Delivery with their data objects, from the frames a device heard.",
-        inputs: &[FRAMES],
-        outputs: &[MESSAGES],
-    },
-    params: no_params,
-    make: |params| {
+pub static DECODER: DecoderKind = DecoderKind::linked(
+    About::linked(
+        ("usb-pd", "USB Power Delivery"),
+        "Messages of USB Power Delivery with their data objects, from the frames a device heard.",
+        (&INPUTS, &OUTPUTS),
+    ),
+    no_params,
+    |params| {
         if params.is_empty() {
             Ok(Box::new(Messages::default()))
         } else {
             Err(BadParams("it takes none".into()))
         }
     },
-};
+);
 
 // The edges of the crate map; an `as _` goes once code names the crate.
 use portwright_api as _;

@@ -17,8 +17,8 @@ use ww_api::prelude::MaxLen;
 use ww_si::Count;
 use ww_si::units::Item;
 
-const RECEIVED: ItemType = ItemType { krate: "sw_fake_device", path: "Received" };
-const TEXT: ItemType = ItemType { krate: "sw_items", path: "Text" };
+const RECEIVED: ItemType = ItemType::linked("sw_fake_device", "Received");
+const TEXT: ItemType = ItemType::linked("sw_items", "Text");
 const CONSOLE: &str = "console[0].received";
 
 /// Gives each item back; crashes on one that says `crash`.
@@ -31,7 +31,7 @@ impl Decoder for Copier {
         Ok(())
     }
 
-    fn gap(&mut self, _port: &'static str, _lost: Option<Count<Item, u64>>, _out: &mut dyn Output) {}
+    fn gap(&mut self, _port: &str, _lost: Option<Count<Item, u64>>, _out: &mut dyn Output) {}
 
     fn finish(&mut self, _out: &mut dyn Output) {}
 }
@@ -40,24 +40,18 @@ fn make(_params: &[u8]) -> Result<Box<dyn Decoder>, BadParams> {
     Ok(Box::new(Copier))
 }
 
-static COPIER: DecoderKind = DecoderKind {
-    about: About {
-        id: "copier",
-        name: "Copier",
-        description: "Gives each item back.",
-        inputs: &[Port { name: "in", item: RECEIVED }],
-        outputs: &[Port { name: "copies", item: TEXT }],
-    },
-    params: no_params,
-    make,
-};
+static INPUTS: [Port; 1] = [Port::linked("in", RECEIVED)];
+static OUTPUTS: [Port; 1] = [Port::linked("copies", TEXT)];
+
+static COPIER: DecoderKind =
+    DecoderKind::linked(About::linked(("copier", "Copier"), "Gives each item back.", (&INPUTS, &OUTPUTS)), no_params, make);
 
 inventory::submit!(sw_decode::Linked(&COPIER));
 
 /// Attaches decoder `id` to the streams of `pw0` at `paths`.
 async fn attach(bench: &Bench, id: &str, paths: &[&str]) -> Result<Attached, CallError<SessionError>> {
     let inputs = MaxLen::new(refs("pw0", paths).into_inner()).expect("few inputs");
-    let params = (COPIER.params)();
+    let params = COPIER.params();
     let params = DecoderParamsOwned {
         type_hash: params.hash,
         bytes: MaxLen::new(params.initial).expect("short parameters"),

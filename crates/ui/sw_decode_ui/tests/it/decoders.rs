@@ -31,7 +31,7 @@ impl Decoder for Refuser {
         Err(NotAnItem)
     }
 
-    fn gap(&mut self, _port: &'static str, _lost: Option<Count<Item, u64>>, _out: &mut dyn Output) {}
+    fn gap(&mut self, _port: &str, _lost: Option<Count<Item, u64>>, _out: &mut dyn Output) {}
 
     fn finish(&mut self, _out: &mut dyn Output) {}
 }
@@ -40,23 +40,11 @@ fn make(_params: &[u8]) -> Result<Box<dyn Decoder>, BadParams> {
     Ok(Box::new(Refuser))
 }
 
-static REFUSER: DecoderKind = DecoderKind {
-    about: About {
-        id: "refuser",
-        name: "Refuser",
-        description: "Reads no item.",
-        inputs: &[Port {
-            name: "records",
-            item: ItemType { krate: "portwright_api", path: "PdRecord" },
-        }],
-        outputs: &[Port {
-            name: "nothing",
-            item: ItemType { krate: "sw_items", path: "Text" },
-        }],
-    },
-    params: no_params,
-    make,
-};
+static INPUTS: [Port; 1] = [Port::linked("records", ItemType::linked("portwright_api", "PdRecord"))];
+static OUTPUTS: [Port; 1] = [Port::linked("nothing", ItemType::linked("sw_items", "Text"))];
+
+static REFUSER: DecoderKind =
+    DecoderKind::linked(About::linked(("refuser", "Refuser"), "Reads no item.", (&INPUTS, &OUTPUTS)), no_params, make);
 sw_panels::inventory::submit!(sw_decode::Linked(&REFUSER));
 
 fn opened(bench: &Bench) -> Harness<'static, Opened> {

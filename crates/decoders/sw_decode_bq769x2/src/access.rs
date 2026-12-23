@@ -50,7 +50,7 @@ impl Access<'_> {
         };
         let mut buf = [0u8; ITEM_MAX];
         if let Ok(bytes) = item.to_ww_bytes(&mut buf) {
-            out.put(ACCESSES.name, span, bytes);
+            out.put(&ACCESSES.name, span, bytes);
         }
     }
 }

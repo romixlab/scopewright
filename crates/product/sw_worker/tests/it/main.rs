@@ -15,8 +15,8 @@ fn garbage() -> WorkOwned {
 #[test]
 fn every_decoder_runs_in_a_process_and_outlives_a_bad_item() {
     for kind in sw_worker::DECODERS {
-        let id = kind.about.id;
-        let mut worker = Worker::start(Path::new(PROGRAM), (id, &(kind.params)().initial), ANSWER_MAX).expect("the worker starts");
+        let id = kind.about.id.clone();
+        let mut worker = Worker::start(Path::new(PROGRAM), (&id, &kind.params().initial), ANSWER_MAX).expect("the worker starts");
         for _ in 0..2 {
             let step = worker.feed(vec![garbage()]).expect("a bad item is no crash");
             assert!(step.puts.is_empty(), "{id} makes nothing of it");

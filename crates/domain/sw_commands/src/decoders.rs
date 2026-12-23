@@ -16,36 +16,36 @@ pub(crate) fn list() -> Result<Vec<DecoderInfoOwned>, CallError<LibraryError>> {
     if all.len() > DECODERS_MAX {
         return Err(too_many(DECODERS_MAX));
     }
-    all.into_iter().map(info).collect()
+    all.iter().map(|kind| info(kind)).collect()
 }
 
 /// The decoder `id` with its inputs, outputs and parameters.
 pub(crate) fn detail(id: &str) -> Result<DecoderDetailOwned, CallError<LibraryError>> {
     let kind = sw_decode::decoder(id).ok_or(CallError::Api(LibraryError::UnknownDecoder))?;
-    let params = (kind.params)();
+    let params = kind.params();
     Ok(DecoderDetailOwned {
-        info: info(kind)?,
-        inputs: ports(kind.about.inputs)?,
-        outputs: ports(kind.about.outputs)?,
+        info: info(&kind)?,
+        inputs: ports(&kind.about.inputs)?,
+        outputs: ports(&kind.about.outputs)?,
         params_hash: params.hash,
         params_model: MaxLen::new(params.model).or(Err(too_many(PARAMS_MODEL_MAX)))?,
     })
 }
 
-fn info(kind: &'static DecoderKind) -> Result<DecoderInfoOwned, CallError<LibraryError>> {
-    let about = kind.about;
+fn info(kind: &DecoderKind) -> Result<DecoderInfoOwned, CallError<LibraryError>> {
+    let about = &kind.about;
     Ok(DecoderInfoOwned {
         // a cut id would name no decoder
-        id: MaxLen::new(about.id.to_owned()).or(Err(too_many(ID_MAX)))?,
-        name: text(about.name)?,
-        description: text::<DESCRIPTION_MAX>(about.description)?,
+        id: MaxLen::new(about.id.clone().into_owned()).or(Err(too_many(ID_MAX)))?,
+        name: text(&about.name)?,
+        description: text::<DESCRIPTION_MAX>(&about.description)?,
     })
 }
 
 fn ports(of: &[Port]) -> Result<MaxLen<Vec<PortInfoOwned>, PORTS_MAX>, CallError<LibraryError>> {
     let ports = of.iter().map(|port| {
         Ok(PortInfoOwned {
-            name: text(port.name)?,
+            name: text(&port.name)?,
             item_type: text::<NAME_MAX>(&format!("{}::{}", port.item.krate, port.item.path))?,
         })
     });
