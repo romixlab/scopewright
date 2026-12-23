@@ -222,6 +222,11 @@ impl TimelinePanel {
         status.top()
     }
 
+    /// Where the light of `track`'s lane is on screen, when the last frame drew one.
+    pub fn lane_light_rect(&self, track: TrackId) -> Option<egui::Rect> {
+        self.drawn.as_ref()?.timeline.lane_light(track).map(|(rect, _)| rect)
+    }
+
     /// The stretches of `track`'s lane the last frame marked not recording, in ticks of the session's clock (TL-276).
     pub fn not_recording(&self, track: TrackId) -> Vec<TickSpan> {
         let Some(drawn) = &self.drawn else { return Vec::new() };

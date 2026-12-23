@@ -1,7 +1,7 @@
 //! What a track's lane offers to analyse (TL-10, TL-15, TL-17): the Analyse submenu's entries and a series lane's
 //! Operators (TL-283), also for a track that
 //! has a result of that kind already (TL-249), and a result's own entries — its settings, ticked where they hold,
-//! Compute for the runs that wait (TL-244) and Remove — for a track that is one.
+//! Compute for the runs that wait (TL-244), Compute again where what it reads changed (TL-330) and Remove — for a track that is one.
 //!
 //! [of] answers the same for a lane's menu and for `session.analyses.offers` (AI-1): the window maps each [Offer] to
 //! its menu widget, an agent reads them as they are.
@@ -49,12 +49,15 @@ pub struct Known {
     pub operators: Vec<OperatorInfoOwned>,
     /// The jobs that run.
     pub running: Vec<JobId>,
+    /// The run a recording writes now.
+    pub recording: Option<RunId>,
 }
 
 /// The entries the lane of `track` offers, of `store`: a result's own settings and Remove where `track` is one, and
 /// the Analyse and Operators submenus' entries, those that do not apply to `track`'s kind off with the reason.
 pub fn of(store: &Store, track: TrackId, known: &Known) -> Vec<Offer> {
     let mut entries = own_entries(known, store, track);
+    entries.extend(crate::recompute::entry(store, known, track));
     entries.extend(analyse_entries(store, track));
     entries.extend(crate::operator::operator_entries(store, track, &known.operators));
     entries
@@ -182,9 +185,9 @@ fn parts(inputs: impl Iterator<Item = (TrackRef, ResultLane)>, (track, lane): (T
 }
 
 /// The entry `id` of a result lane of `kind` over `track` of `store` that computes the parts of the runs that wait,
-/// those without one among `parts` (TL-244); off while none waits.
+/// those without one among `parts` (TL-244); off while none waits. A part whose input changed is
+/// [crate::recompute]'s.
 fn compute_entry<S>((id, kind): (&str, &Kind<S>), (store, track): (&Store, TrackId), parts: &[RunId]) -> Offer {
-    // TODO(TL-245): show the lane's status light at stale while a run waits, once eventfull has one (its TL-243).
     let waiting = lane::waiting(kind, store, track, parts).len();
     Offer {
         id: id.to_owned(),

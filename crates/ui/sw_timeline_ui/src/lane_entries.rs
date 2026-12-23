@@ -26,6 +26,7 @@ const PRESETS: &str = "Presets";
 /// `offer` as an entry of the selection's menu, in the submenus it names.
 pub(crate) fn plain(offer: Offer) -> LaneAction {
     LaneAction {
+        recompute: sw_jobs::recompute::is_entry(&offer.id),
         id: offer.id,
         label: offer.label,
         hover: offer.hover,
@@ -117,7 +118,7 @@ fn picture(id: &str) -> Option<LanePicture> {
         "window.hann" => Some(LanePicture::WINDOW_HANN),
         "window.blackman-harris" => Some(LanePicture::WINDOW_BLACKMAN_HARRIS),
         "remove" => Some(LanePicture::TRASH),
-        "compute" => Some(LanePicture::PLAY),
+        "compute" | "recompute" => Some(LanePicture::PLAY),
         _ => None,
     }
 }
@@ -185,6 +186,17 @@ mod tests {
         assert_eq!(rate.group, LaneActionGroup::Computed("Rate".to_owned()));
         assert_eq!(spectrogram.control, LaneActionControl::Choice);
         assert_eq!(spectrogram.picture, Some(LanePicture::WINDOW_HANN));
+    }
+
+    #[test]
+    fn compute_again_is_the_entry_the_stale_lights_card_offers() {
+        let drawn = drawn(vec![
+            offer("rate.compute", &[], "Compute 1 waiting run"),
+            offer("rate.recompute", &[], "Compute again"),
+        ]);
+        let marked: Vec<bool> = drawn.iter().map(|entry| entry.recompute).collect();
+        assert_eq!(marked, [false, true], "the card offers the marked one alone");
+        assert_eq!(drawn[1].group, LaneActionGroup::Computed("Rate".to_owned()));
     }
 
     #[test]

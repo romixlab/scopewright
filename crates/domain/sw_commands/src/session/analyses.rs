@@ -100,6 +100,19 @@ impl sw_session_api::analyses::Analyses for AnalysesLevel<'_> {
         let presets = locked(&self.area.process.analysis_presets).clone();
         Ok(MaxLen::new(presets).expect("the process keeps at most PRESETS_MAX"))
     }
+
+    async fn recompute(&self, cx: &CallContext, track: TrackId) -> Reply<JobId> {
+        let session = self.area.session(cx);
+        let me = self.area.me(cx)?;
+        let store = session.tapes().captures().store().clone();
+        let known = known(self.area.process, &session);
+        let plan = sw_jobs::recompute::plan(&store, &known, track).map_err(|off| crate::calls::wrong_state(&off.short()))?;
+        let now = session.clock.now();
+        session
+            .change_tapes(|tapes| tapes.close_stopped(&plan.inputs(), now))
+            .map_err(crate::project::tape_error)?;
+        sw_jobs::recompute::run((&session, me), &plan)
+    }
 }
 
 /// What the analyses of `session`, one of `process`, are now, with its presets and the jobs that run.
@@ -107,6 +120,7 @@ pub(crate) fn known(process: &Process, session: &Arc<Session>) -> sw_jobs::Known
     let jobs = session.work.jobs();
     let running = jobs.list().filter(|job| job.state == JobStateOwned::Running).map(|job| job.id).collect();
     drop(jobs);
+    let recording = session.tapes().recording().map(|(at, _)| at.run);
     sw_jobs::Known {
         spectrograms: spectrograms(session),
         bursts: sw_jobs::bursts::list(&**session),
@@ -116,6 +130,7 @@ pub(crate) fn known(process: &Process, session: &Arc<Session>) -> sw_jobs::Known
         heat_maps: sw_jobs::heat_map::list(&**session),
         operators: sw_jobs::operator::list(&**session),
         running,
+        recording,
     }
 }
 

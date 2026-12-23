@@ -180,6 +180,26 @@ impl Tapes {
         Ok(())
     }
 
+    /// Closes the writer of each of `runs` that gets no more ([Self::grows]), such as a stopped recording's, ending at
+    /// `now` one without an end; when the bench run is among them, the next act opens a new one.
+    ///
+    /// # Errors
+    ///
+    /// [TapeError::Capture] when a run cannot be closed: the runs before it are.
+    pub fn close_stopped(&mut self, runs: &[RunId], now: SessionTime) -> Result<(), TapeError> {
+        for &run in runs {
+            let written = self.run(run).is_some_and(|(_, held)| held.is_written());
+            if !written || self.grows(run) {
+                continue;
+            }
+            if self.current == Some(run) {
+                self.current = None;
+            }
+            self.close_run(run, now)?;
+        }
+        Ok(())
+    }
+
     /// Seals what the open runs hold of the session's own tracks, so that it is in the store's files while the runs
     /// go on; a recording's tracks seal as they fill.
     ///

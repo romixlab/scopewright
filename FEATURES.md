@@ -188,7 +188,6 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [TL-242 Save or discard an unsaved result from its band](features/tl/TL-242-save-or-discard-an.md): The hatched band on the head of a result not saved with the project (TL-230) opens Save and Discard.
 - ✅ [TL-243 A second source's spectrogram landed on the first's lane](features/tl/TL-243-a-second-source-s.md): A spectrogram of a second sound track landed on the first's heat-map lane and hid its result.
 - ✅ [TL-244 An analysis follows its lane](features/tl/TL-244-an-analysis-follows-its.md): A spectrogram, bursts or rate is of a lane, not of one run.
-- 📋 [TL-245 A waiting lane shows stale](features/tl/TL-245-a-waiting-lane-shows.md): While a run on an analysed lane waits for its part (TL-244), the result lane's status light shows stale.
 - ✅ [TL-246 The timeline meets its tile's edges](features/tl/TL-246-the-timeline-meets-its.md): The gap between tiles was gone, but the timeline sat 8 points inside its tile.
 - ✅ [TL-247 A 3D mouse steers the timeline](features/tl/TL-247-a-3d-mouse-steers.md): With spacenavd and a SpaceMouse, the puck slid along time pans it, across time scrolls the lanes, pushed or pulled zooms.
 - ✅ [TL-248 A lane's info window has a compact header](features/tl/TL-248-a-lane-s-info.md): The i button on a lane opened a window with a large title.
@@ -234,6 +233,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [TL-317 Lane menu panel](features/tl/TL-317-lane-menu-panel.md): Analyses are tiles in the lane's menu, and a result's settings stay open as sliders and choices.
 - ✅ [TL-318 Lane fold settings](features/tl/TL-318-lane-fold-settings.md): Two settings say whether timeline lanes fold to one line and how high a folded lane is.
 - ✅ [TL-320 Lane heads say what the lane holds](features/tl/TL-320-lane-facts.md): Each lane's head says in a few words what the lane holds or how it was made, and explains it on hover.
+- ✅ [TL-330 A stale result is computed again](features/tl/TL-330-a-stale-result-is-computed-again.md): The card and the menu of a stale result's lane compute it again, with the settings it has and its stale inputs first.
 
 ## Decoding (`DEC`)
 
@@ -276,3 +276,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 ## Scripting (`SCR`)
 
 - 📋 [SCR-1 Scripting and a CLI](features/scr/SCR-1-scripting-and-a-cli.md): Scripts and a command line drive Scopewright through the command API. `later`
+
+## Dropped and superseded
+
+- ❌ [TL-245 A waiting lane shows stale](features/tl/TL-245-a-waiting-lane-shows.md): While a run on an analysed lane waits for its part (TL-244), the result lane's status light shows stale. Superseded by TL-330.

@@ -260,7 +260,7 @@ pub trait AnalysesApi {
     #[effect(edit)]
     fn keep(track: TrackRef) -> Result<(), SessionError>;
 
-    /// What `track`'s lane offers to analyse: its own settings and Remove where it already holds a result, and the
+    /// What `track`'s lane offers to analyse: its own settings, Compute again and Remove where it already holds a result, and the
     /// Analyse and Operators submenus' entries where it is a series or an events track. The same entries a window's lane
     /// menu offers (AI-1).
     #[effect(read)]
@@ -269,6 +269,13 @@ pub trait AnalysesApi {
     /// The named presets of the analyses' settings, from the app's settings (`bursts.presets`), at most [PRESETS_MAX].
     #[effect(read)]
     fn presets() -> Result<MaxLen<RefVec<'i, AnalysisPreset<'i>>, PRESETS_MAX>, SessionError>;
+
+    /// Computes the stale result lane of derived track `track` again as jobs, with the settings it has, over what its
+    /// input holds now (TL-330): the stale results it reads first, each result that reads one of them after. Answers
+    /// the job of `track`'s part. Refused with the reason when nothing it reads changed, its input is still recorded,
+    /// gone or under another run, or no analysis of this version computed it.
+    #[effect(edit, job)]
+    fn recompute(track: TrackId) -> Result<JobId, SessionError>;
 }
 
 #[cfg(feature = "local")]

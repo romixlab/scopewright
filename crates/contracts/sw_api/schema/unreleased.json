@@ -1335,7 +1335,7 @@
       }
     },
     "session.analyses.offers": {
-      "description": "What `track`'s lane offers to analyse: its own settings and Remove where it already holds a result, and the Analyse and Operators submenus' entries where it is a series or an events track. The same entries a window's lane menu offers (AI-1).",
+      "description": "What `track`'s lane offers to analyse: its own settings, Compute again and Remove where it already holds a result, and the Analyse and Operators submenus' entries where it is a series or an events track. The same entries a window's lane menu offers (AI-1).",
       "effects": [
         "read"
       ],
@@ -1406,6 +1406,53 @@
                   "$ref": "#/$defs/AnalysisPreset"
                 },
                 "maxItems": 32
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.analyses.recompute": {
+      "description": "Computes the stale result lane of derived track `track` again as jobs, with the settings it has, over what its input holds now (TL-330): the stale results it reads first, each result that reads one of them after. Answers the job of `track`'s part. Refused with the reason when nothing it reads changed, its input is still recorded, gone or under another run, or no analysis of this version computed it.",
+      "effects": [
+        "edit",
+        "job"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/$defs/TrackId"
+          }
+        },
+        "required": [
+          "track"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/JobId"
               }
             },
             "required": [

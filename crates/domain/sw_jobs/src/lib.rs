@@ -5,7 +5,8 @@
 //! over the track they read. A job sees its session through [Host], whose [Work] holds the jobs and the results.
 //! [Bursts] is the eventfull producer the bursts analysis runs; those that follow an events track, such as the rate,
 //! read only the tracks [follows] accepts. A save writes each result's
-//! recipe, and an opened project computes again the results it lacks the data of ([recipes]). [BurstDescriber] tells a
+//! recipe, and an opened project computes again the results it lacks the data of ([recipes]); a stale
+//! result is computed again on demand ([recompute]). [BurstDescriber] tells a
 //! burst as text (AI-20). A track takes an analysis several times, a result lane each, whose [heads] name what
 //! differs (TL-249). Which lanes hold what an analysis reads is asked of [series].
 
@@ -23,6 +24,7 @@ pub mod offers;
 pub mod operator;
 pub mod rate;
 pub mod recipes;
+pub mod recompute;
 pub mod series;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod spectrogram;
