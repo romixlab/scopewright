@@ -1,6 +1,7 @@
 //! The command API through its gate, against a fake Portwright: the worked example of command-api.md section 7 and
 //! the ways a held call ends.
 
+mod adc;
 mod analyses;
 mod asking;
 mod big;
