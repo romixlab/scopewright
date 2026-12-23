@@ -214,7 +214,7 @@ fn a_broken_write_is_finished_from_the_panel() {
     until(&mut h, "the failure", |h| shows(h, "Update steps: failed, 2 of 4 done"));
     bench.unplug();
     until(&mut h, "the dongle to be gone", is_grey);
-    assert!(shows(&h, "The image is not whole."));
+    until(&mut h, "what is left", |h| shows(h, "The image is not whole."));
 
     // a second try that fails before the write still leaves half an image
     play(Script::SumDiffers);
