@@ -10,7 +10,14 @@ use ww_si::{Rounding, prefix};
 /// The ID under which the specification defines its own commands.
 const PD_SVID: u16 = 0xff00;
 /// The commands every vendor's ID shares, from code 1.
-const COMMANDS: [&str; 6] = ["Discover Identity", "Discover SVIDs", "Discover Modes", "Enter Mode", "Exit Mode", "Attention"];
+const COMMANDS: [&str; 6] = [
+    "Discover Identity",
+    "Discover SVIDs",
+    "Discover Modes",
+    "Enter Mode",
+    "Exit Mode",
+    "Attention",
+];
 
 impl PdMessageOwned {
     /// The message with what matters most of it: `Request: takes offer 1, 5 V, with 0.50 A`.
@@ -131,7 +138,11 @@ fn header_facts(header: PdHeader) -> [(&'static str, String); 3] {
         PdRevision::R3 => "3.x",
         PdRevision::Reserved | PdRevision::Unknown(_) => "unknown",
     };
-    [("from", sender), ("number", header.number.to_string()), ("revision", revision.to_owned())]
+    [
+        ("from", sender),
+        ("number", header.number.to_string()),
+        ("revision", revision.to_owned()),
+    ]
 }
 
 fn power_text(role: PdPowerRole) -> &'static str {
@@ -259,7 +270,11 @@ fn vendor_text(vendor: PdVendor) -> String {
             };
             let known = usize::from(command).checked_sub(1).and_then(|at| COMMANDS.get(at));
             let command = known.map_or_else(|| format!("command {command}"), |name| (*name).to_owned());
-            let whose = if svid == PD_SVID { String::new() } else { format!(" of {svid:#06x}") };
+            let whose = if svid == PD_SVID {
+                String::new()
+            } else {
+                format!(" of {svid:#06x}")
+            };
             let mode = if place == 0 { String::new() } else { format!(", mode {place}") };
             format!("{command}{whose}{mode}{step}")
         }
@@ -309,10 +324,7 @@ mod tests {
     }
 
     fn five_volts() -> PdSupply {
-        PdSupply::Fixed {
-            voltage: PdVoltage::new(5000),
-            current: PdCurrent::new(500),
-        }
+        PdSupply::Fixed { voltage: PdVoltage::new(5000), current: PdCurrent::new(500) }
     }
 
     fn request(offer: PdTaken, asked: PdAsked) -> PdMessageOwned {
@@ -340,10 +352,7 @@ mod tests {
 
     #[test]
     fn a_request_says_what_it_takes_and_what_it_could_use() {
-        let asked = PdAsked::Current {
-            now: PdCurrent::new(500),
-            limit: PdCurrent::new(3000),
-        };
+        let asked = PdAsked::Current { now: PdCurrent::new(500), limit: PdCurrent::new(3000) };
         let request = request(PdTaken::Offer { supply: five_volts() }, asked);
         assert_eq!(request.line(), "Request: takes offer 1, 5 V, with 0.50 A");
         assert!(request.facts().contains(&("could use", "3.00 A".to_owned())));
@@ -365,12 +374,7 @@ mod tests {
 
     #[test]
     fn a_standard_command_goes_by_its_name() {
-        let vendor = PdVendor::Structured {
-            svid: PD_SVID,
-            command: 1,
-            step: PdStep::Ack,
-            place: 0,
-        };
+        let vendor = PdVendor::Structured { svid: PD_SVID, command: 1, step: PdStep::Ack, place: 0 };
         assert_eq!(vendor_text(vendor), "Discover Identity, answered yes");
     }
 }

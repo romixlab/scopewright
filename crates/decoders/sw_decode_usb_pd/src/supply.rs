@@ -62,11 +62,7 @@ pub(crate) fn supply(object: u32) -> PdSupply {
             highest: voltage(29, 20),
             power: watts(PdPower::new(250), bits.field(9, 0)),
         },
-        0b10 => PdSupply::Variable {
-            lowest: voltage(19, 10),
-            highest: voltage(29, 20),
-            current,
-        },
+        0b10 => PdSupply::Variable { lowest: voltage(19, 10), highest: voltage(29, 20), current },
         _ => adjustable(bits),
     }
 }

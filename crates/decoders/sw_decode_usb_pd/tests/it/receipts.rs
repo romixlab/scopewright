@@ -25,7 +25,10 @@ fn a_receipt_of_another_number_stays_alone() {
     let mut wire = Wire::new();
     wire.sent(OFFER);
     wire.received("8102");
-    let wanted = [(PdKind::SourceCapabilities, PdReceipt::Missing), (PdKind::GoodCrc, PdReceipt::NotExpected)];
+    let wanted = [
+        (PdKind::SourceCapabilities, PdReceipt::Missing),
+        (PdKind::GoodCrc, PdReceipt::NotExpected),
+    ];
     assert_eq!(receipts(&wire.finish()), wanted);
 }
 
@@ -52,7 +55,10 @@ fn where_the_log_breaks_off_nobody_knows() {
     wire.sent(OFFER);
     wire.gap();
     wire.received(REQUEST);
-    let wanted = [(PdKind::SourceCapabilities, PdReceipt::Unseen), (PdKind::Request, PdReceipt::Unseen)];
+    let wanted = [
+        (PdKind::SourceCapabilities, PdReceipt::Unseen),
+        (PdKind::Request, PdReceipt::Unseen),
+    ];
     assert_eq!(receipts(&wire.finish()), wanted);
 }
 

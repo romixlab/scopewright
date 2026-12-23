@@ -8,10 +8,7 @@ use sw_items::pd::{PdAsked, PdBodyOwned, PdCurrent, PdKind, PdMessageOwned, PdPo
 fn last(wire: Wire) -> (PdTaken, PdAsked) {
     let messages = wire.finish();
     match messages.last() {
-        Some(PdMessageOwned {
-            body: PdBodyOwned::Take { offer, asked, .. },
-            ..
-        }) => (*offer, *asked),
+        Some(PdMessageOwned { body: PdBodyOwned::Take { offer, asked, .. }, .. }) => (*offer, *asked),
         other => panic!("no request: {other:?}"),
     }
 }
@@ -31,15 +28,9 @@ fn a_request_names_the_offer_and_how_much_of_it() {
         panic!("{messages:?}");
     };
     assert_eq!(*place, 1);
-    let supply = PdSupply::Fixed {
-        voltage: PdVoltage::new(5000),
-        current: PdCurrent::new(500),
-    };
+    let supply = PdSupply::Fixed { voltage: PdVoltage::new(5000), current: PdCurrent::new(500) };
     assert_eq!(*offer, PdTaken::Offer { supply });
-    let wanted = PdAsked::Current {
-        now: PdCurrent::new(500),
-        limit: PdCurrent::new(3000),
-    };
+    let wanted = PdAsked::Current { now: PdCurrent::new(500), limit: PdCurrent::new(3000) };
     assert_eq!(*asked, wanted);
     assert_eq!(wishes.as_slice(), [PdWish::Mismatch, PdWish::UsbData, PdWish::NoUsbSuspend]);
     assert_eq!(messages[1].line(), "Request: takes offer 1, 5 V, with 0.50 A");
@@ -50,10 +41,7 @@ fn a_request_of_a_battery_asks_for_power() {
     let mut wire = Wire::new();
     wire.sent("a121 2c910108 b4900159");
     wire.received("8210 b4e00120");
-    let wanted = PdAsked::Power {
-        now: PdPower::new(30000),
-        limit: PdPower::new(45000),
-    };
+    let wanted = PdAsked::Power { now: PdPower::new(30000), limit: PdPower::new(45000) };
     assert_eq!(last(wire).1, wanted);
 }
 
@@ -76,10 +64,7 @@ fn a_request_of_the_extended_range_brings_its_offer_along() {
     wire.received("8920 64c04890 8c9630d2");
     let (offer, asked) = last(wire);
     assert!(matches!(offer, PdTaken::Offer { supply: PdSupply::AdjustableEpr { .. } }), "{offer:?}");
-    let wanted = PdAsked::Adjusted {
-        voltage: PdVoltage::new(28000),
-        current: PdCurrent::new(5000),
-    };
+    let wanted = PdAsked::Adjusted { voltage: PdVoltage::new(28000), current: PdCurrent::new(5000) };
     assert_eq!(asked, wanted);
 }
 

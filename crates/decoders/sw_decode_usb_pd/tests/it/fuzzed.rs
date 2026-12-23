@@ -52,11 +52,7 @@ pub fn decode(mut data: &[u8]) -> Vec<PdMessageOwned> {
 }
 
 fn input(now: Nanos<i64>, item: &[u8]) -> Input<'_> {
-    Input {
-        port: FRAMES.name,
-        span: Span::at(now),
-        item,
-    }
+    Input { port: FRAMES.name, span: Span::at(now), item }
 }
 
 fn event(step: u8, payload: &[u8]) -> (PdPort, PdEvent<'_>) {

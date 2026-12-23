@@ -110,14 +110,7 @@ impl Messages {
         } else {
             PdBody::Nothing
         };
-        let heard = Heard {
-            span,
-            port,
-            direction,
-            packet: None,
-            delivered: true,
-            bytes: &[],
-        };
+        let heard = Heard { span, port, direction, packet: None, delivered: true, bytes: &[] };
         self.hold(&heard, kind, None, body);
     }
 

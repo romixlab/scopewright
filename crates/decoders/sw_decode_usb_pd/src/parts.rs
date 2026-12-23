@@ -54,6 +54,10 @@ impl Parts {
         } else if part + 1 != long.next {
             return Step::Missing;
         }
-        if long.data.len() == usize::from(size) { Step::Whole(&long.data) } else { Step::More }
+        if long.data.len() == usize::from(size) {
+            Step::Whole(&long.data)
+        } else {
+            Step::More
+        }
     }
 }

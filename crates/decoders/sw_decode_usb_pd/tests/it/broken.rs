@@ -45,7 +45,13 @@ fn a_reset_is_an_item_of_its_own() {
     wire.event(PdEvent::CableResetRx);
     let messages = wire.written();
     let resets: Vec<_> = messages.iter().map(|message| (message.kind, message.receipt)).collect();
-    assert_eq!(resets, [(PdKind::HardReset, PdReceipt::NotExpected), (PdKind::CableReset, PdReceipt::NotExpected)]);
+    assert_eq!(
+        resets,
+        [
+            (PdKind::HardReset, PdReceipt::NotExpected),
+            (PdKind::CableReset, PdReceipt::NotExpected)
+        ]
+    );
 }
 
 #[test]
