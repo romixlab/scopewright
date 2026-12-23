@@ -72,7 +72,7 @@ sw_items = { layer = "contracts", no_std = true, wasm = true, contract = true, d
 sw_api_types = { layer = "contracts", no_std = true, wasm = true, contract = true, desc = "Types every area of the command API shares: ids, session time, targets, selection, actors, policies, approvals, errors", deps = [] }
 sw_decode_api = { layer = "contracts", no_std = true, wasm = true, contract = true, desc = "The decoder contract: the tracks a decoder reads and writes, its parameters, and the messages between a decoder host and a worker", deps = ["sw_items"] }
 
-sw_api = { layer = "contracts", no_std = true, wasm = true, contract = true, desc = "The command API root: every action a person, an agent or a script can take, one wire_weaver trait per area, each with its effect", deps = ["sw_api_types", "sw_session_api", "sw_capture_api", "sw_devices_api", "sw_view_api", "sw_layouts_api", "sw_library_api", "sw_actors_api", "sw_updates_api"] }
+sw_api = { layer = "contracts", no_std = true, wasm = true, contract = true, desc = "The command API root: every action a person, an agent or a script can take, one wire_weaver trait per area, each with its effect", deps = ["sw_api_types", "sw_session_api", "sw_capture_api", "sw_devices_api", "sw_view_api", "sw_layouts_api", "sw_library_api", "sw_actors_api", "sw_updates_api", "sw_script_api"] }
 sw_session_api = { layer = "contracts", no_std = true, wasm = true, desc = "Session commands: open, save and close projects, tapes and sources, decoders, comments, undo, jobs and the change feed", deps = ["sw_api_types"] }
 sw_capture_api = { layer = "contracts", no_std = true, wasm = true, desc = "Capture commands: record, stop, and bounded reads of tracks: summaries, items over a range, measurements", deps = ["sw_api_types"] }
 sw_devices_api = { layer = "contracts", no_std = true, wasm = true, desc = "Hub commands: the devices found and where, roles bound to them, label, connect, identify, move; each device's own API is mounted at the root under its role", deps = ["sw_api_types"] }
@@ -81,6 +81,7 @@ sw_layouts_api = { layer = "contracts", no_std = true, wasm = true, desc = "Layo
 sw_library_api = { layer = "contracts", no_std = true, wasm = true, desc = "Library commands: decoders, register maps, DBC files and command lists the app knows", deps = ["sw_api_types"] }
 sw_actors_api = { layer = "contracts", no_std = true, wasm = true, desc = "Actors, policies by effect, grants and approvals: who may do what without asking", deps = ["sw_api_types"] }
 sw_updates_api = { layer = "contracts", no_std = true, wasm = true, desc = "Update commands: the running and kept releases, check, download, switch and restart", deps = [] }
+sw_script_api = { layer = "contracts", no_std = true, wasm = true, desc = "Script commands: the scripts of a project, their check, their runs and what a run printed", deps = ["sw_api_types"] }
 
 # --- foundation
 sw_describe = { layer = "foundation", wasm = true, desc = "What a person and an agent read of an item: its line, label, class, rows and fields, told once per item type", deps = [] }

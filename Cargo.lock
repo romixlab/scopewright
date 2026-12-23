@@ -5839,6 +5839,7 @@ dependencies = [
  "sw_devices_api",
  "sw_layouts_api",
  "sw_library_api",
+ "sw_script_api",
  "sw_session_api",
  "sw_updates_api",
  "sw_view_api",
@@ -6782,6 +6783,16 @@ dependencies = [
  "sw_regmap",
  "ve_device",
  "ve_theme",
+]
+
+[[package]]
+name = "sw_script_api"
+version = "0.35.0"
+dependencies = [
+ "sw_api_types",
+ "wire_weaver",
+ "ww_api",
+ "ww_si",
 ]
 
 [[package]]
