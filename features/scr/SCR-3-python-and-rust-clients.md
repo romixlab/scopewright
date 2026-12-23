@@ -8,4 +8,5 @@ related: [AI-1, AI-6, SCR-1]
 ---
 
 A program opens one connection to `api.sock`, keeps it, and makes many calls and streams on it. The Rust client is
-`sw_client`. The Python package is made from the `ApiBundle`, with typed stubs, quantities with units and live tracks.
+`sw_client`. The Python package `scopewright` comes from PyPI and is made from the `ApiBundle`, with typed stubs,
+quantities with units and live tracks. A program has the rights of who started it (SCR-1).
