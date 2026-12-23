@@ -399,7 +399,7 @@ What each reads and asks, and what the mock serves of it:
 
 ### 13. Device log
 
-- `device.log.defmt` names the firmware the frames belong to; `device.log.frames` is the stream. A frame is decoded
+- `device.log.DEFMT` names the firmware the frames belong to; `device.log.frames` is the stream. A frame is decoded
   with the table of that firmware's file.
 - Without the file, a frame is shown as bytes with the reason, never dropped.
 - Keep a bounded number of lines, and say how many were lost.
@@ -428,10 +428,14 @@ What each reads and asks, and what the mock serves of it:
 
 ### 16. Asking before dangerous calls
 
-- `DevicePanel::send` reaches the device with `sw_panels::api`, which runs a destructive call at once. The device view
-  asks first, with `sw_panels::asking`.
+- `DevicePanel::send` holds a call that is destructive, permanent or a reset until the person says yes, also when it
+  persists too: `meter.reset_totals`, `device.settings.reset`, `hub.recover`, `boot.reboot`.
+- An effect of persist alone does not ask in a panel. Its control says what it sets and can be moved back, so a name, a
+  setting and a slider act at once.
+- The device view (DEV-27) asks about persist too. Agents are asked as their policy says.
 - The change is inside `DevicePanel` and `role_panel!`: no panel changes, and no panel builds a question of its own.
-- `asking.rs` tests it with a real panel: a harmless call runs, `meter.reset_totals` asks, a no sends nothing.
+- `asking.rs` tests it with real panels: a setting runs at once, `meter.reset_totals` and Defaults ask, a no sends
+  nothing. A test that clicks such a control clicks "Send it" next.
 
 ## Tests
 
@@ -450,6 +454,8 @@ fn reset_starts_the_totals_anew() {
     let mut h = bench.open("portwright-meter", "meter", vec2(420.0, 500.0));
     until(&mut h, "the charge", |h| shows(h, "charge: 1.00 mAh"));
     h.get_by_label("Reset").click();
+    until(&mut h, "the question", |h| shows(h, "Send it"));
+    h.get_by_label("Send it").click();
     until(&mut h, "the answer", |h| shows(h, "The totals start at zero."));
     bench.mock.advance(Millis::new(100));
     until(&mut h, "no charge", |h| shows(h, "charge: 0.00 mAh"));

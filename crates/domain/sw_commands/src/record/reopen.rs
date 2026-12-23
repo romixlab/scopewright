@@ -24,7 +24,7 @@ use sw_devices::{DeviceStream, Feed};
 use sw_jobs::Ended;
 use sw_session_api::ChangeKind;
 use wire_weaver::CallContext;
-use wire_weaver::by_path::{ByPath as _, PathAnswer, PathOp};
+use wire_weaver::by_path::{ByPath, PathAnswer, PathOp};
 use wire_weaver::call::{Error, ItemStream, item_stream};
 use wire_weaver::slot::{MountBackend, MountCell};
 use wire_weaver::ww_api::mount::MountPresenceOwned;
@@ -51,9 +51,10 @@ pub(super) struct Opener {
     actor: Option<ActorId>,
     cx: CallContext,
     role: String,
-    device: Arc<MountCell>,
-    /// The hash of the API the stream was found in.
-    hash: Vec<u8>,
+    /// What answers at the stream's path.
+    device: Arc<dyn ByPath>,
+    /// The hash of the API the device served when the stream was found.
+    served: Vec<u8>,
     /// The device's serial number, where the hub told it.
     serial: Option<String>,
     stream: DeviceStream,
@@ -81,12 +82,12 @@ impl Opener {
             cx,
             role: device.role.clone(),
             device: device.device.clone(),
-            hash: device.hash.clone(),
+            served: device.served.clone(),
             serial: serial(process, &device.role),
             stream: stream.clone(),
             clock,
             host: process.clock.clone(),
-            link: Arc::new(Mutex::new(Link::new(device.device.clone()))),
+            link: Arc::new(Mutex::new(Link::new(device.mount.clone()))),
         }
     }
 
@@ -110,7 +111,7 @@ impl Opener {
     /// The items once the device is back; `None` when it never will be, as the app closes.
     async fn again(self: Arc<Self>) -> Option<Items> {
         loop {
-            let same_api = poll_fn(|cx| locked(&self.link).poll_back(&self.hash, cx)).await?;
+            let same_api = poll_fn(|cx| locked(&self.link).poll_back(&self.served, cx)).await?;
             if !same_api || !self.same_device()? {
                 another_device(&self.role, &self.stream.name);
                 continue;

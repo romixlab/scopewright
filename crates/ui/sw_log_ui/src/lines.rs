@@ -87,13 +87,11 @@ impl Look {
                 Self { text: flat(text), ink: t.colors.text, bar: None, about }
             }
             What::Bytes { hex, why } => {
-                let about = format!("A frame as its bytes: {why}.\n{hex}");
-                Self {
-                    text: format!("{hex} ({why})"),
-                    ink: t.colors.text_muted,
-                    bar: None,
-                    about,
-                }
+                let (text, about) = match why {
+                    Some(why) => (format!("{hex} ({why})"), format!("A frame as its bytes: {why}.\n{hex}")),
+                    None => (hex.clone(), format!("A frame as its bytes.\n{hex}")),
+                };
+                Self { text, ink: t.colors.text_muted, bar: None, about }
             }
             What::Lost(frames) => {
                 let about = "The device logged faster than its lines could be fetched.".to_owned();

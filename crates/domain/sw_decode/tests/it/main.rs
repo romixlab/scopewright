@@ -1,0 +1,256 @@
+//! A decoder over the tracks of a run in memory: what it is fed, and what comes of its outputs and its failures.
+
+use sw_capture::eventfull_store::EventsWriter;
+use sw_capture::eventfull_store::describe::track_def_id;
+use sw_capture::{Capture, Captures, DEVICE_DIMENSION, EventsTrack, RunId, SessionClock, Tick, TrackHints, TrackId};
+use sw_decode::{DecodeError, Pass, Place, Recipe, Source, Stepped, find_inputs, items_held, sources_of};
+use sw_decode_api::{About, BadParams, Decoder, DecoderKind, Input, ItemType, NotAnItem, Output, Port, Span, no_params};
+use ww_si::units::Item;
+use ww_si::{Count, Nanos};
+
+const TEXT: ItemType = ItemType { krate: "sw_items", path: "Text" };
+
+/// The session time long after every item here.
+const LATER: Nanos<i64> = Nanos::new(10_000_000_000);
+
+/// Writes each item it is fed; `!` crashes it, `?` it cannot read, a gap it writes as `gap`.
+struct Joiner;
+
+impl Decoder for Joiner {
+    fn feed(&mut self, input: Input<'_>, out: &mut dyn Output) -> Result<(), NotAnItem> {
+        match input.item {
+            b"?" => return Err(NotAnItem),
+            b"!" => panic!("the test's crash"),
+            item => out.put("joined", input.span, item),
+        }
+        Ok(())
+    }
+
+    fn gap(&mut self, _port: &'static str, _lost: Option<Count<Item, u64>>, out: &mut dyn Output) {
+        out.put("joined", Span::at(Nanos::new(0)), b"gap");
+    }
+
+    fn finish(&mut self, _out: &mut dyn Output) {}
+}
+
+fn make(params: &[u8]) -> Result<Box<dyn Decoder>, BadParams> {
+    if params.is_empty() {
+        Ok(Box::new(Joiner))
+    } else {
+        Err(BadParams("it takes none".to_owned()))
+    }
+}
+
+static JOINER: DecoderKind = DecoderKind {
+    about: About {
+        id: "joiner",
+        name: "Joiner",
+        description: "Writes the items of two tracks onto one.",
+        inputs: &[Port { name: "a", item: TEXT }, Port { name: "b", item: TEXT }],
+        outputs: &[Port { name: "joined", item: TEXT }],
+    },
+    params: no_params,
+    make,
+};
+
+fn recipe() -> Recipe {
+    Recipe {
+        kind: &JOINER,
+        params: Vec::new(),
+        place: Place::App,
+        name: "decoder-1".to_owned(),
+    }
+}
+
+fn source(path: &str) -> Source {
+    Source { role: "pw0".to_owned(), path: path.to_owned() }
+}
+
+/// A run being written, with the tracks `a` and `b` of the device under `pw0`.
+struct Written {
+    captures: Captures,
+    capture: Capture,
+    tracks: Vec<TrackId>,
+    a: EventsWriter,
+    b: EventsWriter,
+}
+
+impl Written {
+    fn new() -> Self {
+        let captures = Captures::in_memory(SessionClock::new([1; 16], Tick(0))).expect("a store in memory");
+        let mut capture = captures.begin(1).expect("a run");
+        let (first, a) = track(&mut capture, "a");
+        let (second, b) = track(&mut capture, "b");
+        Self { captures, capture, tracks: vec![first, second], a, b }
+    }
+
+    fn run(&self) -> RunId {
+        self.capture.id()
+    }
+
+    fn pass(&self) -> Pass {
+        Pass::begin(&self.captures, &recipe(), (self.run(), &self.tracks), 2).expect("it begins")
+    }
+
+    /// Ends the run and gives its store, id and tracks.
+    fn close(self) -> (Captures, RunId, Vec<TrackId>) {
+        let run = self.capture.id();
+        drop((self.a, self.b));
+        self.capture.close().expect("the run closes");
+        (self.captures, run, self.tracks)
+    }
+}
+
+fn track(capture: &mut Capture, label: &str) -> (TrackId, EventsWriter) {
+    let shape = EventsTrack {
+        label,
+        dimensions: &[(DEVICE_DIMENSION, "pw0")],
+        item_crate: sw_items::ITEMS_VERSION,
+        item_path: "Text",
+        item_wire: sw_items::WIRE,
+        spans: false,
+    };
+    capture.add_events(&shape, TrackHints::default()).expect("a track")
+}
+
+fn push(writer: &mut EventsWriter, at: i64, item: &str) {
+    writer.push(Tick(at), Tick(at), 0, item.as_bytes()).expect("written");
+}
+
+/// Steps `pass` until it read all there is.
+fn read_all(pass: &mut Pass, grows: Option<Nanos<i64>>) -> Stepped {
+    loop {
+        let stepped = pass.step(grows).expect("it reads");
+        if stepped.all {
+            return stepped;
+        }
+    }
+}
+
+/// The items on the track of the closed run `run`, as text.
+fn texts(captures: &Captures, run: RunId) -> Vec<String> {
+    let described = captures.store().described(run).expect("the run reads");
+    let track = described.tracks.values().map(track_def_id).next().expect("it has a track");
+    let held = captures.store().read_run(run).expect("the run reads");
+    let chain = held.chain_of(track);
+    let reads = chain.event_reads(track).expect("the track reads");
+    let items = reads.iter_items(0..reads.end_ordinal());
+    items.map(|item| String::from_utf8(item.expect("it reads").payload).expect("text")).collect()
+}
+
+#[test]
+fn the_items_of_two_tracks_come_in_the_order_of_their_starts() {
+    let mut written = Written::new();
+    for (at, item) in [(10, "a1"), (30, "a2")] {
+        push(&mut written.a, at, item);
+    }
+    for (at, item) in [(20, "b1"), (40, "b2")] {
+        push(&mut written.b, at, item);
+    }
+    let (captures, run, tracks) = written.close();
+    let mut pass = Pass::begin(&captures, &recipe(), (run, &tracks), 2).expect("it begins");
+    let output = pass.run();
+    assert_eq!(read_all(&mut pass, None).read.get(), 4);
+    pass.finish().expect("it ends");
+    assert_eq!(texts(&captures, output), ["a1", "b1", "a2", "b2"]);
+}
+
+#[test]
+fn an_item_it_cannot_read_is_counted_and_the_next_is_decoded() {
+    let mut written = Written::new();
+    push(&mut written.a, 10, "?");
+    push(&mut written.a, 20, "a");
+    let (captures, run, tracks) = written.close();
+    let mut pass = Pass::begin(&captures, &recipe(), (run, &tracks), 2).expect("it begins");
+    let output = pass.run();
+    assert_eq!(read_all(&mut pass, None).refused.get(), 1);
+    pass.finish().expect("it ends");
+    assert_eq!(texts(&captures, output), ["a"]);
+}
+
+#[test]
+fn a_crash_of_the_decoder_ends_its_pass_alone() {
+    let mut written = Written::new();
+    push(&mut written.a, 10, "!");
+    let (captures, run, tracks) = written.close();
+    let mut pass = Pass::begin(&captures, &recipe(), (run, &tracks), 2).expect("it begins");
+    let crashed = pass.step(None);
+    assert!(matches!(crashed, Err(DecodeError::Crashed)), "{crashed:?}");
+    pass.finish().expect("its tracks close");
+    assert!(Pass::begin(&captures, &recipe(), (run, &tracks), 3).is_ok(), "the store goes on");
+}
+
+#[test]
+fn a_silent_input_holds_the_other_back_for_a_while_only() {
+    let mut written = Written::new();
+    push(&mut written.a, 10, "a1");
+    push(&mut written.a, 20, "a2");
+    let mut pass = written.pass();
+    let output = pass.run();
+    read_all(&mut pass, Some(Nanos::new(30)));
+    let early = shown_items(&written.captures, output);
+    assert_eq!(early, 0, "b may still have an earlier item");
+    read_all(&mut pass, Some(LATER));
+    assert_eq!(shown_items(&written.captures, output), 2, "b is late: a goes on");
+}
+
+#[test]
+fn a_single_new_item_is_decoded_though_none_follows() {
+    let mut written = Written::new();
+    push(&mut written.a, 10, "a1");
+    let mut pass = written.pass();
+    read_all(&mut pass, Some(LATER));
+    assert_eq!(shown_items(&written.captures, pass.run()), 1);
+}
+
+/// How many items the output `run`, still written, holds.
+fn shown_items(captures: &Captures, run: RunId) -> u64 {
+    let described = captures.store().described(run).expect("the run reads");
+    let tracks: Vec<TrackId> = described.tracks.values().map(track_def_id).collect();
+    items_held(captures, run, &tracks).expect("it reads").expect("it is written").get()
+}
+
+#[test]
+fn a_run_that_ended_is_read_to_its_end() {
+    let mut written = Written::new();
+    push(&mut written.a, 10, "a1");
+    let mut pass = written.pass();
+    let output = pass.run();
+    read_all(&mut pass, Some(LATER));
+    push(&mut written.b, 20, "b1");
+    let (captures, ..) = written.close();
+    read_all(&mut pass, None);
+    pass.finish().expect("it ends");
+    assert_eq!(texts(&captures, output), ["a1", "b1"]);
+}
+
+#[test]
+fn a_source_is_found_by_its_device_and_path() {
+    let written = Written::new();
+    let run = written.run();
+    assert_eq!(sources_of(&written.captures, run).expect("it reads").len(), 2);
+    let ports = JOINER.about.inputs;
+    let found = find_inputs(&written.captures, run, (ports, &[source("b"), source("a")])).expect("it reads");
+    let swapped: Vec<TrackId> = written.tracks.iter().rev().copied().collect();
+    assert_eq!(found, Some(swapped), "in the order of the inputs");
+    let missing = find_inputs(&written.captures, run, (ports, &[source("a"), source("c")])).expect("it reads");
+    assert_eq!(missing, None);
+}
+
+#[test]
+fn a_track_of_other_items_is_refused() {
+    let written = Written::new();
+    let ports = [Port {
+        name: "calls",
+        item: ItemType { krate: "sw_items", path: "I2cCall" },
+    }];
+    let refused = find_inputs(&written.captures, written.run(), (&ports, &[source("a")]));
+    assert!(matches!(refused, Err(DecodeError::WrongItems { port: "calls" })), "{refused:?}");
+}
+
+#[test]
+fn parameters_it_does_not_take_are_refused_before_it_starts() {
+    let wrong = Recipe { params: vec![1], ..recipe() };
+    assert!(matches!(wrong.check(), Err(DecodeError::Engine(_))));
+    assert!(recipe().check().is_ok());
+}

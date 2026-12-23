@@ -6209,12 +6209,15 @@ dependencies = [
 name = "sw_decode"
 version = "0.34.0"
 dependencies = [
+ "eventfull_core",
  "inventory",
  "sw_capture",
  "sw_decode_api",
  "sw_describe",
  "sw_items",
  "sw_link",
+ "ww_api",
+ "ww_si",
 ]
 
 [[package]]
@@ -6250,16 +6253,26 @@ name = "sw_decode_ui"
 version = "0.34.0"
 dependencies = [
  "egui",
+ "egui_kittest",
+ "exact_units",
+ "futures-lite",
  "inventory",
+ "portwright_api",
  "serde",
  "sw_api",
  "sw_capture",
  "sw_decode",
+ "sw_decode_api",
  "sw_panel_testkit",
  "sw_panels",
  "typetag",
+ "ve_basics",
  "ve_device",
+ "ve_theme",
  "ve_widget",
+ "wire_weaver",
+ "ww_api",
+ "ww_si",
 ]
 
 [[package]]
@@ -6618,6 +6631,8 @@ name = "sw_link"
 version = "0.34.0"
 dependencies = [
  "sw_decode_api",
+ "ww_api",
+ "ww_si",
 ]
 
 [[package]]
@@ -6775,8 +6790,10 @@ dependencies = [
  "inventory",
  "portwright_api",
  "sw_describe",
+ "sw_items",
  "sw_tree",
  "wire_weaver",
+ "ww_api",
  "ww_board_info",
  "ww_counters",
  "ww_firmware_info",
@@ -7184,6 +7201,8 @@ dependencies = [
  "sw_decode_usb_pd",
  "sw_items",
  "sw_link",
+ "ww_api",
+ "ww_si",
 ]
 
 [[package]]

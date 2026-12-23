@@ -8,7 +8,7 @@ use sw_api_types::SessionSpan;
 use sw_capture::{ClockFollower, DeviceClock, Tick};
 use sw_devices::{ClockError, device_time};
 use wire_weaver::CallContext;
-use wire_weaver::slot::MountCell;
+use wire_weaver::by_path::ByPath;
 
 /// What the background work that follows a device's clock is called.
 const FOLLOWER: &str = "sw-device-clock";
@@ -19,7 +19,7 @@ const EVERY: SessionSpan = SessionSpan::new(10_000_000_000);
 /// A device's clock, shared by the streams recorded from it.
 pub(super) struct FollowedClock {
     role: String,
-    device: Arc<MountCell>,
+    device: Arc<dyn ByPath>,
     /// The method that tells the device's time.
     path: Vec<u32>,
     host: Arc<dyn Clock>,
@@ -29,7 +29,7 @@ pub(super) struct FollowedClock {
 
 impl FollowedClock {
     /// The clock of `device` under `role`, told by the method at `path` and not read yet.
-    pub(super) fn new(role: &str, device: &Arc<MountCell>, path: &[u32], host: &Arc<dyn Clock>) -> Self {
+    pub(super) fn new(role: &str, device: &Arc<dyn ByPath>, path: &[u32], host: &Arc<dyn Clock>) -> Self {
         Self {
             role: role.to_owned(),
             device: device.clone(),
@@ -113,9 +113,9 @@ mod tests {
     use std::time::Duration;
     use sw_api_types::SessionTime;
     use tokio::time::Instant;
-    use wire_weaver::by_path::{ByPath, PathAnswer, PathOp, encode};
+    use wire_weaver::by_path::{PathAnswer, PathOp, encode};
     use wire_weaver::call::{BoxFuture, Error, ItemStream};
-    use wire_weaver::slot::MountBackend;
+    use wire_weaver::slot::{MountBackend, MountCell};
     use wire_weaver::ww_api::mount::MountPresenceOwned;
     use ww_self::ApiBundleOwned;
     use ww_si::{Nanos, Second};
@@ -187,6 +187,7 @@ mod tests {
         let device = Arc::new(Ticking { host: host.clone(), silent: AtomicBool::new(false) });
         let cell = Arc::new(MountCell::new());
         cell.mount(device.clone());
+        let cell: Arc<dyn ByPath> = cell;
         let host: Arc<dyn Clock> = host;
         (device, Arc::new(FollowedClock::new("pw0", &cell, &[1], &host)))
     }

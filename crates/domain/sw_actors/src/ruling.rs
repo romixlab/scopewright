@@ -111,10 +111,12 @@ impl core::fmt::Display for Refusal {
 impl core::error::Error for Refusal {}
 
 /// Whether the person's question of `call` would show nowhere, so it runs unasked: a person's call is held only
-/// where its question shows; elsewhere (a panel, the palette, a shortcut) it runs as before the person rules. A
-/// read, a stream open or a property read never asks a person (DEV-27).
-fn unseen(state: &State, actor: &ActorInfoOwned, call: &Call<'_>, effects: Effects) -> bool {
-    actor.kind == ActorKind::Person && (effects.is_read() || !state.registry.asks_on(call.connection))
+/// where its question shows; elsewhere (the palette, a shortcut) it runs as before the person rules. A read, a
+/// stream open or a property read never asks a person (DEV-27). A caller may leave out effects: when all that
+/// `asked` are among them, the call runs too (DEV-34).
+fn unseen(state: &State, actor: &ActorInfoOwned, call: &Call<'_>, effects: Effects, asked: Effects) -> bool {
+    let left_out = || state.registry.unasked_on(call.connection).is_none_or(|unasked| unasked.contains(asked));
+    actor.kind == ActorKind::Person && (effects.is_read() || left_out())
 }
 
 impl Actors {
@@ -139,7 +141,7 @@ impl Actors {
                 return refuse(Refusal::Stopped);
             }
             let decided = policy::decide(&state.policy, &actor, call.device, effects);
-            let unseen = unseen(state, &actor, call, effects);
+            let unseen = unseen(state, &actor, call, effects, decided.asked);
             match decided.decision {
                 Decision::Allow => Ruling::Allow { actor: actor.id, via: Authority::Policy },
                 Decision::Ask if unseen => Ruling::Allow { actor: actor.id, via: Authority::Policy },

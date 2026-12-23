@@ -1,5 +1,6 @@
 //! USB Power Delivery of the plug: what it offers, the contract in force and the messages that led to it (PWR-4).
 
+mod describe;
 mod log;
 
 pub use log::{Entry, Message, PdLog};
