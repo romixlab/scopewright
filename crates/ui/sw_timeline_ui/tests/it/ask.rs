@@ -5,6 +5,7 @@ use crate::session::TestSession;
 use crate::span::right_click;
 use crate::spectrogram::choose;
 use crate::{SteppingClock, harness_stepped};
+use egui::accesskit::Toggled;
 use egui::{CursorIcon, Event, Modifiers, PointerButton, Pos2, Rect, Ui, UiBuilder, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
@@ -195,16 +196,6 @@ fn at_rest<S>(h: &mut Harness<'static, S>, panel: impl Fn(&S) -> &TimelinePanel)
     panic!("the timeline did not settle: {:?}", panel(h.state()).error());
 }
 
-/// Where the lane with the head `head` has its name, clear of its buttons.
-fn name_at<S>(h: &Harness<'static, S>, head: Rect) -> Pos2 {
-    let gears = h.query_all_by_label("Lane settings").filter_map(|n| n.accesskit_node().bounding_box());
-    let gear = gears
-        .map(|b| pos2(b.x0 as f32, ((b.y0 + b.y1) / 2.0) as f32))
-        .find(|at| head.contains(*at))
-        .expect("the lane's gear");
-    pos2((head.left() + gear.x) / 2.0, gear.y)
-}
-
 /// Presses or lets go the primary button at `at` with `modifiers` held, then a frame.
 fn button<S>(h: &mut Harness<'static, S>, at: Pos2, (pressed, modifiers): (bool, Modifiers)) {
     h.event(Event::ModifiersChanged(modifiers));
@@ -269,7 +260,7 @@ fn a_lane_dragged_onto_a_tile_goes_over_and_stands_where_it_was() {
         let order = bench.shown(&h.state().panel);
         let (track, label) = *bench.lanes.iter().find(|(_, label)| *label == order[0]).expect("a lane");
         let head = h.state().panel.head_rect(track).expect("on screen");
-        let from = name_at(&h, head);
+        let from = head.center();
         // past its neighbour: inside the timeline this moves the lane
         drag_onto_tile(&mut h, from, from + vec2(0.0, head.height() * 1.2));
 
@@ -315,12 +306,19 @@ fn of_several_lanes_dragged_the_one_held_goes_over_and_that_is_told() {
     let mut h = pair(&bench, false);
     let order = bench.shown(&h.state().panel);
     let head = |h: &Harness<'static, Pair>, lane: usize| {
-        let head = h.state().panel.head_rect(bench.track(lane)).expect("on screen");
-        name_at(h, head)
+        // under the first line, whose icon folds the lane
+        h.state().panel.head_rect(bench.track(lane)).expect("on screen").center()
     };
     let (held, other) = (head(&h, 0), head(&h, 1));
     click(&mut h, other, Modifiers::NONE);
     click(&mut h, held, Modifiers::COMMAND);
+    // the heads tell what the click selected from the next frame on
+    h.step();
+    let is_selected = |label: &str| {
+        let mut heads = h.query_all_by_label(label);
+        heads.any(|head| head.accesskit_node().toggled() == Some(Toggled::True))
+    };
+    assert_eq!(["Lane A1", "Lane A2", "Lane A3"].map(is_selected), [true, true, false], "the lanes clicked");
     drag_onto_tile(&mut h, held, held + vec2(0.0, 20.0));
 
     assert_eq!(whole_track(dropped(&h)), bench.track(0));
@@ -335,14 +333,14 @@ fn a_menu_names_the_lanes_from_the_top_and_gives_the_agent_the_keyboard() {
     let mut h = harness_stepped(bench.commands.clone(), TimelinePanel::default(), (TALL, 1.0 / 60.0));
     at_rest(&mut h, |state| &state.panel);
     let first = bench.shown(&h.state().panel);
-    ask_about_all(&mut h, &bench);
+    ask_about_all(&mut h, &bench, (0.3, 0.5));
 
     // the topmost lane goes under the others: one of the two orders differs from that of the tracks' numbers
     let head = |h: &Harness<'static, crate::State>, label: &str| {
         let (track, _) = bench.lanes.iter().find(|(_, known)| *known == label).expect("a lane");
         h.state().panel.head_rect(*track).expect("on screen")
     };
-    let from = name_at(&h, head(&h, first[0]));
+    let from = head(&h, first[0]).center();
     let to = pos2(from.x, head(&h, first[4]).bottom());
     h.hover_at(from);
     button(&mut h, from, (true, Modifiers::NONE));
@@ -351,7 +349,8 @@ fn a_menu_names_the_lanes_from_the_top_and_gives_the_agent_the_keyboard() {
     at_rest(&mut h, |state| &state.panel);
     let second = bench.shown(&h.state().panel);
     assert_ne!(first, second, "the lane moved");
-    ask_about_all(&mut h, &bench);
+    // beside the span of before: a drag from its end would move that end
+    ask_about_all(&mut h, &bench, (0.6, 0.8));
 
     let lines = bench.prompt.lines();
     assert_eq!(lines.len(), 2, "{lines:?}");
@@ -361,18 +360,38 @@ fn a_menu_names_the_lanes_from_the_top_and_gives_the_agent_the_keyboard() {
     }
 }
 
-/// Selects a span of every lane and hands them to the agent from the selection's menu, which gives its tile the
-/// keyboard.
-fn ask_about_all(h: &mut Harness<'static, crate::State>, bench: &Bench) {
+#[test]
+fn the_menu_of_a_lane_hands_it_over_whole() {
+    let bench = Bench::new(&["A1", "A2"]);
+    let mut h = harness_stepped(bench.commands.clone(), TimelinePanel::default(), (TALL, 1.0 / 60.0));
+    at_rest(&mut h, |state| &state.panel);
+    let head = h.state().panel.head_rect(bench.track(1)).expect("on screen");
+    right_click(&mut h, head.center());
+    ask_claude(&mut h, &bench);
+
+    let lines = bench.prompt.lines();
+    assert!(matches!(lines.as_slice(), [line] if line.contains("A2, whole lane")), "{lines:?}");
+}
+
+/// Selects the span from `start` to `end`, parts of the lanes' width, of every lane and hands it to the agent from the
+/// selection's menu.
+fn ask_about_all(h: &mut Harness<'static, crate::State>, bench: &Bench, (start, end): (f32, f32)) {
     let lane = h.state().panel.lane_rect(bench.track(0)).expect("on screen");
     let at = |part: f32| pos2(lane.left() + lane.width() * part, lane.center().y);
-    crate::comments::drag(h, at(0.3), at(0.5));
+    crate::comments::drag(h, at(start), at(end));
     let range = selection(&h.ctx, bench).range().expect("a span is selected");
+    assert!(range.start() < range.end(), "a span, no instant: {range:?}");
     let context = sw_timeline_ui::view_context(&h.ctx, bench.commands.captures().clock().key());
     let tracks: Vec<TrackId> = bench.lanes.iter().map(|(track, _)| *track).collect();
     context.update(|shared| shared.selection = Selection::range_on(range, tracks)).expect("selected");
     h.run_steps(2);
-    right_click(h, at(0.4));
+    right_click(h, at(f32::midpoint(start, end)));
+    assert!(h.query_by_label("Analyse span ⏵").is_some(), "the menu of the selection is open");
+    ask_claude(h, bench);
+}
+
+/// Chooses the agent under Ask in the menu that is open: it gets a line, and its tile the keyboard.
+fn ask_claude(h: &mut Harness<'static, crate::State>, bench: &Bench) {
     choose(h, "Ask ⏵");
     let before = bench.prompt.lines().len();
     h.get_by_label("Claude").click();
@@ -384,5 +403,13 @@ fn ask_about_all(h: &mut Harness<'static, crate::State>, bench: &Bench) {
             return;
         }
     }
-    panic!("the agent got no line");
+    panic!("the agent got no line; the notices: {:?}", notices(&h.ctx));
+}
+
+/// What the notices of the window of `ctx` say.
+fn notices(ctx: &egui::Context) -> Vec<String> {
+    let mut drawn = ctx.run_ui(egui::RawInput::default(), |ui| sw_panels::notice::show(ui.ctx()));
+    drawn.textures_delta.clear();
+    let nodes = drawn.platform_output.accesskit_update.map(|update| update.nodes).unwrap_or_default();
+    nodes.iter().filter_map(|(_, node)| node.value().or(node.label()).map(str::to_owned)).collect()
 }
