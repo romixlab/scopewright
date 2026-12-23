@@ -380,7 +380,8 @@ impl TimelinePanel {
     fn menus(&self, commands: &Commands) -> Menus {
         let Some(analyses) = &self.analyses else { return (None, None) };
         let spans = ask::offered(commands.clone(), analyse::Analyses::span_actions(commands.clone()));
-        (Some(analyses.actions(Arc::clone(commands.captures().store()))), Some(spans))
+        let lanes = ask::offered_on_lane(commands.clone(), analyses.actions(Arc::clone(commands.captures().store())));
+        (Some(lanes), Some(spans))
     }
 
     /// What the heads of the session's result lanes hold.
@@ -452,14 +453,17 @@ fn analysed(analyses: &mut analyse::Analyses, (ctx, commands): (&egui::Context, 
     analyses.poll(ctx);
     toasts::show(ctx);
     if let Some(entry) = &chosen.0 {
-        analyses.choose(entry, store);
+        match ask::chosen_on_lane(commands, entry) {
+            Some(asked) => ask::tell(ctx, asked),
+            None => analyses.choose(entry, store),
+        }
     }
     if let Some(unsaved) = &chosen.1 {
         analyses.unsaved(unsaved);
     }
     if let Some((id, range)) = &chosen.2 {
         match ask::chosen(commands, id, *range) {
-            Some(asked) => analyses.told(asked),
+            Some(asked) => ask::tell(ctx, asked),
             None => analyses.analyse_span(id, *range, store),
         }
     }
@@ -564,6 +568,8 @@ impl Widget for TimelinePanel {
             self.api.as_ref(),
             (&drawn.timeline, drawn.captures.store(), drawn.layout.arrangement.orientation),
         );
+        #[cfg(not(target_arch = "wasm32"))]
+        ask::dragged(ui, &commands, drawn);
         #[cfg(target_arch = "wasm32")]
         debug_assert!(chosen.0.is_none(), "the web build puts no entries in a lane's menu");
         #[cfg(target_arch = "wasm32")]
