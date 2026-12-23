@@ -1,6 +1,6 @@
 //! The widgets of the current layout that the window does not show yet (PLAT-9): `layouts.open_widget` adds one to
 //! the layout, and the app opens a tab for each widget [Opener] hands it. For a widget to bring to the front (AI-28),
-//! [Opener::is_shown_as] tells which tile shows it.
+//! [Opener::is_built_for] tells which tile is it, and [Opener::is_shown_as] which ones show the same.
 
 use crate::changes::Changes;
 use crate::{Api, Closing, Failed, Started, following, widget_kind};
@@ -39,6 +39,8 @@ pub struct Opener {
     feed: Feed<Vec<WidgetRefOwned>, Failed, Changes>,
     /// The widgets of the layout as last read, each opened once.
     shown: Vec<WidgetRefOwned>,
+    /// Where each of them that was built here is held.
+    built: Vec<(WidgetRefOwned, usize)>,
     /// The layout's widgets closing.
     closing: Started<()>,
     /// The reveals of widgets not read yet, at most [REVEALS_MAX], each with the reads it still waits for.
@@ -56,6 +58,7 @@ impl Opener {
             commands,
             feed,
             shown: Vec::new(),
+            built: Vec::new(),
             closing: Started::new(),
             reveals: Vec::new(),
             told: false,
@@ -92,8 +95,17 @@ impl Opener {
         for read in self.feed.poll(ctx, || widgets(api)) {
             // A read gives the widgets; a command of the feed, none is sent, would end here too.
             if let Ok(listed) = read {
-                let new = listed.iter().filter(|widget| !self.shown.contains(widget));
-                opened.extend(new.map(|widget| build(widget, commands)));
+                self.built.retain(|(widget, _)| listed.contains(widget));
+                for widget in listed.iter().filter(|widget| !self.shown.contains(widget)) {
+                    let built = build(widget, commands);
+                    if let Ok(new) = &built {
+                        let at = address(new.widget.as_ref());
+                        // the place of one closed since is free for another
+                        self.built.retain(|(_, held)| *held != at);
+                        self.built.push((widget.clone(), at));
+                    }
+                    opened.push(built);
+                }
                 self.shown = listed;
                 for (_, reads) in &mut self.reveals {
                     *reads = reads.saturating_sub(1);
@@ -123,11 +135,18 @@ impl Opener {
         ready.into_iter().map(|(reveal, _)| reveal).collect()
     }
 
-    /// How many widgets of the layout opened before `widget` on the same source: of the tiles that show the same, it is
-    /// the one after so many.
-    pub fn same_before(&self, widget: &WidgetRefOwned) -> usize {
+    /// Whether `tile` is the one [Self::poll] built for `widget`, not another that shows the same. A tile stays where it is
+    /// held while it is open.
+    pub fn is_built_for(&self, widget: &WidgetRefOwned, tile: &dyn Widget) -> bool {
+        let at = address(tile);
+        self.built.iter().any(|(built, held)| built == widget && *held == at) && Self::is_shown_as(widget, tile)
+    }
+
+    /// Whether the layout has no other widget of the kind of `widget` on its source: a tile that shows the same is it, also
+    /// one that a saved arrangement brought.
+    pub fn is_alone(&self, widget: &WidgetRefOwned) -> bool {
         let same = self.shown.iter().filter(|shown| shown.kind == widget.kind && shown.source == widget.source);
-        same.take_while(|shown| *shown != widget).count()
+        same.count() == 1
     }
 
     /// Whether `tile` is the kind of `widget` on its source, whatever the person set on it since.
@@ -147,6 +166,11 @@ impl Opener {
         };
         is_same(&fresh, &blank, &tile)
     }
+}
+
+/// Where `widget` is held in memory.
+fn address(widget: &dyn Widget) -> usize {
+    core::ptr::from_ref(widget).cast::<()>().addr()
 }
 
 /// Whether the saved `tile` has what sets `fresh`, a widget on a source, apart from `blank`, the same on none. A field in
@@ -258,7 +282,7 @@ mod tests {
         frames(&ctx, &manual, &mut opener);
         assert_eq!(opener.to_reveal(Vec::new()), [reveal]);
         assert_eq!(opener.to_reveal(Vec::new()), [], "once");
-        assert_eq!((opener.same_before(first), opener.same_before(second)), (0, 1));
+        assert!(!opener.is_alone(first), "another shows the same");
     }
 
     #[test]

@@ -41,7 +41,6 @@ impl App {
     /// Brings the tile of `reveal` to the front in the window that shows it, that of its caller's project first; whether
     /// one does.
     fn reveal(&mut self, Reveal { widget, session }: &Reveal) -> bool {
-        let nth = self.opener.same_before(widget);
         let own = self.windows.iter().position(|own| own.session() == Some(*session));
         let mut windows: Vec<&mut Window> = Vec::with_capacity(self.windows.len() + 1);
         windows.push(&mut self.main);
@@ -49,18 +48,22 @@ impl App {
         if let Some(own) = own {
             windows.swap(0, own + 1);
         }
-        let shows = |tile: &dyn Widget| Opener::is_shown_as(widget, tile);
-        windows.into_iter().any(|window| bring(window, *session, (&shows, nth)))
+        let opener = &self.opener;
+        let is_it = |tile: &dyn Widget| opener.is_built_for(widget, tile);
+        // a saved arrangement puts a tile of its own in the place of the one built
+        let is_like_it = |tile: &dyn Widget| opener.is_alone(widget) && Opener::is_shown_as(widget, tile);
+        windows.iter_mut().any(|window| bring(window, *session, &is_it))
+            || windows.iter_mut().any(|window| bring(window, *session, &is_like_it))
     }
 }
 
-/// Brings the tile of `window` that `shows` what is asked for to the front, the one after `nth` such on the desk of
-/// `session`, else on any desk; whether there is one.
-fn bring(window: &mut Window, session: SessionId, (shows, nth): (&dyn Fn(&dyn Widget) -> bool, usize)) -> bool {
+/// Brings the tile of `window` that `is_asked` for to the front, one on the desk of `session` before one on another;
+/// whether there is one.
+fn bring(window: &mut Window, session: SessionId, is_asked: &dyn Fn(&dyn Widget) -> bool) -> bool {
     let front = window.shell.owner().to_owned();
     // the pages asked for, and the search of `reveal_widget`, start at the desk in front
     window.shell.show_owner(&session.to_string());
-    let tile = tile_of(&window.shell, shows, nth);
+    let tile = tile_of(&window.shell, is_asked);
     let revealed = tile.and_then(|tile| window.shell.reveal_widget(|widget| core::ptr::eq(address(widget), tile)));
     // the tabs bring the project's desk to the front once the window is bound to its session
     window.shell.show_owner(&front);
@@ -78,13 +81,11 @@ fn bring(window: &mut Window, session: SessionId, (shows, nth): (&dyn Fn(&dyn Wi
     true
 }
 
-/// The tile of `shell` that `shows` what is asked for: the one after `nth` such on the desk in front, the last there when
-/// some closed, else the first of another desk.
-fn tile_of(shell: &Shell, shows: &dyn Fn(&dyn Widget) -> bool, nth: usize) -> Option<*const ()> {
-    let here = Page::ALL.into_iter().flat_map(|page| shell.page_widgets(page.key()));
-    let here: Vec<_> = here.filter(|tile| shows(*tile)).map(address).collect();
-    let found = here.get(nth).or(here.last()).copied();
-    found.or_else(|| shell.widgets().find(|tile| shows(*tile)).map(address))
+/// The tile of `shell` that `is_asked` for: the first on the desk in front, else on another.
+fn tile_of(shell: &Shell, is_asked: &dyn Fn(&dyn Widget) -> bool) -> Option<*const ()> {
+    let mut here = Page::ALL.into_iter().flat_map(|page| shell.page_widgets(page.key()));
+    let found = here.find(|tile| is_asked(*tile));
+    found.or_else(|| shell.widgets().find(|tile| is_asked(*tile))).map(address)
 }
 
 /// Where `widget` is held, which tells it from an equal one. A tile stays there while it is open.
