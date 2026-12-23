@@ -33,7 +33,12 @@ pub(crate) struct Running {
 struct Feed {
     terminal: SharedTerminal,
     said: Arc<Mutex<Said>>,
+    /// What the table of programs does once this one is over. Kept until then: a quit waits for it.
+    on_end: Option<OnEnd>,
 }
+
+/// Called once, on the program's thread, when the program is over.
+pub(crate) type OnEnd = Box<dyn FnOnce() + Send>;
 
 fn locked(said: &Mutex<Said>) -> MutexGuard<'_, Said> {
     said.lock().unwrap_or_else(PoisonError::into_inner)
@@ -58,6 +63,9 @@ impl Sink for Feed {
     }
 
     fn ended(&mut self, end: End) {
+        if let Some(on_end) = self.on_end.take() {
+            on_end();
+        }
         let mut said = locked(&self.said);
         said.outcome = Some(outcome(&end));
         said.repainter.repaint();
@@ -75,17 +83,26 @@ fn outcome(end: &End) -> Outcome {
     Outcome { is_good: *end == End::Code(0), text }
 }
 
+/// `error` with what the system said, which its own text leaves out.
+fn in_words(error: &StartError) -> String {
+    match error {
+        StartError::System(cause) => format!("{error}: {cause}"),
+        StartError::NoFolder(_) | StartError::ForeignConpty(_) => error.to_string(),
+    }
+}
+
 impl Running {
-    /// Starts `command` in `folder` with the variables `env` and its own; `ctx` is woken by what it prints.
+    /// Starts `command` in `folder` with the variables `env` and its own; `ctx` is woken by what it prints, and `on_end`
+    /// called once it is over. It may block on the disk.
     ///
     /// # Errors
     ///
-    /// When the folder is gone or the system does not start it.
+    /// Why not, in words: the folder is gone, or the system does not start it.
     pub(crate) fn start(
         command: Command,
         (mut env, folder): (HashMap<String, String>, Option<PathBuf>),
-        ctx: &Context,
-    ) -> Result<Arc<Self>, StartError> {
+        (ctx, on_end): (&Context, OnEnd),
+    ) -> Result<Arc<Self>, String> {
         let links = AppLinks { short: "sw", scheme: "scopewright" };
         let terminal = SharedTerminal::new(Size::CONSOLE, Access { app_links: Some(links), ..Access::PROGRAM });
         let said = Arc::new(Mutex::new(Said {
@@ -101,8 +118,12 @@ impl Running {
             folder,
             ..Start::new(command.program.display().to_string(), size)
         };
-        let feed = Feed { terminal: terminal.clone(), said: Arc::clone(&said) };
-        let pty = ve_pty::start(start, feed)?;
+        let feed = Feed {
+            terminal: terminal.clone(),
+            said: Arc::clone(&said),
+            on_end: Some(on_end),
+        };
+        let pty = ve_pty::start(start, feed).map_err(|error| in_words(&error))?;
         Ok(Arc::new(Self { terminal, pty, said }))
     }
 
@@ -166,5 +187,26 @@ impl Area for TerminalArea {
 
     fn outcome(&self) -> Option<Outcome> {
         locked(&self.running.said).outcome.clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{in_words, outcome};
+    use ve_pty::{End, StartError};
+
+    #[test]
+    fn an_end_is_good_with_exit_code_0_alone() {
+        assert!(outcome(&End::Code(0)).is_good);
+        for (end, text) in [(End::Code(3), "ended with exit code 3"), (End::Unknown, "ended")] {
+            let outcome = outcome(&end);
+            assert_eq!((outcome.is_good, outcome.text.as_str()), (false, text));
+        }
+    }
+
+    #[test]
+    fn a_program_the_system_refuses_says_why() {
+        let refused = StartError::System(std::io::Error::other("exec format error"));
+        assert!(in_words(&refused).ends_with(": exec format error"));
     }
 }
