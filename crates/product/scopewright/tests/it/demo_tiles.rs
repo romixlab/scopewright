@@ -5,12 +5,13 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use futures_lite::future::block_on;
 use serde_json::Value;
+use sw_actors::{Connection, Joining};
 use sw_api::Scopewright as _;
-use sw_api::sw_api_types::SessionId;
+use sw_api::sw_api_types::{ActorKind, Face, SessionId};
 use sw_api::sw_session_api::{Project as _, Session as _};
 use sw_timeline_ui::DEMO_NAME;
 use ve_app::Side;
-use wire_weaver::CallContext;
+use wire_weaver::{CallContext, ConnectionId};
 
 use crate::desks::{quit_kept, shown};
 use crate::keep::until;
@@ -140,4 +141,34 @@ fn a_quit_in_the_demo_project_goes_on_with_the_person_s_tiles() {
     let mut h = app_resumed(session.clone(), Some(storage));
     h.run_steps(2);
     assert_eq!(shown(&h, front(&h)), own, "not the demo's");
+}
+
+/// The demo's XY view may reach its desk before the demo is in front, as when an agent opens the demo behind the project.
+#[test]
+fn a_demo_whose_desk_was_there_before_it_showed_gives_the_person_s_tiles_back() {
+    let session = TestSession::new("roman", [1; 16]);
+    let mut h = app_resumed(session.clone(), None);
+    let own = own_tiles(&mut h);
+    let before = front(&h);
+    let commands = session.commands();
+    let joining = Joining {
+        name: "claude-code",
+        kind: ActorKind::Agent,
+        face: Face::Mcp,
+        client: None,
+    };
+    commands.actors().join(Connection(1), &joining, commands.now()).expect("the agent joins");
+    let agent = CallContext::local().with_connection(ConnectionId(1));
+    block_on(session.served().session().demo(&agent)).expect("the demo opens");
+    until(&mut h, "the demo's desk behind the person's", |h| h.state().shell().owners().count() == 2);
+    assert_eq!(front(&h), before, "the person stays on their project");
+
+    let close = || block_on(session.served().session().project().discard_and_close(&CallContext::local())).expect("closed");
+    close();
+    until(&mut h, "the demo in front", |h| focused(h, DEMO_NAME));
+    h.run_steps(2);
+    close();
+    until(&mut h, "the untitled project", |h| focused(h, "untitled"));
+    h.run_steps(2);
+    assert_eq!(shown(&h, front(&h)), own, "the person's tiles are back");
 }

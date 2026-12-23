@@ -101,14 +101,16 @@ impl Desks {
     pub(crate) fn show(&mut self, shell: &mut Shell, commands: &Commands) -> Result<(), ArrangementError> {
         let is_open = |id| commands.captures_of(id).is_some();
         let id = commands.focused();
-        let left = self.front.replace(id).filter(|left| *left != id && !self.of.contains(&id));
+        let left = self.front.replace(id).filter(|left| *left != id);
+        let known = self.of.contains(&id);
         let own = self.demo_left(id, commands).filter(|own| !is_open(*own));
         let from = match left {
+            // also when the demo's desk is known: its XY view may have opened there first
             Some(left) if commands.is_demo(id) => {
                 self.aside.get_or_insert(Aside { demo: id, own: left });
                 None
             }
-            _ => own.or_else(|| left.filter(|left| !is_open(*left))),
+            _ => own.or_else(|| left.filter(|left| !known && !is_open(*left))),
         };
         let moved = from.map_or(Ok(None), |from| of_no_project(shell, from));
         shell.show_owner(&id.to_string());
