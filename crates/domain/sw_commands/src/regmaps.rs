@@ -21,7 +21,11 @@ pub(crate) fn page(id: &str, from: Option<&str>) -> Result<RegmapPageOwned, Call
 
 /// At most `most` registers of `map`, from the register `from` on, or from the first.
 fn page_of(map: &RegisterMap, from: Option<&str>, most: usize) -> Result<RegmapPageOwned, CallError<LibraryError>> {
-    let mut rest = map.registers.iter().skip_while(|register| from.is_some_and(|from| register.name != from)).peekable();
+    let mut rest = map
+        .registers
+        .iter()
+        .skip_while(|register| from.is_some_and(|from| register.name != from))
+        .peekable();
     if from.is_some() && rest.peek().is_none() {
         return Err(CallError::Api(LibraryError::UnknownRegister));
     }

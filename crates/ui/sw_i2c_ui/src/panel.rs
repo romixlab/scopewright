@@ -182,7 +182,9 @@ impl CommanderPanel {
 
     /// Sends the transaction the register editor asks for next, if any.
     fn send_register(&mut self) {
-        let Some((ticket, transaction)) = self.registers.take() else { return };
+        let Some((ticket, transaction)) = self.registers.take() else {
+            return;
+        };
         if let Err(why) = self.call(&transaction, Target::Register { ticket }) {
             self.registers.answered(ticket, Err(why));
         }

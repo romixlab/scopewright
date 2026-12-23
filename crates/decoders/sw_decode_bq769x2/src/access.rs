@@ -36,7 +36,9 @@ impl Access<'_> {
     /// Writes it to `out` as the item of `span`.
     pub(crate) fn put(&self, span: Span, out: &mut dyn Output) {
         // a part moves at most as many bytes as an item holds, and the buffer holds the longest item
-        let Ok(data) = MaxLen::new(RefVec::new_bytes(self.data)) else { return };
+        let Ok(data) = MaxLen::new(RefVec::new_bytes(self.data)) else {
+            return;
+        };
         let item = RegisterAccess {
             direction: self.direction,
             space: self.space,

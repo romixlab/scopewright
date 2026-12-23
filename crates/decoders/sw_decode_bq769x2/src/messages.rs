@@ -81,7 +81,9 @@ fn checksum(command: u16, data: &[u8]) -> u8 {
 
 impl Decoder for Messages {
     fn feed(&mut self, input: Input<'_>, out: &mut dyn Output) -> Result<(), NotAnItem> {
-        let Ok(call) = I2cCall::from_ww_bytes(input.item) else { return Err(NotAnItem) };
+        let Ok(call) = I2cCall::from_ww_bytes(input.item) else {
+            return Err(NotAnItem);
+        };
         let parts: Result<Vec<I2cPart<'_>>, _> = call.parts.iter().collect();
         let Ok(parts) = parts else { return Err(NotAnItem) };
         if I2cAddress::seven(BQ769X2.address) != Some(call.addr) {
@@ -235,7 +237,11 @@ impl Messages {
             return Ok("not checked: its data was not seen");
         };
         let right = checksum(command, data);
-        if sum == right { Ok("right") } else { Err(format!("the checksum is 0x{sum:02x}, not 0x{right:02x}")) }
+        if sum == right {
+            Ok("right")
+        } else {
+            Err(format!("the checksum is 0x{sum:02x}, not 0x{right:02x}"))
+        }
     }
 
     /// Takes `number` as the subcommand sent, none of its data seen yet.

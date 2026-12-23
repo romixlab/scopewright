@@ -109,12 +109,7 @@ impl Target {
 /// # Errors
 ///
 /// The step that failed and why; [Failure::flash] says what is in the flash.
-pub async fn update(
-    updater: &dyn FirmwareUpdater,
-    target: Target,
-    release: &Release,
-    run: &Run,
-) -> Result<VersionOwned, Arc<Failure>> {
+pub async fn update(updater: &dyn FirmwareUpdater, target: Target, release: &Release, run: &Run) -> Result<VersionOwned, Arc<Failure>> {
     let Target { role, restart } = target;
     *run.progress() = Progress::default();
     match steps(updater, (&role, restart), release, run).await {
@@ -136,11 +131,7 @@ pub async fn update(
 /// # Errors
 ///
 /// The first failure; its `role` says which device.
-pub async fn update_all(
-    updater: &dyn FirmwareUpdater,
-    targets: Vec<(Target, Run)>,
-    release: &Release,
-) -> Result<(), Arc<Failure>> {
+pub async fn update_all(updater: &dyn FirmwareUpdater, targets: Vec<(Target, Run)>, release: &Release) -> Result<(), Arc<Failure>> {
     for (target, run) in targets {
         update(updater, target, release, &run).await?;
     }
@@ -271,7 +262,12 @@ mod tests {
 
     fn release() -> Release {
         let version = VersionOwned::new(0, 25, 0);
-        Release { version, published: "9 Dec 2026".to_owned(), notes: Vec::new(), takes: None }
+        Release {
+            version,
+            published: "9 Dec 2026".to_owned(),
+            notes: Vec::new(),
+            takes: None,
+        }
     }
 
     fn failed(fake: &Fake) -> (Arc<Failure>, Run) {

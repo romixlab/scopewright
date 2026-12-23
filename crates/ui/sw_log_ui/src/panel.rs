@@ -9,7 +9,8 @@ use std::sync::{Arc, Mutex, PoisonError};
 use sw_log::firmware::{Firmware, FirmwareError, Fit};
 use sw_log::lines::Lines;
 use sw_log::log::{ENTRIES_MAX, FRAMES, INFO, Log};
-use sw_panels::{DevicePanel, DeviceView, Link};
+use sw_panels::{DevicePanel, DeviceView};
+use sw_tree::live::Link;
 use ve_device::{Choice, PanelButton, Section, State, sign};
 use ve_theme::props::notice;
 use ve_theme::{Tone, UiExt as _};
@@ -193,7 +194,9 @@ fn open_state(device: &DevicePanel<Log>) -> State {
 async fn open(opened: Opened, info: DefmtInfoOwned) -> Result<String, Failed> {
     // no filter: a firmware file of cargo has no extension
     let picked = rfd::AsyncFileDialog::new().set_title("Open the firmware file of this device").pick_file().await;
-    let Some(picked) = picked else { return Ok("No file was opened.".to_owned()) };
+    let Some(picked) = picked else {
+        return Ok("No file was opened.".to_owned());
+    };
     put(&opened, &info, Firmware::open(picked.path()))
 }
 

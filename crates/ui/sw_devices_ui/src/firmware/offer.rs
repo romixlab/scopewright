@@ -90,7 +90,10 @@ impl Seen {
         let update = |state| Offer { label: "Update", about, state, press: None };
         if self.is_updating {
             let about = "Under way. Leave the dongle plugged in.";
-            return Offer { about, ..update(self.progress.as_ref().map_or_else(|| State::busy("checking"), busy)) };
+            return Offer {
+                about,
+                ..update(self.progress.as_ref().map_or_else(|| State::busy("checking"), busy))
+            };
         }
         if let Some(why) = self.cannot {
             return update(State::not_now(why));
@@ -115,7 +118,11 @@ impl Seen {
         if let Some(release) = self.newer() {
             let has_failed = self.progress.as_ref().is_some_and(|now| matches!(now.stage, Stage::Failed(_)));
             let label = if has_failed { "Try again" } else { "Update" };
-            return Offer { label, press: Some(Press::Update(release.clone())), ..update(State::Ready) };
+            return Offer {
+                label,
+                press: Some(Press::Update(release.clone())),
+                ..update(State::Ready)
+            };
         }
         update(State::not_now(if self.running.is_none() {
             "The dongle did not say which version it runs."
@@ -149,7 +156,12 @@ mod tests {
     /// The latest release is 0.25.0 and the device runs 0.`minor`.0.
     fn seen(minor: u32) -> Seen {
         let version = VersionOwned::new(0, 25, 0);
-        let release = Release { version, published: "9 Dec 2026".to_owned(), notes: Vec::new(), takes: None };
+        let release = Release {
+            version,
+            published: "9 Dec 2026".to_owned(),
+            notes: Vec::new(),
+            takes: None,
+        };
         Seen {
             cannot: None,
             device: State::Ready,
@@ -191,17 +203,29 @@ mod tests {
 
     #[test]
     fn what_failed_can_be_asked_again() {
-        let failure = Failure { role: "portwright0".to_owned(), step: Step::Check, cause: Cause::SumDiffers };
+        let failure = Failure {
+            role: "portwright0".to_owned(),
+            step: Step::Check,
+            cause: Cause::SumDiffers,
+        };
         let progress = Progress { stage: Stage::Failed(Arc::new(failure)), ..Progress::default() };
         assert_eq!(Seen { progress: Some(progress), ..seen(24) }.offer().label, "Try again");
-        let offline = Seen { look: Look::Unknown("GitHub did not answer.".to_owned()), ..seen(24) };
+        let offline = Seen {
+            look: Look::Unknown("GitHub did not answer.".to_owned()),
+            ..seen(24)
+        };
         assert!(matches!(offline.offer().press, Some(Press::Look)));
     }
 
     #[test]
     fn a_device_that_restarts_stays_under_way() {
         let progress = Some(Progress { stage: Stage::At(Step::Restart), ..Progress::default() });
-        let away = Seen { device: State::gone("The device left."), progress, is_updating: true, ..seen(24) };
+        let away = Seen {
+            device: State::gone("The device left."),
+            progress,
+            is_updating: true,
+            ..seen(24)
+        };
         assert_eq!(why(&away), "restarting");
     }
 }

@@ -41,11 +41,7 @@ impl Wire {
         let time = Second::micro(7u32);
         let mut buffer = [0; 128];
         let item = PdRecord { time, port, event }.to_ww_bytes(&mut buffer).expect("a record").to_vec();
-        let input = Input {
-            port: FRAMES.name,
-            span: Span::at(self.now),
-            item: &item,
-        };
+        let input = Input { port: FRAMES.name, span: Span::at(self.now), item: &item };
         self.decoder.feed(input, &mut self.written).expect("a record");
     }
 

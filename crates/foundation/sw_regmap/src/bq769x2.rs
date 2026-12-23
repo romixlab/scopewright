@@ -55,37 +55,19 @@ const fn measured(address: u8, name: &'static str, description: &'static str, sc
 
 /// The voltage of a cell, in millivolts on the bus.
 const fn cell(address: u8, name: &'static str) -> Register {
-    let scale = Scale {
-        signed: true,
-        times: 1,
-        plus: 0,
-        decimals: 3,
-        unit: "V",
-    };
+    let scale = Scale { signed: true, times: 1, plus: 0, decimals: 3, unit: "V" };
     measured(address, name, "Voltage of this cell.", scale)
 }
 
 /// A value in a unit the chip's settings choose.
 const fn chosen(address: u8, name: &'static str, description: &'static str, unit: &'static str) -> Register {
-    let scale = Scale {
-        signed: true,
-        times: 1,
-        plus: 0,
-        decimals: 0,
-        unit,
-    };
+    let scale = Scale { signed: true, times: 1, plus: 0, decimals: 0, unit };
     measured(address, name, description, scale)
 }
 
 /// A temperature, in tenths of a kelvin on the bus.
 const fn temperature(address: u8, name: &'static str, description: &'static str) -> Register {
-    let scale = Scale {
-        signed: true,
-        times: 10,
-        plus: -27_315,
-        decimals: 2,
-        unit: "°C",
-    };
+    let scale = Scale { signed: true, times: 10, plus: -27_315, decimals: 2, unit: "°C" };
     measured(address, name, description, scale)
 }
 
@@ -138,7 +120,13 @@ const REGISTERS: &[Register] = &[
     flags(0x0f, "PF Status C", "Permanent failures that tripped: inside the chip.", fields::PF_STATUS_C),
     flags(0x10, "PF Alert D", "Permanent failure about to trip: the top of the stack.", fields::PF_D),
     flags(0x11, "PF Status D", "Permanent failure that tripped: the top of the stack.", fields::PF_D),
-    word(0x12, "Battery Status", Access::Read, "Mode, security and faults of the chip.", fields::BATTERY_STATUS),
+    word(
+        0x12,
+        "Battery Status",
+        Access::Read,
+        "Mode, security and faults of the chip.",
+        fields::BATTERY_STATUS,
+    ),
     cell(0x14, "Cell 1 Voltage"),
     cell(0x16, "Cell 2 Voltage"),
     cell(0x18, "Cell 3 Voltage"),
@@ -171,7 +159,13 @@ const REGISTERS: &[Register] = &[
         "What raised the ALERT pin; each bit stays until it is cleared.",
         fields::ALARM,
     ),
-    word(0x64, "Alarm Raw Status", Access::Read, "The alarm sources as they are now, not latched.", fields::ALARM),
+    word(
+        0x64,
+        "Alarm Raw Status",
+        Access::Read,
+        "The alarm sources as they are now, not latched.",
+        fields::ALARM,
+    ),
     word(
         0x66,
         "Alarm Enable",

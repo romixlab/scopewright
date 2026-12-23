@@ -129,7 +129,12 @@ impl Firmware {
             let file = object::File::parse(elf).map_err(|error| FirmwareError::Unreadable(error.into()))?;
             let build_id = file.build_id().map_err(|error| FirmwareError::Unreadable(error.into()))?;
             let build_id = build_id.unwrap_or_default().to_vec();
-            Ok(Self { name: name.to_owned(), build_id, table, formats: Formats::of(&file) })
+            Ok(Self {
+                name: name.to_owned(),
+                build_id,
+                table,
+                formats: Formats::of(&file),
+            })
         }));
         parsed.unwrap_or(Err(FirmwareError::Broken))
     }
@@ -235,7 +240,9 @@ impl Formats {
             if !symbol.section_index().is_some_and(|section| sections.contains(&section)) {
                 continue;
             }
-            let Some((tag, format)) = symbol.name().ok().and_then(tag_and_data) else { continue };
+            let Some((tag, format)) = symbol.name().ok().and_then(tag_and_data) else {
+                continue;
+            };
             if tag == "defmt_timestamp" {
                 formats.time = format;
             } else if let Ok(index) = u16::try_from(symbol.address()) {
@@ -257,7 +264,9 @@ impl Formats {
     /// A format inside another (`{=?}`) is named in the frame by its index. So where one is possible, the index of any
     /// list anywhere in the bytes counts, which now and then is a number that only looks like it.
     fn may_hold_list(&self, bytes: &[u8]) -> bool {
-        let Some((index, rest)) = bytes.split_first_chunk::<2>() else { return false };
+        let Some((index, rest)) = bytes.split_first_chunk::<2>() else {
+            return false;
+        };
         let index = u16::from_le_bytes(*index);
         let format = self.by_index.get(&index).map_or("", String::as_str);
         if self.lists.contains(&index) || has_list(&self.time) {
@@ -311,7 +320,10 @@ mod tests {
     }
 
     fn info(encoding: DefmtEncoding, build_id: &[u8]) -> DefmtInfoOwned {
-        DefmtInfoOwned { encoding, build_id: MaxLen::new(build_id.to_vec()).expect("a short build id") }
+        DefmtInfoOwned {
+            encoding,
+            build_id: MaxLen::new(build_id.to_vec()).expect("a short build id"),
+        }
     }
 
     fn message(level: Level, text: &str) -> What {

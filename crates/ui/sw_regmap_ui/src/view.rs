@@ -155,7 +155,11 @@ impl RegisterEditor {
                 ui.label(field.name).on_hover_text(field.description);
                 let is_clear = raw.is_none_or(|raw| field.of(raw) == 0);
                 let text = fact(field, raw);
-                let said = if is_live && !is_clear { ui.label(text) } else { ui.muted_label(text) };
+                let said = if is_live && !is_clear {
+                    ui.label(text)
+                } else {
+                    ui.muted_label(text)
+                };
                 said.on_hover_text("This field as last read");
                 ui.end_row();
             }

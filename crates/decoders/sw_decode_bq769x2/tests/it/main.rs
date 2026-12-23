@@ -18,10 +18,7 @@ struct Bench {
 
 impl Bench {
     fn new() -> Self {
-        Self {
-            decoder: decoder(),
-            out: Vec::new(),
-        }
+        Self { decoder: decoder(), out: Vec::new() }
     }
 
     /// Feeds one call of these parts that went well, and tells what it became.
@@ -87,7 +84,14 @@ fn a_read_of_a_register_has_its_name_and_value() {
 fn a_long_read_is_split_into_its_registers() {
     let mut bench = Bench::new();
     let told = bench.done(&[write(&[0x02]), read(&[0x04, 0x00, 0x20])]);
-    assert_eq!(told, ["R 02 Safety Alert A [04] CUV", "R 03 Safety Status A [00] no bit set", "R 04 Safety Alert B [20] OTD"]);
+    assert_eq!(
+        told,
+        [
+            "R 02 Safety Alert A [04] CUV",
+            "R 03 Safety Status A [00] no bit set",
+            "R 04 Safety Alert B [20] OTD"
+        ]
+    );
 }
 
 #[test]

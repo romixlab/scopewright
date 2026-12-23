@@ -51,7 +51,11 @@ pub fn draw(ui: &mut Ui, lines: &[Line], show: Show, is_live: bool) {
     }
     let height = ui.text_style_height(&TextStyle::Monospace);
     let tall = IN_SIGHT * (height + ui.spacing().item_spacing.y);
-    let area = ScrollArea::vertical().id_salt("log lines").max_height(tall).auto_shrink([false, true]).stick_to_bottom(true);
+    let area = ScrollArea::vertical()
+        .id_salt("log lines")
+        .max_height(tall)
+        .auto_shrink([false, true])
+        .stick_to_bottom(true);
     area.show_rows(ui, height, shown.len(), |ui, rows| {
         for line in shown.get(rows).unwrap_or_default() {
             row(ui, line, height, is_live);
@@ -72,16 +76,24 @@ impl Look {
         let warned = |text: String, about: String| Self { text, ink: t.colors.warn, bar: Some(t.colors.warn), about };
         match what {
             What::Message { level: Some(Level::Warn), text } => warned(flat(text), format!("warning: {text}")),
-            What::Message { level: Some(Level::Error), text } => {
-                Self { text: flat(text), ink: t.colors.crit, bar: Some(t.colors.crit), about: format!("error: {text}") }
-            }
+            What::Message { level: Some(Level::Error), text } => Self {
+                text: flat(text),
+                ink: t.colors.crit,
+                bar: Some(t.colors.crit),
+                about: format!("error: {text}"),
+            },
             What::Message { level, text } => {
                 let about = level.map_or_else(|| text.clone(), |level| format!("{}: {text}", level.word()));
                 Self { text: flat(text), ink: t.colors.text, bar: None, about }
             }
             What::Bytes { hex, why } => {
                 let about = format!("A frame as its bytes: {why}.\n{hex}");
-                Self { text: format!("{hex} ({why})"), ink: t.colors.text_muted, bar: None, about }
+                Self {
+                    text: format!("{hex} ({why})"),
+                    ink: t.colors.text_muted,
+                    bar: None,
+                    about,
+                }
             }
             What::Lost(frames) => {
                 let about = "The device logged faster than its lines could be fetched.".to_owned();
@@ -114,7 +126,8 @@ fn row(ui: &mut Ui, line: &Line, height: f32, is_live: bool) {
             ui.painter().rect_filled(bar, 0.0, if is_live { ink } else { quiet });
         }
         let ink = if is_live { look.ink } else { quiet };
-        ui.add(Label::new(RichText::new(look.text).monospace().color(ink)).truncate()).on_hover_text(look.about);
+        ui.add(Label::new(RichText::new(look.text).monospace().color(ink)).truncate())
+            .on_hover_text(look.about);
     });
 }
 
@@ -139,9 +152,12 @@ mod tests {
         let entries = [("defmt_info", "up"), ("defmt_warn", "hub silent"), ("defmt_error", "HardFault")];
         let elf = elf(&[], "raw", &entries).expect("the file is written");
         let firmware = Arc::new(Firmware::parse("app.elf", &elf).expect("the file is read"));
-        let frames = DefmtFramesOwned { bytes: MaxLen::new(vec![1, 0, 2, 0, 3, 0]).expect("short frames") };
+        let frames = DefmtFramesOwned {
+            bytes: MaxLen::new(vec![1, 0, 2, 0, 3, 0]).expect("short frames"),
+        };
         let mut log = Log::default();
-        log.take(&Value::of(FRAMES, Some(Second::base(0.25)), &frames).expect("frames are written")).expect("frames are read");
+        log.take(&Value::of(FRAMES, Some(Second::base(0.25)), &frames).expect("frames are written"))
+            .expect("frames are read");
         let mut lines = Lines::default();
         lines.follow(&log, Some(&firmware));
         lines.all().to_vec()
@@ -149,7 +165,10 @@ mod tests {
 
     fn drawn(show: Show, is_live: bool) -> Harness<'static> {
         let lines = lines();
-        let mut h = Harness::builder().with_size(egui::vec2(360.0, 120.0)).wgpu().build_ui(move |ui| draw(ui, &lines, show, is_live));
+        let mut h = Harness::builder()
+            .with_size(egui::vec2(360.0, 120.0))
+            .wgpu()
+            .build_ui(move |ui| draw(ui, &lines, show, is_live));
         ve_theme::setup(&h.ctx);
         h.run();
         h

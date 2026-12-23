@@ -30,11 +30,7 @@ fn unknown_parameters_are_refused() {
 fn bytes_that_are_no_record_are_refused() {
     let mut decoder = (DECODER.make)(&[]).expect("no parameters");
     let mut written: Vec<Decoded> = Vec::new();
-    let input = Input {
-        port: FRAMES.name,
-        span: Span::at(Nanos::new(0)),
-        item: &[],
-    };
+    let input = Input { port: FRAMES.name, span: Span::at(Nanos::new(0)), item: &[] };
     assert_eq!(decoder.feed(input, &mut written), Err(NotAnItem));
     assert_eq!(written, []);
 }

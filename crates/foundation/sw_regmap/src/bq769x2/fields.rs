@@ -4,13 +4,7 @@ use crate::map::Field;
 
 /// A field of one bit, bit `at`.
 const fn bit(at: u8, name: &'static str, description: &'static str) -> Field {
-    Field {
-        name,
-        high: at,
-        low: at,
-        description,
-        values: &[],
-    }
+    Field { name, high: at, low: at, description, values: &[] }
 }
 
 /// The bits of Control Status.
@@ -102,9 +96,7 @@ pub(super) const PF_STATUS_C: &[Field] = &[
 ];
 
 /// The bits of PF Alert D and PF Status D.
-pub(super) const PF_D: &[Field] = &[
-    bit(0, "TOSF", "The stack voltage is not the sum of the cells."),
-];
+pub(super) const PF_D: &[Field] = &[bit(0, "TOSF", "The stack voltage is not the sum of the cells.")];
 
 /// The bits of Battery Status.
 pub(super) const BATTERY_STATUS: &[Field] = &[

@@ -30,10 +30,7 @@ fn a_charger_offers_fixed_and_adjustable_supplies() {
             current: PdCurrent::new(5000),
             limited: false,
         },
-        PdSupply::AdjustableSpr {
-            low: PdCurrent::new(5000),
-            high: PdCurrent::new(5000),
-        },
+        PdSupply::AdjustableSpr { low: PdCurrent::new(5000), high: PdCurrent::new(5000) },
     ];
     assert_eq!(supplies.as_slice(), wanted);
     assert_eq!(abilities.as_slice(), [PdAbility::Unconstrained]);
@@ -44,10 +41,7 @@ fn the_header_says_who_sent_it() {
     let header = only("a111 32900100").header.expect("a header");
     assert_eq!(header.revision, PdRevision::R3);
     assert_eq!(header.number, 0);
-    let source = PdSender::Port {
-        power: PdPowerRole::Source,
-        data: PdDataRole::Host,
-    };
+    let source = PdSender::Port { power: PdPowerRole::Source, data: PdDataRole::Host };
     assert_eq!(header.sender, source);
 }
 
@@ -58,11 +52,7 @@ fn a_sink_says_what_it_needs() {
         panic!("{message:?}");
     };
     let (five, twenty) = (PdVoltage::new(5000), PdVoltage::new(20000));
-    let battery = PdSupply::Battery {
-        lowest: five,
-        highest: twenty,
-        power: PdPower::new(45000),
-    };
+    let battery = PdSupply::Battery { lowest: five, highest: twenty, power: PdPower::new(45000) };
     let range = PdSupply::Variable {
         lowest: five,
         highest: PdVoltage::new(12000),
@@ -81,12 +71,7 @@ fn a_cable_answers_who_it_is() {
     let PdBodyOwned::Vendor { vendor, objects } = &messages[0].body else {
         panic!("{messages:?}");
     };
-    let identity = PdVendor::Structured {
-        svid: 0xff00,
-        command: 1,
-        step: PdStep::Ack,
-        place: 0,
-    };
+    let identity = PdVendor::Structured { svid: 0xff00, command: 1, step: PdStep::Ack, place: 0 };
     assert_eq!(*vendor, identity);
     assert_eq!(objects.len(), 4);
     assert_eq!(objects[0], 0x1860_1234);
@@ -106,5 +91,8 @@ fn a_vendors_own_format_keeps_its_bits() {
 fn an_object_it_does_not_take_apart_is_kept() {
     let message = only("8a10 00008c01");
     assert_eq!(message.kind, PdKind::EprMode);
-    assert!(matches!(&message.body, PdBodyOwned::Objects { objects } if objects.as_slice() == [0x018c_0000]), "{message:?}");
+    assert!(
+        matches!(&message.body, PdBodyOwned::Objects { objects } if objects.as_slice() == [0x018c_0000]),
+        "{message:?}"
+    );
 }

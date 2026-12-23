@@ -143,7 +143,9 @@ impl Lines {
             (Came::Frames(bytes), Some(firmware)) => firmware.read(bytes),
         };
         let sent = entry.at.map(|at| format!("{:.3}", at.to_f64()));
-        let lines = read.into_iter().map(|(time, what)| Line { time: time.or_else(|| sent.clone()), what, entry: entry.number });
+        let lines = read
+            .into_iter()
+            .map(|(time, what)| Line { time: time.or_else(|| sent.clone()), what, entry: entry.number });
         self.lines.extend(lines);
     }
 }
