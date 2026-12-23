@@ -60,7 +60,8 @@ sw_view_api = { workspace = true, features = ["local"] }
 wire_weaver = { workspace = true, features = ["std", "json"] }
 ww_api = { workspace = true, features = ["std"] }
 ww_keyed = { workspace = true }
-ww_self = { workspace = true, features = ["std"] }
+# feature expr: a refusal of a device's API as text on the Who track
+ww_self = { workspace = true, features = ["std", "expr"] }
 ww_si = { workspace = true, features = ["std"] }
 # the API snapshots a rate's filter needs, from the resolver the app passes in (TL-17)
 ww_snapshots = { workspace = true }

@@ -2,7 +2,7 @@
 //! where a cursor left off; `send` writes items into a sink. Both go to the served root, so the gate rules on the
 //! open and on each item sent.
 
-use crate::calls::{codec, reads_only, size_of};
+use crate::calls::{codec, encoded_args, reads_only, size_of, value_json};
 use crate::catalogue::{self, LookupError, Named, Target};
 use crate::server::tool;
 use crate::{FaceError, Root};
@@ -17,7 +17,7 @@ use wire_weaver::CallContext;
 use wire_weaver::by_path::{ByPath as _, PathAnswer, PathOp};
 use wire_weaver::call::{Error, ItemStream, item_source};
 use wire_weaver::stream::{Cause, Cursor, Positioned, Run, Session};
-use ww_self::{ApiBundleOwned, ApiItemKindOwned, ApiItemOwned, ArgumentOwned, Delivery, TypeOwned, ValueOwned};
+use ww_self::{ApiItemKindOwned, ApiItemOwned, Delivery, TypeOwned};
 use ww_si::{Millis, Nanos};
 
 /// Longest a `follow` takes items after the stream opened.
@@ -104,14 +104,14 @@ pub(crate) async fn follow(
         size_max: ReplySize::new(reply_max.get().saturating_sub(ENVELOPE_ROOM.get())),
     };
     let model = &target.model;
-    let item = |bytes: &[u8]| read(model, &opening.item, bytes);
+    let item = |bytes: &[u8]| value_json(model, &opening.item, bytes);
     let (mut reply, opened) = match answer {
         PathAnswer::Positioned { opened, items } => (positioned(items, clock, deadline, &room, item).await, opened),
         PathAnswer::Stream { opened, items } => (plain(items, clock, deadline, &room, item).await, opened),
         PathAnswer::Bytes(_) | PathAnswer::Observed(_) => return Err(FaceError::model("the stream answered a value, not items")),
     };
     if let (Some(ty), false) = (&opening.opened, opened.is_empty()) {
-        reply.insert("opened".to_owned(), read(model, ty, &opened)?);
+        reply.insert("opened".to_owned(), value_json(model, ty, &opened)?);
     }
     fitting(Value::Object(reply), reply_max)
 }
@@ -167,19 +167,6 @@ fn stream_of(target: &Target) -> Result<&ApiItemOwned, FaceError> {
         return Err(FaceError::NotRead { path: target.path.clone(), effects, instead });
     }
     Ok(item)
-}
-
-/// The bytes of a stream function's arguments `params` from the agent's `args`.
-fn encoded_args(model: &ApiBundleOwned, params: &[ArgumentOwned], args: Option<&Value>) -> Result<Vec<u8>, FaceError> {
-    let empty = Value::Object(Map::new());
-    let values = codec(model).args_from_json(args.unwrap_or(&empty), params).map_err(FaceError::Json)?;
-    ValueOwned::ser_args_dyn(&values, params, model).map_err(|error| FaceError::Model(error.into()))
-}
-
-/// `encoded` of type `ty` as JSON.
-fn read(model: &ApiBundleOwned, ty: &TypeOwned, encoded: &[u8]) -> Result<Value, FaceError> {
-    let value = ValueOwned::des_shrink_wrap_dyn(encoded, ty, model).map_err(|error| FaceError::Model(error.into()))?;
-    codec(model).to_json(&value, ty).map_err(FaceError::Json)
 }
 
 fn span_of(wait: Millis<u32>) -> SessionSpan {
