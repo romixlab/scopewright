@@ -113,18 +113,16 @@ impl Questions {
         self.failed = None;
     }
 
-    /// Draws the oldest question. Whether there is one, and the person's answer to it: whether to send.
-    pub(crate) fn ui(&mut self, ui: &mut Ui) -> (bool, Option<(ApprovalId, bool)>) {
+    /// Draws the oldest question, if there is one, and gives back the person's answer to it: whether to send.
+    pub(crate) fn ui(&mut self, ui: &mut Ui) -> Option<(ApprovalId, bool)> {
         if let Some(why) = &self.failed {
             ve_theme::props::notice(ui, Tone::Crit, format!("The question before a request failed: {why}"));
         }
-        let Some(question) = self.current().cloned() else {
-            return (false, None);
-        };
+        let question = self.current().cloned()?;
         let is_new = self.focused != Some(question.id);
         self.focused = Some(question.id);
         let answer = draw(ui, &question, &self.role, is_new);
-        (true, answer.map(|send| (question.id, send)))
+        answer.map(|send| (question.id, send))
     }
 }
 

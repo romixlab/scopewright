@@ -32,6 +32,9 @@ const RELEASE_IO: &str = "header.release_io";
 const VIO: &str = "vio.level";
 const DETECT: &str = "vio.detect";
 
+/// Why a Main board offers no USB on the SBU pins.
+const NO_SBU_USB: &str = "Only the Plus board has a port of its hub wired to the SBU pins.";
+
 /// What the person asked for.
 #[derive(Debug, Clone, PartialEq)]
 enum Ask {
@@ -65,7 +68,12 @@ impl DeviceView for PinsView {
         let mut asks = Vec::new();
         let holder = device.model().sbu_holder().filter(|_| device.state() == State::Ready);
         let foot = holder.map(|holder| format!("SBU pins: {}. The others wait for it.", words::held(&holder)));
-        let card = device.card("Pins").not_here("H0 at VIO", "H0 works at 3.3 V only.");
+        let card = device.card(ui).not_here("H0 at VIO", "H0 works at 3.3 V only.");
+        let card = if device.model().lacks_sbu_usb() {
+            card.not_here("SBU as USB", NO_SBU_USB)
+        } else {
+            card
+        };
         let card = match &foot {
             Some(foot) => card.note(foot),
             None => card,
@@ -83,7 +91,7 @@ impl DeviceView for PinsView {
     fn send(device: &mut DevicePanel<Pins>, ask: Ask) {
         match ask {
             Ask::Data(data) => device.send(DATA, move |device| async move {
-                device.set("plug.data", &data).await.map_err(|why| words::told::<VioError>(why.into()))?;
+                device.set("plug.data", &data).await.map_err(words::told_plain)?;
                 Ok::<_, Failed>(match data {
                     DataPath::Connected => "USB data is connected.".to_owned(),
                     DataPath::Cut => "USB data is cut.".to_owned(),
@@ -98,14 +106,11 @@ impl DeviceView for PinsView {
                 Ok("The SBU pins are free.".to_owned())
             }),
             Ask::RouteUsb => device.send(ROUTE_USB, |device| async move {
-                device
-                    .call::<_, ()>("sbu.route_usb", &true)
-                    .await
-                    .map_err(|why| words::told::<VioError>(why.into()))?;
+                device.call::<_, ()>("sbu.route_usb", &true).await.map_err(words::told_plain)?;
                 Ok::<_, Failed>("The SBU pins carry USB.".to_owned())
             }),
             Ask::Pullups(on) => device.send(PULLUPS, move |device| async move {
-                device.set("sbu.pullups", &on).await.map_err(|why| words::told::<VioError>(why.into()))?;
+                device.set("sbu.pullups", &on).await.map_err(words::told_plain)?;
                 Ok::<_, Failed>(if on {
                     "The pull-ups are on.".to_owned()
                 } else {
@@ -148,16 +153,29 @@ fn written(volts: Option<f64>) -> Number {
     Number::volts(volts)
 }
 
-/// The state of the control that sends `request`: disabled with the reason `hold` while the dongle answers and there is
-/// one.
-fn control(device: &DevicePanel<Pins>, request: &str, hold: Option<String>) -> State {
-    held_back(device.state_of(request), hold)
+/// What has the SBU pins, as a sentence: `free` while nothing does, `missing` or that it is not read before the dongle
+/// said it.
+fn sbu_said(pins: &Pins, missing: Option<&str>, free: &str) -> String {
+    match (pins.sbu, pins.sbu_holder()) {
+        (None, _) => missing.unwrap_or("Not read from the device yet.").to_owned(),
+        (Some(_), Some(holder)) => format!("{}.", words::held(&holder)),
+        (Some(_), None) => free.to_owned(),
+    }
 }
 
-/// `state`, or disabled with the reason `hold` where the control could be used otherwise.
-fn held_back(state: State, hold: Option<String>) -> State {
-    match (state, hold) {
-        (State::Ready | State::Trouble { .. }, Some(why)) => State::not_now(why),
-        (state, _) => state,
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use portwright_api::SbuFunction;
+
+    #[test]
+    fn the_sbu_pins_are_not_free_before_the_dongle_said_so() {
+        let mut pins = Pins::default();
+        assert_eq!(sbu_said(&pins, None, "Free."), "Not read from the device yet.");
+        assert_eq!(sbu_said(&pins, Some("The firmware lacks it"), "Free."), "The firmware lacks it");
+        pins.sbu = Some(SbuFunction::Off);
+        assert_eq!(sbu_said(&pins, None, "Free."), "Free.");
+        pins.sbu = Some(SbuFunction::Swd);
+        assert_eq!(sbu_said(&pins, None, "Free."), "In use by an SWD session.");
     }
 }

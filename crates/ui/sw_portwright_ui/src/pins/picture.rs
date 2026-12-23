@@ -1,12 +1,11 @@
 //! The board from above and the plug from its front, each contact in the colour of what it carries.
 
-use super::{Ask, DATA, ORIENTATION, control};
+use super::{Ask, DATA, ORIENTATION, sbu_said};
 use crate::board::{BOARD, contact_tone, header_io_tone, plug_tone, sbu_tone};
 use egui::Ui;
 use portwright_api::{CcPolarity, CcPull, CcState, DataPath, Orientation, SbuFunction};
 use sw_panels::DevicePanel;
 use sw_portwright::pins::Pins;
-use sw_portwright::words;
 use ve_device::{Board, BoardPicture, Choice, Copper, Number, PlugContact, PlugFront, Section, Value, WordSwitch, block, row, sign};
 
 /// The header's pins in their order: the number of the contact, the short name, what it is for.
@@ -76,6 +75,8 @@ const SBU2_WIRE: [[f32; 2]; 6] = [
 /// The copper from H1 and H2 to the microcontroller.
 const H1_WIRE: [[f32; 2]; 4] = [[26.88, 2.667], [26.88, 7.333], [22.333, 7.333], [22.333, 17.333]];
 const H2_WIRE: [[f32; 2]; 4] = [[29.42, 2.667], [29.42, 8.0], [23.0, 8.0], [23.0, 17.333]];
+/// What the SBU pins are while nothing has them.
+const FREE: &str = "Free: high impedance.";
 /// How wide the copper of a signal is drawn, points.
 const SIGNAL: f32 = 1.4;
 
@@ -118,10 +119,7 @@ fn drawn(ui: &mut Ui, device: &DevicePanel<Pins>, board: &Board) {
         .pin_names("J701", &names)
         .state(device.state())
         .show(ui);
-    let holds = match pins.sbu_holder() {
-        Some(holder) => format!("The SBU pins: {}.", words::held(&holder)),
-        None => "It holds no pin of the plug.".to_owned(),
-    };
+    let holds = format!("The plug’s SBU pins. {}", sbu_said(pins, device.missing("sbu.function"), FREE));
     shown.part(ui, "U201", "Microcontroller", &holds);
     shown.part(ui, "J501", "Plug", "To the device. Its contacts stand below, seen from the front.");
     let receptacle = "To the computer. Its SBU pins are the dongle’s own debug port, so a second dongle can flash this one.";
@@ -155,10 +153,7 @@ pub(super) fn plug(ui: &mut Ui, device: &DevicePanel<Pins>, asks: &mut Vec<Ask>)
         ui,
         |ui| orientation(ui, device),
         |ui| {
-            let held = match pins.sbu_holder() {
-                Some(holder) => format!("{}.", words::held(&holder)),
-                None => "Free: high impedance.".to_owned(),
-            };
+            let held = sbu_said(pins, device.missing("sbu.function"), FREE);
             let side = |contacts: [(&'static str, &'static str); 12]| contacts.map(|contact| plug_contact(pins, contact, &held));
             PlugFront::new("Plug contacts", "The contacts in the colour of what they carry.", side(SIDE_A), side(SIDE_B))
                 .turned(pins.is_turned())
@@ -181,7 +176,7 @@ fn orientation(ui: &mut Ui, device: &DevicePanel<Pins>) -> Option<Ask> {
     let now = device.model().orientation;
     let picked = SIDES.iter().position(|(side, ..)| Some(*side) == now);
     let about = "Which SBU pin is wire 1. It counts from the next session on.";
-    let choice = Choice::new("Orientation", about, picked).state(control(device, ORIENTATION, None));
+    let choice = Choice::new("Orientation", about, picked).state(device.known(ORIENTATION));
     let choice = SIDES.iter().fold(choice, |choice, (_, name, about)| choice.item(name, about));
     let (side, ..) = SIDES.get(choice.show(ui).wanted?)?;
     Some(Ask::Orientation(*side))
@@ -190,9 +185,7 @@ fn orientation(ui: &mut Ui, device: &DevicePanel<Pins>) -> Option<Ask> {
 fn data_switch(ui: &mut Ui, device: &DevicePanel<Pins>) -> Option<Ask> {
     let about = "The USB data lines from port 2 of the hub to the device. Cut, the device sees an unplug and keeps its power.";
     let on = device.model().data.map(|data| data == DataPath::Connected);
-    let switch = WordSwitch::new("Data lines", about, on)
-        .words("connected", "cut")
-        .state(control(device, DATA, None));
+    let switch = WordSwitch::new("Data lines", about, on).words("connected", "cut").state(device.known(DATA));
     let on = switch.show(ui).wanted?;
     Some(Ask::Data(if on { DataPath::Connected } else { DataPath::Cut }))
 }

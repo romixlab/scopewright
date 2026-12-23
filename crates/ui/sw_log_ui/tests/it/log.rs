@@ -21,7 +21,7 @@ fn log(bench: &Bench, bytes: &[u8]) {
 
 fn open(bench: &Bench) -> Harness<'static, Opened> {
     let mut h = bench.open("device-log", "device.log", vec2(420.0, 400.0));
-    until(&mut h, "the dongle to be read", |h| shows(h, "Log: live"));
+    until(&mut h, "the dongle to be read", |h| shows(h, "portwright0: live"));
     h
 }
 

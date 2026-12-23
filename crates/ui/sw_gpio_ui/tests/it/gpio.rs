@@ -9,7 +9,7 @@ use sw_panel_testkit::{Bench, Opened, shows, snapshot_options, until};
 /// The mock's header in a panel, read: its pins are `H0` to `H3`, all off but the UART's `H1` and `H2`.
 fn open(bench: &Bench) -> Harness<'static, Opened> {
     let mut h = bench.open("gpio-bank", "gpio[1]", vec2(420.0, 460.0));
-    until(&mut h, "the last pin", |h| shows(h, "H3 mode: Off") && shows(h, "GPIO: live"));
+    until(&mut h, "the last pin", |h| shows(h, "H3 mode: Off") && shows(h, "portwright0: live"));
     h
 }
 
@@ -77,7 +77,7 @@ fn a_refusal_shows_the_dongles_reason() {
     // no signal voltage: the plug's lines cannot be driven
     let bench = Bench::start();
     let mut h = bench.open("gpio-bank", "gpio[0]", vec2(420.0, 400.0));
-    until(&mut h, "the pins", |h| shows(h, "SBU2 mode: Off") && shows(h, "GPIO: live"));
+    until(&mut h, "the pins", |h| shows(h, "SBU2 mode: Off") && shows(h, "portwright0: live"));
     click(&h, "Out");
     until(&mut h, "the reason", |h| shows(h, "No power on"));
     assert!(shows(&h, "SBU1 mode: Off"), "nothing shows as done");

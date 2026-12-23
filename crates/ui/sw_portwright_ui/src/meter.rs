@@ -9,9 +9,9 @@ use exact_units::{Prefix, Unit as _};
 use portwright_api::{MeterDeadband, MeterError};
 use sw_panels::{DevicePanel, DeviceView, Failed};
 use sw_portwright::meter::{Meter, WINDOWS};
-use sw_portwright::words;
+use sw_portwright::{send, words};
 use ve_device::{Kind, Lane, LimitBar, Number, PanelButton, Section, State, Value, block, row, row_with, sign};
-use ww_si::{Ampere, Second, Volt};
+use ww_si::Second;
 
 sw_panels::role_panel! {
     kind: "portwright-meter",
@@ -58,7 +58,7 @@ impl DeviceView for MeterView {
 
     fn draw(&mut self, ui: &mut Ui, device: &DevicePanel<Meter>) -> Vec<Ask> {
         let mut asks = Vec::new();
-        device.card("Meter").show(ui, |ui| {
+        device.card(ui).show(ui, |ui| {
             block(ui, |ui| lanes(ui, device));
             totals(ui, device, &mut asks);
             window(ui, device, &mut asks);
@@ -182,12 +182,12 @@ fn window(ui: &mut Ui, device: &DevicePanel<Meter>, asks: &mut Vec<Ask>) {
     let about = "Longer is calmer, shorter shows short peaks. The totals do not depend on it.";
     Section::new(sign::CYCLE, "Averaging window").show(ui, |ui| {
         row(ui, "one value", |ui| {
-            let state = known(device, WINDOW);
+            let state = device.known(WINDOW);
             let [shortest, longest] = [WINDOWS.start(), WINDOWS.end()].map(|window| Second::from(*window).to_f64());
             let bar = LimitBar::new("Averaging window", about, Kind::Level, shortest..=longest).limit(secs);
             let asked = bar.written(|secs| Number::secs(Some(secs))).width(BAR).state(state.clone()).show(ui);
             ui.add(Value::new("Averaging window", about, Number::secs(secs)).state(state));
-            asks.extend(asked.wanted.map(|wanted| Ask::Window(Second::base(wanted as f32))));
+            asks.extend(asked.wanted.map(|wanted| Ask::Window(send::secs(wanted))));
         });
     });
 }
@@ -195,7 +195,7 @@ fn window(ui: &mut Ui, device: &DevicePanel<Meter>, asks: &mut Vec<Ask>) {
 /// How far a value must move to be marked.
 fn deadband(ui: &mut Ui, device: &DevicePanel<Meter>, asks: &mut Vec<Ask>) {
     let deadband = device.model().deadband.as_ref();
-    let state = known(device, DEADBAND);
+    let state = device.known(DEADBAND);
     let volts = |volts| Number::of(volts, &VoltUnit::EXPR, Prefix::Milli, 0);
     let amps = |amps| Number::of(amps, &AmpereUnit::EXPR, Prefix::Milli, 0);
     let about = "Only the marks on the timeline get fewer. The totals count everything.";
@@ -213,18 +213,9 @@ fn deadband(ui: &mut Ui, device: &DevicePanel<Meter>, asks: &mut Vec<Ask>) {
         let wanted_volts = moved(ui, "voltage", Kind::Voltage, (DEADBAND_TOPS.0, voltage), volts);
         let wanted_amps = moved(ui, "current", Kind::Current, (DEADBAND_TOPS.1, current), amps);
         // the two are one property: the one not moved is sent as it is
-        let Some(known) = deadband else { return };
-        asks.extend(wanted_volts.map(|wanted| Ask::Deadband(MeterDeadband { voltage: Volt::base(wanted as f32), current: known.current })));
-        asks.extend(
-            wanted_amps.map(|wanted| Ask::Deadband(MeterDeadband { voltage: known.voltage, current: Ampere::base(wanted as f32) })),
-        );
+        let Some((voltage, current)) = voltage.zip(current) else { return };
+        let asked = |volts, amps| Ask::Deadband(MeterDeadband { voltage: send::volts(volts), current: send::amps(amps) });
+        asks.extend(wanted_volts.map(|wanted| asked(wanted, current)));
+        asks.extend(wanted_amps.map(|wanted| asked(voltage, wanted)));
     });
-}
-
-/// The state of the control of the property `name`: disabled with the reason on a firmware without it.
-fn known(device: &DevicePanel<Meter>, name: &str) -> State {
-    match device.missing(name) {
-        Some(why) => State::not_now(why),
-        None => device.state_of(name),
-    }
 }
