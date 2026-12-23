@@ -51,7 +51,7 @@ impl Describe for ChunkDescriber {
         }
         told.text("text", shown);
         if let Ok(value) = i64::try_from(length) {
-            told.measured(LENGTH, FieldValue::Integer { value, unit: "B" }, Decimals::Places(0)).key();
+            told.measured(LENGTH, FieldValue::Integer { value, unit: "B".into() }, Decimals::Places(0)).key();
         }
         told.text("line errors", errors.join(", "));
         Some(told)
@@ -115,7 +115,7 @@ mod tests {
     #[test]
     fn its_fields_are_its_text_length_and_errors() {
         let clean = told(&payload(b"ok\r\n", None), 0);
-        let names: Vec<_> = clean.fields().iter().map(|field| field.name).collect();
+        let names: Vec<_> = clean.fields().iter().map(|field| &*field.name).collect();
         assert_eq!(names, ["text", "bytes", "line errors"]);
         assert_eq!(clean.numbers().collect::<Vec<_>>(), [("bytes", 4.0, "B")]);
     }

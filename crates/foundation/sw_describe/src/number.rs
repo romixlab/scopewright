@@ -32,7 +32,7 @@ pub(crate) fn written(value: &FieldValue, decimals: Decimals) -> (String, Cow<'s
         FieldValue::Flag(flag) => (if *flag { "yes" } else { "no" }.to_owned(), Cow::Borrowed("")),
         FieldValue::Integer { value, unit } => {
             let form = form(Decimals::Places(0)).prefix(Prefix::Unit);
-            (plain(form, (*value).into()), Cow::Borrowed(unit))
+            (plain(form, (*value).into()), unit.clone())
         }
         FieldValue::Number { value, unit } => match (prefixed(unit), decimals) {
             (Some(unit), _) => {
@@ -42,9 +42,9 @@ pub(crate) fn written(value: &FieldValue, decimals: Decimals) -> (String, Cow<'s
                 (text.number().to_string(), Cow::Owned(unit))
             }
             // so many significant digits: a number far from 1 takes a power of ten
-            (None, Decimals::Significant(_)) => (plain(form(decimals), (*value).into()), Cow::Borrowed(unit)),
+            (None, Decimals::Significant(_)) => (plain(form(decimals), (*value).into()), unit.clone()),
             (None, Decimals::Places(_) | Decimals::DownTo { .. }) => {
-                (plain(form(decimals).prefix(Prefix::Unit), (*value).into()), Cow::Borrowed(unit))
+                (plain(form(decimals).prefix(Prefix::Unit), (*value).into()), unit.clone())
             }
         },
     }
@@ -65,7 +65,7 @@ mod tests {
     use super::*;
 
     fn number(value: f64, unit: &'static str, decimals: Decimals) -> String {
-        let (text, unit) = written(&FieldValue::Number { value, unit }, decimals);
+        let (text, unit) = written(&FieldValue::Number { value, unit: unit.into() }, decimals);
         if unit.is_empty() { text } else { format!("{text} {unit}") }
     }
 
@@ -92,7 +92,7 @@ mod tests {
 
     #[test]
     fn a_count_is_exact() {
-        let count = |value| written(&FieldValue::Integer { value, unit: "B" }, DECIMALS);
+        let count = |value| written(&FieldValue::Integer { value, unit: "B".into() }, DECIMALS);
         assert_eq!(count(13), ("13".to_owned(), "B".into()));
         assert_eq!(count(12_345), ("12\u{2009}345".to_owned(), "B".into()), "thousands stand apart, no kB");
     }

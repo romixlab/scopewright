@@ -142,7 +142,7 @@ impl ItemValue<'_> {
     /// Its decoded fields, in order; none for one that does not decode.
     pub fn fields(&self) -> Vec<ItemField> {
         match &self.decoded {
-            Decoded::Told(told) => told.fields().iter().map(|field| told_field(field.name, &field.value)).collect(),
+            Decoded::Told(told) => told.fields().iter().map(|field| told_field(&field.name, &field.value)).collect(),
             Decoded::Value { api, ty, value } => json(api, ty, value).map(|json| leaves(inside(value, &json))).unwrap_or_default(),
             Decoded::Bytes => Vec::new(),
         }
@@ -182,8 +182,8 @@ impl ItemValue<'_> {
 fn told_field(name: &str, value: &FieldValue) -> ItemField {
     let value = match value {
         FieldValue::Flag(flag) => Json::Bool(*flag),
-        FieldValue::Integer { value, unit: "" } => Json::from(*value),
-        FieldValue::Number { value, unit: "" } => {
+        FieldValue::Integer { value, unit } if unit.is_empty() => Json::from(*value),
+        FieldValue::Number { value, unit } if unit.is_empty() => {
             serde_json::Number::from_f64(*value).map_or_else(|| Json::String(value.to_string()), Json::Number)
         }
         other => Json::String(other.to_string()),
@@ -360,7 +360,7 @@ mod tests {
         fn describe(&self, payload: &[u8], _flags: u32, _digits: u8) -> Option<Description> {
             let [byte] = payload else { return None };
             let mut told = Description::new(format!("one {byte}"), String::new(), 0);
-            told.field("value", FieldValue::Integer { value: i64::from(*byte), unit: "B" });
+            told.field("value", FieldValue::Integer { value: i64::from(*byte), unit: "B".into() });
             told.field("odd", FieldValue::Flag(byte % 2 == 1));
             Some(told)
         }

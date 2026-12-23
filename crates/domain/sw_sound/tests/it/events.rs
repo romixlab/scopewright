@@ -11,7 +11,7 @@ fn told(event: EventOwned) -> Description {
     EventDescriber.describe(&bytes, 0, 0).expect("an event")
 }
 
-fn numbers(of: &Description) -> Vec<(&'static str, f64)> {
+fn numbers(of: &Description) -> Vec<(&str, f64)> {
     of.numbers().map(|(name, value, _)| (name, value)).collect()
 }
 
