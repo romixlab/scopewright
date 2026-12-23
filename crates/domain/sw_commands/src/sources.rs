@@ -31,6 +31,10 @@ pub(crate) struct Streaming {
     pub(crate) role: String,
     /// What answers at the paths of `streams` and `clock`.
     pub(crate) device: Arc<dyn ByPath>,
+    /// The slot of the device, which tells when it leaves and comes back.
+    pub(crate) mount: Arc<MountCell>,
+    /// The hash of the API the device itself serves: for a converter another than `hash`.
+    pub(crate) served: Vec<u8>,
     pub(crate) api: Arc<ApiBundleOwned>,
     /// The hash of `api`; empty when the device tells none.
     pub(crate) hash: Vec<u8>,
@@ -57,11 +61,12 @@ pub(crate) async fn streaming(process: &Process, cx: &CallContext) -> Vec<Stream
                 }
                 let channels = match &sound {
                     Some(_) => None,
-                    None => channels(process, cx, &role, device.clone(), &api, clock.clone()).await,
+                    None => channels(process, cx, &role, device.clone(), &hash, &api, clock.clone()).await,
                 };
                 let streams = if sound.is_some() { vec![samples()] } else { streams };
+                let (mount, served) = (device.clone(), hash.clone());
                 let device = Arc::new(Filled::new(device, &streams));
-                all.push(Streaming { role, device, api, hash, streams, clock, sound });
+                all.push(Streaming { role, device, mount, served, api, hash, streams, clock, sound });
                 all.extend(channels);
             }
             Err(e) => marks::no_streams(&role, &e),
@@ -76,12 +81,13 @@ async fn channels(
     process: &Process,
     cx: &CallContext,
     role: &str,
-    device: Arc<MountCell>,
+    mount: Arc<MountCell>,
+    served: &[u8],
     api: &ApiBundleOwned,
     clock: Option<Vec<u32>>,
 ) -> Option<Streaming> {
     let timer = Arc::new(SessionTimer(process.clock.clone()));
-    let converter = match Converter::of(device, api, cx, timer).await {
+    let converter = match Converter::of(mount.clone(), api, cx, timer).await {
         Ok(converter) => converter?,
         Err(e) => {
             marks::no_streams(role, &StreamsError::Device(e));
@@ -95,6 +101,8 @@ async fn channels(
         role: role.to_owned(),
         streams: converter.streams(),
         device: Arc::new(converter),
+        mount,
+        served: served.to_vec(),
         api: sw_adc::tracks::api(),
         hash: sw_adc::tracks::hash(),
         clock,

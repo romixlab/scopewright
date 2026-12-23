@@ -416,11 +416,12 @@ fn named<'a>(devices: &'a [Streaming], sources: &[SourceRefOwned]) -> Result<Vec
     Ok(picked)
 }
 
-/// Every stream that can be recorded: a device has far more properties than a recording asks for, so those are named.
+/// Every stream that opens without arguments: a device has far more properties, and pins whose edges it could send,
+/// than a recording asks for, so those are named.
 fn every(devices: &[Streaming]) -> Result<Vec<Picked<'_>>, CaptureError> {
     let streams = devices.iter().flat_map(|device| device.streams.iter().map(move |stream| Picked { device, stream }));
     let picked: Vec<_> = streams
-        .filter(|source| source.stream.blocked.is_none() && source.stream.feed == Feed::Stream)
+        .filter(|source| source.stream.blocked.is_none() && source.stream.feed == Feed::Stream && source.stream.arguments.is_empty())
         .collect();
     if picked.len() > RECORD_SOURCES_MAX {
         return Err(too_many(RECORD_SOURCES_MAX));
@@ -459,6 +460,8 @@ mod tests {
         Streaming {
             role: "pw0".to_owned(),
             device: Arc::new(MountCell::new()),
+            mount: Arc::new(MountCell::new()),
+            served: Vec::new(),
             api: Arc::new(api),
             hash: Vec::new(),
             streams: vec![DeviceStream { name: name.to_owned(), ..crate::sources::samples() }],
