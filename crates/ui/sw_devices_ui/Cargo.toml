@@ -33,8 +33,8 @@ ve_theme = { workspace = true, features = ["phosphor"] }
 # CallContext and the errors of a call through a local trait
 wire_weaver = { workspace = true, features = ["std"] }
 ww_api = { workspace = true, features = ["std"] }
-# the typed period of the reads
-ww_si = { workspace = true, features = ["std"] }
+# the typed period of the reads and redraws
+ww_si = { workspace = true, features = ["std", "time"] }
 
 [dev-dependencies]
 egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
@@ -47,6 +47,9 @@ sw_devices = { workspace = true, features = ["test-support"] }
 sw_fake_device = { workspace = true }
 sw_panel_testkit = { workspace = true }
 sw_ui_testkit = { workspace = true }
+# what the mock dongle answers in the firmware tests
+ww_dfu = { workspace = true, features = ["std"] }
+ww_firmware_info = { workspace = true, features = ["std"] }
 
 [lints]
 workspace = true
