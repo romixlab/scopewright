@@ -2,13 +2,15 @@
 //! wrong with it below the line it is on.
 
 use crate::view::{Fault, ScriptView};
-use crate::words::{Word, byte_of, index_of, place_of, word_at, words};
+use crate::words::{Word, byte_of, index_of, path_before, place_of, words};
 use egui::text::{CCursor, CCursorRange, LayoutJob, TextFormat};
 use egui::{Align, Align2, Area, Color32, Context, FontId, Frame, Galley, Id, Key, Label, Margin, Modifiers, Order, Pos2, Rect, Response};
 use egui::{RichText, ScrollArea, Sense, Shape, Stroke, TextBuffer, TextEdit, Ui, UiBuilder, Vec2, WidgetInfo, WidgetType, pos2, vec2};
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::ops::Range;
 use std::sync::Arc;
+use sw_script::complete::{Completion, Offer, complete};
+use sw_script::help::{Help, help};
 use sw_script::{CommandKind, Table};
 use sw_script_api::TextPlace;
 use ve_theme::{ActionButton, Tip, Tokens, UiExt as _};
@@ -36,15 +38,12 @@ pub(crate) struct Editor {
 struct Offers {
     /// The character the cursor is at.
     at: usize,
-    list: Vec<Offer>,
+    /// The character the part begun starts at: what is picked replaces the text from here to the cursor.
+    from: usize,
+    list: Vec<Completion>,
+    /// How many more there are than the list holds.
+    more: u64,
     chosen: usize,
-}
-
-/// One thing that may be written.
-struct Offer {
-    name: String,
-    what: &'static str,
-    summary: String,
 }
 
 /// What the keyboard says to the list of offers.
@@ -199,7 +198,7 @@ impl Editor {
     fn offer(&mut self, ui: &Ui, view: &mut ScriptView, table: Option<&Table>, (text, pick): (&Drawn, Option<Pick>)) {
         let is_asked = text.response.has_focus() && ui.input_mut(|input| input.consume_key(Modifiers::CTRL, Key::Space));
         if text.response.changed() || is_asked {
-            self.offers = text.cursor.zip(table).and_then(|(at, table)| Offers::at(view.text(), at, table));
+            self.offers = text.cursor.zip(table).and_then(|(at, table)| Offers::at(view, at, (table, is_asked)));
         }
         let Some(offers) = &mut self.offers else { return };
         let mut written = match pick {
@@ -213,7 +212,7 @@ impl Editor {
         let drawn = area.show(ui.ctx(), |ui| Frame::popup(ui.style()).show(ui, |ui| offers.ui(ui)).inner);
         written = drawn.inner.or(written);
         if let Some(offer) = written.and_then(|chosen| offers.list.get(chosen)) {
-            let at = write(view, offers.at, &offer.name);
+            let at = write(view, (offers.from, offers.at), &offer.name);
             put_cursor(ui.ctx(), text.id, at);
             self.offers = None;
         } else if text.cursor != Some(offers.at) && !drawn.response.contains_pointer() {
@@ -223,18 +222,17 @@ impl Editor {
 }
 
 impl Offers {
-    /// What may be written at the character `at` of `text`; `None` when that is nothing, or no part of a path stands
-    /// before it.
-    fn at(text: &str, at: usize, table: &Table) -> Option<Self> {
-        let place = place_of(text, at);
-        let path = sw_script::complete::path_before(text, place);
-        let begun = path.rsplit('.').next().unwrap_or_default();
-        if path.is_empty() || matches!(word_at(text, at), Word::Comment | Word::Text) {
-            return None;
-        }
-        let list = offered(text, place, table);
-        let is_written = matches!(list.as_slice(), [only] if only.name == begun);
-        (!list.is_empty() && !is_written).then_some(Self { at, list, chosen: 0 })
+    /// What may be written at the character `at` of the text; `None` when that is nothing. Unless the person asked for
+    /// the list, something must be begun there.
+    fn at(view: &ScriptView, at: usize, (table, is_asked): (&Table, bool)) -> Option<Self> {
+        let text = view.text();
+        let found = complete(text, place_of(text, at), view.info().used_as, table);
+        let from = index_of(text, found.from)?.min(at);
+        let begun = &text[byte_of(text, from)..byte_of(text, at)];
+        let is_begun = !begun.is_empty() || text[..byte_of(text, at)].ends_with('.');
+        let is_written = matches!(found.entries.as_slice(), [only] if only.name == begun);
+        let is_shown = !found.entries.is_empty() && !is_written && (is_asked || is_begun);
+        is_shown.then_some(Self { from, at, list: found.entries, more: found.more.get(), chosen: 0 })
     }
 
     /// Draws the list; returns the one clicked.
@@ -250,41 +248,37 @@ impl Offers {
                     }
                     let name = Tip::new(offer.name.as_str()).key("Tab").text(offer.summary.as_str()).show(name);
                     clicked = name.clicked().then_some(index).or(clicked);
-                    ui.muted_label(offer.what);
+                    ui.muted_label(kind_word(offer.kind));
+                    if !offer.takes.is_empty() {
+                        ui.muted_label(offer.takes.as_str());
+                    }
                 });
             }
-            if self.list.len() >= sw_script::complete::COMPLETIONS_MAX {
-                ui.muted_label("These are the first ones: write more of the name to see others.");
+            if self.more > 0 {
+                ui.muted_label(format!("{} more: write more of the name to see them.", self.more));
             }
         });
         clicked
     }
 }
 
-/// What `sw_script` offers at `place`.
-fn offered(text: &str, place: TextPlace, table: &Table) -> Vec<Offer> {
-    let found = sw_script::complete::complete(text, place, table).into_iter();
-    found
-        .map(|completion| Offer {
-            name: completion.name,
-            what: match completion.kind {
-                None => "area",
-                Some(CommandKind::Method) => "command",
-                Some(CommandKind::Property) => "value",
-                Some(CommandKind::Stream) => "stream",
-                Some(CommandKind::Sink) => "sink",
-                Some(CommandKind::Array) => "array",
-            },
-            summary: completion.summary,
-        })
-        .collect()
+/// What `kind` is, in a word.
+fn kind_word(kind: Offer) -> &'static str {
+    match kind {
+        Offer::Key => "key",
+        Offer::Value => "value",
+        Offer::Area => "area",
+        Offer::Command(CommandKind::Method) => "command",
+        Offer::Command(CommandKind::Property) => "property",
+        Offer::Command(CommandKind::Stream) => "stream",
+        Offer::Command(CommandKind::Sink) => "sink",
+        Offer::Command(CommandKind::Array) => "array",
+        Offer::Function => "function",
+    }
 }
 
-/// Writes `name` in place of the part of a name before the character `at`. Returns the character after it.
-fn write(view: &mut ScriptView, at: usize, name: &str) -> usize {
-    let path = sw_script::complete::path_before(view.text(), place_of(view.text(), at));
-    let begun = path.rsplit('.').next().unwrap_or_default().chars().count();
-    let from = at.saturating_sub(begun);
+/// Writes `name` in place of the characters `from` to `at`. Returns the character after it.
+fn write(view: &mut ScriptView, (from, at): (usize, usize), name: &str) -> usize {
     let bytes = byte_of(view.text(), from)..byte_of(view.text(), at);
     view.text_mut().replace_range(bytes, name);
     view.accept();
@@ -308,9 +302,26 @@ fn docs(text: &str, table: Option<&Table>, drawn: &Drawn) {
     }
     let is_name = |c: &char| c.is_alphanumeric() || *c == '_';
     let end = index + text.chars().skip(index).take_while(is_name).count();
-    let path = sw_script::complete::path_before(text, place_of(text, end));
-    let Some(help) = sw_script::help::help(path, table) else { return };
-    drawn.response.clone().on_hover_ui_at_pointer(|ui| Tip::new(help.path.as_str()).text(help.docs.as_str()).ui(ui));
+    let Some(help) = help(path_before(text, end), table) else { return };
+    let says = help_text(&help);
+    drawn.response.clone().on_hover_ui_at_pointer(|ui| Tip::new(help.path.as_str()).text(says.as_str()).ui(ui));
+}
+
+/// The docs of a command, what it takes and does, and a line that uses it.
+fn help_text(help: &Help) -> String {
+    let mut says = help.docs.clone();
+    for argument in &help.arguments {
+        let optional = if argument.is_optional { ", may be left out" } else { "" };
+        says.push_str(&format!("\n{}: {}{optional}", argument.name, argument.takes));
+    }
+    if !help.value.is_empty() {
+        says.push_str(&format!("\nHolds {}", help.value));
+    }
+    if !help.does.is_empty() {
+        says.push_str(&format!("\nIt {}.", help.does));
+    }
+    says.push_str(&format!("\nExample: {}", help.example));
+    says
 }
 
 impl Rows {

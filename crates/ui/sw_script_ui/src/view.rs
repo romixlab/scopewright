@@ -233,15 +233,19 @@ impl ScriptView {
         self.theirs.as_ref()
     }
 
-    /// Takes the script as another writer left it. The lines that writer changed are marked, over several such edits
-    /// from the text the person saw last. A text the person is editing stays in the editor and the other one waits
-    /// beside it.
+    /// Takes the script as another writer left it, with the lines changed since the person saw it last marked.
+    /// A text the person is editing stays in the editor and the other one waits beside it.
     pub fn take(&mut self, kept: ScriptTextOwned) {
         if kept.info.revision <= self.newest() {
             return;
         }
-        if self.is_edited() && self.text != kept.text.as_str() {
-            self.theirs = Some(kept);
+        if self.is_edited() {
+            if self.text == kept.text.as_str() {
+                // the person's own save, read before its answer came
+                (self.kept, self.theirs, self.changed) = (kept, None, None);
+            } else {
+                self.theirs = Some(kept);
+            }
             return;
         }
         let before = self.changed.take().map_or_else(|| self.text.clone(), |changed| changed.before);
@@ -480,11 +484,14 @@ mod tests {
     }
 
     #[test]
-    fn an_edit_of_another_writer_is_shown() {
+    fn a_save_read_before_its_answer_is_no_change_of_another_writer() {
         let mut view = ScriptView::new(kept(1, "a"));
-        view.take(kept(2, "b"));
-        assert_eq!(view.text(), "b");
-        assert_eq!(view.save(), None);
+        view.text_mut().push('b');
+        view.take(kept(2, "ab"));
+        assert_eq!((view.changed(), view.is_edited()), (None, false));
+        // nor does a read from before the save bring the old text back
+        view.take(kept(1, "a"));
+        assert_eq!(view.text(), "ab");
     }
 
     #[test]
@@ -539,19 +546,9 @@ mod tests {
     #[test]
     fn typing_after_a_save_was_sent_stays_an_edit() {
         let mut view = ScriptView::new(kept(1, "a"));
-        view.text_mut().push('b');
-        view.text_mut().push('c');
+        view.text_mut().push_str("bc");
         view.saved(ScriptRevision(2), "ab");
         assert_eq!(view.save(), Some(ScriptAsk::Save { base: ScriptRevision(2), text: "abc".to_owned() }));
-    }
-
-    #[test]
-    fn a_read_from_before_a_save_changes_nothing() {
-        let mut view = ScriptView::new(kept(1, "a"));
-        view.text_mut().push('b');
-        view.saved(ScriptRevision(2), "ab");
-        view.take(kept(1, "a"));
-        assert_eq!(view.text(), "ab");
     }
 
     #[test]

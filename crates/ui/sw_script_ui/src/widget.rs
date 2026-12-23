@@ -151,7 +151,7 @@ struct Tile {
 
 impl Tile {
     fn new(api: Api, commands: Commands) -> Self {
-        let shows = |kind: &ChangeKind| matches!(kind, ChangeKind::Entry | ChangeKind::Actors | ChangeKind::Devices | ChangeKind::Roles);
+        let shows = |kind: &ChangeKind| matches!(kind, ChangeKind::Entry(_) | ChangeKind::Actors | ChangeKind::Devices | ChangeKind::Roles);
         Self {
             calls: sw_panels::following(api.clone(), shows),
             api,
@@ -229,20 +229,22 @@ impl Tile {
     /// Shows `script` from now on.
     fn open(&mut self, script: ScriptId, kept: &mut Kept) {
         kept.script = Some(script.0);
-        (self.view, self.follow, self.card, self.last) = (None, None, None, None);
+        // the list may be older than the script
+        (self.scripts, self.view, self.follow, self.card, self.last) = (None, None, None, None, None);
         self.editor = Editor::default();
     }
 
     /// Takes what a read brought.
     fn take(&mut self, read: Read, kept: &Kept, now: Millis<u64>) {
         let info = read.scripts.iter().find(|info| Some(info.script.0) == kept.script).cloned();
-        self.scripts = Some(read.scripts);
         if let Some(table) = read.table {
             self.table = Some((table, now));
         }
         if read.script.map(|script| script.0) != kept.script {
+            // asked before the person chose another script
             return;
         }
+        self.scripts = Some(read.scripts);
         if info.is_none() {
             if self.view.as_ref().is_some_and(ScriptView::is_edited) {
                 self.last = Some(Err("The script was removed elsewhere. Your text stays here until you close the tile: copy it.".to_owned()));

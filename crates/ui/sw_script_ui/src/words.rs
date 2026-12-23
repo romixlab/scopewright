@@ -45,11 +45,11 @@ pub(crate) fn byte_of(text: &str, index: usize) -> usize {
     text.char_indices().nth(index).map_or(text.len(), |(at, _)| at)
 }
 
-/// What stands before the character `index` of `text`.
-pub(crate) fn word_at(text: &str, index: usize) -> Word {
-    let at = byte_of(text, index);
-    let words = words(text);
-    words.iter().find(|(range, _)| range.end >= at).map_or(Word::Plain, |(_, word)| *word)
+/// The path of names, dots and indices that ends before the character `index` of `text`; empty when none does.
+pub(crate) fn path_before(text: &str, index: usize) -> &str {
+    let before = &text[..byte_of(text, index)];
+    let is_path = |c: char| c.is_alphanumeric() || matches!(c, '_' | '.' | '[' | ']');
+    &before[before.trim_end_matches(is_path).len()..]
 }
 
 /// `text` in pieces, each with what it is; together they are the whole text.
@@ -168,6 +168,13 @@ mod tests {
     #[test]
     fn a_range_is_two_numbers() {
         assert_eq!(kinds("0..5"), [("0", Word::Number), ("..", Word::Plain), ("5", Word::Number)]);
+    }
+
+    #[test]
+    fn the_path_before_a_place_starts_behind_what_is_no_path() {
+        let text = "é(pw0.uart[1].wri";
+        assert_eq!(path_before(text, text.chars().count()), "pw0.uart[1].wri");
+        assert_eq!(path_before(text, 2), "");
     }
 
     #[test]

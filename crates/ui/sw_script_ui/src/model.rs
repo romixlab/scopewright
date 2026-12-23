@@ -1,9 +1,10 @@
 //! The tile's calls: one read of what it shows, and the commands the person asks for.
 
 use crate::view::{Fault, ScriptAsk};
-use sw_api::Caller;
+use std::sync::Arc;
+use sw_api::{Caller, ScopewrightByPath};
 use sw_api::sw_api_types::is_hidden;
-use sw_commands::Commands;
+use sw_commands::{Commands, Served};
 use sw_panels::Failed;
 use sw_script::{Args, Call, Op, Table};
 use sw_script_api::{
@@ -83,9 +84,15 @@ pub(crate) async fn read(api: Caller, commands: Commands, known: Known) -> Resul
         read.run = runs.iter().find(|run| run.script == script).map(|run| run.run);
     }
     if !known.has_table {
-        read.table = Some(commands.script_api().table().await?);
+        read.table = Some(by_path(&commands).table().await?);
     }
     Ok(Done::Read(Box::new(read)))
+}
+
+/// The commands by path, as the caller of `commands`.
+fn by_path(commands: &Commands) -> sw_script::Api {
+    let root = ScopewrightByPath::<Served>::new(commands.clone().served()).with_api(sw_commands::api());
+    sw_script::Api::new(Arc::new(root), commands.caller())
 }
 
 /// Makes a script for `used_as`, under the first name of its kind that is free.
@@ -152,7 +159,7 @@ async fn one(api: &Caller, commands: &Commands, script: ScriptId, (ask, saved): 
         }
         ScriptAsk::Stop { run } => scripts.stop(&cx, run).await.map(|()| Did::Stopped).map_err(|error| error.to_string()),
         ScriptAsk::SwitchOff { off } => {
-            let api = commands.script_api();
+            let api = by_path(commands);
             let table = api.table().await.map_err(|error| error.to_string())?;
             let call = Call { path: off.clone(), op: Op::Call(Args::None) };
             let done = api.call(&table, &call).await;
