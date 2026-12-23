@@ -1,0 +1,374 @@
+//! Scripts through the gate (SCR-1): kept with the project, edited by a person and an agent, and who may run what.
+
+use crate::Bench;
+use crate::project::at;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
+use sw_api::Scopewright as _;
+use sw_api_types::{ActorId, Effects};
+use sw_decode_api::DecoderKind;
+use sw_script::{Checked, Fault, FaultKind, Go, Host, Language, Limits, MadeTrack, Named, Samples, Table, Value};
+use sw_script_api::{
+    CheckReportOwned, NewScriptOwned, ScriptId, ScriptInfoOwned, ScriptRevision, ScriptRunId, ScriptRunOn, ScriptRunSpec, ScriptTextOwned,
+    ScriptUse, Scripts as _, ScriptsError, TextChangeOwned, TextPlace,
+};
+use sw_session_api::{History as _, Project as _, Session as _};
+use sw_settings::{ConfirmScript, ScriptsSettings};
+use wire_weaver::CallContext;
+use wire_weaver::call::CallError;
+use ww_api::prelude::MaxLen;
+
+/// How long a test waits for a run, which has a thread of its own.
+const WAIT_MAX: Duration = Duration::from_secs(10);
+
+/// A program that cycles the plug.
+const CYCLE: &str = "act devices.pw0.plug.vbus_cycle";
+/// The same, and one more command.
+const CYCLE_AND_UNDO: &str = "act devices.pw0.plug.vbus_cycle\nact session.history.undo";
+
+/// A language of the tests' own: each line is a call, `read PATH`, `act PATH`, or `?` for one it cannot name. A run
+/// calls nothing and ends at once, unless it is held.
+#[derive(Default)]
+struct Lines {
+    is_held: AtomicBool,
+}
+
+impl Language for Lines {
+    fn check(&self, text: &str, _used_as: ScriptUse, _table: &Table) -> Checked {
+        let call = |(line, text): (u32, &str)| {
+            let (what, path) = text.split_once(' ').unwrap_or((text, ""));
+            let (path, effects) = match what {
+                "read" => (Some(path.to_owned()), Effects::READ),
+                "act" => (Some(path.to_owned()), Effects::ACTUATE),
+                "?" => (None, Effects::DESTRUCTIVE),
+                _ => return None,
+            };
+            Some(Named { at: TextPlace { line, column: 1 }, path, effects })
+        };
+        Checked { calls: (1..).zip(text.lines()).filter_map(call).collect(), ..Checked::default() }
+    }
+
+    fn run(&self, _text: &str, _host: &Arc<dyn Host>, _limits: &Limits) -> Result<(), Fault> {
+        let from = Instant::now();
+        while self.is_held.load(Ordering::Acquire) && from.elapsed() < WAIT_MAX {
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        Ok(())
+    }
+
+    fn analyse(
+        &self,
+        _text: &str,
+        _input: &Arc<dyn Samples>,
+        _settings: &Value,
+        _limits: &Limits,
+        _go: Arc<dyn Fn() -> Go + Send + Sync>,
+    ) -> Result<Vec<MadeTrack>, Fault> {
+        Ok(Vec::new())
+    }
+
+    fn decoder(&self, _name: &str, _text: &str, _limits: &Limits) -> Result<DecoderKind, Fault> {
+        let message = "the tests have no decoder".to_owned();
+        Err(Fault { kind: FaultKind::Script, at: None, message })
+    }
+}
+
+fn text<const MAX: usize>(text: &str) -> MaxLen<String, MAX> {
+    MaxLen::new(text.to_owned()).expect("a short text")
+}
+
+/// Why `reply` was refused by the scripts' own error.
+#[track_caller]
+fn refusal<T: std::fmt::Debug>(reply: Result<T, CallError<ScriptsError>>) -> ScriptsError {
+    match reply {
+        Err(CallError::Api(error)) => error,
+        other => panic!("a refusal: {other:?}"),
+    }
+}
+
+/// `bench` with scripts in [Lines], under the settings' defaults.
+fn with_scripts(bench: Bench) -> Bench {
+    bench.commands.use_scripts(Arc::new(Lines::default()), ScriptsSettings::default());
+    bench
+}
+
+/// The commands of scripts as one caller.
+struct As<'a>(&'a Bench, CallContext);
+
+fn person(bench: &Bench) -> As<'_> {
+    As(bench, Bench::person())
+}
+
+fn agent(bench: &Bench) -> As<'_> {
+    As(bench, Bench::agent())
+}
+
+impl As<'_> {
+    async fn create(&self, name: &str, used_as: ScriptUse, holds: &str) -> ScriptId {
+        let new = NewScriptOwned { name: text(name), used_as, text: text(holds) };
+        self.0.served.scripts().create(&self.1, new).await.expect("it is made")
+    }
+
+    async fn program(&self, holds: &str) -> ScriptId {
+        self.create("power", ScriptUse::Program, holds).await
+    }
+
+    async fn list(&self) -> Vec<ScriptInfoOwned> {
+        self.0.served.scripts().list(&self.1).await.expect("readable").into_inner()
+    }
+
+    async fn get(&self, script: ScriptId) -> ScriptTextOwned {
+        self.0.served.scripts().get(&self.1, script).await.expect("it is there")
+    }
+
+    async fn check(&self, script: ScriptId) -> CheckReportOwned {
+        self.0.served.scripts().check(&self.1, script).await.expect("checked")
+    }
+
+    async fn try_edit(&self, script: ScriptId, base: ScriptRevision, holds: &str) -> Result<ScriptRevision, CallError<ScriptsError>> {
+        self.0.served.scripts().edit(&self.1, script, base, TextChangeOwned::Whole(text(holds))).await
+    }
+
+    async fn edit(&self, script: ScriptId, holds: &str) -> ScriptRevision {
+        let base = self.get(script).await.info.revision;
+        self.try_edit(script, base, holds).await.expect("changed")
+    }
+
+    async fn remove(&self, script: ScriptId) -> Result<(), CallError<ScriptsError>> {
+        self.0.served.scripts().remove(&self.1, script).await
+    }
+
+    /// Runs the text `script` has now; its caller says whether they saw the list.
+    async fn run(&self, script: ScriptId, seen: bool) -> Result<ScriptRunId, CallError<ScriptsError>> {
+        let revision = self.get(script).await.info.revision;
+        let spec = ScriptRunSpec { script, revision, on: ScriptRunOn::Session, seen };
+        self.0.served.scripts().run(&self.1, spec).await
+    }
+
+    /// Runs `script`, whose list they saw, to its end.
+    async fn runs_through(&self, script: ScriptId) {
+        let run = self.run(script, true).await.expect("it starts");
+        self.ended(run).await;
+    }
+
+    async fn ended(&self, run: ScriptRunId) {
+        let from = Instant::now();
+        while self.0.served.scripts().status(&self.1, run).await.expect("the run is kept").ended.is_none() {
+            assert!(from.elapsed() < WAIT_MAX, "the run ends in time");
+            std::thread::sleep(Duration::from_millis(1));
+            tokio::task::yield_now().await;
+        }
+    }
+
+    async fn undo(&self) {
+        self.0.served.session().history().undo(&self.1).await.expect("undone");
+    }
+}
+
+/// The scripts of `all` with what a reader compares: number, name, revision and whether it waits.
+fn rows(all: &[ScriptInfoOwned]) -> Vec<(ScriptId, &str, ScriptRevision, bool)> {
+    all.iter().map(|info| (info.script, info.name.as_str(), info.revision, info.waits)).collect()
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_saved_project_opens_with_the_same_scripts() {
+    let kept = tempfile::tempdir().expect("a folder that outlives the bench");
+    let file = kept.path().join("bench.wwt");
+    let cx = Bench::person();
+    let bench = with_scripts(Bench::on_files());
+    let power = person(&bench).program(CYCLE).await;
+    person(&bench).edit(power, CYCLE_AND_UNDO).await;
+    person(&bench).create("ripple", ScriptUse::Analysis, "ripple").await;
+    let gone = person(&bench).create("gone", ScriptUse::Program, "").await;
+    person(&bench).remove(gone).await.expect("removed");
+    let before = person(&bench).list().await;
+    let session = bench.served.session();
+    session.project().save_as(&cx, at(&file)).await.expect("saved");
+    assert!(!session.current(&cx).await.expect("the session").unsaved, "all is stored");
+    person(&bench).edit(power, CYCLE).await;
+    assert!(session.current(&cx).await.expect("the session").unsaved, "a changed script is an unsaved change");
+    person(&bench).edit(power, CYCLE_AND_UNDO).await;
+    session.project().save(&cx).await.expect("saved again");
+    let last = person(&bench).get(power).await;
+    // the same PC, so what is known here stays known
+    let Bench { root, commands, served, .. } = bench;
+    // the project file is free once the app is gone
+    drop((commands, served));
+
+    let bench = with_scripts(Bench::on_files_again(root, [8; 16], crate::WALL_ZERO, sw_commands::Limits::default()));
+    bench.served.session().open(&cx, at(&file)).await.expect("opened");
+    let after = person(&bench).list().await;
+    assert_eq!(after.len(), before.len(), "the removed one stays removed");
+    let read = person(&bench).get(power).await;
+    assert_eq!((read.text.as_str(), read.info.revision), (last.text.as_str(), last.info.revision), "the same text and revision");
+    assert!(after.iter().all(|info| !info.waits), "written on this PC, so none waits: {:?}", rows(&after));
+    let next = person(&bench).create("next", ScriptUse::Program, "").await;
+    assert!(next > gone, "the number {gone:?} of the removed script is not given again");
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_edit_from_an_older_text_is_refused_and_writes_nothing() {
+    let bench = with_scripts(Bench::new());
+    let script = person(&bench).program("read a").await;
+    let base = agent(&bench).get(script).await.info.revision;
+    let now = person(&bench).edit(script, "read b").await;
+    let refused = refusal(agent(&bench).try_edit(script, base, "read c").await);
+    assert_eq!(refused, ScriptsError::Changed { now }, "it says which revision is there");
+    assert_eq!(person(&bench).get(script).await.text.as_str(), "read b", "the person's edit stays");
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_undo_takes_back_only_the_actors_own_edits() {
+    let bench = with_scripts(Bench::new());
+    let script = person(&bench).program("read a").await;
+    let first = person(&bench).get(script).await.info.revision;
+    person(&bench).edit(script, "read b").await;
+    let undone = bench.served.session().history().undo(&Bench::agent()).await;
+    assert!(undone.is_err(), "the agent made no change");
+    person(&bench).undo().await;
+    let now = person(&bench).get(script).await;
+    assert_eq!(now.text.as_str(), "read a", "the text before");
+    assert!(now.info.revision > first, "under a revision of its own");
+    person(&bench).remove(script).await.expect("removed");
+    assert!(person(&bench).list().await.is_empty(), "gone");
+    person(&bench).undo().await;
+    assert_eq!(person(&bench).get(script).await.text.as_str(), "read a", "back under its number");
+    let name = text("other");
+    bench.served.scripts().rename(&Bench::person(), script, name).await.expect("renamed");
+    person(&bench).undo().await;
+    assert_eq!(person(&bench).get(script).await.info.name.as_str(), "power", "its old name");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_number_is_never_given_twice() {
+    let bench = with_scripts(Bench::new());
+    let first = person(&bench).program("").await;
+    person(&bench).remove(first).await.expect("removed");
+    let second = person(&bench).program("").await;
+    person(&bench).undo().await;
+    let third = person(&bench).program("").await;
+    assert!(first < second && second < third, "{first:?}, {second:?}, {third:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_script_is_not_removed_while_it_runs() {
+    let bench = Bench::new();
+    let language = Arc::new(Lines { is_held: AtomicBool::new(true) });
+    bench.commands.use_scripts(language.clone(), ScriptsSettings::default());
+    let script = person(&bench).program("read a").await;
+    let run = person(&bench).run(script, false).await.expect("a script that only reads needs no look");
+    assert_eq!(refusal(person(&bench).remove(script).await), ScriptsError::Runs, "it runs");
+    language.is_held.store(false, Ordering::Release);
+    person(&bench).ended(run).await;
+    person(&bench).remove(script).await.expect("it ended");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_person_never_runs_a_list_they_did_not_see() {
+    let bench = with_scripts(Bench::new());
+    let script = person(&bench).program(CYCLE).await;
+    assert_eq!(refusal(person(&bench).run(script, false).await), ScriptsError::Unseen, "the list is new");
+    person(&bench).runs_through(script).await;
+    assert!(person(&bench).check(script).await.seen, "it was seen");
+    let again = person(&bench).run(script, false).await.expect("it was seen");
+    person(&bench).ended(again).await;
+    for grown in [CYCLE_AND_UNDO, "act devices.pw0.plug.vbus_cycle\n?"] {
+        person(&bench).edit(script, grown).await;
+        assert_eq!(refusal(person(&bench).run(script, false).await), ScriptsError::Unseen, "the list grew: {grown:?}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_agent_never_says_for_the_person_that_the_list_was_seen() {
+    let bench = with_scripts(Bench::new());
+    let script = person(&bench).program(CYCLE).await;
+    person(&bench).runs_through(script).await;
+    agent(&bench).edit(script, CYCLE_AND_UNDO).await;
+    agent(&bench).runs_through(script).await;
+    let report = person(&bench).check(script).await;
+    assert!(!report.seen, "the agent said it saw the list, which is not the person's word");
+    let by: Vec<Option<ActorId>> = report.calls.iter().map(|call| call.changed_by).collect();
+    assert_eq!(by, [None, Some(Bench::agent_id())], "the line the agent wrote is marked");
+    assert_eq!(refusal(person(&bench).run(script, false).await), ScriptsError::Unseen, "the person is shown it");
+    person(&bench).runs_through(script).await;
+    let marked = person(&bench).check(script).await.calls.iter().any(|call| call.changed_by.is_some());
+    assert!(!marked, "the person ran it with that line");
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_setting_holds_from_the_next_run_on() {
+    let bench = with_scripts(Bench::new());
+    let script = person(&bench).program(CYCLE).await;
+    assert_eq!(refusal(person(&bench).run(script, false).await), ScriptsError::Unseen, "the default asks");
+    let never = ScriptsSettings { confirm: ConfirmScript::Never, ..ScriptsSettings::default() };
+    bench.commands.use_scripts(Arc::new(Lines::default()), never);
+    let run = person(&bench).run(script, false).await.expect("the person asked for no list");
+    person(&bench).ended(run).await;
+    bench.commands.use_scripts(Arc::new(Lines::default()), ScriptsSettings::default());
+    let unseen = refusal(person(&bench).run(script, false).await);
+    assert_eq!(unseen, ScriptsError::Unseen, "a run without the list is no look at it");
+}
+
+/// A project another person wrote: `file` with an analysis and a decoder, made on another PC.
+async fn from_elsewhere(file: &std::path::Path) {
+    let cx = Bench::person();
+    let theirs = with_scripts(Bench::on_files_at([9; 16], crate::WALL_ZERO));
+    person(&theirs).create("ripple", ScriptUse::Analysis, "ripple").await;
+    person(&theirs).create("sensor", ScriptUse::Decoder, "sensor").await;
+    person(&theirs).create("power", ScriptUse::Program, CYCLE).await;
+    theirs.served.session().project().save_as(&cx, at(file)).await.expect("saved");
+}
+
+/// The script called `name` in the caller's session.
+async fn called(who: &As<'_>, name: &str) -> ScriptInfoOwned {
+    let all = who.list().await;
+    all.into_iter().find(|info| info.name.as_str() == name).expect("it came with the project")
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_analysis_of_another_person_waits_until_the_person_runs_it() {
+    let kept = tempfile::tempdir().expect("a folder that outlives the bench");
+    let file = kept.path().join("theirs.wwt");
+    from_elsewhere(&file).await;
+
+    let bench = with_scripts(Bench::on_files());
+    bench.served.session().open(&Bench::person(), at(&file)).await.expect("opened");
+    let ripple = called(&person(&bench), "ripple").await;
+    assert!(ripple.waits, "nobody ran it here");
+    assert!(called(&person(&bench), "sensor").await.waits, "nor the decoder");
+    let power = called(&person(&bench), "power").await;
+    assert!(!power.waits, "a program runs only by hand");
+    assert!(!person(&bench).check(power.script).await.seen, "that they saw its list is not in the project");
+
+    // an analysis runs by itself, so a run is refused either way; the person's lets it go on from here
+    assert_eq!(refusal(agent(&bench).run(ripple.script, true).await), ScriptsError::NotAProgram, "no program");
+    assert!(called(&person(&bench), "ripple").await.waits, "an agent never makes it known");
+    assert_eq!(refusal(person(&bench).run(ripple.script, false).await), ScriptsError::NotAProgram, "no program");
+    assert!(!called(&person(&bench), "ripple").await.waits, "the person's first run does");
+    assert!(called(&person(&bench), "sensor").await.waits, "the other one still waits");
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_agent_never_makes_a_waiting_script_known_by_an_edit_or_a_copy() {
+    let kept = tempfile::tempdir().expect("a folder that outlives the bench");
+    let file = kept.path().join("theirs.wwt");
+    from_elsewhere(&file).await;
+
+    let bench = with_scripts(Bench::on_files());
+    bench.served.session().open(&Bench::person(), at(&file)).await.expect("opened");
+    agent(&bench).create("copy", ScriptUse::Analysis, "ripple").await;
+    assert!(called(&person(&bench), "copy").await.waits, "a copy waits as the first one does");
+    let ripple = called(&person(&bench), "ripple").await.script;
+    agent(&bench).edit(ripple, "ripple, a little changed").await;
+    assert!(called(&person(&bench), "ripple").await.waits, "so does a changed one");
+    agent(&bench).create("own", ScriptUse::Analysis, "the agent's own").await;
+    assert!(!called(&person(&bench), "own").await.waits, "what the person's agent writes here is known at once");
+}
+
+#[tokio::test(start_paused = true)]
+async fn without_a_language_scripts_are_refused() {
+    let bench = Bench::new();
+    let refused = bench.served.scripts().list(&Bench::person()).await;
+    assert!(matches!(refused, Err(CallError::Unavailable(_) | CallError::Common(_))), "refused: {refused:?}");
+}
