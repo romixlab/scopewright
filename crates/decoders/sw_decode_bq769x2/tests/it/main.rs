@@ -138,7 +138,7 @@ fn a_subcommand_has_its_name_and_its_data() {
     assert_eq!(bench.done(&[write(&[0x3e]), read(&[0xff, 0xff])]), ["R #0001 DEVICE_NUMBER [] not finished yet"]);
     assert_eq!(bench.done(&[write(&[0x3e]), read(&[0x01, 0x00])]), ["R #0001 DEVICE_NUMBER [] finished"]);
     assert_eq!(bench.done(&[write(&[0x40]), read(&[0x52, 0x76])]), ["R #0001 DEVICE_NUMBER [52 76]"]);
-    // 0xff - (0x01 + 0x00 + 0x52 + 0x76)
+    // the checksum is the sum of the number and the two data bytes, inverted
     assert_eq!(bench.done(&[write(&[0x60]), read(&[0x36, 0x06])]), ["R 60 Checksum and length [36 06] right"]);
 }
 
@@ -153,7 +153,7 @@ fn a_subcommand_sent_in_two_writes_is_one() {
 fn a_write_to_the_data_memory_keeps_its_address_and_checksum() {
     let mut bench = Bench::new();
     assert_eq!(bench.done(&[write(&[0x3e, 0x34, 0x92, 0x0d])]), ["W #9234 []", "W #9234 [0d]"]);
-    // 0xff - (0x34 + 0x92 + 0x0d)
+    // the checksum is the sum of the number and the one data byte, inverted
     assert_eq!(bench.done(&[write(&[0x60, 0x2c, 0x05])]), ["W 60 Checksum and length [2c 05] right"]);
 }
 
