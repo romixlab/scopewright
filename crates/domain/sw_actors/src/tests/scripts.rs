@@ -192,3 +192,22 @@ fn a_scripts_own_grant_ends_when_its_agent_stops_or_leaves() {
         assert!(allowed(&actors.rule(&read, at(5))), "it may read; leaves: {leaves}");
     }
 }
+
+#[test]
+fn an_ended_run_keeps_its_name() {
+    let actors = bench();
+    let id = actors.join_script(SCRIPT, Connection::LOCAL, ("power", Trust::Every), at(1)).expect("the script joins");
+    let name = actors.get(id).expect("it is here").name.as_str().to_owned();
+    actors.leave(SCRIPT);
+    assert!(actors.list().iter().all(|actor| actor.id != id), "it is no more among those present");
+    assert_eq!(actors.name_of(id), Some(name), "its acts still have a name");
+    assert_eq!(actors.name_of(sw_api_types::ActorId(0)), None, "nobody has this id");
+}
+
+#[test]
+fn an_ended_run_has_no_rights_left() {
+    let actors = bench();
+    script(&actors, Connection::LOCAL, Trust::Every);
+    actors.leave(SCRIPT);
+    assert!(!allowed(&actors.rule(&cycle(SCRIPT), at(2))), "its name is kept, its trust is not");
+}
