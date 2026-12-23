@@ -34,6 +34,10 @@ pub trait Model: Default + Send + 'static {
     ///
     /// When the value is of another type than the model reads it as.
     fn take(&mut self, value: &Value) -> Result<(), Error>;
+
+    /// Learns that `items` of the stream `name` were lost before the next one: a log says so, a count goes on. For
+    /// observed properties `name` is their level, and their newest values still come.
+    fn missed(&mut self, _name: &str, _items: Count<Item, u64>) {}
 }
 
 /// How an item of a plan is asked for.
@@ -122,8 +126,8 @@ pub enum Change {
     Value(Value),
     /// The item cannot be had, with the reason.
     Missing(String, String),
-    /// Updates were lost on the way.
-    Missed(Count<Item, u64>),
+    /// Items of the stream were lost on the way, or updates of the level's observed properties.
+    Missed(String, Count<Item, u64>),
     /// The link went down: the values so far are old.
     Disconnected,
     /// The link is back: the observed values follow, what is read once is due again.
@@ -179,7 +183,8 @@ async fn observed(device: &Device, level: &Level, first: &mut Vec<Change>) -> Re
     }
     let following = device.follow(&level.name, &has, level.mode).await?;
     first.extend(following.refused.into_iter().map(|(name, why)| Change::Missing(name, why)));
-    Ok(Some(following.changes.map(told).boxed()))
+    let level = level.name.clone();
+    Ok(Some(following.changes.map(move |change| told(&level, change)).boxed()))
 }
 
 /// The items of the stream `name`; one that does not open goes to `first` as missing.
@@ -201,7 +206,7 @@ async fn streamed(device: &Device, name: &str, first: &mut Vec<Change>) -> Optio
 fn positioned(name: String, items: ItemStream<Positioned<Vec<u8>>>) -> stream::Boxed<Change> {
     let changes = items.filter_map(move |next| match next {
         Ok(Positioned::Item { t, value, .. }) => Some(Change::Value(item(&name, t, value))),
-        Ok(Positioned::Gap { units, .. }) => Some(Change::Missed(Count::new(units))),
+        Ok(Positioned::Gap { units, .. }) => Some(Change::Missed(name.clone(), Count::new(units))),
         Ok(_) => None,
         // the other streams go on
         Err(error) => Some(Change::Missing(name.clone(), error.to_string())),
@@ -230,11 +235,11 @@ fn lacking(name: String) -> Change {
     Change::Missing(name, "this firmware does not have it".to_owned())
 }
 
-/// A change of an observation, or the error that ends it.
-fn told(change: Result<Followed, Error>) -> Change {
+/// A change of the observation of `level`, or the error that ends it.
+fn told(level: &str, change: Result<Followed, Error>) -> Change {
     match change {
         Ok(Followed::Value(value)) => Change::Value(value),
-        Ok(Followed::Missed(updates)) => Change::Missed(updates),
+        Ok(Followed::Missed(updates)) => Change::Missed(level.to_owned(), updates),
         Ok(Followed::Disconnected) => Change::Disconnected,
         Ok(Followed::Resumed) => Change::Resumed,
         Ok(Followed::Ended) => Change::Ended,
@@ -305,7 +310,7 @@ impl<M: Model> Live<M> {
                 Err(error) => drop(self.missing.insert(value.name, error.to_string())),
             },
             Change::Missing(name, why) => drop(self.missing.insert(name, why)),
-            Change::Missed(_) => {}
+            Change::Missed(name, items) => self.model.missed(&name, items),
             Change::Resumed => self.link = Link::Live,
             Change::Disconnected | Change::Ended => self.gone(),
             Change::Failed(why) => self.link = Link::Failed(why),
@@ -335,10 +340,11 @@ impl<M: Model> Live<M> {
 mod tests {
     use super::*;
     use futures_lite::future::block_on;
+    use wire_weaver::stream::{Cause, Run};
 
     /// The name of a dongle.
     #[derive(Debug, Default)]
-    struct Name(Option<String>);
+    struct Name(Option<String>, Vec<(String, Count<Item, u64>)>);
 
     impl Model for Name {
         async fn plan(_device: &Device) -> Result<Plan, Error> {
@@ -348,6 +354,10 @@ mod tests {
         fn take(&mut self, value: &Value) -> Result<(), Error> {
             self.0 = Some(value.read()?);
             Ok(())
+        }
+
+        fn missed(&mut self, name: &str, items: Count<Item, u64>) {
+            self.1.push((name.to_owned(), items));
         }
     }
 
@@ -375,6 +385,17 @@ mod tests {
         assert_eq!(live.missing("name"), Some("this firmware does not have it"));
         live.take(named("bench 3"));
         assert_eq!(live.all_missing().count(), 0);
+    }
+
+    #[test]
+    fn a_model_learns_which_stream_lost_items() {
+        let gap = Positioned::Gap { run: Run::Live, at: 3, units: 4, cause: Cause::Device };
+        let items: ItemStream<Positioned<Vec<u8>>> = stream::iter([Ok(gap)]).boxed();
+        let mut live = Live::<Name>::default();
+        for change in block_on(positioned("log".to_owned(), items).collect::<Vec<_>>()) {
+            live.take(change);
+        }
+        assert_eq!(live.model.1, [("log".to_owned(), Count::new(4))]);
     }
 
     #[test]

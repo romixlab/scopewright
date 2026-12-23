@@ -112,6 +112,7 @@ Every field is an `Option`: it is empty until its first value, and stays empty o
 - `plan` is `async` and gets the device: a bank asks it for its pins. `device.path()` is the element the panel was
   opened on, `gpio[0]`. `value.element("pin")` gives `(3, "mode")` for `gpio[0].pin[3].mode`.
 - `value.at` is the device's time of the value, where it says one.
+- `missed(&mut self, name, items)` tells the model that a stream lost items. It does nothing unless the model has it.
 - What a stream sends is untrusted and grows: keep it in a `VecDeque` with a named `_MAX`.
 
 ### The view
@@ -199,7 +200,8 @@ All are methods of `sw_tree::typed::Device`, all go through the gate, so an agen
 | `indices(name)` | The elements of an array: `uart`, `gpio[0].pin` |
 | `has(name)` | Whether the firmware has the item |
 
-`args` are a tuple of all arguments in the order of the API: `&()`, `&(level,)`, `&(off, release_sbu, after)`.
+`args` are the arguments in the order of the API: none is `&()`, one is the argument itself, `&level`, more are a tuple,
+`&(off, release_sbu, after)`. A tuple of one does not compile.
 
 **A refusal is never dropped.** A write can be refused with a typed error. Use `write::<_, E>` for each property that
 declares one, never `set`: `set` cannot tell why. Then `.map_err(words::told)?` turns the error into plain words.

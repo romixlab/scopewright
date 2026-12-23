@@ -27,14 +27,14 @@ pub(crate) struct Fed {
 }
 
 /// What `mutex` guards; each change of it is one step, so a poisoned one is whole.
-fn held<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 impl Fed {
     /// Answers `value` at `path` from now on.
     pub(crate) fn answer(&self, path: Vec<u32>, value: Vec<u8>) {
-        held(&self.answers).insert(path, value);
+        locked(&self.answers).insert(path, value);
     }
 
     /// Adds an item to the stream at `path`.
@@ -48,7 +48,7 @@ impl Fed {
     }
 
     fn push(&self, path: Vec<u32>, make: impl FnOnce(u64) -> Sent) {
-        held(&self.streams).entry(path).or_default().send_modify(|fed| {
+        locked(&self.streams).entry(path).or_default().send_modify(|fed| {
             assert!(fed.len() < FED_MAX, "a test feeds a stream at most {FED_MAX} items");
             fed.push(make(next(fed)));
         });
@@ -73,11 +73,11 @@ impl Fed {
     }
 
     fn answered(&self, path: &[u32]) -> Option<Vec<u8>> {
-        held(&self.answers).get(path).cloned()
+        locked(&self.answers).get(path).cloned()
     }
 
     fn follow(&self, path: &[u32], from: u64) -> Option<ItemStream<Sent>> {
-        Some(follow(held(&self.streams).get(path)?, from))
+        Some(follow(locked(&self.streams).get(path)?, from))
     }
 }
 
