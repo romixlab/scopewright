@@ -266,11 +266,17 @@ impl Farm {
             return;
         };
         let question = Question { act, targets, about, is_shown: false };
-        if question.targets.len() == 1 && act != Act::Update {
+        if act != Act::Update && self.is_plain(rows, &question.targets) {
             self.start(question, now);
         } else {
             self.question = Some(question);
         }
+    }
+
+    /// Whether a press on `targets` needs no question: it is one dongle, picked, and the filter shows its tile.
+    fn is_plain(&self, rows: &[Row], targets: &[Target]) -> bool {
+        let [Target { key, .. }] = targets else { return false };
+        self.picked.contains(key) && rows.iter().any(|row| row.dongle.key == *key && self.is_shown(row))
     }
 
     /// The dongles of `rows` that `act` reaches, and what the button says.

@@ -134,6 +134,31 @@ fn one_picked_dongle_is_cycled_at_once() {
 }
 
 #[test]
+fn one_dongle_that_is_not_picked_or_not_shown_is_asked_about() {
+    for (is_picked, filter) in [(false, None), (false, Some("trouble")), (true, Some("trouble"))] {
+        for (act, button, title) in [("Cut", "Cut 1", "Cut 1 dongle?"), ("Cycle", "Cycle 1", "Cycle 1 dongle?")] {
+            let rack = Rack::of(1);
+            let mut h = rack.live(None);
+            if is_picked {
+                pick(&mut h, "pw0");
+            }
+            if let Some(filter) = filter {
+                click(&mut h, filter);
+            }
+            rack.until(&mut h, "the button", |h| has(h, button) && has(h, "1 picked") == is_picked);
+            click(&mut h, button);
+            h.run_steps(3);
+            assert!(has(&h, title), "{act}, picked: {is_picked}, filter: {filter:?}");
+            assert_eq!(told(&h, 0), [""], "the question names it");
+            assert_eq!((rack.is_on(0), rack.cycles(0)), (true, 0), "nothing is sent before the answer");
+            click(&mut h, act);
+            rack.until(&mut h, "the end", |h| told(h, 0) == ["done"]);
+            assert_eq!((rack.is_on(0), rack.cycles(0)), if act == "Cut" { (false, 0) } else { (true, 1) });
+        }
+    }
+}
+
+#[test]
 fn a_button_that_reaches_none_says_why() {
     let mut rack = Rack::empty();
     rack.add(sw_mock_portwright::mock::MockState::default());

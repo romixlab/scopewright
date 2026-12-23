@@ -13,6 +13,8 @@ const CUT_WITHIN: Millis<u64> = Millis::new(3_000);
 /// A press under way, or over and not closed yet.
 pub(super) struct Running {
     pub batch: Batch,
+    /// Whether a question came before it; else one dongle was acted on at once.
+    pub was_asked: bool,
     /// When each dongle took the request to cut its plug.
     accepted: BTreeMap<String, Millis<u64>>,
     /// How far each update is.
@@ -30,6 +32,7 @@ impl Running {
         };
         Self {
             batch: Batch::new(question.act, question.targets),
+            was_asked: question.is_shown,
             accepted: BTreeMap::new(),
             updates,
             missing: None,

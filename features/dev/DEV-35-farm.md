@@ -21,7 +21,8 @@ adds serial number, place and firmware.
 - Red is trouble and has a word: the trip, "gone 8 s", "failed". A dongle that left keeps its last values, greyed, until
   it is forgotten or returns.
 - A dongle's own switch and cycle act at once. A button that reaches several asks first and names each by colour, role
-  and serial number. The named ones are acted on, whoever comes or goes meanwhile.
+  and serial number. So does one that reaches a single dongle, unless that one is picked and the filter shows it. The
+  named ones are acted on, whoever comes or goes meanwhile.
 - The buttons reach the picked dongles, or all of them, also those the filter hides.
 - After a press each dongle has its own outcome. Cut runs one after the other; a cut is done once the dongle says that
   its plug is off, and failed when it does not say so within 3 s. Cycle reaches all at once.

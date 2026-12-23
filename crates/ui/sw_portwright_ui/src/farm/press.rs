@@ -88,8 +88,8 @@ impl Farm {
         // the deadline of a dongle that does not do it, and the steps of an update
         ctx.request_repaint_after(Millis::<u64>::new(100).into());
         self.ask_next(now);
-        let is_quiet = |running: &Running| running.batch.targets().len() == 1 && running.is_done();
-        // what one dongle did shows on its tile
+        let is_quiet = |running: &Running| !running.was_asked && running.is_done();
+        // its tile, which is in sight, shows what it did
         if self.running.as_ref().is_some_and(is_quiet) {
             self.running = None;
         }
