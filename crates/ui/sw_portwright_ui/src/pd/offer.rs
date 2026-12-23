@@ -13,7 +13,9 @@ use ww_si::{Ampere, Millis, Overflow, Rounding, Second};
 /// The room of a row's name.
 const NAME: f32 = 100.0;
 /// The room of a bar that sets a value.
-const BAR: f32 = 190.0;
+const BAR: f32 = 170.0;
+/// The room of a value's digits: `0.448`.
+const DIGITS: f32 = 45.0;
 /// The least and the most the dongle offers, in amperes.
 const OFFERS: (f64, f64) = (0.1, 3.0);
 /// The steps of an offer in one ampere: 0.05 A each.
@@ -141,7 +143,7 @@ fn current(ui: &mut Ui, device: &DevicePanel<Pd>, offer: &Offer) -> Option<Offer
         let asked = bar.written(|value| amps(Some(value))).width(BAR).state(control(device)).show(ui);
         ui.add(
             Value::new("offered", about, amps(asked.held.or(offered)))
-                
+                .digits_width(DIGITS)
                 .state(device.state()),
         );
         asked.wanted
@@ -170,7 +172,7 @@ fn numbers(ui: &mut Ui, device: &DevicePanel<Pd>) {
     ui.columns(values.len(), |columns| {
         for (ui, (name, about, number, state)) in columns.iter_mut().zip(values) {
             ui.weak(name);
-            ui.add(Value::new(name, about, number).state(state));
+            ui.add(Value::new(name, about, number).digits_width(DIGITS).state(state));
         }
     });
 }
@@ -189,7 +191,7 @@ fn answer(ui: &mut Ui, device: &DevicePanel<Pd>, offer: &Offer) -> Option<Offer>
         let dip = Dip::new("Waits for an answer", about, waits, standard..=longest).line(Some(Kind::Contract), false);
         let asked = dip.ticks(&ticks).width(BAR).state(state.clone()).show(ui);
         let shown = device.model().source.as_ref().map(|_| asked.held.unwrap_or(waits));
-        ui.add(Value::new("answer within", about, Number::secs(shown)).state(state));
+        ui.add(Value::new("answer within", about, Number::secs(shown)).digits_width(DIGITS).state(state));
         asked.wanted
     });
     offer.with_answer(wanted?)

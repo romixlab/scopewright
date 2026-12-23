@@ -5,7 +5,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use portwright_api::{Ampere, PdSource, Second};
 use sw_mock_portwright::{MockPortwright, Scene};
-use sw_panel_testkit::{Bench, Opened, shows, until};
+use sw_panel_testkit::{Bench, Opened, shows, snapshot_options, until};
 use ww_si::{Count, Millis};
 
 /// Longer than the dongle waits between two changes it sends.
@@ -15,8 +15,11 @@ const AGREED: Millis<u32> = Millis::new(500);
 /// The same with a source that runs already: it leaves VBUS off for 1 s first.
 const AGREED_ANEW: Millis<u32> = Millis::new(2_000);
 
+/// The width of the panel in the tests, in points.
+const WIDTH: f32 = 420.0;
+
 fn open(bench: &Bench) -> Harness<'static, Opened> {
-    let mut h = bench.open("portwright-pd", "plug.pd", vec2(420.0, 560.0));
+    let mut h = bench.open("portwright-pd", "plug.pd", vec2(WIDTH, 560.0));
     until(&mut h, "the offer", |h| shows(h, "Offered current: 0.50 A"));
     h
 }
@@ -71,6 +74,7 @@ fn start_offers_and_the_phone_takes_it() {
     until(&mut h, "all steps", |h| shows(h, "Negotiation: done"));
     until(&mut h, "what it could use", |h| shows(h, "could use: 3.00 A"));
     assert!(shows(&h, "Takes less than it could use: 0.50 of 3.00 A."));
+    h.snapshot_options("pd", &snapshot_options());
 }
 
 #[test]
@@ -167,6 +171,16 @@ fn a_refused_start_says_why() {
     until(&mut h, "the reason", |h| shows(h, "The device's VBUS is above the computer's"));
     assert!(shows(&h, "Start"));
     assert!(shows(&h, "Negotiation: source, 0 of 4 done"));
+    h.snapshot_options("pd_refused", &snapshot_options());
+}
+
+#[test]
+fn everything_lies_inside_the_panel() {
+    let h = open(&Bench::start());
+    for name in ["answer within", "Not here: 9 to 20 V"] {
+        let right = h.get_by_label(name).rect().right();
+        assert!(right <= WIDTH, "{name} ends at {right}");
+    }
 }
 
 #[test]
