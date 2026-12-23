@@ -85,6 +85,7 @@ fn answer(kinds: &[&'static DecoderKind], engine: &mut Option<Engine>, request: 
         (RequestOwned::Feed { .. } | RequestOwned::Finish, None) => {
             return AnswerOwned::Refused { reason: reason("no decoder is made yet") };
         }
+        (RequestOwned::Unknown(_), _) => return AnswerOwned::Refused { reason: reason("a request this decoder process does not know") },
     };
     match stepped {
         Ok(step) => AnswerOwned::Stepped { step },

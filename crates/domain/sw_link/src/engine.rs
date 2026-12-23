@@ -84,6 +84,8 @@ impl Engine {
                     }
                 }
                 WorkOwned::Gap { port, lost } => self.decoder.gap(input(self.kind, *port)?, *lost, &mut written),
+                // Work of a newer app: not taken, and counted
+                WorkOwned::Unknown(_) => refused = refused.saturating_add(Count::new(1)),
             }
         }
         Ok(StepOwned { puts: written.end()?, refused })
