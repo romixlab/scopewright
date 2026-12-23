@@ -42,7 +42,7 @@ fn one_timeline_puts_its_tools_and_width_in_the_app_bar() {
     assert!(range.min.y >= top - 0.5, "the tools sit in the app's bar: {range:?} under {top}");
     let width = h.get_by_label_contains(WIDTH);
     assert!(width.rect().min.y >= top - 0.5, "the width sits in the app's bar");
-    assert!(width.accesskit_node().label().is_some_and(|l| l.contains("10 s")), "the timeline's width");
+    assert!(width.accesskit_node().label().is_some_and(|l| l.contains("10.00 s")), "the timeline's width");
 
     h.get_by_label(LASSO).click();
     h.run_steps(3);
@@ -56,7 +56,7 @@ fn one_timeline_puts_its_tools_and_width_in_the_app_bar() {
     h.get_by_label("1 s").click();
     h.run_steps(4);
     let width = h.get_by_label_contains(WIDTH);
-    assert!(width.accesskit_node().label().is_some_and(|l| l.contains("1 s")), "the timeline took the width");
+    assert!(width.accesskit_node().label().is_some_and(|l| l.contains("1.00 s")), "the timeline took the width");
 }
 
 /// Two timelines side by side on the Timeline page.
