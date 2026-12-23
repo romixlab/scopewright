@@ -8,6 +8,7 @@ use portwright_api::{GuardTrip, VbusState};
 use sw_panels::DevicePanel;
 use sw_portwright::power::{Limits, Power, trip_reason};
 use ve_device::{Kind, LimitBar, Live, Number, Section, State, Value, row_with, sign};
+use ve_theme::Tokens;
 use ww_si::{Ampere, Volt, Watt};
 
 /// The room of the names, of a reading, of a bar and of a limit.
@@ -212,7 +213,7 @@ fn top(tops: &[f64], value: f64) -> f64 {
 fn draw(ui: &mut Ui, row: Row) -> Option<f64> {
     let (name, limit_name) = row.names;
     let wanted = row_with(ui, name, NAMES, |ui| {
-        ui.spacing_mut().item_spacing.x = 5.0;
+        ui.spacing_mut().item_spacing.x = Tokens::of_ui(ui).space.s;
         let now = Value::new(name, "Measured on the computer's side of the switch.", (row.reading)(row.live.now));
         ui.add(now.digits_width(NOW).state(row.reading_state));
         let bar = LimitBar::new(limit_name, &row.about, row.kind, 0.0..=row.top).live(row.live).limit(row.limit);

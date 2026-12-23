@@ -54,12 +54,6 @@ fn words_of(pd: &Pd) -> [String; 4] {
         Some(_) => "found",
         None => "none",
     };
-    let vbus = match &pd.state {
-        Some(PdState::Contract { .. } | PdState::NoPd { .. }) => "on",
-        Some(PdState::Attached { .. }) if pd.has_vbus() => "on",
-        _ if pd.refusal().is_some() => "refused",
-        _ => "off",
-    };
     let contract = match &pd.state {
         Some(PdState::Contract { contract, .. }) => offer::amps(Some(contract.operating_current.to_f64())).to_string(),
         Some(PdState::NoPd { .. }) => "no PD".to_owned(),
@@ -68,7 +62,17 @@ fn words_of(pd: &Pd) -> [String; 4] {
     match &pd.state {
         None | Some(PdState::Unknown(_)) => [none(), none(), none(), none()],
         Some(PdState::Off) => ["off".to_owned(), none(), none(), none()],
-        Some(_) => ["on".to_owned(), device.to_owned(), vbus.to_owned(), contract],
+        Some(_) => ["on".to_owned(), device.to_owned(), vbus_word(pd).to_owned(), contract],
+    }
+}
+
+/// Whether the source gave the device VBUS, in a word.
+fn vbus_word(pd: &Pd) -> &'static str {
+    match &pd.state {
+        Some(PdState::Contract { .. } | PdState::NoPd { .. }) => "on",
+        Some(PdState::Attached { .. }) if pd.has_vbus() => "on",
+        _ if pd.refusal().is_some() => "refused",
+        _ => "off",
     }
 }
 

@@ -8,11 +8,14 @@ use sw_panels::DevicePanel;
 use sw_portwright::pd::{Entry, Message, Pd, PdKind, kind_of};
 use ve_device::{Kind, Number, Section, State, row_with, sign};
 use ve_theme::Tokens;
+use ww_si::{Millis, Second};
 
 /// The height of the list; more messages scroll.
 const LIST: f32 = 190.0;
 /// The room of a message's time.
 const TIME: f32 = 62.0;
+/// From this time on, a message's time is written in seconds.
+const IN_SECONDS_FROM: Millis<u32> = Millis::new(1_000);
 
 /// The list of the messages, the newest at the end.
 pub(super) fn section(ui: &mut Ui, device: &DevicePanel<Pd>) {
@@ -156,10 +159,10 @@ fn hex(bytes: &[u8]) -> String {
 
 /// How long after the first message `message` came.
 fn time(message: &Message) -> String {
-    let secs = message.since.map(|since| since.to_f64());
-    if secs.is_some_and(|secs| secs >= 1.0) {
-        Number::of(secs, &SecondUnit::EXPR, Prefix::Unit, 3).to_string()
+    let since = message.since.as_ref().map(|since| since.to_f64());
+    if since >= Some(Second::from(IN_SECONDS_FROM).to_f64()) {
+        Number::of(since, &SecondUnit::EXPR, Prefix::Unit, 3).to_string()
     } else {
-        Number::of(secs, &SecondUnit::EXPR, Prefix::Milli, 1).to_string()
+        Number::of(since, &SecondUnit::EXPR, Prefix::Milli, 1).to_string()
     }
 }

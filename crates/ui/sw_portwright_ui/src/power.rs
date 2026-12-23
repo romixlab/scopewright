@@ -14,6 +14,7 @@ use sw_panels::{DevicePanel, DeviceView, Failed};
 use sw_portwright::power::{Limits, Power, state_text, trip_reason, trip_word};
 use sw_portwright::words;
 use ve_device::{ContactBox, Flow, Number, PlugEnd, Section, State, Wire, WireSwitch, block, sign, wire_row};
+use ve_theme::Tokens;
 use ww_si::{Micros, Millis};
 
 sw_panels::role_panel! {
@@ -31,7 +32,7 @@ const HEADER: &str = "header.vbus_sw_mode";
 const RELAY: &str = "header.relay";
 
 /// How often a running power cycle is drawn.
-const PROGRESS_EVERY: Duration = Duration::from_millis(33);
+const PROGRESS_EVERY: Millis<u32> = Millis::new(33);
 /// Why the plug's switch and its cycles take no click while the PD source runs.
 const HELD: &str = "The PD source drives plug VBUS. Switch the source off first.";
 
@@ -161,7 +162,7 @@ impl PowerView {
         let since = *self.since.get_or_insert(now);
         let off = Duration::from_millis(self.off.get().into());
         let passed = now.saturating_sub(since).min(off);
-        ui.ctx().request_repaint_after(PROGRESS_EVERY);
+        ui.ctx().request_repaint_after(Duration::from_millis(PROGRESS_EVERY.get().into()));
         let word = format!("off {}", Number::secs(Some(passed.as_secs_f64())));
         Some(State::busy(word).at(passed.as_secs_f32() / off.as_secs_f32().max(f32::MIN_POSITIVE)))
     }
@@ -277,6 +278,18 @@ fn is_closed(vbus: Option<VbusState>) -> Option<bool> {
     }
 }
 
+/// What a click on the plug's switch does.
+fn about_switch(power: &Power, limits: &Limits) -> &'static str {
+    match power.vbus {
+        Some(VbusState::On) => "The device has power. A click cuts it.",
+        Some(VbusState::Tripped(_) | VbusState::Fault) if power.is_above(limits) => {
+            "It can switch on once the computer's VBUS is below the limit."
+        }
+        Some(VbusState::Tripped(_) | VbusState::Fault) => "A click arms the guard again and switches on.",
+        _ => "The device has no power. A click gives it power.",
+    }
+}
+
 /// The way of the power from the computer to the device, with the plug's switch in it.
 fn path(ui: &mut Ui, device: &DevicePanel<Power>, (limits, switch): (&Limits, State), asks: &mut Vec<Ask>) {
     let power = device.model();
@@ -296,14 +309,7 @@ fn path(ui: &mut Ui, device: &DevicePanel<Power>, (limits, switch): (&Limits, St
     } else {
         ("", "")
     };
-    let about = match power.vbus {
-        Some(VbusState::On) => "The device has power. A click cuts it.",
-        Some(VbusState::Tripped(_) | VbusState::Fault) if power.is_above(limits) => {
-            "It can switch on once the computer's VBUS is below the limit."
-        }
-        Some(VbusState::Tripped(_) | VbusState::Fault) => "A click arms the guard again and switches on.",
-        _ => "The device has no power. A click gives it power.",
-    };
+    let about = about_switch(power, limits);
     wire_row(ui, |ui| {
         ui.add(Wire::new(comes_in).from(&computer).state(&state).length(90.0).caption("computer"));
         let plug = WireSwitch::new("Plug VBUS", about, is_closed(power.vbus)).caption("plug VBUS");
@@ -320,7 +326,7 @@ fn header(ui: &mut Ui, device: &DevicePanel<Power>, asks: &mut Vec<Ask>) {
     let limit = header_limit(power);
     Section::new(sign::PINS, "Header").show(ui, |ui| {
         ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 12.0;
+            ui.spacing_mut().item_spacing.x = Tokens::of_ui(ui).space.l;
             let about = format!("The computer's own VBUS, not a regulated 5 V. Cut above {limit}. Its current is not measured.");
             let rating = format!("≤ {limit}");
             let state = contact_state(device, (HEADER, "header.vbus_sw"), power.header_mode.is_some(), power.header_vbus);

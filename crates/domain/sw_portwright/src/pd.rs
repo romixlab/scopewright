@@ -7,7 +7,7 @@ pub use describe::kind_of;
 pub use log::{Entry, Message, PdLog};
 pub use sw_items::pd::PdKind;
 
-use crate::power::{trip_reason, trip_word};
+use crate::power::{read_into, trip_reason, trip_word};
 use portwright_api::{CcPolarity, MeterReading, PdContract, PdSource, PdState, VbusState};
 use sw_tree::live::{Model, Plan};
 use sw_tree::typed::{Device, Value};
@@ -46,14 +46,13 @@ impl Model for Pd {
 
     fn take(&mut self, value: &Value) -> Result<(), Error> {
         match value.name.as_str() {
-            "plug.pd.source" => self.source = Some(value.read()?),
-            "plug.pd.state" => self.state = Some(value.read()?),
-            "plug.vbus" => self.vbus = Some(value.read()?),
-            "meter.reading" => self.reading = Some(value.read()?),
-            "pd_log" => self.log.push(value.read()?),
-            _ => {}
+            "plug.pd.source" => read_into(&mut self.source, value),
+            "plug.pd.state" => read_into(&mut self.state, value),
+            "plug.vbus" => read_into(&mut self.vbus, value),
+            "meter.reading" => read_into(&mut self.reading, value),
+            "pd_log" => value.read().map(|record| self.log.push(record)),
+            _ => Ok(()),
         }
-        Ok(())
     }
 
     fn missed(&mut self, name: &str, items: Count<Item, u64>) {
