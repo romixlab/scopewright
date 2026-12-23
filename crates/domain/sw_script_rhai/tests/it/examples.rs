@@ -15,7 +15,9 @@ use sw_api_types::SessionTime;
 use sw_commands::{Clock as _, Commands, Served, SystemClock, Threads};
 use sw_mock_portwright::{MockPortwright, Scene};
 use sw_script::{Args, FakeHost, HostError, Op, Value, fake_table};
-use sw_script_api::{NewScriptOwned, ScriptRunId, ScriptRunOn, ScriptRunSpec, ScriptRunStateOwned, ScriptUse, Scripts as _, Severity};
+use sw_script_api::{
+    NewScriptOwned, ScriptRunId, ScriptRunOn, ScriptRunSpec, ScriptRunStateOwned, ScriptUse, Scripts as _, Severity,
+};
 use sw_script_rhai::Rhai;
 use sw_settings::ScriptsSettings;
 use wire_weaver::CallContext;
@@ -80,7 +82,9 @@ impl Bench {
             let script = scripts.create(&person(), new_script(text)).await.expect("the script is made");
             let report = scripts.check(&person(), script).await.expect("the script is checked");
             let findings = report.findings.iter();
-            findings.map(|finding| (finding.severity, format!("{:?}: {}", finding.at, finding.message.as_str()))).collect()
+            findings
+                .map(|finding| (finding.severity, format!("{:?}: {}", finding.at, finding.message.as_str())))
+                .collect()
         })
     }
 
