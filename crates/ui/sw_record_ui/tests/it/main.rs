@@ -39,7 +39,7 @@ fn until(h: &mut Harness<'_, RecordPanel>, what: &str, done: impl Fn(&Harness<'_
         }
         h.step();
     }
-    panic!("{what}: not within {STEPS_MAX} frames");
+    panic!("{what}: not within {STEPS_MAX} frames; the panel shows {:#?}", h.root());
 }
 
 #[test]

@@ -29,14 +29,20 @@ pub struct Listener {
 }
 
 impl Listener {
-    /// The next reading: one comes for each window of 20 ms, which two blocks of [Bench::release] fill.
+    /// The next reading with levels: one comes for each window of 20 ms, which two blocks of [Bench::release] fill. The
+    /// stream opens with a reading that has none yet.
     ///
     /// # Panics
     ///
     /// When the stream ended.
     pub fn next(&mut self) -> LiveOwned {
-        let item = block_on(self.items.next()).expect("the card is listened to").expect("a reading");
-        LiveOwned::from_ww_bytes_owned(&item).expect("decodes")
+        loop {
+            let item = block_on(self.items.next()).expect("the card is listened to").expect("a reading");
+            let live = LiveOwned::from_ww_bytes_owned(&item).expect("decodes");
+            if live.levels.is_some() {
+                return live;
+            }
+        }
     }
 }
 
