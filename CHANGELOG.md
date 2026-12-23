@@ -6,6 +6,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ## [Unreleased]
 
+## [0.35.0] - 2026-12-23
+
 ### Added
 
 - The Meter panel of a Portwright: current, VBUS and power live, totals with reset, averaging window and deadband (PWR-2).
