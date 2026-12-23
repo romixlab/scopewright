@@ -1,5 +1,5 @@
 //! The person's I2C transactions draw on their bus's lane (I2C-2): one span per call, from the request to its answer.
-//! An agent reads a transaction over MCP in the line its tooltip is titled with (AI-20).
+//! An agent reads a transaction over MCP in one line; its tooltip is titled by the chip and what was done (AI-20).
 
 use crate::session::TestSession;
 use crate::{PERSON, SteppingClock, harness, settle};
@@ -84,19 +84,21 @@ fn each_transaction_draws_as_a_span_on_its_bus_lane() {
 }
 
 #[test]
-fn an_agent_reads_a_transaction_in_the_line_its_tooltip_is_titled_with() {
+fn an_agent_reads_a_transaction_in_a_line_and_a_person_in_its_tooltip() {
     let (commands, lane) = sent();
     let (line, span) = first_over_mcp(&commands);
+    assert_eq!(line, "0x68 W 00 R 71");
+    let title = "0x68 write, read";
     let mut h = harness(commands);
     settle(&mut h);
-    assert!(h.query_by_label(&line).is_none(), "no tooltip before the pointer is on the span: {line}");
+    assert!(h.query_by_label(title).is_none(), "no tooltip before the pointer is on the span");
     let rect = h.state().panel.lane_rect(lane).expect("the bus's lane is on screen");
     let window = h.state().panel.window().expect("the view is drawn");
     let along = (f64::midpoint(span.start, span.end) - window.start().get()) / window.span().get();
     h.hover_at(egui::pos2(rect.left() + rect.width() * along as f32, rect.center().y));
     // Past egui's tooltip delay at 60 frames a second.
     h.run_steps(60);
-    assert!(h.query_by_label(&line).is_some(), "the tooltip of the first transaction is titled {line}");
+    assert!(h.query_by_label(title).is_some(), "the tooltip of the first transaction is titled {title}");
 }
 
 /// The seconds of a time an agent reads: `1.6 s`.

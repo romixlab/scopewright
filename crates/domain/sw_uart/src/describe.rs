@@ -1,9 +1,9 @@
 //! A chunk of a UART's `rx` track as a person and an agent read it (UART-2, AI-20): its bytes as text, its class by
-//! line errors, whether its end was measured. Its fields are its text, its length and its line errors.
+//! line errors, and whether its end is estimated. Its fields are its text, its length and its line errors.
 
 use crate::chunks::{errors, text};
 use sw_capture::END_ESTIMATED;
-use sw_describe::{Describe, Description, FieldValue, Holds, ItemKind};
+use sw_describe::{Decimals, Describe, Description, FieldValue, Holds, ItemKind};
 use ww_api::prelude::DeserializeShrinkWrapOwned as _;
 use ww_uart::RxChunkOwned;
 
@@ -42,20 +42,16 @@ impl Describe for ChunkDescriber {
         let class = if errors.is_empty() { CHUNK_CLEAN } else { CHUNK_ERRORS };
         let shown = text(&chunk.bytes);
         let length = chunk.bytes.len();
-        let mut told = Description::new(shown.clone(), format!("{length} B"), class);
-        told.row("length", length.to_string()).unit("B");
-        let end = if flags & END_ESTIMATED == 0 {
-            "measured by the device"
-        } else {
-            "estimated: the device did not measure it, so the bytes are counted a character apart on the line set"
-        };
-        told.row("end", end.to_owned());
+        let mut told = Description::new(shown.clone(), format!("{length} B"), class).like("chunk".to_owned());
         if !errors.is_empty() {
-            told.row("line errors", errors.join(", ")).mark();
+            told.row("line errors", errors.join(", ")).mark().main();
+        }
+        if flags & END_ESTIMATED != 0 {
+            told.row("end", "estimated".to_owned()).main();
         }
         told.text("text", shown);
         if let Ok(value) = i64::try_from(length) {
-            told.field(LENGTH, FieldValue::Integer { value, unit: "B" });
+            told.measured(LENGTH, FieldValue::Integer { value, unit: "B" }, Decimals::Places(0)).key();
         }
         told.text("line errors", errors.join(", "));
         Some(told)
@@ -98,7 +94,7 @@ mod tests {
     }
 
     #[test]
-    fn its_rows_say_whether_the_end_was_measured() {
+    fn its_rows_say_its_length_its_errors_and_an_estimated_end() {
         let flags = RxFlags {
             parity_error: false,
             framing_error: true,
@@ -110,8 +106,9 @@ mod tests {
             let told = told(&chunk, flags);
             told.rows().iter().find(|row| row.name == name).map(|row| row.text.clone())
         };
-        assert_eq!(row(0, "end").as_deref(), Some("measured by the device"));
-        assert!(row(END_ESTIMATED, "end").is_some_and(|end| end.starts_with("estimated")));
+        assert_eq!(row(0, "end"), None, "an end the device measured needs no word");
+        assert_eq!(row(END_ESTIMATED, "end").as_deref(), Some("estimated"));
+        assert_eq!(row(0, "bytes").as_deref(), Some("2"));
         assert_eq!(row(0, "line errors").as_deref(), Some("framing, overrun"));
     }
 
