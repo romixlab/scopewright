@@ -5,7 +5,7 @@ use exact_units::units::Second as SecondUnit;
 use exact_units::{Prefix, Unit as _};
 use portwright_api::{CcPolarity, PdEventOwned, PdSop, PdState, PdTxOutcome};
 use sw_panels::DevicePanel;
-use sw_portwright::pd::{Entry, Message, Pd};
+use sw_portwright::pd::{Entry, Message, Pd, PdKind, kind_of};
 use ve_device::{Kind, Number, Section, State, row_with, sign};
 use ve_theme::Tokens;
 
@@ -104,12 +104,12 @@ fn row(ui: &mut Ui, message: &Message, inks: &Inks) {
                 PdTxOutcome::HardReset => (inks.trouble, ", cut short by a reset"),
                 _ => (inks.trouble, ", not sent"),
             };
-            (ink, format!("to the {}{how}  {}", partner(*sop), hex(bytes.as_slice())))
+            (ink, format!("to the {}{how}  {}", partner(*sop), named(bytes.as_slice())))
         }
-        PdEventOwned::Rx { sop, bytes } => (inks.from_device, format!("from the {}  {}", partner(*sop), hex(bytes.as_slice()))),
+        PdEventOwned::Rx { sop, bytes } => (inks.from_device, format!("from the {}  {}", partner(*sop), named(bytes.as_slice()))),
         PdEventOwned::RxDiscarded => (inks.trouble, "a damaged message was dropped".to_owned()),
-        PdEventOwned::HardResetRx => (inks.trouble, "the device reset the connection".to_owned()),
-        PdEventOwned::HardResetTx => (inks.trouble, "the dongle reset the connection".to_owned()),
+        PdEventOwned::HardResetRx => (inks.trouble, format!("from the device  {}", PdKind::HardReset.name())),
+        PdEventOwned::HardResetTx => (inks.trouble, format!("to the device  {}", PdKind::HardReset.name())),
         event => (inks.event, happened(event)),
     };
     line(ui, &time(message), (text, ink));
@@ -131,7 +131,7 @@ fn happened(event: &PdEventOwned) -> String {
         PdEventOwned::Detached => "device unplugged".to_owned(),
         PdEventOwned::Vbus { on: true } => "VBUS on".to_owned(),
         PdEventOwned::Vbus { on: false } => "VBUS off".to_owned(),
-        PdEventOwned::CableResetRx => "the device reset the cable".to_owned(),
+        PdEventOwned::CableResetRx => format!("from the device  {}", PdKind::CableReset.name()),
         _ => "an event this app does not know".to_owned(),
     }
 }
@@ -142,6 +142,11 @@ fn partner(sop: PdSop) -> &'static str {
         PdSop::Sop => "device",
         _ => "cable",
     }
+}
+
+/// The message of `bytes` by its name, then as it was on the wire: `Accept  A3 03`.
+fn named(bytes: &[u8]) -> String {
+    format!("{}  {}", kind_of(bytes).name(), hex(bytes))
 }
 
 /// `bytes` as they were on the wire: `A1 11`.
