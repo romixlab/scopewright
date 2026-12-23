@@ -2,7 +2,7 @@
 
 use crate::offers::Known;
 use sw_api_types::TrackId;
-use sw_session_api::{JobInfoOwned, JobStateOwned};
+use sw_session_api::{JobId, JobInfoOwned, JobStateOwned};
 
 /// Why a job left no result.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -22,8 +22,8 @@ impl core::fmt::Display for NoResult {
     }
 }
 
-/// The output tracks of the results of `known` whose job, of `jobs`, ended without one, and why.
-pub fn without_result(known: &Known, jobs: &[JobInfoOwned]) -> Vec<(TrackId, NoResult)> {
+/// The output tracks of the results of `known` whose job, of `jobs`, ended without one, that job, and why.
+pub fn without_result(known: &Known, jobs: &[JobInfoOwned]) -> Vec<(TrackId, JobId, NoResult)> {
     let results = known.spectrograms.iter().map(|s| (s.job, s.output));
     let results = results.chain(known.bursts.iter().map(|b| (b.job, b.output)));
     let results = results.chain(known.rates.iter().map(|r| (r.job, r.output)));
@@ -37,7 +37,7 @@ pub fn without_result(known: &Known, jobs: &[JobInfoOwned]) -> Vec<(TrackId, NoR
             JobStateOwned::Cancelled => NoResult::Cancelled,
             JobStateOwned::Running | JobStateOwned::Done => return None,
         };
-        Some((output.track, why))
+        Some((output.track, job.id, why))
     });
     ended.collect()
 }
@@ -47,7 +47,7 @@ mod tests {
     use super::*;
     use sw_api_types::ww_si::{Count, Permille};
     use sw_api_types::{ActorId, RunId, TrackRef};
-    use sw_session_api::{JobId, ResultLane, SpectrogramInfo, SpectrogramSettings};
+    use sw_session_api::{ResultLane, SpectrogramInfo, SpectrogramSettings};
     use ww_api::prelude::MaxLen;
 
     fn job(id: u32, state: JobStateOwned) -> JobInfoOwned {
@@ -84,11 +84,12 @@ mod tests {
         ];
         let spectrograms = vec![result(5, 1), result(6, 2), result(7, 3), result(8, 9)];
         let known = Known { spectrograms, ..Known::default() };
-        let why: Vec<_> = without_result(&known, &jobs).iter().map(|(track, why)| (*track, why.to_string())).collect();
+        let ended = without_result(&known, &jobs);
+        let why: Vec<_> = ended.iter().map(|(track, job, why)| (*track, *job, why.to_string())).collect();
         let expected = [
-            (TrackId(5), "Its computing failed: the disk is full"),
-            (TrackId(6), "Its computing was cancelled."),
+            (TrackId(5), JobId(1), "Its computing failed: the disk is full"),
+            (TrackId(6), JobId(2), "Its computing was cancelled."),
         ];
-        assert_eq!(why, expected.map(|(track, why)| (track, why.to_owned())));
+        assert_eq!(why, expected.map(|(track, job, why)| (track, job, why.to_owned())));
     }
 }

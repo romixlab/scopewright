@@ -37,8 +37,8 @@ use sw_api::sw_capture_api::{Capture as _, CaptureState};
 #[cfg(not(target_arch = "wasm32"))]
 use sw_api::sw_session_api::SpectrogramSettings;
 use sw_api::sw_session_api::{
-    Analyses as _, AnalysesByKind, AnalysisKind, AnalysisSettingsOwned, BurstsSettings, ChangeKind, JobInfoOwned, RateSettingsOwned,
-    ResultLane,
+    Analyses as _, AnalysesByKind, AnalysisKind, AnalysisSettingsOwned, BurstsSettings, ChangeKind, JobInfoOwned, JobStateOwned,
+    RateSettingsOwned, ResultLane,
 };
 use sw_api_types::ww_si::Millis;
 use sw_api_types::{RunId, TrackId, TrackRef};
@@ -504,8 +504,8 @@ async fn read(api: Caller) -> Result<Answer, Failed> {
 fn failed_results(known: &Known, jobs: &[JobInfoOwned]) -> Vec<(TrackId, String)> {
     let ended = sw_jobs::without_result(known, jobs).into_iter();
     ended
-        .filter(|(_, why)| matches!(why, NoResult::Failed(_)))
-        .map(|(track, why)| (track, why.to_string()))
+        .filter(|(_, _, why)| matches!(why, NoResult::Failed(_)))
+        .map(|(track, _, why)| (track, why.to_string()))
         .collect()
 }
 
