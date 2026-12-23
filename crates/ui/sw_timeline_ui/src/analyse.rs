@@ -705,7 +705,7 @@ mod tests {
         };
         let known = Known { spectrograms: vec![of(5, 1), of(6, 2)], ..Known::default() };
         let failed = failed_results(&known, &jobs);
-        assert_eq!(failed, [(TrackId(5), "Its computing failed: the disk is full".to_owned())]);
+        assert_eq!(failed, [(TrackId(5), JobId(1), "Its computing failed: the disk is full".to_owned())]);
     }
 
     /// A choice made on a lane that went meanwhile says that nothing started (TL-278).
