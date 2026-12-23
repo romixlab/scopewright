@@ -5138,6 +5138,7 @@ dependencies = [
  "sw_decode_dbc",
  "sw_decode_ui",
  "sw_decode_usb_pd",
+ "sw_demo_dongle",
  "sw_devices",
  "sw_devices_ui",
  "sw_fake_device",
@@ -5914,6 +5915,7 @@ dependencies = [
  "sw_decode",
  "sw_decode_api",
  "sw_demo",
+ "sw_demo_dongle",
  "sw_describe",
  "sw_devices",
  "sw_devices_api",
@@ -6055,6 +6057,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_demo_dongle"
+version = "0.35.0"
+dependencies = [
+ "futures-lite",
+ "portwright_api",
+ "portwright_mock",
+ "sw_devices",
+ "sw_tree",
+ "tokio",
+ "wire_weaver",
+ "wire_weaver_client",
+ "ww_api",
+ "ww_dfu",
+ "ww_gpio",
+ "ww_log",
+ "ww_self",
+ "ww_si",
+]
+
+[[package]]
 name = "sw_describe"
 version = "0.35.0"
 dependencies = [
@@ -6072,6 +6094,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sw_api",
+ "sw_devices",
  "sw_fake_device",
  "sw_hub_testkit",
  "sw_settings",
@@ -6448,12 +6471,10 @@ dependencies = [
  "futures-lite",
  "portwright_api",
  "portwright_mock",
+ "sw_demo_dongle",
  "sw_tree",
  "tokio",
  "wire_weaver",
- "wire_weaver_client",
- "ww_api",
- "ww_self",
  "ww_si",
 ]
 

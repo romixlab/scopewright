@@ -3,13 +3,14 @@
 //! device, so the generic device view and agents reach its probe, state, notices and settings through the mount, and a
 //! recording reaches the endpoint itself through [HubPort::sound].
 
+use crate::beside::{self, Beside, Heard};
 use crate::port::{Follower, Found, HubPort, Listing, MoveRefusal, PortError, Presence, Route, Sound};
 use eventfull_audio_in::{
     AudioInput, AudioInputServer, CaptureStream, EndpointOwned, Following, Format, NoticeOwned, Presence as EndpointPresence, ProbeOwned,
     RefusalOwned, SetupOwned, SourceOwned, TakeOwned,
 };
 use std::collections::BTreeSet;
-use std::sync::{Arc, Mutex, MutexGuard, Weak};
+use std::sync::{Arc, Mutex, MutexGuard};
 use sw_api::sw_api_types::PRODUCT_MAX;
 use sw_api::sw_devices_api::{BACKEND_MAX, FIRMWARE_MAX, LOCATION_MAX, REASON_MAX};
 use wire_weaver::call::{BoxFuture, Error};
@@ -165,6 +166,7 @@ pub struct SoundPort<I: AudioInput + Send + Sync + 'static> {
 struct Shared<I: AudioInput + Send + Sync + 'static> {
     inner: Arc<dyn HubPort>,
     input: Arc<I>,
+    heard: Heard,
     held: Mutex<Held<I>>,
 }
 
@@ -175,11 +177,6 @@ struct Held<I: AudioInput + Send + Sync + 'static> {
     servers: Vec<(String, Arc<AudioInputServer<I>>, Option<Following>)>,
     /// The keys of the endpoints open now.
     open: BTreeSet<String>,
-    followers: Vec<Follower>,
-    /// The other port's last listing; `None` while it cannot be read or before it told one.
-    last: Option<Listing>,
-    /// Whether the other port was asked to follow.
-    following: bool,
 }
 
 impl<I> SoundPort<I>
@@ -189,21 +186,15 @@ where
 {
     /// The devices of `inner` with the capture endpoints of `input`.
     pub fn new(inner: Arc<dyn HubPort>, input: Arc<I>) -> Self {
-        let held = Held {
-            servers: Vec::new(),
-            open: BTreeSet::new(),
-            followers: Vec::new(),
-            last: None,
-            following: false,
-        };
+        let held = Held { servers: Vec::new(), open: BTreeSet::new() };
         Self {
-            shared: Arc::new(Shared { inner, input, held: Mutex::new(held) }),
+            shared: Arc::new(Shared { inner, input, heard: Heard::default(), held: Mutex::new(held) }),
         }
     }
 
     /// Lists the endpoints anew and tells the followers: the backend tells no plug or unplug by itself.
     pub fn relist(&self) {
-        self.shared.tell();
+        beside::tell(self.shared.as_ref());
     }
 
     /// The server of the endpoint of `key`, made on first use; `None` for a key of no endpoint.
@@ -228,17 +219,6 @@ impl<I: AudioInput + Send + Sync + 'static> Shared<I> {
         crate::locked(&self.held)
     }
 
-    /// `listing` with the endpoints added, sorted by key, and whether they are listed.
-    fn merged(&self, listing: &Listing) -> Listing {
-        let open = self.held().open.clone();
-        let mut merged = listing.clone();
-        let (endpoints, sound) = self.endpoints();
-        merged.found.extend(endpoints.iter().map(|endpoint| found(endpoint, open.contains(&key(endpoint)))));
-        merged.found.sort_by(|a, b| a.key.cmp(&b.key));
-        merged.sources.sound = sound;
-        merged
-    }
-
     /// The backend's endpoints, sorted by id, at most [SOUND_ENDPOINTS_MAX], and whether they are listed; none, and
     /// why, when the backend cannot list them.
     fn endpoints(&self) -> (Vec<EndpointOwned>, Sound) {
@@ -257,17 +237,25 @@ impl<I: AudioInput + Send + Sync + 'static> Shared<I> {
             }
         }
     }
+}
 
-    /// Gives the merged listing to every follower, the port's state free for what a follower asks back.
-    fn tell(&self) {
-        let (last, followers) = {
-            let held = self.held();
-            (held.last.clone(), held.followers.clone())
-        };
-        let merged = last.map(|listing| self.merged(&listing));
-        for follower in followers {
-            follower(merged.as_ref());
-        }
+impl<I: AudioInput + Send + Sync + 'static> Beside for Shared<I> {
+    fn inner(&self) -> &Arc<dyn HubPort> {
+        &self.inner
+    }
+
+    fn heard(&self) -> &Heard {
+        &self.heard
+    }
+
+    /// Also says whether the endpoints are listed.
+    fn merged(&self, mut merged: Listing) -> Listing {
+        let open = self.held().open.clone();
+        let (endpoints, sound) = self.endpoints();
+        merged.found.extend(endpoints.iter().map(|endpoint| found(endpoint, open.contains(&key(endpoint)))));
+        merged.found.sort_by(|a, b| a.key.cmp(&b.key));
+        merged.sources.sound = sound;
+        merged
     }
 }
 
@@ -341,26 +329,12 @@ where
     fn devices(&self) -> BoxFuture<'_, Result<Listing, PortError>> {
         Box::pin(async move {
             let listing = self.shared.inner.devices().await?;
-            Ok(self.shared.merged(&listing))
+            Ok(self.shared.merged(listing))
         })
     }
 
     fn follow(&self, follower: Follower) {
-        let first = {
-            let mut held = self.shared.held();
-            held.followers.push(follower);
-            !core::mem::replace(&mut held.following, true)
-        };
-        if first {
-            let shared: Weak<Shared<I>> = Arc::downgrade(&self.shared);
-            self.shared.inner.follow(Arc::new(move |listing| {
-                let Some(shared) = shared.upgrade() else { return };
-                shared.held().last = listing.cloned();
-                shared.tell();
-            }));
-        } else {
-            self.shared.tell();
-        }
+        beside::follow(&self.shared, follower);
     }
 
     fn open<'a>(&'a self, key: &'a str) -> BoxFuture<'a, Result<Arc<dyn MountBackend>, PortError>> {
@@ -370,7 +344,7 @@ where
             }
             let server = self.server(key).ok_or(PortError::UnknownDevice)?;
             self.shared.held().open.insert(key.to_owned());
-            self.shared.tell();
+            beside::tell(self.shared.as_ref());
             Ok(server as Arc<dyn MountBackend>)
         })
     }
@@ -381,7 +355,7 @@ where
                 return self.shared.inner.close(key).await;
             }
             if self.shared.held().open.remove(key) {
-                self.shared.tell();
+                beside::tell(self.shared.as_ref());
             }
             Ok(())
         })

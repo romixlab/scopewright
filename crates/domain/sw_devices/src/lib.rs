@@ -4,11 +4,14 @@
 //! - [HubPort]: how the session reaches the devices. `WwHub` lists them through wire_weaver's device list, the hub's
 //!   and those of this PC, absent on the web; [NoDevices] finds none; with feature `test-support`, `FakeHub` is a hub
 //!   in memory. A [SoundPort] adds the sound cards of this PC to any of them, or says why it lists none.
+//! - [DemoPort]: any of them with the demo's pretend device beside, while a demo runs.
 //! - [device_streams]: the streams an open device serves, found by walking its API.
 //! - [device_time]: the time of a device that serves a clock.
 //! - [Roles]: the session's roles, which device each is bound to, pins, and the project's labels of devices.
 
+mod beside;
 mod clock;
+mod demo;
 #[cfg(any(test, feature = "test-support"))]
 mod fake;
 mod none;
@@ -21,6 +24,7 @@ mod takes;
 mod ww_hub;
 
 pub use clock::{ClockError, device_time};
+pub use demo::{DemoDevice, DemoMaker, DemoPlug, DemoPort};
 #[cfg(any(test, feature = "test-support"))]
 pub use fake::FakeHub;
 pub use none::NoDevices;
