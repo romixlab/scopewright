@@ -4,11 +4,13 @@
 //!   mode 0700, has mode 0600, and the system's word on who connects is checked at each accept (on Windows, a named
 //!   pipe with that user as its one access entry).
 //! - [stdio]: the bridge behind `scopewright mcp`, for an agent that starts its MCP server as a program. It only
-//!   copies bytes to the socket, so the app's gate, policies and approvals rule it like any connection.
+//!   copies bytes to the socket, after one line with the token of the tile the agent runs in, if it runs in one (AI-27); the
+//!   app's gate, policies and approvals rule it like any connection.
 //!
 //! Each connection is a session of [sw_mcp::McpFace], so an agent actor of its own.
 
 mod bridge;
+mod greeting;
 mod host;
 mod marks;
 mod window;

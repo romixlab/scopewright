@@ -49,7 +49,7 @@ unknown-git = "deny"
 unknown-registry = "deny"
 allow-org = { github = ["vhrdtech", "romixlab"] }
 allow-git = [
-    # alacritty_terminal builds for wasm32 from upstream aa5d942f on; goes once 0.26.1 is on crates.io (UART-1).
+    # alacritty_terminal builds for wasm32 from upstream aa5d942f on; goes once vhrd_egui takes 0.26.1 from crates.io (AI-25).
     "https://github.com/alacritty/alacritty",
 ]
 
@@ -73,7 +73,7 @@ skip = [
     { crate = "kurbo@0.11.3", reason = "resvg 0.45 (ve_theme's icons) requires it; goes with vhrd_egui's move to a newer resvg" },
     { crate = "png@0.17.16", reason = "tiny-skia 0.11 (resvg 0.45, ve_theme's icons) requires it; goes with tiny-skia's next release" },
     { crate = "miniz_oxide@0.8.9", reason = "png 0.17 and 0.18 require it beside flat2's 0.9; goes with png's next release" },
-    { crate = "base64@0.22.1", reason = "alacritty_terminal (UART-1, by git) requires it beside ureq 3's 0.23 (the update check); goes with alacritty's move to 0.23" },
+    { crate = "base64@0.22.1", reason = "alacritty_terminal (AI-25, through ve_terminal) requires it beside ureq 3's 0.23 (the update check); goes with alacritty's move to 0.23" },
     # macOS only: nusb's IOKit bindings and cpal's CoreAudio take different mach2 releases
     { crate = "mach2@0.5.0", reason = "io-kit-sys 0.5 (nusb, the newest) requires it beside cpal 0.18's 0.6; goes with io-kit-sys's next release" },
 ]

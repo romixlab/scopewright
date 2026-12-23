@@ -49,7 +49,7 @@ pub async fn open_widget(api: &Caller, kind: &str, role: RoleOwned, path: &str) 
     let kind = MaxLen::new(kind.to_owned()).map_err(|_too_long| format!("the kind {kind} is too long"))?;
     let path = MaxLen::new(path.to_owned()).map_err(|_too_long| format!("the path {path} is too long"))?;
     let source = WidgetSourceOwned::Device(SourceRefOwned { role, path });
-    let opened = api.layouts().open_widget(&api.cx(), kind, Some(source)).await;
+    let opened = api.layouts().open_widget(&api.cx(), kind, Some(source), None).await;
     opened.map(drop).map_err(|error| error.to_string())
 }
 

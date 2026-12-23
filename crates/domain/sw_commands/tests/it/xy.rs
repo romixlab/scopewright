@@ -78,7 +78,10 @@ async fn a_view_the_window_has_not_opened_yet_gets_it_as_it_opens() {
     let layouts = bench.served.layouts();
     let cx = Bench::person();
     let kind = MaxLen::new(XY_VIEW.to_owned()).expect("short");
-    let widget = layouts.open_widget(&cx, kind, Some(WidgetSourceOwned::Pair(pair(1)))).await.expect("a known kind");
+    let widget = layouts
+        .open_widget(&cx, kind, Some(WidgetSourceOwned::Pair(pair(1))), None)
+        .await
+        .expect("a known kind");
     layouts.set_xy_tube(&cx, pair(1), XyTube::P31).await.expect("in the layout");
     layouts.set_xy_grid(&cx, pair(1), XyGrid::Scope, Percent::new(50)).await.expect("in the layout");
     let wanted = XyWanted {

@@ -7,9 +7,10 @@
 
 use serde_json::Value;
 use sw_api::sw_api_types::SessionId;
-use sw_commands::Commands;
+use sw_api::sw_layouts_api::WidgetPlace;
+use sw_commands::{Commands, Placement};
 use ve_app::prelude::Widget;
-use ve_app::{ArrangementError, Shell, Side};
+use ve_app::{ArrangementError, At, Shell, Side};
 
 /// The key of the project `widget` shows whichever desk it is on; `None` for one that shows none or the one in front.
 fn project_of(widget: &dyn Widget) -> Option<String> {
@@ -47,16 +48,7 @@ struct Aside {
     own: SessionId,
 }
 
-/// Where a widget opens among the tiles of a desk.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Place {
-    /// A tab beside the others, in front.
-    Tab,
-    /// A tile right of the others, which stay as they are.
-    Beside,
-}
-
-/// The share of the width a tile takes that opens beside the timeline.
+/// The share of the room a tile takes that opens beside the timeline, or beside or below an agent's tile.
 pub(crate) const BESIDE_SHARE: f32 = 0.45;
 
 /// The desks of a window's shell.
@@ -175,13 +167,24 @@ impl Desks {
         Some(desk)
     }
 
-    /// Opens `widget` at `place` on the desk of session `id`, on the page shown, whichever desk is in front.
-    pub(crate) fn open_on(&mut self, shell: &mut Shell, id: SessionId, (widget, place): (Box<dyn Widget>, Place)) {
+    /// Opens `widget` where `placed` says on the desk of session `id`, on the page shown, whichever desk is in front: at
+    /// the tile of the agent that opened it, or at the side of all tiles when that page shows no such tile (AI-28).
+    pub(crate) fn open_on(&mut self, shell: &mut Shell, id: SessionId, (widget, placed): (Box<dyn Widget>, Placement)) {
         let front = shell.owner().to_owned();
         shell.show_owner(&id.to_string());
-        match place {
-            Place::Tab => shell.open_widget(widget),
-            Place::Beside => shell.open_widget_beside(widget, Side::Right, BESIDE_SHARE),
+        let at = match placed.place {
+            WidgetPlace::Tab | WidgetPlace::Unknown(_) => At::Tab,
+            WidgetPlace::Beside => At::Side(Side::Right, BESIDE_SHARE),
+            WidgetPlace::Below => At::Side(Side::Bottom, BESIDE_SHARE),
+        };
+        let left = match placed.at {
+            Some(tile) => shell.open_widget_at(widget, |other| sw_agent_ui::tile_of(other) == Some(tile), at).err(),
+            None => Some(widget),
+        };
+        match (left, at) {
+            (None, _) => {}
+            (Some(widget), At::Tab) => shell.open_widget(widget),
+            (Some(widget), At::Side(side, share)) => shell.open_widget_beside(widget, side, share),
         }
         shell.show_owner(&front);
         self.note(id);

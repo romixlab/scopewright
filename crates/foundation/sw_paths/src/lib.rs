@@ -119,6 +119,11 @@ impl Folders {
         self.root.join("library").join("sources.json")
     }
 
+    /// How this PC last started the agents' tiles (AI-25): one file.
+    pub fn agents(&self) -> PathBuf {
+        self.root.join("library").join("agents.json")
+    }
+
     /// The app's own logs, one logweaver project per process that logs at the same time.
     pub fn logs(&self) -> PathBuf {
         self.root.join("logs")

@@ -79,6 +79,14 @@ pub(crate) struct Process {
     pub(crate) tabs: Mutex<crate::tabs::Tabs>,
     /// The open XY views, which commands change the look of (TL-262).
     pub(crate) xy_views: Mutex<crate::xy::XyViews>,
+    /// The programs that run in tiles (AI-25).
+    pub(crate) agents: sw_agent::Agents,
+    /// The tile each connection of such a program comes from (AI-27).
+    pub(crate) seats: Mutex<crate::seats::Seats>,
+    /// Where the widgets just opened go, and those to bring to the front (AI-28).
+    pub(crate) places: Mutex<crate::places::Places>,
+    /// The links given out in each session (AI-28).
+    pub(crate) links: Mutex<crate::links::Links>,
 }
 
 impl Process {
@@ -116,6 +124,10 @@ impl Process {
             decoders: crate::session::Decoders::default(),
             tabs: Mutex::default(),
             xy_views: Mutex::default(),
+            agents: sw_agent::Agents::default(),
+            seats: Mutex::default(),
+            places: Mutex::default(),
+            links: Mutex::default(),
         });
         process.follow_actors();
         process
@@ -156,6 +168,7 @@ impl Process {
     fn follow_connections(&self) {
         let connected = self.actors.connections();
         locked(&self.sessions).follow(&connected);
+        locked(&self.seats).follow(&connected);
     }
 
     /// The session the caller of `cx` acts on.
@@ -229,8 +242,12 @@ impl Process {
         self.is_person(connection) && !self.actors.asks_on(connection)
     }
 
-    /// Closes session `id` when it holds nothing, is not focused and no tab or window of the person is bound to it.
+    /// Closes session `id` when it holds nothing, is not focused, no tab or window of the person is bound to it and no
+    /// agent runs in one of its tiles.
     pub(crate) fn close_if_unused(&self, id: SessionId) {
+        if self.agents.seats().iter().any(|seat| seat.session == id) {
+            return;
+        }
         // Read before the lock: the actors take their own.
         let keeping: Vec<Connection> = self.actors.connections().into_iter().filter(|connection| self.keeps_open(*connection)).collect();
         let keeps = |connection| keeping.contains(&connection);
@@ -274,6 +291,8 @@ impl Process {
         }
         if let Some(session) = &removed {
             crate::tabs::end(self, id);
+            self.agents.end_session(id);
+            locked(&self.links).forget(id);
             session.feed.wake();
             self.note(ChangeKind::Sessions);
         }

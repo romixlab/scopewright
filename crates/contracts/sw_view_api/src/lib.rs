@@ -20,6 +20,12 @@ pub const MARKER_NAME_MAX: usize = 64;
 pub const NOTE_MAX: usize = 128;
 /// Longest text of what an actor runs, in bytes.
 pub const ACTIVITY_MAX: usize = 64;
+/// Most links one session gives out.
+pub const LINKS_MAX: u32 = 1024;
+/// Longest text of a link, in bytes: `sw:1024`.
+pub const LINK_TEXT_MAX: usize = 16;
+/// What the text of every link starts with; its number follows.
+pub const LINK_PREFIX: &str = "sw:";
 /// Most tracks the view shows; the same as [sw_api_types::TRACKS_SHOWN_MAX].
 const TRACKS_MAX: usize = 64;
 
@@ -48,6 +54,19 @@ pub trait ViewApi {
     #[effect(edit)]
     fn mark(target: Target<'i>, name: MaxLen<&'i str, MARKER_NAME_MAX>, kind: MarkerKind) -> Result<EntryRef, ViewError>;
 
+    /// Makes a link to a target, called `name`, and returns its text, such as `sw:12`: written in an agent's answer, the
+    /// app shows it as a chip that leads there. A link to the same target keeps its number and takes the new name.
+    #[effect(edit)]
+    fn link(target: Target<'i>, name: MaxLen<&'i str, MARKER_NAME_MAX>) -> Result<MaxLen<&'i str, LINK_TEXT_MAX>, ViewError>;
+
+    /// Where the link of that number leads: 12 for `sw:12`.
+    #[effect(read)]
+    fn linked(link: LinkId) -> Result<LinkInfo<'i>, ViewError>;
+
+    /// Selects and shows the target of a link, as a click on its chip does.
+    #[effect(edit)]
+    fn show_link(link: LinkId) -> Result<(), ViewError>;
+
     /// Switches "follow this agent" on or off: only an actor followed may move the shared view. Persons alone may call
     /// it.
     #[effect(edit)]
@@ -61,6 +80,21 @@ pub trait ViewApi {
     #[effect(read)]
     #[stream(Presence<'i>)]
     fn presence() -> Result<(), ViewError>;
+}
+
+/// The number of a link, unique in its session and never given twice.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash))]
+pub struct LinkId(pub u32);
+
+/// Where a link leads.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct LinkInfo<'i> {
+    /// What it is called.
+    pub name: MaxLen<&'i str, MARKER_NAME_MAX>,
+    /// Its target.
+    pub target: Target<'i>,
+    /// The target is no longer in the project.
+    pub is_gone: bool,
 }
 
 /// What an actor does now.

@@ -238,8 +238,11 @@ impl App {
     /// Lets no agent call any more, then closes the file of every open project.
     pub(super) fn quit(&mut self) {
         #[cfg(not(target_arch = "wasm32"))]
-        if let Some(agents) = self.agents.take() {
-            agents.close();
+        {
+            if let Some(agents) = self.agents.take() {
+                agents.close();
+            }
+            self.end_programs();
         }
         self.session.commands().quit();
     }

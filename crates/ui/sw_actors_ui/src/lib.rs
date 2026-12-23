@@ -20,7 +20,7 @@ mod widget;
 
 use egui::{Context, ScrollArea, Ui, Vec2};
 use model::{Command, Done, Shown};
-use sw_api::sw_api_types::ApprovalStateOwned;
+use sw_api::sw_api_types::{AnswerOwned, ApprovalId, ApprovalStateOwned};
 use sw_panels::{Changes, Failed};
 use ve_basics::calls::Feed;
 use ve_basics::calls::im_promise::{Failure, Spec};
@@ -192,6 +192,18 @@ impl AgentsPanel {
             }
             Err(failure) => self.failed = Some(format!("A command failed: {failure}")),
         }
+    }
+}
+
+/// Answers the approval `id` through the gate, as the person, for another panel that shows a call that waits (AI-29).
+///
+/// # Errors
+///
+/// Why the answer was not taken, in words: the call expired, or another window answered it.
+pub async fn answer(api: sw_api::Caller, id: ApprovalId, answer: AnswerOwned) -> Result<Result<(), String>, Failed> {
+    match model::send(api, Command::Answer(id, answer), String::new()).await? {
+        Done::Sent { result, .. } => Ok(result),
+        Done::Read(_) => Ok(Ok(())),
     }
 }
 

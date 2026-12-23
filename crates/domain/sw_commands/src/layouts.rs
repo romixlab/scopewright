@@ -28,7 +28,7 @@ use sw_api_types::{
 use sw_devices::{RolesError, Wanted};
 use sw_jobs::xy::XY_VIEW;
 use sw_layouts::{Arrangement, Channel, Current, Layout, LayoutName, LayoutsError, NamedRole, Shelf, Source, Widget};
-use sw_layouts_api::{LAYOUT_PATH_MAX, LAYOUT_WIDGETS_MAX, LAYOUTS_MAX, LayoutError, LayoutInfoOwned, XyGrid, XyTube};
+use sw_layouts_api::{LAYOUT_PATH_MAX, LAYOUT_WIDGETS_MAX, LAYOUTS_MAX, LayoutError, LayoutInfoOwned, WidgetPlace, XyGrid, XyTube};
 use sw_paths::Folders;
 use sw_session_api::ChangeKind;
 use wire_weaver::CallContext;
@@ -280,14 +280,31 @@ impl sw_layouts_api::Layouts for LayoutsArea<'_> {
 
     async fn open_widget(
         &self,
-        _cx: &CallContext,
+        cx: &CallContext,
         kind: MaxLen<String, WIDGET_KIND_MAX>,
         source: Option<WidgetSourceOwned>,
+        place: Option<WidgetPlace>,
     ) -> Reply<WidgetRefOwned> {
         let kept = source.clone().map(|source| source_of(source, 1)).transpose()?;
-        let widget = self.current().open_widget(&kind, kept).map_err(|e| api(e, 0))?;
+        let opened = {
+            let mut current = self.current();
+            let widget = current.open_widget(&kind, kept).map_err(|e| api(e, 0))?;
+            let opened = WidgetRefOwned { kind, source, instance: widget.instance };
+            // While the layout is held: who reads the widget from it finds its place.
+            crate::places::place(self.process, cx, &opened, place);
+            opened
+        };
         self.process.note(ChangeKind::Layout);
-        Ok(WidgetRefOwned { kind, source, instance: widget.instance })
+        Ok(opened)
+    }
+
+    async fn reveal(&self, cx: &CallContext, widget: WidgetRefOwned) -> Reply<()> {
+        if !self.current().layout().widgets.iter().filter_map(widget_ref).any(|open| open == widget) {
+            return Err(CallError::Api(LayoutError::UnknownWidget));
+        }
+        crate::places::reveal(self.process, cx, widget);
+        self.process.note(ChangeKind::Layout);
+        Ok(())
     }
 
     async fn widgets(&self, _cx: &CallContext) -> Reply<MaxLen<Vec<WidgetRefOwned>, LAYOUT_WIDGETS_MAX>> {

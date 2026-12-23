@@ -22,6 +22,11 @@ impl Window {
         (1..=WINDOWS_MAX).filter_map(Self::new)
     }
 
+    /// The number.
+    pub const fn number(self) -> u8 {
+        self.0.get()
+    }
+
     /// The window's socket in `dir`; on Windows its pipe is named after this path.
     pub fn socket(self, dir: &Path) -> PathBuf {
         dir.join(format!("mcp_{self}.sock"))

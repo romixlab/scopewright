@@ -112,7 +112,7 @@ fn a_table_keeps_its_project_s_rows_when_another_project_comes_to_the_front() {
     let mut h = app_on(session.clone());
     let kind = MaxLen::new(sw_timeline_ui::EVENT_TABLE.to_owned()).expect("short");
     let source = Some(WidgetSourceOwned::Track(output));
-    block_on(session.served().layouts().open_widget(&CallContext::local(), kind, source)).expect("a known kind");
+    block_on(session.served().layouts().open_widget(&CallContext::local(), kind, source, None)).expect("a known kind");
     until(&mut h, "the table reads its track", |h| h.query_by_label_contains("Table of").is_some());
     let first = current(&session);
 

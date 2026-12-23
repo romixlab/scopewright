@@ -67,6 +67,11 @@ impl Waiting {
         self.pending.iter().map(|h| h.approval.id)
     }
 
+    /// The approvals the actor called `who` waits on, newest first.
+    pub fn of(&self, who: &str) -> impl Iterator<Item = &ApprovalOwned> {
+        self.pending.iter().filter(move |h| h.who == who).map(|h| &h.approval)
+    }
+
     /// How many calls wait.
     pub fn count(&self) -> Count<Entry, u32> {
         Count::new(u32::try_from(self.pending.len()).expect("at most APPROVALS_MAX calls wait"))

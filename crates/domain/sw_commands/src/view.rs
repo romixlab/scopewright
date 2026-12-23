@@ -9,7 +9,7 @@ use sw_api_types::{
     ActorId, ActorKind, CursorId, EntryRef, MarkerKind, SelectionOwned, SessionTime, TargetOwned, TimeRange, TrackRef, ViewStateOwned,
 };
 use sw_session::{Cursor, Editor, Mover, Pointer, Tapes};
-use sw_view_api::{MARKER_NAME_MAX, NOTE_MAX, PresenceOwned, ViewError};
+use sw_view_api::{LINK_TEXT_MAX, LinkId, LinkInfoOwned, MARKER_NAME_MAX, NOTE_MAX, PresenceOwned, ViewError};
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error, ItemStream};
 use ww_api::prelude::MaxLen;
@@ -85,6 +85,24 @@ impl sw_view_api::View for ViewArea<'_> {
         })?;
         crate::compare::routed(&session, &to);
         Ok(placed.item)
+    }
+
+    async fn link(
+        &self,
+        cx: &CallContext,
+        target: TargetOwned,
+        name: MaxLen<String, MARKER_NAME_MAX>,
+    ) -> Result<MaxLen<String, LINK_TEXT_MAX>, CallError<ViewError>> {
+        crate::links::link(self.process, cx, target, name)
+    }
+
+    async fn linked(&self, cx: &CallContext, link: LinkId) -> Result<LinkInfoOwned, CallError<ViewError>> {
+        crate::links::linked(self.process, self.process.session(cx).id, link).ok_or(CallError::Api(crate::links::UNKNOWN))
+    }
+
+    async fn show_link(&self, cx: &CallContext, link: LinkId) -> Result<(), CallError<ViewError>> {
+        let by = self.mover(cx)?;
+        crate::links::show(self.process, cx, by, link)
     }
 
     async fn follow(&self, cx: &CallContext, actor: ActorId, on: bool) -> Result<(), CallError<ViewError>> {

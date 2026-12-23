@@ -1,0 +1,34 @@
+---
+id: AI-26
+title: Start of an agent
+status: wip
+summary: The tile starts Claude, Codex, Gemini, the login shell or any command, with the login shell's environment, in the project's folder.
+code:
+  - crates/domain/sw_agent/src/presets.rs
+  - crates/domain/sw_agent/src/find.rs
+  - crates/domain/sw_agent/src/shell_env.rs
+  - crates/domain/sw_agent/src/command.rs
+  - crates/ui/sw_agent_ui/src/start.rs
+tests:
+  - crates/tests/sw_fake_agent/tests/it/tile.rs
+---
+
+- The start page lists every preset: Claude, Codex, Gemini, Shell, Command. One whose program is not found stays listed,
+  disabled, with the folders searched, a link to its install page and a field for its path.
+- Found: first in the login shell's `PATH`, then in the folders the installers use (`~/.local/bin`, `~/.claude/local`,
+  Homebrew, npm's). Only a file that may be run counts: its mode on Unix, an ending of `PATHEXT` on Windows.
+- The login shell's environment is asked for once per app, off the UI thread: `$SHELL -l -i -c` with a marker around
+  `env -0`, at most 5 s. Past that, or when the shell fails, the app's own environment is used and a notice says so.
+  Windows asks nothing. The environment is never logged.
+- The folder is the project file's, else the last one used on this PC; the page shows it and lets it be changed.
+- Claude: `--mcp-config` with the server as JSON text, and `--session-id UUID` or `--resume UUID`. Never
+  `--strict-mcp-config`, so the person's own servers stay.
+- Codex: `-c mcp_servers.scopewright.command`, `.args` and `.env_vars`, which names both variables; Codex passes no other. A
+  conversation goes on with `codex resume --last`, or its picker.
+- Gemini takes no server on its command line. Connect shows and runs, once, `gemini mcp add -s user` with both variables.
+  A conversation goes on with `--resume latest`, or its picker.
+- Shell is the login shell and is not connected to the app. Command is split into arguments as a shell would and never
+  passed to one; an open quote is refused.
+- No argument or button ever changes an agent's trust, sandbox or permissions: no `--trust`, no
+  `default_tools_approval_mode`, no `--dangerously...`. The agent asks its own questions in its terminal.
+- Missing: all but the typed command and a program found in `PATH`.

@@ -10,7 +10,8 @@ use std::cell::Cell;
 use std::sync::Arc;
 use sw_actors_ui::AgentsPanel;
 use sw_api::sw_api_types::{RunId, SessionId};
-use sw_commands::Commands;
+use sw_api::sw_layouts_api::WidgetPlace;
+use sw_commands::{Commands, Placement};
 use sw_session_ui::{Dialogs, Files, Keeper, Notice, ProjectTabs, Projects, Recoverer, SourcesPanel};
 use ve_app::prelude::Widget;
 use ve_app::{Layout, Shell, ShellOptions, ShellOutput, Side, Slots};
@@ -20,7 +21,7 @@ use ve_theme::panel::Shown;
 
 use crate::edit::{self, AgentsWindow, Waits};
 use crate::inputs::Inputs;
-use crate::own_tabs::{self, BESIDE_SHARE, Desks, Place};
+use crate::own_tabs::{self, BESIDE_SHARE, Desks};
 use crate::pages::{self, PAGES_GROUP, PAGES_TITLE, Page, SOURCES_TOOL};
 use crate::record;
 use crate::settings::{self, Layered};
@@ -253,13 +254,14 @@ impl Window {
         self.desks.to_resume(&self.shell)
     }
 
-    /// Opens `widget` on the desk of session `of`, of the one shown when `None`: a tab in front. The demo's XY view is a
-    /// tile beside the timeline instead, which stays in front (PLAT-60).
-    pub(crate) fn open_widget(&mut self, of: Option<SessionId>, widget: Box<dyn Widget>) {
+    /// Opens `widget` on the desk of session `of`, of the one shown when `None`: as its placement says, else as a tab in
+    /// front. The demo's XY view is a tile beside the timeline instead, which stays in front (PLAT-60).
+    pub(crate) fn open_widget(&mut self, of: Option<SessionId>, (widget, placed): (Box<dyn Widget>, Option<Placement>)) {
         let of = of.unwrap_or_else(|| self.commands.focused());
         let beside = self.commands.is_demo(of) && sw_timeline_ui::is_xy(&*widget);
-        let place = if beside { Place::Beside } else { Place::Tab };
-        self.desks.open_on(&mut self.shell, of, (widget, place));
+        let default = if beside { WidgetPlace::Beside } else { WidgetPlace::Tab };
+        let placed = placed.unwrap_or(Placement { place: default, at: None });
+        self.desks.open_on(&mut self.shell, of, (widget, placed));
     }
 
     /// Closes the tiles, on every page, whose project closed; those of no project stay.
