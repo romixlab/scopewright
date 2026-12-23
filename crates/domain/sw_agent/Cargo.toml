@@ -17,6 +17,7 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 # the session a tile's agent acts on, the target a line hands over
 sw_api_types = { workspace = true, features = ["std"] }
+# how long the login shell may take
 ww_si = { workspace = true, features = ["std"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]

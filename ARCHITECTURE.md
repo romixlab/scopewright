@@ -114,6 +114,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_settings`](crates/foundation/sw_settings) | foundation | Typed app settings, saved and loaded so that old files keep loading |
 | [`sw_actors`](crates/domain/sw_actors) | domain | Actors and their policies by effect: ask, allow or refuse, grants per device, approvals, full auto, the stop switch |
 | [`sw_adc`](crates/domain/sw_adc) | domain | Analog-to-digital converter channels as series tracks |
+| [`sw_agent`](crates/domain/sw_agent) | domain | Agents that run in a tile: which programs, how each starts, the token that ties one to its tile, and its life |
 | [`sw_audio_in`](crates/domain/sw_audio_in) | domain | A sound card's input as the audio input panel sees it: its card and readings over the API, what the panel asks of it, its phase |
 | [`sw_can`](crates/domain/sw_can) | domain | CAN buses: frames on a track, send, periodic messages |
 | [`sw_capture`](crates/domain/sw_capture) | domain | A capture: the eventfull run, its tracks, and the writers that turn device streams and observed properties into items |
@@ -146,6 +147,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_decode_dbc`](crates/decoders/sw_decode_dbc) | decoders | CAN signals decoded from frames with a DBC file |
 | [`sw_decode_usb_pd`](crates/decoders/sw_decode_usb_pd) | decoders | USB Power Delivery: messages and their data objects decoded from raw frames |
 | [`sw_actors_ui`](crates/ui/sw_actors_ui) | ui | The Agents panel: connected agents, their commands, pending approvals, grants and the stop button |
+| [`sw_agent_ui`](crates/ui/sw_agent_ui) | ui | The agent tile: an agent's program in a terminal, its start and end, the approvals it waits for |
 | [`sw_audio_in_ui`](crates/ui/sw_audio_in_ui) | ui | The audio input panel: a sound card's input, probe, recording settings, live readings and notices |
 | [`sw_can_ui`](crates/ui/sw_can_ui) | ui | CAN panels: the frame table, send and periodic messages |
 | [`sw_decode_ui`](crates/ui/sw_decode_ui) | ui | Decoders attached to tracks, their parameters, and decoded items as tables |
@@ -168,6 +170,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`scopewright`](crates/product/scopewright) | product | The Scopewright app: a protocol analyzer and test bench that shows buses, signals, power and packets on one timeline |
 | [`sw_launch`](crates/product/sw_launch) | product | The launcher of an installed Scopewright: starts the current release of the install, falling back to the last good one |
 | [`sw_worker`](crates/product/sw_worker) | product | The decoder worker: a process here or on another machine that runs decoders, so a bad packet ends one worker, not the session |
+| [`sw_fake_agent`](crates/tests/sw_fake_agent) | tests | A program that behaves like an agent in a tile: prints a recorded screen, tells its status and calls one MCP tool |
 | [`sw_fake_device`](crates/tests/sw_fake_device) | tests | A fake device in memory that serves the Portwright interface with a fixed clock, for tests without hardware |
 | [`sw_hub_testkit`](crates/tests/sw_hub_testkit) | tests | A real WireWeaver hub in a directory of its own with one device behind it, for the tests of the code that reaches the hub |
 | [`sw_hub_testkit_api`](crates/tests/sw_hub_testkit_api) | tests | The API of the test hub's device: wire_weaver generates its server only outside the crate that declares it |

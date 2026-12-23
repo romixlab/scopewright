@@ -3,11 +3,11 @@
 //! The shell is asked once, off the UI's thread, for its variables between two markers. Its own output around them, such
 //! as a greeting, is thrown away. Windows gives every program the same environment, so it asks nothing there.
 
-use core::time::Duration;
 use std::collections::HashMap;
+use ww_si::Millis;
 
 /// How long the shell may take: then the app's own environment is used, and a notice says so.
-pub const ENV_WAIT_MAX: Duration = Duration::from_secs(5);
+pub const ENV_WAIT_MAX: Millis<u32> = Millis::new(5_000);
 
 /// The variables a program in a tile gets.
 #[derive(Clone, Default, PartialEq, Eq)]
@@ -42,7 +42,7 @@ pub enum ShellEnvError {
 impl core::fmt::Display for ShellEnvError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            Self::TimedOut => write!(f, "the login shell took longer than {} s", ENV_WAIT_MAX.as_secs()),
+            Self::TimedOut => write!(f, "the login shell took longer than {ENV_WAIT_MAX}"),
             Self::NotStarted => f.write_str("the login shell did not start"),
             Self::Unread => f.write_str("the login shell printed no environment"),
         }

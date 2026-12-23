@@ -1,13 +1,25 @@
 //! The tile before its program runs: the presets, the folder, and the start (AI-26).
 
 use egui::Ui;
-use sw_agent::{Conversation, Preset, TileId};
+#[cfg(not(target_arch = "wasm32"))]
+use std::path::PathBuf;
+use sw_agent::{Conversation, Preset};
+#[cfg(not(target_arch = "wasm32"))]
+use sw_agent::{Launch, Seat, ShellEnv, TileId, Token};
+#[cfg(not(target_arch = "wasm32"))]
 use sw_commands::Commands;
-use ve_theme::{Tone, UiExt as _};
+use ve_theme::{Tip, Tone, UiExt as _};
 
-/// Why no preset can be used on the web.
-#[cfg(target_arch = "wasm32")]
-const WEB: &str = "Programs run in the installed app only";
+/// Why `preset` cannot start now; `typed` is the command line of [Preset::Other].
+const fn off(preset: Preset, typed: &str) -> Option<&'static str> {
+    if cfg!(target_arch = "wasm32") {
+        Some("Programs run in the installed app only")
+    } else if matches!(preset, Preset::Other) && typed.trim_ascii().is_empty() {
+        Some("Type a command line below first")
+    } else {
+        None
+    }
+}
 
 /// What to start.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -43,15 +55,12 @@ impl StartPage {
         // path; the working folder; Gemini's Connect button with the command it runs.
         ui.horizontal_wrapped(|ui| {
             for preset in Preset::ALL {
-                let is_ready = preset != Preset::Other || !self.typed.trim().is_empty();
-                #[cfg(target_arch = "wasm32")]
-                let is_ready = is_ready && false;
-                let button = ui.add_enabled(is_ready, egui::Button::new(preset.name()));
-                #[cfg(target_arch = "wasm32")]
-                let button = button.on_disabled_hover_text(WEB);
+                let why = off(preset, &self.typed);
+                let button = ui.add_enabled(why.is_none(), egui::Button::new(preset.name()));
                 if button.clicked() {
                     chosen = Some(Choice::new(preset));
                 }
+                Tip::new(preset.name()).text("Starts it in this tile").off_because(why).show(button);
             }
         });
         let field = egui::TextEdit::singleline(&mut self.typed).hint_text("A command and its arguments");
@@ -75,6 +84,24 @@ pub(crate) struct Begun {
     pub(crate) running: std::sync::Arc<crate::running::Running>,
 }
 
+/// The program of `preset` on this PC and the arguments typed for it; `typed` is the command line of [Preset::Other].
+#[cfg(not(target_arch = "wasm32"))]
+fn program(preset: Preset, typed: &str, env: &ShellEnv) -> Result<(PathBuf, Vec<String>), String> {
+    let mut words = match preset {
+        Preset::Other => sw_agent::split(typed).map_err(|error| error.to_string())?,
+        Preset::Shell => vec![env.variables.get("SHELL").cloned().unwrap_or_else(|| "/bin/sh".to_owned())],
+        Preset::Claude | Preset::Codex | Preset::Gemini => preset.program().into_iter().map(str::to_owned).collect(),
+    }
+    .into_iter();
+    let first = words.next().ok_or("no program is named")?;
+    if first.contains(['/', '\\']) {
+        return Ok((first.into(), words.collect()));
+    }
+    let path = env.variables.get("PATH").map(std::ffi::OsString::from);
+    let found = sw_agent::find(&first, path.as_deref(), None).map_err(|error| error.to_string())?;
+    Ok((found, words.collect()))
+}
+
 /// Starts `choice` in `tile` for the project `commands` shows; `typed` is the command line of [Preset::Other].
 ///
 /// # Errors
@@ -82,30 +109,18 @@ pub(crate) struct Begun {
 /// Why it did not start, in words for the tile.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn begin(commands: &Commands, (tile, choice): (TileId, &Choice), typed: &str, ctx: &egui::Context) -> Result<Begun, String> {
-    use sw_agent::{Launch, Seat, ShellEnv, Token};
     let agents = commands.agents();
     // TODO(AI-26): `ShellEnv::ask` once per app, off the UI's thread, with a notice of its fallback; the folder of the
     // project's file, else the last one used; the conversation's id kept on this PC.
     let env = ShellEnv::of_app(None);
-    let words = match choice.preset {
-        Preset::Other => sw_agent::split(typed).map_err(|error| error.to_string())?,
-        Preset::Shell => vec![env.variables.get("SHELL").cloned().unwrap_or_else(|| "/bin/sh".to_owned())],
-        Preset::Claude | Preset::Codex | Preset::Gemini => choice.preset.program().into_iter().map(str::to_owned).collect(),
-    };
-    let (first, rest) = words.split_first().ok_or("no program is named")?;
-    let program = if first.contains(['/', '\\']) {
-        first.into()
-    } else {
-        let path = env.variables.get("PATH").map(std::ffi::OsString::from);
-        sw_agent::find(first, path.as_deref(), None).map_err(|error| error.to_string())?
-    };
+    let (program, typed) = program(choice.preset, typed, &env)?;
     let app = std::env::current_exe().map_err(|error| format!("the app's own program is not known: {error}"))?;
     let token = Token::random().map_err(|error| format!("the system gives no random number: {error}"))?;
     let conversation = choice.resumed.clone().unwrap_or(Conversation::New(String::new()));
     let command = sw_agent::command(&Launch {
         preset: choice.preset,
         program: &program,
-        typed: rest,
+        typed: &typed,
         app: &app,
         window: agents.host().window,
         token: &token,

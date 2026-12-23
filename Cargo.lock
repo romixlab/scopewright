@@ -5817,6 +5817,7 @@ dependencies = [
  "ve_terminal",
  "ve_theme",
  "ve_widget",
+ "ww_si",
 ]
 
 [[package]]

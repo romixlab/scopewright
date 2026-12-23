@@ -2,7 +2,7 @@
 id: AI-25
 title: Agent tile
 status: wip
-summary: A coding agent such as Claude Code runs in a terminal in a tile, and lives as long as its tile or its project is open.
+summary: A coding agent such as Claude Code runs in a terminal in a tile, and lives while its tile or project is open.
 code:
   - crates/ui/sw_agent_ui/src/widget.rs
   - crates/ui/sw_agent_ui/src/title.rs

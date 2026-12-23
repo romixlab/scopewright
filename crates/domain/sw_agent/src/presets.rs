@@ -35,20 +35,26 @@ impl Preset {
 
     /// The program looked for in the folders of `PATH`; `None` where the person or the system names it.
     pub const fn program(self) -> Option<&'static str> {
-        match self {
-            Self::Claude => Some("claude"),
-            Self::Codex => Some("codex"),
-            Self::Gemini => Some("gemini"),
-            Self::Shell | Self::Other => None,
+        match self.published() {
+            Some((program, _)) => Some(program),
+            None => None,
         }
     }
 
     /// The page that tells how to install it.
     pub const fn install_page(self) -> Option<&'static str> {
+        match self.published() {
+            Some((_, page)) => Some(page),
+            None => None,
+        }
+    }
+
+    /// The program of an agent somebody publishes, and the page that tells how to install it.
+    const fn published(self) -> Option<(&'static str, &'static str)> {
         match self {
-            Self::Claude => Some("https://code.claude.com/docs/en/setup"),
-            Self::Codex => Some("https://developers.openai.com/codex/cli"),
-            Self::Gemini => Some("https://github.com/google-gemini/gemini-cli"),
+            Self::Claude => Some(("claude", "https://code.claude.com/docs/en/setup")),
+            Self::Codex => Some(("codex", "https://developers.openai.com/codex/cli")),
+            Self::Gemini => Some(("gemini", "https://github.com/google-gemini/gemini-cli")),
             Self::Shell | Self::Other => None,
         }
     }

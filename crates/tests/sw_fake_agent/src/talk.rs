@@ -40,6 +40,11 @@ fn talk(server: &[String]) -> io::Result<ExitCode> {
     }
     write!(out, "{DONE}ready\r\n")?;
     out.flush()?;
+    repeat(&mut out)
+}
+
+/// Says each line typed again, until `quit CODE` or the end of the input.
+fn repeat(out: &mut impl io::Write) -> io::Result<ExitCode> {
     for line in io::stdin().lock().lines() {
         let line = line?;
         if let Some(code) = line.strip_prefix("quit ") {
@@ -56,23 +61,27 @@ fn talk(server: &[String]) -> io::Result<ExitCode> {
 fn ask_who(program: &str, args: &[String]) -> io::Result<String> {
     let mut server = Command::new(program).args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()?;
     let closed = || io::Error::other("the server has no pipe");
-    let mut to = server.stdin.take().ok_or_else(closed)?;
+    let to = server.stdin.take().ok_or_else(closed)?;
     let mut from = BufReader::new(server.stdout.take().ok_or_else(closed)?);
+    let result = call_me(to, &mut from)?;
+    server.wait()?;
+    let text = result.pointer("/content/0/text").and_then(Value::as_str);
+    Ok(text.ok_or_else(|| io::Error::other(format!("not a tool's answer: {result}")))?.to_owned())
+}
+
+/// Greets the server and calls `actors.me`: the result of the call. The server hears the end as `to` closes.
+fn call_me(mut to: impl io::Write, from: &mut impl io::BufRead) -> io::Result<Value> {
     let hello = json!({
         "protocolVersion": "2025-06-18",
         "capabilities": {},
         "clientInfo": { "name": "fake-agent", "version": "1.0" },
     });
     writeln!(to, "{}", json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": hello }))?;
-    answer(&mut from, 1)?;
+    answer(from, 1)?;
     writeln!(to, "{}", json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }))?;
     let call = json!({ "name": "query", "arguments": { "path": "actors.me" } });
     writeln!(to, "{}", json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": call }))?;
-    let result = answer(&mut from, 2)?;
-    drop(to);
-    server.wait()?;
-    let text = result.pointer("/content/0/text").and_then(Value::as_str);
-    Ok(text.ok_or_else(|| io::Error::other(format!("not a tool's answer: {result}")))?.to_owned())
+    answer(from, 2)
 }
 
 /// The result of request `id`, past the notifications before it.

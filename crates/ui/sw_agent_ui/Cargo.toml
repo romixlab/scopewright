@@ -32,6 +32,8 @@ ve_basics = { workspace = true }
 # the agent's screen
 ve_terminal = { workspace = true }
 ve_theme = { workspace = true }
+# how long the strip's buttons sleep
+ww_si = { workspace = true, features = ["std"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 # the agent's program in a pseudo terminal; a browser starts none
