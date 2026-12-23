@@ -3,7 +3,8 @@
 //!
 //! [Director] plays the loop. Each [Director::advance] moves its clock on, begins the scene due in a store of its own
 //! ([Director::captures]), writes what the scene records up to then, and says how the view shows it
-//! ([Director::camera]). The timeline draws that store while the person's session holds no track; the person's
+//! ([Director::camera]), which never stands still while a scene shows. What takes longer than a frame, the next scene's
+//! begin and scene 5's heat map, is made ahead on a thread of its own. The timeline draws that store while the person's session holds no track; the person's
 //! session never sees it.
 //!
 //! Scene 1, bits: [font] draws the word 8 rows high, one bit lane per row, and [bits] gives the samples of 8 lanes at
@@ -29,8 +30,10 @@
 //!
 //! [project] writes each scene whole on a run the caller begins, for the demo project to explore (PLAT-60).
 
+mod ahead;
 pub mod bits;
 mod can;
+mod creep;
 mod director;
 pub mod font;
 mod outline;

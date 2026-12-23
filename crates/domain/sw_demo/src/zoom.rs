@@ -5,7 +5,9 @@
 //! ends, so a zoom over four orders of magnitude reads as one motion.
 
 use crate::bits::{self, SAMPLE_CLOCK, WORD_SAMPLES};
-use sw_capture::{Tick, TickSpan};
+use crate::creep::{creep, span_of};
+use crate::director::WORD_HOLDS;
+use sw_capture::TickSpan;
 use ww_si::units::Sample;
 use ww_si::{Count, Micros, Nanos};
 
@@ -16,11 +18,13 @@ pub(crate) const ZOOM: Micros<u32> = Micros::new(8_000_000);
 /// top and bottom, so each lane steps between dark and lit.
 const DEEPEST: (usize, usize) = (13, 17);
 
-/// A place the camera rests on.
+/// A place the camera turns at.
 #[derive(Clone, Copy)]
 enum Stop {
-    /// The whole word, as scene 1 ends.
+    /// The whole word.
     Word,
+    /// The whole word as scene 1 ends, the camera crept back from it all the hold.
+    Held,
     /// The zoom column of the word at this level, 0 the outermost: the word of the level below.
     Column(u32),
     /// A few columns of the deepest word, 7 samples each.
@@ -35,23 +39,23 @@ struct Leg {
     to: Stop,
 }
 
-/// The legs in order; between them the camera rests where the last one ended.
+/// The legs in order, each from where the last one ended; the ease at both ends of a leg is the rest between two.
 const LEGS: [Leg; 4] = [
     Leg {
         start: Micros::new(0),
-        glide: Micros::new(2_400_000),
-        from: Stop::Word,
+        glide: Micros::new(2_800_000),
+        from: Stop::Held,
         to: Stop::Column(0),
     },
     Leg {
         start: Micros::new(2_800_000),
-        glide: Micros::new(2_400_000),
+        glide: Micros::new(2_800_000),
         from: Stop::Column(0),
         to: Stop::Column(1),
     },
     Leg {
         start: Micros::new(5_600_000),
-        glide: Micros::new(1_000_000),
+        glide: Micros::new(1_400_000),
         from: Stop::Column(1),
         to: Stop::Samples,
     },
@@ -72,33 +76,24 @@ pub(crate) fn span_at(into: Micros<u32>) -> TickSpan {
     let leg = LEGS.iter().rev().find(|leg| leg.start <= into).expect("the first leg starts at 0");
     let gone = f64::from(into.get().saturating_sub(leg.start.get()));
     let part = (gone / f64::from(leg.glide.get())).min(1.0);
-    let (start, length) = between(ticks_of(leg.from), ticks_of(leg.to), smoothstep(part));
-    // Ticks of the word's first 6.1 s, far inside an i64 and exact in an f64.
-    #[expect(clippy::cast_possible_truncation, reason = "a tick of the word's span, rounded")]
-    let (from, to) = (start.round() as i64, (start + length).round() as i64);
-    TickSpan::new(Tick(from), Tick(to.max(from + 1))).expect("a span longer than nothing")
+    span_of(between(ticks_of(leg.from), ticks_of(leg.to), smoothstep(part)))
 }
 
-/// The span scene 1 fits and scene 2 starts and ends on: the whole word.
+/// The span scene 1 fits and scene 2 ends on: the whole word.
 pub(crate) fn word_span() -> TickSpan {
-    let (start, length) = ticks_of(Stop::Word);
-    #[expect(clippy::cast_possible_truncation, reason = "ticks of whole samples, exact in an f64")]
-    let (from, to) = (start as i64, (start + length) as i64);
-    TickSpan::new(Tick(from), Tick(to)).expect("the word lasts longer than nothing")
+    span_of(ticks_of(Stop::Word))
 }
 
 /// The zoom column scene 2 dives into first, marked as scene 1 ends.
 pub(crate) fn target_span() -> TickSpan {
-    let (start, length) = ticks_of(Stop::Column(0));
-    #[expect(clippy::cast_possible_truncation, reason = "ticks of whole samples, exact in an f64")]
-    let (from, to) = (start as i64, (start + length) as i64);
-    TickSpan::new(Tick(from), Tick(to)).expect("a column lasts longer than nothing")
+    span_of(ticks_of(Stop::Column(0)))
 }
 
 /// Where `stop` starts and how long it lasts, in ticks of the scene's clock, one a nanosecond.
 fn ticks_of(stop: Stop) -> (f64, f64) {
     let (start, samples) = match stop {
         Stop::Word => (Count::new(0), WORD_SAMPLES),
+        Stop::Held => return creep(ticks_of(Stop::Word), WORD_HOLDS),
         Stop::Column(level) => bits::zoom_column(level),
         Stop::Samples => bits::deepest_columns(DEEPEST.0, DEEPEST.1),
     };
@@ -133,7 +128,7 @@ pub(crate) fn smoothstep(part: f64) -> f64 {
 
 #[cfg(test)]
 mod tests {
-    use super::{LEGS, Stop, ZOOM, between, span_at, ticks_of};
+    use super::{LEGS, Stop, ZOOM, between, span_at, ticks_of, word_span};
     use ww_si::Micros;
 
     /// The span as start and length in whole ticks.
@@ -144,14 +139,20 @@ mod tests {
     }
 
     #[test]
-    fn each_leg_ends_on_its_stop_and_rests_there() {
+    fn each_leg_ends_on_its_stop_where_the_next_one_starts() {
         for leg in &LEGS {
             let arrived = Micros::new(leg.start.get() + leg.glide.get());
             let span = span_at(arrived);
             let (start, length) = rounded(ticks_of(leg.to));
             assert_eq!((span.start().0, span.end().0 - span.start().0), (start, length));
         }
-        assert_eq!(span_at(Micros::new(0)), span_at(ZOOM), "the scene starts and ends on the whole word");
+        assert_eq!(span_at(ZOOM), word_span(), "the scene ends on the whole word");
+        let ends = LEGS.map(|leg| leg.start.get() + leg.glide.get());
+        assert_eq!(
+            ends,
+            [LEGS[1].start.get(), LEGS[2].start.get(), LEGS[3].start.get(), ZOOM.get()],
+            "no rest between two legs"
+        );
     }
 
     #[test]

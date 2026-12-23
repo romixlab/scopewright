@@ -11,6 +11,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
 use std::path::Path;
 use std::sync::{Arc, LazyLock};
+use std::time::{Duration, Instant};
 use sw_actors::{Actors, Settings};
 use sw_api::Scopewright as _;
 use sw_api::sw_session_api::{SESSION_NAME_MAX, Session as _};
@@ -55,13 +56,19 @@ fn demo_over() -> (Harness<'static, State>, TestSession) {
 
 /// [demo_over] in a window of `size`.
 fn demo_sized(size: [f32; 2]) -> (Harness<'static, State>, TestSession) {
+    let (mut h, commands) = demo_unstarted(size, STEP);
+    h.step();
+    (h, commands)
+}
+
+/// [demo_sized] before its first frame, `step` seconds of egui's time between two frames.
+fn demo_unstarted(size: [f32; 2], step: f32) -> (Harness<'static, State>, TestSession) {
     let clock = Arc::new(SteppingClock::new(0));
     let actors = Actors::new(PERSON, Settings::default(), clock.now()).expect("the person joins");
     let commands = TestSession::new(Arc::new(actors), clock);
     commands.set_snapshots(&SNAPSHOTS);
-    let mut h = harness_stepped(commands.clone(), TimelinePanel::default(), (size, STEP));
+    let h = harness_stepped(commands.clone(), TimelinePanel::default(), (size, step));
     sw_timeline_ui::allow_demo(&h.ctx, true);
-    h.step();
     (h, commands)
 }
 
@@ -571,4 +578,36 @@ fn the_start_card_stays_inside_the_lanes_at_every_height() {
     }
     let forms = [(1, 1, "stack"), (1, 0, "stack"), (1, 0, "row"), (1, 0, "none")];
     assert!(seen.starts_with(&forms), "text, then stack, then row go first: {seen:?}");
+}
+
+/// The longest a frame of the loop takes on the UI's thread: past it the person sees it stop.
+const FRAME_MAX: Duration = Duration::from_millis(50);
+
+/// The loop's scenes at 60 frames a second in a window as wide as a laptop's: each frame's time into the loop and how
+/// long it took.
+fn frames_of_the_loop() -> Vec<(Micros<u32>, Duration)> {
+    let (mut h, _) = demo_unstarted([1_672.0, 557.0], 1.0 / 60.0);
+    let mut frames = Vec::new();
+    loop {
+        let start = Instant::now();
+        h.step();
+        let took = start.elapsed();
+        let at = h.state().panel.demo_at().unwrap_or(Micros::new(0));
+        frames.push((at, took));
+        if at >= Micros::new(57_500_000) {
+            return frames;
+        }
+    }
+}
+
+/// The loop played twice, the faster of each frame's two runs held to the bound: what else the PC did then slows one
+/// run, the loop's own work both.
+#[test]
+#[cfg_attr(debug_assertions, ignore = "times frames: run it with --release")]
+fn no_frame_of_the_loop_takes_longer_than_its_bound() {
+    let (first, second) = (frames_of_the_loop(), frames_of_the_loop());
+    assert_eq!(first.len(), second.len(), "the same frames both times");
+    let mut frames: Vec<_> = first.iter().zip(&second).map(|(a, b)| (a.1.min(b.1), a.0)).collect();
+    frames.sort_unstable_by(|a, b| b.cmp(a));
+    assert!(frames[0].0 < FRAME_MAX, "a frame {:?} into the loop took {:?}", frames[0].1, frames[0].0);
 }
