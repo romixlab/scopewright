@@ -40,6 +40,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Quitting keeps a recording nobody saved on its tape, so it shows when the project opens again (PLAT-8).
 - A reopened project gets its second timeline back while another project is open (PLAT-8).
 - A Restart cancelled in the save question no longer restarts into the update at the next quit (PLAT-48).
+- The demo's CAN lanes no longer say stale; its heat map shows only once the lanes fold into it (PLAT-61).
 
 ## [0.35.0] - 2026-12-23
 

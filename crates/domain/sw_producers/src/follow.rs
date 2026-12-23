@@ -47,7 +47,7 @@ enum Shows {
     Waits,
     /// Now.
     Shown,
-    /// When the caller shows it: [Follow::kept_back].
+    /// When the caller shows it: begun with `RunOptions::kept_back`.
     KeptBack,
 }
 
@@ -88,8 +88,9 @@ where
 {
     /// Begins `F` over events track `input` of run `input_run` in `store` with `settings`, as a run of `store` written
     /// with `options` that shows over its track once it holds an item, over `range` of the timeline or all of it when
-    /// `None`. `resolve` finds the API snapshots a field needs that the items' bundle leaves out: a quantity's `Fixed`,
-    /// such as a burst's peak.
+    /// `None`. With `RunOptions::kept_back` it stays off the timeline however much it holds: the caller shows its run
+    /// when the time comes, as for a result made ahead of its use. `resolve` finds the API snapshots a field needs that
+    /// the items' bundle leaves out: a quantity's `Fixed`, such as a burst's peak.
     ///
     /// # Errors
     ///
@@ -101,6 +102,7 @@ where
         (range, resolve): (Option<ClockSpan>, Resolve<'_, '_>),
     ) -> Result<Self, F::Error> {
         let held = store.read_run(input_run)?;
+        let shows = if options.kept_back { Shows::KeptBack } else { Shows::Waits };
         let producer = F::begin(store, (input_run, held.chain_of(input), input), settings, options, resolve)?;
         let track = describe::track_def_id(producer.def());
         let clock = EventsInput::of(held.chain_of(input), input).ok().map(|input| input.clock);
@@ -112,17 +114,9 @@ where
             producer,
             track,
             range,
-            shows: Shows::Waits,
+            shows,
             behind,
         })
-    }
-
-    /// The same result, kept off the timeline however much it holds: the caller shows its run when the time comes, as
-    /// for a result made ahead of its use.
-    #[must_use]
-    pub fn kept_back(mut self) -> Self {
-        self.shows = Shows::KeptBack;
-        self
     }
 
     /// The result's run.
@@ -177,8 +171,8 @@ where
     }
 
     /// Writes what is left and closes the result's run, shown over its track if it holds an item and is not
-    /// [kept back](Self::kept_back): what is written is the whole result. A result stopped early closes so too; the
-    /// caller drops its run where it is not wanted.
+    /// kept back: what is written is the whole result. A result stopped early closes so too; the caller drops its run
+    /// where it is not wanted.
     ///
     /// # Errors
     ///

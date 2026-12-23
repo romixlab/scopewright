@@ -21,4 +21,6 @@ horizontal ones; the filters then fold into an ID heat map (TL-264).
   falling (eventfull's TL-270) so the lowest identifiers stay on top (`crates/domain/sw_demo/src/can.rs`,
   `scene/can.rs`; the loop's lane settings in `crates/ui/sw_timeline_ui/src/demo.rs`). The filters and the heat map
   are the app's producers (`sw_producers`), which read the frames' identifiers with the app's API snapshots.
-- Tests: `sw_demo/tests/it/main.rs` (the frames pass the filters whole, the heat map's grid is 120 by 32).
+- The heat map is counted ahead of the fold, its run kept off the timeline until then (`RunOptions::kept_back`).
+- Tests: `sw_demo/tests/it/main.rs` (the frames pass the filters whole, the heat map's grid is 120 by 32);
+  `sw_timeline_ui/tests/it/demo.rs` (no lane stale after the scene).
