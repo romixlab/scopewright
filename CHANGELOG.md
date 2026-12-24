@@ -78,6 +78,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Agents and scripts create tracks and append values; the tracks save with the project and undo (SCR-1).
 - Agents, scripts and their analyses add at most `session.added_max` to a session, 4 GiB by default (SCR-1).
 - A stopped analysis says what used the limit and which setting raises it (SCR-1).
+- Saving a span refuses items of one time that take over 256 MiB of memory (SCR-1).
 - Scripts multiply and divide quantities, and a wrong argument says what it takes and what came (SCR-1).
 - A script check tells wrong units, arguments and names, and lists every command a script can reach (SCR-1).
 - The check of a script takes a bounded time and leaves the rest of the app running meanwhile (SCR-1).

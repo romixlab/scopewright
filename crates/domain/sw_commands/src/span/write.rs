@@ -1,5 +1,6 @@
 //! The items of a clip written on its run, track by track.
 
+use super::room::Room;
 use super::{Items, Reply, Source, go_on, internal};
 use crate::read::{Opened, unread};
 use crate::record::too_many;
@@ -12,11 +13,14 @@ use sw_capture::{Capture, Tick};
 use sw_capture_api::CaptureError;
 use sw_reader::{ALL_TIME, PlacedItem};
 use sw_session::CopyWriter;
+use sw_settings::Bytes;
 use wire_weaver::call::CallError;
 use ww_si::Magnitude;
 
 /// Most different items that start at one time on a track copied from several runs.
 const SAME_MAX: usize = 1 << 20;
+/// Most bytes they take in memory.
+const SAME_BYTES_MAX: Bytes = Bytes::new(256 << 20);
 
 /// Writes one track of the clip from `sources`, in order of start. An item another run holds just as well, as a clip
 /// saved before does, is written once. Gives where the latest of its items ends, on the session's clock.
@@ -78,7 +82,10 @@ impl<'s> Merged<'s> {
     /// Those of `sources` in `range`, each read through its track in `opened`.
     fn of(sources: &'s [Source], opened: &'s [Opened<'_>], range: &'s Range<Tick>) -> Reply<Self> {
         let heads = sources.iter().zip(opened).map(|(source, opened)| source.items(opened, range));
-        Ok(Self { heads: heads.collect::<Reply<_>>()?, same: Same::default() })
+        Ok(Self {
+            heads: heads.collect::<Reply<_>>()?,
+            same: Same::within(SAME_BYTES_MAX),
+        })
     }
 
     /// The next item no other run gave before; `None` after the last.
@@ -106,23 +113,31 @@ fn earliest(heads: &mut [Peekable<Items<'_>>]) -> Option<(usize, Result<PlacedIt
 }
 
 /// The items written at the start the copy reached, to find one that several runs hold.
-#[derive(Default)]
 struct Same {
     start: Option<Tick>,
     /// The first run that gave each: by its end, flags, scale and payload.
     first: HashMap<(Tick, u32, Option<Magnitude>, Vec<u8>), usize>,
+    /// What more of them may take in memory.
+    room: Room,
 }
 
 impl Same {
+    /// None yet, which take at most `max` in memory.
+    fn within(max: Bytes) -> Self {
+        Self { start: None, first: HashMap::new(), room: Room::new(max) }
+    }
+
     /// Whether a run other than `run` gave `item` before. What one run holds twice is two items.
     ///
     /// # Errors
     ///
-    /// [LimitError::TooMany](sw_api_types::LimitError::TooMany) past [SAME_MAX] items at one start.
+    /// [LimitError::TooMany](sw_api_types::LimitError::TooMany) past [SAME_MAX] items at one start, an invalid
+    /// argument once they take more memory than there is room for.
     fn is_from_another(&mut self, run: usize, item: &PlacedItem) -> Reply<bool> {
         if self.start != Some(item.start) {
             self.start = Some(item.start);
             self.first.clear();
+            self.room.clear();
         }
         let key = (item.end, item.flags, item.scale, item.payload.clone());
         if let Some(first) = self.first.get(&key) {
@@ -131,6 +146,7 @@ impl Same {
         if self.first.len() >= SAME_MAX {
             return Err(CallError::Api(too_many(SAME_MAX)));
         }
+        self.room.take(item)?;
         self.first.insert(key, run);
         Ok(false)
     }
@@ -196,7 +212,7 @@ mod tests {
 
     #[test]
     fn an_item_two_runs_hold_is_one_and_an_item_one_run_holds_twice_is_two() {
-        let mut same = Same::default();
+        let mut same = Same::within(SAME_BYTES_MAX);
         // the items of the first run at a start come before those of the second
         let given = [
             (0, item(1, b"a"), false),
@@ -209,5 +225,17 @@ mod tests {
             let found = same.is_from_another(run, &item).expect("few items");
             assert_eq!(found, held, "item {nth}, of run {run}");
         }
+    }
+
+    #[test]
+    fn the_items_of_one_start_take_a_bounded_part_of_the_memory() {
+        let payload = |nth: u8| [nth; 1 << 10];
+        let mut same = Same::within(Bytes::new(4 << 10));
+        let mut add = |start: i64, nth: u8| same.is_from_another(0, &item(start, &payload(nth)));
+        let held = (0..10).take_while(|nth| add(1, *nth).is_ok()).count();
+        assert_eq!(held, 3, "three of 1 KiB and what is beside them fit 4 KiB");
+        let refused = add(1, 20).expect_err("full");
+        assert!(matches!(refused, CallError::Common(_)), "a typed error: {refused:?}");
+        add(2, 20).expect("the next start begins anew");
     }
 }

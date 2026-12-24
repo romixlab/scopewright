@@ -6,6 +6,7 @@
 //! a run of its own, which joins the tapes only once it is whole. A track keeps its definition, so the clip shows on
 //! the lane it was copied from. A track the session holds in several runs becomes one track of the clip.
 
+mod room;
 mod write;
 
 use crate::calls::{connection, invalid, wrong_state};
@@ -13,13 +14,14 @@ use crate::edits::{Args, Made};
 use crate::host::blocking;
 use crate::lock::locked;
 use crate::made::added_by;
-use crate::memory::{Room, room_for, spill};
+use crate::memory::{self, room_for, spill};
 use crate::process::Process;
 use crate::read::{Opened, Placed, find, ticks, tracks, unread};
 use crate::record::too_many;
 use crate::state::Session;
 use core::iter::Peekable;
 use core::ops::Range;
+use room::Room;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -43,6 +45,8 @@ const WORK: &str = "save a span";
 const SPAN_ITEMS_MAX: Count<Item, u32> = Count::new(1 << 28);
 /// Most items of one track that began before the span and last into it.
 const LEADS_MAX: usize = 1 << 16;
+/// Most bytes such items take in memory, over all tracks of a span.
+const LEADS_BYTES_MAX: Bytes = Bytes::new(64 << 20);
 /// The spec is the one argument a refusal names.
 const ARGS: Args = Args { targets: 0, text: 0, tags: 0 };
 
@@ -128,9 +132,9 @@ fn refused(error: &ItemError) -> Option<CaptureError> {
 /// [CaptureError::NoRoom] when they do not fit and the session has no disk.
 async fn make_room(session: &Arc<Session>, bytes: Bytes) -> Reply<()> {
     match room_for(session, bytes) {
-        Room::Fits => Ok(()),
-        Room::Full(memory_max) => Err(CallError::Api(CaptureError::NoRoom { bytes, memory_max })),
-        Room::Spill => {
+        memory::Room::Fits => Ok(()),
+        memory::Room::Full(memory_max) => Err(CallError::Api(CaptureError::NoRoom { bytes, memory_max })),
+        memory::Room::Spill => {
             let spilled = spill(session, SpillWhy::Copied).await;
             spilled.map(|_| ()).map_err(|error| {
                 let refused = |api| Error::unavailable(format!("no room for the span: {api}"));
@@ -339,20 +343,20 @@ struct Source {
 }
 
 impl Source {
-    fn of(taken: Taken, range: &Range<Tick>, gone: &AtomicBool) -> Reply<Self> {
-        let (leads, within) = Self::found(&taken, range, gone)?;
+    fn of(taken: Taken, range: &Range<Tick>, (room, gone): (&mut Room, &AtomicBool)) -> Reply<Self> {
+        let (leads, within) = Self::found(&taken, range, (room, gone))?;
         Ok(Self { taken, leads, within })
     }
 
     /// The items of `taken` that start before `range`, and how many of its items lie in it.
-    fn found(taken: &Taken, range: &Range<Tick>, gone: &AtomicBool) -> Reply<(Vec<PlacedItem>, Count<Item, u64>)> {
+    fn found(taken: &Taken, range: &Range<Tick>, (room, gone): (&mut Room, &AtomicBool)) -> Reply<(Vec<PlacedItem>, Count<Item, u64>)> {
         let opened = Opened::new(&taken.placed)?;
         let before = Tick(range.start.0.saturating_sub(1));
         let lasts = |item: &PlacedItem| item.end > range.start;
         let last = || opened.reader.last_at(before).map_err(|error| unread(&error));
         let leads: Vec<PlacedItem> = match opened.info.kind {
             TrackKind::State => last()?.into_iter().collect(),
-            TrackKind::Spans => lasting(&opened, range.start, gone)?,
+            TrackKind::Spans => lasting(&opened, range.start, (room, gone))?,
             TrackKind::Series | TrackKind::Points | TrackKind::Unknown(_) => last()?.filter(lasts).into_iter().collect(),
         };
         let starting = opened.reader.count(range).map_err(|error| unread(&error))?;
@@ -390,7 +394,7 @@ impl Source {
 type Items<'s> = Box<dyn Iterator<Item = Result<PlacedItem, StoreError>> + 's>;
 
 /// The spans of the track that start before `at` and end after it.
-fn lasting(opened: &Opened<'_>, at: Tick, gone: &AtomicBool) -> Reply<Vec<PlacedItem>> {
+fn lasting(opened: &Opened<'_>, at: Tick, (room, gone): (&mut Room, &AtomicBool)) -> Reply<Vec<PlacedItem>> {
     let before = ALL_TIME.start..at;
     let mut lasting = Vec::new();
     for item in opened.reader.items(&before).map_err(|error| unread(&error))? {
@@ -402,6 +406,7 @@ fn lasting(opened: &Opened<'_>, at: Tick, gone: &AtomicBool) -> Reply<Vec<Placed
         if lasting.len() >= LEADS_MAX {
             return Err(CallError::Api(too_many(LEADS_MAX)));
         }
+        room.take(&item)?;
         lasting.push(item);
     }
     Ok(lasting)
@@ -412,9 +417,10 @@ fn lasting(opened: &Opened<'_>, at: Tick, gone: &AtomicBool) -> Reply<Vec<Placed
 fn lanes(taken: Vec<Taken>, range: &Range<Tick>, named: bool, gone: &AtomicBool) -> Reply<BTreeMap<TrackId, Vec<Source>>> {
     let mut lanes: BTreeMap<TrackId, Vec<Source>> = BTreeMap::new();
     let mut items: Count<Item, u64> = Count::new(0);
+    let mut room = Room::new(LEADS_BYTES_MAX);
     for one in taken {
         go_on(gone)?;
-        let source = Source::of(one, range, gone)?;
+        let source = Source::of(one, range, (&mut room, gone))?;
         if !source.gives(named) {
             continue;
         }
