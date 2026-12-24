@@ -12,7 +12,8 @@ use sw_mock_portwright::MockPortwright;
 use ve_widget::Widget;
 use ve_widget::context::Context;
 use ww_api::prelude::MaxLen;
-use ww_si::{Count, Item, Millis};
+use ww_si::units::Item;
+use ww_si::{Count, Millis};
 
 /// The role the mock dongle is mounted under.
 pub const ROLE: &str = "portwright0";
