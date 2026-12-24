@@ -6,7 +6,7 @@
 
 mod sums;
 
-use self::sums::{Number, Numbers, Sums};
+use self::sums::{Numbers, Sums, Tally};
 use super::{InputReadings, ReadingsError};
 use crate::locked;
 use crate::streams::{DeviceStream, Feed};
@@ -50,9 +50,10 @@ pub trait ReadingClock: Send + Sync {
 }
 
 /// What the items of an open stream are.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Sent {
     /// Samples, each worth the same in an average.
+    #[default]
     Samples,
     /// A value at each change: it holds until the next one, and counts in an average for as long as it held.
     Changes,
@@ -192,7 +193,7 @@ impl StreamReadings {
         let numbers = Numbers::of(&api, &stream);
         let state = State {
             feeding: Feeding::Closed,
-            tally: Tally { followers: BTreeMap::new(), newest: None, sent: Sent::Samples, away: false },
+            tally: Tally::default(),
             next: 0,
         };
         let shared = Shared {
@@ -497,7 +498,7 @@ impl Drop for Follower {
         let own = matches!(state.feeding, Feeding::Opening(_) | Feeding::Open(_));
         let last = own && state.tally.followers.values().all(|sums| sums.ended);
         let before = last.then(|| {
-            state.tally.newest = None;
+            state.tally.forget_newest();
             mem::replace(&mut state.feeding, Feeding::Closed)
         });
         drop(state);
@@ -569,81 +570,6 @@ impl Readings {
         Poll::Ready(Some(Ok(self.follower.reading(now))))
     }
 }
-
-/// What each follower has, and the newest value, which one who comes later starts from.
-struct Tally {
-    followers: BTreeMap<u64, Sums>,
-    newest: Option<Newest>,
-    sent: Sent,
-    /// The link to the device is down.
-    away: bool,
-}
-
-/// The bytes of the newest value of a stream of numbers.
-struct Newest {
-    bytes: Vec<u8>,
-    entry: bool,
-}
-
-impl Tally {
-    /// The items are `sent` from now on: averages begin anew where that changes.
-    fn turn(&mut self, sent: Sent) {
-        if self.sent != sent {
-            self.sent = sent;
-            self.followers.values_mut().for_each(Sums::restart);
-        }
-    }
-
-    /// Takes one item at `now`; false when it says that the stream ended.
-    fn take(&mut self, shared: &Shared, told: Told<'_>, now: SessionTime) -> bool {
-        let (bytes, entry) = match told {
-            Told::Entry(bytes) => (bytes, true),
-            Told::Value(bytes) => (bytes, false),
-            Told::Away => {
-                self.away = true;
-                self.newest = None;
-                self.followers.values_mut().for_each(Sums::forget);
-                return true;
-            }
-            Told::Back => {
-                self.away = false;
-                return true;
-            }
-            Told::Ended => return false,
-            Told::Other => return true,
-        };
-        self.away = false;
-        let Some(numbers) = &shared.numbers else {
-            self.followers.values_mut().for_each(Sums::count);
-            return true;
-        };
-        let newest = self.newest.get_or_insert_with(|| Newest { bytes: Vec::new(), entry });
-        newest.entry = entry;
-        newest.bytes.clear();
-        newest.bytes.extend_from_slice(bytes);
-        if !self.followers.is_empty() {
-            let values = numbers.read(&shared.api, bytes, entry);
-            let sent = self.sent;
-            self.followers.values_mut().for_each(|sums| sums.add(&values, sent, now));
-        }
-        true
-    }
-
-    fn newest_numbers(&self, shared: &Shared) -> Vec<Option<Number>> {
-        match (&self.newest, &shared.numbers) {
-            (Some(newest), Some(numbers)) => numbers.read(&shared.api, &newest.bytes, newest.entry),
-            _ => Vec::new(),
-        }
-    }
-
-    /// The stream ended for all who follow it now; one who comes later opens it again.
-    fn end(&mut self) {
-        self.newest = None;
-        self.followers.values_mut().for_each(|sums| sums.ended = true);
-    }
-}
-EOF
-cat > crates/domain/sw_devices/src/readings/stream/sums.rs <<'EOF'
 
 /// `span` after `at`.
 fn after(at: SessionTime, span: SessionSpan) -> SessionTime {

@@ -1,8 +1,8 @@
 //! What a follower of a stream has since its last reading: the numbers of each channel, or how many items came.
 
-use super::{HELD, Sent, after, span};
+use super::{HELD, Sent, Shared, Told, after, span};
 use crate::streams::{DeviceStream, item_type_at};
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use sw_api::sw_api_types::SessionTime;
 use sw_api::sw_session_api::{ChannelReadingOwned, READING_CHANNELS_MAX};
 use wire_weaver::by_path::item_at;
@@ -111,6 +111,86 @@ fn number(value: f64, unit: DynUnit) -> Option<Number> {
 /// The unit of a plain number.
 fn ratio() -> DynUnit {
     DynUnit::from_expr(Ratio::EXPR)
+}
+
+/// What each follower has, and the newest value, which one who comes later starts from.
+#[derive(Default)]
+pub(super) struct Tally {
+    pub(super) followers: BTreeMap<u64, Sums>,
+    newest: Option<Newest>,
+    pub(super) sent: Sent,
+    /// The link to the device is down.
+    pub(super) away: bool,
+}
+
+/// The bytes of the newest value of a stream of numbers.
+struct Newest {
+    bytes: Vec<u8>,
+    entry: bool,
+}
+
+impl Tally {
+    /// The items are `sent` from now on: averages begin anew where that changes.
+    pub(super) fn turn(&mut self, sent: Sent) {
+        if self.sent != sent {
+            self.sent = sent;
+            self.followers.values_mut().for_each(Sums::restart);
+        }
+    }
+
+    /// Takes one item at `now`; false when it says that the stream ended.
+    pub(super) fn take(&mut self, shared: &Shared, told: Told<'_>, now: SessionTime) -> bool {
+        let (bytes, entry) = match told {
+            Told::Entry(bytes) => (bytes, true),
+            Told::Value(bytes) => (bytes, false),
+            Told::Away => {
+                self.away = true;
+                self.newest = None;
+                self.followers.values_mut().for_each(Sums::forget);
+                return true;
+            }
+            Told::Back => {
+                self.away = false;
+                return true;
+            }
+            Told::Ended => return false,
+            Told::Other => return true,
+        };
+        self.away = false;
+        let Some(numbers) = &shared.numbers else {
+            self.followers.values_mut().for_each(Sums::count);
+            return true;
+        };
+        let newest = self.newest.get_or_insert_with(|| Newest { bytes: Vec::new(), entry });
+        newest.entry = entry;
+        newest.bytes.clear();
+        newest.bytes.extend_from_slice(bytes);
+        if !self.followers.is_empty() {
+            let values = numbers.read(&shared.api, bytes, entry);
+            let sent = self.sent;
+            self.followers.values_mut().for_each(|sums| sums.add(&values, sent, now));
+        }
+        true
+    }
+
+    /// The numbers of the newest value; none before the first.
+    pub(super) fn newest_numbers(&self, shared: &Shared) -> Vec<Option<Number>> {
+        match (&self.newest, &shared.numbers) {
+            (Some(newest), Some(numbers)) => numbers.read(&shared.api, &newest.bytes, newest.entry),
+            _ => Vec::new(),
+        }
+    }
+
+    /// Nobody reads the stream: its newest value grows old unseen.
+    pub(super) fn forget_newest(&mut self) {
+        self.newest = None;
+    }
+
+    /// The stream ended for all who follow it now; one who comes later opens it again.
+    pub(super) fn end(&mut self) {
+        self.newest = None;
+        self.followers.values_mut().for_each(|sums| sums.ended = true);
+    }
 }
 
 /// What came for one follower since its last reading.
