@@ -233,6 +233,29 @@ fn a_map_with_a_device_and_a_list_has_no_unnamed_call() {
 }
 
 #[test]
+fn a_command_on_a_part_of_a_map_adds_no_unknown_path() {
+    for text in [
+        "let m = #{ dev: pw0 }; m.dev.supply.enable(); m.dev.supply.enable();",
+        "let m = #{ dev: pw0 }; enable(m.dev.supply); m.dev.supply.enable();",
+    ] {
+        let found = on_bench(text);
+        assert!(unnamed(&found).is_empty(), "{text}: all of it is known: {found:?}");
+        assert!(lists(text, "devices.pw0.supply.enable"), "{text}: {found:?}");
+    }
+}
+
+#[test]
+fn an_element_no_script_reaches_is_an_error() {
+    for text in ["pw0.counted[1].open();", "pw0.vio[1].level = q(\"1 V\");", "print(session[1]);"] {
+        let found = on_arrays(text);
+        let errors = found.findings.iter().filter(|noted| noted.message.contains("[1]` names no command")).count();
+        assert_eq!(errors, 1, "{text}: {found:?}");
+    }
+    let held = on_arrays("let all = pw0.counted; all[1].open();");
+    assert_eq!(unnamed(&held).len(), 1, "it is listed without a path: {held:?}");
+}
+
+#[test]
 fn an_element_of_an_array_of_values_is_listed() {
     let texts = [
         ("a write", "pw0.levels[1] = q(\"1 V\");", "devices.pw0.levels[1]"),

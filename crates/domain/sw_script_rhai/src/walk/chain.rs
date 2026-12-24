@@ -233,30 +233,46 @@ impl Scan<'_> {
     /// The element `number` of `held`, `None` for one known only at the run.
     fn element(&mut self, held: &Held, number: Option<INT>, at: Position, step: &Step<'_>) -> Held {
         let mut next = held.elements();
-        let table = self.table;
         for path in &held.direct {
-            let is_array = table.command(path).is_some_and(|command| command.kind == CommandKind::Array);
-            let here = match number {
-                Some(number) => format!("{path}[{number}]"),
-                None if is_array => format!("{path}{ANY_INDEX}"),
-                None => {
-                    // a name made at the run, as in `session[name]`
-                    self.unnamed(at);
-                    next.add(&Held::unknown());
-                    continue;
-                }
-            };
-            // an element of an array of properties, streams or sinks is a command, one of an array of areas is none
-            next.add(&match table.command(&here) {
-                Some(command) => self.reached(command, here, at, step),
-                None => Held::node(here),
-            });
+            next.add(&self.element_of(path, number, at, step));
         }
         // an unknown list may be an array of properties: a write to its element is one of a property
         if held.is_unknown && (number.is_none() || self.changes(step)) {
             self.unnamed_value(at, step);
         }
         next
+    }
+
+    /// The element `number` of what is at `path`.
+    fn element_of(&mut self, path: &str, number: Option<INT>, at: Position, step: &Step<'_>) -> Held {
+        let table = self.table;
+        let is_array = table.command(path).is_some_and(|command| command.kind == CommandKind::Array);
+        let here = match number {
+            Some(number) => format!("{path}[{number}]"),
+            None if is_array => format!("{path}{ANY_INDEX}"),
+            None => {
+                // a name made at the run, as in `session[name]`
+                self.unnamed(at);
+                return Held::unknown();
+            }
+        };
+        // an element of an array of properties, streams or sinks is a command, one of an array of areas is an area
+        if let Some(command) = table.command(&here) {
+            return self.reached(command, here, at, step);
+        }
+        if table.is_area(&here) {
+            return Held::node(here);
+        }
+        if step.is_certain {
+            self.no_command(at, &here);
+        }
+        if step.is_certain || is_array {
+            // as for a name that is not there: what the text does with it is listed without a path
+            Held::unknown()
+        } else {
+            // `path` may be in a list, and this an element of the list
+            Held::node(here)
+        }
     }
 
     /// Notes what may be a property the text does not name: a read, or a destructive write when the chain changes it.
@@ -275,10 +291,12 @@ impl Scan<'_> {
         let mut is_command = !held.direct.is_empty() && !held.is_unknown && held.inside.is_empty();
         // a variable with a path may hold a list or a map as well, whose function of this name keeps what it gets
         is_command &= step.is_certain || !(held.is_function || args.iter().any(Held::is_no_value));
-        for path in &held.direct {
-            let is_reached = self.reach(path, call, &call.args, at, step.is_certain);
-            is_command &= is_reached;
-            if !is_reached && step.is_certain && own.is_empty() && !is_reading(&call.name) {
+        // on a path with this command the call is the command, so no function of the language gets that path
+        let mut left = held.clone();
+        left.direct.retain(|path| !self.reach(path, call, &call.args, at, step.is_certain));
+        is_command &= left.direct.is_empty();
+        if step.is_certain && own.is_empty() && !is_reading(&call.name) {
+            for path in &left.direct {
                 self.no_command(at, &format!("{path}.{}", call.name));
             }
         }
@@ -294,7 +312,7 @@ impl Scan<'_> {
         }
         if !is_command && own.is_empty() {
             self.wait(held, &call.name, &call.args, at);
-            next.add(&self.native(call, at, Some(held), &args, step.owner));
+            next.add(&self.native(call, at, Some(&left), &args, step.owner));
         }
         next
     }

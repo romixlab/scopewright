@@ -120,9 +120,10 @@ impl Scan<'_> {
         let Some((first, rest)) = args.split_first() else { return data() };
         let mut is_command = !first.direct.is_empty() && !first.is_unknown && first.inside.is_empty();
         is_command &= !first.is_function && !rest.iter().any(Held::is_no_value);
-        for path in &first.direct {
-            is_command &= self.reach(path, call, &call.args[1..], at, false);
-        }
+        // on a path with this command the call is the command, so no function of the language gets that path
+        let mut left = first.clone();
+        left.direct.retain(|path| !self.reach(path, call, &call.args[1..], at, false));
+        is_command &= left.direct.is_empty();
         if first.is_unknown && self.is_method(&call.name) {
             self.unnamed(at);
         }
@@ -136,7 +137,7 @@ impl Scan<'_> {
             Expr::ThisPtr(_) => Some(THIS),
             _ => None,
         };
-        self.native(call, at, Some(first), rest, owner).or(&answered)
+        self.native(call, at, Some(&left), rest, owner).or(&answered)
     }
 
     /// A call of the text's own function `index`, on the value `this` of a variable when it is called as a method.
