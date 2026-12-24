@@ -247,7 +247,14 @@ fn noted(model: &ProjectModel, id: EntryRef) -> Result<(&UserItemOwned, Note), I
 /// The entry `at` that puts the one item `payload` on `anchors`, a reply to `parent`.
 fn new_item(at: EntryRef, anchors: Vec<AnchorOwned>, parent: Option<EntryRef>, payload: TypedItemOwned) -> Result<CallOwned, ItemError> {
     let id = at.item_id(0).ok_or(ItemError::ItemIds)?;
-    let item = UserItemOwned { id, anchors, parent, payload, based_on: None };
+    let item = UserItemOwned {
+        id,
+        anchors,
+        parent,
+        payload,
+        based_on: None,
+        attachments: Vec::new(),
+    };
     Ok(CallOwned::PutItems(PutItemsOwned { items: vec![NewItemOwned { item, credit: None }] }))
 }
 

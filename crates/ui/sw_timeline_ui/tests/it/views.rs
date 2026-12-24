@@ -16,7 +16,7 @@ use std::sync::atomic::Ordering;
 use sw_api::Scopewright as _;
 use sw_api::sw_api_types::WidgetSourceOwned;
 use sw_api::sw_layouts_api::Layouts as _;
-use sw_api_types::{TrackId, TrackRef};
+use sw_api_types::{RunId, TrackId, TrackRef};
 use sw_capture_api::Capture as _;
 use sw_commands::Commands;
 use sw_timeline_ui::{EVENT_HISTOGRAM, EVENT_TABLE, EventTableWidget, HistogramWidget};
@@ -262,18 +262,33 @@ fn analyse_histogram_counts_the_lengths_of_a_uarts_chunks() {
 
 /// A recording of a UART's `rx` that received three lines, at 1 s, 1.2 s and 3 s, then stopped; its `rx` track.
 fn uart_lines() -> (Bench, TrackRef) {
+    let (bench, rx) = uart_recording();
+    stop(&bench);
+    (bench, rx)
+}
+
+/// A recording of a UART's `rx` that received three lines, at 1 s, 1.2 s and 3 s, and goes on; its `rx` track.
+pub(crate) fn uart_recording() -> (Bench, TrackRef) {
     let bench = Bench::new();
     let tape = bench.record(&["uart[0].rx"]);
-    let uart = &bench.device.uarts()[0];
-    for (nth, at) in [1_000_000_u32, 1_200_000, 3_000_000].into_iter().enumerate() {
-        let text = format!("line {nth}\r\n");
-        bench.send(tape, i64::from(at) * 1_000, |_| uart.receive(Second::micro(at), text.as_bytes()));
+    for (nth, at) in [1_000_000, 1_200_000, 3_000_000].into_iter().enumerate() {
+        receive(&bench, tape, (nth, at));
     }
+    let (tracks, _) = bench.tracks(tape);
+    let rx: TrackId = *tracks.first().expect("the rx track");
+    (bench, TrackRef { run: tape, track: rx })
+}
+
+/// The UART receives line `nth` at `at` µs of session time, recorded on `tape`.
+pub(crate) fn receive(bench: &Bench, tape: RunId, (nth, at): (usize, u32)) {
+    let text = format!("line {nth}\r\n");
+    bench.send(tape, i64::from(at) * 1_000, |pw0| pw0.uarts()[0].receive(Second::micro(at), text.as_bytes()));
+}
+
+/// Stops the recording of `bench`.
+pub(crate) fn stop(bench: &Bench) {
     let served = bench.commands.clone().served();
     bench
         .run(async { served.capture().stop(&CallContext::local(), None).await })
         .expect("a recording runs");
-    let (tracks, _) = bench.tracks(tape);
-    let rx: TrackId = *tracks.first().expect("the rx track");
-    (bench, TrackRef { run: tape, track: rx })
 }

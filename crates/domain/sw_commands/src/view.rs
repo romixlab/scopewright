@@ -163,6 +163,8 @@ impl sw_view_api::View for ViewArea<'_> {
             StretchJump::Previous => PlayAsk::Previous,
             StretchJump::Next => PlayAsk::Next,
             StretchJump::Start => PlayAsk::Start,
+            StretchJump::PreviousOnAnyLane => PlayAsk::PreviousOnAnyLane,
+            StretchJump::NextOnAnyLane => PlayAsk::NextOnAnyLane,
             StretchJump::Unknown(_) => return Err(invalid(0, "a jump this build does not know")),
         };
         self.ask_play(cx, ask)

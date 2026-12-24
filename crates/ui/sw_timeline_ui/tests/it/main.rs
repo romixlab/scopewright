@@ -16,6 +16,7 @@ mod i2c;
 mod idle;
 mod lane_order;
 mod linked;
+mod live;
 mod not_recording;
 mod past_lane;
 mod puck;
@@ -53,6 +54,7 @@ use sw_api_types::SessionTime;
 use sw_commands::{Clock, SettledTasks};
 use sw_fake_device::{FakePortwright, vbus_cycle_args, vbus_cycle_path};
 use sw_timeline_ui::{DemoXyWidget, EventTableWidget, HistogramWidget, SpectrumWidget, TimelinePanel, XyWidget};
+use ve_basics::RepaintOwner;
 use ve_basics::calls::im_promise::{Runtime, Settings as PromiseSettings, Wake};
 use ve_theme::transport::{KeyText, RecordKey, RecordLight};
 use ve_widget::Widget;
@@ -191,10 +193,23 @@ struct State {
     side: Option<Side>,
     /// The app's bottom bar with the transport of the window's timeline under the timeline, if the test shows one.
     bar: bool,
-    /// Whether the page shown is another than the timeline's: its logic runs, and it is not drawn.
-    away: bool,
+    /// What of the page is drawn.
+    page: Page,
+    /// Lets a thread wake the window, as the shell of the app does.
+    repaint: Option<RepaintOwner>,
     /// Whether egui draws each frame in two passes, as when a widget asks for another.
     twice: bool,
+}
+
+/// What of the timeline's page a frame draws.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Page {
+    /// The timeline and the widget beside it.
+    Whole,
+    /// The widget alone, as in an OS window of its own.
+    Side,
+    /// Nothing, as another page shows: the timeline's logic runs.
+    Away,
 }
 
 /// A widget beside the timeline: of a track or a pair, or a second timeline.
@@ -260,6 +275,7 @@ fn harness_stepped(commands: TestSession, panel: TimelinePanel, (size, step): ([
             if let Some((commands, runtime, render_state)) = shared.take() {
                 s.cx = sw_panels::context(commands, runtime, (ui.ctx().clone(), Some(render_state)));
                 s.panel.init(&s.cx);
+                s.repaint = Some(RepaintOwner::new(ui.ctx()));
             }
             s.calls.settle();
             draw(ui, s);
@@ -272,7 +288,8 @@ fn harness_stepped(commands: TestSession, panel: TimelinePanel, (size, step): ([
             tasks,
             side: None,
             bar: false,
-            away: false,
+            page: Page::Whole,
+            repaint: None,
             twice: false,
         },
     )
@@ -299,7 +316,7 @@ fn draw(ui: &mut egui::Ui, s: &mut State) {
         let bar = sw_timeline_ui::transport(ui.ctx(), record_key());
         egui::Panel::bottom("bar").exact_size(BAR_PX).show(ui, |ui| ui.horizontal_centered(|ui| bar.ui(ui)));
     }
-    if s.away {
+    if s.page == Page::Away {
         return;
     }
     let Some(side) = &mut s.side else {
@@ -310,10 +327,12 @@ fn draw(ui: &mut egui::Ui, s: &mut State) {
     };
     let (left, right) = ui.available_rect_before_wrap().split_left_right_at_fraction(0.5);
     // Each half its own id, so two timelines' widgets do not share theirs.
-    ui.scope_builder(egui::UiBuilder::new().id_salt("timeline").max_rect(left), |ui| {
-        ui.set_min_size(ui.available_size());
-        s.panel.ui(ui, &s.cx, egui::Id::new("timeline"));
-    });
+    if s.page == Page::Whole {
+        ui.scope_builder(egui::UiBuilder::new().id_salt("timeline").max_rect(left), |ui| {
+            ui.set_min_size(ui.available_size());
+            s.panel.ui(ui, &s.cx, egui::Id::new("timeline"));
+        });
+    }
     ui.scope_builder(egui::UiBuilder::new().id_salt("side").max_rect(right), |ui| {
         let widget = side.widget();
         widget.logic(&s.cx);

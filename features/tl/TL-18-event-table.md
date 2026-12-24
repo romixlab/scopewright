@@ -5,8 +5,10 @@ status: done
 summary: An event table lists any events track's events, a row each with its decoder's fields, linked to the timeline.
 code:
   - crates/ui/sw_timeline_ui/src/table.rs
+  - crates/ui/sw_timeline_ui/src/live.rs
 tests:
   - crates/ui/sw_timeline_ui/tests/it/views.rs
+  - crates/ui/sw_timeline_ui/tests/it/live.rs
 ---
 
 Event table of any events track, from eventfull's table (its AX-1): a row per event with the fields its decoder gives,
@@ -20,3 +22,4 @@ hover marks both ways.
   its facts (`burst.rs`, `uart.rs`, `i2c.rs`). A column's head says on hover what it measures: the times and a
   burst's features, energy in FS²·s (`Describe::about`, from eventfull's `burst_about`). Tests: `sw_timeline_ui/tests/it/views.rs` on a bursts lane and a
   UART's `rx` lane.
+- Done: the store wakes the table's own window as events are sealed; at rest it asks for no frame (`live.rs`).

@@ -1,10 +1,10 @@
 //! The transport as the app's bottom bar draws it.
 
-use super::{Ask, Asked, NO_TIMELINE, State, shared};
+use super::{Ask, Asked, NO_TIMELINE, Off, State, shared};
 use eventfull_timeline::active::TimelineId;
 use eventfull_timeline::input::keys_label;
-use eventfull_view::Speed;
-use ve_theme::transport::{KeyText, Playhead, RecordKey, RecordLight, Transport, TransportAsk, TransportState, TransportWords};
+use eventfull_view::{EdgesOf, Speed};
+use ve_theme::transport::{JumpKey, KeyText, Playhead, RecordKey, RecordLight, Transport, TransportAsk, TransportState, TransportWords};
 
 /// What the second play button, which plays on to the end of the project, is named.
 pub const THROUGH: &str = "Play to the end of the project";
@@ -81,17 +81,27 @@ impl TransportBar {
 /// What a click on the widget asks of the timeline; none for the record key, which is the app's.
 fn ask(ask: TransportAsk) -> Option<Ask> {
     match ask {
-        TransportAsk::Record => None,
         TransportAsk::Stop => Some(Ask::Stop),
         TransportAsk::Stretch => Some(Ask::Stretch),
         TransportAsk::Through => Some(Ask::Through),
         TransportAsk::Pause => Some(Ask::Pause),
-        TransportAsk::Back => Some(Ask::Back),
-        TransportAsk::Next => Some(Ask::Next),
         TransportAsk::Rewind => Some(Ask::Rewind),
         TransportAsk::Loop => Some(Ask::Loop),
         TransportAsk::Speed(times) => Speed::new(times).map(Ask::Speed),
+        other => jump(other),
     }
+}
+
+/// The jump a click on the widget asks for; none where it asks for something else.
+fn jump(ask: TransportAsk) -> Option<Ask> {
+    let (later, of) = match ask {
+        TransportAsk::Back => (false, EdgesOf::Together),
+        TransportAsk::Next => (true, EdgesOf::Together),
+        TransportAsk::BackFine => (false, EdgesOf::AnyLane),
+        TransportAsk::NextFine => (true, EdgesOf::AnyLane),
+        _ => return None,
+    };
+    Some(Ask::Jump { later, of })
 }
 
 /// The widget showing `state`, in its narrow form where it has a `room`.
@@ -124,8 +134,6 @@ fn shown(ctx: &egui::Context, state: &State, record: RecordKey) -> TransportStat
         "Stops playback and puts the playhead back where play began; a recording goes on{}",
         key(&["transport.stop"])
     );
-    let back = "Puts the playhead at the start or end of a recording before it; again goes further back, to the session's start in the end. With Shift, a click goes there at once";
-    let next = "Puts the playhead at the start or end of a recording after it";
     let looped = if state.looping {
         "Stops the loop and pauses"
     } else {
@@ -137,6 +145,7 @@ fn shown(ctx: &egui::Context, state: &State, record: RecordKey) -> TransportStat
         (Some(_), false) => "The playhead's time from the start, and the length of the session",
         (None, _) => "No playhead yet: click the timeline or press Play to put it",
     };
+    let (back, next) = jump_keys(ctx, &state.off);
     TransportState {
         record: Some(record),
         playing: state.playing.is_some(),
@@ -144,8 +153,8 @@ fn shown(ctx: &egui::Context, state: &State, record: RecordKey) -> TransportStat
         stop: KeyText::new(stop).off_because(off(&state.off.stop)),
         through: state.through,
         through_key: KeyText::new(through).off_because(off(&state.off.through)),
-        back: KeyText::new(format!("{back}{}", key(&["transport.previous_edge"]))).off_because(off(&state.off.back)),
-        next: KeyText::new(format!("{next}{}", key(&["transport.next_edge"]))).off_because(off(&state.off.next)),
+        back,
+        next,
         looping: state.looping,
         loop_key: KeyText::new(format!("{looped}{}", key(&["transport.loop"]))).off_because(off(&state.off.looping)),
         speed: state.playing.unwrap_or(Speed::FORWARD).times(),
@@ -159,6 +168,25 @@ fn shown(ctx: &egui::Context, state: &State, record: RecordKey) -> TransportStat
         }),
         display_tip: display_tip.to_owned(),
     }
+}
+
+/// The jumps back and on in words: what a click does, one with Shift, and on the jump back one with Ctrl.
+fn jump_keys(ctx: &egui::Context, off: &Off) -> (JumpKey, JumpKey) {
+    let does = |tip: &str, id: &str, why: &Option<String>| {
+        let key = keys_label(ctx, &[id]).unwrap_or_default();
+        KeyText::new(tip).key(key).off_because(why.clone())
+    };
+    let on_lane = "to the nearest start or end on any one lane";
+    let back = JumpKey::new(
+        does("back to where recording starts or ends on all lanes", "transport.previous_edge", &off.back),
+        does(on_lane, "transport.previous_lane_edge", &off.back_lane),
+    );
+    let next = JumpKey::new(
+        does("on to where recording starts or ends on all lanes", "transport.next_edge", &off.next),
+        does(on_lane, "transport.next_lane_edge", &off.next_lane),
+    );
+    let rewind = KeyText::new("to the session's start").off_because(off.rewind.clone());
+    (back.command(rewind), next)
 }
 
 /// What a click on each of the two play buttons does in `state`, with the keys `key` writes for it.

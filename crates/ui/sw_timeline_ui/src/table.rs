@@ -6,15 +6,15 @@
 //! table is read again and shown once whole.
 
 use crate::linked::{self, Bound, Follow, Reading};
+use crate::live::{self, Growth};
 use eventfull_table::EventTableView;
 use eventfull_time::Tick;
 use eventfull_view::decode::Cells;
 use eventfull_view::table::{EventTable, EventTableBuilder, ROWS_MAX, TableError};
 use serde::{Deserialize, Serialize};
-use std::time::Duration;
 use sw_api_types::TrackRef;
+use sw_api_types::ww_si::Count;
 use sw_api_types::ww_si::units::Item;
-use sw_api_types::ww_si::{Count, Millis};
 use sw_capture::Captures;
 use sw_capture::eventfull_store::StoreError;
 use sw_commands::Commands;
@@ -30,8 +30,6 @@ pub const EVENT_TABLE: &str = "event-table";
 const TITLE: &str = "Event table";
 /// The most events read in one frame.
 const READ_PER_FRAME_MAX: Count<Item, u64> = Count::new(50_000);
-/// How often a whole table looks whether its track grew.
-const GROWTH_CHECK: Millis<u64> = Millis::new(1_000);
 
 inventory::submit!(WidgetKind {
     kind: EVENT_TABLE,
@@ -63,6 +61,8 @@ pub struct EventTableWidget {
 /// A table on its track.
 struct Shown {
     reading: Reading,
+    /// Wakes the window as the track grows.
+    growth: Growth,
     view: EventTableView,
     /// The table being read; none while the one shown holds every event.
     building: Option<Building>,
@@ -113,21 +113,29 @@ impl Shown {
     fn open((commands, captures): (&Commands, &Captures), ctx: &egui::Context, track: TrackRef) -> Result<Self, TableError> {
         let reading = Reading::open(commands, captures, track)?;
         let view = EventTableView::new(&reading.context(ctx));
-        Ok(Self { reading, view, building: None, read_to: 0, failed: None })
+        Ok(Self {
+            reading,
+            growth: Growth::default(),
+            view,
+            building: None,
+            read_to: 0,
+            failed: None,
+        })
     }
 
-    /// Reads a share of rows, or starts again once the track grew; true while rows are left to read.
+    /// Reads a share of rows, or starts again once the track grew; true while rows are left to read, those
+    /// that came since it started among them.
     fn read(&mut self) -> Result<bool, StoreError> {
         let held = self.reading.held()?;
         let reads = self.reading.reads(&held)?;
-        let end = reads.end_ordinal();
-        if self.building.is_none() && (end != self.read_to || self.view.table().is_none()) {
+        let held_to = reads.end_ordinal();
+        if self.building.is_none() && (held_to != self.read_to || self.view.table().is_none()) {
             let track = self.reading.track;
             let mut builder = EventTableBuilder::new(track.run, track.track, &self.reading.label, self.reading.clock.clone());
-            let first = reads.first_ordinal().unwrap_or(end);
+            let first = reads.first_ordinal().unwrap_or(held_to);
             builder.skipped(first);
-            let last = first.saturating_add(ROWS_MAX as u64).min(end);
-            self.building = Some(Building { builder, next: first, end, last });
+            let last = first.saturating_add(ROWS_MAX as u64).min(held_to);
+            self.building = Some(Building { builder, next: first, end: held_to, last });
         }
         let Some(building) = &mut self.building else { return Ok(false) };
         let until = building.next.saturating_add(READ_PER_FRAME_MAX.get()).min(building.last);
@@ -149,11 +157,14 @@ impl Shown {
         builder.describe(|name| self.reading.decoder.about(name));
         self.view.set_table(Some(builder.finish()));
         self.read_to = end;
-        Ok(false)
+        // the frames since it started took the wakes of what came meanwhile
+        Ok(held_to != end)
     }
 
-    /// Reads a share and shows the table.
-    fn ui(&mut self, ui: &mut egui::Ui) {
+    /// Reads a share and shows the table, its track in the store of `captures`.
+    fn ui(&mut self, ui: &mut egui::Ui, captures: &Captures) {
+        let drawing = linked::draws(ui.ctx(), self.reading.clock.key());
+        self.growth.follow(ui.ctx(), captures, &[self.reading.track.run]);
         match self.read() {
             Ok(more) => {
                 self.failed = None;
@@ -161,12 +172,14 @@ impl Shown {
                     ui.ctx().request_repaint();
                 }
             }
-            Err(error) => self.failed = Some(error),
+            Err(error) => {
+                self.failed = Some(error);
+                live::retry(ui.ctx());
+            }
         }
-        ui.ctx().request_repaint_after(Duration::from_millis(GROWTH_CHECK.get()));
         heading(ui, self);
         self.view.show(ui);
-        linked::drew(ui.ctx(), self.reading.clock.key());
+        drawing.end(ui.ctx());
     }
 }
 
@@ -241,7 +254,7 @@ impl Widget for EventTableWidget {
         let captures = self.follow.captures(commands);
         let shown = self.shown.get_or_insert_with(|| Shown::open((commands, &captures), ui.ctx(), bound.track()));
         match shown {
-            Ok(shown) => shown.ui(ui),
+            Ok(shown) => shown.ui(ui, &captures),
             Err(error) => {
                 ve_theme::props::notice(ui, Tone::Crit, format!("The table could not be read: {error}"));
             }
