@@ -261,6 +261,7 @@ impl sw_devices_api::Hub for HubArea<'_> {
             Sound::Unsearched => SoundCardsOwned::Unsearched,
             Sound::Listed { backend, remote } => SoundCardsOwned::Listed { backend: fit::<BACKEND_MAX>(&backend)?, remote },
             Sound::Off(why) => SoundCardsOwned::Off { why: fit::<REASON_MAX>(&why)? },
+            Sound::Denied => SoundCardsOwned::Denied,
         };
         Ok(DeviceSourcesOwned { hub, usb, lan, in_process, rtt, discover, sound })
     }
