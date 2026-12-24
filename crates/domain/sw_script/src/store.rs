@@ -220,6 +220,14 @@ impl Store {
         Ok(&self.kept(script)?.lines)
     }
 
+    /// The number of a new script: the one after the greatest given. A project from elsewhere may say that the greatest
+    /// one there is was given; then it is the smallest that no script has or had here.
+    fn next_number(&self) -> Option<ScriptId> {
+        let is_free = |id: &ScriptId| !self.scripts.contains_key(id) && !self.gone.contains_key(id);
+        let next = self.last.checked_add(1).map(ScriptId);
+        next.or_else(|| (1..=u32::MAX).map(ScriptId).find(is_free))
+    }
+
     /// A new script called `name`, with a number no script of the project had.
     ///
     /// # Errors
@@ -236,8 +244,9 @@ impl Store {
             return Err(full(u32::try_from(SCRIPTS_MAX).unwrap_or(u32::MAX)));
         }
         self.free(&name, None)?;
-        let id = self.last.checked_add(1).ok_or_else(|| full(u32::MAX))?;
-        let script = ProjectScriptOwned { id, given: id, name, used_as, revision: 1, text };
+        let ScriptId(id) = self.next_number().ok_or_else(|| full(u32::MAX))?;
+        let given = self.last.max(id);
+        let script = ProjectScriptOwned { id, given, name, used_as, revision: 1, text };
         Ok(Put { item: None, script })
     }
 
@@ -476,6 +485,19 @@ mod tests {
         bench.follow();
         let second = bench.create("a", "", ScriptPurpose::Program);
         assert!(second > first, "{second:?} is not the number of the removed {first:?}");
+    }
+
+    #[test]
+    fn a_project_that_gave_its_greatest_number_takes_new_scripts() {
+        let mut bench = Bench::default();
+        let first = bench.create("a", "", ScriptPurpose::Program);
+        bench.items[0].script.given = u32::MAX;
+        bench.follow();
+        let second = bench.create("b", "", ScriptPurpose::Program);
+        bench.items.retain(|stored| stored.script.id != second.0);
+        bench.follow();
+        let third = bench.create("b", "", ScriptPurpose::Program);
+        assert!(first != second && second != third && first != third, "{first:?}, {second:?}, {third:?}");
     }
 
     #[test]
