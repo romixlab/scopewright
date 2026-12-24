@@ -160,8 +160,7 @@ impl<'d> Shape<'d> {
             Some("boolean") => Kind::Flag,
             Some("integer") => Kind::Whole,
             Some("number") => Kind::Number,
-            Some("string") if form["pattern"].as_str().is_some_and(|pattern| pattern.starts_with("^([0-9a-fA-F]")) => Kind::Bytes,
-            Some("string") => Kind::Text,
+            Some("string") => text_kind(form),
             _ => Kind::Other,
         }
     }
@@ -323,7 +322,12 @@ impl<'d> Shape<'d> {
     /// What it takes, in words: `a quantity in V, from 0 V to 5 V`.
     #[must_use]
     pub fn words(self) -> String {
-        let words = match self.kind() {
+        let words = self.kind_words();
+        if self.may_be_none { format!("{words}, or ()") } else { words }
+    }
+
+    fn kind_words(self) -> String {
+        match self.kind() {
             Kind::Quantity => self.quantity_words(),
             Kind::Choice => self.choice_words(),
             Kind::Map => format!("a map of {}", listed(self.members().into_iter().map(|member| member.name.to_owned()))),
@@ -332,13 +336,16 @@ impl<'d> Shape<'d> {
             Kind::Flag => "true or false".to_owned(),
             Kind::Whole => self.whole_words(),
             Kind::Number => "a number".to_owned(),
-            Kind::Text => match self.form()["maxLength"].as_u64() {
-                None => "a text".to_owned(),
-                Some(most) => format!("a text of at most {most} bytes"),
-            },
+            Kind::Text => self.text_words(),
             Kind::Other => "nothing a script can write".to_owned(),
-        };
-        if self.may_be_none { format!("{words}, or ()") } else { words }
+        }
+    }
+
+    fn text_words(self) -> String {
+        match self.form()["maxLength"].as_u64() {
+            None => "a text".to_owned(),
+            Some(most) => format!("a text of at most {most} bytes"),
+        }
     }
 
     fn quantity_words(self) -> String {
@@ -377,6 +384,12 @@ impl<'d> Shape<'d> {
             _ => "a whole number".to_owned(),
         }
     }
+}
+
+/// [Kind::Bytes] for a text of hex digits, whose type is `form`.
+fn text_kind(form: &Json) -> Kind {
+    let is_hex = form["pattern"].as_str().is_some_and(|pattern| pattern.starts_with("^([0-9a-fA-F]"));
+    if is_hex { Kind::Bytes } else { Kind::Text }
 }
 
 /// The first of `names`, and how many more there are.
@@ -433,14 +446,18 @@ pub fn written(value: &Value) -> String {
         Value::Text(text) => quoted(text),
         Value::Bytes(bytes) => format!("[{}]", list(bytes.iter().map(u8::to_string).collect())),
         Value::List(values) => format!("[{}]", list(values.iter().map(written).collect())),
-        Value::Map(fields) if fields.is_empty() => "#{}".to_owned(),
-        Value::Map(fields) => {
-            let fields = fields.iter().map(|(name, value)| format!("{}: {}", key(name), written(value)));
-            format!("#{{ {} }}", list(fields.collect()))
-        }
+        Value::Map(fields) => written_map(fields),
         Value::Quantity(quantity) => format!("q({})", quoted(&quantity.to_string())),
         Value::Time(at) => format!("q(\"{} ns\")", at.raw()),
     }
+}
+
+fn written_map(fields: &[(String, Value)]) -> String {
+    if fields.is_empty() {
+        return "#{}".to_owned();
+    }
+    let fields = fields.iter().map(|(name, value)| format!("{}: {}", key(name), written(value)));
+    format!("#{{ {} }}", fields.collect::<Vec<_>>().join(", "))
 }
 
 #[cfg(test)]

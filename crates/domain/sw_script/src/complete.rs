@@ -231,40 +231,62 @@ fn values(shape: Shape<'_>) -> Vec<Completion> {
 
 /// The commands, areas and functions whose name goes on from `begun`.
 fn names(begun: &str, used_as: ScriptUse, table: &Table) -> Vec<Completion> {
-    let (area, name) = split(begun);
-    let is_top = area.is_empty() && !begun.starts_with('.');
-    let mut found = match used_as {
-        ScriptUse::Program if is_top => at_top(table),
-        ScriptUse::Program if !area.is_empty() => below(&table.rooted(area), table),
-        _ => Vec::new(),
+    let mut found = if used_as == ScriptUse::Program {
+        commands(begun, table)
+    } else {
+        Vec::new()
     };
-    let path = table.rooted(area);
-    let is_command = used_as == ScriptUse::Program && (table.is_area(&path) || table.command(&path).is_some());
-    let is_parameter = words(used_as).any(|word| matches!(word.after, After::Name(before) if before == area));
-    let is_variable = !area.is_empty() && !is_command && !is_parameter;
-    for word in words(used_as) {
-        let name = match word.after {
-            After::Nothing if is_top => word.name.to_owned(),
-            After::Name(before) if is_top => format!("{before}.{}", word.name),
-            After::Name(before) if before == area => word.name.to_owned(),
-            After::Variable if is_variable => word.name.to_owned(),
-            _ => continue,
-        };
-        // the app may have the command itself
-        if found.iter().any(|offer| offer.name == name && matches!(offer.kind, Offer::Command(_))) {
-            continue;
-        }
-        found.push(Completion {
-            name,
-            kind: Offer::Function,
-            takes: word.arguments.to_owned(),
-            summary: word.about.to_owned(),
-        });
-    }
+    // the app may have the command itself
+    let is_known = |name: &str| found.iter().any(|offer| offer.name == name && matches!(offer.kind, Offer::Command(_)));
+    let mut of_language = functions(begun, used_as, table);
+    of_language.retain(|offer| !is_known(&offer.name));
+    found.extend(of_language);
+    let (_, name) = split(begun);
     // a role in brackets is found by its own letters too
     let role = |offer: &Completion| offer.name.strip_prefix("devices[\"").is_some_and(|role| role.starts_with(name));
     found.retain(|offer| offer.name.starts_with(name) || role(offer));
     found
+}
+
+/// What the table has where `begun` stands.
+fn commands(begun: &str, table: &Table) -> Vec<Completion> {
+    match split(begun) {
+        _ if !begun.contains('.') => at_top(table),
+        // a dot behind something that is no name
+        ("", _) => Vec::new(),
+        (area, _) => below(&table.rooted(area), table),
+    }
+}
+
+/// The functions of the language that may stand where `begun` does.
+fn functions(begun: &str, used_as: ScriptUse, table: &Table) -> Vec<Completion> {
+    let (area, _) = split(begun);
+    let is_top = !begun.contains('.');
+    let is_variable = is_variable(area, used_as, table);
+    let offers = words(used_as).filter_map(|word| {
+        let name = match word.after {
+            After::Name(before) if is_top => format!("{before}.{}", word.name),
+            After::Nothing if is_top => word.name.to_owned(),
+            After::Name(before) if before == area => word.name.to_owned(),
+            After::Variable if is_variable => word.name.to_owned(),
+            _ => return None,
+        };
+        Some(Completion {
+            name,
+            kind: Offer::Function,
+            takes: word.arguments.to_owned(),
+            summary: word.about.to_owned(),
+        })
+    });
+    offers.collect()
+}
+
+/// Whether `area`, which stands before a dot, is a variable of the script: no path of the table and no parameter.
+fn is_variable(area: &str, used_as: ScriptUse, table: &Table) -> bool {
+    let path = table.rooted(area);
+    let is_path = used_as == ScriptUse::Program && (table.is_area(&path) || table.command(&path).is_some());
+    let is_parameter = words(used_as).any(|word| matches!(word.after, After::Name(before) if before == area));
+    !area.is_empty() && !is_path && !is_parameter
 }
 
 /// The areas of the app and the roles of the devices.
