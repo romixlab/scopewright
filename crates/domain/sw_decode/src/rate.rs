@@ -255,11 +255,20 @@ impl Batch {
     pub(crate) fn decoded(&self, fed: &Fed) {
         let span = (fed.at, self.counts.time().max(fed.at));
         self.counts.spread(span, fed.bytes, |slot| &slot.bytes);
-        self.counts.spread(span, between(span.0, span.1), |slot| &slot.inside);
         if let Some(to) = fed.to {
             self.counts.decoded_to.fetch_max(to, Ordering::Relaxed);
         }
     }
+}
+
+/// Runs `decode`, a call of the decoder itself, and counts its time in `batch`.
+pub(crate) fn inside<T>(batch: Option<&Batch>, decode: impl FnOnce() -> T) -> T {
+    let Some(Batch { counts, .. }) = batch else { return decode() };
+    let from = counts.time();
+    let made = decode();
+    let to = counts.time().max(from);
+    counts.spread((from, to), between(from, to), |slot| &slot.inside);
+    made
 }
 
 impl Drop for Batch {
@@ -353,12 +362,12 @@ mod tests {
         }
     }
 
-    /// Decodes one item of `len` bytes that starts at `start`: 1 ms to read, `inside` in the decoder, 1 ms to write.
-    fn decode((counts, clock): (&Arc<Counts>, &AtomicI64), (start, len): (i64, usize), inside: i64) {
+    /// Decodes one item of `len` bytes that starts at `start`: 1 ms to read, `takes` in the decoder, 1 ms to write.
+    fn decode((counts, clock): (&Arc<Counts>, &AtomicI64), (start, len): (i64, usize), takes: i64) {
         let mut batch = counts.batch();
         clock.fetch_add(MILLI, Ordering::Relaxed);
         let fed = batch.feeds(&[item(start, len)]);
-        clock.fetch_add(inside, Ordering::Relaxed);
+        inside(Some(&batch), || clock.fetch_add(takes, Ordering::Relaxed));
         batch.decoded(&fed);
         clock.fetch_add(MILLI, Ordering::Relaxed);
     }

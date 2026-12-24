@@ -2,7 +2,7 @@
 
 use crate::inputs::Inputs;
 use crate::outputs::Outputs;
-use crate::rate::Counts;
+use crate::rate::{self, Counts};
 use crate::running::{Host, Running};
 use core::fmt;
 use std::sync::Arc;
@@ -232,7 +232,7 @@ impl Pass {
         if fed && let Some(mut running) = self.running.take() {
             let feeds = counting.as_mut().map(|counting| counting.feeds(&batch));
             while !batch.is_empty() {
-                let part = running.feed(batch).map_err(|error| self.keep(error))?;
+                let part = rate::inside(counting.as_ref(), || running.feed(batch)).map_err(|error| self.keep(error))?;
                 self.write(&part.step)?;
                 batch = part.rest;
             }
