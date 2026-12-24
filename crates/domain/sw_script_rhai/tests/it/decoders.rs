@@ -129,6 +129,43 @@ fn an_endless_feed_ends_at_its_steps() {
 }
 
 #[test]
+fn a_batch_of_items_that_each_make_the_most_is_decoded_whole() {
+    let text = "fn feed(chunk, out) { for index in 0..10_000 { out.put(chunk, \"item\", #{}); } }";
+    let (items, error) = decode(text, &Limits::default(), &[b"a"; 7].map(|chunk| chunk.as_slice()));
+    assert!(error.is_none(), "{error:?}");
+    assert_eq!(items.len(), 70_000);
+}
+
+#[test]
+fn an_item_that_is_refused_costs_the_steps_of_its_values() {
+    let text = "fn feed(chunk, out) {
+    let big = #{};
+    for i in 0..1_000 { big[`k${i}`] = i; }
+    loop {
+        try { out.put(chunk, \"big\", big); } catch { }
+        out.put(chunk, \"tried\", #{});
+    }
+}";
+    let limits = Limits { steps_max: Steps::new(200_000), ..Limits::default() };
+    let (items, error) = decode(text, &limits, &[b"a"]);
+    let error = error.expect("it stopped").to_string();
+    assert!(error.contains("one item took too long"), "{error}");
+    assert!(!items.is_empty() && items.len() <= 200, "each try takes 1,000 steps or more: {}", items.len());
+}
+
+#[test]
+fn the_bytes_put_for_one_item_have_a_most() {
+    let text = "fn feed(chunk, out) {
+    let bytes = blob(1_000);
+    for i in 0..5_000 { out.put(chunk, \"item\", #{ bytes: bytes }); }
+}";
+    let (items, error) = decode(text, &Limits::default(), &[b"a", b"b"]);
+    let error = error.expect("it stopped").to_string();
+    assert!(error.contains("at most 4194304 bytes"), "{error}");
+    assert!((4_000..4_195).contains(&items.len()), "what fits stays: {}", items.len());
+}
+
+#[test]
 fn a_list_nested_deep_in_a_feed_ends_nothing_but_itself() {
     let text = "fn feed(chunk, out) {
     let list = [];

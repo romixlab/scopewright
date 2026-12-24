@@ -209,15 +209,18 @@ impl Pass {
     /// [DecodeError]; the decoder is fed no more then, and [Self::finish] keeps what it made.
     pub fn step(&mut self, grows: Option<Nanos<i64>>) -> Result<Stepped, DecodeError> {
         let mut counting = self.counts.as_ref().map(|counts| counts.batch());
-        let batch = self.inputs.next(&self.captures, grows)?;
+        let mut batch = self.inputs.next(&self.captures, grows)?;
         let fed = !batch.is_empty();
         if fed && let Some(mut running) = self.running.take() {
             let feeds = counting.as_mut().map(|counting| counting.feeds(&batch));
-            let step = running.feed(batch).or_else(|error| self.keep(error))?;
+            while !batch.is_empty() {
+                let part = running.feed(batch).map_err(|error| self.keep(error))?;
+                self.write(&part.step)?;
+                batch = part.rest;
+            }
             if let (Some(counting), Some(feeds)) = (&counting, &feeds) {
                 counting.decoded(feeds);
             }
-            self.write(&step)?;
             self.running = Some(running);
         }
         // its end counts the time of the whole step
@@ -239,19 +242,21 @@ impl Pass {
     /// [DecodeError] when the decoder or the store fails at its end.
     pub fn finish(mut self) -> Result<(), DecodeError> {
         let ended = self.running.take().map_or(Ok(()), |running| {
-            let step = running.finish().or_else(|error| self.keep(error))?;
+            let step = running.finish().map_err(|error| self.keep(error))?;
             self.write(&step)
         });
         self.outputs.close(&self.captures)?;
         ended
     }
 
-    /// Writes what a decoder made before it stopped by itself, and gives `error` back.
-    fn keep(&mut self, error: DecodeError) -> Result<StepOwned, DecodeError> {
-        if let DecodeError::Engine(EngineError::Stopped { step, .. }) = &error {
-            self.write(step)?;
-        }
-        Err(error)
+    /// Writes what a decoder made before it stopped by itself, and gives `error` back, or why that
+    /// could not be written.
+    fn keep(&mut self, error: DecodeError) -> DecodeError {
+        let written = match &error {
+            DecodeError::Engine(EngineError::Stopped { step, .. }) => self.write(step),
+            _ => Ok(()),
+        };
+        written.err().unwrap_or(error)
     }
 
     fn write(&mut self, step: &StepOwned) -> Result<(), DecodeError> {
