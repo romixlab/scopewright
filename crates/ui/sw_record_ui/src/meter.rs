@@ -2,11 +2,11 @@
 
 mod scale;
 
-use self::scale::Scale;
+use self::scale::{Scale, Widths};
 use crate::drawn::Drawn;
 use crate::model::{Ask, Key};
 use crate::verdict::{Channel, Heard, db, hold, is_off};
-use egui::{Align, Align2, FontId, Layout, Rect, Response, Sense, Stroke, Ui, WidgetInfo, WidgetType, pos2, vec2};
+use egui::{Align, Align2, Layout, Rect, Response, Sense, Stroke, Ui, WidgetInfo, WidgetType, pos2, vec2};
 use sw_api::sw_session_api::{ChannelReadingOwned, InputScaleOwned, SourceInfoOwned, SourceTakesOwned, TAKE_CHANNELS_OFF_MAX};
 use sw_settings::RecordSettings;
 use ve_theme::props::Checkbox;
@@ -241,11 +241,14 @@ pub(crate) fn meter(ui: &mut Ui, drawn: &mut Drawn<'_>, source: &SourceInfoOwned
         Some(heard) => looks(ui, heard, told, channels(source)),
         None => silent(scale, channels(source)),
     };
-    let widths = Widths::of(ui, &scales, size);
+    let t = ui.tokens();
+    let font = number_font(ui.ctx(), size.number(&t));
+    let widths = Widths::of(ui, &scales, &font);
+    let refused = drawn.view.heard.get(&Key::of(&source.source)).and_then(Heard::refused);
 
     let mut ask = None;
     for (at, (scale, look)) in scales.iter().zip(&looks).enumerate() {
-        let row = Row { source, at, channels: looks.len(), scale, size, widths };
+        let row = Row { source, at, channels: looks.len(), scale, size, widths, refused };
         let (asked, bar) = row.show(ui, look, told, off);
         ask = ask.or(asked);
         // One axis serves the bars above it that have the same scale.
@@ -290,31 +293,6 @@ fn looks(ui: &Ui, heard: &mut Heard, told: Told<'_>, channels: usize) -> (Vec<Sc
     (scales, looks)
 }
 
-/// The widths of the numbers and of the units of an input, in points: the same for every channel, so its bars line up.
-#[derive(Debug, Clone, Copy)]
-struct Widths {
-    number: f32,
-    unit: f32,
-}
-
-impl Widths {
-    /// The widths that hold every one of `scales`.
-    fn of(ui: &mut Ui, scales: &[Scale], size: Size) -> Self {
-        let t = ui.tokens();
-        let (font, small) = (number_font(ui.ctx(), size.number(&t)), t.type_scale.caption.font_id());
-        let mut widths = Self { number: 0.0, unit: 0.0 };
-        for (at, scale) in scales.iter().enumerate() {
-            // most channels have the scale of the one before
-            if at > 0 && scales.get(at - 1) == Some(scale) {
-                continue;
-            }
-            widths.number = widths.number.max(text_width(ui, &scale.widest(), &font));
-            widths.unit = widths.unit.max(text_width(ui, scale.unit(), &small));
-        }
-        widths
-    }
-}
-
 /// One channel of an input, as a row.
 struct Row<'a> {
     source: &'a SourceInfoOwned,
@@ -327,6 +305,8 @@ struct Row<'a> {
     scale: &'a Scale,
     size: Size,
     widths: Widths,
+    /// Why nothing is heard of the input.
+    refused: Option<&'a str>,
 }
 
 impl Row<'_> {
@@ -422,7 +402,7 @@ impl Row<'_> {
             info.value = look.level.map(|level| f64::from(level.average));
             info
         });
-        Tip::new(name).text(self.scale.bar_tip()).show(response);
+        Tip::new(name).text(self.scale.bar_tip()).foot(self.silence(look)).show(response);
     }
 
     fn describe_number(&self, look: &Look, response: Response) {
@@ -431,18 +411,19 @@ impl Row<'_> {
             None => look.number.clone(),
         };
         response.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, &shown));
-        let nothing = look.level.is_none().then_some("Nothing is heard of this input now");
-        Tip::new(self.name()).text(self.scale.number_tip()).foot(nothing).show(response);
+        Tip::new(self.name()).text(self.scale.number_tip()).foot(self.silence(look)).show(response);
+    }
+
+    /// That nothing is heard, and why where that is known; `None` while something is.
+    fn silence(&self, look: &Look) -> Option<String> {
+        look.level.is_none().then(|| silence(self.refused))
     }
 }
 
-/// The width `text` takes in `font`, in points.
-fn text_width(ui: &Ui, text: &str, font: &FontId) -> f32 {
-    ui.painter()
-        .layout_no_wrap(text.to_owned(), font.clone(), ui.visuals().text_color())
-        .size()
-        .x
-        .ceil()
+/// What a meter says while nothing is heard, with the reason it was `refused` for.
+fn silence(refused: Option<&str>) -> String {
+    let nothing = "Nothing is heard of this input now";
+    refused.map_or_else(|| nothing.to_owned(), |why| format!("{nothing}: {why}"))
 }
 
 /// Paints the scale of a bar and `look` on it.
@@ -584,6 +565,15 @@ mod tests {
         let looks = looks.map(|((channel, given), scale)| now(&heard, channel, given, scale, told));
         let numbers: Vec<String> = looks.map(|look| look.number).collect();
         assert_eq!(numbers, [NOTHING, "5.000"], "the other keeps its place");
+    }
+
+    #[test]
+    fn a_silent_input_says_why_until_it_is_heard() {
+        let mut heard = Heard::default();
+        heard.refuse(Some("no such source"));
+        assert_eq!(silence(heard.refused()), "Nothing is heard of this input now: no such source");
+        heard.refuse(None);
+        assert_eq!(silence(heard.refused()), "Nothing is heard of this input now");
     }
 
     #[test]

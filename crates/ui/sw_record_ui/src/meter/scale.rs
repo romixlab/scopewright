@@ -1,6 +1,8 @@
 //! The scale a channel is drawn on: where a value stands on it and how it is written, at a width that never changes.
 
+use egui::{FontId, Ui};
 use sw_api::sw_session_api::{ChannelReadingOwned, InputScaleOwned};
+use ve_theme::UiExt as _;
 
 /// The lowest level the scale of a sound shows, in decibels below full scale.
 // spirit-level: allow(exact-units-plain-number) a place on a drawn scale
@@ -136,6 +138,39 @@ impl Scale {
             Self::Items { .. } => "Items a second, over the last second".to_owned(),
         }
     }
+}
+
+/// The widths of the numbers and of the units of an input, in points: the same for every channel, so its bars line up.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Widths {
+    pub(super) number: f32,
+    pub(super) unit: f32,
+}
+
+impl Widths {
+    /// The widths that hold every one of `scales`, its numbers in `font`.
+    pub(super) fn of(ui: &mut Ui, scales: &[Scale], font: &FontId) -> Self {
+        let small = ui.tokens().type_scale.caption.font_id();
+        let mut widths = Self { number: 0.0, unit: 0.0 };
+        for (at, scale) in scales.iter().enumerate() {
+            // most channels have the scale of the one before
+            if at > 0 && scales.get(at - 1) == Some(scale) {
+                continue;
+            }
+            widths.number = widths.number.max(text_width(ui, &scale.widest(), font));
+            widths.unit = widths.unit.max(text_width(ui, scale.unit(), &small));
+        }
+        widths
+    }
+}
+
+/// The width `text` takes in `font`, in points.
+fn text_width(ui: &Ui, text: &str, font: &FontId) -> f32 {
+    ui.painter()
+        .layout_no_wrap(text.to_owned(), font.clone(), ui.visuals().text_color())
+        .size()
+        .x
+        .ceil()
 }
 
 /// The digits after the point for a scale `span` long: a thousandth of an ampere of 3 A, and as fine for less.

@@ -76,6 +76,13 @@ impl Follow {
         heard
     }
 
+    /// Why nothing is heard of `source`: the reason its stream was refused or broke, until it is open again.
+    pub(crate) fn refused(&self, source: &SourceRefOwned) -> Option<&str> {
+        let input = Key::of(source);
+        let stream = self.streams.iter().find(|stream| stream.asked.inputs.contains(&input))?;
+        stream.refused.as_deref()
+    }
+
     /// Keeps the streams of `asked` that run and adds those that do not.
     fn ask(&mut self, asked: Vec<Asked>) {
         let running = std::mem::take(&mut self.streams);
@@ -87,7 +94,7 @@ impl Follow {
         for asked in asked {
             if !self.streams.iter().any(|stream| stream.whole == asked) {
                 let link = Link::Closed(Millis::new(0));
-                self.streams.push(Heeded { whole: asked.clone(), asked, link });
+                self.streams.push(Heeded { whole: asked.clone(), asked, link, refused: None });
             }
         }
     }
@@ -134,6 +141,8 @@ struct Heeded {
     whole: Asked,
     asked: Asked,
     link: Link,
+    /// Why it was refused or broke, until it is open again.
+    refused: Option<String>,
 }
 
 impl Heeded {
@@ -159,6 +168,9 @@ impl Heeded {
         };
         watched.seen();
         let refusal = drain(stream, is_open, heard);
+        if *is_open {
+            self.refused = None;
+        }
         // The session's own refusal is about an input; a link that is down is about them all.
         let is_for_one = matches!(refusal, Some(CallError::Api(_))) && !*is_open;
         if stream.has_items() {
@@ -167,6 +179,7 @@ impl Heeded {
             return Next::Halves;
         } else if refusal.is_some() || stream.ended().is_some() {
             // One that ended while nobody looked is opened at once.
+            self.refused = reason(refusal, stream.ended());
             let is_unseen = stream.ended() == Some(FollowEnd::Ended) && watched.ran_out();
             let until = if is_unseen { now } else { now.saturating_add(REOPEN) };
             self.link = Link::Closed(until);
@@ -182,7 +195,7 @@ impl Heeded {
         let half = asked.inputs.len().div_ceil(2).max(1);
         let halves = asked.inputs.chunks(half).map(|inputs| Asked { inputs: inputs.to_vec(), take_over: asked.take_over });
         halves
-            .map(|asked| Self { whole: whole.clone(), link: open(api, &asked), asked })
+            .map(|asked| Self { whole: whole.clone(), link: open(api, &asked), asked, refused: None })
             .collect()
     }
 }
@@ -199,6 +212,12 @@ fn drain(stream: &mut Stream<Reading>, is_open: &mut bool, heard: &mut Vec<Sourc
         }
     }
     refusal
+}
+
+/// Why a stream gives nothing more: the `refusal` that ended it, or how it `ended`; `None` for one that came to its end.
+fn reason(refusal: Option<CallError<SessionError>>, ended: Option<FollowEnd>) -> Option<String> {
+    let broke = ended.filter(|end| *end != FollowEnd::Ended);
+    refusal.map(|error| error.to_string()).or_else(|| broke.map(|end| end.to_string()))
 }
 
 /// The stream of `asked`, followed on the session's runtime until the panel is not drawn any more.
@@ -356,11 +375,12 @@ mod tests {
         let inputs = BTreeSet::from([unknown[0].clone(), sound.clone(), unknown[1].clone()]);
 
         let (ctx, mut follow) = (Context::default(), Follow::default());
+        let refused = |follow: &Follow, input: &Key| follow.refused(&source(input)?).map(str::to_owned);
         let mut is_heard = false;
         for _ in 0..TURNS_MAX {
             let heard = follow.poll(&ctx, &api, inputs.clone(), &BTreeSet::new());
             is_heard |= heard.iter().any(|reading| Key::of(&reading.source) == sound && !reading.channels.is_empty());
-            if is_heard {
+            if is_heard && unknown.iter().all(|input| refused(&follow, input).is_some()) {
                 break;
             }
             bench.release(1);
@@ -368,6 +388,10 @@ mod tests {
             std::thread::sleep(TURN);
         }
         assert!(is_heard, "the sound card is heard beside inputs the session does not know");
+        assert_eq!(refused(&follow, &sound), None);
+        for input in &unknown {
+            assert!(refused(&follow, input).is_some_and(|why| !why.is_empty()), "{input:?} says why it is silent");
+        }
         let with_sound: Vec<_> = follow.streams.iter().filter(|stream| stream.asked.inputs.contains(&sound)).collect();
         assert_eq!(with_sound.len(), 1);
         assert_eq!(with_sound[0].asked.inputs, [sound], "it has left those that are refused");

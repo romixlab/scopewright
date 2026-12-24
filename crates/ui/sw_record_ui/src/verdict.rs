@@ -47,6 +47,8 @@ pub(crate) struct Heard {
     recording: Option<Count<Item, u32>>,
     /// What each channel gave, in the source's order. It stays while the input is silent, so a count is not lost.
     channels: Vec<Channel>,
+    /// Why nothing is heard of it; `None` while it is heard, or where nothing went wrong.
+    refused: Option<String>,
     /// The bars as they were drawn last.
     pub(crate) bars: Bars,
 }
@@ -90,6 +92,18 @@ impl Heard {
     /// The last reading.
     pub(crate) fn last(&self) -> Option<&SourceReadingOwned> {
         self.last.as_ref()
+    }
+
+    /// Takes why nothing is heard of the input, which its meter tells; `None` once it is heard again.
+    pub(crate) fn refuse(&mut self, why: Option<&str>) {
+        if self.refused.as_deref() != why {
+            self.refused = why.map(str::to_owned);
+        }
+    }
+
+    /// Why nothing is heard of the input; `None` where nothing went wrong.
+    pub(crate) fn refused(&self) -> Option<&str> {
+        self.refused.as_deref()
     }
 
     /// Each channel with its last reading; none while nothing is heard.
