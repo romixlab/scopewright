@@ -25,7 +25,11 @@ impl NetworkDevice {
     /// When no port could be had, or outside a `LocalSet`.
     #[must_use]
     pub fn start() -> Self {
-        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a free port");
+        Self::on(TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a free port"))
+    }
+
+    /// Starts the device on `listener`.
+    pub(crate) fn on(listener: TcpListener) -> Self {
         let at = listener.local_addr().expect("a bound listener");
         let blinked = Arc::new(AtomicUsize::new(0));
         let device = tests_common::start_device_async_ws_tcp(

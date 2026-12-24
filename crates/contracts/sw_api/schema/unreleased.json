@@ -11824,6 +11824,17 @@
             }
           ],
           "description": "The program that has a [DeviceState::Busy] device, where the hub names one."
+        },
+        "mismatch": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/FirmwareMismatch"
+            }
+          ],
+          "description": "Why this app cannot talk to its firmware, found as it was last connected; `None` once it was opened."
         }
       },
       "required": [
@@ -13115,6 +13126,36 @@
       "description": "One thing the check found.",
       "title": "Finding"
     },
+    "FirmwareMismatch": {
+      "type": "object",
+      "properties": {
+        "layer": {
+          "$ref": "#/$defs/SpokenLayer",
+          "description": "What they speak differently."
+        },
+        "firmware": {
+          "$ref": "#/$defs/SpokenVersion",
+          "description": "The firmware's version of it."
+        },
+        "app": {
+          "$ref": "#/$defs/SpokenVersion",
+          "description": "This app's version of it."
+        },
+        "older": {
+          "$ref": "#/$defs/OlderSide",
+          "description": "Which of the two is older."
+        }
+      },
+      "required": [
+        "layer",
+        "firmware",
+        "app",
+        "older"
+      ],
+      "additionalProperties": false,
+      "description": "Why this app and a device's firmware do not understand each other. Its `Display` says it to a person, with what to do.",
+      "title": "FirmwareMismatch"
+    },
     "Found": {
       "type": "object",
       "properties": {
@@ -13543,6 +13584,29 @@
         {
           "const": "NoLan",
           "description": "This session does not search the local network."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Mismatch": {
+              "type": "object",
+              "properties": {
+                "mismatch": {
+                  "$ref": "#/$defs/FirmwareMismatch",
+                  "description": "What the device's firmware and this app speak differently."
+                }
+              },
+              "required": [
+                "mismatch"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Mismatch"
+          ],
+          "additionalProperties": false,
+          "description": "{mismatch}"
         },
         {
           "type": "string",
@@ -15701,6 +15765,29 @@
       "additionalProperties": false,
       "description": "Tracks to make at once, on a run of their own.",
       "title": "NewTracks"
+    },
+    "OlderSide": {
+      "oneOf": [
+        {
+          "const": "Untold",
+          "description": "The versions do not tell."
+        },
+        {
+          "const": "Firmware",
+          "description": "The device's firmware."
+        },
+        {
+          "const": "App",
+          "description": "This app."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Which side of a mismatch is older, so the one to update.",
+      "title": "OlderSide"
     },
     "OntoStart": {
       "oneOf": [
@@ -19037,6 +19124,148 @@
       ],
       "description": "Why a session's data moved from RAM to the untitled folder (PLAT-8).",
       "title": "SpillWhy"
+    },
+    "SpokenLayer": {
+      "oneOf": [
+        {
+          "const": "Framer",
+          "description": "How messages are cut into packets."
+        },
+        {
+          "const": "Link",
+          "description": "How a connection is set up and kept."
+        },
+        {
+          "const": "WireFormat",
+          "description": "How values become bytes."
+        },
+        {
+          "const": "ApiModel",
+          "description": "How a device describes its API."
+        },
+        {
+          "const": "Api",
+          "description": "The device's own API."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What two sides of a connection must speak alike.",
+      "title": "SpokenLayer"
+    },
+    "SpokenVersion": {
+      "oneOf": [
+        {
+          "const": "Untold",
+          "description": "It was not told, or could not be read."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Generation": {
+              "type": "object",
+              "properties": {
+                "number": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255,
+                  "description": "The generation."
+                }
+              },
+              "required": [
+                "number"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Generation"
+          ],
+          "additionalProperties": false,
+          "description": "A layer of WireWeaver, counted from 1."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Wire": {
+              "type": "object",
+              "properties": {
+                "line": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295,
+                  "description": "Versions of one line understand each other."
+                },
+                "revision": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295,
+                  "description": "Counts the additions to the line."
+                }
+              },
+              "required": [
+                "line",
+                "revision"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Wire"
+          ],
+          "additionalProperties": false,
+          "description": "The wire version of an API: \"w2.0\"."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Release": {
+              "type": "object",
+              "properties": {
+                "major": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295,
+                  "description": "The first number."
+                },
+                "minor": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295,
+                  "description": "The second number."
+                },
+                "patch": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295,
+                  "description": "The third number."
+                }
+              },
+              "required": [
+                "major",
+                "minor",
+                "patch"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Release"
+          ],
+          "additionalProperties": false,
+          "description": "A release: \"0.5.0\"."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "A version one side speaks, as its layer counts versions.",
+      "title": "SpokenVersion"
     },
     "StoppedTape": {
       "type": "object",
