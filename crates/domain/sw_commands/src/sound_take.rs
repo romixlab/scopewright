@@ -17,6 +17,7 @@
 
 mod gaps;
 mod names;
+mod onto;
 mod resume;
 
 use crate::lock::locked;
@@ -24,7 +25,7 @@ use crate::marks;
 use crate::process::Process;
 use crate::state::Session;
 use eventfull_audio_in::{EventOwned, NoticeOwned, StopCauseOwned, TakeOwned};
-use eventfull_audio_record::{Recorder, RecorderOptions, Recording, Route, Spread, begun_by};
+use eventfull_audio_record::{Recorder, RecorderOptions, Recording, Route, Spread};
 use futures_channel::oneshot;
 pub(crate) use gaps::Gaps;
 use gaps::Tally;
@@ -39,7 +40,7 @@ use sw_capture::{CaptureError, Captures, ClockKey, FactRef, Tick, TrackId};
 use sw_devices::{SoundError, SoundInput, SoundOpened};
 use sw_items::tape::FILE_NAME_MAX;
 use sw_session::{Joins, Recorded, RunKind};
-use sw_session_api::{TakeLayoutOwned, TakeOnto, TakeSpread};
+use sw_session_api::{TakeLayoutOwned, TakeSpread};
 use sw_sound::TakeName;
 use sw_sound_take::{SoundTake, SoundTakeError, TakeCalls, Taken};
 use wire_weaver::call::Error;
@@ -89,6 +90,11 @@ impl Takes {
     pub(crate) fn gaps(&self, role: &str, number: Count<Item, u32>) -> Option<Gaps> {
         let tallies = locked(&self.gaps);
         tallies.get(role).filter(|tally| tally.number == number).map(|tally| tally.gaps)
+    }
+
+    /// Whether take `number` of the card under `role` began on other tracks than the take before, which it goes on with.
+    pub(crate) fn is_apart(&self, role: &str, number: Count<Item, u32>) -> bool {
+        locked(&self.gaps).get(role).is_some_and(|tally| tally.number == number && tally.apart)
     }
 
     /// Adds up what `take` of the card under `role` tells of its gaps.
@@ -192,7 +198,7 @@ pub(crate) fn begin(session: &Arc<Session>, tape: TapeId, opened: Vec<Opened>) -
 /// A take that ends otherwise drops the sender.
 fn take(session: &Arc<Session>, tape: TapeId, opened: Opened) -> Result<(SoundTake, oneshot::Receiver<Gone>), SoundTakeError> {
     let Opened { card, opened } = opened;
-    let Card { process: _, role, name: label, input, layout } = card;
+    let Card { process, role, name: label, input, layout } = card;
     let SoundOpened { stream, source } = opened;
     let (nonce, captures) = {
         let mut tapes = session.tapes();
@@ -209,11 +215,9 @@ fn take(session: &Arc<Session>, tape: TapeId, opened: Opened) -> Result<(SoundTa
     options.label = label;
     options.number = number;
     options.route = route(&layout);
-    options.begun_by = match (layout.onto, last) {
-        (TakeOnto::New, _) => Some(number),
-        (_, Some((_, run))) => begun_by(&store, run)?,
-        (_, None) => None,
-    };
+    let tracks = onto::of(process.upgrade().as_deref(), &store, (&source, number, last.map(|(_, run)| run)), &layout)?;
+    options.begun_by = tracks.begun_by;
+    options.tracks_of = tracks.of;
     options.application = sw_sound::card_source(&source, &take, held(&layout, source.stream.format.channels))
         .and_then(|card| sw_sound::source_item(&card).ok());
     let name = MaxLen::new(sw_actors::clipped(&source.endpoint.name, FILE_NAME_MAX)).ok();
@@ -229,7 +233,7 @@ fn take(session: &Arc<Session>, tape: TapeId, opened: Opened) -> Result<(SoundTa
     let (stands, refused) = (place.clone(), place.clone());
     let keeper = Arc::clone(&input);
     // each card once, so this holds no more than the devices of the bench
-    locked(&session.takes.gaps).insert(place.role.clone(), Tally::new(number));
+    locked(&session.takes.gaps).insert(place.role.clone(), Tally::new(number, tracks.apart));
     let (of, hears) = (place.session.clone(), place.role.clone());
     let went = Arc::new(AtomicBool::new(false));
     let told = Arc::clone(&went);

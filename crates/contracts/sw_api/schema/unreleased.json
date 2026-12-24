@@ -14158,6 +14158,10 @@
             }
           ],
           "description": "Where the last gap starts; `None` without one."
+        },
+        "is_split": {
+          "type": "boolean",
+          "description": "Whether it went on with new tracks after its device was away: the device that came back is another one, or its rate, channels or bits differ."
         }
       },
       "required": [
@@ -14166,7 +14170,8 @@
         "length",
         "stored",
         "gaps",
-        "lost"
+        "lost",
+        "is_split"
       ],
       "additionalProperties": false,
       "description": "An input's recording that runs, or its last one.",

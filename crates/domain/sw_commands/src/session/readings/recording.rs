@@ -87,6 +87,7 @@ fn on_tracks(session: &Session, source: &SourceRefOwned, records: bool) -> Optio
         gaps: Count::new(u32::try_from(gaps.len()).unwrap_or(u32::MAX)),
         lost: SessionSpan::new(lost),
         last_gap: last_gap.map(|at| SessionTime::new(Nanos::new(at))),
+        is_split: false,
     })
 }
 
@@ -123,9 +124,11 @@ mod takes {
     use crate::state::Session;
     use eventfull_audio_in::{EventOwned, Rate, StopCauseOwned, TakeOwned};
     use eventfull_audio_record::Recording;
+    use std::collections::BTreeSet;
     use std::sync::Arc;
     use sw_api_types::{RunId, SessionSpan, SessionTime, TapeId};
     use sw_capture::eventfull_store::Store;
+    use sw_capture::eventfull_store::describe::track_def_id;
     use sw_devices::SoundInput;
     use sw_session::RunKind;
     use sw_session_api::InputRecording;
@@ -156,7 +159,8 @@ mod takes {
         }
         let gaps = session.takes.gaps(role, take.number);
         let gaps = gaps.unwrap_or_else(|| Gaps::of(take.marks.iter().map(|mark| (mark.at, &mark.event))));
-        let told = so_far(&take, gaps, (card.format()?.rate, session.clock.now()));
+        let mut told = so_far(&take, gaps, (card.format()?.rate, session.clock.now()));
+        told.is_split = session.takes.is_apart(role, take.number);
         let before = if take.length.get() == 0 { takes.before(&told) } else { None };
         Some(takes.joined(before.unwrap_or(told)))
     }
@@ -173,6 +177,7 @@ mod takes {
             gaps: gaps.count,
             lost: length(gaps.lost, rate),
             last_gap: gaps.last.map(|at| after(since, length(at, rate))),
+            is_split: false,
         }
     }
 
@@ -197,6 +202,7 @@ mod takes {
             gaps: Count::new(before.gaps.get().saturating_add(next.gaps.get()).saturating_add(1)),
             lost: SessionSpan::new(before.lost.get().saturating_add(next.lost.get()).saturating_add(away)),
             last_gap: next.last_gap.or(Some(went)),
+            is_split: before.is_split || next.is_split,
         }
     }
 
@@ -281,6 +287,7 @@ mod takes {
                     gaps: gaps.count,
                     lost: length(gaps.lost, rate),
                     last_gap: gaps.last.map(|at| after(take.start, length(at, rate))),
+                    is_split: false,
                 },
                 went: events.iter().any(|event| went(&event.item)),
             })
@@ -304,12 +311,25 @@ mod takes {
         /// The whole recording that `last` is the last take of.
         fn joined(&self, last: InputRecording) -> InputRecording {
             let number = last.number;
-            let mut whole = last;
+            // the first take goes on with none
+            let mut whole = InputRecording { is_split: false, ..last };
+            let mut is_split = last.is_split;
             // each take before has a lower number, so this ends
             while let Some(before) = self.before(&whole) {
-                whole = InputRecording { number: before.number, ..goes_on(&before, &whole) };
+                is_split |= self.are_apart(before.number, whole.number);
+                whole = InputRecording { number: before.number, is_split, ..goes_on(&before, &whole) };
             }
             InputRecording { number, ..whole }
+        }
+
+        /// Whether the takes `one` and `other` are on other tracks; `false` for one that is on no tape yet.
+        fn are_apart(&self, one: Count<Item, u32>, other: Count<Item, u32>) -> bool {
+            let tracks = |number| {
+                let take = self.takes.iter().find(|take| take.number == number)?;
+                let described = self.store.described(take.run).ok()?;
+                Some(described.tracks.values().map(track_def_id).collect::<BTreeSet<_>>())
+            };
+            tracks(one).zip(tracks(other)).is_some_and(|(one, other)| one != other)
         }
     }
 
@@ -350,6 +370,7 @@ mod takes {
                 gaps: Count::new(0),
                 lost: span(0),
                 last_gap: None,
+                is_split: false,
             };
             let first = InputRecording {
                 gaps: Count::new(1),
@@ -369,6 +390,8 @@ mod takes {
                 last_gap: Some(at(9_000)),
                 ..take(2, 8_000, 4_000)
             };
+            let apart = InputRecording { is_split: true, ..later };
+            assert!(goes_on(&first, &apart).is_split && goes_on(&apart, &first).is_split, "kept over the takes after it");
             assert_eq!(goes_on(&first, &later).last_gap, Some(at(9_000)), "one after the card was back is later");
         }
     }

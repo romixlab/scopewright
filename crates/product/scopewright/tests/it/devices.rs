@@ -307,7 +307,9 @@ fn the_device_a_page_is_about_opens_as_the_app_starts() {
     crate::keep::until(&mut h, "the device's view", |h| h.query_by_label_contains("HubTestDevice").is_some());
     assert!(h.query_by_label("Demo playing").is_none());
     crate::ui::record_button(&h).click();
-    crate::keep::until(&mut h, "the device's sources listed", |h| h.query_by_label("level").is_some());
+    crate::keep::until(&mut h, "the device's sources listed", |h| {
+        h.query_all_by_label_contains("Record b900c level").next().is_some()
+    });
     // Its drawer comes by name alone, and no snapshot of the app has the definition.
     crate::keep::until(&mut h, "the part it cannot open", |h| {
         h.query_all_by_label_contains("does not know the definition of acme_api::Drawer").next().is_some()

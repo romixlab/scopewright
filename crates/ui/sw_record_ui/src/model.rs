@@ -10,8 +10,7 @@ use sw_api::sw_api_types::{DeviceKeyOwned, RoleOwned, SourceRefOwned, TimeRange}
 use sw_api::sw_capture_api::{CaptureState, RECORD_SOURCES_MAX, RecordOntoOwned, RecordSpecOwned};
 use sw_api::sw_devices_api::{DeviceInfoOwned, HubError, SOUND_KEY_PREFIX};
 use sw_api::sw_session_api::{
-    ChangeKind, DiskLeftOwned, InputFormat, InputInfoOwned, InputState, MissingSourcesOwned, SourceInfoOwned, TakeLayoutOwned,
-    WhenBack,
+    ChangeKind, DiskLeftOwned, InputFormat, InputInfoOwned, InputState, MissingSourcesOwned, SourceInfoOwned, TakeLayoutOwned, WhenBack,
 };
 use sw_panels::Failed;
 use wire_weaver::call::CallError;

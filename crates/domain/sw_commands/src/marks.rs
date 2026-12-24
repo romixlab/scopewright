@@ -289,6 +289,16 @@ pub(crate) fn properties_left_out(role: &str, count: Count<Item, u64>) {
     );
 }
 
+/// The take of `card` is on other tracks than the one before, because of `error`.
+pub(crate) fn tracks_apart(card: &str, error: &eventfull_audio_record::RecordError) {
+    logweaver_marks::warn!(
+        name: "record.tracks_apart",
+        "{card} does not go on with its tracks: {error}",
+        card: str = head(card, PATH_HEAD_MAX),
+        error: str = Text::format(format_args!("{error}")).as_str()
+    );
+}
+
 /// The stream `stream` of the device under `role` is left out of a recording of every source because of `error`.
 pub(crate) fn not_opened(role: &str, stream: &str, error: &wire_weaver::call::Error) {
     logweaver_marks::warn!(

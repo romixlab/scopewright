@@ -383,9 +383,12 @@ fn recorded(ui: &mut Ui, drawn: &Drawn<'_>, source: &SourceInfoOwned) {
             .text("How long it is, in minutes and seconds.")
             .foot(samples.map(|samples| format!("About {} samples of each channel", samples.get())))
             .show(ui.monospace(length(recording.length)));
-        Tip::new("Size")
-            .text("What the recording takes in the project.")
-            .show(ui.monospace(size(recording.stored)));
+        // the first blocks wait in memory: 0 B would read as nothing recorded
+        if recording.stored.get() > 0 {
+            Tip::new("Size")
+                .text("What the recording takes in the project.")
+                .show(ui.monospace(size(recording.stored)));
+        }
         if !is_running {
             Tip::new("Saved").text("The recording is in the project.").show(ui.muted_label("saved"));
         }
@@ -433,6 +436,7 @@ mod tests {
             gaps: Count::new(0),
             lost: Nanos::new(0),
             last_gap: None,
+            is_split: false,
         };
         let format = InputFormat {
             rate: InputRate::new(48_000_000),

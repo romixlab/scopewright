@@ -6,6 +6,8 @@
 //! A device on another port is a new input. While a recording waits, each one that may be the missing device is offered
 //! in its place (REC-19).
 
+mod split;
+
 use crate::drawn::Drawn;
 use crate::model::{Ask, Key};
 use crate::offer::{Offer, offers};
@@ -215,7 +217,9 @@ fn common(told: &Told) -> Vec<Line> {
     };
     let waits = told.state == InputState::Waiting;
     let offers = told.offers.iter().filter(|_| waits).map(|offer| offered(told, offer));
-    state.into_iter().chain(offers).chain(told.recording.as_ref().and_then(gap)).collect()
+    let recording = told.recording.as_ref();
+    let split = recording.and_then(split::line);
+    state.into_iter().chain(offers).chain(recording.and_then(gap)).chain(split).collect()
 }
 
 /// A device that may be the missing one: a click records on from it.
@@ -400,7 +404,7 @@ mod tests {
     }
 
     /// A recording started at 10 s that is `length` seconds long and has `gaps`, the last 240 s after its start.
-    fn recording(length: i64, gaps: u32, lost: i64) -> InputRecording {
+    pub(super) fn recording(length: i64, gaps: u32, lost: i64) -> InputRecording {
         InputRecording {
             number: Count::new(1),
             since: at(10 * SECOND),
@@ -409,6 +413,7 @@ mod tests {
             gaps: Count::new(gaps),
             lost: Nanos::new(lost),
             last_gap: (gaps > 0).then_some(at(250 * SECOND)),
+            is_split: false,
         }
     }
 

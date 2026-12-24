@@ -445,6 +445,7 @@ pub(crate) mod tests {
             gaps: Count::new(0),
             lost: Nanos::new(0),
             last_gap: None,
+            is_split: false,
         });
         SourceReadingOwned {
             source: sw_record_testkit::source("audio0", "samples"),

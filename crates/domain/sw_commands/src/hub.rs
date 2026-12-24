@@ -13,8 +13,8 @@ use crate::acting;
 use crate::devices::{MountError, Seating};
 use crate::lock::locked;
 use crate::process::Process;
-use std::collections::BTreeMap;
 use held::Holds;
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use sw_actors::Bound;
 use sw_api_types::{DEVICE_KEY_MAX, DeviceKeyOwned, LimitError, LookupError, PRODUCT_MAX, ROLE_MAX, RoleBindingOwned, RoleOwned};
@@ -80,7 +80,7 @@ impl Bench {
     }
 
     /// Whether `key` is a device plugged in.
-    fn is_present(&self, key: &str) -> bool {
+    pub(crate) fn is_present(&self, key: &str) -> bool {
         self.found.iter().any(|found| found.key == key && found.presence != Presence::Gone)
     }
 

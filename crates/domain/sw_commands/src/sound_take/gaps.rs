@@ -54,13 +54,15 @@ pub(super) struct Tally {
     pub number: Count<Item, u32>,
     /// The marks added up so far, those the card let go counted.
     seen: Count<Item, u64>,
+    /// Whether it is on other tracks than the take before.
+    pub apart: bool,
     pub gaps: Gaps,
 }
 
 impl Tally {
-    /// Of take `number` before its first mark.
-    pub(super) fn new(number: Count<Item, u32>) -> Self {
-        Self { number, seen: Count::new(0), gaps: Gaps::default() }
+    /// Of take `number` before its first mark; `apart` when it is on other tracks than the take before.
+    pub(super) fn new(number: Count<Item, u32>, apart: bool) -> Self {
+        Self { number, apart, seen: Count::new(0), gaps: Gaps::default() }
     }
 
     /// Adds the marks of `take` that came since it was told last.
@@ -102,7 +104,7 @@ mod tests {
     #[test]
     fn gaps_whose_marks_the_card_let_go_still_count() {
         let mut take = TakeOwned::new(Count::new(1));
-        let mut tally = Tally::new(take.number);
+        let mut tally = Tally::new(take.number, false);
         let marks = TAKE_MARKS_MAX as u64 + 40;
 
         for nth in 1..=marks {

@@ -29,6 +29,9 @@ const NARROW: egui::Vec2 = vec2(344.0, 480.0);
 /// The blocks of one second.
 const SECOND_BLOCKS: u64 = 100;
 
+/// Blocks of a tenth of a second.
+const HEARD_AT_ONCE: u64 = 10;
+
 /// What the card of the calm pictures is turned down by, so its level is fine.
 const QUIETER: f32 = -12.0;
 
@@ -113,11 +116,14 @@ fn calm() -> FakeEndpoint {
     endpoint
 }
 
-/// Releases a second of the card's blocks once the panel listens to it, until its level shows.
+/// Releases the card's blocks once the panel listens to it, until its level shows. A listener reads the newest window of
+/// the blocks that came since it looked last, so a busy PC needs more of them for a reading.
 fn hear(bench: &Bench, h: &mut Harness<'_, RecordPanel>) {
     until(bench, h, "the panel listens to the card", |_| bench.sound.streaming(UMC202HD_ID));
-    bench.release(SECOND_BLOCKS);
-    until_shown(bench, h, " dB");
+    until(bench, h, "the level of the card", |h| {
+        bench.release(HEARD_AT_ONCE);
+        shows(h, " dB")
+    });
 }
 
 /// Releases blocks of the recording that runs until its level shows: a take's levels come with its blocks. At most
@@ -224,7 +230,10 @@ fn clipped_samples_are_counted_until_clear() {
     bench.set_card_format(AT_16_BITS);
     let mut h = narrow(&bench, Vec::new());
     hear(&bench, &mut h);
-    until_shown(&bench, &mut h, "clipped");
+    until_shown(&bench, &mut h, "clipped, turn it down");
+    // how many came until now is up to the PC
+    let count = h.get_by_label_contains("clipped, turn it down").rect();
+    h.mask(count);
     picture(&mut h, "state_too_loud");
 
     h.get_by_label("Clear").click_accesskit();
@@ -298,6 +307,7 @@ fn an_unplugged_recording_waits_until_stop_waiting() {
     assert!(!shows(&h, "no gaps"), "it says what is wrong, not that all is well");
     assert!(shows(&h, "UMC202HD 192k"), "the row keeps the card's name while it is away");
     assert!(has_meter(&h), "the scale stays, without a level");
+    until_shown(&bench, &mut h, " kB");
     picture(&mut h, "state_unplugged");
 
     h.get_by_label("Stop waiting").click_accesskit();

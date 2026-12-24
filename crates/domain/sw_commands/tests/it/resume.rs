@@ -5,8 +5,8 @@ use crate::Bench;
 use crate::hub::{key, plug, role};
 use crate::record::{of_pw0, record, recorded, sources};
 use eventfull_audio_in::{
-    AudioInput, CaptureStream, Captured, EndpointOwned, FakeEndpoint, FakeInput, FakePace, FakeStream, Format, Period, ProbeOwned,
-    RefusalOwned, StateOwned, StreamInfoOwned, UMC202HD_ID,
+    AudioInput, CaptureStream, Captured, Container, EndpointOwned, FakeEndpoint, FakeInput, FakePace, FakeStream, Format, Period,
+    ProbeOwned, RefusalOwned, StateOwned, StreamInfoOwned, UMC202HD_ID,
 };
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -124,6 +124,12 @@ async fn takes(bench: &Bench, at: TapeRun) -> Vec<RunId> {
     runs.iter().filter(|run| run.kind == RunKind::File).map(|run| run.run).collect()
 }
 
+/// The endpoint the take `run` was recorded from.
+fn sound_card(bench: &Bench, run: RunId) -> Option<String> {
+    let record = bench.commands.captures().store().run_record(run).expect("reads");
+    sw_sound::card_of(&record).map(|card| card.id)
+}
+
 /// The tracks of the take `run` and their labels.
 fn tracks(bench: &Bench, run: RunId) -> Vec<(TrackId, String)> {
     let described = bench.commands.captures().store().described(run).expect("described");
@@ -169,7 +175,12 @@ fn other_key() -> String {
 
 /// Two endpoints of one product, as the system lists a card that was on two ports; the first under [ROLE].
 async fn card_on_two_ports(bench: &Bench) -> Arc<FakeInput> {
-    let mut other = FakeEndpoint::umc202hd().paced(FakePace::Stepped);
+    card_and(bench, FakeEndpoint::umc202hd()).await
+}
+
+/// The card under [ROLE] beside `other`, as the endpoint [OTHER_ID].
+async fn card_and(bench: &Bench, other: FakeEndpoint) -> Arc<FakeInput> {
+    let mut other = other.paced(FakePace::Stepped);
     other.endpoint.id = OTHER_ID.to_owned();
     let mut input = FakeInput::new(FakeEndpoint::umc202hd().paced(FakePace::Stepped));
     input.endpoints.push(other);
@@ -205,6 +216,8 @@ async fn the_card_on_another_port_goes_on_once_the_person_binds_the_role_to_it()
         panic!("two takes on the one tape: {takes:?}")
     };
     assert_eq!(tracks(&bench, first), tracks(&bench, second), "on the same tracks");
+    assert!(!is_split(&bench).await, "nothing to tell");
+    assert_eq!(sound_card(&bench, second).as_deref(), Some(OTHER_ID), "the take tells the port it was on");
     let devices = hub.devices(&cx).await.expect("listed").into_inner();
     let other = devices.iter().find(|device| device.key == key(&other_key())).expect("found");
     assert_eq!(other.label.as_ref().map(|label| label.as_str()), Some("Ice mic"), "it has the name too");
@@ -246,6 +259,71 @@ async fn stop_waiting_ends_the_recording_and_the_next_one_waits_again() {
     assert_eq!(when_back(&bench, &samples()).await, Some(WhenBack::Resume), "Stop waiting ended that wait only");
     input.unplug(UMC202HD_ID).expect("the card is there");
     waits(&bench, &samples()).await;
+}
+
+/// A card that delivers other channels than the missing one goes on with new tracks, and the input tells so.
+#[tokio::test]
+async fn a_card_of_another_format_goes_on_with_tracks_of_its_own() {
+    let bench = Bench::new();
+    let (hub, cx) = (bench.served.hub(), Bench::person());
+    let mut one_channel = FakeEndpoint::umc202hd();
+    one_channel.formats = vec![Format::int(48_000, 1, Container::bounded(32), 24)];
+    let input = card_and(&bench, one_channel).await;
+    let tape = begun(&bench, &input, 1).await;
+    input.unplug(UMC202HD_ID).expect("the card is there");
+    waits(&bench, &samples()).await;
+
+    hub.bind(&cx, role(ROLE), key(&other_key())).await.expect("a card of the product");
+    until("the other card records", async || input.streaming(OTHER_ID)).await;
+    input.release(OTHER_ID, BLOCKS);
+    holds_a_frame(&bench, 2).await;
+    assert!(is_split(&bench).await, "told while it runs");
+    bench.served.capture().stop(&cx, None).await.expect("stops");
+
+    let takes = takes(&bench, tape).await;
+    let [first, second] = takes[..] else {
+        panic!("two takes on the one tape: {takes:?}")
+    };
+    let (first, second) = (tracks(&bench, first), tracks(&bench, second));
+    assert!(
+        first.iter().all(|(track, _)| second.iter().all(|(other, _)| track != other)),
+        "{first:?} {second:?}"
+    );
+    assert!(is_split(&bench).await, "and once it ended");
+}
+
+/// Whether the card's recording tells that it went on with new tracks.
+async fn is_split(bench: &Bench) -> bool {
+    let inputs = bench.served.session().inputs().list(&Bench::person()).await.expect("listed");
+    let card = inputs.iter().find(|input| input.source == samples()).expect("listed");
+    card.recording.as_ref().expect("it recorded").is_split
+}
+
+/// Two alike that are there at once are two cards: the role moved to the other one records on tracks of its own.
+#[tokio::test]
+async fn two_cards_of_one_product_share_no_tracks() {
+    let bench = Bench::new();
+    let (hub, cx) = (bench.served.hub(), Bench::person());
+    let input = card_on_two_ports(&bench).await;
+    let one = begun(&bench, &input, 1).await;
+    bench.served.capture().stop(&cx, None).await.expect("stops");
+    hub.bind(&cx, role(ROLE), key(&other_key())).await.expect("found");
+    hub.connect(&cx, role(ROLE)).await.expect("bound");
+    let spec = RecordSpecOwned {
+        sources: Some(sources(ROLE, &["samples"])),
+        onto: RecordOntoOwned::Own { name: None },
+    };
+    let other = record(&bench, spec).await.expect("records");
+    input.release(OTHER_ID, BLOCKS);
+    holds_a_frame(&bench, 2).await;
+    bench.served.capture().stop(&cx, None).await.expect("stops");
+
+    let (first, second) = (takes(&bench, one).await[0], takes(&bench, other).await[0]);
+    let (first, second) = (tracks(&bench, first), tracks(&bench, second));
+    assert!(
+        first.iter().all(|(track, _)| second.iter().all(|(other, _)| track != other)),
+        "{first:?} {second:?}"
+    );
 }
 
 #[tokio::test]

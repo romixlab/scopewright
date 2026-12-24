@@ -82,6 +82,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `session.inputs` gives agents each input's state, scale and rates, and its level without a recording (REC-15, REC-16, REC-17).
 - An input unplugged while it records goes on by itself on the same tracks when it comes back (REC-19).
 - A device on another port is offered as the input that is missing (REC-19).
+- A sound card on another port goes on with its tracks; with another format it gets new ones (REC-19).
 - Record an input, Record again on a track, Ctrl+R and a sound card's Record open the Record panel (REC-20).
 - Name, tick, format, tracks and set-up of an input stay with its device over restarts and projects (REC-22).
 - `session.sources.missing` tells which devices and parts have no sources, and why (AI-7).
