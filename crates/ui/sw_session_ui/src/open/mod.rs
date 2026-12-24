@@ -34,6 +34,7 @@ mod placing;
 mod reads;
 
 use crate::notice::Notice;
+use crate::saves::Saves;
 use asks::{Answer, Asks};
 use import::{Picked, Question};
 use model::{Done, How, Origin, Pick};
@@ -151,7 +152,16 @@ pub trait Picker: Send + Sync {
 
     /// Asks for the file to save a project to in a save dialog that opens in `suggested`'s folder with its name
     /// filled in; the person may change both. `None` when the person closed the dialog without a pick.
-    fn save(&self, suggested: PathBuf) -> BoxFuture<'static, Option<PathBuf>>;
+    ///
+    /// # Errors
+    ///
+    /// Why the dialog did not open, in words.
+    fn save(&self, suggested: PathBuf) -> BoxFuture<'static, Result<Option<PathBuf>, String>>;
+
+    /// How a save reaches the person's files: where it is a download there is no dialog, and [Self::save] is not asked.
+    fn saves(&self) -> Saves {
+        Saves::Disk
+    }
 
     /// Why files of `kind` cannot be asked for here; `None` when they can.
     fn blocked(&self, _kind: PickKind) -> Option<&'static str> {
@@ -536,7 +546,7 @@ impl Files {
     }
 
     fn notice(&mut self, tone: Tone, text: String) {
-        self.notices.push(Notice { tone, text });
+        self.notices.push(Notice::new(tone, text));
     }
 }
 

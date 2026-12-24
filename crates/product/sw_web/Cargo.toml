@@ -11,6 +11,7 @@ publish = false
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 scopewright = { workspace = true }
+sw_api_types = { workspace = true }
 sw_commands = { workspace = true }
 sw_session_ui = { workspace = true }
 sw_settings = { workspace = true }

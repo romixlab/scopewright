@@ -144,7 +144,8 @@ async fn offered(document: &Document, backend: Choice) -> Result<(), String> {
 fn app(cc: &eframe::CreationContext<'_>, asked: Asked, refused: Vec<Refused>) -> AppCreated {
     let build = scopewright::build_info();
     let layered = Layered::defaults(sw_settings::tool(build.version));
-    let mut app = App::new(cc, None, build, layered, None)?;
+    let options = move || scopewright::options_saving(build.clone(), crate::pickers::saves());
+    let mut app = App::with_options(cc, None, options, layered, None)?;
     if let Some(render_state) = &cc.wgpu_render_state {
         // For the tests of the page, and for a report of a drawing fault.
         let in_use = ve_gpu::web::in_use(render_state);

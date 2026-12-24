@@ -76,10 +76,10 @@ impl Picker for Answers {
         Box::pin(async move { paths })
     }
 
-    fn save(&self, suggested: PathBuf) -> BoxFuture<'static, Option<PathBuf>> {
+    fn save(&self, suggested: PathBuf) -> BoxFuture<'static, Result<Option<PathBuf>, String>> {
         self.2.lock().expect("not poisoned").push(suggested);
         let first = self.0.first().cloned();
-        Box::pin(async move { first })
+        Box::pin(async move { Ok(first) })
     }
 }
 
@@ -91,8 +91,8 @@ impl Picker for TakesSuggested {
         Box::pin(async { Vec::new() })
     }
 
-    fn save(&self, suggested: PathBuf) -> BoxFuture<'static, Option<PathBuf>> {
-        Box::pin(async move { Some(suggested) })
+    fn save(&self, suggested: PathBuf) -> BoxFuture<'static, Result<Option<PathBuf>, String>> {
+        Box::pin(async move { Ok(Some(suggested)) })
     }
 }
 

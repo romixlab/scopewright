@@ -1,11 +1,16 @@
-//! Project files in the page: the browser's own file dialog to open one, a download to save one.
+//! Project files in the page. Where the browser has the [pickers], a project is opened and saved with its dialogs, and the
+//! page keeps the file's handle for the session, to write it again. Elsewhere a file input opens one and a download
+//! saves one.
 
+use crate::page::text_of;
+use crate::pickers::{self, Handle};
 use exact_units::Millis;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, PoisonError};
-use sw_commands::PageFiles;
-use sw_session_ui::{PickKind, Picker};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use sw_api_types::SessionId;
+use sw_commands::{PageFile, PageFiles};
+use sw_session_ui::{PickKind, Picker, Saves};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen_futures::{JsFuture, spawn_local};
 use web_sys::{Blob, File, HtmlAnchorElement, HtmlInputElement, Url};
@@ -17,57 +22,147 @@ const FILE_BYTES_MAX: f64 = 1_073_741_824.0;
 /// Why a page asks for no sound file.
 const NO_SOUND: &str = "The web build imports no sound files: the desktop app does";
 
-/// The files the person picked and the app has not opened yet, each under its name.
+/// The person's files the page holds.
 #[derive(Default)]
-pub(crate) struct Files(Mutex<HashMap<PathBuf, Arc<[u8]>>>);
+pub(crate) struct Files(Mutex<Held>);
+
+#[derive(Default)]
+struct Held {
+    /// The files picked and not opened yet, each under its name.
+    picked: HashMap<PathBuf, Picked>,
+    /// The file chosen last that the page may write, by its name.
+    chosen: Option<(String, Handle)>,
+    /// The file each session is written to.
+    kept: HashMap<SessionId, Handle>,
+}
+
+/// A file the person picked to open.
+struct Picked {
+    name: String,
+    bytes: Arc<[u8]>,
+    /// To write it again, where the browser gives that.
+    handle: Option<Handle>,
+}
 
 impl Files {
-    fn picked(&self) -> std::sync::MutexGuard<'_, HashMap<PathBuf, Arc<[u8]>>> {
-        // A map stays whole when the page's one thread panicked elsewhere.
+    fn held(&self) -> MutexGuard<'_, Held> {
+        // The maps stay whole when the page's one thread panicked elsewhere.
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
+
+    fn handle(&self, file: PageFile<'_>) -> Option<Handle> {
+        let held = self.held();
+        match file {
+            PageFile::Chosen(name) => held.chosen.as_ref().filter(|(chosen, _)| chosen == name).map(|(_, handle)| handle.clone()),
+            PageFile::Kept(session) => held.kept.get(&session).cloned(),
+        }
+    }
+
+    /// Runs `work` on the handle of `file` on the page's thread, for an answer that may cross to any.
+    fn with_handle<F>(&self, file: PageFile<'_>, work: impl FnOnce(Handle) -> F) -> BoxFuture<'static, Result<(), String>>
+    where
+        F: Future<Output = Result<(), String>> + 'static,
+    {
+        let Some(handle) = self.handle(file) else {
+            return Box::pin(core::future::ready(Err("the page no longer has the file: use Save as".to_owned())));
+        };
+        let answered = on_page(work(handle));
+        Box::pin(async move { answered.await.unwrap_or_else(|| Err("the page ended the save".to_owned())) })
+    }
+}
+
+/// Runs `work` on the page's thread, where the browser's objects stay. The answer may cross to any thread, and is
+/// `None` when `work` never ended.
+fn on_page<T: Send + 'static>(work: impl Future<Output = T> + 'static) -> BoxFuture<'static, Option<T>> {
+    let (answer, answered) = futures_channel::oneshot::channel();
+    // spirit-level: allow(U0001) the caller holds the answer and is woken by it; a page has no threads
+    spawn_local(async move {
+        // A window closed meanwhile wants no answer.
+        answer.send(work.await).ok();
+    });
+    Box::pin(async move { answered.await.ok() })
 }
 
 impl PageFiles for Files {
     fn take(&self, name: &str) -> Option<Arc<[u8]>> {
-        self.picked().remove(Path::new(name))
+        let mut held = self.held();
+        let picked = held.picked.remove(Path::new(name))?;
+        held.chosen = picked.handle.map(|handle| (picked.name, handle));
+        Some(picked.bytes)
     }
 
     fn give(&self, name: &str, bytes: Vec<u8>) -> Result<(), String> {
-        download(name, &bytes).map_err(|error| format!("the browser refused the download: {}", crate::page::text_of(&error)))
+        download(name, &bytes).map_err(|error| format!("the browser refused the download: {}", text_of(&error)))
+    }
+
+    fn writes(&self, file: PageFile<'_>) -> bool {
+        self.handle(file).is_some()
+    }
+
+    fn allow(&self, file: PageFile<'_>, ask: bool) -> BoxFuture<'static, Result<(), String>> {
+        self.with_handle(file, async move |handle| match pickers::may_write(&handle, ask).await {
+            Ok(true) => Ok(()),
+            Ok(false) => Err(format!("the browser does not let the page write {}: allow it, or use Save as", handle.name())),
+            Err(error) => Err(format!("the browser refused to write {}: {}", handle.name(), text_of(&error))),
+        })
+    }
+
+    fn write(&self, file: PageFile<'_>, bytes: Vec<u8>) -> BoxFuture<'static, Result<(), String>> {
+        self.with_handle(file, async move |handle| {
+            let written = pickers::write(&handle, &bytes).await;
+            written.map_err(|error| format!("the browser did not write {}: {}", handle.name(), text_of(&error)))
+        })
+    }
+
+    fn keep(&self, session: SessionId, name: &str) {
+        let mut held = self.held();
+        if let Some((_, handle)) = held.chosen.take_if(|(chosen, _)| chosen == name) {
+            held.kept.insert(session, handle);
+        }
+    }
+
+    fn forget(&self, session: SessionId) {
+        self.held().kept.remove(&session);
     }
 }
 
-/// Asks with the browser's file dialog, and keeps what was picked in the [Files].
+/// Asks with the browser's file dialogs, and keeps what was picked in the [Files].
 pub(crate) struct Dialog(pub(crate) Arc<Files>);
 
 impl Picker for Dialog {
     fn pick(&self, kind: PickKind, _from: Option<PathBuf>) -> BoxFuture<'static, Vec<PathBuf>> {
-        let (answer, answered) = futures_channel::oneshot::channel();
-        if kind == PickKind::Project {
-            let files = Arc::clone(&self.0);
-            // The page's objects stay on its thread, the answer may cross to any.
-            // spirit-level: allow(U0001) the waiting panel holds the answer and is woken by it; a page has no threads
-            spawn_local(async move {
-                let picked = picked_file().await.unwrap_or_else(|error| {
-                    log::error!("the picked file was not read: {}", crate::page::text_of(&error));
-                    None
-                });
-                let path = picked.map(|(name, bytes)| {
-                    let path = PathBuf::from(name);
-                    files.picked().insert(path.clone(), bytes);
-                    path
-                });
-                // A window closed meanwhile wants no answer.
-                answer.send(path).ok();
-            });
+        if kind != PickKind::Project {
+            return Box::pin(core::future::ready(Vec::new()));
         }
-        Box::pin(async move { answered.await.ok().flatten().into_iter().collect() })
+        let files = Arc::clone(&self.0);
+        let answered = on_page(async move {
+            let picked = picked_file().await.unwrap_or_else(|error| {
+                log::error!("the picked file was not read: {}", text_of(&error));
+                None
+            })?;
+            let path = PathBuf::from(&picked.name);
+            files.held().picked.insert(path.clone(), picked);
+            Some(path)
+        });
+        Box::pin(async move { answered.await.flatten().into_iter().collect() })
     }
 
-    /// The name suggested: the browser asks where a download goes, or puts it where its settings say.
-    fn save(&self, suggested: PathBuf) -> BoxFuture<'static, Option<PathBuf>> {
-        Box::pin(core::future::ready(Some(suggested)))
+    fn save(&self, suggested: PathBuf) -> BoxFuture<'static, Result<Option<PathBuf>, String>> {
+        let files = Arc::clone(&self.0);
+        let answered = on_page(async move {
+            let chosen = pickers::to_save(&suggested.to_string_lossy()).await;
+            let chosen = chosen.map_err(|error| format!("the browser did not open its save dialog: {}", text_of(&error)))?;
+            Ok(chosen.map(|handle| {
+                let name = handle.name();
+                files.held().chosen = Some((name.clone(), handle));
+                PathBuf::from(name)
+            }))
+        });
+        Box::pin(async move { answered.await.unwrap_or(Ok(None)) })
+    }
+
+    fn saves(&self) -> Saves {
+        pickers::saves()
     }
 
     fn blocked(&self, kind: PickKind) -> Option<&'static str> {
@@ -75,8 +170,21 @@ impl Picker for Dialog {
     }
 }
 
-/// The project file the person picks in the browser's dialog, its name and bytes; `None` when they close it.
-async fn picked_file() -> Result<Option<(String, Arc<[u8]>)>, JsValue> {
+/// The project file the person picks in the browser's dialog; `None` when they close it.
+async fn picked_file() -> Result<Option<Picked>, JsValue> {
+    let (file, handle) = if pickers::opens() {
+        let Some(handle) = pickers::to_open().await? else { return Ok(None) };
+        (pickers::file(&handle).await?, Some(handle))
+    } else {
+        let Some(file) = file_of_input().await? else { return Ok(None) };
+        (file, None)
+    };
+    let bytes = bytes_of(&file).await?;
+    Ok(Some(Picked { name: file.name(), bytes, handle }))
+}
+
+/// The file the person picks through a file input; `None` when they close its dialog.
+async fn file_of_input() -> Result<Option<File>, JsValue> {
     let input: HtmlInputElement = document()?.create_element("input")?.dyn_into()?;
     input.set_type("file");
     input.set_accept(".wwt");
@@ -88,10 +196,7 @@ async fn picked_file() -> Result<Option<(String, Arc<[u8]>)>, JsValue> {
     });
     input.click();
     JsFuture::from(closed).await?;
-    let Some(file) = input.files().and_then(|files| files.get(0)) else {
-        return Ok(None);
-    };
-    Ok(Some((file.name(), bytes_of(&file).await?)))
+    Ok(input.files().and_then(|files| files.get(0)))
 }
 
 async fn bytes_of(file: &File) -> Result<Arc<[u8]>, JsValue> {

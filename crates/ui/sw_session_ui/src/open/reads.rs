@@ -76,7 +76,7 @@ impl Reads {
             Err(error) => {
                 let read = self.list.remove(at);
                 let text = format!("{}: its read is not listed any more: {error}", super::name(&read.file));
-                Some((Notice { tone: Tone::Warn, text }, None))
+                Some((Notice::new(Tone::Warn, text), None))
             }
         }
     }
@@ -95,5 +95,5 @@ fn ended(read: &Read, state: JobStateOwned) -> Notice {
         JobStateOwned::Done | JobStateOwned::Running => (Tone::Good, format!("Opened {name}")),
         JobStateOwned::Unknown(_) => (Tone::Warn, format!("{name}: its read ended in a state this app does not know")),
     };
-    Notice { tone, text }
+    Notice::new(tone, text)
 }

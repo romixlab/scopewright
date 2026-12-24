@@ -35,7 +35,7 @@ mod stop;
 pub mod updates;
 mod window;
 
-pub use app::{App, ICON_PNG, options};
+pub use app::{App, ICON_PNG, options, options_saving};
 pub use drawing::{Drawing, Refused};
 pub use names::{APP_ID, APP_USER_MODEL_ID, DISPLAY_NAME};
 pub use session::Session;
