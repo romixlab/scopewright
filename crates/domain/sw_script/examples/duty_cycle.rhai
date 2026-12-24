@@ -9,20 +9,23 @@ fn analyse(input, settings) {
     let duty = track("duty cycle", "%");
     if input.start == () { return; }
 
+    let level = q(settings.level).value();
     // A period goes from one rising edge to the next, with a falling one between them.
     let rose = ();
     let fell = ();
-    for edge in input.edges(input.start, input.end, q(settings.level).value()) {
-        if !edge.rising {
-            fell = edge.at;
-            continue;
+    let from = input.start;
+    let to = from;
+    while to <= input.end {
+        // One call gives at most 5,000 crossings, so the time is read in steps, each from the last crossing on.
+        to = to + q("100 ms");
+        for edge in input.edges(from, to, level) {
+            from = edge.at;
+            if !edge.rising { fell = edge.at; continue; }
+            if rose != () && fell != () {
+                duty.put(rose, 100.0 * (fell - rose).value() / (edge.at - rose).value());
+            }
+            rose = edge.at;
+            fell = ();
         }
-        if rose != () && fell != () {
-            let high = (fell - rose).value();
-            let period = (edge.at - rose).value();
-            duty.put(rose, 100.0 * high / period);
-        }
-        rose = edge.at;
-        fell = ();
     }
 }

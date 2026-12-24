@@ -37,6 +37,15 @@ fn series(tracks: &[MadeTrack]) -> (&str, Vec<SessionTime>, Vec<f64>) {
     (unit, times, values)
 }
 
+/// The items of the only track, each with its span.
+#[track_caller]
+fn items(tracks: &[MadeTrack]) -> &[((SessionTime, SessionTime), ScriptItemOwned)] {
+    let [MadeTrack { data: MadeData::Items(items), .. }] = tracks else {
+        panic!("one track of items: {tracks:?}")
+    };
+    items
+}
+
 /// A signal that is high from 10 ms to 35 ms of each 100 ms.
 fn pwm(ms: i64) -> f64 {
     if (10..35).contains(&(ms % 100)) { 3.3 } else { 0.0 }
@@ -66,6 +75,27 @@ fn the_duty_cycle_is_the_high_part_of_a_period() {
     assert_near(values, &[25.0, 25.0, 25.0]);
 }
 
+/// A signal that crosses its level each millisecond: more crossings in 6 s than one call of `edges` gives.
+fn fast(ms: i64) -> f64 {
+    if ms % 2 == 1 { 3.3 } else { 0.0 }
+}
+
+#[test]
+fn a_fast_signal_loses_no_edge() {
+    let settings = map([("level", text("1.65 V"))]);
+    let tracks = analysed("edge_times", "V", 6_000, &settings, fast);
+    let (_, times, values) = series(&tracks);
+    assert_eq!((times.len(), times[0], times[2_998]), (2_999, at(1), at(5_997)), "a value for each period");
+    assert_near(values, &[0.002; 2_999]);
+
+    let tracks = analysed("duty_cycle", "V", 6_000, &settings, fast);
+    assert_near(series(&tracks).2, &[50.0; 2_999]);
+
+    let settings = map([("limit", text("1.65 V")), ("longest", text("10 ms"))]);
+    let tracks = analysed("dips", "V", 6_000, &settings, fast);
+    assert_eq!(items(&tracks).len(), 3_001, "one at each even millisecond");
+}
+
 #[test]
 fn power_is_the_current_times_the_voltage_of_the_settings() {
     let settings = map([("voltage", text("5 V")), ("every", text("100 ms"))]);
@@ -81,6 +111,20 @@ fn power_is_the_current_times_the_voltage_of_the_settings() {
 }
 
 #[test]
+fn a_power_step_that_does_not_go_on_is_refused() {
+    for every in ["0 s", "-1 s"] {
+        let settings = map([("voltage", text("5 V")), ("every", text(every))]);
+        let amps: Arc<dyn Samples> = Arc::new(FakeSamples {
+            unit: "A".to_owned(),
+            samples: vec![(at(0), 1.0), (at(1), 1.0)],
+        });
+        let ran = Rhai.analyse(&example("power"), &amps, &settings, &Limits::default(), Arc::new(|| Go::On));
+        let fault = ran.expect_err("it would never end");
+        assert!(fault.message.contains("above 0 s"), "{every}: {fault:?}");
+    }
+}
+
+#[test]
 fn a_dip_is_an_item_and_a_long_one_is_bad() {
     let supply = |ms: i64| match ms {
         100..105 => 4.5,
@@ -89,14 +133,26 @@ fn a_dip_is_an_item_and_a_long_one_is_bad() {
     };
     let settings = map([("limit", text("4.75 V")), ("longest", text("10 ms"))]);
     let tracks = analysed("dips", "V", 300, &settings, supply);
-    let [MadeTrack { data: MadeData::Items(dips), .. }] = tracks.as_slice() else {
-        panic!("one track of items: {tracks:?}")
-    };
+    let dips = items(&tracks);
     let spans: Vec<_> = dips.iter().map(|(span, item)| (*span, item.verdict)).collect();
     let expected = [((at(100), at(105)), Verdict::Ok), ((at(200), at(220)), Verdict::Bad)];
     assert_eq!(spans, expected, "from the fall to the rise");
     assert_near(dips.iter().map(|(_, item)| number(item, "lowest", "V")), &[4.5, 4.25]);
     assert_near(dips.iter().map(|(_, item)| number(item, "lasted", "s")), &[0.005, 0.02]);
+}
+
+#[test]
+fn a_dip_at_the_start_or_the_end_counts() {
+    let settings = map([("limit", text("4.75 V")), ("longest", text("10 ms"))]);
+    let spans = |supply: fn(i64) -> f64| -> Vec<_> {
+        let tracks = analysed("dips", "V", 300, &settings, supply);
+        items(&tracks).iter().map(|(span, item)| (*span, item.verdict)).collect()
+    };
+    let both = spans(|ms| if (5..200).contains(&ms) { 5.0 } else { 0.0 });
+    let expected = [((at(0), at(5)), Verdict::Ok), ((at(200), at(300)), Verdict::Bad)];
+    assert_eq!(both, expected, "under way at the start, and one that stays");
+    assert_eq!(spans(|_| 0.0), [((at(0), at(300)), Verdict::Bad)], "never on");
+    assert!(spans(|_| 5.0).is_empty(), "never off");
 }
 
 // ---- decoders ----
@@ -126,7 +182,7 @@ fn integer(item: &ScriptItemOwned, name: &str) -> i64 {
     }
 }
 
-/// The items the example `name` makes of `payloads`, items of the type `path`, one each 10 ns.
+/// The items the example `name` makes of `payloads`, items of the type `path`, one each 10 ns; an empty one is a gap.
 fn decoded(name: &str, path: &str, payloads: &[Vec<u8>]) -> Vec<ScriptItemOwned> {
     let captures = Captures::in_memory(SessionClock::new([1; 16], Tick(0))).expect("a store in memory");
     let mut capture = captures.begin(1).expect("a run");
@@ -140,7 +196,11 @@ fn decoded(name: &str, path: &str, payloads: &[Vec<u8>]) -> Vec<ScriptItemOwned>
     };
     let (track, mut writer) = capture.add_events(&shape, TrackHints::default()).expect("a track");
     for (at, payload) in (1_i64..).map(|index| Tick(index * 10)).zip(payloads) {
-        writer.push(at, at, 0, payload).expect("written");
+        if payload.is_empty() {
+            writer.gap(at).expect("a gap");
+        } else {
+            writer.push(at, at, 0, payload).expect("written");
+        }
     }
     drop(writer);
     let run = capture.id();
@@ -172,9 +232,12 @@ fn items_of(captures: &Captures, run: RunId) -> Vec<ScriptItemOwned> {
         .collect()
 }
 
-/// The items the example `name` makes of the `chunks` of a UART.
+/// The items the example `name` makes of the `chunks` of a UART; an empty one is a gap.
 fn of_uart(name: &str, chunks: &[&[u8]]) -> Vec<ScriptItemOwned> {
     let payload = |bytes: &&[u8]| {
+        if bytes.is_empty() {
+            return Vec::new();
+        }
         let bytes = MaxLen::new(bytes.to_vec()).expect("a chunk");
         RxChunkOwned { end: None, flags: None, bytes }.to_ww_bytes_owned().expect("it encodes")
     };
@@ -214,6 +277,41 @@ fn gps_sentences_have_a_checksum_and_a_height() {
 }
 
 #[test]
+fn a_gps_sentence_without_a_number_ends_nothing() {
+    let sentence = |satellites: &str, height: &str| {
+        let body = format!("GPGGA,123519,4807.038,N,01131.000,E,1,{satellites},0.9,{height},M,46.9,M,,");
+        let sum = body.bytes().fold(0_u8, |sum, byte| sum ^ byte);
+        format!("${body}*{sum:02X}\r\n")
+    };
+    let text = [sentence("", "545.4"), sentence("08", "abc"), sentence("09", "12.5")].concat();
+    let items = of_uart("gps", &[text.as_bytes()]);
+    assert_eq!(told(&items), [("GPGGA", Verdict::Ok); 3], "all three are decoded");
+    assert_near([number(&items[0], "height", "m"), number(&items[2], "height", "m")], &[545.4, 12.5]);
+    assert_eq!((integer(&items[1], "satellites"), integer(&items[2], "satellites")), (8, 9));
+    let has = |item: &ScriptItemOwned, name: &str| item.values.iter().any(|field| field.name.as_str() == name);
+    assert!(!has(&items[0], "satellites") && !has(&items[1], "height"), "what is no number is left out");
+}
+
+#[test]
+fn bytes_without_a_line_end_do_not_end_a_decoder_of_lines() {
+    // more than a run of bytes may hold
+    let noise = [0x55; 500];
+    let mut chunks = vec![noise.as_slice(); 210];
+    chunks.push(b"\r\n$GPGLL,1*4D\r\n");
+    let gps = of_uart("gps", &chunks);
+    assert_eq!(gps.last().map(|item| item.title.as_str()), Some("GPGLL"), "a sentence after it");
+    let lines = of_uart("log_lines", &chunks);
+    assert_eq!(lines.last().map(|item| item.title.as_str()), Some("$GPGLL,1*4D"), "a line after it");
+}
+
+#[test]
+fn what_stands_before_a_gap_does_not_join_what_follows() {
+    let lines = of_uart("log_lines", &[b"1 INFO up\r\n2 ERR", b"", b"OR in 3\r\n"]);
+    let titles: Vec<_> = lines.iter().map(|item| item.title.as_str()).collect();
+    assert_eq!(titles, ["1 INFO up", "OR in 3"], "no line of two halves");
+}
+
+#[test]
 fn modbus_answers_are_cut_by_their_length_and_checked() {
     let with_sum = |body: &[u8]| [body, &crc16_modbus(body)].concat();
     let read = with_sum(&[1, 3, 2, 0x01, 0x2C]);
@@ -223,19 +321,35 @@ fn modbus_answers_are_cut_by_their_length_and_checked() {
     let rest = [&read[4..], refused.as_slice(), broken.as_slice()].concat();
     let items = of_uart("modbus", &[&read[..4], &rest]);
     let expected = [
-        ("holding registers", Verdict::Ok),
+        ("function 3", Verdict::Ok),
         ("refused", Verdict::Ok),
-        ("register written", Verdict::Bad),
+        ("no answer", Verdict::Bad),
     ];
-    assert_eq!(told(&items), expected, "three answers, the first over two chunks");
+    assert_eq!(told(&items), expected, "two answers, the first over two chunks, and one with a wrong checksum");
     assert_eq!((integer(&items[0], "device"), integer(&items[0], "first")), (1, 300));
     assert_eq!(items[0].bytes.as_slice(), read, "the item keeps its bytes");
+    assert_eq!(items[2].bytes.as_slice(), broken, "all that is no answer");
+}
+
+#[test]
+fn a_modbus_answer_is_found_behind_noise_and_a_request() {
+    let with_sum = |body: &[u8]| [body, &crc16_modbus(body)].concat();
+    let request = with_sum(&[1, 3, 0, 0, 0, 1]);
+    let answers = [with_sum(&[1, 3, 2, 0x01, 0x2C]), with_sum(&[1, 0x11, 2, 7, 0xFF])];
+    let items = of_uart("modbus", &[&[0x55], &request, &answers[0], &answers[1]]);
+    let expected = [
+        ("no answer", Verdict::Bad),
+        ("function 3", Verdict::Ok),
+        ("function 17", Verdict::Ok),
+    ];
+    assert_eq!(told(&items), expected, "both answers are whole");
+    assert_eq!(items[0].bytes.as_slice(), [[0x55].as_slice(), &request].concat(), "the noise and the request");
 }
 
 #[test]
 fn the_time_of_a_clock_chip_is_read_from_its_registers() {
-    let call = |addr: u8, register: u8| {
-        let data = vec![0x09, 0x05, 0x14, 0x03, 0x23, 0x12, 0x26];
+    let call = |addr: u8, register: u8, hour: u8| {
+        let data = vec![0x09, 0x05, hour, 0x03, 0x23, 0x12, 0x26];
         let write = I2cPartOwned::Write { data: MaxLen::new(vec![register]).expect("short") };
         let read = I2cPartOwned::Read { len: Bytes::new(7), data: MaxLen::new(data).expect("short") };
         let call = I2cCallOwned {
@@ -247,8 +361,15 @@ fn the_time_of_a_clock_chip_is_read_from_its_registers() {
         };
         call.to_ww_bytes_owned().expect("it encodes")
     };
-    let items = decoded("clock_chip", I2C_CALL_PATH, &[call(0x48, 0), call(0x68, 0), call(0x68, 0x0E)]);
+    let calls = [call(0x48, 0, 0x14), call(0x68, 0, 0x14), call(0x68, 0x0E, 0x14)];
+    let items = decoded("clock_chip", I2C_CALL_PATH, &calls);
     assert_eq!(told(&items), [("2026-12-23 14:05:09", Verdict::Unchecked)], "one read of the time registers");
+
+    // bit 6 selects 12 hours, bit 5 is the afternoon: 1 PM, 12 PM and 12 AM
+    let calls = [call(0x68, 0, 0x61), call(0x68, 0, 0x72), call(0x68, 0, 0x52)];
+    let items = decoded("clock_chip", I2C_CALL_PATH, &calls);
+    let hours: Vec<_> = items.iter().map(|item| &item.title.as_str()[11..13]).collect();
+    assert_eq!(hours, ["13", "12", "00"]);
 }
 
 #[test]
@@ -284,4 +405,9 @@ fn frames_are_found_by_their_start_byte_and_length() {
     let lengths: Vec<_> = items.iter().map(|item| integer(item, "length")).collect();
     assert_eq!(lengths, [3, 1, 0]);
     assert_eq!(items[0].bytes.as_slice(), [1, 0xA5, 3], "the bytes between the length and the checksum");
+
+    // a stray start byte, whose length reaches into the frame behind it
+    let items = of_uart("length_frame", &[&[0xA5, 2], &frame(&[0x42])]);
+    let last = items.last().map(|item| (item.verdict, item.bytes.to_vec()));
+    assert_eq!(last, Some((Verdict::Ok, vec![0x42])), "the frame behind it is whole");
 }
