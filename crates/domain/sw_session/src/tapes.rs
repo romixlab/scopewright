@@ -79,7 +79,7 @@ pub struct Tapes {
     /// The clips of this session, those an undo took off the tapes included (SCR-1).
     pub(crate) clips: std::collections::BTreeMap<RunId, crate::tape::ClipRun>,
     /// What scripts and agents added to the session ([Self::count_added], SCR-1).
-    pub(crate) added: Count<Byte, u64>,
+    pub(crate) added: crate::added::Added,
 }
 
 impl core::fmt::Debug for Tapes {
@@ -110,7 +110,7 @@ impl Tapes {
             stops: Stops::default(),
             aside: Vec::new(),
             clips: std::collections::BTreeMap::new(),
-            added: Count::new(0),
+            added: crate::added::Added::default(),
         }
     }
 
@@ -139,7 +139,7 @@ impl Tapes {
     pub fn go_on_from(&mut self, before: &mut Self) {
         self.next_nonce = self.next_nonce.max(before.next_nonce);
         self.clips = core::mem::take(&mut before.clips);
-        self.added = before.added;
+        self.added = core::mem::take(&mut before.added);
     }
 
     /// The tapes read again from a project another process writes ([Captures::open_read]), as it has them now.

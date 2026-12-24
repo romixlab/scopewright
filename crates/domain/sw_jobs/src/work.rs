@@ -45,6 +45,9 @@ pub trait Host: Send + Sync + 'static {
     /// Most bytes the session holds in RAM: an unsaved result counts toward it.
     fn memory_max(&self) -> Bytes;
 
+    /// Whether the results of `actor` count among what scripts and agents add to the session: all but a person's.
+    fn is_counted(&self, actor: ActorId) -> bool;
+
     /// Finds the API snapshots a rate's filter needs (TL-17), once the app gave them.
     fn snapshots(&self) -> Option<&'static Resolver>;
 

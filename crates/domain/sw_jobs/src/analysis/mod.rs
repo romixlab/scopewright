@@ -18,6 +18,7 @@
 //! counted in the session's memory, which a save keeps once the setting allows ([keep]), the person keeps from its
 //! lane ([keep_one], TL-242), and an opened project otherwise computes again.
 
+pub(crate) mod added;
 mod begin;
 mod found;
 mod growth;
@@ -441,8 +442,18 @@ fn retire<H: Host, S>(session: &H, captures: &Captures, old: &Entry<S>) {
     }
 }
 
-/// Drops run `run` of `captures`, a result no longer shown; nothing is left to drop in a store closed since.
-fn drop_run(captures: &Captures, run: RunId) {
+/// Drops run `run` of `captures`, a result no longer shown. One whose memory the store let go no longer counts among
+/// what scripts and agents add.
+fn drop_run<H: Host>(session: &H, captures: &Captures, run: RunId) {
+    let is_unsaved = captures.store().is_unsaved(run);
+    discard(captures, run);
+    if is_unsaved && !captures.store().is_unsaved(run) {
+        session.tapes().uncount_run(run);
+    }
+}
+
+/// Drops run `run` of `captures`, a result not shown; nothing is left to drop in a store closed since.
+pub(crate) fn discard(captures: &Captures, run: RunId) {
     let dropped = captures.drop_run(run);
     if let Err(error) = dropped.or_else(|error| if error.closed() { Ok(()) } else { Err(error) }) {
         logweaver_marks::warn!(

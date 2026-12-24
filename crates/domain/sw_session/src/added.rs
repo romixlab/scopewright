@@ -3,6 +3,8 @@
 
 use crate::tape_error::AddedFull;
 use crate::tapes::Tapes;
+use std::collections::BTreeMap;
+use sw_api_types::RunId;
 use sw_capture::Captures;
 use ww_si::Count;
 use ww_si::units::Byte;
@@ -12,19 +14,28 @@ const ADDED_MAX: Count<Byte, u64> = Count::new(4 << 30);
 /// In a store that drops its oldest data they add at most one part in this many of its RAM limit.
 const DROPPING_PART: u64 = 4;
 
+/// What scripts and agents added to a session.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Added {
+    /// All of it.
+    bytes: Count<Byte, u64>,
+    /// What of it lies in runs whose memory the store may let go, such as a result another one replaces.
+    runs: BTreeMap<RunId, Count<Byte, u64>>,
+}
+
 impl Tapes {
     /// Counts `bytes` a script or an agent is about to add to the session, whichever call or job writes them.
     ///
-    /// Data that is dropped or undone later still counts; [Self::uncount_added] gives back what was never kept. The
-    /// count stays over a save to another file, and starts again with another project.
+    /// Data that is dropped or undone later still counts, but for what the store let go of: [Self::uncount_added] and
+    /// [Self::uncount_run] give that back. The count stays over a save to another file, and starts again with another project.
     ///
     /// # Errors
     ///
     /// [AddedFull] when they go past what the session takes: nothing is counted then, and nothing is to be written.
     pub fn count_added(&mut self, bytes: Count<Byte, u64>) -> Result<(), AddedFull> {
         let max = added_max(self.captures());
-        let added = self.added.get().checked_add(bytes.get()).filter(|added| *added <= max.get());
-        self.added = Count::new(added.ok_or(AddedFull { max })?);
+        let added = self.added.bytes.get().checked_add(bytes.get()).filter(|added| *added <= max.get());
+        self.added.bytes = Count::new(added.ok_or(AddedFull { max })?);
         Ok(())
     }
 
@@ -32,7 +43,19 @@ impl Tapes {
     /// dropped before it was on a tape.
     pub fn uncount_added(&mut self, bytes: Count<Byte, u64>) {
         // another project may have opened since they were counted, whose count they are not in
-        self.added = Count::new(self.added.get().saturating_sub(bytes.get()));
+        self.added.bytes = Count::new(self.added.bytes.get().saturating_sub(bytes.get()));
+    }
+
+    /// Notes that `bytes` of what [Self::count_added] counted lie in `run`, in place of what was noted of it.
+    pub fn note_run(&mut self, run: RunId, bytes: Count<Byte, u64>) {
+        self.added.runs.insert(run, bytes);
+    }
+
+    /// Gives back what [Self::note_run] noted of `run`, which the store discarded; nothing for a run not noted.
+    pub fn uncount_run(&mut self, run: RunId) {
+        if let Some(bytes) = self.added.runs.remove(&run) {
+            self.uncount_added(bytes);
+        }
     }
 }
 
@@ -90,6 +113,19 @@ mod tests {
         let folder = tempfile::tempdir().expect("a scratch folder");
         tapes.captures().spill(&folder.path().join("spilled.wwt")).expect("it moves to disk");
         tapes.count_added(Count::new(1)).expect("on disk it keeps all");
+    }
+
+    #[test]
+    fn a_run_the_store_let_go_of_is_given_back_once() {
+        let mut tapes = tapes(false);
+        let run = tapes.captures().begin_file(1, tapes.captures().file_clock(1), None).expect("a run").id();
+        tapes.count_added(ADDED_MAX).expect("all of it");
+        tapes.note_run(run, Count::new(5));
+        tapes.note_run(run, Count::new(10));
+        tapes.uncount_run(run);
+        tapes.uncount_run(run);
+        tapes.count_added(Count::new(10)).expect("as much as the run took");
+        assert_eq!(tapes.count_added(Count::new(1)), Err(AddedFull { max: ADDED_MAX }), "and no more");
     }
 
     #[test]

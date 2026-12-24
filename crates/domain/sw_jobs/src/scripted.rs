@@ -13,6 +13,7 @@
 
 mod menu;
 mod samples;
+mod size;
 mod tries;
 mod write;
 
@@ -21,6 +22,7 @@ pub(crate) use menu::{analyse_entries, settings_entries};
 
 pub use crate::script::{NoScript, Source};
 
+use crate::analysis::added::{RUN_BYTES, held};
 use crate::analysis::whole::{self, Came, Live, New};
 use crate::analysis::{self, Found, Kind, On, Window, lane, span};
 use crate::jobs::{Ended, Stop, failing};
@@ -29,7 +31,7 @@ use crate::work::{Host, Reply, bounded, settings_refused};
 use samples::StoreSamples;
 use std::sync::Arc;
 use sw_api_types::{ActorId, LimitError, RunId, TimeRange, TrackId, TrackRef};
-use sw_capture::eventfull_store::Store;
+use sw_capture::eventfull_store::{Storage, Store};
 use sw_capture::{Captures, TickSpan};
 use sw_producers::recorded;
 use sw_producers::series::Series;
@@ -308,7 +310,10 @@ fn list_part<H: Host>(session: &Arc<H>, captures: &Captures, (task, span): (&Tas
         data: MadeData::Items(Vec::new()),
     };
     let written = task.write((&**session, captures), (vec![empty], ScriptRevision(0)), true);
-    let written = written.map_err(|error| wire_weaver::call::Error::internal(error.to_string()))?;
+    let written = written.map_err(|error| match error {
+        write::Unwritten::Full(full) => Error::unavailable(full.to_string()),
+        error => Error::internal(error.to_string()),
+    })?;
     let output = written.output();
     let mut settings = Scripted::new(task.settings.clone());
     begun(&mut settings);
@@ -316,7 +321,7 @@ fn list_part<H: Host>(session: &Arc<H>, captures: &Captures, (task, span): (&Tas
     let shown = shown.map_err(|error| wire_weaver::call::Error::internal(error.to_string()).into());
     let listed = shown.and_then(|()| whole::add(&KIND, &**session, New { at, span, settings, output }, (task.job, runs)));
     if let Err(error) = listed {
-        whole::drop_run(captures, output.run);
+        whole::drop_run(&**session, captures, output.run);
         return Err(error);
     }
     Ok(output.run)
@@ -337,6 +342,7 @@ struct Task {
 
 impl Task {
     /// Writes `made`, with the text of `revision`, as a run of its own; the `last` of the job is kept as the setting says.
+    /// It counts among what scripts add to the session, whoever began the job.
     fn write<H: Host>(
         &self,
         (session, captures): (&H, &Captures),
@@ -356,8 +362,27 @@ impl Task {
             range: self.window.range,
             settings: &settings,
         };
+        let bytes = size::of(&made, &settings.settings)?;
+        session.tapes().count_added(bytes).map_err(write::Unwritten::Full)?;
         let options = whole::options(&KIND, (session, captures), (self.input, last));
-        write::write(&target, options, made, &|| self.stop.asked())
+        let is_let_go = matches!(options.storage, Storage::Unsaved { .. });
+        let written = match write::write(&target, options, made, &|| self.stop.asked()) {
+            Ok(written) => written,
+            Err(error) => {
+                if is_let_go {
+                    session.tapes().uncount_added(bytes);
+                }
+                return Err(error);
+            }
+        };
+        // the size told before is the most it takes
+        let run = written.output().run;
+        let taken = held(captures, run)?.get().saturating_add(RUN_BYTES.get()).min(bytes.get());
+        let mut tapes = session.tapes();
+        tapes.uncount_added(Count::new(bytes.get().saturating_sub(taken)));
+        tapes.note_run(run, Count::new(taken));
+        drop(tapes);
+        Ok(written)
     }
 
     /// Where the job's result shows; the `last` one over all of an input that ended shows over what that covers.
@@ -488,17 +513,26 @@ async fn rounds<H: Host>(session: &H, captures: &Captures, (task, values, output
                 tries.worked();
                 FOLLOWING.to_owned()
             }
-            Err(why) if grows => {
+            Err(Unmade::Failed(why)) if grows => {
                 tries.failed();
                 log_failed(&why);
                 failing(&why)
             }
-            ended => return ended,
+            Err(Unmade::Failed(why) | Unmade::Full(why)) => return Err(why),
+            Ok(done) => return Ok(done),
         };
         session.work().jobs().progress(task.job, analysis::Done::bounded(1000).unbounded(), &phase);
         session.note(ChangeKind::Jobs);
         live.more(captures, &task.stop, pause).await;
     }
+}
+
+/// Why a call left no result.
+enum Unmade {
+    /// The call failed; one over more samples may not.
+    Failed(String),
+    /// The session takes no more from scripts and agents: no other call does better.
+    Full(String),
 }
 
 /// Calls the script of `task` with `values` over what its input holds now, for the `last` time or not, and shows what it made: `false`
@@ -508,8 +542,8 @@ fn try_once<H: Host>(
     captures: &Captures,
     (task, values, output): (&Task, &Value, &mut RunId),
     last: bool,
-) -> Result<bool, String> {
-    match task.call(captures, values)? {
+) -> Result<bool, Unmade> {
+    match task.call(captures, values).map_err(Unmade::Failed)? {
         Some(made) => show(session, captures, (task, output), (made, last)),
         None => Ok(false),
     }
@@ -521,17 +555,18 @@ fn show<H: Host>(
     captures: &Captures,
     (task, output): (&Task, &mut RunId),
     (made, last): (Vec<MadeTrack>, bool),
-) -> Result<bool, String> {
+) -> Result<bool, Unmade> {
     let revision = task.source.revision;
     let written = match task.write((session, captures), (made, revision), last) {
         Ok(written) => written,
         Err(write::Unwritten::Stopped) => return Ok(false),
-        Err(error) => return Err(error.to_string()),
+        Err(error @ write::Unwritten::Full(_)) => return Err(Unmade::Full(error.to_string())),
+        Err(error) => return Err(Unmade::Failed(error.to_string())),
     };
     let new = written.output();
     if let Err(error) = written.show(captures.store(), &task.ranges(captures, last)) {
-        whole::drop_run(captures, new.run);
-        return Err(format!("the result does not show: {error}"));
+        whole::drop_run(session, captures, new.run);
+        return Err(Unmade::Failed(format!("the result does not show: {error}")));
     }
     let listed = whole::swap(&KIND, (session, captures), task.job, (new, written.items.get()), |part| {
         part.made = Some(MadeWith { revision, settings: task.settings.clone() });
@@ -540,7 +575,7 @@ fn show<H: Host>(
     if listed {
         *output = new.run;
     } else {
-        whole::drop_run(captures, new.run);
+        whole::drop_run(session, captures, new.run);
     }
     Ok(listed)
 }

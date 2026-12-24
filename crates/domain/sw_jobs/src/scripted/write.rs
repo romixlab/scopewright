@@ -17,6 +17,7 @@ use sw_capture::{Captures, Tick, TickSpan};
 use sw_items::script::{SCRIPT_ITEM_PATH, ScriptItemOwned};
 use sw_script::{MadeData, MadeTrack};
 use sw_script_api::{ScriptId, ScriptRevision};
+use sw_session::AddedFull;
 use sw_session_api::{ResultLane, SCRIPT_TRACKS_MAX};
 use wire_weaver::shrink_wrap::SerializeShrinkWrapOwned;
 use ww_api::prelude::*;
@@ -30,7 +31,7 @@ use ww_tape::{
 };
 
 use super::PRODUCER;
-use crate::analysis::whole::drop_run;
+use crate::analysis::discard;
 
 /// The key of the identity of a script's tracks: its dimensions are the input's, the lane and the place in the script.
 const TRACK_KEY: u64 = 0x5c21_97a5;
@@ -75,6 +76,8 @@ pub(super) enum Unwritten {
     NoInput,
     /// A definition or an item does not fit its bytes.
     Encode(wire_weaver::shrink_wrap::Error),
+    /// Scripts and agents added what they may to the session.
+    Full(AddedFull),
     /// The job was asked to stop.
     Stopped,
 }
@@ -85,6 +88,7 @@ impl core::fmt::Display for Unwritten {
             Self::Store(error) => write!(f, "the result was not written: {error}"),
             Self::NoInput => f.write_str("the input's run does not describe it"),
             Self::Encode(error) => write!(f, "the result does not fit its form: {error:?}"),
+            Self::Full(full) => write!(f, "the result was not written: {full}"),
             Self::Stopped => f.write_str("stopped"),
         }
     }
@@ -94,6 +98,7 @@ impl core::error::Error for Unwritten {
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Store(error) => Some(error),
+            Self::Full(full) => Some(full),
             _ => None,
         }
     }
@@ -187,7 +192,7 @@ pub(super) fn write(target: &Target<'_>, options: RunOptions, made: Vec<MadeTrac
                 );
             }
             drop(on);
-            drop_run(target.captures, run);
+            discard(target.captures, run);
             Err(error)
         }
     }

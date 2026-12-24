@@ -211,7 +211,7 @@ impl Run {
     }
 
     /// Whether [Self::place] is where it was recorded; a run without a track names no clock to tell by (PLAT-24).
-    pub fn is_placed(&self) -> bool {
+    pub(crate) fn is_placed(&self) -> bool {
         self.placed
     }
 

@@ -215,8 +215,8 @@ pub(crate) fn go<H: Host>(session: &H, captures: &Captures, run: RunId) {
 }
 
 /// Drops `run` of `captures`, written and never listed.
-pub(crate) fn drop_run(captures: &Captures, run: RunId) {
-    super::drop_run(captures, run);
+pub(crate) fn drop_run<H: Host>(session: &H, captures: &Captures, run: RunId) {
+    super::drop_run(session, captures, run);
 }
 
 /// Whether a job writes the entry of `at` now.

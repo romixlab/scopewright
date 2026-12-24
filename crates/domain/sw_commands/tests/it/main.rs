@@ -4,6 +4,7 @@
 mod adc;
 mod agents;
 mod analyses;
+mod analyses_added;
 mod asked;
 mod asking;
 mod big;

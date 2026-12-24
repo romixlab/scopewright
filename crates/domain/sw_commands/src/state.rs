@@ -484,6 +484,10 @@ impl Host for Session {
         locked(&self.limits).memory_max
     }
 
+    fn is_counted(&self, actor: ActorId) -> bool {
+        self.actors.get(actor).is_none_or(|actor| actor.kind != sw_api_types::ActorKind::Person)
+    }
+
     fn snapshots(&self) -> Option<&'static ww_snapshots::Resolver> {
         *locked(&self.snapshots)
     }

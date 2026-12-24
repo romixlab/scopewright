@@ -1,6 +1,6 @@
 //! A script as an analysis through the gate (SCR-4), in a language of the tests' own that counts its runs: a text is
 //! `mean`, which makes a series and an item, `mean` with more words behind it, `nothing`, which makes no track,
-//! `broken`, which fails on line 3, or `unset`, whose `settings` fail on line 3.
+//! `many`, which makes 60,000 values, `broken`, which fails on line 3, or `unset`, whose `settings` fail on line 3.
 
 use crate::analyses::{analysed, assert_matches_the_menu};
 use crate::project::at;
@@ -15,6 +15,7 @@ use std::time::Duration;
 use sw_api::Scopewright as _;
 use sw_api_types::{SessionTime, TimeRange, TrackId, TrackRef};
 use sw_capture::{SeriesTrack, Tick, TrackHints};
+use sw_capture_api::Capture as _;
 use sw_decode_api::DecoderKind;
 use sw_items::script::{ScriptItemOwned, Verdict};
 use sw_jobs::scripted::chosen;
@@ -85,6 +86,13 @@ impl Language for Counts {
         };
         if text == "nothing" {
             return Ok(Vec::new());
+        }
+        if text == "many" {
+            let points = (0..60_000)
+                .map(|us: i32| (SessionTime::new(Nanos::new(i64::from(us) * 1_000)), f64::from(us)))
+                .collect();
+            let data = MadeData::Series { unit: "V".to_owned(), points };
+            return Ok(vec![MadeTrack { name: "many".to_owned(), data }]);
         }
         if !text.starts_with("mean") {
             return Err(fault("not a word it knows"));
@@ -733,4 +741,77 @@ async fn an_app_without_scripts_says_so_and_not_that_the_script_is_gone() {
     let settings = AnalysisSettingsOwned::Script(theirs.settings.clone());
     let refused = session.analyses().start(&cx, theirs.input, None, settings).await.expect_err("nothing runs it");
     assert!(format!("{refused:?}").contains("this app runs no scripts"), "it says why: {refused:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_an_analysis_script_writes_counts_and_a_recording_stays() {
+    let bounds = sw_commands::Limits {
+        memory_full: sw_settings::MemoryFull::DropOldest,
+        ..crate::memory::limits(8 * crate::memory::MIB)
+    };
+    let mut lab = Lab::on(Bench::in_memory_within(bounds));
+    let (input, script) = (lab.series(), lab.script("many").await);
+    lab.cx = Bench::agent();
+    let mut told = None;
+    for level in 0..30 {
+        let job = match lab.try_start(input, script, &format!("{{\"level\":{level}}}")).await {
+            Ok(job) => job,
+            Err(refused) => {
+                told = Some(format!("{refused:?}"));
+                break;
+            }
+        };
+        if let JobStateOwned::Failed { error } = lab.bench.ended(job).await {
+            told = Some(error.as_str().to_owned());
+            break;
+        }
+    }
+    let whole = lab
+        .bench
+        .served
+        .capture()
+        .summary(&Bench::person(), input, None)
+        .await
+        .expect("the recording reads");
+    assert_eq!(whole.items.get(), 100, "the recording is whole");
+    let told = told.expect("the analyses end at the limit");
+    assert!(told.contains("scripts and agents may add"), "in words: {told}");
+    assert_eq!(crate::memory::storage(&lab.bench).await.dropped.get(), 0, "nothing was dropped");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_script_follows_a_recording_within_the_limit_and_ends_there() {
+    let bounds = sw_commands::Limits {
+        memory_full: sw_settings::MemoryFull::DropOldest,
+        ..crate::memory::limits(8 * crate::memory::MIB)
+    };
+    let mut lab = Lab::on(Bench::in_memory_within(bounds));
+    lab.cx = Bench::agent();
+    let script = lab.script("many").await;
+    let (_capture, mut writer, input) = converter(&lab.bench, 1);
+    writer.push_samples(&[0_i16; 10]).expect("written");
+    let job = lab.try_start(input, script, "").await.expect("begun");
+    a_round().await;
+    // each result takes the place of the one before, whose memory is let go
+    for _ in 0..20 {
+        writer.push_samples(&[0_i16; 10]).expect("written");
+        tokio::time::advance(Duration::from_millis(1_001)).await;
+        a_round().await;
+    }
+    assert_eq!(lab.job(Some(job)).await.state, JobStateOwned::Running, "it goes on");
+    assert!(lab.language.runs() > 20, "each block was read");
+
+    let mut told = None;
+    for lane in 1..30 {
+        let settings = AnalysisSettingsOwned::Script(ScriptedSettingsOwned { script, settings: short("") });
+        let session = lab.bench.served.session();
+        let more = session.analyses().start(&lab.cx, input, Some(ResultLane(lane)), settings).await.expect("begun");
+        a_round().await;
+        if let JobStateOwned::Failed { error } = lab.job(Some(more)).await.state {
+            told = Some(error.as_str().to_owned());
+            break;
+        }
+    }
+    let told = told.expect("one ends though its input still records");
+    assert!(told.contains("scripts and agents may add"), "in words: {told}");
 }
