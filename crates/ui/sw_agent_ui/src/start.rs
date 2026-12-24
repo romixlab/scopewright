@@ -24,6 +24,7 @@ mod remote;
 mod shared;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use native::{Begun, starting};
+pub(crate) use panel::What;
 pub use panel::{StartAsk, StartPanel};
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use shared::wanted;

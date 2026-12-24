@@ -6,14 +6,12 @@ use super::cards::{self, GoOn, State, Tile};
 use super::remote::{command_of, line_of};
 use super::shared::{self, Project};
 use super::{Choice, Last, Place, StartPage};
-use crate::widget::{AgentWidget, is_start_page, tile_of};
 use egui::{Align, Layout, Ui};
 use sw_agent::{KeptHere, Preset, Remote, TileId};
 use sw_commands::Commands;
 use sw_panels::Api;
 use ve_theme::icons::ph;
 use ve_theme::{ActionButton, Tokens, UiExt as _};
-use ve_widget::Widget;
 
 /// The programs the panel starts; the start page also has a typed command.
 const PRESETS: [Preset; 4] = [Preset::Claude, Preset::Codex, Preset::Gemini, Preset::Shell];
@@ -21,10 +19,11 @@ const PRESETS: [Preset; 4] = [Preset::Claude, Preset::Codex, Preset::Gemini, Pre
 /// What the person asked for in the panel. The window opens the tile for it: [Self::is] tells one that is open, and
 /// [Self::widget] makes a new one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct StartAsk(What);
+pub struct StartAsk(pub(crate) What);
 
+/// The kinds of tile the panel asks for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum What {
+pub(crate) enum What {
     /// A program in this tile.
     Start(TileId, Choice),
     /// The start page.
@@ -32,22 +31,6 @@ enum What {
 }
 
 impl StartAsk {
-    /// Whether `widget` is the tile asked for.
-    pub fn is(&self, widget: &dyn Widget) -> bool {
-        match self.0 {
-            What::Start(tile, _) => tile_of(widget) == Some(tile),
-            What::Settings => is_start_page(widget),
-        }
-    }
-
-    /// A new tile for it.
-    pub fn widget(&self) -> Box<dyn Widget> {
-        match self.0 {
-            What::Start(tile, _) => Box::new(AgentWidget::of(tile)),
-            What::Settings => Box::<AgentWidget>::default(),
-        }
-    }
-
     /// Lets the tile start its program once it is drawn, in whichever window of the app that `ctx` draws one of.
     pub fn send(&self, ctx: &egui::Context) {
         if let What::Start(tile, choice) = self.0 {
