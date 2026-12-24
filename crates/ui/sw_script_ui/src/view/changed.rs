@@ -8,13 +8,13 @@ const COMPARED_MAX: usize = 1_000_000;
 
 /// What another writer changed in the text shown.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Changed {
+pub(crate) struct Changed {
     /// The text before.
     pub(super) before: String,
     /// The lines of the text shown that were not in it, from 1.
-    pub lines: BTreeSet<u32>,
+    pub(crate) lines: BTreeSet<u32>,
     /// How many of its lines are gone.
-    pub removed: usize,
+    pub(crate) removed: usize,
 }
 
 impl Changed {

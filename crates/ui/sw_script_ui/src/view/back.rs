@@ -4,7 +4,7 @@ use sw_script_api::LeftOnOwned;
 
 /// What takes back one thing a run left on: a command, or the value a property had before.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Back {
+pub(crate) enum Back {
     /// A command that switches it off.
     Call {
         /// Its path.
@@ -27,5 +27,13 @@ impl Back {
             Some(Self::Write { path: left.path.to_string(), before })
         };
         left.off.as_ref().map(|off| Self::Call { path: off.to_string() }).or_else(write)
+    }
+
+    /// What to say once it was done.
+    pub(crate) fn said(&self) -> String {
+        match self {
+            Self::Call { path } => format!("Called `{path}`"),
+            Self::Write { path, .. } => format!("Put back `{path}`"),
+        }
     }
 }

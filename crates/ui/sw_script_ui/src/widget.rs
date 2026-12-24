@@ -5,7 +5,7 @@
 use crate::ask::{self, Answer};
 use crate::editor::Editor;
 use crate::model::{self, Did, Done, Known, Read};
-use crate::view::{Back, ScriptAsk, ScriptView};
+use crate::view::{ScriptAsk, ScriptView};
 use crate::{output, tile};
 use egui::{Context as Window, Id, Ui, WidgetText};
 use serde::{Deserialize, Serialize};
@@ -354,53 +354,59 @@ impl Tile {
 
     /// Takes what came of the person's asks.
     fn did(&mut self, ctx: &Window, script: ScriptId, (done, failed): (Vec<Did>, Option<String>)) {
-        let Some(view) = self.view.as_mut().filter(|view| view.script() == script) else {
+        if self.view.as_ref().is_none_or(|view| view.script() != script) {
             return;
-        };
+        }
         for did in done {
-            let said = match did {
-                Did::Saved { revision, text } => {
-                    view.saved(revision, &text);
-                    "Saved".to_owned()
-                }
-                Did::Started | Did::Allowed => {
-                    if let Some((memory, paths)) = self.asked.take() {
-                        ask::ran(ctx, memory, paths);
-                    }
-                    let said = if matches!(did, Did::Started) {
-                        "Started"
-                    } else {
-                        "Allowed: it runs on the tracks it is given"
-                    };
-                    said.to_owned()
-                }
-                Did::Unseen { on, revision } => {
-                    self.asked = None;
-                    self.card = Some((on, revision));
-                    self.last = None;
-                    continue;
-                }
-                Did::Paused { run, paused } => {
-                    view.held(run, paused);
-                    let said = if paused { "Paused" } else { "Goes on" };
-                    said.to_owned()
-                }
-                Did::Stopped => "Stopped".to_owned(),
-                Did::TookBack(back) => {
-                    let said = match &back {
-                        Back::Call { path } => format!("Called `{path}`"),
-                        Back::Write { path, .. } => format!("Put back `{path}`"),
-                    };
-                    view.took_back(back);
-                    said
-                }
-                Did::Asked(name) => format!("The question is at the prompt of {}: send it there", sw_panels::shown(&name)),
-            };
-            self.last = Some(Ok(said));
+            self.last = self.done(ctx, did).map(Ok);
         }
         if let Some(why) = failed {
             self.asked = None;
             self.last = Some(Err(why));
+        }
+    }
+
+    /// Takes that `did` was done. Returns what to say of it.
+    fn done(&mut self, ctx: &Window, did: Did) -> Option<String> {
+        let view = self.view.as_mut()?;
+        let said = match did {
+            Did::Saved { revision, text } => {
+                view.saved(revision, &text);
+                "Saved".to_owned()
+            }
+            Did::Started => {
+                self.ran(ctx);
+                "Started".to_owned()
+            }
+            Did::Allowed => {
+                self.ran(ctx);
+                "Allowed: it runs on the tracks it is given".to_owned()
+            }
+            Did::Unseen { on, revision } => {
+                self.asked = None;
+                self.card = Some((on, revision));
+                return None;
+            }
+            Did::Paused { run, paused } => {
+                view.held(run, paused);
+                let said = if paused { "Paused" } else { "Goes on" };
+                said.to_owned()
+            }
+            Did::Stopped => "Stopped".to_owned(),
+            Did::TookBack(back) => {
+                let said = back.said();
+                view.took_back(back);
+                said
+            }
+            Did::Asked(name) => format!("The question is at the prompt of {}: send it there", sw_panels::shown(&name)),
+        };
+        Some(said)
+    }
+
+    /// The run the person saw the list for was started: the list is known from now on.
+    fn ran(&mut self, ctx: &Window) {
+        if let Some((memory, paths)) = self.asked.take() {
+            ask::ran(ctx, memory, paths);
         }
     }
 

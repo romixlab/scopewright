@@ -1,18 +1,19 @@
 //! The text of a script: its colours, its line numbers, what may be written next, the docs of a command, and what is
 //! wrong with it below the line it is on.
 
+mod spot;
+
+use crate::editor::spot::Spot;
 use crate::view::{Fault, ScriptView};
 use crate::words::{Word, byte_of, index_of, path_before, place_of, words};
-use egui::text::{CCursor, CCursorRange, LayoutJob, TextFormat};
+use egui::text::{CCursor, CCursorRange, CharIndex, LayoutJob, TextFormat};
 use egui::{Align, Align2, Area, Color32, Context, FontId, Frame, Galley, Id, Key, Label, Margin, Modifiers, Order, Pos2, Rect, Response};
 use egui::{RichText, ScrollArea, Sense, Shape, Stroke, TextBuffer, TextEdit, Ui, UiBuilder, WidgetInfo, WidgetType, pos2, vec2};
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
-use std::ops::Range;
 use std::sync::Arc;
 use sw_script::complete::{Completion, Offer, complete};
 use sw_script::help::{Help, help};
 use sw_script::{CommandKind, Table};
-use sw_script_api::TextPlace;
 use ve_theme::{ActionButton, Tip, Tokens, UiExt as _};
 
 /// The name of the text to a screen reader and to a test.
@@ -39,12 +40,12 @@ struct Offers {
     /// The text the places below are places of.
     of: String,
     /// The character the cursor is at.
-    at: usize,
+    at: CharIndex,
     /// The character the part begun starts at: what is picked replaces the text from here to the cursor.
-    from: usize,
+    from: CharIndex,
     list: Vec<Completion>,
-    /// How many more there are than the list holds.
-    more: u64,
+    /// There are more than the list holds.
+    is_cut: bool,
     chosen: usize,
 }
 
@@ -59,6 +60,8 @@ enum Pick {
 struct Coloured {
     key: u64,
     job: LayoutJob,
+    /// Where something is wrong, the errors last: they are drawn over the warnings.
+    spots: Vec<Spot>,
 }
 
 /// The colours and measures of the text.
@@ -108,17 +111,8 @@ struct Drawn {
     response: Response,
     rows: Rows,
     /// The character the cursor is at, while the text has the keyboard.
-    cursor: Option<usize>,
+    cursor: Option<CharIndex>,
     asked: Option<Fault>,
-}
-
-/// Where a fault is in the text, in bytes.
-struct Spot {
-    /// Its line, with the end of the line.
-    line: Range<usize>,
-    /// What is underlined.
-    under: Range<usize>,
-    is_error: bool,
 }
 
 impl Editor {
@@ -199,13 +193,14 @@ impl Editor {
             across: response.rect.x_range(),
         };
         ui.painter().set(behind, Shape::Vec(grounds(ui, view, faults, &rows)));
+        ui.painter().extend(self.coloured.unders(&rows, look));
         numbers(ui, view, &rows, look);
         let asked = messages(ui, marks, &rows);
         Drawn {
             id,
             response,
             rows,
-            cursor: output.cursor_range.map(|range| range.primary.index.0),
+            cursor: output.cursor_range.map(|range| range.primary.index),
             asked,
         }
     }
@@ -240,7 +235,7 @@ impl Editor {
 impl Offers {
     /// What may be written at the character `at` of the text; `None` when that is nothing. Unless the person asked for
     /// the list, something must be begun there.
-    fn at(view: &ScriptView, at: usize, (table, is_asked): (&Table, bool)) -> Option<Self> {
+    fn at(view: &ScriptView, at: CharIndex, (table, is_asked): (&Table, bool)) -> Option<Self> {
         let text = view.text();
         let found = complete(text, place_of(text, at), view.info().used_as, table);
         let from = index_of(text, found.from)?.min(at);
@@ -253,7 +248,7 @@ impl Offers {
             from,
             at,
             list: found.entries,
-            more: found.more.get(),
+            is_cut: found.more.get() > 0,
             chosen: 0,
         })
     }
@@ -277,8 +272,8 @@ impl Offers {
                     }
                 });
             }
-            if self.more > 0 {
-                ui.muted_label(format!("{} more: write more of the name to see them.", self.more));
+            if self.is_cut {
+                ui.muted_label("The list is cut here: write on to narrow it down.");
             }
         });
         clicked
@@ -301,7 +296,7 @@ fn kind_word(kind: Offer) -> &'static str {
 }
 
 /// Writes `name` in place of the characters `from` to `at`. Returns the character after it.
-fn write(view: &mut ScriptView, (from, at): (usize, usize), name: &str) -> usize {
+fn write(view: &mut ScriptView, (from, at): (CharIndex, CharIndex), name: &str) -> CharIndex {
     let bytes = byte_of(view.text(), from)..byte_of(view.text(), at);
     view.text_mut().replace_range(bytes, name);
     view.accept();
@@ -309,7 +304,7 @@ fn write(view: &mut ScriptView, (from, at): (usize, usize), name: &str) -> usize
 }
 
 /// Puts the cursor of the text `id` before the character `at`, and the keyboard on the text.
-fn put_cursor(ctx: &Context, id: Id, at: usize) {
+fn put_cursor(ctx: &Context, id: Id, at: CharIndex) {
     let mut state = TextEdit::load_state(ctx, id).unwrap_or_default();
     state.cursor.set_char_range(Some(CCursorRange::one(CCursor::new(at))));
     state.store(ctx, id);
@@ -321,12 +316,12 @@ fn docs(text: &str, table: Option<&Table>, drawn: &Drawn) {
     let Some((pointer, table)) = drawn.response.hover_pos().zip(table) else {
         return;
     };
-    let index = drawn.rows.galley.cursor_from_pos(pointer - drawn.rows.at).index.0;
-    if !drawn.rows.of_character(index).expand(drawn.rows.height()).contains(pointer) {
+    let at = drawn.rows.galley.cursor_from_pos(pointer - drawn.rows.at).index;
+    if !drawn.rows.of_character(at).expand(drawn.rows.height()).contains(pointer) {
         return;
     }
     let is_name = |c: &char| c.is_alphanumeric() || *c == '_';
-    let end = index + text.chars().skip(index).take_while(is_name).count();
+    let end = at + text.chars().skip(at.0).take_while(is_name).count();
     let Some(help) = help(path_before(text, end), table) else { return };
     let says = help_text(&help);
     drawn
@@ -360,8 +355,8 @@ impl Rows {
         Some(Rect::from_x_y_ranges(self.across, down))
     }
 
-    fn of_character(&self, index: usize) -> Rect {
-        self.galley.pos_from_cursor(CCursor::new(index)).translate(self.at.to_vec2())
+    fn of_character(&self, at: CharIndex) -> Rect {
+        self.galley.pos_from_cursor(CCursor::new(at)).translate(self.at.to_vec2())
     }
 
     /// The height of the first line, for how near the pointer has to be.
@@ -509,18 +504,30 @@ impl Coloured {
         (text, faults, &look.inks, look.row.to_bits(), look.message.to_bits()).hash(&mut hasher);
         let key = hasher.finish();
         if self.key != key || self.job.text != text {
-            *self = Self { key, job: job(text, faults, look) };
+            let mut spots: Vec<Spot> = faults.iter().filter_map(|fault| Spot::of(text, fault)).collect();
+            spots.sort_by_key(|spot| spot.is_error);
+            *self = Self { key, job: job(text, &spots, look), spots };
         }
         ui.fonts_mut(|fonts| fonts.layout_job(self.job.clone()))
     }
+
+    /// The lines under what is wrong. An underline of the text itself would stand below the messages, at the foot of
+    /// the taller line.
+    fn unders(&self, rows: &Rows, look: &Look) -> impl Iterator<Item = Shape> {
+        self.spots.iter().filter(|spot| !spot.under.is_empty()).map(move |spot| {
+            let (from, to) = (rows.of_character(spot.under.start), rows.of_character(spot.under.end));
+            let ink = if spot.is_error { look.inks.error } else { look.inks.warning };
+            let foot = from.top() + look.row - look.under / 2.0;
+            Shape::hline(from.left()..=to.left(), foot, Stroke::new(look.under, ink))
+        })
+    }
 }
 
-/// The layout of `text`: a section for each piece of one colour, one line under it and one height.
-fn job(text: &str, faults: &[Fault], look: &Look) -> LayoutJob {
+/// The layout of `text`: a section for each piece of one colour and one height.
+fn job(text: &str, spots: &[Spot], look: &Look) -> LayoutJob {
     let words = words(text);
-    let spots: Vec<Spot> = faults.iter().filter_map(|fault| Spot::of(text, fault)).collect();
     let mut cuts: Vec<usize> = words.iter().map(|(range, _)| range.end).chain([0]).collect();
-    cuts.extend(spots.iter().flat_map(|spot| [spot.line.start, spot.line.end, spot.under.start, spot.under.end]));
+    cuts.extend(spots.iter().flat_map(|spot| [spot.line.start, spot.line.end]));
     cuts.sort_unstable();
     cuts.dedup();
     let mut job = LayoutJob::default();
@@ -531,11 +538,6 @@ fn job(text: &str, faults: &[Fault], look: &Look) -> LayoutJob {
         while left.next_if(|(range, _)| range.end <= from).is_some() {}
         let word = left.peek().map_or(Word::Plain, |(_, word)| *word);
         let mut format = TextFormat::simple(look.font.clone(), look.inks.of(word));
-        let under = spots.iter().filter(|spot| spot.under.contains(&from)).max_by_key(|spot| spot.is_error);
-        if let Some(spot) = under {
-            let ink = if spot.is_error { look.inks.error } else { look.inks.warning };
-            format.underline = Stroke::new(look.under, ink);
-        }
         let below = spots.iter().filter(|spot| spot.line.contains(&from)).count();
         format.line_height = Some(look.row + below as f32 * look.message);
         // the text stands at the top of a line that is taller for its messages
@@ -545,41 +547,32 @@ fn job(text: &str, faults: &[Fault], look: &Look) -> LayoutJob {
     job
 }
 
-impl Spot {
-    /// Where `fault` is in `text`: underlined from its place to the end of the word there, or its whole line when
-    /// nothing stands at its place.
-    fn of(text: &str, fault: &Fault) -> Option<Self> {
-        let at = fault.at?;
-        let start = byte_of(text, index_of(text, TextPlace { line: at.line, column: 1 })?);
-        let rest = &text[start..];
-        let length = rest.find('\n').unwrap_or(rest.len());
-        let line = start..(start + length + 1).min(text.len());
-        let from = start + byte_of(&rest[..length], usize::try_from(at.column).ok()?.saturating_sub(1));
-        let word = &text[from..start + length];
-        let is_name = |c: char| c.is_alphanumeric() || c == '_';
-        let long = word.find(|c: char| !is_name(c)).unwrap_or(word.len());
-        let long = long.max(word.chars().next().map_or(0, char::len_utf8));
-        let under = if long == 0 { start..start + length } else { from..from + long };
-        Some(Self { line, under, is_error: fault.is_error })
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sw_script_api::TextPlace;
 
     #[test]
-    fn a_fault_underlines_the_word_at_its_place() {
-        let text = "let a = 1;\nfoo(bar);";
-        let fault = |line, column| Fault {
-            at: Some(TextPlace { line, column }),
-            message: String::new(),
-            is_error: true,
-        };
-        let under = |fault: &Fault| Spot::of(text, fault).map(|spot| &text[spot.under]);
-        assert_eq!(under(&fault(2, 5)), Some("bar"));
-        // a place past the end of its line, as a check gives for a missing `;`
-        assert_eq!(under(&fault(1, 99)), Some("let a = 1;"));
-        assert_eq!(under(&fault(7, 1)), None);
+    fn what_is_wrong_is_underlined_above_its_message() {
+        let mut h = egui_kittest::Harness::new_ui(|ui| {
+            let fault = Fault {
+                at: Some(TextPlace { line: 2, column: 5 }),
+                message: "no name".to_owned(),
+                is_error: true,
+            };
+            let (look, mut coloured) = (Look::of(ui), Coloured::default());
+            let galley = coloured.galley(ui, "let a = 1;\nlet if = 2;\nb", (&[fault], &look));
+            let rows = Rows { galley, at: pos2(20.0, 10.0), across: egui::Rangef::new(0.0, 100.0) };
+            let is_plain = |job: &LayoutJob| job.sections.iter().all(|section| section.format.underline == Stroke::NONE);
+            assert!(is_plain(&rows.galley.job), "an underline of the text stands below the message");
+            let line = rows.of_line(2).expect("three lines");
+            assert!(line.height() > look.row, "the message has its room");
+            let drawn: Vec<Shape> = coloured.unders(&rows, &look).collect();
+            let [Shape::LineSegment { points: [from, to], stroke }] = drawn.as_slice() else { panic!("{drawn:?}") };
+            assert_eq!((from.x, to.x), (rows.of_character(CharIndex(15)).left(), rows.of_character(CharIndex(17)).left()));
+            assert!(from.y == to.y && from.y > line.top() + look.row / 2.0 && from.y < line.top() + look.row);
+            assert_eq!(stroke.color, look.inks.error);
+        });
+        h.run_steps(1);
     }
 }

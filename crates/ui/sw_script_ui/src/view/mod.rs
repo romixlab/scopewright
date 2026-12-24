@@ -5,8 +5,8 @@ mod changed;
 mod hidden;
 mod hold;
 
-pub use back::Back;
-pub use changed::Changed;
+pub(crate) use back::Back;
+use changed::Changed;
 pub(crate) use hidden::written_out;
 
 use hold::Hold;
@@ -23,7 +23,7 @@ pub(crate) const LINES_MAX: usize = 10_000;
 
 /// What the person asks of a script.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ScriptAsk {
+pub(crate) enum ScriptAsk {
     /// Keep the edited text, made from the revision `base`.
     Save {
         /// The revision the person edited.
@@ -65,18 +65,18 @@ pub enum ScriptAsk {
 
 /// Something wrong with the text shown: a finding of its check, or what ended its run.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct Fault {
+pub(crate) struct Fault {
     /// Where; `None` when it has no place in the text.
-    pub at: Option<TextPlace>,
+    pub(crate) at: Option<TextPlace>,
     /// What is wrong.
-    pub message: String,
+    pub(crate) message: String,
     /// The script cannot run, or ended; else it is a warning.
-    pub is_error: bool,
+    pub(crate) is_error: bool,
 }
 
 /// A script as its tile shows it.
 #[derive(Debug)]
-pub struct ScriptView {
+pub(crate) struct ScriptView {
     script: ScriptId,
     /// The script as the app had it when the text in the editor was made from it.
     kept: ScriptTextOwned,
@@ -98,8 +98,7 @@ pub struct ScriptView {
 
 impl ScriptView {
     /// A view of the script `kept`.
-    #[must_use]
-    pub fn new(kept: ScriptTextOwned) -> Self {
+    pub(crate) fn new(kept: ScriptTextOwned) -> Self {
         Self {
             script: kept.info.script,
             text: kept.text.to_string(),
@@ -115,69 +114,60 @@ impl ScriptView {
     }
 
     /// The script shown.
-    #[must_use]
-    pub fn script(&self) -> ScriptId {
+    pub(crate) fn script(&self) -> ScriptId {
         self.script
     }
 
     /// What the app says of the script: its name and its use.
-    #[must_use]
-    pub fn info(&self) -> &ScriptInfoOwned {
+    pub(crate) fn info(&self) -> &ScriptInfoOwned {
         &self.kept.info
     }
 
     /// Takes a new name, or that the script no longer waits for the person's yes, from the list of scripts.
-    pub fn told(&mut self, info: &ScriptInfoOwned) {
+    pub(crate) fn told(&mut self, info: &ScriptInfoOwned) {
         self.kept.info.name = info.name.clone();
         self.kept.info.waits = info.waits;
     }
 
     /// The newest revision the view was told of.
-    #[must_use]
-    pub fn newest(&self) -> ScriptRevision {
+    pub(crate) fn newest(&self) -> ScriptRevision {
         self.theirs.as_ref().map_or(self.kept.info.revision, |theirs| theirs.info.revision)
     }
 
     /// The text in the editor.
-    #[must_use]
-    pub fn text(&self) -> &str {
+    pub(crate) fn text(&self) -> &str {
         &self.text
     }
 
     /// The text for the editor to change; [ScriptView::accept] follows a change.
-    pub fn text_mut(&mut self) -> &mut String {
+    pub(crate) fn text_mut(&mut self) -> &mut String {
         &mut self.text
     }
 
     /// Whether the editor holds changes the app does not have.
-    #[must_use]
-    pub fn is_edited(&self) -> bool {
+    pub(crate) fn is_edited(&self) -> bool {
         self.text != self.kept.text.as_str()
     }
 
     /// Whether the text is longer than a script may be.
-    #[must_use]
-    pub fn is_too_long(&self) -> bool {
+    fn is_too_long(&self) -> bool {
         self.text.len() > SCRIPT_TEXT_MAX
     }
 
     /// The check of the text shown; `None` while the text is edited or not checked yet.
-    #[must_use]
-    pub fn report(&self) -> Option<&CheckReportOwned> {
+    pub(crate) fn report(&self) -> Option<&CheckReportOwned> {
         self.report
             .as_ref()
             .filter(|report| report.revision == self.kept.info.revision && !self.is_edited())
     }
 
     /// The run shown.
-    #[must_use]
-    pub fn run(&self) -> Option<&ScriptRunOwned> {
+    pub(crate) fn run(&self) -> Option<&ScriptRunOwned> {
         self.run.as_ref()
     }
 
     /// The run shown, while it goes on.
-    #[must_use]
-    pub fn running(&self) -> Option<&ScriptRunOwned> {
+    pub(crate) fn running(&self) -> Option<&ScriptRunOwned> {
         self.run.as_ref().filter(|run| run.ended.is_none())
     }
 
@@ -187,8 +177,7 @@ impl ScriptView {
     }
 
     /// The line the run is at, from 1; `None` when it ended or runs another text than the one shown.
-    #[must_use]
-    pub fn running_line(&self) -> Option<u32> {
+    pub(crate) fn running_line(&self) -> Option<u32> {
         let run = self.run_of_text().filter(|run| run.ended.is_none())?;
         run.at.map(|at| at.line)
     }
@@ -205,8 +194,7 @@ impl ScriptView {
 
     /// What is wrong with the text shown: what ended its run first, then what its check found, then the lines with
     /// characters that do not show, also in a text not saved.
-    #[must_use]
-    pub fn faults(&self) -> Vec<Fault> {
+    pub(crate) fn faults(&self) -> Vec<Fault> {
         let failed = self.run_of_text().and_then(|run| match &run.state {
             ScriptRunStateOwned::Failed { error } => Some(Fault { at: error.at, message: error.message.to_string(), is_error: true }),
             _ => None,
@@ -228,30 +216,23 @@ impl ScriptView {
     }
 
     /// The lines the run printed, the last `LINES_MAX` of them.
-    pub fn lines(&self) -> impl ExactSizeIterator<Item = &OutputLineOwned> {
+    pub(crate) fn lines(&self) -> impl ExactSizeIterator<Item = &OutputLineOwned> {
         self.lines.iter()
     }
 
-    /// The line `index` of those kept, the oldest first.
-    pub(crate) fn line(&self, index: usize) -> Option<&OutputLineOwned> {
-        self.lines.get(index)
-    }
-
     /// What another writer changed and the person did not yet accept.
-    #[must_use]
-    pub fn changed(&self) -> Option<&Changed> {
+    pub(crate) fn changed(&self) -> Option<&Changed> {
         self.changed.as_ref()
     }
 
     /// The script as another writer left it while the person edited it.
-    #[must_use]
-    pub fn theirs(&self) -> Option<&ScriptTextOwned> {
+    pub(crate) fn theirs(&self) -> Option<&ScriptTextOwned> {
         self.theirs.as_ref()
     }
 
     /// Takes the script as another writer left it, with the lines changed since the person saw it last marked.
     /// A text the person is editing stays in the editor and the other one waits beside it.
-    pub fn take(&mut self, kept: ScriptTextOwned) {
+    pub(crate) fn take(&mut self, kept: ScriptTextOwned) {
         if kept.info.revision <= self.newest() {
             return;
         }
@@ -277,7 +258,7 @@ impl ScriptView {
     }
 
     /// The app kept `text`, which this tile sent, as `revision`.
-    pub fn saved(&mut self, revision: ScriptRevision, text: &str) {
+    pub(crate) fn saved(&mut self, revision: ScriptRevision, text: &str) {
         // a text the app took is no longer than a script may be
         if let Ok(text) = ww_api::prelude::MaxLen::new(text.to_owned()) {
             self.kept.text = text;
@@ -287,26 +268,26 @@ impl ScriptView {
     }
 
     /// The person accepted what another writer changed, or edited it: it is no longer marked.
-    pub fn accept(&mut self) {
+    pub(crate) fn accept(&mut self) {
         self.changed = None;
     }
 
     /// Puts the text before the other writer's change back in the editor, where it waits to be saved.
-    pub fn undo(&mut self) {
+    pub(crate) fn undo(&mut self) {
         if let Some(changed) = self.changed.take() {
             self.text = changed.before;
         }
     }
 
     /// Keeps the person's text where another writer changed the script: a save now replaces the other text.
-    pub fn keep_mine(&mut self) {
+    pub(crate) fn keep_mine(&mut self) {
         if let Some(theirs) = self.theirs.take() {
             self.kept = theirs;
         }
     }
 
     /// Shows the other writer's text; [ScriptView::undo] brings the person's back.
-    pub fn take_theirs(&mut self) {
+    pub(crate) fn take_theirs(&mut self) {
         if let Some(theirs) = self.theirs.take() {
             let mine = std::mem::take(&mut self.text);
             self.show(theirs, mine);
@@ -314,13 +295,13 @@ impl ScriptView {
     }
 
     /// Takes the answer of `scripts.check`.
-    pub fn checked(&mut self, report: CheckReportOwned) {
+    pub(crate) fn checked(&mut self, report: CheckReportOwned) {
         self.report = Some(report);
     }
 
     /// Takes what `scripts.follow` tells: lines may come before the first state of their run. A run other than the one
     /// shown starts with no lines.
-    pub fn follow(&mut self, event: ScriptRunEventOwned) {
+    pub(crate) fn follow(&mut self, event: ScriptRunEventOwned) {
         match event {
             ScriptRunEventOwned::Info(run) => self.told_of(run),
             ScriptRunEventOwned::Printed(line) => self.printed(line),
@@ -374,14 +355,14 @@ impl ScriptView {
     }
 
     /// Forgets the run and its lines: another run is about to be told.
-    pub fn restart(&mut self) {
+    pub(crate) fn restart(&mut self) {
         (self.run, self.hold) = (None, None);
         self.lines.clear();
         self.taken_back.clear();
     }
 
     /// `back` was done.
-    pub fn took_back(&mut self, back: Back) {
+    pub(crate) fn took_back(&mut self, back: Back) {
         let is_listed = |run: &ScriptRunOwned| run.left_on.iter().any(|left| Back::of(left).as_ref() == Some(&back));
         if self.run.as_ref().is_some_and(is_listed) {
             self.taken_back.insert(back);
@@ -389,27 +370,23 @@ impl ScriptView {
     }
 
     /// Whether `back` was done after the run.
-    #[must_use]
-    pub fn is_taken_back(&self, back: &Back) -> bool {
+    pub(crate) fn is_taken_back(&self, back: &Back) -> bool {
         self.taken_back.contains(back)
     }
 
     /// The ask that keeps the edited text; `None` when nothing changed.
-    #[must_use]
-    pub fn save(&self) -> Option<ScriptAsk> {
+    pub(crate) fn save(&self) -> Option<ScriptAsk> {
         self.is_edited().then(|| ScriptAsk::Save { base: self.kept.info.revision, text: self.text.clone() })
     }
 
     /// The asks that run the text shown `on` a session, an edited one saved first.
-    #[must_use]
-    pub fn start(&self, on: ScriptRunOn, seen: bool) -> Vec<ScriptAsk> {
+    pub(crate) fn start(&self, on: ScriptRunOn, seen: bool) -> Vec<ScriptAsk> {
         let run = ScriptAsk::Run { revision: self.kept.info.revision, on, seen };
         self.save().into_iter().chain([run]).collect()
     }
 
     /// Why the text shown cannot be saved now; `None` when it can.
-    #[must_use]
-    pub fn why_no_save(&self) -> Option<&'static str> {
+    pub(crate) fn why_no_save(&self) -> Option<&'static str> {
         if self.theirs.is_some() {
             Some("the script changed elsewhere too: choose a text first")
         } else if self.is_too_long() {
@@ -420,8 +397,7 @@ impl ScriptView {
     }
 
     /// Why the text shown cannot run `on` a session now; `None` when it can.
-    #[must_use]
-    pub fn why_no_run(&self, on: ScriptRunOn) -> Option<&'static str> {
+    pub(crate) fn why_no_run(&self, on: ScriptRunOn) -> Option<&'static str> {
         if cfg!(target_arch = "wasm32") {
             Some("a browser runs no scripts: open the project in the app")
         } else if self.running().is_some() {
@@ -431,14 +407,10 @@ impl ScriptView {
         } else if matches!(on, ScriptRunOn::Session) && self.faults_of_check() {
             // the demo checks the text again: an error here may only say that a device is not plugged in
             Some("the script has an error, see its red line")
-        } else if matches!(on, ScriptRunOn::Demo) || !self.kept.info.waits {
-            match self.kept.info.used_as {
-                ScriptUse::Analysis => Some("an analysis runs on the tracks it is given: add it to a track"),
-                ScriptUse::Decoder => Some("a decoder runs on the tracks it is given: attach it in the Decoders panel"),
-                _ => None,
-            }
         } else {
-            None
+            // the first run on the session is the yes such a script waits for
+            let is_yes = matches!(on, ScriptRunOn::Session) && self.waits_for_yes();
+            runs_on_tracks(self.kept.info.used_as).filter(|_| !is_yes)
         }
     }
 
@@ -448,9 +420,17 @@ impl ScriptView {
     }
 
     /// Whether the first run is the person's yes to a script that came with a project and runs on tracks.
-    #[must_use]
-    pub fn waits_for_yes(&self) -> bool {
+    pub(crate) fn waits_for_yes(&self) -> bool {
         self.kept.info.waits && matches!(self.kept.info.used_as, ScriptUse::Analysis | ScriptUse::Decoder)
+    }
+}
+
+/// Why nobody runs a script for `used_as` by itself; `None` for a program.
+fn runs_on_tracks(used_as: ScriptUse) -> Option<&'static str> {
+    match used_as {
+        ScriptUse::Analysis => Some("an analysis runs on the tracks it is given: add it to a track"),
+        ScriptUse::Decoder => Some("a decoder runs on the tracks it is given: attach it in the Decoders panel"),
+        _ => None,
     }
 }
 
