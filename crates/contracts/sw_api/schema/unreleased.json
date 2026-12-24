@@ -14918,6 +14918,19 @@
             }
           ],
           "description": "The command that switches it off, when one is known."
+        },
+        "before": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 256,
+              "description": "At most 256 bytes of UTF-8."
+            }
+          ],
+          "description": "Of a property: its value from before the run, as JSON. Writing it at `path` puts it back. `None` for a command, or when the value could not be read or is longer."
         }
       },
       "required": [
@@ -17288,6 +17301,10 @@
           },
           "maxItems": 32,
           "description": "What it left on, once it ended."
+        },
+        "on": {
+          "$ref": "#/$defs/ScriptRunOn",
+          "description": "Where it runs. What a run on the demo left on is of the demo's own device, which is gone, not of the caller's."
         }
       },
       "required": [
@@ -17301,7 +17318,8 @@
         "state",
         "steps",
         "lines",
-        "left_on"
+        "left_on",
+        "on"
       ],
       "additionalProperties": false,
       "description": "A run and how it goes.",

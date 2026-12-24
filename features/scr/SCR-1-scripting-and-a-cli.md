@@ -49,6 +49,8 @@ network, no import and no `eval`.
 - A script and an agent make tracks, append values, save a span of time as a tape of its own and wait for an item. Made
   tracks save with the project. A saved span that does not fit the session's RAM limit spills it to disk, or is
   refused without one, so it never ends a recording.
+- What scripts and agents append and save as a span has one limit per session: 4 GiB, or a quarter of the RAM limit where
+  the session drops its oldest data. What goes past it is refused before it is written.
 - After a run, properties go back to their value from before by the setting, and the tile lists what is still on.
 - A long output continues in a file under the session's folder.
 - `scopewright script check` and `script test` check a script and run it on the demo dongle, without a window.
