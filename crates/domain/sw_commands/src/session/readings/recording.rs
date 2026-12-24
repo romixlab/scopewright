@@ -4,9 +4,12 @@
 use crate::sources::source_ref;
 use crate::state::Session;
 use std::sync::Arc;
-use sw_api_types::{SessionSpan, SessionTime, SourceRefOwned};
+use sw_api_types::{RunId, SessionId, SessionSpan, SessionTime, SourceRefOwned, TrackId};
+use sw_capture::ClockKey;
+use sw_capture::eventfull_store::Store;
 use sw_devices::SoundInput;
 use sw_session_api::InputRecording;
+use ww_si::units::Item;
 use ww_si::{Count, Nanos};
 
 /// Where the recordings of an input are found.
@@ -18,19 +21,44 @@ pub(super) enum Kept {
     Takes(Option<Arc<dyn SoundInput>>),
 }
 
+/// Which recording of an input runs, so what was read of one is never told of the next.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) struct Running {
+    session: SessionId,
+    which: Which,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Which {
+    /// The recording that writes this run.
+    Run(RunId),
+    /// The take of this number of a sound card.
+    Take(Count<Item, u32>),
+}
+
+/// The recording that runs in `session`; `None` while none does, or a card tells none.
+pub(super) fn running_in(session: &Session, kept: &Kept) -> Option<Running> {
+    let which = match kept {
+        Kept::Tracks => Which::Run(session.tapes().recording()?.0.run),
+        Kept::Takes(card) => Which::Take(card.as_ref()?.take()?.number),
+    };
+    Some(Running { session: session.id, which })
+}
+
 /// The recording of `source` in `session`: the one that `runs`, else its last one. Reads the store.
 pub(super) fn recording_of(session: &Session, source: &SourceRefOwned, kept: &Kept, runs: bool) -> Option<InputRecording> {
     match kept {
-        Kept::Tracks => on_tracks(session, source),
+        Kept::Tracks => on_tracks(session, source, runs),
         // a card that is not open tells nothing of a take that runs
         Kept::Takes(card) if runs => takes::running(card.as_deref()?, session.clock.now()),
         Kept::Takes(_) => takes::last(session, source.role.0.as_str()),
     }
 }
 
-/// The last recording that holds a track of `source`. One that joined a recording late counts from its start.
-fn on_tracks(session: &Session, source: &SourceRefOwned) -> Option<InputRecording> {
-    let (held, store) = {
+/// The last recording that holds a track of `source`. One that joined a recording late counts from its start,
+/// one stopped before the others ends at its own stop.
+fn on_tracks(session: &Session, source: &SourceRefOwned, records: bool) -> Option<InputRecording> {
+    let (held, clock, store) = {
         let tapes = session.tapes();
         let runs = tapes.list().iter().flat_map(|tape| tape.runs());
         let held = runs.filter_map(|run| {
@@ -38,11 +66,13 @@ fn on_tracks(session: &Session, source: &SourceRefOwned) -> Option<InputRecordin
             let track = run.devices().iter().find(of_source)?.id;
             Some((run.start(), run.end(), run.id(), track))
         });
-        (held.collect::<Vec<_>>(), Arc::clone(tapes.captures().store()))
+        (held.collect::<Vec<_>>(), tapes.captures().session().key(), Arc::clone(tapes.captures().store()))
     };
     let number = Count::new(u32::try_from(held.len()).unwrap_or(u32::MAX));
     let (since, until, run, track) = held.into_iter().max_by_key(|(since, ..)| since.raw())?;
     let until = until.unwrap_or_else(|| session.clock.now());
+    let stopped = if records { None } else { stopped_at(&store, clock, (run, track)) };
+    let until = stopped.filter(|at| (since.raw()..until.raw()).contains(&at.raw())).unwrap_or(until);
     let gaps = store.gaps(run, track);
     let lost = gaps.iter().map(|gap| gap.end().0.saturating_sub(gap.start().0)).fold(0, i64::saturating_add);
     // a run of an earlier session keeps its own times, which say nothing on this one's
@@ -59,6 +89,15 @@ fn on_tracks(session: &Session, source: &SourceRefOwned) -> Option<InputRecordin
         lost: SessionSpan::new(lost),
         last_gap: last_gap.map(|at| SessionTime::new(Nanos::new(at))),
     })
+}
+
+/// When `track` last stopped recording on `run`, on the session's `clock`: up to there the stop shows the track. `None`
+/// where nothing shows it, or only a run of an earlier session does.
+fn stopped_at(store: &Store, clock: ClockKey, (run, track): (RunId, TrackId)) -> Option<SessionTime> {
+    let shown = store.layers(track).into_iter().filter(|layer| layer.run == run);
+    let ends = shown.filter_map(|layer| layer.range.filter(|range| range.clock == clock).map(|range| range.span.end().0));
+    // a stop shows its own tick too
+    ends.max().map(|end| SessionTime::new(Nanos::new(end.saturating_sub(1))))
 }
 
 /// The web records no sound, so a card has no take there.
