@@ -375,14 +375,17 @@ impl Tapes {
     ///
     /// # Errors
     ///
-    /// [MadeError::NotMade] for a run no caller made or that ended, [MadeError::NotOwner] for one of another actor,
-    /// [MadeError::Tape] when it does not close.
-    pub fn finish_made(&mut self, run: RunId, actor: ActorId, now: SessionTime) -> Result<(), MadeError> {
-        let owner = self.made_open().find(|(open, _)| *open == run).map(|(_, made)| made.owner);
+    /// [MadeError::NotMade] for a run no caller made, that ended or that lies on another tape, [MadeError::NotOwner]
+    /// for one of another actor, [MadeError::Tape] when it does not close.
+    pub fn finish_made(&mut self, run: TapeRun, actor: ActorId, now: SessionTime) -> Result<(), MadeError> {
+        if self.tape_run(run.run) != Some(run) {
+            return Err(MadeError::NotMade);
+        }
+        let owner = self.made_open().find(|(open, _)| *open == run.run).map(|(_, made)| made.owner);
         if owner.ok_or(MadeError::NotMade)? != actor {
             return Err(MadeError::NotOwner);
         }
-        self.close_run(run, now).map_err(MadeError::Tape)
+        self.close_run(run.run, now).map_err(MadeError::Tape)
     }
 
     /// Ends the runs of made tracks whose actor is not among `connected`, at `now`.

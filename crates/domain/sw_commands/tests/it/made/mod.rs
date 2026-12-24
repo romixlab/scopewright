@@ -498,3 +498,15 @@ async fn at_most_32_runs_are_open_at_once() {
         .await
         .expect("a finished run makes room");
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_run_is_finished_on_its_own_tape_only() {
+    let bench = Bench::new();
+    let rail = one(&bench, TrackKind::Series).await;
+    let other = make(&bench, tracks(Some("sweep"), vec![track("rail", TrackKind::Series, "V")])).await[0];
+    let wrong = TapeRun { tape: run_of(&bench, other).await.tape, run: rail.run };
+    let reply = bench.served.capture().finish(&Bench::agent(), wrong).await;
+    assert_eq!(refused(reply), Some(CaptureError::NotMade), "the other tape has no such run");
+    append(&bench, rail, vec![item(1, volts(1.0))]).await.expect("the run goes on");
+    finish(&bench, rail).await.expect("it ends on its own tape");
+}

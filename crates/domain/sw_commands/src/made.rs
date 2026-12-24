@@ -76,7 +76,7 @@ pub(crate) fn finish(process: &Arc<Process>, cx: &CallContext, run: TapeRun) -> 
     let session = process.session(cx);
     let actor = caller(&session, cx)?;
     let now = session.clock.now();
-    session.change_tapes(|tapes| tapes.finish_made(run.run, actor, now)).map_err(answer)
+    session.change_tapes(|tapes| tapes.finish_made(run, actor, now)).map_err(answer)
 }
 
 /// The actor that calls.
