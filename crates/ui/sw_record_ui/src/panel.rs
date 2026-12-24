@@ -3,6 +3,7 @@
 use crate::drawn::{Drawn, View};
 use crate::empty::Way;
 use crate::follow::Follow;
+use crate::laid::Laid;
 use crate::model::{Ask, Done, Key, Shown};
 use crate::parts::{InputParts, Parts};
 use crate::{empty, header, list, model, wide};
@@ -34,6 +35,8 @@ pub struct RecordPanel {
     feed: Feed<Done, Failed, Changes>,
     follow: Follow,
     shown: Option<Shown>,
+    /// The layouts of tracks asked for that `shown` would not hold yet.
+    laid: Laid,
     view: View,
     read_error: Option<String>,
     /// What the last command that failed came to, shown until the next one succeeds.
@@ -52,6 +55,7 @@ impl RecordPanel {
             parts: Parts::new(parts),
             follow: Follow::default(),
             shown: None,
+            laid: Laid::default(),
             view: View::default(),
             read_error: None,
             failed: None,
@@ -79,8 +83,12 @@ impl RecordPanel {
     /// Reads when something changed and takes the answers of finished commands; never blocks. A host calls it each
     /// frame the panel is hidden too, so the panel knows what recorded meanwhile. It listens to nothing.
     pub fn poll(&mut self, ctx: &egui::Context) {
-        let api = &self.api;
-        for done in self.feed.poll(ctx, || sw_panels::run(api, Spec::read("record.read"), model::read)) {
+        let (api, laid) = (&self.api, &mut self.laid);
+        let read = || {
+            laid.read_begins();
+            sw_panels::run(api, Spec::read("record.read"), model::read)
+        };
+        for done in self.feed.poll(ctx, read) {
             self.finish(done);
         }
         if let Some(error) = sw_panels::failed_read(&mut self.feed, ctx, RETRY) {
@@ -112,7 +120,7 @@ impl RecordPanel {
             inputs(ui, &mut drawn)
         };
         if let Some(ask) = ask {
-            self.send(ask);
+            self.ask(ask);
         }
     }
 
@@ -141,25 +149,55 @@ impl RecordPanel {
         }
     }
 
+    /// Sends what the person asked; a layout is shown at once and waits for an older one of its input.
+    fn ask(&mut self, ask: Ask) {
+        if let Ask::LayOut(input, layout) = &ask {
+            let is_free = self.laid.ask(input, layout);
+            if let Some(shown) = &mut self.shown {
+                self.laid.lay_over(shown);
+            }
+            if !is_free {
+                return;
+            }
+        }
+        self.send(ask);
+    }
+
     fn send(&mut self, ask: Ask) {
+        let laid = if let Ask::LayOut(input, _) = &ask {
+            Some(Key::of(input))
+        } else {
+            None
+        };
         let what = ask.words();
         let api = &self.api;
         let make = || sw_panels::run(api, Spec::command("record.send"), move |api| model::send(api, ask.clone()));
         if self.feed.send(make).is_err() {
             self.failed = Some(format!("{what} was not sent: too many commands wait"));
+            if let Some(key) = laid {
+                self.laid.forget(&key);
+            }
         }
     }
 
     fn finish(&mut self, done: Result<Done, Failure<Failed>>) {
         match done {
-            Ok(Done::Read(shown)) => {
+            Ok(Done::Read(mut shown)) => {
                 self.read_error = None;
+                self.laid.read_ended(&mut shown);
                 self.shown = Some(shown);
             }
-            Ok(Done::Sent { what, result }) => {
+            Ok(Done::Sent { what, laid, result }) => {
+                let next = laid.and_then(|key| self.laid.answered(&key, result.is_ok()));
                 self.failed = result.err().map(|error| format!("{what} failed: {error}"));
+                if let Some((input, layout)) = next {
+                    self.send(Ask::LayOut(input, layout));
+                }
             }
-            Err(failure) => self.failed = Some(format!("A command failed: {failure}")),
+            Err(failure) => {
+                self.laid.clear();
+                self.failed = Some(format!("A command failed: {failure}"));
+            }
         }
     }
 }

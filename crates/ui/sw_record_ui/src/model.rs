@@ -134,6 +134,8 @@ pub(crate) enum Done {
     Sent {
         /// The command in words.
         what: String,
+        /// The input it laid out, for a [`Ask::LayOut`].
+        laid: Option<Key>,
         /// Why it failed.
         result: Result<(), String>,
     },
@@ -207,6 +209,11 @@ async fn nothing(api: &Caller) -> Result<Nothing, Failed> {
 pub(crate) fn send(api: Caller, ask: Ask) -> impl Future<Output = Result<Done, Failed>> + Send + 'static {
     async move {
         let what = ask.words();
+        let laid = if let Ask::LayOut(input, _) = &ask {
+            Some(Key::of(input))
+        } else {
+            None
+        };
         let result = match ask {
             Ask::Record(inputs) => record(&api, inputs).await,
             Ask::Stop(inputs) => stop(&api, inputs).await,
@@ -214,7 +221,7 @@ pub(crate) fn send(api: Caller, ask: Ask) -> impl Future<Output = Result<Done, F
             Ask::Show(range) => api.view().show(&api.cx(), range, None).await.map_err(|e| e.to_string()),
             ask => set(&api, ask).await,
         };
-        Ok(Done::Sent { what, result })
+        Ok(Done::Sent { what, laid, result })
     }
 }
 

@@ -46,7 +46,7 @@ fn card_set_up(bench: &Bench) -> Harness<'static, RecordPanel> {
 }
 
 fn click_set_up(h: &mut Harness<'_, RecordPanel>, row: usize) {
-    h.query_all_by_label_contains(SET_UP).nth(row).expect("the row keeps its button").click();
+    h.query_all_by_label_contains(SET_UP).nth(row).expect("the row keeps its button").click_accesskit();
     h.run_steps(2);
 }
 
@@ -72,7 +72,7 @@ fn listed_name(bench: &Bench) -> Option<String> {
 
 /// Clicks the segment `label`.
 fn choose(h: &mut Harness<'_, RecordPanel>, label: &str) {
-    h.get_by_role_and_label(Role::RadioButton, label).click();
+    h.get_by_role_and_label(Role::RadioButton, label).click_accesskit();
     h.step();
 }
 
@@ -112,6 +112,19 @@ fn a_choice_of_tracks_lays_out_the_next_recording() {
     let after = takes(&bench).layout;
     assert_eq!(after.spread, TakeSpread::Apart, "the second choice keeps the first");
     assert_eq!(after.off, before.off, "the ticks of the channels stay");
+}
+
+#[test]
+fn two_quick_choices_of_tracks_both_count() {
+    let bench = Bench::new();
+    bench.set_card_format(AT_48K);
+    let mut h = card_set_up(&bench);
+    choose(&mut h, TRACK_EACH);
+    choose(&mut h, NEW_TRACKS);
+    until(&mut h, "both choices are set", |_| {
+        let layout = takes(&bench).layout;
+        layout.spread == TakeSpread::Apart && layout.onto == TakeOnto::New
+    });
 }
 
 #[test]
@@ -185,10 +198,10 @@ fn technical_details_open_and_tell_the_role() {
     let mut h = card_set_up(&bench);
     assert!(h.query_by_label(KNOWN_AS).is_none(), "folded at first");
 
-    h.get_by_label(TECHNICAL).click();
+    h.get_by_label(TECHNICAL).click_accesskit();
     until(&mut h, "the fold is open", |h| h.query_by_label(KNOWN_AS).is_some());
     assert!(h.query_all_by_label(SOUND).next().is_some(), "the role stands in it");
 
-    h.get_by_label(TECHNICAL).click();
+    h.get_by_label(TECHNICAL).click_accesskit();
     until(&mut h, "the fold is closed", |h| h.query_by_label(KNOWN_AS).is_none());
 }
