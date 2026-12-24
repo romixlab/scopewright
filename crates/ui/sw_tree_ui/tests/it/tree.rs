@@ -2,6 +2,7 @@
 
 use crate::{Bench, ROLE, click, disabled};
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
+use sw_fake_device::FakePortwright;
 
 #[test]
 fn the_view_shows_the_api_of_the_device_of_its_role() {
@@ -118,4 +119,14 @@ fn the_docs_show_above_their_items_until_switched_off() {
     click(&mut h, "Docs");
     assert!(h.query_by_label("The USB plug.").is_none());
     assert!(h.state().settings.hide_docs, "saved with the view");
+}
+
+#[test]
+fn a_part_without_a_definition_says_so_and_the_rest_works() {
+    let device = FakePortwright::with_model(|model| sw_fake_device::leave_out(model, "plug"));
+    let bench = Bench::with(true, device);
+    let mut h = bench.view();
+    h.get_by_label_contains("does not know the definition of acme_api::PlugApi of acme_api 0.3.1");
+    h.get_by_label("Watch ticks");
+    h.snapshot_options("tree_hole", &sw_ui_testkit::snapshot_options());
 }

@@ -31,15 +31,25 @@ pub fn glide_to_runs(ctx: &egui::Context, runs: &[RunId]) {
     });
 }
 
+/// The span `commands`' session's recordings cover; `None` without any, and while it records: its window is live.
+pub(crate) fn recorded(commands: &Commands) -> Option<(SessionTime, SessionTime)> {
+    if commands.records() { None } else { commands.runs_span() }
+}
+
+/// Shows all of `recorded` in `view`, as Fit all does; nothing for `None`.
+pub(crate) fn fit(view: &mut ViewState, recorded: Option<(SessionTime, SessionTime)>) -> Result<(), String> {
+    match recorded.and_then(|(start, end)| TickSpan::new(Tick(start.raw()), Tick(end.raw()))) {
+        Some(span) => view.fit(span).map_err(|e| e.to_string()),
+        None => Ok(()),
+    }
+}
+
 /// Puts `view`, new, on the recordings of `commands`' session, as an opened project shows them, and links it to
 /// `context` with a window and a playhead of its own: where the context has a window, as of the timeline active
 /// beside it, `view` starts there instead. A session that records keeps the live window.
 pub(crate) fn open(view: &mut ViewState, commands: &Commands, context: &ViewContext) -> Result<(), String> {
-    let recorded = if commands.records() { None } else { commands.runs_span() };
-    if let Some(span) = recorded.and_then(|(start, end)| TickSpan::new(Tick(start.raw()), Tick(end.raw()))) {
-        view.set_glide_length(Duration::ZERO);
-        view.fit(span).map_err(|e| e.to_string())?;
-    }
+    view.set_glide_length(Duration::ZERO);
+    fit(view, recorded(commands))?;
     view.set_own_place(true);
     view.link(context).map_err(|e| e.to_string())
 }
@@ -64,13 +74,11 @@ impl crate::drawn::Drawn {
         if active::active(ctx).is_some_and(|id| id != self.timeline.id()) {
             return Ok(());
         }
-        let Some((start, end)) = take(ctx, commands).into_iter().reduce(|(s0, e0), (s1, e1)| (s0.min(s1), e0.max(e1))) else {
-            return Ok(());
-        };
-        let Some(span) = TickSpan::new(Tick(start.raw()), Tick(end.raw())) else {
+        let spans = take(ctx, commands).into_iter();
+        let Some(covered) = spans.reduce(|(s0, e0), (s1, e1)| (s0.min(s1), e0.max(e1))) else {
             return Ok(());
         };
         self.view.set_glide_length(theme.motion.glide);
-        self.view.fit(span).map_err(|e| e.to_string())
+        fit(&mut self.view, Some(covered))
     }
 }

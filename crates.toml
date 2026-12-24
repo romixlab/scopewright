@@ -93,7 +93,7 @@ sw_client = { layer = "foundation", desc = "Connects a program outside the app t
 sw_regmap = { layer = "foundation", no_std = true, wasm = true, desc = "Register maps of chips as data: registers, bit fields, enumerations and scaling, read by decoders and by the register editor", deps = ["sw_items"] }
 
 # --- domain: devices (DEV)
-sw_devices = { layer = "domain", wasm = true, desc = "Devices found through the WireWeaver hub and directly: the list, labels, identity, firmware and board info, connection state, moves", deps = ["sw_api", "sw_settings"] }
+sw_devices = { layer = "domain", wasm = true, desc = "Devices found through the WireWeaver hub and directly: the list, labels, identity, firmware and board info, connection state, moves", deps = ["sw_api", "sw_settings", "sw_tree"] }
 sw_tree = { layer = "domain", wasm = true, desc = "A device's interface tree from introspection: call any method, read and write any property, watch any stream", deps = ["sw_api"] }
 sw_dfu = { layer = "domain", wasm = true, desc = "Firmware update: what a device says of its firmware, the steps of an update and what each left behind", deps = ["sw_tree"] }
 sw_clock = { layer = "domain", wasm = true, desc = "Device time mapped onto the host clock, so tracks of several devices align", deps = [] }
@@ -150,7 +150,7 @@ sw_inspector_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "T
 sw_actors_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The Agents panel: connected agents, their commands, pending approvals, grants and the stop button", deps = ["sw_across", "sw_actors", "sw_api", "sw_panels"] }
 sw_agent_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The agent tile: an agent's program in a terminal, its start and end, the approvals it waits for", deps = ["sw_across", "sw_agent", "sw_actors_ui", "sw_api", "sw_commands", "sw_panels", "sw_timeline_ui"] }
 sw_export_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The export window: what is exported, the format, its settings, a preview, and the file it goes to", deps = ["sw_api", "sw_api_types", "sw_items", "sw_panels"] }
-sw_devices_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The device list with identify, the info panel, the settings editor and firmware update", deps = ["sw_devices", "sw_dfu", "sw_api", "sw_panels", "sw_tree"] }
+sw_devices_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The device list with identify, the info panel, the settings editor and firmware update", deps = ["sw_across", "sw_devices", "sw_dfu", "sw_api", "sw_panels", "sw_tree"] }
 sw_tree_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The generic device view: the interface tree with calls, property editors and stream watchers", deps = ["sw_across", "sw_tree", "sw_api", "sw_panels"] }
 sw_timeline_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The timeline panel: tracks of every source on one time axis, and an events track's table and histogram", deps = ["sw_across", "sw_agent", "sw_capture", "sw_describe", "sw_capture_api", "sw_api", "sw_api_types", "sw_commands", "sw_demo", "sw_devices", "sw_devices_api", "sw_export_ui", "sw_jobs", "sw_layouts", "sw_panels", "sw_actors", "sw_fake_device", "sw_i2c", "sw_items", "sw_mcp", "sw_paths", "sw_settings", "sw_sound", "sw_sound_testkit", "sw_uart"] }
 sw_decode_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "Decoders attached to tracks, their parameters, and decoded items as tables", deps = ["sw_decode", "sw_capture", "sw_panels", "sw_api"] }
@@ -169,7 +169,7 @@ sw_import_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The 
 sw_net_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "Network panels: the packet list, the detail tree, flows", deps = ["sw_net", "sw_api"] }
 
 # --- faces
-sw_mcp = { layer = "faces", desc = "The MCP face: list, describe, execute and batch over the command API, follow its streams and feed its sinks, JSON only at this edge", deps = ["sw_api", "sw_api_types", "sw_actors", "sw_agent", "sw_commands", "sw_settings"] }
+sw_mcp = { layer = "faces", desc = "The MCP face: list, describe, execute and batch over the command API, follow its streams and feed its sinks, JSON only at this edge", deps = ["sw_api", "sw_api_types", "sw_actors", "sw_agent", "sw_commands", "sw_settings", "sw_tree"] }
 sw_serve = { layer = "faces", desc = "The hosts of the MCP face: the socket on this PC a running app takes agents on, the bridge from stdio to it, later a session without a window", deps = ["sw_commands", "sw_agent", "sw_mcp", "sw_link"] }
 
 # --- product
@@ -182,7 +182,7 @@ sw_worker = { layer = "product", desc = "The decoder worker: a process here or o
 # --- tests
 sw_fake_agent = { layer = "tests", tiers = ["ui", "egui"], desc = "A program that behaves like an agent in a tile: prints a recorded screen, tells its status and calls one MCP tool", deps = ["sw_actors", "sw_agent", "sw_agent_ui", "sw_panels", "sw_ui_testkit", "sw_serve", "sw_commands", "sw_mcp", "sw_api", "sw_settings", "sw_fake_device"] }
 sw_fake_device = { layer = "tests", desc = "A fake device in memory that serves the Portwright interface with a fixed clock, for tests without hardware", deps = ["sw_items"] }
-sw_hub_testkit = { layer = "tests", desc = "A real WireWeaver hub in a directory of its own with one device behind it, for the tests of the code that reaches the hub", deps = ["sw_hub_testkit_api"] }
+sw_hub_testkit = { layer = "tests", desc = "A real WireWeaver hub in a directory of its own with one device behind it, for the tests of the code that reaches the hub", deps = ["sw_fake_device", "sw_hub_testkit_api"] }
 sw_hub_testkit_api = { layer = "tests", desc = "The API of the test hub's device: wire_weaver generates its server only outside the crate that declares it", deps = [] }
 sw_mock_portwright = { layer = "tests", desc = "Portwright's own mock in the test's process, mounted as a device, with what the mock does not serve fed by the test", deps = ["sw_tree", "sw_demo_dongle"] }
 sw_sound_testkit = { layer = "tests", desc = "Short sound clips written as WAV files, for the tests of the code that opens and plays sound files", deps = [] }

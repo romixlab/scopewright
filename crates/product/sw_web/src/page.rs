@@ -1,7 +1,10 @@
 //! The app in the page: its canvas, its wgpu backend and what the page says when the app cannot run.
 
 use crate::files::{Dialog, Files};
-use scopewright::{App, Drawing, Layered};
+use crate::renderer;
+use scopewright::{App, Drawing, Layered, Refused};
+use std::cell::Cell;
+use std::rc::Rc;
 use std::sync::Arc;
 use ve_gpu::web::Choice;
 use ve_native::{AppError, WindowApp, WindowCx};
@@ -32,15 +35,18 @@ fn start() {
     // spirit-level: allow(U0001) the start of the app itself: there is no wrapper yet, and a failure shows on the page
     wasm_bindgen_futures::spawn_local(async {
         if let Err(error) = run().await {
-            failed(&format!("Scopewright did not start: {}", text_of(&error)));
+            failed(&error);
         }
     });
 }
 
 /// What the page's address asks for, and what the browser keeps for it.
+#[derive(Clone)]
 struct Asked {
     device: Result<Option<String>, String>,
     demo: bool,
+    /// The page is the app's own site, not a board's.
+    site: bool,
     forced: Option<Choice>,
     setting: Choice,
 }
@@ -54,47 +60,108 @@ impl Asked {
         Ok(Self {
             device: crate::device(keys.get(DEVICE_KEY).as_deref(), &host, site).map_err(|error| error.to_string()),
             demo: keys.has(DEMO_KEY),
+            site,
             forced: Choice::from_query(&query),
             setting: kept_choice(),
         })
     }
 }
 
-async fn run() -> Result<(), JsValue> {
-    let window = web_sys::window().ok_or("this is no page")?;
-    let document = window.document().ok_or("this page has no document")?;
-    let asked = Asked::of(&document)?;
-    let options = eframe::WebOptions {
-        wgpu_options: ve_gpu::web::configuration(asked.forced.unwrap_or(asked.setting)),
-        ..eframe::WebOptions::default()
-    };
-    let canvas = canvas_over(&document)?;
-    eframe::WebRunner::new()
-        .start(canvas, options, ve_native::app_creator(move |cx| app(cx, asked)))
-        .await
+/// Runs the app with the first backend that starts; the error is what the page then says.
+async fn run() -> Result<(), String> {
+    let did_not = |error: JsValue| format!("Scopewright did not start: {}", text_of(&error));
+    let document = web_sys::window().and_then(|window| window.document());
+    let document = document.ok_or("Scopewright did not start: this is no page")?;
+    let asked = Asked::of(&document).map_err(did_not)?;
+    let mut unusable = Vec::new();
+    for backend in renderer::order(Choice::Auto) {
+        if let Err(why) = offered(&document, backend).await {
+            unusable.push(Refused { backend, why, failed: false });
+        }
+    }
+    let runner = eframe::WebRunner::new();
+    for backend in renderer::order(asked.forced.unwrap_or(asked.setting)) {
+        if unusable.iter().any(|refused| refused.backend == backend) {
+            continue;
+        }
+        // A canvas keeps the first interface it was drawn with, so each start has a canvas of its own.
+        let canvas = canvas_over(&document).map_err(did_not)?;
+        let options = eframe::WebOptions {
+            wgpu_options: ve_gpu::web::configuration(backend),
+            ..eframe::WebOptions::default()
+        };
+        let reached = Rc::new(Cell::new(false));
+        let (reaches, asked, refused) = (Rc::clone(&reached), asked.clone(), unusable.clone());
+        let create = ve_native::app_creator(move |cx| {
+            reaches.set(true);
+            app(cx, asked, refused)
+        });
+        match runner.start(canvas.clone(), options, create).await {
+            Ok(()) => return Ok(()),
+            // The backend works: the app itself did not start, and would not with the other one.
+            Err(error) if reached.get() => return Err(did_not(error)),
+            Err(error) => {
+                canvas.remove();
+                let why = format!("The browser offers it, but it did not start: {}.", text_of(&error));
+                unusable.push(Refused { backend, why, failed: true });
+            }
+        }
+    }
+    Err(renderer::neither(&unusable))
+}
+
+/// Whether the browser offers `backend` to this page; the error says why not, in a full sentence.
+async fn offered(document: &Document, backend: Choice) -> Result<(), String> {
+    if backend == Choice::WebGl {
+        let canvas = document
+            .create_element("canvas")
+            .ok()
+            .and_then(|canvas| canvas.dyn_into::<HtmlCanvasElement>().ok());
+        return match canvas.map(|canvas| canvas.get_context("webgl2")) {
+            Some(Ok(Some(_))) => Ok(()),
+            _ => Err("This browser has no WebGL2 now: it is too old, or its hardware acceleration is off.".to_owned()),
+        };
+    }
+    let window = web_sys::window().ok_or("This is no page.")?;
+    if !window.is_secure_context() {
+        return Err("Browsers offer WebGPU only to pages from https or localhost, and this page came over plain http.".to_owned());
+    }
+    let gpu = js_sys::Reflect::get(&window.navigator(), &"gpu".into());
+    if gpu.is_ok_and(|gpu| gpu.is_undefined() || gpu.is_null()) {
+        return Err("This browser has no WebGPU.".to_owned());
+    }
+    if eframe::egui_wgpu::wgpu::util::is_browser_webgpu_supported().await {
+        Ok(())
+    } else {
+        Err("This browser has WebGPU, but found no graphics card it can use for it.".to_owned())
+    }
 }
 
 /// The app with what the page asks for open in it.
-fn app(cc: &WindowCx<'_>, asked: Asked) -> Result<Box<dyn WindowApp>, AppError> {
+fn app(cc: &WindowCx<'_>, asked: Asked, refused: Vec<Refused>) -> Result<Box<dyn WindowApp>, AppError> {
     let build = scopewright::build_info();
+    let layered = Layered::defaults(sw_settings::tool(build.version));
+    let mut app = App::new(cc, None, build, layered, None)?;
     if let Some(render_state) = &cc.render_state {
         // For the tests of the page, and for a report of a drawing fault.
         let in_use = ve_gpu::web::in_use(render_state);
         canvas_attribute("data-renderer", in_use);
-        App::show_drawing(
+        app.show_drawing(
             &cc.egui_ctx,
             Drawing {
                 in_use,
                 setting: asked.setting,
-                forced: asked.forced.is_some(),
+                forced: asked.forced,
+                refused,
                 keep: Box::new(keep_choice),
             },
         );
     }
-    let layered = Layered::defaults(sw_settings::tool(build.version));
-    let mut app = App::new(cc, None, build, layered, None)?;
     let files = Arc::new(Files::default());
     ask_before_close(app.use_page(Arc::new(Dialog(Arc::clone(&files))), files));
+    if !asked.site {
+        app.keep_to_page_device(&cc.egui_ctx);
+    }
     match asked.device {
         Ok(Some(url)) => app.open_device_at(&cc.egui_ctx, &url, Arc::new(wasm_bindgen_futures::spawn_local), |opened| {
             if let Err(error) = opened {
@@ -209,5 +276,8 @@ fn write_over(document: &Document, text: &str) -> Result<(), JsValue> {
 
 /// What a JavaScript error says.
 pub(crate) fn text_of(error: &JsValue) -> String {
+    if let Some(error) = error.dyn_ref::<js_sys::Error>() {
+        return String::from(error.message());
+    }
     error.as_string().unwrap_or_else(|| format!("{error:?}"))
 }

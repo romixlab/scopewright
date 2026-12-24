@@ -20,13 +20,23 @@ impl App {
         }
     }
 
+    /// Says on the start page that no other device can be reached: the page came from a board, and every board accepts its
+    /// own page alone (PLAT-6).
+    pub fn keep_to_page_device(&self, ctx: &egui::Context) {
+        sw_timeline_ui::keep_to_page_device(ctx);
+    }
+
     /// Opens the demo, as its button on the start page does.
     pub fn open_demo(&mut self) {
         self.main.tabs.open_demo();
     }
 
-    /// Shows how the browser page draws in the Settings window, with the choice to change it (PLAT-6).
-    pub fn show_drawing(ctx: &egui::Context, drawing: crate::Drawing) {
+    /// Shows how the browser page draws in the bottom bar and in the Settings window, with the choice to change it
+    /// (PLAT-6). A backend that was asked for or offered and did not start is a warning.
+    pub fn show_drawing(&self, ctx: &egui::Context, drawing: crate::Drawing) {
+        if let Some(told) = drawing.fell_back() {
+            self.warn(told);
+        }
         crate::drawing::show(ctx, drawing);
     }
 

@@ -6,6 +6,7 @@
 //! they or the roles changed (DEV-12): a device plugged in, unplugged, or the hub going away. [DevicesWidget] puts the
 //! panel in the app's tiles.
 
+mod connected;
 mod firmware;
 mod first;
 mod list;
@@ -18,6 +19,7 @@ mod widget;
 use egui::{ScrollArea, Ui};
 use model::{Command, Done, Shown, Unread};
 use std::collections::BTreeSet;
+use sw_across::Across;
 use sw_api::sw_devices_api::DeviceInfoOwned;
 use sw_api::sw_session_api::ChangeKind;
 use sw_panels::{Changes, Failed};
@@ -27,6 +29,7 @@ use ve_theme::Tone;
 use ve_theme::loading::SkeletonRows;
 use ww_si::Millis;
 
+pub use connected::{ConnectedDevice, ConnectedDevices};
 pub use sw_panels::Api;
 pub use widget::{DEVICES_INFO, DevicesWidget, is_devices};
 
@@ -54,6 +57,16 @@ pub fn open_device(api: &Api, key: String) -> Promise<(), Failed> {
             first::open_device(&caller, &cx, &key).await.map_err(Failed::from)
         }
     })
+}
+
+/// The reason of [show_problem], one for the app's windows.
+#[derive(Default, PartialEq)]
+struct Problem(Option<String>);
+
+/// Shows on every Devices panel, whole, why a device opened outside of it did not open, such as a browser page's, until
+/// a command of a panel succeeds.
+pub fn show_problem(ctx: &egui::Context, why: String) {
+    Across::of(ctx).give(Problem(Some(why)));
 }
 
 /// The busy-set key of the start of the LAN search.
@@ -154,6 +167,9 @@ impl DevicesPanel {
     fn poll(&mut self, ctx: &egui::Context) {
         let api = &self.api;
         for done in self.feed.poll(ctx, || sw_panels::run(api, Spec::read("hub.read"), model::read)) {
+            if matches!(&done, Ok(Done::Sent { result: Ok(()), .. })) {
+                Across::of(ctx).give(Problem(None));
+            }
             self.finish(done);
         }
         if let Some(error) = sw_panels::failed_read(&mut self.feed, ctx, RETRY) {
@@ -173,6 +189,11 @@ impl DevicesPanel {
         let Self { feed, shown, unread, failed, busy, .. } = self;
         if let Some(failed) = failed {
             ve_theme::props::notice(ui, Tone::Crit, failed.as_str());
+        }
+        let told = shown.as_ref().is_some_and(|shown| shown.devices.iter().any(|device| device.mismatch.is_some()));
+        // The card of a device whose versions differ says it better (DEV-36).
+        if let Some(problem) = Across::of(ui.ctx()).show(ui.ctx(), |Problem(why)| why.clone()).filter(|_| !told) {
+            ve_theme::props::notice(ui, Tone::Crit, problem);
         }
         if let Some(why) = feed.trigger().refused() {
             let text = format!("The session's changes are not followed, so this list may be a second old: {why}");

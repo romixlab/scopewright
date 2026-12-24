@@ -4,6 +4,7 @@
 //! root, such as a sound card's `AudioInputApi`, opens as the whole device. An
 //! array is walked once its valid indices are known; until then the walk names it, and is done again with them.
 
+use crate::hole::hole_of;
 use crate::path::{Path, PathError};
 use ww_self::{ApiBundleOwned, ApiItemKindOwned, ApiLevelOwned};
 
@@ -58,11 +59,11 @@ fn is_live(item: &ApiItemKindOwned) -> bool {
 }
 
 /// Walks the API of `model` for traits `known` is true for. `indices` gives the valid indices of an array where they
-/// are known.
+/// are known. A [hole](crate::Hole) is passed over: nothing in it can be known.
 ///
 /// # Errors
 ///
-/// [PathError::Model] when the model names a trait it does not hold.
+/// [PathError::Model] when the model names a trait or a crate it does not list.
 pub fn walk<'a>(
     model: &ApiBundleOwned,
     known: &dyn Fn(&TraitRef) -> bool,
@@ -90,6 +91,9 @@ impl Walker<'_, '_> {
             let ApiItemKindOwned::Trait { .. } = item.kind else {
                 continue;
             };
+            if hole_of(item, self.model).is_some() {
+                continue;
+            }
             let inner = item.get_as_level(self.model).map_err(|error| PathError::Model(error.to_string()))?;
             let path = at.item(item.id.0);
             if !item.is_array() {

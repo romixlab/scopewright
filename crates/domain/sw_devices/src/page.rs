@@ -53,6 +53,7 @@ struct State {
     opening: bool,
     api: Option<Api>,
     firmware: Option<String>,
+    board: Option<String>,
     followers: Vec<Follower>,
 }
 
@@ -70,7 +71,7 @@ impl Api {
         let api = client.device_api_info().user_api_version;
         Self {
             name: format!("{}@{}", api.crate_id, client::version(&api.version)),
-            product: product_of(&api.crate_id).to_owned(),
+            product: client::product_of(&api.crate_id).to_owned(),
             short_name: client.device_introspect().and_then(|api| api.api_bundle.short_name.clone()),
         }
     }
@@ -122,11 +123,6 @@ fn host_of(url: &str) -> &str {
     rest.split(['/', '?', '#']).next().unwrap_or(rest)
 }
 
-/// "portwright" of `portwright_api`.
-fn product_of(api_crate: &str) -> &str {
-    api_crate.strip_suffix("_api").unwrap_or(api_crate)
-}
-
 impl Inner {
     fn config(&self) -> ClientConfig {
         let meta = ClientMeta::new().kind(ClientKind::Gui).app_version(env!("CARGO_PKG_VERSION"));
@@ -157,6 +153,7 @@ impl Inner {
             key: self.key.clone(),
             product: cut(product, PRODUCT_MAX),
             short_name: state.api.as_ref().and_then(|api| api.short_name.as_deref()).map(|name| cut(name, ROLE_MAX)),
+            board: state.board.clone(),
             serial: String::new(),
             api: state.api.as_ref().map(|api| cut(&api.name, API_NAME_MAX)),
             presence: if up.is_some() { Presence::Open } else { Presence::Present },
@@ -190,16 +187,17 @@ impl Inner {
             state.opening = true;
         }
         let connected = self.connect(self.config()).await;
-        let told = match &connected {
-            Ok(client) => client::firmware(client).await,
-            Err(_) => None,
+        let (firmware, board) = match &connected {
+            Ok(client) => (client::firmware(client).await, client::board(client).await),
+            Err(_) => (None, None),
         };
         let client = {
             let mut state = locked(&self.state);
             state.opening = false;
             let client = Arc::new(connected?);
             state.api = Some(Api::of(&client));
-            state.firmware = told;
+            state.firmware = firmware;
+            state.board = board;
             state.client = Some(Arc::clone(&client));
             client
         };
@@ -309,12 +307,5 @@ mod tests {
         ] {
             assert_eq!(host_of(url), host, "{url}");
         }
-    }
-
-    #[test]
-    fn a_product_is_named_after_its_api() {
-        assert_eq!(product_of("portwright_api"), "portwright");
-        assert_eq!(product_of("b135_api"), "b135");
-        assert_eq!(product_of("thermo"), "thermo");
     }
 }

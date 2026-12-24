@@ -31,6 +31,7 @@ use egui::{ScrollArea, Ui};
 use model::{Command, Done, Key, Shown};
 use std::collections::BTreeSet;
 use sw_api::sw_capture_api::CaptureState;
+use sw_api::sw_session_api::{MissingCause, MissingSourcesOwned};
 use sw_panels::{Changes, Failed};
 use ve_basics::calls::Feed;
 use ve_basics::calls::im_promise::{Failure, Spec};
@@ -132,8 +133,15 @@ impl SourcesPanel {
             None => {
                 ui.add(SkeletonRows::new(READING_ROWS).waiting_for("The devices of the session and their sources"));
             }
-            Some(shown) if shown.sources.is_empty() => empty(ui),
+            Some(shown) if shown.sources.is_empty() => empty(ui, &shown.missing),
             Some(shown) => {
+                for missing in shown
+                    .missing
+                    .iter()
+                    .filter(|missing| matches!(missing.cause, MissingCause::Unread | MissingCause::Undefined))
+                {
+                    ve_theme::props::notice(ui, Tone::Warn, said(missing));
+                }
                 let ticked = ScrollArea::vertical().auto_shrink(false).show(ui, |ui| tree::tree(ui, shown, picked)).inner;
                 ask = ask.or(ticked);
             }
@@ -177,13 +185,21 @@ impl SourcesPanel {
     }
 }
 
-/// The tree while the session has no source.
-fn empty(ui: &mut Ui) {
-    let out = EmptyState::new(SOURCES_EMPTY)
-        .text(
-            "Connected devices show here with their sources: pw0 › plug.current. Connect one on the Devices page, \
-             tick its sources and press Record.",
-        )
-        .show(ui);
+/// What `missing` lacks and why, in words.
+fn said(missing: &MissingSourcesOwned) -> String {
+    let part = missing.path.as_ref().map(|path| format!(" {}", path.as_str())).unwrap_or_default();
+    format!("{}{part}: {}.", missing.role.0.as_str(), missing.why.as_str())
+}
+
+/// The tree while the session has no source: why each device of the session has none.
+fn empty(ui: &mut Ui, missing: &[MissingSourcesOwned]) {
+    let text = if missing.is_empty() {
+        "Connected devices show here with their sources: pw0 › plug.current. Connect one on the Devices page, tick its \
+         sources and press Record."
+            .to_owned()
+    } else {
+        missing.iter().map(said).collect::<Vec<_>>().join("\n")
+    };
+    let out = EmptyState::new(SOURCES_EMPTY).text(text).show(ui);
     debug_assert!(out.clicked.is_none(), "the empty Sources tree offers no action");
 }

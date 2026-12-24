@@ -59,6 +59,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Play, Space, pauses at a recording's end; a second play button, Shift+Space, plays on to the project's end (TL-356).
 - Scopewright runs in a browser: `just web` builds it, for a website or a device's start page (PLAT-6).
 - In a browser, a project opens from a picked file and saves as a download (PLAT-6).
+- In a browser, the bottom bar names what the page draws with, WebGL2 or WebGPU, and opens its setting (PLAT-6).
 - Spectrum: Export… writes the frequencies and every channel's level as CSV or Excel, Copy to the clipboard (FILE-15).
 - The export window shows the first rows and what a format cannot hold exactly, before writing (FILE-15).
 - `exports.*` settings: separator, decimal sign, units, times and digits of exports; a project can keep its own (FILE-15).
@@ -66,6 +67,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A result over a span offers Compute the whole track, Compute the selection and Show it (TL-361).
 - `session.analyses.set_span` gives a result's lane another span or the whole track, for agents too (TL-361, AI-1).
 - Outside its span, a result's lane says "Not computed", and its card names the span it covers (TL-361).
+- `session.sources.missing` tells which devices and parts have no sources, and why (AI-7).
 
 ### Changed
 
@@ -87,10 +89,18 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - An approval shows the whole call, long ones under a fold; one too big can only be refused (AI-3).
 - A result's head names its span as the ruler reads, by the time of day or the session's time (TL-361).
 - On Wayland a busy or hidden OS window no longer slows the others: each runs on its own thread (PLAT-8).
+- A board whose API declares no short name gets its number as role: `b135b`, the second `b135b_2` (DEV-10).
+- A role may contain `_` (DEV-10).
+- With a device connected, the start page names it and offers to record from it or open it (PLAT-6).
 
 ### Fixed
 
+- A part of a device this app has no definition of no longer hides the device's other sources (DEV-5).
+- The Record page and the API view name such a part and what helps (DEV-5).
+- A page's device that does not open is explained in full on the Devices page (PLAT-6).
+- The Devices panel no longer draws the product over the firmware of a device without a serial number (DEV-1).
 - A device whose firmware and this app do not match says so, with both versions and what to update (DEV-36).
+- In a browser, a WebGPU or WebGL2 that does not start leaves the other; a toast says why (PLAT-6).
 - Recordings of a device show values, such as 605 mA or the port's contract, instead of raw bytes (TL-1).
 - A lane with several recordings is named after the file put on it first, not any of them (TL-255).
 - A later recording on a track no longer marks the results of earlier ones stale (TL-330).
@@ -103,7 +113,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The start page's demo no longer stands still for seconds, and no frame of it takes over 50 ms (PLAT-56).
 - Your own tiles come back when the demo project closes (PLAT-60).
 - A project opens on its recordings' span, its tiles, lane heights and head texts right from the first frame (PLAT-8).
-- A kept window far wider than a project's recordings, a day over two minutes, no longer comes back (PLAT-8).
+- A project opened from its file shows all of its recordings, not the window it was saved with (PLAT-8, TL-316).
 - Try the demo opens on its scenes at once instead of gliding there (PLAT-60).
 - The bands for time not recorded stop at an opened project's last recording while a result is computed (TL-276).
 - The lane of a result that follows a recording shows how much of it is computed, not "not known" (TL-300).
@@ -145,8 +155,11 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Silence on a waiting call lets an agent ask nothing more, until Let it ask (AI-3).
 - Restarting the app or deleting a recovered project asks each time, whatever was granted (AI-3).
 - Deleting a tape or closing a project unsaved asks each time, unless only the caller made and changed it (AI-3).
+- A comment, marker, analysis or colour put in from another project's tab counts as an act on its project (AI-3).
+- Closing a project or deleting a tape runs in the project it was asked for, or not at all (AI-3).
 - Silence on a script's call silences the agent that started it, so its next script asks nothing either (AI-3).
 - A refusal makes neither the person's own script nor another tile's agent wait; Resume ends a wait (AI-3).
+- A comparison stays quick after a project it compares closes (PLAT-32).
 
 ## [0.35.0] - 2026-12-23
 

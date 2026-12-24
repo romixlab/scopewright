@@ -1,6 +1,7 @@
 //! The empty timeline: the real ruler, time axis and lane area, with the ways to start inside the lane area, and the
 //! time under the pointer there for a file dropped on it (FILE-3).
 
+use crate::ways::Ways;
 use egui::{RichText, TextStyle, TextWrapMode, WidgetText};
 use eventfull_time::{Rounding, Tick};
 use eventfull_timeline::active::{self, TimelineId};
@@ -20,8 +21,12 @@ use ve_theme::{EMPTY_STATE_WIDTH_MAX, EmptyAction, EmptyState, Tip, Tokens};
 pub const EMPTY_TITLE: &str = "No tracks yet";
 /// What the panel is headed while the session has no track and the demo loop plays over it.
 pub const DEMO_TITLE: &str = "Demo playing";
+/// Id of the empty timeline's action that shows what can be recorded.
+pub(crate) const RECORD_INPUT: &str = "timeline.record_input";
+/// Id of the empty timeline's action that opens the view of the connected device.
+pub(crate) const OPEN_DEVICE: &str = "timeline.open_device";
 /// Id of the empty timeline's action that connects a device.
-const CONNECT: &str = "timeline.connect";
+pub(crate) const CONNECT: &str = "timeline.connect";
 /// Id of the empty timeline's action that opens a project.
 const OPEN_PROJECT: &str = "timeline.open_project";
 /// Id of the empty timeline's action that imports a file.
@@ -32,6 +37,10 @@ const DEMO: &str = "timeline.demo";
 /// What a click on the empty timeline asks of the app.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Start {
+    /// Show what can be recorded, for the person to tick; nothing records yet.
+    Record,
+    /// Show the view of the connected device.
+    OpenDevice,
     /// Show the Devices page, where a device is connected.
     Connect,
     /// Ask for a project to open.
@@ -207,7 +216,7 @@ fn elsewhere(ui: &mut egui::Ui, area: egui::Rect) {
 }
 
 /// What will show in the empty timeline, and how it gets there.
-const TEXT: &str = "Connect a device, press Record in the bottom bar and tick its sources: its streams show here while they are \
+pub(crate) const TEXT: &str = "Connect a device, press Record in the bottom bar and tick its sources: its streams show here while they are \
                     recorded, and so does each act on hardware. Or open a project, import a file, or drop one here: its track \
                     starts where you drop it.";
 
@@ -221,7 +230,7 @@ const DEMO_HELP: &str = if cfg!(target_arch = "wasm32") {
 };
 
 /// The ways to start: each action's id, its label and what a click does.
-const ACTIONS: [(&str, &str, &str); 4] = [
+pub(crate) const ACTIONS: [(&str, &str, &str); 4] = [
     (CONNECT, "Connect a device", "Shows the Devices page: pick a device the WireWeaver hub finds"),
     (OPEN_PROJECT, "Open a project", "Pick a project (.wwt) to open; Ctrl+O does the same"),
     (
@@ -260,8 +269,8 @@ struct Parts {
 }
 
 impl Parts {
-    /// Measures them for a card as wide as `room`, headed `title`.
-    fn of(ui: &egui::Ui, t: &Tokens, (title, room): (&str, f32)) -> Self {
+    /// Measures them for a card of `ways` as wide as `room`, headed `title`.
+    fn of(ui: &egui::Ui, t: &Tokens, (title, room): (&str, f32), ways: &Ways) -> Self {
         let pad = ui.spacing().button_padding;
         let size =
             |text: RichText, wrap: f32| WidgetText::from(text).into_galley(ui, Some(TextWrapMode::Wrap), wrap, TextStyle::Body).size();
@@ -271,10 +280,10 @@ impl Parts {
             let least = egui::vec2(0.0, ui.spacing().interact_size.y);
             (text.size() + 2.0 * pad).max(least)
         };
-        let buttons: Vec<_> = ACTIONS.iter().map(|(_, label, _)| button(label)).collect();
+        let buttons: Vec<_> = ways.all.iter().map(|way| button(&way.label)).collect();
         Self {
             title: size(title_text(t, title), wide),
-            text: size(RichText::new(TEXT), wide).y,
+            text: size(RichText::new(&ways.text), wide).y,
             row: buttons.iter().map(|b| b.y).fold(t.chrome.row, f32::max),
             buttons,
             gap: ui.spacing().item_spacing,
@@ -324,15 +333,16 @@ fn title_text(t: &Tokens, title: &str) -> RichText {
 /// leaves out its text, then sets its buttons in one row, then keeps the title alone; it never leaves `area`.
 pub(crate) fn empty(ui: &mut egui::Ui, area: egui::Rect, title: &str) {
     let t = Tokens::of_ui(ui);
-    let parts = Parts::of(ui, &t, (title, area.width()));
+    let ways = Ways::of(ui.ctx());
+    let parts = Parts::of(ui, &t, (title, area.width()), &ways);
     let fit = parts.fit(&t, area.size());
     let clicked = ui
         .scope_builder(egui::UiBuilder::new().max_rect(area), |ui| {
             ui.set_clip_rect(ui.clip_rect().intersect(area));
             match fit {
-                Fit::Whole => stack(ui, EmptyState::new(title).text(TEXT)),
-                Fit::NoText => stack(ui, EmptyState::new(title)),
-                Fit::Row => row(ui, &t, (title, area), &parts),
+                Fit::Whole => stack(ui, EmptyState::new(title).text(ways.text.as_str()), &ways),
+                Fit::NoText => stack(ui, EmptyState::new(title), &ways),
+                Fit::Row => row(ui, &t, (title, area), (&parts, &ways)),
                 Fit::Title => {
                     ui.put(area, egui::Label::new(title_text(&t, title)));
                     None
@@ -341,35 +351,42 @@ pub(crate) fn empty(ui: &mut egui::Ui, area: egui::Rect, title: &str) {
             }
         })
         .inner;
-    let start = match clicked.as_deref() {
-        Some(CONNECT) => Some(Start::Connect),
-        Some(OPEN_PROJECT) => Some(Start::OpenProject),
-        Some(IMPORT_FILE) => Some(Start::ImportAudio),
-        Some(DEMO) => Some(Start::Demo),
-        _ => None,
-    };
+    let start = clicked.as_deref().and_then(start_of);
     if start.is_some() {
         ui.ctx().data_mut(|data| data.insert_temp(start_id(), start));
     }
 }
 
+/// What a click on the action `id` asks for.
+fn start_of(id: &str) -> Option<Start> {
+    match id {
+        RECORD_INPUT => Some(Start::Record),
+        OPEN_DEVICE => Some(Start::OpenDevice),
+        CONNECT => Some(Start::Connect),
+        OPEN_PROJECT => Some(Start::OpenProject),
+        IMPORT_FILE => Some(Start::ImportAudio),
+        DEMO => Some(Start::Demo),
+        _ => None,
+    }
+}
+
 /// Draws `card` with its buttons one under the other; the id of the one clicked.
-fn stack(ui: &mut egui::Ui, card: EmptyState) -> Option<String> {
-    let actions = ACTIONS.into_iter().map(|(id, label, help)| EmptyAction::new(id, label, help));
+fn stack(ui: &mut egui::Ui, card: EmptyState, ways: &Ways) -> Option<String> {
+    let actions = ways.all.iter().map(|way| EmptyAction::new(way.id, way.label.as_str(), way.help.as_str()));
     actions.fold(card, EmptyState::action).show(ui).clicked
 }
 
 /// Draws the title over the buttons in one row, in the middle of `area`; the id of the one clicked.
-fn row(ui: &mut egui::Ui, t: &Tokens, (title, area): (&str, egui::Rect), parts: &Parts) -> Option<String> {
+fn row(ui: &mut egui::Ui, t: &Tokens, (title, area): (&str, egui::Rect), (parts, ways): (&Parts, &Ways)) -> Option<String> {
     let top = area.center().y - parts.row_card(t) / 2.0;
     let head = egui::Rect::from_center_size(egui::pos2(area.center().x, top + parts.title.y / 2.0), parts.title);
     ui.put(head, egui::Label::new(title_text(t, title)));
     let mut at = egui::pos2(area.center().x - parts.side_by_side().x / 2.0, head.bottom() + t.space.s);
     let mut clicked = None;
-    for ((id, label, help), size) in ACTIONS.into_iter().zip(&parts.buttons) {
-        let button = ui.put(egui::Rect::from_min_size(at, *size), egui::Button::new(label));
-        if Tip::new(label).text(help).show(button).clicked() {
-            clicked = Some(id.to_owned());
+    for (way, size) in ways.all.iter().zip(&parts.buttons) {
+        let button = ui.put(egui::Rect::from_min_size(at, *size), egui::Button::new(way.label.as_str()));
+        if Tip::new(way.label.as_str()).text(way.help.as_str()).show(button).clicked() {
+            clicked = Some(way.id.to_owned());
         }
         at.x += size.x + parts.gap.x;
     }
