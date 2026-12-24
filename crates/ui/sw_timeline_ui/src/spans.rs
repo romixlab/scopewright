@@ -8,9 +8,8 @@ use sw_api::sw_session_api::SpectrogramSettings;
 use sw_api::sw_session_api::{Analyses as _, AnalysisSettingsOwned, BurstsSettings, RateSettingsOwned};
 use sw_api_types::ww_si::Nanos;
 use sw_api_types::{SessionTime, TimeRange, TrackId, TrackRef};
-use sw_capture::eventfull_store::{Store, describe};
+use sw_capture::eventfull_store::Store;
 use sw_capture::{Tick, TickSpan};
-use sw_commands::Commands;
 use sw_jobs::respan::Entry;
 
 /// What the panel calls the command that computes a result lane over its whole track.
@@ -27,30 +26,6 @@ const MARGIN_PARTS: i64 = 10;
 pub(crate) fn session_span(range: TickSpan) -> Option<TimeRange> {
     let at = |tick: Tick| SessionTime::new(Nanos::new(tick.0));
     TimeRange::new(at(range.start()), at(range.end())).ok()
-}
-
-/// What `track`'s submenu under Analyse span says: its label, and the file of its first run where it has one.
-pub(crate) fn track_name(commands: &Commands, store: &Store, track: TrackId) -> String {
-    let label = track_label(store, track);
-    match sw_jobs::runs_over(store, track).first().and_then(|run| commands.file_of(*run)) {
-        Some(file) => format!("{label} · {file}"),
-        None => label,
-    }
-}
-
-/// What the first run of `track` calls it.
-pub(crate) fn track_label(store: &Store, track: TrackId) -> String {
-    let def = |run| {
-        store
-            .described(run)
-            .ok()?
-            .tracks
-            .values()
-            .find(|def| describe::track_def_id(def) == track)
-            .map(|def| def.label.clone())
-    };
-    let run = sw_jobs::runs_over(store, track).into_iter().next();
-    run.and_then(def).unwrap_or_else(|| format!("track {:#x}", track.0))
 }
 
 /// The call of Analyse span entry `id` over `range` of the view's clock, said in words: the analysis of its track with
@@ -122,6 +97,6 @@ async fn shown(api: Caller, range: TimeRange) -> Done {
 fn with_margin(span: TimeRange) -> TimeRange {
     let (start, end) = (span.start.raw(), span.end.raw());
     let margin = end.saturating_sub(start) / MARGIN_PARTS;
-    let at = |ns: i64| SessionTime::new(Nanos::new(ns));
+    let at = |raw: i64| SessionTime::new(Nanos::new(raw));
     TimeRange::new(at(start.saturating_sub(margin)), at(end.saturating_add(margin))).unwrap_or(span)
 }

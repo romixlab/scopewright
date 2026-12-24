@@ -10,6 +10,7 @@
 mod actors;
 mod errors;
 mod ids;
+mod picture;
 mod text;
 mod time;
 mod view;
@@ -20,6 +21,7 @@ pub use errors::*;
 pub use eventfull_core;
 pub use eventfull_core::{ActorId, ActorKind, EntryRef, ItemRef, MarkerKind, ProjectId, RunId, ThreadState, TrackId};
 pub use ids::*;
+pub use picture::*;
 pub use text::is_hidden;
 pub use time::*;
 pub use view::*;

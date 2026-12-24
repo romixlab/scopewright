@@ -16,8 +16,10 @@ pub use sw_actors_api;
 pub use sw_api_types;
 pub use sw_capture_api;
 pub use sw_devices_api;
+pub use sw_items;
 pub use sw_layouts_api;
 pub use sw_library_api;
+pub use sw_picture_api;
 pub use sw_script_api;
 pub use sw_session_api;
 pub use sw_updates_api;
@@ -54,6 +56,8 @@ pub trait ScopewrightApi {
     ww_impl!(updates: sw_updates_api::UpdatesApi);
     /// Scripts: their texts, their check and their runs (SCR-1).
     ww_impl!(scripts: sw_script_api::ScriptsApi);
+    /// Pictures of what the app shows, each told in text (AI-33).
+    ww_impl!(picture: sw_picture_api::PictureApi);
     /// Each connected device's own API, keyed by its role: `devices.pw0`.
     mounts!(devices);
 }

@@ -106,7 +106,6 @@ pub struct Found<'t> {
     /// The command.
     pub command: &'t Command,
     /// The ids from the root, with the path's indices.
-    // spirit-level: allow(exact-units-plain-number) the ids of a wire_weaver path, which mixes items and indices
     pub ids: Vec<u32>,
 }
 
@@ -139,7 +138,6 @@ struct Walk {
 
 impl Table {
     /// Adds the commands of `model` under `prefix`, empty or ending with a dot; `ids` lead to its root.
-    // spirit-level: allow(exact-units-plain-number) the ids of a wire_weaver path, which mixes items and indices
     pub fn add(&mut self, prefix: &str, ids: &[u32], model: &Arc<ApiBundleOwned>) {
         let steps: Vec<Step> = ids.iter().copied().map(Step::Id).collect();
         let mut walk = Walk {

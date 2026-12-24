@@ -6,6 +6,7 @@ use crate::capture::CaptureArea;
 use crate::hub::HubArea;
 use crate::layouts::LayoutsArea;
 use crate::library::LibraryArea;
+use crate::pictures::PictureArea;
 use crate::scripts::ScriptsArea;
 use crate::session::SessionArea;
 use crate::updates::UpdatesArea;
@@ -27,6 +28,7 @@ impl sw_api::Scopewright for Commands {
     type Actors<'a> = ActorsArea<'a>;
     type Updates<'a> = UpdatesArea<'a>;
     type Scripts<'a> = ScriptsArea<'a>;
+    type Picture<'a> = PictureArea<'a>;
 
     fn session(&self) -> SessionArea<'_> {
         SessionArea::new(&self.process)
@@ -62,6 +64,10 @@ impl sw_api::Scopewright for Commands {
 
     fn scripts(&self) -> ScriptsArea<'_> {
         ScriptsArea::new(&self.process)
+    }
+
+    fn picture(&self) -> PictureArea<'_> {
+        PictureArea::new(&self.process)
     }
 
     async fn devices(&self, _cx: &CallContext, index: u32) -> Result<SlotView<'_>, Error> {

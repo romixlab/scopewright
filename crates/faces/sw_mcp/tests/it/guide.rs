@@ -74,6 +74,9 @@ fn learn(known: &mut BTreeMap<&'static str, Value>, path: &str, answer: &Value) 
             known.insert("AT", ok["items"][0]["item"].clone());
             known.insert("PLACE", ok["next"].clone());
         }
+        "picture.tiles" => {
+            known.insert("TILE", ok[0]["tile"].clone());
+        }
         "session.analyses.start" => {
             known.insert("JOB", ok.clone());
         }
@@ -100,6 +103,7 @@ fn learn(known: &mut BTreeMap<&'static str, Value>, path: &str, answer: &Value) 
 async fn example_bench() -> Bench {
     let bench = Bench::new().await;
     bench.commands.set_widget_kinds(KINDS.map(str::to_owned));
+    crate::pictures::shown(&bench);
     bench.device.i2cs()[0].add_chip(0x48, &[0x12, 0x34]);
     let device = bench.device.clone();
     tokio::spawn(async move {

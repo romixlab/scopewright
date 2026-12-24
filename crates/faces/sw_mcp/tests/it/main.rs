@@ -9,6 +9,7 @@ mod held;
 mod limits;
 mod marks;
 mod opening;
+mod pictures;
 mod streams;
 mod updates;
 

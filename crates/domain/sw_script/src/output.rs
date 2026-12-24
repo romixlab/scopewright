@@ -94,7 +94,6 @@ impl Output {
     }
 }
 
-// spirit-level: allow(exact-units-plain-number) the number of a line, which becomes an Index at once
 fn owned(line: u32, (at, text): &(SessionTime, String)) -> OutputLineOwned {
     OutputLineOwned {
         line: Index::new(line),

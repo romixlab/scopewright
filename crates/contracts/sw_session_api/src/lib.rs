@@ -6,6 +6,7 @@
 
 pub mod analyses;
 mod compare;
+pub mod exports;
 pub mod history;
 pub mod jobs;
 pub mod project;
@@ -15,6 +16,7 @@ pub mod threads;
 
 pub use analyses::*;
 pub use compare::*;
+pub use exports::*;
 pub use history::*;
 pub use jobs::*;
 pub use project::*;
@@ -773,6 +775,9 @@ pub trait SessionApi {
 
     /// The session's project: saved, moved to disk or closed, and where its data lies.
     ww_impl!(project: ProjectApi);
+
+    /// The session's data written to files of other programs.
+    ww_impl!(exports: ExportsApi);
 }
 
 /// Why a session command failed.
@@ -852,6 +857,11 @@ pub enum SessionError {
     NoChannels,
     /// Every channel of the source is off: a recording needs one.
     NoChannelOn,
+    /// {why}
+    Export {
+        /// Why the export was refused.
+        why: ExportRefused,
+    },
 }
 ww_api::api_error!(SessionError);
 

@@ -2,6 +2,7 @@
 
 use ww_api::prelude::*;
 
+use crate::picture::LassoId;
 use crate::time::{SessionTime, TimeRange};
 
 use eventfull_core::{EntryRef, ItemRef, RunId, TrackId};
@@ -154,6 +155,8 @@ pub enum Target<'i> {
         /// The stretch.
         range: TimeRange,
     },
+    /// What the person drew a lasso around; the app alone makes such a target.
+    Lasso(LassoId),
 }
 
 #[cfg(test)]

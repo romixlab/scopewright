@@ -136,8 +136,8 @@ pub fn span(quantity: &DynQuantity) -> Result<SessionSpan, String> {
     let seconds = own.to_f64();
     let length = Duration::try_from_secs_f64(seconds.abs()).map_err(|error| format!("{quantity} is no time to use: {error}"))?;
     // a longer time than the session's clock holds is its longest
-    let nanos = i64::try_from(length.as_nanos()).unwrap_or(i64::MAX);
-    Ok(SessionSpan::new(if seconds < 0.0 { -nanos } else { nanos }))
+    let long = SessionSpan::new(i64::try_from(length.as_nanos()).unwrap_or(i64::MAX));
+    Ok(if seconds < 0.0 { SessionSpan::new(-long.get()) } else { long })
 }
 
 /// `span` as a quantity in seconds.
