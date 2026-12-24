@@ -147,7 +147,8 @@ fn what_an_agent_changed_is_marked_and_can_be_undone() {
     assert!(shows(&h, "claude-code#1 changed this script: 1 line new, 1 gone."), "{:?}", texts(&h));
     h.get_by_label("Undo the change").click();
     until(&mut h, "the text before", |h| shows(h, "print(2);"));
-    assert!(shows(&h, "not saved"), "the person saves the undo");
+    // the badge stands above the button: it follows a frame later
+    until(&mut h, "the undo waits to be saved", |h| shows(h, "not saved"));
 }
 
 #[test]

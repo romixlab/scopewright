@@ -10461,6 +10461,10 @@
           "description": "A session of the process opened, closed, or was saved under another name (PLAT-8): read `session.list` again."
         },
         {
+          "const": "Scripts",
+          "description": "A script was made, changed or removed, or a run of one started or ended (SCR-1): read `scripts.list` and `scripts.runs` again."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
@@ -10673,11 +10677,11 @@
               "description": "At most 256 bytes of UTF-8."
             }
           ],
-          "description": "Its path: `devices.pw0.plug.vbus_cycle`. `None` when the text does not name it: such a call asks when it is made."
+          "description": "Its path: `devices.pw0.plug.vbus_cycle`. `None` when the text does not name it: such a call asks when it is made, unless it only reads."
         },
         "effects": {
           "$ref": "#/$defs/Effects",
-          "description": "Its effects; those of a call that is not named count as destructive."
+          "description": "Its effects; those of a call that is not named count as destructive, except a read of a value the check does not know, which counts as a read."
         },
         "changed_by": {
           "anyOf": [
@@ -19919,7 +19923,7 @@
               "properties": {
                 "until": {
                   "type": "string",
-                  "description": "Every item that starts before this time was looked at: the next wait goes on from here. A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+                  "description": "Every item that starts before this time was looked at: the next wait goes on from here. While a track is recorded it is no later than the last item of the track, as the next one may start right after that. A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
                   "x-quantity": "point",
                   "x-origin": "SessionZero",
                   "x-unit": "s"
