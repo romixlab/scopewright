@@ -119,6 +119,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A lane whose span is out of view shows that its new result is computed, and then done (TL-361).
 - A run whose log project cannot be read logs beside it; the bottom bar names folder and reason (PLAT-15).
 - A script stays on the project of its starter's tile for as long as it runs (AI-32, SCR-1).
+- An agent on another PC and its scripts use only files in the app's folders, whatever `agents.*` says (AI-32, AI-9).
+- An agent on another PC asks the person before it opens or compares projects (AI-32).
+- An agent in a tile keeps a tab on its tile's project alone (AI-27).
 
 ## [0.35.0] - 2026-12-23
 

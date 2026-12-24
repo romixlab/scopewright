@@ -259,7 +259,7 @@ impl sw_session_api::Session for SessionArea<'_> {
     }
 
     async fn tab(&self, cx: &CallContext, session: SessionId) -> Reply<()> {
-        tabs::tab(self.process, cx, session)
+        tabs::asked(self.process, cx, session)
     }
 
     async fn set_colour(&self, _cx: &CallContext, session: SessionId, index: Index<Entry, u8>) -> Reply<()> {

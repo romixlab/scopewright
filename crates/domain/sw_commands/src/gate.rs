@@ -4,6 +4,7 @@
 use crate::held;
 use crate::marks;
 use crate::process::Process;
+use crate::reaching;
 use crate::read_only;
 use std::collections::VecDeque;
 use std::sync::Arc;
@@ -138,7 +139,11 @@ impl Asked {
             session: session.id,
             project: session.info().name.as_str().to_owned(),
             device: device.flatten(),
-            rights: rights(resource),
+            rights: if reaching::asks(process, cx, &path) {
+                Rights::Asks
+            } else {
+                rights(resource)
+            },
             acting,
             key: BindingKey::of(cx, resource.access, &path),
             payload: payload(resource, role.is_some()),

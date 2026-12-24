@@ -1,8 +1,8 @@
 //! What a script may do: the rights of whoever started it, never more.
 
 use super::{AGENT, agent, at, bench, cycle, device, refusal, role};
-use crate::{Actors, Call, Connection, JoinError, Refusal, Ruling, Settled, Trust};
-use sw_api_types::{AnswerOwned, DeviceMatchOwned, Effects, GrantEnd, GrantSpecOwned};
+use crate::{Actors, Call, Connection, Device, JoinError, Joining, Reach, Refusal, Rights, Ruling, Settled, Tile, Trust};
+use sw_api_types::{ActorKind, AnswerOwned, DeviceMatchOwned, Effects, Face, GrantEnd, GrantSpecOwned};
 use ww_si::Seq;
 use ww_si::units::Event;
 
@@ -75,6 +75,50 @@ fn a_grant_given_to_a_script_is_not_its_agents() {
         .expect("answered");
     assert!(allowed(&actors.rule(&cycle(SCRIPT), at(4))));
     assert!(held(&actors.rule(&cycle(AGENT), at(4))), "the agent asks for its own calls");
+}
+
+#[test]
+fn a_call_past_its_own_project_asks_for_every_agent_and_script() {
+    let actors = bench();
+    script(&actors, Connection::LOCAL, Trust::Every);
+    let edit = |connection, rights| Call {
+        effects: Effects::EDIT,
+        device: Device::App,
+        rights,
+        ..cycle(connection)
+    };
+    for connection in [AGENT, SCRIPT] {
+        assert!(allowed(&actors.rule(&edit(connection, Rights::Policy), at(2))), "the policy allows an edit");
+        assert!(held(&actors.rule(&edit(connection, Rights::Asks), at(2))), "one that asks is held");
+    }
+    assert!(allowed(&actors.rule(&edit(Connection::LOCAL, Rights::Asks), at(2))), "a person is asked nothing");
+    let spec = GrantSpecOwned {
+        actor: agent().id,
+        device: DeviceMatchOwned::App,
+        effects: Effects::EDIT,
+        ends: GrantEnd::SessionEnd,
+    };
+    actors.grant(Connection::LOCAL, spec, at(3)).expect("granted");
+    assert!(allowed(&actors.rule(&edit(AGENT, Rights::Asks), at(4))), "the person said yes to its edits");
+}
+
+#[test]
+fn an_agent_of_another_pc_and_its_script_stay_in_the_apps_folders() {
+    let actors = bench();
+    let anywhere = Reach { read_anywhere: true, write_anywhere: true };
+    actors.set_reach(anywhere);
+    let joining = Joining {
+        name: "Claude@build",
+        kind: ActorKind::Agent,
+        face: Face::Mcp,
+        client: None,
+    };
+    let far = Connection(20);
+    actors.join_named(far, (&joining, Tile::far(3)), at(1)).expect("it joins");
+    actors.join_script(SCRIPT, far, ("power", Trust::Every), at(1)).expect("the script joins");
+    assert_eq!([far, SCRIPT, AGENT].map(|on| actors.reach_of(on)), [Reach::NONE, Reach::NONE, anywhere]);
+    actors.leave(far);
+    assert_eq!(actors.reach_of(SCRIPT), Reach::NONE, "also once the agent left");
 }
 
 #[test]

@@ -6,6 +6,7 @@ summary: A tile starts an agent on another PC over ssh; it works on the tile's p
 code:
   - crates/domain/sw_agent/src/remote.rs
   - crates/domain/sw_agent/src/life/door.rs
+  - crates/domain/sw_commands/src/reaching.rs
   - crates/faces/sw_serve/src/outside.rs
   - crates/faces/sw_serve/src/bridge.rs
   - crates/ui/sw_agent_ui/src/start/remote.rs
@@ -48,5 +49,9 @@ What guards the port:
 What bounds the agent there:
 
 - A script it starts sits in its tile and stays on the tile's project, also after the agent left.
+- It and its scripts read and write files only inside the app's folders, whatever `agents.*` says (AI-9). A refused path
+  has one answer, whether or not a file lies there.
+- Opening or comparing projects asks the person each time, unless the person granted it.
+- It keeps a tab on its tile's project alone, as every agent in a tile.
 
 Missing: PCs outside the tailnet, by a port that ssh forwards. On Windows the firewall must let the port in.

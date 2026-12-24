@@ -1,11 +1,13 @@
 //! How far an agent of another PC reaches in the app, over loopback.
 
 use crate::outside::{bridged, opened, seated};
-use crate::{Bench, Client, call, open};
+use crate::{Bench, Client, call, open, until};
 use serde_json::{Value, json};
 use std::sync::Arc;
 use sw_agent::Shown;
 use sw_api::Scopewright as _;
+use sw_api::sw_actors_api::ApprovalFilter;
+use sw_api::sw_api_types::AnswerOwned;
 use sw_api::sw_session_api::Session as _;
 use sw_script_rhai::Rhai;
 use sw_serve::McpHost;
@@ -94,6 +96,17 @@ async fn a_script_of_a_tiles_agent_stays_on_the_tiles_project() {
     assert!(!output.contains("private words"), "read from the other project: {output}\n{seen}");
 }
 
+/// Waits for a call held for the person, and lets it run once.
+async fn says_yes(bench: &Bench) {
+    until("the call waits for the person", || bench.waiting() == 1).await;
+    let actors = bench.commands.actors();
+    let waiting = actors.approvals(ApprovalFilter { actor: None, pending: true }, bench.commands.now());
+    let id = waiting.first().expect("one waits").id;
+    actors
+        .answer(sw_actors::Connection::LOCAL, id, AnswerOwned::Once, bench.commands.now())
+        .expect("answered");
+}
+
 /// A bench whose projects are files, as in the installed app.
 fn on_files() -> Bench {
     let clock = Arc::new(sw_commands::SystemClock::new());
@@ -141,9 +154,67 @@ async fn a_script_of_a_tiles_agent_opens_no_project_file() {
     }
     let bench = on_files();
     let (client, _host, _shown, _door) = far(&bench).await;
-    let direct = ask(&client, "execute", "session.open", json!({ "path": file.to_str() })).await;
+    let path = json!({ "path": file.to_str() });
+    let (direct, ()) = tokio::join!(ask(&client, "execute", "session.open", path), says_yes(&bench));
     let text = format!("session.open({:?}); print(session.threads.user_items((), 10));", file.to_str().expect("UTF-8"));
     let run = script(&client, &text).await;
+    says_yes(&bench).await;
     let (status, output) = ended(&client, &run).await;
+    assert!(direct.1.contains("PathRefused"), "{direct:?}");
     assert!(!output.contains("private words"), "direct {direct:?}\n{output}\n{status}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agent_of_another_pc_opens_no_file_of_this_one() {
+    let bench = on_files();
+    bench.commands.actors().set_reach(sw_actors::Reach { read_anywhere: true, write_anywhere: true });
+    let (client, _host, _shown, _door) = far(&bench).await;
+    let (there, missing) = (bench.folder.path().join("voice.wav"), bench.folder.path().join("none.wav"));
+    sw_sound_testkit::Clip { rate: 48_000, bytes: 2 }.wav(&there, &[1, 2, 3, 4]).expect("written");
+    let track = json!({ "run": { "record": vec![1; 16], "nonce": "1" }, "track": 1 });
+    let calls = |path: &std::path::Path| {
+        let path = path.to_str().expect("UTF-8").to_owned();
+        [
+            ("execute", "session.tapes.open_sound", json!({ "path": path, "start": null, "own_tape": false })),
+            ("execute", "session.tapes.open_file", json!({ "path": path, "at": null, "spill": "Later" })),
+            (
+                "execute",
+                "session.tapes.open_file_onto",
+                json!({ "path": path, "track": track, "start": "Append", "spill": "Later" }),
+            ),
+            ("query", "session.tapes.file_time", json!({ "path": path })),
+            ("query", "session.tapes.onto_tracks", json!({ "path": path })),
+        ]
+    };
+    for ((tool, path, args), (_, _, none)) in calls(&there).into_iter().zip(calls(&missing)) {
+        let (is_error, text) = ask(&client, tool, path, args).await;
+        assert!(text.contains("PathRefused"), "{path}: {text}");
+        assert_eq!(ask(&client, tool, path, none).await, (is_error, text), "{path}: a missing file has the same answer");
+    }
+    // Persist, which the policy asks about.
+    let import = json!({ "path": there.to_str() });
+    let ((_, text), ()) = tokio::join!(ask(&client, "execute", "layouts.import", import), says_yes(&bench));
+    assert!(text.contains("PathRefused"), "layouts.import: {text}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agent_of_another_pc_opens_a_project_with_the_persons_yes() {
+    let bench = on_files();
+    let (client, _host, _shown, _door) = far(&bench).await;
+    let folder = bench.folder.path().join("app").join("projects");
+    std::fs::create_dir_all(&folder).expect("made");
+    saved(&bench, &folder.join("bench.wwt")).await;
+    let sneaks = json!({ "path": "bench.wwt", "at": null, "spill": "Later" });
+    let sneaked = ask(&client, "execute", "session.tapes.open_file", sneaks).await;
+    assert!(sneaked.1.contains("NotOpenable"), "{}", sneaked.1);
+    let own = bench.commands.focused();
+    let other = MaxLen::new("other project".to_owned()).expect("short");
+    let other = bench.commands.clone().served().session().new(&CallContext::local(), other).await.expect("made");
+    let compares = json!({ "sessions": [own.0, other.0], "alignment": "Wall" });
+    for (path, args) in [("session.open", json!({ "path": "bench.wwt" })), ("session.compare", compares)] {
+        let ((_, answer), ()) = tokio::join!(ask(&client, "execute", path, args), says_yes(&bench));
+        assert!(answer.contains("\"Ok\""), "{path}: {answer}");
+    }
+    let tab = ask(&client, "execute", "session.tab", json!({ "session": other.0 })).await;
+    assert!(tab.0, "a tab on another project: {}", tab.1);
 }

@@ -44,6 +44,14 @@ impl Tabs {
     }
 }
 
+/// `session.tab`: keeps a tab of the caller on session `id`; an agent in a tile only on its tile's.
+pub(crate) fn asked(process: &Process, cx: &CallContext, id: SessionId) -> Result<(), CallError<SessionError>> {
+    if process.seated_in(connection(cx)).is_some_and(|own| own != id) {
+        return Err(invalid(0, "an agent in a tile stays on its tile's project"));
+    }
+    tab(process, cx, id)
+}
+
 /// Keeps a tab of the caller on session `id`; see the module.
 pub(crate) fn tab(process: &Process, cx: &CallContext, id: SessionId) -> Result<(), CallError<SessionError>> {
     if process.with_sessions(|sessions| sessions.get(id).is_none()) {

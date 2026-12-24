@@ -18,9 +18,26 @@ impl Connection {
     pub const LOCAL: Self = Self(0);
 }
 
-/// The tile of the app an agent runs in, by the number of its `TileId`.
+/// The tile of the app an agent runs in, and whether its program runs on this PC.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Tile(pub u64);
+pub struct Tile {
+    /// The number of its `TileId`.
+    id: u64,
+    /// The program runs on another PC (AI-32).
+    is_far: bool,
+}
+
+impl Tile {
+    /// The tile of number `id`, whose program runs on this PC.
+    pub const fn here(id: u64) -> Self {
+        Self { id, is_far: false }
+    }
+
+    /// The tile of number `id`, whose program runs on another PC.
+    pub const fn far(id: u64) -> Self {
+        Self { id, is_far: true }
+    }
+}
 
 /// An actor arriving on a connection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -290,6 +307,12 @@ impl Registry {
         self.entries.iter().find(|e| e.connections.contains(&connection)).map(|e| &e.info)
     }
 
+    /// Whether the actor on `connection` is an agent whose program runs on another PC.
+    pub(crate) fn is_far(&self, connection: Connection) -> bool {
+        let entry = self.entries.iter().find(|e| e.connections.contains(&connection));
+        entry.and_then(|e| e.tile).is_some_and(|tile| tile.is_far)
+    }
+
     pub(crate) fn get(&self, id: ActorId) -> Option<&ActorInfoOwned> {
         self.entries.iter().find(|e| e.info.id == id).map(|e| &e.info)
     }
@@ -345,7 +368,7 @@ mod tests {
         }
     }
 
-    const TILE: Tile = Tile(5);
+    const TILE: Tile = Tile::here(5);
 
     #[test]
     fn the_agent_of_a_tile_keeps_its_name_on_every_connection() {
@@ -399,7 +422,7 @@ mod tests {
         let id = registry.join_named(Connection(1), (&claude, TILE), 8, at(0)).expect("it joins");
         registry.set_stopped(id, true).expect("known");
         registry.leave(Connection(1));
-        assert_eq!(registry.join_named(Connection(2), (&claude, Tile(6)), 8, at(1)), Ok(id), "the name is the id");
+        assert_eq!(registry.join_named(Connection(2), (&claude, Tile::here(6)), 8, at(1)), Ok(id), "the name is the id");
         assert!(!registry.get(id).expect("known").stopped, "another agent, which the person did not stop");
     }
 
@@ -409,8 +432,8 @@ mod tests {
         let claude = agent("Claude");
         registry.join_named(Connection(1), (&claude, TILE), 8, at(0)).expect("it joins");
         assert!(registry.ended_as("Claude", TILE).is_empty(), "its own tile's");
-        assert_eq!(registry.ended_as("Claude", Tile(6)), [Connection(1)]);
-        assert_eq!(registry.join_named(Connection(2), (&claude, Tile(6)), 8, at(1)), Err(JoinError::NameInUse));
+        assert_eq!(registry.ended_as("Claude", Tile::here(6)), [Connection(1)]);
+        assert_eq!(registry.join_named(Connection(2), (&claude, Tile::here(6)), 8, at(1)), Err(JoinError::NameInUse));
 
         registry.join(Connection(3), &agent("codex"), 8, at(1)).expect("a client of no tile");
         assert!(registry.ended_as("codex#1", TILE).is_empty(), "it did not end");

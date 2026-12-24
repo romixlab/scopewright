@@ -238,7 +238,14 @@ impl Session {
     fn enter(&self, connection: Connection, joining: &Joining<'_>) -> Result<ActorId, JoinError> {
         let (actors, now) = (&self.shared.actors, self.shared.clock.now());
         match &self.seat {
-            Some(seat) => actors.join_named(connection, (joining, Tile(seat.tile.0)), now),
+            Some(seat) => {
+                let tile = if seat.host.is_some() {
+                    Tile::far(seat.tile.0)
+                } else {
+                    Tile::here(seat.tile.0)
+                };
+                actors.join_named(connection, (joining, tile), now)
+            }
             None => actors.join(connection, joining, now),
         }
     }

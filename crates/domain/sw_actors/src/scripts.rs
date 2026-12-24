@@ -35,6 +35,8 @@ struct Behalf {
     trust: Trust,
     /// The roles that got another device since it started.
     moved: Vec<String>,
+    /// Whoever started it is an agent on another PC.
+    is_far: bool,
 }
 
 /// The scripts that run.
@@ -71,6 +73,11 @@ impl Scripts {
                 behalf.moved.push(role.to_owned());
             }
         }
+    }
+
+    /// Whether `script` runs for an agent on another PC.
+    pub(crate) fn is_far(&self, script: ActorId) -> bool {
+        self.of(script).is_some_and(|behalf| behalf.is_far)
     }
 
     fn of(&self, script: ActorId) -> Option<&Behalf> {
@@ -152,9 +159,10 @@ impl Actors {
         let joining = Joining { name, kind: ActorKind::Tool, face: Face::Script, client: None };
         let max = self.settings.connected_max.min(ACTORS_MAX);
         self.change(|state| {
+            let is_far = state.registry.is_far(of);
             let of = starter(&state.registry, &state.scripts, of)?;
             let script = state.registry.join(connection, &joining, max, now)?;
-            state.scripts.running.push(Behalf { script, of, trust: trust.bounded(), moved: Vec::new() });
+            state.scripts.running.push(Behalf { script, of, trust: trust.bounded(), moved: Vec::new(), is_far });
             Ok(script)
         })
     }
