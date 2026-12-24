@@ -28,6 +28,10 @@ pub const EXPORT_MODULES_MAX: usize = 64;
 pub const EXPORT_GROUP_ID_MAX: usize = 128;
 /// Most settings groups of a module or a format.
 pub const EXPORT_GROUPS_MAX: usize = 64;
+/// Longest model of a settings group, in bytes: 256 KiB.
+pub const EXPORT_MODEL_MAX: usize = 262_144;
+/// Most permissions of a module.
+pub const EXPORT_PERMISSIONS_MAX: usize = 24;
 /// Longest text of every group's defaults together, in bytes: 1 MiB.
 pub const EXPORT_DEFAULTS_MAX: usize = 1_048_576;
 /// Longest name of a field, with the fields it lies in, in bytes.
@@ -172,10 +176,61 @@ impl ExportWhatOwned {
     }
 }
 
+/// How a module stands with the person. Only they can change it, in the Settings window: no command does.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq, Hash), ww_repr = u4)]
+pub enum ExportModuleState {
+    /// Part of the app.
+    BuiltIn,
+    /// A program the person allowed: its formats are offered.
+    Allowed,
+    /// A program never allowed: new, not started.
+    New,
+    /// A program of a known id with other bytes, a new version or a stranger's: new again, not started.
+    Changed,
+    /// An allowed program that lost a permission it cannot work without: not started.
+    Lacking,
+    /// A program that cannot be used here.
+    Unusable,
+}
+
+/// What a module asks to be allowed.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq, Hash), ww_repr = u4)]
+pub enum ExportPermissionKind {
+    /// More memory than a module has by itself.
+    Memory,
+    /// Files of its own while it runs, gone after it.
+    TemporaryFiles,
+    /// The graphics processor.
+    Gpu,
+    /// The network: the internet, the devices of the local network and the programs of this PC.
+    Network,
+    /// A device of this PC.
+    Device,
+    /// Something this version does not know; it is never granted.
+    Other,
+}
+
+/// A permission a module asks for.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct ExportPermission<'i> {
+    /// What it asks for.
+    pub kind: ExportPermissionKind,
+    /// How much of it, for memory and temporary files.
+    pub size: Option<Bytes<u64>>,
+    /// The device, as the module names it; empty for the other kinds.
+    pub device: MaxLen<&'i str, EXPORT_NAME_MAX>,
+    /// Whether the module cannot work without it.
+    pub required: bool,
+    /// Whether the person granted it.
+    pub granted: bool,
+    /// What the module says it is for.
+    pub reason: MaxLen<&'i str, EXPORT_ABOUT_MAX>,
+}
+
 /// A module that writes files.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
 pub struct ExportModuleInfo<'i> {
-    /// Its id, a reverse domain: "tech.vhrd.scopewright".
+    /// Its id, a reverse domain: "tech.vhrd.scopewright". Empty for a program whose description does not read.
     pub id: MaxLen<&'i str, EXPORT_GROUP_ID_MAX>,
     /// What a person calls it.
     pub label: MaxLen<&'i str, EXPORT_NAME_MAX>,
@@ -185,6 +240,16 @@ pub struct ExportModuleInfo<'i> {
     pub licence: MaxLen<&'i str, EXPORT_ABOUT_MAX>,
     /// The settings groups its formats use.
     pub groups: MaxLen<RefVec<'i, ExportGroup<'i>>, EXPORT_GROUPS_MAX>,
+    /// The names of its formats, also where the person did not allow it: `formats` lists those that can be used.
+    pub formats: MaxLen<RefVec<'i, MaxLen<&'i str, EXPORT_NAME_MAX>>, EXPORT_FORMATS_MAX>,
+    /// Its program's file name; empty for the module that is part of the app.
+    pub program: MaxLen<&'i str, EXPORT_NAME_MAX>,
+    /// How it stands with the person.
+    pub state: ExportModuleState,
+    /// Why it cannot be used, a sentence; `None`: it can.
+    pub why: Option<MaxLen<&'i str, EXPORT_ABOUT_MAX>>,
+    /// What it asks for.
+    pub permissions: MaxLen<RefVec<'i, ExportPermission<'i>>, EXPORT_PERMISSIONS_MAX>,
 }
 
 /// A group of settings.
@@ -354,9 +419,15 @@ pub trait ExportsApi {
     #[effect(read)]
     fn formats() -> Result<MaxLen<RefVec<'i, ExportFormat<'i>>, EXPORT_FORMATS_MAX>, SessionError>;
 
-    /// The modules that write them.
+    /// The modules that write them, and the programs found that the person has not allowed. Nothing is started for it,
+    /// and no command allows one: the person does, in the Settings window.
     #[effect(read)]
     fn modules() -> Result<MaxLen<RefVec<'i, ExportModuleInfo<'i>>, EXPORT_MODULES_MAX>, SessionError>;
+
+    /// The wire_weaver model of settings group `group`, as its module gives it: names, types, units, bounds and
+    /// documentation of its fields. [ExportRefused::Settings] for a group of no module in use.
+    #[effect(read)]
+    fn group_model(group: MaxLen<&'i str, EXPORT_GROUP_ID_MAX>) -> Result<MaxLen<RefVec<'i, u8>, EXPORT_MODEL_MAX>, SessionError>;
 
     /// What of `track` can be exported to which format, with the reason where the track does not allow it. A kind and a
     /// format that never go together are not listed.
