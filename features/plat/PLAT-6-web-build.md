@@ -37,7 +37,8 @@ code:
 - A project opens from a file the person picks. The session lives in the page's memory.
 - Where the browser has file pickers (Chromium, on https or localhost), Save as writes the file chosen in its dialog, and
   Save writes that file, or the one opened, again. The page holds the file's handle (`sw_web/src/pickers.rs`); the domain
-  knows only that there is a file.
+  knows only that there is a file. A file opened twice goes to the session that has it (`isSameEntry`), and another
+  session's Save as over it is refused.
 - Elsewhere Save as asks for the file name in a window of the app, and each save is a download.
 - An agent's save as is always a download, and opens no dialog. Next to a file the page writes it is a copy.
 - The stores have no writer thread there: the app writes what is queued once per frame, within `STORE_WRITES_MAX`.

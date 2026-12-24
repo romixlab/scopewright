@@ -110,6 +110,11 @@ impl PageFiles for Page {
         })
     }
 
+    fn holder(&self, name: &str) -> Option<SessionId> {
+        let writable = self.writable();
+        writable.kept.iter().find(|(_, kept)| *kept == name).map(|(session, _)| *session)
+    }
+
     fn keep(&self, session: SessionId, name: &str) {
         let mut writable = self.writable();
         let chosen = writable.chosen.take().filter(|chosen| chosen == name).expect("the file chosen last");
@@ -295,6 +300,36 @@ async fn an_opened_file_is_written_back() {
     again.served.session().project().save(&cx).await.expect("written back");
     assert_eq!(page.written(), ["mine.wwt"]);
     assert!(page.names().is_empty(), "nothing is downloaded");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_file_open_already_opens_in_the_session_that_has_it() {
+    let page = Arc::new(Page::default());
+    let bench = saved_to_a_file(&page).await;
+    let (session, cx) = (bench.served.session(), Bench::person());
+    let first = session.current(&cx).await.expect("a session").id;
+    session.new(&cx, name("other")).await.expect("a second session");
+    cycle(&bench).await;
+    page.choose("bench.wwt");
+    page.put("bench.wwt", b"not read");
+    assert_eq!(session.open(&cx, path("bench.wwt")).await.expect("found"), first);
+    assert_eq!(session.current(&cx).await.expect("a session").id, first);
+    assert_eq!(session.list(&cx).await.expect("readable").len(), 2);
+    assert!(page.names().is_empty(), "the page lets go of the bytes");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_save_never_goes_over_the_file_of_another_session() {
+    let page = Arc::new(Page::default());
+    let bench = saved_to_a_file(&page).await;
+    let (session, cx) = (bench.served.session(), Bench::person());
+    session.new(&cx, name("other")).await.expect("a second session");
+    cycle(&bench).await;
+    page.choose("bench.wwt");
+    let told = why(session.project().save_as(&cx, path("bench.wwt")).await);
+    assert!(told.contains("another session has this file open"), "{told}");
+    assert_eq!(page.written(), ["bench.wwt"], "only its own session's save");
+    assert!(shown(&bench).await.1);
 }
 
 #[tokio::test(start_paused = true)]

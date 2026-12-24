@@ -99,6 +99,7 @@ How a project is saved depends on the browser and on the address of the page:
 
 In the first case, Save also writes back to a project that you opened. The browser asks once whether the page may
 change the file. If you refuse, the project stays unsaved, and you can choose another file with Save as.
+If you open a file that is open already, the app shows its project. You cannot save another project over that file.
 
 Agents never open a dialog of the browser. When an agent saves a project under a name, the browser downloads it.
 

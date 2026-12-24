@@ -29,6 +29,9 @@ extern "C" {
     #[wasm_bindgen(method, catch, js_name = getFile)]
     fn get_file(this: &Handle) -> Result<Promise, JsValue>;
 
+    #[wasm_bindgen(method, catch, js_name = isSameEntry)]
+    fn is_same_entry(this: &Handle, other: &Handle) -> Result<Promise, JsValue>;
+
     #[wasm_bindgen(method, catch, js_name = queryPermission)]
     fn query_permission(this: &Handle, mode: &JsValue) -> Result<Promise, JsValue>;
 
@@ -112,6 +115,11 @@ fn unless_closed(answer: Result<JsValue, JsValue>) -> Result<Option<JsValue>, Js
 /// The file behind `handle`, to read.
 pub(crate) async fn file(handle: &Handle) -> Result<File, JsValue> {
     JsFuture::from(handle.get_file()?).await?.dyn_into()
+}
+
+/// Whether `a` and `b` are one file.
+pub(crate) async fn same(a: &Handle, b: &Handle) -> Result<bool, JsValue> {
+    Ok(JsFuture::from(a.is_same_entry(b)?).await?.is_truthy())
 }
 
 /// Whether the page may write to `handle` now; with `ask` the browser may ask the person.

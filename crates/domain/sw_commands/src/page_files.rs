@@ -6,7 +6,7 @@
 //! stays in memory after a save.
 //!
 //! The file behind a session is the page's: it holds what the browser gave it to write with, and the session only the
-//! file's name. A person's save under the name they just chose in the browser's dialog writes that file, and so does each
+//! file's name. A second open of the file finds that session. A person's save under the name they just chose in the browser's dialog writes that file, and so does each
 //! `session.project.save` from then on. Every other save is a download. An agent's `save_as` is always one, as it would
 //! have the browser ask the person; next to a file the page writes it is a copy, and the session keeps its unsaved state.
 //!
@@ -69,6 +69,9 @@ pub trait PageFiles: Send + Sync {
     /// Why it is not written, in words.
     fn write(&self, file: PageFile<'_>, bytes: Vec<u8>) -> BoxFuture<'static, Result<(), String>>;
 
+    /// The session that has the file chosen as `name` already: the same file, not one of the same name elsewhere.
+    fn holder(&self, name: &str) -> Option<SessionId>;
+
     /// Keeps the file chosen as `name` as the one of `session`, in place of the one it had.
     fn keep(&self, session: SessionId, name: &str);
 
@@ -96,6 +99,15 @@ enum Target {
 }
 
 impl Target {
+    /// The file of the page it is in `session`; `None` for a download.
+    fn file(&self, session: SessionId) -> Option<PageFile<'_>> {
+        match self {
+            Self::Kept => Some(PageFile::Kept(session)),
+            Self::Chosen(name) => Some(PageFile::Chosen(name)),
+            Self::Download(_) => None,
+        }
+    }
+
     /// The name of its download; empty for a file the page writes.
     fn name(&self) -> &str {
         match self {
@@ -143,11 +155,17 @@ pub(crate) fn of(process: &Process) -> Option<Arc<dyn PageFiles>> {
     locked(&process.page_files).clone()
 }
 
-/// Opens the project the person picked as `name` in a session of its own, and binds the caller to it.
+/// Opens the project the person picked as `name` in a session of its own, or finds the session that has the file, and
+/// binds the caller to it.
 pub(crate) fn open(process: &Process, cx: &CallContext, files: &dyn PageFiles, name: &str) -> Reply<SessionId> {
     let me = process.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
     let bytes = files.take(name).ok_or(CallError::Api(SessionError::NotFound))?;
     let left = process.session(cx);
+    if let Some(id) = files.holder(name) {
+        opening::enter(process, cx, id)?;
+        opening::replace_empty(process, cx, (&left, id));
+        return Ok(id);
+    }
     let untitled = MaxLen::new(UNTITLED.to_owned()).expect("the name is short");
     let session = opening::make((process, cx), untitled, |record| Ok((tapes(process, &bytes, record)?, None)))?;
     drop(bytes);
@@ -183,21 +201,18 @@ pub(crate) async fn save(process: &Process, cx: &CallContext, files: &dyn PageFi
     let _saving = Saving::claim(&session)?;
     let person = process.is_person(connection(cx));
     let target = target(process, &session, files, (name, person))?;
-    let file = match &target {
-        Target::Kept => Some(PageFile::Kept(session.id)),
-        Target::Chosen(name) => Some(PageFile::Chosen(name)),
-        Target::Download(_) => None,
-    };
+    let file = target.file(session.id);
     if let Some(file) = file {
         // First of all: the browser asks the person only shortly after their click.
         files.allow(file, person).await.map_err(Error::unavailable)?;
     }
     let layout = layouts::project_layout(process, session.id).await;
     let bytes = sealed(&session, layout.as_ref())?;
-    match file {
-        Some(file) => files.write(file, bytes).await.map_err(Error::unavailable)?,
-        None => files.give(target.name(), bytes).map_err(Error::unavailable)?,
-    }
+    let written = match file {
+        Some(file) => files.write(file, bytes).await,
+        None => files.give(target.name(), bytes),
+    };
+    written.map_err(Error::unavailable)?;
     done(files, &session, target);
     project::moved(&session);
     process.note(ChangeKind::Sessions);
@@ -209,7 +224,12 @@ fn target(process: &Process, session: &Session, files: &dyn PageFiles, (name, pe
     Ok(match name {
         None if files.writes(PageFile::Kept(session.id)) => Target::Kept,
         None => Target::Download(suggest::file_name(process, session)),
-        Some(name) if person && files.writes(PageFile::Chosen(name)) => Target::Chosen(whole(name)?),
+        Some(name) if person && files.writes(PageFile::Chosen(name)) => {
+            if files.holder(name).is_some_and(|holder| holder != session.id) {
+                return Err(wrong_state("another session has this file open: close it first, or choose another file"));
+            }
+            Target::Chosen(whole(name)?)
+        }
         Some(name) => Target::Download(named(name)?),
     })
 }

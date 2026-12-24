@@ -17,16 +17,18 @@ const DOWNLOADS: &str = r#"
 /// The browser's save dialog: the person takes the name suggested, or closes the dialog while `closed`. The file notes
 /// what is written to it once it is closed, and refuses it while `refused`.
 const DIALOG: &str = r#"
-  let closed = false, refused = false;
+  let closed = false, refused = false, written = [];
   const file = name => ({
     name,
+    getFile: async () => new File(written, name),
+    isSameEntry: async other => { told("compared " + name); return other.name === name; },
     queryPermission: async () => "granted",
     requestPermission: async () => "granted",
     createWritable: async () => {
-      let bytes = 0;
+      let bytes = 0, parts = [];
       return {
-        write: async data => { if (refused) throw new Error("the disk is full"); bytes += data.byteLength; },
-        close: async () => told((bytes > 0 ? "wrote " : "emptied ") + name),
+        write: async data => { if (refused) throw new Error("the disk is full"); bytes += data.byteLength; parts.push(data.slice()); },
+        close: async () => { written = parts; told((bytes > 0 ? "wrote " : "emptied ") + name); },
         abort: async () => told("gave up " + name),
       };
     },
@@ -34,8 +36,11 @@ const DIALOG: &str = r#"
   window.showSaveFilePicker = async options => {
     told((closed ? "closed the dialog of " : "chose ") + options.suggestedName);
     if (closed) throw new DOMException("The user aborted a request.", "AbortError");
-    return file(options.suggestedName);
+    chosen = options.suggestedName;
+    return file(chosen);
   };
+  let chosen = "";
+  window.showOpenFilePicker = async () => { told("opened " + chosen); return [file(chosen)]; };
 "#;
 
 /// How long the page gets to do what it must not.
@@ -122,6 +127,27 @@ fn a_save_writes_the_chosen_file_again() {
     rests(&page, &told);
     let told = press(&page, "Control+S", 3);
     of_one_file(&told, &["chose", "wrote", "wrote"]);
+    rests(&page, &told);
+}
+
+/// A file opened in the browser's dialog is written again by Save. Opened once more, it is found to be the same file.
+#[test]
+#[ignore = "needs the bundle and a browser: just test-web"]
+fn an_opened_file_is_written_back_and_known_again() {
+    let Some((_server, page, _browser)) = demo(format!("{{{DOWNLOADS}{DIALOG}}}"), "save-opened") else {
+        return;
+    };
+    press(&page, "Control+Shift+S", 2);
+    asks(&page, false);
+    page.key("Control+W").expect("the page is there");
+    rests(&page, &did(&now(&page)));
+    let told = press(&page, "Control+O", 3);
+    rests(&page, &told);
+    let told = press(&page, "Control+S", 4);
+    of_one_file(&told, &["chose", "wrote", "opened", "wrote"]);
+    rests(&page, &told);
+    let told = press(&page, "Control+O", 6);
+    of_one_file(&told, &["chose", "wrote", "opened", "wrote", "opened", "compared"]);
     rests(&page, &told);
 }
 

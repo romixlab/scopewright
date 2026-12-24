@@ -96,6 +96,10 @@ impl PageFiles for Page {
         Box::pin(async move { answer })
     }
 
+    fn holder(&self, _name: &str) -> Option<SessionId> {
+        None
+    }
+
     fn keep(&self, session: SessionId, _name: &str) {
         self.held().kept.insert(session);
     }

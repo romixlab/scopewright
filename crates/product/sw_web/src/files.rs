@@ -31,7 +31,7 @@ struct Held {
     /// The files picked and not opened yet, each under its name.
     picked: HashMap<PathBuf, Picked>,
     /// The file chosen last that the page may write, by its name.
-    chosen: Option<(String, Handle)>,
+    chosen: Option<Chosen>,
     /// The file each session is written to.
     kept: HashMap<SessionId, Handle>,
 }
@@ -41,7 +41,21 @@ struct Picked {
     name: String,
     bytes: Arc<[u8]>,
     /// To write it again, where the browser gives that.
-    handle: Option<Handle>,
+    chosen: Option<Chosen>,
+}
+
+/// A file the person chose in a dialog of the browser.
+struct Chosen {
+    name: String,
+    handle: Handle,
+    /// The session that had the same file when it was chosen.
+    holder: Option<SessionId>,
+}
+
+impl Held {
+    fn chosen_as(&self, name: &str) -> Option<&Chosen> {
+        self.chosen.as_ref().filter(|chosen| chosen.name == name)
+    }
 }
 
 impl Files {
@@ -53,9 +67,22 @@ impl Files {
     fn handle(&self, file: PageFile<'_>) -> Option<Handle> {
         let held = self.held();
         match file {
-            PageFile::Chosen(name) => held.chosen.as_ref().filter(|(chosen, _)| chosen == name).map(|(_, handle)| handle.clone()),
+            PageFile::Chosen(name) => held.chosen_as(name).map(|chosen| chosen.handle.clone()),
             PageFile::Kept(session) => held.kept.get(&session).cloned(),
         }
+    }
+
+    /// The file behind `handle`, just chosen, with the session that has it.
+    async fn choice(&self, handle: Handle) -> Result<Chosen, JsValue> {
+        let kept: Vec<(SessionId, Handle)> = self.held().kept.iter().map(|(session, kept)| (*session, kept.clone())).collect();
+        let mut holder = None;
+        for (session, kept) in kept {
+            if pickers::same(&handle, &kept).await? {
+                holder = Some(session);
+                break;
+            }
+        }
+        Ok(Chosen { name: handle.name(), handle, holder })
     }
 
     /// Runs `work` on the handle of `file` on the page's thread, for an answer that may cross to any.
@@ -87,7 +114,7 @@ impl PageFiles for Files {
     fn take(&self, name: &str) -> Option<Arc<[u8]>> {
         let mut held = self.held();
         let picked = held.picked.remove(Path::new(name))?;
-        held.chosen = picked.handle.map(|handle| (picked.name, handle));
+        held.chosen = picked.chosen;
         Some(picked.bytes)
     }
 
@@ -114,10 +141,16 @@ impl PageFiles for Files {
         })
     }
 
+    fn holder(&self, name: &str) -> Option<SessionId> {
+        let held = self.held();
+        // One closed since has let go of the file.
+        held.chosen_as(name)?.holder.filter(|session| held.kept.contains_key(session))
+    }
+
     fn keep(&self, session: SessionId, name: &str) {
         let mut held = self.held();
-        if let Some((_, handle)) = held.chosen.take_if(|(chosen, _)| chosen == name) {
-            held.kept.insert(session, handle);
+        if let Some(chosen) = held.chosen.take_if(|chosen| chosen.name == name) {
+            held.kept.insert(session, chosen.handle);
         }
     }
 
@@ -136,7 +169,7 @@ impl Picker for Dialog {
         }
         let files = Arc::clone(&self.0);
         let answered = on_page(async move {
-            let picked = picked_file().await.unwrap_or_else(|error| {
+            let picked = picked_file(&files).await.unwrap_or_else(|error| {
                 log::error!("the picked file was not read: {}", text_of(&error));
                 None
             })?;
@@ -152,11 +185,12 @@ impl Picker for Dialog {
         let answered = on_page(async move {
             let chosen = pickers::to_save(&suggested.to_string_lossy()).await;
             let chosen = chosen.map_err(|error| format!("the browser did not open its save dialog: {}", text_of(&error)))?;
-            Ok(chosen.map(|handle| {
-                let name = handle.name();
-                files.held().chosen = Some((name.clone(), handle));
-                PathBuf::from(name)
-            }))
+            let Some(handle) = chosen else { return Ok(None) };
+            let chosen = files.choice(handle).await;
+            let chosen = chosen.map_err(|error| format!("the browser did not tell the file from the open ones: {}", text_of(&error)))?;
+            let path = PathBuf::from(&chosen.name);
+            files.held().chosen = Some(chosen);
+            Ok(Some(path))
         });
         Box::pin(async move { answered.await.unwrap_or(Ok(None)) })
     }
@@ -171,16 +205,16 @@ impl Picker for Dialog {
 }
 
 /// The project file the person picks in the browser's dialog; `None` when they close it.
-async fn picked_file() -> Result<Option<Picked>, JsValue> {
-    let (file, handle) = if pickers::opens() {
+async fn picked_file(files: &Files) -> Result<Option<Picked>, JsValue> {
+    let (file, chosen) = if pickers::opens() {
         let Some(handle) = pickers::to_open().await? else { return Ok(None) };
-        (pickers::file(&handle).await?, Some(handle))
+        (pickers::file(&handle).await?, Some(files.choice(handle).await?))
     } else {
         let Some(file) = file_of_input().await? else { return Ok(None) };
         (file, None)
     };
     let bytes = bytes_of(&file).await?;
-    Ok(Some(Picked { name: file.name(), bytes, handle }))
+    Ok(Some(Picked { name: file.name(), bytes, chosen }))
 }
 
 /// The file the person picks through a file input; `None` when they close its dialog.
