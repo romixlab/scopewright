@@ -4,7 +4,7 @@
 //! | Path | What |
 //! |---|---|
 //! | `scripts/<name>.rhai` | a script of the library |
-//! | `known-scripts.txt` | the analyses and decoders this person, or an agent of theirs, wrote or ran |
+//! | `known-scripts.txt` | the scripts this person, or an agent of theirs, wrote, and those the person ran |
 //! | `seen-scripts.txt` | the programs the person ran after they saw what they do |
 //!
 //! No project holds any of it and no agent writes the lists: `sw_commands` decides what is added.

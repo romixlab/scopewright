@@ -6,7 +6,7 @@
 //! the person saw, and the lines an agent changed since.
 
 use crate::edit;
-use crate::known::Known;
+use crate::known::{Known, TextHash};
 use std::collections::{BTreeMap, BTreeSet};
 use sw_api_types::{ActorId, EntryRef, LimitError};
 use sw_items::project_script::{ProjectScriptOwned, ScriptPurpose};
@@ -61,6 +61,8 @@ struct Kept {
     name: MaxLen<String, SCRIPT_NAME_MAX>,
     used_as: ScriptUse,
     text: MaxLen<String, SCRIPT_TEXT_MAX>,
+    /// Of the text: whether it waits is asked far more often than it changes.
+    hash: TextHash,
     revision: ScriptRevision,
     changed_by: Option<ActorId>,
     /// Per line of the text, the agent that changed it since the person last ran the script.
@@ -140,6 +142,8 @@ impl Store {
         let read = ScriptRevision(stored.script.revision.min(READ_REVISION_MAX));
         let next = |revision: ScriptRevision| ScriptRevision(revision.0.saturating_add(1));
         let text = stored.script.text;
+        let same = was.as_ref().filter(|was| was.text == text).map(|was| was.hash);
+        let hash = same.unwrap_or_else(|| TextHash::of(&text));
         let count = text.lines().count();
         let (revision, lines, seen) = match was {
             Some(was) if was.text == text => (read.max(was.revision), was.lines, was.seen),
@@ -161,6 +165,7 @@ impl Store {
             name: stored.script.name,
             used_as: used_as(stored.script.used_as),
             text,
+            hash,
             revision,
             changed_by: stored.changed_by,
             lines,
@@ -200,10 +205,10 @@ impl Store {
         Ok(ScriptTextOwned { info: kept.info(script, known), text: kept.text.clone() })
     }
 
-    /// Whether a script waits for its first run with exactly `text`.
+    /// Whether a script, a program too, has a text that nobody wrote or ran on this PC.
     #[must_use]
-    pub fn has_waiting(&self, text: &str, known: &Known) -> bool {
-        self.scripts.values().any(|kept| kept.text.as_str() == text && kept.waits(known))
+    pub fn has_foreign(&self, known: &Known) -> bool {
+        self.scripts.values().any(|kept| !known.holds_hash(kept.hash))
     }
 
     /// The agent that changed each line of `script` since the person last ran it.
@@ -213,6 +218,14 @@ impl Store {
     /// [ScriptsError::UnknownScript].
     pub fn lines(&self, script: ScriptId) -> Result<&[Option<ActorId>], ScriptsError> {
         Ok(&self.kept(script)?.lines)
+    }
+
+    /// The number of a new script: the one after the greatest given. A project from elsewhere may say that the greatest
+    /// one there is was given; then it is the smallest that no script has or had here.
+    fn next_number(&self) -> Option<ScriptId> {
+        let is_free = |id: &ScriptId| !self.scripts.contains_key(id) && !self.gone.contains_key(id);
+        let next = self.last.checked_add(1).map(ScriptId);
+        next.or_else(|| (1..=u32::MAX).map(ScriptId).find(is_free))
     }
 
     /// A new script called `name`, with a number no script of the project had.
@@ -231,8 +244,9 @@ impl Store {
             return Err(full(u32::try_from(SCRIPTS_MAX).unwrap_or(u32::MAX)));
         }
         self.free(&name, None)?;
-        let id = self.last.checked_add(1).ok_or_else(|| full(u32::MAX))?;
-        let script = ProjectScriptOwned { id, given: id, name, used_as, revision: 1, text };
+        let ScriptId(id) = self.next_number().ok_or_else(|| full(u32::MAX))?;
+        let given = self.last.max(id);
+        let script = ProjectScriptOwned { id, given, name, used_as, revision: 1, text };
         Ok(Put { item: None, script })
     }
 
@@ -320,7 +334,7 @@ impl Store {
 impl Kept {
     /// Whether it may not run before the person ran it here.
     fn waits(&self, known: &Known) -> bool {
-        self.used_as != ScriptUse::Program && !known.holds(&self.text)
+        self.used_as != ScriptUse::Program && !known.holds_hash(self.hash)
     }
 
     fn info(&self, script: ScriptId, known: &Known) -> ScriptInfoOwned {
@@ -474,6 +488,19 @@ mod tests {
     }
 
     #[test]
+    fn a_project_that_gave_its_greatest_number_takes_new_scripts() {
+        let mut bench = Bench::default();
+        let first = bench.create("a", "", ScriptPurpose::Program);
+        bench.items[0].script.given = u32::MAX;
+        bench.follow();
+        let second = bench.create("b", "", ScriptPurpose::Program);
+        bench.items.retain(|stored| stored.script.id != second.0);
+        bench.follow();
+        let third = bench.create("b", "", ScriptPurpose::Program);
+        assert!(first != second && second != third && first != third, "{first:?}, {second:?}, {third:?}");
+    }
+
+    #[test]
     fn an_older_state_never_replaces_a_newer_one() {
         let mut bench = Bench::default();
         let id = bench.create("a", "1", ScriptPurpose::Program);
@@ -523,9 +550,11 @@ mod tests {
         let waits = |id, known: &Known| bench.store.get(id, known).expect("it is there").info.waits;
         assert!(waits(analysis, &known), "nobody ran it here");
         assert!(!waits(program, &known), "a program runs only by hand");
-        assert!(bench.store.has_waiting("fn analyse(i, s) {}", &known), "its text is found");
         known.add("fn analyse(i, s) {}");
         assert!(!waits(analysis, &known), "its text is known now");
+        assert!(bench.store.has_foreign(&known), "the program's text is not");
+        known.add("print(1)");
+        assert!(!bench.store.has_foreign(&known), "now all are");
     }
 
     #[test]

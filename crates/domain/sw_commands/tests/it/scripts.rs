@@ -2,11 +2,12 @@
 
 use crate::Bench;
 use crate::project::at;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use sw_api::Scopewright as _;
 use sw_api_types::{ActorId, Effects};
+use sw_commands::SESSION;
 use sw_decode_api::DecoderKind;
 use sw_script::{Checked, Fault, FaultKind, Go, Host, Language, Limits, MadeTrack, Named, Samples, Table, Value};
 use sw_script_api::{
@@ -32,10 +33,16 @@ const CYCLE_AND_UNDO: &str = "act devices.pw0.plug.vbus_cycle\nact session.histo
 #[derive(Default)]
 struct Lines {
     is_held: AtomicBool,
+    /// Called once, by the next check.
+    at_check: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
 
 impl Language for Lines {
     fn check(&self, text: &str, _used_as: ScriptUse, _table: &Table) -> Checked {
+        let at_check = self.at_check.lock().expect("no test panicked").take();
+        if let Some(at_check) = at_check {
+            at_check();
+        }
         let call = |(line, text): (u32, &str)| {
             let (what, path) = text.split_once(' ').unwrap_or((text, ""));
             let (path, effects) = match what {
@@ -259,9 +266,24 @@ async fn a_number_is_never_given_twice() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_script_gets_no_blank_name() {
+    let bench = with_scripts(Bench::new());
+    let script = person(&bench).program("read a").await;
+    let scripts = bench.served.scripts();
+    for blank in ["", " \t"] {
+        let new = NewScriptOwned { name: text(blank), used_as: ScriptUse::Program, text: text("") };
+        let made = scripts.create(&Bench::person(), new).await;
+        assert!(matches!(made, Err(CallError::Common(_))), "{blank:?}: {made:?}");
+        let renamed = scripts.rename(&Bench::person(), script, text(blank)).await;
+        assert!(matches!(renamed, Err(CallError::Common(_))), "{blank:?}: {renamed:?}");
+    }
+    assert_eq!(person(&bench).list().await[0].name.as_str(), "power", "it keeps its name");
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_script_is_not_removed_while_it_runs() {
     let bench = Bench::new();
-    let language = Arc::new(Lines { is_held: AtomicBool::new(true) });
+    let language = Arc::new(Lines { is_held: AtomicBool::new(true), ..Lines::default() });
     bench.commands.use_scripts(language.clone(), ScriptsSettings::default());
     let script = person(&bench).program("read a").await;
     let run = person(&bench).run(script, false).await.expect("a script that only reads needs no look");
@@ -269,6 +291,34 @@ async fn a_script_is_not_removed_while_it_runs() {
     language.is_held.store(false, Ordering::Release);
     person(&bench).ended(run).await;
     person(&bench).remove(script).await.expect("it ended");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_run_stays_in_the_project_it_was_asked_for() {
+    let bench = Bench::new();
+    let language = Arc::new(Lines { is_held: AtomicBool::new(true), ..Lines::default() });
+    bench.commands.use_scripts(language.clone(), ScriptsSettings::default());
+    let session = bench.served.session();
+    let script = person(&bench).program("read a").await;
+    let b = session.new(&Bench::person(), text("bench B")).await.expect("room for one more");
+    session.attach(&Bench::person(), SESSION).await.expect("an open session");
+    // the person goes to the other project while the script is checked
+    let commands = bench.commands.clone();
+    let goes = move || {
+        let served = commands.served();
+        futures_lite::future::block_on(served.session().attach(&Bench::person(), b)).expect("an open session");
+    };
+    *language.at_check.lock().expect("no test panicked") = Some(Box::new(goes));
+    let run = person(&bench).run(script, false).await.expect("it starts");
+    assert_eq!(session.current(&Bench::person()).await.expect("readable").id, b, "the person is on the other project");
+    let scripts = bench.served.scripts();
+    assert!(scripts.runs(&Bench::person()).await.expect("readable").is_empty(), "which has no run");
+    session.attach(&Bench::person(), SESSION).await.expect("an open session");
+    let runs = scripts.runs(&Bench::person()).await.expect("readable");
+    assert_eq!(runs.iter().map(|of| of.run).collect::<Vec<_>>(), [run], "the script's own project lists it");
+    assert_eq!(refusal(person(&bench).remove(script).await), ScriptsError::Runs, "and keeps the script while it runs");
+    language.is_held.store(false, Ordering::Release);
+    person(&bench).ended(run).await;
 }
 
 #[tokio::test(start_paused = true)]
@@ -280,9 +330,11 @@ async fn a_person_never_runs_a_list_they_did_not_see() {
     assert!(person(&bench).check(script).await.seen, "it was seen");
     let again = person(&bench).run(script, false).await.expect("it was seen");
     person(&bench).ended(again).await;
-    for grown in [CYCLE_AND_UNDO, "act devices.pw0.plug.vbus_cycle\n?"] {
+    for grown in [CYCLE_AND_UNDO, "act devices.pw0.plug.vbus_cycle\n?", "act devices.pw0.plug.vbus_cycle\n?\n?"] {
         person(&bench).edit(script, grown).await;
         assert_eq!(refusal(person(&bench).run(script, false).await), ScriptsError::Unseen, "the list grew: {grown:?}");
+        person(&bench).runs_through(script).await;
+        assert!(person(&bench).check(script).await.seen, "it was seen: {grown:?}");
     }
 }
 
@@ -364,13 +416,48 @@ async fn an_agent_never_makes_a_waiting_script_known_by_an_edit_or_a_copy() {
 
     let bench = with_scripts(Bench::on_files());
     bench.served.session().open(&Bench::person(), at(&file)).await.expect("opened");
-    agent(&bench).create("copy", ScriptUse::Analysis, "ripple").await;
-    assert!(called(&person(&bench), "copy").await.waits, "a copy waits as the first one does");
+    for (name, holds) in [("copy", "ripple"), ("near copy", "ripple "), ("a program's", CYCLE)] {
+        agent(&bench).create(name, ScriptUse::Analysis, holds).await;
+        assert!(called(&person(&bench), name).await.waits, "{name:?} waits as the first one does");
+    }
     let ripple = called(&person(&bench), "ripple").await.script;
     agent(&bench).edit(ripple, "ripple, a little changed").await;
     assert!(called(&person(&bench), "ripple").await.waits, "so does a changed one");
+    for name in ["ripple", "copy", "near copy"] {
+        let script = called(&agent(&bench), name).await.script;
+        agent(&bench).remove(script).await.expect("removed");
+    }
+    agent(&bench).create("again", ScriptUse::Analysis, "ripple").await;
+    assert!(called(&person(&bench), "again").await.waits, "and one made anew after the first one is gone");
+    bench.served.session().new(&Bench::agent(), text("bench B")).await.expect("room for one more");
+    agent(&bench).create("elsewhere", ScriptUse::Analysis, "ripple ").await;
+    assert!(called(&agent(&bench), "elsewhere").await.waits, "in another project too");
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_an_agent_writes_is_known_while_no_script_came_from_elsewhere() {
+    let kept = tempfile::tempdir().expect("a folder that outlives the bench");
+    let file = kept.path().join("theirs.wwt");
+    from_elsewhere(&file).await;
+
+    let bench = with_scripts(Bench::on_files());
     agent(&bench).create("own", ScriptUse::Analysis, "the agent's own").await;
-    assert!(!called(&person(&bench), "own").await.waits, "what the person's agent writes here is known at once");
+    assert!(!called(&person(&bench), "own").await.waits, "an agent of the person wrote it");
+    bench.served.session().open(&Bench::person(), at(&file)).await.expect("opened");
+    for name in ["ripple", "sensor"] {
+        let script = called(&person(&bench), name).await.script;
+        assert_eq!(refusal(person(&bench).run(script, false).await), ScriptsError::NotAProgram, "no program");
+    }
+    let power = called(&person(&bench), "power").await.script;
+    person(&bench).runs_through(power).await;
+    let Bench { root, commands, served, .. } = bench;
+    // the project file is free once the app is gone
+    drop((commands, served));
+
+    let bench = with_scripts(Bench::on_files_again(root, [8; 16], crate::WALL_ZERO, sw_commands::Limits::default()));
+    bench.served.session().open(&Bench::person(), at(&file)).await.expect("opened");
+    agent(&bench).create("next", ScriptUse::Analysis, "the agent's next").await;
+    assert!(!called(&person(&bench), "next").await.waits, "the person ran every script of the project");
 }
 
 #[tokio::test(start_paused = true)]

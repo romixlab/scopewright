@@ -8,11 +8,11 @@
 //! - The words never replace the command: each line gives the command and its lines in the text on hover.
 //! - Return never runs a script. Run takes a click, or the space bar once it has the focus.
 
-use egui::{Id, Key, Response, RichText, ScrollArea, Ui};
+use egui::{Context, Id, Key, Response, RichText, ScrollArea, Ui};
 use std::collections::BTreeSet;
 use std::sync::Arc;
-use sw_api_types::Effects;
-use sw_script_api::{CheckReportOwned, CommandCallOwned};
+use sw_api_types::{Effects, SessionId};
+use sw_script_api::{CheckReportOwned, CommandCallOwned, ScriptId};
 use ve_theme::{ActionButton, Tip, Tone, UiExt as _};
 
 /// Most lines shown before the fold.
@@ -47,13 +47,28 @@ struct Entry {
     is_new: bool,
 }
 
-/// What the person ran the script of one name with, the last time in this window.
+/// What the person ran a script with, the last time in this window.
 #[derive(Clone, Default)]
 struct Ran(Arc<BTreeSet<String>>);
 
+/// Where the window keeps what the person ran `script` of `session` with. Another script may get its name.
+pub(crate) fn memory(session: SessionId, script: ScriptId) -> Id {
+    Id::new(("sw_script_ui::ask", session.0, script.0))
+}
+
+/// The commands `report` lists, for [ran].
+pub(crate) fn paths(report: &CheckReportOwned) -> BTreeSet<String> {
+    entries(&report.calls, None).into_iter().map(|entry| entry.path.unwrap_or_default()).collect()
+}
+
+/// Notes in `memory` that a run started which does `paths`: the next list marks what is not among them.
+pub(crate) fn ran(ctx: &Context, memory: Id, paths: BTreeSet<String>) {
+    ctx.data_mut(|data| data.insert_temp(memory, Ran(Arc::new(paths))));
+}
+
 /// Shows what `report` says that the script called `of` will do, and gives the person's answer once there is one.
-pub(crate) fn show(ui: &mut Ui, report: &CheckReportOwned, of: &str) -> Option<Answer> {
-    let memory = Id::new(("sw_script_ui::ask", of));
+/// `memory` is the script's.
+pub(crate) fn show(ui: &mut Ui, report: &CheckReportOwned, (of, memory): (&str, Id)) -> Option<Answer> {
     let ran = ui.data(|data| data.get_temp::<Ran>(memory));
     let entries = entries(&report.calls, ran.as_ref().map(|ran| &*ran.0));
     let answer = ui.push_id(memory, |ui| {
@@ -67,12 +82,7 @@ pub(crate) fn show(ui: &mut Ui, report: &CheckReportOwned, of: &str) -> Option<A
         })
         .inner
     });
-    let answer = answer.inner;
-    if answer == Some(Answer::Run) {
-        let paths = entries.into_iter().map(|entry| entry.path.unwrap_or_default()).collect();
-        ui.data_mut(|data| data.insert_temp(memory, Ran(Arc::new(paths))));
-    }
-    answer
+    answer.inner
 }
 
 /// The lines of the list: each command that does more than read once, in the order they are shown. `ran` is what the
@@ -324,10 +334,15 @@ mod tests {
         }
     }
 
+    /// Where the card of the tests keeps what its script `number` ran with.
+    fn of(number: u32) -> Id {
+        memory(SessionId(1), ScriptId(number))
+    }
+
     /// The card over a report the test can change, and the last answer.
     fn card(report: CheckReportOwned) -> Harness<'static, (CheckReportOwned, Option<Answer>)> {
         let draw = |ui: &mut Ui, (report, answer): &mut (CheckReportOwned, Option<Answer>)| {
-            if let Some(given) = show(ui, report, "sweep") {
+            if let Some(given) = show(ui, report, ("sweep", of(1))) {
                 *answer = Some(given);
             }
         };
@@ -429,11 +444,18 @@ mod tests {
     fn a_list_that_grew_marks_what_is_new() {
         let mut h = card(report(vec![acts(1, "devices.pw0.led")]));
         assert!(!shows(&h, "new"), "a first list has no old part");
+        let first = paths(&h.state().0);
         h.get_by_label("Run").click();
         h.run();
         let mut changed = acts(2, "devices.pw0.relay");
         changed.changed_by = Some(ActorId(2));
         h.state_mut().0 = report(vec![acts(1, "devices.pw0.led"), changed]);
+        h.run();
+        assert!(!shows(&h, "new"), "the click alone ran nothing");
+        ran(&h.ctx, of(2), first.clone());
+        h.run();
+        assert!(!shows(&h, "new"), "another script ran");
+        ran(&h.ctx, of(1), first);
         h.run();
         assert!(shows(&h, "new"), "the relay is");
         assert!(shows(&h, "changed by an agent"), "and it says who brought it");

@@ -8,7 +8,8 @@
 //! - The person sees what a program does before its first run, and again when the list grew ([ScriptsArea::seen]).
 //! - An agent runs a program with its own permissions. Whether it says that the list was seen changes nothing.
 //! - An analysis and a decoder run by themselves when their input grows. One that came with a project waits until the
-//!   person asks to run it here; no agent and no script ends that wait.
+//!   person asks to run it here; no agent and no script ends that wait. Once the app met a script from elsewhere, what
+//!   an agent writes waits too: it may be that script under another name.
 
 mod texts;
 
@@ -29,7 +30,7 @@ use sw_script::{
     store,
 };
 use sw_script_api::{
-    CALLS_MAX, CheckReportOwned, NewScriptOwned, OutputPageOwned, RUNS_KEPT_MAX, SCRIPT_NAME_MAX, SCRIPTS_MAX, ScriptId, ScriptInfoOwned,
+    CheckReportOwned, NewScriptOwned, OutputPageOwned, RUNS_KEPT_MAX, SCRIPT_NAME_MAX, SCRIPTS_MAX, ScriptId, ScriptInfoOwned,
     ScriptRevision, ScriptRunEventOwned, ScriptRunId, ScriptRunOn, ScriptRunOwned, ScriptRunSpec, ScriptTextOwned, ScriptUse, ScriptsError,
     TextChangeOwned, TextPlace,
 };
@@ -47,8 +48,14 @@ const SCRIPTS_FIRST: u32 = (1 << 14) + (1 << 13) + (1 << 12);
 /// The numbers for scripts: more than run at once, since a run's connection leaves after its end is told.
 const SCRIPTS_NUMBERS: u32 = 64;
 
-/// In the list a person saw: a call whose command the text does not name.
+/// In the list a person saw, with its number: a call whose command the text does not name.
 const UNNAMED: &str = "?";
+
+/// What a run is called whose script has a blank name: one of a project from elsewhere.
+const NAMELESS: &str = "script";
+
+/// Why a script gets no blank name.
+const BLANK_NAME: &str = "a script's name is not blank";
 
 /// Why a session without a language refuses the commands.
 const NO_LANGUAGE: &str = "this app runs no scripts: it has no language for them";
@@ -137,6 +144,8 @@ pub struct ScriptsArea<'a> {
 
 /// A script about to run, read and checked.
 struct Ready {
+    /// The caller's when the run was asked for. The caller may attach to another one while the script is checked.
+    session: Arc<Session>,
     text: ScriptTextOwned,
     table: Table,
     trust: Trust,
@@ -245,12 +254,20 @@ impl<'a> ScriptsArea<'a> {
             return Err(CallError::Api(ScriptsError::NotAProgram));
         }
         self.seen(cx, (&session, &text), (spec, settings.confirm), listed(&checked.calls)).await?;
-        let trust = trust(settings.confirm, effects::risky(&shown(&checked.calls)));
-        Ok(Ready { text, table, trust, language, settings })
+        let trust = trust(settings.confirm, &checked.calls);
+        Ok(Ready {
+            session,
+            text,
+            table,
+            trust,
+            language,
+            settings,
+        })
     }
 
-    /// Notes that the person who starts the script `text` saw what it does, `listed`, or refuses while they did not. An
-    /// agent is asked at each call instead, and what it says about the list counts for nothing.
+    /// Notes that the person who starts the script `text` saw what it does, `listed`, or refuses while they did not. Its
+    /// text is known on this PC then. An agent is asked at each call instead, and what it says about the list counts for
+    /// nothing.
     async fn seen(
         &self,
         cx: &CallContext,
@@ -261,7 +278,7 @@ impl<'a> ScriptsArea<'a> {
         if self.caller(cx)?.kind != ActorKind::Person {
             return Ok(());
         }
-        let is_new = {
+        let (is_new, is_known) = {
             let mut texts = locked(&self.process.scripts.texts);
             let was_seen = texts.saw(session.id, text, &listed).map_err(CallError::Api)?;
             if confirm == ConfirmScript::WhenNew && !spec.seen && !was_seen {
@@ -277,8 +294,11 @@ impl<'a> ScriptsArea<'a> {
             if spec.seen || was_seen {
                 store.sees(spec.script, listed.clone());
             }
-            spec.seen && !was_seen
+            (spec.seen && !was_seen, texts.knows(&text.text))
         };
+        if !is_known {
+            texts::remember(self.process, List::Known, text.text.to_string()).await;
+        }
         if is_new {
             texts::remember(self.process, List::Seen, texts::with_list(&text.text, &listed)).await;
         }
@@ -297,8 +317,8 @@ impl<'a> ScriptsArea<'a> {
         Ok(())
     }
 
-    /// Joins the script `name` as an actor of its own, for the caller of `cx`.
-    fn join(&self, cx: &CallContext, name: &str, trust: Trust) -> Result<(ScriptConnection, ActorId), Error> {
+    /// Joins the script `name` as an actor of its own on `session`, for the caller of `cx`.
+    fn join(&self, cx: &CallContext, session: SessionId, (name, trust): (&str, Trust)) -> Result<(ScriptConnection, ActorId), Error> {
         let of = connection(cx);
         let taken = self.process.actors.connections();
         let free = (SCRIPTS_FIRST..SCRIPTS_FIRST + SCRIPTS_NUMBERS).map(Connection).find(|free| !taken.contains(free));
@@ -308,10 +328,8 @@ impl<'a> ScriptsArea<'a> {
         let actor = joined.map_err(|error| Error::denied(error.to_string()))?;
         let commands = Commands { process: self.process.clone(), caller: connection };
         let held = ScriptConnection(commands);
-        self.process.with_sessions(|sessions| {
-            let session = sessions.id_of(of);
-            sessions.bind(connection, session, false)
-        });
+        let bound = self.process.with_sessions(|sessions| sessions.bind(connection, session, false));
+        bound.ok_or_else(|| Error::unavailable("the script's project closed before the run started"))?;
         Ok((held, actor))
     }
 }
@@ -331,6 +349,9 @@ impl sw_script_api::Scripts for ScriptsArea<'_> {
 
     async fn create(&self, cx: &CallContext, script: NewScriptOwned) -> Reply<ScriptId> {
         let purpose = store::purpose(script.used_as).ok_or_else(|| invalid(0, "this version does not know this use of a script"))?;
+        if script.name.trim().is_empty() {
+            return Err(invalid(0, BLANK_NAME));
+        }
         let plan = |store: &Store| store.created(script.name.clone(), purpose, script.text.clone());
         self.write_text(cx, plan).await.map(|(script, _)| script)
     }
@@ -341,6 +362,9 @@ impl sw_script_api::Scripts for ScriptsArea<'_> {
     }
 
     async fn rename(&self, cx: &CallContext, script: ScriptId, name: MaxLen<String, SCRIPT_NAME_MAX>) -> Reply<()> {
+        if name.trim().is_empty() {
+            return Err(invalid(1, BLANK_NAME));
+        }
         let session = self.here(cx).await?;
         texts::change(self.process, cx, &session, |store| store.renamed(script, name.clone()).map(Write::Name)).map(drop)
     }
@@ -373,10 +397,11 @@ impl sw_script_api::Scripts for ScriptsArea<'_> {
         }
         let started_by = self.actor(cx)?;
         let ready = self.ready(cx, &spec).await?;
-        let (held, actor) = self.join(cx, &ready.text.info.name, ready.trust)?;
+        let session = ready.session;
+        let (held, actor) = self.join(cx, session.id, (actor_name(&ready.text.info.name), ready.trust))?;
         let new = NewRun {
             of: RunOf {
-                session: self.session(cx),
+                session: session.id,
                 script: spec.script,
                 revision: spec.revision,
                 used_as: ready.text.info.used_as,
@@ -396,11 +421,11 @@ impl sw_script_api::Scripts for ScriptsArea<'_> {
             },
             output_folder: self.process.script_output(),
             // dropped in this order: the end is told once the run's connection left
-            keep: Box::new((held, Told::new(self.process, self.session(cx)))),
+            keep: Box::new((held, Told::new(self.process, session.id))),
         };
         match self.process.scripts.runs.start(new) {
             Ok(Started(run)) => {
-                self.process.session(cx).note(ChangeKind::Scripts);
+                session.note(ChangeKind::Scripts);
                 Ok(run)
             }
             Err(StartError::Full) => Err(CallError::Api(ScriptsError::Runs)),
@@ -460,20 +485,17 @@ fn known(is_known: bool) -> Reply<()> {
     }
 }
 
-/// The `calls` a report shows: the first [CALLS_MAX] by place. The others were seen by nobody, so they are not trusted.
-fn shown(calls: &[Named]) -> Vec<Named> {
-    let mut shown = calls.to_vec();
-    shown.sort_by_key(|call| call.at);
-    shown.truncate(CALLS_MAX);
-    shown
+/// The name the run of a script called `name` acts under.
+pub(crate) fn actor_name(name: &str) -> &str {
+    if name.trim().is_empty() { NAMELESS } else { name }
 }
 
-/// What the person has to see of `calls`: the risky ones by path, and whether one is not named or not shown.
+/// What the person has to see of `calls`: the risky ones by path, and one entry for each that is not named, so the list
+/// grows with one more of them. A list the report does not show whole counts as grown each time.
 fn listed(calls: &[Named]) -> BTreeSet<String> {
-    let mut listed = effects::risky(&shown(calls));
-    if calls.len() > CALLS_MAX || calls.iter().any(|call| call.path.is_none() && !effects::is_harmless(call.effects)) {
-        listed.insert(UNNAMED.to_owned());
-    }
+    let mut listed = effects::risky(calls);
+    let unnamed = calls.iter().filter(|call| call.path.is_none() && !effects::is_harmless(call.effects));
+    listed.extend((1_u32..).zip(unnamed).map(|(number, _)| format!("{UNNAMED}{number}")));
     listed
 }
 
@@ -483,10 +505,10 @@ fn writer_of(lines: &[Option<ActorId>], at: TextPlace) -> Option<ActorId> {
     lines.get(line).copied().flatten()
 }
 
-/// Which of its `risky` calls a script makes without a question.
-fn trust(confirm: ConfirmScript, risky: BTreeSet<String>) -> Trust {
+/// Which of its `calls` a script makes without a question. Nobody saw a call the report does not show, so it asks.
+fn trust(confirm: ConfirmScript, calls: &[Named]) -> Trust {
     match confirm {
-        ConfirmScript::WhenNew => Trust::Listed(risky.into_iter().collect()),
+        ConfirmScript::WhenNew => Trust::Listed(effects::risky(calls).into_iter().filter(|path| path != effects::MORE).collect()),
         ConfirmScript::EachRisky => Trust::Asks,
         ConfirmScript::Never => Trust::Every,
     }
@@ -496,22 +518,47 @@ fn trust(confirm: ConfirmScript, risky: BTreeSet<String>) -> Trust {
 mod tests {
     use super::*;
     use sw_api_types::Effects;
-    use sw_script_api::TextPlace;
+    use sw_script_api::{CALLS_MAX, TextPlace};
+
+    fn call(line: u32, effects: Effects) -> Named {
+        Named {
+            at: TextPlace { line, column: 1 },
+            path: Some(format!("devices.pw0.command{line}")),
+            effects,
+        }
+    }
+
+    /// The paths a script with `calls` calls without a question.
+    fn trusted(calls: &[Named]) -> Vec<String> {
+        match trust(ConfirmScript::WhenNew, calls) {
+            Trust::Listed(paths) => paths,
+            other => panic!("a list: {other:?}"),
+        }
+    }
 
     #[test]
     fn a_command_past_the_end_of_the_report_is_never_trusted() {
-        let calls = u32::try_from(CALLS_MAX).expect("a small number") + 1;
-        let call = |line| Named {
-            at: TextPlace { line, column: 1 },
-            path: Some(format!("devices.pw0.command{line}")),
-            effects: Effects::ACTUATE,
-        };
+        let count = u32::try_from(CALLS_MAX).expect("a small number") + 1;
         // the last one of the text is the first one found
-        let calls: Vec<_> = (1..=calls).rev().map(call).collect();
+        let calls: Vec<_> = (1..=count).rev().map(|line| call(line, Effects::ACTUATE)).collect();
         let last = calls[0].path.clone().expect("it is named");
-        let trusted = effects::risky(&shown(&calls));
+        let trusted = trusted(&calls);
         assert_eq!(trusted.len(), CALLS_MAX, "all that the report shows");
         assert!(!trusted.contains(&last), "the one nobody saw asks when it is called");
-        assert!(listed(&calls).contains(UNNAMED), "and the list says that there is more");
+        let listed = listed(&calls);
+        assert!(effects::grew(&listed, &listed), "and the list is shown before each run");
+    }
+
+    #[test]
+    fn a_script_without_a_name_acts_under_one() {
+        assert_eq!([actor_name(""), actor_name(" \t"), actor_name("power")], [NAMELESS, NAMELESS, "power"]);
+    }
+
+    #[test]
+    fn many_reads_take_no_trust_from_a_command_the_report_shows() {
+        let count = u32::try_from(CALLS_MAX).expect("a small number") + 1;
+        let mut calls: Vec<_> = (1..=count).map(|line| call(line, Effects::READ)).collect();
+        calls.push(call(count + 1, Effects::ACTUATE));
+        assert_eq!(trusted(&calls), [format!("devices.pw0.command{}", count + 1)]);
     }
 }
