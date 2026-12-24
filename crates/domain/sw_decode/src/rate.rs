@@ -7,7 +7,7 @@ use crate::pass::DecodeError;
 use core::fmt;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
-use sw_capture::eventfull_store::EventReads;
+use sw_capture::eventfull_store::{EventItem, EventReads};
 use sw_capture::{Captures, RunId, TrackId};
 use sw_link::WorkOwned;
 use ww_si::units::Byte;
@@ -46,7 +46,7 @@ struct Slot {
 pub struct Counts {
     now: Now,
     slots: [Slot; SLOTS],
-    /// The start of the last item decoded.
+    /// The start of the last item decoded, or passed over as one no decoder takes.
     decoded_to: AtomicI64,
     /// When the batch under way began.
     since: AtomicI64,
@@ -65,10 +65,8 @@ impl fmt::Debug for Counts {
 pub struct Arrived {
     /// The bytes of the last second.
     pub bytes: Count<Byte, u64>,
-    /// The start of the first item, in session time.
-    pub first: Option<Nanos<i64>>,
-    /// The start of the newest item, in session time.
-    pub newest: Option<Nanos<i64>>,
+    /// How long the oldest item not decoded yet has waited; 0 when all is decoded.
+    pub behind: Nanos<u64>,
 }
 
 /// How fast a decoder decodes. Bytes are those of the items as the recording stores them.
@@ -78,7 +76,7 @@ pub struct Rate {
     pub decoded: Count<Byte, u64>,
     /// The bytes that arrived in the last second.
     pub arrived: Count<Byte, u64>,
-    /// How much later than the last item decoded the newest one is.
+    /// How long the oldest item not decoded yet has waited; of a run that closed, how much later its newest item is.
     pub behind: Nanos<u64>,
     /// The share of the decoding time spent in the decoder itself.
     pub in_decoder: Permille<u16>,
@@ -202,18 +200,19 @@ impl Counts {
         sums
     }
 
+    /// The start of the last item decoded, in session time; `None` before the first. [arrived] takes it.
+    pub fn decoded_to(&self) -> Option<Nanos<i64>> {
+        Some(self.decoded_to.load(Ordering::Relaxed)).filter(|at| *at != NEVER).map(Nanos::new)
+    }
+
     /// The rate over the last second, against what `arrived`.
     pub fn rate(&self, arrived: &Arrived) -> Rate {
         let (bytes, inside, whole) = self.sums();
         let share = u128::from(inside).saturating_mul(1_000).checked_div(u128::from(whole)).unwrap_or(0);
-        let decoded_to = Some(self.decoded_to.load(Ordering::Relaxed)).filter(|at| *at != NEVER);
-        // with nothing decoded yet it is behind by all there is
-        let from = decoded_to.or(arrived.first.map(Nanos::get));
-        let behind = from.zip(arrived.newest).map_or(0, |(from, newest)| between(from, newest.get()));
         Rate {
             decoded: Count::new(bytes),
             arrived: arrived.bytes,
-            behind: Nanos::new(behind),
+            behind: arrived.behind,
             in_decoder: Permille::new(u16::try_from(share.min(1_000)).unwrap_or(1_000)),
         }
     }
@@ -229,8 +228,6 @@ pub(crate) struct Batch {
 /// What of a batch the counts need.
 pub(crate) struct Fed {
     bytes: u64,
-    /// The start of its last item.
-    to: Option<i64>,
     /// When the decoder got it.
     at: i64,
 }
@@ -239,27 +236,30 @@ impl Batch {
     /// Notes that the decoder gets `work` now.
     pub(crate) fn feeds(&mut self, work: &[WorkOwned]) -> Fed {
         self.has_items = true;
-        let items = work.iter().filter_map(|work| match work {
-            WorkOwned::Item { start, item, .. } => Some((start.get(), item.len())),
+        let lens = work.iter().filter_map(|work| match work {
+            WorkOwned::Item { item, .. } => u64::try_from(item.len()).ok(),
             _ => None,
         });
-        let (mut bytes, mut to) = (0_u64, None);
-        for (start, len) in items {
-            bytes = bytes.saturating_add(u64::try_from(len).unwrap_or(u64::MAX));
-            to = to.max(Some(start));
-        }
-        Fed { bytes, to, at: self.counts.time() }
+        let bytes = lens.fold(0, u64::saturating_add);
+        Fed { bytes, at: self.counts.time() }
     }
 
-    /// Notes that the decoder is done with what it was `fed`.
-    pub(crate) fn decoded(&self, fed: &Fed) {
+    /// Notes that the decoder is done with what it was `fed`, and so with every item up to the start `to`.
+    pub(crate) fn decoded(&self, fed: &Fed, to: Nanos<i64>) {
         let span = (fed.at, self.counts.time().max(fed.at));
         self.counts.spread(span, fed.bytes, |slot| &slot.bytes);
-        self.counts.spread(span, between(span.0, span.1), |slot| &slot.inside);
-        if let Some(to) = fed.to {
-            self.counts.decoded_to.fetch_max(to, Ordering::Relaxed);
-        }
+        self.counts.decoded_to.fetch_max(to.get(), Ordering::Relaxed);
     }
+}
+
+/// Runs `decode`, a call of the decoder itself, and counts its time in `batch`.
+pub(crate) fn inside<T>(batch: Option<&Batch>, decode: impl FnOnce() -> T) -> T {
+    let Some(Batch { counts, .. }) = batch else { return decode() };
+    let from = counts.time();
+    let made = decode();
+    let to = counts.time().max(from);
+    counts.spread((from, to), between(from, to), |slot| &slot.inside);
+    made
 }
 
 impl Drop for Batch {
@@ -274,45 +274,65 @@ impl Drop for Batch {
     }
 }
 
-/// What arrived on `tracks` of `run` in the second before the session time `now`; no bytes for a run that closed.
+/// What arrived on `tracks` of `run` in the second before the session time `now`, and how long what starts after
+/// `decoded_to` ([Counts::decoded_to]) has waited; no bytes for a run that closed.
 ///
 /// # Errors
 ///
 /// [DecodeError] when the store does not read.
-pub fn arrived(captures: &Captures, (run, tracks): (RunId, &[TrackId]), now: Nanos<i64>) -> Result<Arrived, DecodeError> {
+pub fn arrived(
+    captures: &Captures,
+    (run, tracks): (RunId, &[TrackId]),
+    (now, decoded_to): (Nanos<i64>, Option<Nanos<i64>>),
+) -> Result<Arrived, DecodeError> {
     let shift = captures.place_of(run)?.ok_or(DecodeError::Unplaced)?.shift.0;
-    let since = now.get().saturating_sub(SLOT.get().saturating_mul(WINDOW)).saturating_sub(shift);
+    // the ticks of the run
+    let now = now.get().saturating_sub(shift);
+    let done = decoded_to.map(|to| to.get().saturating_sub(shift));
     let store = captures.store();
     let Some(live) = store.snapshot()?.runs.remove(&run) else {
-        return closed(captures, (run, tracks), shift);
+        return closed(captures, (run, tracks), done);
     };
+    let since = now.saturating_sub(SLOT.get().saturating_mul(WINDOW));
     let mut arrived = Arrived::default();
     for track in tracks.iter().filter_map(|track| live.tracks.get(track)) {
         let reads = track.reads(store.cache().clone())?;
-        arrived.reach(&reads, shift);
+        // an item arrives at its end
+        let waits = oldest_after(&reads, done)?.map_or(0, |item| between(item.end, now));
+        arrived.behind = arrived.behind.max(Nanos::new(waits));
         arrived.bytes = arrived.bytes.saturating_add(bytes_since(&reads, since)?);
     }
     Ok(arrived)
 }
 
-/// Where the items on `tracks` of `run` start, a run that closed: nothing arrives there.
-fn closed(captures: &Captures, (run, tracks): (RunId, &[TrackId]), shift: i64) -> Result<Arrived, DecodeError> {
+/// How far a pass that is `done` up to that tick is from the newest item on `tracks` of `run`, a run that closed:
+/// nothing arrives there.
+fn closed(captures: &Captures, (run, tracks): (RunId, &[TrackId]), done: Option<i64>) -> Result<Arrived, DecodeError> {
     let held = captures.store().read_run(run)?;
-    let mut arrived = Arrived::default();
+    let mut waiting: Option<(i64, i64)> = None;
     for track in tracks {
-        arrived.reach(&held.chain_of(*track).event_reads(*track)?, shift);
+        let chain = held.chain_of(*track);
+        let reads = chain.event_reads(*track)?;
+        let Some((oldest, (_, newest))) = oldest_after(&reads, done)?.zip(reads.extent()) else {
+            continue;
+        };
+        waiting = Some(waiting.map_or((oldest.start, newest), |(from, to)| (from.min(oldest.start), to.max(newest))));
     }
-    Ok(arrived)
+    Ok(Arrived {
+        behind: Nanos::new(waiting.map_or(0, |(from, to)| between(from, to))),
+        ..Arrived::default()
+    })
 }
 
-impl Arrived {
-    /// Takes in where the items of `reads` start.
-    fn reach(&mut self, reads: &EventReads<'_>, shift: i64) {
-        let Some((first, newest)) = reads.extent() else { return };
-        let (first, newest) = (Nanos::new(first.saturating_add(shift)), Nanos::new(newest.saturating_add(shift)));
-        self.first = Some(self.first.map_or(first, |known| known.min(first)));
-        self.newest = Some(self.newest.map_or(newest, |known| known.max(newest)));
+/// The first item of `reads` that starts after the tick `done`, the first of all with none.
+fn oldest_after(reads: &EventReads<'_>, done: Option<i64>) -> Result<Option<EventItem>, DecodeError> {
+    let end = reads.end_ordinal();
+    let first = reads.first_ordinal().unwrap_or(end);
+    let at = done.map_or(Ok(first), |done| reads.lower_bound(done.saturating_add(1)))?.max(first);
+    if at >= end {
+        return Ok(None);
     }
+    Ok(reads.iter_items(at..at.saturating_add(1)).next().transpose()?)
 }
 
 /// The bytes of the items of `reads` from the tick `since` on.
@@ -353,13 +373,13 @@ mod tests {
         }
     }
 
-    /// Decodes one item of `len` bytes that starts at `start`: 1 ms to read, `inside` in the decoder, 1 ms to write.
-    fn decode((counts, clock): (&Arc<Counts>, &AtomicI64), (start, len): (i64, usize), inside: i64) {
+    /// Decodes one item of `len` bytes that starts at `start`: 1 ms to read, `takes` in the decoder, 1 ms to write.
+    fn decode((counts, clock): (&Arc<Counts>, &AtomicI64), (start, len): (i64, usize), takes: i64) {
         let mut batch = counts.batch();
         clock.fetch_add(MILLI, Ordering::Relaxed);
         let fed = batch.feeds(&[item(start, len)]);
-        clock.fetch_add(inside, Ordering::Relaxed);
-        batch.decoded(&fed);
+        inside(Some(&batch), || clock.fetch_add(takes, Ordering::Relaxed));
+        batch.decoded(&fed, Nanos::new(start));
         clock.fetch_add(MILLI, Ordering::Relaxed);
     }
 
@@ -385,7 +405,7 @@ mod tests {
             clock.store(at, Ordering::Relaxed);
             let mut batch = counts.batch();
             let fed = batch.feeds(&[item(at, 7)]);
-            batch.decoded(&fed);
+            batch.decoded(&fed, Nanos::new(at));
             drop(batch);
             clock.store(at + 100 * MILLI, Ordering::Relaxed);
             assert_eq!(counts.rate(&Arrived::default()).decoded.get(), 7, "decoded at {at} ns");
@@ -424,23 +444,5 @@ mod tests {
         clock.store(9_000 * MILLI, Ordering::Relaxed);
         assert_eq!(counts.rate(&Arrived::default()).decoded.get(), 0, "it hangs in that batch");
         drop(batch);
-    }
-
-    #[test]
-    fn it_is_behind_by_what_it_has_not_decoded() {
-        let (counts, clock) = counts();
-        let arrived = Arrived {
-            bytes: Count::new(100_000),
-            first: Some(Nanos::new(1_000)),
-            newest: Some(Nanos::new(13_000)),
-        };
-        assert_eq!(counts.rate(&arrived).behind.get(), 12_000, "nothing is decoded: all of it");
-        decode((&counts, &clock), (4_000, 1), 0);
-        let rate = counts.rate(&arrived);
-        assert_eq!((rate.behind.get(), rate.arrived.get()), (9_000, 100_000));
-        decode((&counts, &clock), (13_000, 1), 0);
-        assert_eq!(counts.rate(&arrived).behind.get(), 0, "all is decoded");
-        counts.begin();
-        assert_eq!(counts.rate(&arrived).behind.get(), 12_000, "another pass starts over");
     }
 }

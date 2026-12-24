@@ -1,6 +1,7 @@
 //! A script attached as a decoder over the command API (DEC-6), in a language of the test's own: a text is `tag WORD`,
 //! which gives each item back behind that word, `fill N`, which gives N items of 64 KiB for each, `loop`, which never
-//! ends its first item, or `late`, which never ends its `finish`; any other does not compile.
+//! ends its first item, `late`, which never ends its `finish`, or `dies`, whose process is gone; any other does not
+//! compile.
 
 use crate::bursts::shows;
 use crate::memory::{MIB, limits};
@@ -9,6 +10,7 @@ use crate::sources::sources;
 use crate::{Bench, TokioTasks};
 use std::borrow::Cow;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 use sw_api::Scopewright as _;
 use sw_capture::eventfull_store::describe;
@@ -46,6 +48,8 @@ struct Tags {
     loops: Arc<Notify>,
     /// Told when a `loop` or a `late` ended.
     ends: Arc<Notify>,
+    /// How many texts it compiled.
+    compiled: AtomicUsize,
 }
 
 /// What a text says.
@@ -153,6 +157,14 @@ impl Language for Tags {
     }
 
     fn decoder(&self, name: &str, text: &str, _limits: &Limits, go: GoOn) -> Result<DecoderKind, Fault> {
+        self.compiled.fetch_add(1, Ordering::AcqRel);
+        if text == "dies" {
+            return Err(Fault {
+                kind: FaultKind::Died,
+                at: None,
+                message: "its process is gone".to_owned(),
+            });
+        }
         let says = match text.split_once(' ') {
             Some(("tag", word)) => Says::Tag(word.to_owned()),
             Some(("fill", count)) => Says::Fill(count.parse().expect("a count")),
@@ -510,4 +522,55 @@ async fn the_rate_tells_what_was_decoded_in_the_last_second() {
 
     let unknown = sources.decoder_rate(&Bench::person(), AttachmentId(999)).await;
     assert!(matches!(unknown, Err(CallError::Api(SessionError::UnknownJob))), "{unknown:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_line_after_a_long_silence_is_not_behind() {
+    let bench = speaking();
+    let tape = record(&bench, of_pw0(&[CONSOLE])).await.expect("a tape");
+    let script = script(&bench, "Tags", "tag A").await;
+    let attached = attach(&bench, script).await.expect("it attaches");
+    bench.device.consoles()[0].receive("boot");
+    recorded(&bench, tape, 1).await;
+    until(&bench, "an item", |bench| !tags(bench, "Tags").is_empty()).await;
+
+    tokio::time::advance(Duration::from_secs(30)).await;
+    bench.device.consoles()[0].receive("more");
+    recorded(&bench, tape, 2).await;
+    let session = bench.served.session();
+    let rate = session.sources().decoder_rate(&Bench::person(), attached.attachment).await.expect("it is attached");
+    assert!(rate.behind.get() < 2_000_000_000, "the line came just now: {rate:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_decoder_script_is_compiled_for_its_ports_once_a_text() {
+    let bench = Bench::new();
+    let tags = Arc::new(Tags::default());
+    bench.commands.use_scripts(tags.clone(), sw_settings::ScriptsSettings::default());
+    let of = script(&bench, "Tags", "tag A").await;
+    let id = format!("script:{}", of.0);
+    let ask = async || {
+        let id = MaxLen::new(id.clone()).expect("a short id");
+        bench.served.library().decoder(&Bench::person(), id).await
+    };
+    let compiled = || tags.compiled.load(Ordering::Acquire);
+    let first = ask().await.expect("it compiles");
+    for _ in 0..3 {
+        assert_eq!(ask().await.expect("it compiles"), first, "the same again");
+    }
+    assert_eq!(compiled(), 1, "four asked for one text");
+
+    let base = revision(&bench, of).await;
+    let base = rewrite(&bench, of, base, "no such text").await;
+    for _ in 0..3 {
+        let said = format!("{:?}", ask().await.expect_err("it does not compile"));
+        assert!(said.contains("line 3: not a word it knows"), "each is told: {said}");
+    }
+    assert_eq!(compiled(), 2, "one that does not compile neither, before it changes");
+
+    rewrite(&bench, of, base, "dies").await;
+    for _ in 0..3 {
+        ask().await.expect_err("nothing ran it");
+    }
+    assert_eq!(compiled(), 5, "a process that died says nothing of the text");
 }

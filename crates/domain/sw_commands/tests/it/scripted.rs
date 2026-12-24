@@ -1,6 +1,6 @@
 //! A script as an analysis through the gate (SCR-4), in a language of the tests' own that counts its runs: a text is
-//! `mean`, which makes a series and an item, `mean` with more words behind it, `nothing`, which makes no track, or
-//! `broken`, which fails on line 3.
+//! `mean`, which makes a series and an item, `mean` with more words behind it, `nothing`, which makes no track,
+//! `broken`, which fails on line 3, or `unset`, whose `settings` fail on line 3.
 
 use crate::analyses::{analysed, assert_matches_the_menu};
 use crate::project::at;
@@ -8,8 +8,9 @@ use crate::split::{a_round, converter, converter_at};
 use crate::{Bench, WALL_ZERO};
 use std::num::{NonZeroU16, NonZeroU32};
 use std::path::Path;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread::ThreadId;
 use std::time::Duration;
 use sw_api::Scopewright as _;
 use sw_api_types::{SessionTime, TimeRange, TrackId, TrackRef};
@@ -39,6 +40,8 @@ struct Counts {
     runs: AtomicUsize,
     /// How often it ran the `settings` of a text.
     asked: AtomicUsize,
+    /// The thread that ran the last `settings`.
+    asked_on: Mutex<Option<ThreadId>>,
 }
 
 impl Counts {
@@ -56,8 +59,14 @@ impl Language for Counts {
         Ok(())
     }
 
-    fn settings(&self, _text: &str, _limits: &Limits, _go: Arc<dyn Fn() -> Go + Send + Sync>) -> Result<Value, Fault> {
+    fn settings(&self, text: &str, _limits: &Limits, _go: Arc<dyn Fn() -> Go + Send + Sync>) -> Result<Value, Fault> {
         self.asked.fetch_add(1, Ordering::AcqRel);
+        *self.asked_on.lock().expect("no test panicked") = Some(std::thread::current().id());
+        if text == "unset" {
+            let at = Some(TextPlace { line: 3, column: 1 });
+            let message = "no such level".to_owned();
+            return Err(Fault { kind: FaultKind::Script, at, message });
+        }
         Ok(Value::Map(vec![("level".to_owned(), Value::Integer(1))]))
     }
 
@@ -183,6 +192,14 @@ impl Lab {
 
     async fn job(&self, job: Option<JobId>) -> JobInfoOwned {
         self.bench.served.session().jobs().one(&self.cx, job.expect("it has a job")).await.expect("listed")
+    }
+
+    /// Why lanes of scripts have no result, as the timeline marks them.
+    async fn trouble(&self) -> Vec<String> {
+        let jobs = self.bench.served.session().jobs().list(&self.cx).await.expect("listed").into_inner();
+        let known = sw_jobs::Known { scripted: self.all().await, ..sw_jobs::Known::default() };
+        let told = sw_jobs::without_result(&known, &jobs).into_iter();
+        told.map(|(_, _, why)| why.to_string()).collect()
     }
 
     /// The menu entry of `script` on the lane of `track`.
@@ -354,6 +371,99 @@ async fn while_its_input_records_a_script_runs_at_most_once_a_second() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn an_error_while_its_input_records_is_told_and_the_script_runs_again() {
+    let lab = Lab::on(Bench::new());
+    let script = lab.script("mean").await;
+    let (capture, mut writer, input) = converter(&lab.bench, 1);
+    let job = lab.try_start(input, script, "").await.expect("begun");
+    a_round().await;
+    assert_eq!(lab.language.runs(), 1, "over a recording with no sample yet");
+    assert_eq!(lab.job(Some(job)).await.state, JobStateOwned::Running, "the job goes on");
+    let told = lab.trouble().await;
+    assert!(
+        told.iter().all(|why| why.contains("line 3: no sample")) && !told.is_empty(),
+        "its lane says why: {told:?}"
+    );
+
+    writer.push_samples(&(0..10).collect::<Vec<i16>>()).expect("written");
+    tokio::time::advance(Duration::from_millis(1_001)).await;
+    a_round().await;
+    assert_eq!(lab.language.runs(), 2, "again once there are samples");
+    assert_eq!(lab.one().await.revision, ScriptRevision(1), "and it shows what it made");
+    assert_eq!(lab.trouble().await, Vec::<String>::new(), "the error is over");
+
+    drop(writer);
+    capture.close().expect("closed");
+    assert_eq!(lab.bench.ended(job).await, JobStateOwned::Done);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_script_that_keeps_failing_waits_longer_each_time_and_fails_with_the_recording() {
+    let lab = Lab::on(Bench::new());
+    let script = lab.script("broken").await;
+    let (capture, mut writer, input) = converter(&lab.bench, 1);
+    let job = lab.try_start(input, script, "").await.expect("begun");
+    let mut runs = Vec::new();
+    for n in 0..16_i16 {
+        a_round().await;
+        runs.push(lab.language.runs());
+        writer.push_samples(&(n * 10..n * 10 + 10).collect::<Vec<i16>>()).expect("written");
+        a_round().await;
+        tokio::time::advance(Duration::from_millis(1_001)).await;
+    }
+    assert_eq!(runs, [1, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 4, 4, 5], "after 1, 2, 4 and 8 seconds");
+
+    drop(writer);
+    capture.close().expect("closed");
+    a_round().await;
+    lab.bench.ended(job).await;
+    assert_eq!(why(&lab.job(Some(job)).await), "line 3: not a word it knows", "no more input comes");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_new_text_replaces_the_one_that_follows_a_recording() {
+    let lab = Lab::on(Bench::new());
+    let script = lab.script("mean").await;
+    let (capture, mut writer, input) = converter(&lab.bench, 1);
+    writer.push_samples(&(0..10).collect::<Vec<i16>>()).expect("written");
+    let first = lab.try_start(input, script, "").await.expect("begun");
+    a_round().await;
+
+    let revision = lab.edit(script, "mean and more").await;
+    a_round().await;
+    assert_eq!(lab.job(Some(first)).await.state, JobStateOwned::Cancelled, "the old text ends");
+    let now = lab.one().await;
+    assert_eq!(now.revision, revision, "the lane shows the new one's result");
+    assert_ne!(now.job, Some(first), "from a job of its own");
+    assert_eq!(lab.job(now.job).await.state, JobStateOwned::Running, "which follows the recording");
+    assert_eq!(lab.language.runs(), 2, "each text ran once");
+
+    drop(writer);
+    capture.close().expect("closed");
+    assert_eq!(lab.bench.ended(now.job.expect("a job")).await, JobStateOwned::Done);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_removed_script_ends_while_it_follows_a_recording() {
+    let lab = Lab::on(Bench::new());
+    let script = lab.script("mean").await;
+    let (_capture, mut writer, input) = converter(&lab.bench, 1);
+    writer.push_samples(&(0..10).collect::<Vec<i16>>()).expect("written");
+    let job = lab.try_start(input, script, "").await.expect("begun");
+    a_round().await;
+    let made = lab.one().await;
+
+    lab.bench.served.scripts().remove(&lab.cx, script).await.expect("removed");
+    a_round().await;
+    assert_eq!(lab.job(Some(job)).await.state, JobStateOwned::Cancelled, "its job ends");
+    writer.push_samples(&(10..20).collect::<Vec<i16>>()).expect("written");
+    tokio::time::advance(Duration::from_millis(1_001)).await;
+    a_round().await;
+    assert_eq!(lab.language.runs(), 1, "and it runs no more");
+    assert_eq!(lab.one().await.output, made.output, "what it made stays");
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_cancelled_first_run_leaves_no_result() {
     let lab = Lab::on(Bench::new());
     let (input, script) = (lab.series(), lab.script("mean").await);
@@ -383,6 +493,47 @@ async fn a_part_that_was_stopped_begins_again_only_by_the_person() {
 
     let again = lab.try_start(placed, script, "").await.expect("begun");
     assert_eq!(lab.bench.ended(again).await, JobStateOwned::Done, "the person starts it");
+}
+
+/// Finds the bursts of a sound to the end: every script lane is brought up to its runs then.
+async fn another_job_ends(lab: &Lab) {
+    let sound = crate::bursts::clicks(&lab.bench).await;
+    let settings = sw_session_api::BurstsSettings::DEFAULT.into();
+    let bursts = lab.bench.served.session().analyses().start(&lab.cx, sound, None, settings).await.expect("begun");
+    assert_eq!(lab.bench.ended(bursts).await, JobStateOwned::Done);
+    a_round().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_part_that_gave_nothing_keeps_no_later_recording_waiting() {
+    for stopped in [false, true] {
+        let lab = Lab::on(Bench::new());
+        let script = lab.script("mean").await;
+        lab.made(lab.series(), script).await;
+        // the second recording on the lane gives nothing: no sample in it, or the person stops it
+        let second = if stopped {
+            lab.series_at((2, Tick(1_000_000_000)))
+        } else {
+            let (capture, writer, input) = converter_at(&lab.bench, 1, (2, Tick(1_000_000_000)));
+            drop(writer);
+            capture.close().expect("closed");
+            input
+        };
+        let job = lab.try_start(second, script, "").await.expect("the part it lacks");
+        if stopped {
+            lab.bench.served.session().jobs().cancel(&lab.cx, job).await.expect("it runs");
+        }
+        lab.bench.ended(job).await;
+        let before = lab.language.runs();
+
+        let third = lab.series_at((3, Tick(2_000_000_000)));
+        another_job_ends(&lab).await;
+        let all = lab.all().await;
+        let part = |input| all.iter().find(|part| part.input == input).expect("listed");
+        assert_eq!(part(third).revision, ScriptRevision(1), "stopped {stopped}: the third is computed");
+        assert_eq!(part(second).job, Some(job), "stopped {stopped}: the second is left alone");
+        assert_eq!(lab.language.runs(), before + 1, "stopped {stopped}: one run");
+    }
 }
 
 #[tokio::test(start_paused = true)]
@@ -535,4 +686,51 @@ async fn a_saved_result_opens_with_its_data_and_without_a_run() {
     );
     assert!(lab.shows(found.output) && lab.shows(found.more[0]), "both show");
     assert_eq!(lab.language.runs(), 0, "nothing ran");
+}
+
+#[tokio::test]
+async fn a_start_leaves_the_thread_that_serves_calls() {
+    let lab = Lab::on(Bench::on_files_on(Arc::new(crate::scripts::BlockingApart)));
+    let own = std::thread::current().id();
+    let asked_on = || lab.language.asked_on.lock().expect("no test panicked").take().expect("its settings were read");
+    let (input, script) = (lab.series(), lab.script("mean").await);
+    lab.try_start(input, script, "").await.expect("begun");
+    assert_ne!(asked_on(), own, "other calls are served while the script says its settings");
+
+    let output = lab.one().await.output.track;
+    let inside = TimeRange::new(ms(20), ms(60)).expect("a range");
+    lab.bench.served.session().analyses().set_span(&lab.cx, output, Some(inside)).await.expect("begun");
+    assert_ne!(asked_on(), own, "nor does another span hold them up");
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_edit_does_not_wait_for_the_settings_of_the_new_text() {
+    let lab = Lab::on(Bench::new());
+    let (input, script) = (lab.series(), lab.script("mean").await);
+    let first = lab.made(input, script).await;
+    let asked = || lab.language.asked.load(Ordering::Acquire);
+    let before = asked();
+    lab.edit(script, "unset").await;
+    assert_eq!(asked(), before, "the edit is answered first");
+    a_round().await;
+    assert_eq!(asked(), before + 1, "then its job asks");
+    let stale = lab.one().await;
+    let why = why(&lab.job(stale.job).await).to_owned();
+    assert_eq!(why, "the script's own settings: line 3: no such level", "the lane says where");
+    assert_eq!((stale.output, lab.language.runs()), (first.output, 1), "the result before stays");
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_app_without_scripts_says_so_and_not_that_the_script_is_gone() {
+    let kept = tempfile::tempdir().expect("a folder that outlives the benches");
+    let file = kept.path().join("theirs.wwt");
+    let theirs = from_elsewhere(&file, SaveData::Always).await;
+    // no language is given: as in a browser page
+    let bench = Bench::on_files();
+    let (session, cx) = (bench.served.session(), Bench::person());
+    session.open(&cx, at(&file)).await.expect("opened");
+    a_round().await;
+    let settings = AnalysisSettingsOwned::Script(theirs.settings.clone());
+    let refused = session.analyses().start(&cx, theirs.input, None, settings).await.expect_err("nothing runs it");
+    assert!(format!("{refused:?}").contains("this app runs no scripts"), "it says why: {refused:?}");
 }

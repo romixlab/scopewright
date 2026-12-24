@@ -1,6 +1,7 @@
 //! A decoder over the tracks of a run in memory: what it is fed, and what comes of its outputs and its failures.
 
 mod made;
+mod rate;
 mod stopped;
 
 use std::sync::Arc;

@@ -20,6 +20,15 @@ pub fn chosen(id: &str) -> Option<ScriptId> {
     id.strip_prefix(SCRIPT_PREFIX)?.parse().ok().map(ScriptId)
 }
 
+/// Why no script runs in this app, one `in_browser` or not; `None`: they do.
+const fn unrun(in_browser: bool) -> Option<&'static str> {
+    if in_browser {
+        Some("Scripts run only in the desktop app: a browser page has no processes for them.")
+    } else {
+        None
+    }
+}
+
 /// Why a script does not read `track` of `store`; `None`: it does.
 fn off(store: &Store, track: TrackId) -> Option<&'static str> {
     let mut runs = runs_over(store, track).into_iter();
@@ -38,7 +47,7 @@ pub(crate) fn analyse_entries(store: &Store, track: TrackId, scripts: &[ScriptIn
     if scripts.is_empty() || runs_over(store, track).is_empty() {
         return Vec::new();
     }
-    let off = off(store, track);
+    let off = unrun(cfg!(target_arch = "wasm32")).or_else(|| off(store, track));
     scripts.iter().map(|script| entry(script, off)).collect()
 }
 
@@ -98,6 +107,13 @@ mod tests {
     fn an_entry_says_that_its_script_waits() {
         assert!(entry(&script(true), None).hover.contains("waits for a first Run"), "before the click");
         assert!(!entry(&script(false), None).hover.contains("waits"), "only then");
+    }
+
+    #[test]
+    fn a_browser_page_says_that_scripts_run_in_the_desktop_app() {
+        let off = entry(&script(false), unrun(true)).off.expect("off");
+        assert!(off.contains("only in the desktop app"), "{off}");
+        assert_eq!(unrun(false), None, "the desktop app runs them");
     }
 
     #[test]

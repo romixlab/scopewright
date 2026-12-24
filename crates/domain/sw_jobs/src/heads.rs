@@ -6,7 +6,7 @@
 use crate::filter::filtered;
 use crate::offers::Known;
 use crate::words::{span_words, time_words};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use sw_api_types::{TimeRange, TrackId, TrackRef};
 use sw_capture::Tick;
 use sw_session_api::{
@@ -140,8 +140,17 @@ pub fn of(known: &Known, wall_zero: Option<Tick>) -> Vec<Head> {
     let lanes = known.operators.iter().map(|o| (o.input, o.lane, o.output.track, o.span, operator(&o.settings)));
     heads.extend(siblings(("operator", wall_zero), lanes));
     let lanes = known.scripted.iter().map(|s| (s.input, s.lane, s.output.track, s.span, script(known, &s.settings)));
-    heads.extend(siblings(("script", wall_zero), lanes));
+    let scripts = siblings(("script", wall_zero), lanes);
+    heads.extend(scripts.into_iter().flat_map(|head| of_result(known, head)));
     heads
+}
+
+/// The head of the first track of a script's result, then the same for each other track of it, over every run.
+fn of_result(known: &Known, first: Head) -> Vec<Head> {
+    let parts = known.scripted.iter().filter(|part| part.output.track == first.track);
+    let others: BTreeSet<TrackId> = parts.flat_map(|part| part.more.iter().map(|track| track.track)).collect();
+    let others = others.into_iter().map(|track| Head { track, ..first.clone() }).collect::<Vec<_>>();
+    core::iter::once(first).chain(others).collect()
 }
 
 /// The heads of the lanes of `kind` among `parts`, a result per run each. The span is the first facet, named wherever a lane of the track has one.
@@ -326,7 +335,9 @@ fn script(known: &Known, settings: &ScriptedSettingsOwned) -> Said {
 mod tests {
     use super::*;
     use sw_api_types::{RunId, SessionTime};
-    use sw_session_api::{BurstsInfo, JobId};
+    use sw_script_api::{ScriptId, ScriptRevision};
+    use sw_session_api::{BurstsInfo, JobId, ScriptedInfoOwned};
+    use ww_api::prelude::MaxLen;
     use ww_si::{Count, Nanos};
 
     /// Bursts on lane `lane` of track 1 with `settings`, written to track `output`.
@@ -400,5 +411,34 @@ mod tests {
         };
         let texts: Vec<String> = of(&known, None).into_iter().map(|h| h.text).collect();
         assert_eq!(texts, ["#1", "#2"]);
+    }
+
+    #[test]
+    fn every_track_of_a_scripts_result_has_the_head_of_the_first() {
+        let input = TrackRef { run: RunId { record: [1; 16], nonce: 1 }, track: TrackId(1) };
+        let on = |nonce: u64, track: u64| TrackRef { run: RunId { record: [2; 16], nonce }, track: TrackId(track) };
+        // two recordings of the lane, the second with a track more
+        let part = |nonce: u64, more: &[u64]| ScriptedInfoOwned {
+            input,
+            lane: ResultLane(0),
+            settings: ScriptedSettingsOwned {
+                script: ScriptId(1),
+                settings: MaxLen::new(String::new()).expect("none"),
+            },
+            revision: ScriptRevision(1),
+            job: None,
+            written: Count::new(3),
+            span: None,
+            output: on(nonce, 2),
+            more: MaxLen::new(more.iter().map(|track| on(nonce, *track)).collect()).expect("few"),
+        };
+        let known = Known {
+            scripted: vec![part(3, &[4]), part(4, &[4, 5])],
+            ..Known::default()
+        };
+        let heads = of(&known, None);
+        let tracks: Vec<TrackId> = heads.iter().map(|head| head.track).collect();
+        assert_eq!(tracks, [TrackId(2), TrackId(4), TrackId(5)], "one each");
+        assert!(heads.iter().all(|head| head.text == "a removed script" && !head.rows.is_empty()), "{heads:?}");
     }
 }

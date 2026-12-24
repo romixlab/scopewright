@@ -607,7 +607,7 @@ async fn without_a_language_scripts_are_listed_and_not_run() {
 }
 
 /// [TokioTasks], but for work that may block, which gets a thread of its own.
-struct BlockingApart;
+pub(crate) struct BlockingApart;
 
 impl Tasks for BlockingApart {
     fn spawn(&self, name: &str, work: BoxFuture<'static, ()>) -> std::io::Result<()> {
@@ -615,6 +615,12 @@ impl Tasks for BlockingApart {
     }
 
     fn blocking(&self, name: &str, work: Box<dyn FnOnce() + Send>) -> std::io::Result<()> {
+        let runtime = tokio::runtime::Handle::current();
+        let work = move || {
+            // what it spawns runs on the test's runtime
+            let _entered = runtime.enter();
+            work();
+        };
         std::thread::Builder::new().name(name.to_owned()).spawn(work).map(|_detached| ())
     }
 }

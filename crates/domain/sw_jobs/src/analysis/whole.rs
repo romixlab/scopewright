@@ -225,6 +225,15 @@ pub(crate) fn is_running<H: Host, S>(kind: &Kind<S>, session: &H, at: At) -> boo
     list.entries.iter().any(|entry| (entry.input, entry.lane) == at && entry.running.is_some())
 }
 
+/// Asks the job that writes the entry of `at` to stop, where one does.
+pub(crate) fn ask_to_stop<H: Host, S>(kind: &Kind<S>, session: &H, at: At) {
+    let list = locked((kind.results)(session.work()));
+    let entry = list.entries.iter().find(|entry| (entry.input, entry.lane) == at);
+    if let Some(stop) = entry.and_then(|entry| entry.running.as_ref()) {
+        stop.ask();
+    }
+}
+
 /// What `what` says of the settings of the entry `job` writes; `None` where it writes none.
 pub(crate) fn of_job<H: Host, S, T>(kind: &Kind<S>, session: &H, job: JobId, what: impl FnOnce(&S) -> T) -> Option<T> {
     let mut list = locked((kind.results)(session.work()));
@@ -234,14 +243,15 @@ pub(crate) fn of_job<H: Host, S, T>(kind: &Kind<S>, session: &H, job: JobId, wha
 /// A part of a lane to compute again: where it is, the span it covers alone, its settings and the job it had last.
 pub(crate) type Due<S> = (At, Option<TimeRange>, S, Option<JobId>);
 
-/// The parts of `kind` no job writes and whose settings `due` names, of the session's store now. One whose input was
-/// computed again is left out: [super::lane::lacking] names it once that input is there.
+/// The parts of `kind` whose settings `due` names, of the session's store now, those a job writes included. One whose
+/// input was computed again is left out: [super::lane::lacking] names it once that input is there.
 pub(crate) fn due<H: Host, S: Clone>(kind: &Kind<S>, session: &H, due: impl Fn(&S) -> bool) -> Vec<Due<S>> {
     let (store, captures) = store_now(session);
     let mut list = locked((kind.results)(session.work()));
     let entries = list.of(kind, (store, &captures)).iter();
-    let idle = entries.filter(|entry| entry.running.is_none() && !entry.waits() && due(&entry.settings));
-    idle.map(|entry| ((entry.input, entry.lane), entry.span, entry.settings.clone(), entry.job))
+    let named = entries.filter(|entry| !entry.waits() && due(&entry.settings));
+    named
+        .map(|entry| ((entry.input, entry.lane), entry.span, entry.settings.clone(), entry.job))
         .collect()
 }
 

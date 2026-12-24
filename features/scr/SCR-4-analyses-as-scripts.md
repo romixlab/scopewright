@@ -6,6 +6,7 @@ summary: An analysis written in Rhai stands in the Analyse menu beside the built
 code:
   - crates/domain/sw_script_rhai/src/analyse.rs
   - crates/domain/sw_jobs/src/scripted.rs
+  - crates/domain/sw_jobs/src/scripted/tries.rs
   - crates/domain/sw_commands/src/session/analyses.rs
   - crates/ui/sw_timeline_ui/src/scripted.rs
 tests:

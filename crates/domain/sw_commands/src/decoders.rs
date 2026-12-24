@@ -2,17 +2,19 @@
 
 use crate::calls::cut;
 use crate::host::blocking;
+use crate::lock::locked;
 use crate::process::Process;
 use crate::state::Session;
 use core::fmt;
-use std::sync::Arc;
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
 use sw_api_types::{LimitError, SessionId};
-use sw_decode::{DecoderKind, Halt, Port, as_script, script_id, script_of};
+use sw_decode::{About, DecoderKind, Halt, Params, Port, as_script, script_id, script_of};
 use sw_library_api::{
     DECODERS_MAX, DESCRIPTION_MAX, DecoderDetailOwned, DecoderInfoOwned, ID_MAX, LibraryError, NAME_MAX, PARAMS_MODEL_MAX, PORTS_MAX,
     PortInfoOwned,
 };
-use sw_script::{Go, Limits};
+use sw_script::{FaultKind, Go, Limits};
 use sw_script_api::{ScriptId, ScriptInfoOwned, ScriptTextOwned, ScriptUse};
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
@@ -28,6 +30,8 @@ pub(crate) enum Unready {
     NoLanguage,
     /// The text does not compile.
     Faulty(String),
+    /// What compiles it stopped, died or passed a limit: the same text may compile the next time.
+    Failed(String),
 }
 
 impl fmt::Display for Unready {
@@ -36,7 +40,7 @@ impl fmt::Display for Unready {
             Self::Gone => f.write_str("there is no such decoder script"),
             Self::Waits => f.write_str("the script waits for a first Run"),
             Self::NoLanguage => f.write_str("this app has no language for scripts"),
-            Self::Faulty(why) => f.write_str(why),
+            Self::Faulty(why) | Self::Failed(why) => f.write_str(why),
         }
     }
 }
@@ -54,8 +58,36 @@ pub(crate) fn of_text(process: &Process, text: &ScriptTextOwned, halt: &Halt) ->
     let halt = halt.clone();
     let go = Arc::new(move || if halt.is_any() { Go::End } else { Go::On });
     let kind = language.decoder(&info.name, &text.text, &Limits::default(), go);
-    let kind = kind.map_err(|fault| Unready::Faulty(fault.to_string()))?;
+    let kind = kind.map_err(|fault| match fault.kind {
+        FaultKind::Script => Unready::Faulty(fault.to_string()),
+        FaultKind::Stopped | FaultKind::Limit | FaultKind::Died => Unready::Failed(fault.to_string()),
+    })?;
     Ok(as_script(kind, info.script.0, &info.name))
+}
+
+/// What a text came to: its decoder's name, ports and parameters, or why it does not compile.
+type Compiled = Result<(About, Params), String>;
+
+/// What the decoder scripts of a session came to, each with the text it was compiled from: whoever asks again for the
+/// same text compiles nothing. At most one entry a script the session has.
+#[derive(Default)]
+pub(crate) struct Details {
+    kept: Mutex<BTreeMap<ScriptId, (ScriptTextOwned, Compiled)>>,
+}
+
+impl Details {
+    /// What `text` came to, when it was compiled last. The whole text is compared: another project has the same ids.
+    fn of(&self, text: &ScriptTextOwned) -> Option<Compiled> {
+        let kept = locked(&self.kept);
+        kept.get(&text.info.script).filter(|(of, _)| of == text).map(|(_, compiled)| compiled.clone())
+    }
+
+    /// Keeps what `text` came to, and drops what is of scripts not in `all`.
+    fn keep(&self, text: ScriptTextOwned, compiled: Compiled, all: &[ScriptInfoOwned]) {
+        let mut kept = locked(&self.kept);
+        kept.retain(|script, _| all.iter().any(|one| one.script == *script));
+        kept.insert(text.info.script, (text, compiled));
+    }
 }
 
 /// The decoders the app links, by their ids, then those `session` has as scripts.
@@ -65,33 +97,44 @@ pub(crate) fn list(process: &Process, session: SessionId) -> Result<Vec<DecoderI
     if linked.len().saturating_add(scripts.len()) > DECODERS_MAX {
         return Err(too_many(DECODERS_MAX));
     }
-    linked.iter().map(|kind| info(kind)).chain(scripts.iter().map(script_info)).collect()
+    linked.iter().map(|kind| info(&kind.about)).chain(scripts.iter().map(script_info)).collect()
 }
 
-/// The decoder `id` of `session` with its inputs, outputs and parameters; one that is a script is compiled for it.
+/// The decoder `id` of `session` with its inputs, outputs and parameters; one that is a script is compiled for it, once a
+/// text.
 pub(crate) async fn detail(process: &Arc<Process>, session: &Session, id: &str) -> Result<DecoderDetailOwned, CallError<LibraryError>> {
     let Some(script) = script_of(id) else {
         let kind = sw_decode::decoder(id).ok_or(CallError::Api(LibraryError::UnknownDecoder))?;
-        return detail_of(&kind);
+        return detail_of(&kind.about, kind.params());
     };
     let text = process
         .scripts
         .script(session.id, ScriptId(script))
         .ok_or(CallError::Api(LibraryError::UnknownDecoder))?;
-    let held = Arc::clone(process);
-    let kind = blocking(&*session.tasks, "sw-decoder", move || of_text(&held, &text, &Halt::default())).await?;
-    detail_of(&kind.map_err(|why| match why {
-        Unready::Gone => CallError::Api(LibraryError::UnknownDecoder),
-        why => Error::unavailable(why.to_string()).into(),
-    })?)
+    let compiled = if let Some(kept) = session.decoders.of(&text) {
+        kept
+    } else {
+        let (held, of) = (Arc::clone(process), text.clone());
+        let compile = move || of_text(&held, &of, &Halt::default()).map(|kind| (kind.params(), kind.about));
+        let compiled = match blocking(&*session.tasks, "sw-decoder", compile).await? {
+            Ok((params, about)) => Ok((about, params)),
+            Err(Unready::Faulty(why)) => Err(why),
+            Err(Unready::Gone) => return Err(CallError::Api(LibraryError::UnknownDecoder)),
+            Err(why) => return Err(Error::unavailable(why.to_string()).into()),
+        };
+        let all = process.scripts.of_use(session.id, ScriptUse::Decoder);
+        session.decoders.keep(text, compiled.clone(), &all);
+        compiled
+    };
+    let (about, params) = compiled.map_err(Error::unavailable)?;
+    detail_of(&about, params)
 }
 
-fn detail_of(kind: &DecoderKind) -> Result<DecoderDetailOwned, CallError<LibraryError>> {
-    let params = kind.params();
+fn detail_of(about: &About, params: Params) -> Result<DecoderDetailOwned, CallError<LibraryError>> {
     Ok(DecoderDetailOwned {
-        info: info(kind)?,
-        inputs: ports(&kind.about.inputs)?,
-        outputs: ports(&kind.about.outputs)?,
+        info: info(about)?,
+        inputs: ports(&about.inputs)?,
+        outputs: ports(&about.outputs)?,
         params_hash: params.hash,
         params_model: MaxLen::new(params.model).or(Err(too_many(PARAMS_MODEL_MAX)))?,
     })
@@ -111,8 +154,7 @@ fn script_info(script: &ScriptInfoOwned) -> Result<DecoderInfoOwned, CallError<L
     })
 }
 
-fn info(kind: &DecoderKind) -> Result<DecoderInfoOwned, CallError<LibraryError>> {
-    let about = &kind.about;
+fn info(about: &About) -> Result<DecoderInfoOwned, CallError<LibraryError>> {
     Ok(DecoderInfoOwned {
         // a cut id would name no decoder
         id: MaxLen::new(about.id.clone().into_owned()).or(Err(too_many(ID_MAX)))?,

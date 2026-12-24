@@ -21,7 +21,7 @@ pub use pass::{DecodeError, Pass, Recipe, Stepped};
 pub use rate::{Arrived, Counts, Rate, arrived};
 pub use running::{Host, Place};
 pub use scripted::{Halt, Why, as_script, script_id, script_of};
-pub use sw_decode_api::{BadParams, DecoderKind, ItemType, MakeDecoder, Params, Port};
+pub use sw_decode_api::{About, BadParams, DecoderKind, ItemType, MakeDecoder, Params, Port};
 #[cfg(not(target_arch = "wasm32"))]
 pub use sw_link::WORKER_FILE;
 pub use sw_link::{ANSWER_MAX, EngineError};

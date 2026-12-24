@@ -5,12 +5,15 @@
 //! writes a finished run, and that run takes the place of the one before. So an error, a stop or a new text leaves what
 //! was there, and the lane says that it is of an older text ([ScriptedInfoOwned::revision]).
 //!
-//! A script is run again when its input grows, its settings change or its text changes. A text that failed is not run
-//! again before it changes ([Scripted::tried]). A script that waits for its first Run is never started, whoever asks:
+//! A script is run again when its input grows, its settings change or its text changes. A text that failed over an input
+//! that ended is not run again before it changes ([Scripted::tried]); while the input grows, its lane tells the error
+//! and the next samples run it again ([tries]). A new text ends the job that runs the one before; removing the script
+//! ends its jobs, and what they made stays. A script that waits for its first Run is never started, whoever asks:
 //! its lane has a job that failed with the reason ([wait]). The first Run calls [text_changed].
 
 mod menu;
 mod samples;
+mod tries;
 mod write;
 
 pub use menu::{COMPUTE, REMOVE, chosen};
@@ -19,6 +22,7 @@ pub(crate) use menu::{analyse_entries, settings_entries};
 use crate::analysis::whole::{self, Came, Live, New};
 use crate::analysis::{self, Found, Kind, On, Window, lane, span};
 use crate::jobs::{Ended, Stop};
+use crate::why::failing;
 use crate::work::{Host, Reply, bounded, settings_refused};
 use samples::StoreSamples;
 use std::sync::Arc;
@@ -30,7 +34,8 @@ use sw_producers::series::Series;
 use sw_script::{Go, Language, Limits, MadeData, MadeTrack, Samples, Value};
 use sw_script_api::{ScriptId, ScriptRevision};
 use sw_session_api::{ChangeKind, JobId, ResultLane, ScriptedInfoOwned, ScriptedSettingsOwned, SessionError};
-use wire_weaver::call::CallError;
+use tries::Tries;
+use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
 use ww_si::Count;
 
@@ -58,6 +63,15 @@ pub struct Source {
     pub waits: bool,
     /// The language it is written in.
     pub language: Arc<dyn Language>,
+}
+
+/// Why a session gives no [Source] of a script.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NoScript {
+    /// The project has no such script, or it is no analysis.
+    Unknown,
+    /// This app runs no scripts, for the reason given.
+    NoLanguage(&'static str),
 }
 
 /// What a computed result was made with.
@@ -113,11 +127,6 @@ impl Scripted {
     /// Notes that the text of `revision` was begun, or that its lane said that it `waits`: not again before it changes.
     fn begun(&mut self, (revision, waits): (ScriptRevision, bool)) {
         *(if waits { &mut self.told } else { &mut self.tried }) = revision;
-    }
-
-    /// Whether the text of `revision` was tried and gave no result.
-    fn gave_up(&self, revision: ScriptRevision) -> bool {
-        self.tried == revision && self.revision() != revision
     }
 }
 
@@ -234,43 +243,45 @@ pub(crate) fn first_of<H: Host>(session: &H, output: TrackRef) -> TrackRef {
 pub(crate) fn again<H: Host>(session: (&Arc<H>, ActorId), input: TrackRef, settings: &[u8]) -> Reply<JobId> {
     let read = |settings: &write::SettingsOwned| settings.span;
     let on = span::of_recipe_settings(&**session.0, (input.run, settings), (read, of_record))?;
-    part(session, input, on)
+    part_later(session, input, on)
 }
 
-/// Brings the scripts' lanes up to the runs on them and to their texts: call it when a run or a job ended.
+/// Brings the scripts' lanes up to the runs on them and to their texts: call it when a run or a job ended. A run whose
+/// part failed or was stopped has one, so it is not begun again; the other runs get theirs.
 pub(crate) fn fill<H: Host>((session, actor): (&Arc<H>, ActorId)) {
     for (input, on) in lane::lacking(&KIND, &**session) {
         let at = (input, on.0);
-        let failed = session.script(on.2.settings.script).is_none_or(|source| on.2.gave_up(source.revision));
-        if failed || whole::is_running(&KIND, &**session, at) {
+        if session.script(on.2.settings.script).is_err() || whole::is_running(&KIND, &**session, at) {
             continue;
         }
-        if let Err(error) = part((session, actor), input, on) {
+        if let Err(error) = part_later((session, actor), input, on) {
             lane::refused(&KIND, (session, actor), (input, &[at.1]), &error);
         }
     }
     rerun((session, actor), |_| true);
 }
 
-/// Runs the parts of script `script` again, as its text changed or got its first Run; `actor` is who did that. A part
-/// whose job another one started counts as theirs.
+/// Runs the parts of script `script` again, as its text changed or got its first Run, or ends them, as it was removed;
+/// `actor` is who did that. A part whose job another one started counts as theirs.
 pub fn text_changed<H: Host>(session: &Arc<H>, actor: ActorId, script: ScriptId) {
     rerun((session, actor), |of| of == script);
 }
 
-/// Runs each part again whose script, one `ours` names, has a text it was not tried with.
+/// Runs each part again whose script, one `ours` names, has a text it was not tried with; a job that still runs the text
+/// before ends. The parts of a script that is gone end.
 fn rerun<H: Host>((session, actor): (&Arc<H>, ActorId), ours: impl Fn(ScriptId) -> bool) {
     // no list is locked while the scripts are read
     let all = whole::due(&KIND, &**session, |part| ours(part.settings.script));
     for (at, span, settings, job) in all {
-        let Some(source) = session.script(settings.settings.script) else {
+        let Ok(source) = session.script(settings.settings.script) else {
+            whole::ask_to_stop(&KIND, &**session, at);
             continue;
         };
         if !settings.is_behind((source.revision, source.waits)) {
             continue;
         }
         let added_by = job.and_then(|job| session.work().jobs().get(job).map(|job| job.actor)).unwrap_or(actor);
-        match part((session, added_by), at.0, (at.1, span, settings)) {
+        match part_later((session, added_by), at.0, (at.1, span, settings)) {
             Ok(_) => {}
             // all jobs run: the end of the next one comes here again
             Err(CallError::Api(SessionError::Limit { limit: LimitError::TooMany { .. } })) => return,
@@ -282,20 +293,41 @@ fn rerun<H: Host>((session, actor): (&Arc<H>, ActorId), ours: impl Fn(ScriptId) 
     }
 }
 
+/// When the text of a script is asked for its `settings`, which runs it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Asks {
+    /// Before the job begins, so the command that starts it refuses a wrong setting. Not for a thread that serves calls.
+    Now,
+    /// By the job, which fails for a wrong one: whoever begins it goes on at once.
+    InJob,
+}
+
+/// [begin] for a command that answers for the settings it got.
+fn part<H: Host>(session: (&Arc<H>, ActorId), input: TrackRef, on: On<Scripted>) -> Reply<JobId> {
+    begin(session, input, (on, Asks::Now))
+}
+
+/// [begin] for a part whose settings were taken before: a new text, another run, a project's recipe.
+fn part_later<H: Host>(session: (&Arc<H>, ActorId), input: TrackRef, on: On<Scripted>) -> Reply<JobId> {
+    begin(session, input, (on, Asks::InJob))
+}
+
 /// Runs the script of `on` over `input`'s run alone, a part of its lane, in place of the result before; one that waits
 /// is not run.
-fn part<H: Host>((session, actor): (&Arc<H>, ActorId), input: TrackRef, (lane, span, on): On<Scripted>) -> Reply<JobId> {
+fn begin<H: Host>((session, actor): (&Arc<H>, ActorId), input: TrackRef, ((lane, span, on), asks): (On<Scripted>, Asks)) -> Reply<JobId> {
     let captures = session.tapes().captures().clone();
     if !reads(captures.store(), input) {
         return Err(CallError::Api(SessionError::NotSeries));
     }
-    let source = session
-        .script(on.settings.script)
-        .ok_or_else(|| settings_refused("the project has no such script"))?;
-    let values = if source.waits {
-        Value::Unit
+    let source = session.script(on.settings.script).map_err(|why| match why {
+        NoScript::Unknown => settings_refused("the project has no such script"),
+        NoScript::NoLanguage(why) => Error::unavailable(why).into(),
+    })?;
+    let values = if source.waits || asks == Asks::InJob {
+        None
     } else {
-        values(&source, on.settings.settings.as_str())?
+        let go = Arc::new(|| Go::On);
+        Some(values(&source, on.settings.settings.as_str(), go).map_err(|why| settings_refused(&why))?)
     };
     let window = span::window(&**session, &captures, input, span).ok_or_else(span::uncovered)?;
     let Ok((job, stop)) = session.work().jobs().start(KIND.path, actor, KIND.phase) else {
@@ -330,10 +362,11 @@ fn part<H: Host>((session, actor): (&Arc<H>, ActorId), input: TrackRef, (lane, s
 }
 
 /// The values a call of `source` gets: those its `settings` name, some replaced by `given`, an object of JSON.
-fn values(source: &Source, given: &str) -> Reply<Value> {
-    let own = source.language.settings(&source.text, &Limits::default(), Arc::new(|| Go::On));
-    let own = own.map_err(|fault| settings_refused(&format!("the script's own settings: {fault}")))?;
-    sw_script::analysis::settings(&own, given).map_err(|error| settings_refused(&error.to_string()))
+/// Runs the text while `go` lets it.
+fn values(source: &Source, given: &str, go: Arc<dyn Fn() -> Go + Send + Sync>) -> Result<Value, String> {
+    let own = source.language.settings(&source.text, &Limits::default(), go);
+    let own = own.map_err(|fault| format!("the script's own settings: {fault}"))?;
+    sw_script::analysis::settings(&own, given).map_err(|error| error.to_string())
 }
 
 /// Gives the job of `task` its part of the lane, over `span`: the run it shows. A part that is there keeps what it
@@ -373,8 +406,8 @@ struct Task {
     lane: ResultLane,
     settings: ScriptedSettingsOwned,
     source: Source,
-    /// The settings its call gets.
-    values: Value,
+    /// The settings its call gets; `None` until its job asked the script for them.
+    values: Option<Value>,
     window: Window,
     job: JobId,
     stop: Stop,
@@ -416,19 +449,36 @@ impl Task {
         vec![self.window.range]
     }
 
-    /// Calls the script over what the input holds now: the tracks it makes; `None` once the job is asked to stop.
+    /// What the script asks before each step: whether the job was asked to stop.
+    fn go(&self) -> Arc<dyn Fn() -> Go + Send + Sync> {
+        let stop = self.stop.clone();
+        Arc::new(move || if stop.asked() { Go::End } else { Go::On })
+    }
+
+    /// The settings its calls get; `None` once the job is asked to stop.
+    ///
+    /// # Errors
+    ///
+    /// Why the script's `settings` fail, or do not take those of the lane.
+    fn values(&mut self) -> Result<Option<Value>, String> {
+        let values = match self.values.take() {
+            Some(values) => Ok(values),
+            None => values(&self.source, self.settings.settings.as_str(), self.go()),
+        };
+        if self.stop.asked() { Ok(None) } else { values.map(Some) }
+    }
+
+    /// Calls the script with `values` over what the input holds now: the tracks it makes; `None` once the job is asked to stop.
     ///
     /// # Errors
     ///
     /// Why the input does not read, or the script's error with its line.
-    fn call(&self, captures: &Captures) -> Result<Option<Vec<MadeTrack>>, String> {
+    fn call(&self, captures: &Captures, values: &Value) -> Result<Option<Vec<MadeTrack>>, String> {
         let samples = StoreSamples::open(captures, self.input, self.window.read).map_err(|error| error.to_string())?;
         let samples = Arc::new(samples);
         let input: Arc<dyn Samples> = Arc::clone(&samples) as Arc<dyn Samples>;
-        let stop = self.stop.clone();
-        let go = Arc::new(move || if stop.asked() { Go::End } else { Go::On });
         let limits = Limits { steps_max: Count::new(STEPS_MAX), ..Limits::default() };
-        let made = self.source.language.analyse(&self.source.text, &input, &self.values, &limits, go);
+        let made = self.source.language.analyse(&self.source.text, &input, values, &limits, self.go());
         if self.stop.asked() {
             return Ok(None);
         }
@@ -461,16 +511,25 @@ fn spawn<H: Host>((session, actor): (&Arc<H>, ActorId), captures: Captures, task
 }
 
 /// Runs `task`, whose part shows `output`, to its end and says how it ended.
-async fn run<H: Host>(session: &H, captures: &Captures, (task, mut output): (Task, RunId)) {
-    let ended = rounds(session, captures, (&task, &mut output)).await;
+async fn run<H: Host>(session: &H, captures: &Captures, (mut task, mut output): (Task, RunId)) {
+    let ended = match task.values() {
+        Ok(Some(values)) => rounds(session, captures, (&task, &values, &mut output)).await,
+        Ok(None) => Ok(false),
+        Err(why) => Err(why),
+    };
     if let Err(why) = &ended {
-        logweaver_marks::warn!(
-            name: "script.analysis_failed",
-            "an analysis script failed: {why}",
-            why: str = bounded::<LOGGED_MAX>(why).as_str()
-        );
+        log_failed(why);
     }
     finish((session, captures), (task.job, output), ended);
+}
+
+/// Tells the app's own log `why` a call failed.
+fn log_failed(why: &str) {
+    logweaver_marks::warn!(
+        name: "script.analysis_failed",
+        "an analysis script failed: {why}",
+        why: str = bounded::<LOGGED_MAX>(why).as_str()
+    );
 }
 
 /// Ends job `job`, whose part shows `output`: `true` with all its work done, `false` once it was asked to stop, or why
@@ -489,26 +548,48 @@ fn finish<H: Host>((session, captures): (&H, &Captures), (job, output): (JobId, 
     session.note(ChangeKind::Jobs);
 }
 
-/// Calls the script of `task` until its input is all there: `true`; `false` once the job is asked to stop. While the input
-/// is recorded it is called again when that holds more, at most once in [Host::pause]. `output` is what its part shows.
-async fn rounds<H: Host>(session: &H, captures: &Captures, (task, output): (&Task, &mut RunId)) -> Result<bool, String> {
+/// Calls the script of `task` with `values` until its input is all there: `true`; `false` once the job is asked to stop. While the input
+/// is recorded it is called again when that holds more, at most once in [Tries::pause], also after an error: more samples
+/// may be what it lacks. `output` is what its part shows.
+async fn rounds<H: Host>(session: &H, captures: &Captures, (task, values, output): (&Task, &Value, &mut RunId)) -> Result<bool, String> {
     let mut live = Live::of(captures, task.input, task.window.read.map(TickSpan::end));
+    let mut tries = Tries::default();
     loop {
         if task.stop.asked() {
             return Ok(false);
         }
         // both before the call: what comes while the script runs is read by the next
         let grows = live.grows(session, captures);
-        let pause = session.pause();
-        let Some(made) = task.call(captures)? else { return Ok(false) };
-        if !show(session, captures, (task, &mut *output), (made, !grows))? {
-            return Ok(false);
-        }
-        if !grows {
-            return Ok(true);
-        }
-        session.work().jobs().progress(task.job, analysis::Done::bounded(1000).unbounded(), FOLLOWING);
+        let pause = session.pause(tries.pause());
+        let phase = match try_once(session, captures, (task, values, &mut *output), !grows) {
+            Ok(true) if grows => {
+                tries.worked();
+                FOLLOWING.to_owned()
+            }
+            Err(why) if grows => {
+                tries.failed();
+                log_failed(&why);
+                failing(&why)
+            }
+            ended => return ended,
+        };
+        session.work().jobs().progress(task.job, analysis::Done::bounded(1000).unbounded(), &phase);
+        session.note(ChangeKind::Jobs);
         live.more(captures, &task.stop, pause).await;
+    }
+}
+
+/// Calls the script of `task` with `values` over what its input holds now, for the `last` time or not, and shows what it made: `false`
+/// once the job is asked to stop.
+fn try_once<H: Host>(
+    session: &H,
+    captures: &Captures,
+    (task, values, output): (&Task, &Value, &mut RunId),
+    last: bool,
+) -> Result<bool, String> {
+    match task.call(captures, values)? {
+        Some(made) => show(session, captures, (task, output), (made, last)),
+        None => Ok(false),
     }
 }
 
@@ -574,7 +655,6 @@ mod tests {
         let tried = Scripted { tried: revision(4), ..part };
         assert!(!tried.is_behind((revision(4), false)), "a text that failed is not run again before it changes");
         assert!(tried.is_behind((revision(5), false)), "the next text is");
-        assert!(tried.gave_up(revision(4)), "the lane shows the result before");
     }
 
     #[test]

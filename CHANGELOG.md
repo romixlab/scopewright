@@ -164,6 +164,16 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `track()` refuses a name already used with another unit or kind (SCR-4).
 - `settings()` of an analysis can use the byte functions (SCR-4).
 - The Modbus example dates an answer at its first byte (SCR-1).
+- A script that fails while its input records tells the error on its lane and runs again with more samples (SCR-4).
+- A new text of an analysis script takes over at once while it follows a recording; a removed script ends (SCR-4).
+- A failed or stopped script no longer keeps later recordings on its lane from being computed (SCR-4).
+- A script's series at uneven times holds up to 1,000,000 values, not 100,000 (SCR-4).
+- The Decoders panel compiles a decoder script once per text, not once a second (DEC-6).
+- A decoder's "behind" is how long its oldest undecoded item has waited, not the distance between items (DEC-6).
+- A decoder's share of the time no longer includes writing its items to the recording (DEC-6).
+- Starting, editing, undo and redo of an analysis script no longer hold up other calls (SCR-4).
+- Every track of a script's result has its head line, not only the first (SCR-4).
+- An app that runs no scripts says so, not that the project has no such script (SCR-4).
 - An agent on another PC and its scripts use only files in the app's folders, whatever `agents.*` says (AI-32, AI-9).
 - An agent on another PC asks the person before it opens or compares projects (AI-32).
 - An agent in a tile keeps a tab on its tile's project alone (AI-27).
