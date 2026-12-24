@@ -40,10 +40,8 @@ fn has(text: &str, name: &str) -> Completion {
 fn a_path_is_completed_level_by_level() {
     assert_eq!(has("ses^", "session").kind, Offer::Area);
     assert_eq!(names_at("let a = 1;\nlet b = session.history.und^"), ["undo"], "only what starts so");
-    assert!(
-        names_at("nothing.^").iter().all(|name| ["next", "take_lines"].contains(&name.as_str())),
-        "a variable"
-    );
+    let of_variable = offered("nothing.^", ScriptUse::Program).entries;
+    assert!(of_variable.iter().all(|entry| entry.kind == Offer::Function), "a variable");
     let from = offered("let b = session.history.und^", ScriptUse::Program).from;
     assert_eq!(from, TextPlace { line: 1, column: 25 }, "the name replaces what is behind the dot");
 }
@@ -55,7 +53,9 @@ fn areas_come_before_commands_with_arguments_and_docs() {
     assert!(first_command > 0, "there are areas");
     let is_sorted = |entries: &[Completion]| entries.is_sorted_by(|a, b| a.name <= b.name);
     assert!(found[..first_command].iter().all(|entry| entry.kind == Offer::Area), "areas first");
-    assert!(is_sorted(&found[..first_command]) && is_sorted(&found[first_command..]), "by name");
+    let first_function = found.iter().position(|entry| entry.kind == Offer::Function).expect("the wait for an error");
+    let of_app = is_sorted(&found[..first_command]) && is_sorted(&found[first_command..first_function]);
+    assert!(of_app && is_sorted(&found[first_function..]), "by name");
     let new = has("session.^", "new");
     assert_eq!((new.takes.as_str(), new.kind), ("(name)", Offer::Command(CommandKind::Method)));
     assert_eq!(new.summary, "Opens a new, empty session and binds the caller to it.");
@@ -111,7 +111,8 @@ fn each_use_has_its_own_functions() {
     assert!(!analysis.iter().any(|name| ["sleep", "session", "pw0"].contains(&name.as_str())), "{analysis:?}");
     assert!(names("^", ScriptUse::Decoder).contains(&"out.put".to_owned()), "a decoder writes items");
     assert_eq!(names("out.p^", ScriptUse::Decoder), ["put", "put"], "over one chunk, or from one to another");
-    assert!(names("session.^", ScriptUse::Decoder).iter().all(|name| name == "take_lines"), "no commands");
+    let of_variable = offered("session.^", ScriptUse::Decoder).entries;
+    assert!(of_variable.iter().all(|entry| entry.kind == Offer::Function), "no commands");
 }
 
 #[test]
@@ -130,4 +131,36 @@ fn what_is_too_much_is_counted() {
 fn a_comment_offers_nothing() {
     assert!(names_at("// ses^").is_empty());
     assert!(names_at("print(\"ses^").is_empty(), "nor does a text");
+}
+
+#[test]
+fn a_role_that_is_no_word_is_offered_in_brackets() {
+    let mut table = table();
+    let model = table.iter().next().expect("a command").model.clone();
+    table.add("devices.bench-left.", &[8, 0], &model);
+    let offered = |text: &str| {
+        let column = u32::try_from(text.len() + 1).expect("a short text");
+        let found = complete(text, TextPlace { line: 1, column }, ScriptUse::Program, &table);
+        found.entries.into_iter().map(|entry| entry.name).collect::<Vec<_>>()
+    };
+    for text in ["ben", "dev"] {
+        assert!(offered(text).contains(&"devices[\"bench-left\"]".to_owned()), "{text}: {:?}", offered(text));
+    }
+    assert_eq!(offered("devices.b"), Vec::<String>::new(), "Rhai reads `devices.bench-left` as a minus");
+    assert_eq!(offered("devices[\"bench-left\"].session.history.und"), ["undo"], "what follows it is completed");
+}
+
+#[test]
+fn the_functions_over_bytes_and_quantities_are_offered() {
+    let names = |marked: &str, used_as: ScriptUse| -> Vec<String> {
+        offered(marked, used_as).entries.into_iter().map(|entry| entry.name).collect()
+    };
+    for used_as in [ScriptUse::Program, ScriptUse::Analysis, ScriptUse::Decoder] {
+        assert_eq!(names("let sum = crc16^", used_as), ["crc16_ccitt", "crc16_modbus"]);
+        assert_eq!(names("data.u16^", used_as), ["u16_be", "u16_le"]);
+        assert_eq!(names("level.val^", used_as), ["value"]);
+    }
+    assert_eq!(names("chunk.sta^", ScriptUse::Decoder), ["start"]);
+    assert_eq!(names("session.wait_e^", ScriptUse::Program), ["wait_error"]);
+    assert_eq!(names("pw0.wait_e^", ScriptUse::Program), Vec::<String>::new(), "only the session has it");
 }
