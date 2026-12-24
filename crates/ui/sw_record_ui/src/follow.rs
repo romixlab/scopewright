@@ -1,32 +1,322 @@
-//! The stream of levels of the inputs the panel shows.
-
-use egui::Context;
-use std::collections::BTreeSet;
-use sw_api::sw_session_api::SourceReadingOwned;
-use sw_panels::Api;
+//! The levels the panel listens to while it is drawn: the inputs it shows, followed as one reader (REC-13).
+//!
+//! Whether an input is taken from the program that uses it holds for a whole stream of readings, so the inputs the
+//! person takes over have a stream of their own.
 
 use crate::model::Key;
+use egui::Context;
+use futures_lite::StreamExt as _;
+use std::collections::BTreeSet;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use sw_api::sw_api_types::{RoleOwned, SessionTime, SourceRefOwned};
+use sw_api::sw_session_api::{
+    InputState, Inputs as _, READINGS_SOURCES_MAX, Session as _, SessionError, SourceReadingOwned,
+};
+use sw_api::{Caller, Scopewright as _};
+use sw_panels::{Api, window_time};
+use ve_basics::calls::im_promise::{Follow as Stream, FollowEnd};
+use wire_weaver::call::CallError;
+use wire_weaver::promise::{Opens, Streamed};
+use ww_api::prelude::MaxLen;
+use ww_si::units::Item;
+use ww_si::{Count, Millis, Nanos};
 
-/// What the panel follows now.
+/// The time between two readings of an input: the bars move on their own between them.
+const EVERY: Millis<u32> = Millis::new(50);
+
+/// How long after a stream ended or was refused it is opened again.
+const REOPEN: Millis<u64> = Millis::new(1_000);
+
+/// Most readings of one stream taken in a frame; the rest wait for the next one.
+const READINGS_PER_FRAME_MAX: Count<Item, u32> = Count::new(1_024);
+
+/// Most readings of one input that come while the panel is not drawn before its stream ends: those of two seconds.
+const UNSEEN_MAX: Count<Item, u64> = Count::new(40);
+
+/// An item of a stream: its open first, then the readings, or the error that ends it.
+type Reading = Result<Streamed<(), SourceReadingOwned>, CallError<SessionError>>;
+
+/// The inputs of one stream.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Asked {
+    inputs: Vec<Key>,
+    /// Whether they are taken from the program that uses them.
+    take_over: bool,
+}
+
+/// The inputs whose levels the panel follows.
 #[derive(Debug, Default)]
 pub(crate) struct Follow {
-    /// The inputs of the stream that runs.
-    inputs: BTreeSet<Key>,
+    streams: Vec<Heeded>,
+    /// The streams of the inputs asked for before, kept until those that replace them are open: an input in both is
+    /// not closed in between.
+    before: Vec<Heeded>,
 }
 
 impl Follow {
     /// Follows `inputs`, taking those of `take_over` from the program that uses them, and gives the readings that came
-    /// since the last call. The stream is opened again when either set changes and closed when `inputs` is empty; a
-    /// panel that is not drawn follows nothing.
-    // TODO(REC-13): open `session.inputs.readings`; nothing is heard yet
+    /// since the last frame. An input whose stream ended gives one reading without channels, so no level stands still.
+    ///
+    /// The stream is opened again when either set changes and closed when `inputs` is empty; a panel that is not drawn
+    /// follows nothing.
     pub(crate) fn poll(
         &mut self,
-        _ctx: &Context,
-        _api: &Api,
+        ctx: &Context,
+        api: &Api,
         inputs: BTreeSet<Key>,
-        _take_over: &BTreeSet<Key>,
+        take_over: &BTreeSet<Key>,
     ) -> Vec<SourceReadingOwned> {
-        self.inputs = inputs;
-        Vec::new()
+        self.ask(streams_of(inputs, take_over));
+        let mut heard = Vec::new();
+        for stream in &mut self.streams {
+            stream.take(ctx, api, &mut heard);
+        }
+        if !self.streams.iter().any(Heeded::is_opening) {
+            self.before.clear();
+        }
+        heard
+    }
+
+    /// Keeps the streams of `asked` that run and adds those that do not.
+    fn ask(&mut self, asked: Vec<Asked>) {
+        let running = std::mem::take(&mut self.streams);
+        let (kept, left) = running.into_iter().partition::<Vec<_>, _>(|stream| asked.contains(&stream.asked));
+        self.streams = kept;
+        if !left.is_empty() {
+            self.before = left;
+        }
+        for asked in asked {
+            if !self.streams.iter().any(|stream| stream.asked == asked) {
+                self.streams.push(Heeded { asked, link: Link::Closed(Millis::new(0)) });
+            }
+        }
+    }
+}
+
+/// The streams `inputs` need: those of `take_over` apart from the others, each as many as one stream follows.
+fn streams_of(inputs: BTreeSet<Key>, take_over: &BTreeSet<Key>) -> Vec<Asked> {
+    let (taken, others) = inputs.into_iter().partition::<Vec<_>, _>(|input| take_over.contains(input));
+    [(others, false), (taken, true)]
+        .into_iter()
+        .flat_map(|(inputs, take_over)| {
+            let streams = inputs.chunks(READINGS_SOURCES_MAX).map(|inputs| Asked { inputs: inputs.to_vec(), take_over });
+            streams.collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+/// Where the panel stands with a stream.
+#[derive(Debug)]
+enum Link {
+    /// Opened at this time of the window's clock.
+    Closed(Millis<u64>),
+    /// Followed; `is_open` once the session answered the open.
+    Following {
+        stream: Stream<Reading>,
+        watched: Watched,
+        is_open: bool,
+    },
+}
+
+/// A stream of readings and what it was opened for.
+#[derive(Debug)]
+struct Heeded {
+    asked: Asked,
+    link: Link,
+}
+
+impl Heeded {
+    /// Whether the session has not answered the open yet.
+    fn is_opening(&self) -> bool {
+        matches!(self.link, Link::Following { is_open: false, .. })
+    }
+
+    /// Adds the readings that came to `heard`, opening the stream when it is time to. The runtime wakes `ctx` for each
+    /// reading.
+    fn take(&mut self, ctx: &Context, api: &Api, heard: &mut Vec<SourceReadingOwned>) {
+        let now = window_time(ctx);
+        let (stream, watched, is_open) = match &mut self.link {
+            Link::Closed(until) if now < *until => return ctx.request_repaint_after(until.saturating_sub(now).into()),
+            Link::Closed(_) => {
+                self.link = open(api, &self.asked);
+                return;
+            }
+            Link::Following { stream, watched, is_open } => (stream, watched, is_open),
+        };
+        watched.seen();
+        let max = usize::try_from(READINGS_PER_FRAME_MAX.get()).unwrap_or(usize::MAX);
+        let mut is_refused = false;
+        for item in stream.take(max) {
+            match item {
+                Ok(Streamed::Opened(())) => *is_open = true,
+                Ok(Streamed::Item(reading)) => heard.push(reading),
+                Err(_) => is_refused = true,
+            }
+        }
+        if stream.has_items() {
+            ctx.request_repaint();
+        } else if is_refused || stream.ended().is_some() {
+            // One that ended while nobody looked is opened at once.
+            let is_unseen = stream.ended() == Some(FollowEnd::Ended) && watched.ran_out();
+            let until = if is_unseen { now } else { now.saturating_add(REOPEN) };
+            self.link = Link::Closed(until);
+            heard.extend(self.asked.inputs.iter().filter_map(source).map(nothing));
+            ctx.request_repaint_after(until.saturating_sub(now).into());
+        }
+    }
+}
+
+/// The stream of `asked`, followed on the session's runtime until the panel is not drawn any more.
+fn open(api: &Api, asked: &Asked) -> Link {
+    let watched = Watched::new(asked.inputs.len());
+    let sources: Vec<SourceRefOwned> = asked.inputs.iter().filter_map(source).collect();
+    let (caller, take_over, seen) = (sw_panels::caller(api), asked.take_over, watched.clone());
+    let make = move || {
+        let seen = seen.clone();
+        let opened = Opens::opened(readings(caller.clone(), sources.clone(), take_over));
+        opened.take_while(move |_| seen.item())
+    };
+    Link::Following {
+        stream: Stream::spawn(api.runtime(), "record.readings", make),
+        watched,
+        is_open: false,
+    }
+}
+
+/// The type of an open that answers with a stream of readings.
+type Opened = Result<Result<((), wire_weaver::call::ItemStream<SourceReadingOwned>), SessionError>, wire_weaver::call::Error>;
+
+/// Opens the readings of `sources` as the person at the window.
+async fn readings(api: Caller, sources: Vec<SourceRefOwned>, take_over: bool) -> Opened {
+    let cx = api.cx();
+    let sources = MaxLen::new(sources).unwrap_or_default();
+    api.session().inputs().readings(&cx, sources, EVERY, take_over).await
+}
+
+/// The input `key` names; `None` for a name longer than the session takes, which it never lists.
+fn source(key: &Key) -> Option<SourceRefOwned> {
+    Some(SourceRefOwned {
+        role: RoleOwned(MaxLen::new(key.role.clone()).ok()?),
+        path: MaxLen::new(key.path.clone()).ok()?,
+    })
+}
+
+/// A reading of `source` that says nothing is heard of it.
+fn nothing(source: SourceRefOwned) -> SourceReadingOwned {
+    SourceReadingOwned {
+        source,
+        state: InputState::Closed,
+        at: SessionTime::new(Nanos::new(0)),
+        over: Nanos::new(0),
+        channels: MaxLen::default(),
+        recording: None,
+    }
+}
+
+/// Whether anyone looks at the levels of one stream: the panel says so in each frame it is drawn, and the stream ends
+/// once it no longer does, which lets the inputs go.
+#[derive(Debug, Clone)]
+struct Watched(Arc<Watch>);
+
+#[derive(Debug)]
+struct Watch {
+    /// The readings since the panel was drawn last.
+    unseen: AtomicU64,
+    /// The most of them before the stream ends.
+    max: Count<Item, u64>,
+    /// Whether the stream ended because nobody looked; it stays so.
+    ran_out: AtomicBool,
+}
+
+impl Watched {
+    /// The watch of a stream of `inputs` inputs.
+    // spirit-level: allow(exact-units-plain-number) the length of a list
+    fn new(inputs: usize) -> Self {
+        let inputs = u64::try_from(inputs).unwrap_or(u64::MAX).max(1);
+        Self(Arc::new(Watch {
+            unseen: AtomicU64::new(0),
+            max: Count::new(UNSEEN_MAX.get().saturating_mul(inputs)),
+            ran_out: AtomicBool::new(false),
+        }))
+    }
+
+    /// The panel was drawn.
+    fn seen(&self) {
+        self.0.unseen.store(0, Ordering::Relaxed);
+    }
+
+    /// Whether the stream ended because the panel was not drawn.
+    fn ran_out(&self) -> bool {
+        self.0.ran_out.load(Ordering::Acquire)
+    }
+
+    /// Counts an item; whether the stream goes on.
+    fn item(&self) -> bool {
+        let goes_on = self.0.unseen.fetch_add(1, Ordering::Relaxed) < self.0.max.get();
+        if !goes_on {
+            self.0.ran_out.store(true, Ordering::Release);
+        }
+        goes_on
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn key(at: usize) -> Key {
+        Key { role: format!("audio{at:03}"), path: "samples".to_owned() }
+    }
+
+    #[test]
+    fn an_input_taken_over_has_a_stream_of_its_own() {
+        let inputs = BTreeSet::from([key(0), key(1), key(2)]);
+        let streams = streams_of(inputs, &BTreeSet::from([key(1), key(7)]));
+        assert_eq!(
+            streams,
+            [
+                Asked { inputs: vec![key(0), key(2)], take_over: false },
+                Asked { inputs: vec![key(1)], take_over: true },
+            ]
+        );
+    }
+
+    #[test]
+    fn no_input_needs_no_stream_and_many_need_several() {
+        assert_eq!(streams_of(BTreeSet::new(), &BTreeSet::from([key(0)])), []);
+        let many = streams_of((0..=READINGS_SOURCES_MAX).map(key).collect(), &BTreeSet::new());
+        let lengths: Vec<usize> = many.iter().map(|asked| asked.inputs.len()).collect();
+        assert_eq!(lengths, [READINGS_SOURCES_MAX, 1]);
+    }
+
+    #[test]
+    fn a_change_keeps_the_streams_it_does_not_touch() {
+        let mut follow = Follow::default();
+        let taken = BTreeSet::from([key(2)]);
+        follow.ask(streams_of(BTreeSet::from([key(0), key(2)]), &taken));
+        follow.ask(streams_of(BTreeSet::from([key(0), key(1), key(2)]), &taken));
+
+        let asked: Vec<&Asked> = follow.streams.iter().map(|stream| &stream.asked).collect();
+        assert_eq!(asked.len(), 2);
+        assert!(asked.contains(&&Asked { inputs: vec![key(2)], take_over: true }));
+        assert!(asked.contains(&&Asked { inputs: vec![key(0), key(1)], take_over: false }));
+        assert_eq!(follow.before.len(), 1, "the stream before runs until the new one is open");
+    }
+
+    #[test]
+    fn a_stream_nobody_looks_at_ends() {
+        let watched = Watched::new(1);
+        for _ in 0..UNSEEN_MAX.get() {
+            assert!(watched.item());
+        }
+        watched.seen();
+        assert!(watched.item(), "it was looked at in time");
+        for _ in 1..UNSEEN_MAX.get() {
+            assert!(watched.item());
+        }
+        assert!(!watched.ran_out());
+        assert!(!watched.item());
+        assert!(watched.ran_out());
     }
 }
