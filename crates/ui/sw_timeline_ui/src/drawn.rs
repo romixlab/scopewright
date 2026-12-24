@@ -25,7 +25,6 @@ use sw_capture::eventfull_store::{LaneTrack, Store};
 use sw_capture::{Tick, TickSpan};
 use sw_commands::{Commands, RunsExtent};
 use ve_theme::Tokens;
-use ve_widget::context::Context;
 
 /// The session time a fresh panel shows.
 const WINDOW_SPAN: Secs<u32> = Secs::new(10);
@@ -39,6 +38,8 @@ pub(crate) struct Drawn {
     pub(crate) timeline: Timeline,
     /// The store the timeline reads.
     store: Arc<Store>,
+    /// The window it is drawn in.
+    window: sw_panels::Home,
     /// The project it draws, as the tile's places tell it from the others.
     pub(crate) home: place::Home,
     /// The captures the timeline reads, where a played file's sound is read too.
@@ -89,7 +90,7 @@ pub(crate) fn project_colours(ui: &egui::Ui, commands: &Commands) -> ColourHook 
 impl Drawn {
     pub(crate) fn new(
         commands: &Commands,
-        (ctx, cx): (&egui::Context, &Context),
+        (ctx, window): (&egui::Context, &sw_panels::Home),
         ((actions, spans), sending): (Menus, &Sending),
         (clock, id): (Arc<dyn PlayClock>, TimelineId),
         places: &place::Places,
@@ -115,7 +116,7 @@ impl Drawn {
         timeline.set_run_names(Some(Box::new(move |run| named.file_of(run))));
         timeline.set_comments(Some(CommentView::new(key)));
         timeline.set_comment_writer(sending.outbox(commands).map(|outbox| Box::new(outbox) as Box<dyn CommentWriter>));
-        let lanes = sw_panels::render_state(cx).and_then(|rs| GpuLanes::new(ctx, Some(&rs)).ok());
+        let lanes = crate::xy::gpu_lanes(ctx, window);
         let lane_folds = LaneFolds::given(ctx);
         let (layout, kept) = compared::Kept::of(commands, ("session", lane_folds));
         // a lane the project keeps settings of has had its axis set, and a person may have turned it since
@@ -124,6 +125,7 @@ impl Drawn {
             stores,
             timeline,
             store: Arc::clone(captures.store()),
+            window: window.clone(),
             home: place::Home::of(&captures),
             captures: captures.clone(),
             view,
@@ -223,8 +225,17 @@ impl Drawn {
         self.settle(ui.ctx(), heads);
         hints::publish_pointer(ui.ctx(), self.timeline.id(), &self.view, self.lanes_area, self.layout.arrangement.orientation);
         crate::looked::answer(ui, commands, self);
+        linked::drew(ui.ctx(), self.view.clock().key());
         let spanned = response.selection_action.and_then(|id| Some((id, self.view.selection().range()?)));
         Ok(((response.lane_action.or(switched), response.unsaved, spanned), self.lanes_area))
+    }
+
+    /// The panel, and its [sw_panels::Home] with it, moved to the window of `ctx`: what the last window's GPU drew is made
+    /// again; the view, the selection and the folds stay.
+    pub(crate) fn changed_window(&mut self, ctx: &egui::Context) {
+        self.timeline.moved(ctx);
+        self.lanes = crate::xy::gpu_lanes(ctx, &self.window);
+        self.drawn = false;
     }
 
     /// Gives the lanes just drawn what `heads` say of them. Their kinds, and so their heights and what their heads say,
@@ -260,7 +271,7 @@ impl Drawn {
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn drive(&mut self, ctx: &egui::Context, (now, playback): (Now, &mut Playback)) -> Result<(), String> {
         let (clock, run) = (self.view.clock().key(), self.run(now));
-        let stage = crate::play::Stage { captures: &self.captures, clock, ctx, run };
+        let stage = crate::play::Stage { captures: &self.captures, clock, window: &self.window, ctx, run };
         playback.drive(&mut self.view, &stage)?;
         if playback.plays() {
             ctx.request_repaint();

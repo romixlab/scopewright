@@ -15,6 +15,20 @@ pub struct Notice {
     pub tone: Tone,
     /// What happened.
     pub text: String,
+    /// The action it offers, as its button's label and its id.
+    pub offer: Option<(&'static str, &'static str)>,
+}
+
+impl Notice {
+    /// A notice of `text` in `tone` that offers nothing.
+    pub fn new(tone: Tone, text: String) -> Self {
+        Self { tone, text, offer: None }
+    }
+
+    /// The notice with a button `label` that runs the action `id`.
+    pub(crate) fn offering(self, label: &'static str, id: &'static str) -> Self {
+        Self { offer: Some((label, id)), ..self }
+    }
 }
 
 /// Starts the read `read` makes on `api`, the read `name`, when `feed`'s trigger says one is due, and returns what
@@ -58,10 +72,7 @@ where
 {
     let sent = feed.send(|| sw_panels::run(api, Spec::command(name), command)).is_ok();
     if !sent {
-        notices.push(Notice {
-            tone: Tone::Crit,
-            text: format!("{what} was not sent: too many commands wait"),
-        });
+        notices.push(Notice::new(Tone::Crit, format!("{what} was not sent: too many commands wait")));
     }
     sent
 }

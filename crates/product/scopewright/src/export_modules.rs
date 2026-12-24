@@ -33,12 +33,6 @@ pub fn relay(args: impl IntoIterator<Item = std::ffi::OsString>) -> Option<event
     (args.next()? == RELAY).then(|| eventfull_module_host::relay_main(args))
 }
 
-/// Shows the programs of `commands` in the Settings window of `ctx` from now on.
-#[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn show(ctx: &egui::Context, commands: &sw_commands::Commands) {
-    page::keep(ctx, commands.clone());
-}
-
 /// Looks for export programs and lets `commands` start them, each through this very program.
 ///
 /// # Errors

@@ -5,6 +5,7 @@ use core::time::Duration;
 use eventfull_module_api::PermissionKindOwned;
 use eventfull_module_host::{Grant, Grants, ModuleFile, PersonsAct, Place, Standing};
 use std::sync::{Arc, Mutex, PoisonError};
+use sw_across::Across;
 use sw_commands::{Commands, ExportProgramRow};
 use ve_theme::{ActionButton, Tip, Tone, UiExt as _};
 
@@ -13,24 +14,9 @@ const LOOK_EVERY: Duration = Duration::from_millis(100);
 /// Why nothing changes while the folders are read.
 const LOOKING: &str = "The programs are being read; it takes a moment";
 
-/// What the page keeps between frames. Never saved: a question half answered allows nothing.
-struct Kept {
-    commands: Commands,
-    /// The program the person is asked about.
-    asking: Option<Asking>,
-}
-
-type Shared = Arc<Mutex<Kept>>;
-
-fn key() -> egui::Id {
-    egui::Id::new("scopewright::export_modules")
-}
-
-/// Keeps `commands` in `ctx` for the page.
-pub(super) fn keep(ctx: &egui::Context, commands: Commands) {
-    let shared: Shared = Arc::new(Mutex::new(Kept { commands, asking: None }));
-    ctx.data_mut(|data| data.insert_temp(key(), shared));
-}
+/// The program the person is asked about, in the window they are asked in. Never saved: a question half answered allows
+/// nothing.
+type Asked = Arc<Mutex<Option<Asking>>>;
 
 /// What a click on the page asks for.
 enum Act {
@@ -40,18 +26,18 @@ enum Act {
     Forget(String),
 }
 
-/// The page's body, with what [keep] left in `ctx`.
+/// The page's body, in any window of the app.
 pub(super) fn ui(ctx: &egui::Context, ui: &mut egui::Ui) {
-    let Some(shared) = ctx.data(|data| data.get_temp::<Shared>(key())) else {
+    let Some(commands) = crate::lasso::commands(ctx) else {
         ui.label("This window has no session, so it lists no programs.");
         return;
     };
-    let mut kept = shared.lock().unwrap_or_else(PoisonError::into_inner);
-    let kept = &mut *kept;
-    let shown = kept.commands.export_programs();
+    let asked = ctx.data_mut(|data| data.get_temp_mut_or_default::<Asked>(egui::Id::new("scopewright::export_modules")).clone());
+    let mut asking_now = asked.lock().unwrap_or_else(PoisonError::into_inner);
+    let shown = commands.export_programs();
     // A question is about these very files: other ones there now are asked about anew.
     let is_there = |asking: &Asking| shown.programs.iter().any(|row| row.module.as_ref().is_ok_and(|(file, _)| file == asking.file()));
-    kept.asking.take_if(|asking| !is_there(asking));
+    asking_now.take_if(|asking| !is_there(asking));
     if shown.is_looking {
         ctx.request_repaint_after(LOOK_EVERY);
     }
@@ -75,26 +61,27 @@ pub(super) fn ui(ctx: &egui::Context, ui: &mut egui::Ui) {
             ui.separator();
             act = program(ui, row).or(act.take());
             let is_asked = |asking: &&mut Asking| row.module.as_ref().is_ok_and(|(file, _)| file == asking.file());
-            let answer = kept.asking.as_mut().filter(is_asked).and_then(|asking| asking.ui(ui));
+            let answer = asking_now.as_mut().filter(is_asked).and_then(|asking| asking.ui(ui));
             match answer {
                 Some(Answer::Allow) => {
-                    if let Some(asking) = kept.asking.take() {
-                        allow(&kept.commands, asking);
+                    if let Some(asking) = asking_now.take() {
+                        allow(&commands, asking);
+                        Across::of(ctx).wake_all();
                     }
                 }
-                Some(Answer::Not) => kept.asking = None,
+                Some(Answer::Not) => *asking_now = None,
                 None => {}
             }
         });
     }
     match act {
-        Some(Act::Look) => kept.commands.look_for_export_programs(),
-        Some(Act::Ask(asking)) => kept.asking = Some(asking),
-        Some(Act::TakeBack(module, grant)) => kept.commands.take_back_from_export_program(module, grant),
-        Some(Act::Forget(module)) => kept.commands.forget_export_program(module),
+        Some(Act::Look) => commands.look_for_export_programs(),
+        Some(Act::Ask(asking)) => *asking_now = Some(asking),
+        Some(Act::TakeBack(module, grant)) => commands.take_back_from_export_program(module, grant),
+        Some(Act::Forget(module)) => commands.forget_export_program(module),
         None => return,
     }
-    ctx.request_repaint();
+    Across::of(ctx).wake_all();
 }
 
 /// Allows what the person answered with a click on the question's button: the one place that says they did.

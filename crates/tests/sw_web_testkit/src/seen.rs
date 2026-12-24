@@ -35,6 +35,8 @@ pub struct Seen {
     pub frames: Vec<Frame>,
     /// The errors of the console, the page and its policy.
     pub errors: Vec<String>,
+    /// What the test's own scripts in the page told, oldest first.
+    pub notes: Vec<String>,
     /// The pictures of the canvas asked for, as PNG.
     pub pictures: Vec<Vec<u8>>,
 }
@@ -44,6 +46,7 @@ pub struct Seen {
 #[serde(untagged)]
 enum Told {
     Error { error: String },
+    Note { note: String },
     Frame(Frame),
 }
 
@@ -54,6 +57,7 @@ impl Seen {
     pub(crate) fn take(&mut self, text: &str) {
         match serde_json::from_str(text) {
             Ok(Told::Error { error }) => self.errors.push(error),
+            Ok(Told::Note { note }) => self.notes.push(note),
             Ok(Told::Frame(frame)) => self.frames.push(frame),
             Err(error) => self.errors.push(format!("the harness told {text:?}: {error}")),
         }

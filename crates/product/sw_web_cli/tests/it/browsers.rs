@@ -95,7 +95,7 @@ fn live(page: &Page, name: &str) {
 }
 
 /// Waits until the view of the page's device is open.
-fn device_opens(page: &Page, name: &str) {
+pub(crate) fn device_opens(page: &Page, name: &str) {
     let seen = page.wait(PATIENCE, |seen| !device(seen).is_empty() || !seen.errors.is_empty());
     keep(page, name);
     let seen = seen.unwrap_or_else(|seen| panic!("the device neither opened nor failed in {} frames", seen.last()));
@@ -149,7 +149,7 @@ fn firefox_opens_the_demo_with_webgl() {
 
 /// Starts a pretend dongle with a phone on its plug, whose clock runs as a real one's until the answer is dropped: by
 /// itself the mock takes no reading.
-fn running_dongle(device: &str) -> tokio::sync::oneshot::Sender<()> {
+pub(crate) fn running_dongle(device: &str) -> tokio::sync::oneshot::Sender<()> {
     let mock = MockDevice::start_scene(device, Scene::Phone);
     let (end, mut ended) = tokio::sync::oneshot::channel();
     std::thread::spawn(move || {

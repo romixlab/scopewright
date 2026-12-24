@@ -165,6 +165,17 @@ impl Page {
         self.ask(format!("click {x} {y}"))
     }
 
+    /// Presses `keys` in the app, such as `Control+Shift+S`. `None` when the page is gone.
+    pub fn key(&self, keys: &str) -> Option<()> {
+        self.ask(format!("key {keys}"))
+    }
+
+    /// Has the page note whether it would ask before it closes: `leaving asks`, or `leaving is free`. `None` when the
+    /// page is gone.
+    pub fn leave(&self) -> Option<()> {
+        self.ask("leave".to_owned())
+    }
+
     fn ask(&self, what: String) -> Option<()> {
         locked(&self.shared.ask).as_ref()?.send(what).ok()
     }

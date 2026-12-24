@@ -17,6 +17,8 @@ pub(crate) enum Done {
     Read(Vec<RecentProjectOwned>),
     /// Save as: the file saved to, `None` when the person closed the dialog, or why it failed.
     Saved(Result<Option<PathBuf>, String>),
+    /// The file name a download of the session is suggested.
+    Suggested(String),
     /// A recent project was opened, or why not.
     Opened {
         /// Its path.
@@ -52,16 +54,38 @@ pub(crate) fn save_as(api: Caller, picker: Arc<dyn Picker>) -> impl Future<Outpu
             Ok(path) => PathBuf::from(path.0.into_inner()),
             Err(error) => return Ok(Done::Saved(Err(error.to_string()))),
         };
-        let Some(file) = picker.save(suggested).await else {
-            return Ok(Done::Saved(Ok(None)));
+        let file = match picker.save(suggested).await {
+            Ok(Some(file)) => file,
+            unsaved => return Ok(Done::Saved(unsaved)),
         };
-        let saved = async {
-            let text = file.to_str().ok_or_else(|| "its path is not text".to_owned())?;
-            let path = path_of(text)?;
-            api.session().project().save_as(&cx, path).await.map_err(|e| e.to_string())
+        let saved = match file.to_str() {
+            Some(text) => saved_to(&api, text).await,
+            None => Err("its path is not text".to_owned()),
         };
-        Ok(Done::Saved(saved.await.map(|()| Some(file))))
+        Ok(Done::Saved(saved.map(|()| Some(file))))
     }
+}
+
+/// Saves the session as `file` and goes on there.
+async fn saved_to(api: &Caller, file: &str) -> Result<(), String> {
+    let path = path_of(file)?;
+    api.session().project().save_as(&api.cx(), path).await.map_err(|e| e.to_string())
+}
+
+/// The file name a download of the session is suggested.
+pub(crate) fn suggest(api: Caller) -> impl Future<Output = Result<Done, Failed>> + Send + 'static {
+    async move {
+        let suggested = api.session().project().suggest_path(&api.cx()).await;
+        Ok(match suggested {
+            Ok(path) => Done::Suggested(path.0.into_inner()),
+            Err(error) => Done::Saved(Err(error.to_string())),
+        })
+    }
+}
+
+/// Downloads the session as `file`, the name the person gave.
+pub(crate) fn save_to(api: Caller, file: String) -> impl Future<Output = Result<Done, Failed>> + Send + 'static {
+    async move { Ok(Done::Saved(saved_to(&api, &file).await.map(|()| Some(PathBuf::from(file))))) }
 }
 
 /// Opens the project at `path` in a session of its own.

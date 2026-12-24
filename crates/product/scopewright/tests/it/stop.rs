@@ -84,7 +84,7 @@ fn the_app_records_until_it_is_stopped() {
     }
     let mut h = app_on(session.clone());
     let ctx = h.ctx.clone();
-    h.state().follow_stops(&ctx).expect("the signals are taken");
+    h.state().app().follow_stops(&ctx).expect("the signals are taken");
     let device = Arc::new(FakePortwright::new());
     recording(&session, &device);
 

@@ -23,7 +23,7 @@ use sw_capture::{Captures, TickSpan};
 use sw_commands::Commands;
 use sw_jobs::spectrogram::FFT_SIZES;
 pub use sw_jobs::spectrum::SPECTRUM_VIEW;
-use sw_panels::{Api, Failed, WidgetKind};
+use sw_panels::{Api, Failed, Home, WidgetKind};
 use sw_sound::{SoundError, Spectrum, SpectrumSettings, WindowKind};
 use ve_basics::calls::im_promise::Promise;
 use ve_theme::{Tip, Tone};
@@ -193,6 +193,9 @@ pub struct SpectrumWidget {
     /// Transient: the session, taken from the context in [Widget::init].
     #[serde(skip)]
     commands: Option<Commands>,
+    /// Transient: the window it is in.
+    #[serde(skip)]
+    home: Home,
     /// Transient: the command API, whose runtime waits for the computation.
     #[serde(skip)]
     api: Option<Api>,
@@ -435,9 +438,14 @@ fn holds(store: &Store, bound: Option<Bound>) -> bool {
 impl Widget for SpectrumWidget {
     fn init(&mut self, cx: &Context) {
         self.commands = sw_panels::commands(cx);
-        self.api = sw_panels::api(cx);
-        self.follow.init(cx);
+        self.home = Home::of(cx);
+        self.api = sw_panels::api(cx, &self.home);
+        self.follow.init(&self.home);
         self.logic(cx);
+    }
+
+    fn moved(&mut self, ctx: &egui::Context) {
+        self.home.moved(ctx);
     }
 
     fn base_title(&self) -> &'static str {
@@ -463,6 +471,7 @@ impl Widget for SpectrumWidget {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, cx: &Context, _id: egui::Id) {
+        sw_panels::tile::tell(ui, self, sw_panels::tile::Is::Panel);
         let Some(commands) = self.commands.clone() else {
             ve_theme::props::notice(ui, Tone::Crit, "No session: the app gave this Spectrum view no command API.");
             return;
@@ -480,6 +489,7 @@ impl Widget for SpectrumWidget {
         }
         self.body(ui, (&commands, &captures));
         self.pictures.show(ui.ctx(), cx);
+        linked::drew(ui.ctx(), captures.clock().key());
     }
 
     fn owner(&self) -> Option<Owner> {

@@ -3,6 +3,7 @@
 
 use super::Keeper;
 use super::model::{Command, Shown};
+use crate::saves::Saves;
 use egui::{TextEdit, Ui};
 use sw_api::sw_session_api::{AtLimit, KeptOwned, PROJECT_PATH_MAX, SpillNote, SpillWhy, StorageOwned};
 use ve_basics::trim::bytes_text;
@@ -64,7 +65,7 @@ impl Keeper {
             (KeptOwned::Saved, false) => ("Saved".to_owned(), None),
             (KeptOwned::Unknown(_), false) => ("Kept".to_owned(), Some(Tone::Off)),
         };
-        let item = Item::readout(STORAGE, label, size, SIZE_CHARS).hover(storage_hover(shown));
+        let item = Item::readout(STORAGE, label, size, SIZE_CHARS).hover(storage_hover(shown, self.way()));
         Some(match tone {
             Some(tone) => item.tone(tone),
             None => item,
@@ -139,6 +140,14 @@ impl Keeper {
         self.path.clone().or_else(|| self.shown.as_ref()?.suggested.clone().ok())
     }
 
+    /// The Save as button of a page, which has no path to type: the window's Save as asks. `why` says why it is off.
+    pub(super) fn page_save_as_ui(&mut self, ui: &mut Ui, why: Option<String>) {
+        let why = why.or_else(|| self.save_blocked());
+        if ui.add(ActionButton::new("Save as…", self.way().save_as_help()).disabled_because(why)).clicked() {
+            self.asks_save_as = true;
+        }
+    }
+
     /// The field of the path Save as writes, filled with the suggested free one; returns why Save as cannot run.
     pub(super) fn path_ui(&mut self, ui: &mut Ui) -> Option<String> {
         let suggested = self.shown.as_ref().map(|shown| shown.suggested.clone());
@@ -159,11 +168,24 @@ impl Keeper {
 }
 
 /// The readout's tooltip: how much data there is, where it lies, and the limits that move it.
-fn storage_hover(shown: &Shown) -> String {
+fn storage_hover(shown: &Shown, saves: Saves) -> String {
     let storage = &shown.storage;
     let (bytes, in_memory, max) = (storage.bytes.get(), storage.in_memory.get(), storage.memory_max.get());
     let held = format!("The session's data: {}, {} of it in RAM.", bytes_text(bytes), bytes_text(in_memory));
     let place = match (&storage.kept, &shown.suggested) {
+        (KeptOwned::Memory, Ok(name)) if saves.in_page() => {
+            let save = match (&shown.info.path, saves) {
+                (Some(path), _) => format!("Save writes it to {}", path.0.as_str()),
+                (None, Saves::Download(_)) => format!("Save downloads it as {name}"),
+                (None, Saves::Disk | Saves::PageFile) => "Save asks for its file".to_owned(),
+            };
+            format!(
+                "It lies in the memory of this page, up to {} (setting session.memory_max), and closing the tab drops \
+                 it. {save}. {}",
+                bytes_text(max),
+                at_limit_text(storage.at_limit)
+            )
+        }
         (KeptOwned::Memory, Ok(_)) => format!(
             "Nothing of it is on disk: it stays in RAM, up to {} (setting session.memory_max), until it is saved or \
              spilled to the untitled folder, or the settings session.spill_bytes or session.spill_idle spill it. {}",

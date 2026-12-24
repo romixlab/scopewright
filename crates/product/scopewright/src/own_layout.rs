@@ -8,7 +8,7 @@ use serde_json::{Map, Value, json};
 use sw_api::sw_api_types::SessionId;
 
 use crate::arrange::{of_this_version, read_rect, write_rect};
-use crate::project_window::{Placed, ProjectWindow};
+use crate::project_window::Placed;
 use crate::window::Window;
 
 /// A project's own OS window as its layout keeps it.
@@ -57,19 +57,15 @@ impl OwnLayout {
     }
 }
 
-/// The layout session `id`'s project has now in `main` and `windows`; `None` when nothing shows the project.
-pub(crate) fn of(id: SessionId, main: &Window, windows: &[ProjectWindow]) -> Option<Value> {
-    let layout = match windows.iter().find(|window| window.shows(id)) {
-        Some(window) => {
-            let shell = window.window().tabs_of(id)?;
-            OwnLayout {
-                tabs: None,
-                window: Some(OwnWindow { rect: window.rect(), shell }),
-            }
-        }
-        None => OwnLayout { tabs: main.tabs_of(id), window: None },
-    };
-    layout.write()
+/// The layout session `id`'s project has now in the `main` window; `None` when it has no tiles there.
+pub(crate) fn in_main(id: SessionId, main: &Window) -> Option<Value> {
+    OwnLayout { tabs: main.tabs_of(id), window: None }.write()
+}
+
+/// The layout session `id`'s project has now in `window`, one of its own at `rect`; `None` when it has no tiles there.
+pub(crate) fn in_own(id: SessionId, window: &Window, rect: Option<Placed>) -> Option<Value> {
+    let shell = window.tabs_of(id)?;
+    OwnLayout { tabs: None, window: Some(OwnWindow { rect, shell }) }.write()
 }
 
 #[cfg(test)]

@@ -2,6 +2,7 @@
 
 mod browsers;
 mod renderer;
+mod saving;
 
 use std::io::{Read as _, Write as _};
 use std::net::{SocketAddr, TcpStream};

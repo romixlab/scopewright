@@ -3,7 +3,7 @@
 //! the mark back too ([sweep]), as a chip that is no longer drawn cannot.
 
 use eventfull_view::{Highlight, SELECTION_ITEMS_MAX, Shared, ViewContext, ViewLink};
-use std::sync::{Arc, Mutex, PoisonError};
+use sw_across::{Across, WindowId};
 use sw_api::sw_api_types::ww_si::Millis;
 use sw_api::sw_api_types::{ItemRef, SessionId, TargetOwned, TimeRange, TrackRef};
 use sw_capture::Tick;
@@ -27,11 +27,11 @@ struct Pointed {
     /// The time it marks; `None` while it is not known.
     time: Option<Tick>,
     /// Where and when the chip was last under the pointer: the window, its pass, and the pointer.
-    window: egui::ViewportId,
+    window: WindowId,
     pass: u64,
     at: Option<egui::Pos2>,
     /// Since when the other windows see the chip not drawn again, each by its own clock.
-    seen: Vec<(egui::ViewportId, Millis<u64>)>,
+    seen: Vec<(WindowId, Millis<u64>)>,
 }
 
 impl Drop for Pointed {
@@ -64,7 +64,7 @@ impl Pointed {
             link,
             marked,
             time: at,
-            window: ctx.viewport_id(),
+            window: WindowId::of(ctx),
             pass: ctx.cumulative_pass_nr(),
             at: ctx.pointer_latest_pos(),
             seen: Vec::new(),
@@ -78,7 +78,7 @@ impl Pointed {
             self.link.set_skim(at);
             ctx.request_repaint();
         }
-        self.window = ctx.viewport_id();
+        self.window = WindowId::of(ctx);
         self.pass = ctx.cumulative_pass_nr();
         self.at = ctx.pointer_latest_pos();
         self.seen.clear();
@@ -87,7 +87,7 @@ impl Pointed {
     /// Whether the chip was not under the pointer in the last pass of its window. Asks for one more pass, which tells: at
     /// once when the pointer moved since.
     fn is_left(&mut self, ctx: &egui::Context) -> bool {
-        if ctx.viewport_id() != self.window {
+        if WindowId::of(ctx) != self.window {
             return self.is_outlived(ctx);
         }
         let pass = ctx.cumulative_pass_nr();
@@ -107,7 +107,7 @@ impl Pointed {
     /// Whether the chip's window drew nothing for [AGE_MAX] of the clock of `ctx`, another window: it closed. Asks that
     /// window to draw once half of it is over.
     fn is_outlived(&mut self, ctx: &egui::Context) -> bool {
-        let (own, now) = (ctx.viewport_id(), sw_panels::window_time(ctx));
+        let (own, now) = (WindowId::of(ctx), sw_panels::window_time(ctx));
         let since = self.seen.iter().find(|(window, _)| *window == own).map(|(_, since)| *since);
         let since = since.unwrap_or_else(|| {
             self.seen.push((own, now));
@@ -118,26 +118,26 @@ impl Pointed {
             return true;
         }
         if age >= AGE_HALF {
-            ctx.request_repaint_of(self.window);
+            Across::of(ctx).wake_window(self.window);
         }
         ctx.request_repaint_after(AGE_HALF.into());
         false
     }
 }
 
-/// The one target pointed at, shared by the windows of `ctx`.
-type Pointing = Arc<Mutex<Option<Pointed>>>;
+/// The one target pointed at, in whichever window.
+#[derive(Default)]
+struct Pointing(Option<Pointed>);
 
 /// Runs `with` on the target pointed at in `ctx`, after one the pointer left is taken back.
 fn pointing<T>(ctx: &egui::Context, with: impl FnOnce(&mut Option<Pointed>) -> T) -> T {
-    let id = egui::Id::new("sw_timeline_ui::pointed");
-    let shared = ctx.data_mut(|data| data.get_temp_mut_or_default::<Pointing>(id).clone());
-    let mut pointed = shared.lock().unwrap_or_else(PoisonError::into_inner);
-    if pointed.as_mut().is_some_and(|pointed| pointed.is_left(ctx)) {
-        *pointed = None;
-        ctx.request_repaint();
-    }
-    with(&mut pointed)
+    Across::of(ctx).with(|Pointing(pointed)| {
+        if pointed.as_mut().is_some_and(|pointed| pointed.is_left(ctx)) {
+            *pointed = None;
+            ctx.request_repaint();
+        }
+        with(pointed)
+    })
 }
 
 /// Takes back the mark of a chip the pointer left, for a frame of the timeline: the chip may be scrolled away, or its tile
@@ -159,6 +159,7 @@ fn context_of(ctx: &egui::Context, commands: &Commands, session: SessionId) -> O
 /// track and a source have no mark there.
 pub fn point_at(ctx: &egui::Context, commands: &Commands, (session, target): (SessionId, &TargetOwned)) {
     let at = start_of(commands, (session, target));
+    let context = context_of(ctx, commands, session);
     pointing(ctx, |pointed| {
         if let Some(same) = pointed.as_mut().filter(|now| now.session == session && now.target == *target) {
             same.renew(at, ctx);
@@ -166,10 +167,10 @@ pub fn point_at(ctx: &egui::Context, commands: &Commands, (session, target): (Se
         }
         // the last one first: it puts back what was marked before it
         *pointed = None;
-        let Some(context) = context_of(ctx, commands, session) else {
+        let Some(context) = &context else {
             return;
         };
-        *pointed = Some(Pointed::new((session, target), &context, at, ctx));
+        *pointed = Some(Pointed::new((session, target), context, at, ctx));
         ctx.request_repaint();
     });
 }
@@ -180,12 +181,14 @@ pub fn is_pointed(ctx: &egui::Context, commands: &Commands, (session, target): (
         let pointed = pointed.as_ref()?;
         Some((pointed.session == session && pointed.target == *target, pointed.link.id()))
     });
+    let Some(context) = context_of(ctx, commands, session) else {
+        return by_chip.is_some_and(|(same, _)| same);
+    };
+    // the chip shows what the views hold, and what a chip marked shows in them
+    crate::linked::drew(ctx, context.clock());
     if by_chip.is_some_and(|(same, _)| same) {
         return true;
     }
-    let Some(context) = context_of(ctx, commands, session) else {
-        return false;
-    };
     let Shared { hover, skim, .. } = context.get().1;
     let own = by_chip.map(|(_, id)| id);
     // what a chip marks is not under the pointer itself

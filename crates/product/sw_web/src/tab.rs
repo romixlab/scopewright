@@ -1,15 +1,20 @@
 //! What the browser's tab shows of a device's page: the app's name and icon, with the page's own title after them. The
 //! app's own site has both in its page.
 
+use crate::page::text_of;
 use wasm_bindgen::prelude::*;
 use web_sys::{Document, Element};
 
-/// Names the tab of `document` after the app: "Scopewright · B135" on the page titled "B135".
-///
-/// # Errors
-///
-/// What the browser said when it took no icon; the title is set by then.
-pub(crate) fn name(document: &Document) -> Result<(), JsValue> {
+/// Names the tab of `document` after the app and gives it the app's icon, but on the app's own `site`.
+pub(crate) fn name(document: &Document, site: bool) {
+    if !site {
+        // The app runs as well without its icon.
+        named(document).unwrap_or_else(|error| log::warn!("the tab has no icon: {}", text_of(&error)));
+    }
+}
+
+/// "Scopewright · B135" on the page titled "B135"; the icon comes last, the title is set when the browser refuses it.
+fn named(document: &Document) -> Result<(), JsValue> {
     let app = scopewright::DISPLAY_NAME;
     let page = document.title();
     document.set_title(&if page.is_empty() {

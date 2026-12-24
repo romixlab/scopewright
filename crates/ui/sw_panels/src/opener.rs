@@ -1,6 +1,6 @@
 //! The widgets of the current layout that the window does not show yet (PLAT-9): `layouts.open_widget` adds one to
 //! the layout, and the app opens a tab for each widget [Opener] hands it. For a widget to bring to the front (AI-28),
-//! [Opener::is_built_for] tells which tile is it, and [Opener::is_shown_as] which ones show the same.
+//! [Opener::finder] tells which tile is it, in whichever window looks for it.
 
 use crate::changes::Changes;
 use crate::{Api, Closing, Failed, Started, following, widget_kind};
@@ -135,18 +135,14 @@ impl Opener {
         ready.into_iter().map(|(reveal, _)| reveal).collect()
     }
 
-    /// Whether `tile` is the one [Self::poll] built for `widget`, not another that shows the same. A tile stays where it is
-    /// held while it is open.
-    pub fn is_built_for(&self, widget: &WidgetRefOwned, tile: &dyn Widget) -> bool {
-        let at = address(tile);
-        self.built.iter().any(|(built, held)| built == widget && *held == at) && Self::is_shown_as(widget, tile)
-    }
-
-    /// Whether the layout has no other widget of the kind of `widget` on its source: a tile that shows the same is it, also
-    /// one that a saved arrangement brought.
-    pub fn is_alone(&self, widget: &WidgetRefOwned) -> bool {
+    /// What finds the tile of `widget`, to ask in the window that may hold it.
+    pub fn finder(&self, widget: &WidgetRefOwned) -> Finder {
         let same = self.shown.iter().filter(|shown| shown.kind == widget.kind && shown.source == widget.source);
-        same.count() == 1
+        Finder {
+            widget: widget.clone(),
+            at: self.built.iter().find(|(built, _)| built == widget).map(|(_, held)| *held),
+            is_alone: same.count() == 1,
+        }
     }
 
     /// Whether `tile` is the kind of `widget` on its source, whatever the person set on it since.
@@ -165,6 +161,29 @@ impl Opener {
             return false;
         };
         is_same(&fresh, &blank, &tile)
+    }
+}
+
+/// Finds the tile of a widget of the layout among those of a window.
+#[derive(Debug, Clone)]
+pub struct Finder {
+    widget: WidgetRefOwned,
+    /// Where the tile [Opener::poll] built for it is held: it stays there while it is open.
+    at: Option<usize>,
+    /// The layout has no other widget of its kind on its source.
+    is_alone: bool,
+}
+
+impl Finder {
+    /// Whether `tile` is the one [Opener::poll] built for the widget, not another that shows the same.
+    pub fn is_built(&self, tile: &dyn Widget) -> bool {
+        self.at == Some(address(tile)) && Opener::is_shown_as(&self.widget, tile)
+    }
+
+    /// Whether `tile` shows what the widget does and the layout has no other that does: also one that a saved
+    /// arrangement brought, or the copy of a tile in a window that runs by itself.
+    pub fn is_only(&self, tile: &dyn Widget) -> bool {
+        self.is_alone && Opener::is_shown_as(&self.widget, tile)
     }
 }
 
@@ -282,7 +301,8 @@ mod tests {
         frames(&ctx, &manual, &mut opener);
         assert_eq!(opener.to_reveal(Vec::new()), [reveal]);
         assert_eq!(opener.to_reveal(Vec::new()), [], "once");
-        assert!(!opener.is_alone(first), "another shows the same");
+        let tile = (widget_kind("blank-bank").expect("registered").spawn)(None);
+        assert!(!opener.finder(first).is_only(tile.as_ref()), "another shows the same");
     }
 
     #[test]

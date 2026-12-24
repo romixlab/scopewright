@@ -35,21 +35,28 @@ pub struct I2cWidget {
     bus: String,
     #[serde(skip)]
     panel: Option<CommanderPanel>,
+    #[serde(skip)]
+    home: sw_panels::Home,
 }
 
 impl I2cWidget {
     /// The commander of the bus at the path `bus` of the device of `role`; it reaches the bus once the app gives it
     /// the session.
     pub fn new(role: String, bus: String) -> Self {
-        Self { role, bus, panel: None }
+        Self { role, bus, ..Self::default() }
     }
 }
 
 #[typetag::serde]
 impl Widget for I2cWidget {
     fn init(&mut self, cx: &Context) {
+        self.home = sw_panels::Home::of(cx);
         let (role, bus) = (self.role.clone(), self.bus.clone());
-        self.panel = sw_panels::api(cx).map(|api| CommanderPanel::new(api, role, bus));
+        self.panel = sw_panels::api(cx, &self.home).map(|api| CommanderPanel::new(api, role, bus));
+    }
+
+    fn moved(&mut self, ctx: &egui::Context) {
+        self.home.moved(ctx);
     }
 
     fn base_title(&self) -> &'static str {
@@ -65,6 +72,7 @@ impl Widget for I2cWidget {
     }
 
     fn ui(&mut self, ui: &mut Ui, _cx: &Context, _id: Id) {
+        sw_panels::tile::tell(ui, self, sw_panels::tile::Is::Panel);
         if self.role.is_empty() || self.bus.is_empty() {
             ve_theme::props::notice(ui, Tone::Crit, "This view names no I2C bus: open it from a device's API.");
             return;

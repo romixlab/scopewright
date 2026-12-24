@@ -268,8 +268,8 @@ impl Home {
 /// found is a setting's.
 fn agents_page(layered: Layered) -> egui_kittest::Harness<'static, crate::ui::Settled> {
     let mut h = app_started(TestSession::new("roman", [1; 16]), layered);
-    h.state_mut().show_page(scopewright::pages::Page::Captures);
-    h.state_mut().open_settings("mcp");
+    h.state_mut().app_mut().show_page(scopewright::pages::Page::Captures);
+    h.state_mut().app_mut().open_settings("mcp");
     h.run_steps(4);
     h
 }
@@ -291,11 +291,11 @@ fn enter(h: &mut egui_kittest::Harness<'static, crate::ui::Settled>, value: &str
 fn the_agents_switch_writes_the_user_file_and_keeps_its_comments() {
     let home = Home::with("# mine\n[mcp]\nsocket = false # off on this laptop\n");
     let mut h = agents_page(home.layered(&[], &[]));
-    assert!(!h.state().settings().settings().mcp.socket, "the file turned it off");
+    assert!(!h.state().app().settings().settings().mcp.socket, "the file turned it off");
     h.get_by_label("mcp.socket");
     crate::ui::setting_switch(&h).click();
     h.run_steps(4);
-    assert!(h.state().settings().settings().mcp.socket, "on again");
+    assert!(h.state().app().settings().settings().mcp.socket, "on again");
     assert_eq!(home.text(), "# mine\n[mcp]\nsocket = true # off on this laptop\n");
 }
 
@@ -305,11 +305,11 @@ fn a_number_typed_on_the_page_is_saved_and_reset_takes_it_out() {
     let mut h = agents_page(home.layered(&[], &[]));
     enter(&mut h, "256", "2560");
     h.run_steps(4);
-    assert_eq!(h.state().settings().settings().mcp.batch_max.get(), 2560);
+    assert_eq!(h.state().app().settings().settings().mcp.batch_max.get(), 2560);
     assert_eq!(home.text(), "[mcp]\nbatch_max = 2560\n");
     h.get_by_label("Reset mcp.batch_max").click();
     h.run_steps(4);
-    assert_eq!(h.state().settings().settings().mcp, McpSettings::default());
+    assert_eq!(h.state().app().settings().settings().mcp, McpSettings::default());
     assert!(!home.text().contains("batch_max"), "{}", home.text());
 }
 
@@ -324,7 +324,7 @@ fn the_spectrogram_levels_set_on_the_timeline_page_reach_the_lanes() {
     let mut h = app_started(session, home.layered(&[], &[]));
     // tall enough for the whole lane menu
     h.set_size(egui::vec2(1100.0, 1500.0));
-    h.state_mut().open_settings("timeline");
+    h.state_mut().app_mut().open_settings("timeline");
     h.run_steps(4);
     enter(&mut h, "all", "60 dB");
     h.run_steps(4);
@@ -347,11 +347,11 @@ fn the_spectrogram_levels_set_on_the_timeline_page_reach_the_lanes() {
 fn a_folded_lanes_height_set_on_the_timeline_page_stays_within_its_limits() {
     let home = Home::with("");
     let mut h = agents_page(home.layered(&[], &[]));
-    h.state_mut().open_settings("timeline");
+    h.state_mut().app_mut().open_settings("timeline");
     h.run_steps(4);
     enter(&mut h, "22", "28");
     h.run_steps(4);
-    assert_eq!(h.state().settings().settings().timeline.folded_height.points(), 28);
+    assert_eq!(h.state().app().settings().settings().timeline.folded_height.points(), 28);
     assert_eq!(home.text(), "[timeline]\nfolded_height = 28\n");
     enter(&mut h, "28", "90");
     h.run_steps(4);
@@ -375,7 +375,7 @@ fn a_setting_a_later_layer_decides_is_shown_with_why_it_cannot_change_here() {
     assert!(crate::ui::setting_switch(&h).accesskit_node().is_disabled(), "the variable decides it");
     h.get_by_label_contains("Comes from the environment SCOPEWRIGHT_MCP_SOCKET");
     h.get_by_label_contains("Comes from the flag --set");
-    assert_eq!(h.state().settings().settings().mcp.batch_max.get(), 4);
+    assert_eq!(h.state().app().settings().settings().mcp.batch_max.get(), 4);
 }
 
 #[test]
@@ -393,7 +393,7 @@ fn a_bad_value_at_the_start_is_a_warning_and_the_default_stays() {
 #[test]
 fn the_3d_mouse_page_says_when_the_app_has_no_client() {
     let mut h = app_started(TestSession::new("roman", [1; 16]), Home::with("").layered(&[], &[]));
-    h.state_mut().open_settings("spacemouse");
+    h.state_mut().app_mut().open_settings("spacemouse");
     h.run_steps(4);
     h.get_by_label_contains("No 3D mouse in this run");
 }
@@ -423,8 +423,8 @@ fn the_drawing_page_keeps_a_renderer_for_the_next_start() {
         keep: Box::new(keep),
     };
     let ctx = h.ctx.clone();
-    h.state().show_drawing(&ctx, drawing);
-    h.state_mut().open_settings("drawing");
+    h.state().app().show_drawing(&ctx, drawing);
+    h.state_mut().app_mut().open_settings("drawing");
     h.run_steps(4);
     h.get_by_label_contains("Draws with WebGL2 now");
     h.get_by_role_and_label(Role::RadioButton, "WebGPU").click();

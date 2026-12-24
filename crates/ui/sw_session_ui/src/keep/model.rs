@@ -2,7 +2,10 @@
 //! gate on the window's connection, as the person at it.
 
 use crate::notice::What;
+use crate::open::{NO_DIALOG, Picker};
 use std::future::Future;
+use std::path::PathBuf;
+use std::sync::Arc;
 use sw_api::Caller;
 use sw_api::sw_api_types::SessionId;
 use sw_api::sw_session_api::{
@@ -54,6 +57,8 @@ pub(crate) enum Command {
     Save,
     /// Save to a new file at this path and go on there.
     SaveAs(String),
+    /// Ask for the file in the save dialog, which suggests this name, and save there.
+    AskSaveAs(String),
     /// Close the session; with `discard`, drop its unsaved changes.
     Close {
         /// Drop the unsaved changes.
@@ -68,7 +73,7 @@ pub(crate) enum Command {
 impl Command {
     /// Whether the command saves the session.
     pub(crate) fn saves(&self) -> bool {
-        matches!(self, Self::Save | Self::SaveAs(_))
+        matches!(self, Self::Save | Self::SaveAs(_) | Self::AskSaveAs(_))
     }
 }
 
@@ -77,6 +82,8 @@ impl Command {
 pub(crate) enum Done {
     /// A read of the session.
     Read(Shown),
+    /// The person closed the save dialog of the close ask without a pick.
+    Dismissed,
     /// A command ended, or why it failed.
     Sent {
         /// The command.
@@ -111,16 +118,38 @@ pub(crate) fn read(api: Caller) -> impl Future<Output = Result<Done, Failed>> + 
     }
 }
 
-/// Sends `command`.
-pub(crate) fn send(api: Caller, command: Command) -> impl Future<Output = Result<Done, Failed>> + Send + 'static {
+/// Saves the session to `path` and goes on there.
+async fn save_as(api: &Caller, path: String) -> Result<(), String> {
+    let path =
+        MaxLen::<String, PROJECT_PATH_MAX>::new(path).map_err(|error| format!("a path is at most {PROJECT_PATH_MAX} bytes: {error}"))?;
+    api.session().project().save_as(&api.cx(), ProjectPathOwned(path)).await.map_err(|e| e.to_string())
+}
+
+/// The file the save dialog of `picker` answers; `None` when the person closed it.
+async fn asked(picker: Option<Arc<dyn Picker>>, suggested: &str) -> Result<Option<String>, String> {
+    let picker = picker.ok_or_else(|| NO_DIALOG.to_owned())?;
+    let Some(file) = picker.save(PathBuf::from(suggested)).await? else {
+        return Ok(None);
+    };
+    file.to_str().map(|text| Some(text.to_owned())).ok_or_else(|| "its path is not text".to_owned())
+}
+
+/// Sends `command`, asking for a file through `picker` where it needs one.
+pub(crate) fn send(
+    api: Caller,
+    command: Command,
+    picker: Option<Arc<dyn Picker>>,
+) -> impl Future<Output = Result<Done, Failed>> + Send + 'static {
     async move {
         let cx = api.cx();
         let area = api.session();
         let result = match &command {
             Command::Save => area.project().save(&cx).await.map_err(|e| e.to_string()),
-            Command::SaveAs(path) => match MaxLen::<String, PROJECT_PATH_MAX>::new(path.clone()) {
-                Ok(path) => area.project().save_as(&cx, ProjectPathOwned(path)).await.map_err(|e| e.to_string()),
-                Err(error) => Err(format!("a path is at most {PROJECT_PATH_MAX} bytes: {error}")),
+            Command::SaveAs(path) => save_as(&api, path.clone()).await,
+            Command::AskSaveAs(suggested) => match asked(picker, suggested).await {
+                Ok(Some(path)) => save_as(&api, path).await,
+                Ok(None) => return Ok(Done::Dismissed),
+                Err(error) => Err(error),
             },
             Command::Close { discard: false } => area.project().close(&cx).await.map_err(|e| e.to_string()),
             Command::Close { discard: true } => area.project().discard_and_close(&cx).await.map_err(|e| e.to_string()),
@@ -136,6 +165,7 @@ impl What for Command {
         match self {
             Self::Save => "Save".to_owned(),
             Self::SaveAs(path) => format!("Save as {path}"),
+            Self::AskSaveAs(_) => "Save as".to_owned(),
             Self::Close { discard: false } => "Close".to_owned(),
             Self::Close { discard: true } => "Discard and close".to_owned(),
             Self::Attach(id) => format!("Focusing session {id} to close it"),

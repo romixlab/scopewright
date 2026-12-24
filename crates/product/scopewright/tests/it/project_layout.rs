@@ -58,7 +58,13 @@ pub(crate) fn quit(mut h: Harness<'static, Settled>, session: TestSession) {
 
 /// The keys of the tiles' owners in the main window.
 fn owners(h: &Harness<'static, Settled>) -> BTreeSet<String> {
-    h.state().shell().widgets().filter_map(|widget| widget.owner()).map(|owner| owner.key).collect()
+    h.state()
+        .app()
+        .shell()
+        .widgets()
+        .filter_map(|widget| widget.owner())
+        .map(|owner| owner.key)
+        .collect()
 }
 
 /// A project at `file` saved with a table of its bursts open in the main window.
@@ -107,26 +113,27 @@ fn an_xy_view_saved_with_a_pair_no_longer_read_says_why_and_is_removed_by_its_bu
     until(&mut h, "the view is open", |h| h.query_by_label("Remove").is_some());
 
     // the pair as it was saved before TL-307: one run for both sides
-    let mut saved = h.state().shell().arrangement().expect("readable");
+    let mut saved = h.state().app().shell().arrangement().expect("readable");
     let mut states = xy_states(&mut saved);
     assert_eq!(states.len(), 1, "the view is in the arrangement");
     let record = [7; 16];
     states[0]["bound"] = serde_json::json!({"record": record, "nonce": 3, "x": [9, 0], "y": [9, 1]});
-    h.state_mut().shell_mut().arrange(saved).expect("the rest of the arrangement opens");
+    h.state_mut().app_mut().shell_mut().arrange(saved).expect("the rest of the arrangement opens");
     h.run_steps(2);
     assert!(timelines(&h) > 0, "the timeline is back");
     assert!(h.query_by_label_contains("saved by an earlier version").is_some(), "the view says why");
 
     h.get_by_label("Remove").click();
     until(&mut h, "the view is gone", |h| h.query_by_label("Remove").is_none());
-    assert!(!h.state().shell().widgets().any(|widget| widget.base_title() == "XY view"));
+    assert!(!h.state().app().shell().widgets().any(|widget| widget.base_title() == "XY view"));
     let kept = || block_on(session.served().layouts().widgets(&CallContext::local())).expect("listed");
     until(&mut h, "the layout forgot it", |_| kept().is_empty());
 }
 
 /// The owners of the main window's tables, by project.
 pub(crate) fn tables(h: &Harness<'static, Settled>) -> Vec<String> {
-    let tables = h.state().shell().widgets().filter(|widget| widget.base_title() == TABLE);
+    let app = h.state().app();
+    let tables = app.shell().widgets().filter(|widget| widget.base_title() == TABLE);
     let mut owners: Vec<String> = tables.filter_map(|widget| widget.owner()).map(|owner| owner.key).collect();
     owners.sort();
     owners
@@ -134,12 +141,12 @@ pub(crate) fn tables(h: &Harness<'static, Settled>) -> Vec<String> {
 
 /// How many tables the main window holds, those of a project not open among them.
 pub(crate) fn tables_held(h: &Harness<'static, Settled>) -> usize {
-    h.state().shell().widgets().filter(|widget| widget.base_title() == TABLE).count()
+    h.state().app().shell().widgets().filter(|widget| widget.base_title() == TABLE).count()
 }
 
 /// How many timelines the main window holds.
 pub(crate) fn timelines(h: &Harness<'static, Settled>) -> usize {
-    h.state().shell().widgets().filter(|widget| sw_timeline_ui::is_timeline(*widget)).count()
+    h.state().app().shell().widgets().filter(|widget| sw_timeline_ui::is_timeline(*widget)).count()
 }
 
 #[test]
@@ -174,13 +181,16 @@ fn a_tile_of_another_project_stays_out_of_the_saved_one_s_layout() {
     let other = current(&session);
     let opened = block_on(session.served().session().open(&CallContext::local(), at(&file))).expect("opened");
     until(&mut h, "a table of each", |h| tables(h).len() == 2);
-    let shell = h.state_mut().shell_mut();
-    let foreign = shell
-        .arrangement_of(&other.to_string(), |widget, _| widget.base_title() == TABLE)
-        .expect("readable");
-    shell
-        .arrange_beside(&opened.to_string(), foreign)
-        .expect("the other project's table beside this one's");
+    {
+        let mut app = h.state().app_mut();
+        let shell = app.shell_mut();
+        let foreign = shell
+            .arrangement_of(&other.to_string(), |widget, _| widget.base_title() == TABLE)
+            .expect("readable");
+        shell
+            .arrange_beside(&opened.to_string(), foreign)
+            .expect("the other project's table beside this one's");
+    }
     until(&mut h, "both among its tiles", |h| tables(h).len() == 3);
     while_drawn(&mut h, session.served().session().project().save(&CallContext::local())).expect("saved");
     quit(h, session);
@@ -231,8 +241,7 @@ fn saved_in_its_window(root: &Path, file: &Path) {
     let (session, mut h) = beside_another(root);
     let project = block_on(session.served().session().open(&cx, at(file))).expect("opened");
     until(&mut h, "the project in front", |h| focused(h, "tables"));
-    let ctx = h.ctx.clone();
-    h.state_mut().move_out(&ctx, project, None);
+    h.state_mut().app_mut().move_out(project, None);
     until(&mut h, "the main window on the other project", |h| focused(h, "other"));
     until(&mut h, "its table with it", |h| tables_held(h) == 0);
     // The window keeps its project in a layout once it read the project's path: its lanes show then.
@@ -247,7 +256,7 @@ fn saved_in_its_window(root: &Path, file: &Path) {
     block_on(session.served().layouts().load(&cx, split())).expect("saved");
     until(&mut h, "the table in the project's window", |h| h.query_by_label_contains(READ_TABLE).is_some());
     assert!(!table_in_main(&h), "the window's, not the main one's");
-    let project = h.state().windowed()[0];
+    let project = h.state().app().windowed()[0];
     block_on(session.served().session().attach(&cx, project)).expect("open");
     while_drawn(&mut h, session.served().session().project().save(&cx)).expect("saved");
     quit(h, session);
@@ -255,7 +264,7 @@ fn saved_in_its_window(root: &Path, file: &Path) {
 
 /// Whether the main window holds a table.
 fn table_in_main(h: &Harness<'static, Settled>) -> bool {
-    h.state().shell().widgets().any(|widget| widget.widget_text().text().contains(READ_TABLE))
+    h.state().app().shell().widgets().any(|widget| widget.widget_text().text().contains(READ_TABLE))
 }
 
 #[test]
@@ -266,7 +275,7 @@ fn a_project_saved_in_its_own_window_opens_in_it_again() {
 
     let (session, mut h) = beside_another(root.path());
     let project = block_on(session.served().session().open(&CallContext::local(), at(&file))).expect("opened");
-    until(&mut h, "the project in its window", |h| h.state().windowed() == [project]);
+    until(&mut h, "the project in its window", |h| h.state().app().windowed() == [project]);
     until(&mut h, "the window's table", |h| h.query_by_label_contains(READ_TABLE).is_some());
     assert!(!table_in_main(&h), "the main window gets none of the window's tiles");
     until(&mut h, "the main window on the other project", |h| focused(h, "other"));
@@ -282,7 +291,7 @@ fn a_project_saved_in_its_own_window_opens_in_the_main_one_when_alone() {
     let mut h = app_on(session.clone());
     block_on(session.served().session().open(&CallContext::local(), at(&file))).expect("opened");
     until(&mut h, "the table in the main window", table_in_main);
-    assert!(h.state().windowed().is_empty(), "the main window keeps its last project");
+    assert!(h.state().app().windowed().is_empty(), "the main window keeps its last project");
 }
 
 #[test]
@@ -305,7 +314,8 @@ fn a_table_of_another_project_carries_a_band() {
         BTreeSet::from([first.to_string(), second.to_string()]),
         "the table's and the timeline's"
     );
-    let shell = h.state().shell();
+    let app = h.state().app();
+    let shell = app.shell();
     let table = shell.widgets().filter_map(|widget| widget.owner()).find(|owner| owner.key == first.to_string());
     let table = table.expect("the table's owner");
     assert!(shell.owner_band(&h.ctx, &table).is_some(), "the table's head carries its project's band");

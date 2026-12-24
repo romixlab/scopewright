@@ -76,10 +76,10 @@ impl Picker for Answers {
         Box::pin(async move { paths })
     }
 
-    fn save(&self, suggested: PathBuf) -> BoxFuture<'static, Option<PathBuf>> {
+    fn save(&self, suggested: PathBuf) -> BoxFuture<'static, Result<Option<PathBuf>, String>> {
         self.2.lock().expect("not poisoned").push(suggested);
         let first = self.0.first().cloned();
-        Box::pin(async move { first })
+        Box::pin(async move { Ok(first) })
     }
 }
 
@@ -91,8 +91,8 @@ impl Picker for TakesSuggested {
         Box::pin(async { Vec::new() })
     }
 
-    fn save(&self, suggested: PathBuf) -> BoxFuture<'static, Option<PathBuf>> {
-        Box::pin(async move { Some(suggested) })
+    fn save(&self, suggested: PathBuf) -> BoxFuture<'static, Result<Option<PathBuf>, String>> {
+        Box::pin(async move { Ok(Some(suggested)) })
     }
 }
 
@@ -175,7 +175,7 @@ fn the_open_button_asks_for_a_project_and_opens_what_it_answers() {
     let session = TestSession::new("roman", [1; 16]);
     let mut h = app_on(session.clone());
     let picker = Arc::new(Answers::new(sound(dir.path(), "picked.flac.wav")));
-    h.state_mut().use_picker(picker.clone());
+    h.state_mut().app_mut().use_picker(picker.clone());
     h.run_steps(2);
     let button = h.get_by_label("Open a project");
     assert!(!button.accesskit_node().is_disabled(), "the button opens a project now");
@@ -184,7 +184,7 @@ fn the_open_button_asks_for_a_project_and_opens_what_it_answers() {
     assert_eq!(picker.asked(), [PickKind::Project], "the Open dialog asked for a project");
     assert_eq!(starts(&session).len(), 1);
     let other = Arc::new(Answers::new(dir.path().join("notes.txt")));
-    h.state_mut().use_picker(other);
+    h.state_mut().app_mut().use_picker(other);
     h.key_press_modifiers(Modifiers::COMMAND, Key::O);
     until(&mut h, "the refusal", |h| h.query_by_label_contains("notes.txt was not opened").is_some());
     assert_eq!(starts(&session).len(), 1, "nothing was added");
@@ -197,7 +197,7 @@ fn ctrl_o_opens_a_file() {
     let session = TestSession::new("roman", [1; 16]);
     let mut h = app_on(session.clone());
     let picker = Arc::new(Answers::new(sound(dir.path(), "keys.wav")));
-    h.state_mut().use_picker(picker.clone());
+    h.state_mut().app_mut().use_picker(picker.clone());
     h.run_steps(2);
     h.key_press_modifiers(Modifiers::COMMAND, Key::O);
     until(&mut h, "the file opens", |h| h.query_by_label_contains("Opened keys.wav").is_some());
@@ -212,7 +212,7 @@ fn import_a_file_asks_for_audio_and_imports_a_wav() {
     let session = TestSession::new("roman", [1; 16]);
     let mut h = app_on(session.clone());
     let picker = Arc::new(Answers::new(sound(dir.path(), "track.wav")));
-    h.state_mut().use_picker(picker.clone());
+    h.state_mut().app_mut().use_picker(picker.clone());
     h.run_steps(2);
     let button = h.get_by_label("Import a file");
     assert!(!button.accesskit_node().is_disabled(), "the button imports a file now");
@@ -231,7 +231,7 @@ fn a_dialog_opens_in_the_folder_of_its_kinds_last_pick() {
     std::fs::create_dir(&sounds).expect("made");
     let mut h = crate::ui::app_saved(None);
     let picker = Arc::new(Answers::new(sound(&sounds, "a.wav")));
-    h.state_mut().use_picker(picker.clone());
+    h.state_mut().app_mut().use_picker(picker.clone());
     h.run_steps(2);
     h.get_by_label("Import a file").click();
     until(&mut h, "the file opens", |h| h.query_by_label_contains("Opened a.wav").is_some());
@@ -244,7 +244,7 @@ fn a_dialog_opens_in_the_folder_of_its_kinds_last_pick() {
     let storage: &'static crate::ui::MemStorage = Box::leak(Box::new(storage));
     let mut h = crate::ui::app_saved(Some(storage));
     let picker = Arc::new(Answers::new(sound(&sounds, "b.wav")));
-    h.state_mut().use_picker(picker.clone());
+    h.state_mut().app_mut().use_picker(picker.clone());
     h.run_steps(2);
     h.get_by_label("Import a file").click();
     until(&mut h, "the dialog asks", |_| picker.asked().len() == 1);

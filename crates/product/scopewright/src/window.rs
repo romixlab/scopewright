@@ -24,7 +24,7 @@ use crate::inputs::Inputs;
 use crate::own_tabs::{self, BESIDE_SHARE, Desks};
 use crate::pages::{self, PAGES_GROUP, PAGES_TITLE, Page, SOURCES_TOOL};
 use crate::record;
-use crate::settings::{self, Layered};
+use crate::settings::Shared;
 use crate::starts::Starts;
 
 /// The bottom bar's slot of the only timeline's readout (TL-233).
@@ -115,17 +115,17 @@ pub(crate) struct Window {
 
 impl Window {
     /// The window of `shell`, its panels calling as `commands`' caller on `calls`, its tabs `tabs`, its files asked
-    /// for through `dialogs`.
+    /// for through `dialogs`, as the `settings` say.
     pub(crate) fn new(
         shell: Shell,
         (commands, calls): (&Commands, &im_promise::Runtime),
         tabs: ProjectTabs,
         dialogs: Dialogs,
-        layered: &Layered,
+        settings: &sw_settings::Settings,
     ) -> Self {
         let caller = commands.caller().promises(calls.clone());
         let mut tabs = tabs;
-        tabs.set_similar_opens(layered.settings().projects.similar_opens);
+        tabs.set_similar_opens(settings.projects.similar_opens);
         let now = |commands: &Commands| {
             let commands = commands.clone();
             Arc::new(move || commands.now())
@@ -134,7 +134,7 @@ impl Window {
             shell,
             desks: Desks::default(),
             demo_xy: None,
-            keeper: Keeper::new(caller.clone()),
+            keeper: Keeper::new(caller.clone(), dialogs.picker.clone()),
             projects: Projects::new(caller.clone(), dialogs.picker.clone()),
             files: Files::new(caller.clone(), dialogs),
             tabs,
@@ -196,7 +196,12 @@ impl Window {
     /// Shows `notices` in the window's messages.
     pub(crate) fn tell(&self, notices: impl IntoIterator<Item = Notice>) {
         for notice in notices {
-            self.shell.messages().push(Message::new(notice.tone, notice.text));
+            let message = Message::new(notice.tone, notice.text);
+            let message = match notice.offer {
+                Some((label, id)) => message.action(label, id),
+                None => message,
+            };
+            self.shell.messages().push(message);
         }
     }
 
@@ -314,9 +319,9 @@ impl Window {
     }
 
     /// Runs the File menu's action `id`. An untitled session has no file of its own to save to: Save asks where, as
-    /// Save as does.
+    /// Save as does, except on a page that downloads.
     fn fire(&mut self, id: &str) {
-        let asks = id == sw_session_ui::SAVE && !self.keeper.named();
+        let asks = id == sw_session_ui::SAVE && !self.keeper.saves_at_once();
         let id = if asks { sw_session_ui::SAVE_AS } else { id };
         self.keeper.fire(id);
         self.files.fire(id);
@@ -324,8 +329,8 @@ impl Window {
     }
 
     /// Draws the window in `ui` and follows what the person did there. `waits` are the calls waiting for the person;
-    /// `layered` the settings its Settings window changes.
-    pub(crate) fn frame(&mut self, ui: &mut egui::Ui, layered: &mut Layered, waits: Waits) -> (ShellOutput, Vec<Asked>) {
+    /// `settings` those its Settings window changes.
+    pub(crate) fn frame(&mut self, ui: &mut egui::Ui, settings: &Shared, waits: Waits) -> (ShellOutput, Vec<Asked>) {
         self.show_desk();
         let shown = self.page();
         for page in Page::ALL {
@@ -337,7 +342,7 @@ impl Window {
         self.agents.check(&mut self.shell);
         let demo = self.tabs.current().filter(|&id| sw_timeline_ui::demo_plays_over(ui.ctx(), id));
         self.tabs.set_stand_in(demo.map(|id| (id, sw_timeline_ui::DEMO_NAME)));
-        let out = self.show(ui, layered, waits);
+        let out = self.show(ui, settings, waits);
         // a project window's tiles look for their projects as it draws
         self.close_outlived();
         self.agents.show(ui.ctx(), self.shell.chrome().scope());
@@ -348,6 +353,7 @@ impl Window {
         asked.extend(closes);
         self.keeper.ask_ui(ui.ctx());
         self.files.dialog_ui(ui.ctx());
+        self.projects.dialog_ui(ui.ctx());
         sw_panels::notice::show(ui.ctx());
         crate::lasso::over(ui.ctx());
         sw_timeline_ui::glide_to_runs(ui.ctx(), &self.files.take_imported());
@@ -372,6 +378,10 @@ impl Window {
                 self.shell.chrome_mut().open_settings(Some(crate::drawing::KEY));
             }
             self.files.answer(clicked);
+        }
+        let offered = did.action.as_deref() == Some(sw_session_ui::SAVE_AS);
+        if self.keeper.take_save_as() || offered {
+            self.fire(sw_session_ui::SAVE_AS);
         }
         // a choice of the bottom bar lists a few places: one past u8 is none of them
         if let Some((id, index)) = &did.chosen
@@ -417,7 +427,7 @@ impl Window {
 
     /// Follows a click on the empty timeline's ways to start; the page it shows, if any.
     fn follow_start(&mut self, ctx: &egui::Context) -> Option<Page> {
-        match sw_timeline_ui::take_start(ctx)? {
+        match sw_timeline_ui::take_start(ctx, |id| id == self.commands.focused())? {
             sw_timeline_ui::Start::Record => self.shell.chrome_mut().open_tool(SOURCES_TOOL),
             sw_timeline_ui::Start::OpenDevice => {
                 if let Err(why) = self.starts.open_device() {
@@ -438,7 +448,11 @@ impl Window {
         let no_save_dialog = blocked
             .clone()
             .and(self.projects.save_as_blocked().map(std::borrow::Cow::Borrowed).map_or(Ok(()), Err));
-        let save = if self.keeper.named() { blocked } else { no_save_dialog.clone() };
+        let save = if self.keeper.saves_at_once() {
+            blocked
+        } else {
+            no_save_dialog.clone()
+        };
         // spirit-level: allow(ui-disabled-without-reason) set_enabled's Err is the reason the menu shows
         self.shell.actions_mut().set_enabled(sw_session_ui::SAVE, save);
         // spirit-level: allow(ui-disabled-without-reason) set_enabled's Err is the reason the menu shows
@@ -459,7 +473,7 @@ impl Window {
     }
 
     /// The shell with the window's slots.
-    fn show(&mut self, ui: &mut egui::Ui, layered: &mut Layered, waits: Waits) -> ShellOutput {
+    fn show(&mut self, ui: &mut egui::Ui, settings: &Shared, waits: Waits) -> ShellOutput {
         self.toggle_sources(ui.ctx());
         let sources_open = self.is_sources_open();
         let (storage, place) = (self.keeper.storage_item(), self.keeper.place_item());
@@ -480,7 +494,7 @@ impl Window {
                 }
             })
             .right(sw_inspector_ui::INSPECTOR_TITLE, sw_inspector_ui::inspector)
-            .settings(|s| settings::declare(&ctx, layered, s))
+            .settings(|s| settings.declare(&ctx, s))
             .palette_group(PAGES_GROUP, '@', pages::palette());
         // the first of the bar's left, on every page
         let transport = sw_timeline_ui::transport(ui.ctx(), record::key(commands, sources_open));

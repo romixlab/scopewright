@@ -11,6 +11,7 @@ publish = false
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 scopewright = { workspace = true }
+sw_api_types = { workspace = true }
 sw_commands = { workspace = true }
 sw_session_ui = { workspace = true }
 sw_settings = { workspace = true }
@@ -21,6 +22,8 @@ js-sys = { workspace = true }
 log = { workspace = true }
 # both of wgpu's web backends in the one bundle, and which of them the page draws with
 ve_gpu = { workspace = true, features = ["webgl"] }
+# the app's windows, of which a page has the main one
+ve_native = { workspace = true, features = ["wgpu"] }
 wasm-bindgen = { workspace = true }
 wasm-bindgen-futures = { workspace = true }
 wire_weaver = { workspace = true }

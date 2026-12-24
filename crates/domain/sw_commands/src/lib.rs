@@ -132,7 +132,7 @@ pub use layouts::{ARRANGEMENT_WAIT_MAX, Arranger, IMPORT_TASK, LayoutsArea};
 pub use library::LibraryArea;
 pub use links::LinkCard;
 pub use memory::Limits;
-pub use page_files::PageFiles;
+pub use page_files::{PageFile, PageFiles};
 pub use pictures::{
     Develop, Framed, LASSO_BYTES_MAX, LASSOS_MAX, PICTURE_TASK, PICTURE_WAIT_MAX, Photographer, PictureArea, Terminal, TileSeen, Viewer,
     Wanted,

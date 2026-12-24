@@ -1,15 +1,16 @@
 //! Where a widget opens that an agent asked for, and the widgets it asks to bring to the front (AI-28).
 
+use std::collections::VecDeque;
+use sw_agent::TileId;
+use sw_agent_ui::tile_of;
 use sw_api::sw_api_types::SessionId;
 use sw_commands::{Placement, Reveal};
-use sw_panels::Opener;
-use ve_app::Shell;
+use sw_panels::Finder;
 use ve_app::prelude::Widget;
 
 use super::App;
 use crate::own_tabs;
 use crate::pages::Page;
-use crate::project_window::ProjectWindow;
 use crate::window::Window;
 
 impl App {
@@ -20,58 +21,121 @@ impl App {
         seats.into_iter().find(|seat| seat.tile == tile).map(|seat| seat.session)
     }
 
-    /// The window that shows session `of`: one of its own, else the main one.
-    pub(super) fn window_of(&mut self, of: Option<SessionId>) -> &mut Window {
-        let own = self.windows.iter_mut().find(|own| of.is_some() && own.session() == of);
-        own.map_or(&mut self.main, ProjectWindow::window_mut)
-    }
-
-    /// Every window, the main one first.
-    pub(super) fn all_windows(&mut self) -> Vec<&mut Window> {
-        core::iter::once(&mut self.main)
-            .chain(self.windows.iter_mut().map(ProjectWindow::window_mut))
-            .collect()
+    /// Opens `widget` on the desk of session `of` in the window that shows it; `None` is the one in front in the main window.
+    pub(super) fn open_in(&mut self, of: Option<SessionId>, widget: (Box<dyn Widget>, Option<Placement>)) {
+        self.run_in(of, move |window| window.open_widget(of, widget));
     }
 
     /// Brings each widget asked for since the last frame to the front of its tile, page and project. No window is raised
     /// over another.
     pub(super) fn reveal_asked(&mut self) {
         let asked = self.session.commands().take_reveals();
-        for reveal in self.opener.to_reveal(asked) {
-            if !self.reveal(&reveal) {
-                // the layout has it, but its tile did not open or is on its way out
-                self.warn(format!("No tile shows the {} asked for", reveal.widget.kind.as_str()));
-            }
+        for Reveal { widget, session } in self.opener.to_reveal(asked) {
+            let finder = self.opener.finder(&widget);
+            let kind = widget.kind.as_str().to_owned();
+            self.hunt(Hunt::new(session, Of::Widget { finder, kind }, self.places_from(session)));
         }
     }
 
-    /// Brings the tile of `reveal` to the front in the window that shows it, that of its caller's project first; whether
-    /// one does.
-    fn reveal(&mut self, Reveal { widget, session }: &Reveal) -> bool {
-        let own = self.windows.iter().position(|own| own.session() == Some(*session));
-        let mut windows: Vec<&mut Window> = Vec::with_capacity(self.windows.len() + 1);
-        windows.push(&mut self.main);
-        windows.extend(self.windows.iter_mut().map(ProjectWindow::window_mut));
-        if let Some(own) = own {
-            windows.swap(0, own + 1);
+    /// The windows to look for a tile of session `session` in: that of the project first, then the main one, then the others.
+    pub(super) fn places_from(&self, session: SessionId) -> Vec<Place> {
+        let own = self.own_window(session).map(|_| Some(session));
+        let others = self.windowed().into_iter().filter(|id| *id != session).map(Some);
+        own.into_iter().chain([None]).chain(others).collect()
+    }
+
+    /// Looks for the tile of `hunt` window by window, up to the first that has it. One of its own looks in its next frame, and
+    /// hands the hunt back when it has none.
+    pub(super) fn hunt(&mut self, mut hunt: Hunt) {
+        while let Some((by, place)) = hunt.places.pop_front() {
+            let Some(id) = place else {
+                if hunt.brings(&mut self.main, by) {
+                    return;
+                }
+                continue;
+            };
+            // one closed meanwhile has no tile
+            let Some(own) = self.own_window(id) else { continue };
+            let link = own.linked();
+            let is_sent = own.order(move |window| {
+                if !hunt.brings(window, by) {
+                    link.lock().hunts.push(hunt);
+                }
+            });
+            if !is_sent {
+                self.warn("A project's window does not answer: a tile asked for is not brought to the front".to_owned());
+            }
+            return;
         }
-        let opener = &self.opener;
-        let is_it = |tile: &dyn Widget| opener.is_built_for(widget, tile);
-        // a saved arrangement puts a tile of its own in the place of the one built
-        let is_like_it = |tile: &dyn Widget| opener.is_alone(widget) && Opener::is_shown_as(widget, tile);
-        windows.iter_mut().any(|window| bring(window, *session, &is_it))
-            || windows.iter_mut().any(|window| bring(window, *session, &is_like_it))
+        if let Of::Widget { kind, .. } = &hunt.of {
+            // the layout has it, but its tile did not open or is on its way out
+            self.warn(format!("No tile shows the {kind} asked for"));
+        }
+    }
+}
+
+/// A window to look in: that of the session, or the main one.
+pub(super) type Place = Option<SessionId>;
+
+/// What a hunt looks for.
+pub(super) enum Of {
+    /// The tile of an agent.
+    Agent(TileId),
+    /// The tile of a widget of the layout.
+    Widget {
+        /// Tells it.
+        finder: Finder,
+        /// Its kind, for the person.
+        kind: String,
+    },
+}
+
+/// How exactly a tile has to be the one looked for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum By {
+    /// It is the one itself.
+    Itself,
+    /// It shows the same: a saved arrangement puts a tile of its own in the place of the one built.
+    Look,
+}
+
+/// A look for a tile to bring to the front, on its way from window to window.
+pub(crate) struct Hunt {
+    /// The project whose desk is looked at first.
+    session: SessionId,
+    of: Of,
+    /// Where to look next.
+    places: VecDeque<(By, Place)>,
+}
+
+impl Hunt {
+    /// A hunt for the tile of `of` through `places`, on the desk of `session` first.
+    pub(super) fn new(session: SessionId, of: Of, places: Vec<Place>) -> Self {
+        let ways: &[By] = match of {
+            Of::Agent(_) => &[By::Itself],
+            Of::Widget { .. } => &[By::Itself, By::Look],
+        };
+        let places = ways.iter().flat_map(|by| places.iter().map(|place| (*by, *place))).collect();
+        Self { session, of, places }
+    }
+
+    /// Brings the tile to the front in `window`; whether that has it.
+    fn brings(&self, window: &mut Window, by: By) -> bool {
+        bring(window, self.session, &|tile| match (&self.of, by) {
+            (Of::Agent(agent), _) => tile_of(tile) == Some(*agent),
+            (Of::Widget { finder, .. }, By::Itself) => finder.is_built(tile),
+            (Of::Widget { finder, .. }, By::Look) => finder.is_only(tile),
+        })
     }
 }
 
 /// Brings the tile of `window` that `is_asked` for to the front, one on the desk of `session` before one on another;
 /// whether there is one.
-pub(super) fn bring(window: &mut Window, session: SessionId, is_asked: &dyn Fn(&dyn Widget) -> bool) -> bool {
+fn bring(window: &mut Window, session: SessionId, is_asked: &dyn Fn(&dyn Widget) -> bool) -> bool {
     let front = window.shell.owner().to_owned();
     // the pages asked for, and the search of `reveal_widget`, start at the desk in front
     window.shell.show_owner(&session.to_string());
-    let tile = tile_of(&window.shell, is_asked);
-    let revealed = tile.and_then(|tile| window.shell.reveal_widget(|widget| core::ptr::eq(address(widget), tile)));
+    let revealed = window.shell.reveal_widget(is_asked);
     // the tabs bring the project's desk to the front once the window is bound to its session
     window.shell.show_owner(&front);
     let Some(revealed) = revealed else {
@@ -86,16 +150,4 @@ pub(super) fn bring(window: &mut Window, session: SessionId, is_asked: &dyn Fn(&
         window.tabs.focus(id);
     }
     true
-}
-
-/// The tile of `shell` that `is_asked` for: the first on the desk in front, else on another.
-fn tile_of(shell: &Shell, is_asked: &dyn Fn(&dyn Widget) -> bool) -> Option<*const ()> {
-    let mut here = Page::ALL.into_iter().flat_map(|page| shell.page_widgets(page.key()));
-    let found = here.find(|tile| is_asked(*tile));
-    found.or_else(|| shell.widgets().find(|tile| is_asked(*tile))).map(address)
-}
-
-/// Where `widget` is held, which tells it from an equal one. A tile stays there while it is open.
-fn address(widget: &dyn Widget) -> *const () {
-    core::ptr::from_ref(widget).cast()
 }

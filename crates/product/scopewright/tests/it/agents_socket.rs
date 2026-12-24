@@ -18,7 +18,7 @@ const INITIALIZE: &str = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","param
 fn an_agent_on_the_socket_joins_the_windows_session() {
     let folder = tempfile::tempdir().expect("a scratch folder");
     let mut h = app();
-    h.state_mut().take_agents(McpSettings::default(), Ok(folder.path().join("scopewright")));
+    h.state_mut().app_mut().take_agents(McpSettings::default(), Ok(folder.path().join("scopewright")));
     let [window] = running(&folder.path().join("scopewright"))[..] else {
         panic!("one window listens")
     };
@@ -28,7 +28,7 @@ fn an_agent_on_the_socket_joins_the_windows_session() {
     let mut answer = String::new();
     BufReader::new(&agent).read_line(&mut answer).expect("an answer");
     assert!(answer.contains("\"result\""), "{answer}");
-    let actors = h.state().session().commands().actors().list();
+    let actors = h.state().app().session().commands().actors().list();
     assert!(actors.iter().any(|actor| actor.name.starts_with("claude-code")), "{actors:?}");
 }
 
@@ -37,7 +37,7 @@ fn a_socket_turned_off_is_not_made() {
     let folder = tempfile::tempdir().expect("a scratch folder");
     let mut h = app();
     let off = McpSettings { socket: false, ..McpSettings::default() };
-    h.state_mut().take_agents(off, Ok(folder.path().join("scopewright")));
+    h.state_mut().app_mut().take_agents(off, Ok(folder.path().join("scopewright")));
     assert!(!folder.path().join("scopewright").exists(), "nothing is touched");
 }
 
@@ -53,11 +53,11 @@ fn the_agents_switch_closes_the_socket_and_opens_it_again() {
     let sources =
         scopewright::Sources::new(&tool, files, |_| None, vec![(crate::ui::NO_DEMO.0.to_owned(), crate::ui::NO_DEMO.1.to_owned())]);
     let mut h = crate::ui::app_started(TestSession::new("roman", [1; 16]), scopewright::Layered::load(tool, sources));
-    h.state_mut().take_agents(McpSettings::default(), Ok(dir.clone()));
+    h.state_mut().app_mut().take_agents(McpSettings::default(), Ok(dir.clone()));
     assert_eq!(running(&dir).len(), 1, "the window listens");
     // A page without a panel: the only checkbox outside the bottom bar is the setting's.
-    h.state_mut().show_page(scopewright::pages::Page::Captures);
-    h.state_mut().open_settings("mcp");
+    h.state_mut().app_mut().show_page(scopewright::pages::Page::Captures);
+    h.state_mut().app_mut().open_settings("mcp");
     h.run_steps(4);
     crate::ui::setting_switch(&h).click();
     h.run_steps(4);
@@ -79,8 +79,8 @@ fn the_greeting_is_turned_off_without_closing_the_socket() {
     let sources =
         scopewright::Sources::new(&tool, files, |_| None, vec![(crate::ui::NO_DEMO.0.to_owned(), crate::ui::NO_DEMO.1.to_owned())]);
     let mut h = crate::ui::app_started(TestSession::new("roman", [1; 16]), scopewright::Layered::load(tool, sources));
-    h.state_mut().take_agents(McpSettings::default(), Ok(dir.clone()));
-    assert!(h.state().session().commands().agents().host().greets, "on at first");
+    h.state_mut().app_mut().take_agents(McpSettings::default(), Ok(dir.clone()));
+    assert!(h.state().app().session().commands().agents().host().greets, "on at first");
     let [window] = running(&dir)[..] else {
         panic!("one window listens")
     };
@@ -89,13 +89,13 @@ fn the_greeting_is_turned_off_without_closing_the_socket() {
     let mut answers = BufReader::new(agent.try_clone().expect("a second handle"));
     answers.read_line(&mut String::new()).expect("an answer");
 
-    h.state_mut().show_page(scopewright::pages::Page::Captures);
-    h.state_mut().open_settings("mcp");
+    h.state_mut().app_mut().show_page(scopewright::pages::Page::Captures);
+    h.state_mut().app_mut().open_settings("mcp");
     h.run_steps(4);
     crate::ui::setting_switches(&h).last().expect("the greeting's").click();
     h.run_steps(4);
-    assert!(!h.state().settings().settings().mcp.greet);
-    assert!(!h.state().session().commands().agents().host().greets, "the next start asks for none");
+    assert!(!h.state().app().settings().settings().mcp.greet);
+    assert!(!h.state().app().session().commands().agents().host().greets, "the next start asks for none");
     writeln!(agent, r#"{{"jsonrpc":"2.0","id":2,"method":"ping"}}"#).expect("the connection is open");
     let mut answer = String::new();
     answers.read_line(&mut answer).expect("an answer");
@@ -108,7 +108,7 @@ fn a_socket_that_cannot_be_made_is_a_warning() {
     let file = folder.path().join("scopewright");
     std::fs::write(&file, "not a folder").expect("written");
     let mut h = app();
-    h.state_mut().take_agents(McpSettings::default(), Ok(file));
+    h.state_mut().app_mut().take_agents(McpSettings::default(), Ok(file));
     h.run_steps(4);
     h.get_by_label_contains("Agents cannot connect");
 }
@@ -119,7 +119,7 @@ fn scopewright_mcp_carries_an_agents_stdio_to_the_window() {
     let mut h = app();
     let dir = runtime.path().join("ww").join("scopewright");
     std::fs::create_dir(runtime.path().join("ww")).expect("a folder");
-    h.state_mut().take_agents(McpSettings::default(), Ok(dir));
+    h.state_mut().app_mut().take_agents(McpSettings::default(), Ok(dir));
     let mut bridge = Command::new(env!("CARGO_BIN_EXE_scopewright"))
         .args(["mcp", "--window", "1"])
         .env("WW_RUNTIME_DIR", runtime.path())

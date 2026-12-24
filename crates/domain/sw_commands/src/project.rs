@@ -415,10 +415,7 @@ pub(crate) enum After {
 /// comments and markers as they come, so those not saved are taken back in its file.
 pub(crate) fn close(session: &Session, discard: bool, after: After) -> Reply<()> {
     let mut project = locked(&session.project);
-    #[cfg(not(target_arch = "wasm32"))]
-    if crate::saving::runs(session) {
-        return Err(crate::saving::busy());
-    }
+    no_save_runs(session)?;
     if !discard {
         unsaved_refused(session, project.as_ref())?;
     }
@@ -435,6 +432,18 @@ pub(crate) fn close(session: &Session, discard: bool, after: After) -> Reply<()>
         session.forget_name();
     }
     moved(session);
+    Ok(())
+}
+
+/// Refuses a close while a save of `session` runs, to its project or to a page's file.
+fn no_save_runs(session: &Session) -> Reply<()> {
+    #[cfg(not(target_arch = "wasm32"))]
+    if crate::saving::runs(session) {
+        return Err(crate::saving::busy());
+    }
+    if session.page_saving.load(Ordering::Acquire) {
+        return Err(crate::page_files::busy());
+    }
     Ok(())
 }
 

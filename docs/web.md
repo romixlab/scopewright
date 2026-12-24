@@ -89,8 +89,19 @@ comes from the device over plain `http`.
 
 ## Projects in a browser
 
-A page has no access to the files of the computer. Opening a project asks for a file with the browser's own dialog,
-and saving one downloads it. Each save is a new download, because a page cannot write to a file again.
+A page has no access to the files of the computer, except to a file that you choose in a dialog of the browser.
+How a project is saved depends on the browser and on the address of the page:
+
+| Page | Save as | Save |
+|---|---|---|
+| Chromium browsers, from `https` or `localhost` | Opens the browser's save dialog and writes the file | Writes the same file again |
+| Any other page, such as one from a device | Asks for a file name in the app, then downloads the file | Downloads the file at once, under the project's name |
+
+In the first case, Save also writes back to a project that you opened. The browser asks once whether the page may
+change the file. If you refuse, the project stays unsaved, and you can choose another file with Save as.
+If you open a file that is open already, the app shows its project. You cannot save another project over that file.
+
+Agents never open a dialog of the browser. When an agent saves a project under a name, the browser downloads it.
 
 The project lives in the memory of the page until you save it. Closing the tab discards what you have not saved,
 and the browser asks first.

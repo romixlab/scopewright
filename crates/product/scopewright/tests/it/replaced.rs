@@ -65,7 +65,10 @@ fn an_open_device_view_does_not_keep_the_untouched_one() {
     let (session, _) = started(root.path());
     session.commands().mount("pw0", Arc::new(FakePortwright::new())).expect("a new role");
     let mut h = app_on(session.clone());
-    h.state_mut().shell_mut().open_widget(Box::new(sw_tree_ui::DeviceApiWidget::new("pw0".to_owned())));
+    h.state_mut()
+        .app_mut()
+        .shell_mut()
+        .open_widget(Box::new(sw_tree_ui::DeviceApiWidget::new("pw0".to_owned())));
     until(&mut h, "the view on a caller of its own", |_| {
         let actors = session.commands().actors();
         actors.connections().into_iter().any(|connection| actors.asks_on(connection))
