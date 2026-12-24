@@ -5,20 +5,23 @@
 
 mod format;
 mod listen;
+mod remembered;
 
 use crate::InputReadings;
 use crate::beside::{self, Beside, Heard};
 use crate::port::{Follower, Found, HubPort, Listing, MoveRefusal, PortError, Presence, Route, Sound};
 use eventfull_audio_in::{
-    AudioInput, AudioInputServer, CaptureStream, EndpointOwned, Following, Format, NoticeOwned, Presence as EndpointPresence, ProbeOwned,
-    Rate, RefusalOwned, SetupOwned, SourceOwned, TakeOwned,
+    AudioInput, AudioInputServer, CaptureStream, EndpointOwned, Following, Format, NoticeOwned, Period, Presence as EndpointPresence,
+    ProbeOwned, Rate, RefusalOwned, SetupOwned, SourceOwned, TakeOwned,
 };
-use std::collections::BTreeSet;
+use remembered::Remembered;
+use std::collections::{BTreeMap, BTreeSet};
 use std::pin::pin;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::task::{Context, Poll, Waker};
 use sw_api::sw_api_types::{PRODUCT_MAX, SessionTime, SourceRefOwned};
 use sw_api::sw_devices_api::{BACKEND_MAX, FIRMWARE_MAX, LOCATION_MAX, REASON_MAX};
+use sw_api::sw_session_api::InputFormat;
 use wire_weaver::CallContext;
 use wire_weaver::by_path::{ByPath, PathOp};
 use wire_weaver::call::{BoxFuture, Error};
@@ -105,7 +108,8 @@ pub trait SoundInput: Send + Sync {
 
     /// Opens the endpoint at the format, period and setup set, stopped and measured as it is read, so every client reads
     /// its levels, counters and clock fit while it records; what the last recording told is forgotten. A card without a
-    /// format set takes the default rate, or the nearest it has, at the most bits, and keeps that format (REC-14).
+    /// format set takes what it was used at last (REC-22), else the default rate, or the nearest it has, at the most
+    /// bits (REC-14), and keeps that format.
     ///
     /// # Errors
     ///
@@ -122,15 +126,28 @@ pub trait SoundInput: Send + Sync {
     /// The recording last kept, the one that runs or the last one; `None` before the first.
     fn take(&self) -> Option<TakeOwned>;
 
+    /// The rate and bits remembered of the card that it does not offer any more, so that its recordings take the first
+    /// choice instead; `None` once a person chose others.
+    fn missed(&self) -> Option<InputFormat>;
+
     /// The endpoint as the input `source` of the session whose time `now` tells: its levels without a recording, its
     /// rate and bits. Everybody who follows it shares the card's one stream (REC-13).
     fn readings(self: Arc<Self>, source: SourceRefOwned, now: SessionNow) -> Arc<dyn InputReadings>;
 }
 
-/// A sound card's endpoint as the port hands it out: its server, and the rate of a card nobody has set.
+/// What a card's next recording takes.
+struct Next {
+    format: Format,
+    period: Period,
+    /// What was remembered of the card and is not offered any more.
+    missed: Option<InputFormat>,
+}
+
+/// A sound card's endpoint as the port hands it out: its server, and what a card nobody has set takes.
 struct Card<I: AudioInput<Stream: Send> + Send + Sync + 'static> {
     server: Arc<AudioInputServer<I>>,
     default_rate: Arc<Mutex<Rate>>,
+    remembered: Arc<Remembered>,
 }
 
 impl<I> Card<I>
@@ -138,14 +155,39 @@ where
     I: AudioInput<Stream: Send> + Send + Sync + 'static,
     I::Stream: Send + 'static,
 {
-    /// The format its next recording takes: the one chosen, else the first one for the default rate (REC-14).
-    fn next_format(&self) -> Result<Format, RefusalOwned> {
+    /// What its next recording takes: the format chosen, else the one it was used at last (REC-22), else the first one
+    /// for the default rate (REC-14).
+    fn next(&self) -> Result<Next, RefusalOwned> {
+        let period = self.server.period();
+        let last = self.remembered.last(self.server.id());
         if let Some(format) = self.server.format() {
-            return Ok(format);
+            // a recording that was blocked chose the first format already: what it missed is still said
+            let probe = self.server.probe().ok();
+            let missed = last.filter(|last| probe.is_some_and(|probe| format::of(&probe.formats, last).is_none()));
+            return Ok(Next { format, period, missed });
+        }
+        let probe = self.server.probe()?;
+        if let Some(last) = &last
+            && let Some(format) = format::of(&probe.formats, last)
+        {
+            let period = format::period(last.block, probe.periods).unwrap_or(Period::Default);
+            return Ok(Next { format, period, missed: None });
         }
         let wanted = *crate::locked(&self.default_rate);
-        let first = format::first(&self.server.probe()?.formats, wanted);
-        first.ok_or_else(|| RefusalOwned::Unsupported { what: "the sound card takes no format".to_owned() })
+        let first = format::first(&probe.formats, wanted);
+        let format = first.ok_or_else(|| RefusalOwned::Unsupported { what: "the sound card takes no format".to_owned() })?;
+        Ok(Next { format, period, missed: last })
+    }
+
+    /// Has the next recordings take `format` in blocks of `period`.
+    fn choose(&self, format: Format, period: Period) -> Result<(), Error> {
+        self.set(FORMAT_ITEM, &Some(format))?;
+        self.set(PERIOD_ITEM, &period)
+    }
+
+    /// Remembers that the card is used at `next`.
+    fn keep(&self, next: &Next) {
+        self.remembered.keep(self.server.id(), format::told(&next.format, next.period), next.missed);
     }
 
     /// Writes `value` to setting `item` of the endpoint, as a client does.
@@ -193,9 +235,9 @@ where
 
     fn open(&self) -> Result<SoundOpened, SoundError> {
         let server = &self.server;
+        let next = self.next().map_err(SoundError::Refused)?;
         if server.format().is_none() {
-            let format = self.next_format().map_err(SoundError::Refused)?;
-            self.set(FORMAT_ITEM, &Some(format)).map_err(|e| SoundError::Refused(not_set(&e)))?;
+            self.choose(next.format, next.period).map_err(|e| SoundError::Refused(not_set(&e)))?;
         }
         let blocking: Vec<_> = server.notices().map_err(SoundError::Refused)?.into_iter().filter(NoticeOwned::blocks).collect();
         if !blocking.is_empty() {
@@ -206,6 +248,7 @@ where
         let state = input.state(server.id()).map_err(SoundError::Refused)?;
         let stream = server.open().map_err(SoundError::Refused)?;
         server.forget_told();
+        self.keep(&next);
         let source = SourceOwned::new(stream.info().clone(), endpoint, state, String::new()).with_setup(server.setup());
         Ok(SoundOpened { stream: Box::new(stream), source })
     }
@@ -220,6 +263,10 @@ where
 
     fn take(&self) -> Option<TakeOwned> {
         self.server.take()
+    }
+
+    fn missed(&self) -> Option<InputFormat> {
+        self.remembered.missed(self.server.id()).or_else(|| self.next().ok()?.missed)
     }
 
     fn readings(self: Arc<Self>, source: SourceRefOwned, now: SessionNow) -> Arc<dyn InputReadings> {
@@ -239,6 +286,8 @@ fn endpoint(input: &impl AudioInput, id: &str) -> Result<EndpointOwned, RefusalO
 /// set survive a close and an open. A sound card has no light to blink and never moves into the hub.
 pub struct SoundPort<I: AudioInput<Stream: Send> + Send + Sync + 'static> {
     shared: Arc<Shared<I>>,
+    /// What each card was used at last.
+    remembered: Arc<Remembered>,
 }
 
 /// What the port and the follower it gave the other port share.
@@ -276,7 +325,21 @@ where
                 held: Mutex::new(held),
                 default_rate: Arc::new(Mutex::new(DEFAULT_RATE)),
             }),
+            remembered: Arc::default(),
         }
+    }
+
+    /// The port with what its cards were used at last, by endpoint id, which a card takes until another format is
+    /// chosen; `told` hears an endpoint's id and format each time it is used at another (REC-22). A format the card
+    /// does not offer any more gives way to its first choice: [SoundInput::missed].
+    #[must_use]
+    pub fn with_formats(
+        mut self,
+        formats: BTreeMap<String, InputFormat>,
+        told: impl Fn(&str, &InputFormat) + Send + Sync + 'static,
+    ) -> Self {
+        self.remembered = Arc::new(Remembered::new(formats, Box::new(told)));
+        self
     }
 
     /// Has the cards nobody has set yet record at `rate` from now on, or the nearest rate each takes: the setting
@@ -483,7 +546,8 @@ where
             return None;
         }
         let server = self.server(key)?;
-        Some(Arc::new(Card { server, default_rate: Arc::clone(&self.shared.default_rate) }))
+        let (default_rate, remembered) = (Arc::clone(&self.shared.default_rate), Arc::clone(&self.remembered));
+        Some(Arc::new(Card { server, default_rate, remembered }))
     }
 }
 

@@ -1,5 +1,5 @@
-//! A sound card read for its levels without a recording (REC-13), the format of a card nobody has set (REC-14), and a
-//! listing the system denies (REC-7).
+//! A sound card read for its levels without a recording (REC-13), the format of a card nobody has set (REC-14) or
+//! that was used before (REC-22), and a listing the system denies (REC-7).
 
 use eventfull_audio_in::{
     AudioInput, Captured, EndpointOwned, FakeEndpoint, FakeInput, FakePace, FakeStream, Format, Period, ProbeOwned, RefusalOwned,
@@ -8,7 +8,8 @@ use eventfull_audio_in::{
 use exact_units::Fixed;
 use futures_lite::StreamExt as _;
 use futures_lite::future::block_on;
-use std::sync::Arc;
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use sw_api::sw_api_types::{RoleOwned, SessionSpan, SessionTime, SourceRefOwned};
 use sw_api::sw_session_api::{
@@ -38,8 +39,13 @@ struct Bench {
 impl Bench {
     /// `endpoint`, whose blocks come as the test lets them out.
     fn new(endpoint: FakeEndpoint) -> Self {
+        Self::with(endpoint, |port| port)
+    }
+
+    /// `endpoint` behind the port as `made`.
+    fn with(endpoint: FakeEndpoint, made: impl FnOnce(SoundPort<FakeInput>) -> SoundPort<FakeInput>) -> Self {
         let input = Arc::new(FakeInput::new(endpoint.paced(FakePace::Stepped)));
-        let port = SoundPort::new(Arc::new(NoDevices), Arc::clone(&input));
+        let port = made(SoundPort::new(Arc::new(NoDevices), Arc::clone(&input)));
         let key = format!("{SOUND_KEY_PREFIX}{UMC202HD_ID}");
         block_on(port.open(&key)).expect("opens");
         let sound = port.sound(&key).expect("open");
@@ -273,6 +279,52 @@ fn a_card_without_the_default_rate_records_at_the_nearest_above_and_keeps_it() {
     drop(opened);
     bench.port.set_default_rate(Fixed::new(44_100));
     assert_eq!(bench.info().format, Some(asked(192_000, 24)), "afterwards what was used last");
+}
+
+/// The formats told, by endpoint id, in their order.
+type Told = Arc<Mutex<Vec<(String, InputFormat)>>>;
+
+/// The card `endpoint`, used last at `last`, and what it is told to be used at from then on.
+fn used_at(endpoint: FakeEndpoint, last: InputFormat) -> (Bench, Told) {
+    let told = Told::default();
+    let into = Arc::clone(&told);
+    let formats = BTreeMap::from([(UMC202HD_ID.to_owned(), last)]);
+    let bench = Bench::with(endpoint, |port| {
+        port.with_formats(formats, move |id, format| into.lock().expect("unpoisoned").push((id.to_owned(), *format)))
+    });
+    (bench, told)
+}
+
+#[test]
+fn a_card_records_at_what_it_was_used_at_before_a_restart() {
+    let (bench, told) = used_at(FakeEndpoint::umc202hd(), asked(192_000, 24));
+    assert_eq!(bench.info().format, Some(asked(192_000, 24)), "remembered");
+
+    let opened = bench.sound.open().expect("opens");
+    assert_eq!(opened.stream.info().format.rate, Fixed::new(192_000), "recorded at it");
+    assert_eq!(bench.sound.missed(), None, "the card offers it");
+    assert!(told.lock().expect("unpoisoned").is_empty(), "nothing changed, so nothing is told");
+    drop(opened);
+
+    block_on(bench.readings().set_format(asked(96_000, 24))).expect("chosen");
+    let expected = [(UMC202HD_ID.to_owned(), asked(96_000, 24))];
+    assert_eq!(*told.lock().expect("unpoisoned"), expected, "the new choice is told once");
+}
+
+#[test]
+fn a_remembered_format_the_card_lost_gives_way_to_the_first_choice_and_says_so() {
+    let (bench, told) = used_at(card_at(&[48_000, 96_000]), asked(192_000, 24));
+    assert_eq!(bench.info().format, Some(asked(48_000, 24)), "the first choice");
+    assert_eq!(bench.sound.missed(), Some(asked(192_000, 24)), "said before a recording");
+    assert!(told.lock().expect("unpoisoned").is_empty(), "not used yet");
+
+    drop(bench.sound.open().expect("opens"));
+    let expected = [(UMC202HD_ID.to_owned(), asked(48_000, 24))];
+    assert_eq!(*told.lock().expect("unpoisoned"), expected, "used at the first choice");
+    assert_eq!(bench.sound.missed(), Some(asked(192_000, 24)), "still said after it");
+
+    block_on(bench.readings().set_format(asked(96_000, 24))).expect("chosen");
+    assert_eq!(bench.sound.missed(), None, "a choice of the person settles it");
 }
 
 #[test]

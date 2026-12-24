@@ -5,7 +5,7 @@
 //! and listens by itself once it can.
 
 use super::format;
-use super::{Card, FORMAT_ITEM, PERIOD_ITEM, SessionNow, clipped};
+use super::{Card, Next, SessionNow, clipped};
 use crate::{InputReadings, ReadingsError};
 use eventfull_audio_in::{Activity, AudioInput, Format, Presence, RefusalOwned, SameDeviceOwned, UserOwned};
 use std::sync::Arc;
@@ -94,15 +94,15 @@ where
             Err(_untold) if matches!(state, InputState::Absent | InputState::Held) => Vec::new(),
             Err(refusal) => return Err(refusal),
         };
-        let next = self.card.next_format().ok();
+        let next = self.card.next().ok();
         Ok(InputInfoOwned {
             source: self.source.clone(),
             state,
             users: told_users(users),
             scale: InputScaleOwned::FullScale,
-            format: next.map(|next| format::told(&next, server.period())),
+            format: next.as_ref().map(|next| format::told(&next.format, next.period)),
             choices: choices(&formats, &same_device),
-            second: next.map(|next| format::second(&next)),
+            second: next.as_ref().map(|next| format::second(&next.format)),
             when_back: WhenBack::Resume,
             recording: None,
         })
@@ -121,8 +121,9 @@ where
         if server.activity() == Activity::Listening {
             drop(server.listen(format, period, false).map_err(refused)?);
         }
-        self.card.set(FORMAT_ITEM, &Some(format)).map_err(ReadingsError::Device)?;
-        self.card.set(PERIOD_ITEM, &period).map_err(ReadingsError::Device)
+        self.card.choose(format, period).map_err(ReadingsError::Device)?;
+        self.card.keep(&Next { format, period, missed: None });
+        Ok(())
     }
 }
 
@@ -309,8 +310,8 @@ mod follower {
             if card.server.state()?.presence != Presence::Active {
                 return Ok(None);
             }
-            let format = card.next_format()?;
-            card.server.listen(format, card.server.period(), self.take_over).map(Some)
+            let next = card.next()?;
+            card.server.listen(next.format, next.period, self.take_over).map(Some)
         }
 
         /// Gives the readings of `listener` until its stream ends.
