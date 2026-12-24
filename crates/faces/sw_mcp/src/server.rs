@@ -289,7 +289,7 @@ impl Session {
                 "no such tool: `guide`, `list`, `describe`, `query`, `execute`, `batch`, `follow` and `send` are",
             )),
         };
-        answer.map(|json| vec![ContentBlock::text(json.to_string())])
+        answer.map(|json| Reply::of(json).into_content())
     }
 
     /// `work`, with a progress notification on `token` every [PROGRESS_EVERY] while it runs.
