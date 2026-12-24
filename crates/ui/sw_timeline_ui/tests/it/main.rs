@@ -19,6 +19,7 @@ mod linked;
 mod live;
 mod not_recording;
 mod past_lane;
+mod popped_out;
 mod puck;
 mod rate;
 mod recompute;

@@ -166,7 +166,11 @@ time or by a marker (`sw_session`).
   of its own (vhrd_egui PLT-25, WID-24), so a slow or hidden one holds no other up. X11, Windows, macOS and the web draw
   all windows on one thread. What the windows show alike is one object (`sw_across`): the linked view,
   toasts, transport, puck and lane folds; a change wakes only the windows that show an older version of it. A tile of
-  live data has the store wake its window (`sw_timeline_ui/src/live.rs`), so none waits for another window's frames. A project's window is an app of
+  live data has the store wake its window (`sw_timeline_ui/src/live.rs`), so none waits for another window's frames.
+  While the timeline plays, a view linked to it works out the playhead at its own frames (eventfull API-1), so it moves at its
+  window's rate with the timeline's window on another workspace, in a tab behind or minimized; that one then only ticks,
+  ten times a second, and still decides when play ends (`sw_timeline_ui/src/transport/unseen.rs`). Test:
+  `sw_timeline_ui/tests/it/popped_out.rs`. A project's window is an app of
   its own (`scopewright/src/project_app.rs`); the main app orders things of it and hears from it over channels
   (`project_window.rs`, `app/windows.rs`). Test: `scopewright/tests/it/apart.rs`, in a headless sway, skipped where sway
   or a GPU is missing. Closing the OS window of a popped-out tile closes the tile (vhrd_egui FRM-25; test

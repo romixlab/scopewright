@@ -79,6 +79,16 @@ impl Drawing {
     }
 }
 
+/// Wakes every window whose views show less than what is shared on `clock`: for a change by a view that is not drawn.
+pub(crate) fn wake_behind(ctx: &egui::Context, clock: ClockKey) {
+    let across = Across::of(ctx);
+    let behind = across.with(|linked: &mut Linked| {
+        let on = linked.on(clock);
+        on.shown.behind(on.context.version())
+    });
+    across.wake(&behind, None);
+}
+
 /// The project a view of a run reads, followed as the stores move (PLAT-8): its own session while that holds the run,
 /// whichever project is in front. Its tile's owner is that project, so the tile head carries its band while tiles of
 /// more than one project are open (CHR-64 of vhrd_egui). Transient: found again at start.

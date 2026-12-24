@@ -3,13 +3,16 @@
 use super::{Ask, State, publish, take};
 use crate::TimelinePanel;
 use crate::drawn::{Drawn, Now};
+use crate::linked;
 use crate::play::Playback;
+use crate::shown::Lanes;
 use eventfull_timeline::active::TimelineId;
 use eventfull_view::{PlayClock, SystemPlayClock, ViewState};
 use std::sync::Arc;
 use std::time::Duration;
 use sw_across::Across;
 use sw_api_types::ww_si::Millis;
+use sw_commands::Commands;
 
 /// Why the bar's transport is off while the demo loop's timeline is not drawn.
 const DEMO_UNSEEN: &str = "the demo plays while the Timeline page shows";
@@ -74,7 +77,7 @@ impl Seen {
             across.change(|Plays(last)| *last = Some(self.id));
             ctx.request_repaint();
         } else if plays && across.show(ctx, |Plays(last)| *last) != Some(self.id) {
-            view.transport_mut().pause();
+            view.pause();
             plays = false;
         }
         self.plays = plays;
@@ -105,6 +108,13 @@ impl Drawn {
         Ok(())
     }
 
+    /// Brings the playhead up to the clock before anything acts on it: a window that shows it is ahead of the last tick,
+    /// and neither a pause nor a lane whose sound starts may take it back.
+    fn catch_up(&mut self, now: Now) -> Result<(), String> {
+        let run = self.run(now);
+        self.view.advance(&self.clock, run).map(drop).map_err(|e| e.to_string())
+    }
+
     /// Moves playback on by a frame that draws nothing.
     fn unseen(&mut self, ctx: &egui::Context, (now, playback): (Now, &mut Playback)) -> Result<(), String> {
         #[cfg(not(target_arch = "wasm32"))]
@@ -112,9 +122,9 @@ impl Drawn {
         self.follow(now, playback)?;
         let run = self.run(now);
         if run.is_none() {
-            self.view.transport_mut().pause();
+            self.view.pause();
         }
-        self.view.advance(&*self.clock, run).map_err(|e| e.to_string())?;
+        self.view.advance(&self.clock, run).map_err(|e| e.to_string())?;
         if self.view.transport().playing().is_some() {
             ctx.request_repaint_after(Duration::from_millis(UNSEEN_REPAINT.get()));
         }
@@ -137,22 +147,29 @@ impl TimelinePanel {
             publish(ctx, key, State::off(DEMO_UNSEEN));
             return;
         }
-        if let Some(error) = self.frame_unseen(ctx, (now, ask)).err() {
+        if let Some(error) = self.frame_unseen(ctx, &commands, (now, ask)).err() {
             self.error = Some(error);
         }
         if let Some(drawn) = &self.drawn {
+            linked::wake_behind(ctx, drawn.view.clock().key());
             publish(ctx, key, State::of(&drawn.view, drawn.run(now), now.records));
         }
     }
 
-    /// Does what `ask` says and moves playback on.
-    fn frame_unseen(&mut self, ctx: &egui::Context, (now, ask): (Now, Option<Ask>)) -> Result<(), String> {
+    /// Does what `ask` says, moves playback on and goes where the shared view of `commands` is moved.
+    fn frame_unseen(&mut self, ctx: &egui::Context, commands: &Commands, (now, ask): (Now, Option<Ask>)) -> Result<(), String> {
         let Some(drawn) = &mut self.drawn else { return Ok(()) };
+        drawn.catch_up(now)?;
         drawn.asked(ask, now)?;
         drawn.unseen(ctx, (now, &mut self.playback))?;
         self.seen.play_alone(ctx, &mut drawn.view);
         self.places.keep(drawn, now.records);
-        let moving = drawn.view.transport().playing().is_some() || self.playback.plays();
-        self.cursor.frame(ctx, self.api.as_ref(), (&drawn.view, moving)).map_or(Ok(()), Err)
+        // nobody sees a glide: the window is where it ends
+        let glide = drawn.view.glide_length();
+        drawn.view.glide(glide).map_err(|e| e.to_string())?;
+        let moving = drawn.view.transport().holds() || self.playback.plays();
+        let unshared = self.cursor.frame(ctx, self.api.as_ref(), (&drawn.view, moving));
+        let unshown = self.shown.frame(ctx, self.api.as_ref(), (commands, drawn, moving), Lanes::Unseen);
+        unshared.or(unshown).map_or(Ok(()), Err)
     }
 }
