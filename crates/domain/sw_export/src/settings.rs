@@ -82,7 +82,7 @@ pub fn defaults(
             continue;
         };
         let layer = Layer { source: Source::Program, text: LayerText::Toml(&table) };
-        let set = group.merge(&[layer]).and_then(|merged| group.write_json(group.defaults(), &merged.value));
+        let set = group.merge(&[layer]).and_then(|merged| group.write_json(None, group.defaults(), &merged.value));
         let set = set.map_err(|_unread| ExportRefused::Settings)?;
         changed.set(group.id(), set).map_err(|_unread| ExportRefused::Settings)?;
     }
