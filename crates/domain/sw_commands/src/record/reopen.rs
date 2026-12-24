@@ -5,6 +5,9 @@
 //! while its device stayed waits for the same: the device closed it, and would close it again.
 //!
 //! A stream that opens at none of its tries leaves a failed job of [JOB] in `session.jobs.list`, which says why.
+//!
+//! While its device is away the source is told as waiting (REC-19). The wait ends with Stop waiting, and does not begin
+//! where the person chose to start again by hand: then the source stops as `capture.stop` of it does.
 
 use super::followed::FollowedClock;
 use crate::Clock;
@@ -12,17 +15,18 @@ use crate::calls::connection as caller;
 use crate::lock::locked;
 use crate::marks;
 use crate::process::Process;
-use crate::sources::{Streaming, stream_readings};
+use crate::sources::{Streaming, device_key, source_ref, stream_readings};
 use crate::state::Session;
 use core::future::poll_fn;
 use core::task::{Context, Poll};
 use futures_lite::Stream;
+use futures_lite::future::or;
 use std::sync::{Arc, Mutex, Weak};
-use sw_api_types::{ActorId, SessionSpan};
+use sw_api_types::{ActorId, SessionSpan, SourceRefOwned};
 use sw_capture::Items;
 use sw_devices::{DeviceStream, Feed, Sent, StreamReadings};
 use sw_jobs::Ended;
-use sw_session_api::ChangeKind;
+use sw_session_api::{ChangeKind, WhenBack};
 use wire_weaver::CallContext;
 use wire_weaver::by_path::{ByPath, PathAnswer, PathOp};
 use wire_weaver::call::{Error, ItemStream, item_stream};
@@ -37,6 +41,12 @@ const TRY_AFTER: SessionSpan = SessionSpan::new(1_000_000_000);
 
 /// The command that the job of a stream that did not open again names.
 const JOB: &str = "capture.record";
+
+/// What the work that stops a source whose wait ended is called.
+const ENDER: &str = "sw-record-ender";
+
+/// How the location of a device on a USB port starts; the port follows, then what is on it.
+const USB: &str = "usb ";
 
 /// Longest name of a stream in a mark, in bytes: it shares a mark's 128 bytes of arguments with the role.
 const STREAM_HEAD_MAX: usize = 64;
@@ -57,8 +67,10 @@ pub(super) struct Opener {
     readings: Arc<StreamReadings>,
     /// The hash of the API the device served when the stream was found.
     served: Vec<u8>,
-    /// The device's serial number, where the hub told it.
-    serial: Option<String>,
+    /// Which device it was, and on which port.
+    seat: Seat,
+    /// The key the person's choice for the device's return is kept by.
+    key: String,
     stream: DeviceStream,
     clock: Option<Arc<FollowedClock>>,
     host: Arc<dyn Clock>,
@@ -86,7 +98,8 @@ impl Opener {
             device: device.device.clone(),
             readings: stream_readings(process, device, stream),
             served: device.served.clone(),
-            serial: serial(process, &device.role),
+            seat: Seat::of(process, &device.role),
+            key: device_key(process, &device.role),
             stream: stream.clone(),
             clock,
             host: process.clock.clone(),
@@ -111,8 +124,54 @@ impl Opener {
         })
     }
 
-    /// The items once the device is back; `None` when it never will be, as the app closes.
+    /// The items once the device is back; `None` when the source records no more: its wait was stopped, the person
+    /// starts it again by hand, or the app closes.
     async fn again(self: Arc<Self>) -> Option<Items> {
+        poll_fn(|cx| locked(&self.link).poll_left(cx)).await;
+        let process = self.process.upgrade()?;
+        if process.inputs.when_back(&self.key) == WhenBack::Wait {
+            self.end();
+            return None;
+        }
+        let mut wait = process.inputs.wait(self.source());
+        process.note(ChangeKind::Sources);
+        // the wait may outlast the app
+        drop(process);
+        let stopped = async {
+            wait.stopped().await;
+            self.end();
+            None
+        };
+        let items = or(stopped, self.back()).await;
+        drop(wait);
+        if let Some(process) = self.process.upgrade() {
+            process.note(ChangeKind::Sources);
+        }
+        items
+    }
+
+    /// The source it opens, as `session.sources.list` names it.
+    fn source(&self) -> SourceRefOwned {
+        source_ref(&self.role, &self.stream)
+    }
+
+    /// Stops the source, as work of its own: the recorder that polls this has a part in the stop.
+    fn end(&self) {
+        let Some(session) = self.session.upgrade() else { return };
+        let (process, of, source) = (self.process.clone(), self.session.clone(), self.source());
+        let work = async move {
+            if let (Some(process), Some(session)) = (process.upgrade(), of.upgrade()) {
+                super::stop_source(&process, &session, source);
+            }
+        };
+        if let Err(error) = session.tasks.spawn(ENDER, Box::pin(work)) {
+            let error = Error::unavailable(format!("its end did not start: {error}"));
+            marks::not_opened(&self.role, &self.stream.name, &error);
+        }
+    }
+
+    /// The items once the device is back and opens the stream; `None` when it never will be, as the app closes.
+    async fn back(&self) -> Option<Items> {
         loop {
             let same_api = poll_fn(|cx| locked(&self.link).poll_back(&self.served, cx)).await?;
             if !same_api || !self.same_device()? {
@@ -176,12 +235,11 @@ impl Opener {
         poll_fn(|cx| Poll::Ready(locked(&self.link).poll_gone(cx))).await
     }
 
-    /// Whether the device under the role is the one the recording began with, as far as serial numbers tell; `None`
-    /// once the app closes.
+    /// Whether the device under the role is the one the recording began with, on the same port, as far as the hub
+    /// tells; `None` once the app closes.
     fn same_device(&self) -> Option<bool> {
         let process = self.process.upgrade()?;
-        let now = serial(&process, &self.role);
-        Some(self.serial.is_none() || now.is_none() || self.serial == now)
+        Some(self.seat.may_be(&Seat::of(&process, &self.role)))
     }
 
     /// Opens the stream; its items end when the device's connection is another.
@@ -223,9 +281,36 @@ impl Opener {
     }
 }
 
-/// The serial number of the device bound to `role`, where the hub told it.
-fn serial(process: &Process, role: &str) -> Option<String> {
-    crate::hub::origin(process, role).map(|origin| origin.serial).filter(|serial| !serial.is_empty())
+/// Which device it is, and where it is plugged in, each where the hub told it.
+#[derive(Default)]
+struct Seat {
+    serial: Option<String>,
+    /// The USB port, such as "3-1.2". A device reached another way has none.
+    port: Option<String>,
+}
+
+impl Seat {
+    /// The seat of the device bound to `role`.
+    fn of(process: &Process, role: &str) -> Self {
+        let Some(origin) = crate::hub::origin(process, role) else {
+            return Self::default();
+        };
+        Self {
+            port: origin.location.as_deref().and_then(usb_port).map(str::to_owned),
+            serial: Some(origin.serial).filter(|serial| !serial.is_empty()),
+        }
+    }
+
+    /// Whether nothing tells `other` to be another device or on another port.
+    fn may_be(&self, other: &Self) -> bool {
+        let same = |one: &Option<String>, other: &Option<String>| one.is_none() || other.is_none() || one == other;
+        same(&self.serial, &other.serial) && same(&self.port, &other.port)
+    }
+}
+
+/// The USB port `location` names; `None` for a device that is elsewhere.
+fn usb_port(location: &str) -> Option<&str> {
+    location.strip_prefix(USB)?.split_whitespace().next()
 }
 
 /// The way to a device, watched from the start of a recording on.
@@ -294,6 +379,15 @@ impl Link {
         now.is_none() || !same(self.connection.as_ref(), now.as_ref())
     }
 
+    /// Ready once the connection the stream was on is no longer the slot's, or changed since.
+    fn poll_left(&mut self, cx: &mut Context<'_>) -> Poll<()> {
+        if self.poll_gone(cx) || self.moved || self.over {
+            Poll::Ready(())
+        } else {
+            Poll::Pending
+        }
+    }
+
     /// Ready each time the device came, with whether it serves the API of `hash`; with `None` when it never will.
     fn poll_back(&mut self, hash: &[u8], cx: &mut Context<'_>) -> Poll<Option<bool>> {
         let now = self.settled(cx);
@@ -331,4 +425,26 @@ fn another_device(role: &str, stream: &str) {
         role: str = role,
         stream: str = sw_actors::head(stream, STREAM_HEAD_MAX)
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn seat(serial: &str, location: &str) -> Seat {
+        Seat {
+            serial: Some(serial.to_owned()),
+            port: usb_port(location).map(str::to_owned),
+        }
+    }
+
+    #[test]
+    fn only_the_same_device_on_the_same_port_goes_on() {
+        let began = seat("A", "usb 3-1.2 c0de:cafe");
+        assert!(began.may_be(&seat("A", "usb 3-1.2 c0de:cafe")));
+        assert!(!began.may_be(&seat("A", "usb 3-1.3 c0de:cafe")), "another port is a new input");
+        assert!(!began.may_be(&seat("B", "usb 3-1.2 c0de:cafe")), "another device");
+        assert!(began.may_be(&seat("A", "CAN bus can0, node 7")), "a port is compared only where both have one");
+        assert!(began.may_be(&Seat::default()), "the hub told nothing");
+    }
 }

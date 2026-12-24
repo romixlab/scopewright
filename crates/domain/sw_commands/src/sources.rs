@@ -397,10 +397,6 @@ impl Inputs {
 
     /// Tells `source` as waiting for its device until the [Wait] is dropped or ended. There is one per source that
     /// records, so [RECORD_SOURCES_MAX](sw_capture_api::RECORD_SOURCES_MAX) of each session bounds them.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "a recording that waits holds one (REC-19), written beside this")
-    )]
     pub(crate) fn wait(&self, source: SourceRefOwned) -> Wait {
         let (stop, stopped) = oneshot::channel();
         let mut waits = locked(&self.waits);
@@ -434,10 +430,6 @@ pub(crate) struct Wait {
 
 impl Wait {
     /// Ready once a caller ended the wait: the recording does not go on by itself.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "a recording that waits listens to it (REC-19), written beside this")
-    )]
     pub(crate) async fn stopped(&mut self) {
         // the sender goes only by a send: it is held until then, or until this drops
         (&mut self.stopped).await.ok();
