@@ -87,6 +87,21 @@ impl Texts {
         Ok(is_seen || self.seen.holds(&with_list(&text.text, listed)))
     }
 
+    /// Notes that the person runs the script `text` of `session`, and that they saw `listed`, what it does, when given.
+    /// An edit made since `text` was read keeps its marks and is to be seen.
+    pub(super) fn runs(&mut self, session: SessionId, text: &ScriptTextOwned, listed: Option<&BTreeSet<String>>) {
+        let ScriptInfoOwned { script, revision, .. } = text.info;
+        let (store, known) = self.read(session);
+        if !store.get(script, known).is_ok_and(|now| now.info.revision == revision) {
+            return;
+        }
+        let store = self.store(session);
+        store.runs(script);
+        if let Some(listed) = listed {
+            store.sees(script, listed.clone());
+        }
+    }
+
     /// Whether a text that an actor of `kind` writes is known from now on. A person's is. An agent's is until the app
     /// meets a script from elsewhere: what the agent writes then may be that script, a little changed, so it waits for
     /// the person. A script's never is.
