@@ -10,6 +10,7 @@ use crate::system::{self, Opening, Page};
 use crate::view::{Asked, Form, View};
 use crate::{details, gain, hardware, trouble};
 use egui::{Context, Ui};
+use eventfull_audio_in::StopCauseOwned;
 use exact_units::Millis;
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::mpsc::TryRecvError;
@@ -190,6 +191,13 @@ struct CardPart {
 /// Whether `what` may change a card.
 fn follows(what: &ChangeKind) -> bool {
     matches!(what, ChangeKind::Devices | ChangeKind::Roles | ChangeKind::Sources)
+}
+
+/// Notes in `kept` that its stream ended with its device, unless it told an end itself.
+fn end(kept: &mut Readings) {
+    if let Some(counters) = &mut kept.counters {
+        counters.stopped.get_or_insert(StopCauseOwned::DeviceGone);
+    }
 }
 
 impl CardPart {
@@ -375,19 +383,22 @@ impl CardPart {
         self.view.seen = Some(card.clone());
     }
 
-    /// The readings as read: they replace the kept ones once they hold a stream's counters.
+    /// The readings as read: they replace the kept ones once they hold a stream's counters. A card that is away or
+    /// was opened anew has none, so the stream of the kept ones ended.
     fn read(&mut self, ctx: &Context, read: Result<Option<Readings>, String>) {
         let mut next = REREAD;
         match read {
-            Ok(Some(readings)) => {
+            Ok(Some(readings)) if readings.counters.is_some() => {
                 if readings.running() && self.details_drawn {
                     next = LIVE;
                 }
-                if readings.counters.is_some() {
-                    self.view.readings = Some(readings);
+                self.view.readings = Some(readings);
+            }
+            Ok(_) => {
+                if let Some(kept) = &mut self.view.readings {
+                    end(kept);
                 }
             }
-            Ok(None) => {}
             Err(why) => self.view.last = Some(Err(format!("The readings did not come: {why}"))),
         }
         self.live.read_within(ctx, next.into());
@@ -407,5 +418,57 @@ impl CardPart {
         }));
         self.cards.read_within(ctx, Duration::ZERO);
         self.live.read_within(ctx, Duration::ZERO);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use eventfull_audio_in::{Container, CountersOwned, Format, StreamInfoOwned, UMC202HD_ID};
+    use exact_units::{Count, Nanos};
+
+    /// The readings of a stream that ended for `stopped`; `None` while it runs.
+    fn readings(stopped: Option<StopCauseOwned>) -> Readings {
+        let counters = CountersOwned {
+            info: StreamInfoOwned {
+                endpoint: UMC202HD_ID.to_owned(),
+                format: Format::int(96_000, 2, Container::bounded(32), 24).with_mask(0x3),
+                period: Nanos::new(10_000_000),
+                buffer: Count::new(1_920),
+                backend: "fake".to_owned(),
+                realtime: true,
+            },
+            started: None,
+            blocks: Count::new(0),
+            frames: Count::new(0),
+            position: None,
+            start_offset: None,
+            queued: None,
+            gaps: Count::new(0),
+            gaps_flagged: Count::new(0),
+            frames_lost: Count::new(0),
+            overruns: Count::new(0),
+            overrun_frames: Count::new(0),
+            stalls: Count::new(0),
+            state_changes: Count::new(0),
+            events_lost: Count::new(0),
+            padding_marks: Count::new(0),
+            silent_blocks: Count::new(0),
+            timestamp_errors: Count::new(0),
+            stopped,
+        };
+        Readings { counters: Some(counters), ..Readings::default() }
+    }
+
+    #[test]
+    fn a_stream_whose_device_went_runs_no_more() {
+        let mut kept = readings(None);
+        assert!(kept.running());
+        end(&mut kept);
+        assert!(!kept.running(), "its numbers stay, its stream does not");
+
+        let mut stopped = readings(Some(StopCauseOwned::Caller));
+        end(&mut stopped);
+        assert_eq!(stopped, readings(Some(StopCauseOwned::Caller)), "a stream that was stopped keeps its cause");
     }
 }
