@@ -7,7 +7,7 @@ use ww_si::{Count, Millis};
 /// Steps of the language's machine.
 pub type Steps = Count<Step, u64>;
 
-/// Most bytes all variables of a script hold together.
+/// Most memory a script's process takes for the script.
 const MEMORY_MAX: Count<Byte, u64> = Count::new(256_000_000);
 /// Most bytes the output of one run takes on the disk.
 const OUTPUT_FILE_MAX: Count<Byte, u64> = Count::new(100_000_000);
@@ -30,7 +30,8 @@ pub struct Limits {
     pub map_max: Count<Item, u32>,
     /// Most variables at once.
     pub variables_max: Count<Item, u32>,
-    /// Most bytes of all variables together.
+    /// Most memory of the process of the script, beside what the process takes itself. The system holds it to that, not
+    /// the language: a language that runs in the app has no such limit.
     pub memory_max: Count<Byte, u64>,
     /// Most functions in a text.
     pub functions_max: Count<Item, u32>,

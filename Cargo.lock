@@ -3347,6 +3347,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "job-limits"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8fc300030cd4885a4c095dfc35f188455f081029985a0cda9b302f83bf9fe9b9"
+dependencies = [
+ "rustix 1.1.6",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "jobserver"
 version = "0.1.36"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3415,6 +3425,17 @@ dependencies = [
  "euclid",
  "polycool",
  "smallvec",
+]
+
+[[package]]
+name = "landlock"
+version = "0.4.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "03795bb5dba9d001e861618f7301289e3ad0bb146d0a8192ff5fd8b06d069087"
+dependencies = [
+ "enumflags2",
+ "libc",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -5504,6 +5525,7 @@ dependencies = [
  "sw_portwright_ui",
  "sw_regmap_ui",
  "sw_script_api",
+ "sw_script_process",
  "sw_script_rhai",
  "sw_script_ui",
  "sw_serve",
@@ -6914,8 +6936,13 @@ dependencies = [
 name = "sw_link"
 version = "0.35.0"
 dependencies = [
+ "sw_api_types",
  "sw_decode_api",
+ "sw_items",
+ "sw_process",
+ "sw_script_api",
  "ww_api",
+ "ww_self",
  "ww_si",
 ]
 
@@ -7145,6 +7172,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_process"
+version = "0.35.0"
+dependencies = [
+ "job-limits",
+ "landlock",
+ "rustix 1.1.6",
+ "ww_si",
+]
+
+[[package]]
 name = "sw_producers"
 version = "0.35.0"
 dependencies = [
@@ -7274,6 +7311,23 @@ dependencies = [
  "sw_api_types",
  "wire_weaver",
  "ww_api",
+ "ww_si",
+]
+
+[[package]]
+name = "sw_script_process"
+version = "0.35.0"
+dependencies = [
+ "sw_api_types",
+ "sw_decode_api",
+ "sw_items",
+ "sw_link",
+ "sw_process",
+ "sw_script",
+ "sw_script_api",
+ "ww_api",
+ "ww_quantity",
+ "ww_self",
  "ww_si",
 ]
 
@@ -7743,14 +7797,20 @@ dependencies = [
 name = "sw_worker"
 version = "0.35.0"
 dependencies = [
+ "sw_api_types",
  "sw_decode_api",
  "sw_decode_bq769x2",
  "sw_decode_dbc",
  "sw_decode_usb_pd",
  "sw_items",
  "sw_link",
+ "sw_process",
+ "sw_script",
+ "sw_script_process",
+ "sw_script_rhai",
  "ww_api",
  "ww_si",
+ "ww_uart",
 ]
 
 [[package]]

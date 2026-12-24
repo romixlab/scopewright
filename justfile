@@ -37,8 +37,9 @@ coverage:
 lint:
     spl check
 
-# Run the app from the workspace
+# Run the app from the workspace, with the worker beside it that runs scripts and decoders
 run:
+    cargo build --package scopewright --package sw_worker
     cargo run
 
 # Build the app for browsers into target/web, with a manifest of its files, sizes and hashes (PLAT-6)

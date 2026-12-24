@@ -1,5 +1,7 @@
 //! One decoder served over byte streams in memory: what a host asks and what comes back.
 
+mod fuzzed;
+mod script;
 mod worker;
 
 use sw_decode_api::{About, BadParams, Decoder, DecoderKind, Input, ItemType, NotAnItem, Output, Port, Span, no_params};

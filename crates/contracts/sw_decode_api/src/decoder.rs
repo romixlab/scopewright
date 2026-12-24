@@ -64,6 +64,15 @@ impl Output for Vec<Decoded> {
     }
 }
 
+/// How far a decoder came with the items it was given at once.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Taken {
+    /// How many it took, from the first on: one at least, unless there were none.
+    pub taken: Count<Item, u32>,
+    /// How many of those are no item of the input's type.
+    pub refused: Count<Item, u64>,
+}
+
 /// Reads items of tracks and makes items of others.
 ///
 /// What it reads is what a wire carried, so any item can be wrong: a message it cannot read becomes an item that says
@@ -75,6 +84,16 @@ pub trait Decoder: Send {
     ///
     /// When the bytes are no item of the input's type; the host counts it and goes on.
     fn feed(&mut self, input: Input<'_>, out: &mut dyn Output) -> Result<(), NotAnItem>;
+
+    /// Takes the first of `inputs`, one at least, and says how many; the host gives it the others again. A decoder in
+    /// a process of its own takes many at once, as each trip there has its price. Any other takes one, as here.
+    fn feed_many(&mut self, inputs: &[Input<'_>], out: &mut dyn Output) -> Taken {
+        let Some(input) = inputs.first() else {
+            return Taken { taken: Count::new(0), refused: Count::new(0) };
+        };
+        let refused = u64::from(self.feed(*input, out).is_err());
+        Taken { taken: Count::new(1), refused: Count::new(refused) }
+    }
 
     /// `lost` items of the input `port` are missing here: a message in the making is dropped or marked. `None` when
     /// nobody knows how many.

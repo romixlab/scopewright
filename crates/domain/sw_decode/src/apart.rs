@@ -10,10 +10,6 @@ use sw_decode_api::DecoderKind;
 use sw_link::{Engine, EngineError, StepOwned, WorkOwned};
 use ww_si::Millis;
 
-/// The stack of the thread of a decoder made at run time, in bytes: as much as a script's run has, since a value within
-/// a script's limits nests as deep here. Only what is used takes memory.
-const MADE_STACK_SIZE: usize = 256 * 1024 * 1024;
-
 /// How a decoder fails in the app.
 #[derive(Debug)]
 pub enum AppError {
@@ -77,10 +73,7 @@ impl Apart {
         let (asks, asked) = sync_channel(1);
         let (answer, answers) = sync_channel(1);
         let params = params.to_vec();
-        let mut thread = std::thread::Builder::new().name("decoder".to_owned());
-        if !kind.is_linked() {
-            thread = thread.stack_size(MADE_STACK_SIZE);
-        }
+        let thread = std::thread::Builder::new().name("decoder".to_owned());
         thread.spawn(move || run(kind, &params, (&asked, &answer))).map_err(AppError::Thread)?;
         let apart = Self { id, host: Arc::clone(host), asks, answers };
         apart.answer()?;

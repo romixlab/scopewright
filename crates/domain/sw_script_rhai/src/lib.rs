@@ -2,17 +2,20 @@
 //!
 //! [Rhai] is the one public type. Every engine is made in `engine`, with its limits; nothing else makes one. A script
 //! has no files, no network, no `eval` and no import, and reaches the app only through [sw_script::Host].
+//!
+//! The limits here end a script that computes, calls or prints without end. They do not bound the memory all its values
+//! take together, nor how deep they nest: the process it runs in does (`sw_script_process`).
 
 mod analyse;
 mod bytes;
 mod decode;
 mod engine;
 mod item;
-mod memory;
 mod meter;
 mod nested;
 mod node;
 mod program;
+mod sizes;
 mod value;
 mod waits;
 mod walk;

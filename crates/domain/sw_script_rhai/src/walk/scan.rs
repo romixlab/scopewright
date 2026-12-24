@@ -276,7 +276,7 @@ impl<'a> Scan<'a> {
 
     /// The path that `name` stands for here. The app's name wins over a variable, but only a program has the app's names.
     pub fn app(&self, name: &str, is_found: bool) -> Option<String> {
-        root(name, self.table).filter(|_| self.is_program || !self.is_made(name, is_found))
+        root(name, |path| self.table.is_area(path)).filter(|_| self.is_program || !self.is_made(name, is_found))
     }
 
     /// What `name` at `at` may be. When nothing has that name, a device that connects before the run may: it is noted as
@@ -313,7 +313,7 @@ impl<'a> Scan<'a> {
     /// Adds `held` to what the variable `name` of `scope` may hold. A name of the app is no variable of a program.
     pub fn bind(&mut self, scope: usize, name: &str, held: &Held) {
         self.spend(1);
-        if self.is_spent() || (self.is_program && root(name, self.table).is_some()) {
+        if self.is_spent() || (self.is_program && root(name, |path| self.table.is_area(path)).is_some()) {
             return;
         }
         // a function called with `f!()` sees the variables of its caller, so a name is one variable then
@@ -640,7 +640,7 @@ impl<'a> Scan<'a> {
     }
 
     fn taken(&mut self, name: &str, at: Position) {
-        if self.is_program && self.is_noting() && root(name, self.table).is_some() {
+        if self.is_program && self.is_noting() && root(name, |path| self.table.is_area(path)).is_some() {
             self.error(at, super::taken(name));
         }
     }

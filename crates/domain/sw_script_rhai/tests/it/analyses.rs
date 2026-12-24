@@ -4,7 +4,7 @@ use std::sync::Arc;
 use sw_api_types::SessionTime;
 use sw_script::{FakeSamples, Fault, FaultKind, Go, Language, Limits, MadeData, MadeTrack, Samples, Steps, Value};
 use sw_script_rhai::Rhai;
-use ww_si::{Count, Nanos};
+use ww_si::Nanos;
 
 /// Session time `ms` after its start.
 fn at(ms: i64) -> SessionTime {
@@ -140,64 +140,10 @@ fn analyse(input, settings) {
     assert!(matches!(&tracks[0].data, MadeData::Series { points, .. } if points.len() == 100), "{tracks:?}");
 }
 
-/// Limits with 10 MB for all a script holds.
-fn small() -> Limits {
-    Limits { memory_max: Count::new(10_000_000), ..Limits::default() }
-}
-
-/// What an analysis with `body` over `input` makes within [small].
-fn within_small(body: &str, input: &Arc<dyn Samples>) -> Result<Vec<MadeTrack>, Fault> {
+/// What an analysis with `body` over `input` makes.
+fn made_of(body: &str, input: &Arc<dyn Samples>) -> Result<Vec<MadeTrack>, Fault> {
     let text = format!("fn analyse(input, settings) {{ {body} }}");
-    Rhai.analyse(&text, input, &Value::Unit, &small(), Arc::new(|| Go::On))
-}
-
-/// Statements that hold `count` lists of 90,000 numbers, about 2.9 MB each.
-fn lists(count: usize) -> String {
-    (0..count).map(|nth| format!("let v{nth} = []; v{nth}.pad(90_000, 1); ")).collect()
-}
-
-/// `fault` is the memory limit, and says so.
-#[track_caller]
-fn is_memory(fault: &Fault) {
-    assert_eq!(fault.kind, FaultKind::Limit, "{fault:?}");
-    assert!(fault.message.contains("together"), "it is the memory: {fault:?}");
-}
-
-#[test]
-fn the_variables_of_an_analysis_end_at_the_memory_of_all() {
-    within_small(&lists(2), &rail()).expect("two lists fit");
-    is_memory(&within_small(&format!("{} v0.len();", lists(20)), &rail()).expect_err("twenty do not"));
-}
-
-#[test]
-fn the_variables_of_the_settings_end_at_the_memory_of_all() {
-    // texts, as a look at the values of a list costs steps
-    let texts: String = (0..12).map(|nth| format!("let v{nth} = \"\"; v{nth}.pad(60_000, 'x'); ")).collect();
-    let text = format!("fn settings() {{ {texts} v0.len(); #{{}} }}");
-    let limits = Limits { memory_max: Count::new(500_000), ..Limits::default() };
-    is_memory(&Rhai.settings(&text, &limits, Arc::new(|| Go::On)).expect_err("they do not fit"));
-}
-
-#[test]
-fn the_items_an_analysis_makes_end_at_its_memory() {
-    let body = r#"
-        let t = track("t");
-        for i in 0..100_000 { try { t.item(input.start, input.end, "x", #{ a: "text", b: i, c: i }); } catch { } }
-    "#;
-    is_memory(&within_small(body, &rail()).expect_err("they do not fit, and the script cannot catch it"));
-}
-
-#[test]
-fn what_an_analysis_makes_counts_with_its_variables() {
-    let values = r#"let t = track("t", "V"); for i in 0..150_000 { t.put(input.start, i); }"#;
-    within_small(values, &rail()).expect("the values alone fit");
-    is_memory(&within_small(&format!("{} {values}", lists(2)), &rail()).expect_err("not beside two lists"));
-}
-
-#[test]
-fn an_error_of_an_analysis_is_at_its_place_in_the_text() {
-    let place = |body: &str| within_small(body, &rail()).expect_err("it throws").at.expect("it has a place");
-    assert_eq!(place("loop { throw 1; }"), place("     { throw 1; }"), "the memory watch moves no place");
+    Rhai.analyse(&text, input, &Value::Unit, &Limits::default(), Arc::new(|| Go::On))
 }
 
 #[test]
@@ -207,8 +153,8 @@ fn more_crossings_than_one_value_holds_are_refused() {
         Arc::new(FakeSamples { unit: "V".to_owned(), samples })
     };
     let body = r#"track("n", "").put(input.start, input.edges(input.start, input.end, 0.5).len());"#;
-    within_small(body, &square(5_000)).expect("they fit");
-    let fault = within_small(body, &square(6_000)).expect_err("they do not");
+    made_of(body, &square(5_000)).expect("they fit");
+    let fault = made_of(body, &square(6_000)).expect_err("they do not");
     assert!(fault.message.contains("crossings"), "it says what to do: {fault:?}");
 }
 
@@ -240,7 +186,7 @@ fn settings_hold_small_values_beside_a_large_table_of_the_analysis() {
 #[test]
 fn a_unit_longer_than_a_symbol_is_refused() {
     let body = |bytes: usize| format!(r#"track("a", "{}");"#, "V".repeat(bytes));
-    within_small(&body(64), &rail()).expect("a symbol");
-    let fault = within_small(&body(65), &rail()).expect_err("no symbol");
+    made_of(&body(64), &rail()).expect("a symbol");
+    let fault = made_of(&body(65), &rail()).expect_err("no symbol");
     assert!(fault.message.contains("at most 64 bytes"), "{fault:?}");
 }

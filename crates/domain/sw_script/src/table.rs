@@ -397,6 +397,11 @@ impl Table {
         self.commands.values()
     }
 
+    /// The path of each area, by path.
+    pub fn areas(&self) -> impl Iterator<Item = &str> {
+        self.areas.keys().map(String::as_str)
+    }
+
     /// Whether some commands were left out: the models hold more than the table.
     #[must_use]
     pub fn is_cut(&self) -> bool {
@@ -415,7 +420,7 @@ impl Table {
 
 /// `path` with [ANY_INDEX] for each index, and the indices, `None` for one that is [ANY_INDEX] already. `None` for a
 /// path whose brackets hold something else.
-fn pattern_of(path: &str) -> Option<(String, Vec<Option<u32>>)> {
+pub(crate) fn pattern_of(path: &str) -> Option<(String, Vec<Option<u32>>)> {
     let mut pattern = String::with_capacity(path.len());
     let mut indices = Vec::new();
     let mut rest = path;

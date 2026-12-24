@@ -8,10 +8,17 @@ code:
   - crates/domain/sw_script/src/run.rs
   - crates/domain/sw_script/src/check.rs
   - crates/domain/sw_script_rhai/src/lib.rs
+  - crates/domain/sw_link/src/script/mod.rs
+  - crates/domain/sw_script_process/src/lib.rs
+  - crates/foundation/sw_process/src/lib.rs
+  - crates/product/sw_worker/src/main.rs
   - crates/domain/sw_commands/src/scripts.rs
   - crates/ui/sw_script_ui/src/tile.rs
   - crates/product/scopewright/src/script_cli.rs
 tests:
+  - crates/domain/sw_link/tests/it/script.rs
+  - crates/domain/sw_script_process/tests/it/main.rs
+  - crates/product/sw_worker/tests/it/scripts.rs
   - crates/domain/sw_script_rhai/tests/it/gate.rs
   - crates/domain/sw_script_rhai/tests/it/limits.rs
   - crates/domain/sw_commands/tests/it/made/mod.rs
@@ -36,7 +43,17 @@ to it as to an agent. Its actor is a tool.
   the app lists what is still on, with a button to switch it off.
 - Nothing starts a script by itself: not the app's start, not opening a project, not connecting a device.
 - Scripts live in the project, with copies in a folder of the person's library.
-- On the web the editor and the checker work; Run is disabled with the reason.
+- On the web the editor and the checker work; Run is disabled with the reason, until a web worker runs scripts (PLAT-6).
+
+Each run, analysis and script decoder has a process of its own: the worker's program beside the app. The app checks
+the rights of each call as before and trusts nothing the process says: frames, queues and made tracks have limits.
+
+- The system holds the process to the script's memory limit on Linux and Windows. macOS documents no such limit, so
+  there only the limits of steps and of each value hold.
+- A process that dies, whatever the reason, is a failed run with that reason. The app then puts written properties back
+  and lists what is still on. The script's `on_end` does not run.
+- A process that does not start fails the run. Nothing runs in the app instead.
+- The process ends with the app, also when the app crashes. One that ignores a stop for 2 s is ended.
 
 A script is untrusted input. Its steps, the memory of a text, a list and a map, the depth of its calls, its printed lines
 and the time of its `on_end` each have a limit, and reaching one is an error with its line. It has no files, no

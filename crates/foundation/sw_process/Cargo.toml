@@ -1,0 +1,32 @@
+[package]
+name = "sw_process"
+description = "Starts a program of ours over its standard input and output, limits its memory, confines it and ends it"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+# a program that fills its memory, overflows its stack, panics or waits, for this crate's tests
+[[bin]]
+name = "sw_process_child"
+path = "tests/child/child.rs"
+test = false
+doc = false
+
+[dependencies]
+ww_si = { workspace = true, features = ["std", "counting", "time"] }
+
+[target.'cfg(unix)'.dependencies]
+rustix = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+landlock = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+job-limits = { workspace = true }
+
+[lints]
+workspace = true

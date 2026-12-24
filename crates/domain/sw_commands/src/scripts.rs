@@ -63,7 +63,7 @@ const BLANK_NAME: &str = "a script's name is not blank";
 
 /// Why a session without a language refuses the commands.
 const NO_LANGUAGE: &str = if cfg!(target_arch = "wasm32") {
-    "scripts run only in the desktop app: a browser page has no threads for them"
+    "scripts run only in the desktop app: a browser page has no processes for them"
 } else {
     "this app runs no scripts: it has no language for them"
 };

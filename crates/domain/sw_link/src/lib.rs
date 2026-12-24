@@ -8,6 +8,7 @@
 mod engine;
 pub mod frame;
 mod message;
+pub mod script;
 mod serve;
 #[cfg(not(target_arch = "wasm32"))]
 mod worker;
@@ -20,6 +21,13 @@ pub use message::{
 pub use serve::{ServeError, serve};
 #[cfg(not(target_arch = "wasm32"))]
 pub use worker::{Worker, WorkerError};
+
+/// How much memory the decoder of a worker may take: as much as a script (SCR-1).
+pub const MEMORY_MAX: ww_si::Bytes<u64> = ww_si::Bytes::new(256_000_000);
+
+/// The file of the worker's program, beside the app's own; a release folder holds both.
+#[cfg(not(target_arch = "wasm32"))]
+pub const WORKER_FILE: &str = if cfg!(windows) { "sw_worker.exe" } else { "sw_worker" };
 
 /// How long a decoder may take for one answer, unless its host says otherwise; past it, it hangs.
 pub const ANSWER_MAX: ww_si::Millis<u32> = ww_si::Millis::new(30_000);
