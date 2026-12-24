@@ -40,16 +40,16 @@ fn a_gap_and_a_device_gone_raise_a_toast_each() {
     let bench = Bench::new(endpoint);
     bench.act(Act::Format(Some(AT_96K)));
     let mut h = window(&bench);
-    assert!(h.query_by_label_contains("audio0:").is_none(), "nothing happened yet");
+    assert!(h.query_by_label_contains("UMC202HD 192k:").is_none(), "nothing happened yet");
 
     bench.act(Act::Record);
     bench.until_stopped(&StopCauseOwned::DeviceGone);
-    until_shown(&mut h, "audio0: device gone");
-    until_shown(&mut h, "audio0: 960 frames lost");
+    until_shown(&mut h, "UMC202HD 192k: device gone");
+    until_shown(&mut h, "UMC202HD 192k: 960 frames lost");
     h.run_steps(2);
     h.snapshot_options("08_toasts_dark", &sw_ui_testkit::snapshot_options());
 
-    h.get_all_by_label("Show in audio0").last().expect("a link in each").click();
+    h.get_all_by_label("Show in UMC202HD 192k").last().expect("a link in each").click();
     h.run_steps(2);
     assert_eq!(h.state().asked.as_deref(), Some("audio0"));
     until(&mut h, "the gap's toast goes after a while", |h| h.query_by_label_contains("frames lost").is_none());
@@ -62,11 +62,11 @@ fn a_toast_closes_on_its_cross_and_a_stop_asked_raises_none() {
     let mut h = window(&bench);
     bench.act(Act::Record);
     bench.until_stopped(&StopCauseOwned::DeviceGone);
-    until_shown(&mut h, "audio0: device gone");
+    until_shown(&mut h, "UMC202HD 192k: device gone");
     // an egui area finds its place in its first frames
     h.run_steps(2);
 
-    click(&mut h, "Close the notice of audio0");
+    click(&mut h, "Close the notice of UMC202HD 192k");
     h.run_steps(20);
     assert!(h.query_by_label_contains("device gone").is_none(), "closed and not raised again");
 
@@ -78,5 +78,5 @@ fn a_toast_closes_on_its_cross_and_a_stop_asked_raises_none() {
     bench.act(Act::Stop);
     bench.until_stopped(&StopCauseOwned::Caller);
     h.run_steps(20);
-    assert!(h.query_by_label_contains("audio0:").is_none(), "the person asked for it");
+    assert!(h.query_by_label_contains("UMC202HD 192k:").is_none(), "the person asked for it");
 }

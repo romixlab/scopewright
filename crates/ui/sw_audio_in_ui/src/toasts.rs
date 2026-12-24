@@ -5,10 +5,11 @@
 
 use egui::{Align2, Area, Frame, Id, Margin, Order, RichText, Stroke, Ui, vec2};
 use exact_units::Millis;
+use std::collections::BTreeMap;
 use std::time::Duration;
 use sw_api::sw_session_api::ChangeKind;
 use sw_audio_in::take::Told;
-use sw_audio_in::watch::{self, Taking, Watch};
+use sw_audio_in::watch::{self, NamedCard, Taking, Watch};
 use sw_panels::{Api, Changes, Failed};
 use ve_basics::calls::Feed;
 use ve_basics::calls::im_promise::Spec;
@@ -30,11 +31,13 @@ const TOASTS_MAX: usize = 32;
 /// Width of the bar at a toast's left in the tone of what it tells, in points.
 const BAR_WIDTH: f32 = 3.0;
 
-/// A toast: what happened in the take of a role.
+/// A toast: what happened in the take of a card.
 #[derive(Debug, Clone, PartialEq)]
 struct Toast {
     number: u64,
     role: String,
+    /// What the card was called when it happened.
+    name: String,
     told: Told,
     /// The egui time it goes at; `None` for one that stays until it is closed.
     until: Option<f64>,
@@ -46,10 +49,12 @@ type Read = Vec<(String, Result<Option<Taking>, String>)>;
 /// The toasts of the takes of every sound role of a session.
 pub struct TakeToasts {
     api: Api,
-    roles: Feed<Result<Vec<String>, String>, Failed, Changes>,
+    cards: Feed<Result<Vec<NamedCard>, String>, Failed, Changes>,
     takes: Feed<Read, Failed, Changes>,
-    /// The roles with a sound endpoint, as last read.
-    listed: Vec<String>,
+    /// The cards with a role, as last read.
+    listed: Vec<NamedCard>,
+    /// What each card was called last, by its role: one that went is not listed any more.
+    names: BTreeMap<String, String>,
     watch: Watch,
     toasts: Vec<Toast>,
     raised: u64,
@@ -59,10 +64,11 @@ impl TakeToasts {
     /// The toasts of the takes of `api`'s session, from the first frame on.
     pub fn new(api: Api) -> Self {
         Self {
-            roles: sw_panels::following(api.clone(), |kind| matches!(kind, ChangeKind::Devices | ChangeKind::Roles)),
+            cards: sw_panels::following(api.clone(), |kind| matches!(kind, ChangeKind::Devices | ChangeKind::Roles)),
             takes: sw_panels::following(api.clone(), |kind| *kind == ChangeKind::Capture),
             api,
             listed: Vec::new(),
+            names: BTreeMap::new(),
             watch: Watch::default(),
             toasts: Vec::new(),
             raised: 0,
@@ -75,19 +81,23 @@ impl TakeToasts {
         self.expire(ctx);
     }
 
-    /// Reads the roles and their takes when they are due.
+    /// Reads the cards and their takes when they are due.
     fn poll_takes(&mut self, ctx: &egui::Context) {
         let api = &self.api;
-        let roles = |api| sw_panels::answered(watch::roles(api));
-        for read in self.roles.poll(ctx, || sw_panels::run(api, Spec::read("audio-input.roles"), roles)) {
+        let cards = |api| sw_panels::answered(watch::cards(api));
+        for read in self.cards.poll(ctx, || sw_panels::run(api, Spec::read("audio-input.cards"), cards)) {
             // a list that did not come leaves the last one; the panel and the Devices tool tell why
             if let Ok(Ok(listed)) = read {
+                let running: Vec<&String> = self.watch.running().collect();
+                self.names.retain(|role, _| running.contains(&role));
+                self.names.extend(listed.iter().map(|card| (card.role.clone(), card.name.clone())));
                 self.listed = listed;
                 self.takes.read_within(ctx, Duration::ZERO);
             }
         }
-        let mut asked = self.listed.clone();
-        asked.extend(self.watch.running().filter(|role| !self.listed.contains(role)).cloned());
+        let mut asked: Vec<String> = self.listed.iter().map(|card| card.role.clone()).collect();
+        let gone: Vec<String> = self.watch.running().filter(|role| !asked.contains(role)).cloned().collect();
+        asked.extend(gone);
         let takes = move |api: sw_api::Caller| {
             let asked = asked.clone();
             sw_panels::answered(async move {
@@ -121,10 +131,17 @@ impl TakeToasts {
         for (role, taking) in read {
             // a card that refused once is read again; the panel tells why
             let Ok(taking) = taking else { continue };
+            let name = self.names.get(&role).unwrap_or(&role).clone();
             for told in self.watch.read(&role, taking.as_ref()) {
                 let until = (!told.ended).then_some(now + STAYS);
                 self.raised += 1;
-                self.toasts.push(Toast { number: self.raised, role: role.clone(), told, until });
+                self.toasts.push(Toast {
+                    number: self.raised,
+                    role: role.clone(),
+                    name: name.clone(),
+                    told,
+                    until,
+                });
             }
         }
         let over = self.toasts.len().saturating_sub(TOASTS_MAX);
@@ -178,10 +195,10 @@ fn draw(ui: &mut Ui, t: &Tokens, toast: &Toast, asked: &mut Option<String>, clos
         ui.set_width(ui.available_width());
         ui.spacing_mut().item_spacing.y = t.space.xs;
         ui.horizontal(|ui| {
-            ui.label(RichText::new(format!("{}: {}", toast.role, toast.told.what)).strong());
+            ui.label(RichText::new(format!("{}: {}", toast.name, toast.told.what)).strong());
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let close =
-                    ActionButton::icon(ph::X, format!("Close the notice of {}", toast.role), "Closes this notice; the take keeps its mark");
+                    ActionButton::icon(ph::X, format!("Close the notice of {}", toast.name), "Closes this notice; the take keeps its mark");
                 if ui.add(close).clicked() {
                     *closed = Some(toast.number);
                 }
@@ -189,7 +206,7 @@ fn draw(ui: &mut Ui, t: &Tokens, toast: &Toast, asked: &mut Option<String>, clos
         });
         ui.horizontal(|ui| {
             ui.muted_label(toast.told.place.as_str());
-            let name = format!("Show in {}", toast.role);
+            let name = format!("Show in {}", toast.name);
             let link = ui.link(name.as_str());
             let tip = Tip::new(name).text("Opens the Record panel at this input; its take lies on the timeline");
             if tip.show(link).clicked() {
