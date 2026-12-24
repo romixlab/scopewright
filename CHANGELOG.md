@@ -128,6 +128,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - - App and agent on another PC prove their token to each other and never send it (AI-32).
 - - The token of an agent on another PC holds for the address that used it first (AI-32).
 - - An agent of another PC sees its own project alone and stops only itself and its scripts (AI-32).
+- - A saved project names an agent of another PC without that PC (AI-32).
 
 ## [0.35.0] - 2026-12-23
 

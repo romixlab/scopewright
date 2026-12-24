@@ -321,3 +321,33 @@ async fn one_agent_of_another_pc_leaves_room_for_those_of_this_one() {
     let local = tokio::time::timeout(core::time::Duration::from_secs(3), async { me(&connect(&host).await).await }).await;
     assert!(local.is_ok(), "no room for an agent of this PC after {} sessions", held.len() + 1);
 }
+
+/// Whether a file at `at`, or in the folder `at`, has the bytes of `text`.
+pub(crate) fn holds(at: &std::path::Path, text: &str) -> bool {
+    if at.is_dir() {
+        let mut inside = std::fs::read_dir(at).expect("a folder");
+        return inside.any(|entry| holds(&entry.expect("an entry").path(), text));
+    }
+    std::fs::read(at).is_ok_and(|bytes| bytes.windows(text.len()).any(|part| part == text.as_bytes()))
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_saved_project_names_no_other_pc() {
+    let bench = on_files();
+    let (client, _host, _shown, _door) = far(&bench).await;
+    let said = ask(
+        &client,
+        "execute",
+        "session.threads.comment",
+        json!({ "targets": [], "text": "hello there", "tags": [] }),
+    )
+    .await;
+    assert!(!said.0, "{}", said.1);
+    let folder = bench.folder.path().join("saved");
+    std::fs::create_dir(&folder).expect("made");
+    saved(&bench, &folder.join("shared.wwt")).await;
+    assert!(holds(&folder, "hello there"), "the text is readable in the file");
+    assert!(!holds(&folder, "Claude@build"), "the file names the other PC");
+    let me = me(&client).await.to_string();
+    assert!(me.contains("Claude@build"), "the app shows it: {me}");
+}

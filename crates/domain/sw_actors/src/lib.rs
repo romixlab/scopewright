@@ -15,6 +15,7 @@ mod registry;
 mod ruling;
 mod scripts;
 mod seen;
+mod tile;
 mod watch;
 
 pub use approvals::{Settled, Waiter};
@@ -23,10 +24,11 @@ pub use paths::lies_in;
 pub use paths::{Access, PathRefused, Reach, confine};
 pub use places::Bound;
 pub use policy::{Device, PERSON_ASKED, counted, counted_for, default_policy};
-pub use registry::{ACTORS_KEPT_MAX, CONNECTIONS_PER_ACTOR_MAX, Connection, JoinError, Joining, Tile, actor_id};
+pub use registry::{ACTORS_KEPT_MAX, CONNECTIONS_PER_ACTOR_MAX, Connection, JoinError, Joining, actor_id};
 pub use ruling::{Call, Refusal, Rights, Ruling, clipped, head};
 pub use scripts::{LISTED_MAX, Trust};
 pub use seen::Seen;
+pub use tile::Tile;
 pub use watch::{Follower, Moved, WATCHERS_MAX, WatchersFull, Watching};
 
 use std::sync::{Mutex, MutexGuard};
@@ -184,7 +186,8 @@ impl Actors {
             for ended in state.registry.ended_as(joining.name, tile) {
                 unbind(state, ended);
             }
-            let is_new = !state.registry.is_connected(actor_id(joining.name));
+            let kept = tile::kept_name(joining.name, Some(tile));
+            let is_new = !state.registry.is_connected(actor_id(&kept));
             let id = state.registry.join_named(connection, (joining, tile), max, now)?;
             if is_new {
                 // A departed actor may be granted something; the next one of its name starts with nothing.
@@ -229,6 +232,11 @@ impl Actors {
     /// An actor known to the process, connected or departed.
     pub fn get(&self, id: ActorId) -> Option<ActorInfoOwned> {
         self.lock().registry.get(id).cloned()
+    }
+
+    /// The name under which a project keeps the actor `id`: that of an agent on another PC names no PC (AI-32).
+    pub fn kept_name(&self, id: ActorId) -> Option<String> {
+        self.lock().registry.kept_name(id)
     }
 
     /// The connected actors, at most [ACTORS_MAX].

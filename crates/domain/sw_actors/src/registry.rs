@@ -1,5 +1,6 @@
 //! The actors of the process and the connections they call on.
 
+use crate::tile::{Tile, kept_name};
 use sw_api_types::{ACTOR_NAME_MAX, ActorId, ActorInfoOwned, ActorKind, CLIENT_MAX, Effects, Face, SessionTime};
 use ww_api::prelude::MaxLen;
 
@@ -16,27 +17,6 @@ pub struct Connection(pub u32);
 impl Connection {
     /// The app's own windows, wire_weaver's `ConnectionId::LOCAL`.
     pub const LOCAL: Self = Self(0);
-}
-
-/// The tile of the app an agent runs in, and whether its program runs on this PC.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Tile {
-    /// The number of its `TileId`.
-    id: u64,
-    /// The program runs on another PC (AI-32).
-    is_far: bool,
-}
-
-impl Tile {
-    /// The tile of number `id`, whose program runs on this PC.
-    pub const fn here(id: u64) -> Self {
-        Self { id, is_far: false }
-    }
-
-    /// The tile of number `id`, whose program runs on another PC.
-    pub const fn far(id: u64) -> Self {
-        Self { id, is_far: true }
-    }
 }
 
 /// An actor arriving on a connection.
@@ -143,7 +123,7 @@ impl Registry {
     /// The connections of the agent called `name` in another tile than `tile`. Two running programs never share a name,
     /// so its program ended and they are about to leave.
     pub(crate) fn ended_as(&self, name: &str, tile: Tile) -> Vec<Connection> {
-        let known = self.connected().find(|e| e.info.name.as_str() == name);
+        let known = self.named(name, tile);
         let ended = known.filter(|e| e.tile.is_some_and(|other| other != tile));
         ended.map(|e| e.connections.clone()).unwrap_or_default()
     }
@@ -160,7 +140,7 @@ impl Registry {
         connected_max: usize,
         now: SessionTime,
     ) -> Result<ActorId, JoinError> {
-        let known = self.connected().find(|e| e.info.name.as_str() == joining.name);
+        let known = self.named(joining.name, tile);
         if let Some((from, of)) = known.and_then(|e| Some((e.tile, *e.connections.first()?))) {
             if from != Some(tile) {
                 return Err(JoinError::NameInUse);
@@ -171,13 +151,25 @@ impl Registry {
         if joining.name.is_empty() {
             return Err(JoinError::BadName);
         }
-        let same = actor_id(joining.name);
+        let same = actor_id(&kept_name(joining.name, Some(tile)));
         let stopped = self.entries.iter().any(|e| e.info.id == same && e.tile == Some(tile) && e.info.stopped);
         let id = self.enter(connection, (joining.name.to_owned(), Some(tile), joining), now)?;
         if stopped {
             self.set_stopped(id, true).expect("it just joined");
         }
         Ok(id)
+    }
+
+    /// The connected actor that the agent `name` of `tile` would be: of its name, or of the one a project keeps.
+    fn named(&self, name: &str, tile: Tile) -> Option<&Entry> {
+        let id = actor_id(&kept_name(name, Some(tile)));
+        self.connected().find(|e| e.info.id == id || e.info.name.as_str() == name)
+    }
+
+    /// The name a project keeps of the actor `id`.
+    pub(crate) fn kept_name(&self, id: ActorId) -> Option<String> {
+        let entry = self.entries.iter().find(|e| e.info.id == id)?;
+        Some(kept_name(entry.info.name.as_str(), entry.tile))
     }
 
     /// Whether one more actor may join on `connection`.
@@ -199,7 +191,7 @@ impl Registry {
         now: SessionTime,
     ) -> Result<ActorId, JoinError> {
         let client = joining.client.map(|c| MaxLen::new(c.to_owned())).transpose().map_err(|_| JoinError::BadClient)?;
-        let id = actor_id(&name);
+        let id = actor_id(&kept_name(&name, tile));
         let name = MaxLen::new(name).map_err(|_| JoinError::BadName)?;
         let info = ActorInfoOwned {
             id,
@@ -474,6 +466,21 @@ mod tests {
         registry.join(Connection(3), &agent("codex"), 8, at(1)).expect("a client of no tile");
         assert!(registry.ended_as("codex#1", TILE).is_empty(), "it did not end");
         assert_eq!(registry.join_named(Connection(4), (&agent("codex#1"), TILE), 8, at(1)), Err(JoinError::NameInUse));
+    }
+
+    #[test]
+    fn a_project_keeps_the_agent_of_another_pc_without_the_pc() {
+        let mut registry = Registry::default();
+        let there = agent("Claude@build 2");
+        let id = registry.join_named(Connection(1), (&there, Tile::far(5)), 8, at(0)).expect("it joins");
+        assert_eq!(registry.get(id).expect("known").name.as_str(), "Claude@build 2", "the app shows the PC");
+        assert_eq!(registry.kept_name(id).as_deref(), Some("Claude 2"));
+        assert_eq!(id, actor_id("Claude 2"), "the id, which the project keeps too, tells no PC");
+        let here = (&agent("Claude 2"), Tile::here(6));
+        assert_eq!(registry.join_named(Connection(2), here, 8, at(1)), Err(JoinError::NameInUse));
+
+        let odd = registry.join_named(Connection(3), (&agent("a@b"), Tile::here(7)), 8, at(1)).expect("it joins");
+        assert_eq!(registry.kept_name(odd).as_deref(), Some("a@b"), "a name of this PC is kept as it is");
     }
 
     #[test]

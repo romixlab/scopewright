@@ -253,9 +253,10 @@ pub(crate) fn compared(process: &Process, session: &Session) -> Reply<Comparison
 /// Lines up the projects of comparison `session` anew, as the caller of `cx`.
 pub(crate) fn align(session: &Session, cx: &CallContext, alignment: &AlignmentOwned) -> Reply<()> {
     let me = session.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
+    let name = session.kept_name(me.id);
     let by = Editor {
         actor: me.id,
-        doer: Doer { name: me.name.as_str(), kind: me.kind },
+        doer: Doer { name: &name, kind: me.kind },
         now: session.clock.now(),
     };
     let last = session.change_tapes(|tapes| tapes.align(by, alignment).map_err(|e| fault(&e)))?;

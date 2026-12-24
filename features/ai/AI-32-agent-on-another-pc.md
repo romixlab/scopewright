@@ -21,7 +21,8 @@ tests:
 ---
 
 - The start page's part "On another PC" takes a host of the ssh settings or `user@host`, a command, a folder there and a
-  name. Started ones are kept on this PC only: start again, edit, forget. A project never names the PC.
+  name. Started ones are kept on this PC only: start again, edit, forget. A project never names the PC:
+  it keeps the agent, its comments and its acts under the name without it, `Claude` or `Claude 2`.
 - `ssh -t` runs in the tile. The person's ssh settings hold; ssh asks about an unknown host or a password in the terminal.
 - Scopewright knows nothing of logins. The command may be `claude`, `codex`, a script or a wrapper. Claude and Codex get
   the arguments that connect them; any command finds these variables:
@@ -55,7 +56,6 @@ What guards the port:
 - The token goes over the terminal with its echo off, into a file only the user there reads. It is in no argument and no log.
 - Whoever has the user's account on the other PC can read the token and act as that agent while it runs. The policy still
   asks the person about its calls, as for any agent (AI-3).
-
 - Agents of other PCs have at most 32 connections together and none of the places of this PC's agents. One tile's agent has
   at most 8, wherever it runs.
 

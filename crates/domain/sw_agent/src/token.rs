@@ -103,11 +103,13 @@ pub struct Seat {
 impl Seat {
     /// Its name as the project keeps it: without the other PC, which is nobody else's business.
     pub fn kept_name(&self) -> String {
-        match &self.host {
-            Some(host) => self.name.replacen(&format!("@{host}"), "", 1),
-            None => self.name.clone(),
-        }
+        kept_name(&self.name, self.host.as_deref())
     }
+}
+
+/// The `name` of an agent on the PC `host` without that PC.
+pub(crate) fn kept_name(name: &str, host: Option<&str>) -> String {
+    host.map_or_else(|| name.to_owned(), |host| name.replacen(&format!("@{host}"), "", 1))
 }
 
 /// A connection's hold on a seat, until the tile's program ends.

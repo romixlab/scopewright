@@ -29,6 +29,22 @@ fn a_token_is_good_while_its_program_runs() {
 }
 
 #[test]
+fn the_names_a_project_keeps_differ_too() {
+    let agents = Agents::default();
+    let there = |tile: u64, host: &str| Seat {
+        name: format!("Claude@{host}"),
+        host: Some(host.to_owned()),
+        ..seat(tile)
+    };
+    let seats = [seat(1), there(2, "build"), there(3, "bench")];
+    let _shown: Vec<_> = (1..).zip(seats).map(|(at, seat)| agents.sit(seat, token(at)).expect("room")).collect();
+    let names: Vec<String> = agents.seats().into_iter().map(|seat| seat.name).collect();
+    assert_eq!(names, ["Claude", "Claude@build 2", "Claude@bench 3"]);
+    let kept: Vec<String> = agents.seats().iter().map(Seat::kept_name).collect();
+    assert_eq!(kept, ["Claude", "Claude 2", "Claude 3"]);
+}
+
+#[test]
 fn a_closing_project_ends_its_agents_alone() {
     let agents = Agents::default();
     let (_one, first) = start(&agents, 1, 1);
