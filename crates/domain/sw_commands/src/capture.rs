@@ -31,6 +31,10 @@ impl<'a> CaptureArea<'a> {
 
 impl sw_capture_api::Capture for CaptureArea<'_> {
     async fn record(&self, cx: &CallContext, spec: RecordSpecOwned) -> Reply<TapeRun> {
+        // a sound card listed but not open yet is opened for its recording
+        for source in spec.sources.iter().flat_map(|sources| sources.as_slice()) {
+            crate::sources::connect_closed(self.process, cx, &source.role).await?;
+        }
         crate::record::record(self.process, cx, spec).await
     }
 

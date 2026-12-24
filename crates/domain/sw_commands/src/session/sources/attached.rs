@@ -3,7 +3,7 @@
 //! Each attachment has a task ([super::decoding]) that ends once its entry here is dropped, and then drops what it made.
 
 use super::decoding::{self, Following, Plan, TASK, Turn};
-use crate::calls::{cut, invalid};
+use crate::calls::{cut, invalid, too_many};
 use crate::host::blocking;
 use crate::lock::locked;
 use crate::marks;
@@ -12,7 +12,7 @@ use crate::state::Session;
 use futures_channel::oneshot;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, Weak};
-use sw_api_types::{ActorId, LimitError, LookupError, RoleOwned, SourceRefOwned};
+use sw_api_types::{ActorId, LookupError, RoleOwned, SourceRefOwned};
 use sw_decode::{DecodeError, DecoderKind, Host, Recipe, Source, find_inputs, sources_of};
 use sw_jobs::Ended;
 use sw_session_api::{
@@ -263,12 +263,6 @@ fn refusal(error: DecodeError) -> CallError<SessionError> {
         DecodeError::ForeignItems { .. } => invalid(0, &error.to_string()),
         other => Error::internal(other.to_string()).into(),
     }
-}
-
-fn too_many(max: usize) -> CallError<SessionError> {
-    CallError::Api(SessionError::Limit {
-        limit: LimitError::TooMany { max: u32::try_from(max).unwrap_or(u32::MAX) },
-    })
 }
 
 #[cfg(test)]

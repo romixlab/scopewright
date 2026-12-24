@@ -10,7 +10,7 @@
 //! A close ends the caller's session and its connections move to the focused one; the only
 //! session gets a new untitled project in its place instead.
 
-use crate::calls::{connection, invalid};
+use crate::calls::{connection, invalid, too_many};
 use crate::lock::locked;
 use crate::memory;
 use crate::process::Process;
@@ -21,7 +21,7 @@ use crate::session::UNTITLED;
 use crate::state::{Session, record_of};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
-use sw_api_types::{LimitError, SessionId};
+use sw_api_types::SessionId;
 use sw_capture::{Captures, SessionClock};
 use sw_session::Tapes;
 use sw_session_api::{ChangeKind, SESSION_NAME_MAX, SESSIONS_MAX, SessionError};
@@ -47,7 +47,7 @@ pub(crate) fn make(
     open: impl FnOnce([u8; 16]) -> Reply<Opened>,
 ) -> Reply<Arc<Session>> {
     let max = open_max(process, cx);
-    let id = process.with_sessions(|sessions| sessions.reserve(max)).map_err(|_| full(max))?;
+    let id = process.with_sessions(|sessions| sessions.reserve(max)).map_err(|_| too_many(max))?;
     let record = record_of(process.record, id);
     let (tapes, project) = open(record)?;
     let session = Arc::new(Session::new(process.common(), (id, name), tapes, record, project));
@@ -64,7 +64,7 @@ pub(crate) fn make(
     session.ensure_colour(&used);
     process
         .with_sessions(|sessions| sessions.add(id, Arc::clone(&session), max))
-        .map_err(|_| full(max))?;
+        .map_err(|_| too_many(max))?;
     process.note(ChangeKind::Sessions);
     Ok(session)
 }
@@ -78,12 +78,6 @@ fn open_max(process: &Process, cx: &CallContext) -> usize {
     } else {
         max - max.div_ceil(KEPT_FOR_PERSON)
     }
-}
-
-/// The answer to one session more than `max`.
-fn full(max: usize) -> CallError<SessionError> {
-    let max = u32::try_from(max).unwrap_or(u32::MAX);
-    CallError::Api(SessionError::Limit { limit: LimitError::TooMany { max } })
 }
 
 /// Refuses session `id` to an agent in a tile of another one.

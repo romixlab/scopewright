@@ -2,6 +2,8 @@
 
 use crate::{ProjectPath, SESSION_NAME_MAX, SessionError, Storage};
 use ww_api::prelude::*;
+use ww_si::Count;
+use ww_si::units::Byte;
 
 /// The caller's session's project and where its data lies.
 #[ww_trait(local = "Project")]
@@ -46,6 +48,29 @@ pub trait ProjectApi {
     /// Where the session's data lies and how much there is (PLAT-8).
     #[effect(read)]
     fn storage() -> Result<Storage<'i>, SessionError>;
+
+    /// The space left on the disk the session's data goes to (REC-1): the file system of its project file, or of the
+    /// untitled folder while it has none. An answer may be some seconds old. Unavailable without a disk.
+    #[effect(read)]
+    fn disk_left() -> Result<DiskLeft<'i>, SessionError>;
+}
+
+/// Longest reason the space left on a disk is not known, in bytes.
+pub const DISK_WHY_MAX: usize = 256;
+
+/// What the file system of a session's data told of its space.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq), ww_repr = u4)]
+pub enum DiskLeft<'i> {
+    /// It has this much left for the user the program runs as.
+    Free {
+        /// The bytes free.
+        free: Count<Byte, u64>,
+    },
+    /// It did not tell.
+    Unread {
+        /// The system's error.
+        why: MaxLen<&'i str, DISK_WHY_MAX>,
+    },
 }
 
 #[cfg(feature = "local")]

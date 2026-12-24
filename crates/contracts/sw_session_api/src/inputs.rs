@@ -37,7 +37,7 @@ pub trait InputsApi {
     fn set_format(source: SourceRef<'i>, format: InputFormat) -> Result<(), SessionError>;
 
     /// Sets what happens when the device of `source` is unplugged while it records and comes back (REC-19). `Wait` also
-    /// ends a wait that runs.
+    /// ends a wait that runs. It holds until the next recording of the device starts: that one goes on by itself again.
     #[effect(edit)]
     fn when_back(source: SourceRef<'i>, then: WhenBack) -> Result<(), SessionError>;
 }

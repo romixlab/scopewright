@@ -6,7 +6,7 @@ use crate::process::Process;
 #[cfg(target_arch = "wasm32")]
 use crate::project;
 use std::sync::Arc;
-use sw_session_api::{ChangeKind, ProjectPathOwned, SESSION_NAME_MAX, StorageOwned};
+use sw_session_api::{ChangeKind, DiskLeftOwned, ProjectPathOwned, SESSION_NAME_MAX, StorageOwned};
 use wire_weaver::CallContext;
 #[cfg(target_arch = "wasm32")]
 use wire_weaver::call::Error;
@@ -84,5 +84,13 @@ impl sw_session_api::project::Project for ProjectLevel<'_> {
 
     async fn storage(&self, cx: &CallContext) -> Reply<StorageOwned> {
         Ok(self.process.session(cx).storage())
+    }
+
+    #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser keeps no project files"))]
+    async fn disk_left(&self, cx: &CallContext) -> Reply<DiskLeftOwned> {
+        #[cfg(not(target_arch = "wasm32"))]
+        return crate::disk::left(&self.process.session(cx)).await;
+        #[cfg(target_arch = "wasm32")]
+        return Err(Error::unavailable(project::NO_FILES).into());
     }
 }

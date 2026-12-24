@@ -14,10 +14,6 @@ use ww_api::prelude::MaxLen;
 /// crate.
 pub const DEVICE_API: &str = "device-api";
 
-/// The kind of the audio input panel (DEV-20) on a sound card's role: the Devices panel opens it without depending on
-/// its crate, also for a role without a card.
-pub const AUDIO_INPUT: &str = "audio-input";
-
 /// A kind of widget that a layout opens on a source.
 pub struct WidgetKind {
     /// Its name in a layout and in `layouts.open_widget`: "device-api". At most `WIDGET_KIND_MAX` bytes.

@@ -1,9 +1,8 @@
 # sw_session_ui
 
-The Sources tree, the record controls and the session tabs.
+The session's tabs, its size, saving and recovery, and the dialogs that open files.
 
-Layer `ui`. `SourcesPanel` draws the Sources tool, which the bottom bar's record button docks in the left panel:
-Record and Stop on top, then each device of the session by role with its sources as check boxes. Record sends
-`capture.record` with the sources ticked and Stop sends `capture.stop` for all, through the gate as the person at the
-window. While a recording runs, a tick starts its source and an untick stops it alone. The tab reads `session.sources.list`, `capture.state` and
-`capture.recorded` again when `session.history.changes` tells of a change in them.
+Layer `ui`. `ProjectTabs` draws a tab per open session, `Keeper` the session's size and place with Save, Save as and
+the question before a close, `Files` the dialogs and drops that open a file, `Projects` the recent projects, and
+`Recoverer` the untitled projects left by an earlier quit or crash. Each change is a command sent through the gate as the
+person at the window.

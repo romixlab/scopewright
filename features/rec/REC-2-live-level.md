@@ -1,8 +1,15 @@
 ---
 id: REC-2
 title: Level before and during a recording
-status: planned
+status: done
 summary: Each channel of an input shows its peak, average and held level, before and during a recording, on a scale with its unit.
+code:
+  - crates/ui/sw_record_ui/src/meter.rs
+  - crates/ui/sw_record_ui/src/meter/scale.rs
+  - crates/ui/sw_record_ui/src/follow.rs
+tests:
+  - crates/ui/sw_record_ui/tests/it/meter.rs
+  - crates/ui/sw_record_ui/tests/it/states.rs
 related: [REC-1, REC-16, TL-301]
 ---
 

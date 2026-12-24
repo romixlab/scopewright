@@ -11,19 +11,36 @@
 //! number, one more than the highest of the role's takes on the project's tapes. Its channels go onto the tracks the
 //! role's layout says, those of the role's last take or its own (TL-296). The endpoint's server keeps how the
 //! take stands for its clients.
+//!
+//! A take whose device goes begins again once the device is back, onto the same tracks (REC-19, [resume]). One that ends
+//! by itself for another reason ends the recording of its source.
+
+mod gaps;
+mod names;
+mod onto;
+mod resume;
 
 use crate::lock::locked;
 use crate::marks;
+use crate::process::Process;
 use crate::state::Session;
-use eventfull_audio_record::{Recorder, RecorderOptions, Recording, Route, Spread, begun_by};
-use std::sync::{Arc, OnceLock, Weak};
+use eventfull_audio_in::{EventOwned, NoticeOwned, StopCauseOwned, TakeOwned};
+use eventfull_audio_record::{Recorder, RecorderOptions, Recording, Route, Spread};
+use futures_channel::oneshot;
+pub(crate) use gaps::Gaps;
+use gaps::Tally;
+use names::Names;
+use resume::Keeper;
+use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, OnceLock, Weak};
 use sw_api_types::{RunId, SourceRefOwned, TapeId};
 use sw_capture::eventfull_store::Store;
 use sw_capture::{CaptureError, Captures, ClockKey, FactRef, Tick, TrackId};
 use sw_devices::{SoundError, SoundInput, SoundOpened};
 use sw_items::tape::FILE_NAME_MAX;
 use sw_session::{Joins, Recorded, RunKind};
-use sw_session_api::{TakeLayoutOwned, TakeOnto, TakeSpread};
+use sw_session_api::{TakeLayoutOwned, TakeSpread};
 use sw_sound::TakeName;
 use sw_sound_take::{SoundTake, SoundTakeError, TakeCalls, Taken};
 use wire_weaver::call::Error;
@@ -31,34 +48,112 @@ use ww_api::prelude::MaxLen;
 use ww_si::units::{Channel, Item};
 use ww_si::{Count, Nanos};
 
-/// A sound card's input picked for a recording, opened.
-pub(crate) struct Opened {
+/// A sound card's input picked for a recording.
+#[derive(Clone)]
+struct Card {
+    /// The process it is recorded in.
+    process: Weak<Process>,
     /// The role it is under.
     role: String,
+    /// The name its tracks get: the person's of the device, else its product.
+    name: String,
     /// Its endpoint, which keeps what the take tells.
     input: Arc<dyn SoundInput>,
-    /// Its stream, and what it is and how it was set.
-    opened: SoundOpened,
-    /// How the take is laid out on tracks.
+    /// How its takes are laid out on tracks.
     layout: TakeLayoutOwned,
 }
 
-/// The takes of a session's recording, until it stops.
-#[derive(Default)]
-pub(crate) struct Takes(std::sync::Mutex<Vec<(String, SoundTake)>>);
+/// A sound card's input opened for a take.
+pub(crate) struct Opened {
+    card: Card,
+    /// Its stream, and what it is and how it was set.
+    opened: SoundOpened,
+}
 
-/// Opens `input`, the sound card's input under `role`, at the format and period set on it, for a take laid out as
-/// `layout`.
+/// The takes of a session.
+#[derive(Default)]
+pub(crate) struct Takes {
+    /// Those of its recording, until it stops.
+    held: Mutex<Vec<Held>>,
+    /// The gaps of the last take of each card that began here, by the card's role.
+    gaps: Mutex<BTreeMap<String, Tally>>,
+    names: Names,
+}
+
+impl Takes {
+    /// The take that `run` of `store` is; `None` for a file's.
+    pub(crate) fn name(&self, store: &Store, run: RunId) -> Option<TakeName> {
+        self.names.of(store, run)
+    }
+
+    /// The gaps of take `number` of the card under `role`; `None` for one that did not begin here.
+    pub(crate) fn gaps(&self, role: &str, number: Count<Item, u32>) -> Option<Gaps> {
+        let tallies = locked(&self.gaps);
+        tallies.get(role).filter(|tally| tally.number == number).map(|tally| tally.gaps)
+    }
+
+    /// Whether take `number` of the card under `role` began on other tracks than the take before, which it goes on with.
+    pub(crate) fn is_apart(&self, role: &str, number: Count<Item, u32>) -> bool {
+        locked(&self.gaps).get(role).is_some_and(|tally| tally.number == number && tally.apart)
+    }
+
+    /// Adds up what `take` of the card under `role` tells of its gaps.
+    fn hear(&self, role: &str, take: &TakeOwned) {
+        if let Some(tally) = locked(&self.gaps).get_mut(role).filter(|tally| tally.number == take.number) {
+            tally.hear(take);
+        }
+    }
+}
+
+/// A source that records in takes: the one that runs, or the last one while its device is away.
+struct Held {
+    role: String,
+    /// Tells it from a later recording of the same source.
+    id: Arc<()>,
+    take: SoundTake,
+    /// Ends the work that keeps it going, as it drops.
+    _until: oneshot::Sender<()>,
+}
+
+impl Held {
+    /// Its role and its take, no longer kept going.
+    fn into_take(self) -> (String, SoundTake) {
+        (self.role, self.take)
+    }
+}
+
+/// The device of a take went, and with it the take.
+struct Gone {
+    /// Whether the take left a run on its tape.
+    placed: bool,
+}
+
+/// Opens `input`, the sound card's input under `role`, at the format and period set on it, for a take laid out as the
+/// person set it.
 ///
 /// # Errors
 ///
 /// [Error::unavailable] with the reason: no format set, a notice that keeps the recording from starting, or the
 /// device's refusal.
-pub(crate) fn open(role: &str, input: &Arc<dyn SoundInput>, layout: TakeLayoutOwned) -> Result<Opened, Error> {
-    match input.open() {
-        Ok(opened) => Ok(Opened { role: role.to_owned(), input: Arc::clone(input), opened, layout }),
+pub(crate) fn open(process: &Arc<Process>, role: &str, input: &Arc<dyn SoundInput>) -> Result<Opened, Error> {
+    let card = Card {
+        process: Arc::downgrade(process),
+        role: role.to_owned(),
+        name: device_name(process, role),
+        input: Arc::clone(input),
+        layout: crate::take_layout::of(process, role),
+    };
+    match card.input.open() {
+        Ok(opened) => Ok(Opened { card, opened }),
         Err(error) => Err(refused(role, &error)),
     }
+}
+
+/// The person's name of the device under `role`, else its product; the role for a device without either.
+fn device_name(process: &Process, role: &str) -> String {
+    let origin = crate::hub::origin(process, role);
+    let name = origin.and_then(|origin| origin.label.or(Some(origin.product)));
+    name.filter(|name| !name.trim().is_empty()).unwrap_or_else(|| role.to_owned())
 }
 
 /// `role`'s input not opened, because of `error`.
@@ -75,22 +170,35 @@ fn refused(role: &str, error: &SoundError) -> Error {
 pub(crate) fn begin(session: &Arc<Session>, tape: TapeId, opened: Vec<Opened>) -> Result<(), Error> {
     let mut begun = Vec::with_capacity(opened.len());
     for opened in opened {
-        let role = opened.role.clone();
+        let card = opened.card.clone();
         match take(session, tape, opened) {
-            Ok(take) => begun.push((role, take)),
+            Ok((take, gone)) => begun.push((card, take, gone)),
             Err(error) => {
-                stop_all(begun);
-                return Err(Error::unavailable(format!("{role} is not recorded: {error}")));
+                stop_all(begun.into_iter().map(|(card, take, _)| (card.role, take)));
+                return Err(Error::unavailable(format!("{} is not recorded: {error}", card.role)));
             }
         }
     }
-    locked(&session.takes.0).extend(begun);
+    for (card, take, gone) in begun {
+        let (until, ended) = oneshot::channel();
+        let keeper = Keeper::new(session, tape, card);
+        // held first: a keeper goes on only with a source that is held
+        locked(&session.takes.held).push(Held {
+            role: keeper.role().to_owned(),
+            id: keeper.id(),
+            take,
+            _until: until,
+        });
+        keeper.keep(session, gone, ended);
+    }
     Ok(())
 }
 
-/// Begins the take of `opened`, placed where the session's clock stands as it starts.
-fn take(session: &Arc<Session>, tape: TapeId, opened: Opened) -> Result<SoundTake, SoundTakeError> {
-    let Opened { role, input, opened, layout } = opened;
+/// Begins the take of `opened`, placed where the session's clock stands as it starts, and tells once its device went.
+/// A take that ends otherwise drops the sender.
+fn take(session: &Arc<Session>, tape: TapeId, opened: Opened) -> Result<(SoundTake, oneshot::Receiver<Gone>), SoundTakeError> {
+    let Opened { card, opened } = opened;
+    let Card { process, role, name: label, input, layout } = card;
     let SoundOpened { stream, source } = opened;
     let (nonce, captures) = {
         let mut tapes = session.tapes();
@@ -103,15 +211,13 @@ fn take(session: &Arc<Session>, tape: TapeId, opened: Opened) -> Result<SoundTak
     let number = Count::new(last.map_or(0, |(number, _)| number.get()).saturating_add(1));
     let take = TakeName { role: role.clone(), number };
     let mut options = RecorderOptions::new(captures.run_options(nonce), epoch);
-    // the lanes say which source they are from
-    options.label.clone_from(&role);
+    // the lanes say which device they are from
+    options.label = label;
     options.number = number;
     options.route = route(&layout);
-    options.begun_by = match (layout.onto, last) {
-        (TakeOnto::New, _) => Some(number),
-        (_, Some((_, run))) => begun_by(&store, run)?,
-        (_, None) => None,
-    };
+    let tracks = onto::of(process.upgrade().as_deref(), &store, (&source, number, last.map(|(_, run)| run)), &layout)?;
+    options.begun_by = tracks.begun_by;
+    options.tracks_of = tracks.of;
     options.application = sw_sound::card_source(&source, &take, held(&layout, source.stream.format.channels))
         .and_then(|card| sw_sound::source_item(&card).ok());
     let name = MaxLen::new(sw_actors::clipped(&source.endpoint.name, FILE_NAME_MAX)).ok();
@@ -126,13 +232,42 @@ fn take(session: &Arc<Session>, tape: TapeId, opened: Opened) -> Result<SoundTak
     };
     let (stands, refused) = (place.clone(), place.clone());
     let keeper = Arc::clone(&input);
+    // each card once, so this holds no more than the devices of the bench
+    locked(&session.takes.gaps).insert(place.role.clone(), Tally::new(number, tracks.apart));
+    let (of, hears) = (place.session.clone(), place.role.clone());
+    let went = Arc::new(AtomicBool::new(false));
+    let told = Arc::clone(&went);
+    let (gone, going) = oneshot::channel();
     let calls = TakeCalls {
         stands: Box::new(move |recorder, before| stands.stands(recorder, before)),
-        notice: Box::new(move |notice| input.tell(notice)),
-        so_far: Box::new(move |take| keeper.keep_take(take)),
-        done: Box::new(move |ended| place.ended(ended)),
+        notice: Box::new(move |notice| {
+            if device_gone(&notice) {
+                told.store(true, Ordering::Relaxed);
+            }
+            input.tell(notice);
+        }),
+        so_far: Box::new(move |take| {
+            if let Some(session) = of.upgrade() {
+                session.takes.hear(&hears, &take);
+            }
+            keeper.keep_take(take);
+        }),
+        done: Box::new(move |ended| {
+            let placed = place.ended(ended);
+            // the same thread told the notices
+            if went.load(Ordering::Relaxed) {
+                // a recording stopped meanwhile listens no more
+                gone.send(Gone { placed }).ok();
+            }
+        }),
     };
-    SoundTake::begin(&store, (stream, &source), options, calls).inspect_err(|_| refused.take_back())
+    let take = SoundTake::begin(&store, (stream, &source), options, calls).inspect_err(|_| refused.take_back())?;
+    Ok((take, going))
+}
+
+/// Whether `notice` tells that a stream ended as its device went.
+fn device_gone(notice: &NoticeOwned) -> bool {
+    matches!(notice, NoticeOwned::Stream { event: EventOwned::Stopped { cause: StopCauseOwned::DeviceGone } })
 }
 
 /// Which channels of the card go onto which tracks, as `layout` says.
@@ -155,15 +290,15 @@ fn held(layout: &TakeLayoutOwned, channels: Count<Channel, u16>) -> Count<Channe
 }
 
 /// The last take of `role` on the project's tapes, its number the highest, and its run.
-fn last_take(session: &Session, store: &Store, role: &str) -> Option<(Count<Item, u32>, RunId)> {
+pub(crate) fn last_take(session: &Session, store: &Store, role: &str) -> Option<(Count<Item, u32>, RunId)> {
     let runs: Vec<_> = {
         let tapes = session.tapes();
         let runs = tapes.list().iter().flat_map(|tape| tape.runs());
         runs.filter(|run| run.kind() == RunKind::File).map(|run| run.id()).collect()
     };
     let takes = runs.into_iter().filter_map(|run| {
-        let source = sw_sound::source_of(&store.run_record(run).ok()?)?;
-        TakeName::of(&source).filter(|take| take.role == role).map(|take| (take.number, run))
+        let take = session.takes.name(store, run).filter(|take| take.role == role)?;
+        Some((take.number, run))
     });
     takes.max_by_key(|(number, _)| number.get())
 }
@@ -229,23 +364,33 @@ impl Place {
         self.take_back();
     }
 
-    /// Adds the run of a take that `ended` to its tape, or logs why there is none.
-    fn ended(self, ended: Result<Taken, SoundTakeError>) {
-        let Some(session) = self.session.upgrade() else { return };
-        let taken = match ended {
-            Ok(taken) => taken,
-            Err(error) => return self.failed(&error),
-        };
-        let run = taken.finished.run;
+    /// Adds the run of `taken` to its tape, also that of a take that failed, or logs why there is none; whether it did.
+    fn ended(self, taken: Taken) -> bool {
+        if let Some(error) = &taken.failed {
+            marks::sound_ended_early(&self.role, error);
+        }
+        let Some(session) = self.session.upgrade() else { return false };
+        if !Arc::ptr_eq(session.tapes().captures().store(), self.captures.store()) {
+            self.failed(&"its project closed as the take began");
+            return false;
+        }
+        let run = taken.run;
         let recording = Recording::open(self.captures.store(), run).ok();
         let Some((tracks, span)) = recording.and_then(|recording| Some((recording.tracks().all(), recording.span()?))) else {
-            return self.failed(&"no frame came before the take ended");
+            self.failed(&"no frame came before the take ended");
+            return false;
         };
         let recorded = Recorded { run, tracks: &tracks, clock: taken.clock, span };
         let placed = session.change_tapes(|tapes| tapes.add_recorded(recorded, Joins::Tape(self.tape), self.name.clone()));
         match placed {
-            Ok(_) => self.close(),
-            Err(error) => self.failed(&error),
+            Ok(_) => {
+                self.close();
+                true
+            }
+            Err(error) => {
+                self.failed(&error);
+                false
+            }
         }
     }
 }
@@ -253,28 +398,28 @@ impl Place {
 /// Stops every take of `session` and waits until each wrote what came before the stop and placed its run. The
 /// caller holds no lock of the session: a take places its run through the tapes.
 pub(crate) fn stop(session: &Session) {
-    let takes = core::mem::take(&mut *locked(&session.takes.0));
-    stop_all(takes);
+    let takes = core::mem::take(&mut *locked(&session.takes.held));
+    stop_all(takes.into_iter().map(Held::into_take));
 }
 
 /// Stops the takes of `session` whose source is among `sources` and waits as [stop] does; gives the sources stopped.
 pub(crate) fn stop_some(session: &Session, sources: &[SourceRefOwned]) -> Vec<SourceRefOwned> {
-    let stopping: Vec<(String, SoundTake)> = {
-        let mut takes = locked(&session.takes.0);
+    let stopping: Vec<Held> = {
+        let mut takes = locked(&session.takes.held);
         let (stopping, kept) = core::mem::take(&mut *takes)
             .into_iter()
-            .partition(|(role, _)| sources.contains(&sound_source(role)));
+            .partition(|held| sources.contains(&sound_source(&held.role)));
         *takes = kept;
         stopping
     };
-    let stopped = stopping.iter().map(|(role, _)| sound_source(role)).collect();
-    stop_all(stopping);
+    let stopped = stopping.iter().map(|held| sound_source(&held.role)).collect();
+    stop_all(stopping.into_iter().map(Held::into_take));
     stopped
 }
 
-/// The sources the takes of `session` record.
+/// The sources the takes of `session` record, those that wait for their device too.
 pub(crate) fn recorded(session: &Session) -> Vec<SourceRefOwned> {
-    locked(&session.takes.0).iter().map(|(role, _)| sound_source(role)).collect()
+    locked(&session.takes.held).iter().map(|held| sound_source(&held.role)).collect()
 }
 
 /// The one source of the sound card's input under `role`.
@@ -282,8 +427,12 @@ fn sound_source(role: &str) -> SourceRefOwned {
     crate::sources::source_ref(role, &crate::sources::samples())
 }
 
-/// Stops `takes`, each waited for.
-fn stop_all(takes: Vec<(String, SoundTake)>) {
+/// Stops `takes`, each with its role: all are asked first, so they end together, then each is waited for.
+fn stop_all(takes: impl Iterator<Item = (String, SoundTake)>) {
+    let takes: Vec<_> = takes.collect();
+    for (_, take) in &takes {
+        take.ask_stop();
+    }
     for (role, take) in takes {
         if let Err(error) = take.stop() {
             marks::sound_not_placed(&role, &error);

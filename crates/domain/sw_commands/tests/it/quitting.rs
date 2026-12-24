@@ -123,6 +123,21 @@ async fn a_quit_leaves_no_file_of_an_empty_untitled_project() {
     assert!(scratch(&bench).is_empty());
 }
 
+/// What the disk refused once, such as while another program held the file, is written as the app quits (REC-22).
+#[tokio::test(start_paused = true)]
+async fn a_quit_writes_what_is_remembered_of_a_device_and_was_not_kept() {
+    let bench = Bench::on_files();
+    let file = sw_paths::Folders::under(bench.root.path().to_owned()).sources();
+    std::fs::create_dir_all(&file).expect("a folder in the file's place");
+    bench.commands.keeper().change("card-a", |input| input.name = Some("Bench mic".to_owned()));
+    std::fs::remove_dir(&file).expect("nothing was written there");
+
+    bench.commands.quit();
+
+    let again = Bench::on_files_again(bench.root, [8; 16], WALL_ZERO, Limits::default());
+    assert_eq!(again.commands.keeper().of("card-a").name.as_deref(), Some("Bench mic"));
+}
+
 /// A window that closes lets go of the session it showed; the project stays open for the window that still shows it.
 #[tokio::test(start_paused = true)]
 async fn a_project_another_window_shows_stays_open() {
