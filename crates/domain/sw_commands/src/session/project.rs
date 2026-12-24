@@ -5,7 +5,6 @@ use crate::page_files;
 use crate::process::Process;
 #[cfg(target_arch = "wasm32")]
 use crate::project;
-#[cfg(not(target_arch = "wasm32"))]
 use crate::scripts::ScriptsArea;
 use std::sync::Arc;
 use sw_session_api::{ChangeKind, ProjectPathOwned, SESSION_NAME_MAX, StorageOwned};
@@ -27,12 +26,12 @@ impl<'a> ProjectLevel<'a> {
 
 impl sw_session_api::project::Project for ProjectLevel<'_> {
     async fn save(&self, cx: &CallContext) -> Reply<()> {
+        ScriptsArea::new(self.process).save_drafts(cx).await?;
         if let Some(files) = page_files::of(self.process) {
             return page_files::save(self.process, cx, &*files, None).await;
         }
         #[cfg(not(target_arch = "wasm32"))]
         return {
-            ScriptsArea::new(self.process).save_drafts(cx).await?;
             let session = self.process.session(cx);
             let layout = crate::layouts::project_layout(self.process, session.id).await;
             crate::saving::save(&session, cx, (None, layout)).await
@@ -42,12 +41,12 @@ impl sw_session_api::project::Project for ProjectLevel<'_> {
     }
 
     async fn save_as(&self, cx: &CallContext, path: ProjectPathOwned) -> Reply<()> {
+        ScriptsArea::new(self.process).save_drafts(cx).await?;
         if let Some(files) = page_files::of(self.process) {
             return page_files::save(self.process, cx, &*files, Some(&path.0)).await;
         }
         #[cfg(not(target_arch = "wasm32"))]
         return {
-            ScriptsArea::new(self.process).save_drafts(cx).await?;
             let session = self.process.session(cx);
             let layout = crate::layouts::project_layout(self.process, session.id).await;
             crate::saving::save(&session, cx, (Some(&path.0), layout))

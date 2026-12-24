@@ -5,13 +5,14 @@ use crate::Bench;
 use crate::memory::limits;
 use crate::project::path;
 use crate::record::{of_pw0, record, recorded};
+use crate::scripts;
 use crate::session::{cycle, name, refused};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use sw_api::Scopewright as _;
 use sw_api_types::{SessionId, TapeRun};
 use sw_capture_api::Capture as _;
-use sw_commands::PageFiles;
+use sw_commands::{PageFiles, ScriptDraft};
 use sw_session_api::{FileOpened, FilePathOwned, Project as _, Session as _, SessionError, Spill, Tapes as _};
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
@@ -109,6 +110,23 @@ fn items_kept(bench: &Bench, at: TapeRun) -> usize {
     let tracks = run.events.tracks().map(|(track, _)| track);
     let items = tracks.map(|track| run.chain_of(track).items(track, None).expect("the track reads").items.len());
     items.sum()
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_download_holds_what_was_typed_into_a_script() {
+    let page = Arc::new(Page::default());
+    let bench = scripts::with_scripts(bench_in(&page));
+    let (session, cx) = (bench.served.session(), Bench::person());
+    let script = scripts::person(&bench).program("read a").await;
+    let base = scripts::person(&bench).get(script).await;
+    let draft = Arc::new(ScriptDraft { base, text: "read b".to_owned() });
+    bench.commands.keep_script_draft(bench.commands.focused(), script, draft);
+    session.project().save_as(&cx, path("bench")).await.expect("given to the person");
+    assert!(!session.current(&cx).await.expect("a session").unsaved, "nothing is left to save");
+
+    let again = scripts::with_scripts(bench_in(&page));
+    again.served.session().open(&cx, path("bench.wwt")).await.expect("a project");
+    assert_eq!(scripts::person(&again).get(script).await.text.as_str(), "read b");
 }
 
 #[tokio::test(start_paused = true)]
