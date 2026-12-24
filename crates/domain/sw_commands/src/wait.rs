@@ -5,8 +5,6 @@
 //! the wait has looked at: a look counts the items there and reads them again once there are more.
 
 use crate::process::Process;
-use crate::read::too_many;
-use crate::read::{Opened, find, item_passes, tick, time, unread};
 use crate::state::Session;
 use core::future::poll_fn;
 use core::ops::Range;
@@ -23,6 +21,7 @@ use sw_reader::PlacedItem;
 use sw_session_host::Clock;
 use sw_session_host::calls::invalid;
 use sw_session_host::host::blocking;
+use sw_track_reads::{Opened, find, item_passes, tick, time, too_many, unread};
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 use ww_si::units::Item;
@@ -376,9 +375,9 @@ fn first_of(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::read::Placed;
-    use crate::read::fixtures::{placed, placed_apart};
     use sw_capture::Ticks;
+    use sw_track_reads::Placed;
+    use sw_track_reads::fixtures::{placed, placed_apart};
     use ww_api::prelude::MaxLen;
 
     #[test]

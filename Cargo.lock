@@ -6655,6 +6655,7 @@ dependencies = [
  "sw_sound_take",
  "sw_sound_testkit",
  "sw_spi",
+ "sw_track_reads",
  "sw_tree",
  "sw_uart",
  "sw_updates_api",
@@ -7916,6 +7917,30 @@ dependencies = [
  "ww_snapshots",
  "ww_tape",
  "ww_uart",
+]
+
+[[package]]
+name = "sw_track_reads"
+version = "0.35.0"
+dependencies = [
+ "futures-lite",
+ "logweaver_marks",
+ "serde_json",
+ "sw_actors",
+ "sw_api_types",
+ "sw_capture",
+ "sw_capture_api",
+ "sw_describe",
+ "sw_devices",
+ "sw_items",
+ "sw_reader",
+ "sw_session",
+ "sw_session_host",
+ "wire_weaver",
+ "ww_api",
+ "ww_self",
+ "ww_si",
+ "ww_tape",
 ]
 
 [[package]]

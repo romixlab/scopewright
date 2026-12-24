@@ -15,7 +15,6 @@ mod reopen;
 use crate::lines;
 use crate::marks;
 use crate::process::Process;
-use crate::read::too_many;
 use crate::session::tape_name;
 use crate::sources::{Streaming, device_key, streaming};
 use crate::state::Session;
@@ -32,6 +31,7 @@ use sw_session_api::{ChangeKind, WhenBack};
 use sw_session_host::calls::{connection, invalid};
 use sw_session_host::lock::locked;
 use sw_session_host::recorders::ClaimId;
+use sw_track_reads::too_many;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 

@@ -1,7 +1,7 @@
 //! `capture`: records the session's sources onto its tapes, through [sw_session::Tapes].
 
 use crate::process::Process;
-use crate::read;
+use crate::{asked, found};
 use std::sync::Arc;
 use sw_api_types::{SessionTime, SourceRefOwned, TapeRun, TimeRange, TrackRef};
 use sw_capture_api::{
@@ -10,6 +10,7 @@ use sw_capture_api::{
     NewTracksOwned, RECORD_SOURCES_MAX, RecordSpecOwned, SampleBlockOwned, SamplesSpec, SoughtOwned, SpanSpecOwned, StoppedTapeOwned,
     TrackFilterOwned, TrackPageOwned, TrackSummaryOwned, TrackTick, WaitSpecOwned, WaitedOwned,
 };
+use sw_track_reads as read;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error, ItemStream};
 use ww_api::prelude::MaxLen;
@@ -63,7 +64,7 @@ impl sw_capture_api::Capture for CaptureArea<'_> {
 
     async fn find(&self, cx: &CallContext, sought: SoughtOwned) -> Reply<FoundOwned> {
         let session = self.process.session(cx);
-        read::found(self.process, &session, &sought)
+        found::found(self.process, &session, &sought)
     }
 
     async fn summary(&self, cx: &CallContext, track: TrackRef, range: Option<TimeRange>) -> Reply<TrackSummaryOwned> {
@@ -125,12 +126,12 @@ impl sw_capture_api::Capture for CaptureArea<'_> {
     }
 
     async fn questions(&self, _cx: &CallContext) -> Result<JsonTextOwned, CallError<AskErrorOwned>> {
-        read::listed()
+        asked::listed()
     }
 
     async fn ask(&self, cx: &CallContext, question: JsonTextOwned) -> Result<JsonTextOwned, CallError<AskErrorOwned>> {
         let session = self.process.session(cx);
-        read::ask(self.process, &session, &question).await
+        asked::ask(self.process, &session, &question).await
     }
 
     async fn samples(

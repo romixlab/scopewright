@@ -336,6 +336,7 @@ sw_regmap = { path = "crates/foundation/sw_regmap" }
 sw_regmap_ui = { path = "crates/ui/sw_regmap_ui" }
 sw_serve = { path = "crates/faces/sw_serve" }
 sw_session = { path = "crates/domain/sw_session" }
+sw_track_reads = { path = "crates/domain/sw_track_reads" }
 sw_session_host = { path = "crates/domain/sw_session_host" }
 sw_export = { path = "crates/domain/sw_export" }
 sw_sound = { path = "crates/domain/sw_sound" }

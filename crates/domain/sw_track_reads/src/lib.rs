@@ -1,11 +1,12 @@
-//! `capture`'s reads of the tracks of the session's tapes: what each is, its items, its numbers, how it grows.
+//! The reads of the tracks of a session's tapes: what each is, its items, its numbers, how it grows.
+//!
+//! `sw_commands` answers the reads of `capture` with them. A read asks a [TrackHost], the session, for its tapes, its
+//! clock and where work that takes long runs.
 //!
 //! The tapes are locked only to find a track and take a snapshot of its run; the reading itself holds no lock.
 
-mod asked;
 #[cfg(any(test, feature = "test-support"))]
 pub mod fixtures;
-mod found;
 mod held;
 mod items;
 mod live;
@@ -29,8 +30,6 @@ use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
 use ww_si::Nanos;
 
-pub(crate) use asked::{Questions, ask, listed};
-pub(crate) use found::found;
 pub use held::{Held, Placed};
 pub use items::{item, page, passes as item_passes, value_at};
 pub use live::live;
