@@ -38,6 +38,12 @@ impl Group {
     /// Whether the program has ended. It is not waited for here, so its number stays its own.
     #[cfg(unix)]
     pub(crate) fn has_ended(&self, _child: &mut Child) -> bool {
+        self.is_over()
+    }
+
+    /// [Self::has_ended], for whoever has no hold of the program.
+    #[cfg(unix)]
+    pub(crate) fn is_over(&self) -> bool {
         use rustix::process::{WaitId, WaitIdOptions, waitid};
         let leader = self.leader.lock().unwrap_or_else(PoisonError::into_inner);
         let look = WaitIdOptions::EXITED | WaitIdOptions::NOHANG | WaitIdOptions::NOWAIT;

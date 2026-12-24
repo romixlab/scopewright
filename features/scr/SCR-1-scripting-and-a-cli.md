@@ -61,7 +61,8 @@ the rights of each call as before and trusts nothing the process says: frames, q
 - Windows and macOS do not close files, network and other programs to it, so there the first wall holds alone.
 - What stays open is written beside Run in the script's tile, and is the first line a run prints.
 - The system holds the process to the script's memory limit on Linux and Windows. On macOS the app looks at the
-  process's size five times a second and ends it past the limit.
+  process's size five times a second and ends it past the limit. Once a second the size counts memory the system
+  compressed or swapped out too, as `footprint` tells it; where that tells nothing, only what lies in memory counts.
 - A call with more than 32 MiB is an error of that call, and the script goes on.
 - Whatever ends the process also ends what it started.
 - A process that dies, whatever the reason, is a failed run with that reason. The app then puts written properties back
