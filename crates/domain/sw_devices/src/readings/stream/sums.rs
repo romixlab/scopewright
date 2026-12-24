@@ -80,8 +80,7 @@ impl Numbers {
 /// which bounds its depth.
 fn leaves(api: &ApiBundleOwned, ty: &TypeOwned, value: &ValueOwned, numbers: &mut Vec<Option<Number>>) {
     if let Some(quantity) = DynQuantity::from_value(value, ty, api) {
-        // A point is told from absolute zero, as its unit is.
-        numbers.push(number(quantity.prefix.scale_f64(quantity.value.to_f64()), quantity.unit));
+        numbers.push(of_quantity(quantity));
         return;
     }
     if is_quantity(ty, api) || coded_of(ty, api).is_some() {
@@ -111,6 +110,15 @@ fn leaves(api: &ApiBundleOwned, ty: &TypeOwned, value: &ValueOwned, numbers: &mu
         },
         _ => {}
     }
+}
+
+/// The number of `quantity` in its unit. A point is told from the zero of that unit: 25 °C is 298.15 K.
+fn of_quantity(quantity: DynQuantity) -> Option<Number> {
+    let value = match &quantity.origin {
+        Some(_) => quantity.to_si_f64()? / quantity.unit.factor()?,
+        None => quantity.to_f64(),
+    };
+    number(value, quantity.unit)
 }
 
 fn number(value: f64, unit: DynUnit) -> Option<Number> {
@@ -378,5 +386,33 @@ fn quantity(value: f64, unit: &DynUnit) -> AnyQuantityOwned {
         prefix: Prefix::Unit,
         value: NumericValue::F64(value),
         unit: unit.to_si_expr().unwrap_or_else(|| SIExprOwned::from(Ratio::EXPR)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ww_self::OriginDefOwned;
+    use ww_si::exact_units::{Magnitude, MarkerIdOwned, Offset};
+    use ww_si::units::Kelvin;
+
+    #[test]
+    fn a_point_is_told_from_the_zero_of_its_unit() {
+        let zero = Offset::decimal(27_315, -2);
+        let celsius = OriginDefOwned {
+            id: MarkerIdOwned { crate_name: "exact_units".into(), name: "Celsius".into() },
+            unit: (*Kelvin::EXPR.def().expect("a named unit")).into(),
+            symbol: "°C".into(),
+            reference: ww_self::units::unit_zero(),
+            offset: zero,
+            modulus: None,
+            step: Magnitude::ONE,
+            shown: zero,
+        };
+        let reading = DynQuantity::new(Prefix::Centi, NumericValue::I16(2_500), DynUnit::from_expr(Kelvin::EXPR));
+        let difference = of_quantity(reading.clone()).expect("a number");
+        let point = of_quantity(DynQuantity { origin: Some(celsius), ..reading }).expect("a number");
+        assert!((difference.value - 25.0).abs() < 1e-9, "25 K: {difference:?}");
+        assert!((point.value - 298.15).abs() < 1e-9, "25 °C: {point:?}");
     }
 }
