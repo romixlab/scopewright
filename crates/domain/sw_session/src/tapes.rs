@@ -17,6 +17,8 @@ use sw_api_types::{ActViewOwned, ActorId, RunId, SessionTime, TAPE_NAME_MAX, Tap
 use sw_capture::{ActorDefOwned, Capture, CaptureError, Captures};
 use sw_items::i2c::I2cCallOwned;
 use ww_api::prelude::MaxLen;
+use ww_si::Count;
+use ww_si::units::Byte;
 
 /// Most tapes a session holds at once: as many as `session.tapes.list` lists.
 pub const TAPES_MAX: usize = sw_session_api::TAPES_MAX;
@@ -74,6 +76,8 @@ pub struct Tapes {
     pub(crate) aside: Vec<Run>,
     /// The clips of this session, those an undo took off the tapes included (SCR-1).
     pub(crate) clips: std::collections::BTreeMap<RunId, crate::clip::ClipRun>,
+    /// What scripts and agents added to the session ([Self::count_added], SCR-1).
+    pub(crate) added: Count<Byte, u64>,
 }
 
 impl core::fmt::Debug for Tapes {
@@ -103,6 +107,7 @@ impl Tapes {
             stops: Stops::default(),
             aside: Vec::new(),
             clips: std::collections::BTreeMap::new(),
+            added: Count::new(0),
         }
     }
 
@@ -125,9 +130,10 @@ impl Tapes {
     }
 
     /// Goes on from `before`, the same session's tapes in the store it leaves: the runs begun next take nonces none of
-    /// its runs had, as its unsaved results may come along.
+    /// its runs had, as its unsaved results may come along, and what scripts and agents added stays counted.
     pub fn go_on_from(&mut self, before: &Self) {
         self.next_nonce = self.next_nonce.max(before.next_nonce);
+        self.added = before.added;
     }
 
     /// The tapes read again from a project another process writes ([Captures::open_read]), as it has them now.
