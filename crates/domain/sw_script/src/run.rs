@@ -390,7 +390,7 @@ impl Runs {
 /// The events of one run.
 pub struct Follow {
     run: Arc<Run>,
-    /// The version last told.
+    /// The version last told; 0 before the first, and no run has that version.
     told: u64,
     /// Ready once the next change may be told.
     quiet: Option<BoxFuture<'static, ()>>,
@@ -407,8 +407,12 @@ impl Follow {
                 return Poll::Ready(Some(line));
             }
             let mut shown = locked(&self.run.shown);
-            let page = shown.output.page(self.next, u16::try_from(LINES_PAGE_MAX).unwrap_or(u16::MAX));
-            if let Some(last) = page.lines.last() {
+            // the run first: who follows it takes the lines after that as its lines
+            let limit = u16::try_from(LINES_PAGE_MAX).unwrap_or(u16::MAX);
+            let page = (self.told > 0).then(|| shown.output.page(self.next, limit));
+            if let Some(page) = page
+                && let Some(last) = page.lines.last()
+            {
                 self.next = Index::new(last.line.get().saturating_add(1));
                 self.lines = page.lines.into_inner().into_iter().rev().map(ScriptRunEventOwned::Printed).collect();
                 return Poll::Ready(self.lines.pop());

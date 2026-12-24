@@ -1,5 +1,6 @@
 //! A program through the app's own command API and its gate, at Portwright's mock.
 
+use futures_lite::StreamExt as _;
 use futures_lite::future::block_on;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -10,7 +11,8 @@ use sw_api_types::{ActorId, ActorKind, AnswerOwned, Face, SessionTime, TimeRange
 use sw_commands::{Clock as _, Commands, Served, SystemClock, Threads};
 use sw_mock_portwright::MockPortwright;
 use sw_script_api::{
-    NewScriptOwned, ScriptRunId, ScriptRunOn, ScriptRunOwned, ScriptRunSpec, ScriptRunStateOwned, ScriptUse, Scripts as _, ScriptsError,
+    NewScriptOwned, ScriptRunEventOwned, ScriptRunId, ScriptRunOn, ScriptRunOwned, ScriptRunSpec, ScriptRunStateOwned, ScriptUse, Scripts as _,
+    ScriptsError,
 };
 use sw_script_rhai::Rhai;
 use sw_settings::{ScriptEnd, ScriptsSettings};
@@ -248,4 +250,25 @@ fn a_device_that_connects_during_a_run_is_found() {
     bench.commands.mount("pw1", mock.api()).expect("pw1 is a role");
     assert_eq!(bench.ended(run).state, ScriptRunStateOwned::Done);
     assert_eq!(bench.lines(run).len(), 2, "it read the new device");
+}
+
+#[test]
+fn who_follows_an_ended_run_hears_of_it_before_its_lines() {
+    let bench = Bench::new();
+    let run = bench.start(&person(), r#"print("one"); print("two");"#, true).expect("it starts");
+    bench.ended(run);
+    let events = block_on(async {
+        let opened = bench.served.scripts().follow(&person(), run).await.expect("the stream opens");
+        let ((), events) = opened.expect("the run is known");
+        events.map(|event| event.expect("an event")).collect::<Vec<_>>().await
+    });
+    let told: Vec<_> = events
+        .iter()
+        .map(|event| match event {
+            ScriptRunEventOwned::Info(run) => format!("{} lines", run.lines.get()),
+            ScriptRunEventOwned::Printed(line) => line.text.to_string(),
+            other => format!("{other:?}"),
+        })
+        .collect();
+    assert_eq!(told, ["2 lines", "one", "two"]);
 }
