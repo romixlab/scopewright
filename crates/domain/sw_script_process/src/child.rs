@@ -1,6 +1,7 @@
 //! One process of a script, as the app holds it. Nothing it says is trusted, and nothing it does or leaves undone makes
 //! the app wait: its input has a writer thread, its output a reader thread, and both end with it.
 
+use crate::line::TooLong;
 use crate::serve::{SCRIPT_ARG, STACK_SIZE};
 use core::fmt;
 use std::io::{BufReader, BufWriter};
@@ -8,8 +9,8 @@ use std::path::Path;
 use std::process::{ChildStdin, ChildStdout};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, TrySendError, sync_channel};
 use std::time::{Duration, Instant};
-use sw_link::frame;
-use sw_link::script::{FromScriptOwned, PurposeOwned, TEXT_MAX, ToScriptOwned, VERSION};
+use sw_link::frame::{self, FRAME_MAX};
+use sw_link::script::{AnswerOwned, FromScriptOwned, PurposeOwned, TEXT_MAX, ToScriptOwned, VERSION};
 use sw_process::Running;
 use sw_script::{Fault, FaultKind, Limits};
 use ww_api::prelude::*;
@@ -22,7 +23,7 @@ pub(crate) const GRACE: Millis<u32> = Millis::new(2_000);
 /// Most messages on their way to the process. It reads them at once, whatever the script does, so more are waiting only
 /// when it does not read at all.
 const WRITES_MAX: usize = 8;
-/// What the process takes beside the script and its stack, where the app sets the limit (Windows).
+/// What the process takes beside the script and its stack, where the app holds the limit (Windows and macOS).
 const OWN_MEMORY: Bytes<u64> = Bytes::new(64 * 1_024 * 1_024);
 
 /// What the reader thread gives.
@@ -96,11 +97,30 @@ impl Child {
     ///
     /// # Errors
     ///
-    /// The fault of a process that is gone or reads nothing.
+    /// The fault of a process that reads nothing, and [FaultKind::Limit] for a message that is too long.
     pub(crate) fn say(&mut self, message: &ToScriptOwned) -> Result<(), Fault> {
-        let bytes = message
-            .to_ww_bytes_owned()
-            .map_err(|error| died(format_args!("the app could not write to the script's process: {error:?}")))?;
+        let bytes = encoded(message)?;
+        if bytes.len() > FRAME_MAX {
+            return Err(Fault { kind: FaultKind::Limit, at: None, message: TooLong.to_string() });
+        }
+        self.send(bytes)
+    }
+
+    /// Answers what the script asked. An answer too long for a message is an error of that call, and the script goes on.
+    ///
+    /// # Errors
+    ///
+    /// Those of [Self::say].
+    pub(crate) fn answer(&mut self, answer: AnswerOwned) -> Result<(), Fault> {
+        let bytes = encoded(&ToScriptOwned::Answer { answer })?;
+        if bytes.len() > FRAME_MAX {
+            let why = crate::words::cut(&TooLong.to_string());
+            return self.say(&ToScriptOwned::Answer { answer: AnswerOwned::Failed { why } });
+        }
+        self.send(bytes)
+    }
+
+    fn send(&mut self, bytes: Vec<u8>) -> Result<(), Fault> {
         // one that is gone is told by the next `hear`, with why
         match self.to.try_send(bytes) {
             Ok(()) | Err(TrySendError::Disconnected(_)) => Ok(()),
@@ -132,6 +152,11 @@ impl Child {
             None => died("the script's process is gone"),
         }
     }
+}
+
+fn encoded(message: &ToScriptOwned) -> Result<Vec<u8>, Fault> {
+    let bytes = message.to_ww_bytes_owned();
+    bytes.map_err(|error| died(format_args!("the app could not write to the script's process: {error:?}")))
 }
 
 /// The process said what it may not: it is not what the app started any more.

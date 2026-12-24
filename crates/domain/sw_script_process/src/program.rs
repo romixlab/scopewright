@@ -80,7 +80,7 @@ impl Run<'_> {
                     }
                     self.look(steps)?;
                     let answer = self.answer(ask)?;
-                    self.child.say(&ToScriptOwned::Answer { answer })?;
+                    self.child.answer(answer)?;
                     Steps::new(0)
                 }
                 Some(said) => self.take(said)?,

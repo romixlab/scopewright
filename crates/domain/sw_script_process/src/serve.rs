@@ -155,8 +155,7 @@ fn run(language: &dyn Language, script: Script, line: &Arc<Line>) {
             line.say(&FromScriptOwned::Ready);
             language.settings(&text, &limits, go).and_then(|settings| {
                 let settings = flat(&settings).map_err(|error| bad(error.to_string()))?;
-                line.say(&FromScriptOwned::Settings { settings });
-                Ok(())
+                line.try_say(&FromScriptOwned::Settings { settings }).map_err(|error| bad(error.to_string()))
             })
         }
         PurposeOwned::Analysis { settings, unit } => {
@@ -203,12 +202,27 @@ fn send(line: &Line, track: MadeTrack) -> Result<(), Fault> {
             let mut items = items.into_iter().map(|(span, item)| MadeItemOwned { within: within(span), item }).peekable();
             while items.peek().is_some() {
                 let part = items.by_ref().take(MADE_MAX).collect();
-                let items = MaxLen::new(part).unwrap_or_else(|_| unreachable!("no more were taken"));
-                line.say(&FromScriptOwned::Items { items });
+                send_items(line, part)?;
             }
         }
     }
     Ok(())
+}
+
+/// Sends `items`, at most [MADE_MAX], in as many messages as their size asks for.
+fn send_items(line: &Line, mut items: Vec<MadeItemOwned>) -> Result<(), Fault> {
+    let message = FromScriptOwned::Items {
+        items: MaxLen::new(items.clone()).unwrap_or_else(|_| unreachable!("the caller gives no more")),
+    };
+    match line.try_say(&message) {
+        Ok(()) => Ok(()),
+        Err(error) if items.len() < 2 => Err(bad(error.to_string())),
+        Err(_) => {
+            let rest = items.split_off(items.len() / 2);
+            send_items(line, items)?;
+            send_items(line, rest)
+        }
+    }
 }
 
 /// Feeds the decoder what the app says, until it is finished, stops or the app is gone.
