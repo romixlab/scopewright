@@ -35,7 +35,7 @@ use sw_script::{Go, Language, Limits, MadeData, MadeTrack, Samples, Value};
 use sw_script_api::{ScriptId, ScriptRevision};
 use sw_session_api::{ChangeKind, JobId, ResultLane, ScriptedInfoOwned, ScriptedSettingsOwned, SessionError};
 use tries::Tries;
-use wire_weaver::call::CallError;
+use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
 use ww_si::Count;
 
@@ -63,6 +63,15 @@ pub struct Source {
     pub waits: bool,
     /// The language it is written in.
     pub language: Arc<dyn Language>,
+}
+
+/// Why a session gives no [Source] of a script.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NoScript {
+    /// The project has no such script, or it is no analysis.
+    Unknown,
+    /// This app runs no scripts, for the reason given.
+    NoLanguage(&'static str),
 }
 
 /// What a computed result was made with.
@@ -242,7 +251,7 @@ pub(crate) fn again<H: Host>(session: (&Arc<H>, ActorId), input: TrackRef, setti
 pub(crate) fn fill<H: Host>((session, actor): (&Arc<H>, ActorId)) {
     for (input, on) in lane::lacking(&KIND, &**session) {
         let at = (input, on.0);
-        if session.script(on.2.settings.script).is_none() || whole::is_running(&KIND, &**session, at) {
+        if session.script(on.2.settings.script).is_err() || whole::is_running(&KIND, &**session, at) {
             continue;
         }
         if let Err(error) = part((session, actor), input, on) {
@@ -264,7 +273,7 @@ fn rerun<H: Host>((session, actor): (&Arc<H>, ActorId), ours: impl Fn(ScriptId) 
     // no list is locked while the scripts are read
     let all = whole::due(&KIND, &**session, |part| ours(part.settings.script));
     for (at, span, settings, job) in all {
-        let Some(source) = session.script(settings.settings.script) else {
+        let Ok(source) = session.script(settings.settings.script) else {
             whole::ask_to_stop(&KIND, &**session, at);
             continue;
         };
@@ -291,9 +300,10 @@ fn part<H: Host>((session, actor): (&Arc<H>, ActorId), input: TrackRef, (lane, s
     if !reads(captures.store(), input) {
         return Err(CallError::Api(SessionError::NotSeries));
     }
-    let source = session
-        .script(on.settings.script)
-        .ok_or_else(|| settings_refused("the project has no such script"))?;
+    let source = session.script(on.settings.script).map_err(|why| match why {
+        NoScript::Unknown => settings_refused("the project has no such script"),
+        NoScript::NoLanguage(why) => Error::unavailable(why).into(),
+    })?;
     let values = if source.waits {
         Value::Unit
     } else {

@@ -14,6 +14,7 @@ use sw_api_types::{ActViewOwned, ActorId, ActorKind, SessionId, TimeRange, Track
 use sw_capture::Captures;
 use sw_describe::Describers;
 use sw_items::i2c::I2cCallOwned;
+use sw_jobs::scripted::NoScript;
 use sw_jobs::{Host, Work};
 use sw_session::{Doer, TapeError, Tapes, View};
 use sw_session_api::{ChangeKind, ProjectPathOwned, SESSION_NAME_MAX, SessionInfoOwned, StorageOwned};
@@ -99,9 +100,9 @@ pub(crate) struct Session {
     pub(crate) snapshots: Arc<Mutex<Option<&'static ww_snapshots::Resolver>>>,
     /// The scripts of the process's sessions and what runs them: an analysis may be one (SCR-4).
     scripts: Arc<crate::scripts::Scripting>,
-    /// The questions over its project being answered (AI-36).
     /// What its decoder scripts came to when they were compiled last (DEC-6).
     pub(crate) decoders: crate::decoders::Details,
+    /// The questions over its project being answered (AI-36).
     pub(crate) questions: crate::read::Questions,
     /// Wakes the session's keeper ([crate::memory]).
     pub(crate) nudge: Arc<Nudge>,
@@ -202,8 +203,8 @@ impl Session {
             analysis,
             snapshots,
             scripts,
-            questions: crate::read::Questions::default(),
             decoders: crate::decoders::Details::default(),
+            questions: crate::read::Questions::default(),
             nudge: Arc::default(),
             #[cfg(not(target_arch = "wasm32"))]
             spilling: crate::spilling::Moving::default(),
@@ -475,11 +476,13 @@ impl Host for Session {
         *locked(&self.snapshots)
     }
 
-    fn script(&self, script: sw_script_api::ScriptId) -> Option<sw_jobs::scripted::Source> {
-        let language = self.scripts.language()?;
-        let found = self.scripts.script(self.id, script)?;
+    fn script(&self, script: sw_script_api::ScriptId) -> Result<sw_jobs::scripted::Source, NoScript> {
+        let language = self.scripts.language().ok_or(NoScript::NoLanguage(crate::scripts::NO_LANGUAGE))?;
+        let found = self.scripts.script(self.id, script).ok_or(NoScript::Unknown)?;
         // a decoder or a program has no `analyse`
-        (found.info.used_as == sw_script_api::ScriptUse::Analysis).then(|| sw_jobs::scripted::Source {
+        let is_analysis = found.info.used_as == sw_script_api::ScriptUse::Analysis;
+        is_analysis.then_some(()).ok_or(NoScript::Unknown)?;
+        Ok(sw_jobs::scripted::Source {
             name: found.info.name.as_str().to_owned(),
             text: found.text.into_inner(),
             revision: found.info.revision,

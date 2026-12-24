@@ -678,3 +678,18 @@ async fn a_saved_result_opens_with_its_data_and_without_a_run() {
     assert!(lab.shows(found.output) && lab.shows(found.more[0]), "both show");
     assert_eq!(lab.language.runs(), 0, "nothing ran");
 }
+
+#[tokio::test(start_paused = true)]
+async fn an_app_without_scripts_says_so_and_not_that_the_script_is_gone() {
+    let kept = tempfile::tempdir().expect("a folder that outlives the benches");
+    let file = kept.path().join("theirs.wwt");
+    let theirs = from_elsewhere(&file, SaveData::Always).await;
+    // no language is given: as in a browser page
+    let bench = Bench::on_files();
+    let (session, cx) = (bench.served.session(), Bench::person());
+    session.open(&cx, at(&file)).await.expect("opened");
+    a_round().await;
+    let settings = AnalysisSettingsOwned::Script(theirs.settings.clone());
+    let refused = session.analyses().start(&cx, theirs.input, None, settings).await.expect_err("nothing runs it");
+    assert!(format!("{refused:?}").contains("this app runs no scripts"), "it says why: {refused:?}");
+}
