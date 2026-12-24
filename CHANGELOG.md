@@ -59,6 +59,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Play, Space, pauses at a recording's end; a second play button, Shift+Space, plays on to the project's end (TL-356).
 - Scopewright runs in a browser: `just web` builds it, for a website or a device's start page (PLAT-6).
 - In a browser, a project opens from a picked file and saves as a download (PLAT-6).
+- In a browser, the bottom bar names what the page draws with, WebGL2 or WebGPU, and opens its setting (PLAT-6).
 - Spectrum: Export… writes the frequencies and every channel's level as CSV or Excel, Copy to the clipboard (FILE-15).
 - The export window shows the first rows and what a format cannot hold exactly, before writing (FILE-15).
 - `exports.*` settings: separator, decimal sign, units, times and digits of exports; a project can keep its own (FILE-15).
@@ -90,6 +91,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 ### Fixed
 
 - A device whose firmware and this app do not match says so, with both versions and what to update (DEV-36).
+- In a browser, a WebGPU or WebGL2 that does not start leaves the other one, and a toast says why (PLAT-6).
 - Recordings of a device show values, such as 605 mA or the port's contract, instead of raw bytes (TL-1).
 - A lane with several recordings is named after the file put on it first, not any of them (TL-255).
 - A later recording on a track no longer marks the results of earlier ones stale (TL-330).

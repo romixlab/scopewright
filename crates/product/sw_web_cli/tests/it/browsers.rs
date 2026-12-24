@@ -9,10 +9,10 @@ use sw_web_cli::{MANIFEST, Server};
 use sw_web_testkit::{Backend, Browser, Front, Kind, Page, Seen, Start};
 use ww_si::{Millis, Secs};
 
-const LOCALHOST: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
+pub(crate) const LOCALHOST: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
 
 /// How long a browser may take from its start to the app's first picture: it compiles the bundle on a busy CPU.
-const PATIENCE: Secs<u32> = Secs::new(120);
+pub(crate) const PATIENCE: Secs<u32> = Secs::new(120);
 
 /// Pictures that differ, without a hand on the app, before a value counts as live: more than the panels take to open.
 const LIVE_PICTURES: usize = 40;
@@ -23,7 +23,7 @@ const CLOCK_STEP: Millis<u64> = Millis::new(50);
 /// The last frames a failure tells of.
 const TOLD_FRAMES: usize = 12;
 
-fn bundle() -> (Server, String) {
+pub(crate) fn bundle() -> (Server, String) {
     let folder = sw_web_testkit::bundle();
     assert!(folder.join(MANIFEST).exists(), "the bundle is built: just web");
     let index = std::fs::read_to_string(folder.join("index.html")).expect("the bundle has a start page");
@@ -39,13 +39,14 @@ fn site(kind: Kind, backend: Backend, query: &str, busy: bool) -> Option<(Server
         bundle: server.address(),
         device: None,
         busy,
+        before: "",
     };
     let page = Page::start(start);
     let browser = open(kind, backend, &format!("{}{query}", page.url()))?;
     Some((server, page, browser))
 }
 
-fn open(kind: Kind, backend: Backend, url: &str) -> Option<Browser> {
+pub(crate) fn open(kind: Kind, backend: Backend, url: &str) -> Option<Browser> {
     let browser = Browser::open(kind, backend, url);
     if browser.is_none() {
         assert!(std::env::var_os("CI").is_none(), "{kind:?} or its display is missing, and CI skips no browser");
@@ -55,7 +56,7 @@ fn open(kind: Kind, backend: Backend, url: &str) -> Option<Browser> {
 }
 
 /// Waits for the app's first picture and keeps it as `name`.png; no error was told by then.
-fn painted(page: &Page, browser: &mut Browser, name: &str) -> Seen {
+pub(crate) fn painted(page: &Page, browser: &mut Browser, name: &str) -> Seen {
     let seen = page.wait(PATIENCE, |seen| seen.painted() || !seen.errors.is_empty());
     keep(page, name);
     let seen = seen.unwrap_or_else(|seen| panic!("no picture: {} frames, {:?}; {}", seen.last(), seen.errors, browser.state()));
@@ -105,7 +106,7 @@ fn device(seen: &Seen) -> &str {
     seen.frames.last().map_or("", |frame| &frame.device)
 }
 
-fn renderer(seen: &Seen) -> &str {
+pub(crate) fn renderer(seen: &Seen) -> &str {
     seen.frames.last().map_or("", |frame| &frame.renderer)
 }
 
@@ -181,6 +182,7 @@ fn runs_from_the_dongles_page(kind: Kind, name: &str) {
         bundle: server.address(),
         device: Some(device),
         busy: false,
+        before: "",
     };
     let page = Page::start(start);
     let Some(mut browser) = open(kind, Backend::WebGl, &format!("{}?here", page.url())) else {

@@ -25,8 +25,12 @@ impl App {
         self.main.tabs.open_demo();
     }
 
-    /// Shows how the browser page draws in the Settings window, with the choice to change it (PLAT-6).
-    pub fn show_drawing(ctx: &egui::Context, drawing: crate::Drawing) {
+    /// Shows how the browser page draws in the bottom bar and in the Settings window, with the choice to change it
+    /// (PLAT-6). A backend that was asked for or offered and did not start is a warning.
+    pub fn show_drawing(&self, ctx: &egui::Context, drawing: crate::Drawing) {
+        if let Some(told) = drawing.fell_back() {
+            self.warn(told);
+        }
         crate::drawing::show(ctx, drawing);
     }
 

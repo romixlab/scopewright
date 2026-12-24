@@ -361,6 +361,9 @@ impl Window {
             if clicked == edit::WAITING {
                 self.agents.open();
             }
+            if clicked == crate::drawing::KEY {
+                self.shell.chrome_mut().open_settings(Some(crate::drawing::KEY));
+            }
             self.files.answer(clicked);
         }
         // a choice of the bottom bar lists a few places: one past u8 is none of them
@@ -472,7 +475,7 @@ impl Window {
             .bottom_left(record::item(&transport))
             .bottom_content(record::TRANSPORT, |ui| pressed.set(transport.ui(ui)));
         let slots = with_timeline_bar(slots, timeline, ui.ctx());
-        let slots = storage.into_iter().chain(edit::waiting_item(waits)).fold(slots, Slots::bottom_right);
+        let slots = storage.into_iter().chain(edit::waiting_item(waits)).chain(crate::drawing::item(&ctx)).fold(slots, Slots::bottom_right);
         let slots = self.files.bar_items().into_iter().fold(slots, Slots::bottom_left);
         let slots = match place {
             Some((id, item)) => with_bottom_item(slots, Some(item), id, |ui| keeper.place_ui(ui)),

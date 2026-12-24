@@ -40,7 +40,20 @@
   };
 
   let picture = false;
-  socket.onmessage = () => { picture = true; };
+  // A click as the app takes one from a mouse: it moves there, goes down, and up in a later frame.
+  const click = (x, y) => {
+    const canvas = document.getElementById("scopewright");
+    const at = { clientX: x, clientY: y < 0 ? innerHeight + y : y, bubbles: true, pointerId: 1, pointerType: "mouse", button: 0 };
+    const send = kind => {
+      canvas.dispatchEvent(new PointerEvent("pointer" + kind, at));
+      canvas.dispatchEvent(new MouseEvent("mouse" + kind, at));
+    };
+    ["move", "down", "up"].forEach((kind, step) => setTimeout(send, 100 * step, kind));
+  };
+  socket.onmessage = asked => {
+    const [what, ...at] = asked.data.split(" ");
+    if (what === "click") click(...at.map(Number)); else picture = true;
+  };
   const frame = requestAnimationFrame.bind(window);
   let frames = 0, before = 0;
   window.requestAnimationFrame = draw => frame(now => {

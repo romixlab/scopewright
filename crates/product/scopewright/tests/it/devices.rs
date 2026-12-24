@@ -287,6 +287,8 @@ fn the_device_a_page_is_about_opens_as_the_app_starts() {
     assert_eq!(*opened.borrow(), Some(Ok(())));
     crate::keep::until(&mut h, "the device's view", |h| h.query_by_label_contains("HubTestDevice").is_some());
     assert!(h.query_by_label("Demo playing").is_none());
+    crate::ui::record_button(&h).click();
+    crate::keep::until(&mut h, "the device's sources listed", |h| h.query_by_label("level").is_some());
 }
 
 /// A page's device with older firmware is shown on the Devices page with what to do, and connects there once its

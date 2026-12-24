@@ -11,14 +11,16 @@ code:
   - crates/domain/sw_commands/src/page_files.rs
   - crates/domain/sw_devices/src/page.rs
   - crates/product/scopewright/src/app/paged.rs
+  - crates/product/scopewright/src/drawing.rs
   - crates/product/scopewright/src/reach.rs
   - crates/ui/sw_devices_ui/src/first.rs
 ---
 
 [docs/web.md](../../docs/web.md) says how to build, serve and load it.
 
-- WebGPU where the page offers it, WebGL2 elsewhere; `?renderer=webgpu|webgl` and a setting force one. A device's page is plain
-  http, where browsers offer WebGL2 alone.
+- WebGPU where the page offers it, WebGL2 elsewhere; `?renderer=webgpu|webgl` and a setting say which comes first. A device's
+  page is plain http, where browsers offer WebGL2 alone. A backend that does not start leaves the other, and a toast says
+  why. The bottom bar names the one in use; a click there opens the Drawing settings.
 - The page connects to the device that served it, or to `?device=ws://...`. The device is taken from what it answers:
   the generic view (DEV-5) opens with one dedicated panel of each kind its API has, one with live values in front.
 - A device leaves the traits of shared crates out of its API's description. The app finds them in the snapshots it
