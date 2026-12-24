@@ -24,8 +24,8 @@ impl Room {
     ///
     /// An invalid argument once the items held take more than there is room for.
     pub(super) fn take(&mut self, item: &PlacedItem) -> Reply<()> {
-        let bytes = size_of::<PlacedItem>().saturating_add(item.payload.len()) as u64;
-        let left = self.left.get().checked_sub(bytes);
+        let needs = Bytes::new(size_of::<PlacedItem>().saturating_add(item.payload.len()) as u64);
+        let left = self.left.get().checked_sub(needs.get());
         self.left = Bytes::new(
             left.ok_or_else(|| invalid(0, &format!("items of one time take over {} MiB: name fewer tracks", self.max.get() >> 20)))?,
         );
