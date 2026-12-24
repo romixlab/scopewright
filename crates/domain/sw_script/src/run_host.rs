@@ -83,13 +83,11 @@ impl RunHost {
             sent.set(true);
             self.api.call(&table, call).await
         });
-        let is_done = match &answer {
-            Ok(answered) => answered.is_ok(),
-            // a stopped call may have reached the device all the same
-            Err(_) => sent.get(),
-        };
-        if is_done {
-            locked(&self.run.shown).left_on.did(&call.path, &call.op, &table);
+        match &answer {
+            Ok(Ok(_)) => locked(&self.run.shown).left_on.did(&call.path, &call.op, &table),
+            // a stopped call may have reached the device all the same, or still have waited for the person's yes
+            Err(_) if sent.get() => locked(&self.run.shown).left_on.may_have_done(&call.path, &call.op, &table),
+            Ok(Err(_)) | Err(_) => {}
         }
         answer?.map_err(failed)
     }
@@ -140,6 +138,14 @@ impl RunHost {
         }
         if is_cut {
             self.print("the script wrote more properties than are kept: some were not put back");
+        }
+    }
+
+    /// Says in the output what is left on beside what the list has room for.
+    pub(crate) fn tell_unlisted(&self) {
+        let unlisted = locked(&self.run.shown).left_on.unlisted();
+        if let Some(unlisted) = unlisted {
+            self.print(&unlisted);
         }
     }
 
