@@ -18,6 +18,10 @@ pub struct Frame {
     pub renderer: String,
     /// What became of the device the page is about: empty while it is being opened, `open`, or why it is not.
     pub device: String,
+    /// The title of the page.
+    pub title: String,
+    /// The start of the address of the page's icon.
+    pub icon: String,
     /// How many colours the canvas showed, on the frames looked at.
     pub colours: Option<usize>,
     /// Changes with the picture, on the frames looked at.

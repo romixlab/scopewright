@@ -46,8 +46,8 @@ use sw_api::sw_api_types::SessionId;
 use sw_panels::Opener;
 use sw_session_ui::{Dialogs, Folders, PickKind, Picker, ProjectTabs};
 
-/// The app's icon, also its mark in the top bar.
-const ICON_PNG: &[u8] = include_bytes!("../assets/icon_256.png");
+/// The app's icon, also its mark in the top bar and in a browser's tab.
+pub const ICON_PNG: &[u8] = include_bytes!("../assets/icon_256.png");
 
 /// The longest one frame writes to the sessions' stores: a page has no thread for it, and a frame drawn at 60 Hz has
 /// 16 ms. What stays queued is written in the next frames.

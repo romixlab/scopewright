@@ -22,6 +22,9 @@ pub const BROTLI_MAX: Bytes<u64> = Bytes::new(10 * 1024 * 1024);
 /// The start page of the app's own site.
 const INDEX: &str = include_str!("../site/index.html");
 
+/// The app's icon, for the tab before the app is loaded.
+const ICON: &[u8] = include_bytes!("../../scopewright/assets/icon_256.png");
+
 /// Every file of the folder but the manifest itself.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Manifest {
@@ -61,10 +64,13 @@ pub fn app_folder(version: &str) -> String {
 /// [Error::File] for a file that cannot be written.
 pub fn write(out: &Path, version: &str, module: &[u8], wasm: &[u8]) -> Result<Manifest, Error> {
     let app = app_folder(version);
+    let icon = format!("{app}/icon.png");
+    let index = INDEX.replace("{app}", &format!("{app}/scopewright.js")).replace("{icon}", &icon);
     let mut files = vec![
         (format!("{app}/scopewright.js"), module.to_vec()),
         (format!("{app}/scopewright_bg.wasm"), wasm.to_vec()),
-        ("index.html".to_owned(), INDEX.replace("{app}", &format!("{app}/scopewright.js")).into_bytes()),
+        ("index.html".to_owned(), index.into_bytes()),
+        (icon, ICON.to_vec()),
     ];
     for api in API_PATHS {
         let module = format!("export {{ default }} from \"../../{app}/scopewright.js\";\n");

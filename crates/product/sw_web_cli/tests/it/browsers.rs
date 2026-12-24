@@ -190,6 +190,12 @@ fn runs_from_the_dongles_page(kind: Kind, name: &str) {
     };
     let seen = painted(&page, &mut browser, name);
     assert!(renderer(&seen).contains("WebGL"), "a page that is not secure has no WebGPU: {:?}", renderer(&seen));
+    let tab = seen.frames.last().map(|frame| (frame.title.as_str(), frame.icon.as_str()));
+    assert_eq!(
+        tab,
+        Some(("Scopewright · Portwright", "data:image/png;base64,")),
+        "the tab names the app and shows its icon"
+    );
     device_opens(&page, name);
     let told = page.from_device();
     live(&page, name);
