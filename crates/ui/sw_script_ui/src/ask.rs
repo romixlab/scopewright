@@ -12,7 +12,7 @@ use egui::{Context, Id, Key, Response, RichText, ScrollArea, Ui};
 use std::collections::BTreeSet;
 use std::sync::Arc;
 use sw_api_types::{Effects, SessionId};
-use sw_script_api::{CheckReportOwned, CommandCallOwned, ScriptId};
+use sw_script_api::{CheckReportOwned, CommandCallOwned, FindingOwned, ScriptId, Severity};
 use ve_theme::{ActionButton, Tip, Tone, UiExt as _};
 
 /// Most lines shown before the fold.
@@ -268,8 +268,17 @@ fn places(lines: &[u32]) -> String {
     format!("Lines {}{rest} of the script", named.join(", "))
 }
 
-/// What the list does not say by itself.
+/// What the list does not say by itself: first what is said of the whole script, such as the lines an agent took away.
 fn notes(ui: &mut Ui, report: &CheckReportOwned) {
+    let of_all = |found: &&FindingOwned| found.severity == Severity::Warning && found.error.at.is_none();
+    for found in report.findings.iter().filter(of_all) {
+        ui.horizontal_wrapped(|ui| {
+            ui.badge("warning", Tone::Warn, "The check found this in the script as a whole");
+            Tip::new("Said of the whole script")
+                .text("No line of the script shows it, so read this before you run it")
+                .show(ui.label(sw_panels::shown(&found.error.message)));
+        });
+    }
     if report.more {
         ui.horizontal_wrapped(|ui| {
             ui.badge("not all", Tone::Warn, "The check found more commands or errors than its report holds");
@@ -308,7 +317,7 @@ mod tests {
     use egui_kittest::kittest::Queryable as _;
     use sw_api_types::ActorId;
     use sw_panel_testkit::shows;
-    use sw_script_api::{ScriptRevision, TextPlace};
+    use sw_script_api::{ScriptErrorOwned, ScriptRevision, TextPlace};
     use ww_api::prelude::MaxLen;
 
     fn call(line: u32, path: Option<&str>, effects: Effects) -> CommandCallOwned {
@@ -438,6 +447,15 @@ mod tests {
         let mut cut = report(vec![acts(1, "devices.pw0.led")]);
         cut.more = true;
         assert!(shows(&card(cut), "more than this list holds"), "it says so");
+    }
+
+    #[test]
+    fn what_no_line_shows_is_said_before_the_run() {
+        let message = "an agent changed or took away lines since the person last ran the script: `on_end(off);`";
+        let error = ScriptErrorOwned { at: None, message: MaxLen::new(message.to_owned()).expect("a short text") };
+        let mut warned = report(vec![acts(1, "devices.pw0.led")]);
+        warned.findings = MaxLen::new(vec![FindingOwned { severity: Severity::Warning, error }]).expect("one");
+        assert!(shows(&card(warned), "`on_end(off);`"), "the line that went");
     }
 
     #[test]

@@ -1,11 +1,12 @@
 //! The host of a run: each call of a script as a call of the command API.
 
 use crate::api::{Api, Items};
+use crate::clean_up::{CleansUp, Done};
 use crate::end::Written;
 use crate::host::{Args, Call, Go, Host, HostError, Op, StreamId};
 use crate::limits::{Limits, Steps};
 use crate::lock::locked;
-use crate::run::{AtEnd, Run, Time};
+use crate::run::{Run, Time};
 use crate::table::Table;
 use crate::value::Value;
 use core::cell::Cell;
@@ -44,16 +45,31 @@ pub struct RunHost {
     known: Mutex<Known>,
     time: Arc<dyn Time>,
     limits: Limits,
-    at_end: AtEnd,
+    cleans_up: Option<Arc<dyn CleansUp>>,
+    done: Mutex<Done>,
     streams: Mutex<Streams>,
 }
 
 impl RunHost {
-    /// The host of `run`, which calls `api`, within `limits`, and keeps what `at_end` needs.
-    pub(crate) fn new(run: Arc<Run>, (api, table): (Api, Arc<Table>), (limits, at_end): (Limits, AtEnd)) -> Self {
+    /// The host of `run`, which calls `api`, within `limits`, and says to `cleans_up` which calls take back what the
+    /// run did.
+    pub(crate) fn new(
+        run: Arc<Run>,
+        (api, table): (Api, Arc<Table>),
+        (limits, cleans_up): (Limits, Option<Arc<dyn CleansUp>>),
+    ) -> Self {
         let known = Mutex::new(Known { table, again: None });
         let time = run.time.clone();
-        Self { run, api, known, time, limits, at_end, streams: Mutex::default() }
+        Self {
+            run,
+            api,
+            known,
+            time,
+            limits,
+            cleans_up,
+            done: Mutex::default(),
+            streams: Mutex::default(),
+        }
     }
 
     /// Waits for `future` on this thread, shown as `state`, unless the script is to end first.
@@ -75,6 +91,26 @@ impl RunHost {
         done.ok_or(HostError::Stopped)
     }
 
+    /// Does `call`, and says so before it when it takes back what the run did: that much a run may still do once its
+    /// rights ended.
+    fn act_or_take_back(&self, call: &Call) -> Result<Value, HostError> {
+        let before = locked(&self.run.shown).left_on.before(&call.path).cloned();
+        let is_back = locked(&self.done).takes_back(&call.path, &call.op, before.as_ref());
+        let cleans_up = self.cleans_up.as_ref().filter(|_| is_back);
+        if let Some(cleans_up) = cleans_up {
+            cleans_up.cleans_up(Some(&call.path));
+        }
+        let answer = self.act(call);
+        if let Some(cleans_up) = cleans_up {
+            cleans_up.cleans_up(None);
+        }
+        if answer.is_ok() {
+            let table = self.table();
+            locked(&self.done).did(&call.path, &call.op, &table);
+        }
+        answer
+    }
+
     /// Does `call`, and notes what it leaves on.
     fn act(&self, call: &Call) -> Result<Value, HostError> {
         let table = self.table();
@@ -94,7 +130,7 @@ impl RunHost {
 
     /// Reads the value of `path` before the run writes it first.
     fn keep_before(&self, path: &str) -> Result<(), HostError> {
-        if self.at_end == AtEnd::Nothing || !locked(&self.run.shown).left_on.wants(path) {
+        if !locked(&self.run.shown).left_on.wants(path) {
             return Ok(());
         }
         let read = Call { path: path.to_owned(), op: Op::Read };
@@ -124,7 +160,7 @@ impl RunHost {
             let done = match before {
                 Ok(value) => {
                     let call = Call { path: path.clone(), op: Op::Write(value) };
-                    self.act(&call).map(|_| ()).map_err(|error| match error {
+                    self.act_or_take_back(&call).map(|_| ()).map_err(|error| match error {
                         HostError::Stopped => "there was no more time".to_owned(),
                         HostError::Failed(why) => why,
                     })
@@ -197,7 +233,7 @@ impl Host for RunHost {
         if matches!(call.op, Op::Write(_)) {
             self.keep_before(&call.path)?;
         }
-        self.act(call)
+        self.act_or_take_back(call)
     }
 
     fn open(&self, path: &str, args: &Args) -> Result<StreamId, HostError> {

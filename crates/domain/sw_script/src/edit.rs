@@ -40,11 +40,22 @@ fn too_long() -> ScriptsError {
     ScriptsError::Limit { limit: LimitError::TooMany { max } }
 }
 
-/// The agent behind each line of `new`, made of the text `old` with its lines' agents: a line that was there keeps its
-/// own, any other is of `by`, `None` for a person. What an agent takes away or moves changes what the next line does: that
-/// line is the agent's too, and after a gap at the end the last one is.
+/// A changed text, compared with the one before.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Compared<'t> {
+    /// The agent behind each line of the new text; `None` for a person.
+    pub authors: Vec<Option<ActorId>>,
+    /// The lines of the old text that are not in the new one, in their order.
+    pub gone: Vec<&'t str>,
+}
+
+/// The agent behind each line of `new`, and what is gone.
+///
+/// `new` is made of the text `old` with its lines' agents: a line that was there keeps its own, any other is of `by`,
+/// `None` for a person. What an agent takes away or moves changes what the next line does: that line is the agent's too,
+/// and after a gap at the end the last one is.
 #[must_use]
-pub fn authors((old, had): (&str, &[Option<ActorId>]), new: &str, by: Option<ActorId>) -> Vec<Option<ActorId>> {
+pub fn compared<'t>((old, had): (&'t str, &[Option<ActorId>]), new: &str, by: Option<ActorId>) -> Compared<'t> {
     let was: Vec<&str> = old.lines().collect();
     let now: Vec<&str> = new.lines().collect();
     let author = |line: usize| had.get(line).copied().flatten();
@@ -71,7 +82,9 @@ pub fn authors((old, had): (&str, &[Option<ActorId>]), new: &str, by: Option<Act
     {
         *last = by;
     }
-    authors
+    let mut left: Vec<usize> = between.into_values().flatten().collect();
+    left.sort_unstable();
+    Compared { authors, gone: left.into_iter().map(|line| was[line]).collect() }
 }
 
 #[cfg(test)]
@@ -110,7 +123,7 @@ mod tests {
     fn a_line_keeps_who_changed_it() {
         let agent = Some(ActorId(2));
         let had = [None, agent, None, None];
-        let authors = |new, by| authors(("a\nb\nc\nd", &had), new, by);
+        let authors = |new, by| compared(("a\nb\nc\nd", &had), new, by).authors;
         assert_eq!(authors("a\nb\nc\nd", None), had, "nothing changed");
         assert_eq!(authors("1\nb\nc\n4", None), had, "a person's edits around it leave it marked");
         assert_eq!(authors("a\nb\nc\nc\nd", agent), [None, agent, None, agent, None], "a line said twice is new once");
@@ -121,7 +134,7 @@ mod tests {
     #[test]
     fn what_an_agent_takes_away_marks_the_line_after_it() {
         let agent = Some(ActorId(2));
-        let after = |old: &str, new, by| authors((old, &vec![None; old.lines().count()]), new, by);
+        let after = |old: &str, new, by| compared((old, &vec![None; old.lines().count()]), new, by).authors;
         let guarded = "let a = 1;\nif ready {\nerase();\n}\nprint(a);";
         let bare = "let a = 1;\nerase();\nprint(a);";
         assert_eq!(after(guarded, bare, agent), [None, agent, agent], "the call without its condition, and what follows");
@@ -131,5 +144,13 @@ mod tests {
         assert_eq!(after("a\nx\nx\nb", "a\nx\nb", agent), [None, None, agent], "one of two equal lines went");
         assert_eq!(after("a\nb\nc\nd", "a\nc\nb\nd", agent), [None, agent, agent, agent], "two lines changed places");
         assert_eq!(after("a\nb\nc", "a\n1\nc", agent), [None, agent, None], "a line put in the place of another one says it");
+    }
+
+    #[test]
+    fn the_lines_that_went_are_told_in_their_order() {
+        let gone = |old: &'static str, new| compared((old, &[]), new, None).gone;
+        assert_eq!(gone("a\nb\nc\nd\ne", "a\nc\n1\ne"), ["b", "d"], "one went, one was changed");
+        assert_eq!(gone("a\nx\nx\nb", "a\nx\nb"), ["x"], "one of two equal lines");
+        assert!(gone("a\nb\nc", "c\nb\na\nd").is_empty(), "a line that moved is still there");
     }
 }

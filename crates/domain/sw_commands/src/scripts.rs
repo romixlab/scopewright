@@ -5,7 +5,8 @@
 //!
 //! Who may run what:
 //!
-//! - The person sees what a program does before its first run, and again when the list grew ([ScriptsArea::seen]).
+//! - The person sees what a program does before its first run, and again when the list grew or an agent changed the
+//!   text ([ScriptsArea::seen]).
 //! - An agent runs a program with its own permissions. Whether it says that the list was seen changes nothing.
 //! - An analysis and a decoder run by themselves when their input grows. One that came with a project waits until the
 //!   person asks to run it here; no agent and no script ends that wait. Once the app met a script from elsewhere, what
@@ -26,8 +27,8 @@ use sw_actors::{Connection, Trust};
 use sw_api::ScopewrightByPath;
 use sw_api_types::{ActorId, ActorInfoOwned, ActorKind, SessionId, SessionTime};
 use sw_script::{
-    Api, AtEnd, Checked, Follow, Language, Limits, Named, NewRun, RunOf, Runs, StartError, Started, Store, Table, Time, check, effects,
-    store,
+    Api, AtEnd, Checked, CleansUp, Follow, Language, Limits, Named, NewRun, RunOf, Runs, StartError, Started, Store, Table, Time, check,
+    effects, store,
 };
 use sw_script_api::{
     CheckReportOwned, NewScriptOwned, OutputPageOwned, RUNS_KEPT_MAX, SCRIPT_NAME_MAX, SCRIPTS_MAX, ScriptId, ScriptInfoOwned,
@@ -100,6 +101,15 @@ impl Time for ScriptTime {
     }
 }
 
+/// Tells the actors which calls of the script on this connection take back what its run did.
+struct TakesBack(Arc<Process>, Connection);
+
+impl CleansUp for TakesBack {
+    fn cleans_up(&self, path: Option<&str>) {
+        self.0.actors.cleans_up(self.1, path);
+    }
+}
+
 /// The connection of a run; it leaves when this drops.
 struct ScriptConnection(Commands);
 
@@ -146,6 +156,15 @@ pub struct ScriptsArea<'a> {
     process: &'a Arc<Process>,
 }
 
+/// A script with what an agent did to it since the person last ran it.
+struct Read {
+    text: ScriptTextOwned,
+    /// The agent behind each line.
+    lines: Vec<Option<ActorId>>,
+    /// What an agent changed or took away, in words.
+    taken_away: Option<String>,
+}
+
 /// A script about to run, read and checked.
 struct Ready {
     /// The caller's when the run was asked for. The caller may attach to another one while the script is checked.
@@ -180,13 +199,14 @@ impl<'a> ScriptsArea<'a> {
         Ok(session)
     }
 
-    /// `script` of `session` with its text, and the agent behind each of its lines.
-    fn text(&self, session: &Session, script: ScriptId) -> Reply<(ScriptTextOwned, Vec<Option<ActorId>>)> {
+    /// `script` of `session`.
+    fn text(&self, session: &Session, script: ScriptId) -> Reply<Read> {
         let mut texts = locked(&self.process.scripts.texts);
         let (store, known) = texts.read(session.id);
         let text = store.get(script, known).map_err(CallError::Api)?;
         let lines = store.lines(script).map_err(CallError::Api)?.to_vec();
-        Ok((text, lines))
+        let taken_away = store.taken_away(script).map_err(CallError::Api)?;
+        Ok(Read { text, lines, taken_away })
     }
 
     /// Writes the text `plan` gives, and keeps it on this PC when it is known from now on. Returns its number and its
@@ -245,7 +265,7 @@ impl<'a> ScriptsArea<'a> {
     async fn ready(&self, cx: &CallContext, spec: &ScriptRunSpec) -> Reply<Ready> {
         let (language, settings) = self.language()?;
         let session = self.here(cx).await?;
-        let (text, _) = self.text(&session, spec.script)?;
+        let Read { text, .. } = self.text(&session, spec.script)?;
         if text.info.revision != spec.revision {
             return Err(CallError::Api(ScriptsError::Changed { now: text.info.revision }));
         }
@@ -289,14 +309,14 @@ impl<'a> ScriptsArea<'a> {
                 return Err(CallError::Api(ScriptsError::Unseen));
             }
             let (store, known) = texts.read(session.id);
-            // an edit made meanwhile keeps its marks
+            // an edit made meanwhile keeps its marks and is to be seen
             let is_same = store.get(spec.script, known).is_ok_and(|now| now.info.revision == spec.revision);
             let store = texts.store(session.id);
             if is_same {
                 store.runs(spec.script);
-            }
-            if spec.seen || was_seen {
-                store.sees(spec.script, listed.clone());
+                if spec.seen || was_seen {
+                    store.sees(spec.script, listed.clone());
+                }
             }
             (spec.seen && !was_seen, texts.knows(&text.text))
         };
@@ -348,7 +368,7 @@ impl sw_script_api::Scripts for ScriptsArea<'_> {
 
     async fn get(&self, cx: &CallContext, script: ScriptId) -> Reply<ScriptTextOwned> {
         let session = self.here(cx).await?;
-        self.text(&session, script).map(|(text, _)| text)
+        self.text(&session, script).map(|read| read.text)
     }
 
     async fn create(&self, cx: &CallContext, script: NewScriptOwned) -> Reply<ScriptId> {
@@ -385,8 +405,9 @@ impl sw_script_api::Scripts for ScriptsArea<'_> {
     async fn check(&self, cx: &CallContext, script: ScriptId) -> Reply<CheckReportOwned> {
         let (language, _) = self.language()?;
         let session = self.here(cx).await?;
-        let (text, lines) = self.text(&session, script)?;
-        let (_, checked) = self.checked(cx, &language, &text).await?;
+        let Read { text, lines, taken_away } = self.text(&session, script)?;
+        let (_, mut checked) = self.checked(cx, &language, &text).await?;
+        check::taken_away(&mut checked, taken_away);
         let is_seen = locked(&self.process.scripts.texts).saw(session.id, &text, &listed(&checked.calls));
         Ok(check::report(&checked, text.info.revision, is_seen.map_err(CallError::Api)?, &|at| {
             writer_of(&lines, at)
@@ -424,6 +445,7 @@ impl sw_script_api::Scripts for ScriptsArea<'_> {
                 ScriptEnd::PutBack => AtEnd::PutBack,
                 ScriptEnd::Nothing => AtEnd::Nothing,
             },
+            cleans_up: Some(Arc::new(TakesBack(self.process.clone(), held.0.caller))),
             output_folder: self.process.script_output(),
             // dropped in this order: the end is told once the run's connection left
             keep: Box::new((held, Told::new(self.process, session.id))),

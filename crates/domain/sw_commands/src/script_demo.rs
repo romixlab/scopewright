@@ -197,6 +197,7 @@ pub(crate) async fn run(process: &Arc<Process>, cx: &CallContext, spec: ScriptRu
         limits: RunLimits::default(),
         // the dongle goes with the session: the list tells what the script would leave on at a real one
         at_end: AtEnd::ListLeftOn,
+        cleans_up: None,
         output_folder: process.script_output(),
         keep: Box::new((demo, Told::new(process, session))),
     };
