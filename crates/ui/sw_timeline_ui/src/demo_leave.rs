@@ -2,8 +2,8 @@
 //! timelines the other, whichever windows they are in.
 
 use std::collections::HashSet;
+use sw_across::Across;
 use sw_api_types::SessionId;
-use sw_panels::across::Across;
 
 /// Whether the loop may play, and where it does, in all windows.
 #[derive(Clone, Default, PartialEq)]

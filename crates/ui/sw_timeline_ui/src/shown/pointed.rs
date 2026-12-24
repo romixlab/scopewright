@@ -3,11 +3,11 @@
 //! the mark back too ([sweep]), as a chip that is no longer drawn cannot.
 
 use eventfull_view::{Highlight, SELECTION_ITEMS_MAX, Shared, ViewContext, ViewLink};
+use sw_across::{Across, WindowId};
 use sw_api::sw_api_types::ww_si::Millis;
 use sw_api::sw_api_types::{ItemRef, SessionId, TargetOwned, TimeRange, TrackRef};
 use sw_capture::Tick;
 use sw_commands::Commands;
-use sw_panels::across::{Across, WindowId};
 
 /// How long a mark stays without a pass of its chip's window, by the clock of another window; the window itself draws
 /// again as late, where nothing else makes it.

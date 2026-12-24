@@ -6,8 +6,8 @@
 
 use egui::{Align, Align2, Area, Context, Frame, Id, Layout, Margin, Order, Rect, RichText, Stroke, Ui, vec2};
 use std::time::Duration;
+use sw_across::{Across, time};
 use sw_api_types::TrackId;
-use sw_panels::across::{Across, time};
 use ve_theme::icons::ph;
 use ve_theme::{ActionButton, Tokens, Tone, UiExt as _};
 

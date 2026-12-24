@@ -1,5 +1,5 @@
 //! What every panel shares: the session's commands, handed to each widget through its context, the window the widget
-//! is in ([Home]), and what all windows show alike ([across::Across]).
+//! is in ([Home]), and what all windows show alike ([sw_across::Across]).
 //!
 //! The app builds the widgets' shared context with [context]; a widget of any `_ui` crate takes what it needs in
 //! `Widget::init` with [Home::of], [api], [asking] and [commands]. A panel calls the command API through [Api], the
@@ -11,7 +11,6 @@
 //! and requests a [DevicePanel] keeps; a dangerous request asks first at the panel's foot (DEV-34). [Opener] hands the
 //! app each widget the layout gained.
 
-pub mod across;
 pub mod carry;
 pub mod clock;
 pub mod notice;

@@ -1,8 +1,8 @@
 //! A widget asks the app to remove it: its tile closes, and the layout forgets it, so a saved layout no longer opens it.
 //! It may be in any window; the app takes what they all asked in the main one.
 
-use crate::across::Across;
 use egui::Context;
+use sw_across::Across;
 use sw_api::sw_api_types::WidgetRefOwned;
 use sw_api::sw_layouts_api::LAYOUT_WIDGETS_MAX;
 use ve_widget::Widget;

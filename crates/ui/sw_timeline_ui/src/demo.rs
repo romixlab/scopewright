@@ -378,7 +378,7 @@ impl Playing {
     /// while a pointer button is down, so the next scene does not move the start card under a click.
     fn advance(&mut self, ctx: &egui::Context, scene: &Scene) -> Result<(), String> {
         // egui's time starts at 0 and never runs negative; a time that did would only hold the loop.
-        let now = Duration::try_from_secs_f64(sw_panels::across::time(ctx)).unwrap_or_default();
+        let now = Duration::try_from_secs_f64(sw_across::time(ctx)).unwrap_or_default();
         let since = self.last.replace(now).map_or(Duration::ZERO, |last| now.saturating_sub(last));
         let resting = scene.0.is_none() && ctx.input(|i| i.pointer.any_down());
         let minimized = ctx.input(|i| i.viewport().minimized == Some(true));

@@ -4,10 +4,10 @@
 use core::task::Waker;
 use core::time::Duration;
 use egui::{Label, RichText, Ui};
+use sw_across::WindowId;
 use sw_agent::{Link, Preset, Seat};
 use sw_api::sw_api_types::SessionTime;
 use sw_commands::Commands;
-use sw_panels::across::WindowId;
 use ve_theme::{Tip, Tone, UiExt as _};
 use ww_si::Nanos;
 

@@ -43,10 +43,10 @@ use crate::window::{Window, anchored};
 use std::path::PathBuf;
 use std::sync::{Arc, MutexGuard};
 use std::time::Duration;
+use sw_across::{Across, Joined};
 use sw_actors_ui::Waiting;
 use sw_api::sw_api_types::SessionId;
 use sw_panels::Opener;
-use sw_panels::across::{Across, Joined};
 use sw_session_ui::{Dialogs, Folders, PickKind, Picker, ProjectTabs};
 
 /// The longest one frame writes to the sessions' stores: a page has no thread for it, and a frame drawn at 60 Hz has

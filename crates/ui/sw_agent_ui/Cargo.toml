@@ -26,6 +26,8 @@ sw_actors_ui = { workspace = true }
 sw_commands = { workspace = true }
 # the session's commands, taken from the widgets' context
 sw_panels = { workspace = true }
+# what all OS windows show alike
+sw_across = { workspace = true }
 # a link and its target in the timeline light up together
 sw_timeline_ui = { workspace = true }
 # the command API's local traits: a link is made and shown through the gate

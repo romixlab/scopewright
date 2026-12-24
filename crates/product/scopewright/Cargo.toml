@@ -58,6 +58,8 @@ serde_json = { workspace = true }
 # the answer to the session's ask for an arrangement, sent at the next frame (PLAT-9)
 futures-channel = { workspace = true }
 sw_panels = { workspace = true }
+# what all OS windows show alike
+sw_across = { workspace = true }
 sw_decode = { workspace = true }
 sw_decode_bq769x2 = { workspace = true }
 sw_decode_dbc = { workspace = true }

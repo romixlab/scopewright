@@ -152,6 +152,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_decode_bq769x2`](crates/decoders/sw_decode_bq769x2) | decoders | Texas Instruments BQ769x2 battery monitors: direct commands and subcommands decoded from I2C transactions |
 | [`sw_decode_dbc`](crates/decoders/sw_decode_dbc) | decoders | CAN signals decoded from frames with a DBC file |
 | [`sw_decode_usb_pd`](crates/decoders/sw_decode_usb_pd) | decoders | USB Power Delivery: messages and their data objects decoded from raw frames |
+| [`sw_across`](crates/ui/sw_across) | ui | What all OS windows of the app show alike: one value per type, the windows that show it, and one clock |
 | [`sw_actors_ui`](crates/ui/sw_actors_ui) | ui | The Agents panel: connected agents, their commands, pending approvals, grants and the stop button |
 | [`sw_agent_ui`](crates/ui/sw_agent_ui) | ui | The agent tile: an agent's program in a terminal, its start and end, the approvals it waits for |
 | [`sw_audio_in_ui`](crates/ui/sw_audio_in_ui) | ui | The audio input panel: a sound card's input, probe, recording settings, live readings and notices |
@@ -165,7 +166,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_inspector_ui`](crates/ui/sw_inspector_ui) | ui | The inspector of the selection and the item table, driven by the shared view |
 | [`sw_log_ui`](crates/ui/sw_log_ui) | ui | The device log view: lines with level and source, filters, jump to the timeline |
 | [`sw_net_ui`](crates/ui/sw_net_ui) | ui | Network panels: the packet list, the detail tree, flows |
-| [`sw_panels`](crates/ui/sw_panels) | ui | What every panel shares: the session's commands, the window a widget is in, and what all windows show alike |
+| [`sw_panels`](crates/ui/sw_panels) | ui | What every panel shares: the session's commands, and the window a widget is in |
 | [`sw_portwright_ui`](crates/ui/sw_portwright_ui) | ui | Portwright's panels: power switches, the meter, plug state, USB Power Delivery offers, the farm of many dongles |
 | [`sw_record_ui`](crates/ui/sw_record_ui) | ui | The Record panel: every input with its live level, its own record button, its set-up and its trouble |
 | [`sw_regmap_ui`](crates/ui/sw_regmap_ui) | ui | The register and bit-field editor over a register map |

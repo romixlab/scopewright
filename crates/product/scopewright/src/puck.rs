@@ -10,7 +10,7 @@
 #[cfg(unix)]
 use std::sync::{Arc, Mutex};
 #[cfg(unix)]
-use sw_panels::across::{Across, WindowId};
+use sw_across::{Across, WindowId};
 #[cfg(unix)]
 use ve_theme::Tip;
 use ve_theme::settings::SettingsUi;

@@ -2,7 +2,7 @@
 //! context of its own, which keeps both.
 
 use egui::ThemePreference;
-use sw_panels::across::Across;
+use sw_across::Across;
 
 /// What the person picks of the look.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -62,7 +62,7 @@ impl Follows {
 mod tests {
     use super::Follows;
     use egui::{Context, RawInput, ThemePreference};
-    use sw_panels::across::Across;
+    use sw_across::Across;
 
     fn frame(ctx: &Context, follows: &mut Follows) {
         let mut out = ctx.run_ui(RawInput::default(), |ui| follows.frame(ui.ctx()));

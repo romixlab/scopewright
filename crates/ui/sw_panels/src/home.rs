@@ -1,8 +1,8 @@
 //! The window a widget is in ([Home]): what wakes it, and its GPU.
 
-use crate::across::{Across, Joined};
 use egui_wgpu::RenderState;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use sw_across::{Across, Joined};
 use ve_basics::calls::im_promise::Wake;
 use ve_widget::context::Context;
 

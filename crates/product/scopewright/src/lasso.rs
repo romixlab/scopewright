@@ -6,11 +6,11 @@
 
 use eframe::egui;
 use egui::{Align2, Area, Context, Event, Frame, Id, Key, KeyboardShortcut, Modifiers, Order, Popup, Response, Ui, ViewportCommand};
+use sw_across::{Across, WindowId};
 use sw_agent::TileId;
 use sw_api::sw_api_types::{SessionId, TargetOwned};
 use sw_api::sw_view_api::LinkId;
 use sw_commands::Commands;
-use sw_panels::across::{Across, WindowId};
 use ve_picture::{Outline, Place};
 use ve_theme::{Tip, UiExt as _};
 use ww_si::{Count, units};

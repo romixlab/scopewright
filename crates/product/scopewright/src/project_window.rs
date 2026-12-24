@@ -9,9 +9,9 @@ use serde_json::Value;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, SyncSender, TrySendError, sync_channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use sw_across::{Across, WindowId};
 use sw_api::sw_api_types::SessionId;
 use sw_commands::Commands;
-use sw_panels::across::{Across, WindowId};
 use sw_session_ui::{Dialogs, Notice, ProjectTabs, QuitAnswer};
 use ve_native::{WindowCx, WindowHandle, WindowKey, Windows};
 

@@ -3,7 +3,7 @@
 //! open; a change wakes the windows that show the value, no other.
 //!
 //! A window finds the object by its context ([Across::of]): the app gives it to each window it opens ([Across::join]),
-//! and each widget to the window it arrives in ([crate::Home]).
+//! and each widget to the window it arrives in (`sw_panels::Home`).
 //!
 //! egui counts each window's time from that window's start. [time] is one clock for all, so a time a widget keeps is
 //! still right after it moved.
@@ -35,7 +35,7 @@ impl WindowId {
     /// The window of the context `ctx` whose viewport is `viewport`.
     pub fn at(ctx: &egui::Context, viewport: ViewportId) -> Self {
         static NEXT: AtomicU64 = AtomicU64::new(0);
-        let key = egui::Id::new("sw_panels::window");
+        let key = egui::Id::new("sw_across::window");
         let context = ctx.data_mut(|d| *d.get_temp_mut_or_insert_with(key, || NEXT.fetch_add(1, Ordering::Relaxed)));
         Self { context, viewport }
     }
@@ -79,7 +79,7 @@ impl Across {
     }
 
     fn key() -> egui::Id {
-        egui::Id::new("sw_panels::across")
+        egui::Id::new("sw_across::across")
     }
 
     /// Makes the window of `ctx` one of those that share this: [Across::of] finds it there from now on, and changes
@@ -279,7 +279,7 @@ impl Viewers {
 
 /// Where a window keeps how far its egui time is behind the clock of all windows, seconds.
 fn ahead_id() -> egui::Id {
-    egui::Id::new("sw_panels::clock")
+    egui::Id::new("sw_across::clock")
 }
 
 /// The time in the frame of `ctx` on the clock of all windows, seconds: egui's input time of the first window.

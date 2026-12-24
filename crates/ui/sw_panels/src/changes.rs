@@ -159,7 +159,7 @@ impl Trigger for Changes {
 
 /// The time on the clock of all windows, from the app's start: a time kept by a widget is right in any window.
 pub fn window_time(ctx: &Context) -> Millis<u64> {
-    let time = Duration::try_from_secs_f64(crate::across::time(ctx)).unwrap_or_default();
+    let time = Duration::try_from_secs_f64(sw_across::time(ctx)).unwrap_or_default();
     Millis::new(u64::try_from(time.as_millis()).unwrap_or(u64::MAX))
 }
 

@@ -112,16 +112,7 @@ fn window(info: BuildInfo, layered: Layered, data: Data) -> eframe::Result<ExitC
     // on Wayland each window has a thread of its own, so a slow or hidden one holds no other up (vhrd_egui PLT-25)
     let ran = ve_native::run_windows(APP_ID, options, move |cx| {
         let mut app = App::new(cx, Some(guard), info, layered, data.folder)?;
-        for text in no_log.into_iter().chain(bad_launch) {
-            app.warn(text);
-        }
-        for text in notices {
-            app.tell(text);
-        }
-        #[cfg(unix)]
-        if let Err(error) = app.follow_stops(&cx.egui_ctx) {
-            app.warn(format!("A logout will not close the open projects properly: {error}"));
-        }
+        says_of_start(&mut app, &cx.egui_ctx, no_log.into_iter().chain(bad_launch), notices);
         match scopewright::updates::start(&cx.egui_ctx, &updates, launched.as_ref(), crate::RELEASE_KEYS) {
             Ok((source, warnings)) => {
                 app.use_updates(&cx.egui_ctx, source, relaunch);
@@ -145,6 +136,26 @@ fn window(info: BuildInfo, layered: Layered, data: Data) -> eframe::Result<ExitC
         ExitCode::FAILURE
     });
     ran.map(|()| code)
+}
+
+/// Has `app` say what went wrong before it was there, `warnings`, and the `notices` of its log, and follow the system's
+/// stops from now on.
+fn says_of_start(
+    app: &mut App,
+    ctx: &egui::Context,
+    warnings: impl IntoIterator<Item = String>,
+    notices: impl IntoIterator<Item = String>,
+) {
+    for text in warnings {
+        app.warn(text);
+    }
+    for text in notices {
+        app.tell(text);
+    }
+    #[cfg(unix)]
+    if let Err(error) = app.follow_stops(ctx) {
+        app.warn(format!("A logout will not close the open projects properly: {error}"));
+    }
 }
 
 #[cfg(test)]

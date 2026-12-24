@@ -414,7 +414,7 @@ impl Shown {
     /// Reads the path of `pair` when it never did; while its run records, each frame reads on what the path grew by. A
     /// live path that could not be read is read from its start again after [RETRY_AFTER].
     fn read(&mut self, ctx: &egui::Context, captures: &Captures, pair: TrackPair) {
-        let now = sw_panels::across::time(ctx);
+        let now = sw_across::time(ctx);
         // Looked at before the read: runs that end between the two are read to their ends in the next frame.
         let live = recording(captures, pair.x.run) || recording(captures, pair.y.run);
         if live {

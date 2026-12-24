@@ -6,7 +6,7 @@ use eventfull_time::FloatSecs;
 use eventfull_timeline::active;
 use eventfull_timeline::widget::Timeline;
 use eventfull_view::{Orientation, ViewState, Viewport};
-use sw_panels::across::Across;
+use sw_across::Across;
 
 /// The longest frame a puck's motion counts: a frame after a pause does not jump the view.
 const FRAME_MAX: FloatSecs = FloatSecs::of(0.1);

@@ -5,8 +5,8 @@
 use eframe::egui;
 use egui::{TextureHandle, ViewportCommand, ViewportId};
 use std::sync::mpsc::{Receiver, SyncSender};
+use sw_across::{Joined, WindowId};
 use sw_api::sw_api_types::SessionId;
-use sw_panels::across::{Joined, WindowId};
 use sw_session_ui::{Dialogs, ProjectTabs};
 use ve_app::Shell;
 use ve_basics::RepaintOwner;

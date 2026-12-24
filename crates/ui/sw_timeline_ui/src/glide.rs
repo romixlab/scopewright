@@ -6,10 +6,10 @@ use core::time::Duration;
 use eventfull_timeline::active;
 use eventfull_timeline::theme::Theme;
 use eventfull_view::{ViewContext, ViewState};
+use sw_across::Across;
 use sw_api_types::{RunId, SessionTime};
 use sw_capture::{Tick, TickSpan};
 use sw_commands::Commands;
-use sw_panels::across::Across;
 
 /// Most runs waiting for a timeline to glide to them; the app gives at most a few per frame.
 const RUNS_MAX: usize = 64;

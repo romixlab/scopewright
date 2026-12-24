@@ -260,7 +260,7 @@ impl TreePanel {
         if !waits && self.guard.policy.is_some() {
             return;
         }
-        let now = sw_panels::across::time(ui.ctx());
+        let now = sw_across::time(ui.ctx());
         if now >= self.next_asked && self.request("tree.asked", request::asked).is_ok() {
             self.next_asked = now + f64::from(ASKED_EVERY.get()) / 1_000.0;
         }

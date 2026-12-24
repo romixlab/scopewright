@@ -48,8 +48,7 @@ impl Widget for AgentsWidget {
     }
 
     fn ui(&mut self, ui: &mut Ui, _cx: &Context, _id: Id) {
-        sw_panels::tile::tell(ui, self, sw_panels::tile::Is::Panel);
-        sw_panels::show(self.panel.as_mut(), ui, AgentsPanel::ui);
+        sw_panels::tile::show(self, ui, |widget| widget.panel.as_mut(), AgentsPanel::ui);
     }
 
     fn frame_spec(&self) -> FrameSpec {

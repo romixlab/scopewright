@@ -4,11 +4,11 @@
 use eframe::egui;
 use egui::emath::GuiRounding as _;
 use egui::{Context, Id, ViewportId};
+use sw_across::{Across, WindowId};
 use sw_agent::TileId;
 use sw_api::sw_api_types::SessionId;
 use sw_api::sw_picture_api::TileNumber;
 use sw_commands::{Commands, Terminal, TileSeen};
-use sw_panels::across::{Across, WindowId};
 use sw_panels::tile::{Is, Told, tiles_told};
 use ve_app::Open;
 use ve_picture::{Outline, Place};

@@ -2,7 +2,7 @@
 //! `timeline.spectrogram_levels`, given to the timelines of all windows.
 
 use eventfull_view::heatmap::{LevelSpan, LevelsShown};
-use sw_panels::across::Across;
+use sw_across::Across;
 use sw_settings::SpectrogramLevels;
 
 /// The setting last given.

@@ -13,11 +13,11 @@ use eventfull_timeline::active::{self, TimelineId};
 use eventfull_view::ViewState;
 use eventfull_view::series::ValueAxis;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use sw_across::{Across, Viewers, WindowId};
 use sw_api_types::SessionId;
 use sw_api_types::ww_si::{Micros, Millis};
 use sw_capture::{Captures, TickSpan};
 use sw_demo::{LaneKind, XyPair};
-use sw_panels::across::{Across, Viewers, WindowId};
 
 /// How often a timeline that shows no page looks whether the one that does is still there.
 const HOST_CHECK: Millis<u64> = Millis::new(500);
@@ -64,9 +64,10 @@ impl Shared {
         (session, ask): (&Session, &mut Option<Ask>),
         (scene, pointer): (&mut Scene, &ViewState),
     ) -> bool {
+        let mut asked = locked(&self.told).ask.take();
         let mut demo = locked(&self.demo);
-        if let Some(asked) = locked(&self.told).ask.take() {
-            demo.take(ui.ctx(), &mut Some(asked));
+        if asked.is_some() {
+            demo.take(ui.ctx(), &mut asked);
         }
         let drew = demo.frame(ui, id, (session, ask), (scene, pointer));
         let (state, xy) = (demo.transport(), pair_of(&demo));

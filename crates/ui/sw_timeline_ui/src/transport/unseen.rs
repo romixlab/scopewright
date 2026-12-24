@@ -8,8 +8,8 @@ use eventfull_timeline::active::TimelineId;
 use eventfull_view::{PlayClock, SystemPlayClock, ViewState};
 use std::sync::Arc;
 use std::time::Duration;
+use sw_across::Across;
 use sw_api_types::ww_si::Millis;
-use sw_panels::across::Across;
 
 /// Why the bar's transport is off while the demo loop's timeline is not drawn.
 const DEMO_UNSEEN: &str = "the demo plays while the Timeline page shows";

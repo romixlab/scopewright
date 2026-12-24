@@ -117,7 +117,7 @@ impl AudioInPanel {
         if self.cards.commands_waiting() == 0 {
             self.view.waiting = None;
         }
-        let now = sw_panels::across::time(&ctx);
+        let now = sw_across::time(&ctx);
         self.view.probing = self.probing_since.map(|since| now - since);
         if self.probing_since.is_some() {
             ctx.request_repaint_after(PROBING_TICK.into());

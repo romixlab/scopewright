@@ -7,6 +7,7 @@ use egui::{Id, LayerId, Rect, vec2};
 use eventfull_timeline::active::TimelineId;
 use eventfull_timeline::widget::{UnderItem, UnderTrack, UnderValues};
 use std::sync::Arc;
+use sw_across::{Across, WindowId};
 use sw_api_types::ww_si::{Count, Nanos};
 use sw_api_types::{
     ItemRef, ItemSeenOwned, PICTURE_CHANNELS_MAX, PICTURE_ITEMS_MAX, PICTURE_TRACKS_MAX, PictureRect, RunId, SessionId, SessionTime,
@@ -15,7 +16,6 @@ use sw_api_types::{
 use sw_capture::eventfull_store::describe;
 use sw_capture::{ClockKey, Tick};
 use sw_commands::Commands;
-use sw_panels::across::{Across, WindowId};
 
 /// Most looks on their way at once; the oldest goes.
 const LOOKS_MAX: usize = 8;

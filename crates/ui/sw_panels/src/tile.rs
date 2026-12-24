@@ -48,6 +48,13 @@ fn key(ctx: &Context) -> Id {
     Id::new(("sw_panels::tile", ctx.viewport_id()))
 }
 
+/// A frame of `widget` that is no more than its panel, which `part` finds in it: tells the tile, then draws the panel by
+/// `draw`, or why it has none.
+pub fn show<W: Widget, P>(widget: &mut W, ui: &mut Ui, part: fn(&mut W) -> Option<&mut P>, draw: fn(&mut P, &mut Ui)) {
+    tell(ui, widget, Is::Panel);
+    crate::show(part(widget), ui, draw);
+}
+
 /// Says that `widget` draws itself in `ui` now. Each widget calls it first in its `ui`.
 pub fn tell(ui: &Ui, widget: &dyn Widget, is: Is) {
     let ctx = ui.ctx();

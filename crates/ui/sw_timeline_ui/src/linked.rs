@@ -12,13 +12,13 @@ use eventfull_view::table::TableError;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Arc;
+use sw_across::{Across, Viewers, WindowId};
 use sw_api::sw_api_types::WidgetSourceOwned;
 use sw_api_types::{RunId, SessionId, TrackId, TrackRef};
 use sw_capture::eventfull_store::{EventReads, HeldRun, Store, StoreError};
 use sw_capture::{Captures, ClockKey, Ticks};
 use sw_commands::{Commands, Holding};
 use sw_panels::Home;
-use sw_panels::across::{Across, Viewers, WindowId};
 use ve_theme::Tokens;
 use ve_widget::Owner;
 

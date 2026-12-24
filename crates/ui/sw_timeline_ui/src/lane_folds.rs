@@ -3,7 +3,7 @@
 //! timeline's own settings set for it, until the app's change.
 
 use eventfull_view::{FOLDED_PX_LIMITS, LayoutOwned};
-use sw_panels::across::Across;
+use sw_across::Across;
 use sw_settings::{FoldedHeight, TimelineSettings};
 
 const _: () = assert!(

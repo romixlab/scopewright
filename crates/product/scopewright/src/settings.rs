@@ -4,7 +4,7 @@
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use sw_panels::across::Across;
+use sw_across::Across;
 use ve_theme::settings::SettingsUi;
 
 pub use ve_settings::Sources;

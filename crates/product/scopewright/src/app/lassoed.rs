@@ -5,12 +5,12 @@ use eframe::egui;
 use egui::Id;
 use im_promise::{Failure, Promise};
 use std::sync::Arc;
+use sw_across::WindowId;
 use sw_agent::TileId;
 use sw_agent_ui::AgentWidget;
 use sw_api::sw_api_types::SessionId;
 use sw_api::sw_picture_api::{PictureError, PictureOwned};
 use sw_commands::PICTURE_TASK;
-use sw_panels::across::WindowId;
 use ve_app::prelude::Widget;
 use ve_picture::Outline;
 

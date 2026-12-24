@@ -1,6 +1,6 @@
 [package]
 name = "sw_panels"
-description = "What every panel shares: the session's commands, the window a widget is in, and what all windows show alike"
+description = "What every panel shares: the session's commands, and the window a widget is in"
 authors.workspace = true
 edition.workspace = true
 version.workspace = true
@@ -31,6 +31,8 @@ typetag = { workspace = true }
 sw_api = { workspace = true, features = ["local"] }
 # the agent a tile holds
 sw_agent = { workspace = true }
+# what the windows show alike
+sw_across = { workspace = true }
 sw_commands = { workspace = true }
 # the device of a role and its state, kept up to date
 sw_tree = { workspace = true }
@@ -45,8 +47,6 @@ ve_picture = { workspace = true }
 # the notice of a widget without a session
 ve_theme = { workspace = true }
 ve_widget = { workspace = true }
-# the clock all windows share
-web-time = { workspace = true }
 # CallContext and the items of a stream through a local trait
 wire_weaver = { workspace = true, features = ["std"] }
 # the typed bound of the change items taken per frame
