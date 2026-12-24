@@ -158,7 +158,7 @@ ve_spacemouse = { workspace = true }
 signal-hook = { workspace = true }
 
 [dev-dependencies]
-# the tile of examples/windows_apart.rs, which counts the frames of a project's window (PLAT-8)
+# the tiles of examples/windows_apart.rs and tiles_apart.rs, which count their frames (PLAT-8)
 typetag = { workspace = true }
 ve_widget = { workspace = true }
 # the calls of a test's window, settled before each frame

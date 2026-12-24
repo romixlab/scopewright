@@ -204,15 +204,15 @@ fn commands_choose_the_screen_and_the_selection_s_outline_and_the_layout_keeps_t
 }
 
 /// Two tracks of a run being written, drawn against each other.
-struct Growing {
-    capture: Capture,
-    x: SeriesWriter,
-    y: SeriesWriter,
-    pair: TrackPair,
+pub(crate) struct Growing {
+    pub(crate) capture: Capture,
+    pub(crate) x: SeriesWriter,
+    pub(crate) y: SeriesWriter,
+    pub(crate) pair: TrackPair,
 }
 
 /// The two tracks of `capture`, no sample written yet.
-fn growing(mut capture: Capture) -> Growing {
+pub(crate) fn growing(mut capture: Capture) -> Growing {
     let mut add = |label| {
         let shape = SeriesTrack {
             label,

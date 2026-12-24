@@ -20,6 +20,7 @@ mod devices;
 mod drawing;
 mod first_device;
 mod guide;
+mod headless;
 mod import;
 mod inputs;
 #[cfg(target_os = "linux")]

@@ -208,7 +208,7 @@ fn playback_goes_on_while_another_page_shows() {
     let (_bench, mut h) = recording(&clock);
     let from = put_playhead(&mut h);
     press(&mut h, PLAY);
-    h.state_mut().away = true;
+    h.state_mut().page = crate::Page::Away;
     h.run_steps(3);
     let left = playhead(&h);
     play_on(&mut h, &clock);
