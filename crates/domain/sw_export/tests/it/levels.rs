@@ -3,6 +3,7 @@
 use crate::{BUILT_IN_CSV, clipboard, origin, refused};
 use sw_api_types::{SessionTime, TimeRange, TrackId, TrackRef};
 use sw_capture::{Capture, Captures, EventsTrack, SessionClock, Tick, TickSpan, TrackHints};
+use sw_describe::Describers;
 use sw_export::api::Level::{self, High, Low, NotRecorded};
 use sw_export::api::{DataOwned, ShapeOwned};
 use sw_export::{Modules, offers, open, text};
@@ -64,7 +65,7 @@ fn levels(tracks: &[TrackRef], span: Option<(i64, i64)>) -> ExportWhatOwned {
 
 /// Every change of `what`, as signal, tick and level, and the end the shape names.
 fn changes(captures: &Captures, what: &ExportWhatOwned) -> (Vec<(u16, i64, Level)>, i64) {
-    let mut opened = open(captures, what, &origin()).expect("opens");
+    let mut opened = open(captures, what, &origin(), &Describers::default()).expect("opens");
     let ShapeOwned::Levels { end, .. } = opened.source().track().shape else {
         panic!("levels")
     };
@@ -139,7 +140,7 @@ fn a_span_without_an_edge_has_no_change() {
 #[test]
 fn a_table_of_levels_has_a_row_a_change() {
     let (captures, pin) = one_pin();
-    let opened = open(&captures, &levels(&[pin], None), &origin()).expect("opens");
+    let opened = open(&captures, &levels(&[pin], None), &origin(), &Describers::default()).expect("opens");
     let text = text(opened, &clipboard()).expect("text");
     let rows: Vec<&str> = text.lines().skip(1).map(|line| line.split_once('\t').expect("a time first").1).collect();
     assert_eq!(rows.get(..2), Some(&["NIRQ\tlow", "NIRQ\thigh"][..]), "{text:?}");
