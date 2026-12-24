@@ -182,11 +182,18 @@ impl Actors {
             for ended in state.registry.ended_as(joining.name, tile) {
                 unbind(state, ended);
             }
-            state.registry.join_named(connection, (joining, tile), max, now)
+            let is_new = !state.registry.is_connected(actor_id(joining.name));
+            let id = state.registry.join_named(connection, (joining, tile), max, now)?;
+            if is_new {
+                // A departed actor may be granted something; the next one of its name starts with nothing.
+                end_allowed(state, id, &ApprovalStateOwned::Withdrawn);
+            }
+            Ok(id)
         })
     }
 
-    /// Binds `connection` to the actor on `of` too, as the person's window binds one connection per tab.
+    /// Binds `connection` to the actor on `of` too, as the person's window binds one connection per tab. Such a one of an
+    /// agent or a tool leaves with the last of its own connections.
     pub fn also_on(&self, of: Connection, connection: Connection) -> Result<ActorId, JoinError> {
         self.change(|state| state.registry.also_on(of, connection))
     }
@@ -376,6 +383,7 @@ fn unbind(state: &mut State, connection: Connection) {
     let Some(id) = state.registry.leave(connection) else { return };
     if state.registry.get(id).is_some_and(|a| a.kind != ActorKind::Person) {
         end_allowed(state, id, &ApprovalStateOwned::Withdrawn);
+        state.scripts.left(id);
     } else {
         state.approvals.end_actor(id, &ApprovalStateOwned::Withdrawn);
     }

@@ -109,6 +109,9 @@ struct Entry {
     tile: Option<Tile>,
     /// The connections the actor is on; none once it departed.
     connections: Vec<Connection>,
+    /// Those of [Entry::connections] an agent or a tool opened beside its own, as its tab is: they keep it no longer
+    /// than its own do.
+    beside: Vec<Connection>,
     /// Those of [Entry::connections] whose caller shows a held call's question where the call was made: only a
     /// person's (DEV-27). With each, the effects it does not ask about (DEV-34).
     asking: Vec<(Connection, Effects)>,
@@ -162,7 +165,7 @@ impl Registry {
             if from != Some(tile) {
                 return Err(JoinError::NameInUse);
             }
-            return self.also_on(of, connection);
+            return self.bind(of, connection);
         }
         self.admits(connection, connected_max)?;
         if joining.name.is_empty() {
@@ -209,13 +212,28 @@ impl Registry {
         };
         self.entries.retain(|e| e.info.id != id);
         self.forget_departed();
-        self.entries.push(Entry { info, tile, connections: vec![connection], asking: Vec::new() });
+        self.entries.push(Entry {
+            info,
+            tile,
+            connections: vec![connection],
+            beside: Vec::new(),
+            asking: Vec::new(),
+        });
         self.moved = true;
         Ok(id)
     }
 
-    /// Binds `connection` to the actor on `of` too.
+    /// Binds `connection` to the actor on `of` too. One of an agent or a tool leaves with the last of its own.
     pub(crate) fn also_on(&mut self, of: Connection, connection: Connection) -> Result<ActorId, JoinError> {
+        let id = self.bind(of, connection)?;
+        if let Some(entry) = self.entries.iter_mut().find(|e| e.info.id == id && e.info.kind != ActorKind::Person) {
+            entry.beside.push(connection);
+        }
+        Ok(id)
+    }
+
+    /// Adds `connection` to those of the actor on `of`.
+    fn bind(&mut self, of: Connection, connection: Connection) -> Result<ActorId, JoinError> {
         if self.on(connection).is_some() {
             return Err(JoinError::ConnectionInUse);
         }
@@ -294,11 +312,17 @@ impl Registry {
         }
     }
 
-    /// Unbinds the connection; returns the actor that was on it when that was its last connection.
+    /// Unbinds the connection; returns the actor that was on it when that was its last one, those opened beside its own
+    /// not counted: they leave with it.
     pub(crate) fn leave(&mut self, connection: Connection) -> Option<ActorId> {
         let entry = self.entries.iter_mut().find(|e| e.connections.contains(&connection))?;
         entry.connections.retain(|c| *c != connection);
+        entry.beside.retain(|c| *c != connection);
         entry.asking.retain(|(c, _)| *c != connection);
+        if entry.connections.iter().all(|c| entry.beside.contains(c)) {
+            entry.connections.clear();
+            entry.beside.clear();
+        }
         self.moved = true;
         entry.connections.is_empty().then_some(entry.info.id)
     }
@@ -317,12 +341,12 @@ impl Registry {
         self.entries.iter().find(|e| e.info.id == id).map(|e| &e.info)
     }
 
-    /// Stops `id`, or lets it go on; `None` for an actor not known.
     /// Whether `id` is on a connection now.
     pub(crate) fn is_connected(&self, id: ActorId) -> bool {
         self.connected().any(|e| e.info.id == id)
     }
 
+    /// Stops `id`, or lets it go on; `None` for an actor not known.
     pub(crate) fn set_stopped(&mut self, id: ActorId, stopped: bool) -> Option<()> {
         let entry = self.entries.iter_mut().find(|e| e.info.id == id)?;
         self.moved |= entry.info.stopped != stopped;
@@ -398,6 +422,18 @@ mod tests {
             Ok(id),
             "the same agent when it comes back"
         );
+    }
+
+    #[test]
+    fn a_tab_keeps_no_agent_whose_own_connections_left() {
+        let mut registry = Registry::default();
+        let two = agent("Claude 2");
+        let id = registry.join_named(Connection(1), (&two, TILE), 8, at(0)).expect("it joins");
+        registry.also_on(Connection(1), Connection(40)).expect("a tab");
+        registry.join_named(Connection(2), (&two, TILE), 8, at(0)).expect("it joins");
+        assert_eq!(registry.leave(Connection(1)), None, "it is still on its other");
+        assert_eq!(registry.leave(Connection(2)), Some(id));
+        assert_eq!(registry.connections().count(), 0, "the tab left with it");
     }
 
     #[test]

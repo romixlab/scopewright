@@ -302,6 +302,13 @@ impl Runs {
         }
     }
 
+    /// Stops the runs whose calls are recorded as one of `actors`.
+    pub fn stop_those_of(&self, actors: &[ActorId]) {
+        for run in locked(&self.0).runs.values().filter(|run| actors.contains(&run.of.actor)) {
+            run.control.stop();
+        }
+    }
+
     /// At most `limit` lines `run` printed, from `from` on.
     #[must_use]
     pub fn output(&self, run: ScriptRunId, from: Index<Line, u32>, limit: u16) -> Option<OutputPageOwned> {

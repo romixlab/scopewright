@@ -61,6 +61,11 @@ impl Scripting {
         locked(&self.stores).get(&id).is_some_and(|store| !store.is_empty())
     }
 
+    /// Stops the runs of the scripts `actors`.
+    pub(crate) fn end(&self, actors: &[ActorId]) {
+        self.runs.stop_those_of(actors);
+    }
+
     /// Stops the runs of session `id`, which closed, and forgets its scripts.
     pub(crate) fn forget(&self, id: SessionId) {
         self.runs.stop_all(id);
@@ -205,8 +210,10 @@ impl<'a> ScriptsArea<'a> {
         let commands = Commands { process: self.process.clone(), caller: connection };
         let held = ScriptConnection(commands);
         locked(&self.process.seats).take_as(connection, seat);
+        // The seat names the project also when the starter just left; one of no tile is on the project it looks at.
+        let seated = self.process.seated_in(connection);
         self.process.with_sessions(|sessions| {
-            let session = sessions.id_of(of);
+            let session = seated.unwrap_or_else(|| sessions.id_of(of));
             sessions.bind(connection, session, false)
         });
         Ok((held, actor))
@@ -258,7 +265,7 @@ impl sw_script_api::Scripts for ScriptsArea<'_> {
         let (held, actor) = self.join(cx, &ready.text.info.name, ready.trust)?;
         let new = NewRun {
             of: RunOf {
-                session: self.session(cx),
+                session: self.process.with_sessions(|sessions| sessions.id_of(held.0.caller)),
                 script: spec.script,
                 revision: spec.revision,
                 used_as: ready.text.info.used_as,
@@ -279,7 +286,11 @@ impl sw_script_api::Scripts for ScriptsArea<'_> {
             keep: Box::new(held),
         };
         match self.process.scripts.runs.start(new) {
-            Ok(Started(run)) => Ok(run),
+            Ok(Started(run)) => {
+                // Its agent may have left before the run was in the list.
+                self.process.end_left_scripts();
+                Ok(run)
+            }
             Err(StartError::Full) => Err(CallError::Api(ScriptsError::Runs)),
             Err(error @ StartError::Thread(_)) => Err(Error::unavailable(error.to_string()).into()),
         }

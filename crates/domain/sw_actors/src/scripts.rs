@@ -37,6 +37,8 @@ struct Behalf {
     moved: Vec<String>,
     /// Whoever started it is an agent on another PC.
     is_far: bool,
+    /// The agent or tool that started it left, for good: one that joins under its name later is another.
+    is_left: bool,
 }
 
 /// The scripts that run.
@@ -59,6 +61,13 @@ impl Scripts {
     /// Forgets the run `script`, which left.
     pub(crate) fn ended(&mut self, script: ActorId) {
         self.running.retain(|behalf| behalf.script != script);
+    }
+
+    /// Notes that `of`, an agent or a tool, left: the runs it started may do no more.
+    pub(crate) fn left(&mut self, of: ActorId) {
+        for behalf in self.running.iter_mut().filter(|behalf| behalf.of == of) {
+            behalf.is_left = true;
+        }
     }
 
     /// The runs that `of` started.
@@ -104,8 +113,11 @@ pub(crate) fn ruled(state: &State, actor: &ActorInfoOwned, (device, path): (Devi
     } else {
         policy::decide(&state.rules, starter, device, effects)
     };
-    let gone = starter.kind != ActorKind::Person && !state.registry.is_connected(behalf.of);
-    Some(Ruled { decided, of: behalf.of, stopped: starter.stopped || gone })
+    Some(Ruled {
+        decided,
+        of: behalf.of,
+        stopped: starter.stopped || behalf.is_left,
+    })
 }
 
 impl Behalf {
@@ -162,9 +174,23 @@ impl Actors {
             let is_far = state.registry.is_far(of);
             let of = starter(&state.registry, &state.scripts, of)?;
             let script = state.registry.join(connection, &joining, max, now)?;
-            state.scripts.running.push(Behalf { script, of, trust: trust.bounded(), moved: Vec::new(), is_far });
+            state.scripts.running.push(Behalf {
+                script,
+                of,
+                trust: trust.bounded(),
+                moved: Vec::new(),
+                is_far,
+                is_left: false,
+            });
             Ok(script)
         })
+    }
+
+    /// The scripts that still run after the agent or tool that started them left, for the host to end.
+    pub fn scripts_left(&self) -> Vec<ActorId> {
+        let state = self.lock();
+        let left = state.scripts.running.iter().filter(|behalf| behalf.is_left);
+        left.map(|behalf| behalf.script).collect()
     }
 
     /// Whoever started the script `actor`, while it runs: its questions show where theirs do.

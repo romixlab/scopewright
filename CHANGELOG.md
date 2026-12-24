@@ -122,6 +122,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - An agent on another PC and its scripts use only files in the app's folders, whatever `agents.*` says (AI-32, AI-9).
 - An agent on another PC asks the person before it opens or compares projects (AI-32).
 - An agent in a tile keeps a tab on its tile's project alone (AI-27).
+- An agent's grants, tabs and scripts end with its program; a new agent under its name starts with none (AI-32).
 
 ## [0.35.0] - 2026-12-23
 

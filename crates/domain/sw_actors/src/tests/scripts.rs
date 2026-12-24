@@ -103,6 +103,33 @@ fn a_call_past_its_own_project_asks_for_every_agent_and_script() {
 }
 
 #[test]
+fn the_next_agent_of_a_name_has_nothing_of_the_one_before() {
+    let actors = bench();
+    let joining = Joining {
+        name: "Claude",
+        kind: ActorKind::Agent,
+        face: Face::Mcp,
+        client: None,
+    };
+    let own = Connection(20);
+    let id = actors.join_named(own, (&joining, Tile::here(3)), at(1)).expect("it joins");
+    let old = actors.join_script(SCRIPT, own, ("power", Trust::Every), at(1)).expect("the script joins");
+    actors.leave(own);
+    assert_eq!(actors.scripts_left(), [old]);
+    let spec = GrantSpecOwned {
+        actor: id,
+        device: DeviceMatchOwned::App,
+        effects: Effects::EDIT,
+        ends: GrantEnd::SessionEnd,
+    };
+    actors.grant(Connection::LOCAL, spec, at(2)).expect("a departed one is still known");
+    assert_eq!(actors.join_named(own, (&joining, Tile::here(4)), at(3)), Ok(id));
+    assert!(actors.grants(at(3)).is_empty(), "granted to the one before");
+    let edit = Call { effects: Effects::EDIT, device: Device::App, ..cycle(SCRIPT) };
+    assert!(matches!(actors.rule(&edit, at(4)), Ruling::Refuse { .. }), "the script of the one before");
+}
+
+#[test]
 fn an_agent_of_another_pc_and_its_script_stay_in_the_apps_folders() {
     let actors = bench();
     let anywhere = Reach { read_anywhere: true, write_anywhere: true };

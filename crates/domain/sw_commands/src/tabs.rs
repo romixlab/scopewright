@@ -17,10 +17,18 @@ const TAB_FIRST: u32 = 1 << 15;
 /// Most tabs: one per open session.
 const TABS_MAX: usize = SESSIONS_MAX;
 
-/// The tabs: each session with its tab's connection, at most [TABS_MAX].
+/// One tab.
+struct Tab {
+    session: SessionId,
+    connection: Connection,
+    /// Its connection joined; until then nobody misses it.
+    is_joined: bool,
+}
+
+/// The tabs, one per session, at most [TABS_MAX].
 #[derive(Default)]
 pub(crate) struct Tabs {
-    held: Vec<(SessionId, Connection)>,
+    held: Vec<Tab>,
 }
 
 impl Tabs {
@@ -29,18 +37,31 @@ impl Tabs {
         (TAB_FIRST..)
             .take(TABS_MAX)
             .map(Connection)
-            .find(|free| self.held.iter().all(|(_, held)| held != free))
+            .find(|free| self.held.iter().all(|tab| tab.connection != *free))
     }
 
-    /// Whether session `id` has a tab.
-    fn has(&self, id: SessionId) -> bool {
-        self.held.iter().any(|(session, _)| *session == id)
+    /// The connection of the tab of session `id`.
+    fn of(&self, id: SessionId) -> Option<Connection> {
+        self.held.iter().find(|tab| tab.session == id).map(|tab| tab.connection)
+    }
+
+    /// Notes that the tab of session `id` joined on `connection`.
+    fn joined(&mut self, id: SessionId, connection: Connection) {
+        let mut held = self.held.iter_mut();
+        if let Some(tab) = held.find(|tab| (tab.session, tab.connection) == (id, connection)) {
+            tab.is_joined = true;
+        }
+    }
+
+    /// Forgets the tabs whose connection is not `connected` any more, as when the agent that kept one left.
+    pub(crate) fn follow(&mut self, connected: &[Connection]) {
+        self.held.retain(|tab| !tab.is_joined || connected.contains(&tab.connection));
     }
 
     /// Takes the tab of session `id` out; its connection.
     fn take(&mut self, id: SessionId) -> Option<Connection> {
-        let at = self.held.iter().position(|(session, _)| *session == id)?;
-        Some(self.held.remove(at).1)
+        let at = self.held.iter().position(|tab| tab.session == id)?;
+        Some(self.held.remove(at).connection)
     }
 }
 
@@ -57,14 +78,19 @@ pub(crate) fn tab(process: &Process, cx: &CallContext, id: SessionId) -> Result<
     if process.with_sessions(|sessions| sessions.get(id).is_none()) {
         return Err(invalid(0, "no such session"));
     }
+    // The person's tab keeps the session open and an agent's does not, so it takes that one's place.
+    let held = locked(&process.tabs).of(id);
+    if held.is_some_and(|held| !process.is_person(held)) && process.is_person(connection(cx)) {
+        end(process, id);
+    }
     let tab = {
         let mut tabs = locked(&process.tabs);
-        if tabs.has(id) {
+        if tabs.of(id).is_some() {
             return Ok(());
         }
         let max = u32::try_from(TABS_MAX).expect("the limit fits u32");
         let free = tabs.free().ok_or(CallError::Api(SessionError::Limit { limit: LimitError::TooMany { max } }))?;
-        tabs.held.push((id, free));
+        tabs.held.push(Tab { session: id, connection: free, is_joined: false });
         free
     };
     if let Err(error) = process.actors.also_on(connection(cx), tab) {
@@ -75,6 +101,10 @@ pub(crate) fn tab(process: &Process, cx: &CallContext, id: SessionId) -> Result<
         end(process, id);
         return Err(invalid(0, "the session closed meanwhile"));
     }
+    locked(&process.tabs).joined(id, tab);
+    // Whoever keeps it may have left before it was noted as joined.
+    let connected = process.actors.connections();
+    locked(&process.tabs).follow(&connected);
     Ok(())
 }
 
@@ -88,7 +118,7 @@ pub(crate) fn end(process: &Process, id: SessionId) {
 
 #[cfg(test)]
 mod tests {
-    use super::{TAB_FIRST, Tabs};
+    use super::{TAB_FIRST, Tab, Tabs};
     use sw_actors::Connection;
     use sw_api_types::SessionId;
 
@@ -96,8 +126,18 @@ mod tests {
     fn a_new_tab_takes_the_first_free_connection() {
         let mut tabs = Tabs::default();
         assert_eq!(tabs.free(), Some(Connection(TAB_FIRST)));
-        tabs.held.push((SessionId(1), Connection(TAB_FIRST)));
-        tabs.held.push((SessionId(3), Connection(TAB_FIRST + 2)));
+        let tab = |session, at| Tab {
+            session: SessionId(session),
+            connection: Connection(TAB_FIRST + at),
+            is_joined: at == 0,
+        };
+        tabs.held.extend([tab(1, 0), tab(3, 2)]);
         assert_eq!(tabs.free(), Some(Connection(TAB_FIRST + 1)), "a closed tab's number is taken again");
+        tabs.follow(&[]);
+        assert_eq!(
+            (tabs.of(SessionId(1)), tabs.of(SessionId(3))),
+            (None, Some(Connection(TAB_FIRST + 2))),
+            "one that joins stays"
+        );
     }
 }

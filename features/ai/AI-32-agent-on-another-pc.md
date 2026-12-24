@@ -53,5 +53,7 @@ What bounds the agent there:
   has one answer, whether or not a file lies there.
 - Opening or comparing projects asks the person each time, unless the person granted it.
 - It keeps a tab on its tile's project alone, as every agent in a tile.
+- When its program ends, its connections, grants, waiting calls, tabs and scripts end too, as for every agent. A new agent
+  under its name starts with none of them.
 
 Missing: PCs outside the tailnet, by a port that ssh forwards. On Windows the firewall must let the port in.

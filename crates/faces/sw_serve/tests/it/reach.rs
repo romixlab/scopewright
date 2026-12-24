@@ -1,13 +1,14 @@
 //! How far an agent of another PC reaches in the app, over loopback.
 
 use crate::outside::{bridged, opened, seated};
-use crate::{Bench, Client, call, open, until};
+use crate::{Bench, Client, call, me, open, until};
 use serde_json::{Value, json};
 use std::sync::Arc;
 use sw_agent::Shown;
 use sw_api::Scopewright as _;
 use sw_api::sw_actors_api::ApprovalFilter;
-use sw_api::sw_api_types::AnswerOwned;
+use sw_api::sw_api_types::{AnswerOwned, DeviceMatchOwned, Effects, GrantEnd, GrantSpecOwned};
+use sw_api::sw_script_api::Scripts as _;
 use sw_api::sw_session_api::Session as _;
 use sw_script_rhai::Rhai;
 use sw_serve::McpHost;
@@ -94,6 +95,18 @@ async fn a_script_of_a_tiles_agent_stays_on_the_tiles_project() {
     let run = script(&client, &format!("session.attach({}); print(session.threads.user_items((), 10));", other.0)).await;
     let (seen, output) = ended(&client, &run).await;
     assert!(!output.contains("private words"), "read from the other project: {output}\n{seen}");
+}
+
+/// Waits until `is_so`, which asks the app, at most 20 s.
+async fn within(what: &str, is_so: impl AsyncFn() -> bool) {
+    let wait = async {
+        while !is_so().await {
+            tokio::time::sleep(core::time::Duration::from_millis(10)).await;
+        }
+    };
+    tokio::time::timeout(core::time::Duration::from_secs(20), wait)
+        .await
+        .unwrap_or_else(|_| panic!("never: {what}"));
 }
 
 /// Waits for a call held for the person, and lets it run once.
@@ -217,4 +230,68 @@ async fn an_agent_of_another_pc_opens_a_project_with_the_persons_yes() {
     }
     let tab = ask(&client, "execute", "session.tab", json!({ "session": other.0 })).await;
     assert!(tab.0, "a tab on another project: {}", tab.1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_an_agent_was_granted_ends_with_its_program() {
+    for keeps_a_tab in [false, true] {
+        let bench = Bench::new();
+        let (client, _host, shown, _door) = far(&bench).await;
+        let id = serde_json::from_value::<Value>(me(&client).await).expect("JSON")["Ok"]["id"].clone();
+        let agent = bench
+            .commands
+            .actors()
+            .list()
+            .into_iter()
+            .find(|actor| json!(actor.id.0) == id || actor.name.as_str().contains("build"));
+        let spec = GrantSpecOwned {
+            actor: agent.expect("it is there").id,
+            device: DeviceMatchOwned::Any,
+            effects: Effects::ACTUATE,
+            ends: GrantEnd::SessionEnd,
+        };
+        let now = sw_commands::Clock::now(&sw_commands::SystemClock::new());
+        bench.commands.actors().grant(sw_actors::Connection::LOCAL, spec, now).expect("granted");
+        if keeps_a_tab {
+            let own = bench.commands.focused();
+            let tab = ask(&client, "execute", "session.tab", json!({ "session": own.0 })).await;
+            assert!(!tab.0, "{}", tab.1);
+        }
+        drop(shown);
+        until("the bridge ends", || client.is_closed() || client.peer().is_transport_closed()).await;
+        until("the agent and its grant are gone", || {
+            (bench.actors(), bench.commands.actors().grants(now).len()) == (1, 0)
+        })
+        .await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_script_of_an_agent_stops_acting_with_its_program() {
+    for keeps_a_tab in [false, true] {
+        let bench = Bench::new();
+        let (client, _host, shown, _door) = far(&bench).await;
+        if keeps_a_tab {
+            let own = bench.commands.focused();
+            let tab = ask(&client, "execute", "session.tab", json!({ "session": own.0 })).await;
+            assert!(!tab.0, "{}", tab.1);
+        }
+        let text = r#"for n in 0..2000 { session.threads.comment([], "still here", []); sleep(q("20 ms")); }"#;
+        let _run = script(&client, text).await;
+        let person = CallContext::local();
+        let served = bench.commands.clone().served();
+        let count = async || {
+            use sw_api::sw_session_api::Threads as _;
+            let page = served.session().threads().user_items(&person, None, 1000).await.expect("readable");
+            page.items.len()
+        };
+        within("the script acts", async || count().await > 0).await;
+        drop(shown);
+        until("the bridge ends", || client.is_closed() || client.peer().is_transport_closed()).await;
+        within("its script ends", async || {
+            let runs = served.scripts().runs(&person).await.expect("listed");
+            runs.iter().all(|run| run.ended.is_some())
+        })
+        .await;
+    }
 }
