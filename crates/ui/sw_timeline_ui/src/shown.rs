@@ -206,9 +206,7 @@ impl Shown {
             let again = (asked.0 != before.0, asked.1 != before.1);
             applied = self.take(ctx, (&read, again, &told), (&mut drawn.view, captures.store(), holds));
         }
-        if lanes == Lanes::Drawn {
-            self.scroll(ctx, drawn);
-        }
+        self.scroll(ctx, drawn, lanes);
         if !moving && !holds && !drawn.view.gliding() {
             self.send((api, &told), &drawn.view, captures.store());
         }
@@ -224,9 +222,11 @@ impl Shown {
         }
     }
 
-    /// Goes on with the lanes on their way on screen.
-    fn scroll(&mut self, ctx: &egui::Context, drawn: &mut Drawn) {
-        let Some(bring) = &mut self.bring else { return };
+    /// Goes on with the lanes on their way on screen, once `lanes` are drawn.
+    fn scroll(&mut self, ctx: &egui::Context, drawn: &mut Drawn, lanes: Lanes) {
+        let Some(bring) = self.bring.as_mut().filter(|_| lanes == Lanes::Drawn) else {
+            return;
+        };
         if bring.step(drawn) {
             ctx.request_repaint();
         } else {
