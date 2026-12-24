@@ -2,12 +2,13 @@
 
 use crate::levels::one_pin;
 use crate::{BUILT_IN_CSV, Bench, clipboard, origin, refused};
+use eventfull_export_host::ROW_BYTES_MAX;
 use std::sync::Arc;
 use sw_api_types::{SessionTime, TimeRange, TrackRef};
 use sw_can::{BUS_DIMENSION, FrameDescriber, carrying_frames, frame_track};
 use sw_capture::{Captures, EventsTrack, SessionClock, Tick, TickSpan, TrackHints};
 use sw_describe::Describers;
-use sw_export::api::{CellState, CellsOwned, DataOwned, Role, ScalarOwned, ShapeOwned, TrackOwned, ValuesOwned};
+use sw_export::api::{CellState, CellsOwned, DataOwned, LossKind, Role, ScalarOwned, ShapeOwned, TrackOwned, ValuesOwned};
 use sw_export::{Modules, offers, open, text};
 use sw_i2c::CallDescriber;
 use sw_items::i2c::{I2C_CALL_PATH, I2C_LABEL, I2cCallOwned, I2cOutcomeOwned, I2cPartOwned};
@@ -267,6 +268,29 @@ fn an_item_that_does_not_decode_is_not_dropped() {
 }
 
 #[test]
+fn an_item_too_large_for_a_row_is_cut_and_says_so() {
+    let large = ROW_BYTES_MAX + 1;
+    let (captures, track) = session(&unknown(), &[(10, 10, vec![0xAB; large]), (20, 20, vec![1])]);
+    let what = items(track, None);
+    let given = Read::of(&captures, &what, &describers());
+    assert_eq!(given.column("Start").values, ValuesOwned::I64(vec![10, 20]), "it keeps its row");
+    let kept = ROW_BYTES_MAX / 2;
+    assert_eq!(given.bytes("Raw"), [Some(vec![0xAB; kept]), Some(vec![1])]);
+    let said = format!("Too large for a row: the column Raw holds the first {kept} of its {large} bytes.");
+    assert_eq!(given.texts("Text"), [Some(said), some("01")]);
+    let mut opened = open(&captures, &what, &origin(), &describers()).expect("opens");
+    let losses: Vec<LossKind> = opened.source_mut().losses().iter().map(|loss| loss.kind).collect();
+    assert_eq!(losses, [LossKind::Cut], "told before the file is written");
+}
+
+#[test]
+fn small_items_lose_nothing() {
+    let (captures, track) = session(&unknown(), &[(10, 10, vec![1])]);
+    let mut opened = open(&captures, &items(track, None), &origin(), &describers()).expect("opens");
+    assert_eq!(opened.source_mut().losses(), []);
+}
+
+#[test]
 fn an_open_item_has_no_end() {
     let done = || read(I2cOutcomeOwned::Done, vec![0x71]);
     let (captures, track) = session(&calls(), &[(10, 20, done()), (30, OPEN, done())]);
@@ -302,6 +326,68 @@ fn a_stretch_nobody_recorded_is_no_row_and_is_counted() {
     assert_eq!(given.column("Start").values, ValuesOwned::I64(vec![10, 50]));
     assert_eq!(given.fact("Stretches not recorded"), Some(&ScalarOwned::Int(1)));
     assert_eq!(given.fact("Time not recorded"), Some(&ScalarOwned::Decimal { mantissa: 15, exponent: -9 }));
+}
+
+#[test]
+fn what_a_running_recording_has_not_told_yet_is_not_missing() {
+    let captures = Captures::in_memory(SessionClock::new([5; 16], Tick(0))).expect("a store in memory");
+    let mut capture = captures.begin(1).expect("a run");
+    let run = capture.id();
+    let (track, mut writer) = capture.add_events(&unknown(), TrackHints::default()).expect("a track");
+    writer.push(Tick(10), Tick(10), 0, &[1]).expect("written");
+    drop(writer);
+    captures.show_open(run, &[track], (captures.clock().key(), Tick(0))).expect("shown");
+    let track = TrackRef { run, track };
+    for span in [None, Some((0, 100))] {
+        let given = Read::of(&captures, &items(track, span), &describers());
+        assert_eq!(given.column("Start").values, ValuesOwned::I64(vec![10]));
+        assert_eq!(given.fact("Stretches not recorded"), Some(&ScalarOwned::Int(0)), "{span:?}");
+    }
+    capture.close().expect("closed");
+}
+
+/// The items of a track that an older run fills over the first 30 ns and a newer one from there to 60 ns, each run with
+/// its own type of items.
+fn two_runs(older: (&EventsTrack<'_>, Vec<u8>), newer: (&EventsTrack<'_>, Vec<u8>)) -> Read {
+    let captures = Captures::in_memory(SessionClock::new([5; 16], Tick(0))).expect("a store in memory");
+    let captures = carrying_frames(captures);
+    let mut track = None;
+    for (job, at, (shape, payload)) in [(1, 0, older), (2, 30, newer)] {
+        let mut capture = captures.begin(job).expect("a run");
+        let run = capture.id();
+        let (id, mut writer) = capture.add_events(shape, TrackHints::default()).expect("a track");
+        writer.push(Tick(at + 10), Tick(at + 20), 0, &payload).expect("written");
+        drop(writer);
+        capture.close().expect("closed");
+        let during = TickSpan::new(Tick(at), Tick(at + 30)).expect("in order");
+        captures.show_over(run, &[id], (captures.clock().key(), during)).expect("shown");
+        let before = track.replace(TrackRef { run, track: id });
+        assert!(before.is_none_or(|before| before.track == id), "both fill one track");
+    }
+    Read::of(&captures, &items(track.expect("a track"), None), &describers())
+}
+
+#[test]
+fn an_item_is_read_by_the_definition_of_its_own_run() {
+    let call = read(I2cOutcomeOwned::Done, vec![0x71]);
+    // bytes that would decode as a transaction, of a type nobody knows
+    let odd = EventsTrack { label: I2C_LABEL, spans: true, ..unknown() };
+    let given = two_runs((&odd, call.clone()), (&calls(), call.clone()));
+    assert_eq!(given.texts("chip"), [None, some("0x68")]);
+    assert_eq!(given.bytes("Raw"), [Some(call), None]);
+}
+
+#[test]
+fn fields_of_an_older_run_without_a_column_are_not_lost() {
+    let id = CanId::Standard(U11::new(0x123).expect("11 bits"));
+    let data = MaxLen::new(vec![1, 2]).expect("short");
+    let received = RxFrameOwned { frame: FrameOwned { id, kind: FrameKind::Data, data }, filter: None };
+    let frame = received.to_ww_bytes_owned().expect("a frame encodes");
+    let shape = EventsTrack { label: I2C_LABEL, ..frame_track(&[]) };
+    let given = two_runs((&shape, frame.clone()), (&calls(), read(I2cOutcomeOwned::Done, vec![0x71])));
+    assert_eq!(given.bytes("Raw"), [Some(frame), None], "the columns are those of a transaction");
+    assert!(given.texts("Text")[0].as_deref().is_some_and(|line| line.contains("123")), "its own line");
+    assert!(given.fact("Fields of older recordings").is_some(), "{:?}", given.track.facts);
 }
 
 #[test]

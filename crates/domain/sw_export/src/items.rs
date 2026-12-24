@@ -5,25 +5,32 @@
 
 use crate::{OpenError, Opened, Origin, about};
 use core::error::Error;
-use eventfull_export_host::api::{ColumnOwned, DataOwned, FactOwned, Kind, Role, ScalarOwned, ShapeOwned, TrackOwned};
-use eventfull_export_host::{Cell, Rows, Source, SourceError};
+use eventfull_export_host::api::{
+    ColumnOwned, DataOwned, FactOwned, Kind, LossKind, LossOwned, Place, Role, ScalarOwned, ShapeOwned, TrackOwned,
+};
+use eventfull_export_host::{Cell, ROW_BYTES_MAX, RowError, Rows, Source, SourceError};
 use eventfull_store::describe::{Described, track_def_id};
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use sw_api_types::TrackId;
-use sw_capture::{Captures, END_ESTIMATED, LaneEntry, LaneItem, LaneReader, TickSpan};
+use sw_capture::{Captures, END_ESTIMATED, LaneEntry, LaneItem, LaneReader, RunId, TickSpan};
 use sw_describe::Describers;
 use sw_reader::{ColumnKind, END_FIELD, FieldCell, FieldColumn, ItemColumns, ItemDecoder, ItemValue, PlacedItem};
 use sw_session_api::{ExportRefused, ItemsExport};
-use ww_tape::{Ends, EventsDef, TrackDefOwned, TrackKindOwned};
+use ww_tape::{Ends, EventsDef, ItemsOwned, TrackDefOwned, TrackKindOwned};
 
 /// Half of the clock's range: no recording ends there, an item past it has not ended.
 const NO_END: i64 = i64::MAX / 2;
 /// Most bytes of the line of an item that does not decode: all of them are in its own column.
 const RAW_LINE_BYTES_MAX: usize = 256;
+/// Most bytes kept of an item whose row is too large; the rest of the row fits beside them.
+const RAW_BYTES_MAX: usize = ROW_BYTES_MAX / 2;
 /// Nanoseconds are this power of ten of a second.
 const NANO: i8 = -9;
 /// Why a track has no items.
 const NO_ITEMS: &str = "A series holds samples, not items. Export its samples.";
+/// What a file says where a run on the lane defines the items otherwise than the newest one.
+const OTHER_TYPE: &str = "Some recordings define the items otherwise. Where a field of theirs has no column, the column Raw holds the item's bytes.";
 /// What a file says of items no definition tells.
 const UNKNOWN_TYPE: &str = "The type of the items is not known; the column Raw holds their bytes.";
 
@@ -47,21 +54,27 @@ fn has_items(def: &TrackDefOwned) -> bool {
 pub(crate) fn open(captures: &Captures, asked: &ItemsExport, origin: &Origin, describers: &Describers) -> Result<Opened, OpenError> {
     check(captures, asked)?;
     let track = asked.track.track;
-    let (def, run) = defined(captures, track)?;
+    let mut defined = defined(captures, track)?.into_iter();
+    let (newest, def, run) = defined.next().ok_or(OpenError::Refused(ExportRefused::WrongTrack))?;
     let span = about::span(asked.span)?;
     let lane = || captures.lane(track, span).map_err(OpenError::Lane);
     let labels = [def.label.clone()];
     let mut facts = about::facts(&labels, span, origin);
-    facts.extend(missing(lane()?)?);
+    let known = Known::of(lane()?)?;
+    facts.extend(known.facts());
     let (decoder, unread) = match ItemDecoder::stored(&def, &run.bundles, describers) {
         Ok(decoder) => (decoder, None),
         Err(error) => (ItemDecoder::untyped(), Some(format!("{UNKNOWN_TYPE} {}", causes(&error)))),
     };
-    let fields = decoder.fields();
-    let unknown = unread.or_else(|| fields.columns().is_empty().then(|| UNKNOWN_TYPE.to_owned()));
+    let teller = Teller::newest(decoder);
+    let unknown = unread.or_else(|| teller.fields.columns().is_empty().then(|| UNKNOWN_TYPE.to_owned()));
     facts.extend(unknown.map(|why| about::text("Fields", &why)));
     let has = Has::of(&def);
-    let columns = columns(has, fields.columns());
+    let columns = columns(has, teller.fields.columns());
+    let tellers = Tellers::new((newest, def.items.clone(), teller), defined, describers);
+    if tellers.all.iter().any(|(_, teller)| !teller.whole) {
+        facts.push(about::text("Fields of older recordings", OTHER_TYPE));
+    }
     let items = Items {
         track: TrackOwned {
             name: def.label.clone(),
@@ -73,23 +86,106 @@ pub(crate) fn open(captures: &Captures, asked: &ItemsExport, origin: &Origin, de
         },
         rows: Rows::new(&columns),
         lane: lane()?,
-        decoder,
-        fields,
+        tellers,
         has,
+        large: known.large,
     };
     Ok(Opened::of(format!("{} items", def.label), Box::new(items)))
 }
 
-/// The definition of `track` by the newest run on its lane, and that run, whose bundles define the types.
-fn defined(captures: &Captures, track: TrackId) -> Result<(TrackDefOwned, Arc<Described>), OpenError> {
+/// The runs on the lane of `track` that define it, the newest first, each with its definition and its description,
+/// whose bundles define the types.
+fn defined(captures: &Captures, track: TrackId) -> Result<Vec<(RunId, TrackDefOwned, Arc<Described>)>, OpenError> {
     let store = captures.store();
     let lane = store.timeline().and_then(|timeline| timeline.track(track)).map_err(OpenError::Store)?;
-    let runs = lane.layers.iter().rev().filter_map(|layer| store.described(layer.run).ok());
-    let mut defs = runs.filter_map(|run| {
+    let mut seen = HashSet::new();
+    let runs = lane.layers.iter().rev().map(|layer| layer.run).filter(|run| seen.insert(*run));
+    let defs = runs.filter_map(|id| {
+        let run = store.described(id).ok()?;
         let def = run.tracks.values().find(|def| track_def_id(def) == track).cloned()?;
-        Some((def, run))
+        Some((id, def, run))
     });
-    defs.next().ok_or(OpenError::Refused(ExportRefused::WrongTrack))
+    Ok(defs.collect())
+}
+
+/// Tells the items of the runs that define them alike.
+struct Teller {
+    decoder: ItemDecoder,
+    fields: ItemColumns,
+    /// For each column of the table's fields the one of `fields` it is filled from; `None`: these items lack it.
+    places: Vec<Option<usize>>,
+    /// Whether each of `fields` has a column.
+    whole: bool,
+}
+
+impl Teller {
+    /// The teller whose fields are the table's columns.
+    fn newest(decoder: ItemDecoder) -> Self {
+        let fields = decoder.fields();
+        Self { places: (0..fields.columns().len()).map(Some).collect(), fields, decoder, whole: true }
+    }
+
+    /// The teller of items `decoder` decodes into a table with the columns `into`.
+    fn other(decoder: ItemDecoder, into: &[FieldColumn]) -> Self {
+        let fields = decoder.fields();
+        let place = |column: &FieldColumn| fields.columns().iter().position(|own| fits(own, column));
+        let places: Vec<_> = into.iter().map(place).collect();
+        // an item of no known type has its bytes in the file anyway
+        let whole = (0..fields.columns().len()).all(|own| places.contains(&Some(own)));
+        Self { decoder, fields, places, whole }
+    }
+}
+
+/// Whether the values of the column `own` can stand in the column `into`.
+fn fits(own: &FieldColumn, into: &FieldColumn) -> bool {
+    let kind = match (own.kind, into.kind) {
+        (ColumnKind::Int { min, max }, ColumnKind::Int { min: least, max: most }) => min >= least && max <= most,
+        (own, into) => own == into,
+    };
+    kind && own.name == into.name && own.unit == into.unit
+}
+
+/// The tellers of the items of a lane: an item's bytes are read by the definition of the run it comes from.
+struct Tellers {
+    /// The newest run's first, each with the definition of the items it tells.
+    all: Vec<(ItemsOwned, Teller)>,
+    /// Which one of them tells the items of a run.
+    runs: HashMap<RunId, usize>,
+    /// Tells the items of a run whose definition does not read: their bytes.
+    unknown: Teller,
+}
+
+impl Tellers {
+    /// The teller of the newest run, and one for each definition the `older` runs have beside it.
+    fn new(
+        (newest, items, teller): (RunId, ItemsOwned, Teller),
+        older: impl Iterator<Item = (RunId, TrackDefOwned, Arc<Described>)>,
+        describers: &Describers,
+    ) -> Self {
+        let into = teller.fields.columns().to_vec();
+        let mut tellers = Self {
+            all: vec![(items, teller)],
+            runs: HashMap::from([(newest, 0)]),
+            unknown: Teller::other(ItemDecoder::untyped(), &into),
+        };
+        for (id, def, run) in older {
+            let known = tellers.all.iter().position(|(items, _)| *items == def.items);
+            let at = known.unwrap_or_else(|| {
+                // what does not tell the items leaves their bytes, as for an unknown type
+                let decoder = ItemDecoder::stored(&def, &run.bundles, describers).unwrap_or_else(|_| ItemDecoder::untyped());
+                tellers.all.push((def.items, Teller::other(decoder, &into)));
+                tellers.all.len() - 1
+            });
+            tellers.runs.insert(id, at);
+        }
+        tellers
+    }
+
+    /// The teller of the items of `run`.
+    fn of(&self, run: RunId) -> &Teller {
+        let known = self.runs.get(&run).and_then(|at| self.all.get(*at));
+        known.map_or(&self.unknown, |(_, teller)| teller)
+    }
 }
 
 /// `error` and what caused it, in one line.
@@ -104,32 +200,54 @@ fn causes(error: &dyn Error) -> String {
     text
 }
 
-/// How many stretches of `lane` were not recorded, and how long they are together; stretches that touch are one. What
-/// is past the last item of a track still recorded is none.
-fn missing(mut lane: LaneReader) -> Result<[FactOwned; 2], OpenError> {
-    let (from, to) = (lane.span().start().0, lane.span().end().0);
-    let (mut count, mut total) = (0_i128, 0_i128);
-    let mut covered: Option<i64> = None;
-    while let Some(entry) = lane.next_entry().map_err(OpenError::Store)? {
-        let LaneEntry::Missing(span) = entry else { continue };
-        let (start, end) = (span.start().0.max(from), span.end().0.min(to));
-        if end > NO_END || end <= start {
-            continue;
+/// What is known of a lane before its items are given.
+#[derive(Default)]
+struct Known {
+    /// Stretches that were not recorded; those that touch are one.
+    stretches: i128,
+    /// How long they are together, in nanoseconds.
+    missing: i128,
+    /// Items of more than [RAW_BYTES_MAX].
+    large: u64,
+}
+
+impl Known {
+    /// Reads `lane` to its end. What is past the last item of a track still recorded is no stretch.
+    fn of(mut lane: LaneReader) -> Result<Self, OpenError> {
+        let (from, to) = (lane.span().start().0, lane.span().end().0);
+        let mut known = Self::default();
+        let mut covered: Option<i64> = None;
+        while let Some(entry) = lane.next_entry().map_err(OpenError::Store)? {
+            let span = match entry {
+                LaneEntry::Missing(span) if lane.tail() == Some(span) => continue,
+                LaneEntry::Missing(span) => span,
+                LaneEntry::Item(item) => {
+                    known.large += u64::from(item.payload.len() > RAW_BYTES_MAX);
+                    continue;
+                }
+            };
+            let (start, end) = (span.start().0.max(from), span.end().0.min(to));
+            if end > NO_END || end <= start {
+                continue;
+            }
+            if covered.is_none_or(|covered| start > covered) {
+                known.stretches += 1;
+            }
+            let new = covered.map_or(start, |covered| covered.max(start));
+            known.missing += i128::from(end.saturating_sub(new).max(0));
+            covered = Some(covered.map_or(end, |covered| covered.max(end)));
         }
-        if covered.is_none_or(|covered| start > covered) {
-            count += 1;
-        }
-        let new = covered.map_or(start, |covered| covered.max(start));
-        total += i128::from(end.saturating_sub(new).max(0));
-        covered = Some(covered.map_or(end, |covered| covered.max(end)));
+        Ok(known)
     }
-    Ok([
-        about::fact("Stretches not recorded", ScalarOwned::Int(count)),
-        FactOwned {
-            unit: "s".to_owned(),
-            ..about::fact("Time not recorded", ScalarOwned::Decimal { mantissa: total, exponent: NANO })
-        },
-    ])
+
+    /// The stretches not recorded, as facts of the track.
+    fn facts(&self) -> [FactOwned; 2] {
+        let time = ScalarOwned::Decimal { mantissa: self.missing, exponent: NANO };
+        [
+            about::fact("Stretches not recorded", ScalarOwned::Int(self.stretches)),
+            FactOwned { unit: "s".to_owned(), ..about::fact("Time not recorded", time) },
+        ]
+    }
 }
 
 /// What the items of a track have besides their start and their payload.
@@ -147,6 +265,21 @@ impl Has {
             TrackKindOwned::Events(EventsDef { ends, flags }) => Self { ends: !matches!(ends, Ends::Instants), flags: *flags },
             _ => Self { ends: true, flags: false },
         }
+    }
+
+    /// The row of an item over `span`, in the order of [columns].
+    fn row<'a>(self, span: TickSpan, line: &'a str, flags: &'a str, fields: Vec<Cell<'a>>, raw: Cell<'a>) -> Vec<Cell<'a>> {
+        let mut row = vec![Cell::Time(span.start().0)];
+        if self.ends {
+            row.push(end(span));
+        }
+        row.push(Cell::Text(line));
+        if self.flags {
+            row.push(if flags.is_empty() { Cell::Empty } else { Cell::Text(flags) });
+        }
+        row.extend(fields);
+        row.push(raw);
+        row
     }
 }
 
@@ -176,7 +309,7 @@ fn columns(has: Has, fields: &[FieldColumn]) -> Vec<ColumnOwned> {
         kind: kind(field.kind),
     }));
     let raw = Kind::Bytes { bytes_max: None };
-    columns.push(own("Raw", "The bytes of an item that does not decode.", Role::Value, raw));
+    columns.push(own("Raw", "The bytes of an item whose fields are not in the columns.", Role::Value, raw));
     columns
 }
 
@@ -196,9 +329,10 @@ fn kind(kind: ColumnKind) -> Kind {
 struct Items {
     track: TrackOwned,
     lane: LaneReader,
-    decoder: ItemDecoder,
-    fields: ItemColumns,
+    tellers: Tellers,
     has: Has,
+    /// Items of more than [RAW_BYTES_MAX].
+    large: u64,
     /// The block being filled.
     rows: Rows,
 }
@@ -218,12 +352,18 @@ impl Source for Items {
         }
         Ok(self.rows.take())
     }
+
+    fn losses(&self) -> Vec<LossOwned> {
+        let text = format!("Items of more than {RAW_BYTES_MAX} bytes are cut where their row is too large: {} here.", self.large);
+        let loss = LossOwned { place: Place::Track(0), kind: LossKind::Cut, text };
+        if self.large == 0 { Vec::new() } else { vec![loss] }
+    }
 }
 
 impl Items {
-    /// Adds the row of `item`.
+    /// Adds the row of `item`. One too large for a row has its bytes in place of its fields, and says so.
     fn add(&mut self, item: LaneItem) -> Result<(), SourceError> {
-        let LaneItem { span, flags, payload } = item;
+        let LaneItem { run, span, flags, payload } = item;
         let item = PlacedItem {
             start: span.start(),
             end: span.end(),
@@ -233,25 +373,34 @@ impl Items {
             payload,
             scale: None,
         };
-        let value = self.decoder.decode(&item);
+        let teller = self.tellers.of(run);
+        let value = teller.decoder.decode(&item);
         let (line, flags) = (line(&value), flag_names(flags));
-        let fields = self.fields.cells(&value);
-        let mut row = vec![Cell::Time(span.start().0)];
-        if self.has.ends {
-            row.push(end(span));
-        }
-        row.push(Cell::Text(&line));
-        if self.has.flags {
-            row.push(if flags.is_empty() { Cell::Empty } else { Cell::Text(&flags) });
-        }
-        row.extend(fields.iter().map(cell));
-        row.push(if value.is_decoded() {
+        let own = teller.fields.cells(&value);
+        let placed = teller.places.iter().map(|place| place.and_then(|at| own.get(at)).map_or(Cell::Empty, cell));
+        let raw = if value.is_decoded() && teller.whole {
             Cell::Empty
         } else {
             Cell::Bytes(&item.payload)
-        });
-        self.rows.push(&row)?;
-        Ok(())
+        };
+        let row = self.has.row(span, &line, &flags, placed.collect(), raw);
+        match self.rows.push(&row) {
+            Err(RowError::TooLarge { .. }) => {}
+            pushed => return Ok(pushed?),
+        }
+        let kept = item.payload.get(..RAW_BYTES_MAX).unwrap_or(&item.payload);
+        let line = too_large(kept.len(), item.payload.len());
+        let none = vec![Cell::Empty; teller.places.len()];
+        Ok(self.rows.push(&self.has.row(span, &line, &flags, none, Cell::Bytes(kept)))?)
+    }
+}
+
+/// The line of an item too large for a row, of whose `all` bytes `kept` are in the column of its bytes.
+fn too_large(kept: usize, all: usize) -> String {
+    if kept == all {
+        "Too large for a row: its bytes are in the column Raw.".to_owned()
+    } else {
+        format!("Too large for a row: the column Raw holds the first {kept} of its {all} bytes.")
     }
 }
 
