@@ -96,11 +96,15 @@ fn number(slot: i64) -> u64 {
 
 /// The part of `amount` done by `at`, when all of it was done evenly over `from..=to`.
 fn part_by(at: i64, (from, to): (i64, i64), amount: u64) -> u64 {
+    // first: work that took no time is not done yet at its own start
+    if at <= from {
+        return 0;
+    }
     if at >= to {
         return amount;
     }
     let whole = i128::from(to) - i128::from(from);
-    let done = (i128::from(at) - i128::from(from)).max(0);
+    let done = i128::from(at) - i128::from(from);
     let part = (i128::from(amount) * done).checked_div(whole).unwrap_or(0);
     u64::try_from(part).unwrap_or(amount)
 }
@@ -366,6 +370,20 @@ mod tests {
         assert_eq!(rate.decoded.get(), 1_000, "ten items of 100 bytes");
         clock.store(9_000 * MILLI, Ordering::Relaxed);
         assert_eq!(counts.rate(&Arrived::default()).decoded.get(), 0, "it stands still since");
+    }
+
+    #[test]
+    fn a_batch_that_takes_no_time_counts_also_where_a_tenth_begins() {
+        for at in [0, 300 * MILLI, 350 * MILLI] {
+            let (counts, clock) = counts();
+            clock.store(at, Ordering::Relaxed);
+            let mut batch = counts.batch();
+            let fed = batch.feeds(&[item(at, 7)]);
+            batch.decoded(&fed);
+            drop(batch);
+            clock.store(at + 100 * MILLI, Ordering::Relaxed);
+            assert_eq!(counts.rate(&Arrived::default()).decoded.get(), 7, "decoded at {at} ns");
+        }
     }
 
     #[test]
