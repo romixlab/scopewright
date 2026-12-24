@@ -96,7 +96,7 @@ impl Drawn {
     ) -> Result<Self, String> {
         // Counted first: a store taken after a move is drawn again at the next frame, never missed.
         let stores = commands.stores();
-        let (captures, session) = (commands.captures(), commands.focused());
+        let captures = commands.captures();
         let key = captures.clock().key();
         let mut view = view_on(captures.clock().clone(), WINDOW_SPAN)?;
         // Nothing moves until the session records or a file plays: an idle session holds the view still.
@@ -124,7 +124,7 @@ impl Drawn {
             stores,
             timeline,
             store: Arc::clone(captures.store()),
-            home: place::Home::of(session, &captures),
+            home: place::Home::of(&captures),
             captures: captures.clone(),
             view,
             clock,
@@ -143,7 +143,7 @@ impl Drawn {
             drawn: false,
             marked: Vec::new(),
         };
-        if places.put(&mut drawn, commands.runs_span())? && commands.records() {
+        if places.put(&mut drawn, glide::recorded(commands))? && commands.records() {
             // left off the live edge of a recording: the window stays there, and the follow button goes back
             drawn.view.set_following(true).map_err(|e| e.to_string())?;
             drawn.view.pan(FloatSecs::of(0.0)).map_err(|e| e.to_string())?;

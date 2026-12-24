@@ -2,10 +2,17 @@
 //! projects a caller sees.
 
 use crate::calls::connection;
+use crate::gate::{BindingKey, Leave};
+use crate::held::SESSION_MOVED;
+use crate::lock::locked;
 use crate::process::Process;
+use crate::state::Session;
+use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use sw_api_types::SessionId;
 use wire_weaver::CallContext;
+use wire_weaver::authorize::Access;
+use wire_weaver::call::{Error, ErrorKind};
 
 /// The commands that end or delete the work of any project: a restart of the app ends every recording, and a recovered
 /// project may be anyone's.
@@ -15,10 +22,16 @@ const LOSING: [&str; 2] = ["session.discard_untitled", "updates.restart"];
 const OPENING: [&str; 2] = ["session.open", "session.compare"];
 
 /// The command that closes a project with nothing unsaved: it ends a recording that runs there.
-const CLOSING: &str = "session.project.close";
+pub(crate) const CLOSING: &str = "session.project.close";
 
 /// The commands that delete what the project the caller is on holds. An agent in no tile may be on any project.
-const ERASING: [&str; 2] = ["session.project.discard_and_close", "session.tapes.remove"];
+const ERASING: [&str; 2] = [DISCARDING, REMOVING];
+
+/// The command that closes a project with what is unsaved in it.
+pub(crate) const DISCARDING: &str = "session.project.discard_and_close";
+
+/// The command that deletes a tape.
+pub(crate) const REMOVING: &str = "session.tapes.remove";
 
 /// The commands that take a device from the role in their arguments, or open it anew.
 const TAKING: [&str; 5] = ["hub.bind", "hub.connect", "hub.disconnect", "hub.move_to", "hub.remove"];
@@ -44,6 +57,27 @@ pub(crate) fn asks(process: &Process, cx: &CallContext, (path, args): (&str, Opt
         SEATING => process.seated_in(connection(cx)).is_some() || !recorded_elsewhere(process, cx).is_empty(),
         SOUND => process.seated_in(connection(cx)).is_some(),
         _ => false,
+    }
+}
+
+/// Whether [asks] decides on the call at `path` by the project its caller is on: it then runs there alone.
+pub(crate) fn is_checked(path: &str) -> bool {
+    path == CLOSING || ERASING.contains(&path)
+}
+
+/// The session of the caller of `cx`, for its call at `path`, one that [is_checked]; a call past no gate has it unasked.
+///
+/// # Errors
+///
+/// The gate let the call run in another session than its caller is on now.
+pub(crate) fn checked(process: &Process, cx: &CallContext, path: &str) -> Result<Arc<Session>, Error> {
+    let leave = locked(&process.bindings).take(&BindingKey::of(cx, Access::Call, path), None, &[]);
+    let session = process.session(cx);
+    match leave {
+        Leave::Given(binding) | Leave::Other(binding) if binding.session != session.id => {
+            Err(Error::new(ErrorKind::Denied, SESSION_MOVED.to_owned()))
+        }
+        Leave::Given(_) | Leave::Other(_) | Leave::Unasked => Ok(session),
     }
 }
 

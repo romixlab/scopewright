@@ -1,27 +1,25 @@
 //! Where a timeline tile stands in each project it showed: its window, playhead and lane scroll. A tile shows the
-//! project in front, so it comes back to a project where the person left it there, in the same run of the app or, with
-//! the layout that keeps the tile, in a later one. The times are kept in UTC: each run of the app counts a session's
-//! time from another zero.
+//! project in front, so it comes back to an open project where the person left it there, also after a move to another
+//! window. A project opened from its file shows all of its recordings, with the playhead and the lane scroll its layout
+//! keeps. The times are kept in UTC: each run of the app counts a session's time from another zero.
 
 use crate::drawn::Drawn;
+use crate::glide;
 use eventfull_time::{AxisAnchor, FloatSecs, Rounding};
 use eventfull_view::Window;
 use serde::{Deserialize, Serialize};
+use sw_api_types::SessionTime;
 use sw_api_types::ww_si::{Nanos, Secs};
-use sw_api_types::{SessionId, SessionTime};
-use sw_capture::{Captures, Tick};
+use sw_capture::{Captures, ClockKey, Tick};
 
 /// The most projects a tile keeps a place in; the one shown longest ago goes first.
 const PLACES_MAX: usize = 32;
 
-/// How many times as long as all of a project's runs a window is once it shows them as a line rather than as lanes to
-/// read: a hundredth of a tile is a few points wide.
-const THIN: i128 = 100;
-
 /// The project a timeline draws, as its places tell it from the others.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Home {
-    session: SessionId,
+    /// The clock of its session, new at each open of the project; it stays through a save under a new name.
+    clock: ClockKey,
     /// The project's id in its file, which stays over runs of the app; a save under a new name gives another.
     project: [u8; 16],
     /// Where the session's time 0 is in UTC.
@@ -29,10 +27,10 @@ pub(crate) struct Home {
 }
 
 impl Home {
-    /// The project of `session`, whose store `captures` holds.
-    pub(crate) fn of(session: SessionId, captures: &Captures) -> Self {
+    /// The project whose store `captures` holds.
+    pub(crate) fn of(captures: &Captures) -> Self {
         Self {
-            session,
+            clock: captures.session().key(),
             project: captures.store().project().id().0,
             zero: captures.session().wall_zero(),
         }
@@ -43,9 +41,10 @@ impl Home {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 struct Place {
     project: [u8; 16],
-    /// Transient: the session the project is open in, which stays through a save under a new name.
-    #[serde(skip)]
-    session: Option<SessionId>,
+    /// The key of the session's clock the project was open on. A project opened again has another, so its window is not
+    /// taken; a tile laid out in another window of the same run finds its own.
+    #[serde(default)]
+    clock: Option<u64>,
     /// The start of the window, UTC since the Unix epoch.
     start: Nanos<i64>,
     /// How much time the window shows.
@@ -63,10 +62,17 @@ struct Place {
 #[serde(transparent)]
 pub(crate) struct Places(Vec<Place>);
 
+impl Place {
+    /// Whether it was kept since the project `home` was opened.
+    fn is_of(&self, home: Home) -> bool {
+        self.clock == Some(home.clock.0)
+    }
+}
+
 impl Places {
     /// The place kept in the project `home`.
     fn of(&self, home: Home) -> Option<&Place> {
-        let open = self.0.iter().find(|place| place.session == Some(home.session));
+        let open = self.0.iter().find(|place| place.is_of(home));
         open.or_else(|| self.0.iter().find(|place| place.project == home.project))
     }
 
@@ -79,46 +85,52 @@ impl Places {
         } else {
             place_of(drawn)
         };
-        let last = self.0.last().filter(|last| last.session == Some(home.session));
+        let last = self.0.last().filter(|last| last.is_of(home));
         if last.is_some() && last == place.as_ref() {
             return;
         }
-        self.0.retain(|kept| kept.session != Some(home.session) && kept.project != home.project);
+        self.0.retain(|kept| !kept.is_of(home) && kept.project != home.project);
         self.0.extend(place);
         let over = self.0.len().saturating_sub(PLACES_MAX);
         self.0.drain(..over);
     }
 
-    /// Puts `drawn`, new, where this tile stood in its project, whose runs cover `runs`; whether it stood anywhere. A
-    /// window that would show them all as a mere line ([THIN]) is not taken: the view keeps the span it opened on.
+    /// Puts `drawn`, new, where this tile stood in its project; whether it took the window kept there. One kept before
+    /// the project was opened gives the playhead and the lane scroll alone: the window then shows all of `recorded`, the
+    /// span of its recordings, also beside a timeline zoomed in since. Without it the view keeps the window it has.
     ///
     /// # Errors
     ///
     /// The window could not move there.
-    pub(crate) fn put(&self, drawn: &mut Drawn, runs: Option<(SessionTime, SessionTime)>) -> Result<bool, String> {
+    pub(crate) fn put(&self, drawn: &mut Drawn, recorded: Option<(SessionTime, SessionTime)>) -> Result<bool, String> {
         let Some(place) = self.of(drawn.home) else { return Ok(false) };
-        let on_session = |utc: Nanos<i64>| utc.get().checked_sub(drawn.home.zero.0).map(Tick);
-        let Some(start) = on_session(place.start) else { return Ok(false) };
-        let anchor = AxisAnchor::new(drawn.view.clock().key(), start);
-        let span: Option<Secs<f64>> = place.span.to_rounded(Rounding::NearestEven);
-        let Some(span) = span else { return Ok(false) };
-        let span = FloatSecs::of(span.get());
-        if runs.is_some_and(|runs| thin(runs, start, place.span)) {
-            return Ok(false);
+        let own = if place.is_of(drawn.home) { window_of(place, drawn)? } else { None };
+        if let Some(window) = own {
+            drawn.view.set_window(window).map_err(|e| e.to_string())?;
+        } else {
+            glide::fit(&mut drawn.view, recorded)?;
         }
-        let window = Window::new(anchor, FloatSecs::of(0.0), span).map_err(|e| e.to_string())?;
-        drawn.view.set_window(window).map_err(|e| e.to_string())?;
-        drawn.view.set_cursor(place.playhead.and_then(on_session));
+        drawn.view.set_cursor(place.playhead.and_then(|utc| on_session(utc, drawn.home)));
         drawn.timeline.set_lane_scroll(place.lanes_px);
-        Ok(true)
+        Ok(own.is_some())
     }
 }
 
-/// Whether a window of `span` from `from` shows all of the runs, from `start` to `end`, and is over [THIN] times as long.
-fn thin((start, end): (SessionTime, SessionTime), from: Tick, span: Nanos<u64>) -> bool {
-    let (start, end) = (i128::from(start.raw()), i128::from(end.raw()));
-    let (from, span) = (i128::from(from.0), i128::from(span.get()));
-    from <= start && end <= from + span && (end - start) * THIN < span
+/// `utc` in the time of `home`'s session; `None` past what a tick counts.
+fn on_session(utc: Nanos<i64>, home: Home) -> Option<Tick> {
+    utc.get().checked_sub(home.zero.0).map(Tick)
+}
+
+/// The window `place` keeps, on the clock of `drawn`; `None` past what a tick counts.
+fn window_of(place: &Place, drawn: &Drawn) -> Result<Option<Window>, String> {
+    let span: Option<Secs<f64>> = place.span.to_rounded(Rounding::NearestEven);
+    let (Some(start), Some(span)) = (on_session(place.start, drawn.home), span) else {
+        return Ok(None);
+    };
+    let anchor = AxisAnchor::new(drawn.view.clock().key(), start);
+    Window::new(anchor, FloatSecs::of(0.0), FloatSecs::of(span.get()))
+        .map(Some)
+        .map_err(|e| e.to_string())
 }
 
 /// Where `drawn` stands in its project; `None` where its window is past what a tick counts.
@@ -130,34 +142,10 @@ fn place_of(drawn: &Drawn) -> Option<Place> {
     let span: Nanos<u64> = window.span().to_rounded(Rounding::NearestEven)?;
     Some(Place {
         project: home.project,
-        session: Some(home.session),
+        clock: Some(home.clock.0),
         start: utc(start)?,
         span: span.max(Nanos::new(1)),
         playhead: view.cursor().and_then(utc),
         lanes_px: drawn.timeline.lane_scroll(),
     })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{Nanos, SessionTime, Tick, thin};
-
-    /// Whether a window of `span` seconds from 0 shows runs from `start` to `end`, in seconds, as a line.
-    fn line((start, end): (i64, i64), span: u64) -> bool {
-        const S: i64 = 1_000_000_000;
-        let at = |s: i64| SessionTime::new(Nanos::new(s * S));
-        thin((at(start), at(end)), Tick(0), Nanos::new(span * S.unsigned_abs()))
-    }
-
-    #[test]
-    fn a_window_of_a_day_shows_two_minutes_as_a_line() {
-        assert!(line((600, 720), 97_200), "2 min in 27 h");
-        assert!(!line((600, 720), 12_000), "a hundredth is still a lane");
-        assert!(!line((600, 90_000), 97_200), "a day of recordings");
-        assert!(
-            !line((96_000, 97_300), 97_200),
-            "runs that go on past the window: a place the person chose among them"
-        );
-        assert!(!line((-60, 60), 97_200), "runs that start before it");
-    }
 }

@@ -15,6 +15,7 @@ use crate::lock::locked;
 use crate::memory;
 use crate::process::Process;
 use crate::project::{self, After, Project};
+use crate::reaching;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::session::UNTITLED;
 use crate::state::{Session, record_of};
@@ -208,7 +209,8 @@ fn open_new(
 
 /// Closes the caller's session, refused while it has unsaved changes unless `discard`: see the module.
 pub(crate) fn close(process: &Process, cx: &CallContext, discard: bool) -> Reply<()> {
-    let session = process.session(cx);
+    let path = if discard { reaching::DISCARDING } else { reaching::CLOSING };
+    let session = reaching::checked(process, cx, path)?;
     if process.with_sessions(|sessions| sessions.alone(session.id)) {
         project::close(&session, discard, After::Untitled)?;
         // The session goes on with a new project, which is not the one its tiles' agents were started in.
