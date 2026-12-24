@@ -24,6 +24,8 @@ pub mod host;
 pub mod items;
 pub mod known;
 pub mod language;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod library;
 pub mod limits;
 mod lock;
 pub mod output;

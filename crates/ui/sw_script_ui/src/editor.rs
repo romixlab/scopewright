@@ -1,0 +1,545 @@
+//! The text of a script: its colours, its line numbers, what may be written next, the docs of a command, and what is
+//! wrong with it below the line it is on.
+
+use crate::view::{Fault, ScriptView};
+use crate::words::{Word, byte_of, index_of, path_before, place_of, words};
+use egui::text::{CCursor, CCursorRange, LayoutJob, TextFormat};
+use egui::{Align, Align2, Area, Color32, Context, FontId, Frame, Galley, Id, Key, Label, Margin, Modifiers, Order, Pos2, Rect, Response};
+use egui::{RichText, ScrollArea, Sense, Shape, Stroke, TextBuffer, TextEdit, Ui, UiBuilder, WidgetInfo, WidgetType, pos2, vec2};
+use std::hash::{DefaultHasher, Hash as _, Hasher as _};
+use std::ops::Range;
+use std::sync::Arc;
+use sw_script::complete::{Completion, Offer, complete};
+use sw_script::help::{Help, help};
+use sw_script::{CommandKind, Table};
+use sw_script_api::TextPlace;
+use ve_theme::{ActionButton, Tip, Tokens, UiExt as _};
+
+/// The name of the text to a screen reader and to a test.
+pub(crate) const TEXT: &str = "Script text";
+
+/// The button at an error.
+pub(crate) const ASK: &str = "Ask Claude about this";
+
+/// The height of the list of what may be written next, in points; it scrolls.
+const OFFERS_HEIGHT_MAX: f32 = 220.0;
+
+/// How strongly the ground of a marked line is coloured.
+const GROUND: f32 = 0.16;
+
+/// The editor of one tile.
+#[derive(Default)]
+pub(crate) struct Editor {
+    coloured: Coloured,
+    offers: Option<Offers>,
+}
+
+/// What may be written at the cursor.
+struct Offers {
+    /// The character the cursor is at.
+    at: usize,
+    /// The character the part begun starts at: what is picked replaces the text from here to the cursor.
+    from: usize,
+    list: Vec<Completion>,
+    /// How many more there are than the list holds.
+    more: u64,
+    chosen: usize,
+}
+
+/// What the keyboard says to the list of offers.
+enum Pick {
+    Write(usize),
+    Close,
+}
+
+/// The text laid out, kept until the text, what is wrong with it or the theme changes.
+#[derive(Default)]
+struct Coloured {
+    key: u64,
+    job: LayoutJob,
+}
+
+/// The colours and measures of the text.
+struct Look {
+    font: FontId,
+    /// The height of a line.
+    row: f32,
+    /// The height of a message below a line.
+    message: f32,
+    inks: Inks,
+}
+
+/// The colour of each kind of word, and of the line under what is wrong.
+#[derive(Hash)]
+struct Inks {
+    plain: Color32,
+    keyword: Color32,
+    call: Color32,
+    text: Color32,
+    number: Color32,
+    comment: Color32,
+    error: Color32,
+    warning: Color32,
+}
+
+/// What is drawn into the text.
+struct Marks<'a> {
+    faults: &'a [Fault],
+    look: &'a Look,
+    /// Why no agent can be asked about a fault; `None` when one can.
+    why_no_agent: Option<&'a str>,
+}
+
+/// The lines of the text as they stand in the window. No line is broken, so each is one row.
+struct Rows {
+    galley: Arc<Galley>,
+    at: Pos2,
+    /// From the left to the right edge of the text, its line numbers included.
+    across: egui::Rangef,
+}
+
+/// The text as this frame drew it.
+struct Drawn {
+    id: Id,
+    response: Response,
+    rows: Rows,
+    /// The character the cursor is at, while the text has the keyboard.
+    cursor: Option<usize>,
+    asked: Option<Fault>,
+}
+
+/// Where a fault is in the text, in bytes.
+struct Spot {
+    /// Its line, with the end of the line.
+    line: Range<usize>,
+    /// What is underlined.
+    under: Range<usize>,
+    is_error: bool,
+}
+
+impl Editor {
+    /// Draws the text of `view` and what is wrong with it. Returns the fault the person asks the agent about;
+    /// `why_no_agent` says why none can be asked.
+    pub(crate) fn ui(&mut self, ui: &mut Ui, view: &mut ScriptView, table: Option<&Table>, why_no_agent: Option<&str>) -> Option<Fault> {
+        let faults = view.faults();
+        let mut ask = None;
+        for fault in faults.iter().filter(|fault| fault.at.is_none()) {
+            if ui.horizontal(|ui| message(ui, fault, why_no_agent)).inner {
+                ask = Some(fault.clone());
+            }
+        }
+        let id = ui.id().with("script text");
+        let pick = self.keys(ui.ctx(), id);
+        let look = Look::of(ui);
+        let mut shown = None;
+        ScrollArea::both().id_salt("script text").auto_shrink([false; 2]).show(ui, |ui| {
+            shown = Some(self.text(ui, id, view, &Marks { faults: &faults, look: &look, why_no_agent }));
+        });
+        let Some(mut text) = shown else { return ask };
+        ask = text.asked.take().or(ask);
+        self.offer(ui, view, table, (&text, pick));
+        docs(view.text(), table, &text);
+        ask
+    }
+
+    /// Takes the keys of the list of offers before the text gets them.
+    fn keys(&mut self, ctx: &Context, id: Id) -> Option<Pick> {
+        let offers = self.offers.as_mut()?;
+        let pressed = |key| ctx.input_mut(|input| input.consume_key(Modifiers::NONE, key));
+        let last = offers.list.len().saturating_sub(1);
+        if pressed(Key::ArrowDown) {
+            offers.chosen = if offers.chosen >= last { 0 } else { offers.chosen + 1 };
+        }
+        if pressed(Key::ArrowUp) {
+            offers.chosen = offers.chosen.checked_sub(1).unwrap_or(last);
+        }
+        if pressed(Key::Enter) || pressed(Key::Tab) {
+            return Some(Pick::Write(offers.chosen));
+        }
+        pressed(Key::Escape).then(|| {
+            // Escape takes the keyboard from the text too; here it only closes the list
+            ctx.memory_mut(|memory| memory.request_focus(id));
+            Pick::Close
+        })
+    }
+
+    /// The text with its line numbers and marks, and the messages below its lines.
+    fn text(&mut self, ui: &mut Ui, id: Id, view: &mut ScriptView, marks: &Marks<'_>) -> Drawn {
+        let Marks { faults, look, .. } = *marks;
+        let gutter = gutter(ui, view.text(), look);
+        let wide = self.coloured.galley(ui, view.text(), (faults, look)).size().x + gutter.sum().x;
+        let room = ui.available_size();
+        // the grounds of the marked lines stand behind the text
+        let behind = ui.painter().add(Shape::Noop);
+        let coloured = &mut self.coloured;
+        let mut layouter = |ui: &Ui, text: &dyn TextBuffer, _wrap_width: f32| coloured.galley(ui, text.as_str(), (faults, look));
+        let output = TextEdit::multiline(view.text_mut())
+            .id(id)
+            .font(look.font.clone())
+            .frame(Frame::new().inner_margin(gutter))
+            .desired_width(wide.max(room.x))
+            .min_size(vec2(0.0, room.y))
+            .lock_focus(true)
+            .layouter(&mut layouter)
+            .show(ui);
+        let response = output.response.response.clone();
+        response.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, true, TEXT));
+        if response.changed() {
+            view.accept();
+        }
+        let rows = Rows { galley: output.galley, at: output.galley_pos, across: response.rect.x_range() };
+        ui.painter().set(behind, Shape::Vec(grounds(ui, view, faults, &rows)));
+        numbers(ui, view, &rows, look);
+        let asked = messages(ui, marks, &rows);
+        Drawn { id, response, rows, cursor: output.cursor_range.map(|range| range.primary.index.0), asked }
+    }
+
+    /// Keeps the list of what may be written next to the cursor, draws it, and writes what the person picks.
+    fn offer(&mut self, ui: &Ui, view: &mut ScriptView, table: Option<&Table>, (text, pick): (&Drawn, Option<Pick>)) {
+        let is_asked = text.response.has_focus() && ui.input_mut(|input| input.consume_key(Modifiers::CTRL, Key::Space));
+        if text.response.changed() || is_asked {
+            self.offers = text.cursor.zip(table).and_then(|(at, table)| Offers::at(view, at, (table, is_asked)));
+        }
+        let Some(offers) = &mut self.offers else { return };
+        let mut written = match pick {
+            Some(Pick::Close) => return self.offers = None,
+            // the key came with a text that has other offers by now
+            Some(Pick::Write(chosen)) => (chosen < offers.list.len()).then_some(chosen),
+            None => None,
+        };
+        let below = text.rows.of_character(offers.at).left_bottom();
+        let area = Area::new(text.id.with("offers")).order(Order::Foreground).fixed_pos(below).constrain(true);
+        let drawn = area.show(ui.ctx(), |ui| Frame::popup(ui.style()).show(ui, |ui| offers.ui(ui)).inner);
+        written = drawn.inner.or(written);
+        if let Some(offer) = written.and_then(|chosen| offers.list.get(chosen)) {
+            let at = write(view, (offers.from, offers.at), &offer.name);
+            put_cursor(ui.ctx(), text.id, at);
+            self.offers = None;
+        } else if text.cursor != Some(offers.at) && !drawn.response.contains_pointer() {
+            self.offers = None;
+        }
+    }
+}
+
+impl Offers {
+    /// What may be written at the character `at` of the text; `None` when that is nothing. Unless the person asked for
+    /// the list, something must be begun there.
+    fn at(view: &ScriptView, at: usize, (table, is_asked): (&Table, bool)) -> Option<Self> {
+        let text = view.text();
+        let found = complete(text, place_of(text, at), view.info().used_as, table);
+        let from = index_of(text, found.from)?.min(at);
+        let begun = &text[byte_of(text, from)..byte_of(text, at)];
+        let is_begun = !begun.is_empty() || text[..byte_of(text, at)].ends_with('.');
+        let is_written = matches!(found.entries.as_slice(), [only] if only.name == begun);
+        let is_shown = !found.entries.is_empty() && !is_written && (is_asked || is_begun);
+        is_shown.then_some(Self { from, at, list: found.entries, more: found.more.get(), chosen: 0 })
+    }
+
+    /// Draws the list; returns the one clicked.
+    fn ui(&self, ui: &mut Ui) -> Option<usize> {
+        let mut clicked = None;
+        ScrollArea::vertical().id_salt("offers").max_height(OFFERS_HEIGHT_MAX).show(ui, |ui| {
+            for (index, offer) in self.list.iter().enumerate() {
+                ui.horizontal(|ui| {
+                    let is_chosen = index == self.chosen;
+                    let name = ui.selectable_label(is_chosen, RichText::new(&offer.name).monospace());
+                    if is_chosen {
+                        name.scroll_to_me(None);
+                    }
+                    let name = Tip::new(offer.name.as_str()).key("Tab").text(offer.summary.as_str()).show(name);
+                    clicked = name.clicked().then_some(index).or(clicked);
+                    ui.muted_label(kind_word(offer.kind));
+                    if !offer.takes.is_empty() {
+                        ui.muted_label(offer.takes.as_str());
+                    }
+                });
+            }
+            if self.more > 0 {
+                ui.muted_label(format!("{} more: write more of the name to see them.", self.more));
+            }
+        });
+        clicked
+    }
+}
+
+/// What `kind` is, in a word.
+fn kind_word(kind: Offer) -> &'static str {
+    match kind {
+        Offer::Key => "key",
+        Offer::Value => "value",
+        Offer::Area => "area",
+        Offer::Command(CommandKind::Method) => "command",
+        Offer::Command(CommandKind::Property) => "property",
+        Offer::Command(CommandKind::Stream) => "stream",
+        Offer::Command(CommandKind::Sink) => "sink",
+        Offer::Command(CommandKind::Array) => "array",
+        Offer::Function => "function",
+    }
+}
+
+/// Writes `name` in place of the characters `from` to `at`. Returns the character after it.
+fn write(view: &mut ScriptView, (from, at): (usize, usize), name: &str) -> usize {
+    let bytes = byte_of(view.text(), from)..byte_of(view.text(), at);
+    view.text_mut().replace_range(bytes, name);
+    view.accept();
+    from + name.chars().count()
+}
+
+/// Puts the cursor of the text `id` before the character `at`, and the keyboard on the text.
+fn put_cursor(ctx: &Context, id: Id, at: usize) {
+    let mut state = TextEdit::load_state(ctx, id).unwrap_or_default();
+    state.cursor.set_char_range(Some(CCursorRange::one(CCursor::new(at))));
+    state.store(ctx, id);
+    ctx.memory_mut(|memory| memory.request_focus(id));
+}
+
+/// Shows the docs of the command under the pointer.
+fn docs(text: &str, table: Option<&Table>, drawn: &Drawn) {
+    let Some((pointer, table)) = drawn.response.hover_pos().zip(table) else { return };
+    let index = drawn.rows.galley.cursor_from_pos(pointer - drawn.rows.at).index.0;
+    if !drawn.rows.of_character(index).expand(drawn.rows.height()).contains(pointer) {
+        return;
+    }
+    let is_name = |c: &char| c.is_alphanumeric() || *c == '_';
+    let end = index + text.chars().skip(index).take_while(is_name).count();
+    let Some(help) = help(path_before(text, end), table) else { return };
+    let says = help_text(&help);
+    drawn.response.clone().on_hover_ui_at_pointer(|ui| Tip::new(help.path.as_str()).text(says.as_str()).ui(ui));
+}
+
+/// The docs of a command, what it takes and does, and a line that uses it.
+fn help_text(help: &Help) -> String {
+    let mut says = help.docs.clone();
+    for argument in &help.arguments {
+        let optional = if argument.is_optional { ", may be left out" } else { "" };
+        says.push_str(&format!("\n{}: {}{optional}", argument.name, argument.takes));
+    }
+    if !help.value.is_empty() {
+        says.push_str(&format!("\nHolds {}", help.value));
+    }
+    if !help.does.is_empty() {
+        says.push_str(&format!("\nIt {}.", help.does));
+    }
+    says.push_str(&format!("\nExample: {}", help.example));
+    says
+}
+
+impl Rows {
+    /// The line `line`, from 1, over the whole width of the text.
+    fn of_line(&self, line: u32) -> Option<Rect> {
+        let row = self.galley.rows.get(usize::try_from(line).ok()?.checked_sub(1)?)?;
+        let down = egui::Rangef::new(self.at.y + row.min_y(), self.at.y + row.max_y());
+        Some(Rect::from_x_y_ranges(self.across, down))
+    }
+
+    fn of_character(&self, index: usize) -> Rect {
+        self.galley.pos_from_cursor(CCursor::new(index)).translate(self.at.to_vec2())
+    }
+
+    /// The height of the first line, for how near the pointer has to be.
+    fn height(&self) -> f32 {
+        self.galley.rows.first().map_or(0.0, |row| row.height())
+    }
+}
+
+/// The room left of the text: its line numbers and the mark of a line.
+fn gutter(ui: &Ui, text: &str, look: &Look) -> Margin {
+    let digits = text.split('\n').count().max(100).ilog10() + 1;
+    let digit = ui.fonts_mut(|fonts| fonts.glyph_width(&look.font, '0'));
+    // a script has at most 49,152 lines, five digits, which fit an `i8` in any legible size
+    #[expect(clippy::cast_possible_truncation, reason = "a float cast to an integer saturates, and the room stays legible")]
+    let left = ((digits as f32 + 3.0) * digit) as i8;
+    Margin { left, right: 8, top: 4, bottom: 4 }
+}
+
+/// The grounds of the lines that are marked: changed by another writer, running, wrong.
+fn grounds(ui: &Ui, view: &ScriptView, faults: &[Fault], rows: &Rows) -> Vec<Shape> {
+    let tokens = Tokens::of_ui(ui);
+    let colors = &tokens.colors;
+    let changed = view.changed().into_iter().flat_map(|changed| changed.lines.iter().copied());
+    let changed = changed.map(|line| (line, colors.accent_alt));
+    let wrong = faults.iter().filter(|fault| fault.is_error).filter_map(|fault| fault.at);
+    let wrong = wrong.map(|at| (at.line, colors.crit));
+    let running = view.running_line().map(|line| (line, colors.accent));
+    let marked = changed.chain(running).chain(wrong);
+    marked
+        .filter_map(|(line, color)| Some(Shape::rect_filled(rows.of_line(line)?, 0.0, color.gamma_multiply(GROUND))))
+        .collect()
+}
+
+/// The numbers of the lines in view, with a sign at the line that runs and at those another writer changed.
+fn numbers(ui: &Ui, view: &ScriptView, rows: &Rows, look: &Look) {
+    let clip = ui.clip_rect();
+    let digit = ui.fonts_mut(|fonts| fonts.glyph_width(&look.font, '0'));
+    let running = view.running_line();
+    let lines = 1..=u32::try_from(rows.galley.rows.len()).unwrap_or(u32::MAX);
+    let in_view = lines.filter_map(|line| Some((line, rows.of_line(line)?)));
+    for (line, rect) in in_view.filter(|(_, rect)| rect.intersects(clip)) {
+        let right = pos2(rows.at.x - digit, rect.top());
+        ui.painter().text(right, Align2::RIGHT_TOP, line, look.font.clone(), look.inks.comment);
+        let is_changed = view.changed().is_some_and(|changed| changed.lines.contains(&line));
+        let (sign, says) = if running == Some(line) {
+            ("▶", format!("Line {line} runs now"))
+        } else if is_changed {
+            ("+", format!("Line {line} was changed elsewhere"))
+        } else {
+            continue;
+        };
+        ui.painter().text(rect.left_top(), Align2::LEFT_TOP, sign, look.font.clone(), look.inks.plain);
+        let left = Rect::from_min_max(rect.left_top(), pos2(rows.at.x, rect.bottom()));
+        let sign = ui.interact(left, ui.id().with(("line", line)), Sense::hover());
+        sign.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, &says));
+        Tip::new(says.as_str()).show(sign);
+    }
+}
+
+/// The messages of the faults, each below its line. Returns the one the person asks the agent about.
+fn messages(ui: &mut Ui, marks: &Marks<'_>, rows: &Rows) -> Option<Fault> {
+    let mut asked = None;
+    let mut above: Vec<u32> = Vec::with_capacity(marks.faults.len());
+    for fault in marks.faults {
+        let Some(at) = fault.at else { continue };
+        let earlier = above.iter().filter(|line| **line == at.line).count();
+        above.push(at.line);
+        let Some(line) = rows.of_line(at.line) else { continue };
+        let top = line.top() + marks.look.row + earlier as f32 * marks.look.message;
+        // as wide as what is seen of the text, wherever it is scrolled to
+        let left = rows.at.x.max(ui.clip_rect().left());
+        let place = Rect::from_min_max(pos2(left, top), pos2(ui.clip_rect().right().max(left), top + marks.look.message));
+        let builder = UiBuilder::new()
+            .id_salt(("message", above.len()))
+            .max_rect(place)
+            .layout(egui::Layout::left_to_right(Align::Center));
+        if message(&mut ui.new_child(builder), fault, marks.why_no_agent) {
+            asked = Some(fault.clone());
+        }
+    }
+    asked
+}
+
+/// One fault in words and the button that asks the agent about it. Returns whether it was pressed.
+fn message(ui: &mut Ui, fault: &Fault, why_no_agent: Option<&str>) -> bool {
+    let inks = Look::of(ui).inks;
+    let (ink, kind) = if fault.is_error { (inks.error, "Error") } else { (inks.warning, "Warning") };
+    let help = "Puts the line and this message at the agent's prompt, marked as data. You send it.";
+    let is_asked = ui.add(ActionButton::new(ASK, help).disabled_because(why_no_agent)).clicked();
+    let text = format!("{kind}: {}", sw_panels::shown(&fault.message));
+    let label = ui.add(Label::new(RichText::new(&text).color(ink)).truncate());
+    Tip::new(kind).text(text.as_str()).show(label);
+    is_asked
+}
+
+impl Look {
+    fn of(ui: &Ui) -> Self {
+        let tokens = Tokens::of_ui(ui);
+        let (colors, ground) = (&tokens.colors, ui.visuals().panel_fill);
+        let ink = |color| tokens.legible(color, ground);
+        let font = tokens.type_scale.monospace.font_id();
+        Self {
+            row: ui.fonts_mut(|fonts| fonts.row_height(&font)),
+            message: ui.spacing().interact_size.y + ui.spacing().item_spacing.y,
+            font,
+            inks: Inks {
+                plain: colors.text,
+                keyword: ink(colors.cat[0]),
+                call: ink(colors.cat[1]),
+                text: ink(colors.cat[2]),
+                number: ink(colors.cat[3]),
+                comment: ink(colors.text_muted),
+                error: ink(colors.crit),
+                warning: ink(colors.warn),
+            },
+        }
+    }
+}
+
+impl Inks {
+    fn of(&self, word: Word) -> Color32 {
+        match word {
+            Word::Plain => self.plain,
+            Word::Keyword => self.keyword,
+            Word::Call => self.call,
+            Word::Text => self.text,
+            Word::Number => self.number,
+            Word::Comment => self.comment,
+        }
+    }
+}
+
+impl Coloured {
+    /// `text` laid out, no line broken, with room for the messages below their lines.
+    fn galley(&mut self, ui: &Ui, text: &str, (faults, look): (&[Fault], &Look)) -> Arc<Galley> {
+        let mut hasher = DefaultHasher::new();
+        (text, faults, &look.inks, look.row.to_bits(), look.message.to_bits()).hash(&mut hasher);
+        let key = hasher.finish();
+        if self.key != key || self.job.text != text {
+            *self = Self { key, job: job(text, faults, look) };
+        }
+        ui.fonts_mut(|fonts| fonts.layout_job(self.job.clone()))
+    }
+}
+
+/// The layout of `text`: a section for each piece of one colour, one line under it and one height.
+fn job(text: &str, faults: &[Fault], look: &Look) -> LayoutJob {
+    let words = words(text);
+    let spots: Vec<Spot> = faults.iter().filter_map(|fault| Spot::of(text, fault)).collect();
+    let mut cuts: Vec<usize> = words.iter().map(|(range, _)| range.end).chain([0]).collect();
+    cuts.extend(spots.iter().flat_map(|spot| [spot.line.start, spot.line.end, spot.under.start, spot.under.end]));
+    cuts.sort_unstable();
+    cuts.dedup();
+    let mut job = LayoutJob::default();
+    job.wrap.max_width = f32::INFINITY;
+    let mut left = words.iter().peekable();
+    for piece in cuts.windows(2) {
+        let &[from, to] = piece else { continue };
+        while left.next_if(|(range, _)| range.end <= from).is_some() {}
+        let word = left.peek().map_or(Word::Plain, |(_, word)| *word);
+        let mut format = TextFormat::simple(look.font.clone(), look.inks.of(word));
+        let under = spots.iter().filter(|spot| spot.under.contains(&from)).max_by_key(|spot| spot.is_error);
+        if let Some(spot) = under {
+            let ink = if spot.is_error { look.inks.error } else { look.inks.warning };
+            format.underline = Stroke::new(1.5, ink);
+        }
+        let below = spots.iter().filter(|spot| spot.line.contains(&from)).count();
+        format.line_height = Some(look.row + below as f32 * look.message);
+        // the text stands at the top of a line that is taller for its messages
+        format.valign = Align::TOP;
+        job.append(&text[from..to], 0.0, format);
+    }
+    job
+}
+
+impl Spot {
+    /// Where `fault` is in `text`: underlined from its place to the end of the word there, or its whole line when
+    /// nothing stands at its place.
+    fn of(text: &str, fault: &Fault) -> Option<Self> {
+        let at = fault.at?;
+        let start = byte_of(text, index_of(text, TextPlace { line: at.line, column: 1 })?);
+        let rest = &text[start..];
+        let length = rest.find('\n').unwrap_or(rest.len());
+        let line = start..(start + length + 1).min(text.len());
+        let from = start + byte_of(&rest[..length], usize::try_from(at.column).ok()?.saturating_sub(1));
+        let word = &text[from..start + length];
+        let is_name = |c: char| c.is_alphanumeric() || c == '_';
+        let long = word.find(|c: char| !is_name(c)).unwrap_or(word.len());
+        let long = long.max(word.chars().next().map_or(0, char::len_utf8));
+        let under = if long == 0 { start..start + length } else { from..from + long };
+        Some(Self { line, under, is_error: fault.is_error })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_fault_underlines_the_word_at_its_place() {
+        let text = "let a = 1;\nfoo(bar);";
+        let fault = |line, column| Fault { at: Some(TextPlace { line, column }), message: String::new(), is_error: true };
+        let under = |fault: &Fault| Spot::of(text, fault).map(|spot| &text[spot.under]);
+        assert_eq!(under(&fault(2, 5)), Some("bar"));
+        // a place past the end of its line, as a check gives for a missing `;`
+        assert_eq!(under(&fault(1, 99)), Some("let a = 1;"));
+        assert_eq!(under(&fault(7, 1)), None);
+    }
+}

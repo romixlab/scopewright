@@ -33,6 +33,7 @@ sw_mock_portwright = { workspace = true }
 sw_script = { workspace = true, features = ["test-support"] }
 sw_settings = { workspace = true }
 wire_weaver = { workspace = true }
+ww_i2c = { workspace = true, features = ["std"] }
 ww_uart = { workspace = true, features = ["std"] }
 
 [lints]

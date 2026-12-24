@@ -21,6 +21,8 @@ mod inputs;
 #[cfg(target_os = "linux")]
 mod install;
 mod keep;
+#[cfg(unix)]
+mod lasso;
 mod layouts;
 mod log;
 mod onto;
@@ -36,6 +38,7 @@ mod quitting;
 pub(crate) mod recover;
 mod replaced;
 mod reveal;
+mod script_cli;
 mod settings;
 mod settled;
 #[cfg(windows)]

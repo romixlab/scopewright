@@ -269,16 +269,23 @@ impl Project {
 
 /// The file `path` names for the caller of `cx` to `access`, a project file in `folders`: see the module.
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn file_for(
+pub(crate) fn file_for(folders: &Folders, actors: &Actors, by: (&wire_weaver::CallContext, Access), path: &str) -> Reply<PathBuf> {
+    file_named(folders, actors, by, (path, EXTENSION))
+}
+
+/// The file `path` names for the caller of `cx` to `access`, a relative one in the projects folder of `folders`; one
+/// that names no file there and has no extension takes `extension`.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn file_named(
     folders: &Folders,
     actors: &Actors,
     (cx, access): (&wire_weaver::CallContext, Access),
-    path: &str,
+    (path, extension): (&str, &str),
 ) -> Reply<PathBuf> {
     let me = actors.me(crate::calls::connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
     let mut named = PathBuf::from(path);
     if named.extension().is_none() && !named.exists() {
-        named.set_extension(EXTENSION);
+        named.set_extension(extension);
     }
     let named = named.to_str().expect("a path made of text and the extension is text");
     let folder = folders.projects();

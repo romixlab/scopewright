@@ -13,7 +13,7 @@ use ve_app::prelude::Widget;
 use ve_app::{ArrangementError, At, Shell, Side};
 
 /// The key of the project `widget` shows whichever desk it is on; `None` for one that shows none or the one in front.
-fn project_of(widget: &dyn Widget) -> Option<String> {
+pub(crate) fn project_of(widget: &dyn Widget) -> Option<String> {
     let owner = widget.owner().filter(|_| !sw_timeline_ui::is_timeline(widget));
     owner.map(|owner| owner.key)
 }

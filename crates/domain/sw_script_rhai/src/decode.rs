@@ -1,8 +1,10 @@
 //! A decoder (DEC-6): `fn feed(chunk, out)` gets each item of its input, `this` is what it keeps between two.
 //!
 //! `start()` runs before the first item, `gap(lost, out)` where items are missing, `finish(out)` at the end; each of
-//! these may be left out. At an error the decoder stops: what it put before stays, and the error is told.
+//! these may be left out. At an error the decoder stops: what it put before stays, and the error is told. The host is
+//! asked before each call and as one runs whether the decoder goes on, so a script that loops ends when it is detached.
 
+use crate::bytes;
 use crate::engine::{Failed, compile, engine, fail, fault};
 use crate::item::item;
 use crate::meter::Meter;
@@ -30,6 +32,13 @@ const IN: &str = "in";
 const OUT: &str = "items";
 /// Most items one call puts.
 const PUT_MAX: usize = 10_000;
+/// Why a decoder ends at an item that used up its steps.
+const TOO_LONG: &str = "one item took too long";
+/// Why a decoder ends that its host stopped.
+const STOPPED: &str = "stopped";
+
+/// What is asked whether a decoder goes on.
+type GoOn = Arc<dyn Fn() -> Go + Send + Sync>;
 
 /// An item of the input, as the script holds it: its fields, and when it was.
 #[derive(Clone)]
@@ -76,15 +85,18 @@ struct Script {
     engine: Engine,
     program: Program<'static>,
     meter: Arc<Meter>,
+    go: GoOn,
     functions: Vec<String>,
     reads: Reads,
 }
 
 impl Script {
-    fn new(text: &str, limits: &Limits) -> Result<Self, Fault> {
+    fn new(text: &str, limits: &Limits, go: &GoOn) -> Result<Self, Fault> {
         let limits = limits.of_an_item();
         let mut engine = engine(&limits);
-        let meter = Meter::install(&mut engine, limits.steps_max, Box::new(|_| Go::On));
+        let look = Arc::clone(go);
+        let meter = Meter::install(&mut engine, limits.steps_max, Box::new(move |_| look()));
+        bytes::register(&mut engine, &meter);
         register(&mut engine);
         let (ast, program) = compile(&engine, text)?;
         let functions = functions(&ast);
@@ -92,7 +104,14 @@ impl Script {
             let message = "a decoder has a function `feed(chunk, out)`".to_owned();
             return Err(Fault { kind: FaultKind::Script, at: None, message });
         }
-        Ok(Self { engine, program, meter, functions, reads: head(text).reads })
+        Ok(Self {
+            engine,
+            program,
+            meter,
+            go: Arc::clone(go),
+            functions,
+            reads: head(text).reads,
+        })
     }
 
     /// Calls `name` with `this`; one the text does not have does nothing.
@@ -100,10 +119,18 @@ impl Script {
         if !self.functions.iter().any(|known| known == name) {
             return Ok(());
         }
+        // a short call ends before the meter asks
+        if (self.go)() == Go::End {
+            return Err(Fault { kind: FaultKind::Stopped, at: None, message: STOPPED.to_owned() });
+        }
         self.meter.begin();
         let options = CallFnOptions::new().eval_ast(false).bind_this_ptr(this);
         let called = Vm::new(&self.engine).call_fn_with_options::<Dynamic>(options, &mut Scope::new(), &self.program, name, args);
-        called.map(|_| ()).map_err(|error| fault(error, &self.meter))
+        called.map(|_| ()).map_err(|error| {
+            let is_too_long = self.meter.ended() == Some(FaultKind::Limit);
+            let fault = fault(error, &self.meter);
+            if is_too_long { Fault { message: TOO_LONG.to_owned(), ..fault } } else { fault }
+        })
     }
 }
 
@@ -116,6 +143,7 @@ pub fn functions(ast: &AST) -> Vec<String> {
 struct Maker {
     text: String,
     limits: Limits,
+    go: GoOn,
 }
 
 impl MakeDecoder for Maker {
@@ -124,7 +152,7 @@ impl MakeDecoder for Maker {
     }
 
     fn make(&self, _params: &[u8]) -> Result<Box<dyn Decoder>, BadParams> {
-        let script = Script::new(&self.text, &self.limits).map_err(|fault| BadParams(fault.to_string()))?;
+        let script = Script::new(&self.text, &self.limits, &self.go).map_err(|fault| BadParams(fault.to_string()))?;
         Ok(Box::new(Scripted {
             script,
             this: Map::new().into(),
@@ -176,12 +204,13 @@ impl Scripted {
 
 impl Decoder for Scripted {
     fn feed(&mut self, input: Input<'_>, out: &mut dyn Output) -> Result<(), NotAnItem> {
-        let Some(Value::Map(fields)) = items::read(self.script.reads, input.item) else {
-            return Err(NotAnItem);
-        };
-        let fields: Map = fields.into_iter().map(|(name, value)| (name.into(), crate::value::to_script(value))).collect();
-        let chunk = Chunk { span: input.span, fields: Arc::new(fields) };
-        self.call(FEED, Some(Dynamic::from(chunk)), out);
+        let chunks = items::read(self.script.reads, input.item).ok_or(NotAnItem)?;
+        for chunk in chunks {
+            let Value::Map(fields) = chunk else { return Err(NotAnItem) };
+            let fields: Map = fields.into_iter().map(|(name, value)| (name.into(), crate::value::to_script(value))).collect();
+            let chunk = Chunk { span: input.span, fields: Arc::new(fields) };
+            self.call(FEED, Some(Dynamic::from(chunk)), out);
+        }
         Ok(())
     }
 
@@ -206,14 +235,11 @@ impl Decoder for Scripted {
     }
 }
 
-/// The decoder `text` as a kind called `name`.
-pub fn kind(name: &str, text: &str, limits: &Limits) -> Result<DecoderKind, Fault> {
+/// The decoder `text` as a kind called `name`, whose decoders run while `go` says to go on.
+pub fn kind(name: &str, text: &str, limits: &Limits, go: GoOn) -> Result<DecoderKind, Fault> {
     // read here once, so that a wrong text is told before anything is decoded
-    let script = Script::new(text, limits)?;
-    let Some(item) = items::item_type(script.reads) else {
-        let message = "a script reads no I2C transactions yet".to_owned();
-        return Err(Fault { kind: FaultKind::Script, at: None, message });
-    };
+    let script = Script::new(text, limits, &go)?;
+    let item = items::item_type(script.reads);
     let port = |name: &'static str, item: ItemType| Port { name: Cow::Borrowed(name), item };
     let about = About {
         id: Cow::Owned(format!("script:{name}")),
@@ -225,7 +251,8 @@ pub fn kind(name: &str, text: &str, limits: &Limits) -> Result<DecoderKind, Faul
             ItemType::linked(sw_items::ITEMS_CRATE, sw_items::script::SCRIPT_ITEM_PATH),
         )]),
     };
-    Ok(DecoderKind::made(about, Arc::new(Maker { text: text.to_owned(), limits: *limits })))
+    let maker = Maker { text: text.to_owned(), limits: *limits, go };
+    Ok(DecoderKind::made(about, Arc::new(maker)))
 }
 
 fn register(engine: &mut Engine) {

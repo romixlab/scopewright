@@ -135,6 +135,7 @@ pub(crate) fn open(process: &Process, cx: &CallContext, path: &str) -> Reply<Ses
     // Before the caller's focus moves: the first frame that shows the project has its results' jobs and its tiles.
     if let Some(session) = session.as_ref().filter(|_| fresh) {
         session.opening.store(true, Ordering::Release);
+        crate::scripts::opened(process, session);
         sw_jobs::recipes::resume((session, me.id));
         crate::layouts::arrange_project(process, session);
     }

@@ -1,100 +1,297 @@
-//! What may follow at a place of a text.
+//! What may be written at a place of a text: the commands and the functions, the arguments by name and their values.
 
-use crate::table::{ANY_INDEX, CommandKind, Table};
+mod cursor;
+mod words;
+
+use crate::complete::cursor::{Cursor, Frame, Open, cursor};
+use crate::complete::words::{After, words};
+use crate::help::shape::{Kind, Shape, key, written};
+use crate::help::{arguments_doc, in_order, is_writable, value_doc};
+use crate::table::{Below, Command, CommandKind, Table, first_sentence};
+use crate::value::Value;
 use std::collections::BTreeSet;
-use sw_script_api::TextPlace;
+use sw_script_api::{ScriptUse, TextPlace};
+use ww_si::Count;
+use ww_si::units::Item;
 
 /// Most completions offered at once.
-pub const COMPLETIONS_MAX: usize = 64;
+pub const OFFERED_MAX: usize = 64;
+
+/// What may be written at a place.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Offered {
+    /// Where the part begun starts: an entry's name replaces the text from here to the place.
+    pub from: TextPlace,
+    /// The first [OFFERED_MAX], by [Completion::kind] and then by name.
+    pub entries: Vec<Completion>,
+    /// How many more there are.
+    pub more: Count<Item, u64>,
+}
 
 /// One thing that may be written.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Completion {
-    /// The name, which replaces the part of a name before the place.
+    /// What replaces the part begun: a name, or a value as a script writes it.
     pub name: String,
-    /// What it is; `None` for an area.
-    pub kind: Option<CommandKind>,
-    /// Its docs' first line.
+    /// What it is.
+    pub kind: Offer,
+    /// The arguments of a call, as `(track, at)`; what a value or a key takes, in words; empty for the rest.
+    pub takes: String,
+    /// The first sentence of its docs.
     pub summary: String,
 }
 
-/// The path that ends at `at` in `text`, such as `session.history.un`.
-#[must_use]
-pub fn path_before(text: &str, at: TextPlace) -> &str {
-    let zero_based = |from_one: u32| usize::try_from(from_one).unwrap_or(usize::MAX).saturating_sub(1);
-    let line = text.lines().nth(zero_based(at.line)).unwrap_or_default();
-    let end = line.char_indices().nth(zero_based(at.column)).map_or(line.len(), |(at, _)| at);
-    let before = &line[..end];
-    let is_path = |c: char| c.is_alphanumeric() || matches!(c, '_' | '.' | '[' | ']');
-    before
-        .rfind(|c: char| !is_path(c))
-        .map_or(before, |last| before[last..].trim_start_matches(|c: char| !is_path(c)))
+/// What a [Completion] is, in the order they are offered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Offer {
+    /// The name of an argument or a field, in a map.
+    Key,
+    /// A value of the argument, field or property.
+    Value,
+    /// An area of commands, a device or an array of areas.
+    Area,
+    /// A command.
+    Command(CommandKind),
+    /// A function of the language.
+    Function,
 }
 
-/// What may follow at `at` in `text`: the next names below the path there, by name.
+impl Offer {
+    fn rank(self) -> u8 {
+        match self {
+            Self::Key => 0,
+            Self::Value => 1,
+            Self::Area => 2,
+            Self::Command(_) => 3,
+            Self::Function => 4,
+        }
+    }
+}
+
+/// What may be written at `at` in `text`, a script used as `used_as`.
 #[must_use]
-pub fn complete(text: &str, at: TextPlace, table: &Table) -> Vec<Completion> {
-    let path = path_before(text, at);
-    let (area, begun) = path.rsplit_once('.').map_or(("", path), |(area, begun)| (area, begun));
-    let area = with_stars(area);
-    let prefix = if area.is_empty() {
-        begun.to_owned()
-    } else {
-        format!("{area}.{begun}")
+pub fn complete(text: &str, at: TextPlace, used_as: ScriptUse, table: &Table) -> Offered {
+    let Some(cursor) = cursor(text, at) else {
+        return Offered { from: at, entries: Vec::new(), more: Count::new(0) };
     };
-    let from = prefix.len() - begun.len();
-    let mut names = BTreeSet::new();
-    let mut found = Vec::new();
-    for command in table.starts(&prefix) {
-        let rest = &command.path[from..];
-        let (name, is_area) = rest.split_once('.').map_or((rest, false), |(name, _)| (name, true));
-        let name = name.trim_end_matches(ANY_INDEX);
-        if !names.insert(name.to_owned()) {
-            continue;
+    // an analysis and a decoder have no commands
+    let has_commands = used_as == ScriptUse::Program;
+    let is_key = cursor.is_start && cursor.frames.last().is_some_and(|frame| frame.open == Open::Map && frame.key.is_none());
+    let mut found = if cursor.is_start && has_commands { wanted(&cursor, table) } else { Vec::new() };
+    found.retain(|offer| fits(offer, &cursor));
+    if !cursor.is_text && !is_key {
+        found.extend(names(cursor.begun, used_as, table));
+    }
+    found.sort_by(|a, b| (a.kind.rank(), &a.name, &a.takes).cmp(&(b.kind.rank(), &b.name, &b.takes)));
+    found.dedup();
+    let more = found.len().saturating_sub(OFFERED_MAX);
+    found.truncate(OFFERED_MAX);
+    Offered {
+        from: from(at, &cursor),
+        entries: found,
+        more: Count::new(u64::try_from(more).unwrap_or(u64::MAX)),
+    }
+}
+
+/// Where an entry goes in: behind the last dot of a path, at the quote of a text.
+fn from(at: TextPlace, cursor: &Cursor<'_>) -> TextPlace {
+    let begun = if cursor.is_text { cursor.begun } else { split(cursor.begun).1 };
+    let letters = u32::try_from(begun.chars().count()).unwrap_or(u32::MAX);
+    TextPlace {
+        line: at.line,
+        column: at.column.saturating_sub(letters).max(1),
+    }
+}
+
+/// The area before the last dot of `path` and the name begun behind it.
+fn split(path: &str) -> (&str, &str) {
+    path.rsplit_once('.').unwrap_or(("", path))
+}
+
+/// Whether the key or value `offer` starts as what is begun does, with or without its quote or its brackets.
+fn fits(offer: &Completion, cursor: &Cursor<'_>) -> bool {
+    let letters = |text: &str| text.trim_start_matches(['"', '#', '{', ' ']).to_owned();
+    // within a text only a text fits, and a key, which may be written in quotes
+    let is_text = offer.kind == Offer::Key || offer.name.starts_with('"');
+    (is_text || !cursor.is_text) && letters(&offer.name).starts_with(&letters(cursor.begun))
+}
+
+/// The keys or the values that fit where `cursor` is, by the types of the command around it.
+fn wanted(cursor: &Cursor<'_>, table: &Table) -> Vec<Completion> {
+    // the brackets of a list or a map lie within a call, or within a value given to a property
+    let holds = |frame: &Frame<'_>| !matches!(frame.open, Open::List | Open::Map);
+    let Some(at) = cursor.frames.iter().rposition(holds) else { return Vec::new() };
+    let (around, within) = (&cursor.frames[at], &cursor.frames[at + 1..]);
+    match around.open {
+        Open::Block => {
+            let Some(command) = around.assigned.and_then(|path| table.command(&table.rooted(path))) else { return Vec::new() };
+            if !is_writable(command) {
+                return Vec::new();
+            }
+            value_doc(command).map_or_else(Vec::new, |doc| offers(vec![Shape::of(&doc)], within))
         }
-        let (kind, summary) = if is_area {
-            (None, String::new())
+        Open::Call(path) => {
+            let path = table.rooted(path);
+            if let Some(command) = table.command(&path) {
+                arguments_doc(command).map_or_else(Vec::new, |doc| offers(arguments(command, Shape::of(&doc), around, within), within))
+            } else {
+                sent(&path, within, table)
+            }
+        }
+        Open::Index | Open::List | Open::Map => Vec::new(),
+    }
+}
+
+/// The types that fit the argument at the place of `call`. A map in the first place may also hold all by name.
+fn arguments<'d>(command: &Command, takes: Shape<'d>, call: &Frame<'_>, within: &[Frame<'_>]) -> Vec<Shape<'d>> {
+    let by_name = (call.place == 0 && within.first().is_some_and(|frame| frame.open == Open::Map)).then_some(takes);
+    let in_place = in_order(command, takes).get(call.place).map(|member| member.shape);
+    by_name.into_iter().chain(in_place).collect()
+}
+
+/// What fits in the list given to the `send` of a sink.
+fn sent(path: &str, within: &[Frame<'_>], table: &Table) -> Vec<Completion> {
+    let sink = path.strip_suffix(".send").and_then(|sink| table.command(sink));
+    let (Some(command), Some((list, within))) = (sink.filter(|command| command.kind == CommandKind::Sink), within.split_first()) else {
+        return Vec::new();
+    };
+    if list.open != Open::List {
+        return Vec::new();
+    }
+    value_doc(command).map_or_else(Vec::new, |doc| offers(vec![Shape::of(&doc)], within))
+}
+
+/// What fits in the innermost of `within`, each a list or a map in the value of the one before; the first is in a value of
+/// one of `shapes`.
+fn offers(mut shapes: Vec<Shape<'_>>, within: &[Frame<'_>]) -> Vec<Completion> {
+    for frame in within {
+        if frame.open == Open::List {
+            shapes = shapes.into_iter().filter_map(|shape| shape.element(frame.place)).collect();
+        } else if let Some(key) = frame.key {
+            shapes = shapes.into_iter().filter_map(|shape| shape.member(key)).collect();
         } else {
-            (Some(command.kind), command.summary().to_owned())
-        };
-        found.push(Completion { name: name.to_owned(), kind, summary });
-        if found.len() == COMPLETIONS_MAX {
-            break;
+            // a map without a key is the innermost: its next key is being written
+            return shapes.into_iter().flat_map(|shape| keys(shape, frame)).collect();
         }
+    }
+    shapes.into_iter().flat_map(values).collect()
+}
+
+/// The keys of a map of type `shape`, without those `written_so_far` has.
+fn keys(shape: Shape<'_>, written_so_far: &Frame<'_>) -> Vec<Completion> {
+    let is_one_of = shape.kind() == Kind::Choice;
+    if is_one_of && !written_so_far.keys.is_empty() {
+        // a variant is the only key
+        return Vec::new();
+    }
+    let members = shape.members().into_iter().filter(|member| !written_so_far.keys.contains(&member.name));
+    members
+        .map(|member| Completion {
+            name: key(member.name),
+            kind: Offer::Key,
+            takes: member.shape.words(),
+            summary: member.shape.about(),
+        })
+        .collect()
+}
+
+/// The values of `shape` that can be told: a quantity in its unit, each variant, a map with what it needs.
+fn values(shape: Shape<'_>) -> Vec<Completion> {
+    let value = |value: &Value, takes: String, summary: String| Completion {
+        name: written(value),
+        kind: Offer::Value,
+        takes,
+        summary,
+    };
+    let mut found = match shape.kind() {
+        Kind::Quantity | Kind::Map => vec![value(&shape.example(), shape.words(), shape.about())],
+        Kind::Flag => [false, true].map(|flag| value(&Value::Flag(flag), String::new(), shape.about())).into(),
+        Kind::Choice => {
+            let variants = shape.variants().into_iter().map(|variant| {
+                let example = match variant.inner {
+                    None => Value::Text(variant.name.to_owned()),
+                    Some(inner) => Value::Map(vec![(variant.name.to_owned(), inner.example())]),
+                };
+                value(&example, String::new(), first_sentence(&[variant.docs.to_owned()]))
+            });
+            variants.collect()
+        }
+        Kind::List | Kind::Bytes | Kind::Whole | Kind::Number | Kind::Text | Kind::Other => Vec::new(),
+    };
+    if shape.may_be_none {
+        found.push(value(&Value::Unit, String::new(), "Nothing.".to_owned()));
     }
     found
 }
 
-/// `path` with [ANY_INDEX] for each index.
-fn with_stars(path: &str) -> String {
-    let mut stars = String::with_capacity(path.len());
-    let mut in_index = false;
-    for c in path.chars() {
-        match c {
-            '[' => {
-                in_index = true;
-                stars.push_str(ANY_INDEX);
-            }
-            ']' => in_index = false,
-            c if !in_index => stars.push(c),
-            _ => {}
-        }
+/// The commands, areas and functions whose name goes on from `begun`.
+fn names(begun: &str, used_as: ScriptUse, table: &Table) -> Vec<Completion> {
+    let (area, name) = split(begun);
+    let mut found = Vec::new();
+    let is_top = area.is_empty() && !begun.starts_with('.');
+    let path = table.rooted(area);
+    let is_program = used_as == ScriptUse::Program;
+    if is_program && is_top {
+        let areas = table.below("");
+        let known: BTreeSet<&str> = areas.iter().map(|below| below.name).collect();
+        let roles = table.roles().into_iter().filter(|role| !known.contains(role.name));
+        found.extend(roles.map(|role| named(&role, &format!("devices.{}", role.name), table)));
+        found.extend(areas.iter().map(|below| named(below, below.name, table)));
+    } else if is_program && !area.is_empty() {
+        found.extend(table.below(&path).iter().map(|below| named(below, &format!("{path}.{}", below.name), table)));
+        found.extend(table.command(&path).and_then(opened));
     }
-    stars
+    let is_command = is_program && (table.is_area(&path) || table.command(&path).is_some());
+    let is_parameter = words(used_as).any(|word| matches!(word.after, After::Name(before) if before == area));
+    let is_variable = !area.is_empty() && !is_command && !is_parameter;
+    for word in words(used_as) {
+        let name = match word.after {
+            After::Nothing if is_top => word.name.to_owned(),
+            After::Name(before) if is_top => format!("{before}.{}", word.name),
+            After::Name(before) if before == area => word.name.to_owned(),
+            After::Variable if is_variable => word.name.to_owned(),
+            _ => continue,
+        };
+        found.push(Completion {
+            name,
+            kind: Offer::Function,
+            takes: word.arguments.to_owned(),
+            summary: word.about.to_owned(),
+        });
+    }
+    found.retain(|offer| offer.name.starts_with(name));
+    found
+}
+
+/// The entry of `below`, whose path is `path`.
+fn named(below: &Below<'_>, path: &str, table: &Table) -> Completion {
+    let kind = match below.command {
+        Some(command) if !below.is_area => Offer::Command(command.kind),
+        _ => Offer::Area,
+    };
+    let is_call = |command: &&Command| matches!(command.kind, CommandKind::Method | CommandKind::Stream) && opened(command).is_none();
+    Completion {
+        name: below.name.to_owned(),
+        kind,
+        takes: below.command.filter(is_call).map(|command| format!("({})", command.args().join(", "))).unwrap_or_default(),
+        summary: below.command.map_or_else(|| table.area_about(path).to_owned(), Command::about),
+    }
+}
+
+/// What a script calls on the path of a sink, or of a stream that takes no arguments.
+fn opened(command: &Command) -> Option<Completion> {
+    let (name, takes, summary) = match (command.kind, &command.item.kind) {
+        (CommandKind::Sink, _) => ("send", "(items)", "Sends the items of a list."),
+        (CommandKind::Stream, ww_self::ApiItemKindOwned::Stream { .. }) => ("open", "()", "Opens the stream: next() gives its items."),
+        _ => return None,
+    };
+    Some(Completion {
+        name: name.to_owned(),
+        kind: Offer::Function,
+        takes: takes.to_owned(),
+        summary: summary.to_owned(),
+    })
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_path_is_completed_level_by_level() {
-        let table = crate::fake_table();
-        let place = |line, column| TextPlace { line, column };
-        let names = |text: &str, at| complete(text, at, &table).into_iter().map(|found| found.name).collect::<Vec<_>>();
-        assert!(names("ses", place(1, 4)).contains(&"session".to_owned()));
-        let undo = names("let a = 1;\nlet b = session.history.und", place(2, 28));
-        assert_eq!(undo, ["undo"], "only what starts so");
-        assert!(names("nothing.", place(1, 9)).is_empty());
-    }
-}
+mod tests;

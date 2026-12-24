@@ -2,6 +2,7 @@
 
 use crate::inputs::Inputs;
 use crate::outputs::Outputs;
+use crate::rate::Counts;
 use crate::running::{Host, Running};
 use core::fmt;
 use std::sync::Arc;
@@ -158,6 +159,8 @@ pub struct Pass {
     /// `None` once it failed.
     running: Option<Running>,
     refused: Count<Item, u64>,
+    /// Where its speed is counted.
+    counts: Option<Arc<Counts>>,
 }
 
 impl fmt::Debug for Pass {
@@ -184,7 +187,14 @@ impl Pass {
             outputs: Outputs::begin(captures, recipe, nonce)?,
             running: Some(running),
             refused: Count::new(0),
+            counts: None,
         })
+    }
+
+    /// Counts what it decodes in `counts` from now on.
+    pub fn count_into(&mut self, counts: Arc<Counts>) {
+        counts.begin();
+        self.counts = Some(counts);
     }
 
     /// The run its outputs are on.
@@ -198,13 +208,20 @@ impl Pass {
     ///
     /// [DecodeError]; the decoder is fed no more then, and [Self::finish] keeps what it made.
     pub fn step(&mut self, grows: Option<Nanos<i64>>) -> Result<Stepped, DecodeError> {
+        let mut counting = self.counts.as_ref().map(|counts| counts.batch());
         let batch = self.inputs.next(&self.captures, grows)?;
         let fed = !batch.is_empty();
         if fed && let Some(mut running) = self.running.take() {
+            let feeds = counting.as_mut().map(|counting| counting.feeds(&batch));
             let step = running.feed(batch).or_else(|error| self.keep(error))?;
+            if let (Some(counting), Some(feeds)) = (&counting, &feeds) {
+                counting.decoded(feeds);
+            }
             self.write(&step)?;
             self.running = Some(running);
         }
+        // its end counts the time of the whole step
+        drop(counting);
         let progress = self.inputs.progress();
         let share = progress.read.get().saturating_mul(1_000).checked_div(progress.held.get()).unwrap_or(0);
         Ok(Stepped {

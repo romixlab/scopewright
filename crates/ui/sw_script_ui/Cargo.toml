@@ -11,6 +11,18 @@ publish = false
 
 [dependencies]
 egui = { workspace = true }
+# the tile as a widget: its entry in the menu, its saved form
+inventory = { workspace = true }
+serde = { workspace = true }
+typetag = { workspace = true }
+ve_basics = { workspace = true }
+ve_theme = { workspace = true }
+ve_widget = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std"] }
+# the commands by path, whose table the completion reads
+sw_commands = { workspace = true }
 sw_api = { workspace = true, features = ["local"] }
 sw_api_types = { workspace = true, features = ["std"] }
 sw_panels = { workspace = true }
@@ -18,7 +30,14 @@ sw_script = { workspace = true }
 sw_script_api = { workspace = true, features = ["std"] }
 
 [dev-dependencies]
-ww_api = { workspace = true }
+egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
+futures-lite = { workspace = true }
+serde_json = { workspace = true }
+sw_actors = { workspace = true }
+sw_agent = { workspace = true }
+sw_panel_testkit = { workspace = true }
+sw_script_rhai = { workspace = true }
+sw_settings = { workspace = true }
 
 [lints]
 workspace = true

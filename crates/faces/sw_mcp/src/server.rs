@@ -4,6 +4,7 @@ use crate::activity::{Caller, Running};
 use crate::calls::{self, Request, Tool};
 use crate::catalogue::Page;
 use crate::guide::{guide, guide_tool};
+use crate::pictures::Reply;
 use crate::streams;
 use crate::{FaceError, Root, catalogue, marks};
 use core::future::Future;
@@ -268,10 +269,10 @@ impl Session {
         cx
     }
 
-    /// The text the tool `name` answers with: JSON, or a topic of the guide.
-    async fn run(&self, connection: Connection, name: &str, args: &JsonObject) -> Result<String, FaceError> {
+    /// What the tool `name` answers with: JSON, a picture beside it, or a topic of the guide.
+    async fn run(&self, connection: Connection, name: &str, args: &JsonObject) -> Result<Vec<ContentBlock>, FaceError> {
         if name == "guide" {
-            return guide(args);
+            return Ok(vec![ContentBlock::text(guide(args)?)]);
         }
         let root = &self.shared.root;
         let limits = &self.shared.settings;
@@ -279,8 +280,8 @@ impl Session {
         let answer = match name {
             "list" => list(root, &cx, args, limits).await,
             "describe" => describe(root, &cx, args).await,
-            "query" => call(root, &cx, Tool::Query, args, limits.reply_max).await,
-            "execute" => call(root, &cx, Tool::Execute, args, limits.reply_max).await,
+            "query" => return call(root, &cx, Tool::Query, args, limits.reply_max).await,
+            "execute" => return call(root, &cx, Tool::Execute, args, limits.reply_max).await,
             "batch" => calls::batch(root, args, limits, || self.context(connection)).await,
             "follow" => streams::follow(root, &cx, self.shared.clock.as_ref(), args, limits.reply_max).await,
             "send" => streams::send(root, &cx, args, limits).await,
@@ -288,7 +289,7 @@ impl Session {
                 "no such tool: `guide`, `list`, `describe`, `query`, `execute`, `batch`, `follow` and `send` are",
             )),
         };
-        answer.map(|json| json.to_string())
+        answer.map(|json| vec![ContentBlock::text(json.to_string())])
     }
 
     /// `work`, with a progress notification on `token` every [PROGRESS_EVERY] while it runs.
@@ -350,8 +351,8 @@ async fn describe(root: &Root, cx: &CallContext, args: &JsonObject) -> Result<Va
 }
 
 /// The `query` and `execute` tools: one call.
-async fn call(root: &Root, cx: &CallContext, tool: Tool, args: &JsonObject, reply_max: ReplySize) -> Result<Value, FaceError> {
-    calls::call(root, cx, tool, &Request::of(args)?, reply_max).await
+async fn call(root: &Root, cx: &CallContext, tool: Tool, args: &JsonObject, reply_max: ReplySize) -> Result<Vec<ContentBlock>, FaceError> {
+    calls::call(root, cx, tool, &Request::of(args)?, reply_max).await.map(Reply::into_content)
 }
 
 /// The `limit` of a `list`, at most `page_max`, which it also is when absent.
@@ -429,7 +430,7 @@ impl ServerHandler for Session {
             () = context.ct.cancelled() => return Err(ErrorData::invalid_request("the call was cancelled", None)),
         };
         let result = match outcome {
-            Ok(text) => CallToolResult::success(vec![ContentBlock::text(text)]),
+            Ok(content) => CallToolResult::success(content),
             Err(error) => CallToolResult::error(vec![ContentBlock::text(error.to_string())]),
         };
         Ok(result.into())

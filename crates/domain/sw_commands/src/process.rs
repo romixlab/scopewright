@@ -39,6 +39,8 @@ pub(crate) struct Process {
     pub(crate) describers: Arc<Describers>,
     /// What a save keeps of the analyses' results, in each session (TL-230).
     pub(crate) analysis: Arc<Mutex<sw_settings::AnalysisSettings>>,
+    /// The program's settings of an export, below a project's own (FILE-15).
+    pub(crate) exports: Mutex<sw_settings::ExportsSettings>,
     sessions: Mutex<Sessions<Session>>,
     /// The folders the untitled project of a new session goes in; none for sessions in memory.
     #[cfg(not(target_arch = "wasm32"))]
@@ -57,6 +59,10 @@ pub(crate) struct Process {
     pub(crate) updater: Mutex<Option<Arc<dyn crate::updates::Updater>>>,
     /// The scripts of the sessions and their runs (SCR-1).
     pub(crate) scripts: crate::scripts::Scripting,
+    /// The app that takes the pictures of its windows, once it said so (AI-33).
+    pub(crate) photographer: Mutex<Option<Arc<dyn crate::pictures::Photographer>>>,
+    /// The lassos the person drew (AI-34).
+    pub(crate) lassos: Mutex<crate::pictures::Lassos>,
     pub(crate) devices: Devices,
     /// The WireWeaver hub, once the app gave one.
     pub(crate) hub: Mutex<Option<Arc<dyn HubPort>>>,
@@ -105,6 +111,7 @@ impl Process {
             limits: common.limits.clone(),
             describers: common.describers.clone(),
             analysis: common.analysis.clone(),
+            exports: Mutex::default(),
             sessions: Mutex::new(Sessions::new(Arc::new(first))),
             #[cfg(not(target_arch = "wasm32"))]
             folders: Mutex::default(),
@@ -116,6 +123,8 @@ impl Process {
             arranger: Mutex::default(),
             updater: Mutex::default(),
             scripts: crate::scripts::Scripting::default(),
+            photographer: Mutex::default(),
+            lassos: Mutex::default(),
             devices: Devices::default(),
             hub: Mutex::default(),
             demo: Mutex::default(),
@@ -182,7 +191,8 @@ impl Process {
         self.follow_presence();
     }
 
-    /// Takes the actors that left out of every session's view, and tells the callers that follow the presence there.
+    /// Takes the actors that left out of every session's view, tells the callers that follow the presence there, and
+    /// ends the runs of tracks those actors made (SCR-1).
     fn follow_presence(&self) {
         for session in self.sessions() {
             let connected: Vec<_> = self.actors.list().iter().map(|actor| actor.id).collect();
@@ -190,6 +200,8 @@ impl Process {
             if moved {
                 session.publish_presence();
             }
+            let now = session.clock.now();
+            session.change_tapes(|tapes| tapes.finish_made_of_left(&connected, now));
         }
     }
 
@@ -302,6 +314,18 @@ impl Process {
         }
     }
 
+    /// Where a script's output goes that is no longer kept in memory (SCR-1); `None` for sessions in memory.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn script_output(&self) -> Option<std::path::PathBuf> {
+        locked(&self.folders).as_ref().map(sw_paths::Folders::script_output)
+    }
+
+    /// The web keeps no files.
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn script_output(&self) -> Option<std::path::PathBuf> {
+        None
+    }
+
     /// The spilled untitled projects left in the untitled folder at start, still not opened or discarded (PLAT-20).
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn recoverable(&self) -> Vec<crate::recovery::Recoverable> {
@@ -336,6 +360,7 @@ impl Process {
             crate::tabs::end(self, id);
             self.scripts.forget(id);
             locked(&self.links).forget(id);
+            locked(&self.lassos).forget(id);
             session.feed.wake();
             self.note(ChangeKind::Sessions);
             self.withdraw_moved();

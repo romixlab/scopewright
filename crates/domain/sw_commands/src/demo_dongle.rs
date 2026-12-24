@@ -86,7 +86,7 @@ pub(crate) fn let_go(session: &Session) {
 }
 
 /// Moves `device` on with `clock` until it is unplugged or fails.
-async fn run(clock: Arc<dyn crate::Clock>, device: Weak<dyn DemoDevice>) {
+pub(crate) async fn run(clock: Arc<dyn crate::Clock>, device: Weak<dyn DemoDevice>) {
     let mut last = clock.now();
     loop {
         clock.sleep_until(SessionTime::new(Nanos::new(last.raw() + STEP.get()))).await;

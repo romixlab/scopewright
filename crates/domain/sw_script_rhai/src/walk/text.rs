@@ -1,0 +1,90 @@
+//! A text in parts: its functions with their bodies, and its lines.
+
+use rhai::{AST, ASTNode, Position, Stmt};
+
+/// A function of a text, a closure among them.
+pub struct Function {
+    pub name: String,
+    pub params: Vec<String>,
+    pub body: Vec<Stmt>,
+    /// Where its body starts.
+    pub at: Position,
+}
+
+/// The functions of `ast`.
+///
+/// The engine keeps the type of a body to itself, but it walks through one: a tree with only that function in it gives
+/// its statements. Two functions with one name and as many parameters, for two types of `this`, get both bodies.
+pub fn functions(ast: &AST) -> Vec<Function> {
+    let made = ast.iter_fn_def().map(|function| {
+        let is_it = |name: &str, params: usize| name == function.name.as_str() && params == function.params.len();
+        let mut body = Vec::new();
+        ast.clone_functions_only_filtered(|_, _, _, name, params| is_it(name, params)).walk(&mut |path| {
+            if let [ASTNode::Stmt(statement)] = path {
+                body.push((*statement).clone());
+            }
+            true
+        });
+        Function {
+            name: function.name.to_string(),
+            params: function.params.iter().map(ToString::to_string).collect(),
+            body,
+            at: function.body.start_position(),
+        }
+    });
+    made.collect()
+}
+
+/// The lines of a text.
+pub struct Lines<'t>(Vec<&'t str>);
+
+impl<'t> Lines<'t> {
+    /// The lines of `text`.
+    pub fn new(text: &'t str) -> Self {
+        Self(text.split('\n').collect())
+    }
+
+    /// Whether a `(` stands from `from` to before `to`; also when one of them has no place.
+    pub fn opens_between(&self, from: Position, to: Position) -> bool {
+        let (Some(first), Some(last)) = (from.line(), to.line()) else { return true };
+        let (start, end) = (column(from), column(to));
+        (first..=last).any(|number| {
+            let line = number.checked_sub(1).and_then(|index| self.0.get(index)).copied().unwrap_or_default();
+            let skipped = if number == first { start } else { 0 };
+            let taken = if number == last { end } else { usize::MAX };
+            line.chars().take(taken).skip(skipped).any(|letter| letter == '(')
+        })
+    }
+
+    /// Whether the last letter before `at` on its line is a `)`; also when `at` has no place or starts its line.
+    pub fn closes_before(&self, at: Position) -> bool {
+        let line = at.line().and_then(|number| self.0.get(number.checked_sub(1)?));
+        let before: Option<String> = line.map(|line| line.chars().take(column(at)).collect());
+        before.is_none_or(|before| before.trim_end().is_empty() || before.trim_end().ends_with(')'))
+    }
+}
+
+/// How many letters stand before `at` on its line.
+fn column(at: Position) -> usize {
+    at.position().map_or(0, |column| column.saturating_sub(1))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_parenthesis_is_found_between_two_places() {
+        let lines = Lines::new("a & (1 != 0);\nb & 1 != 0;");
+        assert!(lines.opens_between(Position::new(1, 3), Position::new(1, 6)));
+        assert!(!lines.opens_between(Position::new(2, 3), Position::new(2, 5)));
+        assert!(lines.opens_between(Position::NONE, Position::new(2, 5)), "nothing is claimed without a place");
+    }
+
+    #[test]
+    fn a_closed_parenthesis_is_found_before_a_place() {
+        let lines = Lines::new("(0 == a) & 1;\n0 == a & 1;");
+        assert!(lines.closes_before(Position::new(1, 10)));
+        assert!(!lines.closes_before(Position::new(2, 8)));
+    }
+}

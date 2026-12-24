@@ -9,6 +9,7 @@ mod held;
 mod limits;
 mod marks;
 mod opening;
+mod pictures;
 mod streams;
 mod updates;
 
@@ -28,7 +29,8 @@ use sw_api_types::{ApprovalOwned, SessionTime};
 use sw_commands::{Clock, Commands, Served, Threads};
 use sw_fake_device::{FakeNumbers, FakePortwright};
 use sw_mcp::McpFace;
-use sw_settings::McpSettings;
+use sw_script_rhai::Rhai;
+use sw_settings::{McpSettings, ScriptsSettings};
 use tokio::sync::mpsc;
 use tokio::time::Instant;
 use wire_weaver::CallContext;
@@ -99,6 +101,7 @@ impl Bench {
         let clock = Arc::new(TokioClock { zero: Instant::now() });
         let actors = Actors::new("roman", Settings::default(), clock.now()).expect("the person joins");
         let commands = Commands::new(Arc::new(actors), clock, Arc::new(Threads), [7; 16]);
+        commands.use_scripts(Arc::new(Rhai), ScriptsSettings::default());
         let device = Arc::new(FakePortwright::new());
         commands.mount("pw0", device.clone()).expect("pw0 is a role");
         let numbers = Arc::new(FakeNumbers::new());

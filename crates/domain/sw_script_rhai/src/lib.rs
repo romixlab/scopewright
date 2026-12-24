@@ -8,10 +8,13 @@ mod bytes;
 mod decode;
 mod engine;
 mod item;
+mod memory;
 mod meter;
+mod nested;
 mod node;
 mod program;
 mod value;
+mod waits;
 mod walk;
 
 use std::sync::Arc;
@@ -43,7 +46,13 @@ impl Language for Rhai {
         analyse::run(text, input, settings, limits, go)
     }
 
-    fn decoder(&self, name: &str, text: &str, limits: &Limits) -> Result<DecoderKind, Fault> {
-        decode::kind(name, text, limits)
+    fn decoder(
+        &self,
+        name: &str,
+        text: &str,
+        limits: &Limits,
+        go: Arc<dyn Fn() -> Go + Send + Sync>,
+    ) -> Result<DecoderKind, Fault> {
+        decode::kind(name, text, limits, go)
     }
 }

@@ -22,14 +22,14 @@ use sw_timeline_ui::{SPECTRUM_VIEW, SpectrumWidget, TimelinePanel};
 const TONE_HZ: f64 = 1_000.0;
 
 /// A clip of [SECONDS] at [RATE] of a sine at [TONE_HZ], at half of full scale.
-fn tone() -> Vec<i64> {
+pub(crate) fn tone() -> Vec<i64> {
     let samples = i64::from(RATE * SECONDS);
     let at = |k: i64| (std::f64::consts::TAU * TONE_HZ * k as f64 / f64::from(RATE)).sin();
     (0..samples).map(|k| (at(k) * f64::from(i16::MAX) * 0.5).round() as i64).collect()
 }
 
 /// The run of the session's one clip, with its track.
-fn sound(commands: &Commands, track: TrackId) -> TrackRef {
+pub(crate) fn sound(commands: &Commands, track: TrackId) -> TrackRef {
     let snapshot = commands.captures().store().snapshot().expect("a snapshot");
     TrackRef {
         run: snapshot.closed.first().copied().expect("the clip's run"),

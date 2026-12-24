@@ -1,7 +1,7 @@
 //! Another span for a result lane (TL-361): the whole track, or the selection.
 //!
 //! The lane keeps its place, its settings and its track; what it showed stays until its new result shows.
-//! [offers] lists the entries of the lane's menu, and of the card over the part the lane does not cover.
+//! `offers` lists the entries of the lane's menu, and of the card over the part the lane does not cover.
 //! `session.analyses.set_span` runs them; [refused] says why it would not.
 
 use crate::analysis::span::shown_covers;

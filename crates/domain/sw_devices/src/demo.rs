@@ -212,6 +212,10 @@ impl HubPort for DemoPort {
         self.shared.inner.sound(key)
     }
 
+    fn demo_apart(&self) -> BoxFuture<'_, Result<Option<Arc<dyn DemoDevice>>, Error>> {
+        Box::pin(async move { self.shared.maker.start().await.map(Some) })
+    }
+
     fn plug_demo(&self) -> BoxFuture<'_, Result<Option<DemoPlug>, Error>> {
         Box::pin(async move {
             let running = self.shared.held().plugged.upgrade();

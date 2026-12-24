@@ -3,7 +3,8 @@
 
 use crate::drawn::Drawn;
 use crate::hints::time_at;
-use crate::spans::{session_span, track_name};
+use crate::names::track_name;
+use crate::spans::session_span;
 use egui::{CursorIcon, Pos2, Ui};
 use eventfull_timeline::widget::{LaneAction, LaneActionChosen, LaneActions, LaneId, SelectionActions, Timeline};
 use eventfull_view::lanes::Entry;

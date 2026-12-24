@@ -13,7 +13,7 @@ use sw_script_api::{
     NewScriptOwned, ScriptRunId, ScriptRunOn, ScriptRunOwned, ScriptRunSpec, ScriptRunStateOwned, ScriptUse, Scripts as _, ScriptsError,
 };
 use sw_script_rhai::Rhai;
-use sw_settings::ScriptsSettings;
+use sw_settings::{ScriptEnd, ScriptsSettings};
 use wire_weaver::call::CallError;
 use wire_weaver::{CallContext, ConnectionId};
 use ww_api::prelude::MaxLen;
@@ -33,12 +33,17 @@ print(pw0.plug.vbus_mode.len());
 "##;
 
 struct Bench {
+    commands: Commands,
     served: Served,
     mock: MockPortwright,
 }
 
 impl Bench {
     fn new() -> Self {
+        Self::with(ScriptsSettings::default())
+    }
+
+    fn with(settings: ScriptsSettings) -> Self {
         let clock = Arc::new(SystemClock::new());
         let actors = Actors::new("roman", Settings::default(), clock.now()).expect("the person joins");
         let agent = Joining {
@@ -49,10 +54,10 @@ impl Bench {
         };
         actors.join(AGENT, &agent, clock.now()).expect("the agent joins");
         let commands = Commands::new(Arc::new(actors), clock, Arc::new(Threads), [7; 16]);
-        commands.use_scripts(Arc::new(Rhai), ScriptsSettings::default());
+        commands.use_scripts(Arc::new(Rhai), settings);
         let mock = MockPortwright::start();
         commands.mount("pw0", mock.api()).expect("pw0 is a role");
-        Self { served: commands.served(), mock }
+        Self { served: commands.clone().served(), commands, mock }
     }
 
     /// Runs `text` as the caller of `cx`, who saw its list when `seen`.
@@ -91,6 +96,24 @@ impl Bench {
             assert!(from.elapsed() < WAIT_MAX, "it comes in time");
             std::thread::sleep(Duration::from_millis(2));
         }
+    }
+
+    /// Waits until `run` is as `is_so` says.
+    #[track_caller]
+    fn is(&self, run: ScriptRunId, is_so: impl Fn(&ScriptRunStateOwned) -> bool) {
+        self.until(|| {
+            let status = block_on(self.served.scripts().status(&person(), run)).expect("the run is kept");
+            is_so(&status.state).then_some(())
+        });
+    }
+
+    fn stop(&self, run: ScriptRunId) {
+        block_on(self.served.scripts().stop(&person(), run)).expect("the run is known");
+    }
+
+    /// The mode of plug VBUS.
+    fn vbus_mode(&self) -> String {
+        self.mock.look(|state| format!("{:?}", state.plug_vbus_mode))
     }
 
     fn lines(&self, run: ScriptRunId) -> Vec<String> {
@@ -157,4 +180,72 @@ fn an_agents_script_asks_as_the_agent_does_and_a_no_ends_it() {
     let ended = bench.ended(run);
     assert!(matches!(ended.state, ScriptRunStateOwned::Failed { .. }), "{ended:?}");
     assert_eq!(bench.mock.look(|state| format!("{:?}", state.plug_vbus_mode)), "ForceOff");
+}
+
+/// Switches plug VBUS on and leaves it so.
+const LEAVE_ON: &str = r##"pw0.plug.vbus_mode = #{ ForceOn: #{ max_voltage: q("5.5 V") } };"##;
+/// The property it writes.
+const VBUS_MODE: &str = "devices.pw0.plug.vbus_mode";
+
+#[test]
+fn a_property_left_away_from_its_value_is_listed() {
+    let bench = Bench::new();
+    let ended = bench.ended(bench.start(&person(), LEAVE_ON, true).expect("it starts"));
+    assert_eq!(ended.state, ScriptRunStateOwned::Done);
+    let left_on: Vec<_> = ended.left_on.iter().map(|left| left.path.as_str()).collect();
+    assert_eq!(left_on, [VBUS_MODE]);
+    assert_ne!(bench.vbus_mode(), "ForceOff", "it is still on");
+}
+
+#[test]
+fn a_run_puts_its_properties_back_through_the_gate() {
+    let settings = ScriptsSettings { at_end: ScriptEnd::PutBack, ..ScriptsSettings::default() };
+    let bench = Bench::with(settings);
+    let ended = bench.ended(bench.start(&person(), LEAVE_ON, true).expect("it starts"));
+    assert_eq!(ended.state, ScriptRunStateOwned::Done);
+    assert_eq!(bench.vbus_mode(), "ForceOff", "it is as before the run");
+    assert!(ended.left_on.is_empty(), "nothing is left on: {:?}", ended.left_on);
+    let acts = bench.acts();
+    let writes = acts.iter().filter(|(actor, path)| *actor == ended.actor && path == VBUS_MODE);
+    assert_eq!(writes.count(), 2, "the way back is an act of the script too: {acts:?}");
+}
+
+#[test]
+fn a_stop_ends_a_long_sleep_at_once() {
+    let bench = Bench::new();
+    let run = bench.start(&person(), r#"on_end(|| print("off")); sleep(q("1 h"));"#, true).expect("it starts");
+    bench.is(run, |state| *state == ScriptRunStateOwned::Waiting);
+    let from = Instant::now();
+    bench.stop(run);
+    let ended = bench.ended(run);
+    assert!(from.elapsed() < Duration::from_millis(100), "it took {:?}", from.elapsed());
+    assert_eq!(ended.state, ScriptRunStateOwned::Stopped);
+    assert_eq!(bench.lines(run), ["off"], "its cleanup ran");
+}
+
+#[test]
+fn a_held_run_goes_on_and_a_stop_ends_one() {
+    let bench = Bench::new();
+    let run = bench.start(&person(), r#"loop { sleep(q("1 ms")); }"#, true).expect("it starts");
+    let pause = |paused| block_on(bench.served.scripts().pause(&person(), run, paused)).expect("the run is known");
+    pause(true);
+    bench.is(run, |state| *state == ScriptRunStateOwned::Paused);
+    pause(false);
+    bench.is(run, |state| *state != ScriptRunStateOwned::Paused);
+    pause(true);
+    bench.is(run, |state| *state == ScriptRunStateOwned::Paused);
+    bench.stop(run);
+    assert_eq!(bench.ended(run).state, ScriptRunStateOwned::Stopped);
+}
+
+#[test]
+fn a_device_that_connects_during_a_run_is_found() {
+    let bench = Bench::new();
+    let text = r#"print("waits"); loop { try { print(pw1.plug.vbus); break; } catch { sleep(q("10 ms")); } }"#;
+    let run = bench.start(&person(), text, true).expect("it starts");
+    bench.until(|| (!bench.lines(run).is_empty()).then_some(()));
+    let mock = MockPortwright::start();
+    bench.commands.mount("pw1", mock.api()).expect("pw1 is a role");
+    assert_eq!(bench.ended(run).state, ScriptRunStateOwned::Done);
+    assert_eq!(bench.lines(run).len(), 2, "it read the new device");
 }

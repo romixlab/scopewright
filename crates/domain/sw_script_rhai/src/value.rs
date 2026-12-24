@@ -2,12 +2,46 @@
 
 use crate::engine::{Failed, fail};
 use rhai::{Blob, Dynamic, Engine, FLOAT, INT, ImmutableString, Map, Position};
+use std::cmp::Ordering;
 use std::time::Duration;
 use sw_api_types::{SessionSpan, SessionTime};
 use sw_script::Value;
-use sw_script::decimal::Decimal;
-use ww_quantity::{DynQuantity, float_number, parse_quantity, whole_number};
+use sw_script::decimal::{Decimal, Worked, finite, inverse, kind_of, product, scaled, sum, written};
+use sw_script::value::DEPTH_MAX;
+use ww_quantity::{DynQuantity, parse_quantity, whole_number};
 use ww_si::Prefix;
+
+/// Longest text of a quantity or a unit, in bytes.
+const TEXT_MAX: usize = 64;
+/// Largest value a command is given: its parts at every level, and the bytes of its texts and blobs.
+const SIZE_MAX: usize = 16_000_000;
+/// The nanoseconds of a second.
+const SECOND: u64 = 1_000_000_000;
+/// The power of ten of a nanosecond.
+const NANO: i32 = -9;
+/// Each operator of two floats, its assignment, and what it computes.
+const FLOATS: [(&str, &str, fn(FLOAT, FLOAT) -> FLOAT); 6] = [
+    ("+", "+=", |a, b| a + b),
+    ("-", "-=", |a, b| a - b),
+    ("*", "*=", |a, b| a * b),
+    ("/", "/=", |a, b| a / b),
+    ("%", "%=", |a, b| a % b),
+    ("**", "**=", FLOAT::powf),
+];
+/// The language's functions of a float whose result may be no number.
+const FUNCTIONS: [(&str, fn(FLOAT) -> FLOAT); 11] = [
+    ("sqrt", FLOAT::sqrt),
+    ("exp", FLOAT::exp),
+    ("ln", FLOAT::ln),
+    ("log", FLOAT::log10),
+    ("asin", FLOAT::asin),
+    ("acos", FLOAT::acos),
+    ("acosh", FLOAT::acosh),
+    ("atanh", FLOAT::atanh),
+    ("sinh", FLOAT::sinh),
+    ("cosh", FLOAT::cosh),
+    ("to_degrees", FLOAT::to_degrees),
+];
 
 /// `value` as the script holds it.
 pub fn to_script(value: Value) -> Dynamic {
@@ -28,20 +62,37 @@ pub fn to_script(value: Value) -> Dynamic {
     }
 }
 
-/// `value` of the script as the app takes it.
+/// `value` of the script as the app takes it. Values the script shares, such as those a closure captured, are copied
+/// at every level.
 pub fn from_script(value: &Dynamic) -> Result<Value, String> {
-    let value = value.flatten_clone();
-    if let Some(plain) = plain(&value) {
-        return Ok(plain);
-    }
+    from_within(value, DEPTH_MAX, &mut { SIZE_MAX })
+}
+
+/// `value` with at most `depth` levels, its size taken from `left`. A shared list may hold itself, even twice.
+fn from_within(value: &Dynamic, depth: usize, left: &mut usize) -> Result<Value, String> {
+    let below = depth.checked_sub(1).ok_or_else(|| format!("a command takes no value nested deeper than {DEPTH_MAX}"))?;
+    take(left, 1)?;
     if let Some(values) = value.read_lock::<rhai::Array>() {
-        return values.iter().map(from_script).collect::<Result<_, _>>().map(Value::List);
+        return values.iter().map(|value| from_within(value, below, left)).collect::<Result<_, _>>().map(Value::List);
     }
     if let Some(fields) = value.read_lock::<Map>() {
-        let fields = fields.iter().map(|(name, value)| Ok((name.to_string(), from_script(value)?)));
+        let fields = fields.iter().map(|(name, value)| Ok((name.to_string(), from_within(value, below, left)?)));
         return fields.collect::<Result<_, String>>().map(Value::Map);
     }
-    app_type(&value).ok_or_else(|| format!("a command takes no {}", value.type_name()))
+    let value = value.flatten_clone();
+    match plain(&value).or_else(|| app_type(&value)) {
+        Some(Value::Float(number)) => finite(number).map(Value::Float),
+        Some(Value::Text(text)) => take(left, text.len()).map(|()| Value::Text(text)),
+        Some(Value::Bytes(bytes)) => take(left, bytes.len()).map(|()| Value::Bytes(bytes)),
+        Some(other) => Ok(other),
+        None => Err(format!("a command takes no {}", value.type_name())),
+    }
+}
+
+/// Takes `size` from what is `left` for one value.
+fn take(left: &mut usize, size: usize) -> Result<(), String> {
+    *left = left.checked_sub(size).ok_or_else(|| format!("a command takes no value of more than {SIZE_MAX} parts and bytes"))?;
+    Ok(())
 }
 
 /// `value` when it is one of the language's own that holds no others.
@@ -76,11 +127,17 @@ fn app_type(value: &Dynamic) -> Option<Value> {
 /// How long `quantity` is.
 pub fn span(quantity: &DynQuantity) -> Result<SessionSpan, String> {
     let second = parse_quantity("1 s", None)?.unit;
-    let seconds = quantity.convert(&second)?.to_f64();
+    let own = quantity.convert(&second)?;
+    if let Some(nanos) = Decimal::of(&own).and_then(|number| number.at(NANO)) {
+        let longest = if nanos < 0 { -i64::MAX } else { i64::MAX };
+        return Ok(SessionSpan::new(i64::try_from(nanos).unwrap_or(longest)));
+    }
+    // a part of a nanosecond
+    let seconds = own.to_f64();
     let length = Duration::try_from_secs_f64(seconds.abs()).map_err(|error| format!("{quantity} is no time to use: {error}"))?;
     // a longer time than the session's clock holds is its longest
-    let nanos = i64::try_from(length.as_nanos()).unwrap_or(i64::MAX);
-    Ok(SessionSpan::new(if seconds < 0.0 { -nanos } else { nanos }))
+    let long = SessionSpan::new(i64::try_from(length.as_nanos()).unwrap_or(i64::MAX));
+    Ok(if seconds < 0.0 { SessionSpan::new(-long.get()) } else { long })
 }
 
 /// `span` as a quantity in seconds.
@@ -89,80 +146,210 @@ fn seconds(span: SessionSpan) -> Result<DynQuantity, String> {
     Ok(DynQuantity::new(Prefix::Nano, whole_number(span.get().into()), second))
 }
 
-/// `a` and `b` added, `b` negated for a difference: exact in decimal where the numbers allow it.
-fn sum(a: &DynQuantity, b: &DynQuantity, is_minus: bool) -> Result<DynQuantity, String> {
-    let same = b.convert(&a.unit)?;
-    let own = a.convert(&a.unit)?;
-    if let (Some(own), Some(same)) = (Decimal::of(&own), Decimal::of(&same)) {
-        let total = own.plus(if is_minus { same.negated() } else { same });
-        if let Some(sum) = total.and_then(|total| exact(total, a, b)) {
-            return Ok(sum);
-        }
+/// The quantity `text` writes.
+fn quantity(text: &str) -> Result<DynQuantity, String> {
+    if text.len() > TEXT_MAX {
+        return Err(format!("a quantity is a number and its unit, such as `3.3 V`, not a text of {} bytes", text.len()));
     }
-    let same = if is_minus { -same.to_f64() } else { same.to_f64() };
-    Ok(DynQuantity::new(Prefix::Unit, float_number(own.to_f64() + same), a.unit.clone()))
+    let text = text.trim();
+    // a keyboard has no Ω
+    let quantity = match text.strip_suffix("ohm") {
+        Some(number) => parse_quantity(&format!("{number}Ω"), None)?,
+        None => parse_quantity(text, None)?,
+    };
+    finite(quantity.to_f64()).map_err(|why| format!("`{text}`: {why}"))?;
+    Ok(quantity)
 }
 
-/// `total` in the unit of `a`. Two whole numbers of one prefix keep it: times in ns are exact beyond a float's digits.
-fn exact(total: Decimal, a: &DynQuantity, b: &DynQuantity) -> Option<DynQuantity> {
-    let whole = |quantity: &DynQuantity| {
-        quantity.value.to_i128()?;
-        quantity.prefix.si()?.si_pow10()
-    };
-    let shared = whole(a).filter(|power| whole(b) == Some(*power));
-    let digits = shared.and_then(|power| total.at(i32::from(power)));
-    match digits.zip(a.prefix.si()) {
-        Some((digits, prefix)) => Some(DynQuantity::new(prefix, whole_number(digits), a.unit.clone())),
-        None => total.quantity(&a.unit),
+/// The number of `quantity` in `unit`, such as `mV`.
+fn number_in(quantity: &DynQuantity, unit: &str) -> Result<FLOAT, String> {
+    // a point of a scale, such as a temperature in °C, has its number in its own unit only
+    if quantity.symbol() == unit {
+        return finite(quantity.to_f64());
+    }
+    let one = self::quantity(&format!("1 {unit}"))?;
+    match product(quantity, &one, true)? {
+        Worked::Number(number) if ww_quantity::same_quantity(&quantity.unit, &one.unit) => Ok(number),
+        _ => Err(format!("{} is {}, `{unit}` is the unit of {}", written(quantity), kind_of(&quantity.unit), kind_of(&one.unit))),
     }
 }
 
 /// `a` against `b`; an error for two dimensions.
-fn compared(a: &DynQuantity, b: &DynQuantity) -> Result<std::cmp::Ordering, String> {
+fn compared(a: &DynQuantity, b: &DynQuantity) -> Result<Ordering, String> {
     let difference = sum(a, b, true)?.to_f64();
     difference.partial_cmp(&0.0).ok_or_else(|| format!("{a} and {b} do not compare"))
+}
+
+/// `at` as the timeline shows it: seconds from the session's start, exact.
+fn time_text(at: SessionTime) -> String {
+    let nanos = at.raw().unsigned_abs();
+    let sign = if at.raw() < 0 { "-" } else { "" };
+    let part = format!("{:09}", nanos % SECOND);
+    let part = part.trim_end_matches('0');
+    let point = if part.is_empty() { "" } else { "." };
+    format!("{sign}{}{point}{part} s", nanos / SECOND)
+}
+
+/// `at` moved by `by`, or back by it.
+fn moved(at: SessionTime, by: &DynQuantity, is_back: bool) -> Result<SessionTime, String> {
+    let by = span(by)?.get();
+    let nanos = if is_back { at.raw().checked_sub(by) } else { at.raw().checked_add(by) };
+    let nanos = nanos.ok_or_else(|| format!("{} moved that far is past what the session's clock holds", time_text(at)))?;
+    Ok(SessionTime::new(SessionSpan::new(nanos)))
+}
+
+fn between(a: SessionTime, b: SessionTime) -> Result<DynQuantity, String> {
+    let nanos = a.raw().checked_sub(b.raw()).ok_or_else(|| "the two times are too far apart".to_owned())?;
+    seconds(SessionSpan::new(nanos))
 }
 
 fn at_call<T>(result: Result<T, String>) -> Result<T, Failed> {
     result.map_err(|why| fail(why, Position::NONE))
 }
 
-/// Gives `engine` the quantities and the times.
-// TODO(SCR-1): products and quotients of quantities, and a quantity against a plain number
+fn worked(result: Result<Worked, String>) -> Result<Dynamic, Failed> {
+    at_call(result.map(|worked| match worked {
+        Worked::Number(number) => number.into(),
+        Worked::Quantity(quantity) => Dynamic::from(quantity),
+    }))
+}
+
+/// Gives `engine` the quantities, the times and the arithmetic of floats.
 pub fn register(engine: &mut Engine) {
+    floats(engine);
+    quantities(engine);
+    products(engine);
+    times(engine);
+    // the language's own `sleep` blocks the thread where no stop reaches it
+    engine.register_fn("sleep", |_: INT| at_call::<()>(Err("sleep takes a time: sleep(q(\"1 s\"))".to_owned())));
+    engine.register_fn("sleep", |_: FLOAT| at_call::<()>(Err("sleep takes a time: sleep(q(\"1 s\"))".to_owned())));
+}
+
+/// Ends the script where a float is no number any more: the language's own arithmetic goes on with infinity and NaN.
+fn floats(engine: &mut Engine) {
+    // with them on, the engine computes floats itself and never asks the functions below
+    engine.set_fast_operators(false);
+    for (name, assigned, work) in FLOATS {
+        engine.register_fn(name, move |a: FLOAT, b: FLOAT| at_call(finite(work(a, b))));
+        engine.register_fn(name, move |a: FLOAT, b: INT| at_call(finite(work(a, b as FLOAT))));
+        engine.register_fn(name, move |a: INT, b: FLOAT| at_call(finite(work(a as FLOAT, b))));
+        engine.register_fn(assigned, move |a: &mut FLOAT, b: FLOAT| at_call(finite(work(*a, b)).map(|number| *a = number)));
+        engine.register_fn(assigned, move |a: &mut FLOAT, b: INT| at_call(finite(work(*a, b as FLOAT)).map(|number| *a = number)));
+    }
+    for (name, work) in FUNCTIONS {
+        engine.register_fn(name, move |number: FLOAT| at_call(finite(work(number))));
+    }
+    engine.register_fn("log", |number: FLOAT, base: FLOAT| at_call(finite(number.log(base))));
+    engine.register_fn("hypot", |a: FLOAT, b: FLOAT| at_call(finite(a.hypot(b))));
+    engine.register_fn("parse_float", |text: ImmutableString| {
+        let number = text.trim().parse::<FLOAT>().map_err(|error| format!("the text is no number: {error}"));
+        at_call(number.and_then(finite))
+    });
+}
+
+fn quantities(engine: &mut Engine) {
     type Q = DynQuantity;
-    type T = SessionTime;
-    engine.register_type_with_name::<Q>("quantity").register_type_with_name::<T>("time");
-    engine.register_fn("q", |text: ImmutableString| at_call(parse_quantity(&text, None)));
-    engine.register_fn("to_string", |quantity: &mut Q| format!("{quantity:#}"));
-    engine.register_fn("to_debug", |quantity: &mut Q| format!("{quantity:#}"));
+    engine.register_type_with_name::<Q>("quantity");
+    engine.register_fn("q", |text: ImmutableString| at_call(quantity(&text)));
+    // a script need not know whether an answer is a text or a quantity already
+    engine.register_fn("q", |quantity: Q| quantity);
+    engine.register_fn("to_string", |quantity: &mut Q| written(quantity));
+    engine.register_fn("to_debug", |quantity: &mut Q| written(quantity));
     engine.register_fn("value", |quantity: &mut Q| quantity.to_f64());
+    engine.register_fn("value", |quantity: &mut Q, unit: ImmutableString| at_call(number_in(quantity, &unit)));
+    engine.register_fn("unit", |quantity: &mut Q| quantity.symbol());
     engine.register_fn("+", |a: Q, b: Q| at_call(sum(&a, &b, false)));
     engine.register_fn("-", |a: Q, b: Q| at_call(sum(&a, &b, true)));
-    engine.register_fn("<", |a: Q, b: Q| at_call(compared(&a, &b).map(std::cmp::Ordering::is_lt)));
-    engine.register_fn("<=", |a: Q, b: Q| at_call(compared(&a, &b).map(std::cmp::Ordering::is_le)));
-    engine.register_fn(">", |a: Q, b: Q| at_call(compared(&a, &b).map(std::cmp::Ordering::is_gt)));
-    engine.register_fn(">=", |a: Q, b: Q| at_call(compared(&a, &b).map(std::cmp::Ordering::is_ge)));
-    engine.register_fn("==", |a: Q, b: Q| at_call(compared(&a, &b).map(std::cmp::Ordering::is_eq)));
-    engine.register_fn("!=", |a: Q, b: Q| at_call(compared(&a, &b).map(std::cmp::Ordering::is_ne)));
+    engine.register_fn("-", |a: Q| at_call(scaled(&a, -1.0, false)));
+    engine.register_fn("<", |a: Q, b: Q| at_call(compared(&a, &b).map(Ordering::is_lt)));
+    engine.register_fn("<=", |a: Q, b: Q| at_call(compared(&a, &b).map(Ordering::is_le)));
+    engine.register_fn(">", |a: Q, b: Q| at_call(compared(&a, &b).map(Ordering::is_gt)));
+    engine.register_fn(">=", |a: Q, b: Q| at_call(compared(&a, &b).map(Ordering::is_ge)));
+    engine.register_fn("==", |a: Q, b: Q| at_call(compared(&a, &b).map(Ordering::is_eq)));
+    engine.register_fn("!=", |a: Q, b: Q| at_call(compared(&a, &b).map(Ordering::is_ne)));
+}
 
-    engine.register_fn("to_string", |at: &mut T| format!("{} ns", at.raw()));
-    engine.register_fn("to_debug", |at: &mut T| format!("{} ns", at.raw()));
-    engine.register_fn("+", |at: T, by: Q| at_call(span(&by).map(|by| moved(at, by.get()))));
-    engine.register_fn("-", |at: T, by: Q| at_call(span(&by).map(|by| moved(at, by.get().saturating_neg()))));
-    engine.register_fn("-", |a: T, b: T| at_call(seconds(SessionSpan::new(a.raw().saturating_sub(b.raw())))));
+fn products(engine: &mut Engine) {
+    type Q = DynQuantity;
+    engine.register_fn("*", |a: Q, b: Q| worked(product(&a, &b, false)));
+    engine.register_fn("/", |a: Q, b: Q| worked(product(&a, &b, true)));
+    engine.register_fn("*", |a: Q, b: FLOAT| at_call(scaled(&a, b, false)));
+    engine.register_fn("*", |a: Q, b: INT| at_call(scaled(&a, b as FLOAT, false)));
+    engine.register_fn("*", |a: FLOAT, b: Q| at_call(scaled(&b, a, false)));
+    engine.register_fn("*", |a: INT, b: Q| at_call(scaled(&b, a as FLOAT, false)));
+    engine.register_fn("/", |a: Q, b: FLOAT| at_call(scaled(&a, b, true)));
+    engine.register_fn("/", |a: Q, b: INT| at_call(scaled(&a, b as FLOAT, true)));
+    engine.register_fn("/", |a: FLOAT, b: Q| worked(inverse(a, &b)));
+    engine.register_fn("/", |a: INT, b: Q| worked(inverse(a as FLOAT, &b)));
+}
+
+fn times(engine: &mut Engine) {
+    type Q = DynQuantity;
+    type T = SessionTime;
+    engine.register_type_with_name::<T>("time");
+    engine.register_fn("to_string", |at: &mut T| time_text(*at));
+    engine.register_fn("to_debug", |at: &mut T| time_text(*at));
+    engine.register_fn("+", |at: T, by: Q| at_call(moved(at, &by, false)));
+    engine.register_fn("+", |by: Q, at: T| at_call(moved(at, &by, false)));
+    engine.register_fn("-", |at: T, by: Q| at_call(moved(at, &by, true)));
+    engine.register_fn("-", |a: T, b: T| at_call(between(a, b)));
+    engine.register_fn("+", |_: T, _: T| {
+        at_call::<T>(Err("two times do not add: add a duration, such as `now() + q(\"1 s\")`".to_owned()))
+    });
     engine.register_fn("<", |a: T, b: T| a.raw() < b.raw());
     engine.register_fn("<=", |a: T, b: T| a.raw() <= b.raw());
     engine.register_fn(">", |a: T, b: T| a.raw() > b.raw());
     engine.register_fn(">=", |a: T, b: T| a.raw() >= b.raw());
     engine.register_fn("==", |a: T, b: T| a.raw() == b.raw());
     engine.register_fn("!=", |a: T, b: T| a.raw() != b.raw());
-
-    // the language's own `sleep` blocks the thread where no stop reaches it
-    engine.register_fn("sleep", |_: INT| at_call::<()>(Err("sleep takes a time: sleep(q(\"1 s\"))".to_owned())));
-    engine.register_fn("sleep", |_: FLOAT| at_call::<()>(Err("sleep takes a time: sleep(q(\"1 s\"))".to_owned())));
 }
 
-fn moved(at: SessionTime, by: i64) -> SessionTime {
-    SessionTime::new(SessionSpan::new(at.raw().saturating_add(by)))
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_shared_value_is_copied_at_every_level() {
+        let shared = Dynamic::from(7_i64).into_shared();
+        let inner = Dynamic::from_array(vec![shared.clone(), Dynamic::from(quantity("5 V").expect("5 V"))]);
+        let outer = Dynamic::from_array(vec![inner.into_shared(), shared]).into_shared();
+        let five = Value::Quantity(quantity("5 V").expect("5 V"));
+        let expected = Value::List(vec![Value::List(vec![Value::Integer(7), five]), Value::Integer(7)]);
+        assert_eq!(from_script(&outer), Ok(expected), "no level stays shared");
+    }
+
+    #[test]
+    fn a_value_nested_too_deep_is_refused() {
+        let nested = |levels: usize| (1..levels).fold(Dynamic::UNIT, |inner, _| Dynamic::from_array(vec![inner]));
+        from_script(&nested(DEPTH_MAX)).expect("the deepest that goes");
+        let error = from_script(&nested(DEPTH_MAX + 1)).expect_err("one too deep");
+        assert!(error.contains("nested deeper"), "{error}");
+    }
+
+    #[test]
+    fn shared_lists_that_double_at_each_level_end_with_an_error() {
+        let double = |inner: Dynamic, _| {
+            let inner = inner.into_shared();
+            Dynamic::from_array(vec![inner.clone(), inner])
+        };
+        let error = from_script(&(2..DEPTH_MAX).fold(Dynamic::UNIT, double)).expect_err("2^30 values");
+        assert!(error.contains("parts and bytes"), "{error}");
+    }
+
+    #[test]
+    fn a_float_that_is_no_number_does_not_go_out() {
+        for number in [FLOAT::NAN, FLOAT::INFINITY, FLOAT::NEG_INFINITY] {
+            from_script(&Dynamic::from_array(vec![number.into()])).expect_err("no number");
+        }
+    }
+
+    #[test]
+    fn a_length_of_time_is_exact_and_ends_at_the_clocks_longest() {
+        let span = |text: &str| span(&quantity(text).expect(text)).map(SessionSpan::get);
+        assert_eq!(span("9007199254740993 ns"), Ok(9_007_199_254_740_993), "past a float's digits");
+        assert_eq!(span("0.1 s"), Ok(100_000_000));
+        assert_eq!(span("99999999999999999999 s"), Ok(i64::MAX));
+        assert_eq!(span("-99999999999999999999 s"), Ok(-i64::MAX));
+        span("5 V").expect_err("a voltage is no time");
+    }
 }

@@ -1,7 +1,13 @@
-//! What a person reads of a command.
+//! What a person reads of a command: its docs, what it takes, what it does and a line that uses it.
 
-use crate::table::Table;
+pub mod shape;
+
+use crate::help::shape::{Member, Shape, written};
+use crate::table::{ANY_INDEX, Command, CommandKind, Table};
+use crate::value::Value;
+use serde_json::Value as Json;
 use sw_api_types::Effects;
+use ww_self::{ApiItemKindOwned, PropertyAccess};
 
 /// The help of one command.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -10,18 +16,211 @@ pub struct Help {
     pub path: String,
     /// Its docs.
     pub docs: String,
+    /// Its arguments, in order.
+    pub arguments: Vec<Argument>,
+    /// What a property holds, a stream gives or a sink takes, in words; empty for a method.
+    pub value: String,
     /// Its effects.
     pub effects: Effects,
+    /// Its effects in words: `writes to the device, loses data`.
+    pub does: String,
+    /// One line of a script that uses it. It starts with the path that was asked for, with 0 for each index left open.
+    pub example: String,
 }
 
-/// The help of the command `path` names.
+/// One argument of a command.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Argument {
+    /// Its name.
+    pub name: String,
+    /// What it takes, with its unit: `a quantity in V, from 0 V to 5 V`.
+    pub takes: String,
+    /// What it is for: the first sentence of its docs, empty without any.
+    pub about: String,
+    /// Whether it may be left out.
+    pub is_optional: bool,
+}
+
+/// The help of the command `path` names, whatever stands in its indices; `devices.` before a role may be left out.
 #[must_use]
 pub fn help(path: &str, table: &Table) -> Option<Help> {
-    let command = table.command(path)?;
+    let command = table.command(&table.rooted(path))?;
     let docs: Vec<&str> = command.item.docs.iter().map(|line| line.strip_prefix(' ').unwrap_or(line)).collect();
+    let takes = arguments_doc(command);
+    let members = takes.as_ref().map(|doc| in_order(command, Shape::of(doc))).unwrap_or_default();
+    let value = value_doc(command);
     Some(Help {
         path: command.path.clone(),
         docs: docs.join("\n"),
+        arguments: members.iter().map(argument).collect(),
+        value: value.as_ref().map(|doc| Shape::of(doc).words()).unwrap_or_default(),
         effects: command.effects,
+        does: does(command),
+        example: example(&path.replace(ANY_INDEX, "[0]"), command, &members, value.as_ref().map(Shape::of)),
     })
+}
+
+/// The schema of the arguments of `command`, an object by name; `None` for what takes none, or has a type no script
+/// can write.
+pub(crate) fn arguments_doc(command: &Command) -> Option<Json> {
+    let params = command.params();
+    if params.is_empty() {
+        return None;
+    }
+    ww_json::schema::args_schema(params, &command.model).ok()
+}
+
+/// The schema of what a property holds, a stream gives or a sink takes; `None` for a method and an array.
+pub(crate) fn value_doc(command: &Command) -> Option<Json> {
+    let ty = match &command.item.kind {
+        ApiItemKindOwned::Property { ty, .. }
+        | ApiItemKindOwned::Stream { ty, .. }
+        | ApiItemKindOwned::FlowSink { ty, .. }
+        | ApiItemKindOwned::StreamFn { ty, .. } => ty,
+        _ => return None,
+    };
+    ww_json::schema::type_schema(ty, &command.model).ok()
+}
+
+/// Whether `command` is a property a script may write.
+pub(crate) fn is_writable(command: &Command) -> bool {
+    match &command.item.kind {
+        ApiItemKindOwned::Property { access, .. } => !matches!(access, PropertyAccess::Const | PropertyAccess::ReadOnly { .. }),
+        _ => false,
+    }
+}
+
+/// The arguments of `command` in its order, which `takes` need not keep.
+pub(crate) fn in_order<'d>(command: &Command, takes: Shape<'d>) -> Vec<Member<'d>> {
+    let members = takes.members();
+    command.args().iter().filter_map(|name| members.iter().find(|member| member.name == *name).copied()).collect()
+}
+
+fn argument(member: &Member<'_>) -> Argument {
+    Argument {
+        name: member.name.to_owned(),
+        takes: member.shape.words(),
+        about: member.shape.about(),
+        is_optional: !member.is_required,
+    }
+}
+
+/// The line that uses `command`, written as `path`.
+fn example(path: &str, command: &Command, arguments: &[Member<'_>], value: Option<Shape<'_>>) -> String {
+    let value = || written(&value.map_or(Value::Unit, Shape::example));
+    let is_call = matches!(command.item.kind, ApiItemKindOwned::Method { .. } | ApiItemKindOwned::StreamFn { .. });
+    match command.kind {
+        CommandKind::Property if is_writable(command) => format!("{path} = {};", value()),
+        CommandKind::Property | CommandKind::Array => format!("{path};"),
+        CommandKind::Sink => format!("{path}.send([{}]);", value()),
+        CommandKind::Stream if !is_call => format!("{path}.open();"),
+        CommandKind::Method | CommandKind::Stream => format!("{path}({});", given(arguments)),
+    }
+}
+
+/// The arguments that must be given: in order, or by name when one before them may be left out.
+fn given(arguments: &[Member<'_>]) -> String {
+    let needed: Vec<_> = arguments.iter().filter(|argument| argument.is_required).collect();
+    let is_in_order = arguments.iter().take(needed.len()).all(|argument| argument.is_required);
+    if is_in_order {
+        needed.iter().map(|argument| written(&argument.shape.example())).collect::<Vec<_>>().join(", ")
+    } else {
+        written(&Value::Map(needed.iter().map(|argument| (argument.name.to_owned(), argument.shape.example())).collect()))
+    }
+}
+
+/// What `command` does, in words.
+fn does(command: &Command) -> String {
+    let declared = command.item.effects();
+    if command.kind != CommandKind::Array && declared.is_empty() {
+        return "does not say what it does, so it counts as losing data".to_owned();
+    }
+    let edits = if command.is_of_device { "writes to the device" } else { "changes the session or the app" };
+    let words = [
+        (Effects::READ, "changes nothing"),
+        (Effects::EDIT, edits),
+        (Effects::PERSIST, "writes to storage that survives a restart"),
+        (Effects::DESTRUCTIVE, "loses data"),
+        (Effects::PERMANENT, "changes the hardware for good"),
+        (Effects::OUTBOUND, "sends to the outside"),
+        (Effects::ACTUATE, "switches power or outputs, or moves something"),
+        (Effects::RESET, "restarts the device or drops its link"),
+        (Effects::JOB, "starts work that goes on after the call"),
+    ];
+    let has_unknown = !declared.unknown().is_empty();
+    let told = if has_unknown { declared } else { command.effects };
+    let mut known: Vec<&str> = words.into_iter().filter(|(effect, _)| told.contains(*effect)).map(|(_, words)| words).collect();
+    if has_unknown {
+        known.push("does something this version does not know, so it counts as losing data");
+    }
+    known.join(", ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fake_table;
+
+    fn told(path: &str) -> Help {
+        help(path, &fake_table()).expect(path)
+    }
+
+    #[test]
+    fn a_command_tells_its_arguments_and_what_it_does() {
+        let new = told("session.new");
+        assert_eq!(new.docs.lines().next(), Some("Opens a new, empty session and binds the caller to it."));
+        let [name] = &new.arguments[..] else { panic!("one argument: {new:?}") };
+        assert_eq!((name.name.as_str(), name.takes.as_str()), ("name", "a text of at most 64 bytes"));
+        assert!(name.is_optional, "it has a default");
+        assert_eq!(new.does, "changes the session or the app");
+        assert_eq!(told("session.list").does, "changes nothing");
+        assert!(help("session.nothing", &fake_table()).is_none(), "no command, no help");
+    }
+
+    #[test]
+    fn an_argument_tells_its_unit() {
+        let live = told("capture.live");
+        let every = live.arguments.iter().find(|argument| argument.name == "every").expect("an argument");
+        assert!(every.takes.starts_with("a quantity in ms"), "{every:?}");
+    }
+
+    #[test]
+    fn a_role_and_an_index_may_be_written_as_in_a_script() {
+        let mut table = fake_table();
+        let model = table.iter().next().expect("a command").model.clone();
+        table.add("devices.pw0.", &[7, 0], &model);
+        let undo = help("pw0.session.history.undo", &table).expect("a command of the device");
+        assert_eq!(undo.path, "devices.pw0.session.history.undo");
+        assert!(undo.example.starts_with("pw0.session.history.undo("), "{}", undo.example);
+        assert!(undo.does.starts_with("writes to the device"), "{}", undo.does);
+    }
+
+    #[test]
+    fn every_example_gives_arguments_the_command_takes() {
+        let table = fake_table();
+        for command in table.iter() {
+            let Some(doc) = arguments_doc(command) else {
+                assert!(command.params().is_empty(), "{} has a type without a schema", command.path);
+                continue;
+            };
+            let members = in_order(command, Shape::of(&doc));
+            assert_eq!(members.len(), command.args().len(), "{}", command.path);
+            let needed = members.iter().filter(|member| member.is_required);
+            let given = Value::Map(needed.map(|member| (member.name.to_owned(), member.shape.example())).collect());
+            let read = ww_json::Codec::new(&command.model).args_from_json(&given.to_json(), command.params());
+            assert!(read.is_ok(), "{}: {}: {:?}", command.path, written(&given), read.err());
+        }
+    }
+
+    #[test]
+    fn arguments_are_named_when_one_before_them_may_be_left_out() {
+        let doc = serde_json::json!({ "type": "object", "required": ["level"], "properties": {
+            "channel": { "type": "integer" },
+            "level": { "type": "string", "x-unit": "V" },
+        } });
+        let mut members = Shape::of(&doc).members();
+        assert_eq!(given(&members), r#"#{ level: q("1 V") }"#);
+        members.reverse();
+        assert_eq!(given(&members), r#"q("1 V")"#, "the last ones are left out");
+    }
 }

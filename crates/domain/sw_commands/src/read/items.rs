@@ -159,7 +159,7 @@ impl Opened<'_> {
     }
 
     /// `item`, decoded as `value`, as a page shows it, and at most how many bytes that takes as JSON.
-    fn view(&self, item: &PlacedItem, value: &ItemValue<'_>, detail: Detail) -> (ItemViewOwned, usize) {
+    pub(crate) fn view(&self, item: &PlacedItem, value: &ItemValue<'_>, detail: Detail) -> (ItemViewOwned, usize) {
         let line = clipped(&value.line(), ITEM_LINE_MAX);
         let mut size = ITEM_FRAME_JSON + json_len(&line);
         let fields = matches!(detail, Detail::Fields).then(|| {
@@ -219,7 +219,7 @@ fn passes_all(filter: &ItemFilterOwned) -> bool {
     filter.types.is_empty() && filter.text.is_none() && filter.field.is_none()
 }
 
-fn passes(filter: &ItemFilterOwned, value: &ItemValue<'_>) -> bool {
+pub(crate) fn passes(filter: &ItemFilterOwned, value: &ItemValue<'_>) -> bool {
     let typed = || {
         let own = name(value.type_name());
         filter.types.is_empty() || filter.types.iter().any(|name| name.as_str() == own.as_str())

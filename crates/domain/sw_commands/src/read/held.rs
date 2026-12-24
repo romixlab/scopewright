@@ -19,7 +19,7 @@ use sw_describe::Describers;
 use sw_items::act::WHO_LABEL;
 use sw_items::i2c::{BUS_DIMENSION, I2C_LABEL};
 use sw_reader::{ItemDecoder, TrackSource};
-use sw_session::{Run, Tapes};
+use sw_session::{Run, Tapes, made_shape};
 use wire_weaver::call::Error;
 use wire_weaver::shrink_wrap::DeserializeShrinkWrapOwned as _;
 use ww_api::prelude::MaxLen;
@@ -209,11 +209,11 @@ impl Held {
 }
 
 /// A track found, and what its items are read with.
-pub(super) struct Placed {
+pub(crate) struct Placed {
     pub(super) found: Found,
     pub(super) source: TrackSource,
     /// The ticks from its clock to the session's: a recording with a clock of its own has another shift than its run.
-    pub(super) shift: Ticks,
+    pub(crate) shift: Ticks,
     /// When its run was written, as [HeldRun] has it.
     pub(super) written: Option<Range<Tick>>,
 }
@@ -287,6 +287,15 @@ fn place_in_list(def: &TrackDefOwned, of_device: bool) -> u8 {
 }
 
 fn kind_of(def: &TrackDefOwned, source: Option<&DeviceSource>) -> TrackKind {
+    // a track a caller made says its kind itself (SCR-1)
+    if let Some(shape) = made_shape(|name| dimension(def, name)) {
+        return match shape {
+            TrackShape::Points => TrackKind::Points,
+            TrackShape::Spans => TrackKind::Spans,
+            TrackShape::Series => TrackKind::Series,
+            TrackShape::State => TrackKind::State,
+        };
+    }
     match &def.kind {
         TrackKindOwned::Series(_) => TrackKind::Series,
         TrackKindOwned::Events(EventsDef { ends: Ends::Spans, .. }) => TrackKind::Spans,
@@ -318,7 +327,7 @@ fn source_of(def: &TrackDefOwned, source: Option<&DeviceSource>) -> Option<Sourc
 /// as `Who person` or `I2C i2c[0]`. The recording of a file goes by the name of the file its run read: one placed onto
 /// the track of an earlier file is written under that one's (FILE-4).
 fn name_of(def: &TrackDefOwned, source: Option<&DeviceSource>, file: Option<&str>) -> String {
-    if source.is_some() {
+    if source.is_some() || made_shape(|name| dimension(def, name)).is_some() {
         return def.label.clone();
     }
     if let (Some(file), TrackKindOwned::Series(_)) = (file, &def.kind) {

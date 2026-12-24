@@ -4,8 +4,8 @@ use serde_json::{Map, Number, Value as Json};
 use sw_api_types::SessionTime;
 use ww_quantity::DynQuantity;
 
-/// Deepest nesting of a value from the app; what lies deeper is cut to [Value::Unit].
-const DEPTH_MAX: usize = 32;
+/// Deepest nesting of a value; what lies deeper in one from the app is cut to [Value::Unit].
+pub const DEPTH_MAX: usize = 32;
 
 /// A value a script gives to a command or gets from one.
 #[derive(Debug, Clone, PartialEq)]
@@ -41,8 +41,8 @@ impl Value {
             Self::Unit => Json::Null,
             Self::Flag(flag) => Json::Bool(*flag),
             Self::Integer(value) => Json::from(*value),
-            // a number JSON cannot hold (NaN, infinity) has no value there
-            Self::Float(value) => Number::from_f64(*value).map_or(Json::Null, Json::Number),
+            // JSON holds no NaN and no infinity: the codec reads their names, and null would be "not given"
+            Self::Float(value) => Number::from_f64(*value).map_or_else(|| Json::from(value.to_string()), Json::Number),
             Self::Text(text) => Json::from(text.as_str()),
             Self::Bytes(bytes) => bytes.iter().copied().map(Json::from).collect(),
             Self::List(values) => values.iter().map(Self::to_json).collect(),
@@ -84,6 +84,12 @@ mod tests {
         let volts = parse_quantity("3.3 V", None).expect("a quantity");
         let value = Value::Map(vec![("level".to_owned(), Value::Quantity(volts))]);
         assert_eq!(value.to_json(), serde_json::json!({ "level": "3300 mV" }));
+    }
+
+    #[test]
+    fn a_number_json_does_not_hold_is_not_left_out() {
+        assert_eq!(Value::Float(f64::NAN).to_json(), Json::from("NaN"), "null would read as an argument not given");
+        assert_eq!(Value::Float(f64::INFINITY).to_json(), Json::from("inf"));
     }
 
     #[test]

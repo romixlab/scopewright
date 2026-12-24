@@ -1,11 +1,16 @@
 //! Scripts in Rhai: what they may use, and one of each kind against what it runs on in the app.
 
 mod analyses;
+mod bytes;
 mod checks;
 mod decoders;
+mod effects;
+mod examples;
 mod gate;
 mod limits;
 mod programs;
+mod table;
+mod values;
 
 use std::sync::Arc;
 use sw_script::{FakeHost, Fault, Host, Language, Limits};

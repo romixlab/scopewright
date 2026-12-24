@@ -74,8 +74,23 @@ fn learn(known: &mut BTreeMap<&'static str, Value>, path: &str, answer: &Value) 
             known.insert("AT", ok["items"][0]["item"].clone());
             known.insert("PLACE", ok["next"].clone());
         }
+        "picture.tiles" => {
+            known.insert("TILE", ok[0]["tile"].clone());
+        }
         "session.analyses.start" => {
             known.insert("JOB", ok.clone());
+        }
+        "scripts.create" => {
+            known.insert("SCRIPT", ok.clone());
+        }
+        "scripts.check" => {
+            known.insert("REVISION", ok["revision"].clone());
+        }
+        "scripts.edit" => {
+            known.insert("REVISION", ok.clone());
+        }
+        "scripts.run" => {
+            known.insert("RUN", ok.clone());
         }
         "devices.pw0.console[0].bytes" => {
             known.insert("NEXT", answer["next"].clone());
@@ -88,6 +103,7 @@ fn learn(known: &mut BTreeMap<&'static str, Value>, path: &str, answer: &Value) 
 async fn example_bench() -> Bench {
     let bench = Bench::new().await;
     bench.commands.set_widget_kinds(KINDS.map(str::to_owned));
+    crate::pictures::shown(&bench);
     bench.device.i2cs()[0].add_chip(0x48, &[0x12, 0x34]);
     let device = bench.device.clone();
     tokio::spawn(async move {
@@ -195,7 +211,7 @@ async fn every_worked_call_of_the_topics_runs() {
 async fn every_command_the_guide_names_is_there() {
     let bench = Bench::new().await;
     let areas = [
-        "session.", "capture.", "hub.", "view.", "layouts.", "library.", "actors.", "updates.",
+        "session.", "capture.", "hub.", "view.", "layouts.", "library.", "actors.", "updates.", "scripts.",
     ];
     for text in TOPICS.iter().map(|topic| topic.text).chain([START]) {
         let words = text.split('`').skip(1).step_by(2);

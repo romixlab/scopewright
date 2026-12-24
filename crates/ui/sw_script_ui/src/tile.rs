@@ -1,0 +1,201 @@
+//! The parts of the script tile around its text: the list of scripts, the buttons, and the text of another writer.
+
+use crate::output;
+use crate::view::{ScriptAsk, ScriptView};
+use egui::{RichText, ScrollArea, TextEdit, Ui, WidgetInfo, WidgetType};
+use sw_commands::Commands;
+use sw_script_api::{ScriptId, ScriptInfoOwned, ScriptRunOn, ScriptRunStateOwned, ScriptUse};
+use ve_theme::split::{Split, SplitState};
+use ve_theme::{ActionButton, Tip, Tone, UiExt as _};
+
+/// The other writer's text to a screen reader and to a test.
+pub(crate) const THEIR_TEXT: &str = "The other text";
+
+/// What the person picks in a tile without a script.
+pub(crate) enum Choice {
+    Open(ScriptId),
+    New(ScriptUse),
+}
+
+/// The word for what a script is for.
+fn use_word(used_as: ScriptUse) -> &'static str {
+    match used_as {
+        ScriptUse::Program => "program",
+        ScriptUse::Analysis => "analysis",
+        ScriptUse::Decoder => "decoder",
+        // what a newer app has and this build cannot name
+        _ => "script",
+    }
+}
+
+/// Offers `scripts` and New for each use. `is_gone`: the script the tile showed is not in the project.
+pub(crate) fn choose(ui: &mut Ui, scripts: &[ScriptInfoOwned], is_gone: bool) -> Option<Choice> {
+    let mut choice = None;
+    if is_gone {
+        ve_theme::props::notice(ui, Tone::Warn, "The script this tile showed is not in this project any more.");
+    }
+    ui.horizontal_wrapped(|ui| {
+        for (used_as, help) in [
+            (ScriptUse::Program, "A program calls commands: it sets devices, captures and measures. You run it."),
+            (ScriptUse::Analysis, "An analysis reads a track and writes others. It calls no commands."),
+            (ScriptUse::Decoder, "A decoder reads items and writes decoded ones. It calls no commands."),
+        ] {
+            if ui.add(ActionButton::new(format!("New {}", use_word(used_as)), help)).clicked() {
+                choice = Some(Choice::New(used_as));
+            }
+        }
+    });
+    if scripts.is_empty() {
+        ve_theme::props::hint(ui, "The project has no scripts yet.");
+        return choice;
+    }
+    ui.section_header("Scripts of the project", "The programs, analyses and decoders kept in the project");
+    ScrollArea::vertical().id_salt("scripts").auto_shrink([false; 2]).show(ui, |ui| {
+        for info in scripts {
+            ui.horizontal(|ui| {
+                let name = sw_panels::shown(&info.name);
+                if ui.add(ActionButton::new(name, "Shows this script in the tile")).clicked() {
+                    choice = Some(Choice::Open(info.script));
+                }
+                ui.muted_label(use_word(info.used_as));
+                if info.waits {
+                    ui.badge("came with the project", Tone::Warn, "It has not run here yet. Read it before you run it.");
+                }
+            });
+        }
+    });
+    choice
+}
+
+/// The buttons of the script and its state in words. `is_waiting`: a request of the tile has no answer yet; `is_held`:
+/// the person paused the run.
+pub(crate) fn strip(ui: &mut Ui, view: &ScriptView, (is_waiting, is_held): (bool, bool)) -> Vec<ScriptAsk> {
+    let mut asks = Vec::new();
+    let waiting = is_waiting.then_some("the last request has no answer yet");
+    ui.horizontal_wrapped(|ui| {
+        run(ui, view, waiting, &mut asks);
+        let running = view.running();
+        let why = waiting.or_else(|| running.is_none().then_some("nothing runs"));
+        let is_paused = is_held || running.is_some_and(|run| matches!(run.state, ScriptRunStateOwned::Paused));
+        let (label, help) = if is_paused {
+            ("Go on", "Lets the script go on where it was held")
+        } else {
+            ("Pause", "Holds the script before its next step. The device keeps its state.")
+        };
+        let is_pressed = ui.add(ActionButton::new(label, help).disabled_because(why)).clicked();
+        asks.extend(running.filter(|_| is_pressed).map(|run| ScriptAsk::Pause { run: run.run, paused: !is_paused }));
+        // a stop never waits for another request
+        let why = running.is_none().then_some("nothing runs");
+        let help = "Ends the script. What it set for its end with `on_end` still runs.";
+        let is_pressed = ui.add(ActionButton::new("Stop", help).disabled_because(why)).clicked();
+        asks.extend(running.filter(|_| is_pressed).map(|run| ScriptAsk::Stop { run: run.run }));
+        let why = waiting.or_else(|| view.why_no_save());
+        if ui.add(ActionButton::new("Save", "Keeps the text in the project. Run saves it too.").disabled_because(why)).clicked() {
+            asks.extend(view.save());
+        }
+        if view.is_edited() {
+            ui.badge("not saved", Tone::Warn, "The text differs from the one the project has");
+        }
+        if let Some(run) = view.run() {
+            let (tone, words) = if is_held && view.running().is_some() {
+                (Tone::Warn, "paused, the device keeps its state".to_owned())
+            } else {
+                output::state(run)
+            };
+            ui.badge(words, tone, "What the newest run of this script does");
+        }
+    });
+    asks
+}
+
+/// Run and its menu.
+fn run(ui: &mut Ui, view: &ScriptView, waiting: Option<&'static str>, asks: &mut Vec<ScriptAsk>) {
+    let (label, help) = if view.waits_for_yes() {
+        ("Allow and run", "This script came with the project and has not run here. Read it first: this lets it run on your tracks.")
+    } else {
+        ("Run", "Runs the text shown on this session and its devices. An edited text is saved first.")
+    };
+    let why = waiting.or_else(|| view.why_no_run(ScriptRunOn::Session));
+    if ui.add(ActionButton::new(label, help).primary().disabled_because(why)).clicked() {
+        asks.extend(view.start(ScriptRunOn::Session, view.waits_for_yes()));
+    }
+    let menu = ui.menu_button("⏷", |ui| {
+        let why = waiting.or_else(|| view.why_no_run(ScriptRunOn::Demo));
+        let help = "Runs it on a demo dongle in a session of its own. No device of yours is touched.";
+        if ui.add(ActionButton::new("Try on the demo", help).disabled_because(why)).clicked() {
+            asks.extend(view.start(ScriptRunOn::Demo, false));
+            ui.close();
+        }
+    });
+    menu.response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, "Other ways to run"));
+    Tip::new("Other ways to run").show(menu.response);
+}
+
+/// Says who changed the script elsewhere, with what the person can do about it.
+pub(crate) fn changed(ui: &mut Ui, view: &mut ScriptView, commands: &Commands) {
+    if let Some(theirs) = view.theirs() {
+        let who = writer(&theirs.info, commands);
+        let says = format!("{who} changed the script while you edited it. Both texts are below and nothing is overwritten.");
+        ve_theme::props::notice(ui, Tone::Warn, says);
+        ui.horizontal_wrapped(|ui| {
+            let help = "Your text stays, and the next save replaces the other one";
+            if ui.add(ActionButton::new("Keep my text", help)).clicked() {
+                view.keep_mine();
+            }
+            let help = "Shows the other text in the editor. Undo brings yours back until you edit.";
+            if ui.add(ActionButton::new("Take the other text", help)).clicked() {
+                view.take_theirs();
+            }
+        });
+    } else if let Some(changed) = view.changed() {
+        let (lines, removed) = (changed.lines.len(), changed.removed);
+        let who = writer(view.info(), commands);
+        ve_theme::props::notice(ui, Tone::Neutral, format!("{who} changed this script: {lines} lines new, {removed} gone."));
+        ui.horizontal_wrapped(|ui| {
+            if ui.add(ActionButton::new("Accept", "Keeps the change; its lines are no longer coloured")).clicked() {
+                view.accept();
+            }
+            let help = "Puts the text before the change back in the editor. Save keeps it.";
+            if ui.add(ActionButton::new("Undo the change", help)).clicked() {
+                view.undo();
+            }
+        });
+    }
+}
+
+/// The name of who changed the script last.
+fn writer(info: &ScriptInfoOwned, commands: &Commands) -> String {
+    let actors = commands.actors().list();
+    let found = info.changed_by.and_then(|id| actors.into_iter().find(|actor| actor.id == id));
+    found.map_or_else(|| "Another writer".to_owned(), |actor| sw_panels::shown(&actor.name))
+}
+
+/// The editor, drawn by `editor`, and beside it the other writer's text while both changed.
+pub(crate) fn texts<R>(
+    ui: &mut Ui,
+    view: &mut ScriptView,
+    both: &mut SplitState,
+    editor: impl FnOnce(&mut Ui, &mut ScriptView) -> Option<R>,
+) -> Option<R> {
+    let Some(theirs) = view.theirs().map(|theirs| theirs.text.to_string()) else {
+        return editor(ui, view);
+    };
+    let mut answer = None;
+    Split::horizontal("both texts").names("Your text", THEIR_TEXT).show(
+        ui,
+        both,
+        |ui| {
+            ui.label(RichText::new("Your text").strong());
+            answer = editor(ui, view);
+        },
+        |ui| {
+            ui.label(RichText::new(THEIR_TEXT).strong());
+            ScrollArea::both().id_salt("their text").auto_shrink([false; 2]).show(ui, |ui| {
+                let mut read_only = theirs.as_str();
+                let text = ui.add(TextEdit::multiline(&mut read_only).code_editor().desired_width(f32::INFINITY));
+                text.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, true, THEIR_TEXT));
+            });
+        },
+    );
+    answer
+}

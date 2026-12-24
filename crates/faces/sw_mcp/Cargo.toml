@@ -10,6 +10,8 @@ license.workspace = true
 publish = false
 
 [dependencies]
+# a picture's PNG as MCP carries it (AI-33)
+base64 = { workspace = true }
 # The items a `send` writes into a sink, and the next item of a stream a `follow` takes
 futures-lite = { workspace = true }
 # spans and events in the app's own log (PLAT-15)
@@ -28,6 +30,7 @@ sw_settings = { workspace = true }
 # Races a call against its progress ticks and the client's cancel
 tokio = { workspace = true, features = ["macros", "sync", "time"] }
 wire_weaver = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
 ww_json = { workspace = true }
 ww_self = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std"] }
@@ -39,6 +42,8 @@ rmcp = { workspace = true, features = ["client", "transport-async-rw"] }
 # an app's updater that counts what an agent asks of it
 sw_commands = { workspace = true, features = ["test-support"] }
 sw_fake_device = { workspace = true }
+# the scripts the worked calls write and run
+sw_script_rhai = { workspace = true }
 tokio = { workspace = true, features = ["io-util", "sync", "test-util"] }
 
 [lints]

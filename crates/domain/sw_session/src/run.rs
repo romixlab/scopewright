@@ -2,6 +2,7 @@
 //! written while the session holds its writer and closed after.
 
 use crate::buses::BusTracks;
+use crate::made::MadeTracks;
 use crate::who::WhoTrack;
 use sw_api_types::{ActViewOwned, ActorId, ItemRef, RunId, SessionTime, TimeRange, TrackId};
 use sw_capture::eventfull_store::{EventItem, Refused, RunSnapshot, StoreError};
@@ -81,6 +82,8 @@ pub struct Run {
     pub(crate) file: Option<MaxLen<String, FILE_NAME_MAX>>,
     /// What the file says of when it was made, for a run of [RunKind::File] that stands there (FILE-13).
     pub(crate) dated: Option<FileDate>,
+    /// The tracks a caller made and fills (SCR-1).
+    pub(crate) made: Option<MadeTracks>,
 }
 
 impl core::fmt::Debug for Run {
@@ -114,6 +117,7 @@ impl Run {
             live: Vec::new(),
             file: None,
             dated: None,
+            made: None,
         }
     }
 
@@ -139,6 +143,7 @@ impl Run {
             live: Vec::new(),
             file: None,
             dated: None,
+            made: None,
         }
     }
 
@@ -214,6 +219,16 @@ impl Run {
         &self.buses
     }
 
+    /// The tracks a caller made and fills, for a run of them (SCR-1).
+    pub fn made(&self) -> Option<&MadeTracks> {
+        self.made.as_ref()
+    }
+
+    /// Whether a caller still fills it: a run of made tracks that did not end.
+    pub fn is_filled(&self) -> bool {
+        self.made.is_some() && self.capture.is_some()
+    }
+
     /// Whether the session writes it: a run closed, at a save or an open, is not.
     pub fn is_written(&self) -> bool {
         self.capture.is_some()
@@ -232,6 +247,9 @@ impl Run {
             who.close();
         }
         self.buses.close();
+        if let Some(made) = &mut self.made {
+            made.close();
+        }
         self.live.clear();
         let ended = self.end.is_none();
         self.end.get_or_insert(now);
@@ -247,6 +265,9 @@ impl Run {
             who.seal()?;
         }
         self.buses.seal()?;
+        if let Some(made) = &mut self.made {
+            made.seal()?;
+        }
         capture.seal()
     }
 
@@ -254,7 +275,7 @@ impl Run {
     /// is compacted.
     pub(crate) fn drop_from(self, captures: &Captures, why: &str) -> Result<(), CaptureError> {
         let id = self.id;
-        drop((self.who, self.buses, self.live));
+        drop((self.who, self.buses, self.live, self.made));
         if let Some(capture) = self.capture {
             capture.abort(why)?;
         }

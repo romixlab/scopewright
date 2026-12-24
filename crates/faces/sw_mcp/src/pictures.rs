@@ -1,0 +1,91 @@
+//! A picture command's answer as an MCP image (AI-33): the PNG goes beside the JSON as an image of its own, under the
+//! picture's own limit, and the JSON holds what is on it, cut to the reply's limit.
+
+use crate::FaceError;
+use crate::calls::{size_of, value_json};
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
+use rmcp::model::ContentBlock;
+use serde_json::Value;
+use sw_api::sw_api_types::PictureAboutOwned;
+use sw_api::sw_picture_api::{PictureError, PictureOwned};
+use sw_settings::ReplySize;
+use wire_weaver::prelude::{DeserializeShrinkWrapOwned as _, SerializeShrinkWrapOwned as _};
+use ww_api::prelude::MaxLen;
+use ww_self::{ApiBundleOwned, TypeOwned};
+use ww_si::Count;
+
+/// The commands that answer a picture.
+const PATHS: [&str; 3] = ["picture.take", "picture.window", "picture.private_tile"];
+
+/// Whether the command at `path` answers a picture.
+pub(crate) fn is_picture(path: &str) -> bool {
+    PATHS.contains(&path)
+}
+
+/// The answer of one call: its JSON, and the picture beside it.
+pub(crate) struct Reply {
+    pub(crate) json: Value,
+    /// A PNG file.
+    pub(crate) picture: Option<Vec<u8>>,
+}
+
+impl Reply {
+    /// An answer without a picture.
+    pub(crate) fn of(json: Value) -> Self {
+        Self { json, picture: None }
+    }
+
+    /// The answer `encoded` of a picture command, of type `ty`: its JSON has an empty `png`, and of what is on the picture
+    /// as much as fits `reply_max`.
+    pub(crate) fn of_picture(model: &ApiBundleOwned, (ty, encoded): (&TypeOwned, &[u8]), reply_max: ReplySize) -> Result<Self, FaceError> {
+        let answer = Result::<PictureOwned, PictureError>::from_ww_bytes_owned(encoded).map_err(|e| FaceError::Model(Box::new(e)))?;
+        let mut picture = match answer {
+            Ok(picture) => picture,
+            Err(_) => return value_json(model, ty, encoded).map(Self::of),
+        };
+        let png = core::mem::replace(&mut picture.png, MaxLen::new(Vec::new()).expect("nothing is under every limit"));
+        let mut answer: Result<PictureOwned, PictureError> = Ok(picture);
+        loop {
+            let bytes = answer.to_ww_bytes_owned().map_err(|e| FaceError::Model(Box::new(e)))?;
+            let json = value_json(model, ty, &bytes)?;
+            let size = size_of(&json);
+            if size <= reply_max {
+                return Ok(Self { json, picture: Some(png.into_inner()) });
+            }
+            if !answer.as_mut().is_ok_and(|picture| shorten(&mut picture.about)) {
+                return Err(FaceError::TooBig { size, max: reply_max });
+            }
+        }
+    }
+
+    /// As a tool's content: the text first, then the image.
+    pub(crate) fn into_content(self) -> Vec<ContentBlock> {
+        let image = self.picture.map(|png| ContentBlock::image(STANDARD.encode(png), "image/png"));
+        core::iter::once(ContentBlock::text(self.json.to_string())).chain(image).collect()
+    }
+}
+
+/// Leaves out half of the widgets, else half of the longest timeline's tracks, and counts them; false with none left.
+fn shorten(about: &mut PictureAboutOwned) -> bool {
+    if !about.widgets.is_empty() {
+        halve(&mut about.widgets, &mut about.widgets_left_out);
+        return true;
+    }
+    let longest = about.timelines.iter_mut().max_by_key(|timeline| timeline.tracks.len());
+    let Some(timeline) = longest.filter(|timeline| !timeline.tracks.is_empty()) else {
+        return false;
+    };
+    halve(&mut timeline.tracks, &mut timeline.tracks_left_out);
+    true
+}
+
+/// Drops the last half of `all`, at least one, and adds them to `left_out`.
+fn halve<T, C, const MAX: usize>(all: &mut MaxLen<Vec<T>, MAX>, left_out: &mut Count<C, u32>) {
+    let mut kept = core::mem::replace(all, MaxLen::new(Vec::new()).expect("nothing is under every limit")).into_inner();
+    let before = kept.len();
+    kept.truncate(before / 2);
+    let dropped = u32::try_from(before - kept.len()).unwrap_or(u32::MAX);
+    *left_out = Count::new(left_out.get().saturating_add(dropped));
+    *all = MaxLen::new(kept).expect("fewer than before");
+}

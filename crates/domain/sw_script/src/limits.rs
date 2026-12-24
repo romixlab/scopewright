@@ -7,6 +7,11 @@ use ww_si::{Count, Millis};
 /// Steps of the language's machine.
 pub type Steps = Count<Step, u64>;
 
+/// Most bytes all variables of a script hold together.
+pub const MEMORY_MAX: Count<Byte, u64> = Count::new(256_000_000);
+/// Most bytes the output of one run takes on the disk.
+pub const OUTPUT_FILE_MAX: Count<Byte, u64> = Count::new(100_000_000);
+
 /// The limits of one script.
 ///
 /// A program may run for a day, so its steps are counted anew from each command and each wait. A call of an analysis or
@@ -17,20 +22,24 @@ pub struct Limits {
     pub steps_max: Steps,
     /// Deepest call of a function in a function.
     pub calls_max: Count<Item, u32>,
-    /// Longest text and longest run of bytes.
+    /// Longest text.
     pub text_max: Count<Byte, u32>,
-    /// Longest list.
+    /// Longest list, and longest run of bytes: Rhai counts bytes as the items of a list.
     pub list_max: Count<Item, u32>,
     /// Most entries of a map.
     pub map_max: Count<Item, u32>,
     /// Most variables at once.
     pub variables_max: Count<Item, u32>,
+    /// Most bytes of all variables together.
+    pub memory_max: Count<Byte, u64>,
     /// Most functions in a text.
     pub functions_max: Count<Item, u32>,
     /// Deepest nesting of an expression.
     pub nesting_max: Count<Item, u32>,
     /// Most lines of output kept.
     pub lines_max: Count<Line, u32>,
+    /// Longest file of the lines no longer kept.
+    pub output_file_max: Count<Byte, u64>,
     /// Longest line of output.
     pub line_max: Count<Byte, u32>,
     /// Longest an `on_end` runs.
@@ -50,9 +59,11 @@ impl Default for Limits {
             list_max: Count::new(100_000),
             map_max: Count::new(10_000),
             variables_max: Count::new(256),
+            memory_max: MEMORY_MAX,
             functions_max: Count::new(256),
             nesting_max: Count::new(48),
             lines_max: Count::new(bound(OUTPUT_LINES_MAX)),
+            output_file_max: OUTPUT_FILE_MAX,
             line_max: Count::new(bound(LINE_MAX)),
             end_max: Millis::new(5_000),
         }

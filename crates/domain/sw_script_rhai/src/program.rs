@@ -1,9 +1,12 @@
 //! A program: it runs once, calls commands, and ends with its `on_end`.
 
-use crate::engine::{Failed, compile, engine, fail, fault};
+use crate::bytes;
+use crate::engine::{Failed, engine, fail, fault};
+use crate::memory::compile_watched;
 use crate::meter::Meter;
 use crate::node::{self, Reach};
 use crate::value::span;
+use crate::waits;
 use rhai::grain::{Program, SharedProgram, Vm};
 use rhai::{CallFnOptions, Dynamic, Engine, FnPtr, INT, NativeCallContext, Scope};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -21,20 +24,24 @@ pub fn run(text: &str, host: &Arc<dyn Host>, limits: &Limits) -> Result<(), Faul
     let mut engine = engine(limits);
     let looking = host.clone();
     let meter = Meter::install(&mut engine, limits.steps_max, Box::new(move |steps| looking.step(steps)));
-    let reach = Reach::new(host.clone(), meter.clone());
-    node::register(&mut engine, &reach);
+    bytes::register(&mut engine, &meter);
+    let (program, memory, looks) = compile_watched(&mut engine, text, limits, &meter)?;
+    let looks = Arc::new(looks);
+    let reach = Reach::new(host.clone(), meter.clone(), looks.clone());
+    node::register(&mut engine, &reach, text);
+    waits::register(&mut engine, &reach);
     let at_end = AtEnd::default();
     register(&mut engine, &reach, &at_end);
-    let (_, program) = compile(&engine, text)?;
     let program = program.into_shared();
     let mut vm = Vm::new(&engine);
     let ran = vm.eval_with_callbacks(&mut Scope::new(), &program);
-    let ran = ran.map(|_| ()).map_err(|error| fault(error, &meter));
+    let ran = ran.map(|_| ()).map_err(|error| looks.fault(fault(error, &meter)));
     let given = at_end.lock().unwrap_or_else(PoisonError::into_inner).take();
     let ended = given.map_or(Ok(()), |given| {
         host.ending();
         meter.go_on();
-        call_end(&mut vm, &program, &given).map_err(|error| fault(error, &meter))
+        memory.go_on();
+        call_end(&mut vm, &program, &given).map_err(|error| looks.fault(fault(error, &meter)))
     });
     // the first error is the one that matters; one of `on_end` alone is told
     ran.and(ended)

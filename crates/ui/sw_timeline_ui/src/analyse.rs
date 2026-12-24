@@ -27,7 +27,8 @@
 //! the tile's light (TL-315). A job that failed since the last read and a Compute again that was refused are told in a
 //! toast too (TL-330, module `toasts`).
 
-use crate::spans::{respan_command, session_span, span_command, told, track_label, track_name};
+use crate::names::{track_label, track_name};
+use crate::spans::{respan_command, session_span, span_command, told};
 use crate::{bursts, operators, rate};
 use eventfull_timeline::widget::{LaneActionChosen, LaneActions, SelectionActions, UnsavedChosen};
 use eventfull_view::status::LaneState;
@@ -146,8 +147,8 @@ impl Analyses {
     pub(crate) fn actions(&self, commands: Commands) -> LaneActions {
         let (known, selection) = (Arc::clone(&self.known), Arc::clone(&self.selection));
         Box::new(move |lane| {
-            let known = known.lock().unwrap_or_else(PoisonError::into_inner);
             let selection = *selection.lock().unwrap_or_else(PoisonError::into_inner);
+            let known = known.lock().unwrap_or_else(PoisonError::into_inner);
             crate::lane_entries::drawn(sw_jobs::offers::of(&commands.captures(), lane.track, (&known, selection)))
         })
     }
@@ -369,8 +370,8 @@ impl Analyses {
             return Some((what.clone(), Box::pin(recompute(api, track, what))));
         }
         if let Some(entry) = sw_jobs::respan::Entry::of(id) {
-            let known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
             let selection = *self.selection.lock().unwrap_or_else(PoisonError::into_inner);
+            let known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
             return respan_command(api, (track, entry), (sw_jobs::respan::span_of(&known, track), selection));
         }
         let begun = begin_spectrogram(api.clone(), store, track, id)
