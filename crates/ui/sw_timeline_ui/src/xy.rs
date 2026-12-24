@@ -305,6 +305,10 @@ pub struct XyWidget {
     /// Transient: where the commands leave what they want of its look.
     #[serde(skip)]
     link: Option<Arc<XyViewLink>>,
+    /// Transient: the picture window its menu opened (TL-61).
+    #[cfg(not(target_arch = "wasm32"))]
+    #[serde(skip)]
+    pictures: crate::pictures::Pictures,
 }
 
 /// A view of its pair.
@@ -393,6 +397,23 @@ impl XyWidget {
             let source = self.bound.map(|bound| WidgetSourceOwned::Pair(bound.pair()));
             sw_panels::ask_to_close(ui.ctx(), self, WidgetRefOwned { kind, source, instance: 0 });
         }
+    }
+
+    /// Offers the picture of the view just drawn in its menu (TL-61), and shows the window that asks for it.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn picture(&mut self, (ctx, cx): (&egui::Context, &Context), (commands, captures): (&Commands, &Captures)) {
+        let drawn = self.shown.as_ref().and_then(|shown| Some((&shown.view, &shown.response.as_ref()?.response)));
+        if let Some((view, response)) = drawn {
+            let off = view.path().is_none().then_some("The view shows no path yet");
+            let size = response.rect.size();
+            if crate::pictures::menu(response, off)
+                && let Some(path) = crate::pictures::Path::of(ctx, captures.clock(), (view, size))
+            {
+                let project = self.follow.owner(commands).map_or_else(|| commands.session_name(), |owner| owner.name);
+                self.pictures.open(path.request(&project, size), Box::new(path));
+            }
+        }
+        self.pictures.show(ctx, cx);
     }
 
     /// What drawing the path took in the last frame.
@@ -541,6 +562,8 @@ impl Widget for XyWidget {
         if let Some(shown) = &mut self.shown {
             shown.ui(ui, self.look.get_or_insert_with(|| first_look(&self.follow, &commands)));
         }
+        #[cfg(not(target_arch = "wasm32"))]
+        self.picture((ui.ctx(), cx), (&commands, &captures));
     }
 
     fn owner(&self) -> Option<Owner> {
@@ -550,7 +573,7 @@ impl Widget for XyWidget {
     fn frame_spec(&self) -> FrameSpec {
         FrameSpec {
             led: self.error().map(|error| (Status::Crit, error)),
-            about: "Two series on one clock drawn against each other, a point per sample, of the runs the timeline's selection covers. A click on the path puts the cursor at that sample's time; the timeline's cursor shows on the path. Phosphor draws it as a CRT would: bright where it is slow or crosses itself. The menus beside it choose the tube whose colour it glows in, the screen it is drawn on and the grid under it.".to_owned(),
+            about: "Two series on one clock drawn against each other, a point per sample, of the runs the timeline's selection covers. A click on the path puts the cursor at that sample's time; the timeline's cursor shows on the path. Phosphor draws it as a CRT would: bright where it is slow or crosses itself. The menus beside it choose the tube whose colour it glows in, the screen it is drawn on and the grid under it. A right-click offers a picture of the view.".to_owned(),
             ..FrameSpec::default()
         }
     }

@@ -7,11 +7,13 @@
 //! on the UI's thread.
 
 mod export;
+mod picture;
 mod plot;
 
 use crate::linked::{self, Bound, Follow};
 use eventfull_time::ClockKey;
 use eventfull_view::Shared;
+use export::Take;
 use serde::{Deserialize, Serialize};
 use sw_api_types::TrackRef;
 use sw_api_types::ww_si::Count;
@@ -218,6 +220,9 @@ pub struct SpectrumWidget {
     /// Transient: the export of what it shows.
     #[serde(skip)]
     export: export::Export,
+    /// Transient: the picture window it opened (TL-61).
+    #[serde(skip)]
+    pictures: crate::pictures::Pictures,
 }
 
 impl SpectrumWidget {
@@ -326,8 +331,9 @@ impl SpectrumWidget {
     }
 
     fn body(&mut self, ui: &mut egui::Ui, (commands, captures): (&Commands, &Captures)) {
-        let off = export::off(self.shown.as_ref(), (commands, captures));
-        let mut take = plot::toolbar(ui, &mut self.look, (self.computing.is_some(), off));
+        let shown = &self.shown;
+        let off = |take| export::off(take, shown.as_ref(), (commands, captures));
+        let mut take = plot::toolbar(ui, &mut self.look, (self.computing.is_some(), &off));
         if let Some(failed) = &self.failed {
             ve_theme::props::notice(ui, Tone::Crit, format!("The spectrum could not be computed: {failed}"));
         }
@@ -337,9 +343,15 @@ impl SpectrumWidget {
                  cleared or, on Hold, another; how much of it when it is \
                  too long to read whole, in pieces spread evenly over it; the sample rate; and how many frames of the \
                  FFT the level is averaged over.";
-            Tip::new("Spectrum").text(about).show(ve_theme::props::hint(ui, heading));
-            let plot = plot::spectrum_plot(ui, (spectrum, sound), self.look);
-            take = take.or(export::menu(&plot, off));
+            Tip::new("Spectrum").text(about).show(ve_theme::props::hint(ui, heading.as_str()));
+            let (plot, bounds) = plot::spectrum_plot(ui, (spectrum, sound), (self.look, None));
+            take = take.or(export::menu(&plot, &off));
+            if let (Some(Take::Picture), Some(shown)) = (take, &self.shown) {
+                let project = self.follow.owner(commands).map_or_else(|| commands.session_name(), |owner| owner.name);
+                let request = picture::request(shown, (project, heading), plot.rect.size());
+                let copy = picture::Picture::of((spectrum, sound), self.look, bounds);
+                self.pictures.open(request, Box::new(copy));
+            }
         } else if let Some(shown) = &self.shown {
             let text = format!("The selection holds too little of {} for a spectrum.", shown.name);
             ve_theme::props::hint(ui, text);
@@ -385,7 +397,7 @@ fn share_words(spectrum: &Spectrum) -> String {
 }
 
 /// `span` in seconds of session time, "3.00–5.00 s", to about a hundredth of its length.
-fn times_words(span: TickSpan) -> String {
+pub(crate) fn times_words(span: TickSpan) -> String {
     #[expect(clippy::cast_precision_loss, reason = "shown to a hundredth of the span")]
     let seconds = |ticks: i64| ticks as f64 / 1e9;
     let length = span.len().map_or(1.0, |len| seconds(len.0));
@@ -450,7 +462,7 @@ impl Widget for SpectrumWidget {
         }
     }
 
-    fn ui(&mut self, ui: &mut egui::Ui, _cx: &Context, _id: egui::Id) {
+    fn ui(&mut self, ui: &mut egui::Ui, cx: &Context, _id: egui::Id) {
         let Some(commands) = self.commands.clone() else {
             ve_theme::props::notice(ui, Tone::Crit, "No session: the app gave this Spectrum view no command API.");
             return;
@@ -467,6 +479,7 @@ impl Widget for SpectrumWidget {
             ui.ctx().request_repaint();
         }
         self.body(ui, (&commands, &captures));
+        self.pictures.show(ui.ctx(), cx);
     }
 
     fn owner(&self) -> Option<Owner> {

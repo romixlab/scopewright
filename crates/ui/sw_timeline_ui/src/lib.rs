@@ -61,6 +61,8 @@ mod notes;
 mod onto;
 #[cfg(not(target_arch = "wasm32"))]
 mod operators;
+#[cfg(not(target_arch = "wasm32"))]
+mod pictures;
 mod place;
 #[cfg(not(target_arch = "wasm32"))]
 mod play;
@@ -185,6 +187,10 @@ pub struct TimelinePanel {
     #[cfg(not(target_arch = "wasm32"))]
     #[serde(skip)]
     exports: exporting::Windows,
+    /// Transient: the picture window its lanes' menus opened (TL-61).
+    #[cfg(not(target_arch = "wasm32"))]
+    #[serde(skip)]
+    pictures: pictures::Pictures,
     /// Transient: the cursor last sent to the session's view (AI-5).
     #[serde(skip)]
     cursor: cursor::Shared,
@@ -407,7 +413,7 @@ impl TimelinePanel {
         let Some(analyses) = &self.analyses else { return (None, None) };
         let spans = ask::offered(commands.clone(), analyse::Analyses::span_actions(commands.clone()));
         let lanes = exporting::offered_on_lane(ask::offered_on_lane(commands.clone(), analyses.actions(commands.clone())));
-        (Some(lanes), Some(spans))
+        (Some(pictures::offered_on_lane(lanes)), Some(spans))
     }
 
     /// What the heads of the session's result lanes hold.
@@ -562,6 +568,8 @@ impl Widget for TimelinePanel {
         let unshared = self.cursor.frame(ui.ctx(), self.api.as_ref(), (&drawn.view, moving));
         let unshown = self.shown.frame(ui.ctx(), self.api.as_ref(), (&commands, &mut *drawn, moving));
         self.error = unshared.or(unshown).or(steered.err()).or(asked.err()).or(not_drawn);
+        #[cfg(not(target_arch = "wasm32"))]
+        let chosen = self.pictures.frame((ui, cx), (&commands, &heads, now), drawn, chosen);
         #[cfg(not(target_arch = "wasm32"))]
         menus::run(
             (self.analyses.as_mut(), &mut self.exports, self.api.as_ref()),
