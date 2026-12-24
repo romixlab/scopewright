@@ -190,7 +190,7 @@ mod tests {
     };
     use ve_widget::Widget;
     use ww_api::prelude::MaxLen;
-    use ww_si::{Count, Nanos};
+    use ww_si::{Count, Index, Nanos};
 
     type Asked = Arc<Mutex<Option<ScriptAsk>>>;
 
@@ -271,6 +271,20 @@ mod tests {
         h.run_steps(2);
         let asked = asked.lock().expect("no test panicked").take();
         assert_eq!(asked, Some(ScriptAsk::SwitchOff { off: "devices.pw0.load.disable".to_owned() }));
+    }
+
+    #[test]
+    fn the_lines_told_before_the_first_state_of_a_run_are_kept() {
+        let mut view = left_on();
+        let mut run = view.run().cloned().expect("a run");
+        view.restart();
+        let at = SessionTime::new(Nanos::new(2_000_000_000));
+        view.follow(ScriptRunEventOwned::Printed(OutputLineOwned { line: Index::new(0), at, text: text("hello") }));
+        view.follow(ScriptRunEventOwned::Info(run.clone()));
+        assert_eq!(view.lines().len(), 1);
+        run.run = ScriptRunId(2);
+        view.follow(ScriptRunEventOwned::Info(run));
+        assert_eq!(view.lines().len(), 0, "the lines of the run before");
     }
 
     #[test]

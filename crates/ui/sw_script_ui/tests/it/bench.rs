@@ -2,7 +2,7 @@
 
 use egui::{Vec2, vec2};
 use egui_kittest::Harness;
-use egui_kittest::kittest::{NodeT as _, Queryable as _};
+use egui_kittest::kittest::{By, NodeT as _, Queryable as _};
 use futures_lite::future::block_on;
 use std::sync::{Arc, Mutex};
 use sw_actors::{Connection, Joining};
@@ -130,8 +130,17 @@ pub(crate) fn is_disabled(h: &Harness<'_, Opened>, label: &str) -> bool {
     h.get_by_label(label).accesskit_node().is_disabled()
 }
 
+/// Masks what names the version of the commands: it differs from release to release.
+pub(crate) fn mask_version(h: &mut Harness<'_, Opened>) {
+    let version = By::new().predicate(|node| node.label().or(node.value()).is_some_and(|text| text.contains("// scopewright ")));
+    let places: Vec<_> = h.query_all(version).map(|node| node.rect()).collect();
+    places.into_iter().for_each(|rect| h.mask(rect));
+}
+
 /// Types `text` at the end of the editor's text.
 pub(crate) fn write(h: &mut Harness<'_, Opened>, text: &str) {
+    h.get_by_label(TEXT).focus();
+    h.run_steps(2);
     h.get_by_label(TEXT).type_text(text);
     h.run_steps(2);
 }
