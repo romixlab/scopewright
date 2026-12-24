@@ -39,8 +39,7 @@ use sw_actors::{Connection, Trust};
 use sw_api::ScopewrightByPath;
 use sw_api_types::{ActorId, ActorInfoOwned, ActorKind, PATH_MAX, SessionId, SessionTime};
 use sw_script::{
-    Api, AtEnd, Checked, CleansUp, Follow, Language, Limits, Named, NewRun, RunOf, Runs, StartError, Started, Store, Table, Time, check,
-    store,
+    Api, Checked, CleansUp, Follow, Language, Limits, Named, NewRun, RunOf, Runs, StartError, Started, Store, Table, Time, check, store,
 };
 use sw_script_api::{
     CheckReportOwned, NewScriptOwned, OutputPageOwned, RUNS_KEPT_MAX, SCRIPT_NAME_MAX, SCRIPTS_MAX, ScriptId, ScriptInfoOwned,
@@ -48,7 +47,7 @@ use sw_script_api::{
     TextChangeOwned,
 };
 use sw_session_api::ChangeKind;
-use sw_settings::{ConfirmScript, ScriptEnd, ScriptsSettings};
+use sw_settings::{ConfirmScript, ScriptsSettings};
 use texts::{List, Place, Texts, Write};
 use wire_weaver::CallContext;
 use wire_weaver::call::{BoxFuture, CallError, Error, ItemStream};
@@ -486,11 +485,7 @@ impl sw_script_api::Scripts for ScriptsArea<'_> {
             table: Arc::new(ready.table),
             time: Arc::new(ScriptTime(self.process.clock.clone())),
             limits: Limits::default(),
-            at_end: match ready.settings.at_end {
-                ScriptEnd::ListLeftOn => AtEnd::ListLeftOn,
-                ScriptEnd::PutBack => AtEnd::PutBack,
-                ScriptEnd::Nothing => AtEnd::Nothing,
-            },
+            at_end: ending::at_end(ready.settings.at_end),
             cleans_up: Some(Arc::new(TakesBack(self.process.clone(), held.0.caller))),
             output_folder: self.process.script_output(),
             // dropped in this order: the end is told once the run's connection left

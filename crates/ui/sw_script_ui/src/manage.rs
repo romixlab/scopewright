@@ -71,7 +71,6 @@ fn why_no_remove(view: &ScriptView) -> Option<&'static str> {
 /// The menu under the script's name: the others, and new ones.
 fn menu(ui: &mut Ui, view: &ScriptView, (scripts, is_waiting): (&[ScriptInfoOwned], bool)) -> Option<Choice> {
     let name = sw_panels::shown(&view.info().name);
-    // spirit-level: allow(ui-hover-text) the tip below shows on it
     let menu = ui.menu_button(format!("{name} {}", ph::CARET_DOWN), |ui| {
         let mut choice = tile::new_ones(ui, is_waiting);
         ui.separator();

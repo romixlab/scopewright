@@ -41,7 +41,7 @@ mod tests {
         assert_eq!((view.text(), view.is_edited()), ("ab", true));
         view.take(kept(2, "c"));
         assert!(view.theirs().is_some(), "the other writer's text waits beside it");
-        view.typed(&ScriptDraft { base: kept(1, "a"), text: "abd".to_owned() });
+        view.typed(&ScriptDraft { base: kept(1, "a"), text: "ab!".to_owned() });
         assert!(view.theirs().is_some(), "typing on keeps it there");
         view.typed(&ScriptDraft { base: kept(1, "a"), text: "a".to_owned() });
         assert_eq!((view.text(), view.is_edited()), ("c", false), "the typed text got a script of its own");
