@@ -360,21 +360,17 @@ impl Place {
         self.take_back();
     }
 
-    /// Adds the run of a take that `ended` to its tape, or logs why there is none; whether it did.
-    fn ended(self, ended: Result<Taken, SoundTakeError>) -> bool {
+    /// Adds the run of `taken` to its tape, also that of a take that failed, or logs why there is none; whether it did.
+    fn ended(self, taken: Taken) -> bool {
+        if let Some(error) = &taken.failed {
+            marks::sound_ended_early(&self.role, error);
+        }
         let Some(session) = self.session.upgrade() else { return false };
-        let taken = match ended {
-            Ok(taken) => taken,
-            Err(error) => {
-                self.failed(&error);
-                return false;
-            }
-        };
         if !Arc::ptr_eq(session.tapes().captures().store(), self.captures.store()) {
             self.failed(&"its project closed as the take began");
             return false;
         }
-        let run = taken.finished.run;
+        let run = taken.run;
         let recording = Recording::open(self.captures.store(), run).ok();
         let Some((tracks, span)) = recording.and_then(|recording| Some((recording.tracks().all(), recording.span()?))) else {
             self.failed(&"no frame came before the take ended");

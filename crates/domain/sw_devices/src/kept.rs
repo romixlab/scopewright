@@ -127,25 +127,35 @@ impl KeptInputs {
         Ok(())
     }
 
-    /// Writes the changes made since the last save; blocks on the disk. Does nothing without a file.
+    /// Writes the changes the file does not hold yet; blocks on the disk. Does nothing without a file.
     ///
     /// # Errors
     ///
-    /// Why the file does not keep them: they then hold until the process ends.
+    /// Why the file does not keep them: they hold in memory and wait for the next save. A device past
+    /// [KEPT_INPUTS_MAX] in the file is told once the others are written, and not tried again.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn save(&self) -> Result<(), KeptInputsError> {
         let _saving = locked(&self.saving);
         let file = locked(&self.file).clone();
-        let changes = core::mem::take(&mut *locked(&self.unsaved));
-        let Some(file) = file.filter(|_| !changes.is_empty()) else {
+        let Some(file) = file.filter(|_| !locked(&self.unsaved).is_empty()) else {
             return Ok(());
         };
         // read again: another process of the app may have written another device's since
         let mut kept = file::read(&file)?;
-        for (key, change) in &changes {
-            apply(&mut kept, key, change.as_ref())?;
-        }
-        file::write(&file, &kept)
+        let mut told = Ok(());
+        let made = {
+            let unsaved = locked(&self.unsaved);
+            for (key, change) in unsaved.iter() {
+                if let Err(error) = apply(&mut kept, key, change.as_ref()) {
+                    told = Err(error);
+                }
+            }
+            unsaved.len()
+        };
+        file::write(&file, &kept)?;
+        // those made during the write came after them
+        locked(&self.unsaved).drain(..made);
+        told
     }
 
     /// Writes nothing: a browser page has no such file.

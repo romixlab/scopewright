@@ -6,8 +6,9 @@ use crate::analyses::analysed;
 use crate::hub::{key, role};
 use crate::record::{record, sources};
 use eventfull_audio_in::{
-    Container, FakeEndpoint, FakeInput, FakeStep, Format, MissingOwned, NOTICES_MAX, NoBackend, NoticeOwned, RefusalOwned, SourceOwned,
-    TakeOwned, UMC202HD_ID,
+    AudioInput, CaptureStream, Captured, Container, EndpointOwned, FakeEndpoint, FakeInput, FakeStep, FakeStream, Format, MissingOwned,
+    NOTICES_MAX, NoBackend, NoticeOwned, Period, ProbeOwned, RefusalOwned, SourceOwned, StateOwned, StreamInfoOwned, TakeOwned,
+    UMC202HD_ID,
 };
 use eventfull_audio_record::Recording;
 use std::sync::Arc;
@@ -15,7 +16,7 @@ use std::time::Duration;
 use sw_api::Scopewright as _;
 use sw_api_types::TrackRef;
 use sw_capture::{RunId, TrackId};
-use sw_capture_api::{Capture as _, RecordOntoOwned, RecordSpecOwned};
+use sw_capture_api::{Capture as _, CaptureState, RecordOntoOwned, RecordSpecOwned};
 use sw_devices::{SOUND_KEY_PREFIX, SoundPort};
 use sw_devices_api::{Hub as _, SoundCardsOwned};
 use sw_session_api::{
@@ -45,7 +46,16 @@ const RECORDS_FOR: Duration = Duration::from_millis(200);
 
 /// `endpoint` as a sound card of the bench's hub, bound to [ROLE] and mounted; the index of its slot.
 async fn card(bench: &Bench, endpoint: FakeEndpoint) -> u32 {
-    let port = Arc::new(SoundPort::new(bench.hub.clone(), Arc::new(FakeInput::new(endpoint))));
+    card_of(bench, FakeInput::new(endpoint)).await
+}
+
+/// As [card], of `input`.
+async fn card_of<I>(bench: &Bench, input: I) -> u32
+where
+    I: AudioInput + Send + Sync + 'static,
+    I::Stream: Send + 'static,
+{
+    let port = Arc::new(SoundPort::new(bench.hub.clone(), Arc::new(input)));
     bench.commands.use_hub(port);
     let (hub, cx) = (bench.served.hub(), Bench::person());
     hub.bind(&cx, role(ROLE), key(&format!("{SOUND_KEY_PREFIX}{UMC202HD_ID}")))
@@ -183,6 +193,86 @@ async fn a_take_without_a_frame_leaves_nothing_on_the_session() {
     let tapes = bench.served.session().tapes().list(&Bench::person()).await.expect("the tapes");
     let takes = tapes.iter().flat_map(|tape| tape.runs.iter()).filter(|run| run.kind == RunKind::File);
     assert_eq!(takes.count(), 0, "no take on a tape");
+}
+
+/// A card whose streams refuse every block after the first [READ_BEFORE], though it is still plugged in.
+struct Failing(FakeInput);
+
+/// Blocks a [Failing] card delivers.
+const READ_BEFORE: u32 = 5;
+
+/// Longest a test waits for a recording to end by itself.
+const ENDS_WITHIN: Duration = Duration::from_secs(20);
+
+struct FailingStream {
+    stream: FakeStream,
+    left: u32,
+}
+
+impl AudioInput for Failing {
+    type Stream = FailingStream;
+
+    fn backend(&self) -> &'static str {
+        self.0.backend()
+    }
+
+    fn endpoints(&self) -> Result<Vec<EndpointOwned>, RefusalOwned> {
+        self.0.endpoints()
+    }
+
+    fn probe(&self, id: &str) -> Result<ProbeOwned, RefusalOwned> {
+        self.0.probe(id)
+    }
+
+    fn state(&self, id: &str) -> Result<StateOwned, RefusalOwned> {
+        self.0.state(id)
+    }
+
+    fn open(&self, id: &str, format: Format, period: Period) -> Result<FailingStream, RefusalOwned> {
+        let stream = self.0.open(id, format, period)?;
+        Ok(FailingStream { stream, left: READ_BEFORE })
+    }
+}
+
+impl CaptureStream for FailingStream {
+    fn info(&self) -> &StreamInfoOwned {
+        self.stream.info()
+    }
+
+    fn start(&mut self) -> Result<(), RefusalOwned> {
+        self.stream.start()
+    }
+
+    fn stop(&mut self) -> Result<(), RefusalOwned> {
+        self.stream.stop()
+    }
+
+    fn next(&mut self, wait: Duration) -> Result<Option<Captured<'_>>, RefusalOwned> {
+        self.left = self.left.checked_sub(1).ok_or(RefusalOwned::InUse)?;
+        self.stream.next(wait)
+    }
+}
+
+/// The sound of a take that ends in an error is on the recording's tape up to there.
+#[tokio::test]
+async fn a_take_that_fails_leaves_what_came_before_on_the_tape() {
+    let bench = Bench::new();
+    let index = card_of(&bench, Failing(FakeInput::new(FakeEndpoint::umc202hd()))).await;
+    set_format(&bench, index, Some(AT_192K)).await;
+
+    let tape = record(&bench, of_card()).await.expect("records");
+    let ends = async {
+        while bench.served.capture().state(&Bench::person()).await.expect("readable") != CaptureState::Idle {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    tokio::time::timeout(ENDS_WITHIN, ends).await.expect("the recording ends with its only source");
+
+    let tapes = bench.served.session().tapes().list(&Bench::person()).await.expect("the tapes");
+    let listed = tapes.iter().find(|listed| listed.tape == tape.tape).expect("the recording's tape");
+    let take = listed.runs.iter().find(|run| run.kind == RunKind::File).expect("the take joined the tape");
+    let recording = Recording::open(bench.commands.captures().store(), take.run).expect("the take's run");
+    assert!(recording.frames().get() > 0, "with its sound");
 }
 
 /// How many blocks and events take `run` holds, and how many of them the timeline reads on the card's tracks now.
