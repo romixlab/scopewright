@@ -5,7 +5,8 @@
 //! Filter (TL-263), Heat map (TL-264), Table (TL-18) and Histogram (TL-19): those last two open a widget of the layout
 //! bound to the track, with `layouts.open_widget`. Only the command `session.analyses.start` makes a filter or a heat
 //! map, as it names the field and its range or bins; their lanes' menus hold Compute and Remove. XY with ▸ another series of the run opens the XY view bound to the pair (TL-262).
-//! Any series lane's menu offers Operators ▸ Split channels too (TL-283, module `operators`).
+//! Any series lane's menu offers Operators ▸ Split channels too (TL-283, module `operators`), and the project's
+//! analysis scripts by their names (SCR-4, module `scripted`).
 //!
 //! Every entry runs a command of the session through the gate, as the person at the window, so an agent can do the
 //! same (AI-1); the lanes show what the store holds. What a lane's menu offers is `sw_jobs::offers::of`, the same
@@ -29,13 +30,14 @@
 
 use crate::names::{track_label, track_name};
 use crate::spans::{respan_command, session_span, span_command, told};
-use crate::{bursts, operators, rate};
+use crate::{bursts, operators, rate, scripted};
 use eventfull_timeline::widget::{LaneActionChosen, LaneActions, SelectionActions, UnsavedChosen};
 use eventfull_view::status::LaneState;
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 use sw_api::Caller;
 use sw_api::sw_api_types::WidgetSourceOwned;
 use sw_api::sw_capture_api::{Capture as _, CaptureState};
+use sw_api::sw_script_api::{ScriptUse, Scripts as _};
 #[cfg(not(target_arch = "wasm32"))]
 use sw_api::sw_session_api::SpectrogramSettings;
 use sw_api::sw_session_api::{
@@ -128,7 +130,7 @@ impl Analyses {
     /// The analyses through `api`, the command API behind its gate.
     pub(crate) fn new(api: Api) -> Self {
         Self {
-            feed: sw_panels::following(api.clone(), |what| matches!(what, ChangeKind::Jobs | ChangeKind::Capture)),
+            feed: sw_panels::following(api.clone(), |what| matches!(what, ChangeKind::Jobs | ChangeKind::Capture | ChangeKind::Scripts)),
             api,
             known: Arc::default(),
             selection: Arc::default(),
@@ -331,6 +333,7 @@ impl Analyses {
         let rates = known.rates.iter().map(|r| r.output);
         let follows = known.filters.iter().map(|f| f.output).chain(known.heat_maps.iter().map(|h| h.output));
         let follows = follows.chain(known.operators.iter().map(|o| o.output));
+        let follows = follows.chain(known.scripted.iter().map(|s| s.output));
         let mut outputs = bursts.chain(rates).chain(follows).chain(known.spectrograms.iter().map(|s| s.output));
         let output = outputs.find(|output| output.run == run)?;
         let what = "Keep the unsaved track".to_owned();
@@ -355,6 +358,9 @@ impl Analyses {
         }
         if let Some(found) = known.operators.iter().find(|o| o.output.run == run) {
             return Some(removed(api, Analysis::Operator, (found.input, found.lane)));
+        }
+        if let Some(found) = known.scripted.iter().find(|s| s.output.run == run) {
+            return Some(removed(api, Analysis::Script, (found.input, found.lane)));
         }
         let found = known.spectrograms.iter().find(|s| s.output.run == run)?;
         spectrogram_removed(api, (found.input, found.lane))
@@ -407,18 +413,18 @@ impl Analyses {
     }
 }
 
-/// The call of entry `id` that begins the bursts, the rate or the split of `track`; `None` for another entry's id, or
+/// The call of entry `id` that begins the bursts, the rate, the split or a script of `track`; `None` for another entry's id, or
 /// where `track` no longer holds what it reads.
 fn begin_on_track(api: Caller, store: &Store, (track, id): (TrackId, &str)) -> Option<(String, Call)> {
     match id {
         sw_jobs::bursts::BURSTS => Some(begun(api, sw_jobs::series::series_of(store, track)?, BurstsSettings::DEFAULT.into(), "Bursts")),
         sw_jobs::rate::RATE => Some(begun(api, sw_jobs::rate::events_of(store, track)?, RateSettingsOwned::DEFAULT.into(), "Rate")),
         sw_jobs::operator::SPLIT => Some(operators::split(api, sw_jobs::operator::series_of(store, track)?)),
-        _ => None,
+        _ => scripted::start(api, store, (track, id)),
     }
 }
 
-/// The command of entry `id` of the lane of `track`'s filter, heat map or operator, whose menus hold only Compute and
+/// The command of entry `id` of the lane of `track`'s filter, heat map, operator or script, whose menus hold only Compute and
 /// Remove; `None` for another entry's id, or a track of no such result.
 fn compute_or_remove_result(api: Caller, id: &str, known: &Known, track: TrackId) -> Option<(String, Call)> {
     if id.starts_with(sw_jobs::filter::PREFIX) {
@@ -433,6 +439,10 @@ fn compute_or_remove_result(api: Caller, id: &str, known: &Known, track: TrackId
     }
     if id.starts_with(sw_jobs::operator::PREFIX) {
         return operators::command(api, known.operators.iter().find(|o| o.output.track == track)?, id);
+    }
+    if [sw_jobs::scripted::COMPUTE, sw_jobs::scripted::REMOVE].contains(&id) {
+        let found = known.scripted.iter().find(|s| s.output.track == track || s.more.iter().any(|more| more.track == track))?;
+        return scripted::command(api, found, id);
     }
     None
 }
@@ -547,6 +557,8 @@ async fn read(api: Caller) -> Result<Answer, Failed> {
         CaptureState::Recording { at, .. } => Some(at.run),
         _ => None,
     };
+    let scripts = api.scripts().list(&cx).await?.into_inner();
+    let analysis_scripts = scripts.into_iter().filter(|script| script.used_as == ScriptUse::Analysis).collect();
     let known = Known {
         spectrograms,
         bursts,
@@ -556,6 +568,7 @@ async fn read(api: Caller) -> Result<Answer, Failed> {
         heat_maps,
         operators,
         scripted,
+        analysis_scripts,
         running,
         recording,
     };
@@ -643,6 +656,8 @@ pub(crate) enum Analysis {
     HeatMap,
     /// An operator on a series, such as one of its channels (TL-283).
     Operator,
+    /// An analysis script of the project (SCR-4).
+    Script,
     /// The spectrogram of a series (TL-10).
     Spectrogram,
 }
@@ -662,6 +677,7 @@ impl Analysis {
             Self::Filter => "filter",
             Self::HeatMap => "heat map",
             Self::Operator => "operator track",
+            Self::Script => "script track",
             Self::Spectrogram => "spectrogram",
         }
     }
@@ -674,6 +690,7 @@ impl Analysis {
             Self::Filter => AnalysisKind::Filter,
             Self::HeatMap => AnalysisKind::HeatMap,
             Self::Operator => AnalysisKind::Operator,
+            Self::Script => AnalysisKind::Script,
             Self::Spectrogram => AnalysisKind::Spectrogram,
         }
     }

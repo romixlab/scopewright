@@ -470,7 +470,7 @@ impl Host for Session {
     }
 
     fn pause(&self) -> wire_weaver::call::BoxFuture<'static, ()> {
-        let until = self.clock.now().raw().get().saturating_add(SCRIPT_PAUSE_NS);
+        let until = self.clock.now().raw().saturating_add(SCRIPT_PAUSE_NS);
         self.clock.sleep_until(sw_api_types::SessionTime::new(ww_si::Nanos::new(until)))
     }
 

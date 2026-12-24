@@ -152,6 +152,7 @@ pub(crate) fn project_changed(process: &Process, session: &Arc<Session>, actor: 
 pub(super) fn tell(process: &Process, session: &Arc<Session>, actor: ActorId, scripts: impl IntoIterator<Item = ScriptId>) {
     for script in scripts {
         process.decoders.text_changed(session, script);
+        sw_jobs::scripted::text_changed(session, actor, script);
     }
 }
 

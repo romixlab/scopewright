@@ -1,7 +1,7 @@
 //! A session's jobs: long commands run in the background, their progress and limits, and the analyses of tracks run as
 //! jobs.
 //!
-//! [Jobs] lists a session's jobs; the analyses ([spectrogram], [bursts], [rate], [filter], [operator]) each write a result run of their own
+//! [Jobs] lists a session's jobs; the analyses ([spectrogram], [bursts], [rate], [filter], [operator], [scripted]) each write a result run of their own
 //! over the track they read. A job sees its session through [Host], whose [Work] holds the jobs and the results.
 //! [Bursts] is the eventfull producer the bursts analysis runs; those that follow an events track, such as the rate,
 //! read only the tracks [follows] accepts. A save writes each result's
@@ -9,10 +9,6 @@
 //! result is computed again on demand ([recompute]), and a result lane takes another span ([respan]). [BurstDescriber] tells a
 //! burst as text (AI-20). A track takes an analysis several times, a result lane each, whose [heads] name what
 //! differs (TL-249). Which lanes hold what an analysis reads is asked of [series].
-
-// TODO(SCR-4): the analyses written as scripts
-use sw_script as _;
-use sw_script_api as _;
 
 mod analysis;
 pub mod bursts;
@@ -31,6 +27,7 @@ pub mod rate;
 pub mod recipes;
 pub mod recompute;
 pub mod respan;
+pub mod scripted;
 pub mod series;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod spectrogram;

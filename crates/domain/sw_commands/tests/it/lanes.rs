@@ -95,6 +95,7 @@ pub(crate) fn added(added: AddedRun) -> AnalysisSettings {
         filter: AnalysisKind { added, ..defaults.filter },
         heat_map: AnalysisKind { added, ..defaults.heat_map },
         operator: AnalysisKind { added, ..defaults.operator },
+        script: AnalysisKind { added, ..defaults.script },
     }
 }
 
