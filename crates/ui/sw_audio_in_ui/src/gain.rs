@@ -20,10 +20,10 @@ const TO_ZERO_TIP: &str = "Sets the device's own gain to 0 dB: samples pass unch
 const UNMUTE: &str = "Unmute";
 /// What that button does.
 const UNMUTE_TIP: &str = "Turns the input on";
-/// Why the gain and the mute are off while the card records.
+/// Why the gain and Mute are off while the card records.
 const SCALE: &str = "a change now would alter the scale halfway through the recording.";
 /// Why they are off without the device.
-const AWAY: &str = "the device is not connected.";
+pub(crate) const AWAY: &str = "the device is not connected.";
 /// [Help::action] of the button that sets the gain to 0 dB.
 const ZERO_ACTION: &str = "sound.gain-zero";
 /// [Help::action] of the button that ends a mute.
@@ -74,6 +74,9 @@ pub(crate) fn gain(
 ) -> Option<Act> {
     let why = if view.card().is_none() { Some(AWAY) } else { off.map(|_| SCALE) };
     let gain = gain_row(ui, card, (knob, draft), why);
+    // Unmute stays on in a recording: until then it records silence.
+    let muted = card.state.mute == Some(true);
+    let why = if muted && view.card().is_some() { None } else { why };
     gain.or(mute_row(ui, card, why))
 }
 
@@ -153,42 +156,38 @@ fn mute_row(ui: &mut Ui, card: &Card, why: Option<&str>) -> Option<Act> {
 }
 
 /// What a mute or a gain does to a recording of the card of `view`, whose device has a `knob` or not: the worst first.
-/// The gain matters only beside a knob: without one it is how the level is set.
-pub(crate) fn trouble(view: &View, knob: Option<bool>) -> Vec<Trouble> {
+/// The gain matters only beside a knob: without one it is how the level is set. `off` tells that the input records.
+pub(crate) fn trouble(view: &View, knob: Option<bool>, off: Option<&str>) -> Vec<Trouble> {
     let Some(card) = view.card() else {
         return Vec::new();
     };
-    let muted = (card.state.mute == Some(true)).then(|| Trouble {
+    let silent = (card.state.mute == Some(true)).then(|| Trouble {
         tone: Tone::Crit,
         text: "Muted in the computer. A recording would be silent.".to_owned(),
-        help: Some(Help { action: UNMUTE_ACTION, label: UNMUTE.to_owned(), tip: UNMUTE_TIP.to_owned() }),
+        help: Some(Help { action: UNMUTE_ACTION, label: UNMUTE.to_owned(), tip: UNMUTE_TIP.to_owned(), off: None }),
     });
     let volume = card.state.volume.as_ref().filter(|_| knob == Some(true));
-    let scaled = volume.and_then(off_zero).map(|gain| Trouble {
+    let moved = volume.and_then(off_zero).map(|gain| Trouble {
         tone: Tone::Warn,
         text: scaled(gain),
-        help: (!may_record(view)).then(|| Help {
+        help: Some(Help {
             action: ZERO_ACTION,
             label: TO_ZERO.to_owned(),
             tip: TO_ZERO_TIP.to_owned(),
+            off: off.map(|_| SCALE.to_owned()),
         }),
     });
-    muted.into_iter().chain(scaled).collect()
+    silent.into_iter().chain(moved).collect()
 }
 
-/// What the click on `action` beside a line of [trouble] asks of the card of `view`; `None` for another's action.
-pub(crate) fn act(view: &View, action: &str) -> Option<Act> {
+/// What the click on `action` beside a line of [trouble] asks of the card; `None` for another's action, and for the
+/// gain while `off` tells that the input records.
+pub(crate) fn act(action: &str, off: Option<&str>) -> Option<Act> {
     match action {
         UNMUTE_ACTION => Some(Act::Mute(false)),
-        ZERO_ACTION if !may_record(view) => Gain::try_new(0.0).ok().map(|gain| Act::Gain { gain, channel: None }),
+        ZERO_ACTION if off.is_none() => Gain::try_new(0.0).ok().map(|gain| Act::Gain { gain, channel: None }),
         _ => None,
     }
-}
-
-/// Whether the stream that runs may be recorded: it runs and the card has a take. A card heard after its take says the
-/// same, so the button may be missing there, but it never alters the scale of a recording.
-fn may_record(view: &View) -> bool {
-    view.readings.as_ref().is_some_and(|readings| readings.running() && readings.take.is_some())
 }
 
 /// The gain of `volume` that is not 0 dB: the master's, else a channel's; `None` when all are at 0 dB.
