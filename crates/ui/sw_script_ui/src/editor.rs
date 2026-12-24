@@ -6,7 +6,7 @@ mod spot;
 use crate::editor::spot::Spot;
 use crate::view::{Fault, ScriptView};
 use crate::words::{Word, byte_of, index_of, path_before, place_of, words};
-use egui::text::{CCursor, CCursorRange, LayoutJob, TextFormat};
+use egui::text::{CCursor, CCursorRange, CharIndex, LayoutJob, TextFormat};
 use egui::{Align, Align2, Area, Color32, Context, FontId, Frame, Galley, Id, Key, Label, Margin, Modifiers, Order, Pos2, Rect, Response};
 use egui::{RichText, ScrollArea, Sense, Shape, Stroke, TextBuffer, TextEdit, Ui, UiBuilder, WidgetInfo, WidgetType, pos2, vec2};
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
@@ -40,9 +40,9 @@ struct Offers {
     /// The text the places below are places of.
     of: String,
     /// The character the cursor is at.
-    at: usize,
+    at: CharIndex,
     /// The character the part begun starts at: what is picked replaces the text from here to the cursor.
-    from: usize,
+    from: CharIndex,
     list: Vec<Completion>,
     /// How many more there are than the list holds.
     more: u64,
@@ -111,7 +111,7 @@ struct Drawn {
     response: Response,
     rows: Rows,
     /// The character the cursor is at, while the text has the keyboard.
-    cursor: Option<usize>,
+    cursor: Option<CharIndex>,
     asked: Option<Fault>,
 }
 
@@ -200,7 +200,7 @@ impl Editor {
             id,
             response,
             rows,
-            cursor: output.cursor_range.map(|range| range.primary.index.0),
+            cursor: output.cursor_range.map(|range| range.primary.index),
             asked,
         }
     }
@@ -235,7 +235,7 @@ impl Editor {
 impl Offers {
     /// What may be written at the character `at` of the text; `None` when that is nothing. Unless the person asked for
     /// the list, something must be begun there.
-    fn at(view: &ScriptView, at: usize, (table, is_asked): (&Table, bool)) -> Option<Self> {
+    fn at(view: &ScriptView, at: CharIndex, (table, is_asked): (&Table, bool)) -> Option<Self> {
         let text = view.text();
         let found = complete(text, place_of(text, at), view.info().used_as, table);
         let from = index_of(text, found.from)?.min(at);
@@ -296,7 +296,7 @@ fn kind_word(kind: Offer) -> &'static str {
 }
 
 /// Writes `name` in place of the characters `from` to `at`. Returns the character after it.
-fn write(view: &mut ScriptView, (from, at): (usize, usize), name: &str) -> usize {
+fn write(view: &mut ScriptView, (from, at): (CharIndex, CharIndex), name: &str) -> CharIndex {
     let bytes = byte_of(view.text(), from)..byte_of(view.text(), at);
     view.text_mut().replace_range(bytes, name);
     view.accept();
@@ -304,7 +304,7 @@ fn write(view: &mut ScriptView, (from, at): (usize, usize), name: &str) -> usize
 }
 
 /// Puts the cursor of the text `id` before the character `at`, and the keyboard on the text.
-fn put_cursor(ctx: &Context, id: Id, at: usize) {
+fn put_cursor(ctx: &Context, id: Id, at: CharIndex) {
     let mut state = TextEdit::load_state(ctx, id).unwrap_or_default();
     state.cursor.set_char_range(Some(CCursorRange::one(CCursor::new(at))));
     state.store(ctx, id);
@@ -316,12 +316,12 @@ fn docs(text: &str, table: Option<&Table>, drawn: &Drawn) {
     let Some((pointer, table)) = drawn.response.hover_pos().zip(table) else {
         return;
     };
-    let index = drawn.rows.galley.cursor_from_pos(pointer - drawn.rows.at).index.0;
-    if !drawn.rows.of_character(index).expand(drawn.rows.height()).contains(pointer) {
+    let at = drawn.rows.galley.cursor_from_pos(pointer - drawn.rows.at).index;
+    if !drawn.rows.of_character(at).expand(drawn.rows.height()).contains(pointer) {
         return;
     }
     let is_name = |c: &char| c.is_alphanumeric() || *c == '_';
-    let end = index + text.chars().skip(index).take_while(is_name).count();
+    let end = at + text.chars().skip(at.0).take_while(is_name).count();
     let Some(help) = help(path_before(text, end), table) else { return };
     let says = help_text(&help);
     drawn
@@ -355,8 +355,8 @@ impl Rows {
         Some(Rect::from_x_y_ranges(self.across, down))
     }
 
-    fn of_character(&self, index: usize) -> Rect {
-        self.galley.pos_from_cursor(CCursor::new(index)).translate(self.at.to_vec2())
+    fn of_character(&self, at: CharIndex) -> Rect {
+        self.galley.pos_from_cursor(CCursor::new(at)).translate(self.at.to_vec2())
     }
 
     /// The height of the first line, for how near the pointer has to be.
@@ -569,7 +569,7 @@ mod tests {
             assert!(line.height() > look.row, "the message has its room");
             let drawn: Vec<Shape> = coloured.unders(&rows, &look).collect();
             let [Shape::LineSegment { points: [from, to], stroke }] = drawn.as_slice() else { panic!("{drawn:?}") };
-            assert_eq!((from.x, to.x), (rows.of_character(15).left(), rows.of_character(17).left()));
+            assert_eq!((from.x, to.x), (rows.of_character(CharIndex(15)).left(), rows.of_character(CharIndex(17)).left()));
             assert!(from.y == to.y && from.y > line.top() + look.row / 2.0 && from.y < line.top() + look.row);
             assert_eq!(stroke.color, look.inks.error);
         });

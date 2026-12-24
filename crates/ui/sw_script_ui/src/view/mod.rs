@@ -232,11 +232,6 @@ impl ScriptView {
         self.lines.iter()
     }
 
-    /// The line `index` of those kept, the oldest first.
-    pub(crate) fn line(&self, index: usize) -> Option<&OutputLineOwned> {
-        self.lines.get(index)
-    }
-
     /// What another writer changed and the person did not yet accept.
     #[must_use]
     pub fn changed(&self) -> Option<&Changed> {

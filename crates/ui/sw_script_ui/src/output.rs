@@ -4,18 +4,21 @@ use crate::view::{Back, LINES_MAX, ScriptAsk, ScriptView};
 use egui::{Label, ProgressBar, RichText, ScrollArea, Ui, WidgetInfo, WidgetType};
 use sw_script_api::{LeftOnOwned, OutputLineOwned, RunProgress, ScriptRunOn, ScriptRunOwned, ScriptRunStateOwned};
 use ve_theme::{ActionButton, Tip, Tokens, Tone, UiExt as _};
+use ww_si::prefix::{Deci, Giga, Kilo, Mega, Milli, Nano, One};
+use ww_si::units::{Minute, Second, Step};
+use ww_si::{Count, Minutes, Nanos, Rounding};
 
 /// The button that copies the lines.
 pub(crate) const COPY: &str = "Copy the output";
 
-/// Nanoseconds in a second.
-const SECOND: u64 = 1_000_000_000;
-
 /// The state of `run` in words, and its colour.
 pub(crate) fn state(run: &ScriptRunOwned) -> (Tone, String) {
-    let took = || run.ended.map_or(0, |ended| ended.raw().saturating_sub(run.started.raw()).max(0).unsigned_abs());
+    let took = || {
+        let long = run.ended.and_then(|ended| ended.checked_diff(run.started));
+        long.and_then(|long| long.to::<Nano, u64>()).unwrap_or(Nanos::new(0))
+    };
     match &run.state {
-        ScriptRunStateOwned::Computing => (Tone::Accent, format!("still computing, {}", steps(run.steps.get()))),
+        ScriptRunStateOwned::Computing => (Tone::Accent, format!("still computing, {}", steps(run.steps))),
         ScriptRunStateOwned::Calling { path } => (Tone::Accent, format!("waits for `{}`", sw_panels::shown(path))),
         ScriptRunStateOwned::Waiting => (Tone::Accent, "waits for the time or the item it asked for".to_owned()),
         ScriptRunStateOwned::Paused => (Tone::Warn, "paused, the device keeps its state".to_owned()),
@@ -28,33 +31,32 @@ pub(crate) fn state(run: &ScriptRunOwned) -> (Tone, String) {
     }
 }
 
-/// `count` steps in words: "840 steps", "12 million steps".
-fn steps(count: u64) -> String {
-    match count {
+/// `made` steps in words: "840 steps", "12 million steps".
+fn steps(made: Count<Step, u64>) -> String {
+    match made.get() {
         1 => "1 step".to_owned(),
-        0..1_000 => format!("{count} steps"),
-        1_000..1_000_000 => format!("{} thousand steps", count / 1_000),
-        1_000_000..1_000_000_000 => format!("{} million steps", count / 1_000_000),
-        _ => format!("{} billion steps", count / 1_000_000_000),
+        few @ 0..1_000 => format!("{few} steps"),
+        1_000..1_000_000 => format!("{} thousand steps", made.to_saturating::<Kilo, u64>(Rounding::Truncate).get()),
+        1_000_000..1_000_000_000 => format!("{} million steps", made.to_saturating::<Mega, u64>(Rounding::Truncate).get()),
+        _ => format!("{} billion steps", made.to_saturating::<Giga, u64>(Rounding::Truncate).get()),
     }
 }
 
-/// `nanos` as a person reads a length of time: "3.2 s", "4 min 5 s".
-fn seconds(nanos: u64) -> String {
-    let whole = nanos / SECOND;
-    if whole < 60 {
-        format!("{whole}.{} s", nanos % SECOND / (SECOND / 10))
-    } else {
-        format!("{} min {} s", whole / 60, whole % 60)
-    }
+/// `took` as a person reads a length of time: "3.2 s", "4 min 5 s".
+fn seconds(took: Nanos<u64>) -> String {
+    let minutes = took.convert_rounded::<Minute, One, u64>(Rounding::Truncate);
+    let Some(minutes) = minutes.filter(|minutes| *minutes >= Minutes::new(1)) else {
+        // cut to a tenth first: "59.9 s" never reads as 60
+        return format!("{:#.1}", took.to_saturating::<Deci, u64>(Rounding::Truncate));
+    };
+    let whole = minutes.convert::<Second, Nano, u64>().unwrap_or(took);
+    let rest = took.saturating_sub(whole).to_saturating::<One, u64>(Rounding::Truncate);
+    format!("{minutes} {rest}")
 }
 
 /// When a line was printed, from the session's zero: "12.345 s".
 fn time_of(line: &OutputLineOwned) -> String {
-    let nanos = line.at.raw();
-    let sign = if nanos < 0 { "-" } else { "" };
-    let millis = nanos.unsigned_abs() / (SECOND / 1_000);
-    format!("{sign}{}.{:03} s", millis / 1_000, millis % 1_000)
+    format!("{:#.3}", line.at.get().to_saturating::<Milli, i64>(Rounding::Truncate))
 }
 
 /// `count` with its thousands apart: "25,310".
@@ -134,7 +136,7 @@ fn lines(ui: &mut Ui, view: &ScriptView) {
     let row = ui.fonts_mut(|fonts| fonts.row_height(&font));
     let area = ScrollArea::both().id_salt("script output").auto_shrink([false; 2]).stick_to_bottom(true);
     area.show_rows(ui, row, view.lines().len(), |ui, range| {
-        for line in range.filter_map(|index| view.line(index)) {
+        for line in view.lines().skip(range.start).take(range.len()) {
             ui.horizontal(|ui| {
                 let time = RichText::new(time_of(line)).font(font.clone()).color(tokens.colors.text_muted);
                 let time = ui.add(Label::new(time).extend());
@@ -211,7 +213,7 @@ mod tests {
     use sw_script_api::{ScriptId, ScriptInfoOwned, ScriptRevision, ScriptRunEventOwned, ScriptRunId, ScriptTextOwned, ScriptUse};
     use ve_widget::Widget;
     use ww_api::prelude::MaxLen;
-    use ww_si::{Count, Index, Nanos};
+    use ww_si::Index;
 
     type Asked = Arc<Mutex<Option<ScriptAsk>>>;
 
@@ -431,7 +433,7 @@ mod tests {
 
     #[test]
     fn steps_are_told_in_words() {
-        let said = [0, 1, 999, 1_000, 12_345_678, 3_000_000_000].map(steps);
+        let said = [0, 1, 999, 1_000, 12_345_678, 3_000_000_000].map(|made| steps(Count::new(made)));
         assert_eq!(
             said,
             [
@@ -447,7 +449,17 @@ mod tests {
 
     #[test]
     fn a_length_of_time_has_a_tenth_below_a_minute() {
-        assert_eq!([3_250_000_000, 0, 245_000_000_000].map(seconds), ["3.2 s", "0.0 s", "4 min 5 s"]);
+        let said = [3_250_000_000, 0, 59_990_000_000, 245_000_000_000].map(|took| seconds(Nanos::new(took)));
+        assert_eq!(said, ["3.2 s", "0.0 s", "59.9 s", "4 min 5 s"]);
+    }
+
+    #[test]
+    fn a_line_tells_its_time_to_the_millisecond() {
+        let told = [12_345_678_901, 5_000_000, -1_500_000_000].map(|at| {
+            let at = SessionTime::new(Nanos::new(at));
+            time_of(&OutputLineOwned { at, ..line(0) })
+        });
+        assert_eq!(told, ["12.345 s", "0.005 s", "-1.500 s"]);
     }
 
     #[test]

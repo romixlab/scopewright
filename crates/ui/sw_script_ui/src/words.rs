@@ -2,6 +2,7 @@
 //!
 //! The text may be anything a person or an agent wrote, so nothing here needs it to be right Rhai.
 
+use egui::text::CharIndex;
 use std::ops::Range;
 use sw_script_api::TextPlace;
 
@@ -22,32 +23,33 @@ pub(crate) enum Word {
     Comment,
 }
 
-/// The place of the character `index` of `text`.
-pub(crate) fn place_of(text: &str, index: usize) -> TextPlace {
+/// The place of the character `at` of `text`.
+pub(crate) fn place_of(text: &str, at: CharIndex) -> TextPlace {
     let (mut line, mut column) = (1, 1);
-    for c in text.chars().take(index) {
+    for c in text.chars().take(at.0) {
         (line, column) = if c == '\n' { (line + 1, 1) } else { (line, column + 1) };
     }
     TextPlace { line, column }
 }
 
 /// The character of `text` at `place`; `None` when the text has no such line.
-pub(crate) fn index_of(text: &str, place: TextPlace) -> Option<usize> {
+pub(crate) fn index_of(text: &str, place: TextPlace) -> Option<CharIndex> {
     let above = usize::try_from(place.line).ok()?.checked_sub(1)?;
     let lines: Vec<&str> = text.split('\n').take(above + 1).collect();
     let line = lines.get(above)?;
     let before: usize = lines[..above].iter().map(|line| line.chars().count() + 1).sum();
-    Some(before + usize::try_from(place.column).ok()?.saturating_sub(1).min(line.chars().count()))
+    let within = usize::try_from(place.column).ok()?.saturating_sub(1).min(line.chars().count());
+    Some(CharIndex(before + within))
 }
 
-/// The byte the character `index` of `text` starts at; the end of `text` after its last.
-pub(crate) fn byte_of(text: &str, index: usize) -> usize {
-    text.char_indices().nth(index).map_or(text.len(), |(at, _)| at)
+/// The byte the character `at` of `text` starts at; the end of `text` after its last.
+pub(crate) fn byte_of(text: &str, at: CharIndex) -> usize {
+    text.char_indices().nth(at.0).map_or(text.len(), |(at, _)| at)
 }
 
-/// The path of names, dots and indices that ends before the character `index` of `text`; empty when none does.
-pub(crate) fn path_before(text: &str, index: usize) -> &str {
-    let before = &text[..byte_of(text, index)];
+/// The path of names, dots and indices that ends before the character `at` of `text`; empty when none does.
+pub(crate) fn path_before(text: &str, at: CharIndex) -> &str {
+    let before = &text[..byte_of(text, at)];
     let is_path = |c: char| c.is_alphanumeric() || matches!(c, '_' | '.' | '[' | ']');
     &before[before.trim_end_matches(is_path).len()..]
 }
@@ -180,15 +182,15 @@ mod tests {
     #[test]
     fn the_path_before_a_place_starts_behind_what_is_no_path() {
         let text = "é(pw0.uart[1].wri";
-        assert_eq!(path_before(text, text.chars().count()), "pw0.uart[1].wri");
-        assert_eq!(path_before(text, 2), "");
+        assert_eq!(path_before(text, CharIndex(text.chars().count())), "pw0.uart[1].wri");
+        assert_eq!(path_before(text, CharIndex(2)), "");
     }
 
     #[test]
     fn a_place_and_its_character_are_the_same() {
         let text = "é\nab\n";
-        for index in 0..=text.chars().count() {
-            assert_eq!(index_of(text, place_of(text, index)), Some(index));
+        for at in (0..=text.chars().count()).map(CharIndex) {
+            assert_eq!(index_of(text, place_of(text, at)), Some(at));
         }
         assert_eq!(index_of(text, TextPlace { line: 9, column: 1 }), None);
     }

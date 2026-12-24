@@ -2,6 +2,7 @@
 
 use crate::view::Fault;
 use crate::words::{byte_of, index_of};
+use egui::text::CharRange;
 use std::ops::Range;
 use sw_script_api::TextPlace;
 
@@ -10,7 +11,7 @@ pub(super) struct Spot {
     /// The bytes of its line, with the end of the line.
     pub(super) line: Range<usize>,
     /// The characters that are underlined.
-    pub(super) under: Range<usize>,
+    pub(super) under: CharRange,
     pub(super) is_error: bool,
 }
 
@@ -53,7 +54,7 @@ mod tests {
         };
         let under = |fault: &Fault| {
             let letters = Spot::of(text, fault)?.under;
-            Some(text.chars().skip(letters.start).take(letters.len()).collect::<String>())
+            Some(text.chars().skip(letters.start.0).take((letters.end - letters.start).0).collect::<String>())
         };
         assert_eq!(under(&fault(2, 5)).as_deref(), Some("bar"));
         assert_eq!(under(&fault(2, 4)).as_deref(), Some("("));
