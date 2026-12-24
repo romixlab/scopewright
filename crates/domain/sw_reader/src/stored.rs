@@ -7,7 +7,8 @@ use std::sync::Arc;
 use sw_capture::DeviceSource;
 use sw_describe::Describers;
 use ww_api::shrink_wrap::{self, DeserializeShrinkWrapOwned as _};
-use ww_self::ApiBundleOwned;
+use ww_self::inline::{SkippedType, skipped_reached};
+use ww_self::{ApiBundleOwned, generics};
 use ww_tape::{ItemsOwned, TrackDefOwned};
 
 /// The API a run carries for a track is not usable, so its items read as bytes only.
@@ -17,6 +18,8 @@ pub enum StoredError {
     Api(shrink_wrap::Error),
     /// It does not hold together where the track points into it.
     Source(Box<dyn core::error::Error + Send + Sync>),
+    /// It names this type without its definition, and the items need it.
+    Skipped(Box<SkippedType>),
 }
 
 impl core::fmt::Display for StoredError {
@@ -25,6 +28,7 @@ impl core::fmt::Display for StoredError {
             // the cause has no text of its own
             StoredError::Api(error) => write!(f, "the API the run carries does not decode: {error:?}"),
             StoredError::Source(_) => f.write_str("the API the run carries does not hold together"),
+            StoredError::Skipped(ty) => write!(f, "the API the run carries leaves out the definition of {ty}"),
         }
     }
 }
@@ -32,7 +36,7 @@ impl core::fmt::Display for StoredError {
 impl core::error::Error for StoredError {
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
-            StoredError::Api(_) => None,
+            StoredError::Api(_) | StoredError::Skipped(_) => None,
             StoredError::Source(error) => Some(&**error),
         }
     }
@@ -56,8 +60,26 @@ impl ItemDecoder {
         let (ItemType::Untyped, Some(bytes)) = (&without.of, bundles.get(hash)) else {
             return Ok(without);
         };
-        let api = Arc::new(ApiBundleOwned::from_ww_bytes_owned(bytes).map_err(StoredError::Api)?);
+        let api = Arc::new(ready(bytes)?);
         let source = DeviceSource::stored(def, Arc::clone(&api)).map_err(|error| StoredError::Source(error.into()))?;
-        Ok(Self::of_def(def, source.as_ref(), Some(&api), describers))
+        let decoder = Self::of_def(def, source.as_ref(), Some(&api), describers);
+        // no item decodes by a type with a part of unknown size
+        if let ItemType::Device { api, ty } = &decoder.of
+            && let Some(skipped) = skipped_reached(ty, api)
+        {
+            return Err(StoredError::Skipped(Box::new(skipped)));
+        }
+        Ok(decoder)
     }
+}
+
+/// The API `bytes` hold, each use of a generic type instantiated: a value of a quantity decodes only then. An API that
+/// was kept instantiated, as a device's is, stays as it is.
+fn ready(bytes: &[u8]) -> Result<ApiBundleOwned, StoredError> {
+    let mut api = ApiBundleOwned::from_ww_bytes_owned(bytes).map_err(StoredError::Api)?;
+    let instantiated = generics::validate(&api)
+        .and_then(|()| generics::instantiate(&mut api))
+        .and_then(|()| generics::validate(&api));
+    instantiated.map_err(|error| StoredError::Source(error.into()))?;
+    Ok(api)
 }
