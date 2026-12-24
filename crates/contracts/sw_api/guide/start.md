@@ -15,7 +15,8 @@ of it: no need to read the app's source. What devices, recordings and files hold
 
 - `guide` has worked calls by topic: `find`, `questions` (statistics, histogram, comparison), `record`, `devices`,
   `analyses`, `views`, `streams`. Read the topic before the first job of its kind.
-- `list` names the commands under a `prefix`; `describe` gives one's schema and effects.
+- `list` names the commands under a `prefix`; `describe` tells one (`path`) or several (`paths`) in short, and every
+  field and error with its docs with `"full":true`.
 - `query` reads. `execute` runs any command, or writes a property. `batch` runs several.
 - `follow` takes a stream's items for a while. `send` feeds a sink.
 
@@ -23,7 +24,8 @@ of it: no need to read the app's source. What devices, recordings and files hold
 
 - A quantity is text with its unit: `"200 mA"`, `"500 ms"`. A time on the timeline is in seconds only: `"1.5 s"`.
 - A variant is its name, `"Gathering"`; one with data is an object, `{"Time":"1.5 s"}`.
-- The app's commands answer `{"Ok":…}` or `{"Err":…}`, most of a device's the bare value.
+- The app's commands answer `{"Ok":…}` or `{"Err":…}`, most of a device's the bare value. `means` beside
+  an `Err` says what went wrong.
 - `[sw:31 lasso on …]` in a message is what the person drew around: topic `views` says how to look at it.
 - Give references (`track`, `item`, `lasting`) back whole and unchanged.
 

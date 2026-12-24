@@ -12,6 +12,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `capture.find` gives agents the tracks, time and items behind the selection, a link or a lane's name (AI-35).
 - `capture.ask` answers agents' questions over the project: statistics, histogram, spectrum, search, comparison, what a result was made from (AI-36).
 - Agents see which commands this version does not have yet, and what works today instead (AI-39).
+- Agents read a command's arguments, result and errors in short, several at once; an error says what it means (AI-40).
 - `capture.samples` streams a track's numbers in blocks, with their times, unit and losses (SCR-1).
 - `capture.tracks` tells each track's tape, whether it still records and whether the timeline shows it (TL-7).
 - `scopewright --data FOLDER` keeps the window's state, logs and unsaved projects apart, such as for a preview (PLAT-78).

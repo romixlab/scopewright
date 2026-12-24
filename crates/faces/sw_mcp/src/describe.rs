@@ -1,0 +1,152 @@
+//! The `describe` tool: commands told short, or with their whole JSON Schema (AI-40).
+
+use crate::calls::{codec, reads_only, size_of};
+use crate::catalogue::{self, Entry, NOT_BUILT, Named, Target};
+use crate::definitions::Definitions;
+use crate::server::tool;
+use crate::{FaceError, Root, json_text, short};
+use rmcp::model::{JsonObject, Tool as McpTool, ToolAnnotations};
+use serde_json::{Map, Value, json};
+use sw_settings::McpSettings;
+use wire_weaver::CallContext;
+use ww_json::schema::DIALECT;
+
+/// The tool as a client lists it.
+pub(crate) fn describe_tool(limits: &McpSettings, read: ToolAnnotations) -> McpTool {
+    tool(
+        "describe",
+        "Describes commands in short: effects, docs, arguments, what `Ok` holds, the errors' names. `full` gives the JSON Schema.",
+        json!({
+            "type": "object",
+            "properties": {
+                "path": { "type": "string", "description": "One command's path." },
+                "paths": { "type": "array", "items": { "type": "string" }, "maxItems": limits.batch_max, "description": "Several, in one answer." },
+                "full": { "type": "boolean", "description": "Every field and error with its docs, as JSON Schema." }
+            }
+        }),
+        read,
+    )
+}
+
+/// What the tool is asked for.
+struct Asked<'a> {
+    paths: Vec<&'a str>,
+    /// `paths` was given: the answer is a list, of one command too.
+    is_list: bool,
+    is_full: bool,
+}
+
+impl<'a> Asked<'a> {
+    fn of(args: &'a JsonObject, limits: &McpSettings) -> Result<Self, FaceError> {
+        const WHICH: FaceError = FaceError::Request("`describe` takes `path`, a string, or `paths`, a list of them");
+        let is_full = match args.get("full") {
+            None | Some(Value::Null) => false,
+            Some(full) => full.as_bool().ok_or(FaceError::Request("`full` is true or false"))?,
+        };
+        let (paths, is_list) = match (args.get("path"), args.get("paths")) {
+            (Some(Value::String(path)), None) => (vec![path.as_str()], false),
+            (None, Some(Value::Array(paths))) => (paths.iter().map(Value::as_str).collect::<Option<_>>().ok_or(WHICH)?, true),
+            _ => return Err(WHICH),
+        };
+        if paths.is_empty() || paths.len() > limits.batch_max.get() {
+            return Err(FaceError::Count { of: "paths", max: limits.batch_max });
+        }
+        Ok(Self { paths, is_list, is_full })
+    }
+}
+
+/// The commands `args` name, each type they share told once.
+pub(crate) async fn describe(root: &Root, cx: &CallContext, args: &JsonObject, limits: &McpSettings) -> Result<Value, FaceError> {
+    let asked = Asked::of(args, limits)?;
+    let mut told = Vec::with_capacity(asked.paths.len());
+    let mut defs = Definitions::default();
+    let mut named = short::Named::default();
+    for path in &asked.paths {
+        let target = catalogue::resolve(root, cx, path).await?;
+        let (mut out, parts) = parts(&target)?;
+        for (key, schema) in parts {
+            let schema = defs.take(schema);
+            if asked.is_full {
+                out.insert(key.to_owned(), schema);
+            } else {
+                shorten(&mut out, key, &schema, (&mut named, &defs));
+            }
+        }
+        told.push(out);
+    }
+    let mut out = if asked.is_list {
+        Map::from_iter([("commands".to_owned(), told.into_iter().map(Value::Object).collect())])
+    } else {
+        told.pop().unwrap_or_default()
+    };
+    if asked.is_full {
+        out.insert("$schema".to_owned(), json!(DIALECT));
+        out.insert("$defs".to_owned(), Value::Object(defs.into_map()));
+    } else {
+        named.write(&mut out);
+    }
+    let out = Value::Object(out);
+    let size = size_of(&out);
+    if size > limits.reply_max {
+        return Err(FaceError::TooBig { size, max: limits.reply_max });
+    }
+    Ok(out)
+}
+
+/// The whole schema of each part of a command: its arguments, its result.
+type Parts = Vec<(&'static str, Value)>;
+
+/// What is told of `target` in either form, and the schemas of what it takes and gives.
+fn parts(target: &Target) -> Result<(Map<String, Value>, Parts), FaceError> {
+    let mut out = Map::new();
+    if let Some(mark) = catalogue::mark_of(&target.path) {
+        out.insert(NOT_BUILT.to_owned(), json!(mark.to_string()));
+    }
+    out.insert("path".to_owned(), json!(target.path));
+    let Named::Item(item) = &target.named else {
+        let about = "A resource array: `query` this path for its valid indices, then name an element as `name[i]`.";
+        out.insert("kind".to_owned(), json!("array"));
+        out.insert("effects".to_owned(), json!(["read"]));
+        out.insert("description".to_owned(), json!(about));
+        return Ok((out, Vec::new()));
+    };
+    let entry = Entry::of(target.path.clone(), item);
+    let runs = if reads_only(entry.effects) { "query" } else { "execute" };
+    out.insert("kind".to_owned(), json!(entry.kind));
+    out.insert("effects".to_owned(), json!(entry.effects.names().collect::<Vec<_>>()));
+    out.insert("tool".to_owned(), json!(runs));
+    let schemas = codec(&target.model).item_schemas(item).map_err(FaceError::Schema)?;
+    if let Some(description) = schemas.description {
+        out.insert("description".to_owned(), json!(description));
+    }
+    let parts = [
+        ("arguments", schemas.arguments),
+        ("result", schemas.result),
+        ("value", schemas.value),
+        ("write_error", schemas.write_error),
+    ];
+    let mut all = Vec::with_capacity(parts.len());
+    for (key, schema) in parts {
+        if let Some(mut schema) = schema {
+            json_text::describe(&target.model, &mut schema);
+            all.push((key, schema));
+        }
+    }
+    Ok((out, all))
+}
+
+/// Tells the part `key` of a command, whose schema is `schema`, in short: a result as what `Ok` holds and its errors.
+fn shorten(out: &mut Map<String, Value>, key: &'static str, schema: &Value, (named, defs): (&mut short::Named, &Definitions)) {
+    if let (Some(ok), Some(error)) = (schema.pointer("/oneOf/0/properties/Ok"), schema.pointer("/oneOf/1/properties/Err")) {
+        let ok = named.shape(ok, defs);
+        out.insert(key.to_owned(), json!(format!("{{Ok: {ok}}}")));
+        out.insert("errors".to_owned(), json!(named.errors(error, defs)));
+        return;
+    }
+    let told = if key == "write_error" {
+        named.errors(schema, defs)
+    } else {
+        named.shape(schema, defs)
+    };
+    out.insert(key.to_owned(), json!(told));
+}
