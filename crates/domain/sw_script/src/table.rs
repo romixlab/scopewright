@@ -10,7 +10,7 @@ use std::sync::Arc;
 use sw_api_types::{Effects, PATH_MAX};
 use ww_self::{ApiBundleOwned, ApiItemKindOwned, ApiItemOwned, ApiLevelOwned, ArgumentOwned, FieldsOwned, TypeOwned};
 
-/// Most commands in a table.
+/// Most commands of the app, and of each device: one that has more takes no room from the others.
 pub const COMMANDS_MAX: usize = 16_384;
 /// Deepest path.
 const DEPTH_MAX: usize = 16;
@@ -132,7 +132,8 @@ pub struct Table {
     commands: BTreeMap<String, Command>,
     /// The prefixes that are areas or devices, not commands (`session`, `devices.pw0`), with their docs' first sentence.
     areas: BTreeMap<String, String>,
-    cut: bool,
+    /// The prefix of each model added, and whether some of its commands were left out.
+    added: BTreeMap<String, bool>,
 }
 
 /// Where a walk of a model is.
@@ -140,6 +141,8 @@ struct Walk {
     model: Arc<ApiBundleOwned>,
     is_of_device: bool,
     looks: usize,
+    kept: usize,
+    is_cut: bool,
     /// The items kept so far, by where they are in the model: a level reached by many paths is held once.
     items: BTreeMap<*const ApiItemOwned, Arc<ApiItemOwned>>,
 }
@@ -152,6 +155,8 @@ impl Table {
             model: model.clone(),
             is_of_device: !prefix.is_empty(),
             looks: 0,
+            kept: 0,
+            is_cut: false,
             items: BTreeMap::new(),
         };
         if let Some(area) = prefix.strip_suffix('.') {
@@ -159,18 +164,19 @@ impl Table {
         }
         let model = model.clone();
         self.level(&mut walk, &model.root, prefix, &steps);
+        self.added.insert(prefix.to_owned(), walk.is_cut);
     }
 
     fn level(&mut self, walk: &mut Walk, level: &ApiLevelOwned, prefix: &str, steps: &[Step]) {
         for item in &level.items {
             walk.looks += 1;
-            if walk.looks > LOOKS_MAX || self.commands.len() >= COMMANDS_MAX || steps.len() >= DEPTH_MAX * 2 {
-                self.cut = true;
+            if walk.looks > LOOKS_MAX || walk.kept >= COMMANDS_MAX || steps.len() >= DEPTH_MAX * 2 {
+                walk.is_cut = true;
                 return;
             }
             let path = format!("{prefix}{}", item.ident);
             if path.len() > PATH_MAX {
-                self.cut = true;
+                walk.is_cut = true;
                 continue;
             }
             let mut steps = steps.to_vec();
@@ -219,6 +225,7 @@ impl Table {
             is_of_device: walk.is_of_device,
             steps,
         };
+        walk.kept += 1;
         self.commands.insert(path, command);
     }
 
@@ -350,7 +357,16 @@ impl Table {
     /// Whether some commands were left out: the models hold more than the table.
     #[must_use]
     pub fn is_cut(&self) -> bool {
-        self.cut
+        self.added.values().any(|is_cut| *is_cut)
+    }
+
+    /// Whether commands were left out where `path` leads: of its device, or of the app. A name not found there may be one
+    /// of them.
+    #[must_use]
+    pub fn is_cut_at(&self, path: &str) -> bool {
+        let path = format!("{}.", self.rooted(path));
+        let holding = self.added.iter().filter(|(prefix, _)| path.starts_with(prefix.as_str()));
+        holding.max_by_key(|(prefix, _)| prefix.len()).is_some_and(|(_, is_cut)| *is_cut)
     }
 }
 

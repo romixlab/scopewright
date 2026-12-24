@@ -140,3 +140,21 @@ fn a_long_first_sentence_is_cut() {
     let docs = vec!["\u{e4}".repeat(ABOUT_MAX); 1000];
     assert!(first_sentence(&docs).len() <= ABOUT_MAX, "a device may send megabytes");
 }
+
+#[test]
+fn a_device_with_too_many_commands_takes_no_room_from_the_next() {
+    let small = crate::fake_table().iter().next().expect("a command").model.clone();
+    let mut large = (*small).clone();
+    let area = large.root.items.iter().find(|item| item.ident == "session").expect("an area").clone();
+    large.root.items = (0..COMMANDS_MAX).map(|number| {
+        let mut again = area.clone();
+        again.ident = format!("again{number}");
+        again
+    }).collect();
+    let mut table = crate::fake_table();
+    table.add("devices.pw0.", &[], &Arc::new(large));
+    table.add("devices.pw1.", &[], &small);
+    assert!(table.command("devices.pw1.session.history.undo").is_some(), "`pw1` has its commands");
+    assert!(table.is_cut_at("pw0.again9.nothing"), "`pw0` has more than the table");
+    assert!(!table.is_cut_at("pw1.session.nothing") && !table.is_cut_at("session.nothing"), "the others are whole");
+}
