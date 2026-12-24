@@ -1,0 +1,105 @@
+//! The space left on the disk a session's data goes to (REC-1), asked of the file system on a thread that may wait.
+
+use crate::calls::cut;
+use crate::lock::locked;
+use crate::project::NO_FILES;
+use crate::state::Session;
+use std::io::{Error as IoError, ErrorKind};
+use std::path::{Path, PathBuf};
+use sw_api_types::SessionTime;
+use sw_session_api::{DISK_WHY_MAX, DiskLeftOwned, SessionError};
+use wire_weaver::call::{CallError, Error};
+use ww_api::prelude::MaxLen;
+use ww_si::units::Byte;
+use ww_si::{Count, Nanos};
+
+type Reply<T> = Result<T, CallError<SessionError>>;
+
+/// The name of the question to the file system, run through [Tasks::blocking](crate::Tasks::blocking).
+const DISK_TASK: &str = "sw-disk-left";
+
+/// How long an answer stands before the file system is asked again.
+const STANDS: Nanos<i64> = Nanos::new(5_000_000_000);
+
+/// What a file system answered.
+pub(crate) struct Answered {
+    folder: PathBuf,
+    at: SessionTime,
+    left: DiskLeftOwned,
+}
+
+/// The space left on the disk `session`'s data goes to: the answer of the last seconds, or a new one.
+pub(crate) async fn left(session: &Session) -> Reply<DiskLeftOwned> {
+    let folder = folder(session).ok_or_else(|| Error::unavailable(NO_FILES))?;
+    let now = session.clock.now();
+    if let Some(known) = standing(session, &folder, now) {
+        return Ok(known);
+    }
+    let asked = folder.clone();
+    let answer = crate::host::blocking(&*session.tasks, DISK_TASK, move || available(&asked)).await?;
+    let left = told(answer);
+    *locked(&session.disk) = Some(Answered { folder, at: now, left: left.clone() });
+    Ok(left)
+}
+
+/// The folder of the project file, or the untitled folder while there is none; `None` for a session in memory.
+fn folder(session: &Session) -> Option<PathBuf> {
+    let project = locked(&session.project);
+    let project = project.as_ref()?;
+    let saved = project.saved().and_then(|saved| saved.file().parent());
+    Some(saved.map_or_else(|| project.folders().untitled(), Path::to_path_buf))
+}
+
+/// The last answer, while it is about `folder` and not older than [STANDS].
+fn standing(session: &Session, folder: &Path, now: SessionTime) -> Option<DiskLeftOwned> {
+    let last = locked(&session.disk);
+    let last = last.as_ref().filter(|last| last.folder == folder)?;
+    let age = now.raw().saturating_sub(last.at.raw());
+    (age < STANDS.get()).then(|| last.left.clone())
+}
+
+/// The bytes free to this user on the file system of `folder`. A folder not made yet will lie on the one of its
+/// nearest parent that is there.
+fn available(folder: &Path) -> Result<u64, IoError> {
+    let mut missing = None;
+    for at in folder.ancestors() {
+        match fs4::available_space(at) {
+            Err(error) if error.kind() == ErrorKind::NotFound => missing = Some(error),
+            answer => return answer,
+        }
+    }
+    Err(missing.unwrap_or_else(|| ErrorKind::NotFound.into()))
+}
+
+/// `answer` as the API tells it: an error of the system is an answer too, never 0 bytes.
+fn told(answer: Result<u64, IoError>) -> DiskLeftOwned {
+    match answer {
+        Ok(free) => DiskLeftOwned::Free { free: Count::<Byte, u64>::new(free) },
+        Err(error) => {
+            let why = MaxLen::new(cut(&error.to_string(), DISK_WHY_MAX).to_owned()).expect("cut to DISK_WHY_MAX");
+            DiskLeftOwned::Unread { why }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{available, told};
+    use std::io::Error as IoError;
+    use sw_session_api::DiskLeftOwned;
+
+    #[test]
+    fn a_folder_not_made_yet_counts_as_its_parent() {
+        let root = tempfile::tempdir().expect("a scratch folder");
+        let left = available(&root.path().join("untitled/deeper"));
+        assert!(left.expect("the scratch folder's disk answers") > 0);
+    }
+
+    #[test]
+    fn an_error_of_the_system_is_told_as_its_reason() {
+        let DiskLeftOwned::Unread { why } = told(Err(IoError::other("the disk is gone"))) else {
+            panic!("an error told as free space");
+        };
+        assert_eq!(why.as_str(), "the disk is gone");
+    }
+}

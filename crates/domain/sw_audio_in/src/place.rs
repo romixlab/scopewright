@@ -94,6 +94,7 @@ fn unlisted(sound: SoundCardsOwned) -> Option<String> {
     match sound {
         SoundCardsOwned::Listed { .. } => None,
         SoundCardsOwned::Off { why } => Some(why.into_inner()),
+        SoundCardsOwned::Denied => Some("a privacy setting of the system keeps the sound inputs from programs".to_owned()),
         SoundCardsOwned::Unsearched => Some("this session lists no sound card of its own".to_owned()),
         SoundCardsOwned::Unknown(_) => Some("the session is newer than this panel and says why in words it does not know".to_owned()),
     }

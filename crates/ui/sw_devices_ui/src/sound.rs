@@ -5,7 +5,7 @@
 
 use crate::list;
 use crate::model::{Command, Open, Shown};
-use crate::sources::NO_SOUND;
+use crate::sources::{NO_SOUND, SOUND_DENIED};
 use crate::{Asks, role_key};
 use egui::Ui;
 use std::collections::BTreeSet;
@@ -88,6 +88,7 @@ fn why_none(sound: &SoundCardsOwned) -> String {
             )
         }
         SoundCardsOwned::Off { why } => format!("No sound card is listed: {}.", why.as_str()),
+        SoundCardsOwned::Denied => format!("No sound card is listed: {SOUND_DENIED}."),
         SoundCardsOwned::Unsearched | SoundCardsOwned::Unknown(_) => format!("No sound card is listed: {NO_SOUND}."),
     }
 }

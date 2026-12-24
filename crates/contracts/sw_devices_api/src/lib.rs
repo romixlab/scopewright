@@ -147,6 +147,8 @@ pub enum SoundCards<'i> {
         /// Why, as the backend says it.
         why: MaxLen<&'i str, REASON_MAX>,
     },
+    /// A setting of the system keeps the sound inputs from programs (REC-7).
+    Denied,
 }
 
 /// A device found.

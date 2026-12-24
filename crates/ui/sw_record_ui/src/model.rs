@@ -1,19 +1,19 @@
 //! What the panel shows, read through the command API, and the commands it sends: every one through the gate on the
 //! window's connection, as the person at it.
 
+use crate::empty::Nothing;
 use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
-use std::sync::Arc;
 use sw_api::Caller;
-use sw_api::sw_api_types::{SessionTime, SourceRefOwned, TimeRange};
+use sw_api::sw_api_types::{SourceRefOwned, TimeRange};
 use sw_api::sw_capture_api::{CaptureState, RECORD_SOURCES_MAX, RecordOntoOwned, RecordSpecOwned};
-use sw_api::sw_session_api::{ChangeKind, InputFormat, InputInfoOwned, SourceInfoOwned, TakeLayoutOwned, WhenBack};
+use sw_api::sw_devices_api::HubError;
+use sw_api::sw_session_api::{ChangeKind, DiskLeftOwned, InputFormat, InputInfoOwned, SourceInfoOwned, TakeLayoutOwned, WhenBack};
 use sw_panels::Failed;
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
-
-/// The session clock: what the panel counts a recording's length from.
-pub type Now = Arc<dyn Fn() -> SessionTime + Send + Sync>;
+use ww_si::Count;
+use ww_si::units::Byte;
 
 /// An input as the panel keeps it: its role and its path on the device.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -45,6 +45,14 @@ pub(crate) struct Shown {
     pub(crate) state: CaptureState,
     /// The sources the session records now; empty while nothing records.
     pub(crate) recorded: BTreeSet<Key>,
+    /// The bytes free on the disk the session's data goes to; `None` where nobody tells.
+    pub(crate) disk_left: Option<Count<Byte, u64>>,
+    /// Why `disk_left` is `None`.
+    pub(crate) disk_unread: Option<String>,
+    /// The names the person gave the devices, by role; a device without one has no entry.
+    pub(crate) labels: BTreeMap<String, String>,
+    /// What stands in the way of sound cards, told while there is no input.
+    pub(crate) nothing: Nothing,
 }
 
 impl Shown {
@@ -57,11 +65,16 @@ impl Shown {
     pub(crate) fn records(&self, source: &SourceRefOwned) -> bool {
         self.recorded.contains(&Key::of(source))
     }
+
+    /// The name the person gave the device of `role`.
+    pub(crate) fn label(&self, role: &str) -> Option<&str> {
+        self.labels.get(role).map(String::as_str)
+    }
 }
 
 /// Whether `what` changed something the panel shows.
 pub(crate) fn shows(what: &ChangeKind) -> bool {
-    matches!(what, ChangeKind::Sources | ChangeKind::Capture)
+    matches!(what, ChangeKind::Sources | ChangeKind::Capture | ChangeKind::Devices | ChangeKind::Roles)
 }
 
 /// What the person asked of the panel: a command of the session.
@@ -121,6 +134,8 @@ pub(crate) enum Done {
     Sent {
         /// The command in words.
         what: String,
+        /// The input it laid out, for a [`Ask::LayOut`].
+        laid: Option<Key>,
         /// Why it failed.
         result: Result<(), String>,
     },
@@ -134,7 +149,19 @@ pub(crate) fn read(api: Caller) -> impl Future<Output = Result<Done, Failed>> + 
         let inputs = inputs(&api).await?;
         let state = api.capture().state(&cx).await?;
         let recorded = api.capture().recorded(&cx).await?.into_inner().iter().map(Key::of).collect();
-        Ok(Done::Read(Shown { sources, inputs, state, recorded }))
+        let (disk_left, disk_unread) = disk_left(&api).await?;
+        let labels = labels(&api).await?;
+        let nothing = nothing(&api).await?;
+        Ok(Done::Read(Shown {
+            sources,
+            inputs,
+            state,
+            recorded,
+            disk_left,
+            disk_unread,
+            labels,
+            nothing,
+        }))
     }
 }
 
@@ -147,10 +174,46 @@ async fn inputs(api: &Caller) -> Result<BTreeMap<Key, InputInfoOwned>, Failed> {
     }
 }
 
+/// The bytes free on the disk of the session's data, or why nobody tells them.
+async fn disk_left(api: &Caller) -> Result<(Option<Count<Byte, u64>>, Option<String>), Failed> {
+    match api.session().project().disk_left(&api.cx()).await {
+        Ok(DiskLeftOwned::Free { free }) => Ok((Some(free), None)),
+        Ok(DiskLeftOwned::Unread { why }) => Ok((None, Some(why.as_str().to_owned()))),
+        Ok(DiskLeftOwned::Unknown(_)) => Ok((None, Some("the session's answer is of a newer version".to_owned()))),
+        Err(error @ CallError::Unavailable(_)) => Ok((None, Some(error.to_string()))),
+        Err(error) => Err(error.into()),
+    }
+}
+
+/// The names of the devices by role; empty from a session without a hub.
+async fn labels(api: &Caller) -> Result<BTreeMap<String, String>, Failed> {
+    let devices = match api.hub().devices(&api.cx()).await {
+        Ok(devices) => devices.into_inner(),
+        Err(CallError::Api(HubError::NoHub) | CallError::Unavailable(_)) => return Ok(BTreeMap::new()),
+        Err(error) => return Err(error.into()),
+    };
+    let named = devices.into_iter().filter_map(|device| Some((device.role?, device.label?)));
+    Ok(named.map(|(role, label)| (role.0.as_str().to_owned(), label.as_str().to_owned())).collect())
+}
+
+/// What stands in the way of the sound cards; nothing known without a hub.
+async fn nothing(api: &Caller) -> Result<Nothing, Failed> {
+    match api.hub().sources(&api.cx()).await {
+        Ok(sources) => Ok(Nothing::of(&sources.sound)),
+        Err(CallError::Api(HubError::NoHub) | CallError::Unavailable(_)) => Ok(Nothing::default()),
+        Err(error) => Err(error.into()),
+    }
+}
+
 /// Sends `ask`.
 pub(crate) fn send(api: Caller, ask: Ask) -> impl Future<Output = Result<Done, Failed>> + Send + 'static {
     async move {
         let what = ask.words();
+        let laid = if let Ask::LayOut(input, _) = &ask {
+            Some(Key::of(input))
+        } else {
+            None
+        };
         let result = match ask {
             Ask::Record(inputs) => record(&api, inputs).await,
             Ask::Stop(inputs) => stop(&api, inputs).await,
@@ -158,7 +221,7 @@ pub(crate) fn send(api: Caller, ask: Ask) -> impl Future<Output = Result<Done, F
             Ask::Show(range) => api.view().show(&api.cx(), range, None).await.map_err(|e| e.to_string()),
             ask => set(&api, ask).await,
         };
-        Ok(Done::Sent { what, result })
+        Ok(Done::Sent { what, laid, result })
     }
 }
 

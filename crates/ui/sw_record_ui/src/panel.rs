@@ -1,14 +1,17 @@
 //! The panel: what it reads and sends, and which of its parts draws.
 
 use crate::drawn::{Drawn, View};
+use crate::empty::Way;
 use crate::follow::Follow;
-use crate::model::{Ask, Done, Key, Now, Shown};
+use crate::laid::Laid;
+use crate::model::{Ask, Done, Key, Shown};
 use crate::parts::{InputParts, Parts};
 use crate::{empty, header, list, model, wide};
 use egui::{ScrollArea, Ui};
 use std::collections::BTreeSet;
 use sw_api::sw_api_types::SourceRefOwned;
 use sw_panels::{Api, Changes, Failed};
+use sw_settings::RecordSettings;
 use ve_basics::calls::Feed;
 use ve_basics::calls::im_promise::{Failure, Spec};
 use ve_theme::Tone;
@@ -27,32 +30,42 @@ const RETRY: Millis<u32> = Millis::new(1_000);
 /// The Record panel.
 pub struct RecordPanel {
     api: Api,
-    now: Now,
+    settings: RecordSettings,
     parts: Parts,
     feed: Feed<Done, Failed, Changes>,
     follow: Follow,
     shown: Option<Shown>,
+    /// The layouts of tracks asked for that `shown` would not hold yet.
+    laid: Laid,
     view: View,
     read_error: Option<String>,
     /// What the last command that failed came to, shown until the next one succeeds.
     failed: Option<String>,
+    /// Where the last click in the empty panel leads, until the host takes it.
+    way: Option<Way>,
 }
 
 impl RecordPanel {
-    /// A panel over `api`, the command API behind its gate, counting a recording's length by the session clock `now`,
-    /// with what each kind of input adds as `parts`.
-    pub fn new(api: Api, now: Now, parts: Vec<Box<dyn InputParts>>) -> Self {
+    /// A panel over `api`, the command API behind its gate, with what each kind of input adds as `parts`.
+    pub fn new(api: Api, parts: Vec<Box<dyn InputParts>>) -> Self {
         Self {
             feed: sw_panels::following(api.clone(), model::shows),
             api,
-            now,
+            settings: RecordSettings::default(),
             parts: Parts::new(parts),
             follow: Follow::default(),
             shown: None,
+            laid: Laid::default(),
             view: View::default(),
             read_error: None,
             failed: None,
+            way: None,
         }
+    }
+
+    /// Judges and shows levels by `settings` from the next frame on; the defaults until then.
+    pub fn use_settings(&mut self, settings: RecordSettings) {
+        self.settings = settings;
     }
 
     /// Brings `input` into view, as a way into the panel does (REC-20): selected, its device unfolded. Starts nothing.
@@ -62,11 +75,20 @@ impl RecordPanel {
         self.view.selected = Some(key);
     }
 
+    /// Where a click of the last frame leads outside the panel, once: the host opens it.
+    pub fn take_way(&mut self) -> Option<Way> {
+        self.way.take()
+    }
+
     /// Reads when something changed and takes the answers of finished commands; never blocks. A host calls it each
     /// frame the panel is hidden too, so the panel knows what recorded meanwhile. It listens to nothing.
     pub fn poll(&mut self, ctx: &egui::Context) {
-        let api = &self.api;
-        for done in self.feed.poll(ctx, || sw_panels::run(api, Spec::read("record.read"), model::read)) {
+        let (api, laid) = (&self.api, &mut self.laid);
+        let read = || {
+            laid.read_begins();
+            sw_panels::run(api, Spec::read("record.read"), model::read)
+        };
+        for done in self.feed.poll(ctx, read) {
             self.finish(done);
         }
         if let Some(error) = sw_panels::failed_read(&mut self.feed, ctx, RETRY) {
@@ -88,16 +110,17 @@ impl RecordPanel {
             shown,
             view: &mut self.view,
             parts: &mut self.parts,
-            now: (self.now)(),
+            settings: self.settings,
             busy,
         };
         let ask = if shown.sources.is_empty() {
-            empty::empty(ui)
+            self.way = empty::empty(ui, &shown.nothing).or(self.way);
+            None
         } else {
             inputs(ui, &mut drawn)
         };
         if let Some(ask) = ask {
-            self.send(ask);
+            self.ask(ask);
         }
     }
 
@@ -126,25 +149,55 @@ impl RecordPanel {
         }
     }
 
+    /// Sends what the person asked; a layout is shown at once and waits for an older one of its input.
+    fn ask(&mut self, ask: Ask) {
+        if let Ask::LayOut(input, layout) = &ask {
+            let is_free = self.laid.ask(input, layout);
+            if let Some(shown) = &mut self.shown {
+                self.laid.lay_over(shown);
+            }
+            if !is_free {
+                return;
+            }
+        }
+        self.send(ask);
+    }
+
     fn send(&mut self, ask: Ask) {
+        let laid = if let Ask::LayOut(input, _) = &ask {
+            Some(Key::of(input))
+        } else {
+            None
+        };
         let what = ask.words();
         let api = &self.api;
         let make = || sw_panels::run(api, Spec::command("record.send"), move |api| model::send(api, ask.clone()));
         if self.feed.send(make).is_err() {
             self.failed = Some(format!("{what} was not sent: too many commands wait"));
+            if let Some(key) = laid {
+                self.laid.forget(&key);
+            }
         }
     }
 
     fn finish(&mut self, done: Result<Done, Failure<Failed>>) {
         match done {
-            Ok(Done::Read(shown)) => {
+            Ok(Done::Read(mut shown)) => {
                 self.read_error = None;
+                self.laid.read_ended(&mut shown);
                 self.shown = Some(shown);
             }
-            Ok(Done::Sent { what, result }) => {
+            Ok(Done::Sent { what, laid, result }) => {
+                let next = laid.and_then(|key| self.laid.answered(&key, result.is_ok()));
                 self.failed = result.err().map(|error| format!("{what} failed: {error}"));
+                if let Some((input, layout)) = next {
+                    self.send(Ask::LayOut(input, layout));
+                }
             }
-            Err(failure) => self.failed = Some(format!("A command failed: {failure}")),
+            Err(failure) => {
+                self.laid.clear();
+                self.failed = Some(format!("A command failed: {failure}"));
+            }
         }
     }
 }

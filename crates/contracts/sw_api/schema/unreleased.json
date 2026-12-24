@@ -3578,6 +3578,46 @@
         ]
       }
     },
+    "session.project.disk_left": {
+      "description": "The space left on the disk the session's data goes to (REC-1): the file system of its project file, or of the untitled folder while it has none. An answer may be some seconds old. Unavailable without a disk.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/DiskLeft"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "session.exports.formats": {
       "description": "The formats files are written in, with the settings each uses.",
       "effects": [
@@ -11787,6 +11827,67 @@
       "description": "Where a device stands.",
       "title": "DeviceState"
     },
+    "DiskLeft": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Free": {
+              "type": "object",
+              "properties": {
+                "free": {
+                  "type": "string",
+                  "description": "The bytes free. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+                  "x-quantity": "fixed",
+                  "x-unit": "B",
+                  "x-storage": "u64"
+                }
+              },
+              "required": [
+                "free"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Free"
+          ],
+          "additionalProperties": false,
+          "description": "It has this much left for the user the program runs as."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Unread": {
+              "type": "object",
+              "properties": {
+                "why": {
+                  "type": "string",
+                  "maxLength": 256,
+                  "description": "The system's error. At most 256 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Unread"
+          ],
+          "additionalProperties": false,
+          "description": "It did not tell."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What the file system of a session's data told of its space.",
+      "title": "DiskLeft"
+    },
     "Dwell": {
       "type": "object",
       "properties": {
@@ -18244,6 +18345,10 @@
           ],
           "additionalProperties": false,
           "description": "The sound cards are not listed: no backend serves this PC, or its backend refused."
+        },
+        {
+          "const": "Denied",
+          "description": "A setting of the system keeps the sound inputs from programs (REC-7)."
         },
         {
           "type": "string",
