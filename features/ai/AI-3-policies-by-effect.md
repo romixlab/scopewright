@@ -36,9 +36,11 @@ A person may approve one action, grant a device for the session, or let an agent
   why a grant may cover it.
 - A question the person refused waits 10 s before the same actor may put it again, twice as long after each further
   refusal, at most about 21 minutes (`sw_actors/src/refusals.rs`). It is the same question whatever its arguments, and a
-  script's counts as its starter's. An approval ends the wait.
-- Silence on a waiting call lets an agent or a tool ask nothing, with its scripts: what would ask is refused, what the
-  policy or a grant allows runs. Let it ask, in its row, undoes it. As a stop, it holds for the tile and the name.
+  script's counts as its starter's. An approval or Resume ends the wait. A person's own script never waits, nor does the
+  agent of a new tile for what an earlier one of its name was refused.
+- Silence on a waiting call lets an agent or a tool ask nothing, with its scripts, also when a script made the
+  call: what would ask is refused, what the policy or a grant allows runs. Let it ask, in its row, undoes it. As a stop,
+  it holds for the tile and the name.
 - The Agents panel answers waiting calls, lists actors and grants, edits the policy and holds the one stop button
   (`sw_actors_ui`). Its Save policy is a plain button. It shows in the Edit menu's Agents window (PLAT-72) and in a widget.
 - A call that starts to wait wakes the window: the bottom bar counts the waiting calls and names the new

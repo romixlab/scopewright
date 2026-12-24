@@ -212,7 +212,7 @@ fn ask(
     {
         return Ruling::Allow { actor: actor.id, via: Authority::Grant(grant) };
     }
-    let question = Question { of, path: call.path.to_owned() };
+    let question = Question { of, tile: state.registry.tile(of), path: call.path.to_owned() };
     match unheard(state, actor, &question, now) {
         Some(why) => Ruling::Refuse { actor: Some(actor.id), why },
         None => hold(state, call, (question, actor.id, effects, asked), now, wait),

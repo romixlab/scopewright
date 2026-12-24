@@ -296,7 +296,11 @@ mod tests {
             device: DeviceMatchOwned::Role(role("pw0")),
             key: None,
             asked: Effects::ACTUATE,
-            question: Question { of: agent().id, path: "devices.pw0.plug.vbus_cycle".to_owned() },
+            question: Question {
+                of: agent().id,
+                tile: None,
+                path: "devices.pw0.plug.vbus_cycle".to_owned(),
+            },
         }
     }
 

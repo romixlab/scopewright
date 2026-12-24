@@ -1,5 +1,6 @@
 //! What a person refused: the same question of the same actor waits before it is put again, longer each time.
 
+use crate::tile::Tile;
 use sw_api_types::{ActorId, SessionSpan, SessionTime};
 use ww_si::Nanos;
 
@@ -16,6 +17,8 @@ const REFUSED_MAX: usize = 256;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Question {
     pub(crate) of: ActorId,
+    /// The tile that one runs in: the next agent of its name in another tile is another one.
+    pub(crate) tile: Option<Tile>,
     pub(crate) path: String,
 }
 
@@ -73,7 +76,7 @@ mod tests {
     use crate::tests::{agent, at};
 
     fn question(path: &str) -> Question {
-        Question { of: agent().id, path: path.to_owned() }
+        Question { of: agent().id, tile: None, path: path.to_owned() }
     }
 
     #[test]

@@ -142,6 +142,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A question the person refused waits before an agent may put it again, longer each time (AI-3).
 - Silence on a waiting call lets an agent ask nothing more, until Let it ask (AI-3).
 - Restarting the app, deleting a recovered project or removing a tape while recording asks each time, whatever was granted (AI-3).
+- Silence on a script's call silences the agent that started it, so its next script asks nothing either (AI-3).
+- A refusal makes neither the person's own script nor another tile's agent wait; Resume ends a wait (AI-3).
 
 ## [0.35.0] - 2026-12-23
 

@@ -383,14 +383,15 @@ impl Actors {
         })
     }
 
-    /// Silences an agent or a tool; a person only. Its waiting calls and those of its scripts are refused, and until
-    /// resumed a call of theirs that would ask is refused without a question.
+    /// Silences an agent or a tool, for a script the agent or tool that started it; a person only. Its waiting calls and
+    /// those of its scripts are refused, and until resumed a call of theirs that would ask is refused without a question.
     pub fn silence(&self, caller: Connection, who: ActorId) -> Result<(), ActorsError> {
         self.change(|state| {
             let by = person(state, caller)?;
             if state.registry.get(who).ok_or(ActorsError::UnknownActor)?.kind == ActorKind::Person {
                 return Err(ActorsError::IsAPerson);
             }
+            let who = asker(state, who);
             state.registry.set_silenced(who, true).ok_or(ActorsError::UnknownActor)?;
             let why = MaxLen::new("silenced".to_owned()).unwrap_or_default();
             end_asked(state, who, &ApprovalStateOwned::Refused { by, why });
@@ -398,12 +399,13 @@ impl Actors {
         })
     }
 
-    /// Lifts the stop of an actor, its silence and the waits of its refused questions; a person only.
+    /// Lifts the stop of an actor, its silence and the waits of its refused questions, for a script those of the agent or
+    /// tool that started it; a person only.
     pub fn resume(&self, caller: Connection, who: ActorId) -> Result<(), ActorsError> {
         self.change(|state| {
             person(state, caller)?;
             state.registry.set_silenced(who, false).ok_or(ActorsError::UnknownActor)?;
-            state.refusals.forget(who);
+            state.refusals.forget(asker(state, who));
             state.registry.set_stopped(who, false).ok_or(ActorsError::UnknownActor)
         })
     }
@@ -449,8 +451,14 @@ fn end_asked(state: &mut State, id: ActorId, settled: &ApprovalStateOwned) {
     }
 }
 
+/// Whose questions those of `who` count as: for the script of an agent or a tool its starter, else `who`.
+fn asker(state: &State, who: ActorId) -> ActorId {
+    let starter = state.scripts.starter_of(who).and_then(|id| state.registry.get(id));
+    starter.filter(|starter| starter.kind != ActorKind::Person).map_or(who, |starter| starter.id)
+}
+
 /// Settles `approval` as refused by person `by` at `now`; the same question then waits before it is put again, unless it
-/// was a person's own.
+/// was a person's own or of their script.
 fn refuse(
     state: &mut State,
     approval: ApprovalId,
@@ -460,7 +468,7 @@ fn refuse(
     let name = state.registry.get(by).map(|a| a.name.as_str().to_owned()).unwrap_or_default();
     let settled = Settled::Refused { by, name, why: why.as_str().to_owned() };
     let taken = state.approvals.settle(approval, ApprovalStateOwned::Refused { by, why }, settled)?;
-    if state.registry.get(taken.actor).is_some_and(|actor| actor.kind != ActorKind::Person) {
+    if state.registry.get(taken.question.of).is_some_and(|of| of.kind != ActorKind::Person) {
         state.refusals.refused(taken.question, now);
     }
     Ok(())

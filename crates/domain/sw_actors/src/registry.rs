@@ -170,6 +170,11 @@ impl Registry {
         self.connected().find(|e| e.info.id == id || e.info.name.as_str() == name)
     }
 
+    /// The tile the actor `id` runs in; `None` for one in no tile.
+    pub(crate) fn tile(&self, id: ActorId) -> Option<Tile> {
+        self.entries.iter().find(|e| e.info.id == id)?.tile
+    }
+
     /// The name a project keeps of the actor `id`.
     pub(crate) fn kept_name(&self, id: ActorId) -> Option<String> {
         let entry = self.entries.iter().find(|e| e.info.id == id)?;

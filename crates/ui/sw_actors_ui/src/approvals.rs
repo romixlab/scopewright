@@ -177,8 +177,8 @@ fn answers(ui: &mut Ui, actors: &[ActorInfoOwned], approval: &ApprovalOwned, rea
 /// "Silence", for an agent or a tool whose questions are too many: a person is never silenced.
 fn silence(ui: &mut Ui, actors: &[ActorInfoOwned], approval: &ApprovalOwned, asks: &mut Vec<Ask>) {
     let is_person = actors.iter().any(|actor| actor.id == approval.actor && actor.kind == ActorKind::Person);
-    let help = "Refuses this call and all that wait from the same actor, and each later one that would ask you. What needs no \
-                answer still runs. Let it ask, in its row, undoes it";
+    let help = "Refuses this call and all that wait from the same actor, and each later one that would ask you. A script's \
+                silences the agent that started it. What needs no answer still runs. Let it ask, in its row, undoes it";
     let why_not = is_person.then_some("A person is never silenced: only agents and tools are");
     if ui.add(ActionButton::new("Silence", help).disabled_because(why_not)).clicked() {
         asks.push(Ask {

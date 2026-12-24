@@ -15,6 +15,7 @@ use ww_api::prelude::MaxLen;
 use ww_si::{Bytes, Nanos};
 
 mod places;
+mod waits;
 
 /// The session time `seconds` after its zero.
 pub(crate) fn at(seconds: i64) -> SessionTime {
