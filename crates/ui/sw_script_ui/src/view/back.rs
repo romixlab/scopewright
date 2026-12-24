@@ -28,4 +28,12 @@ impl Back {
         };
         left.off.as_ref().map(|off| Self::Call { path: off.to_string() }).or_else(write)
     }
+
+    /// What to say once it was done.
+    pub(crate) fn said(&self) -> String {
+        match self {
+            Self::Call { path } => format!("Called `{path}`"),
+            Self::Write { path, .. } => format!("Put back `{path}`"),
+        }
+    }
 }

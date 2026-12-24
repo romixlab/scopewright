@@ -194,23 +194,10 @@ async fn one(
 ) -> Result<Did, String> {
     let (cx, scripts) = (api.cx(), api.scripts());
     match ask {
-        ScriptAsk::Save { base, text } => {
-            let whole = MaxLen::new(text.clone()).map_err(|too_long| format!("Not saved: {too_long}"))?;
-            match scripts.edit(&cx, script, base, TextChangeOwned::Whole(whole)).await {
-                Ok(revision) => Ok(Did::Saved { revision, text }),
-                Err(CallError::Api(ScriptsError::Changed { .. })) => Err("Not saved: the script changed elsewhere meanwhile".to_owned()),
-                Err(error) => Err(format!("Not saved: {error}")),
-            }
-        }
+        ScriptAsk::Save { base, text } => save(api, script, (base, text)).await,
         ScriptAsk::Run { revision, on, seen } => {
             let spec = ScriptRunSpec { script, revision: saved.unwrap_or(revision), on, seen };
-            match scripts.run(&cx, spec).await {
-                Ok(_) => Ok(Did::Started),
-                Err(CallError::Api(ScriptsError::Unseen)) => Ok(Did::Unseen { on, revision: spec.revision }),
-                // the app takes the yes, then says that it starts nothing by itself
-                Err(CallError::Api(ScriptsError::NotAProgram)) if seen => Ok(Did::Allowed),
-                Err(error) => Err(format!("Not started: {error}")),
-            }
+            run(api, spec).await
         }
         ScriptAsk::Pause { run, paused } => {
             let done = scripts.pause(&cx, run, paused).await;
@@ -222,6 +209,28 @@ async fn one(
             let text = scripts.get(&cx, script).await.map_err(|error| error.to_string())?;
             tell(commands, &question(&text.info.name, &fault, line.as_deref()))
         }
+    }
+}
+
+/// Keeps `text`, made from the revision `base`, as the text of `script`.
+async fn save(api: &Caller, script: ScriptId, (base, text): (ScriptRevision, String)) -> Result<Did, String> {
+    let whole = MaxLen::new(text.clone()).map_err(|too_long| format!("Not saved: {too_long}"))?;
+    match api.scripts().edit(&api.cx(), script, base, TextChangeOwned::Whole(whole)).await {
+        Ok(revision) => Ok(Did::Saved { revision, text }),
+        Err(CallError::Api(ScriptsError::Changed { .. })) => Err("Not saved: the script changed elsewhere meanwhile".to_owned()),
+        Err(error) => Err(format!("Not saved: {error}")),
+    }
+}
+
+/// Starts the run `spec`, or gives the person's yes to a script that is no program.
+async fn run(api: &Caller, spec: ScriptRunSpec) -> Result<Did, String> {
+    let (on, revision, seen) = (spec.on, spec.revision, spec.seen);
+    match api.scripts().run(&api.cx(), spec).await {
+        Ok(_) => Ok(Did::Started),
+        Err(CallError::Api(ScriptsError::Unseen)) => Ok(Did::Unseen { on, revision }),
+        // the app takes the yes, then says that it starts nothing by itself
+        Err(CallError::Api(ScriptsError::NotAProgram)) if seen => Ok(Did::Allowed),
+        Err(error) => Err(format!("Not started: {error}")),
     }
 }
 

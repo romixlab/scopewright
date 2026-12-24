@@ -431,14 +431,10 @@ impl ScriptView {
         } else if matches!(on, ScriptRunOn::Session) && self.faults_of_check() {
             // the demo checks the text again: an error here may only say that a device is not plugged in
             Some("the script has an error, see its red line")
-        } else if matches!(on, ScriptRunOn::Demo) || !self.kept.info.waits {
-            match self.kept.info.used_as {
-                ScriptUse::Analysis => Some("an analysis runs on the tracks it is given: add it to a track"),
-                ScriptUse::Decoder => Some("a decoder runs on the tracks it is given: attach it in the Decoders panel"),
-                _ => None,
-            }
         } else {
-            None
+            // the first run on the session is the yes such a script waits for
+            let is_yes = matches!(on, ScriptRunOn::Session) && self.waits_for_yes();
+            runs_on_tracks(self.kept.info.used_as).filter(|_| !is_yes)
         }
     }
 
@@ -451,6 +447,15 @@ impl ScriptView {
     #[must_use]
     pub fn waits_for_yes(&self) -> bool {
         self.kept.info.waits && matches!(self.kept.info.used_as, ScriptUse::Analysis | ScriptUse::Decoder)
+    }
+}
+
+/// Why nobody runs a script for `used_as` by itself; `None` for a program.
+fn runs_on_tracks(used_as: ScriptUse) -> Option<&'static str> {
+    match used_as {
+        ScriptUse::Analysis => Some("an analysis runs on the tracks it is given: add it to a track"),
+        ScriptUse::Decoder => Some("a decoder runs on the tracks it is given: attach it in the Decoders panel"),
+        _ => None,
     }
 }
 
