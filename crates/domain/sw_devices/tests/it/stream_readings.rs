@@ -3,6 +3,7 @@
 use futures_lite::StreamExt as _;
 use futures_lite::future::poll_once;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use sw_api::sw_api_types::{RoleOwned, SessionSpan, SessionTime, SourceRefOwned};
 use sw_api::sw_session_api::{ChannelReadingOwned, InputScaleOwned, InputState, SourceReadingOwned};
 use sw_devices::{Blocked, DeviceStream, InputReadings as _, ReadingClock, ReadingsError, Sent, StreamReadings, device_streams};
@@ -280,6 +281,61 @@ async fn a_recording_feeds_the_readings_so_the_device_streams_once() {
     assert_eq!(observers(&meter), 1, "the reading goes on with a stream of its own");
     drop(reader);
     assert_eq!(observers(&meter), 0, "and closes it");
+}
+
+#[tokio::test]
+async fn one_who_follows_after_a_recording_starts_from_the_value_now() {
+    let (meter, clock) = (Arc::new(FakeMeter::new()), Stepped::new());
+    meter.rails()[0].set_voltage(Fixed::new(9_000));
+    let found = device_streams(&*meter, &CallContext::local()).await.expect("the fake describes itself");
+    let mut streams = found.streams.into_iter();
+    let stream = streams.find(|stream| stream.name == "rail[0].voltage").expect("the rail's voltage");
+    let readings = readings(meter.clone(), found.api, stream.clone(), &clock);
+
+    let mut recording = readings.recorded().through(recorded_voltage(&meter, &stream).await, Sent::Changes);
+    while poll_once(recording.next()).await.flatten().is_some() {}
+    drop(recording);
+    meter.rails()[0].set_voltage(Fixed::new(5_000));
+
+    let mut reader = followed(&readings).await;
+    clock.pass(Millis::new(1_000));
+    assert_values(&due(&mut reader).await, Volt::EXPR, [5.0; 4]);
+}
+
+/// A meter that answers nothing more once it `refuses`.
+struct Refusing {
+    meter: FakeMeter,
+    refuses: AtomicBool,
+}
+
+impl ByPath for Refusing {
+    fn api(&self) -> Option<Arc<ApiBundleOwned>> {
+        self.meter.api()
+    }
+
+    fn request<'a>(&'a self, cx: &'a CallContext, path: &'a [u32], op: PathOp) -> BoxFuture<'a, Result<PathAnswer, Error>> {
+        if self.refuses.load(Ordering::Relaxed) {
+            return Box::pin(core::future::ready(Err(Error::internal("the rail is busy"))));
+        }
+        self.meter.request(cx, path, op)
+    }
+}
+
+#[tokio::test]
+async fn a_stream_that_does_not_open_again_after_a_recording_says_why() {
+    let device = Arc::new(Refusing { meter: FakeMeter::new(), refuses: AtomicBool::new(false) });
+    let readings = readings_of(device.clone(), "rail[0].voltage", &Stepped::new()).await;
+    let mut reader = followed(&readings).await;
+    let tap = readings.recorded();
+    device.refuses.store(true, Ordering::Relaxed);
+    drop(tap);
+
+    assert_eq!(due(&mut reader).await.channels.len(), 1, "what came before it first");
+    let last = poll_once(reader.next()).await.expect("it is told at once").expect("the readings say why");
+    let why = last.expect_err("the device refused").to_string();
+    assert!(why.contains("the rail is busy"), "{why}");
+    assert!(reader.next().await.is_none(), "nothing follows");
+    assert_eq!(readings.info().await.expect("known").state, InputState::Closed, "nobody listens any more");
 }
 
 #[tokio::test]

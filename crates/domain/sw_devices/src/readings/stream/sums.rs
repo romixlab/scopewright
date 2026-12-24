@@ -198,6 +198,11 @@ impl Tally {
         }
     }
 
+    /// Whether anyone still reads the stream.
+    pub(super) fn is_followed(&self) -> bool {
+        self.followers.values().any(|sums| !sums.ended)
+    }
+
     /// Nobody reads the stream: its newest value grows old unseen.
     pub(super) fn forget_newest(&mut self) {
         self.newest = None;
