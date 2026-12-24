@@ -373,8 +373,10 @@ async fn an_agent_never_makes_a_waiting_script_known_by_an_edit_or_a_copy() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn without_a_language_scripts_are_refused() {
+async fn without_a_language_scripts_are_listed_and_not_run() {
     let bench = Bench::new();
-    let refused = bench.served.scripts().list(&Bench::person()).await;
+    let listed = bench.served.scripts().list(&Bench::person()).await.expect("a project keeps its scripts");
+    assert!(listed.is_empty(), "none yet: {listed:?}");
+    let refused = bench.served.scripts().check(&Bench::person(), ScriptId(0)).await;
     assert!(matches!(refused, Err(CallError::Unavailable(_) | CallError::Common(_))), "refused: {refused:?}");
 }

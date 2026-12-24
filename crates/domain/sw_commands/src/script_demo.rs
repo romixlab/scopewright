@@ -46,8 +46,10 @@ const LEAVES: &[&str] = &[
     "library.i2c_list",
     "library.i2c_lists",
     "library.save_i2c_list",
+    "picture.save",
     "session.compare",
     "session.discard_untitled",
+    "session.exports.start",
     "session.open",
     "session.open_projects_folder",
     "session.project.rename",
@@ -376,7 +378,12 @@ mod tests {
 
         /// How the program `text` ended on the demo, and what it printed.
         fn ran(&self, text: &str) -> (ScriptRunOwned, Vec<String>) {
-            let run = self.start(self.spec(text, ScriptUse::Program)).expect("it starts");
+            self.ended(self.spec(text, ScriptUse::Program))
+        }
+
+        /// How the run `spec` asks for ended, and what it printed.
+        fn ended(&self, spec: ScriptRunSpec) -> (ScriptRunOwned, Vec<String>) {
+            let run = self.start(spec).expect("it starts");
             let served = self.commands.clone().served();
             let ended = until("the run ends", || Some(self.status(run)).filter(|status| status.ended.is_some()));
             let page = block_on(served.scripts().output(&person(), run, Index::new(0), 50)).expect("the run is kept");
@@ -434,7 +441,10 @@ mod tests {
         let bench = Bench::new();
         // the dongle starts with an offer to the phone on its plug
         let text = "write devices.pw0.plug.pd.source Off\nread devices.pw0.plug.pd.source\ncall session.new mine";
-        let (ended, lines) = bench.ran(text);
+        let spec = bench.spec(text, ScriptUse::Program);
+        // with the script in it: a new one makes the session unsaved
+        let before = bench.open();
+        let (ended, lines) = bench.ended(spec);
         assert_eq!(ended.state, ScriptRunStateOwned::Done, "without its list seen: {lines:?}");
         assert_eq!(lines.len(), 3, "each command answered: {lines:?}");
         assert!(lines[1].contains("Off"), "the dongle took it: {lines:?}");

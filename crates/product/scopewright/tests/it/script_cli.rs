@@ -87,7 +87,9 @@ fn check_as_json_has_one_object_a_line() {
     let bad = ran("check", "let x = ;", &["--json"]);
     assert_eq!(bad.code, Some(2), "{bad:?}");
     let found = bad.events();
-    assert_eq!((&found[0]["severity"], &found[0]["line"]), (&Value::from("error"), &Value::from(1)), "{bad:?}");
+    // a warning about the missing version comes before it
+    let error = found.iter().find(|event| event["severity"] == "error").expect("an error is found");
+    assert_eq!((&error["event"], &error["line"]), (&Value::from("finding"), &Value::from(1)), "{bad:?}");
 }
 
 #[test]
