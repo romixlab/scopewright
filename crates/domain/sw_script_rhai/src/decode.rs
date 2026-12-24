@@ -132,7 +132,8 @@ impl Script {
         self.meter.begin();
         let options = CallFnOptions::new().eval_ast(false).bind_this_ptr(this);
         let called = Vm::new(&self.engine).call_fn_with_options::<Dynamic>(options, &mut Scope::new(), &self.program, name, args);
-        called.map_err(|error| {
+        // what the function gives back is nobody's
+        called.map(drop).map_err(|error| {
             let fault = self.looks.fault(fault(error, &self.meter));
             if self.meter.is_out_of_steps() {
                 Fault { message: TOO_LONG.to_owned(), ..fault }
