@@ -301,9 +301,10 @@ fn end_at_the_dongle(text: &str) -> ScriptRunStateOwned {
     }
 }
 
+// the level is in a variable: the check before a run refuses one written out
 #[test]
 fn a_quantity_of_the_wrong_kind_is_refused_before_it_reaches_the_dongle() {
-    let state = end_at_the_dongle(r#"pw0.plug.vbus_mode = #{ ForceOn: #{ max_voltage: q("5 mA") } };"#);
+    let state = end_at_the_dongle(r#"let level = q("5 mA"); pw0.plug.vbus_mode = #{ ForceOn: #{ max_voltage: level } };"#);
     let ScriptRunStateOwned::Failed { error } = state else { panic!("it went on: {state:?}") };
     let message = error.message.to_string();
     assert!(message.contains("max_voltage"), "{message}");
@@ -312,7 +313,7 @@ fn a_quantity_of_the_wrong_kind_is_refused_before_it_reaches_the_dongle() {
 
 #[test]
 fn a_number_without_its_unit_is_refused_before_it_reaches_the_dongle() {
-    let state = end_at_the_dongle("pw0.plug.vbus_mode = #{ ForceOn: #{ max_voltage: 5 } };");
+    let state = end_at_the_dongle("let level = 5; pw0.plug.vbus_mode = #{ ForceOn: #{ max_voltage: level } };");
     let ScriptRunStateOwned::Failed { error } = state else { panic!("it went on: {state:?}") };
     let message = error.message.to_string();
     assert!(message.contains("takes a voltage, this is a number (5): write its unit, `q(\"5 "), "{message}");
