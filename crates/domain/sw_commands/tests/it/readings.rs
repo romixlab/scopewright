@@ -4,23 +4,25 @@ use crate::Bench;
 use crate::hub::{key, role};
 use crate::marks::logged;
 use crate::record::{of_pw0, record, sources};
-use eventfull_audio_in::{FakeEndpoint, FakeInput, UMC202HD_ID};
+use eventfull_audio_in::{FakeEndpoint, FakeInput, FakePace, UMC202HD_ID};
 use futures_lite::StreamExt as _;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 use sw_actors_api::Actors as _;
 use sw_api::Scopewright as _;
 use sw_api_types::{ActorKind, ActorMatch, Decision, DeviceMatchOwned, Effects, LookupError, PolicyOwned, RuleOwned, SourceRefOwned};
-use sw_capture_api::Capture as _;
-use sw_devices::{SOUND_KEY_PREFIX, SoundPort};
+use sw_capture_api::{Capture as _, RecordOntoOwned, RecordSpecOwned};
+use sw_devices::{Follower, HubPort, Listing, PortError, Route, SOUND_KEY_PREFIX, SoundInput, SoundPort};
 use sw_devices_api::Hub as _;
 use sw_fake_device::{FakeMeter, FakePortwright};
 use sw_session_api::{
-    ChannelReadingOwned, InputBlock, InputFormat, InputInfoOwned, InputRate, InputScaleOwned, InputState, Inputs as _, READING_MAX,
-    Session as _, SessionError, SourceReadingOwned, WhenBack,
+    ChannelReadingOwned, InputBlock, InputFormat, InputInfoOwned, InputRate, InputRecording, InputScaleOwned, InputState, Inputs as _,
+    READING_MAX, Session as _, SessionError, SourceReadingOwned, WhenBack,
 };
 use wire_weaver::CallContext;
-use wire_weaver::call::{CallError, ErrorKind, ItemStream};
+use wire_weaver::call::{BoxFuture, CallError, ErrorKind, ItemStream};
+use wire_weaver::slot::MountBackend;
 use ww_api::prelude::MaxLen;
 use ww_si::{Count, Fixed, Millis};
 
@@ -57,8 +59,17 @@ fn format(hertz: u64, bits: u8) -> InputFormat {
 
 /// A sound card bound to [CARD] and found, not open.
 async fn closed_card(bench: &Bench) {
-    let endpoint = FakeInput::new(FakeEndpoint::umc202hd());
-    bench.commands.use_hub(Arc::new(SoundPort::new(bench.hub.clone(), Arc::new(endpoint))));
+    closed_card_of(bench, Arc::new(FakeInput::new(FakeEndpoint::umc202hd()))).await;
+}
+
+/// The card of `input` bound to [CARD] and found, not open.
+async fn closed_card_of(bench: &Bench, input: Arc<FakeInput>) {
+    bind_card(bench, Arc::new(SoundPort::new(bench.hub.clone(), input))).await;
+}
+
+/// The card that `port` finds bound to [CARD].
+async fn bind_card(bench: &Bench, port: Arc<dyn HubPort>) {
+    bench.commands.use_hub(port);
     let card = key(&format!("{SOUND_KEY_PREFIX}{UMC202HD_ID}"));
     bench.served.hub().bind(&Bench::person(), role(CARD), card).await.expect("the card is found");
 }
@@ -361,6 +372,132 @@ async fn a_closed_card_is_connected_by_its_reader() {
     let reading = until(&mut readings, |reading| reading.state == InputState::Listening).await;
     assert_eq!(reading.channels.len(), 2, "a level per channel");
     assert!(listed(&bench, &card()).await.expect("listed").format.is_some());
+}
+
+/// Longest a test waits for a card: one that is back is tried once a second.
+const COMES_WITHIN: Duration = Duration::from_secs(30);
+
+/// Waits until the sound card is listed as `wanted`.
+async fn card_is(bench: &Bench, wanted: impl Fn(&InputInfoOwned) -> bool) {
+    let looks = async {
+        while !listed(bench, &card()).await.is_some_and(|input| wanted(&input)) {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    tokio::time::timeout(COMES_WITHIN, looks).await.expect("the card comes to it");
+}
+
+/// Lets blocks out of `input` and waits until take `number` of the card has a frame.
+async fn plays(bench: &Bench, input: &FakeInput, number: u32) {
+    input.release(UMC202HD_ID, 5);
+    let has_frame = |told: InputRecording| told.number.get() == number && told.length.get() > 0;
+    card_is(bench, |input| input.recording.is_some_and(has_frame)).await;
+}
+
+/// Records the sound card on the tape that gathers.
+async fn record_card(bench: &Bench) {
+    let spec = RecordSpecOwned {
+        sources: Some(sources(CARD, &["samples"])),
+        onto: RecordOntoOwned::Gathering,
+    };
+    record(bench, spec).await.expect("records");
+}
+
+/// A card unplugged while it records goes on in another take (REC-19): to the person that is one recording with a gap.
+#[tokio::test]
+async fn the_time_a_card_was_away_is_a_gap_of_its_recording() {
+    let bench = Bench::new();
+    let (cx, capture) = (Bench::person(), bench.served.capture());
+    let input = Arc::new(FakeInput::new(FakeEndpoint::umc202hd().paced(FakePace::Stepped)));
+    closed_card_of(&bench, Arc::clone(&input)).await;
+    record_card(&bench).await;
+    plays(&bench, &input, 1).await;
+    input.unplug(UMC202HD_ID).expect("the card is there");
+    card_is(&bench, |input| input.state == InputState::Waiting).await;
+    input.plug(UMC202HD_ID).expect("the card is there");
+    card_is(&bench, |input| input.state == InputState::Recording).await;
+    plays(&bench, &input, 2).await;
+
+    let runs = listed(&bench, &card()).await.and_then(|input| input.recording).expect("it runs");
+    assert_eq!(runs.gaps, Count::new(1), "told while it runs: {runs:?}");
+    capture.stop(&cx, None).await.expect("stops");
+    let ended = listed(&bench, &card()).await.and_then(|input| input.recording).expect("the last one");
+    assert_eq!((ended.number, ended.gaps), (Count::new(2), Count::new(1)), "{ended:?}");
+    // the card is tried a second after it went, no sooner
+    assert!(ended.lost.get() >= 900_000_000 && ended.length.get() > ended.lost.get(), "{ended:?}");
+    assert!(ended.last_gap.is_some_and(|at| at.raw() > ended.since.raw()), "after the first take: {ended:?}");
+
+    record_card(&bench).await;
+    plays(&bench, &input, 3).await;
+    capture.stop(&cx, None).await.expect("stops");
+    let next = listed(&bench, &card()).await.and_then(|input| input.recording).expect("the last one");
+    assert_eq!((next.number, next.gaps), (Count::new(3), Count::new(0)), "a recording of its own: {next:?}");
+}
+
+/// A port that takes a moment to open a device, and counts how often it is asked to.
+struct SlowPort {
+    port: SoundPort<FakeInput>,
+    opens: AtomicUsize,
+}
+
+impl HubPort for SlowPort {
+    fn devices(&self) -> BoxFuture<'_, Result<Listing, PortError>> {
+        self.port.devices()
+    }
+
+    fn follow(&self, follower: Follower) {
+        self.port.follow(follower);
+    }
+
+    fn open<'a>(&'a self, key: &'a str) -> BoxFuture<'a, Result<Arc<dyn MountBackend>, PortError>> {
+        Box::pin(async move {
+            self.opens.fetch_add(1, Ordering::Relaxed);
+            // the other callers run meanwhile
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            self.port.open(key).await
+        })
+    }
+
+    fn close<'a>(&'a self, key: &'a str) -> BoxFuture<'a, Result<(), PortError>> {
+        self.port.close(key)
+    }
+
+    fn identify<'a>(&'a self, key: &'a str) -> BoxFuture<'a, Result<(), PortError>> {
+        self.port.identify(key)
+    }
+
+    fn move_to<'a>(&'a self, key: &'a str, to: Route) -> BoxFuture<'a, Result<(), PortError>> {
+        self.port.move_to(key, to)
+    }
+
+    fn discover(&self) -> BoxFuture<'_, Result<(), PortError>> {
+        self.port.discover()
+    }
+
+    fn sound(&self, key: &str) -> Option<Arc<dyn SoundInput>> {
+        self.port.sound(key)
+    }
+}
+
+/// A second open would take the card from the reader that opened it first.
+#[tokio::test]
+async fn two_readers_at_once_open_a_closed_card_once() {
+    let bench = Bench::new();
+    let input = Arc::new(FakeInput::new(FakeEndpoint::umc202hd()));
+    let port = Arc::new(SlowPort {
+        port: SoundPort::new(bench.hub.clone(), input),
+        opens: AtomicUsize::new(0),
+    });
+    bind_card(&bench, port.clone()).await;
+
+    let cx = Bench::person();
+    let (first, second) = tokio::join!(follow(&bench, &cx, vec![card()]), follow(&bench, &cx, vec![card()]));
+
+    assert_eq!(port.opens.load(Ordering::Relaxed), 1);
+    for readings in [first, second] {
+        let mut readings = readings.expect("connected and followed");
+        until(&mut readings, |reading| reading.state == InputState::Listening).await;
+    }
 }
 
 #[tokio::test(start_paused = true)]
