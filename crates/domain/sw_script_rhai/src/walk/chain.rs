@@ -137,11 +137,12 @@ impl Scan<'_> {
     }
 
     /// Whether the rest of a chain changes the value it goes on from.
-    fn changes(&self, step: &Step<'_>) -> bool {
+    fn changes(&mut self, step: &Step<'_>) -> bool {
+        self.spend(step.after.len());
         let is_change = |link: &Link<'_>| match link {
             Link::Call(call, _) => {
                 !is_reading(&call.name)
-                    || !self.find(&call.name, call.args.len()).is_empty()
+                    || self.find(&call.name, call.args.len()).is_some()
                     || call.args.iter().any(|arg| self.changes_element(arg))
             }
             Link::Name(..) | Link::Index(_) => false,
@@ -151,6 +152,7 @@ impl Scan<'_> {
 
     /// `.name` on `held`.
     fn name(&mut self, held: &Held, name: &str, at: Position, step: &Step<'_>) -> Held {
+        self.spend(held.direct.len());
         let mut next = held.elements();
         for path in &held.direct {
             next.add(&self.below(path, name, at, step));
@@ -239,6 +241,7 @@ impl Scan<'_> {
 
     /// The element `number` of `held`, `None` for one known only at the run.
     fn element(&mut self, held: &Held, number: Option<INT>, at: Position, step: &Step<'_>) -> Held {
+        self.spend(held.direct.len());
         let mut next = held.elements();
         for path in &held.direct {
             next.add(&self.element_of(path, number, at, step));
@@ -300,13 +303,13 @@ impl Scan<'_> {
         // a variable with a path may hold a list or a map as well, whose function of this name keeps what it gets
         is_command &= step.is_certain || !(held.is_function || args.iter().any(Held::is_no_value));
         let mut next = self.answered(held, call, is_command);
-        for index in &own {
-            next.add(&self.call_own(*index, &args, Some((held, step.owner))));
+        if let Some(index) = own {
+            next.add(&self.call_own(index, &args, Some((held, step.owner))));
         }
         if held.is_function && !step.is_certain {
             next.add(&self.function_in(held, &args, step.owner));
         }
-        if !is_command && own.is_empty() {
+        if !is_command && own.is_none() {
             self.wait(held, &call.name, &call.args, at);
             next.add(&self.native(call, at, Some(&left), &args, step.owner));
         }
@@ -319,9 +322,10 @@ impl Scan<'_> {
     /// Gives `held` without the paths that have the command: there the call is the command, so no function of the language
     /// gets those.
     pub fn commands(&mut self, held: &Held, call: &FnCallExpr, args: &[Expr], at: Position, is_certain: bool) -> Held {
+        self.spend(held.direct.len());
         let mut left = held.clone();
         left.direct.retain(|path| !self.reach(path, call, args, at, is_certain));
-        if is_certain && !is_reading(&call.name) && self.find(&call.name, args.len()).is_empty() {
+        if is_certain && !is_reading(&call.name) && self.find(&call.name, args.len()).is_none() {
             for path in &left.direct {
                 self.no_command(at, &format!("{path}.{}", call.name));
             }

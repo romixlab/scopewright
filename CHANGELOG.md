@@ -72,6 +72,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Agents and scripts create tracks and append values; the tracks save with the project and undo (SCR-1).
 - Scripts multiply and divide quantities, and a wrong argument says what it takes and what came (SCR-1).
 - A script check tells wrong units, arguments and names, and lists every command a script can reach (SCR-1).
+- The check of a script takes a bounded time and leaves the rest of the app running meanwhile (SCR-1).
 - Scripts have a memory limit, put properties back, find new devices, wait for items and errors, keep long output (SCR-1).
 - A script tile: write, check, run, pause and stop scripts, see their output and what they left on (SCR-1).
 - `scopewright script check` and `script test` check a script and run it on the demo dongle, without a window (SCR-1).

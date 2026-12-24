@@ -5,7 +5,7 @@
 
 use super::chain::Write;
 use super::held::Held;
-use super::text::{Function, FunctionIndex, Lines};
+use super::text::{Function, FunctionIndex, Head, Lines};
 use crate::engine::place;
 use crate::node::root;
 use rhai::{ASTFlags, Expr, Position, Stmt};
@@ -13,11 +13,17 @@ use std::collections::{BTreeMap, BTreeSet};
 use sw_api_types::Effects;
 use sw_script::check::no_such;
 use sw_script::table::ANY_INDEX;
-use sw_script::{Checked, CommandKind, Named, Noted, Table};
+use sw_script::{Checked, CommandKind, Named, Noted, Steps, Table};
 use sw_script_api::{Severity, TextPlace};
 
 /// Most looks at a text. One that still gives something new then has unknown variables.
 const LOOKS_MAX: usize = 24;
+/// Most steps of all looks at a text together: a statement, an expression, a path or a function that is looked at is
+/// one. That is a few seconds of an optimized build. A text that needs more is refused, since it cannot be told what it
+/// does.
+const STEPS_MAX: Steps = Steps::new(4_000_000);
+/// What is said of such a text.
+const TOO_LONG: &str = "this text takes too long to check, so it cannot run: shorten it, or split it into several scripts";
 /// Most reads, most other calls and most findings kept of one text: more than a report shows.
 const NOTES_MAX: usize = 4_096;
 /// The name of the value a method is called on.
@@ -28,6 +34,8 @@ pub const THIS: &str = "this";
 pub struct Known {
     /// What it may give back.
     pub returned: Held,
+    /// What each of its parameters may get from a call, by the place of the parameter.
+    pub given: Vec<Held>,
     /// Whether a value of the text may be this function, so anything may call it.
     pub is_pointed: bool,
     /// How many of its first parameters are variables it captured.
@@ -75,7 +83,7 @@ pub struct Scan<'a> {
     pub makes_next: bool,
     /// The scope that is looked at: 0 for the text outside functions, then one for each function.
     pub scope: usize,
-    own: BTreeMap<(&'a str, usize), Vec<FunctionIndex>>,
+    own: BTreeMap<(&'a str, usize), FunctionIndex>,
     variables: BTreeMap<String, Variable>,
     methods: BTreeSet<&'a str>,
     properties: BTreeSet<&'a str>,
@@ -85,6 +93,8 @@ pub struct Scan<'a> {
     /// Whether all variables are known, so a name without one is nobody's.
     is_settled: bool,
     has_news: bool,
+    /// Those taken so far, by all looks together.
+    steps: Steps,
     notes: Option<Notes>,
 }
 
@@ -95,10 +105,10 @@ impl<'a> Scan<'a> {
             let of_kind = table.iter().filter(move |command| (command.kind == CommandKind::Property) == is_property);
             of_kind.map(|command| command.item.ident.as_str()).collect()
         };
-        let mut own: BTreeMap<_, Vec<FunctionIndex>> = BTreeMap::new();
-        for (index, function) in FunctionIndex::each(functions) {
-            own.entry((function.name.as_str(), function.params.len())).or_default().push(index);
-        }
+        let own = FunctionIndex::each(functions).flat_map(|(index, function)| {
+            let of_head = move |head: &Head| ((function.name.as_str(), head.params.len()), index);
+            function.heads.iter().map(of_head)
+        });
         Self {
             table,
             functions,
@@ -112,7 +122,8 @@ impl<'a> Scan<'a> {
             called: BTreeSet::new(),
             makes_next: false,
             scope: 0,
-            own,
+            own: own.collect(),
+            steps: Steps::new(0),
             variables: BTreeMap::new(),
             methods: names(false),
             properties: names(true),
@@ -136,6 +147,16 @@ impl<'a> Scan<'a> {
         self.notes = Some(Notes::default());
         self.look(body);
         self.closures_with_taken_names();
+        if self.is_spent() {
+            checked.findings.push(crate::walk::error_at(None, TOO_LONG.to_owned()));
+            let anything = Named {
+                at: TextPlace { line: 1, column: 1 },
+                path: None,
+                effects: Effects::DESTRUCTIVE,
+            };
+            checked.calls.extend(Some(anything).filter(|_| self.is_program));
+            return;
+        }
         let mut notes = self.notes.unwrap_or_default();
         notes.calls.append(&mut notes.reads);
         checked.has_on_end |= notes.has_on_end;
@@ -150,7 +171,7 @@ impl<'a> Scan<'a> {
         for _ in 0..LOOKS_MAX {
             self.has_news = false;
             self.look(body);
-            if !self.has_news {
+            if !self.has_news || self.is_spent() {
                 return;
             }
         }
@@ -161,7 +182,7 @@ impl<'a> Scan<'a> {
     fn free_functions(&mut self) {
         let functions = self.functions;
         for index in self.uncalled() {
-            for name in functions[index].params.iter().map(String::as_str).chain([THIS]) {
+            for name in functions[index].names.iter().map(String::as_str).chain([THIS]) {
                 self.bind(index + 1, name, &Held::unknown());
             }
         }
@@ -175,12 +196,37 @@ impl<'a> Scan<'a> {
         let functions = self.functions;
         for (index, function) in functions.iter().enumerate() {
             self.scope = index + 1;
-            let value = if function.is_joined {
+            self.hand_over(index, function);
+            let value = if function.is_joined() {
                 function.body.iter().fold(Held::default(), |held, statement| held.or(&self.statement(statement)))
             } else {
                 self.statements(&function.body)
             };
             self.returns(&value);
+        }
+    }
+
+    /// Notes that a call gives `held` to the function `index`, for its parameter at `place`.
+    ///
+    /// The functions of one name may each call that parameter something else: a call notes it once, and [Self::hand_over]
+    /// gives it to each of these names, once in a look.
+    pub fn give(&mut self, index: FunctionIndex, place: usize, held: &Held) {
+        self.spend(1);
+        let given = &mut self.known[index.get()].given;
+        if given.len() <= place {
+            given.resize(place + 1, Held::default());
+        }
+        let is_new = given[place].add(held);
+        self.news(is_new);
+    }
+
+    /// Gives the parameters of `function`, the one at `index`, what the calls gave for them.
+    fn hand_over(&mut self, index: usize, function: &Function) {
+        let given = self.known[index].given.clone();
+        for head in &function.heads {
+            for (param, held) in head.params.iter().zip(&given) {
+                self.bind(index + 1, param, held);
+            }
         }
     }
 
@@ -195,13 +241,24 @@ impl<'a> Scan<'a> {
                 continue;
             }
             given.add(&known.returned);
-            let free = function.params.iter().skip(known.captured).map(String::as_str);
+            let captured = known.captured;
+            let free = function.heads.iter().flat_map(|head| head.params.iter().skip(captured).map(String::as_str));
             for name in free.chain([THIS]) {
                 self.bind(index + 1, name, &escaped);
             }
             given.add(&self.variable_of(index + 1, THIS));
         }
         self.from_pointers = given;
+    }
+
+    /// Notes `steps` more steps of the look.
+    pub fn spend(&mut self, steps: usize) {
+        self.steps = Steps::new(self.steps.get().saturating_add(u64::try_from(steps).unwrap_or(u64::MAX)));
+    }
+
+    /// Whether the look took all its steps: what is left of the text is passed over then.
+    fn is_spent(&self) -> bool {
+        self.steps > STEPS_MAX
     }
 
     /// Notes that something new was found when `is_new`.
@@ -213,7 +270,7 @@ impl<'a> Scan<'a> {
     pub fn is_made(&self, name: &str, is_found: bool) -> bool {
         let function = self.scope.checked_sub(1).map(|index| &self.functions[index]);
         // a closure has the variables it captured as parameters, which the parser adds later
-        let is_param = || function.is_some_and(|function| function.params.iter().any(|param| param == name));
+        let is_param = || function.is_some_and(|function| function.names.contains(name));
         is_found || is_param() || (self.is_open && self.variables.contains_key(name))
     }
 
@@ -231,7 +288,7 @@ impl<'a> Scan<'a> {
         if self.is_made(name, is_found) {
             return self.variable_of(self.scope, name);
         }
-        if self.functions.iter().any(|function| function.name == name) {
+        if !self.with_name(name).is_empty() {
             self.point(name);
             return Held::function();
         }
@@ -255,7 +312,8 @@ impl<'a> Scan<'a> {
 
     /// Adds `held` to what the variable `name` of `scope` may hold. A name of the app is no variable of a program.
     pub fn bind(&mut self, scope: usize, name: &str, held: &Held) {
-        if self.is_program && root(name, self.table).is_some() {
+        self.spend(1);
+        if self.is_spent() || (self.is_program && root(name, self.table).is_some()) {
             return;
         }
         // a function called with `f!()` sees the variables of its caller, so a name is one variable then
@@ -282,9 +340,14 @@ impl<'a> Scan<'a> {
         variable.scopes.get(&scope).filter(|_| !self.is_open).unwrap_or(&variable.any).clone()
     }
 
-    /// The functions of the text with the name `name` and `params` parameters.
-    pub fn find(&self, name: &str, params: usize) -> Vec<FunctionIndex> {
-        self.own.get(&(name, params)).cloned().unwrap_or_default()
+    /// The function of the text with the name `name` and `params` parameters.
+    pub fn find(&self, name: &str, params: usize) -> Option<FunctionIndex> {
+        self.own.get(&(name, params)).copied()
+    }
+
+    /// The functions of the text with the name `name`, by how many parameters they have.
+    pub fn with_name(&self, name: &str) -> Vec<FunctionIndex> {
+        self.own.range((name, 0)..=(name, usize::MAX)).map(|(_, index)| *index).collect()
     }
 
     fn returns(&mut self, value: &Held) {
@@ -300,6 +363,10 @@ impl<'a> Scan<'a> {
     }
 
     fn statement(&mut self, statement: &Stmt) -> Held {
+        self.spend(1);
+        if self.is_spent() {
+            return Held::unknown();
+        }
         match statement {
             Stmt::Noop(_) | Stmt::Share(..) => Held::default(),
             Stmt::Expr(expr) => match &**expr {
@@ -433,6 +500,10 @@ impl<'a> Scan<'a> {
 
     /// Looks at `expr`. Gives what it may be.
     pub fn expr(&mut self, expr: &Expr) -> Held {
+        self.spend(1);
+        if self.is_spent() {
+            return Held::unknown();
+        }
         match expr {
             Expr::Variable(name, _, at) => self.variable(&name.1, name.0.is_some(), *at, false),
             Expr::ThisPtr(_) => self.variable_of(self.scope, THIS),
@@ -579,8 +650,11 @@ impl<'a> Scan<'a> {
     fn closures_with_taken_names(&mut self) {
         let functions = self.functions;
         for (index, function) in functions.iter().enumerate() {
-            for name in function.params.iter().skip(self.known[index].captured) {
-                self.taken(name, function.at);
+            let captured = self.known[index].captured;
+            for head in &function.heads {
+                for name in head.params.iter().skip(captured) {
+                    self.taken(name, head.at);
+                }
             }
         }
     }

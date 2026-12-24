@@ -19,6 +19,7 @@ pub(crate) use texts::opened;
 pub(crate) use texts::project_changed;
 
 use crate::calls::{connection, invalid};
+use crate::host::blocking;
 use crate::lock::locked;
 use crate::process::Process;
 use crate::state::Session;
@@ -67,8 +68,29 @@ const NO_LANGUAGE: &str = if cfg!(target_arch = "wasm32") {
     "this app runs no scripts: it has no language for them"
 };
 
+/// The name of the work that checks a text.
+const CHECK_TASK: &str = "sw-script-check";
+
 /// What these commands answer.
 type Reply<T> = Result<T, CallError<ScriptsError>>;
+
+/// What a check in `language` finds in `text` with the commands of `table`, which it gives back.
+///
+/// A long text takes seconds, so the check has a thread that may block: the one that serves calls goes on.
+pub(crate) async fn checked(
+    process: &Process,
+    language: &Arc<dyn Language>,
+    text: &ScriptTextOwned,
+    table: Table,
+) -> Result<(Table, Checked), Error> {
+    let (language, used_as, text) = (Arc::clone(language), text.info.used_as, text.text.to_string());
+    let work = move || {
+        let mut checked = language.check(&text, used_as, &table);
+        check::common(&text, used_as, &mut checked);
+        (table, checked)
+    };
+    blocking(&*process.tasks, CHECK_TASK, work).await
+}
 
 /// The scripts of the process: the language, the texts of each session, and the runs.
 #[derive(Default)]
@@ -259,9 +281,7 @@ impl<'a> ScriptsArea<'a> {
     async fn checked(&self, cx: &CallContext, language: &Arc<dyn Language>, text: &ScriptTextOwned) -> Result<(Table, Checked), Error> {
         let commands = Commands { process: self.process.clone(), caller: connection(cx) };
         let table = commands.script_api().table().await?;
-        let mut checked = language.check(&text.text, text.info.used_as, &table);
-        check::common(&text.text, text.info.used_as, &mut checked);
-        Ok((table, checked))
+        checked(self.process, language, text, table).await
     }
 
     /// The program `spec` names, checked, with what its starter lets it do.

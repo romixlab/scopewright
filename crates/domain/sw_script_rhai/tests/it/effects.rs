@@ -392,3 +392,46 @@ fn what_each_function_of_one_name_does_is_listed() {
         assert_eq!(count, TWINS, "{path}: {found:?}");
     }
 }
+
+/// `count` functions of one name, each with a body and a parameter of its own.
+fn one_name(count: usize) -> String {
+    // each for a type of its own, which is a name the language does not ask about
+    let made = |number: usize| format!("fn T{number}.f(a{number}) {{ if a{number} == 1 {{ this }} else {{ {number} }} }}\n");
+    (0..count).map(made).collect()
+}
+
+/// `start`, then `line` as often as a text may hold it.
+fn filled(start: String, line: &str) -> String {
+    let count = (TEXT_LEN - start.len()) / line.len();
+    start + line.repeat(count).as_str()
+}
+
+/// Whether the check of `found` gave up, so the text cannot run and its list says that it may do anything.
+fn is_refused(found: &Checked) -> bool {
+    let says_why = |noted: &sw_script::Noted| noted.message.contains("too long to check");
+    let is_refused = check::first_error(found).is_some_and(says_why);
+    assert!(!is_refused || !unnamed(found).is_empty(), "nothing is known of what it does: {:?}", found.calls);
+    is_refused
+}
+
+#[test]
+fn many_functions_of_one_name_are_looked_at_once() {
+    let text = filled(format!("let d = pw0;\n{}", one_name(200)), "d.f(d).supply.enable();\n");
+    let from = Instant::now();
+    let found = on_bench(&text);
+    assert!(from.elapsed() < CHECK_MAX, "it took {:?}", from.elapsed());
+    assert!(!is_refused(&found), "it takes about the steps of as many functions with names of their own");
+    let lines = found.calls.iter().filter(|call| call.path.as_deref() == Some("devices.pw0.supply.enable")).count();
+    assert!(lines > 1_000, "each call is listed: {lines}");
+}
+
+#[test]
+fn a_text_that_takes_too_many_steps_is_refused() {
+    // each line hands a function to a method, which may call any of the 250 functions with what the list holds
+    let functions: String = (0..250).map(|number| format!("fn f{number}(a, b) {{ 1 }}\n")).collect();
+    let text = filled(format!("let l = [pw0]; let g = || this = 1; {functions}"), "l.map(g);\n");
+    let from = Instant::now();
+    let found = on_bench(&text);
+    assert!(from.elapsed() < CHECK_MAX, "it took {:?}", from.elapsed());
+    assert!(is_refused(&found), "found {} calls and {} findings", found.calls.len(), found.findings.len());
+}

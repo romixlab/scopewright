@@ -87,33 +87,34 @@ impl Scan<'_> {
     }
 
     /// Warns when `call` changes its first argument and that is a copy: `push(this.rest, 1)`. `own` are the functions
-    /// of the text it calls; what one of them gives back may be the changed value, so only a call that `is_alone` counts.
-    pub fn copies(&mut self, call: &FnCallExpr, at: Position, own: &[FunctionIndex], is_alone: bool) {
+    /// of the text it calls; what they give back may be the changed value, so only a call that `is_alone` counts.
+    pub fn copies(&mut self, call: &FnCallExpr, at: Position, own: Option<FunctionIndex>, is_alone: bool) {
         let Some(first) = call.args.first().filter(|_| self.is_noting()) else {
             return;
         };
         let name = call.name.as_str();
         let chain = names(first);
-        if own.is_empty() {
+        let Some(index) = own else {
             if let Some(chain) = chain.filter(|_| is_changing(name)) {
                 let rest = if call.args.len() > 1 { ".." } else { "" };
                 self.warning(at, format!("`{name}` gets a copy: write `{chain}.{name}({rest})`"));
             }
             return;
-        }
-        let functions = self.functions;
-        let changes = |index: &&FunctionIndex| {
-            let param = functions[index.get()].params.first();
-            param.is_some_and(|param| self.changed.contains(&(index.scope(), param.clone())))
         };
-        let Some(index) = own.iter().find(changes).filter(|_| is_alone) else {
+        if !is_alone {
+            return;
+        }
+        let heads = &self.functions[index.get()].heads;
+        self.spend(heads.len());
+        let mut firsts = heads.iter().filter_map(|head| head.params.first());
+        let Some(param) = firsts.find(|param| self.changed.contains(&(index.scope(), (*param).clone()))) else {
             return;
         };
         let target = match first {
             Expr::Variable(..) => Some(shown(first)),
             _ => chain,
         };
-        if let (Some(target), Some(param)) = (target, functions[index.get()].params.first()) {
+        if let Some(target) = target {
             let rest = if call.args.len() > 1 { ".." } else { "" };
             let message = format!("`{name}` gets a copy: write `{target}.{name}({rest})`, and `this` for `{param}` in `{name}`");
             self.warning(at, message);

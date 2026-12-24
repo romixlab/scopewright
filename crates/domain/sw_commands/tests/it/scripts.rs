@@ -1,14 +1,14 @@
 //! Scripts through the gate (SCR-1): kept with the project, edited by a person and an agent, and who may run what.
 
-use crate::Bench;
 use crate::project::at;
+use crate::{Bench, TokioTasks};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use sw_actors_api::Actors as _;
 use sw_api::Scopewright as _;
 use sw_api_types::{ActorId, AnswerOwned, Effects};
-use sw_commands::SESSION;
+use sw_commands::{SESSION, Tasks};
 use sw_decode_api::DecoderKind;
 use sw_script::{Checked, Fault, FaultKind, Go, Host, Language, Limits, MadeTrack, Named, Samples, Table, Value};
 use sw_script_api::{
@@ -18,7 +18,7 @@ use sw_script_api::{
 use sw_session_api::{History as _, Project as _, Session as _};
 use sw_settings::{ConfirmScript, ScriptsSettings};
 use wire_weaver::CallContext;
-use wire_weaver::call::CallError;
+use wire_weaver::call::{BoxFuture, CallError};
 use ww_api::prelude::MaxLen;
 
 /// How long a test waits for a run, which has a thread of its own.
@@ -600,4 +600,40 @@ async fn without_a_language_scripts_are_listed_and_not_run() {
     assert!(listed.is_empty(), "none yet: {listed:?}");
     let refused = bench.served.scripts().check(&Bench::person(), ScriptId(0)).await;
     assert!(matches!(refused, Err(CallError::Unavailable(_) | CallError::Common(_))), "refused: {refused:?}");
+}
+
+/// [TokioTasks], but for work that may block, which gets a thread of its own.
+struct BlockingApart;
+
+impl Tasks for BlockingApart {
+    fn spawn(&self, name: &str, work: BoxFuture<'static, ()>) -> std::io::Result<()> {
+        TokioTasks.spawn(name, work)
+    }
+
+    fn blocking(&self, name: &str, work: Box<dyn FnOnce() + Send>) -> std::io::Result<()> {
+        std::thread::Builder::new().name(name.to_owned()).spawn(work).map(|_detached| ())
+    }
+}
+
+#[tokio::test]
+async fn a_check_leaves_the_thread_that_serves_calls() {
+    let bench = Bench::on_files_on(Arc::new(BlockingApart));
+    let language = Arc::new(Lines::default());
+    bench.commands.use_scripts(language.clone(), ScriptsSettings::default());
+    let person = person(&bench);
+    let script = person.program(CYCLE).await;
+    let revision = person.check(script).await.revision;
+    let own = std::thread::current().id();
+    for starts in [false, true] {
+        let (tell, told) = std::sync::mpsc::sync_channel(1);
+        let at_check = move || tell.send(std::thread::current().id()).expect("the test waits");
+        *language.at_check.lock().expect("no test panicked") = Some(Box::new(at_check));
+        if starts {
+            let spec = ScriptRunSpec { script, revision, on: ScriptRunOn::Session, seen: true };
+            bench.served.scripts().run(&person.1, spec).await.expect("it starts");
+        } else {
+            person.check(script).await;
+        }
+        assert_ne!(told.try_recv().expect("it was checked"), own, "a run: {starts}: other calls are served meanwhile");
+    }
 }

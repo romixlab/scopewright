@@ -19,6 +19,7 @@ const CONSTANT_DEPTH_MAX: usize = 16;
 impl Scan<'_> {
     /// Notes each function that the constant `value` holds. Gives whether it may hold one.
     pub fn constant(&mut self, value: &Dynamic, depth: usize) -> bool {
+        self.spend(1);
         if let Some(pointer) = value.read_lock::<FnPtr>() {
             self.point(pointer.fn_name());
             true
@@ -36,17 +37,15 @@ impl Scan<'_> {
 
     /// Notes that a value may be the function `name`.
     pub fn point(&mut self, name: &str) {
-        let functions = self.functions;
-        for (index, function) in functions.iter().enumerate() {
-            if function.name == name {
-                let is_new = !std::mem::replace(&mut self.known[index].is_pointed, true);
-                self.news(is_new);
-            }
+        for index in self.with_name(name) {
+            let is_new = !std::mem::replace(&mut self.known[index.get()].is_pointed, true);
+            self.news(is_new);
         }
     }
 
     /// Notes that a value may be any function.
     fn point_all(&mut self) {
+        self.spend(self.known.len());
         let is_new = self.known.iter().any(|known| !known.is_pointed);
         self.known.iter_mut().for_each(|known| known.is_pointed = true);
         self.news(is_new);
@@ -71,28 +70,32 @@ impl Scan<'_> {
             return args.iter().fold(Held::text(), |held, arg| held.or(&arg.mixed()));
         }
         let own = self.find(&call.name, args.len());
-        self.copies(call, at, &own, is_alone);
-        if own.is_empty() {
-            return self.function(call, at, &args);
+        self.copies(call, at, own, is_alone);
+        match own {
+            Some(index) => self.call_own(index, &args, None),
+            None => self.function(call, at, &args),
         }
-        own.iter().fold(Held::default(), |held, index| held.or(&self.call_own(*index, &args, None)))
     }
 
     /// A closure shares the variables it captured with the text around it: each may hold what the other does.
     fn capture(&mut self, name: &str, captured: &[Expr]) {
         let functions = self.functions;
-        for (index, function) in functions.iter().enumerate().filter(|(_, function)| function.name == name) {
-            let is_new = self.known[index].captured != captured.len();
-            self.known[index].captured = captured.len();
+        for index in self.with_name(name) {
+            let is_new = self.known[index.get()].captured != captured.len();
+            self.known[index.get()].captured = captured.len();
             self.news(is_new);
-            for (param, outer) in function.params.iter().zip(captured) {
+            let heads = &functions[index.get()].heads;
+            self.spend(heads.len().saturating_mul(captured.len()));
+            for (place, outer) in captured.iter().enumerate() {
                 let held = self.expr(outer);
-                self.bind(index + 1, param, &held);
+                self.give(index, place, &held);
                 if let Expr::Variable(outer, ..) = outer
                     && self.is_made(&outer.1, outer.0.is_some())
                 {
-                    let held = self.variable_of(index + 1, param);
-                    self.assign(&outer.1, &held);
+                    for param in heads.iter().filter_map(|head| head.params.get(place)) {
+                        let held = self.variable_of(index.scope(), param);
+                        self.assign(&outer.1, &held);
+                    }
                 }
             }
         }
@@ -146,10 +149,9 @@ impl Scan<'_> {
     /// A call of the text's own function `index`, on the value `this` of a variable when it is called as a method.
     pub fn call_own(&mut self, index: FunctionIndex, args: &[Held], this: Option<(&Held, Option<&str>)>) -> Held {
         self.called.insert((self.scope, index.get()));
-        let functions = self.functions;
         let scope = index.scope();
-        for (param, arg) in functions[index.get()].params.iter().zip(args) {
-            self.bind(scope, param, arg);
+        for (place, arg) in args.iter().enumerate() {
+            self.give(index, place, arg);
         }
         if let Some((held, owner)) = this {
             self.bind(scope, THIS, held);
@@ -208,17 +210,15 @@ impl Scan<'_> {
     }
 
     /// Whether some function that a value may be changes the value it is called on.
-    fn pointed_changes_this(&self) -> bool {
+    fn pointed_changes_this(&mut self) -> bool {
+        self.spend(self.functions.len());
         let mut own = FunctionIndex::each(self.functions);
         own.any(|(index, _)| self.known[index.get()].is_pointed && self.changes_this(index))
     }
 
     /// Whether `arg` may be a function that changes the element it gets as `this`: `list.for_each(|| this = 0)`.
-    pub fn changes_element(&self, arg: &Expr) -> bool {
-        let is_changing = |name: &str| {
-            let mut own = FunctionIndex::each(self.functions);
-            own.any(|(index, function)| function.name == name && self.changes_this(index))
-        };
+    pub fn changes_element(&mut self, arg: &Expr) -> bool {
+        let is_changing = |name: &str| self.with_name(name).into_iter().any(|index| self.changes_this(index));
         match arg {
             Expr::DynamicConstant(value, _) => match value.read_lock::<FnPtr>() {
                 Some(pointer) => is_changing(pointer.fn_name()),

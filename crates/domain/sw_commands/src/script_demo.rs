@@ -12,7 +12,7 @@ use crate::calls::connection;
 use crate::host::Clock;
 use crate::lock::locked;
 use crate::process::Process;
-use crate::scripts::{Told, actor_name};
+use crate::scripts::{Told, actor_name, checked};
 use crate::{Commands, Limits, Served, demo_dongle};
 use core::num::NonZeroUsize;
 use std::sync::Arc;
@@ -174,9 +174,7 @@ pub(crate) async fn run(process: &Arc<Process>, cx: &CallContext, spec: ScriptRu
 
     let demo = Demo::open(process, &me.name, actor_name(&text.info.name)).await?;
     let api = demo.api(Starter { actors: process.actors.clone(), id: me.id });
-    let table = api.table().await?;
-    let mut checked = language.check(&text.text, text.info.used_as, &table);
-    check::common(&text.text, text.info.used_as, &mut checked);
+    let (table, checked) = checked(process, &language, &text, api.table().await?).await?;
     if let Some(error) = check::first_error(&checked) {
         return Err(CallError::Api(ScriptsError::Faulty { at: error.at }));
     }
