@@ -7,6 +7,7 @@
 //! `session.exports`, as an agent or a script would. Its tests are those of the views that open it.
 
 mod kinds;
+mod layers;
 mod model;
 mod picture;
 mod preview;

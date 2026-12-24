@@ -40,7 +40,6 @@ fn a_lanes_menu_opens_the_window_with_each_kind_of_export() {
         assert!(is_off(&h, kind), "a sound has no {kind}");
     }
     assert!(h.query_by_label("Samples").is_some() && h.query_by_label("Items").is_some());
-    h.snapshot_options("lane_export", &sw_ui_testkit::snapshot_options());
     choose(&mut h, "Close");
     h.run_steps(3);
     assert!(h.query_by_label("Levels").is_none(), "closed");

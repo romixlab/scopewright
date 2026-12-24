@@ -1,6 +1,7 @@
 //! The export window itself: the choices, the start, and the job followed to its end.
 
-use crate::model::{self, Loaded, Order, Started, TASK, taken};
+use crate::layers::{self, Below, Groups};
+use crate::model::{self, Loaded, Order, Replace, Started, TASK, taken};
 use crate::running::{Ended, Running};
 use crate::saving::{Last, file_name, picker, with_extension};
 use crate::{kinds, preview, settings};
@@ -9,7 +10,6 @@ use std::path::PathBuf;
 use sw_api::sw_api_types::TimeRange;
 use sw_api::sw_session_api::{EXPORT_CHANNELS_MAX, ExportPreviewOwned, ExportWhatOwned};
 use sw_api_types::ww_si::exact_units::Index;
-use sw_items::export::ExportSettings;
 use sw_panels::{Api, Failed, notice as notices};
 use ve_basics::calls::im_promise::Promise;
 use ve_theme::props::{PathField, PropertyRow, Segmented, hint, notice};
@@ -70,8 +70,8 @@ enum Stage {
     Choosing,
     /// The start was sent.
     Starting(Option<Promise<Started, Failed>>),
-    /// A file is there already: the person says whether to write over it.
-    Exists,
+    /// These files are there already: the person says whether to write over them.
+    Exists(Vec<String>),
     /// The job writes the file.
     Running(Box<Running>),
 }
@@ -92,8 +92,8 @@ pub struct ExportWindow {
     /// The id of the format chosen.
     format: String,
     /// The settings of this export.
-    own: ExportSettings,
-    keeping: Option<Promise<sw_api::sw_session_api::ExportDefaults, Failed>>,
+    own: Groups,
+    keeping: Option<Promise<Below, Failed>>,
     /// The order the preview shows or reads.
     asked: Option<Order>,
     previewing: Option<Promise<ExportPreviewOwned, Failed>>,
@@ -124,7 +124,7 @@ impl ExportWindow {
             loaded: None,
             loading: None,
             format: String::new(),
-            own: ExportSettings::default(),
+            own: Groups::new(),
             keeping: None,
             asked: None,
             previewing: None,
@@ -181,16 +181,18 @@ impl ExportWindow {
         match button {
             Button::Copy => {
                 self.failed = None;
-                self.copying = self.what().ok().map(|what| model::copy_with(api, what, self.own));
+                self.copying = self.what().ok().map(|what| model::copy_with(api, what, layers::text(&self.own)));
             }
             Button::Keep => {
                 if let Some(loaded) = &self.loaded {
-                    self.keep(api, self.own.over(loaded.defaults.project));
-                    self.own = ExportSettings::default();
+                    let settings = layers::over(&self.own, &loaded.below.project);
+                    self.keep(api, &settings);
+                    self.own = Groups::new();
                 }
             }
-            Button::Export => self.start(ctx, api, self.confirmed.as_ref() == Some(&self.path)),
-            Button::Replace => self.start(ctx, api, true),
+            Button::Export if self.confirmed.as_ref() == Some(&self.path) => self.start(ctx, api, Replace::Chosen),
+            Button::Export => self.start(ctx, api, Replace::Ask),
+            Button::Replace => self.start(ctx, api, Replace::All),
             Button::OtherFile => self.stage = Stage::Choosing,
             Button::Background => self.background = true,
             Button::Stop => {
@@ -246,9 +248,9 @@ impl ExportWindow {
             None => {}
         }
         match taken(&mut self.keeping) {
-            Some(Ok(defaults)) => {
+            Some(Ok(below)) => {
                 if let Some(loaded) = &mut self.loaded {
-                    loaded.defaults = defaults;
+                    loaded.below = below;
                 }
                 // The settings under the export's changed: the same order reads otherwise.
                 self.asked = None;
@@ -265,7 +267,11 @@ impl ExportWindow {
         }
         let Some(loaded) = &self.loaded else { return };
         let Ok(what) = self.what() else { return };
-        let order = Order { what, format: self.format.clone(), settings: self.own };
+        let order = Order {
+            what,
+            format: self.format.clone(),
+            settings: layers::text(&self.own),
+        };
         if self.keeping.is_none() && self.asked.as_ref() != Some(&order) {
             self.asked = Some(order.clone());
             self.previewing = Some(sw_panels::spawn(api, TASK, move |caller| model::preview(caller, order)));
@@ -286,7 +292,7 @@ impl ExportWindow {
                 Some(Ok(Started::Job(job))) => {
                     self.stage = Stage::Running(Box::new(Running::new(job)));
                 }
-                Some(Ok(Started::Exists)) => (self.stage, self.background) = (Stage::Exists, false),
+                Some(Ok(Started::Exists(files))) => (self.stage, self.background) = (Stage::Exists(files), false),
                 Some(Err(error)) => self.back(format!("Nothing was exported: {error}")),
                 None => {}
             },
@@ -307,7 +313,7 @@ impl ExportWindow {
                 Some(Ended::Failed(why)) => self.back(format!("The file was not written: {why}")),
                 None => {}
             },
-            Stage::Choosing | Stage::Exists => {}
+            Stage::Choosing | Stage::Exists(_) => {}
         }
         true
     }
@@ -318,22 +324,27 @@ impl ExportWindow {
         self.failed = Some(why);
     }
 
-    /// Starts the export, over a file already there when `replace` says so.
-    fn start(&mut self, ctx: &Context, api: &Api, replace: bool) {
+    /// Starts the export; `replace` says what becomes of files already there.
+    fn start(&mut self, ctx: &Context, api: &Api, replace: Replace) {
         let Ok(what) = self.what() else { return };
         self.failed = None;
         Last::Format.keep(ctx, self.format.clone());
         if let Some(folder) = self.confirmed.as_ref().and_then(|path| std::path::Path::new(path).parent()?.to_str()) {
             Last::Folder.keep(ctx, folder.to_owned());
         }
-        let order = Order { what, format: self.format.clone(), settings: self.own };
+        let order = Order {
+            what,
+            format: self.format.clone(),
+            settings: layers::text(&self.own),
+        };
         let to = (self.path.clone(), replace);
         self.stage = Stage::Starting(Some(sw_panels::spawn(api, TASK, move |caller| model::start(caller, order, to))));
     }
 
     /// Keeps `settings` as the project's.
-    fn keep(&mut self, api: &Api, settings: ExportSettings) {
+    fn keep(&mut self, api: &Api, settings: &Groups) {
         self.failed = None;
+        let settings = layers::text(settings);
         self.keeping = Some(sw_panels::spawn(api, TASK, move |caller| model::keep(caller, settings)));
     }
 
@@ -404,7 +415,8 @@ impl ExportWindow {
             self.confirmed = None;
         }
         ui.add_space(space.s);
-        let project = settings::rows(ui, &mut self.own, (&loaded.defaults, format));
+        let told = self.preview.as_ref().and_then(|preview| preview.as_ref().ok());
+        let project = settings::rows(ui, &mut self.own, (&loaded.below, format, told));
         let (label, extension) = (format.label.as_str().to_owned(), format.extension.as_str().to_owned());
         ui.add_space(space.s);
         self.path_ui(ui, api, (label, extension));
@@ -419,7 +431,7 @@ impl ExportWindow {
             }
         }
         if let Some(settings) = project {
-            self.keep(api, settings);
+            self.keep(api, &settings);
         }
     }
 
@@ -486,14 +498,23 @@ impl ExportWindow {
         if let Some(failed) = &self.failed {
             notice(ui, Tone::Crit, failed.as_str());
         }
-        if matches!(self.stage, Stage::Exists) {
-            notice(ui, Tone::Warn, format!("{} is there already.", self.path));
-            answers.button(ActionButton::new("Another name", "Leaves that file as it is"), Button::OtherFile);
-            answers.button(ActionButton::new("Replace file", "Writes over that file").danger(), Button::Replace);
+        if let Stage::Exists(files) = &self.stage {
+            let (told, other, label, over) = match files.as_slice() {
+                [] | [_] => ("is there already.", "Leaves that file as it is", "Replace file".to_owned(), "Writes over that file"),
+                several => (
+                    "are there already.",
+                    "Leaves those files as they are",
+                    format!("Replace {} files", several.len()),
+                    "Writes over all of them",
+                ),
+            };
+            notice(ui, Tone::Warn, format!("{} {told}", files.join("\n")));
+            answers.button(ActionButton::new("Another name", other), Button::OtherFile);
+            answers.button(ActionButton::new(label, over).danger(), Button::Replace);
             return;
         }
         let blocked = self.blocked();
-        let same = (self.own == ExportSettings::default()).then_some("No setting of this export differs");
+        let same = self.own.is_empty().then_some("No setting of this export differs");
         answers.button(ActionButton::new("Close", "Exports nothing"), Button::Close);
         let keep = ActionButton::new("Keep for project", "Every export of this project takes these settings from now on");
         answers.button(keep.disabled_because(same), Button::Keep);
@@ -516,6 +537,9 @@ impl ExportWindow {
         match (self.what(), &self.preview) {
             (Err(why), _) => Some(why),
             (Ok(_), Some(Err(error))) if self.previewing.is_none() => Some(error.to_string()),
+            (Ok(_), Some(Ok(preview))) if self.previewing.is_none() => {
+                preview.refused.as_ref().map(|unfit| unfit.reason.as_str().to_owned())
+            }
             _ => None,
         }
     }

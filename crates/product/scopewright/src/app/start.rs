@@ -20,7 +20,7 @@ pub(super) fn give_settings(commands: &Commands, layered: &Layered, shell: &Shel
     }
     commands.use_session_settings(settings.session);
     commands.use_analysis_settings(settings.analysis);
-    commands.use_export_settings(settings.exports);
+    commands.use_export_settings(&settings.exports);
     commands.use_agents_settings(settings.agents());
     give_scripts(commands, layered);
 }

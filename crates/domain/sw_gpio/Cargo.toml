@@ -10,9 +10,6 @@ license.workspace = true
 publish = false
 
 [dependencies]
-# levels are written like every export: whole or not at all, their losses told
-eventfull_export_base = { workspace = true }
-sw_capture = { workspace = true }
 sw_tree = { workspace = true }
 # an edge told as text
 sw_describe = { workspace = true }
@@ -24,15 +21,6 @@ ww_api = { workspace = true, features = ["std"] }
 # the interface of a bank and its pins
 ww_gpio = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std", "time"] }
-ww_tape = { workspace = true, features = ["std"] }
-
-[dev-dependencies]
-exact_units = { workspace = true }
-tempfile = { workspace = true }
-# reads the file back (GPIO-3)
-vcd = { workspace = true }
-# the version a test track says its items are of
-ww_version = { workspace = true, features = ["std"] }
 
 [lints]
 workspace = true

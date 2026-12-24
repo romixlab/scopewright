@@ -74,6 +74,9 @@ fn a_heat_map_with_its_low_end_on_top_draws_so_until_its_menu_turns_it() {
     let heat_map = started(&mut h, &commands, bursts.output);
     assert!(heat_map.settings.low_end_on_top, "listed as started");
     let lane = heat_map.output.track;
+    // Room for the whole menu.
+    h.set_size(egui::vec2(900.0, 800.0));
+    settle(&mut h);
 
     open_menu(&mut h, lane);
     assert_eq!(on_top(&h), Some(Toggled::True), "the settings set it as the lane first showed");

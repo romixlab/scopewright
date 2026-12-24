@@ -1,7 +1,6 @@
 //! The items of a span of a track as a table: a row each, a column per field of their type (FILE-17).
 
-use crate::{OpenError, Origin};
-use eventfull_export_base::Source;
+use crate::{OpenError, Opened, Origin};
 use sw_api_types::TrackId;
 use sw_capture::Captures;
 use sw_session_api::{ExportRefused, ItemsExport};
@@ -23,6 +22,6 @@ pub(crate) fn check(_captures: &Captures, _asked: &ItemsExport) -> Result<(), Op
 
 /// The table of the items `asked` names in `captures`, which come from `origin`.
 // TODO(FILE-17): read them.
-pub(crate) fn open(_captures: &Captures, _asked: &ItemsExport, _origin: &Origin) -> Result<Box<dyn Source>, OpenError> {
+pub(crate) fn open(_captures: &Captures, _asked: &ItemsExport, _origin: &Origin) -> Result<Opened, OpenError> {
     Err(OpenError::Refused(ExportRefused::UnknownKind))
 }

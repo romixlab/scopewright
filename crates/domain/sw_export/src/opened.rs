@@ -1,106 +1,96 @@
-//! What is exported, opened: one shape of data for each kind of [Writer].
+//! What is exported, opened: one source of data, given to a format as it takes it.
 
-use crate::{OpenError, Writer};
-use core::ops::ControlFlow;
-use eventfull_export_base::{
-    Block, ExportError, HeadError, Options, Progress, SampleHead, Samples, SamplesTable, Source, SourceError, export, export_samples,
-};
-use std::path::Path;
-use sw_can::log::{Frames, export_frames};
-use sw_gpio::levels::{Levels, export_levels};
+use crate::modules::{self, Pace};
+use crate::{Chosen, OpenError, WriteError, table};
+use eventfull_export_host::Source;
+use eventfull_export_host::api::ShapeKind;
+use std::path::{Path, PathBuf};
 use sw_session_api::ExportRefused;
 
 /// The data of an export, ready to be read once.
-pub enum Opened {
-    /// Rows of typed columns.
-    Table(Box<dyn Source>),
-    /// Samples at a rate; every format of tables writes them too.
-    Samples(Box<dyn Samples>),
-    /// The frames of CAN buses.
-    Frames(Frames),
-    /// The levels of pins.
-    Levels(Levels),
+pub struct Opened {
+    /// What it is called.
+    title: String,
+    source: Box<dyn Source>,
 }
 
-/// Why an export left no file.
-#[derive(Debug)]
-pub enum WriteError {
-    /// What was opened does not go with the writer, or does not fit a table.
-    Open(OpenError),
-    /// It was not read or not written, or stopped.
-    Export(ExportError),
-}
+impl Opened {
+    /// The data of `source`, called `title`.
+    pub fn of(title: String, source: Box<dyn Source>) -> Self {
+        Self { title, source }
+    }
 
-impl core::fmt::Display for WriteError {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        match self {
-            Self::Open(e) => write!(f, "{e}"),
-            Self::Export(e) => write!(f, "{e}"),
+    /// What it is called.
+    pub fn title(&self) -> &str {
+        &self.title
+    }
+
+    /// Its source.
+    pub fn source(&self) -> &dyn Source {
+        &*self.source
+    }
+
+    /// Its source, to read it.
+    pub fn source_mut(&mut self) -> &mut dyn Source {
+        &mut *self.source
+    }
+
+    /// The same data as a table.
+    pub(crate) fn table(self) -> Result<Self, OpenError> {
+        Ok(Self { source: table::table(self.source)?, title: self.title })
+    }
+
+    /// The same data in a shape `format` takes: as it is, else as a table.
+    pub(crate) fn fit(self, format: &Chosen) -> Result<Self, OpenError> {
+        let shape = self.source.track().shape.kind();
+        if shape.is_some_and(|shape| format.takes(shape)) {
+            Ok(self)
+        } else if format.takes(ShapeKind::Table) {
+            self.table()
+        } else {
+            Err(OpenError::Refused(ExportRefused::WrongFormat))
         }
     }
-}
 
-impl core::error::Error for WriteError {
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match self {
-            Self::Open(e) => Some(e),
-            Self::Export(e) => Some(e),
-        }
+    /// Its title and its sources, as a module is asked.
+    pub(crate) fn parts(self) -> (String, [Box<dyn Source>; 1]) {
+        (self.title, [self.source])
     }
 }
 
-impl From<ExportError> for WriteError {
-    fn from(error: ExportError) -> Self {
-        Self::Export(error)
-    }
+/// An export that a format takes, ready to be written.
+pub struct Ready {
+    format: Chosen,
+    title: String,
+    sources: [Box<dyn Source>; 1],
+    targets: Vec<PathBuf>,
 }
 
-impl From<HeadError> for WriteError {
-    fn from(error: HeadError) -> Self {
-        Self::Open(OpenError::Table(error))
-    }
-}
-
-impl WriteError {
-    /// The refusal of data and a writer that do not go together.
-    pub(crate) const FORMAT: Self = Self::Open(OpenError::Refused(ExportRefused::WrongFormat));
-}
-
-/// Samples whose source is told only as it runs.
-pub(crate) struct Boxed(pub(crate) Box<dyn Samples>);
-
-impl Samples for Boxed {
-    fn head(&self) -> &SampleHead {
-        self.0.head()
-    }
-
-    fn next(&mut self) -> Result<Option<Block>, SourceError> {
-        self.0.next()
-    }
-}
-
-/// Writes `opened` through `writer`, as `options` word it, to the file at `path`, over one that is there. The file
-/// appears whole at the end. `pace` is told the progress and stops the export with `Break`.
+/// What `format` writes `opened` to for a person who chose `path`: that file first, then those beside it.
 ///
 /// # Errors
 ///
-/// [WriteError::Export] with [ExportError::Stopped] when `pace` stopped it; else what failed.
-pub fn write(
-    opened: Opened,
-    writer: Writer,
-    options: Options,
-    path: &Path,
-    pace: &(dyn Fn(Progress) -> ControlFlow<()> + Sync),
-) -> Result<(), WriteError> {
-    match (opened, writer) {
-        (Opened::Table(mut table), Writer::Table(format)) => export(&mut *table, format, options, path, pace).map(|_| ())?,
-        (Opened::Samples(samples), Writer::Table(format)) => {
-            export(&mut SamplesTable::new(Boxed(samples))?, format, options, path, pace).map(|_| ())?;
-        }
-        (Opened::Samples(mut samples), Writer::Samples(format)) => export_samples(&mut *samples, format, path, pace).map(|_| ())?,
-        (Opened::Frames(mut frames), Writer::Frames(format)) => export_frames(&mut frames, format, path, pace)?,
-        (Opened::Levels(mut levels), Writer::Levels(format)) => export_levels(&mut levels, format, path, pace)?,
-        _ => return Err(WriteError::FORMAT),
+/// [WriteError] when the format does not take the data or its settings.
+pub fn ready(opened: Opened, format: Chosen, path: &Path) -> Result<Ready, WriteError> {
+    let (title, sources) = opened.fit(&format)?.parts();
+    let targets = modules::targets(path, &format.check(&title, &sources)?);
+    Ok(Ready { format, title, sources, targets })
+}
+
+impl Ready {
+    /// The files it writes.
+    pub fn targets(&self) -> &[PathBuf] {
+        &self.targets
     }
-    Ok(())
+
+    /// Writes them, over those that are there. The files appear whole at the end. `pace` is told the progress and stops
+    /// the export with `Break`.
+    ///
+    /// # Errors
+    ///
+    /// [WriteError::Export] with [Stopped](eventfull_export_host::ExportError::Stopped) when `pace` stopped it; else
+    /// what failed.
+    pub fn write(mut self, pace: Pace<'_>) -> Result<(), WriteError> {
+        Ok(self.format.export(&self.title, &mut self.sources, &self.targets, pace)?)
+    }
 }

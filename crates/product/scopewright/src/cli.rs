@@ -371,13 +371,7 @@ mod tests {
             "timeline.spectrogram_levels",
             "timeline.fold_lanes",
             "timeline.folded_height",
-            "exports.separator",
-            "exports.decimal",
-            "exports.line_end",
-            "exports.units",
-            "exports.time",
-            "exports.digits",
-            "exports.provenance",
+            "exports.groups",
         ];
         let sections = [
             "mcp",

@@ -10,23 +10,36 @@ license.workspace = true
 publish = false
 
 [dependencies]
-# the base of every export: sources, formats, the job that writes a file whole or not at all
-eventfull_export_base = { workspace = true }
-# a workbook's writer, in pure Rust
+# every export's host: the data in blocks, the module that writes them, files that are whole or not there
+eventfull_export_host = { workspace = true }
+# the kit of the module that is part of the app, and the wording of its cells, which a preview shares
+eventfull_export_module = { workspace = true }
+# the formats of that module
+eventfull_export_text = { workspace = true }
 eventfull_export_xlsx = { workspace = true }
+eventfull_module_api = { workspace = true, features = ["std"] }
+# the settings of a module's groups, merged over their layers
+eventfull_module_host = { workspace = true }
 eventfull_store = { workspace = true }
 eventfull_time = { workspace = true, features = ["std"] }
 exact_units = { workspace = true }
+# drives the calls of a module, which the kit answers at once
+futures-lite = { workspace = true }
+serde_json = { workspace = true }
 sw_api_types = { workspace = true, features = ["std"] }
 sw_can = { workspace = true }
 sw_capture = { workspace = true }
-sw_gpio = { workspace = true }
 sw_items = { workspace = true, features = ["std"] }
 sw_jobs = { workspace = true }
 sw_session_api = { workspace = true, features = ["std"] }
 sw_settings = { workspace = true }
 sw_sound = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"] }
 ww_api = { workspace = true, features = ["std"] }
+ww_can_bus = { workspace = true, features = ["std"] }
+ww_gpio = { workspace = true, features = ["std"] }
+# a settings group as JSON and as TOML
+ww_json = { workspace = true }
 ww_si = { workspace = true, features = ["std"] }
 ww_tape = { workspace = true, features = ["std"] }
 
@@ -35,8 +48,6 @@ ww_tape = { workspace = true, features = ["std"] }
 calamine = { workspace = true }
 sw_sound_testkit = { workspace = true }
 tempfile = { workspace = true }
-ww_can_bus = { workspace = true, features = ["std"] }
-ww_gpio = { workspace = true, features = ["std"] }
 ww_version = { workspace = true, features = ["std"] }
 
 [lints]

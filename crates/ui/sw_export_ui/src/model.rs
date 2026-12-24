@@ -1,12 +1,12 @@
 //! The calls of the export window, on the window's connection as the person at it.
 
+use crate::layers::Below;
 use sw_api::Caller;
 use sw_api::sw_session_api::{
-    EXPORT_FORMAT_ID_MAX, ExportDefaults, ExportFormatOwned, ExportOfferOwned, ExportPreviewOwned, ExportWhatOwned, FilePathOwned, JobId,
-    JobInfoOwned, PROJECT_PATH_MAX, SessionError,
+    EXPORT_FORMAT_ID_MAX, EXPORT_SETTINGS_MAX, ExportDefaultsOwned, ExportFormatOwned, ExportOfferOwned, ExportPreviewOwned,
+    ExportWhatOwned, FilePathOwned, JobId, JobInfoOwned, PROJECT_PATH_MAX, SessionError,
 };
 use sw_api_types::TrackId;
-use sw_items::export::ExportSettings;
 use sw_panels::{Api, Failed};
 use ve_basics::calls::im_promise::{Failure, Promise};
 use wire_weaver::call::CallError;
@@ -22,8 +22,8 @@ pub(crate) struct Order {
     pub(crate) what: ExportWhatOwned,
     /// The id of the format.
     pub(crate) format: String,
-    /// The settings that go before the project's and the program's.
-    pub(crate) settings: ExportSettings,
+    /// The settings that go before the project's and the program's, as the commands take them.
+    pub(crate) settings: String,
 }
 
 /// What the window reads once: the formats, what of the track goes to which, and the settings under those of the export.
@@ -32,16 +32,27 @@ pub(crate) struct Loaded {
     pub(crate) formats: Vec<ExportFormatOwned>,
     /// What of the track goes to which format.
     pub(crate) offers: Vec<ExportOfferOwned>,
-    /// The program's settings and the project's.
-    pub(crate) defaults: ExportDefaults,
+    /// The settings of the modules, the program and the project.
+    pub(crate) below: Below,
 }
 
 /// How a start was answered.
 pub(crate) enum Started {
     /// The job that writes the file.
     Job(JobId),
-    /// A file is there already: nothing was started.
-    Exists,
+    /// These files are there already: nothing was started.
+    Exists(Vec<String>),
+}
+
+/// What an export does with files that are there already.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Replace {
+    /// It asks first.
+    Ask,
+    /// It writes over the one at its path, which the system's dialog asked about, and asks about others beside it.
+    Chosen,
+    /// It writes over all: the person saw their names.
+    All,
 }
 
 /// Reads the formats, what of `track` they take, and the settings.
@@ -52,37 +63,64 @@ pub(crate) async fn load(api: Caller, track: Option<TrackId>) -> Result<Loaded, 
         Some(track) => api.session().exports().offers(&cx, track).await?.into_inner(),
         None => Vec::new(),
     };
-    let defaults = api.session().exports().defaults(&cx).await?;
-    Ok(Loaded { formats, offers, defaults })
+    let below = below(&api.session().exports().defaults(&cx).await?)?;
+    Ok(Loaded { formats, offers, below })
 }
 
 /// Keeps `settings` as the project's own, then reads the settings again.
-pub(crate) async fn keep(api: Caller, settings: ExportSettings) -> Result<ExportDefaults, Failed> {
+pub(crate) async fn keep(api: Caller, settings: String) -> Result<Below, Failed> {
     let cx = api.cx();
-    api.session().exports().set_project_settings(&cx, settings).await?;
-    Ok(api.session().exports().defaults(&cx).await?)
+    api.session().exports().set_project_settings(&cx, given(settings)?).await?;
+    below(&api.session().exports().defaults(&cx).await?)
+}
+
+/// The layers of `defaults`.
+fn below(defaults: &ExportDefaultsOwned) -> Result<Below, Failed> {
+    Below::read(defaults).map_err(|e| Failed::new(format!("the settings of exports do not read: {e}")))
 }
 
 /// The first rows of `order`.
 pub(crate) async fn preview(api: Caller, order: Order) -> Result<ExportPreviewOwned, Failed> {
     let format = format_id(order.format)?;
-    let previewed = api.session().exports().preview(&api.cx(), order.what, format, order.settings).await;
+    let previewed = api.session().exports().preview(&api.cx(), order.what, format, given(order.settings)?).await;
     Ok(previewed?)
 }
 
-/// Starts the job that writes `order` to `path`, over a file already there when `replace` says so.
-pub(crate) async fn start(api: Caller, order: Order, (path, replace): (String, bool)) -> Result<Started, Failed> {
+/// Starts the job that writes `order` to `path`; `replace` says what becomes of files already there.
+pub(crate) async fn start(api: Caller, order: Order, (path, replace): (String, Replace)) -> Result<Started, Failed> {
     let format = format_id(order.format)?;
+    let settings = given(order.settings)?;
     let path = MaxLen::<String, PROJECT_PATH_MAX>::new(path)
         .map_err(|e| Failed::new(format!("a path is at most {PROJECT_PATH_MAX} bytes: {e}")))?;
+    let path = FilePathOwned(path);
+    let (cx, what) = (api.cx(), order.what);
+    let over = match replace {
+        Replace::Ask => false,
+        Replace::All => true,
+        Replace::Chosen => {
+            let targets = api
+                .session()
+                .exports()
+                .targets(&cx, what.clone(), format.clone(), settings.clone(), path.clone())
+                .await?;
+            let mut targets = targets.iter();
+            let chosen = targets.next().is_some_and(|first| first.exists);
+            // One beside it is refused below, and the person asked.
+            chosen && !targets.any(|other| other.exists)
+        }
+    };
     let started = api
         .session()
         .exports()
-        .start(&api.cx(), order.what, format, order.settings, FilePathOwned(path), replace)
+        .start(&cx, what.clone(), format.clone(), settings.clone(), path.clone(), over)
         .await;
     match started {
         Ok(job) => Ok(Started::Job(job)),
-        Err(CallError::Api(SessionError::Exists)) => Ok(Started::Exists),
+        Err(CallError::Api(SessionError::Exists)) => {
+            let targets = api.session().exports().targets(&cx, what, format, settings, path).await?;
+            let there = targets.iter().filter(|target| target.exists);
+            Ok(Started::Exists(there.map(|target| target.path.0.as_str().to_owned()).collect()))
+        }
         Err(error) => Err(error.into()),
     }
 }
@@ -99,13 +137,13 @@ pub(crate) async fn cancel(api: Caller, job: JobId) -> Result<(), Failed> {
 
 /// `what` as text a spreadsheet pastes as cells, for the clipboard, written as the project and the program say.
 pub fn copy(api: &Api, what: ExportWhatOwned) -> Promise<String, Failed> {
-    copy_with(api, what, ExportSettings::default())
+    copy_with(api, what, String::new())
 }
 
 /// [copy] with the settings of one export before the others.
-pub(crate) fn copy_with(api: &Api, what: ExportWhatOwned, settings: ExportSettings) -> Promise<String, Failed> {
+pub(crate) fn copy_with(api: &Api, what: ExportWhatOwned, settings: String) -> Promise<String, Failed> {
     sw_panels::spawn(api, TASK, move |caller| async move {
-        let text = caller.session().exports().text(&caller.cx(), what, settings).await?;
+        let text = caller.session().exports().text(&caller.cx(), what, given(settings)?).await?;
         Ok(text.into_inner())
     })
 }
@@ -125,4 +163,9 @@ pub(crate) fn taken<T: Send + 'static>(slot: &mut Option<Promise<T, Failed>>) ->
 /// `id` as the commands take it.
 fn format_id(id: String) -> Result<MaxLen<String, EXPORT_FORMAT_ID_MAX>, Failed> {
     MaxLen::new(id).map_err(|e| Failed::new(format!("no such format: {e}")))
+}
+
+/// `settings` as the commands take them.
+fn given(settings: String) -> Result<MaxLen<String, EXPORT_SETTINGS_MAX>, Failed> {
+    MaxLen::new(settings).map_err(|e| Failed::new(format!("the settings are too long: {e}")))
 }

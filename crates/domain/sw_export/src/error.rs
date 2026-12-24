@@ -1,6 +1,6 @@
 //! Why what is to be exported does not open.
 
-use eventfull_export_base::HeadError;
+use eventfull_export_host::{ExportError, SamplesError};
 use eventfull_store::StoreError;
 use sw_capture::CaptureError;
 use sw_session_api::ExportRefused;
@@ -19,8 +19,8 @@ pub enum OpenError {
     Lane(CaptureError),
     /// The spectrum was not computed.
     Spectrum(SoundError),
-    /// The table does not fit the limits of an export.
-    Table(HeadError),
+    /// The samples do not make a table.
+    Table(SamplesError),
 }
 
 impl core::fmt::Display for OpenError {
@@ -31,7 +31,7 @@ impl core::fmt::Display for OpenError {
             Self::Store(e) => write!(f, "the track was not read: {e}"),
             Self::Lane(e) => write!(f, "the track was not read: {e}"),
             Self::Spectrum(e) => write!(f, "the spectrum was not computed: {e}"),
-            Self::Table(e) => write!(f, "the table was refused: {e}"),
+            Self::Table(e) => write!(f, "the samples make no table: {e}"),
         }
     }
 }
@@ -45,5 +45,44 @@ impl core::error::Error for OpenError {
             Self::Table(e) => Some(e),
             Self::Refused(_) | Self::NotSeries => None,
         }
+    }
+}
+
+/// Why an export left no file.
+#[derive(Debug)]
+pub enum WriteError {
+    /// What is to be exported did not open.
+    Open(OpenError),
+    /// It was not read or not written, or stopped.
+    Export(ExportError),
+}
+
+impl core::fmt::Display for WriteError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::Open(e) => write!(f, "{e}"),
+            Self::Export(e) => write!(f, "{e}"),
+        }
+    }
+}
+
+impl core::error::Error for WriteError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        match self {
+            Self::Open(e) => Some(e),
+            Self::Export(e) => Some(e),
+        }
+    }
+}
+
+impl From<ExportError> for WriteError {
+    fn from(error: ExportError) -> Self {
+        Self::Export(error)
+    }
+}
+
+impl From<OpenError> for WriteError {
+    fn from(error: OpenError) -> Self {
+        Self::Open(error)
     }
 }
