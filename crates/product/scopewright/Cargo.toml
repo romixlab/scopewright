@@ -95,6 +95,8 @@ wire_weaver = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std", "counting"] }
 # the rows of the Settings window, made from the settings type: value, origin, problem, Reset (PLAT-18)
 ve_settings = { workspace = true }
+# what every sound card backend implements, and why none serves here on macOS and the web (DEV-19)
+eventfull_audio_in = { workspace = true }
 
 # The headless host and its MCP face are native only: the web build has no server (PLAT-6)
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
@@ -133,8 +135,6 @@ tracing-subscriber = { workspace = true }
 # The updates in the top bar's badge and their updater (PLAT-48): the background check, the badge and the restart
 ve_self_update = { workspace = true }
 ve_update = { workspace = true }
-# what every sound card backend implements, and why none serves here on macOS and the web (DEV-19)
-eventfull_audio_in = { workspace = true }
 
 # In a browser page: its clock and its random bytes for the record of a start (PLAT-6)
 [target.'cfg(target_arch = "wasm32")'.dependencies]

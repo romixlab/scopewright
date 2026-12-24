@@ -9,7 +9,9 @@
 
 mod closed;
 
-pub(crate) use closed::{ClosedCard, Opening, away_sound, closed_cards, closed_sound, connect_closed};
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) use closed::away_sound;
+pub(crate) use closed::{ClosedCard, Opening, closed_cards, closed_sound, connect_closed};
 
 mod missing;
 

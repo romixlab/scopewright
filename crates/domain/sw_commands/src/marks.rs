@@ -291,6 +291,7 @@ pub(crate) fn properties_left_out(role: &str, count: Count<Item, u64>) {
 }
 
 /// The take of `card` is on other tracks than the one before, because of `error`.
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn tracks_apart(card: &str, error: &eventfull_audio_record::RecordError) {
     logweaver_marks::warn!(
         name: "record.tracks_apart",
