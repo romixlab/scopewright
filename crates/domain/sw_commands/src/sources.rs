@@ -268,7 +268,7 @@ pub(crate) async fn connect_closed(process: &Arc<Process>, cx: &CallContext, rol
 /// The sources of [closed_cards], as `session.sources.list` lists them: not live, their channels not known yet.
 pub(crate) async fn closed_sound(process: &Arc<Process>, cx: &CallContext) -> Vec<SourceInfoOwned> {
     let listed = |card: ClosedCard| {
-        let takes = SourceTakesOwned { channels: None, layout: process.take_layouts.of(&card.key) };
+        let takes = SourceTakesOwned { channels: None, layout: process.keeper.of(&card.key).layout };
         SourceInfoOwned { live: false, ..source_info(&card.role, &samples(), Some(takes)) }
     };
     closed_cards(process, cx).await.into_iter().map(listed).collect()

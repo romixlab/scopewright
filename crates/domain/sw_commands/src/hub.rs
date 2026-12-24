@@ -60,13 +60,32 @@ impl Bench {
     }
 
     /// What `hub.devices` shows of each device: the hub's findings, its label and its role.
-    fn devices(&self) -> Vec<(Found, Option<String>, Option<String>)> {
+    fn devices(&self) -> Vec<Listed> {
         let shown = |found: &Found| {
             let label = self.roles.label(&found.key).map(str::to_owned);
             (found.clone(), label, self.roles.role_of(&found.key).map(str::to_owned))
         };
         self.found.iter().map(shown).collect()
     }
+}
+
+/// A device the hub found, its label and its role.
+pub(crate) type Listed = (Found, Option<String>, Option<String>);
+
+/// The devices as they were found last.
+pub(crate) fn devices(process: &Process) -> Vec<Listed> {
+    locked(&process.roles).devices()
+}
+
+/// Gives the devices the names remembered of them (REC-22): `names` by the device's key.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn name(process: &Process, names: Vec<(String, String)>) {
+    change(process, |bench| {
+        for (key, name) in names {
+            // as many labels as remembered devices fit
+            bench.roles.set_label(&key, Some(name)).ok();
+        }
+    });
 }
 
 /// Runs `change` on the roles and devices, and notes what the hub area shows otherwise then. Each read of the devices
@@ -321,7 +340,10 @@ impl sw_devices_api::Hub for HubArea<'_> {
             return Err(CallError::Api(HubError::UnknownDevice));
         }
         let label = text.map(MaxLen::into_inner);
-        change(self.process, |bench| bench.roles.set_label(&device.0, label)).map_err(roles_error)
+        change(self.process, |bench| bench.roles.set_label(&device.0, label.clone())).map_err(roles_error)?;
+        // the name stays with the device, whatever the project (REC-22)
+        let kept = self.process.keeper.keep(&device.0, move |input| input.name.clone_from(&label)).await;
+        kept.map_err(|error| Error::unavailable(format!("named until the app closes, not kept: {error}")).into())
     }
 
     async fn connect(&self, _cx: &CallContext, role: RoleOwned) -> Reply<()> {

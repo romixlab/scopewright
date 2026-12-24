@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use sw_api::sw_api_types::{RoleOwned, SessionSpan, SessionTime, SourceRefOwned};
 use sw_api::sw_session_api::{ChannelReadingOwned, InputBlock, InputFormat, InputInfoOwned, InputRate, InputState, SourceReadingOwned};
-use sw_devices::{HubPort, InputReadings, NoDevices, ReadingsError, SOUND_KEY_PREFIX, SessionNow, Sound, SoundError, SoundInput, SoundPort};
+use sw_devices::{DefaultRate, HubPort, InputReadings, NoDevices, ReadingsError, SOUND_KEY_PREFIX, SessionNow, Sound, SoundError, SoundInput, SoundPort};
 use wire_weaver::call::ItemStream;
 use wire_weaver::shrink_wrap::MaxLen;
 use ww_si::{Count, Millis};
@@ -31,6 +31,8 @@ const NOW: i64 = 7_000;
 struct Bench {
     input: Arc<FakeInput>,
     port: SoundPort<FakeInput>,
+    /// The rate of a card nobody has set.
+    default_rate: DefaultRate,
     sound: Arc<dyn SoundInput>,
 }
 
@@ -43,11 +45,12 @@ impl Bench {
     /// `endpoint` behind the port as `made`.
     fn with(endpoint: FakeEndpoint, made: impl FnOnce(SoundPort<FakeInput>) -> SoundPort<FakeInput>) -> Self {
         let input = Arc::new(FakeInput::new(endpoint.paced(FakePace::Stepped)));
-        let port = made(SoundPort::new(Arc::new(NoDevices), Arc::clone(&input)));
+        let default_rate = DefaultRate::default();
+        let port = made(SoundPort::new(Arc::new(NoDevices), Arc::clone(&input)).with_default_rate(default_rate.clone()));
         let key = format!("{SOUND_KEY_PREFIX}{UMC202HD_ID}");
         block_on(port.open(&key)).expect("opens");
         let sound = port.sound(&key).expect("open");
-        Self { input, port, sound }
+        Self { input, port, default_rate, sound }
     }
 
     fn readings(&self) -> Arc<dyn InputReadings> {
@@ -146,7 +149,7 @@ fn a_free_card_gives_its_levels_without_a_recording() {
     assert!(reading.channels.iter().all(sound), "levels of sound: {:?}", reading.channels);
     assert_eq!(bench.info().state, InputState::Listening, "the input says so too");
     drop(readings);
-    bench.port.set_default_rate(Fixed::new(96_000));
+    bench.default_rate.set(Fixed::new(96_000));
     assert_eq!(bench.info().format, Some(asked(96_000, 24)), "listening chose no format, so the setting still counts");
 }
 
@@ -284,13 +287,13 @@ fn a_card_without_the_default_rate_records_at_the_nearest_above_and_keeps_it() {
     assert_eq!(info.format, Some(asked(96_000, 24)), "the nearest above 48 kHz");
     assert_eq!(info.second.map(Count::get), Some(768_000), "two channels of four bytes");
 
-    bench.port.set_default_rate(Fixed::new(192_000));
+    bench.default_rate.set(Fixed::new(192_000));
     assert_eq!(bench.info().format, Some(asked(192_000, 24)), "the setting counts for a card nobody has set");
 
     let opened = bench.sound.open().expect("opens without a format chosen");
     assert_eq!(opened.stream.info().format.rate, Fixed::new(192_000), "recorded at the setting's rate");
     drop(opened);
-    bench.port.set_default_rate(Fixed::new(44_100));
+    bench.default_rate.set(Fixed::new(44_100));
     assert_eq!(bench.info().format, Some(asked(192_000, 24)), "afterwards what was used last");
 }
 
@@ -325,7 +328,7 @@ fn a_program_that_keeps_the_card_is_named_to_the_recording() {
 fn a_first_recording_that_does_not_open_leaves_the_card_to_the_default_rate() {
     let bench = Bench::new(held_card());
     assert!(bench.sound.open().is_err(), "another program keeps the card");
-    bench.port.set_default_rate(Fixed::new(96_000));
+    bench.default_rate.set(Fixed::new(96_000));
     assert_eq!(bench.info().format, Some(asked(96_000, 24)), "nobody has set the card yet");
 }
 

@@ -3,30 +3,32 @@
 //! device, so the generic device view and agents reach its probe, state, notices and settings through the mount, and a
 //! recording reaches the endpoint itself through [HubPort::sound], as do its levels without one ([InputReadings], REC-13).
 
+mod card;
 mod format;
 mod listen;
 mod recording;
 mod remembered;
+mod set_ups;
 
 use crate::InputReadings;
 use crate::beside::{self, Beside, Heard};
 use crate::port::{Follower, Found, HubPort, Listing, MoveRefusal, PortError, Presence, Route, Sound};
 use eventfull_audio_in::{
-    AudioInput, AudioInputServer, CaptureStream, EndpointOwned, Following, Format, NoticeOwned, Period, Presence as EndpointPresence,
-    ProbeOwned, Rate, RefusalOwned, SetupOwned, SourceOwned, TakeOwned,
+    AudioInput, AudioInputServer, CaptureStream, EndpointOwned, Following, Format, NoticeOwned, Presence as EndpointPresence,
+    ProbeOwned, RefusalOwned, SetupOwned, SourceOwned, TakeOwned,
 };
+use card::{Card, write};
+pub use format::DefaultRate;
 use remembered::Remembered;
+use set_ups::{Mounted, SetUps};
 use std::collections::{BTreeMap, BTreeSet};
-use std::pin::pin;
 use std::sync::{Arc, Mutex, MutexGuard};
-use std::task::{Context, Poll, Waker};
 use sw_api::sw_api_types::{PRODUCT_MAX, SessionTime, SourceRefOwned};
 use sw_api::sw_devices_api::{BACKEND_MAX, FIRMWARE_MAX, LOCATION_MAX, REASON_MAX};
 use sw_api::sw_session_api::InputFormat;
 use wire_weaver::CallContext;
 use wire_weaver::by_path::{ByPath, PathOp};
 use wire_weaver::call::{BoxFuture, Error};
-use wire_weaver::shrink_wrap::SerializeShrinkWrapOwned;
 use wire_weaver::slot::MountBackend;
 
 /// What the key of a sound card's endpoint starts with; the backend's id of the endpoint follows.
@@ -38,12 +40,10 @@ const CLIP_MARK: &str = "…";
 /// The most endpoints of a sound backend listed: a PC with more lists the first ones by id.
 pub const SOUND_ENDPOINTS_MAX: usize = 64;
 
-/// The rate a sound card nobody has set yet records at, until [SoundPort::set_default_rate] says another.
-const DEFAULT_RATE: Rate = Rate::new(48_000);
-
 /// Item ids of `AudioInputApi`'s settings, in its order.
 const FORMAT_ITEM: u32 = 4;
 const PERIOD_ITEM: u32 = 5;
+const SETUP_ITEM: u32 = 6;
 
 /// The session's clock, as an input reads the time of its readings.
 pub type SessionNow = Arc<dyn Fn() -> SessionTime + Send + Sync>;
@@ -138,128 +138,6 @@ pub trait SoundInput: Send + Sync {
     fn readings(self: Arc<Self>, source: SourceRefOwned, now: SessionNow) -> Arc<dyn InputReadings>;
 }
 
-/// What a card's next recording takes.
-struct Next {
-    format: Format,
-    period: Period,
-    /// What was remembered of the card and is not offered any more.
-    missed: Option<InputFormat>,
-}
-
-/// A sound card's endpoint as the port hands it out: its server, and what a card nobody has set takes.
-struct Card<I: AudioInput<Stream: Send> + Send + Sync + 'static> {
-    server: Arc<AudioInputServer<I>>,
-    default_rate: Arc<Mutex<Rate>>,
-    remembered: Arc<Remembered>,
-}
-
-impl<I> Card<I>
-where
-    I: AudioInput<Stream: Send> + Send + Sync + 'static,
-    I::Stream: Send + 'static,
-{
-    /// What its next recording takes: the format chosen, else the one it was used at last (REC-22), else the first one
-    /// for the default rate (REC-14).
-    fn next(&self) -> Result<Next, RefusalOwned> {
-        let period = self.server.period();
-        if let Some(format) = self.server.format() {
-            return Ok(Next { format, period, missed: None });
-        }
-        let last = self.remembered.last(self.server.id());
-        let probe = self.server.probe()?;
-        if let Some(last) = &last
-            && let Some(format) = format::of(&probe.formats, last)
-        {
-            let period = format::period(last.block, probe.periods).unwrap_or(Period::Default);
-            return Ok(Next { format, period, missed: None });
-        }
-        let wanted = *crate::locked(&self.default_rate);
-        let first = format::first(&probe.formats, wanted);
-        let format = first.ok_or_else(|| RefusalOwned::Unsupported { what: "the sound card takes no format".to_owned() })?;
-        Ok(Next { format, period, missed: last })
-    }
-
-    /// Has the next recordings take `format` in blocks of `period`.
-    fn choose(&self, format: Format, period: Period) -> Result<(), Error> {
-        self.set(FORMAT_ITEM, &Some(format))?;
-        self.set(PERIOD_ITEM, &period)
-    }
-
-    /// Remembers that the card is used at `next`.
-    fn keep(&self, next: &Next) {
-        self.remembered.keep(self.server.id(), format::told(&next.format, next.period), next.missed);
-    }
-
-    /// Writes `value` to setting `item` of the endpoint, as a client does.
-    fn set(&self, item: u32, value: &impl SerializeShrinkWrapOwned) -> Result<(), Error> {
-        let bytes = value
-            .to_ww_bytes_owned()
-            .map_err(|e| Error::internal(format!("the setting does not encode: {e:?}")))?;
-        let (cx, path) = (CallContext::local(), [item]);
-        let written = pin!(self.server.request(&cx, &path, PathOp::Write(bytes)));
-        // the server is in this process and keeps a setting at once
-        match written.poll(&mut Context::from_waker(Waker::noop())) {
-            Poll::Ready(answer) => answer.map(drop),
-            Poll::Pending => Err(Error::internal("the sound card's server did not keep the setting at once")),
-        }
-    }
-}
-
-/// `error` of a setting of the endpoint as a refusal.
-fn not_set(error: &Error) -> RefusalOwned {
-    RefusalOwned::Backend {
-        call: "setting the format".to_owned(),
-        code: 0,
-        text: error.to_string(),
-    }
-}
-
-impl<I> SoundInput for Card<I>
-where
-    I: AudioInput<Stream: Send> + Send + Sync + 'static,
-    I::Stream: Send + 'static,
-{
-    fn format(&self) -> Option<Format> {
-        self.next().ok().map(|next| next.format)
-    }
-
-    fn setup(&self) -> SetupOwned {
-        self.server.setup()
-    }
-
-    fn probe(&self) -> Result<ProbeOwned, RefusalOwned> {
-        self.server.probe()
-    }
-
-    fn notices(&self) -> Result<Vec<NoticeOwned>, RefusalOwned> {
-        self.server.notices()
-    }
-
-    fn open(&self) -> Result<SoundOpened, SoundError> {
-        self.record()
-    }
-
-    fn tell(&self, notice: NoticeOwned) {
-        self.server.tell(notice);
-    }
-
-    fn keep_take(&self, take: TakeOwned) {
-        self.server.keep_take(take);
-    }
-
-    fn take(&self) -> Option<TakeOwned> {
-        self.server.take()
-    }
-
-    fn missed(&self) -> Option<InputFormat> {
-        self.remembered.missed(self.server.id()).or_else(|| self.next().ok()?.missed)
-    }
-
-    fn readings(self: Arc<Self>, source: SourceRefOwned, now: SessionNow) -> Arc<dyn InputReadings> {
-        Arc::new(listen::Readings::new(self, source, now))
-    }
-}
-
 /// Endpoint `id` of `input`.
 fn endpoint(input: &impl AudioInput, id: &str) -> Result<EndpointOwned, RefusalOwned> {
     let found = input.endpoints()?.into_iter().find(|endpoint| endpoint.id == id);
@@ -272,8 +150,12 @@ fn endpoint(input: &impl AudioInput, id: &str) -> Result<EndpointOwned, RefusalO
 /// set survive a close and an open. A sound card has no light to blink and never moves into the hub.
 pub struct SoundPort<I: AudioInput<Stream: Send> + Send + Sync + 'static> {
     shared: Arc<Shared<I>>,
+    /// The rate of a card nobody has set.
+    default_rate: DefaultRate,
     /// What each card was used at last.
     remembered: Arc<Remembered>,
+    /// How each card is set up on the hardware.
+    set_ups: Arc<SetUps>,
 }
 
 /// What the port and the follower it gave the other port share.
@@ -282,8 +164,6 @@ struct Shared<I: AudioInput<Stream: Send> + Send + Sync + 'static> {
     input: Arc<I>,
     heard: Heard,
     held: Mutex<Held<I>>,
-    /// The rate of a card nobody has set.
-    default_rate: Arc<Mutex<Rate>>,
 }
 
 /// The port's state.
@@ -309,9 +189,10 @@ where
                 input,
                 heard: Heard::default(),
                 held: Mutex::new(held),
-                default_rate: Arc::new(Mutex::new(DEFAULT_RATE)),
             }),
+            default_rate: DefaultRate::default(),
             remembered: Arc::default(),
+            set_ups: Arc::default(),
         }
     }
 
@@ -328,10 +209,19 @@ where
         self
     }
 
-    /// Has the cards nobody has set yet record at `rate` from now on, or the nearest rate each takes: the setting
-    /// `record.default_rate` (REC-14).
-    pub fn set_default_rate(&self, rate: Rate) {
-        *crate::locked(&self.shared.default_rate) = rate;
+    /// The port with how its cards were set up on the hardware, by endpoint id, which a card starts with; `told` hears an
+    /// endpoint's id and set-up each time a client writes another (REC-22).
+    #[must_use]
+    pub fn with_set_ups(mut self, cards: BTreeMap<String, SetupOwned>, told: impl Fn(&str, &SetupOwned) + Send + Sync + 'static) -> Self {
+        self.set_ups = Arc::new(SetUps::new(cards, Box::new(told)));
+        self
+    }
+
+    /// The port whose cards nobody has set yet record at `rate` as it says then, or the nearest rate each takes (REC-14).
+    #[must_use]
+    pub fn with_default_rate(mut self, rate: DefaultRate) -> Self {
+        self.default_rate = rate;
+        self
     }
 
     /// Lists the endpoints anew and tells the followers: the backend tells no plug or unplug by itself.
@@ -349,6 +239,11 @@ where
         let listed = self.shared.input.endpoints().ok()?.iter().any(|endpoint| endpoint.id == id);
         listed.then(|| {
             let server = Arc::new(AudioInputServer::new(Arc::clone(&self.shared.input), id));
+            if let Some(setup) = self.set_ups.of(id)
+                && let Err(error) = write(&server, SETUP_ITEM, &setup)
+            {
+                not_set_up(&error);
+            }
             let following = server.follow().inspect_err(not_followed).ok();
             held.servers.push((key.to_owned(), Arc::clone(&server), following));
             server
@@ -489,7 +384,7 @@ where
             let server = self.server(key).ok_or(PortError::UnknownDevice)?;
             self.shared.held().open.insert(key.to_owned());
             beside::tell(self.shared.as_ref());
-            Ok(server as Arc<dyn MountBackend>)
+            Ok(Arc::new(Mounted { server, set_ups: Arc::clone(&self.set_ups) }) as Arc<dyn MountBackend>)
         })
     }
 
@@ -532,7 +427,7 @@ where
             return None;
         }
         let server = self.server(key)?;
-        let (default_rate, remembered) = (Arc::clone(&self.shared.default_rate), Arc::clone(&self.remembered));
+        let (default_rate, remembered) = (self.default_rate.clone(), Arc::clone(&self.remembered));
         Some(Arc::new(Card { server, default_rate, remembered }))
     }
 }
@@ -559,6 +454,20 @@ fn not_followed(refusal: &RefusalOwned) {
         error: str = logweaver_marks::Text::format(format_args!("{refusal}")).as_str()
     );
 }
+
+/// A sound card starts without its set-up because of `error`.
+#[cfg(not(target_arch = "wasm32"))]
+fn not_set_up(error: &Error) {
+    logweaver_marks::warn!(
+        name: "sound.not_set_up",
+        "the kept set-up of a sound card was not taken: {error}",
+        error: str = logweaver_marks::Text::format(format_args!("{error}")).as_str()
+    );
+}
+
+/// A sound card starts without its set-up; the web keeps no log.
+#[cfg(target_arch = "wasm32")]
+fn not_set_up(_error: &Error) {}
 
 /// The endpoint is not probed again by itself; the web keeps no log.
 #[cfg(target_arch = "wasm32")]

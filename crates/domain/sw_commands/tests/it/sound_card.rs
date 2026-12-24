@@ -331,6 +331,31 @@ async fn a_layout_is_kept_over_a_restart() {
     assert_eq!(listed(&again).await.layout, set);
 }
 
+/// The name of the card's source, as the session lists it.
+async fn source_name(bench: &Bench) -> String {
+    let sources = bench.served.session().sources().list(&Bench::person()).await.expect("listed").into_inner();
+    let card = sources.into_iter().find(|source| source.source == samples()).expect("the card is listed");
+    card.name.into_inner()
+}
+
+/// The name goes with the device too (REC-22), and its source is called by it.
+#[tokio::test]
+async fn a_name_is_kept_over_a_restart_and_names_the_source() {
+    let bench = Bench::new();
+    card(&bench, FakeEndpoint::umc202hd()).await;
+    assert_eq!(source_name(&bench).await, "UMC202HD 192k", "the card's own name until the person gives one");
+    let name = |text: &str| Some(MaxLen::new(text.to_owned()).expect("short"));
+    let umc = key(&format!("{SOUND_KEY_PREFIX}{UMC202HD_ID}"));
+    bench.served.hub().label(&Bench::person(), umc, name("Guitar")).await.expect("named");
+    assert_eq!(source_name(&bench).await, "Guitar");
+
+    let again = Bench::new();
+    again.commands.use_folders(sw_paths::Folders::under(bench.root.path().to_owned()));
+    card(&again, FakeEndpoint::umc202hd()).await;
+
+    assert_eq!(source_name(&again).await, "Guitar");
+}
+
 /// Lanes split off a card's recording follow the next one too (TL-283): its channels go onto the same tracks while it
 /// records.
 #[tokio::test]

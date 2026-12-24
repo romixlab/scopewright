@@ -1,52 +1,113 @@
-//! How each source's next recording is laid out, held and kept in its file (TL-296).
+//! What is remembered of each device, held and kept in its file (TL-296, REC-22).
 
+use eventfull_audio_in::{ChannelSetupOwned, Gain, InputKind, SetupOwned};
+use std::collections::BTreeSet;
 use std::path::Path;
-use sw_api::sw_session_api::{TakeLayoutOwned, TakeOnto, TakeSpread};
-use sw_devices::{TAKE_LAYOUTS_MAX, TakeLayouts, TakeLayoutsError};
+use sw_api::sw_session_api::{InputBlock, InputFormat, InputRate, TakeLayoutOwned, TakeOnto, TakeSpread};
+use sw_devices::{KEPT_INPUTS_MAX, KeptInput, KeptInputs, KeptInputsError};
 use wire_weaver::shrink_wrap::MaxLen;
 use ww_si::exact_units::Index;
+use ww_si::{Count, Nanos};
 
-/// Every choice other than the default.
-fn changed() -> TakeLayoutOwned {
-    TakeLayoutOwned {
-        spread: TakeSpread::Apart,
-        onto: TakeOnto::New,
-        off: MaxLen::new(vec![Index::new(0), Index::new(3)]).expect("two channels"),
+/// Everything other than the default.
+fn changed() -> KeptInput {
+    KeptInput {
+        name: Some("Bench mic".to_owned()),
+        layout: TakeLayoutOwned {
+            spread: TakeSpread::Apart,
+            onto: TakeOnto::New,
+            off: MaxLen::new(vec![Index::new(0), Index::new(3)]).expect("two channels"),
+        },
+        ticked: BTreeSet::from(["samples".to_owned()]),
+        format: Some(InputFormat {
+            rate: InputRate::new(96_000_000),
+            bits: Some(Count::new(24)),
+            block: InputBlock::Asked { length: Nanos::new(5_000_000) },
+        }),
+        has_knob: Some(false),
+        setup: SetupOwned {
+            channels: vec![
+                ChannelSetupOwned {
+                    input: InputKind::Mic,
+                    gain: Some(Gain::new(12.5)),
+                    phantom: Some(true),
+                    pad: Some(false),
+                    note: "the left one".to_owned(),
+                },
+                ChannelSetupOwned::default(),
+            ],
+        },
     }
 }
 
-/// The layouts kept in `file`, as after a start of the app.
-fn started(file: &Path) -> TakeLayouts {
-    let layouts = TakeLayouts::default();
-    layouts.keep_in(file.to_owned()).expect("the file reads");
-    layouts
+/// What is kept in `file`, as after a start of the app.
+fn started(file: &Path) -> KeptInputs {
+    let inputs = KeptInputs::default();
+    inputs.keep_in(file.to_owned()).expect("the file reads");
+    inputs
+}
+
+/// Remembers [changed] of `key` and writes it.
+fn keep(inputs: &KeptInputs, key: &str) -> Result<(), KeptInputsError> {
+    inputs.change(key, |input| *input = changed())?;
+    inputs.save()
 }
 
 #[test]
-fn a_layout_is_kept_over_a_restart_by_the_devices_key() {
+fn everything_is_kept_over_a_restart_by_the_devices_key() {
     let root = tempfile::tempdir().expect("a scratch folder");
     let file = root.path().join("library").join("sources.json");
     let first = started(&file);
-    assert_eq!(first.of("card-a"), TakeLayoutOwned::default(), "none set");
+    assert_eq!(first.of("card-a"), KeptInput::default(), "nothing set");
 
-    first.set("card-a", changed()).expect("kept");
+    keep(&first, "card-a").expect("kept");
 
     let again = started(&file);
     assert_eq!(again.of("card-a"), changed());
-    assert_eq!(again.of("card-b"), TakeLayoutOwned::default(), "another device's is its own");
+    assert_eq!(again.of("card-b"), KeptInput::default(), "another device's is its own");
 }
 
 #[test]
-fn two_processes_keep_each_others_layouts() {
+fn a_file_of_an_older_version_keeps_its_layouts() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    let file = root.path().join("sources.json");
+    let older = r#"{"format":"scopewright-sources","version":1,"sources":{"card-a":{"track_each":true,"new_tracks":false,"channels_off":[1]}}}"#;
+    std::fs::write(&file, older).expect("written");
+
+    let kept = started(&file).of("card-a");
+
+    let off = kept.layout.off.iter().map(|channel| channel.get()).collect::<Vec<_>>();
+    assert_eq!((kept.layout.spread, kept.layout.onto, off), (TakeSpread::Apart, TakeOnto::Last, vec![1]));
+    let rest = KeptInput { layout: TakeLayoutOwned::default(), ..kept };
+    assert_eq!(rest, KeptInput::default(), "nothing else was kept then");
+}
+
+#[test]
+fn two_processes_keep_each_others_choices_also_of_one_device() {
     let root = tempfile::tempdir().expect("a scratch folder");
     let file = root.path().join("sources.json");
     let (one, other) = (started(&file), started(&file));
 
-    one.set("card-a", changed()).expect("kept");
-    other.set("card-b", changed()).expect("kept");
+    keep(&one, "card-a").expect("kept");
+    keep(&other, "card-b").expect("kept");
+    other.change("card-a", |input| input.has_knob = Some(true)).expect("room");
+    other.save().expect("kept");
 
     let again = started(&file);
-    assert_eq!([again.of("card-a"), again.of("card-b")], [changed(), changed()]);
+    assert_eq!(again.of("card-a"), KeptInput { has_knob: Some(true), ..changed() }, "the rest of it stays");
+    assert_eq!(again.of("card-b"), changed());
+}
+
+#[test]
+fn a_change_counts_before_it_is_saved() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    let file = root.path().join("sources.json");
+    let inputs = started(&file);
+
+    inputs.change("card-a", |input| *input = changed()).expect("room");
+
+    assert_eq!(inputs.of("card-a"), changed());
+    assert!(!file.exists(), "only a save touches the disk");
 }
 
 #[test]
@@ -56,28 +117,29 @@ fn a_file_that_does_not_read_is_told_and_left_as_it_is() {
     let later = r#"{"format":"scopewright-sources","version":2,"sources":{}}"#;
     for text in ["not json", "{}", later] {
         std::fs::write(&file, text).expect("written");
-        let layouts = TakeLayouts::default();
+        let inputs = KeptInputs::default();
 
-        let read = layouts.keep_in(file.clone());
-        let set = layouts.set("card-a", changed());
+        let read = inputs.keep_in(file.clone());
+        let set = keep(&inputs, "card-a");
 
-        assert!(matches!(read, Err(TakeLayoutsError::NotLayouts(_))), "{text}: {read:?}");
-        assert!(matches!(set, Err(TakeLayoutsError::NotLayouts(_))), "{text}: not kept, and it says so: {set:?}");
-        assert_eq!(layouts.of("card-a"), changed(), "holds until the process ends");
+        assert!(matches!(read, Err(KeptInputsError::NotKept(_))), "{text}: {read:?}");
+        assert!(matches!(set, Err(KeptInputsError::NotKept(_))), "{text}: not kept, and it says so: {set:?}");
+        assert_eq!(inputs.of("card-a"), changed(), "holds until the process ends");
         assert_eq!(std::fs::read_to_string(&file).expect("reads"), text, "not written over");
     }
 }
 
 #[test]
-fn one_source_past_the_most_is_refused() {
-    let layouts = TakeLayouts::default();
-    for at in 0..TAKE_LAYOUTS_MAX {
-        layouts.set(&format!("card-{at}"), changed()).expect("within the limit");
+fn one_device_past_the_most_is_refused_and_a_default_frees_its_place() {
+    let inputs = KeptInputs::default();
+    for at in 0..KEPT_INPUTS_MAX {
+        keep(&inputs, &format!("card-{at}")).expect("within the limit");
     }
 
-    let refused = layouts.set("one-more", changed());
+    let refused = keep(&inputs, "one-more");
 
-    assert!(matches!(refused, Err(TakeLayoutsError::TooMany)), "{refused:?}");
-    assert_eq!(layouts.of("one-more"), TakeLayoutOwned::default());
-    layouts.set("card-0", TakeLayoutOwned::default()).expect("one that is held changes");
+    assert!(matches!(refused, Err(KeptInputsError::TooMany)), "{refused:?}");
+    assert_eq!(inputs.of("one-more"), KeptInput::default());
+    inputs.change("card-0", |input| *input = KeptInput::default()).expect("one that is held changes");
+    keep(&inputs, "one-more").expect("card-0 left its place");
 }

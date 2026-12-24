@@ -137,12 +137,21 @@ pub(crate) fn demo_failed(what: &str, error: &dyn core::error::Error) {
     );
 }
 
-/// How each source is recorded was not read from its file (TL-296), because of `error`: the sources take the defaults.
+/// What is remembered of the devices was not read from its file (REC-22), because of `error`: they take the defaults.
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn take_layouts_not_read(error: &dyn core::fmt::Display) {
+pub(crate) fn devices_not_read(error: &dyn core::fmt::Display) {
     logweaver_marks::warn!(
         name: "sources.not_read",
         "how the sources are recorded was not read: {error}",
+        error: str = Text::format(format_args!("{error}")).as_str()
+    );
+}
+
+/// What is remembered of a device holds until the app closes and no longer (REC-22), because of `error`.
+pub(crate) fn device_not_kept(error: &dyn core::fmt::Display) {
+    logweaver_marks::warn!(
+        name: "sources.not_kept",
+        "a device's settings hold until the app closes, not kept: {error}",
         error: str = Text::format(format_args!("{error}")).as_str()
     );
 }

@@ -3,10 +3,34 @@
 //!
 //! A person chooses a rate and bits; the container, the channels and the sample kind follow from what the card takes.
 
+use crate::locked;
 use eventfull_audio_in::{Format, Period, Periods, Rate, SampleKind};
+use std::sync::{Arc, Mutex};
 use sw_api::sw_session_api::{InputBlock, InputFormat, InputRate};
 use ww_si::Count;
 use ww_si::units::{Bit, Byte};
+
+/// The rate a sound card nobody has set yet records at, 48 kHz until [Self::set] says another; a clone is the same.
+#[derive(Debug, Clone)]
+pub struct DefaultRate(Arc<Mutex<Rate>>);
+
+impl Default for DefaultRate {
+    fn default() -> Self {
+        Self(Arc::new(Mutex::new(Rate::new(48_000))))
+    }
+}
+
+impl DefaultRate {
+    /// Has the next recordings of such cards take `rate`.
+    pub fn set(&self, rate: Rate) {
+        *locked(&self.0) = rate;
+    }
+
+    /// The rate now.
+    pub(super) fn get(&self) -> Rate {
+        *locked(&self.0)
+    }
+}
 
 /// Bits a 32-bit float carries exactly: a card that gives floats carries no more signal than an integer of these.
 const FLOAT_BITS: Count<Bit, u8> = Count::new(24);
