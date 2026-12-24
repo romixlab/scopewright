@@ -14,7 +14,7 @@ use sw_api_types::{LookupError, RunId, SessionTime, TapeRun, TimeRange, TrackId,
 use sw_capture_api::{Capture as _, CaptureError, ItemViewOwned, SpanSpecOwned};
 use sw_commands::Tasks;
 use sw_fake_device::PortState;
-use sw_session_api::{History as _, Session as _, Tapes as _};
+use sw_session_api::{History as _, Project as _, Session as _, Tapes as _};
 use wire_weaver::call::{BoxFuture, CallError};
 use ww_api::prelude::MaxLen;
 use ww_si::{Fixed, Nanos};
@@ -240,6 +240,28 @@ async fn a_dropped_call_leaves_no_half_tape() {
     }
     assert_eq!(tasks.run(), 1, "the copy starts after its caller went");
     assert_eq!((tapes(&bench).await, listed(&bench, everything()).await), before, "nothing of it is left");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_project_opened_during_the_copy_gets_no_clip() {
+    let tasks = Arc::new(Held::default());
+    let bench = Bench::on_files_on(tasks.clone());
+    of_text(&bench).await;
+    let mut call = pin!(save(&bench, spec(all_time(), &[])));
+    assert!(poll_once(&mut call).await.is_none(), "it waits for the copy");
+
+    bench.served.session().project().discard_and_close(&Bench::person()).await.expect("discarded");
+    port_and_text(&bench).await;
+    let before = tapes(&bench).await;
+    let answer = loop {
+        tasks.run();
+        if let Some(answer) = poll_once(&mut call).await {
+            break answer;
+        }
+        tokio::task::yield_now().await;
+    };
+    assert!(matches!(answer, Err(CallError::Common(_))), "the project it was asked of is gone: {answer:?}");
+    assert_eq!(tapes(&bench).await, before, "the new project keeps its tapes alone");
 }
 
 #[tokio::test(start_paused = true)]

@@ -4,7 +4,7 @@
 //! which joins the tapes only once it is whole. A track keeps its definition, so the clip shows on the lane it was
 //! copied from. A track the session holds in several runs becomes one track of the clip.
 
-use crate::calls::invalid;
+use crate::calls::{invalid, wrong_state};
 use crate::edits::{Args, Made};
 use crate::host::blocking;
 use crate::process::Process;
@@ -17,7 +17,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use sw_api_types::{EntryRef, TapeRun, TrackId, TrackRef};
-use sw_capture::eventfull_store::StoreError;
+use sw_capture::eventfull_store::{Store, StoreError};
 use sw_capture::{Capture, CopyWriter, Tick, TickSpan, TrackCopy};
 use sw_capture_api::{CaptureError, SPAN_TRACKS_MAX, SpanSpecOwned, TRACKS_PAGE_MAX, TrackFilterOwned, TrackKind};
 use sw_reader::{ALL_TIME, PlacedItem};
@@ -50,10 +50,12 @@ pub(crate) async fn save(process: &Arc<Process>, cx: &CallContext, span: &SpanSp
         return Err(invalid(0, "the range is empty: it ends where it starts, or before"));
     }
     let session = process.session(cx);
+    // the project the call is about: another may open in the session while the copy runs
+    let store = Arc::clone(session.tapes().captures().store());
     let asked = Asked::default();
     let work = {
         let (session, span, stop) = (Arc::clone(&session), span.clone(), Arc::clone(&asked.gone));
-        move || copy(&session, &span, &stop)
+        move || copy(&session, &store, &span, &stop)
     };
     let tasks = session.tasks.clone();
     let mut copied = blocking(tasks.as_ref(), "save a span", work).await??;
@@ -123,8 +125,8 @@ struct Copied {
     span: TickSpan,
 }
 
-/// Writes the clip `span` asks for.
-fn copy(session: &Session, span: &SpanSpecOwned, gone: &AtomicBool) -> Reply<Copied> {
+/// Writes the clip `span` asks for into `store`, the session's when the call came.
+fn copy(session: &Session, store: &Arc<Store>, span: &SpanSpecOwned, gone: &AtomicBool) -> Reply<Copied> {
     let range = ticks(span.range);
     let named = !span.tracks.is_empty();
     // taken before anything is written, so what arrives from here on is not in the clip
@@ -136,7 +138,12 @@ fn copy(session: &Session, span: &SpanSpecOwned, gone: &AtomicBool) -> Reply<Cop
     let lanes = lanes(&taken, &range, named, gone)?;
     let now = Tick(session.clock.now().raw());
 
-    let begun = session.change_tapes(|tapes| tapes.begin_file(&Joins::Own(None), None, span.range.start));
+    let begun = session.change_tapes(|tapes| {
+        if !Arc::ptr_eq(store, tapes.captures().store()) {
+            return Err(TapeError::Moved);
+        }
+        tapes.begin_file(&Joins::Own(None), None, span.range.start)
+    });
     let mut run = Unjoined(Some(begun.map_err(|error| not_begun(&error))?));
     let mut tracks = Vec::with_capacity(lanes.len());
     let mut latest = now;
@@ -380,6 +387,7 @@ impl Gaps {
 fn not_begun(error: &TapeError) -> CallError<CaptureError> {
     match error {
         TapeError::TooMany { max } | TapeError::Full { max } => CallError::Api(too_many(*max)),
+        TapeError::Moved => wrong_state("another project opened while the span was copied"),
         error => internal(error),
     }
 }
