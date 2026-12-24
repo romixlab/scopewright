@@ -1,6 +1,6 @@
 //! A script as an analysis through the gate (SCR-4), in a language of the tests' own that counts its runs: a text is
-//! `mean`, which makes a series and an item, `mean` with more words behind it, `nothing`, which makes no track, or
-//! `broken`, which fails on line 3.
+//! `mean`, which makes a series and an item, `mean` with more words behind it, `nothing`, which makes no track,
+//! `broken`, which fails on line 3, or `unset`, whose `settings` fail on line 3.
 
 use crate::analyses::{analysed, assert_matches_the_menu};
 use crate::project::at;
@@ -8,8 +8,9 @@ use crate::split::{a_round, converter, converter_at};
 use crate::{Bench, WALL_ZERO};
 use std::num::{NonZeroU16, NonZeroU32};
 use std::path::Path;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread::ThreadId;
 use std::time::Duration;
 use sw_api::Scopewright as _;
 use sw_api_types::{SessionTime, TimeRange, TrackId, TrackRef};
@@ -39,6 +40,8 @@ struct Counts {
     runs: AtomicUsize,
     /// How often it ran the `settings` of a text.
     asked: AtomicUsize,
+    /// The thread that ran the last `settings`.
+    asked_on: Mutex<Option<ThreadId>>,
 }
 
 impl Counts {
@@ -56,8 +59,14 @@ impl Language for Counts {
         Ok(())
     }
 
-    fn settings(&self, _text: &str, _limits: &Limits, _go: Arc<dyn Fn() -> Go + Send + Sync>) -> Result<Value, Fault> {
+    fn settings(&self, text: &str, _limits: &Limits, _go: Arc<dyn Fn() -> Go + Send + Sync>) -> Result<Value, Fault> {
         self.asked.fetch_add(1, Ordering::AcqRel);
+        *self.asked_on.lock().expect("no test panicked") = Some(std::thread::current().id());
+        if text == "unset" {
+            let at = Some(TextPlace { line: 3, column: 1 });
+            let message = "no such level".to_owned();
+            return Err(Fault { kind: FaultKind::Script, at, message });
+        }
         Ok(Value::Map(vec![("level".to_owned(), Value::Integer(1))]))
     }
 
@@ -677,6 +686,38 @@ async fn a_saved_result_opens_with_its_data_and_without_a_run() {
     );
     assert!(lab.shows(found.output) && lab.shows(found.more[0]), "both show");
     assert_eq!(lab.language.runs(), 0, "nothing ran");
+}
+
+#[tokio::test]
+async fn a_start_leaves_the_thread_that_serves_calls() {
+    let lab = Lab::on(Bench::on_files_on(Arc::new(crate::scripts::BlockingApart)));
+    let own = std::thread::current().id();
+    let asked_on = || lab.language.asked_on.lock().expect("no test panicked").take().expect("its settings were read");
+    let (input, script) = (lab.series(), lab.script("mean").await);
+    lab.try_start(input, script, "").await.expect("begun");
+    assert_ne!(asked_on(), own, "other calls are served while the script says its settings");
+
+    let output = lab.one().await.output.track;
+    let inside = TimeRange::new(ms(20), ms(60)).expect("a range");
+    lab.bench.served.session().analyses().set_span(&lab.cx, output, Some(inside)).await.expect("begun");
+    assert_ne!(asked_on(), own, "nor does another span hold them up");
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_edit_does_not_wait_for_the_settings_of_the_new_text() {
+    let lab = Lab::on(Bench::new());
+    let (input, script) = (lab.series(), lab.script("mean").await);
+    let first = lab.made(input, script).await;
+    let asked = || lab.language.asked.load(Ordering::Acquire);
+    let before = asked();
+    lab.edit(script, "unset").await;
+    assert_eq!(asked(), before, "the edit is answered first");
+    a_round().await;
+    assert_eq!(asked(), before + 1, "then its job asks");
+    let stale = lab.one().await;
+    let why = why(&lab.job(stale.job).await).to_owned();
+    assert_eq!(why, "the script's own settings: line 3: no such level", "the lane says where");
+    assert_eq!((stale.output, lab.language.runs()), (first.output, 1), "the result before stays");
 }
 
 #[tokio::test(start_paused = true)]
