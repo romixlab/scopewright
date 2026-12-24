@@ -50,7 +50,7 @@ pub(super) fn recording_of(session: &Session, source: &SourceRefOwned, kept: &Ke
     match kept {
         Kept::Tracks => on_tracks(session, source, runs),
         // a card that is not open tells nothing of a take that runs
-        Kept::Takes(card) if runs => takes::running(card.as_deref()?, session.clock.now()),
+        Kept::Takes(card) if runs => takes::running(session, source.role.0.as_str(), card.as_deref()?),
         Kept::Takes(_) => takes::last(session, source.role.0.as_str()),
     }
 }
@@ -104,11 +104,10 @@ fn stopped_at(store: &Store, clock: ClockKey, (run, track): (RunId, TrackId)) ->
 #[cfg(target_arch = "wasm32")]
 mod takes {
     use crate::state::Session;
-    use sw_api_types::SessionTime;
     use sw_devices::SoundInput;
     use sw_session_api::InputRecording;
 
-    pub(super) fn running(_card: &dyn SoundInput, _now: SessionTime) -> Option<InputRecording> {
+    pub(super) fn running(_session: &Session, _role: &str, _card: &dyn SoundInput) -> Option<InputRecording> {
         None
     }
 
@@ -117,17 +116,21 @@ mod takes {
     }
 }
 
-/// The takes of a sound card as recordings of its input.
+/// The takes of a sound card as recordings of its input. Takes that one recording made as its card went and came back
+/// (REC-19) are told as one, with the number of the last.
 #[cfg(not(target_arch = "wasm32"))]
 mod takes {
     use crate::state::Session;
-    use eventfull_audio_in::{EventOwned, Rate, TakeOwned};
+    use eventfull_audio_in::{EventOwned, Rate, StopCauseOwned, TakeOwned};
     use eventfull_audio_record::Recording;
     use std::sync::Arc;
-    use sw_api_types::{SessionSpan, SessionTime};
+    use sw_api_types::{RunId, SessionSpan, SessionTime, TapeId};
+    use sw_capture::eventfull_store::Store;
     use sw_devices::SoundInput;
+    use sw_session::RunKind;
     use sw_session_api::InputRecording;
-    use ww_si::units::{Event, Frame};
+    use sw_sound::TakeName;
+    use ww_si::units::{Event, Frame, Item};
     use ww_si::{Count, Nanos};
 
     /// How long `frames` take at `rate`.
@@ -170,9 +173,18 @@ mod takes {
         Count::new(gaps.iter().map(|(_, lost)| lost.get()).fold(0, u64::saturating_add))
     }
 
-    /// The take that runs, as `card` tells it `now`.
-    pub(super) fn running(card: &dyn SoundInput, now: SessionTime) -> Option<InputRecording> {
-        Some(so_far(&card.take()?, card.format()?.rate, now))
+    /// The recording of `card`, under `role`, that runs in `session`: with the take the card tells, or up to the last take
+    /// while the card is away or the next take has no frame yet.
+    pub(super) fn running(session: &Session, role: &str, card: &dyn SoundInput) -> Option<InputRecording> {
+        let take = card.take()?;
+        let takes = Placed::of(session, role);
+        // the card tells its last take until the next one begins
+        if let Some(ended) = takes.takes.iter().find(|placed| placed.number == take.number) {
+            return Some(takes.joined(takes.read(ended)?.recording));
+        }
+        let told = so_far(&take, card.format()?.rate, session.clock.now());
+        let before = if take.length.get() == 0 { takes.before(&told) } else { None };
+        Some(takes.joined(before.unwrap_or(told)))
     }
 
     /// `take` as it is `now`; its gaps are those of the marks the card still keeps.
@@ -191,33 +203,137 @@ mod takes {
         }
     }
 
-    /// The last take of the card under `role` on the project's tapes.
+    /// The last recording of the card under `role` on the project's tapes.
     pub(super) fn last(session: &Session, role: &str) -> Option<InputRecording> {
-        let store = Arc::clone(session.tapes().captures().store());
-        let (number, run) = crate::sound_take::last_take(session, &store, role)?;
-        let since = {
-            let tapes = session.tapes();
-            let mut runs = tapes.list().iter().flat_map(|tape| tape.runs());
-            runs.find(|held| held.id() == run)?.start()
-        };
-        // a take that cannot be read is told by the tape that holds it
-        let take = Recording::open(&store, run).ok()?;
-        let rate = take.format().rate;
-        let events = take.events(None).ok()?;
-        let gaps = gaps_of(events.iter().map(|event| (Count::new(event.from), &event.item)));
-        let end = take.segments().last().map_or(0, |last| last.first.saturating_add(last.frames.get()));
-        let held = store.read_run(run).ok()?;
-        let bytes = take.tracks().all().into_iter().filter_map(|track| held.track_bytes(track).ok());
-        let stored = bytes.map(|bytes| bytes.disk.unwrap_or_else(|| bytes.ram())).fold(0, u64::saturating_add);
-        Some(InputRecording {
-            number,
-            since,
-            length: length(Count::new(end), rate),
-            stored: Count::new(stored),
-            gaps: count(&gaps),
-            lost: length(lost(&gaps), rate),
-            last_gap: gaps.last().map(|(at, _)| after(since, length(*at, rate))),
-        })
+        let takes = Placed::of(session, role);
+        let last = takes.takes.iter().max_by_key(|take| take.number.get())?;
+        Some(takes.joined(takes.read(last)?.recording))
+    }
+
+    /// The recording that begins with `before` and goes on with `next`, the take after the card was away: the time
+    /// between them is a gap.
+    fn goes_on(before: &InputRecording, next: &InputRecording) -> InputRecording {
+        let went = after(before.since, before.length);
+        let away = next.since.raw().saturating_sub(went.raw()).max(0);
+        let end = after(next.since, next.length);
+        InputRecording {
+            number: next.number,
+            since: before.since,
+            length: SessionSpan::new(end.raw().saturating_sub(before.since.raw())),
+            stored: Count::new(before.stored.get().saturating_add(next.stored.get())),
+            gaps: Count::new(before.gaps.get().saturating_add(next.gaps.get()).saturating_add(1)),
+            lost: SessionSpan::new(before.lost.get().saturating_add(next.lost.get()).saturating_add(away)),
+            last_gap: next.last_gap.or(Some(went)),
+        }
+    }
+
+    /// A take on a tape.
+    struct Take {
+        number: Count<Item, u32>,
+        run: RunId,
+        tape: TapeId,
+        start: SessionTime,
+        end: SessionTime,
+    }
+
+    /// A take as it was read.
+    struct Read {
+        recording: InputRecording,
+        /// It ended as its card went.
+        went: bool,
+    }
+
+    /// The takes of a card on the project's tapes, and the recordings they are of.
+    struct Placed {
+        store: Arc<Store>,
+        takes: Vec<Take>,
+        /// Each recording's tape, its start, and its end once it stopped.
+        recordings: Vec<(TapeId, SessionTime, Option<SessionTime>)>,
+    }
+
+    impl Placed {
+        /// Those of the card under `role`.
+        fn of(session: &Session, role: &str) -> Self {
+            let mut files = Vec::new();
+            let mut recordings = Vec::new();
+            let store = {
+                let tapes = session.tapes();
+                let runs = tapes.list().iter().flat_map(|tape| tape.runs().iter().map(move |run| (tape.id(), run)));
+                for (tape, run) in runs {
+                    if run.kind() == RunKind::File {
+                        files.push((tape, run.id(), run.start(), run.end().unwrap_or(run.start())));
+                    } else {
+                        recordings.push((tape, run.start(), run.end()));
+                    }
+                }
+                Arc::clone(tapes.captures().store())
+            };
+            let takes = files.into_iter().filter_map(|(tape, run, start, end)| {
+                let source = sw_sound::source_of(&store.run_record(run).ok()?)?;
+                let take = TakeName::of(&source).filter(|take| take.role == role)?;
+                Some(Take { number: take.number, run, tape, start, end })
+            });
+            let takes = takes.collect();
+            Self { store, takes, recordings }
+        }
+
+        /// `take` alone; `None` for one that cannot be read, which the tape that holds it tells.
+        fn read(&self, take: &Take) -> Option<Read> {
+            let recording = Recording::open(&self.store, take.run).ok()?;
+            let rate = recording.format().rate;
+            let events = recording.events(None).ok()?;
+            let gaps = gaps_of(events.iter().map(|event| (Count::new(event.from), &event.item)));
+            let end = recording
+                .segments()
+                .last()
+                .map_or(0, |last| last.first.saturating_add(last.frames.get()));
+            let held = self.store.read_run(take.run).ok()?;
+            let bytes = recording
+                .tracks()
+                .all()
+                .into_iter()
+                .filter_map(|track| held.track_bytes(track).ok());
+            let stored = bytes.map(|bytes| bytes.disk.unwrap_or_else(|| bytes.ram())).fold(0, u64::saturating_add);
+            let went = |event: &EventOwned| matches!(event, EventOwned::Stopped { cause: StopCauseOwned::DeviceGone });
+            Some(Read {
+                recording: InputRecording {
+                    number: take.number,
+                    since: take.start,
+                    length: length(Count::new(end), rate),
+                    stored: Count::new(stored),
+                    gaps: count(&gaps),
+                    lost: length(lost(&gaps), rate),
+                    last_gap: gaps.last().map(|(at, _)| after(take.start, length(*at, rate))),
+                },
+                went: events.iter().any(|event| went(&event.item)),
+            })
+        }
+
+        /// The take that `next` goes on with (REC-19): the one before it, when that ended as its card went and one
+        /// recording ran from there until `next` began.
+        fn before(&self, next: &InputRecording) -> Option<InputRecording> {
+            let earlier = self.takes.iter().filter(|take| take.number.get() < next.number.get());
+            let take = earlier.max_by_key(|take| take.number.get())?;
+            let spans = |&(tape, start, end): &(TapeId, SessionTime, Option<SessionTime>)| {
+                let runs_on = end.is_none_or(|end| end.raw() >= next.since.raw());
+                tape == take.tape && start.raw() <= take.end.raw() && runs_on
+            };
+            if !self.recordings.iter().any(spans) {
+                return None;
+            }
+            self.read(take).filter(|read| read.went).map(|read| read.recording)
+        }
+
+        /// The whole recording that `last` is the last take of.
+        fn joined(&self, last: InputRecording) -> InputRecording {
+            let number = last.number;
+            let mut whole = last;
+            // each take before has a lower number, so this ends
+            while let Some(before) = self.before(&whole) {
+                whole = InputRecording { number: before.number, ..goes_on(&before, &whole) };
+            }
+            InputRecording { number, ..whole }
+        }
     }
 
     #[cfg(test)]
@@ -242,6 +358,31 @@ mod takes {
             assert_eq!((told.since.raw(), told.length), (3_000_000_000, SessionSpan::new(2_000_000_000)));
             assert_eq!(told.lost, SessionSpan::new(100_000_000), "a gap of unknown length counts none");
             assert_eq!(told.last_gap.map(SessionTime::raw), Some(4_000_000_000));
+        }
+
+        #[test]
+        fn the_time_between_two_takes_is_a_gap() {
+            let at = |millis: i64| SessionTime::new(Nanos::new(millis * 1_000_000));
+            let span = |millis: i64| SessionSpan::new(millis * 1_000_000);
+            let take = |number, since, long| InputRecording {
+                number: Count::new(number),
+                since: at(since),
+                length: span(long),
+                stored: Count::new(100),
+                gaps: Count::new(0),
+                lost: span(0),
+                last_gap: None,
+            };
+            let first = InputRecording { gaps: Count::new(1), lost: span(10), last_gap: Some(at(1_500)), ..take(1, 1_000, 2_000) };
+
+            let whole = goes_on(&first, &take(2, 8_000, 4_000));
+
+            assert_eq!((whole.number, whole.since, whole.length), (Count::new(2), at(1_000), span(11_000)));
+            assert_eq!((whole.gaps, whole.lost), (Count::new(2), span(5_010)), "away from 3 s to 8 s");
+            assert_eq!(whole.last_gap, Some(at(3_000)));
+            assert_eq!(whole.stored, Count::new(200));
+            let later = InputRecording { gaps: Count::new(1), last_gap: Some(at(9_000)), ..take(2, 8_000, 4_000) };
+            assert_eq!(goes_on(&first, &later).last_gap, Some(at(9_000)), "one after the card was back is later");
         }
 
         #[test]
