@@ -4,9 +4,11 @@ use crate::drawn::Drawn;
 use crate::model::{Ask, Key};
 use crate::{list, meter, row, setup, trouble, verdict};
 use egui::{
-    Align, CursorIcon, Frame, Layout, Margin, Rect, RichText, ScrollArea, Sense, Shape, Stroke, StrokeKind, Ui, UiBuilder, WidgetInfo,
-    WidgetType, pos2,
+    Align, CursorIcon, Frame, Layout, Margin, Rect, Response, RichText, ScrollArea, Sense, Shape, Stroke, StrokeKind, Ui, UiBuilder,
+    WidgetInfo, WidgetType, pos2,
 };
+use std::fmt::Debug;
+use std::hash::Hash;
 use sw_api::sw_session_api::{SourceInfoOwned, SourceKind};
 use ve_theme::{Tip, UiExt as _, shows_focus};
 
@@ -26,12 +28,21 @@ pub(crate) struct Wide {
     order: Vec<Key>,
     /// Whether the list is drawn beside the large level now.
     beside: bool,
+    /// The input a way in opened, until its row is drawn and scrolled into view.
+    bring: Option<Key>,
 }
 
 impl Wide {
     /// Whether the list is drawn beside the large level now: a row then leaves its set-up out, which stands there.
     pub(crate) const fn beside(&self) -> bool {
         self.beside
+    }
+
+    /// Notes that a way in selected `input`: its row scrolls into view, and it keeps the selection until it is listed,
+    /// also when the list held it before.
+    pub(crate) fn opened(&mut self, input: Key) {
+        self.order.clear();
+        self.bring = Some(input);
     }
 }
 
@@ -45,12 +56,15 @@ pub(crate) fn wide(ui: &mut Ui, drawn: &mut Drawn<'_>) -> Option<Ask> {
         drawn.view.wide.beside = false;
         ask
     });
-    let large = column(ui, "selected", right, |ui| source.and_then(|source| large(ui, drawn, source)));
+    // each input is scrolled by itself, so one just selected starts at its level
+    let salt = ("selected", source.map(|source| (source.source.role.0.as_str(), source.source.path.as_str())));
+    let large = column(ui, salt, right, |ui| source.and_then(|source| large(ui, drawn, source)));
     listed.or(large)
 }
 
 /// Draws the row of `source` in the list, as `row` draws it. In the wide view a click anywhere on it, or Enter with the
-/// keyboard on it, selects the input, and the selected one is marked. The narrow panel draws the row alone.
+/// keyboard on it, selects the input, and the selected one is marked. The narrow panel draws the row alone. In both the
+/// row of an input that a way in opened scrolls into view.
 pub(crate) fn selectable(
     ui: &mut Ui,
     drawn: &mut Drawn<'_>,
@@ -59,7 +73,9 @@ pub(crate) fn selectable(
 ) -> Option<Ask> {
     let id = (source.source.role.0.as_str(), source.source.path.as_str());
     if !drawn.view.wide.beside {
-        return ui.push_id(id, |ui| row(ui, drawn)).inner;
+        let drawn_row = ui.push_id(id, |ui| row(ui, drawn));
+        bring(drawn, source, &drawn_row.response);
+        return drawn_row.inner;
     }
     let tokens = ui.tokens();
     let selected = drawn.view.selected.as_ref().is_some_and(|key| names(key, source));
@@ -73,6 +89,7 @@ pub(crate) fn selectable(
         });
         framed.inner
     });
+    bring(drawn, source, &drawn_row.response);
     let response = drawn_row.response.on_hover_cursor(CursorIcon::PointingHand);
     let label = format!("Show {} beside the list", source.name.as_str());
     response.widget_info(|| WidgetInfo::selected(WidgetType::SelectableLabel, true, selected, &label));
@@ -98,7 +115,15 @@ pub(crate) fn selectable(
     drawn_row.inner
 }
 
-/// The large level of `source`, what is wrong with it, and its set-up, always open.
+/// Scrolls `row`, that of `source`, into view once if a way in opened the input.
+fn bring(drawn: &mut Drawn<'_>, source: &SourceInfoOwned, row: &Response) {
+    if drawn.view.wide.bring.take_if(|key| names(key, source)).is_some() {
+        row.scroll_to_me(Some(Align::Min));
+    }
+}
+
+/// The large level of `source`, what is wrong with it, and its set-up, always open. As in its row, an input without a
+/// level now has no meter, and a setting has no set-up.
 fn large(ui: &mut Ui, drawn: &mut Drawn<'_>, source: &SourceInfoOwned) -> Option<Ask> {
     let (role, path) = (source.source.role.0.as_str(), source.source.path.as_str());
     let drawn_large = ui.push_id((role, path), |ui| {
@@ -108,11 +133,17 @@ fn large(ui: &mut Ui, drawn: &mut Drawn<'_>, source: &SourceInfoOwned) -> Option
             .color(tokens.colors.title);
         Tip::new(source.name.as_str()).value(role).text(SELECTED).show(ui.label(name));
         row::summary(ui, drawn, source);
-        let ask = meter::meter(ui, drawn, source, meter::Size::Large);
-        verdict::verdict(ui, drawn, source);
-        let ask = ask.or(trouble::trouble(ui, drawn, source));
-        ui.add_space(tokens.space.m);
-        ask.or(setup::set_up(ui, drawn, source))
+        let mut ask = None;
+        if row::has_level(drawn, source) {
+            ask = meter::meter(ui, drawn, source, meter::Size::Large);
+            verdict::verdict(ui, drawn, source);
+        }
+        ask = ask.or(trouble::trouble(ui, drawn, source));
+        if list::is_input(drawn.shown, source) {
+            ui.add_space(tokens.space.m);
+            ask = ask.or(setup::set_up(ui, drawn, source));
+        }
+        ask
     });
     drawn_large.inner
 }
@@ -129,9 +160,9 @@ fn columns(ui: &mut Ui) -> (Rect, Rect) {
     (left, right)
 }
 
-/// Draws `add` in `place`, scrolled apart from the other column.
-fn column<R>(ui: &mut Ui, name: &str, place: Rect, add: impl FnOnce(&mut Ui) -> R) -> R {
-    let builder = UiBuilder::new().id_salt(name).max_rect(place).layout(Layout::top_down(Align::Min));
+/// Draws `add` in `place`, scrolled apart from every column with another `salt`.
+fn column<R>(ui: &mut Ui, salt: impl Hash + Debug, place: Rect, add: impl FnOnce(&mut Ui) -> R) -> R {
+    let builder = UiBuilder::new().id_salt(salt).max_rect(place).layout(Layout::top_down(Align::Min));
     let scrolled = ui.scope_builder(builder, |ui| ScrollArea::vertical().auto_shrink(false).show(ui, add).inner);
     scrolled.inner
 }
