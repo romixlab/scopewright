@@ -72,10 +72,7 @@ async fn run() -> Result<(), String> {
     let document = web_sys::window().and_then(|window| window.document());
     let document = document.ok_or("Scopewright did not start: this is no page")?;
     let asked = Asked::of(&document).map_err(did_not)?;
-    if !asked.site {
-        // The app runs as well without its icon.
-        tab::name(&document).unwrap_or_else(|error| log::warn!("the tab has no icon: {}", text_of(&error)));
-    }
+    tab::name(&document, asked.site);
     let mut unusable = Vec::new();
     for backend in renderer::order(Choice::Auto) {
         if let Err(why) = offered(&document, backend).await {
