@@ -21,6 +21,12 @@ static SNAPSHOTS: ww_snapshots::Set = ww_api::snapshot_set!(siblings_of = "ww_gp
 /// Finds the snapshots the bundle of a track's items leaves out, in [SNAPSHOTS].
 static RESOLVER: LazyLock<ww_snapshots::Resolver> = LazyLock::new(|| ww_snapshots::Resolver::new().with_set(&SNAPSHOTS));
 
+/// Gives every client of the process the embedded snapshots: a device's model leaves out the traits of shared crates,
+/// and a PC without Cargo's sources or a network finds them nowhere else.
+pub fn embed_snapshots() {
+    ww_snapshots::resolver::embed(&SNAPSHOTS);
+}
+
 /// The person's name when the system gives none that can be an actor's.
 pub const PERSON_FALLBACK: &str = "person";
 

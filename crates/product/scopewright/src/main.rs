@@ -32,6 +32,7 @@ const RELEASE_KEYS: Option<(&str, &str)> = match (option_env!("SW_RELEASE_KEY"),
 
 fn main() -> ExitCode {
     let build = ve_basics::build_info!();
+    scopewright::session::embed_snapshots();
     let cli = cli::parse(&build);
     let tool = sw_settings::tool(build.version);
     let sources = config::sources(&tool, &cli);
