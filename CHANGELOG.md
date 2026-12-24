@@ -87,6 +87,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - **Breaking:** devices need firmware with link w2 (wire_weaver 0.20.0); older firmware does not connect (DEV-1).
 - A decoder that takes too much memory ends its own process with that reason; its process opens no files or connections (SCR-1).
 - A script that takes too much memory or crashes ends only its own process; the app then puts properties back (SCR-1).
+- Where Windows or macOS closes less to a script than Linux does, its tile and each run say so (SCR-1).
 - Save, Save as and Save policy are plain buttons, no longer filled red (PLAT-8, AI-3).
 - The brackets of an array in the device API view are grey: red is for trouble (DEV-5).
 - The demo's XY view opens as a tile beside the timeline, which stays in front (PLAT-59, PLAT-60).
@@ -142,6 +143,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A lane whose span is out of view shows that its new result is computed, and then done (TL-361).
 - A run whose log project cannot be read logs beside it; the bottom bar names folder and reason (PLAT-15).
 - A script stays on the project of its starter's tile for as long as it runs (AI-32, SCR-1).
+- A slow decoder is no longer ended for the time of a whole batch; it answers after each second (DEC-6).
 - An agent on another PC and its scripts use only files in the app's folders, whatever `agents.*` says (AI-32, AI-9).
 - An agent on another PC asks the person before it opens or compares projects (AI-32).
 - An agent in a tile keeps a tab on its tile's project alone (AI-27).
