@@ -120,7 +120,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 📋 [DEV-7 Devices in the browser](features/dev/DEV-7-devices-in-the-browser.md): A device's own start page reaches it over same-origin WebSocket.
 - ✅ [DEV-8 Devices without a hub](features/dev/DEV-8-devices-without-a-hub.md): The list shows every device reachable, through the hub while it runs and directly on USB, the LAN and in this process, live.
 - ✅ [DEV-9 Move a device](features/dev/DEV-9-move-a-device.md): An open device moves from direct to the hub and back from its card, its route shown.
-- ✅ [DEV-10 Short product names](features/dev/DEV-10-short-product-names.md): Roles take the short name a device's API declares, `pw0` and `pw1` for Portwrights; a device without one takes its product's name, `portwright0`.
+- ✅ [DEV-10 Short product names](features/dev/DEV-10-short-product-names.md): Roles take the short name a device's API declares, `pw0` and `pw1`; without one the board's number and revision, `b135b` and `b135b_2`.
 - ✅ [DEV-11 Remove a role](features/dev/DEV-11-remove-a-role.md): A command and a button that take a role out of the session.
 - ✅ [DEV-12 Devices follow the changes](features/dev/DEV-12-devices-follow-the-changes.md): The Devices panel reads the devices again on each change of devices or roles, such as a device plugged in or out.
 - ✅ [DEV-14 Device API view follows its role](features/dev/DEV-14-device-api-view-follows.md): A Device API view opened while its device is away waits for it and opens the device once it connects.

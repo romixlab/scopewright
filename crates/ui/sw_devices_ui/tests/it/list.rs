@@ -251,3 +251,27 @@ fn open_api_adds_the_devices_generic_view_to_the_layout() {
         .collect();
     assert_eq!(opened, [(sw_panels::DEVICE_API.to_owned(), Some("portwright0".to_owned()))]);
 }
+
+/// A page's device tells no serial number; what follows the product is not drawn over it (P2482#24dec-1354).
+#[test]
+fn a_device_without_a_serial_number_keeps_its_texts_apart() {
+    let hub = Arc::new(FakeHub::new());
+    hub.plug("numbers", "", Arc::new(FakePortwright::new()));
+    let h = panel(&session_on(hub));
+    let (product, firmware) = (h.get_by_label("numbers").rect(), h.get_by_label("firmware not read").rect());
+    assert!(product.right() <= firmware.left(), "{product:?} {firmware:?}");
+}
+
+#[test]
+fn a_problem_told_from_outside_shows_whole_until_a_command_succeeds() {
+    let hub = Arc::new(FakeHub::new());
+    plug(&hub, "0A1B");
+    let mut h = panel(&session_on(hub));
+    let why = "The page's device did not open: ".to_owned() + &"a long reason, ".repeat(20);
+    sw_devices_ui::show_problem(&h.ctx, why.clone());
+    h.run_steps(2);
+    let shown = h.get_by_label(&why).rect();
+    assert!(h.ctx.content_rect().contains_rect(shown), "wrapped, not cut: {shown:?}");
+    click(&mut h, "Identify");
+    assert!(h.query_by_label(&why).is_none());
+}

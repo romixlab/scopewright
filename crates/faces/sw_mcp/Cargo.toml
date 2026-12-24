@@ -27,6 +27,8 @@ sw_api_types = { workspace = true, features = ["std"] }
 sw_commands = { workspace = true }
 # The limits of a tool call
 sw_settings = { workspace = true }
+# The parts of a device's API this app does not know the definition of
+sw_tree = { workspace = true }
 # Races a call against its progress ticks and the client's cancel
 tokio = { workspace = true, features = ["macros", "sync", "time"] }
 wire_weaver = { workspace = true, features = ["std"] }

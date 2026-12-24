@@ -12,7 +12,7 @@ The app opens on the device the page is about:
 | a device's own page | `ws://<host of the page>/ww` |
 | the app's own site (`<meta name="scopewright" content="site">`) | none |
 
-`?renderer=webgpu` or `?renderer=webgl` forces one of wgpu's two web backends; without it WebGPU runs where the page
-offers it, and WebGL2 elsewhere. `?demo` opens the demo.
+`?renderer=webgpu` or `?renderer=webgl` says which of wgpu's two web backends the page tries first; without it WebGPU
+runs where the page offers it. One that does not start leaves the other. `?demo` opens the demo.
 
 Layer `product`.

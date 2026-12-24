@@ -164,7 +164,7 @@ fn policy(draft: &[Row]) -> Result<PolicyOwned, String> {
                 DeviceMatchOwned::Role(RoleOwned(MaxLen::new(role.clone()).map_err(|e| e.to_string())?))
             }
             Device::Role(role) => {
-                return Err(format!("Rule {} names the device \"{role}\": a role is letters, digits and '-'", at + 1));
+                return Err(format!("Rule {} names the device \"{role}\": a role is letters, digits, '-' and '_'", at + 1));
             }
             Device::Kept(kept) => kept.clone(),
         };
@@ -268,9 +268,11 @@ fn device(ui: &mut Ui, at: usize, row: &mut Row) {
             .show(device);
         if let Device::Role(role) = &mut row.device {
             let field = ui.add(TextEdit::singleline(role).hint_text("pw0").char_limit(ROLE_MAX));
-            Tip::new("Role").text("The device's role, as it is mounted: letters, digits and '-'").show(field);
+            Tip::new("Role")
+                .text("The device's role, as it is mounted: letters, digits, '-' and '_'")
+                .show(field);
             if !role_is_valid(role) {
-                ui.badge("not a role", Tone::Crit, "A role is 1 to 32 letters, digits and '-'; Save waits for one");
+                ui.badge("not a role", Tone::Crit, "A role is 1 to 32 letters, digits, '-' and '_'; Save waits for one");
             }
         }
     });

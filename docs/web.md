@@ -70,9 +70,11 @@ The app's own site takes three keys in its address:
 
 The app reads the last two on the page of a device as well, unless that page sends the browser on to another
 address first. Without `?renderer`, the app draws with WebGPU where the browser
-offers it, and with WebGL2 elsewhere. The Drawing page of the app's settings sets another default for the browser.
+offers it, and with WebGL2 elsewhere. The bottom bar shows which one draws now, and its tooltip says why. A click there
+opens the Drawing page of the app's settings, which sets another default for the browser.
 Browsers offer WebGPU only on pages from `https` or `localhost`. A page that a
-device serves over plain `http` therefore always uses WebGL2.
+device serves over plain `http` therefore always uses WebGL2. If the interface you ask for does not start, the app
+draws with the other one and says so.
 
 ## An https site and a local device
 

@@ -79,6 +79,7 @@ mod table;
 #[cfg(not(target_arch = "wasm32"))]
 mod toasts;
 mod transport;
+mod ways;
 mod xy;
 mod xy_look;
 
@@ -131,6 +132,7 @@ pub use spectrum::{SPECTRUM_VIEW, SpectrumWidget};
 pub use sw_jobs::xy::XY_VIEW;
 pub use table::{EVENT_TABLE, EventTableWidget};
 pub use transport::{BACK, NEXT, RECORD, RECORDING, STOP, THROUGH, TransportBar, transport};
+pub use ways::{StartDevice, give_start_devices, keep_to_page_device};
 pub use xy::{SAMPLES_MAX, XyFailure, XyWidget, is_xy};
 
 /// The widget's entry in the open-widget menu.

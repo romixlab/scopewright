@@ -23,6 +23,7 @@ pub(super) fn found(device: &ListedDevice, opened: &OpenedDevices) -> Found {
         key: device.key.clone(),
         product: cut(&info.product, PRODUCT_MAX),
         short_name: api.and_then(|api| api.short_name.as_deref()).map(|short_name| cut(short_name, ROLE_MAX)),
+        board: None,
         serial: info.serials.first().map(|serial| cut(serial, SERIAL_MAX)).unwrap_or_default(),
         api: api.map(|api| cut(&format!("{}@{}", api.gid, api.version), API_NAME_MAX)),
         presence,

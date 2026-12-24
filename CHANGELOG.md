@@ -60,6 +60,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Play, Space, pauses at a recording's end; a second play button, Shift+Space, plays on to the project's end (TL-356).
 - Scopewright runs in a browser: `just web` builds it, for a website or a device's start page (PLAT-6).
 - In a browser, a project opens from a picked file and saves as a download (PLAT-6).
+- In a browser, the bottom bar names what the page draws with, WebGL2 or WebGPU, and opens its setting (PLAT-6).
 - Spectrum: Export… writes the frequencies and every channel's level as CSV or Excel, Copy to the clipboard (FILE-15).
 - The export window shows the first rows and what a format cannot hold exactly, before writing (FILE-15).
 - `exports.*` settings: separator, decimal sign, units, times and digits of exports; a project can keep its own (FILE-15).
@@ -81,6 +82,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Scripts and agents save a span of time as its own tape and wait for the next matching item (SCR-1).
 - Scripts come with a page of syntax, and agents get a guide topic for writing, running and stopping them (SCR-1).
 - A script can be an analysis: its tracks follow the lane, its settings and its text (SCR-4).
+- `session.sources.missing` tells which devices and parts have no sources, and why (AI-7).
 
 ### Changed
 
@@ -105,6 +107,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - An approval names its project; the call runs there or not at all (AI-3).
 - An approval shows the whole call, long ones under a fold; one too big can only be refused (AI-3).
 - A result's head names its span as the ruler reads, by the time of day or the session's time (TL-361).
+- A board whose API declares no short name gets its number as role: `b135b`, the second `b135b_2` (DEV-10).
+- A role may contain `_` (DEV-10).
+- With a device connected, the start page names it and offers to record from it or open it (PLAT-6).
 
 ### Fixed
 
@@ -112,7 +117,12 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - What an analysis script reads of its input counts as its steps, so Stop and the limit hold (SCR-4).
 - A project with more tracks or offers than a result or lane may have opens without a crash (SCR-4).
 - Devices show all their items on a PC without the shared API files or a network (PLAT-77).
+- A part of a device this app has no definition of no longer hides the device's other sources (DEV-5).
+- The Record page and the API view name such a part and what helps (DEV-5).
+- A page's device that does not open is explained in full on the Devices page (PLAT-6).
+- The Devices panel no longer draws the product over the firmware of a device without a serial number (DEV-1).
 - A device whose firmware and this app do not match says so, with both versions and what to update (DEV-36).
+- In a browser, a WebGPU or WebGL2 that does not start leaves the other; a toast says why (PLAT-6).
 - Recordings of a device show values, such as 605 mA or the port's contract, instead of raw bytes (TL-1).
 - A lane with several recordings is named after the file put on it first, not any of them (TL-255).
 - A later recording on a track no longer marks the results of earlier ones stale (TL-330).

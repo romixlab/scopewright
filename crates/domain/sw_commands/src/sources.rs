@@ -3,6 +3,10 @@
 //! read again and again while they record (ADC-1). A sound card's input under a role (DEV-19)
 //! has one source, its samples ([SOUND_SOURCE]), which a recording takes from the endpoint itself, not through the mount.
 
+mod missing;
+
+pub(crate) use missing::missing;
+
 use crate::devices::Presences;
 use crate::host::Clock;
 use crate::locked;
@@ -56,7 +60,8 @@ pub(crate) async fn streaming(process: &Process, cx: &CallContext) -> Vec<Stream
         let Some(hash) = api_hash(&device) else { continue };
         let sound = sound_of(process, &role);
         match device_streams(&*device, cx).await {
-            Ok(DeviceStreams { api, streams, left_out, clock }) => {
+            Ok(DeviceStreams { api, streams, left_out, gaps, clock }) => {
+                gaps.iter().for_each(|gap| marks::no_streams(&role, &gap.why));
                 if left_out.get() > 0 {
                     marks::properties_left_out(&role, left_out);
                 }
