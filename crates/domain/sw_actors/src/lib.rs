@@ -404,13 +404,14 @@ impl Actors {
         })
     }
 
-    /// Lifts the stop of an actor, its silence and the waits of its refused questions, for a script those of the agent or
-    /// tool that started it; a person only.
+    /// Lifts the stop of an actor, its silence and the waits of its refused questions, for a script the silence and the
+    /// waits of the agent or tool that started it; a person only.
     pub fn resume(&self, caller: Connection, who: ActorId) -> Result<(), ActorsError> {
         self.change(|state| {
             person(state, caller)?;
-            state.registry.set_silenced(who, false).ok_or(ActorsError::UnknownActor)?;
-            state.refusals.forget(asker(state, who));
+            let asks = asker(state, who);
+            state.registry.set_silenced(asks, false).ok_or(ActorsError::UnknownActor)?;
+            state.refusals.forget(asks);
             state.registry.set_stopped(who, false).ok_or(ActorsError::UnknownActor)
         })
     }

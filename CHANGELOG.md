@@ -209,6 +209,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Closing a project or deleting a tape runs in the project it was asked for, or not at all (AI-3).
 - Silence on a script's call silences the agent that started it, so its next script asks nothing either (AI-3).
 - A refusal makes neither the person's own script nor another tile's agent wait; Resume ends a wait (AI-3).
+- Resume on a script lets the agent that started it ask again (AI-3).
 - A comparison stays quick after a project it compares closes (PLAT-32).
 
 ## [0.35.0] - 2026-12-23
