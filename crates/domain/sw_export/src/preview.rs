@@ -1,7 +1,10 @@
 //! A look at an export before it is written, and its text for the clipboard.
 
-use core::ops::ControlFlow;
-use eventfull_export_base::{ExportError, Format, Options, Rows, Source, Tsv, Wording, export_to};
+use crate::{Format, Options, format};
+use eventfull_export_host::api::{ColumnOwned, DataOwned, LossOwned, Place, ShapeOwned};
+use eventfull_export_host::{Cell, ExportError, Source};
+use eventfull_export_module::settings::OriginSettings;
+use eventfull_export_module::text::{NOT_RECORDED, Wording};
 use std::io::{Cursor, Error, ErrorKind, Seek, SeekFrom, Write};
 use sw_session_api::{
     EXPORT_FACTS_MAX, EXPORT_LOSSES_MAX, EXPORT_PREVIEW_COLUMNS_MAX, EXPORT_PREVIEW_ROWS_MAX, EXPORT_TEXT_MAX, ExportColumnOwned,
@@ -12,8 +15,6 @@ use ww_si::{Bytes, Count};
 
 /// The format [text] writes, whose settings count for it.
 pub const TEXT_FORMAT: &str = "tsv";
-/// What stands in a preview for a value not recorded.
-const NOT_RECORDED: &str = eventfull_export_base::NOT_RECORDED;
 
 /// The start of `text` that fits `MAX` bytes, whole characters only.
 pub(crate) fn bounded<const MAX: usize>(text: &str) -> MaxLen<String, MAX> {
@@ -32,46 +33,61 @@ fn first<T, const MAX: usize>(list: impl IntoIterator<Item = T>) -> MaxLen<Vec<T
 /// # Errors
 ///
 /// [ExportError] when the source does not read.
-pub fn preview(source: &mut dyn Source, format: &dyn Format, options: Options) -> Result<ExportPreviewOwned, ExportError> {
-    let head = source.head().clone();
-    let mut rows = Rows::of(&head);
-    source.next(&mut rows).map_err(ExportError::Source)?;
-    let wording = Wording::new(&head, options);
-    let cell = |value: &_| match wording.text(value) {
-        Some(text) if text.is_empty() => None,
-        Some(text) => Some(bounded(&text)),
-        None => Some(bounded(NOT_RECORDED)),
+pub fn preview(source: &mut dyn Source, format: &Format, options: &Options) -> Result<ExportPreviewOwned, ExportError> {
+    let losses = format.check(source, options)?.losses;
+    let block = source.next().map_err(ExportError::Source)?;
+    let track = source.track();
+    let ShapeOwned::Table { columns, rows } = &track.shape else {
+        return Err(ExportError::Answer("a preview of what is no table".to_owned()));
     };
-    let shown = rows
-        .iter()
-        .take(EXPORT_PREVIEW_ROWS_MAX)
-        .map(|row| ExportRowOwned { cells: first(row.iter().map(cell)) });
-    let columns = head.columns().iter().take(EXPORT_PREVIEW_COLUMNS_MAX).map(|column| ExportColumnOwned {
+    let wording = Wording::new(track.clock, options.values, options.text.decimal_sign);
+    let heads = columns.iter().take(EXPORT_PREVIEW_COLUMNS_MAX).map(|column| ExportColumnOwned {
         name: bounded(&wording.name(column)),
         unit: bounded(wording.unit(column)),
         about: bounded(&column.description),
     });
-    let facts = if options.provenance { head.facts() } else { &[] };
+    let facts = if options.origin.facts { &*track.facts } else { &[] };
     // As in the file: the decimals asked for are the columns'.
     let exact = wording.exact();
     let facts = facts.iter().take(EXPORT_FACTS_MAX).map(|fact| ExportFactOwned {
         name: bounded(&fact.name),
-        value: bounded(&exact.text(&fact.value).unwrap_or_else(|| NOT_RECORDED.to_owned())),
+        value: bounded(&exact.text(Cell::from(&fact.value)).unwrap_or_else(|| NOT_RECORDED.to_owned())),
         unit: bounded(exact.fact_unit(fact)),
     });
-    let losses = format.losses(&head, &options).into_iter().take(EXPORT_LOSSES_MAX).map(|loss| {
-        let column = loss.column.and_then(|at| head.columns().get(at));
-        bounded(&column.map_or_else(|| loss.kind.to_string(), |column| format!("{}: {}", column.name, loss.kind)))
-    });
+    let losses = losses.iter().take(EXPORT_LOSSES_MAX).map(|loss| bounded(&told(loss, columns)));
     Ok(ExportPreviewOwned {
-        title: bounded(head.title()),
-        columns_total: Count::new(u32::try_from(head.columns().len()).unwrap_or(u32::MAX)),
-        rows_total: head.rows().map(Count::new),
-        columns: first(columns),
-        rows: first(shown),
+        title: bounded(&track.name),
+        columns_total: Count::new(u32::try_from(columns.len()).unwrap_or(u32::MAX)),
+        rows_total: rows.map(Count::new),
+        columns: first(heads),
+        rows: first(block.as_ref().map_or_else(Vec::new, |block| shown(block, columns, &wording))),
         facts: first(facts),
         losses: first(losses),
     })
+}
+
+/// `loss` as a sentence, with the name of the one of `columns` it is of.
+fn told(loss: &LossOwned, columns: &[ColumnOwned]) -> String {
+    let column = match loss.place {
+        Place::Part { part, .. } => columns.get(usize::from(part)),
+        _ => None,
+    };
+    column.map_or_else(|| loss.text.clone(), |column| format!("{}: {}", column.name, loss.text))
+}
+
+/// The first rows of `block`, of `columns`, as `wording` has them.
+fn shown(block: &DataOwned, columns: &[ColumnOwned], wording: &Wording) -> Vec<ExportRowOwned> {
+    let DataOwned::Table(cells) = block else { return Vec::new() };
+    let text = |cell: Cell<'_>| match wording.text(cell) {
+        Some(text) if text.is_empty() => None,
+        Some(text) => Some(bounded(&text)),
+        None => Some(bounded(NOT_RECORDED)),
+    };
+    let row = |row: usize| ExportRowOwned {
+        cells: first(columns.iter().zip(cells).map(|(column, cells)| text(Cell::of(column.kind, cells, row)))),
+    };
+    let rows = cells.first().map_or(0, |cells| cells.values.len());
+    (0..rows.min(EXPORT_PREVIEW_ROWS_MAX)).map(row).collect()
 }
 
 /// Every row of `source` as tab-separated text under its columns' names, as `options` word it, without the facts of
@@ -80,16 +96,17 @@ pub fn preview(source: &mut dyn Source, format: &dyn Format, options: Options) -
 /// # Errors
 ///
 /// [ExportRefused::TextTooLong] past [EXPORT_TEXT_MAX]; else whatever the source fails with.
-pub fn text(source: &mut dyn Source, options: Options) -> Result<MaxLen<String, EXPORT_TEXT_MAX>, TextError> {
-    let options = Options { provenance: false, ..options };
+pub fn text(source: &mut dyn Source, options: &Options) -> Result<MaxLen<String, EXPORT_TEXT_MAX>, TextError> {
+    let options = Options { origin: OriginSettings { facts: false }, ..*options };
+    let format = format(TEXT_FORMAT).ok_or_else(|| TextError::Export(ExportError::Answer("its text format is gone".to_owned())))?;
     let mut out = Capped(Cursor::new(Vec::new()));
     let too_long = || TextError::TooLong(ExportRefused::TextTooLong { max: Bytes::new(EXPORT_TEXT_MAX as u32) });
-    match export_to(source, &Tsv, options, &mut out, &|_| ControlFlow::Continue(())) {
+    match format.export_to(source, &options, &mut out) {
         Ok(_) => {}
         Err(ExportError::Write(error)) if error.kind() == ErrorKind::FileTooLarge => return Err(too_long()),
         Err(error) => return Err(TextError::Export(error)),
     }
-    let text = String::from_utf8(out.0.into_inner()).map_err(|e| TextError::Export(ExportError::Encode(Box::new(e))))?;
+    let text = String::from_utf8(out.0.into_inner()).map_err(|e| TextError::Export(ExportError::Answer(e.to_string())))?;
     MaxLen::new(text).ok().ok_or_else(too_long)
 }
 
