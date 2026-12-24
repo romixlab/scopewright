@@ -1,17 +1,18 @@
 //! `capture.wait_item`: the next item of a recording that passes a filter (SCR-1).
 
 use crate::Bench;
-use crate::reads::{of_text, track, unfiltered};
+use crate::reads::{of_text, page, query, track, unfiltered};
 use crate::record::{of_pw0, record, recorded};
 use core::pin::pin;
 use futures_lite::future::poll_once;
 use std::time::Duration;
 use sw_api::Scopewright as _;
-use sw_api_types::{LimitError, SessionTime, TapeRun, TrackRef};
+use sw_api_types::{LimitError, SessionTime, TapeRun, TimeRange, TrackRef};
 use sw_capture_api::{Capture as _, CaptureError, Detail, ItemFilterOwned, ItemViewOwned, WAIT_MAX, WAITS_MAX, WaitSpecOwned, WaitedOwned};
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
 use ww_si::{Millis, Nanos};
+use ww_uart::Second;
 
 const CONSOLES: [&str; 2] = ["console[0].received", "console[1].received"];
 
@@ -138,6 +139,46 @@ async fn a_filter_no_item_passes_times_out_and_the_next_wait_misses_none() {
     bench.device.consoles()[0].receive("ready");
     let again = WaitSpecOwned { after: Some(until), ..spec };
     assert!(came(wait(&bench, again).await).line.contains("ready"), "it came between the two waits");
+}
+
+/// The device times a chunk by its first byte, so one may stand before a chunk that came earlier.
+#[tokio::test(start_paused = true)]
+async fn an_item_that_comes_out_of_order_ends_the_wait_and_the_next_one() {
+    const RX: &str = "uart[0].rx";
+    let bench = Bench::new();
+    let tape = record(&bench, of_pw0(&[RX])).await.expect("a tape");
+    recorded(&bench, tape, 0).await;
+    tokio::task::yield_now().await;
+    tokio::time::advance(Duration::from_millis(5)).await;
+    let uart = &bench.device.uarts()[0];
+    uart.receive(Second::micro(100_000_u32), b"first");
+    recorded(&bench, tape, 1).await;
+    let rx = track(&bench, RX).await;
+    let range = TimeRange::new(ms(0), ms(10_000)).expect("start before end");
+    let first = page(&bench, query(rx, range)).await.items.first().expect("the first chunk").at;
+    let after_first = |by: i64| SessionTime::new(Nanos::new(first.raw() + by * 1_000_000));
+    let spec = |text, after| WaitSpecOwned {
+        after: Some(after),
+        filter: holding(text),
+        ..next_of(&[rx])
+    };
+    let feed = async {
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        uart.receive(Second::micro(300_000_u32), b"later");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        uart.receive(Second::micro(200_000_u32), b"ready");
+    };
+    let (waited, ()) = tokio::join!(wait(&bench, spec("ready", first)), feed);
+    assert_eq!(came(waited).at, after_first(100), "it stands before the chunk the wait looked at last");
+
+    let waited = wait(&bench, spec("again", first)).await;
+    let Ok(WaitedOwned::TimedOut { until }) = waited else {
+        panic!("no item passes: {waited:?}")
+    };
+    uart.receive(Second::micro(250_000_u32), b"again");
+    recorded(&bench, tape, 4).await;
+    let again = came(wait(&bench, spec("again", until)).await);
+    assert_eq!(again.at, after_first(150), "it came between the two waits");
 }
 
 #[tokio::test(start_paused = true)]

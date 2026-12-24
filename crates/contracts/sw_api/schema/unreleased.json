@@ -20873,7 +20873,7 @@
               "properties": {
                 "until": {
                   "type": "string",
-                  "description": "Every item that starts before this time was looked at: the next wait goes on from here. While a track is recorded it is no later than the last item of the track, as the next one may start right after that. A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+                  "description": "Every item that starts before this time was looked at: the next wait goes on from here. While a track is recorded it is no later than the last item of the track, and earlier where an item may still come before that one. An item that comes later still, or a state set back in time, is found by a wait from an earlier time. A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
                   "x-quantity": "point",
                   "x-origin": "SessionZero",
                   "x-unit": "s"
