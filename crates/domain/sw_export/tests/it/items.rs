@@ -213,16 +213,32 @@ fn a_can_fd_frame_has_its_data_as_bytes() {
 
 #[test]
 fn without_a_describer_the_columns_come_from_the_definition_the_run_carries() {
+    let nack = read(I2cOutcomeOwned::Nack { part: 0, byte: Some(3) }, vec![]);
+    let written = [(10, 20, read(I2cOutcomeOwned::Done, vec![0x71])), (30, 45, nack)];
+    let (captures, track) = session(&calls(), &written);
+    let given = Read::of(&captures, &items(track, None), &Describers::default());
+    assert_eq!(given.column("end").values, ValuesOwned::I64(vec![1, 1]), "a quantity is its number");
+    assert_eq!(given.texts("addr"), [some("Seven"), some("Seven")]);
+    assert_eq!(given.texts("outcome"), [some("Done"), some("Nack")]);
+    let byte = given.column("outcome.Nack.byte");
+    assert_eq!(byte.states, [CellState::Empty, CellState::Value], "a good transaction has no such field");
+    assert!(matches!(&byte.values, ValuesOwned::U16(numbers) if numbers[1] == 3), "{byte:?}");
+    assert_eq!(given.bytes("Raw"), [None, None], "both decode");
+    assert_eq!(given.fact("Fields"), None);
+}
+
+#[test]
+fn a_definition_that_leaves_a_type_out_gives_no_empty_columns_and_says_so() {
+    // the bundle of ww_can_bus only names the types of its filter index
     let (captures, track) = frames();
     let given = Read::of(&captures, &items(track, None), &Describers::default());
-    assert_eq!(given.texts("frame.id"), [some("Standard"), some("Standard")]);
-    assert_eq!(given.column("frame.id.Standard").values, ValuesOwned::U16(vec![0x123, 0x123]));
-    assert_eq!(given.texts("frame.kind"), [some("Data"), some("Fd")]);
-    let fast = given.column("frame.kind.Fd.brs");
-    assert_eq!(fast.states, [CellState::Empty, CellState::Value], "a classic frame has no such field");
-    assert!(matches!(&fast.values, ValuesOwned::Bool(flags) if flags[1]), "{fast:?}");
-    assert_eq!(given.bytes("frame.data"), [Some(vec![1, 2]), Some((0..12).collect())]);
-    assert_eq!(given.bytes("Raw"), [None, None]);
+    assert_eq!(given.names(), ["Start", "End", "Text", "Raw"]);
+    assert!(given.bytes("Raw").iter().all(Option::is_some), "the bytes are kept");
+    assert!(
+        matches!(given.fact("Fields"), Some(ScalarOwned::Text(why)) if why.contains("leaves out the definition")),
+        "{:?}",
+        given.track.facts
+    );
 }
 
 #[test]
