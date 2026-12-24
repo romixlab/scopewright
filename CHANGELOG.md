@@ -9,7 +9,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 ### Added
 
 - The left rail's Agent icon opens a panel that starts Claude, Codex, Gemini or a shell in a tile (AI-38).
-- The Agent panel shows a tile per agent with its sign, and a card that goes on with the last one (AI-38).
+- The Agent panel shows each agent with its sign, and goes on with the last one (AI-38).
 - An agent tile's tab shows the sign of its program (AI-25).
 - A Portwright's power reading is an input of the Record panel, with its volts and amperes as levels (REC-21).
 - Settings, Timeline: the spotlight on or off, its animation, the light's width and the card's update time (TL-365).
@@ -133,7 +133,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 ### Fixed
 
 - A lane no longer says "live: being recorded" after Stop until the project is saved (TL-362).
-- An agent's or shell's tile draws Nerd Font icons, prompt signs and emoji, not boxes; the web build does not (AI-25).
+- An agent's or shell's tile draws Nerd Font icons, prompt signs and emoji, not boxes; not on the web (AI-25).
 - Markers show on the timeline, its ruler and its overview, with kind, name and author; a click goes there (TL-366).
 - Agents ask first before an input's wait ends or its format changes, as other projects may use it (AI-3).
 - A sound recording that ends in an error keeps what came before on its tape (DEV-19).

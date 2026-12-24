@@ -12,14 +12,14 @@ use sw_mock_portwright::MockPortwright;
 use ve_widget::Widget;
 use ve_widget::context::Context;
 use ww_api::prelude::MaxLen;
-use ww_si::Millis;
+use ww_si::{Count, Item, Millis};
 
 /// The role the mock dongle is mounted under.
 pub const ROLE: &str = "portwright0";
 
 /// Most frames [until] draws. A limit in time would fail a test on a busy PC, where a frame takes longer: the last of
 /// twenty dongles needs 256 frames.
-pub const FRAMES_MAX: usize = 1_000;
+const FRAMES_MAX: Count<Item, u32> = Count::new(1_000);
 
 /// How long [until] lets the mock's thread work between two frames.
 const FRAME: Millis<u32> = Millis::new(5);
@@ -113,9 +113,9 @@ impl Bench {
 ///
 /// # Panics
 ///
-/// When `done` does not hold within [FRAMES_MAX] frames.
+/// When `done` does not hold within 1000 frames.
 pub fn until<S>(h: &mut Harness<'_, S>, what: &str, done: impl Fn(&Harness<'_, S>) -> bool) {
-    for _frame in 0..FRAMES_MAX {
+    for _frame in 0..FRAMES_MAX.get() {
         h.step();
         if done(h) {
             return;

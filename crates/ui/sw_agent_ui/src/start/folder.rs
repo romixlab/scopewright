@@ -62,16 +62,21 @@ pub(super) fn choose(
         let is_chosen = project.folder.as_ref() != Some(&path);
         return Ok(Folder { path, is_chosen });
     }
-    if from == From::Project {
-        if let Some((path, kept)) = kept.and_then(|kept| Some((own(kept)?, kept))) {
-            return Ok(Folder { path: path.to_owned(), is_chosen: kept.is_folder_chosen });
-        }
-        if let Some(path) = project.file.as_deref().and_then(|file| here.folder_of(file)) {
-            return Ok(Folder { path: path.to_owned(), is_chosen: true });
-        }
+    if let Some(folder) = earlier((project, here), kept).filter(|_| from == From::Project) {
+        return Ok(folder);
     }
     let path = project.folder.clone().ok_or("this app keeps no projects: type a folder for the program")?;
     Ok(Folder { path, is_chosen: false })
+}
+
+/// The folder of the tile's last start `kept`, else the one the person chose for `project`.
+#[cfg(not(target_arch = "wasm32"))]
+fn earlier((project, here): (&Project, &Here), kept: Option<&KeptHere>) -> Option<Folder> {
+    if let Some((path, kept)) = kept.and_then(|kept| Some((own(kept)?, kept))) {
+        return Some(Folder { path: path.to_owned(), is_chosen: kept.is_folder_chosen });
+    }
+    let path = project.file.as_deref().and_then(|file| here.folder_of(file))?;
+    Some(Folder { path: path.to_owned(), is_chosen: true })
 }
 
 /// Makes the folder the app keeps `projects` in, if `folder` is that one: before the first save there is none.

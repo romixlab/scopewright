@@ -136,6 +136,16 @@ impl AgentWidget {
     }
 }
 
+/// Draws the card of the program in `live` once it ended; what the person chose on it.
+fn ended_card(page: &StartPage, live: &Live, ui: &mut Ui) -> Option<After> {
+    let outcome = live.area.outcome()?;
+    let (name, preset) = (live.seat.name.as_str(), live.seat.preset);
+    let (past, off) = (page.past(), page.off_again(preset));
+    let after = ended::ui(ui, Stopped { name, preset, outcome: Some(&outcome), past, off });
+    page.notices(ui);
+    after
+}
+
 /// Whether the person types into what is drawn in `room`: it has the keyboard, and a key or a text came.
 fn is_typed_in(ctx: &egui::Context, room: Rect) -> bool {
     let is_key = |event: &Event| matches!(event, Event::Text(_) | Event::Paste(_) | Event::Key { pressed: true, .. });
@@ -161,13 +171,7 @@ impl Ready {
         let name = live.seat.name.as_str();
         // All of the tile takes a drop, the row under the terminal and the card of an ended program too.
         let whole = ui.available_rect_before_wrap();
-        let mut after = None;
-        if let Some(outcome) = live.area.outcome() {
-            let preset = live.seat.preset;
-            let (past, off) = (self.page.past(), self.page.off_again(preset));
-            after = ended::ui(ui, Stopped { name, preset, outcome: Some(&outcome), past, off });
-            self.page.notices(ui);
-        }
+        let after = ended_card(&self.page, live, ui);
         let (waits, is_cut_off) = (self.strip.wants(ui.ctx(), name), self.linked.wants());
         let mut is_ended = false;
         let left = ui.available_rect_before_wrap();
