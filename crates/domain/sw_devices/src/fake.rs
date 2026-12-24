@@ -86,6 +86,7 @@ impl FakeHub {
             key: key.clone(),
             product: product.to_owned(),
             short_name: short_name.map(str::to_owned),
+            board: None,
             serial: serial.to_owned(),
             api: Some(format!("{product}_api@0.1.0")),
             presence: Presence::Present,

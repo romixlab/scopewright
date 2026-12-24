@@ -14,6 +14,7 @@ code:
   - crates/ui/sw_tree_ui/src/property.rs
   - crates/ui/sw_tree_ui/src/stream.rs
   - crates/ui/sw_tree_ui/src/watching.rs
+  - crates/domain/sw_tree/src/hole.rs
   - crates/ui/sw_tree_ui/src/outcome.rs
 ---
 
@@ -25,3 +26,6 @@ code:
   `effects.rs`. Answers as Rust expressions or debug: `outcome.rs`.
 - A trait that a `_ui` crate shows on its own offers its dedicated view, for one element, all of an array or every
   place at once (`dedicated.rs`).
+- A part whose trait the device names without its definition, and that no embedded snapshot defines, is a hole
+  (`sw_tree/src/hole.rs`). It closes only its own branch: the view, the sources and the agents' paths name the part, its
+  trait and what helps, and serve the rest.

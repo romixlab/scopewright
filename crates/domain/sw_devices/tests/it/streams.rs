@@ -1,10 +1,10 @@
 //! The streams found by walking a device's API.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use sw_devices::{Blocked, DeviceStream, ELEMENTS_MAX, ElementKey, Feed, PROPERTIES_MAX, StreamsError, device_streams};
 use sw_fake_device::{CONSOLE_NAMES, ConsoleNameOwned, FakeMeter, FakePortwright};
 use wire_weaver::by_path::{ByPath, PathAnswer, PathOp};
-use wire_weaver::call::{BoxFuture, Error};
+use wire_weaver::call::{BoxFuture, Error, ErrorKind};
 use wire_weaver::ww_api::prelude::{SerializeShrinkWrapOwned as _, UNib32};
 use wire_weaver::{CallContext, ValidIndicesOwned};
 use ww_self::{ApiBundleOwned, ApiItemKindOwned, TypeOwned};
@@ -15,13 +15,20 @@ struct Changed {
     api: Option<ApiBundleOwned>,
     /// What each array answers as its elements, instead of the device's own.
     elements: Option<ValidIndicesOwned>,
+    /// The reads that still fail, and how.
+    failing: Mutex<(usize, fn() -> Error)>,
 }
 
 impl Changed {
     fn new() -> Self {
         let inner = FakePortwright::new();
         let api = inner.api().map(|api| (*api).clone());
-        Self { inner, api, elements: None }
+        Self {
+            inner,
+            api,
+            elements: None,
+            failing: Mutex::new((0, || Error::unavailable("gone"))),
+        }
     }
 }
 
@@ -31,6 +38,13 @@ impl ByPath for Changed {
     }
 
     fn request<'a>(&'a self, cx: &'a CallContext, path: &'a [u32], op: PathOp) -> BoxFuture<'a, Result<PathAnswer, Error>> {
+        if matches!(op, PathOp::Read) {
+            let mut failing = self.failing.lock().expect("no test panicked with it");
+            if failing.0 > 0 {
+                failing.0 -= 1;
+                return Box::pin(core::future::ready(Err(failing.1())));
+            }
+        }
         match (&self.elements, &op) {
             (Some(elements), PathOp::Read) => {
                 let bytes = elements.to_ww_bytes_owned().expect("indices encode");
@@ -123,12 +137,38 @@ async fn a_device_without_introspection_has_no_list() {
 }
 
 #[tokio::test]
-async fn an_array_past_the_limit_is_an_error_not_a_cut_list() {
+async fn an_array_past_the_limit_is_a_gap_not_a_cut_list() {
     let mut device = Changed::new();
     let max = u32::try_from(ELEMENTS_MAX).expect("the limit fits u32");
     device.elements = Some(ValidIndicesOwned::Range(UNib32(0)..UNib32(max + 1)));
-    let refused = device_streams(&device, &CallContext::local()).await;
-    assert!(matches!(refused, Err(StreamsError::TooLarge { max: ELEMENTS_MAX, .. })), "{refused:?}");
+    let found = device_streams(&device, &CallContext::local()).await.expect("the rest is listed");
+    assert!(found.streams.iter().all(|s| !s.name.contains('[')), "{:?}", found.streams);
+    let console = found.gaps.iter().find(|gap| gap.name == "console").expect("the array is told as missing");
+    assert!(matches!(console.why, StreamsError::TooLarge { max: ELEMENTS_MAX, .. }), "{console:?}");
+}
+
+/// The page of a board is busy for seconds while the app starts, so an answer comes too late (P2482#24dec-1354).
+#[tokio::test]
+async fn a_late_answer_about_an_array_is_asked_for_again() {
+    let device = Changed::new();
+    let all = device_streams(&device, &CallContext::local()).await.expect("the streams are listed").streams;
+    *device.failing.lock().expect("free") = (2, || Error::from_kind(ErrorKind::DeadlineExceeded));
+    let found = device_streams(&device, &CallContext::local()).await.expect("the streams are listed");
+    assert_eq!(found.streams, all);
+    assert!(found.gaps.is_empty(), "{:?}", found.gaps);
+}
+
+#[tokio::test]
+async fn an_array_that_does_not_answer_hides_no_other_stream() {
+    let device = Changed::new();
+    *device.failing.lock().expect("free") = (1, || Error::unavailable("gone"));
+    let found = device_streams(&device, &CallContext::local()).await.expect("the rest is listed");
+    assert!(found.streams.iter().any(|s| s.name == "ticks"), "{:?}", found.streams);
+    assert!(
+        matches!(found.gaps.as_slice(), [gap] if matches!(gap.why, StreamsError::Device(_))),
+        "{:?}",
+        found.gaps
+    );
 }
 
 #[tokio::test]
@@ -185,4 +225,23 @@ async fn too_many_properties_hide_no_stream() {
     assert_eq!(others, streams);
     assert_eq!(properties.len(), PROPERTIES_MAX);
     assert_eq!(found.left_out.get(), 4, "three past the bound, one with a path too long");
+}
+
+#[tokio::test]
+async fn a_part_without_a_definition_hides_no_other_stream() {
+    let mut device = Changed::new();
+    sw_fake_device::leave_out(device.api.as_mut().expect("the fake's API"), "plug");
+    let found = device_streams(&device, &CallContext::local()).await.expect("the rest is listed");
+    let whole = device_streams(&FakePortwright::new(), &CallContext::local()).await.expect("every stream");
+    let rest: Vec<_> = whole.streams.into_iter().filter(|s| !s.name.starts_with("plug.")).collect();
+    assert_eq!(found.streams, rest);
+    let [gap] = found.gaps.as_slice() else {
+        panic!("one gap: {:?}", found.gaps)
+    };
+    assert_eq!(gap.name, "plug");
+    assert!(
+        matches!(&gap.why, StreamsError::Undefined(hole) if hole.named == "acme_api::PlugApi of acme_api 0.3.1"),
+        "{:?}",
+        gap.why
+    );
 }

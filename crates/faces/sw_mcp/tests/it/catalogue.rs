@@ -2,6 +2,8 @@
 
 use crate::Bench;
 use serde_json::{Value, json};
+use std::sync::Arc;
+use sw_fake_device::FakePortwright;
 
 fn paths(page: &Value) -> Vec<&str> {
     page["commands"]
@@ -102,4 +104,18 @@ async fn a_wrong_path_says_what_is_there() {
     assert!(role.contains("PW-9"), "{role}");
     let bad = bench.error("describe", json!({ "path": "capture..items" })).await;
     assert!(bad.contains("segment"), "{bad}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_part_without_a_definition_is_listed_with_why_it_is_closed() {
+    let bench = Bench::new().await;
+    let holed = FakePortwright::with_model(|model| sw_fake_device::leave_out(model, "plug"));
+    bench.commands.mount("holed0", Arc::new(holed)).expect("holed0 is a role");
+    let page = bench.ok("list", json!({ "prefix": "devices.holed0" })).await;
+    let entries = page["commands"].as_array().expect("a list");
+    let plug = entries.iter().find(|entry| entry["path"] == "devices.holed0.plug").expect("the part is named");
+    assert!(plug["summary"].as_str().is_some_and(|text| text.contains("acme_api::PlugApi")), "{plug}");
+    assert!(paths(&page).contains(&"devices.holed0.bank[i].threshold"), "the rest: {:?}", paths(&page));
+    let refused = bench.error("describe", json!({ "path": "devices.holed0.plug.vbus_cycle" })).await;
+    assert!(refused.contains("does not know the definition of acme_api::PlugApi"), "{refused}");
 }

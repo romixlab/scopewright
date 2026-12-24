@@ -564,6 +564,33 @@ pub fn vbus_cycle_args(off: Millis<u32>) -> Result<Vec<u8>, ShrinkWrapError> {
     Ok(wr.finish_and_take()?.to_vec())
 }
 
+/// The crate [leave_out] says the definition is in.
+pub const HOLE_CRATE: &str = "acme_api";
+
+/// Takes the definition of the trait of the root item `item` out of `model`: only its name in [HOLE_CRATE] stays, as
+/// firmware sends a trait whose crate the app has no API snapshot of.
+///
+/// # Panics
+///
+/// When the root has no trait `item`.
+pub fn leave_out(model: &mut ApiBundleOwned, item: &str) {
+    let found = model.root.items.iter().find(|found| found.ident == item).expect("an item of the root");
+    let trait_idx = match found.kind {
+        ww_self::ApiItemKindOwned::Trait { trait_idx, .. } => Some(trait_idx),
+        _ => None,
+    };
+    let trait_idx = trait_idx.expect("the item is a trait");
+    let location = model.traits.get_mut(trait_idx.0 as usize).expect("the model lists its traits");
+    let trait_name = match &*location {
+        ww_self::ApiLevelLocationOwned::InLine { level, .. } => Some(level.trait_name.clone()),
+        _ => None,
+    };
+    let trait_name = trait_name.expect("the trait is not left out yet");
+    let crate_idx = ww_api::prelude::UNib32(u32::try_from(model.ext_crates.len()).expect("few crates"));
+    model.ext_crates.push(FullVersionOwned::new(HOLE_CRATE.to_owned(), VersionOwned::new(0, 3, 1)));
+    *location = ww_self::ApiLevelLocationOwned::SkippedFullVersion { crate_idx, trait_name, signature: Vec::new() };
+}
+
 /// A fake's model, decoded from `bytes` once and cached in `once`, with its generics instantiated.
 fn cached_api(once: &'static OnceLock<Arc<ApiBundleOwned>>, bytes: &'static [u8]) -> Arc<ApiBundleOwned> {
     once.get_or_init(|| {

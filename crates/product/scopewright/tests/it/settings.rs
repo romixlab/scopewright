@@ -423,17 +423,19 @@ fn the_drawing_page_keeps_a_renderer_for_the_next_start() {
     let drawing = scopewright::Drawing {
         in_use: "WebGL2",
         setting: Choice::Auto,
-        forced: false,
+        forced: None,
+        refused: Vec::new(),
         keep: Box::new(keep),
     };
-    scopewright::App::show_drawing(&h.ctx, drawing);
+    let ctx = h.ctx.clone();
+    h.state().show_drawing(&ctx, drawing);
     h.state_mut().open_settings("drawing");
     h.run_steps(4);
     h.get_by_label_contains("Draws with WebGL2 now");
-    h.get_by_label("WebGPU").click();
+    h.get_by_role_and_label(Role::RadioButton, "WebGPU").click();
     h.run_steps(4);
     h.get_by_label_contains("the browser is full");
-    h.get_by_label("WebGL2").click();
+    h.get_by_role_and_label(Role::RadioButton, "WebGL2").click();
     h.run_steps(4);
     assert_eq!(*kept.lock().expect("no test panicked with it"), [Choice::WebGpu, Choice::WebGl]);
     assert!(h.query_by_label_contains("the browser is full").is_none(), "kept now");

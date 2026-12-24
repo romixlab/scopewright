@@ -9,6 +9,12 @@ A word in capitals stands for a value of an earlier answer. Recording needs no a
 {"tool":"query","arguments":{"path":"session.sources.list"}}
 ```
 
+   A device or a part of it that is not in the list is in this one, with the reason:
+
+```json
+{"tool":"query","arguments":{"path":"session.sources.missing"}}
+```
+
 2. Start. `"Gathering"` puts the run on the tape everything goes to; `{"Own":{"name":"boot"}}` on a tape of its own.
    Without `sources` it records what the person has chosen in the app. While a run records, another call adds its sources.
 

@@ -416,14 +416,21 @@ fn heading<'a>(role: &'a str, kind: &'a str) -> (&'a str, &'a str) {
 }
 
 /// The colour of the device under `role`, one of the theme's categories: the same on every panel, and the next one for
-/// the next number of a role, `portwright1` after `portwright0`. `None` without a role.
+/// the next number of a role: `portwright1` after `portwright0`, `b135b_2` after `b135b`. `None` without a role.
 // TODO(PLAT-75): the timeline's lanes of the device take it too.
 pub fn role_colour(role: &str, tokens: &Tokens) -> Option<Color32> {
     if role.is_empty() {
         return None;
     }
     let palette = &tokens.colors.cat;
-    palette.get(role.bytes().map(usize::from).sum::<usize>() % palette.len()).copied()
+    // "b135b" is the first of its kind, "b135b_2" the second.
+    let next = role
+        .rsplit_once('_')
+        .and_then(|(board, number)| Some((board, number.parse::<u8>().ok()?.checked_sub(1)?)));
+    let (name, after) = next.unwrap_or((role, 0));
+    palette
+        .get((name.bytes().map(usize::from).sum::<usize>() + usize::from(after)) % palette.len())
+        .copied()
 }
 
 #[cfg(test)]
@@ -447,6 +454,8 @@ mod tests {
     #[test]
     fn two_devices_of_one_product_have_two_colours() {
         let tokens = Tokens::dark();
+        assert_ne!(role_colour("b135b", &tokens), role_colour("b135b_2", &tokens));
+        assert_ne!(role_colour("b135b_2", &tokens), role_colour("b135b_3", &tokens));
         let first = role_colour("portwright0", &tokens);
         assert!(first.is_some());
         assert_eq!(first, role_colour("portwright0", &tokens));

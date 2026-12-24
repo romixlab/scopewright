@@ -3,6 +3,7 @@
 //! A [Path] is what a request names on the wire ([Path::wire]); its text by name, `bank[0].enabled`, is what a
 //! layout and an agent name ([Path::named], [Path::parse]).
 
+use crate::hole::{Hole, hole_of};
 use core::fmt;
 use ww_self::{ApiBundleOwned, ApiItemKindOwned, ApiItemOwned, ApiLevelOwned};
 
@@ -30,6 +31,8 @@ pub enum PathError {
     NotTrait(String),
     /// The index is no number: `bank[x]`.
     BadIndex(String),
+    /// The path goes on into a part this app does not know the definition of.
+    Hole(Hole),
     /// The path does not fit the model it was read against.
     Model(String),
 }
@@ -41,6 +44,7 @@ impl fmt::Display for PathError {
             Self::NotArray(name) => write!(f, "`{name}` is no array, so it takes no index"),
             Self::NotTrait(name) => write!(f, "`{name}` holds no items"),
             Self::BadIndex(text) => write!(f, "`{text}` is no array index"),
+            Self::Hole(hole) => hole.fmt(f),
             Self::Model(why) => write!(f, "the path does not fit the API: {why}"),
         }
     }
@@ -118,19 +122,18 @@ impl Path {
     ///
     /// [PathError] when an id is not in `model`.
     pub fn named(&self, model: &ApiBundleOwned) -> Result<String, PathError> {
-        let mut level = &model.root;
+        let mut inside = Inside::Level(&model.root);
         let mut text = String::new();
         for piece in &self.0 {
             match *piece {
                 Piece::Item(id) => {
+                    let level = inside.level(model, &id.to_string())?;
                     let item = level.items.iter().find(|item| item.id.0 == id).ok_or_else(|| PathError::NoItem(id.to_string()))?;
                     if !text.is_empty() {
                         text.push('.');
                     }
                     text.push_str(&item.ident);
-                    if let ApiItemKindOwned::Trait { .. } = item.kind {
-                        level = item.get_as_level(model).map_err(|error| PathError::Model(error.to_string()))?;
-                    }
+                    inside = Inside::Item(item);
                 }
                 Piece::Index(index) => text.push_str(&format!("[{index}]")),
             }
@@ -145,11 +148,10 @@ impl Path {
     /// [PathError] when no item has a name of it, or an index follows an item that is no array.
     pub fn parse(named: &str, model: &ApiBundleOwned) -> Result<Self, PathError> {
         let mut path = Self::root();
-        let mut level = Some(&model.root);
+        let mut inside = Inside::Level(&model.root);
         for segment in named.split('.').filter(|segment| !segment.is_empty()) {
             let (name, index) = split_index(segment)?;
-            let here = level.ok_or_else(|| PathError::NotTrait(segment.to_owned()))?;
-            let item = find(here, name)?;
+            let item = find(inside.level(model, segment)?, name)?;
             path = path.item(item.id.0);
             if let Some(index) = index {
                 if !item.is_array() {
@@ -157,12 +159,33 @@ impl Path {
                 }
                 path = path.index(index);
             }
-            level = match item.kind {
-                ApiItemKindOwned::Trait { .. } => Some(item.get_as_level(model).map_err(|error| PathError::Model(error.to_string()))?),
-                _ => None,
-            };
+            inside = Inside::Item(item);
         }
         Ok(path)
+    }
+}
+
+/// Where a walk along a path stands. The level inside an item is looked up only when the path goes on, so that a path
+/// may end at a hole.
+enum Inside<'a> {
+    Level(&'a ApiLevelOwned),
+    Item(&'a ApiItemOwned),
+}
+
+impl<'a> Inside<'a> {
+    /// The level here, in which `next` is looked for.
+    fn level(&self, model: &'a ApiBundleOwned, next: &str) -> Result<&'a ApiLevelOwned, PathError> {
+        let item = match self {
+            Self::Level(level) => return Ok(level),
+            Self::Item(item) => item,
+        };
+        if !matches!(item.kind, ApiItemKindOwned::Trait { .. }) {
+            return Err(PathError::NotTrait(next.to_owned()));
+        }
+        if let Some(hole) = hole_of(item, model) {
+            return Err(PathError::Hole(hole));
+        }
+        item.get_as_level(model).map_err(|error| PathError::Model(error.to_string()))
     }
 }
 

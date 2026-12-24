@@ -58,6 +58,8 @@ pub struct Start {
     pub device: Option<String>,
     /// Moves the pointer over the app, so that it draws every frame.
     pub busy: bool,
+    /// JavaScript that runs before the page's own scripts: what the browser keeps for the page, or lacks.
+    pub before: &'static str,
 }
 
 /// A served start page and what its harness told.
@@ -75,8 +77,8 @@ struct Shared {
     seen: Mutex<Seen>,
     told: Condvar,
     from_device: AtomicU64,
-    /// Asks the page for a picture of its canvas.
-    ask: Mutex<Option<mpsc::UnboundedSender<()>>>,
+    /// Asks something of the page's harness, in its words.
+    ask: Mutex<Option<mpsc::UnboundedSender<String>>>,
 }
 
 fn locked<T>(of: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -92,7 +94,8 @@ impl Page {
     #[must_use]
     pub fn start(start: Start) -> Self {
         let site = format!("http://{}", start.bundle);
-        let harness = format!("<script>{}</script>", HARNESS.replace("{busy}", if start.busy { "true" } else { "false" }));
+        let harness = HARNESS.replace("{busy}", if start.busy { "true" } else { "false" });
+        let harness = format!("<script>{harness}\n{}</script>", start.before);
         let (html, head) = match &start.front {
             Front::Site(index) => (index.replace("import(\"./", &format!("import(\"{site}/")), ""),
             Front::Dongle => (DONGLE.replace(SITE, &site), DONGLE_HEAD),
@@ -156,11 +159,21 @@ impl Page {
         self.shared.from_device.load(Ordering::Acquire)
     }
 
+    /// Clicks the canvas at the point `x`, `y` of the page in CSS pixels, from its top left; a `y` below 0 counts from the bottom.
+    /// `None` when the page is gone.
+    pub fn click(&self, (x, y): (i32, i32)) -> Option<()> {
+        self.ask(format!("click {x} {y}"))
+    }
+
+    fn ask(&self, what: String) -> Option<()> {
+        locked(&self.shared.ask).as_ref()?.send(what).ok()
+    }
+
     /// The canvas as PNG; `None` when the page does not draw any more.
     #[must_use]
     pub fn picture(&self) -> Option<Vec<u8>> {
         let before = locked(&self.shared.seen).pictures.len();
-        locked(&self.shared.ask).as_ref()?.send(()).ok()?;
+        self.ask("picture".to_owned())?;
         self.wait(PICTURE_PATIENCE, |seen| seen.pictures.len() > before).ok()?.pictures.pop()
     }
 }
@@ -218,7 +231,7 @@ async fn report(stream: TcpStream, shared: &Shared) -> io::Result<()> {
                 Some(Ok(_)) => {}
                 Some(Err(_)) | None => return Ok(()),
             },
-            Some(()) = asked.recv() => socket.send(Message::Text("picture".into())).await.map_err(io::Error::other)?,
+            Some(what) = asked.recv() => socket.send(Message::Text(what.into())).await.map_err(io::Error::other)?,
         }
     }
 }

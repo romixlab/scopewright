@@ -9,6 +9,7 @@ use serde_json::{Map, Value, json};
 use std::sync::Arc;
 use sw_api::Scopewright as _;
 use sw_settings::ReplySize;
+use sw_tree::hole_of;
 use wire_weaver::CallContext;
 use wire_weaver::by_path::ByPath as _;
 use wire_weaver::ww_api::mount::{MountNameOwned, MountPresenceOwned};
@@ -105,6 +106,9 @@ fn level_of<'m>(model: &'m ApiBundleOwned, chain: &[u32]) -> Result<&'m ApiLevel
             .iter()
             .find(|item| item.id.0 == *id)
             .ok_or_else(|| FaceError::model("a level of the walk"))?;
+        if let Some(hole) = hole_of(item, model) {
+            return Err(FaceError::Model(hole.into()));
+        }
         level = item.get_as_level(model).map_err(|error| FaceError::Model(error.into()))?;
     }
     Ok(level)
@@ -290,6 +294,13 @@ impl Entry {
         }
     }
 
+    /// The entry of an area this app has no definition of: its summary says so in place of its commands.
+    fn hole(path: String, item: &ApiItemOwned, model: &ApiBundleOwned) -> Self {
+        let told = hole_of(item, model).map(|hole| format!("Closed: {hole}."));
+        let area = Self::area(path, item);
+        Self { summary: told.unwrap_or(area.summary), ..area }
+    }
+
     fn json(&self) -> Value {
         let effects: Vec<&str> = self.effects.names().collect();
         let mut entry = Map::new();
@@ -317,7 +328,10 @@ fn walk(model: &ApiBundleOwned, level: &ApiLevelOwned, prefix: &str, out: &mut V
         match &item.kind {
             ApiItemKindOwned::Keys { .. } | ApiItemKindOwned::Mount { .. } => {}
             ApiItemKindOwned::Trait { .. } => {
-                let Ok(inner) = item.get_as_level(model) else { continue };
+                let Ok(inner) = item.get_as_level(model) else {
+                    out.push(Entry::hole(path, item, model));
+                    continue;
+                };
                 if item.is_array() {
                     out.push(Entry::of(path.clone(), item));
                     walk(model, inner, &format!("{path}[i]."), out);
