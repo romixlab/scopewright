@@ -420,9 +420,11 @@ mod tests {
     fn a_script_that_decodes_nothing_says_why() {
         let gone = unready(Unready::Gone);
         assert!(matches!(gone, CallError::Api(SessionError::UnknownDecoder)), "{gone:?}");
-        for why in [Unready::Waits, Unready::NoLanguage, Unready::Faulty("line 3: no".to_owned())] {
+        for why in [Unready::Waits, Unready::NoLanguage] {
             let said = unready(why);
-            assert!(matches!(said, CallError::Common(_)), "{said:?}");
+            assert!(matches!(said, CallError::Unavailable(_)), "{said:?}");
         }
+        let faulty = unready(Unready::Faulty("line 3: no".to_owned()));
+        assert!(matches!(faulty, CallError::Common(_)), "{faulty:?}");
     }
 }
