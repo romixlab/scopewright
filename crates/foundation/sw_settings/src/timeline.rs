@@ -77,11 +77,16 @@ impl TryFrom<u8> for FoldedHeight {
     type Error = String;
 
     fn try_from(points: u8) -> Result<Self, String> {
-        if (Self::MIN..=Self::MAX).contains(&points) {
-            Ok(Self(points))
-        } else {
-            Err(format!("a folded lane is {} to {} points high, not {points}", Self::MIN, Self::MAX))
-        }
+        within(points, (Self::MIN, Self::MAX), "a folded lane's height").map(Self)
+    }
+}
+
+/// `points` where they lie from `min` to `max`; else an error that names `what` they are.
+fn within(points: u8, (min, max): (u8, u8), what: &str) -> Result<u8, String> {
+    if (min..=max).contains(&points) {
+        Ok(points)
+    } else {
+        Err(format!("{what} is {min} to {max} points, not {points}"))
     }
 }
 
@@ -167,11 +172,7 @@ impl TryFrom<u8> for TorchWidth {
     type Error = String;
 
     fn try_from(points: u8) -> Result<Self, String> {
-        if (Self::MIN..=Self::MAX).contains(&points) {
-            Ok(Self(points))
-        } else {
-            Err(format!("the light is {} to {} points wide, not {points}", Self::MIN, Self::MAX))
-        }
+        within(points, (Self::MIN, Self::MAX), "the light's width").map(Self)
     }
 }
 
