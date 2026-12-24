@@ -226,6 +226,14 @@ impl Process {
         self.session_of(crate::calls::connection(cx))
     }
 
+    /// Notes a call of `connection` on session `id` that does more than read: the project is then no other caller's own.
+    pub(crate) fn acted(&self, connection: Connection, id: SessionId) {
+        let session = self.with_sessions(|sessions| sessions.get(id).cloned());
+        if let Some(session) = session.filter(|session| !session.is_own_of(self.actors.arrival(connection))) {
+            session.set_maker(None);
+        }
+    }
+
     /// The session `connection` acts on.
     pub(crate) fn session_of(&self, connection: Connection) -> Arc<Session> {
         locked(&self.sessions).of(connection).clone()

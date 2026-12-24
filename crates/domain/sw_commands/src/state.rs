@@ -119,6 +119,8 @@ pub(crate) struct Session {
     pub(crate) record: [u8; 16],
     /// The name `session.new` gave it, shown while its project is untitled.
     name: Mutex<MaxLen<String, SESSION_NAME_MAX>>,
+    /// Who made its project with a command in this run: see [`Self::is_own_of`].
+    maker: Mutex<Option<sw_actors::Arrival>>,
     /// The person gave it a name ([Self::rename_to]), which then also names its file once saved.
     named: AtomicBool,
     pub(crate) tapes: Mutex<Tapes>,
@@ -211,6 +213,7 @@ impl Session {
             takes: crate::sound_take::Takes::default(),
             record,
             name: Mutex::new(name),
+            maker: Mutex::default(),
             named: AtomicBool::new(false),
             tapes: Mutex::new(tapes),
             demo: Mutex::default(),
@@ -242,6 +245,18 @@ impl Session {
     /// The flag that tells, without a lock, whether a recording runs.
     pub(crate) fn recording(&self) -> &Arc<AtomicBool> {
         &self.recording
+    }
+
+    /// Notes who made the project, new and empty; `None` once it is not that caller's own any more.
+    pub(crate) fn set_maker(&self, maker: Option<sw_actors::Arrival>) {
+        *locked(&self.maker) = maker;
+    }
+
+    /// Whether the project is the `caller`'s own: it made it in this run, and nobody else called a command there that
+    /// does more than read. One that was opened is nobody's own, nor is the project at start or the one that takes a
+    /// closed one's place.
+    pub(crate) fn is_own_of(&self, caller: Option<sw_actors::Arrival>) -> bool {
+        caller.is_some() && *locked(&self.maker) == caller
     }
 
     /// Gives the untitled session `name`, which its tab shows and its first save takes for the file.

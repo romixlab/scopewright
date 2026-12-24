@@ -179,8 +179,11 @@ impl Asked {
         read_only::refuses(&self.path, read, self.acting) && process.session(cx).read_only()
     }
 
-    /// Leaves what let the call run for the device's act.
+    /// Notes that the call runs, and leaves what let it run for the device's act.
     pub(crate) fn bind(self, process: &Process, actor: ActorId, approver: Option<ActorId>, via: Authority) {
+        if self.declared != Effects::READ {
+            process.acted(Connection(self.key.connection), self.session);
+        }
         if !self.bound {
             return;
         }

@@ -43,6 +43,7 @@ pub(crate) async fn open(process: &Arc<Process>, cx: &CallContext) -> Reply<Sess
     let session = opening::make((process, cx), name, |record| opening::untitled(process, record, sw_can::carrying_frames))?;
     // Before a window shows the session: the window lays the demo out apart from the person's tiles.
     session.is_demo.store(true, Ordering::Release);
+    session.set_maker(process.actors.arrival(connection(cx)));
     if let Err(error) = fill(process, cx, (&session, me.id)).await {
         // no one is on it, and it has not all the scenes
         drop(process.remove(session.id));
