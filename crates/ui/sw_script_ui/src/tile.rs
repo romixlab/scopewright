@@ -1,5 +1,6 @@
 //! The parts of the script tile around its text: the list of scripts, the buttons, and the text of another writer.
 
+use crate::manage::WAITS;
 use crate::output;
 use crate::view::{ScriptAsk, ScriptView, written_out};
 use egui::{RichText, ScrollArea, TextEdit, Ui, WidgetInfo, WidgetType};
@@ -29,42 +30,58 @@ fn use_word(used_as: ScriptUse) -> &'static str {
     }
 }
 
-/// Offers `scripts` and New for each use. `is_gone`: the script the tile showed is not in the project.
-pub(crate) fn choose(ui: &mut Ui, scripts: &[ScriptInfoOwned], is_gone: bool) -> Option<Choice> {
-    let mut choice = None;
+/// Offers `scripts` and New for each use. `is_gone`: the script the tile showed is not in the project. `is_waiting`: a
+/// request of the tile has no answer yet.
+pub(crate) fn choose(ui: &mut Ui, scripts: &[ScriptInfoOwned], (is_gone, is_waiting): (bool, bool)) -> Option<Choice> {
     if is_gone {
         ve_theme::props::notice(ui, Tone::Warn, "The script this tile showed is not in this project any more.");
     }
-    ui.horizontal_wrapped(|ui| {
-        for (used_as, help) in [
-            (ScriptUse::Program, "A program calls commands: it sets devices, captures and measures. You run it."),
-            (ScriptUse::Analysis, "An analysis reads a track and writes others. It calls no commands."),
-            (ScriptUse::Decoder, "A decoder reads items and writes decoded ones. It calls no commands."),
-        ] {
-            if ui.add(ActionButton::new(format!("New {}", use_word(used_as)), help)).clicked() {
-                choice = Some(Choice::New(used_as));
-            }
-        }
-    });
+    let choice = ui.horizontal_wrapped(|ui| new_ones(ui, is_waiting)).inner;
     if scripts.is_empty() {
         ve_theme::props::hint(ui, "The project has no scripts yet.");
         return choice;
     }
     ui.section_header("Scripts of the project", "The programs, analyses and decoders kept in the project");
-    ScrollArea::vertical().id_salt("scripts").auto_shrink([false; 2]).show(ui, |ui| {
-        for info in scripts {
-            ui.horizontal(|ui| {
-                let name = sw_panels::shown(&info.name);
-                if ui.add(ActionButton::new(name, "Shows this script in the tile")).clicked() {
-                    choice = Some(Choice::Open(info.script));
-                }
-                ui.muted_label(use_word(info.used_as));
-                if info.waits {
-                    ui.badge("came with the project", Tone::Warn, "It has not run here yet. Read it before you run it.");
-                }
-            });
+    ScrollArea::vertical()
+        .id_salt("scripts")
+        .auto_shrink([false; 2])
+        .show(ui, |ui| listed(ui, scripts, None))
+        .inner
+        .or(choice)
+}
+
+/// New for each use. One click makes one script: they are off until the last request is answered.
+pub(crate) fn new_ones(ui: &mut Ui, is_waiting: bool) -> Option<Choice> {
+    let mut choice = None;
+    for (used_as, help) in [
+        (ScriptUse::Program, "A program calls commands: it sets devices, captures and measures. You run it."),
+        (ScriptUse::Analysis, "An analysis reads a track and writes others. It calls no commands."),
+        (ScriptUse::Decoder, "A decoder reads items and writes decoded ones. It calls no commands."),
+    ] {
+        let button = ActionButton::new(format!("New {}", use_word(used_as)), help);
+        if ui.add(button.disabled_because(is_waiting.then_some(WAITS))).clicked() {
+            choice = Some(Choice::New(used_as));
         }
-    });
+    }
+    choice
+}
+
+/// The `scripts`, each a button that opens it; the one `shown` is off.
+pub(crate) fn listed(ui: &mut Ui, scripts: &[ScriptInfoOwned], shown: Option<ScriptId>) -> Option<Choice> {
+    let mut choice = None;
+    for info in scripts {
+        ui.horizontal(|ui| {
+            let why = (shown == Some(info.script)).then_some("the tile shows it now");
+            let button = ActionButton::new(sw_panels::shown(&info.name), "Shows this script in the tile");
+            if ui.add(button.disabled_because(why)).clicked() {
+                choice = Some(Choice::Open(info.script));
+            }
+            ui.muted_label(use_word(info.used_as));
+            if info.waits {
+                ui.badge("came with the project", Tone::Warn, "It has not run here yet. Read it before you run it.");
+            }
+        });
+    }
     choice
 }
 
@@ -72,7 +89,7 @@ pub(crate) fn choose(ui: &mut Ui, scripts: &[ScriptInfoOwned], is_gone: bool) ->
 /// the system does not close to a script.
 pub(crate) fn strip(ui: &mut Ui, view: &ScriptView, is_waiting: bool, open: Option<&str>) -> Vec<ScriptAsk> {
     let mut asks = Vec::new();
-    let waiting = is_waiting.then_some("the last request has no answer yet");
+    let waiting = is_waiting.then_some(WAITS);
     ui.horizontal_wrapped(|ui| {
         run(ui, view, waiting, &mut asks);
         if let Some(open) = open {

@@ -413,13 +413,7 @@ pub(crate) enum After {
 /// comments and markers as they come, so those not saved are taken back in its file.
 pub(crate) fn close(session: &Session, discard: bool, after: After) -> Reply<()> {
     let mut project = locked(&session.project);
-    #[cfg(not(target_arch = "wasm32"))]
-    if crate::saving::runs(session) {
-        return Err(crate::saving::busy());
-    }
-    if !discard {
-        unsaved_refused(session, project.as_ref())?;
-    }
+    closable(session, project.as_ref(), discard)?;
     let captures = match after {
         After::Untitled => Some(fresh(session)?),
         After::Ended => None,
@@ -434,6 +428,20 @@ pub(crate) fn close(session: &Session, discard: bool, after: After) -> Reply<()>
     }
     moved(session);
     Ok(())
+}
+
+/// Refuses a close of the project of `session` as [close] does.
+pub(crate) fn may_close(session: &Session, discard: bool) -> Reply<()> {
+    closable(session, locked(&session.project).as_ref(), discard)
+}
+
+/// Refuses a close of `project` while a save of it runs, or while it has unsaved changes, unless `discard`.
+fn closable(session: &Session, project: Option<&Project>, discard: bool) -> Reply<()> {
+    #[cfg(not(target_arch = "wasm32"))]
+    if crate::saving::runs(session) {
+        return Err(crate::saving::busy());
+    }
+    if discard { Ok(()) } else { unsaved_refused(session, project) }
 }
 
 /// Stops the recording of `session` and closes its tapes' runs. A `saved` project takes back what it did not save, its
@@ -507,7 +515,7 @@ fn same_file(a: &Path, b: &Path) -> bool {
 fn unsaved_refused(session: &Session, project: Option<&Project>) -> Reply<()> {
     let tapes = session.tapes();
     let changed = project.map_or_else(|| tapes.unstored(), |project| project.unsaved(&tapes));
-    if changed { Err(unsaved()) } else { Ok(()) }
+    if changed || session.has_typed() { Err(unsaved()) } else { Ok(()) }
 }
 
 /// The refusal of a session with changes not saved.

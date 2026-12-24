@@ -142,15 +142,18 @@ pub fn by_agents(checked: &mut Checked, by_agents: Vec<String>) {
     checked.findings.extend(by_agents.into_iter().map(of_all));
 }
 
-/// `checked`, of the revision `revision`, as the command answers it. `changed_by` gives the agent that changed the line
-/// of a call since the person last ran the script.
+/// What is known of a call since the person last ran the script.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Marks {
+    /// The agent that changed its line.
+    pub changed_by: Option<ActorId>,
+    /// The script did it in no run of the person.
+    pub is_new: bool,
+}
+
+/// `checked`, of the revision `revision`, as the command answers it. `marks` says what is known of each call.
 #[must_use]
-pub fn report(
-    checked: &Checked,
-    revision: ScriptRevision,
-    seen: bool,
-    changed_by: &dyn Fn(TextPlace) -> Option<ActorId>,
-) -> CheckReportOwned {
+pub fn report(checked: &Checked, revision: ScriptRevision, seen: bool, marks: &dyn Fn(&Named) -> Marks) -> CheckReportOwned {
     let mut findings: Vec<_> = checked.findings.iter().collect();
     findings.sort_by_key(|noted| noted.at);
     let finding = |noted: &&Noted| FindingOwned {
@@ -158,15 +161,19 @@ pub fn report(
         error: ScriptErrorOwned { at: noted.at, message: message(&noted.message) },
     };
     let shown = effects::shown(&checked.calls);
-    let call = |call: &&Named| CommandCallOwned {
-        at: call.at,
-        path: call.path.clone().and_then(|path| MaxLen::new(path).ok()),
-        effects: if effects::is_too_long(call) {
-            Effects::DESTRUCTIVE
-        } else {
-            call.effects
-        },
-        changed_by: changed_by(call.at),
+    let call = |call: &&Named| {
+        let Marks { changed_by, is_new } = marks(call);
+        CommandCallOwned {
+            at: call.at,
+            path: call.path.clone().and_then(|path| MaxLen::new(path).ok()),
+            effects: if effects::is_too_long(call) {
+                Effects::DESTRUCTIVE
+            } else {
+                call.effects
+            },
+            changed_by,
+            is_new,
+        }
     };
     CheckReportOwned {
         revision,
@@ -192,7 +199,7 @@ mod tests {
         let mut checked = Checked { calls: vec![named], ..Checked::default() };
         common(&crate::head::first_line(), ScriptUse::Decoder, &mut checked);
         assert_eq!(first_error(&checked).and_then(|noted| noted.at), Some(at));
-        let report = report(&checked, ScriptRevision(3), false, &|_| None);
+        let report = report(&checked, ScriptRevision(3), false, &|_| Marks::default());
         assert_eq!((report.calls.len(), report.findings.len()), (0, 1), "the call is an error now");
     }
 
@@ -256,7 +263,10 @@ mod tests {
         };
         let checked = Checked { calls: vec![named(1), named(2)], ..Checked::default() };
         let agent = ActorId(7);
-        let report = report(&checked, ScriptRevision(1), true, &|at| (at.line == 2).then_some(agent));
+        let report = report(&checked, ScriptRevision(1), true, &|call| Marks {
+            changed_by: (call.at.line == 2).then_some(agent),
+            is_new: false,
+        });
         let by: Vec<_> = report.calls.iter().map(|call| call.changed_by).collect();
         assert_eq!(by, [None, Some(agent)], "only the second line is the agent's");
     }
@@ -267,7 +277,7 @@ mod tests {
         common("print(1)", ScriptUse::Program, &mut checked);
         by_agents(&mut checked, vec!["a line went".to_owned()]);
         assert!(first_error(&checked).is_none(), "a warning lets it run");
-        let report = report(&checked, ScriptRevision(1), false, &|_| None);
+        let report = report(&checked, ScriptRevision(1), false, &|_| Marks::default());
         assert_eq!(report.findings[0].error.message.as_str(), "a line went", "a long list never pushes it out");
     }
 
@@ -279,7 +289,7 @@ mod tests {
             effects: Effects::EDIT,
         };
         let checked = Checked { calls: vec![named], ..Checked::default() };
-        let report = report(&checked, ScriptRevision(1), false, &|_| None);
+        let report = report(&checked, ScriptRevision(1), false, &|_| Marks::default());
         assert!(report.more, "the report does not show all");
         assert_eq!((report.calls[0].path.is_none(), report.calls[0].effects), (true, Effects::DESTRUCTIVE));
     }

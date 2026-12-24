@@ -288,6 +288,7 @@ impl Session {
             let tapes = self.tapes();
             let unsaved = project.as_ref().map_or_else(|| tapes.unstored(), |project| project.unsaved(&tapes));
             let saved = project.as_ref().and_then(|project| project.saved().cloned());
+            let unsaved = unsaved || self.has_typed();
             (saved, unsaved, tapes.colour(), tapes.captures().session().wall_zero())
         };
         SessionInfoOwned {
@@ -300,6 +301,11 @@ impl Session {
             colour,
             zero: Nanos::new(zero.0),
         }
+    }
+
+    /// Whether the person typed into a script of it and did not save that.
+    pub(crate) fn has_typed(&self) -> bool {
+        self.scripts.drafts.has_unsaved(self.id)
     }
 
     /// Where this session's data lies and how much there is (PLAT-8).

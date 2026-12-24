@@ -12,8 +12,8 @@ use serde_json::Value as Json;
 use std::sync::Arc;
 use sw_api::Caller;
 use wire_weaver::ValidIndicesOwned;
-use wire_weaver::by_path::{ByPath, PathAnswer, PathOp, Written};
-use wire_weaver::call::{Error, ItemStream, item_source};
+use wire_weaver::by_path::{ByPath, PathAnswer, PathOp, Written, item_at};
+use wire_weaver::call::{Error, ErrorKind, ItemStream, MessageKind, item_source};
 use wire_weaver::prelude::DeserializeShrinkWrapOwned as _;
 use wire_weaver::stream::Positioned;
 use ww_json::JsonError;
@@ -55,6 +55,23 @@ pub enum CallFailed {
     Call(Error),
     /// The command answered its own error.
     Answered(String),
+    /// The callee answered, so it did the call, and the answer cannot be read.
+    Unread(Box<Self>),
+}
+
+impl CallFailed {
+    /// Whether the callee may have done the call all the same: its answer was lost or cannot be read.
+    pub(crate) fn may_have_been_done(&self) -> bool {
+        match self {
+            Self::Unread(_) => true,
+            Self::Call(error) => match error.kind() {
+                ErrorKind::Unavailable | ErrorKind::DeadlineExceeded | ErrorKind::Cancelled | ErrorKind::Internal => true,
+                ErrorKind::MessageTooBig(over) => over.message == MessageKind::Reply,
+                _ => false,
+            },
+            _ => false,
+        }
+    }
 }
 
 impl fmt::Display for CallFailed {
@@ -67,6 +84,7 @@ impl fmt::Display for CallFailed {
             Self::Model(why) => write!(f, "the answer cannot be read: {why}"),
             Self::Call(error) => error.fmt(f),
             Self::Answered(error) => f.write_str(error),
+            Self::Unread(why) => why.fmt(f),
         }
     }
 }
@@ -76,6 +94,7 @@ impl core::error::Error for CallFailed {
         match self {
             Self::Argument { cause: error, .. } | Self::Value(error) => Some(error),
             Self::Call(error) => Some(error),
+            Self::Unread(why) => why.source(),
             _ => None,
         }
     }
@@ -158,7 +177,10 @@ impl Api {
         let Found { command, ids } = table.find(&call.path).ok_or_else(|| CallFailed::Unknown(call.path.clone()))?;
         let (op, answer) = plan(command, call)?;
         let answered = self.root.request(&self.caller.cx(), &ids, op).await.map_err(CallFailed::Call)?;
-        answer.read(&command.model, answered)
+        answer.read(&command.model, answered).map_err(|error| match error {
+            CallFailed::Value(_) | CallFailed::Model(_) => CallFailed::Unread(Box::new(error)),
+            error => error,
+        })
     }
 
     /// Opens the stream at `path`, which `table` holds.
@@ -322,6 +344,16 @@ impl Answer {
     }
 }
 
+/// The value in `encoded`, the bytes of a write to the property at `path` of `model`, as a script reads it; `None` when
+/// there is no such property or the bytes are none of its values.
+#[must_use]
+pub fn written_value(model: &ApiBundleOwned, path: &[u32], encoded: &[u8]) -> Option<Value> {
+    match &item_at(model, path)?.kind {
+        ApiItemKindOwned::Property { ty, .. } => value(model, ty, encoded).ok(),
+        _ => None,
+    }
+}
+
 /// The value of type `ty` in `encoded`. A `Result` gives its value; its error is [CallFailed::Answered].
 fn value(model: &ApiBundleOwned, ty: &TypeOwned, encoded: &[u8]) -> Result<Value, CallFailed> {
     let value = ValueOwned::des_shrink_wrap_dyn(encoded, ty, model).map_err(|error| CallFailed::Model(error.to_string()))?;
@@ -342,6 +374,26 @@ fn value(model: &ApiBundleOwned, ty: &TypeOwned, encoded: &[u8]) -> Result<Value
 mod tests {
     use super::*;
     use ww_self::PropertyAccess;
+
+    #[test]
+    fn a_call_whose_answer_is_lost_may_have_been_done() {
+        let lost = [
+            ErrorKind::DeadlineExceeded,
+            ErrorKind::Unavailable,
+            ErrorKind::Cancelled,
+            ErrorKind::Internal,
+        ];
+        for kind in lost {
+            assert!(CallFailed::Call(Error::new(kind, "lost".to_owned())).may_have_been_done(), "{kind:?}");
+        }
+        for kind in [ErrorKind::Denied, ErrorKind::Unimplemented, ErrorKind::Overloaded] {
+            assert!(!CallFailed::Call(Error::new(kind, "refused".to_owned())).may_have_been_done(), "{kind:?}");
+        }
+        let model = || CallFailed::Model("odd".to_owned());
+        assert!(!model().may_have_been_done(), "it was not sent");
+        assert!(CallFailed::Unread(Box::new(model())).may_have_been_done(), "it was answered");
+        assert!(!CallFailed::Answered("Latched".to_owned()).may_have_been_done(), "the command refused");
+    }
 
     /// The array `items` of what `kind` is.
     fn array_of(kind: ApiItemKindOwned) -> Command {

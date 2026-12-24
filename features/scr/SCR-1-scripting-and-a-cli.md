@@ -13,6 +13,8 @@ code:
   - crates/foundation/sw_process/src/lib.rs
   - crates/product/sw_worker/src/main.rs
   - crates/domain/sw_commands/src/scripts.rs
+  - crates/domain/sw_commands/src/scripts/ending.rs
+  - crates/domain/sw_commands/src/scripts/drafts.rs
   - crates/ui/sw_script_ui/src/tile.rs
   - crates/product/scopewright/src/script_cli.rs
 tests:
@@ -21,10 +23,15 @@ tests:
   - crates/product/sw_worker/tests/it/scripts.rs
   - crates/domain/sw_script_rhai/tests/it/gate.rs
   - crates/domain/sw_script_rhai/tests/it/limits.rs
+  - crates/domain/sw_script_rhai/tests/it/ends.rs
+  - crates/domain/sw_commands/tests/it/script_ends.rs
   - crates/domain/sw_commands/tests/it/made/mod.rs
   - crates/domain/sw_commands/tests/it/save_span.rs
   - crates/domain/sw_commands/tests/it/wait_item.rs
   - crates/ui/sw_script_ui/tests/it/tile.rs
+  - crates/ui/sw_script_ui/tests/it/keeps.rs
+  - crates/ui/sw_script_ui/tests/it/manages.rs
+  - crates/product/scopewright/tests/it/quit_scripts.rs
   - crates/product/scopewright/tests/it/script_cli.rs
 related: [AI-1, AI-6, SCR-3, SCR-4, SCR-5, DEC-6]
 ---
@@ -77,7 +84,16 @@ network, no import and no `eval`.
   refused without one, so it never ends a recording.
 - What scripts and agents append and save as a span has one limit per session: 4 GiB, or a quarter of the RAM limit where
   the session drops its oldest data. What goes past it is refused before it is written.
-- After a run, properties go back to their value from before by the setting, and the tile lists what is still on.
+- After a run, properties go back to their value from before by the setting, and the tile lists what is still on. An
+  entry stays, also over later runs, until it is off or the person chooses Leave on.
+- Closing a project or the app stops its scripts first: their `on_end` runs and values go back on the session they
+  belong to. The question about unsaved changes names the running scripts. What stays on is told before the window
+  goes. A stop of the system does the same without a question.
+- A script that is closed or unbound from its session is stopped before its connection goes. None starts meanwhile.
+- What the person types is a draft of the session. It outlives the tile, counts as unsaved work and saves with the
+  project. A draft whose script another writer changed saves as a script of its own.
+- A call the script never did in a run of the person is marked new on the card. This PC remembers it per project file.
+- The tile shows another script of the project, makes one, and renames or removes its own.
 - A long output continues in a file under the session's folder.
 - `scopewright script check` and `script test` check a script and run it on the demo dongle, without a window.
 

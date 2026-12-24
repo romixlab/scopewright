@@ -16,6 +16,7 @@ use crate::memory;
 use crate::process::Process;
 use crate::project::{self, After, Project};
 use crate::reaching;
+use crate::scripts;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::session::UNTITLED;
 use crate::state::{Session, record_of};
@@ -208,12 +209,17 @@ fn open_new(
     Ok(id)
 }
 
-/// Closes the caller's session, refused while it has unsaved changes unless `discard`: see the module.
-pub(crate) fn close(process: &Process, cx: &CallContext, discard: bool) -> Reply<()> {
+/// Closes the caller's session, refused while it has unsaved changes unless `discard`: see the module. Its scripts end
+/// first, while they are still bound to it; a refused close stops none.
+pub(crate) async fn close(process: &Process, cx: &CallContext, discard: bool) -> Reply<()> {
     let path = if discard { reaching::DISCARDING } else { reaching::CLOSING };
     let session = reaching::checked(process, cx, path)?;
+    project::may_close(&session, discard)?;
+    let _closing = scripts::end_of(process, cx, &session).await?;
+    let left = scripts::left_by(process, &session);
     if process.with_sessions(|sessions| sessions.alone(session.id)) {
         project::close(&session, discard, After::Untitled)?;
+        scripts::closed(process, &session, left);
         // The session goes on with a new project, which is not the one its tiles' agents were started in.
         process.end_seats(session.id);
         session.set_maker(None);
@@ -223,6 +229,7 @@ pub(crate) fn close(process: &Process, cx: &CallContext, discard: bool) -> Reply
         return Ok(());
     }
     project::close(&session, discard, After::Ended)?;
+    scripts::closed(process, &session, left);
     crate::demo_dongle::let_go(&session);
     // A session closed by another caller meanwhile is gone already.
     drop(process.remove(session.id));

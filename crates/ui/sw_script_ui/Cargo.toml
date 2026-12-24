@@ -27,6 +27,8 @@ ww_si = { workspace = true, features = ["std"] }
 # the commands by path, whose table the completion reads
 sw_commands = { workspace = true }
 sw_api = { workspace = true, features = ["local"] }
+# the tile of an agent, to ask the one the person chose
+sw_agent = { workspace = true }
 sw_api_types = { workspace = true, features = ["std"] }
 sw_panels = { workspace = true }
 sw_script = { workspace = true }
@@ -38,10 +40,12 @@ egui = { workspace = true, features = ["default_fonts"] } # text has no height w
 egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
 futures-lite = { workspace = true }
 sw_actors = { workspace = true }
-sw_agent = { workspace = true }
+sw_mock_portwright = { workspace = true }
 sw_panel_testkit = { workspace = true }
+sw_paths = { workspace = true }
 sw_script_rhai = { workspace = true }
 sw_settings = { workspace = true }
+tempfile = { workspace = true }
 
 [lints]
 workspace = true

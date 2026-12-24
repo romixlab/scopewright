@@ -142,7 +142,7 @@ pub use quitting::Unfinished;
 pub use reading::TASK as READ_TASK;
 #[cfg(not(target_arch = "wasm32"))]
 pub use saving::TASK as SAVE_TASK;
-pub use scripts::ScriptsArea;
+pub use scripts::{ScriptDraft, ScriptsArea, ScriptsEnd, StaysOn};
 pub use seats::SeatError;
 pub use session::{FILE_OPEN_TASK, KEEP_TASK, OPEN_TASK, RECENT_TASK, SessionArea, UNTITLED};
 #[cfg(all(feature = "test-support", not(target_arch = "wasm32")))]

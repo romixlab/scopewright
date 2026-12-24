@@ -25,17 +25,17 @@ use ww_api::prelude::MaxLen;
 const WAIT_MAX: Duration = Duration::from_secs(10);
 
 /// A program that cycles the plug.
-const CYCLE: &str = "act devices.pw0.plug.vbus_cycle";
+pub(crate) const CYCLE: &str = "act devices.pw0.plug.vbus_cycle";
 /// The same, and one more command.
-const CYCLE_AND_UNDO: &str = "act devices.pw0.plug.vbus_cycle\nact session.history.undo";
+pub(crate) const CYCLE_AND_UNDO: &str = "act devices.pw0.plug.vbus_cycle\nact session.history.undo";
 
 /// A language of the tests' own: each line is a call, `read PATH`, `act PATH`, or `?` for one it cannot name. A run
 /// calls nothing and ends at once, unless it is held.
 #[derive(Default)]
-struct Lines {
-    is_held: AtomicBool,
+pub(crate) struct Lines {
+    pub(crate) is_held: AtomicBool,
     /// Called once, by the next check.
-    at_check: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+    pub(crate) at_check: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
 
 impl Language for Lines {
@@ -89,13 +89,13 @@ impl Language for Lines {
     }
 }
 
-fn text<const MAX: usize>(text: &str) -> MaxLen<String, MAX> {
+pub(crate) fn text<const MAX: usize>(text: &str) -> MaxLen<String, MAX> {
     MaxLen::new(text.to_owned()).expect("a short text")
 }
 
 /// Why `reply` was refused by the scripts' own error.
 #[track_caller]
-fn refusal<T: std::fmt::Debug>(reply: Result<T, CallError<ScriptsError>>) -> ScriptsError {
+pub(crate) fn refusal<T: std::fmt::Debug>(reply: Result<T, CallError<ScriptsError>>) -> ScriptsError {
     match reply {
         Err(CallError::Api(error)) => error,
         other => panic!("a refusal: {other:?}"),
@@ -103,71 +103,76 @@ fn refusal<T: std::fmt::Debug>(reply: Result<T, CallError<ScriptsError>>) -> Scr
 }
 
 /// `bench` with scripts in [Lines], under the settings' defaults.
-fn with_scripts(bench: Bench) -> Bench {
+pub(crate) fn with_scripts(bench: Bench) -> Bench {
     bench.commands.use_scripts(Arc::new(Lines::default()), ScriptsSettings::default());
     bench
 }
 
 /// The commands of scripts as one caller.
-struct As<'a>(&'a Bench, CallContext);
+pub(crate) struct As<'a>(pub(crate) &'a Bench, CallContext);
 
-fn person(bench: &Bench) -> As<'_> {
+pub(crate) fn person(bench: &Bench) -> As<'_> {
     As(bench, Bench::person())
 }
 
-fn agent(bench: &Bench) -> As<'_> {
+pub(crate) fn agent(bench: &Bench) -> As<'_> {
     As(bench, Bench::agent())
 }
 
 impl As<'_> {
-    async fn create(&self, name: &str, used_as: ScriptUse, holds: &str) -> ScriptId {
+    pub(crate) async fn create(&self, name: &str, used_as: ScriptUse, holds: &str) -> ScriptId {
         let new = NewScriptOwned { name: text(name), used_as, text: text(holds) };
         self.0.served.scripts().create(&self.1, new).await.expect("it is made")
     }
 
-    async fn program(&self, holds: &str) -> ScriptId {
+    pub(crate) async fn program(&self, holds: &str) -> ScriptId {
         self.create("power", ScriptUse::Program, holds).await
     }
 
-    async fn list(&self) -> Vec<ScriptInfoOwned> {
+    pub(crate) async fn list(&self) -> Vec<ScriptInfoOwned> {
         self.0.served.scripts().list(&self.1).await.expect("readable").into_inner()
     }
 
-    async fn get(&self, script: ScriptId) -> ScriptTextOwned {
+    pub(crate) async fn get(&self, script: ScriptId) -> ScriptTextOwned {
         self.0.served.scripts().get(&self.1, script).await.expect("it is there")
     }
 
-    async fn check(&self, script: ScriptId) -> CheckReportOwned {
+    pub(crate) async fn check(&self, script: ScriptId) -> CheckReportOwned {
         self.0.served.scripts().check(&self.1, script).await.expect("checked")
     }
 
-    async fn try_edit(&self, script: ScriptId, base: ScriptRevision, holds: &str) -> Result<ScriptRevision, CallError<ScriptsError>> {
+    pub(crate) async fn try_edit(
+        &self,
+        script: ScriptId,
+        base: ScriptRevision,
+        holds: &str,
+    ) -> Result<ScriptRevision, CallError<ScriptsError>> {
         self.0.served.scripts().edit(&self.1, script, base, TextChangeOwned::Whole(text(holds))).await
     }
 
-    async fn edit(&self, script: ScriptId, holds: &str) -> ScriptRevision {
+    pub(crate) async fn edit(&self, script: ScriptId, holds: &str) -> ScriptRevision {
         let base = self.get(script).await.info.revision;
         self.try_edit(script, base, holds).await.expect("changed")
     }
 
-    async fn remove(&self, script: ScriptId) -> Result<(), CallError<ScriptsError>> {
+    pub(crate) async fn remove(&self, script: ScriptId) -> Result<(), CallError<ScriptsError>> {
         self.0.served.scripts().remove(&self.1, script).await
     }
 
     /// Runs the text `script` has now; its caller says whether they saw the list.
-    async fn run(&self, script: ScriptId, seen: bool) -> Result<ScriptRunId, CallError<ScriptsError>> {
+    pub(crate) async fn run(&self, script: ScriptId, seen: bool) -> Result<ScriptRunId, CallError<ScriptsError>> {
         let revision = self.get(script).await.info.revision;
         let spec = ScriptRunSpec { script, revision, on: ScriptRunOn::Session, seen };
         self.0.served.scripts().run(&self.1, spec).await
     }
 
     /// Runs `script`, whose list they saw, to its end.
-    async fn runs_through(&self, script: ScriptId) {
+    pub(crate) async fn runs_through(&self, script: ScriptId) {
         let run = self.run(script, true).await.expect("it starts");
         self.ended(run).await;
     }
 
-    async fn ended(&self, run: ScriptRunId) {
+    pub(crate) async fn ended(&self, run: ScriptRunId) {
         let from = Instant::now();
         while self.0.served.scripts().status(&self.1, run).await.expect("the run is kept").ended.is_none() {
             assert!(from.elapsed() < WAIT_MAX, "the run ends in time");
@@ -176,7 +181,7 @@ impl As<'_> {
         }
     }
 
-    async fn undo(&self) {
+    pub(crate) async fn undo(&self) {
         self.0.served.session().history().undo(&self.1).await.expect("undone");
     }
 }

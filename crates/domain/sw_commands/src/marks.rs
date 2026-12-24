@@ -351,3 +351,13 @@ pub(crate) fn bundle_not_read(error: &wire_weaver::shrink_wrap::Error) {
         error: str = Text::format(format_args!("{error:?}")).as_str()
     );
 }
+
+/// A script of a project that closes, or of the app as it quits, did not end within its time.
+pub(crate) fn scripts_late() {
+    logweaver_marks::warn!(name: "script.late", "a script did not end in time, its project goes without it");
+}
+
+/// The project of a script closed, and what it switched on at `path` stays on.
+pub(crate) fn stays_on(path: &str) {
+    logweaver_marks::warn!(name: "script.stays_on", "a script left it on: {path}", path: str = head(path, PATH_HEAD_MAX));
+}

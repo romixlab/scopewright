@@ -2,17 +2,15 @@
 //!
 //! Its rules:
 //!
-//! - A call the check cannot name stands first, then what is new since the person last ran the script here.
+//! - A call the check cannot name stands first, then what the script did in no run of the person here.
 //! - Nothing is left out in silence: what has no room lies under a fold that says how much it holds, and a report that
 //!   is not whole says so.
 //! - The words never replace the command: each line gives the command and its lines in the text on hover.
 //! - Return never runs a script. Run takes a click, or the space bar once it has the focus.
 
-use egui::{Context, Id, Key, Response, RichText, ScrollArea, Ui};
-use std::collections::BTreeSet;
-use std::sync::Arc;
-use sw_api_types::{Effects, SessionId};
-use sw_script_api::{CheckReportOwned, CommandCallOwned, FindingOwned, ScriptId, Severity};
+use egui::{Key, Response, RichText, ScrollArea, Ui};
+use sw_api_types::Effects;
+use sw_script_api::{CheckReportOwned, CommandCallOwned, FindingOwned, Severity};
 use ve_theme::{ActionButton, Tip, Tone, UiExt as _};
 
 /// Most lines shown before the fold.
@@ -45,31 +43,10 @@ struct Entry {
     is_new: bool,
 }
 
-/// What the person ran a script with, the last time in this window.
-#[derive(Clone, Default)]
-struct Ran(Arc<BTreeSet<String>>);
-
-/// Where the window keeps what the person ran `script` of `session` with. Another script may get its name.
-pub(crate) fn memory(session: SessionId, script: ScriptId) -> Id {
-    Id::new(("sw_script_ui::ask", session.0, script.0))
-}
-
-/// The commands `report` lists, for [ran].
-pub(crate) fn paths(report: &CheckReportOwned) -> BTreeSet<String> {
-    entries(&report.calls, None).into_iter().map(|entry| entry.path.unwrap_or_default()).collect()
-}
-
-/// Notes in `memory` that a run started which does `paths`: the next list marks what is not among them.
-pub(crate) fn ran(ctx: &Context, memory: Id, paths: BTreeSet<String>) {
-    ctx.data_mut(|data| data.insert_temp(memory, Ran(Arc::new(paths))));
-}
-
 /// Shows what `report` says that the script called `of` will do, and gives the person's answer once there is one.
-/// `memory` is the script's.
-pub(crate) fn show(ui: &mut Ui, report: &CheckReportOwned, (of, memory): (&str, Id)) -> Option<Answer> {
-    let ran = ui.data(|data| data.get_temp::<Ran>(memory));
-    let entries = entries(&report.calls, ran.as_ref().map(|ran| &*ran.0));
-    let answer = ui.push_id(memory, |ui| {
+pub(crate) fn show(ui: &mut Ui, report: &CheckReportOwned, of: &str) -> Option<Answer> {
+    let entries = entries(&report.calls);
+    let answer = ui.push_id("sw_script_ui::ask", |ui| {
         ui.vertical(|ui| {
             Tip::new(of)
                 .text("The commands the check found in its text. A command that is not here asks when the script calls it")
@@ -83,9 +60,8 @@ pub(crate) fn show(ui: &mut Ui, report: &CheckReportOwned, (of, memory): (&str, 
     answer.inner
 }
 
-/// The lines of the list: each command that does more than read once, in the order they are shown. `ran` is what the
-/// script did when the person last ran it.
-fn entries(calls: &[CommandCallOwned], ran: Option<&BTreeSet<String>>) -> Vec<Entry> {
+/// The lines of the list: each command that does more than read once, in the order they are shown.
+fn entries(calls: &[CommandCallOwned]) -> Vec<Entry> {
     let mut entries: Vec<Entry> = Vec::new();
     for call in calls.iter().filter(|call| call.path.is_none() || !call.effects.is_read()) {
         let path = call.path.as_ref().map(|path| path.as_str());
@@ -93,15 +69,15 @@ fn entries(calls: &[CommandCallOwned], ran: Option<&BTreeSet<String>>) -> Vec<En
         if let Some(entry) = entries.iter_mut().find(|entry| entry.path.as_deref() == path) {
             entry.lines.push(call.at.line);
             entry.by_agent |= by_agent;
+            entry.is_new |= call.is_new;
         } else {
-            let is_new = ran.is_some_and(|ran| !ran.contains(path.unwrap_or_default()));
             let path = path.map(str::to_owned);
             entries.push(Entry {
                 path,
                 effects: call.effects,
                 lines: vec![call.at.line],
                 by_agent,
-                is_new,
+                is_new: call.is_new,
             });
         }
     }
@@ -241,7 +217,7 @@ fn row(ui: &mut Ui, entry: &Entry) {
         let name = entry.path.as_deref().unwrap_or("A command chosen while the script runs");
         Tip::new(name).text(places(&entry.lines)).show(label);
         if entry.is_new {
-            ui.badge("new", Tone::Accent, "The script did not do this when you last ran it");
+            ui.badge("new", Tone::Accent, "The script did not do this in any run you started here");
         }
         if entry.path.is_some() && is_final(entry.effects) {
             ui.badge("cannot be undone", Tone::Crit, "The command deletes or changes something for good");
@@ -326,6 +302,7 @@ mod tests {
             path: path.map(|path| MaxLen::new(path.to_owned()).expect("a short path")),
             effects,
             changed_by: None,
+            is_new: false,
         }
     }
 
@@ -343,15 +320,10 @@ mod tests {
         }
     }
 
-    /// Where the card of the tests keeps what its script `number` ran with.
-    fn of(number: u32) -> Id {
-        memory(SessionId(1), ScriptId(number))
-    }
-
     /// The card over a report the test can change, and the last answer.
     fn card(report: CheckReportOwned) -> Harness<'static, (CheckReportOwned, Option<Answer>)> {
         let draw = |ui: &mut Ui, (report, answer): &mut (CheckReportOwned, Option<Answer>)| {
-            if let Some(given) = show(ui, report, ("sweep", of(1))) {
+            if let Some(given) = show(ui, report, "sweep") {
                 *answer = Some(given);
             }
         };
@@ -389,13 +361,12 @@ mod tests {
             acts(1, "session.history.undo"),
             acts(2, "devices.pw1.led"),
             acts(3, "devices.pw0.led"),
-            acts(4, "devices.pw1.relay"),
+            CommandCallOwned { is_new: true, ..acts(4, "devices.pw1.relay") },
             call(5, None, Effects::DESTRUCTIVE),
             acts(6, "devices.pw1.led"),
             call(7, Some("devices.pw0.info"), Effects::READ),
         ];
-        let ran = ["session.history.undo", "devices.pw1.led", "devices.pw0.led", ""].map(str::to_owned).into();
-        let entries = entries(&calls, Some(&ran));
+        let entries = entries(&calls);
         let order: Vec<_> = entries.iter().map(|entry| entry.path.as_deref()).collect();
         let expected = [
             None,
@@ -408,11 +379,6 @@ mod tests {
         assert_eq!(entries[3].lines, [2, 6], "a command called twice is one line");
         let new: Vec<_> = entries.iter().map(|entry| entry.is_new).collect();
         assert_eq!(new, [false, true, false, false, false], "only what it did not do before");
-    }
-
-    #[test]
-    fn nothing_is_new_on_a_first_list() {
-        assert!(!entries(&[acts(1, "devices.pw0.led")], None)[0].is_new, "all of it is, so no line says it");
     }
 
     #[test]
@@ -469,23 +435,11 @@ mod tests {
     }
 
     #[test]
-    fn a_list_that_grew_marks_what_is_new() {
-        let mut h = card(report(vec![acts(1, "devices.pw0.led")]));
-        assert!(!shows(&h, "new"), "a first list has no old part");
-        let first = paths(&h.state().0);
-        h.get_by_label("Run").click();
-        h.run();
+    fn what_the_script_never_did_is_marked() {
         let mut changed = acts(2, "devices.pw0.relay");
-        changed.changed_by = Some(ActorId(2));
-        h.state_mut().0 = report(vec![acts(1, "devices.pw0.led"), changed]);
-        h.run();
-        assert!(!shows(&h, "new"), "the click alone ran nothing");
-        ran(&h.ctx, of(2), first.clone());
-        h.run();
-        assert!(!shows(&h, "new"), "another script ran");
-        ran(&h.ctx, of(1), first);
-        h.run();
-        assert!(shows(&h, "new"), "the relay is");
+        (changed.changed_by, changed.is_new) = (Some(ActorId(2)), true);
+        let h = card(report(vec![acts(1, "devices.pw0.led"), changed]));
+        assert_eq!(h.query_all_by_label("new").count(), 1, "only the relay is");
         assert!(shows(&h, "changed by an agent"), "and it says who brought it");
     }
 }

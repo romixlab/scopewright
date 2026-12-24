@@ -113,6 +113,12 @@ pub(crate) struct Window {
     pub(crate) updates: Option<crate::updates::Updates>,
 }
 
+/// Names the scripts that run in a session of `commands`.
+fn running_scripts(commands: &Commands) -> sw_session_ui::RunningScripts {
+    let commands = commands.clone();
+    Arc::new(move |session| commands.running_scripts(Some(session)))
+}
+
 impl Window {
     /// The window of `shell`, its panels calling as `commands`' caller on `calls`, its tabs `tabs`, its files asked
     /// for through `dialogs`.
@@ -134,7 +140,7 @@ impl Window {
             shell,
             desks: Desks::default(),
             demo_xy: None,
-            keeper: Keeper::new(caller.clone()),
+            keeper: Keeper::new(caller.clone()).naming_scripts(running_scripts(commands)),
             projects: Projects::new(caller.clone(), dialogs.picker.clone()),
             files: Files::new(caller.clone(), dialogs),
             tabs,

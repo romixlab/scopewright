@@ -1,15 +1,17 @@
 //! The tile's calls: one read of what it shows, and the commands the person asks for.
 
+use crate::left;
 use crate::view::{Back, Fault, ScriptAsk};
 use std::sync::Arc;
+use sw_agent::TileId;
 use sw_api::sw_api_types::is_hidden;
 use sw_api::{Caller, ScopewrightByPath};
 use sw_commands::{Commands, Served};
 use sw_panels::Failed;
 use sw_script::{Args, Call, Op, Table, Value};
 use sw_script_api::{
-    CheckReportOwned, LINES_PAGE_MAX, NewScriptOwned, OutputLineOwned, SCRIPTS_MAX, ScriptId, ScriptInfoOwned, ScriptRevision, ScriptRunId,
-    ScriptRunOn, ScriptRunOwned, ScriptRunSpec, ScriptTextOwned, ScriptUse, Scripts as _, ScriptsError, TextChangeOwned,
+    CheckReportOwned, LINES_PAGE_MAX, LeftOnOwned, NewScriptOwned, OutputLineOwned, SCRIPTS_MAX, ScriptId, ScriptInfoOwned, ScriptRevision,
+    ScriptRunId, ScriptRunOn, ScriptRunOwned, ScriptRunSpec, ScriptTextOwned, ScriptUse, Scripts as _, ScriptsError, TextChangeOwned,
 };
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
@@ -44,6 +46,8 @@ pub(crate) struct Read {
     pub(crate) report: Option<CheckReportOwned>,
     /// Its run that goes on, else its newest.
     pub(crate) run: Option<ScriptRunOwned>,
+    /// What its runs left on.
+    pub(crate) left: Vec<LeftOnOwned>,
     /// What that run printed, from [Known::missed] on.
     pub(crate) lines: Option<Vec<OutputLineOwned>>,
     /// The commands a script can call now: a device plugged in brings its own.
@@ -78,8 +82,13 @@ pub(crate) enum Did {
         run: ScriptRunId,
         paused: bool,
     },
+    /// The run was told to stop; it says itself when it has.
     Stopped,
     TookBack(Back),
+    /// What is on at this path is no longer listed.
+    LeftOn(String),
+    Renamed,
+    Removed,
     /// The fault stands at the prompt of the agent of this name.
     Asked(String),
 }
@@ -94,6 +103,7 @@ pub(crate) async fn read(api: Caller, commands: Commands, known: Known) -> Resul
         text: None,
         report: None,
         run: None,
+        left: Vec::new(),
         lines: None,
         table: by_path(&commands).table().await?,
     };
@@ -103,7 +113,10 @@ pub(crate) async fn read(api: Caller, commands: Commands, known: Known) -> Resul
             read.text = Some(api.scripts().get(&cx, script).await?);
         }
         read.report = Some(api.scripts().check(&cx, script).await?);
-        read.run = shown_run(api.scripts().runs(&cx).await?.into_inner(), script);
+        let mut runs = api.scripts().runs(&cx).await?.into_inner();
+        runs.retain(|run| run.script == script);
+        read.left = left::of(&runs);
+        read.run = shown_run(runs);
         let missed = read.run.as_ref().zip(known.missed);
         if let Some((run, (_, from))) = missed.filter(|(run, (missed, _))| run.run == *missed) {
             read.lines = Some(printed(&api, run, from).await?);
@@ -112,10 +125,9 @@ pub(crate) async fn read(api: Caller, commands: Commands, known: Known) -> Resul
     Ok(Done::Read(Box::new(read)))
 }
 
-/// The run of `script` the tile shows, of `runs`, the newest first: one that goes on, so that it can be stopped, else the
+/// The run the tile shows, of the `runs` of its script, the newest first: one that goes on, so that it can be stopped, else the
 /// newest.
-fn shown_run(runs: Vec<ScriptRunOwned>, script: ScriptId) -> Option<ScriptRunOwned> {
-    let mut runs: Vec<_> = runs.into_iter().filter(|run| run.script == script).collect();
+fn shown_run(mut runs: Vec<ScriptRunOwned>) -> Option<ScriptRunOwned> {
     let shown = runs.iter().position(|run| run.ended.is_none()).unwrap_or(0);
     (shown < runs.len()).then(|| runs.swap_remove(shown))
 }
@@ -205,9 +217,23 @@ async fn one(
         }
         ScriptAsk::Stop { run } => scripts.stop(&cx, run).await.map(|()| Did::Stopped).map_err(|error| error.to_string()),
         ScriptAsk::TakeBack(back) => take_back(commands, back).await,
-        ScriptAsk::AskAgent { fault, line } => {
+        ScriptAsk::LeaveOn { path } => {
+            let at = MaxLen::new(path.clone()).map_err(|too_long| too_long.to_string())?;
+            scripts.leave_on(&cx, at).await.map_err(|error| error.to_string())?;
+            Ok(Did::LeftOn(path))
+        }
+        ScriptAsk::Rename { name } => {
+            let name = MaxLen::new(name).map_err(|too_long| format!("Not renamed: {too_long}"))?;
+            let done = scripts.rename(&cx, script, name).await;
+            done.map(|()| Did::Renamed).map_err(|error| format!("Not renamed: {error}"))
+        }
+        ScriptAsk::Remove => {
+            let done = scripts.remove(&cx, script).await;
+            done.map(|()| Did::Removed).map_err(|error| format!("Not removed: {error}"))
+        }
+        ScriptAsk::AskAgent { fault, line, agent } => {
             let text = scripts.get(&cx, script).await.map_err(|error| error.to_string())?;
-            tell(commands, &question(&text.info.name, &fault, line.as_deref()))
+            tell(commands, agent, &question(&text.info.name, &fault, line.as_deref()))
         }
     }
 }
@@ -252,15 +278,13 @@ async fn take_back(commands: &Commands, back: Back) -> Result<Did, String> {
     }
 }
 
-/// Puts `question` at the prompt of the first agent of the project.
-fn tell(commands: &Commands, question: &str) -> Result<Did, String> {
-    let (tile, name) = commands.agents_here().into_iter().next().ok_or_else(|| NO_AGENT.to_owned())?;
+/// Puts `question` at the prompt of the agent in `tile`.
+fn tell(commands: &Commands, tile: TileId, question: &str) -> Result<Did, String> {
+    let mut agents = commands.agents_here().into_iter();
+    let (tile, name) = agents.find(|(agent, _)| *agent == tile).ok_or_else(|| "the agent ended meanwhile".to_owned())?;
     commands.agents().tell(tile, question).map_err(|error| error.to_string())?;
     Ok(Did::Asked(name))
 }
-
-/// Why no agent can be asked.
-pub(crate) const NO_AGENT: &str = "no agent runs in this project: open an agent tile and start one";
 
 /// What an agent reads of `fault`, found in `line` of the script `name`: one line, as a line break at a prompt may send
 /// what stands before it.

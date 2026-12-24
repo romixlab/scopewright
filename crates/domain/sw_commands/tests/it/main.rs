@@ -55,6 +55,7 @@ mod samples;
 mod save_span;
 mod saving;
 mod script_decoders;
+mod script_ends;
 mod scripted;
 mod scripts;
 mod session;

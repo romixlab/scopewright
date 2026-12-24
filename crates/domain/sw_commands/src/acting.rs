@@ -3,6 +3,7 @@
 //! `configure` its line (UART-2). A setting written to a sound card tells that the sources changed: its format says
 //! how many channels it records (TL-296).
 
+use crate::calls::connection;
 use crate::gate::{Binding, BindingKey, Leave, device_path};
 use crate::held::{DEVICE_MOVED, SESSION_MOVED};
 use crate::lines::{configure_of, configured};
@@ -64,6 +65,7 @@ impl ByPath for Acting {
         let line = configure_of(api.as_deref(), path);
         let writes = matches!(op, PathOp::Write(_));
         let sets_card = writes && sound_of(&process, &self.role).is_some();
+        let changes = changed_by(&op, api.as_deref(), path);
         let i2c = api.as_deref().and_then(|api| sw_i2c::bus_call(api, path)).zip(match &op {
             PathOp::Call(args) => Some(args.clone()),
             _ => None,
@@ -84,6 +86,11 @@ impl ByPath for Acting {
             let outcome = outcome(&answer, refused);
             if sets_card && outcome == OutcomeOwned::Ok {
                 process.note(ChangeKind::Sources);
+            }
+            if let Some(written) = changes.filter(|_| outcome == OutcomeOwned::Ok)
+                && let Ok(me) = process.actors.me(connection(cx))
+            {
+                crate::scripts::acted(&process, me.id, &text, written.as_ref());
             }
             if let Some((call, args)) = i2c {
                 transcribe(&session, (&self.role, call), &args, &answer, (sent, answered));
@@ -128,6 +135,15 @@ impl Acting {
             session.record(binding.act(Some(&self.role), path, process.clock.now(), OutcomeOwned::Denied));
         }
         Err(Error::new(ErrorKind::Denied, why.to_owned()))
+    }
+}
+
+/// What `op` at `path` of `api` changes on a device: the value of a write, `Some(None)` for a call, `None` for the rest.
+fn changed_by(op: &PathOp, api: Option<&ApiBundleOwned>, path: &[u32]) -> Option<Option<sw_script::Value>> {
+    match op {
+        PathOp::Call(_) => Some(None),
+        PathOp::Write(value) => sw_script::written_value(api?, path, value).map(Some),
+        PathOp::Read | PathOp::Open(_) | PathOp::Resume(_) | PathOp::Sink(_) | PathOp::Observe(_) => None,
     }
 }
 

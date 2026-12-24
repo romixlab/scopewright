@@ -6,6 +6,7 @@
 //! | `scripts/<name>.rhai` | a script of the library |
 //! | `known-scripts.txt` | the scripts this person, or an agent of theirs, wrote, and those the person ran |
 //! | `seen-scripts.txt` | the programs the person ran after they saw what they do |
+//! | `ran-scripts.txt` | what the scripts of each project did when the person ran them |
 //!
 //! No project holds any of it and no agent writes the lists: `sw_commands` decides what is added.
 
@@ -34,6 +35,8 @@ pub enum List {
     Known,
     /// The programs whose list of commands the person saw.
     Seen,
+    /// What each script did when the person ran it.
+    Ran,
 }
 
 impl List {
@@ -41,6 +44,7 @@ impl List {
         match self {
             Self::Known => "known-scripts.txt",
             Self::Seen => "seen-scripts.txt",
+            Self::Ran => "ran-scripts.txt",
         }
     }
 }
@@ -175,19 +179,19 @@ impl Library {
         Ok(Known::parse(&String::from_utf8_lossy(&bytes)))
     }
 
-    /// Adds `text` to `list` on the disk. What another window of the app added meanwhile stays.
+    /// Adds `texts` to `list` on the disk. What another window of the app added meanwhile stays.
     ///
     /// # Errors
     ///
     /// When the file cannot be read or written; it is then as it was.
-    pub fn remember(&self, list: List, text: &str) -> io::Result<()> {
+    pub fn remember(&self, list: List, texts: &[String]) -> io::Result<()> {
         // the lock guards no data, so what a panic left behind it is whole
         let _alone = LISTS.lock().unwrap_or_else(PoisonError::into_inner);
         let mut known = self.listed(list)?;
-        if known.holds(text) {
+        if texts.iter().all(|text| known.holds(text)) {
             return Ok(());
         }
-        known.add(text);
+        texts.iter().for_each(|text| known.add(text));
         write(&self.folder, &self.folder.join(list.file()), &known.to_text())
     }
 
@@ -294,10 +298,10 @@ mod tests {
     #[test]
     fn what_is_known_stays_on_the_disk() {
         let (_root, library) = library();
-        library.remember(List::Known, "one").expect("written");
-        library.remember(List::Known, "two").expect("written");
+        library.remember(List::Known, &["one".to_owned()]).expect("written");
+        library.remember(List::Known, &["two".to_owned(), "three".to_owned()]).expect("written");
         let known = library.listed(List::Known).expect("read");
-        assert!(known.holds("one") && known.holds("two"), "both stay");
+        assert!(["one", "two", "three"].iter().all(|text| known.holds(text)), "all stay");
         let seen = library.listed(List::Seen).expect("read");
         assert_eq!(seen, Known::default(), "the other list has neither");
     }

@@ -23,6 +23,15 @@ pub fn off_for(path: &str, table: &Table) -> Option<String> {
     table.command(&off).is_some_and(|command| command.params().is_empty()).then_some(off)
 }
 
+/// The value that switches a power path off whatever it was before the run. A plain `Off` or `false` is none: it may be
+/// the one of a protection.
+const OFF: &str = "ForceOff";
+
+/// Whether `value` switches a power path off.
+pub(crate) fn is_off(value: &Value) -> bool {
+    matches!(value, Value::Text(text) if text == OFF)
+}
+
 /// A property a run wrote.
 #[derive(Debug, Clone)]
 pub(crate) struct Written {
@@ -142,6 +151,55 @@ impl LeftOn {
         self.is_cut
     }
 
+    /// Takes `path` off, whatever it has now. Whether it was there.
+    pub(crate) fn forget(&mut self, path: &str) -> bool {
+        self.retain(|on, _| on != path, |written| written.path != path)
+    }
+
+    /// Someone called `path` after the run: what it switches off is off. Whether something was on.
+    pub(crate) fn called(&mut self, path: &str) -> bool {
+        self.retain(|_, off| off != path, |_| true)
+    }
+
+    /// Someone gave the property `path` the value `value` after the run. Whether that took it off the list.
+    pub(crate) fn written(&mut self, path: &str, value: &Value) -> bool {
+        self.retain(|_, _| true, |written| written.path != path || !(is_off(value) || written.is_before(value)))
+    }
+
+    /// Someone else wrote the property `path` while the run goes on: the value is theirs, so the run does not put it back,
+    /// and one it writes later has theirs before it. Whether the run had changed it.
+    pub(crate) fn taken_over(&mut self, path: &str) -> bool {
+        let is_away = self.written.iter().any(|written| written.path == path && written.is_away());
+        is_away && self.retain(|_, _| true, |written| written.path != path)
+    }
+
+    /// Keeps the commands and the properties that both pick. Whether one went.
+    fn retain(&mut self, command: impl Fn(&str, &str) -> bool, written: impl Fn(&Written) -> bool) -> bool {
+        let count = self.commands.len() + self.written.len();
+        self.commands.retain(|(on, off)| command(on, off));
+        self.written.retain(written);
+        self.commands.len() + self.written.len() != count
+    }
+
+    /// Takes over what `older`, a run that ended before this one began to, left on as well: its value of a property from
+    /// before is the one from before both. `is_same`: they are runs of one script, so the older lists it no more.
+    pub(crate) fn join(&mut self, older: &mut Self, is_same: bool) {
+        for (on, _) in &self.commands {
+            if is_same {
+                older.commands.retain(|(known, _)| known != on);
+            }
+        }
+        for written in self.written.iter_mut().filter(|written| written.is_away()) {
+            let Some(at) = older.written.iter().position(|known| known.path == written.path && known.is_away()) else {
+                continue;
+            };
+            written.before.clone_from(&older.written[at].before);
+            if is_same {
+                older.written.remove(at);
+            }
+        }
+    }
+
     /// The commands, each with the one that switches it off, then the properties left with another value.
     #[must_use]
     pub fn list(&self) -> MaxLen<Vec<LeftOnOwned>, LEFT_ON_MAX> {
@@ -174,6 +232,53 @@ mod tests {
 
     fn paths(left_on: &LeftOn) -> Vec<String> {
         left_on.list().iter().map(|left| left.path.to_string()).collect()
+    }
+
+    /// What a run left on that wrote `now` over `before`.
+    fn wrote(before: &str, now: &str) -> LeftOn {
+        let mut left_on = LeftOn::default();
+        left_on.was(MODE, Ok(text(before)));
+        left_on.did(MODE, &Op::Write(text(now)), &Table::default());
+        left_on
+    }
+
+    #[test]
+    fn what_is_left_on_goes_once_it_is_off_or_back() {
+        for (value, goes) in [("Auto", true), ("ForceOff", true), ("ForceOn", false), ("Pulse", false)] {
+            let mut left_on = wrote("Auto", "ForceOn");
+            assert_eq!(left_on.written(MODE, &text(value)), goes, "{value}");
+            assert_eq!(left_on.list().is_empty(), goes, "{value}");
+        }
+        let mut left_on = LeftOn::default();
+        left_on.commands.push(("load.enable".to_owned(), "load.disable".to_owned()));
+        assert!(!left_on.called("load.enable"), "on again is no way off");
+        assert!(left_on.called("load.disable") && left_on.list().is_empty(), "it is off");
+    }
+
+    #[test]
+    fn a_property_someone_else_wrote_is_theirs() {
+        let mut left_on = wrote("Auto", "ForceOn");
+        assert!(left_on.taken_over(MODE), "the run had changed it");
+        assert!(
+            left_on.away().is_empty() && left_on.wants(MODE),
+            "nothing to put back, and the next write reads it anew"
+        );
+        assert!(!wrote("Auto", "Auto").taken_over(MODE), "it changed nothing");
+    }
+
+    #[test]
+    fn a_second_run_keeps_the_value_from_before_the_first() {
+        let before = |left_on: &LeftOn| left_on.list().first().and_then(|left| left.before.clone()).map(MaxLen::into_inner);
+        let auto = Some("\"Auto\"".to_owned());
+        let (mut older, mut newer) = (wrote("Auto", "ForceOn"), wrote("ForceOn", "Pulse"));
+        newer.join(&mut older, false);
+        assert_eq!((before(&newer), before(&older)), (auto.clone(), auto.clone()), "another script's: both list it");
+        newer.join(&mut older, true);
+        assert_eq!((before(&newer), before(&older)), (auto.clone(), None), "of one script it is listed once");
+
+        let (mut older, mut newer) = (wrote("Auto", "ForceOn"), wrote("ForceOn", "ForceOn"));
+        newer.join(&mut older, true);
+        assert_eq!(before(&older), auto, "a run that changed nothing hides nothing");
     }
 
     #[test]

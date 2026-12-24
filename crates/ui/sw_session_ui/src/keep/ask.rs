@@ -79,7 +79,7 @@ impl Keeper {
         let Some(ask) = &self.ask else {
             return;
         };
-        let (busy, failed) = (ask.waiting.is_some(), ask.failed.clone());
+        let (busy, failed, about) = (ask.waiting.is_some(), ask.failed.clone(), ask.about);
         let mut answer = None;
         let modal = Modal::new(Id::new("sw_session_ui_close_ask")).show(ctx, |ui| {
             ui.set_width(WIDTH);
@@ -87,6 +87,10 @@ impl Keeper {
             let space = Tokens::of_ui(ui).space;
             ui.add_space(space.m);
             ui.label(self.ask_text());
+            let scripts = self.scripts.as_ref().map(|scripts| scripts(about)).unwrap_or_default();
+            if !scripts.is_empty() {
+                ui.label(format!("Closing stops the running scripts: {}.", scripts.join(", ")));
+            }
             let blocked = self.path_ui_when_untitled(ui);
             if let Some(failed) = &failed {
                 ve_theme::props::notice(ui, Tone::Crit, failed.as_str());

@@ -118,6 +118,16 @@ fn a_stop_ends_a_loop_and_its_cleanup_runs() {
 }
 
 #[test]
+fn a_cleanup_that_fails_after_a_stop_says_so() {
+    let host = Arc::new(FakeHost::default());
+    host.stop_after(Steps::new(10_000));
+    let fault = run(r#"on_end(|| { throw "latched"; }); loop { }"#, &host).expect_err("it is stopped");
+    assert_eq!(fault.kind, FaultKind::Stopped, "the first error is the run's");
+    let lines = host.lines();
+    assert!(lines.iter().any(|line| line.contains("`on_end` failed") && line.contains("latched")), "{lines:?}");
+}
+
+#[test]
 fn a_cleanup_that_does_not_end_ends_at_its_steps() {
     assert_eq!(ends("on_end(|| { loop { } });"), FaultKind::Limit);
 }

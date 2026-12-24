@@ -1,9 +1,10 @@
 //! What a run says: its state in words, how far it is, the lines it printed, and what it left on.
 
-use crate::view::{Back, LINES_MAX, ScriptAsk, ScriptView};
+use crate::left;
+use crate::view::{LINES_MAX, ScriptAsk, ScriptView};
 use egui::{Label, ProgressBar, RichText, ScrollArea, Ui, WidgetInfo, WidgetType};
 use sw_describe::count;
-use sw_script_api::{LeftOnOwned, OutputLineOwned, RunProgress, ScriptRunOn, ScriptRunOwned, ScriptRunStateOwned};
+use sw_script_api::{OutputLineOwned, RunProgress, ScriptRunOwned, ScriptRunStateOwned};
 use ve_theme::{ActionButton, Tip, Tokens, Tone, UiExt as _};
 use ww_si::prefix::{Deci, Giga, Kilo, Mega, Milli, Nano, One};
 use ww_si::units::{Minute, Second, Step};
@@ -73,14 +74,15 @@ fn counted(kept: u64, printed: u64) -> String {
 
 /// Draws the output of the run of `view`. Returns what the person asks.
 pub(crate) fn ui(ui: &mut Ui, view: &ScriptView) -> Option<ScriptAsk> {
+    // before the output: it matters also while the next run goes on
+    let ask = left::ui(ui, view);
     let Some(run) = view.run() else {
         ui.muted_label("What the script prints appears here once it runs.");
-        return None;
+        return ask;
     };
     if let Some(progress) = &run.progress {
         bar(ui, progress);
     }
-    let ask = if run.ended.is_some() { left_on(ui, view, run) } else { None };
     head(ui, view, run);
     lines(ui, view);
     ask
@@ -136,69 +138,19 @@ fn lines(ui: &mut Ui, view: &ScriptView) {
     });
 }
 
-/// What the run left on, each with the button that takes it back.
-fn left_on(ui: &mut Ui, view: &ScriptView, run: &ScriptRunOwned) -> Option<ScriptAsk> {
-    if run.left_on.is_empty() {
-        return None;
-    }
-    ui.label(RichText::new("Still on after the script").strong());
-    if !matches!(run.on, ScriptRunOn::Session) {
-        // a path here names a device of the demo; the person's own may have the same one
-        ui.muted_label("It ran on the demo dongle, which is gone: nothing is left to switch off.");
-        run.left_on.iter().for_each(|left| path(ui, left));
-        return None;
-    }
-    let mut back = None;
-    for left in run.left_on.iter() {
-        ui.horizontal(|ui| back = take_back(ui, view, left).or(back.take()));
-    }
-    back.map(ScriptAsk::TakeBack)
-}
-
-/// The button that takes `left` back, and what it is. Returns what to do once it is pressed.
-fn take_back(ui: &mut Ui, view: &ScriptView, left: &LeftOnOwned) -> Option<Back> {
-    let back = Back::of(left);
-    let is_done = back.as_ref().is_some_and(|back| view.is_taken_back(back));
-    let (name, done, help) = match &back {
-        Some(Back::Write { before, .. }) => {
-            let help = format!("Writes its value from before the run: {}", sw_panels::shown(before));
-            ("Put back", "put back since", help)
-        }
-        Some(Back::Call { path }) => ("Switch off", "switched off since", format!("Calls `{path}`")),
-        None => ("Switch off", "", "Switches it off".to_owned()),
-    };
-    let why = match &back {
-        None => Some("no command beside it switches it off, and its value from before the run is not known"),
-        Some(_) => is_done.then_some("it was done already"),
-    };
-    let button = ui.add(ActionButton::new(name, help).disabled_because(why));
-    button.widget_info(|| WidgetInfo::labeled(WidgetType::Button, why.is_none(), format!("{name} {}", left.path.as_str())));
-    path(ui, left);
-    if is_done {
-        ui.muted_label(done);
-    }
-    back.filter(|_| button.clicked())
-}
-
-/// The path of what was left on.
-fn path(ui: &mut Ui, left: &LeftOnOwned) {
-    let path = left.path.as_str();
-    let label = ui.label(RichText::new(path).monospace());
-    Tip::new(path)
-        .text("The script switched it on or wrote it, and did not take it back before it ended")
-        .show(label);
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::view::Back;
     use egui::{Id, vec2};
     use egui_kittest::kittest::{NodeT as _, Queryable as _};
     use serde::{Deserialize, Serialize};
     use std::sync::{Arc, Mutex};
     use sw_api_types::{ActorId, SessionTime};
     use sw_panel_testkit::{Bench, shows, snapshot_options};
-    use sw_script_api::{ScriptId, ScriptInfoOwned, ScriptRevision, ScriptRunEventOwned, ScriptRunId, ScriptTextOwned, ScriptUse};
+    use sw_script_api::{
+        LeftOnOwned, ScriptId, ScriptInfoOwned, ScriptRevision, ScriptRunEventOwned, ScriptRunId, ScriptRunOn, ScriptTextOwned, ScriptUse,
+    };
     use ve_widget::Widget;
     use ww_api::prelude::MaxLen;
     use ww_si::Index;
@@ -270,7 +222,13 @@ mod tests {
             left_on: MaxLen::new(left).expect("two"),
             on: ScriptRunOn::Session,
         }));
+        listed(&mut view);
         view
+    }
+
+    /// Lists in `view` what its run left on, as a read does.
+    fn listed(view: &mut ScriptView) {
+        view.left_is(left::of(view.run().map(std::slice::from_ref).unwrap_or_default()));
     }
 
     #[test]
@@ -305,6 +263,7 @@ mod tests {
         };
         run.left_on = MaxLen::new(vec![mode]).expect("one");
         view.follow(ScriptRunEventOwned::Info(run));
+        listed(&mut view);
         let (bench, asked) = (Bench::start(), Asked::default());
         let tile = OutputTile { view: Some(view), asked: asked.clone() };
         let mut h = bench.show(Box::new(tile), vec2(520.0, 260.0));
@@ -323,6 +282,7 @@ mod tests {
         let mut run = view.run().cloned().expect("a run");
         run.on = ScriptRunOn::Demo;
         view.follow(ScriptRunEventOwned::Info(run));
+        listed(&mut view);
         let bench = Bench::start();
         let h = bench.show(Box::new(OutputTile { view: Some(view), asked: Asked::default() }), vec2(520.0, 260.0));
         assert!(shows(&h, "devices.pw0.load.enable") && shows(&h, "the demo dongle, which is gone"));
@@ -404,13 +364,27 @@ mod tests {
     }
 
     #[test]
-    fn what_was_taken_back_is_not_offered_again() {
+    fn what_is_left_on_stays_listed_while_the_next_run_goes_on() {
         let mut view = left_on();
-        view.took_back(disable());
-        assert!(view.is_taken_back(&disable()));
-        let other = Back::Call { path: "devices.pw0.other.off".to_owned() };
-        view.took_back(other.clone());
-        assert!(!view.is_taken_back(&other), "the run did not list it");
+        view.restart();
+        view.follow(ScriptRunEventOwned::Info(going(ScriptRunStateOwned::Computing, 1)));
+        let (bench, asked) = (Bench::start(), Asked::default());
+        let tile = OutputTile { view: Some(view), asked: asked.clone() };
+        let mut h = bench.show(Box::new(tile), vec2(520.0, 260.0));
+        assert!(!h.get_by_label("Switch off devices.pw0.load.enable").accesskit_node().is_disabled());
+        h.get_by_label("Leave on devices.pw0.lamp.light").click();
+        h.run_steps(2);
+        let leave = ScriptAsk::LeaveOn { path: "devices.pw0.lamp.light".to_owned() };
+        assert_eq!(asked.lock().expect("no test panicked").take(), Some(leave));
+    }
+
+    #[test]
+    fn a_path_two_runs_left_on_is_listed_once() {
+        let older = left_on().run().cloned().expect("a run");
+        let mut newer = older.clone();
+        newer.left_on = MaxLen::new(vec![older.left_on[1].clone()]).expect("one");
+        let paths: Vec<_> = left::of(&[newer, older]).iter().map(|left| left.path.to_string()).collect();
+        assert_eq!(paths, ["devices.pw0.lamp.light", "devices.pw0.load.enable"]);
     }
 
     #[test]
