@@ -260,3 +260,10 @@ fn a_role_that_is_no_word_is_named_in_brackets() {
     }
     assert_eq!(stars("a[f[\"x\"]].b[\"c.d\"]"), "a[*].b[*]", "only a name alone is one");
 }
+
+#[test]
+fn a_function_of_the_language_is_near_too() {
+    let table = with_device();
+    assert_eq!(table.nearest("session.wait_eror").as_deref(), Some("wait_error"));
+    assert_eq!(table.nearest("session.wait_error"), None, "nothing is wrong with it");
+}

@@ -1,7 +1,7 @@
 //! What may be written at a place of a text: the commands and the functions, the arguments by name and their values.
 
 mod cursor;
-mod words;
+pub(crate) mod words;
 
 use crate::complete::cursor::{Cursor, Frame, Open, cursor};
 use crate::complete::words::{After, words};
@@ -250,6 +250,10 @@ fn names(begun: &str, used_as: ScriptUse, table: &Table) -> Vec<Completion> {
             After::Variable if is_variable => word.name.to_owned(),
             _ => continue,
         };
+        // the app may have the command itself
+        if found.iter().any(|offer| offer.name == name && matches!(offer.kind, Offer::Command(_))) {
+            continue;
+        }
         found.push(Completion {
             name,
             kind: Offer::Function,

@@ -2,6 +2,7 @@
 //!
 //! A device's model is untrusted input: the depth, the items looked at and the commands kept are bounded.
 
+use crate::complete::words::{After, words};
 use crate::help::shape::{is_name, key, quoted};
 use crate::output::clipped;
 use std::collections::BTreeMap;
@@ -9,6 +10,7 @@ use std::collections::btree_map::Entry;
 use std::ptr;
 use std::sync::Arc;
 use sw_api_types::{Effects, PATH_MAX};
+use sw_script_api::ScriptUse;
 use ww_self::{ApiBundleOwned, ApiItemKindOwned, ApiItemOwned, ApiLevelOwned, ArgumentOwned, FieldsOwned, TypeOwned};
 
 /// Most commands of the app, and of each device: one that has more takes no room from the others.
@@ -372,7 +374,11 @@ impl Table {
                 if area.is_empty() {
                     known.extend(self.roles());
                 }
-                return nearest_of(name, known.iter().map(|below| below.name));
+                // the language has functions of its own there, such as `session.wait_error`
+                let is_here = |after: After| matches!(after, After::Name(before) if before == area);
+                let of_language = words(ScriptUse::Program).filter(|word| is_here(word.after)).map(|word| word.name);
+                let names: Vec<&str> = known.iter().map(|below| below.name).chain(of_language).collect();
+                return if names.contains(&name) { None } else { nearest_of(name, names.into_iter()) };
             }
             if !area.is_empty() {
                 area.push('.');
