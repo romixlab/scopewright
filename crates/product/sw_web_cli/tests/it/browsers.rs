@@ -7,15 +7,21 @@ use std::time::Duration;
 use sw_hub_testkit::NetworkDevice;
 use sw_web_cli::{MANIFEST, Server};
 use sw_web_testkit::{Backend, Browser, Front, Kind, Page, Seen, Start};
-use ww_si::Secs;
+use ww_si::{Millis, Secs};
 
 const LOCALHOST: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
 
 /// How long a browser may take from its start to the app's first picture: it compiles the bundle on a busy CPU.
 const PATIENCE: Secs<u32> = Secs::new(120);
 
-/// Pictures that differ, without a hand on the app, before a value counts as live.
-const LIVE_PICTURES: usize = 4;
+/// Pictures that differ, without a hand on the app, before a value counts as live: more than the panels take to open.
+const LIVE_PICTURES: usize = 40;
+
+/// How often the pretend dongle's clock moves on: the shortest time between two readings of a panel.
+const CLOCK_STEP: Millis<u64> = Millis::new(50);
+
+/// The last frames a failure tells of.
+const TOLD_FRAMES: usize = 12;
 
 fn bundle() -> (Server, String) {
     let folder = sw_web_testkit::bundle();
@@ -71,7 +77,19 @@ fn live(page: &Page, name: &str) {
     let from = page.wait(Secs::new(0), |_| true).unwrap_or_default().last();
     let seen = page.wait(PATIENCE, |seen| seen.pictures_from(from) >= LIVE_PICTURES || !seen.errors.is_empty());
     keep(page, name);
-    let seen = seen.unwrap_or_else(|seen| panic!("{} pictures only", seen.pictures_from(from)));
+    let seen = seen.unwrap_or_else(|seen| {
+        let last: Vec<_> = seen
+            .frames
+            .iter()
+            .rev()
+            .take(TOLD_FRAMES)
+            .map(|frame| (frame.frame, frame.gap, frame.colours, frame.hash))
+            .collect();
+        panic!(
+            "{} pictures only from frame {from} on; the last frames, newest first: {last:?}",
+            seen.pictures_from(from)
+        )
+    });
     assert_eq!(seen.errors, Vec::<String>::new());
 }
 
@@ -128,6 +146,26 @@ fn firefox_opens_the_demo_with_webgl() {
     opens_the_demo(Kind::Firefox, Backend::WebGl, "?demo&renderer=webgl", "firefox-webgl");
 }
 
+/// Starts a pretend dongle with a phone on its plug, whose clock runs as a real one's until the answer is dropped: by
+/// itself the mock takes no reading.
+fn running_dongle(device: &str) -> tokio::sync::oneshot::Sender<()> {
+    let mock = MockDevice::start_scene(device, Scene::Phone);
+    let (end, mut ended) = tokio::sync::oneshot::channel();
+    std::thread::spawn(move || {
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_time().build().expect("a runtime");
+        runtime.block_on(async {
+            let mut steps = tokio::time::interval(CLOCK_STEP.into());
+            loop {
+                tokio::select! {
+                    _ = &mut ended => return,
+                    _ = steps.tick() => drop(mock.play(CLOCK_STEP.into()).await),
+                }
+            }
+        });
+    });
+    end
+}
+
 /// The dongle's page and policy on plain http and an address of the network, the bundle from elsewhere.
 fn runs_from_the_dongles_page(kind: Kind, name: &str) {
     let Some(ip) = sw_web_testkit::network_address() else {
@@ -136,7 +174,7 @@ fn runs_from_the_dongles_page(kind: Kind, name: &str) {
     };
     let (server, _) = bundle();
     let device = format!("web-{name}");
-    let _mock = MockDevice::start_scene(&device, Scene::Phone);
+    let _dongle = running_dongle(&device);
     let start = Start {
         front: Front::Dongle,
         ip,

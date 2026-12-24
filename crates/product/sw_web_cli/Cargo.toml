@@ -29,7 +29,7 @@ portwright_mock = { workspace = true }
 sw_hub_testkit = { workspace = true }
 sw_web_testkit = { workspace = true }
 tempfile = { workspace = true }
-tokio = { workspace = true, features = ["rt", "sync"] }
+tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
 
 [lints]
 workspace = true
