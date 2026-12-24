@@ -104,6 +104,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_items`](crates/contracts/sw_items) | contracts | Item types on tracks that no ww_stdlib crate owns: power readings, USB Power Delivery messages, register accesses, decoded fields, acts on the Who track, the I2C transactions the app sent |
 | [`sw_layouts_api`](crates/contracts/sw_layouts_api) | contracts | Layout commands and the layout file: windows, tabs, tiles and widget state, sources named by role |
 | [`sw_library_api`](crates/contracts/sw_library_api) | contracts | Library commands: decoders, register maps, DBC files and command lists the app knows |
+| [`sw_picture_api`](crates/contracts/sw_picture_api) | contracts | Picture commands: the tiles on screen, and pictures of a lane, a tile, a window and the area of a lasso, each told in text |
 | [`sw_script_api`](crates/contracts/sw_script_api) | contracts | Script commands: the scripts of a project, their check, their runs and what a run printed |
 | [`sw_session_api`](crates/contracts/sw_session_api) | contracts | Session commands: open, save and close projects, tapes and sources, decoders, comments, undo, jobs and the change feed |
 | [`sw_updates_api`](crates/contracts/sw_updates_api) | contracts | Update commands: the running and kept releases, check, download, switch and restart |

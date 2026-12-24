@@ -45,6 +45,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Ask an agent about a lane or a span, from its menu or by a drag onto the tile (AI-29).
 - UART terminal: keys typed on the screen go to the port as typed; bytes not sent are reported (UART-1).
 - An agent's waiting call shows above its terminal, with Approve once, Grant for this session and Refuse (AI-29).
+- Agents take pictures of a tile, a lane or the window, with the text of what is on them (AI-33).
+- `picture.window` and tiles of other projects or terminals ask the person first; passwords are blanked (AI-33).
+- Lasso for an agent, `Ctrl+Shift+L`: draw around anything, and its link lands on an agent's prompt (AI-34).
 - The inspector shows the definition of units, ww_stdlib types and the app's own items a file only names (PLAT-77).
 - A second play button, Shift+Space, plays to the end of a recording and pauses there (TL-356).
 - Two jump buttons, Shift+[ and Shift+], go to the previous or next start or end of a recording (TL-356).

@@ -30,6 +30,8 @@ mod devices;
 mod edits;
 mod extent;
 mod extract;
+#[cfg(feature = "test-support")]
+mod fake_photographer;
 mod feed;
 #[cfg(not(target_arch = "wasm32"))]
 mod file;
@@ -56,6 +58,7 @@ mod observing;
 #[cfg(not(target_arch = "wasm32"))]
 mod onto;
 mod opening;
+mod pictures;
 mod places;
 mod process;
 mod project;
@@ -110,6 +113,8 @@ pub use clock::SystemClock;
 pub use counting_updater::CountingUpdater;
 pub use demo::DEMO_TASK;
 pub use devices::{DEVICES_MAX, KEY_WATCHERS_MAX, MountError};
+#[cfg(feature = "test-support")]
+pub use fake_photographer::FakePhotographer;
 pub use feed::CHANGE_READERS_MAX;
 pub use gate::{BINDINGS_MAX, Gate};
 pub use hand_over::{HandOver, HandOverError};
@@ -121,6 +126,10 @@ pub use layouts::{ARRANGEMENT_WAIT_MAX, Arranger, IMPORT_TASK, LayoutsArea};
 pub use library::LibraryArea;
 pub use links::LinkCard;
 pub use memory::Limits;
+pub use pictures::{
+    Develop, Framed, LASSO_BYTES_MAX, LASSOS_MAX, PICTURE_TASK, PICTURE_WAIT_MAX, Photographer, PictureArea, Terminal, TileSeen, Viewer,
+    Wanted,
+};
 pub use places::{Placement, REVEALS_MAX, Reveal};
 pub use project::{EXTENSION, ProjectError};
 pub use quitting::Unfinished;

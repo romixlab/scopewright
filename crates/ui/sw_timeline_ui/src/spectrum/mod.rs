@@ -306,7 +306,7 @@ impl SpectrumWidget {
         let (Some(api), Some(commands)) = (&self.api, &self.commands) else {
             return;
         };
-        let name = crate::spans::track_name(commands, captures.store(), target.track.track);
+        let name = crate::names::track_name(commands, captures.store(), target.track.track);
         self.computing = Some(compute(api, commands.clone(), captures.clone(), (ask, name)));
         self.asked = Some(ask);
     }

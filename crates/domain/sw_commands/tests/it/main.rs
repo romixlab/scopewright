@@ -36,6 +36,7 @@ mod moved;
 mod moves;
 mod observed;
 mod onto;
+mod pictures;
 mod project;
 mod quitting;
 mod rate;
