@@ -7434,6 +7434,7 @@ dependencies = [
 name = "sw_process"
 version = "0.35.0"
 dependencies = [
+ "close_fds",
  "eventfull_module_host",
  "job-limits",
  "rustix 1.1.6",

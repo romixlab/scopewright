@@ -55,7 +55,7 @@ impl Drop for Running {
     }
 }
 
-/// Starts `program` with `args` and an empty environment.
+/// Starts `program` with `args` and an empty environment. On Unix nothing else this process has open passes to it.
 ///
 /// It gets at most `memory` where the host holds the limit (Windows and macOS); on Linux the program limits itself ([crate::Confined::limit_memory]). One argument more, the last, is the
 /// number of this process, for [crate::confine].
@@ -152,6 +152,7 @@ fn spawn(command: &mut Command, memory: Bytes<u64>) -> io::Result<(Child, Group)
 #[cfg(not(windows))]
 fn spawn(command: &mut Command, _memory: Bytes<u64>) -> io::Result<(Child, Group)> {
     crate::group::apart(command);
+    crate::inherited::close_for_programs();
     let child = command.spawn()?;
     let group = Group::of(&child);
     Ok((child, group))

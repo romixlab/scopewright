@@ -22,7 +22,10 @@ ww_si = { workspace = true, features = ["std", "counting", "time"] }
 [target.'cfg(unix)'.dependencies]
 # closes files, network and other programs to a program that asks for it: Landlock and a filter of system calls
 eventfull_module_host = { workspace = true }
-rustix = { workspace = true }
+# keeps what the host has open from the program
+close_fds = { workspace = true }
+# the marks of an open file
+rustix = { workspace = true, features = ["fs"] }
 
 [target.'cfg(windows)'.dependencies]
 job-limits = { workspace = true }

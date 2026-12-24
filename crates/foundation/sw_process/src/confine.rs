@@ -11,6 +11,9 @@ pub enum ConfineError {
     Limit(io::Error),
     /// The last argument is not the number of the host's process: [start](crate::start) did not start this program.
     NoHost,
+    /// The host left more open for this process than its input, output and standard error.
+    #[cfg(target_os = "linux")]
+    Inherited(io::Error),
     /// The system refused what closes files, network and other programs, or the host has ended.
     #[cfg(unix)]
     System(eventfull_module_host::ConfineError),
@@ -21,6 +24,8 @@ impl fmt::Display for ConfineError {
         match self {
             Self::Limit(error) => write!(f, "the process could not be limited: {error}"),
             Self::NoHost => f.write_str("the app starts this program, nobody else"),
+            #[cfg(target_os = "linux")]
+            Self::Inherited(error) => write!(f, "the process has files of the app: {error}"),
             #[cfg(unix)]
             Self::System(error) => write!(f, "the process could not be confined: {error}"),
         }
@@ -32,6 +37,8 @@ impl core::error::Error for ConfineError {
         match self {
             Self::Limit(error) => Some(error),
             Self::NoHost => None,
+            #[cfg(target_os = "linux")]
+            Self::Inherited(error) => Some(error),
             #[cfg(unix)]
             Self::System(error) => Some(error),
         }
@@ -64,6 +71,8 @@ pub struct Confined {
 ///
 /// [ConfineError] when [start](crate::start) did not start this program, or the system has the means and refuses them.
 pub fn confine() -> Result<Confined, ConfineError> {
+    #[cfg(target_os = "linux")]
+    crate::inherited::check().map_err(ConfineError::Inherited)?;
     #[cfg(target_os = "linux")]
     let memory = std::fs::File::open("/proc/self/statm").map_err(ConfineError::Limit)?;
     #[cfg(unix)]

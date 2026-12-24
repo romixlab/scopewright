@@ -99,6 +99,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - **Breaking:** devices need firmware with link w2 (wire_weaver 0.20.0); older firmware does not connect (DEV-1).
 - A decoder that takes too much memory ends its own process and says so; it opens no files (SCR-1).
 - A script that takes too much memory or crashes ends only its own process; the app puts properties back (SCR-1).
+- A script's process gets nothing the app has open but its own input and output, on Linux and macOS (SCR-1).
 - Where Windows or macOS closes less to a script than Linux does, its tile and each run say so (SCR-1).
 - `just install` on Windows and macOS installs the worker too, which scripts need (SCR-1).
 - `next` and `wait_error` answer "Ended" when a stream is over, `()` only for a timeout (SCR-1).

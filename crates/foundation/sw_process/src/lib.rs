@@ -8,6 +8,8 @@ mod confine;
 mod end;
 #[cfg(not(target_arch = "wasm32"))]
 mod group;
+#[cfg(unix)]
+mod inherited;
 mod open;
 #[cfg(not(target_arch = "wasm32"))]
 mod running;

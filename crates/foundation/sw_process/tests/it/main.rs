@@ -58,7 +58,6 @@ fn the_program_sees_no_file_no_network_and_no_environment() {
     assert_eq!(run("look").0, "Itself false Some(PermissionDenied) 0");
 }
 
-/// P2482#24dec-0131, P2482#24dec-0541
 #[test]
 #[cfg(target_os = "linux")]
 fn the_program_reaches_no_other_program() {
@@ -82,7 +81,6 @@ fn shell(text: &str) -> (Running, std::process::ChildStdin, std::process::ChildS
     start(Path::new("/bin/sh"), &["-c", text], MEMORY).expect("it starts")
 }
 
-/// P2482#24dec-1041d
 #[test]
 #[cfg(unix)]
 fn what_the_program_started_ends_with_it() {
@@ -96,7 +94,6 @@ fn what_the_program_started_ends_with_it() {
     assert_eq!(said, "", "it was ended");
 }
 
-/// P2482#24dec-1041d
 #[test]
 #[cfg(target_os = "linux")]
 fn a_program_that_leaves_the_group_holds_nobody_up() {
@@ -124,6 +121,41 @@ fn a_program_outlives_the_thread_that_asked_for_it() {
 fn a_program_nobody_started_does_not_go_on() {
     let alone = std::process::Command::new(PROGRAM).arg("wait").stderr(std::process::Stdio::null()).status();
     assert!(!alone.expect("it starts").success(), "it does not know its host");
+}
+
+/// A file of this test that would pass to every program it starts, and its number.
+#[cfg(unix)]
+fn left_open() -> (std::fs::File, i32) {
+    use std::os::fd::AsRawFd as _;
+    let file = tempfile::tempfile().expect("a file");
+    rustix::io::fcntl_setfd(&file, rustix::io::FdFlags::empty()).expect("it takes the mark off");
+    let number = file.as_raw_fd();
+    (file, number)
+}
+
+#[test]
+#[cfg(unix)]
+fn what_the_host_has_open_does_not_pass_to_the_program() {
+    let (_file, number) = left_open();
+    let look = format!("if [ -e /dev/fd/{number} ]; then echo open; else echo closed; fi");
+    let plain = std::process::Command::new("/bin/sh").args(["-c", &look]).output().expect("it runs");
+    assert_eq!(plain.stdout, b"open\n", "any other start passes it on");
+    let (running, _input, mut output) = shell(&look);
+    let mut said = String::new();
+    output.read_to_string(&mut said).expect("it reads");
+    assert_eq!(said, "closed\n");
+    assert_eq!(running.gone().death, Death::Done);
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+fn a_program_that_got_a_file_of_its_host_does_not_go_on() {
+    let (_file, number) = left_open();
+    let host = std::process::id().to_string();
+    let run = std::process::Command::new(PROGRAM).args(["", &host]).output().expect("it starts");
+    let said = String::from_utf8_lossy(&run.stderr);
+    assert!(!run.status.success(), "it goes on");
+    assert!(said.contains(&format!("it was started with the open file {number}")), "{said}");
 }
 
 #[test]

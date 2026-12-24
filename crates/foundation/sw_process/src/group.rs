@@ -1,7 +1,9 @@
 //! A program and all it started, ended together.
 
 use std::io;
-use std::process::{Child, Command, ExitStatus};
+#[cfg(unix)]
+use std::process::Command;
+use std::process::{Child, ExitStatus};
 use std::sync::{Mutex, PoisonError};
 
 /// The process of a program with those it started. On Unix they are a process group, on Windows a job.

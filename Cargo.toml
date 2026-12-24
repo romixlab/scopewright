@@ -222,6 +222,8 @@ trash = { version = "5", default-features = false, features = ["freedesktop", "c
 tokio = { version = "1", default-features = false, features = ["rt"] }
 # The signals a logout or a shutdown sends the app (PLAT-8); no C: it calls the system through libc
 signal-hook = { version = "0.4", default-features = false, features = ["iterator"] }
+# Closes what is open in a process to the programs it starts; pure Rust over libc (SCR-1)
+close_fds = { version = "0.3.2", default-features = false }
 # The login shell asked for its environment is ended with its process group, where it hangs (AI-26); Unix only;
 # a script's process limits its own memory with it (SCR-1)
 rustix = { version = "1", default-features = false, features = ["std", "process", "param"] }
