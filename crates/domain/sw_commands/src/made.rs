@@ -23,7 +23,7 @@ use ww_api::prelude::{DeserializeShrinkWrap as _, MaxLen, SerializeShrinkWrapOwn
 use ww_quantity::{DynQuantity, DynUnit, parse_quantity, same_quantity, whole_number};
 use ww_si::exact_units::Unit;
 use ww_si::units::Ratio;
-use ww_si::{AnyQuantity, AnyQuantityOwned, Count, Prefix};
+use ww_si::{AnyQuantity, AnyQuantityOwned, Prefix};
 
 /// What a command of made tracks answers.
 type Reply<T> = Result<T, CallError<CaptureError>>;
@@ -77,7 +77,7 @@ pub(crate) fn append(process: &Arc<Process>, cx: &CallContext, track: TrackRef, 
     let payloads = items.iter().map(|item| payload(item, shape, &unit)).collect::<Reply<Vec<_>>>()?;
     fits(&session, &payloads)?;
     let held = session.change_tapes(|tapes| tapes.append_made(track, actor, &payloads)).map_err(answer)?;
-    Ok(Appended { track, items: Count::new(held) })
+    Ok(Appended { track, items: held })
 }
 
 /// Ends the run `run` of tracks the caller made.

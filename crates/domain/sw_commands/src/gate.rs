@@ -124,25 +124,15 @@ pub(crate) struct Asked {
 
 impl Asked {
     fn of(process: &Process, cx: &CallContext, resource: &Resource<'_>) -> Self {
-        let declared = match resource.access {
-            Access::Read | Access::Observe | Access::Introspect => Effects::READ,
-            Access::Call | Access::Write | Access::Stream => resource.effects(),
-        };
         let (role, device) = resource.mount.and_then(device_index).and_then(|at| seat(process, at)).unzip();
         let session = process.session(cx);
-        let path = match (resource.mount, &role) {
-            (Some(mount), Some(role)) => {
-                let below = resource.path.and_then(|path| path.get(mount.api_path.len()..)).unwrap_or_default();
-                device_path(role, mount.api, below)
-            }
-            _ => app_path(resource),
-        };
+        let path = path_of(resource, role.as_deref());
         let args = Args::of(resource);
         let is_on_a_run = role.is_none() && ON_A_RUN.contains(&path.as_str());
-        let declared = match declared {
-            declared if is_on_a_run && is_of_a_person(process, cx, &args) => declared.union(Effects::ACTUATE),
-            declared => declared,
-        };
+        let mut declared = declared(resource);
+        if is_on_a_run && is_of_a_person(process, cx, &args) {
+            declared = declared.union(Effects::ACTUATE);
+        }
         let effects = counted(declared);
         // An item of a sink is part of the sink's open, which has the act.
         let acting = role.is_some() && effects.bits() & ACTING.bits() != 0 && !sink_item(resource);
@@ -381,6 +371,21 @@ fn sink_item(resource: &Resource<'_>) -> bool {
         _ => false,
     };
     resource.access == Access::Write && resource.item_model().is_some_and(|(_, item)| sink(item))
+}
+
+/// What a call of `resource` declares: a read changes nothing.
+fn declared(resource: &Resource<'_>) -> Effects {
+    match resource.access {
+        Access::Read | Access::Observe | Access::Introspect => Effects::READ,
+        Access::Call | Access::Write | Access::Stream => resource.effects(),
+    }
+}
+
+/// The path of `resource` as the actors know it: below its device's `role`, or an app command's.
+fn path_of(resource: &Resource<'_>, role: Option<&str>) -> String {
+    let (Some(mount), Some(role)) = (resource.mount, role) else { return app_path(resource) };
+    let below = resource.path.and_then(|path| path.get(mount.api_path.len()..)).unwrap_or_default();
+    device_path(role, mount.api, below)
 }
 
 /// Whether the caller of `cx`, who is no person, names a run in `args` that a person started. A run that cannot be read

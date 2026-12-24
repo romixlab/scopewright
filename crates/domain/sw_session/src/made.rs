@@ -17,7 +17,7 @@ use sw_capture::{Capture, CaptureError, Captures, EventsTrack, Tick, TrackHints,
 use sw_items::script::SCRIPT_ITEM_PATH;
 use sw_items::{ITEMS_VERSION, WIRE};
 use ww_si::Count;
-use ww_si::units::Byte;
+use ww_si::units::{Byte, Item};
 
 /// Most runs an undo took back that a redo can bring again; the oldest are forgotten.
 const ASIDE_MAX: usize = 64;
@@ -161,7 +161,7 @@ pub struct MadeTrack {
     unit: String,
     /// When its last item starts.
     last: Option<SessionTime>,
-    items: u64,
+    items: Count<Item, u64>,
     /// Its writer; none once the run is closed.
     writer: Option<EventsWriter>,
 }
@@ -221,14 +221,14 @@ impl MadeTrack {
 
     /// Writes `items`, which [Self::check] took: those before it when the store refuses one. How many the track holds
     /// then.
-    fn append(&mut self, items: &[MadePayload]) -> Result<u64, MadeError> {
+    fn append(&mut self, items: &[MadePayload]) -> Result<Count<Item, u64>, MadeError> {
         let writer = self.writer.as_mut().ok_or(MadeError::NotMade)?;
         for (kept, item) in items.iter().enumerate() {
             let end = item.end.unwrap_or(item.start);
             let pushed = writer.push(Tick(item.start.raw()), Tick(end.raw()), 0, &item.bytes);
             pushed.map_err(|error| MadeError::Store { kept, error })?;
             self.last = Some(item.start);
-            self.items = self.items.saturating_add(1);
+            self.items = self.items.saturating_add(Count::new(1));
         }
         Ok(self.items)
     }
@@ -268,7 +268,7 @@ impl MadeTracks {
                 shape: new.shape,
                 unit: new.unit.clone(),
                 last: None,
-                items: 0,
+                items: Count::new(0),
                 writer: Some(writer),
             });
         }
@@ -393,7 +393,7 @@ impl Tapes {
     /// an end on another track than of spans, [MadeError::Backward] for one that ends before it starts.
     /// [MadeError::Full] when they go past what scripts and agents may add ([Self::count_added]).
     /// [MadeError::Store] when the store refuses one, which tells how many before it are written.
-    pub fn append_made(&mut self, track: TrackRef, actor: ActorId, items: &[MadePayload]) -> Result<u64, MadeError> {
+    pub fn append_made(&mut self, track: TrackRef, actor: ActorId, items: &[MadePayload]) -> Result<Count<Item, u64>, MadeError> {
         self.made_track(track, actor)?.check(items)?;
         self.count_added(MadePayload::size(items)).map_err(MadeError::Full)?;
         let done = self.write_made(track, items);
@@ -404,7 +404,7 @@ impl Tapes {
     }
 
     /// Writes `items` to `track`, which a caller made and still fills.
-    fn write_made(&mut self, track: TrackRef, items: &[MadePayload]) -> Result<u64, MadeError> {
+    fn write_made(&mut self, track: TrackRef, items: &[MadePayload]) -> Result<Count<Item, u64>, MadeError> {
         let made = self.run_mut(track.run).made.as_mut().ok_or(MadeError::NotMade)?;
         let kept = made.tracks.iter_mut().find(|kept| kept.track == track.track).ok_or(MadeError::NotMade)?;
         kept.append(items)
