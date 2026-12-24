@@ -6,8 +6,10 @@ use std::io::Write as _;
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
 
-/// Switches plug VBUS on, prints it, and off at its end.
+/// Switches plug VBUS on, prints it, and off at its end. The demo's phone holds VBUS over PD until the offer is taken
+/// back.
 const SWITCH: &str = r##"on_end(|| { pw0.plug.vbus_mode = "ForceOff"; print("off"); });
+pw0.plug.pd.source = "Off";
 pw0.plug.vbus_mode = #{ ForceOn: #{ max_voltage: q("5.5 V") } };
 print(pw0.plug.vbus);
 "##;

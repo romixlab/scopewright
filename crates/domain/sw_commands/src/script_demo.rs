@@ -357,12 +357,14 @@ mod tests {
 
         /// What `text` as a script of the caller's session is started as.
         fn spec(&self, text: &str, used_as: ScriptUse) -> ScriptRunSpec {
+            let (served, cx) = (self.commands.clone().served(), person());
+            // a session takes a name once
+            let before = block_on(served.scripts().list(&cx)).expect("readable").len();
             let new = NewScriptOwned {
-                name: MaxLen::new("try".to_owned()).expect("a name"),
+                name: MaxLen::new(format!("try {before}")).expect("a name"),
                 used_as,
                 text: MaxLen::new(text.to_owned()).expect("a text"),
             };
-            let (served, cx) = (self.commands.clone().served(), person());
             let script = block_on(served.scripts().create(&cx, new)).expect("the script is kept");
             let revision = block_on(served.scripts().get(&cx, script)).expect("it is there").info.revision;
             ScriptRunSpec { script, revision, on: ScriptRunOn::Demo, seen: false }
@@ -431,11 +433,12 @@ mod tests {
     fn a_script_on_the_demo_drives_its_own_dongle_and_nothing_of_the_callers() {
         let bench = Bench::new();
         let before = bench.open();
-        let text = "write devices.pw0.plug.vbus_mode ForceOff\nread devices.pw0.plug.vbus_mode\ncall session.new mine";
+        // the dongle starts with an offer to the phone on its plug
+        let text = "write devices.pw0.plug.pd.source Off\nread devices.pw0.plug.pd.source\ncall session.new mine";
         let (ended, lines) = bench.ran(text);
         assert_eq!(ended.state, ScriptRunStateOwned::Done, "without its list seen: {lines:?}");
         assert_eq!(lines.len(), 3, "each command answered: {lines:?}");
-        assert!(lines[1].contains("ForceOff"), "the dongle took it: {lines:?}");
+        assert!(lines[1].contains("Off"), "the dongle took it: {lines:?}");
         assert_eq!(ended.actor, ended.started_by, "the caller's own name on it");
         assert_eq!(bench.open(), before, "no session, tape or device of the caller's moved");
         until("the demo closes after the run", || (bench.dongles.running() == 0).then_some(()));
