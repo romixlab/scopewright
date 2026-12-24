@@ -7,6 +7,7 @@
 
 use crate::edit;
 use crate::known::{Known, TextHash};
+use crate::since::Since;
 use std::collections::{BTreeMap, BTreeSet};
 use sw_api_types::{ActorId, EntryRef, LimitError};
 use sw_items::project_script::{ProjectScriptOwned, ScriptPurpose};
@@ -65,10 +66,7 @@ struct Kept {
     hash: TextHash,
     revision: ScriptRevision,
     changed_by: Option<ActorId>,
-    /// Per line of the text, the agent that changed it since the person last ran the script.
-    lines: Vec<Option<ActorId>>,
-    /// The risky commands the person saw and ran it with.
-    seen: BTreeSet<String>,
+    since: Since,
 }
 
 /// The scripts of one project.
@@ -144,20 +142,19 @@ impl Store {
         let text = stored.script.text;
         let same = was.as_ref().filter(|was| was.text == text).map(|was| was.hash);
         let hash = same.unwrap_or_else(|| TextHash::of(&text));
-        let count = text.lines().count();
-        let (revision, lines, seen) = match was {
-            Some(was) if was.text == text => (read.max(was.revision), was.lines, was.seen),
+        let (revision, since) = match was {
+            Some(was) if was.text == text => (read.max(was.revision), was.since),
             // another project may have another script of this number
-            Some(was) if has_moved => (read.max(next(was.revision)), vec![None; count], BTreeSet::new()),
+            Some(was) if has_moved => (read.max(next(was.revision)), Since::new(&text, None)),
             Some(was) => {
-                let lines = edit::authors((was.text.as_str(), was.lines.as_slice()), &text, stored.agent);
-                (read.max(next(was.revision)), lines, was.seen)
+                let since = was.since.changed((was.text.as_str(), text.as_str()), stored.agent);
+                (read.max(next(was.revision)), since)
             }
             None => {
                 let revision = self.gone.remove(&script).map_or(read, |gone| read.max(next(gone)));
                 // who wrote a line before this session is not known
                 let agent = stored.agent.filter(|_| !has_moved);
-                (revision, vec![agent; count], BTreeSet::new())
+                (revision, Since::new(&text, agent))
             }
         };
         Kept {
@@ -168,8 +165,7 @@ impl Store {
             hash,
             revision,
             changed_by: stored.changed_by,
-            lines,
-            seen,
+            since,
         }
     }
 
@@ -217,7 +213,16 @@ impl Store {
     ///
     /// [ScriptsError::UnknownScript].
     pub fn lines(&self, script: ScriptId) -> Result<&[Option<ActorId>], ScriptsError> {
-        Ok(&self.kept(script)?.lines)
+        Ok(self.kept(script)?.since.lines())
+    }
+
+    /// What an agent changed or took away in `script` since the person last ran it, in words; `None` for nothing.
+    ///
+    /// # Errors
+    ///
+    /// [ScriptsError::UnknownScript].
+    pub fn taken_away(&self, script: ScriptId) -> Result<Option<String>, ScriptsError> {
+        Ok(self.kept(script)?.since.taken_away())
     }
 
     /// The number of a new script: the one after the greatest given. A project from elsewhere may say that the greatest
@@ -307,26 +312,27 @@ impl Store {
         Put { item: Some(kept.item), script }
     }
 
-    /// Whether the person saw every risky command of `now` before and ran `script` with them.
+    /// Whether the person saw every risky command of `now` before and ran `script` with them, and no agent changed its
+    /// text since.
     ///
     /// # Errors
     ///
     /// [ScriptsError::UnknownScript].
     pub fn saw(&self, script: ScriptId, now: &BTreeSet<String>) -> Result<bool, ScriptsError> {
-        Ok(!crate::effects::grew(&self.kept(script)?.seen, now))
+        Ok(self.kept(script)?.since.saw(now))
     }
 
     /// Notes that the person saw `now` and runs `script`.
     pub fn sees(&mut self, script: ScriptId, now: BTreeSet<String>) {
         if let Some(kept) = self.scripts.get_mut(&script) {
-            kept.seen = now;
+            kept.since.sees(now);
         }
     }
 
     /// Notes that the person runs `script`: no line of it is an agent's change since.
     pub fn runs(&mut self, script: ScriptId) {
         if let Some(kept) = self.scripts.get_mut(&script) {
-            kept.lines.fill(None);
+            kept.since.runs();
         }
     }
 }

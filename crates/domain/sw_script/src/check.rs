@@ -95,6 +95,12 @@ pub fn left_on(checked: &mut Checked, table: &Table) {
     }
 }
 
+/// Adds to `checked` what an agent took away since the person last ran the script: no line that is left shows it.
+pub fn taken_away(checked: &mut Checked, taken_away: Option<String>) {
+    let of_all = |message| Noted { severity: Severity::Warning, at: None, message };
+    checked.findings.extend(taken_away.map(of_all));
+}
+
 /// `checked`, of the revision `revision`, as the command answers it. `changed_by` gives the agent that changed the line
 /// of a call since the person last ran the script.
 #[must_use]
@@ -176,6 +182,16 @@ mod tests {
         let report = report(&checked, ScriptRevision(1), true, &|at| (at.line == 2).then_some(agent));
         let by: Vec<_> = report.calls.iter().map(|call| call.changed_by).collect();
         assert_eq!(by, [None, Some(agent)], "only the second line is the agent's");
+    }
+
+    #[test]
+    fn what_an_agent_took_away_is_said_first_and_lets_the_script_run() {
+        let mut checked = Checked::default();
+        common("print(1)", ScriptUse::Program, &mut checked);
+        taken_away(&mut checked, Some("a line went".to_owned()));
+        assert!(first_error(&checked).is_none(), "a warning lets it run");
+        let report = report(&checked, ScriptRevision(1), false, &|_| None);
+        assert_eq!(report.findings[0].error.message.as_str(), "a line went", "a long list never pushes it out");
     }
 
     #[test]

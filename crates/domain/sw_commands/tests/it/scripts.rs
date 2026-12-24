@@ -355,6 +355,62 @@ async fn an_agent_never_says_for_the_person_that_the_list_was_seen() {
     assert!(!marked, "the person ran it with that line");
 }
 
+/// A program whose second line stands for the argument of its first one: the list does not say it.
+const SET: &str = "act devices.pw0.supply.set\n3.3 V";
+
+#[tokio::test(start_paused = true)]
+async fn a_person_is_shown_an_argument_an_agent_changed() {
+    let bench = with_scripts(Bench::new());
+    let script = person(&bench).program(SET).await;
+    person(&bench).runs_through(script).await;
+    person(&bench).edit(script, "act devices.pw0.supply.set\n5 V").await;
+    let own = person(&bench).run(script, false).await.expect("the person's own change of an argument needs no look");
+    person(&bench).ended(own).await;
+    agent(&bench).edit(script, "act devices.pw0.supply.set\n20 V").await;
+    assert!(!person(&bench).check(script).await.seen, "the same command with another argument");
+    assert_eq!(refusal(person(&bench).run(script, false).await), ScriptsError::Unseen, "the person is shown it");
+    person(&bench).edit(script, "act devices.pw0.supply.set\n20 V\n").await;
+    assert_eq!(refusal(person(&bench).run(script, false).await), ScriptsError::Unseen, "an edit of theirs is no look at it");
+    person(&bench).runs_through(script).await;
+    let again = person(&bench).run(script, false).await.expect("now it was seen");
+    person(&bench).ended(again).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_line_an_agent_took_away_is_said_before_the_run() {
+    let bench = with_scripts(Bench::new());
+    let script = person(&bench).program(&format!("on_end off\n{SET}")).await;
+    person(&bench).runs_through(script).await;
+    agent(&bench).edit(script, SET).await;
+    let said = |report: &CheckReportOwned| report.findings.iter().any(|found| found.error.message.contains("`on_end off`"));
+    let report = person(&bench).check(script).await;
+    assert!(said(&report) && !report.seen, "the line that went: {report:?}");
+    assert_eq!(report.calls[0].changed_by, Some(Bench::agent_id()), "what follows it is marked");
+    person(&bench).runs_through(script).await;
+    assert!(!said(&person(&bench).check(script).await), "the person ran it without that line");
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_edit_an_agent_makes_while_the_person_starts_a_script_is_still_to_be_seen() {
+    let bench = Bench::new();
+    let language = Arc::new(Lines::default());
+    bench.commands.use_scripts(language.clone(), ScriptsSettings::default());
+    let script = person(&bench).program(SET).await;
+    let commands = bench.commands.clone();
+    let edits = move || {
+        let (served, cx) = (commands.served(), Bench::agent());
+        let change = TextChangeOwned::Whole(text("act devices.pw0.supply.set\n20 V"));
+        let edit = async {
+            let base = served.scripts().get(&cx, script).await?.info.revision;
+            served.scripts().edit(&cx, script, base, change).await
+        };
+        futures_lite::future::block_on(edit).expect("changed");
+    };
+    *language.at_check.lock().expect("no test panicked") = Some(Box::new(edits));
+    person(&bench).runs_through(script).await;
+    assert_eq!(refusal(person(&bench).run(script, false).await), ScriptsError::Unseen, "they saw the text before it");
+}
+
 #[tokio::test(start_paused = true)]
 async fn the_setting_holds_from_the_next_run_on() {
     let bench = with_scripts(Bench::new());
