@@ -16,6 +16,16 @@ fn a_call_sends_its_arguments_and_shows_the_answer() {
 }
 
 #[test]
+fn a_struct_is_written_as_rust() {
+    let bench = Bench::new(true);
+    let h = bench.view();
+    for part in ["CanConfig { ", "termination: ", "listen_only: ", " }"] {
+        assert!(h.query_all_by_label(part).next().is_some(), "a literal has {part:?}");
+    }
+    assert!(h.query_all_by_label("Listen only:").next().is_none(), "words are for a form");
+}
+
+#[test]
 fn an_error_of_the_api_is_shown_apart_from_a_failure() {
     let bench = Bench::new(true);
     let mut h = bench.view();

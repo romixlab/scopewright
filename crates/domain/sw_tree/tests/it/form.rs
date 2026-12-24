@@ -2,10 +2,10 @@
 //! limits of a model from outside.
 
 use eventfull_module_trial_api::SETTINGS_MODEL;
-use sw_tree::form::{DEPTH_MAX, DOCS_MAX, FIELDS_MAX, Hint, NAME_MAX, docs, words};
+use sw_tree::form::{DEPTH_MAX, DOCS_MAX, FIELDS_MAX, Hint, NAME_MAX, docs, label, words};
 use sw_tree::{Field, Group};
 use wire_weaver::shrink_wrap::UNib32;
-use ww_self::{ApiBundleOwned, FieldsOwned, ItemStructOwned, TypeLocationOwned, TypeOwned, ValueOwned};
+use ww_self::{ApiBundleOwned, FieldsOwned, ItemStructOwned, Length, TypeLocationOwned, TypeOwned, ValueOwned};
 
 /// The settings of the trial module and the model they are read with.
 fn trial() -> (Group, ApiBundleOwned) {
@@ -41,6 +41,33 @@ fn a_name_reads_as_words() {
     assert_eq!(words("r#type"), "Type");
     assert_eq!(words("units"), "Units");
     assert_eq!(words(""), "");
+}
+
+#[test]
+fn a_variant_reads_as_words_and_abbreviations() {
+    let names = ["Lf", "CrLf", "Comma", "Off", "NoParity", "UsbTcp", "LF", "PhaseA", "Utf8"];
+    let labels = ["LF", "CRLF", "Comma", "Off", "No parity", "Usb TCP", "LF", "Phase A", "Utf8"];
+    assert_eq!(names.map(label), labels);
+    let (group, model) = trial();
+    assert_eq!(field(&group, "ending").brief(&model), "LF");
+}
+
+#[test]
+fn a_text_with_a_limit_says_it() {
+    let mut bundle = ww_self::snapshot::decode(SETTINGS_MODEL).expect("the model reads");
+    let FieldsOwned::Named(fields) = &mut described(&mut bundle).fields else {
+        panic!("the settings have names")
+    };
+    fields.first_mut().expect("a field").ty = TypeOwned::MaxLen {
+        max_len: Length::Fixed(UNib32(4)),
+        ty: Box::new(TypeOwned::String),
+    };
+    let bytes = ww_self::snapshot::encode(&bundle).expect("the changed model has bytes");
+    let (group, _) = Group::described(&bytes).expect("a text with a limit has a form");
+    let Field::Text { hint, .. } = field(&group, "separator") else {
+        panic!("a text is written")
+    };
+    assert_eq!(hint.range, "up to 4 bytes");
 }
 
 #[test]

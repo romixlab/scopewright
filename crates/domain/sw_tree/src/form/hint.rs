@@ -5,12 +5,16 @@ use ww_numeric::{NumericAnyTypeOwned, NumericBaseType, NumericValue, SubTypeKind
 use ww_self::units::{NumBounds, Wrapper, bounds_of, storage_of, wrapper_of};
 use ww_self::{ApiBundleOwned, GenericArgOwned, TypeOwned};
 
+/// A part of a name with none of them is an abbreviation.
+const VOWELS: [char; 12] = ['a', 'e', 'i', 'o', 'u', 'y', 'A', 'E', 'I', 'O', 'U', 'Y'];
+
 /// What the type of a number, a quantity or a text says of its values.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Hint {
     /// The unit a number without one is in: "ms"; empty for none.
     pub unit: String,
-    /// The values it takes, with their unit: "1 to 5000 ms"; empty where the type sets no useful limit.
+    /// The values it takes, with their unit: "1 to 5000 ms", or how long a text may be: "up to 64 bytes"; empty
+    /// where the type sets no useful limit.
     pub range: String,
 }
 
@@ -19,6 +23,35 @@ pub fn words(name: &str) -> String {
     let spaced = name.strip_prefix("r#").unwrap_or(name).replace('_', " ");
     let mut chars = spaced.trim().chars();
     chars.next().map_or_else(String::new, |first| first.to_uppercase().chain(chars).collect())
+}
+
+/// The name of a variant in words: "No parity" for `NoParity`. A part without a vowel is an abbreviation, and those beside
+/// each other are one: "CRLF" for `CrLf`.
+pub fn label(name: &str) -> String {
+    let mut parts: Vec<String> = Vec::new();
+    for c in name.strip_prefix("r#").unwrap_or(name).chars() {
+        match parts.last_mut() {
+            Some(part) if !c.is_uppercase() || part.ends_with(char::is_uppercase) => part.push(c),
+            _ => parts.push(c.to_string()),
+        }
+    }
+    let mut text = String::new();
+    let mut after_short = false;
+    for part in parts {
+        let short = part.chars().count() == 1 || part.is_ascii() && !part.contains(VOWELS);
+        if !text.is_empty() && !(short && after_short) {
+            text.push(' ');
+        }
+        if short {
+            text.push_str(&part.to_uppercase());
+        } else if text.is_empty() || part.chars().filter(|c| c.is_uppercase()).count() > 1 {
+            text.push_str(&part);
+        } else {
+            text.push_str(&part.to_lowercase());
+        }
+        after_short = short;
+    }
+    text
 }
 
 /// The doc comment `lines` as a person reads it: without the space after each `///`, the lines of a paragraph joined,
@@ -47,9 +80,16 @@ impl Hint {
     /// What `ty` says of its values.
     pub(super) fn of(ty: &TypeOwned, model: &ApiBundleOwned) -> Self {
         let unit = unit_of(ty, model);
-        let range = ends_of(ty, model).map(|ends| ends.text(&unit)).unwrap_or_default();
-        Self { unit, range }
+        let range = ends_of(ty, model).map(|ends| ends.text(&unit));
+        let range = range.or_else(|| text_max(ty, model).map(|most| format!("up to {most} bytes")));
+        Self { unit, range: range.unwrap_or_default() }
     }
+}
+
+/// The most bytes of a text of type `ty`; `None` for one without a limit and for any other type.
+fn text_max(ty: &TypeOwned, model: &ApiBundleOwned) -> Option<u32> {
+    let most = ty.max_len(model).ok()??;
+    super::is_string(ty, model).then_some(most)
 }
 
 /// The unit a plain number of type `ty` is in; empty for none.

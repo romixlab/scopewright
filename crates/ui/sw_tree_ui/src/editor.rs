@@ -3,9 +3,9 @@
 //! units and ranges come from the model.
 
 use crate::label::name;
-use egui::{ComboBox, Id, TextEdit, Ui, WidgetType};
-use sw_tree::form::{Hint, docs, words};
-use sw_tree::{Choice, Field, Group, value};
+use egui::{ComboBox, Id, Label, TextEdit, Ui, WidgetType};
+use sw_tree::form::{Hint, docs, label, words};
+use sw_tree::{Choice, Field, FormError, Group, value};
 use ve_theme::icons::ph;
 use ve_theme::props::Segmented;
 use ve_theme::{ActionButton, Tip, UiExt as _};
@@ -23,6 +23,14 @@ enum Style {
     Rust,
     /// As a person writes a setting: `5 ms`.
     Plain,
+}
+
+/// A change of a field that could not be made.
+#[derive(Clone)]
+struct Refused {
+    why: String,
+    /// The field then; once it is another one, the message is over.
+    at: Field,
 }
 
 /// The editor of one [Field].
@@ -56,31 +64,58 @@ impl<'a> ValueEditor<'a> {
 
     /// Draws the editor of `field`.
     pub fn show(self, ui: &mut Ui, field: &mut Field) {
-        match field {
+        let made = match field {
             Field::Bool(on) => {
                 let check = Tip::new(self.named).text(self.told("On when checked")).show(ui.checkbox(on, ""));
                 name(&check, WidgetType::Checkbox, self.named);
+                Ok(())
             }
             Field::Choice(choice) => self.choice(ui, choice),
-            Field::Group(group) => self.group(ui, group),
+            Field::Group(group) => {
+                self.group(ui, group);
+                Ok(())
+            }
             Field::Maybe { .. } => self.maybe(ui, field),
-            Field::Text { .. } => self.text(ui, field),
+            Field::Text { .. } => {
+                self.text(ui, field);
+                Ok(())
+            }
+        };
+        self.refused(ui, field, made);
+    }
+
+    /// Says why the last change of `field` was not `made`, until the field changes.
+    fn refused(self, ui: &mut Ui, field: &Field, made: Result<(), FormError>) {
+        let key = self.id.with("refused");
+        if let Err(error) = made {
+            let refused = Refused { why: error.to_string(), at: field.clone() };
+            ui.data_mut(|data| data.insert_temp(key, refused));
+        }
+        let Some(refused) = ui.data(|data| data.get_temp::<Refused>(key)) else {
+            return;
+        };
+        if refused.at == *field {
+            let crit = ui.tokens().colors.crit;
+            ui.colored_label(crit, refused.why);
+        } else {
+            ui.data_mut(|data| data.remove::<Refused>(key));
         }
     }
 
     /// Draws the editor of `field`, then a button that takes it back to the default of its type.
     pub(crate) fn show_with_reset(self, ui: &mut Ui, field: &mut Field) {
         self.show(ui, field);
-        let (off, tip) = match field.initial(self.model) {
-            Ok(default) if default == *field => (Some("It is at its default".to_owned()), String::new()),
+        let default = field.initial(self.model);
+        let (off, tip) = match &default {
+            Ok(default) if *default == *field => (Some("It is at its default".to_owned()), String::new()),
             Ok(default) => (None, format!("Takes the default: {}", default.brief(self.model))),
             Err(error) => (Some(format!("It has no default: {error}")), String::new()),
         };
         let reset = ActionButton::icon(ph::ARROW_COUNTER_CLOCKWISE, format!("Reset {}", self.named), tip).disabled_because(off);
         if ui.add(reset).clicked()
-            && let Err(error) = field.initial(self.model).map(|default| *field = default)
+            && let Ok(default) = default
         {
-            failed(ui, &error);
+            *field = default;
         }
     }
 
@@ -101,53 +136,71 @@ impl<'a> ValueEditor<'a> {
         ValueEditor { id: self.id.with(key), named, about, ..self }
     }
 
-    /// An enum: its variant, then the fields of that variant.
-    fn choice(self, ui: &mut Ui, choice: &mut Choice) {
+    /// The variant `ident` as it is written: its name in the code for Rust, else in words.
+    fn variant(self, ident: &str) -> String {
+        match self.style {
+            Style::Rust => ident.to_owned(),
+            Style::Plain => label(ident),
+        }
+    }
+
+    /// An enum: its variant, then the fields of that variant. Why the variant chosen could not be taken.
+    fn choice(self, ui: &mut Ui, choice: &mut Choice) -> Result<(), FormError> {
         let mut chosen = choice.variant.clone();
         if self.style == Style::Plain && choice.item.variants.len() <= SEGMENTS_MAX {
             let all = Segmented::new(&mut chosen).id_salt(self.id);
             let variants = choice.item.variants.iter();
             variants
-                .fold(all, |all, variant| all.item(variant.ident.clone(), variant.ident.as_str(), docs(&variant.docs)))
+                .fold(all, |all, variant| {
+                    all.item(variant.ident.clone(), self.variant(&variant.ident), docs(&variant.docs))
+                })
                 .show(ui);
         } else {
             self.list(ui, choice, &mut chosen);
         }
-        if chosen != choice.variant
-            && let Err(error) = choice.choose(&chosen, self.model)
-        {
-            failed(ui, &error);
-        }
+        // the variant it has already changes nothing
+        let made = choice.choose(&chosen, self.model);
         let about: Vec<String> = choice.field_docs().collect();
         self.fields(ui, &mut choice.fields, &about);
+        made
     }
 
     /// The variants of an enum as a list that opens.
     fn list(self, ui: &mut Ui, choice: &Choice, chosen: &mut String) {
-        let shown = ComboBox::from_id_salt(self.id).selected_text(chosen.as_str()).show_ui(ui, |ui| {
+        let shown = ComboBox::from_id_salt(self.id).selected_text(self.variant(chosen)).show_ui(ui, |ui| {
             for variant in &choice.item.variants {
-                let row = ui.selectable_value(chosen, variant.ident.clone(), variant.ident.as_str());
-                Tip::new(variant.ident.as_str()).text(docs(&variant.docs)).show(row);
+                let written = self.variant(&variant.ident);
+                let row = ui.selectable_value(chosen, variant.ident.clone(), written.as_str());
+                Tip::new(written).text(docs(&variant.docs)).show(row);
             }
         });
         let now = choice.item.variants.iter().find(|variant| variant.ident == choice.variant);
         let now = now.map(|variant| docs(&variant.docs)).unwrap_or_default();
         let mut about = self.told(&format!("A variant of {}", choice.item.ident));
         if !now.is_empty() {
-            about.push_str(&format!("\n\n{}: {now}", choice.variant));
+            about.push_str(&format!("\n\n{}: {now}", self.variant(&choice.variant)));
         }
         let combo = Tip::new(self.named).text(about).show(shown.response);
         name(&combo, WidgetType::ComboBox, self.named);
     }
 
-    /// The fields of a struct or a variant, each with its name before it; `about` says what each is for.
+    /// The fields of a struct or a variant, each with its name before it, as Rust writes them or in words; `about` says what
+    /// each is for.
     fn fields(self, ui: &mut Ui, fields: &mut [(String, Field)], about: &[String]) {
+        let count = fields.len();
         for (at, (ident, inner)) in fields.iter_mut().enumerate() {
             let about = about.get(at).map_or("", String::as_str);
             let words = words(ident);
-            Tip::new(words.as_str()).value(ident.as_str()).text(about).show(ui.label(format!("{words}:")));
+            let written = match self.style {
+                Style::Rust => format!("{ident}: "),
+                Style::Plain => format!("{words}:"),
+            };
+            Tip::new(words).value(ident.as_str()).text(about).show(ui.label(written));
             let named = format!("{}.{ident}", self.named);
             self.inside(at, &named, about).show(ui, inner);
+            if self.style == Style::Rust && at.saturating_add(1) < count {
+                ui.add(Label::new(", ").selectable(false));
+            }
         }
     }
 
@@ -161,13 +214,14 @@ impl<'a> ValueEditor<'a> {
         let ident = group.item.ident.split('<').next().unwrap_or_default();
         Tip::new(self.named)
             .text(self.told(&format!("A struct {}: fill in each field", group.item.ident)))
-            .show(ui.label(format!("{ident} {{")));
+            .show(ui.label(format!("{ident} {{ ")));
         self.fields(ui, &mut group.fields, &about);
-        ui.label("}");
+        ui.label(" }");
     }
 
-    /// An `Option`: a button that switches it between a value and none, then the value inside.
-    fn maybe(self, ui: &mut Ui, maybe: &mut Field) {
+    /// An `Option`: a button that switches it between a value and none, then the value inside. Why it could not be
+    /// switched.
+    fn maybe(self, ui: &mut Ui, maybe: &mut Field) -> Result<(), FormError> {
         let some = matches!(maybe, Field::Maybe { inner: Some(_), .. });
         let clicked = match self.style {
             Style::Rust => {
@@ -188,12 +242,11 @@ impl<'a> ValueEditor<'a> {
                 on != some
             }
         };
-        if clicked && let Err(error) = maybe.set_some(!some, self.model) {
-            failed(ui, &error);
-        }
+        let made = if clicked { maybe.set_some(!some, self.model) } else { Ok(()) };
         if let Field::Maybe { inner: Some(inner), .. } = maybe {
             ValueEditor { id: self.id.with("some"), ..self }.show(ui, inner);
         }
+        made
     }
 
     /// Any other value: its text, red while it is none of its type.
@@ -251,10 +304,4 @@ impl<'a> ValueEditor<'a> {
         }
         told
     }
-}
-
-/// Says at the editor why a change was not taken.
-fn failed(ui: &mut Ui, error: &sw_tree::FormError) {
-    let crit = ui.tokens().colors.crit;
-    ui.colored_label(crit, error.to_string());
 }

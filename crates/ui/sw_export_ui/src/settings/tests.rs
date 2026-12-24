@@ -9,7 +9,9 @@ use eventfull_module_trial_api::SETTINGS_MODEL;
 use serde_json::{Value, json};
 use sw_api::sw_session_api::ExportUnfitOwned;
 use sw_api_types::ww_si::Count;
+use wire_weaver::shrink_wrap::UNib32;
 use ww_api::prelude::MaxLen;
+use ww_self::{ApiBundleOwned, FieldOwned, FieldsOwned, ItemStructOwned, Length, TypeLocationOwned, TypeOwned};
 
 const TRIAL: &str = "test.trial";
 const SIZE: egui::Vec2 = egui::vec2(640.0, 640.0);
@@ -36,6 +38,66 @@ fn short<const MAX: usize>(text: &str) -> MaxLen<String, MAX> {
 
 fn form(id: &str, shared: bool) -> GroupForm {
     GroupForm::new((id.to_owned(), format!("Label of {id}")), shared, Ok(SETTINGS_MODEL))
+}
+
+/// The struct that the trial module's model `bundle` describes.
+fn described(bundle: &mut ApiBundleOwned) -> &mut ItemStructOwned {
+    let named = bundle.types.iter_mut().find_map(|location| match location {
+        TypeLocationOwned::InLine { ty: TypeOwned::Struct(item), .. } if item.ident.starts_with("TrialSettings") => Some(item),
+        _ => None,
+    });
+    named.expect("the struct it describes")
+}
+
+/// The model of the trial module.
+fn trial() -> ApiBundleOwned {
+    ww_self::snapshot::decode(SETTINGS_MODEL).expect("the model reads")
+}
+
+/// The group of the trial module with the fields its struct has after `change`.
+fn form_with(change: impl FnOnce(&mut Vec<FieldOwned>)) -> GroupForm {
+    let mut bundle = trial();
+    let FieldsOwned::Named(fields) = &mut described(&mut bundle).fields else {
+        panic!("the settings have names")
+    };
+    change(fields);
+    let bytes = ww_self::snapshot::encode(&bundle).expect("the changed model has bytes");
+    GroupForm::new((TRIAL.to_owned(), "Trial".to_owned()), false, Ok(&bytes))
+}
+
+/// The number inside the option `digits` of `fields`.
+fn number(fields: &[FieldOwned]) -> TypeOwned {
+    let digits = fields.iter().find(|field| field.ident.as_deref() == Some("digits"));
+    match digits.map(|field| &field.ty) {
+        Some(TypeOwned::Option { some_ty }) => (**some_ty).clone(),
+        other => panic!("no option: {other:?}"),
+    }
+}
+
+/// A struct named `ident` with the fields given by name, type and doc comment, as the type of a field.
+fn structure(ident: &str, fields: Vec<(&str, TypeOwned, &str)>) -> TypeOwned {
+    let mut item = described(&mut trial()).clone();
+    let FieldsOwned::Named(old) = &item.fields else {
+        panic!("the settings have names")
+    };
+    let like = old.first().expect("a field").clone();
+    let made = fields.into_iter().map(|(name, ty, about)| FieldOwned {
+        ident: Some(name.to_owned()),
+        ty,
+        docs: vec![about.to_owned()],
+        ..like.clone()
+    });
+    item.fields = FieldsOwned::Named(made.collect());
+    item.ident = ident.to_owned();
+    TypeOwned::Struct(item)
+}
+
+/// The value in force of the first row of `group` as JSON, and its layer.
+fn first_in_force(group: &GroupForm, layers: &[(Layer, &Groups)]) -> (Value, Layer) {
+    let fields = group.fields.as_ref().expect("a form");
+    let row = fields.rows.first().expect("a row");
+    let found = fields.in_force(TRIAL, row, layers).expect("a value");
+    (fields.json(row, &found.value).expect("a value with a text"), found.from)
 }
 
 /// The window over the settings of a module the app does not know, and `project`'s.
@@ -92,7 +154,11 @@ fn draw(ui: &mut Ui, window: &mut Window) {
 }
 
 fn shown_in(window: Window) -> Harness<'static, Window> {
-    let mut h = Harness::builder().with_size(SIZE).wgpu().build_ui_state(draw, window);
+    shown_at(window, SIZE)
+}
+
+fn shown_at(window: Window, size: egui::Vec2) -> Harness<'static, Window> {
+    let mut h = Harness::builder().with_size(size).wgpu().build_ui_state(draw, window);
     ve_theme::setup(&h.ctx);
     h.run_steps(6);
     h
@@ -157,7 +223,7 @@ fn a_change_is_of_this_export_and_goes_back() {
     click(&mut h, "Reset Pause");
     assert_eq!(text(&h.state().own), "", "the value of the module is in force again");
     // the program says CrLf: Lf is a value of this export
-    click(&mut h, "Lf");
+    click(&mut h, "LF");
     assert_eq!(text(&h.state().own), r#"{"test.trial":{"ending":"Lf"}}"#);
     click(&mut h, "Reset Ending");
     assert_eq!(text(&h.state().own), "");
@@ -188,11 +254,11 @@ fn a_shared_group_the_format_does_not_use_is_off_and_one_of_another_module_is_no
     start.groups = vec![form("shared.lines", true), form("test.other", false)];
     let h = shown_in(start);
     h.get_by_label("Label of shared.lines");
+    h.get_by_label("Trial lines does not use these settings");
     assert!(
         h.get_by_role_and_label(Role::TextInput, "Separator").accesskit_node().is_disabled(),
         "the format does not use the shared group"
     );
-    assert!(h.query_all_by_label("Trial lines does not use it").next().is_some(), "it says why");
     assert!(h.query_by_label("Label of test.other").is_none(), "a group of another module");
 }
 
@@ -230,4 +296,97 @@ fn a_model_without_a_form_gives_the_reason() {
     start.groups = vec![GroupForm::new((TRIAL.to_owned(), "Trial".to_owned()), false, Ok(&[0xff; 8]))];
     let h = shown_in(start);
     h.get_by_label_contains("The settings of Trial cannot be shown");
+}
+
+#[test]
+fn a_setting_takes_one_line_where_it_fits() {
+    let rects = |width: f32| {
+        let h = shown_at(window(json!({})), egui::vec2(width, SIZE.y));
+        let name = h.get_by_role_and_label(Role::Label, "Pause").rect();
+        (name, h.get_by_role_and_label(Role::TextInput, "Pause").rect())
+    };
+    let (name, value) = rects(SIZE.x);
+    assert!(value.y_range().contains(name.center().y), "beside each other: {name:?} {value:?}");
+    assert!(value.left() >= name.right(), "the name is on the left: {name:?} {value:?}");
+    let (name, value) = rects(120.0);
+    assert!(value.top() >= name.bottom(), "under each other: {name:?} {value:?}");
+}
+
+#[test]
+fn a_struct_in_an_option_is_merged_field_by_field() {
+    let group = form_with(|fields| {
+        let ty = number(fields);
+        let over = structure("Over", vec![("a", ty.clone(), ""), ("b", ty, "")]);
+        let limits = structure("Limits", vec![("over", over, "")]);
+        let first = fields.first_mut().expect("a field");
+        first.ident = Some("limits".to_owned());
+        first.ty = TypeOwned::Option { some_ty: Box::new(limits) };
+    });
+    let of = |limits: Value| groups(json!({ TRIAL: { "limits": limits } }));
+    let module = of(json!({ "over": { "a": 0, "b": 2 } }));
+    let one = of(json!({ "over": { "a": 1 } }));
+    let mixed = of(json!({ "over": { "a": 3, "b": "no number", "gone": 1 } }));
+    let wrong = of(json!({ "over": { "b": "no number" } }));
+    let over = |layer: &Groups| first_in_force(&group, &[(Layer::Module, &module), (Layer::Project, layer)]);
+    assert_eq!(over(&one), (json!({ "over": { "a": 1, "b": 2 } }), Layer::Project));
+    assert_eq!(over(&mixed), (json!({ "over": { "a": 3, "b": 2 } }), Layer::Project), "the right field counts");
+    assert_eq!(over(&wrong), (json!({ "over": { "a": 0, "b": 2 } }), Layer::Module), "nothing of it counts");
+    let none = of(Value::Null);
+    let (value, from) = first_in_force(&group, &[(Layer::Module, &module), (Layer::Project, &none)]);
+    assert_eq!((value, from), (Value::Null, Layer::Project), "a layer can switch it off");
+}
+
+#[test]
+fn a_field_of_a_struct_says_what_the_struct_is_for() {
+    let group = form_with(|fields| {
+        let limits = structure("Limits", vec![("over", number(fields), " The most.")]);
+        let first = fields.first_mut().expect("a field");
+        first.ident = Some("limits".to_owned());
+        first.docs = vec![" When it warns.".to_owned()];
+        first.ty = limits;
+    });
+    let row = group.fields.as_ref().expect("a form").rows.first().expect("a row");
+    assert_eq!((row.name.as_str(), row.about.as_str()), ("Limits / Over", "The most.\n\nLimits: When it warns."));
+}
+
+#[test]
+fn a_text_over_its_limit_says_so_until_it_changes() {
+    let mut start = window(json!({}));
+    start.groups = vec![form_with(|fields| {
+        let ty = Box::new(TypeOwned::String);
+        fields.first_mut().expect("a field").ty = TypeOwned::MaxLen { max_len: Length::Fixed(UNib32(2)), ty };
+    })];
+    let mut h = shown_in(start);
+    h.get_by_label("up to 2 bytes");
+    write(&mut h, "Separator", "long");
+    h.run_steps(4);
+    h.get_by_label_contains("This is no value: the export takes the last one that was. ");
+    assert_eq!(text(&h.state().own), "", "the export does not take it");
+    click(&mut h, "Reset Separator");
+    assert!(h.query_by_label_contains("This is no value").is_none(), "it was taken back");
+    write(&mut h, "Separator", "|");
+    assert_eq!(text(&h.state().own), r#"{"test.trial":{"separator":"|"}}"#);
+}
+
+#[test]
+fn a_value_that_cannot_be_made_says_why_until_the_next_change() {
+    let mut start = window(json!({}));
+    start.groups = vec![form_with(|fields| {
+        let ending = fields.iter().find(|field| field.ident.as_deref() == Some("ending")).expect("a field").ty.clone();
+        let bundle = trial();
+        let Ok(TypeOwned::Enum(item)) = ending.get_in_line(&bundle) else {
+            panic!("an enum")
+        };
+        let mut item = item.clone();
+        item.ident = "Never".to_owned();
+        item.variants.clear();
+        let digits = fields.iter_mut().find(|field| field.ident.as_deref() == Some("digits")).expect("a field");
+        digits.ty = TypeOwned::Option { some_ty: Box::new(TypeOwned::Enum(item)) };
+    })];
+    let mut h = shown_in(start);
+    let red = |h: &Harness<'_, Window>| h.query_all_by_label_contains("Enum is empty").count();
+    assert_eq!(red(&h), 0);
+    click(&mut h, "Set Digits");
+    h.run_steps(4);
+    assert_eq!(red(&h), 1, "it stays");
 }
