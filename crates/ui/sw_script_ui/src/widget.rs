@@ -9,6 +9,7 @@ use crate::view::{ScriptAsk, ScriptView};
 use crate::{output, tile};
 use egui::{Context as Window, Id, Ui, WidgetText};
 use serde::{Deserialize, Serialize};
+use std::cell::Cell;
 use std::collections::BTreeSet;
 use std::time::Duration;
 use sw_api::sw_session_api::ChangeKind;
@@ -16,7 +17,8 @@ use sw_commands::Commands;
 use sw_panels::{Api, Changes, Failed, WidgetKind};
 use sw_script::Table;
 use sw_script_api::{
-    ScriptId, ScriptInfoOwned, ScriptRunEventOwned, ScriptRunId, ScriptRunOn, ScriptRunStateOwned, ScriptUse, ScriptsError,
+    OutputLineOwned, ScriptId, ScriptInfoOwned, ScriptRevision, ScriptRunEventOwned, ScriptRunId, ScriptRunOn, ScriptRunOwned, ScriptUse,
+    ScriptsError,
 };
 use ve_basics::calls::Feed;
 use ve_basics::calls::im_promise::{Follow, Spec};
@@ -36,8 +38,8 @@ const TITLE: &str = "Script";
 /// How soon a read that failed is made again.
 const AGAIN: Millis<u32> = Millis::new(3_000);
 
-/// How old the table of commands gets before it is read again: a device plugged in brings its own commands.
-const TABLE_AGE_MAX: Millis<u64> = Millis::new(10_000);
+/// How soon the lines are read that a run printed faster than the tile took them.
+const MISSED_AFTER: Millis<u32> = Millis::new(200);
 
 /// Most events of a run taken in one frame; the rest wait for the next one.
 const EVENTS_PER_FRAME_MAX: usize = 1_024;
@@ -124,6 +126,17 @@ impl Widget for ScriptWidget {
 /// An item of `scripts.follow`: its open first, then the events, or the error that ends it.
 type Event = Result<Streamed<(), ScriptRunEventOwned>, CallError<ScriptsError>>;
 
+/// What a run told and the tile did not take: `scripts.follow` tells faster than a window draws.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+enum Missed {
+    #[default]
+    Nothing,
+    /// The next read brings it.
+    Some,
+    /// The read under way brings it.
+    Asked,
+}
+
 /// The tile over the session's commands.
 struct Tile {
     api: Api,
@@ -134,15 +147,14 @@ struct Tile {
     view: Option<ScriptView>,
     /// The run followed, also after it ended.
     follow: Option<(ScriptRunId, Follow<Event>)>,
+    missed: Missed,
     editor: Editor,
-    /// The commands a script can call, and when they were read, on the window's clock.
-    table: Option<(Table, Millis<u64>)>,
-    /// The list of what the script does is shown before it runs on this.
-    card: Option<ScriptRunOn>,
+    /// The commands a script can call; `None` until read.
+    table: Option<Table>,
+    /// The list of what this revision does is shown before it runs.
+    card: Option<(ScriptRunOn, ScriptRevision)>,
     /// What the list said when the person chose Run, until that run started or was refused.
     asked: Option<(Id, BTreeSet<String>)>,
-    /// The run a person held; a run that waits for a command does not say so itself.
-    held: Option<ScriptRunId>,
     /// Between the person's text and the other writer's.
     both: SplitState,
     /// What the last request came to.
@@ -161,11 +173,11 @@ impl Tile {
             scripts: None,
             view: None,
             follow: None,
+            missed: Missed::Nothing,
             editor: Editor::default(),
             table: None,
             card: None,
             asked: None,
-            held: None,
             both: SplitState::default(),
             last: None,
             unread: None,
@@ -175,8 +187,9 @@ impl Tile {
     /// A frame: takes the answers that came, draws the tile, and sends what the person asked for.
     fn ui(&mut self, ui: &mut Ui, kept: &mut Kept) {
         let ctx = ui.ctx().clone();
-        self.poll(&ctx, kept);
+        // what the run told already is older than the answer of a read
         self.follow(&ctx);
+        self.poll(&ctx, kept);
         if let Some(why) = &self.unread {
             ve_theme::props::notice(ui, ve_theme::Tone::Crit, format!("The scripts cannot be read: {why}"));
         }
@@ -191,23 +204,29 @@ impl Tile {
     }
 
     fn poll(&mut self, ctx: &Window, kept: &mut Kept) {
-        let now = sw_panels::window_time(ctx);
+        // also what a read was asked for: one that starts now may take the place of its answer
+        let followed = self.follow.as_ref().filter(|_| self.missed != Missed::Nothing);
         let known = Known {
             script: kept.script.map(ScriptId),
             revision: self.view.as_ref().map(ScriptView::newest),
-            checked: self.view.as_ref().and_then(ScriptView::checked_revision),
-            has_table: self.table.as_ref().is_some_and(|(_, read)| now.saturating_sub(*read) < TABLE_AGE_MAX),
+            missed: followed.zip(self.view.as_ref()).map(|((run, _), view)| (*run, view.missing_from())),
         };
         let (api, commands) = (&self.api, &self.commands);
+        let missed = Cell::new(self.missed);
         let read = || {
+            if known.missed.is_some() {
+                missed.set(Missed::Asked);
+            }
             let commands = commands.clone();
             sw_panels::run(api, Spec::read("script.tile"), move |caller| model::read(caller, commands.clone(), known))
         };
-        for done in self.calls.poll(ctx, read) {
+        let answers = self.calls.poll(ctx, read);
+        self.missed = missed.get();
+        for done in answers {
             match done {
                 Ok(Done::Read(read)) => {
                     self.unread = None;
-                    self.take(*read, kept, now);
+                    self.take(*read, kept);
                 }
                 Ok(Done::Made(made)) => {
                     match made {
@@ -225,6 +244,9 @@ impl Tile {
         }
         if let Some(why) = sw_panels::failed_read(&mut self.calls, ctx, AGAIN) {
             self.unread = Some(why);
+            if self.missed == Missed::Asked {
+                self.missed = Missed::Some;
+            }
         }
     }
 
@@ -234,15 +256,14 @@ impl Tile {
         // the list may be older than the script
         (self.scripts, self.view, self.follow, self.card, self.last) = (None, None, None, None, None);
         self.asked = None;
+        self.missed = Missed::Nothing;
         self.editor = Editor::default();
     }
 
     /// Takes what a read brought.
-    fn take(&mut self, read: Read, kept: &Kept, now: Millis<u64>) {
+    fn take(&mut self, read: Read, kept: &Kept) {
         let info = read.scripts.iter().find(|info| Some(info.script.0) == kept.script).cloned();
-        if let Some(table) = read.table {
-            self.table = Some((table, now));
-        }
+        self.table = Some(read.table);
         if read.script.map(|script| script.0) != kept.script {
             // asked before the person chose another script
             return;
@@ -270,9 +291,27 @@ impl Tile {
         if let Some(report) = read.report {
             view.checked(report);
         }
-        if let Some(run) = read.run.filter(|run| self.follow.as_ref().is_none_or(|(followed, _)| followed != run)) {
-            view.restart();
-            self.follow = Some((run, self.api.scripts().follow(run)));
+        if let Some(run) = read.run {
+            self.take_run(run, read.lines);
+        }
+    }
+
+    /// Follows `run` from now on, and takes the `lines` that were missed of it.
+    fn take_run(&mut self, run: ScriptRunOwned, lines: Option<Vec<OutputLineOwned>>) {
+        let Some(view) = &mut self.view else { return };
+        if self.follow.as_ref().is_none_or(|(followed, _)| *followed != run.run) {
+            if view.run().is_none_or(|shown| shown.run != run.run) {
+                view.restart();
+                self.missed = Missed::Nothing;
+            }
+            self.follow = Some((run.run, self.api.scripts().follow(run.run)));
+        }
+        if let Some(lines) = lines {
+            view.caught_up(run, lines);
+            // more may have been missed since that read began
+            if self.missed == Missed::Asked {
+                self.missed = Missed::Nothing;
+            }
         }
     }
 
@@ -281,7 +320,12 @@ impl Tile {
         let Some(((_, follow), view)) = self.follow.as_mut().zip(self.view.as_mut()) else {
             return;
         };
-        let mut is_broken = follow.gap().is_some();
+        if follow.gap().is_some() {
+            // following anew would tell all kept lines at once and lose some again: a read brings those missed
+            self.missed = Missed::Some;
+            self.calls.read_within(ctx, MISSED_AFTER.into());
+        }
+        let mut is_broken = false;
         for item in follow.take(EVENTS_PER_FRAME_MAX) {
             match item {
                 Ok(Streamed::Opened(())) => {}
@@ -292,17 +336,15 @@ impl Tile {
                 }
             }
         }
-        if view.running().is_some_and(|run| matches!(run.state, ScriptRunStateOwned::Computing)) {
-            self.held = None;
-        }
         if follow.has_items() {
             ctx.request_repaint();
-        } else if follow.ended().is_some() && view.run().is_none_or(|run| run.ended.is_none()) {
+        } else if self.missed == Missed::Nothing && follow.ended().is_some() && view.run().is_none_or(|run| run.ended.is_none()) {
             is_broken = true;
         }
         if is_broken {
-            // the next read opens it again, and it tells the kept lines from the start
+            // the read opens it again, and it tells the kept lines from the start
             self.follow = None;
+            self.calls.read_within(ctx, AGAIN.into());
         }
     }
 
@@ -317,20 +359,21 @@ impl Tile {
                     view.saved(revision, &text);
                     "Saved".to_owned()
                 }
-                Did::Started => {
+                Did::Started | Did::Allowed => {
                     if let Some((memory, paths)) = self.asked.take() {
                         ask::ran(ctx, memory, paths);
                     }
-                    "Started".to_owned()
+                    let said = if matches!(did, Did::Started) { "Started" } else { "Allowed: it runs on the tracks it is given" };
+                    said.to_owned()
                 }
-                Did::Unseen(on) => {
+                Did::Unseen { on, revision } => {
                     self.asked = None;
-                    self.card = Some(on);
+                    self.card = Some((on, revision));
                     self.last = None;
                     continue;
                 }
                 Did::Paused { run, paused } => {
-                    self.held = paused.then_some(run);
+                    view.held(run, paused);
                     let said = if paused { "Paused" } else { "Goes on" };
                     said.to_owned()
                 }
@@ -392,12 +435,11 @@ impl Tile {
     fn draw(&mut self, ui: &mut Ui, kept: &mut Kept) -> Vec<ScriptAsk> {
         let Some(view) = &mut self.view else { return Vec::new() };
         let is_waiting = self.calls.commands_waiting() > 0;
-        let is_held = view.running().is_some_and(|run| self.held == Some(run.run));
-        let mut asks = tile::strip(ui, view, (is_waiting, is_held));
+        let mut asks = tile::strip(ui, view, is_waiting);
         tile::changed(ui, view, &self.commands);
-        // an edited text has other commands than the list says
-        self.card = self.card.filter(|_| !view.is_edited());
-        if let Some(on) = self.card {
+        // another text, of the person or of another writer, has other commands than the list the person asked for
+        self.card = self.card.filter(|(_, revision)| !view.is_edited() && view.info().revision == *revision);
+        if let Some((on, _)) = self.card {
             let name = view.info().name.to_string();
             let memory = ask::memory(self.commands.focused(), view.script());
             match view.report().map(|report| (ask::show(ui, report, (&name, memory)), report)) {
@@ -414,7 +456,7 @@ impl Tile {
             }
         }
         let why_no_agent = self.commands.agents_here().is_empty().then_some(model::NO_AGENT);
-        let table = self.table.as_ref().map(|(table, _)| table);
+        let table = self.table.as_ref();
         let (editor, both) = (&mut self.editor, &mut self.both);
         let (mut fault, mut said) = (None, None);
         let mut split = SplitState { ratio: kept.ratio };
@@ -434,7 +476,7 @@ impl Tile {
                 |ui| said = output::ui(ui, &view.borrow()),
             );
         kept.ratio = split.ratio;
-        asks.extend(fault.map(|fault| ScriptAsk::AskAgent { fault }));
+        asks.extend(fault.map(|fault| view.borrow().ask_agent(fault)));
         asks.extend(said);
         asks
     }

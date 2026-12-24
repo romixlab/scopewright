@@ -1,17 +1,23 @@
 //! What the script tile shows and asks, apart from how it is drawn.
 
+mod changed;
+mod hidden;
+mod hold;
+
+pub use changed::Changed;
+pub(crate) use hidden::written_out;
+
+use hold::Hold;
 use std::collections::{BTreeSet, VecDeque};
 use sw_script_api::{
     CheckReportOwned, OutputLineOwned, SCRIPT_TEXT_MAX, ScriptId, ScriptInfoOwned, ScriptRevision, ScriptRunEventOwned, ScriptRunId,
     ScriptRunOn, ScriptRunOwned, ScriptRunStateOwned, ScriptTextOwned, ScriptUse, Severity, TextPlace,
 };
+use ww_si::Index;
+use ww_si::units::Line;
 
 /// Most lines the tile keeps of a run; `scripts.output` has those before.
 pub(crate) const LINES_MAX: usize = 10_000;
-
-/// Most pairs of lines compared to find what another writer changed. Above it every line between the first and the last
-/// change counts as changed.
-const COMPARED_MAX: usize = 1_000_000;
 
 /// What the person asks of a script.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -53,6 +59,8 @@ pub enum ScriptAsk {
     AskAgent {
         /// The fault.
         fault: Fault,
+        /// Its line in the text shown, which may not be saved; `None` when it has no place there.
+        line: Option<String>,
     },
 }
 
@@ -65,17 +73,6 @@ pub struct Fault {
     pub message: String,
     /// The script cannot run, or ended; else it is a warning.
     pub is_error: bool,
-}
-
-/// What another writer changed in the text shown.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Changed {
-    /// The text before.
-    before: String,
-    /// The lines of the text shown that were not in it, from 1.
-    pub lines: BTreeSet<u32>,
-    /// How many of its lines are gone.
-    pub removed: usize,
 }
 
 /// A script as its tile shows it.
@@ -92,6 +89,9 @@ pub struct ScriptView {
     theirs: Option<ScriptTextOwned>,
     report: Option<CheckReportOwned>,
     run: Option<ScriptRunOwned>,
+    /// The person held the run in a call, which the app does not tell yet.
+    hold: Option<Hold>,
+    /// What the run printed, by the number of the line; a line may be missing until [ScriptView::caught_up].
     lines: VecDeque<OutputLineOwned>,
     /// The commands that switched off what the run left on.
     switched_off: BTreeSet<String>,
@@ -109,6 +109,7 @@ impl ScriptView {
             theirs: None,
             report: None,
             run: None,
+            hold: None,
             lines: VecDeque::new(),
             switched_off: BTreeSet::new(),
         }
@@ -193,7 +194,18 @@ impl ScriptView {
         run.at.map(|at| at.line)
     }
 
-    /// What is wrong with the text shown: what ended its run first, then what its check found.
+    /// Whether the person held the run and the app does not tell so yet.
+    pub(crate) fn is_held(&self) -> bool {
+        self.hold.is_some() && self.running().is_some()
+    }
+
+    /// The person held `run`, or let it go on.
+    pub(crate) fn held(&mut self, run: ScriptRunId, paused: bool) {
+        self.hold = paused.then(|| Hold::new(run));
+    }
+
+    /// What is wrong with the text shown: what ended its run first, then what its check found, then the lines with
+    /// characters that do not show, also in a text not saved.
     #[must_use]
     pub fn faults(&self) -> Vec<Fault> {
         let failed = self.run_of_text().and_then(|run| match &run.state {
@@ -206,7 +218,14 @@ impl ScriptView {
             message: finding.error.message.to_string(),
             is_error: matches!(finding.severity, Severity::Error),
         });
-        failed.into_iter().chain(found).collect()
+        failed.into_iter().chain(found).chain(hidden::faults(&self.text)).collect()
+    }
+
+    /// The ask about `fault`, with its line of the text shown.
+    pub(crate) fn ask_agent(&self, fault: Fault) -> ScriptAsk {
+        let index = fault.at.and_then(|at| usize::try_from(at.line).ok()?.checked_sub(1));
+        let line = index.and_then(|index| self.text.lines().nth(index)).map(str::to_owned);
+        ScriptAsk::AskAgent { fault, line }
     }
 
     /// The lines the run printed, the last `LINES_MAX` of them.
@@ -300,36 +319,64 @@ impl ScriptView {
         self.report = Some(report);
     }
 
-    /// The revision last checked.
-    #[must_use]
-    pub fn checked_revision(&self) -> Option<ScriptRevision> {
-        self.report.as_ref().map(|report| report.revision)
-    }
-
     /// Takes what `scripts.follow` tells: lines may come before the first state of their run. A run other than the one
     /// shown starts with no lines.
     pub fn follow(&mut self, event: ScriptRunEventOwned) {
         match event {
-            ScriptRunEventOwned::Info(run) => {
-                if self.run.as_ref().is_some_and(|shown| shown.run != run.run) {
-                    self.restart();
-                }
-                self.run = Some(run);
-            }
-            ScriptRunEventOwned::Printed(line) => {
-                if self.lines.len() >= LINES_MAX {
-                    self.lines.pop_front();
-                }
-                self.lines.push_back(line);
-            }
+            ScriptRunEventOwned::Info(run) => self.told_of(run),
+            ScriptRunEventOwned::Printed(line) => self.printed(line),
             // what a newer app tells and this build cannot show
             ScriptRunEventOwned::Unknown(_) => {}
         }
     }
 
-    /// Forgets the run and its lines: `scripts.follow` is about to tell them from the start.
+    /// Takes the state of `run`. One older than the state shown is passed over: a read and `scripts.follow` tell of the
+    /// same run, in no order between the two.
+    fn told_of(&mut self, run: ScriptRunOwned) {
+        if let Some(shown) = &self.run {
+            if shown.run != run.run {
+                self.restart();
+            } else if (shown.ended.is_some() && run.ended.is_none()) || run.steps.get() < shown.steps.get() {
+                return;
+            }
+        }
+        self.hold = self.hold.take().and_then(|hold| hold.after(&run));
+        self.run = Some(run);
+    }
+
+    /// Takes a line in its place; one that is there already is told again by a run followed anew.
+    fn printed(&mut self, line: OutputLineOwned) {
+        let at = self.lines.partition_point(|kept| kept.line.get() < line.line.get());
+        if self.lines.get(at).is_some_and(|kept| kept.line == line.line) {
+            return;
+        }
+        self.lines.insert(at, line);
+        if self.lines.len() > LINES_MAX {
+            self.lines.pop_front();
+        }
+    }
+
+    /// The first line that may be missing: the one after the lines kept without a hole.
+    pub(crate) fn missing_from(&self) -> Index<Line, u32> {
+        let after = |line: &OutputLineOwned| line.line.get().saturating_add(1);
+        let mut pairs = self.lines.iter().zip(self.lines.iter().skip(1));
+        let before_hole = pairs.find(|(line, next)| after(line) != next.line.get()).map(|(line, _)| line);
+        Index::new(before_hole.or(self.lines.back()).map_or(0, after))
+    }
+
+    /// Takes `run` as a read found it, with the `lines` that `scripts.follow` told too fast to be taken.
+    pub(crate) fn caught_up(&mut self, run: ScriptRunOwned, lines: Vec<OutputLineOwned>) {
+        self.told_of(run);
+        let mut all: Vec<OutputLineOwned> = std::mem::take(&mut self.lines).into_iter().chain(lines).collect();
+        all.sort_by_key(|line| line.line.get());
+        all.dedup_by_key(|line| line.line.get());
+        let too_many = all.len().saturating_sub(LINES_MAX);
+        self.lines = all.split_off(too_many).into();
+    }
+
+    /// Forgets the run and its lines: another run is about to be told.
     pub fn restart(&mut self) {
-        self.run = None;
+        (self.run, self.hold) = (None, None);
         self.lines.clear();
         self.switched_off.clear();
     }
@@ -382,9 +429,10 @@ impl ScriptView {
             Some("it runs already: stop it first")
         } else if self.theirs.is_some() || self.is_too_long() {
             self.why_no_save()
-        } else if self.faults_of_check() {
+        } else if matches!(on, ScriptRunOn::Session) && self.faults_of_check() {
+            // the demo checks the text again: an error here may only say that a device is not plugged in
             Some("the script has an error, see its red line")
-        } else if matches!(on, ScriptRunOn::Session) && !self.kept.info.waits {
+        } else if matches!(on, ScriptRunOn::Demo) || !self.kept.info.waits {
             match self.kept.info.used_as {
                 ScriptUse::Analysis => Some("an analysis runs on the tracks it is given: add it to a track"),
                 ScriptUse::Decoder => Some("a decoder runs on the tracks it is given: attach it in the Decoders panel"),
@@ -405,57 +453,6 @@ impl ScriptView {
     pub fn waits_for_yes(&self) -> bool {
         self.kept.info.waits && matches!(self.kept.info.used_as, ScriptUse::Analysis | ScriptUse::Decoder)
     }
-}
-
-impl Changed {
-    /// What differs in `after` from `before`; `None` when nothing does.
-    fn between(before: String, after: &str) -> Option<Self> {
-        if before == after {
-            return None;
-        }
-        let (old, new): (Vec<&str>, Vec<&str>) = (before.lines().collect(), after.lines().collect());
-        let head = old.iter().zip(&new).take_while(|(old, new)| old == new).count();
-        let (old, new) = (&old[head..], &new[head..]);
-        let tail = old.iter().rev().zip(new.iter().rev()).take_while(|(old, new)| old == new).count();
-        let (old, new) = (&old[..old.len() - tail], &new[..new.len() - tail]);
-        let same = common(old, new);
-        let lines = same.iter().enumerate().filter(|(_, is_same)| !**is_same);
-        let lines: BTreeSet<u32> = lines.filter_map(|(at, _)| u32::try_from(head + at + 1).ok()).collect();
-        let removed = old.len() - same.iter().filter(|is_same| **is_same).count();
-        Some(Self { before, lines, removed })
-    }
-}
-
-/// For each line of `new`, whether it is one of the longest run of lines `old` and `new` have in the same order.
-fn common(old: &[&str], new: &[&str]) -> Vec<bool> {
-    let mut same = vec![false; new.len()];
-    if old.len().saturating_mul(new.len()) > COMPARED_MAX {
-        return same;
-    }
-    // longest[o][n]: how many lines `old[o..]` and `new[n..]` have in common
-    let width = new.len() + 1;
-    let mut longest = vec![0_u32; width * (old.len() + 1)];
-    for o in (0..old.len()).rev() {
-        for n in (0..new.len()).rev() {
-            longest[o * width + n] = if old[o] == new[n] {
-                longest[(o + 1) * width + n + 1] + 1
-            } else {
-                longest[(o + 1) * width + n].max(longest[o * width + n + 1])
-            };
-        }
-    }
-    let (mut o, mut n) = (0, 0);
-    while o < old.len() && n < new.len() {
-        if old[o] == new[n] {
-            same[n] = true;
-            (o, n) = (o + 1, n + 1);
-        } else if longest[(o + 1) * width + n] >= longest[o * width + n + 1] {
-            o += 1;
-        } else {
-            n += 1;
-        }
-    }
-    same
 }
 
 #[cfg(test)]
@@ -577,6 +574,7 @@ mod tests {
         });
         assert_eq!(view.faults().len(), 1);
         assert!(view.why_no_run(ScriptRunOn::Session).is_some());
+        assert_eq!(view.why_no_run(ScriptRunOn::Demo), None, "the demo has devices this session may lack");
         view.text_mut().push('b');
         assert_eq!(view.faults(), []);
     }
@@ -587,16 +585,10 @@ mod tests {
         analysis.info.used_as = ScriptUse::Analysis;
         assert!(ScriptView::new(analysis.clone()).why_no_run(ScriptRunOn::Session).is_some());
         analysis.info.waits = true;
+        let demo = ScriptView::new(analysis.clone()).why_no_run(ScriptRunOn::Demo);
+        assert!(demo.is_some(), "no yes makes it a program");
         let view = ScriptView::new(analysis);
         assert!(view.waits_for_yes());
         assert_eq!(view.why_no_run(ScriptRunOn::Session), None);
-    }
-
-    #[test]
-    fn a_rewrite_too_large_to_compare_is_marked_whole() {
-        let old: Vec<String> = (0..1_100).map(|n| format!("a{n}")).collect();
-        let new: Vec<String> = (0..1_100).map(|n| format!("b{n}")).collect();
-        let changed = Changed::between(old.join("\n"), &new.join("\n")).expect("a change");
-        assert_eq!((changed.lines.len(), changed.removed), (1_100, 1_100));
     }
 }

@@ -1,7 +1,7 @@
 //! What a person does with the tile, one test for each thing it promises.
 
 use crate::bench::{Session, TEXT, is_disabled, mask_version, write};
-use egui::Key;
+use egui::{Key, Modifiers};
 use egui_kittest::kittest::{By, Queryable as _};
 use sw_panel_testkit::{shows, snapshot_options, texts, until};
 use sw_script_api::{ScriptRunStateOwned, ScriptUse};
@@ -213,6 +213,99 @@ fn a_script_that_switches_a_device_shows_what_it_does_before_it_runs() {
     h.get_by_label("Cancel").click();
     until(&mut h, "no list", |h| h.query_by_label("Cancel").is_none());
     assert!(session.runs().is_empty());
+}
+
+#[test]
+fn the_list_of_what_a_script_does_goes_when_its_text_changes() {
+    let session = Session::start();
+    let script = session.script("switch", ScriptUse::Program, "portwright0.plug.vbus_mode = \"ForceOff\";");
+    let mut h = session.opened(script);
+    h.get_by_label("Run").click();
+    until(&mut h, "the list", |h| h.query_by_label("Cancel").is_some());
+    session.agent_writes(script, "print(1);\nportwright0.plug.vbus_mode = \"ForceOff\";");
+    until(&mut h, "the change", |h| shows(h, "was changed elsewhere"));
+    h.run_steps(2);
+    assert!(h.query_by_label("Cancel").is_none(), "a yes to the list before is none to this text");
+    assert!(session.runs().is_empty());
+}
+
+#[test]
+fn a_device_plugged_in_brings_its_commands_to_the_check() {
+    let session = Session::start();
+    session.unplug();
+    let mut h = session.opened(session.script("switch", ScriptUse::Program, "portwright0.plug.vbus_mode = \"ForceOff\";"));
+    until(&mut h, "the error", |h| shows(h, "Error: "));
+    assert!(is_disabled(&h, "Run"));
+    session.plug();
+    until(&mut h, "no error", |h| !shows(h, "Error: ") && !is_disabled(h, "Run"));
+}
+
+#[test]
+fn all_lines_of_a_fast_script_are_shown() {
+    let session = Session::start();
+    let mut h = session.opened(session.script("fast", ScriptUse::Program, "for n in 0..3000 { print(n); }"));
+    h.get_by_label("Run").click();
+    until(&mut h, "every line", |h| {
+        shows(h, "done after") && shows(h, "3,000 lines") && !shows(h, "newest ")
+    });
+}
+
+#[test]
+fn a_run_that_goes_on_is_shown_before_a_newer_one_that_ended() {
+    let session = Session::start();
+    let script = session.script("measure", ScriptUse::Program, LONG);
+    let older = session.run(script);
+    let newer = session.run(script);
+    session.stop(newer);
+    until(&mut session.tile(), "the end of the newer one", |_| {
+        session.runs().iter().any(|run| run.run == newer && run.ended.is_some())
+    });
+    let mut h = session.opened(script);
+    until(&mut h, "Stop", |h| !is_disabled(h, "Stop"));
+    h.get_by_label("Stop").click();
+    until(&mut h, "the end of the older one", |_| {
+        session.runs().iter().any(|run| run.run == older && run.ended.is_some())
+    });
+}
+
+#[test]
+fn a_held_run_that_another_lets_go_on_can_be_paused_again() {
+    let session = Session::start();
+    let mut h = session.opened(session.script("measure", ScriptUse::Program, LONG));
+    h.get_by_label("Run").click();
+    until(&mut h, "Pause", |h| !is_disabled(h, "Pause"));
+    h.get_by_label("Pause").click();
+    until(&mut h, "the pause", |_| matches!(session.runs()[0].state, ScriptRunStateOwned::Paused));
+    until(&mut h, "Go on", |h| h.query_by_label("Go on").is_some() && !is_disabled(h, "Go on"));
+    session.goes_on(session.runs()[0].run);
+    until(&mut h, "Pause again", |h| h.query_by_label("Pause").is_some());
+}
+
+#[test]
+fn the_offers_go_when_another_writer_changes_the_text() {
+    let session = Session::start();
+    let script = session.script("notes", ScriptUse::Program, "portwright0.plug.vbus_mo");
+    let mut h = session.opened(script);
+    h.get_by_label(TEXT).focus();
+    h.run_steps(2);
+    h.key_press_modifiers(Modifiers::CTRL, Key::Space);
+    until(&mut h, "the offer", |h| h.query_by_label("vbus_mode").is_some());
+    session.agent_writes(script, "let volts = 5;\nprint(volts);\nprint(volts + volts);\n");
+    until(&mut h, "the change", |h| shows(h, "was changed elsewhere"));
+    h.run_steps(2);
+    assert!(h.query_by_label("vbus_mode").is_none(), "a pick would write into the other text");
+}
+
+#[test]
+fn characters_that_do_not_show_are_named() {
+    let session = Session::start();
+    let script = session.script("notes", ScriptUse::Program, "print(\"a\u{202e}b\");");
+    let mut h = session.opened(script);
+    until(&mut h, "the warning", |h| shows(h, "characters that do not show: U+202E"));
+    write(&mut h, " // mine");
+    session.agent_writes(script, "print(\"c\u{200b}d\");");
+    until(&mut h, "the other text", |h| shows(h, "c\\u{200b}d"));
+    assert!(shows(&h, "characters that do not show: U+202E"), "also while it is edited: {:?}", texts(&h));
 }
 
 #[test]
