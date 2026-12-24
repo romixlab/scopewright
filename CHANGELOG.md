@@ -56,7 +56,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `view.play_stretch` and `view.jump_stretch` play and jump the same way, for agents too (TL-356, AI-1).
 - `scripts`: agents write, check and run Rhai scripts, with their own permissions and limits on steps and memory (SCR-1).
 - `scripts.confirm` and `scripts.at_end` set what is asked before a script runs and what follows its end (SCR-1).
-- Closing the app or a project first ends its scripts with their `on_end`, and tells what they left on (SCR-1, PLAT-8).
+- Closing the app or a project first ends its scripts with their `on_end` and tells what stays on (SCR-1, PLAT-8).
 - Text typed into a script outlives its tile, counts as unsaved work and saves with the project (SCR-1).
 - What a script left on stays listed over later runs, until it is off or you choose Leave on (SCR-1).
 - The script tile shows another script, makes a new one, and renames or removes its own (SCR-1).

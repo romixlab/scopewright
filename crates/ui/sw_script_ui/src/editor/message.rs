@@ -35,7 +35,6 @@ fn ask(ui: &mut Ui, agents: &[Agent]) -> Option<TileId> {
         let is_asked = ui.add(ActionButton::new(ASK, HELP).disabled_because(why)).clicked();
         return agents.first().filter(|_| is_asked).map(|(tile, _)| *tile);
     }
-    // spirit-level: allow(ui-hover-text) the tip below shows on it
     let menu = ui.menu_button(ASK, |ui| {
         let mut asked = None;
         for (tile, name) in agents {

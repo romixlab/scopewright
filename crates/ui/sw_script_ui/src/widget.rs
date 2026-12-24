@@ -272,30 +272,10 @@ impl Tile {
         };
         let answers = self.calls.poll(ctx, read);
         self.missed = missed.get();
-        for done in answers {
-            match done {
-                Ok(Done::Read(read)) => {
-                    self.unread = None;
-                    self.take(*read, kept);
-                }
-                Ok(Done::Made(made)) => {
-                    match made {
-                        Ok(script) => self.open(script, kept),
-                        Err(why) => self.last = Some(Err(format!("No script made: {why}"))),
-                    }
-                    self.calls.read_within(ctx, Duration::ZERO);
-                }
-                Ok(Done::Did(script, done, failed)) => {
-                    if done.iter().any(|did| matches!(did, Did::Removed)) && kept.script == Some(script.0) {
-                        kept.script = None;
-                        self.forget();
-                    }
-                    self.did(script, (done, failed));
-                    self.calls.read_within(ctx, Duration::ZERO);
-                }
-                Err(failure) => {
-                    self.last = Some(Err(format!("The request failed: {failure}")));
-                }
+        for answer in answers {
+            match answer {
+                Ok(done) => self.answered(ctx, done, kept),
+                Err(failure) => self.last = Some(Err(format!("The request failed: {failure}"))),
             }
         }
         if let Some(why) = sw_panels::failed_read(&mut self.calls, ctx, AGAIN) {
@@ -304,6 +284,26 @@ impl Tile {
                 self.missed = Missed::Some;
             }
         }
+    }
+
+    /// Takes the answer `done`. After a change the scripts are read again at once.
+    fn answered(&mut self, ctx: &Window, done: Done, kept: &mut Kept) {
+        match done {
+            Done::Read(read) => {
+                self.unread = None;
+                return self.take(*read, kept);
+            }
+            Done::Made(Ok(script)) => self.open(script, kept),
+            Done::Made(Err(why)) => self.last = Some(Err(format!("No script made: {why}"))),
+            Done::Did(script, done, failed) => {
+                if done.iter().any(|did| matches!(did, Did::Removed)) && kept.script == Some(script.0) {
+                    kept.script = None;
+                    self.forget();
+                }
+                self.did(script, (done, failed));
+            }
+        }
+        self.calls.read_within(ctx, Duration::ZERO);
     }
 
     /// Shows `script` from now on.
@@ -431,7 +431,6 @@ impl Tile {
                 view.saved(revision, &text);
                 "Saved".to_owned()
             }
-            Did::Started => "Started".to_owned(),
             Did::Allowed => "Allowed: it runs on the tracks it is given".to_owned(),
             Did::Unseen { on, revision } => {
                 self.card = Some((on, revision));
@@ -442,12 +441,8 @@ impl Tile {
                 let said = if paused { "Paused" } else { "Goes on" };
                 said.to_owned()
             }
-            Did::Stopped => "Told to stop".to_owned(),
-            Did::TookBack(back) => back.said(),
-            Did::LeftOn(path) => format!("`{}` stays on", sw_panels::shown(&path)),
-            Did::Renamed => "Renamed".to_owned(),
             Did::Removed => "Removed: undo brings it back".to_owned(),
-            Did::Asked(name) => format!("The question is at the prompt of {}: send it there", sw_panels::shown(&name)),
+            Did::Told(said) => said,
         };
         Some(said)
     }

@@ -69,7 +69,6 @@ pub(crate) enum Did {
         revision: ScriptRevision,
         text: String,
     },
-    Started,
     /// The person's yes was taken: a script that is no program runs on the tracks it is given.
     Allowed,
     /// Not started: the person has not seen the commands it calls.
@@ -82,15 +81,9 @@ pub(crate) enum Did {
         run: ScriptRunId,
         paused: bool,
     },
-    /// The run was told to stop; it says itself when it has.
-    Stopped,
-    TookBack(Back),
-    /// What is on at this path is no longer listed.
-    LeftOn(String),
-    Renamed,
     Removed,
-    /// The fault stands at the prompt of the agent of this name.
-    Asked(String),
+    /// Done, and the tile has only this to say of it.
+    Told(String),
 }
 
 /// Reads the scripts, and of the one shown what `known` lacks.
@@ -215,18 +208,14 @@ async fn one(
             let done = scripts.pause(&cx, run, paused).await;
             done.map(|()| Did::Paused { run, paused }).map_err(|error| error.to_string())
         }
-        ScriptAsk::Stop { run } => scripts.stop(&cx, run).await.map(|()| Did::Stopped).map_err(|error| error.to_string()),
+        ScriptAsk::Stop { run } => scripts
+            .stop(&cx, run)
+            .await
+            .map(|()| Did::Told("Told to stop".to_owned()))
+            .map_err(|error| error.to_string()),
         ScriptAsk::TakeBack(back) => take_back(commands, back).await,
-        ScriptAsk::LeaveOn { path } => {
-            let at = MaxLen::new(path.clone()).map_err(|too_long| too_long.to_string())?;
-            scripts.leave_on(&cx, at).await.map_err(|error| error.to_string())?;
-            Ok(Did::LeftOn(path))
-        }
-        ScriptAsk::Rename { name } => {
-            let name = MaxLen::new(name).map_err(|too_long| format!("Not renamed: {too_long}"))?;
-            let done = scripts.rename(&cx, script, name).await;
-            done.map(|()| Did::Renamed).map_err(|error| format!("Not renamed: {error}"))
-        }
+        ScriptAsk::LeaveOn { path } => leave_on(api, path).await,
+        ScriptAsk::Rename { name } => rename(api, script, name).await,
         ScriptAsk::Remove => {
             let done = scripts.remove(&cx, script).await;
             done.map(|()| Did::Removed).map_err(|error| format!("Not removed: {error}"))
@@ -236,6 +225,21 @@ async fn one(
             tell(commands, agent, &question(&text.info.name, &fault, line.as_deref()))
         }
     }
+}
+
+/// Takes what is on at `path` off the list; the device is not touched.
+async fn leave_on(api: &Caller, path: String) -> Result<Did, String> {
+    let said = format!("`{}` stays on", sw_panels::shown(&path));
+    let at = MaxLen::new(path).map_err(|too_long| too_long.to_string())?;
+    let done = api.scripts().leave_on(&api.cx(), at).await;
+    done.map(|()| Did::Told(said)).map_err(|error| error.to_string())
+}
+
+/// Gives `script` the name `name`.
+async fn rename(api: &Caller, script: ScriptId, name: String) -> Result<Did, String> {
+    let name = MaxLen::new(name).map_err(|too_long| format!("Not renamed: {too_long}"))?;
+    let done = api.scripts().rename(&api.cx(), script, name).await;
+    done.map(|()| Did::Told("Renamed".to_owned())).map_err(|error| format!("Not renamed: {error}"))
 }
 
 /// Keeps `text`, made from the revision `base`, as the text of `script`.
@@ -252,7 +256,7 @@ async fn save(api: &Caller, script: ScriptId, (base, text): (ScriptRevision, Str
 async fn run(api: &Caller, spec: ScriptRunSpec) -> Result<Did, String> {
     let (on, revision, seen) = (spec.on, spec.revision, spec.seen);
     match api.scripts().run(&api.cx(), spec).await {
-        Ok(_) => Ok(Did::Started),
+        Ok(_) => Ok(Did::Told("Started".to_owned())),
         Err(CallError::Api(ScriptsError::Unseen)) => Ok(Did::Unseen { on, revision }),
         // the app takes the yes, then says that it starts nothing by itself
         Err(CallError::Api(ScriptsError::NotAProgram)) if seen => Ok(Did::Allowed),
@@ -272,7 +276,7 @@ async fn take_back(commands: &Commands, back: Back) -> Result<Did, String> {
     let api = by_path(commands);
     let table = api.table().await.map_err(|error| error.to_string())?;
     match api.call(&table, &call).await {
-        Ok(_) => Ok(Did::TookBack(back)),
+        Ok(_) => Ok(Did::Told(back.said())),
         Err(error) if matches!(back, Back::Call { .. }) => Err(format!("Not switched off: {error}")),
         Err(error) => Err(format!("Not put back: {error}")),
     }
@@ -283,7 +287,7 @@ fn tell(commands: &Commands, tile: TileId, question: &str) -> Result<Did, String
     let mut agents = commands.agents_here().into_iter();
     let (tile, name) = agents.find(|(agent, _)| *agent == tile).ok_or_else(|| "the agent ended meanwhile".to_owned())?;
     commands.agents().tell(tile, question).map_err(|error| error.to_string())?;
-    Ok(Did::Asked(name))
+    Ok(Did::Told(format!("The question is at the prompt of {}: send it there", sw_panels::shown(&name))))
 }
 
 /// What an agent reads of `fault`, found in `line` of the script `name`: one line, as a line break at a prompt may send

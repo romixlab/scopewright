@@ -10,13 +10,23 @@ use crate::state::Session;
 use crate::{Commands, marks};
 use core::task::{Context, Poll, Waker};
 use sw_api_types::{ActorId, SessionId};
-use sw_script::{Closing, Value};
+use sw_script::{AtEnd, Closing, Value};
 use sw_session_api::ChangeKind;
+use sw_settings::ScriptEnd;
 use wire_weaver::CallContext;
 use wire_weaver::call::{BoxFuture, Error};
 
 /// Most entries of what projects that closed left on, until the app tells them.
 const STAYS_ON_MAX: usize = 64;
+
+/// What a run does at its end by the setting `end`.
+pub(super) fn at_end(end: ScriptEnd) -> AtEnd {
+    match end {
+        ScriptEnd::ListLeftOn => AtEnd::ListLeftOn,
+        ScriptEnd::PutBack => AtEnd::PutBack,
+        ScriptEnd::Nothing => AtEnd::Nothing,
+    }
+}
 
 /// Something a script of a project that closes left on.
 #[derive(Debug, Clone, PartialEq, Eq)]

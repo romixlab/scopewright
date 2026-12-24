@@ -48,13 +48,13 @@ fn a_typed_text_is_saved_with_the_project_while_a_script_runs() {
     session.save_as(&file);
     let running = session.script("measure", ScriptUse::Program, LONG);
     let script = session.script("notes", ScriptUse::Program, "print(1);");
-    session.save_as(&file);
+    session.save();
     assert!(!session.is_unsaved());
     let run = session.run(running);
     let mut h = session.opened(script);
     write(&mut h, " // mine");
     assert!(session.is_unsaved(), "a typed text is unsaved work");
-    session.save_as(&file);
+    session.save();
     assert!(!session.is_unsaved());
     assert_eq!(session.text(script), "print(1); // mine");
     until(&mut h, "no edit", |h| !shows(h, "not saved"));
