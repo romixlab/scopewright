@@ -14,12 +14,15 @@ pub struct Function {
 /// The functions of `ast`.
 ///
 /// The engine keeps the type of a body to itself, but it walks through one: a tree with only that function in it gives
-/// its statements. Two functions with one name and as many parameters, for two types of `this`, get both bodies.
+/// its statements. The filter of `clone_functions_only_filtered` does nothing in Rhai 1.27, so `retain_functions` picks
+/// the function. Two functions with one name and as many parameters, for two types of `this`, get both bodies.
 pub fn functions(ast: &AST) -> Vec<Function> {
     let made = ast.iter_fn_def().map(|function| {
         let is_it = |name: &str, params: usize| name == function.name.as_str() && params == function.params.len();
         let mut body = Vec::new();
-        ast.clone_functions_only_filtered(|_, _, _, name, params| is_it(name, params)).walk(&mut |path| {
+        let mut alone = ast.clone_functions_only();
+        alone.retain_functions(|_, _, name, params| is_it(name, params));
+        alone.walk(&mut |path| {
             if let [ASTNode::Stmt(statement)] = path {
                 body.push((*statement).clone());
             }
@@ -72,6 +75,17 @@ fn column(at: Position) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::engine::engine;
+    use sw_script::Limits;
+
+    #[test]
+    fn each_function_has_its_own_statements() {
+        let text = "fn one() { 1; } fn two(a) { 1; 2; } fn two(a, b) { 1; 2; 3; } let f = |x| { 1; 2; 3; 4; }; one();";
+        let ast = engine(&Limits::default()).compile(text).expect("it is right");
+        let mut sizes: Vec<_> = functions(&ast).iter().map(|function| function.body.len()).collect();
+        sizes.sort_unstable();
+        assert_eq!(sizes, [1, 2, 3, 4], "none has the statements of another");
+    }
 
     #[test]
     fn a_parenthesis_is_found_between_two_places() {
