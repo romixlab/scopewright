@@ -17,6 +17,7 @@ use ww_si::exact_units::format::{Digits, Format};
 use ww_si::exact_units::units::{Byte, Hertz};
 use ww_si::exact_units::{Fraction, Unit as _};
 use ww_si::prefix::Nano;
+use ww_si::units::Sample;
 
 /// Why an input that another program did not give up does not record.
 const HELD: &str = "Another program holds the input and does not share it: close the input there";
@@ -33,6 +34,8 @@ const SIZE_DIGITS: u8 = 3;
 const KILO: Count<Byte, u64> = Count::new(1_000);
 /// Millihertz in a hertz: a rate comes in millihertz.
 const MILLIS_PER_UNIT: u128 = 1_000;
+/// Nanoseconds in a second: a length comes in nanoseconds.
+const NANOS_PER_SECOND: u128 = 1_000_000_000;
 /// A minute, and below it an hour: the steps of the time that fits.
 const MINUTE: Duration = Duration::from_secs(60);
 /// An hour.
@@ -91,7 +94,7 @@ pub(crate) fn row(ui: &mut Ui, drawn: &mut Drawn<'_>, source: &SourceInfoOwned) 
     let mut ask = first_line(ui, drawn, source);
     if !is_setting {
         second_line(ui, drawn, source);
-        if standing(drawn, source).has_level() {
+        if has_level(drawn, source) {
             ask = ask.or(meter::meter(ui, drawn, source, meter::Size::Row));
             verdict::verdict(ui, drawn, source);
         }
@@ -105,11 +108,25 @@ pub(crate) fn row(ui: &mut Ui, drawn: &mut Drawn<'_>, source: &SourceInfoOwned) 
     ask
 }
 
+/// Whether the row of `source` has a meter: a setting has none, nor has an input whose level cannot be shown now.
+pub(crate) fn has_level(drawn: &Drawn<'_>, source: &SourceInfoOwned) -> bool {
+    list::is_input(drawn.shown, source) && standing(drawn, source).has_level()
+}
+
+/// Whether the row of `source`, which stands as `stands`, has the state in a word: a setting is not measured, so it has
+/// one only while it records or is away.
+fn has_word(drawn: &Drawn<'_>, source: &SourceInfoOwned, stands: Standing) -> bool {
+    list::is_input(drawn.shown, source) || matches!(stands, Standing::Recording | Standing::Absent)
+}
+
 /// Draws what the row of `source` says of it without its name, its tick and its buttons: its state in a word, its
 /// rate and bits, its tracks, and the length and size of its recording.
 pub(crate) fn summary(ui: &mut Ui, drawn: &mut Drawn<'_>, source: &SourceInfoOwned) {
     ui.horizontal_wrapped(|ui| {
-        state(ui, standing(drawn, source));
+        let stands = standing(drawn, source);
+        if has_word(drawn, source, stands) {
+            state(ui, stands);
+        }
         format_facts(ui, drawn, source);
     });
     recorded(ui, drawn, source);
@@ -145,32 +162,34 @@ fn device<'a>(drawn: &Drawn<'a>, source: &'a SourceInfoOwned) -> &'a str {
     drawn.shown.label(role).unwrap_or(role)
 }
 
-/// Where `source` stands: as its last reading says, unless the session knows better.
+/// Where `source` stands, as [state_now] tells and the session knows what it records.
 fn standing(drawn: &Drawn<'_>, source: &SourceInfoOwned) -> Standing {
-    let info = drawn.shown.input(&source.source).map(|info| info.state);
-    if info == Some(InputState::Waiting) {
-        return Standing::Waiting;
+    let now = state_now(drawn, source);
+    match now {
+        Some(InputState::Waiting) => return Standing::Waiting,
+        // a recording whose device went is not one that saves samples
+        Some(InputState::Absent) => return Standing::Absent,
+        _ if drawn.shown.records(&source.source) => return Standing::Recording,
+        None if !source.live => return Standing::Absent,
+        _ => {}
     }
-    if drawn.shown.records(&source.source) {
-        return Standing::Recording;
-    }
-    if info == Some(InputState::Absent) || (info.is_none() && !source.live) {
-        return Standing::Absent;
-    }
-    let heard = drawn
-        .view
-        .heard
-        .get(&Key::of(&source.source))
-        .and_then(verdict::Heard::last)
-        .map(|heard| heard.state);
-    match heard.or(info) {
+    match now {
         // it stopped, and the next reading has not come
         Some(InputState::Listening | InputState::Recording) => Standing::Live,
         Some(InputState::Held) if drawn.view.take_over.contains(&Key::of(&source.source)) => Standing::Held,
         Some(InputState::Held) => Standing::InUse,
-        Some(InputState::Waiting) => Standing::Waiting,
-        Some(InputState::Absent) => Standing::Absent,
-        Some(InputState::Closed | InputState::Unknown(_)) | None => Standing::Quiet,
+        _ => Standing::Quiet,
+    }
+}
+
+/// The state of `source` as its last reading says; a reading that says only that nothing is heard, as one does whose
+/// stream ended, does not hide why the list says so.
+fn state_now(drawn: &Drawn<'_>, source: &SourceInfoOwned) -> Option<InputState> {
+    let info = drawn.shown.input(&source.source).map(|info| info.state);
+    let heard = drawn.view.heard.get(&Key::of(&source.source)).and_then(verdict::Heard::last);
+    match (heard.map(|heard| heard.state), info) {
+        (None | Some(InputState::Closed), Some(away @ (InputState::Held | InputState::Waiting | InputState::Absent))) => Some(away),
+        (heard, info) => heard.or(info),
     }
 }
 
@@ -178,8 +197,7 @@ fn standing(drawn: &Drawn<'_>, source: &SourceInfoOwned) -> Standing {
 fn first_line(ui: &mut Ui, drawn: &mut Drawn<'_>, source: &SourceInfoOwned) -> Option<Ask> {
     let is_alone = list::only_input(drawn.shown).is_some_and(|only| only.source == source.source);
     let stands = standing(drawn, source);
-    // a setting is not measured: it has a word only while it records or is away
-    let has_word = list::is_input(drawn.shown, source) || matches!(stands, Standing::Recording | Standing::Absent);
+    let has_word = has_word(drawn, source, stands);
     let why = why_not(drawn, source);
     let is_recorded = drawn.shown.records(&source.source);
     let is_busy = drawn.busy;
@@ -342,15 +360,20 @@ fn fits(drawn: &Drawn<'_>, info: &InputInfoOwned) -> Option<String> {
 /// The length and size of the recording that runs, or of the last one; nothing before the first.
 fn recorded(ui: &mut Ui, drawn: &Drawn<'_>, source: &SourceInfoOwned) {
     let heard = drawn.view.heard.get(&Key::of(&source.source)).and_then(verdict::Heard::last);
-    let told = drawn.shown.input(&source.source).and_then(|info| info.recording);
+    let is_running = drawn.shown.records(&source.source);
+    let info = drawn.shown.input(&source.source);
+    // a reading or a list from before Record tells the last recording, not the one that runs
+    let told = info.filter(|info| !is_running || is_of_running(info.state)).and_then(|info| info.recording);
+    let heard = heard.filter(|heard| !is_running || is_of_running(heard.state));
     let Some(recording) = later(heard.and_then(|heard| heard.recording), told) else {
         return;
     };
-    let is_running = drawn.shown.records(&source.source);
+    let samples = info.filter(|_| is_running).and_then(|info| samples(&recording, info.format.as_ref()?));
     ui.horizontal(|ui| {
         let number = recording.number.get();
         Tip::new(format!("Recording {number}"))
             .text("How long it is, in minutes and seconds.")
+            .foot(samples.map(|samples| format!("About {} samples of each channel", samples.get())))
             .show(ui.monospace(length(recording.length)));
         Tip::new("Size")
             .text("What the recording takes in the project.")
@@ -359,6 +382,18 @@ fn recorded(ui: &mut Ui, drawn: &Drawn<'_>, source: &SourceInfoOwned) {
             Tip::new("Saved").text("The recording is in the project.").show(ui.muted_label("saved"));
         }
     });
+}
+
+/// Whether the recording an input in `state` tells is the one that runs: it was read after the start.
+fn is_of_running(state: InputState) -> bool {
+    matches!(state, InputState::Recording | InputState::Waiting | InputState::Absent)
+}
+
+/// The samples of each channel that `recording`, which runs at `format`, has; `None` past what can be counted.
+fn samples(recording: &InputRecording, format: &InputFormat) -> Option<Count<Sample, u64>> {
+    let nanos = u128::try_from(recording.length.get()).ok()?;
+    let samples = nanos.checked_mul(u128::from(format.rate.get()))? / (MILLIS_PER_UNIT * NANOS_PER_SECOND);
+    u64::try_from(samples).ok().map(Count::new)
 }
 
 /// The further one of what a reading and the list tell of the same input: the higher number, then the longer.
@@ -371,4 +406,34 @@ fn later(heard: Option<InputRecording>, told: Option<InputRecording>) -> Option<
 fn length(length: SessionSpan) -> String {
     let span = length.to::<Nano, u64>().map_or(Duration::ZERO, Duration::from);
     ve_basics::countdown(0, i64::try_from(span.as_secs()).unwrap_or(i64::MAX))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sw_api::sw_api_types::SessionTime;
+    use sw_api::sw_session_api::InputRate;
+    use ww_si::Nanos;
+
+    #[test]
+    fn a_recording_tells_its_samples_from_its_length_and_rate() {
+        let recording = InputRecording {
+            number: Count::new(1),
+            since: SessionTime::new(Nanos::new(0)),
+            length: Nanos::new(2_500_000_000),
+            stored: Count::new(0),
+            gaps: Count::new(0),
+            lost: Nanos::new(0),
+            last_gap: None,
+        };
+        let format = InputFormat { rate: InputRate::new(48_000_000), bits: Some(Count::new(24)) };
+        assert_eq!(samples(&recording, &format), Some(Count::new(120_000)), "2.5 s at 48 kHz");
+    }
+
+    #[test]
+    fn what_was_read_before_the_start_is_not_the_recording_that_runs() {
+        assert!(!is_of_running(InputState::Listening), "read before Record");
+        assert!(is_of_running(InputState::Recording), "read while it runs");
+        assert!(is_of_running(InputState::Waiting), "it runs on once the device is back");
+    }
 }

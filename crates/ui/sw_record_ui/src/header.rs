@@ -58,7 +58,8 @@ pub(crate) fn header(ui: &mut Ui, drawn: &mut Drawn<'_>) -> Option<Ask> {
             record.or(stop)
         })
         .inner;
-    if let Some(why) = wanted.why.as_ref().filter(|_| !runs) {
+    // what is ticked and cannot start says so also while others record
+    if let Some(why) = wanted.why.as_ref().filter(|_| !runs || wanted.left_out.is_some()) {
         ui.muted_label(format!("Cannot record: {why}."));
     } else if let Some((name, why)) = wanted.left_out.as_ref().filter(|_| wanted.why.is_none()) {
         ui.muted_label(format!("{name} is left out: {why}."));
@@ -135,7 +136,8 @@ fn wanted(drawn: &Drawn<'_>) -> Wanted {
     } else if shown.sources.iter().any(|source| row::why_not(drawn, source).is_none()) {
         Some(NONE_TICKED.to_owned())
     } else {
-        Some(NONE_CONNECTED.to_owned())
+        let mut inputs = shown.sources.iter().filter(|source| list::is_input(shown, source));
+        Some(inputs.find_map(|source| row::why_not(drawn, source)).unwrap_or_else(|| NONE_CONNECTED.to_owned()))
     };
     Wanted { ready, left_out, why }
 }

@@ -81,7 +81,7 @@ fn heading(ui: &mut Ui, drawn: &mut Drawn<'_>, role: &str, count: usize) {
         } else {
             "Click to fold its inputs. What is ticked or records stays in view."
         };
-        if Tip::new(name).text(does).foot(Some(format!("Role: {role}"))).show(response).clicked() {
+        if Tip::new(name).text(does).show(response).clicked() {
             if is_folded {
                 drawn.view.folded.remove(role);
             } else {
