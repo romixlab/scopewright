@@ -227,10 +227,10 @@ pub(crate) fn samples() -> DeviceStream {
     }
 }
 
-/// Whether `stream` is an input: it gives samples, values or items, and a recording can open it. A property that is no
-/// number and a state are none.
+/// Whether `stream` is an input: it gives samples, values or items, and a recording can open it. A property that is
+/// neither a number nor taken in samples is none: a setting or a state.
 fn is_input(stream: &DeviceStream) -> bool {
-    stream.blocked.is_none() && (stream.series || matches!(stream.feed, Feed::Stream))
+    stream.blocked.is_none() && (stream.is_measured() || matches!(stream.feed, Feed::Stream))
 }
 
 /// What `stream` of `device` tells as an input and its levels; `None` for one that is no input. A sound card reads
@@ -463,7 +463,7 @@ pub(crate) fn source_info(role: &str, stream: &DeviceStream, takes: Option<Sourc
         source: source_ref(role, stream),
         name: MaxLen::new(name).expect("clipped to SOURCE_NAME_MAX"),
         kind: match stream.feed {
-            _ if stream.series => SourceKind::Meter,
+            _ if stream.is_measured() => SourceKind::Meter,
             Feed::Property { .. } => SourceKind::Property,
             Feed::Stream => SourceKind::Port,
         },
@@ -527,9 +527,10 @@ mod tests {
     #[test]
     fn a_property_that_is_no_number_and_a_blocked_stream_are_no_inputs() {
         let property = |series| DeviceStream { feed: Feed::Property { batched: false }, series, ..samples() };
+        let sampled = DeviceStream { feed: Feed::Property { batched: true }, ..property(false) };
         let blocked = DeviceStream { blocked: Some(Blocked::Arguments), ..samples() };
-        let told = [samples(), property(true), property(false), blocked].map(|stream| is_input(&stream));
-        assert_eq!(told, [true, true, false, false]);
+        let told = [samples(), property(true), sampled, property(false), blocked].map(|stream| is_input(&stream));
+        assert_eq!(told, [true, true, true, false, false]);
     }
 
     #[test]

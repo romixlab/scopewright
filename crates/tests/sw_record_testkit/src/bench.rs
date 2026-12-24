@@ -11,7 +11,7 @@ use sw_api::sw_capture_api::{CaptureState, RecordOntoOwned, RecordSpecOwned, Sto
 use sw_api::sw_session_api::SourceInfoOwned;
 use sw_commands::{Clock as _, Commands, Limits, SettledTasks, SystemClock};
 use sw_devices::{FakeHub, SOUND_KEY_PREFIX, SoundPort};
-use sw_fake_device::FakePortwright;
+use sw_fake_device::{FakeMeter, FakePortwright};
 use ww_api::prelude::MaxLen;
 use ww_si::units::Byte;
 use ww_si::{Count, Millis};
@@ -122,6 +122,15 @@ impl Bench {
         block_on(api.hub().bind(&api.cx(), role(SOUND), key)).expect("the card is found");
         block_on(api.hub().connect(&api.cx(), role(SOUND))).expect("the card connects");
         Self { api, commands, tasks, sound, power, bus, _root: root }
+    }
+
+    /// Connects a meter under `role`: two rails it measures, and its supply and limits, which are settings and states.
+    ///
+    /// # Panics
+    ///
+    /// When the role is taken.
+    pub fn connect_meter(&self, role: &str) {
+        self.commands.mount(role, Arc::new(FakeMeter::new())).expect("a role of its own");
     }
 
     /// Lets the sound card deliver its next `blocks` blocks of 10 ms, to whoever has its stream open.

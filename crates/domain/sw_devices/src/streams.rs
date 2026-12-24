@@ -95,6 +95,14 @@ pub struct DeviceStream {
     pub arguments: Vec<u8>,
 }
 
+impl DeviceStream {
+    /// Whether the device measures it: samples of numbers, or a property the device takes in samples, such as the
+    /// voltage and the current of a power meter in one value.
+    pub fn is_measured(&self) -> bool {
+        self.series || matches!(self.feed, Feed::Property { batched: true })
+    }
+}
+
 /// The streams and observable properties of one device, with the API they were found in.
 #[derive(Clone, Debug)]
 pub struct DeviceStreams {

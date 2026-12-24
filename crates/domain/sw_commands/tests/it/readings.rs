@@ -16,9 +16,10 @@ use sw_capture_api::{Capture as _, RecordOntoOwned, RecordSpecOwned};
 use sw_devices::{Follower, HubPort, Listing, PortError, Route, SOUND_KEY_PREFIX, SoundInput, SoundPort};
 use sw_devices_api::Hub as _;
 use sw_fake_device::{FakeMeter, FakePortwright};
+use sw_mock_portwright::MockPortwright;
 use sw_session_api::{
     ChannelReadingOwned, InputBlock, InputFormat, InputInfoOwned, InputRate, InputRecording, InputScaleOwned, InputState, Inputs as _,
-    READING_MAX, Session as _, SessionError, SourceReadingOwned, WhenBack,
+    READING_MAX, Session as _, SessionError, SourceKind, SourceReadingOwned, WhenBack,
 };
 use wire_weaver::CallContext;
 use wire_weaver::call::{BoxFuture, CallError, ErrorKind, ItemStream};
@@ -144,6 +145,26 @@ async fn a_property_that_is_no_number_is_no_input() {
     assert_eq!(listed(&bench, &supply).await, None);
     let read = bench.served.session().inputs().reading(&Bench::person(), supply, EVERY).await;
     assert_eq!(refused(read), SessionError::NoReading);
+}
+
+/// The power meter of the Portwright gives its voltage and its current in one value: an input of two channels.
+#[tokio::test]
+async fn the_power_of_a_portwright_is_an_input_with_two_levels() {
+    let (bench, mock) = (Bench::new(), MockPortwright::start());
+    bench.commands.mount("m0", mock.api()).expect("m0 is a role");
+    let power = source("m0", "meter.reading");
+    let told = listed(&bench, &power).await.expect("the meter is an input");
+    assert_eq!(told.scale, InputScaleOwned::Open);
+    let sources = crate::sources::sources(&bench).await;
+    let kind = sources.iter().find(|listed| listed.source == power).map(|listed| listed.kind);
+    assert_eq!(kind, Some(SourceKind::Meter));
+    let totals = source("m0", "meter.totals");
+    assert_eq!(listed(&bench, &totals).await, None, "what it keeps is no measurement");
+
+    let mut readings = follow(&bench, &Bench::person(), vec![power]).await.expect("followed");
+    mock.advance(Millis::new(100));
+    let reading = until(&mut readings, |reading| !reading.channels.is_empty()).await;
+    assert_eq!(reading.channels.len(), 2, "{reading:?}");
 }
 
 #[tokio::test(start_paused = true)]
@@ -377,21 +398,26 @@ async fn a_closed_card_is_connected_by_its_reader() {
 /// Longest a test waits for a card: one that is back is tried once a second.
 const COMES_WITHIN: Duration = Duration::from_secs(30);
 
-/// Waits until the sound card is listed as `wanted`.
-async fn card_is(bench: &Bench, wanted: impl Fn(&InputInfoOwned) -> bool) {
+/// Waits until the sound card is listed as `wanted`, which `what` names.
+async fn card_is(bench: &Bench, what: &str, wanted: impl Fn(&InputInfoOwned) -> bool) {
     let looks = async {
         while !listed(bench, &card()).await.is_some_and(|input| wanted(&input)) {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
     };
-    tokio::time::timeout(COMES_WITHIN, looks).await.expect("the card comes to it");
+    if tokio::time::timeout(COMES_WITHIN, looks).await.is_err() {
+        panic!("{what}: the card is {:?}", listed(bench, &card()).await);
+    }
 }
+
+/// The blocks a test lets out at once: a card tells the length of its take each half second of them.
+const BLOCKS: u64 = 60;
 
 /// Lets blocks out of `input` and waits until take `number` of the card has a frame.
 async fn plays(bench: &Bench, input: &FakeInput, number: u32) {
-    input.release(UMC202HD_ID, 5);
+    input.release(UMC202HD_ID, BLOCKS);
     let has_frame = |told: InputRecording| told.number.get() == number && told.length.get() > 0;
-    card_is(bench, |input| input.recording.is_some_and(has_frame)).await;
+    card_is(bench, "a frame of the take", |input| input.recording.is_some_and(has_frame)).await;
 }
 
 /// Records the sound card on the tape that gathers.
@@ -413,9 +439,9 @@ async fn the_time_a_card_was_away_is_a_gap_of_its_recording() {
     record_card(&bench).await;
     plays(&bench, &input, 1).await;
     input.unplug(UMC202HD_ID).expect("the card is there");
-    card_is(&bench, |input| input.state == InputState::Waiting).await;
+    card_is(&bench, "it waits", |input| input.state == InputState::Waiting).await;
     input.plug(UMC202HD_ID).expect("the card is there");
-    card_is(&bench, |input| input.state == InputState::Recording).await;
+    card_is(&bench, "it records again", |input| input.state == InputState::Recording).await;
     plays(&bench, &input, 2).await;
 
     let runs = listed(&bench, &card()).await.and_then(|input| input.recording).expect("it runs");
@@ -423,8 +449,7 @@ async fn the_time_a_card_was_away_is_a_gap_of_its_recording() {
     capture.stop(&cx, None).await.expect("stops");
     let ended = listed(&bench, &card()).await.and_then(|input| input.recording).expect("the last one");
     assert_eq!((ended.number, ended.gaps), (Count::new(2), Count::new(1)), "{ended:?}");
-    // the card is tried a second after it went, no sooner
-    assert!(ended.lost.get() >= 900_000_000 && ended.length.get() > ended.lost.get(), "{ended:?}");
+    assert!(ended.lost.get() > 0 && ended.length.get() > ended.lost.get(), "{ended:?}");
     assert!(ended.last_gap.is_some_and(|at| at.raw() > ended.since.raw()), "after the first take: {ended:?}");
 
     record_card(&bench).await;

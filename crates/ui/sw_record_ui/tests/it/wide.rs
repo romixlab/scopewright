@@ -245,12 +245,13 @@ fn an_input_opened_from_elsewhere_scrolls_into_view() {
 #[test]
 fn a_setting_shown_large_has_no_level() {
     let bench = Bench::new();
+    bench.connect_meter("meter0");
     let is_setting = |source: &SourceInfoOwned| {
         let session = bench.api.session();
         let told = futures_lite::future::block_on(session.inputs().list(&bench.api.cx())).expect("the inputs are listed");
         source.kind == SourceKind::Property && told.iter().all(|input| input.source != source.source)
     };
-    let setting = bench.sources().into_iter().find(is_setting).expect("a device of the bench has a setting");
+    let setting = bench.sources().into_iter().find(is_setting).expect("the meter has a setting");
     let mut window = Window::open(&bench, WIDE);
     assert!(has_large_level(&window.h), "the first input has one");
 

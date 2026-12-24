@@ -7,7 +7,7 @@ use sw_api::sw_api_types::SessionTime;
 use sw_api::sw_session_api::{ChannelReadingOwned, READING_CHANNELS_MAX};
 use wire_weaver::by_path::item_at;
 use ww_quantity::{DynQuantity, DynUnit, coded_of, is_quantity};
-use ww_self::{ApiBundleOwned, Batching, FieldsOwned, FieldsValueOwned, SeriesShape, TypeOwned, ValueOwned};
+use ww_self::{ApiBundleOwned, Batching, FieldsOwned, FieldsValueOwned, Length, SERIES_DEPTH_MAX, SeriesShape, TypeOwned, ValueOwned};
 use ww_si::units::{Item, Ratio};
 use ww_si::ww_numeric::NumericValue;
 use ww_si::{AnyQuantityOwned, Count, Prefix, SIExprOwned, Unit as _};
@@ -33,14 +33,11 @@ impl Numbers {
     /// How the values of `stream` are read; `None` for one whose items are no samples of numbers, or of more numbers
     /// than a reading has channels.
     pub(super) fn of(api: &ApiBundleOwned, stream: &DeviceStream) -> Option<Self> {
-        if !stream.series {
+        if !stream.is_measured() {
             return None;
         }
         let value = item_type_at(api, &stream.path)?.clone();
-        let SeriesShape::Channels(channels) = api.series_shape(&value).ok()? else {
-            return None;
-        };
-        if usize::try_from(channels).ok()? > READING_CHANNELS_MAX {
+        if usize::try_from(channels(api, &value, 0)?.get()).ok()? > READING_CHANNELS_MAX {
             return None;
         }
         let batched = item_at(api, &stream.path)?
@@ -73,6 +70,37 @@ impl Numbers {
         let mut numbers = Vec::new();
         leaves(api, &self.value, &value, &mut numbers);
         numbers
+    }
+}
+
+/// How many numbers [leaves] finds in a value of `ty`, which lies `depth` levels deep; `None` where it holds anything
+/// else. A coded number counts too: it is a number, or a code that says why there is none, so it is no plain series.
+fn channels(api: &ApiBundleOwned, ty: &TypeOwned, depth: usize) -> Option<Count<Item, u32>> {
+    if depth > SERIES_DEPTH_MAX {
+        return None;
+    }
+    if is_quantity(ty, api) || coded_of(ty, api).is_some() {
+        return Some(Count::new(1));
+    }
+    if let Ok(SeriesShape::Channels(channels)) = api.series_shape(ty) {
+        return Some(Count::new(channels));
+    }
+    match ty.get_in_line(api).ok()? {
+        TypeOwned::Array { len: Length::Fixed(len), ty } => {
+            let each = channels(api, ty, depth + 1)?.get();
+            Some(Count::new(each.checked_mul(len.0)?))
+        }
+        TypeOwned::Struct(item) => match &item.fields {
+            FieldsOwned::Named(fields) | FieldsOwned::Unnamed(fields) => {
+                let mut all = 0_u32;
+                for field in fields {
+                    all = all.checked_add(channels(api, &field.ty, depth + 1)?.get())?;
+                }
+                Some(Count::new(all))
+            }
+            FieldsOwned::Unit => None,
+        },
+        _ => None,
     }
 }
 
