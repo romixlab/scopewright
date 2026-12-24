@@ -4,6 +4,7 @@
 mod adc;
 mod agents;
 mod analyses;
+mod asked;
 mod asking;
 mod big;
 mod bursts;
@@ -47,6 +48,7 @@ mod reconnect;
 mod record;
 mod recover;
 mod rename;
+mod samples;
 mod saving;
 mod session;
 mod sessions;

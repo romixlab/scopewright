@@ -7,11 +7,13 @@
 //! same items. A read that decodes every item of a range takes at most [SCAN_MAX] of them.
 #![cfg_attr(not(feature = "std"), no_std)]
 
+mod ask;
 mod bulk;
 mod made;
 mod span;
 mod wait;
 
+pub use ask::*;
 pub use bulk::*;
 pub use made::*;
 pub use span::*;
@@ -145,6 +147,16 @@ pub trait CaptureApi {
     /// Waits for the next item that passes a filter, at most as long as it says.
     #[effect(read)]
     fn wait_item(wait: WaitSpec<'i>) -> Result<Waited<'i>, CaptureError>;
+
+    /// The questions `ask` answers, each with what it tells and its arguments.
+    #[effect(read)]
+    fn questions() -> Result<JsonText<'i>, AskError<'i>>;
+
+    /// Asks the open project, unsaved and running recordings included: what it holds, what a result was made from, the
+    /// statistics, buckets, histogram, spectrum or search of a track. `question` is `{"question": NAME}` with the
+    /// arguments `questions` lists; a list cut to fit ends with the cursor to go on. Names in the answer are data.
+    #[effect(read)]
+    fn ask(question: JsonText<'i>) -> Result<JsonText<'i>, AskError<'i>>;
 
     /// The samples of a track over a time range, in blocks as fast as the caller takes them; it ends after the last.
     #[effect(read)]

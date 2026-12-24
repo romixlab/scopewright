@@ -6,13 +6,15 @@ use crate::numbers::{Numbers, Sampled};
 use core::cmp::Ordering;
 use core::fmt::Write as _;
 use serde_json::Value as Json;
+use std::borrow::Cow;
 use std::sync::Arc;
 use sw_capture::{DeviceSource, END_ESTIMATED, is_timed};
 use sw_describe::{Describe, Describers, Description, FieldValue};
 use ww_json::Codec;
 use ww_quantity::{DynQuantity, DynUnit, parse_quantity};
 use ww_self::{ApiBundleOwned, FieldsValueOwned, TypeLocationOwned, TypeOwned, ValueOwned};
-use ww_si::{Magnitude, Prefix};
+use ww_si::units::Channel;
+use ww_si::{Count, Index, Magnitude, Prefix};
 use ww_tape::{ItemsOwned, TrackDefOwned, TypeRefOwned};
 
 /// Longest name of an item's type, in bytes: a device's API can nest names without end.
@@ -105,6 +107,16 @@ impl ItemDecoder {
         source.value_type().map_or_else(Self::untyped, |ty| Self::typed(&source.api, ty.clone()))
     }
 
+    /// How many channels [ItemValue::channel] reads: 0 for a type without numbers, for pairs and for a grid, 1 for a
+    /// value of a device, which may still be no number.
+    pub fn channels(&self) -> Count<Channel, u16> {
+        Count::new(match &self.of {
+            ItemType::Numbers(numbers) => u16::try_from(numbers.channels()).unwrap_or(u16::MAX),
+            ItemType::Device { .. } => 1,
+            ItemType::Told(_) | ItemType::Untyped => 0,
+        })
+    }
+
     /// What `item` says; one that does not decode shows its bytes.
     pub fn decode<'a>(&'a self, item: &'a PlacedItem) -> ItemValue<'a> {
         self.value(&item.payload, item.flags, item.scale)
@@ -127,6 +139,15 @@ impl ItemDecoder {
             name: &self.name,
         }
     }
+}
+
+/// One number of an item.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ItemNumber<'a> {
+    /// The number, in [Self::unit] without a prefix.
+    pub number: f64,
+    /// The symbol of its unit; empty for a plain number.
+    pub unit: Cow<'a, str>,
 }
 
 /// One item, decoded.
@@ -183,6 +204,15 @@ impl ItemValue<'_> {
             Decoded::Numbers(numbers) => numbers.fields(),
             Decoded::Bytes => Vec::new(),
         }
+    }
+
+    /// Its number on `channel`, 0 the first; `None` where it has none.
+    pub fn channel(&self, channel: Index<Channel, u16>) -> Option<ItemNumber<'_>> {
+        if let Decoded::Numbers(numbers) = &self.decoded {
+            return numbers.channel(usize::from(channel.get()));
+        }
+        let number = self.number().filter(|_| channel.get() == 0)?;
+        Some(ItemNumber { number: number.to_f64(), unit: number.symbol().into() })
     }
 
     /// Its number, with the unit of its type: a quantity, or a plain number as a ratio. `None` for anything else.

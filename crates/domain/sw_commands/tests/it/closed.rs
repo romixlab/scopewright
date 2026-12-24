@@ -29,7 +29,7 @@ fn all() -> TimeRange {
 
 /// What the reads tell of one track, its times from its first item on: a session opened later has another time 0.
 #[derive(Debug, PartialEq)]
-struct Told {
+pub(crate) struct Told {
     track: TrackRef,
     name: String,
     kind: TrackKind,
@@ -95,7 +95,7 @@ async fn all_told(bench: &Bench) -> Vec<Told> {
 
 /// Saves the project of `bench` to `file`, checks that each track answers as before the save, first in the same
 /// session and then in one that opens the file; that session, and what its tracks tell.
-async fn reopened(bench: Bench, file: &Path) -> (Bench, Vec<Told>) {
+pub(crate) async fn reopened(bench: Bench, file: &Path) -> (Bench, Vec<Told>) {
     let cx = Bench::person();
     let before = all_told(&bench).await;
     bench.served.session().project().save_as(&cx, at(file)).await.expect("saved");
