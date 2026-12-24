@@ -226,6 +226,7 @@ pub(crate) fn spilled(note: &sw_session_api::SpillNote) {
         SpillWhy::Asked => Text::format(format_args!("asked by session.project.spill")),
         SpillWhy::Opened => Text::format(format_args!("a file opened into it")),
         SpillWhy::Compared => Text::format(format_args!("a comparison attached it")),
+        SpillWhy::Copied => Text::format(format_args!("a span saved from it did not fit its RAM")),
         SpillWhy::Unknown(_) => Text::format(format_args!("a reason this build does not name")),
     };
     logweaver_marks::info!(

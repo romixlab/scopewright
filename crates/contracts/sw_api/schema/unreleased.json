@@ -10536,6 +10536,40 @@
           "description": "A value does not fit its track: another kind, or a unit that does not convert to the track's."
         },
         {
+          "type": "object",
+          "properties": {
+            "NoRoom": {
+              "type": "object",
+              "properties": {
+                "bytes": {
+                  "type": "string",
+                  "description": "About how many bytes the span takes. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+                  "x-quantity": "fixed",
+                  "x-unit": "B",
+                  "x-storage": "u64"
+                },
+                "memory_max": {
+                  "type": "string",
+                  "description": "Most bytes the session holds in RAM. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+                  "x-quantity": "fixed",
+                  "x-unit": "B",
+                  "x-storage": "u64"
+                }
+              },
+              "required": [
+                "bytes",
+                "memory_max"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "NoRoom"
+          ],
+          "additionalProperties": false,
+          "description": "The span takes {bytes}, past the RAM limit session.memory_max of {memory_max}, with no disk to spill to."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
@@ -18794,6 +18828,10 @@
         {
           "const": "Compared",
           "description": "A comparison attached its project (PLAT-32)."
+        },
+        {
+          "const": "Copied",
+          "description": "A span to save as a tape of its own did not fit its RAM limit (SCR-1)."
         },
         {
           "type": "string",

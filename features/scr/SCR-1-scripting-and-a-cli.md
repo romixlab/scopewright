@@ -16,6 +16,7 @@ tests:
   - crates/domain/sw_script_rhai/tests/it/limits.rs
   - crates/domain/sw_commands/tests/it/made.rs
   - crates/domain/sw_commands/tests/it/save_span.rs
+  - crates/domain/sw_commands/tests/it/wait_item.rs
   - crates/ui/sw_script_ui/tests/it/tile.rs
   - crates/product/scopewright/tests/it/script_cli.rs
 related: [AI-1, AI-6, SCR-3, SCR-4, SCR-5, DEC-6]
@@ -46,7 +47,8 @@ network, no import and no `eval`.
   shows that list, marked where the list grew.
 - Completion and help come from the command table of the open project, so a device's commands are in them.
 - A script and an agent make tracks, append values, save a span of time as a tape of its own and wait for an item. Made
-  tracks save with the project.
+  tracks save with the project. A saved span that does not fit the session's RAM limit spills it to disk, or is
+  refused without one, so it never ends a recording.
 - After a run, properties go back to their value from before by the setting, and the tile lists what is still on.
 - A long output continues in a file under the session's folder.
 - `scopewright script check` and `script test` check a script and run it on the demo dongle, without a window.

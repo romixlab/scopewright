@@ -1,5 +1,6 @@
 //! `capture.save_span`: a span of time as a tape of its own (SCR-1).
 
+use crate::memory::{MIB, feed, limits, storage, uarts};
 use crate::reads::{everything, listed, of_text, page, query, span, track};
 use crate::record::{of_pw0, record, recorded};
 use crate::session::{name, refused};
@@ -11,10 +12,10 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use sw_api::Scopewright as _;
 use sw_api_types::{LookupError, RunId, SessionTime, TapeRun, TimeRange, TrackId, TrackRef};
-use sw_capture_api::{Capture as _, CaptureError, ItemViewOwned, SpanSpecOwned};
+use sw_capture_api::{Capture as _, CaptureError, CaptureState, ItemViewOwned, SpanSpecOwned};
 use sw_commands::Tasks;
 use sw_fake_device::PortState;
-use sw_session_api::{History as _, Project as _, Session as _, Tapes as _};
+use sw_session_api::{History as _, KeptOwned, Project as _, Session as _, SpillWhy, Tapes as _};
 use wire_weaver::call::{BoxFuture, CallError};
 use ww_api::prelude::MaxLen;
 use ww_si::{Fixed, Nanos};
@@ -210,6 +211,54 @@ async fn a_refusal_says_what_is_wrong() {
     assert_eq!(tapes(&bench).await, before, "a refusal leaves no tape");
 }
 
+/// A running recording of 600 KiB of noise.
+async fn noisy(bench: &Bench) -> TapeRun {
+    const ROUNDS: u32 = 600;
+    let tape = record(bench, uarts()).await.expect("a tape");
+    for round in 0..ROUNDS {
+        feed(bench, round, Duration::from_millis(1)).await;
+    }
+    recorded(bench, tape, 2 * ROUNDS as usize).await;
+    tape
+}
+
+/// Whether the run `tape` is recorded still.
+async fn records(bench: &Bench, tape: TapeRun) -> bool {
+    let state = bench.served.capture().state(&Bench::person()).await.expect("readable");
+    matches!(state, CaptureState::Recording { at, .. } if at == tape)
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_span_past_the_ram_limit_is_refused_and_the_recording_goes_on() {
+    let bench = Bench::in_memory_within(limits(MIB));
+    let tape = noisy(&bench).await;
+    let before = tapes(&bench).await;
+    let refused = refused(save(&bench, spec(all_time(), &[])).await);
+    let Some(CaptureError::NoRoom { bytes, memory_max }) = refused else {
+        panic!("a second copy has no room: {refused:?}")
+    };
+    assert!(bytes.get() >= 600 * 1_024, "at least the bytes received: {bytes:?}");
+    assert_eq!(memory_max.get(), MIB);
+    assert_eq!(tapes(&bench).await, before, "no tape more");
+    assert!(!storage(&bench).await.full, "nothing of it went into the store");
+    assert!(records(&bench, tape).await, "the recording goes on");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_span_past_the_ram_limit_spills_the_session_first() {
+    let bench = Bench::on_files_within(limits(MIB));
+    let tape = noisy(&bench).await;
+    let at = save(&bench, spec(all_time(), &[])).await.expect("saved");
+    let kept = storage(&bench).await.kept;
+    let KeptOwned::Spilled { spill: Some(note), .. } = &kept else {
+        panic!("the session lies on disk: {kept:?}")
+    };
+    assert_eq!(note.why, SpillWhy::Copied);
+    let clip = listed(&bench, everything()).await.iter().filter(|info| info.track.run == at.run).count();
+    assert_eq!(clip, 2, "both ports are on the clip");
+    assert!(records(&bench, tape).await, "the recording goes on");
+}
+
 /// The test's runtime, which holds back the copy of a span until [Self::run].
 #[derive(Default)]
 struct Held {
@@ -243,12 +292,19 @@ async fn a_dropped_call_leaves_no_half_tape() {
     let bench = Bench::on_files_on(tasks.clone());
     let text = of_text(&bench).await;
     let before = (tapes(&bench).await, listed(&bench, everything()).await);
-    {
-        let mut call = pin!(save(&bench, spec(span(0, 10), &[text])));
-        assert!(poll_once(&mut call).await.is_none(), "it waits for the copy");
+    for taken in [false, true] {
+        {
+            let mut call = pin!(save(&bench, spec(span(0, 10), &[text])));
+            assert!(poll_once(&mut call).await.is_none(), "it waits for its tracks");
+            if taken {
+                assert_eq!(tasks.run(), 1, "the tracks are taken");
+                assert!(poll_once(&mut call).await.is_none(), "it waits for the copy");
+            }
+        }
+        assert_eq!(tasks.run(), 1, "the work starts after its caller went");
+        let after = (tapes(&bench).await, listed(&bench, everything()).await);
+        assert_eq!(after, before, "nothing of it is left, tracks taken: {taken}");
     }
-    assert_eq!(tasks.run(), 1, "the copy starts after its caller went");
-    assert_eq!((tapes(&bench).await, listed(&bench, everything()).await), before, "nothing of it is left");
 }
 
 #[tokio::test(start_paused = true)]

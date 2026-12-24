@@ -238,6 +238,8 @@ pub enum SpillWhy {
     Opened,
     /// A comparison attached its project (PLAT-32).
     Compared,
+    /// A span to save as a tape of its own did not fit its RAM limit (SCR-1).
+    Copied,
 }
 
 /// How much data a session holds, and where (PLAT-8).

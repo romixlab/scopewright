@@ -568,6 +568,13 @@ pub enum CaptureError {
     OutOfOrder,
     /// A value does not fit its track: another kind, or a unit that does not convert to the track's.
     WrongValue,
+    /// The span takes {bytes}, past the RAM limit session.memory_max of {memory_max}, with no disk to spill to.
+    NoRoom {
+        /// About how many bytes the span takes.
+        bytes: Count<Byte, u64>,
+        /// Most bytes the session holds in RAM.
+        memory_max: Count<Byte, u64>,
+    },
 }
 ww_api::api_error!(CaptureError);
 
