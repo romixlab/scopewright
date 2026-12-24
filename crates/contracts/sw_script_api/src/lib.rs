@@ -15,7 +15,7 @@ pub use check::*;
 pub use run::*;
 pub use text::*;
 
-use sw_api_types::{LimitError, LookupError};
+use sw_api_types::{LimitError, LookupError, PATH_MAX};
 use ww_api::prelude::*;
 use ww_si::Index;
 use ww_si::units::Line;
@@ -82,6 +82,11 @@ pub trait ScriptsApi {
     #[effect(read)]
     #[stream(ScriptRunEvent)]
     fn follow(run: ScriptRunId) -> Result<(), ScriptsError>;
+
+    /// Takes `path` off what ended scripts left on, as the person wants it so. The device is not touched. One that is
+    /// not listed is no error.
+    #[effect(edit)]
+    fn leave_on(path: MaxLen<&'i str, PATH_MAX>) -> Result<(), ScriptsError>;
 }
 
 /// Why a script command was refused.

@@ -8,14 +8,14 @@ use sw_script_api::{ScriptRunStateOwned, ScriptUse};
 use sw_script_ui::ScriptWidget;
 
 /// Runs until it is stopped, and says how far it is.
-const LONG: &str = "progress(3, 10);\nprint(\"meas\" + \"uring\");\nloop { sleep(q(\"10 ms\")); }\n";
+pub(crate) const LONG: &str = "progress(3, 10);\nprint(\"meas\" + \"uring\");\nloop { sleep(q(\"10 ms\")); }\n";
 
 /// Its third line does not parse. The first names the version, so the error is all that is wrong.
-fn broken() -> String {
+pub(crate) fn broken() -> String {
     format!("{}\nlet a = 1;\nlet = 2;\n", sw_script::head::first_line())
 }
 
-const ASK: &str = "Ask Claude about this";
+pub(crate) const ASK: &str = "Ask an agent about this";
 
 #[test]
 fn a_tile_without_a_script_offers_those_of_the_project_and_new_ones() {
@@ -281,7 +281,7 @@ fn a_held_run_that_another_lets_go_on_can_be_paused_again() {
 }
 
 /// The button at the mode a script left.
-const BACK: &str = "Put back devices.portwright0.plug.vbus_mode";
+pub(crate) const BACK: &str = "Put back devices.portwright0.plug.vbus_mode";
 
 #[test]
 fn a_mode_a_script_left_is_put_back() {
@@ -294,9 +294,9 @@ fn a_mode_a_script_left_is_put_back() {
     until(&mut h, "the button", |h| h.query_by_label(BACK).is_some());
     assert_ne!(session.mode(), before, "the script switched it");
     h.get_by_label(BACK).click();
-    until(&mut h, "the answer", |h| shows(h, "put back since"));
+    until(&mut h, "the answer", |h| shows(h, "Put back `devices."));
     assert_eq!(session.mode(), before);
-    assert!(is_disabled(&h, BACK), "once is enough");
+    until(&mut h, "an empty list", |h| h.query_by_label(BACK).is_none());
 }
 
 #[test]

@@ -34,18 +34,18 @@ print(pw0.plug.vbus);
 print(pw0.plug.vbus_mode.len());
 "##;
 
-struct Bench {
-    commands: Commands,
-    served: Served,
+pub(crate) struct Bench {
+    pub(crate) commands: Commands,
+    pub(crate) served: Served,
     mock: MockPortwright,
 }
 
 impl Bench {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self::with(ScriptsSettings::default())
     }
 
-    fn with(settings: ScriptsSettings) -> Self {
+    pub(crate) fn with(settings: ScriptsSettings) -> Self {
         let clock = Arc::new(SystemClock::new());
         let actors = Actors::new("roman", Settings::default(), clock.now()).expect("the person joins");
         let agent = Joining {
@@ -63,10 +63,20 @@ impl Bench {
     }
 
     /// Runs `text` as the caller of `cx`, who saw its list when `seen`.
-    fn start(&self, cx: &CallContext, text: &str, seen: bool) -> Result<ScriptRunId, CallError<ScriptsError>> {
+    pub(crate) fn start(&self, cx: &CallContext, text: &str, seen: bool) -> Result<ScriptRunId, CallError<ScriptsError>> {
+        self.start_as(cx, ("switch", text), seen)
+    }
+
+    /// [Self::start] of a script of this name and text.
+    pub(crate) fn start_as(
+        &self,
+        cx: &CallContext,
+        (name, text): (&str, &str),
+        seen: bool,
+    ) -> Result<ScriptRunId, CallError<ScriptsError>> {
         block_on(async {
             let new = NewScriptOwned {
-                name: MaxLen::new("switch".to_owned()).expect("a name"),
+                name: MaxLen::new(name.to_owned()).expect("a name"),
                 used_as: ScriptUse::Program,
                 text: MaxLen::new(text.to_owned()).expect("a text"),
             };
@@ -80,7 +90,7 @@ impl Bench {
     }
 
     /// How `run` ended.
-    fn ended(&self, run: ScriptRunId) -> ScriptRunOwned {
+    pub(crate) fn ended(&self, run: ScriptRunId) -> ScriptRunOwned {
         self.until(|| {
             let status = block_on(self.served.scripts().status(&person(), run)).expect("the run is kept");
             status.ended.is_some().then_some(status)
@@ -89,7 +99,7 @@ impl Bench {
 
     /// What `look` gives, once it does.
     #[track_caller]
-    fn until<T>(&self, look: impl Fn() -> Option<T>) -> T {
+    pub(crate) fn until<T>(&self, look: impl Fn() -> Option<T>) -> T {
         let from = Instant::now();
         loop {
             if let Some(found) = look() {
@@ -102,7 +112,7 @@ impl Bench {
 
     /// Waits until `run` is as `is_so` says.
     #[track_caller]
-    fn is(&self, run: ScriptRunId, is_so: impl Fn(&ScriptRunStateOwned) -> bool) {
+    pub(crate) fn is(&self, run: ScriptRunId, is_so: impl Fn(&ScriptRunStateOwned) -> bool) {
         self.until(|| {
             let status = block_on(self.served.scripts().status(&person(), run)).expect("the run is kept");
             is_so(&status.state).then_some(())
@@ -114,24 +124,24 @@ impl Bench {
     }
 
     /// The mode of plug VBUS.
-    fn vbus_mode(&self) -> String {
+    pub(crate) fn vbus_mode(&self) -> String {
         self.mock.look(|state| format!("{:?}", state.plug_vbus_mode))
     }
 
-    fn lines(&self, run: ScriptRunId) -> Vec<String> {
+    pub(crate) fn lines(&self, run: ScriptRunId) -> Vec<String> {
         let page = block_on(self.served.scripts().output(&person(), run, Index::new(0), 100)).expect("the run is kept");
         page.lines.iter().map(|line| line.text.to_string()).collect()
     }
 
     /// Who made each act and its command, oldest first.
-    fn acts(&self) -> Vec<(ActorId, String)> {
+    pub(crate) fn acts(&self) -> Vec<(ActorId, String)> {
         let all = TimeRange::new(SessionTime::new(Nanos::new(0)), SessionTime::new(Nanos::new(i64::MAX))).expect("a range");
         let acts = block_on(self.served.actors().acts(&person(), all, None, 200)).expect("readable");
         acts.iter().map(|act| (act.actor, act.path.to_string())).collect()
     }
 }
 
-fn person() -> CallContext {
+pub(crate) fn person() -> CallContext {
     CallContext::local()
 }
 
@@ -185,9 +195,9 @@ fn an_agents_script_asks_as_the_agent_does_and_a_no_ends_it() {
 }
 
 /// Switches plug VBUS on and leaves it so.
-const LEAVE_ON: &str = r##"pw0.plug.vbus_mode = #{ ForceOn: #{ max_voltage: q("5.5 V") } };"##;
+pub(crate) const LEAVE_ON: &str = r##"pw0.plug.vbus_mode = #{ ForceOn: #{ max_voltage: q("5.5 V") } };"##;
 /// The property it writes.
-const VBUS_MODE: &str = "devices.pw0.plug.vbus_mode";
+pub(crate) const VBUS_MODE: &str = "devices.pw0.plug.vbus_mode";
 
 #[test]
 fn a_property_left_away_from_its_value_is_listed() {
@@ -213,7 +223,7 @@ fn a_run_puts_its_properties_back_through_the_gate() {
 }
 
 /// Switches plug VBUS on and waits; at its end it writes `last`, then `ForceOff`.
-fn on_and_wait(last: &str) -> String {
+pub(crate) fn on_and_wait(last: &str) -> String {
     let on = r##"pw0.plug.vbus_mode = #{ ForceOn: #{ max_voltage: q("5.5 V") } };"##;
     let end = format!(r##"on_end(|| {{ try {{ {last} }} catch {{ print("refused"); }} pw0.plug.vbus_mode = "ForceOff"; }});"##);
     format!("{end}\n{on}\nprint(\"on\"); sleep(q(\"1 h\"));")

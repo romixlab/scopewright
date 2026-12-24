@@ -34,12 +34,13 @@ pub mod output;
 pub mod run;
 pub mod run_host;
 mod since;
+pub mod stopping;
 pub mod store;
 pub mod table;
 pub mod value;
 
 pub use analysis::{Edge, MadeData, MadeTrack, Samples, Stats};
-pub use api::{Api, CallFailed};
+pub use api::{Api, CallFailed, written_value};
 pub use clean_up::CleansUp;
 pub use control::Control;
 #[cfg(any(test, feature = "test-support"))]
@@ -50,6 +51,7 @@ pub use limits::{Limits, Steps};
 pub use names::{Callable, Names};
 pub use run::{AtEnd, Follow, NewRun, RunOf, Runs, StartError, Started, Time};
 pub use run_host::RunHost;
+pub use stopping::Closing;
 pub use store::Store;
 pub use table::{Command, CommandKind, Found, Table};
 pub use value::Value;

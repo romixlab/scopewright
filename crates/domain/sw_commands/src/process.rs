@@ -366,10 +366,11 @@ impl Process {
     }
 
     /// Takes session `id` out, unless it is the only one; its connections move to the focused session, except those of
-    /// the agents in its tiles, which end first.
+    /// the agents in its tiles, which end first, and its scripts are stopped before their connections move.
     pub(crate) fn remove(&self, id: SessionId) -> Option<Arc<Session>> {
         if self.with_sessions(|sessions| sessions.get(id).is_some() && !sessions.alone(id)) {
             self.end_seats(id);
+            self.scripts.forget(id);
         }
         let (removed, focus_moved) = self.with_sessions(|sessions| {
             let focused = sessions.focused_id();
@@ -382,7 +383,6 @@ impl Process {
         }
         if let Some(session) = &removed {
             crate::tabs::end(self, id);
-            self.scripts.forget(id);
             locked(&self.links).forget(id);
             locked(&self.lassos).forget(id);
             session.feed.wake();

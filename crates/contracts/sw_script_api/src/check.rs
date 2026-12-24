@@ -60,6 +60,8 @@ pub struct CommandCall<'i> {
     pub effects: Effects,
     /// The agent that changed this line since the person last ran the script.
     pub changed_by: Option<ActorId>,
+    /// The script did it in no run the person started here; false while they started none.
+    pub is_new: bool,
 }
 
 /// What the check of a script found.

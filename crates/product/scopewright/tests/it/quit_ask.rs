@@ -69,7 +69,7 @@ fn asks_about(h: &mut Harness<'static, Settled>, name: &str) {
 }
 
 /// Answers the ask with `button` once it is on.
-fn answer(h: &mut Harness<'static, Settled>, button: &str) {
+pub(crate) fn answer(h: &mut Harness<'static, Settled>, button: &str) {
     until(h, "the ask takes an answer", |h| {
         h.query_by_label(button).is_some_and(|node| !node.accesskit_node().is_disabled())
     });
@@ -78,7 +78,7 @@ fn answer(h: &mut Harness<'static, Settled>, button: &str) {
 }
 
 /// Steps until the app closes its window.
-fn closes(h: &mut Harness<'static, Settled>) {
+pub(crate) fn closes(h: &mut Harness<'static, Settled>) {
     until(h, "the window closes", |h| window_commands(h).contains(&ViewportCommand::Close));
     close_window(h);
     assert!(!window_commands(h).contains(&ViewportCommand::CancelClose), "nothing holds the window any more");

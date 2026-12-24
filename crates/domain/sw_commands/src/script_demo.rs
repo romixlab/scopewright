@@ -212,7 +212,7 @@ fn start(process: &Arc<Process>, cx: &CallContext, new: NewRun) -> Result<Script
             Ok(run)
         }
         Err(StartError::Full) => Err(CallError::Api(ScriptsError::Runs)),
-        Err(error @ StartError::Thread(_)) => Err(Error::unavailable(error.to_string()).into()),
+        Err(error @ (StartError::Closing | StartError::Thread(_))) => Err(Error::unavailable(error.to_string()).into()),
     }
 }
 

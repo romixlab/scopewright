@@ -2,18 +2,22 @@
 
 mod back;
 mod changed;
+mod faults;
 mod hidden;
 mod hold;
+mod typed;
 
 pub(crate) use back::Back;
 use changed::Changed;
+pub(crate) use faults::Fault;
 pub(crate) use hidden::written_out;
 
 use hold::Hold;
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::VecDeque;
+use sw_agent::TileId;
 use sw_script_api::{
-    CheckReportOwned, OutputLineOwned, SCRIPT_TEXT_MAX, ScriptId, ScriptInfoOwned, ScriptRevision, ScriptRunEventOwned, ScriptRunId,
-    ScriptRunOn, ScriptRunOwned, ScriptRunStateOwned, ScriptTextOwned, ScriptUse, Severity, TextPlace,
+    CheckReportOwned, LeftOnOwned, OutputLineOwned, SCRIPT_TEXT_MAX, ScriptId, ScriptInfoOwned, ScriptRevision, ScriptRunEventOwned,
+    ScriptRunId, ScriptRunOn, ScriptRunOwned, ScriptTextOwned, ScriptUse,
 };
 use ww_si::Index;
 use ww_si::units::Line;
@@ -54,24 +58,27 @@ pub(crate) enum ScriptAsk {
     },
     /// Switch off what a run left on, or put its value back.
     TakeBack(Back),
+    /// Take what a run switched on at `path` off the list: the person wants it on.
+    LeaveOn {
+        /// The command or the property.
+        path: String,
+    },
+    /// Give the script another name.
+    Rename {
+        /// The new one.
+        name: String,
+    },
+    /// Take the script out of the project.
+    Remove,
     /// Put a fault, its line and its message at the prompt of the agent.
     AskAgent {
         /// The fault.
         fault: Fault,
         /// Its line in the text shown, which may not be saved; `None` when it has no place there.
         line: Option<String>,
+        /// The tile the agent runs in.
+        agent: TileId,
     },
-}
-
-/// Something wrong with the text shown: a finding of its check, or what ended its run.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub(crate) struct Fault {
-    /// Where; `None` when it has no place in the text.
-    pub(crate) at: Option<TextPlace>,
-    /// What is wrong.
-    pub(crate) message: String,
-    /// The script cannot run, or ended; else it is a warning.
-    pub(crate) is_error: bool,
 }
 
 /// A script as its tile shows it.
@@ -92,8 +99,8 @@ pub(crate) struct ScriptView {
     hold: Option<Hold>,
     /// What the run printed, by the number of the line; a line may be missing until [ScriptView::caught_up].
     lines: VecDeque<OutputLineOwned>,
-    /// What was taken back of what the run left on.
-    taken_back: BTreeSet<Back>,
+    /// What the script's runs left on, until it is off or the person leaves it on.
+    left: Vec<LeftOnOwned>,
 }
 
 impl ScriptView {
@@ -109,7 +116,7 @@ impl ScriptView {
             run: None,
             hold: None,
             lines: VecDeque::new(),
-            taken_back: BTreeSet::new(),
+            left: Vec::new(),
         }
     }
 
@@ -190,29 +197,6 @@ impl ScriptView {
     /// The person held `run`, or let it go on.
     pub(crate) fn held(&mut self, run: ScriptRunId, paused: bool) {
         self.hold = paused.then(|| Hold::new(run));
-    }
-
-    /// What is wrong with the text shown: what ended its run first, then what its check found, then the lines with
-    /// characters that do not show, also in a text not saved.
-    pub(crate) fn faults(&self) -> Vec<Fault> {
-        let failed = self.run_of_text().and_then(|run| match &run.state {
-            ScriptRunStateOwned::Failed { error } => Some(Fault { at: error.at, message: error.message.to_string(), is_error: true }),
-            _ => None,
-        });
-        let found = self.report().into_iter().flat_map(|report| report.findings.iter());
-        let found = found.map(|finding| Fault {
-            at: finding.error.at,
-            message: finding.error.message.to_string(),
-            is_error: matches!(finding.severity, Severity::Error),
-        });
-        failed.into_iter().chain(found).chain(hidden::faults(&self.text)).collect()
-    }
-
-    /// The ask about `fault`, with its line of the text shown.
-    pub(crate) fn ask_agent(&self, fault: Fault) -> ScriptAsk {
-        let index = fault.at.and_then(|at| usize::try_from(at.line).ok()?.checked_sub(1));
-        let line = index.and_then(|index| self.text.lines().nth(index)).map(str::to_owned);
-        ScriptAsk::AskAgent { fault, line }
     }
 
     /// The lines the run printed, the last `LINES_MAX` of them.
@@ -358,20 +342,16 @@ impl ScriptView {
     pub(crate) fn restart(&mut self) {
         (self.run, self.hold) = (None, None);
         self.lines.clear();
-        self.taken_back.clear();
     }
 
-    /// `back` was done.
-    pub(crate) fn took_back(&mut self, back: Back) {
-        let is_listed = |run: &ScriptRunOwned| run.left_on.iter().any(|left| Back::of(left).as_ref() == Some(&back));
-        if self.run.as_ref().is_some_and(is_listed) {
-            self.taken_back.insert(back);
-        }
+    /// What the script's runs left on, as a read found it.
+    pub(crate) fn left(&self) -> &[LeftOnOwned] {
+        &self.left
     }
 
-    /// Whether `back` was done after the run.
-    pub(crate) fn is_taken_back(&self, back: &Back) -> bool {
-        self.taken_back.contains(back)
+    /// Takes what the script's runs left on.
+    pub(crate) fn left_is(&mut self, left: Vec<LeftOnOwned>) {
+        self.left = left;
     }
 
     /// The ask that keeps the edited text; `None` when nothing changed.
@@ -404,19 +384,14 @@ impl ScriptView {
             Some("it runs already: stop it first")
         } else if self.theirs.is_some() || self.is_too_long() {
             self.why_no_save()
-        } else if matches!(on, ScriptRunOn::Session) && self.faults_of_check() {
+        } else if matches!(on, ScriptRunOn::Session) && self.why_faulty().is_some() {
             // the demo checks the text again: an error here may only say that a device is not plugged in
-            Some("the script has an error, see its red line")
+            self.why_faulty()
         } else {
             // the first run on the session is the yes such a script waits for
             let is_yes = matches!(on, ScriptRunOn::Session) && self.waits_for_yes();
             runs_on_tracks(self.kept.info.used_as).filter(|_| !is_yes)
         }
-    }
-
-    fn faults_of_check(&self) -> bool {
-        self.report()
-            .is_some_and(|report| report.findings.iter().any(|finding| matches!(finding.severity, Severity::Error)))
     }
 
     /// Whether the first run is the person's yes to a script that came with a project and runs on tracks.
@@ -437,7 +412,6 @@ fn runs_on_tracks(used_as: ScriptUse) -> Option<&'static str> {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use sw_script_api::{FindingOwned, ScriptErrorOwned};
     use ww_api::prelude::MaxLen;
 
     pub(crate) fn kept(revision: u32, text: &str) -> ScriptTextOwned {
@@ -535,27 +509,6 @@ pub(crate) mod tests {
             view.start(ScriptRunOn::Demo, false).as_slice(),
             [ScriptAsk::Save { .. }, ScriptAsk::Run { .. }]
         ));
-    }
-
-    #[test]
-    fn a_fault_goes_with_the_text_it_was_found_in() {
-        let mut view = ScriptView::new(kept(1, "a"));
-        let error = ScriptErrorOwned {
-            at: Some(TextPlace { line: 1, column: 1 }),
-            message: MaxLen::new("no".to_owned()).expect("short"),
-        };
-        view.checked(CheckReportOwned {
-            revision: ScriptRevision(1),
-            findings: MaxLen::new(vec![FindingOwned { severity: Severity::Error, error }]).expect("one"),
-            calls: MaxLen::new(Vec::new()).expect("none"),
-            more: false,
-            seen: true,
-        });
-        assert_eq!(view.faults().len(), 1);
-        assert!(view.why_no_run(ScriptRunOn::Session).is_some());
-        assert_eq!(view.why_no_run(ScriptRunOn::Demo), None, "the demo has devices this session may lack");
-        view.text_mut().push('b');
-        assert_eq!(view.faults(), []);
     }
 
     #[test]

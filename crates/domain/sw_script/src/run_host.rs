@@ -126,6 +126,10 @@ impl RunHost {
             Ok(Ok(_)) => locked(&self.run.shown).left_on.did(&call.path, &call.op, &table),
             // a stopped call may have reached the device all the same, or still have waited for the person's yes
             Err(_) if sent.get() => locked(&self.run.shown).left_on.may_have_done(&call.path, &call.op, &table),
+            // so may one whose answer was lost
+            Ok(Err(error)) if error.may_have_been_done() => {
+                locked(&self.run.shown).left_on.may_have_done(&call.path, &call.op, &table);
+            }
             Ok(Err(_)) | Err(_) => {}
         }
         answer?.map_err(failed)

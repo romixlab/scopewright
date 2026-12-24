@@ -17,6 +17,7 @@ mod ram;
 use crate::notice::{Notice, What, poll_feed, send_command};
 use ask::Ask;
 use model::{Command, Done, Shown};
+use std::sync::Arc;
 use sw_api::sw_api_types::SessionId;
 use sw_panels::{Api, Changes, Failed};
 use ve_basics::actions::Action;
@@ -57,6 +58,9 @@ pub fn actions() -> [Action; 2] {
     ]
 }
 
+/// Gives the names of the scripts that run in a session.
+pub type RunningScripts = Arc<dyn Fn(SessionId) -> Vec<String> + Send + Sync>;
+
 /// The session's keeping: where its data lies, Save, Save as and the close ask.
 pub struct Keeper {
     api: Api,
@@ -76,6 +80,8 @@ pub struct Keeper {
     /// A save this window sent waits for its answer.
     sending_save: bool,
     notices: Vec<Notice>,
+    /// Names the scripts that a close stops, once the app gave it.
+    scripts: Option<RunningScripts>,
     /// The save's entry in the bar's jobs, while one runs; dropped, it leaves.
     job: Option<ve_dash::Job>,
 }
@@ -95,8 +101,16 @@ impl Keeper {
             closing: None,
             sending_save: false,
             notices: Vec::new(),
+            scripts: None,
             job: None,
         }
+    }
+
+    /// The keeping, its close ask also naming the scripts that `scripts` gives.
+    #[must_use]
+    pub fn naming_scripts(mut self, scripts: RunningScripts) -> Self {
+        self.scripts = Some(scripts);
+        self
     }
 
     /// Takes the answers of finished reads and commands, and reads when the session changed; never blocks. Call it

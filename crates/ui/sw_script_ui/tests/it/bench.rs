@@ -5,11 +5,13 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{By, NodeT as _, Queryable as _};
 use futures_lite::future::block_on;
 use std::sync::{Arc, Mutex};
-use sw_actors::{Connection, Joining};
+use sw_actors::{Actors, Connection, Joining, Settings as Grants};
 use sw_agent::{Preset, Program, Seat, Shown, TellError, TileId, Token};
 use sw_api::Scopewright as _;
+use sw_api::sw_session_api::{History as _, Project as _, ProjectPathOwned, Session as _};
 use sw_api_types::{ActorKind, Face};
-use sw_commands::Served;
+use sw_commands::{Clock as _, Commands, Limits, Served, SystemClock, Threads};
+use sw_mock_portwright::MockPortwright;
 use sw_panel_testkit::{Bench, Opened, until};
 use sw_script_api::{
     NewScriptOwned, ScriptId, ScriptRevision, ScriptRunId, ScriptRunOn, ScriptRunOwned, ScriptRunSpec, ScriptUse, Scripts as _,
@@ -29,7 +31,8 @@ pub(crate) const TEXT: &str = "Script text";
 /// The connection of the agent that writes scripts.
 const AGENT: Connection = Connection(1);
 
-const TILE: TileId = TileId(7);
+/// The tile of the first agent.
+pub(crate) const TILE: TileId = TileId(7);
 
 /// The prompt of an agent in a tile: it keeps the lines put there.
 #[derive(Default)]
@@ -55,7 +58,24 @@ pub(crate) struct Session(Bench);
 
 impl Session {
     pub(crate) fn start() -> Self {
-        let bench = Bench::start();
+        Self::with_scripts(Bench::start())
+    }
+
+    /// A session with its project on files below `folder`.
+    pub(crate) fn on_files(folder: &std::path::Path) -> Self {
+        let clock = Arc::new(SystemClock::new());
+        let actors = Actors::new("roman", Grants::default(), clock.now()).expect("the person joins");
+        let place = (sw_paths::Folders::under(folder.to_owned()), [1; 16], Limits::default());
+        let commands = Commands::on_files(Arc::new(actors), clock, Arc::new(Threads), place.0, place.1, place.2);
+        let bench = Bench {
+            commands: commands.expect("an untitled project"),
+            mock: MockPortwright::start(),
+        };
+        bench.plug();
+        Self::with_scripts(bench)
+    }
+
+    fn with_scripts(bench: Bench) -> Self {
         bench.commands.use_scripts(Arc::new(Rhai), ScriptsSettings::default());
         let agent = Joining {
             name: "claude-code",
@@ -84,6 +104,29 @@ impl Session {
             text: MaxLen::new(text.to_owned()).expect("a text"),
         };
         block_on(self.served().scripts().create(&CallContext::local(), new)).expect("the script is made")
+    }
+
+    /// The names of the project's scripts.
+    pub(crate) fn names(&self) -> Vec<String> {
+        let all = block_on(self.served().scripts().list(&CallContext::local())).expect("the scripts are listed");
+        all.iter().map(|info| info.name.to_string()).collect()
+    }
+
+    /// Whether the project has work that is not saved.
+    pub(crate) fn is_unsaved(&self) -> bool {
+        let commands = &self.0.commands;
+        commands.session_info(commands.focused()).expect("it is open").unsaved
+    }
+
+    /// The project is saved to `file`, as from the menu.
+    pub(crate) fn save_as(&self, file: &std::path::Path) {
+        let path = ProjectPathOwned(MaxLen::new(file.to_str().expect("a path in UTF-8").to_owned()).expect("a short path"));
+        block_on(self.served().session().project().save_as(&CallContext::local(), path)).expect("it is saved");
+    }
+
+    /// The person's last change of the project is undone.
+    pub(crate) fn undo(&self) {
+        block_on(self.served().session().history().undo(&CallContext::local())).expect("it is undone");
     }
 
     pub(crate) fn text(&self, script: ScriptId) -> String {
@@ -151,17 +194,22 @@ impl Session {
 
     /// An agent called Claude in a tile of the project, and the tile's hold on it.
     pub(crate) fn agent_tile(&self) -> (Arc<Prompt>, Shown) {
+        self.agent_in(TILE, "Claude")
+    }
+
+    /// An agent called `name` in `tile` of the project, and the tile's hold on it.
+    pub(crate) fn agent_in(&self, tile: TileId, name: &str) -> (Arc<Prompt>, Shown) {
         let agents = self.0.commands.agents();
         let seat = Seat {
-            tile: TILE,
+            tile,
             session: self.0.commands.focused(),
-            name: "Claude".to_owned(),
+            name: name.to_owned(),
             preset: Preset::Claude,
             host: None,
         };
         let shown = agents.sit(seat, Token::random().expect("random numbers")).expect("there is room");
         let prompt = Arc::new(Prompt::default());
-        agents.started(TILE, prompt.clone());
+        agents.started(tile, prompt.clone());
         (prompt, shown)
     }
 

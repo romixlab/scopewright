@@ -11,6 +11,7 @@ use crate::limits::{Limits, Steps};
 use crate::lock::locked;
 use crate::output::{Output, OutputFile};
 use crate::run_host::RunHost;
+use crate::stopping::join_older;
 use crate::table::Table;
 use core::fmt;
 use core::future::poll_fn;
@@ -104,6 +105,8 @@ pub struct NewRun {
 pub enum StartError {
     /// [SCRIPT_RUNS_MAX] run already.
     Full,
+    /// Its project closes.
+    Closing,
     /// No thread for it: there is none on the web.
     Thread(std::io::Error),
 }
@@ -112,6 +115,7 @@ impl fmt::Display for StartError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Full => write!(f, "{SCRIPT_RUNS_MAX} scripts run already"),
+            Self::Closing => f.write_str("the script's project closes"),
             Self::Thread(error) => write!(f, "no thread for the script: {error}"),
         }
     }
@@ -120,7 +124,7 @@ impl fmt::Display for StartError {
 impl core::error::Error for StartError {
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
-            Self::Full => None,
+            Self::Full | Self::Closing => None,
             Self::Thread(error) => Some(error),
         }
     }
@@ -134,7 +138,7 @@ pub(crate) struct Shown {
     pub(crate) steps: Steps,
     pub(crate) output: Output,
     pub(crate) left_on: LeftOn,
-    ended: Option<SessionTime>,
+    pub(crate) ended: Option<SessionTime>,
     /// Raised by each change a follower is told.
     version: u64,
     /// When the followers were last woken for a step or a place.
@@ -142,10 +146,19 @@ pub(crate) struct Shown {
     wakers: Vec<Waker>,
 }
 
+impl Shown {
+    /// Wakes `waker` at the next change.
+    fn wake(&mut self, waker: &Waker) {
+        if !self.wakers.iter().any(|known| known.will_wake(waker)) {
+            self.wakers.push(waker.clone());
+        }
+    }
+}
+
 /// One run.
 pub(crate) struct Run {
     id: ScriptRunId,
-    of: RunOf,
+    pub(crate) of: RunOf,
     started: SessionTime,
     pub(crate) time: Arc<dyn Time>,
     pub(crate) control: Control,
@@ -215,6 +228,16 @@ impl Run {
         }
     }
 
+    /// Wakes `waker` at the next change of what is shown, its end among them. False when it ended already.
+    pub(crate) fn wakes_at_end(&self, waker: &Waker) -> bool {
+        let mut shown = locked(&self.shown);
+        let goes_on = shown.ended.is_none();
+        if goes_on {
+            shown.wake(waker);
+        }
+        goes_on
+    }
+
     fn info(&self, shown: &Shown) -> ScriptRunOwned {
         ScriptRunOwned {
             run: self.id,
@@ -241,12 +264,25 @@ impl Run {
 
 /// Every run of the app, the ended ones up to [RUNS_KEPT_MAX].
 #[derive(Default)]
-pub struct Runs(Mutex<Kept>);
+pub struct Runs(pub(crate) Arc<Mutex<Kept>>);
 
 #[derive(Default)]
-struct Kept {
-    runs: BTreeMap<ScriptRunId, Arc<Run>>,
+pub(crate) struct Kept {
+    pub(crate) runs: BTreeMap<ScriptRunId, Arc<Run>>,
     last: u32,
+    /// The sessions no run starts in, as they close; one that two callers close is there twice.
+    pub(crate) closing: Vec<SessionId>,
+}
+
+impl Kept {
+    /// The ended run that makes room for another: the oldest, one that left something on only after all others.
+    fn to_go(&self) -> Option<ScriptRunId> {
+        let ended = self.runs.iter().filter_map(|(id, run)| {
+            let shown = locked(&run.shown);
+            shown.ended.is_some().then(|| (!shown.left_on.list().is_empty(), *id))
+        });
+        ended.min().map(|(_, id)| id)
+    }
 }
 
 /// A run that started.
@@ -268,14 +304,16 @@ impl Runs {
     pub fn start(&self, new: NewRun) -> Result<Started, StartError> {
         let run = {
             let mut kept = locked(&self.0);
+            if kept.closing.contains(&new.of.session) {
+                return Err(StartError::Closing);
+            }
             let running = kept.runs.values().filter(|run| locked(&run.shown).ended.is_none()).count();
             if running >= SCRIPT_RUNS_MAX {
                 return Err(StartError::Full);
             }
             while kept.runs.len() >= RUNS_KEPT_MAX {
-                let ended = kept.runs.iter().find(|(_, run)| locked(&run.shown).ended.is_some()).map(|(id, _)| *id);
-                let Some(oldest) = ended else { break };
-                kept.runs.remove(&oldest);
+                let Some(ended) = kept.to_go() else { break };
+                kept.runs.remove(&ended);
             }
             kept.last += 1;
             let id = ScriptRunId(kept.last);
@@ -305,7 +343,8 @@ impl Runs {
         };
         let id = run.id;
         let thread = std::thread::Builder::new().name(format!("script {}", id.0));
-        if let Err(error) = thread.spawn(move || work(new, &run)) {
+        let others = self.0.clone();
+        if let Err(error) = thread.spawn(move || work(new, &run, &others)) {
             locked(&self.0).runs.remove(&id);
             return Err(StartError::Thread(error));
         }
@@ -446,9 +485,7 @@ impl Follow {
             if shown.ended.is_some() {
                 return Poll::Ready(None);
             }
-            if !shown.wakers.iter().any(|waker| waker.will_wake(cx.waker())) {
-                shown.wakers.push(cx.waker().clone());
-            }
+            shown.wake(cx.waker());
             Poll::Pending
         })
         .await
@@ -467,6 +504,7 @@ impl fmt::Debug for Follow {
 /// Notes the end of a run also when its thread panics.
 struct Ending<'r> {
     run: &'r Run,
+    others: &'r Mutex<Kept>,
     at_end: AtEnd,
     result: Option<Result<(), Fault>>,
 }
@@ -487,22 +525,27 @@ impl Drop for Ending<'_> {
         };
         self.run.finish_file();
         let now = self.run.time.now();
+        // taken out: the lock of one run is never waited for while another is held
+        let mut left_on = core::mem::take(&mut locked(&self.run.shown).left_on);
+        if self.at_end == AtEnd::Nothing {
+            left_on = LeftOn::default();
+        } else {
+            join_older(self.others, &self.run.of, &mut left_on);
+        }
         self.run.change(|shown| {
             shown.state = state;
             shown.ended = Some(now);
-            if self.at_end == AtEnd::Nothing {
-                shown.left_on = LeftOn::default();
-            }
+            shown.left_on = left_on;
         });
     }
 }
 
 /// The work of a run's thread.
-fn work(new: NewRun, run: &Arc<Run>) {
+fn work(new: NewRun, run: &Arc<Run>, others: &Mutex<Kept>) {
     let NewRun { text, language, api, table, limits, at_end, cleans_up, keep, .. } = new;
     // the end is told first, then the script's connection leaves
     let _keep = keep;
-    let mut ending = Ending { run, at_end, result: None };
+    let mut ending = Ending { run, others, at_end, result: None };
     let own = Arc::new(RunHost::new(run.clone(), (api, table), (limits, cleans_up)));
     let host: Arc<dyn Host> = own.clone();
     // a language that panics is told as such, after the values are back

@@ -3,15 +3,11 @@
 //! When whoever started a run is stopped or leaves, its `on_end` may switch off what the run switched on, and what it
 //! wrote may be put back. The host of the run knows what that is, so it says so to the gate right before such a call.
 
-use crate::end::{WRITTEN_MAX, off_for};
+use crate::end::{WRITTEN_MAX, is_off, off_for};
 use crate::host::Op;
 use crate::table::Table;
 use crate::value::Value;
 use std::collections::BTreeSet;
-
-/// The value that switches a power path off whatever it was before the run. A plain `Off` or `false` is none: it may be
-/// the one of a protection.
-const OFF: &str = "ForceOff";
 
 /// What tells the gate that the next call of a run takes back what the run did.
 pub trait CleansUp: Send + Sync {
@@ -50,10 +46,9 @@ impl Done {
         match op {
             Op::Call(_) => self.offs.contains(path),
             Op::Write(value) => {
-                let is_off = matches!(value, Value::Text(text) if text == OFF);
                 // as they are sent: 5.5 V and 5500 mV are one value
                 let is_before = before.is_some_and(|before| before.to_json() == value.to_json());
-                self.written.contains(path) && (is_off || is_before)
+                self.written.contains(path) && (is_off(value) || is_before)
             }
             Op::Read | Op::Send(_) => false,
         }

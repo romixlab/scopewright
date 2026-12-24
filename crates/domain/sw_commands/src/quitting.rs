@@ -45,7 +45,11 @@ pub(crate) fn unfinished(process: &Process) -> Vec<Unfinished> {
 
 /// Ends every open session of `process`, one after the other. A spill or a save that runs goes on to its end first, as
 /// it moves the store. A second quit waits for the first, so the process never ends with a file half closed.
+///
+/// The scripts end before all of them, on the sessions they belong to: a stop, their `on_end`, their values put back.
 pub(crate) fn quit(process: &Process) {
+    #[cfg(not(target_arch = "wasm32"))]
+    let _closing = crate::scripts::at_quit(process);
     for session in process.sessions() {
         // forced: after a panic in the first quit the session has left, and a second one goes on to the next
         session.ended.call_once_force(|_| end_open(&session));

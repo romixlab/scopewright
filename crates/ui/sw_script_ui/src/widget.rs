@@ -3,14 +3,15 @@
 //! The layout keeps which script the tile shows and how it is split, never the text.
 
 use crate::ask::{self, Answer};
+use crate::drafts::{Since, Typed};
 use crate::editor::Editor;
+use crate::manage::{Manage, Managed};
 use crate::model::{self, Did, Done, Known, Read};
 use crate::view::{ScriptAsk, ScriptView};
 use crate::{output, tile};
 use egui::{Context as Window, Id, Ui, WidgetText};
 use serde::{Deserialize, Serialize};
 use std::cell::Cell;
-use std::collections::BTreeSet;
 use std::time::Duration;
 use sw_api::sw_session_api::ChangeKind;
 use sw_commands::Commands;
@@ -154,8 +155,9 @@ struct Tile {
     table: Option<Table>,
     /// The list of what this revision does is shown before it runs.
     card: Option<(ScriptRunOn, ScriptRevision)>,
-    /// What the list said when the person chose Run, until that run started or was refused.
-    asked: Option<(Id, BTreeSet<String>)>,
+    /// What the person types, as the session keeps it.
+    typed: Typed,
+    manage: Manage,
     /// Between the person's text and the other writer's.
     both: SplitState,
     /// What the last request came to.
@@ -178,7 +180,8 @@ impl Tile {
             editor: Editor::default(),
             table: None,
             card: None,
-            asked: None,
+            typed: Typed::default(),
+            manage: Manage::default(),
             both: SplitState::default(),
             last: None,
             unread: None,
@@ -202,9 +205,51 @@ impl Tile {
         if self.view.is_none() {
             return self.choose(ui, kept);
         }
-        let asks = self.draw(ui, kept);
+        if self.typed_before() == Since::Gone {
+            // the project closed, and the script of this id in the one that follows is another
+            return self.read_anew(&ctx);
+        }
+        let mut asks = Vec::new();
+        match self.manage(ui) {
+            Some(Managed::Choose(choice)) => return self.chosen(&ctx, choice, kept),
+            Some(Managed::Ask(ask)) => asks.push(ask),
+            None => {}
+        }
+        asks.extend(self.draw(ui, kept));
+        if let Some(view) = &self.view {
+            self.typed.after(view, &self.commands);
+        }
         if !asks.is_empty() {
             self.send(asks);
+        }
+    }
+
+    fn typed_before(&mut self) -> Since {
+        let Some(view) = &mut self.view else { return Since::Shown };
+        self.typed.before(view, &self.commands)
+    }
+
+    /// Forgets what the tile shows and reads it again.
+    fn read_anew(&mut self, ctx: &Window) {
+        self.forget();
+        self.calls.read_within(ctx, Duration::ZERO);
+    }
+
+    /// The row of the script's name; returns what the person asks there.
+    fn manage(&mut self, ui: &mut Ui) -> Option<Managed> {
+        let is_waiting = self.calls.commands_waiting() > 0;
+        let scripts = self.scripts.as_deref().unwrap_or_default();
+        self.manage.ui(ui, self.view.as_ref()?, (scripts, is_waiting))
+    }
+
+    /// Does what the person chose among the scripts.
+    fn chosen(&mut self, ctx: &Window, choice: tile::Choice, kept: &mut Kept) {
+        match choice {
+            tile::Choice::Open(script) => {
+                self.open(script, kept);
+                self.calls.read_within(ctx, Duration::ZERO);
+            }
+            tile::Choice::New(used_as) => self.create(used_as),
         }
     }
 
@@ -241,11 +286,14 @@ impl Tile {
                     self.calls.read_within(ctx, Duration::ZERO);
                 }
                 Ok(Done::Did(script, done, failed)) => {
-                    self.did(ctx, script, (done, failed));
+                    if done.iter().any(|did| matches!(did, Did::Removed)) && kept.script == Some(script.0) {
+                        kept.script = None;
+                        self.forget();
+                    }
+                    self.did(script, (done, failed));
                     self.calls.read_within(ctx, Duration::ZERO);
                 }
                 Err(failure) => {
-                    self.asked = None;
                     self.last = Some(Err(format!("The request failed: {failure}")));
                 }
             }
@@ -261,11 +309,16 @@ impl Tile {
     /// Shows `script` from now on.
     fn open(&mut self, script: ScriptId, kept: &mut Kept) {
         kept.script = Some(script.0);
+        self.forget();
+    }
+
+    /// Forgets the script shown, for another one or to read it anew.
+    fn forget(&mut self) {
         // the list may be older than the script
         (self.scripts, self.view, self.follow, self.card, self.last) = (None, None, None, None, None);
-        self.asked = None;
         self.missed = Missed::Nothing;
         self.editor = Editor::default();
+        (self.typed, self.manage) = (Typed::default(), Manage::default());
     }
 
     /// Takes what a read brought.
@@ -280,7 +333,7 @@ impl Tile {
         if info.is_none() {
             if self.view.as_ref().is_some_and(ScriptView::is_edited) {
                 self.last = Some(Err(
-                    "The script was removed elsewhere. Your text stays here until you close the tile: copy it.".to_owned()
+                    "The script was removed elsewhere. Your text stays: a save of the project keeps it as a script of its own.".to_owned(),
                 ));
             } else {
                 self.view = None;
@@ -299,6 +352,7 @@ impl Tile {
         if let Some(report) = read.report {
             view.checked(report);
         }
+        view.left_is(read.left);
         if let Some(run) = read.run {
             self.take_run(run, read.lines);
         }
@@ -357,37 +411,29 @@ impl Tile {
     }
 
     /// Takes what came of the person's asks.
-    fn did(&mut self, ctx: &Window, script: ScriptId, (done, failed): (Vec<Did>, Option<String>)) {
+    fn did(&mut self, script: ScriptId, (done, failed): (Vec<Did>, Option<String>)) {
         if self.view.as_ref().is_none_or(|view| view.script() != script) {
             return;
         }
         for did in done {
-            self.last = self.done(ctx, did).map(Ok);
+            self.last = self.done(did).map(Ok);
         }
         if let Some(why) = failed {
-            self.asked = None;
             self.last = Some(Err(why));
         }
     }
 
     /// Takes that `did` was done. Returns what to say of it.
-    fn done(&mut self, ctx: &Window, did: Did) -> Option<String> {
+    fn done(&mut self, did: Did) -> Option<String> {
         let view = self.view.as_mut()?;
         let said = match did {
             Did::Saved { revision, text } => {
                 view.saved(revision, &text);
                 "Saved".to_owned()
             }
-            Did::Started => {
-                self.ran(ctx);
-                "Started".to_owned()
-            }
-            Did::Allowed => {
-                self.ran(ctx);
-                "Allowed: it runs on the tracks it is given".to_owned()
-            }
+            Did::Started => "Started".to_owned(),
+            Did::Allowed => "Allowed: it runs on the tracks it is given".to_owned(),
             Did::Unseen { on, revision } => {
-                self.asked = None;
                 self.card = Some((on, revision));
                 return None;
             }
@@ -396,22 +442,14 @@ impl Tile {
                 let said = if paused { "Paused" } else { "Goes on" };
                 said.to_owned()
             }
-            Did::Stopped => "Stopped".to_owned(),
-            Did::TookBack(back) => {
-                let said = back.said();
-                view.took_back(back);
-                said
-            }
+            Did::Stopped => "Told to stop".to_owned(),
+            Did::TookBack(back) => back.said(),
+            Did::LeftOn(path) => format!("`{}` stays on", sw_panels::shown(&path)),
+            Did::Renamed => "Renamed".to_owned(),
+            Did::Removed => "Removed: undo brings it back".to_owned(),
             Did::Asked(name) => format!("The question is at the prompt of {}: send it there", sw_panels::shown(&name)),
         };
         Some(said)
-    }
-
-    /// The run the person saw the list for was started: the list is known from now on.
-    fn ran(&mut self, ctx: &Window) {
-        if let Some((memory, paths)) = self.asked.take() {
-            ask::ran(ctx, memory, paths);
-        }
     }
 
     /// Offers the project's scripts and new ones.
@@ -424,13 +462,9 @@ impl Tile {
             ve_theme::props::hint(ui, "Reading the script");
             return;
         }
-        match tile::choose(ui, scripts, kept.script.is_some()) {
-            Some(tile::Choice::Open(script)) => {
-                self.open(script, kept);
-                self.calls.read_within(ui.ctx(), Duration::ZERO);
-            }
-            Some(tile::Choice::New(used_as)) => self.create(used_as),
-            None => {}
+        let is_waiting = self.calls.commands_waiting() > 0;
+        if let Some(choice) = tile::choose(ui, scripts, (kept.script.is_some(), is_waiting)) {
+            self.chosen(ui.ctx(), choice, kept);
         }
     }
 
@@ -450,10 +484,6 @@ impl Tile {
         let sent = self
             .calls
             .send(|| sw_panels::spawn(api, "script.ask", move |caller| sw_panels::answered(model::send(caller, commands, (script, asks)))));
-        if sent.is_err() {
-            // a later run is not the one the list was shown for
-            self.asked = None;
-        }
         self.last = sent.err().map(|_full| Err("Not sent: too many requests wait".to_owned()));
     }
 
@@ -467,21 +497,19 @@ impl Tile {
         self.card = self.card.filter(|(_, revision)| !view.is_edited() && view.info().revision == *revision);
         if let Some((on, _)) = self.card {
             let name = view.info().name.to_string();
-            let memory = ask::memory(self.commands.focused(), view.script());
-            match view.report().map(|report| (ask::show(ui, report, (&name, memory)), report)) {
+            match view.report().map(|report| ask::show(ui, report, &name)) {
                 None => {
                     ve_theme::props::hint(ui, "Reading what the script does");
                 }
-                Some((Some(Answer::Run), report)) => {
-                    self.asked = Some((memory, ask::paths(report)));
+                Some(Some(Answer::Run)) => {
                     self.card = None;
                     asks.extend(view.start(on, true));
                 }
-                Some((Some(Answer::Cancel), _)) => self.card = None,
-                Some((None, _)) => {}
+                Some(Some(Answer::Cancel)) => self.card = None,
+                Some(None) => {}
             }
         }
-        let why_no_agent = self.commands.agents_here().is_empty().then_some(model::NO_AGENT);
+        let agents = self.commands.agents_here();
         let table = self.table.as_ref();
         let (editor, both) = (&mut self.editor, &mut self.both);
         let (mut fault, mut said) = (None, None);
@@ -497,7 +525,7 @@ impl Tile {
                 &mut split,
                 |ui| {
                     let mut view = view.borrow_mut();
-                    fault = tile::texts(ui, &mut view, both, |ui, view| editor.ui(ui, view, table, why_no_agent));
+                    fault = tile::texts(ui, &mut view, both, |ui, view| editor.ui(ui, view, (table, &agents)));
                 },
                 |ui| said = output::ui(ui, &view.borrow()),
             );

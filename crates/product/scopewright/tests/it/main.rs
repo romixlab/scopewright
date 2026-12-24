@@ -35,6 +35,7 @@ mod picture;
 mod project_layout;
 mod projects;
 mod quit_ask;
+mod quit_scripts;
 mod quitting;
 pub(crate) mod recover;
 mod replaced;

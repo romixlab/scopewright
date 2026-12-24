@@ -1,26 +1,26 @@
 //! The text of a script: its colours, its line numbers, what may be written next, the docs of a command, and what is
 //! wrong with it below the line it is on.
 
+mod message;
 mod spot;
 
+use crate::editor::message::message;
 use crate::editor::spot::Spot;
 use crate::view::{Fault, ScriptView};
 use crate::words::{Word, byte_of, index_of, path_before, place_of, words};
 use egui::text::{CCursor, CCursorRange, CharIndex, LayoutJob, TextFormat};
-use egui::{Align, Align2, Area, Color32, Context, FontId, Frame, Galley, Id, Key, Label, Margin, Modifiers, Order, Pos2, Rect, Response};
+use egui::{Align, Align2, Area, Color32, Context, FontId, Frame, Galley, Id, Key, Margin, Modifiers, Order, Pos2, Rect, Response};
 use egui::{RichText, ScrollArea, Sense, Shape, Stroke, TextBuffer, TextEdit, Ui, UiBuilder, WidgetInfo, WidgetType, pos2, vec2};
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::sync::Arc;
+use sw_agent::TileId;
 use sw_script::complete::{Completion, Offer, complete};
 use sw_script::help::{Help, help};
 use sw_script::{CommandKind, Table};
-use ve_theme::{ActionButton, Tip, Tokens, UiExt as _};
+use ve_theme::{Tip, Tokens, UiExt as _};
 
 /// The name of the text to a screen reader and to a test.
 pub(crate) const TEXT: &str = "Script text";
-
-/// The button at an error.
-pub(crate) const ASK: &str = "Ask Claude about this";
 
 /// The height of the list of what may be written next, in points; it scrolls.
 const OFFERS_HEIGHT_MAX: f32 = 220.0;
@@ -89,12 +89,18 @@ struct Inks {
     warning: Color32,
 }
 
+/// An agent of the project: its tile and its name.
+pub(crate) type Agent = (TileId, String);
+
+/// A fault the person asks about, and the agent they ask.
+pub(crate) type Asked = (Fault, TileId);
+
 /// What is drawn into the text.
 struct Marks<'a> {
     faults: &'a [Fault],
     look: &'a Look,
-    /// Why no agent can be asked about a fault; `None` when one can.
-    why_no_agent: Option<&'a str>,
+    /// The agents that can be asked about a fault.
+    agents: &'a [Agent],
 }
 
 /// The lines of the text as they stand in the window. No line is broken, so each is one row.
@@ -112,18 +118,18 @@ struct Drawn {
     rows: Rows,
     /// The character the cursor is at, while the text has the keyboard.
     cursor: Option<CharIndex>,
-    asked: Option<Fault>,
+    asked: Option<Asked>,
 }
 
 impl Editor {
-    /// Draws the text of `view` and what is wrong with it. Returns the fault the person asks the agent about;
-    /// `why_no_agent` says why none can be asked.
-    pub(crate) fn ui(&mut self, ui: &mut Ui, view: &mut ScriptView, table: Option<&Table>, why_no_agent: Option<&str>) -> Option<Fault> {
+    /// Draws the text of `view` and what is wrong with it. Returns the fault the person asks one of the
+    /// `agents` about.
+    pub(crate) fn ui(&mut self, ui: &mut Ui, view: &mut ScriptView, (table, agents): (Option<&Table>, &[Agent])) -> Option<Asked> {
         let faults = view.faults();
         let mut ask = None;
         for fault in faults.iter().filter(|fault| fault.at.is_none()) {
-            if ui.horizontal(|ui| message(ui, fault, why_no_agent)).inner {
-                ask = Some(fault.clone());
+            if let Some(agent) = ui.horizontal(|ui| message(ui, fault, agents)).inner {
+                ask = Some((fault.clone(), agent));
             }
         }
         // a text of another writer has other characters at the places of the list
@@ -133,7 +139,7 @@ impl Editor {
         let look = Look::of(ui);
         let mut shown = None;
         ScrollArea::both().id_salt("script text").auto_shrink([false; 2]).show(ui, |ui| {
-            shown = Some(self.text(ui, id, view, &Marks { faults: &faults, look: &look, why_no_agent }));
+            shown = Some(self.text(ui, id, view, &Marks { faults: &faults, look: &look, agents }));
         });
         let Some(mut text) = shown else { return ask };
         ask = text.asked.take().or(ask);
@@ -419,8 +425,8 @@ fn numbers(ui: &Ui, view: &ScriptView, rows: &Rows, look: &Look) {
     }
 }
 
-/// The messages of the faults, each below its line. Returns the one the person asks the agent about.
-fn messages(ui: &mut Ui, marks: &Marks<'_>, rows: &Rows) -> Option<Fault> {
+/// The messages of the faults, each below its line. Returns the one the person asks an agent about.
+fn messages(ui: &mut Ui, marks: &Marks<'_>, rows: &Rows) -> Option<Asked> {
     let mut asked = None;
     let mut above: Vec<u32> = Vec::with_capacity(marks.faults.len());
     for fault in marks.faults {
@@ -436,27 +442,11 @@ fn messages(ui: &mut Ui, marks: &Marks<'_>, rows: &Rows) -> Option<Fault> {
             .id_salt(("message", above.len()))
             .max_rect(place)
             .layout(egui::Layout::left_to_right(Align::Center));
-        if message(&mut ui.new_child(builder), fault, marks.why_no_agent) {
-            asked = Some(fault.clone());
+        if let Some(agent) = message(&mut ui.new_child(builder), fault, marks.agents) {
+            asked = Some((fault.clone(), agent));
         }
     }
     asked
-}
-
-/// One fault in words and the button that asks the agent about it. Returns whether it was pressed.
-fn message(ui: &mut Ui, fault: &Fault, why_no_agent: Option<&str>) -> bool {
-    let inks = Look::of(ui).inks;
-    let (ink, kind) = if fault.is_error {
-        (inks.error, "Error")
-    } else {
-        (inks.warning, "Warning")
-    };
-    let help = "Puts the line and this message at the agent's prompt, marked as data. You send it.";
-    let is_asked = ui.add(ActionButton::new(ASK, help).disabled_because(why_no_agent)).clicked();
-    let text = format!("{kind}: {}", sw_panels::shown(&fault.message));
-    let label = ui.add(Label::new(RichText::new(&text).color(ink)).truncate());
-    Tip::new(kind).text(text.as_str()).show(label);
-    is_asked
 }
 
 impl Look {

@@ -5,6 +5,7 @@ mod bytes;
 mod checks;
 mod decoders;
 mod effects;
+mod ends;
 mod examples;
 mod gate;
 mod limits;

@@ -40,7 +40,11 @@ pub fn run(text: &str, host: &Arc<dyn Host>, limits: &Limits) -> Result<(), Faul
         meter.go_on();
         call_end(&mut vm, &program, &given).map_err(|error| fault(error, &meter))
     });
-    // the first error is the one that matters; one of `on_end` alone is told
+    // the first error is the one that matters; that of an `on_end` after it is told in the output, as what the script
+    // switched on may still be on
+    if let (Err(_), Err(ended)) = (&ran, &ended) {
+        host.print(&format!("`on_end` failed: {ended}"));
+    }
     ran.and(ended)
 }
 

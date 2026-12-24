@@ -42,8 +42,30 @@ pub(crate) struct Texts {
     has_foreign: bool,
     /// The programs the person ran after they saw what they do, each with its list.
     seen: Known,
-    /// Whether both were read from the disk.
+    /// What the scripts of each project did when the person ran them ([Texts::ran]).
+    ran: Known,
+    /// Whether these were read from the disk.
     is_read: bool,
+}
+
+/// What names a project here: its file, and for one without a file its session in this run of the app.
+pub(super) struct Place {
+    file: Option<String>,
+    session: String,
+}
+
+impl Place {
+    pub(super) fn of(session: &Session) -> Self {
+        let file = session.info().path.map(|path| path.0.to_string());
+        Self {
+            file,
+            session: format!("{:032x}", u128::from_be_bytes(session.record)),
+        }
+    }
+
+    fn names(&self) -> impl Iterator<Item = &str> {
+        self.file.as_deref().into_iter().chain([self.session.as_str()])
+    }
 }
 
 /// A list of texts of this PC.
@@ -51,6 +73,7 @@ pub(crate) struct Texts {
 pub(super) enum List {
     Known,
     Seen,
+    Ran,
 }
 
 /// A change of the project.
@@ -78,7 +101,25 @@ impl Texts {
         match list {
             List::Known => &mut self.known,
             List::Seen => &mut self.seen,
+            List::Ran => &mut self.ran,
         }
+    }
+
+    /// Notes that the person ran `script` of the project at `place`, which did `listed`. Returns what to remember of it on
+    /// this PC: nothing while the project has no file.
+    pub(super) fn ran(&mut self, place: &Place, script: ScriptId, listed: &BTreeSet<String>) -> Vec<String> {
+        for project in place.names() {
+            entries(project, script, listed).iter().for_each(|entry| self.ran.add(entry));
+        }
+        place.file.as_deref().map(|file| entries(file, script, listed)).unwrap_or_default()
+    }
+
+    /// The entries of `listed`, what `script` of the project at `place` does, that it did in no run of the person. None
+    /// when they never ran it.
+    pub(super) fn new_since(&self, place: &Place, script: ScriptId, listed: &BTreeSet<String>) -> BTreeSet<String> {
+        let ran: Vec<&str> = place.names().filter(|name| self.ran.holds(&entry(name, script, ""))).collect();
+        let is_new = |path: &&String| !ran.is_empty() && !ran.iter().any(|name| self.ran.holds(&entry(name, script, path)));
+        listed.iter().filter(is_new).cloned().collect()
     }
 
     /// Whether the person saw `listed`, what the script `text` does, or more, and ran it so.
@@ -146,7 +187,8 @@ impl Scripting {
 
     /// Stops the runs of session `id`, which closed, and forgets its scripts.
     pub(crate) fn forget(&self, id: SessionId) {
-        self.runs.stop_all(id);
+        self.runs.forget(id);
+        self.drafts.forget(id);
         locked(&self.texts).stores.remove(&id);
     }
 }
@@ -315,12 +357,25 @@ pub(super) fn with_list(text: &str, listed: &BTreeSet<String>) -> String {
     both
 }
 
+/// What is remembered of a run of `script` of the project `project` that did `listed`: that it ran, then each entry. The
+/// oldest is forgotten first, and once the run is, nothing is called new.
+fn entries(project: &str, script: ScriptId, listed: &BTreeSet<String>) -> Vec<String> {
+    core::iter::once("")
+        .chain(listed.iter().map(String::as_str))
+        .map(|path| entry(project, script, path))
+        .collect()
+}
+
+fn entry(project: &str, script: ScriptId, path: &str) -> String {
+    format!("{project}\0{}\0{path}", script.0)
+}
+
 /// Takes what was read from the disk, unless another call did meanwhile.
 #[cfg_attr(target_arch = "wasm32", expect(dead_code, reason = "the web build has no folder to read"))]
-fn take_lists(process: &Process, (known, seen): (Known, Known)) {
+fn take_lists(process: &Process, [known, seen, ran]: [Known; 3]) {
     let mut texts = locked(&process.scripts.texts);
     if !texts.is_read {
-        (texts.known, texts.seen, texts.is_read) = (known, seen, true);
+        (texts.known, texts.seen, texts.ran, texts.is_read) = (known, seen, ran, true);
     }
 }
 
@@ -338,13 +393,20 @@ pub(super) async fn read_lists(process: &Process) -> Result<(), Error> {
     Ok(())
 }
 
-/// Adds `text` to `list`, here and on the disk. A disk that refuses is logged: the text is then unknown at the next
+/// Adds `added` to `list`, here and on the disk. A disk that refuses is logged: the text is then unknown at the next
 /// start, and the person is asked once more.
-pub(super) async fn remember(process: &Process, list: List, text: String) {
-    locked(&process.scripts.texts).list(list).add(&text);
+pub(super) async fn remember(process: &Process, list: List, added: &[String]) {
+    {
+        let mut texts = locked(&process.scripts.texts);
+        added.iter().for_each(|text| texts.list(list).add(text));
+    }
+    if added.is_empty() {
+        return;
+    }
     #[cfg(not(target_arch = "wasm32"))]
     if let Some(library) = disk::library(process) {
-        let work = move || library.remember(list.into(), &text);
+        let added = added.to_vec();
+        let work = move || library.remember(list.into(), &added);
         let written = crate::host::blocking(&*process.tasks, "known-scripts", work).await;
         match written {
             Ok(Ok(())) => {}
@@ -369,6 +431,7 @@ mod disk {
             match list {
                 List::Known => Self::Known,
                 List::Seen => Self::Seen,
+                List::Ran => Self::Ran,
             }
         }
     }
@@ -378,15 +441,15 @@ mod disk {
         locked(&process.folders).as_ref().map(|folders| Library::new(folders.root().join("library")))
     }
 
-    /// Both lists. One that cannot be read is empty: what was in it waits for a run again.
-    pub(super) fn lists(library: &Library) -> (Known, Known) {
+    /// All lists. One that cannot be read is empty: what was in it waits for a run again.
+    pub(super) fn lists(library: &Library) -> [Known; 3] {
         let read = |list| {
             library.listed(list).unwrap_or_else(|error| {
                 refused(&error);
                 Known::default()
             })
         };
-        (read(library::List::Known), read(library::List::Seen))
+        [library::List::Known, library::List::Seen, library::List::Ran].map(read)
     }
 
     /// Logs that the disk refused a list.

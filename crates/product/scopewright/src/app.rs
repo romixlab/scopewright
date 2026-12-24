@@ -13,6 +13,7 @@ mod paged;
 mod photographed;
 mod placing;
 mod quit;
+mod scripted;
 mod start;
 #[cfg(not(target_arch = "wasm32"))]
 mod updated;
@@ -562,6 +563,7 @@ impl eframe::App for App {
         self.show_windows(&ctx, waits);
         self.lay_out_late(&ctx);
         self.close_asked(&ctx);
+        self.tell_left_on();
         self.ask_before_quit(&ctx);
         self.arrangements.answer(&self.main, &self.windows);
     }
