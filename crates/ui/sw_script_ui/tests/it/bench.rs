@@ -124,6 +124,11 @@ impl Session {
         block_on(self.served().session().project().save_as(&CallContext::local(), path)).expect("it is saved");
     }
 
+    /// The project is saved to the file it has.
+    pub(crate) fn save(&self) {
+        block_on(self.served().session().project().save(&CallContext::local())).expect("it is saved");
+    }
+
     /// The person's last change of the project is undone.
     pub(crate) fn undo(&self) {
         block_on(self.served().session().history().undo(&CallContext::local())).expect("it is undone");

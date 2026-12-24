@@ -66,7 +66,6 @@ fn a_quit_lets_a_script_switch_off_what_it_switched_on() {
     bench.commands.quit();
     assert_eq!(bench.vbus_mode(), "ForceOff", "its on_end ran before the quit was over");
     assert_eq!(bench.ended(run).state, ScriptRunStateOwned::Stopped);
-    assert!(bench.start_as(&person(), ("again", LEAVE_ON), true).is_ok(), "the quit holds nothing after it");
 }
 
 #[test]

@@ -8752,6 +8752,53 @@
         "$ref": "#/$defs/ScriptRunEvent"
       }
     },
+    "scripts.leave_on": {
+      "description": "Takes `path` off what ended scripts left on, as the person wants it so. The device is not touched. One that is not listed is no error.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "path": {
+            "type": "string",
+            "maxLength": 256,
+            "description": "At most 256 bytes of UTF-8."
+          }
+        },
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ScriptsError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "picture.tiles": {
       "description": "The open tiles of every project, with the numbers `take` and `private_tile` name them by.",
       "effects": [
@@ -11222,11 +11269,16 @@
             }
           ],
           "description": "The agent that changed this line since the person last ran the script."
+        },
+        "is_new": {
+          "type": "boolean",
+          "description": "The script did it in no run the person started here; false while they started none."
         }
       },
       "required": [
         "at",
-        "effects"
+        "effects",
+        "is_new"
       ],
       "additionalProperties": false,
       "description": "A command a script calls.",
