@@ -130,3 +130,23 @@ fn a_part_without_a_definition_says_so_and_the_rest_works() {
     h.get_by_label("Watch ticks");
     h.snapshot_options("tree_hole", &sw_ui_testkit::snapshot_options());
 }
+
+#[test]
+fn rows_wrap_at_every_width_of_the_view() {
+    let bench = Bench::new(true);
+    let mut h = bench.view();
+    let mut over = Vec::new();
+    for width in (460..900).step_by(7) {
+        let width = width as f32;
+        h.set_size(egui::vec2(width, 420.0));
+        h.run_steps(3);
+        for node in h.root().children_recursive() {
+            let node = node.accesskit_node();
+            let right = node.bounding_box().map_or(0.0, |bounds| bounds.x1);
+            if right > f64::from(width) {
+                over.push((width, right, node.label().or(node.value())));
+            }
+        }
+    }
+    assert!(over.is_empty(), "past the right edge: {over:#?}");
+}

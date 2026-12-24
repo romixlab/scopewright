@@ -37,8 +37,8 @@ pub(crate) fn signature(
                 ValueEditor::new(model, id.with(at), &format!("{name} of {named}")).show_with_reset(ui, field);
                 if at.saturating_add(1) < count {
                     ui.add(Label::new(", ").selectable(false));
-                } else {
-                    // parts the button from the bracket
+                } else if ui.available_size_before_wrap().x > spacing {
+                    // parts the button from the bracket; at the row's end the bracket is on the next row
                     ui.add_space(spacing);
                 }
             }

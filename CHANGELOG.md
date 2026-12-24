@@ -105,6 +105,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- A device view's calls with several arguments wrap at the view's edge instead of widening the view (DEV-5).
 - A part of a device this app has no definition of no longer hides the device's other sources (DEV-5).
 - The Record page and the API view name such a part and what helps (DEV-5).
 - A page's device that does not open is explained in full on the Devices page (PLAT-6).

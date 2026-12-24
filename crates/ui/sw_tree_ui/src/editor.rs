@@ -3,7 +3,7 @@
 //! units and ranges come from the model.
 
 use crate::label::name;
-use egui::{ComboBox, Id, Label, TextEdit, Ui, WidgetType};
+use egui::{ComboBox, Id, Label, TextEdit, TextStyle, TextWrapMode, Ui, WidgetText, WidgetType};
 use sw_tree::form::{Hint, docs, label, words};
 use sw_tree::{Choice, Field, FormError, Group, value};
 use ve_theme::icons::ph;
@@ -31,6 +31,14 @@ struct Refused {
     why: String,
     /// The field then; once it is another one, the message is over.
     at: Field,
+}
+
+/// Starts the next line of a row that wraps when a control `width` points wide does not fit: a text field and a list
+/// would else pass the view's edge.
+fn make_room(ui: &mut Ui, width: f32) {
+    if ui.layout().main_wrap() && ui.available_size_before_wrap().x < width {
+        ui.end_row();
+    }
 }
 
 /// The editor of one [Field].
@@ -167,7 +175,12 @@ impl<'a> ValueEditor<'a> {
 
     /// The variants of an enum as a list that opens.
     fn list(self, ui: &mut Ui, choice: &Choice, chosen: &mut String) {
-        let shown = ComboBox::from_id_salt(self.id).selected_text(self.variant(chosen)).show_ui(ui, |ui| {
+        let written = self.variant(chosen);
+        let text = WidgetText::from(written.as_str()).into_galley(ui, Some(TextWrapMode::Extend), f32::INFINITY, TextStyle::Button);
+        let spacing = ui.spacing();
+        let around = spacing.icon_width + spacing.icon_spacing + 2.0 * spacing.button_padding.x;
+        make_room(ui, spacing.combo_width.max(text.size().x + around));
+        let shown = ComboBox::from_id_salt(self.id).selected_text(written).show_ui(ui, |ui| {
             for variant in &choice.item.variants {
                 let written = self.variant(&variant.ident);
                 let row = ui.selectable_value(chosen, variant.ident.clone(), written.as_str());
@@ -258,6 +271,7 @@ impl<'a> ValueEditor<'a> {
             Style::Rust => text.clone(),
             Style::Plain => field.plain(self.model).unwrap_or_default(),
         };
+        make_room(ui, TEXT_WIDTH);
         let edit = ui.scope(|ui| {
             if why.is_some() {
                 ui.style_mut().visuals.override_text_color = Some(ui.tokens().colors.crit);
