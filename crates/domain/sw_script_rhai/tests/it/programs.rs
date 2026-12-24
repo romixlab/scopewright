@@ -163,7 +163,7 @@ fn a_track_gives_its_next_item_and_goes_on_after_it() {
         next("1 s")
     );
     run(&script, &host).expect("it runs");
-    assert_eq!(host.lines(), ["first", "1500000000 ns", "second", "true"]);
+    assert_eq!(host.lines(), ["first", "1.5 s", "second", "true"]);
     let after = asked(&host, "after");
     assert_eq!(after.len(), 4, "a long wait asks twice: {after:?}");
     assert_eq!(after[2], text("61 s"), "it goes on where the first ask ended");
@@ -208,7 +208,7 @@ fn a_wait_for_an_error_passes_over_items_without_one() {
     }
     let script = r#"let error = session.wait_error("uart", q("60 s")); print(error.text); print(error.start - q("1 s"));"#;
     run(script, &host).expect("it runs");
-    assert_eq!(host.lines(), ["he?lo", "1000000000 ns"]);
+    assert_eq!(host.lines(), ["he?lo", "1 s"]);
 }
 
 #[test]
