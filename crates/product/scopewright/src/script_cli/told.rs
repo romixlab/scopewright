@@ -86,7 +86,14 @@ impl Told {
     pub(super) fn end(&self, run: &ScriptRunOwned, output: &mut Output<'_>) -> Result<ExitCode, ExitError> {
         let code = self.code(&run.state);
         if output.json {
-            output.event(&state(run, "ended"))?;
+            let mut ended = state(run, "ended");
+            if let (ScriptRunStateOwned::Stopped, Some(asked)) = (&run.state, self.asked) {
+                ended["stopped_by"] = json!(match asked {
+                    Asked::Time => "time",
+                    Asked::Interrupt => "ctrl-c",
+                });
+            }
+            output.event(&ended)?;
             return Ok(code);
         }
         self.ended(&run.state, output)?;
@@ -134,10 +141,10 @@ fn state(run: &ScriptRunOwned, event: &str) -> Value {
         told["progress"] = json!({ "done": progress.done.get(), "of": progress.of.get() });
     }
     if run.ended.is_some() {
-        let left = run
-            .left_on
-            .iter()
-            .map(|left| json!({ "path": left.path.as_str(), "off": left.off.as_ref().map(|off| off.as_str()) }));
+        let left = run.left_on.iter().map(|left| {
+            let (off, before) = (left.off.as_ref().map(|off| off.as_str()), left.before.as_ref().map(|before| before.as_str()));
+            json!({ "path": left.path.as_str(), "off": off, "before": before })
+        });
         told["left_on"] = left.collect();
     }
     told
