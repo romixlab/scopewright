@@ -93,6 +93,11 @@ impl LeftOn {
         self.written.iter().rev().filter(|written| written.is_away()).cloned().collect()
     }
 
+    /// The value of `path` before the run, when it wrote it and the value could be read.
+    pub(crate) fn before(&self, path: &str) -> Option<&Value> {
+        self.written.iter().find(|written| written.path == path)?.before.as_ref().ok()
+    }
+
     /// Whether more than [WRITTEN_MAX] properties were written, so that some are not put back.
     pub(crate) fn is_cut(&self) -> bool {
         self.is_cut

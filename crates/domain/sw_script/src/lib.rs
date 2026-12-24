@@ -9,6 +9,7 @@ pub mod analysis;
 pub mod api;
 pub mod bytes;
 pub mod check;
+pub mod clean_up;
 pub mod complete;
 pub mod control;
 pub mod decimal;
@@ -38,6 +39,7 @@ pub mod value;
 
 pub use analysis::{Edge, MadeData, MadeTrack, Samples, Stats};
 pub use api::{Api, CallFailed};
+pub use clean_up::CleansUp;
 pub use control::Control;
 #[cfg(any(test, feature = "test-support"))]
 pub use fake::{FakeHost, FakeSamples, fake_table};

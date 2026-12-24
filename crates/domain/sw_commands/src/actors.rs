@@ -69,7 +69,10 @@ impl sw_actors_api::Actors for ActorsArea<'_> {
     }
 
     async fn stop(&self, cx: &CallContext, actor: Option<ActorId>) -> Result<(), CallError<ActorsError>> {
-        self.process.actors.stop(connection(cx), actor).map_err(CallError::Api)
+        self.process.actors.stop(connection(cx), actor).map_err(CallError::Api)?;
+        // a script that may do no more ends now, and its `on_end` takes back what it did
+        self.process.scripts.runs.stop_those_of(&self.process.actors.scripts_stopped());
+        Ok(())
     }
 
     async fn resume(&self, cx: &CallContext, actor: ActorId) -> Result<(), CallError<ActorsError>> {

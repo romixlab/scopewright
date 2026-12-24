@@ -27,8 +27,8 @@ use sw_actors::{Connection, Trust};
 use sw_api::ScopewrightByPath;
 use sw_api_types::{ActorId, ActorInfoOwned, ActorKind, SessionId, SessionTime};
 use sw_script::{
-    Api, AtEnd, Checked, Follow, Language, Limits, Named, NewRun, RunOf, Runs, StartError, Started, Store, Table, Time, check, effects,
-    store,
+    Api, AtEnd, Checked, CleansUp, Follow, Language, Limits, Named, NewRun, RunOf, Runs, StartError, Started, Store, Table, Time, check,
+    effects, store,
 };
 use sw_script_api::{
     CheckReportOwned, NewScriptOwned, OutputPageOwned, RUNS_KEPT_MAX, SCRIPT_NAME_MAX, SCRIPTS_MAX, ScriptId, ScriptInfoOwned,
@@ -94,6 +94,15 @@ impl Time for ScriptTime {
 
     fn sleep_until(&self, at: SessionTime) -> BoxFuture<'static, ()> {
         self.0.sleep_until(at)
+    }
+}
+
+/// Tells the actors which calls of the script on this connection take back what its run did.
+struct TakesBack(Arc<Process>, Connection);
+
+impl CleansUp for TakesBack {
+    fn cleans_up(&self, path: Option<&str>) {
+        self.0.actors.cleans_up(self.1, path);
     }
 }
 
@@ -431,6 +440,7 @@ impl sw_script_api::Scripts for ScriptsArea<'_> {
                 ScriptEnd::PutBack => AtEnd::PutBack,
                 ScriptEnd::Nothing => AtEnd::Nothing,
             },
+            cleans_up: Some(Arc::new(TakesBack(self.process.clone(), held.0.caller))),
             output_folder: self.process.script_output(),
             // dropped in this order: the end is told once the run's connection left
             keep: Box::new((held, Told::new(self.process, session.id))),
