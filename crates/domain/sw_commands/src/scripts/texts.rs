@@ -6,9 +6,7 @@
 //! that is no more the state.
 
 use super::{Reply, Scripting};
-use crate::calls::connection;
 use crate::edits::Args;
-use crate::lock::locked;
 use crate::process::Process;
 use crate::state::Session;
 use logweaver_marks::Text;
@@ -23,6 +21,8 @@ use sw_script_api::{CallListId, ScriptId, ScriptInfoOwned, ScriptTextOwned, Scri
 use sw_session::scripts::{LeftOut, StoredScript};
 use sw_session::{Editor, ItemError, TakeBackError, Tapes};
 use sw_session_api::ChangeKind;
+use sw_session_host::calls::connection;
+use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 
@@ -390,7 +390,7 @@ pub(super) async fn read_lists(process: &Process) -> Result<(), Error> {
     if !locked(&process.scripts.texts).is_read
         && let Some(library) = disk::library(process)
     {
-        let lists = crate::host::blocking(&*process.tasks, "known-scripts", move || disk::lists(&library)).await?;
+        let lists = sw_session_host::host::blocking(&*process.tasks, "known-scripts", move || disk::lists(&library)).await?;
         take_lists(process, lists);
     }
     #[cfg(target_arch = "wasm32")]
@@ -412,7 +412,7 @@ pub(super) async fn remember(process: &Process, list: List, added: &[String]) {
     if let Some(library) = disk::library(process) {
         let added = added.to_vec();
         let work = move || library.remember(list.into(), &added);
-        let written = crate::host::blocking(&*process.tasks, "known-scripts", work).await;
+        let written = sw_session_host::host::blocking(&*process.tasks, "known-scripts", work).await;
         match written {
             Ok(Ok(())) => {}
             Ok(Err(error)) => disk::refused(&error),
@@ -425,11 +425,11 @@ pub(super) async fn remember(process: &Process, list: List, added: &[String]) {
 #[cfg(not(target_arch = "wasm32"))]
 mod disk {
     use super::List;
-    use crate::lock::locked;
     use crate::process::Process;
     use logweaver_marks::Text;
     use sw_script::known::Known;
     use sw_script::library::{self, Library};
+    use sw_session_host::lock::locked;
 
     impl From<List> for library::List {
         fn from(list: List) -> Self {

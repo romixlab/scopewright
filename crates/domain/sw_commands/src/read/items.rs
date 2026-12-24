@@ -1,7 +1,6 @@
 //! The items of a track: a page of them, one in full, the one in effect at a time.
 
 use super::{Opened, Reply, find, name, page_limit, tick, ticks, time, unknown, unread};
-use crate::calls::invalid;
 use crate::state::Session;
 use core::cmp::Ordering;
 use core::ops::Range;
@@ -14,6 +13,7 @@ use sw_capture_api::{
     ItemFilterOwned, ItemPageOwned, ItemPlace, ItemQueryOwned, ItemViewOwned, READ_REPLY_MAX, TrackKind, VALUE_TEXT_MAX,
 };
 use sw_reader::{ItemField, ItemValue, PlacedItem};
+use sw_session_host::calls::invalid;
 use ww_api::prelude::MaxLen;
 use ww_si::units::{Byte, Item};
 use ww_si::{Count, Index};

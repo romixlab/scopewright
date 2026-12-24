@@ -200,7 +200,7 @@ impl Asked {
             payload: self.payload,
             session: self.session,
         };
-        crate::lock::locked(&process.bindings).put(self.key, binding);
+        sw_session_host::lock::locked(&process.bindings).put(self.key, binding);
     }
 
     /// Writes the act of a call that ended before it ran: refused, timed out.

@@ -3,11 +3,9 @@
 //! `configure` its line (UART-2). A setting written to a sound card tells that the sources changed: its format says
 //! how many channels it records (TL-296).
 
-use crate::calls::connection;
 use crate::gate::{Binding, BindingKey, Leave, device_path};
 use crate::held::{DEVICE_MOVED, SESSION_MOVED};
 use crate::lines::{configure_of, configured};
-use crate::lock::locked;
 use crate::marks;
 use crate::process::Process;
 use crate::sources::sound_of;
@@ -17,6 +15,8 @@ use sw_actors::clipped;
 use sw_api_types::{OutcomeOwned, REASON_MAX, SessionTime, TimeRange};
 use sw_i2c::{Answered, BusCall};
 use sw_session_api::ChangeKind;
+use sw_session_host::calls::connection;
+use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
 use wire_weaver::by_path::{ByPath, PathAnswer, PathOp, Written, write_error};
 use wire_weaver::call::{BoxFuture, Error, ErrorKind, ItemStream};

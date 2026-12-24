@@ -11,7 +11,6 @@
 //! recording goes on through it. Both are off by default: `session.project.spill` and Save move it then. A spilled
 //! store keeps every piece.
 
-use crate::lock::locked;
 use crate::marks;
 use crate::project::Project;
 use crate::state::Session;
@@ -25,6 +24,7 @@ use sw_capture::eventfull_store::Subscription;
 use sw_capture::{CaptureError, Captures, Held, SessionClock};
 use sw_session_api::{AtLimit, ChangeKind, KeptOwned, SpillNote, SpillWhy, StorageOwned};
 use sw_session_host::fill::{self, Fill};
+use sw_session_host::lock::locked;
 use sw_settings::{Bytes, MemoryFull, SessionSettings};
 use wire_weaver::call::BoxFuture;
 use ww_si::exact_units::Rounding;

@@ -23,7 +23,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use sw_actors::{Actors, Settings};
 use sw_api::Scopewright as _;
-use sw_commands::{Clock as _, Commands, Served, SystemClock, Threads};
+use sw_commands::{Commands, Served};
 use sw_demo_dongle::DemoPortwright;
 use sw_devices::{DemoDevice, DemoMaker as _, DemoPort, NoDevices};
 use sw_script_api::{
@@ -32,6 +32,7 @@ use sw_script_api::{
 };
 use sw_script_process::Processes;
 use sw_script_rhai::Rhai;
+use sw_session_host::{Clock as _, SystemClock, Threads};
 use sw_settings::ScriptsSettings;
 use vc_ui::{Exit, ExitError, Paint, Untrusted};
 use wire_weaver::CallContext;

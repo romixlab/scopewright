@@ -7,7 +7,6 @@ mod scripted;
 use self::attached::Asked;
 pub(crate) use self::attached::Decoders;
 use super::{Reply, SessionArea};
-use crate::host::blocking;
 use crate::marks;
 use crate::process::Process;
 use crate::sources::{SOUND_SOURCE, Streaming, sound_of, source_info, source_ref, streaming};
@@ -18,6 +17,7 @@ use sw_session_api::{
     Attached, AttachmentId, ChangeKind, DecodeRate, DecoderParamsOwned, MISSING_MAX, MissingSourcesOwned, SOURCES_MAX, SessionError,
     SourceInfoOwned, TakeLayoutOwned,
 };
+use sw_session_host::host::blocking;
 use wire_weaver::CallContext;
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;

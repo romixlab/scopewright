@@ -20,7 +20,6 @@ mod names;
 mod onto;
 mod resume;
 
-use crate::lock::locked;
 use crate::marks;
 use crate::process::Process;
 use crate::state::Session;
@@ -41,6 +40,7 @@ use sw_devices::{SoundError, SoundInput, SoundOpened};
 use sw_items::tape::FILE_NAME_MAX;
 use sw_session::{Joins, Recorded, RunKind};
 use sw_session_api::{TakeLayoutOwned, TakeSpread};
+use sw_session_host::lock::locked;
 use sw_sound::TakeName;
 use sw_sound_take::{SoundTake, SoundTakeError, TakeCalls, Taken};
 use wire_weaver::call::Error;

@@ -10,7 +10,6 @@ mod live;
 mod samples;
 mod stats;
 
-use crate::calls::invalid;
 use crate::marks;
 use crate::record::too_many;
 use crate::state::Session;
@@ -22,6 +21,7 @@ use sw_capture::Tick;
 use sw_capture::eventfull_store::StoreError;
 use sw_capture_api::{CaptureError, NAME_MAX, SCAN_MAX, TRACKS_PAGE_MAX, TrackFilterOwned, TrackInfoOwned, TrackPageOwned};
 use sw_reader::{ALL_TIME, ItemDecoder, ReadError, TrackReader};
+use sw_session_host::calls::invalid;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
 use ww_si::Nanos;

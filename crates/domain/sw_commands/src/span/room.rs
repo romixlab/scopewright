@@ -1,8 +1,8 @@
 //! How much memory the copy of a span takes for the items it holds at one time.
 
 use super::Reply;
-use crate::calls::invalid;
 use sw_reader::PlacedItem;
+use sw_session_host::calls::invalid;
 use sw_settings::Bytes;
 
 /// Room for items held at one time.

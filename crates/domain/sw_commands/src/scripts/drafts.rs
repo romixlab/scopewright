@@ -6,8 +6,6 @@
 
 use super::{Reply, ScriptsArea};
 use crate::Commands;
-use crate::calls::{connection, wrong_state};
-use crate::lock::locked;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use sw_api_types::{ActorKind, SessionId};
@@ -15,6 +13,8 @@ use sw_items::project_script::ScriptPurpose;
 use sw_script::{Store, store};
 use sw_script_api::{SCRIPT_NAME_MAX, SCRIPT_TEXT_MAX, SCRIPTS_MAX, ScriptId, ScriptTextOwned, ScriptsError, TextChangeOwned};
 use sw_session_api::{ChangeKind, SessionError};
+use sw_session_host::calls::{connection, wrong_state};
+use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;

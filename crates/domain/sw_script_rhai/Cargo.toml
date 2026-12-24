@@ -36,6 +36,7 @@ sw_settings = { workspace = true }
 wire_weaver = { workspace = true }
 ww_i2c = { workspace = true, features = ["std"] }
 ww_uart = { workspace = true, features = ["std"] }
+sw_session_host = { workspace = true }
 
 [lints]
 workspace = true

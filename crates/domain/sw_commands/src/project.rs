@@ -20,8 +20,6 @@
 //! a new one in memory.
 #![cfg_attr(target_arch = "wasm32", expect(dead_code, reason = "the browser keeps no project files (PLAT-6)"))]
 
-use crate::calls::{cut, invalid, wrong_state};
-use crate::lock::locked;
 use crate::marks;
 use crate::memory;
 use crate::state::Session;
@@ -36,6 +34,8 @@ use sw_capture::{CaptureError, Captures, SessionClock, Tick, project_file};
 use sw_paths::Folders;
 use sw_session::{TapeError, Tapes};
 use sw_session_api::{ChangeKind, PROJECT_PATH_MAX, SESSION_NAME_MAX, SessionError, SpillNote};
+use sw_session_host::calls::{cut, invalid, wrong_state};
+use sw_session_host::lock::locked;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
 
@@ -282,7 +282,7 @@ pub(crate) fn file_named(
     (cx, access): (&wire_weaver::CallContext, Access),
     (path, extension): (&str, &str),
 ) -> Reply<PathBuf> {
-    let caller = crate::calls::connection(cx);
+    let caller = sw_session_host::calls::connection(cx);
     let me = actors.me(caller).map_err(|e| Error::denied(e.to_string()))?;
     let folder = folders.projects();
     std::fs::create_dir_all(&folder).map_err(|e| io("made", &e))?;
@@ -307,7 +307,7 @@ pub(crate) fn file_named(
 /// for an agent or a tool that does not read anywhere, none for anyone else.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn references_in(folders: &Folders, actors: &Actors, cx: &wire_weaver::CallContext) -> Reply<Option<PathBuf>> {
-    let me_on = crate::calls::connection(cx);
+    let me_on = sw_session_host::calls::connection(cx);
     let me = actors.me(me_on).map_err(|e| Error::denied(e.to_string()))?;
     let confined = me.kind != sw_api_types::ActorKind::Person && !actors.reach_of(me_on).read_anywhere;
     Ok(confined.then(|| folders.projects()))
@@ -571,6 +571,6 @@ pub(crate) fn tape_error(error: TapeError) -> CallError<SessionError> {
             let max = u32::try_from(max).expect("TAPES_MAX fits a u32");
             CallError::Api(SessionError::Limit { limit: LimitError::TooMany { max } })
         }
-        other => crate::calls::tape_error(other),
+        other => sw_session_host::calls::tape_error(other),
     }
 }

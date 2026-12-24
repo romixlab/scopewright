@@ -4,9 +4,6 @@
 //! It holds no session while it sleeps, so a project closes under it. An item may be written out of order, at a time
 //! the wait has looked at: a look counts the items there and reads them again once there are more.
 
-use crate::Clock;
-use crate::calls::invalid;
-use crate::host::blocking;
 use crate::process::Process;
 use crate::read::{Opened, find, item_passes, tick, time, unread};
 use crate::record::too_many;
@@ -23,6 +20,9 @@ use sw_capture_api::{
     CaptureError, Detail, FieldOp, ItemFilterOwned, ItemViewOwned, SCAN_MAX, TrackKind, WAIT_MAX, WAITS_MAX, WaitSpecOwned, WaitedOwned,
 };
 use sw_reader::PlacedItem;
+use sw_session_host::Clock;
+use sw_session_host::calls::invalid;
+use sw_session_host::host::blocking;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 use ww_si::units::Item;

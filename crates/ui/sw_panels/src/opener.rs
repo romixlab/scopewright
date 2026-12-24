@@ -229,7 +229,8 @@ mod tests {
     use std::sync::Arc;
     use sw_actors::{Actors, Settings};
     use sw_api::sw_api_types::{RoleOwned, SourceRefOwned, WIDGET_KIND_MAX};
-    use sw_commands::{Clock as _, Commands, SystemClock, Threads};
+    use sw_commands::Commands;
+    use sw_session_host::{Clock as _, SystemClock, Threads};
     use ve_basics::calls::im_promise::{Manual, Runtime, Settings as PromiseSettings, Wake};
     use ww_api::prelude::MaxLen;
 

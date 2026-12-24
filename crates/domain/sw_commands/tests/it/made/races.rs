@@ -7,8 +7,9 @@ use std::sync::{Arc, Mutex};
 use sw_api::Scopewright as _;
 use sw_api_types::SessionTime;
 use sw_capture_api::{Capture as _, TrackKind};
-use sw_commands::{Clock, Commands, Tick};
+use sw_commands::{Commands, Tick};
 use sw_session_api::{Session as _, Tapes as _};
+use sw_session_host::Clock;
 use wire_weaver::CallContext;
 use wire_weaver::call::BoxFuture;
 

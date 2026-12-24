@@ -99,6 +99,9 @@ ve_settings = { workspace = true }
 eventfull_audio_in = { workspace = true }
 
 # The headless host and its MCP face are native only: the web build has no server (PLAT-6)
+# the clock and the background work the commands run on
+sw_session_host = { workspace = true }
+
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 sw_serve = { workspace = true }
 # the language of scripts, which checks them here, and the process each one runs in (SCR-1)
@@ -207,6 +210,8 @@ eventfull_audio_in = { workspace = true, features = ["fakes"] }
 sw_audio_in = { workspace = true }
 
 # the UMC202HD recorded on its PC: the format asked, the take read back (DEV-19)
+sw_session_host = { workspace = true, features = ["test-support"] }
+
 [target.'cfg(windows)'.dev-dependencies]
 eventfull_audio_record = { workspace = true }
 

@@ -2,12 +2,12 @@
 //! compiled again when it changed.
 
 use crate::decoders::{Unready, of_text};
-use crate::lock::locked;
 use crate::process::Process;
 use std::sync::{Arc, Mutex, Weak};
 use sw_api_types::SessionId;
 use sw_decode::{DecoderKind, Halt, script_of};
 use sw_script_api::{ScriptId, ScriptRevision};
+use sw_session_host::lock::locked;
 
 /// The script a decoder is written as.
 pub(super) struct Script {

@@ -15,7 +15,7 @@ use std::time::Duration;
 use sw_api::Scopewright as _;
 use sw_capture::eventfull_store::describe;
 use sw_capture_api::Capture as _;
-use sw_commands::{Limits as Bounds, Tasks};
+use sw_commands::Limits as Bounds;
 use sw_decode_api::{About, BadParams, Decoder, DecoderKind, Input, ItemType, MakeDecoder, NotAnItem, Output, Params, Port, no_params};
 use sw_library_api::{Library as _, LibraryError};
 use sw_script::{Checked, Fault, FaultKind, Go, Host, Language, Limits, MadeTrack, Samples, Table, Value};
@@ -24,6 +24,7 @@ use sw_session_api::{
     Attached, AttachmentId, DecoderParamsOwned, JobInfoOwned, JobStateOwned, Jobs as _, Session as _, SessionError, SourceKind,
     Sources as _,
 };
+use sw_session_host::Tasks;
 use sw_settings::MemoryFull;
 use tokio::sync::Notify;
 use wire_weaver::call::{BoxFuture, CallError};

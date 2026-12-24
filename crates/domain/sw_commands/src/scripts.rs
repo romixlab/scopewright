@@ -26,12 +26,9 @@ pub(crate) use ending::{acted, closed, end_of, left_by};
 pub(crate) use texts::opened;
 pub(crate) use texts::project_changed;
 
-use crate::calls::{connection, invalid};
-use crate::host::blocking;
-use crate::lock::locked;
 use crate::process::Process;
 use crate::state::Session;
-use crate::{Clock, Commands, Served};
+use crate::{Commands, Served};
 use listing::{is_new, listed, trust, writer_of};
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
@@ -47,6 +44,10 @@ use sw_script_api::{
     TextChangeOwned,
 };
 use sw_session_api::ChangeKind;
+use sw_session_host::Clock;
+use sw_session_host::calls::{connection, invalid};
+use sw_session_host::host::blocking;
+use sw_session_host::lock::locked;
 use sw_settings::{ConfirmScript, ScriptsSettings};
 use texts::{List, Place, Texts, Write};
 use wire_weaver::CallContext;

@@ -9,10 +9,8 @@ use crate::gate::Bindings;
 use crate::hub::Bench;
 use crate::layouts::{Arranger, Files};
 use crate::lines::Lines;
-use crate::lock::locked;
 use crate::memory::Limits;
 use crate::state::{Common, Counts, Session};
-use crate::{Clock, Tasks};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, Weak};
 use sw_actors::{Actors, Connection, Moved};
@@ -21,8 +19,10 @@ use sw_describe::Describers;
 use sw_devices::HubPort;
 use sw_layouts::Current;
 use sw_session_api::{AnalysisPresetOwned, ChangeKind};
+use sw_session_host::lock::locked;
 use sw_session_host::recorders::Recorders;
 use sw_session_host::sessions::Sessions;
+use sw_session_host::{Clock, Tasks};
 use wire_weaver::CallContext;
 
 /// What [Commands](crate::Commands), the [Gate](crate::Gate) and the mounted devices share.
@@ -226,7 +226,7 @@ impl Process {
 
     /// The session the caller of `cx` acts on.
     pub(crate) fn session(&self, cx: &CallContext) -> Arc<Session> {
-        self.session_of(crate::calls::connection(cx))
+        self.session_of(sw_session_host::calls::connection(cx))
     }
 
     /// Notes a call of `connection` on session `id` that does more than read: the project is then no other caller's own.

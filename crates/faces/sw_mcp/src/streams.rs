@@ -11,7 +11,7 @@ use futures_lite::StreamExt as _;
 use rmcp::model::{Tool as McpTool, ToolAnnotations};
 use serde_json::{Map, Value, json};
 use sw_api_types::SessionSpan;
-use sw_commands::Clock;
+use sw_session_host::Clock;
 use sw_settings::{McpSettings, ReplySize};
 use wire_weaver::CallContext;
 use wire_weaver::by_path::{ByPath as _, PathAnswer, PathOp};

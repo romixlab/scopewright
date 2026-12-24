@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use sw_actors_api::Actors as _;
 use sw_api::Scopewright as _;
 use sw_api_types::{ActorId, AnswerOwned, Effects};
-use sw_commands::{SESSION, Tasks};
+use sw_commands::SESSION;
 use sw_decode_api::DecoderKind;
 use sw_script::{Checked, Fault, FaultKind, Go, Host, Language, Limits, MadeTrack, Named, Samples, Table, Value};
 use sw_script_api::{
@@ -16,6 +16,7 @@ use sw_script_api::{
     ScriptUse, Scripts as _, ScriptsError, TextChangeOwned, TextPlace,
 };
 use sw_session_api::{History as _, Project as _, Session as _};
+use sw_session_host::Tasks;
 use sw_settings::{ConfirmScript, ScriptsSettings};
 use wire_weaver::CallContext;
 use wire_weaver::call::{BoxFuture, CallError};

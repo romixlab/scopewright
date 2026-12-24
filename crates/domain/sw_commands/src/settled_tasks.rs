@@ -1,7 +1,8 @@
 //! A fake of [Tasks] for UI tests: it counts the work that ends by itself, so a harness waits for it each frame.
 
-use crate::{READ_TASK, SAVE_TASK, SPILL_TASK, Tasks, Threads};
+use crate::{READ_TASK, SAVE_TASK, SPILL_TASK};
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
+use sw_session_host::{Tasks, Threads};
 use wire_weaver::call::BoxFuture;
 
 /// Background work on threads, whose pieces that end by themselves a test waits for with [Self::settle]: the disk

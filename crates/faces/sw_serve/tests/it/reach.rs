@@ -128,13 +128,13 @@ pub(crate) async fn says_yes(bench: &Bench) {
 
 /// A bench whose projects are files, as in the installed app.
 pub(crate) fn on_files() -> Bench {
-    let clock = Arc::new(sw_commands::SystemClock::new());
-    let now = sw_commands::Clock::now(&*clock);
+    let clock = Arc::new(sw_session_host::SystemClock::new());
+    let now = sw_session_host::Clock::now(&*clock);
     let actors = sw_actors::Actors::new("person", sw_actors::Settings::default(), now).expect("the person joins");
     let folder = tempfile::tempdir().expect("a scratch folder");
     let folders = sw_paths::Folders::under(folder.path().join("app"));
     let limits = sw_commands::Limits::default();
-    let commands = sw_commands::Commands::on_files(Arc::new(actors), clock, Arc::new(sw_commands::Threads), folders, [7; 16], limits);
+    let commands = sw_commands::Commands::on_files(Arc::new(actors), clock, Arc::new(sw_session_host::Threads), folders, [7; 16], limits);
     let device = Arc::new(sw_fake_device::FakePortwright::new());
     Bench { commands: commands.expect("an untitled project"), device, folder }
 }
@@ -256,7 +256,7 @@ async fn what_an_agent_was_granted_ends_with_its_program() {
             effects: Effects::ACTUATE,
             ends: GrantEnd::SessionEnd,
         };
-        let now = sw_commands::Clock::now(&sw_commands::SystemClock::new());
+        let now = sw_session_host::Clock::now(&sw_session_host::SystemClock::new());
         bench.commands.actors().grant(sw_actors::Connection::LOCAL, spec, now).expect("granted");
         if keeps_a_tab {
             let own = bench.commands.focused();

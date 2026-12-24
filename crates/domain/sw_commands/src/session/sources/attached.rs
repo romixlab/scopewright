@@ -4,10 +4,7 @@
 
 use super::decoding::{self, Following, Plan, Shared, TASK, Turn};
 use super::scripted::Script;
-use crate::calls::{cut, invalid, too_many};
 use crate::decoders::Unready;
-use crate::host::blocking;
-use crate::lock::locked;
 use crate::marks;
 use crate::process::Process;
 use crate::session::Reply;
@@ -23,6 +20,9 @@ use sw_session_api::{
     Attached, AttachmentId, ChangeKind, DecodeRate, DecoderParamsOwned, JOBS_MAX, SOURCE_NAME_MAX, SessionError, SourceInfoOwned,
     SourceKind,
 };
+use sw_session_host::calls::{cut, invalid, too_many};
+use sw_session_host::host::blocking;
+use sw_session_host::lock::locked;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
 use ww_si::{Millis, Nanos};

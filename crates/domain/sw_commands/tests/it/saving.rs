@@ -9,8 +9,9 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 use sw_api::Scopewright as _;
-use sw_commands::{HeldTasks, SAVE_TASK};
+use sw_commands::SAVE_TASK;
 use sw_session_api::{JobInfoOwned, JobStateOwned, Jobs as _, Project as _, Session as _};
+use sw_session_host::HeldTasks;
 
 /// Steps the test runtime takes at most for a call to reach a state.
 const STEPS_MAX: usize = 64;

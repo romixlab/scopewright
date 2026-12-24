@@ -9,10 +9,7 @@
 mod room;
 mod write;
 
-use crate::calls::{connection, invalid, wrong_state};
 use crate::edits::{Args, Made};
-use crate::host::blocking;
-use crate::lock::locked;
 use crate::made::added_by;
 use crate::memory::{self, room_for, spill};
 use crate::process::Process;
@@ -32,6 +29,9 @@ use sw_capture_api::{CaptureError, SPAN_TRACKS_MAX, SpanSpecOwned, TRACKS_PAGE_M
 use sw_reader::{ALL_TIME, PlacedItem};
 use sw_session::{AddedBy, Clip, FileRun, ItemError, Joins, TapeError, TrackCopy};
 use sw_session_api::SpillWhy;
+use sw_session_host::calls::{connection, invalid, wrong_state};
+use sw_session_host::host::blocking;
+use sw_session_host::lock::locked;
 use sw_settings::Bytes;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};

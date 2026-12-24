@@ -1,7 +1,6 @@
 //! What a track holds over a range: its counts, statistics by its kind, and one measurement.
 
 use super::{Opened, Reply, find, name, ticks, time, unread};
-use crate::calls::invalid;
 use crate::state::Session;
 use core::cmp::Reverse;
 use core::ops::Range;
@@ -14,6 +13,7 @@ use sw_capture_api::{
     TypeCountOwned,
 };
 use sw_reader::{ALL_TIME, Signal, length_of};
+use sw_session_host::calls::invalid;
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
 use ww_si::exact_units::Unit;

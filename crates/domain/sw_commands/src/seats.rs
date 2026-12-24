@@ -5,11 +5,11 @@
 //! so no late call of theirs acts on the project that comes to the front.
 
 use crate::Commands;
-use crate::lock::locked;
 use crate::process::Process;
 use sw_actors::Connection;
 use sw_agent::{Agents, Seat, TileId};
 use sw_api_types::SessionId;
+use sw_session_host::lock::locked;
 use wire_weaver::ConnectionId;
 
 /// A connection of an agent in a tile, or of a script it started.

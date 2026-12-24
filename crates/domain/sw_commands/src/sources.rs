@@ -18,7 +18,6 @@ mod missing;
 pub(crate) use missing::missing;
 
 use crate::devices::Presences;
-use crate::host::Clock;
 use crate::locked;
 use crate::marks;
 use crate::process::Process;
@@ -39,6 +38,7 @@ use sw_devices::{
 use sw_session_api::{
     ChangeKind, InputFormat, RecordBlock, SOURCE_NAME_MAX, SOURCES_MAX, SourceInfoOwned, SourceKind, SourceTakesOwned, WhenBack,
 };
+use sw_session_host::host::Clock;
 use wire_weaver::CallContext;
 use wire_weaver::by_path::{ByPath, PathAnswer, PathOp};
 use wire_weaver::call::{BoxFuture, Error};
@@ -219,7 +219,7 @@ impl<D: ByPath> ByPath for Filled<D> {
 /// The sound card's input under `role`, while the hub's port has it open.
 pub(crate) fn sound_of(process: &Process, role: &str) -> Option<Arc<dyn SoundInput>> {
     let key = process.devices.key_of(role).filter(|key| key.starts_with(SOUND_KEY_PREFIX))?;
-    let hub = crate::lock::locked(&process.hub).clone()?;
+    let hub = sw_session_host::lock::locked(&process.hub).clone()?;
     hub.sound(&key)
 }
 

@@ -1,8 +1,5 @@
 //! What `library` answers of the decoders: those the app links (DEC-1), then the session's scripts (DEC-6).
 
-use crate::calls::cut;
-use crate::host::blocking;
-use crate::lock::locked;
 use crate::process::Process;
 use crate::state::Session;
 use core::fmt;
@@ -16,6 +13,9 @@ use sw_library_api::{
 };
 use sw_script::{FaultKind, Go, Limits};
 use sw_script_api::{ScriptId, ScriptInfoOwned, ScriptTextOwned, ScriptUse};
+use sw_session_host::calls::cut;
+use sw_session_host::host::blocking;
+use sw_session_host::lock::locked;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
 

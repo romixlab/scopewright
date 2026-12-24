@@ -13,12 +13,7 @@
 mod acting;
 mod actors;
 mod asking;
-mod calls;
 mod capture;
-#[cfg(not(target_arch = "wasm32"))]
-mod clock;
-#[cfg(target_arch = "wasm32")]
-mod clock_web;
 mod colour;
 mod compare;
 #[cfg(feature = "test-support")]
@@ -42,19 +37,14 @@ mod following;
 mod gate;
 mod hand_over;
 mod held;
-#[cfg(feature = "test-support")]
-mod held_tasks;
-mod host;
 mod hub;
 #[cfg(not(target_arch = "wasm32"))]
 mod joining;
 mod keeper;
-mod latest;
 mod layouts;
 mod library;
 mod lines;
 mod links;
-mod lock;
 mod made;
 mod marks;
 mod memory;
@@ -104,7 +94,6 @@ mod storing;
 mod suggest;
 mod tabs;
 mod take_layout;
-mod tasks;
 mod unbuilt;
 mod updates;
 mod view;
@@ -115,10 +104,6 @@ mod xy;
 pub use actors::ActorsArea;
 pub use asking::{ASKING_MAX, Asking, AskingError};
 pub use capture::CaptureArea;
-#[cfg(not(target_arch = "wasm32"))]
-pub use clock::SystemClock;
-#[cfg(target_arch = "wasm32")]
-pub use clock_web::SystemClock;
 #[cfg(feature = "test-support")]
 pub use counting_updater::CountingUpdater;
 pub use demo::DEMO_TASK;
@@ -128,9 +113,6 @@ pub use fake_photographer::FakePhotographer;
 pub use feed::CHANGE_READERS_MAX;
 pub use gate::{BINDINGS_MAX, Gate};
 pub use hand_over::{HandOver, HandOverError};
-#[cfg(feature = "test-support")]
-pub use held_tasks::HeldTasks;
-pub use host::{Clock, Tasks};
 pub use hub::HubArea;
 pub use keeper::Keeper;
 pub use layouts::{ARRANGEMENT_WAIT_MAX, Arranger, IMPORT_TASK, LayoutsArea};
@@ -160,14 +142,12 @@ pub use state::PRESENCE_WATCHERS_MAX;
 pub use sw_capture::Tick;
 pub use sw_jobs::bursts::PresetLeftOut;
 pub use sw_session::{MarkSpot, MarkerShown, PlayAsk, RunsExtent, markers};
-pub use tasks::Threads;
 pub use unbuilt::{Unbuilt, unbuilt};
 pub use updates::{Updater, UpdatesArea, UpdatesReply};
 pub use view::ViewArea;
 pub use window::{ConnectionError, Holding, WINDOWS_MAX, Window, WindowError};
 pub use xy::{XyViewLink, XyWanted};
 
-use lock::locked;
 use process::Process;
 use state::{Common, Session};
 use std::sync::atomic::Ordering;
@@ -180,6 +160,8 @@ use sw_describe::Describers;
 use sw_devices::HubPort;
 use sw_session::Tapes;
 use sw_session_api::ChangeKind;
+use sw_session_host::lock::locked;
+use sw_session_host::{Clock, Tasks, host};
 use sw_view_api::{ActivityOwned, ViewError};
 use wire_weaver::authorize::Authorized;
 use wire_weaver::slot::MountBackend;

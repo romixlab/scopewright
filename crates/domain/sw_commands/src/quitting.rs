@@ -7,7 +7,6 @@
 //! person discards closes before the quit, so a recording not saved is on its tape in the file, also when nobody could
 //! be asked, as after a SIGTERM.
 
-use crate::lock::locked;
 use crate::process::Process;
 use crate::project::Project;
 use crate::state::Session;
@@ -17,6 +16,7 @@ use std::sync::atomic::Ordering;
 use sw_api::sw_api_types::SessionId;
 use sw_capture::Captures;
 use sw_session::Tapes;
+use sw_session_host::lock::locked;
 
 /// An open session a quit asks about or waits for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

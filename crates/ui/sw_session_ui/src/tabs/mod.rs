@@ -494,7 +494,8 @@ mod tests {
     use super::*;
     use std::sync::Arc;
     use sw_actors::{Actors, Settings};
-    use sw_commands::{Clock as _, Commands, SystemClock, Threads};
+    use sw_commands::Commands;
+    use sw_session_host::{Clock as _, SystemClock, Threads};
     use ve_basics::calls::im_promise::{Runtime, Settings as PromiseSettings, Wake};
 
     /// A project window's tabs opening a project, and a read of the sessions as the window's caller sees them now.

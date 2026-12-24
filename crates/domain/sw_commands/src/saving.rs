@@ -15,9 +15,7 @@
 //! A project kept as a folder of pieces, saved by 0.28 and earlier, is joined into one file under its name first
 //! ([crate::joining]): at a save once no recording runs, and before a copy.
 
-use crate::calls::{connection, wrong_state};
 use crate::joining;
-use crate::lock::locked;
 use crate::project::{self, NO_FILES, Saved};
 use crate::spilling::Claim;
 use crate::state::Session;
@@ -32,6 +30,8 @@ use sw_jobs::{Ended, Host as _};
 use sw_layouts::Layout;
 use sw_session::Tapes;
 use sw_session_api::{ChangeKind, JOBS_MAX, JobId, JobStateOwned, SessionError};
+use sw_session_host::calls::{connection, wrong_state};
+use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 use ww_si::Permille;

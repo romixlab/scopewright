@@ -8,9 +8,6 @@
 
 mod stays;
 
-use crate::calls::connection;
-use crate::host::Clock;
-use crate::lock::locked;
 use crate::process::Process;
 use crate::scripts::{Told, actor_name, checked};
 use crate::{Commands, Limits, Served, demo_dongle};
@@ -23,6 +20,9 @@ use sw_devices::DemoDevice;
 use sw_script::{Api, AtEnd, Limits as RunLimits, NewRun, RunOf, StartError, Started, Time, check};
 use sw_script_api::{ScriptRunId, ScriptRunOn, ScriptRunSpec, ScriptTextOwned, ScriptUse, ScriptsError};
 use sw_session_api::ChangeKind;
+use sw_session_host::calls::connection;
+use sw_session_host::host::Clock;
+use sw_session_host::lock::locked;
 use sw_settings::SessionSettings;
 use wire_weaver::CallContext;
 use wire_weaver::by_path::{ByPath, PathAnswer, PathOp};
@@ -230,9 +230,7 @@ fn runnable(text: &ScriptTextOwned, spec: &ScriptRunSpec) -> Result<(), ScriptsE
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::{Demo, Starter, run, stays};
-    use crate::host::Clock as _;
-    use crate::lock::locked;
-    use crate::{Commands, SystemClock, Threads};
+    use crate::Commands;
     use futures_lite::future::block_on;
     use std::sync::{Arc, Mutex, Weak};
     use std::time::{Duration, Instant};
@@ -251,6 +249,9 @@ mod tests {
         Scripts as _, ScriptsError,
     };
     use sw_session_api::{Session as _, Tapes as _};
+    use sw_session_host::host::Clock as _;
+    use sw_session_host::lock::locked;
+    use sw_session_host::{SystemClock, Threads};
     use sw_settings::ScriptsSettings;
     use wire_weaver::CallContext;
     use wire_weaver::by_path::{ByPath as _, PathOp};

@@ -717,7 +717,7 @@ mod tests {
     /// A clock that stands at session time 0.
     struct Still;
 
-    impl sw_commands::Clock for Still {
+    impl sw_session_host::Clock for Still {
         fn now(&self) -> SessionTime {
             SessionTime::new(ww_si::Nanos::new(0))
         }
@@ -762,7 +762,7 @@ mod tests {
     #[test]
     fn a_choice_that_cannot_run_is_never_silent() {
         let actors =
-            sw_actors::Actors::new("ada", sw_actors::Settings::default(), sw_commands::Clock::now(&Still)).expect("the person joins");
+            sw_actors::Actors::new("ada", sw_actors::Settings::default(), sw_session_host::Clock::now(&Still)).expect("the person joins");
         let commands = Commands::new(Arc::new(actors), Arc::new(Still), Arc::new(SettledTasks::new()), [7; 16]);
         let (runtime, _calls) = Runtime::manual(Wake::None, Settings::default());
         let mut analyses = Analyses::new(commands.caller().promises(runtime));

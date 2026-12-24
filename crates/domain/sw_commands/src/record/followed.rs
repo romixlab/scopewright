@@ -1,12 +1,12 @@
 //! The clock of a device while its streams are recorded, read again and again so that its drift is followed (DEV-6).
 
-use crate::lock::locked;
-use crate::{Clock, Tasks};
 use logweaver_marks::Text;
 use std::sync::{Arc, Mutex, Weak};
 use sw_api_types::SessionSpan;
 use sw_capture::{ClockFollower, DeviceClock, Tick};
 use sw_devices::{ClockError, device_time};
+use sw_session_host::lock::locked;
+use sw_session_host::{Clock, Tasks};
 use wire_weaver::CallContext;
 use wire_weaver::by_path::ByPath;
 

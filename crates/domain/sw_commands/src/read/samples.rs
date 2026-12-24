@@ -5,8 +5,6 @@
 
 use super::held::Placed;
 use super::{Opened, Reply, find, name, ticks, time, unread};
-use crate::calls::invalid;
-use crate::host::{Tasks, blocking};
 use crate::state::Session;
 use core::ops::Range;
 use futures_lite::stream;
@@ -18,6 +16,8 @@ use sw_capture::Tick;
 use sw_capture::eventfull_store::StoreError;
 use sw_capture_api::{BLOCK_SAMPLES_MAX, BlockTimesOwned, CaptureError, SampleBlockOwned, SamplesSpec};
 use sw_reader::{ItemNumber, PlacedItem};
+use sw_session_host::calls::invalid;
+use sw_session_host::host::{Tasks, blocking};
 use wire_weaver::call::{CallError, Error, ItemStream, item_stream};
 use ww_api::prelude::MaxLen;
 use ww_si::units::{Channel, Item};

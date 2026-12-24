@@ -36,6 +36,8 @@ ww_api = { workspace = true, features = ["std"] }
 ww_json = { workspace = true }
 ww_self = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std"] }
+# the clock and the background work the commands run on
+sw_session_host = { workspace = true }
 
 [dev-dependencies]
 logweaver_marks = { workspace = true, features = ["fakes"] }

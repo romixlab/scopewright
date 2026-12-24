@@ -206,7 +206,7 @@ mod tests {
     use super::*;
     use std::sync::Arc;
     use sw_actors::{Actors, Settings};
-    use sw_commands::{Clock as _, SystemClock, Threads};
+    use sw_session_host::{Clock as _, SystemClock, Threads};
     use ve_basics::calls::im_promise::{self, Wake};
 
     #[test]

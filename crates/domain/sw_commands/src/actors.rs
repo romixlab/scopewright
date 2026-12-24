@@ -1,6 +1,5 @@
 //! `actors`: who is connected, the policy, grants, approvals, the stop switch and the acts on the Who track.
 
-use crate::calls::connection;
 use crate::process::Process;
 use std::sync::Arc;
 use sw_actors_api::{ACTORS_MAX, ACTS_MAX, APPROVALS_MAX, ActorsError, ApprovalFilter, GRANTS_MAX};
@@ -8,6 +7,7 @@ use sw_api_types::{
     ActViewOwned, ActorId, ActorInfoOwned, AnswerOwned, ApprovalId, ApprovalOwned, GrantId, GrantOwned, GrantSpecOwned, PolicyOwned,
     TimeRange,
 };
+use sw_session_host::calls::connection;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;

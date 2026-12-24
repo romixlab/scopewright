@@ -3,7 +3,6 @@
 //! operators on a series (TL-283) and the project's analysis scripts (SCR-4), one set of commands for every kind.
 
 use super::{Reply, SessionArea};
-use crate::lock::locked;
 use crate::process::Process;
 use crate::state::Session;
 use std::sync::Arc;
@@ -15,13 +14,14 @@ use sw_session_api::{
     ANALYSES_MAX, AnalysisInfoOwned, AnalysisKind, AnalysisOfferOwned, AnalysisPresetOwned, AnalysisSettingsOwned, JobId, JobStateOwned,
     OFFERS_MAX, PRESETS_MAX, ResultLane, SPLIT_CHANNELS_MAX, SpectrogramInfo,
 };
+use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
 #[cfg(target_arch = "wasm32")]
 use wire_weaver::call::CallError;
 use wire_weaver::call::Error;
 use ww_api::prelude::MaxLen;
 
-/// The name of `analyses.keep`'s write of the derived track, run through [Tasks::blocking](crate::Tasks::blocking).
+/// The name of `analyses.keep`'s write of the derived track, run through [Tasks::blocking](sw_session_host::Tasks::blocking).
 pub const KEEP_TASK: &str = "sw-analysis-keep";
 
 /// The name of the work that asks a script for its settings before its job begins: that runs the script.
@@ -91,7 +91,7 @@ impl sw_session_api::analyses::Analyses for AnalysesLevel<'_> {
     async fn keep(&self, cx: &CallContext, track: TrackRef) -> Reply<()> {
         let session = self.area.session(cx);
         let tasks = Arc::clone(&session.tasks);
-        crate::host::blocking(&*tasks, KEEP_TASK, move || sw_jobs::recipes::keep_derived(&*session, track)).await?
+        sw_session_host::host::blocking(&*tasks, KEEP_TASK, move || sw_jobs::recipes::keep_derived(&*session, track)).await?
     }
 
     async fn offers(&self, cx: &CallContext, track: TrackId) -> Reply<MaxLen<Vec<AnalysisOfferOwned>, OFFERS_MAX>> {
@@ -115,7 +115,7 @@ impl sw_session_api::analyses::Analyses for AnalysesLevel<'_> {
         let me = self.area.me(cx)?;
         let store = session.tapes().captures().store().clone();
         let known = known(self.area.process, &session);
-        let plan = sw_jobs::recompute::plan(&store, &known, track).map_err(|off| crate::calls::wrong_state(&off.short()))?;
+        let plan = sw_jobs::recompute::plan(&store, &known, track).map_err(|off| sw_session_host::calls::wrong_state(&off.short()))?;
         sw_jobs::recompute::run((&session, me), &plan)
     }
 
@@ -125,12 +125,12 @@ impl sw_session_api::analyses::Analyses for AnalysesLevel<'_> {
         let me = self.area.me(cx)?;
         let captures = session.tapes().captures().clone();
         let known = known(self.area.process, &session);
-        let no = |why: Refused| crate::calls::wrong_state(why.short());
+        let no = |why: Refused| sw_session_host::calls::wrong_state(why.short());
         if let Some(why) = refused(&captures, &known, (track, span)) {
             return Err(no(why));
         }
         let tasks = Arc::clone(&session.tasks);
-        let set = crate::host::blocking(&*tasks, SETTINGS_TASK, move || set((&session, me), (track, span))).await?;
+        let set = sw_session_host::host::blocking(&*tasks, SETTINGS_TASK, move || set((&session, me), (track, span))).await?;
         // it may have gone since it was looked at
         set.unwrap_or_else(|| Err(no(Refused::Unknown)))
     }
@@ -188,7 +188,7 @@ async fn script(
 ) -> Reply<JobId> {
     let held = Arc::clone(session);
     let start = move || sw_jobs::scripted::start((&held, actor), on, settings);
-    crate::host::blocking(&*session.tasks, SETTINGS_TASK, start).await?
+    sw_session_host::host::blocking(&*session.tasks, SETTINGS_TASK, start).await?
 }
 
 /// Starts the spectrogram of `track` on result lane `lane`, a new one over `span` with none; the browser computes none.

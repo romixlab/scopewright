@@ -3,8 +3,6 @@
 
 use super::{COMMAND, Decoded, Following, TASK, Turn, drop_output};
 use crate::decoders::Unready;
-use crate::host::blocking;
-use crate::lock::locked;
 use crate::marks;
 use crate::state::Session;
 use std::sync::Arc;
@@ -13,6 +11,8 @@ use sw_capture::Captures;
 use sw_decode::{Port, Why};
 use sw_jobs::{Busy, Ended};
 use sw_session_api::ChangeKind;
+use sw_session_host::host::blocking;
+use sw_session_host::lock::locked;
 
 /// What failed when the items of an older text do not go.
 const REPLACED: &str = "cleared of what an older text decoded";

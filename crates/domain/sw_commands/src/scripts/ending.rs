@@ -3,8 +3,6 @@
 //! is told.
 
 use super::Scripting;
-use crate::calls::connection;
-use crate::lock::locked;
 use crate::process::Process;
 use crate::state::Session;
 use crate::{Commands, marks};
@@ -12,6 +10,8 @@ use core::task::{Context, Poll, Waker};
 use sw_api_types::{ActorId, SessionId};
 use sw_script::{AtEnd, Closing, Value};
 use sw_session_api::ChangeKind;
+use sw_session_host::calls::connection;
+use sw_session_host::lock::locked;
 use sw_settings::ScriptEnd;
 use wire_weaver::CallContext;
 use wire_weaver::call::{BoxFuture, Error};

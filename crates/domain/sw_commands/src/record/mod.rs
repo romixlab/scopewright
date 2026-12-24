@@ -12,9 +12,7 @@
 mod followed;
 mod reopen;
 
-use crate::calls::{connection, invalid};
 use crate::lines;
-use crate::lock::locked;
 use crate::marks;
 use crate::process::Process;
 use crate::session::tape_name;
@@ -30,6 +28,8 @@ use sw_capture_api::{CaptureError, RECORD_SOURCES_MAX, RecordOntoOwned, RecordSp
 use sw_devices::{DeviceStream, Feed};
 use sw_session::{Joins, Stopped, TapeError, Tapes};
 use sw_session_api::{ChangeKind, WhenBack};
+use sw_session_host::calls::{connection, invalid};
+use sw_session_host::lock::locked;
 use sw_session_host::recorders::ClaimId;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};

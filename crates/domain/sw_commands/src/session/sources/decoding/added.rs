@@ -4,10 +4,10 @@
 //! What a decoder made still counts once it is detached or its text changed: the store hides such a run and keeps its
 //! bytes.
 
-use crate::lock::locked;
 use crate::state::Session;
 use std::sync::Weak;
 use sw_session::AddedBy;
+use sw_session_host::lock::locked;
 use ww_si::Count;
 use ww_si::units::Byte;
 

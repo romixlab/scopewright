@@ -3,7 +3,6 @@
 //! A question reads files and decodes, so it runs on a thread of its own; it holds no lock of the session. A caller that
 //! leaves stops its question.
 
-use crate::host::blocking;
 use crate::marks;
 use crate::process::Process;
 use crate::state::Session;
@@ -13,6 +12,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use sw_actors::clipped;
 use sw_capture_api::{ASK_WHY_MAX, AskErrorOwned, JsonTextOwned, READ_REPLY_MAX};
+use sw_session_host::host::blocking;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
 

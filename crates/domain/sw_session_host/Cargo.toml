@@ -1,6 +1,6 @@
 [package]
 name = "sw_session_host"
-description = "The process side of the open sessions: which are open and bound to whom, which records each stream, how fast each store fills"
+description = "The process side of the open sessions: their clock and background work, which are open and bound to whom, which records each stream, how fast each store fills"
 authors.workspace = true
 edition.workspace = true
 version.workspace = true
@@ -9,17 +9,29 @@ repository.workspace = true
 license.workspace = true
 publish = false
 
+[features]
+# HeldTasks, background work a test runs step by step
+test-support = []
+
 [dependencies]
+futures-channel = { workspace = true }
+futures-lite = { workspace = true }
 sw_actors = { workspace = true }
 sw_api_types = { workspace = true, features = ["std"] }
 # what a session's store holds, for the forecast of when it reaches its limit (PLAT-39)
 sw_capture = { workspace = true }
+sw_session = { workspace = true }
 sw_session_api = { workspace = true }
 sw_settings = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std"] }
 
-[dev-dependencies]
-ww_api = { workspace = true, features = ["std"] }
+# the page's clock, timers and event loop in place of the system's clock and threads (PLAT-6)
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+gloo-timers = { workspace = true, features = ["futures"] }
+wasm-bindgen-futures = { workspace = true }
+web-time = { workspace = true }
 
 [lints]
 workspace = true

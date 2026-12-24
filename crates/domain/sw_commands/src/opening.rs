@@ -10,8 +10,6 @@
 //! A close ends the caller's session and its connections move to the focused one; the only
 //! session gets a new untitled project in its place instead.
 
-use crate::calls::{connection, invalid, too_many};
-use crate::lock::locked;
 use crate::memory;
 use crate::process::Process;
 use crate::project::{self, After, Project};
@@ -26,6 +24,8 @@ use sw_api_types::SessionId;
 use sw_capture::{Captures, SessionClock};
 use sw_session::Tapes;
 use sw_session_api::{ChangeKind, SESSION_NAME_MAX, SESSIONS_MAX, SessionError};
+use sw_session_host::calls::{connection, invalid, too_many};
+use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;

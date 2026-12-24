@@ -1,7 +1,6 @@
 //! `session.history`: the caller's entries taken back and done again, and the feed of what changed.
 
 use super::{Reply, edit_in};
-use crate::calls::connection;
 use crate::edits::Args;
 use crate::following;
 use crate::process::Process;
@@ -9,6 +8,7 @@ use std::sync::Arc;
 use sw_api_types::EntryRef;
 use sw_session::{Editor, ItemError, Tapes};
 use sw_session_api::{Change, Revision, SessionError};
+use sw_session_host::calls::connection;
 use wire_weaver::CallContext;
 use wire_weaver::call::{Error, ItemStream};
 use wire_weaver::stream::{Cursor, Positioned};

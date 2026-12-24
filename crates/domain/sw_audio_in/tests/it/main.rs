@@ -17,8 +17,9 @@ use sw_api::sw_api_types::{DeviceKeyOwned, RoleOwned};
 use sw_api::sw_devices_api::Hub as _;
 use sw_audio_in::place::{Label, Place};
 use sw_audio_in::{Act, Acted, Reach, Readings};
-use sw_commands::{Clock as _, Commands, SystemClock, Threads};
+use sw_commands::Commands;
 use sw_devices::{FakeHub, SOUND_KEY_PREFIX, SoundPort};
+use sw_session_host::{Clock as _, SystemClock, Threads};
 use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
 

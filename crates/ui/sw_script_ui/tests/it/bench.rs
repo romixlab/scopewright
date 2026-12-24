@@ -10,7 +10,7 @@ use sw_agent::{Preset, Program, Seat, Shown, TellError, TileId, Token};
 use sw_api::Scopewright as _;
 use sw_api::sw_session_api::{History as _, Project as _, ProjectPathOwned, Session as _};
 use sw_api_types::{ActorKind, Face};
-use sw_commands::{Clock as _, Commands, Limits, Served, SystemClock, Threads};
+use sw_commands::{Commands, Limits, Served};
 use sw_mock_portwright::MockPortwright;
 use sw_panel_testkit::{Bench, Opened, until};
 use sw_script_api::{
@@ -19,6 +19,7 @@ use sw_script_api::{
 };
 use sw_script_rhai::Rhai;
 use sw_script_ui::ScriptWidget;
+use sw_session_host::{Clock as _, SystemClock, Threads};
 use sw_settings::ScriptsSettings;
 use wire_weaver::{CallContext, ConnectionId};
 use ww_api::prelude::MaxLen;

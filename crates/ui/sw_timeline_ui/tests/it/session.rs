@@ -4,7 +4,8 @@
 use std::ops::Deref;
 use std::sync::Arc;
 use sw_actors::Actors;
-use sw_commands::{Clock, Commands, HeldTasks, Limits, Served, SettledTasks};
+use sw_commands::{Commands, Limits, Served, SettledTasks};
+use sw_session_host::{Clock, HeldTasks};
 
 /// A session's [Commands] on [SettledTasks]: the harness waits for its disk work, saves, spills, reads and analyses
 /// before each frame ends.

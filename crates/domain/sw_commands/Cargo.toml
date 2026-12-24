@@ -10,7 +10,6 @@ license.workspace = true
 publish = false
 
 [features]
-# HeldTasks, background work a test runs step by step, for the tests of the crates that save a session;
 # SettledTasks, background work a UI test waits for each frame; and
 # CountingUpdater, an app's updater that counts what it is asked to do
 test-support = []
@@ -58,7 +57,7 @@ sw_library_api = { workspace = true, features = ["local"] }
 sw_paths = { workspace = true }
 sw_session = { workspace = true }
 sw_session_api = { workspace = true, features = ["local"] }
-# the sessions open in the process, the streams each records and how fast each store fills (PLAT-8, PLAT-39)
+# the clock, the background work, the sessions open in the process and the streams each records (PLAT-8, PLAT-39)
 sw_session_host = { workspace = true }
 # the presets of the bursts lanes (TL-15), and the session settings (PLAT-8): when a file opened is offered a tape
 # of its own, how much a session keeps in RAM and when it moves to disk
@@ -100,10 +99,8 @@ trash = { workspace = true }
 # the space left on the disk of a project (REC-1)
 fs4 = { workspace = true }
 
-# the page's clock, timers and event loop in place of the system's clock and threads (PLAT-6)
+# the page's clock in place of the system's (PLAT-6)
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-gloo-timers = { workspace = true, features = ["futures"] }
-wasm-bindgen-futures = { workspace = true }
 web-time = { workspace = true }
 
 [dev-dependencies]
@@ -119,6 +116,7 @@ sw_decode_api = { workspace = true }
 # the demo's pretend dongle, as the app gives it
 sw_demo_dongle = { workspace = true }
 sw_fake_device = { workspace = true }
+sw_session_host = { workspace = true, features = ["test-support"] }
 sw_hub_testkit = { workspace = true }
 # a dongle with a converter and pins
 sw_mock_portwright = { workspace = true }
