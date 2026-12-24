@@ -317,7 +317,7 @@ fn who_follows_an_ended_run_hears_of_it_before_its_lines() {
     assert_eq!(told, ["2 lines", "one", "two"]);
 }
 
-/// What the agent's `call` did, once it is answered or a question of the agent waits: whether it went through unasked.
+/// Checks that the agent's `call` waits for the person and is refused at a no.
 #[track_caller]
 fn asks_first(bench: &Bench, call: impl Future<Output = bool>) {
     let mut call = std::pin::pin!(call);
@@ -333,15 +333,18 @@ fn asks_first(bench: &Bench, call: impl Future<Output = bool>) {
 
 #[test]
 fn an_agent_that_stops_an_actor_asks_first_when_a_person_started_its_run() {
-    let bench = Bench::new();
-    let run = bench.start(&person(), &on_and_wait(""), true).expect("it starts");
-    bench.until(|| (!bench.lines(run).is_empty()).then_some(()));
-    let status = || block_on(bench.served.scripts().status(&person(), run)).expect("the run is kept");
-    for whom in [Some(status().actor), None] {
+    for is_named in [true, false] {
+        // a question the person refused is not put again at once, so each has a bench of its own
+        let bench = Bench::new();
+        let run = bench.start(&person(), &on_and_wait(""), true).expect("it starts");
+        bench.until(|| (!bench.lines(run).is_empty()).then_some(()));
+        let status = || block_on(bench.served.scripts().status(&person(), run)).expect("the run is kept");
+        let actor = status().actor;
+        let whom = is_named.then_some(actor);
         asks_first(&bench, async { bench.served.actors().stop(&agent(), whom).await.is_ok() });
         assert!(status().ended.is_none(), "it still runs");
+        block_on(bench.served.actors().stop(&person(), Some(actor))).expect("a person stops it unasked");
+        bench.ended(run);
+        block_on(bench.served.actors().stop(&agent(), None)).expect("no run of a person is left: a stop is free");
     }
-    block_on(bench.served.actors().stop(&person(), Some(status().actor))).expect("a person stops it unasked");
-    bench.ended(run);
-    block_on(bench.served.actors().stop(&agent(), None)).expect("no run of a person is left: a stop is free");
 }
