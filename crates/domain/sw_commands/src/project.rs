@@ -417,6 +417,9 @@ pub(crate) fn close(session: &Session, discard: bool, after: After) -> Reply<()>
     if crate::saving::runs(session) {
         return Err(crate::saving::busy());
     }
+    if session.page_saving.load(Ordering::Acquire) {
+        return Err(crate::page_files::busy());
+    }
     if !discard {
         unsaved_refused(session, project.as_ref())?;
     }
