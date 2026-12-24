@@ -3,7 +3,7 @@
 //! event table and the histogram name them.
 
 use core::fmt::Write as _;
-use sw_describe::{Decimals, Describe, Description, FieldValue, Holds, ItemKind};
+use sw_describe::{Decimals, Describe, Description, FieldDef, FieldValue, Holds, ItemKind};
 use ww_api::prelude::DeserializeShrinkWrapOwned as _;
 use ww_can_bus::{CanId, FrameKind, RxFrameOwned};
 
@@ -22,6 +22,15 @@ pub const FRAME_FD: u8 = 2;
 /// The field of a frame's identifier: what a filter of an ID range reads.
 pub const ID_FIELD: &str = "id";
 
+/// The fields of a frame.
+const FIELDS: &[FieldDef] = &[
+    FieldDef::integer(ID_FIELD, ""),
+    FieldDef::flag("extended"),
+    FieldDef::integer("length", "B"),
+    FieldDef::bytes("data"),
+    FieldDef::text("kind"),
+];
+
 /// Tells an [RxFrameOwned] in shrink_wrap bytes, as a bus's frame track stores it.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct FrameDescriber;
@@ -29,6 +38,10 @@ pub struct FrameDescriber;
 impl Describe for FrameDescriber {
     fn kind(&self) -> ItemKind {
         ItemKind { krate: FRAME_CRATE, path: FRAME_PATH }
+    }
+
+    fn fields(&self) -> Option<&'static [FieldDef]> {
+        Some(FIELDS)
     }
 
     fn holds(&self) -> Option<Holds> {
@@ -179,5 +192,11 @@ mod tests {
         let id = told.fields().iter().find(|field| field.name == ID_FIELD).expect("an id field");
         assert_eq!(id.value, FieldValue::Integer { value: 0x10F, unit: "".into() });
         assert!(FrameDescriber.describe(&[0xFF; 3], 0, 3).is_none(), "bytes that are no frame tell nothing");
+    }
+
+    #[test]
+    fn it_declares_every_field_it_tells() {
+        let told = told(&payload(standard(0x123), FrameKind::Data, &[0x01, 0xA2, 0xFF]));
+        assert!(told.fields().iter().all(|field| FIELDS.iter().any(|def| def.takes(field))), "{told:?}");
     }
 }

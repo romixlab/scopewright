@@ -3,7 +3,7 @@
 //! so a filter and the event table name them.
 
 use eventfull_audio_in::{EventOwned, NoticeOwned, StopCauseOwned};
-use sw_describe::{Describe, Description, FieldValue, Holds, ItemKind};
+use sw_describe::{Describe, Description, FieldDef, FieldValue, Holds, ItemKind};
 use ww_api::prelude::DeserializeShrinkWrapOwned as _;
 
 /// The crate that defines a stream's event.
@@ -18,6 +18,18 @@ pub const EVENT_LOSS: u8 = 1;
 /// Class of an event after which samples are other than before: the device's gain or mute, bits set below the valid.
 pub const EVENT_CHANGE: u8 = 2;
 
+/// The fields of the events of every kind; one event has those of its kind.
+const FIELDS: &[FieldDef] = &[
+    FieldDef::text("event"),
+    FieldDef::integer("frame", ""),
+    FieldDef::integer("lost", ""),
+    FieldDef::integer("samples", ""),
+    FieldDef::integer("offset", ""),
+    FieldDef::integer("events", ""),
+    FieldDef::number("gain", "dB"),
+    FieldDef::flag("muted"),
+];
+
 /// Tells an [EventOwned] in shrink_wrap bytes, as the events track of a sound card's recording stores it.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct EventDescriber;
@@ -25,6 +37,10 @@ pub struct EventDescriber;
 impl Describe for EventDescriber {
     fn kind(&self) -> ItemKind {
         ItemKind { krate: EVENT_CRATE, path: EVENT_PATH }
+    }
+
+    fn fields(&self) -> Option<&'static [FieldDef]> {
+        Some(FIELDS)
     }
 
     fn holds(&self) -> Option<Holds> {

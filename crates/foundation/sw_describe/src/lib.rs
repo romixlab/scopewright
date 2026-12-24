@@ -2,10 +2,12 @@
 //! and its fields. The domain crate that owns an item type writes it once, through [Describe]; the timeline draws it,
 //! `capture.items` answers with it.
 
+mod field_def;
 mod number;
 mod row;
 
 pub use exact_units::format::Decimals;
+pub use field_def::{FieldDef, FieldKind, bytes_of_hex};
 pub use number::DECIMALS;
 pub use row::{Place, Row, Tone};
 
@@ -40,6 +42,12 @@ pub trait Describe: Send + Sync {
 
     /// What a lane of its items holds: the line in the lane's head. `None`, by default, shows the type's name there.
     fn holds(&self) -> Option<Holds> {
+        None
+    }
+
+    /// Every field its items can have, in the order they are told: the columns of a table, known before any item is read
+    /// (FILE-17). `None`, by default, for a type whose items name their fields themselves.
+    fn fields(&self) -> Option<&'static [FieldDef]> {
         None
     }
 
