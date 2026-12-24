@@ -19,7 +19,9 @@ use sw_script_api::{ScriptId, ScriptRevision};
 use sw_session_api::{ResultLane, SCRIPT_TRACKS_MAX};
 use wire_weaver::shrink_wrap::SerializeShrinkWrapOwned;
 use ww_api::prelude::*;
+use ww_si::Count;
 use ww_si::exact_units::Ratio64;
+use ww_si::units::Item;
 use ww_tape::summary::{SeriesStats, SeriesSummarySpec};
 use ww_tape::{
     ClockNum, DimensionOwned, Element, ElementDesc, Ends, EventsDef, GridDefOwned, ItemsOwned, Magnitude, TrackDefOwned, TrackKey,
@@ -132,7 +134,7 @@ pub(super) struct Written {
     /// The tracks, in the order the script made them; never empty.
     pub(super) tracks: Vec<TrackRef>,
     /// The values and items on all of them.
-    pub(super) items: u64,
+    pub(super) items: Count<Item, u64>,
 }
 
 impl Written {
@@ -181,7 +183,7 @@ pub(super) fn write(target: &Target<'_>, options: RunOptions, made: Vec<MadeTrac
     match on.all(made) {
         Ok((tracks, items)) => Ok(Written {
             tracks: tracks.into_iter().map(|track| TrackRef { run, track }).collect(),
-            items,
+            items: Count::new(items),
         }),
         Err(error) => {
             // closed first: a run still written is not dropped

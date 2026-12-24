@@ -530,7 +530,7 @@ fn show<H: Host>(
         whole::drop_run(captures, new.run);
         return Err(format!("the result does not show: {error}"));
     }
-    let listed = whole::swap(&KIND, (session, captures), task.job, (new, written.items), |part| {
+    let listed = whole::swap(&KIND, (session, captures), task.job, (new, written.items.get()), |part| {
         part.made = Some(MadeWith { revision, settings: task.settings.clone() });
         part.more = written.tracks.iter().skip(1).copied().collect();
     });

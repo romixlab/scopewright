@@ -13,6 +13,7 @@ use sw_capture::eventfull_store::{HeldRun, NumberBufs, StoreError, zero_of};
 use sw_capture::{Captures, Tick, TickSpan};
 use sw_script::analysis::Spend;
 use sw_script::{Edge, Samples, Stats, Steps};
+use ww_si::units::Sample;
 use ww_si::{Count, Nanos};
 use ww_tape::{ElementDesc, ItemNum, ItemsOwned, SeriesTimeline};
 
@@ -84,7 +85,7 @@ pub(super) struct StoreSamples {
 #[derive(Clone, Copy)]
 struct Node {
     first: u64,
-    items: u64,
+    items: Count<Sample, u64>,
     min: f64,
     max: f64,
     sum: f64,
@@ -241,7 +242,7 @@ impl StoreSamples {
         }
         let mut next = range.start;
         for node in self.nodes(level, &range)? {
-            let end = node.first.saturating_add(node.items);
+            let end = node.first.saturating_add(node.items.get());
             if node.first < next || end > range.end {
                 continue;
             }
@@ -275,7 +276,7 @@ impl StoreSamples {
                 let (one, other) = (channel.min.first()?.as_f64() * gain, channel.max.first()?.as_f64() * gain);
                 Some(Node {
                     first: node.first_item,
-                    items: node.items,
+                    items: Count::new(node.items),
                     min: one.min(other),
                     max: one.max(other),
                     sum: channel.sum.first()? * gain,
@@ -315,26 +316,26 @@ impl StoreSamples {
     }
 }
 
-/// `count` as a float: rounded past 2^53, which no count of samples reaches.
+/// `whole` as a float: rounded past 2^53, which no number of samples reaches.
 #[expect(clippy::cast_precision_loss, reason = "rounded past 2^53, as the doc says")]
-fn float(count: u64) -> f64 {
-    count as f64
+fn float(whole: u64) -> f64 {
+    whole as f64
 }
 
 /// The least, the greatest and the sum of what a walk hands on.
 #[derive(Default)]
 struct Sum {
-    count: u64,
+    count: Count<Sample, u64>,
     range: Option<(f64, f64)>,
     sum: f64,
 }
 
 impl Sum {
-    fn add(&mut self, (min, max): (f64, f64), (sum, count): (f64, u64)) {
+    fn add(&mut self, (min, max): (f64, f64), (sum, count): (f64, Count<Sample, u64>)) {
         let (low, high) = self.range.unwrap_or((min, max));
         self.range = Some((low.min(min), high.max(max)));
         self.sum += sum;
-        self.count = self.count.saturating_add(count);
+        self.count = Count::new(self.count.get().saturating_add(count.get()));
     }
 }
 
@@ -346,7 +347,7 @@ impl Collect for Sum {
 
     fn samples(&mut self, _first: u64, values: &[f64]) -> bool {
         for value in values {
-            self.add((*value, *value), (*value, 1));
+            self.add((*value, *value), (*value, Count::new(1)));
         }
         true
     }
@@ -401,8 +402,8 @@ impl Samples for StoreSamples {
         Some(Stats {
             min,
             max,
-            mean: sum.sum / float(sum.count),
-            count: Count::new(sum.count),
+            mean: sum.sum / float(sum.count.get()),
+            count: sum.count,
         })
     }
 
@@ -473,7 +474,7 @@ pub(super) mod tests {
     }
 
     fn node(first: u64, items: u64, (min, max): (f64, f64)) -> Node {
-        Node { first, items, min, max, sum: 0.0 }
+        Node { first, items: Count::new(items), min, max, sum: 0.0 }
     }
 
     fn crossings(max: usize) -> Crossings {
@@ -518,7 +519,7 @@ pub(super) mod tests {
         let mut sum = Sum::default();
         sum.node(&Node { sum: 6.0, ..node(0, 3, (1.0, 3.0)) });
         sum.samples(3, &[-2.0]);
-        assert_eq!((sum.range, sum.count), (Some((-2.0, 3.0)), 4), "the least of all, the greatest of all");
+        assert_eq!((sum.range, sum.count.get()), (Some((-2.0, 3.0)), 4), "the least of all, the greatest of all");
         assert!((sum.sum - 4.0).abs() < 1e-12, "the sum of both");
     }
 }
