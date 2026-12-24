@@ -205,17 +205,7 @@ impl Answer {
                 Ok(told(model, &ty, json))
             }
             Self::Done => answer.into_bytes().map(|_empty| Value::Null).map_err(FaceError::Call),
-            Self::Written(error) => match answer.into_written().map_err(FaceError::Call)? {
-                Written::Done => Ok(Value::Null),
-                Written::Refused(encoded) => {
-                    let error = error.ok_or_else(|| FaceError::model("a write was refused with an error its property does not name"))?;
-                    let answered = TypeOwned::Result {
-                        ok_ty: Box::new(TypeOwned::Tuple(Vec::new())),
-                        err_ty: Box::new(error),
-                    };
-                    Ok(told(model, &answered, value_json(model, &answered, &encoded)?))
-                }
-            },
+            Self::Written(error) => written(model, error, answer.into_written().map_err(FaceError::Call)?),
             Self::Indices => {
                 let encoded = answer.into_bytes().map_err(FaceError::Call)?;
                 let indices = ValidIndicesOwned::from_ww_bytes_owned(&encoded).map_err(|error| FaceError::Model(Box::new(error)))?;
@@ -225,6 +215,19 @@ impl Answer {
             }
         }
     }
+}
+
+/// How a write ended, as JSON; `error` is the type of the property's error.
+fn written(model: &ApiBundleOwned, error: Option<TypeOwned>, ended: Written) -> Result<Value, FaceError> {
+    let Written::Refused(encoded) = ended else {
+        return Ok(Value::Null);
+    };
+    let error = error.ok_or_else(|| FaceError::model("a write was refused with an error its property does not name"))?;
+    let answered = TypeOwned::Result {
+        ok_ty: Box::new(TypeOwned::Tuple(Vec::new())),
+        err_ty: Box::new(error),
+    };
+    Ok(told(model, &answered, value_json(model, &answered, &encoded)?))
 }
 
 /// The `encoded` value of type `ty` as JSON.

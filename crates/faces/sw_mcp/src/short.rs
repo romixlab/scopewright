@@ -35,6 +35,11 @@ impl Named {
         if let Some(forms) = forms(schema) {
             return self.either(schema, forms, defs);
         }
+        self.typed(schema, defs)
+    }
+
+    /// A schema that says its `type`.
+    fn typed(&mut self, schema: &Value, defs: &Definitions) -> String {
         match schema["type"].as_str() {
             Some("object") => self.object(schema, defs),
             Some("array") => self.list(schema, defs),

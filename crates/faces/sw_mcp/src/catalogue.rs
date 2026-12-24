@@ -381,16 +381,8 @@ pub(crate) struct Page<'a> {
 /// The `page` of the list: `{ "commands": [..], "next": path or null }`.
 pub(crate) async fn list(root: &Root, cx: &CallContext, page: &Page<'_>) -> Result<Value, FaceError> {
     let Page { prefix, after, limit, reply_max } = *page;
-    let model = root_model(root)?;
-    let mut entries = Vec::new();
-    walk(&model, &model.root, "", &mut entries);
-    for entry in &mut entries {
-        entry.not_built = mark_of(&entry.path);
-    }
-    if DEVICES.starts_with(prefix) || prefix.starts_with(DEVICES) {
-        devices(root, cx, &mut entries).await?;
-    }
-    let mut chosen = entries
+    let mut chosen = entries(root, cx, prefix)
+        .await?
         .into_iter()
         .filter(|entry| entry.path.starts_with(prefix))
         .skip_while(|entry| after.is_some_and(|after| entry.path != after));
@@ -411,6 +403,20 @@ pub(crate) async fn list(root: &Root, cx: &CallContext, page: &Page<'_>) -> Resu
         last = Some(entry.path);
     }
     Ok(json!({ "commands": commands, "next": Value::Null }))
+}
+
+/// The app's own entries, and those of the devices where `prefix` may mean them.
+async fn entries(root: &Root, cx: &CallContext, prefix: &str) -> Result<Vec<Entry>, FaceError> {
+    let model = root_model(root)?;
+    let mut entries = Vec::new();
+    walk(&model, &model.root, "", &mut entries);
+    for entry in &mut entries {
+        entry.not_built = mark_of(&entry.path);
+    }
+    if DEVICES.starts_with(prefix) || prefix.starts_with(DEVICES) {
+        devices(root, cx, &mut entries).await?;
+    }
+    Ok(entries)
 }
 
 /// The devices by role, each with its commands from its own model.
