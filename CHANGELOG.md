@@ -132,6 +132,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The notice about text an agent copied shows its start and names the agent's PC if another (AI-25).
 - Starting an agent on another PC ends what still runs there of its tile, or says it cannot (AI-32).
 - An agent or script asks before it ends a recording: another project's, or its own by closing it (AI-3).
+- Agents leave room for the person's projects; one in a tile asks before it changes what all projects share (AI-27).
 
 ## [0.35.0] - 2026-12-23
 

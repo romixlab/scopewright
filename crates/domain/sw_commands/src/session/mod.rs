@@ -265,8 +265,8 @@ impl sw_session_api::Session for SessionArea<'_> {
         tabs::asked(self.process, cx, session)
     }
 
-    async fn set_colour(&self, _cx: &CallContext, session: SessionId, index: Index<Entry, u8>) -> Reply<()> {
-        colour::set_colour(self.process, session, index)
+    async fn set_colour(&self, cx: &CallContext, session: SessionId, index: Index<Entry, u8>) -> Reply<()> {
+        colour::set_colour(self.process, cx, (session, index))
     }
 
     #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser keeps no project files"))]

@@ -111,3 +111,41 @@ async fn a_project_that_records_stays_open() {
     let (_, ()) = tokio::join!(ask(&client, "execute", "session.project.discard_and_close", json!({})), says_yes(&bench));
     until("the person's yes closes it", || !bench.commands.any_records()).await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_person_still_opens_a_project() {
+    let bench = Bench::new();
+    let (client, _host, _shown, _door) = far(&bench).await;
+    let mut made = 0;
+    let refused = loop {
+        let (is_error, answer) = ask(&client, "execute", "session.new", json!({ "name": format!("p{made}") })).await;
+        if is_error || answer.contains("Err") {
+            break answer;
+        }
+        made += 1;
+        assert!(made < 40, "no end to the projects of an agent");
+    };
+    assert!(made > 1 && refused.contains("TooMany"), "{made}: {refused}");
+    let name = MaxLen::new("mine".to_owned()).expect("short");
+    let mine = bench.commands.clone().served().session().new(&CallContext::local(), name).await;
+    assert!(mine.is_ok(), "no room after {made} projects of the agent: {mine:?}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn what_all_projects_share_is_the_persons_to_change() {
+    let bench = Bench::new();
+    let (client, _host, _shown, _door) = far(&bench).await;
+    let own = bench.commands.focused();
+    let name = MaxLen::new("other project".to_owned()).expect("short");
+    let other = bench.commands.clone().served().session().new(&CallContext::local(), name).await.expect("made");
+    let colour = async |of: u32| ask(&client, "execute", "session.set_colour", json!({ "session": of, "index": 3 })).await;
+    let (theirs, its) = (colour(other.0).await, colour(own.0).await);
+    assert!(theirs.0 || theirs.1.contains("Err"), "another project keeps its colour: {theirs:?}");
+    assert!(!its.0 && its.1.contains("Ok"), "its own takes one: {its:?}");
+    is_asked(&bench, &client, ("layouts.load", json!({ "name": "bench" }))).await;
+    let takes = json!({
+        "source": { "role": "mic", "path": "samples" },
+        "layout": { "spread": "Together", "onto": "New", "off": [] },
+    });
+    is_asked(&bench, &client, ("session.sources.lay_out", takes)).await;
+}

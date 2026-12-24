@@ -69,7 +69,7 @@ pub(crate) async fn compare(process: &Process, cx: &CallContext, ids: &[SessionI
     let paths: Vec<&Path> = files.iter().map(PathBuf::as_path).collect();
     let wall_zero = process.common().clock.wall_zero();
     let name = MaxLen::new(UNTITLED.to_owned()).expect("the name is short");
-    let made = opening::make(process, name, |record| {
+    let made = opening::make((process, cx), name, |record| {
         let (mut tapes, project) = project::created(&folders, (record, wall_zero), file.clone())?;
         tapes.compare(&paths, alignment).map_err(|e| fault(&e))?;
         Ok((tapes, Some(project)))
@@ -179,7 +179,7 @@ pub(crate) fn opened(process: &Process, cx: &CallContext, folders: &Folders, ses
     let mut members = Vec::new();
     for (project, file) in files {
         let place = (folders, references_in.as_deref());
-        if let Some(member) = member_session(process, place, project, file.as_deref())? {
+        if let Some(member) = member_session((process, cx), place, project, file.as_deref())? {
             members.push(member);
         }
     }
@@ -195,7 +195,7 @@ fn attached_path(captures: &Captures, project: ProjectId) -> Option<PathBuf> {
 /// folder given with them; `None` for a project of no file, as a spilled one whose session closed.
 #[cfg(not(target_arch = "wasm32"))]
 fn member_session(
-    process: &Process,
+    (process, cx): (&Process, &CallContext),
     (folders, references_in): (&Folders, Option<&Path>),
     project: ProjectId,
     file: Option<&Path>,
@@ -208,7 +208,7 @@ fn member_session(
     };
     let name = MaxLen::new(UNTITLED.to_owned()).expect("the name is short");
     let wall_zero = process.common().clock.wall_zero();
-    let made = opening::make(process, name, |record| {
+    let made = opening::make((process, cx), name, |record| {
         project::opened(folders, (record, wall_zero), (file.to_path_buf(), references_in)).map(|(tapes, project)| (tapes, Some(project)))
     })?;
     Ok(Some(made))
@@ -301,7 +301,7 @@ pub(crate) fn route(
         let folders = locked(&process.folders).clone().ok_or_else(|| Error::unavailable(project::NO_FILES))?;
         let references_in = project::references_in(&folders, &process.actors, cx)?;
         let place = (&folders, references_in.as_deref());
-        member_session(process, place, first.project, attached_path(&captures, first.project).as_deref())?
+        member_session((process, cx), place, first.project, attached_path(&captures, first.project).as_deref())?
     };
     #[cfg(target_arch = "wasm32")]
     let to = holder(process, first.project);

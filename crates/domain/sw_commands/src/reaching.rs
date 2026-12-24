@@ -16,8 +16,11 @@ const CLOSING: [&str; 2] = ["session.project.close", "session.project.discard_an
 /// The commands that take a device from the role in their arguments, or open it anew.
 const TAKING: [&str; 5] = ["hub.bind", "hub.connect", "hub.disconnect", "hub.move_to", "hub.remove"];
 
-/// The command that gives the devices the roles of a layout, whichever those are.
+/// The command that gives the devices the roles of a layout, whichever those are, and arranges every window.
 const SEATING: &str = "layouts.load";
+
+/// The command that sets how every project records a sound card.
+const SOUND: &str = "session.sources.lay_out";
 
 /// Whether the call at `path` of the caller of `cx`, with the arguments `args`, asks the person even where the policy
 /// allows it: `None` for arguments that are not known whole.
@@ -26,7 +29,8 @@ pub(crate) fn asks(process: &Process, cx: &CallContext, (path, args): (&str, Opt
         _ if OPENING.contains(&path) => process.actors.is_far(connection(cx)),
         _ if CLOSING.contains(&path) => process.session(cx).recording().load(Ordering::Acquire),
         _ if TAKING.contains(&path) => cuts(process, cx, args),
-        SEATING => !recorded_elsewhere(process, cx).is_empty(),
+        SEATING => process.seated_in(connection(cx)).is_some() || !recorded_elsewhere(process, cx).is_empty(),
+        SOUND => process.seated_in(connection(cx)).is_some(),
         _ => false,
     }
 }
