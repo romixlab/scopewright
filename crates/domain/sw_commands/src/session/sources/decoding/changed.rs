@@ -1,7 +1,8 @@
 //! What an attachment does when the text of its script changed: it compiles the new one, and lets the items of the old
 //! one go run by run.
 
-use super::{COMMAND, Decoded, Following, TASK, Turn, drop_output};
+use super::added::drop_output;
+use super::{COMMAND, Decoded, Following, TASK, Turn};
 use crate::decoders::Unready;
 use crate::host::blocking;
 use crate::lock::locked;
@@ -29,10 +30,10 @@ pub(super) enum Next {
 
 impl Following {
     /// Drops what the text before made of the runs that `is_done` names.
-    pub(super) fn drop_stale(&mut self, captures: &Captures, is_done: impl Fn(&Decoded) -> bool) {
+    pub(super) fn drop_stale(&mut self, (session, captures): (&Session, &Captures), is_done: impl Fn(&Decoded) -> bool) {
         for old in self.stale.extract_if(.., |old| is_done(old)) {
             // in another store the run may never have come along
-            if let Err(error) = drop_output(captures, &old) {
+            if let Err(error) = drop_output(session, captures, &old) {
                 marks::project_failed(REPLACED, &error);
             }
         }
@@ -43,7 +44,7 @@ impl Following {
     pub(super) fn drop_replaced(&mut self, session: &Session) {
         let captures = session.tapes().captures().clone();
         let kept: Vec<RunId> = self.decoded.iter().filter(|new| new.output.is_none()).map(|new| new.input).collect();
-        self.drop_stale(&captures, |old| !kept.contains(&old.input));
+        self.drop_stale((session, &captures), |old| !kept.contains(&old.input));
     }
 
     /// Takes the script's text as it is now.
@@ -78,6 +79,14 @@ impl Following {
         }
     }
 
+    /// Takes the jobs that failed or were ended with the text before off the session's list: the new text starts clean.
+    pub(super) fn forget_jobs(&mut self, session: &Session) {
+        for job in self.unsettled.drain(..) {
+            session.work.jobs().forget(job);
+        }
+        session.note(ChangeKind::Jobs);
+    }
+
     /// Tells why the text decodes nothing, as a job that failed; with every job of the session running, the next look
     /// tries again.
     pub(super) fn tell(&mut self, session: &Session) {
@@ -87,6 +96,7 @@ impl Following {
         match started {
             Ok((job, _)) => {
                 session.work.jobs().end(job, Ended::Failed(&why));
+                self.unsettled.push(job);
                 session.note(ChangeKind::Jobs);
             }
             Err(Busy) => self.untold = Some(why),
@@ -100,10 +110,10 @@ impl Following {
         if old.is_empty() {
             return;
         }
-        let captures = turn.captures.clone();
+        let (held, captures) = (Arc::clone(&session), turn.captures.clone());
         let dropped = blocking(&*session.tasks, TASK, move || {
             for old in &old {
-                if let Err(error) = drop_output(&captures, old) {
+                if let Err(error) = drop_output(&held, &captures, old) {
                     marks::project_failed(REPLACED, &error);
                 }
             }

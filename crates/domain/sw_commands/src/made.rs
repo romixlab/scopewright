@@ -32,8 +32,6 @@ type Reply<T> = Result<T, CallError<CaptureError>>;
 const VALUE_FIELD: &str = "value";
 /// Longest number written out in full in an item's title, in bytes; a longer one is written with an exponent.
 const NUMBER_TEXT_MAX: usize = 24;
-/// Bytes an item takes beside its payload, at most: its start, its end and its length.
-const ITEM_HEAD_BYTES: u64 = 24;
 /// Made tracks leave one part in this many of the session's RAM limit free, for what is recorded beside them and for
 /// what the store holds in chunks still open.
 const FREE_PART: u64 = 8;
@@ -103,12 +101,12 @@ pub(crate) fn end_left(session: &Session) {
 }
 
 /// Refuses `payloads` that leave less than one part in [FREE_PART] of `session`'s RAM limit free. A session that writes
-/// a file, or drops its oldest data, takes them.
+/// a file, or drops its oldest data, takes them; [Tapes::count_added] bounds what it takes in all.
 fn fits(session: &Session, payloads: &[MadePayload]) -> Reply<()> {
     let memory_max = session.tapes().captures().memory_max();
     let free = memory_max.map_or(0, |max| max.get() / FREE_PART);
-    let sizes = payloads.iter().map(|payload| (payload.bytes.len() as u64).saturating_add(ITEM_HEAD_BYTES));
-    match room_for(session, Bytes::new(sizes.fold(free, u64::saturating_add))) {
+    let size = MadePayload::size(payloads).get();
+    match room_for(session, Bytes::new(size.saturating_add(free))) {
         Room::Fits => Ok(()),
         Room::Spill => Err(Error::unavailable("the session's memory is nearly full: save the project, or spill it to disk").into()),
         Room::Full(_) => Err(Error::unavailable("the session's memory is nearly full, and it has no disk to go on").into()),
@@ -164,6 +162,7 @@ fn answer(error: MadeError) -> CallError<CaptureError> {
         MadeError::NotOwner => Error::denied(error.to_string()).into(),
         MadeError::OutOfOrder => CallError::Api(CaptureError::OutOfOrder),
         MadeError::NoSpans | MadeError::Backward => CallError::Api(CaptureError::WrongValue),
+        MadeError::Full(_) => Error::unavailable(error.to_string()).into(),
         MadeError::Store { .. } | MadeError::Tape(_) => {
             let cause = core::error::Error::source(&error).map(|cause| format!(": {cause}")).unwrap_or_default();
             Error::internal(format!("{error}{cause}")).into()

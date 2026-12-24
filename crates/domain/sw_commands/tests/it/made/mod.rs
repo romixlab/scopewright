@@ -1,5 +1,6 @@
 //! `capture.create_tracks`, `append` and `finish` (SCR-1): tracks an agent makes and fills, one run per call.
 
+mod budget;
 mod races;
 
 use crate::memory::{MIB, limits, storage};

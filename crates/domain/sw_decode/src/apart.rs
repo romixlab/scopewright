@@ -1,7 +1,7 @@
 //! A decoder in the app on a thread of its own: a crash ends that thread, and one that hangs is left behind on it.
 
 use crate::pass::DecodeError;
-use crate::running::Host;
+use crate::running::{Fed, Host};
 use core::fmt;
 use core::time::Duration;
 use std::sync::Arc;
@@ -9,6 +9,10 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, sync_channel};
 use sw_decode_api::DecoderKind;
 use sw_link::{Engine, EngineError, StepOwned, WorkOwned};
 use ww_si::Millis;
+
+/// The stack of the thread of a decoder made at run time, in bytes: as much as a script's run has, since a value within
+/// a script's limits nests as deep here. Only what is used takes memory.
+const MADE_STACK_SIZE: usize = 256 * 1024 * 1024;
 
 /// How a decoder fails in the app.
 #[derive(Debug)]
@@ -52,7 +56,7 @@ enum Ask {
 }
 
 /// What a decoder made of one [Ask]; `None` once it is made itself.
-type Answer = Result<Option<StepOwned>, EngineError>;
+type Answer = Result<Option<Fed>, EngineError>;
 
 /// One decoder on its thread, which ends once this is dropped and the decoder returned.
 pub(crate) struct Apart {
@@ -73,29 +77,32 @@ impl Apart {
         let (asks, asked) = sync_channel(1);
         let (answer, answers) = sync_channel(1);
         let params = params.to_vec();
-        let thread = std::thread::Builder::new().name("decoder".to_owned());
+        let mut thread = std::thread::Builder::new().name("decoder".to_owned());
+        if !kind.is_linked() {
+            thread = thread.stack_size(MADE_STACK_SIZE);
+        }
         thread.spawn(move || run(kind, &params, (&asked, &answer))).map_err(AppError::Thread)?;
         let apart = Self { id, host: Arc::clone(host), asks, answers };
         apart.answer()?;
         Ok(apart)
     }
 
-    /// Feeds it `batch`; after an error it is not to be used again.
-    pub(crate) fn feed(&self, batch: Vec<WorkOwned>) -> Result<StepOwned, DecodeError> {
+    /// Feeds it `batch`, or its first part; after an error it is not to be used again.
+    pub(crate) fn feed(&self, batch: Vec<WorkOwned>) -> Result<Fed, DecodeError> {
         self.ask(Ask::Feed(batch))
     }
 
     /// Tells it that nothing more comes.
     pub(crate) fn finish(self) -> Result<StepOwned, DecodeError> {
-        self.ask(Ask::Finish)
+        self.ask(Ask::Finish).map(|fed| fed.step)
     }
 
-    fn ask(&self, ask: Ask) -> Result<StepOwned, DecodeError> {
+    fn ask(&self, ask: Ask) -> Result<Fed, DecodeError> {
         self.asks.send(ask).or(Err(AppError::Crashed))?;
         self.answer()?.ok_or(DecodeError::App(AppError::Crashed))
     }
 
-    fn answer(&self) -> Result<Option<StepOwned>, DecodeError> {
+    fn answer(&self) -> Result<Option<Fed>, DecodeError> {
         match self.answers.recv_timeout(Duration::from(self.host.patience)) {
             Ok(answer) => Ok(answer?),
             Err(RecvTimeoutError::Timeout) => {
@@ -120,9 +127,9 @@ fn run(kind: Arc<DecoderKind>, params: &[u8], (asked, answer): (&Receiver<Ask>, 
     let mut made = Ok(None);
     while answer.send(made).is_ok() {
         made = match asked.recv() {
-            Ok(Ask::Feed(batch)) => engine.feed(&batch).map(Some),
+            Ok(Ask::Feed(batch)) => engine.feed_part(&batch).map(|part| Some(part.into())),
             Ok(Ask::Finish) => {
-                answer.send(engine.finish().map(Some)).ok();
+                answer.send(engine.finish().map(|step| Some(step.into()))).ok();
                 return;
             }
             Err(_gone) => return,
