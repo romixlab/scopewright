@@ -6,12 +6,10 @@ summary: A sound card's chosen channels go onto one track or a track each, conti
 related: [REC-5, TL-298, AI-22]
 code:
   - crates/contracts/sw_session_api/src/takes.rs
-  - crates/domain/sw_devices/src/takes.rs
   - crates/domain/sw_commands/src/take_layout.rs
   - crates/domain/sw_commands/src/sound_take.rs
   - crates/ui/sw_record_ui/src/tracks.rs
 tests:
-  - crates/domain/sw_devices/tests/it/takes.rs
   - crates/domain/sw_commands/tests/it/sound_card.rs
   - crates/ui/sw_record_ui/tests/it/setup.rs
 ---

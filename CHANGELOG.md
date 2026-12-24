@@ -79,7 +79,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The Record panel sets a sound card's gain, mute, knob, input kind, +48 V, pad and note (REC-9, REC-10).
 - A sound card has its technical details, and lines for what harms a recording (REC-11, REC-12).
 - A sound card shows its level before a recording while the panel is open (REC-13).
-- `record.default_rate`: a sound card nobody has set records at 48 kHz or the nearest rate, at its most bits (REC-14).
+- `record.default_rate`: a sound card nobody has set records at 48 kHz or the nearest rate, with most bits (REC-14).
 - `session.inputs` gives agents each input's state, scale and rates, and its level without a recording (REC-15, REC-16, REC-17).
 - An input unplugged while it records goes on by itself on the same tracks when it comes back (REC-19).
 - A device on another port is offered as the input that is missing (REC-19).

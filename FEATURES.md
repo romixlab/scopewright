@@ -263,7 +263,6 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [TL-298 Blocks lane of a recording hidden](features/tl/TL-298-blocks-lane-hidden.md): The blocks lane of a sound card's recording starts hidden, and a lane's menu shows it again.
 - ✅ [TL-299 Sound card events in words](features/tl/TL-299-sound-events-in-words.md): The events lane of a sound card's recording says what happened in words, with frames and losses as fields, not bytes.
 - ✅ [TL-300 Analyses follow a recording](features/tl/TL-300-analyses-follow-live.md): An analysis of a track still recorded follows it until the recording ends, after a settings change too.
-- ✅ [TL-301 Live level bars](features/tl/TL-301-live-level-bars.md): The Record panel's level bars follow the signal at the screen's frame rate while the card records.
 - 📋 [TL-303 Spectrum command](features/tl/TL-303-spectrum-command.md): An agent asks for the spectrum of a span of a sound track and gets its peaks, as the Spectrum view shows them.
 - ✅ [TL-304 Spectrogram levels setting](features/tl/TL-304-spectrogram-levels-setting.md): A setting picks the levels spectrograms show unless a lane's menu sets its own; all by default.
 - ✅ [TL-305 Lane menu applicability](features/tl/TL-305-lane-menu-applicability.md): A lane's Analyse and Operators menus grey the entries its kind does not take, with the reason on hover.
@@ -329,3 +328,4 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 
 - ❌ [DEV-20 Audio input panel](features/dev/DEV-20-audio-input-panel.md): The audio input panel shows one sound card's phase, notices, probe, recording settings and levels, and records from it. Superseded by REC-21.
 - ❌ [TL-245 A waiting lane shows stale](features/tl/TL-245-a-waiting-lane-shows.md): While a run on an analysed lane waits for its part (TL-244), the result lane's status light shows stale. Superseded by TL-330.
+- ❌ [TL-301 Live level bars](features/tl/TL-301-live-level-bars.md): The Record panel's level bars follow the signal at the screen's frame rate while the card records. Superseded by REC-2.
