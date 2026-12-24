@@ -6728,7 +6728,6 @@ dependencies = [
  "eventfull_module_host",
  "eventfull_store",
  "eventfull_time",
- "exact_units",
  "futures-lite",
  "serde_json",
  "sw_api_types",

@@ -7,17 +7,34 @@ use crate::{FOLLOW_REPAINT, analyse::Analyses, ask, drawn::Drawn, exporting, toa
 use std::time::Duration;
 #[cfg(not(target_arch = "wasm32"))]
 use sw_commands::Commands;
+#[cfg(not(target_arch = "wasm32"))]
+use sw_panels::Api;
 
 /// Takes the answers of `analyses` and runs what was `chosen` in `drawn`: an entry in a lane's menu or the selection's,
-/// a discard of an unsaved result. An export opens in `exports`. Without analyses the menus have no entries.
+/// a discard of an unsaved result. An export opens in `exports`, which asks `api`. Without analyses the menus have no entries.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn run(
-    (analyses, exports): (Option<&mut Analyses>, &mut exporting::Windows),
+    (analyses, exports, api): (Option<&mut Analyses>, &mut exporting::Windows, Option<&Api>),
     (ctx, commands): (&egui::Context, &Commands),
     chosen: &Chosen,
     drawn: &Drawn,
 ) {
-    let Some(analyses) = analyses else { return };
+    if let Some(analyses) = analyses {
+        act((analyses, &mut *exports), (ctx, commands), chosen, drawn);
+    }
+    if let Some(api) = api {
+        exports.show(ctx, api);
+    }
+}
+
+/// Does what was `chosen`, as [run] says.
+#[cfg(not(target_arch = "wasm32"))]
+fn act(
+    (analyses, exports): (&mut Analyses, &mut exporting::Windows),
+    (ctx, commands): (&egui::Context, &Commands),
+    chosen: &Chosen,
+    drawn: &Drawn,
+) {
     let store = drawn.captures.store();
     analyses.poll(ctx);
     toasts::show(ctx);

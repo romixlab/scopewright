@@ -102,7 +102,7 @@ pub(crate) fn format_ui(ui: &mut Ui, formats: &[Listed<'_>], picked: &mut String
                 if option.clicked() {
                     format.id.as_str().clone_into(picked);
                 }
-                Tip::new(format.label.as_str()).text(off.unwrap_or(format.about.as_str())).show(option);
+                Tip::new(format.label.as_str()).text(format.about.as_str()).off_because(*off).show(option);
             }
         });
 }

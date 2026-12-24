@@ -9,10 +9,12 @@ use sw_capture::{Captures, LaneEntry, LanesReader, item_type};
 use sw_session_api::FramesExportOwned;
 use ww_api::shrink_wrap::DeserializeShrinkWrapOwned as _;
 use ww_can_bus::{CanId, FrameKind, RxFrameOwned};
+use ww_si::Count;
+use ww_si::units::Event;
 use ww_tape::TrackDefOwned;
 
 /// Most frames of a block.
-const BLOCK_FRAMES_MAX: usize = 4096;
+const BLOCK_FRAMES_MAX: Count<Event, u16> = Count::new(4096);
 /// Why a track is no log of frames.
 const NO_FRAMES: &str = "A log of frames needs the frames of a CAN bus.";
 /// What a log does not tell.
@@ -66,7 +68,7 @@ impl Source for Frames {
 
     fn next(&mut self) -> Result<Option<DataOwned>, SourceError> {
         let mut block = no_frames();
-        while block.ticks.len() < BLOCK_FRAMES_MAX {
+        while block.ticks.len() < usize::from(BLOCK_FRAMES_MAX.get()) {
             let Some((bus, entry)) = self.lanes.next_entry()? else { break };
             // A log has only frames; that some are missing is told as a loss.
             let LaneEntry::Item(item) = entry else { continue };

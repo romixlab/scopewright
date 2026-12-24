@@ -4,7 +4,7 @@ use crate::layers::Below;
 use sw_api::Caller;
 use sw_api::sw_session_api::{
     EXPORT_FORMAT_ID_MAX, EXPORT_SETTINGS_MAX, ExportDefaultsOwned, ExportFormatOwned, ExportOfferOwned, ExportPreviewOwned,
-    ExportWhatOwned, FilePathOwned, JobId, JobInfoOwned, PROJECT_PATH_MAX, SessionError,
+    ExportTargetOwned, ExportWhatOwned, FilePathOwned, JobId, JobInfoOwned, PROJECT_PATH_MAX, SessionError,
 };
 use sw_api_types::TrackId;
 use sw_panels::{Api, Failed};
@@ -86,6 +86,12 @@ pub(crate) async fn preview(api: Caller, order: Order) -> Result<ExportPreviewOw
     Ok(previewed?)
 }
 
+/// Whether the file the person chose is the only one of `targets` that exists. One beside it is refused, and the person
+/// asked.
+fn only_first(targets: &[ExportTargetOwned]) -> bool {
+    matches!(targets, [first, others @ ..] if first.exists && !others.iter().any(|other| other.exists))
+}
+
 /// Starts the job that writes `order` to `path`; `replace` says what becomes of files already there.
 pub(crate) async fn start(api: Caller, order: Order, (path, replace): (String, Replace)) -> Result<Started, Failed> {
     let format = format_id(order.format)?;
@@ -103,10 +109,7 @@ pub(crate) async fn start(api: Caller, order: Order, (path, replace): (String, R
                 .exports()
                 .targets(&cx, what.clone(), format.clone(), settings.clone(), path.clone())
                 .await?;
-            let mut targets = targets.iter();
-            let chosen = targets.next().is_some_and(|first| first.exists);
-            // One beside it is refused below, and the person asked.
-            chosen && !targets.any(|other| other.exists)
+            only_first(&targets)
         }
     };
     let started = api

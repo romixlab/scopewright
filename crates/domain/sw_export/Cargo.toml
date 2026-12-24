@@ -22,7 +22,6 @@ eventfull_module_api = { workspace = true, features = ["std"] }
 eventfull_module_host = { workspace = true }
 eventfull_store = { workspace = true }
 eventfull_time = { workspace = true, features = ["std"] }
-exact_units = { workspace = true }
 # drives the calls of a module, which the kit answers at once
 futures-lite = { workspace = true }
 serde_json = { workspace = true }

@@ -563,11 +563,12 @@ impl Widget for TimelinePanel {
         let unshown = self.shown.frame(ui.ctx(), self.api.as_ref(), (&commands, &mut *drawn, moving));
         self.error = unshared.or(unshown).or(steered.err()).or(asked.err()).or(not_drawn);
         #[cfg(not(target_arch = "wasm32"))]
-        menus::run((self.analyses.as_mut(), &mut self.exports), (ui.ctx(), &commands), &chosen, drawn);
-        #[cfg(not(target_arch = "wasm32"))]
-        if let Some(api) = &self.api {
-            self.exports.show(ui.ctx(), api);
-        }
+        menus::run(
+            (self.analyses.as_mut(), &mut self.exports, self.api.as_ref()),
+            (ui.ctx(), &commands),
+            &chosen,
+            drawn,
+        );
         #[cfg(not(target_arch = "wasm32"))]
         self.onto.frame(
             ui,

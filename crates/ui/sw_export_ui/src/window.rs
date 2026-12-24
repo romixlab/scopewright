@@ -9,7 +9,7 @@ use egui::{Context, ScrollArea, Ui};
 use std::path::PathBuf;
 use sw_api::sw_api_types::TimeRange;
 use sw_api::sw_session_api::{EXPORT_CHANNELS_MAX, ExportPreviewOwned, ExportWhatOwned};
-use sw_api_types::ww_si::exact_units::Index;
+use sw_api_types::ww_si::{exact_units::Index, units::Channel};
 use sw_panels::{Api, Failed, notice as notices};
 use ve_basics::calls::im_promise::Promise;
 use ve_theme::props::{PathField, PropertyRow, Segmented, hint, notice};
@@ -183,13 +183,7 @@ impl ExportWindow {
                 self.failed = None;
                 self.copying = self.what().ok().map(|what| model::copy_with(api, what, layers::text(&self.own)));
             }
-            Button::Keep => {
-                if let Some(loaded) = &self.loaded {
-                    let settings = layers::over(&self.own, &loaded.below.project);
-                    self.keep(api, &settings);
-                    self.own = Groups::new();
-                }
-            }
+            Button::Keep => self.keep_own(api),
             Button::Export if self.confirmed.as_ref() == Some(&self.path) => self.start(ctx, api, Replace::Chosen),
             Button::Export => self.start(ctx, api, Replace::Ask),
             Button::Replace => self.start(ctx, api, Replace::All),
@@ -341,6 +335,15 @@ impl ExportWindow {
         self.stage = Stage::Starting(Some(sw_panels::spawn(api, TASK, move |caller| model::start(caller, order, to))));
     }
 
+    /// Keeps the settings of this export as the project's.
+    fn keep_own(&mut self, api: &Api) {
+        if let Some(loaded) = &self.loaded {
+            let settings = layers::over(&self.own, &loaded.below.project);
+            self.keep(api, &settings);
+            self.own = Groups::new();
+        }
+    }
+
     /// Keeps `settings` as the project's.
     fn keep(&mut self, api: &Api, settings: &Groups) {
         self.failed = None;
@@ -364,6 +367,17 @@ impl ExportWindow {
         }
     }
 
+    /// The channels chosen; why not, where none is or too many are.
+    fn picked(&self) -> Result<MaxLen<Vec<Index<Channel, u16>>, EXPORT_CHANNELS_MAX>, String> {
+        let picked: Vec<_> = (0u16..).zip(&self.channels).filter(|(_, on)| **on).map(|(at, _)| Index::new(at)).collect();
+        if picked.is_empty() && !self.channels.is_empty() {
+            return Err("No channel is chosen".to_owned());
+        }
+        // Every channel is an empty list: a series past the limit of the list is written whole too.
+        let picked = if picked.len() == self.channels.len() { Vec::new() } else { picked };
+        MaxLen::new(picked).map_err(|_e| format!("One export takes {EXPORT_CHANNELS_MAX} channels at most, or all"))
+    }
+
     /// What is exported, with the span and the channels chosen; why not, where a choice is missing.
     fn what(&self) -> Result<ExportWhatOwned, String> {
         let mut what = self.request.whats.get(self.kind).cloned().ok_or_else(|| "Nothing is exported".to_owned())?;
@@ -373,16 +387,9 @@ impl ExportWindow {
             return Err(why);
         }
         let span = self.request.spans.get(self.span).map_or(Ok(None), |choice| choice.span.clone())?;
-        let picked: Vec<_> = (0u16..).zip(&self.channels).filter(|(_, on)| **on).map(|(at, _)| Index::new(at)).collect();
-        if picked.is_empty() && !self.channels.is_empty() && matches!(what, ExportWhatOwned::Spectrum(_) | ExportWhatOwned::Series(_)) {
-            return Err("No channel is chosen".to_owned());
-        }
-        // Every channel is an empty list: a series past the limit of the list is written whole too.
-        let picked = if picked.len() == self.channels.len() { Vec::new() } else { picked };
-        let channels = MaxLen::new(picked).map_err(|_e| format!("One export takes {EXPORT_CHANNELS_MAX} channels at most, or all"))?;
         match &mut what {
-            ExportWhatOwned::Spectrum(of) => (of.span, of.channels) = (span, channels),
-            ExportWhatOwned::Series(of) => (of.span, of.channels) = (span, channels),
+            ExportWhatOwned::Spectrum(of) => (of.span, of.channels) = (span, self.picked()?),
+            ExportWhatOwned::Series(of) => (of.span, of.channels) = (span, self.picked()?),
             ExportWhatOwned::Items(of) => of.span = span,
             ExportWhatOwned::Frames(of) => of.span = span,
             ExportWhatOwned::Levels(of) => of.span = span,

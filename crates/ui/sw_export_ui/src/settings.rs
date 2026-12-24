@@ -122,21 +122,31 @@ pub(crate) fn rows(
     (form.project != below.project).then_some(form.project)
 }
 
-fn separator(ui: &mut Ui, value: &mut Value) {
-    Segmented::new(value)
-        .item("Comma".into(), "Comma", "1.5,2.5")
-        .item("Semicolon".into(), "Semicolon", "1,5;2,5: what spreadsheets of countries with a decimal comma read")
-        .item("Tab".into(), "Tab", "A tab between two values")
-        .id_salt("sw_export_ui.separator")
+/// The choices of `value`, each its value, its label and what it does; `id` tells the rows apart.
+fn choose(ui: &mut Ui, value: &mut Value, (id, choices): (&'static str, &[(&'static str, &'static str, &'static str)])) {
+    let all = Segmented::new(value).id_salt(("sw_export_ui", id));
+    choices
+        .iter()
+        .fold(all, |all, (choice, label, about)| all.item((*choice).into(), *label, *about))
         .show(ui);
 }
 
+fn separator(ui: &mut Ui, value: &mut Value) {
+    let semicolon = "1,5;2,5: what spreadsheets of countries with a decimal comma read";
+    let choices = [
+        ("Comma", "Comma", "1.5,2.5"),
+        ("Semicolon", "Semicolon", semicolon),
+        ("Tab", "Tab", "A tab between two values"),
+    ];
+    choose(ui, value, ("separator", &choices));
+}
+
 fn decimal(ui: &mut Ui, value: &mut Value) {
-    Segmented::new(value)
-        .item("Point".into(), "1.5", "A point")
-        .item("Comma".into(), "1,5", "A comma; the separator is another sign then")
-        .id_salt("sw_export_ui.decimal")
-        .show(ui);
+    let choices = [
+        ("Point", "1.5", "A point"),
+        ("Comma", "1,5", "A comma; the separator is another sign then"),
+    ];
+    choose(ui, value, ("decimal", &choices));
 }
 
 fn decimals(ui: &mut Ui, value: &mut Value) {
@@ -155,29 +165,29 @@ fn decimals(ui: &mut Ui, value: &mut Value) {
 }
 
 fn units(ui: &mut Ui, value: &mut Value) {
-    Segmented::new(value)
-        .item("Header".into(), "With the name", "Frequency (Hz)")
-        .item("Row".into(), "Own row", "A row of units under the names")
-        .item("None".into(), "None", "No units in the file")
-        .id_salt("sw_export_ui.units")
-        .show(ui);
+    let choices = [
+        ("Header", "With the name", "Frequency (Hz)"),
+        ("Row", "Own row", "A row of units under the names"),
+        ("None", "None", "No units in the file"),
+    ];
+    choose(ui, value, ("units", &choices));
 }
 
 fn time(ui: &mut Ui, value: &mut Value) {
-    Segmented::new(value)
-        .item("Relative".into(), "Relative", "Seconds from the start of what is exported")
-        .item("Absolute".into(), "Absolute", "Date and time in UTC")
-        .item("Ticks".into(), "Ticks", "Ticks of the clock, as recorded")
-        .id_salt("sw_export_ui.time")
-        .show(ui);
+    let choices = [
+        ("Relative", "Relative", "Seconds from the start of what is exported"),
+        ("Absolute", "Absolute", "Date and time in UTC"),
+        ("Ticks", "Ticks", "Ticks of the clock, as recorded"),
+    ];
+    choose(ui, value, ("time", &choices));
 }
 
 fn line_end(ui: &mut Ui, value: &mut Value) {
-    Segmented::new(value)
-        .item("Lf".into(), "LF", "Line feed: Linux, macOS and most programs")
-        .item("CrLf".into(), "CRLF", "Carriage return and line feed: older Windows programs")
-        .id_salt("sw_export_ui.line_end")
-        .show(ui);
+    let choices = [
+        ("Lf", "LF", "Line feed: Linux, macOS and most programs"),
+        ("CrLf", "CRLF", "Carriage return and line feed: older Windows programs"),
+    ];
+    choose(ui, value, ("line_end", &choices));
 }
 
 fn origin(ui: &mut Ui, value: &mut Value) {
