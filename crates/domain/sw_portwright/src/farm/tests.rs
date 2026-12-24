@@ -27,6 +27,7 @@ fn device(key: &str, role: Option<&str>, state: DeviceState) -> DeviceInfoOwned 
         firmware: None,
         route: None,
         holder: None,
+        mismatch: None,
     }
 }
 

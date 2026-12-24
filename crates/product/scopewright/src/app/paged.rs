@@ -8,7 +8,8 @@ use super::App;
 
 impl App {
     /// Lists the one device at the WebSocket address `url`, connects it and opens its view: the device a browser page is
-    /// about (PLAT-6). Its connections run on `spawn`. One that cannot be connected is a warning, and stays listed.
+    /// about (PLAT-6). Its connections run on `spawn`. One that cannot be connected is a warning, and shows
+    /// on the Devices page, where it can be connected again.
     /// The start page's demo loop does not play beside it. `told` hears once whether the view is open, or why not.
     pub fn open_device_at(&mut self, ctx: &egui::Context, url: &str, spawn: sw_devices::Spawn, told: impl Fn(Result<(), &str>) + 'static) {
         sw_timeline_ui::end_demo(ctx);
