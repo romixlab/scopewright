@@ -98,46 +98,48 @@ impl Scan<'_> {
         }
     }
 
-    /// A call of a function of the language, `name(first, ..)`, which is also `first.name(..)`.
-    fn function(&mut self, call: &FnCallExpr, at: Position, args: &[Held]) -> Held {
-        match (call.name.as_str(), call.args.as_slice()) {
-            ("on_end", _) => self.has_end(),
-            (POINTER, [Expr::StringConstant(name, _)]) => {
-                self.point(name);
-                if self.is_method(name) {
-                    self.unnamed(at);
-                } else if is_wait(name) {
-                    self.unnamed_read(at);
-                }
-                return Held::function();
-            }
-            (POINTER, _) => {
-                self.point_all();
+    /// A call of `Fn`, which makes a value of the function a text names; of any, when the text is not known.
+    fn pointer(&mut self, call: &FnCallExpr, at: Position) -> Held {
+        if let [Expr::StringConstant(name, _)] = call.args.as_slice() {
+            self.point(name);
+            if self.is_method(name) {
                 self.unnamed(at);
-                return Held::function();
+            } else if is_wait(name) {
+                self.unnamed_read(at);
             }
-            _ => {}
-        }
-        let Some((first, rest)) = args.split_first() else { return data() };
-        let mut is_command = !first.direct.is_empty() && !first.is_unknown && first.inside.is_empty();
-        is_command &= !first.is_function && !rest.iter().any(Held::is_no_value);
-        // on a path with this command the call is the command, so no function of the language gets that path
-        let mut left = first.clone();
-        left.direct.retain(|path| !self.reach(path, call, &call.args[1..], at, false));
-        is_command &= left.direct.is_empty();
-        if first.is_unknown && self.is_method(&call.name) {
+        } else {
+            self.point_all();
             self.unnamed(at);
         }
+        Held::function()
+    }
+
+    /// The variable of the text that `expr` is.
+    fn owner_of<'e>(&self, expr: &'e Expr) -> Option<&'e str> {
+        match expr {
+            Expr::Variable(name, ..) => Some(name.1.as_str()).filter(|_| self.is_made(&name.1, name.0.is_some())),
+            Expr::ThisPtr(_) => Some(THIS),
+            _ => None,
+        }
+    }
+
+    /// A call of a function of the language, `name(first, ..)`, which is also `first.name(..)`.
+    fn function(&mut self, call: &FnCallExpr, at: Position, args: &[Held]) -> Held {
+        if call.name.as_str() == POINTER {
+            return self.pointer(call, at);
+        }
+        if call.name.as_str() == "on_end" {
+            self.has_end();
+        }
+        let Some((first, rest)) = args.split_first() else { return data() };
+        let left = self.commands(first, call, &call.args[1..], at, false);
+        let is_command = first.is_only_paths() && left.direct.is_empty() && !first.is_function && !rest.iter().any(Held::is_no_value);
         let answered = self.answered(first, call, is_command);
         if is_command {
             return answered;
         }
         self.wait(first, &call.name, &call.args[1..], at);
-        let owner = match &call.args[0] {
-            Expr::Variable(name, ..) => Some(name.1.as_str()).filter(|_| self.is_made(&name.1, name.0.is_some())),
-            Expr::ThisPtr(_) => Some(THIS),
-            _ => None,
-        };
+        let owner = self.owner_of(&call.args[0]);
         self.native(call, at, Some(&left), rest, owner).or(&answered)
     }
 

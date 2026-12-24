@@ -133,6 +133,11 @@ impl Held {
         self.is_unknown || !self.direct.is_empty() || !self.inside.is_empty()
     }
 
+    /// Whether this is a path and nothing else: no list or map with one, and nothing unknown.
+    pub fn is_only_paths(&self) -> bool {
+        !self.direct.is_empty() && !self.is_unknown && self.inside.is_empty()
+    }
+
     /// Whether this holds what a list or a map keeps from the look: a path or a function. No command takes one.
     pub fn is_no_value(&self) -> bool {
         self.may_be_path() || self.is_function

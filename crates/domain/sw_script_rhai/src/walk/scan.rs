@@ -314,13 +314,7 @@ impl<'a> Scan<'a> {
                 Held::default()
             }
             Stmt::Return(value, flags, _) => {
-                let held = value.as_ref().map(|value| self.expr(value)).unwrap_or_default();
-                if flags.contains(ASTFlags::BREAK) {
-                    let is_new = self.thrown.add(&held);
-                    self.news(is_new);
-                } else {
-                    self.returns(&held);
-                }
+                self.leave(value.as_deref(), flags.contains(ASTFlags::BREAK));
                 Held::default()
             }
             Stmt::BreakLoop(value, ..) => {
@@ -330,6 +324,17 @@ impl<'a> Scan<'a> {
                 Held::default()
             }
             other => self.flow(other),
+        }
+    }
+
+    /// `return value`, or `throw value` when it `is_throw`.
+    fn leave(&mut self, value: Option<&Expr>, is_throw: bool) {
+        let held = value.map(|value| self.expr(value)).unwrap_or_default();
+        if is_throw {
+            let is_new = self.thrown.add(&held);
+            self.news(is_new);
+        } else {
+            self.returns(&held);
         }
     }
 
@@ -425,6 +430,23 @@ impl<'a> Scan<'a> {
     /// Looks at `expr`. Gives what it may be.
     pub fn expr(&mut self, expr: &Expr) -> Held {
         match expr {
+            Expr::Variable(name, _, at) => self.variable(&name.1, name.0.is_some(), *at, false),
+            Expr::ThisPtr(_) => self.variable_of(self.scope, THIS),
+            Expr::Stmt(block) => self.statements(block.statements()),
+            Expr::FnCall(call, at) => self.call(call, *at, false),
+            Expr::Dot(..) | Expr::Index(..) => self.chain(expr, None),
+            Expr::And(values, _) | Expr::Or(values, _) => {
+                self.all(values.iter());
+                Held::default()
+            }
+            Expr::Coalesce(values, _) => self.all(values.iter()),
+            other => self.literal(other),
+        }
+    }
+
+    /// Looks at `expr`, a value the text writes out. Gives what it may be.
+    fn literal(&mut self, expr: &Expr) -> Held {
+        match expr {
             Expr::DynamicConstant(value, _) => {
                 let is_function = self.constant(value, 0);
                 // a function is no text, so a list that gets one gets no name
@@ -444,16 +466,6 @@ impl<'a> Scan<'a> {
                 parts.0.iter().for_each(|(key, _)| self.may_make(&key.name));
                 self.all(parts.0.iter().map(|(_, value)| value)).contained()
             }
-            Expr::Variable(name, _, at) => self.variable(&name.1, name.0.is_some(), *at, false),
-            Expr::ThisPtr(_) => self.variable_of(self.scope, THIS),
-            Expr::Stmt(block) => self.statements(block.statements()),
-            Expr::FnCall(call, at) => self.call(call, *at, false),
-            Expr::Dot(..) | Expr::Index(..) => self.chain(expr, None),
-            Expr::And(values, _) | Expr::Or(values, _) => {
-                self.all(values.iter());
-                Held::default()
-            }
-            Expr::Coalesce(values, _) => self.all(values.iter()),
             Expr::BoolConstant(..) | Expr::IntegerConstant(..) | Expr::FloatConstant(..) | Expr::CharConstant(..) | Expr::Unit(_) => {
                 Held::default()
             }
