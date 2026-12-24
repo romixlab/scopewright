@@ -4,15 +4,15 @@
 //! A line on stdout each 100 ms tells how many frames the main window drew so far, how many times the tile was drawn
 //! and the longest time in ms between two of those since the last line: `ms=1200 main=70 tile=12 gap=17`.
 //!
-//! `tiles_apart FOLDER WHAT PLACE`: WHAT is `rest`, `play` (the timeline plays a sound) or `record` (a run is written while
-//! it shows); PLACE is `main` or `apart`. `tests/it/apart.rs` runs it in a headless compositor.
+//! `tiles_apart FOLDER WHAT PLACE`: WHAT is `rest`, `play` (the timeline plays a sound), `record` (a run is written while
+//! it shows) or `demo` (the demo loop's XY view, its clock ahead until the scene that draws in it); PLACE is `main` or `apart`. `tests/it/apart.rs` runs it in a headless compositor.
 
 use std::error::Error;
 use std::f32::consts::TAU;
 use std::io::Write as _;
 use std::num::{NonZeroU16, NonZeroU32};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -27,7 +27,7 @@ use sw_capture::eventfull_store::SeriesWriter;
 use sw_capture::eventfull_store::describe::track_def_id;
 use sw_capture::{Capture, SeriesTrack, Tick, TrackHints};
 use sw_sound_testkit::Clip;
-use sw_timeline_ui::XyWidget;
+use sw_timeline_ui::{DemoXyWidget, XyWidget};
 use ve_app::Side;
 use ve_native::{WindowApp, WindowCx, WindowFrame};
 use ve_widget::Widget;
@@ -43,6 +43,10 @@ const READ_WITHIN: Duration = Duration::from_secs(20);
 /// How long the app may settle before each step.
 const STEP: Duration = Duration::from_millis(700);
 
+/// How far the demo loop's clock moves ahead in a frame, in seconds, before the scene with an XY pair: the loop takes
+/// steps of 100 ms at most.
+const AHEAD: f64 = 0.08;
+
 /// How often a line is printed.
 const EVERY: Duration = Duration::from_millis(100);
 
@@ -50,6 +54,8 @@ const EVERY: Duration = Duration::from_millis(100);
 static MAIN: AtomicU64 = AtomicU64::new(0);
 /// The times the tile was drawn.
 static TILE: AtomicU64 = AtomicU64::new(0);
+/// Whether the demo loop shows the scene that draws in its XY view.
+static DRAWS: AtomicBool = AtomicBool::new(false);
 /// When it was drawn last, and the longest time between two frames since the last line.
 static GAP: Mutex<(Option<Instant>, Duration)> = Mutex::new((None, Duration::ZERO));
 
@@ -92,6 +98,7 @@ enum What {
     Rest,
     Play,
     Record,
+    Demo,
 }
 
 /// Sample `n` of a slowly turning figure: across and up.
@@ -190,7 +197,10 @@ fn clip(session: &Session, folder: &Path) -> Result<TrackPair, Box<dyn Error>> {
 struct Told {
     app: App,
     is_apart: bool,
-    pair: TrackPair,
+    /// The two tracks shown; `None` shows the demo loop's.
+    pair: Option<TrackPair>,
+    /// How far the main window's clock is ahead, in seconds.
+    ahead: f64,
     step: u32,
     /// The input still to come: a click in the timeline and Shift+Space, which plays to the end of the run.
     input: Vec<egui::Event>,
@@ -226,8 +236,11 @@ impl Told {
     fn step(&mut self) -> Result<(), Box<dyn Error>> {
         let is_there = match self.step {
             0 => {
-                let tile = Box::new(Watched { tile: Box::new(XyWidget::on(self.pair)) });
-                self.app.shell_mut().open_widget_beside(tile, Side::Right, 0.4);
+                let tile: Box<dyn Widget> = match self.pair {
+                    Some(pair) => Box::new(XyWidget::on(pair)),
+                    None => Box::<DemoXyWidget>::default(),
+                };
+                self.app.shell_mut().open_widget_beside(Box::new(Watched { tile }), Side::Right, 0.4);
                 true
             }
             1 => !self.is_apart || self.send_away()?,
@@ -277,6 +290,12 @@ impl WindowApp for Told {
             input.events.push(event);
             ctx.request_repaint();
         }
+        if self.pair.is_none() {
+            if self.step == 2 && !DRAWS.load(Ordering::Relaxed) {
+                self.ahead += AHEAD;
+            }
+            input.time = input.time.map(|time| time + self.ahead);
+        }
         self.app.raw_input(ctx, input);
     }
 
@@ -287,6 +306,8 @@ impl WindowApp for Told {
     fn ui(&mut self, ui: &mut egui::Ui, window: &mut WindowFrame<'_>) {
         self.app.ui(ui, window);
         MAIN.fetch_add(1, Ordering::Relaxed);
+        let scene = sw_timeline_ui::demo_xy_scene(ui.ctx(), self.app.session().commands().focused());
+        DRAWS.store(scene.is_some(), Ordering::Relaxed);
         if self.step < 2 {
             if self.next.elapsed() >= STEP {
                 self.next = Instant::now();
@@ -306,7 +327,7 @@ impl WindowApp for Told {
 
 fn start(cx: &WindowCx<'_>, folder: PathBuf, (what, is_apart): (What, bool)) -> Result<Told, Box<dyn Error>> {
     let tool = || sw_settings::tool("0.0.0");
-    let sets = vec![("start.demo_loop".to_owned(), "false".to_owned())];
+    let sets = vec![("start.demo_loop".to_owned(), (what == What::Demo).to_string())];
     let layered = Layered::load(tool(), Sources::new(&tool(), vc_settings::Files::default(), |_| None, sets));
     let settings = layered.settings().session;
     let calls = scopewright::session::promise_settings(&layered.settings().calls);
@@ -316,14 +337,16 @@ fn start(cx: &WindowCx<'_>, folder: PathBuf, (what, is_apart): (What, bool)) -> 
         return Err(problem.into());
     }
     let shown = match what {
-        What::Record => record(&session)?,
-        What::Rest | What::Play => clip(&session, &folder)?,
+        What::Record => Some(record(&session)?),
+        What::Rest | What::Play => Some(clip(&session, &folder)?),
+        What::Demo => None,
     };
     let options = || scopewright::options(scopewright::build_info()).persist(false);
     Ok(Told {
         app: App::with_session(cx, None, options, (session, calls), layered),
         is_apart,
         pair: shown,
+        ahead: 0.0,
         step: 0,
         input: if what == What::Play { played() } else { Vec::new() },
         next: Instant::now(),
@@ -349,10 +372,11 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut args = std::env::args().skip(1);
     let mut next = |what: &'static str| args.next().ok_or(what);
     let folder = PathBuf::from(next("give a folder")?);
-    let what = match next("give rest, play or record")?.as_str() {
+    let what = match next("give rest, play, record or demo")?.as_str() {
         "rest" => What::Rest,
         "play" => What::Play,
         "record" => What::Record,
+        "demo" => What::Demo,
         other => return Err(format!("no such case: {other}").into()),
     };
     let is_apart = next("give main or apart")? == "apart";

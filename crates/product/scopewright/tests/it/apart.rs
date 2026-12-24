@@ -21,6 +21,12 @@ fn a_popped_out_xy_view_follows_the_playhead_at_the_displays_rate() {
     measure(("tiles_apart", &["play", "apart"]), "tile", |rates| DISPLAYS.contains(&rates.part));
 }
 
+/// The demo loop's own XY view draws the scene that plays in the main window.
+#[test]
+fn the_demos_popped_out_xy_view_draws_its_scene_at_the_displays_rate() {
+    measure(("tiles_apart", &["demo", "apart"]), "tile", |rates| DISPLAYS.contains(&rates.part));
+}
+
 #[test]
 fn a_popped_out_xy_view_at_rest_is_not_drawn() {
     measure(("tiles_apart", &["rest", "apart"]), "tile", |rates| rates.part == 0.0);
