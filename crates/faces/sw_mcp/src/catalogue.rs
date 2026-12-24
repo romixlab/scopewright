@@ -8,6 +8,7 @@ use core::num::NonZeroUsize;
 use serde_json::{Map, Value, json};
 use std::sync::Arc;
 use sw_api::Scopewright as _;
+use sw_commands::Unbuilt;
 use sw_settings::ReplySize;
 use sw_tree::hole_of;
 use wire_weaver::CallContext;
@@ -24,6 +25,14 @@ const DEVICES: &str = "devices";
 
 /// What an area is, for a path that ends at one.
 const AN_AREA: &str = "an area: list it to see its commands";
+
+/// The key of the mark of a command this build refuses.
+const NOT_BUILT: &str = "not_built";
+
+/// The mark of the app's command `path`, if this build refuses it.
+fn mark_of(path: &str) -> Option<&'static Unbuilt> {
+    sw_commands::unbuilt().find(|mark| mark.path == path)
+}
 
 /// Why a path names no command the face calls.
 #[derive(Debug)]
@@ -269,6 +278,8 @@ struct Entry {
     kind: &'static str,
     effects: Effects,
     summary: String,
+    /// The mark of a command this build refuses (AI-39).
+    not_built: Option<&'static Unbuilt>,
 }
 
 impl Entry {
@@ -281,7 +292,13 @@ impl Entry {
             ApiItemKindOwned::Trait { .. } => "array",
             ApiItemKindOwned::Mount { .. } | ApiItemKindOwned::Keys { .. } => "device",
         };
-        Self { path, kind, effects: item_effects(item), summary: summary(item) }
+        Self {
+            path,
+            kind,
+            effects: item_effects(item),
+            summary: summary(item),
+            not_built: None,
+        }
     }
 
     /// The entry of an area or a level of one, which comes before its commands.
@@ -291,6 +308,7 @@ impl Entry {
             kind: "area",
             effects: Effects::NONE,
             summary: summary(item),
+            not_built: None,
         }
     }
 
@@ -306,6 +324,9 @@ impl Entry {
         let mut entry = Map::new();
         entry.insert("path".to_owned(), json!(self.path));
         entry.insert("kind".to_owned(), json!(self.kind));
+        if let Some(mark) = self.not_built {
+            entry.insert(NOT_BUILT.to_owned(), json!(mark.to_string()));
+        }
         if !effects.is_empty() {
             entry.insert("effects".to_owned(), json!(effects));
         }
@@ -363,6 +384,9 @@ pub(crate) async fn list(root: &Root, cx: &CallContext, page: &Page<'_>) -> Resu
     let model = root_model(root)?;
     let mut entries = Vec::new();
     walk(&model, &model.root, "", &mut entries);
+    for entry in &mut entries {
+        entry.not_built = mark_of(&entry.path);
+    }
     if DEVICES.starts_with(prefix) || prefix.starts_with(DEVICES) {
         devices(root, cx, &mut entries).await?;
     }
@@ -408,6 +432,7 @@ async fn devices(root: &Root, cx: &CallContext, out: &mut Vec<Entry>) -> Result<
             kind: "device",
             effects: Effects::READ,
             summary,
+            not_built: None,
         });
         if let Some(model) = slot.api(cx).await.map_err(FaceError::Call)? {
             walk(&model, &model.root, &format!("{prefix}."), out);
@@ -429,6 +454,9 @@ pub(crate) fn describe(target: &Target) -> Result<Value, FaceError> {
     let schemas = ww_json::schema::item_schemas(item, &target.model).map_err(FaceError::Schema)?;
     let entry = Entry::of(target.path.clone(), item);
     let mut out = Map::new();
+    if let Some(mark) = mark_of(&target.path) {
+        out.insert(NOT_BUILT.to_owned(), json!(mark.to_string()));
+    }
     out.insert("path".to_owned(), json!(target.path));
     out.insert("kind".to_owned(), json!(entry.kind));
     out.insert("effects".to_owned(), json!(entry.effects.names().collect::<Vec<_>>()));
