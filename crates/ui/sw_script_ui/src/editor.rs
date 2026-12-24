@@ -1,18 +1,19 @@
 //! The text of a script: its colours, its line numbers, what may be written next, the docs of a command, and what is
 //! wrong with it below the line it is on.
 
+mod spot;
+
+use crate::editor::spot::Spot;
 use crate::view::{Fault, ScriptView};
 use crate::words::{Word, byte_of, index_of, path_before, place_of, words};
 use egui::text::{CCursor, CCursorRange, LayoutJob, TextFormat};
 use egui::{Align, Align2, Area, Color32, Context, FontId, Frame, Galley, Id, Key, Label, Margin, Modifiers, Order, Pos2, Rect, Response};
 use egui::{RichText, ScrollArea, Sense, Shape, Stroke, TextBuffer, TextEdit, Ui, UiBuilder, WidgetInfo, WidgetType, pos2, vec2};
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
-use std::ops::Range;
 use std::sync::Arc;
 use sw_script::complete::{Completion, Offer, complete};
 use sw_script::help::{Help, help};
 use sw_script::{CommandKind, Table};
-use sw_script_api::TextPlace;
 use ve_theme::{ActionButton, Tip, Tokens, UiExt as _};
 
 /// The name of the text to a screen reader and to a test.
@@ -110,15 +111,6 @@ struct Drawn {
     /// The character the cursor is at, while the text has the keyboard.
     cursor: Option<usize>,
     asked: Option<Fault>,
-}
-
-/// Where a fault is in the text, in bytes.
-struct Spot {
-    /// Its line, with the end of the line.
-    line: Range<usize>,
-    /// What is underlined.
-    under: Range<usize>,
-    is_error: bool,
 }
 
 impl Editor {
@@ -543,43 +535,4 @@ fn job(text: &str, faults: &[Fault], look: &Look) -> LayoutJob {
         job.append(&text[from..to], 0.0, format);
     }
     job
-}
-
-impl Spot {
-    /// Where `fault` is in `text`: underlined from its place to the end of the word there, or its whole line when
-    /// nothing stands at its place.
-    fn of(text: &str, fault: &Fault) -> Option<Self> {
-        let at = fault.at?;
-        let start = byte_of(text, index_of(text, TextPlace { line: at.line, column: 1 })?);
-        let rest = &text[start..];
-        let length = rest.find('\n').unwrap_or(rest.len());
-        let line = start..(start + length + 1).min(text.len());
-        let from = start + byte_of(&rest[..length], usize::try_from(at.column).ok()?.saturating_sub(1));
-        let word = &text[from..start + length];
-        let is_name = |c: char| c.is_alphanumeric() || c == '_';
-        let long = word.find(|c: char| !is_name(c)).unwrap_or(word.len());
-        let long = long.max(word.chars().next().map_or(0, char::len_utf8));
-        let under = if long == 0 { start..start + length } else { from..from + long };
-        Some(Self { line, under, is_error: fault.is_error })
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_fault_underlines_the_word_at_its_place() {
-        let text = "let a = 1;\nfoo(bar);";
-        let fault = |line, column| Fault {
-            at: Some(TextPlace { line, column }),
-            message: String::new(),
-            is_error: true,
-        };
-        let under = |fault: &Fault| Spot::of(text, fault).map(|spot| &text[spot.under]);
-        assert_eq!(under(&fault(2, 5)), Some("bar"));
-        // a place past the end of its line, as a check gives for a missing `;`
-        assert_eq!(under(&fault(1, 99)), Some("let a = 1;"));
-        assert_eq!(under(&fault(7, 1)), None);
-    }
 }
