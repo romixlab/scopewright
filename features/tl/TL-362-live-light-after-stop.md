@@ -1,16 +1,20 @@
 ---
 id: TL-362
 title: Live light goes out at Stop
-status: bug
+status: done
 summary: A lane's light says "being recorded" after Stop until the project is saved; it goes out once the recording ends.
 related: [TL-1]
 code:
-  - crates/domain/sw_session/src/tapes.rs
-  - crates/ui/sw_timeline_ui/src/drawn.rs
+  - crates/domain/sw_session/src/record.rs
+tests:
+  - crates/ui/sw_timeline_ui/tests/it/live_light.rs
 ---
 
-The light reads which runs the store holds open. A run's writer stays open after Stop, until the project is saved or
-closed, so the light stays on. `Tapes::grows` knows the difference and nothing asks it.
+A run's writer stays open after Stop, until the project is saved or closed. The timeline took an open run for a track
+being recorded. Stop puts each track over the span it was recorded, so the light now goes by that span
+(eventfull TL-370): a lane says "live: being recorded" only while its span is open.
 
-- Planned: the light follows whether the run may still get data, for each stream that stopped too.
-- Planned: a test stops a recording and finds no lane that says "live: being recorded".
+- A stream stopped alone loses its light; the others keep theirs.
+- A sound card's take ends when the card goes away. Its light goes out, and the take that goes on after it lights again.
+- A stream of a device that is away keeps its light until a Stop: its recording goes on by itself once it is back. The
+  Inputs panel says it waits.

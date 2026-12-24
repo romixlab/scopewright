@@ -39,6 +39,11 @@ impl TestSession {
         Self { commands, tasks }
     }
 
+    /// `commands`, whose background work runs on `tasks`, such as a testkit's bench.
+    pub(crate) fn settled(commands: Commands, tasks: Arc<SettledTasks>) -> Self {
+        Self { commands, tasks }
+    }
+
     /// `commands`, whose background work runs where the test turns it, such as on a runtime the test steps: the
     /// harness has none of it to wait for.
     pub(crate) fn driven(commands: Commands) -> Self {
