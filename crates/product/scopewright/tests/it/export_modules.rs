@@ -83,8 +83,8 @@ fn page(root: &Path) -> (Harness<'static, Settled>, TestSession) {
     let mut h = app_on(session.clone());
     // tall enough for the whole question
     h.set_size(egui::vec2(1100.0, 1600.0));
-    h.state_mut().show_page(scopewright::pages::Page::Captures);
-    h.state_mut().open_settings("export_programs");
+    h.state_mut().app_mut().show_page(scopewright::pages::Page::Captures);
+    h.state_mut().app_mut().open_settings("export_programs");
     until(&mut h, "the page is read", |h| {
         h.query_by_label("Look again").is_some_and(|button| !button.accesskit_node().is_disabled())
     });
