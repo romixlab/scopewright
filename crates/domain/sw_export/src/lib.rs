@@ -1,7 +1,7 @@
 //! The session's data as tables that files of other programs are written from (FILE-15).
 //!
 //! [open] gives the source of what a command names, [formats] what it can be written as, [options] the settings in
-//! force, [preview()] a look at it and [text] its cells for the clipboard. `eventfull_export_base` writes it to a file.
+//! force, [preview()] a look at it and [text] its cells for the clipboard. [export] writes it to a file.
 
 mod error;
 mod formats;
@@ -11,11 +11,11 @@ mod settings;
 mod spectrum;
 
 pub use error::OpenError;
-pub use eventfull_export_base::{ExportError, Format, Head, Options, Progress, Source, Value, export};
-pub use formats::{format, formats};
+pub use eventfull_export_host::{ExportError, Progress, Source};
+pub use formats::{Format, Pace, export, format, formats};
 pub use offers::offers;
 pub use preview::{TEXT_FORMAT, TextError, preview, text};
-pub use settings::{known, options, program};
+pub use settings::{Options, known, options, program};
 
 use sw_capture::Captures;
 use sw_session_api::{ExportRefused, ExportWhatOwned};

@@ -1,6 +1,11 @@
 //! The settings of an export: the program's, the project's over them, and those of one export over both.
 
-use eventfull_export_base::{DECIMALS_MAX, DecimalMark, FormatInfo, LineEnd, Options, OptionsError, Separator, TimeForm, Units};
+use crate::Format;
+use eventfull_export_host::ExportError;
+use eventfull_export_module::module_api::GroupValueOwned;
+use eventfull_export_module::settings::{
+    CsvSettings, DECIMALS_MAX, DecimalSign, Group, LineEnd, OriginSettings, Separator, TextSettings, TimeForm, Units, ValueSettings, value,
+};
 use sw_items::export::{ExportDecimal, ExportDigits, ExportLineEnd, ExportSeparator, ExportSettings, ExportTime, ExportUnits};
 use sw_session_api::ExportRefused;
 use sw_settings as program;
@@ -53,36 +58,74 @@ pub fn known(settings: ExportSettings) -> ExportSettings {
     }
 }
 
-/// What the format of `info` writes with `settings`; one not set, or not known, is the base's own default. A setting
-/// the format does not use contradicts no other.
+/// What `format` writes with `settings`; one not set, or not known, is the format's own default. A setting the format does
+/// not use contradicts no other.
 ///
 /// # Errors
 ///
 /// [ExportRefused] for settings no file can be written with.
-pub fn options(settings: ExportSettings, info: &FormatInfo) -> Result<Options, ExportRefused> {
+pub fn options(settings: ExportSettings, format: &Format) -> Result<Options, ExportRefused> {
     let base = Options::default();
     let options = Options {
-        // A tab is no decimal sign.
-        separator: if info.uses.separator {
-            separator(settings.separator).unwrap_or(base.separator)
-        } else {
-            Separator::Tab
+        csv: CsvSettings {
+            separator: separator(settings.separator).unwrap_or(base.csv.separator),
         },
-        decimal: decimal(settings.decimal).unwrap_or(base.decimal),
-        line_end: line_end(settings.line_end).unwrap_or(base.line_end),
-        units: units(settings.units).unwrap_or(base.units),
-        time: time(settings.time).unwrap_or(base.time),
-        decimals: match settings.digits {
-            Some(ExportDigits::Fixed(decimals)) => Some(decimals),
-            Some(ExportDigits::All | ExportDigits::Unknown(_)) | None => None,
+        text: TextSettings {
+            decimal_sign: decimal(settings.decimal).unwrap_or(base.text.decimal_sign),
+            line_end: line_end(settings.line_end).unwrap_or(base.text.line_end),
         },
-        provenance: settings.provenance.unwrap_or(base.provenance),
+        values: ValueSettings {
+            units: units(settings.units).unwrap_or(base.values.units),
+            time: time(settings.time).unwrap_or(base.values.time),
+            decimals: match settings.digits {
+                Some(ExportDigits::Fixed(decimals)) => Some(decimals),
+                Some(ExportDigits::All | ExportDigits::Unknown(_)) | None => None,
+            },
+        },
+        origin: OriginSettings { facts: settings.provenance.unwrap_or(base.origin.facts) },
     };
-    options.check().map_err(refused)?;
+    if format.uses::<CsvSettings>() && options.csv.separator == Separator::Comma && options.text.decimal_sign == DecimalSign::Comma {
+        return Err(ExportRefused::SameMark);
+    }
+    if options.values.decimals.is_some_and(|decimals| decimals > DECIMALS_MAX) {
+        return Err(ExportRefused::Decimals { max: DECIMALS_MAX });
+    }
     Ok(options)
 }
 
-/// The separator of the base that `set` names; none for one not set or not known.
+/// The settings in force for one export: each group the formats read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Options {
+    /// What stands between two cells.
+    pub csv: CsvSettings,
+    /// How a text file writes numbers and lines.
+    pub text: TextSettings,
+    /// How the values are written.
+    pub values: ValueSettings,
+    /// Whether the file says where the data is from.
+    pub origin: OriginSettings,
+}
+
+impl Options {
+    /// The groups `format` reads, as its module takes them.
+    pub(crate) fn groups(&self, format: &Format) -> Result<Vec<GroupValueOwned>, ExportError> {
+        let groups = [
+            group(format, &self.csv),
+            group(format, &self.text),
+            group(format, &self.values),
+            group(format, &self.origin),
+        ];
+        groups.into_iter().flatten().collect()
+    }
+}
+
+/// `settings` as the module takes them; none where `format` does not read them.
+fn group<G: Group>(format: &Format, settings: &G) -> Option<Result<GroupValueOwned, ExportError>> {
+    let written = || value(settings).map_err(|e| ExportError::Answer(format!("{} does not write: {e:?}", G::ID)));
+    format.uses::<G>().then(written)
+}
+
+/// The separator of a format that `set` names; none for one not set or not known.
 fn separator(set: Option<ExportSeparator>) -> Option<Separator> {
     match set? {
         ExportSeparator::Comma => Some(Separator::Comma),
@@ -92,16 +135,16 @@ fn separator(set: Option<ExportSeparator>) -> Option<Separator> {
     }
 }
 
-/// The decimal sign of the base that `set` names; none for one not set or not known.
-fn decimal(set: Option<ExportDecimal>) -> Option<DecimalMark> {
+/// The decimal sign of a format that `set` names; none for one not set or not known.
+fn decimal(set: Option<ExportDecimal>) -> Option<DecimalSign> {
     match set? {
-        ExportDecimal::Point => Some(DecimalMark::Point),
-        ExportDecimal::Comma => Some(DecimalMark::Comma),
+        ExportDecimal::Point => Some(DecimalSign::Point),
+        ExportDecimal::Comma => Some(DecimalSign::Comma),
         ExportDecimal::Unknown(_) => None,
     }
 }
 
-/// The line end of the base that `set` names; none for one not set or not known.
+/// The line end of a format that `set` names; none for one not set or not known.
 fn line_end(set: Option<ExportLineEnd>) -> Option<LineEnd> {
     match set? {
         ExportLineEnd::Lf => Some(LineEnd::Lf),
@@ -110,7 +153,7 @@ fn line_end(set: Option<ExportLineEnd>) -> Option<LineEnd> {
     }
 }
 
-/// Where the base writes units as `set` says; none for one not set or not known.
+/// Where a format writes units as `set` says; none for one not set or not known.
 fn units(set: Option<ExportUnits>) -> Option<Units> {
     match set? {
         ExportUnits::Header => Some(Units::Header),
@@ -120,21 +163,13 @@ fn units(set: Option<ExportUnits>) -> Option<Units> {
     }
 }
 
-/// How the base writes times as `set` says; none for one not set or not known.
+/// How a format writes times as `set` says; none for one not set or not known.
 fn time(set: Option<ExportTime>) -> Option<TimeForm> {
     match set? {
         ExportTime::Relative => Some(TimeForm::Relative),
         ExportTime::Absolute => Some(TimeForm::Absolute),
         ExportTime::Ticks => Some(TimeForm::Ticks),
         ExportTime::Unknown(_) => None,
-    }
-}
-
-/// Why settings that contradict each other are refused.
-pub(crate) fn refused(error: OptionsError) -> ExportRefused {
-    match error {
-        OptionsError::SameMark => ExportRefused::SameMark,
-        OptionsError::Decimals => ExportRefused::Decimals { max: DECIMALS_MAX },
     }
 }
 
@@ -146,7 +181,7 @@ mod tests {
     /// The options of format `id` with `settings` of one export over a project's and the program's defaults.
     fn in_force(id: &str, settings: ExportSettings, project: ExportSettings) -> Result<Options, ExportRefused> {
         let under = known(project).over(program(&program::ExportsSettings::default()));
-        options(known(settings).over(under), format(id).expect("a format").info())
+        options(known(settings).over(under), &format(id).expect("a format"))
     }
 
     #[test]
@@ -161,8 +196,8 @@ mod tests {
             ..ExportSettings::default()
         };
         let options = in_force("csv", mine, project).expect("settings that agree");
-        assert_eq!((options.separator, options.decimal), (Separator::Tab, DecimalMark::Comma));
-        assert_eq!(options.line_end, LineEnd::Lf, "the program's");
+        assert_eq!((options.csv.separator, options.text.decimal_sign), (Separator::Tab, DecimalSign::Comma));
+        assert_eq!(options.text.line_end, LineEnd::Lf, "the program's");
     }
 
     #[test]
@@ -179,7 +214,7 @@ mod tests {
             units: Some(ExportUnits::Unknown(9)),
             ..ExportSettings::default()
         };
-        assert_eq!(in_force("csv", ExportSettings::default(), newer).expect("agree").units, Units::Header);
+        assert_eq!(in_force("csv", ExportSettings::default(), newer).expect("agree").values.units, Units::Header);
     }
 
     #[test]
