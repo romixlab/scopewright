@@ -1,7 +1,7 @@
 //! A method's row: its signature with an editor for each argument, `(mode: Mode = Off, limit: Option<u16> = None)
 //! -> Result<Mode, FakeError>`, the Call button and the last answer.
 
-use crate::editor;
+use crate::editor::ValueEditor;
 use crate::label::{self, type_label};
 use crate::level::Draw;
 use crate::outcome;
@@ -34,7 +34,7 @@ pub(crate) fn signature(
                 ui.add(Label::new(": ").selectable(false));
                 type_label(ui, &arg.ty, model);
                 ui.label(" = ");
-                editor::field(ui, field, model, id.with(at), &format!("{name} of {named}"));
+                ValueEditor::new(model, id.with(at), &format!("{name} of {named}")).show_with_reset(ui, field);
                 if at.saturating_add(1) < count {
                     ui.add(Label::new(", ").selectable(false));
                 }

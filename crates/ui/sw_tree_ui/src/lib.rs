@@ -29,6 +29,7 @@ mod stream;
 mod watching;
 mod widget;
 
+pub use editor::ValueEditor;
 pub use panel::TreePanel;
 pub use state::{Arrays, Settings, Values};
 pub use widget::DeviceApiWidget;
