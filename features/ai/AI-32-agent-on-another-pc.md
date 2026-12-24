@@ -41,7 +41,9 @@ What guards the port:
 
 - A connection says the token of a running remote tile first, within 5 seconds, or it is closed. Nothing else is read before.
 - A token of an agent of this PC opens nothing from outside.
-- After 10 wrong tries in a minute a PC waits. At most 8 connections may be without a token at once.
+- The right token always gets in. A wrong one is closed without a word after a second, which slows no other connection, also
+  none of the same address. The log tells 10 a minute of each address.
+- At most 64 connections may be without a token at once. For one more, the address with the most of them loses its oldest.
 - The token goes over the terminal with its echo off, into a file only the user there reads. It is in no argument and no log.
 - Whoever has the user's account on the other PC can read the token and act as that agent while it runs. The policy still
   asks the person about its calls, as for any agent (AI-3).

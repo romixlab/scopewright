@@ -7,7 +7,7 @@ use sw_agent::{Opened, Preset, Program, Seat, Shown, TellError, TileId, Token};
 use sw_serve::{BridgeError, far_bridge};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _, DuplexStream};
 use tokio::net::TcpStream;
-use tokio::task::JoinHandle;
+use tokio::task::{JoinHandle, JoinSet};
 
 /// A program that takes everything.
 struct Quiet;
@@ -89,16 +89,22 @@ async fn nothing_gets_in_without_the_token_of_an_agent_on_another_pc() {
 }
 
 #[tokio::test]
-async fn a_pc_that_tries_wrong_tokens_is_not_listened_to_any_more() {
+async fn the_right_token_gets_in_whatever_else_came_from_its_address() {
     let bench = Bench::new();
     let _host = bench.host();
     let _there = seated(&bench, 4, Some("build"));
     let door = opened(&bench);
-    for _ in 0..10 {
-        assert!(is_turned_away(door.address, b"GET / HTTP/1.1\r\n").await);
+    let address = door.address;
+    let wrong: JoinSet<bool> = (0..20).map(|_| is_turned_away(address, b"GET / HTTP/1.1\r\n")).collect();
+    assert!(wrong.join_all().await.into_iter().all(|is_away| is_away));
+    // More that say nothing than there are places for connections without a token.
+    let mut silent = Vec::new();
+    for _ in 0..100 {
+        silent.push(TcpStream::connect(door.address).await.expect("the port is open"));
     }
-    let (_stdio, ended) = bridged(door.address, 4);
-    assert!(ended.await.expect("no panic").is_err(), "also with the right token");
+    let (stdio, _) = bridged(door.address, 4);
+    assert!(me(&open(stdio).await).await.to_string().contains("Claude@build"));
+    drop(silent);
 }
 
 #[tokio::test]

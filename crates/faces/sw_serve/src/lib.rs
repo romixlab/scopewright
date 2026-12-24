@@ -15,6 +15,7 @@ mod greeting;
 mod host;
 mod marks;
 mod outside;
+mod waiting;
 mod window;
 
 pub use bridge::{BridgeError, bridge, far_bridge, stdio};
