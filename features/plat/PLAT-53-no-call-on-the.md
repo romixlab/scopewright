@@ -5,7 +5,7 @@ status: done
 summary: Every call of the window runs as a promise on the session's tokio runtime, and a frame only reads the answers.
 code:
   - crates/product/scopewright/src/session.rs
-  - crates/domain/sw_commands/src/host.rs
+  - crates/domain/sw_session_host/src/host.rs
   - crates/foundation/sw_settings/src/calls.rs
 tests:
   - crates/product/scopewright/tests/it/projects.rs
@@ -18,5 +18,5 @@ transient reason is tried again. Limits, retries and the slow-call and slow-fram
 The commands' disk work (`session.open`, `session.recent`, `tapes.open_file`, `analyses.keep`, `layouts.import`) runs
 through `Tasks::blocking`, on tokio's blocking pool. U0002 `ui-blocking-call` also flags hand-polled futures
 (`futures_lite::future::block_on`, `Context::from_waker`). Code: `crates/product/scopewright/src/session.rs`,
-`sw_commands/src/host.rs`, `sw_panels/src/caller.rs`, `sw_settings/src/calls.rs`. Tests: `tests/it/projects.rs` (frames
+`sw_session_host/src/host.rs`, `sw_panels/src/caller.rs`, `sw_settings/src/calls.rs`. Tests: `tests/it/projects.rs` (frames
 go on while an open's disk work is held), the UI crates' kittests on a manual runtime.
