@@ -1,12 +1,18 @@
-//! What the person agreed to holds as they saw it: the files of an export.
+//! What the person agreed to holds as they saw it: the files of an export, and what a program may do, also while another
+//! Scopewright of theirs changes it.
 
-use super::{allowed, ended, files, id, sorted, start, targets};
+use super::{MODULE, allowed, allowed_with, ended, files, id, row, sorted, start, targets};
 use crate::Bench;
 use crate::sound::path;
+use eventfull_module_host::{Grant, Grants, PersonsAct, Standing};
+use std::fs::File;
 use sw_api::Scopewright as _;
 use sw_session_api::{ExportTargetOwned, Exports as _, JobStateOwned, Session as _, SessionError};
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
+
+/// The app's own folder of what is allowed.
+const OWN: &str = "export_modules";
 
 #[tokio::test]
 async fn a_file_nobody_was_told_of_is_not_written() {
@@ -43,4 +49,53 @@ async fn a_file_agreed_to_as_a_new_one_is_not_written_over() {
     assert_eq!(sorted(files(&folder)), ["tones.txt", "tones_2.txt"]);
     let again = begin().await;
     assert!(matches!(again, Err(CallError::Api(SessionError::Exists))), "{again:?}");
+}
+
+/// The turn to change the list, held as another Scopewright that hangs does.
+fn held_turn(bench: &Bench) -> File {
+    let file = File::options().write(true).open(bench.root.path().join(OWN).join("allowed.lock"));
+    let file = file.expect("made by the first change");
+    file.try_lock().expect("free");
+    file
+}
+
+/// What the window tells of the list.
+fn notice(bench: &Bench) -> String {
+    bench.commands.export_programs().notice.expect("the person is told")
+}
+
+/// How the one program stands, whatever the notice.
+fn standing(bench: &Bench) -> Standing {
+    let shown = bench.commands.export_programs();
+    let row = shown.programs.first().expect("the program");
+    row.module.clone().expect("it reads").1
+}
+
+#[tokio::test]
+async fn a_program_is_taken_back_while_another_app_holds_the_list() {
+    let grants = Grants { unprotected: true, network: true, ..Grants::default() };
+    let (bench, what) = allowed_with(grants).await;
+    let turn = held_turn(&bench);
+    bench.commands.take_back_from_export_program(MODULE.to_owned(), Grant::Network);
+    assert_eq!(standing(&bench), Standing::Allowed(Grants { network: false, ..grants }));
+    assert!(notice(&bench).starts_with("Taken back"), "{}", notice(&bench));
+    bench.commands.forget_export_program(MODULE.to_owned());
+    assert_eq!(standing(&bench), Standing::New);
+    let refused = start(&bench, &what, "honest", &bench.root.path().join("out")).await;
+    assert!(refused.is_err(), "{refused:?}");
+    drop(turn);
+}
+
+#[tokio::test]
+async fn nothing_is_allowed_while_another_app_holds_the_list() {
+    let (bench, _) = allowed().await;
+    let (file, before) = row(&bench).module.expect("it reads");
+    let turn = held_turn(&bench);
+    let more = Grants { unprotected: true, network: true, ..Grants::default() };
+    bench.commands.allow_export_program(PersonsAct::by_the_person(), file.clone(), more);
+    assert_eq!(standing(&bench), before);
+    assert!(notice(&bench).starts_with("Nothing changed"), "{}", notice(&bench));
+    drop(turn);
+    bench.commands.allow_export_program(PersonsAct::by_the_person(), file, more);
+    assert_eq!(standing(&bench), Standing::Allowed(more), "in its turn");
 }

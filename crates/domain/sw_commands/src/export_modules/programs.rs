@@ -41,6 +41,8 @@ const MEMORY_MAX: Bytes<u64> = Bytes::new(8 << 30);
 const STOP_EVERY: Millis<u64> = Millis::new(50);
 /// The changes of the person that may wait for a look to end.
 const CHANGES_MAX: usize = 64;
+/// How long a change waits for its turn while another Scopewright changes the list.
+const TURN_MAX: Duration = Duration::from_secs(2);
 /// The threads that serve the links to the programs.
 const THREADS: usize = 2;
 
@@ -103,7 +105,41 @@ impl Kept {
 }
 
 /// A change of what the person allowed.
-type Change = Box<dyn FnOnce(&mut AllowList) -> Result<(), String> + Send>;
+struct Change {
+    way: Way,
+    make: Make,
+}
+
+/// Makes a change in the list, or says why not.
+type Make = Box<dyn FnOnce(&mut AllowList) -> Result<(), String> + Send>;
+
+/// Which way a change goes.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Way {
+    /// It lets a program do more: only in its turn.
+    Gives,
+    /// It lets a program do less: also where the turn does not come.
+    Takes,
+}
+
+impl Change {
+    /// Changes the list in `places`; what the person has to know where that is not all.
+    fn write(self, places: &Places) -> Result<(), String> {
+        let not_written = |e: io::Error| format!("Nothing changed, the list of allowed programs is not written: {e}");
+        let turn = lock_list(places, TURN_MAX);
+        let (turn, notice) = match (turn, self.way) {
+            (Ok(turn), _) => (Some(turn), None),
+            (Err(error), Way::Gives) => return Err(not_written(error)),
+            (Err(error), Way::Takes) => (None, Some(format!("Taken back, but look again whether it stays so: {error}"))),
+        };
+        // the file as it is now: another Scopewright may have changed it
+        let KeptList { mut list, .. } = read_list(places)?;
+        (self.make)(&mut list)?;
+        write_list(places, &list).map_err(not_written)?;
+        drop(turn);
+        notice.map_or(Ok(()), Err)
+    }
+}
 
 /// A program found, without what the person allowed.
 struct One {
@@ -400,15 +436,7 @@ impl Busy {
         let Some(host) = self.0.programs.host.get() else {
             return false;
         };
-        let not_written = |e: io::Error| format!("Nothing changed, the list of allowed programs is not written: {e}");
-        let changed = lock_list(&host.places).map_err(not_written).and_then(|turn| {
-            // the file as it is now: another Scopewright may have changed it
-            let KeptList { mut list, .. } = read_list(&host.places)?;
-            change(&mut list)?;
-            write_list(&host.places, &list).map_err(not_written)?;
-            drop(turn);
-            Ok(())
-        });
+        let changed = change.write(&host.places);
         self.0.take(host, read_list(&host.places), changed.err())
     }
 }
@@ -464,29 +492,38 @@ impl Commands {
 
     /// Allows the program of `file` what `grants` say, by the person's `act`. It holds for these very files.
     pub fn allow_export_program(&self, act: PersonsAct, file: ModuleFile, grants: Grants) {
-        self.change_programs(Box::new(move |list| list.allow(act, &file, grants).map_err(|e| format!("Not allowed: {e}"))));
+        self.change_programs(
+            Way::Gives,
+            Box::new(move |list| list.allow(act, &file, grants).map_err(|e| format!("Not allowed: {e}"))),
+        );
     }
 
     /// Takes `grant` back from the program of `module`, from its next start on.
     pub fn take_back_from_export_program(&self, module: String, grant: Grant) {
-        self.change_programs(Box::new(move |list| {
-            list.take_back(&module, grant);
-            Ok(())
-        }));
+        self.change_programs(
+            Way::Takes,
+            Box::new(move |list| {
+                list.take_back(&module, grant);
+                Ok(())
+            }),
+        );
     }
 
     /// Forgets that the person allowed `module`: it is new again.
     pub fn forget_export_program(&self, module: String) {
-        self.change_programs(Box::new(move |list| {
-            list.forget(&module);
-            Ok(())
-        }));
+        self.change_programs(
+            Way::Takes,
+            Box::new(move |list| {
+                list.forget(&module);
+                Ok(())
+            }),
+        );
     }
 
-    /// Makes `change` off this thread, after the look that may run.
-    fn change_programs(&self, change: Change) {
+    /// Makes the change `make`, which goes `way`, off this thread, after the look that may run.
+    fn change_programs(&self, way: Way, make: Make) {
         let kept = &self.process.export_modules.programs;
-        if !kept.wait(change) {
+        if !kept.wait(Change { way, make }) {
             locked(&kept.shown).notice = Some("Too many changes wait for the programs to be read. Try again in a moment.".to_owned());
         }
         self.in_background(|_busy| false);
