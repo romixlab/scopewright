@@ -65,13 +65,18 @@ pub fn on_bench(text: &str) -> Checked {
 }
 
 /// The commands of the app with Portwright as `pw0`, whose `levels` are an array of a property and whose `logs` are one
-/// of a stream.
+/// of a stream. Its `counted` are an array of a stream function, whose elements no script reaches.
 static ARRAYS: LazyLock<Table> = LazyLock::new(|| {
     let mock = MockPortwright::start();
     let mut model = (*mock.api().api().expect("the mock has a model")).clone();
     let level = item(&mut model, "level", "target").clone();
     let pd_log = model.root.items.iter().find(|item| item.ident == "pd_log").expect("the dongle has a log").clone();
-    for (id, name, mut item) in [(902, "levels", level), (903, "logs", pd_log)] {
+    let ApiItemKindOwned::StreamFn { ty, .. } = &pd_log.kind else {
+        panic!("`pd_log` is counted, so it is a stream function")
+    };
+    let mut log = pd_log.clone();
+    log.kind = ApiItemKindOwned::Stream { ty: ty.clone(), is_up: true };
+    for (id, name, mut item) in [(902, "levels", level), (903, "logs", log), (904, "counted", pd_log)] {
         item.id.0 = id;
         item.ident = name.to_owned();
         item.multiplicity = Multiplicity::Array { index_type_idx: None };
