@@ -2,8 +2,8 @@
 //! that was used before (REC-22), and a listing the system denies (REC-7).
 
 use eventfull_audio_in::{
-    AudioInput, Captured, EndpointOwned, FakeEndpoint, FakeInput, FakePace, FakeStream, Format, Period, ProbeOwned, RefusalOwned,
-    SessionOwned, SessionState, StateOwned, UMC202HD_ID,
+    AudioInput, Captured, EndpointOwned, FakeEndpoint, FakeInput, FakePace, FakeStream, Format, HolderOwned, NoticeOwned, Period,
+    ProbeOwned, RefusalOwned, SessionOwned, SessionState, StateOwned, UMC202HD_ID,
 };
 use exact_units::Fixed;
 use futures_lite::StreamExt as _;
@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use sw_api::sw_api_types::{RoleOwned, SessionSpan, SessionTime, SourceRefOwned};
 use sw_api::sw_session_api::{ChannelReadingOwned, InputBlock, InputFormat, InputInfoOwned, InputRate, InputState, SourceReadingOwned};
-use sw_devices::{HubPort, InputReadings, NoDevices, ReadingsError, SOUND_KEY_PREFIX, SessionNow, Sound, SoundInput, SoundPort};
+use sw_devices::{HubPort, InputReadings, NoDevices, ReadingsError, SOUND_KEY_PREFIX, SessionNow, Sound, SoundError, SoundInput, SoundPort};
 use wire_weaver::call::ItemStream;
 use wire_weaver::shrink_wrap::MaxLen;
 use ww_si::{Count, Millis};
@@ -219,6 +219,19 @@ fn a_card_another_program_uses_is_taken_over_when_asked() {
 }
 
 #[test]
+fn a_card_that_comes_back_in_use_is_not_taken_over_by_an_older_ask() {
+    let bench = Bench::new(FakeEndpoint::umc202hd().used_by(4711, "a player"));
+    bench.input.unplug(UMC202HD_ID).expect("unplugs");
+    let mut readings = bench.follow(true);
+    next_at(&mut readings, InputState::Absent);
+
+    bench.input.plug(UMC202HD_ID).expect("plugs");
+
+    next_at(&mut readings, InputState::Held);
+    assert_eq!(bench.input.opens(), 0, "the program that has it now keeps it");
+}
+
+#[test]
 fn a_recording_joins_the_stream_that_runs_and_leaves_it() {
     let bench = Bench::new(FakeEndpoint::umc202hd());
     let mut readings = bench.follow(false);
@@ -281,6 +294,41 @@ fn a_card_without_the_default_rate_records_at_the_nearest_above_and_keeps_it() {
     assert_eq!(bench.info().format, Some(asked(192_000, 24)), "afterwards what was used last");
 }
 
+/// The card in use by a program that does not let it go.
+fn held_card() -> FakeEndpoint {
+    let mut endpoint = FakeEndpoint::umc202hd().used_by(4711, "a player");
+    endpoint.held = true;
+    endpoint
+}
+
+#[test]
+fn a_recording_takes_the_card_from_the_program_that_uses_it() {
+    let bench = Bench::new(FakeEndpoint::umc202hd().used_by(4711, "a player"));
+    let opened = bench.sound.open().expect("the player lets it go");
+    assert_eq!(opened.stream.info().format.rate, Fixed::new(48_000), "at the default rate");
+}
+
+#[test]
+fn a_program_that_keeps_the_card_is_named_to_the_recording() {
+    let bench = Bench::new(held_card());
+    let refused = bench.sound.open();
+    let Err(SoundError::Blocked(blocking)) = refused else {
+        panic!("blocked: {:?}", refused.err())
+    };
+    let [NoticeOwned::Held { sessions }] = blocking.as_slice() else {
+        panic!("held alone: {blocking:?}")
+    };
+    assert_eq!(sessions.iter().map(|session| session.name.as_str()).collect::<Vec<_>>(), ["a player"]);
+}
+
+#[test]
+fn a_first_recording_that_does_not_open_leaves_the_card_to_the_default_rate() {
+    let bench = Bench::new(held_card());
+    assert!(bench.sound.open().is_err(), "another program keeps the card");
+    bench.port.set_default_rate(Fixed::new(96_000));
+    assert_eq!(bench.info().format, Some(asked(96_000, 24)), "nobody has set the card yet");
+}
+
 /// The formats told, by endpoint id, in their order.
 type Told = Arc<Mutex<Vec<(String, InputFormat)>>>;
 
@@ -323,8 +371,9 @@ fn a_remembered_format_the_card_lost_gives_way_to_the_first_choice_and_says_so()
     assert_eq!(*told.lock().expect("unpoisoned"), expected, "used at the first choice");
     assert_eq!(bench.sound.missed(), Some(asked(192_000, 24)), "still said after it");
 
-    block_on(bench.readings().set_format(asked(96_000, 24))).expect("chosen");
-    assert_eq!(bench.sound.missed(), None, "a choice of the person settles it");
+    block_on(bench.readings().set_format(asked(48_000, 24))).expect("chosen");
+    assert_eq!(bench.sound.missed(), None, "a choice of the person settles it, also of the format in use");
+    assert_eq!(told.lock().expect("unpoisoned").len(), 1, "the format did not change");
 }
 
 #[test]
@@ -347,23 +396,89 @@ fn a_rate_chosen_while_somebody_listens_opens_the_card_at_it() {
 
 #[test]
 fn a_rate_the_output_of_the_card_holds_against_says_why_it_cannot_be_chosen() {
-    let mut endpoint = FakeEndpoint::umc202hd();
-    let player = SessionOwned {
-        process: 4711,
-        name: "a player".to_owned(),
-        state: SessionState::Active,
-    };
-    endpoint.state.same_device[0].sessions = vec![player];
-
-    let info = Bench::new(endpoint).info();
-
-    let refused = |rate: u64| {
-        let choice = info.choices.iter().find(|choice| choice.rate == InputRate::new(rate * 1_000)).expect("listed");
-        choice.refused.is_some()
-    };
+    let info = Bench::new(playing("a player")).info();
     assert_eq!(info.choices.len(), 6, "every rate is listed");
-    assert!(!refused(48_000), "the output plays at 48 kHz");
-    assert!(refused(96_000), "the output keeps the device from 96 kHz");
+    assert!(!refuses(&info, 48_000), "the output plays at 48 kHz");
+    assert!(refuses(&info, 96_000), "the output keeps the device from 96 kHz");
+}
+
+#[test]
+fn a_sound_server_that_lets_the_device_go_keeps_no_rate_from_being_chosen() {
+    let reserved = |endpoint: FakeEndpoint| {
+        let mut endpoint = endpoint;
+        // the session manager holds the reservation, another process streams
+        endpoint.state.reserved = Some(HolderOwned {
+            application: "PipeWire".to_owned(),
+            device: String::new(),
+            priority: -20,
+            process: Some(1_966),
+            process_name: "wireplumber".to_owned(),
+        });
+        Bench::new(endpoint).info()
+    };
+    assert!(!refuses(&reserved(playing("pipewire")), 96_000), "the server gives the whole device to a recording");
+    assert!(refuses(&reserved(playing("a player")), 96_000), "a program that has the output itself does not");
+}
+
+/// The card while the process `name` plays through its output at 48 kHz.
+fn playing(name: &str) -> FakeEndpoint {
+    let mut endpoint = FakeEndpoint::umc202hd();
+    let player = SessionOwned { process: 4711, name: name.to_owned(), state: SessionState::Active };
+    endpoint.state.same_device[0].sessions = vec![player];
+    endpoint
+}
+
+/// Whether `rate` in hertz cannot be chosen now.
+fn refuses(info: &InputInfoOwned, rate: u64) -> bool {
+    let choice = info.choices.iter().find(|choice| choice.rate == InputRate::new(rate * 1_000)).expect("listed");
+    choice.refused.is_some()
+}
+
+/// A card that is there but gives its probe to nobody, as `refusal` says.
+struct Unprobed {
+    card: FakeInput,
+    refusal: RefusalOwned,
+}
+
+impl AudioInput for Unprobed {
+    type Stream = FakeStream;
+
+    fn backend(&self) -> &'static str {
+        self.card.backend()
+    }
+
+    fn endpoints(&self) -> Result<Vec<EndpointOwned>, RefusalOwned> {
+        self.card.endpoints()
+    }
+
+    fn probe(&self, _id: &str) -> Result<ProbeOwned, RefusalOwned> {
+        Err(self.refusal.clone())
+    }
+
+    fn state(&self, id: &str) -> Result<StateOwned, RefusalOwned> {
+        self.card.state(id)
+    }
+
+    fn open(&self, id: &str, format: Format, period: Period) -> Result<FakeStream, RefusalOwned> {
+        self.card.open(id, format, period)
+    }
+}
+
+#[test]
+fn a_card_that_goes_while_it_is_asked_is_told_where_it_stands() {
+    let state = |refusal: RefusalOwned| {
+        let input = Unprobed { card: FakeInput::new(FakeEndpoint::umc202hd()), refusal };
+        let port = SoundPort::new(Arc::new(NoDevices), Arc::new(input));
+        let key = format!("{SOUND_KEY_PREFIX}{UMC202HD_ID}");
+        block_on(port.open(&key)).expect("opens");
+        let now: SessionNow = Arc::new(|| SessionTime::new(SessionSpan::new(NOW)));
+        let readings = port.sound(&key).expect("open").readings(source(), now);
+        block_on(readings.info()).map(|info| info.state)
+    };
+    assert!(matches!(state(RefusalOwned::EndpointGone), Ok(InputState::Absent)), "unplugged meanwhile");
+    assert!(matches!(state(RefusalOwned::InUse), Ok(InputState::Held)), "taken meanwhile");
+    let fault = RefusalOwned::Unsupported { what: "sound".to_owned() };
+    assert!(state(fault).is_err(), "a fault stays one");
 }
 
 /// A sound backend that refuses everything alike.

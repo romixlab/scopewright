@@ -49,12 +49,21 @@ impl Remembered {
 
     /// Keeps that endpoint `id` was used at `format`, in place of `missed` where it did not offer that any more.
     pub(super) fn keep(&self, id: &str, format: InputFormat, missed: Option<InputFormat>) {
+        self.put(id, format, |last| missed.or_else(|| last.filter(|last| last.format == format)?.missed));
+    }
+
+    /// Keeps that a person chose `format` for endpoint `id`, which settles what it missed.
+    pub(super) fn choose(&self, id: &str, format: InputFormat) {
+        self.put(id, format, |_last| None);
+    }
+
+    /// Keeps `format` for endpoint `id` with what `missed` says of the entry before; tells a format that changed.
+    fn put(&self, id: &str, format: InputFormat, missed: impl FnOnce(Option<Last>) -> Option<InputFormat>) {
         let changed = {
             let mut cards = locked(&self.cards);
-            let same = cards.get(id).copied().filter(|last| last.format == format);
-            let missed = missed.or_else(|| same.and_then(|last| last.missed));
-            cards.insert(id.to_owned(), Last { format, missed });
-            same.is_none()
+            let last = cards.get(id).copied();
+            cards.insert(id.to_owned(), Last { format, missed: missed(last) });
+            last.is_none_or(|last| last.format != format)
         };
         // told without the lock: the teller may ask the port
         if changed {
