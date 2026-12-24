@@ -2,7 +2,7 @@
 //!
 //! [`RecordPanel`] reads the session's inputs and follows their levels through the command API behind its gate, as an
 //! agent does; every click is an [`Ask`], sent the same way. A part of the panel is a module of its own that draws
-//! from [`Drawn`](drawn::Drawn) and gives back what the person asked for.
+//! from `drawn::Drawn` and gives back what the person asked for.
 //!
 //! [`InputParts`] is what one kind of input adds: a sound card its gain, its knob and its driver. The product crate
 //! hands the parts in, so this crate depends on no kind of input.
