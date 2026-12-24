@@ -52,13 +52,7 @@ pub trait Language: Send + Sync {
     /// # Errors
     ///
     /// When the text is no decoder.
-    fn decoder(
-        &self,
-        name: &str,
-        text: &str,
-        limits: &Limits,
-        go: Arc<dyn Fn() -> crate::Go + Send + Sync>,
-    ) -> Result<DecoderKind, Fault>;
+    fn decoder(&self, name: &str, text: &str, limits: &Limits, go: Arc<dyn Fn() -> crate::Go + Send + Sync>) -> Result<DecoderKind, Fault>;
 }
 
 /// One thing a check noted.

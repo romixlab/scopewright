@@ -14,7 +14,9 @@ use sw_api::sw_session_api::ChangeKind;
 use sw_commands::Commands;
 use sw_panels::{Api, Changes, Failed, WidgetKind};
 use sw_script::Table;
-use sw_script_api::{ScriptId, ScriptInfoOwned, ScriptRunEventOwned, ScriptRunId, ScriptRunOn, ScriptRunStateOwned, ScriptUse, ScriptsError};
+use sw_script_api::{
+    ScriptId, ScriptInfoOwned, ScriptRunEventOwned, ScriptRunId, ScriptRunOn, ScriptRunStateOwned, ScriptUse, ScriptsError,
+};
 use ve_basics::calls::Feed;
 use ve_basics::calls::im_promise::{Follow, Spec};
 use ve_theme::split::{Split, SplitState};
@@ -243,7 +245,9 @@ impl Tile {
         self.scripts = Some(read.scripts);
         if info.is_none() {
             if self.view.as_ref().is_some_and(ScriptView::is_edited) {
-                self.last = Some(Err("The script was removed elsewhere. Your text stays here until you close the tile: copy it.".to_owned()));
+                self.last = Some(Err(
+                    "The script was removed elsewhere. Your text stays here until you close the tile: copy it.".to_owned()
+                ));
             } else {
                 self.view = None;
             }
@@ -269,7 +273,9 @@ impl Tile {
 
     /// Takes what the run told since the last frame. The runtime wakes the window for each event.
     fn follow(&mut self, ctx: &Window) {
-        let Some(((_, follow), view)) = self.follow.as_mut().zip(self.view.as_mut()) else { return };
+        let Some(((_, follow), view)) = self.follow.as_mut().zip(self.view.as_mut()) else {
+            return;
+        };
         let mut is_broken = follow.gap().is_some();
         for item in follow.take(EVENTS_PER_FRAME_MAX) {
             match item {
@@ -297,7 +303,9 @@ impl Tile {
 
     /// Takes what came of the person's asks.
     fn did(&mut self, script: ScriptId, done: Vec<Did>, failed: Option<String>) {
-        let Some(view) = self.view.as_mut().filter(|view| view.script() == script) else { return };
+        let Some(view) = self.view.as_mut().filter(|view| view.script() == script) else {
+            return;
+        };
         for did in done {
             let said = match did {
                 Did::Saved { revision, text } => {
@@ -358,7 +366,9 @@ impl Tile {
     }
 
     fn send(&mut self, asks: Vec<ScriptAsk>) {
-        let Some(script) = self.view.as_ref().map(ScriptView::script) else { return };
+        let Some(script) = self.view.as_ref().map(ScriptView::script) else {
+            return;
+        };
         let (api, commands) = (&self.api, self.commands.clone());
         let sent = self
             .calls
@@ -396,15 +406,19 @@ impl Tile {
         let mut split = SplitState { ratio: kept.ratio };
         // both halves draw the one view, one after the other
         let view = std::cell::RefCell::new(view);
-        Split::vertical("script tile").names("Text", "Output").default_ratio(0.65).min_sizes(80.0, 60.0).show(
-            ui,
-            &mut split,
-            |ui| {
-                let mut view = view.borrow_mut();
-                fault = tile::texts(ui, &mut view, both, |ui, view| editor.ui(ui, view, table, why_no_agent));
-            },
-            |ui| said = output::ui(ui, &view.borrow()),
-        );
+        Split::vertical("script tile")
+            .names("Text", "Output")
+            .default_ratio(0.65)
+            .min_sizes(80.0, 60.0)
+            .show(
+                ui,
+                &mut split,
+                |ui| {
+                    let mut view = view.borrow_mut();
+                    fault = tile::texts(ui, &mut view, both, |ui, view| editor.ui(ui, view, table, why_no_agent));
+                },
+                |ui| said = output::ui(ui, &view.borrow()),
+            );
         kept.ratio = split.ratio;
         asks.extend(fault.map(|fault| ScriptAsk::AskAgent { fault }));
         asks.extend(said);

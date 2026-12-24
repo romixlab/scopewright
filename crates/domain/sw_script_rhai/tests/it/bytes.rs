@@ -87,7 +87,11 @@ fn a_cut_of_a_constant_is_an_error() {
 
 #[test]
 fn a_wrong_argument_of_a_cut_is_an_error_at_its_place() {
-    for (call, says) in [("rest.take(-1)", "negative"), ("rest.take_until(256)", "256"), ("rest.take(\"1\")", "take")] {
+    for (call, says) in [
+        ("rest.take(-1)", "negative"),
+        ("rest.take_until(256)", "256"),
+        ("rest.take(\"1\")", "take"),
+    ] {
         let found = fault(&format!("let rest = blob(4);\n{call};"));
         assert!(found.message.contains(says), "{call} says {says}: {found:?}");
         assert_eq!(found.at.map(|at| at.line), Some(2), "{call} says its line: {found:?}");

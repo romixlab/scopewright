@@ -11,9 +11,7 @@ use std::time::Duration;
 use sw_api::Scopewright as _;
 use sw_capture::eventfull_store::describe;
 use sw_commands::Tasks;
-use sw_decode_api::{
-    About, BadParams, Decoder, DecoderKind, Input, ItemType, MakeDecoder, NotAnItem, Output, Params, Port, no_params,
-};
+use sw_decode_api::{About, BadParams, Decoder, DecoderKind, Input, ItemType, MakeDecoder, NotAnItem, Output, Params, Port, no_params};
 use sw_library_api::{Library as _, LibraryError};
 use sw_script::{Checked, Fault, FaultKind, Go, Host, Language, Limits, MadeTrack, Samples, Table, Value};
 use sw_script_api::{NewScriptOwned, ScriptId, ScriptRevision, ScriptUse, Scripts as _, TextChangeOwned, TextPlace};
@@ -24,8 +22,8 @@ use sw_session_api::{
 use tokio::sync::Notify;
 use wire_weaver::call::{BoxFuture, CallError};
 use ww_api::prelude::MaxLen;
-use ww_si::units::Item;
 use ww_si::Count;
+use ww_si::units::Item;
 
 const CONSOLE: &str = "console[0].received";
 const RECEIVED: ItemType = ItemType::linked("sw_fake_device", "Received");
@@ -127,7 +125,11 @@ impl Language for Tags {
             _ if text == "loop" => Says::Loop,
             _ => {
                 let at = Some(TextPlace { line: 3, column: 1 });
-                return Err(Fault { kind: FaultKind::Script, at, message: "not a word it knows".to_owned() });
+                return Err(Fault {
+                    kind: FaultKind::Script,
+                    at,
+                    message: "not a word it knows".to_owned(),
+                });
             }
         };
         let port = |name: &'static str, item: ItemType| Cow::Owned(vec![Port { name: Cow::Borrowed(name), item }]);
@@ -243,7 +245,14 @@ async fn until(bench: &Bench, what: &str, is_so: impl Fn(&Bench) -> bool) {
 /// The jobs, once one is as `wanted` says.
 async fn job(bench: &Bench, wanted: impl Fn(&JobInfoOwned) -> bool) -> JobInfoOwned {
     for _ in 0..TURNS_MAX {
-        let jobs = bench.served.session().jobs().list(&Bench::person()).await.expect("the jobs are listed").into_inner();
+        let jobs = bench
+            .served
+            .session()
+            .jobs()
+            .list(&Bench::person())
+            .await
+            .expect("the jobs are listed")
+            .into_inner();
         if let Some(job) = jobs.into_iter().find(&wanted) {
             return job;
         }

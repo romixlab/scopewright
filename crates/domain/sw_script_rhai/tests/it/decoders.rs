@@ -166,9 +166,19 @@ fn a_stop_ends_an_endless_feed() {
     let asked = Arc::new(AtomicU32::new(0));
     let looks = Arc::clone(&asked);
     // the first look is the one before the call
-    let go = Arc::new(move || if looks.fetch_add(1, Ordering::Relaxed) < 3 { Go::On } else { Go::End });
+    let go = Arc::new(move || {
+        if looks.fetch_add(1, Ordering::Relaxed) < 3 {
+            Go::On
+        } else {
+            Go::End
+        }
+    });
     let endless = Rhai.decoder("endless", "fn feed(chunk, out) { out.put(chunk, \"seen\", #{}); loop { } }", &Limits::default(), go);
-    let chunk = RxChunkOwned { end: None, flags: None, bytes: MaxLen::new(vec![1]).expect("a chunk") };
+    let chunk = RxChunkOwned {
+        end: None,
+        flags: None,
+        bytes: MaxLen::new(vec![1]).expect("a chunk"),
+    };
     let payload = chunk.to_ww_bytes_owned().expect("it encodes");
     let (items, error) = decode_with(endless.expect("it compiles"), "RxChunk", &[payload]);
     assert!(error.expect("it stopped").to_string().contains("stopped"));
@@ -258,6 +268,9 @@ fn the_gps_decoder_keeps_up_with_100_000_bytes_each_second() {
     let (items, error) = decode(GPS, &Limits::default(), &chunks);
     let took = begun.elapsed();
     assert!(error.is_none(), "{error:?}");
-    assert!(items.len() > 10_000 && items.iter().all(|item| item.verdict == Verdict::Ok), "each sentence is right");
+    assert!(
+        items.len() > 10_000 && items.iter().all(|item| item.verdict == Verdict::Ok),
+        "each sentence is right"
+    );
     assert!(took < std::time::Duration::from_secs(10), "ten seconds of text took {took:?}");
 }

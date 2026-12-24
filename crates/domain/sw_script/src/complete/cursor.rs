@@ -9,7 +9,9 @@ use sw_script_api::TextPlace;
 /// Most brackets open at a place; deeper nothing is offered.
 const OPEN_MAX: usize = 64;
 /// The signs of two letters with a `=` or a `:` that gives no value and ends no key.
-const PAIRS: [&str; 16] = ["==", "=>", "::", "!=", "<=", ">=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "||", "&&"];
+const PAIRS: [&str; 16] = [
+    "==", "=>", "::", "!=", "<=", ">=", "+=", "-=", "*=", "/=", "%=", "&=", "|=", "^=", "||", "&&",
+];
 
 /// An open bracket.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -341,7 +343,13 @@ mod tests {
     #[test]
     fn a_property_is_given_a_value() {
         assert_eq!(innermost("pw0.led = ^").assigned, Some("pw0.led"));
-        for text in ["pw0.led == ^", "pw0.led = 1; ^", "pw0.led += ^", "if pw0.led <= ^", "x = 1; if a { } ^"] {
+        for text in [
+            "pw0.led == ^",
+            "pw0.led = 1; ^",
+            "pw0.led += ^",
+            "if pw0.led <= ^",
+            "x = 1; if a { } ^",
+        ] {
             assert_eq!(innermost(text).assigned, None, "{text}");
         }
         assert!(!at_mark("pw0.led = 1 + ^").expect("a place").is_start, "the value has begun");

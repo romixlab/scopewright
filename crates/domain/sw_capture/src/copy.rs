@@ -130,7 +130,10 @@ impl Capture {
                 last: None,
                 pending: Vec::new(),
             }),
-            _ => Kind::Events(EventsCopy { writer: self.writer.add_events_track(&def)?, reached: Tick(i64::MIN) }),
+            _ => Kind::Events(EventsCopy {
+                writer: self.writer.add_events_track(&def)?,
+                reached: Tick(i64::MIN),
+            }),
         };
         if !copy.origins.is_empty() {
             self.writer.origin(id, &copy.origins)?;
@@ -362,7 +365,9 @@ mod tests {
         for at in [0, 1_000_000, 1_000_000, 2_000_000, 9_000_000] {
             writer.push((Tick(at), Tick(at)), 0, &7_i16.to_le_bytes(), None).expect("written");
         }
-        let Kind::Series(series) = &writer.kind else { panic!("a series is copied as one") };
+        let Kind::Series(series) = &writer.kind else {
+            panic!("a series is copied as one")
+        };
         assert_eq!(series.last, Some(Tick(9_000_000)), "a sample after a gap starts a new stretch");
         assert_eq!(series.pending.len(), 2, "the stretch before the gap is written");
         writer.finish().expect("final");

@@ -15,7 +15,9 @@ const MEASURES: [&str; 3] = ["Radian", "Neper", "NeperLoss"];
 /// `value` as the strict codec reads it at `place`: a number for a count or an index has its unit there, since that codec
 /// wants one of each. Where the type is not known, and below `depth` levels, it stays as it is.
 pub(super) fn sent<'m>(model: &'m ApiBundleOwned, value: &Value, place: Option<Place<'m>>, depth: usize) -> Json {
-    let (Some(place), Some(below)) = (place, depth.checked_sub(1)) else { return value.to_json() };
+    let (Some(place), Some(below)) = (place, depth.checked_sub(1)) else {
+        return value.to_json();
+    };
     let inner = |value: &Value, step: &Step| sent(model, value, place.inner(step, model, DEPTH_MAX), below);
     match value {
         Value::Map(fields) => {
@@ -83,7 +85,9 @@ pub(super) fn unit_and_symbol(model: &ApiBundleOwned, ty: &TypeOwned) -> Option<
     }
     let fixed = fixed_of(ty, model).or_else(|| coded_of(ty, model).map(|coded| coded.linear))?;
     // a scale without a prefix of its own is told as a factor, which nobody writes
-    let symbol = Some(fixed.symbol()).filter(|symbol| !symbol.starts_with('·')).unwrap_or_else(|| fixed.unit.symbol());
+    let symbol = Some(fixed.symbol())
+        .filter(|symbol| !symbol.starts_with('·'))
+        .unwrap_or_else(|| fixed.unit.symbol());
     Some((fixed.unit, symbol))
 }
 
@@ -91,7 +95,11 @@ pub(super) fn unit_and_symbol(model: &ApiBundleOwned, ty: &TypeOwned) -> Option<
 pub(super) fn with_unit(model: &ApiBundleOwned, value: &Value, ty: &TypeOwned) -> Option<String> {
     let number = plain_number(value)?;
     let ty = bare(ty, model)?;
-    let symbol = if is_time(ty, model) { "s".to_owned() } else { unit_and_symbol(model, ty)?.1 };
+    let symbol = if is_time(ty, model) {
+        "s".to_owned()
+    } else {
+        unit_and_symbol(model, ty)?.1
+    };
     Some(format!(": write its unit, `q(\"{number} {symbol}\")`"))
 }
 

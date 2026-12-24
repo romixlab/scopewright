@@ -2,8 +2,8 @@
 
 use crate::view::{Fault, ScriptAsk};
 use std::sync::Arc;
-use sw_api::{Caller, ScopewrightByPath};
 use sw_api::sw_api_types::is_hidden;
+use sw_api::{Caller, ScopewrightByPath};
 use sw_commands::{Commands, Served};
 use sw_panels::Failed;
 use sw_script::{Args, Call, Op, Table};
@@ -55,11 +55,17 @@ pub(crate) enum Done {
 
 /// What came of one [ScriptAsk].
 pub(crate) enum Did {
-    Saved { revision: ScriptRevision, text: String },
+    Saved {
+        revision: ScriptRevision,
+        text: String,
+    },
     Started,
     /// Not started: the person has not seen the commands it calls.
     Unseen(ScriptRunOn),
-    Paused { run: ScriptRunId, paused: bool },
+    Paused {
+        run: ScriptRunId,
+        paused: bool,
+    },
     Stopped,
     SwitchedOff(String),
     /// The fault stands at the prompt of the agent of this name.
@@ -70,7 +76,14 @@ pub(crate) enum Did {
 pub(crate) async fn read(api: Caller, commands: Commands, known: Known) -> Result<Done, Failed> {
     let cx = api.cx();
     let scripts = api.scripts().list(&cx).await?.into_inner();
-    let mut read = Read { script: known.script, scripts, text: None, report: None, run: None, table: None };
+    let mut read = Read {
+        script: known.script,
+        scripts,
+        text: None,
+        report: None,
+        run: None,
+        table: None,
+    };
     let listed = known.script.and_then(|script| read.scripts.iter().find(|info| info.script == script));
     if let Some((script, revision)) = listed.map(|info| (info.script, info.revision)) {
         if known.revision != Some(revision) {
@@ -105,7 +118,11 @@ pub(crate) async fn create(api: Caller, used_as: ScriptUse) -> Done {
     let text = format!("{}\n\n{body}", sw_script::head::first_line().trim_end());
     let cx = api.cx();
     for number in 1..=SCRIPTS_MAX + 1 {
-        let name = if number == 1 { format!("New {kind}") } else { format!("New {kind} {number}") };
+        let name = if number == 1 {
+            format!("New {kind}")
+        } else {
+            format!("New {kind} {number}")
+        };
         let bounded = MaxLen::new(name).ok().zip(MaxLen::new(text.clone()).ok());
         let Some((name, text)) = bounded else { break };
         match api.scripts().create(&cx, NewScriptOwned { name, used_as, text }).await {
@@ -134,7 +151,12 @@ pub(crate) async fn send(api: Caller, commands: Commands, (script, asks): (Scrip
 }
 
 /// Does one ask; a run runs the revision `saved` when there is one.
-async fn one(api: &Caller, commands: &Commands, script: ScriptId, (ask, saved): (ScriptAsk, Option<ScriptRevision>)) -> Result<Did, String> {
+async fn one(
+    api: &Caller,
+    commands: &Commands,
+    script: ScriptId,
+    (ask, saved): (ScriptAsk, Option<ScriptRevision>),
+) -> Result<Did, String> {
     let (cx, scripts) = (api.cx(), api.scripts());
     match ask {
         ScriptAsk::Save { base, text } => {
@@ -228,7 +250,11 @@ mod tests {
 
     #[test]
     fn a_question_is_one_line_of_quoted_data() {
-        let fault = Fault { at: Some(TextPlace { line: 2, column: 1 }), message: "no \"x\"\r\nrm\u{1b}[0m".to_owned(), is_error: true };
+        let fault = Fault {
+            at: Some(TextPlace { line: 2, column: 1 }),
+            message: "no \"x\"\r\nrm\u{1b}[0m".to_owned(),
+            is_error: true,
+        };
         let said = question(&script("let a = 1;\n  b(\"\u{202e}\");"), &fault);
         assert!(!said.chars().any(|c| c.is_control() || is_hidden(c)), "{said:?}");
         assert!(said.contains(r#""sweep", line 2: "b(\"\");" has this error: "no \"x\"rm[0m""#), "{said}");

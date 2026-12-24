@@ -101,7 +101,12 @@ async fn an_empty_list_takes_each_track_with_an_item_in_the_range() {
     let bench = Bench::new();
     let (_, port, text) = port_and_text(&bench).await;
     let at = save(&bench, spec(span(4, 6), &[])).await.expect("saved");
-    let clip: Vec<TrackRef> = listed(&bench, everything()).await.iter().map(|info| info.track).filter(|track| track.run == at.run).collect();
+    let clip: Vec<TrackRef> = listed(&bench, everything())
+        .await
+        .iter()
+        .map(|info| info.track)
+        .filter(|track| track.run == at.run)
+        .collect();
     assert_eq!(clip, [copy(at, text)], "the port {port:?} did not change in the range");
 }
 
@@ -154,7 +159,12 @@ async fn the_samples_of_a_sound_are_copied_as_a_series() {
     let file = file.to_str().expect("a scratch path is text");
     let opened = bench.served.session().tapes().open_sound(&Bench::person(), path(file), Some(ms(0)), false).await;
     let run = bench.read(opened.expect("opened")).await.run;
-    let sound = listed(&bench, everything()).await.iter().find(|info| info.track.run == run).expect("its track").track;
+    let sound = listed(&bench, everything())
+        .await
+        .iter()
+        .find(|info| info.track.run == run)
+        .expect("its track")
+        .track;
     // some 38 samples at 192 kHz
     let range = TimeRange::new(SessionTime::new(Nanos::new(100_000)), SessionTime::new(Nanos::new(300_000))).expect("a range");
     let source = page(&bench, query(sound, range)).await;

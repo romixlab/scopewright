@@ -441,7 +441,10 @@ fn compute_or_remove_result(api: Caller, id: &str, known: &Known, track: TrackId
         return operators::command(api, known.operators.iter().find(|o| o.output.track == track)?, id);
     }
     if [sw_jobs::scripted::COMPUTE, sw_jobs::scripted::REMOVE].contains(&id) {
-        let found = known.scripted.iter().find(|s| s.output.track == track || s.more.iter().any(|more| more.track == track))?;
+        let found = known
+            .scripted
+            .iter()
+            .find(|s| s.output.track == track || s.more.iter().any(|more| more.track == track))?;
         return scripted::command(api, found, id);
     }
     None

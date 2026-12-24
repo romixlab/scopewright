@@ -131,7 +131,9 @@ impl<'a> Scan<'a> {
         let notes = self.notes.unwrap_or_default();
         checked.has_on_end |= notes.has_on_end;
         checked.findings.extend(notes.findings);
-        checked.calls.extend(notes.calls.into_iter().map(|((at, path), effects)| Named { at, path, effects }));
+        checked
+            .calls
+            .extend(notes.calls.into_iter().map(|((at, path), effects)| Named { at, path, effects }));
     }
 
     /// Looks at the text until nothing new is found.
@@ -220,7 +222,9 @@ impl<'a> Scan<'a> {
         if self.is_lost {
             return Held::unknown();
         }
-        let Some(variable) = self.variables.get(name) else { return Held::default() };
+        let Some(variable) = self.variables.get(name) else {
+            return Held::default();
+        };
         variable.scopes.get(&scope).filter(|_| !self.is_open).unwrap_or(&variable.any).clone()
     }
 

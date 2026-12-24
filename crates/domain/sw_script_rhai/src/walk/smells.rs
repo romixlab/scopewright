@@ -88,7 +88,9 @@ impl Scan<'_> {
     /// Warns when `call` changes its first argument and that is a copy: `push(this.rest, 1)`. `own` are the functions
     /// of the text it calls; what one of them gives back may be the changed value, so only a call that `is_alone` counts.
     pub fn copies(&mut self, call: &FnCallExpr, at: Position, own: &[usize], is_alone: bool) {
-        let Some(first) = call.args.first().filter(|_| self.is_noting()) else { return };
+        let Some(first) = call.args.first().filter(|_| self.is_noting()) else {
+            return;
+        };
         let name = call.name.as_str();
         let chain = names(first);
         if own.is_empty() {
@@ -103,7 +105,9 @@ impl Scan<'_> {
             let param = functions[**index].params.first();
             param.is_some_and(|param| self.changed.contains(&(**index + 1, param.clone())))
         };
-        let Some(index) = own.iter().find(changes).filter(|_| is_alone) else { return };
+        let Some(index) = own.iter().find(changes).filter(|_| is_alone) else {
+            return;
+        };
         let target = match first {
             Expr::Variable(..) => Some(shown(first)),
             _ => chain,

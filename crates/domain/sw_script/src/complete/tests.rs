@@ -28,14 +28,22 @@ fn names_at(text: &str) -> Vec<String> {
 #[track_caller]
 fn has(text: &str, name: &str) -> Completion {
     let found = offered(text, ScriptUse::Program);
-    found.entries.iter().find(|entry| entry.name == name).cloned().unwrap_or_else(|| panic!("`{name}` at {text}: {found:?}"))
+    found
+        .entries
+        .iter()
+        .find(|entry| entry.name == name)
+        .cloned()
+        .unwrap_or_else(|| panic!("`{name}` at {text}: {found:?}"))
 }
 
 #[test]
 fn a_path_is_completed_level_by_level() {
     assert_eq!(has("ses^", "session").kind, Offer::Area);
     assert_eq!(names_at("let a = 1;\nlet b = session.history.und^"), ["undo"], "only what starts so");
-    assert!(names_at("nothing.^").iter().all(|name| ["next", "take_lines"].contains(&name.as_str())), "a variable");
+    assert!(
+        names_at("nothing.^").iter().all(|name| ["next", "take_lines"].contains(&name.as_str())),
+        "a variable"
+    );
     let from = offered("let b = session.history.und^", ScriptUse::Program).from;
     assert_eq!(from, TextPlace { line: 1, column: 25 }, "the name replaces what is behind the dot");
 }
@@ -96,7 +104,10 @@ fn each_use_has_its_own_functions() {
     }
     let names = |text: &str, used_as| offered(text, used_as).entries.into_iter().map(|entry| entry.name).collect::<Vec<_>>();
     let analysis = names("^", ScriptUse::Analysis);
-    assert!(["q", "print", "track", "input.mean"].iter().all(|name| analysis.iter().any(|known| known == name)), "{analysis:?}");
+    assert!(
+        ["q", "print", "track", "input.mean"].iter().all(|name| analysis.iter().any(|known| known == name)),
+        "{analysis:?}"
+    );
     assert!(!analysis.iter().any(|name| ["sleep", "session", "pw0"].contains(&name.as_str())), "{analysis:?}");
     assert!(names("^", ScriptUse::Decoder).contains(&"out.put".to_owned()), "a decoder writes items");
     assert_eq!(names("out.p^", ScriptUse::Decoder), ["put", "put"], "over one chunk, or from one to another");

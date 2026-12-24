@@ -71,7 +71,9 @@ pub fn from_script(value: &Dynamic) -> Result<Value, String> {
 
 /// `value` with at most `depth` levels, its size taken from `left`. A shared list may hold itself, even twice.
 fn from_within(value: &Dynamic, depth: usize, left: &mut usize) -> Result<Value, String> {
-    let below = depth.checked_sub(1).ok_or_else(|| format!("a command takes no value nested deeper than {DEPTH_MAX}"))?;
+    let below = depth
+        .checked_sub(1)
+        .ok_or_else(|| format!("a command takes no value nested deeper than {DEPTH_MAX}"))?;
     if let Some(values) = value.read_lock::<rhai::Array>() {
         // counted before it is allocated, and allocated at once: a list that grows takes up to twice its size
         take(left, values.len().saturating_mul(PART))?;
@@ -102,7 +104,9 @@ fn from_within(value: &Dynamic, depth: usize, left: &mut usize) -> Result<Value,
 
 /// Takes `size` bytes from what is `left`.
 fn take(left: &mut usize, size: usize) -> Result<(), String> {
-    *left = left.checked_sub(size).ok_or_else(|| format!("a command takes no value of more than {SIZE_MAX} bytes in memory"))?;
+    *left = left
+        .checked_sub(size)
+        .ok_or_else(|| format!("a command takes no value of more than {SIZE_MAX} bytes in memory"))?;
     Ok(())
 }
 
@@ -180,12 +184,21 @@ pub fn number_in(quantity: &DynQuantity, unit: &str) -> Result<FLOAT, String> {
     // a point of a scale, such as a temperature in °C, has its number in its own unit only
     if quantity.symbol() == unit {
         let number = quantity.to_f64();
-        return finite(if matches!(quantity.value, NumericValue::F32(_)) { shortest(number) } else { number });
+        return finite(if matches!(quantity.value, NumericValue::F32(_)) {
+            shortest(number)
+        } else {
+            number
+        });
     }
     let one = self::quantity(&format!("1 {unit}"))?;
     match product(quantity, &one, true)? {
         Worked::Number(number) if same_quantity(&quantity.unit, &one.unit) => Ok(number),
-        _ => Err(format!("{} is {}, `{unit}` is the unit of {}", written(quantity), kind_of(&quantity.unit), kind_of(&one.unit))),
+        _ => Err(format!(
+            "{} is {}, `{unit}` is the unit of {}",
+            written(quantity),
+            kind_of(&quantity.unit),
+            kind_of(&one.unit)
+        )),
     }
 }
 
@@ -198,7 +211,11 @@ fn compared(a: &DynQuantity, b: &DynQuantity) -> Result<Ordering, String> {
 /// `at` moved by `by`, or back by it.
 fn moved(at: SessionTime, by: &DynQuantity, is_back: bool) -> Result<SessionTime, String> {
     let by = span(by)?.get();
-    let nanos = if is_back { at.raw().checked_sub(by) } else { at.raw().checked_add(by) };
+    let nanos = if is_back {
+        at.raw().checked_sub(by)
+    } else {
+        at.raw().checked_add(by)
+    };
     let nanos = nanos.ok_or_else(|| format!("{} moved that far is past what the session's clock holds", time_text(at)))?;
     Ok(SessionTime::new(SessionSpan::new(nanos)))
 }
@@ -239,7 +256,9 @@ fn floats(engine: &mut Engine) {
         engine.register_fn(name, move |a: FLOAT, b: INT| at_call(finite(work(a, b as FLOAT))));
         engine.register_fn(name, move |a: INT, b: FLOAT| at_call(finite(work(a as FLOAT, b))));
         engine.register_fn(assigned, move |a: &mut FLOAT, b: FLOAT| at_call(finite(work(*a, b)).map(|number| *a = number)));
-        engine.register_fn(assigned, move |a: &mut FLOAT, b: INT| at_call(finite(work(*a, b as FLOAT)).map(|number| *a = number)));
+        engine.register_fn(assigned, move |a: &mut FLOAT, b: INT| {
+            at_call(finite(work(*a, b as FLOAT)).map(|number| *a = number))
+        });
     }
     for (name, work) in FUNCTIONS {
         engine.register_fn(name, move |number: FLOAT| at_call(finite(work(number))));

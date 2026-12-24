@@ -27,7 +27,10 @@ pub(super) fn encoded(model: &ApiBundleOwned, params: &[ArgumentOwned], given: &
     let ty_of = |name: &String| fields.iter().find(|field| field.ident.as_ref() == Some(name)).map(|field| Place::Type(&field.ty));
     let named: Map<String, Json> = match given {
         Args::None => Map::new(),
-        Args::Named(values) => values.iter().map(|(name, value)| (name.clone(), sent(model, value, ty_of(name), DEPTH_MAX))).collect(),
+        Args::Named(values) => values
+            .iter()
+            .map(|(name, value)| (name.clone(), sent(model, value, ty_of(name), DEPTH_MAX)))
+            .collect(),
         Args::Positional(values) => {
             if values.len() > fields.len() {
                 return Err(CallFailed::Answered(format!("it takes {} arguments, not {}", fields.len(), values.len())));
@@ -38,7 +41,11 @@ pub(super) fn encoded(model: &ApiBundleOwned, params: &[ArgumentOwned], given: &
         }
     };
     let values = ww_json::Codec::new(model).strict_units().args_from_json(&Json::Object(named), params);
-    let values: Vec<ValueOwned> = values.map_err(|error| wrong_argument(model, &fields, given, error))?.into_iter().map(widened).collect();
+    let values: Vec<ValueOwned> = values
+        .map_err(|error| wrong_argument(model, &fields, given, error))?
+        .into_iter()
+        .map(widened)
+        .collect();
     ValueOwned::ser_args_dyn(&values, params, model).map_err(|error| CallFailed::Model(error.to_string()))
 }
 
@@ -50,13 +57,18 @@ pub(super) fn item(model: &ApiBundleOwned, path: &str, ty: &TypeOwned, value: &V
         let told = told(model, name, &error, &error.path.steps, Some((value, ty)));
         CallFailed::Argument { told, cause: error }
     })?;
-    widened(fitting).ser_shrink_wrap_dyn(ty, model).map_err(|error| CallFailed::Model(error.to_string()))
+    widened(fitting)
+        .ser_shrink_wrap_dyn(ty, model)
+        .map_err(|error| CallFailed::Model(error.to_string()))
 }
 
 /// `cause` in a script's words: which of `fields` it is about, what that takes and what `given` has for it.
 fn wrong_argument(model: &ApiBundleOwned, fields: &[FieldOwned], given: &Args, cause: JsonError) -> CallFailed {
     let Some((Step::Field(name), steps)) = cause.path.steps.split_first() else {
-        return CallFailed::Argument { told: format!("its arguments: {}", clipped(&cause.kind.to_string(), CAUSE_MAX)), cause };
+        return CallFailed::Argument {
+            told: format!("its arguments: {}", clipped(&cause.kind.to_string(), CAUSE_MAX)),
+            cause,
+        };
     };
     let at = fields.iter().position(|field| field.ident.as_ref() == Some(name));
     let value = match given {
@@ -80,7 +92,11 @@ fn told(model: &ApiBundleOwned, name: &str, cause: &JsonError, steps: &[Step], g
     let wrong = given.and_then(|(value, ty)| {
         let value = steps.iter().try_fold(value, inner_value)?;
         let ty = steps.iter().try_fold(Place::Type(ty), |place, step| place.inner(step, model, DEPTH_MAX))?.ty()?;
-        Some((expected(model, value, ty, &cause.kind)?, described(value), with_unit(model, value, ty).unwrap_or_default()))
+        Some((
+            expected(model, value, ty, &cause.kind)?,
+            described(value),
+            with_unit(model, value, ty).unwrap_or_default(),
+        ))
     });
     match wrong {
         Some((expected, described, example)) => format!("`{path}` takes {expected}, this is {described}{example}"),
@@ -163,7 +179,11 @@ impl<'m> Place<'m> {
             Self::Type(ty) => match (held(ty, model)?, step) {
                 (TypeOwned::Struct(item), _) => &item.fields,
                 (TypeOwned::Enum(item), Step::Field(name)) => {
-                    return item.variants.iter().find(|variant| variant.ident == *name).map(|variant| Self::Fields(&variant.fields));
+                    return item
+                        .variants
+                        .iter()
+                        .find(|variant| variant.ident == *name)
+                        .map(|variant| Self::Fields(&variant.fields));
                 }
                 (TypeOwned::Vec(ty) | TypeOwned::Series(ty) | TypeOwned::Array { ty, .. }, Step::Index(_)) => {
                     return Some(Self::Type(ty));
@@ -214,7 +234,9 @@ pub(super) fn bare<'m>(ty: &'m TypeOwned, model: &'m ApiBundleOwned) -> Option<&
     for _ in 0..DEPTH_MAX {
         let TypeOwned::Struct(item) = ty else { return Some(ty) };
         // a quantity, a count and an index are structs of a generic type
-        let (None, FieldsOwned::Unnamed(fields)) = (&item.instance_of, &item.fields) else { return Some(ty) };
+        let (None, FieldsOwned::Unnamed(fields)) = (&item.instance_of, &item.fields) else {
+            return Some(ty);
+        };
         let [field] = fields.as_slice() else { return Some(ty) };
         ty = held(&field.ty, model)?;
     }
@@ -233,23 +255,25 @@ pub(super) fn read(model: &ApiBundleOwned, ty: &TypeOwned, value: &ValueOwned) -
 }
 
 fn within(model: &ApiBundleOwned, ty: &TypeOwned, value: &ValueOwned, depth: usize) -> Result<Value, CallFailed> {
-    let Some(below) = depth.checked_sub(1) else { return Ok(Value::Unit) };
+    let Some(below) = depth.checked_sub(1) else {
+        return Ok(Value::Unit);
+    };
     let ty = ty.get_in_line(model).map_err(|error| CallFailed::Model(error.to_string()))?;
     if let Some(measured) = measured(model, ty, value) {
         return Ok(measured);
     }
-    let all = |values: &[ValueOwned], ty: &TypeOwned| values.iter().map(|value| within(model, ty, value, below)).collect::<Result<Vec<_>, _>>();
+    let all =
+        |values: &[ValueOwned], ty: &TypeOwned| values.iter().map(|value| within(model, ty, value, below)).collect::<Result<Vec<_>, _>>();
     match (value, ty) {
         (value, TypeOwned::MaxLen { ty, .. } | TypeOwned::Box(ty)) => within(model, ty, value, below),
         // a float goes through JSON below: an f32 becomes the number a person wrote
         (ValueOwned::Numeric(value), _) if !(value.is_float() && value.to_f64().is_finite()) => Ok(number(value)),
         (ValueOwned::Raw(bytes), _) => Ok(Value::Bytes(bytes.clone())),
-        (ValueOwned::Vec(values), TypeOwned::Vec(ty) | TypeOwned::Series(ty)) | (ValueOwned::Array(values), TypeOwned::Array { ty, .. }) => {
-            match bytes(model, ty, values) {
-                Some(bytes) => Ok(Value::Bytes(bytes)),
-                None => all(values, ty).map(Value::List),
-            }
-        }
+        (ValueOwned::Vec(values), TypeOwned::Vec(ty) | TypeOwned::Series(ty))
+        | (ValueOwned::Array(values), TypeOwned::Array { ty, .. }) => match bytes(model, ty, values) {
+            Some(bytes) => Ok(Value::Bytes(bytes)),
+            None => all(values, ty).map(Value::List),
+        },
         (ValueOwned::Tuple(values), TypeOwned::Tuple(types)) => {
             let values = values.iter().zip(types).map(|(value, ty)| within(model, ty, value, below));
             values.collect::<Result<_, _>>().map(Value::List)
@@ -273,7 +297,11 @@ fn within(model: &ApiBundleOwned, ty: &TypeOwned, value: &ValueOwned, depth: usi
         }
         (ValueOwned::Range(range), _) => Ok(Value::List(vec![number(&range.start), number(&range.end)])),
         (ValueOwned::RangeInclusive(range), _) => Ok(Value::List(vec![number(range.start()), number(range.end())])),
-        (value, ty) => ww_json::Codec::new(model).scaled().to_json(value, ty).map(Value::from_json).map_err(CallFailed::Value),
+        (value, ty) => ww_json::Codec::new(model)
+            .scaled()
+            .to_json(value, ty)
+            .map(Value::from_json)
+            .map_err(CallFailed::Value),
     }
 }
 
@@ -325,7 +353,9 @@ fn number(value: &NumericValue) -> Value {
 
 /// `values` as bytes, when `ty` is a byte.
 fn bytes(model: &ApiBundleOwned, ty: &TypeOwned, values: &[ValueOwned]) -> Option<Vec<u8>> {
-    let TypeOwned::NumericAny(NumericAnyTypeOwned::Base(NumericBaseType::U8)) = ty.get_in_line(model).ok()? else { return None };
+    let TypeOwned::NumericAny(NumericAnyTypeOwned::Base(NumericBaseType::U8)) = ty.get_in_line(model).ok()? else {
+        return None;
+    };
     let bytes = values.iter().map(|value| match value {
         ValueOwned::Numeric(NumericValue::U8(byte)) => Some(*byte),
         _ => None,
@@ -392,7 +422,10 @@ mod tests {
             (list(number(NumericBaseType::U16)), Value::List(vec![Value::Integer(1), Value::Integer(65_535)])),
             (maybe(TypeOwned::Bool), Value::Unit),
             (maybe(TypeOwned::Bool), Value::Flag(false)),
-            (TypeOwned::Tuple(vec![TypeOwned::Bool, TypeOwned::String]), Value::List(vec![Value::Flag(true), Value::Text(String::new())])),
+            (
+                TypeOwned::Tuple(vec![TypeOwned::Bool, TypeOwned::String]),
+                Value::List(vec![Value::Flag(true), Value::Text(String::new())]),
+            ),
             (time.clone(), Value::Time(at)),
             (time.clone(), Value::Unit),
         ];
@@ -429,7 +462,9 @@ mod tests {
         let (model, params) = command(&table, "capture.live");
         let every = &params.get(1).expect("the interval").ty;
         for text in ["250 ms", "0.25 s", "250000 µs"] {
-            let Value::Quantity(back) = there_and_back(model, every, &quantity(text)) else { panic!("{text} is no quantity") };
+            let Value::Quantity(back) = there_and_back(model, every, &quantity(text)) else {
+                panic!("{text} is no quantity")
+            };
             assert_eq!(written(&back), "0.25 s", "{text}");
         }
     }
@@ -450,12 +485,18 @@ mod tests {
         let given = |every: Value| Args::Positional(vec![Value::List(Vec::new()), every]);
         for (number, described) in [(Value::Integer(5), "a number (5)"), (Value::Text("5".to_owned()), "a text (`5`)")] {
             let error = refused("capture.live", &given(number));
-            assert!(error.starts_with(&format!("`every` takes a time, this is {described}: write its unit, `q(\"5 ")), "{error}");
+            assert!(
+                error.starts_with(&format!("`every` takes a time, this is {described}: write its unit, `q(\"5 ")),
+                "{error}"
+            );
             assert!(error.ends_with("s\")`"), "{error}");
         }
         let range = Value::Map(vec![("start".to_owned(), Value::Integer(5)), ("end".to_owned(), Value::Integer(9))]);
         let error = refused("view.show", &Args::Named(vec![("range".to_owned(), range)]));
-        assert_eq!(error, "`range.start` takes a time of the session, this is a number (5): write its unit, `q(\"5 s\")`");
+        assert_eq!(
+            error,
+            "`range.start` takes a time of the session, this is a number (5): write its unit, `q(\"5 s\")`"
+        );
     }
 
     #[test]
@@ -466,7 +507,10 @@ mod tests {
         assert!(item(model, "x.every", &every, &Value::Integer(5)).is_err(), "alone");
         let list = TypeOwned::Vec(Box::new(TypeOwned::Option { some_ty: Box::new(every) }));
         let error = item(model, "x.steps", &list, &Value::List(vec![quantity("1 s"), Value::Float(0.5)])).expect_err("the second is plain");
-        assert!(error.to_string().starts_with("`steps[1]` takes a time, this is a number (0.5): write its unit"), "{error}");
+        assert!(
+            error.to_string().starts_with("`steps[1]` takes a time, this is a number (0.5): write its unit"),
+            "{error}"
+        );
     }
 
     #[test]

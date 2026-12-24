@@ -178,7 +178,9 @@ pub fn field(data: &[u8], at: i64, from: i64, width: i64) -> Result<i64, BytesEr
     let wide = wide.ok_or(BytesError::FieldWidth(width))?;
     let at_byte = usize::try_from(at).ok();
     let from_bit = usize::try_from(from).ok();
-    let (Some(at_byte), Some(from_bit)) = (at_byte, from_bit) else { return Err(outside()) };
+    let (Some(at_byte), Some(from_bit)) = (at_byte, from_bit) else {
+        return Err(outside());
+    };
     let first = at_byte.checked_add(from_bit / 8).ok_or_else(outside)?;
     let skipped = (from_bit % 8) as u32;
     let length = (skipped + wide).div_ceil(8) as usize;
@@ -212,16 +214,22 @@ pub fn crc8(data: &[u8]) -> u32 {
 /// CRC-16/MODBUS: polynomial 0x8005 from 0xFFFF, reflected.
 #[must_use]
 pub fn crc16_modbus(data: &[u8]) -> u32 {
-    static TABLE: LazyLock<Table> =
-        LazyLock::new(|| Table::new(Crc { width: 16, poly: 0x8005, init: 0xFFFF, reflect: true, xor_out: 0 }));
+    static TABLE: LazyLock<Table> = LazyLock::new(|| Table::new(Crc { width: 16, poly: 0x8005, init: 0xFFFF, reflect: true, xor_out: 0 }));
     TABLE.checksum(data)
 }
 
 /// The CRC-16 mostly named CCITT (CRC-16/IBM-3740, "CCITT-FALSE"): polynomial 0x1021 from 0xFFFF.
 #[must_use]
 pub fn crc16_ccitt(data: &[u8]) -> u32 {
-    static TABLE: LazyLock<Table> =
-        LazyLock::new(|| Table::new(Crc { width: 16, poly: 0x1021, init: 0xFFFF, reflect: false, xor_out: 0 }));
+    static TABLE: LazyLock<Table> = LazyLock::new(|| {
+        Table::new(Crc {
+            width: 16,
+            poly: 0x1021,
+            init: 0xFFFF,
+            reflect: false,
+            xor_out: 0,
+        })
+    });
     TABLE.checksum(data)
 }
 
@@ -229,7 +237,13 @@ pub fn crc16_ccitt(data: &[u8]) -> u32 {
 #[must_use]
 pub fn crc32(data: &[u8]) -> u32 {
     static TABLE: LazyLock<Table> = LazyLock::new(|| {
-        Table::new(Crc { width: 32, poly: 0x04C1_1DB7, init: u32::MAX, reflect: true, xor_out: u32::MAX })
+        Table::new(Crc {
+            width: 32,
+            poly: 0x04C1_1DB7,
+            init: u32::MAX,
+            reflect: true,
+            xor_out: u32::MAX,
+        })
     });
     TABLE.checksum(data)
 }

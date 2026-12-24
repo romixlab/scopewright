@@ -260,7 +260,9 @@ fn rerun<H: Host>((session, actor): (&Arc<H>, ActorId), ours: impl Fn(ScriptId) 
     // no list is locked while the scripts are read
     let all = whole::due(&KIND, &**session, |part| ours(part.settings.script));
     for (at, span, settings, job) in all {
-        let Some(source) = session.script(settings.settings.script) else { continue };
+        let Some(source) = session.script(settings.settings.script) else {
+            continue;
+        };
         if !settings.is_behind((source.revision, source.waits)) {
             continue;
         }
@@ -284,8 +286,14 @@ fn part<H: Host>((session, actor): (&Arc<H>, ActorId), input: TrackRef, (lane, s
     if !reads(captures.store(), input) {
         return Err(CallError::Api(SessionError::NotSeries));
     }
-    let source = session.script(on.settings.script).ok_or_else(|| settings_refused("the project has no such script"))?;
-    let values = if source.waits { Value::Unit } else { values(&source, on.settings.settings.as_str())? };
+    let source = session
+        .script(on.settings.script)
+        .ok_or_else(|| settings_refused("the project has no such script"))?;
+    let values = if source.waits {
+        Value::Unit
+    } else {
+        values(&source, on.settings.settings.as_str())?
+    };
     let window = span::window(&**session, &captures, input, span).ok_or_else(span::uncovered)?;
     let Ok((job, stop)) = session.work().jobs().start(KIND.path, actor, KIND.phase) else {
         return Err(CallError::Api(SessionError::Limit {
@@ -343,7 +351,10 @@ fn list_part<H: Host>(session: &Arc<H>, captures: &Captures, (task, span): (&Tas
     if let Some(shown) = whole::take_over(&KIND, &**session, (at, span), (task.job, runs.clone()), begun) {
         return Ok(shown.run);
     }
-    let empty = MadeTrack { name: task.source.name.clone(), data: MadeData::Items(Vec::new()) };
+    let empty = MadeTrack {
+        name: task.source.name.clone(),
+        data: MadeData::Items(Vec::new()),
+    };
     let written = task.write((&**session, captures), (vec![empty], ScriptRevision(0)), true);
     let written = written.map_err(|error| wire_weaver::call::Error::internal(error.to_string()))?;
     let output = written.output();
@@ -387,7 +398,12 @@ impl Task {
             lane: self.lane,
             span: self.window.read,
         };
-        let target = write::Target { captures, input: self.input, range: self.window.range, settings: &settings };
+        let target = write::Target {
+            captures,
+            input: self.input,
+            range: self.window.range,
+            settings: &settings,
+        };
         let options = whole::options(&KIND, (session, captures), (self.input, last));
         write::write(&target, options, made, &|| self.stop.asked())
     }
@@ -542,7 +558,11 @@ mod tests {
 
     fn part(made: u32, tried: u32) -> Scripted {
         let made = MadeWith { revision: ScriptRevision(made), settings: settings("") };
-        Scripted { made: Some(made), tried: ScriptRevision(tried), ..Scripted::new(settings("")) }
+        Scripted {
+            made: Some(made),
+            tried: ScriptRevision(tried),
+            ..Scripted::new(settings(""))
+        }
     }
 
     fn revision(number: u32) -> ScriptRevision {

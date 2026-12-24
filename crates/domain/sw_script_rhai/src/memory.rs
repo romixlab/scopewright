@@ -145,7 +145,9 @@ impl Memory {
     /// Notes the loop of the look `name` in `own`, and whether what is kept there is true now.
     fn turn(&self, own: &mut Level, name: &str) -> bool {
         // a `let` that could be after the loop knows nothing of the variables
-        let Some(number) = self.loops.of_look(name) else { return self.loops.defines(own.in_loop, name) };
+        let Some(number) = self.loops.of_look(name) else {
+            return self.loops.defines(own.in_loop, name);
+        };
         if number == 0 || number != own.in_loop {
             *own = Level { in_loop: number, ..Level::default() };
         }
@@ -224,8 +226,8 @@ impl Memory {
             let at_most = |held| if follows { self.at_most(held, false) } else { self.value_max };
             return captured.fold(PLAIN, |sum, held| sum.saturating_add(at_most(held)));
         }
-        let holds = value.read_lock::<Array>().is_some_and(|list| !list.is_empty())
-            || value.read_lock::<Map>().is_some_and(|map| !map.is_empty());
+        let holds =
+            value.read_lock::<Array>().is_some_and(|list| !list.is_empty()) || value.read_lock::<Map>().is_some_and(|map| !map.is_empty());
         if holds { self.value_max } else { PLAIN + plain(value) }
     }
 }
@@ -401,7 +403,11 @@ mod tests {
         let mut engine = crate::engine::engine(&Limits::default());
         let mut calls = Calls::default();
         let at = |column| Position::new(1, column);
-        for (token, column) in [(Token::SemiColon, 4), (Token::Identifier(Box::new("f".into())), 6), (Token::LeftParen, 7)] {
+        for (token, column) in [
+            (Token::SemiColon, 4),
+            (Token::Identifier(Box::new("f".into())), 6),
+            (Token::LeftParen, 7),
+        ] {
             calls.note(&token, at(column));
         }
         for (token, column) in [(Token::SemiColon, 9), (Token::LeftParen, 11), (Token::SemiColon, 14)] {
@@ -447,9 +453,8 @@ mod tests {
 
     #[test]
     fn a_loop_walks_once_what_it_does_not_change() {
-        let turns = |count: u32| {
-            walked(&format!("fn same(x) {{ x }} {TWO_LISTS} for i in 0..{count} {{ let x = b[i]; n += x; same(x); }}"))
-        };
+        let turns =
+            |count: u32| walked(&format!("fn same(x) {{ x }} {TWO_LISTS} for i in 0..{count} {{ let x = b[i]; n += x; same(x); }}"));
         let (ten, thousand) = (turns(10), turns(1_000));
         ten.0.expect("they fit");
         thousand.0.expect("they fit");

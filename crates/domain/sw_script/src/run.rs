@@ -383,7 +383,13 @@ impl Runs {
     #[must_use]
     pub fn follow(&self, run: ScriptRunId) -> Option<Follow> {
         let run = self.run(run)?;
-        Some(Follow { run, told: 0, quiet: None, next: Index::new(0), lines: Vec::new() })
+        Some(Follow {
+            run,
+            told: 0,
+            quiet: None,
+            next: Index::new(0),
+            lines: Vec::new(),
+        })
     }
 }
 

@@ -327,7 +327,11 @@ impl<'d> Shape<'d> {
         match self.unit() {
             Some("any") => "a quantity in any unit".to_owned(),
             Some(unit) if self.quantity().is_some() => {
-                let what = if self.at["x-quantity"] == "point" { "a point in time" } else { "a quantity" };
+                let what = if self.at["x-quantity"] == "point" {
+                    "a point in time"
+                } else {
+                    "a quantity"
+                };
                 format!("{what} in {unit}{range}")
             }
             unit => format!("a whole number, each one {}{range}", unit.unwrap_or("item")),
@@ -482,7 +486,9 @@ mod tests {
     #[test]
     fn a_length_from_a_device_is_bounded() {
         let doc = json!({ "type": "array", "minItems": u64::MAX, "items": { "type": "integer", "minimum": 3, "maximum": 9 } });
-        let Value::List(elements) = Shape::of(&doc).example() else { panic!("a list") };
+        let Value::List(elements) = Shape::of(&doc).example() else {
+            panic!("a list")
+        };
         assert_eq!(elements.len(), WRITTEN_ITEMS_MAX);
         assert_eq!(elements[0], Value::Integer(3), "1 is below the range");
     }

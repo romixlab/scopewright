@@ -88,7 +88,13 @@ fn entries(calls: &[CommandCallOwned], ran: Option<&BTreeSet<String>>) -> Vec<En
         } else {
             let is_new = ran.is_some_and(|ran| !ran.contains(path.unwrap_or_default()));
             let path = path.map(str::to_owned);
-            entries.push(Entry { path, effects: call.effects, lines: vec![call.at.line], by_agent, is_new });
+            entries.push(Entry {
+                path,
+                effects: call.effects,
+                lines: vec![call.at.line],
+                by_agent,
+                is_new,
+            });
         }
     }
     // the sort is stable: within a device the order of the text stays
@@ -174,7 +180,9 @@ fn list(ui: &mut Ui, entries: &[Entry]) {
             .max_height(REST_HEIGHT_MAX_POINTS)
             .show(ui, |ui| rows(ui, rest, shown.last()));
     });
-    Tip::new("The rest of the list").text("The script does these too. Click to read them before you run it").show(fold);
+    Tip::new("The rest of the list")
+        .text("The script does these too. Click to read them before you run it")
+        .show(fold);
 }
 
 /// What the fold over `rest` says, with what must not be missed in it.
@@ -228,7 +236,11 @@ fn row(ui: &mut Ui, entry: &Entry) {
             ui.badge("cannot be undone", Tone::Crit, "The command deletes or changes something for good");
         }
         if entry.by_agent {
-            ui.badge("changed by an agent", Tone::Warn, "An agent changed a line that calls this since you last ran the script");
+            ui.badge(
+                "changed by an agent",
+                Tone::Warn,
+                "An agent changed a line that calls this since you last ran the script",
+            );
         }
     });
 }

@@ -104,7 +104,11 @@ fn test_runs_the_script_on_the_demo_and_prints_only_its_lines() {
 fn test_as_json_tells_each_line_and_the_end() {
     let ran = ran("test", SWITCH, &["--json"]);
     let events = ran.events();
-    let printed: Vec<&str> = events.iter().filter(|event| event["event"] == "printed").filter_map(|event| event["text"].as_str()).collect();
+    let printed: Vec<&str> = events
+        .iter()
+        .filter(|event| event["event"] == "printed")
+        .filter_map(|event| event["text"].as_str())
+        .collect();
     assert_eq!(printed, ["On", "off"], "{ran:?}");
     let last = events.last().expect("an end");
     assert_eq!((&last["event"], &last["state"]), (&Value::from("ended"), &Value::from("done")), "{ran:?}");

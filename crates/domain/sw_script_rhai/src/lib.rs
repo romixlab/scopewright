@@ -50,13 +50,7 @@ impl Language for Rhai {
         analyse::settings(text, limits, go)
     }
 
-    fn decoder(
-        &self,
-        name: &str,
-        text: &str,
-        limits: &Limits,
-        go: Arc<dyn Fn() -> Go + Send + Sync>,
-    ) -> Result<DecoderKind, Fault> {
+    fn decoder(&self, name: &str, text: &str, limits: &Limits, go: Arc<dyn Fn() -> Go + Send + Sync>) -> Result<DecoderKind, Fault> {
         decode::kind(name, text, limits, go)
     }
 }

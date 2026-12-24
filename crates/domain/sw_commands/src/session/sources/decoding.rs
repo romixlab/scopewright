@@ -266,7 +266,11 @@ impl Following {
                 }
                 Ok((back, Err(error))) => {
                     // a script stopped for it ends with an error
-                    let how = if is_over(stopped) || is_left(&session) { How::Over } else { self.failed(&session, turn, &error) };
+                    let how = if is_over(stopped) || is_left(&session) {
+                        How::Over
+                    } else {
+                        self.failed(&session, turn, &error)
+                    };
                     return (how, Some(back));
                 }
                 Err(error) => return (How::Failed(error.to_string()), None),

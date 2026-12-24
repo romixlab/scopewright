@@ -246,7 +246,9 @@ mod tests {
     /// The app's `session.new(name)` with its argument called `level`, which may be left out when `is_optional`.
     fn one_argument(is_optional: bool) -> Command {
         let mut command = crate::fake_table().command("session.new").expect("the app has it").clone();
-        let ApiItemKindOwned::Method { args, .. } = &mut command.item.kind else { panic!("`session.new` is a method") };
+        let ApiItemKindOwned::Method { args, .. } = &mut command.item.kind else {
+            panic!("`session.new` is a method")
+        };
         args[0].ident = "level".to_owned();
         args[0].default = is_optional.then(|| "0".to_owned());
         command

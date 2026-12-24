@@ -316,7 +316,10 @@ fn script(known: &Known, settings: &ScriptedSettingsOwned) -> Said {
     if words.len() < given.len() {
         words.push('…');
     }
-    Said { facets: vec![Facet::plain("script", brief.clone()), Facet::new("settings", words)], brief }
+    Said {
+        facets: vec![Facet::plain("script", brief.clone()), Facet::new("settings", words)],
+        brief,
+    }
 }
 
 #[cfg(test)]

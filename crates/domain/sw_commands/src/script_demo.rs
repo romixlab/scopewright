@@ -243,9 +243,7 @@ mod tests {
     use sw_demo_dongle::DemoPortwright;
     use sw_devices::{DemoDevice, DemoMaker, DemoPort, HubPort, NoDevices};
     use sw_devices_api::Hub as _;
-    use sw_script::{
-        Args, Call, Checked, Fault, FaultKind, Go, Host, HostError, Language, Limits, MadeTrack, Op, Samples, Table, Value,
-    };
+    use sw_script::{Args, Call, Checked, Fault, FaultKind, Go, Host, HostError, Language, Limits, MadeTrack, Op, Samples, Table, Value};
     use sw_script_api::{
         NewScriptOwned, ScriptRevision, ScriptRunId, ScriptRunOn, ScriptRunOwned, ScriptRunSpec, ScriptRunStateOwned, ScriptUse,
         Scripts as _, ScriptsError,
@@ -287,7 +285,11 @@ mod tests {
 
         fn run(&self, text: &str, host: &Arc<dyn Host>, _limits: &Limits) -> Result<(), Fault> {
             text.lines().try_for_each(|line| Self::line(line, host)).map_err(|error| Fault {
-                kind: if error == HostError::Stopped { FaultKind::Stopped } else { FaultKind::Script },
+                kind: if error == HostError::Stopped {
+                    FaultKind::Stopped
+                } else {
+                    FaultKind::Script
+                },
                 at: None,
                 message: error.to_string(),
             })

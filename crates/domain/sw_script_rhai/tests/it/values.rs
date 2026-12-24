@@ -244,8 +244,46 @@ fn next(state: &mut u64) -> usize {
 #[test]
 fn no_text_given_to_q_panics() {
     const PIECES: [&str; 40] = [
-        "0", "1", "9", "3.3", "-", "+", ".", ",", "e", "E", "e308", "e-400", "e99999999999", " ", "\u{a0}", "\t", "V", "mV", "A", "Ω", "ohm", "k",
-        "Ki", "µ", "μ", "%", "°C", "s", "min", "/", "²", "^", "NaN", "inf", "99999999999999999999999999999999999999999", "\0", "é", "😀", "(", "_",
+        "0",
+        "1",
+        "9",
+        "3.3",
+        "-",
+        "+",
+        ".",
+        ",",
+        "e",
+        "E",
+        "e308",
+        "e-400",
+        "e99999999999",
+        " ",
+        "\u{a0}",
+        "\t",
+        "V",
+        "mV",
+        "A",
+        "Ω",
+        "ohm",
+        "k",
+        "Ki",
+        "µ",
+        "μ",
+        "%",
+        "°C",
+        "s",
+        "min",
+        "/",
+        "²",
+        "^",
+        "NaN",
+        "inf",
+        "99999999999999999999999999999999999999999",
+        "\0",
+        "é",
+        "😀",
+        "(",
+        "_",
     ];
     let host = Arc::new(FakeHost::default());
     let mut state = 0x9e37_79b9_7f4a_7c15;
@@ -305,7 +343,9 @@ fn end_at_the_dongle(text: &str) -> ScriptRunStateOwned {
 #[test]
 fn a_quantity_of_the_wrong_kind_is_refused_before_it_reaches_the_dongle() {
     let state = end_at_the_dongle(r#"let level = q("5 mA"); pw0.plug.vbus_mode = #{ ForceOn: #{ max_voltage: level } };"#);
-    let ScriptRunStateOwned::Failed { error } = state else { panic!("it went on: {state:?}") };
+    let ScriptRunStateOwned::Failed { error } = state else {
+        panic!("it went on: {state:?}")
+    };
     let message = error.message.to_string();
     assert!(message.contains("max_voltage"), "{message}");
     assert!(message.contains("takes a voltage, this is a current (5 mA)"), "{message}");
@@ -314,7 +354,9 @@ fn a_quantity_of_the_wrong_kind_is_refused_before_it_reaches_the_dongle() {
 #[test]
 fn a_number_without_its_unit_is_refused_before_it_reaches_the_dongle() {
     let state = end_at_the_dongle("let level = 5; pw0.plug.vbus_mode = #{ ForceOn: #{ max_voltage: level } };");
-    let ScriptRunStateOwned::Failed { error } = state else { panic!("it went on: {state:?}") };
+    let ScriptRunStateOwned::Failed { error } = state else {
+        panic!("it went on: {state:?}")
+    };
     let message = error.message.to_string();
     assert!(message.contains("takes a voltage, this is a number (5): write its unit, `q(\"5 "), "{message}");
 }

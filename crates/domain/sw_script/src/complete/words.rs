@@ -47,8 +47,20 @@ const WORDS: [Word; 22] = [
     word(PROGRAM, After::Nothing, "sleep", "(time)", "Waits for a time: sleep(q(\"100 ms\"))."),
     word(PROGRAM, After::Nothing, "sleep_until", "(at)", "Waits until a time of the session."),
     word(PROGRAM, After::Nothing, "progress", "(done, of)", "Fills the bar of the run."),
-    word(PROGRAM, After::Nothing, "on_end", "(function)", "Runs a function when the script ends, fails or is stopped."),
-    word(PROGRAM, After::Variable, "next", "(within)", "The next item of a stream, () when none came within the time."),
+    word(
+        PROGRAM,
+        After::Nothing,
+        "on_end",
+        "(function)",
+        "Runs a function when the script ends, fails or is stopped.",
+    ),
+    word(
+        PROGRAM,
+        After::Variable,
+        "next",
+        "(within)",
+        "The next item of a stream, () when none came within the time.",
+    ),
     word(ANALYSIS, After::Nothing, "track", "(name, unit)", "Makes a track; without a unit it holds items."),
     word(ANALYSIS, INPUT, "mean", "(from, to)", "The mean over a span."),
     word(ANALYSIS, INPUT, "min", "(from, to)", "The least value in a span."),
@@ -60,7 +72,13 @@ const WORDS: [Word; 22] = [
     word(ANALYSIS, After::Variable, "put", "(at, value)", "Adds a value to a track."),
     word(ANALYSIS, After::Variable, "item", "(from, to, title, values)", "Adds an item to a track."),
     word(DECODER, After::Name("out"), "put", "(chunk, title, values)", "Writes an item over a chunk."),
-    word(DECODER, After::Name("out"), "put", "(from, to, title, values)", "Writes an item from one chunk to another."),
+    word(
+        DECODER,
+        After::Name("out"),
+        "put",
+        "(from, to, title, values)",
+        "Writes an item from one chunk to another.",
+    ),
 ];
 
 /// The functions a script used as `used_as` may use.

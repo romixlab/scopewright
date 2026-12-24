@@ -151,7 +151,9 @@ impl Found {
             ASTNode::Expr(Expr::MethodCall(..)) => {
                 // of `a[b.pop()]` both: the call stands in the chain of `a` too
                 for node in around.iter().rev() {
-                    let ASTNode::Expr(chain @ (Expr::Dot(..) | Expr::Index(..))) = node else { break };
+                    let ASTNode::Expr(chain @ (Expr::Dot(..) | Expr::Index(..))) = node else {
+                        break;
+                    };
                     self.writes(Some(chain), Part::inside(outermost.is_some()));
                 }
             }
@@ -180,7 +182,9 @@ impl Found {
             self.names.push(Names::default());
         }
         // an empty loop adds nothing
-        let Some(from) = place(body.position()).filter(|_| !body.is_empty()) else { return };
+        let Some(from) = place(body.position()).filter(|_| !body.is_empty()) else {
+            return;
+        };
         self.braces.insert(from, true);
         if let Some(to) = place(body.end_position()).filter(|_| is_outermost) {
             self.parts.insert(from, (to, self.names.len()));

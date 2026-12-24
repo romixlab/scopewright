@@ -96,7 +96,10 @@ impl Decimal {
     #[must_use]
     pub fn times(self, other: Self) -> Option<Self> {
         let (a, b) = (self.trimmed(), other.trimmed());
-        Some(Self { digits: a.digits.checked_mul(b.digits)?, power: a.power.checked_add(b.power)? })
+        Some(Self {
+            digits: a.digits.checked_mul(b.digits)?,
+            power: a.power.checked_add(b.power)?,
+        })
     }
 
     /// `self` over `other`; `None` where no decimal holds it: a third, or anything over zero.
@@ -140,7 +143,9 @@ impl Decimal {
         let number = self.trimmed();
         let sign = if number.digits < 0 { "-" } else { "" };
         let digits = number.digits.unsigned_abs().to_string();
-        let Ok(after) = usize::try_from(number.power.unsigned_abs()) else { return digits };
+        let Ok(after) = usize::try_from(number.power.unsigned_abs()) else {
+            return digits;
+        };
         if number.power >= 0 {
             return format!("{sign}{digits}{}", "0".repeat(after));
         }
@@ -247,7 +252,12 @@ pub fn product(a: &DynQuantity, b: &DynQuantity, is_over: bool) -> Result<Worked
     let word = if is_over { "divided by" } else { "times" };
     let nameless = || format!("`{}` {word} `{}` has no unit with a name", a.unit.symbol(), b.unit.symbol());
     let (of_a, of_b) = a.unit.dim().zip(b.unit.dim()).ok_or_else(nameless)?;
-    let dim = if is_over { of_a.checked_div(&of_b) } else { of_a.checked_mul(&of_b) }.ok_or_else(nameless)?;
+    let dim = if is_over {
+        of_a.checked_div(&of_b)
+    } else {
+        of_a.checked_mul(&of_b)
+    }
+    .ok_or_else(nameless)?;
     let exact = coherent(a).zip(coherent(b)).and_then(|(a, b)| {
         let (above, below) = if is_over { (b.below, b.above) } else { (b.above, b.below) };
         a.above.times(above)?.over(a.below.times(below)?)
@@ -282,7 +292,11 @@ pub fn inverse(number: f64, quantity: &DynQuantity) -> Result<Worked, String> {
 ///
 /// For NaN and infinity.
 pub fn finite(value: f64) -> Result<f64, String> {
-    if value.is_finite() { Ok(value) } else { Err("the result is no number: it is too large or not defined".to_owned()) }
+    if value.is_finite() {
+        Ok(value)
+    } else {
+        Err("the result is no number: it is too large or not defined".to_owned())
+    }
 }
 
 fn refuse_point(quantity: &DynQuantity) -> Result<(), String> {
@@ -566,7 +580,11 @@ mod tests {
         assert_eq!(most.negated(), None, "i128 has no such number");
         assert_eq!(most.times(most), None, "too many digits");
         assert_eq!(most.over(Decimal { digits: 0, power: 0 }), None, "over zero");
-        assert_eq!(Decimal { digits: i128::MIN, power: 0 }.over(Decimal { digits: -1, power: 0 }), None, "one too large");
+        assert_eq!(
+            Decimal { digits: i128::MIN, power: 0 }.over(Decimal { digits: -1, power: 0 }),
+            None,
+            "one too large"
+        );
     }
 
     #[test]

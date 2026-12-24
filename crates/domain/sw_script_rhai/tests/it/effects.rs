@@ -12,7 +12,11 @@ const TEXT_LEN: usize = 48_000;
 
 /// The calls of `found` with a path, each path with whether it only reads.
 fn named(found: &Checked) -> Vec<(&str, bool)> {
-    let mut named: Vec<_> = found.calls.iter().filter_map(|call| Some((call.path.as_deref()?, call.effects.is_read()))).collect();
+    let mut named: Vec<_> = found
+        .calls
+        .iter()
+        .filter_map(|call| Some((call.path.as_deref()?, call.effects.is_read())))
+        .collect();
     named.sort_unstable();
     named.dedup();
     named
@@ -94,7 +98,12 @@ fn a_write_of_a_property_is_no_read() {
 
 #[test]
 fn a_property_that_is_only_read_is_a_read() {
-    for text in ["print(pw0.vio.level);", "let a = pw0.vio.level;", "print(`${pw0.vio.level}`);", "print(pw0.vio.level.to_string());"] {
+    for text in [
+        "print(pw0.vio.level);",
+        "let a = pw0.vio.level;",
+        "print(`${pw0.vio.level}`);",
+        "print(pw0.vio.level.to_string());",
+    ] {
         assert_eq!(named(&on_bench(text)), [("devices.pw0.vio.level", true)], "{text}");
     }
 }
@@ -166,7 +175,10 @@ fn a_wait_of_the_language_is_a_read() {
 
 #[test]
 fn the_next_item_of_a_stream_adds_nothing_to_its_opening() {
-    for text in ["let rx = pw0.pd_log.open(); rx.next(q(\"1 s\")); rx.next();", "pw0.pd_log.open().next(q(\"1 s\"));"] {
+    for text in [
+        "let rx = pw0.pd_log.open(); rx.next(q(\"1 s\")); rx.next();",
+        "pw0.pd_log.open().next(q(\"1 s\"));",
+    ] {
         let found = on_bench(text);
         let paths: Vec<_> = named(&found).into_iter().map(|(path, _)| path).collect();
         assert_eq!(paths, ["devices.pw0.pd_log"], "{text}: {found:?}");

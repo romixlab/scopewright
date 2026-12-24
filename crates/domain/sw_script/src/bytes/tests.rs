@@ -231,7 +231,11 @@ fn a_crc_whose_values_do_not_fit_is_refused() {
     assert_eq!(Crc::new(8, 0x100, 0, false, 0), Err(BytesError::CrcValue { name: "poly", width: 8 }), "9 bits");
     assert_eq!(Crc::new(8, 7, -1, false, 0), Err(BytesError::CrcValue { name: "init", width: 8 }), "a sign");
     let above = 1_i64 << 32;
-    assert_eq!(Crc::new(32, 7, 0, false, above), Err(BytesError::CrcValue { name: "xor_out", width: 32 }), "33 bits");
+    assert_eq!(
+        Crc::new(32, 7, 0, false, above),
+        Err(BytesError::CrcValue { name: "xor_out", width: 32 }),
+        "33 bits"
+    );
 }
 
 #[test]

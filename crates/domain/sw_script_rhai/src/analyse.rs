@@ -60,7 +60,11 @@ fn locked(made: &Made) -> MutexGuard<'_, Vec<MadeTrack>> {
 
 /// Counts `bytes` more on the tracks of `made`, before they are kept; an error ends the script, and it cannot catch that.
 fn hold(made: &Made, bytes: Count<Byte, u64>, at: Position) -> Result<(), Failed> {
-    if made.memory.hold(bytes) { Ok(()) } else { Err(EvalAltResult::ErrorTerminated(Dynamic::UNIT, at).into()) }
+    if made.memory.hold(bytes) {
+        Ok(())
+    } else {
+        Err(EvalAltResult::ErrorTerminated(Dynamic::UNIT, at).into())
+    }
 }
 
 /// The bytes `item` takes on a track.
@@ -245,7 +249,9 @@ fn register(engine: &mut Engine, made: &Made) {
     });
     // a count of something is a value like any other
     #[expect(clippy::cast_precision_loss, reason = "a value of a series is a float")]
-    engine.register_fn("put", |cx: Cx<'_>, track: &mut Track, at: T, value: INT| track.put(at, value as FLOAT, cx.call_position()));
+    engine.register_fn("put", |cx: Cx<'_>, track: &mut Track, at: T, value: INT| {
+        track.put(at, value as FLOAT, cx.call_position())
+    });
     engine.register_fn("put", |cx: Cx<'_>, track: &mut Track, at: T, value: FLOAT| track.put(at, value, cx.call_position()));
     engine.register_fn("item", |cx: Cx<'_>, track: &mut Track, from: T, to: T, title: ImmutableString, values: Map| {
         track.item((from, to), (&title, &values), cx.call_position())

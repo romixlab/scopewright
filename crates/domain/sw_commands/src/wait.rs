@@ -264,7 +264,10 @@ mod tests {
         let waits = Waits(AtomicUsize::new(0));
         let mut places: Vec<_> = (0..WAITS_MAX).map(|_| waits.enter().expect("a place is left")).collect();
         let refused = waits.enter().err();
-        assert!(matches!(&refused, Some(CallError::Api(error)) if *error == too_many(WAITS_MAX)), "one more has no place: {refused:?}");
+        assert!(
+            matches!(&refused, Some(CallError::Api(error)) if *error == too_many(WAITS_MAX)),
+            "one more has no place: {refused:?}"
+        );
         places.pop();
         assert!(waits.enter().is_ok(), "a wait that ended gave its place back");
     }

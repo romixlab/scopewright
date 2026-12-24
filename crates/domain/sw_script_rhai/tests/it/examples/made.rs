@@ -201,10 +201,13 @@ fn crc8(bytes: &[u8]) -> u8 {
 
 #[test]
 fn gps_sentences_have_a_checksum_and_a_height() {
-    let items = of_uart("gps", &[
-        b"noise\r\n$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,54",
-        b"5.4,M,46.9,M,,*47\r\n$GPGLL,1,2*ZZ\r\n",
-    ]);
+    let items = of_uart(
+        "gps",
+        &[
+            b"noise\r\n$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,54",
+            b"5.4,M,46.9,M,,*47\r\n$GPGLL,1,2*ZZ\r\n",
+        ],
+    );
     assert_eq!(told(&items), [("GPGGA", Verdict::Ok), ("GPGLL", Verdict::Bad)], "a wrong checksum is told");
     assert_eq!(integer(&items[0], "satellites"), 8);
     assert_near([number(&items[0], "height", "m")], &[545.4]);
@@ -219,7 +222,11 @@ fn modbus_answers_are_cut_by_their_length_and_checked() {
     broken[5] ^= 1;
     let rest = [&read[4..], refused.as_slice(), broken.as_slice()].concat();
     let items = of_uart("modbus", &[&read[..4], &rest]);
-    let expected = [("holding registers", Verdict::Ok), ("refused", Verdict::Ok), ("register written", Verdict::Bad)];
+    let expected = [
+        ("holding registers", Verdict::Ok),
+        ("refused", Verdict::Ok),
+        ("register written", Verdict::Bad),
+    ];
     assert_eq!(told(&items), expected, "three answers, the first over two chunks");
     assert_eq!((integer(&items[0], "device"), integer(&items[0], "first")), (1, 300));
     assert_eq!(items[0].bytes.as_slice(), read, "the item keeps its bytes");
@@ -247,7 +254,11 @@ fn the_time_of_a_clock_chip_is_read_from_its_registers() {
 #[test]
 fn log_lines_have_their_level_and_the_last_one_counts() {
     let items = of_uart("log_lines", &[b"1 INFO up\r\n2 ERR", b"OR no link\r\n\r\nlast"]);
-    let expected = [("1 INFO up", Verdict::Unchecked), ("2 ERROR no link", Verdict::Bad), ("last", Verdict::Unchecked)];
+    let expected = [
+        ("1 INFO up", Verdict::Unchecked),
+        ("2 ERROR no link", Verdict::Bad),
+        ("last", Verdict::Unchecked),
+    ];
     assert_eq!(told(&items), expected, "an empty line is no item");
     let level = |item| match value(item, "level") {
         FieldValueOwned::Text(level) => level.to_string(),

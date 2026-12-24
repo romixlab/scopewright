@@ -13,9 +13,13 @@ static BENCH: LazyLock<Table> = LazyLock::new(|| {
     let mock = MockPortwright::start();
     let mut model = (*mock.api().api().expect("the mock has a model")).clone();
     let level = item(&mut model, "level", "target").clone();
-    let ApiItemKindOwned::Property { ty: volt, .. } = level.kind else { panic!("`vio.level` is a property") };
+    let ApiItemKindOwned::Property { ty: volt, .. } = level.kind else {
+        panic!("`vio.level` is a property")
+    };
     let mut set_level = item(&mut model, "route_usb", "pullups").clone();
-    let ApiItemKindOwned::Method { args, .. } = &mut set_level.kind else { panic!("`sbu.route_usb` is a method") };
+    let ApiItemKindOwned::Method { args, .. } = &mut set_level.kind else {
+        panic!("`sbu.route_usb` is a method")
+    };
     args[0].ident = "level".to_owned();
     args[0].ty = volt;
     set_level.ident = "set_level".to_owned();
@@ -170,9 +174,15 @@ fn a_wrong_key_of_a_map_is_named() {
     let argument = errors("pw0.set_level(#{ levle: q(\"1 V\") });");
     assert!(argument.len() == 1 && argument[0].contains("`levle`"), "{argument:?}");
     let field = errors("pw0.plug.vbus_mode = #{ ForceOn: #{ max_volts: q(\"5 V\") } };");
-    assert!(field.len() == 1 && field[0].contains("`max_volts`") && field[0].contains("`max_voltage`"), "{field:?}");
+    assert!(
+        field.len() == 1 && field[0].contains("`max_volts`") && field[0].contains("`max_voltage`"),
+        "{field:?}"
+    );
     let variant = errors("pw0.plug.vbus_mode = #{ ForceUp: #{ max_voltage: q(\"5 V\") } };");
-    assert!(variant.len() == 1 && variant[0].contains("`ForceUp`") && variant[0].contains("`ForceOn`"), "{variant:?}");
+    assert!(
+        variant.len() == 1 && variant[0].contains("`ForceUp`") && variant[0].contains("`ForceOn`"),
+        "{variant:?}"
+    );
 }
 
 #[test]
@@ -199,7 +209,11 @@ fn a_change_of_a_copy_is_told() {
 
 #[test]
 fn a_word_that_is_not_there_is_told_in_the_words_of_the_app() {
-    let texts = [("fn call() { }", "call"), ("import \"a\" as a;", "import"), ("eval(\"1\");", "eval")];
+    let texts = [
+        ("fn call() { }", "call"),
+        ("import \"a\" as a;", "import"),
+        ("eval(\"1\");", "eval"),
+    ];
     for (text, word) in texts {
         let said = errors(text);
         assert!(said.len() == 1 && said[0].starts_with(&format!("`{word}` is not there")), "{text}: {said:?}");
@@ -224,7 +238,10 @@ fn a_command_in_an_analysis_or_a_decoder_is_an_error() {
 #[test]
 fn a_supply_left_on_is_told_with_what_switches_it_off() {
     let said = warnings("pw0.supply.enable();");
-    assert!(said.len() == 1 && said[0].contains("`pw0.supply.enable`") && said[0].contains("pw0.supply.disable()"), "{said:?}");
+    assert!(
+        said.len() == 1 && said[0].contains("`pw0.supply.enable`") && said[0].contains("pw0.supply.disable()"),
+        "{said:?}"
+    );
     let ended = warnings("on_end(|| pw0.supply.disable()); pw0.supply.enable();");
     assert_eq!(ended, Vec::<String>::new(), "the end switches it off");
 }

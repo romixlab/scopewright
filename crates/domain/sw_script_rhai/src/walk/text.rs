@@ -49,7 +49,9 @@ impl<'t> Lines<'t> {
 
     /// Whether a `(` stands from `from` to before `to`; also when one of them has no place.
     pub fn opens_between(&self, from: Position, to: Position) -> bool {
-        let (Some(first), Some(last)) = (from.line(), to.line()) else { return true };
+        let (Some(first), Some(last)) = (from.line(), to.line()) else {
+            return true;
+        };
         let (start, end) = (column(from), column(to));
         (first..=last).any(|number| {
             let line = number.checked_sub(1).and_then(|index| self.0.get(index)).copied().unwrap_or_default();

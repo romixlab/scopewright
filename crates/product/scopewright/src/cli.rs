@@ -130,10 +130,8 @@ pub enum Command {
 #[derive(Debug, PartialEq, Eq, Subcommand)]
 pub enum Script {
     /// Print what is wrong in a script as FILE:LINE:COLUMN: message, and the commands it will call
-    #[command(
-        after_help = "Examples:\n  scopewright script check bench.rhai                  a program\n  \
-                            scopewright script check pmbus.rhai --use decoder    a decoder"
-    )]
+    #[command(after_help = "Examples:\n  scopewright script check bench.rhai                  a program\n  \
+                            scopewright script check pmbus.rhai --use decoder    a decoder")]
     Check {
         /// The script; - reads standard input
         #[arg(value_name = "FILE", value_hint = ValueHint::FilePath)]
@@ -146,10 +144,8 @@ pub enum Script {
         json: bool,
     },
     /// Run a script against the demo dongle, pw0, in a session of its own: no real device, no file
-    #[command(
-        after_help = "Examples:\n  scopewright script test bench.rhai               until it ends\n  \
-                            scopewright script test bench.rhai --time 30s    30 s at most; that is no failure"
-    )]
+    #[command(after_help = "Examples:\n  scopewright script test bench.rhai               until it ends\n  \
+                            scopewright script test bench.rhai --time 30s    30 s at most; that is no failure")]
     Test {
         /// The script; - reads standard input
         #[arg(value_name = "FILE", value_hint = ValueHint::FilePath)]

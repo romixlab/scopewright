@@ -112,7 +112,9 @@ impl StoreSamples {
         let (element, unit) = {
             let described = reader.described();
             let def = described.track_by_id(input.track).ok_or(Unread::NoSeries)?;
-            let ItemsOwned::Numbers { element, unit } = &def.items else { return Err(Unread::NoSeries) };
+            let ItemsOwned::Numbers { element, unit } = &def.items else {
+                return Err(Unread::NoSeries);
+            };
             let symbol = unit.as_ref().map(eventfull_view::inspect::words::unit_symbol);
             (*element, symbol.unwrap_or_default())
         };
@@ -187,12 +189,7 @@ impl StoreSamples {
 
     /// Hands the samples of `range` to `take`: the nodes of the highest of `levels` that lie in it, what is between
     /// them from the levels below. Whether the walk goes on.
-    fn walk(
-        &self,
-        range: Range<u64>,
-        levels: &[(u8, u64)],
-        (bufs, take): (&mut NumberBufs, &mut dyn Collect),
-    ) -> Result<bool, StoreError> {
+    fn walk(&self, range: Range<u64>, levels: &[(u8, u64)], (bufs, take): (&mut NumberBufs, &mut dyn Collect)) -> Result<bool, StoreError> {
         let size = range.end.saturating_sub(range.start);
         if size == 0 {
             return Ok(true);
@@ -255,7 +252,9 @@ impl StoreSamples {
         let (mut on, mut values) = (true, Vec::new());
         let mut next = range.start;
         while on && next < range.end {
-            let Some(stretch) = self.timeline.stretch_of(ItemNum::new(next)) else { break };
+            let Some(stretch) = self.timeline.stretch_of(ItemNum::new(next)) else {
+                break;
+            };
             let end = stretch.end_item.get().min(range.end).min(next.saturating_add(SCAN_MAX));
             let gain = stretch.grid.scale.to_f64();
             reader.visit_numbers(self.track, next..end, bufs, &mut |first, numbers| {
@@ -391,7 +390,10 @@ mod tests {
     fn a_node_on_both_sides_of_the_level_is_opened() {
         assert!(matches!(crossings(8).node(&node(0, 64, (0.0, 2.0))), Took::Open), "it holds a crossing");
         assert!(matches!(crossings(8).node(&node(0, 64, (0.0, 0.5))), Took::Whole), "it lies below");
-        assert!(matches!(crossings(8).node(&node(0, 64, (1.0, 2.0))), Took::Whole), "a value on the level is not below it");
+        assert!(
+            matches!(crossings(8).node(&node(0, 64, (1.0, 2.0))), Took::Whole),
+            "a value on the level is not below it"
+        );
     }
 
     #[test]

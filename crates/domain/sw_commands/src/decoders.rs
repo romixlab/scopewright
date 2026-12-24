@@ -69,16 +69,15 @@ pub(crate) fn list(process: &Process, session: SessionId) -> Result<Vec<DecoderI
 }
 
 /// The decoder `id` of `session` with its inputs, outputs and parameters; one that is a script is compiled for it.
-pub(crate) async fn detail(
-    process: &Arc<Process>,
-    session: &Session,
-    id: &str,
-) -> Result<DecoderDetailOwned, CallError<LibraryError>> {
+pub(crate) async fn detail(process: &Arc<Process>, session: &Session, id: &str) -> Result<DecoderDetailOwned, CallError<LibraryError>> {
     let Some(script) = script_of(id) else {
         let kind = sw_decode::decoder(id).ok_or(CallError::Api(LibraryError::UnknownDecoder))?;
         return detail_of(&kind);
     };
-    let text = process.scripts.script(session.id, ScriptId(script)).ok_or(CallError::Api(LibraryError::UnknownDecoder))?;
+    let text = process
+        .scripts
+        .script(session.id, ScriptId(script))
+        .ok_or(CallError::Api(LibraryError::UnknownDecoder))?;
     let held = Arc::clone(process);
     let kind = blocking(&*session.tasks, "sw-decoder", move || of_text(&held, &text, &Halt::default())).await?;
     detail_of(&kind.map_err(|why| match why {
@@ -100,7 +99,11 @@ fn detail_of(kind: &DecoderKind) -> Result<DecoderDetailOwned, CallError<Library
 
 /// A decoder script as the list shows it, not compiled for that.
 fn script_info(script: &ScriptInfoOwned) -> Result<DecoderInfoOwned, CallError<LibraryError>> {
-    let about = if script.waits { "A script of this session. It waits for a first Run." } else { "A script of this session." };
+    let about = if script.waits {
+        "A script of this session. It waits for a first Run."
+    } else {
+        "A script of this session."
+    };
     Ok(DecoderInfoOwned {
         id: MaxLen::new(script_id(script.script.0)).or(Err(too_many(ID_MAX)))?,
         name: text(&script.name)?,

@@ -48,7 +48,11 @@ impl Cost {
     /// Counts work over `length` bytes, before it is done; an error ends the script, and it cannot catch that.
     fn pay(&self, work: Work, length: usize, at: Position) -> Result<(), Failed> {
         let steps = u64::try_from(length.div_ceil(work.share())).unwrap_or(u64::MAX);
-        if self.0.spend(Steps::new(steps)) { Ok(()) } else { Err(EvalAltResult::ErrorTerminated(().into(), at).into()) }
+        if self.0.spend(Steps::new(steps)) {
+            Ok(())
+        } else {
+            Err(EvalAltResult::ErrorTerminated(().into(), at).into())
+        }
     }
 }
 
@@ -110,13 +114,19 @@ fn cuts(engine: &mut Engine, cost: &Cost) {
 
 /// Does the cut `name` in the buffer that `args` start with; `None` when they are not what it takes.
 fn cut(name: &str, args: &mut [&mut Dynamic], engine: &Engine, cost: &Cost, at: Position) -> Result<Option<Dynamic>, Failed> {
-    let Some((buffer, others)) = args.split_first_mut() else { return Ok(None) };
+    let Some((buffer, others)) = args.split_first_mut() else {
+        return Ok(None);
+    };
     let argument = others.first().map(|argument| argument.as_int());
-    let (true, Ok(argument)) = (buffer.is_blob(), argument.unwrap_or(Ok(0))) else { return Ok(None) };
+    let (true, Ok(argument)) = (buffer.is_blob(), argument.unwrap_or(Ok(0))) else {
+        return Ok(None);
+    };
     if buffer.is_read_only() {
         return Err(EvalAltResult::ErrorNonPureMethodCallOnConstant(name.to_owned(), at).into());
     }
-    let Some(mut rest) = buffer.write_lock::<Blob>() else { return Ok(None) };
+    let Some(mut rest) = buffer.write_lock::<Blob>() else {
+        return Ok(None);
+    };
     cost.pay(if name == "take" { Work::Move } else { Work::Read }, rest.len(), at)?;
     let given = |data: Option<Blob>| data.map_or(Dynamic::UNIT, Dynamic::from_blob);
     let taken = match name {
@@ -261,7 +271,9 @@ fn crc_of(shape: &Map, at: Position) -> Result<Crc, Failed> {
         None => default.ok_or_else(|| fail(format!("a CRC needs its `{name}`"), at)),
     };
     let reflect = shape.get("reflect").map_or(Ok(false), |value| {
-        value.as_bool().map_err(|found| fail(format!("`reflect` of a CRC is true or false, not {found}"), at))
+        value
+            .as_bool()
+            .map_err(|found| fail(format!("`reflect` of a CRC is true or false, not {found}"), at))
     })?;
     let (width, poly) = (number("width", None)?, number("poly", None)?);
     Crc::new(width, poly, number("init", Some(0))?, reflect, number("xor_out", Some(0))?).map_err(|error| failed(&error, at))
@@ -269,8 +281,7 @@ fn crc_of(shape: &Map, at: Position) -> Result<Crc, Failed> {
 
 /// The frames, whose data is `()` when they are broken.
 fn frames(engine: &mut Engine, cost: &Cost) {
-    let frames: [(&str, fn(&[u8]) -> Option<Blob>); 2] =
-        [("cobs_decode", bytes::cobs_decode), ("slip_decode", bytes::slip_decode)];
+    let frames: [(&str, fn(&[u8]) -> Option<Blob>); 2] = [("cobs_decode", bytes::cobs_decode), ("slip_decode", bytes::slip_decode)];
     for (name, decode) in frames {
         let paying = cost.clone();
         engine.register_fn(name, move |cx: Cx<'_>, frame: &mut Blob| -> Result<Dynamic, Failed> {

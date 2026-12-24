@@ -167,7 +167,11 @@ impl Scan<'_> {
             _ => false,
         };
         if !is_named_later {
-            let effects = if command.kind == CommandKind::Array { Effects::READ } else { command.effects };
+            let effects = if command.kind == CommandKind::Array {
+                Effects::READ
+            } else {
+                command.effects
+            };
             self.named(at, here.clone(), effects);
         }
         Held::node(here)

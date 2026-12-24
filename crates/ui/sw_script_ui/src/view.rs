@@ -183,9 +183,7 @@ impl ScriptView {
 
     /// The run, when it runs or ran the very text shown, so that its places are places of this text.
     fn run_of_text(&self) -> Option<&ScriptRunOwned> {
-        self.run
-            .as_ref()
-            .filter(|run| run.revision == self.kept.info.revision && !self.is_edited())
+        self.run.as_ref().filter(|run| run.revision == self.kept.info.revision && !self.is_edited())
     }
 
     /// The line the run is at, from 1; `None` when it ended or runs another text than the one shown.
@@ -557,13 +555,19 @@ mod tests {
         let mut view = ScriptView::new(kept(4, "a"));
         assert_eq!(view.start(ScriptRunOn::Session, false).len(), 1);
         view.text_mut().push('b');
-        assert!(matches!(view.start(ScriptRunOn::Demo, false).as_slice(), [ScriptAsk::Save { .. }, ScriptAsk::Run { .. }]));
+        assert!(matches!(
+            view.start(ScriptRunOn::Demo, false).as_slice(),
+            [ScriptAsk::Save { .. }, ScriptAsk::Run { .. }]
+        ));
     }
 
     #[test]
     fn a_fault_goes_with_the_text_it_was_found_in() {
         let mut view = ScriptView::new(kept(1, "a"));
-        let error = ScriptErrorOwned { at: Some(TextPlace { line: 1, column: 1 }), message: MaxLen::new("no".to_owned()).expect("short") };
+        let error = ScriptErrorOwned {
+            at: Some(TextPlace { line: 1, column: 1 }),
+            message: MaxLen::new("no".to_owned()).expect("short"),
+        };
         view.checked(CheckReportOwned {
             revision: ScriptRevision(1),
             findings: MaxLen::new(vec![FindingOwned { severity: Severity::Error, error }]).expect("one"),

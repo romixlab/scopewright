@@ -15,7 +15,8 @@ use crate::tape_error::TapeError;
 use crate::tapes::Tapes;
 use std::collections::BTreeSet;
 use sw_api_types::eventfull_core::{
-    CallOwned, DeleteItem, EditItemsOwned, EntryRef, ItemEditOwned, NewItemOwned, ProjectModel, PutItemsOwned, TypedItemOwned, UserItemOwned,
+    CallOwned, DeleteItem, EditItemsOwned, EntryRef, ItemEditOwned, NewItemOwned, ProjectModel, PutItemsOwned, TypedItemOwned,
+    UserItemOwned,
 };
 use sw_api_types::{ActorId, LookupError};
 use sw_items::ITEMS_CRATE;

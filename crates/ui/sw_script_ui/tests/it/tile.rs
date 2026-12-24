@@ -221,7 +221,9 @@ fn the_menu_offers_a_try_on_the_demo() {
     let mut h = session.opened(session.script("hello", ScriptUse::Program, "print(1);"));
     h.get_by_label("Other ways to run").click();
     // the first frame of a menu only measures it, with all in it disabled
-    until(&mut h, "the choice", |h| h.query_by_label("Try on the demo").is_some() && !is_disabled(h, "Try on the demo"));
+    until(&mut h, "the choice", |h| {
+        h.query_by_label("Try on the demo").is_some() && !is_disabled(h, "Try on the demo")
+    });
 }
 
 #[test]

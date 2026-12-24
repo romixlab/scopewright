@@ -187,11 +187,21 @@ impl Editor {
         if response.changed() {
             view.accept();
         }
-        let rows = Rows { galley: output.galley, at: output.galley_pos, across: response.rect.x_range() };
+        let rows = Rows {
+            galley: output.galley,
+            at: output.galley_pos,
+            across: response.rect.x_range(),
+        };
         ui.painter().set(behind, Shape::Vec(grounds(ui, view, faults, &rows)));
         numbers(ui, view, &rows, look);
         let asked = messages(ui, marks, &rows);
-        Drawn { id, response, rows, cursor: output.cursor_range.map(|range| range.primary.index.0), asked }
+        Drawn {
+            id,
+            response,
+            rows,
+            cursor: output.cursor_range.map(|range| range.primary.index.0),
+            asked,
+        }
     }
 
     /// Keeps the list of what may be written next to the cursor, draws it, and writes what the person picks.
@@ -295,7 +305,9 @@ fn put_cursor(ctx: &Context, id: Id, at: usize) {
 
 /// Shows the docs of the command under the pointer.
 fn docs(text: &str, table: Option<&Table>, drawn: &Drawn) {
-    let Some((pointer, table)) = drawn.response.hover_pos().zip(table) else { return };
+    let Some((pointer, table)) = drawn.response.hover_pos().zip(table) else {
+        return;
+    };
     let index = drawn.rows.galley.cursor_from_pos(pointer - drawn.rows.at).index.0;
     if !drawn.rows.of_character(index).expand(drawn.rows.height()).contains(pointer) {
         return;
@@ -304,7 +316,10 @@ fn docs(text: &str, table: Option<&Table>, drawn: &Drawn) {
     let end = index + text.chars().skip(index).take_while(is_name).count();
     let Some(help) = help(path_before(text, end), table) else { return };
     let says = help_text(&help);
-    drawn.response.clone().on_hover_ui_at_pointer(|ui| Tip::new(help.path.as_str()).text(says.as_str()).ui(ui));
+    drawn
+        .response
+        .clone()
+        .on_hover_ui_at_pointer(|ui| Tip::new(help.path.as_str()).text(says.as_str()).ui(ui));
 }
 
 /// The docs of a command, what it takes and does, and a line that uses it.
@@ -347,7 +362,10 @@ fn gutter(ui: &Ui, text: &str, look: &Look) -> Margin {
     let digits = text.split('\n').count().max(100).ilog10() + 1;
     let digit = ui.fonts_mut(|fonts| fonts.glyph_width(&look.font, '0'));
     // a script has at most 49,152 lines, five digits, which fit an `i8` in any legible size
-    #[expect(clippy::cast_possible_truncation, reason = "a float cast to an integer saturates, and the room stays legible")]
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a float cast to an integer saturates, and the room stays legible"
+    )]
     let left = ((digits as f32 + 3.0) * digit) as i8;
     Margin { left, right: 8, top: 4, bottom: 4 }
 }
@@ -420,7 +438,11 @@ fn messages(ui: &mut Ui, marks: &Marks<'_>, rows: &Rows) -> Option<Fault> {
 /// One fault in words and the button that asks the agent about it. Returns whether it was pressed.
 fn message(ui: &mut Ui, fault: &Fault, why_no_agent: Option<&str>) -> bool {
     let inks = Look::of(ui).inks;
-    let (ink, kind) = if fault.is_error { (inks.error, "Error") } else { (inks.warning, "Warning") };
+    let (ink, kind) = if fault.is_error {
+        (inks.error, "Error")
+    } else {
+        (inks.warning, "Warning")
+    };
     let help = "Puts the line and this message at the agent's prompt, marked as data. You send it.";
     let is_asked = ui.add(ActionButton::new(ASK, help).disabled_because(why_no_agent)).clicked();
     let text = format!("{kind}: {}", sw_panels::shown(&fault.message));
@@ -535,7 +557,11 @@ mod tests {
     #[test]
     fn a_fault_underlines_the_word_at_its_place() {
         let text = "let a = 1;\nfoo(bar);";
-        let fault = |line, column| Fault { at: Some(TextPlace { line, column }), message: String::new(), is_error: true };
+        let fault = |line, column| Fault {
+            at: Some(TextPlace { line, column }),
+            message: String::new(),
+            is_error: true,
+        };
         let under = |fault: &Fault| Spot::of(text, fault).map(|spot| &text[spot.under]);
         assert_eq!(under(&fault(2, 5)), Some("bar"));
         // a place past the end of its line, as a check gives for a missing `;`

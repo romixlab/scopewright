@@ -88,7 +88,11 @@ pub fn run(command: &Script, out: &mut dyn Write, err: &mut dyn Write) -> Result
         testable(*used_as, input.is_some())?;
     }
     let text = read(file)?;
-    let name = if is_stdin(file) { "<stdin>".to_owned() } else { file.display().to_string() };
+    let name = if is_stdin(file) {
+        "<stdin>".to_owned()
+    } else {
+        file.display().to_string()
+    };
     let mut output = Output { out, err, file: Untrusted(&name).to_string(), json };
     let runtime = tokio::runtime::Builder::new_multi_thread()
         // the signal and the time limit are heard on it, however fast the script prints
@@ -221,7 +225,11 @@ async fn check(text: String, used_as: ScriptUsed, output: &mut Output<'_>) -> Re
         return Ok(checked(sound));
     }
     if used_as == ScriptUsed::Program {
-        output.note(if report.calls.is_empty() { "It calls no command." } else { "What it will do:" })?;
+        output.note(if report.calls.is_empty() {
+            "It calls no command."
+        } else {
+            "What it will do:"
+        })?;
     }
     for call in report.calls.iter() {
         let path = call.path.as_ref().map_or("a command its text does not name", |path| path.as_str());
@@ -231,7 +239,11 @@ async fn check(text: String, used_as: ScriptUsed, output: &mut Output<'_>) -> Re
         output.note("There is more than a check lists: fix or shorten the script and check it again.")?;
     }
     let paint = Paint::stderr();
-    output.note(if sound { paint.good("The script can run.") } else { paint.err("The script cannot run.") })?;
+    output.note(if sound {
+        paint.good("The script can run.")
+    } else {
+        paint.err("The script cannot run.")
+    })?;
     Ok(checked(sound))
 }
 
@@ -269,7 +281,12 @@ async fn test(text: String, time: Option<Millis<u64>>, output: &mut Output<'_>) 
     if !sound {
         return Ok(checked(sound));
     }
-    let spec = ScriptRunSpec { script: bench.script, revision: report.revision, on: ScriptRunOn::Demo, seen: false };
+    let spec = ScriptRunSpec {
+        script: bench.script,
+        revision: report.revision,
+        on: ScriptRunOn::Demo,
+        seen: false,
+    };
     let run = bench.served().scripts().run(&person(), spec).await.map_err(refused)?;
     let ((), mut events) = bench.served().scripts().follow(&person(), run).await.map_err(refused)?.map_err(refused)?;
     let mut interrupted = interrupt();
@@ -415,7 +432,10 @@ fn state(run: &ScriptRunOwned, event: &str) -> Value {
         told["progress"] = json!({ "done": progress.done.get(), "of": progress.of.get() });
     }
     if run.ended.is_some() {
-        let left = run.left_on.iter().map(|left| json!({ "path": left.path.as_str(), "off": left.off.as_ref().map(|off| off.as_str()) }));
+        let left = run
+            .left_on
+            .iter()
+            .map(|left| json!({ "path": left.path.as_str(), "off": left.off.as_ref().map(|off| off.as_str()) }));
         told["left_on"] = left.collect();
     }
     told
@@ -478,10 +498,26 @@ mod tests {
 
     #[test]
     fn a_time_has_a_number_and_a_unit() {
-        for (text, ms) in [("500ms", 500), ("30s", 30_000), ("30 s", 30_000), ("5min", 300_000), ("2h", 7_200_000)] {
+        for (text, ms) in [
+            ("500ms", 500),
+            ("30s", 30_000),
+            ("30 s", 30_000),
+            ("5min", 300_000),
+            ("2h", 7_200_000),
+        ] {
             assert_eq!(time(text), Ok(Millis::new(ms)), "{text}");
         }
-        for text in ["", "30", "s", "0s", "-1s", "1.5s", "3 days", "99999999999999999999s", "18446744073709551615h"] {
+        for text in [
+            "",
+            "30",
+            "s",
+            "0s",
+            "-1s",
+            "1.5s",
+            "3 days",
+            "99999999999999999999s",
+            "18446744073709551615h",
+        ] {
             let error = time(text).expect_err(text);
             assert!(error.contains("such as 30s"), "{text}: {error}");
         }

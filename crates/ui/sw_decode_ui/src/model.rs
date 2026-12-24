@@ -4,7 +4,8 @@ use sw_api::Caller;
 use sw_api::sw_api_types::SourceRefOwned;
 use sw_api::sw_library_api::{DecoderDetailOwned, DecoderInfoOwned, Library as _};
 use sw_api::sw_session_api::{
-    AttachmentId, DecodeRate, DecoderParamsOwned, JobInfoOwned, JobStateOwned, Jobs as _, Session as _, SourceInfoOwned, SourceKind, Sources as _,
+    AttachmentId, DecodeRate, DecoderParamsOwned, JobInfoOwned, JobStateOwned, Jobs as _, Session as _, SourceInfoOwned, SourceKind,
+    Sources as _,
 };
 use sw_panels::Failed;
 use ww_api::prelude::MaxLen;
@@ -107,16 +108,14 @@ pub(crate) async fn read(api: Caller) -> Result<Done, Failed> {
     let jobs = session.jobs().list(&cx).await?.into_inner();
     let (made, sources): (Vec<_>, Vec<_>) = sources.into_iter().partition(|source| source.kind == SourceKind::Decoded);
     let mut attached = attachments(&made, &jobs);
-    for one in attached.iter_mut().filter(|one| one.job.as_ref().is_some_and(|job| job.state == JobStateOwned::Running)) {
+    for one in attached
+        .iter_mut()
+        .filter(|one| one.job.as_ref().is_some_and(|job| job.state == JobStateOwned::Running))
+    {
         // one detached meanwhile has none
         one.rate = session.sources().decoder_rate(&cx, one.id).await.ok();
     }
-    Ok(Done::Read(Shown {
-        decoders,
-        unready,
-        sources,
-        attached,
-    }))
+    Ok(Done::Read(Shown { decoders, unready, sources, attached }))
 }
 
 /// Does what `ask` says; the answer in words.

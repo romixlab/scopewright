@@ -2,8 +2,8 @@
 //!
 //! A device's model is untrusted input: the depth, the items looked at and the commands kept are bounded.
 
-use std::collections::btree_map::Entry;
 use std::collections::BTreeMap;
+use std::collections::btree_map::Entry;
 use std::sync::Arc;
 use sw_api_types::{Effects, PATH_MAX};
 use ww_self::{ApiBundleOwned, ApiItemKindOwned, ApiItemOwned, ApiLevelOwned, ArgumentOwned, FieldsOwned, TypeOwned};
@@ -140,11 +140,7 @@ impl Table {
     /// Adds the commands of `model` under `prefix`, empty or ending with a dot; `ids` lead to its root.
     pub fn add(&mut self, prefix: &str, ids: &[u32], model: &Arc<ApiBundleOwned>) {
         let steps: Vec<Step> = ids.iter().copied().map(Step::Id).collect();
-        let mut walk = Walk {
-            model: model.clone(),
-            is_of_device: !prefix.is_empty(),
-            looks: 0,
-        };
+        let mut walk = Walk { model: model.clone(), is_of_device: !prefix.is_empty(), looks: 0 };
         if let Some(area) = prefix.strip_suffix('.') {
             self.areas.insert(area.to_owned(), String::new());
         }
@@ -388,7 +384,9 @@ pub(crate) fn first_sentence(docs: &[String]) -> String {
     let lines: Vec<&str> = lines.take_while(|line| !line.is_empty()).collect();
     let text = lines.join(" ");
     // a capital after it, so `e.g. 5 V` ends nothing
-    let end = text.match_indices(". ").find(|(at, _)| text[at + 2..].starts_with(|c: char| !c.is_lowercase() && !c.is_ascii_digit()));
+    let end = text
+        .match_indices(". ")
+        .find(|(at, _)| text[at + 2..].starts_with(|c: char| !c.is_lowercase() && !c.is_ascii_digit()));
     end.map_or(text.clone(), |(at, _)| text[..=at].to_owned())
 }
 
@@ -518,14 +516,27 @@ mod tests {
         ] {
             assert_eq!(table.nearest(path).as_deref(), Some(meant), "{path}");
         }
-        for path in ["session.history.undo", "session.history", "session.qqqqqqqq", "", "session.", &"x".repeat(1000)] {
+        for path in [
+            "session.history.undo",
+            "session.history",
+            "session.qqqqqqqq",
+            "",
+            "session.",
+            &"x".repeat(1000),
+        ] {
             assert_eq!(table.nearest(path), None, "{path}");
         }
     }
 
     #[test]
     fn wrong_letters_are_counted() {
-        for (a, b, wrong) in [("level", "levle", 1), ("level", "level", 0), ("", "ab", 2), ("undo", "redo", 2), ("abc", "ac", 1)] {
+        for (a, b, wrong) in [
+            ("level", "levle", 1),
+            ("level", "level", 0),
+            ("", "ab", 2),
+            ("undo", "redo", 2),
+            ("abc", "ac", 1),
+        ] {
             let (letters_a, letters_b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
             assert_eq!(wrong_letters(&letters_a, &letters_b), wrong, "{a} and {b}");
         }

@@ -8,9 +8,7 @@ use futures_lite::future::poll_once;
 use std::time::Duration;
 use sw_api::Scopewright as _;
 use sw_api_types::{LimitError, SessionTime, TapeRun, TrackRef};
-use sw_capture_api::{
-    Capture as _, CaptureError, Detail, ItemFilterOwned, ItemViewOwned, WAIT_MAX, WAITS_MAX, WaitSpecOwned, WaitedOwned,
-};
+use sw_capture_api::{Capture as _, CaptureError, Detail, ItemFilterOwned, ItemViewOwned, WAIT_MAX, WAITS_MAX, WaitSpecOwned, WaitedOwned};
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
 use ww_si::{Millis, Nanos};
@@ -35,7 +33,10 @@ fn next_of(tracks: &[TrackRef]) -> WaitSpecOwned {
 
 /// The items whose text holds `text`.
 fn holding(text: &str) -> ItemFilterOwned {
-    ItemFilterOwned { text: Some(MaxLen::new(text.to_owned()).expect("short")), ..unfiltered() }
+    ItemFilterOwned {
+        text: Some(MaxLen::new(text.to_owned()).expect("short")),
+        ..unfiltered()
+    }
 }
 
 async fn wait(bench: &Bench, spec: WaitSpecOwned) -> Result<WaitedOwned, CallError<CaptureError>> {
@@ -106,7 +107,11 @@ async fn of_two_items_at_one_time_that_of_the_track_named_first_counts() {
 async fn a_wait_from_an_earlier_time_answers_an_item_recorded_before() {
     let bench = Bench::new();
     let console = of_text(&bench).await;
-    let spec = WaitSpecOwned { after: Some(ms(2)), filter: holding("ready"), ..next_of(&[console]) };
+    let spec = WaitSpecOwned {
+        after: Some(ms(2)),
+        filter: holding("ready"),
+        ..next_of(&[console])
+    };
     assert_eq!(came(wait(&bench, spec).await).at, ms(2), "an item right at the time counts");
 }
 
@@ -114,14 +119,20 @@ async fn a_wait_from_an_earlier_time_answers_an_item_recorded_before() {
 async fn a_filter_no_item_passes_times_out_and_the_next_wait_misses_none() {
     let bench = Bench::new();
     let (_, [console, _]) = recording(&bench).await;
-    let spec = WaitSpecOwned { filter: holding("ready"), at_most: Millis::new(100), ..next_of(&[console]) };
+    let spec = WaitSpecOwned {
+        filter: holding("ready"),
+        at_most: Millis::new(100),
+        ..next_of(&[console])
+    };
     let feed = async {
         tokio::time::sleep(Duration::from_millis(50)).await;
         bench.device.consoles()[0].receive("booting");
     };
     let before = tokio::time::Instant::now();
     let (waited, ()) = tokio::join!(wait(&bench, spec.clone()), feed);
-    let Ok(WaitedOwned::TimedOut { until }) = waited else { panic!("no item passes: {waited:?}") };
+    let Ok(WaitedOwned::TimedOut { until }) = waited else {
+        panic!("no item passes: {waited:?}")
+    };
     assert_eq!(before.elapsed(), Duration::from_millis(100), "it waits as long as it is told to");
 
     bench.device.consoles()[0].receive("ready");
@@ -147,7 +158,11 @@ async fn a_recording_stopped_during_the_wait_ends_it() {
 async fn a_stopped_recording_without_such_an_item_ends_the_wait_at_once() {
     let bench = Bench::new();
     let console = of_text(&bench).await;
-    let spec = WaitSpecOwned { after: Some(ms(0)), filter: holding("panic"), ..next_of(&[console]) };
+    let spec = WaitSpecOwned {
+        after: Some(ms(0)),
+        filter: holding("panic"),
+        ..next_of(&[console])
+    };
     assert_eq!(wait(&bench, spec).await.expect("an answer"), WaitedOwned::Ended);
 }
 

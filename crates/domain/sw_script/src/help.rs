@@ -93,7 +93,11 @@ pub(crate) fn is_writable(command: &Command) -> bool {
 /// The arguments of `command` in its order, which `takes` need not keep.
 pub(crate) fn in_order<'d>(command: &Command, takes: Shape<'d>) -> Vec<Member<'d>> {
     let members = takes.members();
-    command.args().iter().filter_map(|name| members.iter().find(|member| member.name == *name).copied()).collect()
+    command
+        .args()
+        .iter()
+        .filter_map(|name| members.iter().find(|member| member.name == *name).copied())
+        .collect()
 }
 
 fn argument(member: &Member<'_>) -> Argument {
@@ -125,7 +129,9 @@ fn given(arguments: &[Member<'_>]) -> String {
     if is_in_order {
         needed.iter().map(|argument| written(&argument.shape.example())).collect::<Vec<_>>().join(", ")
     } else {
-        written(&Value::Map(needed.iter().map(|argument| (argument.name.to_owned(), argument.shape.example())).collect()))
+        written(&Value::Map(
+            needed.iter().map(|argument| (argument.name.to_owned(), argument.shape.example())).collect(),
+        ))
     }
 }
 
@@ -135,7 +141,11 @@ fn does(command: &Command) -> String {
     if command.kind != CommandKind::Array && declared.is_empty() {
         return "does not say what it does, so it counts as losing data".to_owned();
     }
-    let edits = if command.is_of_device { "writes to the device" } else { "changes the session or the app" };
+    let edits = if command.is_of_device {
+        "writes to the device"
+    } else {
+        "changes the session or the app"
+    };
     let words = [
         (Effects::READ, "changes nothing"),
         (Effects::EDIT, edits),
@@ -169,7 +179,9 @@ mod tests {
     fn a_command_tells_its_arguments_and_what_it_does() {
         let new = told("session.new");
         assert_eq!(new.docs.lines().next(), Some("Opens a new, empty session and binds the caller to it."));
-        let [name] = &new.arguments[..] else { panic!("one argument: {new:?}") };
+        let [name] = &new.arguments[..] else {
+            panic!("one argument: {new:?}")
+        };
         assert_eq!((name.name.as_str(), name.takes.as_str()), ("name", "a text of at most 64 bytes"));
         assert!(name.is_optional, "it has a default");
         assert_eq!(new.does, "changes the session or the app");

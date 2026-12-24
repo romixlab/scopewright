@@ -196,7 +196,9 @@ fn a_scripts_own_grant_ends_when_its_agent_stops_or_leaves() {
 #[test]
 fn an_ended_run_keeps_its_name() {
     let actors = bench();
-    let id = actors.join_script(SCRIPT, Connection::LOCAL, ("power", Trust::Every), at(1)).expect("the script joins");
+    let id = actors
+        .join_script(SCRIPT, Connection::LOCAL, ("power", Trust::Every), at(1))
+        .expect("the script joins");
     let name = actors.get(id).expect("it is here").name.as_str().to_owned();
     actors.leave(SCRIPT);
     assert!(actors.list().iter().all(|actor| actor.id != id), "it is no more among those present");

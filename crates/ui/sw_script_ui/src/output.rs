@@ -104,7 +104,10 @@ fn bar(ui: &mut Ui, progress: &RunProgress) {
     let says = format!("{done} of {of}");
     let bar = ui.add(ProgressBar::new(part as f32).text(says.as_str()));
     bar.widget_info(|| WidgetInfo::labeled(WidgetType::ProgressIndicator, true, format!("Progress: {says}")));
-    Tip::new("Progress").value(says.as_str()).text("How far the script says it is, by `progress(done, of)`").show(bar);
+    Tip::new("Progress")
+        .value(says.as_str())
+        .text("How far the script says it is, by `progress(done, of)`")
+        .show(bar);
 }
 
 /// The line over the output: how much there is, and Copy.
@@ -235,7 +238,10 @@ mod tests {
         };
         let mut view = ScriptView::new(ScriptTextOwned { info, text: text("") });
         let left = vec![
-            LeftOnOwned { path: text("devices.pw0.load.enable"), off: Some(text("devices.pw0.load.disable")) },
+            LeftOnOwned {
+                path: text("devices.pw0.load.enable"),
+                off: Some(text("devices.pw0.load.disable")),
+            },
             LeftOnOwned { path: text("devices.pw0.lamp.light"), off: None },
         ];
         view.follow(ScriptRunEventOwned::Info(ScriptRunOwned {
@@ -305,7 +311,17 @@ mod tests {
     #[test]
     fn steps_are_told_in_words() {
         let said = [0, 1, 999, 1_000, 12_345_678, 3_000_000_000].map(steps);
-        assert_eq!(said, ["0 steps", "1 step", "999 steps", "1 thousand steps", "12 million steps", "3 billion steps"]);
+        assert_eq!(
+            said,
+            [
+                "0 steps",
+                "1 step",
+                "999 steps",
+                "1 thousand steps",
+                "12 million steps",
+                "3 billion steps"
+            ]
+        );
     }
 
     #[test]

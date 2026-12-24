@@ -55,7 +55,11 @@ pub fn authors((old, had): (&str, &[Option<ActorId>]), new: &str, by: Option<Act
         between.entry(text).or_default().push_back(author(line));
     }
     let mut authors: Vec<_> = (0..head).map(author).collect();
-    authors.extend(now[head..now_end].iter().map(|text| between.get_mut(text).and_then(VecDeque::pop_front).unwrap_or(by)));
+    authors.extend(
+        now[head..now_end]
+            .iter()
+            .map(|text| between.get_mut(text).and_then(VecDeque::pop_front).unwrap_or(by)),
+    );
     authors.extend((was_end..was.len()).map(author));
     authors
 }

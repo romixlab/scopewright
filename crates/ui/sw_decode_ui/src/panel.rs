@@ -67,7 +67,12 @@ struct Decoders {
 
 impl Decoders {
     fn new(api: Api) -> Self {
-        let shows = |kind: &ChangeKind| matches!(kind, ChangeKind::Sources | ChangeKind::Jobs | ChangeKind::Devices | ChangeKind::Roles | ChangeKind::Scripts);
+        let shows = |kind: &ChangeKind| {
+            matches!(
+                kind,
+                ChangeKind::Sources | ChangeKind::Jobs | ChangeKind::Devices | ChangeKind::Roles | ChangeKind::Scripts
+            )
+        };
         let calls = sw_panels::following(api.clone(), shows);
         Self { api, calls, status: Status::default(), chosen: Chosen::new() }
     }

@@ -50,7 +50,21 @@ fn every_example_starts_with_its_path_and_passes_the_check() {
 #[test]
 fn any_word_is_a_key_of_a_map() {
     let table = table();
-    for word in ["shared", "sync", "print", "call", "Fn", "type_of", "is_def_var", "nil", "_", "let", "exit", "global", "level"] {
+    for word in [
+        "shared",
+        "sync",
+        "print",
+        "call",
+        "Fn",
+        "type_of",
+        "is_def_var",
+        "nil",
+        "_",
+        "let",
+        "exit",
+        "global",
+        "level",
+    ] {
         let text = format!("let a = #{{ {}: 1 }};", key(word));
         let checked = Rhai.check(&text, ScriptUse::Program, &table);
         assert!(check::first_error(&checked).is_none(), "{text}: {checked:?}");
@@ -88,7 +102,10 @@ fn a_property_of_a_dongle_is_completed_to_its_value() {
     };
     let has = |text: &str, name: &str, kind: Offer| {
         let entries = offered(text);
-        assert!(entries.iter().any(|entry| entry.name == name && entry.kind == kind), "`{name}` at {text}: {entries:?}");
+        assert!(
+            entries.iter().any(|entry| entry.name == name && entry.kind == kind),
+            "`{name}` at {text}: {entries:?}"
+        );
     };
     has("pw", "pw0", Offer::Area);
     has("pw0.pl", "plug", Offer::Area);

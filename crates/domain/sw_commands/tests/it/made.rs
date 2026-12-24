@@ -42,7 +42,11 @@ fn tracks(tape: Option<&str>, tracks: Vec<NewTrackOwned>) -> NewTracksOwned {
 
 /// A quantity of `U`.
 fn quantity<U: Unit>(prefix: Prefix, value: f64) -> MadeValueOwned {
-    MadeValueOwned::Quantity(AnyQuantityOwned { prefix, value: NumericValue::F64(value), unit: SIExprOwned::from(U::EXPR) })
+    MadeValueOwned::Quantity(AnyQuantityOwned {
+        prefix,
+        value: NumericValue::F64(value),
+        unit: SIExprOwned::from(U::EXPR),
+    })
 }
 
 fn volts(value: f64) -> MadeValueOwned {
@@ -90,7 +94,10 @@ async fn tapes(bench: &Bench) -> Vec<TapeInfoOwned> {
 /// The run of `track` with the tape it lies on.
 async fn run_of(bench: &Bench, track: TrackRef) -> TapeRun {
     let tapes = tapes(bench).await;
-    let tape = tapes.iter().find(|tape| tape.runs.iter().any(|run| run.run == track.run)).expect("the run is on a tape");
+    let tape = tapes
+        .iter()
+        .find(|tape| tape.runs.iter().any(|run| run.run == track.run))
+        .expect("the run is on a tape");
     TapeRun { tape: tape.tape, run: track.run }
 }
 
@@ -115,7 +122,10 @@ async fn items_as(bench: &Bench, cx: &CallContext, track: TrackRef) -> Vec<(i64,
         detail: Detail::Line,
     };
     let page = bench.served.capture().items(cx, query).await.expect("the items are read");
-    page.items.iter().map(|item| (item.at.raw(), item.end.map(|end| end.raw()), item.line.to_string())).collect()
+    page.items
+        .iter()
+        .map(|item| (item.at.raw(), item.end.map(|end| end.raw()), item.line.to_string()))
+        .collect()
 }
 
 /// The names of the tracks listed.
@@ -166,7 +176,11 @@ async fn a_tape_is_found_by_its_name_or_made() {
     let mut named: Vec<_> = tapes.iter().map(|tape| (tape.name.as_str() == "sweep", tape.runs.len())).collect();
     named.sort_unstable();
     assert_eq!(named, [(false, 1), (true, 2)], "the gathering tape is another one");
-    assert_ne!(run_of(&bench, gathered).await.tape, run_of(&bench, first).await.tape, "no name takes the gathering tape");
+    assert_ne!(
+        run_of(&bench, gathered).await.tape,
+        run_of(&bench, first).await.tape,
+        "no name takes the gathering tape"
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -179,7 +193,11 @@ async fn an_empty_list_a_blank_name_and_an_unknown_unit_are_refused() {
     assert!(why.contains("no track"), "an empty list: {why}");
     let why = said(capture.create_tracks(&agent, tracks(None, vec![good(), track(" ", TrackKind::Series, "V")])).await);
     assert!(why.contains("track 2") && why.contains("name"), "a blank name, with its track: {why}");
-    let why = said(capture.create_tracks(&agent, tracks(None, vec![good(), good(), track("x", TrackKind::Series, "furlongz")])).await);
+    let why = said(
+        capture
+            .create_tracks(&agent, tracks(None, vec![good(), good(), track("x", TrackKind::Series, "furlongz")]))
+            .await,
+    );
     assert!(why.contains("track 3") && why.contains("furlongz"), "a unit nobody can read, with its track: {why}");
     let why = said(capture.create_tracks(&agent, tracks(Some("  "), vec![good()])).await);
     assert!(why.contains("tape name"), "a blank tape name: {why}");
@@ -190,8 +208,14 @@ async fn an_empty_list_a_blank_name_and_an_unknown_unit_are_refused() {
 async fn items_are_appended_in_order_of_time_or_not_at_all() {
     let bench = Bench::new();
     let rail = one(&bench, TrackKind::Series).await;
-    let appended = append(&bench, rail, vec![item(10, volts(1.0)), item(20, volts(2.0)), item(20, volts(2.5))]).await.expect("in order");
-    assert_eq!((appended.track, appended.items.get()), (rail, 3), "the track and how many it holds; two may share a time");
+    let appended = append(&bench, rail, vec![item(10, volts(1.0)), item(20, volts(2.0)), item(20, volts(2.5))])
+        .await
+        .expect("in order");
+    assert_eq!(
+        (appended.track, appended.items.get()),
+        (rail, 3),
+        "the track and how many it holds; two may share a time"
+    );
 
     let late = append(&bench, rail, vec![item(30, volts(3.0)), item(19, volts(0.0))]).await;
     assert_eq!(refused(late), Some(CaptureError::OutOfOrder), "an item before the last of its call");
@@ -216,11 +240,19 @@ async fn a_call_takes_1024_items_and_no_more() {
 #[tokio::test(start_paused = true)]
 async fn two_tracks_are_filled_in_turns() {
     let bench = Bench::new();
-    let made = make(&bench, tracks(None, vec![track("volts", TrackKind::Series, "V"), track("log", TrackKind::Points, "")])).await;
-    let [volt, log] = made.as_slice() else { panic!("two tracks: {made:?}") };
+    let made = make(
+        &bench,
+        tracks(None, vec![track("volts", TrackKind::Series, "V"), track("log", TrackKind::Points, "")]),
+    )
+    .await;
+    let [volt, log] = made.as_slice() else {
+        panic!("two tracks: {made:?}")
+    };
     for turn in 1..=3_i64 {
         append(&bench, *volt, vec![item(turn * 100, volts(1.0))]).await.expect("in order");
-        let told = append(&bench, *log, vec![item(turn * 10, words("step"))]).await.expect("in the order of its own track");
+        let told = append(&bench, *log, vec![item(turn * 10, words("step"))])
+            .await
+            .expect("in the order of its own track");
         assert_eq!(told.items.get(), turn.unsigned_abs(), "each track counts its own");
     }
     assert_eq!(items(&bench, *volt).await.len(), 3, "the numbers");
@@ -231,13 +263,18 @@ async fn two_tracks_are_filled_in_turns() {
 async fn a_quantity_converts_to_the_unit_of_the_track() {
     let bench = Bench::new();
     let rail = one(&bench, TrackKind::Series).await;
-    append(&bench, rail, vec![item(1, quantity::<Volt>(Prefix::Milli, 500.0))]).await.expect("a voltage");
+    append(&bench, rail, vec![item(1, quantity::<Volt>(Prefix::Milli, 500.0))])
+        .await
+        .expect("a voltage");
     assert_eq!(items(&bench, rail).await[0].2, "0.5 V", "500 mV on a track in V");
     let why = said(append(&bench, rail, vec![item(2, quantity::<Ampere>(Prefix::Milli, 5.0))]).await);
     assert!(why.contains("mA does not convert to V"), "both units are named: {why}");
     let plain = make(&bench, tracks(None, vec![track("count", TrackKind::Series, "")])).await[0];
     let why = said(append(&bench, plain, vec![item(2, volts(5.0))]).await);
-    assert!(why.contains("V does not convert to a plain number"), "a track without a unit holds plain numbers: {why}");
+    assert!(
+        why.contains("V does not convert to a plain number"),
+        "a track without a unit holds plain numbers: {why}"
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -274,7 +311,9 @@ async fn a_text_fits_events_and_states_and_an_end_fits_spans() {
 async fn a_span_keeps_its_end_and_does_not_end_before_it_starts() {
     let bench = Bench::new();
     let steps = one(&bench, TrackKind::Spans).await;
-    append(&bench, steps, vec![MadeItemOwned { end: Some(when(9)), ..item(2, volts(1.0)) }]).await.expect("a span");
+    append(&bench, steps, vec![MadeItemOwned { end: Some(when(9)), ..item(2, volts(1.0)) }])
+        .await
+        .expect("a span");
     let read = items(&bench, steps).await;
     assert_eq!((read[0].0, read[0].1), (2, Some(9)), "it lies from its start to its end");
     let backward = append(&bench, steps, vec![MadeItemOwned { end: Some(when(3)), ..item(4, volts(1.0)) }]).await;
@@ -284,8 +323,17 @@ async fn a_span_keeps_its_end_and_does_not_end_before_it_starts() {
 #[tokio::test(start_paused = true)]
 async fn only_the_actor_that_made_the_tracks_fills_and_finishes_them() {
     let bench = Bench::new();
-    let joining = Joining { name: "codex", kind: ActorKind::Agent, face: Face::Mcp, client: None };
-    bench.commands.actors().join(sw_actors::Connection(OTHER.0), &joining, when(0)).expect("a second agent");
+    let joining = Joining {
+        name: "codex",
+        kind: ActorKind::Agent,
+        face: Face::Mcp,
+        client: None,
+    };
+    bench
+        .commands
+        .actors()
+        .join(sw_actors::Connection(OTHER.0), &joining, when(0))
+        .expect("a second agent");
     let rail = one(&bench, TrackKind::Series).await;
     let run = run_of(&bench, rail).await;
     for cx in [CallContext::local().with_connection(OTHER), Bench::person()] {
@@ -303,7 +351,11 @@ async fn a_finished_run_takes_no_more() {
     let rail = one(&bench, TrackKind::Series).await;
     append(&bench, rail, vec![item(1, volts(1.0))]).await.expect("open");
     finish(&bench, rail).await.expect("its maker finishes it");
-    assert_eq!(refused(append(&bench, rail, vec![item(2, volts(1.0))]).await), Some(CaptureError::NotMade), "it ended");
+    assert_eq!(
+        refused(append(&bench, rail, vec![item(2, volts(1.0))]).await),
+        Some(CaptureError::NotMade),
+        "it ended"
+    );
     assert_eq!(refused(finish(&bench, rail).await), Some(CaptureError::NotMade), "it ends once");
     let tapes = tapes(&bench).await;
     assert!(tapes[0].runs[0].end.is_some(), "its tape tells when it ended");
@@ -317,7 +369,11 @@ async fn a_run_ends_when_its_actor_leaves() {
     assert!(tapes(&bench).await[0].runs[0].end.is_none(), "it is open");
     bench.commands.actors().leave(AGENT);
     let tapes = bench.served.session().tapes().list(&Bench::person()).await.expect("the tapes");
-    let run = tapes.iter().flat_map(|tape| tape.runs.iter()).find(|run| run.run == rail.run).expect("the run stays");
+    let run = tapes
+        .iter()
+        .flat_map(|tape| tape.runs.iter())
+        .find(|run| run.run == rail.run)
+        .expect("the run stays");
     assert!(run.end.is_some(), "it ended with its actor");
 }
 
@@ -330,7 +386,11 @@ async fn an_append_after_the_session_closed_says_the_run_ended() {
     session.attach(&Bench::agent(), b).await.expect("an open session");
     let rail = one(&bench, TrackKind::Series).await;
     session.project().discard_and_close(&person).await.expect("closed");
-    assert_eq!(refused(append(&bench, rail, vec![item(1, volts(1.0))]).await), Some(CaptureError::NotMade), "its session is gone");
+    assert_eq!(
+        refused(append(&bench, rail, vec![item(1, volts(1.0))]).await),
+        Some(CaptureError::NotMade),
+        "its session is gone"
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -342,7 +402,11 @@ async fn an_undo_takes_the_tracks_back_and_a_redo_brings_them_again() {
     append(&bench, rail, vec![item(1, volts(1.0))]).await.expect("open");
     session.history().undo(&agent).await.expect("the agent's own entry");
     assert!(tapes(&bench).await.is_empty(), "the run is gone with its tape");
-    assert_eq!(refused(append(&bench, rail, vec![item(2, volts(1.0))]).await), Some(CaptureError::NotMade), "it takes no more");
+    assert_eq!(
+        refused(append(&bench, rail, vec![item(2, volts(1.0))]).await),
+        Some(CaptureError::NotMade),
+        "it takes no more"
+    );
     session.history().redo(&agent).await.expect("the entry undone");
     let tapes = tapes(&bench).await;
     let runs: Vec<_> = tapes.iter().flat_map(|tape| tape.runs.iter()).map(|run| (run.run, run.end.is_some())).collect();
@@ -393,7 +457,11 @@ async fn made_tracks_keep_their_names_kinds_and_order_when_opened_again() {
     let person = Bench::person();
     let session = bench.served.session();
     let kinds = [TrackKind::Series, TrackKind::State, TrackKind::Spans, TrackKind::Points];
-    let asked = ["volts", "mode", "steps", "log"].into_iter().zip(kinds).map(|(name, kind)| track(name, kind, "")).collect();
+    let asked = ["volts", "mode", "steps", "log"]
+        .into_iter()
+        .zip(kinds)
+        .map(|(name, kind)| track(name, kind, ""))
+        .collect();
     let made = make(&bench, tracks(None, asked)).await;
     let told = async || {
         let all = TrackFilterOwned { tape: None, source: None, name: None };
@@ -423,5 +491,10 @@ async fn at_most_32_runs_are_open_at_once() {
     let limit = CaptureError::Limit { limit: LimitError::TooMany { max: 32 } };
     assert_eq!(refused(reply), Some(limit), "one more is refused");
     finish(&bench, made[0]).await.expect("its maker finishes one");
-    bench.served.capture().create_tracks(&Bench::agent(), one_more()).await.expect("a finished run makes room");
+    bench
+        .served
+        .capture()
+        .create_tracks(&Bench::agent(), one_more())
+        .await
+        .expect("a finished run makes room");
 }

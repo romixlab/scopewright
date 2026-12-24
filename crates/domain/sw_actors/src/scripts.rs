@@ -66,7 +66,9 @@ pub(crate) struct Ruled {
 impl Scripts {
     /// Forgets the run `script`, which left, but for its name. An actor that is no script is passed over.
     pub(crate) fn ended(&mut self, script: ActorId) {
-        let Some(at) = self.running.iter().position(|behalf| behalf.script == script) else { return };
+        let Some(at) = self.running.iter().position(|behalf| behalf.script == script) else {
+            return;
+        };
         let ended = self.running.swap_remove(at);
         self.ended.retain(|(id, _)| *id != script);
         while self.ended.len() >= ENDED_MAX {
@@ -222,7 +224,13 @@ mod tests {
         let runs = u64::try_from(ENDED_MAX).expect("a small number") + 1;
         for id in (0..runs).map(ActorId) {
             let name = "power".to_owned();
-            scripts.running.push(Behalf { script: id, name, of: ActorId(u64::MAX), trust: Trust::Asks, moved: Vec::new() });
+            scripts.running.push(Behalf {
+                script: id,
+                name,
+                of: ActorId(u64::MAX),
+                trust: Trust::Asks,
+                moved: Vec::new(),
+            });
             scripts.ended(id);
         }
         assert_eq!(scripts.ended.len(), ENDED_MAX, "the oldest went");

@@ -90,7 +90,10 @@ pub(crate) fn strip(ui: &mut Ui, view: &ScriptView, (is_waiting, is_held): (bool
         let is_pressed = ui.add(ActionButton::new("Stop", help).disabled_because(why)).clicked();
         asks.extend(running.filter(|_| is_pressed).map(|run| ScriptAsk::Stop { run: run.run }));
         let why = waiting.or_else(|| view.why_no_save());
-        if ui.add(ActionButton::new("Save", "Keeps the text in the project. Run saves it too.").disabled_because(why)).clicked() {
+        if ui
+            .add(ActionButton::new("Save", "Keeps the text in the project. Run saves it too.").disabled_because(why))
+            .clicked()
+        {
             asks.extend(view.save());
         }
         if view.is_edited() {
@@ -111,7 +114,10 @@ pub(crate) fn strip(ui: &mut Ui, view: &ScriptView, (is_waiting, is_held): (bool
 /// Run and its menu.
 fn run(ui: &mut Ui, view: &ScriptView, waiting: Option<&'static str>, asks: &mut Vec<ScriptAsk>) {
     let (label, help) = if view.waits_for_yes() {
-        ("Allow and run", "This script came with the project and has not run here. Read it first: this lets it run on your tracks.")
+        (
+            "Allow and run",
+            "This script came with the project and has not run here. Read it first: this lets it run on your tracks.",
+        )
     } else {
         ("Run", "Runs the text shown on this session and its devices. An edited text is saved first.")
     };

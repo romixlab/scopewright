@@ -7,8 +7,8 @@ use sw_script_api::TextPlace;
 
 /// The words of Rhai that are no names.
 const KEYWORDS: [&str; 31] = [
-    "as", "break", "catch", "const", "continue", "do", "else", "export", "false", "fn", "for", "global", "if", "import", "in", "is",
-    "let", "loop", "private", "return", "static", "switch", "this", "throw", "true", "try", "until", "while", "Fn", "call", "curry",
+    "as", "break", "catch", "const", "continue", "do", "else", "export", "false", "fn", "for", "global", "if", "import", "in", "is", "let",
+    "loop", "private", "return", "static", "switch", "this", "throw", "true", "try", "until", "while", "Fn", "call", "curry",
 ];
 
 /// What a piece of the text is.
@@ -148,7 +148,14 @@ mod tests {
 
     #[test]
     fn the_pieces_are_the_whole_text() {
-        for text in ["", "let a = \"ü\\\"", "/* a /* b */", "`a\nb` 'x", "0..5 1.5e3 é(1)", "// höhe\n\n#{ a: 1 }"] {
+        for text in [
+            "",
+            "let a = \"ü\\\"",
+            "/* a /* b */",
+            "`a\nb` 'x",
+            "0..5 1.5e3 é(1)",
+            "// höhe\n\n#{ a: 1 }",
+        ] {
             let joined: String = kinds(text).into_iter().map(|(piece, _)| piece).collect();
             assert_eq!(joined, text);
         }

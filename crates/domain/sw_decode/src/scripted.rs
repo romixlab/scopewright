@@ -85,7 +85,15 @@ mod tests {
     fn a_script_has_one_id() {
         assert_eq!(script_id(7), "script:7");
         assert_eq!(script_of("script:7"), Some(7));
-        for other in ["usb-pd", "script:", "script:gps", "script:07", "script:+7", "script:-1", "script:4294967296"] {
+        for other in [
+            "usb-pd",
+            "script:",
+            "script:gps",
+            "script:07",
+            "script:+7",
+            "script:-1",
+            "script:4294967296",
+        ] {
             assert_eq!(script_of(other), None, "{other}");
         }
     }

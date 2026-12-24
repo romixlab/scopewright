@@ -208,7 +208,10 @@ fn payload(item: &MadeItemOwned, shape: TrackShape, unit: &TrackUnit) -> Reply<M
         }
         MadeValueOwned::Unknown(_) => return Err(invalid(1, "a kind of value of a later version")),
     };
-    let field = ScriptFieldOwned { name: MaxLen::new(VALUE_FIELD.to_owned()).expect("a short name"), value };
+    let field = ScriptFieldOwned {
+        name: MaxLen::new(VALUE_FIELD.to_owned()).expect("a short name"),
+        value,
+    };
     let told = ScriptItemOwned {
         title: MaxLen::new(cut(&title, TITLE_MAX).to_owned()).expect("cut to TITLE_MAX"),
         verdict: Verdict::Unchecked,
@@ -237,7 +240,11 @@ mod tests {
     use ww_si::ww_numeric::NumericValue;
 
     fn quantity<U: Unit>(prefix: Prefix, value: f64) -> AnyQuantityOwned {
-        AnyQuantityOwned { prefix, value: NumericValue::F64(value), unit: SIExprOwned::from(U::EXPR) }
+        AnyQuantityOwned {
+            prefix,
+            value: NumericValue::F64(value),
+            unit: SIExprOwned::from(U::EXPR),
+        }
     }
 
     #[test]

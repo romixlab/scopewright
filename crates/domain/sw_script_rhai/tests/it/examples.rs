@@ -16,9 +16,7 @@ use sw_api_types::SessionTime;
 use sw_commands::{Clock as _, Commands, Served, SystemClock, Threads};
 use sw_mock_portwright::{MockPortwright, Scene};
 use sw_script::{Args, FakeHost, HostError, Op, Value, fake_table};
-use sw_script_api::{
-    NewScriptOwned, ScriptRunId, ScriptRunOn, ScriptRunSpec, ScriptRunStateOwned, ScriptUse, Scripts as _, Severity,
-};
+use sw_script_api::{NewScriptOwned, ScriptRunId, ScriptRunOn, ScriptRunSpec, ScriptRunStateOwned, ScriptUse, Scripts as _, Severity};
 use sw_script_rhai::Rhai;
 use sw_settings::ScriptsSettings;
 use wire_weaver::CallContext;
@@ -185,7 +183,10 @@ fn the_limits_pass_one_device_and_fail_another() {
     bench.mock.with(|state| state.reading.current = Ampere::milli(120));
     let (state, lines) = bench.run(&example("limits"));
     assert_eq!(state, ScriptRunStateOwned::Done, "both values are within: {lines:?}");
-    let passed = ["PASS voltage: 5 V, from 4.75 V to 5.25 V", "PASS current: 0.12 A, from 50 mA to 0.5 A"];
+    let passed = [
+        "PASS voltage: 5 V, from 4.75 V to 5.25 V",
+        "PASS current: 0.12 A, from 50 mA to 0.5 A",
+    ];
     assert_eq!(lines, passed, "a line for each value");
 
     bench.mock.with(|state| state.reading.current = Ampere::milli(700));
@@ -248,7 +249,9 @@ fn at(ms: i64) -> SessionTime {
 /// The field `name` of the map `of`.
 #[track_caller]
 fn field<'v>(of: &'v Value, name: &str) -> &'v Value {
-    let Value::Map(fields) = of else { panic!("a map with `{name}`: {of:?}") };
+    let Value::Map(fields) = of else {
+        panic!("a map with `{name}`: {of:?}")
+    };
     let found = fields.iter().find(|(known, _)| known == name);
     &found.unwrap_or_else(|| panic!("no `{name}` in {of:?}")).1
 }
@@ -304,7 +307,10 @@ fn the_sweep_plots_a_value_at_each_step() {
     }
     crate::run(&example("sweep_plot"), &host).expect("it runs");
     assert_near(appended(&host, "vio").into_iter().map(|(_, value)| value), &[1.8, 2.1, 2.4, 2.7, 3.0, 3.3]);
-    assert_near(appended(&host, "current").into_iter().map(|(_, value)| value), &[0.01, 0.02, 0.03, 0.04, 0.05, 0.06]);
+    assert_near(
+        appended(&host, "current").into_iter().map(|(_, value)| value),
+        &[0.01, 0.02, 0.03, 0.04, 0.05, 0.06],
+    );
     assert_eq!(host.lines().first().map(String::as_str), Some("1.8 V: 10 mA"), "a line for each step");
     let last = host.calls().pop().expect("it made calls");
     assert_eq!((last.path.as_str(), last.op), (LEVEL, Op::Write(quantity("0 V"))), "VIO goes off at the end");
@@ -323,7 +329,11 @@ fn an_error_on_the_uart_saves_the_second_before_it() {
 
     let waits = calls_of(&host, "capture.wait_item");
     let after: Vec<_> = waits.iter().map(|args| field(&args[0], "after").clone()).collect();
-    assert_eq!(after, [Value::Time(at(0)), Value::Time(at(60_000))], "the second wait goes on where the first stopped");
+    assert_eq!(
+        after,
+        [Value::Time(at(0)), Value::Time(at(60_000))],
+        "the second wait goes on where the first stopped"
+    );
     let saved = calls_of(&host, "capture.save_span");
     let range = field(&saved[0][0], "range");
     let span = (field(range, "start"), field(range, "end"));
@@ -375,7 +385,11 @@ fn two_tracks_open_as_one_xy_view() {
     assert_eq!(opened[0][0], text("xy-view"), "the kind of the XY view");
     let pair = field(&opened[0][1], "Pair");
     let track = |side: &str| field(field(pair, side), "track").clone();
-    assert_eq!((track("x"), track("y")), (Value::Integer(2), Value::Integer(4)), "the series with exactly that name");
+    assert_eq!(
+        (track("x"), track("y")),
+        (Value::Integer(2), Value::Integer(4)),
+        "the series with exactly that name"
+    );
     assert_eq!(calls_of(&host, "capture.tracks")[1][1], text("more"), "it reads the second page");
 }
 

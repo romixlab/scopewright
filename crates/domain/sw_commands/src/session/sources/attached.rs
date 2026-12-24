@@ -16,9 +16,7 @@ use futures_channel::oneshot;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use sw_api_types::{ActorId, LimitError, LookupError, RoleOwned, SourceRefOwned};
-use sw_decode::{
-    Arrived, Counts, DecodeError, DecoderKind, Halt, Host, Place, Recipe, Source, Why, arrived, find_inputs, sources_of,
-};
+use sw_decode::{Arrived, Counts, DecodeError, DecoderKind, Halt, Host, Place, Recipe, Source, Why, arrived, find_inputs, sources_of};
 use sw_jobs::Ended;
 use sw_script_api::ScriptId;
 use sw_session_api::{
@@ -147,14 +145,7 @@ pub(super) async fn attach(process: &Arc<Process>, session: &Arc<Session>, (acto
     let clock = Arc::clone(&session.clock);
     let counts = Arc::new(Counts::new(Arc::new(move || Nanos::new(clock.now().raw()))));
     let shared = Arc::new(Shared::new(Arc::clone(&kind), counts, halt));
-    let plan = Plan {
-        id,
-        recipe,
-        sources,
-        actor,
-        script,
-        shared,
-    };
+    let plan = Plan { id, recipe, sources, actor, script, shared };
     let following = Following::new(session, plan);
     let held = Arc::clone(session);
     let (following, first) = blocking(&*session.tasks, TASK, move || {

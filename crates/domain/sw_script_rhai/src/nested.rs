@@ -268,10 +268,16 @@ pub fn register(engine: &mut Engine, limits: &Limits) {
         let mut told = Told::new(max);
         let mut map = Dynamic::from_map(map.clone());
         told.json(&cx, &mut map, NESTED_MAX)?;
-        if told.is_cut { Err(too_large("Length of string")) } else { Ok(told.text) }
+        if told.is_cut {
+            Err(too_large("Length of string"))
+        } else {
+            Ok(told.text)
+        }
     });
     engine.register_fn("==", |cx: Cx<'_>, a: &mut Array, mut b: Array| lists_equal(&cx, a, &mut b, NESTED_MAX));
-    engine.register_fn("!=", |cx: Cx<'_>, a: &mut Array, mut b: Array| lists_equal(&cx, a, &mut b, NESTED_MAX).map(|same| !same));
+    engine.register_fn("!=", |cx: Cx<'_>, a: &mut Array, mut b: Array| {
+        lists_equal(&cx, a, &mut b, NESTED_MAX).map(|same| !same)
+    });
     engine.register_fn("==", |cx: Cx<'_>, a: &mut Map, mut b: Map| maps_equal(&cx, a, &mut b, NESTED_MAX));
     engine.register_fn("!=", |cx: Cx<'_>, a: &mut Map, mut b: Map| maps_equal(&cx, a, &mut b, NESTED_MAX).map(|same| !same));
     register_mapping(engine, value_max(limits));
@@ -281,9 +287,10 @@ pub fn register(engine: &mut Engine, limits: &Limits) {
 fn register_mapping(engine: &mut Engine, max: Count<Byte, u64>) {
     engine.register_fn("map", move |cx: Cx<'_>, list: &mut Array, function: FnPtr| {
         let mut room = Room(max);
-        let given = list.iter_mut().enumerate().map(|(nth, item)| {
-            room.take(function.call_raw_with_extra_args("map", &cx, Some(item), [], [index(nth)], Some(0))?)
-        });
+        let given = list
+            .iter_mut()
+            .enumerate()
+            .map(|(nth, item)| room.take(function.call_raw_with_extra_args("map", &cx, Some(item), [], [index(nth)], Some(0))?));
         given.collect::<Result<Array, Failed>>()
     });
     engine.register_fn("map", move |cx: Cx<'_>, map: &mut Map, function: FnPtr| {

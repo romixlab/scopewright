@@ -287,7 +287,11 @@ pub fn register(engine: &mut Engine, reach: &Reach, text: &str) {
     engine.on_var(move |name, _, context| {
         let path = root(name, &table_reach.host.table());
         let is_missing = path.is_none() && !context.scope().contains(name);
-        let path = if is_missing { root(name, &table_reach.host.table_again()) } else { path };
+        let path = if is_missing {
+            root(name, &table_reach.host.table_again())
+        } else {
+            path
+        };
         Ok(path.map(|path| Dynamic::from(Node { path, reach: table_reach.clone() }).into_shared()))
     });
 }

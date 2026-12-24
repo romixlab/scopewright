@@ -137,10 +137,22 @@ fn timed_out(until: &str) -> Value {
 
 /// The field `name` of what each `capture.wait_item` of `host` asked for.
 fn asked(host: &FakeHost, name: &str) -> Vec<Value> {
-    let fields = |value: &Value| if let Value::Map(fields) = value { fields.clone() } else { Vec::new() };
+    let fields = |value: &Value| {
+        if let Value::Map(fields) = value {
+            fields.clone()
+        } else {
+            Vec::new()
+        }
+    };
     let find = |fields: Vec<(String, Value)>, name: &str| fields.into_iter().find(|(field, _)| field == name).map(|(_, value)| value);
     let waits = host.calls().into_iter().filter(|call| call.path == "capture.wait_item");
-    let specs = waits.filter_map(|call| if let Op::Call(Args::Named(args)) = call.op { find(args, "wait") } else { None });
+    let specs = waits.filter_map(|call| {
+        if let Op::Call(Args::Named(args)) = call.op {
+            find(args, "wait")
+        } else {
+            None
+        }
+    });
     specs.filter_map(|spec| find(fields(&spec), name)).collect()
 }
 
@@ -152,7 +164,12 @@ fn next(at_most: &str) -> String {
 #[test]
 fn a_track_gives_its_next_item_and_goes_on_after_it() {
     let host = Arc::new(FakeHost::default());
-    for answer in [item("1.5 s", "first", ""), timed_out("61 s"), item("62 s", "second", ""), timed_out("70 s")] {
+    for answer in [
+        item("1.5 s", "first", ""),
+        timed_out("61 s"),
+        item("62 s", "second", ""),
+        timed_out("70 s"),
+    ] {
         host.answer("capture.wait_item", Ok(answer));
     }
     let script = format!(
@@ -167,7 +184,9 @@ fn a_track_gives_its_next_item_and_goes_on_after_it() {
     let after = asked(&host, "after");
     assert_eq!(after.len(), 4, "a long wait asks twice: {after:?}");
     assert_eq!(after[2], text("61 s"), "it goes on where the first ask ended");
-    let Value::Quantity(at_most) = &asked(&host, "at_most")[1] else { panic!("a time") };
+    let Value::Quantity(at_most) = &asked(&host, "at_most")[1] else {
+        panic!("a time")
+    };
     assert!((at_most.to_f64() - 60.0).abs() < 1e-9, "one ask is at most a minute: {at_most}");
 }
 

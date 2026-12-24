@@ -77,7 +77,11 @@ pub fn complete(text: &str, at: TextPlace, used_as: ScriptUse, table: &Table) ->
     // an analysis and a decoder have no commands
     let has_commands = used_as == ScriptUse::Program;
     let is_key = cursor.is_start && cursor.frames.last().is_some_and(|frame| frame.open == Open::Map && frame.key.is_none());
-    let mut found = if cursor.is_start && has_commands { wanted(&cursor, table) } else { Vec::new() };
+    let mut found = if cursor.is_start && has_commands {
+        wanted(&cursor, table)
+    } else {
+        Vec::new()
+    };
     found.retain(|offer| fits(offer, &cursor));
     if !cursor.is_text && !is_key {
         found.extend(names(cursor.begun, used_as, table));
@@ -97,10 +101,7 @@ pub fn complete(text: &str, at: TextPlace, used_as: ScriptUse, table: &Table) ->
 fn from(at: TextPlace, cursor: &Cursor<'_>) -> TextPlace {
     let begun = if cursor.is_text { cursor.begun } else { split(cursor.begun).1 };
     let letters = u32::try_from(begun.chars().count()).unwrap_or(u32::MAX);
-    TextPlace {
-        line: at.line,
-        column: at.column.saturating_sub(letters).max(1),
-    }
+    TextPlace { line: at.line, column: at.column.saturating_sub(letters).max(1) }
 }
 
 /// The area before the last dot of `path` and the name begun behind it.
@@ -120,11 +121,15 @@ fn fits(offer: &Completion, cursor: &Cursor<'_>) -> bool {
 fn wanted(cursor: &Cursor<'_>, table: &Table) -> Vec<Completion> {
     // the brackets of a list or a map lie within a call, or within a value given to a property
     let holds = |frame: &Frame<'_>| !matches!(frame.open, Open::List | Open::Map);
-    let Some(at) = cursor.frames.iter().rposition(holds) else { return Vec::new() };
+    let Some(at) = cursor.frames.iter().rposition(holds) else {
+        return Vec::new();
+    };
     let (around, within) = (&cursor.frames[at], &cursor.frames[at + 1..]);
     match around.open {
         Open::Block => {
-            let Some(command) = around.assigned.and_then(|path| table.command(&table.rooted(path))) else { return Vec::new() };
+            let Some(command) = around.assigned.and_then(|path| table.command(&table.rooted(path))) else {
+                return Vec::new();
+            };
             if !is_writable(command) {
                 return Vec::new();
             }
@@ -197,12 +202,7 @@ fn keys(shape: Shape<'_>, written_so_far: &Frame<'_>) -> Vec<Completion> {
 
 /// The values of `shape` that can be told: a quantity in its unit, each variant, a map with what it needs.
 fn values(shape: Shape<'_>) -> Vec<Completion> {
-    let value = |value: &Value, takes: String, summary: String| Completion {
-        name: written(value),
-        kind: Offer::Value,
-        takes,
-        summary,
-    };
+    let value = |value: &Value, takes: String, summary: String| Completion { name: written(value), kind: Offer::Value, takes, summary };
     let mut found = match shape.kind() {
         Kind::Quantity | Kind::Map => vec![value(&shape.example(), shape.words(), shape.about())],
         Kind::Flag => [false, true].map(|flag| value(&Value::Flag(flag), String::new(), shape.about())).into(),
@@ -273,7 +273,11 @@ fn named(below: &Below<'_>, path: &str, table: &Table) -> Completion {
     Completion {
         name: below.name.to_owned(),
         kind,
-        takes: below.command.filter(is_call).map(|command| format!("({})", command.args().join(", "))).unwrap_or_default(),
+        takes: below
+            .command
+            .filter(is_call)
+            .map(|command| format!("({})", command.args().join(", ")))
+            .unwrap_or_default(),
         summary: below.command.map_or_else(|| table.area_about(path).to_owned(), Command::about),
     }
 }

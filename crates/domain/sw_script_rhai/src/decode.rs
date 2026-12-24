@@ -134,13 +134,21 @@ impl Script {
         let called = Vm::new(&self.engine).call_fn_with_options::<Dynamic>(options, &mut Scope::new(), &self.program, name, args);
         called.map_err(|error| {
             let fault = self.looks.fault(fault(error, &self.meter));
-            if self.meter.is_out_of_steps() { Fault { message: TOO_LONG.to_owned(), ..fault } } else { fault }
+            if self.meter.is_out_of_steps() {
+                Fault { message: TOO_LONG.to_owned(), ..fault }
+            } else {
+                fault
+            }
         })?;
         // no look sees `this`
         if self.memory.keeps(this) {
             return Ok(());
         }
-        Err(Fault { kind: FaultKind::Limit, at: None, message: self.meter.why().to_owned() })
+        Err(Fault {
+            kind: FaultKind::Limit,
+            at: None,
+            message: self.meter.why().to_owned(),
+        })
     }
 }
 

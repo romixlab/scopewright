@@ -83,7 +83,9 @@ pub fn left_on(checked: &mut Checked, table: &Table) {
     let mut told = BTreeSet::new();
     for Named { at, path, .. } in &checked.calls {
         let Some(path) = path else { continue };
-        let Some(off) = crate::end::off_for(path, table).filter(|_| told.insert(path)) else { continue };
+        let Some(off) = crate::end::off_for(path, table).filter(|_| told.insert(path)) else {
+            continue;
+        };
         let (path, off) = (as_written(path), as_written(&off));
         checked.findings.push(Noted {
             severity: Severity::Warning,
@@ -112,7 +114,11 @@ pub fn report(
     let call = |call: &&Named| CommandCallOwned {
         at: call.at,
         path: call.path.clone().and_then(|path| MaxLen::new(path).ok()),
-        effects: if effects::is_too_long(call) { Effects::DESTRUCTIVE } else { call.effects },
+        effects: if effects::is_too_long(call) {
+            Effects::DESTRUCTIVE
+        } else {
+            call.effects
+        },
         changed_by: changed_by(call.at),
     };
     CheckReportOwned {

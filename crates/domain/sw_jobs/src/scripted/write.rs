@@ -162,12 +162,7 @@ impl Written {
 /// # Errors
 ///
 /// [Unwritten].
-pub(super) fn write(
-    target: &Target<'_>,
-    options: RunOptions,
-    made: Vec<MadeTrack>,
-    stop: &dyn Fn() -> bool,
-) -> Result<Written, Unwritten> {
+pub(super) fn write(target: &Target<'_>, options: RunOptions, made: Vec<MadeTrack>, stop: &dyn Fn() -> bool) -> Result<Written, Unwritten> {
     let store = target.captures.store();
     let described = store.described(target.input.run)?;
     let input = described.track_by_id(target.input.track).ok_or(Unwritten::NoInput)?;
@@ -175,7 +170,14 @@ pub(super) fn write(
     let place = target.captures.place_of(target.input.run).ok().flatten().ok_or(Unwritten::NoInput)?;
     let writer = store.begin_run(&record(target, input)?, options)?;
     let run = writer.id();
-    let mut on = Writing { writer, clock, input, lane: target.settings.lane, shift: place.shift.0, stop };
+    let mut on = Writing {
+        writer,
+        clock,
+        input,
+        lane: target.settings.lane,
+        shift: place.shift.0,
+        stop,
+    };
     match on.all(made) {
         Ok((tracks, items)) => Ok(Written {
             tracks: tracks.into_iter().map(|track| TrackRef { run, track }).collect(),
@@ -308,7 +310,9 @@ impl Writing<'_> {
 
     /// Writes `points`, all on one grid that begins at the first; breaks when asked to stop.
     fn grid(&self, series: &mut SeriesWriter, points: &[(i64, f64)]) -> Result<ControlFlow<()>, Unwritten> {
-        let Some((first, _)) = points.first() else { return Ok(ControlFlow::Continue(())) };
+        let Some((first, _)) = points.first() else {
+            return Ok(ControlFlow::Continue(()));
+        };
         series.restart(Tick(*first), Magnitude::ONE)?;
         for batch in points.chunks(BATCH) {
             if (self.stop)() {
@@ -321,11 +325,7 @@ impl Writing<'_> {
     }
 
     /// Writes `items` as the events `def` defines, in order of their start: how many.
-    fn items(
-        &mut self,
-        def: &TrackDefOwned,
-        mut items: Vec<((SessionTime, SessionTime), ScriptItemOwned)>,
-    ) -> Result<u64, Unwritten> {
+    fn items(&mut self, def: &TrackDefOwned, mut items: Vec<((SessionTime, SessionTime), ScriptItemOwned)>) -> Result<u64, Unwritten> {
         items.sort_by_key(|((start, _), _)| start.raw());
         let mut events = self.writer.add_events_track(def)?;
         for batch in items.chunks(BATCH) {
@@ -416,7 +416,11 @@ fn unit_of(symbol: &str) -> TypeRefOwned {
 
 /// A type of this crate, whose definition no file holds.
 fn this_crate() -> TypeRefOwned {
-    let version = [env!("CARGO_PKG_VERSION_MAJOR"), env!("CARGO_PKG_VERSION_MINOR"), env!("CARGO_PKG_VERSION_PATCH")];
+    let version = [
+        env!("CARGO_PKG_VERSION_MAJOR"),
+        env!("CARGO_PKG_VERSION_MINOR"),
+        env!("CARGO_PKG_VERSION_PATCH"),
+    ];
     TypeRefOwned {
         bundle: Vec::new(),
         krate: eventfull_follow::crate_version(env!("CARGO_PKG_NAME"), version),
@@ -454,9 +458,7 @@ fn record(target: &Target<'_>, input: &TrackDefOwned) -> Result<RunRecordOwned, 
 pub(super) fn tracks_of(store: &Store, run: RunId) -> Option<(Vec<TrackRef>, u64)> {
     let described = store.described(run).ok()?;
     let ours = described.tracks.values().filter(|def| def.key == TrackKey(TRACK_KEY));
-    let tracks: Vec<TrackRef> = ours
-        .map(|def| TrackRef { run, track: track_def_id(def) })
-        .collect();
+    let tracks: Vec<TrackRef> = ours.map(|def| TrackRef { run, track: track_def_id(def) }).collect();
     let held = store.read_run(run).ok()?;
     let ends = tracks.iter().map(|track| held.chain_of(track.track).sealed_end(track.track));
     let items = ends.map(|end| end.map_or(0, |end| end.items)).sum();

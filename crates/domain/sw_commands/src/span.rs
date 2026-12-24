@@ -128,7 +128,11 @@ fn copy(session: &Session, span: &SpanSpecOwned, gone: &AtomicBool) -> Reply<Cop
     let range = ticks(span.range);
     let named = !span.tracks.is_empty();
     // taken before anything is written, so what arrives from here on is not in the clip
-    let taken = if named { take_named(session, &span.tracks)? } else { take_all(session, gone)? };
+    let taken = if named {
+        take_named(session, &span.tracks)?
+    } else {
+        take_all(session, gone)?
+    };
     let lanes = lanes(&taken, &range, named, gone)?;
     let now = Tick(session.clock.now().raw());
 
@@ -292,7 +296,11 @@ fn write(capture: &mut Capture, sources: &[Source<'_>], range: &Range<Tick>, gon
     let Some(first) = sources.first() else { return Ok(latest) };
     let mut writer = capture.add_copy(&first.taken.copy).map_err(|error| not_written(&error))?;
     // where one run lost its source another may have recorded, so only a track of one run keeps its gaps
-    let mut gaps = if sources.len() == 1 { Gaps::of(first, range) } else { Gaps::default() };
+    let mut gaps = if sources.len() == 1 {
+        Gaps::of(first, range)
+    } else {
+        Gaps::default()
+    };
     let mut heads = sources.iter().map(|source| source.items(range)).collect::<Reply<Vec<_>>>()?;
     // the items written at the start reached, each with the run it came from
     let mut same: Vec<(usize, PlacedItem)> = Vec::new();

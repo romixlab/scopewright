@@ -215,7 +215,8 @@ pub(crate) fn due<H: Host, S: Clone>(kind: &Kind<S>, session: &H, due: impl Fn(&
     let mut list = locked((kind.results)(session.work()));
     let entries = list.of(kind, (store, &captures)).iter();
     let idle = entries.filter(|entry| entry.running.is_none() && !entry.waits() && due(&entry.settings));
-    idle.map(|entry| ((entry.input, entry.lane), entry.span, entry.settings.clone(), entry.job)).collect()
+    idle.map(|entry| ((entry.input, entry.lane), entry.span, entry.settings.clone(), entry.job))
+        .collect()
 }
 
 /// Changes the settings of the entry of `at` by `change`.
@@ -239,11 +240,7 @@ pub(crate) fn leave<H: Host, S>(kind: &Kind<S>, session: &H) {
 
 /// The options of a finished run over `input`: the `last` one of its job is written where the kind's setting says, one
 /// that another soon follows in RAM alone.
-pub(crate) fn options<H: Host, S>(
-    kind: &Kind<S>,
-    (session, captures): (&H, &Captures),
-    (input, last): (TrackRef, bool),
-) -> RunOptions {
+pub(crate) fn options<H: Host, S>(kind: &Kind<S>, (session, captures): (&H, &Captures), (input, last): (TrackRef, bool)) -> RunOptions {
     let storage = if last {
         super::keep::storage(kind, session, captures, input)
     } else {

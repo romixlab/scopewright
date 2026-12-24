@@ -54,7 +54,12 @@ impl Session {
     pub(crate) fn start() -> Self {
         let bench = Bench::start();
         bench.commands.use_scripts(Arc::new(Rhai), ScriptsSettings::default());
-        let agent = Joining { name: "claude-code", kind: ActorKind::Agent, face: Face::Mcp, client: None };
+        let agent = Joining {
+            name: "claude-code",
+            kind: ActorKind::Agent,
+            face: Face::Mcp,
+            client: None,
+        };
         bench.commands.actors().join(AGENT, &agent, bench.commands.clock().now()).expect("the agent joins");
         Self(bench)
     }
@@ -74,7 +79,10 @@ impl Session {
     }
 
     pub(crate) fn text(&self, script: ScriptId) -> String {
-        block_on(self.served().scripts().get(&CallContext::local(), script)).expect("the script is there").text.to_string()
+        block_on(self.served().scripts().get(&CallContext::local(), script))
+            .expect("the script is there")
+            .text
+            .to_string()
     }
 
     /// The agent replaces the text of `script`.
@@ -94,7 +102,9 @@ impl Session {
     }
 
     pub(crate) fn runs(&self) -> Vec<ScriptRunOwned> {
-        block_on(self.served().scripts().runs(&CallContext::local())).expect("the runs are listed").into_inner()
+        block_on(self.served().scripts().runs(&CallContext::local()))
+            .expect("the runs are listed")
+            .into_inner()
     }
 
     /// An agent called Claude in a tile of the project, and the tile's hold on it.

@@ -75,7 +75,10 @@ impl Language for Counts {
         }
         let span = input.span().ok_or_else(|| fault("no sample"))?;
         let stats = input.stats(span.0, span.1).ok_or_else(|| fault("no sample in it"))?;
-        let series = MadeData::Series { unit: "V".to_owned(), points: vec![(span.0, stats.mean), (span.1, stats.mean)] };
+        let series = MadeData::Series {
+            unit: "V".to_owned(),
+            points: vec![(span.0, stats.mean), (span.1, stats.mean)],
+        };
         let item = ScriptItemOwned {
             title: short(&settings.to_json().to_string()),
             verdict: Verdict::Unchecked,
@@ -86,14 +89,12 @@ impl Language for Counts {
         Ok(vec![track("mean", series), track("found", MadeData::Items(vec![(span, item)]))])
     }
 
-    fn decoder(
-        &self,
-        _name: &str,
-        _text: &str,
-        _limits: &Limits,
-        _go: Arc<dyn Fn() -> Go + Send + Sync>,
-    ) -> Result<DecoderKind, Fault> {
-        Err(Fault { kind: FaultKind::Script, at: None, message: "the tests have no decoder".to_owned() })
+    fn decoder(&self, _name: &str, _text: &str, _limits: &Limits, _go: Arc<dyn Fn() -> Go + Send + Sync>) -> Result<DecoderKind, Fault> {
+        Err(Fault {
+            kind: FaultKind::Script,
+            at: None,
+            message: "the tests have no decoder".to_owned(),
+        })
     }
 }
 
@@ -121,7 +122,11 @@ impl Lab {
 
     /// An analysis script called `ripple` with `holds`.
     async fn script(&self, holds: &str) -> ScriptId {
-        let new = NewScriptOwned { name: short("ripple"), used_as: ScriptUse::Analysis, text: short(holds) };
+        let new = NewScriptOwned {
+            name: short("ripple"),
+            used_as: ScriptUse::Analysis,
+            text: short(holds),
+        };
         self.bench.served.scripts().create(&self.cx, new).await.expect("it is made")
     }
 
@@ -172,7 +177,10 @@ impl Lab {
     async fn entry(&self, track: TrackId, script: ScriptId) -> AnalysisOfferOwned {
         assert_matches_the_menu(&self.bench, &self.cx, track).await;
         let offers = self.bench.served.session().analyses().offers(&self.cx, track).await.expect("read").into_inner();
-        offers.into_iter().find(|offer| chosen(offer.id.as_str()) == Some(script)).expect("the script is offered")
+        offers
+            .into_iter()
+            .find(|offer| chosen(offer.id.as_str()) == Some(script))
+            .expect("the script is offered")
     }
 
     /// Whether the timeline shows `track`.
@@ -184,7 +192,13 @@ impl Lab {
     fn items(&self, track: TrackRef) -> Vec<Vec<u8>> {
         let captures = self.bench.commands.captures();
         let held = captures.store().read_run(track.run).expect("the run reads");
-        held.chain_of(track.track).items(track.track, None).expect("its items read").items.into_iter().map(|item| item.payload).collect()
+        held.chain_of(track.track)
+            .items(track.track, None)
+            .expect("its items read")
+            .items
+            .into_iter()
+            .map(|item| item.payload)
+            .collect()
     }
 }
 
@@ -205,7 +219,9 @@ async fn a_script_runs_over_a_series_and_its_tracks_lie_in_one_run() {
 
     let made = lab.made(input, script).await;
     assert_eq!((made.input, made.lane, made.revision), (input, ResultLane(0), ScriptRevision(1)));
-    let [second] = made.more.as_slice() else { panic!("two tracks: {made:?}") };
+    let [second] = made.more.as_slice() else {
+        panic!("two tracks: {made:?}")
+    };
     assert_eq!(second.run, made.output.run, "in one run");
     assert_eq!(made.written.get(), 3, "two values and an item");
     assert!(lab.shows(made.output) && lab.shows(*second), "each is a lane");
@@ -342,7 +358,11 @@ async fn a_lane_is_dropped_with_all_its_tracks() {
     let lab = Lab::on(Bench::new());
     let made = lab.made(lab.series(), lab.script("mean").await).await;
     let session = lab.bench.served.session();
-    session.analyses().drop(&lab.cx, made.input, AnalysisKind::Script, made.lane).await.expect("dropped");
+    session
+        .analyses()
+        .drop(&lab.cx, made.input, AnalysisKind::Script, made.lane)
+        .await
+        .expect("dropped");
     assert!(lab.all().await.is_empty(), "none is listed");
     assert!(!lab.shows(made.output) && !lab.shows(made.more[0]), "no track of it shows");
     let again = session.analyses().drop(&lab.cx, made.input, AnalysisKind::Script, made.lane).await;
@@ -380,7 +400,12 @@ async fn from_elsewhere(file: &Path, save: SaveData) -> ScriptedInfoOwned {
 
 /// The person's first Run of `script`: refused, as it is no program, but it ends the wait.
 async fn first_run(lab: &Lab, script: ScriptId, cx: &CallContext) {
-    let spec = ScriptRunSpec { script, revision: ScriptRevision(1), on: ScriptRunOn::Session, seen: true };
+    let spec = ScriptRunSpec {
+        script,
+        revision: ScriptRevision(1),
+        on: ScriptRunOn::Session,
+        seen: true,
+    };
     lab.bench.served.scripts().run(cx, spec).await.expect_err("an analysis is no program");
     a_round().await;
 }
@@ -409,7 +434,11 @@ async fn a_script_of_another_person_never_runs_before_the_persons_first_run() {
     first_run(&lab, script, &lab.cx).await;
     assert_eq!(lab.language.runs(), 1, "the first Run starts it without another click");
     let made = lab.one().await;
-    assert_eq!((made.revision, made.lane, made.written), (ScriptRevision(1), theirs.lane, theirs.written), "the same result");
+    assert_eq!(
+        (made.revision, made.lane, made.written),
+        (ScriptRevision(1), theirs.lane, theirs.written),
+        "the same result"
+    );
     assert_eq!(lab.job(made.job).await.state, JobStateOwned::Done);
 }
 
@@ -423,7 +452,11 @@ async fn a_saved_result_opens_with_its_data_and_without_a_run() {
     lab.bench.served.session().open(&lab.cx, at(&file)).await.expect("opened");
     a_round().await;
     let found = lab.one().await;
-    assert_eq!(found, ScriptedInfoOwned { job: None, ..theirs }, "found with its tracks and what they were made with");
+    assert_eq!(
+        found,
+        ScriptedInfoOwned { job: None, ..theirs },
+        "found with its tracks and what they were made with"
+    );
     assert!(lab.shows(found.output) && lab.shows(found.more[0]), "both show");
     assert_eq!(lab.language.runs(), 0, "nothing ran");
 }

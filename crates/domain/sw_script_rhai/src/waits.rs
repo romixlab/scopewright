@@ -180,7 +180,9 @@ impl Waits {
     /// The item after `place` on its track that starts at the same time.
     fn beside(&self, place: &Value, at: Position) -> Result<Option<Fields>, Failed> {
         let Value::Map(fields) = place else { return Ok(None) };
-        let (Some(track), Some(start)) = (field(fields, "track"), field(fields, "at").and_then(time)) else { return Ok(None) };
+        let (Some(track), Some(start)) = (field(fields, "track"), field(fields, "at").and_then(time)) else {
+            return Ok(None);
+        };
         let query = map([
             ("track", track.clone()),
             ("range", map([("start", Value::Time(start)), ("end", Value::Time(later(start, 1)))])),
@@ -189,9 +191,17 @@ impl Waits {
             ("limit", Value::Integer(1)),
             ("detail", Value::Text("Fields".to_owned())),
         ]);
-        let Value::Map(page) = self.call("capture.items", vec![("query", query)], at)? else { return Ok(None) };
+        let Value::Map(page) = self.call("capture.items", vec![("query", query)], at)? else {
+            return Ok(None);
+        };
         let first = page.into_iter().find(|(name, _)| name == "items").map(|(_, items)| items);
-        let first = first.and_then(|items| if let Value::List(items) = items { items.into_iter().next() } else { None });
+        let first = first.and_then(|items| {
+            if let Value::List(items) = items {
+                items.into_iter().next()
+            } else {
+                None
+            }
+        });
         let Some(Value::Map(first)) = first else { return Ok(None) };
         // an item that starts later is the next wait's
         Ok(Some(first).filter(|first| field(first, "at").and_then(time) == Some(start)))
@@ -234,7 +244,9 @@ impl Waits {
         for _ in 0..PAGES_MAX {
             let filter = map([("tape", Value::Unit), ("source", Value::Unit), ("name", Value::Unit)]);
             let asked = vec![("filter", filter), ("after", after), ("limit", Value::Integer(PAGE))];
-            let Value::Map(page) = self.call("capture.tracks", asked, at)? else { break };
+            let Value::Map(page) = self.call("capture.tracks", asked, at)? else {
+                break;
+            };
             if let Some(Value::List(tracks)) = field(&page, "tracks") {
                 let maps = tracks.iter().filter_map(|track| if let Value::Map(track) = track { Some(track) } else { None });
                 found.extend(maps.filter(|track| is_of(track, role)).filter_map(|track| field(track, "track").cloned()));

@@ -127,7 +127,11 @@ impl Library {
             io::ErrorKind::InvalidData => LibraryError::NotAScript,
             _ => LibraryError::Io(error),
         })?;
-        if text.len() > SCRIPT_TEXT_MAX { Err(LibraryError::NotAScript) } else { Ok(text) }
+        if text.len() > SCRIPT_TEXT_MAX {
+            Err(LibraryError::NotAScript)
+        } else {
+            Ok(text)
+        }
     }
 
     /// Adds the script `name` with `text`; its file name, without the extension.
@@ -199,15 +203,28 @@ impl Library {
 /// other character as `_`. So no name leaves the folder, hides the file or is one Windows keeps for itself.
 #[must_use]
 pub fn file_name(name: &str) -> String {
-    let safe = |c: char| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' };
+    let safe = |c: char| {
+        if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+            c
+        } else {
+            '_'
+        }
+    };
     let made: String = name.chars().take(SCRIPT_NAME_MAX).map(safe).collect();
-    if made.is_empty() || is_device(&made) { format!("_{made}") } else { made }
+    if made.is_empty() || is_device(&made) {
+        format!("_{made}")
+    } else {
+        made
+    }
 }
 
 /// Whether Windows opens a device under `name`, with any extension.
 fn is_device(name: &str) -> bool {
     let name = name.to_ascii_uppercase();
-    let is_numbered = |port: &str| name.strip_prefix(port).is_some_and(|rest| rest.len() == 1 && rest.bytes().all(|b| b.is_ascii_digit()));
+    let is_numbered = |port: &str| {
+        name.strip_prefix(port)
+            .is_some_and(|rest| rest.len() == 1 && rest.bytes().all(|b| b.is_ascii_digit()))
+    };
     matches!(name.as_str(), "CON" | "PRN" | "AUX" | "NUL") || is_numbered("COM") || is_numbered("LPT")
 }
 

@@ -46,7 +46,10 @@ impl Language for Lines {
             };
             Some(Named { at: TextPlace { line, column: 1 }, path, effects })
         };
-        Checked { calls: (1..).zip(text.lines()).filter_map(call).collect(), ..Checked::default() }
+        Checked {
+            calls: (1..).zip(text.lines()).filter_map(call).collect(),
+            ..Checked::default()
+        }
     }
 
     fn run(&self, _text: &str, _host: &Arc<dyn Host>, _limits: &Limits) -> Result<(), Fault> {
@@ -68,13 +71,7 @@ impl Language for Lines {
         Ok(Vec::new())
     }
 
-    fn decoder(
-        &self,
-        _name: &str,
-        _text: &str,
-        _limits: &Limits,
-        _go: Arc<dyn Fn() -> Go + Send + Sync>,
-    ) -> Result<DecoderKind, Fault> {
+    fn decoder(&self, _name: &str, _text: &str, _limits: &Limits, _go: Arc<dyn Fn() -> Go + Send + Sync>) -> Result<DecoderKind, Fault> {
         let message = "the tests have no decoder".to_owned();
         Err(Fault { kind: FaultKind::Script, at: None, message })
     }
@@ -207,7 +204,11 @@ async fn a_saved_project_opens_with_the_same_scripts() {
     let after = person(&bench).list().await;
     assert_eq!(after.len(), before.len(), "the removed one stays removed");
     let read = person(&bench).get(power).await;
-    assert_eq!((read.text.as_str(), read.info.revision), (last.text.as_str(), last.info.revision), "the same text and revision");
+    assert_eq!(
+        (read.text.as_str(), read.info.revision),
+        (last.text.as_str(), last.info.revision),
+        "the same text and revision"
+    );
     assert!(after.iter().all(|info| !info.waits), "written on this PC, so none waits: {:?}", rows(&after));
     let next = person(&bench).create("next", ScriptUse::Program, "").await;
     assert!(next > gone, "the number {gone:?} of the removed script is not given again");

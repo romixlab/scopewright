@@ -26,8 +26,12 @@ const KIND_DIMENSION: &str = "kind";
 const MADE_DIMENSION: &str = "made";
 
 /// The shapes of made tracks, by the name their definition keeps.
-const KINDS: [(&str, TrackShape); 4] =
-    [("points", TrackShape::Points), ("spans", TrackShape::Spans), ("series", TrackShape::Series), ("state", TrackShape::State)];
+const KINDS: [(&str, TrackShape); 4] = [
+    ("points", TrackShape::Points),
+    ("spans", TrackShape::Spans),
+    ("series", TrackShape::Series),
+    ("state", TrackShape::State),
+];
 
 /// The shape of a made track by the dimensions its run defines it with, of which `dimension` tells the value by name;
 /// `None` for a track no caller made. It holds after the run closed and the project was opened again.

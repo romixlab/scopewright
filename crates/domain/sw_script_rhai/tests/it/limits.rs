@@ -147,7 +147,10 @@ fn a_value_that_holds_itself_is_told_and_compared() {
     assert_eq!(lines[..2], ["[1, [1]]", "true"], "a list takes a copy of itself");
     let starts = ["Fn(", "[Fn(", "#{\"f\": Fn("];
     for (line, start) in lines[2..].iter().zip(starts) {
-        assert!(line.starts_with(start) && line.len() < 100, "a function that captured itself is told by its name: {line}");
+        assert!(
+            line.starts_with(start) && line.len() < 100,
+            "a function that captured itself is told by its name: {line}"
+        );
     }
     assert_eq!(lines.len(), 5, "each is told once: {lines:?}");
 }
