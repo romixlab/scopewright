@@ -405,7 +405,8 @@ pub fn key(name: &str) -> String {
     }
 }
 
-fn quoted(text: &str) -> String {
+/// `text` as a script writes it.
+pub(crate) fn quoted(text: &str) -> String {
     let mut quoted = String::with_capacity(text.len() + 2);
     quoted.push('"');
     for c in text.chars() {

@@ -242,3 +242,21 @@ fn an_element_of_an_array_is_helped_and_completed_as_a_value() {
     assert!(names("pw0.leds[1] = ").contains(&"true".to_owned()), "a value of the element");
     assert!(!names("pw0.leds = ").contains(&"true".to_owned()), "the array takes none");
 }
+
+#[test]
+fn a_role_that_is_no_word_is_named_in_brackets() {
+    let mut table = with_device();
+    let model = table.iter().next().expect("a command").model.clone();
+    for role in ["bench-left", "2nd", "shared"] {
+        table.add(&format!("devices.{role}."), &[8, 0], &model);
+        let spelled = format!("devices[\"{role}\"].session.list");
+        assert_eq!(table.spelled(&format!("devices.{role}.session.list")), spelled);
+        assert_eq!(table.spelled(&format!("{role}.session.list")), spelled);
+        assert_eq!(table.rooted(&spelled), format!("devices.{role}.session.list"), "and back");
+        assert!(crate::help::help(&format!("{role}.session.list"), &table).expect(role).example.starts_with(&spelled));
+    }
+    for path in ["pw0.session.list", "devices.pw0.session.list", "session.list", "default.x"] {
+        assert_eq!(table.spelled(path), path);
+    }
+    assert_eq!(stars("a[f[\"x\"]].b[\"c.d\"]"), "a[*].b[*]", "only a name alone is one");
+}

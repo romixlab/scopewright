@@ -56,7 +56,7 @@ pub fn help(path: &str, table: &Table) -> Option<Help> {
         value: value.as_ref().map(|doc| Shape::of(doc).words()).unwrap_or_default(),
         effects: command.effects,
         does: does(command),
-        example: example(&path.replace(ANY_INDEX, "[0]"), command, &members, value.as_ref().map(Shape::of)),
+        example: example(&table.spelled(path).replace(ANY_INDEX, "[0]"), command, &members, value.as_ref().map(Shape::of)),
     })
 }
 

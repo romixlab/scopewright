@@ -2,7 +2,7 @@
 //!
 //! A device's model is untrusted input: the depth, the items looked at and the commands kept are bounded.
 
-use crate::help::shape::is_name;
+use crate::help::shape::{is_name, key, quoted};
 use crate::output::clipped;
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
@@ -329,8 +329,21 @@ impl Table {
         roles
     }
 
-    /// `path` as the table has it: with [ANY_INDEX] for each index, whatever stands in it, and with `devices.` before a
-    /// role. It need not name anything.
+    /// `path` as a script writes it, `devices["bench-left"].led`: a role that is no name in a script, or a word of the
+    /// language, stands in brackets. Any other path stays as it is.
+    #[must_use]
+    pub fn spelled(&self, path: &str) -> String {
+        let from_role = path.strip_prefix(DEVICES).and_then(|rest| rest.strip_prefix('.')).unwrap_or(path);
+        let (role, rest) = from_role.split_at(from_role.find(['.', '[']).unwrap_or(from_role.len()));
+        if key(role) == role || !self.areas.contains_key(&format!("{DEVICES}.{role}")) {
+            path.to_owned()
+        } else {
+            format!("{DEVICES}[{}]{rest}", quoted(role))
+        }
+    }
+
+    /// `path` as the table has it: with [ANY_INDEX] for each index, whatever stands in it, `.name` for `["name"]`, and
+    /// with `devices.` before a role. It need not name anything.
     #[must_use]
     pub fn rooted(&self, path: &str) -> String {
         let path = stars(path);
@@ -407,24 +420,42 @@ fn pattern_of(path: &str) -> Option<(String, Vec<Option<u32>>)> {
     Some((pattern, indices))
 }
 
-/// `path` with [ANY_INDEX] for each index, whatever stands in the brackets.
+/// `path` with [ANY_INDEX] for each index, whatever stands in the brackets; a name in quotes there is `.name`.
 pub(crate) fn stars(path: &str) -> String {
     let mut stars = String::with_capacity(path.len());
+    let mut rest = path;
+    while let Some((before, within)) = rest.split_once('[') {
+        stars.push_str(before);
+        let (index, after) = within.split_at(closing(within));
+        match name_in(index) {
+            Some(name) => stars.extend([".", name]),
+            None => stars.push_str(ANY_INDEX),
+        }
+        rest = after.strip_prefix(']').unwrap_or(after);
+    }
+    stars.push_str(rest);
+    stars
+}
+
+/// Where the bracket opened before `within` closes; its end when it does not.
+fn closing(within: &str) -> usize {
     let mut depth = 0_usize;
-    for c in path.chars() {
+    for (at, c) in within.char_indices() {
         match c {
-            '[' => {
-                if depth == 0 {
-                    stars.push_str(ANY_INDEX);
-                }
-                depth += 1;
-            }
-            ']' => depth = depth.saturating_sub(1),
-            c if depth == 0 => stars.push(c),
+            '[' => depth += 1,
+            ']' if depth == 0 => return at,
+            ']' => depth -= 1,
             _ => {}
         }
     }
-    stars
+    within.len()
+}
+
+/// The name the index `index` is, as `"bench-left"`; `None` for any other index.
+fn name_in(index: &str) -> Option<&str> {
+    let name = index.trim().strip_prefix('"')?.strip_suffix('"')?;
+    let is_plain = !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'));
+    is_plain.then_some(name)
 }
 
 /// The first sentence of `docs`, whose lines are one paragraph up to the first empty one. The docs may be a device's:

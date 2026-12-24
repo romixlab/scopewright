@@ -131,3 +131,20 @@ fn a_comment_offers_nothing() {
     assert!(names_at("// ses^").is_empty());
     assert!(names_at("print(\"ses^").is_empty(), "nor does a text");
 }
+
+#[test]
+fn a_role_that_is_no_word_is_offered_in_brackets() {
+    let mut table = table();
+    let model = table.iter().next().expect("a command").model.clone();
+    table.add("devices.bench-left.", &[8, 0], &model);
+    let offered = |text: &str| {
+        let column = u32::try_from(text.len() + 1).expect("a short text");
+        let found = complete(text, TextPlace { line: 1, column }, ScriptUse::Program, &table);
+        found.entries.into_iter().map(|entry| entry.name).collect::<Vec<_>>()
+    };
+    for text in ["ben", "dev"] {
+        assert!(offered(text).contains(&"devices[\"bench-left\"]".to_owned()), "{text}: {:?}", offered(text));
+    }
+    assert_eq!(offered("devices.b"), Vec::<String>::new(), "Rhai reads `devices.bench-left` as a minus");
+    assert_eq!(offered("devices[\"bench-left\"].session.history.und"), ["undo"], "what follows it is completed");
+}
