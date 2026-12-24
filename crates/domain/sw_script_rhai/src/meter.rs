@@ -16,6 +16,8 @@ const STEPS: u8 = 2;
 const MEMORY: u8 = 3;
 /// Its values are nested too deep.
 const DEPTH: u8 = 4;
+/// Its variables and what it made hold too much together.
+const MADE: u8 = 5;
 
 /// A limit of the values of a script.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -24,6 +26,8 @@ pub enum Over {
     Memory,
     /// Their nesting.
     Depth,
+    /// Their size together with that of the tracks it made.
+    Made,
 }
 
 /// What is asked every [STEPS_PER_LOOK] steps whether the script goes on.
@@ -122,6 +126,7 @@ impl Meter {
         let code = match limit {
             Over::Memory => MEMORY,
             Over::Depth => DEPTH,
+            Over::Made => MADE,
         };
         self.ended.store(code, Ordering::Relaxed);
     }
@@ -132,6 +137,7 @@ impl Meter {
             STOPPED => "stopped",
             MEMORY => "its variables hold too much together",
             DEPTH => "its values are nested too deep",
+            MADE => "its variables and its tracks hold too much together",
             _ => "too many steps without a command or a wait",
         }
     }
@@ -140,7 +146,7 @@ impl Meter {
     pub fn ended(&self) -> Option<FaultKind> {
         match self.ended.load(Ordering::Relaxed) {
             STOPPED => Some(FaultKind::Stopped),
-            STEPS | MEMORY | DEPTH => Some(FaultKind::Limit),
+            STEPS | MEMORY | DEPTH | MADE => Some(FaultKind::Limit),
             _ => None,
         }
     }
