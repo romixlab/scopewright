@@ -2,6 +2,7 @@
 
 use crate::view::{Back, LINES_MAX, ScriptAsk, ScriptView};
 use egui::{Label, ProgressBar, RichText, ScrollArea, Ui, WidgetInfo, WidgetType};
+use sw_describe::count;
 use sw_script_api::{LeftOnOwned, OutputLineOwned, RunProgress, ScriptRunOn, ScriptRunOwned, ScriptRunStateOwned};
 use ve_theme::{ActionButton, Tip, Tokens, Tone, UiExt as _};
 use ww_si::prefix::{Deci, Giga, Kilo, Mega, Milli, Nano, One};
@@ -59,27 +60,14 @@ fn time_of(line: &OutputLineOwned) -> String {
     format!("{:#.3}", line.at.get().to_saturating::<Milli, i64>(Rounding::Truncate))
 }
 
-/// `count` with its thousands apart: "25,310".
-fn grouped(count: usize) -> String {
-    let digits = count.to_string();
-    let mut grouped = String::with_capacity(digits.len() + digits.len() / 3);
-    for (at, digit) in digits.chars().enumerate() {
-        if at > 0 && (digits.len() - at).is_multiple_of(3) {
-            grouped.push(',');
-        }
-        grouped.push(digit);
-    }
-    grouped
-}
-
 /// How many lines there are, and how many of them the tile shows.
-fn counted(kept: usize, printed: usize) -> String {
+fn counted(kept: u64, printed: u64) -> String {
     if printed > kept {
-        format!("newest {} of {} lines", grouped(kept), grouped(printed))
+        format!("newest {} of {} lines", count(kept), count(printed))
     } else if printed == 1 {
         "1 line".to_owned()
     } else {
-        format!("{} lines", grouped(printed))
+        format!("{} lines", count(printed))
     }
 }
 
@@ -114,12 +102,12 @@ fn bar(ui: &mut Ui, progress: &RunProgress) {
 
 /// The line over the output: how much there is, and Copy.
 fn head(ui: &mut Ui, view: &ScriptView, run: &ScriptRunOwned) {
-    let kept = view.lines().len();
-    let printed = usize::try_from(run.lines.get()).unwrap_or(usize::MAX).max(kept);
+    let kept = view.lines().len() as u64;
+    let printed = u64::from(run.lines.get()).max(kept);
     ui.horizontal(|ui| {
-        let count = ui.muted_label(counted(kept, printed));
-        let help = format!("The tile keeps the newest {} lines of a run.", grouped(LINES_MAX));
-        Tip::new("Output").text(help).show(count);
+        let lines = ui.muted_label(counted(kept, printed));
+        let help = format!("The tile keeps the newest {} lines of a run.", count(LINES_MAX as u64));
+        Tip::new("Output").text(help).show(lines);
         let why = (kept == 0).then_some("the script printed nothing");
         let copy = ActionButton::new(COPY, "Copies all lines the tile keeps, without their times").disabled_because(why);
         if ui.add(copy).clicked() {
@@ -464,7 +452,7 @@ mod tests {
 
     #[test]
     fn lines_left_out_are_named() {
-        assert_eq!(counted(10_000, 25_310), "newest 10,000 of 25,310 lines");
+        assert_eq!(counted(10_000, 25_310), "newest 10\u{2009}000 of 25\u{2009}310 lines");
         assert_eq!(counted(1, 1), "1 line");
         assert_eq!(counted(0, 0), "0 lines");
     }
