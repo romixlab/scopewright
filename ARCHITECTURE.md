@@ -165,7 +165,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_inspector_ui`](crates/ui/sw_inspector_ui) | ui | The inspector of the selection and the item table, driven by the shared view |
 | [`sw_log_ui`](crates/ui/sw_log_ui) | ui | The device log view: lines with level and source, filters, jump to the timeline |
 | [`sw_net_ui`](crates/ui/sw_net_ui) | ui | Network panels: the packet list, the detail tree, flows |
-| [`sw_panels`](crates/ui/sw_panels) | ui | What every panel shares: the session's commands and the wgpu render state, handed to each widget through its context |
+| [`sw_panels`](crates/ui/sw_panels) | ui | What every panel shares: the session's commands, the window a widget is in, and what all windows show alike |
 | [`sw_portwright_ui`](crates/ui/sw_portwright_ui) | ui | Portwright's panels: power switches, the meter, plug state, USB Power Delivery offers, the farm of many dongles |
 | [`sw_record_ui`](crates/ui/sw_record_ui) | ui | The Record panel: every input with its live level, its own record button, its set-up and its trouble |
 | [`sw_regmap_ui`](crates/ui/sw_regmap_ui) | ui | The register and bit-field editor over a register map |

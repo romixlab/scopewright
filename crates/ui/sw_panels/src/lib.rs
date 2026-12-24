@@ -1,8 +1,8 @@
-//! What every panel shares: the session's commands and the wgpu render state, handed to each widget through its
-//! context.
+//! What every panel shares: the session's commands, handed to each widget through its context, the window the widget
+//! is in ([Home]), and what all windows show alike ([across::Across]).
 //!
 //! The app builds the widgets' shared context with [context]; a widget of any `_ui` crate takes what it needs in
-//! `Widget::init` with [api], [asking], [commands] and [render_state]. A panel calls the command API through [Api], the
+//! `Widget::init` with [Home::of], [api], [asking] and [commands]. A panel calls the command API through [Api], the
 //! promise client: each call runs on the session runtime, never in a frame, passes the gate on its window's
 //! connection and fails with [Failed] (PLAT-53); it may read track data from [Commands::captures]. A panel's feed
 //! starts its reads and commands from its frames and takes their answers: on a timer with `ve_basics::calls::Feed`,
@@ -11,9 +11,11 @@
 //! and requests a [DevicePanel] keeps; a dangerous request asks first at the panel's foot (DEV-34). [Opener] hands the
 //! app each widget the layout gained.
 
+pub mod across;
 pub mod carry;
 pub mod clock;
 pub mod notice;
+pub mod tile;
 
 mod card;
 mod changes;
@@ -21,6 +23,7 @@ mod closed;
 mod closing;
 mod device;
 mod failed;
+mod home;
 mod kinds;
 mod opener;
 mod panel;
@@ -45,10 +48,11 @@ pub use closed::{closed_project, outlived_project};
 pub use closing::{Closing, ask_to_close, take_closing};
 pub use device::{DevicePanel, held_back, role_colour};
 pub use failed::Failed;
+pub use home::Home;
 pub use kinds::{
     AUDIO_INPUT, DEVICE_API, TraitName, WidgetKind, device_source, open_widget, views_of, views_of_crate, widget_kind, widget_kinds,
 };
-pub use opener::{Opened, Opener};
+pub use opener::{Finder, Opened, Opener};
 pub use panel::{failed_read, following, outcome, show};
 pub use question::PanelApi;
 pub use role::{Place, RolePanel, RolePanelKind, RoleWidget};
@@ -73,8 +77,9 @@ struct Shared {
     render_state: Option<RenderState>,
 }
 
-/// The widgets' shared context, holding the session's `commands`, the `runtime` their calls run on, the egui `ctx`
-/// they draw in and the window's wgpu `render_state`, when it draws through wgpu.
+/// The shared context of a shell's widgets, holding the session's `commands`, the `runtime` their calls run on, the
+/// egui `ctx` of the shell's window and its wgpu `render_state`, when it draws through wgpu. Tiles of the shell in
+/// other windows have the same context, so what belongs to a window comes from the widget's [Home].
 pub fn context(commands: Commands, runtime: Runtime, (ctx, render_state): (egui::Context, Option<RenderState>)) -> Context {
     Context::new(Box::new(Shared { commands, runtime, ctx, render_state }))
 }
@@ -114,13 +119,14 @@ pub fn caller(api: &Api) -> Caller {
     Caller::in_context(std::sync::Arc::clone(api.inner()), *api.context())
 }
 
-/// The command API for a panel in the widgets' context `cx`, on the connection of the session's commands.
+/// The command API for a panel in the widgets' context `cx`, on the connection of the session's commands; its answers
+/// wake the window the panel's widget is in, `home`.
 ///
 /// `None` when `cx` was not made by [context], or while something writes it.
-pub fn api(cx: &Context) -> Option<Api> {
+pub fn api(cx: &Context, home: &Home) -> Option<Api> {
     let user = cx.user.try_read().ok()?;
     user.downcast_ref::<Shared>()
-        .map(|shared| shared.commands.caller().promises(shared.runtime.clone()))
+        .map(|shared| shared.commands.caller().promises(shared.runtime.with_wake(home.wake())))
 }
 
 /// The session's commands in the widgets' context `cx`.
@@ -131,13 +137,10 @@ pub fn commands(cx: &Context) -> Option<Commands> {
     user.downcast_ref::<Shared>().map(|shared| shared.commands.clone())
 }
 
-/// The egui context in the widgets' context `cx`, for what a widget says of itself outside its frame, such as a colour
-/// of the theme.
-///
-/// `None` when `cx` was not made by [context], or while something writes it.
-pub fn egui_context(cx: &Context) -> Option<egui::Context> {
+/// The window of the shell that made the widgets' context `cx`, and how it draws: where a widget is until it moves.
+fn window_of(cx: &Context) -> Option<(egui::Context, Option<RenderState>)> {
     let user = cx.user.try_read().ok()?;
-    user.downcast_ref::<Shared>().map(|shared| shared.ctx.clone())
+    user.downcast_ref::<Shared>().map(|shared| (shared.ctx.clone(), shared.render_state.clone()))
 }
 
 /// A panel's command API on a caller of its own that asks the person's questions where the panel shows them
@@ -175,32 +178,30 @@ impl std::fmt::Debug for Asking {
     }
 }
 
-/// A caller of the person in the widgets' context `cx` that asks its own questions, for a panel that shows them.
+/// A caller of the person in the widgets' context `cx` that asks its own questions, for a panel that shows them, its
+/// widget in the window `home`.
 ///
 /// `None` when `cx` was not made by [context], or while something writes it.
 ///
 /// # Errors
 ///
 /// [sw_commands::AskingError] when too many are open, or the context's caller is no person.
-pub fn asking(cx: &Context) -> Option<Result<Asking, sw_commands::AskingError>> {
+pub fn asking(cx: &Context, home: &Home) -> Option<Result<Asking, sw_commands::AskingError>> {
     let user = cx.user.try_read().ok()?;
     let shared = user.downcast_ref::<Shared>()?;
-    Some(Asking::of(&shared.commands, shared.runtime.clone()))
+    Some(Asking::of(&shared.commands, shared.runtime.with_wake(home.wake())))
 }
 
 /// As [asking], for a panel of labelled controls: a call of which only `unasked` would ask runs at once (DEV-34).
-fn asking_except(cx: &Context, unasked: Effects) -> Option<Result<Asking, sw_commands::AskingError>> {
+fn asking_except(cx: &Context, home: &Home, unasked: Effects) -> Option<Result<Asking, sw_commands::AskingError>> {
     let user = cx.user.try_read().ok()?;
     let shared = user.downcast_ref::<Shared>()?;
-    Some(shared.commands.asking_except(unasked).map(|held| Asking::on(held, shared.runtime.clone())))
-}
-
-/// The window's wgpu render state in the widgets' context `cx`, for what draws on the GPU.
-///
-/// `None` when the window draws without wgpu, when `cx` was not made by [context], or while something writes it.
-pub fn render_state(cx: &Context) -> Option<RenderState> {
-    let user = cx.user.try_read().ok()?;
-    user.downcast_ref::<Shared>().and_then(|shared| shared.render_state.clone())
+    Some(
+        shared
+            .commands
+            .asking_except(unasked)
+            .map(|held| Asking::on(held, shared.runtime.with_wake(home.wake()))),
+    )
 }
 
 #[cfg(test)]
@@ -220,12 +221,11 @@ mod tests {
         let shared = context(made.clone(), runtime.clone(), (egui::Context::default(), None));
         let taken = commands(&shared).expect("the commands");
         assert!(Arc::ptr_eq(taken.actors(), made.actors()), "the same session, not a copy");
-        assert!(api(&shared).is_some(), "the panels' client");
+        let home = Home::of(&shared);
+        assert!(api(&shared, &home).is_some(), "the panels' client");
+        assert!(home.ctx().is_some(), "a widget starts in the window of its shell");
+        assert!(home.render_state().is_none(), "a window without wgpu has none");
         assert!(commands(&Context::new(Box::new(()))).is_none(), "another context holds none");
-        assert!(api(&Context::new(Box::new(()))).is_none(), "another context gives no client");
-        assert!(
-            render_state(&context(made, runtime, (egui::Context::default(), None))).is_none(),
-            "a window without wgpu has none"
-        );
+        assert!(api(&Context::new(Box::new(())), &home).is_none(), "another context gives no client");
     }
 }

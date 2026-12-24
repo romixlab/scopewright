@@ -86,6 +86,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - An approval names its project; the call runs there or not at all (AI-3).
 - An approval shows the whole call, long ones under a fold; one too big can only be refused (AI-3).
 - A result's head names its span as the ruler reads, by the time of day or the session's time (TL-361).
+- On Wayland a busy or hidden OS window no longer slows the others: each runs on its own thread (PLAT-8).
 
 ### Fixed
 

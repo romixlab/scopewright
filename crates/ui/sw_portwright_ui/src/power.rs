@@ -159,7 +159,7 @@ impl PowerView {
         if self.since.is_none() && !is_cut {
             return Some(device.state_of(cycle::CYCLE));
         }
-        let now = Duration::try_from_secs_f64(ui.input(|i| i.time)).unwrap_or_default();
+        let now = Duration::try_from_secs_f64(sw_panels::across::time(ui.ctx())).unwrap_or_default();
         let since = *self.since.get_or_insert(now);
         let off = Duration::from_millis(self.off.get().into());
         let passed = now.saturating_sub(since).min(off);

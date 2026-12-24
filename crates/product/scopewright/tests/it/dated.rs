@@ -40,7 +40,7 @@ fn undated(dir: &Path, name: &str) -> PathBuf {
 
 /// Asks File, Import for `file` and waits for the dialog.
 fn import(h: &mut Harness<'static, Settled>, file: PathBuf) {
-    h.state_mut().use_picker(Arc::new(Answers::new(file)));
+    h.state_mut().app_mut().use_picker(Arc::new(Answers::new(file)));
     import_audio(h);
     until(h, "the dialog asks where", |h| h.query_by_label(sw_session_ui::IMPORT).is_some());
 }
@@ -73,7 +73,7 @@ fn an_undated_file_into_a_dated_session_goes_where_the_person_says() {
     let dir = tempfile::tempdir().expect("a folder");
     let session = TestSession::on_clock("roman", [1; 16], Arc::new(MorningClock));
     let mut h = app_on(session.clone());
-    h.state_mut().use_picker(Arc::new(Answers::new(bwf(dir.path(), "dated.wav", "10:00:00"))));
+    h.state_mut().app_mut().use_picker(Arc::new(Answers::new(bwf(dir.path(), "dated.wav", "10:00:00"))));
     import_audio(&mut h);
     until(&mut h, "the dated file opens at once", |_| layers(&session).len() == 1);
     let first = spans(&session).first().map(|(run, ..)| *run).expect("a run");

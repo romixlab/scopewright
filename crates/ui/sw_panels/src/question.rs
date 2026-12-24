@@ -38,14 +38,14 @@ pub struct PanelApi {
 }
 
 impl PanelApi {
-    /// The API for a panel in the widgets' context `cx`. When too many panels ask already, its calls run at once and
+    /// The API for a panel in the widgets' context `cx`, its widget in the window `home`. When too many panels ask already, its calls run at once and
     /// the panel says so.
     ///
     /// `None` when `cx` was not made by [context](crate::context), or while something writes it.
-    pub fn of(cx: &ve_widget::context::Context) -> Option<Self> {
-        match crate::asking_except(cx, UNASKED)? {
+    pub fn of(cx: &ve_widget::context::Context, home: &crate::Home) -> Option<Self> {
+        match crate::asking_except(cx, home, UNASKED)? {
             Ok(asking) => Some(Self { api: asking.api().clone(), asking: Ok(asking) }),
-            Err(why) => Some(Self { api: crate::api(cx)?, asking: Err(why.to_string()) }),
+            Err(why) => Some(Self { api: crate::api(cx, home)?, asking: Err(why.to_string()) }),
         }
     }
 }

@@ -2,19 +2,20 @@
 //! person types the question.
 //!
 //! Here is what every window draws of it: the outlines given, each with its link's number, and the question which agent
-//! gets one. The windows share it through egui's context, as an OS window of a tile has nothing else in common with the
-//! app. What becomes of a lasso is the app's part ([`crate::app`]).
+//! gets one. The windows share it ([`Across`]), and each draws its own part. What becomes of a lasso is the app's part ([`crate::app`]).
 
 use eframe::egui;
-use egui::{Align2, Area, Context, Event, Frame, Id, Key, KeyboardShortcut, Modifiers, Order, Popup, Response, Ui, ViewportId};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use egui::{Align2, Area, Context, Event, Frame, Id, Key, KeyboardShortcut, Modifiers, Order, Popup, Response, Ui, ViewportCommand};
 use sw_agent::TileId;
 use sw_api::sw_api_types::{SessionId, TargetOwned};
 use sw_api::sw_view_api::LinkId;
 use sw_commands::Commands;
+use sw_panels::across::{Across, WindowId};
 use ve_picture::{Outline, Place};
 use ve_theme::{Tip, UiExt as _};
 use ww_si::{Count, units};
+
+use crate::scene::{self, Ground, Shown};
 
 /// What a window says at its top while the person can draw.
 const HINT: &str = "Draw around what you ask an agent about. Esc cancels";
@@ -31,9 +32,6 @@ const MARKS_MAX: usize = sw_commands::LASSOS_MAX;
 /// Most frames of the app a tile brought to the front may take to be drawn before the keyboard stays where it is.
 const KEYS_FRAMES_MAX: Count<units::Frame, u8> = Count::new(30);
 
-/// What an outline was drawn on, a tile where it is now or else a page: it is shown while that is.
-pub(crate) type Ground = Id;
-
 /// A lasso an agent got, as its outline stays on the window until the message is sent.
 #[derive(Clone)]
 pub(crate) struct Mark {
@@ -45,6 +43,8 @@ pub(crate) struct Mark {
     pub(crate) target: TargetOwned,
     /// The tile of the agent that got it.
     pub(crate) tile: TileId,
+    /// The window it was drawn in.
+    pub(crate) window: WindowId,
     /// The line.
     pub(crate) outline: Outline,
     /// What it was drawn on.
@@ -54,6 +54,8 @@ pub(crate) struct Mark {
 /// The question which agent gets a lasso.
 #[derive(Clone)]
 pub(crate) struct Question {
+    /// The window the lasso was drawn in.
+    pub(crate) window: WindowId,
     /// The lasso.
     pub(crate) outline: Outline,
     /// The agents of its project, each with its name.
@@ -88,24 +90,24 @@ pub(crate) struct Board {
     question: Option<Question>,
     answer: Option<Answer>,
     keys: Option<Keys>,
-    /// Where the tiles of the agents are on the screen.
-    places: Vec<(TileId, Place)>,
-    /// What the windows show.
-    grounds: Vec<Ground>,
     /// What went wrong, for the window the lasso was drawn in.
-    refused: Option<(ViewportId, String)>,
-}
-
-/// The board of the app of `ctx`.
-fn board(ctx: &Context) -> Arc<Mutex<Board>> {
-    ctx.data_mut(|data| data.get_temp_mut_or_default::<Arc<Mutex<Board>>>(Id::new("sw.lasso")).clone())
+    refused: Option<(WindowId, String)>,
+    /// The lasso just drawn, with its window, until the app takes it up.
+    drawn: Option<(WindowId, Outline)>,
+    /// Counts how often the person asked to draw; every window lets them.
+    armed: u64,
+    /// The one of those that is over: the lasso was drawn or given up in one window.
+    over: u64,
 }
 
 /// Runs `with` on the board of the app of `ctx`.
 fn with_board<T>(ctx: &Context, with: impl FnOnce(&mut Board) -> T) -> T {
-    let board = board(ctx);
-    let mut board: MutexGuard<'_, Board> = board.lock().unwrap_or_else(PoisonError::into_inner);
-    with(&mut board)
+    Across::of(ctx).with(with)
+}
+
+/// The commands of the app of `ctx`.
+pub(crate) fn commands(ctx: &Context) -> Option<Commands> {
+    with_board(ctx, |board| board.commands.clone())
 }
 
 /// The windows of the app of `ctx` show the lassos of `commands` from now on.
@@ -113,22 +115,44 @@ pub(crate) fn use_commands(ctx: &Context, commands: Commands) {
     with_board(ctx, |board| board.commands = Some(commands));
 }
 
-/// Lets the person draw a lasso.
+/// Lets the person draw a lasso, in any window.
 pub(crate) fn arm(ctx: &Context) {
-    ve_picture::arm_lasso(ctx, HINT);
+    with_board(ctx, |board| board.armed += 1);
+    Across::of(ctx).wake_all();
 }
 
-/// Whether anything of a lasso is on the windows, so they need to be told where the tiles are ([`follow`]).
-pub(crate) fn is_used(ctx: &Context) -> bool {
-    with_board(ctx, |board| !board.marks.is_empty() || board.keys.is_some())
+/// Lets the person draw in the window of `ctx` while they can in every one, and takes the lasso drawn there. Called at the
+/// start of each window's frame.
+pub(crate) fn follow_drawing(ctx: &Context) {
+    let drawn = ve_picture::lasso_drawn(ctx).map(|outline| (WindowId::at(ctx, outline.window), outline));
+    let (armed, over) = with_board(ctx, |board| {
+        if drawn.is_some() {
+            board.drawn = drawn;
+        }
+        (board.armed, board.over)
+    });
+    let here = ctx.data_mut(|data| core::mem::replace(data.get_temp_mut_or_default::<u64>(Id::new("sw.lasso.armed")), armed));
+    match (ve_picture::lasso_armed(ctx), over == armed) {
+        (_, false) if here != armed => ve_picture::arm_lasso(ctx, HINT),
+        (true, true) => ve_picture::cancel_lasso(ctx),
+        // it was drawn or given up here
+        (false, false) => {
+            with_board(ctx, |board| board.over = armed);
+            Across::of(ctx).wake_all();
+        }
+        (true, false) | (false, true) => {}
+    }
 }
 
-/// Where the app's tiles and windows are in this frame: `places` of the agents' tiles, `grounds` that show. An
-/// outline goes once its lasso is dropped or its agent ended.
-pub(crate) fn follow(ctx: &Context, places: Vec<(TileId, Place)>, grounds: Vec<Ground>) {
+/// The lasso drawn since the last call, with the window it was drawn in.
+pub(crate) fn take_drawn(ctx: &Context) -> Option<(WindowId, Outline)> {
+    with_board(ctx, |board| board.drawn.take())
+}
+
+/// Lets go of what is over: the outline of a lasso that was dropped or whose agent ended, and the keyboard's way to a tile
+/// no window shows. Called once a frame of the main window.
+pub(crate) fn follow(ctx: &Context) {
     let (commands, links) = with_board(ctx, |board| {
-        board.places = places;
-        board.grounds = grounds;
         board.keys.take_if(|keys| keys.frames == Count::new(0));
         if let Some(keys) = &mut board.keys {
             keys.frames = keys.frames.saturating_sub(Count::new(1));
@@ -150,14 +174,6 @@ pub(crate) fn follow(ctx: &Context, places: Vec<(TileId, Place)>, grounds: Vec<G
     }
 }
 
-/// The tile the keyboard is on its way to, with the window that shows it.
-pub(crate) fn keys_window(ctx: &Context) -> Option<ViewportId> {
-    with_board(ctx, |board| {
-        let keys = board.keys.as_ref()?;
-        Some(board.place(keys.tile)?.window)
-    })
-}
-
 /// Puts the outline of the lasso `mark`, just given, on its window and sends the keyboard to its agent.
 pub(crate) fn given(ctx: &Context, mark: Mark) {
     with_board(ctx, |board| {
@@ -167,25 +183,28 @@ pub(crate) fn given(ctx: &Context, mark: Mark) {
         let over = board.marks.len().saturating_sub(MARKS_MAX);
         board.marks.drain(..over);
     });
-    ctx.request_repaint();
+    Across::of(ctx).wake_all();
 }
 
 /// Asks `question` at its lasso, in place of the one asked before; `None` asks nothing more.
 pub(crate) fn ask(ctx: &Context, question: Option<Question>) {
-    let window = question.as_ref().map(|question| question.outline.window);
-    with_board(ctx, |board| board.question = question);
-    ctx.request_repaint_of(window.unwrap_or(ViewportId::ROOT));
+    let asks = question.as_ref().map(|question| question.window);
+    let asked = with_board(ctx, |board| core::mem::replace(&mut board.question, question));
+    for window in asked.map(|question| question.window).into_iter().chain(asks) {
+        Across::of(ctx).wake_window(window);
+    }
 }
 
 /// What the person answered since the last call.
 pub(crate) fn take_answer(ctx: &Context) -> Option<Answer> {
+    Across::of(ctx).show(ctx, |_: &mut Followed| ());
     with_board(ctx, |board| board.answer.take())
 }
 
 /// Tells in `window` why no agent got the lasso drawn there.
-pub(crate) fn refuse(ctx: &Context, window: ViewportId, why: String) {
+pub(crate) fn refuse(ctx: &Context, window: WindowId, why: String) {
     with_board(ctx, |board| board.refused = Some((window, why)));
-    ctx.request_repaint_of(window);
+    Across::of(ctx).wake_window(window);
 }
 
 /// What one window draws.
@@ -201,43 +220,50 @@ struct Part {
 }
 
 impl Board {
-    fn place(&self, tile: TileId) -> Option<&Place> {
-        self.places.iter().find(|(known, _)| *known == tile).map(|(_, place)| place)
-    }
-
-    /// What `window` draws; what it is told once is taken.
-    fn part(&mut self, window: ViewportId) -> Option<Part> {
+    /// What the window `shown` draws; what it is told once is taken.
+    fn part(&mut self, shown: &Shown) -> Option<Part> {
         let commands = self.commands.clone()?;
-        let is_here = |mark: &&Mark| mark.outline.window == window && self.grounds.contains(&mark.ground);
+        let window = shown.id;
+        let grounds: Vec<Ground> = shown.tiles.iter().filter_map(scene::Tile::ground).chain([shown.page]).collect();
+        let tiles = shown.tiles.iter().filter_map(|tile| Some((tile.agent()?, tile.place?)));
+        let tiles: Vec<(TileId, Place)> = tiles.collect();
+        let is_here = |mark: &&Mark| mark.window == window && grounds.contains(&mark.ground);
         let keys = self.keys.as_ref().map(|keys| keys.tile);
-        let keys = keys.filter(|tile| self.place(*tile).is_some_and(|place| place.window == window));
+        let keys = keys.filter(|tile| tiles.iter().any(|(known, _)| known == tile));
         if keys.is_some() {
             self.keys = None;
         }
         Some(Part {
             commands,
             marks: self.marks.iter().filter(is_here).cloned().collect(),
-            question: self.question.clone().filter(|question| question.outline.window == window),
+            question: self.question.clone().filter(|question| question.window == window),
             refused: self.refused.take_if(|(known, _)| *known == window).map(|(_, why)| why),
             keys,
-            tiles: self.places.iter().filter(|(_, place)| place.window == window).copied().collect(),
+            tiles,
         })
     }
 }
 
-/// [`over`] for the OS window of a tile, which has no menu and no keys of the shell: the lasso's key works there too.
+/// The app's part of the OS window of tiles, which has no menu and no keys of the shell: the lasso's key works there too,
+/// and so do the pictures and the puck.
 pub(crate) fn over_tiles(ctx: &Context) {
     if ctx.input_mut(|input| input.consume_shortcut(&KEY)) {
         arm(ctx);
     }
+    let Some(commands) = commands(ctx) else { return };
+    follow_drawing(ctx);
+    scene::tell_tiles(ctx, &commands);
+    crate::pictures::take(ctx);
+    crate::puck::frame(ctx);
     over(ctx);
+    sw_panels::notice::show(ctx);
 }
 
 /// Draws the lassos over the window `ctx` draws and follows what the person does with them there. Called once a frame of
 /// each window, after its tiles.
 pub(crate) fn over(ctx: &Context) {
-    let window = ctx.viewport_id();
-    let Some(part) = with_board(ctx, |board| board.part(window)) else {
+    let Some(shown) = scene::own(ctx) else { return };
+    let Some(part) = with_board(ctx, |board| board.part(&shown)) else {
         return;
     };
     if let Some(why) = part.refused {
@@ -245,6 +271,9 @@ pub(crate) fn over(ctx: &Context) {
     }
     if let Some(tile) = part.keys {
         sw_panels::carry::give_keys(ctx, tile);
+        if ctx.input(|input| input.viewport().focused) == Some(false) {
+            ctx.send_viewport_cmd(ViewportCommand::Focus);
+        }
     }
     let sent = sent_in(ctx, &part.tiles);
     let dropped = part.marks.iter().filter(|mark| draw(ctx, &part.commands, mark));
@@ -258,8 +287,12 @@ pub(crate) fn over(ctx: &Context) {
         board.answer = answer.or(board.answer);
     });
     // the app follows the answer, in the main window's frame
-    ctx.request_repaint_of(ViewportId::ROOT);
+    Across::of(ctx).change(|_: &mut Followed| ());
 }
+
+/// Wakes the main window for what the person did with a lasso in another one.
+#[derive(Default)]
+struct Followed;
 
 /// The tile among `tiles` whose agent the person sends a message now: Enter goes to its terminal.
 fn sent_in(ctx: &Context, tiles: &[(TileId, Place)]) -> Option<TileId> {

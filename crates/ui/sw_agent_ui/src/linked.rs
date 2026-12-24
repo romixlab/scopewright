@@ -3,10 +3,11 @@
 
 use core::task::Waker;
 use core::time::Duration;
-use egui::{Label, RichText, Ui, ViewportId};
+use egui::{Label, RichText, Ui};
 use sw_agent::{Link, Preset, Seat};
 use sw_api::sw_api_types::SessionTime;
 use sw_commands::Commands;
+use sw_panels::across::WindowId;
 use ve_theme::{Tip, Tone, UiExt as _};
 use ww_si::Nanos;
 
@@ -37,7 +38,7 @@ enum Said {
 #[derive(Default)]
 pub(crate) struct Linked {
     /// Wakes the window the tile is in.
-    waker: Option<(ViewportId, Waker)>,
+    waker: Option<(WindowId, Waker)>,
 }
 
 impl Linked {
@@ -78,7 +79,7 @@ impl Linked {
 
     /// The waker of the window of `ctx`, which is another one after the tile moved.
     fn waker(&mut self, ctx: &egui::Context) -> &Waker {
-        let window = ctx.viewport_id();
+        let window = WindowId::of(ctx);
         if self.waker.as_ref().is_some_and(|(of, _)| *of != window) {
             self.waker = None;
         }

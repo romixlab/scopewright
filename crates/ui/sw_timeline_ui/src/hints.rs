@@ -11,8 +11,9 @@ use eventfull_view::Orientation;
 use eventfull_view::arrange::{self, Input, LaneSize};
 use eventfull_view::lanes::Lanes;
 use eventfull_view::{LayoutOwned, ViewState, Viewport};
-use sw_api_types::SessionTime;
 use sw_api_types::ww_si::Nanos;
+use sw_api_types::{SessionId, SessionTime};
+use sw_panels::across::Across;
 use ve_theme::{EMPTY_STATE_WIDTH_MAX, EmptyAction, EmptyState, Tip, Tokens};
 
 /// What the panel is headed while the session has no track.
@@ -41,19 +42,33 @@ pub enum Start {
     Demo,
 }
 
-/// Where a click on the empty timeline waits for the app, in egui's memory of the frame.
+/// Where a click on the empty timeline waits for its timeline, in egui's memory of the frame: [tell_start] takes it in
+/// the same one.
 fn start_id() -> egui::Id {
     egui::Id::new("sw_timeline_ui::start")
 }
 
-/// Where the time under the pointer is kept for the app, in egui's memory.
+/// What was clicked on an empty timeline of a session, for the app, which may draw another window.
+#[derive(Default)]
+struct Started(Option<(SessionId, Start)>);
+
+/// Gives the app the click on the start card of this frame, over the empty session `session`.
+pub(crate) fn tell_start(ctx: &egui::Context, session: SessionId) {
+    if let Some(start) = ctx.data_mut(|data| data.remove_temp::<Option<Start>>(start_id()).flatten()) {
+        Across::of(ctx).change(|Started(started)| *started = Some((session, start)));
+    }
+}
+
+/// Where the time under the pointer is kept, in egui's memory: a position on screen, and what is dropped or drawn
+/// there, belongs to the one window.
 fn time_id() -> egui::Id {
     egui::Id::new("sw_timeline_ui::time")
 }
 
-/// What a click on an empty timeline asked since the last call; the app follows it.
-pub fn take_start(ctx: &egui::Context) -> Option<Start> {
-    ctx.data_mut(|data| data.remove_temp::<Option<Start>>(start_id()).flatten())
+/// What a click on an empty timeline asked since the last call, in any window, over a session that `is_own`; the app
+/// follows it.
+pub fn take_start(ctx: &egui::Context, is_own: impl Fn(SessionId) -> bool) -> Option<Start> {
+    Across::of(ctx).show(ctx, |Started(started)| started.take_if(|(session, _)| is_own(*session)).map(|(_, start)| start))
 }
 
 /// A timeline's lane area as last drawn, and the time along it.

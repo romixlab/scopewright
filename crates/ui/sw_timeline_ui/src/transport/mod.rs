@@ -2,7 +2,8 @@
 //! project, stop, the jumps between recordings' starts and ends (TL-356), loop, speed and the playhead's place,
 //! shown on every page and tab, of the active timeline.
 //!
-//! The window's bar and its timelines meet in egui's data, per viewport. Each timeline of the window says each frame
+//! The window's bar and its timelines meet in egui's data, per viewport, as both belong to the window. Which timeline of
+//! the app plays is shared by all windows, since only one does. Each timeline of the window says each frame
 //! where its transport stands ([publish]), drawn or not; the bar shows one of them ([transport]) and a click comes
 //! back to that timeline as an [Ask] ([take]). A timeline that is not drawn, on a page not shown, plays on in its
 //! widget's logic (module `unseen`).

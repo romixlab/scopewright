@@ -142,7 +142,7 @@ sw_decode_bq769x2 = { layer = "decoders", no_std = true, wasm = true, desc = "Te
 sw_decode_dbc = { layer = "decoders", no_std = true, wasm = true, desc = "CAN signals decoded from frames with a DBC file", deps = ["sw_decode_api", "sw_items"] }
 
 # --- ui
-sw_panels = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "What every panel shares: the session's commands and the wgpu render state, handed to each widget through its context", deps = ["sw_api", "sw_commands", "sw_tree"] }
+sw_panels = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "What every panel shares: the session's commands, the window a widget is in, and what all windows show alike", deps = ["sw_agent", "sw_api", "sw_commands", "sw_tree"] }
 sw_session_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The Sources tree, the record controls and the session tabs", deps = ["sw_session", "sw_api", "sw_panels", "sw_settings"] }
 sw_record_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The Record panel: every input with its live level, its own record button, its set-up and its trouble", deps = ["sw_api", "sw_panels", "sw_settings"] }
 sw_inspector_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The inspector of the selection and the item table, driven by the shared view", deps = ["sw_capture", "sw_api"] }
@@ -199,10 +199,10 @@ ve_device = { git = "https://github.com/vhrdtech/vhrd_egui", role = "ui" }
 ve_gpu = { git = "https://github.com/vhrdtech/vhrd_egui", role = "ui" }
 ve_launch = { git = "https://github.com/vhrdtech/vhrd_egui", role = "product" }
 ve_release = { git = "https://github.com/vhrdtech/vhrd_egui", role = "product" }
-ve_picture = { git = "https://github.com/vhrdtech/vhrd_egui", role = "product" }
+ve_picture = { git = "https://github.com/vhrdtech/vhrd_egui", role = "ui" }
 ve_pty = { git = "https://github.com/vhrdtech/vhrd_egui", role = "domain" }
 ve_terminal = { git = "https://github.com/vhrdtech/vhrd_egui", role = "ui" }
-ve_native = { git = "https://github.com/vhrdtech/vhrd_egui", role = "product" }
+ve_native = { git = "https://github.com/vhrdtech/vhrd_egui", role = "ui" }
 ve_os = { git = "https://github.com/vhrdtech/vhrd_egui", role = "product" }
 ve_self_update = { git = "https://github.com/vhrdtech/vhrd_egui", role = "product" }
 ve_settings = { git = "https://github.com/vhrdtech/vhrd_egui", role = "ui" }

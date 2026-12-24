@@ -62,7 +62,7 @@ impl Meters {
             *self = Self::default();
             return None;
         };
-        let now = ctx.input(|input| input.time);
+        let now = sw_panels::across::time(ctx);
         self.take(now);
         let levels = self.latest.as_ref().or(readings.levels.as_ref())?;
         let passed = Duration::try_from_secs_f64(now - self.moved.unwrap_or(now)).unwrap_or_default();
@@ -107,7 +107,7 @@ impl Meters {
             return;
         }
         self.watched.seen();
-        let now = ctx.input(|input| input.time);
+        let now = sw_panels::across::time(ctx);
         if self.follow.is_none() && self.retry.is_none_or(|retry| now >= retry) {
             self.watched = Watched::default();
             let (caller, role, watched) = (sw_panels::caller(api), view.role.clone(), self.watched.clone());

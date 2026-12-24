@@ -25,12 +25,19 @@ pub fn is_devices(widget: &dyn Widget) -> bool {
 pub struct DevicesWidget {
     #[serde(skip)]
     panel: Option<DevicesPanel>,
+    #[serde(skip)]
+    home: sw_panels::Home,
 }
 
 #[typetag::serde]
 impl Widget for DevicesWidget {
     fn init(&mut self, cx: &Context) {
-        self.panel = sw_panels::api(cx).map(DevicesPanel::new);
+        self.home = sw_panels::Home::of(cx);
+        self.panel = sw_panels::api(cx, &self.home).map(DevicesPanel::new);
+    }
+
+    fn moved(&mut self, ctx: &egui::Context) {
+        self.home.moved(ctx);
     }
 
     fn base_title(&self) -> &'static str {
@@ -38,6 +45,7 @@ impl Widget for DevicesWidget {
     }
 
     fn ui(&mut self, ui: &mut Ui, _cx: &Context, _id: Id) {
+        sw_panels::tile::tell(ui, self, sw_panels::tile::Is::Panel);
         sw_panels::show(self.panel.as_mut(), ui, DevicesPanel::ui);
     }
 

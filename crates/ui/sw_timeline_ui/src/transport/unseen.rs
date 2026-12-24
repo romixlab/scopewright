@@ -9,7 +9,7 @@ use eventfull_view::{PlayClock, SystemPlayClock, ViewState};
 use std::sync::Arc;
 use std::time::Duration;
 use sw_api_types::ww_si::Millis;
-use ve_widget::context::Context;
+use sw_panels::across::Across;
 
 /// Why the bar's transport is off while the demo loop's timeline is not drawn.
 const DEMO_UNSEEN: &str = "the demo plays while the Timeline page shows";
@@ -39,6 +39,10 @@ impl Default for Seen {
     }
 }
 
+/// The timeline of the app that started to play last, in whichever window.
+#[derive(Default)]
+struct Plays(Option<TimelineId>);
+
 impl Seen {
     /// The clock its playhead moves by.
     pub(crate) fn clock(&self) -> Arc<dyn PlayClock> {
@@ -63,12 +67,13 @@ impl Seen {
 
     /// Keeps play, and its sound, to one timeline of the app: `view`, this one's, pauses once another started after it.
     pub(crate) fn play_alone(&mut self, ctx: &egui::Context, view: &mut ViewState) {
-        let last = egui::Id::new("sw_timeline_ui::plays");
+        let across = Across::of(ctx);
         let mut plays = view.transport().playing().is_some();
         if plays && !self.plays {
-            ctx.data_mut(|data| data.insert_temp(last, self.id));
+            // the window of the one that played draws again and pauses it
+            across.change(|Plays(last)| *last = Some(self.id));
             ctx.request_repaint();
-        } else if plays && ctx.data(|data| data.get_temp::<TimelineId>(last)) != Some(self.id) {
+        } else if plays && across.show(ctx, |Plays(last)| *last) != Some(self.id) {
             view.transport_mut().pause();
             plays = false;
         }
@@ -119,13 +124,13 @@ impl Drawn {
 
 impl TimelinePanel {
     /// Plays on while the panel is not drawn, and tells the window's bar where its transport stands.
-    pub(crate) fn play_unseen(&mut self, ctx: &egui::Context, cx: &Context) {
+    pub(crate) fn play_unseen(&mut self, ctx: &egui::Context) {
         if core::mem::take(&mut self.seen.drawn) {
             return;
         }
         let Some(commands) = self.commands.clone() else { return };
         let key = self.seen.id();
-        self.error = self.rebuild(ctx, cx, &commands).err();
+        self.error = self.rebuild(ctx, &commands).err();
         let ask = take(ctx, key, self.drawn.as_ref().map(|drawn| (&commands, &drawn.view)));
         let now = self.now(&commands);
         if now.empty && self.start.transport().is_some() {

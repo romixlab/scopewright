@@ -4,6 +4,7 @@ use crate::files::{Dialog, Files};
 use scopewright::{App, Drawing, Layered};
 use std::sync::Arc;
 use ve_gpu::web::Choice;
+use ve_native::{AppError, WindowApp, WindowCx};
 use wasm_bindgen::prelude::*;
 use web_sys::{Document, Element, HtmlCanvasElement, HtmlElement};
 
@@ -68,13 +69,15 @@ async fn run() -> Result<(), JsValue> {
         ..eframe::WebOptions::default()
     };
     let canvas = canvas_over(&document)?;
-    eframe::WebRunner::new().start(canvas, options, Box::new(move |cc| app(cc, asked))).await
+    eframe::WebRunner::new()
+        .start(canvas, options, ve_native::app_creator(move |cx| app(cx, asked)))
+        .await
 }
 
 /// The app with what the page asks for open in it.
-fn app(cc: &eframe::CreationContext<'_>, asked: Asked) -> AppCreated {
+fn app(cc: &WindowCx<'_>, asked: Asked) -> Result<Box<dyn WindowApp>, AppError> {
     let build = scopewright::build_info();
-    if let Some(render_state) = &cc.wgpu_render_state {
+    if let Some(render_state) = &cc.render_state {
         // For the tests of the page, and for a report of a drawing fault.
         let in_use = ve_gpu::web::in_use(render_state);
         canvas_attribute("data-renderer", in_use);
@@ -108,9 +111,6 @@ fn app(cc: &eframe::CreationContext<'_>, asked: Asked) -> AppCreated {
     }
     Ok(Box::new(app))
 }
-
-/// What eframe takes from the function that makes the app.
-type AppCreated = Result<Box<dyn eframe::App>, Box<dyn std::error::Error + Send + Sync>>;
 
 /// The key of the browser's storage that keeps the renderer setting.
 const RENDERER_KEY: &str = "scopewright.renderer";

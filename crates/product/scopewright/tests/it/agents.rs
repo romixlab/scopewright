@@ -88,7 +88,7 @@ fn edit_agents_opens_and_closes_the_agents_window() {
     h.get_by_label("roman");
     h.get_by_label("Waiting for you (0)");
     assert!(
-        !h.state().shell().page_widgets(h.state().shell().page()).any(sw_actors_ui::is_agents),
+        !h.state().app().shell().page_widgets(h.state().app().shell().page()).any(sw_actors_ui::is_agents),
         "no centre tab"
     );
     edit(&mut h, sw_actors_ui::AGENTS_TITLE);
@@ -99,9 +99,9 @@ fn edit_agents_opens_and_closes_the_agents_window() {
 #[test]
 fn edit_settings_opens_the_settings_window() {
     let mut h = app();
-    assert!(!h.state().shell().chrome().settings_open(), "closed at the start");
+    assert!(!h.state().app().shell().chrome().settings_open(), "closed at the start");
     edit(&mut h, "Settings…");
-    assert!(h.state().shell().chrome().settings_open(), "open after the pick");
+    assert!(h.state().app().shell().chrome().settings_open(), "open after the pick");
 }
 
 /// The Agents window is as large as its content: the policy's last column and last button show unscrolled. In a small

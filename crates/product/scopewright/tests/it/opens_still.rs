@@ -66,7 +66,7 @@ fn seen(h: &Harness<'static, Settled>) -> Option<Seen> {
     let rows = column.top() as i32 - 8..column.bottom() as i32 + 24;
     heads.retain(|(_, [x, y])| *x <= column.right() as i32 && rows.contains(y));
     heads.sort();
-    let mut tiles: Vec<String> = h.state().shell().widgets().map(|widget| widget.base_title().to_owned()).collect();
+    let mut tiles: Vec<String> = h.state().app().shell().widgets().map(|widget| widget.base_title().to_owned()).collect();
     tiles.sort();
     Some(Seen { window: (from.raw(), to.raw()), lanes, heads, tiles })
 }
@@ -152,9 +152,9 @@ fn saved_split(root: &Path, file: &Path) {
     let mut h = app_on(session.clone());
     open_table(&session, output);
     until(&mut h, "the table reads its track", |h| h.query_by_label_contains(READ_TABLE).is_some());
-    let mut tiles = h.state().shell().arrangement().expect("readable");
+    let mut tiles = h.state().app().shell().arrangement().expect("readable");
     assert!(split(&mut tiles), "the table is a tab over the timeline: {tiles}");
-    h.state_mut().shell_mut().arrange(tiles).expect("the same tiles, side by side");
+    h.state_mut().app_mut().shell_mut().arrange(tiles).expect("the same tiles, side by side");
     until(&mut h, "the lanes beside the table", |h| {
         seen(h).is_some() && h.query_by_label_contains(READ_TABLE).is_some()
     });
@@ -219,7 +219,7 @@ fn the_demo_opens_with_its_lanes_and_window_as_they_stay() {
     let mut h = app_on(session.clone());
     h.get_by_label("Try the demo").click();
     until(&mut h, "the XY view beside the timeline", |h| {
-        h.state().shell().widgets().any(|widget| widget.base_title() == "XY view")
+        h.state().app().shell().widgets().any(|widget| widget.base_title() == "XY view")
     });
     let rail = crate::ui::rail_button(&h, scopewright::pages::Page::Timeline.title()).rect();
     let title = scopewright::pages::Page::Timeline.title();

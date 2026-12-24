@@ -1,8 +1,9 @@
 //! Whether lanes fold to one line and how high a folded one is (TL-318): the app's settings `timeline.fold_lanes` and
-//! `timeline.folded_height`, given to the timelines through egui's memory. A project's layout keeps what the
+//! `timeline.folded_height`, given to the timelines of all windows. A project's layout keeps what the
 //! timeline's own settings set for it, until the app's change.
 
 use eventfull_view::{FOLDED_PX_LIMITS, LayoutOwned};
+use sw_panels::across::Across;
 use sw_settings::{FoldedHeight, TimelineSettings};
 
 const _: () = assert!(
@@ -17,23 +18,27 @@ pub(crate) struct LaneFolds {
     height: FoldedHeight,
 }
 
-/// Where the settings are kept, in egui's memory.
-fn given_id() -> egui::Id {
-    egui::Id::new("sw_timeline_ui::lane_folds")
+impl Default for LaneFolds {
+    fn default() -> Self {
+        Self::from(TimelineSettings::default())
+    }
 }
 
-/// Folds the lanes of `ctx`'s timelines as `settings` say. The window calls it each frame.
+impl From<TimelineSettings> for LaneFolds {
+    fn from(settings: TimelineSettings) -> Self {
+        Self { on: settings.fold_lanes, height: settings.folded_height }
+    }
+}
+
+/// Folds the lanes of the timelines as `settings` say. The window calls it each frame.
 pub fn give_lane_folds(ctx: &egui::Context, settings: TimelineSettings) {
-    let folds = LaneFolds { on: settings.fold_lanes, height: settings.folded_height };
-    ctx.data_mut(|d| d.insert_temp(given_id(), folds));
+    Across::of(ctx).give(LaneFolds::from(settings));
 }
 
 impl LaneFolds {
     /// The settings last given; the defaults until then.
     pub(crate) fn given(ctx: &egui::Context) -> Self {
-        let settings = TimelineSettings::default();
-        let default = Self { on: settings.fold_lanes, height: settings.folded_height };
-        ctx.data(|d| d.get_temp(given_id())).unwrap_or(default)
+        Across::of(ctx).show(ctx, |given| *given)
     }
 
     /// Sets them in `layout`; the default height is written as none.

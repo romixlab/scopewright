@@ -27,6 +27,9 @@ code:
   - crates/foundation/sw_settings/src/projects.rs
   - crates/product/scopewright/src/window.rs
   - crates/product/scopewright/src/project_window.rs
+  - crates/product/scopewright/src/project_app.rs
+  - crates/product/scopewright/src/app/windows.rs
+  - crates/ui/sw_panels/src/across.rs
   - crates/domain/sw_commands/src/window.rs
   - crates/domain/sw_session/src/colour.rs
   - crates/domain/sw_commands/src/colour.rs
@@ -58,6 +61,7 @@ tests:
   - crates/product/scopewright/tests/it/opens_on_span.rs
   - crates/product/scopewright/tests/it/opens_still.rs
   - crates/product/scopewright/tests/it/windows.rs
+  - crates/product/scopewright/tests/it/apart.rs
   - crates/domain/sw_commands/tests/it/windows.rs
   - crates/domain/sw_commands/tests/it/sessions.rs
   - crates/domain/sw_commands/tests/it/layouts.rs
@@ -157,8 +161,13 @@ time or by a marker (`sw_session`).
   (`sw_api::Caller`). The main window keeps one tab, marks a tab shown elsewhere and raises its window on a click
   (`scopewright/src/window.rs`, `project_window.rs`, `sw_commands/src/window.rs`). Tests:
   `scopewright/tests/it/windows.rs`, `sw_commands/tests/it/windows.rs`.
-- Done: on Wayland each window goes on while another one is on a hidden workspace, and a hidden one is not drawn
-  (vhrd_egui PLT-24). Closing the OS window of a popped-out tile closes the tile (vhrd_egui FRM-25; test
+- Done: on Wayland each OS window, a project's or a popped-out tile's, runs on a thread of its own with an egui context
+  of its own (vhrd_egui PLT-25, WID-24), so a slow or hidden one holds no other up. X11, Windows, macOS and the web draw
+  all windows on one thread. What the windows show alike is one object (`sw_panels/src/across.rs`): the linked view,
+  toasts, transport, puck and lane folds; a change wakes only the windows that show it. A project's window is an app of
+  its own (`scopewright/src/project_app.rs`); the main app orders things of it and hears from it over channels
+  (`project_window.rs`, `app/windows.rs`). Test: `scopewright/tests/it/apart.rs`, in a headless sway, skipped where sway
+  or a GPU is missing. Closing the OS window of a popped-out tile closes the tile (vhrd_egui FRM-25; test
   `scopewright/tests/it/windows.rs`).
 - Done: each project has its own colour, an index into the host's palette, kept as a user item of the project; a
   new session's default is picked among the colours the sessions open hold the fewest, lowest index first

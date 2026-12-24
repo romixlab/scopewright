@@ -26,6 +26,8 @@ pub struct FarmWidget {
     /// What writes the firmware, where the app has something that does.
     #[serde(skip, default = "sw_dfu::linked")]
     updater: Option<&'static dyn FirmwareUpdater>,
+    #[serde(skip)]
+    home: sw_panels::Home,
 }
 
 impl Default for FarmWidget {
@@ -37,14 +39,24 @@ impl Default for FarmWidget {
 impl FarmWidget {
     /// A farm whose firmware `updater` writes, in place of the one the app links.
     pub fn with_updater(updater: Option<&'static dyn FirmwareUpdater>) -> Self {
-        Self { look: Look::default(), farm: None, updater }
+        Self {
+            look: Look::default(),
+            farm: None,
+            updater,
+            home: sw_panels::Home::default(),
+        }
     }
 }
 
 #[typetag::serde]
 impl Widget for FarmWidget {
     fn init(&mut self, cx: &Context) {
-        self.farm = sw_panels::api(cx).map(|api| Farm::new(api, self.look, self.updater));
+        self.home = sw_panels::Home::of(cx);
+        self.farm = sw_panels::api(cx, &self.home).map(|api| Farm::new(api, self.look, self.updater));
+    }
+
+    fn moved(&mut self, ctx: &egui::Context) {
+        self.home.moved(ctx);
     }
 
     fn base_title(&self) -> &'static str {
@@ -52,6 +64,7 @@ impl Widget for FarmWidget {
     }
 
     fn ui(&mut self, ui: &mut Ui, _cx: &Context, _id: Id) {
+        sw_panels::tile::tell(ui, self, sw_panels::tile::Is::Panel);
         sw_panels::show(self.farm.as_mut(), ui, Farm::ui);
         if let Some(farm) = &self.farm {
             self.look = farm.look();

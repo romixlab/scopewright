@@ -2,9 +2,10 @@
 //! store of its own, the start card under its lane. A click, key, scroll or file pauses it where it is; the
 //! transport's play goes on from there, and its Stop puts the loop back to its start, Play then playing it from there.
 //! A minimized window holds it too. While it plays, the session's head says [`sw_demo::NAME`] and the start card
-//! [`DEMO_TITLE`](crate::DEMO_TITLE). [end_demo] ends it for the rest of the run.
+//! [`DEMO_TITLE`](crate::DEMO_TITLE). [end_demo](crate::end_demo) ends it for the rest of the run.
 //! The XY view of a scene that draws two series against each other is a tile of its own (`demo_xy`, PLAT-59).
 
+use crate::demo_leave::{allowed, says_over};
 use crate::drawn::{CLOCK_NAME, view_on};
 use crate::facts::Facts;
 use crate::lane_folds::LaneFolds;
@@ -27,9 +28,10 @@ use sw_api_types::SessionId;
 use sw_api_types::ww_si::{Micros, Secs};
 use sw_capture::{Captures, Tick, TickSpan};
 use sw_demo::{Camera, Director, Lane, LaneKind};
+use sw_describe::Describers;
 use sw_jobs::heads::Head;
+use sw_panels::Home;
 use ve_theme::Tokens;
-use ve_widget::context::Context;
 
 /// The bits scene's lane across the time axis: its 8 bit rows and a margin, so the start card has the room under it.
 const BITS_PX: u16 = 136;
@@ -80,61 +82,22 @@ const FOLLOW_PLACE: f64 = 0.8;
 /// Why stop, the jumps and loop are off while the loop rests between two scenes.
 const BETWEEN_SCENES: &str = "the demo rests between two scenes";
 
-/// Where the window's leave to play the loop is kept, in egui's memory.
-fn allowed_id() -> egui::Id {
-    egui::Id::new("sw_timeline_ui::demo_allowed")
-}
-
-/// Where the end of the loop for the run is kept, in egui's memory.
-fn ended_id() -> egui::Id {
-    egui::Id::new("sw_timeline_ui::demo_ended")
-}
-
-/// Where whether the loop plays over session `id` is kept, in egui's memory.
-fn over_id(id: SessionId) -> egui::Id {
-    egui::Id::new("sw_timeline_ui::demo_over").with(id.0)
-}
-
-/// Lets the timelines of `ctx` play the start page's demo loop while their session holds no track (`on`), or not.
-/// Until it is called they do not; the window calls it each frame from the setting `start.demo_loop`.
-pub fn allow_demo(ctx: &egui::Context, on: bool) {
-    ctx.data_mut(|d| d.insert_temp(allowed_id(), on));
-}
-
-/// Ends the start page's demo loop in the timelines of `ctx` for the rest of the run, whatever [allow_demo] says
-/// after: New project and Close call it. The setting stays, so the next start plays the loop again.
-pub fn end_demo(ctx: &egui::Context) {
-    ctx.data_mut(|d| d.insert_temp(ended_id(), true));
-}
-
-/// Whether a timeline of `ctx` plays the demo loop over session `id`, at rest between scenes or paused included, as
-/// it last drew: the session's tab is then named [`sw_demo::NAME`].
-pub fn demo_plays_over(ctx: &egui::Context, id: SessionId) -> bool {
-    allowed(ctx) && ctx.data(|d| d.get_temp::<bool>(over_id(id)) == Some(true))
-}
-
-/// Whether the loop may play: [allow_demo] lets it and [end_demo] did not end it.
-fn allowed(ctx: &egui::Context) -> bool {
-    ctx.data(|d| d.get_temp::<bool>(allowed_id()) == Some(true) && d.get_temp::<bool>(ended_id()) != Some(true))
-}
-
 /// The session as the loop sees it in a frame.
 pub(crate) struct Session {
     /// Its store holds no track.
     pub(crate) empty: bool,
     /// It records.
     pub(crate) records: bool,
-    /// Its id, which [demo_plays_over] asks about.
+    /// Its id, which [demo_plays_over](crate::demo_plays_over) asks about.
     pub(crate) id: SessionId,
+    /// The window that draws it.
+    pub(crate) home: Home,
+    /// What tells the items of its tracks.
+    pub(crate) describers: Arc<Describers>,
     /// What finds the API snapshots a track's items leave out: the CAN scene's filters and heat map read frames with it.
     pub(crate) snapshots: Option<&'static ww_snapshots::Resolver>,
     /// The panel's name among the timelines, which the scene's timeline takes.
     pub(crate) timeline: TimelineId,
-}
-
-/// Says whether a loop plays over session `id`, for [demo_plays_over].
-pub(crate) fn says_over(ctx: &egui::Context, id: SessionId, plays: bool) {
-    ctx.data_mut(|d| d.insert_temp(over_id(id), plays));
 }
 
 /// A session's demo loop: none until a frame finds the session empty and the loop allowed. The panel that draws it
@@ -155,7 +118,7 @@ impl Loop {
     pub(crate) fn frame(
         &mut self,
         ui: &mut egui::Ui,
-        (cx, id): (&Context, egui::Id),
+        id: egui::Id,
         (session, ask): (&Session, &mut Option<Ask>),
         (scene, pointer): (&mut Scene, &ViewState),
     ) -> bool {
@@ -165,7 +128,7 @@ impl Loop {
             scene.0 = None;
             return false;
         };
-        match playing.frame(ui, (cx, id, session.timeline), (scene, pointer)) {
+        match playing.frame(ui, (session, id), (scene, pointer)) {
             Ok(drew) => drew,
             Err(error) => {
                 self.failed = Some(format!("The demo loop stopped: {error}"));
@@ -188,7 +151,7 @@ impl Loop {
     }
 
     /// Settles the loop this frame plays: begun while the loop is allowed, the session is idle and the loop never failed
-    /// over it; ended once the session holds a track or records, the setting turned it off, or [end_demo] ended it.
+    /// over it; ended once the session holds a track or records, the setting turned it off, or [end_demo](crate::end_demo) ended it.
     fn start(&mut self, ctx: &egui::Context, session: &Session) {
         let idle = session.empty && !session.records;
         if !(allowed(ctx) && idle) {
@@ -288,7 +251,7 @@ struct Playing {
     director: Director,
     /// What the scenes read items with, for the director a Stop begins again.
     snapshots: Option<&'static ww_snapshots::Resolver>,
-    /// egui's time at the last frame.
+    /// The time at the last frame, on the clock of all windows.
     last: Option<Duration>,
     /// A Stop put the loop back to its start: the scene shows paused there until Play.
     held: bool,
@@ -356,20 +319,20 @@ impl Playing {
         state
     }
 
-    /// Moves the loop on and draws its `scene` in the timeline named `key`; whether it drew.
+    /// Moves the loop on and draws its `scene` in the timeline of `session`; whether it drew.
     fn frame(
         &mut self,
         ui: &mut egui::Ui,
-        (cx, id, key): (&Context, egui::Id, TimelineId),
+        (session, id): (&Session, egui::Id),
         (scene, pointer): (&mut Scene, &ViewState),
     ) -> Result<bool, String> {
-        self.sync(ui.ctx(), cx, scene)?;
+        self.sync(ui.ctx(), session, scene)?;
         if let Some(ask) = self.ask.take() {
             self.answer(ui.ctx(), ask, scene)?;
         }
         self.advance(ui.ctx(), scene)?;
-        self.sync(ui.ctx(), cx, scene)?;
-        let drew = self.draw(ui, (id, key), (scene, pointer))?;
+        self.sync(ui.ctx(), session, scene)?;
+        let drew = self.draw(ui, (id, session.timeline), (scene, pointer))?;
         self.paused = scene.plays() == Some(false);
         self.state = self.transport(scene);
         Ok(drew)
@@ -415,7 +378,7 @@ impl Playing {
     /// while a pointer button is down, so the next scene does not move the start card under a click.
     fn advance(&mut self, ctx: &egui::Context, scene: &Scene) -> Result<(), String> {
         // egui's time starts at 0 and never runs negative; a time that did would only hold the loop.
-        let now = Duration::try_from_secs_f64(ctx.input(|i| i.time)).unwrap_or_default();
+        let now = Duration::try_from_secs_f64(sw_panels::across::time(ctx)).unwrap_or_default();
         let since = self.last.replace(now).map_or(Duration::ZERO, |last| now.saturating_sub(last));
         let resting = scene.0.is_none() && ctx.input(|i| i.pointer.any_down());
         let minimized = ctx.input(|i| i.viewport().minimized == Some(true));
@@ -430,14 +393,14 @@ impl Playing {
     }
 
     /// Builds `scene` again when the director began another one or a panel took the loop over, and drops it at rest.
-    fn sync(&mut self, ctx: &egui::Context, cx: &Context, scene: &mut Scene) -> Result<(), String> {
+    fn sync(&mut self, ctx: &egui::Context, session: &Session, scene: &mut Scene) -> Result<(), String> {
         let begun = self.director.begun();
         let Some(captures) = self.director.captures() else {
             scene.0 = None;
             return Ok(());
         };
         if scene.0.as_ref().is_none_or(|s| s.begun != begun) {
-            scene.0 = Some(Shown::new((ctx, cx), captures, (begun, !self.held && !self.paused))?);
+            scene.0 = Some(Shown::new((ctx, session), captures, (begun, !self.held && !self.paused))?);
         }
         if let Some(shown) = &mut scene.0 {
             shown.size(self.director.lanes());
@@ -492,7 +455,7 @@ fn px_of(kind: LaneKind) -> u16 {
 impl Shown {
     /// The timeline over `captures` on the host's time and following it, the director's scene `begun`; playing when
     /// `plays`, else paused.
-    fn new((ctx, cx): (&egui::Context, &Context), captures: &Captures, (begun, plays): (u64, bool)) -> Result<Self, String> {
+    fn new((ctx, session): (&egui::Context, &Session), captures: &Captures, (begun, plays): (u64, bool)) -> Result<Self, String> {
         let mut view = view_on(captures.clock().clone(), FOLLOW_SPAN)?;
         view.transport_mut().set_source(PlaySource::Host);
         view.transport_mut().set_follow_place(FOLLOW_PLACE).map_err(|e| e.to_string())?;
@@ -501,17 +464,16 @@ impl Shown {
         }
         view.set_following(true).map_err(|e| e.to_string())?;
         let timeline = Timeline::new(Arc::clone(captures.store()), ctx, &view);
-        let lanes = sw_panels::render_state(cx).and_then(|rs| GpuLanes::new(ctx, Some(&rs)).ok());
+        let lanes = crate::xy::gpu_lanes(ctx, &session.home);
         let mut layout = LayoutOwned::new("demo");
         LaneFolds::given(ctx).set(&mut layout);
-        let describers = sw_panels::commands(cx).map(|commands| Arc::clone(commands.describers())).unwrap_or_default();
         Ok(Self {
             begun,
             lanes_sized: Vec::new(),
             timeline,
             view,
             layout,
-            facts: Facts::new(describers),
+            facts: Facts::new(Arc::clone(&session.describers)),
             made: Vec::new(),
             lanes,
             fitted: false,

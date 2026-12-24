@@ -83,7 +83,7 @@ impl Lives {
             clippy::cast_sign_loss,
             reason = "seconds since start, not negative"
         )]
-        let now = Millis::new((ctx.input(|input| input.time).max(0.0) * 1_000.0) as u64);
+        let now = Millis::new((sw_panels::across::time(ctx).max(0.0) * 1_000.0) as u64);
         if !self.live.is_empty() {
             ctx.request_repaint_after(Duration::from_millis(u64::from(RATE_EVERY.get())));
         }

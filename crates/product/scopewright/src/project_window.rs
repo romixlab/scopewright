@@ -1,14 +1,25 @@
-//! A project in an OS window of its own (PLAT-8): a second shell with the pages and panels, drawn inside the
-//! main window's frame while it is seen, calling on a connection of its own bound to the project's session.
+//! A project in an OS window of its own (PLAT-8), as the app holds it: the window itself runs on a thread of its own
+//! ([`crate::project_app`]), over a connection of its own bound to the project's session.
+//!
+//! The app sends it [Order]s, each run on the window's thread, and reads what it last [told](Told) of itself. What the
+//! person asks of the app there comes as [Asked] over a channel, and the app's frame is woken for it.
 
 use eframe::egui;
-use eframe::egui_wgpu::RenderState;
+use serde_json::Value;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{Receiver, SyncSender, TrySendError, sync_channel};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use sw_api::sw_api_types::SessionId;
-use sw_session_ui::{Dialogs, Notice, ProjectTabs};
-use ve_app::{Shell, ShellOptions};
+use sw_commands::Commands;
+use sw_panels::across::{Across, WindowId};
+use sw_session_ui::{Dialogs, Notice, ProjectTabs, QuitAnswer};
+use ve_native::{WindowCx, WindowHandle, WindowKey, Windows};
 
+use crate::app::Hunt;
 use crate::names::DISPLAY_NAME;
-use crate::settings::Layered;
+use crate::project_app::{Parts, ProjectApp};
+use crate::settings::Shared;
+use crate::shells::Shells;
 use crate::window::{Asked, Window};
 
 /// Where a project window opens: its outer rect on the desktop, in points.
@@ -23,6 +34,15 @@ pub(crate) struct Kept {
     pub(crate) rect: Option<Placed>,
 }
 
+/// What the app has a window do, on the window's own thread.
+pub(crate) type Order = Box<dyn FnOnce(&mut Window) + Send>;
+
+/// Most orders a window has not run yet: a hidden one runs them ten times a second.
+const ORDERS_MAX: usize = 256;
+
+/// Most asks of a window the app has not followed yet.
+const ASKS_MAX: usize = 64;
+
 /// The share of the main window's size a new project window takes, and how far it lies from the main window's corner.
 const BESIDE_SHARE: f32 = 0.8;
 
@@ -33,22 +53,108 @@ fn beside(ctx: &egui::Context) -> Placed {
     Placed::from_min_size(main.min + main.size() * (1.0 - BESIDE_SHARE), main.size() * BESIDE_SHARE)
 }
 
-/// A project in an OS window of its own.
-pub(crate) struct ProjectWindow {
-    window: Window,
-    /// The window's connection, which leaves when this drops.
-    connection: sw_commands::Window,
-    viewport: egui::ViewportId,
-    /// Where to open, until the window was drawn once.
-    at: Option<Placed>,
+/// What a window told of itself at the end of its last frame.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(crate) struct Told {
+    /// Its connection joined the session.
+    pub(crate) joined: bool,
+    /// Its session closed.
+    pub(crate) ended: bool,
+    /// The saved path of its project; `None` for one never saved.
+    pub(crate) path: Option<String>,
+    /// An answer about its unsaved changes is on its way.
+    pub(crate) answering: bool,
+    /// The session it saves for a quit.
+    pub(crate) saves: Option<SessionId>,
+}
+
+/// What the app and one of its windows know of each other, beside the orders and the asks.
+#[derive(Default)]
+pub(crate) struct Link {
+    /// What the window told.
+    pub(crate) told: Told,
     /// Where the window was last, as the system said.
-    rect: Option<Placed>,
-    /// Whether the window showed its session yet.
-    shown: bool,
-    /// Whether the last frame drew the window, which runs its tiles' logic too.
-    is_drawn: bool,
-    /// The notices before the window showed, for the main window when it never does.
-    early: Vec<Notice>,
+    pub(crate) rect: Option<Placed>,
+    /// The notices of a window that never showed, such as why its project did not open.
+    pub(crate) early: Vec<Notice>,
+    /// What the person answered about the unsaved changes as the app quits.
+    pub(crate) answer: Option<QuitAnswer>,
+    /// The project's tiles as they were when the window asked to go back.
+    pub(crate) desk: Option<Value>,
+    /// The hunts for a tile that this window ended without one.
+    pub(crate) hunts: Vec<Hunt>,
+    /// The window laid out the tiles the app sent it: the app's own go.
+    pub(crate) has_desk: bool,
+    /// The app quits and asks about the unsaved changes of this session.
+    pub(crate) quit_asks: Option<SessionId>,
+    /// The app wants the project back in its main window.
+    pub(crate) wants_back: bool,
+    /// The window is to go, without another ask.
+    pub(crate) leaves: bool,
+}
+
+/// What a window told and asked since the app last looked.
+pub(crate) struct News {
+    /// What the person asked of the app there.
+    pub(crate) asked: Vec<Asked>,
+    /// Its project closed.
+    pub(crate) ended: bool,
+    /// Of one that ended, the notices it never showed.
+    pub(crate) early: Vec<Notice>,
+    /// The hunts for a tile it ended without one.
+    pub(crate) hunts: Vec<Hunt>,
+    /// It laid out the tiles the app sent.
+    pub(crate) has_desk: bool,
+}
+
+/// A [Link] both sides hold.
+#[derive(Clone, Default)]
+pub(crate) struct Linked(Arc<Mutex<Link>>);
+
+impl Linked {
+    /// It, for as short as a read or a change takes.
+    pub(crate) fn lock(&self) -> MutexGuard<'_, Link> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// What the app's windows are made from.
+#[derive(Clone)]
+pub(crate) struct Host {
+    /// Opens the OS windows.
+    pub(crate) windows: Windows,
+    /// The main window's context, whose look a new window takes.
+    pub(crate) main: egui::Context,
+    /// The main window, to wake.
+    pub(crate) id: WindowId,
+    /// What all windows share.
+    pub(crate) across: Across,
+    /// The runtime the panels' calls run on.
+    pub(crate) calls: im_promise::Runtime,
+    /// The shells' options.
+    pub(crate) shells: Shells,
+    /// The settings all windows share.
+    pub(crate) settings: Shared,
+    /// How many project windows were opened: each has a name no other had, also one still on its way out.
+    pub(crate) opened: Arc<AtomicU64>,
+}
+
+impl Host {
+    /// Over the main window's `cc`: `across` is what all windows share.
+    pub(crate) fn new(cc: &WindowCx<'_>, across: Across, (calls, shells): (im_promise::Runtime, Shells), settings: Shared) -> Self {
+        let id = WindowId::of(&cc.egui_ctx);
+        let (windows, main) = (cc.windows.clone(), cc.egui_ctx.clone());
+        Self {
+            windows,
+            main,
+            id,
+            across,
+            calls,
+            shells,
+            settings,
+            opened: Arc::default(),
+        }
+    }
 }
 
 /// What a project window shows at first: a session open in the process, or a project file it opens.
@@ -59,154 +165,181 @@ pub(crate) enum First {
     Project(String),
 }
 
+/// A project in an OS window of its own, or on its way there.
+pub(crate) struct ProjectWindow {
+    session: Option<SessionId>,
+    /// The commands of the window's connection.
+    commands: Commands,
+    handle: WindowHandle,
+    /// What names the window.
+    key: String,
+    at: Placed,
+    link: Linked,
+    orders: SyncSender<Order>,
+    asked: Receiver<Asked>,
+    /// The project being opened, and what its window is made from once it is.
+    opening: Option<(ProjectTabs, Parts)>,
+}
+
 impl ProjectWindow {
-    /// A window over `connection` showing `first`, its shell from `options`, at `at`, else beside the main window. Its widgets
-    /// draw through `render_state` and call on `calls`; its files are asked for through `dialogs`.
+    /// A window of `host` over `connection` showing `first`, at `at`, else beside the main window. Its files are asked for
+    /// through `dialogs`. A project that is not open gets its window once it is. `name` is that of an open one.
     pub(crate) fn open(
-        ctx: &egui::Context,
+        host: &Host,
         connection: sw_commands::Window,
         first: First,
-        (options, render_state, calls): (ShellOptions, Option<RenderState>, im_promise::Runtime),
         dialogs: Dialogs,
-        (layered, at): (&Layered, Option<Placed>),
+        (at, name): (Option<Placed>, Option<&str>),
     ) -> Self {
-        let at = at.unwrap_or_else(|| beside(ctx));
+        let (orders, ordered) = sync_channel(ORDERS_MAX);
+        let (asks, asked) = sync_channel(ASKS_MAX);
+        let key = format!("project-window-{}", host.opened.fetch_add(1, Ordering::Relaxed));
+        let at = at.unwrap_or_else(|| beside(&host.main));
         let commands = connection.commands().clone();
-        let key = format!("project-window-{}", connection.connection().0);
-        let cx = sw_panels::context(commands.clone(), calls.clone(), (ctx.clone(), render_state));
-        let options = options.persist(false).scope(key.clone());
-        let shell = Shell::with_load(ctx, None, cx, options);
-        let tabs = match first {
-            First::Session(id) => ProjectTabs::only(commands.caller().promises(calls.clone()), id),
-            First::Project(path) => ProjectTabs::opening(commands.caller().promises(calls.clone()), path),
-        };
-        Self {
-            window: Window::new(shell, (&commands, &calls), tabs, dialogs, layered),
+        let link = Linked::default();
+        link.lock().rect = Some(at);
+        let parts = Parts {
+            host: host.clone(),
+            key: key.clone(),
             connection,
-            viewport: egui::ViewportId::from_hash_of(&key),
-            at: Some(at),
-            rect: Some(at),
-            shown: false,
-            is_drawn: false,
-            early: Vec::new(),
+            dialogs,
+            link: link.clone(),
+            orders: ordered,
+            asks,
+        };
+        let mut window = Self {
+            session: None,
+            handle: host.windows.handle(WindowKey::new(&key)),
+            commands,
+            key,
+            at,
+            link,
+            orders,
+            asked,
+            opening: None,
+        };
+        match first {
+            First::Session(id) => window.show(parts, (id, name)),
+            First::Project(path) => {
+                let api = window.commands.caller().promises(host.calls.clone());
+                window.opening = Some((ProjectTabs::opening(api, path), parts));
+            }
         }
+        window
     }
 
-    /// Opens a project similar to an open one as `opens` says.
-    pub(crate) fn set_similar_opens(&mut self, opens: sw_settings::SimilarOpens) {
-        self.window.tabs.set_similar_opens(opens);
+    /// Opens the OS window on session `id`, named `name`.
+    fn show(&mut self, parts: Parts, (id, name): (SessionId, Option<&str>)) {
+        self.session = Some(id);
+        let builder = egui::ViewportBuilder::default()
+            .with_title(title(name))
+            .with_position(self.at.min)
+            .with_inner_size(self.at.size());
+        let windows = parts.host.windows.clone();
+        self.handle = windows.open(WindowKey::new(&self.key), builder, move |cx| Box::new(ProjectApp::new(cx, parts, id)));
+    }
+
+    /// Goes on with the project being opened, in a frame of the main window `ctx`.
+    pub(crate) fn follow(&mut self, ctx: &egui::Context) {
+        let Some((mut tabs, parts)) = self.opening.take() else { return };
+        let notices = tabs.poll(ctx);
+        self.link.lock().early.extend(notices);
+        self.session = tabs.only_session();
+        if let Some(id) = self.session.filter(|_| tabs.joined()) {
+            self.show(parts, (id, tabs.name_of(id)));
+        } else {
+            self.link.lock().told.ended = tabs.ended();
+            self.opening = Some((tabs, parts));
+        }
     }
 
     /// The session the window shows.
     pub(crate) fn session(&self) -> Option<SessionId> {
-        self.window.tabs.only_session()
+        self.session
     }
 
     /// Whether the window shows session `id`, or opened its project and reads it now.
     pub(crate) fn shows(&self, id: SessionId) -> bool {
         // Until its caller joined the session it was made for, the window is bound to another.
-        let bound = self.session().is_none() || self.window.tabs.joined();
-        self.session() == Some(id) || (bound && self.connection.commands().focused() == id)
+        let bound = self.session.is_none() || self.link.lock().told.joined;
+        self.session == Some(id) || (bound && self.commands.focused() == id)
     }
 
-    /// Where the window was last, as the system said.
-    pub(crate) fn rect(&self) -> Option<Placed> {
-        self.rect
+    /// Has the window do `order` in its next frame; whether it has room for it.
+    pub(crate) fn order(&self, order: impl FnOnce(&mut Window) + Send + 'static) -> bool {
+        let is_sent = !matches!(self.orders.try_send(Box::new(order)), Err(TrySendError::Full(_)));
+        self.handle.wake();
+        is_sent
     }
 
-    /// The window's panels and its shell, which holds the project's tiles.
-    pub(crate) fn window(&self) -> &Window {
-        &self.window
+    /// What the window told and asked since the last call.
+    pub(crate) fn take_news(&self) -> News {
+        let asked = self.asked.try_iter().take(ASKS_MAX).collect();
+        let mut link = self.link.lock();
+        let ended = link.told.ended;
+        News {
+            asked,
+            ended,
+            early: if ended { std::mem::take(&mut link.early) } else { Vec::new() },
+            hunts: std::mem::take(&mut link.hunts),
+            has_desk: std::mem::take(&mut link.has_desk),
+        }
     }
 
-    /// The window, to lay out the project's tiles.
-    pub(crate) fn window_mut(&mut self) -> &mut Window {
-        &mut self.window
+    /// Whether the OS window is gone without a word, such as one the system had no graphics for.
+    pub(crate) fn is_lost(&self) -> bool {
+        self.opening.is_none() && !self.handle.is_open()
     }
 
-    /// The window's shell, to arrange its tiles.
-    pub(crate) fn shell_mut(&mut self) -> &mut Shell {
-        &mut self.window.shell
+    /// What the window and the app know of each other. Never keep it over another call.
+    pub(crate) fn link(&self) -> MutexGuard<'_, Link> {
+        self.link.lock()
     }
 
-    /// The keeping of the window's session, which asks before the app quits.
-    pub(crate) fn keeper_mut(&mut self) -> &mut sw_session_ui::Keeper {
-        &mut self.window.keeper
+    /// The link, for an order to answer into.
+    pub(crate) fn linked(&self) -> Linked {
+        self.link.clone()
     }
 
-    /// Whether the window's session closed.
-    pub(crate) fn ended(&self) -> bool {
-        self.window.tabs.ended()
+    /// Has the window ask about the unsaved changes of session `asks`, or of none; it asks until it is answered.
+    pub(crate) fn ask_before_quit(&self, asks: Option<SessionId>) {
+        let mut link = self.link.lock();
+        // an answer the app has not read yet stands
+        let asks = asks.filter(|_| link.answer.is_none());
+        let is_new = link.quit_asks != asks;
+        link.quit_asks = asks;
+        drop(link);
+        if is_new {
+            self.handle.wake();
+        }
     }
 
-    /// The saved path of the window's project; `None` for one never saved.
-    pub(crate) fn path(&self) -> Option<&str> {
-        self.window.tabs.path_of(self.session()?)
+    /// Has the window send its project back to the main one.
+    pub(crate) fn send_back(&self) {
+        self.link.lock().wants_back = true;
+        self.handle.wake();
     }
 
     /// The window as a layout keeps it; `None` for a project never saved.
     pub(crate) fn kept(&self) -> Option<Kept> {
-        Some(Kept { project: self.path()?.to_owned(), rect: self.rect })
-    }
-
-    /// The notices of a window that never showed, such as why its project did not open.
-    pub(crate) fn take_early(&mut self) -> Vec<Notice> {
-        std::mem::take(&mut self.early)
-    }
-
-    /// The OS window.
-    pub(crate) fn viewport(&self) -> egui::ViewportId {
-        self.viewport
+        let link = self.link.lock();
+        Some(Kept { project: link.told.path.clone()?, rect: link.rect })
     }
 
     /// Brings the window to the front.
-    pub(crate) fn raise(&self, ctx: &egui::Context) {
-        ctx.send_viewport_cmd_to(self.viewport, egui::ViewportCommand::Focus);
+    pub(crate) fn raise(&self) {
+        self.handle.raise();
     }
 
-    /// Runs the logic of the window's tiles in a frame that does not draw them: an agent's phase is noted there, and a
-    /// quit asks by it (AI-25). `ctx` is the main window's. A window that is drawn runs it itself, with its own input.
-    pub(crate) fn logic(&mut self, ctx: &egui::Context) {
-        // eframe draws no window at all while it knows the main one to be hidden
-        let is_main_hidden = ctx.input(|input| input.viewport().visible() == Some(false));
-        if is_main_hidden || !self.is_drawn {
-            self.window.shell.logic(ctx);
-        }
+    /// Closes the window.
+    pub(crate) fn close(self) {
+        self.link.lock().leaves = true;
+        self.handle.close();
+        self.handle.wake();
     }
+}
 
-    /// Takes the window's news and draws it in its viewport, once its connection joined its session; what the
-    /// person asked of the app there. A close of the OS window asks [Asked::Back]. A window on a hidden workspace is
-    /// not drawn, and nothing is asked there.
-    pub(crate) fn show(&mut self, ctx: &egui::Context, layered: &mut Layered, waits: crate::edit::Waits) -> Vec<Asked> {
-        let notices = self.window.poll(ctx);
-        let (Some(id), true) = (self.session(), self.window.tabs.joined()) else {
-            self.early.extend(notices);
-            return Vec::new();
-        };
-        self.window.tell(notices);
-        let first = !std::mem::replace(&mut self.shown, true);
-        let name = self.window.tabs.name_of(id).unwrap_or("project");
-        let mut builder = egui::ViewportBuilder::default().with_title(format!("{name} - {DISPLAY_NAME}"));
-        if let Some(at) = self.at.take() {
-            builder = builder.with_position(at.min).with_inner_size(at.size());
-        }
-        let window = &mut self.window;
-        // only a frame's first pass sees its clicks and the close, and egui may discard that pass and run another
-        let mut asked: Vec<_> = first.then_some(Asked::Shown(id)).into_iter().collect();
-        let rect = ve_native::show_window(ctx, self.viewport, builder, |ui, class| {
-            let (out, picks) = window.frame(ui, layered, waits);
-            asked.extend(picks);
-            // drawn inside the main window, it sees that window's close, which is the app's
-            if out.closing && class != egui::ViewportClass::EmbeddedWindow {
-                asked.push(Asked::Back);
-            }
-            ui.ctx().input(|input| input.viewport().outer_rect)
-        });
-        let was_drawn = std::mem::replace(&mut self.is_drawn, rect.is_some());
-        if was_drawn && !self.is_drawn {
-            ctx.request_repaint(); // this frame ran no logic of the tiles: the next one does
-        }
-        self.rect = rect.flatten().or(self.rect);
-        asked
-    }
+/// The title of the window of the project named `name`.
+pub(crate) fn title(name: Option<&str>) -> String {
+    format!("{} - {DISPLAY_NAME}", name.unwrap_or("project"))
 }

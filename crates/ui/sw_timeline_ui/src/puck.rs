@@ -6,6 +6,7 @@ use eventfull_time::FloatSecs;
 use eventfull_timeline::active;
 use eventfull_timeline::widget::Timeline;
 use eventfull_view::{Orientation, ViewState, Viewport};
+use sw_panels::across::Across;
 
 /// The longest frame a puck's motion counts: a frame after a pause does not jump the view.
 const FRAME_MAX: FloatSecs = FloatSecs::of(0.1);
@@ -21,23 +22,23 @@ pub struct Puck {
 }
 
 /// The puck given for a frame, one for the app's windows: the app gives it only while it has the focus.
-fn puck_id() -> egui::Id {
-    egui::Id::new("sw_timeline_ui::puck")
-}
+#[derive(Default)]
+struct Given(Option<Puck>);
 
-/// Gives the timelines what the puck asks of this frame. The app calls it before they draw.
+/// Gives the timelines what the puck asks of this frame, and wakes the window whose timeline takes it. The app calls it
+/// before they draw.
 pub fn give_puck(ctx: &egui::Context, puck: Puck) {
-    ctx.data_mut(|data| data.insert_temp(puck_id(), puck));
+    Across::of(ctx).change(|Given(given)| *given = Some(puck));
 }
 
 /// Forgets what the app gave and no timeline took. The app calls it before it gives a frame's puck.
 pub fn forget_puck(ctx: &egui::Context) {
-    ctx.data_mut(|data| data.remove_temp::<Puck>(puck_id()));
+    Across::of(ctx).with(|Given(given)| *given = None);
 }
 
 /// What the app gave for this frame and no timeline took yet.
 pub fn given_puck(ctx: &egui::Context) -> Option<Puck> {
-    ctx.data(|data| data.get_temp::<Puck>(puck_id()))
+    Across::of(ctx).with(|Given(given)| *given)
 }
 
 impl crate::drawn::Drawn {
@@ -47,7 +48,7 @@ impl crate::drawn::Drawn {
         if !active::takes_keys(ctx, self.timeline.id()) {
             return Ok(());
         }
-        let Some(puck) = ctx.data_mut(|data| data.remove_temp::<Puck>(puck_id())) else {
+        let Some(puck) = Across::of(ctx).show(ctx, |Given(given)| given.take()) else {
             return Ok(());
         };
         steer(

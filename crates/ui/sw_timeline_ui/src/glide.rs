@@ -6,28 +6,28 @@ use core::time::Duration;
 use eventfull_timeline::active;
 use eventfull_timeline::theme::Theme;
 use eventfull_view::{ViewContext, ViewState};
-use sw_api_types::RunId;
+use sw_api_types::{RunId, SessionTime};
 use sw_capture::{Tick, TickSpan};
 use sw_commands::Commands;
+use sw_panels::across::Across;
 
 /// Most runs waiting for a timeline to glide to them; the app gives at most a few per frame.
 const RUNS_MAX: usize = 64;
 
 /// The runs given and not taken yet, one list for the app's windows.
-fn runs_id() -> egui::Id {
-    egui::Id::new("sw_timeline_ui::glide_runs")
-}
+#[derive(Default)]
+struct Waiting(Vec<RunId>);
 
 /// Gives the timelines `runs` to glide to: the active one fits the span they cover with the runs given before it.
-/// Past 64 waiting, the rest are not glided to.
+/// Past 64 waiting, the oldest are not glided to.
 pub fn glide_to_runs(ctx: &egui::Context, runs: &[RunId]) {
     if runs.is_empty() {
         return;
     }
-    ctx.data_mut(|data| {
-        let waiting = data.get_temp_mut_or_default::<Vec<RunId>>(runs_id());
-        let room = RUNS_MAX.saturating_sub(waiting.len());
-        waiting.extend(runs.iter().copied().take(room));
+    Across::of(ctx).change(|Waiting(waiting)| {
+        waiting.extend(runs);
+        let over = waiting.len().saturating_sub(RUNS_MAX);
+        waiting.drain(..over);
     });
 }
 
@@ -44,9 +44,17 @@ pub(crate) fn open(view: &mut ViewState, commands: &Commands, context: &ViewCont
     view.link(context).map_err(|e| e.to_string())
 }
 
-/// The runs given and not taken yet; they are taken.
-fn take(ctx: &egui::Context) -> Vec<RunId> {
-    ctx.data_mut(|data| data.remove_temp::<Vec<RunId>>(runs_id())).unwrap_or_default()
+/// The spans of the runs given and not taken yet that the session of `commands` lists; they are taken. A run of another
+/// session waits for the timeline of its own, in whichever window.
+fn take(ctx: &egui::Context, commands: &Commands) -> Vec<(SessionTime, SessionTime)> {
+    let across = Across::of(ctx);
+    let waiting = across.show(ctx, |Waiting(waiting)| waiting.clone());
+    let own = waiting.into_iter().filter_map(|run| Some((run, commands.run_span(run)?)));
+    let (runs, spans): (Vec<_>, Vec<_>) = own.unzip();
+    if !runs.is_empty() {
+        across.with(|Waiting(waiting)| waiting.retain(|run| !runs.contains(run)));
+    }
+    spans
 }
 
 impl crate::drawn::Drawn {
@@ -56,8 +64,7 @@ impl crate::drawn::Drawn {
         if active::active(ctx).is_some_and(|id| id != self.timeline.id()) {
             return Ok(());
         }
-        let spans = take(ctx).into_iter().filter_map(|run| commands.run_span(run));
-        let Some((start, end)) = spans.reduce(|(s0, e0), (s1, e1)| (s0.min(s1), e0.max(e1))) else {
+        let Some((start, end)) = take(ctx, commands).into_iter().reduce(|(s0, e0), (s1, e1)| (s0.min(s1), e0.max(e1))) else {
             return Ok(());
         };
         let Some(span) = TickSpan::new(Tick(start.raw()), Tick(end.raw())) else {

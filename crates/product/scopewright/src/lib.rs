@@ -15,19 +15,23 @@ mod inputs;
 mod lasso;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod logging;
+mod look;
 mod names;
 mod own_layout;
 mod own_tabs;
 pub mod pages;
 mod pictures;
+mod project_app;
 mod project_window;
 mod puck;
 mod reach;
 mod record;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod runtime;
+mod scene;
 pub mod session;
 pub mod settings;
+mod shells;
 #[cfg(unix)]
 mod stop;
 #[cfg(not(target_arch = "wasm32"))]

@@ -22,16 +22,16 @@ pub(super) fn give_settings(commands: &Commands, layered: &Layered, shell: &Shel
     commands.use_analysis_settings(settings.analysis);
     commands.use_export_settings(settings.exports);
     commands.use_agents_settings(settings.agents());
-    give_scripts(commands, layered);
+    give_scripts(commands, settings);
 }
 
-/// Lets `commands` run scripts as the settings of `layered` say. A browser page has no thread for a run, so there the
+/// Lets `commands` run scripts as `settings` say. A browser page has no thread for a run, so there the
 /// commands refuse, saying so (PLAT-6).
-pub(super) fn give_scripts(commands: &Commands, layered: &Layered) {
+pub(super) fn give_scripts(commands: &Commands, settings: &sw_settings::Settings) {
     #[cfg(not(target_arch = "wasm32"))]
-    commands.use_scripts(std::sync::Arc::new(sw_script_rhai::Rhai), layered.settings().scripts());
+    commands.use_scripts(std::sync::Arc::new(sw_script_rhai::Rhai), settings.scripts());
     #[cfg(target_arch = "wasm32")]
-    let _ = (commands, layered);
+    let _ = (commands, settings);
 }
 
 /// Warns that the last start failed before its window appeared, so the saved state was moved away.

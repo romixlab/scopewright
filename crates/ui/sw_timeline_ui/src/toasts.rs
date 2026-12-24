@@ -1,16 +1,17 @@
 //! The toasts of results that were not computed (TL-330): a short notice with the lane's name and the reason, over the
 //! window's bottom right, for a while. The lane's light keeps the reason after it went.
 //!
-//! Every timeline of a window raises into the same toasts, one per lane, so two tiles of one session tell a refusal once.
+//! Every timeline of every window raises into the same toasts, one per lane, so two tiles of one session tell a refusal
+//! once. A window with a timeline shows them; one closed in a window goes in all.
 
 use egui::{Align, Align2, Area, Context, Frame, Id, Layout, Margin, Order, Rect, RichText, Stroke, Ui, vec2};
-use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 use sw_api_types::TrackId;
+use sw_panels::across::{Across, time};
 use ve_theme::icons::ph;
 use ve_theme::{ActionButton, Tokens, Tone, UiExt as _};
 
-/// How long a toast stays, in seconds of egui's time.
+/// How long a toast stays, in seconds.
 const STAYS: f64 = 12.0;
 
 /// Most toasts kept: past it the oldest go, and their lanes' lights still say why.
@@ -26,61 +27,61 @@ struct Toast {
     /// What the lane is called.
     lane: String,
     why: String,
-    /// The egui time it goes at.
+    /// When it goes, on the clock of all windows.
     until: f64,
 }
 
-/// The toasts of a window, oldest first.
+/// The toasts of all windows, oldest first.
 #[derive(Debug, Default)]
-struct Toasts {
-    list: Vec<Toast>,
-    /// The pass of egui they were last drawn in.
-    drawn: Option<u64>,
+struct Toasts(Vec<Toast>);
+
+/// The id of the area of a window's toasts, and of the pass they were last drawn in.
+fn id(ctx: &Context) -> Id {
+    Id::new("not-computed-toasts").with(ctx.viewport_id())
 }
 
-/// The toasts of the window of `ctx`.
-fn toasts(ctx: &Context) -> Arc<Mutex<Toasts>> {
-    ctx.data_mut(|data| data.get_temp_mut_or_default::<Arc<Mutex<Toasts>>>(id()).clone())
-}
-
-/// The id of the toasts and of their area.
-fn id() -> Id {
-    Id::new("not-computed-toasts")
+/// Whether this pass of the window of `ctx` drew the toasts already, for another timeline.
+fn is_drawn(ctx: &Context) -> bool {
+    // both ask the context, which is locked inside `data_mut`
+    let (id, pass) = (id(ctx), ctx.cumulative_pass_nr());
+    ctx.data_mut(|data| data.get_temp_mut_or_default::<Option<u64>>(id).replace(pass)) == Some(pass)
 }
 
 /// Tells that the result of `track`, called `lane`, was not computed, and `why`, in place of what was told of it before.
 pub(crate) fn raise(ctx: &Context, track: TrackId, (lane, why): (String, String)) {
-    let until = ctx.input(|input| input.time) + STAYS;
-    let toasts = toasts(ctx);
-    let list = &mut toasts.lock().unwrap_or_else(PoisonError::into_inner).list;
-    list.retain(|toast| toast.track != track);
-    list.push(Toast { track, lane, why, until });
-    let over = list.len().saturating_sub(TOASTS_MAX);
-    list.drain(..over);
+    let until = time(ctx) + STAYS;
+    Across::of(ctx).change(|Toasts(list)| {
+        list.retain(|toast| toast.track != track);
+        list.push(Toast { track, lane, why, until });
+        let over = list.len().saturating_sub(TOASTS_MAX);
+        list.drain(..over);
+    });
 }
 
 /// Draws the toasts, the newest lowest, once a pass, and takes away those whose time is over.
 pub(crate) fn show(ctx: &Context) {
-    let toasts = toasts(ctx);
-    let mut toasts = toasts.lock().unwrap_or_else(PoisonError::into_inner);
-    let now = ctx.input(|input| input.time);
-    toasts.list.retain(|toast| toast.until > now);
-    let Some(next) = toasts.list.iter().map(|toast| toast.until).reduce(f64::min) else {
+    let now = time(ctx);
+    let across = Across::of(ctx);
+    let list = across.show(ctx, |Toasts(list)| {
+        list.retain(|toast| toast.until > now);
+        list.clone()
+    });
+    let Some(next) = list.iter().map(|toast| toast.until).reduce(f64::min) else {
         return;
     };
-    if toasts.drawn.replace(ctx.cumulative_pass_nr()) == Some(ctx.cumulative_pass_nr()) {
+    if is_drawn(ctx) {
         return;
     }
     ctx.request_repaint_after(Duration::try_from_secs_f64(next - now).unwrap_or_default());
     let t = Tokens::of(ctx, ctx.theme());
     let mut closed = None;
     let offset = -vec2(t.space.l, t.chrome.bottom_bar + t.space.l);
-    let area = Area::new(id()).order(Order::Foreground).anchor(Align2::RIGHT_BOTTOM, offset);
+    let area = Area::new(id(ctx)).order(Order::Foreground).anchor(Align2::RIGHT_BOTTOM, offset);
     area.show(ctx, |ui| {
         ui.set_width(t.chrome.toast_width);
         ui.spacing_mut().item_spacing.y = t.chrome.toast_gap;
-        let older = toasts.list.len().saturating_sub(usize::from(t.chrome.toast_max));
-        let (older, newest) = toasts.list.split_at(older);
+        let older = list.len().saturating_sub(usize::from(t.chrome.toast_max));
+        let (older, newest) = list.split_at(older);
         if !older.is_empty() {
             let count = format!("{} older", older.len());
             let (header, _) = ve_basics::fold_rest(ui, "not-computed-older", count, |ui| {
@@ -94,7 +95,9 @@ pub(crate) fn show(ctx: &Context) {
             draw(ui, &t, toast, &mut closed);
         }
     });
-    toasts.list.retain(|toast| Some(toast.track) != closed);
+    if closed.is_some() {
+        across.change(|Toasts(list)| list.retain(|toast| Some(toast.track) != closed));
+    }
 }
 
 /// Draws `toast`; a click on its cross names its track in `closed`.

@@ -2,8 +2,7 @@
 //! the person picks of several, and the keyboard goes to that agent's tile.
 
 use eframe::egui;
-use egui::emath::GuiRounding as _;
-use egui::{Id, ViewportId};
+use egui::Id;
 use im_promise::{Failure, Promise};
 use std::sync::Arc;
 use sw_agent::TileId;
@@ -11,16 +10,19 @@ use sw_agent_ui::AgentWidget;
 use sw_api::sw_api_types::SessionId;
 use sw_api::sw_picture_api::{PictureError, PictureOwned};
 use sw_commands::PICTURE_TASK;
+use sw_panels::across::WindowId;
 use ve_app::prelude::Widget;
-use ve_picture::{Outline, Place};
+use ve_picture::Outline;
 
 use super::App;
-use super::placing::bring;
-use crate::lasso::{self, Answer, Ground, Mark, Question};
-use crate::pictures::{Shown, key};
+use super::placing::{Hunt, Of};
+use crate::lasso::{self, Answer, Mark, Question};
+use crate::scene::{self, Ground};
 
 /// The lasso between its release and the agent that gets it: one, as a new one takes its place.
 pub(super) struct Lassoed {
+    /// The window it was drawn in.
+    window: WindowId,
     outline: Outline,
     session: SessionId,
     ground: Ground,
@@ -41,12 +43,10 @@ impl App {
     /// Follows the lasso, before the frame draws: takes up the one just drawn, gives it once its picture is there, and
     /// follows what the person answered.
     pub(super) fn follow_lasso(&mut self, ctx: &egui::Context) {
-        if lasso::is_used(ctx) {
-            self.tell_places(ctx);
-        }
-        if let Some(outline) = ve_picture::lasso_drawn(ctx) {
+        lasso::follow(ctx);
+        if let Some(drawn) = lasso::take_drawn(ctx) {
             lasso::ask(ctx, None);
-            self.lassoed = Some(self.taken_up(ctx, outline));
+            self.lassoed = Some(self.taken_up(ctx, drawn));
         }
         let answer = lasso::take_answer(ctx);
         let Some(mut lassoed) = self.lassoed.take() else { return };
@@ -56,7 +56,7 @@ impl App {
                 self.lassoed = Some(lassoed);
                 return;
             }
-            Err(why) => return lasso::refuse(ctx, lassoed.outline.window, why),
+            Err(why) => return lasso::refuse(ctx, lassoed.window, why),
         };
         let agents = self.session.commands().agents_in(lassoed.session);
         if matches!(answer, Some(Answer::Cancel)) {
@@ -69,6 +69,7 @@ impl App {
             None => lassoed.asked.take().flatten(),
         };
         let question = Question {
+            window: lassoed.window,
             outline: lassoed.outline.clone(),
             agents,
             refused: refused.clone(),
@@ -95,25 +96,29 @@ impl App {
     /// Opens a tile of agents in the project `session`: the person starts one there.
     fn open_agents(&mut self, session: SessionId) {
         let tile: Box<dyn Widget> = Box::<AgentWidget>::default();
-        self.window_of(Some(session)).open_widget(Some(session), (tile, None));
+        self.open_in(Some(session), (tile, None));
     }
 
-    /// The lasso `outline` in the project its window shows, its picture on the way.
-    fn taken_up(&self, ctx: &egui::Context, outline: Outline) -> Lassoed {
-        let windows = self.shown_windows();
-        let window = windows.iter().find(|shown| shown.viewport == outline.window);
-        let window = window.or_else(|| windows.iter().find(|shown| has_window(ctx, shown, outline.window)));
-        let session = window.and_then(|shown| shown.session).unwrap_or_else(|| self.session.commands().focused());
-        let ground = ground_of(ctx, &windows, (&outline, window));
+    /// The lasso `outline` in the project its `window` shows, its picture on the way.
+    fn taken_up(&self, ctx: &egui::Context, (window, outline): (WindowId, Outline)) -> Lassoed {
+        let shown = scene::windows(ctx).into_iter().find(|shown| shown.id == window);
+        let under = shown.as_ref().and_then(|shown| shown.under(&outline));
+        // a window of tiles shows the project of its tile
+        let session = shown
+            .as_ref()
+            .and_then(|shown| shown.session.or_else(|| shown.tiles.iter().find_map(|tile| tile.seen.project)));
+        let session = session.unwrap_or_else(|| self.session.commands().focused());
+        let ground = under.and_then(scene::Tile::ground).or(shown.as_ref().map(|shown| shown.page)).unwrap_or(Id::NULL);
         let commands = self.session.commands().clone();
-        let pixels = self.pictures.lasso(ctx, outline.clone());
-        let picture = Promise::spawn(&self.calls, "lasso", async move {
+        let pixels = self.pictures.lasso(ctx, (window, outline.clone()));
+        let picture = Promise::spawn(&self.host.calls, "lasso", async move {
             // the app went away with the lasso
             let develop = pixels.await.unwrap_or(Err(PictureError::Late)).map_err(|why| why.to_string())?;
             let developed = commands.blocking(PICTURE_TASK, develop).await.map_err(|why| why.to_string())?;
             developed.map_err(|why| why.to_string())
         });
         Lassoed {
+            window,
             outline,
             session,
             ground,
@@ -127,9 +132,8 @@ impl App {
         let session = lassoed.session;
         let commands = self.session.commands().clone();
         let link = commands.give_lasso((session, tile), picture).map_err(|why| why.to_string())?;
-        let is_its = |widget: &dyn Widget| sw_agent_ui::tile_of(widget) == Some(tile);
         // a tile that floats or has an OS window of its own is seen already
-        let _is_in_a_tab = self.all_windows().into_iter().any(|window| bring(window, session, &is_its));
+        self.hunt(Hunt::new(session, Of::Agent(tile), self.places_from(session)));
         if let Some(card) = commands.link_card(session, link) {
             let outline = lassoed.outline.clone();
             lasso::given(
@@ -139,29 +143,13 @@ impl App {
                     link,
                     target: card.link.target,
                     tile,
+                    window: lassoed.window,
                     outline,
                     ground: lassoed.ground,
                 },
             );
         }
         Ok(())
-    }
-
-    /// Tells the windows where the agents' tiles are and what each window shows; raises the one of the agent the
-    /// keyboard goes to.
-    fn tell_places(&self, ctx: &egui::Context) {
-        let windows = self.shown_windows();
-        let tiles = windows.iter().flat_map(|shown| shown.window.shell.open_widgets());
-        let places = tiles.filter_map(|open| Some((sw_agent_ui::tile_of(open.widget)?, open.frame.place(ctx)?)));
-        let places: Vec<(TileId, Place)> = places.collect();
-        let tiles = tiles_shown(ctx, &windows).map(|(ground, _)| ground);
-        let grounds = windows.iter().map(page_of).chain(tiles).collect();
-        lasso::follow(ctx, places, grounds);
-        let window = lasso::keys_window(ctx);
-        let is_in_front = |window| ctx.input(|input| input.raw.viewports.get(&window).and_then(|info| info.focused));
-        if let Some(window) = window.filter(|window| is_in_front(*window) == Some(false)) {
-            ctx.send_viewport_cmd_to(window, egui::ViewportCommand::Focus);
-        }
     }
 }
 
@@ -187,35 +175,4 @@ impl Lassoed {
             Some(Err(failed)) => Err(failed.to_string()),
         }
     }
-}
-
-/// Whether a tile of the window `shown` has the OS window `window`.
-fn has_window(ctx: &egui::Context, shown: &Shown<'_>, window: ViewportId) -> bool {
-    let mut places = shown.window.shell.open_widgets().filter_map(|open| open.frame.place(ctx));
-    places.any(|place| place.window == window)
-}
-
-/// What `outline` was drawn on: the tile that has the most of it, else the page of `window`.
-fn ground_of(ctx: &egui::Context, windows: &[Shown<'_>], (outline, window): (&Outline, Option<&Shown<'_>>)) -> Ground {
-    let under = tiles_shown(ctx, windows).filter(|(_, place)| place.window == outline.window && outline.touches(place.rect));
-    let shared = |place: &Place| place.rect.intersect(outline.bounds()).area();
-    let under = under.max_by(|(_, a), (_, b)| shared(a).total_cmp(&shared(b))).map(|(ground, _)| ground);
-    under.or_else(|| window.map(page_of)).unwrap_or(Id::NULL)
-}
-
-/// The tiles of `windows` on the screen, each where it is: one that moved is another ground, as the outline stays.
-fn tiles_shown<'a>(ctx: &'a egui::Context, windows: &'a [Shown<'_>]) -> impl Iterator<Item = (Ground, Place)> + 'a {
-    windows.iter().flat_map(move |shown| {
-        shown.window.shell.open_widgets().filter_map(move |open| {
-            let place = open.frame.place(ctx)?;
-            let at = place.rect.round_ui();
-            let at = [at.min.x, at.min.y, at.max.x, at.max.y].map(f32::to_bits);
-            Some((Id::new((key(shown.viewport, &open), at)), place))
-        })
-    })
-}
-
-/// The page the window `shown` is on.
-fn page_of(shown: &Shown<'_>) -> Ground {
-    Id::new((shown.session, shown.window.page().key()))
 }

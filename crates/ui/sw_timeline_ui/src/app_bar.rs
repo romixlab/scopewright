@@ -4,7 +4,7 @@
 //! window's width at its right. While a window shows one timeline, the app's bar holds the readout at its left and the
 //! tools and the width at its right instead, and the timeline hides its own bar; the app's transport (module
 //! `transport`) stands for the timeline's. While it shows two or more, each keeps its
-//! own. The window's bar and its timelines meet in egui's data, per viewport: each frame the window takes the
+//! own. The window's bar and its timelines meet in egui's data, per viewport, as both belong to the window: each frame the window takes the
 //! timelines the frame before showed ([app_bar]), each timeline shown says so and gives its parts ([Hosting]), and a
 //! click on the app bar's copy comes back to the timeline as an ask.
 
