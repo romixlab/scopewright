@@ -11,6 +11,27 @@ pub struct Function {
     pub at: Position,
 }
 
+/// The place of a function among those of its text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FunctionIndex(usize);
+
+impl FunctionIndex {
+    /// Each of `functions`, all those of a text, with its place.
+    pub fn each(functions: &[Function]) -> impl Iterator<Item = (Self, &Function)> {
+        functions.iter().enumerate().map(|(index, function)| (Self(index), function))
+    }
+
+    /// The place as a number, 0 the first.
+    pub const fn get(self) -> usize {
+        self.0
+    }
+
+    /// The scope of the function's variables: 0 is the text outside functions.
+    pub const fn scope(self) -> usize {
+        self.0 + 1
+    }
+}
+
 /// The functions of `ast`.
 ///
 /// The engine keeps the type of a body to itself, but it walks through one: a tree with only that function in it gives

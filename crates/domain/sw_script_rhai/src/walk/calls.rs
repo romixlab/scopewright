@@ -3,6 +3,7 @@
 use super::chain::data;
 use super::held::Held;
 use super::scan::{Scan, THIS};
+use super::text::FunctionIndex;
 use super::waits::is_wait;
 use super::words::{is_changing, is_plain, is_reading, takes_a_name};
 use rhai::{Array, Dynamic, Expr, FnCallExpr, FnPtr, Map, Position};
@@ -141,24 +142,25 @@ impl Scan<'_> {
     }
 
     /// A call of the text's own function `index`, on the value `this` of a variable when it is called as a method.
-    pub fn call_own(&mut self, index: usize, args: &[Held], this: Option<(&Held, Option<&str>)>) -> Held {
-        self.called.insert((self.scope, index));
+    pub fn call_own(&mut self, index: FunctionIndex, args: &[Held], this: Option<(&Held, Option<&str>)>) -> Held {
+        self.called.insert((self.scope, index.get()));
         let functions = self.functions;
-        for (param, arg) in functions[index].params.iter().zip(args) {
-            self.bind(index + 1, param, arg);
+        let scope = index.scope();
+        for (param, arg) in functions[index.get()].params.iter().zip(args) {
+            self.bind(scope, param, arg);
         }
         if let Some((held, owner)) = this {
-            self.bind(index + 1, THIS, held);
+            self.bind(scope, THIS, held);
             if let Some(owner) = owner {
                 // the function may have changed it; the variable holds that, or a list or a map with it
-                let after = self.variable_of(index + 1, THIS);
+                let after = self.variable_of(scope, THIS);
                 self.assign(owner, &after.contained().or(&after));
                 if self.changes_this(index) {
                     self.change(owner);
                 }
             }
         }
-        self.known[index].returned.clone()
+        self.known[index.get()].returned.clone()
     }
 
     /// A call of a function of the language on `first` with `args`; `owner` is the variable `first` is in. It may keep
@@ -199,19 +201,20 @@ impl Scan<'_> {
     }
 
     /// Whether the function `index` of the text may change the value it is called on.
-    fn changes_this(&self, index: usize) -> bool {
-        self.changed.contains(&(index + 1, THIS.to_owned()))
+    fn changes_this(&self, index: FunctionIndex) -> bool {
+        self.changed.contains(&(index.scope(), THIS.to_owned()))
     }
 
     /// Whether some function that a value may be changes the value it is called on.
     fn pointed_changes_this(&self) -> bool {
-        (0..self.known.len()).any(|index| self.known[index].is_pointed && self.changes_this(index))
+        let mut own = FunctionIndex::each(self.functions);
+        own.any(|(index, _)| self.known[index.get()].is_pointed && self.changes_this(index))
     }
 
     /// Whether `arg` may be a function that changes the element it gets as `this`: `list.for_each(|| this = 0)`.
     pub fn changes_element(&self, arg: &Expr) -> bool {
         let is_changing = |name: &str| {
-            let mut own = self.functions.iter().enumerate();
+            let mut own = FunctionIndex::each(self.functions);
             own.any(|(index, function)| function.name == name && self.changes_this(index))
         };
         match arg {

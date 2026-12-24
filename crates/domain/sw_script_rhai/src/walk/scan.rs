@@ -5,7 +5,7 @@
 
 use super::chain::Write;
 use super::held::Held;
-use super::text::{Function, Lines};
+use super::text::{Function, FunctionIndex, Lines};
 use crate::engine::place;
 use crate::node::root;
 use rhai::{ASTFlags, Expr, Position, Stmt};
@@ -75,7 +75,7 @@ pub struct Scan<'a> {
     pub makes_next: bool,
     /// The scope that is looked at: 0 for the text outside functions, then one for each function.
     pub scope: usize,
-    own: BTreeMap<(&'a str, usize), Vec<usize>>,
+    own: BTreeMap<(&'a str, usize), Vec<FunctionIndex>>,
     variables: BTreeMap<String, Variable>,
     methods: BTreeSet<&'a str>,
     properties: BTreeSet<&'a str>,
@@ -95,8 +95,8 @@ impl<'a> Scan<'a> {
             let of_kind = table.iter().filter(move |command| (command.kind == CommandKind::Property) == is_property);
             of_kind.map(|command| command.item.ident.as_str()).collect()
         };
-        let mut own: BTreeMap<_, Vec<usize>> = BTreeMap::new();
-        for (index, function) in functions.iter().enumerate() {
+        let mut own: BTreeMap<_, Vec<FunctionIndex>> = BTreeMap::new();
+        for (index, function) in FunctionIndex::each(functions) {
             own.entry((function.name.as_str(), function.params.len())).or_default().push(index);
         }
         Self {
@@ -279,7 +279,7 @@ impl<'a> Scan<'a> {
     }
 
     /// The functions of the text with the name `name` and `params` parameters.
-    pub fn find(&self, name: &str, params: usize) -> Vec<usize> {
+    pub fn find(&self, name: &str, params: usize) -> Vec<FunctionIndex> {
         self.own.get(&(name, params)).cloned().unwrap_or_default()
     }
 

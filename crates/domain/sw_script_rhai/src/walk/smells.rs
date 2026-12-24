@@ -1,6 +1,7 @@
 //! What a text means, when that is hardly what was meant.
 
 use super::scan::Scan;
+use super::text::FunctionIndex;
 use super::words::is_changing;
 use rhai::{Expr, FnCallExpr, Position};
 
@@ -87,7 +88,7 @@ impl Scan<'_> {
 
     /// Warns when `call` changes its first argument and that is a copy: `push(this.rest, 1)`. `own` are the functions
     /// of the text it calls; what one of them gives back may be the changed value, so only a call that `is_alone` counts.
-    pub fn copies(&mut self, call: &FnCallExpr, at: Position, own: &[usize], is_alone: bool) {
+    pub fn copies(&mut self, call: &FnCallExpr, at: Position, own: &[FunctionIndex], is_alone: bool) {
         let Some(first) = call.args.first().filter(|_| self.is_noting()) else {
             return;
         };
@@ -101,9 +102,9 @@ impl Scan<'_> {
             return;
         }
         let functions = self.functions;
-        let changes = |index: &&usize| {
-            let param = functions[**index].params.first();
-            param.is_some_and(|param| self.changed.contains(&(**index + 1, param.clone())))
+        let changes = |index: &&FunctionIndex| {
+            let param = functions[index.get()].params.first();
+            param.is_some_and(|param| self.changed.contains(&(index.scope(), param.clone())))
         };
         let Some(index) = own.iter().find(changes).filter(|_| is_alone) else {
             return;
@@ -112,7 +113,7 @@ impl Scan<'_> {
             Expr::Variable(..) => Some(shown(first)),
             _ => chain,
         };
-        if let (Some(target), Some(param)) = (target, functions[*index].params.first()) {
+        if let (Some(target), Some(param)) = (target, functions[index.get()].params.first()) {
             let rest = if call.args.len() > 1 { ".." } else { "" };
             let message = format!("`{name}` gets a copy: write `{target}.{name}({rest})`, and `this` for `{param}` in `{name}`");
             self.warning(at, message);
