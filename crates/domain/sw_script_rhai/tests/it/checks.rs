@@ -140,6 +140,24 @@ fn an_analysis_and_a_decoder_need_their_function() {
 }
 
 #[test]
+fn an_analysis_may_use_the_name_of_a_device() {
+    let mock = MockPortwright::start();
+    let mut table = fake_table();
+    for role in ["input", "chunk"] {
+        table.add(&format!("devices.{role}."), &[], &mock.api().api().expect("the mock has a model"));
+    }
+    let texts = [
+        ("fn analyse(input, settings) { let f = || input.plug; f.call(); input.plug }", ScriptUse::Analysis),
+        ("fn feed(chunk, out) { let input = chunk.plug; input }", ScriptUse::Decoder),
+    ];
+    for (text, used_as) in texts {
+        let mut found = Rhai.check(text, used_as, &table);
+        check::common(text, used_as, &mut found);
+        assert!(check::first_error(&found).is_none(), "{text}: it has no commands, so no such name: {found:?}");
+    }
+}
+
+#[test]
 fn a_number_without_its_unit_is_told_with_the_text_to_write() {
     let said = errors("pw0.set_level(3.3);");
     assert!(said.len() == 1 && said[0].contains("takes a voltage: write `q(\"3.3 V\")`"), "{said:?}");
