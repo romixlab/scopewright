@@ -79,9 +79,12 @@ fn is_of(source: &SourceRefOwned, info: &TrackInfoOwned) -> bool {
     of.is_some_and(|of| of.role == source.role && (source.path.is_empty() || of.path == source.path))
 }
 
-/// Whether the name, role and path of the track hold each of `words`, which are in lower case.
+/// Whether the name, file, role and path of the track hold each of `words`, which are in lower case.
 fn has_words(info: &TrackInfoOwned, words: &[String]) -> bool {
     let mut text = info.name.to_lowercase();
+    if let Some(file) = &info.file {
+        text = format!("{text} {}", file.to_lowercase());
+    }
     if let Some(source) = &info.source {
         text = format!("{text} {} {}", source.role.0.as_str(), source.path.as_str()).to_lowercase();
     }

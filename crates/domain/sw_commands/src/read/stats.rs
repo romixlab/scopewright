@@ -133,7 +133,7 @@ impl Opened<'_> {
             TrackKind::Points => self.by_type(range),
             TrackKind::State => self.by_value(range),
             TrackKind::Spans => self.by_length(range),
-            TrackKind::Unknown(_) => Ok(None),
+            TrackKind::Grid | TrackKind::Unknown(_) => Ok(None),
         }
     }
 

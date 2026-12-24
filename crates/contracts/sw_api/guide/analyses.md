@@ -1,8 +1,8 @@
 # Analyses and decoders
 
-An analysis runs as a job over a track and draws its result as a lane under it, for the person to see. Its values cannot
-be read over the tools yet: count and measure with `capture.items` and `capture.measure` (topic `find`), and start an
-analysis to show something.
+An analysis runs as a job over a track and draws its result as a lane under it, for the person to see. The result is a
+track of `capture.tracks`, whose `computed_from` names what it read; its items read like any other's (topic `find`). To
+count or measure once, `capture.measure` needs no analysis.
 
 1. The tracks: TRACK is an events track, SERIES one of kind Series.
 
@@ -17,7 +17,7 @@ analysis to show something.
 ```
 
    The other settings are `Filter`, `HeatMap`, `Spectrogram`, `Bursts` and `Operator`; `describe` gives their fields.
-   `Spectrogram` and `Bursts` need a series sampled at an even rate, and answer `NotSeries` for any other.
+   `Spectrogram` and `Bursts` need a series sampled at an even rate, a sound (6), and answer `NotSeries` for any other.
 
 3. How far the job is. JOB is the answer of the start. An analysis of a track that still records keeps running.
 
@@ -35,6 +35,27 @@ analysis to show something.
 
 ```json
 {"tool":"execute","arguments":{"path":"session.analyses.drop","args":{"track":"TRACK","kind":"Rate","lane":0}}}
+```
+
+6. A sound: FILE is the path of a WAV or FLAC file. The answer names the job that reads it; the track is there once
+   `session.jobs.one` says `Done`. `Ask` reads no large file at once: it answers `SpillAsked`; `First` in its place moves the session to disk, then reads.
+
+```json
+{"tool":"execute","arguments":{"path":"session.tapes.open_file","args":{"path":"FILE","spill":"Ask"}}}
+```
+
+```json
+{"tool":"query","arguments":{"path":"capture.tracks","args":{"filter":{"name":"sound"},"limit":100}}}
+```
+
+7. Its spectrogram and its bursts, with the settings the app starts with. Every field is needed.
+
+```json
+{"tool":"execute","arguments":{"path":"session.analyses.start","args":{"track":"SERIES","settings":{"Spectrogram":{"fft":"4096 sample","window":"Hann","overlap":"3072 sample","engine":"RustFft","channel":0}}}}}
+```
+
+```json
+{"tool":"execute","arguments":{"path":"session.analyses.start","args":{"track":"SERIES","settings":{"Bursts":{"channel":0,"short":"250 us","long":"500 ms","level":{"on":"-70 dB","off":"-76 dB"},"ratio":{"on":"12 dB","off":"6 dB"},"gap":"5 ms","longest":"1 s","fft":"256 sample"}}}}}
 ```
 
 `session.analyses.recompute` runs a stale result again. The decoders the app knows, for `session.sources.attach_decoder`:

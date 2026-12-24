@@ -107,7 +107,8 @@ async fn a_sound_files_track_is_found_through_capture_tracks_and_takes_bursts() 
     let page = capture.tracks(&Bench::agent(), filter, None, 10).await.expect("the tracks are listed");
     let found = page.tracks.iter().find(|info| info.track.run == run).expect("the file's track is listed");
     assert_eq!(found.kind, TrackKind::Series, "a series of samples");
-    assert_eq!(found.name.as_str(), "Sound ice.wav", "named after the file");
+    let file = found.file.as_ref().map(|file| file.as_str());
+    assert_eq!((found.name.as_str(), file), ("Sound", Some("ice.wav")), "as its lane, and its file");
 
     let job = session
         .analyses()

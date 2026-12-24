@@ -82,15 +82,79 @@ async fn list_pages_with_after() {
 
 /// command-api.md section 7, step 1.
 #[tokio::test(start_paused = true)]
-async fn describe_gives_the_schema_and_the_effects() {
+async fn describe_gives_the_effects_and_the_shape_in_short() {
     let bench = Bench::new().await;
     let described = bench.ok("describe", json!({ "path": "devices.pw0.plug.vbus_cycle" })).await;
     assert_eq!(described["effects"], json!(["actuate"]));
     assert_eq!(described["tool"], "execute");
+    assert_eq!(described["arguments"], "{off: \"1 ms\"}", "{described}");
+    let opens = bench.ok("describe", json!({ "path": "session.tapes.open_file" })).await;
+    assert_eq!(opens["tool"], "execute");
+    assert_eq!(opens["result"], "{Ok: FileOpened}");
+    assert!(opens["types"]["FileOpened"].as_str().is_some_and(|shape| shape.contains("Project")), "{opens}");
+    let errors = opens["error_names"][opens["errors"].as_str().expect("the errors' type")]
+        .as_array()
+        .expect("a list");
+    let told = |start: &str| errors.iter().any(|error| error.as_str().is_some_and(|error| error.starts_with(start)));
+    assert!(told("NotFound: No file at that path"), "{opens}");
+    assert!(told("Limit: ") && !told("Limit: {"), "one that wraps another names those: {opens}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn describe_gives_the_whole_schema_on_request() {
+    let bench = Bench::new().await;
+    let described = bench.ok("describe", json!({ "path": "devices.pw0.plug.vbus_cycle", "full": true })).await;
     assert!(described["arguments"]["properties"]["off"].is_object(), "the argument's schema: {described}");
     assert!(described["result"].is_object(), "the result's schema: {described}");
-    let read = bench.ok("describe", json!({ "path": "actors.me" })).await;
-    assert_eq!(read["tool"], "query");
+    let paths = ["session.tapes.open_file", "session.tapes.list", "devices.pw0.plug.vbus_cycle"];
+    let several = bench.ok("describe", json!({ "paths": paths, "full": true })).await;
+    assert_eq!(several["commands"].as_array().map(Vec::len), Some(3));
+    let text = several.to_string();
+    assert_eq!(text.matches("\"title\":\"SessionError\"").count(), 1, "a type two commands share is told once");
+    for reference in text.split("\"$ref\":\"#/$defs/").skip(1) {
+        let name = reference.split('"').next().expect("a name");
+        assert!(several["$defs"][name].is_object(), "{name} is defined");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn describe_takes_one_path_or_several() {
+    let bench = Bench::new().await;
+    let several = bench.ok("describe", json!({ "paths": ["session.new", "session.attach"] })).await;
+    let paths = several["commands"].as_array().expect("a list").iter().map(|told| told["path"].as_str());
+    assert_eq!(paths.collect::<Vec<_>>(), [Some("session.new"), Some("session.attach")]);
+    assert_eq!(several["error_names"].as_object().map(serde_json::Map::len), Some(1), "the errors once: {several}");
+    for wrong in [
+        json!({}),
+        json!({ "path": 1 }),
+        json!({ "path": "session.new", "paths": [] }),
+        json!({ "paths": [1] }),
+    ] {
+        let refused = bench.error("describe", wrong).await;
+        assert!(refused.contains("`paths`"), "{refused}");
+    }
+    let none = bench.error("describe", json!({ "paths": [] })).await;
+    assert!(none.contains("`paths` holds 1 to"), "{none}");
+}
+
+/// Most bytes of the short answer for one command.
+const SHORT_MAX: usize = 9_000;
+
+/// Every command is told in both forms, and the short one is short.
+#[tokio::test(start_paused = true)]
+async fn the_short_answer_is_short_for_every_command() {
+    let bench = Bench::new().await;
+    let page = bench.ok("list", json!({})).await;
+    let entries = page["commands"].as_array().expect("a list").iter();
+    let commands = entries.filter(|entry| !["area", "device"].contains(&entry["kind"].as_str().expect("a kind")));
+    let (mut short, mut full) = (0, 0);
+    for path in commands.map(|entry| entry["path"].as_str().expect("a path").replace("[i]", "[0]")) {
+        let size = bench.ok("describe", json!({ "path": path })).await.to_string().len();
+        assert!(size <= SHORT_MAX, "{path}: {size} bytes");
+        short += size;
+        full += bench.ok("describe", json!({ "path": path, "full": true })).await.to_string().len();
+    }
+    assert!(short * 5 < full, "all in short: {short} bytes, whole: {full}");
 }
 
 #[tokio::test(start_paused = true)]

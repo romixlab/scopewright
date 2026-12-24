@@ -17,8 +17,8 @@ use std::sync::atomic::Ordering;
 use sw_timeline_ui::{BACK, NEXT, STOP, THROUGH, TimelinePanel};
 use ww_si::Fixed;
 
-const PLAY: &str = "Play";
-const PAUSE: &str = "Pause";
+pub(crate) const PLAY: &str = "Play";
+pub(crate) const PAUSE: &str = "Pause";
 /// Nanoseconds in a second.
 const SEC_NS: i64 = 1_000_000_000;
 /// Where the recording stands before play.
@@ -32,7 +32,7 @@ const ROUND_NS: i64 = 1_000;
 const GLIDE_FRAMES: usize = 30;
 
 /// The timeline with the app's bar over the session `commands`, its playhead on `clock`.
-fn window(commands: TestSession, clock: &ManualPlayClock) -> Harness<'static, State> {
+pub(crate) fn window(commands: TestSession, clock: &ManualPlayClock) -> Harness<'static, State> {
     let mut panel = TimelinePanel::default();
     panel.set_play_clock(Arc::new(clock.clone()));
     let mut h = harness_of(commands, panel);
@@ -54,7 +54,7 @@ fn recording(clock: &ManualPlayClock) -> (Bench, Harness<'static, State>) {
 }
 
 /// Presses the bar's button `name`, and gives the timeline the frames to follow.
-fn press(h: &mut Harness<'static, State>, name: &str) {
+pub(crate) fn press(h: &mut Harness<'static, State>, name: &str) {
     button(h, name).click();
     h.run_steps(3);
 }
@@ -65,7 +65,7 @@ fn button<'h>(h: &'h Harness<'static, State>, name: &'h str) -> egui_kittest::No
 }
 
 /// Clicks the lanes a third of the way across: where that puts the playhead.
-fn put_playhead(h: &mut Harness<'static, State>) -> i64 {
+pub(crate) fn put_playhead(h: &mut Harness<'static, State>) -> i64 {
     let lanes = h.state().panel.lanes_rect().expect("the lanes are drawn");
     let at = pos2(lanes.left() + lanes.width() * 0.33, lanes.center().y);
     h.hover_at(at);
@@ -80,7 +80,7 @@ fn put_playhead(h: &mut Harness<'static, State>) -> i64 {
 }
 
 /// Where the playhead stands, nanoseconds of session time.
-fn playhead(h: &Harness<'static, State>) -> i64 {
+pub(crate) fn playhead(h: &Harness<'static, State>) -> i64 {
     h.state().panel.cursor().expect("a playhead").0
 }
 
@@ -90,7 +90,7 @@ fn view(h: &Harness<'static, State>) -> Window {
 }
 
 /// The playhead's clock goes on by [PLAYED_NS].
-fn play_on(h: &mut Harness<'static, State>, clock: &ManualPlayClock) {
+pub(crate) fn play_on(h: &mut Harness<'static, State>, clock: &ManualPlayClock) {
     clock.step(FloatSecs::of(1.0));
     h.run_steps(2);
 }

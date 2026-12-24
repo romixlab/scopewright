@@ -407,7 +407,8 @@ impl<'a> Look<'a> {
     /// The name of `track` as its lane shows it.
     fn label(&self, track: TrackRef) -> Option<String> {
         let described = self.captures.store().described(track.run).ok()?;
-        described.track_by_id(track.track).map(|def| def.label.clone())
+        let label = described.track_by_id(track.track).map(|def| def.label.clone())?;
+        Some(self.captures.lane_name(track.track).unwrap_or(label))
     }
 
     /// The `count` items from `first`, from the start of the first to the end of the last.

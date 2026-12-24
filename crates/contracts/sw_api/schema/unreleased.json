@@ -4162,7 +4162,7 @@
       }
     },
     "capture.tracks": {
-      "description": "One page of the tracks of the open project, after the track `after`: of its tapes, recorded now or before it was saved, and of the analyses of them. Every track listed can be read, its times on the session's clock.",
+      "description": "One page of the tracks of the open project, after the track `after`: of its tapes, recorded now or before it was saved, and of the analyses of them: every lane of data the timeline shows is listed, under the name on its head. Left out are the lanes of a project compared with this one, and results removed. Every track listed can be read, its times on the session's clock.",
       "effects": [
         "read"
       ],
@@ -18439,7 +18439,7 @@
             "Named"
           ],
           "additionalProperties": false,
-          "description": "The tracks whose name, device role and stream path together hold every word of this text, in any case: \"pw0 current\"."
+          "description": "The tracks whose name, file, device role and stream path together hold every word of this text, in any case: \"pw0 current\"."
         },
         {
           "type": "string",
@@ -20193,7 +20193,7 @@
               "description": "At most 64 bytes of UTF-8."
             }
           ],
-          "description": "Only tracks whose name holds this text, in any case."
+          "description": "Only tracks whose name or file holds this text, in any case."
         }
       },
       "required": [],
@@ -20241,7 +20241,28 @@
         "name": {
           "type": "string",
           "maxLength": 64,
-          "description": "Its name. At most 64 bytes of UTF-8."
+          "description": "The name on its lane's head, such as `Sound`; where several lanes share it, with what tells them apart. At most 64 bytes of UTF-8."
+        },
+        "file": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 64,
+              "description": "At most 64 bytes of UTF-8."
+            }
+          ],
+          "description": "The name of the file its run read; `None` for a run of no file."
+        },
+        "computed_from": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TrackRef"
+          },
+          "maxItems": 16,
+          "description": "What it was computed from, for the result of an analysis or a decoder; empty for what was recorded."
         },
         "kind": {
           "$ref": "#/$defs/TrackKind",
@@ -20270,6 +20291,7 @@
       "required": [
         "track",
         "name",
+        "computed_from",
         "kind",
         "open",
         "on_timeline"
@@ -20295,6 +20317,10 @@
         {
           "const": "State",
           "description": "A value that holds until the next one."
+        },
+        {
+          "const": "Grid",
+          "description": "Time steps of many cells each, such as the frequencies of a spectrogram. An item sums up the cells of its step."
         },
         {
           "type": "string",

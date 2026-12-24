@@ -150,7 +150,7 @@ async fn the_streams_of_a_device_and_the_acts_read_as_before_the_save() {
     assert_eq!((port.name.as_str(), port.kind), ("plug.port", TrackKind::State));
     assert_eq!(port.at_last.as_deref(), Some("Attached contract=9 V"));
     assert_eq!((text.kind, text.first[0].2.as_str()), (TrackKind::Points, "Received number=0 text=boot"));
-    assert_eq!((who.name.as_str(), who.kind, who.source.as_deref()), ("Who roman", TrackKind::Spans, None));
+    assert_eq!((who.name.as_str(), who.kind, who.source.as_deref()), ("Who", TrackKind::Spans, None));
     assert_eq!(who.first[0].2, "devices.pw0.plug.vbus_cycle");
 
     // a filter and a page work over the opened project too
@@ -170,7 +170,7 @@ async fn a_bus_reads_as_before_the_save() {
     crate::i2c::two_calls(&bench).await;
     let (_, after) = reopened(bench, &kept.path().join("bus.wwt")).await;
     let bus = after.iter().find(|told| told.source.as_deref() == Some("i2c[0]")).expect("the bus's track");
-    assert_eq!((bus.name.as_str(), bus.kind), ("I2C i2c[0]", TrackKind::Spans));
+    assert_eq!((bus.name.as_str(), bus.kind), ("I2C", TrackKind::Spans));
     let lines: Vec<&str> = bus.first.iter().map(|item| item.2.as_str()).collect();
     assert_eq!(lines, ["0x68 W 01 R 71", "0x50 R ×2: NACK on the address"]);
 }
@@ -205,7 +205,7 @@ async fn a_moved_sound_reads_at_its_place_as_before_the_save() {
     assert_eq!((summary.items.get(), summary.first), (1920, Some(place)), "at its new place");
 
     let (bench, after) = reopened(bench, &kept.path().join("sound.wwt")).await;
-    assert_eq!(kinds(&after), [("Sound ice.wav", TrackKind::Series, 1920)]);
+    assert_eq!(kinds(&after), [("Sound", TrackKind::Series, 1920)]);
     let [info] = listed(&bench, everything()).await.try_into().expect("one track");
     assert!(info.on_timeline && info.tape.is_some(), "{info:?}");
     let summary = bench.served.capture().summary(&cx, info.track, None).await.expect("a summary");
@@ -232,7 +232,7 @@ async fn a_spectrogram_reads_as_before_the_save() {
     drop(session);
     let (_, after) = reopened(bench, &kept.path().join("spectrogram.wwt")).await;
     let grid = after.iter().find(|told| told.track == made).expect("the spectrogram is listed");
-    assert!(grid.kind == TrackKind::Series && grid.items > 0, "{grid:?}");
+    assert!(grid.kind == TrackKind::Grid && grid.items > 0, "{grid:?}");
     let fields: Vec<&str> = grid.first[0].3.iter().map(|field| field.0.as_str()).collect();
     assert_eq!(fields, ["cells", "least", "most", "most_at", "mean"], "a time step sums up its cells");
 }
