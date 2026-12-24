@@ -269,7 +269,7 @@ fn the_device_a_page_is_about_opens_as_the_app_starts() {
     std::thread::spawn(move || {
         let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("a runtime");
         tokio::task::LocalSet::new().block_on(&runtime, async {
-            let device = NetworkDevice::start();
+            let device = NetworkDevice::with_a_hole();
             told.send(device.url()).expect("the test waits for it");
             std::future::pending::<()>().await;
         });
@@ -289,6 +289,11 @@ fn the_device_a_page_is_about_opens_as_the_app_starts() {
     assert!(h.query_by_label("Demo playing").is_none());
     crate::ui::record_button(&h).click();
     crate::keep::until(&mut h, "the device's sources listed", |h| h.query_by_label("level").is_some());
+    // Its drawer comes by name alone, and no snapshot of the app has the definition.
+    crate::keep::until(&mut h, "the part it cannot open", |h| {
+        h.query_all_by_label_contains("does not know the definition of acme_api::Drawer").next().is_some()
+    });
+    crate::picture::picture(&mut h, "device_with_a_hole");
 }
 
 /// A page's device with older firmware is shown on the Devices page with what to do, and connects there once its
@@ -332,7 +337,8 @@ fn a_page_whose_device_has_older_firmware_says_so_and_tries_again() {
 
     update.send(()).expect("the device waits for it");
     is_updated.recv().expect("the device was updated");
-    h.get_by_label("Connect").click();
+    // A sound card of the PC may be listed below it.
+    h.get_all_by_label("Connect").next().expect("the device's").click();
     crate::keep::until(&mut h, "the updated device", |h| h.query_by_label("connected").is_some());
     assert!(h.query_by_label("versions differ").is_none());
 }

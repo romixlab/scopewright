@@ -16,4 +16,15 @@ pub trait HubTestDevice {
     stream!(level: Timed<bool>);
     /// A count the device sends without a time.
     stream!(count: u32);
+    /// A part that can come without its definition.
+    ww_impl!(drawer: Drawer);
+}
+
+/// A part of the device. `sw_hub_testkit::NetworkDevice::with_a_hole` sends its name alone, as firmware does whose crate
+/// is not public.
+#[ww_trait]
+#[effect(read)]
+pub trait Drawer {
+    /// Whether the drawer opened or closed.
+    stream!(moved: bool);
 }

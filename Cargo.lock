@@ -6535,6 +6535,7 @@ dependencies = [
  "sw_fake_device",
  "sw_hub_testkit",
  "sw_settings",
+ "sw_tree",
  "tempfile",
  "tokio",
  "wire_weaver",
@@ -6716,6 +6717,7 @@ version = "0.35.0"
 dependencies = [
  "exact_units",
  "futures-util",
+ "sw_fake_device",
  "sw_hub_testkit_api",
  "tempfile",
  "tests_common",
@@ -6729,6 +6731,7 @@ dependencies = [
  "ww_hub",
  "ww_indication",
  "ww_local_socket",
+ "ww_self",
  "ww_si",
  "ww_timebase",
 ]
@@ -6968,6 +6971,7 @@ dependencies = [
  "sw_commands",
  "sw_fake_device",
  "sw_settings",
+ "sw_tree",
  "tokio",
  "wire_weaver",
  "ww_api",

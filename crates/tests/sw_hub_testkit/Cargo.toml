@@ -10,6 +10,7 @@ license.workspace = true
 publish = false
 
 [dependencies]
+sw_fake_device = { workspace = true }
 sw_hub_testkit_api = { workspace = true }
 exact_units = { workspace = true }
 futures-util = { workspace = true }
@@ -25,6 +26,7 @@ ww_firmware_info = { workspace = true, features = ["std"] }
 ww_hub = { workspace = true }
 ww_indication = { workspace = true, features = ["std"] }
 ww_local_socket = { workspace = true }
+ww_self = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std"] }
 ww_timebase = { workspace = true, features = ["std"] }
 

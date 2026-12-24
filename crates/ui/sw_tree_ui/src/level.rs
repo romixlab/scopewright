@@ -116,7 +116,10 @@ fn trait_item(draw: &mut Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, path: &Path
         Err(error) => {
             // A level the model cannot give breaks only its own row.
             label::label(draw, ui, item, path, selector);
-            ve_theme::props::notice(ui, Tone::Crit, format!("This trait is not in the API's model: {error}"));
+            match sw_tree::hole_of(item, draw.model) {
+                Some(hole) => ve_theme::props::notice(ui, Tone::Warn, format!("Closed: {hole}.")),
+                None => ve_theme::props::notice(ui, Tone::Crit, format!("This trait is not in the API's model: {error}")),
+            };
             return;
         }
     };

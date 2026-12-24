@@ -5,13 +5,15 @@
 //! its role through the session's `devices` mount, so the gate sees each ([device::request]). A [Path] names an
 //! item by ids and indices, and as text by name (`bank[0].enabled`). A [Form] is what a person fills in for a call or
 //! a write; [value] shows an answer as JSON or in Rust's debug form. A [Watch] keeps a stream's latest items. [walk()]
-//! finds each place a trait with a dedicated view is reached.
+//! finds each place a trait with a dedicated view is reached. A [Hole] is a trait whose definition this app does not know: it
+//! closes its own branch and nothing else.
 //!
 //! A panel that knows its device's API crate asks by name and with the crate's types: a [typed::Device], whose values
 //! a [live::Model] holds.
 
 pub mod device;
 pub mod form;
+pub mod hole;
 pub mod live;
 pub mod path;
 pub mod typed;
@@ -21,6 +23,7 @@ pub mod watch;
 
 pub use device::{Api, DeviceError, Reached};
 pub use form::{Choice, Field, Form, FormError, Group};
+pub use hole::{Hole, hole_of};
 pub use live::{Change, Link, Live, Model, Plan};
 pub use path::{Path, PathError, Piece, Toward, adjacent};
 pub use typed::{Device, Value};

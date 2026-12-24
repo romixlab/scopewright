@@ -14,6 +14,7 @@ code:
   - crates/product/scopewright/src/drawing.rs
   - crates/product/scopewright/src/reach.rs
   - crates/ui/sw_devices_ui/src/first.rs
+  - crates/product/sw_web/src/page.rs
 ---
 
 [docs/web.md](../../docs/web.md) says how to build, serve and load it.
@@ -23,6 +24,7 @@ code:
   why. The bottom bar names the one in use; a click there opens the Drawing settings.
 - The page connects to the device that served it, or to `?device=ws://...`. The device is taken from what it answers:
   the generic view (DEV-5) opens with one dedicated panel of each kind its API has, one with live values in front.
+- A device that does not open is told whole on the Devices page (`sw_devices_ui::show_problem`).
 - A device leaves the traits of shared crates out of its API's description. The app finds them in the snapshots it
   embeds, all of ww_stdlib: a page has no cache on disk and fetches none. A device that describes no API is a warning.
 - The bundle is built as a `cdylib` alone. Cargo turns LTO off for a crate built as a library too, and without LTO the

@@ -161,9 +161,12 @@ fn identity(ui: &mut Ui, device: &DeviceInfoOwned) {
     Tip::new("Product")
         .text("The product, as the device names itself")
         .show(ui.strong(device.product.as_str()));
-    Tip::new("Serial number")
-        .text("It tells this device from others of its kind")
-        .show(ui.label(RichText::new(device.serial.as_str()).monospace()));
+    // An empty label in a wrapped row puts the next one back at its start, over the product. A page's device has none.
+    if !device.serial.as_str().is_empty() {
+        Tip::new("Serial number")
+            .text("It tells this device from others of its kind")
+            .show(ui.label(RichText::new(device.serial.as_str()).monospace()));
+    }
     let (firmware, about) = match &device.firmware {
         Some(firmware) => (ui.label(firmware.as_str()), "The firmware it runs: name, version and commit"),
         None => (ui.muted_label("firmware not read"), "The device tells its firmware once this app connects to it"),

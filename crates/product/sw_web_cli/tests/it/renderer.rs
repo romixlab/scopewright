@@ -20,7 +20,11 @@ const NO_WEBGPU_DEVICE: &str = r#"GPUAdapter.prototype.requestDevice = () => Pro
 /// Opens the app's site with `query` after `before` ran, on plain http of the network where `plain`, else on
 /// localhost. `None` when the browser or the network is missing.
 fn opened(plain: bool, backend: Backend, (query, before): (&str, &'static str)) -> Option<(sw_web_cli::Server, Page, Browser)> {
-    let ip = if plain { sw_web_testkit::network_address() } else { Some(LOCALHOST) };
+    let ip = if plain {
+        sw_web_testkit::network_address()
+    } else {
+        Some(LOCALHOST)
+    };
     let Some(ip) = ip else {
         println!("skipped: a network missing");
         return None;

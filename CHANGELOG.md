@@ -67,6 +67,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A result over a span offers Compute the whole track, Compute the selection and Show it (TL-361).
 - `session.analyses.set_span` gives a result's lane another span or the whole track, for agents too (TL-361, AI-1).
 - Outside its span, a result's lane says "Not computed", and its card names the span it covers (TL-361).
+- `session.sources.missing` tells which devices and parts have no sources, and why (AI-7).
 
 ### Changed
 
@@ -90,8 +91,12 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- A part of a device this app has no definition of no longer hides the device's other sources (DEV-5).
+- The Record page and the API view name such a part and what helps (DEV-5).
+- A page's device that does not open is explained in full on the Devices page (PLAT-6).
+- The Devices panel no longer draws the product over the firmware of a device without a serial number (DEV-1).
 - A device whose firmware and this app do not match says so, with both versions and what to update (DEV-36).
-- In a browser, a WebGPU or WebGL2 that does not start leaves the other one, and a toast says why (PLAT-6).
+- In a browser, a WebGPU or WebGL2 that does not start leaves the other; a toast says why (PLAT-6).
 - Recordings of a device show values, such as 605 mA or the port's contract, instead of raw bytes (TL-1).
 - A lane with several recordings is named after the file put on it first, not any of them (TL-255).
 - A later recording on a track no longer marks the results of earlier ones stale (TL-330).

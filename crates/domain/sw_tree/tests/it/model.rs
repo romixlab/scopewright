@@ -125,3 +125,18 @@ fn a_known_root_opens_as_the_whole_device() {
     assert_eq!(opened, [""], "the root, and nothing walked into");
     assert!(root.unread.is_empty());
 }
+
+#[test]
+fn a_hole_closes_only_its_own_branch() {
+    let mut model = (*model()).clone();
+    sw_fake_device::leave_out(&mut model, "bank");
+    let bank = Path::parse("bank[1]", &model).expect("a path may end at a hole");
+    assert_eq!(bank.named(&model).expect("in the model"), "bank[1]");
+    assert!(Path::parse("plug.vbus_cycle", &model).is_ok(), "the rest is there");
+    let inside = Path::parse("bank[1].threshold", &model).expect_err("nothing is known inside").to_string();
+    assert!(inside.contains("does not know the definition of acme_api::BankApi of acme_api 0.3.1"), "{inside}");
+
+    let is_known = |name: &TraitRef| name.name == "PlugApi" || name.name == "BankApi";
+    let found = walk(&model, &is_known, &|_| None).expect("a hole is passed over");
+    assert_eq!(found.open.iter().map(|(_, name)| name.name.as_str()).collect::<Vec<_>>(), ["PlugApi"]);
+}

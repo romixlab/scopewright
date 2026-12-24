@@ -16,6 +16,8 @@ test-support = []
 [dependencies]
 sw_api = { workspace = true, features = ["std"] }
 sw_settings = { workspace = true }
+# The parts of a device's API this app does not know the definition of
+sw_tree = { workspace = true }
 wire_weaver = { workspace = true, features = ["std"] }
 # The model of a device's API, walked for its streams
 ww_self = { workspace = true, features = ["std"] }

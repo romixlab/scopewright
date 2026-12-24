@@ -24,6 +24,8 @@
   const pen = small.getContext("2d", { willReadFrequently: true });
   // How many colours the canvas shows, and a number that changes with the picture.
   const look = canvas => {
+    // A canvas the browser cleared is transparent: over the picture before, it would pass for that one.
+    pen.clearRect(0, 0, small.width, small.height);
     pen.drawImage(canvas, 0, 0, small.width, small.height);
     const words = new Uint32Array(pen.getImageData(0, 0, small.width, small.height).data.buffer);
     let hash = 0;

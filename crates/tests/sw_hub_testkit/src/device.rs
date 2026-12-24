@@ -127,6 +127,19 @@ impl Server {
     }
 }
 
+/// The drawer, which nobody moves.
+impl Server {
+    fn drawer_moved(&mut self, _cx: &mut Context<'_, impl BlockingEventOut>) -> RpcResult<()> {
+        RpcResult::Ready(())
+    }
+
+    fn close_drawer_moved(&mut self, _cx: &mut Context<'_, impl BlockingEventOut>) {}
+
+    fn sideband_drawer_moved(&mut self, _cx: &mut Context<'_, impl BlockingEventOut>, _sideband: StreamSideband) -> Option<StreamSideband> {
+        None
+    }
+}
+
 impl api_impl::HubTestDeviceConsts for Server {
     const FIRMWARE_FIRMWARE: FirmwareSummary<'static> = FirmwareSummary {
         name: MaxLen::new_unchecked("hub_testkit_fw"),

@@ -208,29 +208,77 @@ fn firefox_shows_live_values_from_the_dongles_page() {
     runs_from_the_dongles_page(Kind::Firefox, "firefox-dongle");
 }
 
-/// A device the app has no panel for opens in the generic view.
-#[test]
-#[ignore = "needs the bundle and a browser: just test-web"]
-fn a_device_without_a_panel_opens() {
+/// Starts a bench device the app has no panel for, one trait of which the app has no definition of; it runs until the
+/// answer is dropped.
+fn bench_device() -> (tokio::sync::oneshot::Sender<()>, String) {
     let (told, url) = std::sync::mpsc::channel();
-    let (_end, ended) = tokio::sync::oneshot::channel::<()>();
+    let (end, ended) = tokio::sync::oneshot::channel::<()>();
     std::thread::spawn(move || {
         let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("a runtime");
         tokio::task::LocalSet::new().block_on(&runtime, async {
-            let device = NetworkDevice::start();
+            let device = NetworkDevice::with_a_hole();
             told.send(device.url()).expect("the test waits for it");
             ended.await.ok();
         });
     });
-    let url = url.recv_timeout(Duration::from_secs(20)).expect("the device started");
+    (end, url.recv_timeout(Duration::from_secs(20)).expect("the device started"))
+}
+
+/// The app draws on for a while and tells no error; the picture is kept as `name`.png.
+fn draws_on(page: &Page, name: &str) {
+    let first = page.wait(Secs::new(0), |_| true).unwrap_or_default();
+    let seen = page.wait(PATIENCE, |seen| seen.last() >= first.last() + 200).expect("the app draws on");
+    keep(page, name);
+    assert_eq!(seen.errors, Vec::<String>::new());
+}
+
+/// A device the app has no panel for opens in the generic view.
+#[test]
+#[ignore = "needs the bundle and a browser: just test-web"]
+fn a_device_without_a_panel_opens() {
+    let (_device, url) = bench_device();
     let query = format!("?device={url}");
     let Some((_server, page, mut browser)) = site(Kind::Chromium, Backend::WebGl, &query, true) else {
         return;
     };
     painted(&page, &mut browser, "no-panel");
     device_opens(&page, "no-panel");
-    let first = page.wait(Secs::new(0), |_| true).unwrap_or_default();
-    let seen = page.wait(PATIENCE, |seen| seen.last() >= first.last() + 200).expect("the app draws on");
-    keep(&page, "no-panel");
-    assert_eq!(seen.errors, Vec::<String>::new());
+    draws_on(&page, "no-panel");
+}
+
+/// The bottom bar's record button, in CSS pixels.
+const RECORD_BUTTON: (i32, i32) = (20, -12);
+
+/// How long the panel beside gets to read the device's sources and to settle.
+const SETTLES: Secs<u32> = Secs::new(3);
+
+/// Opens the Record page with its button in the bottom bar: the picture changes.
+fn open_record(page: &Page) {
+    let from = page.wait(Secs::new(0), |_| true).unwrap_or_default().last();
+    page.click(RECORD_BUTTON).expect("the page is there");
+    page.wait(PATIENCE, |seen| seen.pictures_from(from) > 1).expect("the click changes the picture");
+}
+
+/// The Record page lists the sources of a device with a part the app cannot open, whether the page was opened before the
+/// device or after it (P2482#24dec-1354). What it lists is on the pictures; the native tests read it.
+#[test]
+#[ignore = "needs the bundle and a browser: just test-web"]
+fn the_record_page_lists_a_device_with_an_undefined_part() {
+    for (name, before) in [("record-before", true), ("record-after", false)] {
+        let (_device, url) = bench_device();
+        // No pointer that moves by itself: it would take the click away.
+        let Some((_server, page, mut browser)) = site(Kind::Chromium, Backend::WebGl, &format!("?device={url}"), false) else {
+            return;
+        };
+        painted(&page, &mut browser, name);
+        if before {
+            open_record(&page);
+        }
+        device_opens(&page, name);
+        if !before {
+            open_record(&page);
+        }
+        page.wait(SETTLES, |seen| !seen.errors.is_empty()).expect_err("no error is told");
+        keep(&page, name);
+    }
 }

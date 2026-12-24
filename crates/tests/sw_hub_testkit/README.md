@@ -11,4 +11,5 @@ once something opened it, and lists the USB devices of the PC too, so a test loo
 counts the list.
 
 `NetworkDevice::start` serves the same device over a WebSocket on an address of this PC, as a device on the network
-does, with no hub.
+does, with no hub. `NetworkDevice::with_a_hole` sends
+one of its parts by the name alone, as firmware does whose API crate is not public.
