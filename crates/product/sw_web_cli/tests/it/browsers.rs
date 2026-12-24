@@ -55,10 +55,10 @@ fn open(kind: Kind, backend: Backend, url: &str) -> Option<Browser> {
 }
 
 /// Waits for the app's first picture and keeps it as `name`.png; no error was told by then.
-fn painted(page: &Page, name: &str) -> Seen {
+fn painted(page: &Page, browser: &mut Browser, name: &str) -> Seen {
     let seen = page.wait(PATIENCE, |seen| seen.painted() || !seen.errors.is_empty());
     keep(page, name);
-    let seen = seen.unwrap_or_else(|seen| panic!("no picture: {} frames, {:?}", seen.last(), seen.errors));
+    let seen = seen.unwrap_or_else(|seen| panic!("no picture: {} frames, {:?}; {}", seen.last(), seen.errors, browser.state()));
     assert_eq!(seen.errors, Vec::<String>::new());
     seen
 }
@@ -110,10 +110,10 @@ fn renderer(seen: &Seen) -> &str {
 }
 
 fn opens_the_demo(kind: Kind, backend: Backend, query: &str, name: &str) {
-    let Some((_server, page, _browser)) = site(kind, backend, query, true) else {
+    let Some((_server, page, mut browser)) = site(kind, backend, query, true) else {
         return;
     };
-    let first = painted(&page, name);
+    let first = painted(&page, &mut browser, name);
     let wanted = match backend {
         Backend::WebGl => "WebGL",
         Backend::WebGpu => "WebGPU",
@@ -183,10 +183,10 @@ fn runs_from_the_dongles_page(kind: Kind, name: &str) {
         busy: false,
     };
     let page = Page::start(start);
-    let Some(_browser) = open(kind, Backend::WebGl, &format!("{}?here", page.url())) else {
+    let Some(mut browser) = open(kind, Backend::WebGl, &format!("{}?here", page.url())) else {
         return;
     };
-    let seen = painted(&page, name);
+    let seen = painted(&page, &mut browser, name);
     assert!(renderer(&seen).contains("WebGL"), "a page that is not secure has no WebGPU: {:?}", renderer(&seen));
     device_opens(&page, name);
     let told = page.from_device();
@@ -222,10 +222,10 @@ fn a_device_without_a_panel_opens() {
     });
     let url = url.recv_timeout(Duration::from_secs(20)).expect("the device started");
     let query = format!("?device={url}");
-    let Some((_server, page, _browser)) = site(Kind::Chromium, Backend::WebGl, &query, true) else {
+    let Some((_server, page, mut browser)) = site(Kind::Chromium, Backend::WebGl, &query, true) else {
         return;
     };
-    painted(&page, "no-panel");
+    painted(&page, &mut browser, "no-panel");
     device_opens(&page, "no-panel");
     let first = page.wait(Secs::new(0), |_| true).unwrap_or_default();
     let seen = page.wait(PATIENCE, |seen| seen.last() >= first.last() + 200).expect("the app draws on");
