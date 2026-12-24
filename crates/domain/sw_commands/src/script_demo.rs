@@ -12,18 +12,21 @@ use crate::lock::locked;
 use crate::process::Process;
 use crate::scripts::{Told, actor_name};
 use crate::{Commands, Limits, Served, demo_dongle};
+use core::num::NonZeroUsize;
 use std::sync::Arc;
 use sw_actors::{Actors, Connection, Settings, Trust};
 use sw_api::ScopewrightByPath;
-use sw_api_types::SessionTime;
+use sw_api_types::{ActorId, ActorKind, SessionTime};
 use sw_devices::DemoDevice;
 use sw_script::{Api, AtEnd, Limits as RunLimits, NewRun, RunOf, StartError, Started, Time, check};
 use sw_script_api::{ScriptRunId, ScriptRunSpec, ScriptTextOwned, ScriptUse, ScriptsError};
 use sw_session_api::ChangeKind;
+use sw_settings::SessionSettings;
 use wire_weaver::CallContext;
 use wire_weaver::by_path::{ByPath, PathAnswer, PathOp};
 use wire_weaver::call::{BoxFuture, CallError, Error};
 use ww_self::ApiBundleOwned;
+use ww_si::Count;
 
 /// The role of the pretend dongle, the first one a real dongle gets: a script written for `pw0` runs unchanged.
 const ROLE: &str = "pw0";
@@ -31,6 +34,9 @@ const ROLE: &str = "pw0";
 const SCRIPT: Connection = Connection(1);
 /// The name of the task that moves the dongle's time on.
 const CLOCK_TASK: &str = "sw-script-demo";
+
+/// Most sessions open in a demo: its first, and one the script makes. They share the memory of one of the caller's.
+const SESSIONS_MAX: NonZeroUsize = NonZeroUsize::MIN.saturating_add(1);
 
 /// The commands that leave the demo: they read, write or list files of this PC, open a program, or go to the network.
 /// One that ends an area stands for all below it. Most would be refused for want of a folder; the ones under `tapes`
@@ -84,22 +90,43 @@ impl Time for DemoTime {
     }
 }
 
-/// The commands by path without those that leave the demo.
-struct Apart<B>(B);
+/// Who tries the script: once the person stopped them, or they left, their script does nothing more on the demo either.
+struct Starter {
+    /// The actors of the caller's process; the demo has its own.
+    actors: Arc<Actors>,
+    id: ActorId,
+}
+
+impl Starter {
+    fn is_here(&self) -> bool {
+        let Some(who) = self.actors.get(self.id) else { return false };
+        // a person's run goes on without them, as on the session
+        !who.stopped && (who.kind == ActorKind::Person || self.actors.list().iter().any(|here| here.id == who.id))
+    }
+}
+
+/// The commands by path without those that leave the demo, for as long as its starter is here.
+struct Apart<B> {
+    root: B,
+    starter: Starter,
+}
 
 impl<B: ByPath> ByPath for Apart<B> {
     fn api(&self) -> Option<Arc<ApiBundleOwned>> {
-        self.0.api()
+        self.root.api()
     }
 
     fn request<'a>(&'a self, cx: &'a CallContext, path: &'a [u32], op: PathOp) -> BoxFuture<'a, Result<PathAnswer, Error>> {
-        match self.0.api().and_then(|api| named(&api, path)) {
+        if !self.starter.is_here() {
+            return Box::pin(core::future::ready(Err(Error::denied("whoever started the script was stopped or left"))));
+        }
+        match self.root.api().and_then(|api| named(&api, path)) {
             Some(name) if leaves(&name) => {
                 let refused = Error::denied(format!("`{name}` leaves the demo: a script tried there reaches no file and no network"));
                 Box::pin(core::future::ready(Err(refused)))
             }
             // a device's command has no name in this model: only the pretend dongle is there
-            _ => self.0.request(cx, path, op),
+            _ => self.root.request(cx, path, op),
         }
     }
 }
@@ -128,6 +155,13 @@ impl Drop for Demo {
     }
 }
 
+/// The limits of each session of a demo: the caller's, their memory shared by all the sessions a demo may open.
+fn limits(process: &Process) -> Limits {
+    let own = *locked(&process.limits);
+    let sessions = u64::try_from(SESSIONS_MAX.get()).unwrap_or(u64::MAX);
+    Limits { memory_max: Count::new(own.memory_max.get() / sessions), ..own }
+}
+
 impl Demo {
     /// A new session with a dongle of its own, for the script `script` of the actor `caller`.
     async fn open(process: &Arc<Process>, caller: &str, script: &str) -> Result<Self, Error> {
@@ -140,10 +174,10 @@ impl Demo {
         let (clock, tasks) = (process.clock.clone(), process.tasks.clone());
         let now = clock.now();
         let not_open = |why: String| Error::unavailable(format!("the demo's session did not open: {why}"));
-        let actors = Actors::new(caller, Settings::default(), now).map_err(|error| not_open(error.to_string()))?;
-        let actors = Arc::new(actors);
-        let mut commands = Commands::within(actors.clone(), clock.clone(), tasks.clone(), process.record, Limits::default())
+        let actors = Arc::new(Actors::new(caller, Settings::default(), now).map_err(|error| not_open(error.to_string()))?);
+        let mut commands = Commands::within(actors.clone(), clock.clone(), tasks.clone(), process.record, limits(process))
             .map_err(|error| not_open(error.to_string()))?;
+        commands.use_session_settings(SessionSettings { open_max: SESSIONS_MAX, ..*locked(&process.tape_settings) });
         commands.caller = SCRIPT;
         // from here on a failure closes the session as it drops
         let demo = Self { commands, _device: device.clone() };
@@ -157,10 +191,10 @@ impl Demo {
         Ok(demo)
     }
 
-    /// The commands by path, as the script reaches them.
-    fn api(&self) -> Api {
+    /// The commands by path, as the script `starter` tries reaches them.
+    fn api(&self, starter: Starter) -> Api {
         let root = ScopewrightByPath::<Served>::new(self.commands.clone().served()).with_api(crate::api());
-        Api::new(Arc::new(Apart(root)), self.commands.caller())
+        Api::new(Arc::new(Apart { root, starter }), self.commands.caller())
     }
 }
 
@@ -178,7 +212,7 @@ pub(crate) async fn run(process: &Arc<Process>, cx: &CallContext, spec: ScriptRu
     runnable(&text, &spec).map_err(CallError::Api)?;
 
     let demo = Demo::open(process, &me.name, actor_name(&text.info.name)).await?;
-    let api = demo.api();
+    let api = demo.api(Starter { actors: process.actors.clone(), id: me.id });
     let table = api.table().await?;
     let mut checked = language.check(&text.text, text.info.used_as, &table);
     check::common(&text.text, text.info.used_as, &mut checked);
@@ -229,16 +263,16 @@ fn runnable(text: &ScriptTextOwned, spec: &ScriptRunSpec) -> Result<(), ScriptsE
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
-    use super::{Demo, LEAVES, leaves, run};
+    use super::{Demo, LEAVES, Starter, leaves, run};
     use crate::host::Clock as _;
     use crate::lock::locked;
     use crate::{Commands, SystemClock, Threads};
     use futures_lite::future::block_on;
     use std::sync::{Arc, Mutex, Weak};
     use std::time::{Duration, Instant};
-    use sw_actors::{Actors, Settings};
+    use sw_actors::{Actors, Connection, Joining, Settings};
     use sw_api::Scopewright as _;
-    use sw_api_types::SessionSpan;
+    use sw_api_types::{ActorKind, Face, SessionSpan};
     use sw_decode_api::DecoderKind;
     use sw_demo_dongle::DemoPortwright;
     use sw_devices::{DemoDevice, DemoMaker, DemoPort, HubPort, NoDevices};
@@ -253,7 +287,7 @@ mod tests {
     use wire_weaver::CallContext;
     use wire_weaver::call::{BoxFuture, CallError, Error};
     use ww_api::prelude::MaxLen;
-    use ww_si::Index;
+    use ww_si::{Count, Index};
 
     /// How long a test waits for a run, which has a thread of its own.
     const WAIT_MAX: Duration = Duration::from_secs(10);
@@ -364,12 +398,7 @@ mod tests {
             let (served, cx) = (self.commands.clone().served(), person());
             // a session takes a name once
             let before = block_on(served.scripts().list(&cx)).expect("readable").len();
-            let new = NewScriptOwned {
-                name: MaxLen::new(format!("try {before}")).expect("a name"),
-                used_as,
-                text: MaxLen::new(text.to_owned()).expect("a text"),
-            };
-            let script = block_on(served.scripts().create(&cx, new)).expect("the script is kept");
+            let script = block_on(served.scripts().create(&cx, new(format!("try {before}"), used_as, text))).expect("the script is kept");
             let revision = block_on(served.scripts().get(&cx, script)).expect("it is there").info.revision;
             ScriptRunSpec { script, revision, on: ScriptRunOn::Demo, seen: false }
         }
@@ -409,6 +438,11 @@ mod tests {
                 ]
             })
         }
+    }
+
+    fn new(name: String, used_as: ScriptUse, text: &str) -> NewScriptOwned {
+        let text = MaxLen::new(text.to_owned()).expect("a text");
+        NewScriptOwned { name: MaxLen::new(name).expect("a name"), used_as, text }
     }
 
     /// The commands of an app whose devices come from `port`.
@@ -486,7 +520,9 @@ mod tests {
     fn every_command_that_takes_a_path_leaves_the_demo_and_each_name_is_a_command() {
         let bench = Bench::new();
         let demo = block_on(Demo::open(&bench.commands.process, "roman", "try")).expect("the demo opens");
-        let table = block_on(demo.api().table()).expect("the commands are known");
+        let actors = bench.commands.process.actors.clone();
+        let starter = Starter { id: actors.me(Connection::LOCAL).expect("the person").id, actors };
+        let table = block_on(demo.api(starter).table()).expect("the commands are known");
         let paths: Vec<&str> = table.iter().map(|command| command.path.as_str()).collect();
         for name in LEAVES {
             let named = paths.iter().any(|path| path == name || path.starts_with(&format!("{name}.")));
@@ -519,5 +555,45 @@ mod tests {
         let bench = Bench { commands: commands(Arc::new(NoDevices)), dongles };
         let error = bench.start(bench.spec("wait", ScriptUse::Program)).expect_err("there is no dongle");
         assert!(format!("{error:?}").contains("no demo dongle"), "{error:?}");
+    }
+
+    #[test]
+    fn a_stopped_or_departed_agents_script_does_nothing_more_on_the_demo() {
+        let bench = Bench::new();
+        let actors = bench.commands.process.actors.clone();
+        let agent = Connection(5);
+        let joining = Joining { name: "claude", kind: ActorKind::Agent, face: Face::Mcp, client: None };
+        let id = actors.join(agent, &joining, SystemClock::new().now()).expect("the agent joins");
+        let demo = block_on(Demo::open(&bench.commands.process, "claude", "try")).expect("the demo opens");
+        let api = demo.api(Starter { actors: actors.clone(), id });
+        let table = block_on(api.table()).expect("the commands are known");
+        let read = Call { path: "devices.pw0.plug.pd.source".to_owned(), op: Op::Read };
+        let call = || block_on(api.call(&table, &read)).map_err(|error| error.to_string());
+        actors.stop(Connection::LOCAL, Some(id)).expect("the person stops it");
+        let stopped = call().expect_err("its agent is stopped");
+        assert!(stopped.contains("was stopped or left"), "{stopped}");
+        actors.resume(Connection::LOCAL, id).expect("the person lets it go on");
+        call().expect("the agent is here");
+        actors.leave(agent);
+        call().expect_err("its agent left");
+    }
+
+    #[test]
+    fn a_demo_holds_no_more_memory_than_one_session_of_the_callers() {
+        const MEMORY_MAX: u64 = 8 << 20;
+        let bench = Bench::new();
+        bench.commands.set_limits(crate::Limits { memory_max: Count::new(MEMORY_MAX), ..crate::Limits::default() });
+        let demo = block_on(Demo::open(&bench.commands.process, "roman", "try")).expect("the demo opens");
+        let (served, cx) = (demo.commands.clone().served(), person());
+        let made = (0..4).filter(|n| {
+            // an empty session would only be replaced
+            let script = new(format!("fill {n}"), ScriptUse::Program, "wait");
+            block_on(served.scripts().create(&cx, script)).expect("the session takes it");
+            block_on(served.session().new(&cx, MaxLen::new(format!("more {n}")).expect("a name"))).is_ok()
+        });
+        assert_eq!(made.count(), 1, "one beside the first, then no more");
+        let open = block_on(served.session().list(&cx)).expect("readable").len();
+        let each = locked(&demo.commands.process.limits).memory_max.get();
+        assert!(each * u64::try_from(open).expect("a few") <= MEMORY_MAX, "{open} sessions of {each} bytes in a session of {MEMORY_MAX}");
     }
 }
