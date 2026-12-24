@@ -160,13 +160,18 @@ pub(crate) fn places(is_empty: impl Fn(&str) -> bool) -> Vec<Tab> {
         .collect()
 }
 
-/// The left panel's tools: the Record panel, which the record button opens ([crate::record]), so it has no toggle on
-/// the rail. The Agents panel opens from the Edit menu ([crate::edit]).
+/// The Agent panel's id: it starts an agent in a tile (AI-38).
+pub(crate) const AGENT_TOOL: &str = "agent";
+
+/// The left panel's tools: the Agent panel with its icon on the rail, and the Record panel, which the record button
+/// opens ([crate::record]), so it has no toggle on the rail. The Agents panel opens from the Edit menu ([crate::edit]).
 pub(crate) fn tools() -> Vec<Tab> {
     vec![
         Tab::new(RECORD_TOOL, ph::RECORD, sw_record_ui::RECORD_TITLE)
             .summary("Every input with its level: what to record, how, and Record and Stop")
             .off_rail(),
+        Tab::new(AGENT_TOOL, ph::ROBOT, sw_agent_ui::AGENT_INFO.base_title)
+            .summary("Start Claude, Codex, Gemini or a shell in a tile, on this project"),
     ]
 }
 

@@ -5,7 +5,6 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{By, NodeT as _, Queryable as _};
 use im_promise::{Runtime, Settings as PromiseSettings, Wake};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
 use sw_actors::{Actors, Settings as Grants};
 use sw_api::sw_api_types::{RoleOwned, SourceRefOwned, WidgetSourceOwned};
 use sw_commands::{Clock as _, Commands, SystemClock, Threads};
@@ -13,13 +12,15 @@ use sw_mock_portwright::MockPortwright;
 use ve_widget::Widget;
 use ve_widget::context::Context;
 use ww_api::prelude::MaxLen;
-use ww_si::Millis;
+use ww_si::units::Item;
+use ww_si::{Count, Millis};
 
 /// The role the mock dongle is mounted under.
 pub const ROLE: &str = "portwright0";
 
-/// The longest [until] waits.
-pub const WAIT_MAX: Millis<u32> = Millis::new(5_000);
+/// Most frames [until] draws. A limit in time would fail a test on a busy PC, where a frame takes longer: the last of
+/// twenty dongles needs 256 frames.
+const FRAMES_MAX: Count<Item, u32> = Count::new(1_000);
 
 /// How long [until] lets the mock's thread work between two frames.
 const FRAME: Millis<u32> = Millis::new(5);
@@ -113,17 +114,17 @@ impl Bench {
 ///
 /// # Panics
 ///
-/// When `done` does not hold within [WAIT_MAX].
+/// When `done` does not hold within 1000 frames.
 pub fn until<S>(h: &mut Harness<'_, S>, what: &str, done: impl Fn(&Harness<'_, S>) -> bool) {
-    let end = Instant::now() + Duration::from(WAIT_MAX);
-    loop {
+    for _frame in 0..FRAMES_MAX.get() {
         h.step();
         if done(h) {
             return;
         }
-        assert!(Instant::now() < end, "waited for {what}; the window shows:\n{}", texts(h).join("\n"));
         std::thread::sleep(FRAME.into());
     }
+    // spirit-level: allow(C0005) a test harness fails its test by panicking
+    panic!("waited for {what}; the window shows:\n{}", texts(h).join("\n"));
 }
 
 /// What the window says, one line per widget: its label, and its value where it has one: `current: 120 mA`.

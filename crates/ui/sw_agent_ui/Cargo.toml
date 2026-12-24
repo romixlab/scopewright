@@ -35,7 +35,8 @@ sw_api = { workspace = true, features = ["local"] }
 ve_basics = { workspace = true }
 # the agent's screen
 ve_terminal = { workspace = true }
-ve_theme = { workspace = true }
+# its icons: the signs of the programs
+ve_theme = { workspace = true, features = ["icons"] }
 # the bounded name of a tile in its question
 ww_api = { workspace = true }
 # how long the strip's buttons sleep
@@ -44,8 +45,12 @@ ww_si = { workspace = true, features = ["std"] }
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 # the agent's program in a pseudo terminal; a browser starts none
 ve_pty = { workspace = true }
+# the symbols of prompts and file lists: 3.2 MB of fonts that the web bundle does without
+ve_terminal = { workspace = true, features = ["symbols"] }
 
 [dev-dependencies]
+egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
+sw_ui_testkit = { workspace = true }
 tempfile = { workspace = true }
 
 [lints]

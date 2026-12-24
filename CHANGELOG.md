@@ -8,6 +8,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- The left rail's Agent icon opens a panel that starts Claude, Codex, Gemini or a shell in a tile (AI-38).
+- The Agent panel shows each agent with its sign, and goes on with the last one (AI-38).
+- An agent tile's tab shows the sign of its program (AI-25).
 - A Portwright's power reading is an input of the Record panel, with its volts and amperes as levels (REC-21).
 - Settings, Timeline: the spotlight on or off, its animation, the light's width and the card's update time (TL-365).
 - Agents read every track of a saved or opened project: recordings, sound files, spectrograms and bursts (TL-7).
@@ -96,6 +99,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- The light of an agent's tab says if it is connected; the "connected" line above its terminal is gone (AI-30).
+- A call to approve shows at the bottom of an agent's tile; the terminal's first line stays in place (AI-29).
+- Agents and shells start in the project's folder, or where the app keeps projects, never in the home folder (AI-38).
 - Spectrograms start at their noise floor by default: noise is dark, also while recording; levels you set stay (TL-304).
 - The light on the item pointed at and its card show at once, without an animation (TL-365).
 - Lists, menus, pictures, links and exports call a track by the name on its lane (TL-7).
@@ -128,6 +134,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 - While recording, a loud moment no longer blackens a spectrogram's quieter parts (TL-304).
 - A lane no longer says "live: being recorded" after Stop until the project is saved (TL-362).
+- An agent's or shell's tile draws Nerd Font icons, prompt signs and emoji, not boxes; not on the web (AI-25).
 - Markers show on the timeline, its ruler and its overview, with kind, name and author; a click goes there (TL-366).
 - Agents ask first before an input's wait ends or its format changes, as other projects may use it (AI-3).
 - A sound recording that ends in an error keeps what came before on its tape (DEV-19).
