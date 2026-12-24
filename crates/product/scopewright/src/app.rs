@@ -295,29 +295,6 @@ impl App {
         }
     }
 
-    /// Takes agents on a socket in `dir` when `settings` turns it on; a socket that does not open is a warning. A
-    /// change of the settings later closes it and takes agents again with the new ones.
-    #[cfg(not(target_arch = "wasm32"))]
-    pub fn take_agents(&mut self, settings: sw_settings::McpSettings, dir: std::io::Result<std::path::PathBuf>) {
-        if let Some(old) = self.agents.take() {
-            old.close();
-        }
-        let dir = match dir {
-            Ok(dir) => dir,
-            Err(error) => return self.warn(format!("Agents cannot connect: {}", sw_serve::HostError::Folder(error))),
-        };
-        self.agents_on = Some((dir.clone(), settings));
-        if !settings.socket {
-            return self.tell_tiles();
-        }
-        let host = self.session.take_agents(settings, &dir);
-        match host {
-            Ok(host) => self.agents = Some(host),
-            Err(error) => self.warn(format!("Agents cannot connect: {error}")),
-        }
-        self.tell_tiles();
-    }
-
     /// Shows `text` as a warning in the bottom bar's messages.
     pub fn warn(&self, text: String) {
         self.main.warn(text);
