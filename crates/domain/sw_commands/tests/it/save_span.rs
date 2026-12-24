@@ -16,7 +16,7 @@ use sw_api_types::{LookupError, RunId, SessionTime, TapeRun, TimeRange, TrackId,
 use sw_capture_api::{Capture as _, CaptureError, CaptureState, ItemViewOwned, SpanSpecOwned};
 use sw_commands::{Commands, Limits, Tasks};
 use sw_fake_device::PortState;
-use sw_session_api::{History as _, KeptOwned, Project as _, Session as _, SpillWhy, Tapes as _};
+use sw_session_api::{History as _, KeptOwned, Project as _, Session as _, SessionError, SpillWhy, Tapes as _};
 use sw_settings::MemoryFull;
 use wire_weaver::call::{BoxFuture, CallError};
 use ww_api::prelude::MaxLen;
@@ -397,25 +397,20 @@ async fn an_undo_takes_the_clip_away_and_a_redo_brings_it_back() {
     assert_eq!(items(&bench, copy(at, text)).await.len(), 3, "with its items");
 }
 
-/// A project on disk is saved as a copy, which the session goes on in.
+/// A save cuts the project's piece, and eventfull undoes no entry before a cut.
 #[tokio::test(start_paused = true)]
-async fn an_undo_and_a_redo_of_a_clip_go_on_in_a_saved_copy() {
+async fn a_save_keeps_the_clip_and_ends_its_undo() {
     let kept = tempfile::tempdir().expect("a folder that outlives the bench");
     let bench = Bench::on_files();
     let cx = Bench::person();
     let session = bench.served.session();
     let text = of_text(&bench).await;
     session.project().save_as(&cx, project_at(&kept.path().join("first.wwt"))).await.expect("saved");
-    let before = (tapes(&bench).await, listed(&bench, everything()).await);
     let at = save(&bench, spec(span(0, 10), &[text])).await.expect("saved");
     let saved = tapes(&bench).await;
 
     session.project().save_as(&cx, project_at(&kept.path().join("second.wwt"))).await.expect("saved");
-    session.history().undo(&cx).await.expect("undone");
-    assert_eq!((tapes(&bench).await, listed(&bench, everything()).await), before, "added before the copy, off in it");
-
-    session.project().save_as(&cx, project_at(&kept.path().join("third.wwt"))).await.expect("saved");
-    session.history().redo(&cx).await.expect("redone");
-    assert_eq!(tapes(&bench).await, saved, "off before the copy, back in it");
+    assert_eq!(refused(session.history().undo(&cx).await), Some(SessionError::NothingToUndo));
+    assert_eq!(tapes(&bench).await, saved, "the clip is in the copy");
     assert_eq!(items(&bench, copy(at, text)).await.len(), 3, "with its items");
 }
