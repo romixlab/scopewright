@@ -289,9 +289,9 @@ async fn only_the_actor_that_made_the_tracks_fills_and_finishes_them() {
     let run = run_of(&bench, rail).await;
     for cx in [CallContext::local().with_connection(OTHER), Bench::person()] {
         let reply = append_as(&bench, &cx, rail, vec![item(1, volts(1.0))]).await;
-        assert!(matches!(reply, Err(CallError::Common(_))), "another actor does not append: {reply:?}");
+        assert!(matches!(reply, Err(CallError::Denied(_))), "another actor does not append: {reply:?}");
         let reply = bench.served.capture().finish(&cx, run).await;
-        assert!(matches!(reply, Err(CallError::Common(_))), "another actor does not finish: {reply:?}");
+        assert!(matches!(reply, Err(CallError::Denied(_))), "another actor does not finish: {reply:?}");
     }
     append(&bench, rail, vec![item(1, volts(1.0))]).await.expect("its maker still fills it");
 }
