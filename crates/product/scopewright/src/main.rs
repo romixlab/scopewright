@@ -14,6 +14,14 @@ mod install;
 #[cfg(not(target_arch = "wasm32"))]
 mod script_cli;
 
+/// The key lines of `deploy/release-keys/{release,backup}.pub`, when the build had both (`build.rs`): the binary
+/// reads them once and hands them to the updater.
+#[cfg(not(target_arch = "wasm32"))]
+const RELEASE_KEYS: Option<(&str, &str)> = match (option_env!("SW_RELEASE_KEY"), option_env!("SW_BACKUP_KEY")) {
+    (Some(release), Some(backup)) => Some((release, backup)),
+    _ => None,
+};
+
 #[cfg(not(target_arch = "wasm32"))]
 fn main() -> std::process::ExitCode {
     desktop::main()
