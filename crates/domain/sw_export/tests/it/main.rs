@@ -6,6 +6,8 @@
 
 use calamine::{Data, Reader as _, Xlsx};
 use core::ops::ControlFlow;
+use eventfull_export_host::api::{Clock, ColumnOwned, DataOwned, Kind, Ratio, Role, ShapeOwned, TrackOwned};
+use eventfull_export_host::{Cell, Rows, SourceError};
 use std::path::{Path, PathBuf};
 use sw_api_types::{SessionTime, TimeRange, TrackRef};
 use sw_capture::{Captures, Tick};
@@ -100,7 +102,7 @@ impl Bench {
     /// Writes the spectrum over 256 points as `id` to a file of its own.
     fn written(&self, id: &str, options: Options) -> PathBuf {
         let path = self.dir.path().join(format!("spectrum.{id}"));
-        let done = export(&mut *self.open(256, &[]), format(id).expect("a format"), options, &path, &on).expect("written");
+        let done = export(&mut *self.open(256, &[]), &format(id).expect("a format"), &options, &path, &on).expect("written");
         assert_eq!(done.rows, 129);
         path
     }
@@ -124,7 +126,7 @@ fn one_decimal() -> Options {
         digits: Some(ExportDigits::Fixed(1)),
         ..ExportSettings::default()
     };
-    sw_export::options(settings, format("csv").expect("a format").info()).expect("they agree")
+    sw_export::options(settings, &format("csv").expect("a format")).expect("they agree")
 }
 
 /// Compares `given` with the golden file `name`.
@@ -140,7 +142,7 @@ fn golden(name: &str, given: &str) {
 fn a_csv_says_where_it_comes_from_and_names_the_channels() {
     let bench = Bench::new(2);
     let path = bench.dir.path().join("golden.csv");
-    export(&mut *bench.open(64, &[]), format("csv").expect("a format"), one_decimal(), &path, &on).expect("written");
+    export(&mut *bench.open(64, &[]), &format("csv").expect("a format"), &one_decimal(), &path, &on).expect("written");
     let given = std::fs::read_to_string(path).expect("text");
     golden("spectrum.csv", &given.lines().map(without_noise).collect::<String>());
 }
@@ -191,11 +193,11 @@ fn a_stopped_export_leaves_no_file_and_the_old_one_as_it_was() {
     let path = bench.dir.path().join("stopped.csv");
     let stop = |_: sw_export::Progress| ControlFlow::Break(());
     let csv = format("csv").expect("a format");
-    let ended = export(&mut *bench.open(4096, &[]), csv, Options::default(), &path, &stop);
+    let ended = export(&mut *bench.open(4096, &[]), &csv, &Options::default(), &path, &stop);
     assert!(matches!(ended, Err(ExportError::Stopped)), "{ended:?}");
     assert_eq!(bench.files(), before);
     std::fs::write(&path, "kept").expect("written");
-    let ended = export(&mut *bench.open(4096, &[]), csv, Options::default(), &path, &stop);
+    let ended = export(&mut *bench.open(4096, &[]), &csv, &Options::default(), &path, &stop);
     assert!(matches!(ended, Err(ExportError::Stopped)), "{ended:?}");
     assert_eq!(std::fs::read_to_string(&path).expect("text"), "kept");
 }
@@ -204,7 +206,7 @@ fn a_stopped_export_leaves_no_file_and_the_old_one_as_it_was() {
 fn a_folder_that_is_not_there_is_told_with_its_path() {
     let bench = Bench::new(1);
     let path = bench.dir.path().join("gone").join("spectrum.csv");
-    let ended = export(&mut *bench.open(64, &[]), format("csv").expect("a format"), Options::default(), &path, &on);
+    let ended = export(&mut *bench.open(64, &[]), &format("csv").expect("a format"), &Options::default(), &path, &on);
     let error = ended.expect_err("no folder").to_string();
     assert!(error.contains("gone"), "{error}");
 }
@@ -212,8 +214,13 @@ fn a_folder_that_is_not_there_is_told_with_its_path() {
 #[test]
 fn the_channels_asked_are_written_each_once_and_rising() {
     let bench = Bench::new(2);
-    let names =
-        |channels: &[u16]| -> Vec<String> { bench.open(64, channels).head().columns().iter().map(|column| column.name.clone()).collect() };
+    let names = |channels: &[u16]| -> Vec<String> {
+        let source = bench.open(64, channels);
+        let ShapeOwned::Table { columns, .. } = &source.track().shape else {
+            panic!("a table")
+        };
+        columns.iter().map(|column| column.name.clone()).collect()
+    };
     assert_eq!(names(&[]), ["Frequency", "Left", "Right"]);
     assert_eq!(names(&[1]), ["Frequency", "Right"]);
     assert_eq!(names(&[1, 0, 1]), ["Frequency", "Left", "Right"]);
@@ -240,10 +247,10 @@ fn what_cannot_be_computed_is_refused_with_the_reason() {
 #[test]
 fn a_preview_shows_the_first_rows_as_the_file_has_them() {
     let bench = Bench::new(2);
-    let shown = preview(&mut *bench.open(64, &[]), format("csv").expect("a format"), one_decimal()).expect("a preview");
+    let shown = preview(&mut *bench.open(64, &[]), &format("csv").expect("a format"), &one_decimal()).expect("a preview");
     assert_eq!((shown.columns_total.get(), shown.rows_total.map(Count::get)), (3, Some(33)));
     let path = bench.dir.path().join("whole.csv");
-    export(&mut *bench.open(64, &[]), format("csv").expect("a format"), one_decimal(), &path, &on).expect("written");
+    export(&mut *bench.open(64, &[]), &format("csv").expect("a format"), &one_decimal(), &path, &on).expect("written");
     let file = std::fs::read_to_string(path).expect("text");
     let lines: Vec<&str> = file.lines().filter(|line| !line.starts_with('#')).collect();
     let row = |at: usize| {
@@ -261,38 +268,53 @@ fn a_preview_shows_the_first_rows_as_the_file_has_them() {
 #[test]
 fn the_clipboards_text_is_cells_a_spreadsheet_pastes() {
     let bench = Bench::new(1);
-    let given = text(&mut *bench.open(64, &[]), Options::default()).expect("text");
+    let given = text(&mut *bench.open(64, &[]), &Options::default()).expect("text");
     let mut lines = given.lines();
     assert_eq!(lines.next().map(|line| line.split('\t').count()), Some(2), "the names first, no comment");
     assert_eq!(lines.count(), 33);
 }
 
 /// A table without an end.
-struct Endless(sw_export::Head);
+struct Endless(TrackOwned);
 
 impl Source for Endless {
-    fn head(&self) -> &sw_export::Head {
+    fn track(&self) -> &TrackOwned {
         &self.0
     }
 
-    fn next(&mut self, rows: &mut eventfull_export_base::Rows) -> Result<(), eventfull_export_base::SourceError> {
-        while rows.room() > 0 {
-            rows.push(self.0.columns().iter().map(|_| sw_export::Value::Int(1_000_000)))?;
+    fn next(&mut self) -> Result<Option<DataOwned>, SourceError> {
+        let ShapeOwned::Table { columns, .. } = &self.0.shape else {
+            panic!("a table")
+        };
+        let mut rows = Rows::new(columns);
+        while !rows.is_full() {
+            rows.push(&[Cell::Int(1_000_000)])?;
         }
-        Ok(())
+        Ok(rows.take())
     }
 }
 
 #[test]
 fn a_text_past_the_clipboards_limit_is_refused() {
-    let column = eventfull_export_base::Column {
+    let column = ColumnOwned {
         name: "Count".to_owned(),
         unit: String::new(),
         description: String::new(),
-        kind: eventfull_export_base::Kind::Int { min: 0, max: 1_000_000 },
+        role: Role::Value,
+        kind: Kind::Int { min: 0, max: 1_000_000 },
     };
-    let mut endless = Endless(sw_export::Head::new("Endless", vec![column]).expect("a head"));
+    let mut endless = Endless(TrackOwned {
+        name: "Endless".to_owned(),
+        source: String::new(),
+        clock: Clock {
+            ticks_per_second: Ratio { num: 1, den: 1 },
+            start: 0,
+            wall_zero: None,
+        },
+        facts: Vec::new(),
+        shape: ShapeOwned::Table { columns: vec![column], rows: None },
+    });
     let max = Bytes::new(u32::try_from(EXPORT_TEXT_MAX).expect("4 MiB"));
-    let ended = text(&mut endless, Options::default());
+    let ended = text(&mut endless, &Options::default());
     assert!(matches!(ended, Err(TextError::TooLong(ExportRefused::TextTooLong { max: at })) if at == max));
 }
