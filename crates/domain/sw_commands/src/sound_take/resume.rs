@@ -1,15 +1,18 @@
 //! A sound card's recording goes on once the card is back (REC-19): a take ends with its device, and the next one
 //! begins onto the same tracks, with nothing on them for the time between.
 //!
-//! The input is an endpoint of one card on one port, so only that card on that port is opened again. It is tried every
+//! The input is an endpoint of one card on one port, so only that card on that port is opened again by itself; the card
+//! on another port is one more endpoint, taken once the person binds the role to it (`hub.bind`). It is tried every
 //! [TRY_AFTER], as no backend tells each return. While it is away the source stays recorded and is told as waiting. The
 //! wait ends with Stop waiting, and with every stop of the source, as that takes the source out of the session's takes.
 
 use super::{Card, Gone, Opened, refused, sound_source, take};
 use crate::host::blocking;
+use crate::hub::{self, Hold};
 use crate::lock::locked;
 use crate::marks;
-use crate::sources::{SOUND_SOURCE, device_key};
+use crate::process::Process;
+use crate::sources::{SOUND_SOURCE, device_key, sound_of};
 use crate::state::Session;
 use crate::{Clock, record};
 use futures_channel::oneshot;
@@ -38,6 +41,8 @@ pub(super) struct Keeper {
     card: Card,
     /// The key the person's choice for the card's return is kept by, and the card's own.
     key: String,
+    /// Keeps the card for the role while it is away; `None` for a card not from the hub.
+    hold: Option<Arc<Hold>>,
     /// Tells the source held from a later recording of it.
     id: Arc<()>,
 }
@@ -56,11 +61,14 @@ impl Keeper {
     /// The keeper of the recording of `card` in `session`, whose takes join `tape`.
     pub(super) fn new(session: &Arc<Session>, tape: TapeId, card: Card) -> Self {
         // a card whose app closes has nothing to go on with
-        let key = card.process.upgrade().map(|process| device_key(&process, &card.role));
+        let process = card.process.upgrade();
+        let key = process.as_ref().map(|process| device_key(process, &card.role));
+        let hold = process.and_then(|process| hub::hold(&process, &card.role));
         Self {
             session: Arc::downgrade(session),
             tape,
             key: key.unwrap_or_default(),
+            hold: hold.map(Arc::new),
             card,
             id: Arc::new(()),
         }
@@ -112,9 +120,9 @@ impl Keeper {
     }
 
     /// Waits for the card and begins its next take; `None` once the source records no more.
-    async fn back(&self) -> Option<oneshot::Receiver<Gone>> {
+    async fn back(&mut self) -> Option<oneshot::Receiver<Gone>> {
         let process = self.card.process.upgrade()?;
-        if process.inputs.when_back(&self.key) == WhenBack::Wait {
+        if process.inputs.when_back(&self.wanted(&process)) == WhenBack::Wait {
             self.stop();
             return None;
         }
@@ -140,11 +148,11 @@ impl Keeper {
 
     /// The next take once it runs; `None` when none can begin any more. A reason why the card does not open is logged
     /// once.
-    async fn begun(&self, clock: &dyn Clock) -> Option<oneshot::Receiver<Gone>> {
+    async fn begun(&mut self, clock: &dyn Clock) -> Option<oneshot::Receiver<Gone>> {
         let mut told = None;
         loop {
             clock.sleep_until(clock.now() + TRY_AFTER).await;
-            if self.another_card()? {
+            if !self.is_here()? {
                 continue;
             }
             let tasks = Arc::clone(&self.session.upgrade()?.tasks);
@@ -164,10 +172,30 @@ impl Keeper {
         }
     }
 
-    /// Whether the role has another device now; `None` once the app closes.
-    fn another_card(&self) -> Option<bool> {
-        let now = self.card.process.upgrade()?.devices.key_of(&self.card.role);
-        Some(now.is_some_and(|key| key != self.key))
+    /// The key of the card to go on with: its own, or the one the person bound the role to since.
+    fn wanted(&self, process: &Process) -> String {
+        let kept = self.hold.as_ref().and_then(|hold| hub::kept(process, hold));
+        kept.map_or_else(|| self.key.clone(), |kept| kept.key)
+    }
+
+    /// Whether the card may be opened: the role has no other device. Takes up the card the person bound the role to
+    /// once that is under it. `None` once the app closes.
+    fn is_here(&mut self) -> Option<bool> {
+        let process = self.card.process.upgrade()?;
+        let now = process.devices.key_of(&self.card.role);
+        let wanted = self.wanted(&process);
+        if wanted == self.key {
+            return Some(now.is_none_or(|key| key == self.key));
+        }
+        if now.as_ref() != Some(&wanted) {
+            return Some(false);
+        }
+        let Some(input) = sound_of(&process, &self.card.role) else {
+            return Some(false);
+        };
+        self.card.input = input;
+        self.key = wanted;
+        Some(true)
     }
 
     /// Opens the card and begins a take, held in place of the one that ended.

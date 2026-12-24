@@ -76,6 +76,24 @@ fn an_unpinned_role_takes_any_device_of_its_product() {
 }
 
 #[test]
+fn a_role_kept_for_its_device_takes_no_other_until_it_is_bound() {
+    let mut roles = Roles::default();
+    roles.bind("pw0", &portwright("A")).expect("a new role");
+    let kept = std::collections::BTreeMap::from([("pw0".to_owned(), key("A"))]);
+    roles.resolve_keeping(&[portwright("B")], &kept);
+    assert_eq!(roles.device("pw0"), Err(RolesError::Unbound), "it waits for A");
+    assert_eq!(roles.role_of(&key("B")), Some("pw1"), "B is a new device");
+    roles.resolve_keeping(&[portwright("A"), portwright("B")], &kept);
+    assert_eq!(device_of(&roles, "pw0"), Some(key("A")));
+
+    roles.bind("pw0", &portwright("B")).expect("of its product");
+    let kept = std::collections::BTreeMap::from([("pw0".to_owned(), key("B"))]);
+    roles.resolve_keeping(&[portwright("B")], &kept);
+    assert_eq!(device_of(&roles, "pw0"), Some(key("B")), "a person gave it B");
+    assert_eq!(roles.bindings().len(), 1, "the name B arrived with went");
+}
+
+#[test]
 fn a_pinned_role_waits_for_its_device() {
     let mut roles = Roles::default();
     roles.bind("pw0", &portwright("A")).expect("a new role");

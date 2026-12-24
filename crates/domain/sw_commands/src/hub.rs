@@ -2,12 +2,18 @@
 //! bound to them.
 //!
 //! The roles are behind a lock; the hub is asked with no lock held. Each read of the devices binds the roles again,
-//! so a role finds its device when it comes back.
+//! so a role finds its device when it comes back. The role of a recording keeps its device while that is away; a bind of
+//! the same card on another port has a recording that waits go on with it (REC-19, [held]).
+
+mod held;
+
+pub(crate) use held::{Hold, hold, kept};
 
 use crate::acting;
 use crate::devices::{MountError, Seating};
 use crate::lock::locked;
 use crate::process::Process;
+use held::Holds;
 use std::sync::Arc;
 use sw_actors::Bound;
 use sw_api_types::{DEVICE_KEY_MAX, DeviceKeyOwned, LimitError, LookupError, PRODUCT_MAX, ROLE_MAX, RoleBindingOwned, RoleOwned};
@@ -34,6 +40,8 @@ pub(crate) struct Bench {
     sources: Sources,
     /// The devices were read last; false before they were and while they cannot be.
     reached: bool,
+    /// The devices the recordings keep.
+    holds: Holds,
 }
 
 impl Bench {
@@ -59,11 +67,17 @@ impl Bench {
             .collect()
     }
 
+    /// The role of the device of `key`: the one bound to it, or the one a recording keeps for it while it is away.
+    fn role_of(&self, key: &str) -> Option<&str> {
+        let kept = || self.holds.role_of(key).filter(|role| self.roles.device(role).is_err());
+        self.roles.role_of(key).or_else(kept)
+    }
+
     /// What `hub.devices` shows of each device: the hub's findings, its label and its role.
     fn devices(&self) -> Vec<(Found, Option<String>, Option<String>)> {
         let shown = |found: &Found| {
             let label = self.roles.label(&found.key).map(str::to_owned);
-            (found.clone(), label, self.roles.role_of(&found.key).map(str::to_owned))
+            (found.clone(), label, self.role_of(&found.key).map(str::to_owned))
         };
         self.found.iter().map(shown).collect()
     }
@@ -99,7 +113,7 @@ fn change<T>(process: &Process, change: impl FnOnce(&mut Bench) -> T) -> T {
 pub(crate) fn arrange(process: &Arc<Process>, listing: &Listing) -> Result<(), MountError> {
     let found = listing.found.get(..DEVICES_MAX).unwrap_or(&listing.found);
     let seating = change(process, |bench| {
-        bench.roles.resolve(found);
+        bench.roles.resolve_keeping(found, &bench.holds.kept());
         found.clone_into(&mut bench.found);
         listing.sources.clone_into(&mut bench.sources);
         bench.reached = true;
@@ -225,9 +239,22 @@ impl<'a> HubArea<'a> {
         Ok(bound.key.clone())
     }
 
-    fn device_info(roles: &Roles, found: Found) -> Reply<DeviceInfoOwned> {
-        let label = roles.label(&found.key).map(fit::<LABEL_MAX>).transpose()?;
-        let role = roles.role_of(&found.key).map(|role| fit::<ROLE_MAX>(role).map(RoleOwned)).transpose()?;
+    /// Readies `device` to go on with the recording of `role` that waits for the device of `missing`: it is open, as a
+    /// recording goes on only with an open device, and set as that one was.
+    async fn replace(&self, port: &dyn HubPort, role: &str, missing: &str, device: &Found) -> Reply<()> {
+        if device.presence == Presence::Present {
+            let api = port.open(&device.key).await.map_err(port_error)?;
+            self.process.devices.open(&device.key, api);
+        }
+        if device.key != missing {
+            held::set_alike(self.process, port, role, (missing, &device.key)).await;
+        }
+        Ok(())
+    }
+
+    fn device_info(bench: &Bench, found: Found) -> Reply<DeviceInfoOwned> {
+        let label = bench.roles.label(&found.key).map(fit::<LABEL_MAX>).transpose()?;
+        let role = bench.role_of(&found.key).map(|role| fit::<ROLE_MAX>(role).map(RoleOwned)).transpose()?;
         Ok(DeviceInfoOwned {
             key: DeviceKeyOwned(fit::<DEVICE_KEY_MAX>(&found.key)?),
             product: fit::<PRODUCT_MAX>(&found.product)?,
@@ -249,7 +276,7 @@ impl sw_devices_api::Hub for HubArea<'_> {
         let port = self.port()?;
         let found = self.found(port.as_ref()).await?.found;
         let bench = self.state();
-        let devices = found.into_iter().map(|found| Self::device_info(&bench.roles, found)).collect::<Reply<Vec<_>>>()?;
+        let devices = found.into_iter().map(|found| Self::device_info(&bench, found)).collect::<Reply<Vec<_>>>()?;
         MaxLen::new(devices).map_err(|_| limit(DEVICES_MAX))
     }
 
@@ -302,8 +329,16 @@ impl sw_devices_api::Hub for HubArea<'_> {
         let port = self.port()?;
         let found = self.found(port.as_ref()).await?.found;
         let device = found.iter().find(|found| found.key == *device.0).ok_or(CallError::Api(HubError::UnknownDevice))?;
+        let missing = held::missing(self.process, &role.0, device);
+        if let Some(missing) = &missing {
+            self.replace(port.as_ref(), &role.0, missing, device).await?;
+        }
         let seating = change(self.process, |bench| {
             bench.roles.bind(&role.0, device)?;
+            if let Some(missing) = &missing {
+                bench.take_label(missing, &device.key);
+            }
+            bench.holds.moved(&role.0, device);
             Ok(Seating::of(&bench.roles))
         });
         let seating = seating.map_err(roles_error)?;

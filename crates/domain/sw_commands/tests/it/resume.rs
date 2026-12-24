@@ -2,7 +2,7 @@
 //! in its next take, a device's stream on its lane. Until then the input waits, and the wait can be stopped.
 
 use crate::Bench;
-use crate::hub::{key, role};
+use crate::hub::{key, plug, role};
 use crate::record::{of_pw0, record, recorded, sources};
 use eventfull_audio_in::{
     AudioInput, CaptureStream, Captured, EndpointOwned, FakeEndpoint, FakeInput, FakePace, FakeStream, Format, Period, ProbeOwned,
@@ -16,9 +16,10 @@ use sw_api_types::{RunId, SourceRefOwned, TapeRun};
 use sw_capture::TrackId;
 use sw_capture_api::{Capture as _, CaptureState, RecordOntoOwned, RecordSpecOwned};
 use sw_devices::{SOUND_KEY_PREFIX, SoundPort};
-use sw_devices_api::Hub as _;
+use sw_devices_api::{Hub as _, HubError};
 use sw_fake_device::FakePortwright;
 use sw_session_api::{InputState, Inputs as _, Project as _, RunKind, Session as _, Tapes as _, WhenBack};
+use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
 
 /// The role the card is bound to.
@@ -154,9 +155,59 @@ async fn a_card_that_is_back_is_recorded_on_the_same_tracks() {
     assert!(!input.streaming(UMC202HD_ID), "the stop ends the take that went on");
 }
 
-/// Another endpoint is another card, or the card on another port.
+/// The id of the bench's second card, or of its one card on another port.
+const OTHER_ID: &str = "fake:umc202hd-2";
+
+/// The key of the endpoint [OTHER_ID].
+fn other_key() -> String {
+    format!("{SOUND_KEY_PREFIX}{OTHER_ID}")
+}
+
+/// Two endpoints of one product, as the system lists a card that was on two ports; the first under [ROLE].
+async fn card_on_two_ports(bench: &Bench) -> Arc<FakeInput> {
+    let mut other = FakeEndpoint::umc202hd().paced(FakePace::Stepped);
+    other.endpoint.id = OTHER_ID.to_owned();
+    let mut input = FakeInput::new(FakeEndpoint::umc202hd().paced(FakePace::Stepped));
+    input.endpoints.push(other);
+    let input = Arc::new(input);
+    plugged(bench, Arc::clone(&input)).await;
+    input
+}
+
+/// The card on another port is a new input: the person says that it is the missing one, and the recording goes on.
 #[tokio::test]
-async fn a_card_bound_in_its_place_is_not_recorded() {
+async fn the_card_on_another_port_goes_on_once_the_person_binds_the_role_to_it() {
+    let bench = Bench::new();
+    let (hub, cx) = (bench.served.hub(), Bench::person());
+    let input = card_on_two_ports(&bench).await;
+    let label = MaxLen::new("Ice mic".to_owned()).expect("short");
+    hub.label(&cx, key(&card_key()), Some(label)).await.expect("a found device");
+    let tape = begun(&bench, &input, 1).await;
+    input.unplug(UMC202HD_ID).expect("the card is there");
+    waits(&bench, &samples()).await;
+    // a try comes each second: this passes the first
+    tokio::time::sleep(Duration::from_millis(1_500)).await;
+    assert!(!input.streaming(OTHER_ID), "another port is a new input");
+
+    hub.bind(&cx, role(ROLE), key(&other_key())).await.expect("a card of the product");
+    until("the card records again", async || stands(&bench, &samples()).await == Some(InputState::Recording)).await;
+    assert!(input.streaming(OTHER_ID), "from the other port");
+    input.release(OTHER_ID, BLOCKS);
+    holds_a_frame(&bench, 2).await;
+    bench.served.capture().stop(&cx, None).await.expect("stops");
+
+    let takes = takes(&bench, tape).await;
+    let [first, second] = takes[..] else {
+        panic!("two takes on the one tape: {takes:?}")
+    };
+    assert_eq!(tracks(&bench, first), tracks(&bench, second), "on the same tracks");
+    let devices = hub.devices(&cx).await.expect("listed").into_inner();
+    let other = devices.iter().find(|device| device.key == key(&other_key())).expect("found");
+    assert_eq!(other.label.as_ref().map(|label| label.as_str()), Some("Ice mic"), "it has the name too");
+}
+
+#[tokio::test]
+async fn a_device_of_another_product_does_not_take_the_place_of_a_card() {
     let bench = Bench::new();
     let input = card(&bench).await;
     begun(&bench, &input, 1).await;
@@ -164,13 +215,10 @@ async fn a_card_bound_in_its_place_is_not_recorded() {
     waits(&bench, &samples()).await;
 
     let other = bench.hub.plug("portwright", "B1", Arc::new(FakePortwright::new()));
-    bench.served.hub().bind(&Bench::person(), role(ROLE), key(&other)).await.expect("bound");
-    input.plug(UMC202HD_ID).expect("the card is there");
-    // a try comes each second: this passes the first
-    tokio::time::sleep(Duration::from_millis(1_500)).await;
+    let bound = bench.served.hub().bind(&Bench::person(), role(ROLE), key(&other)).await;
 
-    assert!(!input.streaming(UMC202HD_ID), "the role has another device");
-    assert!(!idle(&bench).await, "it still waits");
+    assert!(matches!(bound, Err(CallError::Api(HubError::WrongProduct))), "{bound:?}");
+    assert_eq!(stands(&bench, &samples()).await, Some(InputState::Waiting), "it still waits for its card");
 }
 
 #[tokio::test]
@@ -373,4 +421,34 @@ async fn a_stream_waits_only_until_its_device_is_back() {
     recorded(&bench, tape, 2).await;
 
     assert_ne!(stands(&bench, &received()).await, Some(InputState::Waiting));
+}
+
+/// The same device on another USB port keeps its key: only its place tells that it moved.
+#[tokio::test(start_paused = true)]
+async fn a_stream_on_another_port_goes_on_once_the_person_binds_the_role_to_its_device() {
+    let bench = Bench::new();
+    let (hub, cx) = (bench.served.hub(), Bench::person());
+    let (a, device) = plug(&bench, "A");
+    hub.connect(&cx, role("portwright0")).await.expect("A has it");
+    let console = sources("portwright0", &["console[0].received"]);
+    let source = console[0].clone();
+    let spec = RecordSpecOwned { sources: Some(console), onto: RecordOntoOwned::Gathering };
+    let tape = record(&bench, spec).await.expect("a tape");
+    device.consoles()[0].receive("boot");
+    recorded(&bench, tape, 1).await;
+    bench.hub.unplug(&a);
+    waits(&bench, &source).await;
+
+    let (a, device) = plug(&bench, "A");
+    bench.hub.move_to_port(&a, "usb 3-2");
+    hub.connect(&cx, role("portwright0")).await.expect("A has it");
+    for _ in 0..20 {
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(stands(&bench, &source).await, Some(InputState::Waiting), "another port is a new input");
+
+    hub.bind(&cx, role("portwright0"), key(&a)).await.expect("found");
+    until("it records again", async || stands(&bench, &source).await == Some(InputState::Recording)).await;
+    device.consoles()[0].receive("again");
+    recorded(&bench, tape, 2).await;
 }

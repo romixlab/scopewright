@@ -2,13 +2,17 @@
 //!
 //! The common lines come from what the session tells of every input: a gap, a program that uses it, a device that is
 //! away. What only one kind of input knows, its part adds under them.
+//!
+//! A device on another port is a new input. While a recording waits, each one that may be the missing device is offered
+//! in its place (REC-19).
 
 use crate::drawn::Drawn;
-use crate::model::{Ask, Key};
+use crate::model::{Ask, Key, Shown};
 use crate::parts::{Input, Trouble};
 use crate::verdict::Heard;
 use egui::Ui;
-use sw_api::sw_api_types::{SessionSpan, SessionTime, SourceRefOwned, TimeRange};
+use sw_api::sw_api_types::{DeviceKeyOwned, SessionSpan, SessionTime, SourceRefOwned, TimeRange};
+use sw_api::sw_devices_api::{DeviceInfoOwned, DeviceState, SOUND_KEY_PREFIX};
 use sw_api::sw_session_api::{InputInfoOwned, InputRecording, InputState, SourceInfoOwned, WhenBack};
 use ve_theme::{ActionButton, Tip, Tone, UiExt as _};
 use ww_si::exact_units::Rounding;
@@ -45,6 +49,18 @@ struct Told {
     recording: Option<InputRecording>,
     /// Whether the person already asked to take it from the program that uses it.
     taken: bool,
+    /// What the person calls its device: the name they gave it, else its role.
+    name: String,
+    /// The devices that may be the missing one, while it waits.
+    offers: Vec<Offer>,
+}
+
+/// A device that may be the one a recording waits for, on another port.
+#[derive(Debug, Clone, PartialEq)]
+struct Offer {
+    device: DeviceKeyOwned,
+    /// The device and where it is: "UMC202HD 192k, audio1 (usb 3-2)".
+    what: String,
 }
 
 /// A common line.
@@ -58,7 +74,7 @@ struct Line {
 /// The button of a [Line].
 #[derive(Debug, Clone, PartialEq)]
 struct Button {
-    label: &'static str,
+    label: String,
     tip: String,
     does: Does,
 }
@@ -107,7 +123,7 @@ pub(crate) fn trouble(ui: &mut Ui, drawn: &mut Drawn<'_>, source: &SourceInfoOwn
 fn draw(ui: &mut Ui, line: Line) -> Option<Does> {
     ve_theme::props::notice(ui, line.tone, line.text);
     let help = line.help?;
-    ui.add(ActionButton::new(help.label, help.tip)).clicked().then_some(help.does)
+    ui.add(ActionButton::new(help.label.as_str(), help.tip)).clicked().then_some(help.does)
 }
 
 /// A line a part adds and its button, which says why when it is off; the action when it was clicked.
@@ -133,7 +149,47 @@ fn told(drawn: &Drawn<'_>, source: &SourceInfoOwned) -> Option<Told> {
         when_back: info.when_back,
         recording: recording.filter(|_| runs),
         taken: drawn.view.take_over.contains(&key),
+        name: drawn.shown.label(&key.role).unwrap_or(&key.role).to_owned(),
+        offers: offers(drawn.shown, &key.role),
     })
+}
+
+/// The devices that may be the one of `role` on another port.
+fn offers(shown: &Shown, role: &str) -> Vec<Offer> {
+    let Some(product) = shown.products.get(role) else {
+        return Vec::new();
+    };
+    let records = |other: &str| shown.recorded.iter().any(|key| key.role == other);
+    let may_be = |device: &&DeviceInfoOwned| may_be(device, (role, product.as_str()), records);
+    shown.devices.iter().filter(may_be).map(Offer::of).collect()
+}
+
+/// Whether `device` may be the missing one of `role`, of `product`; `records` tells the roles that record.
+fn may_be(device: &DeviceInfoOwned, (role, product): (&str, &str), records: impl Fn(&str) -> bool) -> bool {
+    if device.product.as_str() != product || !matches!(device.state, DeviceState::Present | DeviceState::Open) {
+        return false;
+    }
+    let bound = device.role.as_ref().map(|bound| bound.0.as_str());
+    if device.key.0.as_str().starts_with(SOUND_KEY_PREFIX) {
+        // a card on another port is another device to the hub, and its own port needs no offer
+        bound != Some(role) && !bound.is_some_and(records)
+    } else {
+        // any other device is known by its serial, so it has its role again and only its port is another
+        bound == Some(role)
+    }
+}
+
+impl Offer {
+    fn of(device: &DeviceInfoOwned) -> Self {
+        let mut what = device.product.as_str().to_owned();
+        if let Some(role) = &device.role {
+            what = format!("{what}, {}", role.0.as_str());
+        }
+        if !device.location.is_empty() {
+            what = format!("{what} ({})", device.location.as_str());
+        }
+        Self { device: device.key.clone(), what }
+    }
 }
 
 /// The names of the programs that use the input, each once.
@@ -162,7 +218,25 @@ fn common(told: &Told) -> Vec<Line> {
         InputState::Held => Some(held(told)),
         InputState::Absent | InputState::Closed | InputState::Listening | InputState::Recording | InputState::Unknown(_) => None,
     };
-    state.into_iter().chain(told.recording.as_ref().and_then(gap)).collect()
+    let waits = told.state == InputState::Waiting;
+    let offers = told.offers.iter().filter(|_| waits).map(|offer| offered(told, offer));
+    state.into_iter().chain(offers).chain(told.recording.as_ref().and_then(gap)).collect()
+}
+
+/// A device that may be the missing one: a click records on from it.
+fn offered(told: &Told, offer: &Offer) -> Line {
+    Line {
+        tone: Tone::Neutral,
+        text: format!("Plugged in on another port: {}.", offer.what),
+        help: Some(Button {
+            label: format!("Use as {}", told.name),
+            tip: format!("Goes on recording {} from this device, onto the same tracks", told.name),
+            does: Does::Ask(Ask::UseAs {
+                role: told.source.role.0.as_str().to_owned(),
+                device: offer.device.clone(),
+            }),
+        }),
+    }
 }
 
 /// The device of a recording is away; `then` is what happens when it is back.
@@ -180,7 +254,7 @@ fn away(told: &Told, then: WhenBack) -> Line {
         tone: Tone::Crit,
         text: format!("{saved} Recording goes on by itself when it is back."),
         help: Some(Button {
-            label: STOP_WAITING,
+            label: STOP_WAITING.to_owned(),
             tip: STOP_WAITING_TIP.to_owned(),
             does: Does::Ask(Ask::WhenBack(told.source.clone(), WhenBack::Wait)),
         }),
@@ -205,7 +279,7 @@ fn held(told: &Told) -> Line {
         tone: Tone::Neutral,
         text: format!("{who} {uses} this input. Measuring or recording takes it over; {who} {hears} silence meanwhile."),
         help: Some(Button {
-            label: SHOW_LEVEL,
+            label: SHOW_LEVEL.to_owned(),
             tip: format!("Takes the input from {who} and shows the level. {who} {gets} it back when this panel closes."),
             does: Does::TakeOver,
         }),
@@ -230,7 +304,7 @@ fn gap(recording: &InputRecording) -> Option<Line> {
     let length = if gaps == 1 { recording.lost } else { Nanos::new(0) };
     let range = recording.last_gap.and_then(|at| around(at, length));
     let help = since_start.zip(range).map(|(at, range)| Button {
-        label: SHOW,
+        label: SHOW.to_owned(),
         tip: format!("Moves the timeline to {at}"),
         does: Does::Ask(Ask::Show(range)),
     });
@@ -287,9 +361,10 @@ fn amount(lost: SessionSpan) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Does, SHOW, SHOW_LEVEL, STOP_WAITING, Told, amount, common, is_whole};
+    use super::{Does, Offer, SHOW, SHOW_LEVEL, STOP_WAITING, Told, amount, common, is_whole, may_be};
     use crate::model::Ask;
-    use sw_api::sw_api_types::{RoleOwned, SessionTime, SourceRefOwned, TimeRange};
+    use sw_api::sw_api_types::{DeviceKeyOwned, RoleOwned, SessionTime, SourceRefOwned, TimeRange};
+    use sw_api::sw_devices_api::{DeviceInfoOwned, DeviceState};
     use sw_api::sw_session_api::{InputRecording, InputState, WhenBack};
     use ve_theme::Tone;
     use ww_api::prelude::MaxLen;
@@ -318,6 +393,8 @@ mod tests {
             when_back: WhenBack::Resume,
             recording: None,
             taken: false,
+            name: "Ice mic".to_owned(),
+            offers: Vec::new(),
         }
     }
 
@@ -359,7 +436,7 @@ mod tests {
         assert_eq!(line.text, "Gap: 10 ms lost at 4:00.00. Marked on the track; later times stay right.");
         assert_eq!(line.tone, Tone::Warn, "a gap is a warning");
         let help = line.help.as_ref().expect("a button");
-        assert_eq!((help.label, help.tip.as_str()), (SHOW, "Moves the timeline to 4:00.00"));
+        assert_eq!((help.label.as_str(), help.tip.as_str()), (SHOW, "Moves the timeline to 4:00.00"));
         let range = TimeRange::new(at(249 * SECOND), at(251 * SECOND + 10 * MILLI)).expect("in order");
         assert_eq!(help.does, Does::Ask(Ask::Show(range)), "a second around the gap");
     }
@@ -404,6 +481,57 @@ mod tests {
         assert_eq!(line.help, None, "nothing waits, so nothing stops waiting");
     }
 
+    /// The device of `key` under `role`, of the product "UMC202HD 192k".
+    fn device(key: &str, role: &str) -> DeviceInfoOwned {
+        DeviceInfoOwned {
+            key: DeviceKeyOwned(MaxLen::new(key.to_owned()).expect("a short key")),
+            product: MaxLen::new("UMC202HD 192k".to_owned()).expect("a short product"),
+            serial: MaxLen::new(String::new()).expect("empty"),
+            api: MaxLen::new(String::new()).expect("empty"),
+            state: DeviceState::Present,
+            location: MaxLen::new("usb 3-2".to_owned()).expect("a short place"),
+            label: None,
+            role: Some(RoleOwned(MaxLen::new(role.to_owned()).expect("a short role"))),
+            firmware: None,
+            route: None,
+            holder: None,
+        }
+    }
+
+    #[test]
+    fn a_card_on_another_port_is_offered_while_the_recording_waits() {
+        let card = device("sound:two", "audio1");
+        let waits = Told { offers: vec![Offer::of(&card)], ..told(InputState::Waiting) };
+        let lines = common(&waits);
+        let [_, offer] = lines.as_slice() else {
+            panic!("the wait and the offer: {lines:?}")
+        };
+        assert_eq!(offer.text, "Plugged in on another port: UMC202HD 192k, audio1 (usb 3-2).");
+        let help = offer.help.as_ref().expect("a button");
+        assert_eq!(help.label, "Use as Ice mic");
+        let ask = Ask::UseAs { role: "audio0".to_owned(), device: card.key };
+        assert_eq!(help.does, Does::Ask(ask), "it takes the role that waits");
+
+        let runs = Told { state: InputState::Recording, ..waits };
+        assert_eq!(common(&runs), [], "nothing is missing");
+    }
+
+    #[test]
+    fn only_a_device_that_may_be_the_missing_one_is_offered() {
+        let missing = ("audio0", "UMC202HD 192k");
+        let free = |_: &str| false;
+        let card = device("sound:two", "audio1");
+        assert!(may_be(&card, missing, free), "the same product on another port");
+        assert!(!may_be(&card, missing, |role| role == "audio1"), "it records itself");
+        assert!(!may_be(&card, ("audio0", "Yeti"), free), "another product");
+        assert!(!may_be(&device("sound:one", "audio0"), missing, free), "back on its own port");
+        let gone = DeviceInfoOwned { state: DeviceState::Gone, ..card };
+        assert!(!may_be(&gone, missing, free), "not plugged in");
+        let usb = "usb:1209:0001:A";
+        assert!(may_be(&device(usb, "audio0"), missing, free), "a serial tells it is the same device");
+        assert!(!may_be(&device(usb, "audio1"), missing, free), "another serial is another device");
+    }
+
     #[test]
     fn a_program_that_uses_the_input_is_named_and_gives_it_up_on_a_click() {
         let used = Told { users: vec!["Discord".to_owned()], ..told(InputState::Held) };
@@ -415,7 +543,7 @@ mod tests {
         );
         assert_eq!(line.tone, Tone::Neutral, "it is no fault");
         let help = line.help.as_ref().expect("a button");
-        assert_eq!((help.label, &help.does), (SHOW_LEVEL, &Does::TakeOver));
+        assert_eq!((help.label.as_str(), &help.does), (SHOW_LEVEL, &Does::TakeOver));
     }
 
     #[test]
