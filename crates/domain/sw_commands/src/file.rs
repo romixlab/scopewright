@@ -4,7 +4,7 @@
 //! joins the gathering tape, as `session.tapes.open_sound` does, from the time asked, else the time its own header says
 //! it was made, else now. A sound whose samples take at least `session.import_spill_bytes`, opened into a session in
 //! RAM with a disk, is read only once the caller says whether the session spills first (FILE-2). Any other extension is
-//! refused, and the refusal says what opens.
+//! refused, and the refusal says what opens. An agent on another PC opens a project with `session.open` alone.
 
 use crate::lock::locked;
 use crate::process::Process;
@@ -42,6 +42,8 @@ pub(crate) fn open(
     (at, spill): (Option<SessionTime>, Spill),
 ) -> Result<FileOpened, CallError<SessionError>> {
     match kind(path) {
+        // `session.open` asks the person first (AI-32); this command does not.
+        Some(Kind::Project) if process.actors.is_far(crate::calls::connection(cx)) => Err(CallError::Api(SessionError::NotOpenable)),
         Some(Kind::Project) => opening::open(process, cx, path).map(FileOpened::Project),
         Some(Kind::Sound) => open_sound(process, cx, path, (at, spill)),
         None => Err(CallError::Api(SessionError::NotOpenable)),

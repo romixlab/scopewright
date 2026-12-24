@@ -124,7 +124,7 @@ fn the_agent_of_another_tile_takes_a_name_without_what_the_last_one_was_granted(
         client: None,
     };
     let (ended, new) = (Connection(20), Connection(21));
-    actors.join_named(ended, (&claude, Tile(1)), at(0)).expect("it joins");
+    actors.join_named(ended, (&claude, Tile::here(1)), at(0)).expect("it joins");
     let Ruling::Held { approval, .. } = actors.rule(&cycle(ended), at(1)) else {
         panic!("held")
     };
@@ -132,7 +132,7 @@ fn the_agent_of_another_tile_takes_a_name_without_what_the_last_one_was_granted(
     actors.answer(Connection::LOCAL, approval, answer, at(2)).expect("answered");
 
     // the program of tile 1 ended, and its connection is still to leave
-    actors.join_named(new, (&claude, Tile(2)), at(3)).expect("the name is free");
+    actors.join_named(new, (&claude, Tile::here(2)), at(3)).expect("the name is free");
     assert!(actors.me(ended).is_err(), "the ended one left");
     assert!(matches!(actors.rule(&cycle(new), at(4)), Ruling::Held { .. }), "the grant was not for this one");
     actors.leave(ended);

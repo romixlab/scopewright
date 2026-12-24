@@ -136,6 +136,21 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Closing an agent's tile also ends the background jobs of its shell (AI-25).
 - A lane whose span is out of view shows that its new result is computed, and then done (TL-361).
 - A run whose log project cannot be read logs beside it; the bottom bar names folder and reason (PLAT-15).
+- A script stays on the project of its starter's tile for as long as it runs (AI-32, SCR-1).
+- An agent on another PC and its scripts use only files in the app's folders, whatever `agents.*` says (AI-32, AI-9).
+- An agent on another PC asks the person before it opens or compares projects (AI-32).
+- An agent in a tile keeps a tab on its tile's project alone (AI-27).
+- An agent's grants, tabs and scripts end with its program; a new agent under its name starts with none (AI-32).
+- One tile's agent has at most 8 connections; agents of other PCs take no places of this PC's (AI-32).
+- An agent on another PC connects with its token whatever other connections came from its address (AI-32).
+- App and agent on another PC prove their token to each other and never send it (AI-32).
+- The token of an agent on another PC holds for the address that used it first (AI-32).
+- An agent of another PC sees its own project alone and stops only itself and its scripts (AI-32).
+- A saved project names an agent of another PC without that PC (AI-32).
+- The notice about text an agent copied shows its start and names the agent's PC if another (AI-25).
+- Starting an agent on another PC ends what still runs there of its tile, or says it cannot (AI-32).
+- An agent or script asks before it ends a recording: another project's, or its own by closing it (AI-3).
+- Agents leave room for the person's projects; one in a tile asks before it changes what all projects share (AI-27).
 
 ## [0.35.0] - 2026-12-23
 

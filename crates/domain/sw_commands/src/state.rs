@@ -10,7 +10,7 @@ use crate::{Clock, Tasks, marks};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, Once};
 use sw_actors::Actors;
-use sw_api_types::{ActViewOwned, ActorKind, SessionId, TimeRange, TrackRef};
+use sw_api_types::{ActViewOwned, ActorId, ActorKind, SessionId, TimeRange, TrackRef};
 use sw_capture::Captures;
 use sw_describe::Describers;
 use sw_items::i2c::I2cCallOwned;
@@ -393,15 +393,16 @@ impl Session {
         locked(&self.presence).publish(&now);
     }
 
+    /// The name the project keeps of `actor`; one gone before its act is written is named by its id.
+    pub(crate) fn kept_name(&self, actor: ActorId) -> String {
+        self.actors.kept_name(actor).unwrap_or_else(|| format!("actor {:016x}", actor.0))
+    }
+
     /// Writes `act` on the Who track of the current run, opening a bench run outside a recording.
     pub(crate) fn record(&self, act: ActViewOwned) {
-        // An actor gone before its act is written is named by its id.
-        let info = self.actors.get(act.actor);
-        let fallback = format!("actor {:016x}", act.actor.0);
-        let doer = match &info {
-            Some(info) => Doer { name: info.name.as_str(), kind: info.kind },
-            None => Doer { name: &fallback, kind: ActorKind::Tool },
-        };
+        let kind = self.actors.get(act.actor).map_or(ActorKind::Tool, |info| info.kind);
+        let name = self.kept_name(act.actor);
+        let doer = Doer { name: &name, kind };
         // A full set of tapes keeps the act off the track; the session shows the tape limit, not each act.
         match self.change_tapes(|tapes| tapes.record_act(&act, doer)) {
             Ok(lane) => {
@@ -477,7 +478,7 @@ impl Host for Session {
         self.clock.sleep_until(sw_api_types::SessionTime::new(ww_si::Nanos::new(until)))
     }
 
-    fn job_ended(session: &Arc<Self>, actor: sw_api_types::ActorId) {
+    fn job_ended(session: &Arc<Self>, actor: ActorId) {
         sw_jobs::fill(session, actor);
     }
 }

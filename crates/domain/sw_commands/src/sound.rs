@@ -187,7 +187,7 @@ pub(crate) fn sound_file(process: &Process, cx: &CallContext, path: &str) -> Rep
     let me = process.actors.me(crate::calls::connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
     let files = locked(&process.files).clone();
     let folder = files.map_or_else(PathBuf::new, |files| files.folders().sounds());
-    let reach = process.actors.reach();
+    let reach = process.actors.reach_of(crate::calls::connection(cx));
     if me.kind != sw_api_types::ActorKind::Person && !reach.read_anywhere {
         std::fs::create_dir_all(&folder).map_err(|e| {
             marks::sound_failed(NOT_OPENED, &e);

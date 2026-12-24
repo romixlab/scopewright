@@ -56,7 +56,7 @@ pub(crate) fn open(process: &Process, cx: &CallContext, files: &dyn PageFiles, n
     let bytes = files.take(name).ok_or(CallError::Api(SessionError::NotFound))?;
     let left = process.session(cx);
     let untitled = MaxLen::new(UNTITLED.to_owned()).expect("the name is short");
-    let session = opening::make(process, untitled, |record| Ok((tapes(process, &bytes, record)?, None)))?;
+    let session = opening::make((process, cx), untitled, |record| Ok((tapes(process, &bytes, record)?, None)))?;
     drop(bytes);
     session.rename_to(stem(name));
     // As for a project on disk: the first frame that shows it has its results' jobs and its tiles.

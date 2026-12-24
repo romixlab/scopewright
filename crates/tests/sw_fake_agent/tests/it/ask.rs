@@ -246,7 +246,9 @@ fn waiting_call(bench: &Bench) -> Waiter {
         face: Face::Mcp,
         client: None,
     };
-    actors.join_named(connection, (&joining, Tile(seat.tile.0)), now).expect("the tile's agent joins");
+    actors
+        .join_named(connection, (&joining, Tile::here(seat.tile.0)), now)
+        .expect("the tile's agent joins");
     let call = Call {
         connection,
         device: Device::Role { name: "pw0", key: None },

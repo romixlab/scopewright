@@ -303,7 +303,7 @@ mod tests {
         };
         let made = Arc::new(Making { tracks: Mutex::new(vec![full]), memory });
         let track = Track { made: made.clone(), index: 0 };
-        track.put(start, 1.0, Position::NONE).expect_err("it is full");
+        drop(track.put(start, 1.0, Position::NONE).expect_err("it is full"));
         assert!(
             matches!(&locked(&made)[0].data, MadeData::Series { points, .. } if points.len() == MADE_MAX),
             "a script that catches the error adds nothing"

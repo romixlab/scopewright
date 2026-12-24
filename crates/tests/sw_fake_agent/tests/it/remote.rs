@@ -78,6 +78,24 @@ fn an_agent_there_joins_the_session_through_the_bridge_it_finds() {
 }
 
 #[test]
+fn an_agent_there_joins_the_session_without_a_scopewright_there() {
+    let bench = Bench::new();
+    let bin = bench.folder.path().join("bin");
+    std::fs::create_dir(&bin).expect("a scratch folder");
+    script(&bin.join("scopewright"), "exit 1\n");
+    // As socat connects, with what every PC of the tests has.
+    let socat = "[ \"$1\" = - ] || exit 1\nat=${2#TCP:}\nexec bash -c 'exec 5<>\"/dev/tcp/$1/$2\"; cat <&5 & cat >&5; kill $!' - \"${at%:*}\" \"${at##*:}\"\n";
+    script(&bin.join("socat"), socat);
+    let command = format!("PATH={}:$PATH {FAKE} --server $SCOPEWRIGHT_MCP", bin.display());
+    with_remote(&bench, Preset::Other, command);
+    let mut h = bench.tile();
+    looked(&mut h);
+    press(&mut h, "mine", 0);
+    shown(&mut h, "ready");
+    assert_eq!(bench.actors(), ["person", "Command@build"]);
+}
+
+#[test]
 fn the_token_is_in_no_argument_and_its_folder_goes_with_the_agent() {
     let bench = Bench::new();
     let command = "echo token=$SCOPEWRIGHT_TILE run=$SCOPEWRIGHT_RUN; ls -ld $SCOPEWRIGHT_RUN; echo here=$(pwd) end; cat";
@@ -166,4 +184,59 @@ fn the_page_says_why_nothing_starts_there_and_forgets_on_demand() {
         h.step();
         h.query_by_label_contains("No agent of another PC can connect").map(drop)
     });
+}
+
+/// Starts a tile of `bench` whose program goes on, then another tile of the same mark, as the same tile is after its
+/// connection was lost; the process of the first, and the second.
+fn started_again(bench: &Bench, file: &Path) -> (u32, Harness<'static, AgentWidget>, Harness<'static, AgentWidget>) {
+    let mut first = bench.tile();
+    looked(&mut first);
+    press(&mut first, "mine", 0);
+    let line = shown(&mut first, " is up");
+    let pid = word(&line, "at=").parse().expect("the number of a process");
+    let mut here = Here::read(file).expect("it is kept");
+    let kept = here.tiles.values().next().cloned().expect("the first tile");
+    here.tiles.insert(TileId(8), kept);
+    here.write(file).expect("a scratch file");
+    let mut again = restored(bench, r#"{"tile":8,"preset":"other","name":"Command"}"#);
+    looked(&mut again);
+    press(&mut again, "Start again", 0);
+    (pid, first, again)
+}
+
+/// Whether the process `pid` runs.
+fn runs(pid: u32) -> bool {
+    let asked = std::process::Command::new("kill").args(["-0", &pid.to_string()]).output();
+    asked.expect("the system has kill").status.success()
+}
+
+#[test]
+fn a_start_ends_what_still_runs_there_of_its_tile() {
+    let bench = Bench::new();
+    // One that takes no notice of a lost terminal.
+    let command = "trap '' HUP TERM; echo at=$$ is up; for i in 1 2 3 4 5 6; do sleep 10; done";
+    let file = with_remote(&bench, Preset::Other, command.to_owned());
+    let (pid, _first, mut again) = started_again(&bench, &file);
+    let line = shown(&mut again, " is up");
+    assert!(line.contains("ends the run of this tile"), "{line}");
+    assert!(!runs(pid), "the first run is over before the second begins: {line}");
+    let second = word(&line, "at=");
+    assert!(runs(second.parse().expect("a number")), "the second goes on");
+    let killed = std::process::Command::new("kill").args(["-9", second]).status();
+    assert!(killed.expect("the system has kill").success(), "nothing of the test stays");
+}
+
+#[test]
+fn a_start_says_when_it_cannot_end_the_run_there() {
+    let bench = Bench::new();
+    let file = with_remote(&bench, Preset::Other, "echo at=$$ is up; cat".to_owned());
+    let bin = bench.folder.path().join("bin");
+    std::fs::create_dir(&bin).expect("a scratch folder");
+    script(&bin.join("ps"), "exit 1\n");
+    let ssh = format!("for word; do last=$word; done\nPATH={}:$PATH exec /bin/sh -c \"$last\"\n", bin.display());
+    script(&bench.folder.path().join("ssh"), &ssh);
+    let (pid, _first, mut again) = started_again(&bench, &file);
+    let line = shown(&mut again, "Ctrl+C does not");
+    assert!(line.contains("could not be ended") && !line.contains("at="), "{line}");
+    assert!(runs(pid));
 }

@@ -42,6 +42,9 @@ pub enum Rights {
     Policy,
     /// It changes who may do what (set a policy, grant, answer, resume): a person's runs, anyone else's is refused.
     Gives,
+    /// It reaches past the caller's own project: a person's is ruled as any call, anyone else's asks a person even where
+    /// the policy allows it. A grant for its effects covers it, as the person's yes.
+    Asks,
     /// It only takes rights away (stop, revoke): it runs for any actor, a stopped one too.
     TakesAway,
 }
@@ -126,6 +129,16 @@ fn unseen(state: &State, actor: &ActorInfoOwned, call: &Call<'_>, effects: Effec
     actor.kind == ActorKind::Person && (effects.is_read() || left_out())
 }
 
+/// `decided`, or a question where the call of a `kind` with `effects` always asks.
+fn asked_first(decided: policy::Decided, rights: Rights, (kind, effects): (ActorKind, Effects)) -> policy::Decided {
+    let asks = rights == Rights::Asks && kind != ActorKind::Person && decided.decision == Decision::Allow;
+    if asks {
+        policy::Decided { decision: Decision::Ask, asked: effects }
+    } else {
+        decided
+    }
+}
+
 impl Actors {
     /// Decides a call: allowed by the policy or a grant, held for a person's answer, or refused.
     pub fn rule(&self, call: &Call<'_>, now: SessionTime) -> Ruling {
@@ -141,7 +154,7 @@ impl Actors {
             match call.rights {
                 Rights::Gives if actor.kind != ActorKind::Person => return refuse(Refusal::NeedsPerson),
                 Rights::Gives | Rights::TakesAway => return Ruling::Allow { actor: actor.id, via: Authority::Policy },
-                Rights::Policy => {}
+                Rights::Policy | Rights::Asks => {}
             }
             let effects = policy::counted_for(actor.kind, call.effects);
             let script = scripts::ruled(state, &actor, (call.device, call.path), effects);
@@ -151,6 +164,7 @@ impl Actors {
             }
             let of = script.as_ref().map_or(actor.id, |script| script.of);
             let decided = script.map_or_else(|| policy::decide(&state.rules, &actor, call.device, effects), |script| script.decided);
+            let decided = asked_first(decided, call.rights, (actor.kind, effects));
             let unseen = unseen(state, &actor, call, effects, decided.asked);
             match decided.decision {
                 Decision::Allow => Ruling::Allow { actor: actor.id, via: Authority::Policy },

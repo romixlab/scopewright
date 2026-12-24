@@ -1,37 +1,30 @@
 //! The way in from other PCs, open while an agent runs on one (AI-32).
 //!
-//! The app listens on its address in the tailnet alone, whose WireGuard encrypts the way. Every connection says the token of a
-//! tile before anything else of it is read, and the tile's agent must run on another PC: there is no client without a tile
-//! here. A PC that fails too often is not listened to for a while.
+//! The app listens on its address in the tailnet alone, whose WireGuard encrypts the way. Every connection proves that it
+//! knows the token of a tile before anything else of it is read ([handshake]), and the tile's agent must run on another PC:
+//! there is no client without a tile here. A wrong token slows the connection that said it and no other.
 
-use crate::greeting;
-use crate::host::refusal;
+use crate::handshake;
 use crate::marks;
+use crate::waiting::{Tries, Waiting};
 use core::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use core::time::Duration;
-use std::collections::HashMap;
 use std::io;
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::time::Instant;
-use sw_agent::{Door, DoorError, Opened};
+use sw_agent::{Door, DoorError, Held, Opened};
 use sw_mcp::McpFace;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::runtime::Handle;
-use tokio::sync::{OwnedSemaphorePermit, Semaphore};
+use tokio::sync::{Semaphore, oneshot};
 use tokio::task::AbortHandle;
-use ww_si::{Millis, Secs};
+use ww_si::Millis;
 
-/// Most connections that have not said their token yet; one more is closed.
-const PENDING_MAX: usize = 8;
+/// Most MCP sessions of agents on other PCs open at once. The local socket has places of its own.
+pub const OUTSIDE_SESSIONS_MAX: usize = 32;
 
-/// Most failed tries of one PC within [TRIES_SPAN].
-const TRIES_MAX: usize = 10;
-
-/// How long failed tries count.
-const TRIES_SPAN: Secs<u32> = Secs::new(60);
-
-/// Most PCs whose failed tries are counted at once; while that many are, no other gets in.
-const PCS_MAX: usize = 64;
+/// How long a connection with a wrong token stays open without a word.
+const WRONG_PAUSE: Millis<u32> = Millis::new(1_000);
 
 /// The pause after a failed accept, so a lasting failure does not spin.
 const ACCEPT_PAUSE: Millis<u32> = Millis::new(200);
@@ -103,7 +96,7 @@ pub(crate) struct OutsideDoor {
     pub(crate) face: McpFace,
     pub(crate) outside: Outside,
     pub(crate) runtime: Handle,
-    /// The sessions of the whole host.
+    /// The sessions of agents on other PCs, whichever port they came by.
     pub(crate) sessions: Arc<Semaphore>,
     /// The listener while a tile holds it.
     pub(crate) open: Mutex<Weak<Listening>>,
@@ -165,6 +158,7 @@ impl Door for OutsideDoor {
             face: self.face.clone(),
             net: self.outside.net,
             sessions: self.sessions.clone(),
+            waiting: Waiting::default(),
             tries: Mutex::default(),
         });
         // spirit-level: allow(lock-held-across) it starts a task and waits for nothing; without the lock two tiles open two ports
@@ -181,47 +175,34 @@ struct Gate {
     face: McpFace,
     net: Net,
     sessions: Arc<Semaphore>,
+    waiting: Waiting,
     tries: Mutex<Tries>,
 }
 
-/// The failed tries of each PC, and when the first of them was.
-#[derive(Default)]
-struct Tries(HashMap<IpAddr, (usize, Instant)>);
-
-impl Tries {
-    /// Whether `peer` may try at `now`.
-    fn may(&mut self, peer: IpAddr, now: Instant) -> bool {
-        self.0.retain(|_, (_, first)| now.saturating_duration_since(*first) < Duration::from(TRIES_SPAN));
-        self.0.get(&peer).map_or(self.0.len() < PCS_MAX, |(failed, _)| *failed < TRIES_MAX)
-    }
-
-    /// `peer` failed at `now`.
-    fn failed(&mut self, peer: IpAddr, now: Instant) {
-        if self.0.len() < PCS_MAX || self.0.contains_key(&peer) {
-            self.0.entry(peer).or_insert((0, now)).0 += 1;
-        }
-    }
-}
-
 impl Gate {
-    fn tries(&self) -> std::sync::MutexGuard<'_, Tries> {
-        self.tries.lock().unwrap_or_else(PoisonError::into_inner)
+    /// The seat of the token that the other end of `stream` knows. A wrong one is told nothing, and only after a pause: that slows whoever
+    /// guesses, and nobody else from the same address.
+    async fn held(&self, stream: &mut TcpStream, peer: IpAddr) -> Option<Held> {
+        let why = match handshake::meet_agent(stream, self.face.agents(), peer).await {
+            Ok(held) => return Some(held),
+            Err(why) => why,
+        };
+        let is_told = self.tries.lock().unwrap_or_else(PoisonError::into_inner).failed(peer, Instant::now());
+        if is_told {
+            marks::outside_refused(peer, why);
+        }
+        tokio::time::sleep(Duration::from(WRONG_PAUSE)).await;
+        None
     }
 
-    /// One connection of `peer`, from its token to its end; `pending` is given up once the token was said.
-    async fn serve(&self, mut stream: TcpStream, peer: IpAddr, pending: OwnedSemaphorePermit) {
-        let held = match greeting::read_tile(&mut stream).await {
-            Ok(token) => self.face.agents().hold_outside(&token).ok_or("its token is of no agent on another PC"),
-            Err(error) => Err(refusal(error.kind())),
+    /// One connection of `peer`, from its proof to its end; `place` is given up once the token was good.
+    async fn serve(&self, mut stream: TcpStream, peer: IpAddr, place: oneshot::Receiver<()>) {
+        let held = tokio::select! {
+            biased;
+            held = self.held(&mut stream, peer) => held,
+            _given_away = place => None,
         };
-        let held = match held {
-            Ok(held) => held,
-            Err(why) => {
-                self.tries().failed(peer, Instant::now());
-                return marks::outside_refused(peer, why);
-            }
-        };
-        drop(pending);
+        let Some(held) = held else { return };
         let Ok(_session) = self.sessions.clone().try_acquire_owned() else {
             return marks::outside_refused(peer, "too many sessions");
         };
@@ -241,20 +222,17 @@ impl Gate {
 
 /// Takes connections until the last tile lets go of the door. The sessions go on until their agents end.
 async fn accept(gate: Arc<Gate>, listener: TcpListener) {
-    let pending = Arc::new(Semaphore::new(PENDING_MAX));
     loop {
         match listener.accept().await {
             Ok((stream, peer)) => {
                 let peer = peer.ip();
                 // One turned away here leaves no mark: it could fill the log.
-                if !gate.net.has(peer) || !gate.tries().may(peer, Instant::now()) {
+                if !gate.net.has(peer) {
                     continue;
                 }
-                let Ok(permit) = pending.clone().try_acquire_owned() else {
-                    continue;
-                };
+                let place = gate.waiting.enter(peer);
                 let gate = gate.clone();
-                tokio::spawn(async move { gate.serve(stream, peer, permit).await });
+                tokio::spawn(async move { gate.serve(stream, peer, place).await });
             }
             Err(error) => {
                 marks::not_accepted(&error);
@@ -266,10 +244,8 @@ async fn accept(gate: Arc<Gate>, listener: TcpListener) {
 
 #[cfg(test)]
 mod tests {
-    use super::{Net, PCS_MAX, TRIES_MAX, TRIES_SPAN, Tries, tailnet_of};
-    use core::net::{IpAddr, Ipv4Addr};
-    use core::time::Duration;
-    use std::time::Instant;
+    use super::{Net, tailnet_of};
+    use core::net::IpAddr;
 
     fn ip(text: &str) -> IpAddr {
         text.parse().expect("an address")
@@ -290,27 +266,5 @@ mod tests {
     fn a_peer_of_another_network_is_not_let_in() {
         assert!(Net::Tailnet.has(ip("100.127.255.1")) && !Net::Tailnet.has(ip("100.128.0.1")));
         assert!(!Net::Tailnet.has(ip("10.0.0.2")) && !Net::Tailnet.has(ip("127.0.0.1")));
-    }
-
-    #[test]
-    fn a_pc_that_fails_too_often_waits_and_others_do_not() {
-        let (mut tries, now) = (Tries::default(), Instant::now());
-        let (bad, good) = (ip("100.64.0.1"), ip("100.64.0.2"));
-        for _ in 0..TRIES_MAX {
-            assert!(tries.may(bad, now));
-            tries.failed(bad, now);
-        }
-        assert!(!tries.may(bad, now) && tries.may(good, now));
-        assert!(tries.may(bad, now + Duration::from(TRIES_SPAN)), "it may try again later");
-    }
-
-    #[test]
-    fn past_the_most_pcs_counted_no_other_gets_in() {
-        let (mut tries, now) = (Tries::default(), Instant::now());
-        for number in 0..u32::try_from(PCS_MAX).expect("few") {
-            tries.failed(Ipv4Addr::from_bits(0x6440_0000 + number).into(), now);
-        }
-        assert!(!tries.may(ip("100.100.0.1"), now));
-        assert!(tries.may(ip("100.64.0.0"), now), "one that is counted may try on");
     }
 }

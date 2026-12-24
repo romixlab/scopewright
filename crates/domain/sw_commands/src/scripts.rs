@@ -86,6 +86,11 @@ impl Scripting {
     pub(crate) fn language(&self) -> Option<Arc<dyn Language>> {
         locked(&self.language).as_ref().map(|(language, _)| language.clone())
     }
+
+    /// Stops the runs of the scripts `actors`.
+    pub(crate) fn end(&self, actors: &[ActorId]) {
+        self.runs.stop_those_of(actors);
+    }
 }
 
 /// The session's clock as a run waits on it.
@@ -241,10 +246,11 @@ impl<'a> ScriptsArea<'a> {
         self.caller(cx).map(|caller| caller.id)
     }
 
-    /// `run`, when it is one of the caller's session.
+    /// `run`, when it is one of the caller's session that the caller sees.
     fn run_of(&self, cx: &CallContext, run: ScriptRunId) -> Reply<ScriptRunId> {
         let session = self.session(cx);
-        let is_here = self.process.scripts.runs.of(run).is_some_and(|of| of.session == session);
+        let seen = self.process.actors.seen_by(connection(cx));
+        let is_here = self.process.scripts.runs.of(run).is_some_and(|of| of.session == session && seen.has(of.started_by));
         if is_here {
             Ok(run)
         } else {
@@ -347,11 +353,14 @@ impl<'a> ScriptsArea<'a> {
         let taken = self.process.actors.connections();
         let free = (SCRIPTS_FIRST..SCRIPTS_FIRST + SCRIPTS_NUMBERS).map(Connection).find(|free| !taken.contains(free));
         let connection = free.ok_or_else(|| Error::unavailable("no connection is free for another script"))?;
+        // Before the script joins, while its starter surely sits there: it never acts without its starter's bounds.
+        let seat = locked(&self.process.seats).seat_of(of);
         let now = self.process.clock.now();
         let joined = self.process.actors.join_script(connection, of, (name, trust), now);
         let actor = joined.map_err(|error| Error::denied(error.to_string()))?;
         let commands = Commands { process: self.process.clone(), caller: connection };
         let held = ScriptConnection(commands);
+        locked(&self.process.seats).take_as(connection, seat);
         let bound = self.process.with_sessions(|sessions| sessions.bind(connection, session, false));
         bound.ok_or_else(|| Error::unavailable("the script's project closed before the run started"))?;
         Ok((held, actor))
@@ -453,6 +462,8 @@ impl sw_script_api::Scripts for ScriptsArea<'_> {
         match self.process.scripts.runs.start(new) {
             Ok(Started(run)) => {
                 session.note(ChangeKind::Scripts);
+                // Its agent may have left before the run was in the list.
+                self.process.end_left_scripts();
                 Ok(run)
             }
             Err(StartError::Full) => Err(CallError::Api(ScriptsError::Runs)),
@@ -461,7 +472,10 @@ impl sw_script_api::Scripts for ScriptsArea<'_> {
     }
 
     async fn runs(&self, cx: &CallContext) -> Reply<MaxLen<Vec<ScriptRunOwned>, RUNS_KEPT_MAX>> {
-        Ok(self.process.scripts.runs.list(self.session(cx)))
+        let seen = self.process.actors.seen_by(connection(cx));
+        let mut runs = self.process.scripts.runs.list(self.session(cx)).into_inner();
+        runs.retain(|run| seen.has(run.started_by));
+        Ok(MaxLen::new(runs).expect("no more than were listed"))
     }
 
     async fn status(&self, cx: &CallContext, run: ScriptRunId) -> Reply<ScriptRunOwned> {
@@ -489,9 +503,7 @@ impl sw_script_api::Scripts for ScriptsArea<'_> {
         cx: &CallContext,
         run: ScriptRunId,
     ) -> Result<Result<((), ItemStream<ScriptRunEventOwned>), ScriptsError>, Error> {
-        let session = self.session(cx);
-        let runs = &self.process.scripts.runs;
-        let followed = runs.of(run).filter(|of| of.session == session).and_then(|_| runs.follow(run));
+        let followed = self.run_of(cx, run).ok().and_then(|run| self.process.scripts.runs.follow(run));
         Ok(followed.map(|follow| ((), events(follow))).ok_or(ScriptsError::UnknownRun))
     }
 }

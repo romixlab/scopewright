@@ -4,6 +4,7 @@
 use crate::held;
 use crate::marks;
 use crate::process::Process;
+use crate::reaching;
 use crate::read_only;
 use serde_json::Value;
 use std::collections::VecDeque;
@@ -145,12 +146,14 @@ impl Asked {
         let effects = counted(declared);
         // An item of a sink is part of the sink's open, which has the act.
         let acting = role.is_some() && effects.bits() & ACTING.bits() != 0 && !sink_item(resource);
+        let whole = (args.hidden == Bytes::new(0)).then_some(args.text.as_str());
+        let asks = reaching::asks(process, cx, (&path, whole));
         Asked {
-            args,
             session: session.id,
             project: session.info().name.as_str().to_owned(),
             device: device.flatten(),
-            rights: rights(resource),
+            rights: if asks { Rights::Asks } else { rights(resource) },
+            args,
             acting,
             key: BindingKey::of(cx, resource.access, &path),
             payload: payload(resource, role.is_some()),

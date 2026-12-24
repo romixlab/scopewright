@@ -44,6 +44,10 @@ struct Behalf {
     moved: Vec<String>,
     /// The path of the call that takes back what the run did, while the app makes it.
     cleans_up: Option<String>,
+    /// Whoever started it is an agent on another PC.
+    is_far: bool,
+    /// The agent or tool that started it left, for good: one that joins under its name later is another.
+    is_left: bool,
 }
 
 /// The scripts that run.
@@ -79,9 +83,21 @@ impl Scripts {
         self.ended.push_back((script, ended.name));
     }
 
+    /// Notes that `of`, an agent or a tool, left: the runs it started may do no more.
+    pub(crate) fn left(&mut self, of: ActorId) {
+        for behalf in self.running.iter_mut().filter(|behalf| behalf.of == of) {
+            behalf.is_left = true;
+        }
+    }
+
     /// The runs that `of` started.
     pub(crate) fn started_by(&self, of: ActorId) -> Vec<ActorId> {
         self.running.iter().filter(|behalf| behalf.of == of).map(|behalf| behalf.script).collect()
+    }
+
+    /// Whoever started `script`; `None` for no script.
+    pub(crate) fn starter_of(&self, script: ActorId) -> Option<ActorId> {
+        self.of(script).map(|behalf| behalf.of)
     }
 
     /// Notes that `role` has another device now, or none: what a person saw listed for it holds no more.
@@ -98,6 +114,11 @@ impl Scripts {
         let is_stopped = |actor| registry.get(actor).is_some_and(|info| info.stopped);
         let stopped = self.running.iter().filter(|behalf| is_stopped(behalf.script) || is_stopped(behalf.of));
         stopped.map(|behalf| behalf.script).collect()
+    }
+
+    /// Whether `script` runs for an agent on another PC.
+    pub(crate) fn is_far(&self, script: ActorId) -> bool {
+        self.of(script).is_some_and(|behalf| behalf.is_far)
     }
 
     fn of(&self, script: ActorId) -> Option<&Behalf> {
@@ -124,8 +145,7 @@ pub(crate) fn ruled(state: &State, actor: &ActorInfoOwned, (device, path): (Devi
     } else {
         policy::decide(&state.rules, starter, device, effects)
     };
-    let gone = starter.kind != ActorKind::Person && !state.registry.is_connected(behalf.of);
-    let stopped = actor.stopped || starter.stopped || gone;
+    let stopped = actor.stopped || starter.stopped || behalf.is_left;
     Some(behalf.ruled(decided, (device, path), stopped))
 }
 
@@ -194,6 +214,7 @@ impl Actors {
         let joining = Joining { name, kind: ActorKind::Tool, face: Face::Script, client: None };
         let max = self.settings.connected_max.min(ACTORS_MAX);
         self.change(|state| {
+            let is_far = state.registry.is_far(of);
             let of = starter(&state.registry, &state.scripts, of)?;
             let script = state.registry.join(connection, &joining, max, now)?;
             let name = state.registry.get(script).map(|info| info.name.as_str().to_owned()).unwrap_or_default();
@@ -204,6 +225,8 @@ impl Actors {
                 trust: trust.bounded(),
                 moved: Vec::new(),
                 cleans_up: None,
+                is_far,
+                is_left: false,
             });
             Ok(script)
         })
@@ -215,7 +238,9 @@ impl Actors {
     /// call is answered. Only the app's own host of the run says this, never a script.
     pub fn cleans_up(&self, connection: Connection, path: Option<&str>) {
         let mut state = self.lock();
-        let Some(script) = state.registry.on(connection).map(|info| info.id) else { return };
+        let Some(script) = state.registry.on(connection).map(|info| info.id) else {
+            return;
+        };
         if let Some(behalf) = state.scripts.running.iter_mut().find(|behalf| behalf.script == script) {
             behalf.cleans_up = path.map(str::to_owned);
         }
@@ -225,6 +250,13 @@ impl Actors {
     pub fn scripts_stopped(&self) -> Vec<ActorId> {
         let state = self.lock();
         state.scripts.stopped(&state.registry)
+    }
+
+    /// The scripts that still run after the agent or tool that started them left, for the host to end.
+    pub fn scripts_left(&self) -> Vec<ActorId> {
+        let state = self.lock();
+        let left = state.scripts.running.iter().filter(|behalf| behalf.is_left);
+        left.map(|behalf| behalf.script).collect()
     }
 
     /// Whoever started the script `actor`, while it runs: its questions show where theirs do.
@@ -280,6 +312,8 @@ mod tests {
                 trust: Trust::Asks,
                 moved: Vec::new(),
                 cleans_up: None,
+                is_far: false,
+                is_left: false,
             });
             scripts.ended(id);
         }

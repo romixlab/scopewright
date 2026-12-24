@@ -197,7 +197,14 @@ impl Process {
         let mut seats = locked(&self.seats);
         seats.follow(&self.actors.connections());
         drop(seats);
+        locked(&self.tabs).follow(&self.actors.connections());
+        self.end_left_scripts();
         self.follow_presence();
+    }
+
+    /// Stops the scripts whose agent left: each switches off what it switched on before it ends.
+    pub(crate) fn end_left_scripts(&self) {
+        self.scripts.end(&self.actors.scripts_left());
     }
 
     /// Takes the actors that left out of every session's view, tells the callers that follow the presence there, and
@@ -287,7 +294,7 @@ impl Process {
     }
 
     /// Whether `connection` is one of the person's.
-    fn is_person(&self, connection: Connection) -> bool {
+    pub(crate) fn is_person(&self, connection: Connection) -> bool {
         self.actors.me(connection).is_ok_and(|me| me.kind == ActorKind::Person)
     }
 

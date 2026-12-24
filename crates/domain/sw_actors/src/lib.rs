@@ -14,6 +14,8 @@ mod policy;
 mod registry;
 mod ruling;
 mod scripts;
+mod seen;
+mod tile;
 mod watch;
 
 pub use approvals::{Settled, Waiter};
@@ -22,9 +24,11 @@ pub use paths::lies_in;
 pub use paths::{Access, PathRefused, Reach, confine};
 pub use places::Bound;
 pub use policy::{Device, PERSON_ASKED, counted, counted_for, default_policy};
-pub use registry::{ACTORS_KEPT_MAX, CONNECTIONS_PER_ACTOR_MAX, Connection, JoinError, Joining, Tile, actor_id};
+pub use registry::{ACTORS_KEPT_MAX, CONNECTIONS_PER_ACTOR_MAX, Connection, JoinError, Joining, actor_id};
 pub use ruling::{Call, Refusal, Rights, Ruling, clipped, head};
 pub use scripts::{LISTED_MAX, Trust};
+pub use seen::Seen;
+pub use tile::Tile;
 pub use watch::{Follower, Moved, WATCHERS_MAX, WatchersFull, Watching};
 
 use std::sync::{Mutex, MutexGuard};
@@ -182,11 +186,19 @@ impl Actors {
             for ended in state.registry.ended_as(joining.name, tile) {
                 unbind(state, ended);
             }
-            state.registry.join_named(connection, (joining, tile), max, now)
+            let kept = tile::kept_name(joining.name, Some(tile));
+            let is_new = !state.registry.is_connected(actor_id(&kept));
+            let id = state.registry.join_named(connection, (joining, tile), max, now)?;
+            if is_new {
+                // A departed actor may be granted something; the next one of its name starts with nothing.
+                end_allowed(state, id, &ApprovalStateOwned::Withdrawn);
+            }
+            Ok(id)
         })
     }
 
-    /// Binds `connection` to the actor on `of` too, as the person's window binds one connection per tab.
+    /// Binds `connection` to the actor on `of` too, as the person's window binds one connection per tab. Such a one of an
+    /// agent or a tool leaves with the last of its own connections.
     pub fn also_on(&self, of: Connection, connection: Connection) -> Result<ActorId, JoinError> {
         self.change(|state| state.registry.also_on(of, connection))
     }
@@ -222,6 +234,11 @@ impl Actors {
         self.lock().registry.get(id).cloned()
     }
 
+    /// The name under which a project keeps the actor `id`: that of an agent on another PC names no PC (AI-32).
+    pub fn kept_name(&self, id: ActorId) -> Option<String> {
+        self.lock().registry.kept_name(id)
+    }
+
     /// The connected actors, at most [ACTORS_MAX].
     pub fn list(&self) -> Vec<ActorInfoOwned> {
         self.lock().registry.connected_infos().take(ACTORS_MAX).cloned().collect()
@@ -232,12 +249,19 @@ impl Actors {
         self.lock().registry.connections().take(CONNECTIONS_MAX).collect()
     }
 
-    /// How far an agent's or a tool's file paths reach.
-    pub fn reach(&self) -> Reach {
-        self.lock().reach
+    /// How far the file paths of the caller on `connection` reach: an agent on another PC and its scripts stay in the
+    /// app's folders, whatever the settings say.
+    pub fn reach_of(&self, connection: Connection) -> Reach {
+        let state = self.lock();
+        if is_far(&state, connection) { Reach::NONE } else { state.reach }
     }
 
-    /// Sets how far an agent's or a tool's file paths reach, from the app's settings; no command sets it.
+    /// Whether the caller on `connection` is an agent on another PC, or a script such an agent started.
+    pub fn is_far(&self, connection: Connection) -> bool {
+        is_far(&self.lock(), connection)
+    }
+
+    /// Sets how far the paths of an agent or a tool of this PC reach, from the app's settings; no command sets it.
     pub fn set_reach(&self, reach: Reach) {
         self.lock().reach = reach;
     }
@@ -276,11 +300,12 @@ impl Actors {
         })
     }
 
-    /// Ends a grant; any actor may, as it only takes leave away.
+    /// Ends a grant of an actor the caller sees ([Seen]); any actor may, as it only takes leave away.
     pub fn revoke(&self, caller: Connection, grant: GrantId) -> Result<(), ActorsError> {
         self.change(|state| {
             actor(state, caller)?;
-            state.grants.revoke(grant)
+            let seen = seen::by(state, caller);
+            state.grants.revoke(grant, |of| seen.has(of))
         })
     }
 
@@ -322,17 +347,23 @@ impl Actors {
     }
 
     /// Switches the stop on for an agent or a tool, or for every one with `None`: its grants end, its open
-    /// approvals are refused, and until resumed it may only read. Any actor may stop another.
+    /// approvals are refused, and until resumed it may only read. Any actor may stop the ones it sees ([Seen]).
     pub fn stop(&self, caller: Connection, who: Option<ActorId>) -> Result<(), ActorsError> {
         self.change(|state| {
             let by = actor(&state, caller)?;
+            let seen = seen::by(state, caller);
             let targets: Vec<ActorId> = match who {
-                Some(id) => match state.registry.get(id).map(|a| a.kind) {
+                Some(id) => match state.registry.get(id).filter(|a| seen.has(a.id)).map(|a| a.kind) {
                     None => return Err(ActorsError::UnknownActor),
                     Some(ActorKind::Person) => return Err(ActorsError::IsAPerson),
                     Some(_) => vec![id],
                 },
-                None => state.registry.all().filter(|a| a.kind != ActorKind::Person).map(|a| a.id).collect(),
+                None => state
+                    .registry
+                    .all()
+                    .filter(|a| a.kind != ActorKind::Person && seen.has(a.id))
+                    .map(|a| a.id)
+                    .collect(),
             };
             let why = MaxLen::new("stopped".to_owned()).expect("short");
             for id in targets {
@@ -352,6 +383,12 @@ impl Actors {
     }
 }
 
+/// Whether the caller on `connection` is an agent on another PC or its script.
+fn is_far(state: &State, connection: Connection) -> bool {
+    let actor = state.registry.on(connection);
+    state.registry.is_far(connection) || actor.is_some_and(|actor| state.scripts.is_far(actor.id))
+}
+
 /// `text` as a text of at most `MAX` bytes, `None` for a longer one.
 fn fit<const MAX: usize>(text: &str) -> Option<MaxLen<String, MAX>> {
     MaxLen::new(text.to_owned()).ok()
@@ -363,6 +400,7 @@ fn unbind(state: &mut State, connection: Connection) {
     let Some(id) = state.registry.leave(connection) else { return };
     if state.registry.get(id).is_some_and(|a| a.kind != ActorKind::Person) {
         end_allowed(state, id, &ApprovalStateOwned::Withdrawn);
+        state.scripts.left(id);
     } else {
         state.approvals.end_actor(id, &ApprovalStateOwned::Withdrawn);
     }
