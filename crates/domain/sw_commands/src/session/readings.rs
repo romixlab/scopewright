@@ -30,6 +30,7 @@ use sw_session_api::{
 };
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error, ItemStream, item_stream};
+use wire_weaver::slot::MountBackend;
 use ww_api::prelude::MaxLen;
 use ww_si::{Millis, Nanos};
 
@@ -92,10 +93,21 @@ struct Ask {
 struct Input {
     readings: Arc<dyn InputReadings>,
     kept: Kept,
+    /// The connection of its device.
+    connection: Option<Weak<dyn MountBackend>>,
+}
+
+/// The connection of the device under `role` now; `None` while there is none.
+fn connection(process: &Process, role: &str) -> Option<Weak<dyn MountBackend>> {
+    let slots = process.devices.mounted();
+    let (_, slot) = slots.iter().find(|(mounted, _)| mounted == role)?;
+    slot.backend().map(|backend| Arc::downgrade(&backend))
 }
 
 /// The input `source`; `None` while its device is away or does not answer.
 async fn input(process: &Arc<Process>, cx: &CallContext, source: &SourceRefOwned) -> Reply<Option<Input>> {
+    // taken first: a device that is swapped meanwhile is looked for again
+    let connection = connection(process, source.role.0.as_str());
     let devices = streaming_under(process, cx, source.role.0.as_str()).await;
     if devices.is_empty() {
         bound_key(process, cx, source).await?;
@@ -107,7 +119,7 @@ async fn input(process: &Arc<Process>, cx: &CallContext, source: &SourceRefOwned
         };
         let readings = readings_of(process, device, stream).ok_or(CallError::Api(SessionError::NoReading))?;
         let kept = device.sound.as_ref().map_or(Kept::Tracks, |sound| Kept::Takes(Some(Arc::clone(sound))));
-        return Ok(Some(Input { readings, kept }));
+        return Ok(Some(Input { readings, kept, connection }));
     }
     Err(CallError::Api(SessionError::Lookup { lookup: LookupError::UnknownSource }))
 }
@@ -330,6 +342,8 @@ struct Follower {
     ask: Ask,
     /// The readings of the device; `None` while it is away.
     readings: Option<ItemStream<SourceReadingOwned>>,
+    /// The connection the readings come from.
+    connection: Option<Weak<dyn MountBackend>>,
     kept: Kept,
     /// The end of the last reading.
     told: SessionTime,
@@ -350,6 +364,7 @@ impl Follower {
             source,
             ask,
             readings: None,
+            connection: None,
             kept: Kept::Tracks,
             told: now,
             looked: now,
@@ -360,6 +375,7 @@ impl Follower {
     /// Reads `input` from now on.
     async fn join(&mut self, input: Input) -> Result<(), ReadingsError> {
         self.readings = Some(input.readings.follow(self.ask.every, self.ask.take_over).await?);
+        self.connection = input.connection;
         self.kept = input.kept;
         self.ask.take_over = false;
         Ok(())
@@ -377,13 +393,24 @@ impl Follower {
     async fn next(&mut self) -> Option<SourceReadingOwned> {
         if let Some(readings) = &mut self.readings {
             match readings.next().await {
-                Some(Ok(reading)) => return self.complete(reading).await,
+                Some(Ok(reading)) if self.is_mounted() => return self.complete(reading).await,
+                // the device left its role; its streams need not end by that
+                Some(Ok(_)) => {}
                 Some(Err(error)) => not_told(self.source.role.0.as_str(), &error),
                 None => {}
             }
             self.readings = None;
         }
         self.away().await
+    }
+
+    /// Whether the device it reads is still the one under the role.
+    fn is_mounted(&self) -> bool {
+        let Some(process) = self.process.upgrade() else {
+            return false;
+        };
+        let now = connection(&process, self.source.role.0.as_str());
+        matches!((&self.connection, &now), (Some(read), Some(now)) if Weak::ptr_eq(read, now))
     }
 
     /// The reading of an input whose device is away, at the time of the next one; reads the device again once it is
@@ -402,8 +429,7 @@ impl Follower {
                 self.join(input).await.ok();
             }
         }
-        let role = self.source.role.0.as_str();
-        let is_there = process.devices.mounted().iter().any(|(mounted, slot)| mounted == role && slot.backend().is_some());
+        let is_there = connection(&process, self.source.role.0.as_str()).is_some();
         let reading = SourceReadingOwned {
             source: self.source.clone(),
             state: if is_there { InputState::Closed } else { InputState::Absent },
