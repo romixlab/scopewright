@@ -1,14 +1,15 @@
 //! The preview of an export: what the format does not hold exactly, the first rows as the file will hold them, and
 //! what the file says of its origin.
 
-use crate::settings::has_row;
+use crate::settings::{GroupForm, has_row};
 use egui::{Grid, RichText, ScrollArea, Ui};
-use sw_api::sw_session_api::ExportPreviewOwned;
+use sw_api::sw_session_api::{ExportFormatOwned, ExportPreviewOwned, ExportUnfitOwned};
 use ve_theme::props::{Facts, hint, notice};
 use ve_theme::{Tip, Tokens, Tone};
 
-/// Draws `preview`.
-pub(crate) fn show(ui: &mut Ui, preview: &ExportPreviewOwned) {
+/// Draws `preview` of an export to `format`; `groups` are the settings groups with rows.
+pub(crate) fn show(ui: &mut Ui, preview: &ExportPreviewOwned, (groups, format): (&[GroupForm], &ExportFormatOwned)) {
+    let has_row = |unfit: &ExportUnfitOwned| has_row(unfit, groups, format);
     // What is said of a setting with a row stands there.
     if let Some(refused) = preview.refused.as_ref().filter(|unfit| !has_row(unfit)) {
         notice(ui, Tone::Crit, refused.reason.as_str());

@@ -1,7 +1,7 @@
 //! A property's row: Read, Watch for one a host observes, an editor of a new value with Write, and the last answer. A constant or read-only
 //! property keeps Write disabled with the reason, a write-only one Read.
 
-use crate::editor;
+use crate::editor::ValueEditor;
 use crate::label;
 use crate::level::Draw;
 use crate::outcome;
@@ -106,7 +106,7 @@ pub(crate) fn value_form(
     let field = place.field.get_or_insert_with(|| Field::new(ty, model).map_err(|error| error.to_string()));
     let why = match field {
         Ok(field) => {
-            editor::field(ui, field, model, id.with("value"), &format!("Value of {named}"));
+            ValueEditor::new(model, id.with("value"), &format!("Value of {named}")).show_with_reset(ui, field);
             why
         }
         Err(error) => {
