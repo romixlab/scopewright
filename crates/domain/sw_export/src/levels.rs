@@ -76,14 +76,15 @@ fn names(defs: &[TrackDefOwned]) -> Vec<String> {
     defs.iter().map(name).collect()
 }
 
-/// Up to where the levels of a recording that goes on are known: its last change so far, `start` without one. The
-/// contract names the end before the first change, so the lanes are read once for it.
+/// Up to where the levels of a recording that goes on are known: one tick past its last change so far, or past `start`
+/// without one, so that the last level has a width. The contract names the end before the first change, so the lanes are
+/// read once for it.
 fn last(mut lanes: LanesReader, start: i64) -> Result<i64, OpenError> {
     let mut last = start;
     while let Some((_, entry)) = lanes.next_entry().map_err(OpenError::Store)? {
         last = last.max(entry.start().0);
     }
-    Ok(last)
+    Ok(last.saturating_add(1))
 }
 
 /// The changes of the levels of some pins, read in pieces.
