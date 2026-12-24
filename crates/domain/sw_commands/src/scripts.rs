@@ -156,6 +156,11 @@ impl<'a> ScriptsArea<'a> {
     /// The caller's session, its scripts as its project holds them now. Refused without a language.
     async fn here(&self, cx: &CallContext) -> Result<Arc<Session>, Error> {
         self.language()?;
+        self.read(cx).await
+    }
+
+    /// The same without a language too: a project keeps its scripts in an app that runs none.
+    async fn read(&self, cx: &CallContext) -> Result<Arc<Session>, Error> {
         texts::read_lists(self.process).await?;
         let session = self.process.session(cx);
         texts::follow(self.process, &session);
@@ -313,7 +318,7 @@ impl<'a> ScriptsArea<'a> {
 
 impl sw_script_api::Scripts for ScriptsArea<'_> {
     async fn list(&self, cx: &CallContext) -> Reply<MaxLen<Vec<ScriptInfoOwned>, SCRIPTS_MAX>> {
-        let session = self.here(cx).await?;
+        let session = self.read(cx).await?;
         let mut texts = locked(&self.process.scripts.texts);
         let (store, known) = texts.read(session.id);
         Ok(store.list(known))

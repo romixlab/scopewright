@@ -432,7 +432,6 @@ mod tests {
     #[test]
     fn a_script_on_the_demo_drives_its_own_dongle_and_nothing_of_the_callers() {
         let bench = Bench::new();
-        let before = bench.open();
         // the dongle starts with an offer to the phone on its plug
         let text = "write devices.pw0.plug.pd.source Off\nread devices.pw0.plug.pd.source\ncall session.new mine";
         let (ended, lines) = bench.ran(text);
