@@ -102,7 +102,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The start page's demo no longer stands still for seconds, and no frame of it takes over 50 ms (PLAT-56).
 - Your own tiles come back when the demo project closes (PLAT-60).
 - A project opens on its recordings' span, its tiles, lane heights and head texts right from the first frame (PLAT-8).
-- A kept window far wider than a project's recordings, a day over two minutes, no longer comes back (PLAT-8).
+- A project opened from its file shows all of its recordings, not the window it was saved with (PLAT-8, TL-316).
 - Try the demo opens on its scenes at once instead of gliding there (PLAT-60).
 - The bands for time not recorded stop at an opened project's last recording while a result is computed (TL-276).
 - The lane of a result that follows a recording shows how much of it is computed, not "not known" (TL-300).
