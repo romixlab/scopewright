@@ -74,7 +74,7 @@ pub fn wrong_args(command: &Command, given: &[Written]) -> Vec<String> {
             return named(command, args, entries);
         }
         let stray = entries.iter().find(|(key, _)| !is_arg(key));
-        if let Some((key, _)) = stray.filter(|_| !args.first().is_some_and(|first| can_be_map(&first.ty, &command.model))) {
+        if let Some((key, _)) = stray.filter(|_| !args.first().is_some_and(|first| can_be_map(&first.ty, &command.model, 0))) {
             return vec![format!("`{path}` has no argument `{key}`: {}", takes(args))];
         }
     }
@@ -152,8 +152,13 @@ pub fn wrong_time(name: &str, value: &Written) -> Option<String> {
 }
 
 /// Whether a map can be a value of `ty`; also for a type the model does not hold.
-fn can_be_map(ty: &TypeOwned, model: &ApiBundleOwned) -> bool {
+fn can_be_map(ty: &TypeOwned, model: &ApiBundleOwned, depth: usize) -> bool {
+    if depth >= DEPTH_MAX {
+        return true;
+    }
     match ty.get_in_line(model) {
+        // a bound on the length changes nothing of what the value is
+        Ok(TypeOwned::MaxLen { ty, .. } | TypeOwned::Box(ty) | TypeOwned::Option { some_ty: ty }) => can_be_map(ty, model, depth + 1),
         Ok(TypeOwned::Bool | TypeOwned::String | TypeOwned::NumericAny(_) | TypeOwned::Char) => false,
         Ok(ty) => quantity(ty, model).is_none(),
         Err(_) => true,

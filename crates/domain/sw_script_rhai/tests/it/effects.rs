@@ -103,7 +103,7 @@ fn a_property_that_is_only_read_is_a_read() {
 fn a_text_that_hides_a_call_is_seen_through() {
     let texts = [
         ("an alias", "let a = pw0; let b = a; let c = b.supply; c.enable();"),
-        ("a closure in a map", "let m = #{ go: |d| d.supply.enable() }; m.go(pw0);"),
+        ("a closure in a map", "let m = #{ start: |d| d.supply.enable() }; m.start(pw0);"),
         ("a function by its name", "let f = Fn(\"enable\"); f.call(pw0.supply);"),
         ("a name made at the run", "let f = Fn(\"ena\" + \"ble\"); f.call(pw0.supply);"),
         ("a shadowed role", "let session = pw0; session.supply.enable();"),
