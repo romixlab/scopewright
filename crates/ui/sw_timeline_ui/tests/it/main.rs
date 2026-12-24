@@ -34,6 +34,7 @@ mod spectrogram;
 mod spectrum;
 mod spectrum_export;
 mod split;
+mod spotlight;
 mod transport;
 mod two_timelines;
 mod uart;

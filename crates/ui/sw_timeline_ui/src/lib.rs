@@ -74,6 +74,7 @@ mod shown;
 mod spans;
 #[cfg(not(target_arch = "wasm32"))]
 mod spectrum;
+mod spotlight;
 mod start_page;
 mod table;
 #[cfg(not(target_arch = "wasm32"))]
@@ -120,6 +121,7 @@ pub use looked::{Look, Looked, look_at, looked};
 pub use onto::{Onto, Zone, onto_at};
 pub use puck::{Puck, forget_puck, give_puck, given_puck};
 pub use shown::{is_pointed, point_at};
+pub use spotlight::give_spotlight;
 pub use sw_demo::NAME as DEMO_NAME;
 
 /// Whether `widget` is the timeline panel.
