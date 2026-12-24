@@ -6,19 +6,16 @@ use std::cmp::Ordering;
 use std::time::Duration;
 use sw_api_types::{SessionSpan, SessionTime};
 use sw_script::Value;
-use sw_script::decimal::{Decimal, Worked, finite, inverse, kind_of, product, scaled, sum, written};
-use sw_script::value::DEPTH_MAX;
-use ww_quantity::{DynQuantity, parse_quantity, whole_number};
+use sw_script::decimal::{Decimal, NANO, Worked, finite, in_unit, inverse, kind_of, product, scaled, shortest, sum, written};
+use sw_script::value::{DEPTH_MAX, time_text};
+use ww_quantity::{DynQuantity, parse_quantity, same_quantity, whole_number};
 use ww_si::Prefix;
+use ww_si::ww_numeric::NumericValue;
 
 /// Longest text of a quantity or a unit, in bytes.
 const TEXT_MAX: usize = 64;
 /// Largest value a command is given: its parts at every level, and the bytes of its texts and blobs.
 const SIZE_MAX: usize = 16_000_000;
-/// The nanoseconds of a second.
-const SECOND: u64 = 1_000_000_000;
-/// The power of ten of a nanosecond.
-const NANO: i32 = -9;
 /// Each operator of two floats, its assignment, and what it computes.
 const FLOATS: [(&str, &str, fn(FLOAT, FLOAT) -> FLOAT); 6] = [
     ("+", "+=", |a, b| a + b),
@@ -127,13 +124,16 @@ fn app_type(value: &Dynamic) -> Option<Value> {
 /// How long `quantity` is.
 pub fn span(quantity: &DynQuantity) -> Result<SessionSpan, String> {
     let second = parse_quantity("1 s", None)?.unit;
-    let own = quantity.convert(&second)?;
-    if let Some(nanos) = Decimal::of(&own).and_then(|number| number.at(NANO)) {
+    let exact = same_quantity(&quantity.unit, &second).then(|| in_unit(quantity, &second)).flatten();
+    if let Some(nanos) = exact.and_then(|number| number.at(NANO)) {
         let longest = if nanos < 0 { -i64::MAX } else { i64::MAX };
         return Ok(SessionSpan::new(i64::try_from(nanos).unwrap_or(longest)));
     }
     // a part of a nanosecond
-    let seconds = own.to_f64();
+    let seconds = match exact.and_then(Decimal::to_f64) {
+        Some(seconds) => seconds,
+        None => quantity.convert(&second)?.to_f64(),
+    };
     let length = Duration::try_from_secs_f64(seconds.abs()).map_err(|error| format!("{quantity} is no time to use: {error}"))?;
     // a longer time than the session's clock holds is its longest
     let nanos = i64::try_from(length.as_nanos()).unwrap_or(i64::MAX);
@@ -165,11 +165,12 @@ fn quantity(text: &str) -> Result<DynQuantity, String> {
 fn number_in(quantity: &DynQuantity, unit: &str) -> Result<FLOAT, String> {
     // a point of a scale, such as a temperature in °C, has its number in its own unit only
     if quantity.symbol() == unit {
-        return finite(quantity.to_f64());
+        let number = quantity.to_f64();
+        return finite(if matches!(quantity.value, NumericValue::F32(_)) { shortest(number) } else { number });
     }
     let one = self::quantity(&format!("1 {unit}"))?;
     match product(quantity, &one, true)? {
-        Worked::Number(number) if ww_quantity::same_quantity(&quantity.unit, &one.unit) => Ok(number),
+        Worked::Number(number) if same_quantity(&quantity.unit, &one.unit) => Ok(number),
         _ => Err(format!("{} is {}, `{unit}` is the unit of {}", written(quantity), kind_of(&quantity.unit), kind_of(&one.unit))),
     }
 }
@@ -178,16 +179,6 @@ fn number_in(quantity: &DynQuantity, unit: &str) -> Result<FLOAT, String> {
 fn compared(a: &DynQuantity, b: &DynQuantity) -> Result<Ordering, String> {
     let difference = sum(a, b, true)?.to_f64();
     difference.partial_cmp(&0.0).ok_or_else(|| format!("{a} and {b} do not compare"))
-}
-
-/// `at` as the timeline shows it: seconds from the session's start, exact.
-fn time_text(at: SessionTime) -> String {
-    let nanos = at.raw().unsigned_abs();
-    let sign = if at.raw() < 0 { "-" } else { "" };
-    let part = format!("{:09}", nanos % SECOND);
-    let part = part.trim_end_matches('0');
-    let point = if part.is_empty() { "" } else { "." };
-    format!("{sign}{}{point}{part} s", nanos / SECOND)
 }
 
 /// `at` moved by `by`, or back by it.
