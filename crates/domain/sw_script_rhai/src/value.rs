@@ -63,6 +63,10 @@ pub fn to_script(value: Value) -> Dynamic {
     }
 }
 
+/// What the next item of a stream or a track is once that ended, the word of `capture.wait_item` for it. `()` says that
+/// none came in time.
+pub const ENDED: &str = "Ended";
+
 /// `value` of the script as the app takes it. Values the script shares, such as those a closure captured, are copied
 /// at every level.
 pub fn from_script(value: &Dynamic) -> Result<Value, String> {
@@ -293,7 +297,12 @@ fn quantities(engine: &mut Engine) {
     engine.register_fn("q", |quantity: Q| quantity);
     engine.register_fn("to_string", |quantity: &mut Q| written(quantity));
     engine.register_fn("to_debug", |quantity: &mut Q| written(quantity));
-    engine.register_fn("value", |quantity: &mut Q| at_call(number_of(quantity)));
+    engine.register_get("number", |quantity: &mut Q| at_call(number_of(quantity)));
+    for name in ["float", "to_float"] {
+        engine.register_fn(name, |_: Q| {
+            at_call::<FLOAT>(Err("a quantity is no float: use q.number, or q.value(\"mV\") for another unit".to_owned()))
+        });
+    }
     engine.register_fn("value", |quantity: &mut Q, unit: ImmutableString| at_call(number_in(quantity, &unit)));
     engine.register_fn("unit", |quantity: &mut Q| quantity.symbol());
     engine.register_fn("+", |a: Q, b: Q| at_call(sum(&a, &b, false)));

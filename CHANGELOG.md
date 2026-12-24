@@ -91,6 +91,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A script that takes too much memory or crashes ends only its own process; the app then puts properties back (SCR-1).
 - Where Windows or macOS closes less to a script than Linux does, its tile and each run say so (SCR-1).
 - `just install` on Windows and macOS installs the worker too, which scripts need (SCR-1).
+- `next` and `wait_error` answer "Ended" when a stream is over, `()` only for a timeout (SCR-1).
+- `q.number` gives a quantity's number in its own unit; `q.value()` without a unit is gone (SCR-1).
 - Save, Save as and Save policy are plain buttons, no longer filled red (PLAT-8, AI-3).
 - The brackets of an array in the device API view are grey: red is for trouble (DEV-5).
 - The demo's XY view opens as a tile beside the timeline, which stays in front (PLAT-59, PLAT-60).
@@ -156,6 +158,12 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A script stays on the project of its starter's tile for as long as it runs (AI-32, SCR-1).
 - A slow decoder is no longer ended for the time of a whole batch; it answers after each second (DEC-6).
 - `capture.wait_item` goes on past 262,144 items that do not pass, and says how far it got (SCR-1).
+- `track.next` works on the tracks a script gets from the app (SCR-1).
+- A long output keeps its last lines and names the file that holds it (SCR-1).
+- A script's output says how much of a stream was lost (SCR-1).
+- `track()` refuses a name already used with another unit or kind (SCR-4).
+- `settings()` of an analysis can use the byte functions (SCR-4).
+- The Modbus example dates an answer at its first byte (SCR-1).
 - An agent on another PC and its scripts use only files in the app's folders, whatever `agents.*` says (AI-32, AI-9).
 - An agent on another PC asks the person before it opens or compares projects (AI-32).
 - An agent in a tile keeps a tab on its tile's project alone (AI-27).

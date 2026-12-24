@@ -51,7 +51,7 @@ timeline: a time plus or minus a duration is a time, and two times subtract to a
 
 ```rust
 let volts = q("3.3 V");
-let number = volts.value("mV");               // 3300.0, a plain number
+let number = volts.value("mV");               // 3300.0, a plain number; `volts.number` is 3.3, in its own unit
 if volts + q("5 mV") > q("3 V") { print(`${volts * q("20 mA")} at ${volts}, or ${number}`); }   // 66 mW at 3.3 V, or ..
 ```
 
@@ -65,11 +65,11 @@ for reading in 0..10 {
     progress(reading + 1, 10);                // whole numbers: done, and of how many
 }
 let rx = pw0.uart[1].rx.open();
-let chunk = rx.next(q("1 s"));                // the next item, or () when none came in time
-if chunk != () { print(text(from_hex(chunk.bytes))); }
+let chunk = rx.next(q("1 s"));                // () when none came in time, "Ended" when none comes any more
+if chunk != () && chunk != "Ended" { print(text(from_hex(chunk.bytes))); }
 ```
 
-`sleep` takes a duration: `sleep(1)` is an error. To wait for an item on a recorded track, use `capture.wait_item`.
+`track.next(at_most)` and `session.wait_error(role, at_most)` answer like it. **Leave a loop at `"Ended"`**: it stays so.
 
 ## Tracks
 
@@ -94,12 +94,12 @@ fn analyse(input, settings) {
     let rose = (); let from = input.start; let to = from;
     while to <= input.end {
         to = to + q("100 ms");                // one call of `edges` gives at most 5,000 crossings
-        for edge in input.edges(from, to, q(settings.level).value()) {
+        for edge in input.edges(from, to, q(settings.level).number) {
             from = edge.at;                   // the next call goes on here, so none is lost between two
             if edge.rising { rose = edge.at; continue; }
             if rose == () { continue; }
             let width = edge.at - rose;
-            widths.put(rose, width.value());
+            widths.put(rose, width.number);
             if width > q(settings.longest) { long.item(rose, edge.at, "long", #{ width: width, ok: false }); }
         }
     }

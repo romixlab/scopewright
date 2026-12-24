@@ -159,6 +159,7 @@ fn the_functions_over_bytes_and_quantities_are_offered() {
         assert_eq!(names("let sum = crc16^", used_as), ["crc16_ccitt", "crc16_modbus"]);
         assert_eq!(names("data.u16^", used_as), ["u16_be", "u16_le"]);
         assert_eq!(names("level.val^", used_as), ["value"]);
+        assert_eq!(names("level.numb^", used_as), ["number"]);
     }
     assert_eq!(names("chunk.sta^", ScriptUse::Decoder), ["start"]);
     assert_eq!(names("session.wait_e^", ScriptUse::Program), ["wait_error"]);

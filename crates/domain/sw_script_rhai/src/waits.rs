@@ -5,8 +5,8 @@
 
 use crate::engine::{Failed, fail};
 use crate::node::{Node, Reach};
-use crate::value::{span, to_script};
-use rhai::{Dynamic, Engine, INT, ImmutableString, Map, NativeCallContext, Position};
+use crate::value::{ENDED, from_script, span, to_script};
+use rhai::{Dynamic, Engine, ImmutableString, Map, NativeCallContext, Position};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
 use sw_api_types::{SessionSpan, SessionTime};
@@ -125,7 +125,7 @@ impl Waits {
         self.reach.act(at, |host| host.call(&call))
     }
 
-    /// The next item of `wait`, or `()` when none came in its time or the tracks ended.
+    /// The next item of `wait`, `()` when none came in its time, or [ENDED].
     fn wait(&self, wait: &Wait<'_>) -> Result<Dynamic, Failed> {
         let mut cursors = self.cursors.lock().unwrap_or_else(PoisonError::into_inner);
         if cursors.len() >= FOLLOWED_MAX && !cursors.contains_key(&wait.key) {
@@ -137,24 +137,28 @@ impl Waits {
         cursor.after.get_or_insert_with(|| Value::Time(self.reach.host.now()));
         let found = self.search(wait, &mut cursor);
         self.cursors.lock().unwrap_or_else(PoisonError::into_inner).insert(wait.key.clone(), cursor);
-        Ok(found?.map_or(Dynamic::UNIT, item))
+        Ok(match found? {
+            Asked::Item(found) => item(found),
+            Asked::TimedOut => Dynamic::UNIT,
+            Asked::Ended => ENDED.into(),
+        })
     }
 
-    /// The next item that `wait` wants, or `None` when none came in its time or the tracks ended.
-    fn search(&self, wait: &Wait<'_>, cursor: &mut Cursor) -> Result<Option<Fields>, Failed> {
+    /// Asks until an item comes that `wait` wants, its time is over or the tracks ended.
+    fn search(&self, wait: &Wait<'_>, cursor: &mut Cursor) -> Result<Asked, Failed> {
         let end = later(self.reach.host.now(), wait.at_most.get().max(0));
         let mut left = wait.at_most.get().max(0);
         loop {
             let ask = left.min(WAIT_MAX.get());
             match self.following(wait, cursor, ask)? {
-                Asked::Item(found) if (wait.is_wanted)(&found) => return Ok(Some(found)),
+                Asked::Item(found) if (wait.is_wanted)(&found) => return Ok(Asked::Item(found)),
                 Asked::Item(_) => {}
-                Asked::Ended => return Ok(None),
+                Asked::Ended => return Ok(Asked::Ended),
                 Asked::TimedOut => left -= ask,
             }
             left = left.min(end.raw().saturating_sub(self.reach.host.now().raw()));
             if left <= 0 {
-                return Ok(None);
+                return Ok(Asked::TimedOut);
             }
         }
     }
@@ -235,7 +239,7 @@ impl Waits {
         ]);
         let waited = self.call("capture.wait_item", vec![("wait", spec)], wait.at)?;
         let answer = match waited {
-            Value::Text(ended) if ended == "Ended" => return Ok(Asked::Ended),
+            Value::Text(ended) if ended == ENDED => return Ok(Asked::Ended),
             Value::Map(answer) => answer.into_iter().next(),
             _ => None,
         };
@@ -287,7 +291,7 @@ fn is_same(one: &Value, other: &Value) -> bool {
     ["run", "track"].iter().all(|name| field(one, name) == field(other, name))
 }
 
-/// How one `capture.wait_item` ended.
+/// How a wait ended, or one `capture.wait_item` of it.
 enum Asked {
     Item(Fields),
     TimedOut,
@@ -313,13 +317,15 @@ fn is_of(track: &Fields, role: &str) -> bool {
     (kind == "Points" || kind == "Spans") && (from_source || text(track, "name").contains(role))
 }
 
-/// The track `map` is: one as `capture.tracks` lists it, or its `track` alone.
-fn track_of(map: &Map) -> Option<(INT, INT)> {
-    let number = |map: &Map, name: &str| map.get(name)?.as_int().ok();
-    if let Some(inner) = map.get("track").and_then(|track| track.read_lock::<Map>()) {
-        return Some((number(&inner, "run")?, number(&inner, "track")?));
-    }
-    Some((number(map, "run")?, number(map, "track")?))
+/// The track `map` is, as commands take it: one as `capture.tracks` lists it, or its `track` alone. Its ids stay as the
+/// app gave them.
+fn track_of(map: &Map) -> Option<Value> {
+    let inner = map.get("track").and_then(|track| track.read_lock::<Map>());
+    let of = |map: &Map| {
+        let part = |name: &'static str| Some((name, from_script(map.get(name)?).ok()?));
+        Some(self::map([part("run")?, part("track")?]))
+    };
+    inner.map_or_else(|| of(map), |inner| of(&inner))
 }
 
 /// Gives `engine` the waits, over the commands `reach` reaches.
@@ -329,10 +335,10 @@ pub fn register(engine: &mut Engine, reach: &Reach) {
     let next = waits.clone();
     engine.register_fn("next", move |cx: Cx<'_>, track: &mut Map, at_most: DynQuantity| {
         let at = cx.call_position();
-        let (run, track) = track_of(track).ok_or_else(|| fail("this map is no track: take one from capture.tracks", at))?;
+        let track = track_of(track).ok_or_else(|| fail("this map is no track: take one from capture.tracks", at))?;
         next.wait(&Wait {
-            key: format!("track {run} {track}"),
-            tracks: vec![map([("run", Value::Integer(run)), ("track", Value::Integer(track))])],
+            key: format!("track {}", track.to_json()),
+            tracks: vec![track],
             is_wanted: &|_| true,
             at_most: span(&at_most).map_err(|why| fail(why, at))?,
             at,

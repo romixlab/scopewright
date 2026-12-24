@@ -196,6 +196,11 @@ fn integer(item: &ScriptItemOwned, name: &str) -> i64 {
 
 /// The items the example `name` makes of `payloads`, items of the type `path`, one each 10 ns; an empty one is a gap.
 fn decoded(name: &str, path: &str, payloads: &[Vec<u8>]) -> Vec<ScriptItemOwned> {
+    timed(name, path, payloads).into_iter().map(|(_, item)| item).collect()
+}
+
+/// The same, each with its span: the first payload is at tick 10, each later one 10 ticks after it.
+fn timed(name: &str, path: &str, payloads: &[Vec<u8>]) -> Vec<((i64, i64), ScriptItemOwned)> {
     let captures = Captures::in_memory(SessionClock::new([1; 16], Tick(0))).expect("a store in memory");
     let mut capture = captures.begin(1).expect("a run");
     let shape = EventsTrack {
@@ -232,20 +237,29 @@ fn decoded(name: &str, path: &str, payloads: &[Vec<u8>]) -> Vec<ScriptItemOwned>
     items_of(&captures, output)
 }
 
-/// The items on the only track of the run `run`.
-fn items_of(captures: &Captures, run: RunId) -> Vec<ScriptItemOwned> {
+/// The items on the only track of the run `run`, each with its span.
+fn items_of(captures: &Captures, run: RunId) -> Vec<((i64, i64), ScriptItemOwned)> {
     let described = captures.store().described(run).expect("the run reads");
     let track = described.tracks.values().map(track_def_id).next().expect("it has a track");
     let held = captures.store().read_run(run).expect("the run reads");
     let reads = held.chain_of(track).event_reads(track).expect("the track reads");
-    let payloads = reads.iter_items(0..reads.end_ordinal()).map(|item| item.expect("it reads").payload);
-    payloads
-        .map(|payload| ScriptItemOwned::from_ww_bytes_owned(&payload).expect("a script's item"))
-        .collect()
+    let read = reads.iter_items(0..reads.end_ordinal()).map(|item| item.expect("it reads"));
+    read.map(|item| {
+        (
+            (item.start, item.end),
+            ScriptItemOwned::from_ww_bytes_owned(&item.payload).expect("a script's item"),
+        )
+    })
+    .collect()
 }
 
 /// The items the example `name` makes of the `chunks` of a UART; an empty one is a gap.
 fn of_uart(name: &str, chunks: &[&[u8]]) -> Vec<ScriptItemOwned> {
+    decoded(name, "RxChunk", &rx_chunks(chunks))
+}
+
+/// The payloads of the `chunks` of a UART; that of an empty one is empty.
+fn rx_chunks(chunks: &[&[u8]]) -> Vec<Vec<u8>> {
     let payload = |bytes: &&[u8]| {
         if bytes.is_empty() {
             return Vec::new();
@@ -253,7 +267,7 @@ fn of_uart(name: &str, chunks: &[&[u8]]) -> Vec<ScriptItemOwned> {
         let bytes = MaxLen::new(bytes.to_vec()).expect("a chunk");
         RxChunkOwned { end: None, flags: None, bytes }.to_ww_bytes_owned().expect("it encodes")
     };
-    decoded(name, "RxChunk", &chunks.iter().map(payload).collect::<Vec<_>>())
+    chunks.iter().map(payload).collect()
 }
 
 /// The title and the verdict of each item.
@@ -352,6 +366,21 @@ fn a_modbus_answer_is_found_behind_noise_and_a_request() {
     ];
     assert_eq!(told(&items), expected, "both answers are whole");
     assert_eq!(items[0].bytes.as_slice(), [[0x55].as_slice(), &request].concat(), "the noise and the request");
+}
+
+#[test]
+fn a_modbus_answer_begins_where_its_first_byte_came() {
+    let with_sum = |body: &[u8]| [body, &crc16_modbus(body)].concat();
+    let (request, answer) = (with_sum(&[1, 3, 0, 0, 0, 1]), with_sum(&[1, 3, 2, 0x01, 0x2C]));
+    let spans = |chunks: &[&[u8]]| -> Vec<_> {
+        let items = timed("modbus", "RxChunk", &rx_chunks(chunks));
+        items.into_iter().map(|(span, item)| (item.title.to_string(), span.0)).collect()
+    };
+    let expected = [("no answer".to_owned(), 10), ("function 3".to_owned(), 20)];
+    assert_eq!(spans(&[&request, &answer]), expected, "the answer is in the second chunk only");
+    let both = [&request, &answer[..3]].concat();
+    let expected = [("no answer".to_owned(), 10), ("function 3".to_owned(), 10)];
+    assert_eq!(spans(&[&both, &answer[3..]]), expected, "its first bytes came with the request");
 }
 
 #[test]

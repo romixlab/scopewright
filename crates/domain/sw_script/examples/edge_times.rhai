@@ -9,7 +9,7 @@ fn analyse(input, settings) {
     let periods = track("time between edges", "s");
     if input.start == () { return; }
 
-    let level = q(settings.level).value();
+    let level = q(settings.level).number;
     let last = ();
     let from = input.start;
     let to = from;
@@ -19,7 +19,7 @@ fn analyse(input, settings) {
         for edge in input.edges(from, to, level) {
             from = edge.at;
             if !edge.rising { continue; }
-            if last != () { periods.put(last, (edge.at - last).value()); }
+            if last != () { periods.put(last, (edge.at - last).number); }
             last = edge.at;
         }
     }

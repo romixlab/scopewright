@@ -44,7 +44,7 @@ pub use clean_up::CleansUp;
 pub use control::Control;
 #[cfg(any(test, feature = "test-support"))]
 pub use fake::{FakeHost, FakeSamples, fake_table};
-pub use host::{Args, Call, Go, Host, HostError, Op, StreamId};
+pub use host::{Args, Call, Go, Host, HostError, Next, Op, StreamId};
 pub use language::{Checked, Fault, FaultKind, Language, Named, Noted};
 pub use limits::{Limits, Steps};
 pub use names::{Callable, Names};

@@ -16,6 +16,10 @@ use std::sync::Arc;
 use sw_script::{FakeHost, Fault, Host, Language, Limits};
 use sw_script_rhai::Rhai;
 
+/// A track in a script, with a run and a track as a store numbers them.
+const TRACK: &str =
+    r#"#{ run: #{ nonce: 506381209866536711, record: from_hex("ec1532f097f7600a6cfc4ea357d61933") }, track: "10494662206438248775" }"#;
+
 /// Runs `text` on `host` within `limits`.
 fn run_within(text: &str, host: &Arc<FakeHost>, limits: &Limits) -> Result<(), Fault> {
     let host: Arc<dyn Host> = host.clone();

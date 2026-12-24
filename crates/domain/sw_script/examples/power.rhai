@@ -13,7 +13,7 @@ fn analyse(input, settings) {
     let power = track("power", "W");
     if input.start == () { return; }
 
-    let volts = q(settings.voltage).value();
+    let volts = q(settings.voltage).number;
     let every = q(settings.every);
     if every <= q("0 s") { throw "`every` is a time above 0 s"; }
     let from = input.start;

@@ -99,14 +99,12 @@ fn items(captures: &Captures, run: RunId) -> Vec<ScriptItemOwned> {
 
 #[test]
 fn sentences_cut_over_chunks_become_items() {
-    let chunks: [&[u8]; 3] = [b"noise\r\n$GPGLL,1,2", b"*51\r\n$GPRMC,A*00\r\n$GP", b"no end"];
+    let chunks: [&[u8]; 3] = [b"noise\r\n$GPGLL,1,2", b"*53\r\n$GPRMC,A*00\r\n$GP", b"no end"];
     let (items, error) = decode(GPS, &Limits::default(), &chunks);
     assert!(error.is_none(), "{error:?}");
     let titles: Vec<_> = items.iter().map(|item| item.title.as_str()).collect();
     assert_eq!(titles, ["GPGLL", "GPRMC"]);
-    let sum = b"GPGLL,1,2".iter().fold(0, |sum, byte| sum ^ byte);
-    let first = if sum == 0x51 { Verdict::Ok } else { Verdict::Bad };
-    assert_eq!((items[0].verdict, items[1].verdict), (first, Verdict::Bad));
+    assert_eq!((items[0].verdict, items[1].verdict), (Verdict::Ok, Verdict::Bad), "the first has its own checksum");
     assert!(matches!(items[0].values[0].value, FieldValueOwned::Integer { value: 3, .. }), "{items:?}");
 }
 

@@ -1,5 +1,6 @@
 //! The list of what a text can reach: nothing it does is left out.
 
+use crate::TRACK;
 use crate::checks::{on_arrays, on_bench};
 use std::time::{Duration, Instant};
 use sw_api_types::Effects;
@@ -334,11 +335,13 @@ fn a_text_at_the_size_limit_is_checked_in_time() {
 
 #[test]
 fn a_wait_of_the_language_is_a_read() {
+    let in_function = format!(r#"fn f(track) {{ track.next(q("1 s")) }} let t = {TRACK}; f(t);"#);
+    let as_function = format!(r#"let t = {TRACK}; next(t, q("1 s"));"#);
     let texts = [
         (r#"session.wait_error("uart", q("60 s"));"#, "session.wait_error"),
         (r#"let s = session; s.wait_error("uart", q("60 s"));"#, "session.wait_error"),
-        (r#"fn f(track) { track.next(q("1 s")) } let t = #{ run: 1, track: 2 }; f(t);"#, "capture.wait_item"),
-        (r#"let t = #{ run: 1, track: 2 }; next(t, q("1 s"));"#, "capture.wait_item"),
+        (&in_function, "capture.wait_item"),
+        (&as_function, "capture.wait_item"),
     ];
     for (text, path) in texts {
         let found = on_bench(text);

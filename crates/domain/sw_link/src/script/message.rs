@@ -247,7 +247,7 @@ pub enum Ask<'i> {
         /// The arguments.
         args: Arguments<'i>,
     },
-    /// The next item of a stream, answered with [Answer::Item].
+    /// The next item of a stream, answered with [Answer::Item] or [Answer::Ended].
     Next {
         /// Which stream.
         stream: u32,
@@ -335,7 +335,7 @@ pub enum Answer<'i> {
     },
     /// The next item of the stream.
     Item {
-        /// The item; `None` when the time or the stream ended.
+        /// The item; `None` when none came in time.
         item: Option<Flat<'i>>,
     },
     /// The session's time.
@@ -372,6 +372,8 @@ pub enum Answer<'i> {
         /// Why.
         why: MaxLen<&'i str, WHY_MAX>,
     },
+    /// The stream ended: no other item comes.
+    Ended,
 }
 
 /// A span of session time.

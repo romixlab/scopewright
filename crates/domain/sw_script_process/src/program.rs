@@ -7,7 +7,7 @@ use std::path::Path;
 use std::sync::Arc;
 use sw_api_types::SessionTime;
 use sw_link::script::{AnswerOwned, AskOwned, FromScriptOwned, PurposeOwned, ToScriptOwned};
-use sw_script::{Fault, FaultKind, Go, Host, HostError, Limits, Names, Steps, StreamId, Value};
+use sw_script::{Fault, FaultKind, Go, Host, HostError, Limits, Names, Next, Steps, StreamId, Value};
 use sw_script_api::TextPlace;
 
 /// Runs `text` in a process of `program` for `host`, and waits for its end.
@@ -157,10 +157,7 @@ impl Run<'_> {
                 let stream = self.host.open(&path, &read_args(args)?)?.0;
                 AnswerOwned::Opened { stream }
             }
-            AskOwned::Next { stream, until } => {
-                let item = self.host.next(StreamId(stream), until.map(SessionTime::new))?;
-                AnswerOwned::Item { item: item.as_ref().map(flat).transpose()? }
-            }
+            AskOwned::Next { stream, until } => next_answer(self.host.next(StreamId(stream), until.map(SessionTime::new))?)?,
             AskOwned::Now => AnswerOwned::Time { now: nanos(self.host.now()) },
             AskOwned::SleepUntil { until } => {
                 self.host.sleep_until(SessionTime::new(until))?;
@@ -178,4 +175,13 @@ impl Run<'_> {
             }
         })
     }
+}
+
+/// What the script reads for what its stream gave.
+fn next_answer(next: Next) -> Result<AnswerOwned, NoAnswer> {
+    Ok(match next {
+        Next::Item(item) => AnswerOwned::Item { item: Some(flat(&item)?) },
+        Next::TimedOut => AnswerOwned::Item { item: None },
+        Next::Ended => AnswerOwned::Ended,
+    })
 }

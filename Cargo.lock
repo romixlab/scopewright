@@ -7413,6 +7413,7 @@ dependencies = [
  "sw_decode_api",
  "sw_items",
  "sw_mock_portwright",
+ "sw_paths",
  "sw_script",
  "sw_script_api",
  "sw_settings",

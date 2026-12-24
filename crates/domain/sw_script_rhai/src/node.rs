@@ -6,13 +6,13 @@
 use crate::engine::{Failed, end, fail};
 use crate::meter::Meter;
 use crate::nested::{NESTED_MAX, is_shallow};
-use crate::value::{self, span, to_script};
+use crate::value::{self, ENDED, span, to_script};
 use rhai::{Array, Dynamic, Engine, INT, ImmutableString, Map, NativeCallContext, Position};
 use std::any::TypeId;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, PoisonError};
 use sw_api_types::{PATH_MAX, SessionSpan, SessionTime};
-use sw_script::{Args, Call, Callable, CommandKind, Host, HostError, Names, Op, StreamId, Value};
+use sw_script::{Args, Call, Callable, CommandKind, Host, HostError, Names, Next, Op, StreamId, Value};
 use ww_quantity::DynQuantity;
 
 /// The area the devices are in; a script writes `pw0` for `devices.pw0`.
@@ -231,8 +231,11 @@ impl Stream {
             let now = reach.host.now().raw();
             SessionTime::new(SessionSpan::new(now.saturating_add(within.get())))
         });
-        let item = reach.act(at, |host| host.next(*id, until))?;
-        Ok(item.map_or(Dynamic::UNIT, to_script))
+        Ok(match reach.act(at, |host| host.next(*id, until))? {
+            Next::Item(item) => to_script(item),
+            Next::TimedOut => Dynamic::UNIT,
+            Next::Ended => ENDED.into(),
+        })
     }
 }
 

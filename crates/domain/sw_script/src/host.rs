@@ -47,6 +47,17 @@ pub struct Call {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct StreamId(pub u32);
 
+/// What a wait for the next item of a stream gave.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Next {
+    /// The item.
+    Item(Value),
+    /// None came in time; a later one may.
+    TimedOut,
+    /// The stream ended: no other item comes.
+    Ended,
+}
+
 /// Why the host did not do what a script asked.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum HostError {
@@ -102,12 +113,12 @@ pub trait Host: Send + Sync {
     /// As [Self::call].
     fn open(&self, path: &str, args: &Args) -> Result<StreamId, HostError>;
 
-    /// The next item of `stream`, waited for until `until` when one is given; `None` once the time or the stream ended.
+    /// The next item of `stream`, waited for until `until` when one is given.
     ///
     /// # Errors
     ///
     /// As [Self::call].
-    fn next(&self, stream: StreamId, until: Option<SessionTime>) -> Result<Option<Value>, HostError>;
+    fn next(&self, stream: StreamId, until: Option<SessionTime>) -> Result<Next, HostError>;
 
     /// Closes `stream`.
     fn close(&self, stream: StreamId);

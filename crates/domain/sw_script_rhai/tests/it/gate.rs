@@ -2,14 +2,16 @@
 
 use futures_lite::StreamExt as _;
 use futures_lite::future::block_on;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use sw_actors::{Actors, Connection, Joining, Settings, actor_id};
 use sw_actors_api::{Actors as _, ApprovalFilter};
 use sw_api::Scopewright as _;
 use sw_api_types::{ActorId, ActorKind, AnswerOwned, Face, SessionTime, TimeRange};
-use sw_commands::{Clock as _, Commands, Served, SystemClock, Threads};
+use sw_commands::{Clock as _, Commands, Limits, Served, SystemClock, Threads};
 use sw_mock_portwright::MockPortwright;
+use sw_paths::Folders;
 use sw_script_api::{
     NewScriptOwned, ScriptRunEventOwned, ScriptRunId, ScriptRunOn, ScriptRunOwned, ScriptRunSpec, ScriptRunStateOwned, ScriptUse,
     Scripts as _, ScriptsError,
@@ -19,7 +21,8 @@ use sw_settings::{ScriptEnd, ScriptsSettings};
 use wire_weaver::call::CallError;
 use wire_weaver::{CallContext, ConnectionId};
 use ww_api::prelude::MaxLen;
-use ww_si::{Index, Nanos};
+use ww_si::{Count, Index, Nanos};
+use ww_uart::RxChunkOwned;
 
 /// How long a test waits for a run, which has a thread of its own.
 const WAIT_MAX: Duration = Duration::from_secs(10);
@@ -46,6 +49,18 @@ impl Bench {
     }
 
     fn with(settings: ScriptsSettings) -> Self {
+        Self::over(settings, |actors, clock| Commands::new(actors, clock, Arc::new(Threads), [7; 16]))
+    }
+
+    /// One that keeps its files under `root`, as the app does.
+    fn on_files(root: PathBuf) -> Self {
+        let folders = Folders::under(root);
+        Self::over(ScriptsSettings::default(), |actors, clock| {
+            Commands::on_files(actors, clock, Arc::new(Threads), folders, [7; 16], Limits::default()).expect("its files are made")
+        })
+    }
+
+    fn over(settings: ScriptsSettings, make: impl FnOnce(Arc<Actors>, Arc<SystemClock>) -> Commands) -> Self {
         let clock = Arc::new(SystemClock::new());
         let actors = Actors::new("roman", Settings::default(), clock.now()).expect("the person joins");
         let agent = Joining {
@@ -55,7 +70,7 @@ impl Bench {
             client: None,
         };
         actors.join(AGENT, &agent, clock.now()).expect("the agent joins");
-        let commands = Commands::new(Arc::new(actors), clock, Arc::new(Threads), [7; 16]);
+        let commands = make(Arc::new(actors), clock);
         commands.use_scripts(Arc::new(Rhai), settings);
         let mock = MockPortwright::start();
         commands.mount("pw0", mock.api()).expect("pw0 is a role");
@@ -65,8 +80,9 @@ impl Bench {
     /// Runs `text` as the caller of `cx`, who saw its list when `seen`.
     fn start(&self, cx: &CallContext, text: &str, seen: bool) -> Result<ScriptRunId, CallError<ScriptsError>> {
         block_on(async {
+            let known = self.served.scripts().list(cx).await?.len();
             let new = NewScriptOwned {
-                name: MaxLen::new("switch".to_owned()).expect("a name"),
+                name: MaxLen::new(format!("switch {known}")).expect("a name"),
                 used_as: ScriptUse::Program,
                 text: MaxLen::new(text.to_owned()).expect("a text"),
             };
@@ -254,6 +270,77 @@ fn a_run_whose_agent_was_stopped_is_put_back() {
     block_on(bench.served.actors().stop(&person(), None)).expect("the person stops the agent");
     bench.ended(run);
     assert_eq!(bench.vbus_mode(), "ForceOff", "it is as before the run");
+}
+
+/// Makes a track, puts an item on it 1 s from now, and has it as `capture.tracks` lists it.
+const MADE_TRACK: &str = r#"
+let made = capture.create_tracks(#{ tape: (), tracks: [#{ name: "rail", kind: "Points", unit: "V" }] })[0];
+capture.append(made, [#{ at: now() + q("1 s"), end: (), value: #{ Quantity: q("3.3 V") } }]);
+let listed = capture.tracks(#{ tape: (), source: (), name: "rail" }, (), 1).tracks[0];
+"#;
+
+#[test]
+fn a_track_of_the_store_gives_its_next_item() {
+    for track in ["made", "listed", "listed.track"] {
+        let bench = Bench::new();
+        let text = format!("{MADE_TRACK} print({track}.next(q(\"5 s\")).text);");
+        let run = bench.start(&person(), &text, true).expect("it starts");
+        let ended = bench.ended(run);
+        assert_eq!(ended.state, ScriptRunStateOwned::Done, "{track}");
+        assert!(bench.lines(run)[0].contains("3.3"), "{track}: {:?}", bench.lines(run));
+    }
+}
+
+#[test]
+fn an_ended_stream_is_told_apart_from_a_late_item() {
+    let bench = Bench::new();
+    let first = bench.start(&person(), r#"print("one");"#, true).expect("it starts");
+    bench.ended(first);
+    let text = format!(
+        r#"let rx = scripts.follow({}); let item = ();
+        loop {{ item = rx.next(q("5 s")); if item == "Ended" || item == () {{ break; }} }}
+        print(item); print(rx.next()); print(pw0.pd_log.open().next(q("1 ms")) == ());"#,
+        first.0
+    );
+    let run = bench.start(&person(), &text, true).expect("it starts");
+    let ended = bench.ended(run);
+    assert_eq!(ended.state, ScriptRunStateOwned::Done);
+    assert_eq!(bench.lines(run), ["Ended", "Ended", "true"]);
+}
+
+#[test]
+fn a_loss_in_a_stream_is_told_before_the_item_after_it() {
+    let bench = Bench::new();
+    let chunk = |text: &str| RxChunkOwned {
+        end: None,
+        flags: None,
+        bytes: MaxLen::new(text.as_bytes().to_vec()).expect("a chunk"),
+    };
+    bench.mock.feed("uart[0].rx", None, &chunk("ab"));
+    bench.mock.lose("uart[0].rx", Count::new(2));
+    bench.mock.feed("uart[0].rx", None, &chunk("ef"));
+    let text = r#"
+        let rx = pw0.uart[0].rx.open();
+        for turn in 0..2 { print(text(from_hex(rx.next(q("5 s")).bytes))); }"#;
+    let run = bench.start(&person(), text, true).expect("it starts");
+    assert_eq!(bench.ended(run).state, ScriptRunStateOwned::Done);
+    assert_eq!(bench.lines(run), ["ab", "2 bytes or items of a stream are missing here", "ef"]);
+}
+
+#[test]
+fn a_long_output_says_which_file_holds_all_of_it() {
+    let root = std::env::temp_dir().join(format!("sw_script_rhai-output-{}", std::process::id()));
+    let bench = Bench::on_files(root.clone());
+    let run = bench.start(&person(), "for line in 0..10_500 { print(line); }", true).expect("it starts");
+    assert_eq!(bench.ended(run).state, ScriptRunStateOwned::Done);
+    let last = block_on(bench.served.scripts().output(&person(), run, Index::new(10_500), 1)).expect("the run is kept");
+    let last = last.lines.first().expect("the run ends with the place of its output").text.to_string();
+    let path = last.strip_prefix("the whole output is in ").unwrap_or_else(|| panic!("no place: {last}"));
+    let written = std::fs::read_to_string(path).expect("the file is there");
+    let lines: Vec<_> = written.lines().filter_map(|line| line.split('\t').nth(1)).collect();
+    assert_eq!((lines.len(), lines[0], lines[10_499]), (10_500, "0", "10499"));
+    drop(bench);
+    std::fs::remove_dir_all(root).expect("the test's own folder goes");
 }
 
 #[test]

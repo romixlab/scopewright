@@ -169,10 +169,20 @@ fn a_quantity_prints_as_a_person_writes_it() {
 fn a_quantity_gives_its_number_in_a_unit_and_its_symbol() {
     let text = r#"let v = q("3.3 V"); print(v.value("mV")); print(v.value("V")); print(v.unit());"#;
     assert_eq!(printed(text), ["3300.0", "3.3", "V"]);
-    let text = r#"print(q("3.3 V").value()); print(q("3.3 mV").value("V")); print(q("3.3 mV").value("mV"));"#;
+    let text = r#"print(q("3.3 V").number); print(q("3.3 mV").value("V")); print(q("3.3 mV").value("mV"));"#;
     assert_eq!(printed(text), ["3.3", "0.0033", "3.3"], "without the noise of an f32");
     let message = refused(r#"q("3.3 V").value("mA")"#);
     assert!(message.contains("a voltage") && message.contains("a current"), "{message}");
+}
+
+#[test]
+fn a_quantity_is_no_float_and_says_what_gives_one() {
+    for text in [r#"float(q("3.3 V"))"#, r#"q("3.3 V").to_float()"#] {
+        let message = refused(text);
+        assert!(message.contains("use q.number"), "{text}: {message}");
+    }
+    let message = refused(r#"q("3.3 V").value()"#);
+    assert!(message.contains("value"), "the unit is not left out: {message}");
 }
 
 #[test]

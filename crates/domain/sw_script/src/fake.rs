@@ -1,7 +1,7 @@
 //! A host without an app, for the tests of a language and of what is built on it.
 
 use crate::analysis::{Edge, Samples, Spend, Stats};
-use crate::host::{Args, Call, Go, Host, HostError, StreamId};
+use crate::host::{Args, Call, Go, Host, HostError, Next, StreamId};
 use crate::limits::Steps;
 use crate::lock::locked;
 use crate::names::Names;
@@ -128,8 +128,9 @@ impl Host for FakeHost {
         Ok(id)
     }
 
-    fn next(&self, stream: StreamId, _until: Option<SessionTime>) -> Result<Option<Value>, HostError> {
-        Ok(locked(&self.seen).streams.get_mut(&stream).and_then(VecDeque::pop_front))
+    fn next(&self, stream: StreamId, _until: Option<SessionTime>) -> Result<Next, HostError> {
+        let item = locked(&self.seen).streams.get_mut(&stream).and_then(VecDeque::pop_front);
+        Ok(item.map_or(Next::Ended, Next::Item))
     }
 
     fn close(&self, stream: StreamId) {

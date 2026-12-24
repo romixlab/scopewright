@@ -1,6 +1,6 @@
 //! What a program does with commands, streams, quantities and its end.
 
-use crate::{printed, run};
+use crate::{TRACK, printed, run};
 use std::sync::Arc;
 use sw_script::{Args, FakeHost, FaultKind, HostError, Op, Table, Value, fake_table};
 use wire_weaver::ww_self::{ApiItemKindOwned, Multiplicity, PropertyAccess, TypeOwned};
@@ -157,10 +157,18 @@ fn text(text: &str) -> Value {
     Value::Text(text.to_owned())
 }
 
+/// The track `number` as an answer names it: its run is a map, and its own id a text, as it is past 2^53.
+fn track(number: u64) -> Value {
+    let run = map([
+        ("record", Value::Bytes(vec![0xEC; 16])),
+        ("nonce", Value::Integer(506_381_209_866_536_711)),
+    ]);
+    map([("run", run), ("track", text(&(10_494_662_206_438_248_770 + number).to_string()))])
+}
+
 /// An answer of `capture.wait_item`: an item at `at` with the line `line` and the line errors `errors`.
 fn item(at: &str, line: &str, errors: &str) -> Value {
-    let track = map([("run", Value::Integer(1)), ("track", Value::Integer(2))]);
-    let place = map([("track", track), ("at", text(at)), ("nth", Value::Integer(0))]);
+    let place = map([("track", track(2)), ("at", text(at)), ("nth", Value::Integer(0))]);
     let field = map([("name", text("line errors")), ("value", text(errors))]);
     let view = map([
         ("item", place),
@@ -214,7 +222,7 @@ fn a_track_gives_its_next_item_and_goes_on_after_it() {
         host.answer("capture.wait_item", Ok(answer));
     }
     let script = format!(
-        "let track = #{{ track: #{{ run: 1, track: 2 }} }}; let one = {}; print(one.text); print(one.start);
+        "let track = #{{ track: {TRACK} }}; let one = {}; print(one.text); print(one.start);
         print({}.text); print({} == ());",
         next("1 s"),
         next("120 s"),
@@ -235,17 +243,17 @@ fn a_track_gives_its_next_item_and_goes_on_after_it() {
 fn a_stop_ends_a_wait_for_an_item() {
     let host = Arc::new(FakeHost::default());
     host.answer("capture.wait_item", Err(HostError::Stopped));
-    let script = format!("let track = #{{ run: 1, track: 2 }}; try {{ {}; }} catch {{ }} print(\"went on\");", next("1 h"));
+    let script = format!("let track = {TRACK}; try {{ {}; }} catch {{ }} print(\"went on\");", next("1 h"));
     assert_eq!(run(&script, &host).expect_err("it is stopped").kind, FaultKind::Stopped);
     assert!(host.lines().is_empty(), "nothing ran after it");
 }
 
 #[test]
-fn an_ended_track_gives_nothing() {
+fn an_ended_track_says_so() {
     let host = Arc::new(FakeHost::default());
     host.answer("capture.wait_item", Ok(text("Ended")));
-    run(&format!("let track = #{{ run: 1, track: 2 }}; print({} == ());", next("1 h")), &host).expect("it runs");
-    assert_eq!(host.lines(), ["true"]);
+    run(&format!("let track = {TRACK}; print({});", next("1 h")), &host).expect("it runs");
+    assert_eq!(host.lines(), ["Ended"]);
 }
 
 /// Answers `capture.tracks` with one track of `pw0.uart[0]`.
@@ -254,16 +262,16 @@ fn one_uart(host: &FakeHost) {
 }
 
 /// Answers `capture.tracks` with the tracks `numbers` of `pw0.uart[0]`.
-fn uarts(host: &FakeHost, numbers: &[i64]) {
-    let track = |number: &i64| {
+fn uarts(host: &FakeHost, numbers: &[u64]) {
+    let info = |number: &u64| {
         map([
-            ("track", map([("run", Value::Integer(1)), ("track", Value::Integer(*number))])),
+            ("track", track(*number)),
             ("source", map([("role", text("pw0")), ("path", text("uart[0]"))])),
             ("name", text("rx")),
             ("kind", text("Spans")),
         ])
     };
-    let tracks = numbers.iter().map(track).collect();
+    let tracks = numbers.iter().map(info).collect();
     host.answer("capture.tracks", Ok(map([("tracks", Value::List(tracks)), ("next", Value::Unit)])));
 }
 

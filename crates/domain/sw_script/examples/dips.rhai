@@ -17,7 +17,7 @@ fn analyse(input, settings) {
     let dips = track("dips");
     if input.start == () { return; }
 
-    let limit = q(settings.limit).value();
+    let limit = q(settings.limit).number;
     let longest = q(settings.longest);
     // The last crossing, or the start: a dip may be under way there.
     let from = input.start;

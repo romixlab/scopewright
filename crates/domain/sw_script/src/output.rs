@@ -9,7 +9,7 @@ use std::time::{Duration, SystemTime};
 use sw_api_types::SessionTime;
 use sw_script_api::{LINE_MAX, LINES_PAGE_MAX, OutputLineOwned, OutputPageOwned};
 use ww_api::prelude::MaxLen;
-use ww_si::units::Line;
+use ww_si::units::{Byte, Line};
 use ww_si::{Count, Index, Millis};
 
 /// How the name of each file of output starts.
@@ -109,14 +109,48 @@ pub(crate) struct OutputFile {
     folder: Option<PathBuf>,
     /// What tells the files of one app apart.
     name: String,
-    room: u64,
+    /// What the lines that make room may still take.
+    room: Count<Byte, u64>,
+    /// Kept for the newest lines, which come last.
+    end_room: Count<Byte, u64>,
+    left_out: Count<Line, u32>,
     open: Option<(PathBuf, BufWriter<File>)>,
+}
+
+/// Most bytes of a line in the file beside its text: its time and what stands around it.
+const LINE_EXTRA_MAX: u64 = 25;
+/// Most bytes of the line that says how many were left out.
+const NOTE_MAX: u64 = 40;
+
+/// `line` as it stands in the file.
+fn filed((at, text): &Printed) -> String {
+    format!("{} ns\t{text}\n", at.raw())
 }
 
 impl OutputFile {
     /// A file in `folder` for the run `name`, made once a line goes there and never longer than `limits` say.
     pub(crate) fn new(folder: Option<PathBuf>, name: String, limits: &Limits) -> Self {
-        Self { folder, name, room: limits.output_file_max.get(), open: None }
+        let max = limits.output_file_max.get();
+        let line_max = u64::from(limits.line_max.get()).saturating_add(LINE_EXTRA_MAX);
+        let end = u64::from(limits.lines_max.get()).saturating_mul(line_max).saturating_add(NOTE_MAX).min(max / 2);
+        Self {
+            folder,
+            name,
+            room: Count::new(max - end),
+            end_room: Count::new(end),
+            left_out: Count::new(0),
+            open: None,
+        }
+    }
+
+    /// The lines that found no room in it.
+    pub(crate) fn left_out(&self) -> Count<Line, u32> {
+        self.left_out
+    }
+
+    /// Counts `lines` more that found no room.
+    fn leave_out(&mut self, lines: &[Printed]) {
+        self.left_out = Count::new(self.left_out.get().saturating_add(length(lines.iter())));
     }
 
     /// Where it is, once there is one.
@@ -124,14 +158,14 @@ impl OutputFile {
         self.open.as_ref().map(|(path, _)| path.as_path())
     }
 
-    /// Adds `lines`. After an error, and past its longest, it takes no more.
+    /// Adds `lines`. After an error it takes no more; where they find no room, it counts them for [Self::finish].
     pub(crate) fn add(&mut self, lines: &[Printed]) -> io::Result<()> {
-        if lines.is_empty() || self.room == 0 {
+        if lines.is_empty() || self.folder.is_none() {
             return Ok(());
         }
         let done = self.write(lines);
         if done.is_err() {
-            self.room = 0;
+            self.folder = None;
         }
         done
     }
@@ -142,25 +176,43 @@ impl OutputFile {
             Some(open) => open,
             closed => closed.insert(create(folder, &self.name)?),
         };
-        for (at, text) in lines {
-            let line = format!("{} ns\t{text}\n", at.raw());
-            let Some(room) = self.room.checked_sub(line.len() as u64) else {
-                self.room = 0;
+        for (index, line) in lines.iter().enumerate() {
+            let text = filed(line);
+            let Some(room) = self.room.get().checked_sub(text.len() as u64) else {
+                // a shorter line after this one would stand there as if nothing were missing
+                self.room = Count::new(0);
+                self.leave_out(&lines[index..]);
                 break;
             };
-            self.room = room;
-            file.write_all(line.as_bytes())?;
+            self.room = Count::new(room);
+            file.write_all(text.as_bytes())?;
         }
         Ok(())
     }
 
-    /// Adds the lines still kept, so that the file holds all of them, when there is a file.
+    /// Adds the lines still kept, when there is a file: all of them, or the newest that find room, after a line that
+    /// says how many are missing before them.
     pub(crate) fn finish(&mut self, kept: &[Printed]) -> io::Result<()> {
-        if self.open.is_none() {
+        if self.open.is_none() || self.folder.is_none() {
             return Ok(());
         }
-        self.add(kept)?;
-        self.open.as_mut().map_or(Ok(()), |(_, file)| file.flush())
+        let mut room = (self.room.get() + self.end_room.get()).saturating_sub(NOTE_MAX);
+        let fits = |line: &&Printed| {
+            let left = room.checked_sub(filed(line).len() as u64);
+            room = left.unwrap_or(room);
+            left.is_some()
+        };
+        let first = kept.len() - kept.iter().rev().take_while(fits).count();
+        self.leave_out(&kept[..first]);
+        let left_out = self.left_out.get();
+        let Some((_, file)) = &mut self.open else { return Ok(()) };
+        if left_out > 0 {
+            writeln!(file, "{left_out} lines are left out here")?;
+        }
+        for line in &kept[first..] {
+            file.write_all(filed(line).as_bytes())?;
+        }
+        file.flush()
     }
 }
 
@@ -239,15 +291,37 @@ mod tests {
     }
 
     #[test]
-    fn the_file_ends_at_its_longest() {
+    fn a_file_at_its_longest_keeps_the_start_and_the_end() {
         let folder = Folder::new("longest");
-        let limits = Limits { output_file_max: Count::new(15), ..Limits::default() };
+        let limits = Limits {
+            lines_max: Count::new(2),
+            output_file_max: Count::new(200),
+            ..Limits::default()
+        };
+        let mut output = Output::new(limits);
         let mut file = OutputFile::new(Some(folder.0.clone()), "1".to_owned(), &limits);
-        let line = (at(), "abc".to_owned());
-        file.add(&[line.clone(), line.clone()]).expect("the first is written");
-        file.finish(&[line]).expect("the others are dropped");
-        let path = file.path().expect("there is a file");
-        assert_eq!(std::fs::read_to_string(path).expect("it reads"), "0 ns\tabc\n");
+        for line in 0..100 {
+            file.add(&output.print(at(), &format!("line {line}"))).expect("it is written");
+        }
+        file.finish(&output.kept()).expect("it is written");
+        let written = std::fs::read_to_string(file.path().expect("there is a file")).expect("it reads");
+        assert!(written.len() <= 200, "{} bytes", written.len());
+        assert!(written.starts_with("0 ns\tline 0\n0 ns\tline 1\n"), "{written}");
+        assert!(written.ends_with(" lines are left out here\n0 ns\tline 98\n0 ns\tline 99\n"), "{written}");
+        let lines = u32::try_from(written.lines().count() - 1).expect("few");
+        assert_eq!(file.left_out().get(), 100 - lines, "it says how many are missing");
+    }
+
+    #[test]
+    fn an_end_longer_than_its_room_keeps_its_newest_lines() {
+        let folder = Folder::new("long_end");
+        let limits = Limits { output_file_max: Count::new(100), ..Limits::default() };
+        let mut file = OutputFile::new(Some(folder.0.clone()), "1".to_owned(), &limits);
+        let lines: Vec<_> = (0..50).map(|line| (at(), format!("line {line}"))).collect();
+        file.add(&lines[..1]).expect("it is written");
+        file.finish(&lines[1..]).expect("it is written");
+        let written = std::fs::read_to_string(file.path().expect("there is a file")).expect("it reads");
+        assert!(written.len() <= 100 && written.ends_with("0 ns\tline 49\n"), "{written}");
     }
 
     use ww_si::Nanos;
