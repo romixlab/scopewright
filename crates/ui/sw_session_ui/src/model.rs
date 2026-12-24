@@ -72,6 +72,7 @@ pub(crate) enum Done {
 }
 
 /// Reads the sources, the capture state and the sources the session records.
+// spirit-level: allow(near-duplicate-fns) the Record panel replaces this one, which goes with REC-21
 pub(crate) fn read(api: Caller) -> impl Future<Output = Result<Done, Failed>> + Send + 'static {
     async move {
         let cx = api.cx();
