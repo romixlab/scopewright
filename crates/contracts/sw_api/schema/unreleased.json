@@ -9316,6 +9316,10 @@
           "description": "Not all of the call's arguments are shown, so it can only be refused."
         },
         {
+          "const": "AsksEachTime",
+          "description": "The call asks each time, so no grant can be made with its answer."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
@@ -9890,6 +9894,17 @@
         "state": {
           "$ref": "#/$defs/ApprovalState",
           "description": "Where it stands."
+        },
+        "grants": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/Effects"
+            }
+          ],
+          "description": "The effects a grant made with the answer covers on the device, or the app; `None` for a call that asks each time: no grant covers it, and none can be made with the answer."
         }
       },
       "required": [

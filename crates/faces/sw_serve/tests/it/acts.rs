@@ -16,7 +16,7 @@ use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
 
 /// Records the first console of the device under `role` in the person's project.
-async fn records(bench: &Bench, role: &str) {
+pub(crate) async fn records(bench: &Bench, role: &str) {
     let source = SourceRefOwned {
         role: RoleOwned(MaxLen::new(role.to_owned()).expect("short")),
         path: MaxLen::new("console[0].received".to_owned()).expect("short"),
@@ -41,13 +41,13 @@ async fn says_no(bench: &Bench, path: &str) {
 }
 
 /// Calls `path` with `args`, which must wait for the person, who refuses it.
-async fn is_asked(bench: &Bench, client: &Client, (path, args): (&str, Value)) {
+pub(crate) async fn is_asked(bench: &Bench, client: &Client, (path, args): (&str, Value)) {
     let ((is_error, answer), ()) = tokio::join!(ask(client, "execute", path, args), says_no(bench, path));
     assert!(is_error || answer.contains("Err"), "{path}: {answer}");
 }
 
 /// Plugs the Portwright `serial` into `hub` and connects it; its role and key.
-async fn connected(bench: &Bench, hub: &FakeHub, serial: &str) -> (RoleOwned, DeviceKeyOwned) {
+pub(crate) async fn connected(bench: &Bench, hub: &FakeHub, serial: &str) -> (RoleOwned, DeviceKeyOwned) {
     let key = hub.plug("portwright", serial, Arc::new(FakePortwright::new()));
     let (person, served) = (CallContext::local(), bench.commands.clone().served());
     let found = served.hub().devices(&person).await.expect("the hub runs").into_inner();

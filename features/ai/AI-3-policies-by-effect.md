@@ -10,6 +10,7 @@ code:
 tests:
   - crates/domain/sw_commands/tests/it
   - crates/ui/sw_actors_ui/tests/it
+  - crates/faces/sw_serve/tests/it/asks.rs
 related: [PLAT-72]
 ---
 
@@ -27,6 +28,9 @@ A person may approve one action, grant a device for the session, or let an agent
   refused. It is for the session the caller was on: a caller that moves withdraws its waiting calls.
 - Whatever the policy allows, an agent or a script asks before it cuts a recording (`sw_commands/src/reaching.rs`): when
   it closes a project that records, or takes, moves or opens anew a device that another project records.
+- No grant covers such a call, nor one that opens or compares projects for an agent of another PC, or changes what all
+  projects share: it asks each time, and its question offers no grant. Every other question names the device and the
+  effects that a grant covers.
 - The Agents panel answers waiting calls, lists actors and grants, edits the policy and holds the one stop button
   (`sw_actors_ui`). Its Save policy is a plain button. It shows in the Edit menu's Agents window (PLAT-72) and in a widget.
 - A call that starts to wait wakes the window: the bottom bar counts the waiting calls and names the new

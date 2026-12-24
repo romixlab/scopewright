@@ -1,6 +1,7 @@
 //! The hosts of the MCP face over real sockets, each test in a folder of its own.
 
 mod acts;
+mod asks;
 mod bridge;
 mod host;
 mod outside;

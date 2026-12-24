@@ -133,6 +133,23 @@ impl Waiting {
         approval.role.as_ref().map_or("the app", |role| role.0.as_str())
     }
 
+    /// What a grant made with the answer to `approval` is for, as its button says it: "Grant pw0 actuate for this session".
+    pub fn grant(approval: &ApprovalOwned) -> String {
+        match approval.grants {
+            Some(effects) => format!("Grant {} {effects} for this session", Self::device(approval)),
+            None => "Grant for this session".to_owned(),
+        }
+    }
+
+    /// What such a grant lets the actor called `who` do.
+    pub fn grant_help(approval: &ApprovalOwned, who: &str) -> String {
+        let (device, effects) = (Self::device(approval), approval.grants.unwrap_or(approval.effects));
+        format!(
+            "Runs this call, and lets {who} make every call on {device} that asks for {effects} without asking until the \
+             session ends. Calls that may cut a recording, open a project or change what all share still ask each time"
+        )
+    }
+
     /// The answer that refuses a call and gives no reason.
     pub fn refusal() -> AnswerOwned {
         AnswerOwned::Refuse { why: MaxLen::new(String::new()).expect("an empty reason fits") }

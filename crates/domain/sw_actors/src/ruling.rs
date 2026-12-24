@@ -43,7 +43,7 @@ pub enum Rights {
     /// It changes who may do what (set a policy, grant, answer, resume): a person's runs, anyone else's is refused.
     Gives,
     /// It reaches past the caller's own project: a person's is ruled as any call, anyone else's asks a person even where
-    /// the policy allows it. A grant for its effects covers it, as the person's yes.
+    /// the policy allows it, and each time: no grant covers it.
     Asks,
     /// It only takes rights away (stop, revoke): it runs for any actor, a stopped one too.
     TakesAway,
@@ -169,10 +169,7 @@ impl Actors {
                 Decision::Allow => Ruling::Allow { actor: actor.id, via: Authority::Policy },
                 Decision::Ask if unseen => Ruling::Allow { actor: actor.id, via: Authority::Policy },
                 Decision::Refuse | Decision::Unknown(_) => refuse(Refusal::Policy { effects }),
-                Decision::Ask => match state.grants.cover_either((actor.id, of), call.device, decided.asked, now) {
-                    Some(grant) => Ruling::Allow { actor: actor.id, via: Authority::Grant(grant) },
-                    None => hold(state, call, (actor.id, effects, decided.asked), now, wait),
-                },
+                Decision::Ask => ask(state, call, (actor.id, of), (effects, decided.asked), (now, wait)),
             }
         })
     }
@@ -186,6 +183,23 @@ impl Actors {
     pub fn withdraw(&self, approval: ApprovalId) {
         self.change(|state| state.approvals.withdraw(approval));
     }
+}
+
+/// Decides the call of `actor`, made for `of`, that counts as `effects`, of which `asked` ask: a grant covers it, unless it
+/// asks each time, or it waits for a person at most `wait` from `now`.
+fn ask(
+    state: &mut State,
+    call: &Call<'_>,
+    (actor, of): (ActorId, ActorId),
+    (effects, asked): (Effects, Effects),
+    (now, wait): (SessionTime, SessionSpan),
+) -> Ruling {
+    if call.rights != Rights::Asks
+        && let Some(grant) = state.grants.cover_either((actor, of), call.device, asked, now)
+    {
+        return Ruling::Allow { actor, via: Authority::Grant(grant) };
+    }
+    hold(state, call, (actor, effects, asked), now, wait)
 }
 
 /// Opens an approval for the call of `actor` counting as `effects`, of which `asked` asked.
@@ -224,6 +238,7 @@ fn hold(
         asked: now,
         expires,
         state: ApprovalStateOwned::Pending,
+        grants: (call.rights != Rights::Asks).then_some(asked),
     };
     let opening = Opening {
         approval,

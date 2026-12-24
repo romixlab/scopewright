@@ -327,6 +327,9 @@ impl Actors {
                 }
                 AnswerOwned::Grant { ends } => {
                     let taken = state.approvals.approvable(approval)?;
+                    if taken.each_time {
+                        return Err(ActorsError::AsksEachTime);
+                    }
                     let spec = GrantSpecOwned {
                         actor: taken.actor,
                         device: taken.device,

@@ -142,14 +142,10 @@ fn answers(ui: &mut Ui, actors: &[ActorInfoOwned], approval: &ApprovalOwned, rea
             asks.push(Ask { command: Command::Answer(approval.id, AnswerOwned::Once), what });
         }
         let device = Waiting::device(approval);
-        let allow = format!(
-            "Runs this call, and lets {who} make calls with the effects that asked on {device} without asking \
-             until the session ends. Revoke it under Grants"
-        );
-        let effects = approval.effects;
-        let grant = Button::new(format!("Grant {device} {effects} for this session"));
-        let grant = ui.add_enabled(off.is_none(), grant);
-        let tip = Tip::new("Grant for this session").text(allow).off_because(off.as_deref());
+        let allow = format!("{}. Revoke it under Grants", Waiting::grant_help(approval, &who));
+        let no_grant = sw_panels::no_grant(approval);
+        let grant = ui.add_enabled(no_grant.is_none(), Button::new(Waiting::grant(approval)));
+        let tip = Tip::new("Grant for this session").text(allow).off_because(no_grant.as_deref());
         if tip.show(grant).clicked() {
             let answer = AnswerOwned::Grant { ends: GrantEnd::SessionEnd };
             asks.push(Ask {

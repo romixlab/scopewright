@@ -1,0 +1,94 @@
+//! What an agent of another PC is asked about each time, whatever the person granted, over loopback.
+
+use crate::acts::{connected, is_asked, records};
+use crate::reach::{ask, far, on_files, saved};
+use crate::{Bench, Client, until};
+use serde_json::json;
+use std::sync::Arc;
+use sw_actors::Connection;
+use sw_api::Scopewright as _;
+use sw_api::sw_actors_api::{ActorsError, ApprovalFilter};
+use sw_api::sw_api_types::{AnswerOwned, ApprovalOwned, DeviceMatchOwned, Effects, GrantEnd, GrantSpecOwned};
+use sw_api::sw_devices_api::{DeviceState, Hub as _};
+use sw_api::sw_session_api::{Project as _, Session as _};
+use wire_weaver::CallContext;
+use ww_api::prelude::MaxLen;
+
+/// The one call that waits for the person.
+async fn waiting(bench: &Bench) -> ApprovalOwned {
+    until("a call waits", || bench.waiting() == 1).await;
+    let filter = ApprovalFilter { actor: None, pending: true };
+    bench.commands.actors().approvals(filter, bench.commands.now()).remove(0)
+}
+
+/// Lets the agent of `client` edit unasked for the session: the question about a layout makes no such grant, so the person
+/// makes it.
+async fn may_edit(bench: &Bench, client: &Client) {
+    let answers = async {
+        let (actors, asked) = (bench.commands.actors(), waiting(bench).await);
+        let ends = GrantEnd::SessionEnd;
+        let now = bench.commands.now();
+        assert_eq!(asked.grants, None, "the question says that it grants nothing");
+        let granted = actors.answer(Connection::LOCAL, asked.id, AnswerOwned::Grant { ends }, now);
+        assert_eq!(granted, Err(ActorsError::AsksEachTime));
+        let spec = GrantSpecOwned {
+            actor: asked.actor,
+            device: DeviceMatchOwned::App,
+            effects: Effects::EDIT,
+            ends,
+        };
+        actors.grant(Connection::LOCAL, spec, now).expect("granted");
+        actors.answer(Connection::LOCAL, asked.id, AnswerOwned::Once, now).expect("answered");
+    };
+    tokio::join!(ask(client, "execute", "layouts.load", json!({ "name": "bench" })), answers);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_grant_for_the_session_ends_no_recording() {
+    let bench = on_files();
+    bench.commands.mount("pw0", bench.device.clone()).expect("pw0 is a role");
+    let (client, _host, _shown, _door) = far(&bench).await;
+    records(&bench, "pw0").await;
+    saved(&bench, &bench.folder.path().join("bench.wwt")).await;
+    may_edit(&bench, &client).await;
+    for path in ["session.project.close", "session.project.discard_and_close"] {
+        is_asked(&bench, &client, (path, json!({}))).await;
+        assert!(bench.commands.any_records(), "{path}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_grant_for_the_session_cuts_no_device_of_another_project() {
+    let bench = Bench::new();
+    let hub = Arc::new(sw_devices::FakeHub::new());
+    bench.commands.use_hub(hub.clone());
+    let (client, _host, _shown, _door) = far(&bench).await;
+    let (person, served) = (CallContext::local(), bench.commands.clone().served());
+    let name = MaxLen::new("other project".to_owned()).expect("short");
+    served.session().new(&person, name).await.expect("made");
+    let (role, _) = connected(&bench, &hub, "B1").await;
+    records(&bench, role.0.as_str()).await;
+    may_edit(&bench, &client).await;
+    is_asked(&bench, &client, ("hub.disconnect", json!({ "role": role.0.as_str() }))).await;
+    let state = served.hub().devices(&person).await.expect("the hub runs")[0].state;
+    assert_eq!(state, DeviceState::Open);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_grant_for_the_session_opens_no_other_project() {
+    let bench = on_files();
+    let projects = bench.folder.path().join("app").join("projects");
+    std::fs::create_dir_all(&projects).expect("made");
+    saved(&bench, &projects.join("private.wwt")).await;
+    let (person, served) = (CallContext::local(), bench.commands.clone().served());
+    let name = MaxLen::new("other project".to_owned()).expect("short");
+    served.session().new(&person, name).await.expect("made");
+    let first = served.session().list(&person).await.expect("listed")[0].id;
+    let (client, _host, _shown, _door) = far(&bench).await;
+    served.session().attach(&person, first).await.expect("open");
+    served.session().project().close(&person).await.expect("closed");
+    may_edit(&bench, &client).await;
+    let open = served.session().list(&person).await.expect("listed").len();
+    is_asked(&bench, &client, ("session.open", json!({ "path": "private.wwt" }))).await;
+    assert_eq!(served.session().list(&person).await.expect("listed").len(), open, "none opened");
+}

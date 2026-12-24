@@ -8,7 +8,8 @@ use crate::{
 };
 use sw_actors_api::{ActorsError, ApprovalFilter};
 use sw_api_types::{
-    ActorInfoOwned, ActorKind, AnswerOwned, ApprovalStateOwned, Authority, Effects, Face, GrantEnd, RoleOwned, SessionId, SessionTime,
+    ActorInfoOwned, ActorKind, AnswerOwned, ApprovalId, ApprovalStateOwned, Authority, DeviceMatchOwned, Effects, Face, GrantEnd,
+    GrantSpecOwned, RoleOwned, SessionId, SessionTime,
 };
 use ww_api::prelude::MaxLen;
 use ww_si::{Bytes, Nanos};
@@ -347,4 +348,44 @@ fn a_follower_hears_what_moved_and_nothing_else() {
     assert_eq!(heard(), [Moved::Actors]);
     actors.leave(AGENT);
     assert_eq!(heard(), [Moved::Actors]);
+}
+
+/// The approval the call waits for.
+fn held(ruling: &Ruling) -> ApprovalId {
+    match ruling {
+        Ruling::Held { approval, .. } => *approval,
+        other => panic!("held, got {other:?}"),
+    }
+}
+
+/// A call that ends a recording of others, whatever the policy allows.
+fn cuts() -> Call<'static> {
+    Call {
+        device: Device::App,
+        path: "session.project.close",
+        effects: Effects::EDIT,
+        rights: Rights::Asks,
+        ..cycle(AGENT)
+    }
+}
+
+#[test]
+fn no_grant_covers_a_call_that_asks_each_time() {
+    let actors = bench();
+    let spec = GrantSpecOwned {
+        actor: agent().id,
+        device: DeviceMatchOwned::App,
+        effects: Effects::EDIT,
+        ends: GrantEnd::SessionEnd,
+    };
+    actors.grant(Connection::LOCAL, spec, at(0)).expect("granted");
+    let id = held(&actors.rule(&cuts(), at(1)));
+    let shown = actors.approvals(ApprovalFilter { actor: None, pending: true }, at(1));
+    assert_eq!(shown.first().map(|a| a.grants), Some(None), "the question says so");
+    let grant = AnswerOwned::Grant { ends: GrantEnd::SessionEnd };
+    assert_eq!(actors.answer(Connection::LOCAL, id, grant, at(1)), Err(ActorsError::AsksEachTime));
+    actors.answer(Connection::LOCAL, id, AnswerOwned::Once, at(1)).expect("it still waits");
+    held(&actors.rule(&cuts(), at(2)));
+    let edit = Call { rights: Rights::Policy, ..cuts() };
+    assert!(matches!(actors.rule(&edit, at(2)), Ruling::Allow { .. }), "an ordinary edit goes on");
 }

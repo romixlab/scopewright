@@ -112,6 +112,8 @@ pub enum ActorsError {
     IsAPerson,
     /// Not all of the call's arguments are shown, so it can only be refused.
     NotWhole,
+    /// The call asks each time, so no grant can be made with its answer.
+    AsksEachTime,
 }
 ww_api::api_error!(ActorsError);
 

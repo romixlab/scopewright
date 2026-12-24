@@ -136,6 +136,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Agents and scripts leave at least one project of `session.open_max` to the person, however few it allows (AI-27).
 - On another PC, an installed Scopewright connects the agent only where its help says that it proves the token (AI-32).
 - A start on another PC ends earlier runs of its tile by plain files in the user's own folders (AI-32).
+- Ending a recording, opening a project or changing what all share asks each time, whatever was granted (AI-3).
+- The Grant for this session button says which device, effects and calls it covers (AI-3).
 
 ## [0.35.0] - 2026-12-23
 

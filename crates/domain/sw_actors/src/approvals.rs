@@ -71,6 +71,8 @@ pub(crate) struct Taken {
     pub(crate) device: DeviceMatchOwned,
     pub(crate) key: Option<String>,
     pub(crate) asked: Effects,
+    /// No grant can be made from it: such a call asks each time.
+    pub(crate) each_time: bool,
 }
 
 /// The pending approvals and the last [APPROVALS_MAX] settled ones.
@@ -131,6 +133,7 @@ impl Approvals {
             device: held.device.clone(),
             key: held.key.clone(),
             asked: held.asked,
+            each_time: held.approval.grants.is_none(),
         };
         self.moved.push(id);
         Ok(taken)
@@ -151,6 +154,7 @@ impl Approvals {
             device: held.device.clone(),
             key: held.key.clone(),
             asked: held.asked,
+            each_time: held.approval.grants.is_none(),
         })
     }
 
@@ -278,6 +282,7 @@ mod tests {
             asked: at(0),
             expires: at(expires),
             state: ApprovalStateOwned::Pending,
+            grants: Some(Effects::ACTUATE),
         };
         Opening {
             approval,

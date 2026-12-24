@@ -351,6 +351,17 @@
         "state": {
           "$ref": "#/$defs/ApprovalState",
           "description": "Where it stands."
+        },
+        "grants": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/Effects"
+            }
+          ],
+          "description": "The effects a grant made with the answer covers on the device, or the app; `None` for a call that asks each time: no grant covers it, and none can be made with the answer."
         }
       },
       "required": [
