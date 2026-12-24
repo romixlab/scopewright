@@ -78,6 +78,21 @@ impl Limits {
         Self { steps_max: self.steps_max.min(STEPS_MAX), ..self }
     }
 
+    /// The limits of the settings an analysis names: a command waits for them, and no one can stop it.
+    ///
+    /// One step can work through a whole value, so both the steps are few and the values small.
+    #[must_use]
+    pub fn of_settings(self) -> Self {
+        const STEPS_MAX: Steps = Steps::new(10_000);
+        Self {
+            steps_max: self.steps_max.min(STEPS_MAX),
+            text_max: self.text_max.min(Count::new(65_536)),
+            list_max: self.list_max.min(Count::new(1_000)),
+            map_max: self.map_max.min(Count::new(1_000)),
+            ..self
+        }
+    }
+
     /// The limits of a decoder for one item: it ends by itself before its host takes it for one that hangs.
     #[must_use]
     pub fn of_an_item(self) -> Self {

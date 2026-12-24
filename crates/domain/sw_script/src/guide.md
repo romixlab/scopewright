@@ -106,8 +106,8 @@ fn analyse(input, settings) {
 }
 ```
 
-`settings()` gives the names and defaults that the person can change. `input.mean(from, to)`, `min`, and `max` take a
-span without its end, and fail when it holds no sample. They are fast over any span: never loop over samples.
+`settings()` names the settings and their defaults. `input.mean(from, to)`, `min`, and `max` take a span without its end,
+and fail when it has no sample. Never loop over samples. An edge in a gap of the data is at the first sample after it.
 
 ## Decoders
 

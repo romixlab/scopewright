@@ -102,6 +102,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- An analysis script that was stopped on a lane of several runs stays stopped (SCR-4).
+- What an analysis script reads of its input counts as its steps, so Stop and the limit hold (SCR-4).
+- A project with more tracks or offers than a result or lane may have opens without a crash (SCR-4).
 - Devices show all their items on a PC without the shared API files or a network (PLAT-77).
 - Recordings of a device show values, such as 605 mA or the port's contract, instead of raw bytes (TL-1).
 - A lane with several recordings is named after the file put on it first, not any of them (TL-255).
