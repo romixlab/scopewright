@@ -4,7 +4,8 @@ A script does in the app what would take you many calls: a loop, a wait, a sweep
 Rhai, reads like JavaScript, and calls commands by the paths you know. The person sees it, and can stop it.
 
 1. Write it. The first line names the version of the commands. SCRIPT is the answer. `used_as` is `Program`, `Analysis`
-   or `Decoder`; the last two have no commands, and the person starts them.
+   or `Decoder`; the last two have no commands. `session.analyses.start` starts an analysis, and
+   `session.sources.attach_decoder` a decoder.
 
 ```json
 {"tool":"execute","arguments":{"path":"scripts.create","args":{"script":{"name":"watch VBUS","used_as":"Program","text":"// scopewright 45\n// Prints three times whether VBUS is on.\nfor reading in 1..=3 {\n    print(`${reading}: ${pw0.plug.vbus}`);\n    progress(reading, 3);\n    sleep(q(\"20 ms\"));\n}\n"}}}}

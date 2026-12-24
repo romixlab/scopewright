@@ -2,8 +2,9 @@
 // Scans the I2C bus of the plug and prints the address of each chip that answers.
 
 on_end(|| {
-    pw0.i2c[0].i2c_configure(#{ mode: "Disabled", io_level: () });
+    // the supply first: it goes off also when the next call fails
     pw0.vio.level = q("0 V");
+    pw0.i2c[0].i2c_configure(#{ mode: "Disabled", io_level: () });
 });
 
 // The bus takes its level from VIO, so VIO comes first; a read fails with `Busy` until it settled.

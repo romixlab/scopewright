@@ -15,13 +15,14 @@ fn analyse(input, settings) {
 
     let volts = q(settings.voltage).value();
     let every = q(settings.every);
+    if every <= q("0 s") { throw "`every` is a time above 0 s"; }
     let from = input.start;
     while from < input.end {
         let to = from + every;
         // a step without a sample gets no value
-        try {
-            power.put(from, volts * input.mean(from, to));
-        } catch { }
+        let amps = ();
+        try { amps = input.mean(from, to); } catch { }
+        if amps != () { power.put(from, volts * amps); }
         from = to;
     }
 }
