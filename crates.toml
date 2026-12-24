@@ -87,6 +87,7 @@ sw_picture_api = { layer = "contracts", no_std = true, wasm = true, desc = "Pict
 # --- foundation
 sw_describe = { layer = "foundation", wasm = true, desc = "What a person and an agent read of an item: its line, label, class, rows and fields, told once per item type", deps = [] }
 sw_paths = { layer = "foundation", wasm = true, desc = "Config, data and cache folders per release channel", deps = [] }
+sw_process = { layer = "foundation", wasm = true, desc = "Starts a program of ours over its standard input and output, limits its memory, confines it and ends it", deps = [] }
 sw_settings = { layer = "foundation", wasm = true, desc = "Typed app settings, saved and loaded so that old files keep loading", deps = ["sw_paths"] }
 sw_layouts = { layer = "foundation", wasm = true, desc = "Layout files: save, load, export; roles bound to sources, pinned to a device where the person chooses", deps = ["sw_paths", "sw_api_types", "sw_layouts_api"] }
 sw_client = { layer = "foundation", desc = "Connects a program outside the app to its command API: finds the running app, starts one without a window, shows the token of its tile", deps = ["sw_api"] }
@@ -116,7 +117,7 @@ sw_export = { layer = "domain", wasm = true, desc = "The session's data as table
 sw_producers = { layer = "domain", wasm = true, desc = "The eventfull producers run over a track of the store: the bursts of a series, and the rate, filter and heat map of an events track, each writing its result as a run of its own", deps = ["sw_capture", "sw_items"] }
 sw_demo_dongle = { layer = "domain", wasm = true, desc = "The pretend dongle of the demo: Portwright's own mock in this process, mounted as a device, and the script that makes it live; empty on the web", deps = ["sw_devices", "sw_tree"] }
 sw_demo = { layer = "domain", wasm = true, desc = "The start page's demo loop: scenes whose signals draw the word SCOPEWRIGHT, written into a store of its own", deps = ["sw_capture", "sw_sound", "sw_can", "sw_producers"] }
-sw_link = { layer = "domain", wasm = true, desc = "Connections between Scopewright processes over wire_weaver byte streams: decoder workers here or on another machine, later a session served elsewhere", deps = ["sw_api_types", "sw_decode_api", "sw_items", "sw_script_api"] }
+sw_link = { layer = "domain", wasm = true, desc = "Connections between Scopewright processes over wire_weaver byte streams: decoder workers here or on another machine, later a session served elsewhere", deps = ["sw_api_types", "sw_decode_api", "sw_items", "sw_process", "sw_script_api"] }
 
 # --- domain: one crate per standard interface (UART, I2C, GPIO, ADC) and per device
 sw_uart = { layer = "domain", wasm = true, desc = "UART ports: line settings, send, received bytes as chunks on a track", deps = ["sw_devices", "sw_capture", "sw_describe", "sw_items"] }
@@ -174,7 +175,7 @@ sw_serve = { layer = "faces", desc = "The hosts of the MCP face: the socket on t
 # --- product
 scopewright = { layer = "product", tiers = ["ui", "egui"], deps = ["sw_actors", "sw_actors_ui", "sw_agent", "sw_agent_ui", "sw_api", "sw_capture", "sw_commands", "sw_inspector_ui", "sw_items", "sw_panels", "sw_paths", "sw_serve", "sw_session_ui", "sw_adc", "sw_can_ui", "sw_decode", "sw_decode_bq769x2", "sw_decode_dbc", "sw_decode_ui", "sw_decode_usb_pd", "sw_devices", "sw_devices_ui", "sw_gpio_ui", "sw_i2c_ui", "sw_import_ui", "sw_log_ui", "sw_mcp", "sw_net_ui", "sw_portwright_ui", "sw_regmap_ui", "sw_script_api", "sw_script_rhai", "sw_script_ui", "sw_settings", "sw_sound_testkit", "sw_timeline_ui", "sw_tree_ui", "sw_uart_ui", "sw_audio_in_ui", "sw_demo_dongle", "sw_launch"] }
 sw_launch = { layer = "product", desc = "The launcher of an installed Scopewright: starts the current release of the install, falling back to the last good one", deps = [] }
-sw_worker = { layer = "product", desc = "The decoder worker: a process here or on another machine that runs decoders, so a bad packet ends one worker, not the session", deps = ["sw_decode_api", "sw_items", "sw_link", "sw_decode_usb_pd", "sw_decode_bq769x2", "sw_decode_dbc"] }
+sw_worker = { layer = "product", desc = "The decoder worker: a process here or on another machine that runs decoders, so a bad packet ends one worker, not the session", deps = ["sw_decode_api", "sw_items", "sw_link", "sw_process", "sw_decode_usb_pd", "sw_decode_bq769x2", "sw_decode_dbc"] }
 
 # --- tests
 sw_fake_agent = { layer = "tests", tiers = ["ui", "egui"], desc = "A program that behaves like an agent in a tile: prints a recorded screen, tells its status and calls one MCP tool", deps = ["sw_actors", "sw_agent", "sw_agent_ui", "sw_panels", "sw_ui_testkit", "sw_serve", "sw_commands", "sw_mcp", "sw_api", "sw_settings", "sw_fake_device"] }

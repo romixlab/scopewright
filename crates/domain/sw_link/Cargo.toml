@@ -21,6 +21,8 @@ sw_api_types = { workspace = true, features = ["std"] }
 sw_decode_api = { workspace = true }
 # the items, places and progress in the messages of a script's process (SCR-1)
 sw_items = { workspace = true, features = ["std"] }
+# starts a worker and ends it
+sw_process = { workspace = true }
 sw_script_api = { workspace = true, features = ["std"] }
 # the messages between a host and a worker
 ww_api = { workspace = true, features = ["std"] }

@@ -199,8 +199,13 @@ trash = { version = "5", default-features = false, features = ["freedesktop", "c
 tokio = { version = "1", default-features = false, features = ["rt"] }
 # The signals a logout or a shutdown sends the app (PLAT-8); no C: it calls the system through libc
 signal-hook = { version = "0.4", default-features = false, features = ["iterator"] }
-# The login shell asked for its environment is ended with its process group, where it hangs (AI-26); Unix only
-rustix = { version = "1", default-features = false, features = ["std", "process"] }
+# The login shell asked for its environment is ended with its process group, where it hangs (AI-26); Unix only;
+# a script's process limits its own memory with it (SCR-1)
+rustix = { version = "1", default-features = false, features = ["std", "process", "param"] }
+# A script's process opens no file and no connection: Landlock's system calls, Linux only (SCR-1)
+landlock = { version = "0.4.8", default-features = false }
+# The memory limit of a script's process and its end with the app, as a job object, Windows only (SCR-1)
+job-limits = { version = "=0.1.0", default-features = false }
 # The texts of Codex's settings, given on its command line (AI-26)
 toml = { version = "1", default-features = false, features = ["std", "serde", "display"] }
 # Reads a workbook back in the tests of the exports: another implementation than the writer (FILE-15)
@@ -300,6 +305,7 @@ sw_pcap = { path = "crates/domain/sw_pcap" }
 sw_portwright = { path = "crates/domain/sw_portwright" }
 sw_portwright_ui = { path = "crates/ui/sw_portwright_ui" }
 sw_reader = { path = "crates/domain/sw_reader" }
+sw_process = { path = "crates/foundation/sw_process" }
 sw_regmap = { path = "crates/foundation/sw_regmap" }
 sw_regmap_ui = { path = "crates/ui/sw_regmap_ui" }
 sw_serve = { path = "crates/faces/sw_serve" }

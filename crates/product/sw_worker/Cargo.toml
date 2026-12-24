@@ -16,6 +16,7 @@ sw_decode_dbc = { workspace = true }
 sw_decode_usb_pd = { workspace = true }
 sw_items = { workspace = true }
 sw_link = { workspace = true }
+sw_process = { workspace = true }
 
 [dev-dependencies]
 ww_api = { workspace = true, features = ["std"] }
