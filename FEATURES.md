@@ -268,7 +268,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [TL-300 Analyses follow a recording](features/tl/TL-300-analyses-follow-live.md): An analysis of a track still recorded follows it until the recording ends, after a settings change too.
 - ✅ [TL-301 Live level bars](features/tl/TL-301-live-level-bars.md): The audio input panel's level bars follow the signal at the screen's frame rate while the card records.
 - 📋 [TL-303 Spectrum command](features/tl/TL-303-spectrum-command.md): An agent asks for the spectrum of a span of a sound track and gets its peaks, as the Spectrum view shows them.
-- ✅ [TL-304 Spectrogram levels setting](features/tl/TL-304-spectrogram-levels-setting.md): A setting picks the levels spectrograms show unless a lane's menu sets its own; all by default.
+- ✅ [TL-304 Spectrogram levels setting](features/tl/TL-304-spectrogram-levels-setting.md): Spectrograms start their colours at the noise floor of their data; a setting or a lane's menu picks other levels.
 - ✅ [TL-305 Lane menu applicability](features/tl/TL-305-lane-menu-applicability.md): A lane's Analyse and Operators menus grey the entries its kind does not take, with the reason on hover.
 - ✅ [TL-307 Analyses of any series](features/tl/TL-307-analyses-of-any-series.md): Spectrum, spectrogram, bursts and XY take a series of any number type, and the views follow the selection to every run.
 - ✅ [TL-315 A live recording's spectrogram keeps up](features/tl/TL-315-live-spectrogram.md): A spectrogram begun during a recording shows its lane at once and follows the newest sample, for any series.
@@ -280,6 +280,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [TL-356 Play and jump by recordings](features/tl/TL-356-play-and-jump-by-recordings.md): Play stops at a recording's end, a second play goes on, and two buttons jump between the starts and ends of recordings.
 - ✅ [TL-361 Another span for a result](features/tl/TL-361-another-span-for-a-result.md): A result over a span says so, and its lane takes the whole track or the selection instead.
 - ✅ [TL-365 Spotlight settings](features/tl/TL-365-spotlight-settings.md): Settings for the light on what the pointer is over; on or off, its animation, its width, the card's updates.
+- ✅ [TL-366 Markers on the timeline](features/tl/TL-366-markers-on-the-timeline.md): The project's markers show in a lane, on the ruler and in the overview, with kind, name and author; a click goes there.
 
 ## Decoding (`DEC`)
 

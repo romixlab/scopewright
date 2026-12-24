@@ -135,16 +135,22 @@ fn no_lane<T>(_: T, _: Option<u16>) -> LaneSize {
     LaneSize { across: 0.0, tall_head: false, grows: false, default_across: 0.0 }
 }
 
-/// Where the lanes are in the timeline drawn in `rect` while it has none: what the arrangement leaves between the
-/// ruler, the heads and the edges, and the readout bar while the timeline shows its `own_bar`.
-pub(crate) fn lanes_rect(theme: &Theme, rect: egui::Rect, (layout, frame): (&LayoutOwned, &Frame<'_>), own_bar: bool) -> egui::Rect {
+/// Where the lanes and the ruler are in the timeline drawn in `rect` while it has no lane: the lanes take what the
+/// arrangement leaves between the ruler, the heads and the edges, and the readout bar while the timeline shows its
+/// `own_bar`.
+pub(crate) fn lanes_and_ruler(
+    theme: &Theme,
+    rect: egui::Rect,
+    (layout, frame): (&LayoutOwned, &Frame<'_>),
+    own_bar: bool,
+) -> [egui::Rect; 2] {
     let mut sizes = window::sizes(theme, layout.arrangement.orientation);
     if !own_bar {
         sizes.readout = 0.0;
     }
     let lanes = Lanes::default();
     let by_view = |_: &str, _: Option<u16>| no_lane((), None);
-    let area = arrange::arrange(&Input {
+    let arranged = arrange::arrange(&Input {
         settings: layout.arrangement,
         ruler_style: layout.ruler_style,
         narrow_ruler: frame.narrow_ruler,
@@ -157,9 +163,9 @@ pub(crate) fn lanes_rect(theme: &Theme, rect: egui::Rect, (layout, frame): (&Lay
         markers: !frame.markers.is_empty(),
         view: &by_view,
         hidden: arrange::HiddenRoom::default(),
-    })
-    .lanes_area();
-    egui::Rect::from_min_max(rect.min + egui::vec2(area.x0, area.y0), rect.min + egui::vec2(area.x1, area.y1))
+    });
+    [arranged.lanes_area(), arranged.ruler]
+        .map(|area| egui::Rect::from_min_max(rect.min + egui::vec2(area.x0, area.y0), rect.min + egui::vec2(area.x1, area.y1)))
 }
 
 /// Keeps the time at the edges of `area`, the lanes of `timeline`, for [time_at].

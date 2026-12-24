@@ -152,7 +152,7 @@ pub use spilling::TASK as SPILL_TASK;
 pub use state::PRESENCE_WATCHERS_MAX;
 pub use sw_capture::Tick;
 pub use sw_jobs::bursts::PresetLeftOut;
-pub use sw_session::{PlayAsk, RunsExtent};
+pub use sw_session::{MarkSpot, MarkerShown, PlayAsk, RunsExtent, markers};
 pub use tasks::Threads;
 pub use unbuilt::{Unbuilt, unbuilt};
 pub use updates::{Updater, UpdatesArea, UpdatesReply};

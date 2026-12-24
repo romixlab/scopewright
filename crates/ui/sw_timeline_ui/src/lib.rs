@@ -14,7 +14,8 @@
 //!
 //! The commentary lane sits under the ruler (TL-11): the project's comment threads, each a mark at its place. C opens
 //! the composer on the selection; a post, reply or resolve there is a command of the session, sent as the person at the
-//! window (module `comments`).
+//! window (module `comments`). The project's markers have a lane there too, and show on the ruler and in the overview
+//! (TL-366, module `marks`).
 //!
 //! Any events lane's menu also offers Analyse ▸ Table and Histogram: each opens a widget of the layout bound to the
 //! track (TL-18 module `table`, TL-19 module `histogram`). The timeline and those widgets share one view context on
@@ -55,6 +56,7 @@ mod levels;
 mod linked;
 mod live;
 mod looked;
+mod marks;
 mod menus;
 mod names;
 mod notes;
