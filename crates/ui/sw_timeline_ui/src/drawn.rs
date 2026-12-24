@@ -48,7 +48,7 @@ pub(crate) struct Drawn {
     pub(crate) clock: Arc<dyn PlayClock>,
     pub(crate) layout: LayoutOwned,
     /// The session's name, which heads the window.
-    name: String,
+    pub(crate) name: String,
     /// The keeper of the layout in the project.
     pub(crate) kept: compared::Kept,
     /// The span bars' painter; none without a wgpu render state, when only the labels draw.
@@ -75,12 +75,12 @@ pub(crate) struct Drawn {
     /// Whether a frame drew it.
     drawn: bool,
     /// The lanes given a state in the last frame.
-    marked: Vec<LaneTrack>,
+    pub(crate) marked: Vec<LaneTrack>,
 }
 
 /// The host's colour for each project open, read through `commands`, resolved against `ui`'s current theme, for
 /// eventfull's lane heads and source badges (PLAT-8, TRK-22).
-fn project_colours(ui: &egui::Ui, commands: &Commands) -> ColourHook {
+pub(crate) fn project_colours(ui: &egui::Ui, commands: &Commands) -> ColourHook {
     let tokens = Tokens::of_ui(ui);
     let commands = commands.clone();
     Box::new(move |project| tokens.colors.cat.get(usize::from(commands.project_colour(project)?.get())).copied())
@@ -340,7 +340,7 @@ impl Now {
     /// How far each lane marks the time after its last stopped run as not recording (TL-276): up to now while the
     /// session records, else up to where its last run ends, so nothing grows once all stopped. `None`, up to the
     /// shown run's end, for a session without a closed run of its own, such as a comparison.
-    fn marks_to(&self) -> Option<Tick> {
+    pub(crate) fn marks_to(&self) -> Option<Tick> {
         if self.empty {
             None
         } else if self.records {

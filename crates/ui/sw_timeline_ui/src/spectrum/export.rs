@@ -22,7 +22,12 @@ pub(super) enum Take {
     Copy,
     /// The export window.
     Export,
+    /// The window that makes a picture of the view (TL-61).
+    Picture,
 }
+
+/// Why each way out of the view cannot be taken now, if it cannot.
+pub(super) type Off<'a> = &'a dyn Fn(Take) -> Option<&'static str>;
 
 impl Take {
     /// What its button says.
@@ -30,6 +35,7 @@ impl Take {
         match self {
             Self::Copy => "Copy",
             Self::Export => "Export…",
+            Self::Picture => "Picture…",
         }
     }
 
@@ -41,6 +47,9 @@ impl Take {
                  a spreadsheet pastes as cells."
             }
             Self::Export => "Writes the spectrum to a file for another program: asks the format, the span and where to.",
+            Self::Picture => {
+                "Writes the view as it shows now to a PNG or SVG file: asks the size, the colours and where to."
+            }
         }
     }
 }
@@ -60,7 +69,8 @@ impl Export {
                 self.copying = request.whats.into_iter().next().map(|what| sw_export_ui::copy(api, what));
             }
             Some((Take::Export, request)) => self.windows.open(request),
-            None => {}
+            // the view opens it
+            Some((Take::Picture, _)) | None => {}
         }
         self.windows.show(ctx, api);
         let Some(copying) = &mut self.copying else { return };
@@ -80,23 +90,24 @@ impl Export {
     }
 }
 
-/// Why what is `shown` of `captures` cannot be exported now.
-pub(super) fn off(shown: Option<&Shown>, (commands, captures): (&Commands, &Captures)) -> Option<&'static str> {
+/// Why what is `shown` of `captures` cannot be taken out by `take` now. A picture needs no command, so it does not matter
+/// which project is in front.
+pub(super) fn off(take: Take, shown: Option<&Shown>, (commands, captures): (&Commands, &Captures)) -> Option<&'static str> {
     if shown.is_none_or(|shown| shown.spectrum.is_none()) {
         Some("No spectrum is shown yet: select a span on the timeline")
-    } else if !Arc::ptr_eq(captures.store(), commands.captures().store()) {
+    } else if take != Take::Picture && !Arc::ptr_eq(captures.store(), commands.captures().store()) {
         Some("This view shows another project than the one in front: bring its project to the front to export it")
     } else {
         None
     }
 }
 
-/// The menu of the `plot`; what was clicked in it. `off` says why nothing can be exported.
-pub(super) fn menu(plot: &egui::Response, off: Option<&str>) -> Option<Take> {
+/// The menu of the `plot`; what was clicked in it. `off` says why an entry cannot be taken.
+pub(super) fn menu(plot: &egui::Response, off: Off<'_>) -> Option<Take> {
     let mut taken = None;
     plot.context_menu(|ui| {
-        for take in [Take::Export, Take::Copy] {
-            if ui.add(LinkButton::new(take.name()).tooltip(take.about()).disabled_because(off)).clicked() {
+        for take in [Take::Export, Take::Copy, Take::Picture] {
+            if ui.add(LinkButton::new(take.name()).tooltip(take.about()).disabled_because(off(take))).clicked() {
                 taken = Some(take);
                 ui.close();
             }
