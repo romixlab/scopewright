@@ -132,6 +132,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- While recording, a loud moment no longer blackens a spectrogram's quieter parts (TL-304).
 - A lane no longer says "live: being recorded" after Stop until the project is saved (TL-362).
 - An agent's or shell's tile draws Nerd Font icons, prompt signs and emoji, not boxes; not on the web (AI-25).
 - Markers show on the timeline, its ruler and its overview, with kind, name and author; a click goes there (TL-366).
