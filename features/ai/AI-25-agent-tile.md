@@ -15,6 +15,7 @@ code:
   - crates/product/scopewright/src/app/agents.rs
 tests:
   - crates/tests/sw_fake_agent/tests/it/tile.rs
+  - crates/product/scopewright/tests/it/agent_panel.rs
   - crates/domain/sw_agent/tests/it/life.rs
 ---
 
@@ -27,6 +28,8 @@ Another view of an agent can take its place.
 - Title: the agent's name, one of its own ("Claude 2"), and its state as a badge with text. The states are working, waiting
   for you, done and failed. The state comes from the program's OSC 7501; without one from its notices (OSC 9), its bell and its MCP calls.
   A bell alone means waiting for you. Typing into the tile clears waiting and done.
+- The terminal draws the icons of a Nerd Font, prompt signs and emoji from fonts bundled in the installed app. The web build
+  leaves them out: 3.2 MB.
 - The program goes on while its tile is on another page, tab or layout, and when the tile moves to another window: the
   tile is shown again within 2 s, or the program ends. A copy of the tile in another project never shows it.
 - Closing a tile, a project, a window or the app while an agent works or waits asks once: one question that names all of

@@ -217,6 +217,35 @@ fn an_agent_starts_in_the_folder_typed_for_the_project_and_this_pc_keeps_it() {
     end(&mut h, (&session, root.path()));
 }
 
+/// A prompt with a folder of a Nerd Font (U+F115) and a sign: the app's own fonts have neither.
+#[test]
+fn a_shells_symbols_are_glyphs_in_the_agent_tile() {
+    /// The family of the fonts that `ve_terminal` bundles; it adds them once a program prints a symbol.
+    const SYMBOLS: &str = "ve-terminal-symbols";
+    let folder = tempfile::tempdir().expect("a scratch folder");
+    let session = TestSession::new("roman", [1; 16]);
+    let here = programs(folder.path());
+    let script = folder.path().join("agent");
+    let text = std::fs::read_to_string(&script)
+        .expect("it was written")
+        .replace("started:", "\u{f115} src \u{276f} started:");
+    std::fs::write(&script, text).expect("the scratch folder takes it");
+    keep(&session, &here, folder.path());
+    let mut h = app_on(session.clone());
+    open(&mut h, 0);
+    press(&mut h, "Gemini", 0);
+    until(&mut h, "the prompt", |h| screens(h).contains("\u{f115} src \u{276f}"));
+    let family = egui::FontFamily::Name(SYMBOLS.into());
+    until(&mut h, "the bundled symbols", |h| {
+        h.ctx.fonts(|fonts| fonts.definitions().families.contains_key(&family))
+    });
+    let font = egui::FontId::new(12.0, family);
+    for symbol in ['\u{f115}', '\u{276f}'] {
+        assert!(h.ctx.fonts_mut(|fonts| fonts.has_glyph(&font, symbol)), "{symbol:?} is a glyph, not a box");
+    }
+    end(&mut h, (&session, folder.path()));
+}
+
 /// The panel at its first width and dragged narrow and wide, with a last one and another PC.
 #[test]
 fn panel_snapshots() {

@@ -44,6 +44,8 @@ ww_si = { workspace = true, features = ["std"] }
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 # the agent's program in a pseudo terminal; a browser starts none
 ve_pty = { workspace = true }
+# the symbols of prompts and file lists: 3.2 MB of fonts that the web bundle does without
+ve_terminal = { workspace = true, features = ["symbols"] }
 
 [dev-dependencies]
 tempfile = { workspace = true }
