@@ -14,8 +14,11 @@ const LOSING: [&str; 2] = ["session.discard_untitled", "updates.restart"];
 /// The commands that open a project or show those of others: an agent on another PC asks first (AI-32).
 const OPENING: [&str; 2] = ["session.open", "session.compare"];
 
-/// The commands that close the caller's project or remove a tape of it: they end a recording that runs there.
-const CLOSING: [&str; 3] = ["session.project.close", "session.project.discard_and_close", "session.tapes.remove"];
+/// The command that closes a project with nothing unsaved: it ends a recording that runs there.
+const CLOSING: &str = "session.project.close";
+
+/// The commands that delete what the project the caller is on holds. An agent in no tile may be on any project.
+const ERASING: [&str; 2] = ["session.project.discard_and_close", "session.tapes.remove"];
 
 /// The commands that take a device from the role in their arguments, or open it anew.
 const TAKING: [&str; 5] = ["hub.bind", "hub.connect", "hub.disconnect", "hub.move_to", "hub.remove"];
@@ -32,7 +35,11 @@ pub(crate) fn asks(process: &Process, cx: &CallContext, (path, args): (&str, Opt
     match path {
         _ if LOSING.contains(&path) => true,
         _ if OPENING.contains(&path) => process.actors.is_far(connection(cx)),
-        _ if CLOSING.contains(&path) => process.session(cx).recording().load(Ordering::Acquire),
+        CLOSING => process.session(cx).recording().load(Ordering::Acquire),
+        _ if ERASING.contains(&path) => {
+            let session = process.session(cx);
+            !session.is_made_by(connection(cx)) || session.recording().load(Ordering::Acquire)
+        }
         _ if TAKING.contains(&path) => cuts(process, cx, args),
         SEATING => process.seated_in(connection(cx)).is_some() || !recorded_elsewhere(process, cx).is_empty(),
         SOUND => process.seated_in(connection(cx)).is_some(),
@@ -80,7 +87,7 @@ pub(crate) fn sees(process: &Process, cx: &CallContext, id: SessionId) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{CLOSING, LOSING};
+    use super::{ERASING, LOSING};
     use std::collections::BTreeSet;
     use sw_actors::counted;
     use sw_api_types::Effects;
@@ -96,11 +103,11 @@ mod tests {
         ("layouts.replace", "replaces one saved layout, which holds no recorded data"),
         (
             "session.project.discard_and_close",
-            "of CLOSING: asks while its project records, else loses the caller's own",
+            "of ERASING: goes unasked only in a project its caller made, while that does not record",
         ),
         (
             "session.tapes.remove",
-            "of CLOSING: asks while its project records, else removes a tape of the caller's own",
+            "of ERASING: goes unasked only in a project its caller made, while that does not record",
         ),
         ("session.tapes.remove_file_run", "removes a run read from a file, which stays"),
     ];
@@ -126,8 +133,8 @@ mod tests {
         let named: BTreeSet<String> = LOSING.iter().chain(&granted).map(|path| (*path).to_owned()).collect();
         assert_eq!(found, named, "a destructive command goes into LOSING, or into GRANTED with its reason");
         assert_eq!(named.len(), LOSING.len() + GRANTED.len(), "none is in both");
-        for (path, _) in GRANTED.iter().filter(|(_, why)| why.starts_with("of CLOSING")) {
-            assert!(CLOSING.contains(path), "{path} asks while its project records");
+        for (path, _) in GRANTED.iter().filter(|(_, why)| why.starts_with("of ERASING")) {
+            assert!(ERASING.contains(path), "{path} asks in a project of others");
         }
     }
 }

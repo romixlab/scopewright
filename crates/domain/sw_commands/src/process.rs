@@ -223,6 +223,13 @@ impl Process {
         self.session_of(crate::calls::connection(cx))
     }
 
+    /// Takes `connection` for a new caller, which made no project: its number may be that of a script that ended.
+    pub(crate) fn forget_maker(&self, connection: Connection) {
+        for session in self.sessions().iter().filter(|session| session.is_made_by(connection)) {
+            session.set_maker(None);
+        }
+    }
+
     /// The session `connection` acts on.
     pub(crate) fn session_of(&self, connection: Connection) -> Arc<Session> {
         locked(&self.sessions).of(connection).clone()

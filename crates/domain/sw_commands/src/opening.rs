@@ -115,6 +115,7 @@ pub(crate) fn new(process: &Process, cx: &CallContext, name: MaxLen<String, SESS
     }
     let left = process.session(cx);
     let session = make((process, cx), name, |record| untitled(process, record, core::convert::identity))?;
+    session.set_maker(Some(connection(cx)));
     enter(process, cx, session.id)?;
     replace_empty(process, cx, (&left, session.id));
     Ok(session.id)
@@ -212,6 +213,7 @@ pub(crate) fn close(process: &Process, cx: &CallContext, discard: bool) -> Reply
         project::close(&session, discard, After::Untitled)?;
         // The session goes on with a new project, which is not the one its tiles' agents were started in.
         process.end_seats(session.id);
+        session.set_maker(None);
         session.is_demo.store(false, Ordering::Release);
         crate::demo_dongle::let_go(&session);
         process.note(ChangeKind::Sessions);
