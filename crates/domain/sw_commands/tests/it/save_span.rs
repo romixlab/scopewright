@@ -11,16 +11,18 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use sw_api::Scopewright as _;
 use sw_api_types::{LookupError, RunId, SessionTime, TapeRun, TimeRange, TrackId, TrackRef};
-use sw_capture_api::{Capture as _, CaptureError, ItemViewOwned, SpanSpecOwned, TrackKind};
+use sw_capture_api::{Capture as _, CaptureError, ItemViewOwned, SpanSpecOwned};
 use sw_commands::Tasks;
-use sw_fake_device::{PortState, vbus_cycle_args, vbus_cycle_path};
+use sw_fake_device::PortState;
 use sw_session_api::{History as _, Session as _, Tapes as _};
 use wire_weaver::call::{BoxFuture, CallError};
 use ww_api::prelude::MaxLen;
-use ww_si::{Fixed, Millis, Nanos};
+use ww_si::{Fixed, Nanos};
+use ww_uart::Second;
 
 const CONSOLE: &str = "console[0].received";
 const PORT: &str = "plug.port";
+const RX: &str = "uart[0].rx";
 
 /// Milliseconds of session time.
 fn ms(at: i64) -> SessionTime {
@@ -106,22 +108,21 @@ async fn an_empty_list_takes_each_track_with_an_item_in_the_range() {
 #[tokio::test(start_paused = true)]
 async fn an_item_partly_in_the_range_is_copied_whole() {
     let bench = Bench::new();
-    let tape = record(&bench, of_pw0(&[CONSOLE])).await.expect("a tape");
-    let cx = Bench::person();
-    let plug = bench.served.devices(&cx, bench.index).await.expect("pw0 is mounted");
-    let args = vbus_cycle_args(Millis::new(500)).expect("the arguments serialize");
-    plug.call(&cx, &vbus_cycle_path(), args).await.expect("a person is not held");
-    let tracks = listed(&bench, everything()).await;
-    let who = tracks.iter().find(|info| info.kind == TrackKind::Spans && info.track.run == tape.run).expect("the acts").track;
-    let act = items(&bench, who).await.remove(0);
-    let end = act.end.expect("an act is a span");
-    let within = |part: i64| SessionTime::new(Nanos::new(act.at.raw() + (end.raw() - act.at.raw()) * part / 4));
+    let tape = record(&bench, of_pw0(&[RX])).await.expect("a tape");
+    tokio::time::advance(Duration::from_millis(5)).await;
+    let (first, last) = (Second::micro(100_000_u32), Second::micro(100_400_u32));
+    bench.device.uarts()[0].receive_until(first, last, b"abc");
+    recorded(&bench, tape, 1).await;
+    let rx = track(&bench, RX).await;
+    let chunk = items(&bench, rx).await.remove(0);
+    let end = chunk.end.expect("a chunk is a span");
+    let within = |part: i64| SessionTime::new(Nanos::new(chunk.at.raw() + (end.raw() - chunk.at.raw()) * part / 4));
 
     let range = TimeRange::new(within(1), within(2)).expect("start before end");
-    let at = save(&bench, spec(range, &[who])).await.expect("saved");
-    let copied = items(&bench, copy(at, who)).await;
+    let at = save(&bench, spec(range, &[rx])).await.expect("saved");
+    let copied = items(&bench, copy(at, rx)).await;
     let spans: Vec<_> = copied.iter().map(|item| (item.at, item.end)).collect();
-    assert_eq!(spans, [(act.at, Some(end))], "from its own start to its own end");
+    assert_eq!(spans, [(chunk.at, Some(end))], "from its own start to its own end");
 }
 
 #[tokio::test(start_paused = true)]
