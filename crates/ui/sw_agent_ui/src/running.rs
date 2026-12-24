@@ -95,7 +95,9 @@ impl Sink for Feed {
 /// `end` in words, of a program that `is_far`.
 fn outcome(end: &End, is_far: bool) -> Outcome {
     let text = match end {
-        End::Code(SSH_FAILED) if is_far => "was cut off: ssh did not reach the other PC, or lost it".to_owned(),
+        End::Code(SSH_FAILED) if is_far => {
+            "was cut off: ssh did not reach the other PC, or lost it. What still runs there ends at the next start".to_owned()
+        }
         End::Code(code) => format!("ended with exit code {code}"),
         End::Signal(signal) => format!("was ended by signal {signal}"),
         End::Unknown => "ended".to_owned(),

@@ -10,6 +10,7 @@
 
 use crate::command::{SERVER, claude_talk, codex_talk};
 use crate::remote_bridge::bridge;
+use crate::remote_end::{ends, keeps};
 use crate::{Command, Conversation, Preset, TILE_VARIABLE, Token, WINDOW_VARIABLE};
 use serde::{Deserialize, Serialize};
 use std::net::SocketAddr;
@@ -189,6 +190,8 @@ pub struct Trip<'a> {
     pub address: SocketAddr,
     /// The tile's token.
     pub token: &'a Token,
+    /// Random, for every start of the tile: one ends what the others left running there.
+    pub run: &'a Token,
     /// Random, for this start alone: a server that is not logged in to yet cannot print the mark.
     pub mark: &'a Token,
     /// The conversation.
@@ -276,6 +279,7 @@ fn start(trip: &Trip<'_>) -> String {
 fn script(trip: &Trip<'_>) -> String {
     let (mark, address) = (trip.mark.to_text(), trip.address);
     let (bridge, start) = (quoted(&bridge(address)), quoted(&start(trip)));
+    let (keeps, ends) = (keeps(trip.run), ends(trip.run));
     format!(
         r#"umask 077
 unset {WINDOW_VARIABLE}
@@ -284,6 +288,7 @@ trap 'rm -rf "$run"' EXIT
 trap 'exit 129' HUP
 trap 'exit 143' TERM
 case $run in *[!A-Za-z0-9/._-]*) echo "Scopewright: the folder $run has a character it cannot use"; exit 1;; esac
+{keeps}
 was=$(stty -g) && stty -echo || exit 1
 printf '\033]7502;%s\007' {mark}
 token=
@@ -292,6 +297,7 @@ while IFS= read -r line; do
 done
 stty "$was"
 [ -n "$token" ] || exit 1
+{ends}
 printf '%s\n' "$token" >"$run/token"
 printf '%s' {bridge} >"$run/bridge"
 printf '%s' {start} >"$run/start"
@@ -331,6 +337,7 @@ mod tests {
             ssh: Path::new("/usr/bin/ssh"),
             address: SocketAddr::from(([100, 64, 0, 1], 47290)),
             token: &Token::new([7; 16]),
+            run: &Token::new([8; 16]),
             mark: &Token::new([9; 16]),
             conversation,
             greets: true,

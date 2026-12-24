@@ -130,6 +130,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - An agent of another PC sees its own project alone and stops only itself and its scripts (AI-32).
 - A saved project names an agent of another PC without that PC (AI-32).
 - The notice about text an agent copied shows its start and names the agent's PC if another (AI-25).
+- Starting an agent on another PC ends what still runs there of its tile, or says it cannot (AI-32).
 
 ## [0.35.0] - 2026-12-23
 
