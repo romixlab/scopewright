@@ -1,7 +1,8 @@
 //! "On the device itself": how the person set an input on the hardware, which the computer cannot read, and how the
 //! card packs its samples.
 //!
-//! What is said here goes into each recording. A click counts at once, a typed value when its field is left.
+//! What is said here goes into each recording. A click counts at once, a typed value when its field is left. What was
+//! being typed when the controls went off is kept in its field and counts once they are on again.
 
 use crate::look::{self, row};
 use crate::view::Form;
@@ -69,8 +70,10 @@ pub(crate) fn hardware(ui: &mut Ui, card: &Card, (form, told): (&mut Form, &mut 
             .show(ui.label("On the device itself"));
         ui.small("kept with the recording");
     });
+    let mut edit = Edit::default();
     if let Some(picked) = has_knob(ui, knob) {
         *told = if *told == Some(picked) { None } else { Some(picked) };
+        edit.commit = *told == Some(false) && without_knob(form);
     }
     let names = channel_names(card);
     if names.is_empty() {
@@ -78,7 +81,6 @@ pub(crate) fn hardware(ui: &mut Ui, card: &Card, (form, told): (&mut Form, &mut 
         return None;
     }
     form.setup = padded(&form.setup, names.len());
-    let mut edit = Edit::default();
     let alone = names.len() == 1;
     let mut rows = form.setup.channels.iter_mut().zip(&names).enumerate();
     let mut draw = |ui: &mut Ui, (index, (setup, driver)): (usize, (&mut ChannelSetupOwned, &String))| {
@@ -99,9 +101,20 @@ pub(crate) fn hardware(ui: &mut Ui, card: &Card, (form, told): (&mut Form, &mut 
         let (header, _) = ve_basics::fold_rest(ui, "sound-channels", more, |ui| rows.for_each(|each| draw(ui, each)));
         Tip::new("More channels").text("Click to show how their inputs are set").show(header);
     }
-    form.editing = edit.typing || (form.editing && !edit.commit);
+    if knob.off.is_some() {
+        // A field that goes off loses the focus, which is no word of the person.
+        form.editing |= edit.typing;
+        return None;
+    }
+    let left = form.editing && !edit.typing;
+    form.editing = edit.typing;
     let kept = padded(&card.setup, names.len());
-    (edit.commit && form.setup != kept).then(|| Act::Setup(form.setup.clone()))
+    ((edit.commit || left) && form.setup != kept).then(|| Act::Setup(form.setup.clone()))
+}
+
+/// Forgets in `form` where the knobs of a device without one stand; whether it held any.
+fn without_knob(form: &mut Form) -> bool {
+    form.setup.channels.iter_mut().filter_map(|channel| channel.gain.take()).count() > 0
 }
 
 /// Whether the device has a gain knob; the answer clicked.
