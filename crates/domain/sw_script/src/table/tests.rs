@@ -158,3 +158,14 @@ fn a_device_with_too_many_commands_takes_no_room_from_the_next() {
     assert!(table.is_cut_at("pw0.again9.nothing"), "`pw0` has more than the table");
     assert!(!table.is_cut_at("pw1.session.nothing") && !table.is_cut_at("session.nothing"), "the others are whole");
 }
+
+#[test]
+fn a_name_that_would_be_code_is_left_out() {
+    let mut model = (*crate::fake_table().iter().next().expect("a command").model).clone();
+    let area = model.root.items.iter_mut().find(|item| item.ident == "session").expect("an area");
+    area.ident = "x(); session.close".to_owned();
+    let mut table = Table::default();
+    table.add("devices.pw0.", &[], &Arc::new(model));
+    assert!(table.iter().all(|command| !command.path.contains("x()")), "a completion would write it into the text");
+    assert!(table.is_cut_at("pw0"), "and it is said that something is missing");
+}

@@ -389,12 +389,16 @@ fn listed(names: impl Iterator<Item = String>) -> String {
     }
 }
 
+/// Whether `name` is made of the letters, digits and `_` a name in a script is made of.
+pub(crate) fn is_name(name: &str) -> bool {
+    let is_word = name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+    is_word && !name.is_empty() && !name.starts_with(|c: char| c.is_ascii_digit())
+}
+
 /// `name` as the key of a map.
 #[must_use]
 pub fn key(name: &str) -> String {
-    let is_word = name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
-    let is_plain = is_word && !name.is_empty() && !name.starts_with(|c: char| c.is_ascii_digit());
-    if is_plain && !RESERVED.contains(&name) {
+    if is_name(name) && !RESERVED.contains(&name) {
         name.to_owned()
     } else {
         quoted(name)

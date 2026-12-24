@@ -2,6 +2,7 @@
 //!
 //! A device's model is untrusted input: the depth, the items looked at and the commands kept are bounded.
 
+use crate::help::shape::is_name;
 use crate::output::clipped;
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
@@ -148,7 +149,8 @@ struct Walk {
 }
 
 impl Table {
-    /// Adds the commands of `model` under `prefix`, empty or ending with a dot; `ids` lead to its root.
+    /// Adds the commands of `model` under `prefix`, empty or ending with a dot; `ids` lead to its root. An item whose
+    /// name is no name in a script is left out, with all below it.
     pub fn add(&mut self, prefix: &str, ids: &[u32], model: &Arc<ApiBundleOwned>) {
         let steps: Vec<Step> = ids.iter().copied().map(Step::Id).collect();
         let mut walk = Walk {
@@ -175,7 +177,8 @@ impl Table {
                 return;
             }
             let path = format!("{prefix}{}", item.ident);
-            if path.len() > PATH_MAX {
+            // a name with other signs would be code of its own where a completion writes it
+            if path.len() > PATH_MAX || !is_name(&item.ident) {
                 walk.is_cut = true;
                 continue;
             }
