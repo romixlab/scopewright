@@ -2,7 +2,7 @@
 //! a window, and each timeline drawn there answers at the end of every frame until [looked] takes the answers.
 
 use crate::drawn::Drawn;
-use crate::names::track_name;
+use crate::names::lane_name;
 use egui::{Id, LayerId, Rect, vec2};
 use eventfull_timeline::active::TimelineId;
 use eventfull_timeline::widget::{UnderItem, UnderTrack, UnderValues};
@@ -145,7 +145,7 @@ fn of(commands: &Commands, drawn: &Drawn, look: &Look) -> Option<Looked> {
         .timeline
         .under_area(look.area, &|rect| look.shape.as_ref().is_none_or(|touches| touches(rect)));
     let range = under.time.and_then(|(from, to)| TimeRange::new(time(from), time(to)).ok());
-    let teller = Teller { commands, drawn, look };
+    let teller = Teller { drawn, look };
     let tracks: Vec<_> = under.tracks.iter().filter_map(|under| teller.track(under)).collect();
     (!tracks.is_empty()).then(|| Looked {
         project: commands.focused(),
@@ -168,7 +168,6 @@ fn past(all: usize, max: usize) -> u32 {
 
 /// Tells what lies under a look as the API's types.
 struct Teller<'a> {
-    commands: &'a Commands,
     drawn: &'a Drawn,
     look: &'a Look,
 }
@@ -195,7 +194,7 @@ impl Teller<'_> {
             rect: lane.intersect(self.look.area),
             seen: TrackSeenOwned {
                 track: cut_list(runs.iter().map(|run| TrackRef { run: *run, track })),
-                name: cut_text(&track_name(self.commands, store, track)),
+                name: cut_text(&lane_name(&self.drawn.captures, track)),
                 rect: PictureRect { x: 0, y: 0, width: 0, height: 0 },
                 scale: under.scale.map(|(low, high)| ValueRange { low, high }),
                 items: cut_list(items.iter().map(|item| self.item(item, clock, only.map(|run| TrackRef { run, track })))),

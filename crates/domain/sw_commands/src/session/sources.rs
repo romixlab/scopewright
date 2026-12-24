@@ -10,6 +10,7 @@ use crate::host::blocking;
 use crate::marks;
 use crate::process::Process;
 use crate::sources::{SOUND_SOURCE, Streaming, sound_of, source_info, source_ref, streaming};
+use crate::unbuilt::refused_unbuilt;
 use std::sync::Arc;
 use sw_api_types::{LimitError, SourceRefOwned};
 use sw_devices::{DeviceStream, Feed};
@@ -18,7 +19,7 @@ use sw_session_api::{
     SourceInfoOwned, TakeLayoutOwned,
 };
 use wire_weaver::CallContext;
-use wire_weaver::call::{CallError, Error};
+use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
 use ww_si::Count;
 
@@ -134,7 +135,7 @@ impl sw_session_api::sources::Sources for SourcesLevel<'_> {
 
     async fn decoder_rate(&self, _cx: &CallContext, _attachment: AttachmentId) -> Reply<DecodeRate> {
         // TODO(DEC-6): the counts of the attachment's task
-        Err(Error::unimplemented("session.sources.decoder_rate").into())
+        refused_unbuilt!("session.sources.decoder_rate", None)
     }
 
     async fn detach_decoder(&self, cx: &CallContext, attachment: AttachmentId) -> Reply<()> {

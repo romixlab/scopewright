@@ -44,6 +44,8 @@ sw_export = { workspace = true }
 sw_regmap = { workspace = true }
 sw_devices = { workspace = true }
 sw_devices_api = { workspace = true, features = ["local"] }
+# each command not built yet marks itself where it refuses (AI-39)
+inventory = { workspace = true }
 sw_i2c = { workspace = true }
 sw_items = { workspace = true, features = ["std"] }
 # the session's jobs and the analyses run as jobs: spectrograms, bursts, rates
@@ -106,8 +108,6 @@ web-time = { workspace = true }
 eventfull_audio_in = { workspace = true, features = ["fakes"] }
 # the types a run names without their definition (PLAT-77)
 eventfull_follow = { workspace = true }
-# a decoder of the tests' own, linked as the app links its decoders
-inventory = { workspace = true }
 logweaver_marks = { workspace = true, features = ["fakes"] }
 # the names of what a dongle is set to
 portwright_api = { workspace = true, features = ["std"] }

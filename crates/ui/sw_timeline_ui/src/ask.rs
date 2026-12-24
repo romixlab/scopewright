@@ -3,7 +3,7 @@
 
 use crate::drawn::Drawn;
 use crate::hints::time_at;
-use crate::names::track_name;
+use crate::names::lane_name;
 use crate::spans::session_span;
 use egui::{CursorIcon, Pos2, Ui};
 use eventfull_timeline::widget::{LaneAction, LaneActionChosen, LaneActions, LaneId, SelectionActions, Timeline};
@@ -117,7 +117,7 @@ fn hand(commands: &Commands, tile: TileId, what: (&[TrackId], Option<TimeRange>)
 /// data.
 fn handed(commands: &Commands, (tracks, span): (&[TrackId], Option<TimeRange>)) -> Result<HandOver, String> {
     let captures = commands.captures();
-    let what = commands.handed(tracks, |track| track_name(commands, captures.store(), track), span);
+    let what = commands.handed(tracks, |track| lane_name(&captures, track), span);
     what.ok_or_else(|| "the lane holds no data".to_owned())
 }
 

@@ -2,7 +2,7 @@
 //! the view tells where the person moves the timeline.
 
 use crate::record::Bench;
-use crate::{State, harness, harness_stepped, settle};
+use crate::{Page, State, harness, harness_stepped, settle};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
 use sw_api::Scopewright as _;
@@ -101,6 +101,37 @@ fn a_range_shown_again_brings_the_timeline_back_after_the_person_moved_it() {
 
     show(&bench, &mut h, asked);
     assert!((window(&h).0 - 0.5).abs() < 0.01, "back at the range: {:?}", window(&h));
+}
+
+/// On another page, or in a window on another workspace, only the timeline's logic runs: what an agent asks of it there
+/// still counts, and reaches the views linked to it in other windows.
+#[test]
+fn a_hidden_timeline_goes_where_the_shared_view_is_moved() {
+    let (bench, mut h, track) = recorded();
+    let commands = &bench.commands;
+    let context = sw_timeline_ui::view_context(&h.ctx, commands.captures().clock().key());
+    h.state_mut().page = Page::Away;
+    h.run_steps(REST_STEPS);
+    let selected = range(200_000_000, 700_000_000);
+    let selection = SelectionOwned {
+        items: MaxLen::new(Vec::new()).expect("empty"),
+        range: Some(selected),
+        tracks: MaxLen::new(vec![track]).expect("one"),
+    };
+    let served = commands.clone().served();
+    bench.run(served.view().select(&CallContext::local(), selection.clone())).expect("selected");
+    h.run_steps(REST_STEPS);
+    let shared = context.get().1.selection.range().map(|span| (span.start().0, span.end().0));
+    assert_eq!(shared, Some((200_000_000, 700_000_000)), "the linked views show the selection");
+    assert_eq!(view(&bench).selection, selection, "it is not sent back changed");
+
+    let asked = range(400_000_000, 600_000_000);
+    show(&bench, &mut h, asked);
+    assert!((window(&h).0 - 0.5).abs() < 0.01, "the range is in the middle: {:?}", window(&h));
+    assert_eq!(view(&bench).visible.range, asked, "what was asked is not overwritten");
+    h.state_mut().page = Page::Whole;
+    h.run_steps(REST_STEPS);
+    assert!((window(&h).0 - 0.5).abs() < 0.01, "it stays there once drawn: {:?}", window(&h));
 }
 
 /// Whether the lane of `track` is whole on screen.

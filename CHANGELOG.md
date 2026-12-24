@@ -9,11 +9,16 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 ### Added
 
 - A Portwright's power reading is an input of the Record panel, with its volts and amperes as levels (REC-21).
+- Settings, Timeline: the spotlight on or off, its animation, the light's width and the card's update time (TL-365).
 - Agents read every track of a saved or opened project: recordings, sound files, spectrograms and bursts (TL-7).
 - `capture.find` gives agents the tracks, time and items behind the selection, a link or a lane's name (AI-35).
 - `capture.ask` answers agents' questions over the project: statistics, histogram, spectrum, search, comparison, what a result was made from (AI-36).
+- Agents see which commands this version does not have yet, and what works today instead (AI-39).
+- Agents start with a map of what the app can do and how to tell when it cannot (AI-31).
+- Agents read a command's arguments, result and errors in short, several at once; an error says what it means (AI-40).
 - `capture.samples` streams a track's numbers in blocks, with their times, unit and losses (SCR-1).
 - `capture.tracks` tells each track's tape, whether it still records and whether the timeline shows it (TL-7).
+- `capture.tracks` lists every lane, unsaved results too, with its file and what it was computed from (TL-7).
 - `scopewright --data FOLDER` keeps the window's state, logs and unsaved projects apart, such as for a preview (PLAT-78).
 - Farm: many dongles as tiles by computer, with cut, cycle and update for all or the picked ones (DEV-35).
 - Try the demo also connects a pretend Portwright with a charging phone, to try every device panel without hardware (PLAT-10).
@@ -91,6 +96,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- The light on the item pointed at and its card show at once, without an animation (TL-365).
+- Lists, menus, pictures, links and exports call a track by the name on its lane (TL-7).
 - Web: Chromium on https or localhost saves to the chosen file again; elsewhere Save as asks for a name (PLAT-6).
 - **Breaking:** devices need firmware with link w2 (wire_weaver 0.20.0); older firmware does not connect (DEV-1).
 - Save, Save as and Save policy are plain buttons, no longer filled red (PLAT-8, AI-3).
@@ -123,6 +130,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Settings of one device that do not read no longer hide those of the others (REC-22).
 - A waiting input reads as waiting, not recording, once a device is back on another port (REC-19).
 - An input's settings that could not be written once are written with the next change or at quit (REC-22).
+- A popped-out XY view plays smoothly while the timeline's window is hidden (PLAT-8, TL-262).
+- What an agent plays, selects or shows reaches a hidden timeline and its linked views too (AI-28).
 - An XY view, table or histogram in its own window follows a recording smoothly, without mouse movement (PLAT-8, TL-262).
 - A part of a device this app has no definition of no longer hides the device's other sources (DEV-5).
 - The Record panel and the API view name such a part and what helps (DEV-5).

@@ -32,7 +32,7 @@ pub use record::{RecordRate, RecordSettings};
 pub use scripts::{ConfirmScript, ScriptEnd, ScriptsSettings};
 pub use session::{Bytes, MACHINE_BYTES_UNKNOWN, MemoryFull, MemoryMax, SessionSettings, SpillBytes, SpillIdle};
 pub use start::StartSettings;
-pub use timeline::{FoldedHeight, SpectrogramLevels, TimelineSettings};
+pub use timeline::{CardUpdate, FoldedHeight, SpectrogramLevels, SpotlightAnimation, TimelineSettings, TorchWidth};
 pub use updates::{UpdatesChannel, UpdatesMode, UpdatesSettings};
 
 use schemars::JsonSchema;
@@ -169,6 +169,10 @@ mod tests {
             "timeline.spectrogram_levels",
             "timeline.fold_lanes",
             "timeline.folded_height",
+            "timeline.spotlight",
+            "timeline.spotlight_animation",
+            "timeline.torch_width",
+            "timeline.card_update",
             "exports.separator",
             "exports.decimal",
             "exports.line_end",

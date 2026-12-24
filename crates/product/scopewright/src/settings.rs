@@ -34,7 +34,7 @@ const PAGES: [(&str, &str, &str); 6] = [
     (
         "timeline",
         "Timeline",
-        "How the timeline draws its lanes, such as the levels a spectrogram shows; a lane's menu sets its own",
+        "How the timeline draws its lanes, the levels a spectrogram shows, and the light on what the pointer is over",
     ),
 ];
 

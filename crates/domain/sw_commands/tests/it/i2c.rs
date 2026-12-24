@@ -45,7 +45,7 @@ async fn each_bus_call_is_a_transaction_on_its_bus_track() {
     let filter = TrackFilterOwned { tape: None, source: Some(source), name: None };
     let page = bench.served.capture().tracks(&Bench::agent(), filter, None, 10).await.expect("listed");
     let [track] = page.tracks.into_inner().try_into().expect("one track for the bus");
-    assert_eq!((track.name.as_str(), track.kind), ("I2C i2c[0]", TrackKind::Spans));
+    assert_eq!((track.name.as_str(), track.kind), ("I2C", TrackKind::Spans));
 
     let all = TimeRange::new(SessionTime::new(Nanos::new(0)), SessionTime::new(Nanos::new(i64::MAX))).expect("a range");
     let query = ItemQueryOwned {

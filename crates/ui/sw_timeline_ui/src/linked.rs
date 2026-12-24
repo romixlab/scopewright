@@ -79,6 +79,16 @@ impl Drawing {
     }
 }
 
+/// Wakes every window whose views show less than what is shared on `clock`: for a change by a view that is not drawn.
+pub(crate) fn wake_behind(ctx: &egui::Context, clock: ClockKey) {
+    let across = Across::of(ctx);
+    let behind = across.with(|linked: &mut Linked| {
+        let on = linked.on(clock);
+        on.shown.behind(on.context.version())
+    });
+    across.wake(&behind, None);
+}
+
 /// The project a view of a run reads, followed as the stores move (PLAT-8): its own session while that holds the run,
 /// whichever project is in front. Its tile's owner is that project, so the tile head carries its band while tiles of
 /// more than one project are open (CHR-64 of vhrd_egui). Transient: found again at start.
@@ -259,7 +269,8 @@ impl Reading {
         let shift = shift_of(captures, counts)?.ok_or(TableError::OtherClock { track: track.track, clock: counts })?;
         let held = store.read_run(track.run)?;
         let decoder = commands.item_decoders().for_run_track(&def.items, RunAt::new(track.run, &held));
-        Ok(Self { store, track, decoder, label: def.label.clone(), clock, shift })
+        let label = crate::names::lane_name(captures, track.track);
+        Ok(Self { store, track, decoder, label, clock, shift })
     }
 
     /// The run of the track, held for reading.

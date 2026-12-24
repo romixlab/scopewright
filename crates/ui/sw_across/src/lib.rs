@@ -304,6 +304,13 @@ impl Versions {
             self.0.remove(0);
         }
         self.0.push(AtVersion { seen, shows, woken_for: shows });
+        self.behind(now)
+    }
+
+    /// Says that it is at `now` by a change that no window drew: the windows to wake ([Across::wake]), which show an
+    /// older one and were not woken for `now`.
+    #[must_use = "the windows behind stay as they are until woken"]
+    pub fn behind(&mut self, now: u64) -> Viewers {
         let behind = self.0.iter_mut().filter(|at| at.shows != now && at.woken_for != now);
         Viewers(
             behind
@@ -393,6 +400,21 @@ mod tests {
         assert!(drew(&one, 2, 2).is_empty(), "each draws it once more");
         assert!(drew(&two, 2, 2).is_empty(), "and rests");
         assert_eq!(drew(&two, 2, 3), [first, second], "and is woken by the next change");
+    }
+
+    #[test]
+    fn a_change_no_window_drew_wakes_each_that_shows_an_older_version_once() {
+        let across = Across::default();
+        let ((one, _a, _), (two, _b, _)) = (window(&across), window(&across));
+        let mut versions = Versions::default();
+        draw(&one, |_| ());
+        draw(&two, |_| ());
+        assert!(versions.drew(&one, 1, 1).0.is_empty(), "nothing changed");
+        assert!(versions.drew(&two, 1, 1).0.is_empty(), "nothing changed");
+        assert!(versions.behind(1).0.is_empty(), "each shows it");
+        let behind: Vec<WindowId> = versions.behind(2).0.iter().map(|seen| seen.by).collect();
+        assert_eq!(behind, [WindowId::of(&one), WindowId::of(&two)]);
+        assert!(versions.behind(2).0.is_empty(), "woken for it already");
     }
 
     #[test]
