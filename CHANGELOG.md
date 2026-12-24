@@ -146,6 +146,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Deleting a tape or closing a project unsaved asks each time, unless only the caller made and changed it (AI-3).
 - Silence on a script's call silences the agent that started it, so its next script asks nothing either (AI-3).
 - A refusal makes neither the person's own script nor another tile's agent wait; Resume ends a wait (AI-3).
+- A comparison stays quick after a project it compares closes (PLAT-32).
 
 ## [0.35.0] - 2026-12-23
 

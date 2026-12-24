@@ -7,8 +7,11 @@ use crate::project::at;
 use crate::record::{of_pw0, record};
 use crate::session::{cycle, name, refused};
 use std::time::Duration;
+use sw_actors_api::Actors as _;
 use sw_api::Scopewright as _;
-use sw_api_types::{EntryRef, MarkerKind, SessionId, SessionTime, TargetOwned, TrackRef};
+use sw_api_types::{
+    DeviceMatchOwned, Effects, EntryRef, GrantEnd, GrantSpecOwned, MarkerKind, SessionId, SessionTime, TargetOwned, TrackRef,
+};
 use sw_capture_api::{Capture as _, TrackFilterOwned};
 use sw_commands::SESSION;
 use sw_session_api::{
@@ -142,6 +145,50 @@ async fn a_marker_on_one_projects_lane_lands_in_its_session_and_a_comment_on_two
     assert!(!items(&bench).await.contains(&"in B".to_owned()), "A is untouched");
     assert!(!session.current(&person).await.expect("readable").unsaved);
     session.attach(&person, c).await.expect("open");
+}
+
+/// The agent, which may delete on the app, makes a project and records in it; the person compares it with session 1.
+/// The receiver's track in the agent's project.
+async fn agents_own_compared(bench: &Bench) -> TrackRef {
+    let session = bench.served.session();
+    let (person, agent) = (Bench::person(), Bench::agent());
+    let spec = GrantSpecOwned {
+        actor: Bench::agent_id(),
+        device: DeviceMatchOwned::App,
+        effects: Effects::DESTRUCTIVE | Effects::EDIT,
+        ends: GrantEnd::SessionEnd,
+    };
+    bench.served.actors().grant(&person, spec).await.expect("the person grants");
+    uart(bench).await;
+    let theirs = rx(bench).await;
+    let own = session.new(&agent, name("scratch")).await.expect("room for one more");
+    bench.served.capture().record(&agent, of_pw0(&[RX])).await.expect("the port's rx records");
+    tokio::time::advance(Duration::from_secs(1)).await;
+    bench.served.capture().stop(&agent, None).await.expect("a recording runs");
+    session.compare(&person, sessions(&[SESSION, own]), AlignmentOwned::Wall).await.expect("compared");
+    let filter = TrackFilterOwned { tape: None, source: None, name: None };
+    let page = bench.served.capture().tracks(&agent, filter, None, 50).await.expect("listed");
+    let of = |info: &&sw_capture_api::TrackInfoOwned| info.source.as_ref().is_some_and(|source| source.path.as_str() == RX);
+    let track = page.tracks.iter().find(of).expect("the receiver has a track").track;
+    assert_ne!(track.run, theirs.run);
+    track
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_comparison_alone_leaves_a_project_its_callers_own() {
+    let bench = Bench::on_files();
+    agents_own_compared(&bench).await;
+    bench.served.session().project().discard_and_close(&Bench::agent()).await.expect("not asked");
+}
+
+/// Its follower waits on for the others: one that does not would keep the test's thread for ever.
+#[tokio::test(start_paused = true)]
+async fn a_comparison_goes_on_when_a_project_it_compares_closes() {
+    let bench = Bench::on_files();
+    agents_own_compared(&bench).await;
+    bench.served.session().project().discard_and_close(&Bench::agent()).await.expect("not asked");
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert!(bench.served.session().current(&Bench::person()).await.expect("readable").compares);
 }
 
 /// The one comparison file in the projects folder.
