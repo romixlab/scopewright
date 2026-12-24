@@ -14,8 +14,12 @@ use ww_si::ww_numeric::NumericValue;
 
 /// Longest text of a quantity or a unit, in bytes.
 const TEXT_MAX: usize = 64;
-/// Largest value a command is given: its parts at every level, and the bytes of its texts and blobs.
-const SIZE_MAX: usize = 16_000_000;
+/// Largest value a command is given, in the bytes it takes in memory: its parts at every level, its texts and blobs.
+const SIZE_MAX: usize = 64_000_000;
+/// What a value of a list takes, in bytes.
+const PART: usize = size_of::<Value>();
+/// What a field of a map takes beside the text of its name, in bytes.
+const FIELD: usize = size_of::<(String, Value)>();
 /// Each operator of two floats, its assignment, and what it computes.
 const FLOATS: [(&str, &str, fn(FLOAT, FLOAT) -> FLOAT); 6] = [
     ("+", "+=", |a, b| a + b),
@@ -68,13 +72,23 @@ pub fn from_script(value: &Dynamic) -> Result<Value, String> {
 /// `value` with at most `depth` levels, its size taken from `left`. A shared list may hold itself, even twice.
 fn from_within(value: &Dynamic, depth: usize, left: &mut usize) -> Result<Value, String> {
     let below = depth.checked_sub(1).ok_or_else(|| format!("a command takes no value nested deeper than {DEPTH_MAX}"))?;
-    take(left, 1)?;
     if let Some(values) = value.read_lock::<rhai::Array>() {
-        return values.iter().map(|value| from_within(value, below, left)).collect::<Result<_, _>>().map(Value::List);
+        // counted before it is allocated, and allocated at once: a list that grows takes up to twice its size
+        take(left, values.len().saturating_mul(PART))?;
+        let mut list = Vec::with_capacity(values.len());
+        for value in values.iter() {
+            list.push(from_within(value, below, left)?);
+        }
+        return Ok(Value::List(list));
     }
     if let Some(fields) = value.read_lock::<Map>() {
-        let fields = fields.iter().map(|(name, value)| Ok((name.to_string(), from_within(value, below, left)?)));
-        return fields.collect::<Result<_, String>>().map(Value::Map);
+        take(left, fields.len().saturating_mul(FIELD))?;
+        let mut map = Vec::with_capacity(fields.len());
+        for (name, value) in fields.iter() {
+            take(left, name.len())?;
+            map.push((name.to_string(), from_within(value, below, left)?));
+        }
+        return Ok(Value::Map(map));
     }
     let value = value.flatten_clone();
     match plain(&value).or_else(|| app_type(&value)) {
@@ -86,9 +100,9 @@ fn from_within(value: &Dynamic, depth: usize, left: &mut usize) -> Result<Value,
     }
 }
 
-/// Takes `size` from what is `left` for one value.
+/// Takes `size` bytes from what is `left`.
 fn take(left: &mut usize, size: usize) -> Result<(), String> {
-    *left = left.checked_sub(size).ok_or_else(|| format!("a command takes no value of more than {SIZE_MAX} parts and bytes"))?;
+    *left = left.checked_sub(size).ok_or_else(|| format!("a command takes no value of more than {SIZE_MAX} bytes in memory"))?;
     Ok(())
 }
 
@@ -324,7 +338,7 @@ mod tests {
             Dynamic::from_array(vec![inner.clone(), inner])
         };
         let error = from_script(&(2..DEPTH_MAX).fold(Dynamic::UNIT, double)).expect_err("2^30 values");
-        assert!(error.contains("parts and bytes"), "{error}");
+        assert!(error.contains("bytes in memory"), "{error}");
     }
 
     #[test]

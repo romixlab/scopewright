@@ -67,7 +67,7 @@ fn hold(made: &Made, bytes: Count<Byte, u64>, at: Position) -> Result<(), Failed
 fn item_bytes(item: &ScriptItemOwned) -> Count<Byte, u64> {
     let field = |field: &ScriptFieldOwned| {
         let text = match &field.value {
-            FieldValueOwned::Flag(_) => 0,
+            FieldValueOwned::Flag(_) | FieldValueOwned::Unknown(_) => 0,
             FieldValueOwned::Integer { unit, .. } | FieldValueOwned::Number { unit, .. } => unit.len(),
             FieldValueOwned::Text(text) => text.len(),
         };
