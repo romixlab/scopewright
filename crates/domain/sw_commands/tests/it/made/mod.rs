@@ -545,9 +545,15 @@ async fn a_rate_goes_by_the_times_the_items_were_given() {
 
     let live = one(&bench, TrackKind::Series).await;
     tokio::time::advance(Duration::from_secs(5)).await;
-    append(&bench, live, (11..14).map(|at| item(at * SECOND, volts(1.0))).collect()).await.expect("in order");
+    append(&bench, live, (11..14).map(|at| item(at * SECOND, volts(1.0))).collect())
+        .await
+        .expect("in order");
     finish(&bench, live).await.expect("its maker finishes it");
-    assert_eq!(rate(&bench, live, 0, 100).await, (0.6, seconds(10, 15)), "items in the run's time: as long as the run");
+    assert_eq!(
+        rate(&bench, live, 0, 100).await,
+        (0.6, seconds(10, 15)),
+        "items in the run's time: as long as the run"
+    );
 }
 
 #[tokio::test(start_paused = true)]

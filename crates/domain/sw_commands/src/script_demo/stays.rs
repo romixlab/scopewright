@@ -147,7 +147,6 @@ pub(super) const STAYS: &[&str] = &[
 ];
 
 /// Whether the command `ids` lead to in `api` stays in the demo; the error says which one is not known to.
-// spirit-level: allow(exact-units-plain-number) the ids of a wire_weaver path, which mixes items and indices
 pub(super) fn check(api: &ApiBundleOwned, ids: &[u32]) -> Result<(), String> {
     let of_a_device = |id| api.root.items.iter().any(|item| item.id.0 == id && item.ident == DEVICES);
     if ids.first().copied().is_some_and(of_a_device) {
@@ -164,7 +163,6 @@ pub(super) fn check(api: &ApiBundleOwned, ids: &[u32]) -> Result<(), String> {
 }
 
 /// The dotted path of the item `ids` name in `api`; `None` for none at all.
-// spirit-level: allow(exact-units-plain-number) the ids of a wire_weaver path, which mixes items and indices
 fn named(api: &ApiBundleOwned, ids: &[u32]) -> Option<String> {
     let chain = api.item_chain(ids)?;
     let names: Vec<&str> = chain.iter().map(|(item, _)| item.ident.as_str()).collect();

@@ -158,7 +158,8 @@ fn find_gives_the_first_place_from_a_start() {
 #[test]
 fn find_gives_the_place_that_a_look_at_each_place_gives() {
     // every run of `length` bytes that are 0 or 1: they repeat themselves in all ways
-    let runs = |length: u32| (0..1_u32 << length).map(move |bits| (0..length).map(|bit| u8::from(bits >> bit & 1 == 1)).collect::<Vec<_>>());
+    let runs =
+        |length: u32| (0..1_u32 << length).map(move |bits| (0..length).map(|bit| u8::from(bits >> bit & 1 == 1)).collect::<Vec<_>>());
     for wanted in (1..=5).flat_map(runs) {
         for data in runs(9) {
             let place = data.windows(wanted.len()).position(|window| window == wanted);

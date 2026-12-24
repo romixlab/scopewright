@@ -313,14 +313,26 @@ async fn a_run_stays_in_the_project_it_was_asked_for() {
     };
     *language.at_check.lock().expect("no test panicked") = Some(Box::new(goes));
     let run = person(&bench).run(script, false).await.expect("it starts");
-    assert_eq!(session.current(&Bench::person()).await.expect("readable").id, b, "the person is on the other project");
+    assert_eq!(
+        session.current(&Bench::person()).await.expect("readable").id,
+        b,
+        "the person is on the other project"
+    );
     let scripts = bench.served.scripts();
     assert!(scripts.runs(&Bench::person()).await.expect("readable").is_empty(), "which has no run");
-    assert_eq!(person(&bench).list().await.iter().map(|of| of.script).collect::<Vec<_>>(), [other], "and its own script alone");
+    assert_eq!(
+        person(&bench).list().await.iter().map(|of| of.script).collect::<Vec<_>>(),
+        [other],
+        "and its own script alone"
+    );
     session.attach(&Bench::person(), SESSION).await.expect("an open session");
     let runs = scripts.runs(&Bench::person()).await.expect("readable");
     assert_eq!(runs.iter().map(|of| of.run).collect::<Vec<_>>(), [run], "the script's own project lists it");
-    assert_eq!(refusal(person(&bench).remove(script).await), ScriptsError::Runs, "and keeps the script while it runs");
+    assert_eq!(
+        refusal(person(&bench).remove(script).await),
+        ScriptsError::Runs,
+        "and keeps the script while it runs"
+    );
     language.is_held.store(false, Ordering::Release);
     person(&bench).ended(run).await;
 }
@@ -334,7 +346,11 @@ async fn a_person_never_runs_a_list_they_did_not_see() {
     assert!(person(&bench).check(script).await.seen, "it was seen");
     let again = person(&bench).run(script, false).await.expect("it was seen");
     person(&bench).ended(again).await;
-    for grown in [CYCLE_AND_UNDO, "act devices.pw0.plug.vbus_cycle\n?", "act devices.pw0.plug.vbus_cycle\n?\n?"] {
+    for grown in [
+        CYCLE_AND_UNDO,
+        "act devices.pw0.plug.vbus_cycle\n?",
+        "act devices.pw0.plug.vbus_cycle\n?\n?",
+    ] {
         person(&bench).edit(script, grown).await;
         assert_eq!(refusal(person(&bench).run(script, false).await), ScriptsError::Unseen, "the list grew: {grown:?}");
         person(&bench).runs_through(script).await;
@@ -368,13 +384,20 @@ async fn a_person_is_shown_an_argument_an_agent_changed() {
     let script = person(&bench).program(SET).await;
     person(&bench).runs_through(script).await;
     person(&bench).edit(script, "act devices.pw0.supply.set\n5 V").await;
-    let own = person(&bench).run(script, false).await.expect("the person's own change of an argument needs no look");
+    let own = person(&bench)
+        .run(script, false)
+        .await
+        .expect("the person's own change of an argument needs no look");
     person(&bench).ended(own).await;
     agent(&bench).edit(script, "act devices.pw0.supply.set\n20 V").await;
     assert!(!person(&bench).check(script).await.seen, "the same command with another argument");
     assert_eq!(refusal(person(&bench).run(script, false).await), ScriptsError::Unseen, "the person is shown it");
     person(&bench).edit(script, "act devices.pw0.supply.set\n20 V\n").await;
-    assert_eq!(refusal(person(&bench).run(script, false).await), ScriptsError::Unseen, "an edit of theirs is no look at it");
+    assert_eq!(
+        refusal(person(&bench).run(script, false).await),
+        ScriptsError::Unseen,
+        "an edit of theirs is no look at it"
+    );
     person(&bench).runs_through(script).await;
     let again = person(&bench).run(script, false).await.expect("now it was seen");
     person(&bench).ended(again).await;
@@ -412,7 +435,11 @@ async fn an_edit_an_agent_makes_while_the_person_starts_a_script_is_still_to_be_
     };
     *language.at_check.lock().expect("no test panicked") = Some(Box::new(edits));
     person(&bench).runs_through(script).await;
-    assert_eq!(refusal(person(&bench).run(script, false).await), ScriptsError::Unseen, "they saw the text before it");
+    assert_eq!(
+        refusal(person(&bench).run(script, false).await),
+        ScriptsError::Unseen,
+        "they saw the text before it"
+    );
 }
 
 #[tokio::test(start_paused = true)]

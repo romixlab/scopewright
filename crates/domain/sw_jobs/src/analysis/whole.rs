@@ -178,7 +178,6 @@ pub(crate) fn end<H: Host, S>(
 }
 
 /// Whether the entry at place `at` of `entries` is the only part of its lane.
-// spirit-level: allow(exact-units-plain-number) a place in `entries`, used for nothing else
 fn is_alone<S>(entries: &[Entry<S>], at: usize) -> bool {
     let lane = |entry: &Entry<S>| (entry.input.track, entry.lane);
     let own = entries.get(at).map(lane);

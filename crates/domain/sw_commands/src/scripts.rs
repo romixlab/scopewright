@@ -285,14 +285,7 @@ impl<'a> ScriptsArea<'a> {
         }
         self.seen(cx, (&session, &text), (spec, settings.confirm), listed(&checked.calls)).await?;
         let trust = trust(settings.confirm, &checked.calls);
-        Ok(Ready {
-            session,
-            text,
-            table,
-            trust,
-            language,
-            settings,
-        })
+        Ok(Ready { session, text, table, trust, language, settings })
     }
 
     /// Notes that the person who starts the script `text` saw what it does, `listed`, or refuses while they did not. Its

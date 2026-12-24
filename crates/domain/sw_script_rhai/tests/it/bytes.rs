@@ -255,9 +255,18 @@ fn work_over_bytes_counts_as_steps() {
 fn a_search_counts_only_the_bytes_it_looks_at() {
     let limits = Limits { steps_max: Steps::new(10_000_000), ..Limits::default() };
     for (search, text) in [
-        ("a byte at the front, cut", "let rest = blob(50_000); for frame in 0..5_000 { rest.take_until(0); } print(rest.len());"),
-        ("a byte at the front, found", "let rest = blob(50_000); for frame in 0..5_000 { rest.find(0); } print(rest.len() - 5_000);"),
-        ("a long run", "let wanted = blob(45_000); wanted.push(1); print(blob(90_000).find(wanted) + 45_001);"),
+        (
+            "a byte at the front, cut",
+            "let rest = blob(50_000); for frame in 0..5_000 { rest.take_until(0); } print(rest.len());",
+        ),
+        (
+            "a byte at the front, found",
+            "let rest = blob(50_000); for frame in 0..5_000 { rest.find(0); } print(rest.len() - 5_000);",
+        ),
+        (
+            "a long run",
+            "let wanted = blob(45_000); wanted.push(1); print(blob(90_000).find(wanted) + 45_001);",
+        ),
     ] {
         let host = Arc::new(FakeHost::default());
         run_within(text, &host, &limits).unwrap_or_else(|fault| panic!("{search}: {fault:?}"));

@@ -259,7 +259,7 @@ async fn a_lane_that_is_no_series_offers_a_script_with_the_reason_it_cannot() {
 async fn the_commands_settings_replace_the_scripts_and_a_wrong_one_is_refused_by_its_name() {
     let lab = Lab::on(Bench::new());
     let (input, script) = (lab.series(), lab.script("mean").await);
-    for (given, key) in [("{\"levle\":2}", "levle"), ("{\"level\":\"high\"}", "level")] {
+    for (given, key) in [("{\"leevl\":2}", "leevl"), ("{\"level\":\"high\"}", "level")] {
         let refused = lab.try_start(input, script, given).await.expect_err("refused");
         assert!(format!("{refused:?}").contains(key), "it names {key}: {refused:?}");
     }

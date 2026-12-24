@@ -452,7 +452,10 @@ mod tests {
     #[test]
     fn what_no_line_shows_is_said_before_the_run() {
         let message = "an agent changed or took away lines since the person last ran the script: `on_end(off);`";
-        let error = ScriptErrorOwned { at: None, message: MaxLen::new(message.to_owned()).expect("a short text") };
+        let error = ScriptErrorOwned {
+            at: None,
+            message: MaxLen::new(message.to_owned()).expect("a short text"),
+        };
         let mut warned = report(vec![acts(1, "devices.pw0.led")]);
         warned.findings = MaxLen::new(vec![FindingOwned { severity: Severity::Warning, error }]).expect("one");
         assert!(shows(&card(warned), "`on_end(off);`"), "the line that went");

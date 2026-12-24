@@ -20,8 +20,7 @@ use sw_api_types::{RunId, SessionTime, TrackRef};
 use sw_capture::Tick;
 use sw_capture::eventfull_store::{StoreError, Subscription};
 use sw_capture_api::{
-    CaptureError, Detail, FieldOp, ItemFilterOwned, ItemViewOwned, SCAN_MAX, TrackKind, WAIT_MAX, WAITS_MAX, WaitSpecOwned,
-    WaitedOwned,
+    CaptureError, Detail, FieldOp, ItemFilterOwned, ItemViewOwned, SCAN_MAX, TrackKind, WAIT_MAX, WAITS_MAX, WaitSpecOwned, WaitedOwned,
 };
 use sw_reader::PlacedItem;
 use wire_weaver::CallContext;
@@ -240,7 +239,11 @@ impl Named {
         self.late = opened.reader.count_late(&(self.after..self.settled));
         self.unsettled = opened.reader.count(&(self.settled..self.from))?;
         // no state is ever final: a next wait that began at the first one would read each again
-        self.until = if opened.info.kind == TrackKind::State { self.from } else { self.settled };
+        self.until = if opened.info.kind == TrackKind::State {
+            self.from
+        } else {
+            self.settled
+        };
         Ok(())
     }
 }

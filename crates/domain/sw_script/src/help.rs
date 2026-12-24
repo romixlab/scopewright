@@ -228,7 +228,10 @@ mod tests {
     fn the_wait_for_an_error_has_help_too() {
         let wait = told("session.wait_error");
         assert_eq!(wait.example, r#"session.wait_error("pw0", q("1 s"));"#);
-        assert_eq!(wait.arguments.iter().map(|argument| argument.name.as_str()).collect::<Vec<_>>(), ["role", "at_most"]);
+        assert_eq!(
+            wait.arguments.iter().map(|argument| argument.name.as_str()).collect::<Vec<_>>(),
+            ["role", "at_most"]
+        );
         assert_eq!(wait.does, "changes nothing");
     }
 

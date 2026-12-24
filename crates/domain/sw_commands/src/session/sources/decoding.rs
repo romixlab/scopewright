@@ -348,13 +348,7 @@ impl Following {
     }
 
     /// Closes `pass` and ends the job of `turn` as `how` says; how it ended after that.
-    async fn end(
-        &self,
-        (turn, how): (&Turn, How),
-        pass: Option<Pass>,
-        decoded: &mut Decoded,
-        stopped: &mut oneshot::Receiver<()>,
-    ) -> How {
+    async fn end(&self, (turn, how): (&Turn, How), pass: Option<Pass>, decoded: &mut Decoded, stopped: &mut oneshot::Receiver<()>) -> How {
         let Some(session) = self.session.upgrade() else { return How::Over };
         let finished = match pass {
             Some(pass) => {

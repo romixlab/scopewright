@@ -157,11 +157,7 @@ async fn an_item_that_comes_out_of_order_ends_the_wait_and_the_next_one() {
     let range = TimeRange::new(ms(0), ms(10_000)).expect("start before end");
     let first = page(&bench, query(rx, range)).await.items.first().expect("the first chunk").at;
     let after_first = |by: i64| SessionTime::new(Nanos::new(first.raw() + by * 1_000_000));
-    let spec = |text, after| WaitSpecOwned {
-        after: Some(after),
-        filter: holding(text),
-        ..next_of(&[rx])
-    };
+    let spec = |text, after| WaitSpecOwned { after: Some(after), filter: holding(text), ..next_of(&[rx]) };
     let feed = async {
         tokio::time::sleep(Duration::from_millis(200)).await;
         uart.receive(Second::micro(300_000_u32), b"later");

@@ -15,7 +15,7 @@ use ww_si::Count;
 use ww_si::units::Item;
 
 /// Most completions offered at once.
-pub const OFFERED_MAX: usize = 64;
+pub(crate) const OFFERED_MAX: usize = 64;
 /// Most values in the examples of all variants of one choice.
 const OFFERED_VALUES_MAX: usize = 16 * WRITTEN_VALUES_MAX;
 

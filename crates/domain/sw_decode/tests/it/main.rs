@@ -193,7 +193,11 @@ fn outputs_that_are_refused_end_the_pass_and_those_before_stay() {
     let mut asked = Vec::new();
     pass.pay_with(move |bytes| {
         asked.push(bytes.get());
-        if asked == [26] { Ok(()) } else { Err(format!("asked for {asked:?}")) }
+        if asked == [26] {
+            Ok(())
+        } else {
+            Err(format!("asked for {asked:?}"))
+        }
     });
     read_all(&mut pass, Some(LATER));
     push(&mut written.a, 20, "a22");

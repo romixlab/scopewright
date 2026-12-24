@@ -25,7 +25,7 @@ use ww_api::prelude::MaxLen;
 use ww_api::shrink_wrap::{DeserializeShrinkWrapOwned, SerializeShrinkWrapOwned};
 
 /// Most scripts read from a project; the others stay in it, unread.
-pub const PROJECT_SCRIPTS_MAX: usize = 128;
+const PROJECT_SCRIPTS_MAX: usize = 128;
 
 /// The number of the app's item that keeps the greatest number given. No script has it.
 const KEEPER: u32 = 0;
@@ -68,7 +68,6 @@ pub struct StoredScripts {
     /// The scripts, in the order their items were made; each number once.
     pub scripts: Vec<StoredScript>,
     /// The greatest number given that an item says.
-    // spirit-level: allow(exact-units-plain-number) a script's number, an id
     pub given: u32,
     /// The items left out, which stay in the project as they are.
     pub left_out: Vec<(EntryRef, LeftOut)>,
@@ -76,7 +75,6 @@ pub struct StoredScripts {
 
 impl Tapes {
     /// How many entries the project took since it was opened: while it is the same, [Self::scripts] is too.
-    // spirit-level: allow(exact-units-plain-number) a version, compared and never counted with
     pub fn project_version(&self) -> u64 {
         self.captures().store().project().version()
     }
@@ -145,7 +143,6 @@ impl Tapes {
     /// # Errors
     ///
     /// [TapeError] when the project refuses the item.
-    // spirit-level: allow(exact-units-plain-number) a script's number, an id
     pub fn keep_script_number(&mut self, given: u32) -> Result<(), TapeError> {
         let items = self.captures().store().project().user_items();
         let mut scripts = items.iter().map(|(item, _)| item).filter(|item| is_script(item));

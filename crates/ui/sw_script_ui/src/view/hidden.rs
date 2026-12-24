@@ -23,7 +23,6 @@ pub(super) fn faults(text: &str) -> Vec<Fault> {
     faults
 }
 
-// spirit-level: allow(exact-units-plain-number) the line as a TextPlace holds it
 fn fault(line: u32, text: &str) -> Option<Fault> {
     let unseen = |c: char| c != '\t' && (c.is_control() || is_hidden(c));
     let first = text.chars().position(unseen)?;
@@ -71,7 +70,10 @@ mod tests {
     fn many_such_lines_are_counted() {
         let found = faults(&"\u{200b}\n".repeat(LINES_MAX + 5));
         assert_eq!(found.len(), LINES_MAX + 1);
-        assert_eq!(found.last().map(|fault| fault.message.as_str()), Some("5 more lines hold characters that do not show"));
+        assert_eq!(
+            found.last().map(|fault| fault.message.as_str()),
+            Some("5 more lines hold characters that do not show")
+        );
     }
 
     #[test]

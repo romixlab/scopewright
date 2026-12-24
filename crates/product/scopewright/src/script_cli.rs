@@ -355,7 +355,13 @@ async fn test(text: String, time: Option<Millis<u64>>, output: &mut Output<'_>) 
     let ((), mut events) = bench.served().scripts().follow(&person(), run).await.map_err(refused)?.map_err(refused)?;
     let (tell, mut stoppings) = mpsc::channel(STOPPINGS_MAX);
     let unheard = interrupts.as_ref().err().map(ToString::to_string);
-    let watch = Watch { commands: bench.commands.clone(), run, interrupts: interrupts.ok(), time, tell };
+    let watch = Watch {
+        commands: bench.commands.clone(),
+        run,
+        interrupts: interrupts.ok(),
+        time,
+        tell,
+    };
     drop(tokio::spawn(watch.watch()));
     if let Some(why) = unheard {
         output.note(format_args!("Ctrl-C will not let on_end run: {why}"))?;
@@ -390,10 +396,8 @@ async fn test(text: String, time: Option<Millis<u64>>, output: &mut Output<'_>) 
 #[derive(Default)]
 struct Told {
     /// The line that comes next.
-    // spirit-level: allow(exact-units-plain-number) a line's number as it is printed
     next: u32,
     /// The lines that made room for others before they were written.
-    // spirit-level: allow(exact-units-plain-number) the lines as they are printed
     lost: u32,
     /// The progress last told, as a person reads it.
     progress: Option<String>,

@@ -161,7 +161,10 @@ impl Node {
         if length > PATH_MAX {
             return Err(fail(format!("a path has at most {PATH_MAX} bytes: `{}` with more names no command", self.path), at));
         }
-        Ok(Self { path: format!("{}{}", self.path, parts.concat()), reach: self.reach.clone() })
+        Ok(Self {
+            path: format!("{}{}", self.path, parts.concat()),
+            reach: self.reach.clone(),
+        })
     }
 
     /// What the script gets for `self` where nothing follows it: a property's value, or the node itself.

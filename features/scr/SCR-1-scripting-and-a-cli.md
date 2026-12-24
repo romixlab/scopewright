@@ -14,7 +14,7 @@ code:
 tests:
   - crates/domain/sw_script_rhai/tests/it/gate.rs
   - crates/domain/sw_script_rhai/tests/it/limits.rs
-  - crates/domain/sw_commands/tests/it/made.rs
+  - crates/domain/sw_commands/tests/it/made/mod.rs
   - crates/domain/sw_commands/tests/it/save_span.rs
   - crates/domain/sw_commands/tests/it/wait_item.rs
   - crates/ui/sw_script_ui/tests/it/tile.rs

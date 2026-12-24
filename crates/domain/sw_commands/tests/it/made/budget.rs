@@ -53,10 +53,16 @@ async fn what_a_recording_has_not_sealed_yet_leaves_a_script_no_room() {
     }
     recorded(&bench, tape, 2 * ROUNDS as usize).await;
     let held = storage(&bench).await;
-    assert!(held.in_memory.get() < MIB / 2, "the recording lies in open chunks, not in the store's count: {held:?}");
+    assert!(
+        held.in_memory.get() < MIB / 2,
+        "the recording lies in open chunks, not in the store's count: {held:?}"
+    );
     let refused = append(&bench, log, vec![item(1, words("after"))]).await;
     assert!(matches!(refused, Err(CallError::Unavailable(_))), "what is open counts: {refused:?}");
     assert!(!storage(&bench).await.full, "the store refused nothing");
     let state = bench.served.capture().state(&Bench::person()).await.expect("readable");
-    assert!(matches!(state, CaptureState::Recording { at, .. } if at == tape), "the recording goes on: {state:?}");
+    assert!(
+        matches!(state, CaptureState::Recording { at, .. } if at == tape),
+        "the recording goes on: {state:?}"
+    );
 }

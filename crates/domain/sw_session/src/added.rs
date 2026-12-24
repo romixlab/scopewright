@@ -7,7 +7,7 @@ use ww_si::Count;
 use ww_si::units::Byte;
 
 /// Most bytes scripts and agents add to one session, unless its store drops its oldest data.
-pub const ADDED_MAX: Count<Byte, u64> = Count::new(4 << 30);
+const ADDED_MAX: Count<Byte, u64> = Count::new(4 << 30);
 /// In a store that drops its oldest data they add at most one part in this many of its RAM limit.
 const DROPPING_PART: u64 = 4;
 

@@ -101,7 +101,6 @@ impl Texts {
 
     /// Takes `stored` and `given`, what the project of `session` holds in the state `stamp`. Whether this is the first
     /// state of that project.
-    // spirit-level: allow(exact-units-plain-number) `given` is a script's number, an id
     fn follow(&mut self, session: SessionId, stamp: Stamp, (given, stored): (u32, Vec<Stored>)) -> bool {
         let store = self.stores.entry(session).or_default();
         let is_first = store.follow(stamp, given, stored);

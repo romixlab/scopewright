@@ -245,8 +245,8 @@ mod tests {
 
     #[test]
     fn a_setting_the_script_does_not_name_is_refused_with_its_name() {
-        let why = refused(r#"{"levle": "1 V"}"#);
-        assert!(why.contains("`levle`") && why.contains("level, count, part"), "{why}");
+        let why = refused(r#"{"leevl": "1 V"}"#);
+        assert!(why.contains("`leevl`") && why.contains("level, count, part"), "{why}");
         let why = settings(&Value::Unit, r#"{"level": 1}"#).expect_err("it names none").to_string();
         assert!(why.contains("`level`"), "{why}");
     }

@@ -114,10 +114,7 @@ fn power_is_the_current_times_the_voltage_of_the_settings() {
 fn a_power_step_that_does_not_go_on_is_refused() {
     for every in ["0 s", "-1 s"] {
         let settings = map([("voltage", text("5 V")), ("every", text(every))]);
-        let amps: Arc<dyn Samples> = Arc::new(FakeSamples {
-            unit: "A".to_owned(),
-            samples: vec![(at(0), 1.0), (at(1), 1.0)],
-        });
+        let amps: Arc<dyn Samples> = Arc::new(FakeSamples { unit: "A".to_owned(), samples: vec![(at(0), 1.0), (at(1), 1.0)] });
         let ran = Rhai.analyse(&example("power"), &amps, &settings, &Limits::default(), Arc::new(|| Go::On));
         let fault = ran.expect_err("it would never end");
         assert!(fault.message.contains("above 0 s"), "{every}: {fault:?}");
@@ -320,11 +317,7 @@ fn modbus_answers_are_cut_by_their_length_and_checked() {
     broken[5] ^= 1;
     let rest = [&read[4..], refused.as_slice(), broken.as_slice()].concat();
     let items = of_uart("modbus", &[&read[..4], &rest]);
-    let expected = [
-        ("function 3", Verdict::Ok),
-        ("refused", Verdict::Ok),
-        ("no answer", Verdict::Bad),
-    ];
+    let expected = [("function 3", Verdict::Ok), ("refused", Verdict::Ok), ("no answer", Verdict::Bad)];
     assert_eq!(told(&items), expected, "two answers, the first over two chunks, and one with a wrong checksum");
     assert_eq!((integer(&items[0], "device"), integer(&items[0], "first")), (1, 300));
     assert_eq!(items[0].bytes.as_slice(), read, "the item keeps its bytes");

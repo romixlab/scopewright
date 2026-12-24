@@ -21,8 +21,8 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use sw_api_types::{ActorId, SessionId, SessionTime};
 use sw_script_api::{
-    LINES_PAGE_MAX, OutputPageOwned, RUNS_KEPT_MAX, RunProgress, SCRIPT_RUNS_MAX, ScriptRunOn, ScriptErrorOwned, ScriptId, ScriptRevision,
-    ScriptRunEventOwned, ScriptRunId, ScriptRunOwned, ScriptRunStateOwned, ScriptUse, TextPlace,
+    LINES_PAGE_MAX, OutputPageOwned, RUNS_KEPT_MAX, RunProgress, SCRIPT_RUNS_MAX, ScriptErrorOwned, ScriptId, ScriptRevision,
+    ScriptRunEventOwned, ScriptRunId, ScriptRunOn, ScriptRunOwned, ScriptRunStateOwned, ScriptUse, TextPlace,
 };
 use wire_weaver::call::BoxFuture;
 use ww_api::prelude::MaxLen;
@@ -502,17 +502,7 @@ impl Drop for Ending<'_> {
 
 /// The work of a run's thread.
 fn work(new: NewRun, run: &Arc<Run>) {
-    let NewRun {
-        text,
-        language,
-        api,
-        table,
-        limits,
-        at_end,
-        cleans_up,
-        keep,
-        ..
-    } = new;
+    let NewRun { text, language, api, table, limits, at_end, cleans_up, keep, .. } = new;
     // the end is told first, then the script's connection leaves
     let _keep = keep;
     let mut ending = Ending { run, at_end, result: None };

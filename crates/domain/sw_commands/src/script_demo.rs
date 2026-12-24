@@ -527,7 +527,12 @@ mod tests {
         let bench = Bench::new();
         let actors = bench.commands.process.actors.clone();
         let agent = Connection(5);
-        let joining = Joining { name: "claude", kind: ActorKind::Agent, face: Face::Mcp, client: None };
+        let joining = Joining {
+            name: "claude",
+            kind: ActorKind::Agent,
+            face: Face::Mcp,
+            client: None,
+        };
         let id = actors.join(agent, &joining, SystemClock::new().now()).expect("the agent joins");
         let demo = block_on(Demo::open(&bench.commands.process, "claude", "try")).expect("the demo opens");
         let api = demo.api(Starter { actors: actors.clone(), id });
@@ -547,7 +552,9 @@ mod tests {
     fn a_demo_holds_no_more_memory_than_one_session_of_the_callers() {
         const MEMORY_MAX: u64 = 8 << 20;
         let bench = Bench::new();
-        bench.commands.set_limits(crate::Limits { memory_max: Count::new(MEMORY_MAX), ..crate::Limits::default() });
+        bench
+            .commands
+            .set_limits(crate::Limits { memory_max: Count::new(MEMORY_MAX), ..crate::Limits::default() });
         let demo = block_on(Demo::open(&bench.commands.process, "roman", "try")).expect("the demo opens");
         demo.commands.use_scripts(Arc::new(Lines), ScriptsSettings::default());
         let (served, cx) = (demo.commands.clone().served(), person());
@@ -560,6 +567,9 @@ mod tests {
         assert_eq!(made.count(), 1, "one beside the first, then no more");
         let open = block_on(served.session().list(&cx)).expect("readable").len();
         let each = locked(&demo.commands.process.limits).memory_max.get();
-        assert!(each * u64::try_from(open).expect("a few") <= MEMORY_MAX, "{open} sessions of {each} bytes in a session of {MEMORY_MAX}");
+        assert!(
+            each * u64::try_from(open).expect("a few") <= MEMORY_MAX,
+            "{open} sessions of {each} bytes in a session of {MEMORY_MAX}"
+        );
     }
 }

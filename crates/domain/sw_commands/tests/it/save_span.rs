@@ -188,10 +188,7 @@ async fn a_refusal_says_what_is_wrong() {
     let text = of_text(&bench).await;
     let before = tapes(&bench).await;
     let empty = TimeRange { start: ms(2), end: ms(2) };
-    let first = TimeRange {
-        start: SessionTime::new(Nanos::new(i64::MIN)),
-        end: ms(10),
-    };
+    let first = TimeRange { start: SessionTime::new(Nanos::new(i64::MIN)), end: ms(10) };
     let refusals = [
         (empty, "the range is empty"),
         (span(20, 30), "no item lies in the range"),

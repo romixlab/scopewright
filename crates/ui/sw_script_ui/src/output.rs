@@ -194,7 +194,9 @@ fn take_back(ui: &mut Ui, view: &ScriptView, left: &LeftOnOwned) -> Option<Back>
 fn path(ui: &mut Ui, left: &LeftOnOwned) {
     let path = left.path.as_str();
     let label = ui.label(RichText::new(path).monospace());
-    Tip::new(path).text("The script switched it on or wrote it, and did not take it back before it ended").show(label);
+    Tip::new(path)
+        .text("The script switched it on or wrote it, and did not take it back before it ended")
+        .show(label);
 }
 
 #[cfg(test)]
@@ -206,9 +208,7 @@ mod tests {
     use std::sync::{Arc, Mutex};
     use sw_api_types::{ActorId, SessionTime};
     use sw_panel_testkit::{Bench, shows, snapshot_options};
-    use sw_script_api::{
-        ScriptId, ScriptInfoOwned, ScriptRevision, ScriptRunEventOwned, ScriptRunId, ScriptTextOwned, ScriptUse,
-    };
+    use sw_script_api::{ScriptId, ScriptInfoOwned, ScriptRevision, ScriptRunEventOwned, ScriptRunId, ScriptTextOwned, ScriptUse};
     use ve_widget::Widget;
     use ww_api::prelude::MaxLen;
     use ww_si::{Count, Index, Nanos};
@@ -308,7 +308,11 @@ mod tests {
     fn a_property_gets_its_value_from_before_back() {
         let mut view = left_on();
         let mut run = view.run().cloned().expect("a run");
-        let mode = LeftOnOwned { path: text("devices.pw0.plug.vbus_mode"), off: None, before: Some(text("\"ForceOff\"")) };
+        let mode = LeftOnOwned {
+            path: text("devices.pw0.plug.vbus_mode"),
+            off: None,
+            before: Some(text("\"ForceOff\"")),
+        };
         run.left_on = MaxLen::new(vec![mode]).expect("one");
         view.follow(ScriptRunEventOwned::Info(run));
         let (bench, asked) = (Bench::start(), Asked::default());
@@ -316,7 +320,10 @@ mod tests {
         let mut h = bench.show(Box::new(tile), vec2(520.0, 260.0));
         h.get_by_label("Put back devices.pw0.plug.vbus_mode").click();
         h.run_steps(2);
-        let back = Back::Write { path: "devices.pw0.plug.vbus_mode".to_owned(), before: "\"ForceOff\"".to_owned() };
+        let back = Back::Write {
+            path: "devices.pw0.plug.vbus_mode".to_owned(),
+            before: "\"ForceOff\"".to_owned(),
+        };
         assert_eq!(asked.lock().expect("no test panicked").take(), Some(ScriptAsk::TakeBack(back)));
     }
 

@@ -137,13 +137,21 @@ mod tests {
         let after = |old: &str, new, by| compared((old, &vec![None; old.lines().count()]), new, by).authors;
         let guarded = "let a = 1;\nif ready {\nerase();\n}\nprint(a);";
         let bare = "let a = 1;\nerase();\nprint(a);";
-        assert_eq!(after(guarded, bare, agent), [None, agent, agent], "the call without its condition, and what follows");
+        assert_eq!(
+            after(guarded, bare, agent),
+            [None, agent, agent],
+            "the call without its condition, and what follows"
+        );
         assert_eq!(after(guarded, bare, None), [None; 3], "a person knows what they took away");
         assert_eq!(after("a\nb\nc", "b\nc", agent), [agent, None], "the first line went");
         assert_eq!(after("a\nb\nc", "a\nb", agent), [None, agent], "the last line went");
         assert_eq!(after("a\nx\nx\nb", "a\nx\nb", agent), [None, None, agent], "one of two equal lines went");
         assert_eq!(after("a\nb\nc\nd", "a\nc\nb\nd", agent), [None, agent, agent, agent], "two lines changed places");
-        assert_eq!(after("a\nb\nc", "a\n1\nc", agent), [None, agent, None], "a line put in the place of another one says it");
+        assert_eq!(
+            after("a\nb\nc", "a\n1\nc", agent),
+            [None, agent, None],
+            "a line put in the place of another one says it"
+        );
     }
 
     #[test]

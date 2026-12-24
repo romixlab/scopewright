@@ -68,6 +68,8 @@ struct Look {
     row: f32,
     /// The height of a message below a line.
     message: f32,
+    /// The thickness of the line under what is wrong.
+    under: f32,
     inks: Inks,
 }
 
@@ -471,6 +473,7 @@ impl Look {
         Self {
             row: ui.fonts_mut(|fonts| fonts.row_height(&font)),
             message: ui.spacing().interact_size.y + ui.spacing().item_spacing.y,
+            under: tokens.stroke.thick,
             font,
             inks: Inks {
                 plain: colors.text,
@@ -531,7 +534,7 @@ fn job(text: &str, faults: &[Fault], look: &Look) -> LayoutJob {
         let under = spots.iter().filter(|spot| spot.under.contains(&from)).max_by_key(|spot| spot.is_error);
         if let Some(spot) = under {
             let ink = if spot.is_error { look.inks.error } else { look.inks.warning };
-            format.underline = Stroke::new(1.5, ink);
+            format.underline = Stroke::new(look.under, ink);
         }
         let below = spots.iter().filter(|spot| spot.line.contains(&from)).count();
         format.line_height = Some(look.row + below as f32 * look.message);

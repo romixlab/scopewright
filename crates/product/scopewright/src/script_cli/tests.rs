@@ -4,7 +4,8 @@ use std::io::Read as _;
 use std::process::ExitCode;
 use sw_api::sw_api_types::{ActorId, SessionTime};
 use sw_script_api::{
-    OutputLineOwned, ScriptId, ScriptRevision, ScriptRunEventOwned, ScriptRunId, ScriptRunOn, ScriptRunOwned, ScriptRunStateOwned, ScriptUse,
+    OutputLineOwned, ScriptId, ScriptRevision, ScriptRunEventOwned, ScriptRunId, ScriptRunOn, ScriptRunOwned, ScriptRunStateOwned,
+    ScriptUse,
 };
 use ww_api::prelude::MaxLen;
 use ww_si::{Count, Index, Nanos};

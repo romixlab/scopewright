@@ -76,7 +76,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A script tile: write, check, run, pause and stop scripts, see their output and what they left on (SCR-1).
 - `scopewright script check` and `script test` check a script and run it on the demo dongle, without a window (SCR-1).
 - Scripts are saved with the project; before a first run a card lists what a script will do (SCR-1).
-- A script can decode a UART or an I2C bus, and the Decoders panel shows how fast each decoder decodes (DEC-6).
+- A script can decode a UART or an I2C bus; the Decoders panel shows how fast each decoder decodes (DEC-6).
 - Scripts and agents save a span of time as its own tape and wait for the next matching item (SCR-1).
 - Scripts come with a page of syntax, and agents get a guide topic for writing, running and stopping them (SCR-1).
 - A script can be an analysis: its tracks follow the lane, its settings and its text (SCR-4).

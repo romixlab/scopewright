@@ -95,7 +95,7 @@ pub fn message(message: &str) -> MaxLen<String, MESSAGE_MAX> {
 
 /// `path` as a script writes it: a device by its role alone, or by `devices["bench-left"]` when the role is no name.
 #[must_use]
-pub fn as_written(path: &str, table: &Table) -> String {
+pub(crate) fn as_written(path: &str, table: &Table) -> String {
     let spelled = table.spelled(path);
     spelled.strip_prefix("devices.").map_or_else(|| spelled.clone(), str::to_owned)
 }

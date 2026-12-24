@@ -45,7 +45,7 @@ const MISSED_AFTER: Millis<u32> = Millis::new(200);
 const EVENTS_PER_FRAME_MAX: usize = 1_024;
 
 /// The menu's entry.
-pub const SCRIPT_INFO: WidgetInfo = WidgetInfo {
+const SCRIPT_INFO: WidgetInfo = WidgetInfo {
     base_title: TITLE,
     group_path: "",
     tags: &["script", "rhai", "program", "analysis", "decoder", "automation"],
@@ -61,6 +61,7 @@ inventory::submit!(WidgetKind {
 });
 
 /// The tile.
+// spirit-level: allow(dead-pub) the tests of the tile show it, and the menu makes it through `inventory`
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ScriptWidget {
@@ -366,7 +367,11 @@ impl Tile {
                     if let Some((memory, paths)) = self.asked.take() {
                         ask::ran(ctx, memory, paths);
                     }
-                    let said = if matches!(did, Did::Started) { "Started" } else { "Allowed: it runs on the tracks it is given" };
+                    let said = if matches!(did, Did::Started) {
+                        "Started"
+                    } else {
+                        "Allowed: it runs on the tracks it is given"
+                    };
                     said.to_owned()
                 }
                 Did::Unseen { on, revision } => {

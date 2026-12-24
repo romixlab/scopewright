@@ -133,7 +133,6 @@ fn is_of(value: &Value, unit: &DynUnit) -> bool {
 }
 
 /// The first `letters` of `text`.
-// spirit-level: allow(exact-units-plain-number) a length of a text, as `chars` counts it
 fn clipped(text: &str, letters: usize) -> String {
     text.chars().take(letters).collect()
 }
@@ -476,8 +475,8 @@ mod tests {
         assert_eq!(error, "`every` takes a time, this is a current (5 mA)");
         let error = refused("capture.live", &given(Value::Flag(true)));
         assert!(error.ends_with("this is a flag (true)"), "{error}");
-        let error = refused("capture.live", &Args::Named(vec![("evry".to_owned(), quantity("1 s"))]));
-        assert!(error.contains("no field `evry`"), "{error}");
+        let error = refused("capture.live", &Args::Named(vec![("evrey".to_owned(), quantity("1 s"))]));
+        assert!(error.contains("no field `evrey`"), "{error}");
     }
 
     #[test]

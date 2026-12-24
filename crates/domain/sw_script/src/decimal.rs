@@ -181,7 +181,11 @@ fn printed(value: f64) -> String {
 /// For NaN and infinity.
 pub fn number_of(quantity: &DynQuantity) -> Result<f64, String> {
     // the number of a point of a scale counts from the scale's zero
-    let exact = if quantity.origin.is_none() { in_unit(quantity, &quantity.unit) } else { None };
+    let exact = if quantity.origin.is_none() {
+        in_unit(quantity, &quantity.unit)
+    } else {
+        None
+    };
     exact.and_then(Decimal::to_f64).map_or_else(|| finite(quantity.to_f64()), Ok)
 }
 

@@ -109,7 +109,6 @@ pub(crate) struct OutputFile {
     folder: Option<PathBuf>,
     /// What tells the files of one app apart.
     name: String,
-    // spirit-level: allow(exact-units-plain-number) bytes against the length of a line, which is a usize
     room: u64,
     open: Option<(PathBuf, BufWriter<File>)>,
 }

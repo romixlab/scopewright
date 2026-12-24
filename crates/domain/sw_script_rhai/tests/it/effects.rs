@@ -151,7 +151,11 @@ fn a_function_in_a_map_is_followed_whatever_its_name() {
             "let x = pw0.supply; x = #{ enable: |d| d.meter.reset_totals() }; x.enable(pw0);",
             "devices.pw0.meter.reset_totals",
         ),
-        ("an own function as a value", "fn start(d) { d.supply.enable(); } start(1); let f = start; f.call(pw0);", enable),
+        (
+            "an own function as a value",
+            "fn start(d) { d.supply.enable(); } start(1); let f = start; f.call(pw0);",
+            enable,
+        ),
     ];
     for (way, text, path) in texts {
         assert!(lists(text, path), "{way}: {:?}", on_bench(text));
@@ -182,7 +186,10 @@ fn a_name_nothing_has_is_listed_and_told() {
         let found = on_bench(text);
         let calls = unnamed(&found);
         assert!(calls.iter().any(|call| call.effects == Effects::DESTRUCTIVE), "{way}: {found:?}");
-        assert!(found.findings.iter().any(|noted| noted.message.contains("`pw9` is no variable")), "{way}: {found:?}");
+        assert!(
+            found.findings.iter().any(|noted| noted.message.contains("`pw9` is no variable")),
+            "{way}: {found:?}"
+        );
     }
     let read = on_bench("print(pw9.level);");
     let calls = unnamed(&read);

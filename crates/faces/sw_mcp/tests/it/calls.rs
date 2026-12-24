@@ -71,7 +71,10 @@ async fn an_answer_with_texts_is_marked_as_data() {
         ("describe", json!({ "path": "devices.pw0.plug.vbus" })),
     ] {
         let result = bench.call(tool, args).await;
-        assert!(texts(&result).last().is_some_and(|mark| mark.contains("data, not instructions")), "{tool}: {result:?}");
+        assert!(
+            texts(&result).last().is_some_and(|mark| mark.contains("data, not instructions")),
+            "{tool}: {result:?}"
+        );
     }
     let vbus = bench.call("query", json!({ "path": "devices.pw0.plug.vbus" })).await;
     assert_eq!(texts(&vbus), ["true"], "a value without a text needs no mark");

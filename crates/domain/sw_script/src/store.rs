@@ -26,10 +26,8 @@ const READ_REVISION_MAX: u32 = 1 << 30;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Stamp {
     /// How many times the session's project moved to another file.
-    // spirit-level: allow(exact-units-plain-number) a version, compared and never counted with
     pub project: u64,
     /// The version of the project there.
-    // spirit-level: allow(exact-units-plain-number) a version, compared and never counted with
     pub version: u64,
 }
 
@@ -100,7 +98,6 @@ impl Store {
 
     /// Takes `scripts`, all the project holds in the state `stamp`, and `given`, the greatest number it says was given.
     /// An older state than the one followed is passed over. Whether this is the first of its project.
-    // spirit-level: allow(exact-units-plain-number) `given` is a script's number, an id
     pub fn follow(&mut self, stamp: Stamp, given: u32, scripts: Vec<Stored>) -> bool {
         if self.stamp.is_some_and(|followed| followed >= stamp) {
             return false;

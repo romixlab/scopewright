@@ -8,7 +8,7 @@ use sw_script_api::{LEFT_ON_MAX, LEFT_VALUE_MAX, LeftOnOwned};
 use ww_api::prelude::MaxLen;
 
 /// Most properties whose value from before the run is kept, and most commands that are to be taken back.
-pub const WRITTEN_MAX: usize = 1_024;
+pub(crate) const WRITTEN_MAX: usize = 1_024;
 
 /// What switches on, and what switches the same off.
 const PAIRS: [(&str, &str); 4] = [("enable", "disable"), ("on", "off"), ("start", "stop"), ("connect", "disconnect")];
@@ -208,7 +208,10 @@ mod tests {
     fn a_command_that_was_stopped_takes_nothing_off_the_list() {
         let table = Table::default();
         let (on, off) = ("devices.pw0.plug.enable", "devices.pw0.plug.disable");
-        let mut left_on = LeftOn { commands: vec![(on.to_owned(), off.to_owned())], ..LeftOn::default() };
+        let mut left_on = LeftOn {
+            commands: vec![(on.to_owned(), off.to_owned())],
+            ..LeftOn::default()
+        };
         for path in [on, off] {
             left_on.may_have_done(path, &Op::Call(Args::None), &table);
             assert_eq!(paths(&left_on), [on], "after {path} it may still be on, and is listed once");

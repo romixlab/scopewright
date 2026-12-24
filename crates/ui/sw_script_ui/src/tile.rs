@@ -124,6 +124,7 @@ fn run(ui: &mut Ui, view: &ScriptView, waiting: Option<&'static str>, asks: &mut
     if ui.add(ActionButton::new(label, help).primary().disabled_because(why)).clicked() {
         asks.extend(view.start(ScriptRunOn::Session, view.waits_for_yes()));
     }
+    // spirit-level: allow(ui-hover-text) the tip below shows on it
     let menu = ui.menu_button("⏷", |ui| {
         let why = waiting.or_else(|| view.why_no_run(ScriptRunOn::Demo));
         let help = "Runs it on a demo dongle in a session of its own. No device of yours is touched.";

@@ -53,11 +53,7 @@ pub struct RunHost {
 impl RunHost {
     /// The host of `run`, which calls `api`, within `limits`, and says to `cleans_up` which calls take back what the
     /// run did.
-    pub(crate) fn new(
-        run: Arc<Run>,
-        (api, table): (Api, Arc<Table>),
-        (limits, cleans_up): (Limits, Option<Arc<dyn CleansUp>>),
-    ) -> Self {
+    pub(crate) fn new(run: Arc<Run>, (api, table): (Api, Arc<Table>), (limits, cleans_up): (Limits, Option<Arc<dyn CleansUp>>)) -> Self {
         let known = Mutex::new(Known { table, again: None });
         let time = run.time.clone();
         Self {

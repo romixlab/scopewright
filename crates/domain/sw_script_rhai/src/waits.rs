@@ -280,7 +280,9 @@ impl Waits {
 
 /// Whether `one` and `other` are the same track.
 fn is_same(one: &Value, other: &Value) -> bool {
-    let (Value::Map(one), Value::Map(other)) = (one, other) else { return false };
+    let (Value::Map(one), Value::Map(other)) = (one, other) else {
+        return false;
+    };
     ["run", "track"].iter().all(|name| field(one, name) == field(other, name))
 }
 

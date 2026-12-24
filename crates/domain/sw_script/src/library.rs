@@ -19,7 +19,7 @@ use sw_script_api::{SCRIPT_NAME_MAX, SCRIPT_TEXT_MAX};
 /// The file extension of a script.
 const EXTENSION: &str = "rhai";
 /// Most scripts the library lists.
-pub const LIBRARY_MAX: usize = 1024;
+const LIBRARY_MAX: usize = 1024;
 /// Longest list of texts read: far more than [crate::known::KNOWN_MAX] lines.
 const LIST_BYTES_MAX: u64 = 1 << 20;
 

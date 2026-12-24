@@ -8,9 +8,9 @@ use ww_si::{Count, Millis};
 pub type Steps = Count<Step, u64>;
 
 /// Most bytes all variables of a script hold together.
-pub const MEMORY_MAX: Count<Byte, u64> = Count::new(256_000_000);
+const MEMORY_MAX: Count<Byte, u64> = Count::new(256_000_000);
 /// Most bytes the output of one run takes on the disk.
-pub const OUTPUT_FILE_MAX: Count<Byte, u64> = Count::new(100_000_000);
+const OUTPUT_FILE_MAX: Count<Byte, u64> = Count::new(100_000_000);
 
 /// The limits of one script.
 ///

@@ -71,7 +71,6 @@ pub(super) struct StoreSamples {
     window: Option<TickSpan>,
     timeline: SeriesTimeline,
     /// How many stretches the timeline has.
-    // spirit-level: allow(exact-units-plain-number) counted as work alone
     stretches: u64,
     /// From the first sample read to the last.
     whole: Option<(SessionTime, SessionTime)>,

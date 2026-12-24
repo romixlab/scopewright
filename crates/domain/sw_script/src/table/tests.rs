@@ -81,9 +81,9 @@ fn the_names_below_an_area_are_one_level_deep() {
 fn a_name_that_nearly_fits_gives_the_nearest() {
     let table = with_device();
     for (path, meant) in [
-        ("session.history.udno", "undo"),
-        ("session.histroy.undo", "history"),
-        ("sesion.history.undo", "session"),
+        ("session.history.unod", "undo"),
+        ("session.ihstory.undo", "history"),
+        ("esssion.history.undo", "session"),
         ("pw0.session.history.und", "undo"),
         ("pw1.session.history.undo", "pw0"),
     ] {
@@ -104,7 +104,7 @@ fn a_name_that_nearly_fits_gives_the_nearest() {
 #[test]
 fn wrong_letters_are_counted() {
     for (a, b, wrong) in [
-        ("level", "levle", 1),
+        ("level", "leevl", 1),
         ("level", "level", 0),
         ("", "ab", 2),
         ("undo", "redo", 2),
@@ -136,7 +136,10 @@ fn a_level_reached_by_many_paths_is_held_once() {
     let mut table = Table::default();
     table.add("", &[], &Arc::new(model));
     let item = |path: &str| table.command(path).expect(path).item.clone();
-    assert!(Arc::ptr_eq(&item("again0.history.undo"), &item("again7.history.undo")), "one item, not a copy for each path");
+    assert!(
+        Arc::ptr_eq(&item("again0.history.undo"), &item("again7.history.undo")),
+        "one item, not a copy for each path"
+    );
 }
 
 #[test]
@@ -150,17 +153,22 @@ fn a_device_with_too_many_commands_takes_no_room_from_the_next() {
     let small = crate::fake_table().iter().next().expect("a command").model.clone();
     let mut large = (*small).clone();
     let area = large.root.items.iter().find(|item| item.ident == "session").expect("an area").clone();
-    large.root.items = (0..COMMANDS_MAX).map(|number| {
-        let mut again = area.clone();
-        again.ident = format!("again{number}");
-        again
-    }).collect();
+    large.root.items = (0..COMMANDS_MAX)
+        .map(|number| {
+            let mut again = area.clone();
+            again.ident = format!("again{number}");
+            again
+        })
+        .collect();
     let mut table = crate::fake_table();
     table.add("devices.pw0.", &[], &Arc::new(large));
     table.add("devices.pw1.", &[], &small);
     assert!(table.command("devices.pw1.session.history.undo").is_some(), "`pw1` has its commands");
     assert!(table.is_cut_at("pw0.again9.nothing"), "`pw0` has more than the table");
-    assert!(!table.is_cut_at("pw1.session.nothing") && !table.is_cut_at("session.nothing"), "the others are whole");
+    assert!(
+        !table.is_cut_at("pw1.session.nothing") && !table.is_cut_at("session.nothing"),
+        "the others are whole"
+    );
 }
 
 #[test]
@@ -170,7 +178,10 @@ fn a_name_that_would_be_code_is_left_out() {
     area.ident = "x(); session.close".to_owned();
     let mut table = Table::default();
     table.add("devices.pw0.", &[], &Arc::new(model));
-    assert!(table.iter().all(|command| !command.path.contains("x()")), "a completion would write it into the text");
+    assert!(
+        table.iter().all(|command| !command.path.contains("x()")),
+        "a completion would write it into the text"
+    );
     assert!(table.is_cut_at("pw0"), "and it is said that something is missing");
 }
 
@@ -253,7 +264,12 @@ fn a_role_that_is_no_word_is_named_in_brackets() {
         assert_eq!(table.spelled(&format!("devices.{role}.session.list")), spelled);
         assert_eq!(table.spelled(&format!("{role}.session.list")), spelled);
         assert_eq!(table.rooted(&spelled), format!("devices.{role}.session.list"), "and back");
-        assert!(crate::help::help(&format!("{role}.session.list"), &table).expect(role).example.starts_with(&spelled));
+        assert!(
+            crate::help::help(&format!("{role}.session.list"), &table)
+                .expect(role)
+                .example
+                .starts_with(&spelled)
+        );
     }
     for path in ["pw0.session.list", "devices.pw0.session.list", "session.list", "default.x"] {
         assert_eq!(table.spelled(path), path);
@@ -264,6 +280,6 @@ fn a_role_that_is_no_word_is_named_in_brackets() {
 #[test]
 fn a_function_of_the_language_is_near_too() {
     let table = with_device();
-    assert_eq!(table.nearest("session.wait_eror").as_deref(), Some("wait_error"));
+    assert_eq!(table.nearest("session.wait_errur").as_deref(), Some("wait_error"));
     assert_eq!(table.nearest("session.wait_error"), None, "nothing is wrong with it");
 }

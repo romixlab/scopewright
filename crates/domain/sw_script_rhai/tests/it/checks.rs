@@ -202,9 +202,9 @@ fn another_quantity_is_told_with_both() {
 
 #[test]
 fn a_wrong_name_is_told_with_the_near_one() {
-    let said = errors("pw0.set_levle(q(\"3.3 V\"));");
+    let said = errors("pw0.set_leevl(q(\"3.3 V\"));");
     assert!(said.len() == 1, "{said:?}");
-    assert!(said[0].contains("`pw0.set_levle` names no command, did you mean `set_level`"), "{said:?}");
+    assert!(said[0].contains("`pw0.set_leevl` names no command, did you mean `set_level`"), "{said:?}");
 }
 
 #[test]
@@ -217,8 +217,8 @@ fn a_wrong_count_of_arguments_is_told_with_the_right_ones() {
 
 #[test]
 fn a_wrong_key_of_a_map_is_named() {
-    let argument = errors("pw0.set_level(#{ levle: q(\"1 V\") });");
-    assert!(argument.len() == 1 && argument[0].contains("`levle`"), "{argument:?}");
+    let argument = errors("pw0.set_level(#{ leevl: q(\"1 V\") });");
+    assert!(argument.len() == 1 && argument[0].contains("`leevl`"), "{argument:?}");
     let field = errors("pw0.plug.vbus_mode = #{ ForceOn: #{ max_volts: q(\"5 V\") } };");
     assert!(
         field.len() == 1 && field[0].contains("`max_volts`") && field[0].contains("`max_voltage`"),
