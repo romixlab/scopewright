@@ -107,7 +107,7 @@ impl Drawn {
         // a tile that shows another project stays the active one
         timeline.set_id(id);
         timeline.set_play_clock(Arc::clone(&clock));
-        timeline.set_decoders(Arc::new(described::decoders(commands)));
+        timeline.set_decoders(Arc::new(described::decoders(commands.describers(), commands.known_types())));
         timeline.set_lane_actions(actions);
         timeline.set_selection_actions(spans);
         timeline.set_lane_notes(Some(notes::lane_notes(Arc::clone(captures.store()), commands.clone())));

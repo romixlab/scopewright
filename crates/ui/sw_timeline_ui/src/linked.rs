@@ -214,7 +214,7 @@ impl Reading {
         let counts = described.clocks.get(&def.clock.get()).map(Clock::key);
         let shift = shift_of(captures, counts)?.ok_or(TableError::OtherClock { track: track.track, clock: counts })?;
         let held = store.read_run(track.run)?;
-        let decoder = decoders(commands).for_run_track(&def.items, RunAt::new(track.run, &held));
+        let decoder = decoders(commands.describers(), commands.known_types()).for_run_track(&def.items, RunAt::new(track.run, &held));
         Ok(Self { store, track, decoder, label: def.label.clone(), clock, shift })
     }
 
