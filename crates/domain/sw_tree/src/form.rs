@@ -8,7 +8,7 @@
 
 mod hint;
 
-pub use hint::{Hint, docs, words};
+pub use hint::{Hint, docs, label, words};
 
 use crate::value::{self, ValueError};
 use eventfull_module_api::misleads;
@@ -204,8 +204,8 @@ impl Field {
         };
         match self {
             Self::Bool(on) => if *on { "on" } else { "off" }.to_owned(),
-            Self::Choice(choice) if choice.fields.is_empty() => choice.variant.clone(),
-            Self::Choice(choice) => format!("{} ({})", choice.variant, all(&choice.fields)),
+            Self::Choice(choice) if choice.fields.is_empty() => label(&choice.variant),
+            Self::Choice(choice) => format!("{} ({})", label(&choice.variant), all(&choice.fields)),
             Self::Group(group) => all(&group.fields),
             Self::Maybe { inner: None, .. } => "none".to_owned(),
             Self::Maybe { inner: Some(inner), .. } => inner.brief(model),
