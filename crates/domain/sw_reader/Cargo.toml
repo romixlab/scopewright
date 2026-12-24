@@ -23,6 +23,8 @@ ww_quantity = { workspace = true }
 ww_self = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["information", "counting"] }
 # the definitions of tracks, and the samples of series
+# the definitions of the types a file only names (PLAT-77)
+ww_snapshots = { workspace = true }
 ww_tape = { workspace = true, features = ["std"] }
 
 [dev-dependencies]

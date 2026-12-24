@@ -21,6 +21,7 @@ mod activity;
 mod calls;
 mod catalogue;
 mod guide;
+mod json_text;
 mod marks;
 mod path;
 mod pictures;

@@ -10,17 +10,16 @@ use eventfull_view::card::{Mark, Tone as CardTone};
 use eventfull_view::decode::{Cells, Decoder, Decoders, ItemType, NumberField, Tooltip};
 use eventfull_view::known_types::KnownTypes;
 use std::sync::Arc;
-use sw_commands::Commands;
 use sw_describe::{Describe, Describers, FieldValue, Place, Tone};
 
 /// What the inspector calls the app where a definition is the app's own.
 const APP: &str = "Scopewright";
 
-/// The decoders of the item types `commands` tell, which read a type the file only names by the definitions the app
-/// knows (PLAT-77).
-pub fn decoders(commands: &Commands) -> Decoders {
-    let mut decoders = described(commands.describers());
-    if let Some(known) = commands.known_types() {
+/// The decoders of the item types `describers` tell, which read a type the file only names by the definitions `known`
+/// to the app (PLAT-77).
+pub fn decoders(describers: &Describers, known: Option<&'static ww_snapshots::Set>) -> Decoders {
+    let mut decoders = described(describers);
+    if let Some(known) = known {
         decoders.set_known_types(KnownTypes::new(APP, known));
     }
     decoders

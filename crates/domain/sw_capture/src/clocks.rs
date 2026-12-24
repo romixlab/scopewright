@@ -49,6 +49,15 @@ impl SessionClock {
         Clock::with_tick_resolution(self.key, ClockOrigin::Boot, nanoseconds(), "host".into())
     }
 
+    /// The clock as a question names it: every session of a project calls its own "host", this one is "session".
+    ///
+    /// # Errors
+    ///
+    /// [ClockError] when the clock cannot be made.
+    pub fn named(&self) -> Result<Clock, ClockError> {
+        Clock::with_tick_resolution(self.key, ClockOrigin::Boot, nanoseconds(), "session".into())
+    }
+
     /// Its map onto [WALL_CLOCK], from the Unix epoch on.
     pub(crate) fn anchor(&self) -> ClockMap {
         ClockMap::offset(self.key, WALL_CLOCK, Tick(self.wall_zero.0.saturating_neg()), Tick(0))
@@ -81,6 +90,12 @@ impl Placement {
     /// it.
     pub fn shift(&self, clock: ClockKey) -> Option<Ticks> {
         self.shifts.get(&clock).copied()
+    }
+
+    /// Each clock placed, as a map onto `session`, the session's own: that one has none.
+    pub fn maps(&self, session: ClockKey) -> Vec<ClockMap> {
+        let others = self.shifts.iter().filter(|(clock, _)| **clock != session);
+        others.map(|(clock, shift)| ClockMap::offset(*clock, session, Tick(0), Tick(shift.0))).collect()
     }
 }
 

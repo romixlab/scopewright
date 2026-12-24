@@ -5,10 +5,10 @@ use crate::read;
 use std::sync::Arc;
 use sw_api_types::{SessionTime, SourceRefOwned, TapeRun, TimeRange, TrackRef};
 use sw_capture_api::{
-    Appended, CaptureError, CaptureState, FoundOwned, ItemDetailOwned, ItemPageOwned, ItemPlace, ItemQueryOwned, ItemViewOwned,
-    LIVE_TRACKS_MAX, MADE_TRACKS_MAX, MADE_VALUES_MAX, MadeItemOwned, Measure, MeasurementOwned, NewTracksOwned, RECORD_SOURCES_MAX,
-    RecordSpecOwned, SampleBlockOwned, SamplesSpec, SoughtOwned, SpanSpecOwned, StoppedTapeOwned, TrackFilterOwned, TrackPageOwned,
-    TrackSummaryOwned, TrackTick, WaitSpecOwned, WaitedOwned,
+    Appended, AskErrorOwned, CaptureError, CaptureState, FoundOwned, ItemDetailOwned, ItemPageOwned, ItemPlace, ItemQueryOwned,
+    ItemViewOwned, JsonTextOwned, LIVE_TRACKS_MAX, MADE_TRACKS_MAX, MADE_VALUES_MAX, MadeItemOwned, Measure, MeasurementOwned,
+    NewTracksOwned, RECORD_SOURCES_MAX, RecordSpecOwned, SampleBlockOwned, SamplesSpec, SoughtOwned, SpanSpecOwned, StoppedTapeOwned,
+    TrackFilterOwned, TrackPageOwned, TrackSummaryOwned, TrackTick, WaitSpecOwned, WaitedOwned,
 };
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error, ItemStream};
@@ -120,12 +120,22 @@ impl sw_capture_api::Capture for CaptureArea<'_> {
         crate::wait::item(self.process, cx, &wait).await
     }
 
+    async fn questions(&self, _cx: &CallContext) -> Result<JsonTextOwned, CallError<AskErrorOwned>> {
+        read::listed()
+    }
+
+    async fn ask(&self, cx: &CallContext, question: JsonTextOwned) -> Result<JsonTextOwned, CallError<AskErrorOwned>> {
+        let session = self.process.session(cx);
+        read::ask(self.process, &session, &question).await
+    }
+
     async fn samples(
         &self,
         cx: &CallContext,
         spec: SamplesSpec,
     ) -> Result<Result<((), ItemStream<SampleBlockOwned>), CaptureError>, Error> {
-        match crate::bulk::samples(self.process, cx, spec) {
+        let session = self.process.session(cx);
+        match read::samples(&session, spec).await {
             Ok(blocks) => Ok(Ok(((), blocks))),
             Err(error) => error.into_api().map(Err),
         }

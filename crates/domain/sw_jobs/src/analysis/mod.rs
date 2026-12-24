@@ -462,12 +462,17 @@ pub(crate) fn failed<S>(kind: &Kind<S>, error: &dyn core::error::Error) {
     );
 }
 
-/// The runs that draw on the lane of `track` in `store`: those its puts show, then those this process writes that
-/// hold it, such as a recording that runs.
+/// The runs that draw on the lane of `track` in `store`, each once: those its puts show, the oldest put first, then
+/// those this process writes that hold it, such as a recording that runs.
 pub fn runs_over(store: &Store, track: TrackId) -> Vec<RunId> {
     let Ok(shown) = store.snapshot() else { return Vec::new() };
-    let put: BTreeSet<_> = shown.layers(track).iter().map(|layer| layer.run).collect();
-    let written = shown.runs.iter().filter(|(run, written)| !put.contains(run) && written.tracks.contains_key(&track));
-    let written: Vec<RunId> = written.map(|(run, _)| *run).collect();
-    put.into_iter().chain(written).collect()
+    let mut seen = BTreeSet::new();
+    let put = shown.layers(track).iter().map(|layer| layer.run);
+    let mut runs: Vec<RunId> = put.filter(|run| seen.insert(*run)).collect();
+    let written = shown
+        .runs
+        .iter()
+        .filter(|(run, written)| !seen.contains(run) && written.tracks.contains_key(&track));
+    runs.extend(written.map(|(run, _)| *run));
+    runs
 }

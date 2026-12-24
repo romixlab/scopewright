@@ -2,7 +2,7 @@
 //! track.
 
 use crate::series::value_bytes;
-use crate::value::{ItemField, ratio};
+use crate::value::{ItemField, ItemNumber, ratio};
 use core::fmt::Write as _;
 use serde_json::Value as Json;
 use ww_quantity::{DynQuantity, DynUnit};
@@ -106,6 +106,11 @@ impl Numbers {
             unit: Unit::of(unit.as_ref()),
             axes: axes.collect(),
         })
+    }
+
+    /// How many channels of one number each a sample has: none for pairs and for a grid.
+    pub(crate) fn channels(&self) -> usize {
+        if self.axes.is_empty() && self.parts == 1 { self.lanes } else { 0 }
     }
 
     /// What one item is called: a sample, or a time step of a grid.
@@ -272,6 +277,15 @@ impl Sampled<'_> {
         }
         let number = NumericValue::F64(self.number_of(*stored)?);
         Some(DynQuantity::new(Prefix::Unit, number, self.of.unit.known.clone()?))
+    }
+
+    /// The number of `channel`; `None` for bits, pairs and the cells of a grid.
+    pub(crate) fn channel(&self, channel: usize) -> Option<ItemNumber<'_>> {
+        let stored = self.stored.get(channel).filter(|_| channel < self.of.channels())?;
+        Some(ItemNumber {
+            number: self.number_of(*stored)?,
+            unit: self.of.unit.text.as_str().into(),
+        })
     }
 
     fn field(&self, name: String, stored: Stored) -> ItemField {
