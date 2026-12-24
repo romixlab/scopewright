@@ -25,7 +25,7 @@ fn end<T>(slot: &Weak<Mutex<Slot<T>>>) {
 }
 
 /// The readers of one value; past `MAX` readers, a new one replaces the oldest, whose stream then ends.
-pub(crate) struct Watchers<T, const MAX: usize> {
+pub struct Watchers<T, const MAX: usize> {
     slots: Vec<Weak<Mutex<Slot<T>>>>,
 }
 
@@ -37,7 +37,7 @@ impl<T, const MAX: usize> Default for Watchers<T, MAX> {
 
 impl<T: Clone, const MAX: usize> Watchers<T, MAX> {
     /// A new reader, whose first value is `now`.
-    pub(crate) fn watch(&mut self, now: T) -> Latest<T> {
+    pub fn watch(&mut self, now: T) -> Latest<T> {
         self.slots.retain(|slot| slot.strong_count() > 0);
         if self.slots.len() >= MAX {
             end(&self.slots.remove(0));
@@ -48,7 +48,7 @@ impl<T: Clone, const MAX: usize> Watchers<T, MAX> {
     }
 
     /// Gives `value` to every reader, in place of a value it has not taken.
-    pub(crate) fn publish(&mut self, value: &T) {
+    pub fn publish(&mut self, value: &T) {
         self.slots.retain(|slot| {
             let Some(slot) = slot.upgrade() else {
                 return false;
@@ -70,7 +70,7 @@ impl<T, const MAX: usize> Drop for Watchers<T, MAX> {
 }
 
 /// One reader's stream: the newest value it has not taken; it ends when its [Watchers] drop it.
-pub(crate) struct Latest<T> {
+pub struct Latest<T> {
     slot: Arc<Mutex<Slot<T>>>,
 }
 

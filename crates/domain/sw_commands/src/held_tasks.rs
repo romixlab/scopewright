@@ -13,8 +13,8 @@ pub struct HeldTasks {
 }
 
 impl HeldTasks {
-    /// Holds the work named `name`, such as [SAVE_TASK](crate::SAVE_TASK) or the disk work of
-    /// [OPEN_TASK](crate::OPEN_TASK), and hands the rest to `rest`.
+    /// Holds the work named `name`, such as `sw_commands::SAVE_TASK` or the disk work of
+    /// `sw_commands::OPEN_TASK`, and hands the rest to `rest`.
     pub fn new(name: &'static str, rest: Arc<dyn Tasks>) -> Self {
         Self { name, rest, held: Mutex::default() }
     }
