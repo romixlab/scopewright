@@ -6,6 +6,7 @@
 mod made;
 
 use futures_lite::future::block_on;
+use std::cell::Cell;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -63,6 +64,8 @@ fn use_of(text: &str) -> ScriptUse {
 struct Bench {
     served: Served,
     mock: MockPortwright,
+    /// The scripts made so far: each needs a name of its own.
+    made: Cell<usize>,
 }
 
 impl Bench {
@@ -72,14 +75,24 @@ impl Bench {
         let commands = Commands::new(Arc::new(actors), clock, Arc::new(Threads), [7; 16]);
         commands.use_scripts(Arc::new(Rhai), ScriptsSettings::default());
         commands.mount("pw0", mock.api()).expect("pw0 is a role");
-        Self { served: commands.served(), mock }
+        Self { served: commands.served(), mock, made: Cell::new(0) }
+    }
+
+    /// A new script with `text`, under a name no other one has.
+    fn script(&self, text: &str) -> NewScriptOwned {
+        self.made.set(self.made.get() + 1);
+        NewScriptOwned {
+            name: MaxLen::new(format!("example {}", self.made.get())).expect("a name"),
+            used_as: use_of(text),
+            text: MaxLen::new(text.to_owned()).expect("a text"),
+        }
     }
 
     /// What the check finds in `text`, each with its severity.
     fn findings(&self, text: &str) -> Vec<(Severity, String)> {
         block_on(async {
             let scripts = self.served.scripts();
-            let script = scripts.create(&person(), new_script(text)).await.expect("the script is made");
+            let script = scripts.create(&person(), self.script(text)).await.expect("the script is made");
             let report = scripts.check(&person(), script).await.expect("the script is checked");
             let findings = report.findings.iter();
             findings
@@ -92,7 +105,7 @@ impl Bench {
     fn run(&self, text: &str) -> (ScriptRunStateOwned, Vec<String>) {
         let scripts = self.served.scripts();
         let run: ScriptRunId = block_on(async {
-            let script = scripts.create(&person(), new_script(text)).await.expect("the script is made");
+            let script = scripts.create(&person(), self.script(text)).await.expect("the script is made");
             let revision = scripts.get(&person(), script).await.expect("it is there").info.revision;
             let spec = ScriptRunSpec { script, revision, on: ScriptRunOn::Session, seen: true };
             scripts.run(&person(), spec).await.expect("it starts")
@@ -118,14 +131,6 @@ impl Bench {
 
 fn person() -> CallContext {
     CallContext::local()
-}
-
-fn new_script(text: &str) -> NewScriptOwned {
-    NewScriptOwned {
-        name: MaxLen::new("example".to_owned()).expect("a name"),
-        used_as: use_of(text),
-        text: MaxLen::new(text.to_owned()).expect("a text"),
-    }
 }
 
 #[test]
@@ -170,7 +175,7 @@ fn the_supply_is_measured_and_goes_off() {
     bench.mock.with(|state| state.reading.current = Ampere::milli(120));
     let (state, lines) = bench.run(&example("supply_measure"));
     assert_eq!(state, ScriptRunStateOwned::Done, "{lines:?}");
-    assert_eq!(lines, ["voltage: 5 V", "current: 120 mA"], "what the meter reads");
+    assert_eq!(lines, ["voltage: 5 V", "current: 0.12 A"], "what the meter reads");
     assert_eq!(bench.mode(), "ForceOff", "its on_end switched it off");
 }
 
@@ -180,13 +185,13 @@ fn the_limits_pass_one_device_and_fail_another() {
     bench.mock.with(|state| state.reading.current = Ampere::milli(120));
     let (state, lines) = bench.run(&example("limits"));
     assert_eq!(state, ScriptRunStateOwned::Done, "both values are within: {lines:?}");
-    let passed = ["PASS voltage: 5 V, from 4.75 V to 5.25 V", "PASS current: 120 mA, from 50 mA to 500 mA"];
+    let passed = ["PASS voltage: 5 V, from 4.75 V to 5.25 V", "PASS current: 0.12 A, from 50 mA to 0.5 A"];
     assert_eq!(lines, passed, "a line for each value");
 
     bench.mock.with(|state| state.reading.current = Ampere::milli(700));
     let (state, lines) = bench.run(&example("limits"));
     assert!(matches!(state, ScriptRunStateOwned::Failed { .. }), "too much current: {state:?}");
-    assert!(lines[1].starts_with("FAIL current: 700 mA"), "{lines:?}");
+    assert!(lines[1].starts_with("FAIL current: 0.7 A"), "{lines:?}");
     assert_eq!(bench.mode(), "ForceOff", "also after the failure");
 }
 
@@ -274,11 +279,13 @@ fn appended(host: &FakeHost, track: &str) -> Vec<(Value, f64)> {
         .collect()
 }
 
+/// `values` are `expected` to six digits: a quantity with a fraction may hold an `f32`.
 #[track_caller]
 fn assert_near(values: impl IntoIterator<Item = f64>, expected: &[f64]) {
     let values: Vec<f64> = values.into_iter().collect();
-    let is_near = values.len() == expected.len() && values.iter().zip(expected).all(|(a, b)| (a - b).abs() < 1e-6);
-    assert!(is_near, "{values:?} is not {expected:?}");
+    let near = |(value, wanted): (&f64, &f64)| (value - wanted).abs() < 1e-6 * wanted.abs().max(1.0);
+    let are_near = values.len() == expected.len() && values.iter().zip(expected).all(near);
+    assert!(are_near, "{values:?} is not {expected:?}");
 }
 
 #[test]
@@ -404,7 +411,7 @@ fn a_day_is_logged_with_its_progress() {
     crate::run(&example("day_log"), &host).expect("it runs");
     let lines = host.lines();
     assert_eq!(lines.len(), 24, "a line each hour");
-    assert_eq!(lines[23], "hour 24: 100 mA to 159 mA");
+    assert_eq!(lines[23], "hour 24: 0.1 A to 0.159 A");
     assert_eq!(sw_script::Host::now(&*host), at(24 * 3_600_000), "a day went by");
     let told = host.progress_said().expect("it tells its progress");
     assert_eq!((told.done.get(), told.of.get()), (1440, 1440), "all of it");
