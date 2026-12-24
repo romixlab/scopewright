@@ -35,14 +35,13 @@ type Look = Box<dyn Fn(Steps) -> Go + Send + Sync>;
 
 /// The steps of one engine.
 ///
+/// It counts them itself: a call that a native function makes, as `map` does for each item, counts on a copy of Rhai's
+/// own count, which then forgets it.
+///
 /// One thread runs the script, so its counters need no order between them.
 pub struct Meter {
-    /// All steps: the machine's and those added.
+    /// All steps.
     now: AtomicU64,
-    /// The steps the machine counted.
-    machine: AtomicU64,
-    /// The steps of work done outside the machine.
-    added: AtomicU64,
     /// The count at the last look.
     looked: AtomicU64,
     /// The count at the last command or wait, from which the limit counts.
@@ -58,8 +57,6 @@ impl Meter {
     pub fn install(engine: &mut Engine, steps_max: Steps, look: Look) -> Arc<Self> {
         let meter = Arc::new(Self {
             now: AtomicU64::new(0),
-            machine: AtomicU64::new(0),
-            added: AtomicU64::new(0),
             looked: AtomicU64::new(0),
             since: AtomicU64::new(0),
             ended: AtomicU8::new(NONE),
@@ -67,14 +64,13 @@ impl Meter {
             look,
         });
         let counting = meter.clone();
-        engine.on_progress(move |steps| counting.count(steps));
+        engine.on_progress(move |_| counting.count(Steps::new(1)));
         meter
     }
 
-    /// Notes that the machine is at `steps`; a value ends the script, and the script cannot catch it.
-    fn count(&self, steps: u64) -> Option<Dynamic> {
-        self.machine.store(steps, Ordering::Relaxed);
-        let steps = steps.saturating_add(self.added.load(Ordering::Relaxed));
+    /// Counts `more` steps; a value ends the script, and the script cannot catch it.
+    fn count(&self, more: Steps) -> Option<Dynamic> {
+        let steps = self.now.load(Ordering::Relaxed).saturating_add(more.get());
         self.now.store(steps, Ordering::Relaxed);
         let done = steps.saturating_sub(self.looked.load(Ordering::Relaxed));
         if done >= STEPS_PER_LOOK.get() {
@@ -92,9 +88,7 @@ impl Meter {
     /// Counts `steps` of work done outside the machine, before it is done; `false` when the script ends instead.
     #[must_use]
     pub fn spend(&self, steps: Steps) -> bool {
-        let added = self.added.load(Ordering::Relaxed).saturating_add(steps.get());
-        self.added.store(added, Ordering::Relaxed);
-        self.count(self.machine.load(Ordering::Relaxed)).is_none()
+        self.count(steps).is_none()
     }
 
     /// Counts the limit anew: the script called a command or waited.
@@ -102,9 +96,9 @@ impl Meter {
         self.since.store(self.now.load(Ordering::Relaxed), Ordering::Relaxed);
     }
 
-    /// Starts over for a machine that counts from zero.
+    /// Starts over for the next call of a script.
     pub fn begin(&self) {
-        for counter in [&self.now, &self.machine, &self.added, &self.looked, &self.since] {
+        for counter in [&self.now, &self.looked, &self.since] {
             counter.store(0, Ordering::Relaxed);
         }
         self.ended.store(NONE, Ordering::Relaxed);
