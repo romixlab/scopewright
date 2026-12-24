@@ -412,6 +412,49 @@ async fn a_script_that_keeps_failing_waits_longer_each_time_and_fails_with_the_r
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_new_text_replaces_the_one_that_follows_a_recording() {
+    let lab = Lab::on(Bench::new());
+    let script = lab.script("mean").await;
+    let (capture, mut writer, input) = converter(&lab.bench, 1);
+    writer.push_samples(&(0..10).collect::<Vec<i16>>()).expect("written");
+    let first = lab.try_start(input, script, "").await.expect("begun");
+    a_round().await;
+
+    let revision = lab.edit(script, "mean and more").await;
+    a_round().await;
+    assert_eq!(lab.job(Some(first)).await.state, JobStateOwned::Cancelled, "the old text ends");
+    let now = lab.one().await;
+    assert_eq!(now.revision, revision, "the lane shows the new one's result");
+    assert_ne!(now.job, Some(first), "from a job of its own");
+    assert_eq!(lab.job(now.job).await.state, JobStateOwned::Running, "which follows the recording");
+    assert_eq!(lab.language.runs(), 2, "each text ran once");
+
+    drop(writer);
+    capture.close().expect("closed");
+    assert_eq!(lab.bench.ended(now.job.expect("a job")).await, JobStateOwned::Done);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_removed_script_ends_while_it_follows_a_recording() {
+    let lab = Lab::on(Bench::new());
+    let script = lab.script("mean").await;
+    let (_capture, mut writer, input) = converter(&lab.bench, 1);
+    writer.push_samples(&(0..10).collect::<Vec<i16>>()).expect("written");
+    let job = lab.try_start(input, script, "").await.expect("begun");
+    a_round().await;
+    let made = lab.one().await;
+
+    lab.bench.served.scripts().remove(&lab.cx, script).await.expect("removed");
+    a_round().await;
+    assert_eq!(lab.job(Some(job)).await.state, JobStateOwned::Cancelled, "its job ends");
+    writer.push_samples(&(10..20).collect::<Vec<i16>>()).expect("written");
+    tokio::time::advance(Duration::from_millis(1_001)).await;
+    a_round().await;
+    assert_eq!(lab.language.runs(), 1, "and it runs no more");
+    assert_eq!(lab.one().await.output, made.output, "what it made stays");
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_cancelled_first_run_leaves_no_result() {
     let lab = Lab::on(Bench::new());
     let (input, script) = (lab.series(), lab.script("mean").await);

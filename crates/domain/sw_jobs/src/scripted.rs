@@ -7,7 +7,8 @@
 //!
 //! A script is run again when its input grows, its settings change or its text changes. A text that failed over an input
 //! that ended is not run again before it changes ([Scripted::tried]); while the input grows, its lane tells the error
-//! and the next samples run it again ([tries]). A script that waits for its first Run is never started, whoever asks:
+//! and the next samples run it again ([tries]). A new text ends the job that runs the one before; removing the script
+//! ends its jobs, and what they made stays. A script that waits for its first Run is never started, whoever asks:
 //! its lane has a job that failed with the reason ([wait]). The first Run calls [text_changed].
 
 mod menu;
@@ -256,18 +257,20 @@ pub(crate) fn fill<H: Host>((session, actor): (&Arc<H>, ActorId)) {
     rerun((session, actor), |_| true);
 }
 
-/// Runs the parts of script `script` again, as its text changed or got its first Run; `actor` is who did that. A part
-/// whose job another one started counts as theirs.
+/// Runs the parts of script `script` again, as its text changed or got its first Run, or ends them, as it was removed;
+/// `actor` is who did that. A part whose job another one started counts as theirs.
 pub fn text_changed<H: Host>(session: &Arc<H>, actor: ActorId, script: ScriptId) {
     rerun((session, actor), |of| of == script);
 }
 
-/// Runs each part again whose script, one `ours` names, has a text it was not tried with.
+/// Runs each part again whose script, one `ours` names, has a text it was not tried with; a job that still runs the text
+/// before ends. The parts of a script that is gone end.
 fn rerun<H: Host>((session, actor): (&Arc<H>, ActorId), ours: impl Fn(ScriptId) -> bool) {
     // no list is locked while the scripts are read
     let all = whole::due(&KIND, &**session, |part| ours(part.settings.script));
     for (at, span, settings, job) in all {
         let Some(source) = session.script(settings.settings.script) else {
+            whole::ask_to_stop(&KIND, &**session, at);
             continue;
         };
         if !settings.is_behind((source.revision, source.waits)) {
