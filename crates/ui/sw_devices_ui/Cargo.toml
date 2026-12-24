@@ -24,6 +24,8 @@ sw_devices = { workspace = true }
 sw_dfu = { workspace = true }
 # the root trait of a connected device's API, whose dedicated view Connect opens
 sw_tree = { workspace = true }
+# the model of that API, as the device tells it
+ww_self = { workspace = true, features = ["std"] }
 # the feed of the panel's reads and commands
 ve_basics = { workspace = true }
 # the parts every device panel is drawn with

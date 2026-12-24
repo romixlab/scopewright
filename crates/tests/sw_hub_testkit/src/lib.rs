@@ -22,6 +22,8 @@ use ww_si::units::Item;
 use ww_si::{Count, Secs, Timed};
 
 pub use network::NetworkDevice;
+/// Finds the API snapshots the devices of this crate leave out, by the lock file of this workspace: no network.
+pub use tests_common::resolver;
 
 /// The firmware line the device's summary gives: its name, version and commit.
 pub const FIRMWARE: &str = "hub_testkit_fw 1.2.3-rc.1 (a1b2c3d-dirty)";
@@ -33,8 +35,9 @@ pub const CLOCK: DeviceMicros<u32> = DeviceMicros::from_raw(1_000_000);
 /// opens the device and reads its API, which on a loaded PC takes longer than the client's default of 1 s.
 pub const ANSWER_MAX: Secs<u32> = Secs::new(25);
 
-/// Bytes an event of one of the device's streams takes at most.
-const EVENT_MAX: usize = 64;
+/// Bytes an event of the device takes at most: one of its streams, or a piece of its introspection, which wire_weaver
+/// sends in pieces of 128 bytes.
+const EVENT_MAX: usize = 256;
 
 /// A running hub with one device behind it.
 pub struct TestHub {

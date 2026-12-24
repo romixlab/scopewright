@@ -3,6 +3,7 @@
 
 use core::fmt;
 use std::future::Future;
+use std::sync::Arc;
 use sw_api::Caller;
 use sw_api::sw_api_types::{DeviceKeyOwned, RoleBindingOwned, RoleOwned, WidgetRefOwned};
 use sw_api::sw_devices_api::{DeviceInfoOwned, DeviceRoute, DeviceSourcesOwned, HubError, LABEL_MAX};
@@ -13,6 +14,7 @@ use ve_theme::Tone;
 use wire_weaver::CallContext;
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
+use ww_self::ApiBundleOwned;
 
 /// A device label as the command takes it.
 pub(crate) type Label = MaxLen<String, LABEL_MAX>;
@@ -179,17 +181,25 @@ async fn open(api: &Caller, cx: &CallContext, view: Open) -> Result<(), String> 
 /// The dedicated view of the root trait of the API of the device connected as `role`, as the generic view's "open
 /// all" finds it (`sw_tree::walk`); `None` for an API without one or a device that answers no introspection.
 async fn root_view(api: &Caller, role: &RoleOwned) -> Result<Option<&'static WidgetKind>, String> {
-    let reached = sw_tree::device::reach(api.clone(), role.0.as_str().to_owned()).await;
-    let Reached::Up { model: Some(model), .. } = reached.map_err(|e| e.to_string())? else {
+    let Some(model) = api_model(api, role).await? else {
         return Ok(None);
     };
     let root = trait_of(&model.root, &model).map_err(|e| e.to_string())?;
     Ok(views_of(&root.krate, &root.name).next())
 }
 
+/// The model of the API of the device connected as `role`; `None` for a device that answers no introspection.
+pub(crate) async fn api_model(api: &Caller, role: &RoleOwned) -> Result<Option<Arc<ApiBundleOwned>>, String> {
+    let reached = sw_tree::device::reach(api.clone(), role.0.as_str().to_owned()).await;
+    match reached.map_err(|e| e.to_string())? {
+        Reached::Up { model, .. } => Ok(model),
+        Reached::Absent => Ok(None),
+    }
+}
+
 /// Connects the device of `role`; the role it has then. A device whose product shows only once it is connected, such as
 /// that of a browser page, is named anew after it.
-async fn connected(api: &Caller, cx: &CallContext, role: RoleOwned) -> Result<RoleOwned, String> {
+pub(crate) async fn connected(api: &Caller, cx: &CallContext, role: RoleOwned) -> Result<RoleOwned, String> {
     let of_role = |device: &DeviceInfoOwned| device.role.as_ref() == Some(&role);
     let before = listed(api, cx).await?.into_iter().find(of_role);
     api.hub().connect(cx, role.clone()).await.map_err(|e| e.to_string())?;
@@ -198,16 +208,8 @@ async fn connected(api: &Caller, cx: &CallContext, role: RoleOwned) -> Result<Ro
     Ok(now.and_then(|device| device.role).unwrap_or(role))
 }
 
-async fn listed(api: &Caller, cx: &CallContext) -> Result<Vec<DeviceInfoOwned>, String> {
+pub(crate) async fn listed(api: &Caller, cx: &CallContext) -> Result<Vec<DeviceInfoOwned>, String> {
     Ok(api.hub().devices(cx).await.map_err(|e| e.to_string())?.into_inner())
-}
-
-/// Connects the first device listed and opens its view: the dedicated one of its API, else the generic one.
-pub(crate) async fn open_first(api: &Caller, cx: &CallContext) -> Result<(), String> {
-    let role = listed(api, cx).await?.into_iter().find_map(|device| device.role);
-    let role = connected(api, cx, role.ok_or("no device is listed")?).await?;
-    let view = root_view(api, &role).await?.map_or(DEVICE_API, |view| view.kind);
-    open_widget(api, view, role, "").await
 }
 
 /// Connects the device of `role` and opens its dedicated view once (DEV-20).

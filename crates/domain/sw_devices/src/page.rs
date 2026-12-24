@@ -13,6 +13,7 @@ use sw_api::sw_devices_api::{API_NAME_MAX, FIRMWARE_MAX, LOCATION_MAX};
 use tokio::sync::oneshot;
 use wire_weaver::call::{BoxFuture, Error};
 use wire_weaver::slot::MountBackend;
+use wire_weaver_client::snapshots::Resolver;
 use wire_weaver_client::ww_si::Secs;
 use wire_weaver_client::{ClientConfig, ClientKind, ClientMeta, ConnectionState, DynClient};
 
@@ -39,6 +40,8 @@ struct Inner {
     /// `ws:<host>`.
     key: String,
     url: String,
+    /// Finds the traits of shared crates that the device leaves out of its API's description.
+    snapshots: &'static Resolver,
     spawn: Spawn,
     state: Mutex<State>,
 }
@@ -74,12 +77,14 @@ impl Api {
 }
 
 impl PageDevice {
-    /// The device at `url`, `ws://<host>/ww`; its connections run on `spawn`.
+    /// The device at `url`, `ws://<host>/ww`; its connections run on `spawn`. `snapshots` finds the
+    /// traits of shared crates that the device names without describing them: a page has no folder of them and fetches none.
     #[must_use]
-    pub fn new(url: &str, spawn: Spawn) -> Self {
+    pub fn new(url: &str, snapshots: &'static Resolver, spawn: Spawn) -> Self {
         let inner = Inner {
             key: format!("ws:{}", host_of(url)),
             url: url.to_owned(),
+            snapshots,
             spawn,
             state: Mutex::default(),
         };
@@ -127,6 +132,7 @@ impl Inner {
         let meta = ClientMeta::new().kind(ClientKind::Gui).app_version(env!("CARGO_PKG_VERSION"));
         ClientConfig::new()
             .client_meta(meta)
+            .resolver(self.snapshots)
             .websocket_urls(vec![self.url.clone()])
             .link_setup_timeout(ANSWER_MAX.into())
     }

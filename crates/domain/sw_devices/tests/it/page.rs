@@ -7,7 +7,7 @@ use tokio::sync::watch;
 use tokio::task::LocalSet;
 
 fn port(url: &str) -> PageDevice {
-    PageDevice::new(url, Arc::new(|work| drop(tokio::spawn(work))))
+    PageDevice::new(url, sw_hub_testkit::resolver(), Arc::new(|work| drop(tokio::spawn(work))))
 }
 
 fn followed(port: &PageDevice) -> watch::Receiver<Option<Listing>> {
