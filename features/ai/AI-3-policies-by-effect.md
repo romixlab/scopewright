@@ -33,6 +33,8 @@ A person may approve one action, grant a device for the session, or let an agent
 - Closing a project without saving it and deleting a tape ask each time too, except in a project that the caller itself
   made in this run with a command (`session.new`, `session.demo`), until another caller does more there than read: the
   person, another agent, or a script. A script and its starter are two callers. An opened project is nobody's own.
+  What another caller puts in through a comparison counts there too (`compare::route`). These commands run in the
+  project the gate checked: a caller on another one by then is refused (`reaching::checked`).
 - No grant covers such a call, nor one that opens or compares projects for an agent of another PC, or changes what all
   projects share: it asks each time, and its question offers no grant. Every other question names the device and the
   effects that a grant covers. A test walks the API: a destructive command asks each time or is listed with the reason
