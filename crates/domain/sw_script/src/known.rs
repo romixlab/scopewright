@@ -1,5 +1,5 @@
-//! The texts of analyses and decoders this person, or an agent of theirs, wrote or ran on this PC. A script that came
-//! with someone else's project is not among them and waits for a first run.
+//! The texts of scripts this person, or an agent of theirs, wrote on this PC, or the person ran here. A script that came
+//! with someone else's project is not among them: as an analysis or a decoder it waits for a first run.
 
 use sha2::{Digest, Sha256};
 use std::collections::VecDeque;

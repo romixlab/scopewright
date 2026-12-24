@@ -364,13 +364,48 @@ async fn an_agent_never_makes_a_waiting_script_known_by_an_edit_or_a_copy() {
 
     let bench = with_scripts(Bench::on_files());
     bench.served.session().open(&Bench::person(), at(&file)).await.expect("opened");
-    agent(&bench).create("copy", ScriptUse::Analysis, "ripple").await;
-    assert!(called(&person(&bench), "copy").await.waits, "a copy waits as the first one does");
+    for (name, holds) in [("copy", "ripple"), ("near copy", "ripple "), ("a program's", CYCLE)] {
+        agent(&bench).create(name, ScriptUse::Analysis, holds).await;
+        assert!(called(&person(&bench), name).await.waits, "{name:?} waits as the first one does");
+    }
     let ripple = called(&person(&bench), "ripple").await.script;
     agent(&bench).edit(ripple, "ripple, a little changed").await;
     assert!(called(&person(&bench), "ripple").await.waits, "so does a changed one");
+    for name in ["ripple", "copy", "near copy"] {
+        let script = called(&agent(&bench), name).await.script;
+        agent(&bench).remove(script).await.expect("removed");
+    }
+    agent(&bench).create("again", ScriptUse::Analysis, "ripple").await;
+    assert!(called(&person(&bench), "again").await.waits, "and one made anew after the first one is gone");
+    bench.served.session().new(&Bench::agent(), text("bench B")).await.expect("room for one more");
+    agent(&bench).create("elsewhere", ScriptUse::Analysis, "ripple ").await;
+    assert!(called(&agent(&bench), "elsewhere").await.waits, "in another project too");
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_an_agent_writes_is_known_while_no_script_came_from_elsewhere() {
+    let kept = tempfile::tempdir().expect("a folder that outlives the bench");
+    let file = kept.path().join("theirs.wwt");
+    from_elsewhere(&file).await;
+
+    let bench = with_scripts(Bench::on_files());
     agent(&bench).create("own", ScriptUse::Analysis, "the agent's own").await;
-    assert!(!called(&person(&bench), "own").await.waits, "what the person's agent writes here is known at once");
+    assert!(!called(&person(&bench), "own").await.waits, "an agent of the person wrote it");
+    bench.served.session().open(&Bench::person(), at(&file)).await.expect("opened");
+    for name in ["ripple", "sensor"] {
+        let script = called(&person(&bench), name).await.script;
+        assert_eq!(refusal(person(&bench).run(script, false).await), ScriptsError::NotAProgram, "no program");
+    }
+    let power = called(&person(&bench), "power").await.script;
+    person(&bench).runs_through(power).await;
+    let Bench { root, commands, served, .. } = bench;
+    // the project file is free once the app is gone
+    drop((commands, served));
+
+    let bench = with_scripts(Bench::on_files_again(root, [8; 16], crate::WALL_ZERO, sw_commands::Limits::default()));
+    bench.served.session().open(&Bench::person(), at(&file)).await.expect("opened");
+    agent(&bench).create("next", ScriptUse::Analysis, "the agent's next").await;
+    assert!(!called(&person(&bench), "next").await.waits, "the person ran every script of the project");
 }
 
 #[tokio::test(start_paused = true)]

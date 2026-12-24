@@ -8,7 +8,8 @@
 //! - The person sees what a program does before its first run, and again when the list grew ([ScriptsArea::seen]).
 //! - An agent runs a program with its own permissions. Whether it says that the list was seen changes nothing.
 //! - An analysis and a decoder run by themselves when their input grows. One that came with a project waits until the
-//!   person asks to run it here; no agent and no script ends that wait.
+//!   person asks to run it here; no agent and no script ends that wait. Once the app met a script from elsewhere, what
+//!   an agent writes waits too: it may be that script under another name.
 
 mod texts;
 
@@ -249,8 +250,9 @@ impl<'a> ScriptsArea<'a> {
         Ok(Ready { text, table, trust, language, settings })
     }
 
-    /// Notes that the person who starts the script `text` saw what it does, `listed`, or refuses while they did not. An
-    /// agent is asked at each call instead, and what it says about the list counts for nothing.
+    /// Notes that the person who starts the script `text` saw what it does, `listed`, or refuses while they did not. Its
+    /// text is known on this PC then. An agent is asked at each call instead, and what it says about the list counts for
+    /// nothing.
     async fn seen(
         &self,
         cx: &CallContext,
@@ -261,7 +263,7 @@ impl<'a> ScriptsArea<'a> {
         if self.caller(cx)?.kind != ActorKind::Person {
             return Ok(());
         }
-        let is_new = {
+        let (is_new, is_known) = {
             let mut texts = locked(&self.process.scripts.texts);
             let was_seen = texts.saw(session.id, text, &listed).map_err(CallError::Api)?;
             if confirm == ConfirmScript::WhenNew && !spec.seen && !was_seen {
@@ -277,8 +279,11 @@ impl<'a> ScriptsArea<'a> {
             if spec.seen || was_seen {
                 store.sees(spec.script, listed.clone());
             }
-            spec.seen && !was_seen
+            (spec.seen && !was_seen, texts.knows(&text.text))
         };
+        if !is_known {
+            texts::remember(self.process, List::Known, text.text.to_string()).await;
+        }
         if is_new {
             texts::remember(self.process, List::Seen, texts::with_list(&text.text, &listed)).await;
         }

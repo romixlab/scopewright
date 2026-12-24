@@ -35,8 +35,11 @@ const LEFT_OUT_LOGGED_MAX: usize = 16;
 #[derive(Default)]
 pub(crate) struct Texts {
     stores: HashMap<SessionId, Store>,
-    /// The analyses and decoders this person, or an agent of theirs, wrote or ran on this PC.
+    /// The scripts this person, or an agent of theirs, wrote on this PC, and those the person ran here.
     known: Known,
+    /// Whether a project had a script that is not known, since the app started. It stays so when the script goes: an
+    /// agent may have read it.
+    has_foreign: bool,
     /// The programs the person ran after they saw what they do, each with its list.
     seen: Known,
     /// Whether both were read from the disk.
@@ -84,19 +87,26 @@ impl Texts {
         Ok(is_seen || self.seen.holds(&with_list(&text.text, listed)))
     }
 
-    /// Whether the text `put` holds is known from now on, when an actor of `kind` writes it in `session`. A person's is.
-    /// An agent's is, unless it passes on what came with someone else's project: a script that waits stays waiting
-    /// after the agent's edit, and so does a copy of one. A script's never is.
-    fn may_learn(&self, kind: ActorKind, session: SessionId, put: &Put) -> bool {
-        if put.script.used_as == sw_items::project_script::ScriptPurpose::Program {
-            return false;
-        }
-        let was_waiting = || {
-            let was = self.stores.get(&session).and_then(|store| store.get(ScriptId(put.script.id), &self.known).ok());
-            was.is_some_and(|was| was.info.waits)
-        };
-        let is_copy = || self.stores.values().any(|store| store.has_waiting(&put.script.text, &self.known));
-        kind == ActorKind::Person || (kind == ActorKind::Agent && !was_waiting() && !is_copy())
+    /// Whether a text that an actor of `kind` writes is known from now on. A person's is. An agent's is until the app
+    /// meets a script from elsewhere: what the agent writes then may be that script, a little changed, so it waits for
+    /// the person. A script's never is.
+    fn may_learn(&self, kind: ActorKind) -> bool {
+        kind == ActorKind::Person || (kind == ActorKind::Agent && !self.has_foreign)
+    }
+
+    /// Whether `text` was written or run on this PC.
+    pub(super) fn knows(&self, text: &str) -> bool {
+        self.known.holds(text)
+    }
+
+    /// Takes `stored` and `given`, what the project of `session` holds in the state `stamp`. Whether this is the first
+    /// state of that project.
+    // spirit-level: allow(exact-units-plain-number) `given` is a script's number, an id
+    fn follow(&mut self, session: SessionId, stamp: Stamp, (given, stored): (u32, Vec<Stored>)) -> bool {
+        let store = self.stores.entry(session).or_default();
+        let is_first = store.follow(stamp, given, stored);
+        self.has_foreign = self.has_foreign || store.has_foreign(&self.known);
+        is_first
     }
 }
 
@@ -175,7 +185,8 @@ pub(super) fn follow(process: &Process, session: &Session) {
         (stamp, tapes.scripts())
     };
     let stored = found.scripts.into_iter().map(|script| stored(process, script)).collect();
-    if locked(texts).store(session.id).follow(stamp, found.given, stored) {
+    let is_first = locked(texts).follow(session.id, stamp, (found.given, stored));
+    if is_first {
         note_left_out(&found.left_out);
     }
 }
@@ -231,7 +242,7 @@ pub(super) fn change(
             let store = texts.store(session.id);
             let (planned_on, write) = (store.stamp(), plan(store).map_err(CallError::Api)?);
             let learned = match &write {
-                Write::Text(put) if texts.may_learn(caller.kind, session.id, put) => Some(put.script.text.clone()),
+                Write::Text(put) if texts.may_learn(caller.kind) => Some(put.script.text.clone()),
                 _ => None,
             };
             // before the write, so nobody meets the new text while it waits

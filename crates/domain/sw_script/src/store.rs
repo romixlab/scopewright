@@ -205,10 +205,10 @@ impl Store {
         Ok(ScriptTextOwned { info: kept.info(script, known), text: kept.text.clone() })
     }
 
-    /// Whether a script waits for its first run with exactly `text`.
+    /// Whether a script, a program too, has a text that nobody wrote or ran on this PC.
     #[must_use]
-    pub fn has_waiting(&self, text: &str, known: &Known) -> bool {
-        self.scripts.values().any(|kept| kept.text.as_str() == text && kept.waits(known))
+    pub fn has_foreign(&self, known: &Known) -> bool {
+        self.scripts.values().any(|kept| !known.holds_hash(kept.hash))
     }
 
     /// The agent that changed each line of `script` since the person last ran it.
@@ -528,9 +528,11 @@ mod tests {
         let waits = |id, known: &Known| bench.store.get(id, known).expect("it is there").info.waits;
         assert!(waits(analysis, &known), "nobody ran it here");
         assert!(!waits(program, &known), "a program runs only by hand");
-        assert!(bench.store.has_waiting("fn analyse(i, s) {}", &known), "its text is found");
         known.add("fn analyse(i, s) {}");
         assert!(!waits(analysis, &known), "its text is known now");
+        assert!(bench.store.has_foreign(&known), "the program's text is not");
+        known.add("print(1)");
+        assert!(!bench.store.has_foreign(&known), "now all are");
     }
 
     #[test]
