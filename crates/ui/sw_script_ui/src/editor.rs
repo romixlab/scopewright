@@ -36,6 +36,8 @@ pub(crate) struct Editor {
 
 /// What may be written at the cursor.
 struct Offers {
+    /// The text the places below are places of.
+    of: String,
     /// The character the cursor is at.
     at: usize,
     /// The character the part begun starts at: what is picked replaces the text from here to the cursor.
@@ -128,6 +130,8 @@ impl Editor {
                 ask = Some(fault.clone());
             }
         }
+        // a text of another writer has other characters at the places of the list
+        self.offers.take_if(|offers| offers.of != view.text());
         let id = ui.id().with("script text");
         let pick = self.keys(ui.ctx(), id);
         let look = Look::of(ui);
@@ -242,7 +246,14 @@ impl Offers {
         let is_begun = !begun.is_empty() || text[..byte_of(text, at)].ends_with('.');
         let is_written = matches!(found.entries.as_slice(), [only] if only.name == begun);
         let is_shown = !found.entries.is_empty() && !is_written && (is_asked || is_begun);
-        is_shown.then_some(Self { from, at, list: found.entries, more: found.more.get(), chosen: 0 })
+        is_shown.then(|| Self {
+            of: text.to_owned(),
+            from,
+            at,
+            list: found.entries,
+            more: found.more.get(),
+            chosen: 0,
+        })
     }
 
     /// Draws the list; returns the one clicked.

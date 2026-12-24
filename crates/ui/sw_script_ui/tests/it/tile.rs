@@ -1,7 +1,7 @@
 //! What a person does with the tile, one test for each thing it promises.
 
 use crate::bench::{Session, TEXT, is_disabled, mask_version, write};
-use egui::Key;
+use egui::{Key, Modifiers};
 use egui_kittest::kittest::{By, Queryable as _};
 use sw_panel_testkit::{shows, snapshot_options, texts, until};
 use sw_script_api::{ScriptRunStateOwned, ScriptUse};
@@ -213,6 +213,21 @@ fn a_script_that_switches_a_device_shows_what_it_does_before_it_runs() {
     h.get_by_label("Cancel").click();
     until(&mut h, "no list", |h| h.query_by_label("Cancel").is_none());
     assert!(session.runs().is_empty());
+}
+
+#[test]
+fn the_offers_go_when_another_writer_changes_the_text() {
+    let session = Session::start();
+    let script = session.script("notes", ScriptUse::Program, "portwright0.plug.vbus_mo");
+    let mut h = session.opened(script);
+    h.get_by_label(TEXT).focus();
+    h.run_steps(2);
+    h.key_press_modifiers(Modifiers::CTRL, Key::Space);
+    until(&mut h, "the offer", |h| h.query_by_label("vbus_mode").is_some());
+    session.agent_writes(script, "let volts = 5;\nprint(volts);\nprint(volts + volts);\n");
+    until(&mut h, "the change", |h| shows(h, "was changed elsewhere"));
+    h.run_steps(2);
+    assert!(h.query_by_label("vbus_mode").is_none(), "a pick would write into the other text");
 }
 
 #[test]
