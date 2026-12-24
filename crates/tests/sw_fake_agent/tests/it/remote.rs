@@ -189,6 +189,15 @@ fn the_page_says_why_nothing_starts_there_and_forgets_on_demand() {
 /// Starts a tile of `bench` whose program goes on, then another tile of the same mark, as the same tile is after its
 /// connection was lost; the process of the first, and the second.
 fn started_again(bench: &Bench, file: &Path) -> (u32, Harness<'static, AgentWidget>, Harness<'static, AgentWidget>) {
+    started_after(bench, file, || {})
+}
+
+/// [started_again], with `between` done before the second start.
+fn started_after(
+    bench: &Bench,
+    file: &Path,
+    between: impl FnOnce(),
+) -> (u32, Harness<'static, AgentWidget>, Harness<'static, AgentWidget>) {
     let mut first = bench.tile();
     looked(&mut first);
     press(&mut first, "mine", 0);
@@ -200,6 +209,7 @@ fn started_again(bench: &Bench, file: &Path) -> (u32, Harness<'static, AgentWidg
     here.write(file).expect("a scratch file");
     let mut again = restored(bench, r#"{"tile":8,"preset":"other","name":"Command"}"#);
     looked(&mut again);
+    between();
     press(&mut again, "Start again", 0);
     (pid, first, again)
 }
@@ -224,6 +234,32 @@ fn a_start_ends_what_still_runs_there_of_its_tile() {
     assert!(runs(second.parse().expect("a number")), "the second goes on");
     let killed = std::process::Command::new("kill").args(["-9", second]).status();
     assert!(killed.expect("the system has kill").success(), "nothing of the test stays");
+}
+
+#[test]
+fn a_start_follows_no_link_and_reads_no_pipe() {
+    let bench = Bench::new();
+    let file = with_remote(&bench, Preset::Other, "echo at=$$ is up; cat".to_owned());
+    let there = bench.folder.path().join("there");
+    std::fs::create_dir(&there).expect("a scratch folder");
+    let ssh = format!("for word; do last=$word; done\nXDG_RUNTIME_DIR={} exec /bin/sh -c \"$last\"\n", there.display());
+    script(&bench.folder.path().join("ssh"), &ssh);
+    let kept = bench.folder.path().join("kept");
+    let (pid, _first, mut again) = started_after(&bench, &file, || {
+        let mut runs = std::fs::read_dir(&there).expect("it is there");
+        let run = runs.next().expect("one start").expect("it is read").path();
+        std::fs::rename(&run, &kept).expect("the same disk");
+        std::os::unix::fs::symlink(&kept, there.join("scopewright-link")).expect("a link");
+        let piped = there.join("scopewright-pipe");
+        std::fs::create_dir(&piped).expect("a scratch folder");
+        std::fs::copy(kept.join("tile"), piped.join("tile")).expect("the mark");
+        let made = std::process::Command::new("mkfifo").arg(piped.join("pid")).status();
+        assert!(made.expect("the system has mkfifo").success());
+    });
+    let line = shown(&mut again, " is up");
+    assert!(!line.contains("ends the run"), "{line}");
+    assert!(runs(pid), "what a link leads to is left alone");
+    assert!(kept.join("pid").exists());
 }
 
 #[test]

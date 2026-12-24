@@ -42,7 +42,8 @@ tests:
 - The agent is named with its PC, `Claude@build-1`, and its start text says that it sees that PC's files, not this one's.
 - A lost connection ends the agent. The tile says so, and Resume goes on with the conversation by its id.
 - A start ends first what still runs there of its tile: with a hang-up, then harder. Where it cannot, it says so in the
-  terminal and waits for Enter. It finds the run by a random mark of the tile, which this PC keeps.
+  terminal and waits for Enter. It finds the run by a random mark of the tile, which this PC keeps,
+  in plain files in the user's own folders, never through a link.
 - The start is disabled with the reason: no ssh, no tailnet, or agents turned off in the settings.
 
 What guards the port:

@@ -135,6 +135,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Agents leave room for the person's projects; one in a tile asks before it changes what all projects share (AI-27).
 - Agents and scripts leave at least one project of `session.open_max` to the person, however few it allows (AI-27).
 - On another PC, an installed Scopewright connects the agent only where its help says that it proves the token (AI-32).
+- A start on another PC ends earlier runs of its tile by plain files in the user's own folders (AI-32).
 
 ## [0.35.0] - 2026-12-23
 
