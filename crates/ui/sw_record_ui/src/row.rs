@@ -248,7 +248,7 @@ fn tick(ui: &mut Ui, drawn: &mut Drawn<'_>, source: &SourceInfoOwned, why: Optio
     }
 }
 
-/// The name, cut where the state begins; the card has it whole, with its device and its kind.
+/// The name, cut where the state begins; the tooltip has it whole, with its device and its kind.
 fn name(ui: &mut Ui, drawn: &Drawn<'_>, source: &SourceInfoOwned) {
     let kind = match source.kind {
         SourceKind::Port => "A bus or port of the device",
@@ -258,7 +258,9 @@ fn name(ui: &mut Ui, drawn: &Drawn<'_>, source: &SourceInfoOwned) {
         SourceKind::Property => "A property of the device: its value holds until the next",
         SourceKind::Unknown(_) => "A kind of source a newer Scopewright knows",
     };
-    let label = ui.add(Label::new(source.name.as_str()).truncate().show_tooltip_when_elided(false));
+    let label = ui.add(Label::new(list::short_name(drawn.shown, source)).truncate().show_tooltip_when_elided(false));
+    // read aloud it stands alone, without the heading
+    label.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, source.name.as_str()));
     Tip::new(source.name.as_str())
         .text(kind)
         .foot(Some(format!("Device: {}", device(drawn, source))))

@@ -305,6 +305,7 @@ fn a_program_that_uses_the_input_gives_it_up_on_show_level() {
 
     h.get_by_label("Show level").click_accesskit();
     until(&bench, &mut h, "the card is taken over", |_| bench.sound.streaming(UMC202HD_ID));
+    bench.release(SECOND_BLOCKS);
     until(&bench, &mut h, "the line is gone", |h| !shows(h, "uses this input"));
 }
 

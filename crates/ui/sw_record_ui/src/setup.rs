@@ -76,7 +76,7 @@ fn name(ui: &mut Ui, shown: &Shown, input: Input<'_>) -> Option<Ask> {
     let off = unnamed(input.source.kind, input.info.map(|info| info.state));
     let field = PropertyRow::new(NAME).tooltip("Your name for this device").inline().show(ui, |ui| {
         TextField::new(shown.label(role).unwrap_or_default())
-            .label(format!("Name of {}", shown.called(role)))
+            .label(format!("Name of {}", shown.unnamed(role)))
             .hint(shown.unnamed(role))
             .tooltip("Your name for this device and its inputs. The Devices page shows it too. Empty removes it")
             .id_salt("name")
