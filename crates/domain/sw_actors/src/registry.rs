@@ -130,7 +130,7 @@ impl Registry {
 
     /// Joins the agent of `tile` under its tile's name as given; the same actor for each of its connections.
     ///
-    /// An agent the person stopped stays stopped when it comes back from the same tile under its name; the agent of
+    /// An agent the person stopped or silenced stays so when it comes back from the same tile under its name; the agent of
     /// another tile that got the name since is another one. The stop holds for connections that bring the tile's token:
     /// one without it joins by [Self::join] as a client of no tile, whose calls the policy rules as any client's.
     pub(crate) fn join_named(
@@ -152,10 +152,14 @@ impl Registry {
             return Err(JoinError::BadName);
         }
         let same = actor_id(&kept_name(joining.name, Some(tile)));
-        let stopped = self.entries.iter().any(|e| e.info.id == same && e.tile == Some(tile) && e.info.stopped);
+        let known = self.entries.iter().find(|e| e.info.id == same && e.tile == Some(tile));
+        let (stopped, silenced) = known.map(|e| (e.info.stopped, e.info.silenced)).unwrap_or_default();
         let id = self.enter(connection, (joining.name.to_owned(), Some(tile), joining), now)?;
         if stopped {
             self.set_stopped(id, true).expect("it just joined");
+        }
+        if silenced {
+            self.set_silenced(id, true).expect("it just joined");
         }
         Ok(id)
     }
@@ -201,6 +205,7 @@ impl Registry {
             client,
             since: now,
             stopped: false,
+            silenced: false,
         };
         self.entries.retain(|e| e.info.id != id);
         self.forget_departed();
@@ -343,6 +348,14 @@ impl Registry {
         let entry = self.entries.iter_mut().find(|e| e.info.id == id)?;
         self.moved |= entry.info.stopped != stopped;
         entry.info.stopped = stopped;
+        Some(())
+    }
+
+    /// Silences `id`, or lets it ask again; `None` for an actor not known.
+    pub(crate) fn set_silenced(&mut self, id: ActorId, silenced: bool) -> Option<()> {
+        let entry = self.entries.iter_mut().find(|e| e.info.id == id)?;
+        self.moved |= entry.info.silenced != silenced;
+        entry.info.silenced = silenced;
         Some(())
     }
 

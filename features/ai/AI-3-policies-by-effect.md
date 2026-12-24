@@ -6,6 +6,7 @@ summary: Per actor, device and effect, a command runs, asks or is refused.
 code:
   - crates/domain/sw_commands/src/gate.rs
   - crates/domain/sw_commands/src/reaching.rs
+  - crates/domain/sw_actors/src/refusals.rs
   - crates/ui/sw_actors_ui/src/waiting.rs
 tests:
   - crates/domain/sw_commands/tests/it
@@ -31,6 +32,11 @@ A person may approve one action, grant a device for the session, or let an agent
 - No grant covers such a call, nor one that opens or compares projects for an agent of another PC, or changes what all
   projects share: it asks each time, and its question offers no grant. Every other question names the device and the
   effects that a grant covers.
+- A question the person refused waits 10 s before the same actor may put it again, twice as long after each further
+  refusal, at most about 21 minutes (`sw_actors/src/refusals.rs`). It is the same question whatever its arguments, and a
+  script's counts as its starter's. An approval ends the wait.
+- Silence on a waiting call lets an agent or a tool ask nothing, with its scripts: what would ask is refused, what the
+  policy or a grant allows runs. Let it ask, in its row, undoes it. As a stop, it holds for the tile and the name.
 - The Agents panel answers waiting calls, lists actors and grants, edits the policy and holds the one stop button
   (`sw_actors_ui`). Its Save policy is a plain button. It shows in the Edit menu's Agents window (PLAT-72) and in a widget.
 - A call that starts to wait wakes the window: the bottom bar counts the waiting calls and names the new

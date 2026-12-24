@@ -5,7 +5,7 @@ use crate::model::{Command, Shown};
 use crate::{Ask, Waiting, actors, is_pending, text};
 use egui::{Button, RichText, TextEdit, TextWrapMode, Ui};
 use sw_api::sw_api_types::{
-    ActorInfoOwned, AnswerOwned, ApprovalId, ApprovalOwned, ApprovalStateOwned, Effects, GrantEnd, REASON_MAX, SessionTime,
+    ActorInfoOwned, ActorKind, AnswerOwned, ApprovalId, ApprovalOwned, ApprovalStateOwned, Effects, GrantEnd, REASON_MAX, SessionTime,
 };
 use ve_theme::props::Group;
 use ve_theme::{ActionButton, Tip, Tokens, Tone, UiExt as _};
@@ -156,7 +156,13 @@ fn answers(ui: &mut Ui, actors: &[ActorInfoOwned], approval: &ApprovalOwned, rea
         let field = TextEdit::singleline(reason).hint_text("Why refused (optional)").char_limit(REASON_MAX);
         let field = ui.add(field.desired_width(REASON_WIDTH_POINTS));
         Tip::new("Why refused").text("The reason the agent gets with the refusal").show(field);
-        if ui.danger_button("Refuse", "Refuses this call; the agent gets your reason").clicked() {
+        if ui
+            .danger_button(
+                "Refuse",
+                "Refuses this call; the agent gets your reason. The same command asks again after 10 s, later each time",
+            )
+            .clicked()
+        {
             let why = MaxLen::new(sw_actors::clipped(reason, REASON_MAX)).expect("clipped to REASON_MAX");
             let answer = AnswerOwned::Refuse { why };
             asks.push(Ask {
@@ -164,7 +170,22 @@ fn answers(ui: &mut Ui, actors: &[ActorInfoOwned], approval: &ApprovalOwned, rea
                 what: format!("Refuse {path} for {who}"),
             });
         }
+        silence(ui, actors, approval, asks);
     });
+}
+
+/// "Silence", for an agent or a tool whose questions are too many: a person is never silenced.
+fn silence(ui: &mut Ui, actors: &[ActorInfoOwned], approval: &ApprovalOwned, asks: &mut Vec<Ask>) {
+    let is_person = actors.iter().any(|actor| actor.id == approval.actor && actor.kind == ActorKind::Person);
+    let help = "Refuses this call and all that wait from the same actor, and each later one that would ask you. What needs no \
+                answer still runs. Let it ask, in its row, undoes it";
+    let why_not = is_person.then_some("A person is never silenced: only agents and tools are");
+    if ui.add(ActionButton::new("Silence", help).disabled_because(why_not)).clicked() {
+        asks.push(Ask {
+            command: Command::Silence(approval.actor),
+            what: format!("Silence {}", text::actor_name(actors, approval.actor)),
+        });
+    }
 }
 
 /// The answered, expired and withdrawn calls, under a fold.

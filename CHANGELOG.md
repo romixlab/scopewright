@@ -138,6 +138,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A start on another PC ends earlier runs of its tile by plain files in the user's own folders (AI-32).
 - Ending a recording, opening a project or changing what all share asks each time, whatever was granted (AI-3).
 - The Grant for this session button says which device, effects and calls it covers (AI-3).
+- A question the person refused waits before an agent may put it again, longer each time (AI-3).
+- Silence on a waiting call lets an agent ask nothing more, until Let it ask (AI-3).
 
 ## [0.35.0] - 2026-12-23
 

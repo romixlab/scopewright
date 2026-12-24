@@ -54,6 +54,8 @@ pub struct ActorInfo<'i> {
     pub since: SessionTime,
     /// The stop switch is on for this actor.
     pub stopped: bool,
+    /// The person silenced it: a call of it that would ask is refused without a question.
+    pub silenced: bool,
 }
 
 /// What allowed an act.

@@ -11,6 +11,7 @@ mod grants;
 mod paths;
 mod places;
 mod policy;
+mod refusals;
 mod registry;
 mod ruling;
 mod scripts;
@@ -78,6 +79,8 @@ struct State {
     /// The scripts that run, and on whose behalf.
     scripts: scripts::Scripts,
     approvals: approvals::Approvals,
+    /// The questions a person refused lately.
+    refusals: refusals::Refusals,
     /// The device each role has or had last.
     places: places::Places,
     /// How far an agent's or a tool's file paths reach.
@@ -112,6 +115,7 @@ impl Actors {
             grants: grants::Grants::default(),
             scripts: scripts::Scripts::default(),
             approvals: approvals::Approvals::default(),
+            refusals: refusals::Refusals::default(),
             places: places::Places::default(),
             reach: Reach::default(),
             follower: None,
@@ -321,7 +325,8 @@ impl Actors {
             state.approvals.expire_due(now);
             match answer {
                 AnswerOwned::Once => {
-                    state.approvals.approvable(approval)?;
+                    let taken = state.approvals.approvable(approval)?;
+                    state.refusals.approved(&taken.question);
                     let approved = ApprovalStateOwned::Approved { by, grant: None };
                     state.approvals.settle(approval, approved, Settled::Approved { by, grant: None }).map(|_| ())
                 }
@@ -330,6 +335,7 @@ impl Actors {
                     if taken.each_time {
                         return Err(ActorsError::AsksEachTime);
                     }
+                    state.refusals.approved(&taken.question);
                     let spec = GrantSpecOwned {
                         actor: taken.actor,
                         device: taken.device,
@@ -342,9 +348,9 @@ impl Actors {
                 }
                 AnswerOwned::Unknown(_) => {
                     let why = MaxLen::new("an answer this build does not know".to_owned()).expect("short");
-                    refuse(state, approval, by, why)
+                    refuse(state, approval, (by, why), now)
                 }
-                AnswerOwned::Refuse { why } => refuse(state, approval, by, why),
+                AnswerOwned::Refuse { why } => refuse(state, approval, (by, why), now),
             }
         })
     }
@@ -377,10 +383,27 @@ impl Actors {
         })
     }
 
-    /// Switches the stop off for an actor; a person only.
+    /// Silences an agent or a tool; a person only. Its waiting calls and those of its scripts are refused, and until
+    /// resumed a call of theirs that would ask is refused without a question.
+    pub fn silence(&self, caller: Connection, who: ActorId) -> Result<(), ActorsError> {
+        self.change(|state| {
+            let by = person(state, caller)?;
+            if state.registry.get(who).ok_or(ActorsError::UnknownActor)?.kind == ActorKind::Person {
+                return Err(ActorsError::IsAPerson);
+            }
+            state.registry.set_silenced(who, true).ok_or(ActorsError::UnknownActor)?;
+            let why = MaxLen::new("silenced".to_owned()).unwrap_or_default();
+            end_asked(state, who, &ApprovalStateOwned::Refused { by, why });
+            Ok(())
+        })
+    }
+
+    /// Lifts the stop of an actor, its silence and the waits of its refused questions; a person only.
     pub fn resume(&self, caller: Connection, who: ActorId) -> Result<(), ActorsError> {
         self.change(|state| {
             person(state, caller)?;
+            state.registry.set_silenced(who, false).ok_or(ActorsError::UnknownActor)?;
+            state.refusals.forget(who);
             state.registry.set_stopped(who, false).ok_or(ActorsError::UnknownActor)
         })
     }
@@ -413,18 +436,34 @@ fn unbind(state: &mut State, connection: Connection) {
 /// Ends the grants of the agent or tool `id` and of the scripts it started, and settles their open
 /// approvals as `settled`.
 fn end_allowed(state: &mut State, id: ActorId, settled: &ApprovalStateOwned) {
-    let scripts = state.scripts.started_by(id);
-    for id in core::iter::once(id).chain(scripts) {
+    for id in core::iter::once(id).chain(state.scripts.started_by(id)) {
         state.grants.revoke_actor(id);
+    }
+    end_asked(state, id, settled);
+}
+
+/// Settles the open approvals of the agent or tool `id` and of the scripts it started as `settled`.
+fn end_asked(state: &mut State, id: ActorId, settled: &ApprovalStateOwned) {
+    for id in core::iter::once(id).chain(state.scripts.started_by(id)) {
         state.approvals.end_actor(id, settled);
     }
 }
 
-/// Settles `approval` as refused by person `by`.
-fn refuse(state: &mut State, approval: ApprovalId, by: ActorId, why: MaxLen<String, REASON_MAX>) -> Result<(), ActorsError> {
+/// Settles `approval` as refused by person `by` at `now`; the same question then waits before it is put again, unless it
+/// was a person's own.
+fn refuse(
+    state: &mut State,
+    approval: ApprovalId,
+    (by, why): (ActorId, MaxLen<String, REASON_MAX>),
+    now: SessionTime,
+) -> Result<(), ActorsError> {
     let name = state.registry.get(by).map(|a| a.name.as_str().to_owned()).unwrap_or_default();
     let settled = Settled::Refused { by, name, why: why.as_str().to_owned() };
-    state.approvals.settle(approval, ApprovalStateOwned::Refused { by, why }, settled).map(|_| ())
+    let taken = state.approvals.settle(approval, ApprovalStateOwned::Refused { by, why }, settled)?;
+    if state.registry.get(taken.actor).is_some_and(|actor| actor.kind != ActorKind::Person) {
+        state.refusals.refused(taken.question, now);
+    }
+    Ok(())
 }
 
 /// The actor on `caller`.

@@ -2,6 +2,7 @@
 
 use crate::approvals::{Opening, Waiter};
 use crate::policy::{self, Device};
+use crate::refusals::Question;
 use crate::registry::Connection;
 use crate::{Actors, State, fit, scripts};
 use sw_api_types::{
@@ -91,6 +92,13 @@ pub enum Refusal {
     NeedsPerson,
     /// The actor is stopped; it may only read.
     Stopped,
+    /// The person silenced the actor, or whoever started it: it may ask nothing.
+    Silenced,
+    /// The person refused the same question; it may be put again after this long.
+    RefusedBefore {
+        /// How long it still waits.
+        wait: SessionSpan,
+    },
     /// The policy refuses these effects.
     Policy {
         /// The effects the call counts as.
@@ -110,6 +118,11 @@ impl core::fmt::Display for Refusal {
             Self::NoActor { connection } => write!(f, "no actor on connection {}", connection.0),
             Self::NeedsPerson => f.write_str("needs a person"),
             Self::Stopped => f.write_str("the actor is stopped"),
+            Self::Silenced => f.write_str("the person must allow this call, and lets this actor ask nothing"),
+            Self::RefusedBefore { wait } => {
+                let seconds = wait.get() / 1_000_000_000 + 1;
+                write!(f, "the person refused this call; it may ask again in {seconds} s")
+            }
             Self::Policy { effects } => write!(f, "the policy refuses {effects:?}"),
             Self::Overloaded => write!(f, "{} approvals are open already", sw_api_types::APPROVALS_OPEN_MAX),
             Self::PathTooLong => write!(f, "the path is longer than {PATH_MAX} bytes"),
@@ -169,7 +182,7 @@ impl Actors {
                 Decision::Allow => Ruling::Allow { actor: actor.id, via: Authority::Policy },
                 Decision::Ask if unseen => Ruling::Allow { actor: actor.id, via: Authority::Policy },
                 Decision::Refuse | Decision::Unknown(_) => refuse(Refusal::Policy { effects }),
-                Decision::Ask => ask(state, call, (actor.id, of), (effects, decided.asked), (now, wait)),
+                Decision::Ask => ask(state, call, (&actor, of), (effects, decided.asked), (now, wait)),
             }
         })
     }
@@ -190,23 +203,39 @@ impl Actors {
 fn ask(
     state: &mut State,
     call: &Call<'_>,
-    (actor, of): (ActorId, ActorId),
+    (actor, of): (&ActorInfoOwned, ActorId),
     (effects, asked): (Effects, Effects),
     (now, wait): (SessionTime, SessionSpan),
 ) -> Ruling {
     if call.rights != Rights::Asks
-        && let Some(grant) = state.grants.cover_either((actor, of), call.device, asked, now)
+        && let Some(grant) = state.grants.cover_either((actor.id, of), call.device, asked, now)
     {
-        return Ruling::Allow { actor, via: Authority::Grant(grant) };
+        return Ruling::Allow { actor: actor.id, via: Authority::Grant(grant) };
     }
-    hold(state, call, (actor, effects, asked), now, wait)
+    let question = Question { of, path: call.path.to_owned() };
+    match unheard(state, actor, &question, now) {
+        Some(why) => Ruling::Refuse { actor: Some(actor.id), why },
+        None => hold(state, call, (question, actor.id, effects, asked), now, wait),
+    }
 }
 
-/// Opens an approval for the call of `actor` counting as `effects`, of which `asked` asked.
+/// Why the person is not asked `question` of `actor` at `now`; `None` when they are, as always about their own call.
+fn unheard(state: &State, actor: &ActorInfoOwned, question: &Question, now: SessionTime) -> Option<Refusal> {
+    if actor.kind == ActorKind::Person {
+        return None;
+    }
+    if actor.silenced || state.registry.get(question.of).is_some_and(|of| of.silenced) {
+        return Some(Refusal::Silenced);
+    }
+    let until = state.refusals.waits(question, now)?;
+    Some(Refusal::RefusedBefore { wait: until.coord.saturating_sub(now.coord) })
+}
+
+/// Opens an approval for the call of `actor`, which asks `question`, counting as `effects`, of which `asked` asked.
 fn hold(
     state: &mut State,
     call: &Call<'_>,
-    (actor, effects, asked): (ActorId, Effects, Effects),
+    (question, actor, effects, asked): (Question, ActorId, Effects, Effects),
     now: SessionTime,
     wait: SessionSpan,
 ) -> Ruling {
@@ -246,6 +275,7 @@ fn hold(
         device,
         key: key.map(str::to_owned),
         asked,
+        question,
     };
     match state.approvals.open(opening, now) {
         Some((approval, waiter)) => Ruling::Held { actor, approval, expires, waiter },

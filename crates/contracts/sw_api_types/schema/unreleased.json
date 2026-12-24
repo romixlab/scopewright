@@ -134,6 +134,10 @@
         "stopped": {
           "type": "boolean",
           "description": "The stop switch is on for this actor."
+        },
+        "silenced": {
+          "type": "boolean",
+          "description": "The person silenced it: a call of it that would ask is refused without a question."
         }
       },
       "required": [
@@ -142,7 +146,8 @@
         "kind",
         "face",
         "since",
-        "stopped"
+        "stopped",
+        "silenced"
       ],
       "additionalProperties": false,
       "description": "An actor known to the process.",

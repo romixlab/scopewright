@@ -211,7 +211,7 @@ fn answers(ui: &mut Ui, who: &str, call: &ApprovalOwned, off: Option<&str>) -> O
         Offer {
             text: "Refuse".to_owned(),
             name: "Refuse",
-            about: "Refuses this call. To give the agent a reason, refuse it in the Agents panel".to_owned(),
+            about: "Refuses this call. The Agents panel also gives the agent a reason, or silences it".to_owned(),
             fill: Some(colors.crit),
             answer: Waiting::refusal(),
         },

@@ -30,7 +30,7 @@ pub(crate) async fn records(bench: &Bench, role: &str) {
     assert!(bench.commands.any_records(), "it records");
 }
 
-/// Waits until a call at `path` is held for the person, and refuses it.
+/// Waits until a call at `path` is held for the person, and refuses it. Its agent may ask again at once.
 async fn says_no(bench: &Bench, path: &str) {
     until(path, || bench.waiting() == 1).await;
     let (actors, now) = (bench.commands.actors(), bench.commands.now());
@@ -38,6 +38,9 @@ async fn says_no(bench: &Bench, path: &str) {
     assert_eq!(waiting[0].path.as_str(), path);
     let no = AnswerOwned::Refuse { why: MaxLen::new("it records".to_owned()).expect("short") };
     actors.answer(sw_actors::Connection::LOCAL, waiting[0].id, no, now).expect("answered");
+    for actor in actors.list() {
+        actors.resume(sw_actors::Connection::LOCAL, actor.id).expect("it is known");
+    }
 }
 
 /// Calls `path` with `args`, which must wait for the person, who refuses it.

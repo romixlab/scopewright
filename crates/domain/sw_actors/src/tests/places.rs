@@ -161,6 +161,7 @@ fn a_call_not_shown_whole_can_only_be_refused() {
         assert_eq!(waiter.try_recv().expect("open"), None, "it still waits");
         let why = MaxLen::new("too long".to_owned()).expect("short");
         actors.answer(Connection::LOCAL, id, AnswerOwned::Refuse { why }, at(1)).expect("refused");
+        actors.resume(Connection::LOCAL, agent().id).expect("it may ask again at once");
     }
 }
 

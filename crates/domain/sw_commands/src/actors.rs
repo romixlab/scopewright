@@ -85,6 +85,10 @@ impl sw_actors_api::Actors for ActorsArea<'_> {
         self.process.actors.resume(connection(cx), actor).map_err(CallError::Api)
     }
 
+    async fn silence(&self, cx: &CallContext, actor: ActorId) -> Result<(), CallError<ActorsError>> {
+        self.process.actors.silence(connection(cx), actor).map_err(CallError::Api)
+    }
+
     async fn acts(
         &self,
         cx: &CallContext,

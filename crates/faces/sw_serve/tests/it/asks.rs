@@ -1,9 +1,10 @@
-//! What an agent of another PC is asked about each time, whatever the person granted, over loopback.
+//! What an agent of another PC is asked about each time, whatever the person granted, and how often it may ask, over
+//! loopback.
 
 use crate::acts::{connected, is_asked, records};
 use crate::reach::{ask, far, on_files, saved};
 use crate::{Bench, Client, until};
-use serde_json::json;
+use serde_json::{Value, json};
 use std::sync::Arc;
 use sw_actors::Connection;
 use sw_api::Scopewright as _;
@@ -91,4 +92,32 @@ async fn a_grant_for_the_session_opens_no_other_project() {
     let open = served.session().list(&person).await.expect("listed").len();
     is_asked(&bench, &client, ("session.open", json!({ "path": "private.wwt" }))).await;
     assert_eq!(served.session().list(&person).await.expect("listed").len(), open, "none opened");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_refused_agent_does_not_ask_again_at_once() {
+    let bench = Bench::new();
+    let (client, _host, _shown, _door) = far(&bench).await;
+    let args: Value = json!({ "name": "bench" });
+    let no = async {
+        let asked = waiting(&bench).await;
+        let no = AnswerOwned::Refuse { why: MaxLen::new("no".to_owned()).expect("short") };
+        bench
+            .commands
+            .actors()
+            .answer(Connection::LOCAL, asked.id, no, bench.commands.now())
+            .expect("answered");
+        asked.actor
+    };
+    let (_, agent) = tokio::join!(ask(&client, "execute", "layouts.load", args.clone()), no);
+    let other = json!({ "name": "another" });
+    let (_, answer) = ask(&client, "execute", "layouts.load", other).await;
+    assert!(answer.contains("may ask again in"), "refused without a question: {answer}");
+
+    bench.commands.actors().silence(Connection::LOCAL, agent).expect("silenced");
+    let (_, answer) = ask(&client, "execute", "session.open", json!({ "path": "private.wwt" })).await;
+    assert!(answer.contains("lets this actor ask nothing"), "{answer}");
+    assert_eq!(bench.waiting(), 0);
+    bench.commands.actors().resume(Connection::LOCAL, agent).expect("resumed");
+    is_asked(&bench, &client, ("layouts.load", args)).await;
 }
