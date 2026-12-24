@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::task::{Wake, Waker};
 use std::time::Duration;
-use sw_agent::{AGENTS_MAX, Agents, Calls, Link, Phase, Preset, Seat, SitError, TellError, TileId};
+use sw_agent::{AGENTS_MAX, Agents, Calls, HoldError, Link, Phase, Preset, Seat, SitError, TILE_SESSIONS_MAX, TellError, TileId};
 use sw_api_types::{SessionId, SessionTime};
 use ww_si::Nanos;
 
@@ -16,12 +16,12 @@ fn a_token_is_good_while_its_program_runs() {
     let (shown, program) = start(&agents, 1, 1);
     let mut held = Box::pin(agents.hold(&token(1)).expect("it runs").ended());
     assert!(block_on(poll_once(held.as_mut())).is_none(), "the connection goes on");
-    assert!(agents.hold(&token(2)).is_none(), "a token of no tile");
+    assert!(agents.hold(&token(2)).is_err(), "a token of no tile");
     agents.tell(TileId(1), "[sw:1 I2C1]").expect("it takes a line");
     assert_eq!(program.lines(), ["[sw:1 I2C1]"]);
     agents.end(TileId(1));
     block_on(held);
-    assert!(agents.hold(&token(1)).is_none(), "its token is spent");
+    assert!(agents.hold(&token(1)).is_err(), "its token is spent");
     assert_eq!(agents.tell(TileId(1), "x"), Err(TellError::Ended));
     drop(shown);
     assert_eq!(program.ends(), 1, "asked once");
@@ -150,7 +150,7 @@ fn a_tile_rebuilt_within_2_s_keeps_its_program_and_its_connections() {
     let mut held = Box::pin(agents.hold(&token(1)).expect("it runs").ended());
     drop(shown);
     clock.pass(1_999);
-    assert!(agents.hold(&token(1)).is_some(), "it still runs, and may connect");
+    assert!(agents.hold(&token(1)).is_ok(), "it still runs, and may connect");
     let (again, seat, _program) = agents.show(TileId(1), SessionId(1)).expect("the tile of the other window finds it");
     assert_eq!(seat.name, "Claude");
     clock.pass(10_000);
@@ -163,7 +163,7 @@ fn a_tile_rebuilt_within_2_s_keeps_its_program_and_its_connections() {
     clock.pass(1);
     assert_eq!(program.ends(), 1, "no tile came");
     block_on(held);
-    assert!(agents.show(TileId(1), SessionId(1)).is_none() && agents.hold(&token(1)).is_none());
+    assert!(agents.show(TileId(1), SessionId(1)).is_none() && agents.hold(&token(1)).is_err());
 }
 
 #[test]
@@ -216,7 +216,7 @@ fn a_program_that_ended_by_itself_leaves_its_text_and_a_spent_token() {
     let held = agents.hold(&token(1)).expect("it runs").ended();
     ended();
     block_on(held);
-    assert!(agents.hold(&token(1)).is_none(), "nobody speaks for it any more");
+    assert!(agents.hold(&token(1)).is_err(), "nobody speaks for it any more");
     agents.set_phase(TileId(1), Phase::Working);
     assert_eq!(agents.working(None), [], "a late status asks nothing at a close");
     assert_eq!(agents.phase(TileId(1)), None);
@@ -249,7 +249,7 @@ fn a_quit_asks_every_program_and_waits_for_those_that_go_on() {
     let (mut over, goes_on) = (agents.on_end(&token(1)), agents.on_end(&token(2)));
     let ends = agents.end_all();
     assert_eq!((first.ends(), second.ends()), (1, 1));
-    assert!(agents.hold(&token(1)).is_none() && agents.hold(&token(2)).is_none(), "no token is good any more");
+    assert!(agents.hold(&token(1)).is_err() && agents.hold(&token(2)).is_err(), "no token is good any more");
     over();
     drop(over);
     assert!(!ends.wait(Duration::ZERO), "the second still runs");
@@ -386,4 +386,14 @@ fn a_tile_hears_that_its_agent_connected_and_that_it_left() {
 
 fn at(seconds: i64) -> SessionTime {
     SessionTime::new(Nanos::new(seconds * 1_000_000_000))
+}
+
+#[test]
+fn one_tile_has_so_many_connections_and_no_more() {
+    let agents = Agents::default();
+    let (_shown, _program) = start(&agents, 1, 1);
+    let mut held: Vec<_> = (0..TILE_SESSIONS_MAX).map(|_| agents.hold(&token(1)).expect("room")).collect();
+    assert_eq!(agents.hold(&token(1)).err(), Some(HoldError::Full));
+    held.pop();
+    assert!(agents.hold(&token(1)).is_ok(), "one that ended leaves its place");
 }

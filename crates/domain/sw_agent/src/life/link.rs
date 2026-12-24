@@ -7,6 +7,10 @@ use futures_channel::oneshot;
 use std::sync::{Mutex, Weak};
 use sw_api_types::SessionTime;
 
+/// Most connections one tile's agent has open at once. Its helpers may have one each; the rest of the app's room is for the
+/// agents beside it.
+pub const TILE_SESSIONS_MAX: usize = 8;
+
 /// Most windows woken by one program's connections: more tiles than show one program.
 const WAKERS_MAX: usize = 8;
 
@@ -25,6 +29,33 @@ pub enum Link {
     /// It had joined, and its last connection ended while the program goes on.
     Lost,
 }
+
+/// Why a connection does not sit in a tile.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HoldError {
+    /// No running program that may connect this way has the token.
+    Unknown,
+    /// The program has [TILE_SESSIONS_MAX] connections open.
+    Full,
+}
+
+impl HoldError {
+    /// It in words.
+    pub const fn text(self) -> &'static str {
+        match self {
+            Self::Unknown => "no tile runs an agent with its token here",
+            Self::Full => "its tile has as many connections as one may have",
+        }
+    }
+}
+
+impl core::fmt::Display for HoldError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(self.text())
+    }
+}
+
+impl core::error::Error for HoldError {}
 
 /// The connections of one program.
 #[derive(Default)]
@@ -48,15 +79,18 @@ impl Links {
     }
 
     /// Notes one more connection. One after all others ended has yet to join, and is waited for anew.
-    fn hold(&mut self) -> oneshot::Receiver<()> {
+    fn hold(&mut self) -> Result<oneshot::Receiver<()>, HoldError> {
         self.held.retain(|held| !held.is_canceled());
+        if self.held.len() >= TILE_SESSIONS_MAX {
+            return Err(HoldError::Full);
+        }
         if self.held.is_empty() && self.is_joined {
             self.is_joined = false;
             self.since = None;
         }
         let (alive, ended) = oneshot::channel();
         self.held.push(alive);
-        ended
+        Ok(ended)
     }
 
     fn at(&mut self, now: SessionTime) -> Link {
@@ -96,22 +130,30 @@ impl Drop for Gone {
 }
 
 impl Agents {
-    /// The seat of the running program with `token`, for a connection of it; `None` for a token of none.
-    pub fn hold(&self, token: &Token) -> Option<Held> {
+    /// The seat of the running program with `token`, for a connection of it.
+    ///
+    /// # Errors
+    ///
+    /// [HoldError].
+    pub fn hold(&self, token: &Token) -> Result<Held, HoldError> {
         self.hold_if(token, |_| true)
     }
 
-    /// As [Self::hold] for a connection from another PC: `None` also for a program that runs on this one, whose token has
-    /// no business out there (AI-32).
-    pub fn hold_outside(&self, token: &Token) -> Option<Held> {
+    /// As [Self::hold] for a connection from another PC (AI-32).
+    ///
+    /// # Errors
+    ///
+    /// [HoldError], of which [HoldError::Unknown] is also for a program that runs on this PC: its token has no business out
+    /// there.
+    pub fn hold_outside(&self, token: &Token) -> Result<Held, HoldError> {
         self.hold_if(token, |seat| seat.host.is_some())
     }
 
-    fn hold_if(&self, token: &Token, may: impl Fn(&Seat) -> bool) -> Option<Held> {
+    fn hold_if(&self, token: &Token, may: impl Fn(&Seat) -> bool) -> Result<Held, HoldError> {
         let mut table = locked(&self.table);
         let is_its = |entry: &&mut Entry| !entry.is_over && entry.token == *token && may(&entry.seat);
-        let entry = table.entries.iter_mut().find(is_its)?;
-        let ended = entry.links.hold();
+        let entry = table.entries.iter_mut().find(is_its).ok_or(HoldError::Unknown)?;
+        let ended = entry.links.hold()?;
         let gone = Gone {
             table: std::sync::Arc::downgrade(&self.table),
             number: entry.number,
@@ -119,7 +161,7 @@ impl Agents {
         let (seat, wakers) = (entry.seat.clone(), core::mem::take(&mut entry.links.wakers));
         drop(table);
         wakers.into_iter().for_each(Waker::wake);
-        Some(Held { seat, ended, _gone: gone })
+        Ok(Held { seat, ended, _gone: gone })
     }
 
     /// Notes that a connection of the agent in `tile` joined the session and acts on the tile's project.

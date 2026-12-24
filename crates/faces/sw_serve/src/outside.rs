@@ -13,13 +13,16 @@ use std::collections::HashMap;
 use std::io;
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::time::Instant;
-use sw_agent::{Door, DoorError, Opened};
+use sw_agent::{Door, DoorError, HoldError, Opened};
 use sw_mcp::McpFace;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::runtime::Handle;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use tokio::task::AbortHandle;
 use ww_si::{Millis, Secs};
+
+/// Most MCP sessions of agents on other PCs open at once. The local socket has places of its own.
+pub const OUTSIDE_SESSIONS_MAX: usize = 32;
 
 /// Most connections that have not said their token yet; one more is closed.
 const PENDING_MAX: usize = 8;
@@ -103,7 +106,7 @@ pub(crate) struct OutsideDoor {
     pub(crate) face: McpFace,
     pub(crate) outside: Outside,
     pub(crate) runtime: Handle,
-    /// The sessions of the whole host.
+    /// The sessions of agents on other PCs, whichever port they came by.
     pub(crate) sessions: Arc<Semaphore>,
     /// The listener while a tile holds it.
     pub(crate) open: Mutex<Weak<Listening>>,
@@ -211,7 +214,7 @@ impl Gate {
     /// One connection of `peer`, from its token to its end; `pending` is given up once the token was said.
     async fn serve(&self, mut stream: TcpStream, peer: IpAddr, pending: OwnedSemaphorePermit) {
         let held = match greeting::read_tile(&mut stream).await {
-            Ok(token) => self.face.agents().hold_outside(&token).ok_or("its token is of no agent on another PC"),
+            Ok(token) => self.face.agents().hold_outside(&token).map_err(HoldError::text),
             Err(error) => Err(refusal(error.kind())),
         };
         let held = match held {

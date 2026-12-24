@@ -46,6 +46,9 @@ What guards the port:
 - Whoever has the user's account on the other PC can read the token and act as that agent while it runs. The policy still
   asks the person about its calls, as for any agent (AI-3).
 
+- Agents of other PCs have at most 32 connections together and none of the places of this PC's agents. One tile's agent has
+  at most 8, wherever it runs.
+
 What bounds the agent there:
 
 - A script it starts sits in its tile and stays on the tile's project, also after the agent left.

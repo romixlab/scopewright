@@ -16,7 +16,7 @@ Who gets in:
 - Agents that a tile started on another PC (AI-32) connect by TCP on this PC's tailnet address. The port is open only while
   one runs, and a connection must say its tile's token before anything else is read.
 - The bridge holds no session and no right of its own.
-- At most 32 sessions are open at once. The host closes one more unanswered.
+- At most 32 sessions of this PC and 32 of other PCs are open at once, 8 of one tile. The host closes one more unanswered.
 
 The log names a connection by its process id and never holds a message's content.
 

@@ -123,6 +123,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - An agent on another PC asks the person before it opens or compares projects (AI-32).
 - An agent in a tile keeps a tab on its tile's project alone (AI-27).
 - An agent's grants, tabs and scripts end with its program; a new agent under its name starts with none (AI-32).
+- - One tile's agent has at most 8 connections; agents of other PCs take no places of this PC's (AI-32).
 
 ## [0.35.0] - 2026-12-23
 

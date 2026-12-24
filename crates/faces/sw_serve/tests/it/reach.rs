@@ -1,7 +1,7 @@
 //! How far an agent of another PC reaches in the app, over loopback.
 
 use crate::outside::{bridged, opened, seated};
-use crate::{Bench, Client, call, me, open, until};
+use crate::{Bench, Client, call, connect, me, open, until};
 use serde_json::{Value, json};
 use std::sync::Arc;
 use sw_agent::Shown;
@@ -294,4 +294,25 @@ async fn a_script_of_an_agent_stops_acting_with_its_program() {
         })
         .await;
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn one_agent_of_another_pc_leaves_room_for_those_of_this_one() {
+    let bench = Bench::new();
+    let (_first, host, _shown, door) = far(&bench).await;
+    let mut held = Vec::new();
+    for _ in 0..40 {
+        let (stdio, ended) = bridged(door.address, 4);
+        let session = tokio::time::timeout(core::time::Duration::from_secs(2), async {
+            use rmcp::ServiceExt as _;
+            let (read, write) = tokio::io::split(stdio);
+            crate::Agent.serve((read, write)).await
+        });
+        match session.await {
+            Ok(Ok(client)) => held.push((client, ended)),
+            _ => break,
+        }
+    }
+    let local = tokio::time::timeout(core::time::Duration::from_secs(3), async { me(&connect(&host).await).await }).await;
+    assert!(local.is_ok(), "no room for an agent of this PC after {} sessions", held.len() + 1);
 }

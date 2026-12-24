@@ -25,7 +25,7 @@ pub use kept::{HERE_MAX, Here, KeptError, KeptHere, KeptTile};
 #[cfg(not(target_arch = "wasm32"))]
 pub use life::Ends;
 pub use life::door::{Door, DoorError, Opened};
-pub use life::link::Link;
+pub use life::link::{HoldError, Link, TILE_SESSIONS_MAX};
 pub use life::{AGENTS_MAX, Agents, Calling, Calls, Host, Phase, Program, Shown, SitError, TellError, Working};
 pub use presets::Preset;
 pub use remote::{

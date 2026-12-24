@@ -19,7 +19,7 @@ mod window;
 
 pub use bridge::{BridgeError, bridge, far_bridge, stdio};
 pub use host::{HostError, McpHost, SESSIONS_MAX};
-pub use outside::{Net, Outside};
+pub use outside::{Net, OUTSIDE_SESSIONS_MAX, Outside};
 pub use window::{WINDOWS_MAX, Window, WindowError, running, socket_dir};
 
 // The edges of the crate map; each `as _` goes once code names the crate.
