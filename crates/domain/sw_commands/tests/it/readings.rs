@@ -13,7 +13,7 @@ use sw_api_types::{ActorKind, ActorMatch, Decision, DeviceMatchOwned, Effects, L
 use sw_capture_api::Capture as _;
 use sw_devices::{SOUND_KEY_PREFIX, SoundPort};
 use sw_devices_api::Hub as _;
-use sw_fake_device::FakePortwright;
+use sw_fake_device::{FakeMeter, FakePortwright};
 use sw_session_api::{
     ChannelReadingOwned, InputBlock, InputFormat, InputInfoOwned, InputRate, InputScaleOwned, InputState, Inputs as _, READING_MAX,
     Session as _, SessionError, SourceReadingOwned, WhenBack,
@@ -125,11 +125,12 @@ async fn an_input_is_listed_with_its_recording() {
 
 /// A property that is no number has no level to read.
 #[tokio::test(start_paused = true)]
-async fn a_state_of_a_device_is_no_input() {
+async fn a_property_that_is_no_number_is_no_input() {
     let bench = Bench::new();
-    let port = source("pw0", "plug.port");
-    assert_eq!(listed(&bench, &port).await, None);
-    let read = bench.served.session().inputs().reading(&Bench::person(), port, EVERY).await;
+    bench.commands.mount("m0", Arc::new(FakeMeter::new())).expect("m0 is a role");
+    let supply = source("m0", "supply");
+    assert_eq!(listed(&bench, &supply).await, None);
+    let read = bench.served.session().inputs().reading(&Bench::person(), supply, EVERY).await;
     assert_eq!(refused(read), SessionError::NoReading);
 }
 
