@@ -52,6 +52,22 @@ fn a_program_calls_the_app_and_prints() {
 }
 
 #[test]
+fn a_stream_and_a_track_end_in_the_process_too() {
+    let host = Arc::new(FakeHost::default());
+    host.stream("scripts.follow", [Value::Integer(7)]);
+    host.answer("capture.wait_item", Ok(Value::Text("Ended".to_owned())));
+    let text = r#"
+let rx = scripts.follow(1);
+print(rx.next(q("1 s")));
+print(rx.next(q("1 s")));
+let run = #{ record: from_hex("ec1532f097f7600a6cfc4ea357d61933"), nonce: 506381209866536711 };
+let track = #{ run: run, track: "10494662206438248775" };
+print(track.next(q("1 s")));"#;
+    run(text, &host).expect("it runs");
+    assert_eq!(host.lines(), ["7", "Ended", "Ended"]);
+}
+
+#[test]
 fn an_error_of_a_program_keeps_its_line() {
     let host = Arc::new(FakeHost::default());
     let fault = run("let a = 1;\nthrow \"no answer\";", &host).expect_err("it throws");
