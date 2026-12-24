@@ -211,7 +211,6 @@ impl<'a> ScriptsArea<'a> {
         let commands = Commands { process: self.process.clone(), caller: connection };
         let held = ScriptConnection(commands);
         locked(&self.process.seats).take_as(connection, seat);
-        self.process.forget_maker(connection);
         // The seat names the project also when the starter just left; one of no tile is on the project it looks at.
         let seated = self.process.seated_in(connection);
         self.process.with_sessions(|sessions| {

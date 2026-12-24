@@ -208,6 +208,42 @@ async fn a_script_asks_before_it_deletes_what_an_earlier_one_made() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_project_the_person_changed_is_not_the_agents_own_any_more() {
+    let bench = on_files();
+    let (person, served) = (CallContext::local(), bench.commands.clone().served());
+    let theirs = served.session().list(&person).await.expect("listed").first().expect("one").id;
+    let (client, _host) = deleter(&bench).await;
+    runs(&bench, &client, ("session.new", json!({ "name": "scratch" }))).await;
+    let open = served.session().list(&person).await.expect("listed");
+    let made = open.iter().find(|session| session.id != theirs).expect("made").id;
+    served.session().attach(&person, made).await.expect("open");
+    let tape = taped(&bench).await;
+    is_asked(&bench, &client, ("session.tapes.remove", json!({ "tape": tape }))).await;
+    is_asked(&bench, &client, ("session.project.discard_and_close", json!({}))).await;
+    assert_eq!(served.session().tapes().list(&person).await.expect("listed").len(), 1, "the tape stays");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_agent_on_the_connection_of_an_ended_one_has_not_made_its_project() {
+    let bench = on_files();
+    let (person, served) = (CallContext::local(), bench.commands.clone().served());
+    let theirs = served.session().list(&person).await.expect("listed").first().expect("one").id;
+    let (client, host) = deleter(&bench).await;
+    let first = bench.commands.actors().connections();
+    runs(&bench, &client, ("session.new", json!({ "name": "scratch" }))).await;
+    let open = served.session().list(&person).await.expect("listed");
+    let made = open.iter().find(|session| session.id != theirs).expect("made").id;
+    client.cancel().await.expect("it ends");
+    until("the agent leaves", || bench.actors() == 1).await;
+    drop(host);
+
+    let (client, _host) = deleter(&bench).await;
+    assert_eq!(bench.commands.actors().connections(), first, "the numbers start again");
+    runs(&bench, &client, ("session.attach", json!({ "session": made.0 }))).await;
+    is_asked(&bench, &client, ("session.project.discard_and_close", json!({}))).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_refused_agent_does_not_ask_again_at_once() {
     let bench = Bench::new();
     let (client, _host, _shown, _door) = far(&bench).await;

@@ -38,7 +38,7 @@ pub(crate) fn asks(process: &Process, cx: &CallContext, (path, args): (&str, Opt
         CLOSING => process.session(cx).recording().load(Ordering::Acquire),
         _ if ERASING.contains(&path) => {
             let session = process.session(cx);
-            !session.is_made_by(connection(cx)) || session.recording().load(Ordering::Acquire)
+            !session.is_own_of(process.actors.arrival(connection(cx))) || session.recording().load(Ordering::Acquire)
         }
         _ if TAKING.contains(&path) => cuts(process, cx, args),
         SEATING => process.seated_in(connection(cx)).is_some() || !recorded_elsewhere(process, cx).is_empty(),
@@ -103,11 +103,11 @@ mod tests {
         ("layouts.replace", "replaces one saved layout, which holds no recorded data"),
         (
             "session.project.discard_and_close",
-            "of ERASING: goes unasked only in a project its caller made, while that does not record",
+            "of ERASING: goes unasked only in the caller's own project, while that does not record",
         ),
         (
             "session.tapes.remove",
-            "of ERASING: goes unasked only in a project its caller made, while that does not record",
+            "of ERASING: goes unasked only in the caller's own project, while that does not record",
         ),
         ("session.tapes.remove_file_run", "removes a run read from a file, which stays"),
     ];

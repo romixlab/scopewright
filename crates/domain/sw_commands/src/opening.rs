@@ -115,7 +115,7 @@ pub(crate) fn new(process: &Process, cx: &CallContext, name: MaxLen<String, SESS
     }
     let left = process.session(cx);
     let session = make((process, cx), name, |record| untitled(process, record, core::convert::identity))?;
-    session.set_maker(Some(connection(cx)));
+    session.set_maker(process.actors.arrival(connection(cx)));
     enter(process, cx, session.id)?;
     replace_empty(process, cx, (&left, session.id));
     Ok(session.id)

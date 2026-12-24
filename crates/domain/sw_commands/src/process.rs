@@ -223,9 +223,10 @@ impl Process {
         self.session_of(crate::calls::connection(cx))
     }
 
-    /// Takes `connection` for a new caller, which made no project: its number may be that of a script that ended.
-    pub(crate) fn forget_maker(&self, connection: Connection) {
-        for session in self.sessions().iter().filter(|session| session.is_made_by(connection)) {
+    /// Notes a call of `connection` on session `id` that does more than read: the project is then no other caller's own.
+    pub(crate) fn acted(&self, connection: Connection, id: SessionId) {
+        let session = self.with_sessions(|sessions| sessions.get(id).cloned());
+        if let Some(session) = session.filter(|session| !session.is_own_of(self.actors.arrival(connection))) {
             session.set_maker(None);
         }
     }

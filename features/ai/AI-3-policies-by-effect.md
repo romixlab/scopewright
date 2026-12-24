@@ -31,8 +31,8 @@ A person may approve one action, grant a device for the session, or let an agent
   it closes a project that records or deletes a tape of it, or takes, moves or opens anew a device that another project
   records. A restart of the app and the deletion of a recovered project always ask.
 - Closing a project without saving it and deleting a tape ask each time too, except in a project that the caller itself
-  made in this run with a command (`session.new`, `session.demo`). An opened project is not one it made, and a script
-  and its starter are two callers.
+  made in this run with a command (`session.new`, `session.demo`), until another caller does more there than read: the
+  person, another agent, or a script. A script and its starter are two callers. An opened project is nobody's own.
 - No grant covers such a call, nor one that opens or compares projects for an agent of another PC, or changes what all
   projects share: it asks each time, and its question offers no grant. Every other question names the device and the
   effects that a grant covers. A test walks the API: a destructive command asks each time or is listed with the reason
