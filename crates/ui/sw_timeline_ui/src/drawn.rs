@@ -193,7 +193,8 @@ impl Drawn {
         #[cfg(not(target_arch = "wasm32"))]
         self.drive(ui.ctx(), (now, playback))?;
         self.follow(now, playback)?;
-        let theme = if ui.visuals().dark_mode { Theme::DARK } else { Theme::LIGHT };
+        let mut theme = if ui.visuals().dark_mode { Theme::DARK } else { Theme::LIGHT };
+        crate::spotlight::follow(ui.ctx(), &mut self.timeline, &mut theme);
         self.glide_to_given(ui.ctx(), commands, &theme)?;
         // The project's name follows a rename and a first save (FILE-14); the demo loop's at rest stands in for it.
         self.name = if now.demo {

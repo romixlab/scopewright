@@ -543,7 +543,8 @@ impl Shown {
     /// Draws the scene as `director` has it, and the start card under its lanes.
     fn show(&mut self, ui: &mut egui::Ui, id: egui::Id, (director, pointer): (&Director, &ViewState)) -> Result<Drawn, String> {
         let hosting = app_bar::Hosting::begin(ui.ctx(), id, &mut self.timeline);
-        let theme = if ui.visuals().dark_mode { Theme::DARK } else { Theme::LIGHT };
+        let mut theme = if ui.visuals().dark_mode { Theme::DARK } else { Theme::LIGHT };
+        crate::spotlight::follow(ui.ctx(), &mut self.timeline, &mut theme);
         self.camera(director, &theme)?;
         let frame = Frame {
             title: sw_demo::NAME,
