@@ -34,6 +34,8 @@ cursor and selection; opened and closed by command.
 - Done: the store wakes the view's own window as its run grows, so it follows a recording at the display's rate, alone in
   an OS window too, and draws nothing at rest (`sw_timeline_ui/src/live.rs`). Tests: `sw_timeline_ui/tests/it/live.rs`,
   `scopewright/tests/it/apart.rs`.
+- Done: its cursor plays on at the display's rate with the timeline hidden, by the sound's clock where a lane is heard
+  (eventfull API-1). Tests: `sw_timeline_ui/tests/it/popped_out.rs`, `scopewright/tests/it/apart.rs`.
 - Done: the Phosphor switch on the view draws the path as light on a CRT's phosphor (eventfull TL-329). It
   glows for 100 µs to for ever, as picked beside the switch. The look is saved with the view, so each project keeps its own; without wgpu the switch is
   off and says why.

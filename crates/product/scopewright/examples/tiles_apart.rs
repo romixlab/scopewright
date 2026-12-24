@@ -1,8 +1,9 @@
 //! The app with an XY view of two tracks beside the timeline or in an OS window of its own, for measuring how often each
 //! window draws by itself (TL-150, vhrd_egui PLT-25). Nothing here asks for a frame once the tiles stand.
 //!
-//! A line on stdout each 100 ms tells how many frames the main window drew so far, how many times the tile was drawn
-//! and the longest time in ms between two of those since the last line: `ms=1200 main=70 tile=12 gap=17`.
+//! A line on stdout each 100 ms tells how many frames the main window drew so far, how often its logic ran, drawn or not,
+//! how many times the tile was drawn, the longest time in ms between two of those since the last line, and how many
+//! inputs are still to come: `ms=1200 main=70 logic=71 tile=12 gap=17 inputs=0`.
 //!
 //! `tiles_apart FOLDER WHAT PLACE`: WHAT is `rest`, `play` (the timeline plays a sound), `record` (a run is written while
 //! it shows) or `demo` (the demo loop's XY view, its clock ahead until the scene that draws in it); PLACE is `main` or `apart`. `tests/it/apart.rs` runs it in a headless compositor.
@@ -12,7 +13,7 @@ use std::f32::consts::TAU;
 use std::io::Write as _;
 use std::num::{NonZeroU16, NonZeroU32};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -52,6 +53,10 @@ const EVERY: Duration = Duration::from_millis(100);
 
 /// The frames the main window drew.
 static MAIN: AtomicU64 = AtomicU64::new(0);
+/// The times its logic ran, drawn or hidden.
+static LOGIC: AtomicU64 = AtomicU64::new(0);
+/// The inputs still to come.
+static INPUTS: AtomicUsize = AtomicUsize::new(0);
 /// The times the tile was drawn.
 static TILE: AtomicU64 = AtomicU64::new(0);
 /// Whether the demo loop shows the scene that draws in its XY view.
@@ -288,6 +293,7 @@ impl WindowApp for Told {
             && let Some(event) = self.input.pop()
         {
             input.events.push(event);
+            INPUTS.store(self.input.len(), Ordering::Relaxed);
             ctx.request_repaint();
         }
         if self.pair.is_none() {
@@ -300,6 +306,7 @@ impl WindowApp for Told {
     }
 
     fn logic(&mut self, ctx: &egui::Context, window: &mut WindowFrame<'_>) {
+        LOGIC.fetch_add(1, Ordering::Relaxed);
         self.app.logic(ctx, window);
     }
 
@@ -342,13 +349,15 @@ fn start(cx: &WindowCx<'_>, folder: PathBuf, (what, is_apart): (What, bool)) -> 
         What::Demo => None,
     };
     let options = || scopewright::options(scopewright::build_info()).persist(false);
+    let input = if what == What::Play { played() } else { Vec::new() };
+    INPUTS.store(input.len(), Ordering::Relaxed);
     Ok(Told {
         app: App::with_session(cx, None, options, (session, calls), layered),
         is_apart,
         pair: shown,
         ahead: 0.0,
         step: 0,
-        input: if what == What::Play { played() } else { Vec::new() },
+        input,
         next: Instant::now(),
     })
 }
@@ -360,9 +369,10 @@ fn tell() {
         std::thread::sleep(EVERY);
         let gap = std::mem::take(&mut GAP.lock().unwrap_or_else(PoisonError::into_inner).1);
         let (main, tile) = (MAIN.load(Ordering::Relaxed), TILE.load(Ordering::Relaxed));
+        let (logic, inputs) = (LOGIC.load(Ordering::Relaxed), INPUTS.load(Ordering::Relaxed));
         let (ms, gap) = (began.elapsed().as_millis(), gap.as_millis());
         // the test that reads the lines may have ended
-        if writeln!(std::io::stdout(), "ms={ms} main={main} tile={tile} gap={gap}").is_err() {
+        if writeln!(std::io::stdout(), "ms={ms} main={main} logic={logic} tile={tile} gap={gap} inputs={inputs}").is_err() {
             return;
         }
     }

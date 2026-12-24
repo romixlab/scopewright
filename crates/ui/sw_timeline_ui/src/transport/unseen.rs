@@ -3,6 +3,7 @@
 use super::{Ask, State, publish, take};
 use crate::TimelinePanel;
 use crate::drawn::{Drawn, Now};
+use crate::linked;
 use crate::play::Playback;
 use eventfull_timeline::active::TimelineId;
 use eventfull_view::{PlayClock, SystemPlayClock, ViewState};
@@ -74,7 +75,7 @@ impl Seen {
             across.change(|Plays(last)| *last = Some(self.id));
             ctx.request_repaint();
         } else if plays && across.show(ctx, |Plays(last)| *last) != Some(self.id) {
-            view.transport_mut().pause();
+            view.pause();
             plays = false;
         }
         self.plays = plays;
@@ -105,6 +106,13 @@ impl Drawn {
         Ok(())
     }
 
+    /// Brings the playhead up to the clock before anything acts on it: a window that shows it is ahead of the last tick,
+    /// and neither a pause nor a lane whose sound starts may take it back.
+    fn catch_up(&mut self, now: Now) -> Result<(), String> {
+        let run = self.run(now);
+        self.view.advance(&self.clock, run).map(drop).map_err(|e| e.to_string())
+    }
+
     /// Moves playback on by a frame that draws nothing.
     fn unseen(&mut self, ctx: &egui::Context, (now, playback): (Now, &mut Playback)) -> Result<(), String> {
         #[cfg(not(target_arch = "wasm32"))]
@@ -112,9 +120,9 @@ impl Drawn {
         self.follow(now, playback)?;
         let run = self.run(now);
         if run.is_none() {
-            self.view.transport_mut().pause();
+            self.view.pause();
         }
-        self.view.advance(&*self.clock, run).map_err(|e| e.to_string())?;
+        self.view.advance(&self.clock, run).map_err(|e| e.to_string())?;
         if self.view.transport().playing().is_some() {
             ctx.request_repaint_after(Duration::from_millis(UNSEEN_REPAINT.get()));
         }
@@ -141,6 +149,7 @@ impl TimelinePanel {
             self.error = Some(error);
         }
         if let Some(drawn) = &self.drawn {
+            linked::wake_behind(ctx, drawn.view.clock().key());
             publish(ctx, key, State::of(&drawn.view, drawn.run(now), now.records));
         }
     }
@@ -148,11 +157,12 @@ impl TimelinePanel {
     /// Does what `ask` says and moves playback on.
     fn frame_unseen(&mut self, ctx: &egui::Context, (now, ask): (Now, Option<Ask>)) -> Result<(), String> {
         let Some(drawn) = &mut self.drawn else { return Ok(()) };
+        drawn.catch_up(now)?;
         drawn.asked(ask, now)?;
         drawn.unseen(ctx, (now, &mut self.playback))?;
         self.seen.play_alone(ctx, &mut drawn.view);
         self.places.keep(drawn, now.records);
-        let moving = drawn.view.transport().playing().is_some() || self.playback.plays();
+        let moving = drawn.view.transport().holds() || self.playback.plays();
         self.cursor.frame(ctx, self.api.as_ref(), (&drawn.view, moving)).map_or(Ok(()), Err)
     }
 }
