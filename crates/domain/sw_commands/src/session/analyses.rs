@@ -174,14 +174,21 @@ impl AnalysesLevel<'_> {
             AnalysisSettingsOwned::Filter(settings) => sw_jobs::filter::start(me, on, settings),
             AnalysisSettingsOwned::HeatMap(settings) => sw_jobs::heat_map::start(me, on, settings),
             AnalysisSettingsOwned::Operator(settings) => sw_jobs::operator::start(me, on, settings),
-            AnalysisSettingsOwned::Script(settings) => {
-                let (tasks, held, actor) = (Arc::clone(&session.tasks), Arc::clone(&session), me.1);
-                let start = move || sw_jobs::scripted::start((&held, actor), on, settings);
-                crate::host::blocking(&*tasks, SETTINGS_TASK, start).await?
-            }
+            AnalysisSettingsOwned::Script(settings) => script(me, on, settings).await,
             AnalysisSettingsOwned::Unknown(_) => Err(Error::unimplemented(NO_KIND).into()),
         }
     }
+}
+
+/// Starts the script `settings` names, its own settings asked on a thread that may block.
+async fn script(
+    (session, actor): (&Arc<Session>, sw_api_types::ActorId),
+    on: (TrackRef, Option<ResultLane>, Option<TimeRange>),
+    settings: sw_session_api::ScriptedSettingsOwned,
+) -> Reply<JobId> {
+    let held = Arc::clone(session);
+    let start = move || sw_jobs::scripted::start((&held, actor), on, settings);
+    crate::host::blocking(&*session.tasks, SETTINGS_TASK, start).await?
 }
 
 /// Starts the spectrogram of `track` on result lane `lane`, a new one over `span` with none; the browser computes none.
