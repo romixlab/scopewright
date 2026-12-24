@@ -4,7 +4,8 @@
 //! input and the [Settings], so an opened project finds the result and what made it.
 //!
 //! The values of a series track lie on grids of time. The smallest distance of two values is the period: values at an
-//! even pace make one grid, and each other value begins a grid of its own.
+//! even pace make one grid, and each other value begins a grid of its own. A script makes at most
+//! [sw_script::analysis::MADE_MAX] values, so a track lies on no more grids than that.
 
 use core::ops::ControlFlow;
 use eventfull_core::{ClockSpan, InputReadOwned, ProducerOwned, RunRecordOwned, TrackIdentityOwned, TrackReadOwned};
@@ -39,8 +40,6 @@ const INDEX: &str = "script.track";
 const HOLDS: &str = "script.holds";
 /// Longest label of a track, in bytes.
 const LABEL_MAX: usize = 128;
-/// Most grids of time the values of one track lie on.
-const GRIDS_MAX: usize = 100_000;
 /// The period of a series of one value or none.
 const PERIOD_ALONE: Nanos<i64> = Nanos::new(1_000_000);
 /// How far off its place on the grid a value may lie, of the period.
@@ -74,11 +73,6 @@ pub(super) enum Unwritten {
     Store(StoreError),
     /// The input is not described as a series on a clock.
     NoInput,
-    /// A track has a value at more places off any grid than one takes.
-    Uneven {
-        /// The track.
-        track: String,
-    },
     /// A definition or an item does not fit its bytes.
     Encode(wire_weaver::shrink_wrap::Error),
     /// The job was asked to stop.
@@ -90,10 +84,6 @@ impl core::fmt::Display for Unwritten {
         match self {
             Self::Store(error) => write!(f, "the result was not written: {error}"),
             Self::NoInput => f.write_str("the input's run does not describe it"),
-            Self::Uneven { track } => write!(
-                f,
-                "the track `{track}` has values at more than {GRIDS_MAX} uneven distances: space them evenly, or make items"
-            ),
             Self::Encode(error) => write!(f, "the result does not fit its form: {error:?}"),
             Self::Stopped => f.write_str("stopped"),
         }
@@ -296,9 +286,6 @@ impl Writing<'_> {
         );
         if let TrackKindOwned::Series(grid) = &mut def.kind {
             grid.period = period;
-        }
-        if grids.len() > GRIDS_MAX {
-            return Err(Unwritten::Uneven { track: def.label.clone() });
         }
         // the first value's tick is learnt with it: a restart before it names it
         let mut series = self.writer.add_series_track(def, Tick(0), None, SeriesChain::Shared)?;
@@ -504,6 +491,34 @@ mod tests {
         };
         assert_eq!(listed(SCRIPT_TRACKS_MAX), Some(SCRIPT_TRACKS_MAX), "the most a script makes");
         assert_eq!(listed(SCRIPT_TRACKS_MAX + 2), None, "no script made that many");
+    }
+
+    #[test]
+    fn a_long_series_at_uneven_times_is_written_whole() {
+        let (captures, input) = crate::scripted::samples::tests::recorded(&[1, 2, 3]);
+        let settings = SettingsOwned {
+            script: ScriptId(1),
+            revision: ScriptRevision(1),
+            settings: String::new(),
+            lane: ResultLane(0),
+            span: None,
+        };
+        let target = Target { captures: &captures, input, range: None, settings: &settings };
+        // 20 kHz, each up to 2 us late: such as the duty of each period of a PWM signal
+        let late = |n: i64| (n.wrapping_mul(6_364_136_223_846_793_005) >> 33).rem_euclid(2_000);
+        let points: Vec<(SessionTime, f64)> = (0..150_000_i32)
+            .map(|n| (SessionTime::new(Nanos::new(i64::from(n) * 50_000 + late(i64::from(n)))), f64::from(n)))
+            .collect();
+        let ticks: Vec<(i64, f64)> = points.iter().map(|(at, value)| (at.raw(), *value)).collect();
+        let on = grids(&ticks, smallest_distance(&ticks)).len();
+        assert!(on > 100_000, "most values begin a grid of their own: {on}");
+        let data = MadeData::Series { unit: "%".to_owned(), points };
+        let made = vec![MadeTrack { name: "duty".to_owned(), data }];
+        let written = write(&target, captures.run_options(9), made, &|| false).expect("a script may make 1,000,000 values");
+        assert_eq!(written.items.get(), 150_000, "each is there");
+        let out = written.output();
+        let described = captures.store().described(out.run).expect("the run reads");
+        assert_eq!(described.track_by_id(out.track).expect("its track").label, "duty", "on the script's track");
     }
 
     #[test]
