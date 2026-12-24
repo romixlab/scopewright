@@ -126,6 +126,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- While recording, a loud moment no longer blackens a spectrogram's quieter parts (TL-304).
 - A lane no longer says "live: being recorded" after Stop until the project is saved (TL-362).
 - Markers show on the timeline, its ruler and its overview, with kind, name and author; a click goes there (TL-366).
 - Agents ask first before an input's wait ends or its format changes, as other projects may use it (AI-3).
