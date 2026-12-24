@@ -109,6 +109,7 @@ fn over_a_span(dir: &Path) -> (Harness<'static, State>, TestSession, Arc<HeldTas
     let [found] = computed_n(&mut h, &commands);
     let runs = sw_jobs::runs_over(commands.captures().store(), input.track);
     assert_eq!(runs.len(), 3, "a run for each recording");
+    assert_eq!(runs.first(), Some(&input.run), "the oldest first");
     sw_timeline_ui::glide_to_runs(&h.ctx, &runs);
     h.run_steps(GLIDE_FRAMES);
     settle(&mut h);
@@ -228,11 +229,8 @@ fn a_lane_whose_span_is_out_of_view_says_it_is_computed() {
     let dir = tempfile::tempdir().expect("a scratch folder");
     let (mut h, commands, tasks, found) = over_a_span(dir.path());
     let track = found.output.track;
-    let other = sw_jobs::runs_over(commands.captures().store(), found.input.track)
-        .last()
-        .copied()
-        .expect("three runs");
-    sw_timeline_ui::glide_to_runs(&h.ctx, &[other]);
+    let first = sw_jobs::runs_over(commands.captures().store(), found.input.track).first().copied();
+    sw_timeline_ui::glide_to_runs(&h.ctx, &[first.expect("three runs")]);
     h.run_steps(GLIDE_FRAMES);
     settle(&mut h);
     let served = commands.clone().served();

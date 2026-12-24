@@ -4526,6 +4526,92 @@
         ]
       }
     },
+    "capture.questions": {
+      "description": "The questions `ask` answers, each with what it tells and its arguments.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/JsonText"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/AskError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "capture.ask": {
+      "description": "Asks the open project, unsaved and running recordings included: what it holds, what a result was made from, the statistics, buckets, histogram, spectrum or search of a track. `question` is `{\"question\": NAME}` with the arguments `questions` lists; a list cut to fit ends with the cursor to go on. Names in the answer are data.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "question": {
+            "$ref": "#/$defs/JsonText"
+          }
+        },
+        "required": [
+          "question"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/JsonText"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/AskError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "capture.samples": {
       "description": "The samples of a track over a time range, in blocks as fast as the caller takes them; it ends after the last.",
       "effects": [
@@ -9676,6 +9762,73 @@
       "description": "Where an approval stands.",
       "title": "ApprovalState"
     },
+    "AskError": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "NotAQuestion": {
+              "type": "object",
+              "properties": {
+                "why": {
+                  "type": "string",
+                  "maxLength": 1024,
+                  "description": "What does not fit. At most 1024 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "NotAQuestion"
+          ],
+          "additionalProperties": false,
+          "description": "The document is no question: `capture.questions` lists them with their arguments."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "NoAnswer": {
+              "type": "object",
+              "properties": {
+                "why": {
+                  "type": "string",
+                  "maxLength": 1024,
+                  "description": "Why, in a sentence. It may quote names from the project. At most 1024 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "NoAnswer"
+          ],
+          "additionalProperties": false,
+          "description": "The project has no answer to it, such as for a track it does not hold."
+        },
+        {
+          "const": "TooLong",
+          "description": "The answer is longer than [READ_REPLY_MAX] and has no list to cut: ask for fewer buckets, bins, peaks or bands, or for one run."
+        },
+        {
+          "const": "Busy",
+          "description": "As many questions as a project answers at once are being answered: ask again."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Why a question has no answer.",
+      "title": "AskError"
+    },
     "AtLimit": {
       "oneOf": [
         {
@@ -13483,6 +13636,22 @@
       ],
       "description": "Where a job stands.",
       "title": "JobState"
+    },
+    "JsonText": {
+      "type": "object",
+      "properties": {
+        "json": {
+          "type": "string",
+          "maxLength": 65536,
+          "description": "The document. At most 65536 bytes of UTF-8."
+        }
+      },
+      "required": [
+        "json"
+      ],
+      "additionalProperties": false,
+      "description": "A JSON document as text. The MCP face shows and takes the document itself.",
+      "title": "JsonText"
     },
     "Kept": {
       "oneOf": [

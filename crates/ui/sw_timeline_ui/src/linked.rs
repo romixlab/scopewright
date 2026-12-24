@@ -4,7 +4,6 @@
 //! the timeline draws them with, in the store of its own project ([Follow]): another project brought to the front
 //! leaves it as it was.
 
-use crate::decoders;
 use eventfull_time::Clock;
 use eventfull_timeline::theme::Theme;
 use eventfull_view::ViewContext;
@@ -214,7 +213,7 @@ impl Reading {
         let counts = described.clocks.get(&def.clock.get()).map(Clock::key);
         let shift = shift_of(captures, counts)?.ok_or(TableError::OtherClock { track: track.track, clock: counts })?;
         let held = store.read_run(track.run)?;
-        let decoder = decoders(commands).for_run_track(&def.items, RunAt::new(track.run, &held));
+        let decoder = commands.item_decoders().for_run_track(&def.items, RunAt::new(track.run, &held));
         Ok(Self { store, track, decoder, label: def.label.clone(), clock, shift })
     }
 

@@ -436,7 +436,8 @@ pub(crate) fn describe(target: &Target) -> Result<Value, FaceError> {
         ("write_error", schemas.write_error),
     ];
     for (key, schema) in parts {
-        if let Some(schema) = schema {
+        if let Some(mut schema) = schema {
+            crate::json_text::describe(&target.model, &mut schema);
             out.insert(key.to_owned(), schema);
         }
     }

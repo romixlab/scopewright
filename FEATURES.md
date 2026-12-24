@@ -107,7 +107,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [AI-33 Pictures for agents](features/ai/AI-33-pictures.md): An agent sees a tile, a lane or the window as the app draws it, with what is on it as text.
 - ✅ [AI-34 Lasso for an agent](features/ai/AI-34-lasso.md): The person draws around anything in any window, and an agent gets it as a link on its prompt.
 - ✅ [AI-35 Find what is meant](features/ai/AI-35-find-what-is-meant.md): An agent gets the tracks, time and items that a person selected, a link leads to or a lane's name means.
-- 📋 [AI-36 Questions over the project](features/ai/AI-36-questions-over-the-tape.md): An agent asks the open project eventfull's questions, such as what a result was made from, its layers, storage or statistics.
+- ✅ [AI-36 Questions over the project](features/ai/AI-36-questions-over-the-tape.md): An agent asks the open project eventfull's questions, such as what a result was made from, its layers, storage or statistics.
 
 ## Devices (`DEV`)
 

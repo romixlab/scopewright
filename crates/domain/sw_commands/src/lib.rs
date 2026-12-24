@@ -13,7 +13,6 @@
 mod acting;
 mod actors;
 mod asking;
-mod bulk;
 mod calls;
 mod capture;
 #[cfg(not(target_arch = "wasm32"))]
@@ -570,6 +569,11 @@ impl Commands {
     /// the project's file has only its name.
     pub fn set_known_types(&self, known: &'static ww_snapshots::Set) {
         *locked(&self.process.known_types) = Some(known);
+    }
+
+    /// The decoders of the items of every type the app knows, for a lane and for a question over the project.
+    pub fn item_decoders(&self) -> sw_reader::Decoders {
+        self.process.item_decoders()
     }
 
     /// The definitions [Self::set_known_types] gave, if any.
