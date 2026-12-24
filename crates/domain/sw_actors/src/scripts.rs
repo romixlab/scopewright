@@ -35,6 +35,10 @@ struct Behalf {
     trust: Trust,
     /// The roles that got another device since it started.
     moved: Vec<String>,
+    /// Whoever started it is an agent on another PC.
+    is_far: bool,
+    /// The agent or tool that started it left, for good: one that joins under its name later is another.
+    is_left: bool,
 }
 
 /// The scripts that run.
@@ -59,9 +63,21 @@ impl Scripts {
         self.running.retain(|behalf| behalf.script != script);
     }
 
+    /// Notes that `of`, an agent or a tool, left: the runs it started may do no more.
+    pub(crate) fn left(&mut self, of: ActorId) {
+        for behalf in self.running.iter_mut().filter(|behalf| behalf.of == of) {
+            behalf.is_left = true;
+        }
+    }
+
     /// The runs that `of` started.
     pub(crate) fn started_by(&self, of: ActorId) -> Vec<ActorId> {
         self.running.iter().filter(|behalf| behalf.of == of).map(|behalf| behalf.script).collect()
+    }
+
+    /// Whoever started `script`; `None` for no script.
+    pub(crate) fn starter_of(&self, script: ActorId) -> Option<ActorId> {
+        self.of(script).map(|behalf| behalf.of)
     }
 
     /// Notes that `role` has another device now, or none: what a person saw listed for it holds no more.
@@ -71,6 +87,11 @@ impl Scripts {
                 behalf.moved.push(role.to_owned());
             }
         }
+    }
+
+    /// Whether `script` runs for an agent on another PC.
+    pub(crate) fn is_far(&self, script: ActorId) -> bool {
+        self.of(script).is_some_and(|behalf| behalf.is_far)
     }
 
     fn of(&self, script: ActorId) -> Option<&Behalf> {
@@ -97,8 +118,11 @@ pub(crate) fn ruled(state: &State, actor: &ActorInfoOwned, (device, path): (Devi
     } else {
         policy::decide(&state.rules, starter, device, effects)
     };
-    let gone = starter.kind != ActorKind::Person && !state.registry.is_connected(behalf.of);
-    Some(Ruled { decided, of: behalf.of, stopped: starter.stopped || gone })
+    Some(Ruled {
+        decided,
+        of: behalf.of,
+        stopped: starter.stopped || behalf.is_left,
+    })
 }
 
 impl Behalf {
@@ -152,11 +176,26 @@ impl Actors {
         let joining = Joining { name, kind: ActorKind::Tool, face: Face::Script, client: None };
         let max = self.settings.connected_max.min(ACTORS_MAX);
         self.change(|state| {
+            let is_far = state.registry.is_far(of);
             let of = starter(&state.registry, &state.scripts, of)?;
             let script = state.registry.join(connection, &joining, max, now)?;
-            state.scripts.running.push(Behalf { script, of, trust: trust.bounded(), moved: Vec::new() });
+            state.scripts.running.push(Behalf {
+                script,
+                of,
+                trust: trust.bounded(),
+                moved: Vec::new(),
+                is_far,
+                is_left: false,
+            });
             Ok(script)
         })
+    }
+
+    /// The scripts that still run after the agent or tool that started them left, for the host to end.
+    pub fn scripts_left(&self) -> Vec<ActorId> {
+        let state = self.lock();
+        let left = state.scripts.running.iter().filter(|behalf| behalf.is_left);
+        left.map(|behalf| behalf.script).collect()
     }
 
     /// Whoever started the script `actor`, while it runs: its questions show where theirs do.

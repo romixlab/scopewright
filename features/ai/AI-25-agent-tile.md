@@ -42,7 +42,8 @@ Another view of an agent can take its place.
   the conversation's id, folder, program path and typed command line. It holds `HERE_MAX` tiles, has mode 0600, and is
   written beside and renamed. Scrollback, environment and token are never saved.
 - A reopened project shows its agent tiles stopped, with Resume. Nothing starts by itself.
-- The program may put up to 64 KiB on the clipboard; a toast names the agent. It never reads the clipboard.
+- The program may put up to 64 KiB on the clipboard; a toast names the agent, its PC when it
+  is another one, and shows the start of the text. It never reads the clipboard.
 - The web build shows the tile with its presets off: "Programs run in the installed app only".
 
 ## Not done

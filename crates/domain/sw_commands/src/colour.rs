@@ -4,9 +4,11 @@
 use crate::Commands;
 use crate::calls::{invalid, tape_error};
 use crate::compare;
+use crate::opening;
 use crate::process::Process;
 use sw_api_types::{ProjectId, SessionId};
 use sw_session_api::{ChangeKind, PROJECT_COLOURS_MAX, SessionError};
+use wire_weaver::CallContext;
 use wire_weaver::call::CallError;
 use ww_si::Index;
 use ww_si::units::Entry;
@@ -31,8 +33,10 @@ pub(crate) fn default_colour(used: &[Index<Entry, u8>]) -> Index<Entry, u8> {
         .unwrap_or(Index::new(0))
 }
 
-/// Gives session `id` colour `index`, refused past [`PROJECT_COLOURS_MAX`] or for no such session.
-pub(crate) fn set_colour(process: &Process, id: SessionId, index: Index<Entry, u8>) -> Reply<()> {
+/// Gives session `id` colour `index`, refused past [`PROJECT_COLOURS_MAX`] or for no such session. An agent in a tile
+/// colours its tile's project alone.
+pub(crate) fn set_colour(process: &Process, cx: &CallContext, (id, index): (SessionId, Index<Entry, u8>)) -> Reply<()> {
+    opening::own_alone(process, cx, id)?;
     if index.get() >= PROJECT_COLOURS_MAX.get() {
         return Err(invalid(1, "no such colour in the host's palette"));
     }

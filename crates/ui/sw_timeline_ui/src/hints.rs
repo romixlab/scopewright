@@ -196,6 +196,15 @@ const TEXT: &str = "Connect a device, press Record in the bottom bar and tick it
                     recorded, and so does each act on hardware. Or open a project, import a file, or drop one here: its track \
                     starts where you drop it.";
 
+/// What Try the demo does.
+const DEMO_HELP: &str = if cfg!(target_arch = "wasm32") {
+    "Opens every scene of the demo as a new untitled project, each scene a tape. The pretend Portwright of the native app \
+     is missing here: a browser page cannot run a device"
+} else {
+    "Opens every scene of the demo as a new untitled project, each scene a tape. A pretend Portwright comes with it to \
+     try the device panels, with no hardware"
+};
+
 /// The ways to start: each action's id, its label and what a click does.
 const ACTIONS: [(&str, &str, &str); 4] = [
     (CONNECT, "Connect a device", "Shows the Devices page: pick a device the WireWeaver hub finds"),
@@ -205,12 +214,7 @@ const ACTIONS: [(&str, &str, &str); 4] = [
         "Import a file",
         "Pick a sound file (WAV, FLAC) to add as a track; File, Import has the other importers",
     ),
-    (
-        DEMO,
-        "Try the demo",
-        "Opens every scene of the demo as a new untitled project, each scene a tape. A pretend Portwright \
-         comes with it to try the device panels, with no hardware",
-    ),
+    (DEMO, "Try the demo", DEMO_HELP),
 ];
 
 /// How much of the start card the lanes have room for.

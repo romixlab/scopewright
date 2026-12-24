@@ -179,8 +179,9 @@ level = "deny"
 # (crates/domain/sw_jobs/src/heads.rs), added after the fact since the typed-units change it made is behaviour-
 # preserving and has no case that fails against the plain-constant code it replaced; fee38ed584a5 (pushed) fixes
 # without a test too, and its test is sw_sound's one_thread_or_three_compute_the_same_cells, added after it in
-# cc771d19 (crates/domain/sw_sound/tests/it/spectrogram.rs)
-after = "fee38ed584a52431331045d7d3bd6e4369755b74"
+# cc771d19 (crates/domain/sw_sound/tests/it/spectrogram.rs); f4f30ece14fb (pushed) lets the bundle find its wasm by
+# its own URL, which only a browser shows: the tests of the dongle's page do, in sw_web_cli/tests/it/browsers.rs
+after = "f4f30ece14fbd4bfaa8972686c12cf3282ee8b9f"
 reason = "tests: raised from the tier level for a workspace without a backlog"
 
 [lints.test-lines]

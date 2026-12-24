@@ -25,5 +25,5 @@ pub use live::{Change, Link, Live, Model, Plan};
 pub use path::{Path, PathError, Piece, Toward, adjacent};
 pub use typed::{Device, Value};
 pub use value::{Shown, Style, ValueError};
-pub use walk::{TraitRef, Walk, walk};
+pub use walk::{TraitRef, Walk, has_live_values, walk};
 pub use watch::{Flow, RATE_WINDOW, Watch};

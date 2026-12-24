@@ -40,6 +40,10 @@ type Opened = Arc<Mutex<Option<Arc<Firmware>>>>;
 /// What the person asked for.
 enum Ask {
     /// A firmware file to be picked with this and put here.
+    #[cfg_attr(
+        target_arch = "wasm32",
+        expect(dead_code, reason = "a page opens no firmware files: its button is off")
+    )]
     Open(Arc<dyn Picker>, Opened),
 }
 

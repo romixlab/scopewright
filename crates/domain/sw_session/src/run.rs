@@ -250,6 +250,11 @@ impl Run {
         capture.seal()
     }
 
+    /// Seals what its recorders hold: see [Tapes::seal_recording](crate::Tapes::seal_recording).
+    pub(crate) fn seal_recorders(&self) -> Result<(), CaptureError> {
+        self.live.iter().try_for_each(|live| live.recorder.seal())
+    }
+
     /// Leaves the store: its writer aborted, its puts withdrawn and the run hidden. Its bytes stay until the project
     /// is compacted.
     pub(crate) fn drop_from(self, captures: &Captures, why: &str) -> Result<(), CaptureError> {

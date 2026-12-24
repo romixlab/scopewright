@@ -1,0 +1,170 @@
+//! The program on a PC: the command line and the settings, then the log, the crash guard and the eframe window, the MCP
+//! bridge, or the settings commands.
+
+use crate::cli::{self, Command};
+use crate::{config, install};
+use core::error::Error;
+use logweaver_marks::Text;
+use scopewright::logging::{self, Log};
+use scopewright::{APP_ID, App, DISPLAY_NAME, Layered};
+use std::path::PathBuf;
+use std::process::ExitCode;
+use ve_basics::BuildInfo;
+
+/// The window at first start, in points.
+const WINDOW: egui::Vec2 = egui::vec2(1100.0, 700.0);
+/// The smallest window the layout still works in, in points.
+const WINDOW_MIN: egui::Vec2 = egui::vec2(480.0, 320.0);
+
+/// Runs what the command line asks for.
+pub(crate) fn main() -> ExitCode {
+    let build = scopewright::build_info();
+    let cli = cli::parse(&build);
+    let tool = sw_settings::tool(build.version);
+    let sources = config::sources(&tool, &cli);
+    let (out, err) = (&mut std::io::stdout(), &mut std::io::stderr());
+    let ran: Result<(), Box<dyn Error>> = match &cli.command {
+        None if cli.self_check => install::self_check(&build, out).map_err(Into::into),
+        Some(_) if cli.self_check => Err("--self-check stands alone: give it without a command".into()),
+        Some(_) if cli.data.is_some() => Err("--data is the window's: give it without a command".into()),
+        // an app has to start: a bad value falls back and is a warning in the window
+        None => return window(build, Layered::load(tool, sources), Data::new(cli.data)).unwrap_or_else(|error| exit(Err(error.into()))),
+        Some(Command::Mcp { window }) => sw_serve::stdio(*window).map_err(Into::into),
+        Some(Command::Config { command }) => config::config(&tool, &sources, command, out, err).map_err(Into::into),
+        Some(Command::Check) => config::check(sources.layers(&tool), out, err).map_err(Into::into),
+        Some(Command::SelfManage { command }) => install::run(command, &build, out).map_err(Into::into),
+    };
+    exit(ran)
+}
+
+/// The exit code of a run that ended with `ran`, and its error said on the console.
+fn exit(ran: Result<(), Box<dyn Error>>) -> ExitCode {
+    vc_ui::finish("scopewright", ran, |_| None).into()
+}
+
+/// Where the window keeps its state, its logs and what is not saved yet.
+struct Data {
+    /// The folder; `None` where the system names none.
+    folder: Option<PathBuf>,
+    /// The file of the window's state, for a folder given with `--data`; eframe finds its own otherwise.
+    state: Option<PathBuf>,
+}
+
+impl Data {
+    /// The folder `given` with `--data`, else the system's for the app.
+    fn new(given: Option<PathBuf>) -> Self {
+        // absolute: a later change of the working folder must not move it
+        let given = given.map(|folder| std::path::absolute(&folder).unwrap_or(folder));
+        Self {
+            state: given.as_ref().map(|folder| folder.join("app.ron")),
+            folder: given.or_else(|| eframe::storage_dir(APP_ID)),
+        }
+    }
+}
+
+/// Runs the app with the settings `layered` and its files in `data` until its window closes; the exit code asks a watching launcher for a
+/// restart when the badge's Restart closed it.
+fn window(info: BuildInfo, layered: Layered, data: Data) -> eframe::Result<ExitCode> {
+    // The log starts before the rest, so a start that fails is in it; without it the app still runs, and says so.
+    let log = logging::install_bridges().and_then(|()| Log::start(data.folder.clone()));
+    let no_log = log.as_ref().err().map(|error| format!("This run keeps no log: {error}"));
+    if let Some(text) = &no_log {
+        tracing::warn!("{text}");
+    }
+    let notices = log.as_ref().map(Log::notices).unwrap_or_default();
+    logweaver_marks::info!("started {version}, commit {commit}", version = info.version, commit = info.git_sha);
+
+    // The taskbar groups the window under the Start menu entry, which carries the same id (deploy/scopewright.iss).
+    if let Err(error) = ve_launch::launch::set_app_id(scopewright::APP_USER_MODEL_ID) {
+        let error = Text::format(format_args!("{error}"));
+        logweaver_marks::warn!("the AppUserModelID was refused: {error}", error = error.as_str());
+    }
+
+    // A start that died before its first frame moves the saved state aside (ve_basics StartupGuard).
+    let guard = ve_basics::StartupGuard::begin(data.folder.clone());
+    if let Some(moved) = &guard.recovered {
+        let moved = Text::format(format_args!("{}", moved.display()));
+        logweaver_marks::warn!("last start failed before the first frame; saved state moved to {moved}", moved = moved.as_str());
+    }
+
+    // where the window was before a restart into another release (PLAT-48)
+    let (launched, bad_launch) = scopewright::updates::launched();
+    let placement = ve_update::PlacementStore::runtime().take_restarted(launched.as_ref().and_then(|l| l.watcher));
+    let viewport = egui::ViewportBuilder::default()
+        .with_inner_size(WINDOW)
+        .with_min_inner_size(WINDOW_MIN)
+        .with_title(DISPLAY_NAME)
+        .with_app_id(APP_ID)
+        .with_icon(eframe::icon_data::from_png_bytes(include_bytes!("../assets/icon_256.png")).unwrap_or_default());
+    let options = eframe::NativeOptions {
+        viewport: match placement {
+            Some(p) => p.apply(viewport),
+            None => viewport,
+        },
+        renderer: eframe::Renderer::Wgpu,
+        persistence_path: data.state,
+        // vsync off on Wayland, where a hidden window would block the event loop (vhrd_egui PLT-11)
+        ..ve_native::native_options()
+    };
+    let relaunch = scopewright::updates::relaunch(launched.as_ref());
+    let planned = relaunch.clone();
+    let updates = layered.settings().updates;
+    // on Wayland each window goes on while another one is on a hidden workspace (vhrd_egui PLT-24)
+    let ran = ve_native::run_native(
+        APP_ID,
+        options,
+        Box::new(move |cc| {
+            let mut app = App::new(cc, Some(guard), info, layered, data.folder)?;
+            no_log.into_iter().chain(bad_launch).for_each(|text| app.warn(text));
+            notices.into_iter().for_each(|text| app.tell(text));
+            #[cfg(unix)]
+            if let Err(error) = app.follow_stops(&cc.egui_ctx) {
+                app.warn(format!("A logout will not close the open projects properly: {error}"));
+            }
+            match scopewright::updates::start(&cc.egui_ctx, &updates, launched.as_ref(), crate::RELEASE_KEYS) {
+                Ok((source, warnings)) => {
+                    app.use_updates(&cc.egui_ctx, source, relaunch);
+                    warnings.into_iter().for_each(|text| app.warn(text));
+                }
+                Err(error) => app.warn(format!("Updates are off: the program's own path is unknown: {error}")),
+            }
+            Ok(Box::new(app))
+        }),
+    );
+    if let Ok(log) = log
+        && let Err(error) = log.finish()
+    {
+        // The log cannot hold its own failure: the console gets it.
+        tracing::error!("the log ended with an error: {error}");
+    }
+    // the bar's Restart closed the window: the installed release starts in its place
+    let code = planned.finish(&ve_update::PlacementStore::runtime()).unwrap_or_else(|error| {
+        tracing::error!("the restart did not start the installed release: {error}");
+        ExitCode::FAILURE
+    });
+    ran.map(|()| code)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Data;
+    use std::path::{Path, PathBuf};
+
+    #[test]
+    fn a_data_folder_given_holds_the_state_too_and_none_given_is_the_systems() {
+        let given = Data::new(Some(PathBuf::from("try")));
+        let folder = std::env::current_dir().expect("a working folder").join("try");
+        assert_eq!(given.state, Some(folder.join("app.ron")));
+        assert_eq!(given.folder, Some(folder));
+        let own = Data::new(None);
+        assert_eq!((own.folder, own.state), (eframe::storage_dir(super::APP_ID), None));
+    }
+
+    #[test]
+    fn the_build_carries_the_release_keys_exactly_when_both_files_are_there() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../deploy/release-keys");
+        let there = dir.join("release.pub").is_file() && dir.join("backup.pub").is_file();
+        let keys = scopewright::updates::keys(crate::RELEASE_KEYS).expect("the build's key files read");
+        assert_eq!(keys.is_some(), there, "deploy/release-keys");
+    }
+}

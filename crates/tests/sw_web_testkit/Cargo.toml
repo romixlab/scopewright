@@ -1,0 +1,23 @@
+[package]
+name = "sw_web_testkit"
+description = "The web build's harness in headless browsers: a stand-in of a device's start page, and what watches the app's canvas"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+futures-util = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tempfile = { workspace = true }
+tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "sync", "time"] }
+tokio-tungstenite = { workspace = true }
+wire_weaver_client = { workspace = true }
+exact_units = { workspace = true, features = ["serde", "time"] }
+
+[lints]
+workspace = true

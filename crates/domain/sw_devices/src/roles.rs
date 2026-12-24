@@ -260,9 +260,11 @@ impl Roles {
     /// Binds each role to a device of `found`: a pinned role to the device of its serial, then each other role to
     /// its device while it stays, else to the first device of its product that no role has. A device left without a
     /// role gets a new one: the first free of "pw0", "pw1" and on, from the short name its API declares, else from its
-    /// product's name. A device of no known product gets none, nor does any past [ROLES_MAX] roles.
+    /// product's name. A device of no known product gets none, nor does any past [ROLES_MAX] roles. A role named on
+    /// arrival goes once its device tells another product, so the device is named after that.
     pub fn resolve(&mut self, found: &[Found]) {
         let here: Vec<&Found> = found.iter().filter(|device| device.presence != Presence::Gone).collect();
+        self.drop_misnamed(&here);
         self.take_pinned(&here);
         self.keep_or_take(&here);
         for device in here {
@@ -271,6 +273,17 @@ impl Roles {
             }
         }
         self.revision = self.revision.next();
+    }
+
+    /// Drops each role named on arrival whose device tells another product now, as one does whose product shows only
+    /// once it is connected.
+    fn drop_misnamed(&mut self, here: &[&Found]) {
+        self.bindings.retain(|binding| {
+            let Some(bound) = binding.device.as_ref().filter(|_| binding.named_on_arrival) else {
+                return true;
+            };
+            !here.iter().any(|device| device.key == bound.key && device.product != binding.product)
+        });
     }
 
     /// Binds each pinned role to the device of its serial.
