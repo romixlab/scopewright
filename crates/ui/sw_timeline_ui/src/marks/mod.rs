@@ -16,7 +16,6 @@ use lane::MarksLane;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use sw_api_types::ww_si::Nanos;
 use sw_api_types::{ActorKind, EntryRef, MarkerKind, TrackId};
-use sw_capture::eventfull_store::Store;
 use sw_capture::{Captures, Placement, Tick, TickSpan};
 use sw_commands::MarkerShown;
 use ve_theme::icons::ph;
@@ -47,8 +46,8 @@ struct Mark {
 }
 
 impl Mark {
-    /// `shown` on the timeline of `store`; `None` when none of it is on the session's timeline.
-    fn of(store: &Store, shown: MarkerShown) -> Option<Self> {
+    /// `shown` on the timeline of `captures`; `None` when none of it is on the session's timeline.
+    fn of(captures: &Captures, shown: MarkerShown) -> Option<Self> {
         let spots: Vec<_> = shown
             .spots
             .iter()
@@ -60,7 +59,7 @@ impl Mark {
             None => ("author unknown".to_owned(), ph::QUESTION),
         };
         let on = match spots.iter().find_map(|(_, track)| *track) {
-            Some(track) => format!("on {}", crate::names::track_label(store, track)),
+            Some(track) => format!("on {}", crate::names::lane_name(captures, track)),
             None => "on the time".to_owned(),
         };
         Some(Self {
@@ -172,7 +171,7 @@ impl Marks {
         self.read = Some(at);
         let shown = sw_commands::markers(captures);
         let count = shown.len();
-        let mut all: Vec<Mark> = shown.into_iter().filter_map(|marker| Mark::of(captures.store(), marker)).collect();
+        let mut all: Vec<Mark> = shown.into_iter().filter_map(|marker| Mark::of(captures, marker)).collect();
         all.sort_by_key(|mark| (mark.hull.start(), mark.id));
         let unplaced = count - all.len();
         self.all = all.into();
