@@ -381,6 +381,7 @@ impl Widget for TimelinePanel {
         #[cfg(not(target_arch = "wasm32"))]
         {
             self.analyses = self.api.clone().map(analyse::Analyses::new);
+            self.pictures.init(cx, &self.home);
         }
     }
 
@@ -460,7 +461,7 @@ impl Widget for TimelinePanel {
         let unshown = self.shown.frame(ui.ctx(), self.api.as_ref(), (&commands, &mut *drawn, moving));
         self.error = unshared.or(unshown).or(steered.err()).or(asked.err()).or(not_drawn);
         #[cfg(not(target_arch = "wasm32"))]
-        let chosen = self.pictures.frame((ui, cx), (&commands, &heads, now), drawn, chosen);
+        let chosen = self.pictures.frame(ui, (&commands, &heads, now), drawn, chosen);
         #[cfg(not(target_arch = "wasm32"))]
         menus::run(
             (self.analyses.as_mut(), &mut self.exports, self.api.as_ref()),

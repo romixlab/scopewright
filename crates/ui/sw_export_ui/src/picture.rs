@@ -36,6 +36,13 @@ const NO_FILES: Option<&str> = Some("A web page writes no files");
 #[cfg(not(target_arch = "wasm32"))]
 const NO_FILES: Option<&str> = None;
 
+/// The window goes with its view to an OS window on another thread.
+#[cfg(not(target_arch = "wasm32"))]
+const _: () = {
+    const fn sendable<T: Send>() {}
+    sendable::<PictureWindow>();
+};
+
 /// What a view offers as a picture.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PictureRequest {

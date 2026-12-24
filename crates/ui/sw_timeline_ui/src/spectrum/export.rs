@@ -47,9 +47,7 @@ impl Take {
                  a spreadsheet pastes as cells."
             }
             Self::Export => "Writes the spectrum to a file for another program: asks the format, the span and where to.",
-            Self::Picture => {
-                "Writes the view as it shows now to a PNG or SVG file: asks the size, the colours and where to."
-            }
+            Self::Picture => "Writes the view as it shows now to a PNG or SVG file: asks the size, the colours and where to.",
         }
     }
 }

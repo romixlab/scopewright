@@ -346,11 +346,8 @@ impl SpectrumWidget {
             Tip::new("Spectrum").text(about).show(ve_theme::props::hint(ui, heading.as_str()));
             let (plot, bounds) = plot::spectrum_plot(ui, (spectrum, sound), (self.look, None));
             take = take.or(export::menu(&plot, &off));
-            if let (Some(Take::Picture), Some(shown)) = (take, &self.shown) {
-                let project = self.follow.owner(commands).map_or_else(|| commands.session_name(), |owner| owner.name);
-                let request = picture::request(shown, (project, heading), plot.rect.size());
-                let copy = picture::Picture::of((spectrum, sound), self.look, bounds);
-                self.pictures.open(request, Box::new(copy));
+            if take == Some(Take::Picture) {
+                self.picture(commands, heading, (plot.rect.size(), bounds));
             }
         } else if let Some(shown) = &self.shown {
             let text = format!("The selection holds too little of {} for a spectrum.", shown.name);
@@ -365,6 +362,7 @@ impl SpectrumWidget {
         if let (Some(shown), Some(api)) = (&self.shown, &self.api) {
             self.export.ui(ui.ctx(), api, take.map(|take| (take, export::request(ui.ctx(), captures, shown))));
         }
+        self.pictures.show(ui.ctx());
     }
 }
 
@@ -438,6 +436,7 @@ impl Widget for SpectrumWidget {
         self.api = sw_panels::api(cx);
         self.follow.init(cx);
         self.logic(cx);
+        self.pictures.init(cx, &self.home);
     }
 
     fn base_title(&self) -> &'static str {
@@ -462,7 +461,7 @@ impl Widget for SpectrumWidget {
         }
     }
 
-    fn ui(&mut self, ui: &mut egui::Ui, cx: &Context, _id: egui::Id) {
+    fn ui(&mut self, ui: &mut egui::Ui, _cx: &Context, _id: egui::Id) {
         let Some(commands) = self.commands.clone() else {
             ve_theme::props::notice(ui, Tone::Crit, "No session: the app gave this Spectrum view no command API.");
             return;
@@ -479,7 +478,6 @@ impl Widget for SpectrumWidget {
             ui.ctx().request_repaint();
         }
         self.body(ui, (&commands, &captures));
-        self.pictures.show(ui.ctx(), cx);
     }
 
     fn owner(&self) -> Option<Owner> {
