@@ -5,7 +5,7 @@ use crate::view::Fault;
 use sw_api_types::is_hidden;
 use sw_script_api::TextPlace;
 
-/// Most lines that get a warning of their own; one more warning counts the rest.
+/// Most lines that get a warning of their own; one more warning counts them all.
 const LINES_MAX: usize = 20;
 
 /// Most characters one warning names.
@@ -17,7 +17,7 @@ pub(super) fn faults(text: &str) -> Vec<Fault> {
     let mut faults: Vec<Fault> = found.by_ref().take(LINES_MAX).collect();
     let rest = found.count();
     if rest > 0 {
-        let message = format!("{rest} more lines hold characters that do not show");
+        let message = format!("{} lines in all hold characters that do not show", LINES_MAX + rest);
         faults.push(Fault { at: None, message, is_error: false });
     }
     faults
@@ -72,7 +72,7 @@ mod tests {
         assert_eq!(found.len(), LINES_MAX + 1);
         assert_eq!(
             found.last().map(|fault| fault.message.as_str()),
-            Some("5 more lines hold characters that do not show")
+            Some("25 lines in all hold characters that do not show")
         );
     }
 

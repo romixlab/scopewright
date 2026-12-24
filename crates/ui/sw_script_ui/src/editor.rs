@@ -44,8 +44,8 @@ struct Offers {
     /// The character the part begun starts at: what is picked replaces the text from here to the cursor.
     from: CharIndex,
     list: Vec<Completion>,
-    /// How many more there are than the list holds.
-    more: u64,
+    /// There are more than the list holds.
+    is_cut: bool,
     chosen: usize,
 }
 
@@ -248,7 +248,7 @@ impl Offers {
             from,
             at,
             list: found.entries,
-            more: found.more.get(),
+            is_cut: found.more.get() > 0,
             chosen: 0,
         })
     }
@@ -272,8 +272,8 @@ impl Offers {
                     }
                 });
             }
-            if self.more > 0 {
-                ui.muted_label(format!("{} more: write more of the name to see them.", self.more));
+            if self.is_cut {
+                ui.muted_label("The list is cut here: write on to narrow it down.");
             }
         });
         clicked
