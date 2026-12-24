@@ -67,7 +67,8 @@
     const gap_ms = before ? began - before : 0;
     before = began;
     frames += 1;
-    const what = { frame: frames, took_ms, gap_ms, renderer: canvas.dataset.renderer || "", device: canvas.dataset.device || "" };
+    const what = { frame: frames, took_ms, gap_ms, renderer: canvas.dataset.renderer || "", device: canvas.dataset.device || "",
+      title: document.title, icon: document.querySelector("link[rel~=icon]")?.href.slice(0, 22) || "" };
     // Read in the task that drew: later the browser may have cleared the canvas.
     if (frames % SAMPLE_EVERY === 0) {
       const seen = look(canvas);
