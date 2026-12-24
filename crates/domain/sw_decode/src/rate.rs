@@ -283,18 +283,24 @@ pub fn arrived(captures: &Captures, (run, tracks): (RunId, &[TrackId]), now: Nan
     let shift = captures.place_of(run)?.ok_or(DecodeError::Unplaced)?.shift.0;
     let since = now.get().saturating_sub(SLOT.get().saturating_mul(WINDOW)).saturating_sub(shift);
     let store = captures.store();
+    let Some(live) = store.snapshot()?.runs.remove(&run) else {
+        return closed(captures, (run, tracks), shift);
+    };
     let mut arrived = Arrived::default();
-    if let Some(live) = store.snapshot()?.runs.remove(&run) {
-        for track in tracks.iter().filter_map(|track| live.tracks.get(track)) {
-            let reads = track.reads(store.cache().clone())?;
-            arrived.reach(&reads, shift);
-            arrived.bytes = arrived.bytes.saturating_add(bytes_since(&reads, since)?);
-        }
-    } else {
-        let held = store.read_run(run)?;
-        for track in tracks {
-            arrived.reach(&held.chain_of(*track).event_reads(*track)?, shift);
-        }
+    for track in tracks.iter().filter_map(|track| live.tracks.get(track)) {
+        let reads = track.reads(store.cache().clone())?;
+        arrived.reach(&reads, shift);
+        arrived.bytes = arrived.bytes.saturating_add(bytes_since(&reads, since)?);
+    }
+    Ok(arrived)
+}
+
+/// Where the items on `tracks` of `run` start, a run that closed: nothing arrives there.
+fn closed(captures: &Captures, (run, tracks): (RunId, &[TrackId]), shift: i64) -> Result<Arrived, DecodeError> {
+    let held = captures.store().read_run(run)?;
+    let mut arrived = Arrived::default();
+    for track in tracks {
+        arrived.reach(&held.chain_of(*track).event_reads(*track)?, shift);
     }
     Ok(arrived)
 }
@@ -314,12 +320,12 @@ fn bytes_since(reads: &EventReads<'_>, since: i64) -> Result<Count<Byte, u64>, D
     let end = reads.end_ordinal();
     let from = reads.lower_bound(since)?.min(end);
     let read_from = from.max(end.saturating_sub(ARRIVED_MAX));
-    let mut bytes = 0_u64;
+    let mut held: Count<Byte, u64> = Count::new(0);
     for item in reads.iter_items(read_from..end) {
-        bytes = bytes.saturating_add(u64::try_from(item?.payload.len()).unwrap_or(u64::MAX));
+        held = held.saturating_add(Count::new(u64::try_from(item?.payload.len()).unwrap_or(u64::MAX)));
     }
     let (all, read) = (u128::from(end - from), u128::from(end - read_from));
-    let scaled = u128::from(bytes).saturating_mul(all).checked_div(read).unwrap_or(0);
+    let scaled = u128::from(held.get()).saturating_mul(all).checked_div(read).unwrap_or(0);
     Ok(Count::new(u64::try_from(scaled).unwrap_or(u64::MAX)))
 }
 
