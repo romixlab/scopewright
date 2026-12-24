@@ -68,11 +68,10 @@ pub(crate) enum Nothing {
 }
 
 impl Nothing {
-    /// Why there is no input, from what the hub tells of the sound cards; `denied` when the system's privacy setting
-    /// keeps them from programs.
-    pub(crate) fn of(sound: &SoundCardsOwned, denied: bool) -> Self {
+    /// Why there is no input, from what the hub tells of the sound cards.
+    pub(crate) fn of(sound: &SoundCardsOwned) -> Self {
         match sound {
-            _ if denied => Self::Denied,
+            SoundCardsOwned::Denied => Self::Denied,
             SoundCardsOwned::Off { .. } if !RECORDS_SOUND => Self::NotHere,
             SoundCardsOwned::Off { why } => Self::Refused(why.as_str().to_owned()),
             SoundCardsOwned::Listed { .. } | SoundCardsOwned::Unsearched | SoundCardsOwned::Unknown(_) => Self::Unplugged,
@@ -187,8 +186,8 @@ mod tests {
     fn the_reason_comes_from_what_the_hub_tells_of_the_sound_cards() {
         let off = SoundCardsOwned::Off { why: MaxLen::new("no answer".to_owned()).expect("short") };
         let refused = if RECORDS_SOUND { Nothing::Refused("no answer".to_owned()) } else { Nothing::NotHere };
-        assert_eq!(Nothing::of(&off, false), refused, "a system that lists none says why");
-        assert_eq!(Nothing::of(&off, true), Nothing::Denied, "the setting goes before the refusal it causes");
-        assert_eq!(Nothing::of(&SoundCardsOwned::Unsearched, false), Nothing::Unplugged, "nothing is in the way");
+        assert_eq!(Nothing::of(&off), refused, "a system that lists none says why");
+        assert_eq!(Nothing::of(&SoundCardsOwned::Denied), Nothing::Denied, "the setting in the way is told apart");
+        assert_eq!(Nothing::of(&SoundCardsOwned::Unsearched), Nothing::Unplugged, "nothing is in the way");
     }
 }
