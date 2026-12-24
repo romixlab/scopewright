@@ -223,7 +223,8 @@ impl sw_session_api::inputs::Inputs for InputsLevel<'_> {
         let reading = follower.next().await.ok_or_else(|| Error::unavailable(AWAY))?;
         match reading.state {
             InputState::Held => Err(CallError::Api(SessionError::InUse)),
-            InputState::Absent | InputState::Waiting => Err(Error::unavailable(AWAY).into()),
+            // one that waits may be read already: its device is back on another port
+            InputState::Absent | InputState::Waiting if reading.channels.is_empty() => Err(Error::unavailable(AWAY).into()),
             _ => Ok(reading),
         }
     }
@@ -326,11 +327,12 @@ fn with_recording(process: &Process, own: &Arc<Session>, (info, kept): (InputInf
     InputInfoOwned { state, recording, ..info }
 }
 
-/// Where an input stands whose device says `state`, as the session knows whether it `records` or `waits`.
+/// Where an input stands whose device says `state`, as the session knows whether it `records` or `waits`. A source that
+/// waits is one of its recording all the same, and writes nothing, also while a device is under its role again.
 fn stands(state: InputState, records: bool, waits: bool) -> InputState {
     match state {
+        InputState::Absent | InputState::Closed | InputState::Listening if waits => InputState::Waiting,
         InputState::Closed | InputState::Listening if records => InputState::Recording,
-        InputState::Absent | InputState::Closed if waits => InputState::Waiting,
         state => state,
     }
 }
@@ -567,6 +569,10 @@ mod tests {
         assert_eq!(stands(InputState::Listening, true, false), InputState::Recording);
         assert_eq!(stands(InputState::Closed, true, false), InputState::Recording);
         assert_eq!(stands(InputState::Absent, false, true), InputState::Waiting);
+        // a source that waits is one of the recording, also once a device is under its role again
+        for state in [InputState::Absent, InputState::Closed, InputState::Listening] {
+            assert_eq!(stands(state, true, true), InputState::Waiting, "{state:?}");
+        }
         assert_eq!(stands(InputState::Held, false, false), InputState::Held);
         assert_eq!(stands(InputState::Listening, false, false), InputState::Listening);
     }
