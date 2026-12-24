@@ -7044,6 +7044,7 @@ dependencies = [
  "ww_quantity",
  "ww_self",
  "ww_si",
+ "ww_snapshots",
  "ww_tape",
 ]
 

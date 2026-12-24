@@ -7,7 +7,7 @@ code:
   - crates/foundation/sw_describe/src/lib.rs
   - crates/foundation/sw_describe/src/number.rs
   - crates/foundation/sw_describe/src/row.rs
-  - crates/ui/sw_timeline_ui/src/described.rs
+  - crates/domain/sw_reader/src/decoders.rs
   - crates/domain/sw_reader/src/value.rs
   - crates/domain/sw_session/src/describe.rs
   - crates/domain/sw_i2c/src/describe.rs
@@ -22,7 +22,7 @@ tests:
 
 The crate that owns an item type tells its items through one `Describe` (`sw_describe/src/lib.rs`): a line, a
 short label, a class, the rows of its details and its fields. The timeline draws them
-(`sw_timeline_ui/src/described.rs`) and `capture.items` answers with them (`sw_reader/src/value.rs`). An agent reads an
+(`sw_reader/src/decoders.rs`) and `capture.items` answers with them (`sw_reader/src/value.rs`). An agent reads an
 item in its line; a card is titled by what the item is.
 
 - A number is written by exact_units' `Field` with the decimals its field states, so nothing jumps from item to item.

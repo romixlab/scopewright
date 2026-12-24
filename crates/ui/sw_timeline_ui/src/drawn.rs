@@ -6,7 +6,7 @@ use crate::facts::Facts;
 use crate::head::Heads;
 use crate::lane_folds::LaneFolds;
 use crate::play::Playback;
-use crate::{compared, described, folds, glide, hints, linked, notes, place, transport};
+use crate::{compared, folds, glide, hints, linked, notes, place, transport};
 use eventfull_gpu::GpuLanes;
 use eventfull_time::{Clock, FloatSecs};
 use eventfull_timeline::active::TimelineId;
@@ -107,7 +107,7 @@ impl Drawn {
         // a tile that shows another project stays the active one
         timeline.set_id(id);
         timeline.set_play_clock(Arc::clone(&clock));
-        timeline.set_decoders(Arc::new(described::decoders(commands.describers(), commands.known_types())));
+        timeline.set_decoders(Arc::new(commands.item_decoders()));
         timeline.set_lane_actions(actions);
         timeline.set_selection_actions(spans);
         timeline.set_lane_notes(Some(notes::lane_notes(Arc::clone(captures.store()), commands.clone())));

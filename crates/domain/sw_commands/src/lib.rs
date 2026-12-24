@@ -564,6 +564,11 @@ impl Commands {
         *locked(&self.process.known_types) = Some(known);
     }
 
+    /// The decoders of the items of every type the app knows, for a lane and for a question over the project.
+    pub fn item_decoders(&self) -> sw_reader::Decoders {
+        self.process.item_decoders()
+    }
+
     /// The definitions [Self::set_known_types] gave, if any.
     pub fn known_types(&self) -> Option<&'static ww_snapshots::Set> {
         *locked(&self.process.known_types)
