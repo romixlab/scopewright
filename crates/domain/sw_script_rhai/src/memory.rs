@@ -6,7 +6,9 @@
 //! There [Memory] looks: most of the time it only counts the values that could be large, and it walks them when those
 //! could pass the limit. In a loop it walks again only what the loop can change ([loops]), and a walk counts as steps.
 //!
-//! Between two looks, one statement can still fill the variables it names, each up to Rhai's limit of one value.
+//! Between two looks, one statement can still fill the variables it names, each up to Rhai's limit of one value. Rhai
+//! does not hold a value to that limit when it is put into a list or map in place, as `list[i] = big` does.
+// TODO(SCR-1): count what is put into a list or map in place
 
 mod loops;
 mod sizes;
