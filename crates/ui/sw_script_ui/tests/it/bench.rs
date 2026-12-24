@@ -139,6 +139,11 @@ impl Session {
         self.0.plug();
     }
 
+    /// The mode of the dongle's plug VBUS, as its debug text.
+    pub(crate) fn mode(&self) -> String {
+        self.0.mock.look(|state| format!("{:?}", state.plug_vbus_mode))
+    }
+
     /// An agent called Claude in a tile of the project, and the tile's hold on it.
     pub(crate) fn agent_tile(&self) -> (Arc<Prompt>, Shown) {
         let agents = self.0.commands.agents();

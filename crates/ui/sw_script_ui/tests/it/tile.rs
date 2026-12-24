@@ -281,6 +281,25 @@ fn a_held_run_that_another_lets_go_on_can_be_paused_again() {
     until(&mut h, "Pause again", |h| h.query_by_label("Pause").is_some());
 }
 
+/// The button at the mode a script left.
+const BACK: &str = "Put back devices.portwright0.plug.vbus_mode";
+
+#[test]
+fn a_mode_a_script_left_is_put_back() {
+    let session = Session::start();
+    let before = session.mode();
+    let text = "portwright0.plug.vbus_mode = #{ ForceOn: #{ max_voltage: q(\"5.2 V\") } };";
+    let script = session.script("switch", ScriptUse::Program, text);
+    session.run(script);
+    let mut h = session.opened(script);
+    until(&mut h, "the button", |h| h.query_by_label(BACK).is_some());
+    assert_ne!(session.mode(), before, "the script switched it");
+    h.get_by_label(BACK).click();
+    until(&mut h, "the answer", |h| shows(h, "put back since"));
+    assert_eq!(session.mode(), before);
+    assert!(is_disabled(&h, BACK), "once is enough");
+}
+
 #[test]
 fn the_offers_go_when_another_writer_changes_the_text() {
     let session = Session::start();

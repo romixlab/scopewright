@@ -5,7 +5,7 @@
 use crate::ask::{self, Answer};
 use crate::editor::Editor;
 use crate::model::{self, Did, Done, Known, Read};
-use crate::view::{ScriptAsk, ScriptView};
+use crate::view::{Back, ScriptAsk, ScriptView};
 use crate::{output, tile};
 use egui::{Context as Window, Id, Ui, WidgetText};
 use serde::{Deserialize, Serialize};
@@ -239,7 +239,10 @@ impl Tile {
                     self.did(ctx, script, (done, failed));
                     self.calls.read_within(ctx, Duration::ZERO);
                 }
-                Err(failure) => self.last = Some(Err(format!("The request failed: {failure}"))),
+                Err(failure) => {
+                    self.asked = None;
+                    self.last = Some(Err(format!("The request failed: {failure}")));
+                }
             }
         }
         if let Some(why) = sw_panels::failed_read(&mut self.calls, ctx, AGAIN) {
@@ -378,9 +381,13 @@ impl Tile {
                     said.to_owned()
                 }
                 Did::Stopped => "Stopped".to_owned(),
-                Did::SwitchedOff(off) => {
-                    view.switched(&off);
-                    format!("Called `{off}`")
+                Did::TookBack(back) => {
+                    let said = match &back {
+                        Back::Call { path } => format!("Called `{path}`"),
+                        Back::Write { path, .. } => format!("Put back `{path}`"),
+                    };
+                    view.took_back(back);
+                    said
                 }
                 Did::Asked(name) => format!("The question is at the prompt of {}: send it there", sw_panels::shown(&name)),
             };
@@ -428,6 +435,10 @@ impl Tile {
         let sent = self
             .calls
             .send(|| sw_panels::spawn(api, "script.ask", move |caller| sw_panels::answered(model::send(caller, commands, (script, asks)))));
+        if sent.is_err() {
+            // a later run is not the one the list was shown for
+            self.asked = None;
+        }
         self.last = sent.err().map(|_full| Err("Not sent: too many requests wait".to_owned()));
     }
 
