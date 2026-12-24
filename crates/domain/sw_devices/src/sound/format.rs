@@ -25,28 +25,33 @@ pub(super) fn real_bits(format: &Format) -> Count<Bit, u8> {
 }
 
 /// The format a card nobody has set yet records at: the rate `wanted`, else the nearest above it, else the nearest below;
-/// there the most real bits and every channel. `None` for a card that takes no format.
+/// there every channel and the most real bits. `None` for a card that takes no format.
 pub(super) fn first(formats: &[Format], wanted: Rate) -> Option<Format> {
     let rates = || formats.iter().map(|format| format.rate);
     let above = rates().filter(|rate| *rate >= wanted).min();
     let rate = above.or_else(|| rates().max())?;
-    best(formats.iter().filter(|format| format.rate == rate))
+    best(whole(formats).filter(|format| format.rate == rate))
 }
 
-/// The best of `formats` of one rate: the most real bits, then the most channels, then integers, then the smallest
-/// container.
+/// The formats with every channel the card gives at their rate: a recording leaves none out.
+fn whole(formats: &[Format]) -> impl Iterator<Item = &Format> {
+    let more = move |format: &Format| formats.iter().any(|other| other.rate == format.rate && other.channels > format.channels);
+    formats.iter().filter(move |format| !more(format))
+}
+
+/// The best of `formats` of one rate and as many channels: the most real bits, then integers, then the smallest container.
 fn best<'a>(formats: impl Iterator<Item = &'a Format>) -> Option<Format> {
     let rank = |format: &&Format| {
         let whole = format.kind == SampleKind::Int;
-        (real_bits(format), format.channels, whole, core::cmp::Reverse(format.container.get()))
+        (real_bits(format), whole, core::cmp::Reverse(format.container.get()))
     };
     formats.max_by_key(rank).copied()
 }
 
 /// The format of the card for the rate and bits `asked`, the most bits where it names none; `None` when the card takes no
-/// such format.
+/// such format with every channel.
 pub(super) fn of(formats: &[Format], asked: &InputFormat) -> Option<Format> {
-    best(formats.iter().filter(|format| {
+    best(whole(formats).filter(|format| {
         let bits = asked.bits.is_none_or(|bits| bits == real_bits(format));
         bits && rate(format.rate) == asked.rate
     }))
@@ -57,9 +62,9 @@ pub(super) fn rate(rate: Rate) -> InputRate {
     InputRate::new(u64::from(rate.get()).saturating_mul(MILLI))
 }
 
-/// The rates and bits of `formats`, each once, by rate and then by bits.
+/// The rates and bits `formats` have with every channel, each once, by rate and then by bits.
 pub(super) fn offered(formats: &[Format]) -> Vec<(Rate, Count<Bit, u8>)> {
-    let mut offered: Vec<_> = formats.iter().map(|format| (format.rate, real_bits(format))).collect();
+    let mut offered: Vec<_> = whole(formats).map(|format| (format.rate, real_bits(format))).collect();
     offered.sort_unstable();
     offered.dedup();
     offered
@@ -139,6 +144,10 @@ mod tests {
     fn every_channel_is_recorded() {
         let formats = [int(48_000, 1, 32, 24), int(48_000, 8, 32, 24), int(48_000, 2, 32, 24)];
         assert_eq!(first(&formats, WANTED), Some(formats[1]), "all eight channels");
+        let fewer = [int(48_000, 2, 32, 24), int(48_000, 8, 16, 16)];
+        assert_eq!(first(&fewer, WANTED), Some(fewer[1]), "every channel goes before more bits");
+        assert_eq!(of(&fewer, &asked(48_000, Some(24))), None, "24 bits would leave six channels out");
+        assert_eq!(offered(&fewer), [(WANTED, Count::new(16))], "so they are not offered");
     }
 
     #[test]
