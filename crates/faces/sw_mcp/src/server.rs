@@ -6,7 +6,7 @@ use crate::catalogue::Page;
 use crate::guide::{guide, guide_tool};
 use crate::pictures::Reply;
 use crate::streams;
-use crate::{FaceError, Root, catalogue, marks};
+use crate::{FaceError, Root, catalogue, describe, marks};
 use core::future::Future;
 use core::num::NonZeroUsize;
 use core::pin::pin;
@@ -286,7 +286,7 @@ impl Session {
         let cx = self.context(connection);
         let answer = match name {
             "list" => list(root, &cx, args, limits).await,
-            "describe" => describe(root, &cx, args).await,
+            "describe" => describe::describe(root, &cx, args, limits).await,
             "query" => return call(root, &cx, Tool::Query, args, limits.reply_max).await,
             "execute" => return call(root, &cx, Tool::Execute, args, limits.reply_max).await,
             "batch" => calls::batch(root, args, limits, || self.context(connection)).await,
@@ -349,12 +349,6 @@ async fn list(root: &Root, cx: &CallContext, args: &JsonObject, limits: &McpSett
         reply_max: limits.reply_max,
     };
     catalogue::list(root, cx, &page).await
-}
-
-/// The `describe` tool: one command with its schemas.
-async fn describe(root: &Root, cx: &CallContext, args: &JsonObject) -> Result<Value, FaceError> {
-    let path = optional_str(args, "path")?.ok_or(FaceError::Request("`path` is a string"))?;
-    catalogue::describe(&catalogue::resolve(root, cx, path).await?)
 }
 
 /// The `query` and `execute` tools: one call.
@@ -448,7 +442,7 @@ impl ServerHandler for Session {
 fn tools(limits: &McpSettings) -> Vec<McpTool> {
     let call = json!({
         "path": { "type": "string", "description": "The command's dotted path, as `list` names it." },
-        "args": { "type": "object", "description": "A method's arguments by name, as `describe` gives their schema." },
+        "args": { "type": "object", "description": "A method's arguments by name, as `describe` gives them." },
         "value": { "description": "A property's new value; leave it out to read the property." }
     });
     let read = ToolAnnotations::new().read_only(true).destructive(false);
@@ -468,16 +462,7 @@ fn tools(limits: &McpSettings) -> Vec<McpTool> {
             }),
             read.clone(),
         ),
-        tool(
-            "describe",
-            "Describes one command: its kind, effects, docs and the JSON Schema of its arguments and result.",
-            json!({
-                "type": "object",
-                "properties": { "path": call["path"] },
-                "required": ["path"]
-            }),
-            read.clone(),
-        ),
+        describe::describe_tool(limits, read.clone()),
         tool(
             "query",
             "Runs a command that only reads, or reads a property; refuses any other.",

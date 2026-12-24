@@ -27,7 +27,7 @@
 //! the tile's light (TL-315). A job that failed since the last read and a Compute again that was refused are told in a
 //! toast too (TL-330, module `toasts`).
 
-use crate::names::{track_label, track_name};
+use crate::names::{lane_name, lane_name_in};
 use crate::spans::{respan_command, session_span, span_command, told};
 use crate::{bursts, operators, rate};
 use eventfull_timeline::widget::{LaneActionChosen, LaneActions, SelectionActions, UnsavedChosen};
@@ -164,7 +164,7 @@ impl Analyses {
             let store = captures.store();
             let wall_zero = crate::folds::Folds::of(&commands).wall_zero();
             let tracks = selection.tracks().map_or_else(|| store.all_layers().into_keys().collect(), <[TrackId]>::to_vec);
-            let named: Vec<(TrackId, String)> = tracks.into_iter().map(|track| (track, track_name(&commands, store, track))).collect();
+            let named: Vec<(TrackId, String)> = tracks.into_iter().map(|track| (track, lane_name(&captures, track))).collect();
             sw_jobs::offers::span_offers(&captures, (span, wall_zero), &named)
                 .into_iter()
                 .map(crate::lane_entries::plain)
@@ -237,7 +237,7 @@ impl Analyses {
     /// Tells in a toast `why` the result lane of `track` was not computed.
     fn tell(&self, ctx: &egui::Context, track: TrackId, why: &str) {
         if let Some(store) = self.shown.upgrade() {
-            crate::toasts::raise(ctx, track, (track_label(&store, track), why.to_owned()));
+            crate::toasts::raise(ctx, track, (lane_name_in(&store, track), why.to_owned()));
         }
     }
 

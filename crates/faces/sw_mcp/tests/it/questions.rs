@@ -19,6 +19,8 @@ async fn a_question_and_its_answer_are_objects() {
 #[tokio::test(start_paused = true)]
 async fn the_schema_says_that_an_object_is_taken() {
     let bench = Bench::new().await;
-    let told = bench.ok("describe", json!({ "path": "capture.ask" })).await.to_string();
+    let told = bench.ok("describe", json!({ "path": "capture.ask" })).await;
+    assert_eq!(told["types"]["JsonText"], "JSON object", "{told}");
+    let told = bench.ok("describe", json!({ "path": "capture.ask", "full": true })).await.to_string();
     assert!(told.contains("A JSON object, written as it is."), "{told}");
 }

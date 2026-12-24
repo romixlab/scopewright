@@ -13,6 +13,7 @@ code:
   - crates/ui/sw_panels/src/opener.rs
 tests:
   - crates/domain/sw_commands/tests/it/agents.rs
+  - crates/ui/sw_timeline_ui/tests/it/shown.rs
 ---
 
 - `view.link(target, name)` gives `sw:N`; the same target keeps its number and takes the new name. At most `LINKS_MAX` per
@@ -27,6 +28,8 @@ tests:
   beside when it names none; all others get a tab as before.
 - `layouts.reveal(widget)` brings an open widget to the front of its page, tab and project, and never raises the window
   over another app. One that is not open is an error.
+- A play, a jump, a selection or a range asked for while the timeline is hidden counts at its next tick, and the views linked
+  to it in other windows show it (`sw_timeline_ui/src/transport/unseen.rs`).
 - Missing: a source already open from a menu gets a second view from a link.
 - Missing: a whole track and a source get no light in the timeline.
 - Missing: a decoder's lane is on no tape, so no link leads to it. The reads of `capture` have it (TL-7).

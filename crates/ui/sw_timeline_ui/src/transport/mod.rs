@@ -185,7 +185,7 @@ pub(crate) fn apply(view: &mut ViewState, ask: Ask, run: Option<TickSpan>) -> Re
     let Some(run) = run else { return Ok(()) };
     let moved = match ask {
         Ask::Pause => {
-            view.transport_mut().pause();
+            view.pause();
             Ok(())
         }
         Ask::Through => {

@@ -74,6 +74,7 @@ mod shown;
 mod spans;
 #[cfg(not(target_arch = "wasm32"))]
 mod spectrum;
+mod spotlight;
 mod start_page;
 mod table;
 #[cfg(not(target_arch = "wasm32"))]
@@ -120,6 +121,7 @@ pub use looked::{Look, Looked, look_at, looked};
 pub use onto::{Onto, Zone, onto_at};
 pub use puck::{Puck, forget_puck, give_puck, given_puck};
 pub use shown::{is_pointed, point_at};
+pub use spotlight::give_spotlight;
 pub use sw_demo::NAME as DEMO_NAME;
 
 /// Whether `widget` is the timeline panel.
@@ -581,7 +583,7 @@ impl Widget for TimelinePanel {
         hints::tell_start(ui.ctx(), session.id);
         let moving = drawn.view.transport().holds() || self.playback.plays();
         let unshared = self.cursor.frame(ui.ctx(), self.api.as_ref(), (&drawn.view, moving));
-        let unshown = self.shown.frame(ui.ctx(), self.api.as_ref(), (&commands, &mut *drawn, moving));
+        let unshown = self.shown.frame(ui.ctx(), self.api.as_ref(), (&commands, &mut *drawn, moving), shown::Lanes::Drawn);
         self.error = unshared.or(unshown).or(steered.err()).or(asked.err()).or(not_drawn);
         #[cfg(not(target_arch = "wasm32"))]
         menus::run(self.analyses.as_mut(), (ui.ctx(), &commands), &chosen, drawn);

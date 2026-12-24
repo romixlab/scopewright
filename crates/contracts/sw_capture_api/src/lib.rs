@@ -65,6 +65,8 @@ pub const ITEM_LINE_MAX: usize = 256;
 pub const ITEM_DETAIL_MAX: usize = 16_384;
 /// Longest track, type, field or value name, in bytes.
 pub const NAME_MAX: usize = 64;
+/// Most tracks [TrackInfo::computed_from] names; the first, when a result read more.
+pub const COMPUTED_FROM_MAX: usize = 16;
 /// Longest field value text, in bytes.
 pub const VALUE_TEXT_MAX: usize = 256;
 
@@ -89,7 +91,9 @@ pub trait CaptureApi {
     fn recorded() -> Result<MaxLen<RefVec<'i, SourceRef<'i>>, RECORD_SOURCES_MAX>, CaptureError>;
 
     /// One page of the tracks of the open project, after the track `after`: of its tapes, recorded now or before it was
-    /// saved, and of the analyses of them. Every track listed can be read, its times on the session's clock.
+    /// saved, and of the analyses of them: every lane of data the timeline shows is listed, under the name on its head.
+    /// Left out are the lanes of a project compared with this one, and results removed. Every track listed can be read,
+    /// its times on the session's clock.
     #[effect(read)]
     fn tracks(filter: TrackFilter<'i>, after: Option<TrackRef>, limit: u16) -> Result<TrackPage<'i>, CaptureError>;
 
@@ -221,7 +225,7 @@ pub struct TrackFilter<'i> {
     pub tape: Option<TapeId>,
     /// Only tracks of this source.
     pub source: Option<SourceRef<'i>>,
-    /// Only tracks whose name holds this text, in any case.
+    /// Only tracks whose name or file holds this text, in any case.
     pub name: Option<MaxLen<&'i str, NAME_MAX>>,
 }
 
@@ -236,6 +240,8 @@ pub enum TrackKind {
     Series,
     /// A value that holds until the next one.
     State,
+    /// Time steps of many cells each, such as the frequencies of a spectrogram. An item sums up the cells of its step.
+    Grid,
 }
 
 /// A track as a list shows it.
@@ -245,8 +251,12 @@ pub struct TrackInfo<'i> {
     pub track: TrackRef,
     /// The source it comes from.
     pub source: Option<SourceRef<'i>>,
-    /// Its name.
+    /// The name on its lane's head, such as `Sound`; where several lanes share it, with what tells them apart.
     pub name: MaxLen<&'i str, NAME_MAX>,
+    /// The name of the file its run read; `None` for a run of no file.
+    pub file: Option<MaxLen<&'i str, NAME_MAX>>,
+    /// What it was computed from, for the result of an analysis or a decoder; empty for what was recorded.
+    pub computed_from: MaxLen<RefVec<'i, TrackRef>, COMPUTED_FROM_MAX>,
     /// How its items lie in time.
     pub kind: TrackKind,
     /// The tape its run is of; `None` for a run on no tape, such as the result of an analysis.
@@ -274,7 +284,7 @@ pub enum Sought<'i> {
     Selected,
     /// Where a link of this session leads: 12 for `sw:12`.
     Link(u32),
-    /// The tracks whose name, device role and stream path together hold every word of this text, in any case: "pw0
+    /// The tracks whose name, file, device role and stream path together hold every word of this text, in any case: "pw0
     /// current".
     Named(MaxLen<&'i str, NAME_MAX>),
 }

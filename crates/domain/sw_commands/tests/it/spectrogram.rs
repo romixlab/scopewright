@@ -38,7 +38,7 @@ pub(crate) async fn sound(bench: &Bench) -> TrackRef {
 }
 
 /// A sound file named `name`, a sawtooth, opened as a run of the bench's session; its sound track.
-async fn sound_named(bench: &Bench, name: &str) -> TrackRef {
+pub(crate) async fn sound_named(bench: &Bench, name: &str) -> TrackRef {
     let session = bench.served.session();
     let file = bench.root.path().join(name);
     let samples: Vec<i64> = sw_sound_testkit::saw(16).take(usize::try_from(SAMPLES).expect("a few")).collect();

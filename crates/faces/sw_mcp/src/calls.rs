@@ -9,7 +9,7 @@ use sw_settings::{McpSettings, ReplySize};
 use wire_weaver::by_path::{ByPath as _, PathAnswer, PathOp, Written};
 use wire_weaver::prelude::DeserializeShrinkWrapOwned as _;
 use wire_weaver::{CallContext, ValidIndicesOwned};
-use ww_self::{ApiBundleOwned, ApiItemKindOwned, ApiItemOwned, ArgumentOwned, Effects, TypeOwned, ValueOwned};
+use ww_self::{ApiBundleOwned, ApiItemKindOwned, ApiItemOwned, ArgumentOwned, Effects, FieldsOwned, TypeOwned, ValueOwned};
 
 /// Most valid indices of an array in one reply.
 const INDICES_MAX: usize = 1024;
@@ -200,19 +200,12 @@ impl Answer {
     /// The device's `answer` as JSON.
     fn read(self, model: &ApiBundleOwned, answer: PathAnswer) -> Result<Value, FaceError> {
         match self {
-            Self::Value(ty) => value_json(model, &ty, &answer.into_bytes().map_err(FaceError::Call)?),
+            Self::Value(ty) => {
+                let json = value_json(model, &ty, &answer.into_bytes().map_err(FaceError::Call)?)?;
+                Ok(told(model, &ty, json))
+            }
             Self::Done => answer.into_bytes().map(|_empty| Value::Null).map_err(FaceError::Call),
-            Self::Written(error) => match answer.into_written().map_err(FaceError::Call)? {
-                Written::Done => Ok(Value::Null),
-                Written::Refused(encoded) => {
-                    let error = error.ok_or_else(|| FaceError::model("a write was refused with an error its property does not name"))?;
-                    let answered = TypeOwned::Result {
-                        ok_ty: Box::new(TypeOwned::Tuple(Vec::new())),
-                        err_ty: Box::new(error),
-                    };
-                    value_json(model, &answered, &encoded)
-                }
-            },
+            Self::Written(error) => written(model, error, answer.into_written().map_err(FaceError::Call)?),
             Self::Indices => {
                 let encoded = answer.into_bytes().map_err(FaceError::Call)?;
                 let indices = ValidIndicesOwned::from_ww_bytes_owned(&encoded).map_err(|error| FaceError::Model(Box::new(error)))?;
@@ -224,10 +217,59 @@ impl Answer {
     }
 }
 
+/// How a write ended, as JSON; `error` is the type of the property's error.
+fn written(model: &ApiBundleOwned, error: Option<TypeOwned>, ended: Written) -> Result<Value, FaceError> {
+    let Written::Refused(encoded) = ended else {
+        return Ok(Value::Null);
+    };
+    let error = error.ok_or_else(|| FaceError::model("a write was refused with an error its property does not name"))?;
+    let answered = TypeOwned::Result {
+        ok_ty: Box::new(TypeOwned::Tuple(Vec::new())),
+        err_ty: Box::new(error),
+    };
+    Ok(told(model, &answered, value_json(model, &answered, &encoded)?))
+}
+
 /// The `encoded` value of type `ty` as JSON.
 pub(crate) fn value_json(model: &ApiBundleOwned, ty: &TypeOwned, encoded: &[u8]) -> Result<Value, FaceError> {
     let value = ValueOwned::des_shrink_wrap_dyn(encoded, ty, model).map_err(|error| FaceError::Model(error.into()))?;
     json_text::opened(model, ty, codec(model).to_json(&value, ty).map_err(FaceError::Json)?)
+}
+
+/// `answer` of type `ty`; an error beside what its docs say of it, so a reader needs no schema to know what it is.
+fn told(model: &ApiBundleOwned, ty: &TypeOwned, mut answer: Value) -> Value {
+    if let Ok(TypeOwned::Result { err_ty, .. }) = ty.get_in_line(model)
+        && let Some(means) = answer.get("Err").and_then(|error| means(model, err_ty, error))
+        && let Value::Object(answer) = &mut answer
+    {
+        answer.insert("means".to_owned(), Value::String(means));
+    }
+    answer
+}
+
+/// What the docs of `ty` say of its variant `error`, each field they name in braces as its value or as what the docs
+/// say of it.
+fn means(model: &ApiBundleOwned, ty: &TypeOwned, error: &Value) -> Option<String> {
+    let Ok(TypeOwned::Enum(ty)) = ty.get_in_line(model) else {
+        return None;
+    };
+    let (name, held) = match error {
+        Value::String(name) => (name, &Value::Null),
+        Value::Object(fields) => fields.iter().next()?,
+        _ => return None,
+    };
+    let variant = ty.variants.iter().find(|variant| variant.ident == *name)?;
+    let mut text = variant.docs.iter().map(|line| line.trim()).collect::<Vec<_>>().join(" ");
+    let (FieldsOwned::Named(fields) | FieldsOwned::Unnamed(fields)) = &variant.fields else {
+        return (!text.is_empty()).then_some(text);
+    };
+    for (at, field) in fields.iter().enumerate() {
+        let name = field.ident.clone().unwrap_or_else(|| at.to_string());
+        let value = held.get(&name).unwrap_or(held);
+        let told = means(model, &field.ty, value).or_else(|| value.as_str().map(str::to_owned));
+        text = text.replace(&format!("{{{name}}}"), &told.unwrap_or_else(|| value.to_string()));
+    }
+    (!text.is_empty()).then_some(text)
 }
 
 /// The size of `json` as text.
