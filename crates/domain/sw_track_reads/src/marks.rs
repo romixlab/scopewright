@@ -12,7 +12,7 @@ pub fn not_read(error: &sw_capture::eventfull_store::StoreError) {
 }
 
 /// The API of a device in a run does not hold together because of `error`: its items are told as bytes.
-pub fn api_not_read(error: &sw_devices::StreamsError) {
+pub(crate) fn api_not_read(error: &sw_devices::StreamsError) {
     logweaver_marks::warn!(
         name: "capture.api_not_read",
         "the API of a recorded device does not hold together: {error}",
@@ -21,7 +21,7 @@ pub fn api_not_read(error: &sw_devices::StreamsError) {
 }
 
 /// The API a run carries does not decode because of `error`: the items it describes are told as bytes.
-pub fn bundle_not_read(error: &wire_weaver::shrink_wrap::Error) {
+pub(crate) fn bundle_not_read(error: &wire_weaver::shrink_wrap::Error) {
     logweaver_marks::warn!(
         name: "capture.bundle_not_read",
         "an API a run carries does not decode: {error}",
