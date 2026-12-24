@@ -39,6 +39,10 @@ struct Lines {
 }
 
 impl Language for Lines {
+    fn stays_open(&self) -> Option<String> {
+        Some("nothing is closed here".to_owned())
+    }
+
     fn check(&self, text: &str, _used_as: ScriptUse, _table: &Table) -> Checked {
         let at_check = self.at_check.lock().expect("no test panicked").take();
         if let Some(at_check) = at_check {
@@ -636,4 +640,13 @@ async fn a_check_leaves_the_thread_that_serves_calls() {
         }
         assert_ne!(told.try_recv().expect("it was checked"), own, "a run: {starts}: other calls are served meanwhile");
     }
+}
+
+/// P2482#24dec-1041c
+#[tokio::test]
+async fn the_app_says_what_the_system_leaves_open_to_a_script() {
+    let bench = Bench::new();
+    assert_eq!(bench.commands.scripts_stay_open(), None, "there are no scripts yet");
+    let bench = with_scripts(bench);
+    assert_eq!(bench.commands.scripts_stay_open().as_deref(), Some("nothing is closed here"));
 }

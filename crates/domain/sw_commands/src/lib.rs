@@ -523,6 +523,12 @@ impl Commands {
         self.process.scripts.use_language(language, settings);
     }
 
+    /// What this system does not close to a script, shown where one is started; `None` when there is nothing to say.
+    #[must_use]
+    pub fn scripts_stay_open(&self) -> Option<String> {
+        self.process.scripts.language().and_then(|language| language.stays_open())
+    }
+
     /// Lets the `updates` commands act on the app's releases through `updater` (PLAT-48).
     pub fn use_updater(&self, updater: Arc<dyn Updater>) {
         *locked(&self.process.updater) = Some(updater);

@@ -14,7 +14,8 @@ use sw_script_api::{ScriptUse, TextPlace};
 use sw_script_process::{Leash, ServeError, serve};
 use ww_api::prelude::*;
 
-/// A language whose texts are one command each: `read PATH` prints what it gives, `loop` goes on until it is stopped,
+/// A language whose texts are one command each: `read PATH` prints what it gives, `write COUNT` writes
+/// so many texts of a megabyte, `loop` goes on until it is stopped,
 /// `panic` crashes.
 pub struct Echo;
 
@@ -26,6 +27,10 @@ impl Language for Echo {
     fn run(&self, text: &str, host: &Arc<dyn Host>, _limits: &Limits) -> Result<(), Fault> {
         host.at(TextPlace { line: 7, column: 1 });
         let ran = match text.split_once(' ') {
+            Some(("write", count)) => {
+                let texts = vec![Value::Text("x".repeat(1 << 20)); count.parse().expect("a count")];
+                host.call(&Call { path: "a".to_owned(), op: Op::Write(Value::List(texts)) }).map(|_| ())
+            }
             Some((_, path)) => host
                 .call(&Call { path: path.to_owned(), op: Op::Read })
                 .map(|value| host.print(&format!("{value:?}"))),
@@ -201,4 +206,13 @@ fn nothing_runs_without_its_limit_or_for_another_version() {
 fn a_language_that_crashes_is_told_to_the_program() {
     let app = App::start(VERSION, "panic", Ok(()));
     assert!(matches!(app.serving.join().expect("the panic stays on its thread"), Err(ServeError::Crashed)));
+}
+
+/// P2482#24dec-1041b
+#[test]
+fn a_call_longer_than_a_message_fails_and_the_script_goes_on() {
+    let mut app = App::start(VERSION, "write 40", Ok(()));
+    assert_eq!(app.hear(), Some(FromScriptOwned::Ready));
+    assert_eq!(app.rest(), ("cleaned".to_owned(), Some(Badness::Script)), "it cleans up and says why it ended");
+    assert!(app.serving.join().expect("no panic").is_ok(), "it ran");
 }

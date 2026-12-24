@@ -13,6 +13,12 @@ use sw_script_api::{ScriptUse, Severity, TextPlace};
 
 /// Reads the texts of scripts and runs them.
 pub trait Language: Send + Sync {
+    /// What this system does not close to a script that runs, as a sentence for the person who starts one; `None` when
+    /// there is nothing to say.
+    fn stays_open(&self) -> Option<String> {
+        None
+    }
+
     /// Checks `text` without running it.
     fn check(&self, text: &str, used_as: ScriptUse, table: &Table) -> Checked;
 

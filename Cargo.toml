@@ -138,6 +138,8 @@ eventfull_table = { git = "https://github.com/vhrdtech/eventfull", default-featu
 # Every export's base (FILE-15): sources, formats, the job that writes a file whole or not at all; and a workbook's writer
 eventfull_export_base = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_export_xlsx = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+# A script's process reaches no file, no network and no other program: Landlock and a filter of system calls (SCR-1)
+eventfull_module_host = { git = "https://github.com/vhrdtech/eventfull", branch = "s/24dec2026-module-core", default-features = false }
 # A track's definition on a tape, and the versions of the item types it names
 ww_tape = { git = "https://github.com/vhrdtech/ww_tape", default-features = false }
 # The key and the layout of a device stream's track, from the device's API
@@ -220,8 +222,6 @@ signal-hook = { version = "0.4", default-features = false, features = ["iterator
 # The login shell asked for its environment is ended with its process group, where it hangs (AI-26); Unix only;
 # a script's process limits its own memory with it (SCR-1)
 rustix = { version = "1", default-features = false, features = ["std", "process", "param"] }
-# A script's process opens no file and no connection: Landlock's system calls, Linux only (SCR-1)
-landlock = { version = "0.4.8", default-features = false }
 # The memory limit of a script's process and its end with the app, as a job object, Windows only (SCR-1)
 job-limits = { version = "=0.1.0", default-features = false }
 # The texts of Codex's settings, given on its command line (AI-26)

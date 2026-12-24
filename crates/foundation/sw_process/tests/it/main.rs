@@ -2,7 +2,11 @@
 
 use std::io::Read as _;
 use std::path::Path;
+#[cfg(unix)]
+use sw_process::Running;
 use sw_process::{Death, start};
+#[cfg(target_os = "linux")]
+use sw_process::{OpenPart, stays_open};
 use ww_si::Bytes;
 
 const PROGRAM: &str = env!("CARGO_BIN_EXE_sw_process_child");
@@ -52,6 +56,74 @@ fn the_program_ends_when_its_host_lets_go() {
 #[cfg(target_os = "linux")]
 fn the_program_sees_no_file_no_network_and_no_environment() {
     assert_eq!(run("look").0, "Itself false Some(PermissionDenied) 0");
+}
+
+/// P2482#24dec-0131, P2482#24dec-0541
+#[test]
+#[cfg(target_os = "linux")]
+fn the_program_reaches_no_other_program() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let socket = folder.path().join("socket");
+    let _listens = std::os::unix::net::UnixListener::bind(&socket).expect("a socket of this test");
+    let at = socket.to_str().expect("a plain path");
+    let (running, _input, mut output) = start(Path::new(PROGRAM), &["reach", at], MEMORY).expect("it starts");
+    let mut said = String::new();
+    output.read_to_string(&mut said).expect("it writes text");
+    assert_eq!(running.gone().death, Death::Done);
+    let mut open: Vec<_> = said.lines().filter(|line| !line.ends_with("Some(PermissionDenied)")).collect();
+    // an older kernel closes no signals, and says so
+    open.retain(|line| !line.starts_with("signal") || !stays_open().contains(&OpenPart::Programs));
+    assert!(said.lines().count() == 5 && open.is_empty(), "{said}");
+}
+
+/// A shell of the system, which confines nothing: it stands for a program that could start others.
+#[cfg(unix)]
+fn shell(text: &str) -> (Running, std::process::ChildStdin, std::process::ChildStdout) {
+    start(Path::new("/bin/sh"), &["-c", text], MEMORY).expect("it starts")
+}
+
+/// P2482#24dec-1041d
+#[test]
+#[cfg(unix)]
+fn what_the_program_started_ends_with_it() {
+    // the second one waits for a word of the test, with all of the first one's pipes
+    let (running, mut input, mut output) = shell("exec 3<&0; (read word <&3; echo lived) & exit 0");
+    assert_eq!(running.gone().death, Death::Done);
+    // nobody may be there to read it
+    std::io::Write::write_all(&mut input, b"go\n").ok();
+    let mut said = String::new();
+    output.read_to_string(&mut said).expect("it reads");
+    assert_eq!(said, "", "it was ended");
+}
+
+/// P2482#24dec-1041d
+#[test]
+#[cfg(target_os = "linux")]
+fn a_program_that_leaves_the_group_holds_nobody_up() {
+    let (running, mut input, mut output) = shell("exec 3<&0; setsid sh -c 'echo left; read word; echo $word' <&3 & wait");
+    let mut left = [0; 5];
+    output.read_exact(&mut left).expect("it left the group");
+    assert!(matches!(running.end().death, Death::Killed(_)), "the shell waited for it");
+    std::io::Write::write_all(&mut input, b"go\n").expect("it still reads");
+    let mut said = String::new();
+    output.read_to_string(&mut said).expect("it reads");
+    assert_eq!(said, "go\n", "it held the pipes all the time");
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+fn a_program_outlives_the_thread_that_asked_for_it() {
+    let asks = std::thread::spawn(|| start(Path::new(PROGRAM), &["wait"], MEMORY).expect("it starts"));
+    let (running, input, _output) = asks.join().expect("no panic");
+    drop(input);
+    assert_eq!(running.gone().death, Death::Done, "it ended by itself");
+}
+
+#[test]
+#[cfg(unix)]
+fn a_program_nobody_started_does_not_go_on() {
+    let alone = std::process::Command::new(PROGRAM).arg("wait").stderr(std::process::Stdio::null()).status();
+    assert!(!alone.expect("it starts").success(), "it does not know its host");
 }
 
 #[test]

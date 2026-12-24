@@ -7,10 +7,16 @@ mod confine;
 #[cfg(not(target_arch = "wasm32"))]
 mod end;
 #[cfg(not(target_arch = "wasm32"))]
+mod group;
+mod open;
+#[cfg(not(target_arch = "wasm32"))]
 mod running;
+#[cfg(any(target_os = "macos", all(test, unix)))]
+mod watch;
 
 pub use confine::{ConfineError, Confined, MemoryHeld, confine};
 #[cfg(not(target_arch = "wasm32"))]
 pub use end::{Death, End};
+pub use open::{OpenPart, stays_open};
 #[cfg(not(target_arch = "wasm32"))]
 pub use running::{Running, start};

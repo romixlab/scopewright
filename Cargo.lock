@@ -976,6 +976,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "close_fds"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3bc416f33de9d59e79e57560f450d21ff8393adcf1cdfc3e6d8fb93d5f88a2ed"
+dependencies = [
+ "cfg-if",
+ "libc",
+]
+
+[[package]]
 name = "cmov"
 version = "0.5.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2236,6 +2246,44 @@ dependencies = [
 ]
 
 [[package]]
+name = "eventfull_module_api"
+version = "0.132.0"
+source = "git+https://github.com/vhrdtech/eventfull?branch=s%2F24dec2026-module-core#6fdf2d6e807bfffaa8d97e8c56f59599f067b195"
+dependencies = [
+ "exact_units",
+ "shrink_wrap",
+ "wire_weaver",
+ "ww_api",
+ "ww_usb_id",
+ "ww_version",
+]
+
+[[package]]
+name = "eventfull_module_host"
+version = "0.132.0"
+source = "git+https://github.com/vhrdtech/eventfull?branch=s%2F24dec2026-module-core#6fdf2d6e807bfffaa8d97e8c56f59599f067b195"
+dependencies = [
+ "close_fds",
+ "eventfull_module_api",
+ "exact_units",
+ "job-limits",
+ "landlock",
+ "libc",
+ "rustix 1.1.6",
+ "seccompiler",
+ "serde_json",
+ "sha2",
+ "shrink_wrap",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "wire_weaver",
+ "wire_weaver_client",
+ "ww_json",
+ "ww_self",
+]
+
+[[package]]
 name = "eventfull_picture"
 version = "0.132.0"
 source = "git+https://github.com/vhrdtech/eventfull#605a543497fa653fde91c16597bca50ad4995f84"
@@ -3353,6 +3401,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8fc300030cd4885a4c095dfc35f188455f081029985a0cda9b302f83bf9fe9b9"
 dependencies = [
  "rustix 1.1.6",
+ "tokio",
  "windows-sys 0.61.2",
 ]
 
@@ -5579,6 +5628,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "seccompiler"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a4ae55de56877481d112a559bbc12667635fdaf5e005712fd4e2b2fa50ffc884"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "self_cell"
 version = "1.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7175,9 +7233,10 @@ dependencies = [
 name = "sw_process"
 version = "0.35.0"
 dependencies = [
+ "eventfull_module_host",
  "job-limits",
- "landlock",
  "rustix 1.1.6",
+ "tempfile",
  "ww_si",
 ]
 

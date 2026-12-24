@@ -34,6 +34,7 @@ sw_describe = { workspace = true }
 sw_script_api = { workspace = true, features = ["std"] }
 
 [dev-dependencies]
+egui = { workspace = true, features = ["default_fonts"] } # text has no height without a font
 egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
 futures-lite = { workspace = true }
 sw_actors = { workspace = true }
