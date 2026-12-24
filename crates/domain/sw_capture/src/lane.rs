@@ -5,7 +5,7 @@
 
 use crate::{CaptureError, Captures};
 use core::num::NonZeroUsize;
-use eventfull_core::TrackId;
+use eventfull_core::{RunId, TrackId};
 use eventfull_store::{Cursor, HoleWhy, StoreError, TimelineItem, TimelineTrack, describe};
 use eventfull_time::{Tick, TickSpan, Ticks};
 use std::collections::VecDeque;
@@ -17,6 +17,8 @@ const BATCH_MAX: NonZeroUsize = NonZeroUsize::new(1024).expect("not zero");
 /// One item of a lane.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LaneItem {
+    /// The run it shows from, whose definition of the track tells what its bytes are.
+    pub run: RunId,
     /// Where it lies, in session time; its start alone for an instant. An item that reaches into the span read is given
     /// whole.
     pub span: TickSpan,
@@ -60,6 +62,8 @@ pub struct LaneReader {
     open_until: Option<Tick>,
     /// The latest end of what was given.
     last: Option<Tick>,
+    /// The stretch from there to `open_until`, once all before it is read.
+    tail: Option<TickSpan>,
     span: TickSpan,
     partial: bool,
     done: bool,
@@ -101,6 +105,7 @@ impl Captures {
             ready: VecDeque::new(),
             open_until,
             last: None,
+            tail: None,
             span: moved(reach, shift),
             done: false,
         })
@@ -117,6 +122,12 @@ impl LaneReader {
     /// Whether some of the span is known not to be recorded, or not whole, before it is read.
     pub fn is_partial(&self) -> bool {
         self.partial
+    }
+
+    /// The last stretch missing of a track still recorded: from the last thing read to the end of the span. Nothing is
+    /// known of it yet, so it is no loss. `None` until the lane is read to there, and for a track no longer recorded.
+    pub fn tail(&self) -> Option<TickSpan> {
+        self.tail
     }
 
     /// The next entry, in order of start, a missing stretch before an item that starts with it; `None` at the end.
@@ -137,7 +148,8 @@ impl LaneReader {
             self.done = true;
             self.ready.extend(self.uncovered.drain(..).map(LaneEntry::Missing));
             let tail = self.open_until.and_then(|end| TickSpan::new(self.last.unwrap_or(self.span.start()), end));
-            self.ready.extend(tail.filter(|tail| !tail.is_instant()).map(LaneEntry::Missing));
+            self.tail = tail.filter(|tail| !tail.is_instant());
+            self.ready.extend(self.tail.map(LaneEntry::Missing));
             return Ok(());
         };
         // Late items may be missing in a backfill's hole, but those that are there hold.
@@ -165,6 +177,7 @@ impl LaneReader {
         let start = Tick(item.start);
         let span = TickSpan::new(start, Tick(item.end)).unwrap_or_else(|| TickSpan::instant(start));
         LaneItem {
+            run: item.layer,
             span: moved(span, self.shift),
             flags: item.flags,
             payload: item.payload,
