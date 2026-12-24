@@ -2,7 +2,7 @@
 //! `session.set_colour`, which a tab's menu calls on the project it belongs to.
 
 use crate::Commands;
-use crate::calls::{invalid, tape_error};
+use crate::calls::{connection, invalid, tape_error};
 use crate::compare;
 use crate::opening;
 use crate::process::Process;
@@ -44,6 +44,7 @@ pub(crate) fn set_colour(process: &Process, cx: &CallContext, (id, index): (Sess
         .with_sessions(|sessions| sessions.get(id).cloned())
         .ok_or_else(|| invalid(0, "no such session"))?;
     session.change_tapes(|tapes| tapes.set_colour(index)).map_err(tape_error)?;
+    process.acted(connection(cx), id);
     session.coloured.store(true, std::sync::atomic::Ordering::Release);
     process.note(ChangeKind::Sessions);
     Ok(())
