@@ -17,9 +17,15 @@ test = false
 doc = false
 
 [dependencies]
+sw_api_types = { workspace = true, features = ["std"] }
 sw_decode_api = { workspace = true }
+# the items, places and progress in the messages of a script's process (SCR-1)
+sw_items = { workspace = true, features = ["std"] }
+sw_script_api = { workspace = true, features = ["std"] }
 # the messages between a host and a worker
 ww_api = { workspace = true, features = ["std"] }
+# the origin of a point, such as 0 °C
+ww_self = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std", "time", "counting"] }
 
 [lints]

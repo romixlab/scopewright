@@ -6818,8 +6818,12 @@ dependencies = [
 name = "sw_link"
 version = "0.35.0"
 dependencies = [
+ "sw_api_types",
  "sw_decode_api",
+ "sw_items",
+ "sw_script_api",
  "ww_api",
+ "ww_self",
  "ww_si",
 ]
 

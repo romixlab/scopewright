@@ -8,10 +8,12 @@ code:
   - crates/domain/sw_script/src/run.rs
   - crates/domain/sw_script/src/check.rs
   - crates/domain/sw_script_rhai/src/lib.rs
+  - crates/domain/sw_link/src/script/mod.rs
   - crates/domain/sw_commands/src/scripts.rs
   - crates/ui/sw_script_ui/src/tile.rs
   - crates/product/scopewright/src/script_cli.rs
 tests:
+  - crates/domain/sw_link/tests/it/script.rs
   - crates/domain/sw_script_rhai/tests/it/gate.rs
   - crates/domain/sw_script_rhai/tests/it/limits.rs
   - crates/domain/sw_commands/tests/it/made.rs

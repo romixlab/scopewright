@@ -8,6 +8,7 @@
 mod engine;
 pub mod frame;
 mod message;
+pub mod script;
 mod serve;
 #[cfg(not(target_arch = "wasm32"))]
 mod worker;

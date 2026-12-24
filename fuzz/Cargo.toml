@@ -17,6 +17,7 @@ sw_decode_api = { path = "../crates/contracts/sw_decode_api" }
 sw_decode_bq769x2 = { path = "../crates/decoders/sw_decode_bq769x2" }
 sw_decode_usb_pd = { path = "../crates/decoders/sw_decode_usb_pd" }
 sw_items = { path = "../crates/contracts/sw_items" }
+sw_link = { path = "../crates/domain/sw_link" }
 sw_log = { path = "../crates/domain/sw_log", features = ["test-support"] }
 ww_api = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false, features = ["std"] }
 ww_i2c = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = false }
@@ -39,6 +40,13 @@ bench = false
 [[bin]]
 name = "defmt_frame"
 path = "fuzz_targets/defmt_frame.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "script_message"
+path = "fuzz_targets/script_message.rs"
 test = false
 doc = false
 bench = false
