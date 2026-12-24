@@ -2,6 +2,9 @@
 //!
 //! Whether an input is taken from the program that uses it holds for a whole stream of readings, so the inputs the
 //! person takes over have a stream of their own.
+//!
+//! The session refuses a whole stream for one input it cannot give, so a refused stream is opened again in halves: the
+//! input at fault ends up alone, and the others are heard.
 
 use crate::model::Key;
 use egui::Context;
@@ -61,8 +64,11 @@ impl Follow {
     pub(crate) fn poll(&mut self, ctx: &Context, api: &Api, inputs: BTreeSet<Key>, take_over: &BTreeSet<Key>) -> Vec<SourceReadingOwned> {
         self.ask(streams_of(inputs, take_over));
         let mut heard = Vec::new();
-        for stream in &mut self.streams {
-            stream.take(ctx, api, &mut heard);
+        for mut stream in std::mem::take(&mut self.streams) {
+            match stream.take(ctx, api, &mut heard) {
+                Next::Stays => self.streams.push(stream),
+                Next::Halves => self.streams.extend(stream.halves(api)),
+            }
         }
         if !self.streams.iter().any(Heeded::is_opening) {
             self.before.clear();
@@ -70,17 +76,25 @@ impl Follow {
         heard
     }
 
+    /// Why nothing is heard of `source`: the reason its stream was refused or broke, until it is open again.
+    pub(crate) fn refused(&self, source: &SourceRefOwned) -> Option<&str> {
+        let input = Key::of(source);
+        let stream = self.streams.iter().find(|stream| stream.asked.inputs.contains(&input))?;
+        stream.refused.as_deref()
+    }
+
     /// Keeps the streams of `asked` that run and adds those that do not.
     fn ask(&mut self, asked: Vec<Asked>) {
         let running = std::mem::take(&mut self.streams);
-        let (kept, left) = running.into_iter().partition::<Vec<_>, _>(|stream| asked.contains(&stream.asked));
+        let (kept, left) = running.into_iter().partition::<Vec<_>, _>(|stream| asked.contains(&stream.whole));
         self.streams = kept;
         if !left.is_empty() {
             self.before = left;
         }
         for asked in asked {
-            if !self.streams.iter().any(|stream| stream.asked == asked) {
-                self.streams.push(Heeded { asked, link: Link::Closed(Millis::new(0)) });
+            if !self.streams.iter().any(|stream| stream.whole == asked) {
+                let link = Link::Closed(Millis::new(0));
+                self.streams.push(Heeded { whole: asked.clone(), asked, link, refused: None });
             }
         }
     }
@@ -111,11 +125,24 @@ enum Link {
     },
 }
 
+/// What becomes of a stream after a frame.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Next {
+    /// It stays as it is.
+    Stays,
+    /// The session refused it for one of its inputs, so its halves take its place.
+    Halves,
+}
+
 /// A stream of readings and what it was opened for.
 #[derive(Debug)]
 struct Heeded {
+    /// The stream the panel asked for, of which this one is a part once the session refused it.
+    whole: Asked,
     asked: Asked,
     link: Link,
+    /// Why it was refused or broke, until it is open again.
+    refused: Option<String>,
 }
 
 impl Heeded {
@@ -126,37 +153,71 @@ impl Heeded {
 
     /// Adds the readings that came to `heard`, opening the stream when it is time to. The runtime wakes `ctx` for each
     /// reading.
-    fn take(&mut self, ctx: &Context, api: &Api, heard: &mut Vec<SourceReadingOwned>) {
+    fn take(&mut self, ctx: &Context, api: &Api, heard: &mut Vec<SourceReadingOwned>) -> Next {
         let now = window_time(ctx);
         let (stream, watched, is_open) = match &mut self.link {
-            Link::Closed(until) if now < *until => return ctx.request_repaint_after(until.saturating_sub(now).into()),
+            Link::Closed(until) if now < *until => {
+                ctx.request_repaint_after(until.saturating_sub(now).into());
+                return Next::Stays;
+            }
             Link::Closed(_) => {
                 self.link = open(api, &self.asked);
-                return;
+                return Next::Stays;
             }
             Link::Following { stream, watched, is_open } => (stream, watched, is_open),
         };
         watched.seen();
-        let max = usize::try_from(READINGS_PER_FRAME_MAX.get()).unwrap_or(usize::MAX);
-        let mut is_refused = false;
-        for item in stream.take(max) {
-            match item {
-                Ok(Streamed::Opened(())) => *is_open = true,
-                Ok(Streamed::Item(reading)) => heard.push(reading),
-                Err(_) => is_refused = true,
-            }
+        let refusal = drain(stream, is_open, heard);
+        if *is_open {
+            self.refused = None;
         }
+        // The session's own refusal is about an input; a link that is down is about them all.
+        let is_for_one = matches!(refusal, Some(CallError::Api(_))) && !*is_open;
         if stream.has_items() {
             ctx.request_repaint();
-        } else if is_refused || stream.ended().is_some() {
+        } else if is_for_one && self.asked.inputs.len() > 1 {
+            return Next::Halves;
+        } else if refusal.is_some() || stream.ended().is_some() {
             // One that ended while nobody looked is opened at once.
+            self.refused = reason(refusal, stream.ended());
             let is_unseen = stream.ended() == Some(FollowEnd::Ended) && watched.ran_out();
             let until = if is_unseen { now } else { now.saturating_add(REOPEN) };
             self.link = Link::Closed(until);
             heard.extend(self.asked.inputs.iter().filter_map(source).map(nothing));
             ctx.request_repaint_after(until.saturating_sub(now).into());
         }
+        Next::Stays
     }
+
+    /// The streams of each half of the inputs, opened at once.
+    fn halves(self, api: &Api) -> Vec<Self> {
+        let Self { whole, asked, .. } = self;
+        let half = asked.inputs.len().div_ceil(2).max(1);
+        let halves = asked.inputs.chunks(half).map(|inputs| Asked { inputs: inputs.to_vec(), take_over: asked.take_over });
+        halves
+            .map(|asked| Self { whole: whole.clone(), link: open(api, &asked), asked, refused: None })
+            .collect()
+    }
+}
+
+/// Adds the readings that came on `stream` to `heard`; the error that ended it.
+fn drain(stream: &mut Stream<Reading>, is_open: &mut bool, heard: &mut Vec<SourceReadingOwned>) -> Option<CallError<SessionError>> {
+    let max = usize::try_from(READINGS_PER_FRAME_MAX.get()).unwrap_or(usize::MAX);
+    let mut refusal = None;
+    for item in stream.take(max) {
+        match item {
+            Ok(Streamed::Opened(())) => *is_open = true,
+            Ok(Streamed::Item(reading)) => heard.push(reading),
+            Err(error) => refusal = Some(error),
+        }
+    }
+    refusal
+}
+
+/// Why a stream gives nothing more: the `refusal` that ended it, or how it `ended`; `None` for one that came to its end.
+fn reason(refusal: Option<CallError<SessionError>>, ended: Option<FollowEnd>) -> Option<String> {
+    let broke = ended.filter(|end| *end != FollowEnd::Ended);
+    refusal.map(|error| error.to_string()).or_else(|| broke.map(|end| end.to_string()))
 }
 
 /// The stream of `asked`, followed on the session's runtime until the panel is not drawn any more.
@@ -256,6 +317,13 @@ impl Watched {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::time::Duration;
+    use sw_record_testkit::{AT_48K, Bench, SOUND};
+    use ve_basics::calls::im_promise::{Runtime, Settings, Wake};
+
+    /// Most turns a test waits for the session's own threads, and how long each is.
+    const TURNS_MAX: usize = 1_000;
+    const TURN: Duration = Duration::from_millis(5);
 
     fn key(at: usize) -> Key {
         Key { role: format!("audio{at:03}"), path: "samples".to_owned() }
@@ -294,6 +362,39 @@ mod tests {
         assert!(asked.contains(&&Asked { inputs: vec![key(2)], take_over: true }));
         assert!(asked.contains(&&Asked { inputs: vec![key(0), key(1)], take_over: false }));
         assert_eq!(follow.before.len(), 1, "the stream before runs until the new one is open");
+    }
+
+    #[test]
+    fn an_input_the_session_refuses_does_not_silence_the_others() {
+        let bench = Bench::new();
+        bench.set_card_format(AT_48K);
+        let (runtime, manual) = Runtime::manual(Wake::None, Settings::default());
+        let api = bench.api.clone().promises(runtime);
+        let sound = Key::of(&sw_record_testkit::source(SOUND, "samples"));
+        let unknown = [key(1), key(2)];
+        let inputs = BTreeSet::from([unknown[0].clone(), sound.clone(), unknown[1].clone()]);
+
+        let (ctx, mut follow) = (Context::default(), Follow::default());
+        let refused = |follow: &Follow, input: &Key| follow.refused(&source(input)?).map(str::to_owned);
+        let mut is_heard = false;
+        for _ in 0..TURNS_MAX {
+            let heard = follow.poll(&ctx, &api, inputs.clone(), &BTreeSet::new());
+            is_heard |= heard.iter().any(|reading| Key::of(&reading.source) == sound && !reading.channels.is_empty());
+            if is_heard && unknown.iter().all(|input| refused(&follow, input).is_some()) {
+                break;
+            }
+            bench.release(1);
+            manual.settle();
+            std::thread::sleep(TURN);
+        }
+        assert!(is_heard, "the sound card is heard beside inputs the session does not know");
+        assert_eq!(refused(&follow, &sound), None);
+        for input in &unknown {
+            assert!(refused(&follow, input).is_some_and(|why| !why.is_empty()), "{input:?} says why it is silent");
+        }
+        let with_sound: Vec<_> = follow.streams.iter().filter(|stream| stream.asked.inputs.contains(&sound)).collect();
+        assert_eq!(with_sound.len(), 1);
+        assert_eq!(with_sound[0].asked.inputs, [sound], "it has left those that are refused");
     }
 
     #[test]

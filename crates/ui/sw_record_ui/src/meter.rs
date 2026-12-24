@@ -2,11 +2,11 @@
 
 mod scale;
 
-use self::scale::Scale;
+use self::scale::{Scale, Widths};
 use crate::drawn::Drawn;
 use crate::model::{Ask, Key};
 use crate::verdict::{Channel, Heard, db, hold, is_off};
-use egui::{Align, Align2, FontId, Layout, Rect, Response, Sense, Stroke, Ui, WidgetInfo, WidgetType, pos2, vec2};
+use egui::{Align, Align2, Layout, Rect, Response, Sense, Stroke, Ui, WidgetInfo, WidgetType, pos2, vec2};
 use sw_api::sw_session_api::{ChannelReadingOwned, InputScaleOwned, SourceInfoOwned, SourceTakesOwned, TAKE_CHANNELS_OFF_MAX};
 use sw_settings::RecordSettings;
 use ve_theme::props::Checkbox;
@@ -85,9 +85,6 @@ pub(crate) struct Bars {
     /// The egui time they moved last.
     // spirit-level: allow(exact-units-plain-number) egui's clock counts plain seconds
     moved: Option<f64>,
-    /// The highest value seen of a scale without ends.
-    // spirit-level: allow(exact-units-plain-number) the unit is the input's, known only when it runs
-    seen: f64,
 }
 
 /// One bar, as shares of its scale.
@@ -98,6 +95,9 @@ struct Bar {
     /// The number, and the egui time it was written.
     // spirit-level: allow(exact-units-plain-number) egui's clock counts plain seconds
     number: Option<(f64, String)>,
+    /// The lowest and the highest value so far, and zero: the reach of a scale without ends.
+    // spirit-level: allow(exact-units-plain-number) the unit is the input's, known only when it runs
+    seen: (f64, f64),
 }
 
 /// Where a channel stands on its scale: shares of it, 0 to 1.
@@ -153,7 +153,7 @@ fn now(heard: &Heard, channel: &Channel, given: &ChannelReadingOwned, scale: &Sc
                 tone,
             }
         }
-        ChannelReadingOwned::Value { highest, average, .. } => Look {
+        ChannelReadingOwned::Value { highest, average, .. } if highest.to_f64().is_finite() && average.to_f64().is_finite() => Look {
             level: Some(Level {
                 peak: scale.share(highest.to_f64()),
                 average: scale.share(average.to_f64()),
@@ -170,7 +170,8 @@ fn now(heard: &Heard, channel: &Channel, given: &ChannelReadingOwned, scale: &Sc
                 tone: Tone::Good,
             }
         }),
-        ChannelReadingOwned::Unknown(_) => nothing,
+        // One without a value beside others comes as not a number.
+        ChannelReadingOwned::Value { .. } | ChannelReadingOwned::Unknown(_) => nothing,
     }
 }
 
@@ -182,14 +183,27 @@ struct Told<'a> {
 }
 
 impl Bars {
-    /// Grows a scale without ends to what `heard` brought.
-    fn see(&mut self, channel: &Channel, given: &ChannelReadingOwned) {
-        let value = match given {
-            ChannelReadingOwned::Value { highest, .. } => highest.to_f64(),
-            ChannelReadingOwned::Items { .. } => channel.rate().unwrap_or(0.0),
-            ChannelReadingOwned::Level { .. } | ChannelReadingOwned::Unknown(_) => 0.0,
-        };
-        self.seen = self.seen.max(value);
+    /// Grows the scales without ends to what the channels of `heard` brought, each its own; the scale of each channel.
+    fn scales(&mut self, heard: &Heard, told: Option<&InputScaleOwned>) -> Vec<Scale> {
+        self.grow(heard.channels().count());
+        let mut scales = Vec::new();
+        for (bar, (channel, given)) in self.bars.iter_mut().zip(heard.channels()) {
+            let (low, high) = match given {
+                ChannelReadingOwned::Value { lowest, highest, .. } => (lowest.to_f64(), highest.to_f64()),
+                ChannelReadingOwned::Items { .. } => (0.0, channel.rate().unwrap_or(0.0)),
+                ChannelReadingOwned::Level { .. } | ChannelReadingOwned::Unknown(_) => (0.0, 0.0),
+            };
+            // `min` and `max` pass over what is not a number.
+            bar.seen = (bar.seen.0.min(low), bar.seen.1.max(high));
+            scales.push(Scale::of(told, Some(given), bar.seen));
+        }
+        scales
+    }
+
+    /// Makes room for `channels` bars.
+    // spirit-level: allow(exact-units-plain-number) the length of a list
+    fn grow(&mut self, channels: usize) {
+        self.bars.resize_with(self.bars.len().max(channels), Bar::default);
     }
 
     /// Moves the bars toward `looks` at the egui time `now`, and writes the numbers that are due; whether a bar still
@@ -198,7 +212,9 @@ impl Bars {
     fn advance(&mut self, looks: &mut [Look], now: f64) -> bool {
         let passed = (now - self.moved.unwrap_or(now)).max(0.0) as f32;
         self.moved = Some(now);
-        self.bars.resize_with(looks.len(), Bar::default);
+        self.grow(looks.len());
+        // A channel that is not shown now keeps the reach of its scale alone.
+        self.bars.iter_mut().skip(looks.len()).for_each(|bar| bar.level = None);
         let mut is_moving = false;
         for (bar, look) in self.bars.iter_mut().zip(looks) {
             let was_heard = bar.level.is_some();
@@ -221,21 +237,24 @@ pub(crate) fn meter(ui: &mut Ui, drawn: &mut Drawn<'_>, source: &SourceInfoOwned
     let settings = drawn.settings;
     let scale = drawn.shown.input(&source.source).map(|input| &input.scale);
     let told = Told { scale, settings: &settings };
-    let (scale, looks) = match drawn.view.heard.get_mut(&Key::of(&source.source)) {
+    let (scales, looks) = match drawn.view.heard.get_mut(&Key::of(&source.source)) {
         Some(heard) => looks(ui, heard, told, channels(source)),
-        None => (Scale::of(scale, None, 0.0), empty(channels(source))),
+        None => silent(scale, channels(source)),
     };
+    let t = ui.tokens();
+    let font = number_font(ui.ctx(), size.number(&t));
+    let widths = Widths::of(ui, &scales, &font);
+    let refused = drawn.view.heard.get(&Key::of(&source.source)).and_then(Heard::refused);
 
     let mut ask = None;
-    let mut bars: Option<Rect> = None;
-    for (at, look) in looks.iter().enumerate() {
-        let row = Row { source, at, is_only: looks.len() == 1, scale: &scale, size };
+    for (at, (scale, look)) in scales.iter().zip(&looks).enumerate() {
+        let row = Row { source, at, channels: looks.len(), scale, size, widths, refused };
         let (asked, bar) = row.show(ui, look, told, off);
         ask = ask.or(asked);
-        bars = Some(bar);
-    }
-    if let (Size::Large, Some(bar)) = (size, bars) {
-        axis(ui, &scale, bar);
+        // One axis serves the bars above it that have the same scale.
+        if size == Size::Large && scales.get(at + 1) != Some(scale) {
+            axis(ui, scale, bar);
+        }
     }
     ask
 }
@@ -247,30 +266,31 @@ fn channels(source: &SourceInfoOwned) -> usize {
     told.map_or(1, |channels| usize::from(channels.get()).max(1))
 }
 
-/// `channels` channels nothing is heard of.
+/// `channels` channels nothing is heard of, on the scale the input tells.
 // spirit-level: allow(exact-units-plain-number) the length of a list
-fn empty(channels: usize) -> Vec<Look> {
-    vec![Look { level: None, number: NOTHING.to_owned(), tone: Tone::Good }; channels]
+fn silent(told: Option<&InputScaleOwned>, channels: usize) -> (Vec<Scale>, Vec<Look>) {
+    let look = Look { level: None, number: NOTHING.to_owned(), tone: Tone::Good };
+    (vec![Scale::of(told, None, (0.0, 0.0)); channels], vec![look; channels])
 }
 
-/// The channels of `heard` as this frame shows them, on their scale; asks for the next frame while a bar moves.
+/// The channels of `heard` as this frame shows them, each on its scale; asks for the next frame while a bar moves.
 // spirit-level: allow(exact-units-plain-number) the length of a list
-fn looks(ui: &Ui, heard: &mut Heard, told: Told<'_>, channels: usize) -> (Scale, Vec<Look>) {
+fn looks(ui: &Ui, heard: &mut Heard, told: Told<'_>, channels: usize) -> (Vec<Scale>, Vec<Look>) {
     let mut bars = std::mem::take(&mut heard.bars);
-    for (channel, given) in heard.channels() {
-        bars.see(channel, given);
-    }
-    let first = heard.channels().next().map(|(_, given)| given);
-    let scale = Scale::of(told.scale, first, bars.seen);
-    let mut looks: Vec<Look> = heard.channels().map(|(channel, given)| now(heard, channel, given, &scale, told)).collect();
+    let mut scales = bars.scales(heard, told.scale);
+    let mut looks: Vec<Look> = heard
+        .channels()
+        .zip(&scales)
+        .map(|((channel, given), scale)| now(heard, channel, given, scale, told))
+        .collect();
     if looks.is_empty() {
-        looks = empty(channels);
+        (scales, looks) = silent(told.scale, channels);
     }
     if bars.advance(&mut looks, ui.input(|input| input.time)) {
         ui.ctx().request_repaint();
     }
     heard.bars = bars;
-    (scale, looks)
+    (scales, looks)
 }
 
 /// One channel of an input, as a row.
@@ -279,16 +299,25 @@ struct Row<'a> {
     /// The channel, counted from 0.
     // spirit-level: allow(exact-units-plain-number) the place of a channel in a list
     at: usize,
-    /// Whether the input has no other channel: then nothing is ticked.
-    is_only: bool,
+    /// How many channels are shown.
+    // spirit-level: allow(exact-units-plain-number) the length of a list
+    channels: usize,
     scale: &'a Scale,
     size: Size,
+    widths: Widths,
+    /// Why nothing is heard of the input.
+    refused: Option<&'a str>,
 }
 
 impl Row<'_> {
+    /// Whether the input has no other channel: then nothing is ticked.
+    fn is_only(&self) -> bool {
+        self.channels == 1
+    }
+
     /// What the row is called on hover and for a screen reader.
     fn name(&self) -> String {
-        if self.is_only {
+        if self.is_only() {
             self.source.name.to_string()
         } else {
             format!("{}, channel {}", self.source.name.as_str(), self.at + 1)
@@ -303,8 +332,7 @@ impl Row<'_> {
             let ask = self.channel(ui, height, off);
             let font = number_font(ui.ctx(), self.size.number(&t));
             let small = t.type_scale.caption.font_id();
-            let number = text_width(ui, &self.scale.widest(), &font);
-            let unit = text_width(ui, self.scale.unit(), &small);
+            let Widths { number, unit } = self.widths;
             let gaps = 2.0 * ui.spacing().item_spacing.x;
             let width = (ui.available_width() - number - unit - gaps).max(40.0);
 
@@ -332,9 +360,9 @@ impl Row<'_> {
         ui.allocate_ui_with_layout(vec2(width, height), Layout::left_to_right(Align::Center), |ui| {
             ui.set_min_width(width);
             match &self.source.takes {
-                Some(takes) if !self.is_only => self.tick(ui, takes, off),
+                Some(takes) if !self.is_only() => self.tick(ui, takes, off),
                 _ => {
-                    let words = if self.is_only {
+                    let words = if self.is_only() {
                         "Level".to_owned()
                     } else {
                         format!("Channel {}", self.at + 1)
@@ -356,7 +384,7 @@ impl Row<'_> {
         } else {
             "is left out. Click to record it."
         };
-        let why = off.or_else(|| stuck(takes, self.at));
+        let why = off.or_else(|| stuck(takes, self.at, self.channels));
         let check = Checkbox::new(&mut on, format!("Channel {}", self.at + 1))
             .tooltip(format!("{} {what}", self.name()))
             .disabled_because(why);
@@ -374,7 +402,7 @@ impl Row<'_> {
             info.value = look.level.map(|level| f64::from(level.average));
             info
         });
-        Tip::new(name).text(self.scale.bar_tip()).show(response);
+        Tip::new(name).text(self.scale.bar_tip()).foot(self.silence(look)).show(response);
     }
 
     fn describe_number(&self, look: &Look, response: Response) {
@@ -383,18 +411,19 @@ impl Row<'_> {
             None => look.number.clone(),
         };
         response.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, &shown));
-        let nothing = look.level.is_none().then_some("Nothing is heard of this input now");
-        Tip::new(self.name()).text(self.scale.number_tip()).foot(nothing).show(response);
+        Tip::new(self.name()).text(self.scale.number_tip()).foot(self.silence(look)).show(response);
+    }
+
+    /// That nothing is heard, and why where that is known; `None` while something is.
+    fn silence(&self, look: &Look) -> Option<String> {
+        look.level.is_none().then(|| silence(self.refused))
     }
 }
 
-/// The width `text` takes in `font`, in points.
-fn text_width(ui: &Ui, text: &str, font: &FontId) -> f32 {
-    ui.painter()
-        .layout_no_wrap(text.to_owned(), font.clone(), ui.visuals().text_color())
-        .size()
-        .x
-        .ceil()
+/// What a meter says while nothing is heard, with the reason it was `refused` for.
+fn silence(refused: Option<&str>) -> String {
+    let nothing = "Nothing is heard of this input now";
+    refused.map_or_else(|| nothing.to_owned(), |why| format!("{nothing}: {why}"))
 }
 
 /// Paints the scale of a bar and `look` on it.
@@ -441,13 +470,14 @@ fn axis(ui: &mut Ui, scale: &Scale, bar: Rect) {
     Tip::new("The scale").text(format!("In {}", scale.unit())).show(response);
 }
 
-/// Why the tick of `channel` does not turn; `None` when it does.
-// spirit-level: allow(exact-units-plain-number) the place of a channel in a list
-fn stuck(takes: &SourceTakesOwned, channel: usize) -> Option<&'static str> {
+/// Why the tick of `channel`, one of `shown`, does not turn; `None` when it does.
+// spirit-level: allow(exact-units-plain-number) the place of a channel in a list and its length
+fn stuck(takes: &SourceTakesOwned, channel: usize, shown: usize) -> Option<&'static str> {
     if is_off(&takes.layout, channel) {
         return None;
     }
-    let all = takes.channels.map_or(0, |channels| usize::from(channels.get()));
+    // A card tells its channels only once its format is set; what is heard has them sooner.
+    let all = takes.channels.map_or(0, |channels| usize::from(channels.get())).max(shown);
     let on = (0..all).filter(|&at| !is_off(&takes.layout, at)).count();
     if on <= 1 {
         Some("The only channel on: a recording needs one")
@@ -475,6 +505,10 @@ fn turned(takes: &SourceTakesOwned, channel: usize, on: bool) -> Option<sw_api::
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::verdict::tests::{at, reading, steady};
+    use sw_api::sw_session_api::TakeLayoutOwned;
+    use ww_si::Unit as _;
+    use ww_si::units::{Byte, Item};
 
     fn look(share: f32, number: &str) -> Look {
         let level = Level { peak: share, average: share, held: Some(share) };
@@ -506,5 +540,46 @@ mod tests {
         assert_eq!(shown(0.3, look(0.5, "−30.0")), "−30.0");
         let nothing = Look { level: None, number: NOTHING.to_owned(), tone: Tone::Good };
         assert_eq!(shown(0.31, nothing), NOTHING);
+    }
+
+    #[test]
+    fn each_channel_has_the_unit_and_the_reach_of_its_own_values() {
+        let (mut heard, mut bars) = (Heard::default(), Bars::default());
+        heard.take(reading(at(1), vec![steady(12.0, Byte::EXPR), steady(-0.3, Item::EXPR)], None));
+        let scales = bars.scales(&heard, Some(&InputScaleOwned::Open));
+        let [Scale::Value { low, high, unit }, Scale::Value { low: other_low, high: other_high, unit: other }] = scales.as_slice() else {
+            panic!("two values: {scales:?}");
+        };
+        assert_eq!((*low, *high), (0.0, 20.0));
+        assert_eq!((*other_low, *other_high), (-0.5, 0.0));
+        assert_ne!(unit, other, "each has its own unit");
+    }
+
+    #[test]
+    fn a_channel_without_a_value_shows_no_number() {
+        let (mut heard, mut bars, settings) = (Heard::default(), Bars::default(), RecordSettings::default());
+        heard.take(reading(at(1), vec![steady(f64::NAN, Item::EXPR), steady(5.0, Byte::EXPR)], None));
+        let told = Told { scale: None, settings: &settings };
+        let scales = bars.scales(&heard, told.scale);
+        let looks = heard.channels().zip(&scales);
+        let looks = looks.map(|((channel, given), scale)| now(&heard, channel, given, scale, told));
+        let numbers: Vec<String> = looks.map(|look| look.number).collect();
+        assert_eq!(numbers, [NOTHING, "5.000"], "the other keeps its place");
+    }
+
+    #[test]
+    fn a_silent_input_says_why_until_it_is_heard() {
+        let mut heard = Heard::default();
+        heard.refuse(Some("no such source"));
+        assert_eq!(silence(heard.refused()), "Nothing is heard of this input now: no such source");
+        heard.refuse(None);
+        assert_eq!(silence(heard.refused()), "Nothing is heard of this input now");
+    }
+
+    #[test]
+    fn a_tick_turns_while_the_source_tells_no_channels() {
+        let takes = SourceTakesOwned { channels: None, layout: TakeLayoutOwned::default() };
+        assert_eq!(stuck(&takes, 0, 2), None, "another channel is on");
+        assert!(stuck(&takes, 0, 1).is_some());
     }
 }

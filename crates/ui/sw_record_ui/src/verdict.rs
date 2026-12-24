@@ -33,13 +33,22 @@ const CLEAR_TIP: &str = "Forgets the samples counted so far. The recording keeps
 /// How a level is judged.
 const JUDGED: &str = "Judged by the highest peak of the last seconds, so it does not flicker. The zone and the time are settings.";
 
+/// How samples at an end of the scale are counted.
+const COUNTED: &str = "Counted since the last Clear, or since the recording started.";
+
 /// What was heard of one input since the panel follows it: what its meter and its verdict draw from.
 #[derive(Debug, Default)]
 pub(crate) struct Heard {
     /// The last reading; `None` before the first.
     last: Option<SourceReadingOwned>,
+    /// When it was heard last, and the number of the last recording heard. Both outlast a time without a reading, in
+    /// which a recording goes on.
+    heard: Option<SessionTime>,
+    recording: Option<Count<Item, u32>>,
     /// What each channel gave, in the source's order. It stays while the input is silent, so a count is not lost.
     channels: Vec<Channel>,
+    /// Why nothing is heard of it; `None` while it is heard, or where nothing went wrong.
+    refused: Option<String>,
     /// The bars as they were drawn last.
     pub(crate) bars: Bars,
 }
@@ -63,13 +72,16 @@ impl Heard {
         if !reading.channels.is_empty() {
             let is_other = self.channels.len() != reading.channels.len();
             // The session's clock starts again with another project.
-            let is_earlier = self.last.as_ref().is_some_and(|last| !last.channels.is_empty() && reading.at < last.at);
+            let is_earlier = self.heard.is_some_and(|heard| reading.at < heard);
             if is_other || is_earlier {
                 self.channels = reading.channels.iter().map(|_| Channel::default()).collect();
             }
-            if self.is_new_recording(&reading) {
+            let recording = reading.recording.map(|recording| recording.number);
+            if recording.is_some() && recording != self.recording {
                 self.channels.iter_mut().for_each(Channel::forget_over);
+                self.recording = recording;
             }
+            self.heard = Some(reading.at);
             for (channel, given) in self.channels.iter_mut().zip(reading.channels.iter()) {
                 channel.take(given, reading.at, reading.over);
             }
@@ -80,6 +92,18 @@ impl Heard {
     /// The last reading.
     pub(crate) fn last(&self) -> Option<&SourceReadingOwned> {
         self.last.as_ref()
+    }
+
+    /// Takes why nothing is heard of the input, which its meter tells; `None` once it is heard again.
+    pub(crate) fn refuse(&mut self, why: Option<&str>) {
+        if self.refused.as_deref() != why {
+            self.refused = why.map(str::to_owned);
+        }
+    }
+
+    /// Why nothing is heard of the input; `None` where nothing went wrong.
+    pub(crate) fn refused(&self) -> Option<&str> {
+        self.refused.as_deref()
     }
 
     /// Each channel with its last reading; none while nothing is heard.
@@ -101,14 +125,6 @@ impl Heard {
             channel.peaks.keep_newest();
         }
     }
-
-    /// Whether `reading` is the first of a recording that started since the last one.
-    fn is_new_recording(&self, reading: &SourceReadingOwned) -> bool {
-        let Some(now) = reading.recording else { return false };
-        self.last
-            .as_ref()
-            .is_some_and(|last| last.recording.is_none_or(|before| before.number != now.number))
-    }
 }
 
 impl Channel {
@@ -120,9 +136,12 @@ impl Channel {
             }
             ChannelReadingOwned::Value { lowest, highest, over: samples, .. } => {
                 let (low, high) = (lowest.to_f64(), highest.to_f64());
-                self.peaks.add(at, high);
-                let (lowest, highest) = self.ends.unwrap_or((low, high));
-                self.ends = Some((lowest.min(low), highest.max(high)));
+                // A channel without a value beside others comes as not a number.
+                if low.is_finite() && high.is_finite() {
+                    self.peaks.add(at, high);
+                    let (lowest, highest) = self.ends.unwrap_or((low, high));
+                    self.ends = Some((lowest.min(low), highest.max(high)));
+                }
                 self.count_over(*samples);
             }
             ChannelReadingOwned::Items { items } => {
@@ -284,9 +303,19 @@ impl Word {
         matches!(self, Self::Clipped(_) | Self::AtEnd(_))
     }
 
-    /// What to do about it, with the `control` that sets the level.
-    fn advice(self, control: LevelControl) -> String {
+    /// How it is judged.
+    fn judged(self) -> &'static str {
+        if self.has_count() { COUNTED } else { JUDGED }
+    }
+
+    /// What to do about it, with the `control` that sets the level; the gain stays as it is while the input
+    /// `is_recording`.
+    fn advice(self, control: LevelControl, is_recording: bool) -> String {
         let (down, up) = match control {
+            LevelControl::Gain if is_recording => (
+                "turn the gain in Set up down for the next recording",
+                "turn the gain in Set up up for the next recording",
+            ),
             LevelControl::Gain => ("turn the gain in Set up down", "turn the gain in Set up up"),
             LevelControl::Knob => ("turn the device's knob down, gain at 0 dB", "turn the device's knob up, gain at 0 dB"),
             LevelControl::Unknown => ("turn it down", "turn it up"),
@@ -334,6 +363,7 @@ fn judge(heard: &Heard, source: &SourceInfoOwned, scale: Option<&InputScaleOwned
 pub(crate) fn verdict(ui: &mut Ui, drawn: &mut Drawn<'_>, source: &SourceInfoOwned) {
     let scale = drawn.shown.input(&source.source).map(|input| &input.scale);
     let control = drawn.parts.of(source).map_or(LevelControl::Unknown, |part| part.level_control(source));
+    let is_recording = drawn.off(source).is_some();
     let heard = drawn.view.heard.get_mut(&crate::Key::of(&source.source));
     let height = ui.spacing().interact_size.y.max(ui.tokens().type_scale.body.line_height);
     let size = vec2(ui.available_width(), height);
@@ -343,27 +373,22 @@ pub(crate) fn verdict(ui: &mut Ui, drawn: &mut Drawn<'_>, source: &SourceInfoOwn
         let Some(word) = judge(heard, source, scale, &drawn.settings) else {
             return;
         };
-        if line(ui, word, control) {
+        if line(ui, word, &word.advice(control, is_recording)) {
             heard.clear();
         }
     });
 }
 
-/// Draws `word` and its advice; whether Clear was clicked.
-fn line(ui: &mut Ui, word: Word, control: LevelControl) -> bool {
-    let advice = word.advice(control);
-    let judged = if matches!(word, Word::AtEnd(_)) {
-        "Counted since the last Clear."
-    } else {
-        JUDGED
-    };
+/// Draws `word` and its `advice`; whether Clear was clicked.
+fn line(ui: &mut Ui, word: Word, advice: &str) -> bool {
+    let judged = word.judged();
     ui.badge(word.text(), word.tone(), judged);
     // From the right, so a long advice is cut and Clear is not.
     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
         let is_cleared = word.has_count() && ui.add(ActionButton::new(CLEAR, CLEAR_TIP)).clicked();
         ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
             let ink = ui.tokens().colors.text_muted;
-            let shown = ui.add(Label::new(RichText::new(advice.as_str()).color(ink)).truncate());
+            let shown = ui.add(Label::new(RichText::new(advice).color(ink)).truncate());
             Tip::new(word.text()).text(format!("{advice}.\n{judged}")).show(shown);
         });
         is_cleared
@@ -372,12 +397,16 @@ fn line(ui: &mut Ui, word: Word, control: LevelControl) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
+    use sw_api::sw_session_api::InputRecording;
+    use ww_api::prelude::MaxLen;
+    use ww_si::ww_numeric::NumericValue;
+    use ww_si::{AnyQuantityOwned, Prefix, SIExprOwned, Unit as _, UnitExpr};
 
     const ZONE: (Db, Db) = (Db::new(-240), Db::new(-60));
 
-    fn at(seconds: i64) -> SessionTime {
+    pub(crate) fn at(seconds: i64) -> SessionTime {
         SessionTime::new(Nanos::new(seconds * 1_000_000_000))
     }
 
@@ -388,6 +417,43 @@ mod tests {
     fn sound(peak: Option<i16>, over: u64) -> ChannelReadingOwned {
         let peak = peak.map(Db::new);
         ChannelReadingOwned::Level { peak, average: peak, held: peak, over: Count::new(over) }
+    }
+
+    /// A channel whose every value is `value` in `unit`.
+    pub(crate) fn steady(value: f64, unit: &'static UnitExpr) -> ChannelReadingOwned {
+        let quantity = || AnyQuantityOwned {
+            prefix: Prefix::Unit,
+            value: NumericValue::F64(value),
+            unit: SIExprOwned::from(unit),
+        };
+        ChannelReadingOwned::Value {
+            lowest: quantity(),
+            highest: quantity(),
+            average: quantity(),
+            held: quantity(),
+            over: Count::new(0),
+        }
+    }
+
+    /// A reading of `channels` over the second up to `at`, while the recording `number` runs.
+    pub(crate) fn reading(at: SessionTime, channels: Vec<ChannelReadingOwned>, number: Option<u32>) -> SourceReadingOwned {
+        let recording = number.map(|number| InputRecording {
+            number: Count::new(number),
+            since: SessionTime::new(Nanos::new(0)),
+            length: Nanos::new(0),
+            stored: Count::new(0),
+            gaps: Count::new(0),
+            lost: Nanos::new(0),
+            last_gap: None,
+        });
+        SourceReadingOwned {
+            source: sw_record_testkit::source("audio0", "samples"),
+            state: InputState::Listening,
+            at,
+            over: seconds(1),
+            channels: MaxLen::new(channels).expect("few channels"),
+            recording,
+        }
     }
 
     fn word(top: Option<f64>, clipped: u64) -> Word {
@@ -409,10 +475,52 @@ mod tests {
     #[test]
     fn the_advice_names_the_control() {
         let clipped = Word::Clipped(Count::new(37));
-        assert_eq!(clipped.advice(LevelControl::Gain), "37 samples clipped, turn the gain in Set up down");
-        assert_eq!(clipped.advice(LevelControl::Knob), "37 samples clipped, turn the device's knob down, gain at 0 dB");
-        assert_eq!(clipped.advice(LevelControl::Unknown), "37 samples clipped, turn it down");
-        assert_eq!(Word::Clipped(Count::new(1)).advice(LevelControl::Unknown), "1 sample clipped, turn it down");
+        let advice = |control| clipped.advice(control, false);
+        assert_eq!(advice(LevelControl::Gain), "37 samples clipped, turn the gain in Set up down");
+        assert_eq!(advice(LevelControl::Knob), "37 samples clipped, turn the device's knob down, gain at 0 dB");
+        assert_eq!(advice(LevelControl::Unknown), "37 samples clipped, turn it down");
+        assert_eq!(Word::Clipped(Count::new(1)).advice(LevelControl::Unknown, false), "1 sample clipped, turn it down");
+    }
+
+    #[test]
+    fn a_gain_that_is_off_while_recording_is_for_the_next_one() {
+        let clipped = Word::Clipped(Count::new(37));
+        let advice = clipped.advice(LevelControl::Gain, true);
+        assert_eq!(advice, "37 samples clipped, turn the gain in Set up down for the next recording");
+        let knob = |is_recording| clipped.advice(LevelControl::Knob, is_recording);
+        assert_eq!(knob(true), knob(false), "a knob turns at any time");
+    }
+
+    #[test]
+    fn a_count_says_it_runs_since_clear() {
+        assert_eq!(Word::Clipped(Count::new(37)).judged(), COUNTED);
+        assert_eq!(Word::NearlyTooLoud.judged(), JUDGED);
+    }
+
+    #[test]
+    fn a_count_outlasts_a_time_without_a_reading_and_goes_with_the_next_recording() {
+        let mut heard = Heard::default();
+        let count = |heard: &Heard| heard.channels[0].beyond(None).get();
+        heard.take(reading(at(5), vec![sound(Some(0), 37)], Some(1)));
+        heard.take(reading(at(0), Vec::new(), None));
+        heard.take(reading(at(8), vec![sound(Some(0), 3)], Some(1)));
+        assert_eq!(count(&heard), 40, "the same recording went on");
+        heard.take(reading(at(9), vec![sound(Some(0), 2)], None));
+        assert_eq!(count(&heard), 42, "its end forgets nothing");
+        heard.take(reading(at(10), vec![sound(Some(0), 1)], Some(2)));
+        assert_eq!(count(&heard), 1, "the next recording starts at zero");
+    }
+
+    #[test]
+    fn a_channel_without_a_value_leaves_the_peaks_alone() {
+        let mut channel = Channel::default();
+        for (second, value) in [5.0, f64::NAN, 2.0].into_iter().enumerate() {
+            let now = at(i64::try_from(second).expect("few seconds"));
+            channel.take(&steady(value, Item::EXPR), now, seconds(1));
+        }
+        assert_eq!(channel.peaks.highest(at(2), seconds(9)), Some(5.0));
+        assert_eq!(channel.peaks.highest(at(2), seconds(1)), Some(2.0));
+        assert_eq!(channel.ends, Some((2.0, 5.0)));
     }
 
     #[test]
