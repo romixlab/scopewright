@@ -182,7 +182,7 @@ fn printed(value: f64) -> String {
 pub fn number_of(quantity: &DynQuantity) -> Result<f64, String> {
     // the number of a point of a scale counts from the scale's zero
     let exact = if quantity.origin.is_none() {
-        in_unit(quantity, &quantity.unit)
+        in_own_unit(quantity)
     } else {
         None
     };
@@ -210,14 +210,17 @@ pub fn sum(a: &DynQuantity, b: &DynQuantity, is_minus: bool) -> Result<DynQuanti
     if !same_quantity(&a.unit, &b.unit) {
         return Err(format!("{} is {}, {} is {}", written(a), kind_of(&a.unit), written(b), kind_of(&b.unit)));
     }
-    let exact = || {
-        let other = in_unit(b, &a.unit)?;
-        let total = in_unit(a, &a.unit)?.plus(if is_minus { other.negated()? } else { other })?;
-        kept(total, &a.unit, &[a, b])
-    };
-    if let Some(sum) = exact() {
-        return Ok(sum);
-    }
+    exact_sum(a, b, is_minus).map_or_else(|| nearest_sum(a, b, is_minus), Ok)
+}
+
+fn exact_sum(a: &DynQuantity, b: &DynQuantity, is_minus: bool) -> Option<DynQuantity> {
+    let other = in_unit(b, &a.unit)?;
+    let total = in_own_unit(a)?.plus(if is_minus { other.negated()? } else { other })?;
+    kept(total, &a.unit, &[a, b])
+}
+
+/// The sum as a float, for numbers with more digits than a [Decimal] holds.
+fn nearest_sum(a: &DynQuantity, b: &DynQuantity, is_minus: bool) -> Result<DynQuantity, String> {
     let factor = a.unit.factor().ok_or_else(|| format!("{a} has a unit without a size"))?;
     let other = b.to_si_f64().ok_or_else(|| format!("{b} has a unit without a size"))? / factor;
     let total = a.to_f64() + if is_minus { -other } else { other };
@@ -240,19 +243,28 @@ fn points(a: &DynQuantity, b: &DynQuantity, is_minus: bool) -> Result<DynQuantit
 /// For a division by zero, and a result past the largest number.
 pub fn scaled(quantity: &DynQuantity, number: &NumericValue, is_over: bool) -> Result<DynQuantity, String> {
     refuse_point(quantity)?;
-    if is_over && number.to_f64() == 0.0 {
-        return Err(format!("{} is divided by zero", written(quantity)));
+    if is_over {
+        refuse_zero(quantity, number)?;
     }
-    let exact = || {
-        let (own, by) = (in_unit(quantity, &quantity.unit)?, Decimal::number(number)?);
-        kept(if is_over { own.over(by)? } else { own.times(by)? }, &quantity.unit, &[quantity])
-    };
-    if let Some(scaled) = exact() {
+    if let Some(scaled) = exact_scaled(quantity, number, is_over) {
         return Ok(scaled);
     }
     let (own, number) = (quantity.to_f64(), number.to_f64());
     let value = finite(if is_over { own / number } else { own * number })?;
     Ok(DynQuantity::new(Prefix::Unit, float_number(value), quantity.unit.clone()))
+}
+
+fn exact_scaled(quantity: &DynQuantity, number: &NumericValue, is_over: bool) -> Option<DynQuantity> {
+    let (own, by) = (in_own_unit(quantity)?, Decimal::number(number)?);
+    kept(if is_over { own.over(by)? } else { own.times(by)? }, &quantity.unit, &[quantity])
+}
+
+/// Refuses to divide `quantity` by zero.
+fn refuse_zero(quantity: &DynQuantity, by: &NumericValue) -> Result<(), String> {
+    if by.to_f64() == 0.0 {
+        return Err(format!("{} is divided by zero", written(quantity)));
+    }
+    Ok(())
 }
 
 /// `a` times `b`, or `a` over `b` for a quotient, in the named unit of the result.
@@ -263,34 +275,48 @@ pub fn scaled(quantity: &DynQuantity, number: &NumericValue, is_over: bool) -> R
 pub fn product(a: &DynQuantity, b: &DynQuantity, is_over: bool) -> Result<Worked, String> {
     refuse_point(a)?;
     refuse_point(b)?;
-    if is_over && b.value.to_f64() == 0.0 {
-        return Err(format!("{} is divided by zero", written(a)));
+    if is_over {
+        refuse_zero(a, &b.value)?;
     }
-    let word = if is_over { "divided by" } else { "times" };
-    let nameless = || format!("`{}` {word} `{}` has no unit with a name", a.unit.symbol(), b.unit.symbol());
-    let (of_a, of_b) = a.unit.dim().zip(b.unit.dim()).ok_or_else(nameless)?;
-    let dim = if is_over {
-        of_a.checked_div(&of_b)
-    } else {
-        of_a.checked_mul(&of_b)
-    }
-    .ok_or_else(nameless)?;
-    let exact = coherent(a).zip(coherent(b)).and_then(|(a, b)| {
-        let (above, below) = if is_over { (b.below, b.above) } else { (b.above, b.below) };
-        a.above.times(above)?.over(a.below.times(below)?)
-    });
-    let nearest = || {
-        let (a, b) = a.to_si_f64().zip(b.to_si_f64()).ok_or_else(nameless)?;
-        finite(if is_over { a / b } else { a * b })
-    };
+    let dim = dim_of(a, b, is_over).ok_or_else(|| nameless(a, b, is_over))?;
+    let exact = exact_product(a, b, is_over);
+    let nearest = || nearest_product(a, b, is_over);
     if dim == DimOwned::from(Dim::ONE) {
         return exact.and_then(Decimal::to_f64).map_or_else(nearest, Ok).map(Worked::Number);
     }
-    let unit = named(&dim).ok_or_else(nameless)?;
-    if let Some(quantity) = exact.and_then(|number| number.quantity(&unit)) {
-        return Ok(Worked::Quantity(quantity));
+    let unit = named(&dim).ok_or_else(|| nameless(a, b, is_over))?;
+    let quantity = exact.and_then(|number| number.quantity(&unit));
+    let nearest = || nearest().map(|number| DynQuantity::new(Prefix::Unit, float_number(number), unit));
+    quantity.map_or_else(nearest, Ok).map(Worked::Quantity)
+}
+
+/// The dimension of the product or the quotient.
+fn dim_of(a: &DynQuantity, b: &DynQuantity, is_over: bool) -> Option<DimOwned> {
+    let (a, b) = a.unit.dim().zip(b.unit.dim())?;
+    if is_over {
+        a.checked_div(&b)
+    } else {
+        a.checked_mul(&b)
     }
-    Ok(Worked::Quantity(DynQuantity::new(Prefix::Unit, float_number(nearest()?), unit)))
+}
+
+/// The product or the quotient in the unit of SI.
+fn exact_product(a: &DynQuantity, b: &DynQuantity, is_over: bool) -> Option<Decimal> {
+    let (a, b) = coherent(a).zip(coherent(b))?;
+    let (above, below) = if is_over { (b.below, b.above) } else { (b.above, b.below) };
+    a.above.times(above)?.over(a.below.times(below)?)
+}
+
+/// The product or the quotient as a float, for one no decimal holds.
+fn nearest_product(a: &DynQuantity, b: &DynQuantity, is_over: bool) -> Result<f64, String> {
+    let both = a.to_si_f64().zip(b.to_si_f64());
+    let (a, b) = both.ok_or_else(|| nameless(a, b, is_over))?;
+    finite(if is_over { a / b } else { a * b })
+}
+
+fn nameless(a: &DynQuantity, b: &DynQuantity, is_over: bool) -> String {
+    let word = if is_over { "divided by" } else { "times" };
+    format!("`{}` {word} `{}` has no unit with a name", a.unit.symbol(), b.unit.symbol())
 }
 
 /// `number` over `quantity`: a frequency for a time.
@@ -332,7 +358,7 @@ struct Coherent {
 
 fn coherent(quantity: &DynQuantity) -> Option<Coherent> {
     let (above, below) = ratio(quantity.unit.magnitude()?)?;
-    Some(Coherent { above: in_unit(quantity, &quantity.unit)?.times(above)?, below })
+    Some(Coherent { above: in_own_unit(quantity)?.times(above)?, below })
 }
 
 fn ratio(magnitude: Magnitude) -> Option<(Decimal, Decimal)> {
@@ -344,19 +370,20 @@ fn ratio(magnitude: Magnitude) -> Option<(Decimal, Decimal)> {
 /// `quantity` as an exact number of `unit`, which measures the same.
 #[must_use]
 pub fn in_unit(quantity: &DynQuantity, unit: &DynUnit) -> Option<Decimal> {
-    // a prefix that is no power of ten, such as `Ki`
-    let own = match Decimal::of(quantity) {
-        Some(own) => own,
-        None => {
-            let (above, below) = ratio(quantity.prefix.magnitude()?)?;
-            Decimal { digits: quantity.value.to_i128()?, power: 0 }.times(above)?.over(below)?
-        }
-    };
+    let own = in_own_unit(quantity)?;
     if quantity.unit == *unit {
         return Some(own);
     }
     let (above, below) = ratio(quantity.unit.magnitude()?.checked_div(unit.magnitude()?).ok()?)?;
     own.times(above)?.over(below)
+}
+
+/// `quantity` as an exact number of its own unit, also with a prefix that is no power of ten, such as `Ki`.
+fn in_own_unit(quantity: &DynQuantity) -> Option<Decimal> {
+    Decimal::of(quantity).or_else(|| {
+        let (above, below) = ratio(quantity.prefix.magnitude()?)?;
+        Decimal { digits: quantity.value.to_i128()?, power: 0 }.times(above)?.over(below)
+    })
 }
 
 /// `number` in `unit`, with the prefix of the first of `like` that makes it whole: times in ns stay exact beyond a
@@ -419,7 +446,7 @@ fn short(quantity: &DynQuantity) -> Option<String> {
     if quantity.origin.is_some() || symbol.is_empty() {
         return None;
     }
-    let number = in_unit(quantity, &quantity.unit)?;
+    let number = in_own_unit(quantity)?;
     let power = match number.leading() {
         // 0.3 V stays 0.3 V
         None | Some(-1..=2) => 0,
@@ -452,11 +479,14 @@ fn whole(quantity: &DynQuantity) -> Option<String> {
     SENT.into_iter().find_map(|prefix| {
         let digits = number.at(i32::from(prefix.si_pow10()?)).filter(|digits| is_in_32_bits(*digits))?;
         let text = DynQuantity::new(prefix, whole_number(digits), quantity.unit.clone()).to_string();
-        // a unit may take no prefix: then its text does not read back as the same number
-        let read = parse_quantity(&text, None).ok()?;
-        let is_same = same_quantity(&read.unit, &quantity.unit) && Decimal::of(&read)?.plus(number.negated()?)?.digits == 0;
-        is_same.then_some(text)
+        is_read_back(&text, &quantity.unit, number).then_some(text)
     })
+}
+
+/// Whether `text` reads as `number` of `unit`: a unit may take no prefix, and then it does not.
+fn is_read_back(text: &str, unit: &DynUnit, number: Decimal) -> bool {
+    let is_same = |read: &DynQuantity| Decimal::of(read).map(Decimal::trimmed) == Some(number.trimmed());
+    parse_quantity(text, None).is_ok_and(|read| same_quantity(&read.unit, unit) && is_same(&read))
 }
 
 /// Whether an i32 or a u32 holds `digits`.

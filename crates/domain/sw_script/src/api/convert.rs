@@ -173,31 +173,31 @@ impl<'m> Place<'m> {
     /// The place `step` leads to; `None` where the type has none, and below `depth` types that only wrap another.
     pub(super) fn inner(self, step: &Step, model: &'m ApiBundleOwned, depth: usize) -> Option<Self> {
         let below = depth.checked_sub(1)?;
-        let fields = match self {
-            Self::Fields(fields) => fields,
-            Self::Type(ty) => match (held(ty, model)?, step) {
-                (TypeOwned::Struct(item), _) => &item.fields,
-                (TypeOwned::Enum(item), Step::Field(name)) => {
-                    return item
-                        .variants
-                        .iter()
-                        .find(|variant| variant.ident == *name)
-                        .map(|variant| Self::Fields(&variant.fields));
-                }
-                (TypeOwned::Vec(ty) | TypeOwned::Series(ty) | TypeOwned::Array { ty, .. }, Step::Index(_)) => {
-                    return Some(Self::Type(ty));
-                }
-                (TypeOwned::Tuple(types), Step::Index(index)) => return types.get(*index).map(Self::Type),
-                _ => return None,
-            },
+        let ty = match self {
+            Self::Fields(fields) => return Self::in_fields(fields, step, model, below),
+            Self::Type(ty) => held(ty, model)?,
         };
+        match (ty, step) {
+            (TypeOwned::Struct(item), step) => Self::in_fields(&item.fields, step, model, below),
+            (TypeOwned::Enum(item), Step::Field(name)) => {
+                let variant = item.variants.iter().find(|variant| variant.ident == *name);
+                variant.map(|variant| Self::Fields(&variant.fields))
+            }
+            (TypeOwned::Vec(ty) | TypeOwned::Series(ty) | TypeOwned::Array { ty, .. }, Step::Index(_)) => Some(Self::Type(ty)),
+            (TypeOwned::Tuple(types), Step::Index(index)) => types.get(*index).map(Self::Type),
+            _ => None,
+        }
+    }
+
+    /// The field `step` leads to.
+    fn in_fields(fields: &'m FieldsOwned, step: &Step, model: &'m ApiBundleOwned, depth: usize) -> Option<Self> {
         match (fields, step) {
             (FieldsOwned::Named(fields), Step::Field(name)) => {
                 fields.iter().find(|field| field.ident.as_ref() == Some(name)).map(|field| Self::Type(&field.ty))
             }
             (FieldsOwned::Unnamed(fields), step) => match (fields.as_slice(), step) {
                 // one field without a name is the value itself
-                ([field], step) => Self::Type(&field.ty).inner(step, model, below),
+                ([field], step) => Self::Type(&field.ty).inner(step, model, depth),
                 (fields, Step::Index(index)) => fields.get(*index).map(|field| Self::Type(&field.ty)),
                 _ => None,
             },
@@ -261,42 +261,62 @@ fn within(model: &ApiBundleOwned, ty: &TypeOwned, value: &ValueOwned, depth: usi
     if let Some(measured) = measured(model, ty, value) {
         return Ok(measured);
     }
-    let all =
-        |values: &[ValueOwned], ty: &TypeOwned| values.iter().map(|value| within(model, ty, value, below)).collect::<Result<Vec<_>, _>>();
+    match ty {
+        TypeOwned::MaxLen { ty, .. } | TypeOwned::Box(ty) => within(model, ty, value, below),
+        ty => holding(model, ty, value, below),
+    }
+}
+
+/// `value` with the values it holds, each read with `depth` levels.
+fn holding(model: &ApiBundleOwned, ty: &TypeOwned, value: &ValueOwned, depth: usize) -> Result<Value, CallFailed> {
     match (value, ty) {
-        (value, TypeOwned::MaxLen { ty, .. } | TypeOwned::Box(ty)) => within(model, ty, value, below),
-        // a float goes through JSON below: an f32 becomes the number a person wrote
-        (ValueOwned::Numeric(value), _) if !(value.is_float() && value.to_f64().is_finite()) => Ok(number(value)),
-        (ValueOwned::Raw(bytes), _) => Ok(Value::Bytes(bytes.clone())),
         (ValueOwned::Vec(values), TypeOwned::Vec(ty) | TypeOwned::Series(ty))
-        | (ValueOwned::Array(values), TypeOwned::Array { ty, .. }) => match bytes(model, ty, values) {
-            Some(bytes) => Ok(Value::Bytes(bytes)),
-            None => all(values, ty).map(Value::List),
-        },
+        | (ValueOwned::Array(values), TypeOwned::Array { ty, .. }) => read_list(model, ty, values, depth),
         (ValueOwned::Tuple(values), TypeOwned::Tuple(types)) => {
-            let values = values.iter().zip(types).map(|(value, ty)| within(model, ty, value, below));
+            let values = values.iter().zip(types).map(|(value, ty)| within(model, ty, value, depth));
             values.collect::<Result<_, _>>().map(Value::List)
         }
-        (ValueOwned::Struct { fields }, TypeOwned::Struct(item)) => read_fields(model, &item.fields, fields, below),
+        (ValueOwned::Struct { fields }, TypeOwned::Struct(item)) => read_fields(model, &item.fields, fields, depth),
         (ValueOwned::Enum { variant, fields: FieldsValueOwned::Unit }, _) => Ok(Value::Text(variant.clone())),
         (ValueOwned::Enum { variant, fields }, TypeOwned::Enum(item)) => {
             let unknown = || CallFailed::Model(format!("{} has no {variant}", item.ident));
             let known = item.variants.iter().find(|known| known.ident == *variant).ok_or_else(unknown)?;
-            Ok(Value::Map(vec![(variant.clone(), read_fields(model, &known.fields, fields, below)?)]))
+            read_fields(model, &known.fields, fields, depth).map(|value| named(variant, value))
         }
         (ValueOwned::Option(value), TypeOwned::Option { some_ty }) => {
-            value.as_ref().map_or(Ok(Value::Unit), |value| within(model, some_ty, value, below))
+            value.as_ref().map_or(Ok(Value::Unit), |value| within(model, some_ty, value, depth))
         }
-        (ValueOwned::Result(result), TypeOwned::Result { ok_ty, err_ty }) => {
-            let (name, value) = match result {
-                Ok(value) => ("Ok", within(model, ok_ty, value, below)?),
-                Err(error) => ("Err", within(model, err_ty, error, below)?),
-            };
-            Ok(Value::Map(vec![(name.to_owned(), value)]))
-        }
-        (ValueOwned::Range(range), _) => Ok(Value::List(vec![number(&range.start), number(&range.end)])),
-        (ValueOwned::RangeInclusive(range), _) => Ok(Value::List(vec![number(range.start()), number(range.end())])),
-        (value, ty) => ww_json::Codec::new(model)
+        (ValueOwned::Result(result), TypeOwned::Result { ok_ty, err_ty }) => result.as_ref().map_or_else(
+            |error| within(model, err_ty, error, depth).map(|error| named("Err", error)),
+            |value| within(model, ok_ty, value, depth).map(|value| named("Ok", value)),
+        ),
+        (value, ty) => plain(model, ty, value),
+    }
+}
+
+/// `value` as the field `name`, alone in a map.
+fn named(name: &str, value: Value) -> Value {
+    Value::Map(vec![(name.to_owned(), value)])
+}
+
+/// `values`, each of type `ty`: as bytes when they are.
+fn read_list(model: &ApiBundleOwned, ty: &TypeOwned, values: &[ValueOwned], depth: usize) -> Result<Value, CallFailed> {
+    if let Some(bytes) = bytes(model, ty, values) {
+        return Ok(Value::Bytes(bytes));
+    }
+    let values = values.iter().map(|value| within(model, ty, value, depth));
+    values.collect::<Result<_, _>>().map(Value::List)
+}
+
+/// `value`, which holds no others.
+fn plain(model: &ApiBundleOwned, ty: &TypeOwned, value: &ValueOwned) -> Result<Value, CallFailed> {
+    match value {
+        // a float goes through JSON below: an f32 becomes the number a person wrote
+        ValueOwned::Numeric(value) if !(value.is_float() && value.to_f64().is_finite()) => Ok(number(value)),
+        ValueOwned::Raw(bytes) => Ok(Value::Bytes(bytes.clone())),
+        ValueOwned::Range(range) => Ok(Value::List(vec![number(&range.start), number(&range.end)])),
+        ValueOwned::RangeInclusive(range) => Ok(Value::List(vec![number(range.start()), number(range.end())])),
+        value => ww_json::Codec::new(model)
             .scaled()
             .to_json(value, ty)
             .map(Value::from_json)
