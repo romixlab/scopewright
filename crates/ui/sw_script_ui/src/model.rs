@@ -1,12 +1,12 @@
 //! The tile's calls: one read of what it shows, and the commands the person asks for.
 
-use crate::view::{Fault, ScriptAsk};
+use crate::view::{Back, Fault, ScriptAsk};
 use std::sync::Arc;
 use sw_api::sw_api_types::is_hidden;
 use sw_api::{Caller, ScopewrightByPath};
 use sw_commands::{Commands, Served};
 use sw_panels::Failed;
-use sw_script::{Args, Call, Op, Table};
+use sw_script::{Args, Call, Op, Table, Value};
 use sw_script_api::{
     CheckReportOwned, LINES_PAGE_MAX, NewScriptOwned, OutputLineOwned, SCRIPTS_MAX, ScriptId, ScriptInfoOwned, ScriptRevision,
     ScriptRunId, ScriptRunOn, ScriptRunOwned, ScriptRunSpec, ScriptTextOwned, ScriptUse, Scripts as _, ScriptsError, TextChangeOwned,
@@ -79,7 +79,7 @@ pub(crate) enum Did {
         paused: bool,
     },
     Stopped,
-    SwitchedOff(String),
+    TookBack(Back),
     /// The fault stands at the prompt of the agent of this name.
     Asked(String),
 }
@@ -217,17 +217,29 @@ async fn one(
             done.map(|()| Did::Paused { run, paused }).map_err(|error| error.to_string())
         }
         ScriptAsk::Stop { run } => scripts.stop(&cx, run).await.map(|()| Did::Stopped).map_err(|error| error.to_string()),
-        ScriptAsk::SwitchOff { off } => {
-            let api = by_path(commands);
-            let table = api.table().await.map_err(|error| error.to_string())?;
-            let call = Call { path: off.clone(), op: Op::Call(Args::None) };
-            let done = api.call(&table, &call).await;
-            done.map(|_| Did::SwitchedOff(off)).map_err(|error| format!("Not switched off: {error}"))
-        }
+        ScriptAsk::TakeBack(back) => take_back(commands, back).await,
         ScriptAsk::AskAgent { fault, line } => {
             let text = scripts.get(&cx, script).await.map_err(|error| error.to_string())?;
             tell(commands, &question(&text.info.name, &fault, line.as_deref()))
         }
+    }
+}
+
+/// Does `back` in the session the person looks at.
+async fn take_back(commands: &Commands, back: Back) -> Result<Did, String> {
+    let call = match &back {
+        Back::Call { path } => Call { path: path.clone(), op: Op::Call(Args::None) },
+        Back::Write { path, before } => {
+            let before = serde_json::from_str(before).map_err(|error| format!("Not put back: its value cannot be read: {error}"))?;
+            Call { path: path.clone(), op: Op::Write(Value::from_json(before)) }
+        }
+    };
+    let api = by_path(commands);
+    let table = api.table().await.map_err(|error| error.to_string())?;
+    match api.call(&table, &call).await {
+        Ok(_) => Ok(Did::TookBack(back)),
+        Err(error) if matches!(back, Back::Call { .. }) => Err(format!("Not switched off: {error}")),
+        Err(error) => Err(format!("Not put back: {error}")),
     }
 }
 

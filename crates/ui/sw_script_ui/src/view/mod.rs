@@ -1,9 +1,11 @@
 //! What the script tile shows and asks, apart from how it is drawn.
 
+mod back;
 mod changed;
 mod hidden;
 mod hold;
 
+pub use back::Back;
 pub use changed::Changed;
 pub(crate) use hidden::written_out;
 
@@ -50,11 +52,8 @@ pub enum ScriptAsk {
         /// The run.
         run: ScriptRunId,
     },
-    /// Switch off what a run left on.
-    SwitchOff {
-        /// The path of the command that does.
-        off: String,
-    },
+    /// Switch off what a run left on, or put its value back.
+    TakeBack(Back),
     /// Put a fault, its line and its message at the prompt of the agent.
     AskAgent {
         /// The fault.
@@ -93,8 +92,8 @@ pub struct ScriptView {
     hold: Option<Hold>,
     /// What the run printed, by the number of the line; a line may be missing until [ScriptView::caught_up].
     lines: VecDeque<OutputLineOwned>,
-    /// The commands that switched off what the run left on.
-    switched_off: BTreeSet<String>,
+    /// What was taken back of what the run left on.
+    taken_back: BTreeSet<Back>,
 }
 
 impl ScriptView {
@@ -111,7 +110,7 @@ impl ScriptView {
             run: None,
             hold: None,
             lines: VecDeque::new(),
-            switched_off: BTreeSet::new(),
+            taken_back: BTreeSet::new(),
         }
     }
 
@@ -378,21 +377,21 @@ impl ScriptView {
     pub fn restart(&mut self) {
         (self.run, self.hold) = (None, None);
         self.lines.clear();
-        self.switched_off.clear();
+        self.taken_back.clear();
     }
 
-    /// The command at `off` was called.
-    pub fn switched(&mut self, off: &str) {
-        let is_listed = |run: &ScriptRunOwned| run.left_on.iter().any(|left| left.off.as_ref().is_some_and(|path| path.as_str() == off));
+    /// `back` was done.
+    pub fn took_back(&mut self, back: Back) {
+        let is_listed = |run: &ScriptRunOwned| run.left_on.iter().any(|left| Back::of(left).as_ref() == Some(&back));
         if self.run.as_ref().is_some_and(is_listed) {
-            self.switched_off.insert(off.to_owned());
+            self.taken_back.insert(back);
         }
     }
 
-    /// Whether the command at `off` was called after the run.
+    /// Whether `back` was done after the run.
     #[must_use]
-    pub fn is_switched_off(&self, off: &str) -> bool {
-        self.switched_off.contains(off)
+    pub fn is_taken_back(&self, back: &Back) -> bool {
+        self.taken_back.contains(back)
     }
 
     /// The ask that keeps the edited text; `None` when nothing changed.
