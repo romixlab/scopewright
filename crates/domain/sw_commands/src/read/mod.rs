@@ -7,6 +7,7 @@ mod found;
 mod held;
 mod items;
 mod live;
+mod samples;
 mod stats;
 
 use crate::calls::invalid;
@@ -29,6 +30,7 @@ pub(crate) use asked::{Questions, ask, listed};
 pub(crate) use found::found;
 pub(crate) use items::{item, page, value_at};
 pub(crate) use live::live;
+pub(crate) use samples::samples;
 pub(crate) use stats::{measure, summary};
 
 /// What a read answers.

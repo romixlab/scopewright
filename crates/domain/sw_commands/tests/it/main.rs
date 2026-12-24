@@ -48,6 +48,7 @@ mod reconnect;
 mod record;
 mod recover;
 mod rename;
+mod samples;
 mod saving;
 mod session;
 mod sessions;

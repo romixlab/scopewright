@@ -13,7 +13,6 @@
 mod acting;
 mod actors;
 mod asking;
-mod bulk;
 mod calls;
 mod capture;
 #[cfg(not(target_arch = "wasm32"))]

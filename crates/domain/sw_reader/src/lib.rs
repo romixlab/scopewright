@@ -18,4 +18,4 @@ pub use eventfull_view::decode::Decoders;
 pub use read::{ALL_TIME, Grown, PlacedItem, ReadError, TrackReader};
 pub use signal::{Signal, length_of};
 pub use source::TrackSource;
-pub use value::{DIGITS, END_ESTIMATED_TEXT, END_FIELD, ItemDecoder, ItemField, ItemValue};
+pub use value::{DIGITS, END_ESTIMATED_TEXT, END_FIELD, ItemDecoder, ItemField, ItemNumber, ItemValue};

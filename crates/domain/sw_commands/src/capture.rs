@@ -5,10 +5,10 @@ use crate::read;
 use std::sync::Arc;
 use sw_api_types::{SessionTime, SourceRefOwned, TapeRun, TimeRange, TrackRef};
 use sw_capture_api::{
-    Appended, AskErrorOwned, CaptureError, CaptureState, FoundOwned, ItemDetailOwned, ItemPageOwned, ItemPlace, ItemQueryOwned, ItemViewOwned, JsonTextOwned,
-    LIVE_TRACKS_MAX, MADE_TRACKS_MAX, MADE_VALUES_MAX, MadeItemOwned, Measure, MeasurementOwned, NewTracksOwned, RECORD_SOURCES_MAX,
-    RecordSpecOwned, SampleBlockOwned, SamplesSpec, SoughtOwned, SpanSpecOwned, StoppedTapeOwned, TrackFilterOwned, TrackPageOwned,
-    TrackSummaryOwned, TrackTick, WaitSpecOwned, WaitedOwned,
+    Appended, AskErrorOwned, CaptureError, CaptureState, FoundOwned, ItemDetailOwned, ItemPageOwned, ItemPlace, ItemQueryOwned,
+    ItemViewOwned, JsonTextOwned, LIVE_TRACKS_MAX, MADE_TRACKS_MAX, MADE_VALUES_MAX, MadeItemOwned, Measure, MeasurementOwned,
+    NewTracksOwned, RECORD_SOURCES_MAX, RecordSpecOwned, SampleBlockOwned, SamplesSpec, SoughtOwned, SpanSpecOwned, StoppedTapeOwned,
+    TrackFilterOwned, TrackPageOwned, TrackSummaryOwned, TrackTick, WaitSpecOwned, WaitedOwned,
 };
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error, ItemStream};
@@ -134,7 +134,8 @@ impl sw_capture_api::Capture for CaptureArea<'_> {
         cx: &CallContext,
         spec: SamplesSpec,
     ) -> Result<Result<((), ItemStream<SampleBlockOwned>), CaptureError>, Error> {
-        match crate::bulk::samples(self.process, cx, spec) {
+        let session = self.process.session(cx);
+        match read::samples(&session, spec).await {
             Ok(blocks) => Ok(Ok(((), blocks))),
             Err(error) => error.into_api().map(Err),
         }
