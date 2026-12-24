@@ -51,6 +51,12 @@ const SCRIPTS_NUMBERS: u32 = 64;
 /// In the list a person saw, with its number: a call whose command the text does not name.
 const UNNAMED: &str = "?";
 
+/// What a run is called whose script has a blank name: one of a project from elsewhere.
+const NAMELESS: &str = "script";
+
+/// Why a script gets no blank name.
+const BLANK_NAME: &str = "a script's name is not blank";
+
 /// Why a session without a language refuses the commands.
 const NO_LANGUAGE: &str = "this app runs no scripts: it has no language for them";
 
@@ -343,6 +349,9 @@ impl sw_script_api::Scripts for ScriptsArea<'_> {
 
     async fn create(&self, cx: &CallContext, script: NewScriptOwned) -> Reply<ScriptId> {
         let purpose = store::purpose(script.used_as).ok_or_else(|| invalid(0, "this version does not know this use of a script"))?;
+        if script.name.trim().is_empty() {
+            return Err(invalid(0, BLANK_NAME));
+        }
         let plan = |store: &Store| store.created(script.name.clone(), purpose, script.text.clone());
         self.write_text(cx, plan).await.map(|(script, _)| script)
     }
@@ -353,6 +362,9 @@ impl sw_script_api::Scripts for ScriptsArea<'_> {
     }
 
     async fn rename(&self, cx: &CallContext, script: ScriptId, name: MaxLen<String, SCRIPT_NAME_MAX>) -> Reply<()> {
+        if name.trim().is_empty() {
+            return Err(invalid(1, BLANK_NAME));
+        }
         let session = self.here(cx).await?;
         texts::change(self.process, cx, &session, |store| store.renamed(script, name.clone()).map(Write::Name)).map(drop)
     }
@@ -386,7 +398,7 @@ impl sw_script_api::Scripts for ScriptsArea<'_> {
         let started_by = self.actor(cx)?;
         let ready = self.ready(cx, &spec).await?;
         let session = ready.session;
-        let (held, actor) = self.join(cx, session.id, (&ready.text.info.name, ready.trust))?;
+        let (held, actor) = self.join(cx, session.id, (actor_name(&ready.text.info.name), ready.trust))?;
         let new = NewRun {
             of: RunOf {
                 session: session.id,
@@ -473,6 +485,11 @@ fn known(is_known: bool) -> Reply<()> {
     }
 }
 
+/// The name the run of a script called `name` acts under.
+pub(crate) fn actor_name(name: &str) -> &str {
+    if name.trim().is_empty() { NAMELESS } else { name }
+}
+
 /// What the person has to see of `calls`: the risky ones by path, and one entry for each that is not named, so the list
 /// grows with one more of them. A list the report does not show whole counts as grown each time.
 fn listed(calls: &[Named]) -> BTreeSet<String> {
@@ -530,6 +547,11 @@ mod tests {
         assert!(!trusted.contains(&last), "the one nobody saw asks when it is called");
         let listed = listed(&calls);
         assert!(effects::grew(&listed, &listed), "and the list is shown before each run");
+    }
+
+    #[test]
+    fn a_script_without_a_name_acts_under_one() {
+        assert_eq!([actor_name(""), actor_name(" \t"), actor_name("power")], [NAMELESS, NAMELESS, "power"]);
     }
 
     #[test]

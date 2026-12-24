@@ -10,7 +10,7 @@ use crate::calls::connection;
 use crate::host::Clock;
 use crate::lock::locked;
 use crate::process::Process;
-use crate::scripts::Told;
+use crate::scripts::{Told, actor_name};
 use crate::{Commands, Limits, Served, demo_dongle};
 use std::sync::Arc;
 use sw_actors::{Actors, Connection, Settings, Trust};
@@ -177,7 +177,7 @@ pub(crate) async fn run(process: &Arc<Process>, cx: &CallContext, spec: ScriptRu
     let text = process.scripts.script(session, spec.script).ok_or(CallError::Api(ScriptsError::UnknownScript))?;
     runnable(&text, &spec).map_err(CallError::Api)?;
 
-    let demo = Demo::open(process, &me.name, &text.info.name).await?;
+    let demo = Demo::open(process, &me.name, actor_name(&text.info.name)).await?;
     let api = demo.api();
     let table = api.table().await?;
     let mut checked = language.check(&text.text, text.info.used_as, &table);

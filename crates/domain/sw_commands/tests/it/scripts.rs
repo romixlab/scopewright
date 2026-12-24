@@ -266,6 +266,21 @@ async fn a_number_is_never_given_twice() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_script_gets_no_blank_name() {
+    let bench = with_scripts(Bench::new());
+    let script = person(&bench).program("read a").await;
+    let scripts = bench.served.scripts();
+    for blank in ["", " \t"] {
+        let new = NewScriptOwned { name: text(blank), used_as: ScriptUse::Program, text: text("") };
+        let made = scripts.create(&Bench::person(), new).await;
+        assert!(matches!(made, Err(CallError::Common(_))), "{blank:?}: {made:?}");
+        let renamed = scripts.rename(&Bench::person(), script, text(blank)).await;
+        assert!(matches!(renamed, Err(CallError::Common(_))), "{blank:?}: {renamed:?}");
+    }
+    assert_eq!(person(&bench).list().await[0].name.as_str(), "power", "it keeps its name");
+}
+
+#[tokio::test(start_paused = true)]
 async fn a_script_is_not_removed_while_it_runs() {
     let bench = Bench::new();
     let language = Arc::new(Lines { is_held: AtomicBool::new(true), ..Lines::default() });
