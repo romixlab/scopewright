@@ -317,20 +317,31 @@ impl ItemField {
     }
 }
 
-/// The type `ty` names, where `api` defines it.
+/// The type `ty` names, where `api` defines it. A track may name a type without its module, as those of the I2C calls
+/// do: that is the type when its crate has only one of the name.
 fn defined(api: &ApiBundleOwned, ty: &TypeRefOwned) -> Option<TypeOwned> {
-    api.types.iter().find_map(|location| {
+    let its_own = |idx: u32| api.crate_version(idx).is_ok_and(|krate| krate.crate_id == ty.krate.crate_id);
+    let mut bare = Vec::new();
+    for location in &api.types {
         let TypeLocationOwned::InLine { ty: held, crate_idx } = location else {
-            return None;
+            continue;
         };
-        let named = match held {
-            TypeOwned::Struct(held) => held.is_named(&ty.path),
-            TypeOwned::Enum(held) => held.is_named(&ty.path),
-            _ => false,
+        let (whole, ident) = match held {
+            TypeOwned::Struct(item) => (item.is_named(&ty.path), &item.ident),
+            TypeOwned::Enum(item) => (item.is_named(&ty.path), &item.ident),
+            _ => continue,
         };
-        let its_own = || api.crate_version(crate_idx.0).is_ok_and(|krate| krate.crate_id == ty.krate.crate_id);
-        (named && its_own()).then(|| held.clone())
-    })
+        if (whole || *ident == ty.path) && its_own(crate_idx.0) {
+            if whole {
+                return Some(held.clone());
+            }
+            bare.push(held);
+        }
+    }
+    match bare.as_slice() {
+        [only] => Some((*only).clone()),
+        _ => None,
+    }
 }
 
 /// The unit of a plain number.

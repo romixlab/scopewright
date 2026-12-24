@@ -19,6 +19,7 @@ mod lane_order;
 mod linked;
 mod not_recording;
 mod past_lane;
+mod pictures;
 mod puck;
 mod rate;
 mod recompute;

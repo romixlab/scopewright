@@ -67,8 +67,10 @@ fn made(h: &mut Harness<'static, State>, format: &str, to: &Path) -> Vec<u8> {
     choose(h, "Browse…");
     h.run_steps(5);
     choose(h, "Export");
-    // the window closes by itself once the file is whole
-    until(h, "the window closed", |h| h.query_by_label("Light for paper").is_none());
+    // the window closes by itself once the file is whole; while it works it shows no choices, only a cancel
+    until(h, "the window closed", |h| {
+        h.query_by_label("Light for paper").is_none() && h.query_by_label("Cancel export").is_none()
+    });
     std::fs::read(to).expect("the file")
 }
 

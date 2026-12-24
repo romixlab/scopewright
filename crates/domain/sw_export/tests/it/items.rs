@@ -218,6 +218,7 @@ fn without_a_describer_the_columns_come_from_the_definition_the_run_carries() {
     let written = [(10, 20, read(I2cOutcomeOwned::Done, vec![0x71])), (30, 45, nack)];
     let (captures, track) = session(&calls(), &written);
     let given = Read::of(&captures, &items(track, None), &Describers::default());
+    assert_eq!(given.fact("Fields"), None);
     assert_eq!(given.column("end").values, ValuesOwned::I64(vec![1, 1]), "a quantity is its number");
     assert_eq!(given.texts("addr"), [some("Seven"), some("Seven")]);
     assert_eq!(given.texts("outcome"), [some("Done"), some("Nack")]);
