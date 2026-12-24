@@ -26,6 +26,8 @@ mod demo;
 mod demo_dongle;
 mod describe;
 mod devices;
+#[cfg(not(target_arch = "wasm32"))]
+mod disk;
 mod edits;
 mod extent;
 mod extract;

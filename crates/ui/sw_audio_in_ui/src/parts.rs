@@ -62,13 +62,13 @@ impl InputParts for SoundParts {
         self.ask(input.source, asked);
     }
 
-    fn trouble(&self, source: &SourceInfoOwned) -> Vec<Trouble> {
-        self.card(source).map(trouble::trouble).unwrap_or_default()
+    fn trouble(&self, input: Input<'_>) -> Vec<Trouble> {
+        self.card(input.source).map(trouble::trouble).unwrap_or_default()
     }
 
-    fn act(&mut self, source: &SourceInfoOwned, action: &'static str) {
-        let asked = self.card(source).and_then(|view| trouble::act(view, action));
-        self.ask(source, asked);
+    fn act(&mut self, input: Input<'_>, action: &'static str) {
+        let asked = self.card(input.source).and_then(|view| trouble::act(view, action));
+        self.ask(input.source, asked);
     }
 
     fn level_control(&self, source: &SourceInfoOwned) -> LevelControl {

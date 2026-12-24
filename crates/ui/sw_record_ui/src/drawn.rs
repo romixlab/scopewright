@@ -6,6 +6,7 @@ use crate::verdict::Heard;
 use std::collections::{BTreeMap, BTreeSet};
 use sw_api::sw_api_types::SessionTime;
 use sw_api::sw_session_api::SourceInfoOwned;
+use sw_settings::RecordSettings;
 
 /// Why Set up is off while its input records.
 const RECORDS: &str = "The input records now: stop it first. A change counts from the next recording on";
@@ -37,6 +38,8 @@ pub(crate) struct Drawn<'a> {
     pub(crate) view: &'a mut View,
     /// What each kind of input adds.
     pub(crate) parts: &'a mut Parts,
+    /// The settings of the loudness zone and of the peak's hold.
+    pub(crate) settings: RecordSettings,
     /// The session time of the frame.
     pub(crate) now: SessionTime,
     /// Whether a command of the panel is on its way: Record and Stop wait for it.

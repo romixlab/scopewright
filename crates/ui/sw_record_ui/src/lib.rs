@@ -23,9 +23,6 @@ mod trouble;
 mod verdict;
 mod wide;
 
-// The edges of the crate map; each `as _` goes once code names the crate.
-use sw_settings as _;
-
 pub use empty::NO_INPUT;
 pub use header::{RECORD, STOP};
 pub use model::{Ask, Key, Now};

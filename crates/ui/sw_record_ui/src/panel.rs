@@ -9,6 +9,7 @@ use egui::{ScrollArea, Ui};
 use std::collections::BTreeSet;
 use sw_api::sw_api_types::SourceRefOwned;
 use sw_panels::{Api, Changes, Failed};
+use sw_settings::RecordSettings;
 use ve_basics::calls::Feed;
 use ve_basics::calls::im_promise::{Failure, Spec};
 use ve_theme::Tone;
@@ -28,6 +29,7 @@ const RETRY: Millis<u32> = Millis::new(1_000);
 pub struct RecordPanel {
     api: Api,
     now: Now,
+    settings: RecordSettings,
     parts: Parts,
     feed: Feed<Done, Failed, Changes>,
     follow: Follow,
@@ -46,6 +48,7 @@ impl RecordPanel {
             feed: sw_panels::following(api.clone(), model::shows),
             api,
             now,
+            settings: RecordSettings::default(),
             parts: Parts::new(parts),
             follow: Follow::default(),
             shown: None,
@@ -53,6 +56,11 @@ impl RecordPanel {
             read_error: None,
             failed: None,
         }
+    }
+
+    /// Judges and shows levels by `settings` from the next frame on; the defaults until then.
+    pub fn use_settings(&mut self, settings: RecordSettings) {
+        self.settings = settings;
     }
 
     /// Brings `input` into view, as a way into the panel does (REC-20): selected, its device unfolded. Starts nothing.
@@ -88,6 +96,7 @@ impl RecordPanel {
             shown,
             view: &mut self.view,
             parts: &mut self.parts,
+            settings: self.settings,
             now: (self.now)(),
             busy,
         };
