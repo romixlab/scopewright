@@ -209,3 +209,13 @@ fn a_name_stands_for_one_track_of_one_unit() {
         assert!(fault.message.contains(part), "{body}: {fault:?}");
     }
 }
+
+#[test]
+fn settings_have_the_functions_over_bytes() {
+    let named = settings(r#"fn settings() { #{ key: hex(from_hex("A55A")) } }"#).expect("as `analyse` has them");
+    let Value::Map(fields) = named else { panic!("a map: {named:?}") };
+    assert!(
+        matches!(&fields[0], (name, Value::Text(key)) if name == "key" && key.eq_ignore_ascii_case("a55a")),
+        "{fields:?}"
+    );
+}

@@ -86,6 +86,7 @@ pub fn run(
 pub fn settings(text: &str, limits: &Limits, go: Arc<dyn Fn() -> Go + Send + Sync>) -> Result<Value, Fault> {
     let mut engine = engine(limits);
     let meter = Meter::install(&mut engine, limits.of_settings().steps_max, Box::new(move |_| go()));
+    bytes::register(&mut engine, &meter);
     let (ast, program) = compile(&engine, text)?;
     if !ast.iter_functions().any(|function| function.name == SETTINGS && function.params.is_empty()) {
         return Ok(Value::Unit);
