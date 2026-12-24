@@ -106,8 +106,9 @@ impl<'a> Opened<'a> {
         })?;
         let reader = reader.ok_or_else(|| unknown(LookupError::UnknownTrack))?;
         let written = match &placed.written {
-            Some(written) => written.clone(),
-            None => spanned(&reader).map_err(|error| unread(&error))?,
+            Some(run) if placed.found.made => told(&reader, run).map_err(|error| unread(&error))?,
+            Some(run) => run.clone(),
+            None => spanned(&reader).map_err(|error| unread(&error))?.unwrap_or(Tick(0)..Tick(0)),
         };
         Ok(Self { info, reader, decoder: &placed.found.decoder, written })
     }
@@ -122,11 +123,18 @@ impl<'a> Opened<'a> {
     }
 }
 
-/// From the start of the first item of `reader` to the end of the last; an instant at 0 when it has none.
-fn spanned(reader: &TrackReader<'_>) -> Result<Range<Tick>, StoreError> {
+/// How long a track was filled whose items a caller gave their times, on a run written over `run`: as long as the run
+/// when they lie in it, else from the first item to the last. A script may tell of a time before its run, or after.
+fn told(reader: &TrackReader<'_>, run: &Range<Tick>) -> Result<Range<Tick>, StoreError> {
+    let outside = spanned(reader)?.filter(|items| items.start < run.start || items.end > run.end);
+    Ok(outside.unwrap_or_else(|| run.clone()))
+}
+
+/// From the start of the first item of `reader` to the end of the last; `None` when it has none.
+fn spanned(reader: &TrackReader<'_>) -> Result<Option<Range<Tick>>, StoreError> {
     let first = reader.items(&ALL_TIME)?.next().transpose()?;
     let last = reader.last_at(Tick(i64::MAX))?;
-    Ok(first.zip(last).map_or(Tick(0)..Tick(0), |(first, last)| first.start..last.end))
+    Ok(first.zip(last).map(|(first, last)| first.start..last.end))
 }
 
 /// The limit of a page as argument `arg` gives it, at most `max`.

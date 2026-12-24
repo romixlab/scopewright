@@ -5,12 +5,13 @@ mod races;
 use crate::project::at;
 use crate::session::{name, refused};
 use crate::{AGENT, Bench};
+use std::time::Duration;
 use sw_actors::{Actors, Connection, Joining};
 use sw_api::Scopewright as _;
 use sw_api_types::{ActorKind, Face, LimitError, SessionTime, TapeRun, TimeRange, TrackRef};
 use sw_capture_api::{
     Appended, Capture as _, CaptureError, Detail, ItemFilterOwned, ItemQueryOwned, MADE_OPEN_MAX, MADE_VALUES_MAX, MadeItemOwned,
-    MadeValueOwned, NewTrackOwned, NewTracksOwned, TrackFilterOwned, TrackKind,
+    MadeValueOwned, Measure, NewTrackOwned, NewTracksOwned, TrackFilterOwned, TrackKind,
 };
 use sw_session_api::{History as _, Project as _, Session as _, TapeInfoOwned, Tapes as _};
 use wire_weaver::call::CallError;
@@ -512,4 +513,37 @@ async fn a_run_is_finished_on_its_own_tape_only() {
     assert_eq!(refused(reply), Some(CaptureError::NotMade), "the other tape has no such run");
     append(&bench, rail, vec![item(1, volts(1.0))]).await.expect("the run goes on");
     finish(&bench, rail).await.expect("it ends on its own tape");
+}
+
+/// The rate of `track` between two times in seconds: items per second to 9 digits, and what it covers.
+async fn rate(bench: &Bench, track: TrackRef, from: i64, to: i64) -> (f64, TimeRange) {
+    let range = seconds(from, to);
+    let measured = bench.served.capture().measure(&Bench::agent(), track, range, Measure::Rate).await;
+    let measured = measured.expect("a rate");
+    ((measured.value.value.to_f64() * 1e9).round() / 1e9, measured.range)
+}
+
+/// Nanoseconds in a second.
+const SECOND: i64 = 1_000_000_000;
+
+fn seconds(from: i64, to: i64) -> TimeRange {
+    TimeRange::new(when(from * SECOND), when(to * SECOND)).expect("a range")
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_rate_goes_by_the_times_the_items_were_given() {
+    let bench = Bench::new();
+    tokio::time::advance(Duration::from_secs(10)).await;
+    let past = one(&bench, TrackKind::Series).await;
+    let told = (0..10).map(|at| item(at * SECOND, volts(1.0))).collect();
+    append(&bench, past, told).await.expect("in order");
+    let over_nine = (1.111_111_111, seconds(0, 9));
+    assert_eq!(rate(&bench, past, 0, 11).await, over_nine, "ten items told of the 9 s before the run");
+    assert_eq!(rate(&bench, past, 0, 10).await, over_nine, "over a range that ends as the run begins");
+
+    let live = one(&bench, TrackKind::Series).await;
+    tokio::time::advance(Duration::from_secs(5)).await;
+    append(&bench, live, (11..14).map(|at| item(at * SECOND, volts(1.0))).collect()).await.expect("in order");
+    finish(&bench, live).await.expect("its maker finishes it");
+    assert_eq!(rate(&bench, live, 0, 100).await, (0.6, seconds(10, 15)), "items in the run's time: as long as the run");
 }
