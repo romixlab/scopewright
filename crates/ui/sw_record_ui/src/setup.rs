@@ -44,7 +44,7 @@ const HOURS_FROM: Duration = Duration::from_secs(2 * 3_600);
 /// From here on a length is told in days.
 const DAYS_FROM: Duration = Duration::from_secs(2 * 86_400);
 
-/// Draws the set-up of `source`; what the person asked for.
+/// Draws the set-up of `source`; what the person asked for. A name goes to [View::renamed][crate::drawn::View::renamed].
 pub(crate) fn set_up(ui: &mut Ui, drawn: &mut Drawn<'_>, source: &SourceInfoOwned) -> Option<Ask> {
     let shown = drawn.shown;
     let input = Input {
@@ -55,8 +55,11 @@ pub(crate) fn set_up(ui: &mut Ui, drawn: &mut Drawn<'_>, source: &SourceInfoOwne
     // two inputs can have their set-up open at once
     let salt = ("record.set-up", source.source.role.0.as_str(), source.source.path.as_str());
     ui.push_id(salt, |ui| {
-        let mut ask = name(ui, shown, input);
-        ask = ask.or(tracks::tracks(ui, input));
+        // a click elsewhere sets the typed name and asks for its own in one frame: both count
+        if let Some(renamed) = name(ui, shown, input) {
+            drawn.view.renamed = Some(renamed);
+        }
+        let mut ask = tracks::tracks(ui, input);
         ask = ask.or(quality(ui, shown, input));
         if let Some(part) = drawn.parts.of(source) {
             ask = ask.or(part.set_up(ui, input));

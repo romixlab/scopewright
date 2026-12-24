@@ -81,8 +81,8 @@ fn is_off(h: &Harness<'_, RecordPanel>, label: &str) -> bool {
     h.get_by_role_and_label(Role::RadioButton, label).accesskit_node().is_disabled()
 }
 
-/// Types `text` into the card's name in place of what it holds, and sets it.
-fn rename(h: &mut Harness<'_, RecordPanel>, text: &str) {
+/// Types `text` into the card's name in place of what it holds, and does not set it yet.
+fn type_name(h: &mut Harness<'_, RecordPanel>, text: &str) {
     h.get_by_label(CARD_NAME).focus();
     h.run_steps(2);
     h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
@@ -93,6 +93,11 @@ fn rename(h: &mut Harness<'_, RecordPanel>, text: &str) {
         h.get_by_label(CARD_NAME).type_text(text);
     }
     h.run_steps(2);
+}
+
+/// Types `text` into the card's name in place of what it holds, and sets it.
+fn rename(h: &mut Harness<'_, RecordPanel>, text: &str) {
+    type_name(h, text);
     h.key_press(egui::Key::Enter);
     h.run_steps(2);
 }
@@ -190,6 +195,23 @@ fn a_name_reaches_the_devices_list_and_an_empty_one_removes_it() {
 
     rename(&mut h, "");
     until(&mut h, "the name is gone", |_| listed_name(&bench).is_none());
+}
+
+#[test]
+fn a_click_that_ends_the_typing_sets_the_name_and_its_own_choice() {
+    let bench = Bench::new();
+    bench.set_card_format(AT_48K);
+    let mut h = card_set_up(&bench);
+    h.get_by_role_and_label(Role::RadioButton, NEW_TRACKS).scroll_to_me();
+    h.run_steps(2);
+
+    type_name(&mut h, "bench mic");
+    // the pointer, as only its click takes the focus from the field
+    h.get_by_role_and_label(Role::RadioButton, NEW_TRACKS).click();
+    h.run_steps(2);
+    until(&mut h, "the name and the tracks are both set", |_| {
+        listed_name(&bench).as_deref() == Some("bench mic") && takes(&bench).layout.onto == TakeOnto::New
+    });
 }
 
 #[test]
