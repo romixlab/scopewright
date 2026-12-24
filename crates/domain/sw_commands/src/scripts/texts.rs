@@ -143,9 +143,15 @@ pub(crate) fn opened(process: &Process, session: &Session) {
 /// analyses and decoders whose text it changed, as `actor`.
 pub(crate) fn project_changed(process: &Process, session: &Arc<Session>, actor: ActorId) {
     follow(process, session);
-    let changed = locked(&process.scripts.texts).store(session.id).take_changed();
+    let (changed, is_changed) = {
+        let mut texts = locked(&process.scripts.texts);
+        let store = texts.store(session.id);
+        (store.take_changed(), store.take_is_changed())
+    };
     tell(process, session, actor, changed);
-    session.note(ChangeKind::Scripts);
+    if is_changed {
+        session.note(ChangeKind::Scripts);
+    }
 }
 
 /// Tells the analyses and decoders of `scripts` that their text changed, went, or may run now.

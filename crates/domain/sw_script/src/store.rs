@@ -81,6 +81,8 @@ pub struct Store {
     gone: BTreeMap<ScriptId, ScriptRevision>,
     /// The analyses and decoders whose text changed or went, until [Self::take_changed].
     changed: BTreeSet<ScriptId>,
+    /// Whether a script came, went or changed, until [Self::take_is_changed].
+    is_changed: bool,
 }
 
 impl Store {
@@ -105,6 +107,7 @@ impl Store {
         }
         let is_first = self.stamp.is_none();
         let has_moved = self.stamp.is_none_or(|followed| followed.project != stamp.project);
+        let shown = self.list(&Known::default());
         let mut before = core::mem::take(&mut self.scripts);
         for stored in scripts.into_iter().take(SCRIPTS_MAX) {
             let script = ScriptId(stored.script.id);
@@ -127,6 +130,7 @@ impl Store {
         }
         self.last = self.last.max(given);
         self.stamp = Some(stamp);
+        self.is_changed |= !is_first && self.list(&Known::default()) != shown;
         has_moved
     }
 
@@ -167,6 +171,11 @@ impl Store {
     /// The analyses and decoders whose text changed, came back or went since the last call.
     pub fn take_changed(&mut self) -> BTreeSet<ScriptId> {
         core::mem::take(&mut self.changed)
+    }
+
+    /// Whether a script came, went or changed, its name or its text, since the last call.
+    pub fn take_is_changed(&mut self) -> bool {
+        core::mem::take(&mut self.is_changed)
     }
 
     /// The scripts, by name. `known` says which of them wait for a first run.
