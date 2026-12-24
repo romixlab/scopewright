@@ -20,7 +20,7 @@ use ve_basics::calls::im_promise::{Runtime, Settings as PromiseSettings, Wake};
 const NARROW: egui::Vec2 = vec2(344.0, 1600.0);
 
 /// Every row of the details, by its label.
-const ROWS: [&str; 22] = [
+const ROWS: [&str; 21] = [
     "Block",
     "Block lengths",
     "Data lost",
@@ -42,7 +42,6 @@ const ROWS: [&str; 22] = [
     "Port",
     "Serial",
     "Endpoint id",
-    "Known as",
 ];
 
 /// The eight counters, by their labels.
@@ -110,7 +109,7 @@ fn each_row_of_the_details_is_found_by_its_label() {
         assert!(h.query_all_by_label(row).next().is_some(), "the row {row:?} shows");
     }
     assert!(h.query_all_by_label("measured while recording").count() >= 4, "nothing was recorded yet");
-    assert!(h.query_by_label(ROLE).is_some(), "scripts know the input by this name");
+    assert!(h.query_by_label("Known as").is_none(), "the panel says it for every input");
 }
 
 #[test]

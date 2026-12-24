@@ -55,7 +55,6 @@ const USB: Named = ("USB", "The device's vendor and product number");
 const PORT: Named = ("Port", "The USB port it is plugged into");
 const SERIAL: Named = ("Serial", "The serial number the device tells");
 const ENDPOINT_ID: Named = ("Endpoint id", "The system's id of this input");
-const KNOWN_AS: Named = ("Known as", "The name scripts and layouts know this input by");
 
 /// The device's eight counters in the order they show.
 const COUNTED: [Named; 8] = [
@@ -113,7 +112,6 @@ pub(crate) fn details(ui: &mut Ui, view: &View, input: Input<'_>) -> Option<Aske
             ui.muted_label("The device was not read yet: its formats, driver and ids show once it is connected.");
         }
     }
-    row(ui, KNOWN_AS, |ui| ui.label(mono(view.role.as_str())));
     ui.horizontal_wrapped(|ui| {
         if ask_again(ui, view, off) {
             asked = Some(Asked::Act(Act::Probe));
@@ -171,7 +169,8 @@ fn data_lost(ui: &mut Ui, counters: Option<&CountersOwned>) {
         return;
     }
     let places = if gaps == 1 { "gap" } else { "gaps" };
-    let said = format!("{} {places}, {} samples", words::grouped(gaps), words::grouped(lost));
+    let samples = if lost == 1 { "sample" } else { "samples" };
+    let said = format!("{} {places}, {} {samples}", words::grouped(gaps), words::grouped(lost));
     toned(ui, Tone::Warn, RichText::new(said));
 }
 
@@ -519,8 +518,10 @@ fn ask_again(ui: &mut Ui, view: &View, off: Option<String>) -> bool {
 fn use_another(ui: &mut Ui, view: &View, input: Input<'_>) -> Option<String> {
     let listed = view.place.as_ref().and_then(|place| place.as_ref().ok());
     let off = input.off.map(str::to_owned).or_else(|| waits(view)).or_else(|| none_other(view, listed));
+    let closed = off.is_some();
     let button = ui.add(ActionButton::new(USE_ANOTHER, USE_ANOTHER_TIP).disabled_because(off));
-    let listed = listed?;
+    // A menu that was open when a recording started goes, with its entries.
+    let listed = listed.filter(|_| !closed)?;
     let mut picked = None;
     Popup::menu(&button).show(|ui| {
         for other in listed.others() {
