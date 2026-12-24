@@ -198,13 +198,14 @@ impl Process {
         seats.follow(&self.actors.connections());
         drop(seats);
         locked(&self.tabs).follow(&self.actors.connections());
-        self.end_left_scripts();
+        self.end_scripts();
         self.follow_presence();
     }
 
-    /// Stops the scripts whose agent left: each switches off what it switched on before it ends.
-    pub(crate) fn end_left_scripts(&self) {
-        self.scripts.end(&self.actors.scripts_left());
+    /// Ends the scripts that may do no more, since they or their agent were stopped or the agent left: each switches
+    /// off what it switched on before it ends.
+    pub(crate) fn end_scripts(&self) {
+        self.scripts.runs.stop_those_of(&self.actors.scripts_to_end());
     }
 
     /// Takes the actors that left out of every session's view, tells the callers that follow the presence there, and

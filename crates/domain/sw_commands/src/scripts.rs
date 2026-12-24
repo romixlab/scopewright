@@ -86,11 +86,6 @@ impl Scripting {
     pub(crate) fn language(&self) -> Option<Arc<dyn Language>> {
         locked(&self.language).as_ref().map(|(language, _)| language.clone())
     }
-
-    /// Stops the runs of the scripts `actors`.
-    pub(crate) fn end(&self, actors: &[ActorId]) {
-        self.runs.stop_those_of(actors);
-    }
 }
 
 /// The session's clock as a run waits on it.
@@ -304,20 +299,12 @@ impl<'a> ScriptsArea<'a> {
         let (is_new, is_known) = {
             let mut texts = locked(&self.process.scripts.texts);
             let was_seen = texts.saw(session.id, text, &listed).map_err(CallError::Api)?;
-            if confirm == ConfirmScript::WhenNew && !spec.seen && !was_seen {
+            let is_seen = spec.seen || was_seen;
+            if confirm == ConfirmScript::WhenNew && !is_seen {
                 return Err(CallError::Api(ScriptsError::Unseen));
             }
-            let (store, known) = texts.read(session.id);
-            // an edit made meanwhile keeps its marks and is to be seen
-            let is_same = store.get(spec.script, known).is_ok_and(|now| now.info.revision == spec.revision);
-            let store = texts.store(session.id);
-            if is_same {
-                store.runs(spec.script);
-                if spec.seen || was_seen {
-                    store.sees(spec.script, listed.clone());
-                }
-            }
-            (spec.seen && !was_seen, texts.knows(&text.text))
+            texts.runs(session.id, text, is_seen.then_some(&listed));
+            (is_seen && !was_seen, texts.knows(&text.text))
         };
         if !is_known {
             texts::remember(self.process, List::Known, text.text.to_string()).await;
@@ -455,8 +442,8 @@ impl sw_script_api::Scripts for ScriptsArea<'_> {
         match self.process.scripts.runs.start(new) {
             Ok(Started(run)) => {
                 session.note(ChangeKind::Scripts);
-                // Its agent may have left before the run was in the list.
-                self.process.end_left_scripts();
+                // its agent may have been stopped or have left before the run was in the list
+                self.process.end_scripts();
                 Ok(run)
             }
             Err(StartError::Full) => Err(CallError::Api(ScriptsError::Runs)),

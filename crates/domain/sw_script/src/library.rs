@@ -24,6 +24,7 @@ const LIBRARY_MAX: usize = 1024;
 const LIST_BYTES_MAX: u64 = 1 << 20;
 
 /// Held while a list is read and written again, so two runs that end together both stay in it.
+// spirit-level: allow(static-interior-mutability) a lock of files of this PC that any [Library] may write; it holds no state
 static LISTS: Mutex<()> = Mutex::new(());
 
 /// A list of texts of this PC.

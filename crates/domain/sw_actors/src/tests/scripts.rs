@@ -116,7 +116,7 @@ fn the_next_agent_of_a_name_has_nothing_of_the_one_before() {
     let id = actors.join_named(own, (&joining, Tile::here(3)), at(1)).expect("it joins");
     let old = actors.join_script(SCRIPT, own, ("power", Trust::Every), at(1)).expect("the script joins");
     actors.leave(own);
-    assert_eq!(actors.scripts_left(), [old]);
+    assert_eq!(actors.scripts_to_end(), [old]);
     let spec = GrantSpecOwned {
         actor: id,
         device: DeviceMatchOwned::App,
@@ -329,12 +329,20 @@ fn a_stopped_script_takes_back_what_it_did_and_no_more() {
 fn a_persons_script_that_is_stopped_takes_back_what_it_did_too() {
     let actors = bench();
     script(&actors, Connection::LOCAL, Trust::Listed(Vec::new()));
-    assert!(actors.scripts_stopped().is_empty(), "it runs");
+    assert!(actors.scripts_to_end().is_empty(), "it runs");
     actors.stop(Connection::LOCAL, None).expect("stopped");
-    assert_eq!(actors.scripts_stopped().len(), 1, "the switch for all stops it");
+    assert_eq!(actors.scripts_to_end().len(), 1, "the switch for all stops it");
     assert_eq!(refusal(actors.rule(&cycle(SCRIPT), at(2))), Refusal::Stopped);
     actors.cleans_up(SCRIPT, Some(cycle(SCRIPT).path));
     assert!(allowed(&actors.rule(&cycle(SCRIPT), at(2))), "without a question");
+}
+
+#[test]
+fn a_script_that_starts_as_its_agent_is_stopped_is_to_end() {
+    let actors = bench();
+    actors.stop(Connection::LOCAL, Some(agent().id)).expect("stopped");
+    script(&actors, AGENT, Trust::Every);
+    assert_eq!(actors.scripts_to_end().len(), 1, "the stop came first, and holds for it too");
 }
 
 #[test]

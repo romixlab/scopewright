@@ -109,11 +109,11 @@ impl Scripts {
         }
     }
 
-    /// The runs that are stopped, or whose starter is.
-    fn stopped(&self, registry: &Registry) -> Vec<ActorId> {
+    /// The runs that are stopped, or whose starter is stopped or left.
+    fn to_end(&self, registry: &Registry) -> Vec<ActorId> {
         let is_stopped = |actor| registry.get(actor).is_some_and(|info| info.stopped);
-        let stopped = self.running.iter().filter(|behalf| is_stopped(behalf.script) || is_stopped(behalf.of));
-        stopped.map(|behalf| behalf.script).collect()
+        let is_over = |behalf: &&Behalf| behalf.is_left || is_stopped(behalf.script) || is_stopped(behalf.of);
+        self.running.iter().filter(is_over).map(|behalf| behalf.script).collect()
     }
 
     /// Whether `script` runs for an agent on another PC.
@@ -246,17 +246,11 @@ impl Actors {
         }
     }
 
-    /// The scripts that are stopped, or whose starter is: their runs are to end.
-    pub fn scripts_stopped(&self) -> Vec<ActorId> {
+    /// The scripts that still run after they or whoever started them were stopped, or after the agent or tool that
+    /// started them left, for the host to end. Each change of it is told as [Moved::Actors](crate::Moved::Actors).
+    pub fn scripts_to_end(&self) -> Vec<ActorId> {
         let state = self.lock();
-        state.scripts.stopped(&state.registry)
-    }
-
-    /// The scripts that still run after the agent or tool that started them left, for the host to end.
-    pub fn scripts_left(&self) -> Vec<ActorId> {
-        let state = self.lock();
-        let left = state.scripts.running.iter().filter(|behalf| behalf.is_left);
-        left.map(|behalf| behalf.script).collect()
+        state.scripts.to_end(&state.registry)
     }
 
     /// Whoever started the script `actor`, while it runs: its questions show where theirs do.
