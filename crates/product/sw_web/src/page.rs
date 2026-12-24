@@ -1,7 +1,7 @@
 //! The app in the page: its canvas, its wgpu backend and what the page says when the app cannot run.
 
 use crate::files::{Dialog, Files};
-use crate::renderer;
+use crate::{renderer, tab};
 use scopewright::{App, Drawing, Layered, Refused};
 use std::cell::Cell;
 use std::rc::Rc;
@@ -72,6 +72,10 @@ async fn run() -> Result<(), String> {
     let document = web_sys::window().and_then(|window| window.document());
     let document = document.ok_or("Scopewright did not start: this is no page")?;
     let asked = Asked::of(&document).map_err(did_not)?;
+    if !asked.site {
+        // The app runs as well without its icon.
+        tab::name(&document).unwrap_or_else(|error| log::warn!("the tab has no icon: {}", text_of(&error)));
+    }
     let mut unusable = Vec::new();
     for backend in renderer::order(Choice::Auto) {
         if let Err(why) = offered(&document, backend).await {
