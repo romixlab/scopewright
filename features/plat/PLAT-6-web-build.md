@@ -30,9 +30,13 @@ code:
 - Functions that need the OS show as disabled with the reason: sound cards, local programs, agents, scripts, USB.
 - `just web` makes `target/web` with a manifest; `sw_web_cli` holds the app to `BROTLI_MAX`. `just test-web` opens it
   in headless Chromium and Firefox, once from a stand-in of a dongle's page with that page's exact policy.
-- Size on 23 Dec 2026: 62 MB raw, 17.5 MB gzip, 8.1 MB brotli. The code is about 5.7 MB of the brotli size, spread over
-  many crates; fonts and tables are 1.9 MB. wire_weaver's API bundles are 25 MB raw and 0.5 MB brotli: each repeats the
-  documentation of the types it shares with others.
+- Size on 24 Dec 2026: 61.2 MB raw, 19.1 MB gzip, 9.5 MB brotli; the limit is 10 MiB of brotli. On 23 Dec it was 8.1 MB,
+  of which the code was about 5.7 MB, spread over many crates, and fonts and tables 1.9 MB.
+- wire_weaver's API bundles are 25 MB raw and 0.5 MB brotli: each repeats the documentation of the types it shares with
+  others.
+- Two builds of one commit in different folders of one PC give the same files, by SHA-256.
+- Frame time of the demo on 24 Dec 2026, drawn on the CPU of build-1 without a graphics card, median and 95 %: WebGL2 in
+  Chromium 18.1 and 34.2 ms, in Firefox 7.0 and 11.0 ms; WebGPU in Chromium 7.2 and 12.2 ms. A graphics card is not measured.
 - `wasm-opt -Oz` is not used: it makes the raw file 10 % smaller and the brotli file 8 % larger.
 - An `https` page reaches a device at `ws://` on the local network in Chromium 159 once the person allows local network
   access. Without that permission the connection closes, and the app says what to allow.
