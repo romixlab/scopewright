@@ -23,6 +23,8 @@ use ww_self::{ApiBundleOwned, ApiItemKindOwned, TypeOwned, ValueOwned};
 const DEVICES: &str = "devices";
 /// Most valid indices of an array a script gets.
 const INDICES_MAX: usize = 4_096;
+/// What a script does with an array.
+const IS_ARRAY: &str = "is an array: take an element by its index";
 
 /// Why a call has no result.
 #[derive(Debug)]
@@ -220,6 +222,10 @@ struct Opening {
 
 /// How the stream `command` at `path` opens with `args`.
 fn opening(command: &Command, path: &str, args: &Args) -> Result<Opening, CallFailed> {
+    // its item is that of an element, whose index the path lacks
+    if command.kind == CommandKind::Array {
+        return Err(not_so(path, IS_ARRAY));
+    }
     let model = &command.model;
     if let ApiItemKindOwned::Stream { ty, is_up: true } = &command.item.kind {
         return match args {
@@ -241,6 +247,8 @@ fn plan(command: &Command, call: &Call) -> Result<(PathOp, Answer), CallFailed> 
     let model = &command.model;
     match (&command.item.kind, &call.op) {
         (_, Op::Read) if command.kind == CommandKind::Array => Ok((PathOp::Read, Answer::Indices)),
+        // its item is that of an element, whose index the path lacks
+        _ if command.kind == CommandKind::Array => Err(not_so(&call.path, IS_ARRAY)),
         (ApiItemKindOwned::Method { args, return_ty, .. }, Op::Call(given)) => {
             Ok((PathOp::Call(encoded(model, args, given)?), Answer::of(return_ty.clone())))
         }
@@ -262,7 +270,7 @@ fn used(kind: &ApiItemKindOwned) -> &'static str {
         ApiItemKindOwned::Method { .. } => "is a method: call it",
         ApiItemKindOwned::Property { .. } => "is a property: read it or give it a value",
         ApiItemKindOwned::Stream { is_up: false, .. } | ApiItemKindOwned::FlowSink { .. } => "is a sink: send to it",
-        ApiItemKindOwned::Trait { .. } => "is an array: take an element by its index",
+        ApiItemKindOwned::Trait { .. } => IS_ARRAY,
         _ => "is a stream: open it",
     }
 }
@@ -309,5 +317,48 @@ fn value(model: &ApiBundleOwned, ty: &TypeOwned, encoded: &[u8]) -> Result<Value
             }))
         }
         (value, ty) => read(model, ty, &value),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ww_self::PropertyAccess;
+
+    /// The array `items` of what `kind` is.
+    fn array_of(kind: ApiItemKindOwned) -> Command {
+        let mut model = (*crate::fake_table().command("session.list").expect("a command").model).clone();
+        let mut item = model.root.items.iter().find(|item| item.ident == "session").expect("an area").clone();
+        item.ident = "items".to_owned();
+        item.kind = kind;
+        model.root.items = vec![item];
+        let mut table = Table::default();
+        table.add("", &[], &Arc::new(model));
+        let mut command = table.command("items").expect("the item").clone();
+        command.kind = CommandKind::Array;
+        command
+    }
+
+    #[test]
+    fn an_array_gives_only_its_indices() {
+        let property = ApiItemKindOwned::Property {
+            ty: TypeOwned::Bool,
+            access: PropertyAccess::ReadWrite { observe: false },
+            write_err_ty: None,
+            errors: None,
+            batched: None,
+        };
+        let stream = |is_up: bool| ApiItemKindOwned::Stream { ty: TypeOwned::Bool, is_up };
+        let refused = |error: CallFailed| assert_eq!(error.to_string(), "`items` is an array: take an element by its index");
+        for (kind, op) in [
+            (property, Op::Write(Value::Flag(true))),
+            (stream(false), Op::Send(vec![Value::Flag(true)])),
+        ] {
+            let command = array_of(kind);
+            let call = |op: Op| Call { path: "items".to_owned(), op };
+            refused(plan(&command, &call(op)).err().expect("it would go out without its index"));
+            assert!(matches!(plan(&command, &call(Op::Read)), Ok((PathOp::Read, Answer::Indices))), "its indices");
+        }
+        refused(opening(&array_of(stream(true)), "items", &Args::None).err().expect("no stream has that path"));
     }
 }

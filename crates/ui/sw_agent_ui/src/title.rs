@@ -102,6 +102,27 @@ pub(crate) enum Told {
     Clipboard(String),
 }
 
+/// Most characters of a copied text that its notice shows.
+const COPIED_SHOWN_MAX: usize = 80;
+
+/// What the person reads of `text` that a program put on the clipboard, one on the PC `host` when it is not this one: the
+/// start of the text, with what cannot be seen in it, as a line break, written out.
+pub(crate) fn copied(text: &str, host: Option<&str>) -> String {
+    let plain = |c: char| matches!(c, '"' | '\'' | '\\');
+    let mut start = String::new();
+    for c in text.chars().take(COPIED_SHOWN_MAX) {
+        if plain(c) {
+            start.push(c);
+        } else {
+            start.extend(c.escape_debug());
+        }
+    }
+    let count = text.chars().count();
+    let from = host.map(|host| format!(" from the PC {host}")).unwrap_or_default();
+    let more = if count > COPIED_SHOWN_MAX { "…" } else { "" };
+    format!("{count} characters{from} are on your clipboard now: {start}{more}")
+}
+
 impl Title {
     /// The title of a program another tile showed before, which was in `phase` then and had made `calls`.
     #[cfg(not(target_arch = "wasm32"))]
@@ -232,7 +253,7 @@ fn told_by(notice: &str) -> Doing {
 
 #[cfg(test)]
 mod tests {
-    use super::{Calls, Duration, Nanos, SessionTime, Title, Told};
+    use super::{Calls, Duration, Nanos, SessionTime, Title, Told, copied};
     use crate::area::Outcome;
     use sw_agent::Phase as Known;
     use ve_terminal::{Phase, Report, Status};
@@ -371,6 +392,14 @@ mod tests {
         title.end(&Outcome { is_good: false, text: "ended with exit code 3".to_owned() });
         assert_eq!(title.text("Command"), "Command, failed");
         assert_eq!(title.phase(), Known::Done, "closing it asks nothing");
+    }
+
+    #[test]
+    fn the_notice_of_a_copied_text_shows_its_start_and_the_pc() {
+        let text = copied("rm it\u{202e}\nsay \"so\"", Some("build"));
+        assert_eq!(text, "15 characters from the PC build are on your clipboard now: rm it\\u{202e}\\nsay \"so\"");
+        let long = copied(&"é".repeat(200), None);
+        assert_eq!(long, format!("200 characters are on your clipboard now: {}…", "é".repeat(80)));
     }
 
     #[test]

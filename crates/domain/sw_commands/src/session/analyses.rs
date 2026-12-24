@@ -97,7 +97,9 @@ impl sw_session_api::analyses::Analyses for AnalysesLevel<'_> {
         let known = known(self.area.process, &session);
         let selection = session.view().get().selection.range;
         let offers = sw_jobs::offers::of(&captures, track, (&known, selection));
-        Ok(MaxLen::new(offers.into_iter().map(offer_wire).collect()).expect("OFFERS_MAX bounds a track's lane"))
+        // the scripts and the other series of a project make any number; the lane's own entries come first
+        let offers = offers.into_iter().take(OFFERS_MAX).map(offer_wire).collect();
+        Ok(MaxLen::new(offers).expect("cut to OFFERS_MAX"))
     }
 
     async fn presets(&self, _cx: &CallContext) -> Reply<MaxLen<Vec<AnalysisPresetOwned>, PRESETS_MAX>> {

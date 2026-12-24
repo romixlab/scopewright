@@ -14,6 +14,8 @@ const LINKS_MAX: usize = 16;
 const WRITTEN_DEPTH_MAX: usize = 8;
 /// Most elements of a list written out, and most bytes.
 const WRITTEN_ITEMS_MAX: usize = 64;
+/// Most values in one example, over all its levels: lists of lists end there.
+pub(crate) const WRITTEN_VALUES_MAX: usize = 1024;
 /// Most variants or fields the words name.
 const NAMED_MAX: usize = 8;
 /// The largest number whose range the words tell; above it the range is only the storage's.
@@ -246,19 +248,24 @@ impl<'d> Shape<'d> {
     /// An example of a value: what must be there, and no more.
     #[must_use]
     pub fn example(self) -> Value {
-        self.example_within(WRITTEN_DEPTH_MAX)
+        self.example_of(&mut { WRITTEN_VALUES_MAX })
     }
 
-    fn example_within(self, depth: usize) -> Value {
-        let Some(below) = depth.checked_sub(1) else { return Value::Unit };
+    /// An example as [Self::example] that takes its values from the `left` ones, and ends when none is.
+    pub(crate) fn example_of(self, left: &mut usize) -> Value {
+        self.example_within(WRITTEN_DEPTH_MAX, left)
+    }
+
+    fn example_within(self, depth: usize, left: &mut usize) -> Value {
+        let (Some(below), Some(after)) = (depth.checked_sub(1), left.checked_sub(1)) else {
+            return Value::Unit;
+        };
+        *left = after;
         match self.kind() {
             Kind::Quantity => self.quantity().map_or_else(|| Value::Integer(self.number().parse().unwrap_or(1)), Value::Quantity),
-            Kind::Choice => self.example_choice(below),
-            Kind::Map => {
-                let needed = self.members().into_iter().filter(|member| member.is_required);
-                Value::Map(needed.map(|member| (member.name.to_owned(), member.shape.example_within(below))).collect())
-            }
-            Kind::List => self.example_list(below),
+            Kind::Choice => self.example_choice(below, left),
+            Kind::Map => self.example_map(below, left),
+            Kind::List => self.example_list(below, left),
             Kind::Bytes => Value::Text("00".repeat(self.length("minLength", "maxLength", 4) / 2)),
             Kind::Flag => Value::Flag(true),
             Kind::Whole => {
@@ -271,22 +278,39 @@ impl<'d> Shape<'d> {
         }
     }
 
-    fn example_choice(self, below: usize) -> Value {
+    fn example_map(self, below: usize, left: &mut usize) -> Value {
+        let mut fields = Vec::new();
+        for member in self.members().into_iter().filter(|member| member.is_required) {
+            if *left == 0 {
+                break;
+            }
+            fields.push((member.name.to_owned(), member.shape.example_within(below, left)));
+        }
+        Value::Map(fields)
+    }
+
+    fn example_choice(self, below: usize, left: &mut usize) -> Value {
         let variants = self.variants();
         let Some(variant) = variants.iter().find(|variant| variant.inner.is_none()).or(variants.first()) else {
             return Value::Unit;
         };
         match variant.inner {
             None => Value::Text(variant.name.to_owned()),
-            Some(inner) => Value::Map(vec![(variant.name.to_owned(), inner.example_within(below))]),
+            Some(inner) => Value::Map(vec![(variant.name.to_owned(), inner.example_within(below, left))]),
         }
     }
 
-    fn example_list(self, below: usize) -> Value {
+    fn example_list(self, below: usize, left: &mut usize) -> Value {
         let form = self.form();
         let count = form["prefixItems"].as_array().map_or_else(|| self.length("minItems", "maxItems", 1), Vec::len);
-        let elements = (0..count.min(WRITTEN_ITEMS_MAX)).map_while(|place| self.element(place));
-        Value::List(elements.map(|element| element.example_within(below)).collect())
+        let mut elements = Vec::new();
+        for element in (0..count.min(WRITTEN_ITEMS_MAX)).map_while(|place| self.element(place)) {
+            if *left == 0 {
+                break;
+            }
+            elements.push(element.example_within(below, left));
+        }
+        Value::List(elements)
     }
 
     /// `usual`, within the bounds of the type called `least` and `most`.
@@ -365,19 +389,24 @@ fn listed(names: impl Iterator<Item = String>) -> String {
     }
 }
 
+/// Whether `name` is made of the letters, digits and `_` a name in a script is made of.
+pub(crate) fn is_name(name: &str) -> bool {
+    let is_word = name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+    is_word && !name.is_empty() && !name.starts_with(|c: char| c.is_ascii_digit())
+}
+
 /// `name` as the key of a map.
 #[must_use]
 pub fn key(name: &str) -> String {
-    let is_word = name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
-    let is_plain = is_word && !name.is_empty() && !name.starts_with(|c: char| c.is_ascii_digit());
-    if is_plain && !RESERVED.contains(&name) {
+    if is_name(name) && !RESERVED.contains(&name) {
         name.to_owned()
     } else {
         quoted(name)
     }
 }
 
-fn quoted(text: &str) -> String {
+/// `text` as a script writes it.
+pub(crate) fn quoted(text: &str) -> String {
     let mut quoted = String::with_capacity(text.len() + 2);
     quoted.push('"');
     for c in text.chars() {
@@ -415,86 +444,4 @@ pub fn written(value: &Value) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    fn example(doc: &Json) -> String {
-        written(&Shape::of(doc).example())
-    }
-
-    #[test]
-    fn a_quantity_has_its_unit_and_stays_in_its_range() {
-        let volts = json!({ "type": "string", "x-unit": "V", "x-min": "0 V", "x-max": "5 V" });
-        assert_eq!(example(&volts), r#"q("1 V")"#);
-        assert_eq!(Shape::of(&volts).words(), "a quantity in V, from 0 V to 5 V");
-        let high = json!({ "type": "string", "x-unit": "mV", "x-min": "3300 mV" });
-        assert_eq!(example(&high), r#"q("3300 mV")"#, "1 mV is below the range");
-        let rows = json!({ "type": "string", "x-unit": "row" });
-        assert_eq!(example(&rows), r#"q("1 row")"#, "a counted thing is a unit too");
-        let own = json!({ "type": "string", "x-unit": "widget" });
-        assert_eq!(example(&own), "1", "no unit `q` knows");
-    }
-
-    #[test]
-    fn a_key_is_quoted_when_it_is_no_plain_word() {
-        for plain in ["level", "max_voltage", "shared_bus", "a1"] {
-            assert_eq!(key(plain), plain);
-        }
-        for name in ["shared", "print", "_", "1st", "a b", ""] {
-            assert_eq!(key(name), format!("\"{name}\""));
-        }
-    }
-
-    #[test]
-    fn a_choice_is_written_as_a_text_or_as_a_map() {
-        let doc = json!({
-            "$ref": "#/$defs/Mode",
-            "$defs": {
-                "Mode": { "oneOf": [
-                    { "const": "ForceOff" },
-                    { "type": "object", "properties": { "ForceOn": { "$ref": "#/$defs/On" } }, "required": ["ForceOn"] },
-                    { "type": "string", "pattern": "^<unknown [0-9]+>$" },
-                ] },
-                "On": { "type": "object", "required": ["max_voltage"], "properties": {
-                    "max_voltage": { "type": "string", "x-unit": "V" },
-                    "note": { "anyOf": [{ "type": "null" }, { "type": "string" }] },
-                } },
-            },
-        });
-        let mode = Shape::of(&doc);
-        assert_eq!(mode.words(), r#"one of "ForceOff", #{ ForceOn: … }"#);
-        assert_eq!(written(&mode.example()), r#""ForceOff""#);
-        let on = mode.member("ForceOn").expect("a variant with fields");
-        assert_eq!(written(&on.example()), r#"#{ max_voltage: q("1 V") }"#, "only what must be there");
-        assert!(on.member("note").expect("a field").may_be_none, "an Option");
-    }
-
-    #[test]
-    fn a_type_within_itself_ends() {
-        let doc = json!({ "$ref": "#/$defs/Tree", "$defs": {
-            "Tree": { "type": "object", "required": ["below"], "properties": {
-                "below": { "type": "array", "items": { "$ref": "#/$defs/Tree" } },
-            } },
-            "Loop": { "$ref": "#/$defs/Loop" },
-        } });
-        assert!(example(&doc).starts_with("#{ below: [#{ below: "), "some levels of it");
-        let endless = json!({ "$ref": "#/$defs/Loop", "$defs": { "Loop": { "$ref": "#/$defs/Loop" } } });
-        assert_eq!(Shape::of(&endless).kind(), Kind::Other, "a link to itself is no type");
-    }
-
-    #[test]
-    fn a_length_from_a_device_is_bounded() {
-        let doc = json!({ "type": "array", "minItems": u64::MAX, "items": { "type": "integer", "minimum": 3, "maximum": 9 } });
-        let Value::List(elements) = Shape::of(&doc).example() else {
-            panic!("a list")
-        };
-        assert_eq!(elements.len(), WRITTEN_ITEMS_MAX);
-        assert_eq!(elements[0], Value::Integer(3), "1 is below the range");
-    }
-
-    #[test]
-    fn a_key_rhai_keeps_for_itself_is_quoted() {
-        assert_eq!([key("name"), key("default"), key("a b")], ["name", r#""default""#, r#""a b""#]);
-    }
-}
+mod tests;

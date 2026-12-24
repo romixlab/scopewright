@@ -282,19 +282,21 @@ pub(crate) fn file_named(
     (cx, access): (&wire_weaver::CallContext, Access),
     (path, extension): (&str, &str),
 ) -> Reply<PathBuf> {
-    let me = actors.me(crate::calls::connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
-    let mut named = PathBuf::from(path);
-    if named.extension().is_none() && !named.exists() {
-        named.set_extension(extension);
-    }
-    let named = named.to_str().expect("a path made of text and the extension is text");
+    let caller = crate::calls::connection(cx);
+    let me = actors.me(caller).map_err(|e| Error::denied(e.to_string()))?;
     let folder = folders.projects();
     std::fs::create_dir_all(&folder).map_err(|e| io("made", &e))?;
     let refused = |refused: sw_actors::PathRefused| {
         marks::path_refused(&refused);
         CallError::Api(SessionError::PathRefused)
     };
-    let file = sw_actors::confine(me.kind, (actors.reach(), access), &folder, named).map_err(refused)?;
+    let confined = |path: &str| sw_actors::confine(me.kind, (actors.reach_of(caller), access), &folder, path).map_err(refused);
+    // Confined before the disk is looked at: a path refused says nothing about what lies there.
+    let mut file = confined(path)?;
+    if file.extension().is_none() && !file.exists() {
+        let named = Path::new(path).with_extension(extension);
+        file = confined(named.to_str().expect("a path made of text and the extension is text"))?;
+    }
     if me.kind != sw_api_types::ActorKind::Person && sw_actors::lies_in(&folders.untitled(), &file).map_err(refused)? {
         return Err(CallError::Api(SessionError::PathRefused));
     }
@@ -305,8 +307,9 @@ pub(crate) fn file_named(
 /// for an agent or a tool that does not read anywhere, none for anyone else.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn references_in(folders: &Folders, actors: &Actors, cx: &wire_weaver::CallContext) -> Reply<Option<PathBuf>> {
-    let me = actors.me(crate::calls::connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
-    let confined = me.kind != sw_api_types::ActorKind::Person && !actors.reach().read_anywhere;
+    let me_on = crate::calls::connection(cx);
+    let me = actors.me(me_on).map_err(|e| Error::denied(e.to_string()))?;
+    let confined = me.kind != sw_api_types::ActorKind::Person && !actors.reach_of(me_on).read_anywhere;
     Ok(confined.then(|| folders.projects()))
 }
 
@@ -526,7 +529,7 @@ pub(crate) fn io(what: &'static str, error: &dyn core::error::Error) -> CallErro
 }
 
 /// The answer to a project file that does not open as a store.
-fn open_error(error: &CaptureError) -> CallError<SessionError> {
+pub(crate) fn open_error(error: &CaptureError) -> CallError<SessionError> {
     use sw_capture::eventfull_store::StoreError;
     marks::project_failed("opened", error);
     let CaptureError::Store(store) = error else {

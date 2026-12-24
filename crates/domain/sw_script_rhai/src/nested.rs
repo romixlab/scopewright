@@ -36,7 +36,6 @@ fn too_large(what: &str) -> Failed {
 /// A text that stops growing at its limit.
 struct Told {
     text: String,
-    // spirit-level: allow(exact-units-plain-number) bytes, compared with the text's length
     max: usize,
     is_cut: bool,
 }

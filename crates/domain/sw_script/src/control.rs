@@ -33,6 +33,7 @@ impl Control {
     pub fn pause(&self, paused: bool) {
         let mut held = locked(&self.paused);
         // looked at under the lock, which `stop` and `ends_at` take after they noted theirs
+        // spirit-level: allow(nested-locks) nothing that holds `ends` waits for `paused`
         *held = paused && !self.is_stopped() && locked(&self.ends).is_none();
         drop(held);
         self.resumed.notify_all();

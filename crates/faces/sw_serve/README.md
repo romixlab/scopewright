@@ -14,9 +14,9 @@ Who gets in:
 - Any program of the same user may connect. What it may do is for the gate: every connection is an agent actor, and
   the policy holds what acts on a device for the person.
 - Agents that a tile started on another PC (AI-32) connect by TCP on this PC's tailnet address. The port is open only while
-  one runs, and a connection must say its tile's token before anything else is read.
+  one runs, and both ends prove that they know the tile's token before anything else is read.
 - The bridge holds no session and no right of its own.
-- At most 32 sessions are open at once. The host closes one more unanswered.
+- At most 32 sessions of this PC and 32 of other PCs are open at once, 8 of one tile. The host closes one more unanswered.
 
 The log names a connection by its process id and never holds a message's content.
 

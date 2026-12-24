@@ -3,14 +3,14 @@
 
 fn start() { this.rest = blob(); }
 
+// Bytes are missing: the start of a line has no end any more.
+fn gap(lost, out) { this.rest = blob(); }
+
 fn put_line(line, chunk, out) {
     if line.is_empty() { return; }
     let level = "none";
     for word in ["ERROR", "WARN", "INFO", "DEBUG"] {
-        if line.contains(word) {
-            level = word;
-            break;
-        }
+        if line.contains(word) { level = word; break; }
     }
     let values = #{ level: level };
     if level == "ERROR" { values.ok = false; }
@@ -24,6 +24,8 @@ fn feed(chunk, out) {
     for line in this.rest.take_lines() {
         put_line(line, chunk, out);
     }
+    // no line is that long: this is no text
+    if this.rest.len() > 4096 { this.rest = blob(); }
 }
 
 // The last line may have no end.

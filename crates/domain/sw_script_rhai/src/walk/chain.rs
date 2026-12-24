@@ -4,12 +4,10 @@ use super::held::Held;
 use super::scan::{Scan, THIS};
 use super::words::is_reading;
 use super::written::written;
-use crate::node::root;
 use crate::waits::WAIT_ERROR;
 use rhai::{ASTFlags, Expr, FnCallExpr, INT, Position};
 use sw_api_types::Effects;
 use sw_script::check::args::{wrong_args, wrong_write};
-use sw_script::check::no_such;
 use sw_script::table::ANY_INDEX;
 use sw_script::{Command, CommandKind};
 
@@ -86,17 +84,27 @@ pub fn data() -> Held {
     data
 }
 
+/// The area the devices are in.
+const DEVICES: &str = "devices";
+
 impl Scan<'_> {
     /// Looks at the chain `expr`, whose end is set to `write` when that is given. Gives what it may be.
     pub fn chain(&mut self, expr: &Expr, write: Option<Write<'_>>) -> Held {
         let (start, links) = links(expr);
         let (owner, is_certain) = match start {
-            Expr::Variable(name, ..) if root(&name.1, self.table).is_some() => (None, true),
-            Expr::Variable(name, ..) => (Some(name.1.as_str()), false),
+            Expr::Variable(name, ..) if self.app(&name.1, name.0.is_some()).is_some() => (None, true),
+            // a name nothing has holds nothing the text gives it
+            Expr::Variable(name, ..) => (Some(name.1.as_str()).filter(|_| self.is_made(&name.1, name.0.is_some())), false),
             Expr::ThisPtr(_) => (Some(THIS), false),
             _ => (None, false),
         };
-        let mut held = self.expr(start);
+        let mut held = match start {
+            Expr::Variable(name, _, at) => {
+                let calls = links.iter().any(|link| matches!(link, Link::Call(..)));
+                self.variable(&name.1, name.0.is_some(), *at, write.is_none() && !calls)
+            }
+            start => self.expr(start),
+        };
         let mut is_certain = is_certain;
         for (index, link) in links.iter().enumerate() {
             let step = Step { is_certain, owner, after: &links[index + 1..], write };
@@ -116,7 +124,7 @@ impl Scan<'_> {
         }
         if let (Some(write), Some(owner)) = (write, owner) {
             self.assign(owner, &write.held.contained());
-            self.changed.insert((self.scope, owner.to_owned()));
+            self.change(owner);
         }
         held
     }
@@ -124,7 +132,11 @@ impl Scan<'_> {
     /// Whether the rest of a chain changes the value it goes on from.
     fn changes(&self, step: &Step<'_>) -> bool {
         let is_change = |link: &Link<'_>| match link {
-            Link::Call(call, _) => !is_reading(&call.name) || !self.find(&call.name, call.args.len()).is_empty(),
+            Link::Call(call, _) => {
+                !is_reading(&call.name)
+                    || !self.find(&call.name, call.args.len()).is_empty()
+                    || call.args.iter().any(|arg| self.changes_element(arg))
+            }
             Link::Name(..) | Link::Index(_) => false,
         };
         step.write.is_some() || step.after.iter().any(is_change)
@@ -150,13 +162,29 @@ impl Scan<'_> {
             if table.is_area(&here) {
                 return Held::node(here);
             }
-            if step.is_certain {
-                self.error(at, no_such(&here, table));
-                // what the text does with it is not named, and the list says so
-                return Held::unknown();
+            if path == DEVICES {
+                self.missing_device(name, at, step);
+            } else if step.is_certain {
+                self.no_command(at, &here);
             }
-            return Held::default();
+            // what the text does with it is not named, and the list says so: the device may have it at the run
+            return Held::unknown();
         };
+        self.reached(command, here, at, step)
+    }
+
+    /// Notes that no device `name` is connected in `devices.name`; one may be at the run.
+    fn missing_device(&mut self, name: &str, at: Position, step: &Step<'_>) {
+        if step.after.is_empty() {
+            self.unnamed(at);
+        } else {
+            self.unnamed_value(at, step);
+        }
+        self.warning(at, format!("no device with the name `{name}` is connected"));
+    }
+
+    /// The `command` at `here`, which the text names without calling it.
+    fn reached(&mut self, command: &Command, here: String, at: Position, step: &Step<'_>) -> Held {
         if command.kind == CommandKind::Property {
             self.property(command, here, at, step);
             return data();
@@ -183,7 +211,7 @@ impl Scan<'_> {
         self.named(at, here, effects);
         let value = step.write.and_then(|write| write.value).filter(|_| step.is_certain && step.after.is_empty());
         if self.is_noting()
-            && let Some(wrong) = value.and_then(|value| wrong_write(command, &written(value)))
+            && let Some(wrong) = value.and_then(|value| wrong_write(command, &written(value), self.table))
         {
             self.error(at, wrong);
         }
@@ -206,21 +234,45 @@ impl Scan<'_> {
     fn element(&mut self, held: &Held, number: Option<INT>, at: Position, step: &Step<'_>) -> Held {
         let mut next = held.elements();
         for path in &held.direct {
-            let is_array = self.table.command(path).is_some_and(|command| command.kind == CommandKind::Array);
-            match number {
-                Some(number) => next.add(&Held::node(format!("{path}[{number}]"))),
-                None if is_array => next.add(&Held::node(format!("{path}{ANY_INDEX}"))),
-                None => {
-                    // a name made at the run, as in `session[name]`
-                    self.unnamed(at);
-                    next.add(&Held::unknown())
-                }
-            };
+            next.add(&self.element_of(path, number, at, step));
         }
-        if held.is_unknown && number.is_none() {
+        // an unknown list may be an array of properties: a write to its element is one of a property
+        if held.is_unknown && (number.is_none() || self.changes(step)) {
             self.unnamed_value(at, step);
         }
         next
+    }
+
+    /// The element `number` of what is at `path`.
+    fn element_of(&mut self, path: &str, number: Option<INT>, at: Position, step: &Step<'_>) -> Held {
+        let table = self.table;
+        let is_array = table.command(path).is_some_and(|command| command.kind == CommandKind::Array);
+        let here = match number {
+            Some(number) => format!("{path}[{number}]"),
+            None if is_array => format!("{path}{ANY_INDEX}"),
+            None => {
+                // a name made at the run, as in `session[name]`
+                self.unnamed(at);
+                return Held::unknown();
+            }
+        };
+        // an element of an array of properties, streams or sinks is a command, one of an array of areas is an area
+        if let Some(command) = table.command(&here) {
+            return self.reached(command, here, at, step);
+        }
+        if table.is_area(&here) {
+            return Held::node(here);
+        }
+        if step.is_certain {
+            self.no_command(at, &here);
+        }
+        if step.is_certain || is_array {
+            // as for a name that is not there: what the text does with it is listed without a path
+            Held::unknown()
+        } else {
+            // `path` may be in a list, and this an element of the list
+            Held::node(here)
+        }
     }
 
     /// Notes what may be a property the text does not name: a read, or a destructive write when the chain changes it.
@@ -237,11 +289,15 @@ impl Scan<'_> {
         let args: Vec<Held> = call.args.iter().map(|arg| self.expr(arg)).collect();
         let own = self.find(&call.name, args.len());
         let mut is_command = !held.direct.is_empty() && !held.is_unknown && held.inside.is_empty();
-        for path in &held.direct {
-            let is_reached = self.reach(path, call, &call.args, at, step.is_certain);
-            is_command &= is_reached;
-            if !is_reached && step.is_certain && own.is_empty() && !is_reading(&call.name) {
-                self.error(at, no_such(&format!("{path}.{}", call.name), self.table));
+        // a variable with a path may hold a list or a map as well, whose function of this name keeps what it gets
+        is_command &= step.is_certain || !(held.is_function || args.iter().any(Held::is_no_value));
+        // on a path with this command the call is the command, so no function of the language gets that path
+        let mut left = held.clone();
+        left.direct.retain(|path| !self.reach(path, call, &call.args, at, step.is_certain));
+        is_command &= left.direct.is_empty();
+        if step.is_certain && own.is_empty() && !is_reading(&call.name) {
+            for path in &left.direct {
+                self.no_command(at, &format!("{path}.{}", call.name));
             }
         }
         if held.is_unknown && self.is_method(&call.name) {
@@ -251,9 +307,12 @@ impl Scan<'_> {
         for index in &own {
             next.add(&self.call_own(*index, &args, Some((held, step.owner))));
         }
+        if held.is_function && !step.is_certain {
+            next.add(&self.function_in(held, &args, step.owner));
+        }
         if !is_command && own.is_empty() {
             self.wait(held, &call.name, &call.args, at);
-            next.add(&self.native(call, at, Some(held), &args, step.owner));
+            next.add(&self.native(call, at, Some(&left), &args, step.owner));
         }
         next
     }
@@ -267,7 +326,7 @@ impl Scan<'_> {
             self.named(at, here, command.effects);
             if is_certain && self.is_noting() {
                 let given: Vec<_> = args.iter().map(written).collect();
-                for wrong in wrong_args(command, &given) {
+                for wrong in wrong_args(command, &given, table) {
                     self.error(at, wrong);
                 }
             }

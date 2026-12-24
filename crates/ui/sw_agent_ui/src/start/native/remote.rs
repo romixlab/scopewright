@@ -1,6 +1,6 @@
 //! The start of an agent on another PC (AI-32), off the UI's thread.
 
-use super::{KEEPING, Known, home, read};
+use super::{KEEPING, Known, Order, home, random, read};
 use crate::running::Far;
 use std::ffi::OsStr;
 use std::fs::File;
@@ -56,8 +56,15 @@ pub(super) fn forget(file: Option<&Path>, name: &str) -> Option<String> {
     unread.or_else(|| here.write(file).err().map(|why| format!("{name} was not forgotten: {why}")))
 }
 
-/// The command that starts `remote` with `conversation` for the tile with `token`, and the way back into the app, which is
-/// open from here on.
+/// The mark of the starts of `order`'s tile on other PCs, from what `here` has of the tile; a new one at its first start.
+pub(super) fn run_of(order: &Order, here: &Here) -> Result<Token, String> {
+    let kept = here.tiles.get(&order.tile).or(order.kept.as_ref());
+    let run = kept.and_then(|kept| Token::parse(kept.run.as_deref()?));
+    run.map_or_else(random, Ok)
+}
+
+/// The command that starts `remote` with `conversation` for the tile with `token`, whose starts there have the mark `run`; and the
+/// way back into the app, which is open from here on.
 ///
 /// # Errors
 ///
@@ -65,17 +72,18 @@ pub(super) fn forget(file: Option<&Path>, name: &str) -> Option<String> {
 pub(super) fn command(
     remote: &Remote,
     (agents, here, env): (&Agents, &Here, &ShellEnv),
-    (conversation, token): (&Conversation, &Token),
+    ((conversation, token), run): ((&Conversation, &Token), &Token),
 ) -> Result<(Command, Far), String> {
     remote.check().map_err(|why| why.to_string())?;
     let ssh = ssh(here, env)?;
     let door = agents.door().and_then(|door| door.open()).map_err(|why| why.to_string())?;
-    let mark = Token::random().map_err(|error| format!("the system gives no random number: {error}"))?;
+    let mark = random()?;
     let trip = Trip {
         remote,
         ssh: &ssh,
         address: door.address,
         token,
+        run,
         mark: &mark,
         conversation,
         greets: agents.host().greets,

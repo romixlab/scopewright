@@ -13,6 +13,17 @@ const VERDICT: &str = "ok";
 /// The field that is the item's bytes, when it holds bytes.
 const BYTES: &str = "bytes";
 
+/// The fields that are no values of the item: [VERDICT] and [BYTES].
+const BESIDE: usize = 2;
+
+fn too_many() -> String {
+    format!("an item has at most {VALUES_MAX} values")
+}
+
+fn no_field(name: &str) -> String {
+    format!("the value `{name}` of an item is a flag, a number, a quantity or a text")
+}
+
 /// `text` cut to `MAX` bytes at a character.
 fn cut<const MAX: usize>(text: &str) -> MaxLen<String, MAX> {
     let end = text.floor_char_boundary(MAX);
@@ -27,8 +38,15 @@ pub fn item(title: &str, values: &Map) -> Result<ScriptItemOwned, String> {
         values: MaxLen::new(Vec::new()).expect("no value is within the most"),
         bytes: MaxLen::new(Vec::new()).expect("no byte is within the most"),
     };
+    // told before a value is converted: a script may try again and again
+    if values.len() > VALUES_MAX + BESIDE {
+        return Err(too_many());
+    }
     let mut fields = Vec::new();
     for (name, value) in values {
+        if value.is_array() || value.is_map() {
+            return Err(no_field(name));
+        }
         match from_script(value)? {
             Value::Flag(ok) if name == VERDICT => item.verdict = if ok { Verdict::Ok } else { Verdict::Bad },
             Value::Bytes(bytes) if name == BYTES => {
@@ -39,7 +57,7 @@ pub fn item(title: &str, values: &Map) -> Result<ScriptItemOwned, String> {
     }
     // its size is counted by its length
     fields.shrink_to_fit();
-    item.values = MaxLen::new(fields).ok().ok_or_else(|| format!("an item has at most {VALUES_MAX} values"))?;
+    item.values = MaxLen::new(fields).ok().ok_or_else(too_many)?;
     Ok(item)
 }
 
@@ -57,7 +75,7 @@ fn field(name: &str, value: Value) -> Result<FieldValueOwned, String> {
         Value::Text(text) => FieldValueOwned::Text(cut::<TEXT_MAX>(&text)),
         Value::Time(at) => FieldValueOwned::Text(cut::<TEXT_MAX>(&format!("{} ns", at.raw()))),
         Value::Unit | Value::Bytes(_) | Value::List(_) | Value::Map(_) => {
-            return Err(format!("the value `{name}` of an item is a flag, a number, a quantity or a text"));
+            return Err(no_field(name));
         }
     })
 }

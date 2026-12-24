@@ -65,6 +65,7 @@ ve_basics = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = 
 ve_device = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 ve_dash = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 # the launcher of an installed release (CHR-50): plain std, so it starts fast every time the app does
+ve_gpu = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 ve_launch = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 # pictures of the app's windows from their own frame, and the lasso (AI-33, AI-34)
 ve_picture = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
@@ -186,9 +187,24 @@ if-addrs = { version = "0.15", default-features = false }
 getrandom = { version = "0.4", default-features = false }
 # A held approval's answer: a oneshot future, on any executor and on wasm32
 futures-channel = { version = "0.3", default-features = false, features = ["std"] }
+# The browser in the web build (PLAT-6): its clock, its timers and its event loop
+gloo-timers = { version = "0.3", default-features = false }
+wasm-bindgen = { version = "0.2", default-features = false, features = ["std"] }
+wasm-bindgen-futures = { version = "0.4", default-features = false }
+js-sys = { version = "0.3", default-features = false, features = ["std"] }
+web-sys = { version = "0.3", default-features = false, features = ["std"] }
+# The tool that makes the web build's folder: the module around the WebAssembly, the compressed sizes and the hashes.
+# wasm-bindgen's parts must have one version; Cargo.lock keeps them together
+wasm-bindgen-cli-support = { version = "0.2", default-features = false }
+brotli = { version = "9", default-features = false, features = ["std"] }
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+sha2 = { version = "0.11", default-features = false }
+web-time = { version = "1", default-features = false }
 # The waker of the window that watches the waiting calls, set and woken without a lock
 atomic-waker = { version = "1", default-features = false }
 # Blocking on a future in tests, and the executor-free helpers of async code
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
 futures-lite = { version = "2", default-features = false, features = ["std"] }
 # The system's file dialog (FILE-3): on Linux through the desktop portal, in pure Rust; native builds only
 rfd = { version = "0.18", default-features = false, features = ["xdg-portal"] }
@@ -232,8 +248,6 @@ rhai = { version = "=1.27.0", default-features = false, features = [
     "no_custom_syntax",
     "no_time",
 ] }
-# SHA-256 of a script known on this PC (SCR-1); eventfull_store has it in the graph already
-sha2 = { version = "0.11", default-features = false }
 # The MCP face: the protocol, its session and its transports over any byte stream (sw_mcp)
 rmcp = { version = "3.11", default-features = false }
 # The format strings of a device's log, taken apart (LOG-1)
@@ -241,6 +255,7 @@ defmt-parser = { version = "1.1", default-features = false }
 # The build id and the format strings of a firmware file (LOG-1)
 object = { version = "0.39", default-features = false, features = ["read_core", "elf", "std"] }
 # The workspace's own crates, as crates.toml lists them
+scopewright = { path = "crates/product/scopewright" }
 sw_actors = { path = "crates/domain/sw_actors" }
 sw_actors_api = { path = "crates/contracts/sw_actors_api", default-features = false }
 sw_actors_ui = { path = "crates/ui/sw_actors_ui" }
@@ -324,6 +339,7 @@ sw_tree_ui = { path = "crates/ui/sw_tree_ui" }
 sw_sound_testkit = { path = "crates/tests/sw_sound_testkit" }
 sw_panel_testkit = { path = "crates/tests/sw_panel_testkit" }
 sw_ui_testkit = { path = "crates/tests/sw_ui_testkit" }
+sw_web_testkit = { path = "crates/tests/sw_web_testkit" }
 sw_uart = { path = "crates/domain/sw_uart" }
 sw_uart_ui = { path = "crates/ui/sw_uart_ui" }
 sw_audio_in_ui = { path = "crates/ui/sw_audio_in_ui" }
@@ -340,6 +356,15 @@ split-debuginfo = "unpacked"
 
 [profile.release]
 opt-level = 3
+
+# just web: the app for browsers, small to download
+[profile.web]
+inherits = "release"
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "debuginfo"
 
 # just install / just deploy: release plus incremental compilation, so a one-file change recompiles that crate only
 [profile.deploy]

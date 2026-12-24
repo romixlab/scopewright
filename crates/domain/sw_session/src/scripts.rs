@@ -25,7 +25,7 @@ use ww_api::prelude::MaxLen;
 use ww_api::shrink_wrap::{DeserializeShrinkWrapOwned, SerializeShrinkWrapOwned};
 
 /// Most scripts read from a project; the others stay in it, unread.
-pub const PROJECT_SCRIPTS_MAX: usize = 128;
+const PROJECT_SCRIPTS_MAX: usize = 128;
 
 /// The number of the app's item that keeps the greatest number given. No script has it.
 const KEEPER: u32 = 0;
@@ -46,7 +46,7 @@ pub struct StoredScript {
 pub enum LeftOut {
     /// It does not decode: it is damaged, its text is too long, or a later version wrote it.
     Unreadable,
-    /// An item before it has its number.
+    /// An item before it has its number, or it has the app's own.
     SameNumber,
     /// The project has [PROJECT_SCRIPTS_MAX] before it.
     TooMany,
@@ -68,7 +68,6 @@ pub struct StoredScripts {
     /// The scripts, in the order their items were made; each number once.
     pub scripts: Vec<StoredScript>,
     /// The greatest number given that an item says.
-    // spirit-level: allow(exact-units-plain-number) a script's number, an id
     pub given: u32,
     /// The items left out, which stay in the project as they are.
     pub left_out: Vec<(EntryRef, LeftOut)>,
@@ -76,7 +75,6 @@ pub struct StoredScripts {
 
 impl Tapes {
     /// How many entries the project took since it was opened: while it is the same, [Self::scripts] is too.
-    // spirit-level: allow(exact-units-plain-number) a version, compared and never counted with
     pub fn project_version(&self) -> u64 {
         self.captures().store().project().version()
     }
@@ -92,10 +90,10 @@ impl Tapes {
                 continue;
             };
             found.given = found.given.max(script.given).max(script.id);
-            if script.id == KEEPER {
+            if is_keeper(&script) {
                 continue;
             }
-            if !numbers.insert(script.id) {
+            if script.id == KEEPER || !numbers.insert(script.id) {
                 found.left_out.push((item.id, LeftOut::SameNumber));
             } else if found.scripts.len() >= PROJECT_SCRIPTS_MAX {
                 found.left_out.push((item.id, LeftOut::TooMany));
@@ -145,11 +143,10 @@ impl Tapes {
     /// # Errors
     ///
     /// [TapeError] when the project refuses the item.
-    // spirit-level: allow(exact-units-plain-number) a script's number, an id
     pub fn keep_script_number(&mut self, given: u32) -> Result<(), TapeError> {
         let items = self.captures().store().project().user_items();
         let mut scripts = items.iter().map(|(item, _)| item).filter(|item| is_script(item));
-        let had = scripts.find_map(|item| read(item).filter(|script| script.id == KEEPER).map(|script| (item.id, script.given)));
+        let had = scripts.find_map(|item| read(item).filter(is_keeper).map(|script| (item.id, script.given)));
         if had.is_some_and(|(_, kept)| kept >= given) {
             return Ok(());
         }
@@ -167,9 +164,15 @@ impl Tapes {
 }
 
 /// Whether `item` is of the type of a script.
-fn is_script(item: &UserItemOwned) -> bool {
+pub(crate) fn is_script(item: &UserItemOwned) -> bool {
     let ty = &item.payload.ty;
     ty.krate.crate_id == ITEMS_CRATE && ty.path == PROJECT_SCRIPT_PATH
+}
+
+/// Whether `script` is the app's own item, which holds no script. One with a text or a name came from elsewhere and is
+/// never written over.
+fn is_keeper(script: &ProjectScriptOwned) -> bool {
+    script.id == KEEPER && script.name.is_empty() && script.text.is_empty()
 }
 
 /// The script `item` holds; `None` when this version cannot read it.
@@ -308,6 +311,23 @@ mod tests {
         assert!(found.left_out.contains(&(twice, LeftOut::SameNumber)), "so is the second one of a number");
         assert_eq!(found.scripts[6].script.text.as_str(), "x", "the first one of the number is read");
         assert_eq!(tapes.captures().store().project().user_items().len(), items, "reading changes nothing");
+    }
+
+    #[test]
+    fn a_script_under_the_apps_own_number_is_never_written_over() {
+        let mut tapes = tapes();
+        let odd = put_bytes(&tapes, script(KEEPER, "print(1)").to_ww_bytes_owned().expect("it encodes"));
+        let held = |tapes: &Tapes| {
+            let items = tapes.captures().store().project().user_items();
+            items.iter().find(|(item, _)| item.id == odd).map(|(item, _)| item.payload.value.clone())
+        };
+        let before = held(&tapes);
+        assert!(before.is_some(), "it is there");
+        tapes.keep_script_number(5).expect("kept");
+        assert_eq!(held(&tapes), before, "it stays as it is");
+        let found = tapes.scripts();
+        assert_eq!((found.scripts.len(), found.given), (0, 5), "the number is kept beside it");
+        assert_eq!(found.left_out, [(odd, LeftOut::SameNumber)], "and it is told");
     }
 
     #[test]

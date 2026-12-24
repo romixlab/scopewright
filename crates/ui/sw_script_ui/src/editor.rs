@@ -36,6 +36,8 @@ pub(crate) struct Editor {
 
 /// What may be written at the cursor.
 struct Offers {
+    /// The text the places below are places of.
+    of: String,
     /// The character the cursor is at.
     at: usize,
     /// The character the part begun starts at: what is picked replaces the text from here to the cursor.
@@ -66,6 +68,8 @@ struct Look {
     row: f32,
     /// The height of a message below a line.
     message: f32,
+    /// The thickness of the line under what is wrong.
+    under: f32,
     inks: Inks,
 }
 
@@ -128,6 +132,8 @@ impl Editor {
                 ask = Some(fault.clone());
             }
         }
+        // a text of another writer has other characters at the places of the list
+        self.offers.take_if(|offers| offers.of != view.text());
         let id = ui.id().with("script text");
         let pick = self.keys(ui.ctx(), id);
         let look = Look::of(ui);
@@ -242,7 +248,14 @@ impl Offers {
         let is_begun = !begun.is_empty() || text[..byte_of(text, at)].ends_with('.');
         let is_written = matches!(found.entries.as_slice(), [only] if only.name == begun);
         let is_shown = !found.entries.is_empty() && !is_written && (is_asked || is_begun);
-        is_shown.then_some(Self { from, at, list: found.entries, more: found.more.get(), chosen: 0 })
+        is_shown.then(|| Self {
+            of: text.to_owned(),
+            from,
+            at,
+            list: found.entries,
+            more: found.more.get(),
+            chosen: 0,
+        })
     }
 
     /// Draws the list; returns the one clicked.
@@ -460,6 +473,7 @@ impl Look {
         Self {
             row: ui.fonts_mut(|fonts| fonts.row_height(&font)),
             message: ui.spacing().interact_size.y + ui.spacing().item_spacing.y,
+            under: tokens.stroke.thick,
             font,
             inks: Inks {
                 plain: colors.text,
@@ -520,7 +534,7 @@ fn job(text: &str, faults: &[Fault], look: &Look) -> LayoutJob {
         let under = spots.iter().filter(|spot| spot.under.contains(&from)).max_by_key(|spot| spot.is_error);
         if let Some(spot) = under {
             let ink = if spot.is_error { look.inks.error } else { look.inks.warning };
-            format.underline = Stroke::new(1.5, ink);
+            format.underline = Stroke::new(look.under, ink);
         }
         let below = spots.iter().filter(|spot| spot.line.contains(&from)).count();
         format.line_height = Some(look.row + below as f32 * look.message);

@@ -179,6 +179,8 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_serve`](crates/faces/sw_serve) | faces | The hosts of the MCP face: the socket on this PC a running app takes agents on, the bridge from stdio to it, later a session without a window |
 | [`scopewright`](crates/product/scopewright) | product | The Scopewright app: a protocol analyzer and test bench that shows buses, signals, power and packets on one timeline |
 | [`sw_launch`](crates/product/sw_launch) | product | The launcher of an installed Scopewright: starts the current release of the install, falling back to the last good one |
+| [`sw_web`](crates/product/sw_web) | product | The web build's entry: starts the app in a browser page, on the device the page is about |
+| [`sw_web_cli`](crates/product/sw_web_cli) | product | Makes the folder of the web build, with a manifest of its files, and serves it to browsers on a local network |
 | [`sw_worker`](crates/product/sw_worker) | product | The decoder worker: a process here or on another machine that runs decoders, so a bad packet ends one worker, not the session |
 | [`sw_fake_agent`](crates/tests/sw_fake_agent) | tests | A program that behaves like an agent in a tile: prints a recorded screen, tells its status and calls one MCP tool |
 | [`sw_fake_device`](crates/tests/sw_fake_device) | tests | A fake device in memory that serves the Portwright interface with a fixed clock, for tests without hardware |
@@ -189,4 +191,5 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_record_testkit`](crates/tests/sw_record_testkit) | tests | A session with a sound card, a power meter and a bus, all fakes a test feeds, for the tests of the inputs and the Record panel |
 | [`sw_sound_testkit`](crates/tests/sw_sound_testkit) | tests | Short sound clips written as WAV files, for the tests of the code that opens and plays sound files |
 | [`sw_ui_testkit`](crates/tests/sw_ui_testkit) | tests | The headless UI harness: a window with the app's theme, fixed build info, image snapshots |
+| [`sw_web_testkit`](crates/tests/sw_web_testkit) | tests | The web build's harness in headless browsers: a stand-in of a device's start page, and what watches the app's canvas |
 <!-- /spirit-level:crates -->

@@ -80,6 +80,7 @@ fn sources(shown: &Shown, picked: &BTreeSet<Key>) -> Vec<SourceRefOwned> {
 }
 
 /// From `since` to `now` as minutes and seconds: "1:15"; "0:00" when `now` is before it.
+// spirit-level: allow(near-duplicate-fns) the Record panel replaces this one, which goes with REC-21
 fn length(since: SessionTime, now: SessionTime) -> String {
     let span = now
         .checked_diff(since)

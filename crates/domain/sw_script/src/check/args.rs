@@ -3,7 +3,7 @@
 //! It says only what is certainly wrong. A value the text computes, and a type this does not know, stay for the run.
 
 use crate::check::as_written;
-use crate::table::{Command, CommandKind};
+use crate::table::{Command, CommandKind, Table};
 use std::sync::LazyLock;
 use ww_quantity::{DynUnit, coded_of, fixed_of, parse_quantity, point_of, same_quantity, unit_of};
 use ww_self::{ApiBundleOwned, ApiItemKindOwned, ArgumentOwned, FieldsOwned, TypeOwned};
@@ -56,22 +56,22 @@ pub enum Written {
     Other,
 }
 
-/// What is wrong with `given` as the arguments of `command`; empty when nothing is certainly wrong.
+/// What is wrong with `given` as the arguments of `command`, one of `table`; empty when nothing is certainly wrong.
 #[must_use]
-pub fn wrong_args(command: &Command, given: &[Written]) -> Vec<String> {
+pub fn wrong_args(command: &Command, given: &[Written], table: &Table) -> Vec<String> {
     let (ApiItemKindOwned::Method { args, .. } | ApiItemKindOwned::StreamFn { args, .. }) = &command.item.kind else {
         return Vec::new();
     };
     if args.iter().any(ArgumentOwned::is_flatten) {
         return Vec::new();
     }
-    let path = as_written(&command.path);
+    let path = as_written(&command.path, table);
     if let [Written::Map(entries)] = given
         && !entries.is_empty()
     {
         let is_arg = |key: &String| args.iter().any(|arg| arg.ident == *key);
         if entries.iter().all(|(key, _)| is_arg(key)) {
-            return named(command, args, entries);
+            return named(command, args, entries, &path);
         }
         let stray = entries.iter().find(|(key, _)| !is_arg(key));
         if let Some((key, _)) = stray.filter(|_| !args.first().is_some_and(|first| can_be_map(&first.ty, &command.model, 0))) {
@@ -90,22 +90,22 @@ pub fn wrong_args(command: &Command, given: &[Written]) -> Vec<String> {
     wrong
 }
 
-/// What is wrong with `value` written to the property `command`.
+/// What is wrong with `value` written to the property `command`, one of `table`.
 #[must_use]
-pub fn wrong_write(command: &Command, value: &Written) -> Option<String> {
+pub fn wrong_write(command: &Command, value: &Written, table: &Table) -> Option<String> {
     match &command.item.kind {
         ApiItemKindOwned::Property { ty, .. } if command.kind == CommandKind::Property => {
-            wrong_value(as_written(&command.path), value, ty, &command.model, 0)
+            wrong_value(&as_written(&command.path, table), value, ty, &command.model, 0)
         }
         _ => None,
     }
 }
 
-/// What is wrong with the arguments `entries` gives by name; each name is one of `args`.
-fn named(command: &Command, args: &[ArgumentOwned], entries: &[(String, Written)]) -> Vec<String> {
+/// What is wrong with the arguments `entries` gives by name to `command`, written `path`; each name is one of `args`.
+fn named(command: &Command, args: &[ArgumentOwned], entries: &[(String, Written)], path: &str) -> Vec<String> {
     let given = |arg: &&ArgumentOwned| entries.iter().find(|(key, _)| *key == arg.ident).map(|(_, value)| value);
     let mut wrong: Vec<_> = missing(args.iter().filter(|arg| given(arg).is_none()))
-        .map(|name| format!("too few arguments for `{}`, `{name}` is missing: {}", as_written(&command.path), takes(args)))
+        .map(|name| format!("too few arguments for `{path}`, `{name}` is missing: {}", takes(args)))
         .take(1)
         .collect();
     let values = args.iter().filter_map(|arg| Some((arg, given(&arg)?)));
@@ -148,7 +148,7 @@ pub fn wrong_count(name: &str, names: &[&str], given: usize) -> Option<String> {
 #[must_use]
 pub fn wrong_time(name: &str, value: &Written) -> Option<String> {
     let time = QUANTITIES.iter().find(|quantity| quantity.symbol == "s")?;
-    wrong_quantity(name, value, &time.unit)
+    wrong_quantity(name, value, &time.unit, time.symbol)
 }
 
 /// Whether a map can be a value of `ty`; also for a type the model does not hold.
@@ -165,14 +165,22 @@ fn can_be_map(ty: &TypeOwned, model: &ApiBundleOwned, depth: usize) -> bool {
     }
 }
 
-/// The unit of the values of `ty`, when it is a quantity and not a point of a scale, as a time of day.
-fn quantity(ty: &TypeOwned, model: &ApiBundleOwned) -> Option<DynUnit> {
+/// The unit of the values of `ty` and how one is written, `mA` for a number of milliamperes, when it is a quantity and
+/// not a point of a scale, as a time of day.
+fn quantity(ty: &TypeOwned, model: &ApiBundleOwned) -> Option<(DynUnit, String)> {
     if point_of(ty, model).is_some() {
         return None;
     }
-    unit_of(ty, model)
-        .or_else(|| fixed_of(ty, model).map(|fixed| fixed.unit))
-        .or_else(|| coded_of(ty, model).map(|coded| coded.linear.unit))
+    if let Some(unit) = unit_of(ty, model) {
+        let symbol = unit.symbol();
+        return Some((unit, symbol));
+    }
+    let fixed = fixed_of(ty, model).or_else(|| coded_of(ty, model).map(|coded| coded.linear))?;
+    // a scale without a prefix of its own is told as a factor, which nobody writes
+    let symbol = Some(fixed.symbol())
+        .filter(|symbol| !symbol.starts_with('·'))
+        .unwrap_or_else(|| fixed.unit.symbol());
+    Some((fixed.unit, symbol))
 }
 
 /// What is wrong with `value` as `name`, which has the type `ty`.
@@ -184,8 +192,8 @@ fn wrong_value(name: &str, value: &Written, ty: &TypeOwned, model: &ApiBundleOwn
     if let TypeOwned::Option { some_ty } = ty {
         return wrong_value(name, value, some_ty, model, depth + 1);
     }
-    if let Some(unit) = quantity(ty, model) {
-        return wrong_quantity(name, value, &unit);
+    if let Some((unit, symbol)) = quantity(ty, model) {
+        return wrong_quantity(name, value, &unit, &symbol);
     }
     match (value, ty) {
         (Written::Map(entries), TypeOwned::Struct(item)) => wrong_fields(name, entries, &item.fields, model, depth),
@@ -218,14 +226,14 @@ fn wrong_fields(name: &str, entries: &[(String, Written)], fields: &FieldsOwned,
     })
 }
 
-/// What is wrong with `value` as `name`, a quantity in `unit`.
-fn wrong_quantity(name: &str, value: &Written, unit: &DynUnit) -> Option<String> {
+/// What is wrong with `value` as `name`, a quantity in `unit` that is written with `symbol`.
+fn wrong_quantity(name: &str, value: &Written, unit: &DynUnit, symbol: &str) -> Option<String> {
     let word = |unit: &DynUnit| QUANTITIES.iter().find(|quantity| same_quantity(&quantity.unit, unit));
     match value {
         Written::Number(number) => {
             // a count or a ratio is written without a unit
             let quantity = word(unit)?;
-            Some(format!("`{name}` takes {}: write `q(\"{number} {}\")`", quantity.word, quantity.symbol))
+            Some(format!("`{name}` takes {}: write `q(\"{number} {symbol}\")`", quantity.word))
         }
         Written::Quantity(text) => {
             let given = parse_quantity(text, None).ok()?.unit;
@@ -242,11 +250,17 @@ fn wrong_quantity(name: &str, value: &Written, unit: &DynUnit) -> Option<String>
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Arc;
+
+    /// What is wrong with `given` for `command` of the app.
+    fn wrong(command: &Command, given: &[Written]) -> Vec<String> {
+        wrong_args(command, given, &crate::fake_table())
+    }
 
     /// The app's `session.new(name)` with its argument called `level`, which may be left out when `is_optional`.
     fn one_argument(is_optional: bool) -> Command {
         let mut command = crate::fake_table().command("session.new").expect("the app has it").clone();
-        let ApiItemKindOwned::Method { args, .. } = &mut command.item.kind else {
+        let ApiItemKindOwned::Method { args, .. } = &mut Arc::make_mut(&mut command.item).kind else {
             panic!("`session.new` is a method")
         };
         args[0].ident = "level".to_owned();
@@ -264,17 +278,31 @@ mod tests {
 
     #[test]
     fn a_number_for_a_voltage_is_told_with_the_text_to_write() {
-        let said = wrong_quantity("level", &number("3.3"), &unit("V"));
+        let said = wrong_quantity("level", &number("3.3"), &unit("V"), "V");
         assert_eq!(said.as_deref(), Some("`level` takes a voltage: write `q(\"3.3 V\")`"));
+    }
+
+    #[test]
+    fn a_number_is_told_with_the_prefix_of_its_type() {
+        let table = crate::fake_table();
+        let has_over = |command: &&Command| command.args().contains(&"over");
+        let reading = table.iter().find(has_over).expect("`session.inputs.reading` has a time in ms");
+        let given: Vec<_> = reading
+            .args()
+            .into_iter()
+            .map(|arg| if arg == "over" { number("500") } else { Written::Other })
+            .collect();
+        let said = wrong(reading, &given);
+        assert!(said.len() == 1 && said[0].contains("`q(\"500 ms\")`"), "500 s is 1000 times too much: {said:?}");
     }
 
     #[test]
     fn a_current_for_a_voltage_is_told_with_both() {
         let quantity = |text: &str| Written::Quantity(text.to_owned());
-        let said = wrong_quantity("level", &quantity("5 mA"), &unit("V"));
+        let said = wrong_quantity("level", &quantity("5 mA"), &unit("V"), "V");
         assert_eq!(said.as_deref(), Some("`level` takes a voltage, this is a current"));
-        assert_eq!(wrong_quantity("level", &quantity("3300 mV"), &unit("V")), None, "another prefix is right");
-        assert_eq!(wrong_quantity("level", &quantity("no quantity"), &unit("V")), None, "the run says what it is");
+        assert_eq!(wrong_quantity("level", &quantity("3300 mV"), &unit("V"), "V"), None, "another prefix is right");
+        assert_eq!(wrong_quantity("level", &quantity("no quantity"), &unit("V"), "V"), None, "the run says what it is");
     }
 
     #[test]
@@ -285,12 +313,12 @@ mod tests {
     #[test]
     fn too_many_and_too_few_arguments_are_told_apart() {
         let command = one_argument(false);
-        assert!(wrong_args(&command, &[Written::Other]).is_empty(), "one is right");
-        let many = wrong_args(&command, &[Written::Other, Written::Other]);
+        assert!(wrong(&command, &[Written::Other]).is_empty(), "one is right");
+        let many = wrong(&command, &[Written::Other, Written::Other]);
         assert!(many.len() == 1 && many[0].contains("too many arguments"), "{many:?}");
-        let few = wrong_args(&command, &[]);
+        let few = wrong(&command, &[]);
         assert!(few.len() == 1 && few[0].contains("too few arguments") && few[0].contains("`level`"), "{few:?}");
-        assert!(wrong_args(&one_argument(true), &[]).is_empty(), "one with a default may be left out");
+        assert!(wrong(&one_argument(true), &[]).is_empty(), "one with a default may be left out");
     }
 
     #[test]
@@ -308,16 +336,17 @@ mod tests {
     #[test]
     fn a_wrong_name_of_an_argument_is_named() {
         let map = |key: &str| [Written::Map(vec![(key.to_owned(), Written::Other)])];
-        assert!(wrong_args(&one_argument(false), &map("level")).is_empty(), "the right name");
-        let said = wrong_args(&one_argument(false), &map("levle"));
-        assert!(said.len() == 1 && said[0].contains("`levle`") && said[0].contains("`level`"), "{said:?}");
+        assert!(wrong(&one_argument(false), &map("level")).is_empty(), "the right name");
+        let said = wrong(&one_argument(false), &map("leevl"));
+        assert!(said.len() == 1 && said[0].contains("`leevl`") && said[0].contains("`level`"), "{said:?}");
     }
 
     #[test]
     fn no_command_of_the_app_is_told_wrong_about_values_it_cannot_know() {
-        for command in crate::fake_table().iter() {
+        let table = crate::fake_table();
+        for command in table.iter() {
             let given = vec![Written::Other; command.args().len()];
-            assert_eq!(wrong_args(command, &given), Vec::<String>::new(), "{}", command.path);
+            assert_eq!(wrong_args(command, &given, &table), Vec::<String>::new(), "{}", command.path);
         }
     }
 }

@@ -1,32 +1,36 @@
 //! A script as an analysis through the gate (SCR-4), in a language of the tests' own that counts its runs: a text is
-//! `mean`, which makes a series and an item, `mean` with more words behind it, or `broken`, which fails on line 3.
+//! `mean`, which makes a series and an item, `mean` with more words behind it, `nothing`, which makes no track, or
+//! `broken`, which fails on line 3.
 
 use crate::analyses::{analysed, assert_matches_the_menu};
 use crate::project::at;
-use crate::split::{a_round, converter};
+use crate::split::{a_round, converter, converter_at};
 use crate::{Bench, WALL_ZERO};
+use std::num::{NonZeroU16, NonZeroU32};
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 use sw_api::Scopewright as _;
 use sw_api_types::{SessionTime, TimeRange, TrackId, TrackRef};
+use sw_capture::{SeriesTrack, Tick, TrackHints};
 use sw_decode_api::DecoderKind;
 use sw_items::script::{ScriptItemOwned, Verdict};
 use sw_jobs::scripted::chosen;
 use sw_script::{Checked, Fault, FaultKind, Go, Host, Language, Limits, MadeData, MadeTrack, Samples, Table, Value};
 use sw_script_api::{
-    NewScriptOwned, ScriptId, ScriptRevision, ScriptRunOn, ScriptRunSpec, ScriptUse, Scripts as _, TextChangeOwned, TextPlace,
+    NewScriptOwned, SCRIPTS_MAX, ScriptId, ScriptRevision, ScriptRunOn, ScriptRunSpec, ScriptUse, Scripts as _, TextChangeOwned, TextPlace,
 };
 use sw_session_api::{
-    Analyses as _, AnalysisKind, AnalysisOfferOwned, AnalysisSettingsOwned, JobId, JobInfoOwned, JobStateOwned, Jobs as _, Project as _,
-    ResultLane, ScriptedInfoOwned, ScriptedSettingsOwned, Session as _, SessionError,
+    Analyses as _, AnalysisKind, AnalysisOfferOwned, AnalysisSettingsOwned, JobId, JobInfoOwned, JobStateOwned, Jobs as _, OFFERS_MAX,
+    Project as _, ResultLane, ScriptedInfoOwned, ScriptedSettingsOwned, Session as _, SessionError,
 };
 use sw_settings::{AnalysisSettings, SaveData, ScriptsSettings};
 use wire_weaver::CallContext;
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
 use ww_si::Nanos;
+use ww_tape::{Element, Magnitude};
 
 /// The tests' language.
 #[derive(Default)]
@@ -70,11 +74,14 @@ impl Language for Counts {
             let at = Some(TextPlace { line: 3, column: 1 });
             Fault { kind: FaultKind::Script, at, message: message.to_owned() }
         };
+        if text == "nothing" {
+            return Ok(Vec::new());
+        }
         if !text.starts_with("mean") {
             return Err(fault("not a word it knows"));
         }
         let span = input.span().ok_or_else(|| fault("no sample"))?;
-        let stats = input.stats(span.0, span.1).ok_or_else(|| fault("no sample in it"))?;
+        let stats = input.stats(span.0, span.1, &|_| true).ok_or_else(|| fault("no sample in it"))?;
         let series = MadeData::Series {
             unit: "V".to_owned(),
             points: vec![(span.0, stats.mean), (span.1, stats.mean)],
@@ -139,7 +146,12 @@ impl Lab {
 
     /// A series of one channel at 1 kHz that holds 0 to 99, its run closed.
     fn series(&self) -> TrackRef {
-        let (capture, mut writer, input) = converter(&self.bench, 1);
+        self.series_at((1, Tick(0)))
+    }
+
+    /// [Self::series] on the same track as the run of nonce `at.0`, from `at.1` on.
+    fn series_at(&self, at: (u64, Tick)) -> TrackRef {
+        let (capture, mut writer, input) = converter_at(&self.bench, 1, at);
         writer.push_samples(&(0..100).collect::<Vec<i16>>()).expect("written");
         drop(writer);
         capture.close().expect("closed");
@@ -247,7 +259,7 @@ async fn a_lane_that_is_no_series_offers_a_script_with_the_reason_it_cannot() {
 async fn the_commands_settings_replace_the_scripts_and_a_wrong_one_is_refused_by_its_name() {
     let lab = Lab::on(Bench::new());
     let (input, script) = (lab.series(), lab.script("mean").await);
-    for (given, key) in [("{\"levle\":2}", "levle"), ("{\"level\":\"high\"}", "level")] {
+    for (given, key) in [("{\"leevl\":2}", "leevl"), ("{\"level\":\"high\"}", "level")] {
         let refused = lab.try_start(input, script, given).await.expect_err("refused");
         assert!(format!("{refused:?}").contains(key), "it names {key}: {refused:?}");
     }
@@ -351,6 +363,70 @@ async fn a_cancelled_first_run_leaves_no_result() {
     assert_eq!(lab.bench.ended(job).await, JobStateOwned::Cancelled);
     assert_eq!((lab.all().await.len(), lab.language.runs()), (0, 0), "nothing half made is listed");
     assert!(!lab.shows(empty.output), "nor shown");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_part_that_was_stopped_begins_again_only_by_the_person() {
+    let lab = Lab::on(Bench::new());
+    let script = lab.script("mean").await;
+    let first = lab.made(lab.series(), script).await;
+    let placed = lab.series_at((2, Tick(1_000_000_000)));
+    assert_eq!(placed.track, first.input.track, "a second run on the lane");
+    let job = lab.try_start(placed, script, "").await.expect("the part it lacks");
+    lab.bench.served.session().jobs().cancel(&lab.cx, job).await.expect("it runs");
+    assert_eq!(lab.bench.ended(job).await, JobStateOwned::Cancelled);
+    a_round().await;
+    assert_eq!(lab.language.runs(), 1, "Stop holds");
+    let all = lab.all().await;
+    let part = all.iter().find(|part| part.input == placed).expect("the part is listed");
+    assert_eq!((all.len(), part.job, part.revision), (2, Some(job), ScriptRevision(0)), "stopped, nothing made");
+
+    let again = lab.try_start(placed, script, "").await.expect("begun");
+    assert_eq!(lab.bench.ended(again).await, JobStateOwned::Done, "the person starts it");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_script_that_makes_no_track_is_told_how_to_make_one() {
+    let lab = Lab::on(Bench::new());
+    let job = lab.try_start(lab.series(), lab.script("nothing").await, "").await.expect("begun");
+    lab.bench.ended(job).await;
+    assert!(why(&lab.job(Some(job)).await).contains("track(name"), "it names the call");
+}
+
+#[tokio::test(start_paused = true)]
+async fn more_offers_than_an_answer_holds_are_cut() {
+    let lab = Lab::on(Bench::new());
+    for nth in 0..SCRIPTS_MAX {
+        let new = NewScriptOwned {
+            name: short(&format!("script {nth}")),
+            used_as: ScriptUse::Analysis,
+            text: short("mean"),
+        };
+        lab.bench.served.scripts().create(&lab.cx, new).await.expect("it is made");
+    }
+    // nine series of 16 channels each, to draw the first against
+    let captures = lab.bench.commands.captures();
+    let clock = captures.file_clock(1);
+    let mut capture = captures.begin_file(1, clock, None).expect("a run");
+    captures.place_file(clock, Tick(0)).expect("placed");
+    let mut tracks = Vec::new();
+    for nth in ["0", "1", "2", "3", "4", "5", "6", "7", "8"] {
+        let shape = SeriesTrack {
+            label: "adc",
+            dimensions: &[("nth", nth)],
+            channels: NonZeroU16::new(16).expect("not 0"),
+            element: Element::I16,
+            rate: NonZeroU32::new(1_000).expect("not 0"),
+            scale: Magnitude::ONE,
+        };
+        let (track, mut writer) = capture.add_series(&shape, Tick(0), TrackHints::default()).expect("a track");
+        writer.push_samples(&[0_i16; 160]).expect("written");
+        tracks.push(track);
+    }
+    captures.show_open(capture.id(), &tracks, (clock, Tick(0))).expect("shown");
+    capture.close().expect("closed");
+    let offers = lab.bench.served.session().analyses().offers(&lab.cx, tracks[0]).await.expect("answered");
+    assert_eq!(offers.len(), OFFERS_MAX, "the first of them");
 }
 
 #[tokio::test(start_paused = true)]

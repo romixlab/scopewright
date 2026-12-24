@@ -4,7 +4,7 @@
 use crate::calls::{connection, invalid, wrong_state};
 use crate::state::Session;
 use sw_api_types::{EntryRef, LookupError};
-use sw_session::{ArgumentError, Doer, Editor, ItemError, Placed, Tapes, ThreadError};
+use sw_session::{ArgumentError, Doer, Editor, ItemError, Placed, TapeError, Tapes, ThreadError};
 use sw_session_api::ChangeKind;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
@@ -51,7 +51,8 @@ impl Session {
         refused: impl FnOnce(&ItemError) -> Option<E>,
     ) -> Result<T, CallError<E>> {
         let me = self.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
-        let doer = Doer { name: me.name.as_str(), kind: me.kind };
+        let name = self.kept_name(me.id);
+        let doer = Doer { name: &name, kind: me.kind };
         let by = Editor { actor: me.id, doer, now: self.clock.now() };
         let made = self.change_tapes(|tapes| edit(tapes, by));
         let made = made.map_err(|error| refused(&error).map_or_else(|| answer(&error, args), CallError::Api))?;
@@ -75,7 +76,7 @@ fn answer<E>(error: &ItemError, args: Args) -> CallError<E> {
         ItemError::Argument(ArgumentError::NameTooLong) => invalid(args.text, &reason),
         ItemError::Argument(_) | ItemError::Thread(ThreadError::NoTarget) => invalid(args.targets, &reason),
         ItemError::Thread(ThreadError::TagsOnReply) => invalid(args.tags, &reason),
-        ItemError::TakeBack(_) | ItemError::Thread(_) => wrong_state(&reason),
+        ItemError::TakeBack(_) | ItemError::Thread(_) | ItemError::Tape(TapeError::Moved) => wrong_state(&reason),
         ItemError::Lookup(_) | ItemError::ItemIds | ItemError::Encode(_) | ItemError::Store(_) | ItemError::Tape(_) => {
             internal(error).into()
         }

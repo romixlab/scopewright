@@ -11,7 +11,10 @@ use sw_api::Scopewright as _;
 use sw_api_types::{ActorKind, Face};
 use sw_commands::Served;
 use sw_panel_testkit::{Bench, Opened, until};
-use sw_script_api::{NewScriptOwned, ScriptId, ScriptRevision, ScriptRunOwned, ScriptUse, Scripts as _, TextChangeOwned};
+use sw_script_api::{
+    NewScriptOwned, ScriptId, ScriptRevision, ScriptRunId, ScriptRunOn, ScriptRunOwned, ScriptRunSpec, ScriptUse, Scripts as _,
+    TextChangeOwned,
+};
 use sw_script_rhai::Rhai;
 use sw_script_ui::ScriptWidget;
 use sw_settings::ScriptsSettings;
@@ -105,6 +108,40 @@ impl Session {
         block_on(self.served().scripts().runs(&CallContext::local()))
             .expect("the runs are listed")
             .into_inner()
+    }
+
+    /// Somebody runs `script` apart from the tile.
+    pub(crate) fn run(&self, script: ScriptId) -> ScriptRunId {
+        let (cx, served) = (CallContext::local(), self.served());
+        block_on(async {
+            let revision = served.scripts().get(&cx, script).await?.info.revision;
+            let spec = ScriptRunSpec { script, revision, on: ScriptRunOn::Session, seen: true };
+            served.scripts().run(&cx, spec).await
+        })
+        .expect("it starts")
+    }
+
+    /// Somebody lets the held `run` go on, apart from the tile.
+    pub(crate) fn goes_on(&self, run: ScriptRunId) {
+        block_on(self.served().scripts().pause(&CallContext::local(), run, false)).expect("it goes on");
+    }
+
+    pub(crate) fn stop(&self, run: ScriptRunId) {
+        block_on(self.served().scripts().stop(&CallContext::local(), run)).expect("it is told to stop");
+    }
+
+    /// Takes the dongle away, with its commands.
+    pub(crate) fn unplug(&self) {
+        self.0.unplug();
+    }
+
+    pub(crate) fn plug(&self) {
+        self.0.plug();
+    }
+
+    /// The mode of the dongle's plug VBUS, as its debug text.
+    pub(crate) fn mode(&self) -> String {
+        self.0.mock.look(|state| format!("{:?}", state.plug_vbus_mode))
     }
 
     /// An agent called Claude in a tile of the project, and the tile's hold on it.

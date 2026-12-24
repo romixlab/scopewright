@@ -16,10 +16,12 @@ use sw_capture::{Captures, Tick, TickSpan};
 use sw_items::script::{SCRIPT_ITEM_PATH, ScriptItemOwned};
 use sw_script::{MadeData, MadeTrack};
 use sw_script_api::{ScriptId, ScriptRevision};
-use sw_session_api::ResultLane;
+use sw_session_api::{ResultLane, SCRIPT_TRACKS_MAX};
 use wire_weaver::shrink_wrap::SerializeShrinkWrapOwned;
 use ww_api::prelude::*;
+use ww_si::Count;
 use ww_si::exact_units::Ratio64;
+use ww_si::units::Item;
 use ww_tape::summary::{SeriesStats, SeriesSummarySpec};
 use ww_tape::{
     ClockNum, DimensionOwned, Element, ElementDesc, Ends, EventsDef, GridDefOwned, ItemsOwned, Magnitude, TrackDefOwned, TrackKey,
@@ -132,7 +134,7 @@ pub(super) struct Written {
     /// The tracks, in the order the script made them; never empty.
     pub(super) tracks: Vec<TrackRef>,
     /// The values and items on all of them.
-    pub(super) items: u64,
+    pub(super) items: Count<Item, u64>,
 }
 
 impl Written {
@@ -181,7 +183,7 @@ pub(super) fn write(target: &Target<'_>, options: RunOptions, made: Vec<MadeTrac
     match on.all(made) {
         Ok((tracks, items)) => Ok(Written {
             tracks: tracks.into_iter().map(|track| TrackRef { run, track }).collect(),
-            items,
+            items: Count::new(items),
         }),
         Err(error) => {
             // closed first: a run still written is not dropped
@@ -454,11 +456,14 @@ fn record(target: &Target<'_>, input: &TrackDefOwned) -> Result<RunRecordOwned, 
 }
 
 /// The tracks of a script's run `run` of `store`, in the script's order, and how many values and items they hold;
-/// `None` for a run that does not read.
+/// `None` for a run that does not read, and for one of more tracks than a script makes: a file can hold any.
 pub(super) fn tracks_of(store: &Store, run: RunId) -> Option<(Vec<TrackRef>, u64)> {
     let described = store.described(run).ok()?;
     let ours = described.tracks.values().filter(|def| def.key == TrackKey(TRACK_KEY));
     let tracks: Vec<TrackRef> = ours.map(|def| TrackRef { run, track: track_def_id(def) }).collect();
+    if tracks.len() > SCRIPT_TRACKS_MAX {
+        return None;
+    }
     let held = store.read_run(run).ok()?;
     let ends = tracks.iter().map(|track| held.chain_of(track.track).sealed_end(track.track));
     let items = ends.map(|end| end.map_or(0, |end| end.items)).sum();
@@ -471,6 +476,28 @@ mod tests {
 
     fn at(ticks: &[i64]) -> Vec<(i64, f64)> {
         ticks.iter().map(|tick| (*tick, 0.0)).collect()
+    }
+
+    #[test]
+    fn a_run_of_more_tracks_than_a_script_makes_is_no_result() {
+        let (captures, input) = crate::scripted::samples::tests::recorded(&[1, 2, 3]);
+        let settings = SettingsOwned {
+            script: ScriptId(1),
+            revision: ScriptRevision(1),
+            settings: String::new(),
+            lane: ResultLane(0),
+            span: None,
+        };
+        let target = Target { captures: &captures, input, range: None, settings: &settings };
+        let listed = |count: usize| {
+            let track = |nth: usize| MadeTrack { name: format!("t{nth}"), data: MadeData::Items(Vec::new()) };
+            let nonce = count as u64 + 100;
+            let made = (0..count).map(track).collect();
+            let written = write(&target, captures.run_options(nonce), made, &|| false).expect("written");
+            tracks_of(captures.store(), written.output().run).map(|(tracks, _)| tracks.len())
+        };
+        assert_eq!(listed(SCRIPT_TRACKS_MAX), Some(SCRIPT_TRACKS_MAX), "the most a script makes");
+        assert_eq!(listed(SCRIPT_TRACKS_MAX + 2), None, "no script made that many");
     }
 
     #[test]

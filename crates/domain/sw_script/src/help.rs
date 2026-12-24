@@ -2,7 +2,7 @@
 
 pub mod shape;
 
-use crate::help::shape::{Member, Shape, written};
+use crate::help::shape::{Member, Shape, WRITTEN_VALUES_MAX, written};
 use crate::table::{ANY_INDEX, Command, CommandKind, Table};
 use crate::value::Value;
 use serde_json::Value as Json;
@@ -41,10 +41,16 @@ pub struct Argument {
     pub is_optional: bool,
 }
 
+/// The wait for an error, which the language has and no model.
+const WAIT_ERROR: &str = "session.wait_error";
+
 /// The help of the command `path` names, whatever stands in its indices; `devices.` before a role may be left out.
 #[must_use]
 pub fn help(path: &str, table: &Table) -> Option<Help> {
-    let command = table.command(&table.rooted(path))?;
+    let rooted = table.rooted(path);
+    let Some(command) = table.command(&rooted) else {
+        return (rooted == WAIT_ERROR).then(wait_error);
+    };
     let docs: Vec<&str> = command.item.docs.iter().map(|line| line.strip_prefix(' ').unwrap_or(line)).collect();
     let takes = arguments_doc(command);
     let members = takes.as_ref().map(|doc| in_order(command, Shape::of(doc))).unwrap_or_default();
@@ -56,8 +62,30 @@ pub fn help(path: &str, table: &Table) -> Option<Help> {
         value: value.as_ref().map(|doc| Shape::of(doc).words()).unwrap_or_default(),
         effects: command.effects,
         does: does(command),
-        example: example(&path.replace(ANY_INDEX, "[0]"), command, &members, value.as_ref().map(Shape::of)),
+        example: example(&table.spelled(path).replace(ANY_INDEX, "[0]"), command, &members, value.as_ref().map(Shape::of)),
     })
+}
+
+/// The help of the wait for an error, a function of the language that reads like a command.
+fn wait_error() -> Help {
+    let argument = |name: &str, takes: &str, about: &str| Argument {
+        name: name.to_owned(),
+        takes: takes.to_owned(),
+        about: about.to_owned(),
+        is_optional: false,
+    };
+    Help {
+        path: WAIT_ERROR.to_owned(),
+        docs: "Waits for the next error of a device, a source or a track, and gives it; () when none came within the time.".to_owned(),
+        arguments: vec![
+            argument("role", "a text", "The name of the device, the source or the track."),
+            argument("at_most", "a quantity in s", "The longest wait."),
+        ],
+        value: String::new(),
+        effects: Effects::READ,
+        does: "changes nothing".to_owned(),
+        example: format!("{WAIT_ERROR}(\"pw0\", q(\"1 s\"));"),
+    }
 }
 
 /// The schema of the arguments of `command`, an object by name; `None` for what takes none, or has a type no script
@@ -72,6 +100,9 @@ pub(crate) fn arguments_doc(command: &Command) -> Option<Json> {
 
 /// The schema of what a property holds, a stream gives or a sink takes; `None` for a method and an array.
 pub(crate) fn value_doc(command: &Command) -> Option<Json> {
+    if command.kind == CommandKind::Array {
+        return None;
+    }
     let ty = match &command.item.kind {
         ApiItemKindOwned::Property { ty, .. }
         | ApiItemKindOwned::Stream { ty, .. }
@@ -85,7 +116,9 @@ pub(crate) fn value_doc(command: &Command) -> Option<Json> {
 /// Whether `command` is a property a script may write.
 pub(crate) fn is_writable(command: &Command) -> bool {
     match &command.item.kind {
-        ApiItemKindOwned::Property { access, .. } => !matches!(access, PropertyAccess::Const | PropertyAccess::ReadOnly { .. }),
+        ApiItemKindOwned::Property { access, .. } if command.kind == CommandKind::Property => {
+            !matches!(access, PropertyAccess::Const | PropertyAccess::ReadOnly { .. })
+        }
         _ => false,
     }
 }
@@ -126,12 +159,14 @@ fn example(path: &str, command: &Command, arguments: &[Member<'_>], value: Optio
 fn given(arguments: &[Member<'_>]) -> String {
     let needed: Vec<_> = arguments.iter().filter(|argument| argument.is_required).collect();
     let is_in_order = arguments.iter().take(needed.len()).all(|argument| argument.is_required);
+    // one limit for all of them
+    let mut left = WRITTEN_VALUES_MAX;
+    let examples = needed.iter().map(|argument| (argument.name.to_owned(), argument.shape.example_of(&mut left)));
+    let examples: Vec<(String, Value)> = examples.collect();
     if is_in_order {
-        needed.iter().map(|argument| written(&argument.shape.example())).collect::<Vec<_>>().join(", ")
+        examples.iter().map(|(_, value)| written(value)).collect::<Vec<_>>().join(", ")
     } else {
-        written(&Value::Map(
-            needed.iter().map(|argument| (argument.name.to_owned(), argument.shape.example())).collect(),
-        ))
+        written(&Value::Map(examples))
     }
 }
 
@@ -187,6 +222,17 @@ mod tests {
         assert_eq!(new.does, "changes the session or the app");
         assert_eq!(told("session.list").does, "changes nothing");
         assert!(help("session.nothing", &fake_table()).is_none(), "no command, no help");
+    }
+
+    #[test]
+    fn the_wait_for_an_error_has_help_too() {
+        let wait = told("session.wait_error");
+        assert_eq!(wait.example, r#"session.wait_error("pw0", q("1 s"));"#);
+        assert_eq!(
+            wait.arguments.iter().map(|argument| argument.name.as_str()).collect::<Vec<_>>(),
+            ["role", "at_most"]
+        );
+        assert_eq!(wait.does, "changes nothing");
     }
 
     #[test]

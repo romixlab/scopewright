@@ -44,6 +44,7 @@ pub(super) fn spill_text(note: &SpillNote) -> String {
         SpillWhy::Asked => format!("session.project.spill moved its {held} in RAM"),
         SpillWhy::Opened => format!("a file opened into it moved its {held} in RAM first"),
         SpillWhy::Compared => format!("a comparison attached it and moved its {held} in RAM"),
+        SpillWhy::Copied => format!("a span saved from it did not fit its RAM limit and moved its {held} in RAM first"),
         SpillWhy::Unknown(_) => format!("its {held} in RAM moved for a reason this build does not know"),
     };
     let at = ve_basics::countdown(0, note.at.raw() / 1_000_000_000);

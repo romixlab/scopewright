@@ -32,10 +32,8 @@ pub struct Walk {
     pub bytes: u64,
     max: u64,
     /// The captured values seen, by their address: a closure can capture itself.
-    // spirit-level: allow(exact-units-plain-number) addresses, compared and nothing else
     seen: BTreeSet<usize>,
     /// The values met.
-    // spirit-level: allow(exact-units-plain-number) a count of values, turned into steps
     pub values: u64,
     /// Whether a function or a captured value was met: what it holds can change from elsewhere.
     pub is_open: bool,

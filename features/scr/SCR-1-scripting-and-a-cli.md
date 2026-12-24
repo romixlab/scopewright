@@ -16,8 +16,9 @@ tests:
   - crates/domain/sw_link/tests/it/script.rs
   - crates/domain/sw_script_rhai/tests/it/gate.rs
   - crates/domain/sw_script_rhai/tests/it/limits.rs
-  - crates/domain/sw_commands/tests/it/made.rs
+  - crates/domain/sw_commands/tests/it/made/mod.rs
   - crates/domain/sw_commands/tests/it/save_span.rs
+  - crates/domain/sw_commands/tests/it/wait_item.rs
   - crates/ui/sw_script_ui/tests/it/tile.rs
   - crates/product/scopewright/tests/it/script_cli.rs
 related: [AI-1, AI-6, SCR-3, SCR-4, SCR-5, DEC-6]
@@ -48,10 +49,13 @@ network, no import and no `eval`.
   shows that list, marked where the list grew.
 - Completion and help come from the command table of the open project, so a device's commands are in them.
 - A script and an agent make tracks, append values, save a span of time as a tape of its own and wait for an item. Made
-  tracks save with the project.
+  tracks save with the project. A saved span that does not fit the session's RAM limit spills it to disk, or is
+  refused without one, so it never ends a recording.
+- What scripts and agents append and save as a span has one limit per session: 4 GiB, or a quarter of the RAM limit where
+  the session drops its oldest data. What goes past it is refused before it is written.
 - After a run, properties go back to their value from before by the setting, and the tile lists what is still on.
 - A long output continues in a file under the session's folder.
 - `scopewright script check` and `script test` check a script and run it on the demo dongle, without a window.
 
-Missing: `script run` against an open window (SCR-3), an undo of made tracks after a save (SCR-8), and spectrograms,
-keyed states and byte tracks in a saved span.
+Missing: `script run` against an open window (SCR-3), an undo of made tracks (SCR-8) and of a saved span
+after a save, and spectrograms, keyed states and byte tracks in a saved span.

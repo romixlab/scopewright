@@ -20,7 +20,7 @@ mod tests;
 
 use crate::batched::{Entry, TimedEntries};
 use crate::head::HeadClock;
-use crate::{DeviceSource, Extent, Tick};
+use crate::{CaptureError, DeviceSource, Extent, Tick};
 use core::pin::Pin;
 use core::task::{Context, Poll};
 use eventfull_store::{EventsWriter, Refused, StoreError};
@@ -200,6 +200,21 @@ impl Recorder {
             });
         }
         (Self { slots, _running: running }, Box::pin(Run { lanes, stopped, now }))
+    }
+
+    /// Seals what its tracks hold, so that it is in the store's bytes; the recording goes on. A property's first
+    /// value whose time is not known yet ([Input::items]) stays held.
+    ///
+    /// # Errors
+    ///
+    /// [CaptureError::Store] when a chunk cannot be written; the tracks before it are sealed.
+    pub fn seal(&self) -> Result<(), CaptureError> {
+        for (_, slot) in &self.slots {
+            if let Some(track) = crate::locked(slot).as_mut() {
+                track.writer.seal()?;
+            }
+        }
+        Ok(())
     }
 }
 

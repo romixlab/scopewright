@@ -8,7 +8,7 @@ use crate::language::{Checked, Named, Noted};
 use crate::output::clipped;
 use crate::table::Table;
 use std::collections::BTreeSet;
-use sw_api_types::{ActorId, Effects};
+use sw_api_types::{ActorId, Effects, is_hidden};
 use sw_script_api::{
     CheckReportOwned, CommandCallOwned, FINDINGS_MAX, FindingOwned, MESSAGE_MAX, ScriptErrorOwned, ScriptRevision, ScriptUse, Severity,
     TextPlace,
@@ -31,6 +31,7 @@ pub fn common(text: &str, used_as: ScriptUse, checked: &mut Checked) {
             .findings
             .push(warn(first, format!("the first line does not name the version: `{}`", crate::head::first_line()))),
     }
+    checked.findings.extend(hidden(text));
     if used_as != ScriptUse::Program {
         let refused = checked.calls.drain(..).map(|call| Noted {
             severity: Severity::Error,
@@ -39,6 +40,41 @@ pub fn common(text: &str, used_as: ScriptUse, checked: &mut Checked) {
         });
         checked.findings.extend(refused);
     }
+}
+
+/// The warning about the characters of `text` that do not show, or that change how the text around them reads: it may do
+/// something else than it seems to. One for all of them, so they push no other finding out of the report.
+fn hidden(text: &str) -> Option<Noted> {
+    let (mut line, mut column, mut count) = (1_u32, 0_u32, 0_usize);
+    let mut first = None;
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        column = column.saturating_add(1);
+        match c {
+            '\n' => {
+                line = line.saturating_add(1);
+                column = 0;
+            }
+            '\t' => {}
+            '\r' if chars.peek() == Some(&'\n') => {}
+            c if c.is_control() || is_hidden(c) => {
+                count += 1;
+                first = first.or(Some((TextPlace { line, column }, u32::from(c))));
+            }
+            _ => {}
+        }
+    }
+    let (at, code) = first?;
+    let many = if count > 1 {
+        format!("{count} hidden characters, the first is")
+    } else {
+        "a hidden character,".to_owned()
+    };
+    Some(Noted {
+        severity: Severity::Warning,
+        at: Some(at),
+        message: format!("{many} U+{code:04X}: the text may do something else than it seems to"),
+    })
 }
 
 /// Whether `checked` lets the script run.
@@ -57,21 +93,25 @@ pub fn message(message: &str) -> MaxLen<String, MESSAGE_MAX> {
     MaxLen::new(clipped(message, MESSAGE_MAX).to_owned()).expect("it is cut to MESSAGE_MAX")
 }
 
-/// `path` as a script writes it: a device by its role alone.
+/// `path` as a script writes it: a device by its role alone, or by `devices["bench-left"]` when the role is no name.
 #[must_use]
-pub fn as_written(path: &str) -> &str {
-    path.strip_prefix("devices.").unwrap_or(path)
+pub(crate) fn as_written(path: &str, table: &Table) -> String {
+    let spelled = table.spelled(path);
+    spelled.strip_prefix("devices.").map_or_else(|| spelled.clone(), str::to_owned)
 }
 
 /// What a check says about `path`, which names nothing: with the name that was meant by its first wrong part, when one
 /// is near.
 #[must_use]
 pub fn no_such(path: &str, table: &Table) -> String {
-    let written = as_written(path);
-    match table.nearest(path) {
-        Some(near) => format!("`{written}` names no command, did you mean `{near}`?"),
-        None => format!("`{written}` names no command"),
-    }
+    let written = as_written(path, table);
+    let near = table.nearest(path).map(|near| format!(", did you mean `{near}`?"));
+    let cut = if table.is_cut_at(path) {
+        " (some commands there were left out: too many, or with a name no script can write)"
+    } else {
+        ""
+    };
+    format!("`{written}` names no command{cut}{}", near.unwrap_or_default())
 }
 
 /// Warns in `checked` about each command that switches something on, when the script gives no `on_end`: a stop or an
@@ -86,13 +126,19 @@ pub fn left_on(checked: &mut Checked, table: &Table) {
         let Some(off) = crate::end::off_for(path, table).filter(|_| told.insert(path)) else {
             continue;
         };
-        let (path, off) = (as_written(path), as_written(&off));
+        let (path, off) = (as_written(path, table), as_written(&off, table));
         checked.findings.push(Noted {
             severity: Severity::Warning,
             at: Some(*at),
             message: format!("`{path}` is still on after a stop or an error: add `on_end(|| {off}())`"),
         });
     }
+}
+
+/// Adds to `checked` what an agent took away since the person last ran the script: no line that is left shows it.
+pub fn taken_away(checked: &mut Checked, taken_away: Option<String>) {
+    let of_all = |message| Noted { severity: Severity::Warning, at: None, message };
+    checked.findings.extend(taken_away.map(of_all));
 }
 
 /// `checked`, of the revision `revision`, as the command answers it. `changed_by` gives the agent that changed the line
@@ -165,6 +211,42 @@ mod tests {
     }
 
     #[test]
+    fn a_hidden_character_is_told_with_its_place() {
+        let of = |text: &str| hidden(text).map(|noted| (noted.at.expect("it has a place"), noted.message));
+        let (at, said) = of("let a = 1;\n// \u{202e}on\u{200b}").expect("two are hidden");
+        assert_eq!(at, TextPlace { line: 2, column: 4 });
+        assert!(said.starts_with("2 hidden characters") && said.contains("U+202E"), "{said}");
+        assert!(of("print(1);\r// seen").is_some(), "a return alone starts a line some programs do not show");
+        assert_eq!(of("let a = \"µ é 電\";\r\n\tprint(a);\n"), None, "all of it shows");
+        let mut checked = Checked::default();
+        common(&format!("{}\n\u{200b}", crate::head::first_line()), ScriptUse::Program, &mut checked);
+        assert_eq!(checked.findings.len(), 1, "the check tells it: {checked:?}");
+        assert!(first_error(&checked).is_none(), "a warning lets it run");
+    }
+
+    #[test]
+    fn a_role_that_is_no_name_is_written_in_brackets() {
+        let mut table = crate::fake_table();
+        let model = table.iter().next().expect("a command").model.clone();
+        for role in ["bench-left", "pw0"] {
+            table.add(&format!("devices.{role}."), &[], &model);
+        }
+        assert_eq!(as_written("devices.bench-left.session.new", &table), "devices[\"bench-left\"].session.new");
+        assert_eq!(as_written("devices.pw0.session.new", &table), "pw0.session.new");
+        assert!(no_such("devices.bench-left.sessoin", &table).starts_with("`devices[\"bench-left\"].sessoin` names no command"));
+    }
+
+    #[test]
+    fn a_name_that_may_have_been_left_out_is_told_so() {
+        let mut table = crate::fake_table();
+        let mut model = (*table.iter().next().expect("a command").model).clone();
+        assert!(!no_such("session.qqqqqqqq", &table).contains("left out"), "the app's own are all there");
+        model.root.items[0].ident = "no name".to_owned();
+        table.add("devices.pw0.", &[], &std::sync::Arc::new(model));
+        assert!(no_such("devices.pw0.qqqqqqqq", &table).contains("left out"), "the device has more");
+    }
+
+    #[test]
     fn a_call_carries_the_agent_that_changed_its_line() {
         let named = |line| Named {
             at: TextPlace { line, column: 1 },
@@ -176,6 +258,16 @@ mod tests {
         let report = report(&checked, ScriptRevision(1), true, &|at| (at.line == 2).then_some(agent));
         let by: Vec<_> = report.calls.iter().map(|call| call.changed_by).collect();
         assert_eq!(by, [None, Some(agent)], "only the second line is the agent's");
+    }
+
+    #[test]
+    fn what_an_agent_took_away_is_said_first_and_lets_the_script_run() {
+        let mut checked = Checked::default();
+        common("print(1)", ScriptUse::Program, &mut checked);
+        taken_away(&mut checked, Some("a line went".to_owned()));
+        assert!(first_error(&checked).is_none(), "a warning lets it run");
+        let report = report(&checked, ScriptRevision(1), false, &|_| None);
+        assert_eq!(report.findings[0].error.message.as_str(), "a line went", "a long list never pushes it out");
     }
 
     #[test]

@@ -9,3 +9,6 @@ never meets the hub of the person who runs the tests. Its one device lives in th
 `CLOCK`, and its two streams carry what the test sends, one of them stamped by that clock. The hub lists the device
 once something opened it, and lists the USB devices of the PC too, so a test looks its device up by key and never
 counts the list.
+
+`NetworkDevice::start` serves the same device over a WebSocket on an address of this PC, as a device on the network
+does, with no hub.

@@ -2,9 +2,9 @@
 //! it.
 //!
 //! An agent's script has the agent's rules and grants, and stops with it: once the agent is stopped or gone, what was
-//! granted to its script ends too, and the script may only read. A person's script does what the person may
-//! do from a panel, without a question for the commands the person saw listed ([Trust]). No script ever makes a
-//! permanent change.
+//! granted to its script ends too, and the script may only read and take back what it did ([Actors::cleans_up]). A
+//! person's script does what the person may do from a panel, without a question for the commands the person saw listed
+//! ([Trust]). No script ever makes a permanent change.
 
 use crate::policy::{self, Decided, Device};
 use crate::registry::{Connection, JoinError, Joining, Registry};
@@ -42,6 +42,12 @@ struct Behalf {
     trust: Trust,
     /// The roles that got another device since it started.
     moved: Vec<String>,
+    /// The path of the call that takes back what the run did, while the app makes it.
+    cleans_up: Option<String>,
+    /// Whoever started it is an agent on another PC.
+    is_far: bool,
+    /// The agent or tool that started it left, for good: one that joins under its name later is another.
+    is_left: bool,
 }
 
 /// The scripts that run.
@@ -59,7 +65,7 @@ pub(crate) struct Ruled {
     pub(crate) decided: Decided,
     /// Whose grants cover it besides the script's own.
     pub(crate) of: ActorId,
-    /// Whoever started it is stopped, or is an agent that left.
+    /// It or whoever started it is stopped, or is an agent that left, and the call takes back nothing the run did.
     pub(crate) stopped: bool,
 }
 
@@ -77,9 +83,21 @@ impl Scripts {
         self.ended.push_back((script, ended.name));
     }
 
+    /// Notes that `of`, an agent or a tool, left: the runs it started may do no more.
+    pub(crate) fn left(&mut self, of: ActorId) {
+        for behalf in self.running.iter_mut().filter(|behalf| behalf.of == of) {
+            behalf.is_left = true;
+        }
+    }
+
     /// The runs that `of` started.
     pub(crate) fn started_by(&self, of: ActorId) -> Vec<ActorId> {
         self.running.iter().filter(|behalf| behalf.of == of).map(|behalf| behalf.script).collect()
+    }
+
+    /// Whoever started `script`; `None` for no script.
+    pub(crate) fn starter_of(&self, script: ActorId) -> Option<ActorId> {
+        self.of(script).map(|behalf| behalf.of)
     }
 
     /// Notes that `role` has another device now, or none: what a person saw listed for it holds no more.
@@ -89,6 +107,18 @@ impl Scripts {
                 behalf.moved.push(role.to_owned());
             }
         }
+    }
+
+    /// The runs that are stopped, or whose starter is.
+    fn stopped(&self, registry: &Registry) -> Vec<ActorId> {
+        let is_stopped = |actor| registry.get(actor).is_some_and(|info| info.stopped);
+        let stopped = self.running.iter().filter(|behalf| is_stopped(behalf.script) || is_stopped(behalf.of));
+        stopped.map(|behalf| behalf.script).collect()
+    }
+
+    /// Whether `script` runs for an agent on another PC.
+    pub(crate) fn is_far(&self, script: ActorId) -> bool {
+        self.of(script).is_some_and(|behalf| behalf.is_far)
     }
 
     fn of(&self, script: ActorId) -> Option<&Behalf> {
@@ -115,19 +145,33 @@ pub(crate) fn ruled(state: &State, actor: &ActorInfoOwned, (device, path): (Devi
     } else {
         policy::decide(&state.rules, starter, device, effects)
     };
-    let gone = starter.kind != ActorKind::Person && !state.registry.is_connected(behalf.of);
-    Some(Ruled { decided, of: behalf.of, stopped: starter.stopped || gone })
+    let stopped = actor.stopped || starter.stopped || behalf.is_left;
+    Some(behalf.ruled(decided, (device, path), stopped))
 }
 
 impl Behalf {
+    /// What holds for a call at `path` of `device` that is `decided` so, of a run that is `stopped`: when it takes back
+    /// what the run did, it needs no question, which nobody would answer in time. What the policy refuses stays refused.
+    fn ruled(&self, decided: Decided, (device, path): (Device<'_>, &str), stopped: bool) -> Ruled {
+        let is_back = self.cleans_up.as_deref() == Some(path) && !self.has_moved(device);
+        let may = matches!(decided.decision, Decision::Allow | Decision::Ask);
+        if stopped && is_back && may {
+            let decided = Decided { decision: Decision::Allow, asked: Effects::NONE };
+            return Ruled { decided, of: self.of, stopped: false };
+        }
+        Ruled { decided, of: self.of, stopped }
+    }
+
+    /// Whether `device` is a role that got another device since the run started.
+    fn has_moved(&self, device: Device<'_>) -> bool {
+        matches!(device, Device::Role { name, .. } if self.moved.iter().any(|role| role == name))
+    }
+
     /// Whether a call at `path` of `device` needs no question.
     fn covers(&self, device: Device<'_>, path: &str) -> bool {
         match &self.trust {
             Trust::Every => true,
-            Trust::Listed(paths) => {
-                let moved = matches!(device, Device::Role { name, .. } if self.moved.iter().any(|role| role == name));
-                !moved && paths.iter().any(|listed| same_path(listed, path))
-            }
+            Trust::Listed(paths) => !self.has_moved(device) && paths.iter().any(|listed| same_path(listed, path)),
             Trust::Asks => false,
         }
     }
@@ -170,12 +214,49 @@ impl Actors {
         let joining = Joining { name, kind: ActorKind::Tool, face: Face::Script, client: None };
         let max = self.settings.connected_max.min(ACTORS_MAX);
         self.change(|state| {
+            let is_far = state.registry.is_far(of);
             let of = starter(&state.registry, &state.scripts, of)?;
             let script = state.registry.join(connection, &joining, max, now)?;
             let name = state.registry.get(script).map(|info| info.name.as_str().to_owned()).unwrap_or_default();
-            state.scripts.running.push(Behalf { script, name, of, trust: trust.bounded(), moved: Vec::new() });
+            state.scripts.running.push(Behalf {
+                script,
+                name,
+                of,
+                trust: trust.bounded(),
+                moved: Vec::new(),
+                cleans_up: None,
+                is_far,
+                is_left: false,
+            });
             Ok(script)
         })
+    }
+
+    /// The app says that the next call of the script on `connection`, at `path`, takes back what its run did: switches
+    /// off what it switched on, or writes a property it wrote back or off. Such a call is let through also when the
+    /// script or whoever started it is stopped or left, on the device the role had when it started. `None` once the
+    /// call is answered. Only the app's own host of the run says this, never a script.
+    pub fn cleans_up(&self, connection: Connection, path: Option<&str>) {
+        let mut state = self.lock();
+        let Some(script) = state.registry.on(connection).map(|info| info.id) else {
+            return;
+        };
+        if let Some(behalf) = state.scripts.running.iter_mut().find(|behalf| behalf.script == script) {
+            behalf.cleans_up = path.map(str::to_owned);
+        }
+    }
+
+    /// The scripts that are stopped, or whose starter is: their runs are to end.
+    pub fn scripts_stopped(&self) -> Vec<ActorId> {
+        let state = self.lock();
+        state.scripts.stopped(&state.registry)
+    }
+
+    /// The scripts that still run after the agent or tool that started them left, for the host to end.
+    pub fn scripts_left(&self) -> Vec<ActorId> {
+        let state = self.lock();
+        let left = state.scripts.running.iter().filter(|behalf| behalf.is_left);
+        left.map(|behalf| behalf.script).collect()
     }
 
     /// Whoever started the script `actor`, while it runs: its questions show where theirs do.
@@ -230,6 +311,9 @@ mod tests {
                 of: ActorId(u64::MAX),
                 trust: Trust::Asks,
                 moved: Vec::new(),
+                cleans_up: None,
+                is_far: false,
+                is_left: false,
             });
             scripts.ended(id);
         }

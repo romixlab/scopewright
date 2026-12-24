@@ -154,8 +154,13 @@ fn params(name: &'static str, args: Value) -> CallToolRequestParams {
     params
 }
 
-/// The text a tool answered.
+/// The text a tool answered, without the mark that it is data.
 fn text(result: &CallToolResult) -> String {
+    texts(result).first().copied().unwrap_or_default().to_owned()
+}
+
+/// Every text block of `result`.
+fn texts(result: &CallToolResult) -> Vec<&str> {
     result.content.iter().filter_map(|block| block.as_text()).map(|text| text.text.as_str()).collect()
 }
 

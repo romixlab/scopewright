@@ -11,7 +11,9 @@ use std::sync::Mutex;
 use sw_api_types::{SessionTime, TrackId, TrackRef};
 use sw_capture::eventfull_store::{HeldRun, NumberBufs, StoreError, zero_of};
 use sw_capture::{Captures, Tick, TickSpan};
-use sw_script::{Edge, Samples, Stats};
+use sw_script::analysis::Spend;
+use sw_script::{Edge, Samples, Stats, Steps};
+use ww_si::units::Sample;
 use ww_si::{Count, Nanos};
 use ww_tape::{ElementDesc, ItemNum, ItemsOwned, SeriesTimeline};
 
@@ -19,6 +21,10 @@ use crate::work::locked;
 
 /// Most samples read one by one without a look at their summary: reading them costs no more than finding their nodes.
 const SCAN_MAX: u64 = 1 << 14;
+/// Steps of a script that one read of the store counts as, beside what it reads.
+const READ_STEPS: u64 = 64;
+/// Samples, or stretches of them, that count as one step.
+const PER_STEP: u64 = 8;
 
 /// Why a series is not one a script reads.
 #[derive(Debug)]
@@ -64,6 +70,10 @@ pub(super) struct StoreSamples {
     /// The ticks read alone, of a result over a span.
     window: Option<TickSpan>,
     timeline: SeriesTimeline,
+    /// How many stretches the timeline has.
+    stretches: u64,
+    /// From the first sample read to the last.
+    whole: Option<(SessionTime, SessionTime)>,
     /// The levels of its summaries, ascending, each with the samples of a node.
     levels: Vec<(u8, u64)>,
     /// The first read that failed: a script's call has no way to say so.
@@ -74,7 +84,7 @@ pub(super) struct StoreSamples {
 #[derive(Clone, Copy)]
 struct Node {
     first: u64,
-    items: u64,
+    items: Count<Sample, u64>,
     min: f64,
     max: f64,
     sum: f64,
@@ -99,6 +109,20 @@ trait Collect {
     fn samples(&mut self, first: u64, values: &[f64]) -> bool;
 }
 
+/// A walk under way.
+struct Walk<'w> {
+    bufs: NumberBufs,
+    take: &'w mut dyn Collect,
+    spend: Spend<'w>,
+}
+
+impl Walk<'_> {
+    /// Counts a read that costs `steps`, before it is done: whether the script goes on.
+    fn pays(&self, steps: u64) -> bool {
+        (self.spend)(Steps::new(steps.saturating_add(READ_STEPS)))
+    }
+}
+
 impl StoreSamples {
     /// The series of `input` in `captures` as it is now, `window` of it where one is given.
     ///
@@ -120,22 +144,33 @@ impl StoreSamples {
         };
         let (timeline, _damaged) = reader.series_timeline(input.track)?;
         let levels = reader.series_levels(input.track)?;
-        Ok(Self {
+        let mut samples = Self {
             track: input.track,
             element,
             unit,
             shift: place.shift.0,
             window,
+            stretches: timeline.stretches().len() as u64,
+            whole: None,
             timeline,
             levels,
             failed: Mutex::default(),
             held,
-        })
+        };
+        samples.whole = samples.read_span();
+        Ok(samples)
     }
 
     /// The first read that failed since the last call.
     pub(super) fn failure(&self) -> Option<StoreError> {
         locked(&self.failed).take()
+    }
+
+    /// From the first sample read to the last; `None` where there is none.
+    fn read_span(&self) -> Option<(SessionTime, SessionTime)> {
+        let ranges = self.items(self.window);
+        let last = ranges.last()?.end.checked_sub(1)?;
+        Some((self.time_of(ranges.first()?.start)?, self.time_of(last)?))
     }
 
     /// The items whose times lie from `from` up to `to`, a range per part that follows the one before without a hole
@@ -171,12 +206,15 @@ impl StoreSamples {
     }
 
     /// Hands the samples from `from` up to `to` to `take`, nodes of summaries first. A read that fails ends it and is
-    /// kept for [Self::failure].
-    fn collect(&self, from: SessionTime, to: SessionTime, take: &mut dyn Collect) {
+    /// kept for [Self::failure]. One that `spend` does not allow ends it too.
+    fn collect(&self, (from, to): (SessionTime, SessionTime), take: &mut dyn Collect, spend: Spend<'_>) {
         let Some(span) = self.ticks(from, to) else { return };
-        let mut bufs = NumberBufs::default();
+        let mut on = Walk { bufs: NumberBufs::default(), take, spend };
+        if !on.pays(self.stretches / PER_STEP) {
+            return;
+        }
         for range in self.items(Some(span)) {
-            match self.walk(range, &self.levels, (&mut bufs, take)) {
+            match self.walk(range, &self.levels, &mut on) {
                 Ok(true) => {}
                 Ok(false) => return,
                 Err(error) => {
@@ -189,35 +227,38 @@ impl StoreSamples {
 
     /// Hands the samples of `range` to `take`: the nodes of the highest of `levels` that lie in it, what is between
     /// them from the levels below. Whether the walk goes on.
-    fn walk(&self, range: Range<u64>, levels: &[(u8, u64)], (bufs, take): (&mut NumberBufs, &mut dyn Collect)) -> Result<bool, StoreError> {
+    fn walk(&self, range: Range<u64>, levels: &[(u8, u64)], on: &mut Walk<'_>) -> Result<bool, StoreError> {
         let size = range.end.saturating_sub(range.start);
         if size == 0 {
             return Ok(true);
         }
         let fits = levels.partition_point(|(_, samples)| *samples <= size);
-        let Some((&(level, _), lower)) = levels.get(..fits).and_then(<[_]>::split_last).filter(|_| size > SCAN_MAX) else {
-            return self.scan(range, (bufs, take));
+        let Some((&(level, samples), lower)) = levels.get(..fits).and_then(<[_]>::split_last).filter(|_| size > SCAN_MAX) else {
+            return self.scan(range, on);
         };
+        if !on.pays(size / samples.max(1)) {
+            return Ok(false);
+        }
         let mut next = range.start;
         for node in self.nodes(level, &range)? {
-            let end = node.first.saturating_add(node.items);
+            let end = node.first.saturating_add(node.items.get());
             if node.first < next || end > range.end {
                 continue;
             }
-            if !self.walk(next..node.first, lower, (&mut *bufs, &mut *take))? {
+            if !self.walk(next..node.first, lower, on)? {
                 return Ok(false);
             }
-            let on = match take.node(&node) {
+            let goes_on = match on.take.node(&node) {
                 Took::Whole => true,
-                Took::Open => self.walk(node.first..end, lower, (&mut *bufs, &mut *take))?,
+                Took::Open => self.walk(node.first..end, lower, on)?,
                 Took::Enough => false,
             };
-            if !on {
+            if !goes_on {
                 return Ok(false);
             }
             next = end;
         }
-        self.walk(next..range.end, lower, (bufs, take))
+        self.walk(next..range.end, lower, on)
     }
 
     /// The nodes of level `level` over `range`, in order, in the series' unit.
@@ -234,7 +275,7 @@ impl StoreSamples {
                 let (one, other) = (channel.min.first()?.as_f64() * gain, channel.max.first()?.as_f64() * gain);
                 Some(Node {
                     first: node.first_item,
-                    items: node.items,
+                    items: Count::new(node.items),
                     min: one.min(other),
                     max: one.max(other),
                     sum: channel.sum.first()? * gain,
@@ -246,7 +287,7 @@ impl StoreSamples {
     }
 
     /// Hands every sample of `range` to `take`, in the series' unit. Whether the walk goes on.
-    fn scan(&self, range: Range<u64>, (bufs, take): (&mut NumberBufs, &mut dyn Collect)) -> Result<bool, StoreError> {
+    fn scan(&self, range: Range<u64>, walk: &mut Walk<'_>) -> Result<bool, StoreError> {
         let reader = self.held.chain_of(self.track);
         let zero = zero_of(&self.element);
         let (mut on, mut values) = (true, Vec::new());
@@ -257,6 +298,10 @@ impl StoreSamples {
             };
             let end = stretch.end_item.get().min(range.end).min(next.saturating_add(SCAN_MAX));
             let gain = stretch.grid.scale.to_f64();
+            if !walk.pays(end.saturating_sub(next) / PER_STEP) {
+                return Ok(false);
+            }
+            let Walk { bufs, take, .. } = &mut *walk;
             reader.visit_numbers(self.track, next..end, bufs, &mut |first, numbers| {
                 if on {
                     values.clear();
@@ -270,26 +315,26 @@ impl StoreSamples {
     }
 }
 
-/// `count` as a float: rounded past 2^53, which no count of samples reaches.
+/// `whole` as a float: rounded past 2^53, which no number of samples reaches.
 #[expect(clippy::cast_precision_loss, reason = "rounded past 2^53, as the doc says")]
-fn float(count: u64) -> f64 {
-    count as f64
+fn float(whole: u64) -> f64 {
+    whole as f64
 }
 
 /// The least, the greatest and the sum of what a walk hands on.
 #[derive(Default)]
 struct Sum {
-    count: u64,
+    count: Count<Sample, u64>,
     range: Option<(f64, f64)>,
     sum: f64,
 }
 
 impl Sum {
-    fn add(&mut self, (min, max): (f64, f64), (sum, count): (f64, u64)) {
+    fn add(&mut self, (min, max): (f64, f64), (sum, count): (f64, Count<Sample, u64>)) {
         let (low, high) = self.range.unwrap_or((min, max));
         self.range = Some((low.min(min), high.max(max)));
         self.sum += sum;
-        self.count = self.count.saturating_add(count);
+        self.count = Count::new(self.count.get().saturating_add(count.get()));
     }
 }
 
@@ -301,7 +346,7 @@ impl Collect for Sum {
 
     fn samples(&mut self, _first: u64, values: &[f64]) -> bool {
         for value in values {
-            self.add((*value, *value), (*value, 1));
+            self.add((*value, *value), (*value, Count::new(1)));
         }
         true
     }
@@ -342,44 +387,93 @@ impl Collect for Crossings {
 
 impl Samples for StoreSamples {
     fn span(&self) -> Option<(SessionTime, SessionTime)> {
-        let ranges = self.items(self.window);
-        let last = ranges.last()?.end.checked_sub(1)?;
-        Some((self.time_of(ranges.first()?.start)?, self.time_of(last)?))
+        self.whole
     }
 
     fn unit(&self) -> &str {
         &self.unit
     }
 
-    fn stats(&self, from: SessionTime, to: SessionTime) -> Option<Stats> {
+    fn stats(&self, from: SessionTime, to: SessionTime, spend: Spend<'_>) -> Option<Stats> {
         let mut sum = Sum::default();
-        self.collect(from, to, &mut sum);
+        self.collect((from, to), &mut sum, spend);
         let (min, max) = sum.range?;
         Some(Stats {
             min,
             max,
-            mean: sum.sum / float(sum.count),
-            count: Count::new(sum.count),
+            mean: sum.sum / float(sum.count.get()),
+            count: sum.count,
         })
     }
 
-    fn edges(&self, from: SessionTime, to: SessionTime, level: f64, max: usize) -> Vec<Edge> {
+    fn edges(&self, span: (SessionTime, SessionTime), level: f64, max: usize, spend: Spend<'_>) -> Vec<Edge> {
         if max == 0 {
             return Vec::new();
         }
         let mut crossings = Crossings { level, max, below: None, found: Vec::new() };
-        self.collect(from, to, &mut crossings);
+        self.collect(span, &mut crossings, spend);
         let edge = |(item, rising): (u64, bool)| Some(Edge { at: self.time_of(item)?, rising });
         crossings.found.into_iter().filter_map(edge).collect()
     }
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
+    use core::cell::Cell;
+    use core::num::{NonZeroU16, NonZeroU32};
+    use sw_capture::{SeriesTrack, SessionClock, TrackHints};
+    use ww_tape::{Element, Magnitude};
+
+    /// A store with one series of `values` at 1 kHz from the start of the session, and its track.
+    pub(in crate::scripted) fn recorded(values: &[i16]) -> (Captures, TrackRef) {
+        let captures = Captures::in_memory(SessionClock::new([7; 16], Tick(0))).expect("a store in memory");
+        let clock = captures.file_clock(1);
+        let mut capture = captures.begin_file(1, clock, None).expect("a run");
+        captures.place_file(clock, Tick(0)).expect("placed");
+        let shape = SeriesTrack {
+            label: "adc",
+            dimensions: &[],
+            channels: NonZeroU16::MIN,
+            element: Element::I16,
+            rate: NonZeroU32::new(1_000).expect("not 0"),
+            scale: Magnitude::ONE,
+        };
+        let (track, mut writer) = capture.add_series(&shape, Tick(0), TrackHints::default()).expect("a track");
+        let run = capture.id();
+        writer.push_samples(values).expect("written");
+        drop(writer);
+        capture.close().expect("closed");
+        (captures, TrackRef { run, track })
+    }
+
+    #[test]
+    fn a_walk_counts_what_it_reads_and_ends_when_it_may_not_go_on() {
+        // each sample crosses the level, so every node is opened
+        let values: Vec<i16> = [0, 1].repeat(100_000);
+        let (captures, input) = recorded(&values);
+        let samples = StoreSamples::open(&captures, input, None).expect("it reads");
+        let span = samples.span().expect("it has samples");
+        let (spent, asked) = (Cell::new(0), Cell::new(0));
+        let within = |max: u64| {
+            spent.set(0);
+            asked.set(0);
+            let spend = |steps: Steps| {
+                asked.set(asked.get() + 1);
+                spent.set(spent.get() + steps.get());
+                spent.get() <= max
+            };
+            samples.edges(span, 0.5, usize::MAX, &spend).len()
+        };
+        assert_eq!(within(u64::MAX), 199_998, "all but the one at the end, which the span leaves out");
+        assert!(spent.get() >= 200_000 / PER_STEP, "each sample is counted: {}", spent.get());
+        let whole = asked.get();
+        assert!(within(5_000) < 199_998, "it ends within the series");
+        assert!(asked.get() < whole, "nothing is read once it may not go on");
+    }
 
     fn node(first: u64, items: u64, (min, max): (f64, f64)) -> Node {
-        Node { first, items, min, max, sum: 0.0 }
+        Node { first, items: Count::new(items), min, max, sum: 0.0 }
     }
 
     fn crossings(max: usize) -> Crossings {
@@ -424,7 +518,7 @@ mod tests {
         let mut sum = Sum::default();
         sum.node(&Node { sum: 6.0, ..node(0, 3, (1.0, 3.0)) });
         sum.samples(3, &[-2.0]);
-        assert_eq!((sum.range, sum.count), (Some((-2.0, 3.0)), 4), "the least of all, the greatest of all");
+        assert_eq!((sum.range, sum.count.get()), (Some((-2.0, 3.0)), 4), "the least of all, the greatest of all");
         assert!((sum.sum - 4.0).abs() < 1e-12, "the sum of both");
     }
 }

@@ -1,5 +1,7 @@
 //! `capture.save_span`: a span of time as a tape of its own (SCR-1).
 
+use crate::memory::{MIB, feed, limits, storage, uarts};
+use crate::project::at as project_at;
 use crate::reads::{everything, listed, of_text, page, query, span, track};
 use crate::record::{of_pw0, record, recorded};
 use crate::session::{name, refused};
@@ -11,10 +13,11 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use sw_api::Scopewright as _;
 use sw_api_types::{LookupError, RunId, SessionTime, TapeRun, TimeRange, TrackId, TrackRef};
-use sw_capture_api::{Capture as _, CaptureError, ItemViewOwned, SpanSpecOwned};
-use sw_commands::Tasks;
+use sw_capture_api::{Capture as _, CaptureError, CaptureState, ItemViewOwned, SpanSpecOwned};
+use sw_commands::{Commands, Limits, Tasks};
 use sw_fake_device::PortState;
-use sw_session_api::{History as _, Session as _, Tapes as _};
+use sw_session_api::{History as _, KeptOwned, Project as _, Session as _, SessionError, SpillWhy, Tapes as _};
+use sw_settings::MemoryFull;
 use wire_weaver::call::{BoxFuture, CallError};
 use ww_api::prelude::MaxLen;
 use ww_si::{Fixed, Nanos};
@@ -185,7 +188,13 @@ async fn a_refusal_says_what_is_wrong() {
     let text = of_text(&bench).await;
     let before = tapes(&bench).await;
     let empty = TimeRange { start: ms(2), end: ms(2) };
-    for (range, words) in [(empty, "the range is empty"), (span(20, 30), "no item lies in the range")] {
+    let first = TimeRange { start: SessionTime::new(Nanos::new(i64::MIN)), end: ms(10) };
+    let refusals = [
+        (empty, "the range is empty"),
+        (span(20, 30), "no item lies in the range"),
+        (first, "the range starts before the years a clock reaches"),
+    ];
+    for (range, words) in refusals {
         let refused = format!("{:?}", save(&bench, spec(range, &[text])).await.expect_err("refused"));
         assert!(refused.contains(words), "{refused}");
     }
@@ -199,6 +208,54 @@ async fn a_refusal_says_what_is_wrong() {
     let unknown = refused(save(&bench, spec(span(0, 10), &[no_run])).await);
     assert_eq!(unknown, Some(CaptureError::Lookup { lookup: LookupError::UnknownTape }));
     assert_eq!(tapes(&bench).await, before, "a refusal leaves no tape");
+}
+
+/// A running recording of 600 KiB of noise.
+async fn noisy(bench: &Bench) -> TapeRun {
+    const ROUNDS: u32 = 600;
+    let tape = record(bench, uarts()).await.expect("a tape");
+    for round in 0..ROUNDS {
+        feed(bench, round, Duration::from_millis(1)).await;
+    }
+    recorded(bench, tape, 2 * ROUNDS as usize).await;
+    tape
+}
+
+/// Whether the run `tape` is recorded still.
+async fn records(bench: &Bench, tape: TapeRun) -> bool {
+    let state = bench.served.capture().state(&Bench::person()).await.expect("readable");
+    matches!(state, CaptureState::Recording { at, .. } if at == tape)
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_span_past_the_ram_limit_is_refused_and_the_recording_goes_on() {
+    let bench = Bench::in_memory_within(limits(MIB));
+    let tape = noisy(&bench).await;
+    let before = tapes(&bench).await;
+    let refused = refused(save(&bench, spec(all_time(), &[])).await);
+    let Some(CaptureError::NoRoom { bytes, memory_max }) = refused else {
+        panic!("a second copy has no room: {refused:?}")
+    };
+    assert!(bytes.get() >= 600 * 1_024, "at least the bytes received: {bytes:?}");
+    assert_eq!(memory_max.get(), MIB);
+    assert_eq!(tapes(&bench).await, before, "no tape more");
+    assert!(!storage(&bench).await.full, "nothing of it went into the store");
+    assert!(records(&bench, tape).await, "the recording goes on");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_span_past_the_ram_limit_spills_the_session_first() {
+    let bench = Bench::on_files_within(limits(MIB));
+    let tape = noisy(&bench).await;
+    let at = save(&bench, spec(all_time(), &[])).await.expect("saved");
+    let kept = storage(&bench).await.kept;
+    let KeptOwned::Spilled { spill: Some(note), .. } = &kept else {
+        panic!("the session lies on disk: {kept:?}")
+    };
+    assert_eq!(note.why, SpillWhy::Copied);
+    let clip = listed(&bench, everything()).await.iter().filter(|info| info.track.run == at.run).count();
+    assert_eq!(clip, 2, "both ports are on the clip");
+    assert!(records(&bench, tape).await, "the recording goes on");
 }
 
 /// The test's runtime, which holds back the copy of a span until [Self::run].
@@ -234,12 +291,90 @@ async fn a_dropped_call_leaves_no_half_tape() {
     let bench = Bench::on_files_on(tasks.clone());
     let text = of_text(&bench).await;
     let before = (tapes(&bench).await, listed(&bench, everything()).await);
+    for taken in [false, true] {
+        {
+            let mut call = pin!(save(&bench, spec(span(0, 10), &[text])));
+            assert!(poll_once(&mut call).await.is_none(), "it waits for its tracks");
+            if taken {
+                assert_eq!(tasks.run(), 1, "the tracks are taken");
+                assert!(poll_once(&mut call).await.is_none(), "it waits for the copy");
+            }
+        }
+        assert_eq!(tasks.run(), 1, "the work starts after its caller went");
+        let after = (tapes(&bench).await, listed(&bench, everything()).await);
+        assert_eq!(after, before, "nothing of it is left, tracks taken: {taken}");
+    }
+}
+
+/// [noisy] in a store that drops its oldest data: one copy fits the quarter of its limit agents may fill, two do not.
+fn dropping_on(tasks: Arc<dyn Tasks>) -> Bench {
+    let limits = Limits { memory_full: MemoryFull::DropOldest, ..limits(4 * MIB) };
+    Bench::made(|actors, clock, _root| Commands::within(actors, clock, tasks, [7; 16], limits).expect("a store in RAM"))
+}
+
+async fn save_as_agent(bench: &Bench) -> Result<TapeRun, CallError<CaptureError>> {
+    bench.served.capture().save_span(&Bench::agent(), spec(all_time(), &[])).await
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_clips_of_an_agent_count_in_what_it_may_add_and_those_of_a_person_do_not() {
+    let bench = dropping_on(Arc::new(TokioTasks));
+    noisy(&bench).await;
+    let ports = [track(&bench, RX).await, track(&bench, "uart[1].rx").await];
+    let ask = || spec(all_time(), &ports);
+    save(&bench, ask()).await.expect("a person's clip is not counted");
+    let capture = bench.served.capture();
+    capture.save_span(&Bench::agent(), ask()).await.expect("the first one fits");
+    let before = tapes(&bench).await;
+    let refused = capture.save_span(&Bench::agent(), ask()).await;
+    assert!(matches!(refused, Err(CallError::Unavailable(_))), "it says why: {refused:?}");
+    assert_eq!(tapes(&bench).await, before, "no tape more");
+    save(&bench, ask()).await.expect("a person goes on");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_dropped_call_gives_back_what_it_counted() {
+    let tasks = Arc::new(Held::default());
+    let bench = dropping_on(tasks.clone());
+    noisy(&bench).await;
     {
-        let mut call = pin!(save(&bench, spec(span(0, 10), &[text])));
-        assert!(poll_once(&mut call).await.is_none(), "it waits for the copy");
+        let mut call = pin!(save_as_agent(&bench));
+        assert!(poll_once(&mut call).await.is_none(), "it waits for its tracks");
+        assert_eq!(tasks.run(), 1, "the tracks are taken");
+        assert!(poll_once(&mut call).await.is_none(), "it is counted and waits for the copy");
     }
     assert_eq!(tasks.run(), 1, "the copy starts after its caller went");
-    assert_eq!((tapes(&bench).await, listed(&bench, everything()).await), before, "nothing of it is left");
+    let mut call = pin!(save_as_agent(&bench));
+    let answer = loop {
+        tasks.run();
+        if let Some(answer) = poll_once(&mut call).await {
+            break answer;
+        }
+        tokio::task::yield_now().await;
+    };
+    answer.expect("the whole budget is free again");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_project_opened_during_the_copy_gets_no_clip() {
+    let tasks = Arc::new(Held::default());
+    let bench = Bench::on_files_on(tasks.clone());
+    of_text(&bench).await;
+    let mut call = pin!(save(&bench, spec(all_time(), &[])));
+    assert!(poll_once(&mut call).await.is_none(), "it waits for the copy");
+
+    bench.served.session().project().discard_and_close(&Bench::person()).await.expect("discarded");
+    port_and_text(&bench).await;
+    let before = tapes(&bench).await;
+    let answer = loop {
+        tasks.run();
+        if let Some(answer) = poll_once(&mut call).await {
+            break answer;
+        }
+        tokio::task::yield_now().await;
+    };
+    assert!(matches!(answer, Err(CallError::Common(_))), "the project it was asked of is gone: {answer:?}");
+    assert_eq!(tapes(&bench).await, before, "the new project keeps its tapes alone");
 }
 
 #[tokio::test(start_paused = true)]
@@ -256,5 +391,23 @@ async fn an_undo_takes_the_clip_away_and_a_redo_brings_it_back() {
     assert_eq!((tapes(&bench).await, listed(&bench, everything()).await), before, "neither the tape nor its tracks");
     bench.served.session().history().redo(&cx).await.expect("redone");
     assert_eq!(tapes(&bench).await, saved, "the tape is back");
+    assert_eq!(items(&bench, copy(at, text)).await.len(), 3, "with its items");
+}
+
+/// A save cuts the project's piece, and eventfull undoes no entry before a cut.
+#[tokio::test(start_paused = true)]
+async fn a_save_keeps_the_clip_and_ends_its_undo() {
+    let kept = tempfile::tempdir().expect("a folder that outlives the bench");
+    let bench = Bench::on_files();
+    let cx = Bench::person();
+    let session = bench.served.session();
+    let text = of_text(&bench).await;
+    session.project().save_as(&cx, project_at(&kept.path().join("first.wwt"))).await.expect("saved");
+    let at = save(&bench, spec(span(0, 10), &[text])).await.expect("saved");
+    let saved = tapes(&bench).await;
+
+    session.project().save_as(&cx, project_at(&kept.path().join("second.wwt"))).await.expect("saved");
+    assert_eq!(refused(session.history().undo(&cx).await), Some(SessionError::NothingToUndo));
+    assert_eq!(tapes(&bench).await, saved, "the clip is in the copy");
     assert_eq!(items(&bench, copy(at, text)).await.len(), 3, "with its items");
 }

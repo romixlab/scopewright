@@ -36,13 +36,16 @@ type Reply<T> = Result<T, CallError<SessionError>>;
 /// The tapes of a new session with its record, and its project on disk if it has one.
 type Opened = (Tapes, Option<Project>);
 
-/// Makes a session named `name` whose tapes and project `open` gives for its record, and lists it.
+/// The part of the sessions open at once that agents and scripts leave to the person: one in this many.
+const KEPT_FOR_PERSON: usize = 4;
+
+/// Makes a session for the caller of `cx` named `name` whose tapes and project `open` gives for its record, and lists it.
 pub(crate) fn make(
-    process: &Process,
+    (process, cx): (&Process, &CallContext),
     name: MaxLen<String, SESSION_NAME_MAX>,
     open: impl FnOnce([u8; 16]) -> Reply<Opened>,
 ) -> Reply<Arc<Session>> {
-    let max = open_max(process);
+    let max = open_max(process, cx);
     let id = process.with_sessions(|sessions| sessions.reserve(max)).map_err(|_| full(max))?;
     let record = record_of(process.record, id);
     let (tapes, project) = open(record)?;
@@ -65,10 +68,15 @@ pub(crate) fn make(
     Ok(session)
 }
 
-/// Most sessions `process` opens at once: the setting `session.open_max`, under the contract's own bound,
-/// [SESSIONS_MAX].
-fn open_max(process: &Process) -> usize {
-    locked(&process.tape_settings).open_max.get().min(SESSIONS_MAX)
+/// Most sessions open at once with one more of the caller of `cx`: the setting `session.open_max`, under the contract's
+/// own bound, [SESSIONS_MAX]. An agent or a script leaves the person room, see [KEPT_FOR_PERSON].
+fn open_max(process: &Process, cx: &CallContext) -> usize {
+    let max = locked(&process.tape_settings).open_max.get().min(SESSIONS_MAX);
+    if process.is_person(connection(cx)) {
+        max
+    } else {
+        max - max / KEPT_FOR_PERSON
+    }
 }
 
 /// The answer to one session more than `max`.
@@ -77,11 +85,17 @@ fn full(max: usize) -> CallError<SessionError> {
     CallError::Api(SessionError::Limit { limit: LimitError::TooMany { max } })
 }
 
+/// Refuses session `id` to an agent in a tile of another one.
+pub(crate) fn own_alone(process: &Process, cx: &CallContext, id: SessionId) -> Reply<()> {
+    match process.seated_in(connection(cx)) {
+        Some(own) if own != id => Err(invalid(0, "an agent in a tile stays on its tile's project")),
+        _ => Ok(()),
+    }
+}
+
 /// Binds the caller of `cx` to session `id`; an agent in a tile only to its tile's.
 pub(crate) fn attach(process: &Process, cx: &CallContext, id: SessionId) -> Reply<()> {
-    if process.seated_in(connection(cx)).is_some_and(|own| own != id) {
-        return Err(invalid(0, "an agent in a tile stays on its tile's project"));
-    }
+    own_alone(process, cx, id)?;
     process.attach(connection(cx), id).ok_or_else(|| invalid(0, "no such session"))
 }
 
@@ -100,7 +114,7 @@ pub(crate) fn new(process: &Process, cx: &CallContext, name: MaxLen<String, SESS
         return Err(invalid(0, "a session name is not blank"));
     }
     let left = process.session(cx);
-    let session = make(process, name, |record| untitled(process, record, core::convert::identity))?;
+    let session = make((process, cx), name, |record| untitled(process, record, core::convert::identity))?;
     enter(process, cx, session.id)?;
     replace_empty(process, cx, (&left, session.id));
     Ok(session.id)
@@ -130,7 +144,7 @@ pub(crate) fn open(process: &Process, cx: &CallContext, path: &str) -> Reply<Ses
     let references_in = project::references_in(&folders, &process.actors, cx)?;
     let me = process.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
     let left = process.session(cx);
-    let (id, fresh) = session_for(process, &folders, (&file, references_in.as_deref()))?;
+    let (id, fresh) = session_for((process, cx), &folders, (&file, references_in.as_deref()))?;
     let session = process.with_sessions(|sessions| sessions.get(id).cloned());
     // Before the caller's focus moves: the first frame that shows the project has its results' jobs and its tiles.
     if let Some(session) = session.as_ref().filter(|_| fresh) {
@@ -152,7 +166,7 @@ pub(crate) fn open(process: &Process, cx: &CallContext, path: &str) -> Reply<Ses
 /// The session that has the project `file` open, or a new one that opens it, and whether it is new.
 #[cfg(not(target_arch = "wasm32"))]
 fn session_for(
-    process: &Process,
+    (process, cx): (&Process, &CallContext),
     folders: &sw_paths::Folders,
     (file, references_in): (&std::path::Path, Option<&std::path::Path>),
 ) -> Reply<(SessionId, bool)> {
@@ -162,7 +176,7 @@ fn session_for(
         .find(|session| locked(&session.project).as_ref().is_some_and(|project| project.holds(file)));
     match holder {
         Some(session) => Ok((session.id, false)),
-        None => Ok((open_new(process, folders, (file, references_in))?, true)),
+        None => Ok((open_new((process, cx), folders, (file, references_in))?, true)),
     }
 }
 
@@ -178,12 +192,12 @@ pub(crate) fn replace_empty(process: &Process, cx: &CallContext, (left, id): (&S
 /// Opens the project `file` in a session of its own, and takes the file off the recoverable ones.
 #[cfg(not(target_arch = "wasm32"))]
 fn open_new(
-    process: &Process,
+    (process, cx): (&Process, &CallContext),
     folders: &sw_paths::Folders,
     (file, references_in): (&std::path::Path, Option<&std::path::Path>),
 ) -> Reply<SessionId> {
     let name = MaxLen::new(UNTITLED.to_owned()).expect("the name is short");
-    let id = make(process, name, |record| {
+    let id = make((process, cx), name, |record| {
         project::opened(folders, (record, process.common().clock.wall_zero()), (file.to_owned(), references_in))
             .map(|(tapes, project)| (tapes, Some(project)))
     })?

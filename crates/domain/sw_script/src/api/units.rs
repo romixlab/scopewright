@@ -1,4 +1,5 @@
-//! Numbers without a unit: which types take one, and what a script is told where a quantity needs its unit.
+//! Numbers without a unit: which types take one, and what a script is told where a quantity needs its unit. And the
+//! numbers of a quantity as firmware reads them.
 
 use super::convert::{Place, TOLD_MAX, bare, is_time};
 use crate::decimal::{Decimal, NANO};
@@ -7,7 +8,8 @@ use serde_json::Value as Json;
 use sw_api_types::{SessionSpan, SessionTime};
 use ww_json::Step;
 use ww_quantity::{DynPrefix, DynQuantity, DynUnit, coded_of, count_of, fixed_of, unit_of};
-use ww_self::{ApiBundleOwned, TypeOwned};
+use ww_self::{ApiBundleOwned, FieldsValueOwned, TypeOwned, ValueOwned};
+use ww_si::ww_numeric::NumericValue;
 
 /// The units of an angle and of a level: bases of their own as those of counts are, but they measure.
 const MEASURES: [&str; 3] = ["Radian", "Neper", "NeperLoss"];
@@ -103,6 +105,51 @@ pub(super) fn with_unit(model: &ApiBundleOwned, value: &Value, ty: &TypeOwned) -
     Some(format!(": write its unit, `q(\"{number} {symbol}\")`"))
 }
 
+/// `value` with each small number below zero of a quantity in 32 bits.
+///
+/// `ww_quantity::whole_number` stores -250 as an `i16`, and firmware reads no signed number but an `i32`. An
+/// argument that is an `i8` or an `i16` itself is no such number and stays.
+pub(super) fn widened(value: ValueOwned) -> ValueOwned {
+    let all = |values: Vec<ValueOwned>| values.into_iter().map(widened).collect();
+    match value {
+        ValueOwned::Enum { variant, fields } => match small(&variant, &fields) {
+            Some(number) => ValueOwned::Enum {
+                variant: "I32".to_owned(),
+                fields: FieldsValueOwned::Unnamed(vec![ValueOwned::Numeric(NumericValue::I32(number))]),
+            },
+            None => ValueOwned::Enum { variant, fields: widened_fields(fields) },
+        },
+        ValueOwned::Struct { fields } => ValueOwned::Struct { fields: widened_fields(fields) },
+        ValueOwned::Vec(values) => ValueOwned::Vec(all(values)),
+        ValueOwned::Array(values) => ValueOwned::Array(all(values)),
+        ValueOwned::Tuple(values) => ValueOwned::Tuple(all(values)),
+        ValueOwned::Option(Some(value)) => ValueOwned::Option(Some(Box::new(widened(*value)))),
+        ValueOwned::Result(Ok(value)) => ValueOwned::Result(Ok(Box::new(widened(*value)))),
+        ValueOwned::Result(Err(value)) => ValueOwned::Result(Err(Box::new(widened(*value)))),
+        other => other,
+    }
+}
+
+fn widened_fields(fields: FieldsValueOwned) -> FieldsValueOwned {
+    match fields {
+        FieldsValueOwned::Named(fields) => {
+            FieldsValueOwned::Named(fields.into_iter().map(|(name, value)| (name, widened(value))).collect())
+        }
+        FieldsValueOwned::Unnamed(values) => FieldsValueOwned::Unnamed(values.into_iter().map(widened).collect()),
+        FieldsValueOwned::Unit => FieldsValueOwned::Unit,
+    }
+}
+
+/// The number of a quantity's `NumericValue` that is an `i8` or an `i16`.
+fn small(variant: &str, fields: &FieldsValueOwned) -> Option<i32> {
+    let FieldsValueOwned::Unnamed(values) = fields else { return None };
+    match (variant, values.as_slice()) {
+        ("I8", [ValueOwned::Numeric(NumericValue::I8(number))]) => Some(i32::from(*number)),
+        ("I16", [ValueOwned::Numeric(NumericValue::I16(number))]) => Some(i32::from(*number)),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -116,5 +163,20 @@ mod tests {
         for name in ["Volt", "Second", "Hertz", "Baud", "Radian", "Degree", "Decibel", "Ratio"] {
             assert!(!is_counted(&unit(name)), "{name} measures");
         }
+    }
+
+    #[test]
+    fn a_small_number_below_zero_goes_out_in_32_bits() {
+        let number = |variant: &str, value: NumericValue| ValueOwned::Enum {
+            variant: variant.to_owned(),
+            fields: FieldsValueOwned::Unnamed(vec![ValueOwned::Numeric(value)]),
+        };
+        let quantity = |value: ValueOwned| ValueOwned::Struct {
+            fields: FieldsValueOwned::Named(vec![("value".to_owned(), value)]),
+        };
+        let small = quantity(number("I16", NumericValue::I16(-250)));
+        assert_eq!(widened(small), quantity(number("I32", NumericValue::I32(-250))));
+        let plain = ValueOwned::Numeric(NumericValue::I8(-5));
+        assert_eq!(widened(plain.clone()), plain, "an argument of eight bits stays one");
     }
 }

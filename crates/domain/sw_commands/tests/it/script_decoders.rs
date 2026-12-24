@@ -1,7 +1,9 @@
 //! A script attached as a decoder over the command API (DEC-6), in a language of the test's own: a text is `tag WORD`,
-//! which gives each item back behind that word, or `loop`, which never ends its first item; any other does not compile.
+//! which gives each item back behind that word, `fill N`, which gives N items of 64 KiB for each, `loop`, which never
+//! ends its first item, or `late`, which never ends its `finish`; any other does not compile.
 
 use crate::bursts::shows;
+use crate::memory::{MIB, limits};
 use crate::record::{TURNS_MAX, gaps, of_pw0, record, recorded, sources as refs};
 use crate::sources::sources;
 use crate::{Bench, TokioTasks};
@@ -10,7 +12,8 @@ use std::sync::Arc;
 use std::time::Duration;
 use sw_api::Scopewright as _;
 use sw_capture::eventfull_store::describe;
-use sw_commands::Tasks;
+use sw_capture_api::Capture as _;
+use sw_commands::{Limits as Bounds, Tasks};
 use sw_decode_api::{About, BadParams, Decoder, DecoderKind, Input, ItemType, MakeDecoder, NotAnItem, Output, Params, Port, no_params};
 use sw_library_api::{Library as _, LibraryError};
 use sw_script::{Checked, Fault, FaultKind, Go, Host, Language, Limits, MadeTrack, Samples, Table, Value};
@@ -19,6 +22,7 @@ use sw_session_api::{
     Attached, AttachmentId, DecoderParamsOwned, JobInfoOwned, JobStateOwned, Jobs as _, Session as _, SessionError, SourceKind,
     Sources as _,
 };
+use sw_settings::MemoryFull;
 use tokio::sync::Notify;
 use wire_weaver::call::{BoxFuture, CallError};
 use ww_api::prelude::MaxLen;
@@ -27,6 +31,10 @@ use ww_si::units::Item;
 
 const CONSOLE: &str = "console[0].received";
 const RECEIVED: ItemType = ItemType::linked("sw_fake_device", "Received");
+/// The bytes of an item of a `fill`: the most one has.
+const FILL_BYTES: usize = 65_536;
+/// What each of them begins with.
+const FULL: &str = "FULL";
 const TEXT: ItemType = ItemType::linked("sw_items", "Text");
 
 type GoOn = Arc<dyn Fn() -> Go + Send + Sync>;
@@ -34,15 +42,19 @@ type GoOn = Arc<dyn Fn() -> Go + Send + Sync>;
 /// The test's language of decoders.
 #[derive(Default)]
 struct Tags {
-    /// Told when a `loop` got its first item.
+    /// Told when a `loop` got its first item, or a `late` is in its `finish`.
     loops: Arc<Notify>,
+    /// Told when a `loop` or a `late` ended.
+    ends: Arc<Notify>,
 }
 
 /// What a text says.
 #[derive(Clone)]
 enum Says {
     Tag(String),
+    Fill(usize),
     Loop,
+    Late,
 }
 
 /// Makes the decoders of a text.
@@ -50,6 +62,7 @@ struct Maker {
     says: Says,
     go: GoOn,
     loops: Arc<Notify>,
+    ends: Arc<Notify>,
 }
 
 /// A decoder at work.
@@ -57,7 +70,20 @@ struct Tagger {
     says: Says,
     go: GoOn,
     loops: Arc<Notify>,
+    ends: Arc<Notify>,
     why: Option<String>,
+}
+
+impl Tagger {
+    /// Loops until the host says to end.
+    fn hang(&mut self) {
+        self.loops.notify_one();
+        while (self.go)() == Go::On {
+            std::thread::yield_now();
+        }
+        self.why = Some("stopped".to_owned());
+        self.ends.notify_one();
+    }
 }
 
 impl MakeDecoder for Maker {
@@ -70,6 +96,7 @@ impl MakeDecoder for Maker {
             says: self.says.clone(),
             go: Arc::clone(&self.go),
             loops: Arc::clone(&self.loops),
+            ends: Arc::clone(&self.ends),
             why: None,
         }))
     }
@@ -79,20 +106,26 @@ impl Decoder for Tagger {
     fn feed(&mut self, input: Input<'_>, out: &mut dyn Output) -> Result<(), NotAnItem> {
         match &self.says {
             Says::Tag(word) => out.put("items", input.span, &[word.as_bytes(), input.item].concat()),
-            Says::Loop => {
-                self.loops.notify_one();
-                while (self.go)() == Go::On {
-                    std::thread::yield_now();
+            Says::Fill(count) => {
+                let mut item = FULL.as_bytes().to_vec();
+                item.resize(FILL_BYTES, 0);
+                for _ in 0..*count {
+                    out.put("items", input.span, &item);
                 }
-                self.why = Some("stopped".to_owned());
             }
+            Says::Loop => self.hang(),
+            Says::Late => {}
         }
         Ok(())
     }
 
     fn gap(&mut self, _port: &str, _lost: Option<Count<Item, u64>>, _out: &mut dyn Output) {}
 
-    fn finish(&mut self, _out: &mut dyn Output) {}
+    fn finish(&mut self, _out: &mut dyn Output) {
+        if matches!(self.says, Says::Late) {
+            self.hang();
+        }
+    }
 
     fn stopped(&mut self) -> Option<String> {
         self.why.take()
@@ -122,7 +155,9 @@ impl Language for Tags {
     fn decoder(&self, name: &str, text: &str, _limits: &Limits, go: GoOn) -> Result<DecoderKind, Fault> {
         let says = match text.split_once(' ') {
             Some(("tag", word)) => Says::Tag(word.to_owned()),
+            Some(("fill", count)) => Says::Fill(count.parse().expect("a count")),
             _ if text == "loop" => Says::Loop,
+            _ if text == "late" => Says::Late,
             _ => {
                 let at = Some(TextPlace { line: 3, column: 1 });
                 return Err(Fault {
@@ -140,7 +175,8 @@ impl Language for Tags {
             inputs: port("in", RECEIVED),
             outputs: port("items", TEXT),
         };
-        Ok(DecoderKind::made(about, Arc::new(Maker { says, go, loops: Arc::clone(&self.loops) })))
+        let (loops, ends) = (Arc::clone(&self.loops), Arc::clone(&self.ends));
+        Ok(DecoderKind::made(about, Arc::new(Maker { says, go, loops, ends })))
     }
 }
 
@@ -242,18 +278,15 @@ async fn until(bench: &Bench, what: &str, is_so: impl Fn(&Bench) -> bool) {
     panic!("it never came to {what}");
 }
 
-/// The jobs, once one is as `wanted` says.
+async fn jobs(bench: &Bench) -> Vec<JobInfoOwned> {
+    let listed = bench.served.session().jobs().list(&Bench::person()).await;
+    listed.expect("the jobs are listed").into_inner()
+}
+
+/// The first job that is as `wanted` says, once there is one.
 async fn job(bench: &Bench, wanted: impl Fn(&JobInfoOwned) -> bool) -> JobInfoOwned {
     for _ in 0..TURNS_MAX {
-        let jobs = bench
-            .served
-            .session()
-            .jobs()
-            .list(&Bench::person())
-            .await
-            .expect("the jobs are listed")
-            .into_inner();
-        if let Some(job) = jobs.into_iter().find(&wanted) {
+        if let Some(job) = jobs(bench).await.into_iter().find(&wanted) {
             return job;
         }
         tokio::time::advance(Duration::from_millis(100)).await;
@@ -333,6 +366,43 @@ async fn a_text_that_no_longer_compiles_leaves_the_old_items() {
 
     rewrite(&bench, script, broken, "tag NEW").await;
     until(&bench, "the item of the text put right", |bench| tags(bench, "Tags") == ["NEW"]).await;
+    let jobs = jobs(&bench).await;
+    let is_well = |job: &JobInfoOwned| matches!(job.state, JobStateOwned::Running | JobStateOwned::Done);
+    assert!(jobs.iter().all(is_well), "the error of the text before is gone: {jobs:?}");
+}
+
+/// A bench in 8 MiB of RAM that drops its oldest data, so scripts add 2 MiB at most, with a recording of one item.
+async fn small_and_recording() -> (Bench, sw_api_types::TapeRun) {
+    let bench = Bench::in_memory_within(Bounds { memory_full: MemoryFull::DropOldest, ..limits(8 * MIB) });
+    bench.commands.use_scripts(Arc::new(Tags::default()), sw_settings::ScriptsSettings::default());
+    let tape = record(&bench, of_pw0(&[CONSOLE])).await.expect("a tape");
+    bench.device.consoles()[0].receive("boot");
+    recorded(&bench, tape, 1).await;
+    (bench, tape)
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_decoder_that_makes_more_than_scripts_may_add_ends_and_the_recording_goes_on() {
+    let (bench, tape) = small_and_recording().await;
+    let script = script(&bench, "Fills", "fill 40").await;
+    attach(&bench, script).await.expect("it attaches");
+    job(&bench, |job| error(job).contains("may add")).await;
+    assert!(tags(&bench, "Fills").is_empty(), "2.5 MiB are not written");
+
+    bench.device.consoles()[0].receive("more");
+    recorded(&bench, tape, 2).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_a_new_text_replaces_still_counts_in_what_scripts_may_add() {
+    let (bench, _) = small_and_recording().await;
+    let script = script(&bench, "Fills", "fill 20").await;
+    attach(&bench, script).await.expect("it attaches");
+    until(&bench, "1.25 MiB of the first text", |bench| tags(bench, "Fills") == [FULL; 20]).await;
+
+    rewrite(&bench, script, revision(&bench, script).await, "fill 21").await;
+    // the store keeps the bytes of a run it hides
+    job(&bench, |job| error(job).contains("may add")).await;
 }
 
 #[tokio::test(start_paused = true)]
@@ -372,6 +442,47 @@ async fn a_decoder_that_never_ends_costs_the_recording_nothing() {
     // the decoder is in its first item still: this ends it there
     detach(&bench, attached.attachment).await;
     assert!(!has_decoded_source(&bench).await, "it is gone");
+}
+
+/// A bench with a `late` decoder in its `finish`: its attachment, its job, and what is told once it ended.
+async fn finishing() -> (Bench, AttachmentId, JobInfoOwned, Arc<Notify>) {
+    let bench = Bench::on_files_on(Arc::new(DecodersApart));
+    let language = Tags::default();
+    let (loops, ends) = (Arc::clone(&language.loops), Arc::clone(&language.ends));
+    bench.commands.use_scripts(Arc::new(language), sw_settings::ScriptsSettings::default());
+    let tape = record(&bench, of_pw0(&[CONSOLE])).await.expect("a tape");
+    bench.device.consoles()[0].receive("boot");
+    recorded(&bench, tape, 1).await;
+    let script = script(&bench, "Late", "late").await;
+    let attached = attach(&bench, script).await.expect("it attaches");
+    bench.served.capture().stop(&Bench::person(), None).await.expect("it records");
+    loops.notified().await;
+    let job = job(&bench, |job| job.path.as_str() == "session.sources.attach_decoder").await;
+    (bench, attached.attachment, job, ends)
+}
+
+/// How the job `of` ended.
+async fn ended(bench: &Bench, of: &JobInfoOwned) -> JobStateOwned {
+    jobs(bench).await.into_iter().find(|job| job.id == of.id).expect("it is listed").state
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_decoder_detached_in_its_finish_is_no_failure() {
+    let (bench, attachment, job, _) = finishing().await;
+    detach(&bench, attachment).await;
+    let state = ended(&bench, &job).await;
+    assert!(matches!(state, JobStateOwned::Cancelled), "{state:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_job_cancelled_ends_a_finish_that_never_ends() {
+    let (bench, attachment, job, ends) = finishing().await;
+    bench.served.session().jobs().cancel(&Bench::person(), job.id).await.expect("it runs");
+    ends.notified().await;
+    // its job has ended once this is answered
+    detach(&bench, attachment).await;
+    let state = ended(&bench, &job).await;
+    assert!(matches!(state, JobStateOwned::Cancelled), "{state:?}");
 }
 
 #[tokio::test(start_paused = true)]

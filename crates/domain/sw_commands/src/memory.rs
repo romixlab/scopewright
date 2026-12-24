@@ -376,12 +376,14 @@ fn spills(session: &Session, captures: &Captures) -> bool {
 }
 
 /// Whether `session` can spill to disk now: its store lies in memory alone, and it has a disk.
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn can_spill(session: &Session) -> bool {
     let captures = session.tapes().captures().clone();
     captures.held().is_some() && spills(session, &captures)
 }
 
 /// Whether `bytes` more fit `session`'s store.
+#[cfg(not(target_arch = "wasm32"))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Room {
     /// They fit: in RAM below its limit, or on disk; in a store that drops, they fit its limit alone.
@@ -392,20 +394,24 @@ pub(crate) enum Room {
     Full(Bytes),
 }
 
-/// Whether `bytes` more fit `session`'s store, with what it holds in RAM now; a store that drops makes room by dropping
-/// its oldest pieces, so only `bytes` count there.
+/// Whether `bytes` more fit `session`'s store, with what it holds in RAM now, chunks not sealed yet included; a store
+/// that drops makes room by dropping its oldest pieces, so only `bytes` count there.
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn room_for(session: &Session, bytes: Bytes) -> Room {
-    let captures = session.tapes().captures().clone();
+    let (captures, open) = {
+        let tapes = session.tapes();
+        // Before the sealed pieces: a chunk sealed between the two counts twice, never not at all.
+        (tapes.captures().clone(), tapes.open_bytes())
+    };
     let (Some(held), Some(max)) = (captures.held(), captures.memory_max()) else {
         return Room::Fits;
     };
-    #[cfg(not(target_arch = "wasm32"))]
     if captures.spilled_to().is_some() {
         return Room::Fits;
     }
     let held = match held {
         Ok(_) if captures.drops() => Bytes::new(0),
-        Ok(held) => held.bytes,
+        Ok(held) => Bytes::new(held.bytes.get().saturating_add(open.get())),
         Err(error) => {
             // The store still bounds what it takes, and says so when it is full.
             marks::project_failed("counted", &error);

@@ -40,7 +40,7 @@ pub(crate) async fn open(process: &Arc<Process>, cx: &CallContext) -> Reply<Sess
     let left = process.session(cx);
     let me = process.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
     let name = MaxLen::new(sw_demo::NAME.to_owned()).expect("the name is short");
-    let session = opening::make(process, name, |record| opening::untitled(process, record, sw_can::carrying_frames))?;
+    let session = opening::make((process, cx), name, |record| opening::untitled(process, record, sw_can::carrying_frames))?;
     // Before a window shows the session: the window lays the demo out apart from the person's tiles.
     session.is_demo.store(true, Ordering::Release);
     if let Err(error) = fill(process, cx, (&session, me.id)).await {

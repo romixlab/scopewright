@@ -12,15 +12,18 @@ use sw_agent::{Agents, Seat, TileId};
 use sw_api_types::SessionId;
 use wire_weaver::ConnectionId;
 
-/// A connection of an agent in a tile.
-struct Taken {
+/// A connection of an agent in a tile, or of a script it started.
+#[derive(Clone, Copy)]
+pub(crate) struct Taken {
     connection: Connection,
+    /// A script holds the seat its starter had, and keeps it when the starter leaves.
+    is_script: bool,
     tile: TileId,
     /// The session of the tile's project.
     session: SessionId,
 }
 
-/// The connections of the agents in tiles, each with its tile: at most those the actors take.
+/// The connections of the agents in tiles and of their scripts, each with its tile: at most those the actors take.
 #[derive(Default)]
 pub(crate) struct Seats {
     taken: Vec<Taken>,
@@ -30,7 +33,23 @@ impl Seats {
     /// Notes that `connection` comes from the tile of `seat`.
     fn take(&mut self, connection: Connection, seat: &Seat) {
         self.leave(connection);
-        self.taken.push(Taken { connection, tile: seat.tile, session: seat.session });
+        self.taken.push(Taken {
+            connection,
+            is_script: false,
+            tile: seat.tile,
+            session: seat.session,
+        });
+    }
+
+    /// The seat of `starter`, for a script it starts; `None` for one of no tile.
+    pub(crate) fn seat_of(&self, starter: Connection) -> Option<Taken> {
+        self.taken.iter().find(|taken| taken.connection == starter).copied()
+    }
+
+    /// Seats the script on `connection` in `seat`, its starter's; without one it sits in no tile, as its starter.
+    pub(crate) fn take_as(&mut self, connection: Connection, seat: Option<Taken>) {
+        self.leave(connection);
+        self.taken.extend(seat.map(|seat| Taken { connection, is_script: true, ..seat }));
     }
 
     /// Forgets `connection`.
@@ -48,9 +67,11 @@ impl Seats {
         self.taken.iter().find(|taken| taken.connection == connection).map(|taken| taken.session)
     }
 
-    /// The connections from the tiles of the project of `session`.
+    /// The connections of the programs in the tiles of the project of `session`. Their scripts are not among them: a
+    /// run ends in its own way.
     fn of_project(&self, session: SessionId) -> Vec<Connection> {
-        self.taken.iter().filter(|taken| taken.session == session).map(|taken| taken.connection).collect()
+        let programs = self.taken.iter().filter(|taken| taken.session == session && !taken.is_script);
+        programs.map(|taken| taken.connection).collect()
     }
 
     /// Forgets the connections that are not `connected` any more.
@@ -174,5 +195,21 @@ mod tests {
         );
         seats.follow(&[Connection(2)]);
         assert_eq!((seats.of(Connection(1)), seats.of(Connection(2))), (None, Some(TileId(5))));
+    }
+
+    #[test]
+    fn a_script_sits_where_its_starter_does_also_after_it_left() {
+        let mut seats = Seats::default();
+        seats.take(Connection(1), &seat(5, 1));
+        for (script, starter) in [(10, 1), (11, 2)] {
+            let seat = seats.seat_of(Connection(starter));
+            seats.take_as(Connection(script), seat);
+        }
+        let at = |seats: &Seats, connection| (seats.of(connection), seats.session_of(connection));
+        assert_eq!(at(&seats, Connection(10)), (Some(TileId(5)), Some(SessionId(1))));
+        assert_eq!(at(&seats, Connection(11)), (None, None), "its starter is in no tile");
+        assert_eq!(seats.of_project(SessionId(1)), [Connection(1)], "the program alone");
+        seats.follow(&[Connection(10)]);
+        assert_eq!(at(&seats, Connection(10)), (Some(TileId(5)), Some(SessionId(1))));
     }
 }

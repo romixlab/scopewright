@@ -212,6 +212,50 @@ fn a_run_puts_its_properties_back_through_the_gate() {
     assert_eq!(writes.count(), 2, "the way back is an act of the script too: {acts:?}");
 }
 
+/// Switches plug VBUS on and waits; at its end it writes `last`, then `ForceOff`.
+fn on_and_wait(last: &str) -> String {
+    let on = r##"pw0.plug.vbus_mode = #{ ForceOn: #{ max_voltage: q("5.5 V") } };"##;
+    let end = format!(r##"on_end(|| {{ try {{ {last} }} catch {{ print("refused"); }} pw0.plug.vbus_mode = "ForceOff"; }});"##);
+    format!("{end}\n{on}\nprint(\"on\"); sleep(q(\"1 h\"));")
+}
+
+impl Bench {
+    /// Starts `text` as the agent, says yes to what it asks once, and waits for its first line.
+    fn agent_runs(&self, text: &str) -> ScriptRunId {
+        let run = self.start(&agent(), text, true).expect("it starts");
+        let filter = ApprovalFilter { actor: None, pending: true };
+        let asked = self.until(|| {
+            let pending = block_on(self.served.actors().approvals(&person(), filter.clone())).expect("readable");
+            pending.iter().next().cloned()
+        });
+        block_on(self.served.actors().answer(&person(), asked.id, AnswerOwned::Once)).expect("the person answers");
+        self.until(|| (!self.lines(run).is_empty()).then_some(()));
+        run
+    }
+}
+
+#[test]
+fn stopping_an_agent_ends_its_script_which_switches_off_what_it_switched_on() {
+    let bench = Bench::new();
+    let run = bench.agent_runs(&on_and_wait(r##"pw0.plug.vbus_mode = #{ ForceOn: #{ max_voltage: q("9 V") } };"##));
+    assert_ne!(bench.vbus_mode(), "ForceOff", "it is on");
+    block_on(bench.served.actors().stop(&person(), None)).expect("the person stops the agent");
+    let ended = bench.ended(run);
+    assert_eq!(ended.state, ScriptRunStateOwned::Stopped, "the stop ended it");
+    assert_eq!(bench.lines(run), ["on", "refused"], "another value is no way back");
+    assert_eq!(bench.vbus_mode(), "ForceOff", "its on_end switched it off, without a question");
+    assert!(ended.left_on.is_empty(), "nothing is left on: {:?}", ended.left_on);
+}
+
+#[test]
+fn a_run_whose_agent_was_stopped_is_put_back() {
+    let bench = Bench::with(ScriptsSettings { at_end: ScriptEnd::PutBack, ..ScriptsSettings::default() });
+    let run = bench.agent_runs(&format!("{LEAVE_ON}\nprint(\"on\"); sleep(q(\"1 h\"));"));
+    block_on(bench.served.actors().stop(&person(), None)).expect("the person stops the agent");
+    bench.ended(run);
+    assert_eq!(bench.vbus_mode(), "ForceOff", "it is as before the run");
+}
+
 #[test]
 fn a_stop_ends_a_long_sleep_at_once() {
     let bench = Bench::new();

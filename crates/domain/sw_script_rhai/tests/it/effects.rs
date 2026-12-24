@@ -1,9 +1,9 @@
 //! The list of what a text can reach: nothing it does is left out.
 
-use crate::checks::on_bench;
+use crate::checks::{on_arrays, on_bench};
 use std::time::{Duration, Instant};
 use sw_api_types::Effects;
-use sw_script::{Checked, Named, effects};
+use sw_script::{Checked, Named, check, effects};
 
 /// Longest a check of a text at the size limit may take, on a slow PC without optimization.
 const CHECK_MAX: Duration = Duration::from_secs(20);
@@ -132,6 +132,182 @@ fn a_text_that_hides_a_call_is_seen_through() {
         let is_named = effects::risky(&found.calls).contains("devices.pw0.supply.enable");
         assert!(is_named || !unnamed(&found).is_empty(), "{way}: {found:?}");
     }
+}
+
+#[test]
+fn a_function_in_a_map_is_followed_whatever_its_name() {
+    let enable = "devices.pw0.supply.enable";
+    let texts = [
+        ("a name of the language", "let m = #{ open: |d| d.supply.enable() }; m.open(pw0);", enable),
+        ("a name that only prints", "let m = #{ d: pw0, log: || this.d.supply.enable() }; m.log();", enable),
+        ("a function that gives the device", "let m = #{ value: || pw0 }; m.value().supply.enable();", enable),
+        (
+            "a name of an own function",
+            "fn start(d) { } let m = #{ start: |d| d.supply.enable() }; m.start(pw0);",
+            enable,
+        ),
+        (
+            "a variable that was an area",
+            "let x = pw0.supply; x = #{ enable: |d| d.meter.reset_totals() }; x.enable(pw0);",
+            "devices.pw0.meter.reset_totals",
+        ),
+        (
+            "an own function as a value",
+            "fn start(d) { d.supply.enable(); } start(1); let f = start; f.call(pw0);",
+            enable,
+        ),
+    ];
+    for (way, text, path) in texts {
+        assert!(lists(text, path), "{way}: {:?}", on_bench(text));
+    }
+}
+
+#[test]
+fn a_list_that_was_an_area_keeps_what_it_gets() {
+    let text = "let x = capture; x = []; x.append([pw0]); x[0].supply.enable();";
+    assert!(lists(text, "devices.pw0.supply.enable"), "{:?}", on_bench(text));
+}
+
+#[test]
+fn a_name_nothing_has_is_listed_and_told() {
+    let texts = [
+        ("a call", "pw9.supply.enable();"),
+        ("a call no device here has", "pw9.launch();"),
+        ("through a variable", "let d = pw9; d.supply.enable();"),
+        ("as an argument", "fn on(d) { d.launch(); } on(pw9);"),
+        ("in a closure", "let f = || pw9.launch(); f.call();"),
+        ("a write", "pw9.level = 1;"),
+        ("made in another function", "fn f() { let pw9 = 1; } f(); pw9.launch();"),
+        ("made in a block", "if true { let pw9 = 1; } pw9.launch();"),
+        ("made later", "pw9.launch(); let pw9 = 1;"),
+        ("written before", "fn f() { 1 } f!(); pw9.a = 1; pw9.launch();"),
+    ];
+    for (way, text) in texts {
+        let found = on_bench(text);
+        let calls = unnamed(&found);
+        assert!(calls.iter().any(|call| call.effects == Effects::DESTRUCTIVE), "{way}: {found:?}");
+        assert!(
+            found.findings.iter().any(|noted| noted.message.contains("`pw9` is no variable")),
+            "{way}: {found:?}"
+        );
+    }
+    let read = on_bench("print(pw9.level);");
+    let calls = unnamed(&read);
+    assert!(!calls.is_empty() && calls.iter().all(|call| call.effects.is_read()), "it only reads: {read:?}");
+}
+
+#[test]
+fn a_part_a_device_does_not_have_yet_is_listed() {
+    let found = on_bench("let d = pw0; d.booster.enable();");
+    assert!(!unnamed(&found).is_empty(), "the device may have it at the run: {found:?}");
+}
+
+#[test]
+fn a_function_that_changes_the_elements_of_a_property_writes_it() {
+    for text in [
+        "pw0.vio.level.for_each(|| { this = 0; });",
+        "pw0.vio.level.map(|| { this += 1; });",
+        "let n = 1; pw0.vio.level.filter(|| { this = n; true });",
+        "fn zero() { this = 0; } pw0.vio.level.for_each(|| this.zero());",
+    ] {
+        assert!(lists(text, "devices.pw0.vio.level"), "{text}: {:?}", on_bench(text));
+    }
+    let text = "print(pw0.vio.level.map(|x| x + 1));";
+    assert_eq!(named(&on_bench(text)), [("devices.pw0.vio.level", true)], "{text}");
+}
+
+#[test]
+fn many_reads_leave_room_for_a_call_that_does_more() {
+    let text = format!("let v = pw0.vio;\n{}pw0.supply.enable();", "v.level;\n".repeat(4_200));
+    assert!(lists(&text, "devices.pw0.supply.enable"), "the call after the reads is listed");
+}
+
+#[test]
+fn a_function_only_its_own_kind_calls_is_listed() {
+    for text in [
+        "fn a(d) { d.supply.enable(); a(d); }",
+        "fn a(d) { b(d); } fn b(d) { d.supply.enable(); a(d); }",
+    ] {
+        assert_eq!(unnamed(&on_bench(text)).len(), 1, "{text}: {:?}", on_bench(text));
+    }
+}
+
+#[test]
+fn a_map_with_a_device_and_a_list_has_no_unnamed_call() {
+    let text = "fn start() { this.dev.supply.enable(); this.seen.push(1); } let m = #{ dev: pw0, seen: [] }; m.start(); m.seen.push(2);";
+    let found = on_bench(text);
+    assert!(unnamed(&found).is_empty(), "all of it is known: {found:?}");
+}
+
+#[test]
+fn a_command_on_a_part_of_a_map_adds_no_unknown_path() {
+    for text in [
+        "let m = #{ dev: pw0 }; m.dev.supply.enable(); m.dev.supply.enable();",
+        "let m = #{ dev: pw0 }; enable(m.dev.supply); m.dev.supply.enable();",
+    ] {
+        let found = on_bench(text);
+        assert!(unnamed(&found).is_empty(), "{text}: all of it is known: {found:?}");
+        assert!(lists(text, "devices.pw0.supply.enable"), "{text}: {found:?}");
+    }
+}
+
+#[test]
+fn an_element_no_script_reaches_is_an_error() {
+    for text in ["pw0.counted[1].open();", "pw0.vio[1].level = q(\"1 V\");", "print(session[1]);"] {
+        let found = on_arrays(text);
+        let errors = found.findings.iter().filter(|noted| noted.message.contains("[1]` names no command")).count();
+        assert_eq!(errors, 1, "{text}: {found:?}");
+    }
+    let held = on_arrays("let all = pw0.counted; all[1].open();");
+    assert_eq!(unnamed(&held).len(), 1, "it is listed without a path: {held:?}");
+}
+
+#[test]
+fn an_element_of_an_array_of_values_is_listed() {
+    let texts = [
+        ("a write", "pw0.levels[1] = q(\"1 V\");", "devices.pw0.levels[1]"),
+        ("a change in its place", "pw0.levels[1] += q(\"1 V\");", "devices.pw0.levels[1]"),
+        ("a computed index", "let i = 0; pw0.levels[i + 1] = q(\"1 V\");", "devices.pw0.levels[*]"),
+        ("through a variable", "let all = pw0.levels; all[1] = q(\"1 V\");", "devices.pw0.levels[1]"),
+        ("in a function", "fn set_to(d) { d.levels[2] = q(\"1 V\"); } set_to(pw0);", "devices.pw0.levels[2]"),
+    ];
+    for (way, text, path) in texts {
+        let found = on_arrays(text);
+        assert!(effects::risky(&found.calls).contains(path), "{way}: {found:?}");
+    }
+    for text in ["print(pw0.levels[1]);", "let v = pw0.levels[1];"] {
+        let found = on_arrays(text);
+        assert_eq!(named(&found), [("devices.pw0.levels[1]", true)], "{text}: {found:?}");
+    }
+    let opened = on_arrays("let rx = pw0.logs[1].open();");
+    let paths: Vec<_> = named(&opened).into_iter().map(|(path, _)| path).collect();
+    assert_eq!(paths, ["devices.pw0.logs[1]"], "a stream is listed where it is opened: {opened:?}");
+}
+
+#[test]
+fn a_write_to_an_element_of_an_unknown_list_is_listed() {
+    let found = on_bench("fn never(list) { list[0] = 1; }");
+    assert_eq!(unnamed(&found).len(), 1, "it may be an array of a device: {found:?}");
+}
+
+#[test]
+fn a_device_by_its_area_is_listed_and_no_error_when_it_is_missing() {
+    assert!(lists("devices.pw0.supply.enable();", "devices.pw0.supply.enable"), "the same device");
+    assert!(lists("devices[\"pw0\"].supply.enable();", "devices.pw0.supply.enable"), "and in brackets");
+    for text in [
+        "devices.pw9.launch();",
+        "devices[\"bench-left\"].launch();",
+        "let d = devices.pw9; d.launch();",
+        "devices.pw9.level = 1;",
+        "let all = devices; all.pw9.launch();",
+    ] {
+        let found = on_bench(text);
+        assert!(check::first_error(&found).is_none(), "{text}: it may connect before the run: {found:?}");
+        assert!(unnamed(&found).iter().any(|call| call.effects == Effects::DESTRUCTIVE), "{text}: {found:?}");
+        assert!(found.findings.iter().any(|noted| noted.message.contains("is connected")), "{text}: {found:?}");
+    }
+    let read = on_bench("print(devices.pw9.level);");
+    assert!(unnamed(&read).iter().all(|call| call.effects.is_read()), "it only reads: {read:?}");
 }
 
 #[test]

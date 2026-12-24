@@ -2,7 +2,7 @@
 
 use crate::greeting::{self, Greeting};
 use crate::marks;
-use crate::outside::{Outside, OutsideDoor};
+use crate::outside::{OUTSIDE_SESSIONS_MAX, Outside, OutsideDoor};
 use crate::window::Window;
 use core::time::Duration;
 use std::fs::{File, TryLockError};
@@ -17,7 +17,7 @@ use tokio::sync::Semaphore;
 use ww_local_socket::{Listener, Peer, PeerPolicy, Stream};
 use ww_si::Millis;
 
-/// Most MCP sessions open at once; a connection over it is closed unanswered.
+/// Most MCP sessions of this PC open at once, beside those of other PCs, which take none of their places; a connection over it is closed unanswered.
 pub const SESSIONS_MAX: usize = 32;
 
 /// The pause after a failed accept, so a lasting failure (no file handles left) does not spin.
@@ -69,7 +69,7 @@ impl McpHost {
             face: face.clone(),
             outside,
             runtime: runtime.handle().clone(),
-            sessions: sessions.clone(),
+            sessions: Arc::new(Semaphore::new(OUTSIDE_SESSIONS_MAX)),
             open: Mutex::new(Weak::new()),
         };
         let agents = face.agents().clone();
@@ -168,8 +168,9 @@ async fn serve(face: &McpFace, stream: Stream, peer: &Peer) {
             marks::ended(peer, &face.serve(stream).await);
         }
         Ok(Greeting::Tile(token)) => {
-            let Some(held) = face.agents().hold(&token) else {
-                return marks::refused(peer, "its tile runs it no more");
+            let held = match face.agents().hold(&token) {
+                Ok(held) => held,
+                Err(why) => return marks::refused(peer, why.text()),
             };
             let seat = held.seat.clone();
             // The end comes first: an agent that ended meanwhile neither joins nor makes one more call.

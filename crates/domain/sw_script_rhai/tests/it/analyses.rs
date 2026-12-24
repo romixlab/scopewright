@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 use sw_api_types::SessionTime;
-use sw_script::{FakeSamples, Fault, FaultKind, Go, Language, Limits, MadeData, MadeTrack, Samples, Value};
+use sw_script::{FakeSamples, Fault, FaultKind, Go, Language, Limits, MadeData, MadeTrack, Samples, Steps, Value};
 use sw_script_rhai::Rhai;
 use ww_si::{Count, Nanos};
 
@@ -171,8 +171,11 @@ fn the_variables_of_an_analysis_end_at_the_memory_of_all() {
 
 #[test]
 fn the_variables_of_the_settings_end_at_the_memory_of_all() {
-    let text = format!("fn settings() {{ {} v0.len(); #{{}} }}", lists(20));
-    is_memory(&Rhai.settings(&text, &small(), Arc::new(|| Go::On)).expect_err("they do not fit"));
+    // texts, as a look at the values of a list costs steps
+    let texts: String = (0..12).map(|nth| format!("let v{nth} = \"\"; v{nth}.pad(60_000, 'x'); ")).collect();
+    let text = format!("fn settings() {{ {texts} v0.len(); #{{}} }}");
+    let limits = Limits { memory_max: Count::new(500_000), ..Limits::default() };
+    is_memory(&Rhai.settings(&text, &limits, Arc::new(|| Go::On)).expect_err("they do not fit"));
 }
 
 #[test]
@@ -207,4 +210,37 @@ fn more_crossings_than_one_value_holds_are_refused() {
     within_small(body, &square(5_000)).expect("they fit");
     let fault = within_small(body, &square(6_000)).expect_err("they do not");
     assert!(fault.message.contains("crossings"), "it says what to do: {fault:?}");
+}
+
+#[test]
+fn what_the_input_reads_counts_as_steps_and_the_script_cannot_catch_the_end() {
+    let limits = Limits { steps_max: Steps::new(1_000_000), ..Limits::default() };
+    for read in ["input.edges(input.start, input.end, 1.0)", "input.mean(input.start, input.end)"] {
+        // 10,000 rounds are far below the limit by themselves, and read 5,000,000 samples
+        let text = format!("fn analyse(input, settings) {{ for i in 0..10_000 {{ try {{ {read}; }} catch {{ }} }} }}");
+        let ran = Rhai.analyse(&text, &rail(), &Value::Unit, &limits, Arc::new(|| Go::On));
+        assert_eq!(ran.expect_err("it reads too much").kind, FaultKind::Limit, "{read}");
+    }
+}
+
+#[test]
+fn settings_end_after_a_few_steps_as_no_one_can_stop_them() {
+    let fault = settings("fn settings() { for i in 0..10_000 { } #{} }").expect_err("too many steps");
+    assert_eq!(fault.kind, FaultKind::Limit, "{fault:?}");
+}
+
+#[test]
+fn settings_hold_small_values_beside_a_large_table_of_the_analysis() {
+    let table = "1, ".repeat(2_000);
+    settings(&format!("fn settings() {{ #{{}} }} fn analyse(input, settings) {{ let table = [{table}]; }}")).expect("not run");
+    settings("fn settings() { let list = []; list.pad(1_000, 1); #{} }").expect("it fits");
+    settings("fn settings() { let list = []; list.pad(1_001, 1); #{} }").expect_err("one step could take long");
+}
+
+#[test]
+fn a_unit_longer_than_a_symbol_is_refused() {
+    let body = |bytes: usize| format!(r#"track("a", "{}");"#, "V".repeat(bytes));
+    within_small(&body(64), &rail()).expect("a symbol");
+    let fault = within_small(&body(65), &rail()).expect_err("no symbol");
+    assert!(fault.message.contains("at most 64 bytes"), "{fault:?}");
 }

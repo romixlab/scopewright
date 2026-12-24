@@ -14,6 +14,8 @@ egui = { workspace = true }
 # the tile as a widget: its entry in the menu, its saved form
 inventory = { workspace = true }
 serde = { workspace = true }
+# the value of a property from before a run, written back
+serde_json = { workspace = true }
 typetag = { workspace = true }
 ve_basics = { workspace = true }
 ve_theme = { workspace = true }
@@ -32,7 +34,6 @@ sw_script_api = { workspace = true, features = ["std"] }
 [dev-dependencies]
 egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
 futures-lite = { workspace = true }
-serde_json = { workspace = true }
 sw_actors = { workspace = true }
 sw_agent = { workspace = true }
 sw_panel_testkit = { workspace = true }

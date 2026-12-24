@@ -6,6 +6,7 @@ use super::scan::{Scan, THIS};
 use super::waits::is_wait;
 use super::words::{is_changing, is_plain, is_reading, takes_a_name};
 use rhai::{Array, Dynamic, Expr, FnCallExpr, FnPtr, Map, Position};
+use std::collections::BTreeSet;
 
 /// The function that makes a value of another one, by its name.
 const POINTER: &str = "Fn";
@@ -15,16 +16,20 @@ const CURRY: &str = "curry";
 const CONSTANT_DEPTH_MAX: usize = 16;
 
 impl Scan<'_> {
-    /// Notes each function that the constant `value` holds.
-    pub fn constant(&mut self, value: &Dynamic, depth: usize) {
+    /// Notes each function that the constant `value` holds. Gives whether it may hold one.
+    pub fn constant(&mut self, value: &Dynamic, depth: usize) -> bool {
         if let Some(pointer) = value.read_lock::<FnPtr>() {
             self.point(pointer.fn_name());
+            true
         } else if depth >= CONSTANT_DEPTH_MAX {
             self.point_all();
+            true
         } else if let Some(values) = value.read_lock::<Array>() {
-            values.iter().for_each(|value| self.constant(value, depth + 1));
+            values.iter().fold(false, |holds, value| self.constant(value, depth + 1) || holds)
         } else if let Some(values) = value.read_lock::<Map>() {
-            values.values().for_each(|value| self.constant(value, depth + 1));
+            values.values().fold(false, |holds, value| self.constant(value, depth + 1) || holds)
+        } else {
+            false
         }
     }
 
@@ -57,7 +62,7 @@ impl Scan<'_> {
             if let Some(pointer) = value.read_lock::<FnPtr>() {
                 self.capture(pointer.fn_name(), captured);
             }
-            return Held::default();
+            return Held::function();
         }
         let args: Vec<Held> = call.args.iter().map(|arg| self.expr(arg)).collect();
         if call.op_token.is_some() {
@@ -82,7 +87,9 @@ impl Scan<'_> {
             for (param, outer) in function.params.iter().zip(captured) {
                 let held = self.expr(outer);
                 self.bind(index + 1, param, &held);
-                if let Expr::Variable(outer, ..) = outer {
+                if let Expr::Variable(outer, ..) = outer
+                    && self.is_made(&outer.1, outer.0.is_some())
+                {
                     let held = self.variable_of(index + 1, param);
                     self.assign(&outer.1, &held);
                 }
@@ -101,20 +108,22 @@ impl Scan<'_> {
                 } else if is_wait(name) {
                     self.unnamed_read(at);
                 }
-                return Held::default();
+                return Held::function();
             }
             (POINTER, _) => {
                 self.point_all();
                 self.unnamed(at);
-                return Held::default();
+                return Held::function();
             }
             _ => {}
         }
         let Some((first, rest)) = args.split_first() else { return data() };
         let mut is_command = !first.direct.is_empty() && !first.is_unknown && first.inside.is_empty();
-        for path in &first.direct {
-            is_command &= self.reach(path, call, &call.args[1..], at, false);
-        }
+        is_command &= !first.is_function && !rest.iter().any(Held::is_no_value);
+        // on a path with this command the call is the command, so no function of the language gets that path
+        let mut left = first.clone();
+        left.direct.retain(|path| !self.reach(path, call, &call.args[1..], at, false));
+        is_command &= left.direct.is_empty();
         if first.is_unknown && self.is_method(&call.name) {
             self.unnamed(at);
         }
@@ -124,16 +133,16 @@ impl Scan<'_> {
         }
         self.wait(first, &call.name, &call.args[1..], at);
         let owner = match &call.args[0] {
-            Expr::Variable(name, ..) => Some(name.1.as_str()),
+            Expr::Variable(name, ..) => Some(name.1.as_str()).filter(|_| self.is_made(&name.1, name.0.is_some())),
             Expr::ThisPtr(_) => Some(THIS),
             _ => None,
         };
-        self.native(call, at, Some(first), rest, owner).or(&answered)
+        self.native(call, at, Some(&left), rest, owner).or(&answered)
     }
 
     /// A call of the text's own function `index`, on the value `this` of a variable when it is called as a method.
     pub fn call_own(&mut self, index: usize, args: &[Held], this: Option<(&Held, Option<&str>)>) -> Held {
-        self.known[index].is_called = true;
+        self.called.insert((self.scope, index));
         let functions = self.functions;
         for (param, arg) in functions[index].params.iter().zip(args) {
             self.bind(index + 1, param, arg);
@@ -141,11 +150,11 @@ impl Scan<'_> {
         if let Some((held, owner)) = this {
             self.bind(index + 1, THIS, held);
             if let Some(owner) = owner {
-                // the function may have changed it, or a part of it
-                let after = self.variable_of(index + 1, THIS).mixed();
-                self.assign(owner, &after);
-                if self.changed.contains(&(index + 1, THIS.to_owned())) {
-                    self.changed.insert((self.scope, owner.to_owned()));
+                // the function may have changed it; the variable holds that, or a list or a map with it
+                let after = self.variable_of(index + 1, THIS);
+                self.assign(owner, &after.contained().or(&after));
+                if self.changes_this(index) {
+                    self.change(owner);
                 }
             }
         }
@@ -169,10 +178,81 @@ impl Scan<'_> {
         if let Some(owner) = owner {
             self.assign(owner, &given.contained());
             if !is_reading(name) && is_changing(name) {
-                self.changed.insert((self.scope, owner.to_owned()));
+                self.change(owner);
             }
         }
         given
+    }
+
+    /// A call `held.name(..)` with `args` on what may be a map with a function `name`. Rhai calls that one before any
+    /// other function of the name, with the map as `this`.
+    pub fn function_in(&mut self, held: &Held, args: &[Held], owner: Option<&str>) -> Held {
+        let all = args.iter().fold(held.mixed(), |all, arg| all.or(&arg.mixed()));
+        let is_new = self.escaped.add(&all);
+        self.news(is_new);
+        let given = self.from_pointers.clone();
+        if let Some(owner) = owner.filter(|_| self.pointed_changes_this()) {
+            self.assign(owner, &given.contained().or(&given));
+            self.change(owner);
+        }
+        given
+    }
+
+    /// Whether the function `index` of the text may change the value it is called on.
+    fn changes_this(&self, index: usize) -> bool {
+        self.changed.contains(&(index + 1, THIS.to_owned()))
+    }
+
+    /// Whether some function that a value may be changes the value it is called on.
+    fn pointed_changes_this(&self) -> bool {
+        (0..self.known.len()).any(|index| self.known[index].is_pointed && self.changes_this(index))
+    }
+
+    /// Whether `arg` may be a function that changes the element it gets as `this`: `list.for_each(|| this = 0)`.
+    pub fn changes_element(&self, arg: &Expr) -> bool {
+        let is_changing = |name: &str| {
+            let mut own = self.functions.iter().enumerate();
+            own.any(|(index, function)| function.name == name && self.changes_this(index))
+        };
+        match arg {
+            Expr::DynamicConstant(value, _) => match value.read_lock::<FnPtr>() {
+                Some(pointer) => is_changing(pointer.fn_name()),
+                None => self.pointed_changes_this(),
+            },
+            Expr::StringConstant(name, _) => is_changing(name),
+            Expr::IntegerConstant(..) | Expr::FloatConstant(..) | Expr::BoolConstant(..) | Expr::CharConstant(..) | Expr::Unit(_) => false,
+            _ => self.pointed_changes_this(),
+        }
+    }
+
+    /// The functions that the text around them never calls, directly or not. Of those that only others of them call,
+    /// the first ones: `fn a(d) { b(d) }` counts, `b` does not. One that calls itself alone counts.
+    pub fn uncalled(&self) -> Vec<usize> {
+        let count = self.functions.len();
+        let reached: Vec<BTreeSet<usize>> = (0..=count).map(|scope| self.reached_from(scope)).collect();
+        let calls_back = |index: usize, scope: usize| {
+            let caller = scope.checked_sub(1);
+            caller.is_some_and(|caller| !self.known[caller].is_pointed && reached[index + 1].contains(&caller))
+        };
+        let is_uncalled = |index: &usize| {
+            let mut callers = (0..=count).filter(|scope| reached[*scope].contains(index));
+            !self.known[*index].is_pointed && callers.all(|scope| calls_back(*index, scope))
+        };
+        (0..count).filter(is_uncalled).collect()
+    }
+
+    /// The functions that the text of `scope` calls, directly or not.
+    fn reached_from(&self, scope: usize) -> BTreeSet<usize> {
+        let mut reached = BTreeSet::new();
+        let mut left = vec![scope];
+        while let Some(scope) = left.pop() {
+            for (_, index) in self.called.range((scope, 0)..=(scope, usize::MAX)) {
+                if reached.insert(*index) {
+                    left.push(index + 1);
+                }
+            }
+        }
+        reached
     }
 
     /// `call` may take a function by its name in a text, and call it with an element of `all`.

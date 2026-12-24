@@ -218,6 +218,7 @@ pub(crate) fn memory_dropping(memory_max: u64) {
 }
 
 /// A session's data in RAM moved to the untitled folder, as `note` says (PLAT-8).
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn spilled(note: &sw_session_api::SpillNote) {
     use sw_session_api::SpillWhy;
     let why = match note.why {
@@ -226,6 +227,7 @@ pub(crate) fn spilled(note: &sw_session_api::SpillNote) {
         SpillWhy::Asked => Text::format(format_args!("asked by session.project.spill")),
         SpillWhy::Opened => Text::format(format_args!("a file opened into it")),
         SpillWhy::Compared => Text::format(format_args!("a comparison attached it")),
+        SpillWhy::Copied => Text::format(format_args!("a span saved from it did not fit its RAM")),
         SpillWhy::Unknown(_) => Text::format(format_args!("a reason this build does not name")),
     };
     logweaver_marks::info!(

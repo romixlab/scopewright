@@ -48,7 +48,6 @@ struct Level {
     /// Whether they were walked; else `bytes` is the most they can hold.
     is_walked: bool,
     /// The outermost loop of the last look; 0 outside of loops.
-    // spirit-level: allow(exact-units-plain-number) the number of a loop, compared and nothing else
     in_loop: usize,
     /// The bytes of the variables that loop keeps, as walked in it, by their place in the scope.
     kept: BTreeMap<usize, u64>,
@@ -58,10 +57,8 @@ struct Level {
 #[derive(Default)]
 struct Seen {
     /// Looks since the last walk.
-    // spirit-level: allow(exact-units-plain-number) a count of looks, compared with its limit
     since: u32,
     /// Values walked in all.
-    // spirit-level: allow(exact-units-plain-number) a count of values, turned into steps
     walked: u64,
     /// Each function that runs, the outermost first.
     levels: Vec<Level>,
@@ -158,7 +155,6 @@ impl Memory {
 
     /// Ends the program when its variables, `scope` those of the function at `level`, hold too much. It defines `name`
     /// now, a look or a variable of the text.
-    // spirit-level: allow(exact-units-plain-number) Rhai's depth of calls, used as a place in `levels`
     fn look(&self, scope: &Scope<'_>, level: usize, name: &str) -> Result<(), Failed> {
         let outside = self.outside.load(Ordering::Relaxed);
         let max = self.max.load(Ordering::Relaxed).saturating_sub(outside);
@@ -319,7 +315,6 @@ impl Looks {
         let digits = found.parts.len().to_string().len();
         let look = |number: usize| format!("{{let {name}{number:0digits$}=();}}");
         let mut looks = Self {
-            // spirit-level: allow(as-cast) a few characters: the name is shorter than the text, whose length is bounded
             width: look(0).len() as u32,
             follows: BTreeMap::new(),
             captures: found.captures,

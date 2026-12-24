@@ -89,6 +89,25 @@ impl Host {
     }
 }
 
+/// What a decoder made of a batch.
+pub(crate) struct Fed {
+    pub(crate) step: StepOwned,
+    /// What of the batch it was not fed yet, as what it made of the first part fills a step.
+    pub(crate) rest: Vec<WorkOwned>,
+}
+
+impl From<StepOwned> for Fed {
+    fn from(step: StepOwned) -> Self {
+        Self { step, rest: Vec::new() }
+    }
+}
+
+impl From<(StepOwned, &[WorkOwned])> for Fed {
+    fn from((step, rest): (StepOwned, &[WorkOwned])) -> Self {
+        Self { step, rest: rest.to_vec() }
+    }
+}
+
 /// A decoder made, where it runs.
 pub(crate) enum Running {
     #[cfg(not(target_arch = "wasm32"))]
@@ -131,11 +150,11 @@ impl Running {
         }
     }
 
-    /// Feeds it `batch`; after an error it is not to be used again.
-    pub(crate) fn feed(&mut self, batch: Vec<WorkOwned>) -> Result<StepOwned, DecodeError> {
+    /// Feeds it `batch`, or its first part; after an error it is not to be used again.
+    pub(crate) fn feed(&mut self, batch: Vec<WorkOwned>) -> Result<Fed, DecodeError> {
         match self {
             Self::App { decoder, .. } => decoder.feed(batch),
-            Self::Worker(worker) => Ok(worker.feed(batch)?),
+            Self::Worker(worker) => Ok(worker.feed(batch)?.into()),
         }
     }
 
@@ -160,10 +179,10 @@ impl Running {
         None
     }
 
-    /// Feeds it `batch`; after an error it is not to be used again.
-    pub(crate) fn feed(&mut self, batch: Vec<WorkOwned>) -> Result<StepOwned, DecodeError> {
+    /// Feeds it `batch`, or its first part; after an error it is not to be used again.
+    pub(crate) fn feed(&mut self, batch: Vec<WorkOwned>) -> Result<Fed, DecodeError> {
         let Self::App { decoder } = self;
-        Ok(decoder.feed(&batch)?)
+        Ok(decoder.feed_part(&batch)?.into())
     }
 
     /// Tells it that nothing more comes.

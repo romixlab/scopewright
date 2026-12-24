@@ -9,6 +9,8 @@
 //! once the command ends. The command finds them in its environment ([ADDRESS_VARIABLE] and the ones beside it).
 
 use crate::command::{SERVER, claude_talk, codex_talk};
+use crate::remote_bridge::bridge;
+use crate::remote_end::{ends, keeps};
 use crate::{Command, Conversation, Preset, TILE_VARIABLE, Token, WINDOW_VARIABLE};
 use serde::{Deserialize, Serialize};
 use std::net::SocketAddr;
@@ -188,6 +190,8 @@ pub struct Trip<'a> {
     pub address: SocketAddr,
     /// The tile's token.
     pub token: &'a Token,
+    /// Random, for every start of the tile: one ends what the others left running there.
+    pub run: &'a Token,
     /// Random, for this start alone: a server that is not logged in to yet cannot print the mark.
     pub mark: &'a Token,
     /// The conversation.
@@ -271,35 +275,11 @@ fn start(trip: &Trip<'_>) -> String {
     format!("cd -- {} || exit 1\n{command}{server}{talk}\n", folder_word(&trip.remote.folder))
 }
 
-/// The agent's MCP server there: Scopewright's own bridge where it is installed and knows the way, else `socat` or `nc`.
-///
-/// It reads the token from the folder of the start: an agent may hand its servers no variable.
-fn bridge(address: SocketAddr) -> String {
-    let (ip, port) = (address.ip(), address.port());
-    format!(
-        r#"{ADDRESS_VARIABLE}={address}
-{TILE_VARIABLE}=$(cat "${{0%/*}}/token") || exit 1
-export {ADDRESS_VARIABLE} {TILE_VARIABLE}
-if command -v scopewright >/dev/null 2>&1 && scopewright mcp --help 2>/dev/null | grep -q {ADDRESS_VARIABLE}; then
-  exec scopewright mcp
-fi
-talk() {{ printf 'SCOPEWRIGHT-TILE %s\n' "${TILE_VARIABLE}"; exec cat; }}
-if command -v socat >/dev/null 2>&1; then
-  talk | socat - TCP:{address}
-elif command -v nc >/dev/null 2>&1; then
-  if nc -h 2>&1 | grep -q -e -N; then talk | nc -N {ip} {port}; else talk | nc {ip} {port}; fi
-else
-  echo 'Scopewright: this PC has none of scopewright, socat and nc' >&2
-  exit 1
-fi
-"#
-    )
-}
-
 /// What `ssh` runs.
 fn script(trip: &Trip<'_>) -> String {
     let (mark, address) = (trip.mark.to_text(), trip.address);
     let (bridge, start) = (quoted(&bridge(address)), quoted(&start(trip)));
+    let (keeps, ends) = (keeps(trip.run), ends(trip.run));
     format!(
         r#"umask 077
 unset {WINDOW_VARIABLE}
@@ -308,6 +288,7 @@ trap 'rm -rf "$run"' EXIT
 trap 'exit 129' HUP
 trap 'exit 143' TERM
 case $run in *[!A-Za-z0-9/._-]*) echo "Scopewright: the folder $run has a character it cannot use"; exit 1;; esac
+{keeps}
 was=$(stty -g) && stty -echo || exit 1
 printf '\033]7502;%s\007' {mark}
 token=
@@ -316,6 +297,7 @@ while IFS= read -r line; do
 done
 stty "$was"
 [ -n "$token" ] || exit 1
+{ends}
 printf '%s\n' "$token" >"$run/token"
 printf '%s' {bridge} >"$run/bridge"
 printf '%s' {start} >"$run/start"
@@ -355,6 +337,7 @@ mod tests {
             ssh: Path::new("/usr/bin/ssh"),
             address: SocketAddr::from(([100, 64, 0, 1], 47290)),
             token: &Token::new([7; 16]),
+            run: &Token::new([8; 16]),
             mark: &Token::new([9; 16]),
             conversation,
             greets: true,

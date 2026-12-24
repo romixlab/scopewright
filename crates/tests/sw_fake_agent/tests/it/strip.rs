@@ -33,7 +33,7 @@ impl Asking {
         let mut h = bench.tile();
         crate::tile::start_fake(&mut h);
         let seat = bench.commands.agents().seats().first().expect("the program runs").clone();
-        let (name, tile) = (seat.name, Tile(seat.tile.0));
+        let (name, tile) = (seat.name, Tile::here(seat.tile.0));
         Self { bench, h, name, tile, next: 900 }
     }
 

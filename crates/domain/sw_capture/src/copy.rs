@@ -7,14 +7,18 @@ use eventfull_store::describe::is_grid;
 use eventfull_store::{EventsWriter, Refused, SeriesChain, SeriesWriter, Store, StoreError, describe};
 use eventfull_time::{Tick, TickSpan};
 use std::sync::Arc;
-use ww_si::Magnitude;
 use ww_si::exact_units::Ratio64;
+use ww_si::units::Byte;
+use ww_si::{Count, Magnitude};
 use ww_tape::samples::Scalar;
 use ww_tape::series::is_gap;
 use ww_tape::{ClockNum, Sample, TrackDefOwned, TrackNum, TrackRepeat};
 
 /// Most bytes of samples a copy holds before it writes them.
 const PENDING_MAX: usize = 1 << 16;
+
+/// Bytes a store keeps of an item of an events track besides its payload: its times, its flags and its length.
+const EVENT_HEAD: Count<Byte, u64> = Count::new(24);
 
 /// What a copy of a track is made from, besides its items.
 #[derive(Clone, Debug)]
@@ -64,6 +68,14 @@ impl TrackCopy {
             TrackKindOwned::Series(_) => numbers && !is_grid(&self.def),
             TrackKindOwned::Events(_) => !matches!(self.def.repeat, TrackRepeat::Keyed(_)),
             TrackKindOwned::Bytes | TrackKindOwned::Unknown(_) => false,
+        }
+    }
+
+    /// About how many bytes a store keeps of each item besides its payload; a series keeps its samples alone.
+    pub fn item_head(&self) -> Count<Byte, u64> {
+        match self.def.kind {
+            TrackKindOwned::Series(_) => Count::new(0),
+            TrackKindOwned::Events(_) | TrackKindOwned::Bytes | TrackKindOwned::Unknown(_) => EVENT_HEAD,
         }
     }
 

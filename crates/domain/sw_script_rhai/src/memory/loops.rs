@@ -32,19 +32,16 @@ pub struct Loops {
 
 impl Loops {
     /// The loop a look called `name` is in; `None` for a variable of the text.
-    // spirit-level: allow(exact-units-plain-number) the number of a loop, compared and used as its place
     pub fn of_look(&self, name: &str) -> Option<usize> {
         name.strip_prefix(&self.prefix).map(|number| number.parse().unwrap_or(0))
     }
 
     /// Whether only the body of the loop `number` has a `let` for `name`.
-    // spirit-level: allow(exact-units-plain-number) the number of a loop, compared and used as its place
     pub fn defines(&self, number: usize, name: &str) -> bool {
         self.of(number).is_some_and(|names| names.defined.contains(name))
     }
 
     /// Whether the variable `name` from before the loop `number` stays as it is while that runs.
-    // spirit-level: allow(exact-units-plain-number) the number of a loop, compared and used as its place
     pub fn keeps(&self, number: usize, name: &str) -> bool {
         self.of(number).is_some_and(|names| !names.written.contains(name))
     }
