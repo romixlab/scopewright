@@ -189,7 +189,7 @@ impl sw_session_api::exports::Exports for ExportsLevel<'_> {
         format: MaxLen<String, EXPORT_FORMAT_ID_MAX>,
         settings: Settings,
         path: FilePathOwned,
-        replace: MaxLen<Vec<FilePathOwned>, EXPORT_FILES_MAX>,
+        files: MaxLen<Vec<ExportTargetOwned>, EXPORT_FILES_MAX>,
     ) -> Reply<JobId> {
         #[cfg(not(target_arch = "wasm32"))]
         {
@@ -198,11 +198,12 @@ impl sw_session_api::exports::Exports for ExportsLevel<'_> {
             sw_export::check(session.tapes().captures(), &what).map_err(not_opened)?;
             let file = |argument: u8, path: &FilePathOwned| job::file(self.area.process, cx, argument, (&path.0, format.extension()));
             let path = file(job::PATH, &path)?;
-            let replace = replace.iter().map(|path| file(job::REPLACE, path)).collect::<Reply<Vec<_>>>()?;
-            job::free(&path, &replace)?;
+            let agreed = |target: &ExportTargetOwned| -> Reply<_> { Ok((file(job::FILES, &target.path)?, target.exists)) };
+            let agreed = job::Agreed::new(files.iter().map(agreed).collect::<Reply<Vec<_>>>()?);
+            agreed.free(&path)?;
             let origin = origin(&session, &what);
             let by = self.started_by(cx);
-            job::start(&session, self.area.me(cx)?, job::Plan { what, format, by, path, replace, origin })
+            job::start(&session, self.area.me(cx)?, job::Plan { what, format, by, path, agreed, origin })
         }
         #[cfg(target_arch = "wasm32")]
         return Err(Error::unavailable(crate::project::NO_FILES).into());
@@ -313,8 +314,8 @@ mod job {
     const FINISHING: &str = "finishing";
     /// The argument `path` of the commands.
     pub(super) const PATH: u8 = 3;
-    /// The argument `replace` of the command.
-    pub(super) const REPLACE: u8 = 4;
+    /// The argument `files` of the command.
+    pub(super) const FILES: u8 = 4;
 
     /// An export to write.
     pub(super) struct Plan {
@@ -324,9 +325,37 @@ mod job {
         pub(super) by: StartedBy,
         /// The file, resolved for the caller.
         pub(super) path: PathBuf,
-        /// The files that may be written over, resolved as [Self::path] is.
-        pub(super) replace: Vec<PathBuf>,
+        pub(super) agreed: Agreed,
         pub(super) origin: Origin,
+    }
+
+    /// The files the caller of an export agreed to, resolved for them.
+    pub(super) struct Agreed {
+        all: Vec<PathBuf>,
+        /// Those of them that may be written over.
+        replace: Vec<PathBuf>,
+    }
+
+    impl Agreed {
+        /// Of `files`, each with whether it may be written over.
+        pub(super) fn new(files: Vec<(PathBuf, bool)>) -> Self {
+            let replace = files.iter().filter(|(_, may_replace)| *may_replace).map(|(file, _)| file.clone()).collect();
+            Self { all: files.into_iter().map(|(file, _)| file).collect(), replace }
+        }
+
+        /// Refuses `path` where a file is there already that may not be written over. The files beside it are known once the
+        /// format named them.
+        pub(super) fn free(&self, path: &Path) -> Reply<()> {
+            if is_there(path) && !self.replace.iter().any(|named| named == path) {
+                return Err(CallError::Api(SessionError::Exists));
+            }
+            Ok(())
+        }
+
+        /// The first of `targets` that is neither `path`, which the caller named, nor one of these.
+        fn other<'t>(&self, path: &Path, targets: &'t [PathBuf]) -> Option<&'t PathBuf> {
+            targets.iter().find(|target| *target != path && !self.all.contains(target))
+        }
     }
 
     /// Why an export left no file.
@@ -338,6 +367,8 @@ mod job {
         Stopped,
         /// One of the files must not be written over: why.
         Never(&'static str),
+        /// The format has a file that the caller did not agree to.
+        Other(PathBuf),
     }
 
     /// The file `path`, given as `argument`, names for the caller of `cx` to write, a relative one in the projects folder,
@@ -362,13 +393,9 @@ mod job {
         file.is_dir().then_some("a folder is there")
     }
 
-    /// Refuses `file` where one is there already that `replace` does not name. The files beside it are known once the
-    /// format named them.
-    pub(super) fn free(file: &Path, replace: &[PathBuf]) -> Reply<()> {
-        if is_there(file) && !replace.iter().any(|named| named == file) {
-            return Err(CallError::Api(SessionError::Exists));
-        }
-        Ok(())
+    /// The name of `file` alone: it lies beside the one asked for, and a long path would be cut.
+    fn named(file: &Path) -> String {
+        file.file_name().map_or_else(String::new, |name| name.to_string_lossy().into_owned())
     }
 
     /// `targets` as the command answers them, each with whether a file is there.
@@ -404,7 +431,7 @@ mod job {
 
     /// Writes `plan` from `captures`, telling job `job` how far it got, until it is done or `stop` is asked.
     fn write(session: &Session, captures: &Captures, plan: Plan, (job, stop): (JobId, &Stop)) -> Result<(), Failed> {
-        let Plan { what, mut format, by, path, replace, origin } = plan;
+        let Plan { what, mut format, by, path, agreed, origin } = plan;
         let tell = |done: u16, phase: &str| {
             session.work.jobs().progress(job, Permille::new(done), phase);
             session.note(ChangeKind::Jobs);
@@ -415,6 +442,9 @@ mod job {
         let ready = sw_export::ready(opened, format, &path).map_err(|error| failed(&blame, error))?;
         if let Some(why) = ready.targets().iter().find_map(|file| never(file)) {
             return Err(Failed::Never(why));
+        }
+        if let Some(other) = agreed.other(&path, ready.targets()) {
+            return Err(Failed::Other(other.clone()));
         }
         let told = Cell::new((0, WRITING));
         let pace = |progress: Progress| {
@@ -429,7 +459,7 @@ mod job {
             }
             ControlFlow::Continue(())
         };
-        ready.write(&replace, &pace).map_err(|error| failed(&blame, error))
+        ready.write(&agreed.replace, &pace).map_err(|error| failed(&blame, error))
     }
 
     /// Starts the program of `format`, where it has one, for `by`, unless `stop` is asked first; `tell` hears the phase.
@@ -482,6 +512,7 @@ mod job {
             Err(Failed::Write(error)) => Some(error.to_string()),
             Err(Failed::Program(why)) => Some(why),
             Err(Failed::Never(why)) => Some(why.to_owned()),
+            Err(Failed::Other(file)) => Some(format!("it would also write {}, which was not agreed to", named(&file))),
         };
         if let Some(why) = &why {
             crate::marks::export_failed(why);

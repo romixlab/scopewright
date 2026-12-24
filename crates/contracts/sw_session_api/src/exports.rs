@@ -476,8 +476,9 @@ pub trait ExportsApi {
 
     /// Writes `what` to the file at `path` as `format`, as a job. The files appear whole at the end: a job cancelled
     /// or failed leaves none. A relative path is in the projects folder, one without an extension takes the format's.
-    /// `replace` names the files that may be written over, as `targets` lists them. Any other file that is there is left as
-    /// it is and nothing is written: at `path` that is [SessionError::Exists], beside it the job fails and names it.
+    /// `files` are the files the caller agrees to, as `targets` lists them: one listed as being there may be written over,
+    /// any other only as a new one. The file at `path` needs no entry as a new one; a file there that may not be written over
+    /// is [SessionError::Exists]. Where the format has any other file the job fails, names it and writes nothing.
     /// With a format of a program that has the network it counts as outbound too. Unavailable without a disk.
     #[effect(persist, job)]
     fn start(
@@ -485,7 +486,7 @@ pub trait ExportsApi {
         format: MaxLen<&'i str, EXPORT_FORMAT_ID_MAX>,
         settings: MaxLen<&'i str, EXPORT_SETTINGS_MAX>,
         path: FilePath<'i>,
-        replace: MaxLen<RefVec<'i, FilePath<'i>>, EXPORT_FILES_MAX>,
+        files: MaxLen<RefVec<'i, ExportTarget<'i>>, EXPORT_FILES_MAX>,
     ) -> Result<JobId, SessionError>;
 }
 
