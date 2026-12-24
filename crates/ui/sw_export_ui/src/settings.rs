@@ -1,96 +1,263 @@
 //! The settings of an export: each with its value in force, the layer that gives it, and a way back to the one below.
-//! One the format does not use is off, with the reason; one it refuses says why in its row.
+//! The rows come from the models of the modules. One the format does not use is off, with the reason; one it refuses says
+//! why in its row.
 
-use crate::layers::{Below, Field, Groups, get, set};
-use egui::Ui;
-use serde_json::Value;
+mod forms;
+#[cfg(test)]
+mod tests;
+
+pub(crate) use forms::{GroupForm, kept};
+
+use crate::layers::{Below, Groups, get, set};
+use egui::{Id, Ui};
+use eventfull_module_api::{is_own_group, misleads};
+use forms::{Fields, InForce, Layer, Row};
+use std::collections::BTreeMap;
 use sw_api::sw_session_api::{ExportFormatOwned, ExportPreviewOwned, ExportUnfitOwned};
-use ve_theme::props::{PropertyRow, ScalarField, Segmented, Switch, notice};
+use sw_tree::Field;
+use sw_tree_ui::ValueEditor;
+use ve_theme::icons::ph;
+use ve_theme::props::{PropertyRow, notice};
 use ve_theme::{ActionButton, Tip, Tone};
+use ww_self::ValueOwned;
 
-/// Most decimals of a number: those of the longest 64-bit float.
-const DECIMALS_MAX: u8 = 17;
-/// Decimals first offered when a person asks for a fixed count.
-const DECIMALS_FIRST: u64 = 3;
-/// Width of the field of the decimals, in points.
-const DECIMALS_WIDTH: f32 = 90.0;
+/// Most characters shown of a name that a project's file gives.
+const NAME_SHOWN_MAX: usize = 128;
 
-const SEPARATOR: Field = ("eventfull.csv", "separator");
-const DECIMAL_SIGN: Field = ("eventfull.text", "decimal_sign");
-const LINE_END: Field = ("eventfull.text", "line_end");
-const DECIMALS: Field = ("eventfull.values", "decimals");
-const UNITS: Field = ("eventfull.values", "units");
-const TIME: Field = ("eventfull.values", "time");
-const FACTS: Field = ("eventfull.origin", "facts");
-/// The fields with a row of their own.
-const ROWS: [Field; 7] = [SEPARATOR, DECIMAL_SIGN, DECIMALS, UNITS, TIME, LINE_END, FACTS];
+/// What a person writes into the fields: it stays as written while it is no value, or reads as another text.
+pub(crate) type Drafts = BTreeMap<(String, Vec<String>), Draft>;
 
-/// Whether `unfit` is told in the row of its field.
-pub(crate) fn has_row(unfit: &ExportUnfitOwned) -> bool {
-    ROWS.iter().any(|field| is_of(unfit, *field))
+/// A field as a person left it.
+pub(crate) struct Draft {
+    field: Field,
+    /// The value in force then. Once another one is, the draft is over.
+    value: ValueOwned,
 }
 
-fn is_of(unfit: &ExportUnfitOwned, (group, field): Field) -> bool {
-    unfit.group.as_str() == group && unfit.field.as_str() == field
+/// What the rows are drawn from.
+#[derive(Clone, Copy)]
+pub(crate) struct Given<'a> {
+    /// The groups of the modules here.
+    pub(crate) groups: &'a [GroupForm],
+    /// The layers under those of the export.
+    pub(crate) below: &'a Below,
+    /// The format chosen.
+    pub(crate) format: &'a ExportFormatOwned,
+    /// What the format says of the settings.
+    pub(crate) told: Option<&'a ExportPreviewOwned>,
+}
+
+impl<'a> Given<'a> {
+    /// The groups listed: those the format uses, then the shared ones and those of its module. A group of another module
+    /// is not listed.
+    fn listed(self) -> impl Iterator<Item = &'a GroupForm> {
+        let (used, other): (Vec<_>, Vec<_>) = self.groups.iter().partition(|group| uses(self.format, &group.id));
+        let module = self.format.id.as_str().split('/').next().unwrap_or_default();
+        let other = other.into_iter().filter(move |group| group.shared || is_own_group(module, &group.id));
+        used.into_iter().chain(other)
+    }
+}
+
+/// Whether `format` uses the settings of the group `id`.
+fn uses(format: &ExportFormatOwned, id: &str) -> bool {
+    format.groups.iter().any(|group| group.as_str() == id)
+}
+
+/// Whether `unfit` is told among the settings of an export to `format`.
+pub(crate) fn has_row(unfit: &ExportUnfitOwned, groups: &[GroupForm], format: &ExportFormatOwned) -> bool {
+    uses(format, unfit.group.as_str()) && groups.iter().any(|group| group.id == unfit.group.as_str())
+}
+
+/// Whether `unfit` is about the field at `path`, or something inside it.
+fn is_at(unfit: &ExportUnfitOwned, path: &[String]) -> bool {
+    let rest = unfit.field.as_str().strip_prefix(path.join(".").as_str());
+    rest.is_some_and(|rest| rest.is_empty() || rest.starts_with(['.', '[']))
+}
+
+/// `name` of a file from outside as it is shown.
+fn shown(name: &str) -> String {
+    name.chars().filter(|c| !misleads(*c)).take(NAME_SHOWN_MAX).collect()
+}
+
+/// Draws the settings of an export: `own` are those of this export, over the layers `given`; `drafts` keeps what is
+/// written between frames. The project's settings when the person changed them here.
+pub(crate) fn rows(ui: &mut Ui, (own, drafts): (&mut Groups, &mut Drafts), given: Given<'_>) -> Option<Groups> {
+    let project = given.below.project.clone();
+    let mut form = Form { own, drafts, project, given };
+    for group in given.listed() {
+        form.group(ui, group);
+    }
+    form.strangers(ui);
+    (form.project != given.below.project).then_some(form.project)
 }
 
 /// The rows of the settings.
 struct Form<'a> {
     own: &'a mut Groups,
+    drafts: &'a mut Drafts,
     /// The project's settings, with what a person put back.
     project: Groups,
-    below: &'a Below,
-    format: &'a ExportFormatOwned,
-    /// What the format says of the settings.
-    told: Option<&'a ExportPreviewOwned>,
+    given: Given<'a>,
 }
 
 impl Form<'_> {
-    /// Draws the setting `at`, its value changed by `choose`.
-    fn row(&mut self, ui: &mut Ui, at: Field, (name, about): (&'static str, &'static str), choose: impl FnOnce(&mut Ui, &mut Value)) {
-        let used = self.format.groups.iter().any(|group| group.as_str() == at.0);
-        let off = (!used).then(|| format!("{} does not use it", self.format.label.as_str()));
-        PropertyRow::new(name).tooltip(about).inline().disabled_because(off).show(ui, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                let program = get(&self.below.program, at);
-                let below = get(&self.project, at).or(program).or_else(|| get(&self.below.module, at));
-                let below = below.cloned().unwrap_or_default();
-                let mut value = get(self.own, at).cloned().unwrap_or_else(|| below.clone());
-                choose(ui, &mut value);
-                set(self.own, at, (value != below).then_some(value));
-                let (own, project) = (get(self.own, at).is_some(), get(&self.project, at).is_some());
-                let (from, tip, back) = match (own, project, program.is_some()) {
-                    (true, ..) => ("this export", "Set for this export alone", "Take the value of the project, or else the program's"),
-                    (_, true, _) => ("project", "Set in this project", "Take the program's value in this project, from now on"),
-                    (.., true) => ("program", "Set in the program's settings, section exports.groups", ""),
-                    _ => ("default", "Set nowhere: the value the format comes with", ""),
-                };
-                Tip::new(from).text(tip).show(ui.weak(from));
-                let at_program = (!own && !project).then_some("Neither this export nor the project sets it");
-                if ui.add(ActionButton::new("Reset", back).disabled_because(at_program)).clicked() {
-                    set(if own { &mut *self.own } else { &mut self.project }, at, None);
+    /// Draws the settings of `group`.
+    fn group(&mut self, ui: &mut Ui, group: &GroupForm) {
+        Tip::new(group.label.as_str())
+            .text(format!("The settings {}", group.id))
+            .show(ui.strong(group.label.as_str()));
+        match &group.fields {
+            Ok(fields) => {
+                for row in &fields.rows {
+                    self.row(ui, (group, fields), row);
                 }
-            });
-        });
-        let Some(told) = self.told else { return };
-        if let Some(refused) = told.refused.as_ref().filter(|unfit| is_of(unfit, at)) {
+            }
+            Err(why) => {
+                notice(ui, Tone::Crit, format!("The settings of {} cannot be shown: {why}", group.label));
+            }
+        }
+        self.told_of_group(ui, group);
+    }
+
+    /// What is said of `group` and of its fields without a row.
+    fn told_of_group(&self, ui: &mut Ui, group: &GroupForm) {
+        let paths = group.paths();
+        let here = |unfit: &&ExportUnfitOwned| unfit.group.as_str() == group.id && !paths.iter().any(|path| is_at(unfit, path));
+        let told = self.given.told.filter(|_| uses(self.given.format, &group.id));
+        if let Some(refused) = told.and_then(|told| told.refused.as_ref()).filter(here) {
             notice(ui, Tone::Crit, refused.reason.as_str());
         }
-        for dropped in told.dropped.iter().filter(|unfit| is_of(unfit, at)) {
+        let dropped: Vec<&ExportUnfitOwned> = told.into_iter().flat_map(|told| told.dropped.iter()).filter(here).collect();
+        for unfit in &dropped {
+            notice(ui, Tone::Warn, format!("{}: {}", unfit.field.as_str(), unfit.reason.as_str()));
+        }
+        let unknown = group.unknown(&self.project).into_iter().map(|path| path.join("."));
+        for name in unknown.filter(|name| !dropped.iter().any(|unfit| unfit.field.as_str() == name)) {
+            let kept = "The project sets it, but the module here does not have it. It is kept until these settings change.";
+            notice(ui, Tone::Warn, format!("{}: {kept}", shown(&name)));
+        }
+    }
+
+    /// Draws the setting `row` of `group`.
+    fn row(&mut self, ui: &mut Ui, (group, fields): (&GroupForm, &Fields), row: &Row) {
+        let off = (!uses(self.given.format, &group.id)).then(|| format!("{} does not use it", self.given.format.label.as_str()));
+        let used = off.is_none();
+        let module = fields.in_force(&group.id, row, &[(Layer::Module, &self.given.below.module)]);
+        let about = about(fields, row, module.as_ref());
+        let drawn = PropertyRow::new(row.name.as_str())
+            .tooltip(about.as_str())
+            .disabled_because(off)
+            .show(ui, |ui| ui.horizontal_wrapped(|ui| self.value(ui, (group, fields), row)).inner);
+        if let Err(why) = drawn.inner {
+            notice(ui, Tone::Crit, why);
+        }
+        let Some(told) = self.given.told.filter(|_| used) else { return };
+        let here = |unfit: &&ExportUnfitOwned| unfit.group.as_str() == group.id && is_at(unfit, &row.path);
+        if let Some(refused) = told.refused.as_ref().filter(here) {
+            notice(ui, Tone::Crit, refused.reason.as_str());
+        }
+        for dropped in told.dropped.iter().filter(here) {
             notice(ui, Tone::Warn, dropped.reason.as_str());
+        }
+    }
+
+    /// The value of `row` in force; without `own`, the one under this export's.
+    fn in_force(&self, (group, fields): (&GroupForm, &Fields), row: &Row, own: Option<&Groups>) -> Option<InForce> {
+        let below = self.given.below;
+        let mut layers = vec![
+            (Layer::Module, &below.module),
+            (Layer::Program, &below.program),
+            (Layer::Project, &self.project),
+        ];
+        layers.extend(own.map(|own| (Layer::Export, own)));
+        fields.in_force(&group.id, row, &layers)
+    }
+
+    /// The editor of `row`, the layer that gives its value, and the way back. Why what is written is not taken.
+    fn value(&mut self, ui: &mut Ui, (group, fields): (&GroupForm, &Fields), row: &Row) -> Result<(), String> {
+        let model = &fields.model;
+        let now = self.in_force((group, fields), row, Some(&*self.own));
+        let mut now = now.ok_or("No layer gives a value the module reads")?;
+        let key = (group.id.clone(), row.path.clone());
+        let mut field = match self.drafts.remove(&key).filter(|draft| draft.value == now.value) {
+            Some(draft) => draft.field,
+            None => Field::of_value(&now.value, &row.ty, model).map_err(|error| error.to_string())?,
+        };
+        let before = field.clone();
+        let id = Id::new(("sw_export_ui.setting", &group.id, &row.path));
+        ValueEditor::new(model, id, &row.name).about(&row.about).plain().show(ui, &mut field);
+        let read = field.value(model);
+        let mut said = Ok(());
+        match &read {
+            Ok(value) if field != before => {
+                said = self.take((group, fields), row, value);
+                // as it reads back, so that the text stays as written
+                now = self.in_force((group, fields), row, Some(&*self.own)).unwrap_or(now);
+            }
+            Ok(_) => {}
+            Err(_) => said = Err("This is no value: the export takes the last one that was".to_owned()),
+        }
+        self.drafts.insert(key, Draft { field, value: now.value });
+        self.layer(ui, (group, row), (now.from, read.is_err()));
+        said
+    }
+
+    /// Sets `row` to `value` for this export, or to nothing where the layers below give that value.
+    fn take(&mut self, (group, fields): (&GroupForm, &Fields), row: &Row, value: &ValueOwned) -> Result<(), String> {
+        let under = self.in_force((group, fields), row, None);
+        let json = if under.is_some_and(|under| under.value == *value) {
+            None
+        } else {
+            Some(fields.json(row, value)?)
+        };
+        set(self.own, (&group.id, &row.path), json);
+        Ok(())
+    }
+
+    /// The layer in force of `row`, and the button that goes back to the one below; `wrong`: what is written is no value.
+    fn layer(&mut self, ui: &mut Ui, (group, row): (&GroupForm, &Row), (from, wrong): (Layer, bool)) {
+        let place = (group.id.as_str(), row.path.as_slice());
+        let (own, project) = (get(self.own, place).is_some(), get(&self.project, place).is_some());
+        let (name, tip) = match from {
+            Layer::Export => ("this export", "Set for this export alone"),
+            Layer::Project => ("project", "Set in this project"),
+            Layer::Program => ("program", "Set in the program's settings, section exports.groups"),
+            Layer::Module => ("module", "Set nowhere: the value the module comes with"),
+        };
+        Tip::new(name).text(tip).show(ui.weak(name));
+        let back = if wrong {
+            "Takes back what is written"
+        } else if own {
+            "Takes the value of the project, or else the program's"
+        } else {
+            "Takes the program's value in this project, from now on"
+        };
+        let off = (!wrong && !own && !project).then_some("Neither this export nor the project sets it");
+        let reset = ActionButton::icon(ph::ARROW_COUNTER_CLOCKWISE, format!("Reset {}", row.name), back);
+        if !ui.add(reset.disabled_because(off)).clicked() {
+            return;
+        }
+        self.drafts.remove(&(group.id.clone(), row.path.clone()));
+        if wrong {
+            return;
+        }
+        if own {
+            set(self.own, place, None);
+        } else {
+            set(&mut self.project, place, None);
+            group.drop_unknown(&mut self.project);
         }
     }
 
     /// The project's settings of modules that are not here, each with a way to drop them.
     fn strangers(&mut self, ui: &mut Ui) {
-        let module = &self.below.module;
-        let strange = |id: &&String| !module.contains_key(id.as_str());
+        let groups = self.given.groups;
         let mut removed = None;
-        for id in self.project.keys().filter(strange) {
-            let about = "The project keeps these settings for the module that knows them; this version does not have it";
-            PropertyRow::new("Not installed").tooltip(about).inline().show(ui, |ui| {
-                ui.label(format!("Settings of {id}"));
-                let remove = ActionButton::new("Remove", "Drops these settings from the project");
+        for id in self.project.keys().filter(|id| !groups.iter().any(|group| group.id == **id)) {
+            let name = format!("Settings of {}, not installed", shown(id));
+            let about = "The project keeps these settings for the module that knows them; it is not installed here";
+            PropertyRow::new(name.as_str()).tooltip(about).inline().show(ui, |ui| {
+                let remove = ActionButton::icon(ph::TRASH, format!("Remove {name}"), "Drops these settings from the project");
                 if ui.add(remove).clicked() {
                     removed = Some(id.clone());
                 }
@@ -102,96 +269,13 @@ impl Form<'_> {
     }
 }
 
-/// Draws the settings of an export to `format`: `own` are those of this export, over `below`; `told` is what the format
-/// says of them. The project's settings when the person changed them here.
-pub(crate) fn rows(
-    ui: &mut Ui,
-    own: &mut Groups,
-    (below, format, told): (&Below, &ExportFormatOwned, Option<&ExportPreviewOwned>),
-) -> Option<Groups> {
-    let project = below.project.clone();
-    let mut form = Form { own, project, below, format, told };
-    form.row(ui, SEPARATOR, ("Separator", "What stands between two values"), separator);
-    form.row(ui, DECIMAL_SIGN, ("Decimal sign", "The sign before a number's decimals"), decimal);
-    form.row(ui, DECIMALS, ("Decimals", "Decimals of a number that is not whole"), decimals);
-    form.row(ui, UNITS, ("Units", "Where the unit of a column is written"), units);
-    form.row(ui, TIME, ("Time", "How a time is written"), time);
-    form.row(ui, LINE_END, ("Line ends", "How a line of the file ends"), line_end);
-    form.row(ui, FACTS, ("Origin", "Whether the file says where its data comes from"), origin);
-    form.strangers(ui);
-    (form.project != below.project).then_some(form.project)
-}
-
-/// The choices of `value`, each its value, its label and what it does; `id` tells the rows apart.
-fn choose(ui: &mut Ui, value: &mut Value, (id, choices): (&'static str, &[(&'static str, &'static str, &'static str)])) {
-    let all = Segmented::new(value).id_salt(("sw_export_ui", id));
-    choices
-        .iter()
-        .fold(all, |all, (choice, label, about)| all.item((*choice).into(), *label, *about))
-        .show(ui);
-}
-
-fn separator(ui: &mut Ui, value: &mut Value) {
-    let semicolon = "1,5;2,5: what spreadsheets of countries with a decimal comma read";
-    let choices = [
-        ("Comma", "Comma", "1.5,2.5"),
-        ("Semicolon", "Semicolon", semicolon),
-        ("Tab", "Tab", "A tab between two values"),
-    ];
-    choose(ui, value, ("separator", &choices));
-}
-
-fn decimal(ui: &mut Ui, value: &mut Value) {
-    let choices = [
-        ("Point", "1.5", "A point"),
-        ("Comma", "1,5", "A comma; the separator is another sign then"),
-    ];
-    choose(ui, value, ("decimal", &choices));
-}
-
-fn decimals(ui: &mut Ui, value: &mut Value) {
-    let first = value.as_u64().unwrap_or(DECIMALS_FIRST);
-    Segmented::new(value)
-        .item(Value::Null, "All", "As many as the value has: it reads back the same")
-        .item(first.into(), "Rounded", "So many decimals; the file holds the rounded values")
-        .id_salt("sw_export_ui.digits")
-        .show(ui);
-    if let Some(count) = value.as_u64() {
-        let mut count = u8::try_from(count).unwrap_or(DECIMALS_MAX);
-        let field = ScalarField::new(&mut count).stepper(1.0).range(0.0..=f64::from(DECIMALS_MAX)).width(DECIMALS_WIDTH);
-        ui.add(field.tooltip("Decimals written of each number").id_salt("sw_export_ui.decimals"));
-        *value = count.into();
-    }
-}
-
-fn units(ui: &mut Ui, value: &mut Value) {
-    let choices = [
-        ("Header", "With the name", "Frequency (Hz)"),
-        ("Row", "Own row", "A row of units under the names"),
-        ("None", "None", "No units in the file"),
-    ];
-    choose(ui, value, ("units", &choices));
-}
-
-fn time(ui: &mut Ui, value: &mut Value) {
-    let choices = [
-        ("Relative", "Relative", "Seconds from the start of what is exported"),
-        ("Absolute", "Absolute", "Date and time in UTC"),
-        ("Ticks", "Ticks", "Ticks of the clock, as recorded"),
-    ];
-    choose(ui, value, ("time", &choices));
-}
-
-fn line_end(ui: &mut Ui, value: &mut Value) {
-    let choices = [
-        ("Lf", "LF", "Line feed: Linux, macOS and most programs"),
-        ("CrLf", "CRLF", "Carriage return and line feed: older Windows programs"),
-    ];
-    choose(ui, value, ("line_end", &choices));
-}
-
-fn origin(ui: &mut Ui, value: &mut Value) {
-    let mut on = value.as_bool().unwrap_or(true);
-    ui.add(Switch::new(&mut on, "Write origin").tooltip("Project, track, parameters and the version of the app, before the data"));
-    *value = on.into();
+/// What the tooltip of `row` says: what it is for, its unit, its range and the value of the module.
+fn about(fields: &Fields, row: &Row, module: Option<&InForce>) -> String {
+    let default = module.and_then(|module| Field::of_value(&module.value, &row.ty, &fields.model).ok());
+    let default = default.map(|field| field.brief(&fields.model)).unwrap_or_default();
+    let facts = [("Unit", &row.hint.unit), ("Range", &row.hint.range), ("Default", &default)];
+    let facts = facts.into_iter().filter(|(_, value)| !value.is_empty());
+    let facts: Vec<String> = facts.map(|(what, value)| format!("{what}: {value}")).collect();
+    let parts = [row.about.clone(), facts.join("\n")];
+    parts.into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join("\n\n")
 }

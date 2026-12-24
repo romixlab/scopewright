@@ -4,7 +4,8 @@ use crate::layers::{self, Below, Groups};
 use crate::model::{self, Loaded, Order, Replace, Started, TASK, taken};
 use crate::running::{Ended, Running};
 use crate::saving::{Last, file_name, picker, with_extension};
-use crate::{kinds, preview, settings};
+use crate::settings::{self, Drafts, Given};
+use crate::{kinds, preview};
 use egui::{Context, ScrollArea, Ui};
 use std::path::PathBuf;
 use sw_api::sw_api_types::TimeRange;
@@ -93,6 +94,8 @@ pub struct ExportWindow {
     format: String,
     /// The settings of this export.
     own: Groups,
+    /// What is written into the settings, between frames.
+    drafts: Drafts,
     keeping: Option<Promise<Below, Failed>>,
     /// The order the preview shows or reads.
     asked: Option<Order>,
@@ -125,6 +128,7 @@ impl ExportWindow {
             loading: None,
             format: String::new(),
             own: Groups::new(),
+            drafts: Drafts::new(),
             keeping: None,
             asked: None,
             previewing: None,
@@ -338,7 +342,7 @@ impl ExportWindow {
     /// Keeps the settings of this export as the project's.
     fn keep_own(&mut self, api: &Api) {
         if let Some(loaded) = &self.loaded {
-            let settings = layers::over(&self.own, &loaded.below.project);
+            let settings = settings::kept(&self.own, &loaded.below, &loaded.groups);
             self.keep(api, &settings);
             self.own = Groups::new();
         }
@@ -423,13 +427,14 @@ impl ExportWindow {
         }
         ui.add_space(space.s);
         let told = self.preview.as_ref().and_then(|preview| preview.as_ref().ok());
-        let project = settings::rows(ui, &mut self.own, (&loaded.below, format, told));
+        let given = Given { groups: &loaded.groups, below: &loaded.below, format, told };
+        let project = settings::rows(ui, (&mut self.own, &mut self.drafts), given);
         let (label, extension) = (format.label.as_str().to_owned(), format.extension.as_str().to_owned());
         ui.add_space(space.s);
         self.path_ui(ui, api, (label, extension));
         ui.add_space(space.s);
         match &self.preview {
-            Some(Ok(preview)) => preview::show(ui, preview),
+            Some(Ok(preview)) => preview::show(ui, preview, (&loaded.groups, format)),
             Some(Err(error)) => {
                 notice(ui, Tone::Crit, error.to_string());
             }

@@ -1,5 +1,5 @@
 //! The settings of an export by layer: what a project, the program and the modules say, and what this export changes. Each
-//! is a JSON object by settings group, as the commands take it.
+//! is a JSON object by settings group, as the commands take it, and holds only the fields a person set.
 
 use serde_json::{Map, Value};
 use sw_api::sw_session_api::ExportDefaultsOwned;
@@ -7,8 +7,8 @@ use sw_api::sw_session_api::ExportDefaultsOwned;
 /// The fields set, by settings group.
 pub(crate) type Groups = Map<String, Value>;
 
-/// A field and the settings group it is of.
-pub(crate) type Field = (&'static str, &'static str);
+/// A field: the settings group it is of, and its name with those of the structs around it, the outer first.
+pub(crate) type Field<'a> = (&'a str, &'a [String]);
 
 /// The layers under those of an export.
 pub(crate) struct Below {
@@ -39,43 +39,63 @@ impl Below {
 }
 
 /// The value `groups` set for `field`.
-pub(crate) fn get(groups: &Groups, (group, field): Field) -> Option<&Value> {
-    groups.get(group)?.get(field)
+pub(crate) fn get<'g>(groups: &'g Groups, (group, path): Field<'_>) -> Option<&'g Value> {
+    path.iter().try_fold(groups.get(group)?, |value, name| value.get(name.as_str()))
 }
 
-/// Sets `field` in `groups`, or leaves it to the layer below.
-pub(crate) fn set(groups: &mut Groups, (group, field): Field, value: Option<Value>) {
-    match (groups.get_mut(group), value) {
-        (Some(Value::Object(fields)), Some(value)) => {
-            fields.insert(field.to_owned(), value);
+/// Sets `field` in `groups`, or leaves it to the layer below. A struct and a group without a field are gone.
+pub(crate) fn set(groups: &mut Groups, (group, path): Field<'_>, value: Option<Value>) {
+    let mut names = vec![group];
+    names.extend(path.iter().map(String::as_str));
+    put(groups, &names, value);
+}
+
+fn put(object: &mut Groups, names: &[&str], value: Option<Value>) {
+    let [name, inner @ ..] = names else { return };
+    match (inner, value) {
+        ([], Some(value)) => {
+            object.insert((*name).to_owned(), value);
         }
-        (_, Some(value)) => {
-            groups.insert(group.to_owned(), Value::Object(Map::from_iter([(field.to_owned(), value)])));
+        ([], None) => {
+            object.shift_remove(*name);
         }
-        (Some(Value::Object(fields)), None) => {
-            fields.shift_remove(field);
+        (_, value) => {
+            if value.is_some() && !object.get(*name).is_some_and(Value::is_object) {
+                object.insert((*name).to_owned(), Value::Object(Map::new()));
+            }
+            let Some(Value::Object(fields)) = object.get_mut(*name) else {
+                return;
+            };
+            put(fields, inner, value);
             if fields.is_empty() {
-                groups.shift_remove(group);
+                object.shift_remove(*name);
             }
         }
-        (_, None) => {}
     }
 }
 
-/// `under` with every field `own` sets.
-pub(crate) fn over(own: &Groups, under: &Groups) -> Groups {
-    let mut all = under.clone();
-    for (group, fields) in own {
-        match (all.get_mut(group), fields) {
-            (Some(Value::Object(under)), Value::Object(fields)) => {
-                under.extend(fields.iter().map(|(name, value)| (name.clone(), value.clone())));
-            }
-            _ => {
-                all.insert(group.clone(), fields.clone());
-            }
-        }
+/// The fields `groups` hold for `group` that are none of `known`, nor a struct around one: those of another version of
+/// the module.
+pub(crate) fn unknown(groups: &Groups, group: &str, known: &[&[String]]) -> Vec<Vec<String>> {
+    let mut found = Vec::new();
+    if let Some(Value::Object(fields)) = groups.get(group) {
+        search(fields, known, &mut Vec::new(), &mut found);
     }
-    all
+    found
+}
+
+/// Adds the fields of `fields`, which lies at `at`, that are none of `known` to `found`. It goes only as deep as `known`.
+fn search(fields: &Groups, known: &[&[String]], at: &mut Vec<String>, found: &mut Vec<Vec<String>>) {
+    for (name, value) in fields {
+        at.push(name.clone());
+        let around = known.iter().any(|path| path.len() > at.len() && path.starts_with(at));
+        match value {
+            Value::Object(inner) if around => search(inner, known, at, found),
+            _ if around || known.contains(&at.as_slice()) => {}
+            _ => found.push(at.clone()),
+        }
+        at.pop();
+    }
 }
 
 /// `groups` as the commands take them.
@@ -98,24 +118,43 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_field_goes_over_the_project_and_the_rest_stays() {
-        let project = groups(json!({ "eventfull.values": { "units": "Row", "decimals": 3 }, "tech.vhrd.gone": { "a": 1 } }));
-        let own = groups(json!({ "eventfull.values": { "decimals": null }, "eventfull.csv": { "separator": "Tab" } }));
-        let kept = groups(json!({
-            "eventfull.values": { "units": "Row", "decimals": null },
-            "tech.vhrd.gone": { "a": 1 },
-            "eventfull.csv": { "separator": "Tab" },
-        }));
-        assert_eq!(over(&own, &project), kept);
+    fn path(names: &[&str]) -> Vec<String> {
+        names.iter().map(|name| (*name).to_owned()).collect()
     }
 
     #[test]
     fn a_group_without_a_field_is_gone() {
         let mut own = Groups::new();
-        set(&mut own, ("eventfull.csv", "separator"), Some(json!("Tab")));
+        let separator = path(&["separator"]);
+        set(&mut own, ("eventfull.csv", &separator), Some(json!("Tab")));
         assert_eq!(text(&own), r#"{"eventfull.csv":{"separator":"Tab"}}"#);
-        set(&mut own, ("eventfull.csv", "separator"), None);
+        set(&mut own, ("eventfull.csv", &separator), None);
         assert_eq!(text(&own), "");
+    }
+
+    #[test]
+    fn a_field_of_a_struct_is_set_alone() {
+        let mut own = Groups::new();
+        let (over, under) = (path(&["limits", "over"]), path(&["limits", "under"]));
+        set(&mut own, ("test.module", &over), Some(json!("5 V")));
+        set(&mut own, ("test.module", &under), Some(json!("1 V")));
+        assert_eq!(get(&own, ("test.module", &over)), Some(&json!("5 V")));
+        set(&mut own, ("test.module", &over), None);
+        assert_eq!(Value::Object(own), json!({ "test.module": { "limits": { "under": "1 V" } } }));
+    }
+
+    #[test]
+    fn taking_back_what_is_not_set_changes_nothing() {
+        let mut own = Groups::new();
+        set(&mut own, ("test.module", &path(&["limits", "over"])), None);
+        assert!(own.is_empty(), "nothing was made");
+    }
+
+    #[test]
+    fn a_field_no_module_has_is_found_at_any_depth() {
+        let kept = groups(json!({ "test.module": { "limits": { "over": 1, "gone": 2 }, "old": { "a": 1 }, "mode": { "b": 1 } } }));
+        let (over, mode) = (path(&["limits", "over"]), path(&["mode"]));
+        let found = unknown(&kept, "test.module", &[&over, &mode]);
+        assert_eq!(found, [path(&["limits", "gone"]), path(&["old"])]);
     }
 }

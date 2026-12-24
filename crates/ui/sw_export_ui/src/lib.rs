@@ -4,7 +4,7 @@
 //!
 //! The view that offers an export holds an [ExportWindow] made from its [ExportRequest] and calls
 //! [ExportWindow::show] each frame until that answers `false`. The window changes nothing itself: it calls
-//! `session.exports`, as an agent or a script would. Its tests are those of the views that open it.
+//! `session.exports`, as an agent or a script would. The tests of the views that open it test it too.
 
 mod kinds;
 mod layers;

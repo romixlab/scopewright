@@ -1,6 +1,8 @@
 //! The calls of the export window, on the window's connection as the person at it.
 
 use crate::layers::Below;
+use crate::settings::GroupForm;
+use eventfull_module_api::is_own_group;
 use sw_api::Caller;
 use sw_api::sw_session_api::{
     EXPORT_FORMAT_ID_MAX, EXPORT_SETTINGS_MAX, ExportDefaultsOwned, ExportFormatOwned, ExportOfferOwned, ExportPreviewOwned,
@@ -34,6 +36,8 @@ pub(crate) struct Loaded {
     pub(crate) offers: Vec<ExportOfferOwned>,
     /// The settings of the modules, the program and the project.
     pub(crate) below: Below,
+    /// The settings groups of the modules, each with its fields.
+    pub(crate) groups: Vec<GroupForm>,
 }
 
 /// How a start was answered.
@@ -64,7 +68,28 @@ pub(crate) async fn load(api: Caller, track: Option<TrackId>) -> Result<Loaded, 
         None => Vec::new(),
     };
     let below = below(&api.session().exports().defaults(&cx).await?)?;
-    Ok(Loaded { formats, offers, below })
+    let groups = groups(&api).await?;
+    Ok(Loaded { formats, offers, below, groups })
+}
+
+/// The settings groups of the modules, one that several share once. A group whose model does not come says why in place
+/// of its fields.
+async fn groups(api: &Caller) -> Result<Vec<GroupForm>, Failed> {
+    let cx = api.cx();
+    let modules = api.session().exports().modules(&cx).await?.into_inner();
+    let mut groups: Vec<GroupForm> = Vec::new();
+    for group in modules.iter().flat_map(|module| module.groups.iter()) {
+        let id = group.id.as_str();
+        if groups.iter().any(|known| known.id == id) {
+            continue;
+        }
+        let model = api.session().exports().group_model(&cx, group.id.clone()).await;
+        let model = model.map_err(|error| Failed::from(error).to_string());
+        let shared = !modules.iter().any(|module| is_own_group(module.id.as_str(), id));
+        let names = (id.to_owned(), group.label.as_str().to_owned());
+        groups.push(GroupForm::new(names, shared, model.as_ref().map(|bytes| bytes.as_slice()).map_err(Clone::clone)));
+    }
+    Ok(groups)
 }
 
 /// Keeps `settings` as the project's own, then reads the settings again.
