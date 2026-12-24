@@ -141,6 +141,25 @@ mod takes {
         SessionTime::new(Nanos::new(since.raw().saturating_add(span.get())))
     }
 
+    /// The gaps among `events`, each with the frames before it: where it starts and the frames it lost. A stall, in which
+    /// nothing came, is one too: how much it lost is told by the gap at its end, which is the same one.
+    fn gaps_of<'e>(events: impl Iterator<Item = (Count<Frame, u64>, &'e EventOwned)>) -> Vec<(Count<Frame, u64>, Count<Frame, u64>)> {
+        let mut gaps: Vec<(Count<Frame, u64>, Count<Frame, u64>)> = Vec::new();
+        for (at, event) in events {
+            let lost = match event {
+                EventOwned::Discontinuity { lost, .. } => lost.unwrap_or(Count::new(0)),
+                EventOwned::Overrun { frames, .. } => *frames,
+                EventOwned::Stalled { .. } => Count::new(0),
+                _ => continue,
+            };
+            match gaps.last_mut() {
+                Some((before, so_far)) if *before == at => *so_far = Count::new(so_far.get().saturating_add(lost.get())),
+                _ => gaps.push((at, lost)),
+            }
+        }
+        gaps
+    }
+
     /// How many gaps there are.
     fn count(gaps: &[(Count<Frame, u64>, Count<Frame, u64>)]) -> Count<Event, u32> {
         Count::new(u32::try_from(gaps.len()).unwrap_or(u32::MAX))
@@ -158,15 +177,7 @@ mod takes {
 
     /// `take` as it is `now`; its gaps are those of the marks the card still keeps.
     fn so_far(take: &TakeOwned, rate: Rate, now: SessionTime) -> InputRecording {
-        let gaps: Vec<_> = take
-            .marks
-            .iter()
-            .filter_map(|mark| match &mark.event {
-                EventOwned::Discontinuity { lost, .. } => Some((mark.at, lost.unwrap_or(Count::new(0)))),
-                EventOwned::Overrun { frames, .. } => Some((mark.at, *frames)),
-                _ => None,
-            })
-            .collect();
+        let gaps = gaps_of(take.marks.iter().map(|mark| (mark.at, &mark.event)));
         let long = length(take.length, rate);
         let since = SessionTime::new(Nanos::new(now.raw().saturating_sub(long.get())));
         InputRecording {
@@ -192,15 +203,8 @@ mod takes {
         // a take that cannot be read is told by the tape that holds it
         let take = Recording::open(&store, run).ok()?;
         let rate = take.format().rate;
-        let gaps: Vec<_> = take
-            .segments()
-            .windows(2)
-            .filter_map(|pair| {
-                let [before, next] = pair else { return None };
-                let end = before.first.saturating_add(before.frames.get());
-                Some((Count::new(end), Count::new(next.first.saturating_sub(end))))
-            })
-            .collect();
+        let events = take.events(None).ok()?;
+        let gaps = gaps_of(events.iter().map(|event| (Count::new(event.from), &event.item)));
         let end = take.segments().last().map_or(0, |last| last.first.saturating_add(last.frames.get()));
         let held = store.read_run(run).ok()?;
         let bytes = take.tracks().all().into_iter().filter_map(|track| held.track_bytes(track).ok());
@@ -238,6 +242,19 @@ mod takes {
             assert_eq!((told.since.raw(), told.length), (3_000_000_000, SessionSpan::new(2_000_000_000)));
             assert_eq!(told.lost, SessionSpan::new(100_000_000), "a gap of unknown length counts none");
             assert_eq!(told.last_gap.map(SessionTime::raw), Some(4_000_000_000));
+        }
+
+        #[test]
+        fn a_stall_is_a_gap_and_one_with_the_loss_at_its_end() {
+            let stall = EventOwned::Stalled { waited: Nanos::new(30_000_000) };
+            let gap = EventOwned::Discontinuity { at: Index::new(0), lost: Some(Count::new(480)), flagged: true };
+            let started = EventOwned::Started { at: Nanos::new(0) };
+            // the first stall lasts for two waits and loses frames, the second loses none
+            let events = [(0, &started), (1_000, &stall), (1_000, &stall), (1_000, &gap), (9_000, &stall)];
+
+            let gaps = gaps_of(events.into_iter().map(|(at, event)| (Count::new(at), event)));
+
+            assert_eq!(gaps, [(Count::new(1_000), Count::new(480)), (Count::new(9_000), Count::new(0))]);
         }
     }
 }

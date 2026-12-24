@@ -2,6 +2,7 @@
 
 use crate::Bench;
 use crate::hub::{key, role};
+use crate::marks::logged;
 use crate::record::{of_pw0, record, sources};
 use eventfull_audio_in::{FakeEndpoint, FakeInput, UMC202HD_ID};
 use futures_lite::StreamExt as _;
@@ -199,6 +200,25 @@ async fn an_input_that_refuses_hides_no_other() {
     assert_eq!(first.state, InputState::Closed, "it is there and not read");
     until(&mut readings, |reading| reading.source == current() && reading.state == InputState::Listening).await;
     until(&mut readings, |reading| reading.source == refuses && reading.state == InputState::Listening).await;
+}
+
+/// A device back without the input is asked again and again, and the log says why once.
+#[tokio::test(start_paused = true)]
+async fn why_an_input_is_not_read_is_logged_once() {
+    let bench = Bench::new();
+    let mut readings = follow(&bench, &Bench::person(), vec![current()]).await.expect("followed");
+    bench.commands.unmount("pw0");
+    until(&mut readings, |reading| reading.state == InputState::Absent).await;
+
+    let told = logged("input.not_told", async {
+        bench.commands.mount("pw0", Arc::new(FakeMeter::new())).expect("pw0 is a role");
+        // three seconds and more of readings
+        for _ in 0..35 {
+            let reading = until(&mut readings, |_| true).await;
+            assert_ne!(reading.state, InputState::Listening, "the meter has no such input");
+        }
+    });
+    assert_eq!(told.await, 1);
 }
 
 /// A device is looked for about once a second, however seldom its readings come.
