@@ -2248,7 +2248,7 @@ dependencies = [
 [[package]]
 name = "eventfull_module_api"
 version = "0.132.0"
-source = "git+https://github.com/vhrdtech/eventfull?branch=s%2F24dec2026-module-core#396c914fc77dce3a85794bf7662e2035ed5809cc"
+source = "git+https://github.com/vhrdtech/eventfull?branch=main#36cda2678d9083e7d29cdc3c1e56ad2d7a9d6207"
 dependencies = [
  "exact_units",
  "shrink_wrap",
@@ -2261,7 +2261,7 @@ dependencies = [
 [[package]]
 name = "eventfull_module_host"
 version = "0.132.0"
-source = "git+https://github.com/vhrdtech/eventfull?branch=s%2F24dec2026-module-core#396c914fc77dce3a85794bf7662e2035ed5809cc"
+source = "git+https://github.com/vhrdtech/eventfull?branch=main#36cda2678d9083e7d29cdc3c1e56ad2d7a9d6207"
 dependencies = [
  "close_fds",
  "eventfull_module_api",

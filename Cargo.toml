@@ -139,7 +139,7 @@ eventfull_table = { git = "https://github.com/vhrdtech/eventfull", default-featu
 eventfull_export_base = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_export_xlsx = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 # A script's process reaches no file, no network and no other program: Landlock and a filter of system calls (SCR-1)
-eventfull_module_host = { git = "https://github.com/vhrdtech/eventfull", branch = "s/24dec2026-module-core", default-features = false }
+eventfull_module_host = { git = "https://github.com/vhrdtech/eventfull", branch = "main", default-features = false }
 # A track's definition on a tape, and the versions of the item types it names
 ww_tape = { git = "https://github.com/vhrdtech/ww_tape", default-features = false }
 # The key and the layout of a device stream's track, from the device's API
