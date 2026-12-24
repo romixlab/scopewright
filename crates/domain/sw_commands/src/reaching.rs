@@ -20,11 +20,14 @@ const CLOSING: [&str; 3] = ["session.project.close", "session.project.discard_an
 /// The commands that take a device from the role in their arguments, or open it anew.
 const TAKING: [&str; 5] = ["hub.bind", "hub.connect", "hub.disconnect", "hub.move_to", "hub.remove"];
 
+/// The command that ends the wait of a recording whose device is unplugged, in whichever project it records (REC-19).
+const WAITING: &str = "session.inputs.when_back";
+
 /// The command that gives the devices the roles of a layout, whichever those are, and arranges every window.
 const SEATING: &str = "layouts.load";
 
-/// The command that sets how every project records a sound card.
-const SOUND: &str = "session.sources.lay_out";
+/// The commands that set how every project records an input.
+const INPUTS: [&str; 3] = ["session.sources.lay_out", "session.inputs.set_format", WAITING];
 
 /// Whether the call at `path` of the caller of `cx`, with the arguments `args`, asks the person even where the policy
 /// allows it: `None` for arguments that are not known whole.
@@ -35,7 +38,7 @@ pub(crate) fn asks(process: &Process, cx: &CallContext, (path, args): (&str, Opt
         _ if CLOSING.contains(&path) => process.session(cx).recording().load(Ordering::Acquire),
         _ if TAKING.contains(&path) => cuts(process, cx, args),
         SEATING => process.seated_in(connection(cx)).is_some() || !recorded_elsewhere(process, cx).is_empty(),
-        SOUND => process.seated_in(connection(cx)).is_some(),
+        _ if INPUTS.contains(&path) => process.seated_in(connection(cx)).is_some() || (path == WAITING && cuts(process, cx, args)),
         _ => false,
     }
 }
@@ -51,8 +54,8 @@ fn recorded_elsewhere(process: &Process, cx: &CallContext) -> Vec<String> {
         .collect()
 }
 
-/// Whether a call of [TAKING] with `args` reaches a device that another project records: the one under its role, or the
-/// one it names, which leaves the role it has. Arguments that cannot be told reach any.
+/// Whether a call of [TAKING] or [WAITING] with `args` reaches a device that another project records: the one under its
+/// role or its source's, or the one it names, which leaves the role it has. Arguments that cannot be told reach any.
 fn cuts(process: &Process, cx: &CallContext, args: Option<&str>) -> bool {
     let recorded = recorded_elsewhere(process, cx);
     if recorded.is_empty() {
@@ -62,7 +65,10 @@ fn cuts(process: &Process, cx: &CallContext, args: Option<&str>) -> bool {
         return true;
     };
     let named = |name: &str| args.get(name).and_then(serde_json::Value::as_str);
-    let Some(role) = named("role") else { return true };
+    let of_source = || args.get("source")?.get("role")?.as_str();
+    let Some(role) = named("role").or_else(of_source) else {
+        return true;
+    };
     let leaves = named("device").and_then(|key| crate::hub::role_of(process, key));
     recorded.iter().any(|recorded| recorded == role || Some(recorded) == leaves.as_ref())
 }

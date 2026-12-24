@@ -8,6 +8,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- A Portwright's power reading is an input of the Record panel, with its volts and amperes as levels (REC-21).
 - Agents read every track of a saved or opened project: recordings, sound files, spectrograms and bursts (TL-7).
 - `capture.find` gives agents the tracks, time and items behind the selection, a link or a lane's name (AI-35).
 - `capture.ask` answers agents' questions over the project: statistics, histogram, spectrum, search, comparison, what a result was made from (AI-36).
@@ -106,6 +107,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- Agents ask first before an input's wait ends or its format changes, as other projects may use it (AI-3).
 - Recordings of a device show values, such as 605 mA or the port's contract, instead of raw bytes (TL-1).
 - A lane with several recordings is named after the file put on it first, not any of them (TL-255).
 - A later recording on a track no longer marks the results of earlier ones stale (TL-330).

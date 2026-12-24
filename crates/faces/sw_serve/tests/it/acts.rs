@@ -151,4 +151,8 @@ async fn what_all_projects_share_is_the_persons_to_change() {
         "layout": { "spread": "Together", "onto": "New", "off": [] },
     });
     is_asked(&bench, &client, ("session.sources.lay_out", takes)).await;
+    let mic = json!({ "role": "mic", "path": "samples" });
+    is_asked(&bench, &client, ("session.inputs.when_back", json!({ "source": mic, "then": "Wait" }))).await;
+    let format = json!({ "rate": 48_000_000, "bits": 24, "block": "Default" });
+    is_asked(&bench, &client, ("session.inputs.set_format", json!({ "source": mic, "format": format }))).await;
 }
