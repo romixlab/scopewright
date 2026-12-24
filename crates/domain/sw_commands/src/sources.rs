@@ -9,7 +9,7 @@
 
 mod closed;
 
-pub(crate) use closed::{ClosedCard, closed_cards, closed_sound, connect_closed};
+pub(crate) use closed::{ClosedCard, Opening, closed_cards, closed_sound, connect_closed};
 
 use crate::devices::Presences;
 use crate::host::Clock;
@@ -293,6 +293,8 @@ pub(crate) struct Inputs {
     back: Mutex<BTreeMap<String, WhenBack>>,
     /// The recordings that wait for their device.
     waits: Arc<Mutex<Waits>>,
+    /// The closed sound cards being opened.
+    opening: Opening,
 }
 
 /// The readings of a stream over one connection of its device.
