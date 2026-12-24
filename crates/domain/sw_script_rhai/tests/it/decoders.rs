@@ -128,6 +128,18 @@ fn an_endless_feed_ends_at_its_steps() {
     assert!(error.contains("one item took too long"), "{error}");
 }
 
+#[test]
+fn a_list_nested_deep_in_a_feed_ends_nothing_but_itself() {
+    let text = "fn feed(chunk, out) {
+    let list = [];
+    for i in 0..10_000 { list = [list]; }
+    out.put(chunk, \"item\", #{});
+}";
+    let (items, error) = decode(text, &Limits::default(), &[b"a"]);
+    assert!(error.is_none(), "{error:?}");
+    assert_eq!(items.len(), 1);
+}
+
 /// Limits with 10 MB for all a script holds.
 fn small() -> Limits {
     Limits { memory_max: ww_si::Count::new(10_000_000), ..Limits::default() }
