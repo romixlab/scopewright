@@ -34,6 +34,9 @@ const TAKE: u32 = 15;
 /// The role the card is bound to.
 const ROLE: &str = "mic0";
 
+/// The product of the card, which names its tracks.
+const CARD: &str = "UMC202HD 192k";
+
 /// What the UMC202HD delivers at 192 kHz.
 const AT_192K: Format = Format::int(192_000, 2, Container::bounded(32), 24).with_mask(0x3);
 
@@ -272,7 +275,7 @@ async fn labels_of_take(bench: &Bench, index: u32, number: u32) -> Vec<String> {
     labels
 }
 
-/// The channels, the tracks and the take they go onto are the person's choice, and the lanes are named by the role
+/// The channels, the tracks and the take they go onto are the person's choice, and the lanes are named after the card
 /// (TL-296).
 #[tokio::test]
 async fn a_take_is_laid_out_as_the_source_is_set() {
@@ -286,12 +289,12 @@ async fn a_take_is_laid_out_as_the_source_is_set() {
     };
     assert_eq!(listed(&bench).await.channels.map(|count| count.get()), Some(2));
 
-    assert_eq!(labels_of_take(&bench, index, 1).await, ["mic0", "mic0.blocks", "mic0.events"]);
+    assert_eq!(labels_of_take(&bench, index, 1).await, [CARD, "UMC202HD 192k.blocks", "UMC202HD 192k.events"]);
     set(layout(TakeSpread::Apart, TakeOnto::New, &[])).await;
-    let apart = ["mic0 take 2.blocks", "mic0 take 2.ch 1", "mic0 take 2.ch 2", "mic0 take 2.events"];
+    let apart = ["blocks", "ch 1", "ch 2", "events"].map(|part| format!("{CARD} take 2.{part}"));
     assert_eq!(labels_of_take(&bench, index, 2).await, apart);
     set(layout(TakeSpread::Apart, TakeOnto::Last, &[0])).await;
-    let same = ["mic0 take 2.blocks", "mic0 take 2.ch 2", "mic0 take 2.events"];
+    let same = ["blocks", "ch 2", "events"].map(|part| format!("{CARD} take 2.{part}"));
     assert_eq!(labels_of_take(&bench, index, 3).await, same, "on the tracks the second take began");
 }
 

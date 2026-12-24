@@ -197,7 +197,6 @@ fn a_gap_says_what_was_lost_and_shows_it_on_the_timeline() {
 }
 
 #[test]
-#[ignore = "TODO(REC-19): recording goes on by itself once piece 12 is in"]
 fn an_unplugged_recording_waits_until_stop_waiting() {
     let bench = session(FakeEndpoint::umc202hd());
     bench.record(vec![card()]);
