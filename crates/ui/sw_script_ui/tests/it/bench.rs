@@ -67,6 +67,11 @@ impl Session {
         Self(bench)
     }
 
+    /// A session of an app without a script language, as on the web.
+    pub(crate) fn without_language() -> Self {
+        Self(Bench::start())
+    }
+
     fn served(&self) -> Served {
         self.0.commands.clone().served()
     }

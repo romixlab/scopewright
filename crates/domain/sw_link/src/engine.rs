@@ -93,7 +93,21 @@ impl Engine {
     ///
     /// As [Self::feed], for what one item of the input makes.
     pub fn feed_part<'b>(&mut self, batch: &'b [WorkOwned]) -> Result<(StepOwned, &'b [WorkOwned]), EngineError> {
-        self.feed_while(batch, |written, taken| taken.get() <= 1 && written.has_room())
+        self.feed_part_while(batch, || true)
+    }
+
+    /// As [Self::feed_part], and only while `is_in_time` says so after an item: a slow decoder answers for the items it
+    /// took, before its host takes it for one that hangs.
+    ///
+    /// # Errors
+    ///
+    /// As [Self::feed_part].
+    pub fn feed_part_while<'b>(
+        &mut self,
+        batch: &'b [WorkOwned],
+        is_in_time: impl Fn() -> bool,
+    ) -> Result<(StepOwned, &'b [WorkOwned]), EngineError> {
+        self.feed_while(batch, |written, taken| taken.get() <= 1 && written.has_room() && is_in_time())
     }
 
     /// Feeds it `batch`, its first item at least, while `goes_on` says so of what it wrote and how many it took last.

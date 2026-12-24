@@ -1,11 +1,11 @@
-use super::{Output, SCRIPT_TEXT_MAX, Told, bounded, time};
+use super::{Asked, Output, SCRIPT_TEXT_MAX, Told, bounded, time};
 use exact_units::Millis;
 use std::io::Read as _;
 use std::process::ExitCode;
 use sw_api::sw_api_types::{ActorId, SessionTime};
 use sw_script_api::{
-    OutputLineOwned, ScriptId, ScriptRevision, ScriptRunEventOwned, ScriptRunId, ScriptRunOn, ScriptRunOwned, ScriptRunStateOwned,
-    ScriptUse,
+    LeftOnOwned, OutputLineOwned, ScriptId, ScriptRevision, ScriptRunEventOwned, ScriptRunId, ScriptRunOn, ScriptRunOwned,
+    ScriptRunStateOwned, ScriptUse,
 };
 use ww_api::prelude::MaxLen;
 use ww_si::{Count, Index, Nanos};
@@ -58,7 +58,21 @@ fn told(lines: &[u32], json: bool) -> (String, String, ExitCode) {
         let printed = OutputLineOwned { line: Index::new(*line), at, text };
         told.tell(ScriptRunEventOwned::Printed(printed), &mut output).expect("it is written");
     }
-    let done = ScriptRunOwned {
+    let run = ended(ScriptRunStateOwned::Done, lines.last().map_or(0, |last| last + 1));
+    let code = told.end(&run, &mut output).expect("it is written");
+    let text = |bytes| String::from_utf8(bytes).expect("text");
+    (text(out), text(err), code)
+}
+
+/// A run that ended in `state` after it printed `lines`, and left the output of `pw0` on.
+fn ended(state: ScriptRunStateOwned, lines: u32) -> ScriptRunOwned {
+    let at = SessionTime::new(Nanos::new(0));
+    let left = LeftOnOwned {
+        path: MaxLen::new("pw0.vbus_mode".to_owned()).expect("a short path"),
+        off: None,
+        before: Some(MaxLen::new("\"Auto\"".to_owned()).expect("a short value")),
+    };
+    ScriptRunOwned {
         run: ScriptRunId(1),
         script: ScriptId(1),
         revision: ScriptRevision(1),
@@ -67,17 +81,33 @@ fn told(lines: &[u32], json: bool) -> (String, String, ExitCode) {
         started_by: ActorId(1),
         started: at,
         ended: Some(at),
-        state: ScriptRunStateOwned::Done,
+        state,
         at: None,
         progress: None,
         steps: Count::new(1),
-        lines: Count::new(lines.last().map_or(0, |last| last + 1)),
-        left_on: MaxLen::new(Vec::new()).expect("nothing"),
+        lines: Count::new(lines),
+        left_on: MaxLen::new(vec![left]).expect("one"),
         on: ScriptRunOn::Session,
-    };
-    let code = told.end(&done, &mut output).expect("it is written");
-    let text = |bytes| String::from_utf8(bytes).expect("text");
-    (text(out), text(err), code)
+    }
+}
+
+#[test]
+fn as_json_the_end_tells_who_stopped_the_run_and_the_values_from_before() {
+    for (asked, by) in [(Asked::Time, "time"), (Asked::Interrupt, "ctrl-c")] {
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let mut output = Output {
+            out: &mut out,
+            err: &mut err,
+            file: "s.rhai".to_owned(),
+            json: true,
+        };
+        let mut told = Told::default();
+        told.stopping(Ok(asked), &mut output).expect("it is written");
+        told.end(&ended(ScriptRunStateOwned::Stopped, 0), &mut output).expect("it is written");
+        let event: serde_json::Value = serde_json::from_slice(&out).expect("one object");
+        assert_eq!((&event["state"], &event["stopped_by"]), (&"stopped".into(), &by.into()), "{event}");
+        assert_eq!(event["left_on"][0]["before"], "\"Auto\"", "it can be put back: {event}");
+    }
 }
 
 #[test]

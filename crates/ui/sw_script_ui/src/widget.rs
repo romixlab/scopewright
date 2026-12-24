@@ -187,6 +187,10 @@ impl Tile {
 
     /// A frame: takes the answers that came, draws the tile, and sends what the person asked for.
     fn ui(&mut self, ui: &mut Ui, kept: &mut Kept) {
+        if let Some(why) = self.commands.no_scripts() {
+            ve_theme::props::notice(ui, ve_theme::Tone::Off, why);
+            return;
+        }
         let ctx = ui.ctx().clone();
         // what the run told already is older than the answer of a read
         self.follow(&ctx);
@@ -457,7 +461,7 @@ impl Tile {
     fn draw(&mut self, ui: &mut Ui, kept: &mut Kept) -> Vec<ScriptAsk> {
         let Some(view) = &mut self.view else { return Vec::new() };
         let is_waiting = self.calls.commands_waiting() > 0;
-        let mut asks = tile::strip(ui, view, is_waiting);
+        let mut asks = tile::strip(ui, view, is_waiting, self.commands.scripts_stay_open().as_deref());
         tile::changed(ui, view, &self.commands);
         // another text, of the person or of another writer, has other commands than the list the person asked for
         self.card = self.card.filter(|(_, revision)| !view.is_edited() && view.info().revision == *revision);

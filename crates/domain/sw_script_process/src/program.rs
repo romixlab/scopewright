@@ -80,7 +80,7 @@ impl Run<'_> {
                     }
                     self.look(steps)?;
                     let answer = self.answer(ask)?;
-                    self.child.say(&ToScriptOwned::Answer { answer })?;
+                    self.child.answer(answer)?;
                     Steps::new(0)
                 }
                 Some(said) => self.take(said)?,
@@ -124,7 +124,17 @@ impl Run<'_> {
         if is_held {
             self.child.say(&ToScriptOwned::Hold { is_held: false })?;
         }
-        if self.ends.is_late() { Err(hangs()) } else { Ok(()) }
+        if !self.ends.is_late() {
+            return Ok(());
+        }
+        // failed, not stopped: the person has to know that its cleaning up is not done
+        let cleaning = if self.is_cleaning {
+            "its on_end did not finish"
+        } else {
+            "its on_end did not run"
+        };
+        let hangs = hangs();
+        Err(Fault { message: format!("{}; {cleaning}", hangs.message), ..hangs })
     }
 
     /// The answer to `ask`, for the script also when it did not work.

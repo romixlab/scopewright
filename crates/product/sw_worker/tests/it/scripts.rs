@@ -366,3 +366,24 @@ fn what_a_process_costs() {
         println!("an analysis of 10 M samples {name}: {:?}, {} tracks", before.elapsed(), tracks.len());
     }
 }
+
+/// P2482#24dec-1041b
+#[test]
+fn a_call_longer_than_a_message_is_an_error_the_script_can_catch() {
+    let text = r#"
+on_end(|| print("off"));
+let text = "0123456789abcdef";
+while text.len() < 500_000 { text += text; }
+let texts = [];
+for i in 0..70 { texts.push(0); }
+for i in 0..70 { texts[i] = text; }
+try { session.new(texts); } catch (error) { print(error); }
+print("goes on");
+session.new(texts);"#;
+    let host = Arc::new(FakeHost::default());
+    let fault = run(text, &host).expect_err("nobody catches the second one");
+    assert_eq!(fault.kind, FaultKind::Script, "{fault}");
+    let lines = host.lines();
+    assert!(lines.len() == 3 && lines[0].contains("too much at once"), "{lines:?}");
+    assert_eq!(lines[1..], ["goes on", "off"]);
+}

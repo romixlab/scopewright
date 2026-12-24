@@ -355,7 +355,7 @@ impl Watch {
         // told before the run ends of it; a command that is through hears no more
         self.tell.try_send(Ok(asked)).ok();
         if let Err(error) = self.commands.clone().served().scripts().stop(&person(), self.run).await {
-            self.tell.try_send(Err(refused(error))).ok();
+            self.tell.try_send(Err(lost("the script could not be stopped", error))).ok();
         }
     }
 }
@@ -384,7 +384,7 @@ async fn test(text: String, time: Option<Millis<u64>>, output: &mut Output<'_>) 
         output.note(format_args!("Ctrl-C will not let on_end run: {why}"))?;
     }
     let told = hear(events, stoppings, output).await?;
-    let ended = bench.served().scripts().status(&person(), run).await.map_err(refused)?;
+    let ended = bench.served().scripts().status(&person(), run).await.map_err(|error| lost(UNKNOWN_END, error))?;
     told.end(&ended, output)
 }
 
@@ -398,7 +398,7 @@ async fn hear(
     loop {
         match next(&mut events, &mut stoppings).await {
             Heard::Stopping(stopping) => told.stopping(stopping, output)?,
-            Heard::Event(Some(event)) => told.tell(event.map_err(refused)?, output)?,
+            Heard::Event(Some(event)) => told.tell(event.map_err(|error| lost(UNKNOWN_END, error))?, output)?,
             Heard::Event(None) => break,
         }
     }
@@ -440,6 +440,14 @@ fn not_open(error: impl Error + Send + Sync + 'static) -> ExitError {
 /// A command of the session refused.
 fn refused(error: impl Error + Send + Sync + 'static) -> ExitError {
     Exit::FAILURE.error("the script was not run").with_source(error)
+}
+
+/// What is said when the answers about a run stop.
+const UNKNOWN_END: &str = "the script was started, and how it ended is not known";
+
+/// A command about a script that was started refused: `what` it means for the run.
+fn lost(what: &'static str, error: impl Error + Send + Sync + 'static) -> ExitError {
+    Exit::FAILURE.error(what).with_source(error)
 }
 
 /// A stream that took no more text, such as a pipe whose reader left.

@@ -10,11 +10,12 @@ use std::error::Error;
 use std::io::{BufReader, BufWriter, Read, Write};
 use std::sync::Arc;
 use std::sync::mpsc::sync_channel;
+use std::time::{Duration, Instant};
 use sw_link::frame::{self, FrameError};
 use sw_link::script::{
     BadScriptOwned, Badness, FromScriptOwned, HoldsOwned, MADE_MAX, MadeItemOwned, POINTS_MAX, Point, PurposeOwned, ToScriptOwned, VERSION,
 };
-use sw_link::{Engine, EngineError, StepOwned};
+use sw_link::{Engine, EngineError, PART_TIME_MAX, StepOwned};
 use sw_script::{Fault, FaultKind, Go, Host, Language, Limits, MadeData, MadeTrack, Samples, Value};
 use ww_api::prelude::*;
 use ww_si::{Bytes, Count};
@@ -155,8 +156,7 @@ fn run(language: &dyn Language, script: Script, line: &Arc<Line>) {
             line.say(&FromScriptOwned::Ready);
             language.settings(&text, &limits, go).and_then(|settings| {
                 let settings = flat(&settings).map_err(|error| bad(error.to_string()))?;
-                line.say(&FromScriptOwned::Settings { settings });
-                Ok(())
+                line.try_say(&FromScriptOwned::Settings { settings }).map_err(|error| bad(error.to_string()))
             })
         }
         PurposeOwned::Analysis { settings, unit } => {
@@ -203,12 +203,27 @@ fn send(line: &Line, track: MadeTrack) -> Result<(), Fault> {
             let mut items = items.into_iter().map(|(span, item)| MadeItemOwned { within: within(span), item }).peekable();
             while items.peek().is_some() {
                 let part = items.by_ref().take(MADE_MAX).collect();
-                let items = MaxLen::new(part).unwrap_or_else(|_| unreachable!("no more were taken"));
-                line.say(&FromScriptOwned::Items { items });
+                send_items(line, part)?;
             }
         }
     }
     Ok(())
+}
+
+/// Sends `items`, at most [MADE_MAX], in as many messages as their size asks for.
+fn send_items(line: &Line, mut items: Vec<MadeItemOwned>) -> Result<(), Fault> {
+    let message = FromScriptOwned::Items {
+        items: MaxLen::new(items.clone()).unwrap_or_else(|_| unreachable!("the caller gives no more")),
+    };
+    match line.try_say(&message) {
+        Ok(()) => Ok(()),
+        Err(error) if items.len() < 2 => Err(bad(error.to_string())),
+        Err(_) => {
+            let rest = items.split_off(items.len() / 2);
+            send_items(line, items)?;
+            send_items(line, rest)
+        }
+    }
 }
 
 /// Feeds the decoder what the app says, until it is finished, stops or the app is gone.
@@ -217,7 +232,10 @@ fn decode(mut engine: Engine, line: &Line) {
     while let Some(told) = line.told() {
         let goes_on = match told {
             Told::Feed(batch) => {
-                let fed = engine.feed_part(&batch).map(|(step, rest)| (step, rest.len()));
+                let since = Instant::now();
+                let fed = engine
+                    .feed_part_while(&batch, || since.elapsed() < Duration::from(PART_TIME_MAX))
+                    .map(|(step, rest)| (step, rest.len()));
                 step(line, fed)
             }
             Told::Finish => {

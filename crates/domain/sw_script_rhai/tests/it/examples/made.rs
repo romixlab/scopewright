@@ -96,6 +96,21 @@ fn a_fast_signal_loses_no_edge() {
     assert_eq!(items(&tracks).len(), 3_001, "one at each even millisecond");
 }
 
+/// A signal of 100,000 periods a second has 20,000 crossings in the first step of 100 ms.
+#[test]
+fn a_duty_cycle_of_a_very_fast_signal_is_read_in_shorter_steps() {
+    let at = |half: i64| SessionTime::new(Nanos::new(half * 5_000));
+    let samples = (0..30_000).map(|half| (at(half), fast(half))).collect();
+    let input: Arc<dyn Samples> = Arc::new(FakeSamples { unit: "V".to_owned(), samples });
+    let settings = map([("level", text("1.65 V"))]);
+    let tracks = Rhai
+        .analyse(&example("duty_cycle"), &input, &settings, &Limits::default(), Arc::new(|| Go::On))
+        .expect("it reads shorter steps");
+    let (_, times, values) = series(&tracks);
+    assert_eq!((times.len(), times[0]), (14_999, at(1)), "a value for each period");
+    assert_near(values, &[50.0; 14_999]);
+}
+
 #[test]
 fn power_is_the_current_times_the_voltage_of_the_settings() {
     let settings = map([("voltage", text("5 V")), ("every", text("100 ms"))]);

@@ -6,8 +6,9 @@ use core::fmt;
 use core::time::Duration;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, sync_channel};
+use std::time::Instant;
 use sw_decode_api::DecoderKind;
-use sw_link::{Engine, EngineError, StepOwned, WorkOwned};
+use sw_link::{Engine, EngineError, PART_TIME_MAX, StepOwned, WorkOwned};
 use ww_si::Millis;
 
 /// How a decoder fails in the app.
@@ -120,7 +121,11 @@ fn run(kind: Arc<DecoderKind>, params: &[u8], (asked, answer): (&Receiver<Ask>, 
     let mut made = Ok(None);
     while answer.send(made).is_ok() {
         made = match asked.recv() {
-            Ok(Ask::Feed(batch)) => engine.feed_part(&batch).map(|part| Some(part.into())),
+            Ok(Ask::Feed(batch)) => {
+                let since = Instant::now();
+                let part = engine.feed_part_while(&batch, || since.elapsed() < Duration::from(PART_TIME_MAX));
+                part.map(|part| Some(part.into()))
+            }
             Ok(Ask::Finish) => {
                 answer.send(engine.finish().map(|step| Some(step.into()))).ok();
                 return;

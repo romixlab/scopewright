@@ -4,6 +4,7 @@ mod fuzzed;
 mod script;
 mod worker;
 
+use std::sync::Arc;
 use sw_decode_api::{About, BadParams, Decoder, DecoderKind, Input, ItemType, NotAnItem, Output, Port, Span, no_params};
 use sw_link::{AnswerOwned, Engine, RequestOwned, WorkOwned, frame, serve};
 use ww_api::prelude::*;
@@ -62,6 +63,16 @@ fn item(at: i64, bytes: &[u8]) -> WorkOwned {
 
 fn feed(batch: Vec<WorkOwned>) -> RequestOwned {
     RequestOwned::Feed { batch: MaxLen::new(batch).expect("a short batch") }
+}
+
+#[test]
+fn a_part_ends_when_its_time_is_over_and_takes_one_item_at_least() {
+    let batch: Vec<_> = (0..3).map(|at| item(at, b"slow")).collect();
+    let mut engine = Engine::new(Arc::new(ECHO.clone()), &[]).expect("it takes no parameters");
+    let (step, rest) = engine.feed_part_while(&batch, || false).expect("it goes on");
+    assert_eq!((step.puts.len(), rest.len()), (1, 2), "its host hears of the first before it goes on");
+    let (step, rest) = engine.feed_part_while(rest, || true).expect("it goes on");
+    assert_eq!((step.puts.len(), rest.len()), (2, 0), "in time it takes all");
 }
 
 /// What a worker with [ECHO] answers to `requests`.
@@ -138,7 +149,7 @@ fn a_request_of_a_newer_app_is_refused_and_ends_the_decoder() {
 
 #[test]
 fn work_of_a_newer_app_counts_as_not_read() {
-    let mut engine = Engine::new(std::sync::Arc::new(ECHO.clone()), &[]).expect("it is made");
+    let mut engine = Engine::new(Arc::new(ECHO.clone()), &[]).expect("it is made");
     let step = engine.feed(&[WorkOwned::Unknown(15), item(1, b"a")]).expect("it goes on");
     assert_eq!((step.puts.len(), step.refused.get()), (1, 1));
 }

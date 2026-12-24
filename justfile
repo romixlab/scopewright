@@ -107,11 +107,12 @@ install:
 
 # cargo puts it in ~/.cargo/bin (%USERPROFILE%\.cargo\bin on Windows), which rustup's installer adds to PATH. The
 # installers with kept releases on macOS and Windows are PLAT-5's packages.
-# Build scopewright and put it on PATH once
+# Build scopewright and put it on PATH once, with the worker beside it that runs scripts and decoders
 [macos]
 [windows]
 install:
     cargo install --locked --path crates/product/scopewright
+    cargo install --locked --path crates/product/sw_worker
 
 # Bring this PC up to main: pull, install, check the version against HEAD
 deploy:

@@ -31,3 +31,6 @@ pub const WORKER_FILE: &str = if cfg!(windows) { "sw_worker.exe" } else { "sw_wo
 
 /// How long a decoder may take for one answer, unless its host says otherwise; past it, it hangs.
 pub const ANSWER_MAX: ww_si::Millis<u32> = ww_si::Millis::new(30_000);
+/// How long a decoder takes more items of a batch before it answers for those it took. The rest of [ANSWER_MAX] is for
+/// its last one.
+pub const PART_TIME_MAX: ww_si::Millis<u32> = ww_si::Millis::new(1_000);

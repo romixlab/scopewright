@@ -91,7 +91,6 @@ struct Remote {
     child: Option<Child>,
     go: GoOn,
     /// The start of the item it put last, in nanoseconds of session time.
-    // spirit-level: allow(exact-units-plain-number) compared with the start of the next item alone
     last: Option<i64>,
     /// Why it stopped, until that is taken.
     why: Option<String>,
