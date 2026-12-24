@@ -50,12 +50,15 @@ pub(crate) fn create(process: &Arc<Process>, cx: &CallContext, tracks: &NewTrack
         let joins = joins(tapes, tracks.tape.as_ref());
         tapes.make_tracks(by, joins, &new, MADE_OPEN_MAX)
     };
-    let made = process.session(cx).edit(cx, Args::FIRST, make, refused)?;
+    let session = process.session(cx);
+    let made = session.edit(cx, Args::FIRST, make, refused)?;
+    // the caller may have left before the run was there to end
+    end_left(&session);
     let refs = made.tracks.iter().map(|track| TrackRef { run: made.at.run, track: *track }).collect();
     Ok(MaxLen::new(refs).expect("one for each track asked for"))
 }
 
-/// Appends `items` to `track`, all of them or, when one is refused, none.
+/// Appends `items` to `track`: all of them or, when one is refused, none.
 pub(crate) fn append(process: &Arc<Process>, cx: &CallContext, track: TrackRef, items: &[MadeItemOwned]) -> Reply<Appended> {
     let session = process.session(cx);
     let actor = caller(&session, cx)?;
@@ -77,6 +80,18 @@ pub(crate) fn finish(process: &Arc<Process>, cx: &CallContext, run: TapeRun) -> 
     let actor = caller(&session, cx)?;
     let now = session.clock.now();
     session.change_tapes(|tapes| tapes.finish_made(run, actor, now)).map_err(answer)
+}
+
+/// Ends the runs of `session` whose actor left.
+///
+/// The actors are listed under the lock of the tapes: an older list would end the run of one that arrived meanwhile.
+/// The actors never call back while they hold their own lock.
+pub(crate) fn end_left(session: &Session) {
+    let now = session.clock.now();
+    session.change_tapes(|tapes| {
+        let connected: Vec<ActorId> = session.actors.list().iter().map(|actor| actor.id).collect();
+        tapes.finish_made_of_left(&connected, now);
+    });
 }
 
 /// The actor that calls.

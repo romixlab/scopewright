@@ -1,9 +1,11 @@
 //! `capture.create_tracks`, `append` and `finish` (SCR-1): tracks an agent makes and fills, one run per call.
 
+mod races;
+
 use crate::project::at;
 use crate::session::{name, refused};
 use crate::{AGENT, Bench};
-use sw_actors::Joining;
+use sw_actors::{Actors, Connection, Joining};
 use sw_api::Scopewright as _;
 use sw_api_types::{ActorKind, Face, LimitError, SessionTime, TapeRun, TimeRange, TrackRef};
 use sw_capture_api::{
@@ -323,17 +325,7 @@ async fn a_span_keeps_its_end_and_does_not_end_before_it_starts() {
 #[tokio::test(start_paused = true)]
 async fn only_the_actor_that_made_the_tracks_fills_and_finishes_them() {
     let bench = Bench::new();
-    let joining = Joining {
-        name: "codex",
-        kind: ActorKind::Agent,
-        face: Face::Mcp,
-        client: None,
-    };
-    bench
-        .commands
-        .actors()
-        .join(sw_actors::Connection(OTHER.0), &joining, when(0))
-        .expect("a second agent");
+    other_arrives(bench.commands.actors());
     let rail = one(&bench, TrackKind::Series).await;
     let run = run_of(&bench, rail).await;
     for cx in [CallContext::local().with_connection(OTHER), Bench::person()] {
@@ -497,6 +489,17 @@ async fn at_most_32_runs_are_open_at_once() {
         .create_tracks(&Bench::agent(), one_more())
         .await
         .expect("a finished run makes room");
+}
+
+/// A second agent arrives on the connection [OTHER].
+fn other_arrives(actors: &Actors) {
+    let joining = Joining {
+        name: "codex",
+        kind: ActorKind::Agent,
+        face: Face::Mcp,
+        client: None,
+    };
+    actors.join(Connection(OTHER.0), &joining, when(0)).expect("a second agent");
 }
 
 #[tokio::test(start_paused = true)]

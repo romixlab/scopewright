@@ -206,8 +206,7 @@ impl Process {
             if moved {
                 session.publish_presence();
             }
-            let now = session.clock.now();
-            session.change_tapes(|tapes| tapes.finish_made_of_left(&connected, now));
+            crate::made::end_left(&session);
         }
     }
 
