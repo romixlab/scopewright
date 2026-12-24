@@ -2,9 +2,7 @@
 //! a device.
 
 use ww_quantity::{Dim, DimOwned, DynQuantity, DynUnit, Prefix, UnitExpr, float_number, parse_quantity, same_quantity, whole_number};
-use ww_self::{FieldsValueOwned, ValueOwned};
 use ww_si::Magnitude;
-use ww_si::ww_numeric::NumericValue;
 
 /// The prefixes a fraction is made whole with, the largest first.
 const SMALLER: [Prefix; 4] = [Prefix::Milli, Prefix::Micro, Prefix::Nano, Prefix::Pico];
@@ -439,52 +437,6 @@ fn whole(quantity: &DynQuantity) -> Option<String> {
     })
 }
 
-/// `value` with each small number below zero of a quantity in 32 bits.
-///
-/// `ww_quantity::whole_number` stores -250 as an `i16`, and firmware reads no signed number but an `i32`. An
-/// argument that is an `i8` or an `i16` itself is no such number and stays.
-#[must_use]
-pub fn widened(value: ValueOwned) -> ValueOwned {
-    let all = |values: Vec<ValueOwned>| values.into_iter().map(widened).collect();
-    match value {
-        ValueOwned::Enum { variant, fields } => match small(&variant, &fields) {
-            Some(number) => ValueOwned::Enum {
-                variant: "I32".to_owned(),
-                fields: FieldsValueOwned::Unnamed(vec![ValueOwned::Numeric(NumericValue::I32(number))]),
-            },
-            None => ValueOwned::Enum { variant, fields: widened_fields(fields) },
-        },
-        ValueOwned::Struct { fields } => ValueOwned::Struct { fields: widened_fields(fields) },
-        ValueOwned::Vec(values) => ValueOwned::Vec(all(values)),
-        ValueOwned::Array(values) => ValueOwned::Array(all(values)),
-        ValueOwned::Tuple(values) => ValueOwned::Tuple(all(values)),
-        ValueOwned::Option(Some(value)) => ValueOwned::Option(Some(Box::new(widened(*value)))),
-        ValueOwned::Result(Ok(value)) => ValueOwned::Result(Ok(Box::new(widened(*value)))),
-        ValueOwned::Result(Err(value)) => ValueOwned::Result(Err(Box::new(widened(*value)))),
-        other => other,
-    }
-}
-
-fn widened_fields(fields: FieldsValueOwned) -> FieldsValueOwned {
-    match fields {
-        FieldsValueOwned::Named(fields) => {
-            FieldsValueOwned::Named(fields.into_iter().map(|(name, value)| (name, widened(value))).collect())
-        }
-        FieldsValueOwned::Unnamed(values) => FieldsValueOwned::Unnamed(values.into_iter().map(widened).collect()),
-        FieldsValueOwned::Unit => FieldsValueOwned::Unit,
-    }
-}
-
-/// The number of a quantity's `NumericValue` that is an `i8` or an `i16`.
-fn small(variant: &str, fields: &FieldsValueOwned) -> Option<i32> {
-    let FieldsValueOwned::Unnamed(values) = fields else { return None };
-    match (variant, values.as_slice()) {
-        ("I8", [ValueOwned::Numeric(NumericValue::I8(number))]) => Some(i32::from(*number)),
-        ("I16", [ValueOwned::Numeric(NumericValue::I16(number))]) => Some(i32::from(*number)),
-        _ => None,
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -585,20 +537,5 @@ mod tests {
             None,
             "one too large"
         );
-    }
-
-    #[test]
-    fn a_small_number_below_zero_goes_out_in_32_bits() {
-        let number = |variant: &str, value: NumericValue| ValueOwned::Enum {
-            variant: variant.to_owned(),
-            fields: FieldsValueOwned::Unnamed(vec![ValueOwned::Numeric(value)]),
-        };
-        let quantity = |value: ValueOwned| ValueOwned::Struct {
-            fields: FieldsValueOwned::Named(vec![("value".to_owned(), value)]),
-        };
-        let small = quantity(number("I16", NumericValue::I16(-250)));
-        assert_eq!(widened(small), quantity(number("I32", NumericValue::I32(-250))));
-        let plain = ValueOwned::Numeric(NumericValue::I8(-5));
-        assert_eq!(widened(plain.clone()), plain, "an argument of eight bits stays one");
     }
 }

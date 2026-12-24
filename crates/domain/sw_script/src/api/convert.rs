@@ -1,8 +1,8 @@
 //! Between a script's values and the bytes of the API: what an argument takes, and what an answer holds.
 
 use super::CallFailed;
-use super::units::{count_symbol, plain_number, sent, unit_and_symbol, with_unit};
-use crate::decimal::{Decimal, NANO, kind_of, widened, written};
+use super::units::{count_symbol, plain_number, sent, unit_and_symbol, widened, with_unit};
+use crate::decimal::{Decimal, NANO, kind_of, written};
 use crate::host::Args;
 use crate::value::{DEPTH_MAX, Value};
 use serde_json::{Map, Value as Json};
