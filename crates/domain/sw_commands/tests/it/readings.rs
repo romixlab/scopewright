@@ -188,6 +188,66 @@ async fn a_reader_goes_on_when_the_device_is_back() {
     until(&mut readings, |reading| reading.source == current() && reading.state == InputState::Listening).await;
 }
 
+/// A device that refuses one of the inputs asked for keeps no level of the others away, and is asked again.
+#[tokio::test(start_paused = true)]
+async fn an_input_that_refuses_hides_no_other() {
+    let bench = Bench::new();
+    bench.device.uarts()[0].refuse_rx_once();
+    let refuses = source("pw0", "uart[0].rx");
+    let mut readings = follow(&bench, &Bench::person(), vec![refuses.clone(), current()]).await.expect("followed");
+    let first = until(&mut readings, |reading| reading.source == refuses).await;
+    assert_eq!(first.state, InputState::Closed, "it is there and not read");
+    until(&mut readings, |reading| reading.source == current() && reading.state == InputState::Listening).await;
+    until(&mut readings, |reading| reading.source == refuses && reading.state == InputState::Listening).await;
+}
+
+/// A device is looked for about once a second, however seldom its readings come.
+#[tokio::test(start_paused = true)]
+async fn a_slow_reader_sees_at_once_that_its_device_is_back() {
+    let bench = Bench::new();
+    let (session, cx) = (bench.served.session(), Bench::person());
+    let asked = MaxLen::new(vec![current()]).expect("one source");
+    let followed = session.inputs().readings(&cx, asked, READING_MAX, false).await.expect("answers");
+    let ((), mut readings) = followed.expect("followed");
+    bench.commands.unmount("pw0");
+    until(&mut readings, |reading| reading.state == InputState::Absent).await;
+
+    bench.commands.mount("pw0", bench.device.clone()).expect("pw0 is a role");
+    let back = tokio::time::Instant::now();
+    until(&mut readings, |reading| reading.state != InputState::Absent).await;
+    assert!(back.elapsed() < Duration::from_secs(5), "{:?}", back.elapsed());
+}
+
+/// The recording of an input ends at its own stop, not with the inputs that go on.
+#[tokio::test(start_paused = true)]
+async fn an_input_stopped_alone_keeps_its_length() {
+    let bench = Bench::new();
+    record(&bench, of_pw0(&["plug.current", "uart[0].rx"])).await.expect("records");
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    let alone = Some(sources("pw0", &["plug.current"]));
+    let stopped = bench.served.capture().stop(&Bench::person(), alone).await.expect("stops");
+    assert!(!stopped.ended, "the other goes on");
+
+    tokio::time::sleep(Duration::from_secs(10)).await;
+    let length = listed(&bench, &current()).await.expect("listed").recording.expect("the last one").length;
+    assert!((1_000_000_000..2_000_000_000).contains(&length.get()), "{length:?}");
+    let other = listed(&bench, &source("pw0", "uart[0].rx")).await.expect("listed").recording.expect("it runs");
+    assert!(other.length.get() >= 11_000_000_000, "{other:?}");
+}
+
+/// What a reader knows of one recording is not told of the next, however soon that starts.
+#[tokio::test(start_paused = true)]
+async fn a_reader_sees_that_another_recording_runs() {
+    let bench = Bench::new();
+    let mut readings = follow(&bench, &Bench::person(), vec![current()]).await.expect("followed");
+    record(&bench, of_pw0(&["plug.current"])).await.expect("records");
+    let first = until(&mut readings, |reading| reading.recording.is_some()).await.recording.expect("it runs");
+    bench.served.capture().stop(&Bench::person(), None).await.expect("stops");
+    record(&bench, of_pw0(&["plug.current"])).await.expect("records again");
+    let second = until(&mut readings, |_| true).await.recording.expect("the next one runs");
+    assert_eq!((first.number, second.number), (Count::new(1), Count::new(2)));
+}
+
 #[tokio::test(start_paused = true)]
 async fn what_cannot_be_read_is_refused() {
     let bench = Bench::new();

@@ -7,7 +7,7 @@
 
 mod recording;
 
-use self::recording::{Kept, recording_of};
+use self::recording::{Kept, Running, recording_of, running_in};
 use super::Reply;
 use crate::calls::invalid;
 use crate::host::blocking;
@@ -70,10 +70,13 @@ impl<'a> InputsLevel<'a> {
                 continue;
             }
             followed.push(source.clone());
-            let input = self.connected(cx, &source).await?;
             let mut follower = Follower::new(self.process, *cx, source, ask);
-            if let Some(input) = input {
-                follower.join(input).await.map_err(refused)?;
+            match follower.start(self.process, cx).await {
+                Ok(()) => {}
+                // no such input: the caller asked for the wrong thing
+                Err(error @ CallError::Api(SessionError::Lookup { .. } | SessionError::NoReading)) => return Err(error),
+                // one that does not answer now keeps the level of no other away
+                Err(error) => follower.not_read(&error),
             }
             readings.push(follower.readings());
         }
@@ -342,6 +345,10 @@ struct Follower {
     ask: Ask,
     /// The readings of the device; `None` while it is away.
     readings: Option<ItemStream<SourceReadingOwned>>,
+    /// Whether its device is still to be connected: once it was read, one that is closed stays so.
+    connects: bool,
+    /// Why it was not read last, so that this is logged once.
+    not_read: Option<String>,
     /// The connection the readings come from.
     connection: Option<Weak<dyn MountBackend>>,
     kept: Kept,
@@ -349,8 +356,8 @@ struct Follower {
     told: SessionTime,
     /// When its device was looked for last.
     looked: SessionTime,
-    /// What its running recording held, and when that was read.
-    recording: Option<(SessionTime, InputRecording)>,
+    /// What its running recording held, which one that was, and when it was read.
+    recording: Option<(SessionTime, Option<Running>, InputRecording)>,
 }
 
 impl Follower {
@@ -364,11 +371,33 @@ impl Follower {
             source,
             ask,
             readings: None,
+            connects: true,
+            not_read: None,
             connection: None,
             kept: Kept::Tracks,
             told: now,
             looked: now,
             recording: None,
+        }
+    }
+
+    /// Reads its device from now on, a found card that is closed connected first; does nothing while it is away.
+    async fn start(&mut self, process: &Arc<Process>, cx: &CallContext) -> Reply<()> {
+        if self.connects {
+            connect_closed(process, cx, &self.source.role).await?;
+        }
+        match input(process, cx, &self.source).await? {
+            Some(input) => self.join(input).await.map_err(refused),
+            None => Ok(()),
+        }
+    }
+
+    /// Its device is not read because of `error`, which is logged unless it is the same as before.
+    fn not_read(&mut self, error: &CallError<SessionError>) {
+        let error = error.to_string();
+        if self.not_read.as_ref() != Some(&error) {
+            not_told(self.source.role.0.as_str(), &error);
+            self.not_read = Some(error);
         }
     }
 
@@ -378,6 +407,8 @@ impl Follower {
         self.connection = input.connection;
         self.kept = input.kept;
         self.ask.take_over = false;
+        self.connects = false;
+        self.not_read = None;
         Ok(())
     }
 
@@ -413,22 +444,29 @@ impl Follower {
         matches!((&self.connection, &now), (Some(read), Some(now)) if Weak::ptr_eq(read, now))
     }
 
-    /// The reading of an input whose device is away, at the time of the next one; reads the device again once it is
-    /// back.
+    /// The reading of an input whose device is away: at the time of the next one, or as soon as the device is back,
+    /// which is looked for about once a second.
     async fn away(&mut self) -> Option<SourceReadingOwned> {
         let due = self.told.raw().saturating_add(i64::from(self.ask.every.get()).saturating_mul(1_000_000));
-        // the process is not kept over the wait
-        let wait = self.process.upgrade()?.clock.sleep_until(SessionTime::new(Nanos::new(due)));
-        wait.await;
-        let process = self.process.upgrade()?;
-        let now = process.clock.now();
-        if now.raw().saturating_sub(self.looked.raw()) >= LOOK_AGAIN.get() {
-            self.looked = now;
-            // a device that still refuses is asked again next time
-            if let Ok(Some(input)) = input(&process, &self.cx, &self.source).await {
-                self.join(input).await.ok();
+        let (process, now) = loop {
+            let look = self.looked.raw().saturating_add(LOOK_AGAIN.get());
+            // the process is not kept over the wait
+            let wait = self.process.upgrade()?.clock.sleep_until(SessionTime::new(Nanos::new(due.min(look))));
+            wait.await;
+            let process = self.process.upgrade()?;
+            let now = process.clock.now();
+            if now.raw() >= look {
+                self.looked = now;
+                let cx = self.cx;
+                // a device that still refuses is asked again next time
+                if let Err(error) = self.start(&process, &cx).await {
+                    self.not_read(&error);
+                }
             }
-        }
+            if now.raw() >= due || self.readings.is_some() {
+                break (process, now);
+            }
+        };
         let is_there = connection(&process, self.source.role.0.as_str()).is_some();
         let reading = SourceReadingOwned {
             source: self.source.clone(),
@@ -461,11 +499,13 @@ impl Follower {
     /// The recording of the source that runs in `session`, as it is `at` a time: read from the store about once a
     /// second, only its length moves in between.
     async fn running(&mut self, session: Arc<Session>, at: SessionTime) -> Option<InputRecording> {
-        if let Some((read, known)) = &self.recording {
+        let runs = running_in(&session, &self.kept);
+        let before = self.recording.filter(|(_, which, _)| *which == runs);
+        if let Some((read, _, known)) = before {
             let since_read = at.raw().saturating_sub(read.raw()).max(0);
             if since_read < LOOK_AGAIN.get() {
                 let length = SessionSpan::new(known.length.get().saturating_add(since_read));
-                return Some(InputRecording { length, ..*known });
+                return Some(InputRecording { length, ..known });
             }
         }
         let (source, kept) = (self.source.clone(), self.kept.clone());
@@ -473,13 +513,13 @@ impl Follower {
         let read = blocking(&*tasks, RECORDINGS, move || recording_of(&session, &source, &kept, true)).await;
         // the readings go on without it when the host has no thread to read it
         let mut recording = read.ok().flatten()?;
-        if let Some((_, before)) = &self.recording
+        if let Some((.., before)) = before
             && before.number == recording.number
         {
             // a card tells its length only, so its start would move by the time of a block
             recording.since = before.since;
         }
-        self.recording = Some((at, recording));
+        self.recording = Some((at, runs, recording));
         Some(recording)
     }
 }
