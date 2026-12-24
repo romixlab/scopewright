@@ -94,6 +94,8 @@ pub(crate) struct Session {
     pub(crate) analysis: Arc<Mutex<AnalysisSettings>>,
     /// Finds the API snapshots a rate's filter needs (TL-17), once the app gave it.
     pub(crate) snapshots: Arc<Mutex<Option<&'static ww_snapshots::Resolver>>>,
+    /// The questions over its project being answered (AI-36).
+    pub(crate) questions: crate::read::Questions,
     /// Wakes the session's keeper ([crate::memory]).
     pub(crate) nudge: Arc<Nudge>,
     /// Whether a spill runs, one at a time ([crate::spilling]).
@@ -189,6 +191,7 @@ impl Session {
             describers,
             analysis,
             snapshots,
+            questions: crate::read::Questions::default(),
             nudge: Arc::default(),
             #[cfg(not(target_arch = "wasm32"))]
             spilling: crate::spilling::Moving::default(),

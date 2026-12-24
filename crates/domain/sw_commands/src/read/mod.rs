@@ -2,6 +2,7 @@
 //!
 //! The tapes are locked only to find a track and take a snapshot of its run; the reading itself holds no lock.
 
+mod asked;
 mod found;
 mod held;
 mod items;
@@ -24,6 +25,7 @@ use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
 use ww_si::Nanos;
 
+pub(crate) use asked::{Questions, ask, listed};
 pub(crate) use found::found;
 pub(crate) use items::{item, page, value_at};
 pub(crate) use live::live;

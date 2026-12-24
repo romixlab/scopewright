@@ -26,6 +26,11 @@ pub const TOPICS: &[Topic] = &[
         text: include_str!("../guide/find.md"),
     },
     Topic {
+        name: "questions",
+        about: "ask for statistics, a shape over time, a histogram, a spectrum, a comparison, what a result was made from",
+        text: include_str!("../guide/questions.md"),
+    },
+    Topic {
         name: "record",
         about: "record sources, watch the recording grow, stop it",
         text: include_str!("../guide/record.md"),
