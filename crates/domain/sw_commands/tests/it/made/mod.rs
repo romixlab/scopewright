@@ -2,6 +2,7 @@
 
 mod races;
 
+use crate::memory::{MIB, limits, storage};
 use crate::project::at;
 use crate::session::{name, refused};
 use crate::{AGENT, Bench};
@@ -546,4 +547,34 @@ async fn a_rate_goes_by_the_times_the_items_were_given() {
     append(&bench, live, (11..14).map(|at| item(at * SECOND, volts(1.0))).collect()).await.expect("in order");
     finish(&bench, live).await.expect("its maker finishes it");
     assert_eq!(rate(&bench, live, 0, 100).await, (0.6, seconds(10, 15)), "items in the run's time: as long as the run");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_script_stops_before_the_session_memory_is_full() {
+    let bench = Bench::in_memory_within(limits(MIB));
+    let log = make(&bench, tracks(None, vec![track("log", TrackKind::Points, "")])).await[0];
+    let mut noise = 1_u64;
+    let mut line = || {
+        // letters without a pattern, which do not pack
+        let letters = (0..256).map(|_| {
+            noise = noise.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+            char::from(b'a' + u8::try_from((noise >> 33) % 26).expect("a letter"))
+        });
+        letters.collect::<String>()
+    };
+    let mut kept = 0_u64;
+    let why = loop {
+        let at = i64::try_from(kept).expect("few");
+        let batch = (0..64).map(|nth| item(at + nth, words(&line()))).collect();
+        match append(&bench, log, batch).await {
+            Ok(appended) => kept = appended.items.get(),
+            Err(error) => break error,
+        }
+        assert!(kept < 64_000, "it went past 1 MiB: {:?}", storage(&bench).await);
+    };
+    assert!(matches!(why, CallError::Unavailable(_)), "refused before the store is full: {why:?}");
+    assert!(kept > 0, "it took what fits");
+    assert!(!storage(&bench).await.full, "a recording beside it would go on: {:?}", storage(&bench).await);
+    let held = bench.served.capture().summary(&Bench::agent(), log, None).await.expect("a summary");
+    assert_eq!(held.items.get(), kept, "the refused call wrote none of its items");
 }

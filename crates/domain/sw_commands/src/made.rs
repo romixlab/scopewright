@@ -4,6 +4,7 @@
 
 use crate::calls::{connection, cut, invalid};
 use crate::edits::{Args, Made};
+use crate::memory::{Room, room_for};
 use crate::process::Process;
 use crate::record::too_many;
 use crate::state::Session;
@@ -15,6 +16,7 @@ use sw_capture_api::{
 };
 use sw_items::script::{FieldValueOwned, ScriptFieldOwned, ScriptItemOwned, TITLE_MAX, UNIT_MAX, Verdict};
 use sw_session::{ItemError, Joins, MadeError, MadePayload, MadeRun, NewMade, Tape, TapeError, Tapes};
+use sw_settings::Bytes;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::{DeserializeShrinkWrap as _, MaxLen, SerializeShrinkWrapOwned as _};
@@ -30,6 +32,11 @@ type Reply<T> = Result<T, CallError<CaptureError>>;
 const VALUE_FIELD: &str = "value";
 /// Longest number written out in full in an item's title, in bytes; a longer one is written with an exponent.
 const NUMBER_TEXT_MAX: usize = 24;
+/// Bytes an item takes beside its payload, at most: its start, its end and its length.
+const ITEM_HEAD_BYTES: u64 = 24;
+/// Made tracks leave one part in this many of the session's RAM limit free, for what is recorded beside them and for
+/// what the store holds in chunks still open.
+const FREE_PART: u64 = 8;
 
 impl Made for MadeRun {
     fn entry(&self) -> EntryRef {
@@ -58,7 +65,7 @@ pub(crate) fn create(process: &Arc<Process>, cx: &CallContext, tracks: &NewTrack
     Ok(MaxLen::new(refs).expect("one for each track asked for"))
 }
 
-/// Appends `items` to `track`: all of them or, when one is refused, none.
+/// Appends `items` to `track`: none when one does not fit the track, or all of them the session's memory.
 pub(crate) fn append(process: &Arc<Process>, cx: &CallContext, track: TrackRef, items: &[MadeItemOwned]) -> Reply<Appended> {
     let session = process.session(cx);
     let actor = caller(&session, cx)?;
@@ -70,6 +77,7 @@ pub(crate) fn append(process: &Arc<Process>, cx: &CallContext, track: TrackRef, 
     let unit = TrackUnit::read(&unit).map_err(Error::internal)?;
     // The items are read without the lock of the tapes, which checks the actor and the order again.
     let payloads = items.iter().map(|item| payload(item, shape, &unit)).collect::<Reply<Vec<_>>>()?;
+    fits(&session, &payloads)?;
     let held = session.change_tapes(|tapes| tapes.append_made(track, actor, &payloads)).map_err(answer)?;
     Ok(Appended { track, items: Count::new(held) })
 }
@@ -92,6 +100,19 @@ pub(crate) fn end_left(session: &Session) {
         let connected: Vec<ActorId> = session.actors.list().iter().map(|actor| actor.id).collect();
         tapes.finish_made_of_left(&connected, now);
     });
+}
+
+/// Refuses `payloads` that leave less than one part in [FREE_PART] of `session`'s RAM limit free. A session that writes
+/// a file, or drops its oldest data, takes them.
+fn fits(session: &Session, payloads: &[MadePayload]) -> Reply<()> {
+    let memory_max = session.tapes().captures().memory_max();
+    let free = memory_max.map_or(0, |max| max.get() / FREE_PART);
+    let sizes = payloads.iter().map(|payload| (payload.bytes.len() as u64).saturating_add(ITEM_HEAD_BYTES));
+    match room_for(session, Bytes::new(sizes.fold(free, u64::saturating_add))) {
+        Room::Fits => Ok(()),
+        Room::Spill => Err(Error::unavailable("the session's memory is nearly full: save the project, or spill it to disk").into()),
+        Room::Full(_) => Err(Error::unavailable("the session's memory is nearly full, and it has no disk to go on").into()),
+    }
 }
 
 /// The actor that calls.
@@ -143,7 +164,7 @@ fn answer(error: MadeError) -> CallError<CaptureError> {
         MadeError::NotOwner => Error::denied(error.to_string()).into(),
         MadeError::OutOfOrder => CallError::Api(CaptureError::OutOfOrder),
         MadeError::NoSpans | MadeError::Backward => CallError::Api(CaptureError::WrongValue),
-        MadeError::Store(_) | MadeError::Tape(_) => {
+        MadeError::Store { .. } | MadeError::Tape(_) => {
             let cause = core::error::Error::source(&error).map(|cause| format!(": {cause}")).unwrap_or_default();
             Error::internal(format!("{error}{cause}")).into()
         }
