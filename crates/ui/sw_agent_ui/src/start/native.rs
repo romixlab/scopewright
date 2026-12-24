@@ -388,8 +388,13 @@ fn wanted(order: &Order, here: &Here) -> Result<Conversation, String> {
     conversation(preset, Past::of(kept, is_shared)).map_err(str::to_owned)
 }
 
-/// What this PC keeps of the start of `order` in `folder` of this PC or of `remote`, with `conversation`.
-fn kept(order: &Order, (folder, remote): (Option<PathBuf>, Option<Remote>), conversation: Conversation) -> KeptHere {
+/// A new random token.
+fn random() -> Result<Token, String> {
+    Token::random().map_err(|error| format!("the system gives no random number: {error}"))
+}
+
+/// What this PC keeps of the start of `order` in `folder` of this PC or of `remote`, with `conversation` and the mark `run`.
+fn kept(order: &Order, (folder, remote): (Option<PathBuf>, Option<Remote>), (conversation, run): (Conversation, &Token)) -> KeptHere {
     let since = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH);
     KeptHere {
         preset: Some(order.choice.preset),
@@ -401,6 +406,7 @@ fn kept(order: &Order, (folder, remote): (Option<PathBuf>, Option<Remote>), conv
         folder,
         typed: (order.choice.preset == Preset::Other && remote.is_none()).then(|| order.typed.clone()),
         remote,
+        run: Some(run.to_text()),
         used: since.map_or(0, |since| since.as_secs()),
     }
 }
@@ -445,10 +451,10 @@ fn begin(commands: &Commands, order: Order, project: Option<PathBuf>, ctx: &egui
     let preset = order.choice.preset;
     let remote = remote_of(&order, &here);
     let conversation = wanted(&order, &here)?;
-    let token = Token::random().map_err(|error| format!("the system gives no random number: {error}"))?;
+    let (token, run) = (random()?, remote::run_of(&order, &here)?);
     let talk = (&conversation, &token);
     let (command, folder, far) = if let Some(remote) = &remote {
-        let (command, far) = remote::command(remote, (agents, &here, env()), talk)?;
+        let (command, far) = remote::command(remote, (agents, &here, env()), (talk, &run))?;
         (command, None, Some(far))
     } else {
         let (command, folder) = local::command(&order, (agents, &here, project), talk)?;
@@ -468,7 +474,7 @@ fn begin(commands: &Commands, order: Order, project: Option<PathBuf>, ctx: &egui
     let running = Running::start(command, place, (ctx, on_end), far)?;
     agents.started(order.tile, running.clone());
     let (_, seat, _) = agents.show(order.tile, order.session).ok_or("the project closed")?;
-    let kept = kept(&order, (folder, remote), conversation);
+    let kept = kept(&order, (folder, remote), (conversation, &run));
     let (is_shared, trouble) = keep(kept_in.as_deref(), &order, &kept);
     Ok(Begun { seat, shown, running, kept, is_shared, trouble })
 }
@@ -478,7 +484,7 @@ mod tests {
     use super::{Order, connect, folder, is_shared, keep, kept, uuid, wanted};
     use crate::start::{Choice, Place};
     use std::path::PathBuf;
-    use sw_agent::{Conversation, Here, KeptHere, Preset, Remote, TileId};
+    use sw_agent::{Conversation, Here, KeptHere, Preset, Remote, TileId, Token};
     use sw_api::sw_api_types::SessionId;
 
     /// The start of Codex in `folder`.
@@ -576,10 +582,14 @@ mod tests {
 
     #[test]
     fn what_was_typed_is_kept_for_a_command_and_the_id_for_claude() {
-        let start = kept(&order(Preset::Other), (Some("/work".into()), None), Conversation::New(String::new()));
+        let start = kept(
+            &order(Preset::Other),
+            (Some("/work".into()), None),
+            (Conversation::New(String::new()), &Token::new([1; 16])),
+        );
         assert_eq!((start.typed.as_deref(), start.conversation), (Some("aider --x"), None));
         let order = order(Preset::Claude);
-        let start = kept(&order, (Some("/work".into()), None), Conversation::New("6f1c".to_owned()));
+        let start = kept(&order, (Some("/work".into()), None), (Conversation::New("6f1c".to_owned()), &Token::new([1; 16])));
         assert_eq!((start.typed.as_ref(), start.conversation.as_deref()), (None, Some("6f1c")));
         assert_eq!(keep(None, &order, &start), (false, None), "an app that keeps nothing says nothing");
     }

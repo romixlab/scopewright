@@ -138,6 +138,24 @@ async fn an_agent_sees_the_tiles_of_its_project_and_its_own_terminal() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn an_agent_of_another_pc_hears_of_its_projects_tiles_alone() {
+    let bench = Bench::new();
+    let (_seat, _app) = shown(&bench);
+    bench.commands.actors().leave(sw_actors::Connection(Bench::agent().connection.0));
+    let joining = sw_actors::Joining {
+        name: "Claude@build",
+        kind: sw_api::sw_api_types::ActorKind::Agent,
+        face: sw_api::sw_api_types::Face::Mcp,
+        client: None,
+    };
+    let own = (&joining, sw_actors::Tile::far(OWN.0));
+    let connection = sw_actors::Connection(Bench::agent().connection.0);
+    bench.commands.actors().join_named(connection, own, bench.commands.now()).expect("it joins");
+    let listed = bench.served.picture().tiles(&Bench::agent()).await.expect("the app answers");
+    assert_eq!(listed.iter().map(|tile| tile.tile.0).collect::<Vec<_>>(), [1, 3, 4, 6, 7]);
+}
+
+#[tokio::test(start_paused = true)]
 async fn the_window_asks_the_person_each_time() {
     let bench = Bench::new();
     let (_seat, app) = shown(&bench);

@@ -2,10 +2,15 @@
 
 use super::{Agents, Entry, Number, Table, locked};
 use crate::{Held, Seat, TileId, Token};
+use core::net::IpAddr;
 use core::task::Waker;
 use futures_channel::oneshot;
 use std::sync::{Mutex, Weak};
 use sw_api_types::SessionTime;
+
+/// Most connections one tile's agent has open at once. Its helpers may have one each; the rest of the app's room is for the
+/// agents beside it.
+pub const TILE_SESSIONS_MAX: usize = 8;
 
 /// Most windows woken by one program's connections: more tiles than show one program.
 const WAKERS_MAX: usize = 8;
@@ -26,11 +31,43 @@ pub enum Link {
     Lost,
 }
 
+/// Why a connection does not sit in a tile.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HoldError {
+    /// No running program that may connect this way has the token.
+    Unknown,
+    /// The program's token is held by the address that used it first.
+    Elsewhere,
+    /// The program has [TILE_SESSIONS_MAX] connections open.
+    Full,
+}
+
+impl HoldError {
+    /// It in words.
+    pub const fn text(self) -> &'static str {
+        match self {
+            Self::Unknown => "no tile runs an agent with its token here",
+            Self::Elsewhere => "its token was used from another address before",
+            Self::Full => "its tile has as many connections as one may have",
+        }
+    }
+}
+
+impl core::fmt::Display for HoldError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(self.text())
+    }
+}
+
+impl core::error::Error for HoldError {}
+
 /// The connections of one program.
 #[derive(Default)]
 pub(super) struct Links {
     /// The open ones; dropping one ends it.
     held: Vec<oneshot::Sender<()>>,
+    /// The address on another PC that used the token first: no other may.
+    from: Option<IpAddr>,
     is_joined: bool,
     since: Option<SessionTime>,
     /// The windows that show how it stands.
@@ -48,15 +85,18 @@ impl Links {
     }
 
     /// Notes one more connection. One after all others ended has yet to join, and is waited for anew.
-    fn hold(&mut self) -> oneshot::Receiver<()> {
+    fn hold(&mut self) -> Result<oneshot::Receiver<()>, HoldError> {
         self.held.retain(|held| !held.is_canceled());
+        if self.held.len() >= TILE_SESSIONS_MAX {
+            return Err(HoldError::Full);
+        }
         if self.held.is_empty() && self.is_joined {
             self.is_joined = false;
             self.since = None;
         }
         let (alive, ended) = oneshot::channel();
         self.held.push(alive);
-        ended
+        Ok(ended)
     }
 
     fn at(&mut self, now: SessionTime) -> Link {
@@ -96,22 +136,43 @@ impl Drop for Gone {
 }
 
 impl Agents {
-    /// The seat of the running program with `token`, for a connection of it; `None` for a token of none.
-    pub fn hold(&self, token: &Token) -> Option<Held> {
-        self.hold_if(token, |_| true)
+    /// The seat of the running program with `token`, for a connection of it.
+    ///
+    /// # Errors
+    ///
+    /// [HoldError].
+    pub fn hold(&self, token: &Token) -> Result<Held, HoldError> {
+        self.hold_from(token, None)
     }
 
-    /// As [Self::hold] for a connection from another PC: `None` also for a program that runs on this one, whose token has
-    /// no business out there (AI-32).
-    pub fn hold_outside(&self, token: &Token) -> Option<Held> {
-        self.hold_if(token, |seat| seat.host.is_some())
+    /// As [Self::hold] for a connection from another PC (AI-32).
+    ///
+    /// # Errors
+    ///
+    /// [HoldError], of which [HoldError::Unknown] is also for a program that runs on this PC: its token has no business out
+    /// there. [HoldError::Elsewhere] for another address than the first `from` that used the token.
+    pub fn hold_outside(&self, token: &Token, from: IpAddr) -> Result<Held, HoldError> {
+        self.hold_from(token, Some(from))
     }
 
-    fn hold_if(&self, token: &Token, may: impl Fn(&Seat) -> bool) -> Option<Held> {
+    /// The token of the program on another PC that [Token::label] names so.
+    pub fn labelled(&self, label: &str) -> Option<Token> {
+        let table = locked(&self.table);
+        let is_its = |entry: &&Entry| !entry.is_over && entry.seat.host.is_some() && entry.token.label() == label;
+        table.entries.iter().find(is_its).map(|entry| entry.token.clone())
+    }
+
+    /// A connection of the program with `token`, `from` another PC or from this one.
+    fn hold_from(&self, token: &Token, from: Option<IpAddr>) -> Result<Held, HoldError> {
         let mut table = locked(&self.table);
+        let may = |seat: &Seat| from.is_none() || seat.host.is_some();
         let is_its = |entry: &&mut Entry| !entry.is_over && entry.token == *token && may(&entry.seat);
-        let entry = table.entries.iter_mut().find(is_its)?;
-        let ended = entry.links.hold();
+        let entry = table.entries.iter_mut().find(is_its).ok_or(HoldError::Unknown)?;
+        if from.is_some_and(|from| entry.links.from.is_some_and(|first| first != from)) {
+            return Err(HoldError::Elsewhere);
+        }
+        let ended = entry.links.hold()?;
+        entry.links.from = entry.links.from.or(from);
         let gone = Gone {
             table: std::sync::Arc::downgrade(&self.table),
             number: entry.number,
@@ -119,7 +180,7 @@ impl Agents {
         let (seat, wakers) = (entry.seat.clone(), core::mem::take(&mut entry.links.wakers));
         drop(table);
         wakers.into_iter().for_each(Waker::wake);
-        Some(Held { seat, ended, _gone: gone })
+        Ok(Held { seat, ended, _gone: gone })
     }
 
     /// Notes that a connection of the agent in `tile` joined the session and acts on the tile's project.

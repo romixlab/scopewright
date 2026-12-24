@@ -3,6 +3,7 @@
 pub(crate) mod door;
 pub(crate) mod link;
 
+use crate::token::kept_name;
 use crate::{Preset, Seat, TileId, Token};
 use core::any::Any;
 #[cfg(not(target_arch = "wasm32"))]
@@ -328,9 +329,13 @@ impl Drop for Shown {
     }
 }
 
-/// `name`, or the first of "`name` 2", "`name` 3" that no entry has.
-fn free(entries: &[Entry], name: &str) -> String {
-    let is_free = |name: &String| !entries.iter().any(|entry| entry.seat.name == *name);
+/// `name` of an agent on the PC `host`, or the first of "`name` 2", "`name` 3" that no entry has, also as a project
+/// keeps it.
+fn free(entries: &[Entry], name: &str, host: Option<&str>) -> String {
+    let is_free = |name: &String| {
+        let kept = kept_name(name, host);
+        !entries.iter().any(|entry| entry.seat.kept_name() == kept)
+    };
     // one more than there are entries: one of them is free
     let numbered = (2..=entries.len() + 1).map(|number| format!("{name} {number}"));
     let mut names = core::iter::once(name.to_owned()).chain(numbered);
@@ -382,7 +387,7 @@ impl Agents {
 
     /// The first free name of `preset` among the tiles: "Claude", then "Claude 2".
     pub fn free_name(&self, preset: Preset) -> String {
-        free(&locked(&self.table).entries, preset.name())
+        free(&locked(&self.table).entries, preset.name(), None)
     }
 
     /// Gives `seat` to a program about to start with `token`; the seat the tile had before ends, unless this one is
@@ -405,7 +410,7 @@ impl Agents {
             return Err(SitError::Full);
         }
         let before = table.take(|entry| entry.seat.tile == seat.tile);
-        seat.name = free(&table.entries, &seat.name);
+        seat.name = free(&table.entries, &seat.name, seat.host.as_deref());
         table.started += 1;
         let number = Number(table.started);
         table.entries.push(Entry {

@@ -11,8 +11,8 @@ code:
   - crates/foundation/sw_settings/src/lib.rs
 ---
 
-An agent's relative path lies in the app's folder for the command. Two settings say how far it reaches
-(`sw_settings/src/agents.rs`):
+An agent's relative path lies in the app's folder for the command. Two settings say how far an agent
+of this PC reaches (`sw_settings/src/agents.rs`); one on another PC, and its scripts, stay in the app's folders (AI-32):
 
 - `agents.read_anywhere`, on by default: an agent opens any file the user can read, a project, a sound file or a
   layout to import. Off, it reads only inside the app's folders.
