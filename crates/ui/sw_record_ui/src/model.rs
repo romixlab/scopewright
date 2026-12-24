@@ -10,7 +10,8 @@ use sw_api::sw_api_types::{DeviceKeyOwned, RoleOwned, SourceRefOwned, TimeRange}
 use sw_api::sw_capture_api::{CaptureState, RECORD_SOURCES_MAX, RecordOntoOwned, RecordSpecOwned};
 use sw_api::sw_devices_api::{DeviceInfoOwned, HubError, SOUND_KEY_PREFIX};
 use sw_api::sw_session_api::{
-    ChangeKind, DiskLeftOwned, InputFormat, InputInfoOwned, InputState, SourceInfoOwned, TakeLayoutOwned, WhenBack,
+    ChangeKind, DiskLeftOwned, InputFormat, InputInfoOwned, InputState, MissingSourcesOwned, SourceInfoOwned, TakeLayoutOwned,
+    WhenBack,
 };
 use sw_panels::Failed;
 use wire_weaver::call::CallError;
@@ -42,6 +43,8 @@ impl Key {
 pub(crate) struct Shown {
     /// The session's sources, as `session.sources.list` lists them.
     pub(crate) sources: Vec<SourceInfoOwned>,
+    /// The devices, and the parts of them, without inputs, as `session.sources.missing` tells them.
+    pub(crate) missing: Vec<MissingSourcesOwned>,
     /// What each input told; a source without an entry has no level.
     pub(crate) inputs: BTreeMap<Key, InputInfoOwned>,
     /// Whether a tape records.
@@ -214,6 +217,7 @@ pub(crate) fn read(api: Caller) -> impl Future<Output = Result<Done, Failed>> + 
     async move {
         let cx = api.cx();
         let sources = api.session().sources().list(&cx).await?.into_inner();
+        let missing = api.session().sources().missing(&cx).await?.into_inner();
         let inputs = inputs(&api).await?;
         let state = api.capture().state(&cx).await?;
         let recorded = api.capture().recorded(&cx).await?.into_inner().iter().map(Key::of).collect();
@@ -224,6 +228,7 @@ pub(crate) fn read(api: Caller) -> impl Future<Output = Result<Done, Failed>> + 
         let nothing = nothing(&api).await?;
         Ok(Done::Read(Shown {
             sources,
+            missing,
             inputs,
             state,
             recorded,

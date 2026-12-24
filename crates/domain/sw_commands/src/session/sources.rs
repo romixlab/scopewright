@@ -14,7 +14,8 @@ use std::sync::Arc;
 use sw_api_types::{LimitError, SourceRefOwned};
 use sw_devices::{DeviceStream, Feed};
 use sw_session_api::{
-    Attached, AttachmentId, ChangeKind, DecodeRate, DecoderParamsOwned, SOURCES_MAX, SessionError, SourceInfoOwned, TakeLayoutOwned,
+    Attached, AttachmentId, ChangeKind, DecodeRate, DecoderParamsOwned, MISSING_MAX, MissingSourcesOwned, SOURCES_MAX, SessionError,
+    SourceInfoOwned, TakeLayoutOwned,
 };
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
@@ -85,6 +86,11 @@ impl sw_session_api::sources::Sources for SourcesLevel<'_> {
         sources = listed;
         sources.extend(more);
         Ok(MaxLen::new(sources).expect("checked against SOURCES_MAX"))
+    }
+
+    async fn missing(&self, cx: &CallContext) -> Reply<MaxLen<Vec<MissingSourcesOwned>, MISSING_MAX>> {
+        let missing = crate::sources::missing(self.area.process, cx).await;
+        Ok(MaxLen::new(missing).expect("cut to MISSING_MAX"))
     }
 
     async fn lay_out(&self, _cx: &CallContext, source: SourceRefOwned, layout: TakeLayoutOwned) -> Reply<()> {

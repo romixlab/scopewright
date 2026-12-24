@@ -17,6 +17,7 @@ fn portwright(serial: &str) -> Found {
         key: format!("usb:1209:0001:{serial}"),
         product: "portwright".to_owned(),
         short_name: Some("pw".to_owned()),
+        board: None,
         serial: serial.to_owned(),
         api: None,
         presence: Presence::Present,
@@ -292,5 +293,51 @@ fn a_short_name_is_lower_case_letters_and_digits() {
 fn a_long_product_name_leaves_room_for_the_number() {
     let mut roles = Roles::default();
     let named = names(&mut roles, &[of_product(&"a".repeat(32), "A")]);
-    assert_eq!(named, [Some(format!("{}0", "a".repeat(30)))]);
+    assert_eq!(named, [Some(format!("{}0", "a".repeat(29)))]);
+}
+
+fn of_board(board: Option<&str>, serial: &str) -> Found {
+    Found {
+        product: "B135 USB-FDCAN".to_owned(),
+        short_name: None,
+        board: board.map(str::to_owned),
+        api: Some("b135_api@0.14.1".to_owned()),
+        ..portwright(serial)
+    }
+}
+
+#[test]
+fn a_board_without_a_short_name_is_named_by_its_number_and_revision() {
+    let mut roles = Roles::default();
+    let found = [
+        of_board(Some("b135b"), "A"),
+        of_board(Some("b135b"), "B"),
+        of_board(Some("b135b"), "C"),
+    ];
+    let named = names(&mut roles, &found);
+    let named: Vec<_> = named.iter().map(Option::as_deref).collect();
+    assert_eq!(named, [Some("b135b"), Some("b135b_2"), Some("b135b_3")]);
+}
+
+#[test]
+fn a_board_not_yet_connected_is_named_by_its_api() {
+    let mut roles = Roles::default();
+    assert_eq!(names(&mut roles, &[of_board(None, "A")]), [Some("b135".to_owned())]);
+    let told = of_board(Some("b135b"), "A");
+    assert_eq!(names(&mut roles, &[told]), [Some("b135".to_owned())], "connected, it keeps its role");
+}
+
+#[test]
+fn a_short_name_goes_before_the_board() {
+    let device = Found { board: Some("b135b".to_owned()), ..portwright("A") };
+    assert_eq!(names(&mut Roles::default(), &[device]), [Some("pw0".to_owned())]);
+}
+
+#[test]
+fn boards_past_the_limit_have_no_role() {
+    let mut roles = Roles::default();
+    let found: Vec<_> = (0..=ROLES_MAX).map(|at| of_board(Some("b135b"), &at.to_string())).collect();
+    let named = names(&mut roles, &found);
+    assert_eq!(named.iter().flatten().count(), ROLES_MAX);
+    assert_eq!(named.last(), Some(&None));
 }

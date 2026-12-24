@@ -209,6 +209,7 @@ impl DemoDevice for Running {
             key: String::new(),
             product: PRODUCT.to_owned(),
             short_name: Some(SHORT_NAME.to_owned()),
+            board: None,
             serial: SERIAL.to_owned(),
             api: Some(self.api.clone()),
             presence: Presence::Present,

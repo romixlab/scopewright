@@ -15,6 +15,7 @@ wire = "w1.0"
 
 [dependencies]
 ww_api = { workspace = true, features = ["std"] }
+ww_board_info = { workspace = true, features = ["std"] }
 ww_firmware_info = { workspace = true, features = ["std"] }
 ww_indication = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std"] }

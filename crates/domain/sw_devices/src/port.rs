@@ -4,7 +4,7 @@
 use crate::{DemoPlug, SoundInput};
 use core::fmt;
 use std::sync::Arc;
-pub use sw_api::sw_devices_api::DeviceRoute as Route;
+pub use sw_api::sw_devices_api::{DeviceRoute as Route, FirmwareMismatch};
 use wire_weaver::call::BoxFuture;
 use wire_weaver::slot::MountBackend;
 
@@ -30,6 +30,9 @@ pub struct Found {
     pub product: String,
     /// The short name of the product its API declares: "pw"; its roles are named from it.
     pub short_name: Option<String>,
+    /// The number and revision of its board, "b135b", once this app opened it and it told. The roles of a device whose
+    /// API declares no short name are named from it.
+    pub board: Option<String>,
     /// The serial number.
     pub serial: String,
     /// The API it speaks, `crate@version`, once known.
@@ -114,6 +117,8 @@ pub enum PortError {
         /// Why, in words: for [MoveRefusal::InUse] the programs that use the device.
         reason: String,
     },
+    /// The device's firmware and this app speak different versions: one of them has to be updated (DEV-36).
+    Mismatch(FirmwareMismatch),
     /// The hub answered with an error.
     Hub(wire_weaver::call::Error),
     /// The port does not search the local network.
@@ -158,6 +163,7 @@ impl fmt::Display for PortError {
                 };
                 write!(f, "{what}: {reason}")
             }
+            Self::Mismatch(mismatch) => write!(f, "{mismatch}"),
             Self::Hub(e) => write!(f, "the hub: {e}"),
             Self::NoLan => f.write_str("this session does not search the local network"),
             Self::LanStart(e) => write!(f, "the search of the local network did not start: {e}"),
@@ -170,7 +176,7 @@ impl core::error::Error for PortError {
         match self {
             Self::Hub(e) => Some(e),
             Self::LanStart(e) => Some(e.as_ref()),
-            Self::UnknownDevice | Self::NotOpen | Self::Move { .. } | Self::NoLan => None,
+            Self::UnknownDevice | Self::NotOpen | Self::Move { .. } | Self::Mismatch(_) | Self::NoLan => None,
         }
     }
 }

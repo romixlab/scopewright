@@ -111,7 +111,8 @@ pub(crate) struct Asked {
     key: BindingKey,
     /// The bytes a device call carries, which its device must get.
     payload: Vec<u8>,
-    /// A device call that leaves what let it run, for the device to compare.
+    /// It leaves what let it run: a device call for its device to compare, a [reaching::is_checked] one for
+    /// [reaching::checked].
     bound: bool,
     pub(crate) start: SessionTime,
 }
@@ -146,7 +147,7 @@ impl Asked {
             acting,
             key: BindingKey::of(cx, resource.access, &path),
             payload: payload(resource, role.is_some()),
-            bound: role.is_some() && declared != Effects::READ && !sink_item(resource),
+            bound: reaching::is_checked(&path) || role.is_some() && declared != Effects::READ && !sink_item(resource),
             role,
             path,
             declared,
@@ -170,8 +171,11 @@ impl Asked {
         read_only::refuses(&self.path, read, self.acting) && process.session(cx).read_only()
     }
 
-    /// Leaves what let the call run for the device's act.
+    /// Notes that the call runs, and leaves what let it run for the device's act.
     pub(crate) fn bind(self, process: &Process, actor: ActorId, approver: Option<ActorId>, via: Authority) {
+        if self.declared != Effects::READ {
+            process.acted(Connection(self.key.connection), self.session);
+        }
         if !self.bound {
             return;
         }
@@ -212,7 +216,7 @@ impl Asked {
     }
 }
 
-/// What let a device call run, from the gate to the act its device writes.
+/// What let a call run, from the gate to the act its device writes or to the command itself.
 #[derive(Debug, Clone)]
 pub(crate) struct Binding {
     pub(crate) actor: ActorId,
@@ -228,7 +232,7 @@ pub(crate) struct Binding {
     /// The bytes it was let carry.
     payload: Vec<u8>,
     /// The session it was asked for.
-    session: SessionId,
+    pub(crate) session: SessionId,
 }
 
 impl Binding {
@@ -280,7 +284,7 @@ impl BindingKey {
     }
 }
 
-/// The bindings of device calls the gate let through, oldest first, at most [BINDINGS_MAX].
+/// The bindings of the calls the gate let through, oldest first, at most [BINDINGS_MAX].
 #[derive(Debug, Default)]
 pub(crate) struct Bindings {
     queue: VecDeque<(BindingKey, Binding)>,

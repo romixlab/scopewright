@@ -11,7 +11,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use sw_devices::FakeHub;
 use sw_fake_device::FakePortwright;
-use sw_hub_testkit::NetworkDevice;
+use sw_hub_testkit::{NetworkDevice, OldNetworkDevice};
 
 /// A session whose hub finds one Portwright, serial 0A1B.
 fn session() -> TestSession {
@@ -41,6 +41,42 @@ fn connect_a_device_leads_to_the_device_list() {
         h.query_all_by_label("live").count() == 10 && h.query_all_by_label("not listening").count() == 5
     });
     crate::picture::picture(&mut h, "devices_connected");
+}
+
+/// Once a device is connected, the start page names it and offers what to do with it, not to connect one
+/// (P2482#24dec-1354c).
+#[test]
+fn the_start_page_names_the_connected_device_and_offers_the_next_step() {
+    let mut h = app_on(session());
+    h.state_mut().show_page(Page::Devices);
+    h.run_steps(4);
+    h.get_by_label("Connect").click();
+    h.run_steps(4);
+    h.state_mut().show_page(Page::Timeline);
+    crate::keep::until(&mut h, "the device on the start page", |h| h.query_by_label("Open portwright0").is_some());
+    assert!(h.query_by_label("Connect a device").is_none());
+    h.get_by_label_contains("portwright0 (portwright) is connected.");
+    crate::picture::picture(&mut h, "start_connected");
+
+    h.get_by_label("Record an input").click();
+    crate::keep::until(&mut h, "the device's inputs listed", |h| {
+        h.query_by_label("Record portwright0 plug.current").is_some()
+    });
+    h.get_by_label("Open portwright0").click();
+    crate::keep::until(&mut h, "the device's API view", |h| h.query_by_label_contains("FakePortwrightApi").is_some());
+}
+
+/// A board accepts its own page alone, so its page offers no other device (P2482#24dec-1354c).
+#[test]
+fn a_boards_own_page_offers_no_other_device() {
+    let mut h = app_on(TestSession::new("roman", [1; 16]));
+    let ctx = h.ctx.clone();
+    h.state().keep_to_page_device(&ctx);
+    h.run_steps(4);
+    assert!(h.query_by_label("Connect a device").is_none());
+    h.get_by_label("Connect this board").click();
+    h.run_steps(4);
+    assert_eq!(h.state().page(), Page::Devices);
 }
 
 /// The open device lists of the Devices page.
@@ -252,7 +288,7 @@ fn the_device_a_page_is_about_opens_as_the_app_starts() {
     std::thread::spawn(move || {
         let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("a runtime");
         tokio::task::LocalSet::new().block_on(&runtime, async {
-            let device = NetworkDevice::start();
+            let device = NetworkDevice::with_a_hole();
             told.send(device.url()).expect("the test waits for it");
             std::future::pending::<()>().await;
         });
@@ -270,4 +306,58 @@ fn the_device_a_page_is_about_opens_as_the_app_starts() {
     assert_eq!(*opened.borrow(), Some(Ok(())));
     crate::keep::until(&mut h, "the device's view", |h| h.query_by_label_contains("HubTestDevice").is_some());
     assert!(h.query_by_label("Demo playing").is_none());
+    crate::ui::record_button(&h).click();
+    crate::keep::until(&mut h, "the device's sources listed", |h| h.query_by_label("level").is_some());
+    // Its drawer comes by name alone, and no snapshot of the app has the definition.
+    crate::keep::until(&mut h, "the part it cannot open", |h| {
+        h.query_all_by_label_contains("does not know the definition of acme_api::Drawer").next().is_some()
+    });
+    crate::picture::picture(&mut h, "device_with_a_hole");
+}
+
+/// A page's device with older firmware is shown on the Devices page with what to do, and connects there once its
+/// firmware was updated, without a reload (DEV-36).
+#[test]
+fn a_page_whose_device_has_older_firmware_says_so_and_tries_again() {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(1)
+        .enable_all()
+        .build()
+        .expect("a runtime");
+    let (told, url) = std::sync::mpsc::channel();
+    let (update, updated) = tokio::sync::oneshot::channel::<()>();
+    let (done, is_updated) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("a runtime");
+        tokio::task::LocalSet::new().block_on(&runtime, async {
+            let old = OldNetworkDevice::start();
+            told.send(old.url()).expect("the test waits for it");
+            updated.await.expect("the test updates it");
+            let _device = old.update().await;
+            done.send(()).expect("the test waits for it");
+            std::future::pending::<()>().await;
+        });
+    });
+    let url = url.recv().expect("the device started");
+    let mut h = app_on(TestSession::new("roman", [1; 16]));
+    let (ctx, handle) = (h.ctx.clone(), runtime.handle().clone());
+    let opened = Rc::new(RefCell::new(None));
+    let hears = Rc::clone(&opened);
+    let spawn = Arc::new(move |work| drop(handle.spawn(work)));
+    h.state_mut().open_device_at(&ctx, &url, spawn, move |told| {
+        *hears.borrow_mut() = Some(told.map_err(str::to_owned));
+    });
+    crate::keep::until(&mut h, "an answer about the device", |_| opened.borrow().is_some());
+    let error = opened.borrow().clone().and_then(Result::err).expect("its firmware is older");
+    assert!(error.contains("The firmware is older: update the firmware"), "{error}");
+    assert!(!error.contains("one network client"), "{error}");
+    crate::keep::until(&mut h, "the device's row", |h| h.query_by_label("versions differ").is_some());
+    h.get_by_label(&error);
+
+    update.send(()).expect("the device waits for it");
+    is_updated.recv().expect("the device was updated");
+    // A sound card of the PC may be listed below it.
+    h.get_all_by_label("Connect").next().expect("the device's").click();
+    crate::keep::until(&mut h, "the updated device", |h| h.query_by_label("connected").is_some());
+    assert!(h.query_by_label("versions differ").is_none());
 }

@@ -82,4 +82,15 @@ fn each_timeline_keeps_its_window_and_the_puck_moves_the_active_one() {
     assert!(near(window(&h, second).span(), span), "it opens at its own zoom: {:?}", window(&h, second));
     assert_eq!(cursor(&h, second), at, "with its own playhead");
     assert_eq!(window(&h, first), before, "and the first stays");
+
+    // One an earlier open of the project saved at a millisecond shows all of it, whatever the timeline beside it shows.
+    let mut earlier: serde_json::Value = serde_json::from_str(&kept).expect("the tile's state");
+    earlier["places"][0]["clock"] = serde_json::json!(7);
+    earlier["places"][0]["span"] = serde_json::json!(1_000_000);
+    let again: TimelinePanel = serde_json::from_value(earlier).expect("the tile is read");
+    beside(&mut h, Side::Timeline(Box::new(again)));
+    let whole = window(&h, second);
+    let files = (SECOND_NS + FILE_NS - FIRST_NS) as f64 / 1e9;
+    assert!((files..=files * 1.2).contains(&whole.span().get()), "both files with a margin: {whole:?}");
+    assert_eq!(cursor(&h, second), at, "its playhead is where it was saved");
 }

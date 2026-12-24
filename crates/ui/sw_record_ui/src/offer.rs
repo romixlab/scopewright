@@ -71,6 +71,7 @@ pub(crate) mod tests {
             firmware: None,
             route: None,
             holder: None,
+            mismatch: None,
         }
     }
 

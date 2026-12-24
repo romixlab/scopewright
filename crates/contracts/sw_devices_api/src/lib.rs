@@ -5,6 +5,9 @@
 //! device's own API is mounted at the root under its role, `devices.pw0`, not here.
 #![cfg_attr(not(feature = "std"), no_std)]
 
+mod mismatch;
+
+pub use mismatch::{FirmwareMismatch, OlderSide, SpokenLayer, SpokenVersion};
 use sw_api_types::{DeviceKey, LimitError, LookupError, PRODUCT_MAX, Role, RoleBinding};
 #[cfg(feature = "std")]
 use sw_api_types::{DeviceKeyOwned, RoleOwned};
@@ -176,6 +179,8 @@ pub struct DeviceInfo<'i> {
     pub route: Option<DeviceRoute>,
     /// The program that has a [DeviceState::Busy] device, where the hub names one.
     pub holder: Option<MaxLen<&'i str, HOLDER_MAX>>,
+    /// Why this app cannot talk to its firmware, found as it was last connected; `None` once it was opened.
+    pub mismatch: Option<FirmwareMismatch>,
 }
 
 /// Why a hub command failed.
@@ -197,7 +202,7 @@ pub enum HubError {
         /// The limit passed.
         limit: LimitError,
     },
-    /// The role name is not 1 to 32 ASCII letters, digits and '-'.
+    /// The role name is not 1 to 32 ASCII letters, digits, '-' and '_'.
     BadRole,
     /// The hub knows no such device.
     UnknownDevice,
@@ -209,6 +214,11 @@ pub enum HubError {
     NoHub,
     /// This session does not search the local network.
     NoLan,
+    /// {mismatch}
+    Mismatch {
+        /// What the device's firmware and this app speak differently.
+        mismatch: FirmwareMismatch,
+    },
 }
 ww_api::api_error!(HubError);
 

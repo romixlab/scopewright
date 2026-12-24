@@ -3,7 +3,8 @@
 
 use crate::clock::now_method;
 use std::sync::Arc;
-use wire_weaver::by_path::{ByPath, PathOp, item_at};
+use sw_tree::{Hole, hole_of};
+use wire_weaver::by_path::{ByPath, PathAnswer, PathOp, item_at};
 use wire_weaver::call::{Error, ErrorKind};
 use wire_weaver::ww_api::prelude::{DeserializeShrinkWrapOwned, ShrinkWrapError, UNib32};
 use wire_weaver::{CallContext, ValidIndicesOwned};
@@ -32,6 +33,12 @@ pub const PATH_MAX: usize = sw_api::sw_api_types::SOURCE_PATH_MAX;
 
 /// Deepest level walked, the root being the first: an API that contains itself ends here.
 pub const DEPTH_MAX: usize = 8;
+
+/// Most parts of one device's API told as missing from its list; the first ones are kept.
+pub const GAPS_MAX: usize = 32;
+
+/// How often an array is asked for its elements: a page that is starting, or a busy device, misses an answer.
+const READS_MAX: usize = 3;
 
 /// The type of the one argument a recording fills in, and the crate that declares it: which edges of a pin to send.
 const EDGES: (&str, &str) = ("ww_gpio", "IoPinEnabledEvents");
@@ -103,8 +110,17 @@ impl DeviceStream {
     }
 }
 
+/// A part of a device's API whose streams are not in the list.
+#[derive(Debug)]
+pub struct Gap {
+    /// Its path as a person reads it, cut to [PATH_MAX].
+    pub name: String,
+    /// Why its streams are not listed.
+    pub why: StreamsError,
+}
+
 /// The streams and observable properties of one device, with the API they were found in.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct DeviceStreams {
     /// The device's API.
     pub api: Arc<ApiBundleOwned>,
@@ -113,6 +129,8 @@ pub struct DeviceStreams {
     /// How many observable properties are not in the list: those past [PROPERTIES_MAX], or with a path longer than
     /// [PATH_MAX].
     pub left_out: Count<Item, u64>,
+    /// The parts that could not be read, at most [GAPS_MAX]; everything else is listed.
+    pub gaps: Vec<Gap>,
     /// The path of the method that tells the device's time, `ww_timebase::Clock`'s `now`; `None` without a clock.
     pub clock: Option<Vec<u32>>,
 }
@@ -122,7 +140,9 @@ pub struct DeviceStreams {
 pub enum StreamsError {
     /// The device does not describe its API: introspection is off, or nothing is mounted.
     NoApi,
-    /// The API does not hold together, such as a trait it names and leaves out.
+    /// This app does not know the definition of the part.
+    Undefined(Hole),
+    /// The API does not hold together, such as a trait it names and does not list.
     Api(String),
     /// The API is larger than a list of its streams may be.
     TooLarge {
@@ -141,6 +161,7 @@ impl core::fmt::Display for StreamsError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::NoApi => f.write_str("the device does not describe its API"),
+            Self::Undefined(hole) => hole.fmt(f),
             Self::Api(why) => write!(f, "the device's API does not hold together: {why}"),
             Self::TooLarge { what, max } => write!(f, "the device's API has more than {max} {what}"),
             Self::Device(_) => f.write_str("the device did not tell the elements of an array"),
@@ -153,7 +174,7 @@ impl core::error::Error for StreamsError {
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Device(e) => Some(e),
-            Self::NoApi | Self::Api(_) | Self::TooLarge { .. } | Self::Decode(_) => None,
+            Self::NoApi | Self::Undefined(_) | Self::Api(_) | Self::TooLarge { .. } | Self::Decode(_) => None,
         }
     }
 }
@@ -200,24 +221,27 @@ impl Place {
 
 /// Lists the streams `device` serves and the properties it lets a host observe, reading for `cx` which elements its arrays have.
 ///
+/// A part that is broken, too large or does not answer is one of [DeviceStreams::gaps] and hides nothing else.
+///
 /// # Errors
 ///
-/// [StreamsError] when the device does not describe its API, describes one too large or broken, or does not answer.
+/// [StreamsError::NoApi] when the device does not describe its API.
 pub async fn device_streams(device: &(impl ByPath + ?Sized), cx: &CallContext) -> Result<DeviceStreams, StreamsError> {
     let api = device.api().ok_or(StreamsError::NoApi)?;
     let mut walk = Walk::new(&api);
-    while let Some(at) = walk.next_level()? {
+    while let Some(at) = walk.next_level() {
         let present = at.level.items.iter().filter(|item| !at.omitted.contains(&item.id));
         for item in present.filter(|item| leads_to_streams(item)) {
-            for place in places(device, cx, &at, item).await? {
-                walk.take(item, place, at.depth + 1)?;
+            match places(device, cx, &at, item).await {
+                Ok(places) => places.into_iter().for_each(|place| walk.take(item, place, at.depth + 1)),
+                Err(why) => walk.miss(at.place.item(item).name, why),
             }
         }
     }
-    let Walk { mut streams, properties, left_out, clock, .. } = walk;
+    let Walk { mut streams, properties, left_out, gaps, clock, .. } = walk;
     streams.extend(properties);
     streams.sort_by(|a, b| a.path.cmp(&b.path));
-    Ok(DeviceStreams { api, streams, left_out, clock })
+    Ok(DeviceStreams { api, streams, left_out, gaps, clock })
 }
 
 /// A walk over an API: the streams and the clock found, and the levels still to walk.
@@ -228,6 +252,7 @@ struct Walk<'a> {
     streams: Vec<DeviceStream>,
     properties: Vec<DeviceStream>,
     left_out: Count<Item, u64>,
+    gaps: Vec<Gap>,
     clock: Option<Vec<u32>>,
 }
 
@@ -246,21 +271,41 @@ impl<'a> Walk<'a> {
             streams: Vec::new(),
             properties: Vec::new(),
             left_out: Count::new(0),
+            gaps: Vec::new(),
             clock: None,
         }
     }
 
-    fn next_level(&mut self) -> Result<Option<Level<'a>>, StreamsError> {
-        let next = self.todo.pop();
-        self.walked += usize::from(next.is_some());
-        if self.walked > LEVELS_MAX {
-            return Err(StreamsError::TooLarge { what: "levels", max: LEVELS_MAX });
+    /// The next level to walk; past [LEVELS_MAX] the rest is a gap.
+    fn next_level(&mut self) -> Option<Level<'a>> {
+        let next = self.todo.pop()?;
+        if self.walked >= LEVELS_MAX {
+            self.todo.clear();
+            self.miss(next.place.name, StreamsError::TooLarge { what: "levels", max: LEVELS_MAX });
+            return None;
         }
-        Ok(next)
+        self.walked += 1;
+        Some(next)
+    }
+
+    /// Notes that what `name` holds is not listed.
+    fn miss(&mut self, mut name: String, why: StreamsError) {
+        if self.gaps.len() < GAPS_MAX {
+            name.truncate(name.floor_char_boundary(PATH_MAX));
+            self.gaps.push(Gap { name, why });
+        }
     }
 
     /// Takes `item` at `place`, `depth` levels down: a level to walk, a stream, or an observable property.
-    fn take(&mut self, item: &'a ApiItemOwned, place: Place, depth: usize) -> Result<(), StreamsError> {
+    /// One that cannot be taken is a gap.
+    fn take(&mut self, item: &'a ApiItemOwned, place: Place, depth: usize) {
+        let name = place.name.clone();
+        if let Err(why) = self.try_take(item, place, depth) {
+            self.miss(name, why);
+        }
+    }
+
+    fn try_take(&mut self, item: &'a ApiItemOwned, place: Place, depth: usize) -> Result<(), StreamsError> {
         if let Some(level) = level_of(self.api, item, &place, depth)? {
             if let Some(now) = now_method(self.api, level.level) {
                 self.clock = Some([place.path.as_slice(), &[now]].concat());
@@ -276,10 +321,11 @@ impl<'a> Walk<'a> {
             }
             return Ok(());
         }
-        self.streams.extend(stream(self.api, item, place)?);
-        if self.streams.len() > STREAMS_MAX {
+        let found = stream(self.api, item, place)?;
+        if self.streams.len() >= STREAMS_MAX {
             return Err(StreamsError::TooLarge { what: "streams", max: STREAMS_MAX });
         }
+        self.streams.extend(found);
         Ok(())
     }
 }
@@ -341,7 +387,7 @@ async fn places(
     if !item.is_array() {
         return Ok(vec![place]);
     }
-    let answer = match device.request(cx, &place.path, PathOp::Read).await {
+    let answer = match read(device, cx, &place.path).await {
         Ok(answer) => answer.into_bytes().map_err(StreamsError::Device)?,
         // An optional array this device leaves out has no elements.
         Err(e) if e.kind() == ErrorKind::Unimplemented => return Ok(Vec::new()),
@@ -364,6 +410,20 @@ async fn places(
     Ok(places)
 }
 
+/// The device's answer to a read at `path`, asked again, at most [READS_MAX] times in all, while it is late or busy.
+async fn read(device: &(impl ByPath + ?Sized), cx: &CallContext, path: &[u32]) -> Result<PathAnswer, Error> {
+    let mut answer = device.request(cx, path, PathOp::Read).await;
+    for _again in 1..READS_MAX {
+        match &answer {
+            Err(e) if matches!(e.kind(), ErrorKind::DeadlineExceeded | ErrorKind::Overloaded) => {
+                answer = device.request(cx, path, PathOp::Read).await;
+            }
+            _ => break,
+        }
+    }
+    answer
+}
+
 /// The companion of the level `at` that keeps the keys of `array`; `None` for an array without keys.
 fn keys_of<'a>(at: &Level<'a>, array: &ApiItemOwned) -> Option<&'a ApiItemOwned> {
     let level = at.level;
@@ -376,7 +436,7 @@ fn keys_of<'a>(at: &Level<'a>, array: &ApiItemOwned) -> Option<&'a ApiItemOwned>
 /// The key of element `index`, from the companion at `keys`.
 async fn element_key(device: &(impl ByPath + ?Sized), cx: &CallContext, keys: &[u32], index: UNib32) -> Result<Vec<u8>, StreamsError> {
     let path = [keys, &[KEY, index.0]].concat();
-    let answer = device.request(cx, &path, PathOp::Read).await.map_err(StreamsError::Device)?;
+    let answer = read(device, cx, &path).await.map_err(StreamsError::Device)?;
     answer.into_bytes().map_err(StreamsError::Device)
 }
 
@@ -387,6 +447,9 @@ fn level_of<'a>(api: &'a ApiBundleOwned, item: &'a ApiItemOwned, place: &Place, 
     };
     if depth > DEPTH_MAX {
         return Err(StreamsError::TooLarge { what: "levels one in another", max: DEPTH_MAX });
+    }
+    if let Some(hole) = hole_of(item, api) {
+        return Err(StreamsError::Undefined(hole));
     }
     let level = api.get_trait(trait_idx.0).map_err(|e| StreamsError::Api(e.to_string()))?;
     let omitted = omitted.as_deref().unwrap_or_default();

@@ -27,6 +27,7 @@ use crate::pages::{self, PAGES_GROUP, PAGES_TITLE, Page, RECORD_TOOL};
 use crate::record;
 use crate::record_panel::RecordTool;
 use crate::settings::{self, Layered};
+use crate::starts::Starts;
 
 /// The bottom bar's slot of the only timeline's readout (TL-233).
 const TIMELINE_READOUT: &str = "timeline.readout";
@@ -99,6 +100,8 @@ pub(crate) struct Window {
     /// The frame the record button was pressed in, until the next one opens or closes the Record panel: egui may draw a
     /// frame in two passes, and both see the click.
     record_pressed: Option<u64>,
+    /// The connected devices, for the start page.
+    starts: Starts,
     /// What the record button reads: whether a session records.
     commands: Commands,
     /// The Agents window of the Edit menu, read again at each start.
@@ -139,6 +142,7 @@ impl Window {
             tabs,
             record: RecordTool::new(commands, caller.clone()),
             record_pressed: None,
+            starts: Starts::new(caller.clone()),
             commands: commands.clone(),
             agents: AgentsWindow::new(AgentsPanel::new(caller, now(commands))),
             recoverer: None,
@@ -165,6 +169,9 @@ impl Window {
         self.files.poll(ctx, self.shell.jobs());
         self.projects.poll(ctx);
         self.poll_record(ctx);
+        for why in self.starts.poll(ctx) {
+            self.warn(why);
+        }
         let tabbed = self.tabs.poll(ctx);
         let recovered = self.recoverer.as_mut().map_or_else(Vec::new, |recoverer| {
             recoverer.poll(ctx);
@@ -353,6 +360,9 @@ impl Window {
             if clicked == edit::WAITING {
                 self.agents.open();
             }
+            if clicked == crate::drawing::KEY {
+                self.shell.chrome_mut().open_settings(Some(crate::drawing::KEY));
+            }
             self.files.answer(clicked);
         }
         // a choice of the bottom bar lists a few places: one past u8 is none of them
@@ -404,6 +414,11 @@ impl Window {
     /// Follows a click on the empty timeline's ways to start; the page it shows, if any.
     fn follow_start(&mut self, ctx: &egui::Context) -> Option<Page> {
         match sw_timeline_ui::take_start(ctx)? {
+            sw_timeline_ui::Start::OpenDevice => {
+                if let Err(why) = self.starts.open_device() {
+                    self.warn(why);
+                }
+            }
             sw_timeline_ui::Start::OpenProject => self.files.ask_project(),
             sw_timeline_ui::Start::ImportAudio => self.files.ask_audio(),
             sw_timeline_ui::Start::Demo => self.tabs.open_demo(),
@@ -470,7 +485,11 @@ impl Window {
             .bottom_left(record::item(&transport))
             .bottom_content(record::TRANSPORT, |ui| pressed.set(transport.ui(ui)));
         let slots = with_timeline_bar(slots, timeline, ui.ctx());
-        let slots = storage.into_iter().chain(edit::waiting_item(waits)).fold(slots, Slots::bottom_right);
+        let slots = storage
+            .into_iter()
+            .chain(edit::waiting_item(waits))
+            .chain(crate::drawing::item(&ctx))
+            .fold(slots, Slots::bottom_right);
         let slots = self.files.bar_items().into_iter().fold(slots, Slots::bottom_left);
         let slots = match place {
             Some((id, item)) => with_bottom_item(slots, Some(item), id, |ui| keeper.place_ui(ui)),

@@ -9,6 +9,12 @@ A word in capitals stands for a value of an earlier answer. Recording needs no a
 {"tool":"query","arguments":{"path":"session.sources.list"}}
 ```
 
+   A device or a part of it that is not in the list is in this one, with the reason:
+
+```json
+{"tool":"query","arguments":{"path":"session.sources.missing"}}
+```
+
 2. What an input is, and its level before a recording: state, scale, rates, bits. `reading` opens the input, listens for
    `over` and closes it. One that another program uses answers `InUse`.
 

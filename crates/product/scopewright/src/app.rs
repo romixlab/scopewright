@@ -323,7 +323,10 @@ impl App {
             }
         }
         for error in self.reaching.failed() {
-            self.warn(format!("The page's device: {error}"));
+            // The bottom bar cuts a long text: the Devices page says it whole, and connects the device again.
+            self.warn("The page's device did not open: the Devices page says why".to_owned());
+            sw_devices_ui::show_problem(ctx, format!("The page's device did not open: {error}"));
+            self.show_page(Page::Devices);
         }
         self.reveal_asked();
     }

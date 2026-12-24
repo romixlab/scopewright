@@ -19,6 +19,11 @@ impl Connection {
     pub const LOCAL: Self = Self(0);
 }
 
+/// One arrival of a caller on a connection. A later caller may get the number of a [Connection] that ended, never its
+/// arrival.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Arrival(u64);
+
 /// An actor arriving on a connection.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Joining<'a> {
@@ -103,6 +108,10 @@ pub(crate) struct Registry {
     entries: Vec<Entry>,
     /// The last number given to a base name (`claude-code` → 2 after `claude-code#2`); never reused.
     numbers: Vec<(String, u32)>,
+    /// The arrival of each connection an actor is on.
+    arrivals: Vec<(Connection, Arrival)>,
+    /// How many connections arrived so far.
+    arrived: u64,
     /// The connected actors, or what one may do, changed since [Registry::take_moved].
     moved: bool,
 }
@@ -221,7 +230,7 @@ impl Registry {
             beside: Vec::new(),
             asking: Vec::new(),
         });
-        self.moved = true;
+        self.arrive(connection);
         Ok(id)
     }
 
@@ -244,8 +253,24 @@ impl Registry {
             return Err(JoinError::TooManyConnections);
         }
         entry.connections.push(connection);
+        let id = entry.info.id;
+        self.arrive(connection);
+        Ok(id)
+    }
+
+    /// Notes that a caller arrived on `connection`, which an actor is on from now on.
+    fn arrive(&mut self, connection: Connection) {
+        let connected: Vec<Connection> = self.connections().collect();
+        self.arrivals.retain(|(known, _)| *known != connection && connected.contains(known));
+        self.arrived += 1;
+        self.arrivals.push((connection, Arrival(self.arrived)));
         self.moved = true;
-        Ok(entry.info.id)
+    }
+
+    /// The arrival of the caller on `connection`; `None` while no actor is on it.
+    pub(crate) fn arrival(&self, connection: Connection) -> Option<Arrival> {
+        self.on(connection)?;
+        self.arrivals.iter().find(|(known, _)| *known == connection).map(|(_, arrival)| *arrival)
     }
 
     /// Binds `connection` to the person on `of` as a caller that shows a held call's question itself, but asks

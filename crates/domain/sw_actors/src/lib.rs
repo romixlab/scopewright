@@ -25,7 +25,7 @@ pub use paths::lies_in;
 pub use paths::{Access, PathRefused, Reach, confine};
 pub use places::Bound;
 pub use policy::{Device, PERSON_ASKED, counted, counted_for, default_policy};
-pub use registry::{ACTORS_KEPT_MAX, CONNECTIONS_PER_ACTOR_MAX, Connection, JoinError, Joining, actor_id};
+pub use registry::{ACTORS_KEPT_MAX, Arrival, CONNECTIONS_PER_ACTOR_MAX, Connection, JoinError, Joining, actor_id};
 pub use ruling::{Call, Refusal, Rights, Ruling, clipped, head};
 pub use scripts::{LISTED_MAX, Trust};
 pub use seen::Seen;
@@ -246,6 +246,11 @@ impl Actors {
     /// The connected actors, at most [ACTORS_MAX].
     pub fn list(&self) -> Vec<ActorInfoOwned> {
         self.lock().registry.connected_infos().take(ACTORS_MAX).cloned().collect()
+    }
+
+    /// Which caller is on `connection`, told apart from any that had the number before; `None` while no actor is on it.
+    pub fn arrival(&self, connection: Connection) -> Option<Arrival> {
+        self.lock().registry.arrival(connection)
     }
 
     /// The connections an actor is on, at most [CONNECTIONS_MAX].

@@ -34,7 +34,7 @@ pub(crate) fn name(process: &Process, sources: &mut [SourceInfoOwned]) {
 
 /// The devices with a name, by role; two of one name have their role behind it.
 fn called(devices: Vec<crate::hub::Listed>) -> BTreeMap<String, Called> {
-    let named = devices.into_iter().filter_map(|(found, label, role)| {
+    let named = devices.into_iter().filter_map(|(found, label, role, _)| {
         let is_card = found.key.starts_with(SOUND_KEY_PREFIX);
         let name = label.or_else(|| (is_card && !found.product.is_empty()).then_some(found.product))?;
         Some((role?, Called { name, is_card }))

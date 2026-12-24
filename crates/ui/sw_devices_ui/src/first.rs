@@ -2,7 +2,7 @@
 
 use crate::model::{api_model, connected, listed};
 use sw_api::Caller;
-use sw_api::sw_api_types::RoleOwned;
+use sw_api::sw_api_types::{RoleOwned, WidgetRefOwned};
 use sw_panels::{DEVICE_API, open_widget, views_of};
 use sw_tree::{TraitRef, has_live_values, walk};
 use wire_weaver::CallContext;
@@ -32,6 +32,19 @@ pub(crate) async fn open_device(api: &Caller, cx: &CallContext, key: &str) -> Re
         open_widget(api, view.kind, role.clone(), &view.path).await?;
     }
     Ok(())
+}
+
+/// Brings the generic view of the device connected as `role` to the front; opens one where the layout has none.
+pub(crate) async fn show_view(api: &Caller, cx: &CallContext, role: RoleOwned) -> Result<(), String> {
+    let widgets = api.layouts().widgets(cx).await.map_err(|e| e.to_string())?.into_inner();
+    let shows_it = |widget: &WidgetRefOwned| {
+        let on = sw_panels::device_source(widget.source.as_ref());
+        widget.kind.as_str() == DEVICE_API && on.is_some_and(|on| on.role == role)
+    };
+    match widgets.into_iter().find(shows_it) {
+        Some(widget) => api.layouts().reveal(cx, widget).await.map_err(|e| e.to_string()),
+        None => open_widget(api, DEVICE_API, role, "").await,
+    }
 }
 
 /// The role of the device listed under `key`.

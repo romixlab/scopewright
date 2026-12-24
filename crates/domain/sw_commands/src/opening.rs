@@ -15,6 +15,7 @@ use crate::lock::locked;
 use crate::memory;
 use crate::process::Process;
 use crate::project::{self, After, Project};
+use crate::reaching;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::session::UNTITLED;
 use crate::state::{Session, record_of};
@@ -115,6 +116,7 @@ pub(crate) fn new(process: &Process, cx: &CallContext, name: MaxLen<String, SESS
     }
     let left = process.session(cx);
     let session = make((process, cx), name, |record| untitled(process, record, core::convert::identity))?;
+    session.set_maker(process.actors.arrival(connection(cx)));
     enter(process, cx, session.id)?;
     replace_empty(process, cx, (&left, session.id));
     Ok(session.id)
@@ -207,11 +209,13 @@ fn open_new(
 
 /// Closes the caller's session, refused while it has unsaved changes unless `discard`: see the module.
 pub(crate) fn close(process: &Process, cx: &CallContext, discard: bool) -> Reply<()> {
-    let session = process.session(cx);
+    let path = if discard { reaching::DISCARDING } else { reaching::CLOSING };
+    let session = reaching::checked(process, cx, path)?;
     if process.with_sessions(|sessions| sessions.alone(session.id)) {
         project::close(&session, discard, After::Untitled)?;
         // The session goes on with a new project, which is not the one its tiles' agents were started in.
         process.end_seats(session.id);
+        session.set_maker(None);
         session.is_demo.store(false, Ordering::Release);
         crate::demo_dongle::let_go(&session);
         process.note(ChangeKind::Sessions);

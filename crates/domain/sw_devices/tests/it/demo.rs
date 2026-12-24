@@ -29,6 +29,7 @@ impl DemoDevice for Still {
             key: String::new(),
             product: "demo".to_owned(),
             short_name: None,
+            board: None,
             serial: "DEMO".to_owned(),
             api: None,
             presence: Presence::Present,

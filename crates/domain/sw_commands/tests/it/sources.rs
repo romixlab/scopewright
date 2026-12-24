@@ -1,8 +1,42 @@
 //! The session's sources: the streams of every device under a role.
 
 use crate::Bench;
+use std::sync::Arc;
 use sw_api::Scopewright as _;
-use sw_session_api::{RecordBlock, Session as _, SourceInfoOwned, SourceKind, Sources as _};
+use sw_session_api::{MissingCause, RecordBlock, Session as _, SourceInfoOwned, SourceKind, Sources as _};
+use wire_weaver::CallContext;
+use wire_weaver::by_path::{ByPath, PathAnswer, PathOp, not_done};
+use wire_weaver::call::{BoxFuture, Error, ItemStream};
+use wire_weaver::slot::MountBackend;
+use wire_weaver::ww_api::mount::MountPresenceOwned;
+use ww_self::{ApiBundleOwned, ApiLevelOwned};
+
+/// A connected device that describes its API as this, or not at all.
+struct Mute(Option<Arc<ApiBundleOwned>>);
+
+impl ByPath for Mute {
+    fn api(&self) -> Option<Arc<ApiBundleOwned>> {
+        self.0.clone()
+    }
+
+    fn request<'a>(&'a self, _: &'a CallContext, path: &'a [u32], op: PathOp) -> BoxFuture<'a, Result<PathAnswer, Error>> {
+        Box::pin(core::future::ready(Err(not_done(&op, path))))
+    }
+}
+
+impl MountBackend for Mute {
+    fn presence(&self) -> MountPresenceOwned {
+        sw_fake_device::FakePortwright::new().presence()
+    }
+
+    fn presence_changes(&self) -> ItemStream<MountPresenceOwned> {
+        sw_fake_device::FakePortwright::new().presence_changes()
+    }
+}
+
+fn described() -> Arc<ApiBundleOwned> {
+    sw_fake_device::FakePortwright::new().api().expect("the fake describes itself")
+}
 
 pub(crate) async fn sources(bench: &Bench) -> Vec<SourceInfoOwned> {
     let cx = Bench::agent();
@@ -69,4 +103,54 @@ async fn a_batched_stream_is_a_source_that_records() {
         [("numbered", None), ("sampled", None), ("burst", None)],
         "the counted and the plain batched stream record as the counted one does; the sink is no source"
     );
+}
+
+/// A device without a source is told with why, so that an empty Record page can say it (P2482#24dec-1354).
+#[tokio::test(start_paused = true)]
+async fn what_the_list_lacks_is_told_with_why() {
+    let bench = Bench::new();
+    let missing = async || {
+        let told = bench.served.session().sources().missing(&Bench::agent()).await.expect("it is told").into_inner();
+        told.into_iter()
+            .map(|m| (m.role.0.as_str().to_owned(), m.path.is_some(), m.cause))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(missing().await, [], "every device tells its sources");
+    let role = |name: &str, cause| (name.to_owned(), false, cause);
+
+    bench.commands.mount("mute0", Arc::new(Mute(None))).expect("mute0 is a role");
+    let empty = ApiBundleOwned {
+        root: ApiLevelOwned { items: Vec::new(), ..described().root.clone() },
+        ..(*described()).clone()
+    };
+    bench.commands.mount("plain0", Arc::new(Mute(Some(empty.into())))).expect("plain0 is a role");
+    assert_eq!(missing().await, [role("mute0", MissingCause::Unread), role("plain0", MissingCause::Nothing)]);
+
+    bench.commands.unmount("mute0");
+    assert_eq!(missing().await, [role("mute0", MissingCause::NotConnected), role("plain0", MissingCause::Nothing)]);
+}
+
+/// A part of an API this app has no definition of is named, and the device's other sources stay (P2482#24dec-1354).
+#[tokio::test(start_paused = true)]
+async fn a_part_without_a_definition_is_named_and_the_rest_is_listed() {
+    let bench = Bench::new();
+    let holed = sw_fake_device::FakePortwright::with_model(|model| sw_fake_device::leave_out(model, "plug"));
+    bench.commands.mount("holed0", Arc::new(holed)).expect("holed0 is a role");
+    let listed = sources(&bench).await;
+    let of = |role: &str| {
+        listed
+            .iter()
+            .filter(|s| s.source.role.0.as_str() == role)
+            .map(|s| s.source.path.as_str())
+            .collect::<Vec<_>>()
+    };
+    let rest: Vec<_> = of("pw0").into_iter().filter(|path| !path.starts_with("plug.")).collect();
+    assert_eq!(of("holed0"), rest);
+    let missing = bench.served.session().sources().missing(&Bench::agent()).await.expect("it is told").into_inner();
+    let [plug] = missing.as_slice() else {
+        panic!("one part: {missing:?}")
+    };
+    assert_eq!((plug.role.0.as_str(), plug.path.as_ref().map(|path| path.as_str())), ("holed0", Some("plug")));
+    assert_eq!(plug.cause, MissingCause::Undefined);
+    assert!(plug.why.as_str().contains("acme_api::PlugApi"), "{}", plug.why.as_str());
 }

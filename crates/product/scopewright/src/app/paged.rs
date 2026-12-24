@@ -8,7 +8,8 @@ use super::App;
 
 impl App {
     /// Lists the one device at the WebSocket address `url`, connects it and opens its view: the device a browser page is
-    /// about (PLAT-6). Its connections run on `spawn`. One that cannot be connected is a warning, and stays listed.
+    /// about (PLAT-6). Its connections run on `spawn`. One that cannot be connected is a warning, and shows
+    /// on the Devices page, where it can be connected again.
     /// The start page's demo loop does not play beside it. `told` hears once whether the view is open, or why not.
     pub fn open_device_at(&mut self, ctx: &egui::Context, url: &str, spawn: sw_devices::Spawn, told: impl Fn(Result<(), &str>) + 'static) {
         sw_timeline_ui::end_demo(ctx);
@@ -19,13 +20,23 @@ impl App {
         }
     }
 
+    /// Says on the start page that no other device can be reached: the page came from a board, and every board accepts its
+    /// own page alone (PLAT-6).
+    pub fn keep_to_page_device(&self, ctx: &egui::Context) {
+        sw_timeline_ui::keep_to_page_device(ctx);
+    }
+
     /// Opens the demo, as its button on the start page does.
     pub fn open_demo(&mut self) {
         self.main.tabs.open_demo();
     }
 
-    /// Shows how the browser page draws in the Settings window, with the choice to change it (PLAT-6).
-    pub fn show_drawing(ctx: &egui::Context, drawing: crate::Drawing) {
+    /// Shows how the browser page draws in the bottom bar and in the Settings window, with the choice to change it
+    /// (PLAT-6). A backend that was asked for or offered and did not start is a warning.
+    pub fn show_drawing(&self, ctx: &egui::Context, drawing: crate::Drawing) {
+        if let Some(told) = drawing.fell_back() {
+            self.warn(told);
+        }
         crate::drawing::show(ctx, drawing);
     }
 

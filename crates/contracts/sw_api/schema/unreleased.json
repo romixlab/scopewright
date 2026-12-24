@@ -2171,6 +2171,50 @@
         ]
       }
     },
+    "session.sources.missing": {
+      "description": "The devices under a role, and the parts of them, that have no sources in [list](Self::list), each with why, at most [MISSING_MAX]. Empty when every device tells its sources.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/MissingSources"
+                },
+                "maxItems": 64
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "session.sources.lay_out": {
       "description": "Lays out the next recordings of `source`, one of several channels such as a sound card's input: its channels on one track or a track each, some left out, on the last recording's tracks or new ones. Kept with the source's device, by its key.  # Errors  [SessionError::NoChannels] for a source without channels, [SessionError::NoChannelOn] when no channel is left.",
       "effects": [
@@ -11751,6 +11795,17 @@
             }
           ],
           "description": "The program that has a [DeviceState::Busy] device, where the hub names one."
+        },
+        "mismatch": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/FirmwareMismatch"
+            }
+          ],
+          "description": "Why this app cannot talk to its firmware, found as it was last connected; `None` once it was opened."
         }
       },
       "required": [
@@ -13169,6 +13224,36 @@
       "description": "One thing the check found.",
       "title": "Finding"
     },
+    "FirmwareMismatch": {
+      "type": "object",
+      "properties": {
+        "layer": {
+          "$ref": "#/$defs/SpokenLayer",
+          "description": "What they speak differently."
+        },
+        "firmware": {
+          "$ref": "#/$defs/SpokenVersion",
+          "description": "The firmware's version of it."
+        },
+        "app": {
+          "$ref": "#/$defs/SpokenVersion",
+          "description": "This app's version of it."
+        },
+        "older": {
+          "$ref": "#/$defs/OlderSide",
+          "description": "Which of the two is older."
+        }
+      },
+      "required": [
+        "layer",
+        "firmware",
+        "app",
+        "older"
+      ],
+      "additionalProperties": false,
+      "description": "Why this app and a device's firmware do not understand each other. Its `Display` says it to a person, with what to do.",
+      "title": "FirmwareMismatch"
+    },
     "Found": {
       "type": "object",
       "properties": {
@@ -13546,7 +13631,7 @@
         },
         {
           "const": "BadRole",
-          "description": "The role name is not 1 to 32 ASCII letters, digits and '-'."
+          "description": "The role name is not 1 to 32 ASCII letters, digits, '-' and '_'."
         },
         {
           "const": "UnknownDevice",
@@ -13567,6 +13652,29 @@
         {
           "const": "NoLan",
           "description": "This session does not search the local network."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Mismatch": {
+              "type": "object",
+              "properties": {
+                "mismatch": {
+                  "$ref": "#/$defs/FirmwareMismatch",
+                  "description": "What the device's firmware and this app speak differently."
+                }
+              },
+              "required": [
+                "mismatch"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Mismatch"
+          ],
+          "additionalProperties": false,
+          "description": "{mismatch}"
         },
         {
           "type": "string",
@@ -15440,6 +15548,72 @@
       "description": "A measurement over a range.",
       "title": "Measurement"
     },
+    "MissingCause": {
+      "oneOf": [
+        {
+          "const": "NotConnected",
+          "description": "The device is not connected now."
+        },
+        {
+          "const": "Nothing",
+          "description": "The device was connected and sends nothing a recording could keep."
+        },
+        {
+          "const": "Unread",
+          "description": "The device, or this part of it, did not tell its sources. Listing them again may help."
+        },
+        {
+          "const": "Undefined",
+          "description": "The app does not know the definition of this part of the device's API. A newer app may."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Why a device, or a part of it, has no sources.",
+      "title": "MissingCause"
+    },
+    "MissingSources": {
+      "type": "object",
+      "properties": {
+        "role": {
+          "$ref": "#/$defs/Role",
+          "description": "The role of the device."
+        },
+        "path": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 128,
+              "description": "At most 128 bytes of UTF-8."
+            }
+          ],
+          "description": "The part of the device's API that is missing; `None` for the whole device."
+        },
+        "cause": {
+          "$ref": "#/$defs/MissingCause",
+          "description": "The kind of reason."
+        },
+        "why": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "The reason in words. At most 256 bytes of UTF-8."
+        }
+      },
+      "required": [
+        "role",
+        "cause",
+        "why"
+      ],
+      "additionalProperties": false,
+      "description": "A device under a role, or a part of it, that has no sources in the list.",
+      "title": "MissingSources"
+    },
     "MountName": {
       "type": "string",
       "maxLength": 64,
@@ -15669,6 +15843,29 @@
       "additionalProperties": false,
       "description": "Tracks to make at once, on a run of their own.",
       "title": "NewTracks"
+    },
+    "OlderSide": {
+      "oneOf": [
+        {
+          "const": "Untold",
+          "description": "The versions do not tell."
+        },
+        {
+          "const": "Firmware",
+          "description": "The device's firmware."
+        },
+        {
+          "const": "App",
+          "description": "This app."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Which side of a mismatch is older, so the one to update.",
+      "title": "OlderSide"
     },
     "OntoStart": {
       "oneOf": [
@@ -16878,7 +17075,7 @@
     "Role": {
       "type": "string",
       "maxLength": 32,
-      "description": "A device role: \"pw0\", \"pw1\", also the device's mount name under `devices`.  ASCII letters, digits and '-', at most [ROLE_MAX] bytes; [role_is_valid] checks a text. At most 32 bytes of UTF-8.",
+      "description": "A device role: \"pw0\", \"pw1\", also the device's mount name under `devices`.  ASCII letters, digits, '-' and '_', at most [ROLE_MAX] bytes; [role_is_valid] checks a text. At most 32 bytes of UTF-8.",
       "title": "Role"
     },
     "RoleBinding": {
@@ -18971,6 +19168,148 @@
       ],
       "description": "Why a session's data moved from RAM to the untitled folder (PLAT-8).",
       "title": "SpillWhy"
+    },
+    "SpokenLayer": {
+      "oneOf": [
+        {
+          "const": "Framer",
+          "description": "How messages are cut into packets."
+        },
+        {
+          "const": "Link",
+          "description": "How a connection is set up and kept."
+        },
+        {
+          "const": "WireFormat",
+          "description": "How values become bytes."
+        },
+        {
+          "const": "ApiModel",
+          "description": "How a device describes its API."
+        },
+        {
+          "const": "Api",
+          "description": "The device's own API."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What two sides of a connection must speak alike.",
+      "title": "SpokenLayer"
+    },
+    "SpokenVersion": {
+      "oneOf": [
+        {
+          "const": "Untold",
+          "description": "It was not told, or could not be read."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Generation": {
+              "type": "object",
+              "properties": {
+                "number": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255,
+                  "description": "The generation."
+                }
+              },
+              "required": [
+                "number"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Generation"
+          ],
+          "additionalProperties": false,
+          "description": "A layer of WireWeaver, counted from 1."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Wire": {
+              "type": "object",
+              "properties": {
+                "line": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295,
+                  "description": "Versions of one line understand each other."
+                },
+                "revision": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295,
+                  "description": "Counts the additions to the line."
+                }
+              },
+              "required": [
+                "line",
+                "revision"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Wire"
+          ],
+          "additionalProperties": false,
+          "description": "The wire version of an API: \"w2.0\"."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Release": {
+              "type": "object",
+              "properties": {
+                "major": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295,
+                  "description": "The first number."
+                },
+                "minor": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295,
+                  "description": "The second number."
+                },
+                "patch": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295,
+                  "description": "The third number."
+                }
+              },
+              "required": [
+                "major",
+                "minor",
+                "patch"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Release"
+          ],
+          "additionalProperties": false,
+          "description": "A release: \"0.5.0\"."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "A version one side speaks, as its layer counts versions.",
+      "title": "SpokenVersion"
     },
     "StoppedTape": {
       "type": "object",

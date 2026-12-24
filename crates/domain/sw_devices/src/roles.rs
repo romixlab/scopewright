@@ -1,5 +1,6 @@
 //! The session's roles, the devices bound to them, and the project's labels of devices.
 
+use crate::client::{cut, plain, product_of};
 use crate::port::{Found, Presence};
 use core::fmt;
 use std::collections::BTreeMap;
@@ -50,7 +51,7 @@ pub struct Wanted {
 /// Why a role or label could not change.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RolesError {
-    /// The role name is not 1 to 32 ASCII letters, digits and '-'.
+    /// The role name is not 1 to 32 ASCII letters, digits, '-' and '_'.
     BadRole,
     /// No role of that name.
     UnknownRole,
@@ -68,7 +69,7 @@ pub enum RolesError {
 impl fmt::Display for RolesError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::BadRole => f.write_str("a role is 1 to 32 ASCII letters, digits and '-'"),
+            Self::BadRole => f.write_str("a role is 1 to 32 ASCII letters, digits, '-' and '_'"),
             Self::UnknownRole => f.write_str("no role of that name"),
             Self::Unbound => f.write_str("no device is bound to the role"),
             Self::WrongProduct => f.write_str("the device is of another product than the role takes"),
@@ -259,9 +260,9 @@ impl Roles {
 
     /// Binds each role to a device of `found`: a pinned role to the device of its serial, then each other role to
     /// its device while it stays, else to the first device of its product that no role has. A device left without a
-    /// role gets a new one: the first free of "pw0", "pw1" and on, from the short name its API declares, else from its
-    /// product's name. A device of no known product gets none, nor does any past [ROLES_MAX] roles. A role named on
-    /// arrival goes once its device tells another product, so the device is named after that.
+    /// role gets a new one, the first free one of `arrival_names`. A device of no known product gets none,
+    /// nor does any past [ROLES_MAX] roles. A role named on arrival goes once its device tells another product, so the
+    /// device is named after that.
     pub fn resolve(&mut self, found: &[Found]) {
         self.resolve_keeping(found, &BTreeMap::new());
     }
@@ -336,13 +337,11 @@ impl Roles {
 
     /// Gives `device` a new role, unless its product is unknown or [ROLES_MAX] roles are there.
     fn name_arrival(&mut self, device: &Found) {
-        let Some(name) = role_name(device) else { return };
         if self.bindings.len() >= ROLES_MAX {
             return;
         }
-        // More numbers than there are roles, so one is free.
-        let mut numbered = (0..ROLES_MAX).map(|number| format!("{name}{number}"));
-        let Some(role) = numbered.find(|role| self.binding(role).is_err()) else {
+        // More names than there are roles, so one is free.
+        let Some(role) = arrival_names(device).into_iter().find(|role| self.binding(role).is_err()) else {
             return;
         };
         self.bindings.push(Binding {
@@ -387,15 +386,30 @@ fn bound_to(device: &Found) -> Bound {
     Bound { key: device.key.clone(), serial: device.serial.clone() }
 }
 
-/// What the roles `device` gets on arrival start with: the short name its API declares, else its product's name; in
-/// lower-case letters and digits, short enough that a number fits. `None` when neither has any.
-fn role_name(device: &Found) -> Option<String> {
-    /// The bytes of "31".
-    const NUMBER_MAX: usize = 2;
-    let plain = |text: &str| -> String {
-        let kept = text.chars().filter(char::is_ascii_alphanumeric);
-        kept.map(|c| c.to_ascii_lowercase()).take(ROLE_MAX - NUMBER_MAX).collect()
-    };
-    let names = [device.short_name.as_deref().unwrap_or_default(), &device.product];
-    names.into_iter().map(plain).find(|name| !name.is_empty())
+/// The names `device` may get on arrival, best first and one more than there are roles; none when nothing names it.
+///
+/// - The short name its API declares, numbered from 0: "pw0", "pw1".
+/// - Without one, its board: "b135b", the next one "b135b_2". Until the device told its board, the number in the name of
+///   its API's crate: "b135" of `b135_api`.
+/// - Else its product's name, numbered from 0: "thermometer0".
+fn arrival_names(device: &Found) -> Vec<String> {
+    /// The bytes of "_33".
+    const ENDING_MAX: usize = 3;
+    let name = |text: &str| Some(cut(&plain(text), ROLE_MAX - ENDING_MAX)).filter(|name| !name.is_empty());
+    let numbered = |name: String| (0..=ROLES_MAX).map(|number| format!("{name}{number}")).collect();
+    if let Some(short) = device.short_name.as_deref().and_then(name) {
+        return numbered(short);
+    }
+    if let Some(board) = device.board.as_deref().or(api_board(device)).and_then(name) {
+        let next = (2..=ROLES_MAX + 1).map(|number| format!("{board}_{number}"));
+        return core::iter::once(board.clone()).chain(next).collect();
+    }
+    name(&device.product).map(numbered).unwrap_or_default()
+}
+
+/// The board number the crate of the API of `device` is named after; `None` for a crate named otherwise.
+fn api_board(device: &Found) -> Option<&str> {
+    let api = device.api.as_deref()?;
+    let name = product_of(api.split_once('@').map_or(api, |(name, _)| name));
+    name.ends_with(|c: char| c.is_ascii_digit()).then_some(name)
 }

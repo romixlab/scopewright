@@ -10,7 +10,8 @@ Layer `domain`. Written so far:
   the LAN and in this process found directly. It opens a device directly or through the hub, and moves it between them;
   only a move into the hub starts one.
 - `Roles`, the session's roles: which device each is bound to, pins to a serial, and the project's labels. A device
-  without a role gets one on arrival: its product's short name with a number.
+  without a role gets one on arrival: `pw0` from its API's short name, else `b135b`, `b135b_2` from its board, else its
+  product's name with a number.
 - `FakeHub` (feature `test-support`), a hub in memory for tests.
 
 `sw_commands` serves the `hub` commands over them.

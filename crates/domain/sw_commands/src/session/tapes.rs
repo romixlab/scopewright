@@ -3,6 +3,7 @@
 use super::{Reply, SessionArea, tape_info};
 use crate::calls::{invalid, tape_error};
 use crate::process::Process;
+use crate::reaching;
 use std::sync::Arc;
 use sw_api_types::{RunId, SessionTime, TAPE_NAME_MAX, TapeId, TrackRef};
 use sw_session::TapeError;
@@ -131,7 +132,7 @@ impl sw_session_api::tapes::Tapes for TapesLevel<'_> {
     }
 
     async fn remove(&self, cx: &CallContext, tape: TapeId) -> Reply<()> {
-        let session = self.area.session(cx);
+        let session = reaching::checked(self.area.process, cx, reaching::REMOVING)?;
         let runs = session.change_tapes(|tapes| {
             let runs: Vec<_> = tapes.tape(tape).iter().flat_map(|tape| tape.runs()).map(sw_session::Run::id).collect();
             tapes.remove(tape).map(|()| runs)

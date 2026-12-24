@@ -7,7 +7,7 @@ use egui::{Response, RichText, Ui};
 use std::collections::BTreeSet;
 use sw_api::sw_api_types::{ROLE_MAX, RoleOwned};
 use sw_api::sw_devices_api::{DeviceInfoOwned, DeviceRoute, DeviceState, LABEL_MAX};
-use ve_theme::props::{Checkbox, Group, TextField};
+use ve_theme::props::{Checkbox, Group, TextField, notice};
 use ve_theme::{ActionButton, EmptyState, Tip, Tokens, Tone, UiExt as _};
 use ww_api::prelude::MaxLen;
 
@@ -64,6 +64,7 @@ fn card(ui: &mut Ui, device: &DeviceInfoOwned, shown: &Shown, working: bool, ask
             standing(ui, device);
         });
         ui.horizontal_wrapped(|ui| identity(ui, device));
+        mismatch(ui, device);
         ui.horizontal_wrapped(|ui| commands(ui, device, shown, working, asks));
     });
 }
@@ -77,7 +78,7 @@ fn names(ui: &mut Ui, device: &DeviceInfoOwned, asks: &mut Asks) {
         .hint("no role")
         .tooltip(
             "The device's role in this session: what commands, agents and tracks name it by, such as pw0. 1 to 32 \
-             letters, digits and '-'. A role another device has moves to this one",
+             letters, digits, '-' and '_'. A role another device has moves to this one",
         )
         .width(ROLE_WIDTH_POINTS)
         .id_salt(("role", serial))
@@ -124,6 +125,13 @@ fn standing(ui: &mut Ui, device: &DeviceInfoOwned) {
         ),
     };
     ui.badge(text, tone, help);
+    if device.mismatch.is_some() {
+        ui.badge(
+            "versions differ",
+            Tone::Warn,
+            "This app cannot talk to the device's firmware: the text below says which of the two to update",
+        );
+    }
     let route = device.route.as_ref().map(|route| match route {
         DeviceRoute::Direct => ("direct", "How it is reached: the program that opened it holds it itself"),
         DeviceRoute::Hub => ("through the hub", "How it is reached: the hub holds it, and several programs may use it at once"),
@@ -138,14 +146,27 @@ fn standing(ui: &mut Ui, device: &DeviceInfoOwned) {
     }
 }
 
+/// Why this app cannot talk to the firmware, and what to do; it stays until a connection succeeds (DEV-36).
+fn mismatch(ui: &mut Ui, device: &DeviceInfoOwned) {
+    if let Some(mismatch) = &device.mismatch {
+        let shown = notice(ui, Tone::Warn, mismatch.to_string());
+        Tip::new("Versions differ")
+            .text("Found as the device was last connected. After the update, Connect tries again")
+            .show(shown);
+    }
+}
+
 /// What the device is: product, serial number, firmware, API, and where it is plugged in.
 fn identity(ui: &mut Ui, device: &DeviceInfoOwned) {
     Tip::new("Product")
         .text("The product, as the device names itself")
         .show(ui.strong(device.product.as_str()));
-    Tip::new("Serial number")
-        .text("It tells this device from others of its kind")
-        .show(ui.label(RichText::new(device.serial.as_str()).monospace()));
+    // An empty label in a wrapped row puts the next one back at its start, over the product. A page's device has none.
+    if !device.serial.as_str().is_empty() {
+        Tip::new("Serial number")
+            .text("It tells this device from others of its kind")
+            .show(ui.label(RichText::new(device.serial.as_str()).monospace()));
+    }
     let (firmware, about) = match &device.firmware {
         Some(firmware) => (ui.label(firmware.as_str()), "The firmware it runs: name, version and commit"),
         None => (ui.muted_label("firmware not read"), "The device tells its firmware once this app connects to it"),

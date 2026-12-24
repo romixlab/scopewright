@@ -11,6 +11,10 @@ mod closed;
 
 pub(crate) use closed::{ClosedCard, Opening, closed_cards, closed_sound, connect_closed};
 
+mod missing;
+
+pub(crate) use missing::missing;
+
 use crate::devices::Presences;
 use crate::host::Clock;
 use crate::locked;
@@ -90,13 +94,14 @@ fn slot_of(process: &Process, role: &str) -> Option<Arc<MountCell>> {
 async fn served_by(process: &Process, cx: &CallContext, role: String, device: Arc<MountCell>) -> Vec<Streaming> {
     let Some(hash) = api_hash(&device) else { return Vec::new() };
     let sound = sound_of(process, &role);
-    let DeviceStreams { api, streams, left_out, clock } = match device_streams(&*device, cx).await {
+    let DeviceStreams { api, streams, left_out, gaps, clock } = match device_streams(&*device, cx).await {
         Ok(streams) => streams,
         Err(e) => {
             marks::no_streams(&role, &e);
             return Vec::new();
         }
     };
+    gaps.iter().for_each(|gap| marks::no_streams(&role, &gap.why));
     if left_out.get() > 0 {
         marks::properties_left_out(&role, left_out);
     }

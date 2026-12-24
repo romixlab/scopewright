@@ -8,7 +8,7 @@ use crate::model::{Ask, Done, Key, Shown};
 use crate::parts::{InputParts, Parts};
 use crate::ticks::{Kept, Ticks};
 use crate::verdict::Heard;
-use crate::{empty, header, list, model, wide};
+use crate::{empty, header, list, missing, model, wide};
 use egui::{ScrollArea, Ui};
 use std::collections::BTreeSet;
 use sw_api::sw_api_types::SourceRefOwned;
@@ -163,6 +163,7 @@ impl RecordPanel {
             busy,
             stopping,
         };
+        missing::notices(ui, shown);
         let ask = if shown.sources.is_empty() {
             self.way = empty::empty(ui, &shown.nothing).or(self.way);
             None

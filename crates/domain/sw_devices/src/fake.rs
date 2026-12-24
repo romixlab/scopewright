@@ -1,6 +1,8 @@
 //! A hub in memory: the devices a test plugs in, and what it asked of them.
 
-use crate::port::{Follower, Found, HubPort, Listing, MoveRefusal, PortError, Presence, Route, Sound, Sources, unknown_route};
+use crate::port::{
+    FirmwareMismatch, Follower, Found, HubPort, Listing, MoveRefusal, PortError, Presence, Route, Sound, Sources, unknown_route,
+};
 use std::sync::{Arc, Mutex, MutexGuard};
 use wire_weaver::call::{BoxFuture, Error};
 use wire_weaver::slot::MountBackend;
@@ -11,6 +13,8 @@ struct Plugged {
     api: Arc<dyn MountBackend>,
     /// Why a move of it is refused, while it is.
     refused: Option<(MoveRefusal, String)>,
+    /// What its firmware speaks differently from this app, while it does.
+    mismatch: Option<FirmwareMismatch>,
 }
 
 /// What the [FakeHub] holds.
@@ -82,6 +86,7 @@ impl FakeHub {
             key: key.clone(),
             product: product.to_owned(),
             short_name: short_name.map(str::to_owned),
+            board: None,
             serial: serial.to_owned(),
             api: Some(format!("{product}_api@0.1.0")),
             presence: Presence::Present,
@@ -92,7 +97,7 @@ impl FakeHub {
         };
         let mut state = self.state();
         state.devices.retain(|plugged| plugged.found.key != key);
-        state.devices.push(Plugged { found, api, refused: None });
+        state.devices.push(Plugged { found, api, refused: None, mismatch: None });
         drop(state);
         self.tell();
         key
@@ -136,6 +141,16 @@ impl FakeHub {
         for plugged in &mut self.state().devices {
             if plugged.found.key == key {
                 plugged.refused = refused.map(|(refusal, reason)| (refusal, reason.to_owned()));
+            }
+        }
+    }
+
+    /// Gives the device of `key` firmware this app cannot talk to, or firmware it can: it is opened and blinked only
+    /// with the latter.
+    pub fn set_mismatch(&self, key: &str, mismatch: Option<FirmwareMismatch>) {
+        for plugged in &mut self.state().devices {
+            if plugged.found.key == key {
+                plugged.mismatch = mismatch;
             }
         }
     }
@@ -214,12 +229,16 @@ impl HubPort for FakeHub {
     fn open<'a>(&'a self, key: &'a str) -> BoxFuture<'a, Result<Arc<dyn MountBackend>, PortError>> {
         let api = self.with(key, |state, at| {
             let plugged = &mut state.devices[at];
+            if let Some(mismatch) = plugged.mismatch {
+                return Err(PortError::Mismatch(mismatch));
+            }
             plugged.found.presence = Presence::Open;
             plugged.found.route = Some(Route::Direct);
             plugged.found.holder = None;
             plugged.found.firmware = Some(format!("{} 0.1.0 (0a1b2c3)", plugged.found.product));
-            plugged.api.clone()
+            Ok(plugged.api.clone())
         });
+        let api = api.flatten();
         self.tell();
         Box::pin(async move { api })
     }
@@ -237,7 +256,14 @@ impl HubPort for FakeHub {
     }
 
     fn identify<'a>(&'a self, key: &'a str) -> BoxFuture<'a, Result<(), PortError>> {
-        let blinked = self.with(key, |state, _| state.identified.push(key.to_owned()));
+        let blinked = self.with(key, |state, at| {
+            if let Some(mismatch) = state.devices[at].mismatch {
+                return Err(PortError::Mismatch(mismatch));
+            }
+            state.identified.push(key.to_owned());
+            Ok(())
+        });
+        let blinked = blinked.flatten();
         Box::pin(async move { blinked })
     }
 

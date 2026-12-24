@@ -6,6 +6,7 @@
 
 mod device;
 mod network;
+mod old_firmware;
 
 use core::time::Duration;
 use device::Server;
@@ -22,11 +23,15 @@ use ww_si::units::Item;
 use ww_si::{Count, Secs, Timed};
 
 pub use network::NetworkDevice;
+pub use old_firmware::{OldDevice, OldNetworkDevice};
 /// Finds the API snapshots the devices of this crate leave out, by the lock file of this workspace: no network.
 pub use tests_common::resolver;
 
 /// The firmware line the device's summary gives: its name, version and commit.
 pub const FIRMWARE: &str = "hub_testkit_fw 1.2.3-rc.1 (a1b2c3d-dirty)";
+
+/// The number and revision of the device's board.
+pub const BOARD: &str = "b900c";
 
 /// What the device's clock reads, always: it stands still.
 pub const CLOCK: DeviceMicros<u32> = DeviceMicros::from_raw(1_000_000);

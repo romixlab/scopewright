@@ -1,6 +1,7 @@
 //! The folder and its server, with a stand-in for the app: the build itself takes minutes and has its own CI job.
 
 mod browsers;
+mod renderer;
 
 use std::io::{Read as _, Write as _};
 use std::net::{SocketAddr, TcpStream};

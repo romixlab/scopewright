@@ -1,8 +1,9 @@
 //! The port of a browser page, to a device of the test's own over a real WebSocket.
 
 use std::sync::Arc;
+use sw_api::sw_devices_api::{OlderSide, SpokenLayer};
 use sw_devices::{Found, HubPort, Listing, PageDevice, PortError, Presence, Route, Sources, UNKNOWN_PRODUCT};
-use sw_hub_testkit::{FIRMWARE, NetworkDevice};
+use sw_hub_testkit::{BOARD, FIRMWARE, NetworkDevice, OldNetworkDevice};
 use tokio::sync::watch;
 use tokio::task::LocalSet;
 
@@ -43,6 +44,8 @@ async fn the_device_of_a_page_shows_what_it_is_once_connected() {
             assert_eq!(open.firmware.as_deref(), Some(FIRMWARE));
             assert_eq!(open.product, "sw_hub_testkit");
             assert!(open.api.is_some_and(|api| api.starts_with("sw_hub_testkit_api@")));
+
+            assert_eq!(open.board.as_deref(), Some(BOARD));
 
             port.identify(port.key()).await.expect("it blinks");
             assert_eq!(served.blinked(), 1);
@@ -88,6 +91,29 @@ async fn a_device_that_takes_no_connection_says_what_to_do() {
     assert!(refused.contains(&url) && refused.contains("one network client at a time"), "{refused}");
     assert!(refused.contains("allow this site to reach the local network"), "{refused}");
     assert_eq!(device(&port).await.presence, Presence::Present, "it can be tried again");
+}
+
+/// The device answers with the bytes of a real board whose firmware was older than the app.
+#[tokio::test]
+async fn older_firmware_is_told_as_such_and_opens_once_updated() {
+    LocalSet::new()
+        .run_until(async {
+            let old = OldNetworkDevice::start();
+            let port = port(&old.url());
+            for refused in [port.open(port.key()).await.map(drop), port.identify(port.key()).await] {
+                let Err(PortError::Mismatch(mismatch)) = refused else {
+                    panic!("the cause keeps its type: {refused:?}");
+                };
+                assert_eq!((mismatch.layer, mismatch.older), (SpokenLayer::Link, OlderSide::Firmware));
+                let told = mismatch.to_string();
+                assert!(!told.contains("one network client"), "{told}");
+            }
+            assert_eq!(device(&port).await.presence, Presence::Present, "it can be tried again");
+
+            let _updated = old.update().await;
+            port.open(port.key()).await.expect("the new firmware answers");
+        })
+        .await;
 }
 
 #[tokio::test]

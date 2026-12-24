@@ -31,7 +31,7 @@ pub(crate) async fn records(bench: &Bench, role: &str) {
 }
 
 /// Waits until a call at `path` is held for the person, and refuses it. Its agent may ask again at once.
-async fn says_no(bench: &Bench, path: &str) {
+pub(crate) async fn says_no(bench: &Bench, path: &str) {
     until(path, || bench.waiting() == 1).await;
     let (actors, now) = (bench.commands.actors(), bench.commands.now());
     let waiting = actors.approvals(ApprovalFilter { actor: None, pending: true }, now);

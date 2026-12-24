@@ -316,6 +316,7 @@ fn found(endpoint: &EndpointOwned, open: bool) -> Found {
         key: key(endpoint),
         product: clipped::<PRODUCT_MAX>(&endpoint.device),
         short_name: None,
+        board: None,
         serial: endpoint.id.clone(),
         api: Some(format!("{}@{}", eventfull_audio_in::CRATE.crate_id, version())),
         presence,

@@ -1,8 +1,9 @@
 //! The port to a real WireWeaver hub, with a device of the test's own behind it, served in the test's process.
 
 use std::path::PathBuf;
+use sw_api::sw_devices_api::{OlderSide, SpokenLayer};
 use sw_devices::{Found, HubAt, HubPort, Listing, MoveRefusal, PortError, Presence, Route, WwHub};
-use sw_hub_testkit::{ANSWER_MAX, FIRMWARE, TestHub};
+use sw_hub_testkit::{ANSWER_MAX, FIRMWARE, OldDevice, TestHub};
 use tokio::sync::watch;
 
 fn port(hub: &TestHub) -> WwHub {
@@ -99,6 +100,47 @@ async fn without_a_hub_the_devices_of_this_process_are_listed() {
     let open = told(&mut lists, hub.key(), Presence::Open).await;
     assert_eq!(open.route, Some(Route::Direct));
     assert_eq!(open.firmware.as_deref(), Some(FIRMWARE));
+    hub.stop().await;
+}
+
+/// That `refused` says older firmware by its link.
+fn assert_older_firmware<T>(refused: Result<T, PortError>) {
+    match refused {
+        Err(PortError::Mismatch(mismatch)) => {
+            assert_eq!((mismatch.layer, mismatch.older), (SpokenLayer::Link, OlderSide::Firmware));
+        }
+        Err(e) => panic!("the cause lost its type: {e}"),
+        Ok(_) => panic!("the firmware is too old to be opened"),
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn older_firmware_is_told_as_such_and_opens_once_updated() {
+    let old = OldDevice::start("port-old");
+    let nowhere = tempfile::tempdir().expect("a directory without a hub");
+    let port = port_at(nowhere.path().join("hub.sock"));
+    let key = old.key();
+    port.devices().await.expect("no hub is needed");
+    assert_older_firmware(port.open(&key).await);
+    assert_older_firmware(port.identify(&key).await);
+
+    let updated = old.update().await;
+    assert_eq!(updated.key(), key);
+    port.devices().await.expect("no hub is needed");
+    port.open(&key).await.expect("the new firmware answers");
+    updated.stop().await;
+}
+
+/// The hub says of such a device only that it knows none.
+#[tokio::test(flavor = "multi_thread")]
+async fn older_firmware_behind_a_hub_is_told_as_such() {
+    let hub = TestHub::start("port-old-beside");
+    let old = OldDevice::start("port-old-behind");
+    let port = port(&hub);
+    let listing = port.devices().await.expect("the hub runs");
+    assert!(listing.found.iter().any(|found| found.key == old.key()), "{listing:?}");
+    assert_older_firmware(port.open(&old.key()).await);
+    port.open(hub.key()).await.expect("the hub's other device opens");
     hub.stop().await;
 }
 
