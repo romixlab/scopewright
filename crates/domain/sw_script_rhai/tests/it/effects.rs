@@ -360,3 +360,35 @@ fn the_next_item_of_a_stream_adds_nothing_to_its_opening() {
         assert_eq!(paths, ["devices.pw0.pd_log"], "{text}: {found:?}");
     }
 }
+
+/// Pairs of functions with one name in a text: enough that no order the engine may keep them in hides a missing one.
+const TWINS: usize = 24;
+
+/// A text that calls `TWINS` functions, each written for a number as `for_number` and for a text as `for_text`. The
+/// call of the first stands on line 1, and so on.
+fn twins(call: &str, for_number: &str, for_text: &str) -> String {
+    let calls = (0..TWINS).map(|twin| format!("{}\n", call.replace('#', &twin.to_string())));
+    let made = (0..TWINS).map(|twin| format!("fn int.of{twin}() {{ {for_number} }}\nfn string.of{twin}() {{ {for_text} }}\n"));
+    calls.chain(made).collect()
+}
+
+#[test]
+fn what_each_function_of_one_name_gives_back_is_listed() {
+    for (for_number, for_text) in [("pw0", "1"), ("1", "pw0"), ("pw0", "return 1;")] {
+        let text = twins("let one = 1; one.of#().supply.enable();", for_number, for_text);
+        let found = on_bench(&text);
+        let is_it = |call: &&Named| call.path.as_deref() == Some("devices.pw0.supply.enable");
+        let lines: Vec<_> = found.calls.iter().filter(is_it).map(|call| call.at.line as usize).collect();
+        assert_eq!(lines, (1..=TWINS).collect::<Vec<_>>(), "`{for_number}` and `{for_text}`: each call is listed");
+    }
+}
+
+#[test]
+fn what_each_function_of_one_name_does_is_listed() {
+    let text = twins("let one = 1; one.of#();", "pw0.supply.enable();", "pw0.supply.disable();");
+    let found = on_bench(&text);
+    for path in ["devices.pw0.supply.enable", "devices.pw0.supply.disable"] {
+        let count = found.calls.iter().filter(|call| call.path.as_deref() == Some(path)).count();
+        assert_eq!(count, TWINS, "{path}: {found:?}");
+    }
+}

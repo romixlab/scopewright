@@ -175,7 +175,11 @@ impl<'a> Scan<'a> {
         let functions = self.functions;
         for (index, function) in functions.iter().enumerate() {
             self.scope = index + 1;
-            let value = self.statements(&function.body);
+            let value = if function.is_joined {
+                function.body.iter().fold(Held::default(), |held, statement| held.or(&self.statement(statement)))
+            } else {
+                self.statements(&function.body)
+            };
             self.returns(&value);
         }
     }

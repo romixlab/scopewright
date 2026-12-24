@@ -7,6 +7,8 @@ pub struct Function {
     pub name: String,
     pub params: Vec<String>,
     pub body: Vec<Stmt>,
+    /// Whether `body` holds the statements of several functions, so any of them may be the last one of its function.
+    pub is_joined: bool,
     /// Where its body starts.
     pub at: Position,
 }
@@ -32,7 +34,7 @@ impl FunctionIndex {
     }
 }
 
-/// The functions of `ast`.
+/// The functions of `ast`, in the order of the text: the engine keeps them in one that changes from build to build.
 ///
 /// The engine keeps the type of a body to itself, but it walks through one: a tree with only that function in it gives
 /// its statements. The filter of `clone_functions_only_filtered` does nothing in Rhai 1.27, so `retain_functions` picks
@@ -49,14 +51,18 @@ pub fn functions(ast: &AST) -> Vec<Function> {
             }
             true
         });
+        body.sort_by_key(Stmt::position);
         Function {
+            is_joined: ast.iter_fn_def().filter(|other| is_it(&other.name, other.params.len())).count() > 1,
             name: function.name.to_string(),
             params: function.params.iter().map(ToString::to_string).collect(),
             body,
             at: function.body.start_position(),
         }
     });
-    made.collect()
+    let mut made: Vec<_> = made.collect();
+    made.sort_by(|one, other| (one.at, &one.name, &one.params).cmp(&(other.at, &other.name, &other.params)));
+    made
 }
 
 /// The lines of a text.
@@ -108,6 +114,21 @@ mod tests {
         let mut sizes: Vec<_> = functions(&ast).iter().map(|function| function.body.len()).collect();
         sizes.sort_unstable();
         assert_eq!(sizes, [1, 2, 3, 4], "none has the statements of another");
+    }
+
+    #[test]
+    fn the_functions_stand_in_the_order_of_the_text() {
+        let text: String = (0..40)
+            .map(|number| format!("fn int.of{number}() {{ {number}; }} fn string.of{number}() {{ 1; }}\n"))
+            .collect();
+        let ast = engine(&Limits::default()).compile(text).expect("it is right");
+        let made = functions(&ast);
+        let names: Vec<_> = made.iter().map(|function| function.name.clone()).collect();
+        let written: Vec<_> = (0..80).map(|index| format!("of{}", index / 2)).collect();
+        assert_eq!(names, written);
+        assert!(made.iter().all(|function| function.is_joined), "each name stands twice");
+        let is_sorted = |function: &Function| function.body.is_sorted_by_key(Stmt::position);
+        assert!(made.iter().all(is_sorted), "and so do the statements of both");
     }
 
     #[test]
