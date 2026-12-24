@@ -215,7 +215,12 @@ impl Bench {
 
     /// Starts the script on the demo at `revision`: the run and its events.
     async fn run(&self, revision: ScriptRevision) -> Result<(ScriptRunId, ItemStream<ScriptRunEventOwned>), ExitError> {
-        let spec = ScriptRunSpec { script: self.script, revision, on: ScriptRunOn::Demo, seen: false };
+        let spec = ScriptRunSpec {
+            script: self.script,
+            revision,
+            on: ScriptRunOn::Demo,
+            seen: false,
+        };
         let run = self.served().scripts().run(&person(), spec).await.map_err(refused)?;
         let ((), events) = self.served().scripts().follow(&person(), run).await.map_err(refused)?.map_err(refused)?;
         Ok((run, events))

@@ -239,15 +239,11 @@ impl StoreSamples {
             return Ok(false);
         }
         let mut next = range.start;
-        for node in self.nodes(level, &range)? {
-            let end = node.first.saturating_add(node.items.get());
-            if node.first < next || end > range.end {
-                continue;
-            }
+        for node in apart(self.nodes(level, &range)?, &range) {
             if !(self.walk(next..node.first, lower, on)? && self.give(&node, lower, on)?) {
                 return Ok(false);
             }
-            next = end;
+            next = node.first.saturating_add(node.items.get());
         }
         self.walk(next..range.end, lower, on)
     }
@@ -313,6 +309,19 @@ impl StoreSamples {
         }
         Ok(on)
     }
+}
+
+/// Those of `nodes`, which are in order, that lie in `range` whole and behind the one before.
+fn apart(nodes: Vec<Node>, range: &Range<u64>) -> impl Iterator<Item = Node> {
+    let (mut next, last) = (range.start, range.end);
+    nodes.into_iter().filter(move |node| {
+        let end = node.first.saturating_add(node.items.get());
+        let is_apart = node.first >= next && end <= last;
+        if is_apart {
+            next = end;
+        }
+        is_apart
+    })
 }
 
 /// The highest of `levels` whose nodes fit into `size` samples, and those below it; `None` where the samples are read.

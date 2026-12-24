@@ -6,10 +6,10 @@ use crate::output::clipped;
 use std::collections::BTreeSet;
 use sw_api_types::ActorId;
 
-/// Most lines kept of those an agent took away.
-const GONE_MAX: usize = 5;
+/// Most lines kept of those an agent took away, and most said of those it wrote.
+const LINES_MAX: usize = 5;
 /// Longest text kept of such a line, in bytes.
-const GONE_LINE_MAX: usize = 64;
+const LINE_MAX: usize = 64;
 
 /// What happened to a script since the person last ran it.
 #[derive(Debug, Clone, Default)]
@@ -43,8 +43,8 @@ impl Since {
         if agent.is_some() {
             self.is_unshown = true;
             for line in compared.gone.into_iter().map(str::trim).filter(|line| !line.is_empty()) {
-                if self.gone.len() < GONE_MAX {
-                    self.gone.push(clipped(line, GONE_LINE_MAX).to_owned());
+                if self.gone.len() < LINES_MAX {
+                    self.gone.push(clipped(line, LINE_MAX).to_owned());
                 } else {
                     self.is_cut = true;
                 }
@@ -59,14 +59,16 @@ impl Since {
         &self.lines
     }
 
-    /// What an agent changed or took away, in words; `None` when all lines are still there.
-    pub(crate) fn taken_away(&self) -> Option<String> {
-        let gone: Vec<_> = self.gone.iter().map(|line| format!("`{line}`")).collect();
-        let more = if self.is_cut { " and more" } else { "" };
-        (!gone.is_empty()).then(|| {
-            let gone = gone.join(", ");
-            format!("an agent changed or took away lines since the person last ran the script: {gone}{more}")
-        })
+    /// What agents did to the script of the text `text`, in words: a sentence of the lines that went, one of those that
+    /// came. None where it is as the person ran it.
+    pub(crate) fn by_agents(&self, text: &str) -> Vec<String> {
+        let mut marked = text.lines().zip(&self.lines).filter(|(_, agent)| agent.is_some());
+        let mut came = marked.by_ref().map(|(line, _)| line.trim()).filter(|line| !line.is_empty());
+        let first: Vec<_> = came.by_ref().take(LINES_MAX).map(|line| clipped(line, LINE_MAX)).collect();
+        let went = said("an agent changed or took away lines since the person last ran the script", (&self.gone, self.is_cut));
+        let is_cut = came.next().is_some();
+        let came = said("an agent wrote these lines since then, or took away what stood before them", (&first, is_cut));
+        went.into_iter().chain(came).collect()
     }
 
     /// Whether the person saw that it does `now`. What only reads needs no look.
@@ -87,6 +89,13 @@ impl Since {
         self.gone.clear();
         self.is_cut = false;
     }
+}
+
+/// The sentence `what` with `lines` quoted, and that there are more where `is_cut`; `None` for no line.
+fn said(what: &str, (lines, is_cut): (&[impl AsRef<str>], bool)) -> Option<String> {
+    let quoted: Vec<_> = lines.iter().map(|line| format!("`{}`", line.as_ref())).collect();
+    let more = if is_cut { " and more" } else { "" };
+    (!quoted.is_empty()).then(|| format!("{what}: {}{more}", quoted.join(", ")))
 }
 
 #[cfg(test)]
@@ -127,25 +136,39 @@ mod tests {
     fn a_persons_own_edit_needs_no_look() {
         let since = ran("supply.set(3.3)").changed(("supply.set(3.3)", "supply.set(5)"), None);
         assert!(since.saw(&does()), "they wrote it");
-        assert_eq!(since.taken_away(), None, "and they know what went");
+        assert!(since.by_agents("supply.set(5)").is_empty(), "and they know what they wrote");
     }
 
     #[test]
     fn a_line_an_agent_took_away_is_said_until_the_person_runs_it() {
         let (was, now) = ("on_end(off);\n\nsupply.on();", "supply.on();");
         let mut since = ran(was).changed((was, now), AGENT);
-        let said = since.taken_away().expect("a line went");
-        assert!(said.contains("`on_end(off);`") && !said.contains("``"), "the line, and no blank one: {said}");
+        let said = since.by_agents(now);
+        assert!(said[0].contains("`on_end(off);`") && !said[0].contains("``"), "the line, and no blank one: {said:?}");
         assert_eq!(since.lines(), [AGENT], "the line after it is marked");
         since.runs();
-        assert_eq!((since.taken_away(), since.lines()), (None, &[None][..]), "the person ran it");
+        assert_eq!((since.by_agents(now), since.lines()), (Vec::new(), &[None][..]), "the person ran it");
     }
 
     #[test]
     fn what_is_said_of_a_long_change_is_short_and_says_that_there_is_more() {
         let was: String = (0..100).map(|line| format!("{line}{}\n", "x".repeat(1_000))).collect();
-        let said = ran(&was).changed((&was, ""), AGENT).taken_away().expect("all went");
-        assert!(said.len() <= sw_script_api::MESSAGE_MAX, "{} bytes fit a finding", said.len());
-        assert!(said.ends_with("and more"), "{said}");
+        let went = ran(&was).changed((&was, ""), AGENT).by_agents("");
+        let came = ran("").changed(("", &was), AGENT).by_agents(&was);
+        for said in [went, came] {
+            let [said] = said.as_slice() else { panic!("one sentence: {said:?}") };
+            assert!(said.len() <= sw_script_api::MESSAGE_MAX, "{} bytes fit a finding", said.len());
+            assert!(said.ends_with("and more"), "{said}");
+        }
+    }
+
+    #[test]
+    fn a_line_an_agent_only_added_is_said() {
+        let (was, now) = ("supply.on();", "let limit = 20;\n\nsupply.on();");
+        let mut since = ran(was).changed((was, now), AGENT);
+        let said = since.by_agents(now);
+        assert!(matches!(said.as_slice(), [came] if came.ends_with(": `let limit = 20;`")), "that line alone: {said:?}");
+        since.runs();
+        assert!(since.by_agents(now).is_empty(), "the person ran it with that line");
     }
 }

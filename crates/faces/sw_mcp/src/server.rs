@@ -438,7 +438,7 @@ impl ServerHandler for Session {
         };
         let result = match outcome {
             Ok(content) => CallToolResult::success(content),
-            Err(error) => CallToolResult::error(vec![ContentBlock::text(error.to_string())]),
+            Err(error) => CallToolResult::error(error_content(&error)),
         };
         Ok(result.into())
     }

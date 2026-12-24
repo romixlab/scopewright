@@ -383,7 +383,9 @@ fn declared(resource: &Resource<'_>) -> Effects {
 
 /// The path of `resource` as the actors know it: below its device's `role`, or an app command's.
 fn path_of(resource: &Resource<'_>, role: Option<&str>) -> String {
-    let (Some(mount), Some(role)) = (resource.mount, role) else { return app_path(resource) };
+    let (Some(mount), Some(role)) = (resource.mount, role) else {
+        return app_path(resource);
+    };
     let below = resource.path.and_then(|path| path.get(mount.api_path.len()..)).unwrap_or_default();
     device_path(role, mount.api, below)
 }

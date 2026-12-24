@@ -74,6 +74,15 @@ impl FaceError {
     fn model(what: &'static str) -> Self {
         Self::Model(what.into())
     }
+
+    /// Whether its text may hold what a device, a file or a script wrote. The others are the face's own words, which
+    /// tell the agent what to do instead.
+    pub(crate) fn is_data(&self) -> bool {
+        match self {
+            Self::Json(_) | Self::Schema(_) | Self::Call(_) | Self::Model(_) => true,
+            Self::Request(_) | Self::Topic(_) | Self::Lookup(_) | Self::NotRead { .. } | Self::Count { .. } | Self::TooBig { .. } => false,
+        }
+    }
 }
 
 impl From<LookupError> for FaceError {

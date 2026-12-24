@@ -562,13 +562,19 @@ mod tests {
             };
             let (look, mut coloured) = (Look::of(ui), Coloured::default());
             let galley = coloured.galley(ui, "let a = 1;\nlet if = 2;\nb", (&[fault], &look));
-            let rows = Rows { galley, at: pos2(20.0, 10.0), across: egui::Rangef::new(0.0, 100.0) };
+            let rows = Rows {
+                galley,
+                at: pos2(20.0, 10.0),
+                across: egui::Rangef::new(0.0, 100.0),
+            };
             let is_plain = |job: &LayoutJob| job.sections.iter().all(|section| section.format.underline == Stroke::NONE);
             assert!(is_plain(&rows.galley.job), "an underline of the text stands below the message");
             let line = rows.of_line(2).expect("three lines");
             assert!(line.height() > look.row, "the message has its room");
             let drawn: Vec<Shape> = coloured.unders(&rows, &look).collect();
-            let [Shape::LineSegment { points: [from, to], stroke }] = drawn.as_slice() else { panic!("{drawn:?}") };
+            let [Shape::LineSegment { points: [from, to], stroke }] = drawn.as_slice() else {
+                panic!("{drawn:?}")
+            };
             assert_eq!((from.x, to.x), (rows.of_character(CharIndex(15)).left(), rows.of_character(CharIndex(17)).left()));
             assert!(from.y == to.y && from.y > line.top() + look.row / 2.0 && from.y < line.top() + look.row);
             assert_eq!(stroke.color, look.inks.error);

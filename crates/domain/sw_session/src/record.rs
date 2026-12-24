@@ -178,3 +178,29 @@ fn withdraw(captures: &Captures, open: Option<FactRef>, track: TrackId) {
         crate::tapes::not_shown(&error);
     }
 }
+
+impl Tapes {
+    /// Why `track` does not record at `at`; `None` while it records, before it first did, and where this session does
+    /// not know.
+    pub fn why_stopped(&self, track: TrackRef, at: SessionTime) -> Option<Stopped> {
+        if self.live_since(track).is_some_and(|since| since.raw() <= at.raw()) {
+            return None;
+        }
+        self.stops.why(track, at)
+    }
+
+    /// The source `track` waits for while it records, as its device's role and stream: `pw0 · uart[0].received`;
+    /// `None` for a track that does not record. Whether an item came already the store says.
+    pub fn waits_for(&self, track: TrackRef) -> Option<String> {
+        self.live_since(track)?;
+        let (_, run) = self.run(track.run)?;
+        let device = run.devices.iter().find(|device| device.id == track.track)?;
+        Some(format!("{} · {}", device.source.role, device.source.stream.name))
+    }
+
+    /// Since when the running recording writes `track`; `None` where it does not.
+    fn live_since(&self, TrackRef { run, track }: TrackRef) -> Option<SessionTime> {
+        let (_, run) = self.run(run)?;
+        run.live.iter().find(|live| live.stretch.track == track).map(|live| live.stretch.since)
+    }
+}

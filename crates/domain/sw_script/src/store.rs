@@ -213,13 +213,14 @@ impl Store {
         Ok(self.kept(script)?.since.lines())
     }
 
-    /// What an agent changed or took away in `script` since the person last ran it, in words; `None` for nothing.
+    /// What agents did to `script` since the person last ran it, in words: the lines that went, the lines that came.
     ///
     /// # Errors
     ///
     /// [ScriptsError::UnknownScript].
-    pub fn taken_away(&self, script: ScriptId) -> Result<Option<String>, ScriptsError> {
-        Ok(self.kept(script)?.since.taken_away())
+    pub fn by_agents(&self, script: ScriptId) -> Result<Vec<String>, ScriptsError> {
+        let kept = self.kept(script)?;
+        Ok(kept.since.by_agents(&kept.text))
     }
 
     /// The number of a new script: the one after the greatest given. A project from elsewhere may say that the greatest

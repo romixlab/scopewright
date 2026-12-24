@@ -6,7 +6,7 @@ use crate::item::item as user_item;
 use crate::items::{Editor, ItemError};
 use crate::run::Run;
 use crate::stored::{self, Parts};
-use crate::tape::Tape;
+use crate::tape::{ClipRun, Tape};
 use crate::tape_error::TapeError;
 use crate::{FileRun, Joins, Tapes};
 use std::collections::BTreeMap;
@@ -23,14 +23,6 @@ pub struct Clip {
     pub at: TapeRun,
     /// The entry of the project track, which an undo takes back.
     pub entry: EntryRef,
-}
-
-/// How a clip's run shows, and the run itself while an undo keeps it off the tapes.
-pub(crate) struct ClipRun {
-    tracks: Vec<TrackId>,
-    /// What it shows over, on its own clock.
-    over: (ClockKey, TickSpan),
-    off: Option<Run>,
 }
 
 impl Tapes {

@@ -181,11 +181,7 @@ fn printed(value: f64) -> String {
 /// For NaN and infinity.
 pub fn number_of(quantity: &DynQuantity) -> Result<f64, String> {
     // the number of a point of a scale counts from the scale's zero
-    let exact = if quantity.origin.is_none() {
-        in_own_unit(quantity)
-    } else {
-        None
-    };
+    let exact = if quantity.origin.is_none() { in_own_unit(quantity) } else { None };
     exact.and_then(Decimal::to_f64).map_or_else(|| finite(quantity.to_f64()), Ok)
 }
 
@@ -293,11 +289,7 @@ pub fn product(a: &DynQuantity, b: &DynQuantity, is_over: bool) -> Result<Worked
 /// The dimension of the product or the quotient.
 fn dim_of(a: &DynQuantity, b: &DynQuantity, is_over: bool) -> Option<DimOwned> {
     let (a, b) = a.unit.dim().zip(b.unit.dim())?;
-    if is_over {
-        a.checked_div(&b)
-    } else {
-        a.checked_mul(&b)
-    }
+    if is_over { a.checked_div(&b) } else { a.checked_mul(&b) }
 }
 
 /// The product or the quotient in the unit of SI.

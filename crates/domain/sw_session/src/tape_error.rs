@@ -111,3 +111,18 @@ impl core::error::Error for TrackError {
         }
     }
 }
+
+/// Scripts and agents added what they may to the session.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AddedFull {
+    /// How much they may add.
+    pub max: Count<Byte, u64>,
+}
+
+impl core::fmt::Display for AddedFull {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "scripts and agents may add {} bytes to this session, and this would go past it", self.max.get())
+    }
+}
+
+impl core::error::Error for AddedFull {}

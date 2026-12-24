@@ -75,7 +75,7 @@ pub struct Tapes {
     /// The runs of made tracks an undo took back, closed, for a redo (SCR-1).
     pub(crate) aside: Vec<Run>,
     /// The clips of this session, those an undo took off the tapes included (SCR-1).
-    pub(crate) clips: std::collections::BTreeMap<RunId, crate::clip::ClipRun>,
+    pub(crate) clips: std::collections::BTreeMap<RunId, crate::tape::ClipRun>,
     /// What scripts and agents added to the session ([Self::count_added], SCR-1).
     pub(crate) added: Count<Byte, u64>,
 }

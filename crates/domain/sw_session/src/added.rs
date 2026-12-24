@@ -1,6 +1,7 @@
 //! How much scripts and agents add to a session (SCR-1): one budget for all of them, so that what they write never
 //! fills the disk, nor pushes a recording out of a store that drops its oldest data.
 
+use crate::tape_error::AddedFull;
 use crate::tapes::Tapes;
 use sw_capture::Captures;
 use ww_si::Count;
@@ -10,21 +11,6 @@ use ww_si::units::Byte;
 const ADDED_MAX: Count<Byte, u64> = Count::new(4 << 30);
 /// In a store that drops its oldest data they add at most one part in this many of its RAM limit.
 const DROPPING_PART: u64 = 4;
-
-/// Scripts and agents added what they may to the session.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct AddedFull {
-    /// How much they may add.
-    pub max: Count<Byte, u64>,
-}
-
-impl core::fmt::Display for AddedFull {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        write!(f, "scripts and agents may add {} bytes to this session, and this would go past it", self.max.get())
-    }
-}
-
-impl core::error::Error for AddedFull {}
 
 impl Tapes {
     /// Counts `bytes` a script or an agent is about to add to the session, whichever call or job writes them.

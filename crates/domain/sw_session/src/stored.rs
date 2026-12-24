@@ -185,6 +185,23 @@ fn stored_run(run: &Run) -> TapeRun {
     }
 }
 
+impl Tapes {
+    /// Drops every run no saved tape lists, such as a recording discarded: off its tape, off the timeline and hidden in
+    /// the store. What it covered shows again, and no result over it shows; its bytes stay until the project is
+    /// compacted. Call it once [Self::take_back] took back what moved runs between tapes.
+    ///
+    /// # Errors
+    ///
+    /// [TapeError::Capture] when the store does not hide a run; the runs before it are gone.
+    pub fn drop_unsaved_runs(&mut self) -> Result<(), TapeError> {
+        let state = self.captures().store().project().state();
+        let saved: BTreeSet<RunId> = tape_items(&state).iter().flat_map(|(_, tape)| runs_of(tape)).map(|run| run.run).collect();
+        let runs = self.list().iter().flat_map(Tape::runs).map(Run::id);
+        let unsaved: Vec<RunId> = runs.filter(|run| !saved.contains(run)).collect();
+        unsaved.into_iter().try_for_each(|run| self.drop_run(run))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use crate::fixtures::{act, all, at, doer, name, start, start_on};

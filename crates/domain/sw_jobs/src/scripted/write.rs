@@ -352,9 +352,9 @@ fn whole_ns(period: Nanos<i64>) -> Ratio64 {
     u64::try_from(period.get()).ok().and_then(Ratio64::int).unwrap_or(Ratio64::ONE)
 }
 
-/// How far off its place a value on a grid of `period` ns may lie, in ns.
-fn off_max(period: i128) -> i128 {
-    period * i128::from(PLACE_OFF_MAX.get()) / i128::from(WHOLE.get())
+/// How far off its place a value on a grid of `period` may lie, in ns.
+fn off_max(period: Nanos<i64>) -> i128 {
+    i128::from(period.get()) * i128::from(PLACE_OFF_MAX.get()) / i128::from(WHOLE.get())
 }
 
 /// `points` in order of their ticks, the last one of each tick.
@@ -379,7 +379,7 @@ fn even(points: &[(i64, f64)]) -> Option<Ratio64> {
     if steps < 1 || whole < steps {
         return None;
     }
-    let off_max = off_max(whole / steps).max(1);
+    let off_max = off_max(Nanos::new(i64::try_from(whole / steps).unwrap_or(i64::MAX))).max(1);
     let on_its_place = |(at, (tick, _)): (i128, &(i64, f64))| {
         let place = i128::from(*first) + at * whole / steps;
         (i128::from(*tick) - place).abs() <= off_max
@@ -401,7 +401,7 @@ fn smallest_distance(points: &[(i64, f64)]) -> Nanos<i64> {
 /// No two points are nearer than the period, so one that is off its place is past it, and a new grid begins more than a
 /// period after the last place, as the store asks.
 fn grids(points: &[(i64, f64)], period: Nanos<i64>) -> Vec<core::ops::Range<usize>> {
-    let off_max = off_max(period.get().into());
+    let off_max = off_max(period);
     let mut grids: Vec<core::ops::Range<usize>> = Vec::new();
     let mut place = 0_i64;
     for (at, (tick, _)) in points.iter().enumerate() {

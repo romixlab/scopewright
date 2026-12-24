@@ -161,8 +161,8 @@ struct Read {
     text: ScriptTextOwned,
     /// The agent behind each line.
     lines: Vec<Option<ActorId>>,
-    /// What an agent changed or took away, in words.
-    taken_away: Option<String>,
+    /// What agents did to it, in words.
+    by_agents: Vec<String>,
 }
 
 /// A script about to run, read and checked.
@@ -205,8 +205,8 @@ impl<'a> ScriptsArea<'a> {
         let (store, known) = texts.read(session.id);
         let text = store.get(script, known).map_err(CallError::Api)?;
         let lines = store.lines(script).map_err(CallError::Api)?.to_vec();
-        let taken_away = store.taken_away(script).map_err(CallError::Api)?;
-        Ok(Read { text, lines, taken_away })
+        let by_agents = store.by_agents(script).map_err(CallError::Api)?;
+        Ok(Read { text, lines, by_agents })
     }
 
     /// Writes the text `plan` gives, and keeps it on this PC when it is known from now on. Returns its number and its
@@ -394,9 +394,9 @@ impl sw_script_api::Scripts for ScriptsArea<'_> {
     async fn check(&self, cx: &CallContext, script: ScriptId) -> Reply<CheckReportOwned> {
         let (language, _) = self.language()?;
         let session = self.here(cx).await?;
-        let Read { text, lines, taken_away } = self.text(&session, script)?;
+        let Read { text, lines, by_agents } = self.text(&session, script)?;
         let (_, mut checked) = self.checked(cx, &language, &text).await?;
-        check::taken_away(&mut checked, taken_away);
+        check::by_agents(&mut checked, by_agents);
         let is_seen = locked(&self.process.scripts.texts).saw(session.id, &text, &listed(&checked.calls));
         Ok(check::report(&checked, text.info.revision, is_seen.map_err(CallError::Api)?, &|at| {
             writer_of(&lines, at)

@@ -98,3 +98,13 @@ impl Tape {
         self.stored = false;
     }
 }
+
+/// How a clip's run shows, and the run itself while an undo keeps it off the tapes.
+pub(crate) struct ClipRun {
+    /// The tracks it copied.
+    pub(crate) tracks: Vec<TrackId>,
+    /// What it shows over, on its own clock.
+    pub(crate) over: (ClockKey, TickSpan),
+    /// The run, while an undo keeps it off the tapes.
+    pub(crate) off: Option<Run>,
+}

@@ -10,7 +10,7 @@
 //! A project may come from anyone. [Tapes::scripts] leaves out what it cannot take, says why, and never changes it.
 
 use crate::item::put_payload;
-use crate::items::{Editor, ItemError, Placed};
+use crate::items::{Editor, ItemError, Placed, is_note};
 use crate::tape_error::TapeError;
 use crate::tapes::Tapes;
 use std::collections::BTreeSet;
@@ -74,6 +74,16 @@ pub struct StoredScripts {
 }
 
 impl Tapes {
+    /// Whether the project holds a comment, a marker or a script.
+    pub fn has_items(&self) -> bool {
+        self.captures()
+            .store()
+            .project()
+            .user_items()
+            .iter()
+            .any(|(item, _)| is_note(&item.payload) || is_script(item))
+    }
+
     /// How many entries the project took since it was opened: while it is the same, [Self::scripts] is too.
     pub fn project_version(&self) -> u64 {
         self.captures().store().project().version()

@@ -460,7 +460,9 @@ async fn decode_all(mut following: Following, mut turn: Option<Turn>, stopped: &
 
 /// Drops the tracks `following` made, unless its session is gone.
 async fn close(following: Following) -> Result<(), String> {
-    let Some(session) = following.session.upgrade() else { return Ok(()) };
+    let Some(session) = following.session.upgrade() else {
+        return Ok(());
+    };
     let held = Arc::clone(&session);
     let dropped = blocking(&*session.tasks, TASK, move || following.drop_all(&held)).await;
     session.note(ChangeKind::Sources);

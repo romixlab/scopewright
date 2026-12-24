@@ -70,6 +70,12 @@ impl Reply {
     }
 }
 
+/// `error` as a tool's content: its text, then [DATA] when others may have written it.
+pub(crate) fn error_content(error: &FaceError) -> Vec<ContentBlock> {
+    let mark = error.is_data().then(|| ContentBlock::text(DATA));
+    core::iter::once(ContentBlock::text(error.to_string())).chain(mark).collect()
+}
+
 /// Whether `json` holds a text: a device, a file or a script may have written it.
 fn has_text(json: &Value) -> bool {
     match json {

@@ -244,7 +244,9 @@ fn all_lines_of_a_fast_script_are_shown() {
     let session = Session::start();
     let mut h = session.opened(session.script("fast", ScriptUse::Program, "for n in 0..3000 { print(n); }"));
     h.get_by_label("Run").click();
-    until(&mut h, "every line", |h| shows(h, "done after") && shows(h, "3\u{2009}000 lines") && !shows(h, "newest "));
+    until(&mut h, "every line", |h| {
+        shows(h, "done after") && shows(h, "3\u{2009}000 lines") && !shows(h, "newest ")
+    });
 }
 
 #[test]

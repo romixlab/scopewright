@@ -2,7 +2,6 @@
 
 use super::{INTERRUPTED, Output, Stopping, broken, place};
 use serde_json::{Value, json};
-use std::io::Write as _;
 use std::process::ExitCode;
 use sw_script_api::{OutputLineOwned, ScriptErrorOwned, ScriptRunEventOwned, ScriptRunOwned, ScriptRunStateOwned};
 use vc_ui::{ExitError, Paint, Untrusted};
