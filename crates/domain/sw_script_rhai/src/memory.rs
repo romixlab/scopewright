@@ -4,18 +4,21 @@
 //! a `let`, so [Looks] puts a `let` of its own at the start of each loop and each function, and before each statement
 //! that calls something: a function sees only its own variables, so what its caller holds is counted before the call.
 //! There [Memory] looks: most of the time it only counts the values that could be large, and it walks them when those
-//! could pass the limit.
+//! could pass the limit. In a loop it walks again only what the loop can change ([loops]), and a walk counts as steps.
 //!
 //! Between two looks, one statement can still fill the variables it names, each up to Rhai's limit of one value.
 
+mod loops;
+
 use crate::engine::{Failed, compile, names_after_a_dot};
 use crate::meter::{Meter, Over};
+use loops::{At, Found, Loops};
 use rhai::grain::Program;
-use rhai::{AST, ASTNode, Array, Blob, Dynamic, Engine, EvalAltResult, FnPtr, Map, Position, Scope, Stmt, Token};
+use rhai::{AST, Array, Blob, Dynamic, Engine, EvalAltResult, FnPtr, Map, Position, Scope, Token};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
-use sw_script::{Fault, FaultKind, Limits};
+use sw_script::{Fault, FaultKind, Limits, Steps};
 use sw_script_api::TextPlace;
 use ww_si::Count;
 use ww_si::units::Byte;
@@ -25,7 +28,11 @@ pub const DEPTH_MAX: u32 = 2_000;
 /// Bytes of a value that holds nothing: its own, and its part of what a list keeps free.
 const PLAIN: u64 = 32;
 /// Bytes of an entry of a map beside its value: its name and its part of the tree.
-const ENTRY: u64 = 64;
+const ENTRY: u64 = 80;
+/// Bytes of a map that is not empty beside its entries: it takes room for eleven at once.
+const MAP: u64 = 450;
+/// Values walked that count as one step.
+const VALUES_PER_STEP: u64 = 16;
 /// Most looks between two walks in a text whose closures capture: one kept in a list hides what it holds from a count.
 const LOOKS_MAX: u32 = 64;
 
@@ -45,9 +52,26 @@ struct Walk {
     /// The captured values seen, by their address: a closure can capture itself.
     // spirit-level: allow(exact-units-plain-number) addresses, compared and nothing else
     seen: BTreeSet<usize>,
+    /// The values met.
+    // spirit-level: allow(exact-units-plain-number) a count of values, turned into steps
+    values: u64,
+    /// Whether a function or a captured value was met: what it holds can change from elsewhere.
+    is_open: bool,
 }
 
 impl Walk {
+    fn new(bytes: u64, max: u64) -> Self {
+        Self { bytes, max, seen: BTreeSet::new(), values: 0, is_open: false }
+    }
+
+    /// Adds a variable, and gives its bytes; `is_open` is about it alone.
+    fn variable(&mut self, value: &Dynamic) -> Result<u64, Refused> {
+        let before = self.bytes;
+        self.is_open = false;
+        self.value(value, 0)?;
+        Ok(self.bytes - before)
+    }
+
     fn add(&mut self, bytes: u64) -> Result<(), Refused> {
         self.bytes = self.bytes.saturating_add(bytes);
         if self.bytes > self.max { Err(Refused::Large) } else { Ok(()) }
@@ -57,8 +81,10 @@ impl Walk {
         if depth > DEPTH_MAX {
             return Err(Refused::Deep);
         }
+        self.values += 1;
         self.add(PLAIN)?;
         if value.is_shared() {
+            self.is_open = true;
             // one that is being written now is passed over: the next walk sees it
             let Some(inner) = value.read_lock::<Dynamic>() else { return Ok(()) };
             if self.seen.insert(std::ptr::from_ref::<Dynamic>(&inner).addr()) {
@@ -70,12 +96,14 @@ impl Walk {
             return list.iter().try_for_each(|item| self.value(item, depth + 1));
         }
         if let Some(map) = value.read_lock::<Map>() {
+            self.add(if map.is_empty() { 0 } else { MAP })?;
             return map.iter().try_for_each(|(name, item)| {
                 self.add(ENTRY + name.len() as u64)?;
                 self.value(item, depth + 1)
             });
         }
         if let Some(function) = value.read_lock::<FnPtr>() {
+            self.is_open = true;
             return function.iter_curry().try_for_each(|captured| self.value(captured, depth + 1));
         }
         self.add(plain(value))
@@ -91,7 +119,7 @@ fn plain(value: &Dynamic) -> u64 {
 
 /// The bytes `value` holds, when at most `max`.
 pub fn size(value: &Dynamic, max: Count<Byte, u64>) -> Result<Count<Byte, u64>, Refused> {
-    let mut walk = Walk { bytes: 0, max: max.get(), seen: BTreeSet::new() };
+    let mut walk = Walk::new(0, max.get());
     walk.value(value, 0)?;
     Ok(Count::new(walk.bytes))
 }
@@ -99,16 +127,21 @@ pub fn size(value: &Dynamic, max: Count<Byte, u64>) -> Result<Count<Byte, u64>, 
 /// The most bytes one list or map holds within `limits`: Rhai counts what is nested in it too.
 pub fn value_max(limits: &Limits) -> Count<Byte, u64> {
     let items = u64::from(limits.list_max.get()) * PLAIN;
-    let entries = u64::from(limits.map_max.get()) * (PLAIN + ENTRY);
+    let entries = u64::from(limits.map_max.get()) * (PLAIN + ENTRY + MAP);
     Count::new(items + entries + u64::from(limits.text_max.get()))
 }
 
 /// What the variables of one function hold.
-#[derive(Clone, Copy, Default)]
+#[derive(Default)]
 struct Level {
     bytes: u64,
     /// Whether they were walked; else `bytes` is the most they can hold.
     is_walked: bool,
+    /// The outermost loop of the last look; 0 outside of loops.
+    // spirit-level: allow(exact-units-plain-number) the number of a loop, compared and nothing else
+    in_loop: usize,
+    /// The bytes of the variables that loop keeps, as walked in it, by their place in the scope.
+    kept: BTreeMap<usize, u64>,
 }
 
 /// What is known of the variables at the last looks.
@@ -117,6 +150,9 @@ struct Seen {
     /// Looks since the last walk.
     // spirit-level: allow(exact-units-plain-number) a count of looks, compared with its limit
     since: u32,
+    /// Values walked in all.
+    // spirit-level: allow(exact-units-plain-number) a count of values, turned into steps
+    walked: u64,
     /// Each function that runs, the outermost first.
     levels: Vec<Level>,
 }
@@ -129,26 +165,28 @@ pub struct Memory {
     value_max: u64,
     /// Whether a closure captures: what it holds is in no limit of Rhai.
     captures: bool,
+    loops: Loops,
     meter: Arc<Meter>,
     seen: Mutex<Seen>,
 }
 
 impl Memory {
     /// Bounds the variables of the programs `engine` runs to `limits`; `looks` were put into the text.
-    pub fn install(engine: &mut Engine, limits: &Limits, looks: &Looks, meter: Arc<Meter>) -> Arc<Self> {
+    fn install(engine: &mut Engine, limits: &Limits, looks: &mut Looks, meter: Arc<Meter>) -> Arc<Self> {
         let memory = Arc::new(Self {
             max: AtomicU64::new(limits.memory_max.get()),
             outside: AtomicU64::new(0),
             value_max: value_max(limits).get(),
             captures: looks.captures,
+            loops: std::mem::take(&mut looks.loops),
             meter,
             seen: Mutex::default(),
         });
         let looking = memory.clone();
         #[expect(deprecated, reason = "Rhai marks this hook as one that may change; its version is pinned")]
-        engine.on_def_var(move |is_running, _, context| {
+        engine.on_def_var(move |is_running, variable, context| {
             if is_running {
-                looking.look(context.scope(), context.call_level())?;
+                looking.look(context.scope(), context.call_level(), variable.name())?;
             }
             Ok(true)
         });
@@ -175,39 +213,91 @@ impl Memory {
         fits
     }
 
-    /// Ends the program when its variables, `scope` those of the function at `level`, hold too much.
+    /// Whether `value`, which a script keeps between its calls and no look sees, is within the limit by itself; the
+    /// caller ends the script when it is not.
+    #[must_use]
+    pub fn keeps(&self, value: &Dynamic) -> bool {
+        let at_most = match value.read_lock::<Map>() {
+            Some(map) => map.iter().fold(PLAIN + MAP, |sum, (name, item)| {
+                sum.saturating_add(ENTRY + name.len() as u64).saturating_add(self.at_most(item, true))
+            }),
+            None => self.at_most(value, true),
+        };
+        let max = self.max.load(Ordering::Relaxed);
+        if at_most <= max && !self.captures {
+            return true;
+        }
+        let walked = size(value, Count::new(max));
+        if let Err(why) = walked {
+            self.meter.over(if why == Refused::Deep { Over::Depth } else { Over::Memory });
+        }
+        walked.is_ok()
+    }
+
+    /// Notes the loop of the look `name` in `own`, and whether what is kept there is true now.
+    fn turn(&self, own: &mut Level, name: &str) -> bool {
+        // a `let` that could be after the loop knows nothing of the variables
+        let Some(number) = self.loops.of_look(name) else { return self.loops.defines(own.in_loop, name) };
+        if number == 0 || number != own.in_loop {
+            *own = Level { in_loop: number, ..Level::default() };
+        }
+        number > 0
+    }
+
+    /// Ends the program when its variables, `scope` those of the function at `level`, hold too much. It defines `name`
+    /// now, a look or a variable of the text.
     // spirit-level: allow(exact-units-plain-number) Rhai's depth of calls, used as a place in `levels`
-    fn look(&self, scope: &Scope<'_>, level: usize) -> Result<(), Failed> {
+    fn look(&self, scope: &Scope<'_>, level: usize, name: &str) -> Result<(), Failed> {
         let outside = self.outside.load(Ordering::Relaxed);
         let max = self.max.load(Ordering::Relaxed).saturating_sub(outside);
         let mut seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
-        seen.levels.resize(level + 1, Level::default());
-        let outer = |seen: &Seen, all: bool| {
-            let counted = seen.levels[..level].iter().filter(|level| all || level.is_walked);
+        seen.levels.resize_with(level + 1, Level::default);
+        let mut own = seen.levels.pop().unwrap_or_default();
+        let is_in_loop = self.turn(&mut own, name);
+        let known = |own: &Level, place: usize| own.kept.get(&place).copied().filter(|_| is_in_loop);
+        let bytes = places(scope).fold(0_u64, |sum, (place, _, value)| {
+            sum.saturating_add(known(&own, place).unwrap_or_else(|| self.at_most(value, true)))
+        });
+        let outer = |all: bool| {
+            let counted = seen.levels.iter().filter(|level| all || level.is_walked);
             counted.fold(0_u64, |sum, level| sum.saturating_add(level.bytes))
         };
-        let bytes = scope.iter_raw().fold(0_u64, |sum, (_, _, value)| sum.saturating_add(self.at_most(value, true)));
         let is_known = !self.captures || seen.since < LOOKS_MAX;
-        if is_known && outer(&seen, true).saturating_add(bytes) <= max {
+        if is_known && outer(true).saturating_add(bytes) <= max {
             seen.since += u32::from(self.captures);
-            seen.levels[level] = Level { bytes, is_walked: false };
+            seen.levels.push(Level { bytes, is_walked: false, ..own });
             return Ok(());
         }
         // outer functions that were not walked are left out: together they were within the limit when they were counted,
         // so all of them hold at most twice the limit
-        let outer = outer(&seen, false);
-        let mut walk = Walk { bytes: outer, max, seen: BTreeSet::new() };
-        if let Err(why) = scope.iter_raw().try_for_each(|(_, _, value)| walk.value(value, 0)) {
+        let outer = outer(false);
+        let mut walk = Walk::new(outer, max);
+        let walked = places(scope).try_for_each(|(place, name, value)| {
+            if let Some(bytes) = known(&own, place) {
+                return walk.add(bytes);
+            }
+            let bytes = walk.variable(value)?;
+            if is_in_loop && !walk.is_open && self.loops.keeps(own.in_loop, name) {
+                own.kept.insert(place, bytes);
+            }
+            Ok(())
+        });
+        let steps = (seen.walked % VALUES_PER_STEP + walk.values) / VALUES_PER_STEP;
+        seen.walked = seen.walked.saturating_add(walk.values);
+        seen.since = 0;
+        seen.levels.push(Level { bytes: walk.bytes.saturating_sub(outer), is_walked: true, ..own });
+        // counting steps can wait for a person who holds the run
+        drop(seen);
+        if let Err(why) = walked {
             self.meter.over(match why {
                 Refused::Deep => Over::Depth,
                 Refused::Large if outside > 0 => Over::Made,
                 Refused::Large => Over::Memory,
             });
-            return Err(EvalAltResult::ErrorTerminated(Dynamic::UNIT, Position::NONE).into());
+        } else if self.meter.spend(Steps::new(steps)) {
+            return Ok(());
         }
-        seen.levels[level] = Level { bytes: walk.bytes.saturating_sub(outer), is_walked: true };
-        seen.since = 0;
-        Ok(())
+        Err(EvalAltResult::ErrorTerminated(Dynamic::UNIT, Position::NONE).into())
     }
 
     /// The most bytes `value` can hold, without a walk: of a closure what it captured, when it `follows` it. One kept in
@@ -223,12 +313,18 @@ impl Memory {
     fn unshared(&self, value: &Dynamic, follows: bool) -> u64 {
         if let Some(function) = value.read_lock::<FnPtr>() {
             let captured = function.iter_curry();
-            return captured.fold(PLAIN, |sum, held| sum.saturating_add(if follows { self.at_most(held, false) } else { self.value_max }));
+            let at_most = |held| if follows { self.at_most(held, false) } else { self.value_max };
+            return captured.fold(PLAIN, |sum, held| sum.saturating_add(at_most(held)));
         }
         let holds = value.read_lock::<Array>().is_some_and(|list| !list.is_empty())
             || value.read_lock::<Map>().is_some_and(|map| !map.is_empty());
         if holds { self.value_max } else { PLAIN + plain(value) }
     }
+}
+
+/// The variables of `scope`, each with its place from the first, which stays while it lives. Rhai gives the last first.
+fn places<'s>(scope: &'s Scope<'_>) -> impl Iterator<Item = (usize, &'s str, &'s Dynamic)> {
+    (0..scope.len()).rev().zip(scope.iter_raw()).map(|(place, (name, _, value))| (place, name, value))
 }
 
 /// `text` compiled for `engine`, which then ends it when its variables pass `limits`. A place of the program is one of
@@ -252,9 +348,9 @@ pub fn compile_watched(
     engine.on_parse_token(names_after_a_dot());
     let (ast, _) = compiled?;
     let ends = std::mem::take(&mut calls.lock().unwrap_or_else(PoisonError::into_inner).ends);
-    let (looked, looks) = Looks::put(text, &ast, ends)?;
+    let (looked, mut looks) = Looks::put(text, &ast, ends)?;
     let (_, program) = compile(engine, &looked).map_err(|fault| looks.fault(fault))?;
-    let memory = Memory::install(engine, limits, &looks, meter.clone());
+    let memory = Memory::install(engine, limits, &mut looks, meter.clone());
     Ok((program, memory, looks))
 }
 
@@ -293,33 +389,44 @@ pub struct Looks {
     follows: BTreeMap<u32, Vec<u32>>,
     /// Whether the text has a closure that captures.
     captures: bool,
+    /// What each loop writes, until [Memory] takes it.
+    loops: Loops,
 }
 
 impl Looks {
     /// `text` with a look at the start of each loop and each function and after the semicolons `ends`, and where they
     /// are. `ast` is the tree of `text`.
     fn put(text: &str, ast: &AST, ends: Vec<(u32, u32)>) -> Result<(String, Self), Fault> {
-        let (mut places, captures) = braces(ast);
+        let mut found = Found::read(text, ast);
+        let mut places = std::mem::take(&mut found.braces);
         places.extend(ends.into_iter().map(|end| (end, true)));
         let mut name = "look".to_owned();
         while text.contains(&name) {
             name.push('_');
         }
-        let look = format!("{{let {name}=();}}");
+        let digits = found.parts.len().to_string().len();
+        let look = |number: usize| format!("{{let {name}{number:0digits$}=();}}");
         let mut looks = Self {
             // spirit-level: allow(as-cast) a few characters: the name is shorter than the text, whose length is bounded
-            width: look.len() as u32,
+            width: look(0).len() as u32,
             follows: BTreeMap::new(),
-            captures,
+            captures: found.captures,
+            loops: found.loops(name.clone()),
         };
         let mut looked = String::with_capacity(text.len());
         let mut at = TextPlace { line: 1, column: 0 };
+        // the functions and outermost loops around a place: where each ends, and its number
+        let mut around: Vec<(At, usize)> = Vec::new();
         for letter in text.chars() {
             at.column += 1;
             looked.push(letter);
+            if letter == '{' {
+                around.extend(found.parts.remove(&(at.line, at.column)));
+            }
+            around.pop_if(|(end, _)| *end == (at.line, at.column));
             if let Some(is_needed) = places.remove(&(at.line, at.column)) {
                 if letter == '{' || letter == ';' {
-                    looked.push_str(&look);
+                    looked.push_str(&look(around.last().map_or(0, |(_, number)| *number)));
                     looks.follows.entry(at.line).or_default().push(at.column);
                 } else if is_needed {
                     return Err(unseen(at));
@@ -329,8 +436,9 @@ impl Looks {
                 at = TextPlace { line: at.line + 1, column: 0 };
             }
         }
-        match places.into_iter().find(|(_, is_needed)| *is_needed) {
-            Some(((line, column), _)) => Err(unseen(TextPlace { line, column })),
+        let missed = places.into_iter().find(|(_, is_needed)| *is_needed).map(|(at, _)| at);
+        match missed.or_else(|| around.last().map(|(end, _)| *end)) {
+            Some((line, column)) => Err(unseen(TextPlace { line, column })),
             None => Ok((looked, looks)),
         }
     }
@@ -361,35 +469,6 @@ fn unseen(at: TextPlace) -> Fault {
     Fault { kind: FaultKind::Script, at: Some(at), message }
 }
 
-/// The places of the opening braces of loops (`true`) and functions in `ast`, and whether a closure in it captures. A
-/// function may be an expression without a brace.
-fn braces(ast: &AST) -> (BTreeMap<(u32, u32), bool>, bool) {
-    let mut braces = BTreeMap::new();
-    let mut captures = false;
-    for function in ast.iter_fn_def() {
-        if let Some(at) = place(function.body.start_position()) {
-            braces.insert(at, false);
-        }
-    }
-    ast.walk(&mut |path: &[ASTNode<'_>]| {
-        let body = match path.last() {
-            Some(ASTNode::Stmt(Stmt::While(parts, _) | Stmt::Do(parts, ..))) => &parts.body,
-            Some(ASTNode::Stmt(Stmt::For(parts, _))) => &parts.2.body,
-            Some(ASTNode::Stmt(Stmt::Share(_))) => {
-                captures = true;
-                return true;
-            }
-            _ => return true,
-        };
-        // an empty loop adds nothing
-        if let Some(at) = place(body.position()).filter(|_| !body.is_empty()) {
-            braces.insert(at, true);
-        }
-        true
-    });
-    (braces, captures)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -405,8 +484,8 @@ mod tests {
     #[test]
     fn a_look_is_put_into_each_loop_and_function() {
         let (text, _) = looked("fn f(x) { x }\nfor i in 0..3 { while f(i) > 5 { print(i); } }\nloop { break; }");
-        assert_eq!(text.matches("{let look=();}").count(), 4, "{text}");
-        assert!(text.contains("loop {{let look=();} break; }"), "after the brace: {text}");
+        assert_eq!(text.matches("{let look").count(), 4, "{text}");
+        assert!(text.contains("loop {{let look2=();} break; }"), "after the brace: {text}");
     }
 
     #[test]
@@ -431,7 +510,65 @@ mod tests {
     #[test]
     fn a_look_takes_a_name_the_text_does_not_have() {
         let (text, _) = looked("let look = 1; loop { look += 1; }");
-        assert!(text.contains("{let look_=();}"), "{text}");
+        assert!(text.contains("{let look_1=();}"), "{text}");
+    }
+
+    #[test]
+    fn a_look_is_named_after_its_outermost_loop() {
+        let (text, _) = looked("fn f(x) { loop { print(x); } } loop { let g = |y| { print(y); }; loop { print(g); } } call(1); call(2);");
+        let numbers: Vec<_> = text.split("{let look").skip(1).map(|rest| &rest[..1]).collect();
+        // the function, its loop, the loop, the closure in it, the loop in it, then outside of all; the main text counts first
+        assert_eq!(numbers, ["0", "2", "1", "0", "1", "0"], "{text}");
+    }
+
+    /// Runs `text` with 10 MB for all variables: how it ended, and how many values were walked.
+    fn walked(text: &str) -> (Result<(), Fault>, u64) {
+        let limits = Limits { memory_max: Count::new(10_000_000), ..Limits::default() };
+        let mut engine = crate::engine::engine(&limits);
+        let meter = Meter::install(&mut engine, limits.steps_max, Box::new(|_| sw_script::Go::On));
+        let (program, memory, _) = compile_watched(&mut engine, text, &limits, &meter).expect("it compiles");
+        let program = program.into_shared();
+        let ran = rhai::grain::Vm::new(&engine).eval_with_callbacks(&mut Scope::new(), &program);
+        let ran = ran.map(|_| ()).map_err(|error| crate::engine::fault(error, &meter));
+        let walked = memory.seen.lock().expect("no test panicked").walked;
+        (ran, walked)
+    }
+
+    /// Two lists of 90,000 numbers, 5.8 MB of the 10.
+    const TWO_LISTS: &str = "let a = []; a.pad(90_000, 1); let b = a; let n = 0; ";
+
+    #[test]
+    fn a_loop_walks_once_what_it_does_not_change() {
+        let turns = |count: u32| {
+            walked(&format!("fn same(x) {{ x }} {TWO_LISTS} for i in 0..{count} {{ let x = b[i]; n += x; same(x); }}"))
+        };
+        let (ten, thousand) = (turns(10), turns(1_000));
+        ten.0.expect("they fit");
+        thousand.0.expect("they fit");
+        assert!(ten.1 >= 180_000, "the lists are walked: {}", ten.1);
+        // the numbers beside the lists are met at every look
+        assert!(thousand.1 - ten.1 < 180_000, "no list is walked again: {} after {}", thousand.1, ten.1);
+    }
+
+    #[test]
+    fn a_loop_that_fills_lists_in_place_ends_at_the_memory() {
+        let fill = "let c = [0]; let d = [0]; for i in 0..9 { if i == 3 { c[0] = a; } if i == 5 { d.push(a); } }";
+        let fault = walked(&format!("{TWO_LISTS} {fill}")).0.expect_err("four lists are 11.6 MB");
+        assert!(fault.message.contains("together"), "{fault:?}");
+    }
+
+    #[test]
+    fn a_second_call_does_not_take_the_sizes_of_the_first() {
+        let text = "fn f(v, w) { for i in 0..3 { let x = i; } v.len() } f([1], [1]) + f(a, b)";
+        let fault = walked(&format!("{TWO_LISTS} {text}")).0.expect_err("the copies are 5.8 MB more");
+        assert!(fault.message.contains("together"), "{fault:?}");
+    }
+
+    #[test]
+    fn a_small_map_counts_the_room_it_takes() {
+        let map: Dynamic = Map::from([("a".into(), Dynamic::from(1_i64))]).into();
+        assert!(size(&map, Count::new(10_000)).expect("it fits").get() >= MAP, "a node of the tree");
+        assert!(size(&Map::new().into(), Count::new(MAP)).is_ok(), "an empty one has none");
     }
 
     #[test]
