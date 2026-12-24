@@ -192,5 +192,6 @@ fn a_card_that_pipewire_holds_shows_it_in_the_details_and_gives_no_line() {
     let mut h = details(&bench, None);
     until_shown(&mut h, "PipeWire (wireplumber");
     let drawn = h.state();
-    assert_eq!(drawn.parts.trouble(&drawn.source), [], "it lets go when a recording asks");
+    let input = Input { source: &drawn.source, info: None, off: None };
+    assert_eq!(drawn.parts.trouble(input), [], "it lets go when a recording asks");
 }

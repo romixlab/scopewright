@@ -16,6 +16,8 @@ const USE_NEW: &str = "use-new-device";
 /// Its button, and what a click does.
 const USE_NEW_LABEL: &str = "Use it as this input";
 const USE_NEW_TIP: &str = "Gives this name and setup to the new device";
+/// Why it is off while a request is on its way.
+const WAITS: &str = "the last request has not been answered yet.";
 
 /// Another thread than a realtime one.
 const NOT_REALTIME: &str = "The system does not run the recording ahead of other programs. A busy computer can lose samples.";
@@ -27,7 +29,7 @@ const SHARED: &str = "shared";
 /// The trouble of the card of `view`, the worst first.
 pub(crate) fn trouble(view: &View) -> Vec<Trouble> {
     let Some(card) = view.card() else {
-        return replacement(view).map(new_device).into_iter().collect();
+        return replacement(view).map(|listed| new_device(view, listed)).into_iter().collect();
     };
     let stream = view.readings.as_ref().filter(|readings| readings.running());
     let stream = stream.and_then(|readings| readings.counters.as_ref());
@@ -65,8 +67,8 @@ fn replacement(view: &View) -> Option<&Listed> {
     free.next()
 }
 
-/// The line that offers `listed` in place of the device that is gone.
-fn new_device(listed: &Listed) -> Trouble {
+/// The line that offers `listed` in place of the device of `view` that is gone.
+fn new_device(view: &View, listed: &Listed) -> Trouble {
     Trouble {
         tone: Tone::Warn,
         text: format!("{} of {} is connected and is no input yet.", listed.name, listed.device),
@@ -74,6 +76,7 @@ fn new_device(listed: &Listed) -> Trouble {
             action: USE_NEW,
             label: USE_NEW_LABEL.to_owned(),
             tip: USE_NEW_TIP.to_owned(),
+            off: view.waiting.map(|_name| WAITS.to_owned()),
         }),
     }
 }
