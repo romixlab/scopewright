@@ -20,7 +20,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use sw_api_types::{ActorId, SessionId, SessionTime};
 use sw_script_api::{
-    LINES_PAGE_MAX, OutputPageOwned, RUNS_KEPT_MAX, RunProgress, SCRIPT_RUNS_MAX, ScriptErrorOwned, ScriptId, ScriptRevision,
+    LINES_PAGE_MAX, OutputPageOwned, RUNS_KEPT_MAX, RunProgress, SCRIPT_RUNS_MAX, ScriptRunOn, ScriptErrorOwned, ScriptId, ScriptRevision,
     ScriptRunEventOwned, ScriptRunId, ScriptRunOwned, ScriptRunStateOwned, ScriptUse, TextPlace,
 };
 use wire_weaver::call::BoxFuture;

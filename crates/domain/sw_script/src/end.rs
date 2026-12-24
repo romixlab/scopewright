@@ -4,7 +4,7 @@ use crate::host::Op;
 use crate::table::Table;
 use crate::value::Value;
 use sw_api_types::PATH_MAX;
-use sw_script_api::{LEFT_ON_MAX, LeftOnOwned};
+use sw_script_api::{LEFT_ON_MAX, LEFT_VALUE_MAX, LeftOnOwned};
 use ww_api::prelude::MaxLen;
 
 /// Most properties whose value from before the run is kept, and most commands that are to be taken back.
@@ -144,10 +144,13 @@ impl LeftOn {
         let commands = self
             .commands
             .iter()
-            .filter_map(|(on, off)| Some(LeftOnOwned { path: bounded(on)?, off: bounded(off) }));
-        // TODO(SCR-1): the value from before as what switches it off, once the contract's `off` takes one
+            .filter_map(|(on, off)| Some(LeftOnOwned { path: bounded(on)?, off: bounded(off), before: None }));
         let written = self.written.iter().filter(|written| written.is_away());
-        let written = written.filter_map(|written| Some(LeftOnOwned { path: bounded(&written.path)?, off: None }));
+        let written = written.filter_map(|written| {
+            let before = written.before.as_ref().ok().map(|before| before.to_json().to_string());
+            let before = before.and_then(|before| MaxLen::<String, LEFT_VALUE_MAX>::new(before).ok());
+            Some(LeftOnOwned { path: bounded(&written.path)?, off: None, before })
+        });
         MaxLen::new(commands.chain(written).take(LEFT_ON_MAX).collect()).expect("at most LEFT_ON_MAX were taken")
     }
 }
@@ -178,6 +181,7 @@ mod tests {
         assert!(left_on.list().is_empty(), "a write that was refused leaves nothing on");
         left_on.did(MODE, &Op::Write(text("ForceOn")), &table);
         assert_eq!(paths(&left_on), [MODE]);
+        assert_eq!(left_on.list()[0].before.as_ref().map(|value| value.as_str()), Some("\"ForceOff\""));
         left_on.did(MODE, &Op::Write(text("ForceOff")), &table);
         assert!(left_on.list().is_empty(), "it is as before");
     }

@@ -19,7 +19,7 @@ use sw_api::ScopewrightByPath;
 use sw_api_types::{ActorId, ActorKind, SessionTime};
 use sw_devices::DemoDevice;
 use sw_script::{Api, AtEnd, Limits as RunLimits, NewRun, RunOf, StartError, Started, Time, check};
-use sw_script_api::{ScriptRunId, ScriptRunSpec, ScriptTextOwned, ScriptUse, ScriptsError};
+use sw_script_api::{ScriptRunId, ScriptRunOn, ScriptRunSpec, ScriptTextOwned, ScriptUse, ScriptsError};
 use sw_session_api::ChangeKind;
 use sw_settings::SessionSettings;
 use wire_weaver::CallContext;

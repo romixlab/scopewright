@@ -189,7 +189,7 @@ mod tests {
     use sw_api_types::{ActorId, SessionTime};
     use sw_panel_testkit::{Bench, shows, snapshot_options};
     use sw_script_api::{
-        LeftOnOwned, ScriptId, ScriptInfoOwned, ScriptRevision, ScriptRunEventOwned, ScriptRunId, ScriptTextOwned, ScriptUse,
+        LeftOnOwned, ScriptId, ScriptInfoOwned, ScriptRevision, ScriptRunEventOwned, ScriptRunId, ScriptRunOn, ScriptTextOwned, ScriptUse,
     };
     use ve_widget::Widget;
     use ww_api::prelude::MaxLen;
@@ -241,8 +241,9 @@ mod tests {
             LeftOnOwned {
                 path: text("devices.pw0.load.enable"),
                 off: Some(text("devices.pw0.load.disable")),
+                before: None,
             },
-            LeftOnOwned { path: text("devices.pw0.lamp.light"), off: None },
+            LeftOnOwned { path: text("devices.pw0.lamp.light"), off: None, before: None },
         ];
         view.follow(ScriptRunEventOwned::Info(ScriptRunOwned {
             run: ScriptRunId(1),
@@ -259,6 +260,7 @@ mod tests {
             steps: Count::new(840),
             lines: Count::new(0),
             left_on: MaxLen::new(left).expect("two"),
+            on: ScriptRunOn::Session,
         }));
         view
     }
