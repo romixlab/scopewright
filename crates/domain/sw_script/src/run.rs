@@ -212,7 +212,21 @@ impl Run {
         let written = locked(&self.file).finish(&kept);
         if let Err(error) = written {
             self.no_file(&error);
+            return;
         }
+        let file = locked(&self.file);
+        let Some(path) = file.path().map(|path| path.display().to_string()) else {
+            return;
+        };
+        let left_out = file.left_out().get();
+        drop(file);
+        let text = if left_out == 0 {
+            format!("the whole output is in {path}")
+        } else {
+            format!("the output without {left_out} lines of its middle is in {path}")
+        };
+        let now = self.time.now();
+        self.change(|shown| drop(shown.output.print(now, &text)));
     }
 
     fn info(&self, shown: &Shown) -> ScriptRunOwned {
