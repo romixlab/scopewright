@@ -315,9 +315,11 @@ async fn a_person_never_runs_a_list_they_did_not_see() {
     assert!(person(&bench).check(script).await.seen, "it was seen");
     let again = person(&bench).run(script, false).await.expect("it was seen");
     person(&bench).ended(again).await;
-    for grown in [CYCLE_AND_UNDO, "act devices.pw0.plug.vbus_cycle\n?"] {
+    for grown in [CYCLE_AND_UNDO, "act devices.pw0.plug.vbus_cycle\n?", "act devices.pw0.plug.vbus_cycle\n?\n?"] {
         person(&bench).edit(script, grown).await;
         assert_eq!(refusal(person(&bench).run(script, false).await), ScriptsError::Unseen, "the list grew: {grown:?}");
+        person(&bench).runs_through(script).await;
+        assert!(person(&bench).check(script).await.seen, "it was seen: {grown:?}");
     }
 }
 

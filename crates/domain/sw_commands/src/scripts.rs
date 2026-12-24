@@ -30,7 +30,7 @@ use sw_script::{
     store,
 };
 use sw_script_api::{
-    CALLS_MAX, CheckReportOwned, NewScriptOwned, OutputPageOwned, RUNS_KEPT_MAX, SCRIPT_NAME_MAX, SCRIPTS_MAX, ScriptId, ScriptInfoOwned,
+    CheckReportOwned, NewScriptOwned, OutputPageOwned, RUNS_KEPT_MAX, SCRIPT_NAME_MAX, SCRIPTS_MAX, ScriptId, ScriptInfoOwned,
     ScriptRevision, ScriptRunEventOwned, ScriptRunId, ScriptRunOn, ScriptRunOwned, ScriptRunSpec, ScriptTextOwned, ScriptUse, ScriptsError,
     TextChangeOwned, TextPlace,
 };
@@ -48,7 +48,7 @@ const SCRIPTS_FIRST: u32 = (1 << 14) + (1 << 13) + (1 << 12);
 /// The numbers for scripts: more than run at once, since a run's connection leaves after its end is told.
 const SCRIPTS_NUMBERS: u32 = 64;
 
-/// In the list a person saw: a call whose command the text does not name.
+/// In the list a person saw, with its number: a call whose command the text does not name.
 const UNNAMED: &str = "?";
 
 /// Why a session without a language refuses the commands.
@@ -248,7 +248,7 @@ impl<'a> ScriptsArea<'a> {
             return Err(CallError::Api(ScriptsError::NotAProgram));
         }
         self.seen(cx, (&session, &text), (spec, settings.confirm), listed(&checked.calls)).await?;
-        let trust = trust(settings.confirm, effects::risky(&shown(&checked.calls)));
+        let trust = trust(settings.confirm, &checked.calls);
         Ok(Ready {
             session,
             text,
@@ -473,20 +473,12 @@ fn known(is_known: bool) -> Reply<()> {
     }
 }
 
-/// The `calls` a report shows: the first [CALLS_MAX] by place. The others were seen by nobody, so they are not trusted.
-fn shown(calls: &[Named]) -> Vec<Named> {
-    let mut shown = calls.to_vec();
-    shown.sort_by_key(|call| call.at);
-    shown.truncate(CALLS_MAX);
-    shown
-}
-
-/// What the person has to see of `calls`: the risky ones by path, and whether one is not named or not shown.
+/// What the person has to see of `calls`: the risky ones by path, and one entry for each that is not named, so the list
+/// grows with one more of them. A list the report does not show whole counts as grown each time.
 fn listed(calls: &[Named]) -> BTreeSet<String> {
-    let mut listed = effects::risky(&shown(calls));
-    if calls.len() > CALLS_MAX || calls.iter().any(|call| call.path.is_none() && !effects::is_harmless(call.effects)) {
-        listed.insert(UNNAMED.to_owned());
-    }
+    let mut listed = effects::risky(calls);
+    let unnamed = calls.iter().filter(|call| call.path.is_none() && !effects::is_harmless(call.effects));
+    listed.extend((1_u32..).zip(unnamed).map(|(number, _)| format!("{UNNAMED}{number}")));
     listed
 }
 
@@ -496,10 +488,10 @@ fn writer_of(lines: &[Option<ActorId>], at: TextPlace) -> Option<ActorId> {
     lines.get(line).copied().flatten()
 }
 
-/// Which of its `risky` calls a script makes without a question.
-fn trust(confirm: ConfirmScript, risky: BTreeSet<String>) -> Trust {
+/// Which of its `calls` a script makes without a question. Nobody saw a call the report does not show, so it asks.
+fn trust(confirm: ConfirmScript, calls: &[Named]) -> Trust {
     match confirm {
-        ConfirmScript::WhenNew => Trust::Listed(risky.into_iter().collect()),
+        ConfirmScript::WhenNew => Trust::Listed(effects::risky(calls).into_iter().filter(|path| path != effects::MORE).collect()),
         ConfirmScript::EachRisky => Trust::Asks,
         ConfirmScript::Never => Trust::Every,
     }
@@ -509,22 +501,42 @@ fn trust(confirm: ConfirmScript, risky: BTreeSet<String>) -> Trust {
 mod tests {
     use super::*;
     use sw_api_types::Effects;
-    use sw_script_api::TextPlace;
+    use sw_script_api::{CALLS_MAX, TextPlace};
+
+    fn call(line: u32, effects: Effects) -> Named {
+        Named {
+            at: TextPlace { line, column: 1 },
+            path: Some(format!("devices.pw0.command{line}")),
+            effects,
+        }
+    }
+
+    /// The paths a script with `calls` calls without a question.
+    fn trusted(calls: &[Named]) -> Vec<String> {
+        match trust(ConfirmScript::WhenNew, calls) {
+            Trust::Listed(paths) => paths,
+            other => panic!("a list: {other:?}"),
+        }
+    }
 
     #[test]
     fn a_command_past_the_end_of_the_report_is_never_trusted() {
-        let calls = u32::try_from(CALLS_MAX).expect("a small number") + 1;
-        let call = |line| Named {
-            at: TextPlace { line, column: 1 },
-            path: Some(format!("devices.pw0.command{line}")),
-            effects: Effects::ACTUATE,
-        };
+        let count = u32::try_from(CALLS_MAX).expect("a small number") + 1;
         // the last one of the text is the first one found
-        let calls: Vec<_> = (1..=calls).rev().map(call).collect();
+        let calls: Vec<_> = (1..=count).rev().map(|line| call(line, Effects::ACTUATE)).collect();
         let last = calls[0].path.clone().expect("it is named");
-        let trusted = effects::risky(&shown(&calls));
+        let trusted = trusted(&calls);
         assert_eq!(trusted.len(), CALLS_MAX, "all that the report shows");
         assert!(!trusted.contains(&last), "the one nobody saw asks when it is called");
-        assert!(listed(&calls).contains(UNNAMED), "and the list says that there is more");
+        let listed = listed(&calls);
+        assert!(effects::grew(&listed, &listed), "and the list is shown before each run");
+    }
+
+    #[test]
+    fn many_reads_take_no_trust_from_a_command_the_report_shows() {
+        let count = u32::try_from(CALLS_MAX).expect("a small number") + 1;
+        let mut calls: Vec<_> = (1..=count).map(|line| call(line, Effects::READ)).collect();
+        calls.push(call(count + 1, Effects::ACTUATE));
+        assert_eq!(trusted(&calls), [format!("devices.pw0.command{}", count + 1)]);
     }
 }
