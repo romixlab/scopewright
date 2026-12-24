@@ -1,7 +1,7 @@
 //! The parts of the script tile around its text: the list of scripts, the buttons, and the text of another writer.
 
 use crate::output;
-use crate::view::{ScriptAsk, ScriptView};
+use crate::view::{ScriptAsk, ScriptView, written_out};
 use egui::{RichText, ScrollArea, TextEdit, Ui, WidgetInfo, WidgetType};
 use sw_commands::Commands;
 use sw_script_api::{ScriptId, ScriptInfoOwned, ScriptRunOn, ScriptRunStateOwned, ScriptUse};
@@ -67,16 +67,15 @@ pub(crate) fn choose(ui: &mut Ui, scripts: &[ScriptInfoOwned], is_gone: bool) ->
     choice
 }
 
-/// The buttons of the script and its state in words. `is_waiting`: a request of the tile has no answer yet; `is_held`:
-/// the person paused the run.
-pub(crate) fn strip(ui: &mut Ui, view: &ScriptView, (is_waiting, is_held): (bool, bool)) -> Vec<ScriptAsk> {
+/// The buttons of the script and its state in words. `is_waiting`: a request of the tile has no answer yet.
+pub(crate) fn strip(ui: &mut Ui, view: &ScriptView, is_waiting: bool) -> Vec<ScriptAsk> {
     let mut asks = Vec::new();
     let waiting = is_waiting.then_some("the last request has no answer yet");
     ui.horizontal_wrapped(|ui| {
         run(ui, view, waiting, &mut asks);
         let running = view.running();
         let why = waiting.or_else(|| running.is_none().then_some("nothing runs"));
-        let is_paused = is_held || running.is_some_and(|run| matches!(run.state, ScriptRunStateOwned::Paused));
+        let is_paused = view.is_held() || running.is_some_and(|run| matches!(run.state, ScriptRunStateOwned::Paused));
         let (label, help) = if is_paused {
             ("Go on", "Lets the script go on where it was held")
         } else {
@@ -100,12 +99,12 @@ pub(crate) fn strip(ui: &mut Ui, view: &ScriptView, (is_waiting, is_held): (bool
             ui.badge("not saved", Tone::Warn, "The text differs from the one the project has");
         }
         if let Some(run) = view.run() {
-            let (tone, words) = if is_held && view.running().is_some() {
+            let (tone, words) = if view.is_held() {
                 (Tone::Warn, "paused, the device keeps its state".to_owned())
             } else {
                 output::state(run)
             };
-            ui.badge(words, tone, "What the newest run of this script does");
+            ui.badge(words, tone, "What the run of this script does");
         }
     });
     asks
@@ -184,7 +183,7 @@ pub(crate) fn texts<R>(
     both: &mut SplitState,
     editor: impl FnOnce(&mut Ui, &mut ScriptView) -> Option<R>,
 ) -> Option<R> {
-    let Some(theirs) = view.theirs().map(|theirs| theirs.text.to_string()) else {
+    let Some(theirs) = view.theirs().map(|theirs| written_out(&theirs.text)) else {
         return editor(ui, view);
     };
     let mut answer = None;

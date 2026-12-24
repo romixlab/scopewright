@@ -70,10 +70,10 @@ fn grouped(count: usize) -> String {
     grouped
 }
 
-/// How many lines there are, and where those are that the tile does not show.
+/// How many lines there are, and how many of them the tile shows.
 fn counted(kept: usize, printed: usize) -> String {
     if printed > kept {
-        format!("newest {} of {} lines, the rest is in a file", grouped(kept), grouped(printed))
+        format!("newest {} of {} lines", grouped(kept), grouped(printed))
     } else if printed == 1 {
         "1 line".to_owned()
     } else {
@@ -293,6 +293,66 @@ mod tests {
         assert_eq!(view.lines().len(), 0, "the lines of the run before");
     }
 
+    /// The run of [left_on] while it goes on, after `steps` steps.
+    fn going(state: ScriptRunStateOwned, steps: u64) -> ScriptRunOwned {
+        let mut run = left_on().run().cloned().expect("a run");
+        (run.ended, run.state, run.steps) = (None, state, Count::new(steps));
+        run
+    }
+
+    fn line(number: u32) -> OutputLineOwned {
+        let at = SessionTime::new(Nanos::new(2_000_000_000));
+        OutputLineOwned { line: Index::new(number), at, text: text("hello") }
+    }
+
+    fn numbers(view: &ScriptView) -> Vec<u32> {
+        view.lines().map(|line| line.line.get()).collect()
+    }
+
+    #[test]
+    fn missed_lines_are_put_in_their_places() {
+        let mut view = left_on();
+        let run = view.run().cloned().expect("a run");
+        view.restart();
+        assert_eq!(view.missing_from(), Index::new(0));
+        for number in [0, 1, 5] {
+            view.follow(ScriptRunEventOwned::Printed(line(number)));
+        }
+        assert_eq!(view.missing_from(), Index::new(2));
+        view.caught_up(run, [2, 3, 4, 5].map(line).into());
+        assert_eq!((numbers(&view), view.missing_from()), (vec![0, 1, 2, 3, 4, 5], Index::new(6)));
+        // a run followed anew tells its lines from the start
+        view.follow(ScriptRunEventOwned::Printed(line(3)));
+        assert_eq!(view.lines().len(), 6);
+    }
+
+    #[test]
+    fn a_run_that_ended_does_not_go_on_by_an_older_answer() {
+        let mut view = left_on();
+        view.caught_up(going(ScriptRunStateOwned::Computing, 12), Vec::new());
+        assert!(view.running().is_none());
+    }
+
+    #[test]
+    fn a_hold_ends_when_the_run_moves_on() {
+        let calling = || ScriptRunStateOwned::Calling { path: text("session.sources.list") };
+        let held = || {
+            let mut view = left_on();
+            view.restart();
+            view.follow(ScriptRunEventOwned::Info(going(calling(), 7)));
+            view.held(ScriptRunId(1), true);
+            view.follow(ScriptRunEventOwned::Info(going(calling(), 7)));
+            assert!(view.is_held(), "the same call goes on");
+            view
+        };
+        // each of these is told after somebody else let it go on
+        for (state, steps) in [(ScriptRunStateOwned::Waiting, 8), (calling(), 8)] {
+            let mut view = held();
+            view.follow(ScriptRunEventOwned::Info(going(state.clone(), steps)));
+            assert!(!view.is_held(), "{state:?}");
+        }
+    }
+
     #[test]
     fn a_switched_off_command_is_not_offered_again() {
         let mut view = left_on();
@@ -331,7 +391,7 @@ mod tests {
 
     #[test]
     fn lines_left_out_are_named() {
-        assert_eq!(counted(10_000, 25_310), "newest 10,000 of 25,310 lines, the rest is in a file");
+        assert_eq!(counted(10_000, 25_310), "newest 10,000 of 25,310 lines");
         assert_eq!(counted(1, 1), "1 line");
         assert_eq!(counted(0, 0), "0 lines");
     }
