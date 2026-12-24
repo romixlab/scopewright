@@ -58,6 +58,8 @@ the rights of each call as before and trusts nothing the process says: frames, q
 - Whatever ends the process also ends what it started.
 - A process that dies, whatever the reason, is a failed run with that reason. The app then puts written properties back
   and lists what is still on. The script's `on_end` does not run.
+- A script that ignores its stop for 2 s is ended with its process. The run then shows as failed, not stopped, and says
+  that `on_end` did not run or did not finish.
 - A process that does not start fails the run. Nothing runs in the app instead.
 - The process ends with the app, also when the app crashes. One that ignores a stop for 2 s is ended.
 
