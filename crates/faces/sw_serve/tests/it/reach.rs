@@ -17,7 +17,7 @@ use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
 
 /// The answer of tool `tool` for `path` with `args`, as text, and whether it is an error.
-async fn ask(client: &Client, tool: &'static str, path: &str, args: Value) -> (bool, String) {
+pub(crate) async fn ask(client: &Client, tool: &'static str, path: &str, args: Value) -> (bool, String) {
     let params = call(tool, json!({ "path": path, "args": args }));
     let result = client.peer().call_tool(params).await.expect("it answers");
     let text: Vec<String> = result.content.iter().filter_map(|block| block.as_text()).map(|text| text.text.clone()).collect();
@@ -25,7 +25,7 @@ async fn ask(client: &Client, tool: &'static str, path: &str, args: Value) -> (b
 }
 
 /// An agent of another PC in tile 4.
-async fn far(bench: &Bench) -> (Client, McpHost, Shown, sw_agent::Opened) {
+pub(crate) async fn far(bench: &Bench) -> (Client, McpHost, Shown, sw_agent::Opened) {
     bench.commands.use_scripts(Arc::new(Rhai), ScriptsSettings::default());
     let host = bench.host();
     let shown = seated(bench, 4, Some("build"));
@@ -35,12 +35,17 @@ async fn far(bench: &Bench) -> (Client, McpHost, Shown, sw_agent::Opened) {
 }
 
 /// Makes and starts the script `text`; its answer to the run.
-async fn script(client: &Client, text: &str) -> Value {
+pub(crate) async fn script(client: &Client, text: &str) -> Value {
+    named_script(client, ("s", text)).await
+}
+
+/// [script] under the name `name`, which no other script of the project has.
+pub(crate) async fn named_script(client: &Client, (name, text): (&str, &str)) -> Value {
     let made = ask(
         client,
         "execute",
         "scripts.create",
-        json!({ "script": { "name": "s", "used_as": "Program", "text": text } }),
+        json!({ "script": { "name": name, "used_as": "Program", "text": text } }),
     )
     .await;
     assert!(!made.0, "{}", made.1);
@@ -54,7 +59,7 @@ async fn script(client: &Client, text: &str) -> Value {
 }
 
 /// Waits for the end of `run`; how it went and what it printed.
-async fn ended(client: &Client, run: &Value) -> (String, String) {
+pub(crate) async fn ended(client: &Client, run: &Value) -> (String, String) {
     let mut status = String::new();
     for _ in 0..500 {
         status = ask(client, "query", "scripts.status", json!({ "run": run })).await.1;
@@ -98,7 +103,7 @@ async fn a_script_of_a_tiles_agent_stays_on_the_tiles_project() {
 }
 
 /// Waits until `is_so`, which asks the app, at most 20 s.
-async fn within(what: &str, is_so: impl AsyncFn() -> bool) {
+pub(crate) async fn within(what: &str, is_so: impl AsyncFn() -> bool) {
     let wait = async {
         while !is_so().await {
             tokio::time::sleep(core::time::Duration::from_millis(10)).await;
@@ -110,7 +115,7 @@ async fn within(what: &str, is_so: impl AsyncFn() -> bool) {
 }
 
 /// Waits for a call held for the person, and lets it run once.
-async fn says_yes(bench: &Bench) {
+pub(crate) async fn says_yes(bench: &Bench) {
     until("the call waits for the person", || bench.waiting() == 1).await;
     let actors = bench.commands.actors();
     let waiting = actors.approvals(ApprovalFilter { actor: None, pending: true }, bench.commands.now());
@@ -121,7 +126,7 @@ async fn says_yes(bench: &Bench) {
 }
 
 /// A bench whose projects are files, as in the installed app.
-fn on_files() -> Bench {
+pub(crate) fn on_files() -> Bench {
     let clock = Arc::new(sw_commands::SystemClock::new());
     let now = sw_commands::Clock::now(&*clock);
     let actors = sw_actors::Actors::new("person", sw_actors::Settings::default(), now).expect("the person joins");
@@ -134,7 +139,7 @@ fn on_files() -> Bench {
 }
 
 /// Saves the project in the person's window to `file`.
-async fn saved(bench: &Bench, file: &std::path::Path) {
+pub(crate) async fn saved(bench: &Bench, file: &std::path::Path) {
     use sw_api::sw_session_api::Project as _;
     let path: MaxLen<String, _> = MaxLen::new(file.to_str().expect("UTF-8").to_owned()).expect("short");
     let served = bench.commands.clone().served();

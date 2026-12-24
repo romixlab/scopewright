@@ -265,7 +265,10 @@ impl sw_picture_api::Pictures for PictureArea<'_> {
         let photographer = self.photographer()?;
         let viewer = self.viewer(cx)?;
         let seen = self.waited(photographer.tiles()).await.flatten();
-        let seen = seen.ok_or(CallError::Api(PictureError::Late))?;
+        let mut seen = seen.ok_or(CallError::Api(PictureError::Late))?;
+        if let Some(own) = crate::reaching::only(self.process, cx) {
+            seen.retain(|tile| tile.project == Some(own));
+        }
         let told = |tile: TileSeen| TileInfoOwned {
             tile: tile.tile,
             project: tile.project,

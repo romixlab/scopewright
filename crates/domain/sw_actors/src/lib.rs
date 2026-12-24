@@ -14,6 +14,7 @@ mod policy;
 mod registry;
 mod ruling;
 mod scripts;
+mod seen;
 mod watch;
 
 pub use approvals::{Settled, Waiter};
@@ -25,6 +26,7 @@ pub use policy::{Device, PERSON_ASKED, counted, counted_for, default_policy};
 pub use registry::{ACTORS_KEPT_MAX, CONNECTIONS_PER_ACTOR_MAX, Connection, JoinError, Joining, Tile, actor_id};
 pub use ruling::{Call, Refusal, Rights, Ruling, clipped, head};
 pub use scripts::{LISTED_MAX, Trust};
+pub use seen::Seen;
 pub use watch::{Follower, Moved, WATCHERS_MAX, WatchersFull, Watching};
 
 use std::sync::{Mutex, MutexGuard};
@@ -290,11 +292,12 @@ impl Actors {
         })
     }
 
-    /// Ends a grant; any actor may, as it only takes leave away.
+    /// Ends a grant of an actor the caller sees ([Seen]); any actor may, as it only takes leave away.
     pub fn revoke(&self, caller: Connection, grant: GrantId) -> Result<(), ActorsError> {
         self.change(|state| {
             actor(state, caller)?;
-            state.grants.revoke(grant)
+            let seen = seen::by(state, caller);
+            state.grants.revoke(grant, |of| seen.has(of))
         })
     }
 
@@ -336,17 +339,23 @@ impl Actors {
     }
 
     /// Switches the stop on for an agent or a tool, or for every one with `None`: its grants end, its open
-    /// approvals are refused, and until resumed it may only read. Any actor may stop another.
+    /// approvals are refused, and until resumed it may only read. Any actor may stop the ones it sees ([Seen]).
     pub fn stop(&self, caller: Connection, who: Option<ActorId>) -> Result<(), ActorsError> {
         self.change(|state| {
             let by = actor(&state, caller)?;
+            let seen = seen::by(state, caller);
             let targets: Vec<ActorId> = match who {
-                Some(id) => match state.registry.get(id).map(|a| a.kind) {
+                Some(id) => match state.registry.get(id).filter(|a| seen.has(a.id)).map(|a| a.kind) {
                     None => return Err(ActorsError::UnknownActor),
                     Some(ActorKind::Person) => return Err(ActorsError::IsAPerson),
                     Some(_) => vec![id],
                 },
-                None => state.registry.all().filter(|a| a.kind != ActorKind::Person).map(|a| a.id).collect(),
+                None => state
+                    .registry
+                    .all()
+                    .filter(|a| a.kind != ActorKind::Person && seen.has(a.id))
+                    .map(|a| a.id)
+                    .collect(),
             };
             let why = MaxLen::new("stopped".to_owned()).expect("short");
             for id in targets {

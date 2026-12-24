@@ -66,6 +66,8 @@ What bounds the agent there:
   has one answer, whether or not a file lies there.
 - Opening or comparing projects asks the person each time, unless the person granted it.
 - It keeps a tab on its tile's project alone, as every agent in a tile.
+- It sees that its own project is open and no other, with the tiles, script runs, actors, grants and questions that are
+  its own. The recent and unsaved projects are an empty list for it. It stops itself and its scripts alone.
 - When its program ends, its connections, grants, waiting calls, tabs and scripts end too, as for every agent. A new agent
   under its name starts with none of them.
 

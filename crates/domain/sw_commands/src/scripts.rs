@@ -146,10 +146,11 @@ impl<'a> ScriptsArea<'a> {
         self.caller(cx).map(|caller| caller.id)
     }
 
-    /// `run`, when it is one of the caller's session.
+    /// `run`, when it is one of the caller's session that the caller sees.
     fn run_of(&self, cx: &CallContext, run: ScriptRunId) -> Reply<ScriptRunId> {
         let session = self.session(cx);
-        let is_here = self.process.scripts.runs.of(run).is_some_and(|of| of.session == session);
+        let seen = self.process.actors.seen_by(connection(cx));
+        let is_here = self.process.scripts.runs.of(run).is_some_and(|of| of.session == session && seen.has(of.started_by));
         if is_here {
             Ok(run)
         } else {
@@ -297,7 +298,10 @@ impl sw_script_api::Scripts for ScriptsArea<'_> {
     }
 
     async fn runs(&self, cx: &CallContext) -> Reply<MaxLen<Vec<ScriptRunOwned>, RUNS_KEPT_MAX>> {
-        Ok(self.process.scripts.runs.list(self.session(cx)))
+        let seen = self.process.actors.seen_by(connection(cx));
+        let mut runs = self.process.scripts.runs.list(self.session(cx)).into_inner();
+        runs.retain(|run| seen.has(run.started_by));
+        Ok(MaxLen::new(runs).expect("no more than were listed"))
     }
 
     async fn status(&self, cx: &CallContext, run: ScriptRunId) -> Reply<ScriptRunOwned> {
@@ -325,9 +329,7 @@ impl sw_script_api::Scripts for ScriptsArea<'_> {
         cx: &CallContext,
         run: ScriptRunId,
     ) -> Result<Result<((), ItemStream<ScriptRunEventOwned>), ScriptsError>, Error> {
-        let session = self.session(cx);
-        let runs = &self.process.scripts.runs;
-        let followed = runs.of(run).filter(|of| of.session == session).and_then(|_| runs.follow(run));
+        let followed = self.run_of(cx, run).ok().and_then(|run| self.process.scripts.runs.follow(run));
         Ok(followed.map(|follow| ((), events(follow))).ok_or(ScriptsError::UnknownRun))
     }
 }

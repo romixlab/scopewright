@@ -75,6 +75,11 @@ impl Scripts {
         self.running.iter().filter(|behalf| behalf.of == of).map(|behalf| behalf.script).collect()
     }
 
+    /// Whoever started `script`; `None` for no script.
+    pub(crate) fn starter_of(&self, script: ActorId) -> Option<ActorId> {
+        self.of(script).map(|behalf| behalf.of)
+    }
+
     /// Notes that `role` has another device now, or none: what a person saw listed for it holds no more.
     pub(crate) fn role_moved(&mut self, role: &str) {
         for behalf in &mut self.running {

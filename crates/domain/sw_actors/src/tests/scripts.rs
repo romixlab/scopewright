@@ -2,6 +2,7 @@
 
 use super::{AGENT, agent, at, bench, cycle, device, refusal, role};
 use crate::{Actors, Call, Connection, Device, JoinError, Joining, Reach, Refusal, Rights, Ruling, Settled, Tile, Trust};
+use sw_actors_api::ActorsError;
 use sw_api_types::{ActorKind, AnswerOwned, DeviceMatchOwned, Effects, Face, GrantEnd, GrantSpecOwned};
 use ww_si::Seq;
 use ww_si::units::Event;
@@ -146,6 +147,40 @@ fn an_agent_of_another_pc_and_its_script_stay_in_the_apps_folders() {
     assert_eq!([far, SCRIPT, AGENT].map(|on| actors.reach_of(on)), [Reach::NONE, Reach::NONE, anywhere]);
     actors.leave(far);
     assert_eq!(actors.reach_of(SCRIPT), Reach::NONE, "also once the agent left");
+}
+
+#[test]
+fn an_agent_of_another_pc_stops_itself_and_its_scripts_alone() {
+    let actors = bench();
+    let joining = Joining {
+        name: "Claude@build",
+        kind: ActorKind::Agent,
+        face: Face::Mcp,
+        client: None,
+    };
+    let far = Connection(20);
+    let own = actors.join_named(far, (&joining, Tile::far(3)), at(1)).expect("it joins");
+    let own_script = actors.join_script(SCRIPT, far, ("power", Trust::Every), at(1)).expect("the script joins");
+    let spec = |actor| GrantSpecOwned {
+        actor,
+        device: DeviceMatchOwned::Any,
+        effects: Effects::ACTUATE,
+        ends: GrantEnd::SessionEnd,
+    };
+    let granted = |actor| actors.grant(Connection::LOCAL, spec(actor), at(2)).expect("granted");
+    let (theirs, mine) = (granted(agent().id), granted(own_script));
+    for caller in [far, SCRIPT] {
+        let seen = actors.seen_by(caller);
+        assert_eq!([own, own_script, agent().id].map(|id| seen.has(id)), [true, true, false], "{caller:?}");
+        assert_eq!(actors.stop(caller, Some(agent().id)), Err(ActorsError::UnknownActor), "{caller:?}");
+        assert_eq!(actors.revoke(caller, theirs), Err(ActorsError::UnknownGrant), "{caller:?}");
+    }
+    actors.revoke(far, mine).expect("its own script's");
+    actors.stop(far, None).expect("its own");
+    let is_stopped = |id| actors.get(id).expect("known").stopped;
+    assert_eq!([own, own_script, agent().id].map(is_stopped), [true, true, false]);
+    actors.revoke(AGENT, theirs).expect("an agent of this PC ends any");
+    actors.stop(AGENT, Some(own)).expect("and stops any");
 }
 
 #[test]
