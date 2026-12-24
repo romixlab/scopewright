@@ -251,3 +251,55 @@ fn nothing_but_unmute_changes_while_the_input_records() {
     h.run_steps(2);
     assert!(!is_off(&h, "Set to 0 dB"), "it is back on after the recording");
 }
+
+#[test]
+fn what_is_being_changed_when_a_recording_starts_waits_or_is_dropped() {
+    let bench = Bench::new();
+    let mut h = drawn(&bench, Shows::SetUp, |parts| parts);
+    until_shown(&mut h, "On the device itself");
+    h.get_by_role_and_label(Role::Slider, "Gain").focus();
+    h.run_steps(2);
+    h.key_press(Key::ArrowLeft);
+    h.run_steps(2);
+    h.state_mut().off = Some(RECORDS);
+    h.run_steps(6);
+    assert_eq!(master(&bench), 0.0, "a gain that was not let go is not sent into the recording");
+    h.state_mut().off = None;
+    h.run_steps(6);
+    assert_eq!(master(&bench), 0.0, "nor after it");
+
+    h.get_by_label("Channel 1: note").click();
+    h.run_steps(2);
+    h.get_by_label("Channel 1: note").type_text("knob at 3");
+    h.run_steps(2);
+    h.state_mut().off = Some(RECORDS);
+    h.run_steps(6);
+    let note = |bench: &Bench| card(bench).setup.channels.first().map(|channel| channel.note.clone()).unwrap_or_default();
+    assert_eq!(note(&bench), "", "the set-up stays as it is while the card records");
+    h.state_mut().off = None;
+    until(&mut h, "the note counts after the recording", |_| note(&bench) == "knob at 3");
+}
+
+#[test]
+fn a_device_without_a_knob_keeps_no_gain_of_one() {
+    let bench = Bench::new();
+    let mut h = drawn(&bench, Shows::SetUp, |parts| parts);
+    let gain = |bench: &Bench| card(bench).setup.channels.first().and_then(|channel| channel.gain);
+    until_shown(&mut h, "On the device itself");
+    h.get_by_label("Channel 1: knob known in dB").click();
+    until(&mut h, "the knob's gain is kept", |_| gain(&bench).is_some());
+    h.run_steps(6);
+    pick(&mut h, "No knob");
+    until(&mut h, "a recording says no knob gain", |_| gain(&bench).is_none());
+}
+
+#[test]
+fn a_channel_that_stands_apart_goes_to_0_db_too() {
+    let mut apart = FakeEndpoint::umc202hd();
+    apart.state.volume.as_mut().expect("a gain stage").channels = vec![db(0.0), db(-6.0)];
+    let bench = Bench::with_card(apart);
+    let mut h = drawn(&bench, Shows::Trouble, |parts| parts);
+    until_shown(&mut h, "Turned down in the computer by 6 dB. This only costs resolution.");
+    click(&mut h, "Set to 0 dB");
+    until(&mut h, "both channels at 0 dB", |_| card(&bench).state.volume.expect("a gain stage").channels == [db(0.0); 2]);
+}

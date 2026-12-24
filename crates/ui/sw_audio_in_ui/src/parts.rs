@@ -13,6 +13,7 @@ use egui::{Context, Ui};
 use eventfull_audio_in::StopCauseOwned;
 use exact_units::Millis;
 use std::collections::{BTreeMap, VecDeque};
+use std::sync::Arc;
 use std::sync::mpsc::TryRecvError;
 use std::time::Duration;
 use sw_api::sw_session_api::{ChangeKind, SourceInfoOwned};
@@ -33,6 +34,10 @@ const LIVE: Millis<u32> = Millis::new(250);
 const OPENING_TICK: Millis<u32> = Millis::new(100);
 /// How often a probe's running time is drawn again while it runs.
 const PROBING_TICK: Millis<u32> = Millis::new(1_000);
+/// How soon a read that failed is tried again.
+const RETRY: Millis<u32> = REREAD;
+/// The name of opening a settings page, among the names of the calls.
+const OPEN: &str = "sound.open-page";
 /// [Help::action] of the button that puts away what failed.
 const DISMISS_ACTION: &str = "sound.dismiss";
 
@@ -107,7 +112,7 @@ impl InputParts for SoundParts {
         let before = self.knobs.get(&id).copied();
         let mut told = before;
         let asked = part.set_up(ui, &mut told, input.off);
-        if let Some(act) = asked {
+        for act in asked {
             part.send(&self.api, act);
         }
         if told != before {
@@ -135,7 +140,8 @@ impl InputParts for SoundParts {
         };
         let knob = part.shown().and_then(|card| gain::has_knob(card, told));
         let mut lines = gain::trouble(&part.view, knob, input.off);
-        lines.extend(trouble::trouble(&part.view));
+        lines.extend(trouble::trouble(&part.view, input.off));
+        lines.extend(part.unread());
         lines.extend(part.failed());
         lines
     }
@@ -145,11 +151,13 @@ impl InputParts for SoundParts {
             return;
         };
         if action == DISMISS_ACTION {
-            part.view.last = None;
+            (part.view.last, part.failing) = (None, None);
             return;
         }
-        let asked = gain::act(action, input.off).map(Asked::Act);
-        let asked = asked.or_else(|| trouble::act(&part.view, action));
+        for act in gain::act(&part.view, action, input.off) {
+            part.send(&self.api, act);
+        }
+        let asked = trouble::act(&part.view, action, input.off);
         part.ask(&self.api, asked);
     }
 
@@ -159,12 +167,15 @@ impl InputParts for SoundParts {
     }
 }
 
+/// The state of a card a read began in. A call that was answered since, or another device, makes the read stale.
+type Epoch = Arc<()>;
+
 /// What a read or a call came to.
 enum Done {
     /// The card as read, and where its role stands among the PC's endpoints.
-    Card(Result<Reach, String>, Result<Place, String>),
+    Card(Epoch, Result<Reach, String>, Result<Place, String>),
     /// Its readings as read; `None` while the role has no device.
-    Readings(Box<Result<Option<Readings>, String>>),
+    Readings(Epoch, Box<Result<Option<Readings>, String>>),
     /// A call, by name, answered.
     Acted(&'static str, Result<Acted, String>),
 }
@@ -178,6 +189,12 @@ struct CardPart {
     draft: Draft,
     /// What the person asked of the card, until the call before it is answered; the newest of each name.
     queue: VecDeque<Act>,
+    /// The state the reads that begin now begin in.
+    epoch: Epoch,
+    /// The name of the call whose failure [View::last] holds.
+    failing: Option<&'static str>,
+    /// Why the readings did not come, until they do.
+    unread: Option<String>,
     /// The egui time of the last frame.
     now: f64,
     /// The egui time a probe was sent at, while it runs.
@@ -191,6 +208,15 @@ struct CardPart {
 /// Whether `what` may change a card.
 fn follows(what: &ChangeKind) -> bool {
     matches!(what, ChangeKind::Devices | ChangeKind::Roles | ChangeKind::Sources)
+}
+
+/// Whether `new` takes the place of `held`, which was not sent yet: the newest of each name counts. A gain of one
+/// channel replaces that channel's alone, a master gain all of them.
+fn replaces(new: &Act, held: &Act) -> bool {
+    match (new, held) {
+        (Act::Gain { channel: Some(new), .. }, Act::Gain { channel, .. }) => *channel == Some(*new),
+        _ => new.name() == held.name(),
+    }
 }
 
 /// Notes in `kept` that its stream ended with its device, unless it told an end itself.
@@ -210,6 +236,9 @@ impl CardPart {
             form: Form::default(),
             draft: Draft::default(),
             queue: VecDeque::new(),
+            epoch: Epoch::default(),
+            failing: None,
+            unread: None,
             now: 0.0,
             probing_since: None,
             opening: None,
@@ -227,24 +256,31 @@ impl CardPart {
         self.now = ctx.input(|input| input.time);
         let role = self.view.role.clone();
         let card = {
-            let role = role.clone();
+            let (role, epoch) = (role.clone(), self.epoch.clone());
             move |api: sw_api::Caller| {
-                let role = role.clone();
+                let (role, epoch) = (role.clone(), epoch.clone());
                 sw_panels::answered(async move {
                     let place = sw_audio_in::place::place(api.clone(), role.clone()).await;
-                    Done::Card(sw_audio_in::read::card(api, role).await, place)
+                    Done::Card(epoch, sw_audio_in::read::card(api, role).await, place)
                 })
             }
         };
+        let epoch = self.epoch.clone();
         let readings = move |api| {
-            let role = role.clone();
-            sw_panels::answered(async move { Done::Readings(Box::new(sw_audio_in::read::readings(api, role).await)) })
+            let (role, epoch) = (role.clone(), epoch.clone());
+            sw_panels::answered(async move { Done::Readings(epoch, Box::new(sw_audio_in::read::readings(api, role).await)) })
         };
+        let waiting = self.cards.commands_waiting();
         let mut done = self.cards.poll(ctx, || sw_panels::run(api, Spec::read("audio-input.card"), card));
         done.extend(self.live.poll(ctx, || sw_panels::run(api, Spec::read("audio-input.readings"), readings)));
+        if self.cards.commands_waiting() < waiting {
+            // A read that ended in this frame began before the answer.
+            self.epoch = Epoch::default();
+        }
         for done in done {
             self.finish(ctx, done);
         }
+        self.failed_reads(ctx);
         if self.cards.commands_waiting() == 0 {
             self.view.waiting = None;
             self.send_next(api);
@@ -257,21 +293,38 @@ impl CardPart {
         self.details_drawn = false;
     }
 
+    /// Notes the reads that failed as a whole, and has them tried again.
+    fn failed_reads(&mut self, ctx: &Context) {
+        if let Some(why) = sw_panels::failed_read(&mut self.cards, ctx, RETRY) {
+            self.view.reached = Some(Err(why));
+        }
+        if let Some(why) = sw_panels::failed_read(&mut self.live, ctx, RETRY) {
+            self.unread = Some(why);
+        }
+    }
+
     /// Draws the gain, the mute, the samples' container and what stands on the device; what the person asked. Whether
     /// the device has a knob, once clicked, goes to `told`.
-    fn set_up(&mut self, ui: &mut Ui, told: &mut Option<bool>, off: Option<&str>) -> Option<Act> {
-        let card = self.view.card().or(self.view.seen.as_ref())?;
+    fn set_up(&mut self, ui: &mut Ui, told: &mut Option<bool>, off: Option<&str>) -> Vec<Act> {
+        let Some(card) = self.view.card().or(self.view.seen.as_ref()) else {
+            return Vec::new();
+        };
         let has = gain::has_knob(card, *told);
         hardware::container(ui, card);
-        let level = gain::gain(ui, (&self.view, card), (has, &mut self.draft), off);
-        let away = self.view.card().is_none().then_some(gain::AWAY);
-        let knob = Knob { has, off: away.or(off) };
-        let setup = hardware::hardware(ui, card, (&mut self.form, told), knob);
-        if let (Some(_), Some(setup)) = (&level, &setup) {
-            // A note left by a click on the gain: both count.
-            self.queue.push_back(setup.clone());
-        }
-        level.or(setup)
+        let mut asked = gain::gain(ui, (&self.view, card), (has, &mut self.draft), off);
+        let away = gain::away(&self.view);
+        let knob = Knob { has, off: away.as_deref().or(off) };
+        // A note left by a click on the gain: both count.
+        asked.extend(hardware::hardware(ui, card, (&mut self.form, told), knob));
+        asked
+    }
+
+    /// The lines about what cannot be read now; they go once it can. A card never seen says so in its set-up.
+    fn unread(&self) -> impl Iterator<Item = Trouble> {
+        let line = |text| Trouble { tone: Tone::Warn, text, help: None };
+        let card = gain::unreadable(&self.view).filter(|_| self.view.seen.is_some());
+        let readings = self.unread.as_ref().map(|why| format!("The readings did not come: {why}"));
+        card.into_iter().chain(readings).map(line)
     }
 
     /// The line about the last request that failed.
@@ -292,15 +345,24 @@ impl CardPart {
             Some(Asked::Act(act)) => self.send(api, act),
             Some(Asked::Open(page)) => match system::open(page) {
                 Ok(opening) => self.opening = Some((page, opening)),
-                Err(why) => self.view.last = Some(Err(format!("{} did not open: {why}", page.uri()))),
+                Err(why) => self.tell(OPEN, Err(format!("{} did not open: {why}", page.uri()))),
             },
             None => {}
         }
     }
 
-    /// Sends `act` to the card once the calls before it are answered; it replaces one of its name that waits.
+    /// Keeps what the call `name` came to. A failure stays until it is dismissed or the same call succeeds.
+    fn tell(&mut self, name: &'static str, came: Result<String, String>) {
+        if came.is_ok() && self.failing.is_some_and(|failing| failing != name) {
+            return;
+        }
+        self.failing = came.is_err().then_some(name);
+        self.view.last = Some(came);
+    }
+
+    /// Sends `act` to the card once the calls before it are answered; it replaces what waits for the same.
     fn send(&mut self, api: &Api, act: Act) {
-        self.queue.retain(|held| held.name() != act.name());
+        self.queue.retain(|held| !replaces(&act, held));
         self.queue.push_back(act);
         if self.cards.commands_waiting() == 0 {
             self.send_next(api);
@@ -325,7 +387,7 @@ impl CardPart {
                     self.probing_since = Some(self.now);
                 }
             }
-            Err(_full) => self.view.last = Some(Err("Not sent: too many requests wait".to_owned())),
+            Err(_full) => self.tell(name, Err("Not sent: too many requests wait".to_owned())),
         }
     }
 
@@ -343,14 +405,21 @@ impl CardPart {
             Err(TryRecvError::Disconnected) => Err("its thread ended without a word".to_owned()),
         };
         let uri = page.uri();
-        self.view.last = Some(came.map(|()| format!("Opened {uri}")).map_err(|why| format!("{uri} did not open: {why}")));
         self.opening = None;
+        self.tell(OPEN, came.map(|()| format!("Opened {uri}")).map_err(|why| format!("{uri} did not open: {why}")));
     }
 
-    /// Takes what a read or a call came to.
+    /// Whether a read that began in `epoch` still tells how the card is.
+    fn is_fresh(&self, epoch: &Epoch) -> bool {
+        Arc::ptr_eq(epoch, &self.epoch)
+    }
+
+    /// Takes what a read or a call came to. A stale read is made again.
     fn finish(&mut self, ctx: &Context, done: Result<Done, Failure<Failed>>) {
         match done {
-            Ok(Done::Card(reached, place)) => {
+            Ok(Done::Card(epoch, ..)) if !self.is_fresh(&epoch) => self.cards.read_within(ctx, Duration::ZERO),
+            Ok(Done::Readings(epoch, _)) if !self.is_fresh(&epoch) => self.live.read_within(ctx, Duration::ZERO),
+            Ok(Done::Card(_, reached, place)) => {
                 if let Ok(Reach::Up(card)) = &reached {
                     self.follow(card);
                 }
@@ -358,11 +427,12 @@ impl CardPart {
                 self.view.place = Some(place);
                 self.cards.read_within(ctx, REREAD.into());
             }
-            Ok(Done::Readings(read)) => self.read(ctx, *read),
+            Ok(Done::Readings(_, read)) => self.read(ctx, *read),
             Ok(Done::Acted(name, acted)) => self.acted(ctx, name, acted),
             Err(failure) => {
                 self.probing_since = None;
-                self.view.last = Some(Err(format!("A request failed: {failure}")));
+                self.tell(self.view.waiting.unwrap_or_default(), Err(format!("A request failed: {failure}")));
+                self.cards.read_within(ctx, Duration::ZERO);
             }
         }
     }
@@ -371,6 +441,8 @@ impl CardPart {
     fn follow(&mut self, card: &Card) {
         let was = self.view.seen.as_ref().map(|seen| &seen.probe.endpoint.id);
         if was.is_some_and(|was| *was != card.probe.endpoint.id) {
+            // Readings on their way are the other device's.
+            self.epoch = Epoch::default();
             self.view.readings = None;
             (self.form, self.draft) = (Form::of(card), Draft::default());
         }
@@ -387,6 +459,7 @@ impl CardPart {
     /// was opened anew has none, so the stream of the kept ones ended.
     fn read(&mut self, ctx: &Context, read: Result<Option<Readings>, String>) {
         let mut next = REREAD;
+        self.unread = read.as_ref().err().cloned();
         match read {
             Ok(Some(readings)) if readings.counters.is_some() => {
                 if readings.running() && self.details_drawn {
@@ -399,7 +472,7 @@ impl CardPart {
                     end(kept);
                 }
             }
-            Err(why) => self.view.last = Some(Err(format!("The readings did not come: {why}"))),
+            Err(_) => {}
         }
         self.live.read_within(ctx, next.into());
     }
@@ -410,12 +483,14 @@ impl CardPart {
             self.probing_since = None;
         }
         if acted == Ok(Acted::Bound) {
-            (self.view.seen, self.view.readings) = (None, None);
+            // What failed was about the device before.
+            (self.view.seen, self.view.readings, self.failing) = (None, None, None);
         }
-        self.view.last = Some(acted.map(|acted| match acted {
+        let came = acted.map(|acted| match acted {
             Acted::Probed(probe) => format!("Probed: {} formats taken of {} asked", probe.formats.len(), probe.asked.get()),
             Acted::Set | Acted::Recording | Acted::Stopped | Acted::Bound => "Done".to_owned(),
-        }));
+        });
+        self.tell(name, came);
         self.cards.read_within(ctx, Duration::ZERO);
         self.live.read_within(ctx, Duration::ZERO);
     }
@@ -424,8 +499,9 @@ impl CardPart {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use eventfull_audio_in::{Container, CountersOwned, Format, StreamInfoOwned, UMC202HD_ID};
-    use exact_units::{Count, Nanos};
+    use eventfull_audio_in::{Container, CountersOwned, Format, Gain, StreamInfoOwned, UMC202HD_ID};
+    use exact_units::{Count, Index, Nanos};
+    use ve_basics::calls::im_promise::{Runtime, Settings, Wake};
 
     /// The readings of a stream that ended for `stopped`; `None` while it runs.
     fn readings(stopped: Option<StopCauseOwned>) -> Readings {
@@ -470,5 +546,50 @@ mod tests {
         let mut stopped = readings(Some(StopCauseOwned::Caller));
         end(&mut stopped);
         assert_eq!(stopped, readings(Some(StopCauseOwned::Caller)), "a stream that was stopped keeps its cause");
+    }
+
+    /// The sound card's part over a session of its own, not read yet, and that session.
+    fn part() -> (sw_record_testkit::Bench, CardPart) {
+        let bench = sw_record_testkit::Bench::new();
+        let (runtime, _manual) = Runtime::manual(Wake::None, Settings::default());
+        let part = CardPart::new(&bench.api.clone().promises(runtime), sw_record_testkit::SOUND);
+        (bench, part)
+    }
+
+    #[test]
+    fn a_read_that_began_before_an_answer_is_not_taken() {
+        let (_bench, mut part) = part();
+        let ctx = Context::default();
+        let read = |epoch: &Epoch| Ok(Done::Card(epoch.clone(), Ok(Reach::Absent), Err("not read".to_owned())));
+
+        let before = std::mem::take(&mut part.epoch);
+        part.finish(&ctx, read(&before));
+        assert_eq!(part.view.reached, None, "it tells of the card as it was before the call");
+        let now = part.epoch.clone();
+        part.finish(&ctx, read(&now));
+        assert_eq!(part.view.reached, Some(Ok(Reach::Absent)));
+    }
+
+    #[test]
+    fn a_failure_stays_until_the_same_call_succeeds() {
+        let (_bench, mut part) = part();
+        part.tell("gain", Err("refused".to_owned()));
+        part.tell("mute", Ok("Done".to_owned()));
+        assert_eq!(part.failed().map(|line| line.text).as_deref(), Some("refused"));
+        part.tell("gain", Ok("Done".to_owned()));
+        assert!(part.failed().is_none(), "the gain is set now");
+    }
+
+    #[test]
+    fn a_gain_replaces_what_waits_for_the_same_channels() {
+        let gain = |channel: Option<u16>| Act::Gain {
+            gain: Gain::try_new(0.0).expect("finite"),
+            channel: channel.map(Index::new),
+        };
+        assert!(replaces(&gain(Some(1)), &gain(Some(1))));
+        assert!(!replaces(&gain(Some(1)), &gain(Some(0))), "each channel has its own");
+        assert!(!replaces(&gain(Some(1)), &gain(None)), "the master gain goes first");
+        assert!(replaces(&gain(None), &gain(Some(1))), "the master gain sets every channel");
+        assert!(!replaces(&gain(None), &Act::Mute(true)));
     }
 }

@@ -8,6 +8,7 @@ use crate::look::{self, mono, row, toned};
 use crate::view::View;
 use egui::{Slider, Ui, WidgetType};
 use eventfull_audio_in::{Gain, VolumeOwned, VolumeRange};
+use exact_units::Index;
 use sw_audio_in::{Act, Card, words};
 use sw_record_ui::{Help, LevelControl, Trouble};
 use ve_theme::{ActionButton, Tip, Tone, UiExt as _};
@@ -23,7 +24,7 @@ const UNMUTE_TIP: &str = "Turns the input on";
 /// Why the gain and Mute are off while the card records.
 const SCALE: &str = "a change now would alter the scale halfway through the recording.";
 /// Why they are off without the device.
-pub(crate) const AWAY: &str = "the device is not connected.";
+const AWAY: &str = "the device is not connected.";
 /// [Help::action] of the button that sets the gain to 0 dB.
 const ZERO_ACTION: &str = "sound.gain-zero";
 /// [Help::action] of the button that ends a mute.
@@ -64,25 +65,38 @@ pub(crate) fn control(card: &Card, knob: Option<bool>) -> LevelControl {
     }
 }
 
+/// Why the card of `view` cannot be read; `None` while it can.
+pub(crate) fn unreadable(view: &View) -> Option<String> {
+    let why = view.reached.as_ref()?.as_ref().err()?;
+    Some(format!("The sound card cannot be read: {why}"))
+}
+
+/// Why nothing of the card of `view` can be set; `None` while it is connected.
+pub(crate) fn away(view: &View) -> Option<String> {
+    view.card().is_none().then(|| unreadable(view).unwrap_or_else(|| AWAY.to_owned()))
+}
+
 /// Draws the gain and the mute of `card`, the card of `view`; what the person asked of it. `off` tells that the input
 /// records.
-pub(crate) fn gain(ui: &mut Ui, (view, card): (&View, &Card), (knob, draft): (Option<bool>, &mut Draft), off: Option<&str>) -> Option<Act> {
-    let why = if view.card().is_none() { Some(AWAY) } else { off.map(|_| SCALE) };
-    let gain = gain_row(ui, card, (knob, draft), why);
+pub(crate) fn gain(ui: &mut Ui, (view, card): (&View, &Card), (knob, draft): (Option<bool>, &mut Draft), off: Option<&str>) -> Vec<Act> {
+    let away = away(view);
+    let why = away.as_deref().or(off.map(|_| SCALE));
+    let mut asked = gain_row(ui, card, (knob, draft), why);
     // Unmute stays on in a recording: until then it records silence.
     let muted = card.state.mute == Some(true);
     let why = if muted && view.card().is_some() { None } else { why };
-    gain.or(mute_row(ui, card, why))
+    asked.extend(mute_row(ui, card, why));
+    asked
 }
 
 /// The slider with its value, Set to 0 dB, and what the gain is for on this device.
-fn gain_row(ui: &mut Ui, card: &Card, (knob, draft): (Option<bool>, &mut Draft), why: Option<&str>) -> Option<Act> {
+fn gain_row(ui: &mut Ui, card: &Card, (knob, draft): (Option<bool>, &mut Draft), why: Option<&str>) -> Vec<Act> {
     row(ui, "Gain", |ui| {
         let Some(volume) = &card.state.volume else {
             Tip::new("Gain")
                 .text("The driver offers no gain: the level is set on the device alone")
                 .show(ui.muted_label("none in the computer"));
-            return None;
+            return Vec::new();
         };
         let range = card.probe.controls.volume.filter(|range| range.min.get() < range.max.get());
         let moved = match range {
@@ -94,13 +108,17 @@ fn gain_row(ui: &mut Ui, card: &Card, (knob, draft): (Option<bool>, &mut Draft),
                 None
             }
         };
-        let zero = to_zero(ui, volume, range, why);
+        let mut asked = to_zero(ui, volume, range, why);
         ui.small(match knob {
             Some(true) => "keep 0 dB and use the knob",
             Some(false) => "this device has no knob",
             None => "say below whether the device has a knob",
         });
-        zero.or(moved)
+        // The field left by the click on the button: 0 dB counts.
+        if asked.is_empty() {
+            asked.extend(moved);
+        }
+        asked
     })
 }
 
@@ -120,6 +138,11 @@ fn slider(ui: &mut Ui, now: Gain, range: VolumeRange, (draft, why): (&mut Draft,
     };
     let about = format!("{place}, {} to {}.", words::gain(range.min), words::gain(range.max));
     let response = Tip::new("Gain").text(about).off_because(why).show(response);
+    if why.is_some() {
+        // A control that goes off loses the focus: what was not let go before is not asked.
+        *draft = Draft::default();
+        return None;
+    }
     if response.changed() {
         draft.level = Gain::try_new(level).ok();
     }
@@ -130,14 +153,25 @@ fn slider(ui: &mut Ui, now: Gain, range: VolumeRange, (draft, why): (&mut Draft,
 }
 
 /// The button that sets every channel of `volume` to 0 dB; off where that changes nothing or `range` does not hold it.
-fn to_zero(ui: &mut Ui, volume: &VolumeOwned, range: Option<VolumeRange>, why: Option<&str>) -> Option<Act> {
-    let zero = Gain::try_new(0.0).ok()?;
+fn to_zero(ui: &mut Ui, volume: &VolumeOwned, range: Option<VolumeRange>, why: Option<&str>) -> Vec<Act> {
     let outside = range.is_some_and(|range| range.min.get() > 0.0 || range.max.get() < 0.0);
     let why = why
         .or(off_zero(volume).is_none().then_some("it is at 0 dB already."))
         .or(outside.then_some("the device's gain does not reach 0 dB."));
     let set = ui.add(ActionButton::new(TO_ZERO, TO_ZERO_TIP).disabled_because(why));
-    set.clicked().then_some(Act::Gain { gain: zero, channel: None })
+    if set.clicked() { zeroing(volume) } else { Vec::new() }
+}
+
+/// What sets every channel of `volume` to 0 dB: the master gain, then each channel that stands apart from it. Windows
+/// keeps the distance between the channels when the master gain moves.
+fn zeroing(volume: &VolumeOwned) -> Vec<Act> {
+    let Ok(gain) = Gain::try_new(0.0) else {
+        return Vec::new();
+    };
+    let master = (volume.master != gain).then_some(Act::Gain { gain, channel: None });
+    let apart = volume.channels.iter().zip(0_u16..).filter(|(level, _)| **level != volume.master);
+    let channels = apart.map(|(_, at)| Act::Gain { gain, channel: Some(Index::new(at)) });
+    master.into_iter().chain(channels).collect()
 }
 
 /// Whether the card is muted, and the button that changes it.
@@ -188,13 +222,14 @@ pub(crate) fn trouble(view: &View, knob: Option<bool>, off: Option<&str>) -> Vec
     silent.into_iter().chain(moved).collect()
 }
 
-/// What the click on `action` beside a line of [trouble] asks of the card; `None` for another's action, and for the
-/// gain while `off` tells that the input records.
-pub(crate) fn act(action: &str, off: Option<&str>) -> Option<Act> {
+/// What the click on `action` beside a line of [trouble] asks of the card of `view`; nothing for another's action, and for
+/// the gain while `off` tells that the input records.
+pub(crate) fn act(view: &View, action: &str, off: Option<&str>) -> Vec<Act> {
+    let volume = view.card().and_then(|card| card.state.volume.as_ref());
     match action {
-        UNMUTE_ACTION => Some(Act::Mute(false)),
-        ZERO_ACTION if off.is_none() => Gain::try_new(0.0).ok().map(|gain| Act::Gain { gain, channel: None }),
-        _ => None,
+        UNMUTE_ACTION => vec![Act::Mute(false)],
+        ZERO_ACTION if off.is_none() => volume.map(zeroing).unwrap_or_default(),
+        _ => Vec::new(),
     }
 }
 
