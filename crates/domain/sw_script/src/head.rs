@@ -15,7 +15,6 @@ pub enum Reads {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Head {
     /// The version of the command API the script was written for; `None` when the line names none.
-    // spirit-level: allow(exact-units-plain-number) a version number, as sw_api::VERSION
     pub version: Option<u32>,
     /// What a decoder reads.
     pub reads: Reads,

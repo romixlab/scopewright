@@ -7,6 +7,7 @@
 //! feature lands.
 
 mod analyses;
+mod exports;
 mod history;
 mod jobs;
 mod project;
@@ -227,6 +228,15 @@ impl sw_session_api::Session for SessionArea<'_> {
 
     fn project(&self) -> project::ProjectLevel<'_> {
         project::ProjectLevel::new(self.process)
+    }
+
+    type Exports<'a>
+        = exports::ExportsLevel<'a>
+    where
+        Self: 'a;
+
+    fn exports(&self) -> exports::ExportsLevel<'_> {
+        exports::ExportsLevel::new(self.process)
     }
 
     async fn list(&self, _cx: &CallContext) -> Result<MaxLen<Vec<SessionInfoOwned>, SESSIONS_MAX>, Error> {

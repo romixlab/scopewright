@@ -104,6 +104,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_items`](crates/contracts/sw_items) | contracts | Item types on tracks that no ww_stdlib crate owns: power readings, USB Power Delivery messages, register accesses, decoded fields, acts on the Who track, the I2C transactions the app sent |
 | [`sw_layouts_api`](crates/contracts/sw_layouts_api) | contracts | Layout commands and the layout file: windows, tabs, tiles and widget state, sources named by role |
 | [`sw_library_api`](crates/contracts/sw_library_api) | contracts | Library commands: decoders, register maps, DBC files and command lists the app knows |
+| [`sw_picture_api`](crates/contracts/sw_picture_api) | contracts | Picture commands: the tiles on screen, and pictures of a lane, a tile, a window and the area of a lasso, each told in text |
 | [`sw_script_api`](crates/contracts/sw_script_api) | contracts | Script commands: the scripts of a project, their check, their runs and what a run printed |
 | [`sw_session_api`](crates/contracts/sw_session_api) | contracts | Session commands: open, save and close projects, tapes and sources, decoders, comments, undo, jobs and the change feed |
 | [`sw_updates_api`](crates/contracts/sw_updates_api) | contracts | Update commands: the running and kept releases, check, download, switch and restart |
@@ -127,6 +128,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_demo_dongle`](crates/domain/sw_demo_dongle) | domain | The pretend dongle of the demo: Portwright's own mock in this process, mounted as a device, and the script that makes it live; empty on the web |
 | [`sw_devices`](crates/domain/sw_devices) | domain | Devices found through the WireWeaver hub and directly: the list, labels, identity, firmware and board info, connection state, moves |
 | [`sw_dfu`](crates/domain/sw_dfu) | domain | Firmware update: what a device says of its firmware, the steps of an update and what each left behind |
+| [`sw_export`](crates/domain/sw_export) | domain | The session's data as tables that files of other programs are written from: what can be exported to which format, the settings in force, a preview, and the sources |
 | [`sw_gpio`](crates/domain/sw_gpio) | domain | GPIO banks: mode, level, pull and speed per pin, edges on a track |
 | [`sw_i2c`](crates/domain/sw_i2c) | domain | I2C buses: read, write and write-read transactions, saved command lists, transactions on a track |
 | [`sw_import_csv`](crates/domain/sw_import_csv) | domain | Captures from CSV files: column mapping with a preview, rows written as items |
@@ -156,6 +158,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_can_ui`](crates/ui/sw_can_ui) | ui | CAN panels: the frame table, send and periodic messages |
 | [`sw_decode_ui`](crates/ui/sw_decode_ui) | ui | Decoders attached to tracks, their parameters, and decoded items as tables |
 | [`sw_devices_ui`](crates/ui/sw_devices_ui) | ui | The device list with identify, the info panel, the settings editor and firmware update |
+| [`sw_export_ui`](crates/ui/sw_export_ui) | ui | The export window: what is exported, the format, its settings, a preview, and the file it goes to |
 | [`sw_gpio_ui`](crates/ui/sw_gpio_ui) | ui | The GPIO pin table: mode, level, pull and speed per pin, read and set |
 | [`sw_i2c_ui`](crates/ui/sw_i2c_ui) | ui | The I2C commander: transactions to send, saved per device, with the register editor |
 | [`sw_import_ui`](crates/ui/sw_import_ui) | ui | The import windows: file choice, column mapping, preview |

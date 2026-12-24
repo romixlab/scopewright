@@ -112,6 +112,18 @@ pub fn level(power: f32) -> f64 {
     10.0 * libm::log10(f64::from(power))
 }
 
+/// The names of the channels of a stereo sound.
+const STEREO: [&str; 2] = ["Left", "Right"];
+
+/// The name of channel `channel` of `channels`: Left and Right of a stereo `sound`, else its number from 1.
+pub fn channel_name(channel: usize, (channels, sound): (usize, bool)) -> String {
+    match (channels, STEREO.get(channel)) {
+        (2, Some(name)) if sound => (*name).to_owned(),
+        (1, _) => "Level".to_owned(),
+        _ => format!("Channel {}", channel + 1),
+    }
+}
+
 /// The spectrum of series track `track` in `captures` over `parts`, the runs it is read from and the span of the
 /// session's clock each is read over, cut to the samples it holds, with `settings`. Parts of more samples than
 /// `settings` allow are read in pieces spread evenly over them.

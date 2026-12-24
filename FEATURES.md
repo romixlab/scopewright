@@ -104,6 +104,8 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [AI-30 Agent says it is connected](features/ai/AI-30-agent-connected.md): The tile shows whether its agent is connected and to which project; a new conversation greets with the project's name.
 - ✅ [AI-31 Guide for agents](features/ai/AI-31-guide.md): An agent learns the app from a short start text, reads worked calls by topic with `guide`, and describes single commands.
 - ✅ [AI-32 Agent on another PC](features/ai/AI-32-agent-on-another-pc.md): A tile starts an agent on another PC over ssh; it works on the tile's project through the tailnet.
+- ✅ [AI-33 Pictures for agents](features/ai/AI-33-pictures.md): An agent sees a tile, a lane or the window as the app draws it, with what is on it as text.
+- ✅ [AI-34 Lasso for an agent](features/ai/AI-34-lasso.md): The person draws around anything in any window, and an agent gets it as a link on its prompt.
 - ✅ [AI-35 Find what is meant](features/ai/AI-35-find-what-is-meant.md): An agent gets the tracks, time and items that a person selected, a link leads to or a lane's name means.
 - 📋 [AI-36 Questions over the project](features/ai/AI-36-questions-over-the-tape.md): An agent asks the open project eventfull's questions, such as what a result was made from, its layers, storage or statistics.
 
@@ -309,6 +311,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [FILE-12 File menu: Save as…, projects folder, Recent](features/file/FILE-12-file-menu-save-as.md): The File menu saves through the system's dialog, shows the projects folder, and lists recent saved and autosaved projects to open.
 - 🚧 [FILE-13 Dated and undated runs](features/file/FILE-13-dated-and-undated-runs.md): A run is dated, by its file or its device, or undated.
 - ✅ [FILE-14 Rename a project from its tab](features/file/FILE-14-rename-a-project-from.md): Double-click on a project tab (or F2) edits its name in place, Enter keeps, Esc drops; the timeline's title shows the project's name.
+- ✅ [FILE-15 Exports](features/file/FILE-15-exports.md): What a view shows is written to a file of other programs, exactly, by command and window; the Spectrum is first.
 
 ## Network (`NET`)
 

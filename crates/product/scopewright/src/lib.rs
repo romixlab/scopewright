@@ -11,12 +11,14 @@ mod arrange;
 mod decoders;
 mod edit;
 mod inputs;
+mod lasso;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod logging;
 mod names;
 mod own_layout;
 mod own_tabs;
 pub mod pages;
+mod pictures;
 mod project_window;
 mod puck;
 mod record;

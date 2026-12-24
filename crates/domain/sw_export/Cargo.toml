@@ -1,0 +1,37 @@
+[package]
+name = "sw_export"
+description = "The session's data as tables that files of other programs are written from: what can be exported to which format, the settings in force, a preview, and the sources"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# the base of every export: sources, formats, the job that writes a file whole or not at all
+eventfull_export_base = { workspace = true }
+# a workbook's writer, in pure Rust
+eventfull_export_xlsx = { workspace = true }
+eventfull_store = { workspace = true }
+eventfull_time = { workspace = true, features = ["std"] }
+exact_units = { workspace = true }
+sw_api_types = { workspace = true, features = ["std"] }
+sw_capture = { workspace = true }
+sw_items = { workspace = true, features = ["std"] }
+sw_jobs = { workspace = true }
+sw_session_api = { workspace = true, features = ["std"] }
+sw_settings = { workspace = true }
+sw_sound = { workspace = true }
+ww_api = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+# reads the workbook back, so the round trip is checked by another implementation
+calamine = { workspace = true }
+sw_sound_testkit = { workspace = true }
+tempfile = { workspace = true }
+
+[lints]
+workspace = true
