@@ -1,0 +1,237 @@
+//! Which commands a script tried on the demo may call (SCR-1): the ones listed here, which stay in the demo.
+//!
+//! A command that is not listed is refused, so a new one is too, until somebody has read what it does and listed it.
+
+use ww_self::ApiBundleOwned;
+
+/// Where the devices' own commands lie. The demo has the pretend dongle alone, so all of them stay.
+const DEVICES: &str = "devices";
+
+/// The commands that stay in the demo, by name: they reach its sessions in RAM, its actors and its pretend dongle.
+///
+/// Left out is every command that reads, writes or lists files of this PC, opens a program, goes to the network, or
+/// asks a port of the app: its device hub, its inputs, its window. That a demo has no folder and no port today is no
+/// reason to list one.
+pub(super) const STAYS: &[&str] = &[
+    "actors.acts",
+    "actors.answer",
+    "actors.approvals",
+    "actors.grant",
+    "actors.grants",
+    "actors.list",
+    "actors.me",
+    "actors.policy",
+    "actors.resume",
+    "actors.revoke",
+    "actors.stop",
+    "capture.append",
+    "capture.ask",
+    "capture.create_tracks",
+    "capture.find",
+    "capture.finish",
+    "capture.item",
+    "capture.items",
+    "capture.live",
+    "capture.measure",
+    "capture.questions",
+    "capture.record",
+    "capture.recorded",
+    "capture.samples",
+    "capture.save_span",
+    "capture.state",
+    "capture.stop",
+    "capture.summary",
+    "capture.tracks",
+    "capture.value_at",
+    "capture.wait_item",
+    "hub.pin",
+    "hub.remove",
+    "hub.roles",
+    "layouts.close_widget",
+    "layouts.current",
+    "layouts.open_widget",
+    "layouts.reveal",
+    "layouts.set_xy_grid",
+    "layouts.set_xy_screen",
+    "layouts.set_xy_selection",
+    "layouts.set_xy_tube",
+    "layouts.widgets",
+    "library.decoder",
+    "library.decoders",
+    "library.regmap",
+    "library.regmaps",
+    "scripts.check",
+    "scripts.create",
+    "scripts.edit",
+    "scripts.follow",
+    "scripts.get",
+    "scripts.list",
+    "scripts.output",
+    "scripts.pause",
+    "scripts.remove",
+    "scripts.rename",
+    "scripts.run",
+    "scripts.runs",
+    "scripts.status",
+    "scripts.stop",
+    "session.align",
+    "session.analyses.drop",
+    "session.analyses.keep",
+    "session.analyses.list",
+    "session.analyses.offers",
+    "session.analyses.presets",
+    "session.analyses.recompute",
+    "session.analyses.set_span",
+    "session.analyses.split",
+    "session.analyses.start",
+    "session.analyses.start_span",
+    "session.attach",
+    "session.compared",
+    "session.current",
+    "session.exports.defaults",
+    "session.exports.formats",
+    "session.exports.offers",
+    "session.exports.preview",
+    "session.exports.set_project_settings",
+    "session.exports.text",
+    "session.history.changes",
+    "session.history.redo",
+    "session.history.revert",
+    "session.history.undo",
+    "session.jobs.cancel",
+    "session.jobs.list",
+    "session.jobs.one",
+    "session.list",
+    "session.new",
+    "session.project.close",
+    "session.project.discard_and_close",
+    "session.project.storage",
+    "session.set_colour",
+    "session.set_layout",
+    "session.similar",
+    "session.sources.attach_decoder",
+    "session.sources.decoder_rate",
+    "session.sources.detach_decoder",
+    "session.sources.lay_out",
+    "session.sources.list",
+    "session.tab",
+    "session.tapes.extract",
+    "session.tapes.list",
+    "session.tapes.move_runs",
+    "session.tapes.remove",
+    "session.tapes.remove_file_run",
+    "session.tapes.rename",
+    "session.threads.add_targets",
+    "session.threads.comment",
+    "session.threads.delete_items",
+    "session.threads.edit",
+    "session.threads.edit_items",
+    "session.threads.list",
+    "session.threads.remove_target",
+    "session.threads.reply",
+    "session.threads.resolve",
+    "session.threads.user_items",
+    "view.follow",
+    "view.get",
+    "view.jump_stretch",
+    "view.link",
+    "view.linked",
+    "view.mark",
+    "view.play_stretch",
+    "view.point",
+    "view.presence",
+    "view.select",
+    "view.set_cursor",
+    "view.show",
+    "view.show_link",
+];
+
+/// Whether the command `ids` lead to in `api` stays in the demo; the error says which one is not known to.
+// spirit-level: allow(exact-units-plain-number) the ids of a wire_weaver path, which mixes items and indices
+pub(super) fn check(api: &ApiBundleOwned, ids: &[u32]) -> Result<(), String> {
+    let of_a_device = |id| api.root.items.iter().any(|item| item.id.0 == id && item.ident == DEVICES);
+    if ids.first().copied().is_some_and(of_a_device) {
+        // a device's command has no name in this model
+        return Ok(());
+    }
+    match named(api, ids) {
+        Some(name) if STAYS.contains(&name.as_str()) => Ok(()),
+        Some(name) => Err(format!(
+            "`{name}` is not known to stay in the demo: a script tried there reaches no file, no network and no other device"
+        )),
+        None => Err("a script tried on the demo calls only commands known to stay there".to_owned()),
+    }
+}
+
+/// The dotted path of the item `ids` name in `api`; `None` for none at all.
+// spirit-level: allow(exact-units-plain-number) the ids of a wire_weaver path, which mixes items and indices
+fn named(api: &ApiBundleOwned, ids: &[u32]) -> Option<String> {
+    let chain = api.item_chain(ids)?;
+    let names: Vec<&str> = chain.iter().map(|(item, _)| item.ident.as_str()).collect();
+    Some(names.join("."))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{STAYS, check};
+    use std::sync::Arc;
+    use sw_api_types::Effects;
+    use sw_script::Table;
+    use ww_self::ApiBundleOwned;
+
+    /// Every command of `api`, with the ids that lead to it.
+    fn commands(api: &Arc<ApiBundleOwned>) -> (Table, Vec<(String, Vec<u32>)>) {
+        let mut table = Table::default();
+        table.add("", &[], api);
+        assert!(!table.is_cut(), "the table holds every command");
+        let paths = table.iter().map(|command| {
+            let ids = table.find(&command.path).expect("the app's own commands lie in no array").ids;
+            (command.path.clone(), ids)
+        });
+        let paths = paths.collect();
+        (table, paths)
+    }
+
+    #[test]
+    fn of_all_commands_only_the_listed_ones_pass() {
+        let api = crate::api();
+        let (_, paths) = commands(&api);
+        for (path, ids) in &paths {
+            let listed = STAYS.contains(&path.as_str());
+            assert_eq!(check(&api, ids).is_ok(), listed, "`{path}`");
+        }
+        let passed = paths.iter().filter(|(_, ids)| check(&api, ids).is_ok()).count();
+        assert_eq!(passed, STAYS.len(), "each name listed is a command, and is listed once");
+        assert!(passed < paths.len(), "some leave the demo");
+    }
+
+    #[test]
+    fn a_command_nobody_listed_is_refused() {
+        let mut later = ApiBundleOwned::clone(&crate::api());
+        let session = later.root.items.iter_mut().find(|item| item.ident == "session").expect("the sessions");
+        // the same commands under a name of a later version
+        session.ident = "later".to_owned();
+        let later = Arc::new(later);
+        let (_, paths) = commands(&later);
+        let new: Vec<_> = paths.iter().filter(|(path, _)| path.starts_with("later.")).collect();
+        assert!(!new.is_empty(), "there are new commands");
+        for (path, ids) in new {
+            let refused = check(&later, ids).expect_err("it is not listed");
+            assert!(refused.contains(path), "the refusal names `{path}`: {refused}");
+        }
+        assert!(check(&later, &[u32::MAX]).is_err(), "an id the model does not know");
+        assert!(check(&later, &[]).is_err(), "no id at all");
+    }
+
+    #[test]
+    fn no_listed_command_takes_a_path_or_keeps_or_sends_anything() {
+        let (table, _) = commands(&crate::api());
+        for name in STAYS {
+            let command = table.command(name).expect("a command");
+            assert!(!command.args().contains(&"path"), "`{name}` takes a path");
+            for effect in [Effects::PERSIST, Effects::OUTBOUND, Effects::PERMANENT, Effects::RESET] {
+                assert!(!command.effects.contains(effect), "`{name}` has the effect {effect:?}");
+            }
+        }
+    }
+}
