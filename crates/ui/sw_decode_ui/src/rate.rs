@@ -1,16 +1,13 @@
 //! How fast a decoder decodes, in words (DEC-6).
 
 use egui::Ui;
-use exact_units::format::{Decimals, Field, Held, NoUnit, SignPlace};
-use exact_units::{Fixed, Nanos, Prefix, Rounding, prefix};
+use exact_units::{Fixed, Nanos, Rounding, prefix};
 use sw_api::sw_session_api::DecodeRate;
+use sw_describe::count;
 use ve_theme::{Tip, Tone};
 
 /// The most a decoder that keeps up is behind: it reads the recording as it is written, some of a second late.
 const LATE_MAX: Nanos<u64> = Nanos::new(2_000_000_000);
-
-/// A whole number, never negative, its digits in groups of three.
-const WHOLE: Field = Field::live(Decimals::Places(0)).sign(SignPlace::WhenNegative).prefix(Prefix::Unit);
 
 /// How one reads.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -22,14 +19,14 @@ struct Said {
 /// `rate` in words: what it decodes, what arrives, and whether it keeps up.
 fn said(rate: &DecodeRate) -> Said {
     let is_late = rate.behind > LATE_MAX;
-    let decoded = format!("decodes {} bytes/s", grouped(rate.decoded.get()));
+    let decoded = format!("decodes {} bytes/s", count(rate.decoded.get()));
     let input = match rate.arrived.get() {
         0 => "no input now".to_owned(),
-        arrived => format!("input {} bytes/s", grouped(arrived)),
+        arrived => format!("input {} bytes/s", count(arrived)),
     };
     let ends = if is_late {
         let whole = rate.behind.to_rounded::<prefix::One, u64>(Rounding::Floor);
-        format!("{} s behind", grouped(whole.map_or(u64::MAX, Fixed::get)))
+        format!("{} s behind", count(whole.map_or(u64::MAX, Fixed::get)))
     } else {
         "keeps up".to_owned()
     };
@@ -55,11 +52,6 @@ pub(crate) fn show(ui: &mut Ui, rate: &DecodeRate) {
         ui.label(said.text)
     };
     Tip::new("Decoding rate").text(about(rate)).show(shown);
-}
-
-/// `number` as the app writes every number, a thin space before each three digits: `40 000`.
-fn grouped(number: u64) -> String {
-    WHOLE.show(&mut Held::new(), Some(number), &NoUnit).number().to_string()
 }
 
 #[cfg(test)]
@@ -98,10 +90,5 @@ mod tests {
     #[test]
     fn the_tooltip_tells_the_share_of_the_decoder() {
         assert!(about(&rate(1, 1, 0)).contains("87 % is in the decoder itself"), "{}", about(&rate(1, 1, 0)));
-    }
-
-    #[test]
-    fn digits_stand_in_groups_of_three() {
-        assert_eq!([0, 100, 1_000, 1_234_567].map(grouped), ["0", "100", "1\u{2009}000", "1\u{2009}234\u{2009}567"]);
     }
 }
