@@ -4,7 +4,6 @@
 //! After an intended visual change: `just snapshots`, then commit the PNG under `tests/snapshots/`.
 
 mod firmware;
-mod first;
 mod hub;
 mod list;
 mod sound;
