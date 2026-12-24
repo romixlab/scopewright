@@ -10,7 +10,7 @@
 mod added;
 mod changed;
 
-use self::added::{counting, drop_output};
+use self::added::counting;
 use self::changed::{Next, take_text};
 use super::scripted::Script;
 use crate::calls::cut;
@@ -19,7 +19,7 @@ use crate::lock::locked;
 use crate::marks;
 use crate::state::Session;
 use futures_channel::oneshot;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, Weak};
 use sw_api_types::{ActorId, RunId, SessionTime};
 use sw_capture::{Captures, TrackId};
@@ -97,8 +97,6 @@ struct Decoded {
     output: Option<RunId>,
     /// The items read; `None` for a run the decoder failed on, which it does not try again.
     read: Option<Count<Item, u64>>,
-    /// The bytes a script's output counts in what scripts may add to the session.
-    added: Arc<AtomicU64>,
 }
 
 /// How the decoding of a run ended.
@@ -188,14 +186,14 @@ impl Following {
         let moved = core::mem::replace(&mut self.stores, stores) != stores;
         for old in self.decoded.extract_if(.., |old| moved || !runs.contains(&old.input) || has_more(&captures, old)) {
             // in another store the run may never have come along
-            if let Err(error) = drop_output(session, &captures, &old)
+            if let Err(error) = drop_output(&captures, &old)
                 && !moved
             {
                 marks::project_failed("cleared of a decoded track", &error);
             }
         }
         if moved {
-            self.drop_stale((session, &captures), |_| true);
+            self.drop_stale(&captures, |_| true);
         }
     }
 
@@ -206,10 +204,9 @@ impl Following {
             tracks: turn.tracks.clone(),
             output: None,
             read: None,
-            added: Arc::default(),
         };
         self.plan.shared.halt.take(Why::Stopped);
-        let (how, pass) = match self.begin(&turn, &decoded.added).await {
+        let (how, pass) = match self.begin(&turn).await {
             Ok(pass) => {
                 decoded.output = Some(pass.run());
                 self.replace(&turn).await;
@@ -229,13 +226,13 @@ impl Following {
         how
     }
 
-    async fn begin(&self, turn: &Turn, added: &Arc<AtomicU64>) -> Result<Pass, How> {
+    async fn begin(&self, turn: &Turn) -> Result<Pass, How> {
         let session = self.session.upgrade().ok_or(How::Over)?;
         let nonce = session.tapes().take_nonce();
         let (captures, recipe) = (turn.captures.clone(), self.plan.recipe.clone());
         let (run, tracks) = (turn.run, turn.tracks.clone());
         let counts = Arc::clone(&self.plan.shared.counts);
-        let pay = self.plan.script.is_some().then(|| counting(self.session.clone(), Arc::clone(added)));
+        let pay = self.plan.script.is_some().then(|| counting(self.session.clone()));
         let begun = blocking(&*session.tasks, TASK, move || {
             let mut pass = Pass::begin(&captures, &recipe, (run, &tracks), nonce)?;
             pass.count_into(counts);
@@ -392,7 +389,7 @@ impl Following {
         let captures = session.tapes().captures().clone();
         let mut failed = Ok(());
         for decoded in self.decoded.iter().chain(&self.stale) {
-            failed = failed.and(drop_output(session, &captures, decoded).map_err(|error| error.to_string()));
+            failed = failed.and(drop_output(&captures, decoded).map_err(|error| error.to_string()));
         }
         if moved { Ok(()) } else { failed }
     }
@@ -526,6 +523,11 @@ async fn wait(session: Arc<Session>, stopped: &mut oneshot::Receiver<()>) {
 fn has_more(captures: &Captures, old: &Decoded) -> bool {
     let held = items_held(captures, old.input, &old.tracks);
     old.read.is_some_and(|read| matches!(held, Ok(Some(held)) if held > read))
+}
+
+/// Drops the run of what was made of `decoded`.
+fn drop_output(captures: &Captures, decoded: &Decoded) -> Result<(), sw_capture::CaptureError> {
+    decoded.output.map_or(Ok(()), |output| captures.drop_run(output))
 }
 
 #[cfg(test)]

@@ -394,14 +394,15 @@ async fn a_decoder_that_makes_more_than_scripts_may_add_ends_and_the_recording_g
 }
 
 #[tokio::test(start_paused = true)]
-async fn what_a_new_text_replaces_counts_no_more_in_what_scripts_may_add() {
+async fn what_a_new_text_replaces_still_counts_in_what_scripts_may_add() {
     let (bench, _) = small_and_recording().await;
     let script = script(&bench, "Fills", "fill 20").await;
     attach(&bench, script).await.expect("it attaches");
     until(&bench, "1.25 MiB of the first text", |bench| tags(bench, "Fills") == [FULL; 20]).await;
 
     rewrite(&bench, script, revision(&bench, script).await, "fill 21").await;
-    until(&bench, "as much of the new text", |bench| tags(bench, "Fills") == [FULL; 21]).await;
+    // the store keeps the bytes of a run it hides
+    job(&bench, |job| error(job).contains("may add")).await;
 }
 
 #[tokio::test(start_paused = true)]
