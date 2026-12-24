@@ -2,9 +2,11 @@
 //! has open.
 //!
 //! The session is a [Commands] of its own: its actors, its tapes in RAM, no folder, no hub and no other device. So
-//! nothing the script does reaches the caller's tapes, devices or files, and it needs no list to be seen. A command
-//! that leaves the process all the same, as it takes a file by path, is refused ([LEAVES]). The run itself is one of
-//! the caller's session, which lists, follows and stops it.
+//! nothing the script does reaches the caller's tapes, devices or files, and it needs no list to be seen. Only
+//! the commands known to stay in the demo are passed on ([stays]). The run itself is one of the caller's session, which
+//! lists, follows and stops it.
+
+mod stays;
 
 use crate::calls::connection;
 use crate::host::Clock;
@@ -38,45 +40,6 @@ const CLOCK_TASK: &str = "sw-script-demo";
 /// Most sessions open in a demo: its first, and one the script makes. They share the memory of one of the caller's.
 const SESSIONS_MAX: NonZeroUsize = NonZeroUsize::MIN.saturating_add(1);
 
-/// The commands that leave the demo: they read, write or list files of this PC, open a program, or go to the network.
-/// One that ends an area stands for all below it. Most would be refused for want of a folder; the ones under `tapes`
-/// read any path.
-const LEAVES: &[&str] = &[
-    "hub.discover",
-    "layouts.delete",
-    "layouts.export",
-    "layouts.import",
-    "layouts.rename",
-    "layouts.replace",
-    "layouts.save",
-    "library.i2c_list",
-    "library.i2c_lists",
-    "library.save_i2c_list",
-    "picture.save",
-    "session.compare",
-    "session.discard_untitled",
-    "session.exports.start",
-    "session.open",
-    "session.open_projects_folder",
-    "session.project.rename",
-    "session.project.save",
-    "session.project.save_as",
-    "session.project.spill",
-    "session.tapes.file_time",
-    "session.tapes.onto_tracks",
-    "session.tapes.open_file",
-    "session.tapes.open_file_onto",
-    "session.tapes.open_sound",
-    "updates",
-];
-
-/// Whether the command at `path` leaves the demo.
-fn leaves(path: &str) -> bool {
-    LEAVES
-        .iter()
-        .any(|left| path.strip_prefix(left).is_some_and(|rest| rest.is_empty() || rest.starts_with('.')))
-}
-
 /// The process's clock as the run waits on it.
 struct DemoTime(Arc<dyn Clock>);
 
@@ -105,7 +68,7 @@ impl Starter {
     }
 }
 
-/// The commands by path without those that leave the demo, for as long as its starter is here.
+/// Of the commands by path those that stay in the demo, for as long as its starter is here.
 struct Apart<B> {
     root: B,
     starter: Starter,
@@ -120,23 +83,15 @@ impl<B: ByPath> ByPath for Apart<B> {
         if !self.starter.is_here() {
             return Box::pin(core::future::ready(Err(Error::denied("whoever started the script was stopped or left"))));
         }
-        match self.root.api().and_then(|api| named(&api, path)) {
-            Some(name) if leaves(&name) => {
-                let refused = Error::denied(format!("`{name}` leaves the demo: a script tried there reaches no file and no network"));
-                Box::pin(core::future::ready(Err(refused)))
-            }
-            // a device's command has no name in this model: only the pretend dongle is there
-            _ => self.root.request(cx, path, op),
+        let known = match self.root.api() {
+            Some(api) => stays::check(&api, path),
+            None => Err("the command API has no model".to_owned()),
+        };
+        match known {
+            Ok(()) => self.root.request(cx, path, op),
+            Err(why) => Box::pin(core::future::ready(Err(Error::denied(why)))),
         }
     }
-}
-
-/// The dotted path of the item `ids` name in `api`; `None` for one below a device, and for none at all.
-// spirit-level: allow(exact-units-plain-number) the ids of a wire_weaver path, which mixes items and indices
-fn named(api: &ApiBundleOwned, ids: &[u32]) -> Option<String> {
-    let chain = api.item_chain(ids)?;
-    let names: Vec<&str> = chain.iter().map(|(item, _)| item.ident.as_str()).collect();
-    Some(names.join("."))
 }
 
 /// The demo's session with the script on it; dropping it closes the session and ends the dongle.
@@ -193,8 +148,12 @@ impl Demo {
 
     /// The commands by path, as the script `starter` tries reaches them.
     fn api(&self, starter: Starter) -> Api {
+        Api::new(Arc::new(self.apart(starter)), self.commands.caller())
+    }
+
+    fn apart(&self, starter: Starter) -> Apart<ScopewrightByPath<Served>> {
         let root = ScopewrightByPath::<Served>::new(self.commands.clone().served()).with_api(crate::api());
-        Api::new(Arc::new(Apart { root, starter }), self.commands.caller())
+        Apart { root, starter }
     }
 }
 
@@ -264,7 +223,7 @@ fn runnable(text: &ScriptTextOwned, spec: &ScriptRunSpec) -> Result<(), ScriptsE
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
-    use super::{Demo, LEAVES, Starter, leaves, run};
+    use super::{Demo, Starter, run, stays};
     use crate::host::Clock as _;
     use crate::lock::locked;
     use crate::{Commands, SystemClock, Threads};
@@ -278,7 +237,9 @@ mod tests {
     use sw_demo_dongle::DemoPortwright;
     use sw_devices::{DemoDevice, DemoMaker, DemoPort, HubPort, NoDevices};
     use sw_devices_api::Hub as _;
-    use sw_script::{Args, Call, Checked, Fault, FaultKind, Go, Host, HostError, Language, Limits, MadeTrack, Op, Samples, Table, Value};
+    use sw_script::{
+        Args, Call, Checked, CommandKind, Fault, FaultKind, Go, Host, HostError, Language, Limits, MadeTrack, Op, Samples, Table, Value,
+    };
     use sw_script_api::{
         NewScriptOwned, ScriptRevision, ScriptRunId, ScriptRunOn, ScriptRunOwned, ScriptRunSpec, ScriptRunStateOwned, ScriptUse,
         Scripts as _, ScriptsError,
@@ -286,6 +247,7 @@ mod tests {
     use sw_session_api::{Session as _, Tapes as _};
     use sw_settings::ScriptsSettings;
     use wire_weaver::CallContext;
+    use wire_weaver::by_path::{ByPath as _, PathOp};
     use wire_weaver::call::{BoxFuture, CallError, Error};
     use ww_api::prelude::MaxLen;
     use ww_si::{Count, Index};
@@ -441,6 +403,12 @@ mod tests {
         }
     }
 
+    /// The person of the caller's session, as who tries a script.
+    fn roman(bench: &Bench) -> Starter {
+        let actors = bench.commands.process.actors.clone();
+        Starter { id: actors.me(Connection::LOCAL).expect("the person").id, actors }
+    }
+
     fn new(name: String, used_as: ScriptUse, text: &str) -> NewScriptOwned {
         let text = MaxLen::new(text.to_owned()).expect("a text");
         NewScriptOwned { name: MaxLen::new(name).expect("a name"), used_as, text }
@@ -514,28 +482,23 @@ mod tests {
         let ScriptRunStateOwned::Failed { error } = &ended.state else {
             panic!("it read a file of this PC: {ended:?} {lines:?}");
         };
-        assert!(error.message.contains("`session.tapes.file_time` leaves the demo"), "{error:?}");
+        assert!(error.message.contains("`session.tapes.file_time` is not known to stay in the demo"), "{error:?}");
     }
 
     #[test]
-    fn every_command_that_takes_a_path_leaves_the_demo_and_each_name_is_a_command() {
+    fn a_script_on_the_demo_is_refused_every_command_that_is_not_listed() {
         let bench = Bench::new();
         let demo = block_on(Demo::open(&bench.commands.process, "roman", "try")).expect("the demo opens");
-        let actors = bench.commands.process.actors.clone();
-        let starter = Starter { id: actors.me(Connection::LOCAL).expect("the person").id, actors };
-        let table = block_on(demo.api(starter).table()).expect("the commands are known");
-        let paths: Vec<&str> = table.iter().map(|command| command.path.as_str()).collect();
-        for name in LEAVES {
-            let named = paths.iter().any(|path| path == name || path.starts_with(&format!("{name}.")));
-            assert!(named, "`{name}` names no command any more");
+        let table = block_on(demo.api(roman(&bench)).table()).expect("the commands are known");
+        let methods = table.iter().filter(|command| command.kind == CommandKind::Method && !command.is_of_device);
+        let refused: Vec<&str> = methods.map(|command| command.path.as_str()).filter(|path| !stays::STAYS.contains(path)).collect();
+        assert!(refused.contains(&"session.open"), "a project is a file: {refused:?}");
+        for path in refused {
+            let ids = table.find(path).expect("a command").ids;
+            let answer = block_on(demo.apart(roman(&bench)).request(&person(), &ids, PathOp::Call(Vec::new())));
+            let error = answer.err().map(|error| error.to_string()).unwrap_or_default();
+            assert!(error.contains("not known to stay in the demo"), "`{path}`: {error}");
         }
-        let open: Vec<&str> = table
-            .iter()
-            .filter(|command| command.args().contains(&"path") && !leaves(&command.path))
-            .map(|command| command.path.as_str())
-            .collect();
-        assert_eq!(open, [""; 0], "a command that takes a path is in LEAVES");
-        assert!(!leaves("session.opened"), "a longer name is another command");
     }
 
     #[test]
