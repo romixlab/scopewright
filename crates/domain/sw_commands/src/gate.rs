@@ -32,7 +32,7 @@ const ACTING: Effects = Effects::ACTUATE
     .union(Effects::OUTBOUND);
 
 /// The calls of `actors` that give rights: only a person may make them, whatever the policy says.
-const GIVES: [&str; 4] = ["set_policy", "grant", "answer", "resume"];
+const GIVES: [&str; 5] = ["set_policy", "grant", "answer", "resume", "silence"];
 
 /// The calls of `actors` that only take rights away: any actor may make them, whatever the policy says.
 const TAKES_AWAY: [&str; 2] = ["stop", "revoke"];

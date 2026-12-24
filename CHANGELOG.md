@@ -151,6 +151,16 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Starting an agent on another PC ends what still runs there of its tile, or says it cannot (AI-32).
 - An agent or script asks before it ends a recording: another project's, or its own by closing it (AI-3).
 - Agents leave room for the person's projects; one in a tile asks before it changes what all projects share (AI-27).
+- Agents and scripts leave at least one project of `session.open_max` to the person, however few it allows (AI-27).
+- On another PC, an installed Scopewright connects the agent only where its help says that it proves the token (AI-32).
+- A start on another PC ends earlier runs of its tile by plain files in the user's own folders (AI-32).
+- Ending a recording, opening a project or changing what all share asks each time, whatever was granted (AI-3).
+- The Grant for this session button says which device, effects and calls it covers (AI-3).
+- A question the person refused waits before an agent may put it again, longer each time (AI-3).
+- Silence on a waiting call lets an agent ask nothing more, until Let it ask (AI-3).
+- Restarting the app, deleting a recovered project or removing a tape while recording asks each time, whatever was granted (AI-3).
+- Silence on a script's call silences the agent that started it, so its next script asks nothing either (AI-3).
+- A refusal makes neither the person's own script nor another tile's agent wait; Resume ends a wait (AI-3).
 
 ### Removed
 

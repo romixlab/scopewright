@@ -2,8 +2,8 @@
 //! lost may leave the agent at work until the other PC notices.
 //!
 //! Each start keeps a random mark of its tile and its process in its folder there. The next one looks for the mark in the
-//! folders of the user, and a process counts only while its arguments hold the mark as well: a number may be another
-//! program's by then.
+//! folders of the user, never through a link, which another user may have made, and only in plain files. A process counts
+//! only while its arguments hold the mark as well: a number may be another program's by then.
 
 use crate::Token;
 
@@ -23,7 +23,8 @@ pub(crate) fn ends(run: &Token) -> String {
     format!(
         r#"lives() {{ ps -ww -o args= -p "$pid" 2>/dev/null | grep -q {run}; }}
 for old in "${{XDG_RUNTIME_DIR:-/tmp}}"/scopewright-* /tmp/scopewright-*; do
-  [ "$old" != "$run" ] && [ -O "$old/tile" ] && [ "$(cat "$old/tile")" = {run} ] || continue
+  [ "$old" != "$run" ] && [ ! -L "$old" ] && [ -O "$old" ] || continue
+  [ -f "$old/tile" ] && [ -f "$old/pid" ] && [ "$(cat "$old/tile")" = {run} ] || continue
   pid=$(cat "$old/pid")
   case $pid in ''|*[!0-9]*) continue;; esac
   left=

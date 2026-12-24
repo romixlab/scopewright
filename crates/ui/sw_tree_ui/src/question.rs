@@ -207,6 +207,7 @@ mod tests {
             asked: SessionTime::new(ww_si::Nanos::new(0)),
             expires: SessionTime::new(ww_si::Nanos::new(0)),
             state: ApprovalStateOwned::Pending,
+            grants: Some(Effects::RESET),
         }
     }
 

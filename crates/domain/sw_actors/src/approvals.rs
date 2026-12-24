@@ -1,5 +1,6 @@
 //! Approvals: calls held until a person answers, the wait runs out or the caller gives up.
 
+use crate::refusals::Question;
 use crate::registry::Connection;
 use crate::ruling::clipped;
 use futures_channel::oneshot;
@@ -53,7 +54,21 @@ struct Held {
     /// The hub's key of that device.
     key: Option<String>,
     asked: Effects,
+    question: Question,
     reply: Option<oneshot::Sender<Settled>>,
+}
+
+impl Held {
+    fn taken(&self) -> Taken {
+        Taken {
+            actor: self.approval.actor,
+            device: self.device.clone(),
+            key: self.key.clone(),
+            asked: self.asked,
+            each_time: self.approval.grants.is_none(),
+            question: self.question.clone(),
+        }
+    }
 }
 
 /// What [Approvals::open] needs to know of the call.
@@ -63,6 +78,7 @@ pub(crate) struct Opening {
     pub(crate) device: DeviceMatchOwned,
     pub(crate) key: Option<String>,
     pub(crate) asked: Effects,
+    pub(crate) question: Question,
 }
 
 /// An approval taken out of its pending state, with what a grant made from it covers.
@@ -71,6 +87,9 @@ pub(crate) struct Taken {
     pub(crate) device: DeviceMatchOwned,
     pub(crate) key: Option<String>,
     pub(crate) asked: Effects,
+    /// No grant can be made from it: such a call asks each time.
+    pub(crate) each_time: bool,
+    pub(crate) question: Question,
 }
 
 /// The pending approvals and the last [APPROVALS_MAX] settled ones.
@@ -102,6 +121,7 @@ impl Approvals {
             device: opening.device,
             key: opening.key,
             asked: opening.asked,
+            question: opening.question,
             reply: Some(reply),
         });
         self.forget_settled();
@@ -126,12 +146,7 @@ impl Approvals {
             // The gate may have gone already (its caller dropped the call); nobody is left to hear it then.
             reply.send(settled).ok();
         }
-        let taken = Taken {
-            actor: held.approval.actor,
-            device: held.device.clone(),
-            key: held.key.clone(),
-            asked: held.asked,
-        };
+        let taken = held.taken();
         self.moved.push(id);
         Ok(taken)
     }
@@ -146,12 +161,7 @@ impl Approvals {
         if held.approval.args_hidden != Bytes::new(0) {
             return Err(ActorsError::NotWhole);
         }
-        Ok(Taken {
-            actor: held.approval.actor,
-            device: held.device.clone(),
-            key: held.key.clone(),
-            asked: held.asked,
-        })
+        Ok(held.taken())
     }
 
     /// Settles the approval as expired if it is still pending.
@@ -256,7 +266,7 @@ fn shorten(approval: &mut ApprovalOwned) {
 
 #[cfg(test)]
 mod tests {
-    use super::{Approvals, Connection, Opening, Settled};
+    use super::{Approvals, Connection, Opening, Question, Settled};
     use crate::tests::{agent, at, person, role};
     use sw_actors_api::ActorsError;
     use sw_api_types::{APPROVALS_OPEN_MAX, ApprovalId, ApprovalOwned, ApprovalStateOwned, DeviceMatchOwned, Effects, SessionId};
@@ -278,6 +288,7 @@ mod tests {
             asked: at(0),
             expires: at(expires),
             state: ApprovalStateOwned::Pending,
+            grants: Some(Effects::ACTUATE),
         };
         Opening {
             approval,
@@ -285,6 +296,11 @@ mod tests {
             device: DeviceMatchOwned::Role(role("pw0")),
             key: None,
             asked: Effects::ACTUATE,
+            question: Question {
+                of: agent().id,
+                tile: None,
+                path: "devices.pw0.plug.vbus_cycle".to_owned(),
+            },
         }
     }
 

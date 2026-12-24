@@ -7,7 +7,7 @@
 use crate::host::refusal;
 use core::net::IpAddr;
 use std::io;
-use sw_agent::{Agents, End, Held, HoldError, Nonces, PROOF_TEXT_LEN, TOKEN_TEXT_LEN, Token};
+use sw_agent::{Agents, End, Held, HoldError, Nonces, PROOF_TEXT_LEN, PROOF_WORD, TOKEN_TEXT_LEN, Token};
 use tokio::io::{AsyncRead, AsyncReadExt as _, AsyncWrite, AsyncWriteExt as _};
 use tokio::time::timeout;
 use ww_si::Secs;
@@ -17,9 +17,6 @@ const AGENT: &str = "SCOPEWRIGHT-AGENT";
 
 /// What the answer of the app starts with.
 const APP: &str = "SCOPEWRIGHT-APP";
-
-/// What the agent's last line starts with.
-const PROOF: &str = "SCOPEWRIGHT-PROOF";
 
 /// Longest line without its end: the app's, the longest of the three.
 const LINE_MAX: usize = APP.len() + 1 + TOKEN_TEXT_LEN + 1 + PROOF_TEXT_LEN;
@@ -87,7 +84,10 @@ async fn prove_app(stream: &mut (impl AsyncRead + AsyncWrite + Unpin), agents: &
     let answer = format!("{APP} {} {}\n", nonces.app.to_text(), token.proof(End::App, &nonces));
     stream.write_all(answer.as_bytes()).await?;
     let said = line(stream).await?;
-    let proof = said.strip_prefix(PROOF).and_then(|rest| rest.strip_prefix(' ')).ok_or(io::ErrorKind::InvalidData)?;
+    let proof = said
+        .strip_prefix(PROOF_WORD)
+        .and_then(|rest| rest.strip_prefix(' '))
+        .ok_or(io::ErrorKind::InvalidData)?;
     Ok(token.is_proven(proof, (End::Agent, &nonces)).then_some(token))
 }
 
@@ -111,6 +111,6 @@ async fn prove_agent(stream: &mut (impl AsyncRead + AsyncWrite + Unpin), token: 
     if !token.is_proven(proof, (End::App, &nonces)) {
         return Err(MeetError::Unproven);
     }
-    let own = format!("{PROOF} {}\n", token.proof(End::Agent, &nonces));
+    let own = format!("{PROOF_WORD} {}\n", token.proof(End::Agent, &nonces));
     stream.write_all(own.as_bytes()).await.map_err(MeetError::Lost)
 }

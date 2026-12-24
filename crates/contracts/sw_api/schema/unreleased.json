@@ -7738,7 +7738,7 @@
       }
     },
     "actors.resume": {
-      "description": "Switches the stop off for an actor; a person only.",
+      "description": "Lifts the stop of an actor, its silence and the waits of its refused questions; a person only.",
       "effects": [
         "edit"
       ],
@@ -7828,6 +7828,53 @@
                   "$ref": "#/$defs/ActView"
                 },
                 "maxItems": 200
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ActorsError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "actors.silence": {
+      "description": "Silences an agent or a tool: its waiting calls are refused, and until resumed a call of it that would ask is refused without a question. What the policy or a grant allows still runs; a person only.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "actor": {
+            "$ref": "#/$defs/ActorId"
+          }
+        },
+        "required": [
+          "actor"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
               }
             },
             "required": [
@@ -9204,6 +9251,10 @@
         "stopped": {
           "type": "boolean",
           "description": "The stop switch is on for this actor."
+        },
+        "silenced": {
+          "type": "boolean",
+          "description": "The person silenced it: a call of it that would ask is refused without a question."
         }
       },
       "required": [
@@ -9212,7 +9263,8 @@
         "kind",
         "face",
         "since",
-        "stopped"
+        "stopped",
+        "silenced"
       ],
       "additionalProperties": false,
       "description": "An actor known to the process.",
@@ -9349,11 +9401,15 @@
         },
         {
           "const": "IsAPerson",
-          "description": "A person cannot be stopped; the stop is for agents and tools."
+          "description": "A person cannot be stopped or silenced; that is for agents and tools."
         },
         {
           "const": "NotWhole",
           "description": "Not all of the call's arguments are shown, so it can only be refused."
+        },
+        {
+          "const": "AsksEachTime",
+          "description": "The call asks each time, so no grant can be made with its answer."
         },
         {
           "type": "string",
@@ -9930,6 +9986,17 @@
         "state": {
           "$ref": "#/$defs/ApprovalState",
           "description": "Where it stands."
+        },
+        "grants": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/Effects"
+            }
+          ],
+          "description": "The effects a grant made with the answer covers on the device, or the app; `None` for a call that asks each time: no grant covers it, and none can be made with the answer."
         }
       },
       "required": [

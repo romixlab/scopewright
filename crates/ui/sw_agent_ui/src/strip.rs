@@ -193,7 +193,6 @@ struct Offer {
 /// A call that is not shown whole can only be refused.
 fn answers(ui: &mut Ui, who: &str, call: &ApprovalOwned, off: Option<&str>) -> Option<AnswerOwned> {
     let colors = Tokens::of_ui(ui).colors;
-    let (device, effects) = (Waiting::device(call), call.effects);
     let offers = [
         Offer {
             text: "Approve once".to_owned(),
@@ -203,24 +202,21 @@ fn answers(ui: &mut Ui, who: &str, call: &ApprovalOwned, off: Option<&str>) -> O
             answer: AnswerOwned::Once,
         },
         Offer {
-            text: format!("Grant {device} {effects} for this session"),
+            text: Waiting::grant(call),
             name: "Grant for this session",
-            about: format!(
-                "Runs this call, and lets {who} make calls with the effects that asked on {device} without asking \
-                 until the session ends. Revoke it under Grants in the Agents panel"
-            ),
+            about: format!("{}. Revoke it under Grants in the Agents panel", Waiting::grant_help(call, who)),
             fill: None,
             answer: AnswerOwned::Grant { ends: GrantEnd::SessionEnd },
         },
         Offer {
             text: "Refuse".to_owned(),
             name: "Refuse",
-            about: "Refuses this call. To give the agent a reason, refuse it in the Agents panel".to_owned(),
+            about: "Refuses this call. The Agents panel also gives the agent a reason, or silences it".to_owned(),
             fill: Some(colors.crit),
             answer: Waiting::refusal(),
         },
     ];
-    let not_whole = sw_panels::refusal_only(call);
+    let (not_whole, no_grant) = (sw_panels::refusal_only(call), sw_panels::no_grant(call));
     // A press that began on another call's button, or on a sleeping one, is no click on these: they are other widgets.
     ui.push_id((call.id.0, off.is_some()), |ui| {
         ui.horizontal_wrapped(|ui| {
@@ -228,9 +224,12 @@ fn answers(ui: &mut Ui, who: &str, call: &ApprovalOwned, off: Option<&str>) -> O
             ui.style_mut().wrap_mode = Some(TextWrapMode::Extend);
             let mut given = None;
             for offer in offers {
-                let is_refusal = matches!(offer.answer, AnswerOwned::Refuse { .. });
-                let not_whole = not_whole.as_deref().filter(|_| !is_refusal);
-                if is_taken(ui, &offer, off.or(not_whole)) {
+                let why_not = match offer.answer {
+                    AnswerOwned::Refuse { .. } => None,
+                    AnswerOwned::Grant { .. } => no_grant.as_deref(),
+                    AnswerOwned::Once | AnswerOwned::Unknown(_) => not_whole.as_deref(),
+                };
+                if is_taken(ui, &offer, off.or(why_not)) {
                     given = Some(offer.answer);
                 }
             }
