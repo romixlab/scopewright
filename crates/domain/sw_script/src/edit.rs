@@ -41,7 +41,8 @@ fn too_long() -> ScriptsError {
 }
 
 /// The agent behind each line of `new`, made of the text `old` with its lines' agents: a line that was there keeps its
-/// own, any other is of `by`, `None` for a person.
+/// own, any other is of `by`, `None` for a person. What an agent takes away or moves changes what the next line does: that
+/// line is the agent's too, and after a gap at the end the last one is.
 #[must_use]
 pub fn authors((old, had): (&str, &[Option<ActorId>]), new: &str, by: Option<ActorId>) -> Vec<Option<ActorId>> {
     let was: Vec<&str> = old.lines().collect();
@@ -50,17 +51,26 @@ pub fn authors((old, had): (&str, &[Option<ActorId>]), new: &str, by: Option<Act
     let head = was.iter().zip(&now).take_while(|(a, b)| a == b).count();
     let tail = was[head..].iter().rev().zip(now[head..].iter().rev()).take_while(|(a, b)| a == b).count();
     let (was_end, now_end) = (was.len() - tail, now.len() - tail);
-    let mut between: HashMap<&str, VecDeque<Option<ActorId>>> = HashMap::new();
+    let mut between: HashMap<&str, VecDeque<usize>> = HashMap::new();
     for (line, text) in was.iter().enumerate().take(was_end).skip(head) {
-        between.entry(text).or_default().push_back(author(line));
+        between.entry(text).or_default().push_back(line);
     }
+    // for each line past the head, the one of the old text it is
+    let from = now[head..now_end].iter().map(|text| between.get_mut(text).and_then(VecDeque::pop_front));
+    let from: Vec<Option<usize>> = from.chain((was_end..was.len()).map(Some)).collect();
     let mut authors: Vec<_> = (0..head).map(author).collect();
-    authors.extend(
-        now[head..now_end]
-            .iter()
-            .map(|text| between.get_mut(text).and_then(VecDeque::pop_front).unwrap_or(by)),
-    );
-    authors.extend((was_end..was.len()).map(author));
+    // the old line that follows the last one, when that one is old itself
+    let mut next = Some(head);
+    let is_gap = |next: Option<usize>, line: usize| by.is_some() && next.is_some_and(|next| next != line);
+    for line in from {
+        authors.push(line.filter(|line| !is_gap(next, *line)).map_or(by, author));
+        next = line.map(|line| line + 1);
+    }
+    if is_gap(next, was.len())
+        && let Some(last) = authors.last_mut()
+    {
+        *last = by;
+    }
     authors
 }
 
@@ -106,5 +116,20 @@ mod tests {
         assert_eq!(authors("a\nb\nc\nc\nd", agent), [None, agent, None, agent, None], "a line said twice is new once");
         assert!(authors("", agent).is_empty(), "no line, no author");
         assert_eq!(authors("a\nb\nc\nd\ne", agent), [None, agent, None, None, agent], "a line added at the end");
+    }
+
+    #[test]
+    fn what_an_agent_takes_away_marks_the_line_after_it() {
+        let agent = Some(ActorId(2));
+        let after = |old: &str, new, by| authors((old, &vec![None; old.lines().count()]), new, by);
+        let guarded = "let a = 1;\nif ready {\nerase();\n}\nprint(a);";
+        let bare = "let a = 1;\nerase();\nprint(a);";
+        assert_eq!(after(guarded, bare, agent), [None, agent, agent], "the call without its condition, and what follows");
+        assert_eq!(after(guarded, bare, None), [None; 3], "a person knows what they took away");
+        assert_eq!(after("a\nb\nc", "b\nc", agent), [agent, None], "the first line went");
+        assert_eq!(after("a\nb\nc", "a\nb", agent), [None, agent], "the last line went");
+        assert_eq!(after("a\nx\nx\nb", "a\nx\nb", agent), [None, None, agent], "one of two equal lines went");
+        assert_eq!(after("a\nb\nc\nd", "a\nc\nb\nd", agent), [None, agent, agent, agent], "two lines changed places");
+        assert_eq!(after("a\nb\nc", "a\n1\nc", agent), [None, agent, None], "a line put in the place of another one says it");
     }
 }
