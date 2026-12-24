@@ -3,7 +3,7 @@
 use crate::{chosen, on, origin, write};
 use core::num::{NonZeroU16, NonZeroU32};
 use sw_api_types::{SessionTime, TimeRange, TrackRef};
-use sw_capture::{Captures, SeriesTrack, Tick, TrackHints};
+use sw_capture::{Captures, SeriesTrack, Tick, TickSpan, TrackHints};
 use sw_describe::Describers;
 use sw_export::api::{DataOwned, ShapeOwned, Stored, TrackOwned, ValuesOwned};
 use sw_export::{OpenError, Opened, open};
@@ -167,7 +167,16 @@ fn runs_of_different_rates_are_refused() {
     let slow = shape(1, Element::I16, RATE, Magnitude::ONE);
     let fast = shape(1, Element::I16, 2 * RATE, Magnitude::ONE);
     let track = record::<i16>(&captures, &slow, &[(0, &[1, 2])]);
-    record::<i16>(&captures, &fast, &[(100 * PERIOD_NS, &[3, 4])]);
+    let later = record::<i16>(&captures, &fast, &[(100 * PERIOD_NS, &[3, 4])]);
+    assert_eq!(later.track, track.track, "one lane");
+    // each run over its own time, so that neither hides the other
+    for (run, from) in [(track.run, 0), (later.run, 100 * PERIOD_NS)] {
+        let span = TickSpan::new(Tick(from), Tick(from + 2 * PERIOD_NS)).expect("in order");
+        captures.show_over(run, &[track.track], (captures.clock().key(), span)).expect("shown");
+    }
+    let everything = TickSpan::new(Tick(0), Tick(200 * PERIOD_NS)).expect("in order");
+    let shown = sw_jobs::series::shown_over(&captures, track.track, everything).expect("read");
+    assert!([track.run, later.run].iter().all(|run| shown.iter().any(|(of, _)| of == run)), "both runs drawn: {shown:?}");
     let why = open(&captures, &asked(track, None, &[]), &origin(), &Describers::default()).err();
     assert!(matches!(why, Some(OpenError::Refused(ExportRefused::MixedRates))), "{why:?}");
 }
