@@ -4,8 +4,10 @@
 //! sent for all of them, and the last one that leaves closes the stream. A recording passes its own items on through
 //! a [StreamTap]; the readings then close theirs, so the device streams once.
 
+mod items;
 mod sums;
 
+pub use self::items::{StreamItem, Told};
 use self::sums::{Numbers, Sums, Tally};
 use super::{InputReadings, ReadingsError};
 use crate::locked;
@@ -25,7 +27,7 @@ use wire_weaver::CallContext;
 use wire_weaver::by_path::{ByPath, PathAnswer, PathOp};
 use wire_weaver::call::{BoxFuture, Error, ItemStream, item_stream};
 use wire_weaver::observe::{ObserveMode, ObserveProperty, Observed};
-use wire_weaver::stream::{Positioned, Run};
+use wire_weaver::stream::Positioned;
 use wire_weaver::ww_api::prelude::MaxLen;
 use ww_self::ApiBundleOwned;
 use ww_si::{Micros, Millis, Nanos};
@@ -120,58 +122,6 @@ enum Items {
     Plain(ItemStream<Vec<u8>>),
     Positioned(ItemStream<Positioned<Vec<u8>>>),
     Observed(ItemStream<Observed>),
-}
-
-/// What an item of a device's stream says to its readings.
-#[derive(Clone, Copy, Debug)]
-pub enum Told<'a> {
-    /// The bytes of an item as a plain stream gives them: with its time, where the stream is batched with one.
-    Entry(&'a [u8]),
-    /// The bytes of a value alone.
-    Value(&'a [u8]),
-    /// The link to the device went down.
-    Away,
-    /// The link is back.
-    Back,
-    /// The last item.
-    Ended,
-    /// Nothing a reading tells.
-    Other,
-}
-
-/// An item of a stream opened by path.
-pub trait StreamItem {
-    /// What it says.
-    fn told(&self) -> Told<'_>;
-}
-
-impl StreamItem for Vec<u8> {
-    fn told(&self) -> Told<'_> {
-        Told::Entry(self)
-    }
-}
-
-impl StreamItem for Positioned<Vec<u8>> {
-    fn told(&self) -> Told<'_> {
-        match self {
-            Self::Item { run: Run::Live, value, .. } => Told::Value(value),
-            Self::Session(_) => Told::Back,
-            Self::Disconnected => Told::Away,
-            _ => Told::Other,
-        }
-    }
-}
-
-impl StreamItem for Observed {
-    fn told(&self) -> Told<'_> {
-        match self {
-            Self::Value { value, .. } => Told::Value(value),
-            Self::Resumed => Told::Back,
-            Self::Disconnected => Told::Away,
-            Self::Ended(_) => Told::Ended,
-            _ => Told::Other,
-        }
-    }
 }
 
 impl core::fmt::Debug for StreamReadings {
