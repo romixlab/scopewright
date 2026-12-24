@@ -35,6 +35,7 @@ struct Host {
 #[derive(Clone, Copy, PartialEq)]
 enum Shows {
     SetUp,
+    Details,
     Trouble,
 }
 
@@ -44,6 +45,10 @@ impl Host {
         let input = Input { source: &self.source, info: None, off: self.off };
         if self.shows == Shows::SetUp {
             self.parts.set_up(ui, input);
+            return;
+        }
+        if self.shows == Shows::Details {
+            self.parts.details(ui, input);
             return;
         }
         for line in self.parts.trouble(input) {
@@ -278,6 +283,16 @@ fn what_is_being_changed_when_a_recording_starts_waits_or_is_dropped() {
     assert_eq!(note(&bench), "", "the set-up stays as it is while the card records");
     h.state_mut().off = None;
     until(&mut h, "the note counts after the recording", |_| note(&bench) == "knob at 3");
+}
+
+#[test]
+fn how_the_card_packs_its_samples_stands_in_the_details_alone() {
+    let bench = Bench::new();
+    let mut h = drawn(&bench, Shows::Details, |parts| parts);
+    until_shown(&mut h, "channel mask");
+    h.state_mut().shows = Shows::SetUp;
+    until_shown(&mut h, "On the device itself");
+    assert!(h.query_by_label_contains("channel mask").is_none(), "the set-up holds what the person sets");
 }
 
 #[test]

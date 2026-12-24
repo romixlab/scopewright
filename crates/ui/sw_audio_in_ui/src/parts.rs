@@ -130,6 +130,9 @@ impl InputParts for SoundParts {
             return;
         };
         part.details_drawn = true;
+        if let Some(card) = part.shown() {
+            hardware::container(ui, card);
+        }
         let asked = details::details(ui, &part.view, input);
         part.ask(&self.api, asked);
     }
@@ -303,14 +306,13 @@ impl CardPart {
         }
     }
 
-    /// Draws the gain, the mute, the samples' container and what stands on the device; what the person asked. Whether
-    /// the device has a knob, once clicked, goes to `told`.
+    /// Draws the gain, the mute and what stands on the device; what the person asked. Whether the device has a knob,
+    /// once clicked, goes to `told`.
     fn set_up(&mut self, ui: &mut Ui, told: &mut Option<bool>, off: Option<&str>) -> Vec<Act> {
         let Some(card) = self.view.card().or(self.view.seen.as_ref()) else {
             return Vec::new();
         };
         let has = gain::has_knob(card, *told);
-        hardware::container(ui, card);
         let mut asked = gain::gain(ui, (&self.view, card), (has, &mut self.draft), off);
         let away = gain::away(&self.view);
         let knob = Knob { has, off: away.as_deref().or(off) };
