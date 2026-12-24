@@ -127,3 +127,48 @@ impl Tapes {
         Some(run)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use crate::fixtures::{at, clock, doer, name};
+    use crate::items::Editor;
+    use crate::{Joins, Tapes};
+    use std::path::Path;
+    use sw_api_types::ActorId;
+    use sw_capture::{Captures, Tick, TickSpan};
+
+    /// The session's record, the same in every store it goes on in.
+    const RECORD: [u8; 16] = [1; 16];
+
+    fn by() -> Editor<'static> {
+        Editor { actor: ActorId(2), doer: doer("agent"), now: at(100) }
+    }
+
+    /// The session of `tapes` gone on in a copy at `path`, made without a cut of the piece.
+    fn copied(mut tapes: Tapes, path: &Path) -> Tapes {
+        let copy = tapes.captures().transfer(path, 1).expect("copied");
+        let mut after = Tapes::stored(copy, RECORD).expect("the copy");
+        after.go_on_from(&mut tapes);
+        after
+    }
+
+    #[test]
+    fn an_undo_and_a_redo_of_a_clip_go_on_in_the_next_store() {
+        let dir = tempfile::tempdir().expect("a scratch folder");
+        let captures = Captures::open(&dir.path().join("first.wwt"), 1, clock(RECORD)).expect("a project file");
+        let mut tapes = Tapes::stored(captures, RECORD).expect("no tapes yet");
+        let run = tapes.begin_file(&Joins::Own(None), None, at(10)).expect("begun");
+        let span = TickSpan::new(Tick(0), Tick(20)).expect("a span");
+        let clip = tapes.add_clip(by(), run, name("clip"), Vec::new(), span).expect("added");
+
+        let mut tapes = copied(tapes, &dir.path().join("second.wwt"));
+        assert_eq!(tapes.list().len(), 1, "the clip came along");
+        tapes.undo(by()).expect("undone");
+        assert!(tapes.list().is_empty(), "its run is left on no tape");
+
+        let mut tapes = copied(tapes, &dir.path().join("third.wwt"));
+        tapes.redo(by()).expect("redone");
+        let runs: Vec<_> = tapes.list().iter().flat_map(|tape| tape.runs().iter().map(crate::Run::id)).collect();
+        assert_eq!(runs, [clip.at.run], "the clip is back");
+    }
+}

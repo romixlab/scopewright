@@ -55,5 +55,5 @@ network, no import and no `eval`.
 - A long output continues in a file under the session's folder.
 - `scopewright script check` and `script test` check a script and run it on the demo dongle, without a window.
 
-Missing: `script run` against an open window (SCR-3), an undo of made tracks after a save (SCR-8), and spectrograms,
-keyed states and byte tracks in a saved span.
+Missing: `script run` against an open window (SCR-3), an undo of made tracks (SCR-8) and of a saved span
+after a save, and spectrograms, keyed states and byte tracks in a saved span.
