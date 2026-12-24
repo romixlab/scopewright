@@ -138,6 +138,8 @@ pub struct ScriptsArea<'a> {
 
 /// A script about to run, read and checked.
 struct Ready {
+    /// The caller's when the run was asked for. The caller may attach to another one while the script is checked.
+    session: Arc<Session>,
     text: ScriptTextOwned,
     table: Table,
     trust: Trust,
@@ -247,7 +249,14 @@ impl<'a> ScriptsArea<'a> {
         }
         self.seen(cx, (&session, &text), (spec, settings.confirm), listed(&checked.calls)).await?;
         let trust = trust(settings.confirm, effects::risky(&shown(&checked.calls)));
-        Ok(Ready { text, table, trust, language, settings })
+        Ok(Ready {
+            session,
+            text,
+            table,
+            trust,
+            language,
+            settings,
+        })
     }
 
     /// Notes that the person who starts the script `text` saw what it does, `listed`, or refuses while they did not. Its
@@ -302,8 +311,8 @@ impl<'a> ScriptsArea<'a> {
         Ok(())
     }
 
-    /// Joins the script `name` as an actor of its own, for the caller of `cx`.
-    fn join(&self, cx: &CallContext, name: &str, trust: Trust) -> Result<(ScriptConnection, ActorId), Error> {
+    /// Joins the script `name` as an actor of its own on `session`, for the caller of `cx`.
+    fn join(&self, cx: &CallContext, session: SessionId, (name, trust): (&str, Trust)) -> Result<(ScriptConnection, ActorId), Error> {
         let of = connection(cx);
         let taken = self.process.actors.connections();
         let free = (SCRIPTS_FIRST..SCRIPTS_FIRST + SCRIPTS_NUMBERS).map(Connection).find(|free| !taken.contains(free));
@@ -313,10 +322,8 @@ impl<'a> ScriptsArea<'a> {
         let actor = joined.map_err(|error| Error::denied(error.to_string()))?;
         let commands = Commands { process: self.process.clone(), caller: connection };
         let held = ScriptConnection(commands);
-        self.process.with_sessions(|sessions| {
-            let session = sessions.id_of(of);
-            sessions.bind(connection, session, false)
-        });
+        let bound = self.process.with_sessions(|sessions| sessions.bind(connection, session, false));
+        bound.ok_or_else(|| Error::unavailable("the script's project closed before the run started"))?;
         Ok((held, actor))
     }
 }
@@ -378,10 +385,11 @@ impl sw_script_api::Scripts for ScriptsArea<'_> {
         }
         let started_by = self.actor(cx)?;
         let ready = self.ready(cx, &spec).await?;
-        let (held, actor) = self.join(cx, &ready.text.info.name, ready.trust)?;
+        let session = ready.session;
+        let (held, actor) = self.join(cx, session.id, (&ready.text.info.name, ready.trust))?;
         let new = NewRun {
             of: RunOf {
-                session: self.session(cx),
+                session: session.id,
                 script: spec.script,
                 revision: spec.revision,
                 used_as: ready.text.info.used_as,
@@ -401,11 +409,11 @@ impl sw_script_api::Scripts for ScriptsArea<'_> {
             },
             output_folder: self.process.script_output(),
             // dropped in this order: the end is told once the run's connection left
-            keep: Box::new((held, Told::new(self.process, self.session(cx)))),
+            keep: Box::new((held, Told::new(self.process, session.id))),
         };
         match self.process.scripts.runs.start(new) {
             Ok(Started(run)) => {
-                self.process.session(cx).note(ChangeKind::Scripts);
+                session.note(ChangeKind::Scripts);
                 Ok(run)
             }
             Err(StartError::Full) => Err(CallError::Api(ScriptsError::Runs)),

@@ -2,11 +2,12 @@
 
 use crate::Bench;
 use crate::project::at;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use sw_api::Scopewright as _;
 use sw_api_types::{ActorId, Effects};
+use sw_commands::SESSION;
 use sw_decode_api::DecoderKind;
 use sw_script::{Checked, Fault, FaultKind, Go, Host, Language, Limits, MadeTrack, Named, Samples, Table, Value};
 use sw_script_api::{
@@ -32,10 +33,16 @@ const CYCLE_AND_UNDO: &str = "act devices.pw0.plug.vbus_cycle\nact session.histo
 #[derive(Default)]
 struct Lines {
     is_held: AtomicBool,
+    /// Called once, by the next check.
+    at_check: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
 
 impl Language for Lines {
     fn check(&self, text: &str, _used_as: ScriptUse, _table: &Table) -> Checked {
+        let at_check = self.at_check.lock().expect("no test panicked").take();
+        if let Some(at_check) = at_check {
+            at_check();
+        }
         let call = |(line, text): (u32, &str)| {
             let (what, path) = text.split_once(' ').unwrap_or((text, ""));
             let (path, effects) = match what {
@@ -261,7 +268,7 @@ async fn a_number_is_never_given_twice() {
 #[tokio::test(start_paused = true)]
 async fn a_script_is_not_removed_while_it_runs() {
     let bench = Bench::new();
-    let language = Arc::new(Lines { is_held: AtomicBool::new(true) });
+    let language = Arc::new(Lines { is_held: AtomicBool::new(true), ..Lines::default() });
     bench.commands.use_scripts(language.clone(), ScriptsSettings::default());
     let script = person(&bench).program("read a").await;
     let run = person(&bench).run(script, false).await.expect("a script that only reads needs no look");
@@ -269,6 +276,34 @@ async fn a_script_is_not_removed_while_it_runs() {
     language.is_held.store(false, Ordering::Release);
     person(&bench).ended(run).await;
     person(&bench).remove(script).await.expect("it ended");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_run_stays_in_the_project_it_was_asked_for() {
+    let bench = Bench::new();
+    let language = Arc::new(Lines { is_held: AtomicBool::new(true), ..Lines::default() });
+    bench.commands.use_scripts(language.clone(), ScriptsSettings::default());
+    let session = bench.served.session();
+    let script = person(&bench).program("read a").await;
+    let b = session.new(&Bench::person(), text("bench B")).await.expect("room for one more");
+    session.attach(&Bench::person(), SESSION).await.expect("an open session");
+    // the person goes to the other project while the script is checked
+    let commands = bench.commands.clone();
+    let goes = move || {
+        let served = commands.served();
+        futures_lite::future::block_on(served.session().attach(&Bench::person(), b)).expect("an open session");
+    };
+    *language.at_check.lock().expect("no test panicked") = Some(Box::new(goes));
+    let run = person(&bench).run(script, false).await.expect("it starts");
+    assert_eq!(session.current(&Bench::person()).await.expect("readable").id, b, "the person is on the other project");
+    let scripts = bench.served.scripts();
+    assert!(scripts.runs(&Bench::person()).await.expect("readable").is_empty(), "which has no run");
+    session.attach(&Bench::person(), SESSION).await.expect("an open session");
+    let runs = scripts.runs(&Bench::person()).await.expect("readable");
+    assert_eq!(runs.iter().map(|of| of.run).collect::<Vec<_>>(), [run], "the script's own project lists it");
+    assert_eq!(refusal(person(&bench).remove(script).await), ScriptsError::Runs, "and keeps the script while it runs");
+    language.is_held.store(false, Ordering::Release);
+    person(&bench).ended(run).await;
 }
 
 #[tokio::test(start_paused = true)]
