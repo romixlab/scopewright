@@ -55,6 +55,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `scripts`: agents write, check and run Rhai scripts, with their own permissions and limits on steps and memory (SCR-1).
 - `scripts.confirm` and `scripts.at_end` set what is asked before a script runs and what follows its end (SCR-1).
 - Play, Space, pauses at a recording's end; a second play button, Shift+Space, plays on to the project's end (TL-356).
+- Spectrum: Export… writes the frequencies and every channel's level as CSV or Excel, Copy to the clipboard (FILE-15).
+- The export window shows the first rows and what a format cannot hold exactly, before writing (FILE-15).
+- `exports.*` settings: separator, decimal sign, units, times and digits of exports; a project can keep its own (FILE-15).
+- `session.exports` lists formats, previews, copies and writes an export as a job, for agents too (FILE-15, AI-1).
 - A result over a span offers Compute the whole track, Compute the selection and Show it (TL-361).
 - `session.analyses.set_span` gives a result's lane another span or the whole track, for agents too (TL-361, AI-1).
 - Outside its span, a result's lane says "Not computed", and its card names the span it covers (TL-361).

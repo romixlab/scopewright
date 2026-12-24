@@ -1,0 +1,47 @@
+# Project: Tones
+# Track: Sound
+# File: tones.wav
+# Span from: 2 s
+# Span to: 2.499875001 s
+# Sample rate: 8000 Hz
+# FFT size: 64 samples
+# Window: Hann
+# Averaging: mean power of frames that overlap by half (Welch)
+# Frames averaged: 124
+# Samples read: 4000 samples
+# Samples in the span: 4000 samples
+# Scopewright: 0.0.0
+Frequency (Hz),Left (dBFS),Right (dBFS)
+0,noise,noise
+125,noise,noise
+250,noise,noise
+375,noise,noise
+500,noise,noise
+625,noise,noise
+750,noise,noise
+875,-16.8,noise
+1000,-10.8,noise
+1125,-16.8,noise
+1250,noise,noise
+1375,noise,noise
+1500,noise,noise
+1625,noise,noise
+1750,noise,noise
+1875,noise,-16.8
+2000,noise,-10.8
+2125,noise,-16.8
+2250,noise,noise
+2375,noise,noise
+2500,noise,noise
+2625,noise,noise
+2750,noise,noise
+2875,-116.6,noise
+3000,-110.6,noise
+3125,-116.6,noise
+3250,noise,noise
+3375,noise,noise
+3500,noise,noise
+3625,noise,noise
+3750,noise,noise
+3875,noise,noise
+4000,noise,noise
