@@ -22,6 +22,12 @@ pub(crate) use places::closed;
 #[cfg(not(target_arch = "wasm32"))]
 pub use programs::{ExportProgramRow, ExportPrograms};
 
+/// Whether `_file` lies where export programs do: never in a browser, which has none.
+#[cfg(target_arch = "wasm32")]
+pub(crate) const fn closed(_folders: &crate::Folders, _file: &std::path::Path) -> bool {
+    false
+}
+
 /// The export modules in use, and on a PC the programs they come from.
 pub(crate) struct ExportModules {
     /// The app's own and the allowed programs.

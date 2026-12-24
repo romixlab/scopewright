@@ -100,8 +100,11 @@ fn standing(session: &TestSession) -> Standing {
     row.module.as_ref().expect("its files read").1.clone()
 }
 
-/// Clicks what is labelled `label`, and lets the page show what came of it.
+/// Clicks what is labelled `label`, and lets the page show what came of it. It scrolls there first: how long the
+/// question is depends on what the system leaves open.
 fn click(h: &mut Harness<'static, Settled>, label: &str) {
+    h.get_by_label(label).scroll_to_me();
+    h.run_steps(4);
     h.get_by_label(label).click();
     h.run_steps(4);
 }

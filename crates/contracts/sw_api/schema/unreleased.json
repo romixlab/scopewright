@@ -3623,7 +3623,7 @@
       }
     },
     "session.exports.modules": {
-      "description": "The modules that write them.",
+      "description": "The modules that write them, and the programs found that the person has not allowed. Nothing is started for it, and no command allows one: the person does, in the Settings window.",
       "effects": [
         "read"
       ],
@@ -3644,6 +3644,68 @@
                   "$ref": "#/$defs/ExportModuleInfo"
                 },
                 "maxItems": 64
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.exports.group_model": {
+      "description": "The wire_weaver model of settings group `group`, as its module gives it: names, types, units, bounds and documentation of its fields. [ExportRefused::Settings] for a group of no module in use.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "group": {
+            "type": "string",
+            "maxLength": 128,
+            "description": "At most 128 bytes of UTF-8."
+          }
+        },
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^([0-9a-fA-F]{2})*$",
+                    "maxLength": 524288
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 255
+                    },
+                    "maxItems": 262144
+                  }
+                ],
+                "description": "At most 262144 bytes: a hex string of at most 524288 digits, or a list of at most 262144 numbers 0 to 255."
               }
             },
             "required": [
@@ -12227,7 +12289,7 @@
         "id": {
           "type": "string",
           "maxLength": 128,
-          "description": "Its id, a reverse domain: \"tech.vhrd.scopewright\". At most 128 bytes of UTF-8."
+          "description": "Its id, a reverse domain: \"tech.vhrd.scopewright\". Empty for a program whose description does not read. At most 128 bytes of UTF-8."
         },
         "label": {
           "type": "string",
@@ -12251,6 +12313,46 @@
           },
           "maxItems": 64,
           "description": "The settings groups its formats use."
+        },
+        "formats": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 128,
+            "description": "At most 128 bytes of UTF-8."
+          },
+          "maxItems": 32,
+          "description": "The names of its formats, also where the person did not allow it: `formats` lists those that can be used."
+        },
+        "program": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Its program's file name; empty for the module that is part of the app. At most 128 bytes of UTF-8."
+        },
+        "state": {
+          "$ref": "#/$defs/ExportModuleState",
+          "description": "How it stands with the person."
+        },
+        "why": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 320,
+              "description": "At most 320 bytes of UTF-8."
+            }
+          ],
+          "description": "Why it cannot be used, a sentence; `None`: it can."
+        },
+        "permissions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ExportPermission"
+          },
+          "maxItems": 24,
+          "description": "What it asks for."
         }
       },
       "required": [
@@ -12258,11 +12360,50 @@
         "label",
         "version",
         "licence",
-        "groups"
+        "groups",
+        "formats",
+        "program",
+        "state",
+        "permissions"
       ],
       "additionalProperties": false,
       "description": "A module that writes files.",
       "title": "ExportModuleInfo"
+    },
+    "ExportModuleState": {
+      "oneOf": [
+        {
+          "const": "BuiltIn",
+          "description": "Part of the app."
+        },
+        {
+          "const": "Allowed",
+          "description": "A program the person allowed: its formats are offered."
+        },
+        {
+          "const": "New",
+          "description": "A program never allowed: new, not started."
+        },
+        {
+          "const": "Changed",
+          "description": "A program of a known id with other bytes, a new version or a stranger's: new again, not started."
+        },
+        {
+          "const": "Lacking",
+          "description": "An allowed program that lost a permission it cannot work without: not started."
+        },
+        {
+          "const": "Unusable",
+          "description": "A program that cannot be used here."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "How a module stands with the person. Only they can change it, in the Settings window: no command does.",
+      "title": "ExportModuleState"
     },
     "ExportOffer": {
       "type": "object",
@@ -12297,6 +12438,93 @@
       "additionalProperties": false,
       "description": "One thing of a track in one format, and why not where it cannot be written.",
       "title": "ExportOffer"
+    },
+    "ExportPermission": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/ExportPermissionKind",
+          "description": "What it asks for."
+        },
+        "size": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "description": "A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+              "x-quantity": "fixed",
+              "x-unit": "B",
+              "x-storage": "u64"
+            }
+          ],
+          "description": "How much of it, for memory and temporary files."
+        },
+        "device": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "The device, as the module names it; empty for the other kinds. At most 128 bytes of UTF-8."
+        },
+        "required": {
+          "type": "boolean",
+          "description": "Whether the module cannot work without it."
+        },
+        "granted": {
+          "type": "boolean",
+          "description": "Whether the person granted it."
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 320,
+          "description": "What the module says it is for. At most 320 bytes of UTF-8."
+        }
+      },
+      "required": [
+        "kind",
+        "device",
+        "required",
+        "granted",
+        "reason"
+      ],
+      "additionalProperties": false,
+      "description": "A permission a module asks for.",
+      "title": "ExportPermission"
+    },
+    "ExportPermissionKind": {
+      "oneOf": [
+        {
+          "const": "Memory",
+          "description": "More memory than a module has by itself."
+        },
+        {
+          "const": "TemporaryFiles",
+          "description": "Files of its own while it runs, gone after it."
+        },
+        {
+          "const": "Gpu",
+          "description": "The graphics processor."
+        },
+        {
+          "const": "Network",
+          "description": "The network: the internet, the devices of the local network and the programs of this PC."
+        },
+        {
+          "const": "Device",
+          "description": "A device of this PC."
+        },
+        {
+          "const": "Other",
+          "description": "Something this version does not know; it is never granted."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What a module asks to be allowed.",
+      "title": "ExportPermissionKind"
     },
     "ExportPreview": {
       "type": "object",

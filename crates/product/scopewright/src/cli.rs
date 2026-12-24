@@ -372,6 +372,7 @@ mod tests {
             "timeline.fold_lanes",
             "timeline.folded_height",
             "exports.groups",
+            "exports.answer_max",
         ];
         let sections = [
             "mcp",
