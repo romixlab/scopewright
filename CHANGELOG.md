@@ -84,6 +84,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The export window shows every setting of any export module, with its unit, range, default and layer (FILE-15).
 - An export replaces only the files named for it; the export window names every file it writes (FILE-15).
 - Extensions that open as programs are refused as export formats (FILE-15).
+- An export fails, naming the file, when its format would write one that was not listed (FILE-15).
+- Files from export programs are marked as downloaded on Windows (FILE-15).
+- A change of allowed programs waits two seconds for another Scopewright, then says so (FILE-15).
 - **Breaking:** devices need firmware with link w2 (wire_weaver 0.20.0); older firmware does not connect (DEV-1).
 - Save, Save as and Save policy are plain buttons, no longer filled red (PLAT-8, AI-3).
 - The brackets of an array in the device API view are grey: red is for trouble (DEV-5).

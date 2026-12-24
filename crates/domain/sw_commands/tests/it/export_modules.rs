@@ -3,6 +3,8 @@
 //!
 //! The programs are real processes, so these tests run in real time. None decides by it: each waits for a state.
 
+mod agreed;
+
 use crate::project::{at, reach};
 use crate::sound::{clip, path};
 use crate::{AGENT, Bench};
@@ -16,8 +18,8 @@ use sw_api_types::{ActorKind, Face, TapeRun};
 use sw_commands::{ExportProgramRow, HeldTasks, Tasks};
 use sw_layouts_api::Layouts as _;
 use sw_session_api::{
-    EXPORT_FORMAT_ID_MAX, ExportModuleState, ExportWhatOwned, Exports as _, JobId, JobStateOwned, Jobs as _, Project as _, Session as _,
-    SessionError, SpectrumExportOwned, SpectrumWindow, Tapes as _,
+    EXPORT_FORMAT_ID_MAX, ExportModuleState, ExportTargetOwned, ExportWhatOwned, Exports as _, JobId, JobStateOwned, Jobs as _,
+    Project as _, Session as _, SessionError, SpectrumExportOwned, SpectrumWindow, Tapes as _,
 };
 use sw_settings::ExportsSettings;
 use wire_weaver::call::{BoxFuture, CallError};
@@ -155,14 +157,17 @@ async fn start_over(
     std::fs::create_dir_all(folder).expect("a scratch folder");
     let to = path(folder.join("tones").to_str().expect("text"));
     let format = id(format);
-    let replace = replace.iter().map(|name| path(folder.join(name).to_str().expect("text"))).collect();
-    let replace = MaxLen::new(replace).expect("few files");
+    let there = |name: &&str| ExportTargetOwned {
+        path: path(folder.join(name).to_str().expect("text")),
+        exists: true,
+    };
+    let files = MaxLen::new(replace.iter().map(there).collect()).expect("few files");
     let none = MaxLen::new(String::new()).expect("none");
     bench
         .served
         .session()
         .exports()
-        .start(&Bench::person(), what.clone(), format, none, to, replace)
+        .start(&Bench::person(), what.clone(), format, none, to, files)
         .await
 }
 
@@ -407,10 +412,9 @@ async fn a_dropped_call_ends_its_program_and_agents_leave_places_to_the_person()
     }
 }
 
-#[tokio::test]
-async fn an_agent_asks_before_a_program_with_the_network_gets_the_data() {
-    let (bench, what) = allowed_with(Grants { unprotected: true, network: true, ..Grants::default() }).await;
-    let preview = tokio::spawn(agents_preview(&bench, &what, "honest"));
+/// Waits until the person is asked about the preview of an agent.
+async fn agents_preview_asks(bench: &Bench, what: &ExportWhatOwned) {
+    let preview = tokio::spawn(agents_preview(bench, what, "honest"));
     let begun = Instant::now();
     let is_asked = async || {
         let filter = sw_actors_api::ApprovalFilter { actor: None, pending: true };
@@ -423,6 +427,12 @@ async fn an_agent_asks_before_a_program_with_the_network_gets_the_data() {
         tokio::time::sleep(LOOK_EVERY).await;
     }
     preview.abort();
+}
+
+#[tokio::test]
+async fn an_agent_asks_before_a_program_with_the_network_gets_the_data() {
+    let (bench, what) = allowed_with(Grants { unprotected: true, network: true, ..Grants::default() }).await;
+    agents_preview_asks(&bench, &what).await;
     let told = targets(&bench, &what, "honest", &bench.root.path().join("out")).await;
     assert_eq!(told.expect("the person is not asked"), ["tones.txt"]);
 }
@@ -475,7 +485,8 @@ async fn reached(bench: &Bench, by: Connection, what: &ExportWhatOwned, to: &str
     let csv = MaxLen::new("tech.vhrd.scopewright/csv".to_owned()).expect("a short id");
     let none = MaxLen::new(String::new()).expect("none");
     if approved(bench, async move {
-        let over = MaxLen::new(vec![file.clone()]).expect("one file");
+        let over = ExportTargetOwned { path: file.clone(), exists: true };
+        let over = MaxLen::new(vec![over]).expect("one file");
         served.session().exports().start(&called, what, csv, none, file, over).await.is_ok()
     })
     .await

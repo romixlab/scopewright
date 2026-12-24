@@ -152,10 +152,9 @@ pub(crate) async fn start(api: Caller, order: Order, (path, agreed): (String, Ag
     if !agreed.covers(&files) {
         return Ok(Started::Asks(files));
     }
-    let over: Vec<FilePathOwned> = files.into_iter().filter(|file| file.exists).map(|file| file.path).collect();
-    let over = MaxLen::new(over).map_err(|e| Failed::new(format!("too many files: {e}")))?;
+    let files = MaxLen::new(files).map_err(|e| Failed::new(format!("too many files: {e}")))?;
     let (what, format, settings, path) = asked.clone();
-    let started = api.session().exports().start(&api.cx(), what, format, settings, path, over).await;
+    let started = api.session().exports().start(&api.cx(), what, format, settings, path, files).await;
     match started {
         Ok(job) => Ok(Started::Job(job)),
         // one came since

@@ -6,6 +6,7 @@ use super::{ExportModules, told};
 use crate::Commands;
 use crate::host::Clock;
 use crate::lock::locked;
+use crate::process::Process;
 use core::time::Duration;
 use eventfull_export_client::ExportProgram;
 use eventfull_module_host::{
@@ -41,6 +42,8 @@ const MEMORY_MAX: Bytes<u64> = Bytes::new(8 << 30);
 const STOP_EVERY: Millis<u64> = Millis::new(50);
 /// The changes of the person that may wait for a look to end.
 const CHANGES_MAX: usize = 64;
+/// How long a change waits for its turn while another Scopewright changes the list.
+const TURN_MAX: Duration = Duration::from_secs(2);
 /// The threads that serve the links to the programs.
 const THREADS: usize = 2;
 
@@ -103,7 +106,41 @@ impl Kept {
 }
 
 /// A change of what the person allowed.
-type Change = Box<dyn FnOnce(&mut AllowList) -> Result<(), String> + Send>;
+struct Change {
+    way: Way,
+    make: Make,
+}
+
+/// Makes a change in the list, or says why not.
+type Make = Box<dyn FnOnce(&mut AllowList) -> Result<(), String> + Send>;
+
+/// Which way a change goes.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Way {
+    /// It lets a program do more: only in its turn.
+    Gives,
+    /// It lets a program do less: also where the turn does not come.
+    Takes,
+}
+
+impl Change {
+    /// Changes the list in `places`; what the person has to know where that is not all.
+    fn write(self, places: &Places) -> Result<(), String> {
+        let not_written = |e: io::Error| format!("Nothing changed, the list of allowed programs is not written: {e}");
+        let turn = lock_list(places, TURN_MAX);
+        let (turn, notice) = match (turn, self.way) {
+            (Ok(turn), _) => (Some(turn), None),
+            (Err(error), Way::Gives) => return Err(not_written(error)),
+            (Err(error), Way::Takes) => (None, Some(format!("Taken back, but look again whether it stays so: {error}"))),
+        };
+        // the file as it is now: another Scopewright may have changed it
+        let KeptList { mut list, .. } = read_list(places)?;
+        (self.make)(&mut list)?;
+        write_list(places, &list).map_err(not_written)?;
+        drop(turn);
+        notice.map_or(Ok(()), Err)
+    }
+}
 
 /// A program found, without what the person allowed.
 struct One {
@@ -136,6 +173,8 @@ struct Host {
     room: Arc<Semaphore>,
     /// One permit for each of them that no person started.
     room_of_others: Arc<Semaphore>,
+    /// Looks for the programs and the list again, in the background.
+    look_again: Box<dyn Fn() + Send + Sync>,
 }
 
 /// The place of a program that runs, free again once dropped.
@@ -192,14 +231,26 @@ fn failed(cause: impl core::error::Error + Send + Sync + 'static) -> StartFailed
     StartFailed::Failed(Box::new(cause))
 }
 
+/// Whether `now` lets a program do anything that `known` does not.
+fn grants_more(now: &Grants, known: &Grants) -> bool {
+    // each by name, so that a new one is compared too
+    let Grants { memory, temporary_files, gpu, network, unprotected } = *now;
+    let is_new = [(gpu, known.gpu), (network, known.network), (unprotected, known.unprotected)];
+    memory > known.memory || temporary_files > known.temporary_files || is_new.iter().any(|(now, known)| *now && !known)
+}
+
 impl Starts for Host {
-    fn start(&self, file: &ModuleFile, by: StartedBy, stopping: Stopping) -> Result<Arc<dyn Program>, StartFailed> {
+    fn start(&self, (file, known): (&ModuleFile, &Grants), by: StartedBy, stopping: Stopping) -> Result<Arc<dyn Program>, StartFailed> {
         if stopping() {
             return Err(StartFailed::Stopped);
         }
         let room = self.room(by)?;
         // asked again, as the person may have taken it back since the format was chosen
         let list = read_list(&self.places).map_err(|why| failed(io::Error::other(why)))?.list;
+        if matches!(list.standing(file), Standing::Allowed(now) if grants_more(&now, known)) {
+            (self.look_again)();
+            return Err(failed(io::Error::other("what you allowed it is read again: try again in a moment")));
+        }
         make_private(&self.places.work()).map_err(failed)?;
         let handle = self.handle().map_err(failed)?;
         let (tell, stopped) = watch::channel(false);
@@ -400,15 +451,7 @@ impl Busy {
         let Some(host) = self.0.programs.host.get() else {
             return false;
         };
-        let not_written = |e: io::Error| format!("Nothing changed, the list of allowed programs is not written: {e}");
-        let changed = lock_list(&host.places).map_err(not_written).and_then(|turn| {
-            // the file as it is now: another Scopewright may have changed it
-            let KeptList { mut list, .. } = read_list(&host.places)?;
-            change(&mut list)?;
-            write_list(&host.places, &list).map_err(not_written)?;
-            drop(turn);
-            Ok(())
-        });
+        let changed = change.write(&host.places);
         self.0.take(host, read_list(&host.places), changed.err())
     }
 }
@@ -424,6 +467,13 @@ impl Commands {
             return;
         };
         let answer_max = locked(&modules.programs.answer_max).unwrap_or(sw_settings::ExportsSettings::default().answer_max);
+        let process = Arc::downgrade(&self.process);
+        let look_again = move || {
+            if let Some(process) = process.upgrade() {
+                let clock = Arc::clone(&process.clock);
+                in_background(&process, move |busy| busy.look(&*clock));
+            }
+        };
         let host = Host {
             places: Places::of(&folders),
             relay,
@@ -431,13 +481,14 @@ impl Commands {
             runtime: Mutex::default(),
             room: Arc::new(Semaphore::new(RUNNING_MAX)),
             room_of_others: Arc::new(Semaphore::new(RUNNING_OF_OTHERS_MAX)),
+            look_again: Box::new(look_again),
         };
         let places = host.places.clone();
         let clock = Arc::clone(&self.process.clock);
         if modules.programs.host.set(Arc::new(host)).is_err() {
             return;
         }
-        self.in_background(move |busy| {
+        in_background(&self.process, move |busy| {
             let work = places.work();
             let cleared = make_private(&places.own).and_then(|()| make_private(&work)).and_then(|()| clear_work(&work));
             let is_changed = busy.look(&*clock);
@@ -459,56 +510,65 @@ impl Commands {
     /// Looks for export programs again, in the background.
     pub fn look_for_export_programs(&self) {
         let clock = Arc::clone(&self.process.clock);
-        self.in_background(move |busy| busy.look(&*clock));
+        in_background(&self.process, move |busy| busy.look(&*clock));
     }
 
     /// Allows the program of `file` what `grants` say, by the person's `act`. It holds for these very files.
     pub fn allow_export_program(&self, act: PersonsAct, file: ModuleFile, grants: Grants) {
-        self.change_programs(Box::new(move |list| list.allow(act, &file, grants).map_err(|e| format!("Not allowed: {e}"))));
+        self.change_programs(
+            Way::Gives,
+            Box::new(move |list| list.allow(act, &file, grants).map_err(|e| format!("Not allowed: {e}"))),
+        );
     }
 
     /// Takes `grant` back from the program of `module`, from its next start on.
     pub fn take_back_from_export_program(&self, module: String, grant: Grant) {
-        self.change_programs(Box::new(move |list| {
-            list.take_back(&module, grant);
-            Ok(())
-        }));
+        self.change_programs(
+            Way::Takes,
+            Box::new(move |list| {
+                list.take_back(&module, grant);
+                Ok(())
+            }),
+        );
     }
 
     /// Forgets that the person allowed `module`: it is new again.
     pub fn forget_export_program(&self, module: String) {
-        self.change_programs(Box::new(move |list| {
-            list.forget(&module);
-            Ok(())
-        }));
+        self.change_programs(
+            Way::Takes,
+            Box::new(move |list| {
+                list.forget(&module);
+                Ok(())
+            }),
+        );
     }
 
-    /// Makes `change` off this thread, after the look that may run.
-    fn change_programs(&self, change: Change) {
+    /// Makes the change `make`, which goes `way`, off this thread, after the look that may run.
+    fn change_programs(&self, way: Way, make: Make) {
         let kept = &self.process.export_modules.programs;
-        if !kept.wait(change) {
+        if !kept.wait(Change { way, make }) {
             locked(&kept.shown).notice = Some("Too many changes wait for the programs to be read. Try again in a moment.".to_owned());
         }
-        self.in_background(|_busy| false);
+        in_background(&self.process, |_busy| false);
     }
+}
 
-    /// Runs `work` and the changes that wait off this thread, unless a look or a change runs already: that one makes the
-    /// changes then.
-    fn in_background(&self, work: impl FnOnce(&Busy) -> bool + Send + 'static) {
-        let modules = &self.process.export_modules;
-        let Some(busy) = modules.begin() else { return };
-        let process = Arc::downgrade(&self.process);
-        let run = Box::new(move || {
-            let is_worked = work(&busy);
-            let is_changed = busy.finish() || is_worked;
-            if let Some(process) = process.upgrade().filter(|_| is_changed) {
-                process.note(ChangeKind::Sessions);
-            }
-        });
-        if let Err(error) = self.process.tasks.blocking(TASK, run) {
-            // told as not done, so they are not made later
-            locked(&modules.programs.waiting).clear();
-            locked(&modules.programs.shown).notice = Some(format!("The export programs are neither read nor changed: {error}"));
+/// Runs `work` and the changes that wait off this thread, unless a look or a change runs already: that one makes the changes
+/// then.
+fn in_background(process: &Arc<Process>, work: impl FnOnce(&Busy) -> bool + Send + 'static) {
+    let modules = &process.export_modules;
+    let Some(busy) = modules.begin() else { return };
+    let weak = Arc::downgrade(process);
+    let run = Box::new(move || {
+        let is_worked = work(&busy);
+        let is_changed = busy.finish() || is_worked;
+        if let Some(process) = weak.upgrade().filter(|_| is_changed) {
+            process.note(ChangeKind::Sessions);
         }
+    });
+    if let Err(error) = process.tasks.blocking(TASK, run) {
+        // told as not done, so they are not made later
+        locked(&modules.programs.waiting).clear();
+        locked(&modules.programs.shown).notice = Some(format!("The export programs are neither read nor changed: {error}"));
     }
 }

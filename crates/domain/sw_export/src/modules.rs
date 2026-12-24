@@ -72,7 +72,9 @@ enum Served {
     Program {
         file: Box<ModuleFile>,
         starts: Arc<dyn Starts>,
-        /// Whether it can open connections.
+        /// What the person allowed it, as the look that found it read it.
+        grants: Grants,
+        /// Whether it can open connections with them.
         has_network: bool,
     },
 }
@@ -163,10 +165,16 @@ impl Modules {
                     continue;
                 }
             };
+            let grants = if let Standing::Allowed(grants) = &standing {
+                *grants
+            } else {
+                Grants::default()
+            };
             let served = Served::Program {
                 file: Box::new(file.clone()),
                 starts: Arc::clone(starts),
-                has_network: matches!(&standing, Standing::Allowed(grants) if connects(&file, grants)),
+                grants,
+                has_network: matches!(standing, Standing::Allowed(_)) && connects(&file, &grants),
             };
             let read = Known::new(served, file.shape.clone());
             let formats = read.as_ref().map_or(&[][..], |module| module.formats.as_slice());
@@ -408,8 +416,8 @@ impl Chosen {
     ///
     /// [StartFailed]; `stopping` said to stop, among others.
     pub fn start(&mut self, by: StartedBy, stopping: Stopping) -> Result<(), StartFailed> {
-        if let Served::Program { file, starts, .. } = &self.known.served {
-            self.started = Some(starts.start(file, by, stopping)?);
+        if let Served::Program { file, starts, grants, .. } = &self.known.served {
+            self.started = Some(starts.start((file, grants), by, stopping)?);
         }
         Ok(())
     }
@@ -477,7 +485,8 @@ impl Chosen {
         })
     }
 
-    /// Writes `sources` to `targets`, over those of them that `replace` names.
+    /// Writes `sources` to `targets`, over those of them that `replace` names. Files of a program are marked as ones from
+    /// outside where the system has such a mark.
     pub(crate) fn export(
         &self,
         title: &str,
@@ -485,7 +494,9 @@ impl Chosen {
         (targets, replace): (&[PathBuf], &[PathBuf]),
         pace: Pace<'_>,
     ) -> Result<(), ExportError> {
+        let is_program = self.program().is_some();
         self.ask(title, async |exporter, order| {
+            let exporter = if is_program { exporter.from_outside() } else { exporter };
             exporter.replacing(replace).export(order, sources, targets, pace).await
         })
         .map(|_| ())

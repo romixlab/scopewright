@@ -54,8 +54,9 @@ async fn start(
     (to, replace): (&str, &[&str]),
 ) -> Result<JobId, CallError<SessionError>> {
     let session = bench.served.session();
-    let replace = MaxLen::new(replace.iter().map(|named| path(named)).collect()).expect("few files");
-    session.exports().start(cx, what.clone(), id("csv"), settings(""), path(to), replace).await
+    let there = |named: &&str| ExportTargetOwned { path: path(named), exists: true };
+    let files = MaxLen::new(replace.iter().map(there).collect()).expect("few files");
+    session.exports().start(cx, what.clone(), id("csv"), settings(""), path(to), files).await
 }
 
 #[tokio::test(start_paused = true)]
