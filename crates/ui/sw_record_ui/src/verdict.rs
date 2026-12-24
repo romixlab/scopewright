@@ -196,8 +196,8 @@ impl Peaks {
     /// The highest peak of the `window` that ends at `now`; `None` without one, or when it was silence.
     // spirit-level: allow(exact-units-plain-number) the unit is the input's, known only when it runs
     fn highest(&self, now: SessionTime, window: SessionSpan) -> Option<f64> {
-        let from = now.raw().get().saturating_sub(window.get());
-        let first = self.0.partition_point(|(at, _)| at.raw().get() < from);
+        let from = now.raw().saturating_sub(window.get());
+        let first = self.0.partition_point(|(at, _)| at.raw() < from);
         self.0.get(first).map(|(_, peak)| *peak).filter(|peak| peak.is_finite())
     }
 
