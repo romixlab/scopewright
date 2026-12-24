@@ -416,7 +416,7 @@ fn is_on_a_persons_run(process: &Process, cx: &CallContext, (path, args): (&str,
         return true;
     };
     if is_stop {
-        stops_a_persons_run(process, args.get("actor"))
+        stops_a_persons_run(process, cx, args.get("actor"))
     } else {
         is_of_a_person(process, args.get("run"))
     }
@@ -429,13 +429,23 @@ fn is_of_a_person(process: &Process, run: Option<&Value>) -> bool {
     process.scripts.runs.of(ScriptRunId(run)).is_some_and(|of| is_a_person(process, of.started_by))
 }
 
-/// Whether a stop of `actor`, as a call names it, ends a run that a person started; none named stops all.
-fn stops_a_persons_run(process: &Process, actor: Option<&Value>) -> bool {
-    let runs_for_one = |script: ActorId| process.actors.acts_for(script).is_some_and(|starter| is_a_person(process, starter));
+/// Whether a stop of `actor`, as the caller of `cx` names it, ends a run that a person started; none named stops all. An
+/// actor the caller does not see is none of them: the stop leaves it alone.
+fn stops_a_persons_run(process: &Process, cx: &CallContext, actor: Option<&Value>) -> bool {
+    let seen = process.actors.seen_by(Connection(cx.connection.0));
+    let runs_for_one = |script: ActorId| {
+        let starter = process.actors.acts_for(script).filter(|_| seen.has(script));
+        starter.is_some_and(|starter| is_a_person(process, starter))
+    };
     match actor {
         None | Some(Value::Null) => process.actors.list().iter().any(|actor| runs_for_one(actor.id)),
-        Some(actor) => actor.as_u64().is_none_or(|actor| runs_for_one(ActorId(actor))),
+        Some(actor) => id_of(actor).is_none_or(|actor| runs_for_one(ActorId(actor))),
     }
+}
+
+/// The number `id` is: as JSON tells it, a string beyond 2^53.
+fn id_of(id: &Value) -> Option<u64> {
+    id.as_u64().or_else(|| id.as_str()?.parse().ok())
 }
 
 /// Whether `actor` is a person; one that is not known any more counts as one.

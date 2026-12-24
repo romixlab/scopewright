@@ -558,6 +558,32 @@ async fn an_agent_asks_before_it_stops_or_holds_a_persons_run() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn an_agent_stops_itself_or_all_without_a_question_unless_a_person_runs_a_script() {
+    let bench = Bench::new();
+    let language = Arc::new(Lines::default());
+    language.is_held.store(true, Ordering::Release);
+    bench.commands.use_scripts(language.clone(), ScriptsSettings::default());
+    let script = person(&bench).program(CYCLE).await;
+    let run = person(&bench).run(script, true).await.expect("it starts");
+    let served = bench.served.clone();
+    let asks = tokio::spawn(async move { served.actors().stop(&Bench::agent(), None).await });
+    let asked = bench.pending().await;
+    assert_eq!(asked[0].path.as_str(), "actors.stop", "the person's run would end");
+    let no = AnswerOwned::Refuse { why: text("not now") };
+    let actors = bench.served.actors();
+    actors.answer(&Bench::person(), asked[0].id, no).await.expect("the person answers");
+    asks.await.expect("the task ends").expect_err("the person said no");
+
+    let me = actors.me(&Bench::agent()).await.expect("it is here").id;
+    actors.stop(&Bench::agent(), Some(me)).await.expect("the person's run goes on");
+    bench.served.scripts().stop(&Bench::person(), run).await.expect("the person's own");
+    language.is_held.store(false, Ordering::Release);
+    person(&bench).ended(run).await;
+    actors.resume(&Bench::person(), me).await.expect("it goes on");
+    actors.stop(&Bench::agent(), None).await.expect("no run of a person is left");
+}
+
+#[tokio::test(start_paused = true)]
 async fn the_setting_holds_from_the_next_run_on() {
     let bench = with_scripts(Bench::new());
     let script = person(&bench).program(CYCLE).await;
