@@ -136,29 +136,15 @@ pub(crate) fn end<H: Host, S>(
 ) {
     let mut list = locked((kind.results)(session.work()));
     let Some(at) = list.entries.iter().position(|entry| entry.job == Some(job) && entry.running.is_some()) else {
-        let mut held = list.entries.iter_mut().flat_map(|entry| &mut entry.before);
-        if let Some(held) = held.find(|held| held.job == Some(job)) {
-            held.running = None;
-            return;
-        }
-        // a later job of the part took the entry over with what it shows, or the entry was dropped
-        let shows = list.entries.iter().any(|entry| entry.output.run == output);
+        let is_shown = ended_unlisted(&mut list.entries, (job, output));
         drop(list);
-        if !shows {
+        if !is_shown {
             go(session, captures, output);
         }
         return;
     };
-    let nothing = came != Came::Done && list.entries.get(at).is_some_and(|entry| empty(&entry.settings));
-    let gives_back = nothing && list.entries.get(at).is_some_and(|entry| !entry.before.is_empty());
-    if gives_back || (nothing && came == Came::Stopped && is_alone(&list.entries, at)) {
-        let mut entry = list.entries.remove(at);
-        let before = core::mem::take(&mut entry.before);
-        let back = before.last().map(|old| old.output.run);
-        list.entries.extend(before.into_iter().map(|mut old| {
-            tell(&mut old.settings);
-            Entry { job: Some(job), refused: true, ..old }
-        }));
+    if leaves(&list.entries, at, (came, empty)) {
+        let back = give_back(&mut list.entries, at, (job, tell));
         drop(list);
         if let Some(back) = back {
             session.work().over((output, back));
@@ -175,6 +161,38 @@ pub(crate) fn end<H: Host, S>(
     for old in &before {
         retire(session, captures, old);
     }
+}
+
+/// Notes that `job` ended, which writes none of `entries` itself: whether `output`, its run, still belongs to one. It
+/// does where the entry waits to be replaced, and where a later job took the entry over with what it shows.
+fn ended_unlisted<S>(entries: &mut [Entry<S>], (job, output): (JobId, RunId)) -> bool {
+    let mut held = entries.iter_mut().flat_map(|entry| &mut entry.before);
+    if let Some(held) = held.find(|held| held.job == Some(job)) {
+        held.running = None;
+        return true;
+    }
+    entries.iter().any(|entry| entry.output.run == output)
+}
+
+/// Whether the entry at place `at` of `entries` goes, whose job ended as `came`: nothing is computed on it, as `empty`
+/// says, and it has a place to give back, or it was stopped and its lane has no other part.
+fn leaves<S>(entries: &[Entry<S>], at: usize, (came, empty): (Came, impl Fn(&S) -> bool)) -> bool {
+    let Some(entry) = entries.get(at).filter(|entry| came != Came::Done && empty(&entry.settings)) else {
+        return false;
+    };
+    !entry.before.is_empty() || (came == Came::Stopped && is_alone(entries, at))
+}
+
+/// Takes the entry at place `at` out of `entries` and puts back what it was to replace, as results of `job` whose
+/// settings `tell` changes: the run of the last one, `None` where there is none.
+fn give_back<S>(entries: &mut Vec<Entry<S>>, at: usize, (job, tell): (JobId, impl Fn(&mut S))) -> Option<RunId> {
+    let before = entries.remove(at).before;
+    let back = before.last().map(|old| old.output.run);
+    entries.extend(before.into_iter().map(|mut old| {
+        tell(&mut old.settings);
+        Entry { job: Some(job), refused: true, ..old }
+    }));
+    back
 }
 
 /// Whether the entry at place `at` of `entries` is the only part of its lane.
