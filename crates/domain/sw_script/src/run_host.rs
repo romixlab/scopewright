@@ -272,6 +272,10 @@ impl Host for RunHost {
             }
         };
         let item = self.wait(ScriptRunStateOwned::Waiting, item);
+        // the script joins what it reads: it must not look whole
+        if let Some(lost) = items.take_lost() {
+            self.run.print(&format!("{} bytes or items of a stream are missing here", lost.get()));
+        }
         locked(&self.streams).open.insert(stream, items);
         item?.map_err(failed)
     }

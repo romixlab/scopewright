@@ -21,7 +21,8 @@ use sw_settings::{ScriptEnd, ScriptsSettings};
 use wire_weaver::call::CallError;
 use wire_weaver::{CallContext, ConnectionId};
 use ww_api::prelude::MaxLen;
-use ww_si::{Index, Nanos};
+use ww_si::{Count, Index, Nanos};
+use ww_uart::RxChunkOwned;
 
 /// How long a test waits for a run, which has a thread of its own.
 const WAIT_MAX: Duration = Duration::from_secs(10);
@@ -305,6 +306,25 @@ fn an_ended_stream_is_told_apart_from_a_late_item() {
     let ended = bench.ended(run);
     assert_eq!(ended.state, ScriptRunStateOwned::Done);
     assert_eq!(bench.lines(run), ["Ended", "Ended", "true"]);
+}
+
+#[test]
+fn a_loss_in_a_stream_is_told_before_the_item_after_it() {
+    let bench = Bench::new();
+    let chunk = |text: &str| RxChunkOwned {
+        end: None,
+        flags: None,
+        bytes: MaxLen::new(text.as_bytes().to_vec()).expect("a chunk"),
+    };
+    bench.mock.feed("uart[0].rx", None, &chunk("ab"));
+    bench.mock.lose("uart[0].rx", Count::new(2));
+    bench.mock.feed("uart[0].rx", None, &chunk("ef"));
+    let text = r#"
+        let rx = pw0.uart[0].rx.open();
+        for turn in 0..2 { print(text(from_hex(rx.next(q("5 s")).bytes))); }"#;
+    let run = bench.start(&person(), text, true).expect("it starts");
+    assert_eq!(bench.ended(run).state, ScriptRunStateOwned::Done);
+    assert_eq!(bench.lines(run), ["ab", "2 bytes or items of a stream are missing here", "ef"]);
 }
 
 #[test]

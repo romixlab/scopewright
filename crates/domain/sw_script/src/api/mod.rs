@@ -18,6 +18,8 @@ use wire_weaver::prelude::DeserializeShrinkWrapOwned as _;
 use wire_weaver::stream::Positioned;
 use ww_json::JsonError;
 use ww_self::{ApiBundleOwned, ApiItemKindOwned, TypeOwned, ValueOwned};
+use ww_si::Count;
+use ww_si::units::Item;
 
 /// The mount array at the root that holds the devices by role.
 const DEVICES: &str = "devices";
@@ -90,6 +92,8 @@ pub struct Api {
 pub struct Items {
     /// `None` once they ended: a stream is not asked again after that.
     items: Option<Source>,
+    /// What went missing since the last [Self::take_lost], in the units of the stream.
+    lost: u64,
     ty: TypeOwned,
     model: Arc<ApiBundleOwned>,
 }
@@ -175,7 +179,7 @@ impl Api {
                 return Err(not_so(path, "did not open"));
             }
         };
-        Ok(Items { items: Some(items), ty, model: model.clone() })
+        Ok(Items { items: Some(items), lost: 0, ty, model: model.clone() })
     }
 }
 
@@ -199,6 +203,7 @@ impl Items {
             Source::Positioned(items) => loop {
                 match items.next().await.transpose().map_err(CallFailed::Call)? {
                     Some(Positioned::Item { value, .. }) => break Some(value),
+                    Some(Positioned::Gap { units, .. }) => self.lost = self.lost.saturating_add(units),
                     Some(_) => {}
                     None => break None,
                 }
@@ -209,6 +214,13 @@ impl Items {
             return Ok(None);
         };
         value(&self.model, &self.ty, &encoded).map(Some)
+    }
+
+    /// What went missing before the last item, in the units of the stream: bytes of a stream of bytes, else items. It is
+    /// told once.
+    pub fn take_lost(&mut self) -> Option<Count<Item, u64>> {
+        let lost = core::mem::take(&mut self.lost);
+        (lost > 0).then(|| Count::new(lost))
     }
 }
 
