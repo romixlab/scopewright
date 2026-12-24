@@ -402,8 +402,18 @@ fn clash(shape: &ShapeOwned, standing: &Standing, (known, allowed): (&[Arc<Known
         return Err(TWICE.to_owned());
     }
     // the longest id a setting continues owns it
-    let own = |group: &str| if is_own_group(&shape.module, group) { shape.module.len() } else { 0 };
-    let others = |group: &str| allowed.iter().any(|other| *other != shape.module && other.len() > own(group) && is_own_group(other, group));
+    let own = |group: &str| {
+        if is_own_group(&shape.module, group) {
+            shape.module.len()
+        } else {
+            0
+        }
+    };
+    let others = |group: &str| {
+        allowed
+            .iter()
+            .any(|other| *other != shape.module && other.len() > own(group) && is_own_group(other, group))
+    };
     if shape.groups.iter().any(|group| others(&group.id)) {
         return Err(TAKES_OTHERS.to_owned());
     }
