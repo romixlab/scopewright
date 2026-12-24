@@ -334,7 +334,7 @@ impl Watch {
         }
         self.stop(Asked::Interrupt).await;
         self.interrupted().await;
-        #[expect(clippy::exit, reason = "main may stand in a write nobody reads; the session is in RAM alone")]
+        // main may stand in a write nobody reads; the session is in RAM alone
         std::process::exit(INTERRUPTED.into());
     }
 

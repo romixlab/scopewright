@@ -233,7 +233,6 @@ fn register(engine: &mut Engine, made: &Made) {
     engine.register_fn("edges", |cx: Cx<'_>, input: &mut Input, from: T, to: T, level: FLOAT| {
         input.edges((from, to), level, cx.call_position())
     });
-    #[expect(clippy::cast_precision_loss, reason = "a level written without a point, far below 2^53")]
     engine.register_fn("edges", |cx: Cx<'_>, input: &mut Input, from: T, to: T, level: INT| {
         input.edges((from, to), level as FLOAT, cx.call_position())
     });
@@ -250,7 +249,6 @@ fn register(engine: &mut Engine, made: &Made) {
         track(&making, &name, MadeData::Items(Vec::new()), cx.call_position())
     });
     // a count of something is a value like any other
-    #[expect(clippy::cast_precision_loss, reason = "a value of a series is a float")]
     engine.register_fn("put", |cx: Cx<'_>, track: &mut Track, at: T, value: INT| {
         track.put(at, value as FLOAT, cx.call_position())
     });
