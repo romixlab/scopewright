@@ -3,17 +3,18 @@
 
 use super::{Reply, SessionArea};
 use crate::calls::tape_error;
+use crate::export_modules::Blame;
 use crate::lock::locked;
 use crate::process::Process;
 use crate::state::Session;
 use std::sync::Arc;
 use sw_api_types::TrackId;
 use sw_export::api::ExportErrorOwned;
-use sw_export::{Chosen, ExportError, Layers, OpenError, Origin, WriteError};
+use sw_export::{Chosen, ExportError, Layers, Modules, OpenError, Origin, WriteError};
 use sw_session_api::{
-    ChangeKind, EXPORT_FILES_MAX, EXPORT_FORMAT_ID_MAX, EXPORT_FORMATS_MAX, EXPORT_MODULES_MAX, EXPORT_OFFERS_MAX, EXPORT_SETTINGS_MAX,
-    EXPORT_TEXT_MAX, ExportDefaultsOwned, ExportFormatOwned, ExportModuleInfoOwned, ExportOfferOwned, ExportPreviewOwned, ExportRefused,
-    ExportTargetOwned, ExportWhatOwned, FilePathOwned, JobId, SessionError,
+    ChangeKind, EXPORT_FILES_MAX, EXPORT_FORMAT_ID_MAX, EXPORT_FORMATS_MAX, EXPORT_GROUP_ID_MAX, EXPORT_MODEL_MAX, EXPORT_MODULES_MAX,
+    EXPORT_OFFERS_MAX, EXPORT_SETTINGS_MAX, EXPORT_TEXT_MAX, ExportDefaultsOwned, ExportFormatOwned, ExportModuleInfoOwned,
+    ExportOfferOwned, ExportPreviewOwned, ExportRefused, ExportTargetOwned, ExportWhatOwned, FilePathOwned, JobId, SessionError,
 };
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
@@ -36,6 +37,11 @@ impl<'a> ExportsLevel<'a> {
         Self { area: SessionArea::new(process) }
     }
 
+    /// The export modules in use now.
+    fn in_use(&self) -> Modules {
+        self.area.process.export_modules.modules()
+    }
+
     /// What `choose` makes of `settings` over those of `session`'s project and the program.
     fn how(&self, session: &Session, settings: &str, choose: impl Fn(&Layers<'_>) -> Result<Chosen, ExportRefused>) -> Reply<Chosen> {
         let project = session.tapes().export_settings();
@@ -46,33 +52,45 @@ impl<'a> ExportsLevel<'a> {
 
     /// The format commands call `id`, with `settings` over those of `session`'s project and the program.
     fn format(&self, session: &Session, id: &str, settings: &str) -> Reply<Chosen> {
-        self.how(session, settings, |layers| self.area.process.export_modules.choose(id, layers))
+        self.how(session, settings, |layers| self.in_use().choose(id, layers))
     }
 }
 
 impl sw_session_api::exports::Exports for ExportsLevel<'_> {
     async fn formats(&self, _cx: &CallContext) -> Reply<MaxLen<Vec<ExportFormatOwned>, EXPORT_FORMATS_MAX>> {
-        Ok(self.area.process.export_modules.formats())
+        Ok(self.in_use().formats())
     }
 
     async fn modules(&self, _cx: &CallContext) -> Reply<MaxLen<Vec<ExportModuleInfoOwned>, EXPORT_MODULES_MAX>> {
-        Ok(self.area.process.export_modules.list())
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let modules = Arc::clone(&self.area.process.export_modules);
+            // read again, as a program may have come or changed since; while another look runs its last answer holds
+            if crate::host::blocking(&*self.area.process.tasks, TASK, move || modules.look()).await? {
+                self.area.process.note(ChangeKind::Sessions);
+            }
+        }
+        Ok(self.in_use().list())
+    }
+
+    async fn group_model(&self, _cx: &CallContext, group: MaxLen<String, EXPORT_GROUP_ID_MAX>) -> Reply<MaxLen<Vec<u8>, EXPORT_MODEL_MAX>> {
+        self.in_use().group_model(&group).map_err(refused)
     }
 
     async fn offers(&self, cx: &CallContext, track: TrackId) -> Reply<MaxLen<Vec<ExportOfferOwned>, EXPORT_OFFERS_MAX>> {
         let captures = self.area.session(cx).tapes().captures().clone();
-        Ok(sw_export::offers(&self.area.process.export_modules, &captures, track))
+        Ok(sw_export::offers(&self.in_use(), &captures, track))
     }
 
     async fn defaults(&self, cx: &CallContext) -> Reply<ExportDefaultsOwned> {
         let project = self.area.session(cx).tapes().export_settings();
         let program = locked(&self.area.process.exports).clone();
-        sw_export::defaults(&self.area.process.export_modules, &program, project).map_err(refused)
+        sw_export::defaults(&self.in_use(), &program, project).map_err(refused)
     }
 
     async fn set_project_settings(&self, cx: &CallContext, settings: Settings) -> Reply<()> {
         let session = self.area.session(cx);
-        let settings = sw_export::checked(&self.area.process.export_modules, settings).map_err(refused)?;
+        let settings = sw_export::checked(&self.in_use(), settings).map_err(refused)?;
         session.change_tapes(|tapes| tapes.set_export_settings(settings)).map_err(tape_error)?;
         // the project has something new to save
         self.area.process.note(ChangeKind::Sessions);
@@ -87,24 +105,25 @@ impl sw_session_api::exports::Exports for ExportsLevel<'_> {
         settings: Settings,
     ) -> Reply<ExportPreviewOwned> {
         let session = self.area.session(cx);
-        let format = self.format(&session, &format, &settings)?;
+        let mut format = self.format(&session, &format, &settings)?;
         let captures = session.tapes().captures().clone();
         let origin = origin(&session, &what);
         let work = move || {
             let opened = sw_export::open(&captures, &what, &origin).map_err(not_opened)?;
-            sw_export::preview(opened, &format).map_err(not_written)
+            let blame = started(&mut format)?;
+            sw_export::preview(opened, &format).map_err(|error| not_written(&blame, error))
         };
         crate::host::blocking(&*session.tasks, TASK, work).await?
     }
 
     async fn text(&self, cx: &CallContext, what: ExportWhatOwned, settings: Settings) -> Reply<MaxLen<String, EXPORT_TEXT_MAX>> {
         let session = self.area.session(cx);
-        let format = self.how(&session, &settings, |layers| sw_export::text_format(&self.area.process.export_modules, layers))?;
+        let format = self.how(&session, &settings, |layers| sw_export::text_format(&self.in_use(), layers))?;
         let captures = session.tapes().captures().clone();
         let origin = origin(&session, &what);
         let work = move || {
             let opened = sw_export::open(&captures, &what, &origin).map_err(not_opened)?;
-            sw_export::text(opened, &format).map_err(not_written)
+            sw_export::text(opened, &format).map_err(|error| not_written(&Blame::of(&format), error))
         };
         crate::host::blocking(&*session.tasks, TASK, work).await?
     }
@@ -121,13 +140,14 @@ impl sw_session_api::exports::Exports for ExportsLevel<'_> {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let session = self.area.session(cx);
-            let format = self.format(&session, &format, &settings)?;
+            let mut format = self.format(&session, &format, &settings)?;
             let path = job::file(self.area.process, cx, (&path.0, format.extension()))?;
             let captures = session.tapes().captures().clone();
             let origin = origin(&session, &what);
             let work = move || {
                 let opened = sw_export::open(&captures, &what, &origin).map_err(not_opened)?;
-                let ready = sw_export::ready(opened, format, &path).map_err(not_written)?;
+                let blame = started(&mut format)?;
+                let ready = sw_export::ready(opened, format, &path).map_err(|error| not_written(&blame, error))?;
                 job::listed(ready.targets())
             };
             crate::host::blocking(&*session.tasks, TASK, work).await?
@@ -189,14 +209,22 @@ fn not_opened(error: OpenError) -> CallError<SessionError> {
     }
 }
 
-/// The answer to an export whose rows were not worded.
-fn not_written(error: WriteError) -> CallError<SessionError> {
+/// Starts the program of `format`, where it has one, for a call that is not stopped before its answer.
+fn started(format: &mut Chosen) -> Reply<Blame> {
+    let begun = format.start(Arc::new(|| false));
+    let blame = Blame::of(format);
+    begun.map_err(|error| Error::internal(blame.not_started(&error)))?;
+    Ok(blame)
+}
+
+/// The answer to an export whose rows were not worded; a failure of its program names it, as `blame` words it.
+fn not_written(blame: &Blame, error: WriteError) -> CallError<SessionError> {
     match error {
         WriteError::Open(error) => not_opened(error),
         WriteError::Export(ExportError::Module(ExportErrorOwned::Unfit { .. } | ExportErrorOwned::Setting { .. })) => {
             refused(ExportRefused::Unfit)
         }
-        error @ WriteError::Export(_) => Error::internal(error.to_string()).into(),
+        WriteError::Export(error) => Error::internal(blame.words(&error).unwrap_or_else(|| error.to_string())).into(),
     }
 }
 
@@ -204,18 +232,19 @@ fn not_written(error: WriteError) -> CallError<SessionError> {
 #[cfg(not(target_arch = "wasm32"))]
 mod job {
     use super::{Reply, TASK};
-    use crate::calls::invalid;
+    use crate::calls::{connection, invalid};
+    use crate::export_modules::{Blame, closed};
     use crate::lock::locked;
     use crate::process::Process;
     use crate::project;
     use crate::state::Session;
+    use core::cell::Cell;
     use core::ops::ControlFlow;
     use std::path::{Path, PathBuf};
     use std::sync::Arc;
-    use std::sync::atomic::{AtomicU16, Ordering};
-    use sw_api_types::{ActorId, LimitError};
+    use sw_api_types::{ActorId, ActorKind, LimitError};
     use sw_capture::Captures;
-    use sw_export::{Chosen, ExportError, Origin, Progress, WriteError};
+    use sw_export::{Chosen, ExportError, Origin, Progress, StartFailed, WriteError};
     use sw_jobs::{Ended, Stop};
     use sw_session_api::{ChangeKind, EXPORT_FILES_MAX, ExportTargetOwned, ExportWhatOwned, FilePathOwned, JOBS_MAX, JobId, SessionError};
     use wire_weaver::CallContext;
@@ -227,8 +256,12 @@ mod job {
     const COMMAND: &str = "session.exports.start";
     /// The job's phase while the data is read and computed.
     const COMPUTING: &str = "computing";
+    /// The job's phase while the format's program starts.
+    const STARTING: &str = "starting";
     /// The job's phase while the file is written.
     const WRITING: &str = "writing";
+    /// The job's phase while the format works on after the last row.
+    const FINISHING: &str = "finishing";
     /// The argument `path` of the command.
     const PATH: u8 = 3;
 
@@ -246,6 +279,10 @@ mod job {
     /// Why an export left no file.
     enum Failed {
         Write(WriteError),
+        /// The format's program was not started, ended early or refused: which and why.
+        Program(String),
+        /// The export was stopped.
+        Stopped,
         /// A file is at the path, or beside it where the format writes another.
         Exists,
         /// One of the files must not be written over: why.
@@ -253,12 +290,16 @@ mod job {
     }
 
     /// The file `path` names for the caller of `cx` to write, a relative one in the projects folder, with `extension`
-    /// where it has none.
+    /// where it has none. Only a person's lies among the export programs.
     pub(super) fn file(process: &Process, cx: &CallContext, (path, extension): (&str, &str)) -> Reply<PathBuf> {
         let folders = locked(&process.folders).clone().ok_or_else(|| Error::unavailable(project::NO_FILES))?;
         let by = (cx, sw_actors::Access::Write);
         // A person's path comes back as given; a relative one never means the folder the app was started in.
         let file = folders.projects().join(project::file_named(&folders, &process.actors, by, (path, extension))?);
+        let me = process.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
+        if me.kind != ActorKind::Person && closed(&folders, &file) {
+            return Err(CallError::Api(SessionError::PathRefused));
+        }
         never(&file).map_or(Ok(file), |why| Err(invalid(PATH, why)))
     }
 
@@ -311,27 +352,63 @@ mod job {
 
     /// Writes `plan` from `captures`, telling job `job` how far it got, until it is done or `stop` is asked.
     fn write(session: &Session, captures: &Captures, plan: Plan, (job, stop): (JobId, &Stop)) -> Result<(), Failed> {
-        let opened = sw_export::open(captures, &plan.what, &plan.origin).map_err(|error| Failed::Write(WriteError::Open(error)))?;
-        let ready = sw_export::ready(opened, plan.format, &plan.path).map_err(Failed::Write)?;
+        let Plan { what, mut format, path, replace, origin } = plan;
+        let tell = |done: u16, phase: &str| {
+            session.work.jobs().progress(job, Permille::new(done), phase);
+            session.note(ChangeKind::Jobs);
+        };
+        let opened = sw_export::open(captures, &what, &origin).map_err(|error| Failed::Write(WriteError::Open(error)))?;
+        let blame = started(&mut format, stop, &tell)?;
+        let ready = sw_export::ready(opened, format, &path).map_err(|error| failed(&blame, error))?;
         if let Some(why) = ready.targets().iter().find_map(|file| never(file)) {
             return Err(Failed::Never(why));
         }
-        if !plan.replace && ready.targets().iter().any(|file| file.exists()) {
+        if !replace && ready.targets().iter().any(|file| file.exists()) {
             return Err(Failed::Exists);
         }
-        let told = AtomicU16::new(0);
+        let told = Cell::new((0, WRITING));
         let pace = |progress: Progress| {
             if stop.asked() {
                 return ControlFlow::Break(());
             }
-            let done = permille(progress);
-            if told.swap(done, Ordering::Relaxed) != done {
-                session.work.jobs().progress(job, Permille::new(done), WRITING);
-                session.note(ChangeKind::Jobs);
+            let now = progress
+                .end_permille
+                .map_or_else(|| (permille(progress), WRITING), |done| (done.min(1000), FINISHING));
+            if told.replace(now) != now {
+                tell(now.0, now.1);
             }
             ControlFlow::Continue(())
         };
-        ready.write(&pace).map_err(Failed::Write)
+        ready.write(&pace).map_err(|error| failed(&blame, error))
+    }
+
+    /// Starts the program of `format`, where it has one, unless `stop` is asked first; `tell` hears the phase.
+    fn started(format: &mut Chosen, stop: &Stop, tell: &dyn Fn(u16, &str)) -> Result<Blame, Failed> {
+        if format.program().is_none() {
+            return Ok(Blame::of(format));
+        }
+        tell(0, STARTING);
+        let stop = stop.clone();
+        let begun = format.start(Arc::new(move || stop.asked()));
+        let blame = Blame::of(format);
+        begun.map_err(|error| match error {
+            StartFailed::Stopped => Failed::Stopped,
+            StartFailed::Failed(_) => Failed::Program(blame.not_started(&error)),
+        })?;
+        tell(0, WRITING);
+        Ok(blame)
+    }
+
+    /// Why no file is left for `error`, with the name of the program that `blame` says it is of.
+    fn failed(blame: &Blame, error: WriteError) -> Failed {
+        match error {
+            WriteError::Export(ExportError::Stopped) => Failed::Stopped,
+            WriteError::Export(error) => match blame.words(&error) {
+                Some(why) => Failed::Program(why),
+                None => Failed::Write(WriteError::Export(error)),
+            },
+            WriteError::Open(_) => Failed::Write(error),
+        }
     }
 
     /// How much of the rows `progress` wrote, in thousandths; none while their number is not known.
@@ -347,12 +424,13 @@ mod job {
     fn end(session: &Session, job: JobId, written: Result<(), Failed>) {
         let why = match written {
             Ok(()) => None,
-            Err(Failed::Write(WriteError::Export(ExportError::Stopped))) => {
+            Err(Failed::Stopped) => {
                 session.work.jobs().end(job, Ended::Cancelled);
                 session.note(ChangeKind::Jobs);
                 return;
             }
             Err(Failed::Write(error)) => Some(error.to_string()),
+            Err(Failed::Program(why)) => Some(why),
             Err(Failed::Exists) => Some(SessionError::Exists.to_string()),
             Err(Failed::Never(why)) => Some(why.to_owned()),
         };
