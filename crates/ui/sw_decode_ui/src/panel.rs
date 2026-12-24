@@ -17,7 +17,7 @@ use ve_widget::{FrameSpec, Widget, WidgetInfo};
 const AGAIN: Millis<u32> = Millis::new(3_000);
 
 /// How soon the rates of attached decoders are read again.
-const RATE_AGAIN: Duration = Duration::from_secs(1);
+const RATE_AGAIN: Millis<u32> = Millis::new(1_000);
 
 /// The menu's entry of the Decoders panel.
 pub const DECODERS_INFO: WidgetInfo = WidgetInfo {
@@ -86,7 +86,7 @@ impl Decoders {
                 Ok(Done::Read(shown)) => {
                     // a rate changes with time alone
                     if shown.attached.iter().any(|one| one.rate.is_some()) {
-                        self.calls.read_within(&ctx, RATE_AGAIN);
+                        self.calls.read_within(&ctx, RATE_AGAIN.into());
                     }
                     self.status.shown = Some(shown);
                     self.status.unread = None;

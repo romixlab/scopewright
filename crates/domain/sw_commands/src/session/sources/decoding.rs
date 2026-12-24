@@ -27,7 +27,7 @@ use sw_decode::{Counts, DecodeError, DecoderKind, Halt, Pass, Recipe, Source, St
 use sw_jobs::{Busy, Ended, Stop};
 use sw_session_api::{AttachmentId, ChangeKind, JOB_PHASE_MAX, JobId};
 use ww_si::units::Item;
-use ww_si::{Count, Nanos};
+use ww_si::{Count, Nanos, Permille};
 
 /// The name of the task, and of its work on the disk.
 pub(super) const TASK: &str = "sw-decoder";
@@ -266,33 +266,50 @@ impl Following {
             // read before the step: a run that ended is then read to its end
             let grows = turn.captures.store().is_written(turn.run) && session.tapes().grows(turn.run);
             let now = grows.then(|| Nanos::new(session.clock.now().raw()));
-            let halt = self.plan.shared.halt.clone();
-            let stepped = blocking(&*session.tasks, TASK, move || {
-                let stepped = step_on(&mut pass, now, &halt);
-                (pass, stepped)
-            });
-            let stepped = match self.watched(stepped, (&session, turn), stopped).await {
-                Ok((back, Ok(stepped))) => {
+            let stepped = match self.step((&session, turn), (pass, now), stopped).await {
+                Ok((back, stepped)) => {
                     pass = back;
                     stepped
                 }
-                Ok((back, Err(error))) => return (self.failed((&session, turn), stopped, error.to_string()), Some(back)),
-                Err(error) => return (How::Failed(error.to_string()), None),
+                Err(ended) => return ended,
             };
             decoded.read = Some(stepped.read);
-            let phase = self.phase(&doing(&stepped, grows));
-            session.work.jobs().progress(turn.job, stepped.done, &phase);
-            let now = Some((stepped.done, phase));
-            if told != now {
-                told = now;
-                session.note(ChangeKind::Jobs);
-            }
+            self.tell_progress((&session, turn), (stepped.done, self.phase(&doing(&stepped, grows))), &mut told);
             if stepped.all && !grows {
                 return (How::Done, Some(pass));
             }
             if stepped.all {
                 wait(session, stopped).await;
             }
+        }
+    }
+
+    /// Steps `pass` once, `now` for a run that grows; how the decoding ended when it did, with the pass unless it was
+    /// lost.
+    async fn step(
+        &self,
+        (session, turn): (&Arc<Session>, &Turn),
+        (mut pass, now): (Pass, Option<Nanos<i64>>),
+        stopped: &mut oneshot::Receiver<()>,
+    ) -> Result<(Pass, Stepped), (How, Option<Pass>)> {
+        let halt = self.plan.shared.halt.clone();
+        let stepped = blocking(&*session.tasks, TASK, move || {
+            let stepped = step_on(&mut pass, now, &halt);
+            (pass, stepped)
+        });
+        match self.watched(stepped, (session, turn), stopped).await {
+            Ok((pass, Ok(stepped))) => Ok((pass, stepped)),
+            Ok((pass, Err(error))) => Err((self.failed((session, turn), stopped, error.to_string()), Some(pass))),
+            Err(error) => Err((How::Failed(error.to_string()), None)),
+        }
+    }
+
+    /// Tells the job of `turn` how far it is, and the session's readers when that is not what was `told` last.
+    fn tell_progress(&self, (session, turn): (&Session, &Turn), now: (Permille<u16>, String), told: &mut Option<(Permille<u16>, String)>) {
+        session.work.jobs().progress(turn.job, now.0, &now.1);
+        if told.as_ref() != Some(&now) {
+            *told = Some(now);
+            session.note(ChangeKind::Jobs);
         }
     }
 
@@ -391,30 +408,37 @@ impl Following {
 
 /// Decodes run after run for `following`, from `turn` on, until it is `stopped`; tells `done` once its tracks are gone.
 pub(super) async fn follow(
-    mut following: Following,
-    mut turn: Option<Turn>,
+    following: Following,
+    turn: Option<Turn>,
     (mut stopped, done): (oneshot::Receiver<()>, oneshot::Sender<Result<(), String>>),
 ) {
+    let dropped = match decode_all(following, turn, &mut stopped).await {
+        Ok(following) => close(following).await,
+        Err(error) => Err(error),
+    };
+    // nobody waits once the session is gone
+    done.send(dropped).ok();
+}
+
+/// Decodes run after run for `following`, from `turn` on, until it is `stopped`, its script or its session is gone.
+///
+/// # Errors
+///
+/// When its work was lost, and `following` with it.
+async fn decode_all(mut following: Following, mut turn: Option<Turn>, stopped: &mut oneshot::Receiver<()>) -> Result<Following, String> {
     // a job cancelled ends the decoding: what is made stays until the decoder is detached, or its text changes
     let mut rests = false;
-    while !is_over(&mut stopped) {
+    while !is_over(stopped) {
         if let Some(turn) = turn.take() {
-            rests = matches!(following.decode(turn, &mut stopped).await, How::Cancelled);
+            rests = matches!(following.decode(turn, stopped).await, How::Cancelled);
             continue;
         }
-        let Some(session) = following.session.upgrade() else { break };
-        if is_left(&session) {
+        let Some(session) = following.session.upgrade().filter(|session| !is_left(session)) else {
             break;
-        }
+        };
         if following.plan.shared.halt.take(Why::Changed) {
             let next;
-            (following, next) = match take_text(following, &session).await {
-                Ok(taken) => taken,
-                Err(error) => {
-                    done.send(Err(error)).ok();
-                    return;
-                }
-            };
+            (following, next) = take_text(following, &session).await?;
             if matches!(next, Next::Ends) {
                 following.forgotten();
                 break;
@@ -425,29 +449,22 @@ pub(super) async fn follow(
         }
         following.tell(&session);
         if !rests {
-            match look(following, &session).await {
-                Ok((back, next)) => (following, turn) = (back, next),
-                Err(error) => {
-                    done.send(Err(error)).ok();
-                    return;
-                }
-            }
+            (following, turn) = look(following, &session).await?;
         }
         if turn.is_none() {
-            wait(session, &mut stopped).await;
+            wait(session, stopped).await;
         }
     }
-    let dropped = match following.session.upgrade() {
-        Some(session) => {
-            let held = Arc::clone(&session);
-            let dropped = blocking(&*session.tasks, TASK, move || following.drop_all(&held)).await;
-            session.note(ChangeKind::Sources);
-            dropped.unwrap_or_else(|error| Err(error.to_string()))
-        }
-        None => Ok(()),
-    };
-    // nobody waits once the session is gone
-    done.send(dropped).ok();
+    Ok(following)
+}
+
+/// Drops the tracks `following` made, unless its session is gone.
+async fn close(following: Following) -> Result<(), String> {
+    let Some(session) = following.session.upgrade() else { return Ok(()) };
+    let held = Arc::clone(&session);
+    let dropped = blocking(&*session.tasks, TASK, move || following.drop_all(&held)).await;
+    session.note(ChangeKind::Sources);
+    dropped.unwrap_or_else(|error| Err(error.to_string()))
 }
 
 /// Looks at the tapes of `session` for the next run to decode.
@@ -527,7 +544,6 @@ fn drop_output(captures: &Captures, decoded: &Decoded) -> Result<(), sw_capture:
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ww_si::Permille;
 
     fn stepped(all: bool, refused: u64) -> Stepped {
         Stepped {
