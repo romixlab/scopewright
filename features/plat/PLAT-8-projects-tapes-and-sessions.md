@@ -175,6 +175,19 @@ time or by a marker (`sw_session`).
   (`project_window.rs`, `app/windows.rs`). Test: `scopewright/tests/it/apart.rs`, in a headless sway, skipped where sway
   or a GPU is missing. Closing the OS window of a popped-out tile closes the tile (vhrd_egui FRM-25; test
   `scopewright/tests/it/windows.rs`).
+- Measured in a headless sway with the main window hidden, draws a second of the popped-out tile and its longest gap
+  (`scopewright/tests/it/apart.rs`); the main window ticks 10 times a second and draws nothing:
+
+  | Tile | Main window | Draws | Gap |
+  |---|---|---|---|
+  | XY view, playing | another workspace, 60 Hz | 61 | 17 ms |
+  | XY view, playing | another workspace, 120 Hz | 120 | 10 ms |
+  | XY view, playing | a tab behind, 60 Hz | 61 | 23 ms |
+  | XY view, playing | the scratchpad, on no output, 60 Hz | 60 | 28 ms |
+  | Table of a converter's channel, read every 5 ms | another workspace, 60 Hz | 61 | 23 ms |
+  | Table of a converter's channel, read every 5 ms | the scratchpad, on no output, 60 Hz | 61 | 16 ms |
+
+  Sway has no minimize; the scratchpad is the nearest to it.
 - Done: each project has its own colour, an index into the host's palette, kept as a user item of the project; a
   new session's default is picked among the colours the sessions open hold the fewest, lowest index first
   (`sw_items::colour`, `sw_session/src/colour.rs`, `sw_commands/src/colour.rs`). `session.set_colour` and a tab's

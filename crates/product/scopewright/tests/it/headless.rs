@@ -54,6 +54,8 @@ pub(crate) enum Main {
     Shown,
     /// On a workspace not shown.
     Elsewhere,
+    /// On sway's scratchpad, on no output: the nearest to minimized, which sway does not have.
+    Scratchpad,
     /// In a tab behind the other window's.
     TabBehind,
 }
@@ -64,6 +66,7 @@ impl Main {
         match self {
             Self::Shown => "",
             Self::Elsewhere => r#"[title="^Scopewright$"] move container to workspace 2; workspace 1"#,
+            Self::Scratchpad => r#"[title="^Scopewright$"] move container to scratchpad"#,
             Self::TabBehind => r#"[title="^Scopewright$"] layout tabbed; [title="^Scopewright .+"] focus"#,
         }
     }
