@@ -22,8 +22,41 @@ pub(crate) struct Running {
     next: f64,
     /// How much is written, 0 to 1.
     done: f32,
+    /// What it does now.
+    phase: Phase,
     /// The cancel sent.
     stopping: Option<Promise<(), Failed>>,
+}
+
+/// What an export does, as far as the window tells it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Phase {
+    /// The format's program starts: nothing is written yet.
+    Starting,
+    /// The rows go into the file.
+    Writing,
+    /// The format works on after the last row.
+    Finishing,
+}
+
+impl Phase {
+    /// The phase the job calls `name`; any other is part of the writing.
+    fn named(name: &str) -> Self {
+        match name {
+            "starting" => Self::Starting,
+            "finishing" => Self::Finishing,
+            _ => Self::Writing,
+        }
+    }
+
+    /// What a person reads of it.
+    const fn words(self) -> &'static str {
+        match self {
+            Self::Starting => "Starting the format's program; it may take up to 30 s.",
+            Self::Writing => "Writing the file; it appears once it is whole.",
+            Self::Finishing => "All rows are written; the format finishes the file.",
+        }
+    }
 }
 
 /// How a job ended.
@@ -38,7 +71,14 @@ pub(crate) enum Ended {
 impl Running {
     /// `job`, just started.
     pub(crate) const fn new(job: JobId) -> Self {
-        Self { job, look: None, next: 0.0, done: 0.0, stopping: None }
+        Self {
+            job,
+            look: None,
+            next: 0.0,
+            done: 0.0,
+            phase: Phase::Writing,
+            stopping: None,
+        }
     }
 
     /// Asks the job to stop.
@@ -63,6 +103,7 @@ impl Running {
         match read? {
             Ok(info) => {
                 self.done = f32::from(info.done.get()) / 1000.0;
+                self.phase = Phase::named(info.phase.as_str());
                 match info.state {
                     JobStateOwned::Running => None,
                     JobStateOwned::Done => Some(Ended::Written),
@@ -79,7 +120,7 @@ impl Running {
     pub(crate) fn ui(&self, ui: &mut Ui, answers: &mut Answers<Button>) {
         ui.horizontal(|ui| {
             ui.add(ProgressRing::new(self.done).waiting_for("The file being written"));
-            ui.label("Writing the file; it appears once it is whole.");
+            ui.label(self.phase.words());
         });
         let sent = self.stopping.is_some().then_some("The cancel is sent");
         answers.button(
@@ -90,5 +131,19 @@ impl Running {
             ActionButton::new("In background", "Closes this window; a notice tells when it is done"),
             Button::Background,
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Phase;
+
+    #[test]
+    fn a_program_that_starts_is_told_apart_from_the_writing() {
+        assert_eq!(Phase::named("starting"), Phase::Starting);
+        assert_eq!(Phase::named("finishing"), Phase::Finishing);
+        for name in ["computing", "writing", "", "a phase of a later session"] {
+            assert_eq!(Phase::named(name), Phase::Writing, "{name}");
+        }
     }
 }
