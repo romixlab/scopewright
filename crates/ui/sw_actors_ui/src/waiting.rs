@@ -174,7 +174,7 @@ impl Waiting {
         let who = self
             .actors
             .get(approval.actor)
-            .map_or_else(|| "An agent".to_owned(), |a| a.name.as_str().to_owned());
+            .map_or_else(|| "An agent".to_owned(), |a| sw_panels::shown_name(&a.name));
         Held { approval, who }
     }
 }

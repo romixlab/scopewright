@@ -16,5 +16,5 @@ mod view;
 mod widget;
 mod words;
 
-pub use quit::{QuitScripts, QuitStep};
+pub use quit::{QuitScripts, QuitStep, left_on_text};
 pub use widget::{SCRIPT, ScriptWidget};

@@ -48,7 +48,7 @@ pub(crate) fn show(ui: &mut Ui, report: &CheckReportOwned, of: &str) -> Option<A
     let entries = entries(&report.calls);
     let answer = ui.push_id("sw_script_ui::ask", |ui| {
         ui.vertical(|ui| {
-            Tip::new(of)
+            Tip::new(sw_panels::shown_name(of))
                 .text("The commands the check found in its text. A command that is not here asks when the script calls it")
                 .show(ui.label(RichText::new("This script will").strong()));
             list(ui, &entries);

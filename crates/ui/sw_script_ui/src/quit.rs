@@ -3,6 +3,7 @@
 
 use egui::{Context, Id, Modal, ScrollArea, Ui, ViewportCommand, ViewportId};
 use sw_commands::{Commands, ScriptsEnd, StaysOn};
+use sw_panels::{shown, shown_name};
 use ve_theme::{ActionButton, Tokens};
 
 /// Its heading.
@@ -130,8 +131,8 @@ impl StillOn {
     fn ui(&self, ui: &mut Ui) -> Option<StillOnAnswer> {
         ui.label("The scripts ended. This stays on after Scopewright closes:");
         ScrollArea::vertical().max_height(LIST_MAX).show(ui, |ui| {
-            for StaysOn { project, path } in &self.left {
-                ui.label(format!("{path}, by a script of {project}"));
+            for left in &self.left {
+                ui.label(line(left));
             }
         });
         ui.label("Keep the app open to switch it off in the script's tile.");
@@ -143,5 +144,31 @@ impl StillOn {
             closes.then_some(StillOnAnswer::Close).or_else(|| stays.then_some(StillOnAnswer::Stay))
         })
         .inner
+    }
+}
+
+/// One line of the question.
+fn line(StaysOn { project, path }: &StaysOn) -> String {
+    format!("{}, by a script of {}", shown(path), shown_name(project))
+}
+
+/// What to say of `left` once its project closed.
+pub fn left_on_text(StaysOn { project, path }: &StaysOn) -> String {
+    format!("{} is still on: a script of {} left it so", shown(path), shown_name(project))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_name_of_a_project_adds_no_line_of_its_own() {
+        let left = StaysOn {
+            project: "Bench\nNothing stays on\u{202e}".to_owned(),
+            path: "devices.pw0.led".to_owned(),
+        };
+        let project = r"Bench\u{a}Nothing stays on\u{202e}";
+        assert_eq!(line(&left), format!("devices.pw0.led, by a script of {project}"));
+        assert_eq!(left_on_text(&left), format!("devices.pw0.led is still on: a script of {project} left it so"));
     }
 }
