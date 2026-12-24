@@ -3,6 +3,7 @@
 use super::{Inputs, KEPT_INPUTS_MAX, KeptInput, KeptInputsError as Error};
 use eventfull_audio_in::{ChannelSetupOwned, Gain, InputKind, SetupOwned};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{ErrorKind, Read as _, Write as _};
 use std::path::Path;
@@ -23,8 +24,16 @@ const FILE_MAX: Bytes<u64> = Bytes::new(4 << 20);
 struct File {
     format: String,
     version: u32,
-    /// What is kept of each device, by its key.
-    sources: BTreeMap<String, Kept>,
+    /// What is kept of each device, by its key: a [Kept], read apart from the others.
+    sources: BTreeMap<String, Value>,
+}
+
+/// What a file holds.
+#[derive(Default)]
+pub(super) struct Held {
+    pub(super) inputs: Inputs,
+    /// The entries that do not read, as they are in the file: they are written back.
+    pub(super) unread: BTreeMap<String, Value>,
 }
 
 /// What is kept of a device.
@@ -195,11 +204,11 @@ impl KeptChannel {
     }
 }
 
-/// What `file` holds; nothing while there is no file.
-pub(super) fn read(file: &Path) -> Result<Inputs, Error> {
+/// What `file` holds; nothing while there is no file. An entry that does not read keeps no other from being read.
+pub(super) fn read(file: &Path) -> Result<Held, Error> {
     let opened = match std::fs::File::open(file) {
         Ok(opened) => opened,
-        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Inputs::new()),
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Held::default()),
         Err(e) => return Err(Error::Io(e)),
     };
     let mut text = Vec::new();
@@ -214,12 +223,24 @@ pub(super) fn read(file: &Path) -> Result<Inputs, Error> {
     if usize::try_from(KEPT_INPUTS_MAX).is_ok_and(|max| file.sources.len() > max) {
         return Err(Error::TooMany);
     }
-    file.sources.into_iter().map(|(key, kept)| Ok((key, kept.input()?))).collect()
+    let mut held = Held::default();
+    for (key, entry) in file.sources {
+        match Kept::deserialize(&entry).ok().and_then(|kept| kept.input().ok()) {
+            Some(input) => drop(held.inputs.insert(key, input)),
+            None => drop(held.unread.insert(key, entry)),
+        }
+    }
+    Ok(held)
 }
 
-/// Writes `inputs` to `file` in one step, over what it held.
-pub(super) fn write(file: &Path, inputs: &Inputs) -> Result<(), Error> {
-    let sources = inputs.iter().map(|(key, input)| (key.clone(), Kept::of(input))).collect();
+/// Writes `held` to `file` in one step, over what it held. A device set anew takes the place of its entry that did not
+/// read.
+pub(super) fn write(file: &Path, held: Held) -> Result<(), Error> {
+    let Held { inputs, unread: mut sources } = held;
+    for (key, input) in &inputs {
+        let entry = serde_json::to_value(Kept::of(input)).map_err(|e| Error::NotKept(e.to_string()))?;
+        sources.insert(key.clone(), entry);
+    }
     let whole = File { format: FORMAT.to_owned(), version: FORMAT_VERSION, sources };
     let mut text = serde_json::to_vec_pretty(&whole).map_err(|e| Error::NotKept(e.to_string()))?;
     text.push(b'\n');

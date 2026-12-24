@@ -131,6 +131,28 @@ fn a_file_that_does_not_read_is_told_and_left_as_it_is() {
 }
 
 #[test]
+fn an_entry_that_does_not_read_holds_no_other_up_and_stays() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    let file = root.path().join("sources.json");
+    let bad = r#"{"name":"Ice mic","set_up":[{"input":"optical"}]}"#;
+    let text = format!(r#"{{"format":"scopewright-sources","version":1,"sources":{{"bad":{bad},"good":{{"name":"Desk"}}}}}}"#);
+    std::fs::write(&file, text).expect("written");
+
+    let inputs = started(&file);
+    assert_eq!(inputs.of("good").name.as_deref(), Some("Desk"));
+    assert_eq!(inputs.of("bad"), KeptInput::default());
+    keep(&inputs, "card-a").expect("written");
+
+    let written: serde_json::Value = serde_json::from_slice(&std::fs::read(&file).expect("reads")).expect("JSON");
+    let left: serde_json::Value = serde_json::from_str(bad).expect("JSON");
+    assert_eq!(written["sources"]["bad"], left, "as it was");
+    assert_eq!(started(&file).of("good").name.as_deref(), Some("Desk"));
+
+    keep(&inputs, "bad").expect("written");
+    assert_eq!(started(&file).of("bad"), changed(), "set again, it reads");
+}
+
+#[test]
 fn one_device_past_the_most_is_refused_and_a_default_frees_its_place() {
     let inputs = KeptInputs::default();
     for at in 0..KEPT_INPUTS_MAX {

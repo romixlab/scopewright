@@ -146,13 +146,13 @@ impl KeptInputs {
         let made = {
             let unsaved = locked(&self.unsaved);
             for (key, change) in unsaved.iter() {
-                if let Err(error) = apply(&mut kept, key, change.as_ref()) {
+                if let Err(error) = apply(&mut kept.inputs, key, change.as_ref()) {
                     told = Err(error);
                 }
             }
             unsaved.len()
         };
-        file::write(&file, &kept)?;
+        file::write(&file, kept)?;
         // those made during the write came after them
         locked(&self.unsaved).drain(..made);
         told
@@ -168,7 +168,8 @@ impl KeptInputs {
         Ok(())
     }
 
-    /// Keeps the changes in `file` from now on, and takes what it holds.
+    /// Keeps the changes in `file` from now on, and takes what it holds. The entry of a device that does not read is
+    /// logged and stays in the file until that device is set again.
     ///
     /// # Errors
     ///
@@ -177,7 +178,15 @@ impl KeptInputs {
     pub fn keep_in(&self, file: std::path::PathBuf) -> Result<(), KeptInputsError> {
         let read = file::read(&file);
         *locked(&self.file) = Some(file);
-        *locked(&self.inputs) = read?;
+        let read = read?;
+        if !read.unread.is_empty() {
+            logweaver_marks::warn!(
+                name: "kept.unread",
+                "the settings of {devices} devices do not read, they are left in the file",
+                devices: u64 = u64::try_from(read.unread.len()).unwrap_or(u64::MAX)
+            );
+        }
+        *locked(&self.inputs) = read.inputs;
         Ok(())
     }
 }
