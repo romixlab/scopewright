@@ -10536,6 +10536,40 @@
           "description": "A value does not fit its track: another kind, or a unit that does not convert to the track's."
         },
         {
+          "type": "object",
+          "properties": {
+            "NoRoom": {
+              "type": "object",
+              "properties": {
+                "bytes": {
+                  "type": "string",
+                  "description": "About how many bytes the span takes. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+                  "x-quantity": "fixed",
+                  "x-unit": "B",
+                  "x-storage": "u64"
+                },
+                "memory_max": {
+                  "type": "string",
+                  "description": "Most bytes the session holds in RAM. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+                  "x-quantity": "fixed",
+                  "x-unit": "B",
+                  "x-storage": "u64"
+                }
+              },
+              "required": [
+                "bytes",
+                "memory_max"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "NoRoom"
+          ],
+          "additionalProperties": false,
+          "description": "The span takes {bytes}, past the RAM limit session.memory_max of {memory_max}, with no disk to spill to."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
@@ -18796,6 +18830,10 @@
           "description": "A comparison attached its project (PLAT-32)."
         },
         {
+          "const": "Copied",
+          "description": "A span to save as a tape of its own did not fit its RAM limit (SCR-1)."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
@@ -20835,7 +20873,7 @@
               "properties": {
                 "until": {
                   "type": "string",
-                  "description": "Every item that starts before this time was looked at: the next wait goes on from here. While a track is recorded it is no later than the last item of the track, as the next one may start right after that. A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+                  "description": "Every item that starts before this time was looked at: the next wait goes on from here. While a track is recorded it is no later than the last item of the track, and earlier where an item may still come before that one. An item that comes later still, or a state set back in time, is found by a wait from an earlier time. A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
                   "x-quantity": "point",
                   "x-origin": "SessionZero",
                   "x-unit": "s"
