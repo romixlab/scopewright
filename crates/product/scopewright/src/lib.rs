@@ -44,6 +44,7 @@ pub use drawing::{Drawing, Refused};
 pub use names::{APP_ID, APP_USER_MODEL_ID, DISPLAY_NAME};
 pub use session::Session;
 pub use settings::{Layered, Sources};
+pub use shells::ICON_PNG;
 
 /// The version, commit and time of this build, for `--version` and the top bar's badge.
 #[must_use]

@@ -67,6 +67,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A result over a span offers Compute the whole track, Compute the selection and Show it (TL-361).
 - `session.analyses.set_span` gives a result's lane another span or the whole track, for agents too (TL-361, AI-1).
 - Outside its span, a result's lane says "Not computed", and its card names the span it covers (TL-361).
+- On a device's page, the browser's tab says "Scopewright" before the page's title and shows the app's icon (PLAT-6).
 - `session.sources.missing` tells which devices and parts have no sources, and why (AI-7).
 
 ### Changed

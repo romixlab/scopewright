@@ -9,8 +9,8 @@ use std::time::Duration;
 use ve_app::ShellOptions;
 use ve_theme::topbar::Logo;
 
-/// The app's icon, also its mark in the top bar.
-const ICON_PNG: &[u8] = include_bytes!("../assets/icon_256.png");
+/// The app's icon, also its mark in the top bar and in a browser's tab.
+pub const ICON_PNG: &[u8] = include_bytes!("../assets/icon_256.png");
 
 /// Makes the options of each window's shell, on the window's thread.
 #[derive(Clone)]
