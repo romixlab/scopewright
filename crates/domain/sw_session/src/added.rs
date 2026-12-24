@@ -111,7 +111,7 @@ mod tests {
         let mut before = tapes(false);
         before.count_added(ADDED_MAX).expect("all of it");
         let mut after = tapes(false);
-        after.go_on_from(&before);
+        after.go_on_from(&mut before);
         assert_eq!(after.count_added(Count::new(1)), Err(AddedFull { max: ADDED_MAX }));
     }
 }

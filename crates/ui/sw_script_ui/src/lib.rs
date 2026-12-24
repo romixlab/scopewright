@@ -12,5 +12,5 @@ mod view;
 mod widget;
 mod words;
 
-pub use view::{Changed, Fault, ScriptAsk, ScriptView};
+pub use view::{Back, Changed, Fault, ScriptAsk, ScriptView};
 pub use widget::{SCRIPT, SCRIPT_INFO, ScriptWidget};
