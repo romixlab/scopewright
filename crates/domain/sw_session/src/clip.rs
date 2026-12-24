@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use sw_api_types::eventfull_core::{CallOwned, EditItemsOwned, ItemEditOwned};
 use sw_api_types::{EntryRef, RunId, TAPE_NAME_MAX, TapeRun, TrackId};
-use sw_capture::{CaptureError, ClockKey, TickSpan};
+use sw_capture::{CaptureError, TickSpan};
 use ww_api::prelude::MaxLen;
 
 /// A clip added to the session, and the entry that added it.

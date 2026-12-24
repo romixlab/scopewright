@@ -4,7 +4,7 @@ use crate::activity::{Caller, Running};
 use crate::calls::{self, Request, Tool};
 use crate::catalogue::Page;
 use crate::guide::{guide, guide_tool};
-use crate::pictures::Reply;
+use crate::pictures::{Reply, error_content};
 use crate::streams;
 use crate::{FaceError, Root, catalogue, marks};
 use core::future::Future;

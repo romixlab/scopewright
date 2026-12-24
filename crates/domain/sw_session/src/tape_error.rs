@@ -3,6 +3,8 @@
 use crate::buses::BusError;
 use crate::who::WhoError;
 use sw_capture::CaptureError;
+use ww_si::Count;
+use ww_si::units::Byte;
 
 /// A tape could not be opened, or an act not written on it.
 #[derive(Debug)]

@@ -3,7 +3,7 @@
 //! run aside, closed and hidden, and a redo takes it out again.
 
 use crate::tape_error::{AddedFull, TapeError};
-use sw_api_types::{ActorId, EntryRef, RunId, SessionTime, TapeRun, TrackId};
+use sw_api_types::{ActorId, EntryRef, SessionTime, TapeRun, TrackId};
 use sw_capture::eventfull_store::{EventsWriter, StoreError};
 use sw_capture::{Capture, CaptureError, EventsTrack, Tick, TrackHints, TrackShape};
 use sw_items::script::SCRIPT_ITEM_PATH;
@@ -229,7 +229,7 @@ impl MadeTrack {
 pub struct MadeTracks {
     /// The actor that made them, the only one that fills them.
     pub(crate) owner: ActorId,
-    tracks: Vec<MadeTrack>,
+    pub(crate) tracks: Vec<MadeTrack>,
 }
 
 impl MadeTracks {

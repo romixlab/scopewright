@@ -2,10 +2,13 @@
 //! stops on its own; the recording runs until it is stopped as a whole.
 
 use crate::run::{DeviceTrack, LiveTrack, Run, RunKind, Stretch};
+use crate::stored::{runs_of, tape_items};
+use crate::tape::Tape;
 use crate::tape_error::TapeError;
 use crate::tapes::{Joins, Tapes};
 use crate::why::Stopped;
-use sw_api_types::{RunId, SessionTime, TapeRun, TrackId};
+use std::collections::BTreeSet;
+use sw_api_types::{RunId, SessionTime, TapeRun, TrackId, TrackRef};
 use sw_capture::{CaptureError, Captures, DeviceSource, FactRef, Input, Now, OpenStream, Recorder, RecorderTask, Tick, TickSpan};
 
 /// The futures that write the streams of a recording, one per stream; the caller runs each.
@@ -180,6 +183,21 @@ fn withdraw(captures: &Captures, open: Option<FactRef>, track: TrackId) {
 }
 
 impl Tapes {
+    /// Drops every run no saved tape lists, such as a recording discarded: off its tape, off the timeline and hidden in
+    /// the store. What it covered shows again, and no result over it shows; its bytes stay until the project is
+    /// compacted. Call it once [Self::take_back] took back what moved runs between tapes.
+    ///
+    /// # Errors
+    ///
+    /// [TapeError::Capture] when the store does not hide a run; the runs before it are gone.
+    pub fn drop_unsaved_runs(&mut self) -> Result<(), TapeError> {
+        let state = self.captures().store().project().state();
+        let saved: BTreeSet<RunId> = tape_items(&state).iter().flat_map(|(_, tape)| runs_of(tape)).map(|run| run.run).collect();
+        let runs = self.list().iter().flat_map(Tape::runs).map(Run::id);
+        let unsaved: Vec<RunId> = runs.filter(|run| !saved.contains(run)).collect();
+        unsaved.into_iter().try_for_each(|run| self.drop_run(run))
+    }
+
     /// Why `track` does not record at `at`; `None` while it records, before it first did, and where this session does
     /// not know.
     pub fn why_stopped(&self, track: TrackRef, at: SessionTime) -> Option<Stopped> {

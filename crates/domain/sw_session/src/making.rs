@@ -100,7 +100,7 @@ impl Tapes {
         if made.owner != actor {
             return Err(MadeError::NotOwner);
         }
-        made.tracks.iter().find(|made| made.track == track.track).ok_or(MadeError::NotMade)
+        made.tracks.iter().find(|made| made.id() == track.track).ok_or(MadeError::NotMade)
     }
 
     /// Appends `items` to `track` as `actor`: none when one does not fit the track, or all of them what the session
@@ -125,7 +125,7 @@ impl Tapes {
     /// Writes `items` to `track`, which a caller made and still fills.
     fn write_made(&mut self, track: TrackRef, items: &[MadePayload]) -> Result<Count<Item, u64>, MadeError> {
         let made = self.run_mut(track.run).made.as_mut().ok_or(MadeError::NotMade)?;
-        let kept = made.tracks.iter_mut().find(|kept| kept.track == track.track).ok_or(MadeError::NotMade)?;
+        let kept = made.tracks.iter_mut().find(|kept| kept.id() == track.track).ok_or(MadeError::NotMade)?;
         kept.append(items)
     }
 
