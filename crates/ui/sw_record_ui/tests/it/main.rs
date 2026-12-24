@@ -1,6 +1,9 @@
 //! The Record panel, headless through `egui_kittest`, over the real command API behind its gate and the fake session of
 //! `sw_record_testkit`.
 //!
+//! A test clicks with `click_accesskit`: a pointer's click takes three frames, and a row may grow between them as its
+//! level arrives, so the click would miss.
+//!
 //! After an intended visual change: `just snapshots`, then commit the PNG files under `tests/snapshots/`.
 
 mod list;
@@ -54,14 +57,18 @@ fn a_ticked_input_records_and_stop_ends_it() {
     let input = bench.sources().into_iter().find(|source| source.source == power()).expect("listed");
     assert_eq!(bench.state(), CaptureState::Idle);
 
-    h.query_all_by_label(input.name.as_str()).next().expect("the power meter has a row").click();
-    h.step();
-    h.get_by_label(RECORD).click();
+    h.query_all_by_label(input.name.as_str())
+        .next()
+        .expect("the power meter has a row")
+        .click_accesskit();
+    // the buttons stand above the list, so they know of the tick a frame later
+    until(&mut h, "Record is on", |h| !h.get_by_label(RECORD).accesskit_node().is_disabled());
+    h.get_by_label(RECORD).click_accesskit();
     until(&mut h, "it records", |_| matches!(bench.state(), CaptureState::Recording { .. }));
 
     // the button waits for the answer of Record
     until(&mut h, "Stop is on", |h| !h.get_by_label(STOP).accesskit_node().is_disabled());
-    h.get_by_label(STOP).click();
+    h.get_by_label(STOP).click_accesskit();
     until(&mut h, "it stopped", |_| bench.state() == CaptureState::Idle);
 }
 

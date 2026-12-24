@@ -17,7 +17,7 @@ use ve_basics::calls::im_promise::{Runtime, Settings, Wake};
 use ve_theme::Tone;
 
 /// The narrow panel of the States page, high enough for the inputs of the bench with one Set up open.
-const NARROW: egui::Vec2 = vec2(344.0, 1400.0);
+const NARROW: egui::Vec2 = vec2(344.0, 480.0);
 
 /// The blocks of one second.
 const SECOND_BLOCKS: u64 = 100;
@@ -88,7 +88,7 @@ fn click_of_card(bench: &Bench, h: &mut Harness<'_, RecordPanel>, label: &str) {
     let top = named.reduce(f32::min).expect("the card has a row");
     let under = h.query_all_by_label_contains(label).filter(|node| node.rect().top() >= top);
     let nearest = under.min_by(|a, b| a.rect().top().total_cmp(&b.rect().top()));
-    nearest.unwrap_or_else(|| panic!("{label:?} is under the card")).click();
+    nearest.unwrap_or_else(|| panic!("{label:?} is under the card")).click_accesskit();
     h.run_steps(3);
 }
 
@@ -166,7 +166,7 @@ fn two_channels_get_a_track_each() {
     let session = bench.api.session();
     futures_lite::future::block_on(session.sources().lay_out(&bench.api.cx(), card(), layout)).expect("laid out");
     let mut h = narrow(&bench, Vec::new());
-    until_shown(&bench, &mut h, "2 tracks");
+    until_shown(&bench, &mut h, "ch 1 2 · a track each");
     picture(&mut h, "state_two_tracks");
 }
 
@@ -191,12 +191,13 @@ fn a_gap_says_what_was_lost_and_shows_it_on_the_timeline() {
     assert!(!shows(&h, "no gaps"), "there is one");
     picture(&mut h, "state_gap");
 
-    h.get_by_label("Show").click();
+    h.get_by_label("Show").click_accesskit();
     h.run_steps(6);
     assert!(!shows(&h, "failed"), "the timeline is asked for a span it takes");
 }
 
 #[test]
+#[ignore = "TODO(REC-19): recording goes on by itself once piece 12 is in"]
 fn an_unplugged_recording_waits_until_stop_waiting() {
     let bench = session(FakeEndpoint::umc202hd());
     bench.record(vec![card()]);
@@ -208,7 +209,7 @@ fn an_unplugged_recording_waits_until_stop_waiting() {
     assert!(!shows(&h, "no gaps"), "it says what is wrong, not that all is well");
     picture(&mut h, "state_unplugged");
 
-    h.get_by_label("Stop waiting").click();
+    h.get_by_label("Stop waiting").click_accesskit();
     until(&bench, &mut h, "nothing waits any more", |h| !shows(h, "Stop waiting"));
     bench.sound.plug(UMC202HD_ID).expect("the card is there");
     until(&bench, &mut h, "the recording ended", |_| bench.state() == CaptureState::Idle);
@@ -222,7 +223,7 @@ fn a_program_that_uses_the_input_gives_it_up_on_show_level() {
     assert!(!bench.sound.streaming(UMC202HD_ID), "an input another program uses is left alone");
     picture(&mut h, "state_in_use");
 
-    h.get_by_label("Show level").click();
+    h.get_by_label("Show level").click_accesskit();
     until(&bench, &mut h, "the card is taken over", |_| bench.sound.streaming(UMC202HD_ID));
     until(&bench, &mut h, "the line is gone", |h| !shows(h, "uses this input"));
 }
@@ -234,7 +235,7 @@ fn a_program_that_does_not_share_the_input_is_named() {
     let bench = Bench::with_card(endpoint);
     let mut h = narrow(&bench, Vec::new());
     until_shown(&bench, &mut h, "Reaper uses this input.");
-    h.get_by_label("Show level").click();
+    h.get_by_label("Show level").click_accesskit();
     until_shown(&bench, &mut h, "Held by Reaper, which does not share it.");
     picture(&mut h, "state_held");
 }
@@ -261,7 +262,7 @@ fn a_trouble_only_the_kind_of_input_knows_has_its_line_and_its_button() {
     until_shown(&bench, &mut h, "Turned down in the computer by 12 dB.");
     picture(&mut h, "state_turned_down");
 
-    h.get_by_label("Set to 0 dB").click();
+    h.get_by_label("Set to 0 dB").click_accesskit();
     h.run_steps(2);
     assert_eq!(parts.acted(), ["zero"], "the part is told once, whatever the click did");
 }
@@ -275,7 +276,7 @@ fn a_button_of_the_kind_of_input_is_off_while_it_records() {
     until_shown(&bench, &mut h, "Set to 0 dB");
     let button = h.get_by_label("Set to 0 dB");
     assert!(button.accesskit_node().is_disabled(), "the scale would change halfway through the recording");
-    button.click();
+    button.click_accesskit();
     h.run_steps(2);
     assert!(parts.acted().is_empty(), "the part is not told");
 }

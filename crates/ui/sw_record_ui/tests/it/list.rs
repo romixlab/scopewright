@@ -32,7 +32,7 @@ fn ticks(h: &Harness<'_, RecordPanel>, name: &str) -> usize {
 fn tick(h: &mut Harness<'_, RecordPanel>, name: &str) {
     h.get_by_role_and_label(Role::CheckBox, name).scroll_to_me();
     h.run_steps(2);
-    h.get_by_role_and_label(Role::CheckBox, name).click();
+    h.get_by_role_and_label(Role::CheckBox, name).click_accesskit();
     h.run_steps(2);
 }
 
@@ -40,7 +40,7 @@ fn tick(h: &mut Harness<'_, RecordPanel>, name: &str) {
 fn click(h: &mut Harness<'_, RecordPanel>, label: &str) {
     h.get_by_label(label).scroll_to_me();
     h.run_steps(2);
-    h.get_by_label(label).click();
+    h.get_by_label(label).click_accesskit();
     h.run_steps(2);
 }
 

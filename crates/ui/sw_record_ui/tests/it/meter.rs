@@ -76,7 +76,7 @@ fn a_sound_shows_decibels_and_a_verdict_for_its_channels() {
 fn a_channel_that_is_left_out_is_laid_out_so() {
     let bench = Bench::new();
     let mut h = panel(&bench);
-    h.get_by_role_and_label(Role::CheckBox, "Channel 2").click();
+    h.get_by_role_and_label(Role::CheckBox, "Channel 2").click_accesskit();
     let off = |bench: &Bench| {
         let source = bench.sources().into_iter().find(|listed| listed.source == sound()).expect("listed");
         let layout = source.takes.expect("a card's take is laid out").layout;

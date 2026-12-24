@@ -145,7 +145,9 @@ fn a_free_card_gives_its_levels_without_a_recording() {
     let sound = |channel: &ChannelReadingOwned| matches!(channel, ChannelReadingOwned::Level { .. });
     assert!(reading.channels.iter().all(sound), "levels of sound: {:?}", reading.channels);
     assert_eq!(bench.info().state, InputState::Listening, "the input says so too");
-    assert_eq!(bench.sound.format(), None, "listening chooses no format");
+    drop(readings);
+    bench.port.set_default_rate(Fixed::new(96_000));
+    assert_eq!(bench.info().format, Some(asked(96_000, 24)), "listening chose no format, so the setting still counts");
 }
 
 #[test]
