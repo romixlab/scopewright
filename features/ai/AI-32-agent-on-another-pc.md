@@ -37,12 +37,13 @@ tests:
 
 - The way back goes over the tailnet. The app listens on its tailnet address alone, from `mcp.remote_port` (47290) up, while
   a remote agent runs; with none, nothing listens.
-- The MCP server there is `scopewright mcp` where it is installed and new enough, else `socat` or `nc` with `sha256sum`,
-  `shasum` or `openssl`.
+- The MCP server there is `scopewright mcp` where it is installed and its help says that it proves the token, else `socat`
+  or `nc` with `sha256sum`, `shasum` or `openssl`.
 - The agent is named with its PC, `Claude@build-1`, and its start text says that it sees that PC's files, not this one's.
 - A lost connection ends the agent. The tile says so, and Resume goes on with the conversation by its id.
 - A start ends first what still runs there of its tile: with a hang-up, then harder. Where it cannot, it says so in the
-  terminal and waits for Enter. It finds the run by a random mark of the tile, which this PC keeps.
+  terminal and waits for Enter. It finds the run by a random mark of the tile, which this PC keeps,
+  in plain files in the user's own folders, never through a link.
 - The start is disabled with the reason: no ssh, no tailnet, or agents turned off in the settings.
 
 What guards the port:
@@ -67,7 +68,7 @@ What bounds the agent there:
 - A script it starts sits in its tile and stays on the tile's project, also after the agent left.
 - It and its scripts read and write files only inside the app's folders, whatever `agents.*` says (AI-9). A refused path
   has one answer, whether or not a file lies there.
-- Opening or comparing projects asks the person each time, unless the person granted it.
+- Opening or comparing projects asks the person each time, whatever was granted (AI-3).
 - It keeps a tab on its tile's project alone, as every agent in a tile.
 - It sees that its own project is open and no other, with the tiles, script runs, actors, grants and questions that are
   its own. The recent and unsaved projects are an empty list for it. It stops itself and its scripts alone.

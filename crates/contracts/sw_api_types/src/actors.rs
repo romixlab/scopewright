@@ -54,6 +54,8 @@ pub struct ActorInfo<'i> {
     pub since: SessionTime,
     /// The stop switch is on for this actor.
     pub stopped: bool,
+    /// The person silenced it: a call of it that would ask is refused without a question.
+    pub silenced: bool,
 }
 
 /// What allowed an act.
@@ -267,6 +269,9 @@ pub struct Approval<'i> {
     pub expires: SessionTime,
     /// Where it stands.
     pub state: ApprovalState<'i>,
+    /// The effects a grant made with the answer covers on the device, or the app; `None` for a call that asks each time:
+    /// no grant covers it, and none can be made with the answer.
+    pub grants: Option<Effects>,
 }
 
 /// A person's answer to an approval.

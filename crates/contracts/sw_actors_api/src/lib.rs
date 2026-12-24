@@ -61,13 +61,18 @@ pub trait ActorsApi {
     #[effect(edit)]
     fn stop(actor: Option<ActorId>) -> Result<(), ActorsError>;
 
-    /// Switches the stop off for an actor; a person only.
+    /// Lifts the stop of an actor, its silence and the waits of its refused questions; a person only.
     #[effect(edit)]
     fn resume(actor: ActorId) -> Result<(), ActorsError>;
 
     /// Acts on hardware in a time range, oldest first.
     #[effect(read)]
     fn acts(range: TimeRange, actor: Option<ActorId>, limit: u16) -> Result<MaxLen<RefVec<'i, ActView<'i>>, ACTS_MAX>, ActorsError>;
+
+    /// Silences an agent or a tool: its waiting calls are refused, and until resumed a call of it that would ask is
+    /// refused without a question. What the policy or a grant allows still runs; a person only.
+    #[effect(edit)]
+    fn silence(actor: ActorId) -> Result<(), ActorsError>;
 }
 
 /// Which approvals to list.
@@ -108,10 +113,12 @@ pub enum ActorsError {
     NotAPerson,
     /// The approval was already answered, expired or withdrawn.
     NotPending,
-    /// A person cannot be stopped; the stop is for agents and tools.
+    /// A person cannot be stopped or silenced; that is for agents and tools.
     IsAPerson,
     /// Not all of the call's arguments are shown, so it can only be refused.
     NotWhole,
+    /// The call asks each time, so no grant can be made with its answer.
+    AsksEachTime,
 }
 ww_api::api_error!(ActorsError);
 

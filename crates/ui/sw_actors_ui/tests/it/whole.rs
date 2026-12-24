@@ -10,6 +10,11 @@ const GRANT: &str = "Grant pw0 actuate for this session";
 
 /// The agent's call with `args`, of which `hidden` bytes are not shown, held for an answer.
 fn held(bench: &Bench, args: &str, hidden: u32) -> Waiter {
+    asked(bench, (args, hidden), Rights::Policy)
+}
+
+/// [held], with the right `rights`.
+fn asked(bench: &Bench, (args, hidden): (&str, u32), rights: Rights) -> Waiter {
     let call = Call {
         connection: AGENT,
         device: Device::Role { name: "pw0", key: None },
@@ -19,7 +24,7 @@ fn held(bench: &Bench, args: &str, hidden: u32) -> Waiter {
         session: SessionId(1),
         project: "bench\u{202e}",
         effects: Effects::ACTUATE,
-        rights: Rights::Policy,
+        rights,
     };
     match bench.commands.actors().rule(&call, bench.commands.now()) {
         Ruling::Held { waiter, .. } => waiter,
@@ -71,6 +76,17 @@ fn a_call_that_is_not_shown_whole_can_only_be_refused() {
     h.get_by_label("Refuse").click();
     h.run_steps(4);
     assert!(matches!(call.try_recv(), Ok(Some(sw_actors::Settled::Refused { .. }))));
+}
+
+#[test]
+fn a_call_that_asks_each_time_offers_no_grant() {
+    let bench = Bench::new();
+    let mut call = asked(&bench, ("{}", 0), Rights::Asks);
+    let mut h = bench.harness();
+    assert!(disabled(&h, "Grant for this session") && !disabled(&h, "Approve once"));
+    h.get_by_label("Approve once").click();
+    h.run_steps(4);
+    assert!(matches!(call.try_recv(), Ok(Some(sw_actors::Settled::Approved { grant: None, .. }))));
 }
 
 #[test]

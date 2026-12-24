@@ -55,7 +55,7 @@ pub use role::{Place, RolePanel, RolePanelKind, RoleWidget};
 pub use started::{STARTED_MAX, Started};
 pub use take_layout::{NEW_TRACKS, ONE_TRACK, SAME_TRACKS, TRACK_EACH, TRACKS, take_layout, take_layout_summary};
 pub use view::{DeviceView, ViewPanel};
-pub use whole::{not_whole, refusal_only, shown, whole};
+pub use whole::{no_grant, not_whole, refusal_only, shown, whole};
 
 /// For [role_panel!].
 #[doc(hidden)]

@@ -32,3 +32,20 @@ fn stop_every_agent_waits_for_an_agent() {
     assert!(crate::disabled(&h, "Stop every agent"), "no agent is connected");
     h.get_by_label("roman");
 }
+
+#[test]
+fn silence_refuses_what_waits_until_the_agent_may_ask_again() {
+    let bench = Bench::new();
+    let mut call = bench.agent_cycles();
+    let mut h = bench.harness();
+    h.get_by_label("Silence").click();
+    h.run_steps(4);
+    assert!(poll(&mut call).expect("the held call ends").is_err(), "it is refused");
+    let silenced = || bench.commands.actors().get(Bench::agent_id()).expect("the agent is connected").silenced;
+    assert!(silenced() && !stopped(&bench));
+    h.get_by_label("silenced");
+    h.get_by_label("Let it ask").click();
+    h.run_steps(4);
+    assert!(!silenced(), "it asks again");
+    let _call = bench.agent_cycles();
+}
