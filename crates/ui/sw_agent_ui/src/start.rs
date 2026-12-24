@@ -11,6 +11,7 @@ use sw_agent::{Command, KeptHere, NotFound, Preset, Remote, TileId};
 use ve_theme::loading::Spinner;
 use ve_theme::{ActionButton, Tip, Tone, UiExt as _, props};
 
+mod folder;
 #[cfg(not(target_arch = "wasm32"))]
 mod native;
 mod panel;
@@ -19,9 +20,9 @@ mod shared;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use native::{Begun, starting};
 pub use panel::{StartAsk, StartPanel};
-pub(crate) use shared::project;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use shared::wanted;
+pub(crate) use shared::{Project, project};
 
 /// Why nothing starts in a browser.
 const WEB: &str = "Programs run in the installed app only";
@@ -87,12 +88,12 @@ struct Known {
     fallback: Option<String>,
     /// Each agent's program.
     programs: Vec<(Preset, Result<PathBuf, NotFound>)>,
-    /// The folder the program starts in unless the person names another.
+    /// The folder this PC keeps for the project the look was for.
     #[cfg_attr(
         target_arch = "wasm32",
         expect(dead_code, reason = "read by what looks at this PC, which a browser does not")
     )]
-    folder: Option<PathBuf>,
+    chosen: Option<(Project, PathBuf)>,
     /// The tile's last start on this PC.
     kept: Option<KeptHere>,
     /// Another tile ran the same program in the same folder.
@@ -130,6 +131,10 @@ pub(crate) struct StartPage {
     typed: String,
     /// The folder the program starts in, as the person sees and edits it.
     folder: String,
+    /// How that folder came there.
+    from: folder::From,
+    /// The project the folder was last shown for; `None` for that of a tile with a folder of its own.
+    project: Option<Project>,
     /// What is set for all pages.
     picks: shared::Picks,
     /// The name of the agent on another PC to forget at the next look at this PC.
@@ -149,13 +154,15 @@ pub(crate) struct StartPage {
     jobs: native::Jobs,
 }
 
-/// Draws a text field for `text` under its `name`.
-fn field(ui: &mut Ui, text: &mut String, (name, hint, tip): (&str, &str, &str)) {
+/// Draws a text field for `text` under its `name`; whether the person changed it.
+fn field(ui: &mut Ui, text: &mut String, (name, hint, tip): (&str, &str, &str)) -> bool {
     let label = ui.muted_label(name).id;
     let field = ui
         .add(egui::TextEdit::singleline(text).hint_text(hint).desired_width(f32::INFINITY))
         .labelled_by(label);
+    let is_changed = field.changed();
     Tip::new(name).text(tip).show(field);
+    is_changed
 }
 
 /// `command` as one line a person reads: a word with anything special in it stands in quotes.
@@ -227,11 +234,11 @@ impl StartPage {
 
     /// Whether the folder is the tile's own: its program ran here before, or this PC was not looked at yet.
     pub(crate) fn has_own_folder(&self) -> bool {
-        !self.is_known || self.known.kept.is_some()
+        !self.is_known || self.known.kept.as_ref().and_then(folder::own).is_some()
     }
 
     /// Draws the page, on the folder set for `project` unless the tile has one of its own; what the person asked for.
-    pub(crate) fn ui(&mut self, ui: &mut Ui, project: Option<&shared::Project>) -> Option<Asked> {
+    pub(crate) fn ui(&mut self, ui: &mut Ui, project: Option<&Project>) -> Option<Asked> {
         let ctx = ui.ctx().clone();
         let scroll = egui::ScrollArea::vertical().auto_shrink(false);
         let asked = self.on_shared(&ctx, project, |page| scroll.show(ui, |ui| page.page(ui)).inner);
@@ -285,13 +292,6 @@ impl StartPage {
         if let Some(trouble) = &self.known.trouble {
             props::notice(ui, Tone::Warn, trouble.as_str());
         }
-    }
-
-    /// Draws the folder the program starts in.
-    pub(crate) fn folder_ui(&mut self, ui: &mut Ui) {
-        let tip = "The folder the program starts in: the project file's, or the last one used on this PC. An agent reads and \
-                   changes files there";
-        field(ui, &mut self.folder, ("Folder", "The project's folder", tip));
     }
 
     /// Draws the command line of [Preset::Other].

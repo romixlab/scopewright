@@ -155,7 +155,7 @@ fn claude_there_is_resumed_by_its_id_after_the_connection_was_lost() {
     assert_eq!(whole(&resumed, "--resume "), whole(&first, "--session-id "), "{resumed}");
     let here = Here::read(&file).expect("it is kept");
     assert_eq!(here.remotes.len(), 1);
-    assert_eq!(here.folder, None, "no folder of another PC is this one's last");
+    assert!(here.folders.is_empty(), "no folder of another PC is kept as one of this");
 }
 
 #[test]

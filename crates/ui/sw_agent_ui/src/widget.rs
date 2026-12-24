@@ -7,7 +7,7 @@ use crate::area::Area;
 use crate::ended::{self, After, Stopped};
 use crate::linked::Linked;
 use crate::links::{self, ProjectLinks};
-use crate::start::{Asked, Choice, Place, StartPage};
+use crate::start::{Asked, Choice, Place, Project, StartPage};
 use crate::strip::Strip;
 use crate::title::{Title, Told, copied};
 use egui::{Event, Id, Rect, Ui, WidgetText};
@@ -179,6 +179,12 @@ impl Ready {
         after
     }
 
+    /// The project whose folder the page shows; `None` for a tile with a folder of its own.
+    fn folder_project(&self, kept: &KeptTile) -> Option<Project> {
+        let is_own = kept.tile.is_some() && self.page.has_own_folder();
+        (!is_own).then(|| crate::start::project(&self.commands))
+    }
+
     /// Draws a tile whose program does not run since its project was opened; what the person chose.
     fn stopped(&mut self, ui: &mut Ui, kept: &KeptTile) -> Option<After> {
         let preset = kept.preset?;
@@ -192,10 +198,13 @@ impl Ready {
             StartPage::far_line(ui, &far);
             return after;
         }
-        self.page.folder_ui(ui);
-        if preset == sw_agent::Preset::Other {
-            self.page.command_line_ui(ui);
-        }
+        let project = self.folder_project(kept);
+        self.page.on_shared(&self.ctx, project.as_ref(), |page| {
+            page.folder_ui(ui);
+            if preset == sw_agent::Preset::Other {
+                page.command_line_ui(ui);
+            }
+        });
         after
     }
 
@@ -473,8 +482,7 @@ impl Widget for AgentWidget {
         } else if self.kept.preset.is_some() {
             ready.stopped(ui, &self.kept)
         } else {
-            let is_own = self.kept.tile.is_some() && ready.page.has_own_folder();
-            let project = (!is_own).then(|| crate::start::project(&ready.commands));
+            let project = ready.folder_project(&self.kept);
             if let Some(asked) = ready.page.ui(ui, project.as_ref()) {
                 self.act(asked);
             }

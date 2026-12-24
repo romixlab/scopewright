@@ -103,9 +103,6 @@ impl StartPanel {
         let changes = shared::changes(ctx);
         let is_same = |(of, seen): &(Project, u64)| of == project && *seen == changes;
         if is_opened || !self.looked.as_ref().is_some_and(is_same) {
-            if self.looked.as_ref().is_some_and(|(of, _)| of != project) {
-                self.page.folder.clear();
-            }
             // what it knew holds until the answer comes: no button goes off meanwhile
             let was_known = self.page.is_known;
             self.page.look((&self.commands, &self.api), None);
@@ -117,11 +114,11 @@ impl StartPanel {
     }
 
     /// The last start with a conversation to go on with that neither runs nor has its text in a tile of another project.
-    fn last(&self, (session, _): &Project) -> Option<&Last> {
+    fn last(&self, project: &Project) -> Option<&Last> {
         let agents = self.commands.agents();
         let running = agents.seats();
         let is_free = |last: &&Last| {
-            running.iter().all(|seat| seat.tile != last.tile) && agents.session_of(last.tile).is_none_or(|of| of == *session)
+            running.iter().all(|seat| seat.tile != last.tile) && agents.session_of(last.tile).is_none_or(|of| of == project.session)
         };
         self.page.known.lasts.iter().find(is_free)
     }

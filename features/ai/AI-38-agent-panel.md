@@ -17,7 +17,8 @@ tests:
   line under it names the program and its folder or PC. An agent that runs, or whose text is in another project's tile, is
   not offered.
 - "Runs on" picks this PC or one where an agent was started before (AI-32). There the panel starts Claude and Codex.
-- "Folder" is the folder a program starts in, by project.
+- "Folder" is the folder a program starts in: the project's, unless the person typed another for it (AI-26). On another PC
+  it is the one used there last, else the home folder there.
 - "All settings" opens the start page (AI-26) in a tile, or brings the open one to the front.
 - The panel only starts agents. The tile (AI-25) runs them, and the Agents window lists them.
 - The start pages and panels of all windows share their settings: a project's folder, the other PC, the files named for

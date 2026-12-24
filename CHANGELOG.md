@@ -74,6 +74,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- Agents and shells start in the project's folder, or where the app keeps projects, never in the home folder (AI-38).
 - Web: Chromium on https or localhost saves to the chosen file again; elsewhere Save as asks for a name (PLAT-6).
 - **Breaking:** devices need firmware with link w2 (wire_weaver 0.20.0); older firmware does not connect (DEV-1).
 - Save, Save as and Save policy are plain buttons, no longer filled red (PLAT-8, AI-3).

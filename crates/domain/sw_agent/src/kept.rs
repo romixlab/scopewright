@@ -13,6 +13,9 @@ use std::path::{Path, PathBuf};
 /// Most tiles this PC keeps the start of; the oldest used goes first.
 pub const HERE_MAX: usize = 256;
 
+/// Most projects this PC keeps a chosen folder of.
+pub const FOLDERS_MAX: usize = 256;
+
 /// Most bytes read of this PC's file: far more than [HERE_MAX] tiles take.
 const FILE_BYTES_MAX: u64 = 4 * 1024 * 1024;
 
@@ -41,6 +44,9 @@ pub struct KeptHere {
     pub conversation: Option<String>,
     /// The folder it runs in.
     pub folder: Option<PathBuf>,
+    /// The person chose that folder; `false` for one the app chose, and in a file of an earlier app.
+    #[serde(default)]
+    pub is_folder_chosen: bool,
     /// The command line the person typed, for [Preset::Other].
     pub typed: Option<String>,
     /// The agent on another PC it was; `None` for a program of this one.
@@ -82,15 +88,24 @@ impl core::error::Error for KeptError {
     }
 }
 
+/// The folder the person chose for the programs of a project, in place of the one its file lies in.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProjectFolder {
+    /// The project's file.
+    pub project: PathBuf,
+    /// The folder its programs start in.
+    pub folder: PathBuf,
+}
+
 /// What this PC keeps of the agents' tiles.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Here {
     /// Where each program lies, when the person named the file.
     #[serde(default)]
     pub programs: BTreeMap<String, PathBuf>,
-    /// The folder last used, for a tile of a project without a file.
+    /// The folders the person chose for a project's programs, the last one last.
     #[serde(default)]
-    pub folder: Option<PathBuf>,
+    pub folders: Vec<ProjectFolder>,
     /// Each tile's last start.
     #[serde(default)]
     pub tiles: BTreeMap<TileId, KeptHere>,
@@ -147,6 +162,21 @@ fn replace(file: &Path, text: &[u8]) -> io::Result<()> {
 }
 
 impl Here {
+    /// The folder the person chose for the programs of the project in the file `project`.
+    pub fn folder_of(&self, project: &Path) -> Option<&Path> {
+        self.folders.iter().find(|kept| kept.project == project).map(|kept| kept.folder.as_path())
+    }
+
+    /// Keeps `folder` as the one of the project in the file `project`, or forgets the one kept; past [FOLDERS_MAX] the
+    /// first goes.
+    pub fn keep_folder(&mut self, project: &Path, folder: Option<&Path>) {
+        self.folders.retain(|kept| kept.project != project);
+        self.folders
+            .extend(folder.map(|folder| ProjectFolder { project: project.to_owned(), folder: folder.to_owned() }));
+        let over = self.folders.len().saturating_sub(FOLDERS_MAX);
+        self.folders.drain(..over);
+    }
+
     /// Keeps `remote` as the last one, in place of the one of its name; past [REMOTES_MAX] the first goes.
     pub fn keep_remote(&mut self, remote: Remote) {
         self.forget_remote(&remote.name);
@@ -210,6 +240,7 @@ impl Here {
 mod tests {
     use super::{FILE_BYTES_MAX, HERE_MAX, Here, KeptError, KeptHere, KeptTile};
     use crate::{Preset, TileId};
+    use std::path::Path;
 
     #[test]
     fn a_project_keeps_no_command_line_and_this_pc_reads_its_file_back() {
@@ -287,6 +318,21 @@ mod tests {
         }
         assert_eq!(here.remotes.len(), crate::REMOTES_MAX);
         assert!(here.remotes.iter().all(|kept| kept.host == "many"), "the oldest went");
+    }
+
+    #[test]
+    fn a_folder_is_kept_by_the_projects_file() {
+        let mut here = Here::default();
+        let (one, other) = (Path::new("/p/one.wwt"), Path::new("/p/other.wwt"));
+        here.keep_folder(one, Some(Path::new("/work")));
+        assert_eq!((here.folder_of(one), here.folder_of(other)), (Some(Path::new("/work")), None));
+        here.keep_folder(one, None);
+        assert_eq!(here, Here::default(), "forgotten");
+        for number in 0..=super::FOLDERS_MAX {
+            here.keep_folder(Path::new(&number.to_string()), Some(one));
+        }
+        assert_eq!(here.folders.len(), super::FOLDERS_MAX);
+        assert_eq!(here.folder_of(Path::new("0")), None, "the first went");
     }
 
     #[test]

@@ -1,6 +1,7 @@
 //! The page's work off the UI's thread: what this PC has, the start of a program, and the command that connects Gemini.
 
-use super::shared::{changed, folder_of, offer_far};
+use super::folder::{Folder, From, own};
+use super::shared::{Project, changed, offer_far, offer_folder, project, project_of};
 use super::{Choice, Known, Last, Place, StartPage};
 use crate::ended::{Past, conversation};
 use crate::running::{OnEnd, Running, TerminalArea};
@@ -91,8 +92,12 @@ struct Order {
     session: SessionId,
     choice: Choice,
     typed: String,
-    /// As the person left it; empty before the page knew one.
+    /// The project it is for.
+    project: Project,
+    /// The folder on the page.
     folder: String,
+    /// How it came there.
+    from: From,
     given: Option<PathBuf>,
     /// The page's fields for [Place::There].
     far: Remote,
@@ -104,7 +109,7 @@ impl StartPage {
     /// Looks at this PC for the page of `tile`: the environment, the programs, the folder and the tile's last start.
     pub(crate) fn look(&mut self, (commands, api): (&Commands, &Api), tile: Option<TileId>) {
         self.is_known = false;
-        let project = folder_of(commands, commands.focused());
+        let project = project(commands);
         let commands = commands.clone();
         let given = self.picks.given.clone();
         let forgets = self.forgets.take();
@@ -134,12 +139,13 @@ impl StartPage {
             session: commands.focused(),
             choice,
             typed: self.typed.clone(),
+            project: project_of(commands, commands.focused()),
             folder: self.folder.clone(),
+            from: self.from,
             given: choice.preset.program().and_then(|program| self.picks.given.get(program)).cloned(),
             far: super::remote::named(&self.picks.far),
             kept: self.known.kept.clone(),
         };
-        let project = folder_of(commands, order.session);
         let starting = Starting::new(tile, order.session, choice.preset);
         let (commands, ctx) = (commands.clone(), ctx.clone());
         self.jobs.start = Some(sw_panels::spawn(api, "agents.start", move |_caller| async move {
@@ -147,7 +153,7 @@ impl StartPage {
             let work = move || {
                 // Gone once the program is in the table, or did not start.
                 let _starting = starting;
-                begin(&table, order, project, &ctx)
+                begin(&table, order, &ctx)
             };
             Ok(commands.blocking("sw-agent-start", work).await??)
         }));
@@ -211,6 +217,7 @@ impl StartPage {
             Ok(begun) => {
                 changed(ctx);
                 self.known.kept = Some(begun.kept.clone());
+                self.show_own();
                 if let Some(remote) = &begun.kept.remote {
                     self.known.remotes.retain(|known| known.name != remote.name);
                     self.known.remotes.push(remote.clone());
@@ -249,8 +256,8 @@ impl StartPage {
 
     /// Fills the page with what this PC has; what the person typed meanwhile stays.
     fn learn(&mut self, ctx: &egui::Context, known: Known) {
-        if self.folder.trim().is_empty() {
-            self.folder = known.folder.as_ref().map(|folder| folder.display().to_string()).unwrap_or_default();
+        if let Some((project, folder)) = &known.chosen {
+            offer_folder(ctx, project, folder);
         }
         if self.typed.trim().is_empty() {
             self.typed = known.kept.as_ref().and_then(|kept| kept.typed.clone()).unwrap_or_default();
@@ -260,6 +267,17 @@ impl StartPage {
         }
         self.known = known;
         self.is_known = true;
+        // one the person typed meanwhile stays
+        if self.from == From::Project {
+            self.show_own();
+        }
+    }
+
+    /// Shows the folder the tile's program ran in last, if a new conversation starts there too.
+    fn show_own(&mut self) {
+        if let Some(folder) = self.known.kept.as_ref().and_then(own) {
+            (self.folder, self.from) = (folder.display().to_string(), From::Tile);
+        }
     }
 }
 
@@ -272,12 +290,12 @@ fn read(file: Option<&Path>) -> (Here, Option<String>) {
     }
 }
 
-/// What `here` and this PC have for the page of `tile` in the folder `project`; `app` is the app's own program, and `named`
+/// What `here` and this PC have for the page of `tile` in `project`; `app` is the app's own program, and `named`
 /// the file the person named for a program.
 fn known<'a>(
     (here, app): (&Here, Option<&Path>),
     named: impl Fn(&str) -> Option<&'a Path>,
-    (tile, project): (Option<TileId>, Option<PathBuf>),
+    (tile, project): (Option<TileId>, Project),
 ) -> Known {
     let env = env();
     let path = env.path().map(OsStr::new);
@@ -287,12 +305,13 @@ fn known<'a>(
     });
     let programs: Vec<_> = programs.collect();
     let kept = tile.and_then(|tile| here.tiles.get(&tile)).cloned();
+    let chosen = project.file.as_deref().and_then(|file| here.folder_of(file)).map(Path::to_owned);
     Known {
         fallback: env.fallback.map(|why| why.to_string()),
         connect: connect(&programs, app),
         programs,
         is_shared: tile.zip(kept.as_ref()).is_some_and(|(tile, kept)| is_shared(here, tile, kept)),
-        folder: folder(kept.as_ref(), project, here),
+        chosen: chosen.map(|folder| (project, folder)),
         kept,
         lasts: lasts(here),
         ..Known::default()
@@ -319,13 +338,6 @@ fn connect(programs: &[(Preset, Result<PathBuf, sw_agent::NotFound>)], app: Opti
         .filter(|app| app.is_file())
         .ok_or("The app's program is not where it was at its start: start the app again");
     Some(app.map(|app| sw_agent::connect_gemini(gemini, app)))
-}
-
-/// The folder a program starts in unless the person names one: the tile's last, the project file's, the last one used on
-/// this PC, the home folder.
-fn folder(kept: Option<&KeptHere>, project: Option<PathBuf>, here: &Here) -> Option<PathBuf> {
-    let last = kept.and_then(|kept| kept.folder.clone());
-    last.or(project).or_else(|| here.folder.clone()).or_else(home)
 }
 
 /// Whether another tile of `here` ran the same program on the same PC in the folder of `tile`, whose start was `kept`: then the folder's last conversation
@@ -406,7 +418,7 @@ fn random() -> Result<Token, String> {
 }
 
 /// What this PC keeps of the start of `order` in `folder` of this PC or of `remote`, with `conversation` and the mark `run`.
-fn kept(order: &Order, (folder, remote): (Option<PathBuf>, Option<Remote>), (conversation, run): (Conversation, &Token)) -> KeptHere {
+fn kept(order: &Order, (folder, remote): (Option<Folder>, Option<Remote>), (conversation, run): (Conversation, &Token)) -> KeptHere {
     let since = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH);
     KeptHere {
         preset: Some(order.choice.preset),
@@ -415,7 +427,8 @@ fn kept(order: &Order, (folder, remote): (Option<PathBuf>, Option<Remote>), (con
             Conversation::Resume(id) => id,
             Conversation::Pick => None,
         },
-        folder,
+        is_folder_chosen: folder.as_ref().is_some_and(|folder| folder.is_chosen),
+        folder: folder.map(|folder| folder.path),
         typed: (order.choice.preset == Preset::Other && remote.is_none()).then(|| order.typed.clone()),
         remote,
         run: Some(run.to_text()),
@@ -429,8 +442,8 @@ fn keep(file: Option<&Path>, order: &Order, kept: &KeptHere) -> (bool, Option<St
     let (mut here, unread) = read(file);
     if let Some(remote) = &kept.remote {
         here.keep_remote(remote.clone());
-    } else {
-        here.folder.clone_from(&kept.folder);
+    } else if let Some(file) = order.project.file.as_deref().filter(|_| order.from == From::Person) {
+        here.keep_folder(file, kept.folder.as_deref().filter(|_| kept.is_folder_chosen));
     }
     let given = order.given.clone().filter(|_| kept.remote.is_none());
     if let Some((program, given)) = order.choice.preset.program().zip(given) {
@@ -451,12 +464,12 @@ fn remote_of(order: &Order, here: &Here) -> Option<Remote> {
     }
 }
 
-/// Starts `order` for a project in the folder `project`. It blocks: on the shell, the disk and the system.
+/// Starts `order`. It blocks: on the shell, the disk and the system.
 ///
 /// # Errors
 ///
 /// Why it did not start, in words for the tile.
-fn begin(commands: &Commands, order: Order, project: Option<PathBuf>, ctx: &egui::Context) -> Result<Begun, String> {
+fn begin(commands: &Commands, order: Order, ctx: &egui::Context) -> Result<Begun, String> {
     let agents = commands.agents();
     let kept_in = agents.host().kept_in;
     let (here, _said_when_kept) = read(kept_in.as_deref());
@@ -469,8 +482,8 @@ fn begin(commands: &Commands, order: Order, project: Option<PathBuf>, ctx: &egui
         let (command, far) = remote::command(remote, (agents, &here, env()), (talk, &run))?;
         (command, None, Some(far))
     } else {
-        let (command, folder) = local::command(&order, (agents, &here, project), talk)?;
-        (command, folder, None)
+        let (command, folder) = local::command(&order, (agents, &here), talk)?;
+        (command, Some(folder), None)
     };
     let host = remote.as_ref().map(Remote::short_host);
     let seat = Seat {
@@ -482,7 +495,7 @@ fn begin(commands: &Commands, order: Order, project: Option<PathBuf>, ctx: &egui
     };
     let shown = agents.sit(seat, token.clone()).map_err(|error| error.to_string())?;
     let on_end: OnEnd = Box::new(agents.on_end(&token));
-    let place = (env().for_program(&command.program), folder.clone().or_else(home));
+    let place = (env().for_program(&command.program), folder.as_ref().map(|folder| folder.path.clone()).or_else(home));
     let running = Running::start(command, place, (ctx, on_end), far)?;
     agents.started(order.tile, running.clone());
     let (_, seat, _) = agents.show(order.tile, order.session).ok_or("the project closed")?;
@@ -493,7 +506,9 @@ fn begin(commands: &Commands, order: Order, project: Option<PathBuf>, ctx: &egui
 
 #[cfg(test)]
 mod tests {
-    use super::{Order, connect, folder, is_shared, keep, kept, lasts, uuid, wanted};
+    use super::{Order, connect, is_shared, keep, kept, lasts, uuid, wanted};
+    use crate::start::folder::{Folder, From};
+    use crate::start::shared::Project;
     use crate::start::{Choice, Place};
     use std::path::PathBuf;
     use sw_agent::{Conversation, Here, KeptHere, Preset, Remote, TileId, Token};
@@ -525,7 +540,13 @@ mod tests {
             session: SessionId(1),
             choice: Choice { preset, resumes: true, place: Place::Same },
             typed: "aider --x".to_owned(),
+            project: Project {
+                session: SessionId(1),
+                file: Some("/bench/a.wwt".into()),
+                folder: Some("/bench".into()),
+            },
             folder: String::new(),
+            from: From::Project,
             given: None,
             far: build("~/work"),
             kept: None,
@@ -550,12 +571,22 @@ mod tests {
     }
 
     #[test]
-    fn the_folder_is_the_tiles_last_then_the_projects_then_the_last_used() {
-        let here = Here { folder: Some("/last".into()), ..Here::default() };
-        let project = || Some(PathBuf::from("/project"));
-        assert_eq!(folder(Some(&in_folder("/tile")), project(), &here), Some("/tile".into()));
-        assert_eq!(folder(None, project(), &here), project());
-        assert_eq!(folder(None, None, &here), Some("/last".into()));
+    fn a_typed_folder_is_kept_for_the_project_and_one_nobody_typed_is_not() {
+        let scratch = tempfile::tempdir().expect("a scratch folder");
+        let file = scratch.path().join("agents.json");
+        let folder = |path: &str, is_chosen| Folder { path: path.into(), is_chosen };
+        let run = Token::new([1; 16]);
+        let start = |order: &Order, folder| {
+            let kept = kept(order, (Some(folder), None), (Conversation::New(String::new()), &run));
+            assert_eq!(keep(Some(&file), order, &kept).1, None, "written");
+            Here::read(&file).expect("reads").folder_of("/bench/a.wwt".as_ref()).map(PathBuf::from)
+        };
+        let default = order(Preset::Shell);
+        assert_eq!(start(&default, folder("/bench", false)), None);
+        let typed = Order { from: From::Person, ..order(Preset::Shell) };
+        assert_eq!(start(&typed, folder("/work", true)), Some("/work".into()));
+        assert_eq!(start(&default, folder("/work", true)), Some("/work".into()), "a later start leaves it");
+        assert_eq!(start(&typed, folder("/bench", false)), None, "typed back to the project's");
     }
 
     #[test]
@@ -613,12 +644,16 @@ mod tests {
     fn what_was_typed_is_kept_for_a_command_and_the_id_for_claude() {
         let start = kept(
             &order(Preset::Other),
-            (Some("/work".into()), None),
+            (Some(Folder { path: "/work".into(), is_chosen: true }), None),
             (Conversation::New(String::new()), &Token::new([1; 16])),
         );
         assert_eq!((start.typed.as_deref(), start.conversation), (Some("aider --x"), None));
         let order = order(Preset::Claude);
-        let start = kept(&order, (Some("/work".into()), None), (Conversation::New("6f1c".to_owned()), &Token::new([1; 16])));
+        let start = kept(
+            &order,
+            (Some(Folder { path: "/work".into(), is_chosen: true }), None),
+            (Conversation::New("6f1c".to_owned()), &Token::new([1; 16])),
+        );
         assert_eq!((start.typed.as_ref(), start.conversation.as_deref()), (None, Some("6f1c")));
         assert_eq!(keep(None, &order, &start), (false, None), "an app that keeps nothing says nothing");
     }

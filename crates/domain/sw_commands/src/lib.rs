@@ -477,6 +477,7 @@ impl Commands {
             marks::take_layouts_not_read(&error);
         }
         self.process.agents.keep_in(folders.agents());
+        self.process.agents.keep_projects_in(folders.projects());
         *locked(&self.process.files) = Some(Arc::new(layouts::Files::new(folders)));
     }
 

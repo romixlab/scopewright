@@ -279,6 +279,9 @@ pub struct Host {
     pub window: Option<u8>,
     /// The file with what this PC keeps of its agents ([crate::Here]); `None` for an app that keeps nothing.
     pub kept_in: Option<PathBuf>,
+    /// The folder this app keeps projects in, where a program of a project without a file starts; `None` for an app that
+    /// keeps none.
+    pub projects: Option<PathBuf>,
     /// The app's own program, as the app started: once an update replaced the file, the system names one that is gone.
     pub app: Option<PathBuf>,
     /// Whether a new conversation of Claude or Codex starts with a short prompt (AI-30).
@@ -378,6 +381,11 @@ impl Agents {
     /// Notes the file this PC keeps the tiles' last starts in.
     pub fn keep_in(&self, file: PathBuf) {
         self.host.lock().unwrap_or_else(PoisonError::into_inner).kept_in = Some(file);
+    }
+
+    /// Notes the folder this app keeps projects in.
+    pub fn keep_projects_in(&self, folder: PathBuf) {
+        self.host.lock().unwrap_or_else(PoisonError::into_inner).projects = Some(folder);
     }
 
     /// Notes whether a new conversation starts with a short prompt.

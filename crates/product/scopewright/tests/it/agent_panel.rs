@@ -22,15 +22,17 @@ const LAST: &str = "Go on with the last one";
 const ALL: &str = "All settings";
 
 /// A script in `folder` for each agent the panel starts, so what this PC has installed decides nothing: it prints what it was
-/// started with, and ends once `go` is in the folder.
+/// started with, notes its folder in `ran`, and ends once `go` is in the folder.
 fn programs(folder: &Path) -> Here {
     let script = folder.join("agent");
-    let text = format!("#!/bin/sh\necho \"started: $*\"\nwhile [ ! -e '{}/go' ]; do sleep 0.05; done\n", folder.display());
+    let text = format!(
+        "#!/bin/sh\necho \"started: $*\"\npwd >> '{0}/ran'\nwhile [ ! -e '{0}/go' ]; do sleep 0.05; done\n",
+        folder.display()
+    );
     std::fs::write(&script, text).expect("the scratch folder takes it");
     std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o700)).expect("it may be run");
     Here {
         programs: ["claude", "codex", "gemini"].map(|name| (name.to_owned(), script.clone())).into(),
-        folder: Some(folder.to_owned()),
         ..Here::default()
     }
 }
@@ -40,6 +42,7 @@ fn keep(session: &TestSession, here: &Here, folder: &Path) {
     let file: PathBuf = folder.join("agents.json");
     here.write(&file).expect("the scratch folder takes it");
     session.commands().agents().keep_in(file);
+    session.commands().agents().keep_projects_in(folder.join("projects"));
 }
 
 /// Clicks the button `label` of the window `at`: 0 is the main one.
@@ -78,6 +81,16 @@ fn tiles(h: &App) -> Vec<Option<TileId>> {
         .collect()
 }
 
+/// The folders the scripts of `folder` started in, in that order.
+fn ran(folder: &Path) -> Vec<PathBuf> {
+    std::fs::read_to_string(folder.join("ran")).unwrap_or_default().lines().map(PathBuf::from).collect()
+}
+
+/// `folder` as the shell names it.
+fn real(folder: &Path) -> PathBuf {
+    folder.canonicalize().expect("it is there")
+}
+
 /// The scripts of `folder` end.
 fn end(h: &mut App, (session, folder): (&TestSession, &Path)) {
     std::fs::write(folder.join("go"), "").expect("the scratch folder takes it");
@@ -101,6 +114,8 @@ fn a_click_starts_an_agent_in_a_tile_beside_the_panel() {
         "one tile, and it runs there"
     );
     assert!(is_on(&h, "Claude", 0), "the panel stays, for one more");
+    let projects = folder.path().join("projects");
+    assert_eq!(ran(folder.path()), [real(&projects)], "an untitled project: where the app keeps them, made now");
 
     press(&mut h, "Claude", 0);
     until(&mut h, "Claude in a second tile", |_| session.commands().agents().seats().len() == 2);
@@ -165,6 +180,7 @@ fn a_projects_own_window_starts_its_agents_in_its_project() {
     let seats = session.commands().agents().seats();
     assert_eq!(seats.iter().map(|seat| seat.session).collect::<Vec<_>>(), [bench]);
     assert!(tiles(&h).is_empty(), "the main window has no tile of it");
+    assert_eq!(ran(root.path()), [real(root.path())], "in the folder of the project's file");
 
     end(&mut h, (&session, root.path()));
     until(&mut h, "the bench's panel offers it", |h| is_on(h, LAST, 1));
@@ -173,6 +189,30 @@ fn a_projects_own_window_starts_its_agents_in_its_project() {
     press(&mut h, LAST, 1);
     until(&mut h, "it goes on there", |_| {
         session.commands().agents().seats().iter().map(|seat| seat.session).collect::<Vec<_>>() == [bench]
+    });
+    end(&mut h, (&session, root.path()));
+}
+
+#[test]
+fn an_agent_starts_in_the_folder_typed_for_the_project_and_this_pc_keeps_it() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    let work = root.path().join("work");
+    std::fs::create_dir(&work).expect("a folder to work in");
+    let (session, mut h, _bench) = bench_in_its_window(root.path());
+    keep(&session, &programs(root.path()), root.path());
+    press(&mut h, PANEL, 1);
+    until(&mut h, "the programs of this PC", |h| is_on(h, "Gemini", 0));
+    let shown = |h: &App| h.query_all_by_label("Folder").filter_map(|n| n.accesskit_node().value()).collect::<Vec<_>>();
+    assert_eq!(shown(&h), [root.path().display().to_string()], "the project's own at first");
+    h.get_by_label("Folder").focus();
+    h.run_steps(2);
+    h.key_press(egui::Key::End);
+    h.get_by_label("Folder").type_text("/work");
+    h.run_steps(2);
+    press(&mut h, "Gemini", 0);
+    until(&mut h, "it ran there", |_| ran(root.path()) == [real(&work)]);
+    until(&mut h, "and it is kept", |_| {
+        Here::read(&root.path().join("agents.json")).is_ok_and(|here| here.folder_of(&root.path().join("bench.wwt")) == Some(&work))
     });
     end(&mut h, (&session, root.path()));
 }
@@ -196,12 +236,13 @@ fn panel_snapshots() {
         ..KeptHere::default()
     };
     let here = Here {
-        folder: Some("/work/portwright/firmware/bring-up".into()),
         tiles: [(TileId(7), last)].into(),
         remotes: vec![remote],
         ..programs(folder.path())
     };
     keep(&session, &here, folder.path());
+    // the picture shows it, and nothing starts there
+    session.commands().agents().keep_projects_in("/home/ann/Scopewright/projects".into());
     let mut h = app_on(session);
     open(&mut h, 0);
     until(&mut h, "the last one", |h| is_on(h, LAST, 0));
