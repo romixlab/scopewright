@@ -343,6 +343,11 @@ impl Inputs {
     #[must_use]
     pub(crate) fn set_when_back(&self, key: &str, then: WhenBack) -> bool {
         let mut back = locked(&self.back);
+        if then == WhenBack::Resume {
+            // what a device does without an entry
+            back.remove(key);
+            return true;
+        }
         if back.len() >= WHEN_BACK_MAX && !back.contains_key(key) {
             return false;
         }
@@ -558,5 +563,6 @@ mod tests {
         }
         assert!(!inputs.set_when_back("one more", WhenBack::Wait), "no room");
         assert!(inputs.set_when_back("a", WhenBack::Resume), "a known device is set again");
+        assert!(inputs.set_when_back("one more", WhenBack::Wait), "it left its room");
     }
 }

@@ -27,6 +27,9 @@ use wire_weaver::call::Error;
 /// The time between two tries to open a card that went.
 const TRY_AFTER: SessionSpan = SessionSpan::new(1_000_000_000);
 
+/// Longest time between two tries of a card that opens and does not start: each try begins a run and drops it.
+const TRY_AFTER_MAX: SessionSpan = SessionSpan::new(60_000_000_000);
+
 /// What the work that keeps a source going is called.
 const KEEPER: &str = "sw-sound-keeper";
 
@@ -53,6 +56,8 @@ enum Tried {
     Runs(oneshot::Receiver<Gone>),
     /// The card is not back, or does not open yet.
     Away(SoundError),
+    /// The card opens and refuses to start.
+    Refused(SoundError),
     /// No take of it can begin any more.
     Over,
 }
@@ -150,24 +155,34 @@ impl Keeper {
     /// once.
     async fn begun(&mut self, clock: &dyn Clock) -> Option<oneshot::Receiver<Gone>> {
         let mut told = None;
+        let mut pause = TRY_AFTER;
         loop {
-            clock.sleep_until(clock.now() + TRY_AFTER).await;
+            clock.sleep_until(clock.now() + pause).await;
             if !self.is_here()? {
                 continue;
             }
             let tasks = Arc::clone(&self.session.upgrade()?.tasks);
             let keeper = self.clone();
-            match blocking(&*tasks, TRY, move || keeper.tried()).await {
+            let error = match blocking(&*tasks, TRY, move || keeper.tried()).await {
                 Ok(Tried::Runs(gone)) => return Some(gone),
                 Ok(Tried::Over) => return None,
                 Ok(Tried::Away(error)) => {
-                    if told.as_ref() != Some(&error) {
-                        marks::not_opened(&self.card.role, SOUND_SOURCE, &refused(&self.card.role, &error));
-                        told = Some(error);
-                    }
+                    pause = TRY_AFTER;
+                    error
+                }
+                Ok(Tried::Refused(error)) => {
+                    pause = longer(pause);
+                    error
                 }
                 // a host out of threads may have one at the next try
-                Err(error) => marks::not_opened(&self.card.role, SOUND_SOURCE, &error),
+                Err(error) => {
+                    marks::not_opened(&self.card.role, SOUND_SOURCE, &error);
+                    continue;
+                }
+            };
+            if told.as_ref() != Some(&error) {
+                marks::not_opened(&self.card.role, SOUND_SOURCE, &refused(&self.card.role, &error));
+                told = Some(error);
             }
         }
     }
@@ -210,16 +225,20 @@ impl Keeper {
             Ok(opened) => Opened { card: self.card.clone(), opened },
             Err(error) => return Tried::Away(error),
         };
+        // opening takes its time, and a source stopped meanwhile gets no more take
+        if !self.held(&session) {
+            return Tried::Over;
+        }
         let (next, gone) = match take(&session, self.tape, opened) {
             Ok(begun) => begun,
-            Err(SoundTakeError::Refused(refusal)) => return Tried::Away(SoundError::Refused(refusal)),
+            Err(SoundTakeError::Refused(refusal)) => return Tried::Refused(SoundError::Refused(refusal)),
             Err(error) => {
                 marks::sound_not_placed(&self.card.role, &error);
                 return Tried::Over;
             }
         };
         let stale = {
-            let mut takes = locked(&session.takes.0);
+            let mut takes = locked(&session.takes.held);
             match takes.iter_mut().find(|held| Arc::ptr_eq(&held.id, &self.id)) {
                 Some(held) => core::mem::replace(&mut held.take, next),
                 // the source was stopped while the take began
@@ -235,7 +254,7 @@ impl Keeper {
 
     /// Whether `session` still records the source.
     fn held(&self, session: &Session) -> bool {
-        locked(&session.takes.0).iter().any(|held| Arc::ptr_eq(&held.id, &self.id))
+        locked(&session.takes.held).iter().any(|held| Arc::ptr_eq(&held.id, &self.id))
     }
 
     /// Stops the source, unless a stop came first.
@@ -246,5 +265,22 @@ impl Keeper {
         if self.held(&session) {
             record::stop_source(&process, &session, sound_source(&self.card.role));
         }
+    }
+}
+
+/// The time to the next try after a card refused to start `pause` after the try before.
+fn longer(pause: SessionSpan) -> SessionSpan {
+    SessionSpan::new(pause.get().saturating_mul(2).min(TRY_AFTER_MAX.get()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_card_that_refuses_to_start_is_tried_ever_less_often() {
+        let tries = core::iter::successors(Some(TRY_AFTER), |pause| Some(longer(*pause)));
+        let seconds: Vec<_> = tries.take(9).map(|pause| pause.get() / 1_000_000_000).collect();
+        assert_eq!(seconds, [1, 2, 4, 8, 16, 32, 60, 60, 60]);
     }
 }

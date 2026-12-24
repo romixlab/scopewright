@@ -29,6 +29,7 @@ use sw_capture::Items;
 use sw_devices::{DeviceStream, Feed, Sent, StreamReadings};
 use sw_jobs::Ended;
 use sw_session_api::{ChangeKind, WhenBack};
+use sw_session_host::recorders::ClaimId;
 use wire_weaver::CallContext;
 use wire_weaver::by_path::{ByPath, PathAnswer, PathOp};
 use wire_weaver::call::{Error, ItemStream, item_stream};
@@ -59,6 +60,8 @@ pub(super) struct Opener {
     process: Weak<Process>,
     /// The session that records.
     session: Weak<Session>,
+    /// Claims the stream for this recording of it: a later one has a claim of its own.
+    claim: ClaimId,
     /// Who records; `None` when they left before the stream opened.
     actor: Option<ActorId>,
     cx: CallContext,
@@ -85,7 +88,7 @@ pub(super) struct Opener {
 impl Opener {
     /// An opener of `stream` of `device` for a recording of `session`, whose items `clock` places.
     pub(super) fn new(
-        (process, session): (&Arc<Process>, &Arc<Session>),
+        (process, session, claim): (&Arc<Process>, &Arc<Session>, ClaimId),
         cx: &CallContext,
         device: &Streaming,
         stream: &DeviceStream,
@@ -97,6 +100,7 @@ impl Opener {
         Self {
             process: Arc::downgrade(process),
             session: Arc::downgrade(session),
+            claim,
             actor: process.actors.me(caller(&cx)).ok().map(|me| me.id),
             cx,
             role: device.role.clone(),
@@ -161,12 +165,15 @@ impl Opener {
         source_ref(&self.role, &self.stream)
     }
 
-    /// Stops the source, as work of its own: the recorder that polls this has a part in the stop.
+    /// Stops the source, as work of its own: the recorder that polls this has a part in the stop. One stopped and
+    /// recorded again by then is left alone.
     fn end(&self) {
         let Some(session) = self.session.upgrade() else { return };
-        let (process, of, source) = (self.process.clone(), self.session.clone(), self.source());
+        let (process, of, source, claim) = (self.process.clone(), self.session.clone(), self.source(), self.claim);
         let work = async move {
-            if let (Some(process), Some(session)) = (process.upgrade(), of.upgrade()) {
+            if let (Some(process), Some(session)) = (process.upgrade(), of.upgrade())
+                && locked(&process.recorders).holds(claim, &source)
+            {
                 super::stop_source(&process, &session, source);
             }
         };

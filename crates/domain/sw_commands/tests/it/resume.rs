@@ -14,6 +14,7 @@ use std::time::Duration;
 use sw_api::Scopewright as _;
 use sw_api_types::{RunId, SourceRefOwned, TapeRun};
 use sw_capture::TrackId;
+use sw_capture::eventfull_store::describe::track_def_id;
 use sw_capture_api::{Capture as _, CaptureState, RecordOntoOwned, RecordSpecOwned};
 use sw_devices::{SOUND_KEY_PREFIX, SoundPort};
 use sw_devices_api::{Hub as _, HubError};
@@ -31,8 +32,8 @@ const COMES_WITHIN: Duration = Duration::from_secs(30);
 /// How often a test looks whether it came.
 const LOOK_EVERY: Duration = Duration::from_millis(5);
 
-/// Blocks of a card let out at once.
-const BLOCKS: u64 = 5;
+/// Blocks of a card let out at once, more than the half second of sound after which a take tells its length again.
+const BLOCKS: u64 = 60;
 
 /// Waits until `came`, called `what`.
 async fn until(what: &str, mut came: impl AsyncFnMut() -> bool) {
@@ -126,7 +127,7 @@ async fn takes(bench: &Bench, at: TapeRun) -> Vec<RunId> {
 /// The tracks of the take `run` and their labels.
 fn tracks(bench: &Bench, run: RunId) -> Vec<(TrackId, String)> {
     let described = bench.commands.captures().store().described(run).expect("described");
-    let mut tracks: Vec<_> = described.tracks.iter().map(|(track, def)| (*track, def.label.clone())).collect();
+    let mut tracks: Vec<_> = described.tracks.values().map(|def| (track_def_id(def), def.label.clone())).collect();
     tracks.sort();
     tracks
 }
@@ -140,6 +141,9 @@ async fn a_card_that_is_back_is_recorded_on_the_same_tracks() {
     input.unplug(UMC202HD_ID).expect("the card is there");
     waits(&bench, &samples()).await;
     assert!(!idle(&bench).await, "the recording goes on without it");
+    // what came before the card went is still told
+    holds_a_frame(&bench, 1).await;
+    assert_eq!(stands(&bench, &samples()).await, Some(InputState::Waiting));
     input.plug(UMC202HD_ID).expect("the card is there");
     until("the card records again", async || stands(&bench, &samples()).await == Some(InputState::Recording)).await;
     assert!(input.streaming(UMC202HD_ID));

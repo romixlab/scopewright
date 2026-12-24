@@ -504,7 +504,9 @@ impl Follower {
         if let Some((read, _, known)) = before {
             let since_read = at.raw().saturating_sub(read.raw()).max(0);
             if since_read < LOOK_AGAIN.get() {
-                let length = SessionSpan::new(known.length.get().saturating_add(since_read));
+                // up to its last take while no take runs
+                let grown = if runs.is_some() { since_read } else { 0 };
+                let length = SessionSpan::new(known.length.get().saturating_add(grown));
                 return Some(InputRecording { length, ..known });
             }
         }

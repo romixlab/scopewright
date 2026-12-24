@@ -19,4 +19,4 @@ related: [REC-6, TL-4, DEV-19]
 - Another port is a new input, with the offer to use it as the missing one.
 - Waiting ends with Stop waiting, with a stop of everything, or as the project closes.
 - The time away counts as one gap of the recording, with what was lost in it.
-- `session.inputs.when_back` chooses between going on and waiting for a click.
+- The panel offers Stop waiting. Choosing beforehand to wait for a click is a command alone: `session.inputs.when_back`.

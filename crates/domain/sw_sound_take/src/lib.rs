@@ -158,13 +158,18 @@ impl SoundTake {
         locked(&self.notices).clone()
     }
 
+    /// Asks the take to stop its device and does not wait: [Self::stop] does.
+    pub fn ask_stop(&self) {
+        self.stop.store(true, Ordering::Release);
+    }
+
     /// Stops the device and waits until the take wrote what came before the stop and closed its run.
     ///
     /// # Errors
     ///
     /// [SoundTakeError::Panicked] when its thread panicked.
     pub fn stop(mut self) -> Result<(), SoundTakeError> {
-        self.stop.store(true, Ordering::Release);
+        self.ask_stop();
         let thread = self.thread.take().expect("joined only here");
         thread.join().map_err(|_| SoundTakeError::Panicked)
     }

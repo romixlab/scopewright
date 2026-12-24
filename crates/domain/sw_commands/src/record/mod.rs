@@ -87,7 +87,7 @@ pub(crate) async fn record(process: &Arc<Process>, cx: &CallContext, spec: Recor
     let (sounds, picked): (Vec<_>, Vec<_>) = picked.into_iter().partition(|picked| picked.device.sound.is_some());
     let sounds = open_sounds(process, sounds, spec.sources.is_some())?;
     let clocks = clocks(&session, cx, &picked).await;
-    let streams = open_all((process, &session), cx, picked, &clocks, spec.sources.is_some()).await?;
+    let streams = open_all((process, &session, claimed.id), cx, picked, &clocks, spec.sources.is_some()).await?;
     let tape = start_with_takes(&session, joins, streams, sounds)?;
     claimed.started = true;
     go_on_when_back(process, &roles);
@@ -221,7 +221,7 @@ fn joins(onto: RecordOntoOwned) -> Result<Joins, CallError<CaptureError>> {
 /// Opens the streams of `picked`. One that does not open ends the call when the sources were `named`; else it is
 /// logged and left out.
 async fn open_all(
-    (process, session): (&Arc<Process>, &Arc<Session>),
+    (process, session, claim): (&Arc<Process>, &Arc<Session>, ClaimId),
     cx: &CallContext,
     picked: Vec<Picked<'_>>,
     clocks: &BTreeMap<String, Arc<FollowedClock>>,
@@ -230,7 +230,7 @@ async fn open_all(
     let mut streams = Vec::with_capacity(picked.len());
     for picked in picked {
         let clock = clocks.get(&picked.device.role);
-        let opener = Opener::new((process, session), cx, picked.device, picked.stream, clock.cloned());
+        let opener = Opener::new((process, session, claim), cx, picked.device, picked.stream, clock.cloned());
         match opener.items().await {
             Ok(items) => streams.push(OpenStream {
                 source: picked.source(process),

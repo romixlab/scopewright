@@ -74,9 +74,14 @@ fn standing(session: &Session, folder: &Path, now: SessionTime) -> Option<DiskLe
 /// The bytes free to this user on the file system of `folder`. A folder not made yet will lie on the one of its
 /// nearest parent that is there.
 fn available(folder: &Path) -> Result<u64, IoError> {
+    nearest(folder, |at| fs4::available_space(at))
+}
+
+/// What `ask` answers for `folder`, or for its nearest parent that is there.
+fn nearest(folder: &Path, ask: impl Fn(&Path) -> Result<u64, IoError>) -> Result<u64, IoError> {
     let mut missing = None;
     for at in folder.ancestors() {
-        match fs4::available_space(at) {
+        match ask(at) {
             Err(error) if error.kind() == ErrorKind::NotFound => missing = Some(error),
             answer => return answer,
         }
@@ -97,15 +102,28 @@ fn told(answer: Result<u64, IoError>) -> DiskLeftOwned {
 
 #[cfg(test)]
 mod tests {
-    use super::{available, told};
-    use std::io::Error as IoError;
+    use super::{available, nearest, told};
+    use std::io::{Error as IoError, ErrorKind};
+    use std::path::Path;
     use sw_session_api::DiskLeftOwned;
 
     #[test]
     fn a_folder_not_made_yet_counts_as_its_parent() {
+        let ask = |at: &Path| match at.to_str() {
+            Some("/disk/project") => Ok(7),
+            Some("/disk" | "/") => Ok(1),
+            _ => Err(ErrorKind::NotFound.into()),
+        };
+        let left = nearest(Path::new("/disk/project/untitled/deeper"), ask);
+        assert_eq!(left.expect("the project's folder is there"), 7);
+        let refused = nearest(Path::new("/disk/project"), |_| Err(ErrorKind::PermissionDenied.into()));
+        assert_eq!(refused.expect_err("no parent is asked").kind(), ErrorKind::PermissionDenied);
+    }
+
+    #[test]
+    fn the_system_answers_for_a_folder_not_made_yet() {
         let root = tempfile::tempdir().expect("a scratch folder");
-        let left = available(&root.path().join("untitled/deeper"));
-        assert!(left.expect("the scratch folder's disk answers") > 0);
+        available(&root.path().join("untitled/deeper")).expect("the scratch folder's disk answers");
     }
 
     #[test]

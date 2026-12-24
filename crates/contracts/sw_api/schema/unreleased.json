@@ -2592,7 +2592,7 @@
       }
     },
     "session.inputs.when_back": {
-      "description": "Sets what happens when the device of `source` is unplugged while it records and comes back (REC-19). `Wait` also ends a wait that runs.",
+      "description": "Sets what happens when the device of `source` is unplugged while it records and comes back (REC-19). `Wait` also ends a wait that runs. It holds until the next recording of the device starts: that one goes on by itself again.",
       "effects": [
         "edit"
       ],

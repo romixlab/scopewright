@@ -17,7 +17,7 @@ use ww_si::{Count, Nanos};
 pub(super) enum Kept {
     /// On the tracks of the session's own recordings.
     Tracks,
-    /// Takes of a sound card, each a run of its own; the card tells the one that runs, while it is open.
+    /// Takes of a sound card, each a run of its own; the card tells the one that runs, `None` while it is not open.
     Takes(Option<Arc<dyn SoundInput>>),
 }
 
@@ -49,8 +49,7 @@ pub(super) fn running_in(session: &Session, kept: &Kept) -> Option<Running> {
 pub(super) fn recording_of(session: &Session, source: &SourceRefOwned, kept: &Kept, runs: bool) -> Option<InputRecording> {
     match kept {
         Kept::Tracks => on_tracks(session, source, runs),
-        // a card that is not open tells nothing of a take that runs
-        Kept::Takes(card) if runs => takes::running(session, source.role.0.as_str(), card.as_deref()?),
+        Kept::Takes(card) if runs => takes::running(session, source.role.0.as_str(), card.as_deref()),
         Kept::Takes(_) => takes::last(session, source.role.0.as_str()),
     }
 }
@@ -107,7 +106,7 @@ mod takes {
     use sw_devices::SoundInput;
     use sw_session_api::InputRecording;
 
-    pub(super) fn running(_session: &Session, _role: &str, _card: &dyn SoundInput) -> Option<InputRecording> {
+    pub(super) fn running(_session: &Session, _role: &str, _card: Option<&dyn SoundInput>) -> Option<InputRecording> {
         None
     }
 
@@ -120,6 +119,7 @@ mod takes {
 /// (REC-19) are told as one, with the number of the last.
 #[cfg(not(target_arch = "wasm32"))]
 mod takes {
+    use crate::sound_take::Gaps;
     use crate::state::Session;
     use eventfull_audio_in::{EventOwned, Rate, StopCauseOwned, TakeOwned};
     use eventfull_audio_record::Recording;
@@ -129,8 +129,7 @@ mod takes {
     use sw_devices::SoundInput;
     use sw_session::RunKind;
     use sw_session_api::InputRecording;
-    use sw_sound::TakeName;
-    use ww_si::units::{Event, Frame, Item};
+    use ww_si::units::{Frame, Item};
     use ww_si::{Count, Nanos};
 
     /// How long `frames` take at `rate`.
@@ -144,52 +143,26 @@ mod takes {
         SessionTime::new(Nanos::new(since.raw().saturating_add(span.get())))
     }
 
-    /// The gaps among `events`, each with the frames before it: where it starts and the frames it lost. A stall, in which
-    /// nothing came, is one too: how much it lost is told by the gap at its end, which is the same one.
-    fn gaps_of<'e>(events: impl Iterator<Item = (Count<Frame, u64>, &'e EventOwned)>) -> Vec<(Count<Frame, u64>, Count<Frame, u64>)> {
-        let mut gaps: Vec<(Count<Frame, u64>, Count<Frame, u64>)> = Vec::new();
-        for (at, event) in events {
-            let lost = match event {
-                EventOwned::Discontinuity { lost, .. } => lost.unwrap_or(Count::new(0)),
-                EventOwned::Overrun { frames, .. } => *frames,
-                EventOwned::Stalled { .. } => Count::new(0),
-                _ => continue,
-            };
-            match gaps.last_mut() {
-                Some((before, so_far)) if *before == at => *so_far = Count::new(so_far.get().saturating_add(lost.get())),
-                _ => gaps.push((at, lost)),
-            }
-        }
-        gaps
-    }
-
-    /// How many gaps there are.
-    fn count(gaps: &[(Count<Frame, u64>, Count<Frame, u64>)]) -> Count<Event, u32> {
-        Count::new(u32::try_from(gaps.len()).unwrap_or(u32::MAX))
-    }
-
-    /// The frames all `gaps` lost, each where it starts and its frames.
-    fn lost(gaps: &[(Count<Frame, u64>, Count<Frame, u64>)]) -> Count<Frame, u64> {
-        Count::new(gaps.iter().map(|(_, lost)| lost.get()).fold(0, u64::saturating_add))
-    }
-
     /// The recording of `card`, under `role`, that runs in `session`: with the take the card tells, or up to the last take
-    /// while the card is away or the next take has no frame yet.
-    pub(super) fn running(session: &Session, role: &str, card: &dyn SoundInput) -> Option<InputRecording> {
-        let take = card.take()?;
+    /// while the card is away, `None`, or the next take has no frame yet.
+    pub(super) fn running(session: &Session, role: &str, card: Option<&dyn SoundInput>) -> Option<InputRecording> {
         let takes = Placed::of(session, role);
+        let Some((card, take)) = card.and_then(|card| Some((card, card.take()?))) else {
+            return takes.of_running();
+        };
         // the card tells its last take until the next one begins
         if let Some(ended) = takes.takes.iter().find(|placed| placed.number == take.number) {
             return Some(takes.joined(takes.read(ended)?.recording));
         }
-        let told = so_far(&take, card.format()?.rate, session.clock.now());
+        let gaps = session.takes.gaps(role, take.number);
+        let gaps = gaps.unwrap_or_else(|| Gaps::of(take.marks.iter().map(|mark| (mark.at, &mark.event))));
+        let told = so_far(&take, gaps, (card.format()?.rate, session.clock.now()));
         let before = if take.length.get() == 0 { takes.before(&told) } else { None };
         Some(takes.joined(before.unwrap_or(told)))
     }
 
-    /// `take` as it is `now`; its gaps are those of the marks the card still keeps.
-    fn so_far(take: &TakeOwned, rate: Rate, now: SessionTime) -> InputRecording {
-        let gaps = gaps_of(take.marks.iter().map(|mark| (mark.at, &mark.event)));
+    /// `take` with its `gaps`, as it is `now`.
+    fn so_far(take: &TakeOwned, gaps: Gaps, (rate, now): (Rate, SessionTime)) -> InputRecording {
         let long = length(take.length, rate);
         let since = SessionTime::new(Nanos::new(now.raw().saturating_sub(long.get())));
         InputRecording {
@@ -197,9 +170,9 @@ mod takes {
             since,
             length: long,
             stored: take.stored,
-            gaps: count(&gaps),
-            lost: length(lost(&gaps), rate),
-            last_gap: gaps.last().map(|(at, _)| after(since, length(*at, rate))),
+            gaps: gaps.count,
+            lost: length(gaps.lost, rate),
+            last_gap: gaps.last.map(|at| after(since, length(at, rate))),
         }
     }
 
@@ -269,12 +242,23 @@ mod takes {
                 Arc::clone(tapes.captures().store())
             };
             let takes = files.into_iter().filter_map(|(tape, run, start, end)| {
-                let source = sw_sound::source_of(&store.run_record(run).ok()?)?;
-                let take = TakeName::of(&source).filter(|take| take.role == role)?;
+                let take = session.takes.name(&store, run).filter(|take| take.role == role)?;
                 Some(Take { number: take.number, run, tape, start, end })
             });
             let takes = takes.collect();
             Self { store, takes, recordings }
+        }
+
+        /// The recording that runs, up to its last take; `None` while it has none.
+        fn of_running(&self) -> Option<InputRecording> {
+            let last = self.takes.iter().max_by_key(|take| take.number.get())?;
+            let holds = |&(tape, start, end): &(TapeId, SessionTime, Option<SessionTime>)| {
+                tape == last.tape && end.is_none() && start.raw() <= last.end.raw()
+            };
+            if !self.recordings.iter().any(holds) {
+                return None;
+            }
+            Some(self.joined(self.read(last)?.recording))
         }
 
         /// `take` alone; `None` for one that cannot be read, which the tape that holds it tells.
@@ -282,7 +266,7 @@ mod takes {
             let recording = Recording::open(&self.store, take.run).ok()?;
             let rate = recording.format().rate;
             let events = recording.events(None).ok()?;
-            let gaps = gaps_of(events.iter().map(|event| (Count::new(event.from), &event.item)));
+            let gaps = Gaps::of(events.iter().map(|event| (Count::new(event.from), &event.item)));
             let end = recording.segments().last().map_or(0, |last| last.first.saturating_add(last.frames.get()));
             let held = self.store.read_run(take.run).ok()?;
             let bytes = recording.tracks().all().into_iter().filter_map(|track| held.track_bytes(track).ok());
@@ -294,9 +278,9 @@ mod takes {
                     since: take.start,
                     length: length(Count::new(end), rate),
                     stored: Count::new(stored),
-                    gaps: count(&gaps),
-                    lost: length(lost(&gaps), rate),
-                    last_gap: gaps.last().map(|(at, _)| after(take.start, length(*at, rate))),
+                    gaps: gaps.count,
+                    lost: length(gaps.lost, rate),
+                    last_gap: gaps.last.map(|at| after(take.start, length(at, rate))),
                 },
                 went: events.iter().any(|event| went(&event.item)),
             })
@@ -345,7 +329,8 @@ mod takes {
             take.length = Count::new(96_000);
             take.marks = vec![gap(24_000, Some(Count::new(4_800))), gap(48_000, None)];
 
-            let told = so_far(&take, Rate::new(48_000), SessionTime::new(Nanos::new(5_000_000_000)));
+            let gaps = Gaps::of(take.marks.iter().map(|mark| (mark.at, &mark.event)));
+            let told = so_far(&take, gaps, (Rate::new(48_000), SessionTime::new(Nanos::new(5_000_000_000))));
 
             assert_eq!((told.number, told.gaps), (Count::new(3), Count::new(2)));
             assert_eq!((told.since.raw(), told.length), (3_000_000_000, SessionSpan::new(2_000_000_000)));
@@ -385,19 +370,6 @@ mod takes {
                 ..take(2, 8_000, 4_000)
             };
             assert_eq!(goes_on(&first, &later).last_gap, Some(at(9_000)), "one after the card was back is later");
-        }
-
-        #[test]
-        fn a_stall_is_a_gap_and_one_with_the_loss_at_its_end() {
-            let stall = EventOwned::Stalled { waited: Nanos::new(30_000_000) };
-            let gap = EventOwned::Discontinuity { at: Index::new(0), lost: Some(Count::new(480)), flagged: true };
-            let started = EventOwned::Started { at: Nanos::new(0) };
-            // the first stall lasts for two waits and loses frames, the second loses none
-            let events = [(0, &started), (1_000, &stall), (1_000, &stall), (1_000, &gap), (9_000, &stall)];
-
-            let gaps = gaps_of(events.into_iter().map(|(at, event)| (Count::new(at), event)));
-
-            assert_eq!(gaps, [(Count::new(1_000), Count::new(480)), (Count::new(9_000), Count::new(0))]);
         }
     }
 }
