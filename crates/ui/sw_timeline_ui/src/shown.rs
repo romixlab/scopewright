@@ -156,9 +156,18 @@ impl<L: PartialEq, S: PartialEq + Clone> Part<L, S> {
     }
 }
 
+/// Whether the timeline's lanes are on screen in a frame.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Lanes {
+    /// They were just drawn.
+    Drawn,
+    /// The timeline's page or window is hidden: nobody holds them, and none is brought on screen before they are drawn.
+    Unseen,
+}
+
 impl Shown {
-    /// A frame of `drawn`, just drawn on the session `commands` show: takes what the shared view holds anew, and sends
-    /// through `api` where the timeline rests, `moving` false. Why a send failed, once.
+    /// A frame of `drawn`, whose `lanes` are on screen or not, on the session `commands` show: takes what the shared view
+    /// holds anew, and sends through `api` where the timeline rests, `moving` false. Why a send failed, once.
     ///
     /// Of a project's timelines only the active one does. One that takes the lead starts anew: it keeps its place and
     /// sends it.
@@ -167,6 +176,7 @@ impl Shown {
         ctx: &egui::Context,
         api: Option<&Api>,
         (commands, drawn, moving): (&Commands, &mut Drawn, bool),
+        lanes: Lanes,
     ) -> Option<String> {
         pointed::sweep(ctx);
         let api = api?;
@@ -181,7 +191,7 @@ impl Shown {
         let feed = self.feed.get_or_insert_with(|| sw_panels::following(api.clone(), |kind| *kind == ChangeKind::View));
         let read = feed.poll(ctx, || view(api)).into_iter().filter_map(Result::ok).last();
         let failed = self.selection.failed().or_else(|| self.window.failed());
-        let holds = held(ctx, drawn.lanes_area);
+        let holds = lanes == Lanes::Drawn && held(ctx, drawn.lanes_area);
         if holds {
             // the person takes over a move under way
             (self.selection.moves, self.window.moves) = (false, false);
@@ -196,7 +206,9 @@ impl Shown {
             let again = (asked.0 != before.0, asked.1 != before.1);
             applied = self.take(ctx, (&read, again, &told), (&mut drawn.view, captures.store(), holds));
         }
-        self.scroll(ctx, drawn);
+        if lanes == Lanes::Drawn {
+            self.scroll(ctx, drawn);
+        }
         if !moving && !holds && !drawn.view.gliding() {
             self.send((api, &told), &drawn.view, captures.store());
         }
