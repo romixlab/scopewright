@@ -14,6 +14,8 @@ const LINKS_MAX: usize = 16;
 const WRITTEN_DEPTH_MAX: usize = 8;
 /// Most elements of a list written out, and most bytes.
 const WRITTEN_ITEMS_MAX: usize = 64;
+/// Most values in one example, over all its levels: lists of lists end there.
+pub(crate) const WRITTEN_VALUES_MAX: usize = 1024;
 /// Most variants or fields the words name.
 const NAMED_MAX: usize = 8;
 /// The largest number whose range the words tell; above it the range is only the storage's.
@@ -246,19 +248,24 @@ impl<'d> Shape<'d> {
     /// An example of a value: what must be there, and no more.
     #[must_use]
     pub fn example(self) -> Value {
-        self.example_within(WRITTEN_DEPTH_MAX)
+        self.example_of(&mut { WRITTEN_VALUES_MAX })
     }
 
-    fn example_within(self, depth: usize) -> Value {
-        let Some(below) = depth.checked_sub(1) else { return Value::Unit };
+    /// An example as [Self::example] that takes its values from the `left` ones, and ends when none is.
+    pub(crate) fn example_of(self, left: &mut usize) -> Value {
+        self.example_within(WRITTEN_DEPTH_MAX, left)
+    }
+
+    fn example_within(self, depth: usize, left: &mut usize) -> Value {
+        let (Some(below), Some(after)) = (depth.checked_sub(1), left.checked_sub(1)) else {
+            return Value::Unit;
+        };
+        *left = after;
         match self.kind() {
             Kind::Quantity => self.quantity().map_or_else(|| Value::Integer(self.number().parse().unwrap_or(1)), Value::Quantity),
-            Kind::Choice => self.example_choice(below),
-            Kind::Map => {
-                let needed = self.members().into_iter().filter(|member| member.is_required);
-                Value::Map(needed.map(|member| (member.name.to_owned(), member.shape.example_within(below))).collect())
-            }
-            Kind::List => self.example_list(below),
+            Kind::Choice => self.example_choice(below, left),
+            Kind::Map => self.example_map(below, left),
+            Kind::List => self.example_list(below, left),
             Kind::Bytes => Value::Text("00".repeat(self.length("minLength", "maxLength", 4) / 2)),
             Kind::Flag => Value::Flag(true),
             Kind::Whole => {
@@ -271,22 +278,39 @@ impl<'d> Shape<'d> {
         }
     }
 
-    fn example_choice(self, below: usize) -> Value {
+    fn example_map(self, below: usize, left: &mut usize) -> Value {
+        let mut fields = Vec::new();
+        for member in self.members().into_iter().filter(|member| member.is_required) {
+            if *left == 0 {
+                break;
+            }
+            fields.push((member.name.to_owned(), member.shape.example_within(below, left)));
+        }
+        Value::Map(fields)
+    }
+
+    fn example_choice(self, below: usize, left: &mut usize) -> Value {
         let variants = self.variants();
         let Some(variant) = variants.iter().find(|variant| variant.inner.is_none()).or(variants.first()) else {
             return Value::Unit;
         };
         match variant.inner {
             None => Value::Text(variant.name.to_owned()),
-            Some(inner) => Value::Map(vec![(variant.name.to_owned(), inner.example_within(below))]),
+            Some(inner) => Value::Map(vec![(variant.name.to_owned(), inner.example_within(below, left))]),
         }
     }
 
-    fn example_list(self, below: usize) -> Value {
+    fn example_list(self, below: usize, left: &mut usize) -> Value {
         let form = self.form();
         let count = form["prefixItems"].as_array().map_or_else(|| self.length("minItems", "maxItems", 1), Vec::len);
-        let elements = (0..count.min(WRITTEN_ITEMS_MAX)).map_while(|place| self.element(place));
-        Value::List(elements.map(|element| element.example_within(below)).collect())
+        let mut elements = Vec::new();
+        for element in (0..count.min(WRITTEN_ITEMS_MAX)).map_while(|place| self.element(place)) {
+            if *left == 0 {
+                break;
+            }
+            elements.push(element.example_within(below, left));
+        }
+        Value::List(elements)
     }
 
     /// `usual`, within the bounds of the type called `least` and `most`.

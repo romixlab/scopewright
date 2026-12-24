@@ -2,7 +2,7 @@
 
 pub mod shape;
 
-use crate::help::shape::{Member, Shape, written};
+use crate::help::shape::{Member, Shape, WRITTEN_VALUES_MAX, written};
 use crate::table::{ANY_INDEX, Command, CommandKind, Table};
 use crate::value::Value;
 use serde_json::Value as Json;
@@ -126,12 +126,14 @@ fn example(path: &str, command: &Command, arguments: &[Member<'_>], value: Optio
 fn given(arguments: &[Member<'_>]) -> String {
     let needed: Vec<_> = arguments.iter().filter(|argument| argument.is_required).collect();
     let is_in_order = arguments.iter().take(needed.len()).all(|argument| argument.is_required);
+    // one limit for all of them
+    let mut left = WRITTEN_VALUES_MAX;
+    let examples = needed.iter().map(|argument| (argument.name.to_owned(), argument.shape.example_of(&mut left)));
+    let examples: Vec<(String, Value)> = examples.collect();
     if is_in_order {
-        needed.iter().map(|argument| written(&argument.shape.example())).collect::<Vec<_>>().join(", ")
+        examples.iter().map(|(_, value)| written(value)).collect::<Vec<_>>().join(", ")
     } else {
-        written(&Value::Map(
-            needed.iter().map(|argument| (argument.name.to_owned(), argument.shape.example())).collect(),
-        ))
+        written(&Value::Map(examples))
     }
 }
 

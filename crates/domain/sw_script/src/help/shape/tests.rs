@@ -81,3 +81,22 @@ fn a_length_from_a_device_is_bounded() {
 fn a_key_rhai_keeps_for_itself_is_quoted() {
     assert_eq!([key("name"), key("default"), key("a b")], ["name", r#""default""#, r#""a b""#]);
 }
+
+/// How many values `value` is made of.
+fn count(value: &Value) -> usize {
+    1 + match value {
+        Value::List(values) => values.iter().map(count).sum(),
+        Value::Map(fields) => fields.iter().map(|(_, value)| count(value)).sum(),
+        _ => 0,
+    }
+}
+
+#[test]
+fn lists_of_lists_have_one_limit_together() {
+    let nested = |doc: Json| json!({ "type": "array", "minItems": 64, "items": doc });
+    // 64 times 64 times 64 numbers without the limit
+    let doc = nested(nested(nested(json!({ "type": "integer" }))));
+    let example = Shape::of(&doc).example();
+    assert!(count(&example) <= WRITTEN_VALUES_MAX, "{} values", count(&example));
+    assert!(count(&example) > WRITTEN_ITEMS_MAX, "it is no empty list");
+}
