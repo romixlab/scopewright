@@ -185,6 +185,14 @@ impl Lab {
         self.bench.served.session().jobs().one(&self.cx, job.expect("it has a job")).await.expect("listed")
     }
 
+    /// Why lanes of scripts have no result, as the timeline marks them.
+    async fn trouble(&self) -> Vec<String> {
+        let jobs = self.bench.served.session().jobs().list(&self.cx).await.expect("listed").into_inner();
+        let known = sw_jobs::Known { scripted: self.all().await, ..sw_jobs::Known::default() };
+        let told = sw_jobs::without_result(&known, &jobs).into_iter();
+        told.map(|(_, _, why)| why.to_string()).collect()
+    }
+
     /// The menu entry of `script` on the lane of `track`.
     async fn entry(&self, track: TrackId, script: ScriptId) -> AnalysisOfferOwned {
         assert_matches_the_menu(&self.bench, &self.cx, track).await;
@@ -351,6 +359,56 @@ async fn while_its_input_records_a_script_runs_at_most_once_a_second() {
     assert_eq!(lab.language.runs(), 3, "the last run reads the end without waiting");
     let last = lab.one().await;
     assert!(lab.shows(last.output) && !lab.shows(first.output), "one result shows");
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_error_while_its_input_records_is_told_and_the_script_runs_again() {
+    let lab = Lab::on(Bench::new());
+    let script = lab.script("mean").await;
+    let (capture, mut writer, input) = converter(&lab.bench, 1);
+    let job = lab.try_start(input, script, "").await.expect("begun");
+    a_round().await;
+    assert_eq!(lab.language.runs(), 1, "over a recording with no sample yet");
+    assert_eq!(lab.job(Some(job)).await.state, JobStateOwned::Running, "the job goes on");
+    let told = lab.trouble().await;
+    assert!(
+        told.iter().all(|why| why.contains("line 3: no sample")) && !told.is_empty(),
+        "its lane says why: {told:?}"
+    );
+
+    writer.push_samples(&(0..10).collect::<Vec<i16>>()).expect("written");
+    tokio::time::advance(Duration::from_millis(1_001)).await;
+    a_round().await;
+    assert_eq!(lab.language.runs(), 2, "again once there are samples");
+    assert_eq!(lab.one().await.revision, ScriptRevision(1), "and it shows what it made");
+    assert_eq!(lab.trouble().await, Vec::<String>::new(), "the error is over");
+
+    drop(writer);
+    capture.close().expect("closed");
+    assert_eq!(lab.bench.ended(job).await, JobStateOwned::Done);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_script_that_keeps_failing_waits_longer_each_time_and_fails_with_the_recording() {
+    let lab = Lab::on(Bench::new());
+    let script = lab.script("broken").await;
+    let (capture, mut writer, input) = converter(&lab.bench, 1);
+    let job = lab.try_start(input, script, "").await.expect("begun");
+    let mut runs = Vec::new();
+    for n in 0..16_i16 {
+        a_round().await;
+        runs.push(lab.language.runs());
+        writer.push_samples(&(n * 10..n * 10 + 10).collect::<Vec<i16>>()).expect("written");
+        a_round().await;
+        tokio::time::advance(Duration::from_millis(1_001)).await;
+    }
+    assert_eq!(runs, [1, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 4, 4, 5], "after 1, 2, 4 and 8 seconds");
+
+    drop(writer);
+    capture.close().expect("closed");
+    a_round().await;
+    lab.bench.ended(job).await;
+    assert_eq!(why(&lab.job(Some(job)).await), "line 3: not a word it knows", "no more input comes");
 }
 
 #[tokio::test(start_paused = true)]

@@ -5,12 +5,14 @@
 //! writes a finished run, and that run takes the place of the one before. So an error, a stop or a new text leaves what
 //! was there, and the lane says that it is of an older text ([ScriptedInfoOwned::revision]).
 //!
-//! A script is run again when its input grows, its settings change or its text changes. A text that failed is not run
-//! again before it changes ([Scripted::tried]). A script that waits for its first Run is never started, whoever asks:
+//! A script is run again when its input grows, its settings change or its text changes. A text that failed over an input
+//! that ended is not run again before it changes ([Scripted::tried]); while the input grows, its lane tells the error
+//! and the next samples run it again ([tries]). A script that waits for its first Run is never started, whoever asks:
 //! its lane has a job that failed with the reason ([wait]). The first Run calls [text_changed].
 
 mod menu;
 mod samples;
+mod tries;
 mod write;
 
 pub use menu::{COMPUTE, REMOVE, chosen};
@@ -19,6 +21,7 @@ pub(crate) use menu::{analyse_entries, settings_entries};
 use crate::analysis::whole::{self, Came, Live, New};
 use crate::analysis::{self, Found, Kind, On, Window, lane, span};
 use crate::jobs::{Ended, Stop};
+use crate::why::failing;
 use crate::work::{Host, Reply, bounded, settings_refused};
 use samples::StoreSamples;
 use std::sync::Arc;
@@ -30,6 +33,7 @@ use sw_producers::series::Series;
 use sw_script::{Go, Language, Limits, MadeData, MadeTrack, Samples, Value};
 use sw_script_api::{ScriptId, ScriptRevision};
 use sw_session_api::{ChangeKind, JobId, ResultLane, ScriptedInfoOwned, ScriptedSettingsOwned, SessionError};
+use tries::Tries;
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
 use ww_si::Count;
@@ -464,13 +468,18 @@ fn spawn<H: Host>((session, actor): (&Arc<H>, ActorId), captures: Captures, task
 async fn run<H: Host>(session: &H, captures: &Captures, (task, mut output): (Task, RunId)) {
     let ended = rounds(session, captures, (&task, &mut output)).await;
     if let Err(why) = &ended {
-        logweaver_marks::warn!(
-            name: "script.analysis_failed",
-            "an analysis script failed: {why}",
-            why: str = bounded::<LOGGED_MAX>(why).as_str()
-        );
+        log_failed(why);
     }
     finish((session, captures), (task.job, output), ended);
+}
+
+/// Tells the app's own log `why` a call failed.
+fn log_failed(why: &str) {
+    logweaver_marks::warn!(
+        name: "script.analysis_failed",
+        "an analysis script failed: {why}",
+        why: str = bounded::<LOGGED_MAX>(why).as_str()
+    );
 }
 
 /// Ends job `job`, whose part shows `output`: `true` with all its work done, `false` once it was asked to stop, or why
@@ -490,25 +499,42 @@ fn finish<H: Host>((session, captures): (&H, &Captures), (job, output): (JobId, 
 }
 
 /// Calls the script of `task` until its input is all there: `true`; `false` once the job is asked to stop. While the input
-/// is recorded it is called again when that holds more, at most once in [Host::pause]. `output` is what its part shows.
+/// is recorded it is called again when that holds more, at most once in [Tries::pause], also after an error: more samples
+/// may be what it lacks. `output` is what its part shows.
 async fn rounds<H: Host>(session: &H, captures: &Captures, (task, output): (&Task, &mut RunId)) -> Result<bool, String> {
     let mut live = Live::of(captures, task.input, task.window.read.map(TickSpan::end));
+    let mut tries = Tries::default();
     loop {
         if task.stop.asked() {
             return Ok(false);
         }
         // both before the call: what comes while the script runs is read by the next
         let grows = live.grows(session, captures);
-        let pause = session.pause();
-        let Some(made) = task.call(captures)? else { return Ok(false) };
-        if !show(session, captures, (task, &mut *output), (made, !grows))? {
-            return Ok(false);
-        }
-        if !grows {
-            return Ok(true);
-        }
-        session.work().jobs().progress(task.job, analysis::Done::bounded(1000).unbounded(), FOLLOWING);
+        let pause = session.pause(tries.pause());
+        let phase = match try_once(session, captures, (task, &mut *output), !grows) {
+            Ok(true) if grows => {
+                tries.worked();
+                FOLLOWING.to_owned()
+            }
+            Err(why) if grows => {
+                tries.failed();
+                log_failed(&why);
+                failing(&why)
+            }
+            ended => return ended,
+        };
+        session.work().jobs().progress(task.job, analysis::Done::bounded(1000).unbounded(), &phase);
+        session.note(ChangeKind::Jobs);
         live.more(captures, &task.stop, pause).await;
+    }
+}
+
+/// Calls the script of `task` over what its input holds now, for the `last` time or not, and shows what it made: `false`
+/// once the job is asked to stop.
+fn try_once<H: Host>(session: &H, captures: &Captures, (task, output): (&Task, &mut RunId), last: bool) -> Result<bool, String> {
+    match task.call(captures)? {
+        Some(made) => show(session, captures, (task, output), (made, last)),
+        None => Ok(false),
     }
 }
 

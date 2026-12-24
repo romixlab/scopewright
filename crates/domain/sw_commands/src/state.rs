@@ -26,9 +26,6 @@ use ww_si::{Index, Nanos, Secs};
 /// Most callers that follow the presence at once; one more replaces the oldest.
 pub const PRESENCE_WATCHERS_MAX: usize = 16;
 
-/// The least time between two calls of an analysis script over a run still recorded: a second.
-const SCRIPT_PAUSE: Nanos<i64> = Nanos::new(1_000_000_000);
-
 /// What the process counts across its sessions.
 #[derive(Default)]
 pub(crate) struct Counts {
@@ -488,8 +485,8 @@ impl Host for Session {
         })
     }
 
-    fn pause(&self) -> wire_weaver::call::BoxFuture<'static, ()> {
-        let until = self.clock.now().raw().saturating_add(SCRIPT_PAUSE.get());
+    fn pause(&self, long: Nanos<i64>) -> wire_weaver::call::BoxFuture<'static, ()> {
+        let until = self.clock.now().raw().saturating_add(long.get());
         self.clock.sleep_until(sw_api_types::SessionTime::new(Nanos::new(until)))
     }
 

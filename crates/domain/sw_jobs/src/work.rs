@@ -12,6 +12,7 @@ use sw_settings::{AnalysisSettings, Bytes};
 use wire_weaver::call::{BoxFuture, CallError};
 use ww_api::prelude::MaxLen;
 use ww_api::ww_error::{CommonErrorOwned, DetailOwned};
+use ww_si::Nanos;
 use ww_snapshots::Resolver;
 
 /// What a session command answers.
@@ -51,9 +52,9 @@ pub trait Host: Send + Sync + 'static {
     /// or this build no language.
     fn script(&self, script: ScriptId) -> Option<Source>;
 
-    /// Ends a second after this call: how long an analysis script waits at least between two calls over a run still
+    /// Ends `long` after this call: how long an analysis script waits at least between two calls over a run still
     /// recorded (SCR-4).
-    fn pause(&self) -> BoxFuture<'static, ()>;
+    fn pause(&self, long: Nanos<i64>) -> BoxFuture<'static, ()>;
 
     /// A job of `actor` ended: its slot is free for a part that waits, and a result that reads its output may follow
     /// it. A session brings the lanes of every analysis up to their runs here (TL-244).
