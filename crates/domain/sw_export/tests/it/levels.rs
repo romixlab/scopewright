@@ -130,7 +130,7 @@ fn a_level_is_not_carried_over_what_was_not_recorded() {
 }
 
 #[test]
-fn a_recording_that_goes_on_ends_at_its_last_edge() {
+fn a_recording_that_goes_on_ends_one_tick_past_its_last_edge() {
     let captures = session();
     let mut capture = captures.begin(1).expect("a run");
     let run = capture.id();
@@ -138,7 +138,7 @@ fn a_recording_that_goes_on_ends_at_its_last_edge() {
     captures.show_open(run, &[track], (captures.clock().key(), Tick(0))).expect("shown");
     let (given, end) = changes(&captures, &levels(&[TrackRef { run, track }], None));
     let expected = [(0, 0, NotRecorded), (0, 10, High), (0, 40, Low)];
-    assert_eq!((given.get(..3), end), (Some(&expected[..]), 40), "{given:?}");
+    assert_eq!((given.get(..3), end), (Some(&expected[..]), 41), "{given:?}");
     assert!(given.iter().skip(3).all(|(_, tick, _)| *tick <= end), "nothing past the end: {given:?}");
     capture.close().expect("closed");
 }
