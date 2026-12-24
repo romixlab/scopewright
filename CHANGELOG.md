@@ -125,6 +125,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - An agent's grants, tabs and scripts end with its program; a new agent under its name starts with none (AI-32).
 - - One tile's agent has at most 8 connections; agents of other PCs take no places of this PC's (AI-32).
 - - An agent on another PC connects with its token whatever other connections came from its address (AI-32).
+- - App and agent on another PC prove their token to each other and never send it (AI-32).
+- - The token of an agent on another PC holds for the address that used it first (AI-32).
 
 ## [0.35.0] - 2026-12-23
 

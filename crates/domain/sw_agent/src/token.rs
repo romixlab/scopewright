@@ -35,11 +35,15 @@ pub struct Token([u8; 16]);
 /// Compares every byte whatever the first ones are, so the time it takes tells nothing about the token.
 impl PartialEq for Token {
     fn eq(&self, other: &Self) -> bool {
-        let pairs = self.0.iter().zip(&other.0);
-        // hidden from the optimiser, which could stop at the first difference
-        let differs = pairs.fold(0, |differs, (a, b)| core::hint::black_box(differs | (a ^ b)));
-        differs == 0
+        is_same(&self.0, &other.0)
     }
+}
+
+/// Whether `a` and `b`, of one length, have the same bytes; it looks at all of them in any case.
+pub(crate) fn is_same(a: &[u8], b: &[u8]) -> bool {
+    // hidden from the optimiser, which could stop at the first difference
+    let differs = a.iter().zip(b).fold(0, |differs, (a, b)| core::hint::black_box(differs | (a ^ b)));
+    differs == 0
 }
 
 impl Eq for Token {}

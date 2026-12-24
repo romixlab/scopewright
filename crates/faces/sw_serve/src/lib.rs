@@ -12,6 +12,7 @@
 
 mod bridge;
 mod greeting;
+mod handshake;
 mod host;
 mod marks;
 mod outside;

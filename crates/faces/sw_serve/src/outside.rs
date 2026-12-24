@@ -1,11 +1,10 @@
 //! The way in from other PCs, open while an agent runs on one (AI-32).
 //!
-//! The app listens on its address in the tailnet alone, whose WireGuard encrypts the way. Every connection says the token of a
-//! tile before anything else of it is read, and the tile's agent must run on another PC: there is no client without a tile
-//! here. A wrong token slows the connection that said it and no other.
+//! The app listens on its address in the tailnet alone, whose WireGuard encrypts the way. Every connection proves that it
+//! knows the token of a tile before anything else of it is read ([handshake]), and the tile's agent must run on another PC:
+//! there is no client without a tile here. A wrong token slows the connection that said it and no other.
 
-use crate::greeting;
-use crate::host::refusal;
+use crate::handshake;
 use crate::marks;
 use crate::waiting::{Tries, Waiting};
 use core::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
@@ -13,7 +12,7 @@ use core::time::Duration;
 use std::io;
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::time::Instant;
-use sw_agent::{Door, DoorError, Held, HoldError, Opened};
+use sw_agent::{Door, DoorError, Held, Opened};
 use sw_mcp::McpFace;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::runtime::Handle;
@@ -181,14 +180,10 @@ struct Gate {
 }
 
 impl Gate {
-    /// The seat of the token that `stream` says. A wrong one is told nothing, and only after a pause: that slows whoever
+    /// The seat of the token that the other end of `stream` knows. A wrong one is told nothing, and only after a pause: that slows whoever
     /// guesses, and nobody else from the same address.
     async fn held(&self, stream: &mut TcpStream, peer: IpAddr) -> Option<Held> {
-        let held = match greeting::read_tile(stream).await {
-            Ok(token) => self.face.agents().hold_outside(&token).map_err(HoldError::text),
-            Err(error) => Err(refusal(error.kind())),
-        };
-        let why = match held {
+        let why = match handshake::meet_agent(stream, self.face.agents(), peer).await {
             Ok(held) => return Some(held),
             Err(why) => why,
         };
@@ -200,7 +195,7 @@ impl Gate {
         None
     }
 
-    /// One connection of `peer`, from its token to its end; `place` is given up once the token was good.
+    /// One connection of `peer`, from its proof to its end; `place` is given up once the token was good.
     async fn serve(&self, mut stream: TcpStream, peer: IpAddr, place: oneshot::Receiver<()>) {
         let held = tokio::select! {
             biased;

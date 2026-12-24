@@ -78,6 +78,24 @@ fn an_agent_there_joins_the_session_through_the_bridge_it_finds() {
 }
 
 #[test]
+fn an_agent_there_joins_the_session_without_a_scopewright_there() {
+    let bench = Bench::new();
+    let bin = bench.folder.path().join("bin");
+    std::fs::create_dir(&bin).expect("a scratch folder");
+    script(&bin.join("scopewright"), "exit 1\n");
+    // As socat connects, with what every PC of the tests has.
+    let socat = "[ \"$1\" = - ] || exit 1\nat=${2#TCP:}\nexec bash -c 'exec 5<>\"/dev/tcp/$1/$2\"; cat <&5 & cat >&5; kill $!' - \"${at%:*}\" \"${at##*:}\"\n";
+    script(&bin.join("socat"), socat);
+    let command = format!("PATH={}:$PATH {FAKE} --server $SCOPEWRIGHT_MCP", bin.display());
+    with_remote(&bench, Preset::Other, command);
+    let mut h = bench.tile();
+    looked(&mut h);
+    press(&mut h, "mine", 0);
+    shown(&mut h, "ready");
+    assert_eq!(bench.actors(), ["person", "Command@build"]);
+}
+
+#[test]
 fn the_token_is_in_no_argument_and_its_folder_goes_with_the_agent() {
     let bench = Bench::new();
     let command = "echo token=$SCOPEWRIGHT_TILE run=$SCOPEWRIGHT_RUN; ls -ld $SCOPEWRIGHT_RUN; echo here=$(pwd) end; cat";

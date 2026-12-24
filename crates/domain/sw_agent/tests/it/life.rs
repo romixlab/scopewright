@@ -1,6 +1,7 @@
 //! Seats, tokens and ends.
 
 use crate::support::{Clock, Counted, start, token};
+use core::net::IpAddr;
 use futures_lite::future::{block_on, poll_once};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -396,4 +397,18 @@ fn one_tile_has_so_many_connections_and_no_more() {
     assert_eq!(agents.hold(&token(1)).err(), Some(HoldError::Full));
     held.pop();
     assert!(agents.hold(&token(1)).is_ok(), "one that ended leaves its place");
+}
+
+#[test]
+fn a_token_holds_for_the_address_that_used_it_first() {
+    let agents = Agents::default();
+    let there = Seat { host: Some("build".to_owned()), ..seat(1) };
+    let _shown = agents.sit(there, token(1)).expect("room");
+    let (first, other) = (IpAddr::from([100, 64, 0, 1]), IpAddr::from([100, 64, 0, 2]));
+    drop(agents.hold_outside(&token(1), first).expect("it runs"));
+    assert_eq!(agents.hold_outside(&token(1), other).err(), Some(HoldError::Elsewhere));
+    assert!(agents.hold_outside(&token(1), first).is_ok(), "it may connect again");
+    let (_here, _program) = start(&agents, 2, 1);
+    assert_eq!(agents.hold_outside(&token(2), first).err(), Some(HoldError::Unknown), "an agent of this PC");
+    assert!(agents.labelled(&token(1).label()).is_some() && agents.labelled(&token(2).label()).is_none());
 }

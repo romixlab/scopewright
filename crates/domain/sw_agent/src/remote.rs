@@ -9,6 +9,7 @@
 //! once the command ends. The command finds them in its environment ([ADDRESS_VARIABLE] and the ones beside it).
 
 use crate::command::{SERVER, claude_talk, codex_talk};
+use crate::remote_bridge::bridge;
 use crate::{Command, Conversation, Preset, TILE_VARIABLE, Token, WINDOW_VARIABLE};
 use serde::{Deserialize, Serialize};
 use std::net::SocketAddr;
@@ -269,31 +270,6 @@ fn start(trip: &Trip<'_>) -> String {
     };
     let talk: String = talk.iter().map(|word| format!(" {}", quoted(word))).collect();
     format!("cd -- {} || exit 1\n{command}{server}{talk}\n", folder_word(&trip.remote.folder))
-}
-
-/// The agent's MCP server there: Scopewright's own bridge where it is installed and knows the way, else `socat` or `nc`.
-///
-/// It reads the token from the folder of the start: an agent may hand its servers no variable.
-fn bridge(address: SocketAddr) -> String {
-    let (ip, port) = (address.ip(), address.port());
-    format!(
-        r#"{ADDRESS_VARIABLE}={address}
-{TILE_VARIABLE}=$(cat "${{0%/*}}/token") || exit 1
-export {ADDRESS_VARIABLE} {TILE_VARIABLE}
-if command -v scopewright >/dev/null 2>&1 && scopewright mcp --help 2>/dev/null | grep -q {ADDRESS_VARIABLE}; then
-  exec scopewright mcp
-fi
-talk() {{ printf 'SCOPEWRIGHT-TILE %s\n' "${TILE_VARIABLE}"; exec cat; }}
-if command -v socat >/dev/null 2>&1; then
-  talk | socat - TCP:{address}
-elif command -v nc >/dev/null 2>&1; then
-  if nc -h 2>&1 | grep -q -e -N; then talk | nc -N {ip} {port}; else talk | nc {ip} {port}; fi
-else
-  echo 'Scopewright: this PC has none of scopewright, socat and nc' >&2
-  exit 1
-fi
-"#
-    )
 }
 
 /// What `ssh` runs.

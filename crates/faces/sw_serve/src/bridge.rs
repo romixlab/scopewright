@@ -1,6 +1,7 @@
 //! The bridge from stdio to a running app's socket, for an agent that starts its MCP server as a program.
 
 use crate::greeting;
+use crate::handshake::{self, MeetError};
 use crate::window::{Window, socket_dir};
 use std::ffi::OsString;
 use std::io;
@@ -95,10 +96,15 @@ where
 {
     let connecting = timeout(CONNECT_WAIT_MAX.into(), TcpStream::connect(address)).await;
     let far = |error| BridgeError::Far(address, error);
-    let stream = connecting.map_err(|late| far(late.into()))?.map_err(far)?;
+    let mut stream = connecting.map_err(|late| far(late.into()))?.map_err(far)?;
     // Only a delay is lost without it.
     let _no_delay = stream.set_nodelay(true);
-    carry(stream, Some(token), input, output).await
+    handshake::meet_app(&mut stream, &token).await.map_err(|why| match why {
+        MeetError::Lost(error) => BridgeError::Lost(error),
+        MeetError::Closed => BridgeError::Closed,
+        MeetError::Unproven => BridgeError::Stranger(address),
+    })?;
+    carry(stream, None, input, output).await
 }
 
 /// Says `token` to the app at the other end of `stream`, then copies both ways until one ends.
@@ -144,6 +150,8 @@ pub enum BridgeError {
     Connect(io::Error),
     /// The app of another PC does not answer at this address.
     Far(SocketAddr, io::Error),
+    /// What answers at this address is not the app that started the agent. It was told nothing of the agent.
+    Stranger(SocketAddr),
     /// The window closed.
     Closed,
     /// A read or a write failed.
@@ -164,6 +172,7 @@ impl core::fmt::Display for BridgeError {
                     "Scopewright does not answer at {address}: {error}. A firewall or the tailnet's rules may be in the way"
                 )
             }
+            Self::Stranger(address) => write!(f, "what answers at {address} is not the Scopewright that started this agent"),
             Self::Closed => write!(f, "Scopewright closed the connection"),
             Self::Lost(error) => write!(f, "the connection to Scopewright was lost: {error}"),
         }
@@ -174,7 +183,7 @@ impl core::error::Error for BridgeError {
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Folder(error) | Self::Connect(error) | Self::Far(_, error) | Self::Lost(error) => Some(error),
-            Self::Variable(_) | Self::NoWindow(_) | Self::Closed => None,
+            Self::Variable(_) | Self::NoWindow(_) | Self::Stranger(_) | Self::Closed => None,
         }
     }
 }

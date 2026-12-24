@@ -82,10 +82,47 @@ async fn nothing_gets_in_without_the_token_of_an_agent_on_another_pc() {
     let hello = br#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}"#;
     assert!(is_turned_away(door.address, &[hello.as_slice(), b"\n"].concat()).await, "MCP without a token");
     for token in [3, 5] {
-        let line = format!("SCOPEWRIGHT-TILE {}\n", Token::new([token; 16]).to_text());
-        assert!(is_turned_away(door.address, line.as_bytes()).await, "the token of tile {token}");
+        let (_stdio, ended) = bridged(door.address, token);
+        assert!(matches!(ended.await.expect("no panic"), Err(BridgeError::Closed)), "the token of tile {token}");
     }
+    let line = format!("SCOPEWRIGHT-TILE {}\n", Token::new([4; 16]).to_text());
+    assert!(is_turned_away(door.address, line.as_bytes()).await, "a token said is none proven");
     assert_eq!(bench.actors(), 1, "only the person");
+}
+
+#[tokio::test]
+async fn who_knows_a_tokens_label_alone_gets_an_answer_and_no_session() {
+    let bench = Bench::new();
+    let _host = bench.host();
+    let _there = seated(&bench, 4, Some("build"));
+    let door = opened(&bench);
+    let mut stream = TcpStream::connect(door.address).await.expect("the port is open");
+    let (label, nonce) = (Token::new([4; 16]).label(), Token::new([1; 16]).to_text());
+    let said = format!("SCOPEWRIGHT-AGENT {label} {nonce}\nSCOPEWRIGHT-PROOF {}\n", "0".repeat(64));
+    stream.write_all(said.as_bytes()).await.expect("it listens");
+    let mut answer = String::new();
+    stream.read_to_string(&mut answer).await.expect("text");
+    assert!(answer.starts_with("SCOPEWRIGHT-APP ") && answer.lines().count() == 1, "{answer}");
+    assert_eq!(bench.actors(), 1, "only the person");
+}
+
+#[tokio::test]
+async fn the_bridge_tells_whoever_else_listens_nothing_of_the_agent() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("a free port");
+    let address = listener.local_addr().expect("it has one");
+    let (mut stdio, ended) = bridged(address, 4);
+    stdio.write_all(b"from the agent\n").await.expect("room");
+    let (mut stream, _) = listener.accept().await.expect("it connects");
+    let mut heard = vec![0; 1024];
+    let len = stream.read(&mut heard).await.expect("the first line");
+    let answer = format!("SCOPEWRIGHT-APP {} {}\n", Token::new([1; 16]).to_text(), "0".repeat(64));
+    stream.write_all(answer.as_bytes()).await.expect("it reads");
+    assert!(matches!(ended.await.expect("no panic"), Err(BridgeError::Stranger(at)) if at == address));
+    heard.truncate(len);
+    stream.read_to_end(&mut heard).await.expect("it closed");
+    let heard = String::from_utf8(heard).expect("text");
+    assert!(heard.starts_with("SCOPEWRIGHT-AGENT ") && heard.lines().count() == 1, "{heard}");
+    assert!(!heard.contains(&Token::new([4; 16]).to_text()));
 }
 
 #[tokio::test]

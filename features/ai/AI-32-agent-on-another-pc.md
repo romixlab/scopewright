@@ -4,9 +4,12 @@ title: Agent on another PC
 status: done
 summary: A tile starts an agent on another PC over ssh; it works on the tile's project through the tailnet.
 code:
+  - crates/domain/sw_agent/src/proof.rs
   - crates/domain/sw_agent/src/remote.rs
+  - crates/domain/sw_agent/src/remote_bridge.rs
   - crates/domain/sw_agent/src/life/door.rs
   - crates/domain/sw_commands/src/reaching.rs
+  - crates/faces/sw_serve/src/handshake.rs
   - crates/faces/sw_serve/src/outside.rs
   - crates/faces/sw_serve/src/bridge.rs
   - crates/ui/sw_agent_ui/src/start/remote.rs
@@ -32,14 +35,19 @@ tests:
 
 - The way back goes over the tailnet. The app listens on its tailnet address alone, from `mcp.remote_port` (47290) up, while
   a remote agent runs; with none, nothing listens.
-- The MCP server there is `scopewright mcp` where it is installed and new enough, else `socat` or `nc`.
+- The MCP server there is `scopewright mcp` where it is installed and new enough, else `socat` or `nc` with `sha256sum`,
+  `shasum` or `openssl`.
 - The agent is named with its PC, `Claude@build-1`, and its start text says that it sees that PC's files, not this one's.
 - A lost connection ends the agent. The tile says so, and Resume goes on with the conversation by its id.
 - The start is disabled with the reason: no ssh, no tailnet, or agents turned off in the settings.
 
 What guards the port:
 
-- A connection says the token of a running remote tile first, within 5 seconds, or it is closed. Nothing else is read before.
+- A connection first proves within 10 seconds that it knows the token of a running remote tile, or it is closed. Nothing
+  else is read before.
+- The app proves the same to the bridge before that, by SHA-256 over the token and a random number of each end. The token
+  itself is never sent over the connection, and a bridge that reached another program tells it nothing.
+- A token holds for the address that used it first, until its program ends.
 - A token of an agent of this PC opens nothing from outside.
 - The right token always gets in. A wrong one is closed without a word after a second, which slows no other connection, also
   none of the same address. The log tells 10 a minute of each address.
