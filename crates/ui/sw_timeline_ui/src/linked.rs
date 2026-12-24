@@ -269,7 +269,8 @@ impl Reading {
         let shift = shift_of(captures, counts)?.ok_or(TableError::OtherClock { track: track.track, clock: counts })?;
         let held = store.read_run(track.run)?;
         let decoder = commands.item_decoders().for_run_track(&def.items, RunAt::new(track.run, &held));
-        Ok(Self { store, track, decoder, label: def.label.clone(), clock, shift })
+        let label = crate::names::lane_name(captures, track.track);
+        Ok(Self { store, track, decoder, label, clock, shift })
     }
 
     /// The run of the track, held for reading.

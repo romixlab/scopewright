@@ -108,6 +108,8 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [AI-34 Lasso for an agent](features/ai/AI-34-lasso.md): The person draws around anything in any window, and an agent gets it as a link on its prompt.
 - ✅ [AI-35 Find what is meant](features/ai/AI-35-find-what-is-meant.md): An agent gets the tracks, time and items that a person selected, a link leads to or a lane's name means.
 - ✅ [AI-36 Questions over the project](features/ai/AI-36-questions-over-the-tape.md): An agent asks the open project eventfull's questions, such as what a result was made from, its layers, storage or statistics.
+- ✅ [AI-39 Commands not built are marked](features/ai/AI-39-commands-not-built.md): A command of the contract this build refuses is marked in list and in the first line of describe, with what works today.
+- ✅ [AI-40 Commands told in short](features/ai/AI-40-describe-in-short.md): Describe tells commands in short, several at once and each shared type once, the whole schema on request; an error says what it means.
 
 ## Devices (`DEV`)
 

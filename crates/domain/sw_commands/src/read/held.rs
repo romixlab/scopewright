@@ -11,10 +11,10 @@ use core::ops::Range;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use sw_api_types::{LookupError, RoleOwned, RunId, SourceRefOwned, TapeId, TrackId, TrackRef};
-use sw_capture::eventfull_store::describe::track_def_id;
-use sw_capture::eventfull_store::{RunSnapshot, Store, StoreError};
+use sw_capture::eventfull_store::describe::{is_grid, track_def_id};
+use sw_capture::eventfull_store::{RunSnapshot, Store, StoreError, Tracks};
 use sw_capture::{Clock, ClockKey, DEVICE_DIMENSION, DeviceSource, Placement, StoreNote, Tick, Ticks, TrackShape};
-use sw_capture_api::{TrackInfoOwned, TrackKind};
+use sw_capture_api::{COMPUTED_FROM_MAX, TrackInfoOwned, TrackKind};
 use sw_describe::Describers;
 use sw_items::act::WHO_LABEL;
 use sw_items::i2c::{BUS_DIMENSION, I2C_LABEL};
@@ -30,6 +30,8 @@ use ww_tape::{Ends, EventsDef, ItemsOwned, TrackDefOwned, TrackKindOwned, TrackR
 pub(super) struct Held {
     store: Arc<Store>,
     placement: Arc<Placement>,
+    /// The timeline's lanes, which name the tracks.
+    lanes: Arc<Tracks>,
     /// Which runs show each track on the timeline.
     shown: BTreeMap<TrackId, BTreeSet<RunId>>,
     /// The runs of the tapes, oldest tape first, then those on no tape.
@@ -97,19 +99,24 @@ impl Held {
     /// An internal error when the store does not read.
     pub(super) fn of(session: &Session) -> super::Reply<Self> {
         let now = Tick(session.clock.now().raw());
-        let (store, placement, mut runs) = {
+        let (captures, mut runs) = {
             let tapes = session.tapes();
-            let captures = tapes.captures();
-            (Arc::clone(captures.store()), captures.placement(), of_tapes(&tapes, now))
+            (tapes.captures().clone(), of_tapes(&tapes, now))
         };
+        let (store, placement) = (Arc::clone(captures.store()), captures.placement());
+        let lanes = captures.lanes().map_err(|error| unread(&error))?;
         let on_tapes: BTreeSet<RunId> = runs.iter().map(|run| run.id).collect();
         let written = store.snapshot().map_err(|error| unread(&error))?.runs;
         let kept = store.project().state();
-        let others = kept.runs.iter().filter(|(id, run)| !run.hidden && !run.removed && !on_tapes.contains(id));
-        runs.extend(others.map(|(id, _)| HeldRun::on_no_tape(*id, written.contains_key(id))));
+        // the project's state does not have the results kept in memory alone, which the timeline shows (TL-230)
+        let unsaved = store.unsaved_runs().into_iter().filter_map(|id| Some((id, store.run_state(id)?)));
+        let mut others: BTreeMap<RunId, _> = kept.runs.iter().map(|(id, run)| (*id, run.clone())).collect();
+        others.extend(unsaved);
+        let others = others.into_iter().filter(|(id, run)| !run.hidden && !run.removed && !on_tapes.contains(id));
+        runs.extend(others.map(|(id, _)| HeldRun::on_no_tape(id, written.contains_key(&id))));
         let shown = store.all_layers().into_iter();
         let shown = shown.map(|(track, layers)| (track, layers.iter().map(|layer| layer.run).collect())).collect();
-        Ok(Self { store, placement, shown, runs })
+        Ok(Self { store, placement, lanes, shown, runs })
     }
 
     /// Its runs, those before the one that holds `after` left out.
@@ -137,6 +144,7 @@ impl Held {
         if described.notes.iter().any(|note| matches!(note, StoreNote::Backfill { .. })) {
             return Ok(Vec::new());
         }
+        let computed_from = self.inputs_of(run.id);
         let mut found: Vec<(u8, Found)> = Vec::with_capacity(described.tracks.len());
         for def in described.tracks.values() {
             let api = api_of(def, &described.bundles, &mut run.apis);
@@ -152,7 +160,9 @@ impl Held {
             let info = TrackInfoOwned {
                 track: TrackRef { run: run.id, track: id },
                 source: source_of(def, source.as_ref()),
-                name: name(&name_of(def, source.as_ref(), run.file.as_deref())),
+                name: name(self.lanes.get(id).map_or(def.label.as_str(), |lane| lane.display.as_str())),
+                file: run.file.as_deref().map(name),
+                computed_from: MaxLen::new(computed_from.clone()).expect("cut to COMPUTED_FROM_MAX"),
                 kind: kind_of(def, source.as_ref()),
                 tape: run.tape,
                 open: run.open,
@@ -168,6 +178,18 @@ impl Held {
         }
         found.sort_by_key(|(place, _)| *place);
         Ok(found.into_iter().map(|(_, found)| found).collect())
+    }
+
+    /// The tracks `run` was computed from, as its record names them, the first [COMPUTED_FROM_MAX]; none for one recorded.
+    fn inputs_of(&self, run: RunId) -> Vec<TrackRef> {
+        let Ok(record) = self.store.run_record(run) else {
+            return Vec::new();
+        };
+        let read = record.inputs.iter().flat_map(|input| {
+            let tracks = input.tracks.iter();
+            tracks.map(|read| TrackRef { run: input.run, track: read.identity.id() })
+        });
+        read.take(COMPUTED_FROM_MAX).collect()
     }
 
     /// The run whose tracks hold the items of `run`: another one for a run of late items.
@@ -288,6 +310,7 @@ fn place_in_list(def: &TrackDefOwned, of_device: bool) -> u8 {
 
 fn kind_of(def: &TrackDefOwned, source: Option<&DeviceSource>) -> TrackKind {
     match &def.kind {
+        _ if is_grid(def) => TrackKind::Grid,
         TrackKindOwned::Series(_) => TrackKind::Series,
         TrackKindOwned::Events(EventsDef { ends: Ends::Spans, .. }) => TrackKind::Spans,
         _ if def.repeat == TrackRepeat::STATE => TrackKind::State,
@@ -312,18 +335,4 @@ fn source_of(def: &TrackDefOwned, source: Option<&DeviceSource>) -> Option<Sourc
         role: RoleOwned(MaxLen::new(role.to_owned()).ok()?),
         path: MaxLen::new(bus.to_owned()).ok()?,
     })
-}
-
-/// The name of a track: a device's stream by its path, any other by its label and what tells it from its like, such
-/// as `Who person` or `I2C i2c[0]`. The recording of a file goes by the name of the file its run read: one placed onto
-/// the track of an earlier file is written under that one's (FILE-4).
-fn name_of(def: &TrackDefOwned, source: Option<&DeviceSource>, file: Option<&str>) -> String {
-    if source.is_some() {
-        return def.label.clone();
-    }
-    if let (Some(file), TrackKindOwned::Series(_)) = (file, &def.kind) {
-        return format!("{} {file}", def.label);
-    }
-    let told = def.dimensions.iter().filter(|dimension| dimension.name != DEVICE_DIMENSION);
-    told.fold(def.label.clone(), |name, dimension| format!("{name} {}", dimension.value))
 }
