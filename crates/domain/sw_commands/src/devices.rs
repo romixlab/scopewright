@@ -48,7 +48,7 @@ pub enum MountError {
 impl core::fmt::Display for MountError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            Self::BadRole { role } => write!(f, "{role:?} is not a role: letters, digits and '-' only"),
+            Self::BadRole { role } => write!(f, "{role:?} is not a role: letters, digits, '-' and '_' only"),
             Self::TooMany { max } => write!(f, "{max} roles have devices already"),
         }
     }

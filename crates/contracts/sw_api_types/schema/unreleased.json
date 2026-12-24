@@ -1322,7 +1322,7 @@
     "Role": {
       "type": "string",
       "maxLength": 32,
-      "description": "A device role: \"pw0\", \"pw1\", also the device's mount name under `devices`.  ASCII letters, digits and '-', at most [ROLE_MAX] bytes; [role_is_valid] checks a text. At most 32 bytes of UTF-8.",
+      "description": "A device role: \"pw0\", \"pw1\", also the device's mount name under `devices`.  ASCII letters, digits, '-' and '_', at most [ROLE_MAX] bytes; [role_is_valid] checks a text. At most 32 bytes of UTF-8.",
       "title": "Role"
     },
     "RoleBinding": {

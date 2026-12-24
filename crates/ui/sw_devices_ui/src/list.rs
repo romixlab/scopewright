@@ -78,7 +78,7 @@ fn names(ui: &mut Ui, device: &DeviceInfoOwned, asks: &mut Asks) {
         .hint("no role")
         .tooltip(
             "The device's role in this session: what commands, agents and tracks name it by, such as pw0. 1 to 32 \
-             letters, digits and '-'. A role another device has moves to this one",
+             letters, digits, '-' and '_'. A role another device has moves to this one",
         )
         .width(ROLE_WIDTH_POINTS)
         .id_salt(("role", serial))

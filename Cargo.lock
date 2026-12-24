@@ -6540,6 +6540,7 @@ dependencies = [
  "tokio",
  "wire_weaver",
  "wire_weaver_client",
+ "ww_board_info",
  "ww_firmware_info",
  "ww_indication",
  "ww_self",
@@ -6725,6 +6726,7 @@ dependencies = [
  "tokio-tungstenite",
  "wire_weaver",
  "wire_weaver_client",
+ "ww_board_info",
  "ww_date_time",
  "ww_device",
  "ww_firmware_info",
@@ -6741,6 +6743,7 @@ name = "sw_hub_testkit_api"
 version = "0.35.0"
 dependencies = [
  "ww_api",
+ "ww_board_info",
  "ww_firmware_info",
  "ww_indication",
  "ww_si",

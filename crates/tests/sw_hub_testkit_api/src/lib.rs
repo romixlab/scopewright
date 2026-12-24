@@ -8,6 +8,8 @@ use ww_si::Timed;
 pub trait HubTestDevice {
     /// What firmware runs.
     ww_impl!(firmware: ww_firmware_info::FirmwareInfo);
+    /// Its board.
+    ww_impl!(board: ww_board_info::BoardInfo);
     /// The indicators, to find the device by.
     ww_impl!(indication: ww_indication::Indication);
     /// The clock that stamps the items of `level`.

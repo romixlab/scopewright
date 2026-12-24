@@ -22,6 +22,7 @@ wire_weaver = { workspace = true, features = ["std"] }
 # The model of a device's API, walked for its streams
 ww_self = { workspace = true, features = ["std"] }
 # Here and not below with their only user: wire_weaver's codegen reads the API crates from this table alone
+ww_board_info = { workspace = true, features = ["std"] }
 ww_firmware_info = { workspace = true, features = ["std"] }
 ww_indication = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std"] }

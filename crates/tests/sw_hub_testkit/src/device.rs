@@ -6,6 +6,7 @@ use tests_common::TestProcessEvents;
 use wire_weaver::CallContext;
 use wire_weaver::prelude::*;
 use wire_weaver_client::ww_client_server::StreamSideband;
+use ww_board_info::{BoardSummary, RevisionSource};
 use ww_firmware_info::{BuildProfile, FirmwareSummary, GitInfo, Version};
 use ww_indication::{Mode, Second};
 use ww_si::Prefix;
@@ -152,6 +153,16 @@ impl api_impl::HubTestDeviceConsts for Server {
         profile: BuildProfile::Release,
     };
 
+    const BOARD_BOARD: BoardSummary<'static> = BoardSummary {
+        name: MaxLen::new_unchecked("B900"),
+        revision: MaxLen::new_unchecked("C"),
+        revision_source: RevisionSource::Record,
+        variant: MaxLen::new_unchecked(""),
+        bom_variant: MaxLen::new_unchecked(""),
+        serial: MaxLen::new_unchecked(""),
+        build_date: None,
+    };
+
     const FIRMWARE_BUILD_ID: MaxLen<RefVec<'static, u8>, 32> = MaxLen::new_unchecked(RefVec::new_bytes(&[]));
 }
 
@@ -167,7 +178,7 @@ pub(super) mod api_impl {
         use_async = false,
         method_model = "_=immediate",
         property_model = "_=get_set",
-        omit = ["indication.brightness", "indication.NAMES", "firmware.BUILD_RECORD", "clock.host_sync"],
+        omit = ["indication.brightness", "indication.NAMES", "firmware.BUILD_RECORD", "board.REWORKS", "board.set_reworks", "clock.host_sync"],
         introspect = "no_docs",
     );
 }
