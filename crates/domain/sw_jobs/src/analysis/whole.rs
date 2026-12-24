@@ -293,11 +293,12 @@ impl Live {
         core::future::poll_fn(|cx| {
             // polled first, so that it wakes the task; to look again is no reason to end the pause
             let _look = stop.poll_asked(cx);
-            if stop.asked() || self.growth.ended() || !store.is_written(self.input.run) {
+            if self.growth.poll_ended(store, cx) || stop.asked() {
                 return core::task::Poll::Ready(());
             }
             pause.as_mut().poll(cx)
         })
         .await;
+        self.growth.rest();
     }
 }
