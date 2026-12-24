@@ -2,7 +2,7 @@
 //! its own entries.
 
 use crate::analysis::runs_over;
-use crate::offer::{ANALYSE, Offer};
+use crate::offer::{ANALYSE, Offer, remove};
 use sw_api_types::TrackId;
 use sw_capture::eventfull_store::Store;
 use sw_producers::series::Series;
@@ -64,16 +64,9 @@ fn entry(script: &ScriptInfoOwned, off: Option<&str>) -> Offer {
 
 /// A script lane's own entry beside Compute: Remove.
 pub(crate) fn settings_entries() -> Vec<Offer> {
-    vec![Offer {
-        id: REMOVE.to_owned(),
-        label: "Remove tracks".to_owned(),
-        hover: "Takes every track the script made here off the timeline and out of the project. The script and the lane it \
-                reads stay as they are."
-            .to_owned(),
-        off: None,
-        menu: Vec::new(),
-        checked: None,
-    }]
+    const HOVER: &str = "Takes every track the script made here off the timeline and out of the project. The script and \
+                         the lane it reads stay as they are.";
+    vec![remove(REMOVE, ("Remove tracks", HOVER))]
 }
 
 #[cfg(test)]

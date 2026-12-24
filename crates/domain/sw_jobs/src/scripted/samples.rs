@@ -232,8 +232,7 @@ impl StoreSamples {
         if size == 0 {
             return Ok(true);
         }
-        let fits = levels.partition_point(|(_, samples)| *samples <= size);
-        let Some((&(level, samples), lower)) = levels.get(..fits).and_then(<[_]>::split_last).filter(|_| size > SCAN_MAX) else {
+        let Some(((level, samples), lower)) = level_for(levels, size) else {
             return self.scan(range, on);
         };
         if !on.pays(size / samples.max(1)) {
@@ -245,20 +244,21 @@ impl StoreSamples {
             if node.first < next || end > range.end {
                 continue;
             }
-            if !self.walk(next..node.first, lower, on)? {
-                return Ok(false);
-            }
-            let goes_on = match on.take.node(&node) {
-                Took::Whole => true,
-                Took::Open => self.walk(node.first..end, lower, on)?,
-                Took::Enough => false,
-            };
-            if !goes_on {
+            if !(self.walk(next..node.first, lower, on)? && self.give(&node, lower, on)?) {
                 return Ok(false);
             }
             next = end;
         }
         self.walk(next..range.end, lower, on)
+    }
+
+    /// Hands `node` to `take`, or what lies in it from the levels `lower` where that asks for it. Whether the walk goes on.
+    fn give(&self, node: &Node, lower: &[(u8, u64)], on: &mut Walk<'_>) -> Result<bool, StoreError> {
+        match on.take.node(node) {
+            Took::Whole => Ok(true),
+            Took::Open => self.walk(node.first..node.first.saturating_add(node.items.get()), lower, on),
+            Took::Enough => Ok(false),
+        }
     }
 
     /// The nodes of level `level` over `range`, in order, in the series' unit.
@@ -313,6 +313,16 @@ impl StoreSamples {
         }
         Ok(on)
     }
+}
+
+/// The highest of `levels` whose nodes fit into `size` samples, and those below it; `None` where the samples are read.
+fn level_for(levels: &[(u8, u64)], size: u64) -> Option<((u8, u64), &[(u8, u64)])> {
+    if size <= SCAN_MAX {
+        return None;
+    }
+    let fits = levels.partition_point(|(_, samples)| *samples <= size);
+    let (highest, lower) = levels.get(..fits)?.split_last()?;
+    Some((*highest, lower))
 }
 
 /// `whole` as a float: rounded past 2^53, which no number of samples reaches.
