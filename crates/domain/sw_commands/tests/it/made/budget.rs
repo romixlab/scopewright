@@ -2,9 +2,11 @@
 
 use super::{append, item, make, track, tracks, words};
 use crate::Bench;
-use crate::memory::{MIB, limits, storage};
+use crate::memory::{MIB, feed, limits, storage, uarts};
+use crate::record::{record, recorded};
+use std::time::Duration;
 use sw_api::Scopewright as _;
-use sw_capture_api::{Capture as _, TrackKind};
+use sw_capture_api::{Capture as _, CaptureState, TrackKind};
 use sw_commands::Limits;
 use sw_settings::MemoryFull;
 use wire_weaver::call::CallError;
@@ -13,6 +15,8 @@ use wire_weaver::call::CallError;
 const TEXT_BYTES: usize = 256;
 /// Items in each call here.
 const CALL_ITEMS: i64 = 64;
+/// Rounds of 1 KiB recorded here: more than the 7/8 of 1 MiB a script may fill, less than what seals a chunk.
+const ROUNDS: u32 = 920;
 
 #[tokio::test(start_paused = true)]
 async fn scripts_fill_a_quarter_of_a_store_that_drops_its_oldest_data() {
@@ -36,4 +40,23 @@ async fn scripts_fill_a_quarter_of_a_store_that_drops_its_oldest_data() {
     let held = bench.served.capture().summary(&Bench::agent(), made[0], None).await.expect("a summary");
     assert_eq!(held.items.get(), kept, "the refused call wrote none of its items");
     assert_eq!(storage(&bench).await.dropped.get(), 0, "nothing was pushed out");
+}
+
+#[tokio::test(start_paused = true)]
+async fn what_a_recording_has_not_sealed_yet_leaves_a_script_no_room() {
+    let bench = Bench::in_memory_within(limits(MIB));
+    let log = make(&bench, tracks(None, vec![track("log", TrackKind::Points, "")])).await[0];
+    let tape = record(&bench, uarts()).await.expect("a tape");
+    append(&bench, log, vec![item(0, words("before"))]).await.expect("the store is empty still");
+    for round in 0..ROUNDS {
+        feed(&bench, round, Duration::from_millis(1)).await;
+    }
+    recorded(&bench, tape, 2 * ROUNDS as usize).await;
+    let held = storage(&bench).await;
+    assert!(held.in_memory.get() < MIB / 2, "the recording lies in open chunks, not in the store's count: {held:?}");
+    let refused = append(&bench, log, vec![item(1, words("after"))]).await;
+    assert!(matches!(refused, Err(CallError::Unavailable(_))), "what is open counts: {refused:?}");
+    assert!(!storage(&bench).await.full, "the store refused nothing");
+    let state = bench.served.capture().state(&Bench::person()).await.expect("readable");
+    assert!(matches!(state, CaptureState::Recording { at, .. } if at == tape), "the recording goes on: {state:?}");
 }
