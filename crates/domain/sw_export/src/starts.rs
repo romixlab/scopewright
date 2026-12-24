@@ -1,7 +1,7 @@
 //! The programs of modules: how one is started, and what a started one gives.
 
 use eventfull_export_host::api::ExportModuleDyn;
-use eventfull_module_host::ModuleFile;
+use eventfull_module_host::{Grants, ModuleFile};
 use std::sync::Arc;
 use wire_weaver::call::BoxFuture;
 
@@ -19,13 +19,14 @@ pub enum StartedBy {
 
 /// Starts the programs of modules.
 pub trait Starts: Send + Sync {
-    /// Starts the program of `file` for `by` and waits until it serves, as long as `stopping` does not say to stop. The person's
-    /// permission is asked for again here.
+    /// Starts the program of `module`, its file with the grants known of it, for `by` and waits until it serves, as long as
+    /// `stopping` does not say to stop. The person's permission is asked for again here: where it grants more than is known,
+    /// nothing starts.
     ///
     /// # Errors
     ///
     /// [StartFailed]. Nothing is left running.
-    fn start(&self, file: &ModuleFile, by: StartedBy, stopping: Stopping) -> Result<Arc<dyn Program>, StartFailed>;
+    fn start(&self, module: (&ModuleFile, &Grants), by: StartedBy, stopping: Stopping) -> Result<Arc<dyn Program>, StartFailed>;
 }
 
 /// A started program of a module. It ends when the last hold on it is dropped.

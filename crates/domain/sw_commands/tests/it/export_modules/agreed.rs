@@ -1,10 +1,10 @@
 //! What the person agreed to holds as they saw it: the files of an export, and what a program may do, also while another
 //! Scopewright of theirs changes it.
 
-use super::{MODULE, allowed, allowed_with, ended, files, id, row, sorted, start, targets};
+use super::{MODULE, agents_preview, agents_preview_asks, allowed, allowed_with, ended, files, id, row, sorted, start, targets};
 use crate::Bench;
 use crate::sound::path;
-use eventfull_module_host::{Grant, Grants, PersonsAct, Standing};
+use eventfull_module_host::{AllowList, Grant, Grants, PersonsAct, Standing};
 use std::fs::File;
 use sw_api::Scopewright as _;
 use sw_session_api::{ExportTargetOwned, Exports as _, JobStateOwned, Session as _, SessionError};
@@ -49,6 +49,22 @@ async fn a_file_agreed_to_as_a_new_one_is_not_written_over() {
     assert_eq!(sorted(files(&folder)), ["tones.txt", "tones_2.txt"]);
     let again = begin().await;
     assert!(matches!(again, Err(CallError::Api(SessionError::Exists))), "{again:?}");
+}
+
+#[tokio::test]
+async fn a_program_allowed_more_by_another_app_starts_after_the_next_look() {
+    let (bench, what) = allowed().await;
+    assert!(agents_preview(&bench, &what, "honest").await, "as the app knows it");
+    let (file, _) = row(&bench).module.expect("it reads");
+    let more = Grants { unprotected: true, network: true, ..Grants::default() };
+    let mut list = AllowList::default();
+    list.allow(PersonsAct::by_the_person(), &file, more).expect("allowed");
+    std::fs::write(bench.root.path().join(OWN).join("allowed.txt"), list.to_text()).expect("written by the other app");
+
+    assert!(!agents_preview(&bench, &what, "honest").await, "nobody was asked, so it does not start");
+    let (_, standing) = row(&bench).module.expect("it reads");
+    assert_eq!(standing, Standing::Allowed(more), "the app looked again");
+    agents_preview_asks(&bench, &what).await;
 }
 
 /// The turn to change the list, held as another Scopewright that hangs does.
