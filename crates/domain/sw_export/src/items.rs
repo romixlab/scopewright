@@ -30,7 +30,8 @@ const NANO: i8 = -9;
 /// Why a track has no items.
 const NO_ITEMS: &str = "A series holds samples, not items. Export its samples.";
 /// What a file says where a run on the lane defines the items otherwise than the newest one.
-const OTHER_TYPE: &str = "Some recordings define the items otherwise. Where a field of theirs has no column, the column Raw holds the item's bytes.";
+const OTHER_TYPE: &str =
+    "Some recordings define the items otherwise. Where a field of theirs has no column, the column Raw holds the item's bytes.";
 /// What a file says of items no definition tells.
 const UNKNOWN_TYPE: &str = "The type of the items is not known; the column Raw holds their bytes.";
 
@@ -122,7 +123,12 @@ impl Teller {
     /// The teller whose fields are the table's columns.
     fn newest(decoder: ItemDecoder) -> Self {
         let fields = decoder.fields();
-        Self { places: (0..fields.columns().len()).map(Some).collect(), fields, decoder, whole: true }
+        Self {
+            places: (0..fields.columns().len()).map(Some).collect(),
+            fields,
+            decoder,
+            whole: true,
+        }
     }
 
     /// The teller of items `decoder` decodes into a table with the columns `into`.
@@ -354,7 +360,10 @@ impl Source for Items {
     }
 
     fn losses(&self) -> Vec<LossOwned> {
-        let text = format!("Items of more than {RAW_BYTES_MAX} bytes are cut where their row is too large: {} here.", self.large);
+        let text = format!(
+            "Items of more than {RAW_BYTES_MAX} bytes are cut where their row is too large: {} here.",
+            self.large
+        );
         let loss = LossOwned { place: Place::Track(0), kind: LossKind::Cut, text };
         if self.large == 0 { Vec::new() } else { vec![loss] }
     }

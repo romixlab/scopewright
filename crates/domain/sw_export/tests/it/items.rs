@@ -382,7 +382,10 @@ fn an_item_is_read_by_the_definition_of_its_own_run() {
 fn fields_of_an_older_run_without_a_column_are_not_lost() {
     let id = CanId::Standard(U11::new(0x123).expect("11 bits"));
     let data = MaxLen::new(vec![1, 2]).expect("short");
-    let received = RxFrameOwned { frame: FrameOwned { id, kind: FrameKind::Data, data }, filter: None };
+    let received = RxFrameOwned {
+        frame: FrameOwned { id, kind: FrameKind::Data, data },
+        filter: None,
+    };
     let frame = received.to_ww_bytes_owned().expect("a frame encodes");
     let shape = EventsTrack { label: I2C_LABEL, ..frame_track(&[]) };
     let given = two_runs((&shape, frame.clone()), (&calls(), read(I2cOutcomeOwned::Done, vec![0x71])));

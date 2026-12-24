@@ -176,7 +176,10 @@ fn runs_of_different_rates_are_refused() {
     }
     let everything = TickSpan::new(Tick(0), Tick(200 * PERIOD_NS)).expect("in order");
     let shown = sw_jobs::series::shown_over(&captures, track.track, everything).expect("read");
-    assert!([track.run, later.run].iter().all(|run| shown.iter().any(|(of, _)| of == run)), "both runs drawn: {shown:?}");
+    assert!(
+        [track.run, later.run].iter().all(|run| shown.iter().any(|(of, _)| of == run)),
+        "both runs drawn: {shown:?}"
+    );
     let why = open(&captures, &asked(track, None, &[]), &origin(), &Describers::default()).err();
     assert!(matches!(why, Some(OpenError::Refused(ExportRefused::MixedRates))), "{why:?}");
 }
