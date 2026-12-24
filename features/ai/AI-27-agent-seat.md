@@ -27,7 +27,7 @@ tests:
 - It stays on that project: `session.attach` to another one is refused. What it opens, makes or compares does not move it.
 - It colours its tile's project alone. To load a layout or set how a sound card records, which all projects share, it asks
   the person (`sw_commands/src/reaching.rs`).
-- Agents and scripts leave a quarter of `session.open_max` to the person, so one more project opens for them.
+- Agents and scripts leave a quarter of `session.open_max` to the person, at least one, so one more project opens for them.
 - A variable that is empty, or left as its own name (`$SCOPEWRIGHT_TILE`), counts as not set. Gemini hands on an unset one
   like that.
 - A wrong token, or one of a program that ended, is refused: the connection closes and no actor joins.

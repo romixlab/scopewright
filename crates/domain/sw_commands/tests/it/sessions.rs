@@ -194,6 +194,34 @@ async fn session_open_max_refuses_past_the_setting() {
     assert_eq!(refused(third), Some(SessionError::Limit { limit: LimitError::TooMany { max: 2 } }));
 }
 
+/// An agent leaves the person at least one of few places (AI-27).
+#[tokio::test(start_paused = true)]
+async fn an_agent_leaves_the_person_a_place_of_few() {
+    let bench = Bench::new();
+    let open_max = NonZeroUsize::new(3).expect("not zero");
+    bench.commands.use_session_settings(SessionSettings { open_max, ..SessionSettings::default() });
+    let (agent, person) = (Bench::agent(), Bench::person());
+    let session = bench.served.session();
+    for other in ["A", "B"] {
+        bench
+            .served
+            .view()
+            .mark(&person, time(0), text(other), MarkerKind::Note)
+            .await
+            .expect("put, so it is kept");
+        if other == "A" {
+            session.new(&agent, name("bench B")).await.expect("room for a second");
+            session
+                .attach(&person, session.list(&person).await.expect("readable")[1].id)
+                .await
+                .expect("it is open");
+        }
+    }
+    let third = session.new(&agent, name("bench C")).await;
+    assert_eq!(refused(third), Some(SessionError::Limit { limit: LimitError::TooMany { max: 2 } }));
+    session.new(&person, name("bench C")).await.expect("the person's place");
+}
+
 /// Three new sessions take three distinct default colours from the host's palette (PLAT-8).
 #[tokio::test(start_paused = true)]
 async fn three_new_sessions_take_distinct_default_colours() {

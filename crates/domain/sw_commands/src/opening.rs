@@ -36,7 +36,7 @@ type Reply<T> = Result<T, CallError<SessionError>>;
 /// The tapes of a new session with its record, and its project on disk if it has one.
 type Opened = (Tapes, Option<Project>);
 
-/// The part of the sessions open at once that agents and scripts leave to the person: one in this many.
+/// The part of the sessions open at once that agents and scripts leave to the person: one in this many, at least one.
 const KEPT_FOR_PERSON: usize = 4;
 
 /// Makes a session for the caller of `cx` named `name` whose tapes and project `open` gives for its record, and lists it.
@@ -75,7 +75,7 @@ fn open_max(process: &Process, cx: &CallContext) -> usize {
     if process.is_person(connection(cx)) {
         max
     } else {
-        max - max / KEPT_FOR_PERSON
+        max - max.div_ceil(KEPT_FOR_PERSON)
     }
 }
 
