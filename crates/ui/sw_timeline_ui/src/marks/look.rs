@@ -21,11 +21,11 @@ pub(super) fn word(kind: MarkerKind) -> &'static str {
     }
 }
 
-/// The colour of `kind`, as eventfull's own markers have it.
+/// The colour of `kind`: red, which means trouble, for an issue alone.
 pub(super) fn colour(theme: &Theme, kind: MarkerKind) -> Color32 {
     let c = &theme.colors;
     match kind {
-        MarkerKind::Bookmark => c.accent,
+        MarkerKind::Bookmark => c.ink,
         MarkerKind::Issue => c.error,
         MarkerKind::Flag => c.warn,
         MarkerKind::Note | MarkerKind::Unknown(_) => c.ink2,
@@ -100,7 +100,21 @@ pub(super) fn split(rect: Rect, pad: f32) -> (Rect, Rect) {
 
 #[cfg(test)]
 mod tests {
-    use super::groups;
+    use super::{colour, groups};
+    use eventfull_timeline::theme::Theme;
+    use sw_api_types::MarkerKind;
+
+    /// Red means trouble: an issue alone is red, of the error or of the accent.
+    #[test]
+    fn an_issue_alone_is_red() {
+        for theme in [egui::Theme::Dark, egui::Theme::Light].map(Theme::for_egui) {
+            let red = |kind| [theme.colors.error, theme.colors.accent].contains(&colour(&theme, kind));
+            assert!(red(MarkerKind::Issue));
+            for kind in [MarkerKind::Note, MarkerKind::Flag, MarkerKind::Bookmark, MarkerKind::Unknown(9)] {
+                assert!(!red(kind), "{kind:?}");
+            }
+        }
+    }
 
     #[test]
     fn markers_whose_shapes_would_cover_each_other_share_one() {
