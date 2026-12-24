@@ -46,12 +46,12 @@ fn a_widget_comes_to_the_front_of_its_tile_and_its_page() {
     let first = open(&session, "pw0");
     open(&session, "pw1");
     until(&mut h, "the second is in front", |h| shows(h, "pw1") && !shows(h, "pw0"));
-    h.state_mut().show_page(Page::Devices);
+    h.state_mut().app_mut().show_page(Page::Devices);
     h.run_steps(4);
 
     reveal(&session, first);
     until(&mut h, "the first is in front", |h| shows(h, "pw0") && !shows(h, "pw1"));
-    assert_eq!(h.state().page(), Page::Timeline);
+    assert_eq!(h.state().app().page(), Page::Timeline);
 }
 
 /// The person closed one of two tiles that show the same; the layout still has both (PLAT-9).
@@ -61,13 +61,20 @@ fn a_closed_widget_does_not_bring_its_twin_to_the_front() {
     let mut h = app_on(session.clone());
     let closed = open(&session, "pw0");
     until(&mut h, "the first is open", |h| shows(h, "pw0"));
-    let place = |widget: &dyn Widget| core::ptr::from_ref(widget).cast::<()>();
-    let first = h.state().shell().widgets().filter(|tile| Opener::is_shown_as(&closed, *tile)).map(place).next();
+    let place = |widget: &dyn Widget| core::ptr::from_ref(widget).cast::<()>().addr();
+    let first = h
+        .state()
+        .app()
+        .shell()
+        .widgets()
+        .filter(|tile| Opener::is_shown_as(&closed, *tile))
+        .map(place)
+        .next();
     let first = first.expect("it is open");
     let twin = open(&session, "pw0");
     open(&session, "pw1");
     until(&mut h, "the last is in front", |h| shows(h, "pw1") && !shows(h, "pw0"));
-    h.state_mut().shell_mut().retain(|widget, _| place(widget) != first);
+    h.state_mut().app_mut().shell_mut().retain(move |widget, _| place(widget) != first);
     h.run_steps(4);
 
     reveal(&session, closed);
@@ -90,7 +97,7 @@ fn a_widget_of_another_project_brings_its_project_along() {
     until(&mut h, "the view is open", |h| shows(h, "pw1"));
     let name = MaxLen::new("notes".to_owned()).expect("short");
     let notes = block_on(session.served().session().new(&CallContext::local(), name)).expect("a new session");
-    until(&mut h, "the new project is in front", |h| h.state().shell().owner() == notes.to_string());
+    until(&mut h, "the new project is in front", |h| h.state().app().shell().owner() == notes.to_string());
     h.run_steps(4);
     assert!(!shows(&h, "pw1"), "it stays on the desk of its project");
 

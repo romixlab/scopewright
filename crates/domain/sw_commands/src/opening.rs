@@ -220,6 +220,7 @@ pub(crate) async fn close(process: &Process, cx: &CallContext, discard: bool) ->
     if process.with_sessions(|sessions| sessions.alone(session.id)) {
         project::close(&session, discard, After::Untitled)?;
         scripts::closed(process, &session, left);
+        crate::page_files::forget(process, &session);
         // The session goes on with a new project, which is not the one its tiles' agents were started in.
         process.end_seats(session.id);
         session.set_maker(None);

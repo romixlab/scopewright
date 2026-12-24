@@ -17,7 +17,7 @@ use sw_items::i2c::I2cCallOwned;
 use sw_jobs::scripted::NoScript;
 use sw_jobs::{Host, Work};
 use sw_session::{Doer, TapeError, Tapes, View};
-use sw_session_api::{ChangeKind, ProjectPathOwned, SESSION_NAME_MAX, SessionInfoOwned, StorageOwned};
+use sw_session_api::{ChangeKind, PROJECT_PATH_MAX, ProjectPathOwned, SESSION_NAME_MAX, SessionInfoOwned, StorageOwned};
 use sw_settings::{AnalysisSettings, Bytes};
 use sw_view_api::PresenceOwned;
 use ww_api::prelude::MaxLen;
@@ -130,6 +130,10 @@ pub(crate) struct Session {
     pub(crate) is_demo: AtomicBool,
     /// Whether a recording runs on the tapes, read without their lock.
     recording: Arc<AtomicBool>,
+    /// The name of the file a browser page writes the project back to, once the page has one ([crate::page_files]).
+    pub(crate) page_file: Mutex<Option<MaxLen<String, PROJECT_PATH_MAX>>>,
+    /// Whether a save to the page's files runs, one at a time.
+    pub(crate) page_saving: AtomicBool,
     /// Where the project lies on disk; none for a session in memory.
     pub(crate) project: Mutex<Option<Project>>,
     /// How many times the tapes moved to another store: an open, a save under a new name, a close.
@@ -220,6 +224,8 @@ impl Session {
             demo: Mutex::default(),
             is_demo: AtomicBool::new(false),
             recording: Arc::default(),
+            page_file: Mutex::default(),
+            page_saving: AtomicBool::new(false),
             project: Mutex::new(project),
             stores: AtomicU64::new(0),
             left: AtomicBool::new(false),
@@ -294,7 +300,7 @@ impl Session {
         SessionInfoOwned {
             id: self.id,
             name: saved.as_ref().map_or_else(|| locked(&self.name).clone(), |saved| saved.name.clone()),
-            path: saved.map(|saved| ProjectPathOwned(saved.path)),
+            path: saved.map(|saved| saved.path).or_else(|| locked(&self.page_file).clone()).map(ProjectPathOwned),
             unsaved,
             read_only: self.read_only(),
             compares: self.compares(),

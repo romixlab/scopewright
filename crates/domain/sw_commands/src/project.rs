@@ -435,11 +435,15 @@ pub(crate) fn may_close(session: &Session, discard: bool) -> Reply<()> {
     closable(session, locked(&session.project).as_ref(), discard)
 }
 
-/// Refuses a close of `project` while a save of it runs, or while it has unsaved changes, unless `discard`.
+/// Refuses a close of `project` while a save of it runs, to its file or to a page's, or while it has unsaved changes,
+/// unless `discard`.
 fn closable(session: &Session, project: Option<&Project>, discard: bool) -> Reply<()> {
     #[cfg(not(target_arch = "wasm32"))]
     if crate::saving::runs(session) {
         return Err(crate::saving::busy());
+    }
+    if session.page_saving.load(Ordering::Acquire) {
+        return Err(crate::page_files::busy());
     }
     if discard { Ok(()) } else { unsaved_refused(session, project) }
 }

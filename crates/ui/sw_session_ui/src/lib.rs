@@ -24,6 +24,7 @@ mod open;
 mod projects;
 mod record;
 mod recover;
+mod saves;
 mod tabs;
 mod tree;
 
@@ -55,9 +56,10 @@ pub use open::{
     IMPORT_LOG, IMPORT_PCAP, KEEP, KEEP_APART, KEEP_IN_RAM, NEW_TRACK, NO_CSV, NO_DIALOG, NO_LOG, NO_PCAP, ONTO, OPEN, PLACED, PickKind,
     Picker, Place, SPILL_FIRST, START, TIME_FIELD, UNDATED, actions as open_actions,
 };
-pub use projects::{OPEN_FOLDER, Projects, RECENT, actions as project_actions};
+pub use projects::{DOWNLOAD, NAME_CANCEL, NAME_FIELD, NAME_TITLE, OPEN_FOLDER, Projects, RECENT, actions as project_actions};
 pub use record::{RECORD, STOP};
 pub use recover::{Recoverer, UNTITLED};
+pub use saves::{NoDialog, Saves};
 pub use sw_panels::Api;
 pub use tabs::{BACK, KEEPS_ONE, NEW_PROJECT, OWN_WINDOW, ProjectTabs, colour_of};
 

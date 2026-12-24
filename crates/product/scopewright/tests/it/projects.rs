@@ -27,7 +27,7 @@ fn save_as_asks_the_dialog_for_a_path_and_saves_there() {
     let mut h = app_on(session);
     let chosen = elsewhere.path().join("bench.wwt");
     let picker = Arc::new(Answers::new(chosen.clone()));
-    h.state_mut().use_picker(picker.clone());
+    h.state_mut().app_mut().use_picker(picker.clone());
     h.run_steps(2);
     h.key_press_modifiers(Modifiers::COMMAND | Modifiers::SHIFT, Key::S);
     until(&mut h, "the save reports", |h| h.query_by_label_contains("Saved as").is_some());
@@ -51,7 +51,7 @@ fn save_of_an_untitled_session_asks_the_dialog_in_the_projects_folder() {
     let mut h = app_on(session.clone());
     let chosen = elsewhere.path().join("picked.wwt");
     let picker = Arc::new(Answers::new(chosen.clone()));
-    h.state_mut().use_picker(picker.clone());
+    h.state_mut().app_mut().use_picker(picker.clone());
     h.run_steps(2);
     h.key_press_modifiers(Modifiers::COMMAND, Key::S);
     until(&mut h, "the save reports", |h| h.query_by_label_contains("Saved as").is_some());
@@ -72,7 +72,7 @@ fn closing_the_save_dialog_saves_nothing() {
     with_data(&session);
     let mut h = app_on(session);
     let picker = Arc::new(Answers::several(Vec::new()));
-    h.state_mut().use_picker(picker.clone());
+    h.state_mut().app_mut().use_picker(picker.clone());
     h.run_steps(2);
     h.key_press_modifiers(Modifiers::COMMAND | Modifiers::SHIFT, Key::S);
     until(&mut h, "the dialog is asked", |_| !picker.suggested().is_empty());

@@ -1,6 +1,6 @@
 [package]
 name = "sw_panels"
-description = "What every panel shares: the session's commands and the wgpu render state, handed to each widget through its context"
+description = "What every panel shares: the session's commands, and the window a widget is in"
 authors.workspace = true
 edition.workspace = true
 version.workspace = true
@@ -29,6 +29,10 @@ serde_json = { workspace = true }
 typetag = { workspace = true }
 # the session's change feed, followed through the gate
 sw_api = { workspace = true, features = ["local"] }
+# the agent a tile holds
+sw_agent = { workspace = true }
+# what the windows show alike
+sw_across = { workspace = true }
 sw_commands = { workspace = true }
 # the device of a role and its state, kept up to date
 sw_tree = { workspace = true }
@@ -36,6 +40,10 @@ sw_tree = { workspace = true }
 ve_basics = { workspace = true }
 # the card and the states of a device's panel
 ve_device = { workspace = true }
+# the GPU of the window a widget arrives in
+ve_native = { workspace = true, features = ["wgpu"] }
+# where a tile is, for a picture of it
+ve_picture = { workspace = true }
 # the notice of a widget without a session
 ve_theme = { workspace = true }
 ve_widget = { workspace = true }

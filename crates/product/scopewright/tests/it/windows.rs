@@ -87,7 +87,7 @@ pub(crate) fn bench_in_its_window(root: &std::path::Path) -> (TestSession, Harne
     let mut h = app_on(session.clone());
     until(&mut h, "the bench's tab, focused", |h| focused(h, "bench"));
     pick(&mut h, "bench", sw_session_ui::OWN_WINDOW.1);
-    until(&mut h, "the bench in a window of its own", |h| h.state().windowed() == [bench]);
+    until(&mut h, "the bench in a window of its own", |h| h.state().app().windowed() == [bench]);
     // The window keeps its project in a layout once it read the project's path: its lane shows then.
     until(&mut h, "the bench's lane in its own window", |h| sound_lanes(h) == 1);
     (session, h, bench)
@@ -106,7 +106,7 @@ fn a_tab_moves_to_its_own_window_and_back_and_its_panels_follow() {
 
     pick(&mut h, "bench", sw_session_ui::BACK.1);
     until(&mut h, "the bench's tab, focused again", |h| focused(h, "bench"));
-    assert!(h.state().windowed().is_empty(), "the window closed");
+    assert!(h.state().app().windowed().is_empty(), "the window closed");
     until(&mut h, "the bench's lane, in the main window alone", |h| sound_lanes(h) == 1);
     assert!(
         h.query_by_label(sw_timeline_ui::EMPTY_TITLE).is_none(),
@@ -128,11 +128,11 @@ fn a_saved_layout_opens_the_project_in_its_window_again() {
     let root = tempfile::tempdir().expect("a scratch folder");
     let (session, mut h, bench) = bench_in_its_window(root.path());
     save_layout(&mut h, &session, "split");
-    h.state_mut().move_back(bench);
-    until(&mut h, "the bench back in the main window", |h| h.state().windowed().is_empty());
+    h.state_mut().app_mut().move_back(bench);
+    until(&mut h, "the bench back in the main window", |h| h.state().app().windowed().is_empty());
 
     load_layout(&session, "split");
-    until(&mut h, "the bench in its window again", |h| h.state().windowed() == [bench]);
+    until(&mut h, "the bench in its window again", |h| h.state().app().windowed() == [bench]);
     until(&mut h, "the main window on the empty project", |h| focused(h, "empty"));
     until(&mut h, "the bench's lane in its own window", |h| sound_lanes(h) == 1);
 }
@@ -147,9 +147,9 @@ fn a_saved_layout_opens_a_closed_project_in_a_window_after_a_restart() {
     let limits = sw_commands::Limits::default();
     let again = TestSession::on_files("roman", [1; 16], root.path().to_owned(), limits).expect("an untitled project");
     let mut h = app_on(again.clone());
-    assert!(h.state().windowed().is_empty(), "a start opens no window by itself");
+    assert!(h.state().app().windowed().is_empty(), "a start opens no window by itself");
     load_layout(&again, "split");
-    until(&mut h, "the bench opened in a window", |h| h.state().windowed().len() == 1);
+    until(&mut h, "the bench opened in a window", |h| h.state().app().windowed().len() == 1);
     until(&mut h, "the bench's lane in its own window", |h| sound_lanes(h) == 1);
     let tabs = block_on(again.served().session().list(&CallContext::local())).expect("readable");
     assert_eq!(tabs.len(), 2, "the untitled project and the bench, no empty session left over");
@@ -172,7 +172,7 @@ fn a_layout_lays_out_the_main_window_s_tiles_again() {
 
 /// The tiles that show the devices, on all desks.
 fn device_lists(h: &Harness<'static, Settled>) -> usize {
-    h.state().shell().widgets().filter(|widget| sw_devices_ui::is_devices(*widget)).count()
+    h.state().app().shell().widgets().filter(|widget| sw_devices_ui::is_devices(*widget)).count()
 }
 
 /// Closing the OS window of a popped-out tile closes the tile, as its menu does (vhrd_egui FRM-25).
@@ -180,9 +180,9 @@ fn device_lists(h: &Harness<'static, Settled>) -> usize {
 fn closing_a_popped_out_tile_s_window_closes_the_tile() {
     let mut h = crate::ui::app();
     let devices = Box::new(sw_devices_ui::DevicesWidget::default());
-    h.state_mut().shell_mut().open_widget_beside(devices, ve_app::Side::Left, 0.3);
+    h.state_mut().app_mut().shell_mut().open_widget_beside(devices, ve_app::Side::Left, 0.3);
     h.run_steps(2);
-    let before = h.state().shell().widgets().count();
+    let before = h.state().app().shell().widgets().count();
     assert_eq!(device_lists(&h), 1);
 
     // the OS windows are real ones, as eframe draws them, and told to close in every pass
@@ -201,5 +201,5 @@ fn closing_a_popped_out_tile_s_window_closes_the_tile() {
     h.get_by_label("Own OS window").click();
     until(&mut h, "the tile closed with its window", |h| device_lists(h) == 0);
     h.run_steps(2);
-    assert_eq!(h.state().shell().widgets().count(), before - 1, "it alone went");
+    assert_eq!(h.state().app().shell().widgets().count(), before - 1, "it alone went");
 }

@@ -57,20 +57,27 @@ pub struct AudioInWidget {
     role: String,
     #[serde(skip)]
     panel: Option<AudioInPanel>,
+    #[serde(skip)]
+    home: sw_panels::Home,
 }
 
 impl AudioInWidget {
     /// The panel of the card of `role`; it reaches the card once the app gives it the session.
     pub fn new(role: String) -> Self {
-        Self { role, panel: None }
+        Self { role, ..Self::default() }
     }
 }
 
 #[typetag::serde]
 impl Widget for AudioInWidget {
     fn init(&mut self, cx: &Context) {
+        self.home = sw_panels::Home::of(cx);
         let role = self.role.clone();
-        self.panel = sw_panels::api(cx).map(|api| AudioInPanel::new(api, role));
+        self.panel = sw_panels::api(cx, &self.home).map(|api| AudioInPanel::new(api, role));
+    }
+
+    fn moved(&mut self, ctx: &egui::Context) {
+        self.home.moved(ctx);
     }
 
     fn base_title(&self) -> &'static str {
@@ -87,6 +94,7 @@ impl Widget for AudioInWidget {
     }
 
     fn ui(&mut self, ui: &mut Ui, _cx: &Context, _id: Id) {
+        sw_panels::tile::tell(ui, self, sw_panels::tile::Is::Panel);
         if self.role.is_empty() {
             ve_theme::props::notice(ui, Tone::Crit, "This panel names no sound card: open it from a device's API.");
             return;

@@ -5,6 +5,7 @@
 use super::Keeper;
 use super::model::Command;
 use crate::notice::What;
+use crate::saves::Saves;
 use egui::{Id, Modal};
 use sw_api::sw_api_types::SessionId;
 use ve_basics::trim::bytes_text;
@@ -162,21 +163,36 @@ impl Keeper {
         }
     }
 
-    /// The path field for a session not saved under a name; returns why Save cannot run.
+    /// The path field for a session not saved under a name, on a page what Save does in its place; returns why Save cannot run.
     fn path_ui_when_untitled(&mut self, ui: &mut egui::Ui) -> Option<String> {
         if self.shown.as_ref().is_some_and(super::model::Shown::named) {
             return None;
         }
         ui.add_space(Tokens::of_ui(ui).space.m);
-        ui.label("Save to:");
-        self.path_ui(ui)
+        match self.way() {
+            Saves::Disk => {
+                ui.label("Save to:");
+                self.path_ui(ui)
+            }
+            Saves::PageFile => {
+                ui.label("Save asks for the file in the browser's save dialog.");
+                self.save_blocked()
+            }
+            Saves::Download(_) => {
+                ui.label(format!("Save downloads it as {}.", self.path_to_save().unwrap_or_default()));
+                self.save_blocked()
+            }
+        }
     }
 
-    /// The command Save sends: Save for a session saved before, else Save as at the path given.
+    /// The command Save sends: Save for a session saved before and for a download, else Save as at the path given, or
+    /// where the browser's dialog says.
     fn save_command(&self) -> Command {
-        match &self.shown {
-            Some(shown) if shown.named() => Command::Save,
-            _ => Command::SaveAs(self.path_to_save().unwrap_or_default()),
+        let path = || self.path_to_save().unwrap_or_default();
+        match self.way() {
+            _ if self.saves_at_once() => Command::Save,
+            Saves::PageFile => Command::AskSaveAs(path()),
+            Saves::Disk | Saves::Download(_) => Command::SaveAs(path()),
         }
     }
 
@@ -186,6 +202,13 @@ impl Keeper {
             ask.waiting = Some(command.clone());
         }
         self.send(command);
+    }
+
+    /// The save dialog the answer opened was closed without a pick: the ask stays open and waits for another answer.
+    pub(super) fn ask_dismissed(&mut self) {
+        if let Some(ask) = &mut self.ask {
+            ask.waiting = None;
+        }
     }
 
     /// A command of the ask ended: a save goes on to the close, a close ends the ask; a failure shows in the ask.
@@ -199,11 +222,11 @@ impl Keeper {
             return;
         }
         match (command, ask.quit) {
-            (Command::Save | Command::SaveAs(_), true) => {
+            (Command::Save | Command::SaveAs(_) | Command::AskSaveAs(_), true) => {
                 self.quit_answer = Some(QuitAnswer::Saved(ask.about));
                 self.ask = None;
             }
-            (Command::Save | Command::SaveAs(_), false) => self.ask_send(Command::Close { discard: false }),
+            (Command::Save | Command::SaveAs(_) | Command::AskSaveAs(_), false) => self.ask_send(Command::Close { discard: false }),
             (Command::Close { .. }, _) => self.ask = None,
             (Command::Attach(_) | Command::Spill, _) => {}
         }

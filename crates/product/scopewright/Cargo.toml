@@ -36,7 +36,7 @@ ve_picture = { workspace = true, features = ["png"] }
 # the bottom bar's messages: the notice of a start that failed
 ve_dash = { workspace = true }
 # eframe options safe on Wayland: vsync off there, where a hidden window would block the event loop (vhrd_egui PLT-11)
-ve_native = { workspace = true, features = ["wgpu"] }
+ve_native = { workspace = true, features = ["wgpu", "persistence", "accesskit"] }
 # the pages' icons: Phosphor glyphs; the top bar's document tabs the project tabs fill (`icons`)
 ve_theme = { workspace = true, features = ["icons"] }
 # The panels, the in-process decoders and the headless host the app links, as crates.toml lists them
@@ -58,6 +58,8 @@ serde_json = { workspace = true }
 # the answer to the session's ask for an arrangement, sent at the next frame (PLAT-9)
 futures-channel = { workspace = true }
 sw_panels = { workspace = true }
+# what all OS windows show alike
+sw_across = { workspace = true }
 sw_decode = { workspace = true }
 sw_decode_bq769x2 = { workspace = true }
 sw_decode_dbc = { workspace = true }
@@ -160,6 +162,9 @@ ve_spacemouse = { workspace = true }
 signal-hook = { workspace = true }
 
 [dev-dependencies]
+# the tile of examples/windows_apart.rs, which counts the frames of a project's window (PLAT-8)
+typetag = { workspace = true }
+ve_widget = { workspace = true }
 # the calls of a test's window, settled before each frame
 im_promise = { workspace = true, features = ["test-support"] }
 # a save held until the test runs it, for the bottom bar's save readout

@@ -278,7 +278,9 @@ fn an_import_asks_where_and_appends_to_the_sound_track() {
     let session = TestSession::new("roman", [1; 16]);
     let mut h = app_on(session.clone());
     let (track, first_run, _) = first(&mut h, &session, dir.path());
-    h.state_mut().use_picker(Arc::new(crate::open::Answers::new(sound(dir.path(), "second.wav"))));
+    h.state_mut()
+        .app_mut()
+        .use_picker(Arc::new(crate::open::Answers::new(sound(dir.path(), "second.wav"))));
     import_audio(&mut h);
     until(&mut h, "the dialog asks where", |h| h.query_by_label(sw_session_ui::IMPORT).is_some());
     assert!(chosen(&h, "first.wav"), "the offer is the sound track");
@@ -308,7 +310,7 @@ fn an_import_that_widens_the_track_says_so_first() {
     let wide = dir.path().join("wide.wav");
     let samples: Vec<i64> = (0..1920).map(|k| k << 8).collect();
     Clip { rate: 192_000, bytes: 3 }.wav(&wide, &samples).expect("written");
-    h.state_mut().use_picker(Arc::new(crate::open::Answers::new(wide)));
+    h.state_mut().app_mut().use_picker(Arc::new(crate::open::Answers::new(wide)));
     import_audio(&mut h);
     until(&mut h, "the dialog asks where", |h| h.query_by_label(sw_session_ui::IMPORT).is_some());
     assert!(chosen(&h, "first.wav"), "the offer is the sound track");
@@ -333,7 +335,9 @@ fn escape_closes_the_import_dialog_and_reads_nothing() {
     let mut h = app_on(session.clone());
     first(&mut h, &session, dir.path());
     let before = sw_timeline_ui::shown_span(&h.ctx);
-    h.state_mut().use_picker(Arc::new(crate::open::Answers::new(sound(dir.path(), "second.wav"))));
+    h.state_mut()
+        .app_mut()
+        .use_picker(Arc::new(crate::open::Answers::new(sound(dir.path(), "second.wav"))));
     import_audio(&mut h);
     until(&mut h, "the dialog asks where", |h| h.query_by_label(sw_session_ui::IMPORT).is_some());
     h.key_press(egui::Key::Escape);
@@ -350,7 +354,9 @@ fn an_import_onto_a_new_track_at_a_typed_time() {
     let session = TestSession::new("roman", [1; 16]);
     let mut h = app_on(session.clone());
     let (track, ..) = first(&mut h, &session, dir.path());
-    h.state_mut().use_picker(Arc::new(crate::open::Answers::new(sound(dir.path(), "second.wav"))));
+    h.state_mut()
+        .app_mut()
+        .use_picker(Arc::new(crate::open::Answers::new(sound(dir.path(), "second.wav"))));
     import_audio(&mut h);
     until(&mut h, "the dialog asks where", |h| h.query_by_label(sw_session_ui::IMPORT).is_some());
     h.get_by_role_and_label(Role::RadioButton, sw_session_ui::NEW_TRACK).click();
@@ -379,12 +385,12 @@ fn an_import_of_several_files_imports_all_of_them() {
     let session = TestSession::new("roman", [1; 16]);
     let mut h = app_on(session.clone());
     let both = vec![sound(dir.path(), "first.wav"), sound(dir.path(), "second.wav")];
-    h.state_mut().use_picker(Arc::new(crate::open::Answers::several(both)));
+    h.state_mut().app_mut().use_picker(Arc::new(crate::open::Answers::several(both)));
     import_audio(&mut h);
     until(&mut h, "both files open", |_| layers(&session).len() == 2);
 
     let more = vec![sound(dir.path(), "third.wav"), sound(dir.path(), "fourth.wav")];
-    h.state_mut().use_picker(Arc::new(crate::open::Answers::several(more)));
+    h.state_mut().app_mut().use_picker(Arc::new(crate::open::Answers::several(more)));
     import_audio(&mut h);
     until(&mut h, "the dialog asks where", |h| h.query_by_label(sw_session_ui::IMPORT).is_some());
     assert!(h.query_by_label_contains("Import 2 files").is_some(), "one answer for both");
@@ -402,7 +408,7 @@ fn an_import_asks_about_each_file_when_told() {
     let mut h = app_on(session.clone());
     let (track, ..) = first(&mut h, &session, dir.path());
     let more = vec![sound(dir.path(), "second.wav"), sound(dir.path(), "third.wav")];
-    h.state_mut().use_picker(Arc::new(crate::open::Answers::several(more)));
+    h.state_mut().app_mut().use_picker(Arc::new(crate::open::Answers::several(more)));
     import_audio(&mut h);
     until(&mut h, "the dialog asks where", |h| h.query_by_label(sw_session_ui::EACH_FILE).is_some());
     h.get_by_label(sw_session_ui::EACH_FILE).click();

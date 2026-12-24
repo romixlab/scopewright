@@ -39,6 +39,8 @@ sw_demo = { workspace = true }
 # a saved view whose source no longer reads (TL-307)
 sw_layouts = { workspace = true }
 sw_panels = { workspace = true }
+# what all OS windows show alike
+sw_across = { workspace = true }
 # the levels a spectrogram lane shows unless it sets its own (TL-304)
 sw_settings = { workspace = true }
 # what a sound file said of itself, on its lane (FILE-6); the player below plays it

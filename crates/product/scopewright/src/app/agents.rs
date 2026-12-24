@@ -38,7 +38,7 @@ impl App {
     /// Follows a change of the agents' settings, once agents were taken. The socket opens again only for one it serves with:
     /// the agents connected to it would lose it.
     pub(super) fn follow_agents(&mut self) {
-        let settings = self.layered.settings().mcp;
+        let settings = self.values.values().mcp;
         let Some((dir, running)) = &mut self.agents_on else { return };
         if *running == settings {
             return;

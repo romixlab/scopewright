@@ -102,6 +102,8 @@ const _: () = {
 struct Ready {
     commands: Commands,
     api: Api,
+    /// The window the tile is in.
+    home: sw_panels::Home,
     ctx: egui::Context,
     page: StartPage,
     strip: Strip,
@@ -371,11 +373,13 @@ impl AgentWidget {
 #[typetag::serde]
 impl Widget for AgentWidget {
     fn init(&mut self, cx: &Context) {
-        let given = sw_panels::commands(cx).zip(sw_panels::api(cx)).zip(sw_panels::egui_context(cx));
+        let home = sw_panels::Home::of(cx);
+        let given = sw_panels::commands(cx).zip(sw_panels::api(cx, &home)).zip(home.ctx());
         self.ready = given.map(|((commands, api), ctx)| Ready {
             strip: Strip::new(&commands, api.clone(), &ctx),
             commands,
             api,
+            home,
             ctx,
             page: StartPage::default(),
             linked: Linked::default(),
@@ -390,6 +394,17 @@ impl Widget for AgentWidget {
         if let Some((ready, tile)) = self.ready.as_mut().zip(self.kept.tile) {
             let left = ready.commands.agents().show_left(tile);
             ready.take_over(left);
+        }
+    }
+
+    /// The program and its screen go on; what was drawn and timed in the last window goes.
+    fn moved(&mut self, ctx: &egui::Context) {
+        let Some(ready) = &mut self.ready else { return };
+        ready.home.moved(ctx);
+        ready.ctx = ctx.clone();
+        ready.page.moved(ctx);
+        if let Some(live) = &mut ready.live {
+            live.area.moved(ctx);
         }
     }
 
@@ -416,6 +431,7 @@ impl Widget for AgentWidget {
     }
 
     fn ui(&mut self, ui: &mut Ui, _cx: &Context, _id: Id) {
+        sw_panels::tile::tell(ui, self, sw_panels::tile::Is::Agent(tile_of(self)));
         sw_panels::show(self.ready.as_mut(), ui, |_, _| ());
         #[cfg(not(target_arch = "wasm32"))]
         self.place();

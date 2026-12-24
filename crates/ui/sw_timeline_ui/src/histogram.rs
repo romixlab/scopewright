@@ -17,7 +17,7 @@ use sw_api_types::ww_si::{Count, Millis};
 use sw_capture::Captures;
 use sw_capture::eventfull_store::StoreError;
 use sw_commands::Commands;
-use sw_panels::WidgetKind;
+use sw_panels::{Home, WidgetKind};
 use ve_theme::{Tip, Tone};
 use ve_widget::context::Context;
 use ve_widget::ve_frame::Status;
@@ -52,6 +52,9 @@ pub struct HistogramWidget {
     /// Transient: the session, taken from the context in [Widget::init].
     #[serde(skip)]
     commands: Option<Commands>,
+    /// Transient: the window it is in.
+    #[serde(skip)]
+    home: Home,
     /// Transient: the histogram, or why it could not be opened; opened again when its project's store changes.
     #[serde(skip)]
     shown: Option<Result<Shown, TableError>>,
@@ -233,6 +236,7 @@ impl Shown {
             self.choices = choices;
         }
         ui.ctx().request_repaint_after(Duration::from_millis(GROWTH_CHECK.get()));
+        linked::drew(ui.ctx(), self.reading.clock.key());
         self.controls(ui, log_log);
         let theme = if ui.visuals().dark_mode { Theme::DARK } else { Theme::LIGHT };
         let rect = ui.available_rect_before_wrap();
@@ -256,8 +260,13 @@ fn choices_of(reading: &Reading) -> Result<Vec<Quantity>, StoreError> {
 impl Widget for HistogramWidget {
     fn init(&mut self, cx: &Context) {
         self.commands = sw_panels::commands(cx);
-        self.follow.init(cx);
+        self.home = Home::of(cx);
+        self.follow.init(&self.home);
         self.logic(cx);
+    }
+
+    fn moved(&mut self, ctx: &egui::Context) {
+        self.home.moved(ctx);
     }
 
     fn base_title(&self) -> &'static str {
@@ -277,6 +286,7 @@ impl Widget for HistogramWidget {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &Context, _id: egui::Id) {
+        sw_panels::tile::tell(ui, self, sw_panels::tile::Is::Panel);
         let Some(bound) = self.bound else {
             ve_theme::props::notice(
                 ui,

@@ -17,6 +17,7 @@ use std::pin::Pin;
 use std::sync::{Arc, Mutex, Weak};
 use sw_api::sw_api_types::SessionId;
 
+use crate::own_layout;
 use crate::project_window::{Kept, Placed, ProjectWindow};
 use crate::window::Window;
 
@@ -130,8 +131,8 @@ impl Arrangements {
         self.shared.lock().ok()?.asked.take()
     }
 
-    /// Answers each ask since the last frame from the windows as drawn: a layout's with the tiles `main` shows and
-    /// the project windows of `windows`, a project's with its own tiles and window.
+    /// Answers each ask since the last frame: a layout's with the tiles `main` shows and what the `windows` of projects told
+    /// of themselves, a project's with its tiles, from its own window when it has one.
     pub(crate) fn answer(&self, main: &Window, windows: &[ProjectWindow]) {
         let Some(wanted) = self.shared.lock().ok().map(|mut shared| std::mem::take(&mut shared.wanted)) else {
             return;
@@ -142,7 +143,18 @@ impl Arrangements {
                     let kept: Vec<Kept> = windows.iter().filter_map(ProjectWindow::kept).collect();
                     Some(arrangement(&kept, main.desk_shown()))
                 }
-                Wanted::Project(id) => crate::own_layout::of(id, main, windows),
+                Wanted::Project(id) => match windows.iter().find(|window| window.shows(id)) {
+                    Some(window) => {
+                        // the window has the tiles, so it answers; without room for that the ask ends unanswered
+                        let link = window.linked();
+                        let _has_room = window.order(move |window| {
+                            let rect = link.lock().rect;
+                            let _unheard = answer.send(own_layout::in_own(id, window, rect));
+                        });
+                        continue;
+                    }
+                    None => own_layout::in_main(id, main),
+                },
             };
             // An ask that stopped waiting dropped its receiver: there is no one to tell.
             let _unheard = answer.send(arrangement);

@@ -148,6 +148,13 @@ fn line_of(command: &Command) -> String {
 }
 
 impl StartPage {
+    /// It is drawn in the window of `ctx` from now on.
+    pub(crate) fn moved(&mut self, ctx: &egui::Context) {
+        if let Some(area) = &mut self.connecting.area {
+            area.moved(ctx);
+        }
+    }
+
     /// What this PC knows of the conversation the tile had.
     pub(crate) fn past(&self) -> Past<'_> {
         if self.is_known {

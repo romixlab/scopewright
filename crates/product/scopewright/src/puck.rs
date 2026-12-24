@@ -4,11 +4,13 @@
 //! (`spacemouse.toml`), on the Settings window's 3D mouse page. Without spacenavd or the device nothing moves, and the
 //! page says why.
 //!
-//! The app holds one [Puck] in the egui context ([Shared]), so the frame loop and the Settings window of every window
-//! reach the same device.
+//! The app's windows share one [Puck]. The window that had the focus last drives it: it reads the device, wakes for its
+//! events and shows the calibrate step.
 
 #[cfg(unix)]
 use std::sync::{Arc, Mutex};
+#[cfg(unix)]
+use sw_across::{Across, WindowId};
 #[cfg(unix)]
 use ve_theme::Tip;
 use ve_theme::settings::SettingsUi;
@@ -24,30 +26,41 @@ const NO_SPACENAVD: &str = "A 3D mouse works through spacenavd's socket, on Linu
 /// The device and its settings, one per app.
 #[cfg(unix)]
 pub(crate) struct Puck {
-    mouse: ve_spacemouse::SpaceMouse,
+    /// None only while the window it wakes changes.
+    mouse: Option<ve_spacemouse::SpaceMouse>,
     panel: ve_spacemouse::SettingsPanel,
+    /// The window that drives it.
+    driver: WindowId,
 }
 
-/// The app's [Puck], kept in the egui context.
+/// The app's [Puck].
 #[cfg(unix)]
 pub(crate) type Shared = Arc<Mutex<Puck>>;
 
+/// The puck the windows share.
 #[cfg(unix)]
-fn key() -> egui::Id {
-    egui::Id::new("scopewright::puck")
+#[derive(Default)]
+struct Kept(Option<Shared>);
+
+/// The puck of the app of `ctx`.
+#[cfg(unix)]
+fn kept(ctx: &egui::Context) -> Option<Shared> {
+    Across::of(ctx).with(|Kept(puck)| puck.clone())
 }
 
 #[cfg(unix)]
 impl Puck {
-    /// Connects to spacenavd on `socket` in the background, its settings from the shared files, and keeps it in `ctx`.
+    /// Connects to spacenavd on `socket` in the background, its settings from the shared files, for the
+    /// windows that share with that of `ctx`, which drives it first.
     pub(crate) fn start(ctx: &egui::Context, socket: std::path::PathBuf, config: ve_spacemouse::Config) -> Shared {
         let options = ve_spacemouse::Options { socket, ..Default::default() };
         let puck = Self {
-            mouse: ve_spacemouse::SpaceMouse::start(options).with_repaint(ctx),
+            mouse: Some(ve_spacemouse::SpaceMouse::start(options).with_repaint(ctx)),
             panel: ve_spacemouse::SettingsPanel::new(config, ve_spacemouse::CalibrateSteps::TwoD),
+            driver: WindowId::of(ctx),
         };
         let shared = Arc::new(Mutex::new(puck));
-        ctx.data_mut(|data| data.insert_temp(key(), Arc::clone(&shared)));
+        Across::of(ctx).with(|Kept(puck)| *puck = Some(Arc::clone(&shared)));
         shared
     }
 
@@ -56,22 +69,29 @@ impl Puck {
         Self::start(ctx, ve_spacemouse::DEFAULT_SOCKET.into(), ve_spacemouse::Config::load())
     }
 
-    /// Reads the puck for this frame and gives the timelines what it asks while the app has the focus; draws the
-    /// calibrate step's window while it runs.
+    /// Reads the puck for this frame of the window that drives it and gives the timelines what it asks while the app has
+    /// the focus; draws the calibrate step's window while it runs.
     fn frame(&mut self, ctx: &egui::Context) {
+        // where the windows share a context, another one may have it
+        let focused = ctx.input(|i| i.raw.viewports.values().filter_map(|v| v.focused).reduce(|a, b| a || b));
+        let window = WindowId::of(ctx);
+        if self.driver != window && ctx.input(|input| input.viewport().focused) == Some(true) {
+            self.driver = window;
+            // its events wake this window from now on
+            self.mouse = self.mouse.take().map(|mouse| mouse.with_repaint(ctx));
+        }
+        let Some(mouse) = self.mouse.as_ref().filter(|_| self.driver == window) else {
+            return;
+        };
         sw_timeline_ui::forget_puck(ctx);
-        let events = self.mouse.poll();
+        let events = mouse.poll();
         self.panel.feed(&events, ctx.input(|i| i.time));
         self.panel.calibration_window(ctx);
         self.panel.leave_guard(ctx);
-        // a project's own window may have it
-        let focused = ctx
-            .input(|i| i.raw.viewports.values().filter_map(|v| v.focused).reduce(|a, b| a || b))
-            .unwrap_or(true);
-        if self.panel.calibrating() || !focused {
+        if self.panel.calibrating() || focused == Some(false) {
             return;
         }
-        let nav = self.panel.mapping().apply(&self.mouse.axes());
+        let nav = self.panel.mapping().apply(&mouse.axes());
         if nav.is_zero() {
             return;
         }
@@ -82,18 +102,21 @@ impl Puck {
 
     /// The page's body: the link to spacenavd, then the shared panel with the puck's motion live.
     fn ui(&mut self, ui: &mut egui::Ui) {
-        let status = self.mouse.status();
-        let about = format!("The socket {}; the client tries again every 2 s", self.mouse.socket().display());
+        let Some(mouse) = &self.mouse else {
+            return;
+        };
+        let status = mouse.status();
+        let about = format!("The socket {}; the client tries again every 2 s", mouse.socket().display());
         Tip::new("spacenavd").text(about).show(ui.label(format!("spacenavd: {}", status.line())));
-        let axes = self.mouse.axes();
+        let axes = mouse.axes();
         self.panel.ui(ui, Some(&axes));
     }
 }
 
-/// Does the frame's work of the app's puck kept in `ctx`, if there is one.
+/// Does the frame's work of the app's puck in the window of `ctx`, if there is one.
 pub(crate) fn frame(ctx: &egui::Context) {
     #[cfg(unix)]
-    if let Some(shared) = ctx.data(|data| data.get_temp::<Shared>(key()))
+    if let Some(shared) = kept(ctx)
         && let Ok(mut puck) = shared.lock()
     {
         puck.frame(ctx);
@@ -108,7 +131,7 @@ pub(crate) fn declare(s: &mut SettingsUi<'_>) {
     s.category(page, title, about, |s| {
         s.custom("spacemouse.panel", &KEYWORDS, |ui| {
             #[cfg(unix)]
-            match ui.ctx().data(|data| data.get_temp::<Shared>(key())).as_deref().map(Mutex::lock) {
+            match kept(ui.ctx()).as_deref().map(Mutex::lock) {
                 Some(Ok(mut puck)) => puck.ui(ui),
                 Some(Err(_)) => {
                     ui.label("The 3D mouse stopped: its state broke in an earlier frame.");

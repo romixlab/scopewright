@@ -2,7 +2,8 @@
 //! and to its API, and in a board's own page it offers that board alone.
 
 use crate::hints::{ACTIONS, CONNECT, OPEN_DEVICE, RECORD_INPUT, TEXT};
-use egui::{Context, Id};
+use egui::Context;
+use sw_across::Across;
 
 /// A connected device, as the start card names it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -24,30 +25,23 @@ impl StartDevice {
     }
 }
 
-fn devices_id() -> Id {
-    Id::new("sw_timeline_ui::start_devices")
-}
+/// The connected devices, as the start cards of all windows name them.
+#[derive(Default, PartialEq)]
+struct StartDevices(Vec<StartDevice>);
 
-fn only_page_id() -> Id {
-    Id::new("sw_timeline_ui::only_page_device")
-}
+/// Whether the app runs in a board's own page, which reaches that board alone.
+#[derive(Default, PartialEq)]
+struct OnlyPageDevice(bool);
 
-/// Tells the start cards of `ctx` which devices are connected.
+/// Tells the start cards of the app of `ctx` which devices are connected.
 pub fn give_start_devices(ctx: &Context, devices: Vec<StartDevice>) {
-    let before = ctx.data_mut(|data| {
-        let before = data.get_temp::<Vec<StartDevice>>(devices_id()).unwrap_or_default();
-        data.insert_temp(devices_id(), devices.clone());
-        before
-    });
-    if before != devices {
-        ctx.request_repaint();
-    }
+    Across::of(ctx).give(StartDevices(devices));
 }
 
-/// Tells the start cards of `ctx` that the app runs in a board's own page: every board accepts its own page alone, so no
-/// other can be connected from here.
+/// Tells the start cards of the app of `ctx` that it runs in a board's own page: every board accepts its own page alone,
+/// so no other can be connected from here.
 pub fn keep_to_page_device(ctx: &Context) {
-    ctx.data_mut(|data| data.insert_temp(only_page_id(), true));
+    Across::of(ctx).give(OnlyPageDevice(true));
 }
 
 /// One way to start: a button of the card.
@@ -74,10 +68,9 @@ pub(crate) struct Ways {
 impl Ways {
     /// What the start cards of `ctx` say now.
     pub(crate) fn of(ctx: &Context) -> Self {
-        let (devices, only_page) = ctx.data(|data| {
-            let devices = data.get_temp::<Vec<StartDevice>>(devices_id()).unwrap_or_default();
-            (devices, data.get_temp::<bool>(only_page_id()).unwrap_or_default())
-        });
+        let across = Across::of(ctx);
+        let devices = across.show(ctx, |StartDevices(devices)| devices.clone());
+        let only_page = across.show(ctx, |OnlyPageDevice(only)| *only);
         Self::with(&devices, only_page)
     }
 

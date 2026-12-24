@@ -13,7 +13,7 @@ use sw_agent_ui::{EndAnswer, EndQuestion};
 use sw_api::sw_api_types::SessionId;
 use sw_api::sw_session_api::{Project as _, Session as _, SessionError};
 use sw_panels::{Failed, Started};
-use sw_session_ui::{Keeper, Notice, QuitAnswer};
+use sw_session_ui::{Notice, QuitAnswer};
 use ve_theme::Tone;
 use wire_weaver::call::CallError;
 use ww_si::Millis;
@@ -118,6 +118,7 @@ impl App {
             let next = self.goes_on(&mut quitting).then(|| self.next_of(&quitting));
             let next = next.and_then(|next| self.after_scripts(ctx, &mut quitting, next));
             let closes = matches!(next, Some(Next::Close));
+            self.hand_ask(next.as_ref());
             if requested && !closes {
                 ctx.send_viewport_cmd(ViewportCommand::CancelClose);
             }
@@ -161,23 +162,35 @@ impl App {
     /// Says in the main window that the app stays open, as a discard failed with `error`.
     fn not_discarded(&self, error: &str) {
         let text = format!("The app stays open: {error}");
-        self.main.tell([Notice { tone: Tone::Crit, text }]);
+        self.main.tell([Notice::new(Tone::Crit, text)]);
     }
 
-    /// The keeping of each window, the main one's first.
-    fn keepers(&mut self) -> impl Iterator<Item = &mut Keeper> {
-        core::iter::once(&mut self.main.keeper).chain(self.windows.iter_mut().map(crate::project_window::ProjectWindow::keeper_mut))
+    /// Tells each project window whether `next` is to ask there, hidden ones too: they ask until they are answered.
+    fn hand_ask(&self, next: Option<&Next>) {
+        let asks = match next {
+            Some(Next::Ask(id)) => Some(*id),
+            _ => None,
+        };
+        for window in &self.windows {
+            window.ask_before_quit(asks.filter(|id| window.session() == Some(*id)));
+        }
     }
 
     /// The answer given in a window since the last frame.
     fn quit_answer(&mut self) -> Option<QuitAnswer> {
-        self.keepers().find_map(Keeper::take_quit_answer)
+        let own = self.main.keeper.take_quit_answer();
+        own.or_else(|| self.windows.iter().find_map(|window| window.link().answer.take()))
+    }
+
+    /// Whether an answer is on its way in a window.
+    fn is_answering(&self) -> bool {
+        self.main.keeper.answering() || self.windows.iter().any(|window| window.link().told.answering)
     }
 
     /// What `quitting` does next: the project asked about stays until it is settled, then the main window's comes
     /// before the others, and the agents last.
     fn next_of(&mut self, quitting: &Quitting) -> Next {
-        if !quitting.discarding.is_empty() || self.keepers().any(|keeper| keeper.answering()) {
+        if !quitting.discarding.is_empty() || self.is_answering() {
             return Next::Wait { saving: false };
         }
         let left = self.session.commands().unfinished();
@@ -202,7 +215,8 @@ impl App {
     /// The project among those `left` with unsaved changes to ask about, or the wait for one being saved; `None` once none
     /// holds the quit.
     fn next_project(&mut self, quitting: &Quitting, left: &[sw_commands::Unfinished]) -> Option<Next> {
-        let sent: Vec<SessionId> = self.keepers().filter_map(|keeper| keeper.saves()).collect();
+        let others = self.windows.iter().filter_map(|window| window.link().told.saves);
+        let sent: Vec<SessionId> = self.main.keeper.saves().into_iter().chain(others).collect();
         let shown = self.main.tabs.current();
         let saves = |id: SessionId| sent.contains(&id);
         let asked = left.iter().filter(|found| !found.saving && !saves(found.session)).map(|found| found.session);
@@ -221,7 +235,7 @@ impl App {
             Next::Wait { saving } => {
                 if saving && !core::mem::replace(&mut quitting.told, true) {
                     let text = "The window closes once the save ends".to_owned();
-                    self.main.tell([Notice { tone: Tone::Neutral, text }]);
+                    self.main.tell([Notice::new(Tone::Neutral, text)]);
                 }
                 ctx.request_repaint_after(SAVED_YET.into());
             }
@@ -236,21 +250,17 @@ impl App {
 
     /// Asks about session `id` in the window that shows it, brought to the front as the question comes up.
     fn ask_about(&mut self, ctx: &Context, quitting: &mut Quitting, id: SessionId) {
-        let window = self.windows.iter_mut().find(|window| window.session() == Some(id));
         let first = quitting.asking.replace(id) != Some(id);
-        match window {
-            Some(window) => {
-                if first {
-                    window.raise(ctx);
-                }
-                window.keeper_mut().ask_before_quit(id);
+        if let Some(window) = self.own_window(id) {
+            // it asks by itself, as [Self::hand_ask] told it
+            if first {
+                window.raise();
             }
-            None => {
-                if first {
-                    ctx.send_viewport_cmd_to(ViewportId::ROOT, ViewportCommand::Focus);
-                }
-                self.main.keeper.ask_before_quit(id);
+        } else {
+            if first {
+                ctx.send_viewport_cmd_to(ViewportId::ROOT, ViewportCommand::Focus);
             }
+            self.main.keeper.ask_before_quit(id);
         }
         if first {
             ctx.request_repaint();
@@ -264,7 +274,7 @@ impl App {
         let named: Vec<_> = named.collect();
         // a caller of its own: the windows stay on their sessions
         let window = commands.window();
-        let api = commands.caller().promises(self.calls.clone());
+        let api = commands.caller().promises(self.host.calls.clone());
         let call = async move {
             let window = window.map_err(|error| Failed::new(format!("nothing was discarded: {error}")))?;
             for (id, name) in named {

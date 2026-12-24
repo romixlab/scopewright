@@ -12,6 +12,8 @@
   socket.onopen = () => waiting.splice(0).forEach(text => socket.send(text));
 
   const error = text => tell({ error: String(text) });
+  // For the test's own scripts in the page: tells the test `text`.
+  window.told = text => tell({ note: String(text) });
   const console_error = console.error.bind(console);
   console.error = (...words) => { error(words.join(" ")); console_error(...words); };
   addEventListener("error", e => error(e.message || "not loaded: " + (e.target.src || e.target.href)), true);
@@ -52,9 +54,31 @@
     };
     ["move", "down", "up"].forEach((kind, step) => setTimeout(send, 100 * step, kind));
   };
+  // A key as the app takes one from a keyboard, such as "Control+Shift+S": down, and up in a later frame.
+  const key = keys => {
+    const canvas = document.getElementById("scopewright");
+    const names = keys.split("+"), name = names.pop();
+    const held = { ctrlKey: names.includes("Control"), shiftKey: names.includes("Shift") };
+    // egui's text field takes a key without its old number for one of a phone's keyboard, and drops it.
+    const keyCode = name === "Enter" ? 13 : name.charCodeAt(0);
+    const pressed = { key: name, code: name.length === 1 ? "Key" + name : name, keyCode, bubbles: true, cancelable: true, ...held };
+    // A field of the app has the keyboard through an input of its own.
+    if (document.activeElement === document.body) canvas.focus();
+    const target = document.activeElement;
+    ["down", "up"].forEach((kind, step) => setTimeout(() => target.dispatchEvent(new KeyboardEvent("key" + kind, pressed)), 100 * (step + 1)));
+  };
+  // Whether the page would ask before it closes.
+  const leave = () => {
+    const closing = new Event("beforeunload", { cancelable: true });
+    dispatchEvent(closing);
+    window.told(closing.defaultPrevented ? "leaving asks" : "leaving is free");
+  };
   socket.onmessage = asked => {
     const [what, ...at] = asked.data.split(" ");
-    if (what === "click") click(...at.map(Number)); else picture = true;
+    if (what === "click") click(...at.map(Number));
+    else if (what === "key") key(at[0]);
+    else if (what === "leave") leave();
+    else picture = true;
   };
   const frame = requestAnimationFrame.bind(window);
   let frames = 0, before = 0;

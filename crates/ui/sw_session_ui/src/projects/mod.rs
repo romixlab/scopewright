@@ -1,17 +1,21 @@
 //! The File menu's project commands (PLAT-8): Save as… asks for a name and a folder in the system's save dialog, Open
 //! projects folder shows the folder in the system's file manager, and Recent lists the projects saved and the untitled
-//! ones autosaved (PLAT-20), newest first, each marked which it is.
+//! ones autosaved (PLAT-20), newest first, each marked which it is. In a browser page Save as asks in the browser's
+//! dialog, or where there is none for the file's name in a window of the app, and downloads (PLAT-6).
 //!
 //! Every step is a command of the session area, sent through the gate as the person at the window:
 //! `session.project.save_as`, `session.open_projects_folder`, `session.recent` and `session.open`; so an agent can do
 //! the same.
 
 mod model;
+mod name;
 
 use crate::keep::{SAVE_AS, file_action};
 use crate::notice::{Notice, Reads, poll_reads, send_or_notice};
 use crate::open::{NO_DIALOG, Picker};
+use crate::saves::Saves;
 use model::Done;
+use name::NameAsk;
 use std::future::Future;
 use std::sync::Arc;
 use sw_api::Caller;
@@ -24,6 +28,8 @@ use ve_basics::calls::im_promise::Failure;
 use ve_theme::Tone;
 use ww_si::Secs;
 
+pub use name::{DOWNLOAD, NAME_CANCEL, NAME_FIELD, NAME_TITLE};
+
 /// The File menu's Open projects folder.
 pub const OPEN_FOLDER: &str = "session.open_projects_folder";
 
@@ -33,12 +39,10 @@ pub const RECENT: &str = "session.recent";
 /// How often the recent projects are read again, besides after a save or an open.
 const PERIOD: Secs<u32> = Secs::new(10);
 
-/// The File menu's Save as… and Open projects folder.
-pub fn actions() -> [Action; 2] {
+/// The File menu's Save as… and Open projects folder, where a save works as `saves` says.
+pub fn actions(saves: Saves) -> [Action; 2] {
     [
-        file_action(SAVE_AS, "Save as…", 21)
-            .keys(&["Ctrl+Shift+S"])
-            .help("Save the session under a name and in a folder you pick in the save dialog, and go on there; a recording goes on"),
+        file_action(SAVE_AS, "Save as…", 21).keys(&["Ctrl+Shift+S"]).help(saves.save_as_help()),
         file_action(OPEN_FOLDER, "Open projects folder", 22).help("Show the folder the projects are saved to in the system's file manager"),
     ]
 }
@@ -51,6 +55,8 @@ pub struct Projects {
     recent: Vec<RecentProjectOwned>,
     read_error: Option<String>,
     notices: Vec<Notice>,
+    /// The window that asks for a download's name, while it is open.
+    name: Option<NameAsk>,
 }
 
 impl Projects {
@@ -63,6 +69,7 @@ impl Projects {
             recent: Vec::new(),
             read_error: None,
             notices: Vec::new(),
+            name: None,
         }
     }
 
@@ -78,7 +85,7 @@ impl Projects {
 
     /// Why the projects folder cannot be shown, or `None` when it can.
     pub fn folder_blocked(&self) -> Option<&'static str> {
-        cfg!(target_arch = "wasm32").then_some("A browser page has no projects folder: a save is a download")
+        cfg!(target_arch = "wasm32").then_some("A browser page has no projects folder")
     }
 
     /// The recent projects as last read, newest first.
@@ -138,10 +145,30 @@ impl Projects {
         self.send("session.open", move |api| model::open(api, path.clone()), "Open the recent project");
     }
 
+    /// Shows the window that asks for the name of a download while it is open, and downloads as answered. Call it once
+    /// per frame, after the shell.
+    pub fn dialog_ui(&mut self, ctx: &egui::Context) {
+        let Some(answer) = self.name.as_mut().and_then(|name| name.ui(ctx)) else {
+            return;
+        };
+        self.name = None;
+        if let Some(file) = answer {
+            self.send("session.project.save_as", move |api| model::save_to(api, file.clone()), "Save as");
+        }
+    }
+
+    /// How a save reaches the person's files.
+    fn saves(&self) -> Saves {
+        self.picker.as_ref().map_or(Saves::Disk, |picker| picker.saves())
+    }
+
     fn ask_save_as(&mut self) {
         let Some(picker) = self.picker.clone() else {
             return self.notice(Tone::Warn, NO_DIALOG.to_owned());
         };
+        if matches!(self.saves(), Saves::Download(_)) {
+            return self.send("session.project.suggest_path", model::suggest, "Save as");
+        }
         self.send("session.project.save_as", move |api| model::save_as(api, Arc::clone(&picker)), "Save as");
     }
 
@@ -154,8 +181,19 @@ impl Projects {
         send_or_notice(&mut self.feed, &self.api, name, command, what.to_owned(), &mut self.notices);
     }
 
+    /// A notice that `what` happened when `result` is a failure.
+    fn unless_done(&mut self, what: &str, result: Result<(), String>) {
+        if let Err(error) = result {
+            self.failed(what, &error);
+        }
+    }
+
+    fn failed(&mut self, what: &str, error: &str) {
+        self.notice(Tone::Crit, format!("{what}: {error}"));
+    }
+
     fn notice(&mut self, tone: Tone, text: String) {
-        self.notices.push(Notice { tone, text });
+        self.notices.push(Notice::new(tone, text));
     }
 }
 
@@ -181,13 +219,16 @@ impl Reads for Projects {
                 self.read_error = None;
                 self.recent = list;
             }
-            Done::Saved(Ok(Some(file))) => self.notice(Tone::Good, format!("Saved as {}", file.display())),
+            Done::Suggested(file) => {
+                if let Saves::Download(why) = self.saves() {
+                    self.name = Some(NameAsk::new(&file, why));
+                }
+            }
+            Done::Saved(Ok(Some(file))) => self.notice(Tone::Good, self.saves().told(&file.to_string_lossy())),
             Done::Saved(Ok(None)) => {}
-            Done::Saved(Err(error)) => self.notice(Tone::Crit, format!("Save as failed: {error}")),
-            Done::Opened { result: Ok(()), .. } => {}
-            Done::Opened { path, result: Err(error) } => self.notice(Tone::Crit, format!("{path} was not opened: {error}")),
-            Done::Shown(Ok(())) => {}
-            Done::Shown(Err(error)) => self.notice(Tone::Crit, format!("The projects folder was not shown: {error}")),
+            Done::Saved(Err(error)) => self.failed("Save as failed", &error),
+            Done::Opened { path, result } => self.unless_done(&format!("{path} was not opened"), result),
+            Done::Shown(result) => self.unless_done("The projects folder was not shown", result),
         }
     }
 }

@@ -383,6 +383,7 @@ impl Process {
         }
         if let Some(session) = &removed {
             crate::tabs::end(self, id);
+            crate::page_files::forget(self, session);
             locked(&self.links).forget(id);
             locked(&self.lassos).forget(id);
             session.feed.wake();

@@ -69,6 +69,8 @@ pub struct ScriptWidget {
     kept: Kept,
     #[serde(skip)]
     tile: Option<Tile>,
+    #[serde(skip)]
+    home: sw_panels::Home,
 }
 
 /// What the layout keeps of the tile.
@@ -92,14 +94,24 @@ impl ScriptWidget {
     /// A tile that shows `script`.
     #[must_use]
     pub fn of(script: ScriptId) -> Self {
-        Self { kept: Kept { script: Some(script.0), ratio: None }, tile: None }
+        Self {
+            kept: Kept { script: Some(script.0), ratio: None },
+            ..Self::default()
+        }
     }
 }
 
 #[typetag::serde]
 impl Widget for ScriptWidget {
     fn init(&mut self, cx: &Context) {
-        self.tile = sw_panels::api(cx).zip(sw_panels::commands(cx)).map(|(api, commands)| Tile::new(api, commands));
+        self.home = sw_panels::Home::of(cx);
+        self.tile = sw_panels::api(cx, &self.home)
+            .zip(sw_panels::commands(cx))
+            .map(|(api, commands)| Tile::new(api, commands));
+    }
+
+    fn moved(&mut self, ctx: &egui::Context) {
+        self.home.moved(ctx);
     }
 
     fn base_title(&self) -> &'static str {
@@ -112,6 +124,7 @@ impl Widget for ScriptWidget {
     }
 
     fn ui(&mut self, ui: &mut Ui, _cx: &Context, _id: Id) {
+        sw_panels::tile::tell(ui, self, sw_panels::tile::Is::Panel);
         let kept = &mut self.kept;
         sw_panels::show(self.tile.as_mut(), ui, |tile, ui| tile.ui(ui, kept));
     }
@@ -536,7 +549,10 @@ mod tests {
 
     #[test]
     fn the_layout_keeps_the_script_and_the_split_and_no_text() {
-        let widget = ScriptWidget { kept: Kept { script: Some(3), ratio: Some(0.5) }, tile: None };
+        let widget = ScriptWidget {
+            kept: Kept { script: Some(3), ratio: Some(0.5) },
+            ..ScriptWidget::default()
+        };
         let saved = serde_json::to_value(&widget).expect("it is saved");
         assert_eq!(saved, serde_json::json!({ "script": 3, "ratio": 0.5 }));
         let read: ScriptWidget = serde_json::from_value(saved).expect("it is read");

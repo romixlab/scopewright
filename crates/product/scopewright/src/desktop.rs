@@ -114,28 +114,21 @@ fn window(info: BuildInfo, layered: Layered, data: Data) -> eframe::Result<ExitC
     let relaunch = scopewright::updates::relaunch(launched.as_ref());
     let planned = relaunch.clone();
     let updates = layered.settings().updates;
-    // on Wayland each window goes on while another one is on a hidden workspace (vhrd_egui PLT-24)
-    let ran = ve_native::run_native(
-        APP_ID,
-        options,
-        Box::new(move |cc| {
-            let mut app = App::new(cc, Some(guard), info, layered, data.folder)?;
-            no_log.into_iter().chain(bad_launch).for_each(|text| app.warn(text));
-            notices.into_iter().for_each(|text| app.tell(text));
-            #[cfg(unix)]
-            if let Err(error) = app.follow_stops(&cc.egui_ctx) {
-                app.warn(format!("A logout will not close the open projects properly: {error}"));
-            }
-            match scopewright::updates::start(&cc.egui_ctx, &updates, launched.as_ref(), crate::RELEASE_KEYS) {
-                Ok((source, warnings)) => {
-                    app.use_updates(&cc.egui_ctx, source, relaunch);
-                    warnings.into_iter().for_each(|text| app.warn(text));
+    // on Wayland each window has a thread of its own, so a slow or hidden one holds no other up (vhrd_egui PLT-25)
+    let ran = ve_native::run_windows(APP_ID, options, move |cx| {
+        let mut app = App::new(cx, Some(guard), info, layered, data.folder)?;
+        says_of_start(&mut app, &cx.egui_ctx, no_log.into_iter().chain(bad_launch), notices);
+        match scopewright::updates::start(&cx.egui_ctx, &updates, launched.as_ref(), crate::RELEASE_KEYS) {
+            Ok((source, warnings)) => {
+                app.use_updates(&cx.egui_ctx, source, relaunch);
+                for text in warnings {
+                    app.warn(text);
                 }
-                Err(error) => app.warn(format!("Updates are off: the program's own path is unknown: {error}")),
             }
-            Ok(Box::new(app))
-        }),
-    );
+            Err(error) => app.warn(format!("Updates are off: the program's own path is unknown: {error}")),
+        }
+        Ok(Box::new(app))
+    });
     if let Ok(log) = log
         && let Err(error) = log.finish()
     {
@@ -148,6 +141,26 @@ fn window(info: BuildInfo, layered: Layered, data: Data) -> eframe::Result<ExitC
         ExitCode::FAILURE
     });
     ran.map(|()| code)
+}
+
+/// Has `app` say what went wrong before it was there, `warnings`, and the `notices` of its log, and follow the system's
+/// stops from now on.
+fn says_of_start(
+    app: &mut App,
+    ctx: &egui::Context,
+    warnings: impl IntoIterator<Item = String>,
+    notices: impl IntoIterator<Item = String>,
+) {
+    for text in warnings {
+        app.warn(text);
+    }
+    for text in notices {
+        app.tell(text);
+    }
+    #[cfg(unix)]
+    if let Err(error) = app.follow_stops(ctx) {
+        app.warn(format!("A logout will not close the open projects properly: {error}"));
+    }
 }
 
 #[cfg(test)]

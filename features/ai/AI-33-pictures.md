@@ -10,7 +10,7 @@ code:
   - crates/faces/sw_mcp/src/pictures.rs
   - crates/product/scopewright/src/pictures.rs
   - crates/product/scopewright/src/pictures/develop.rs
-  - crates/product/scopewright/src/app/photographed.rs
+  - crates/product/scopewright/src/scene.rs
 tests:
   - crates/domain/sw_commands/tests/it/pictures.rs
   - crates/faces/sw_mcp/tests/it/pictures.rs

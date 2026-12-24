@@ -42,9 +42,9 @@ impl App {
     /// Tells in the main window what the scripts of a project that closed left on. Call it once per frame.
     pub(super) fn tell_left_on(&self) {
         let left = self.session.commands().take_left_on();
-        self.main.tell(left.into_iter().map(|StaysOn { project, path }| Notice {
-            tone: Tone::Warn,
-            text: format!("{path} is still on: a script of {project} left it so"),
-        }));
+        self.main.tell(
+            left.into_iter()
+                .map(|StaysOn { project, path }| Notice::new(Tone::Warn, format!("{path} is still on: a script of {project} left it so"))),
+        );
     }
 }

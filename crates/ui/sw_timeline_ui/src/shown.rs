@@ -19,7 +19,9 @@ pub use pointed::{is_pointed, point_at};
 use crate::drawn::Drawn;
 use eventfull_time::FloatSecs;
 use eventfull_view::{Selection, ViewState};
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use sw_across::Across;
 use sw_api::sw_api_types::ww_si::Nanos;
 use sw_api::sw_api_types::{SELECTION_MAX, SelectionOwned, SessionId, SessionTime, TRACKS_SHOWN_MAX, TimeRange, TrackRef, ViewStateOwned};
 use sw_api::sw_session_api::ChangeKind;
@@ -310,10 +312,13 @@ struct Told {
     window: Vec<TimeRange>,
 }
 
-/// What the timelines of `session` in the windows of `ctx` sent.
+/// What the timelines of each session sent, in all windows.
+#[derive(Default)]
+struct Sent(HashMap<SessionId, Arc<Mutex<Told>>>);
+
+/// What the timelines of `session` in all windows sent.
 fn told(ctx: &egui::Context, session: SessionId) -> Arc<Mutex<Told>> {
-    let id = egui::Id::new(("sw_timeline_ui::told", session.0));
-    ctx.data_mut(|data| data.get_temp_mut_or_default::<Arc<Mutex<Told>>>(id).clone())
+    Across::of(ctx).with(|Sent(sent)| Arc::clone(sent.entry(session).or_default()))
 }
 
 fn locked(told: &Mutex<Told>) -> MutexGuard<'_, Told> {

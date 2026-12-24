@@ -70,6 +70,8 @@ pub struct Tapes {
     pub(crate) moved: TapesMoved,
     /// The entries of comments, markers and edits no save has sealed yet.
     pub(crate) unsaved: Option<Unsaved>,
+    /// The last save sealed the tapes, but their file is not written: see [Self::hold_unsaved].
+    unwritten: bool,
     /// Why each stretch this session recorded ended.
     pub(crate) stops: Stops,
     /// The runs of made tracks an undo took back, closed, for a redo (SCR-1).
@@ -104,6 +106,7 @@ impl Tapes {
             named: std::collections::BTreeSet::new(),
             moved: TapesMoved::default(),
             unsaved: None,
+            unwritten: false,
             stops: Stops::default(),
             aside: Vec::new(),
             clips: std::collections::BTreeMap::new(),
@@ -172,9 +175,15 @@ impl Tapes {
         Ok(())
     }
 
-    /// Whether a tape changed, or a comment or marker was edited, since [Self::store].
+    /// Holds the tapes as unsaved whatever [Self::store] sealed, or lets go of that: a page has the file of a save
+    /// written only later, or never.
+    pub fn hold_unsaved(&mut self, held: bool) {
+        self.unwritten = held;
+    }
+
+    /// Whether a tape changed, or a comment or marker was edited, since [Self::store], or [Self::hold_unsaved] holds.
     pub fn unstored(&self) -> bool {
-        self.unsaved.is_some() || self.tapes.iter().any(|tape| !tape.stored)
+        self.unwritten || self.unsaved.is_some() || self.tapes.iter().any(|tape| !tape.stored)
     }
 
     /// Closes every run still written, ending it at `now`; the next act opens a new bench run.

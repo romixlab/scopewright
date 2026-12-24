@@ -34,14 +34,15 @@ const LOOP_FRAMES_MAX: usize = 1_300;
 
 /// The session whose desk is in front.
 fn front(h: &Harness<'static, Settled>) -> SessionId {
-    let number = h.state().shell().owner().trim_start_matches(|c: char| !c.is_ascii_digit());
+    let app = h.state().app();
+    let number = app.shell().owner().trim_start_matches(|c: char| !c.is_ascii_digit());
     SessionId(number.parse().expect("a session's number"))
 }
 
 /// Puts the devices left of the timeline, as a person's own tiles, and gives the desk's shape.
 fn own_tiles(h: &mut Harness<'static, Settled>) -> Value {
     let devices = Box::new(sw_devices_ui::DevicesWidget::default());
-    h.state_mut().shell_mut().open_widget_beside(devices, Side::Left, 0.3);
+    h.state_mut().app_mut().shell_mut().open_widget_beside(devices, Side::Left, 0.3);
     h.run_steps(2);
     shown(h, front(h))
 }
@@ -161,7 +162,7 @@ fn a_demo_whose_desk_was_there_before_it_showed_gives_the_person_s_tiles_back() 
     commands.actors().join(Connection(1), &joining, commands.now()).expect("the agent joins");
     let agent = CallContext::local().with_connection(ConnectionId(1));
     block_on(session.served().session().demo(&agent)).expect("the demo opens");
-    until(&mut h, "the demo's desk behind the person's", |h| h.state().shell().owners().count() == 2);
+    until(&mut h, "the demo's desk behind the person's", |h| h.state().app().shell().owners().count() == 2);
     assert_eq!(front(&h), before, "the person stays on their project");
 
     let close = || block_on(session.served().session().project().discard_and_close(&CallContext::local())).expect("closed");

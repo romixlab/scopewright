@@ -16,7 +16,7 @@ use crate::ui::{Settled, app_on};
 
 /// How many tiles show the devices, over the desks of all projects.
 fn device_lists(h: &Harness<'static, Settled>) -> usize {
-    h.state().shell().widgets().filter(|widget| sw_devices_ui::is_devices(*widget)).count()
+    h.state().app().shell().widgets().filter(|widget| sw_devices_ui::is_devices(*widget)).count()
 }
 
 #[test]
@@ -29,7 +29,7 @@ fn a_closed_project_s_tiles_close_and_the_others_stay() {
     let output = bursts(&session, scratch.path());
     let mut h = app_on(session.clone());
     open_table(&session, output);
-    h.state_mut().shell_mut().open_widget(Box::new(sw_devices_ui::DevicesWidget::default()));
+    h.state_mut().app_mut().shell_mut().open_widget(Box::new(sw_devices_ui::DevicesWidget::default()));
     let untitled = current(&session);
     until(&mut h, "the untitled project's table", |h| tables(h) == [untitled.to_string()]);
     let before = (timelines(&h), device_lists(&h));
