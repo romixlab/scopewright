@@ -1,14 +1,19 @@
 //! `capture.create_tracks`, `append` and `finish` (SCR-1): tracks an agent makes and fills, one run per call.
 
+mod budget;
+mod races;
+
+use crate::memory::{MIB, limits, storage};
 use crate::project::at;
 use crate::session::{name, refused};
 use crate::{AGENT, Bench};
-use sw_actors::Joining;
+use std::time::Duration;
+use sw_actors::{Actors, Connection, Joining};
 use sw_api::Scopewright as _;
 use sw_api_types::{ActorKind, Face, LimitError, SessionTime, TapeRun, TimeRange, TrackRef};
 use sw_capture_api::{
     Appended, Capture as _, CaptureError, Detail, ItemFilterOwned, ItemQueryOwned, MADE_OPEN_MAX, MADE_VALUES_MAX, MadeItemOwned,
-    MadeValueOwned, NewTrackOwned, NewTracksOwned, TrackFilterOwned, TrackKind,
+    MadeValueOwned, Measure, NewTrackOwned, NewTracksOwned, TrackFilterOwned, TrackKind,
 };
 use sw_session_api::{History as _, Project as _, Session as _, TapeInfoOwned, Tapes as _};
 use wire_weaver::call::CallError;
@@ -323,17 +328,7 @@ async fn a_span_keeps_its_end_and_does_not_end_before_it_starts() {
 #[tokio::test(start_paused = true)]
 async fn only_the_actor_that_made_the_tracks_fills_and_finishes_them() {
     let bench = Bench::new();
-    let joining = Joining {
-        name: "codex",
-        kind: ActorKind::Agent,
-        face: Face::Mcp,
-        client: None,
-    };
-    bench
-        .commands
-        .actors()
-        .join(sw_actors::Connection(OTHER.0), &joining, when(0))
-        .expect("a second agent");
+    other_arrives(bench.commands.actors());
     let rail = one(&bench, TrackKind::Series).await;
     let run = run_of(&bench, rail).await;
     for cx in [CallContext::local().with_connection(OTHER), Bench::person()] {
@@ -497,4 +492,90 @@ async fn at_most_32_runs_are_open_at_once() {
         .create_tracks(&Bench::agent(), one_more())
         .await
         .expect("a finished run makes room");
+}
+
+/// A second agent arrives on the connection [OTHER].
+fn other_arrives(actors: &Actors) {
+    let joining = Joining {
+        name: "codex",
+        kind: ActorKind::Agent,
+        face: Face::Mcp,
+        client: None,
+    };
+    actors.join(Connection(OTHER.0), &joining, when(0)).expect("a second agent");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_run_is_finished_on_its_own_tape_only() {
+    let bench = Bench::new();
+    let rail = one(&bench, TrackKind::Series).await;
+    let other = make(&bench, tracks(Some("sweep"), vec![track("rail", TrackKind::Series, "V")])).await[0];
+    let wrong = TapeRun { tape: run_of(&bench, other).await.tape, run: rail.run };
+    let reply = bench.served.capture().finish(&Bench::agent(), wrong).await;
+    assert_eq!(refused(reply), Some(CaptureError::NotMade), "the other tape has no such run");
+    append(&bench, rail, vec![item(1, volts(1.0))]).await.expect("the run goes on");
+    finish(&bench, rail).await.expect("it ends on its own tape");
+}
+
+/// The rate of `track` between two times in seconds: items per second to 9 digits, and what it covers.
+async fn rate(bench: &Bench, track: TrackRef, from: i64, to: i64) -> (f64, TimeRange) {
+    let range = seconds(from, to);
+    let measured = bench.served.capture().measure(&Bench::agent(), track, range, Measure::Rate).await;
+    let measured = measured.expect("a rate");
+    ((measured.value.value.to_f64() * 1e9).round() / 1e9, measured.range)
+}
+
+/// Nanoseconds in a second.
+const SECOND: i64 = 1_000_000_000;
+
+fn seconds(from: i64, to: i64) -> TimeRange {
+    TimeRange::new(when(from * SECOND), when(to * SECOND)).expect("a range")
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_rate_goes_by_the_times_the_items_were_given() {
+    let bench = Bench::new();
+    tokio::time::advance(Duration::from_secs(10)).await;
+    let past = one(&bench, TrackKind::Series).await;
+    let told = (0..10).map(|at| item(at * SECOND, volts(1.0))).collect();
+    append(&bench, past, told).await.expect("in order");
+    let over_nine = (1.111_111_111, seconds(0, 9));
+    assert_eq!(rate(&bench, past, 0, 11).await, over_nine, "ten items told of the 9 s before the run");
+    assert_eq!(rate(&bench, past, 0, 10).await, over_nine, "over a range that ends as the run begins");
+
+    let live = one(&bench, TrackKind::Series).await;
+    tokio::time::advance(Duration::from_secs(5)).await;
+    append(&bench, live, (11..14).map(|at| item(at * SECOND, volts(1.0))).collect()).await.expect("in order");
+    finish(&bench, live).await.expect("its maker finishes it");
+    assert_eq!(rate(&bench, live, 0, 100).await, (0.6, seconds(10, 15)), "items in the run's time: as long as the run");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_script_stops_before_the_session_memory_is_full() {
+    let bench = Bench::in_memory_within(limits(MIB));
+    let log = make(&bench, tracks(None, vec![track("log", TrackKind::Points, "")])).await[0];
+    let mut noise = 1_u64;
+    let mut line = || {
+        // letters without a pattern, which do not pack
+        let letters = (0..256).map(|_| {
+            noise = noise.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+            char::from(b'a' + u8::try_from((noise >> 33) % 26).expect("a letter"))
+        });
+        letters.collect::<String>()
+    };
+    let mut kept = 0_u64;
+    let why = loop {
+        let at = i64::try_from(kept).expect("few");
+        let batch = (0..64).map(|nth| item(at + nth, words(&line()))).collect();
+        match append(&bench, log, batch).await {
+            Ok(appended) => kept = appended.items.get(),
+            Err(error) => break error,
+        }
+        assert!(kept < 64_000, "it went past 1 MiB: {:?}", storage(&bench).await);
+    };
+    assert!(matches!(why, CallError::Unavailable(_)), "refused before the store is full: {why:?}");
+    assert!(kept > 0, "it took what fits");
+    assert!(!storage(&bench).await.full, "a recording beside it would go on: {:?}", storage(&bench).await);
+    let held = bench.served.capture().summary(&Bench::agent(), log, None).await.expect("a summary");
+    assert_eq!(held.items.get(), kept, "the refused call wrote none of its items");
 }

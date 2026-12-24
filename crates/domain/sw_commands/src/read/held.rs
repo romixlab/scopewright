@@ -61,6 +61,8 @@ pub(super) struct Found {
     clock: Option<ClockKey>,
     /// Whether it holds a series of numbers, not events.
     series: bool,
+    /// Whether a caller made it and gave its items their times (SCR-1).
+    pub(super) made: bool,
 }
 
 impl HeldRun {
@@ -163,6 +165,7 @@ impl Held {
                 decoder: ItemDecoder::of_def(def, source.as_ref(), api.as_ref(), describers),
                 clock: described.clocks.get(&def.clock.0.0).map(Clock::key),
                 series: matches!(def.kind, TrackKindOwned::Series(_)),
+                made: made_shape(|name| dimension(def, name)).is_some(),
             };
             found.push((place_in_list(def, source.is_some()), found_here));
         }
@@ -227,6 +230,7 @@ impl Placed {
             decoder: ItemDecoder::untyped(),
             clock: None,
             series: false,
+            made: false,
         };
         Self { found, source, shift, written: None }
     }

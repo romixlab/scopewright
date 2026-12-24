@@ -2,6 +2,7 @@
 //! The run is listed on its tape by an entry of the caller, so an undo takes it back: [Tapes::resync] then sets the
 //! run aside, closed and hidden, and a redo takes it out again.
 
+use crate::added::AddedFull;
 use crate::item::item as user_item;
 use crate::items::{Editor, ItemError};
 use crate::run::{Run, RunKind};
@@ -15,9 +16,13 @@ use sw_capture::eventfull_store::{EventsWriter, StoreError};
 use sw_capture::{Capture, CaptureError, Captures, EventsTrack, Tick, TrackHints, TrackShape};
 use sw_items::script::SCRIPT_ITEM_PATH;
 use sw_items::{ITEMS_VERSION, WIRE};
+use ww_si::Count;
+use ww_si::units::Byte;
 
 /// Most runs an undo took back that a redo can bring again; the oldest are forgotten.
 const ASIDE_MAX: usize = 64;
+/// Bytes an item takes beside its payload, at most: its start, its end and its length.
+const ITEM_HEAD_BYTES: u64 = 24;
 /// The dimension that tells the tracks of one call apart: their place in it.
 const INDEX_DIMENSION: &str = "index";
 /// The dimension that tells how the items of a track lie in time, for a project opened again.
@@ -64,31 +69,44 @@ pub enum MadeError {
     NoSpans,
     /// An item ends before it starts.
     Backward,
-    /// The store refused an item; those before it are written.
-    Store(StoreError),
+    /// Scripts and agents added what they may to the session.
+    Full(AddedFull),
+    /// The store refused an item.
+    Store {
+        /// How many items of the call it took before.
+        kept: usize,
+        /// Why it refused the next one.
+        error: StoreError,
+    },
     /// The run did not close.
     Tape(TapeError),
 }
 
 impl core::fmt::Display for MadeError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.write_str(match self {
+        let text = match self {
+            MadeError::Store { kept, .. } => {
+                return write!(f, "the store refused an item; the {kept} of the call before it are kept");
+            }
+            MadeError::Full(full) => return write!(f, "{full}"),
             MadeError::NotMade => "no caller made the track, or its run ended",
             MadeError::NotOwner => "another actor made the track",
             MadeError::OutOfOrder => "an item starts before the one it follows",
             MadeError::NoSpans => "only an item on a track of spans has an end",
             MadeError::Backward => "an item ends before it starts",
-            MadeError::Store(_) => "the store refused an item",
             MadeError::Tape(_) => "the run did not close",
-        })
+        };
+        f.write_str(text)
     }
 }
 
 impl core::error::Error for MadeError {
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
-            MadeError::Store(error) => Some(error),
+            MadeError::Store { error, .. } => Some(error),
             MadeError::Tape(error) => Some(error),
+            // its text is this error's already
+            MadeError::Full(_) => None,
             MadeError::NotMade | MadeError::NotOwner | MadeError::OutOfOrder | MadeError::NoSpans | MadeError::Backward => None,
         }
     }
@@ -114,6 +132,14 @@ pub struct MadePayload {
     pub end: Option<SessionTime>,
     /// Its bytes.
     pub bytes: Vec<u8>,
+}
+
+impl MadePayload {
+    /// The most bytes `items` take in a store.
+    pub fn size(items: &[Self]) -> Count<Byte, u64> {
+        let sizes = items.iter().map(|item| (item.bytes.len() as u64).saturating_add(ITEM_HEAD_BYTES));
+        Count::new(sizes.fold(0, u64::saturating_add))
+    }
 }
 
 /// The run of the tracks one call made, and the entry that lists it.
@@ -193,13 +219,14 @@ impl MadeTrack {
         Ok(())
     }
 
-    /// Writes `items`, all of them or, when one does not fit, none. How many the track holds then.
+    /// Writes `items`, which [Self::check] took: those before it when the store refuses one. How many the track holds
+    /// then.
     fn append(&mut self, items: &[MadePayload]) -> Result<u64, MadeError> {
-        self.check(items)?;
         let writer = self.writer.as_mut().ok_or(MadeError::NotMade)?;
-        for item in items {
+        for (kept, item) in items.iter().enumerate() {
             let end = item.end.unwrap_or(item.start);
-            writer.push(Tick(item.start.raw()), Tick(end.raw()), 0, &item.bytes).map_err(MadeError::Store)?;
+            let pushed = writer.push(Tick(item.start.raw()), Tick(end.raw()), 0, &item.bytes);
+            pushed.map_err(|error| MadeError::Store { kept, error })?;
             self.last = Some(item.start);
             self.items = self.items.saturating_add(1);
         }
@@ -357,15 +384,27 @@ impl Tapes {
         made.tracks.iter().find(|made| made.track == track.track).ok_or(MadeError::NotMade)
     }
 
-    /// Appends `items` to `track` as `actor`, all of them or, when one does not fit, none. How many it holds then.
+    /// Appends `items` to `track` as `actor`: none when one does not fit the track, or all of them what the session
+    /// takes. How many it holds then.
     ///
     /// # Errors
     ///
     /// As [Self::made_track]. [MadeError::OutOfOrder] for an item before the last one, [MadeError::NoSpans] for one with
     /// an end on another track than of spans, [MadeError::Backward] for one that ends before it starts.
-    /// [MadeError::Store] when the store refuses one.
+    /// [MadeError::Full] when they go past what scripts and agents may add ([Self::count_added]).
+    /// [MadeError::Store] when the store refuses one, which tells how many before it are written.
     pub fn append_made(&mut self, track: TrackRef, actor: ActorId, items: &[MadePayload]) -> Result<u64, MadeError> {
-        self.made_track(track, actor)?;
+        self.made_track(track, actor)?.check(items)?;
+        self.count_added(MadePayload::size(items)).map_err(MadeError::Full)?;
+        let done = self.write_made(track, items);
+        if let Err(MadeError::Store { kept, .. }) = &done {
+            self.uncount_added(MadePayload::size(&items[*kept..]));
+        }
+        done
+    }
+
+    /// Writes `items` to `track`, which a caller made and still fills.
+    fn write_made(&mut self, track: TrackRef, items: &[MadePayload]) -> Result<u64, MadeError> {
         let made = self.run_mut(track.run).made.as_mut().ok_or(MadeError::NotMade)?;
         let kept = made.tracks.iter_mut().find(|kept| kept.track == track.track).ok_or(MadeError::NotMade)?;
         kept.append(items)
@@ -375,14 +414,17 @@ impl Tapes {
     ///
     /// # Errors
     ///
-    /// [MadeError::NotMade] for a run no caller made or that ended, [MadeError::NotOwner] for one of another actor,
-    /// [MadeError::Tape] when it does not close.
-    pub fn finish_made(&mut self, run: RunId, actor: ActorId, now: SessionTime) -> Result<(), MadeError> {
-        let owner = self.made_open().find(|(open, _)| *open == run).map(|(_, made)| made.owner);
+    /// [MadeError::NotMade] for a run no caller made, that ended or that lies on another tape, [MadeError::NotOwner]
+    /// for one of another actor, [MadeError::Tape] when it does not close.
+    pub fn finish_made(&mut self, run: TapeRun, actor: ActorId, now: SessionTime) -> Result<(), MadeError> {
+        if self.tape_run(run.run) != Some(run) {
+            return Err(MadeError::NotMade);
+        }
+        let owner = self.made_open().find(|(open, _)| *open == run.run).map(|(_, made)| made.owner);
         if owner.ok_or(MadeError::NotMade)? != actor {
             return Err(MadeError::NotOwner);
         }
-        self.close_run(run, now).map_err(MadeError::Tape)
+        self.close_run(run.run, now).map_err(MadeError::Tape)
     }
 
     /// Ends the runs of made tracks whose actor is not among `connected`, at `now`.
