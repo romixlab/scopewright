@@ -109,11 +109,16 @@ fn gain_row(ui: &mut Ui, card: &Card, (knob, draft): (Option<bool>, &mut Draft),
             }
         };
         let mut asked = to_zero(ui, volume, range, why);
-        ui.small(match knob {
+        let advice = match knob {
             Some(true) => "keep 0 dB and use the knob",
             Some(false) => "this device has no knob",
             None => "say below whether the device has a knob",
-        });
+        };
+        Tip::new("Gain or knob")
+            .text(
+                "A knob on the device sets the level before it is measured. Gain in the computer comes after, so it cannot undo clipping.",
+            )
+            .show(ui.small(advice));
         // The field left by the click on the button: 0 dB counts.
         if asked.is_empty() {
             asked.extend(moved);

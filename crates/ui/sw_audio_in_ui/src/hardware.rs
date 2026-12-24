@@ -19,6 +19,8 @@ const CHANNELS_SHOWN_MAX: usize = 4;
 const NOTE_WIDTH: f32 = 140.0;
 /// What the note field says while it is empty.
 const NOTE_HINT: &str = "Knob position, sensor, place";
+/// The label of the pad switch.
+const PAD: &str = "Pad";
 /// What a second click on a picked state does.
 const AGAIN: &str = "Click it again for: not given.";
 
@@ -68,7 +70,9 @@ pub(crate) fn hardware(ui: &mut Ui, card: &Card, (form, told): (&mut Form, &mut 
         Tip::new("On the device itself")
             .text("How the switches and knobs on the device stand. The app cannot read them: set them as they are.")
             .show(ui.label("On the device itself"));
-        ui.small("kept with the recording");
+        Tip::new("Kept with the recording")
+            .text("Each recording keeps what stands here as it starts. Stop first to change it: the next one keeps the change.")
+            .show(ui.small("kept with the recording"));
     });
     let mut edit = Edit::default();
     if let Some(picked) = has_knob(ui, knob) {
@@ -142,7 +146,7 @@ fn channel(ui: &mut Ui, (title, driver): (&str, &str), setup: &mut ChannelSetupO
             (true, "In", "The PAD switch on the device is in: it turns the input down. The app cannot read it."),
             (false, "Out", "The PAD switch on the device is out. The app cannot read it."),
         ];
-        either(ui, (title, "Pad"), &mut setup.pad, pad, knob.off);
+        either(ui, (title, PAD), &mut setup.pad, pad, knob.off);
         if !driver.is_empty() {
             Tip::new(title).text("The channel's name in the driver").show(ui.muted_label(driver));
         }
@@ -174,7 +178,12 @@ fn input_kind(ui: &mut Ui, title: &str, kind: &mut InputKind, off: Option<&str>)
 
 /// A switch `label` of the channel `title` that stands one way or the other, or was not given.
 fn either(ui: &mut Ui, (title, label): (&str, &str), value: &mut Option<bool>, states: [(bool, &str, &str); 2], off: Option<&str>) {
-    ui.label(label);
+    let about = if label == PAD {
+        "A switch on the device that turns a loud input down."
+    } else {
+        "Phantom power: 48 V on the input's cable, which a condenser microphone needs."
+    };
+    Tip::new(label).text(about).show(ui.label(label));
     let items = states.map(|(state, text, tip)| {
         let segment = Segment::text(text, format!("{tip} {AGAIN}")).named(format!("{title}: {label} {text}"));
         (Some(state), segment.off_because(off))

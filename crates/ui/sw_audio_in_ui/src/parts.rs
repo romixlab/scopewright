@@ -14,7 +14,7 @@ use exact_units::Millis;
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
 use std::time::Duration;
-use sw_api::sw_session_api::{ChangeKind, SourceInfoOwned};
+use sw_api::sw_session_api::{ChangeKind, InputState, SourceInfoOwned};
 use sw_audio_in::place::Place;
 use sw_audio_in::read::SAMPLES;
 use sw_audio_in::{Act, Acted, Card, Reach, Readings};
@@ -85,7 +85,12 @@ impl InputParts for SoundParts {
     }
 
     fn poll(&mut self, ctx: &Context, inputs: &[&SourceInfoOwned]) {
-        self.cards.retain(|role, _| inputs.iter().any(|input| input.source.role.0.as_str() == role));
+        let is_shown = |role: &str| inputs.iter().any(|input| input.source.role.0.as_str() == role);
+        self.cards.retain(|role, part| is_shown(role) || part.is_kept());
+        // what was asked of a card that left the list still goes out
+        for (_, part) in self.cards.iter_mut().filter(|(role, part)| !is_shown(role) && part.is_asking()) {
+            part.poll(ctx, &self.api);
+        }
         for input in inputs {
             let role = input.source.role.0.as_str();
             let part = self.cards.entry(role.to_owned()).or_insert_with(|| CardPart::new(&self.api, role));
@@ -137,7 +142,11 @@ impl InputParts for SoundParts {
         };
         let knob = part.shown().and_then(|card| gain::has_knob(card, told));
         let mut lines = gain::trouble(&part.view, knob, input.off);
-        lines.extend(trouble::trouble(&part.view, input.off));
+        // the panel itself offers the devices that may go on with a recording that waits
+        let waits = input.info.is_some_and(|info| info.state == InputState::Waiting);
+        if !waits || part.view.card().is_some() {
+            lines.extend(trouble::trouble(&part.view, input.off));
+        }
         lines.extend(part.unread());
         lines.extend(part.failed());
         lines
@@ -238,6 +247,16 @@ impl CardPart {
             probing_since: None,
             details_drawn: false,
         }
+    }
+
+    /// Whether something the person asked has not been answered.
+    fn is_asking(&self) -> bool {
+        !self.queue.is_empty() || self.cards.commands_waiting() > 0
+    }
+
+    /// Whether it stays while its card is not listed: with what the person asked and what they type.
+    fn is_kept(&self) -> bool {
+        self.is_asking() || self.form.editing
     }
 
     /// The card, or as it was last seen while its device is away.
@@ -523,6 +542,23 @@ mod tests {
         let (runtime, _manual) = Runtime::manual(Wake::None, Settings::default());
         let part = CardPart::new(&bench.api.clone().promises(runtime), sw_record_testkit::SOUND);
         (bench, part)
+    }
+
+    #[test]
+    fn a_card_that_left_the_list_keeps_what_is_being_typed() {
+        let bench = sw_record_testkit::Bench::new();
+        let (runtime, _manual) = Runtime::manual(Wake::None, Settings::default());
+        let mut parts = SoundParts::new(bench.api.clone().promises(runtime));
+        for role in ["typed", "idle"] {
+            parts.cards.insert(role.to_owned(), CardPart::new(&parts.api, role));
+        }
+        parts.cards.get_mut("typed").expect("just put in").form.editing = true;
+
+        parts.poll(&Context::default(), &[]);
+        assert_eq!(parts.cards.keys().collect::<Vec<_>>(), ["typed"], "a card that left with nothing to keep is let go");
+        parts.cards.get_mut("typed").expect("kept").form.editing = false;
+        parts.poll(&Context::default(), &[]);
+        assert!(parts.cards.is_empty());
     }
 
     #[test]

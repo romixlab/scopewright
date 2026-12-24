@@ -189,7 +189,7 @@ fn clock(ui: &mut Ui, clock: Option<&ClockReadingOwned>) {
         }
     });
     if let (Some(clock), Some(fit)) = (clock, fit) {
-        CollapsingHeader::new("How it was measured")
+        let measured = CollapsingHeader::new("How it was measured")
             .id_salt("record-clock")
             .default_open(false)
             .show(ui, |ui| {
@@ -200,6 +200,9 @@ fn clock(ui: &mut Ui, clock: Option<&ClockReadingOwned>) {
                 ));
                 graph::graph(ui, clock);
             });
+        Tip::new("How it was measured")
+            .text("The error of the card's clock against the computer's over time, and when it can be trusted.")
+            .show(measured.header_response);
     }
     row(ui, TRUE_RATE, |ui| match fit {
         Some(fit) => {
