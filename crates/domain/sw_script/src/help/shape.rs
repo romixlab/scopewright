@@ -7,13 +7,15 @@ use crate::table::first_sentence;
 use crate::value::Value;
 use serde_json::Value as Json;
 use ww_quantity::{DynQuantity, parse_quantity};
+use ww_si::Count;
+use ww_si::units::Item;
 
 /// Most links followed from a type to its definition.
 const LINKS_MAX: usize = 16;
 /// Deepest nesting of a value written out.
 const WRITTEN_DEPTH_MAX: usize = 8;
 /// Most elements of a list written out, and most bytes.
-const WRITTEN_ITEMS_MAX: usize = 64;
+const WRITTEN_ITEMS_MAX: Count<Item, u8> = Count::new(64);
 /// Most values in one example, over all its levels: lists of lists end there.
 pub(crate) const WRITTEN_VALUES_MAX: usize = 1024;
 /// Most variants or fields the words name.
@@ -303,7 +305,7 @@ impl<'d> Shape<'d> {
         let form = self.form();
         let count = form["prefixItems"].as_array().map_or_else(|| self.length("minItems", "maxItems", 1), Vec::len);
         let mut elements = Vec::new();
-        for element in (0..count.min(WRITTEN_ITEMS_MAX)).map_while(|place| self.element(place)) {
+        for element in (0..count.min(usize::from(WRITTEN_ITEMS_MAX.get()))).map_while(|place| self.element(place)) {
             if *left == 0 {
                 break;
             }
@@ -316,7 +318,7 @@ impl<'d> Shape<'d> {
     fn length(self, least: &str, most: &str, usual: usize) -> usize {
         let bound = |name: &str| self.form()[name].as_u64().and_then(|bound| usize::try_from(bound).ok());
         let length = usual.min(bound(most).unwrap_or(usual)).max(bound(least).unwrap_or(0));
-        length.min(WRITTEN_ITEMS_MAX)
+        length.min(usize::from(WRITTEN_ITEMS_MAX.get()))
     }
 
     /// What it takes, in words: `a quantity in V, from 0 V to 5 V`.
