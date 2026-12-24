@@ -84,7 +84,7 @@ impl Engine {
     ///
     /// [EngineError] when the batch or what the decoder wrote does not fit its ports or a message.
     pub fn feed(&mut self, batch: &[WorkOwned]) -> Result<StepOwned, EngineError> {
-        self.feed_while(batch, |_| true).map(|(step, _)| step)
+        self.feed_while(batch, |_, _| true).map(|(step, _)| step)
     }
 
     /// Feeds it `batch` until what it wrote is a large part of a step; gives that, and what of `batch` is not fed yet.
@@ -93,36 +93,41 @@ impl Engine {
     ///
     /// As [Self::feed], for what one item of the input makes.
     pub fn feed_part<'b>(&mut self, batch: &'b [WorkOwned]) -> Result<(StepOwned, &'b [WorkOwned]), EngineError> {
-        self.feed_while(batch, |written| written.has_room())
+        self.feed_while(batch, |written, taken| taken.get() <= 1 && written.has_room())
     }
 
-    /// Feeds it `batch`, its first item at least, while `goes_on` says so of what it wrote.
+    /// Feeds it `batch`, its first item at least, while `goes_on` says so of what it wrote and how many it took last.
     fn feed_while<'b>(
         &mut self,
         batch: &'b [WorkOwned],
-        goes_on: impl Fn(&Written<'_>) -> bool,
+        goes_on: impl Fn(&Written<'_>, Count<Item, u32>) -> bool,
     ) -> Result<(StepOwned, &'b [WorkOwned]), EngineError> {
         let mut written = Written::of(&self.kind);
         let mut refused: Count<Item, u64> = Count::new(0);
         let mut rest = batch;
+        let mut takes_many = true;
         while let Some((work, after)) = rest.split_first() {
-            rest = after;
+            let mut taken = Count::new(1);
             match work {
-                WorkOwned::Item { port, start, end, item } => {
-                    let port = input(&self.kind, *port)?;
-                    let span = Span { start: *start, end: *end };
-                    if self.decoder.feed(Input { port, span, item }, &mut written).is_err() {
-                        refused = refused.saturating_add(Count::new(1));
-                    }
+                WorkOwned::Item { .. } => {
+                    // A decoder that takes many fills a step of its own, so it gets them for an empty one alone
+                    let is_offered_many = takes_many && written.puts.is_empty();
+                    let offered = if is_offered_many { rest } else { rest.get(..1).unwrap_or(rest) };
+                    let fed = self.decoder.feed_many(&inputs(&self.kind, offered)?, &mut written);
+                    takes_many = fed.taken.get() > 1;
+                    refused = refused.saturating_add(fed.refused);
+                    taken = fed.taken;
                 }
                 WorkOwned::Gap { port, lost } => self.decoder.gap(input(&self.kind, *port)?, *lost, &mut written),
                 // Work of a newer app: not taken, and counted
                 WorkOwned::Unknown(_) => refused = refused.saturating_add(Count::new(1)),
             }
+            // one at least, whatever the decoder says: this must end
+            rest = rest.get(taken.get().max(1) as usize..).unwrap_or(after);
             if let Some(why) = self.decoder.stopped() {
                 return Err(stopped(why, written, refused));
             }
-            if !goes_on(&written) {
+            if !goes_on(&written, taken) {
                 break;
             }
         }
@@ -150,6 +155,19 @@ fn stopped(why: String, written: Written<'_>, refused: Count<Item, u64>) -> Engi
         Ok(puts) => EngineError::Stopped { why, step: Box::new(StepOwned { puts, refused }) },
         Err(error) => error,
     }
+}
+
+/// The items `batch` begins with, up to the first work that is none.
+fn inputs<'b>(kind: &'b DecoderKind, batch: &'b [WorkOwned]) -> Result<Vec<Input<'b>>, EngineError> {
+    let mut inputs = Vec::new();
+    for work in batch {
+        let WorkOwned::Item { port, start, end, item } = work else {
+            break;
+        };
+        let span = Span { start: *start, end: *end };
+        inputs.push(Input { port: input(kind, *port)?, span, item });
+    }
+    Ok(inputs)
 }
 
 /// The name of input `port` of `kind`.
