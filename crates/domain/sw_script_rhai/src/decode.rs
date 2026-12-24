@@ -7,6 +7,7 @@
 use crate::bytes;
 use crate::engine::{Failed, compile, engine, fail, fault};
 use crate::item::item;
+use crate::memory::{Looks, Memory, compile_watched};
 use crate::meter::Meter;
 use rhai::grain::{Program, Vm};
 use rhai::{AST, CallFnOptions, Dynamic, Engine, FuncArgs, INT, ImmutableString, Map, NativeCallContext, Position, Scope};
@@ -85,6 +86,8 @@ struct Script {
     engine: Engine,
     program: Program<'static>,
     meter: Arc<Meter>,
+    memory: Arc<Memory>,
+    looks: Looks,
     go: GoOn,
     functions: Vec<String>,
     reads: Reads,
@@ -98,16 +101,19 @@ impl Script {
         let meter = Meter::install(&mut engine, limits.steps_max, Box::new(move |_| look()));
         bytes::register(&mut engine, &meter);
         register(&mut engine);
-        let (ast, program) = compile(&engine, text)?;
+        let (ast, _) = compile(&engine, text)?;
         let functions = functions(&ast);
         if !functions.iter().any(|name| name == FEED) {
             let message = "a decoder has a function `feed(chunk, out)`".to_owned();
             return Err(Fault { kind: FaultKind::Script, at: None, message });
         }
+        let (program, memory, looks) = compile_watched(&mut engine, text, &limits, &meter)?;
         Ok(Self {
             engine,
             program,
             meter,
+            memory,
+            looks,
             go: Arc::clone(go),
             functions,
             reads: head(text).reads,
@@ -126,11 +132,15 @@ impl Script {
         self.meter.begin();
         let options = CallFnOptions::new().eval_ast(false).bind_this_ptr(this);
         let called = Vm::new(&self.engine).call_fn_with_options::<Dynamic>(options, &mut Scope::new(), &self.program, name, args);
-        called.map(|_| ()).map_err(|error| {
-            let is_too_long = self.meter.ended() == Some(FaultKind::Limit);
-            let fault = fault(error, &self.meter);
-            if is_too_long { Fault { message: TOO_LONG.to_owned(), ..fault } } else { fault }
-        })
+        called.map_err(|error| {
+            let fault = self.looks.fault(fault(error, &self.meter));
+            if self.meter.is_out_of_steps() { Fault { message: TOO_LONG.to_owned(), ..fault } } else { fault }
+        })?;
+        // no look sees `this`
+        if self.memory.keeps(this) {
+            return Ok(());
+        }
+        Err(Fault { kind: FaultKind::Limit, at: None, message: self.meter.why().to_owned() })
     }
 }
 

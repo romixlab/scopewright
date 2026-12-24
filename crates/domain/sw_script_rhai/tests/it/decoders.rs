@@ -128,6 +128,39 @@ fn an_endless_feed_ends_at_its_steps() {
     assert!(error.contains("one item took too long"), "{error}");
 }
 
+/// Limits with 10 MB for all a script holds.
+fn small() -> Limits {
+    Limits { memory_max: ww_si::Count::new(10_000_000), ..Limits::default() }
+}
+
+#[test]
+fn the_variables_of_a_feed_end_at_the_memory_of_all() {
+    let lists: String = (0..20).map(|nth| format!("let v{nth} = []; v{nth}.pad(90_000, 1); ")).collect();
+    let text = format!("fn feed(chunk, out) {{ out.put(chunk, \"item\", #{{}}); {lists} v0.len(); }}");
+    let (items, error) = decode(&text, &small(), &[b"a", b"b"]);
+    assert_eq!(items.len(), 1, "what it put before stays");
+    let error = format!("{:?}", error.expect("twenty lists do not fit"));
+    assert!(error.contains("together"), "it is the memory: {error}");
+}
+
+#[test]
+fn what_a_decoder_keeps_ends_at_the_memory_of_all() {
+    let text = r#"
+fn start() { this.count = 0; }
+fn feed(chunk, out) {
+    out.put(chunk, "item", #{});
+    let list = [];
+    list.pad(90_000, 1);
+    this[`list ${this.count}`] = list;
+    this.count += 1;
+}"#;
+    let limits = Limits { list_max: ww_si::Count::new(1_000_000), ..small() };
+    let (items, error) = decode(text, &limits, &[b"a"; 10].map(|chunk| chunk.as_slice()));
+    assert_eq!(items.len(), 4, "three lists are 8.7 MB, the fourth is too much");
+    let error = format!("{:?}", error.expect("it keeps too much"));
+    assert!(error.contains("together"), "it is the memory: {error}");
+}
+
 #[test]
 fn a_stop_ends_an_endless_feed() {
     let asked = Arc::new(AtomicU32::new(0));
