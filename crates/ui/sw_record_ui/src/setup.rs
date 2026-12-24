@@ -7,7 +7,9 @@ use crate::tracks;
 use egui::{CollapsingHeader, Ui};
 use std::time::Duration;
 use sw_api::sw_devices_api::LABEL_MAX;
-use sw_api::sw_session_api::{InputBlock, InputChoiceOwned, InputFormat, InputInfoOwned, InputRate, InputScaleOwned, SourceInfoOwned};
+use sw_api::sw_session_api::{
+    InputBlock, InputChoiceOwned, InputFormat, InputInfoOwned, InputRate, InputScaleOwned, InputState, SourceInfoOwned, SourceKind,
+};
 use ve_theme::props::{Facts, PropertyRow, Segmented, TextField};
 use ve_theme::{Tip, UiExt as _};
 use ww_si::Count;
@@ -25,6 +27,11 @@ const BITS: &str = "Bits";
 const TECHNICAL: &str = "Technical details";
 /// The name of the row of the role.
 const KNOWN_AS: &str = "Known as";
+
+/// Why a track of a tape and a device that is away take no name.
+const AWAY: &str = "The device is not connected: name it once it is back";
+/// Why the output of a decoder takes no name.
+const DECODED: &str = "A decoder gives this input: there is no device to name";
 
 /// Why the bits wait for a rate.
 const NO_RATE: &str = "Choose a rate first";
@@ -48,7 +55,7 @@ pub(crate) fn set_up(ui: &mut Ui, drawn: &mut Drawn<'_>, source: &SourceInfoOwne
     // two inputs can have their set-up open at once
     let salt = ("record.set-up", source.source.role.0.as_str(), source.source.path.as_str());
     ui.push_id(salt, |ui| {
-        let mut ask = name(ui, shown, source);
+        let mut ask = name(ui, shown, input);
         ask = ask.or(tracks::tracks(ui, input));
         ask = ask.or(quality(ui, shown, input));
         if let Some(part) = drawn.parts.of(source) {
@@ -60,9 +67,10 @@ pub(crate) fn set_up(ui: &mut Ui, drawn: &mut Drawn<'_>, source: &SourceInfoOwne
     .inner
 }
 
-/// The person's name of the device of `source`. It can change while the input records.
-fn name(ui: &mut Ui, shown: &Shown, source: &SourceInfoOwned) -> Option<Ask> {
-    let role = source.source.role.0.as_str();
+/// The person's name of the device of `input`. It can change while the input records.
+fn name(ui: &mut Ui, shown: &Shown, input: Input<'_>) -> Option<Ask> {
+    let role = input.source.source.role.0.as_str();
+    let off = unnamed(input.source.kind, input.info.map(|info| info.state));
     let field = PropertyRow::new(NAME).tooltip("Your name for this device").inline().show(ui, |ui| {
         TextField::new(shown.label(role).unwrap_or_default())
             .label(format!("Name of {role}"))
@@ -71,6 +79,7 @@ fn name(ui: &mut Ui, shown: &Shown, source: &SourceInfoOwned) -> Option<Ask> {
             .id_salt("name")
             .char_limit(LABEL_MAX)
             .trim()
+            .disabled_because(off)
             .show(ui)
     });
     let field = field.inner;
@@ -81,6 +90,16 @@ fn name(ui: &mut Ui, shown: &Shown, source: &SourceInfoOwned) -> Option<Ask> {
     }
     let name = (!typed.is_empty()).then_some(typed);
     Some(Ask::Name { role: role.to_owned(), name })
+}
+
+/// Why the device of an input of `kind` in `state` takes no name now; `None` when it does. The hub names only a device it
+/// finds.
+fn unnamed(kind: SourceKind, state: Option<InputState>) -> Option<&'static str> {
+    match (kind, state) {
+        (SourceKind::Decoded, _) => Some(DECODED),
+        (SourceKind::Tape, _) | (_, Some(InputState::Absent | InputState::Waiting)) => Some(AWAY),
+        _ => None,
+    }
 }
 
 /// The rate and the bits of the next recording and what they take on the disk; the format a click asks for. Nothing for
@@ -104,12 +123,12 @@ fn quality(ui: &mut Ui, shown: &Shown, input: Input<'_>) -> Option<Ask> {
     picked.map(|format| Ask::SetFormat(input.source.source.clone(), format))
 }
 
-/// The rate and bits of an input that offers no other.
+/// The rate and bits of an input that tells no other.
 fn fixed(ui: &mut Ui, info: &InputInfoOwned) {
     let Some(format) = info.format else {
         return;
     };
-    let only = "The input offers no other";
+    let only = no_choice(info.state);
     PropertyRow::new(RATE).tooltip("How often the input measures").inline().show(ui, |ui| {
         let text = kilohertz(format.rate);
         Tip::new(text.as_str()).text(only).show(ui.label(text.as_str()));
@@ -119,6 +138,15 @@ fn fixed(ui: &mut Ui, info: &InputInfoOwned) {
             let text = bits.get().to_string();
             Tip::new(text.as_str()).text(only).show(ui.label(text.as_str()));
         });
+    }
+}
+
+/// Why an input in `state` tells no other rate and bits. One that is held or away cannot be asked for them.
+fn no_choice(state: InputState) -> &'static str {
+    match state {
+        InputState::Held => "Another program has the input: it tells its other rates and bits once that program lets go",
+        InputState::Absent | InputState::Waiting => "The input is not connected: it tells its other rates and bits once it is back",
+        _ => "The input offers no other",
     }
 }
 
@@ -300,7 +328,7 @@ fn length(time: Duration) -> String {
 mod tests {
     use super::*;
     use sw_api::sw_api_types::{RoleOwned, SourceRefOwned};
-    use sw_api::sw_session_api::{InputState, WhenBack};
+    use sw_api::sw_session_api::WhenBack;
     use ww_api::prelude::MaxLen;
 
     /// The rate of `hertz`.
@@ -363,6 +391,24 @@ mod tests {
         assert_eq!(why(48_000, 24), None, "taken");
         assert_eq!(why(96_000, 24), Some("the bus is too slow"), "the card's own reason");
         assert_eq!(why(192_000, 16), Some(NOT_AT_RATE), "not listed at this rate");
+    }
+
+    #[test]
+    fn only_a_device_that_is_there_takes_a_name() {
+        assert_eq!(unnamed(SourceKind::Port, Some(InputState::Recording)), None, "a name is no part of the recording");
+        assert_eq!(unnamed(SourceKind::Port, Some(InputState::Closed)), None, "a card that is found and not open");
+        assert_eq!(unnamed(SourceKind::Property, None), None, "a setting of a device");
+        assert_eq!(unnamed(SourceKind::Port, Some(InputState::Absent)), Some(AWAY));
+        assert_eq!(unnamed(SourceKind::Port, Some(InputState::Waiting)), Some(AWAY));
+        assert_eq!(unnamed(SourceKind::Tape, None), Some(AWAY));
+        assert_eq!(unnamed(SourceKind::Decoded, None), Some(DECODED));
+    }
+
+    #[test]
+    fn a_held_input_does_not_claim_to_offer_one_rate() {
+        assert!(no_choice(InputState::Held).starts_with("Another program"), "it was not asked");
+        assert!(no_choice(InputState::Absent).starts_with("The input is not connected"), "it was not asked");
+        assert_eq!(no_choice(InputState::Closed), "The input offers no other");
     }
 
     #[test]
