@@ -1,0 +1,19 @@
+[package]
+name = "sw_across"
+description = "What all OS windows of the app show alike: one value per type, the windows that show it, and one clock"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# the context of each window, and what wakes it
+egui = { workspace = true }
+# the clock all windows share
+web-time = { workspace = true }
+
+[lints]
+workspace = true

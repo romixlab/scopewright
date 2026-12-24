@@ -220,6 +220,11 @@ impl Area for TerminalArea {
         answer.link
     }
 
+    fn moved(&mut self, ctx: &Context) {
+        locked(&self.running.said).repainter = Repainter::new(ctx.clone());
+        self.view.moved();
+    }
+
     fn hidden(&mut self) {
         let bytes = self.view.hidden();
         if !bytes.is_empty() {

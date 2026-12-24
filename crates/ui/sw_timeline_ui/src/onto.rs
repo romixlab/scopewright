@@ -86,7 +86,7 @@ impl Shown {
     }
 }
 
-/// Where the zones are kept for the app, in egui's memory.
+/// Where the zones are kept for the app, in egui's memory: the file is dropped on the window that shows them.
 fn shown_id() -> egui::Id {
     egui::Id::new("sw_timeline_ui::onto")
 }

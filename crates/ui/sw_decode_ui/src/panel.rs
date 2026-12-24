@@ -30,12 +30,19 @@ inventory::submit!(DECODERS_INFO);
 pub struct DecodersWidget {
     #[serde(skip)]
     panel: Option<Decoders>,
+    #[serde(skip)]
+    home: sw_panels::Home,
 }
 
 #[typetag::serde]
 impl Widget for DecodersWidget {
     fn init(&mut self, cx: &Context) {
-        self.panel = sw_panels::api(cx).map(Decoders::new);
+        self.home = sw_panels::Home::of(cx);
+        self.panel = sw_panels::api(cx, &self.home).map(Decoders::new);
+    }
+
+    fn moved(&mut self, ctx: &egui::Context) {
+        self.home.moved(ctx);
     }
 
     fn base_title(&self) -> &'static str {
@@ -43,7 +50,7 @@ impl Widget for DecodersWidget {
     }
 
     fn ui(&mut self, ui: &mut Ui, _cx: &Context, _id: Id) {
-        sw_panels::show(self.panel.as_mut(), ui, Decoders::ui);
+        sw_panels::tile::show(self, ui, |widget| widget.panel.as_mut(), Decoders::ui);
     }
 
     fn frame_spec(&self) -> FrameSpec {

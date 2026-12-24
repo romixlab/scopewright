@@ -57,7 +57,7 @@ fn screen(h: &App) -> String {
 
 /// The tiles of agents in the main window.
 fn tiles(h: &App) -> Vec<TileId> {
-    h.state().shell().widgets().filter_map(tile_of).collect()
+    h.state().app().shell().widgets().filter_map(tile_of).collect()
 }
 
 /// Opens an agent's tile and starts a script in it, whose files lie in `folder`; its tile.
@@ -71,7 +71,7 @@ fn start(h: &mut App, session: &TestSession, (folder, hang_up): (&Path, HangUp))
     let file = folder.join("agent.sh");
     std::fs::write(&file, script).expect("the scratch folder takes it");
 
-    h.state_mut().shell_mut().open_widget(Box::new(AgentWidget::default()));
+    h.state_mut().app_mut().shell_mut().open_widget(Box::new(AgentWidget::default()));
     until(h, "the start page looked at this PC", |h| {
         h.query_by_label("Command line").is_some() && h.query_all_by_label_contains("looking for the programs").next().is_none()
     });
@@ -141,7 +141,7 @@ fn save_layout(h: &mut App, session: &TestSession, name: &str) {
 fn reset_layout(h: &mut App) {
     h.key_press_modifiers(Modifiers::COMMAND, Key::K);
     h.run_steps(4);
-    assert!(h.state().shell().chrome().palette_open(), "Ctrl K opens the palette");
+    assert!(h.state().app().shell().chrome().palette_open(), "Ctrl K opens the palette");
     h.event(egui::Event::Text("Reset layout".to_owned()));
     h.run_steps(4);
     h.key_press(Key::Enter);
@@ -263,9 +263,9 @@ fn an_agent_in_a_hidden_window_is_known_to_work() {
     until(&mut h, "the bench's tab, focused", |h| focused(h, "bench"));
     start(&mut h, &session, (files.path(), HangUp::Ends));
     let ctx = h.ctx.clone();
-    h.state_mut().move_out(&ctx, bench, None);
+    h.state_mut().app_mut().move_out(bench, None);
     until(&mut h, "the agent in the bench's own window", |h| {
-        h.state().windowed() == [bench] && tiles(h).is_empty() && screen(h).contains("ready")
+        h.state().app().windowed() == [bench] && tiles(h).is_empty() && screen(h).contains("ready")
     });
 
     h.input_mut().viewports.entry(ViewportId::ROOT).or_default().minimized = Some(true);

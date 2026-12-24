@@ -24,7 +24,7 @@ use sw_capture::eventfull_store::{Described, HeldRun, StoreError};
 use sw_capture::{Captures, Tick, TickSpan, Ticks};
 use sw_commands::{Commands, XyViewLink, XyWanted};
 use sw_jobs::xy::XY_VIEW;
-use sw_panels::WidgetKind;
+use sw_panels::{Home, WidgetKind};
 use ve_theme::{Tip, Tone};
 use ve_widget::context::Context;
 use ve_widget::ve_frame::Status;
@@ -290,6 +290,9 @@ pub struct XyWidget {
     /// Transient: the session, taken from the context in [Widget::init].
     #[serde(skip)]
     commands: Option<Commands>,
+    /// Transient: the window it is in.
+    #[serde(skip)]
+    home: Home,
     /// Transient: the view, opened again when its project's store changes.
     #[serde(skip)]
     shown: Option<Shown>,
@@ -411,7 +414,7 @@ impl Shown {
     /// Reads the path of `pair` when it never did; while its run records, each frame reads on what the path grew by. A
     /// live path that could not be read is read from its start again after [RETRY_AFTER].
     fn read(&mut self, ctx: &egui::Context, captures: &Captures, pair: TrackPair) {
-        let now = ctx.input(|i| i.time);
+        let now = sw_across::time(ctx);
         // Looked at before the read: runs that end between the two are read to their ends in the next frame.
         let live = recording(captures, pair.x.run) || recording(captures, pair.y.run);
         if live {
@@ -460,9 +463,10 @@ fn first_look(follow: &Follow, commands: &Commands) -> Look {
     if follow.is_demo(commands) { Look::DEMO } else { Look::default() }
 }
 
-/// What draws a path's phosphor light in the window of `cx`; `None` where it draws without wgpu.
-pub(crate) fn gpu_lanes(ctx: &egui::Context, cx: &Context) -> Option<GpuLanes> {
-    sw_panels::render_state(cx).and_then(|rs| GpuLanes::new(ctx, Some(&rs)).ok())
+/// What draws lanes and a path's phosphor light with the GPU of `home`, the window of `ctx`; `None` where it draws without
+/// wgpu.
+pub(crate) fn gpu_lanes(ctx: &egui::Context, home: &Home) -> Option<GpuLanes> {
+    home.render_state().and_then(|rs| GpuLanes::new(ctx, Some(&rs)).ok())
 }
 
 /// Whether `run` of the store of `captures` is still being written: a run that ended is read from its file.
@@ -479,8 +483,16 @@ pub fn is_xy(widget: &dyn Widget) -> bool {
 impl Widget for XyWidget {
     fn init(&mut self, cx: &Context) {
         self.commands = sw_panels::commands(cx);
-        self.follow.init(cx);
+        self.home = Home::of(cx);
+        self.follow.init(&self.home);
         self.logic(cx);
+    }
+
+    fn moved(&mut self, ctx: &egui::Context) {
+        self.home.moved(ctx);
+        if let Some(shown) = &mut self.shown {
+            shown.lanes = gpu_lanes(ctx, &self.home);
+        }
     }
 
     fn base_title(&self) -> &'static str {
@@ -504,7 +516,8 @@ impl Widget for XyWidget {
         self.take_wanted();
     }
 
-    fn ui(&mut self, ui: &mut egui::Ui, cx: &Context, _id: egui::Id) {
+    fn ui(&mut self, ui: &mut egui::Ui, _cx: &Context, _id: egui::Id) {
+        sw_panels::tile::tell(ui, self, sw_panels::tile::Is::Panel);
         let Some(bound) = self.bound else {
             ve_theme::props::notice(ui, Tone::Crit, NO_PAIR);
             self.remove_ui(ui);
@@ -522,11 +535,12 @@ impl Widget for XyWidget {
         let captures = self.follow.captures(&commands);
         self.look_at_selection(ui.ctx(), &captures, bound.pair());
         let pair = self.selected.unwrap_or_else(|| bound.pair());
+        let clock = captures.clock().key();
         let shown = self.shown.get_or_insert_with(|| {
             let clock = captures.clock();
             Shown {
                 view: XyView::new(&linked::view_context(ui.ctx(), clock.key()), clock),
-                lanes: gpu_lanes(ui.ctx(), cx),
+                lanes: gpu_lanes(ui.ctx(), &self.home),
                 reading: None,
                 begun_at: None,
                 failed: None,
@@ -541,6 +555,7 @@ impl Widget for XyWidget {
         if let Some(shown) = &mut self.shown {
             shown.ui(ui, self.look.get_or_insert_with(|| first_look(&self.follow, &commands)));
         }
+        linked::drew(ui.ctx(), clock);
     }
 
     fn owner(&self) -> Option<Owner> {

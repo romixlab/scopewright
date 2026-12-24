@@ -3,10 +3,11 @@
 
 use crate::drawn::Drawn;
 use crate::names::track_name;
-use egui::{Id, LayerId, Rect, ViewportId, vec2};
+use egui::{Id, LayerId, Rect, vec2};
 use eventfull_timeline::active::TimelineId;
 use eventfull_timeline::widget::{UnderItem, UnderTrack, UnderValues};
 use std::sync::Arc;
+use sw_across::{Across, WindowId};
 use sw_api_types::ww_si::{Count, Nanos};
 use sw_api_types::{
     ItemRef, ItemSeenOwned, PICTURE_CHANNELS_MAX, PICTURE_ITEMS_MAX, PICTURE_TRACKS_MAX, PictureRect, RunId, SessionId, SessionTime,
@@ -22,7 +23,7 @@ const LOOKS_MAX: usize = 8;
 /// An area of a window to tell of.
 #[derive(Clone)]
 pub struct Look {
-    window: ViewportId,
+    window: WindowId,
     /// In the window's points.
     area: Rect,
     /// The layer the timelines are on; `None` for those of every layer.
@@ -36,7 +37,7 @@ type Touches = dyn Fn(Rect) -> bool + Send + Sync;
 
 impl Look {
     /// The tracks in `area` of `window`, in its points, without their items.
-    pub fn new(window: ViewportId, area: Rect) -> Self {
+    pub fn new(window: WindowId, area: Rect) -> Self {
         Self { window, area, layer: None, shape: None }
     }
 
@@ -76,27 +77,27 @@ struct Asked {
     answers: Vec<(TimelineId, Looked)>,
 }
 
-fn asked_id() -> Id {
-    Id::new("sw_timeline_ui::looked")
-}
+/// The looks on their way, at any window.
+#[derive(Default)]
+struct Looks(Vec<Asked>);
 
 /// Asks the timelines for what `look` shows, for [looked] with the same `key`; a second ask with it takes the first's
 /// place.
 pub fn look_at(ctx: &egui::Context, key: Id, look: Look) {
-    ctx.data_mut(|data| {
-        let all = data.get_temp_mut_or_default::<Vec<Asked>>(asked_id());
+    let (across, window) = (Across::of(ctx), look.window);
+    across.with(|Looks(all)| {
         all.retain(|asked| asked.key != key);
         if all.len() >= LOOKS_MAX {
             all.remove(0);
         }
         all.push(Asked { key, look, answers: Vec::new() });
     });
+    across.wake_window(window);
 }
 
 /// What the look `key` showed when each timeline there was last drawn; ends the look.
 pub fn looked(ctx: &egui::Context, key: Id) -> Vec<Looked> {
-    ctx.data_mut(|data| {
-        let all = data.get_temp_mut_or_default::<Vec<Asked>>(asked_id());
+    Across::of(ctx).with(|Looks(all)| {
         let at = all.iter().position(|asked| asked.key == key);
         let answers = at.map_or_else(Vec::new, |at| all.remove(at).answers);
         answers.into_iter().map(|(_, looked)| looked).collect()
@@ -105,19 +106,15 @@ pub fn looked(ctx: &egui::Context, key: Id) -> Vec<Looked> {
 
 /// Answers each look at the window `ui` is in from `drawn`, just drawn there.
 pub(crate) fn answer(ui: &egui::Ui, commands: &Commands, drawn: &Drawn) {
-    let window = ui.ctx().viewport_id();
-    let looks: Vec<(Id, Look)> = ui.ctx().data(|data| {
-        let all = data.get_temp::<Vec<Asked>>(asked_id()).unwrap_or_default();
-        all.into_iter()
-            .filter(|asked| asked.look.window == window)
-            .map(|asked| (asked.key, asked.look))
-            .collect()
+    let (across, window) = (Across::of(ui.ctx()), WindowId::of(ui.ctx()));
+    let looks: Vec<(Id, Look)> = across.with(|Looks(all)| {
+        let here = all.iter().filter(|asked| asked.look.window == window);
+        here.map(|asked| (asked.key, asked.look.clone())).collect()
     });
     for (key, look) in looks {
         let answer = is_seen(ui, &look).then(|| of(commands, drawn, &look)).flatten();
         let id = drawn.timeline.id();
-        ui.ctx().data_mut(|data| {
-            let all = data.get_temp_mut_or_default::<Vec<Asked>>(asked_id());
+        across.with(|Looks(all)| {
             let Some(asked) = all.iter_mut().find(|asked| asked.key == key) else {
                 return;
             };

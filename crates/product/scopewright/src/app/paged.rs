@@ -14,7 +14,7 @@ impl App {
     pub fn open_device_at(&mut self, ctx: &egui::Context, url: &str, spawn: sw_devices::Spawn, told: impl Fn(Result<(), &str>) + 'static) {
         sw_timeline_ui::end_demo(ctx);
         let key = self.session.reach_device(url, spawn);
-        let api = self.session.commands().caller().promises(self.calls.clone());
+        let api = self.session.commands().caller().promises(self.host.calls.clone());
         if self.reaching.open((&api, key), Box::new(told)).is_err() {
             self.warn(format!("{url} was not connected: another device is being connected"));
         }

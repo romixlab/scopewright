@@ -88,7 +88,7 @@ fn a_connected_sound_card_opens_its_panel_which_records_a_take_onto_the_timeline
     let root = tempfile::tempdir().expect("a scratch folder");
     let session = session(&root);
     let mut h = app_on(session.clone());
-    h.state_mut().show_page(Page::Devices);
+    h.state_mut().app_mut().show_page(Page::Devices);
     until(&mut h, "the card listed", |h| h.query_by_label("Sound cards (1)").is_some());
     h.get_by_label("UMC202HD 192k");
     let role = role_of_the_card(&h);

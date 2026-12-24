@@ -30,24 +30,31 @@ pub struct DeviceApiWidget {
     settings: Settings,
     #[serde(skip)]
     panel: Option<TreePanel>,
+    #[serde(skip)]
+    home: sw_panels::Home,
 }
 
 impl DeviceApiWidget {
     /// The view of the device of `role`; it reaches the device once the app gives it the session.
     pub fn new(role: String) -> Self {
-        Self { role, settings: Settings::default(), panel: None }
+        Self { role, ..Self::default() }
     }
 }
 
 #[typetag::serde]
 impl Widget for DeviceApiWidget {
     fn init(&mut self, cx: &Context) {
+        self.home = sw_panels::Home::of(cx);
         let role = self.role.clone();
-        self.panel = match sw_panels::asking(cx) {
+        self.panel = match sw_panels::asking(cx, &self.home) {
             Some(Ok(asking)) => Some(TreePanel::asking(asking, role)),
-            Some(Err(why)) => sw_panels::api(cx).map(|api| TreePanel::new(api, role).cannot_ask(why.to_string())),
+            Some(Err(why)) => sw_panels::api(cx, &self.home).map(|api| TreePanel::new(api, role).cannot_ask(why.to_string())),
             None => None,
         };
+    }
+
+    fn moved(&mut self, ctx: &egui::Context) {
+        self.home.moved(ctx);
     }
 
     fn base_title(&self) -> &'static str {
@@ -63,6 +70,7 @@ impl Widget for DeviceApiWidget {
     }
 
     fn ui(&mut self, ui: &mut Ui, _cx: &Context, _id: Id) {
+        sw_panels::tile::tell(ui, self, sw_panels::tile::Is::Panel);
         if self.role.is_empty() {
             ve_theme::props::notice(ui, Tone::Crit, "This view names no device: open it from a device's card.");
             return;

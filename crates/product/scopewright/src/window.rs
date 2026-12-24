@@ -24,7 +24,7 @@ use crate::inputs::Inputs;
 use crate::own_tabs::{self, BESIDE_SHARE, Desks};
 use crate::pages::{self, PAGES_GROUP, PAGES_TITLE, Page, SOURCES_TOOL};
 use crate::record;
-use crate::settings::{self, Layered};
+use crate::settings::Shared;
 use crate::starts::Starts;
 
 /// The bottom bar's slot of the only timeline's readout (TL-233).
@@ -115,17 +115,17 @@ pub(crate) struct Window {
 
 impl Window {
     /// The window of `shell`, its panels calling as `commands`' caller on `calls`, its tabs `tabs`, its files asked
-    /// for through `dialogs`.
+    /// for through `dialogs`, as the `settings` say.
     pub(crate) fn new(
         shell: Shell,
         (commands, calls): (&Commands, &im_promise::Runtime),
         tabs: ProjectTabs,
         dialogs: Dialogs,
-        layered: &Layered,
+        settings: &sw_settings::Settings,
     ) -> Self {
         let caller = commands.caller().promises(calls.clone());
         let mut tabs = tabs;
-        tabs.set_similar_opens(layered.settings().projects.similar_opens);
+        tabs.set_similar_opens(settings.projects.similar_opens);
         let now = |commands: &Commands| {
             let commands = commands.clone();
             Arc::new(move || commands.now())
@@ -329,8 +329,8 @@ impl Window {
     }
 
     /// Draws the window in `ui` and follows what the person did there. `waits` are the calls waiting for the person;
-    /// `layered` the settings its Settings window changes.
-    pub(crate) fn frame(&mut self, ui: &mut egui::Ui, layered: &mut Layered, waits: Waits) -> (ShellOutput, Vec<Asked>) {
+    /// `settings` those its Settings window changes.
+    pub(crate) fn frame(&mut self, ui: &mut egui::Ui, settings: &Shared, waits: Waits) -> (ShellOutput, Vec<Asked>) {
         self.show_desk();
         let shown = self.page();
         for page in Page::ALL {
@@ -342,7 +342,7 @@ impl Window {
         self.agents.check(&mut self.shell);
         let demo = self.tabs.current().filter(|&id| sw_timeline_ui::demo_plays_over(ui.ctx(), id));
         self.tabs.set_stand_in(demo.map(|id| (id, sw_timeline_ui::DEMO_NAME)));
-        let out = self.show(ui, layered, waits);
+        let out = self.show(ui, settings, waits);
         // a project window's tiles look for their projects as it draws
         self.close_outlived();
         self.agents.show(ui.ctx(), self.shell.chrome().scope());
@@ -427,7 +427,7 @@ impl Window {
 
     /// Follows a click on the empty timeline's ways to start; the page it shows, if any.
     fn follow_start(&mut self, ctx: &egui::Context) -> Option<Page> {
-        match sw_timeline_ui::take_start(ctx)? {
+        match sw_timeline_ui::take_start(ctx, |id| id == self.commands.focused())? {
             sw_timeline_ui::Start::Record => self.shell.chrome_mut().open_tool(SOURCES_TOOL),
             sw_timeline_ui::Start::OpenDevice => {
                 if let Err(why) = self.starts.open_device() {
@@ -473,7 +473,7 @@ impl Window {
     }
 
     /// The shell with the window's slots.
-    fn show(&mut self, ui: &mut egui::Ui, layered: &mut Layered, waits: Waits) -> ShellOutput {
+    fn show(&mut self, ui: &mut egui::Ui, settings: &Shared, waits: Waits) -> ShellOutput {
         self.toggle_sources(ui.ctx());
         let sources_open = self.is_sources_open();
         let (storage, place) = (self.keeper.storage_item(), self.keeper.place_item());
@@ -494,7 +494,7 @@ impl Window {
                 }
             })
             .right(sw_inspector_ui::INSPECTOR_TITLE, sw_inspector_ui::inspector)
-            .settings(|s| settings::declare(&ctx, layered, s))
+            .settings(|s| settings.declare(&ctx, s))
             .palette_group(PAGES_GROUP, '@', pages::palette());
         // the first of the bar's left, on every page
         let transport = sw_timeline_ui::transport(ui.ctx(), record::key(commands, sources_open));

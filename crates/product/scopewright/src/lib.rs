@@ -15,19 +15,23 @@ mod inputs;
 mod lasso;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod logging;
+mod look;
 mod names;
 mod own_layout;
 mod own_tabs;
 pub mod pages;
 mod pictures;
+mod project_app;
 mod project_window;
 mod puck;
 mod reach;
 mod record;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod runtime;
+mod scene;
 pub mod session;
 pub mod settings;
+mod shells;
 mod starts;
 #[cfg(unix)]
 mod stop;
@@ -35,11 +39,12 @@ mod stop;
 pub mod updates;
 mod window;
 
-pub use app::{App, ICON_PNG, options, options_saving};
+pub use app::{App, options, options_saving};
 pub use drawing::{Drawing, Refused};
 pub use names::{APP_ID, APP_USER_MODEL_ID, DISPLAY_NAME};
 pub use session::Session;
 pub use settings::{Layered, Sources};
+pub use shells::ICON_PNG;
 
 /// The version, commit and time of this build, for `--version` and the top bar's badge.
 #[must_use]

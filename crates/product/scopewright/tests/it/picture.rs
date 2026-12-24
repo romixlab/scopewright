@@ -47,7 +47,7 @@ fn shown(samples: &[i16]) -> (String, Vec<u8>, Vec<u8>) {
     let session = TestSession::on_clock("roman", [1; 16], Arc::new(crate::agents::StillClock));
     record(&session, samples);
     let mut h = app_on(session);
-    h.state_mut().show_page(Page::Devices);
+    h.state_mut().app_mut().show_page(Page::Devices);
     h.run_steps(4);
     let size = readouts(&h).pop().expect("the bar says a size").0;
     let plain = h.render().expect("rendered").into_raw();

@@ -57,7 +57,8 @@ fn shown_from_a_toast(h: &mut Harness<'static, Settled>, session: &TestSession) 
 
 /// The panels of [ROLE] open on `page`.
 fn panels(h: &Harness<'_, Settled>, page: Page) -> usize {
-    let widgets = h.state().shell().page_widgets(page.key());
+    let app = h.state().app();
+    let widgets = app.shell().page_widgets(page.key());
     widgets.filter(|widget| sw_audio_in_ui::is_input_of(*widget, ROLE)).count()
 }
 
@@ -71,12 +72,12 @@ fn a_toast_leads_to_the_input_s_panel_opened_once() {
     h.run_steps(20);
 
     shown_from_a_toast(&mut h, &session);
-    let page = h.state().page();
+    let page = h.state().app().page();
     assert_eq!(panels(&h, page), 1, "opened on the page shown");
 
-    h.state_mut().show_page(Page::Library);
+    h.state_mut().app_mut().show_page(Page::Library);
     until(&mut h, "the panel hidden", |h| !sw_audio_in_ui::was_drawn(&h.ctx, ROLE));
     shown_from_a_toast(&mut h, &session);
-    assert_eq!(h.state().page(), page, "back to the page that holds it");
+    assert_eq!(h.state().app().page(), page, "back to the page that holds it");
     assert_eq!(panels(&h, page), 1, "no second one");
 }

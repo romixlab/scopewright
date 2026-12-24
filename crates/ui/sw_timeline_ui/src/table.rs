@@ -18,7 +18,7 @@ use sw_api_types::ww_si::{Count, Millis};
 use sw_capture::Captures;
 use sw_capture::eventfull_store::StoreError;
 use sw_commands::Commands;
-use sw_panels::WidgetKind;
+use sw_panels::{Home, WidgetKind};
 use ve_theme::{Tip, Tone};
 use ve_widget::context::Context;
 use ve_widget::ve_frame::Status;
@@ -49,6 +49,9 @@ pub struct EventTableWidget {
     /// Transient: the session, taken from the context in [Widget::init].
     #[serde(skip)]
     commands: Option<Commands>,
+    /// Transient: the window it is in.
+    #[serde(skip)]
+    home: Home,
     /// Transient: the table, or why it could not be opened; opened again when its project's store changes.
     #[serde(skip)]
     shown: Option<Result<Shown, TableError>>,
@@ -163,6 +166,7 @@ impl Shown {
         ui.ctx().request_repaint_after(Duration::from_millis(GROWTH_CHECK.get()));
         heading(ui, self);
         self.view.show(ui);
+        linked::drew(ui.ctx(), self.reading.clock.key());
     }
 }
 
@@ -195,8 +199,13 @@ fn heading(ui: &mut egui::Ui, shown: &Shown) {
 impl Widget for EventTableWidget {
     fn init(&mut self, cx: &Context) {
         self.commands = sw_panels::commands(cx);
-        self.follow.init(cx);
+        self.home = Home::of(cx);
+        self.follow.init(&self.home);
         self.logic(cx);
+    }
+
+    fn moved(&mut self, ctx: &egui::Context) {
+        self.home.moved(ctx);
     }
 
     fn base_title(&self) -> &'static str {
@@ -216,6 +225,7 @@ impl Widget for EventTableWidget {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &Context, _id: egui::Id) {
+        sw_panels::tile::tell(ui, self, sw_panels::tile::Is::Panel);
         let Some(bound) = self.bound else {
             ve_theme::props::notice(ui, Tone::Crit, "This table names no track: open it from an events lane's menu, Analyse ▸ Table.");
             return;

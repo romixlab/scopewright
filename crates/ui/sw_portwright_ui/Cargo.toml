@@ -13,6 +13,8 @@ publish = false
 egui = { workspace = true }
 # each panel as a widget of the app's tiles
 sw_panels = { workspace = true }
+# what all OS windows show alike
+sw_across = { workspace = true }
 sw_api = { workspace = true, features = ["local"] }
 sw_portwright = { workspace = true }
 sw_tree = { workspace = true }

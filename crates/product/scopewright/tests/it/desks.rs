@@ -65,7 +65,7 @@ fn shape_of(desk: &Value, id: &Value) -> Value {
 
 /// The [shape] of session `id`'s desk in the main window.
 pub(crate) fn shown(h: &Harness<'static, Settled>, id: SessionId) -> Value {
-    shape(&desk(h.state().shell(), id))
+    shape(&desk(h.state().app().shell(), id))
 }
 
 /// Whether a window shows a table that read its track, by its title.
@@ -75,7 +75,7 @@ fn shows_table(h: &Harness<'static, Settled>) -> bool {
 
 /// Splits the three tiles of session `id`'s desk in the main window as `split`, as a person drags them.
 fn drag(h: &mut Harness<'static, Settled>, id: SessionId, split: Split) {
-    let mut all = h.state().shell().arrangement().expect("readable");
+    let mut all = h.state().app().shell().arrangement().expect("readable");
     let tree = &mut all["desks"][id.to_string()][Page::Timeline.key()]["tree"];
     let root = tree["root"].to_string();
     let tiles = &mut tree["tiles"];
@@ -88,32 +88,32 @@ fn drag(h: &mut Harness<'static, Settled>, id: SessionId, split: Split) {
         ids.len(),
         split.1.len(),
         "each tile has its share: {}",
-        h.state().shell().arrangement().expect("readable")["desks"][id.to_string()]
+        h.state().app().shell().arrangement().expect("readable")["desks"][id.to_string()]
     );
     let shares: serde_json::Map<String, Value> = ids.iter().map(Value::to_string).zip(split.1.map(Value::from)).collect();
     *tabs = json!({ "children": [tab], "active": tab });
     tiles["tiles"][tab.to_string()] =
         json!({ "Container": { "Linear": { "children": children, "dir": split.0, "shares": { "shares": shares } } } });
-    h.state_mut().shell_mut().arrange(all).expect("arranged");
+    h.state_mut().app_mut().shell_mut().arrange(all).expect("arranged");
     h.run_steps(2);
 }
 
 /// Opens a second timeline on the desk in front.
 fn second_timeline(h: &mut Harness<'static, Settled>) {
-    h.state_mut().shell_mut().open_widget(Box::new(TimelinePanel::default()));
+    h.state_mut().app_mut().shell_mut().open_widget(Box::new(TimelinePanel::default()));
 }
 
 /// Opens the project at `file`, and waits until its tab `name` is in front.
 fn opened(h: &mut Harness<'static, Settled>, session: &TestSession, file: &Path, name: &str) -> SessionId {
     let id = block_on(session.served().session().open(&CallContext::local(), at(file))).expect("opened");
-    until(h, "the project in front", |h| focused(h, name) && h.state().shell().owner() == id.to_string());
+    until(h, "the project in front", |h| focused(h, name) && h.state().app().shell().owner() == id.to_string());
     id
 }
 
 /// Brings session `id`, named `name`, to the front.
 fn switched(h: &mut Harness<'static, Settled>, session: &TestSession, id: SessionId, name: &str) {
     block_on(session.served().session().attach(&CallContext::local(), id)).expect("open");
-    until(h, "the project in front", |h| focused(h, name) && h.state().shell().owner() == id.to_string());
+    until(h, "the project in front", |h| focused(h, name) && h.state().app().shell().owner() == id.to_string());
     h.run_steps(2);
 }
 
@@ -138,10 +138,10 @@ fn two_desks(root: &Path) -> (TestSession, Harness<'static, Settled>, [SessionId
     let cx = CallContext::local();
     let name = MaxLen::new("notes".to_owned()).expect("short");
     let notes = block_on(session.served().session().new(&cx, name)).expect("a new session");
-    until(&mut h, "the notes in front", |h| h.state().shell().owner() == notes.to_string());
+    until(&mut h, "the notes in front", |h| h.state().app().shell().owner() == notes.to_string());
     h.run_steps(2);
     second_timeline(&mut h);
-    h.state_mut().shell_mut().open_widget(Box::new(sw_devices_ui::DevicesWidget::default()));
+    h.state_mut().app_mut().shell_mut().open_widget(Box::new(sw_devices_ui::DevicesWidget::default()));
     drag(&mut h, notes, COLUMN);
     while_drawn(&mut h, session.served().session().project().save_as(&cx, at(&root.join("notes.wwt")))).expect("saved");
     until(&mut h, "the notes' tab", |h| focused(h, "notes"));
@@ -180,8 +180,8 @@ fn a_project_closed_and_reopened_beside_another_has_its_splits_and_both_timeline
     let (row, column) = (shown(&h, bench), shown(&h, notes));
     switched(&mut h, &session, bench, "tables");
     block_on(session.served().session().project().close(&CallContext::local())).expect("saved, nothing to ask");
-    until(&mut h, "the notes in front", |h| h.state().shell().owner() == notes.to_string());
-    until(&mut h, "the bench's desk gone", |h| h.state().shell().owners().eq([notes.to_string()]));
+    until(&mut h, "the notes in front", |h| h.state().app().shell().owner() == notes.to_string());
+    until(&mut h, "the bench's desk gone", |h| h.state().app().shell().owners().eq([notes.to_string()]));
     assert_eq!(shown(&h, notes), column, "the notes keep theirs");
 
     let again = opened(&mut h, &session, &root.path().join("tables.wwt"), "tables");
@@ -217,11 +217,11 @@ fn a_start_goes_on_with_the_tiles_in_front_at_the_exit() {
     let session = on_files(root.path());
     let mut h = app_resumed(session.clone(), None);
     let left = current(&session);
-    h.state_mut().shell_mut().open_widget(Box::new(sw_devices_ui::DevicesWidget::default()));
+    h.state_mut().app_mut().shell_mut().open_widget(Box::new(sw_devices_ui::DevicesWidget::default()));
     block_on(session.served().session().set_colour(&CallContext::local(), left, ww_si::Index::new(3))).expect("in the palette");
     let name = MaxLen::new("notes".to_owned()).expect("short");
     let front = block_on(session.served().session().new(&CallContext::local(), name)).expect("a new session");
-    until(&mut h, "the notes in front", |h| h.state().shell().owner() == front.to_string());
+    until(&mut h, "the notes in front", |h| h.state().app().shell().owner() == front.to_string());
     h.run_steps(2);
     second_timeline(&mut h);
     h.run_steps(2);
@@ -235,7 +235,7 @@ fn a_start_goes_on_with_the_tiles_in_front_at_the_exit() {
     let first = current(&session);
     assert_eq!(first, left, "sessions are numbered anew");
     assert_eq!(shown(&h, first), kept, "the tiles in front, not those of the session with the same number");
-    assert!(h.state().shell().owners().eq([first.to_string()]), "no desk of the last run is left over");
+    assert!(h.state().app().shell().owners().eq([first.to_string()]), "no desk of the last run is left over");
 }
 
 #[test]
@@ -243,16 +243,15 @@ fn a_project_moves_to_its_own_window_and_back_with_its_splits() {
     let root = tempfile::tempdir().expect("a scratch folder");
     let (session, mut h, [bench, notes]) = two_desks(root.path());
     let (row, column) = (shown(&h, bench), shown(&h, notes));
-    let ctx = h.ctx.clone();
-    h.state_mut().move_out(&ctx, bench, None);
-    until(&mut h, "the bench in its window", |h| h.state().windowed() == [bench]);
+    h.state_mut().app_mut().move_out(bench, None);
+    until(&mut h, "the bench in its window", |h| h.state().app().windowed() == [bench]);
     until(&mut h, "its table there", shows_table);
-    assert!(h.state().shell().owners().eq([notes.to_string()]), "the main window holds nothing of it");
+    assert!(h.state().app().shell().owners().eq([notes.to_string()]), "the main window holds nothing of it");
     assert_eq!(shown(&h, notes), column);
 
-    h.state_mut().move_back(bench);
+    h.state_mut().app_mut().move_back(bench);
     until(&mut h, "the bench in the main window", |h| {
-        focused(h, "tables") && h.state().shell().owner() == bench.to_string()
+        focused(h, "tables") && h.state().app().shell().owner() == bench.to_string()
     });
     assert_eq!((shown(&h, bench), shown(&h, notes)), (row, column));
     drop(session);
@@ -284,7 +283,7 @@ fn a_demo_s_tiles_stay_off_the_project_beside_it() {
     // back on the project before the window drew the demo's view
     block_on(session.served().session().attach(&cx, bench)).expect("open");
     let xy = |h: &Harness<'static, Settled>, id: SessionId| {
-        let known = h.state().shell().owners().any(|owner| owner == id.to_string());
+        let known = h.state().app().shell().owners().any(|owner| owner == id.to_string());
         known && shown(h, id).to_string().contains("XyWidget")
     };
     until(&mut h, "the demo's view on its own tiles", |h| xy(h, demo));
@@ -329,10 +328,10 @@ fn a_project_saved_by_0_35_in_its_own_window_opens_in_it_with_the_tiles_of_both(
     .expect("saved");
     let mut h = app_on(session.clone());
     let id = block_on(session.served().session().open(&CallContext::local(), at(&file))).expect("opened");
-    until(&mut h, "the project in its window", |h| h.state().windowed() == [id]);
+    until(&mut h, "the project in its window", |h| h.state().app().windowed() == [id]);
     until(&mut h, "its table there", shows_table);
-    h.state_mut().move_back(id);
-    until(&mut h, "it in the main window", |h| h.state().shell().owner() == id.to_string());
+    h.state_mut().app_mut().move_back(id);
+    until(&mut h, "it in the main window", |h| h.state().app().shell().owner() == id.to_string());
     let shape = shown(&h, id).to_string();
     assert_eq!(shape.matches("EventTable").count(), 2, "the main window's table and the window's: {shape}");
 }

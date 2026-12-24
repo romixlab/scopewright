@@ -10,7 +10,7 @@ impl App {
     /// from it (PLAT-48); a restart closes `ctx`'s window.
     pub fn use_updates(&mut self, ctx: &egui::Context, source: Arc<dyn crate::updates::UpdateSource>, relaunch: ve_update::Relaunch) {
         let commands = self.session.commands().clone();
-        self.show_updates(ctx, crate::updates::Updates::new(source, self.layered.settings().updates, relaunch, commands));
+        self.show_updates(ctx, crate::updates::Updates::new(source, self.values.values().updates, relaunch, commands));
     }
 
     /// Shows `updates` in the top bar's badge and answers the `updates` commands from its source (PLAT-48); a restart

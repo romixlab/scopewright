@@ -39,6 +39,9 @@ pub const BACK: (&str, &str) = ("back", "Back to the main window");
 /// Why the main window's last tab stays.
 pub const KEEPS_ONE: &str = "The main window keeps one project: open or make another first";
 
+/// Why no tab moves out of a browser page.
+const ONE_WINDOW: &str = "A browser page has one window";
+
 /// The tab menu's colour entries (PLAT-8): each the host palette's index, its entry id and its label.
 const COLOURS: [(Index<Entry, u8>, &str, &str); 5] = [
     (Index::new(0), "colour_0", "Violet"),
@@ -229,6 +232,9 @@ impl ProjectTabs {
 
     /// Why the tab of session `id` cannot move to a window of its own, or `None` when it can.
     pub fn stays(&self, id: SessionId) -> Option<&'static str> {
+        if cfg!(target_arch = "wasm32") {
+            return Some(ONE_WINDOW);
+        }
         let listed = self.listed.as_ref()?;
         let others = listed.tabs.iter().filter(|tab| tab.info.id != id && !self.elsewhere.contains(&tab.info.id));
         (others.count() == 0).then_some(KEEPS_ONE)

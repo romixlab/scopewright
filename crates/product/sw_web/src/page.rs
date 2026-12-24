@@ -7,6 +7,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::sync::Arc;
 use ve_gpu::web::Choice;
+use ve_native::{AppError, WindowApp, WindowCx};
 use wasm_bindgen::prelude::*;
 use web_sys::{Document, Element, HtmlCanvasElement, HtmlElement};
 
@@ -87,11 +88,11 @@ async fn run() -> Result<(), String> {
         };
         let reached = Rc::new(Cell::new(false));
         let (reaches, asked, refused) = (Rc::clone(&reached), asked.clone(), unusable.clone());
-        let create = move |cc: &eframe::CreationContext<'_>| {
+        let create = ve_native::app_creator(move |cx| {
             reaches.set(true);
-            app(cc, asked, refused)
-        };
-        match runner.start(canvas.clone(), options, Box::new(create)).await {
+            app(cx, asked, refused)
+        });
+        match runner.start(canvas.clone(), options, create).await {
             Ok(()) => return Ok(()),
             // The backend works: the app itself did not start, and would not with the other one.
             Err(error) if reached.get() => return Err(did_not(error)),
@@ -144,12 +145,12 @@ async fn offered(document: &Document, backend: Choice) -> Result<(), String> {
 }
 
 /// The app with what the page asks for open in it.
-fn app(cc: &eframe::CreationContext<'_>, asked: Asked, refused: Vec<Refused>) -> AppCreated {
+fn app(cc: &WindowCx<'_>, asked: Asked, refused: Vec<Refused>) -> Result<Box<dyn WindowApp>, AppError> {
     let build = scopewright::build_info();
     let layered = Layered::defaults(sw_settings::tool(build.version));
     let options = move || scopewright::options_saving(build.clone(), crate::pickers::saves());
     let mut app = App::with_options(cc, None, options, layered, None)?;
-    if let Some(render_state) = &cc.wgpu_render_state {
+    if let Some(render_state) = &cc.render_state {
         // For the tests of the page, and for a report of a drawing fault.
         let in_use = ve_gpu::web::in_use(render_state);
         canvas_attribute("data-renderer", in_use);
@@ -185,9 +186,6 @@ fn app(cc: &eframe::CreationContext<'_>, asked: Asked, refused: Vec<Refused>) ->
     }
     Ok(Box::new(app))
 }
-
-/// What eframe takes from the function that makes the app.
-type AppCreated = Result<Box<dyn eframe::App>, Box<dyn std::error::Error + Send + Sync>>;
 
 /// The key of the browser's storage that keeps the renderer setting.
 const RENDERER_KEY: &str = "scopewright.renderer";

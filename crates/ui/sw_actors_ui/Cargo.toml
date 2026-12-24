@@ -18,6 +18,8 @@ typetag = { workspace = true }
 ve_widget = { workspace = true }
 # the session's commands, taken from the widgets' context
 sw_panels = { workspace = true }
+# what all OS windows show alike
+sw_across = { workspace = true }
 # the built-in policy, for the editor's Reset to default
 sw_actors = { workspace = true }
 # the command API's local traits: the panel calls the actors area through the gate, as an agent would

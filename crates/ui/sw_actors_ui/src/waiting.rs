@@ -8,8 +8,9 @@
 
 use crate::model::Now;
 use crate::{Notice, approvals, text};
-use egui::{RichText, Ui, ViewportId};
+use egui::{RichText, Ui};
 use std::sync::Arc;
+use sw_across::WindowId;
 use sw_actors::{Actors, Watching};
 use sw_api::sw_actors_api::ApprovalFilter;
 use sw_api::sw_api_types::{AnswerOwned, ApprovalId, ApprovalOwned};
@@ -32,7 +33,7 @@ pub struct Waiting {
     actors: Arc<Actors>,
     now: Now,
     /// The window the actors wake, and the wakes; `None` while they have no place for one more.
-    woken: Option<(ViewportId, Watching)>,
+    woken: Option<(WindowId, Watching)>,
     seen: Option<u64>,
     pending: Vec<Held>,
     /// When the newest call started to wait, on the window's clock (egui's input time, in seconds).
@@ -58,10 +59,12 @@ impl Waiting {
     /// Has the actors wake the window of `ctx`, which is another one after a tile moved; without a place for one more
     /// waker, a frame is due soon instead.
     fn stay_woken(&mut self, ctx: &egui::Context) {
-        let window = ctx.viewport_id();
+        let window = WindowId::of(ctx);
         if self.woken.as_ref().is_some_and(|(woken, _)| *woken == window) {
             return;
         }
+        // The clock of another window does not fit; the blink of a call that started before is over.
+        self.arrived = None;
         // The old place is free before a new one is asked for.
         self.woken = None;
         match self.actors.wake_on_waiting(ve_basics::calls::waker(ctx)) {
