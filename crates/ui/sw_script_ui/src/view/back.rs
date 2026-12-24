@@ -4,7 +4,7 @@ use sw_script_api::LeftOnOwned;
 
 /// What takes back one thing a run left on: a command, or the value a property had before.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Back {
+pub(crate) enum Back {
     /// A command that switches it off.
     Call {
         /// Its path.
