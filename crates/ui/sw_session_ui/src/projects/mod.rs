@@ -181,6 +181,17 @@ impl Projects {
         send_or_notice(&mut self.feed, &self.api, name, command, what.to_owned(), &mut self.notices);
     }
 
+    /// A notice that `what` happened when `result` is a failure.
+    fn unless_done(&mut self, what: &str, result: Result<(), String>) {
+        if let Err(error) = result {
+            self.failed(what, &error);
+        }
+    }
+
+    fn failed(&mut self, what: &str, error: &str) {
+        self.notice(Tone::Crit, format!("{what}: {error}"));
+    }
+
     fn notice(&mut self, tone: Tone, text: String) {
         self.notices.push(Notice::new(tone, text));
     }
@@ -208,18 +219,16 @@ impl Reads for Projects {
                 self.read_error = None;
                 self.recent = list;
             }
-            Done::Saved(Ok(Some(file))) => self.notice(Tone::Good, self.saves().told(&file.to_string_lossy())),
-            Done::Saved(Ok(None)) => {}
             Done::Suggested(file) => {
                 if let Saves::Download(why) = self.saves() {
                     self.name = Some(NameAsk::new(&file, why));
                 }
             }
-            Done::Saved(Err(error)) => self.notice(Tone::Crit, format!("Save as failed: {error}")),
-            Done::Opened { result: Ok(()), .. } => {}
-            Done::Opened { path, result: Err(error) } => self.notice(Tone::Crit, format!("{path} was not opened: {error}")),
-            Done::Shown(Ok(())) => {}
-            Done::Shown(Err(error)) => self.notice(Tone::Crit, format!("The projects folder was not shown: {error}")),
+            Done::Saved(Ok(Some(file))) => self.notice(Tone::Good, self.saves().told(&file.to_string_lossy())),
+            Done::Saved(Ok(None)) => {}
+            Done::Saved(Err(error)) => self.failed("Save as failed", &error),
+            Done::Opened { path, result } => self.unless_done(&format!("{path} was not opened"), result),
+            Done::Shown(result) => self.unless_done("The projects folder was not shown", result),
         }
     }
 }

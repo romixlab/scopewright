@@ -76,12 +76,7 @@ async fn run() -> Result<(), String> {
         // The app runs as well without its icon.
         tab::name(&document).unwrap_or_else(|error| log::warn!("the tab has no icon: {}", text_of(&error)));
     }
-    let mut unusable = Vec::new();
-    for backend in renderer::order(Choice::Auto) {
-        if let Err(why) = offered(&document, backend).await {
-            unusable.push(Refused { backend, why, failed: false });
-        }
-    }
+    let mut unusable = not_offered(&document).await;
     let runner = eframe::WebRunner::new();
     for backend in renderer::order(asked.forced.unwrap_or(asked.setting)) {
         if unusable.iter().any(|refused| refused.backend == backend) {
@@ -111,6 +106,17 @@ async fn run() -> Result<(), String> {
         }
     }
     Err(renderer::neither(&unusable))
+}
+
+/// The backends the browser does not offer to this page, each with the reason.
+async fn not_offered(document: &Document) -> Vec<Refused> {
+    let mut refused = Vec::new();
+    for backend in renderer::order(Choice::Auto) {
+        if let Err(why) = offered(document, backend).await {
+            refused.push(Refused { backend, why, failed: false });
+        }
+    }
+    refused
 }
 
 /// Whether the browser offers `backend` to this page; the error says why not, in a full sentence.
