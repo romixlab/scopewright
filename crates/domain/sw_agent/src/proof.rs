@@ -7,6 +7,10 @@
 use crate::Token;
 use sha2::{Digest as _, Sha256};
 
+/// The word a bridge begins its proof with. The help of `scopewright mcp` holds it: a Scopewright of another PC that has it
+/// there proves the token and never sends it.
+pub const PROOF_WORD: &str = "SCOPEWRIGHT-PROOF";
+
 /// The length of a proof as text: 64 hexadecimal digits.
 pub const PROOF_TEXT_LEN: usize = 64;
 

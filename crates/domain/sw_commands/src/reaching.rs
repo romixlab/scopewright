@@ -7,11 +7,15 @@ use std::sync::atomic::Ordering;
 use sw_api_types::SessionId;
 use wire_weaver::CallContext;
 
+/// The commands that end or delete the work of any project: a restart of the app ends every recording, and a recovered
+/// project may be anyone's.
+const LOSING: [&str; 2] = ["session.discard_untitled", "updates.restart"];
+
 /// The commands that open a project or show those of others: an agent on another PC asks first (AI-32).
 const OPENING: [&str; 2] = ["session.open", "session.compare"];
 
-/// The commands that close the caller's project: they end a recording that runs in it.
-const CLOSING: [&str; 2] = ["session.project.close", "session.project.discard_and_close"];
+/// The commands that close the caller's project or remove a tape of it: they end a recording that runs there.
+const CLOSING: [&str; 3] = ["session.project.close", "session.project.discard_and_close", "session.tapes.remove"];
 
 /// The commands that take a device from the role in their arguments, or open it anew.
 const TAKING: [&str; 5] = ["hub.bind", "hub.connect", "hub.disconnect", "hub.move_to", "hub.remove"];
@@ -26,6 +30,7 @@ const SOUND: &str = "session.sources.lay_out";
 /// allows it: `None` for arguments that are not known whole.
 pub(crate) fn asks(process: &Process, cx: &CallContext, (path, args): (&str, Option<&str>)) -> bool {
     match path {
+        _ if LOSING.contains(&path) => true,
         _ if OPENING.contains(&path) => process.actors.is_far(connection(cx)),
         _ if CLOSING.contains(&path) => process.session(cx).recording().load(Ordering::Acquire),
         _ if TAKING.contains(&path) => cuts(process, cx, args),
@@ -71,4 +76,58 @@ pub(crate) fn only(process: &Process, cx: &CallContext) -> Option<SessionId> {
 /// Whether the caller of `cx` sees that project `id` is open.
 pub(crate) fn sees(process: &Process, cx: &CallContext, id: SessionId) -> bool {
     only(process, cx).is_none_or(|own| own == id)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{CLOSING, LOSING};
+    use std::collections::BTreeSet;
+    use sw_actors::counted;
+    use sw_api_types::Effects;
+    use ww_self::{ApiBundleOwned, ApiItemKindOwned, ApiLevelOwned};
+
+    /// The destructive commands a grant may cover, each with why it need not ask each time.
+    const GRANTED: [(&str, &str); 6] = [
+        (
+            "devices",
+            "holds the devices: a call of one is ruled by its own effects, and a grant names the device",
+        ),
+        ("layouts.delete", "deletes one saved layout, which holds no recorded data"),
+        ("layouts.replace", "replaces one saved layout, which holds no recorded data"),
+        (
+            "session.project.discard_and_close",
+            "of CLOSING: asks while its project records, else loses the caller's own",
+        ),
+        (
+            "session.tapes.remove",
+            "of CLOSING: asks while its project records, else removes a tape of the caller's own",
+        ),
+        ("session.tapes.remove_file_run", "removes a run read from a file, which stays"),
+    ];
+
+    /// The paths below `level` that count as destructive for an agent.
+    fn destructive(level: &ApiLevelOwned, prefix: &str, api: &ApiBundleOwned, found: &mut BTreeSet<String>) {
+        for item in &level.items {
+            let path = format!("{prefix}{}", item.ident);
+            if matches!(item.kind, ApiItemKindOwned::Trait { .. }) {
+                let below = item.get_as_level(api).expect("an area's level is in the bundle");
+                destructive(below, &format!("{path}."), api, found);
+            } else if counted(item.effects()).contains(Effects::DESTRUCTIVE) {
+                found.insert(path);
+            }
+        }
+    }
+
+    #[test]
+    fn every_destructive_command_asks_each_time_or_says_why_not() {
+        let (api, mut found) = (crate::api(), BTreeSet::new());
+        destructive(&api.root, "", &api, &mut found);
+        let granted = GRANTED.map(|(path, _)| path);
+        let named: BTreeSet<String> = LOSING.iter().chain(&granted).map(|path| (*path).to_owned()).collect();
+        assert_eq!(found, named, "a destructive command goes into LOSING, or into GRANTED with its reason");
+        assert_eq!(named.len(), LOSING.len() + GRANTED.len(), "none is in both");
+        for (path, _) in GRANTED.iter().filter(|(_, why)| why.starts_with("of CLOSING")) {
+            assert!(CLOSING.contains(path), "{path} asks while its project records");
+        }
+    }
 }

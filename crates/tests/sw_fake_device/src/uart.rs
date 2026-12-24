@@ -16,8 +16,8 @@ use wire_weaver::shrink_wrap::tail_bytes::TailBytesOwned;
 use wire_weaver::stream::{Cause, Cursor, Positioned, Run, Session};
 use ww_api::ww_error::{DetailOwned, RawCommonErrorOwned};
 use ww_uart::{
-    Baud, Bytes, CapabilitiesOwned, Count, DataBits, IDLE_CHARS_DEFAULT, Mode, Parity, Pin, RxChunkOwned, Second, StopBits, UartConfig,
-    UartLocal, Volt,
+    Baud, Bytes, CapabilitiesOwned, Count, DataBits, IDLE_CHARS_DEFAULT, Mode, MonitorChunkOwned, MonitorConfig, Parity, Pin, RxChunkOwned,
+    Second, StopBits, UartConfig, UartLocal, Volt,
 };
 
 /// The UARTs a fake has.
@@ -227,6 +227,9 @@ fn wrong_state(reason: &str) -> Error {
     Error::common(RawCommonErrorOwned::WrongState { reason: DetailOwned::text(reason) })
 }
 
+/// The settings in force and the chunks of a watched link.
+type Monitoring = (MonitorConfig, ItemStream<Positioned<MonitorChunkOwned>>);
+
 impl UartLocal for &FakeUart {
     async fn rx(&self, _cx: &CallContext) -> Result<ItemStream<Positioned<RxChunkOwned>>, Error> {
         if self.rx_refused.swap(false, Ordering::AcqRel) {
@@ -290,5 +293,14 @@ impl UartLocal for &FakeUart {
 
     async fn tx_pending(&self, _cx: &CallContext) -> Result<Bytes<u32>, Error> {
         Ok(Bytes::new(0))
+    }
+
+    /// The fake has no hardware that watches a link between two others.
+    async fn monitor(&self, _cx: &CallContext, _config: MonitorConfig) -> Result<Monitoring, Error> {
+        Err(Error::common(RawCommonErrorOwned::Unsupported))
+    }
+
+    async fn monitor_resume(&self, _cx: &CallContext, _cursor: Cursor) -> Result<ItemStream<Positioned<MonitorChunkOwned>>, Error> {
+        Err(Error::common(RawCommonErrorOwned::Unsupported))
     }
 }

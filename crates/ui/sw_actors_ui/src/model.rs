@@ -52,7 +52,9 @@ pub(crate) enum Command {
     Answer(ApprovalId, AnswerOwned),
     /// Stop one agent or tool, or every one with `None`.
     Stop(Option<ActorId>),
-    /// Lift an actor's stop.
+    /// Let an agent or a tool ask nothing.
+    Silence(ActorId),
+    /// Lift an actor's stop and its silence.
     Resume(ActorId),
     /// End a grant.
     Revoke(GrantId),
@@ -96,6 +98,7 @@ pub(crate) fn send(api: Caller, command: Command, what: String) -> impl Future<O
         let result = match command {
             Command::Answer(approval, answer) => area.answer(&cx, approval, answer).await,
             Command::Stop(actor) => area.stop(&cx, actor).await,
+            Command::Silence(actor) => area.silence(&cx, actor).await,
             Command::Resume(actor) => area.resume(&cx, actor).await,
             Command::Revoke(grant) => area.revoke(&cx, grant).await,
             Command::SetPolicy(policy) => area.set_policy(&cx, policy).await,

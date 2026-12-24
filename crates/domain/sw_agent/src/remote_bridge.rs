@@ -1,6 +1,7 @@
 //! The MCP server of an agent on another PC (AI-32), a script in `sh`: Scopewright's own bridge where it is installed there
-//! and knows the way, else `socat` or `nc`.
+//! and proves the token as this one does, else `socat` or `nc`.
 
+use crate::proof::PROOF_WORD;
 use crate::remote::ADDRESS_VARIABLE;
 use crate::{TILE_VARIABLE, WINDOW_VARIABLE};
 use std::net::SocketAddr;
@@ -16,7 +17,7 @@ pub(crate) fn bridge(address: SocketAddr) -> String {
 {ADDRESS_VARIABLE}={address}
 {TILE_VARIABLE}=$(cat "${{0%/*}}/token") || exit 1
 export {ADDRESS_VARIABLE} {TILE_VARIABLE}
-if command -v scopewright >/dev/null 2>&1 && scopewright mcp --help 2>/dev/null | grep -q {ADDRESS_VARIABLE}; then
+if command -v scopewright >/dev/null 2>&1 && scopewright mcp --help 2>/dev/null | grep -q {PROOF_WORD}; then
   exec scopewright mcp
 fi
 sum() {{
@@ -40,7 +41,7 @@ talk() {{
     echo 'Scopewright: what answers at {address} is not the app that started this agent' >&2
     exit 1
   fi
-  printf 'SCOPEWRIGHT-PROOF %s\n' "$(sum "scopewright-agent $mine $its ${TILE_VARIABLE}")" >&3
+  printf '{PROOF_WORD} %s\n' "$(sum "scopewright-agent $mine $its ${TILE_VARIABLE}")" >&3
   cat <&4 >&3 &
   exec 3>&-
   cat
@@ -80,7 +81,8 @@ mod tests {
         let (dir, token) = (folder.path(), Token::new([7; 16]).to_text());
         std::fs::write(dir.join("bridge"), bridge(SocketAddr::from(([127, 0, 0, 1], 9)))).expect("written");
         std::fs::write(dir.join("token"), &token).expect("written");
-        tool(dir, "scopewright", "exit 1\n");
+        // One whose help says nothing of the proof is not run.
+        tool(dir, "scopewright", "[ \"$2\" = --help ] && echo SCOPEWRIGHT_ADDRESS && exit\nexit 9\n");
         // In place of the app: it writes down all it hears.
         tool(
             dir,

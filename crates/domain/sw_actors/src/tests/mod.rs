@@ -8,12 +8,14 @@ use crate::{
 };
 use sw_actors_api::{ActorsError, ApprovalFilter};
 use sw_api_types::{
-    ActorInfoOwned, ActorKind, AnswerOwned, ApprovalStateOwned, Authority, Effects, Face, GrantEnd, RoleOwned, SessionId, SessionTime,
+    ActorInfoOwned, ActorKind, AnswerOwned, ApprovalId, ApprovalStateOwned, Authority, DeviceMatchOwned, Effects, Face, GrantEnd,
+    GrantSpecOwned, RoleOwned, SessionId, SessionTime,
 };
 use ww_api::prelude::MaxLen;
 use ww_si::{Bytes, Nanos};
 
 mod places;
+mod waits;
 
 /// The session time `seconds` after its zero.
 pub(crate) fn at(seconds: i64) -> SessionTime {
@@ -38,6 +40,7 @@ fn info(name: &str, kind: ActorKind, face: Face) -> ActorInfoOwned {
         client: None,
         since: at(0),
         stopped: false,
+        silenced: false,
     }
 }
 
@@ -347,4 +350,76 @@ fn a_follower_hears_what_moved_and_nothing_else() {
     assert_eq!(heard(), [Moved::Actors]);
     actors.leave(AGENT);
     assert_eq!(heard(), [Moved::Actors]);
+}
+
+/// The approval the call waits for.
+fn held(ruling: &Ruling) -> ApprovalId {
+    match ruling {
+        Ruling::Held { approval, .. } => *approval,
+        other => panic!("held, got {other:?}"),
+    }
+}
+
+/// A call that ends a recording of others, whatever the policy allows.
+fn cuts() -> Call<'static> {
+    Call {
+        device: Device::App,
+        path: "session.project.close",
+        effects: Effects::EDIT,
+        rights: Rights::Asks,
+        ..cycle(AGENT)
+    }
+}
+
+#[test]
+fn no_grant_covers_a_call_that_asks_each_time() {
+    let actors = bench();
+    let spec = GrantSpecOwned {
+        actor: agent().id,
+        device: DeviceMatchOwned::App,
+        effects: Effects::EDIT,
+        ends: GrantEnd::SessionEnd,
+    };
+    actors.grant(Connection::LOCAL, spec, at(0)).expect("granted");
+    let id = held(&actors.rule(&cuts(), at(1)));
+    let shown = actors.approvals(ApprovalFilter { actor: None, pending: true }, at(1));
+    assert_eq!(shown.first().map(|a| a.grants), Some(None), "the question says so");
+    let grant = AnswerOwned::Grant { ends: GrantEnd::SessionEnd };
+    assert_eq!(actors.answer(Connection::LOCAL, id, grant, at(1)), Err(ActorsError::AsksEachTime));
+    actors.answer(Connection::LOCAL, id, AnswerOwned::Once, at(1)).expect("it still waits");
+    held(&actors.rule(&cuts(), at(2)));
+    let edit = Call { rights: Rights::Policy, ..cuts() };
+    assert!(matches!(actors.rule(&edit, at(2)), Ruling::Allow { .. }), "an ordinary edit goes on");
+}
+
+#[test]
+fn a_refused_question_waits_before_it_is_put_again() {
+    let actors = bench();
+    let no = || AnswerOwned::Refuse { why: MaxLen::default() };
+    let id = held(&actors.rule(&cycle(AGENT), at(1)));
+    actors.answer(Connection::LOCAL, id, no(), at(2)).expect("answered");
+    let Refusal::RefusedBefore { wait } = refusal(actors.rule(&cycle(AGENT), at(3))) else {
+        panic!("it waits")
+    };
+    assert_eq!(wait, at(9).coord);
+    let id = held(&actors.rule(&cycle(AGENT), at(12)));
+    actors.answer(Connection::LOCAL, id, no(), at(12)).expect("answered");
+    assert!(matches!(refusal(actors.rule(&cycle(AGENT), at(31))), Refusal::RefusedBefore { .. }), "longer");
+    held(&actors.rule(&cycle(AGENT), at(32)));
+}
+
+#[test]
+fn a_silenced_agent_asks_nothing_until_resumed() {
+    let actors = bench();
+    held(&actors.rule(&cycle(AGENT), at(1)));
+    assert_eq!(actors.silence(AGENT, agent().id), Err(ActorsError::NotAPerson));
+    assert_eq!(actors.silence(Connection::LOCAL, person().id), Err(ActorsError::IsAPerson));
+    actors.silence(Connection::LOCAL, agent().id).expect("silenced");
+    let waiting = actors.approvals(ApprovalFilter { actor: None, pending: true }, at(2));
+    assert_eq!(waiting, vec![], "its question went");
+    assert_eq!(refusal(actors.rule(&cycle(AGENT), at(2))), Refusal::Silenced);
+    let edit = Call { effects: Effects::EDIT, ..cycle(AGENT) };
+    assert!(matches!(actors.rule(&edit, at(2)), Ruling::Allow { .. }), "what the policy allows runs");
+    actors.resume(Connection::LOCAL, agent().id).expect("resumed");
+    held(&actors.rule(&cycle(AGENT), at(3)));
 }

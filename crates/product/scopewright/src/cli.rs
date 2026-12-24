@@ -24,7 +24,8 @@ does not allow outright waits there for your approval. The connection ends when 
 agent closes stdin.
 
 An agent that a tile started on another PC finds the app by SCOPEWRIGHT_ADDRESS and
-SCOPEWRIGHT_TILE, which the tile set there.
+SCOPEWRIGHT_TILE, which the tile set there. It proves the token to the app
+(SCOPEWRIGHT-PROOF) and never sends it.
 
 Examples:
   scopewright mcp                  the lowest-numbered window that runs
@@ -366,6 +367,13 @@ mod tests {
     #[test]
     fn without_a_subcommand_the_window_opens() {
         assert_eq!(Cli::try_parse_from(["scopewright"]).expect("it parses").command, None);
+    }
+
+    #[test]
+    fn the_help_of_mcp_says_that_the_bridge_proves_the_token() {
+        let mut command = Cli::command();
+        let help = command.find_subcommand_mut("mcp").expect("it is there").render_long_help().to_string();
+        assert!(help.contains(sw_agent::PROOF_WORD), "a start on another PC looks for it: {help}");
     }
 
     #[test]

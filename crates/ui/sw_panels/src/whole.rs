@@ -22,6 +22,13 @@ pub fn refusal_only(approval: &ApprovalOwned) -> Option<String> {
     not_whole(approval.args_hidden)
 }
 
+/// Why no grant can be made with the answer to `approval`; `None` when one can.
+pub fn no_grant(approval: &ApprovalOwned) -> Option<String> {
+    let each_time = "It asks each time: no grant covers a call that may cut a recording, open or delete a project, or change what all \
+                     share";
+    refusal_only(approval).or_else(|| approval.grants.is_none().then(|| each_time.to_owned()))
+}
+
 /// Why a call with `hidden` of its arguments not shown cannot be approved; `None` with nothing hidden.
 pub fn not_whole(hidden: Bytes<u32>) -> Option<String> {
     let hidden = hidden.get();

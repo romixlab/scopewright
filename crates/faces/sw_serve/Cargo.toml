@@ -31,6 +31,8 @@ rmcp = { workspace = true, features = ["client", "transport-async-rw"] }
 serde_json = { workspace = true }
 sw_actors = { workspace = true }
 sw_api = { workspace = true, features = ["local"] }
+# an updater that counts its restarts
+sw_commands = { workspace = true, features = ["test-support"] }
 sw_devices = { workspace = true, features = ["test-support"] }
 sw_fake_device = { workspace = true }
 sw_paths = { workspace = true }

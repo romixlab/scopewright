@@ -73,8 +73,28 @@ fn state_stopped(ui: &mut Ui, actor: &ActorInfoOwned, asks: &mut Vec<Ask>) {
     }
 }
 
+/// A silenced badge and the button that lets the actor ask again.
+fn state_silenced(ui: &mut Ui, actor: &ActorInfoOwned, asks: &mut Vec<Ask>) {
+    ui.badge(
+        "silenced",
+        Tone::Warn,
+        "A call of it that would ask you is refused without a question; the others run",
+    );
+    let again = ui.button("Let it ask");
+    let again = Tip::new("Let it ask").text("Its calls that need your answer wait for you again").show(again);
+    if again.clicked() {
+        let what = format!("Let {} ask", actor.name.as_str());
+        asks.push(Ask { command: Command::Resume(actor.id), what });
+    }
+}
+
+/// A running badge, or that it is silenced, and Stop.
 fn state_running(ui: &mut Ui, actor: &ActorInfoOwned, asks: &mut Vec<Ask>) {
-    ui.badge("running", Tone::Good, "Its calls go through as the policy and the grants say");
+    if actor.silenced {
+        state_silenced(ui, actor, asks);
+    } else {
+        ui.badge("running", Tone::Good, "Its calls go through as the policy and the grants say");
+    }
     let person = actor.kind == ActorKind::Person;
     let help = "Refuses its next calls and withdraws the ones waiting; Resume undoes it";
     let why_not = person.then_some("A person is never stopped: only agents and tools are");

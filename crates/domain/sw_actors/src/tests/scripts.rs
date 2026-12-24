@@ -100,7 +100,7 @@ fn a_call_past_its_own_project_asks_for_every_agent_and_script() {
         ends: GrantEnd::SessionEnd,
     };
     actors.grant(Connection::LOCAL, spec, at(3)).expect("granted");
-    assert!(allowed(&actors.rule(&edit(AGENT, Rights::Asks), at(4))), "the person said yes to its edits");
+    assert!(held(&actors.rule(&edit(AGENT, Rights::Asks), at(4))), "a yes to its edits is none to this");
 }
 
 #[test]
