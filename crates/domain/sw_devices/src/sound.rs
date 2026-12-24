@@ -5,6 +5,7 @@
 
 mod format;
 mod listen;
+mod recording;
 mod remembered;
 
 use crate::InputReadings;
@@ -110,11 +111,12 @@ pub trait SoundInput: Send + Sync {
     /// Opens the endpoint at the format, period and setup set, stopped and measured as it is read, so every client reads
     /// its levels, counters and clock fit while it records; what the last recording told is forgotten. A card without a
     /// format set takes what it was used at last (REC-22), else the default rate, or the nearest it has, at the most
-    /// bits (REC-14), and keeps that format.
+    /// bits (REC-14), and keeps that format once it opened. A program that uses the card loses it to the recording.
     ///
     /// # Errors
     ///
-    /// [SoundError::Blocked] with the notices that keep a recording from starting, [SoundError::Refused] when the
+    /// [SoundError::Blocked] with the notices that keep a recording from starting, a program that does not let the card
+    /// go among them, [SoundError::Refused] when the
     /// backend refuses or the card takes no format.
     fn open(&self) -> Result<SoundOpened, SoundError>;
 
@@ -160,13 +162,10 @@ where
     /// for the default rate (REC-14).
     fn next(&self) -> Result<Next, RefusalOwned> {
         let period = self.server.period();
-        let last = self.remembered.last(self.server.id());
         if let Some(format) = self.server.format() {
-            // a recording that was blocked chose the first format already: what it missed is still said
-            let probe = self.server.probe().ok();
-            let missed = last.filter(|last| probe.is_some_and(|probe| format::of(&probe.formats, last).is_none()));
-            return Ok(Next { format, period, missed });
+            return Ok(Next { format, period, missed: None });
         }
+        let last = self.remembered.last(self.server.id());
         let probe = self.server.probe()?;
         if let Some(last) = &last
             && let Some(format) = format::of(&probe.formats, last)
@@ -237,23 +236,7 @@ where
     }
 
     fn open(&self) -> Result<SoundOpened, SoundError> {
-        let server = &self.server;
-        let next = self.next().map_err(SoundError::Refused)?;
-        if server.format().is_none() {
-            self.choose(next.format, next.period).map_err(|e| SoundError::Refused(not_set(&e)))?;
-        }
-        let blocking: Vec<_> = server.notices().map_err(SoundError::Refused)?.into_iter().filter(NoticeOwned::blocks).collect();
-        if !blocking.is_empty() {
-            return Err(SoundError::Blocked(blocking));
-        }
-        let input = server.input();
-        let endpoint = endpoint(&**input, server.id()).map_err(SoundError::Refused)?;
-        let state = input.state(server.id()).map_err(SoundError::Refused)?;
-        let stream = server.open().map_err(SoundError::Refused)?;
-        server.forget_told();
-        self.keep(&next);
-        let source = SourceOwned::new(stream.info().clone(), endpoint, state, String::new()).with_setup(server.setup());
-        Ok(SoundOpened { stream: Box::new(stream), source })
+        self.record()
     }
 
     fn tell(&self, notice: NoticeOwned) {

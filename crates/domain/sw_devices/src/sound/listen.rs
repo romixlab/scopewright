@@ -5,9 +5,11 @@
 //! and listens by itself once it can.
 
 use super::format;
-use super::{Card, Next, SessionNow, clipped};
+use super::{Card, SessionNow, clipped};
 use crate::{InputReadings, ReadingsError};
-use eventfull_audio_in::{Activity, AudioInput, Format, Presence, RefusalOwned, SameDeviceOwned, UserOwned};
+use eventfull_audio_in::{
+    Activity, AudioInput, Format, HolderOwned, Presence, RefusalOwned, SameDeviceOwned, SessionOwned, StateOwned, UserOwned, users,
+};
 use std::sync::Arc;
 use sw_api::sw_api_types::SourceRefOwned;
 use sw_api::sw_session_api::{
@@ -17,6 +19,9 @@ use sw_api::sw_session_api::{
 use wire_weaver::call::{BoxFuture, Error, ItemStream};
 use wire_weaver::shrink_wrap::MaxLen;
 use ww_si::Millis;
+
+/// The processes that stream for a sound server, whose session manager may hold the reservation in another one.
+const SERVERS: [&str; 4] = ["pipewire", "pipewire-pulse", "wireplumber", "pulseaudio"];
 
 /// The endpoint of `card` as the input `source` of a session.
 pub(super) struct Readings<I: AudioInput<Stream: Send> + Send + Sync + 'static>(Arc<Input<I>>);
@@ -79,24 +84,26 @@ where
     /// What the input is now.
     fn info(&self) -> Result<InputInfoOwned, RefusalOwned> {
         let server = &self.card.server;
-        let (there, same_device) = match server.state() {
-            Ok(now) => (now.presence == Presence::Active, now.same_device),
-            Err(refusal) if away(&refusal) == Some(InputState::Absent) => (false, Vec::new()),
+        // read once, so that a card unplugged meanwhile is no fault
+        let now = match server.state() {
+            Ok(now) => Some(now).filter(|now| now.presence == Presence::Active),
+            Err(refusal) if away(&refusal) == Some(InputState::Absent) => None,
             Err(refusal) => return Err(refusal),
         };
-        let users = if there { server.in_use()? } else { Vec::new() };
+        let users = now.as_ref().map(|now| users(now, std::process::id())).unwrap_or_default();
         let state = match server.activity() {
-            _ if !there => InputState::Absent,
+            _ if now.is_none() => InputState::Absent,
             Activity::Listening | Activity::Recording => InputState::Listening,
             Activity::Closed | Activity::Unknown(_) if users.is_empty() => InputState::Closed,
             Activity::Closed | Activity::Unknown(_) => InputState::Held,
         };
-        let formats = match server.probe() {
-            Ok(probe) => probe.formats,
+        let (state, formats) = match server.probe() {
+            Ok(probe) => (state, probe.formats),
             // a card that is held or gone may not tell them: the input still says where it stands
-            Err(_untold) if matches!(state, InputState::Absent | InputState::Held) => Vec::new(),
-            Err(refusal) => return Err(refusal),
+            Err(_untold) if matches!(state, InputState::Absent | InputState::Held) => (state, Vec::new()),
+            Err(refusal) => (away(&refusal).ok_or(refusal)?, Vec::new()),
         };
+        let same_device = now.map(staying).unwrap_or_default();
         let next = self.card.next().ok();
         Ok(InputInfoOwned {
             source: self.source.clone(),
@@ -117,17 +124,34 @@ where
         let probe = server.probe().map_err(refused)?;
         let format = format::of(&probe.formats, asked).ok_or(ReadingsError::NoSuchFormat)?;
         let period = format::period(asked.block, probe.periods).ok_or(ReadingsError::NoSuchFormat)?;
-        if server.format() == Some(format) && server.period() == period {
-            return Ok(());
+        if server.format() != Some(format) || server.period() != period {
+            // a card that refuses the new format keeps the old one, for those who listen and for the next recording
+            if server.activity() == Activity::Listening {
+                drop(server.listen(format, period, false).map_err(refused)?);
+            }
+            self.card.choose(format, period).map_err(ReadingsError::Device)?;
         }
-        // a card that refuses the new format keeps the old one, for those who listen and for the next recording
-        if server.activity() == Activity::Listening {
-            drop(server.listen(format, period, false).map_err(refused)?);
-        }
-        self.card.choose(format, period).map_err(ReadingsError::Device)?;
-        self.card.keep(&Next { format, period, missed: None });
+        self.card.remembered.choose(server.id(), format::told(&format, period));
         Ok(())
     }
+}
+
+/// The other endpoints of the device in `state` with the programs that keep them while this one opens: a sound server
+/// that holds the device's reservation gives the whole device to a recording, so its streams there hold nothing.
+fn staying(state: StateOwned) -> Vec<SameDeviceOwned> {
+    let StateOwned { mut same_device, reserved, .. } = state;
+    if let Some(holder) = &reserved {
+        for other in &mut same_device {
+            other.sessions.retain(|session| !yields(session, holder));
+        }
+    }
+    same_device
+}
+
+/// Whether `session` ends as `holder` gives up the device's reservation.
+fn yields(session: &SessionOwned, holder: &HolderOwned) -> bool {
+    let is_server = |name: &str| SERVERS.contains(&name);
+    holder.process == Some(session.process) || (is_server(&holder.process_name) && is_server(&session.name))
 }
 
 /// The rates and bits of `formats`, each with why it cannot be chosen now: another endpoint of the same device, one of
@@ -161,7 +185,7 @@ fn short<const N: usize>(text: &str) -> MaxLen<String, N> {
 }
 
 /// Where an input stands whose stream did not open because of `refusal`; `None` for a refusal that is a fault.
-fn away(refusal: &RefusalOwned) -> Option<InputState> {
+pub(super) fn away(refusal: &RefusalOwned) -> Option<InputState> {
     match refusal {
         RefusalOwned::Held { .. } | RefusalOwned::InUse => Some(InputState::Held),
         // the same device's output holds it at another rate
@@ -237,7 +261,8 @@ mod follower {
     struct Follower<I: AudioInput<Stream: Send> + Send + Sync + 'static> {
         input: Arc<Input<I>>,
         every: Duration,
-        /// Whether the card is taken from another program; only until the follower first listens.
+        /// Whether the card is taken from another program: only the first time it is asked. A program that keeps it then
+        /// is not asked again and again, and one that has it when it is plugged in later is left alone.
         take_over: bool,
         out: mpsc::Sender<Result<SourceReadingOwned, Error>>,
     }
@@ -297,24 +322,23 @@ mod follower {
 
         /// Listens to the card, or says why it cannot now.
         fn begin(&mut self) -> Result<Stand, RefusalOwned> {
-            match self.listen() {
-                Ok(Some(listener)) => {
-                    self.take_over = false;
-                    Ok(Stand::Reads(listener))
-                }
+            let take_over = core::mem::take(&mut self.take_over);
+            match self.listen(take_over) {
+                Ok(Some(listener)) => Ok(Stand::Reads(listener)),
                 Ok(None) => Ok(Stand::Away(InputState::Absent)),
                 Err(refusal) => away(&refusal).map(Stand::Away).ok_or(refusal),
             }
         }
 
-        /// A listener of the card's stream, at what its next recording takes; `None` for a card that is unplugged.
-        fn listen(&self) -> Result<Option<Listener>, RefusalOwned> {
+        /// A listener of the card's stream, at what its next recording takes; `None` for a card that is unplugged. Another
+        /// program that uses it loses it only with `take_over`.
+        fn listen(&self, take_over: bool) -> Result<Option<Listener>, RefusalOwned> {
             let card = &self.input.card;
             if card.server.state()?.presence != Presence::Active {
                 return Ok(None);
             }
             let next = card.next()?;
-            card.server.listen(next.format, next.period, self.take_over).map(Some)
+            card.server.listen(next.format, next.period, take_over).map(Some)
         }
 
         /// Gives the readings of `listener` until its stream ends.
@@ -429,7 +453,7 @@ mod follower {
             }
             self.held = level.held.get();
             let counted = level.full_scale;
-            // a new stream counts from 0 again
+            // fewer than before: a new stream whose position ran past the old one's
             let new = counted.get().checked_sub(self.counted.get()).unwrap_or(counted.get());
             self.over = Count::new(self.over.get().saturating_add(new));
             self.counted = counted;
@@ -449,8 +473,13 @@ mod follower {
     impl Gathered {
         /// Adds the window `levels`; `false` for one it holds already.
         fn add(&mut self, levels: &LevelsOwned) -> bool {
-            if self.at.replace(levels.at.get()) == Some(levels.at.get()) {
+            let before = self.at.replace(levels.at.get());
+            if before == Some(levels.at.get()) {
                 return false;
+            }
+            if before.is_some_and(|before| before > levels.at.get()) {
+                // a stream opened anew: it counts its samples at full scale from 0 again
+                self.channels.iter_mut().for_each(|channel| channel.counted = Count::new(0));
             }
             if self.channels.len() != levels.channels.len().min(READING_CHANNELS_MAX) {
                 // the first window, or a stream opened anew with other channels
@@ -541,6 +570,10 @@ mod follower {
             assert_eq!(told(&mut gathered).2, 2, "two more came");
             gathered.add(&window(960, 0.0, -10.0, 1));
             assert_eq!(told(&mut gathered).2, 1, "a new stream counts from 0");
+            gathered.add(&window(1_920, 0.0, -10.0, 5));
+            assert_eq!(told(&mut gathered).2, 4, "four more came");
+            gathered.add(&window(960, 0.0, -10.0, 37));
+            assert_eq!(told(&mut gathered).2, 37, "a new stream that clipped more than the one before counts in full");
         }
 
         #[test]
