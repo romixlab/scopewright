@@ -6,6 +6,8 @@
 //! a run of its own, which joins the tapes only once it is whole. A track keeps its definition, so the clip shows on
 //! the lane it was copied from. A track the session holds in several runs becomes one track of the clip.
 
+mod write;
+
 use crate::calls::{connection, invalid, wrong_state};
 use crate::edits::{Args, Made};
 use crate::host::blocking;
@@ -16,12 +18,12 @@ use crate::record::too_many;
 use crate::state::Session;
 use core::iter::Peekable;
 use core::ops::Range;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use sw_api_types::{ActorKind, EntryRef, SessionTime, TapeRun, TrackId, TrackRef};
+use sw_api_types::{ActorKind, EntryRef, LimitError, SessionTime, TapeRun, TrackId, TrackRef};
 use sw_capture::eventfull_store::{Store, StoreError};
-use sw_capture::{Capture, CopyWriter, Tick, TickSpan, TrackCopy};
+use sw_capture::{Tick, TickSpan, TrackCopy};
 use sw_capture_api::{CaptureError, SPAN_TRACKS_MAX, SpanSpecOwned, TRACKS_PAGE_MAX, TrackFilterOwned, TrackKind};
 use sw_reader::{ALL_TIME, PlacedItem};
 use sw_session::{Clip, FileRun, ItemError, Joins, TapeError};
@@ -29,16 +31,16 @@ use sw_session_api::SpillWhy;
 use sw_settings::Bytes;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
-use ww_si::Magnitude;
+use write::{on_clip, write};
+use ww_si::Count;
+use ww_si::units::Item;
 
 /// The work of a saved span off the caller's thread.
 const WORK: &str = "save a span";
 /// Most items one saved span copies.
-const SPAN_ITEMS_MAX: usize = 1 << 28;
+const SPAN_ITEMS_MAX: Count<Item, u32> = Count::new(1 << 28);
 /// Most items of one track that began before the span and last into it.
 const LEADS_MAX: usize = 1 << 16;
-/// Most different items that start at one time on a track copied from several runs.
-const SAME_MAX: usize = 1 << 20;
 /// The spec is the one argument a refusal names.
 const ARGS: Args = Args { targets: 0, text: 0, tags: 0 };
 
@@ -53,36 +55,52 @@ impl Made for Clip {
 
 /// Copies what lies in `span` onto a tape of its own, as one entry of the caller of `cx`.
 pub(crate) async fn save(process: &Arc<Process>, cx: &CallContext, span: &SpanSpecOwned) -> Reply<TapeRun> {
+    check(span)?;
+    let session = process.session(cx);
+    let me = session.actors.me(connection(cx)).map_err(|error| Error::denied(error.to_string()))?;
+    // the project the call is about: another may open in the session while the copy runs
+    let store = Arc::clone(session.tapes().captures().store());
+    let asked = Asked::default();
+    let planned = {
+        let (session, store) = (Arc::clone(&session), Arc::clone(&store));
+        let (span, stop) = (span.clone(), Arc::clone(&asked.gone));
+        move || plan(&session, &store, &span, &stop)
+    };
+    let plan = off_thread(&session, planned).await?;
+    let counted = Counted::of(&session, me.kind, plan.bytes)?;
+    make_room(&session, plan.bytes).await?;
+    let work = {
+        let (session, stop) = (Arc::clone(&session), Arc::clone(&asked.gone));
+        move || copy(&session, &store, &plan, &stop)
+    };
+    let copied = off_thread(&session, work).await?;
+    let clip = join(&session, cx, span, copied)?;
+    if let Some(counted) = counted {
+        counted.keep();
+    }
+    Ok(clip.at)
+}
+
+/// Refuses a `span` without a name or a length.
+fn check(span: &SpanSpecOwned) -> Reply<()> {
     if span.name.trim().is_empty() {
         return Err(invalid(0, "a tape name is not blank"));
     }
     if span.range.start >= span.range.end {
         return Err(invalid(0, "the range is empty: it ends where it starts, or before"));
     }
-    let session = process.session(cx);
-    let me = session.actors.me(connection(cx)).map_err(|error| Error::denied(error.to_string()))?;
-    // the project the call is about: another may open in the session while the copy runs
-    let store = Arc::clone(session.tapes().captures().store());
-    let asked = Asked::default();
-    let tasks = session.tasks.clone();
-    let planned = {
-        let (session, store) = (Arc::clone(&session), Arc::clone(&store));
-        let (span, stop) = (span.clone(), Arc::clone(&asked.gone));
-        move || plan(&session, &store, &span, &stop)
-    };
-    let plan = blocking(tasks.as_ref(), WORK, planned).await??;
-    let counted = match me.kind {
-        ActorKind::Person => None,
-        _ => Some(Counted::new(&session, plan.bytes)?),
-    };
-    make_room(&session, plan.bytes).await?;
-    let work = {
-        let (session, stop) = (Arc::clone(&session), Arc::clone(&asked.gone));
-        move || copy(&session, &store, &plan, &stop)
-    };
-    let mut copied = blocking(tasks.as_ref(), WORK, work).await??;
+    Ok(())
+}
+
+/// The answer of `work`, run where it may block.
+async fn off_thread<T: Send + 'static>(session: &Session, work: impl FnOnce() -> Reply<T> + Send + 'static) -> Reply<T> {
+    blocking(session.tasks.as_ref(), WORK, work).await?
+}
+
+/// Puts the clip `copied` on a tape of its own, named as `span` says, as one entry of the caller of `cx`.
+fn join(session: &Session, cx: &CallContext, span: &SpanSpecOwned, mut copied: Copied) -> Reply<Clip> {
     let name = span.name.clone();
-    let clip = session.edit(
+    session.edit(
         cx,
         ARGS,
         |tapes, by| {
@@ -90,11 +108,7 @@ pub(crate) async fn save(process: &Arc<Process>, cx: &CallContext, span: &SpanSp
             tapes.add_clip(by, run, name, core::mem::take(&mut copied.tracks), copied.span)
         },
         refused,
-    )?;
-    if let Some(counted) = counted {
-        counted.keep();
-    }
-    Ok(clip.at)
+    )
 }
 
 /// The answer to a clip the tapes refused for `error`, where the area has one.
@@ -131,15 +145,18 @@ struct Counted {
 }
 
 impl Counted {
-    /// Counts `bytes`, before any of them is written.
+    /// Counts `bytes`, before any of them is written; `None` for a person, whose clips are not counted.
     ///
     /// # Errors
     ///
     /// Unavailable when they go past what scripts and agents may add ([sw_session::AddedFull]).
-    fn new(session: &Arc<Session>, bytes: Bytes) -> Reply<Self> {
+    fn of(session: &Arc<Session>, kind: ActorKind, bytes: Bytes) -> Reply<Option<Self>> {
+        if matches!(kind, ActorKind::Person) {
+            return Ok(None);
+        }
         let counted = session.tapes().count_added(bytes);
         counted.map_err(|full| Error::unavailable(full.to_string()))?;
-        Ok(Self { session: Arc::clone(session), bytes })
+        Ok(Some(Self { session: Arc::clone(session), bytes }))
     }
 
     /// The clip is on its tape: its bytes stay counted.
@@ -226,17 +243,11 @@ fn plan(session: &Session, store: &Arc<Store>, span: &SpanSpecOwned, gone: &Atom
         return Err(not_begun(&TapeError::Moved));
     }
     let lanes = lanes(taken, &range, named, gone)?;
-    let mut bytes = 0_u64;
+    let mut bytes = Bytes::new(0);
     for source in lanes.values().flatten() {
-        bytes = bytes.saturating_add(source.bytes(&range, gone)?.get());
+        bytes = bytes.saturating_add(source.bytes(&range, gone)?);
     }
-    Ok(Plan {
-        start: span.range.start,
-        range,
-        lanes,
-        bytes: Bytes::new(bytes),
-        now,
-    })
+    Ok(Plan { start: span.range.start, range, lanes, bytes, now })
 }
 
 /// Writes the clip `plan` says into `store`, the session's when the call came.
@@ -320,7 +331,7 @@ struct Source {
     /// The items that start before the range: those that last into it, and the last state.
     leads: Vec<PlacedItem>,
     /// How many of its items lie in the range, whole or in part. A state from before is not one of them.
-    within: u64,
+    within: Count<Item, u64>,
 }
 
 impl Source {
@@ -330,7 +341,7 @@ impl Source {
     }
 
     /// The items of `taken` that start before `range`, and how many of its items lie in it.
-    fn found(taken: &Taken, range: &Range<Tick>, gone: &AtomicBool) -> Reply<(Vec<PlacedItem>, u64)> {
+    fn found(taken: &Taken, range: &Range<Tick>, gone: &AtomicBool) -> Reply<(Vec<PlacedItem>, Count<Item, u64>)> {
         let opened = Opened::new(&taken.placed)?;
         let before = Tick(range.start.0.saturating_sub(1));
         let lasts = |item: &PlacedItem| item.end > range.start;
@@ -342,20 +353,25 @@ impl Source {
         };
         let starting = opened.reader.count(range).map_err(|error| unread(&error))?;
         let lasting = leads.iter().filter(|item| lasts(item)).count();
-        Ok((leads, starting.get().saturating_add(lasting as u64)))
+        Ok((leads, starting.saturating_add(Count::new(lasting as u64))))
+    }
+
+    /// Whether it gives the clip anything: an item, or for a track asked for by name the state it had.
+    fn gives(&self, named: bool) -> bool {
+        self.within > Count::new(0) || (named && !self.leads.is_empty())
     }
 
     /// About how many bytes its items take in a store.
     fn bytes(&self, range: &Range<Tick>, gone: &AtomicBool) -> Reply<Bytes> {
         let opened = Opened::new(&self.taken.placed)?;
-        let head = self.taken.copy.item_head().get();
-        let mut bytes = 0_u64;
+        let head = self.taken.copy.item_head();
+        let mut bytes = Bytes::new(0);
         for item in self.items(&opened, range)? {
             go_on(gone)?;
             let payload = item.map_err(|error| unread(&error))?.payload.len();
-            bytes = bytes.saturating_add(head).saturating_add(payload as u64);
+            bytes = bytes.saturating_add(head).saturating_add(Bytes::new(payload as u64));
         }
-        Ok(Bytes::new(bytes))
+        Ok(bytes)
     }
 
     /// The items it gives the clip, in order of start, read through `opened`, its track.
@@ -391,11 +407,11 @@ fn lasting(opened: &Opened<'_>, at: Tick, gone: &AtomicBool) -> Reply<Vec<Placed
 /// ones may give no more than the state they had.
 fn lanes(taken: Vec<Taken>, range: &Range<Tick>, named: bool, gone: &AtomicBool) -> Reply<BTreeMap<TrackId, Vec<Source>>> {
     let mut lanes: BTreeMap<TrackId, Vec<Source>> = BTreeMap::new();
-    let mut items = 0_u64;
+    let mut items: Count<Item, u64> = Count::new(0);
     for one in taken {
         go_on(gone)?;
         let source = Source::of(one, range, gone)?;
-        if source.within == 0 && (!named || source.leads.is_empty()) {
+        if !source.gives(named) {
             continue;
         }
         items = items.saturating_add(source.within);
@@ -405,126 +421,23 @@ fn lanes(taken: Vec<Taken>, range: &Range<Tick>, named: bool, gone: &AtomicBool)
         }
         lane.push(source);
     }
-    if items == 0 {
-        return Err(invalid(0, "no item lies in the range"));
-    }
-    if items > SPAN_ITEMS_MAX as u64 {
-        return Err(CallError::Api(too_many(SPAN_ITEMS_MAX)));
-    }
-    if lanes.len() > SPAN_TRACKS_MAX {
-        return Err(CallError::Api(too_many(SPAN_TRACKS_MAX)));
-    }
+    check_size(items, lanes.len())?;
     Ok(lanes)
 }
 
-/// Writes one track of the clip from `sources`, in order of start. An item another run holds just as well, as a clip
-/// saved before does, is written once. Gives where the latest of its items ends, on the session's clock.
-fn write(capture: &mut Capture, sources: &[Source], range: &Range<Tick>, gone: &AtomicBool) -> Reply<Tick> {
-    let mut latest = range.start;
-    let Some(first) = sources.first() else { return Ok(latest) };
-    let mut writer = capture.add_copy(&first.taken.copy).map_err(|error| not_written(&error))?;
-    // where one run lost its source another may have recorded, so only a track of one run keeps its gaps
-    let mut gaps = if sources.len() == 1 {
-        Gaps::of(first, range)
-    } else {
-        Gaps::default()
-    };
-    let opened = sources.iter().map(|source| Opened::new(&source.taken.placed)).collect::<Reply<Vec<_>>>()?;
-    let heads = sources.iter().zip(&opened).map(|(source, opened)| source.items(opened, range));
-    let mut heads = heads.collect::<Reply<Vec<_>>>()?;
-    let mut same = Same::default();
-    while let Some((run, item)) = earliest(&mut heads) {
-        go_on(gone)?;
-        let item = item.map_err(|error| unread(&error))?;
-        if heads.len() > 1 && same.is_from_another(run, &item)? {
-            continue;
-        }
-        gaps.write(&mut writer, item.start, range.start)?;
-        let (start, end) = (on_clip(item.start, range.start), on_clip(item.end, range.start));
-        let written = writer.push((start, end), item.flags, &item.payload, item.scale);
-        written.map_err(|error| not_written(&error))?;
-        latest = latest.max(item.end);
+/// Refuses a clip of no items, or of more `items` or `tracks` than one holds.
+fn check_size(items: Count<Item, u64>, tracks: usize) -> Reply<()> {
+    if items == Count::new(0) {
+        return Err(invalid(0, "no item lies in the range"));
     }
-    gaps.write(&mut writer, range.end, range.start)?;
-    writer.finish().map_err(|error| not_written(&error))?;
-    Ok(latest)
-}
-
-/// The item of `heads` that starts first, and which of them it came from. An error comes before any item.
-fn earliest(heads: &mut [Peekable<Items<'_>>]) -> Option<(usize, Result<PlacedItem, StoreError>)> {
-    let starts = heads.iter_mut().enumerate().filter_map(|(nth, head)| {
-        let start = head.peek()?.as_ref().map_or(ALL_TIME.start, |item| item.start);
-        Some((start, nth))
-    });
-    let (_, nth) = starts.min()?;
-    Some((nth, heads.get_mut(nth)?.next()?))
-}
-
-/// The items written at the start the copy reached, to find one that several runs hold.
-#[derive(Default)]
-struct Same {
-    start: Option<Tick>,
-    /// The first run that gave each: by its end, flags, scale and payload.
-    first: HashMap<(Tick, u32, Option<Magnitude>, Vec<u8>), usize>,
-}
-
-impl Same {
-    /// Whether a run other than `run` gave `item` before. What one run holds twice is two items.
-    ///
-    /// # Errors
-    ///
-    /// [LimitError::TooMany](sw_api_types::LimitError::TooMany) past [SAME_MAX] items at one start.
-    fn is_from_another(&mut self, run: usize, item: &PlacedItem) -> Reply<bool> {
-        if self.start != Some(item.start) {
-            self.start = Some(item.start);
-            self.first.clear();
-        }
-        let key = (item.end, item.flags, item.scale, item.payload.clone());
-        if let Some(first) = self.first.get(&key) {
-            return Ok(*first != run);
-        }
-        if self.first.len() >= SAME_MAX {
-            return Err(CallError::Api(too_many(SAME_MAX)));
-        }
-        self.first.insert(key, run);
-        Ok(false)
+    if items > Count::new(u64::from(SPAN_ITEMS_MAX.get())) {
+        let limit = LimitError::TooMany { max: SPAN_ITEMS_MAX.get() };
+        return Err(CallError::Api(CaptureError::Limit { limit }));
     }
-}
-
-/// The session's tick `at` on the clock of a clip that starts at `start`.
-fn on_clip(at: Tick, start: Tick) -> Tick {
-    Tick(at.0.saturating_sub(start.0))
-}
-
-/// Where the source of a track was lost, on the session's clock, in order. A gap goes in before the first item after
-/// it began.
-#[derive(Default)]
-struct Gaps {
-    left: std::vec::IntoIter<(Tick, Option<Tick>)>,
-    next: Option<(Tick, Option<Tick>)>,
-}
-
-impl Gaps {
-    /// Those of `source` that reach into `range`; one without an end lasts until the source comes back.
-    fn of(source: &Source, range: &Range<Tick>) -> Self {
-        let on_session = |at: Tick| Tick(at.0.saturating_add(source.taken.placed.shift.0));
-        let gaps = source.taken.copy.gaps().iter();
-        let gaps = gaps.map(|&(from, to)| (on_session(from), to.map(|to| on_session(to).min(range.end))));
-        let reaching = gaps.filter(|(from, to)| *from < range.end && to.is_none_or(|to| to > range.start));
-        let mut left = reaching.collect::<Vec<_>>().into_iter();
-        let next = left.next();
-        Self { left, next }
+    if tracks > SPAN_TRACKS_MAX {
+        return Err(CallError::Api(too_many(SPAN_TRACKS_MAX)));
     }
-
-    /// Writes those that begin by `until`, for a clip that starts at `start`.
-    fn write(&mut self, writer: &mut CopyWriter, until: Tick, start: Tick) -> Reply<()> {
-        while let Some((from, to)) = self.next.filter(|(from, _)| *from <= until) {
-            let written = writer.gap(on_clip(from, start), to.map(|to| on_clip(to, start)));
-            written.map_err(|error| not_written(&error))?;
-            self.next = self.left.next();
-        }
-        Ok(())
-    }
+    Ok(())
 }
 
 /// The clip did not begin because of `error`.
@@ -537,48 +450,8 @@ fn not_begun(error: &TapeError) -> CallError<CaptureError> {
     }
 }
 
-/// The clip could not be written because of `error`.
-fn not_written(error: &sw_capture::CaptureError) -> CallError<CaptureError> {
-    internal(error)
-}
-
 /// An internal error that tells what `error` comes from.
 fn internal(error: &dyn core::error::Error) -> CallError<CaptureError> {
     let cause = error.source().map(|cause| format!(": {cause}")).unwrap_or_default();
     Error::internal(format!("the span was not saved: {error}{cause}")).into()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// An instant at `start` that holds `payload`.
-    fn item(start: i64, payload: &[u8]) -> PlacedItem {
-        PlacedItem {
-            start: Tick(start),
-            end: Tick(start),
-            nth: 0,
-            lasting: None,
-            flags: 0,
-            payload: payload.to_vec(),
-            scale: None,
-        }
-    }
-
-    #[test]
-    fn an_item_two_runs_hold_is_one_and_an_item_one_run_holds_twice_is_two() {
-        let mut same = Same::default();
-        // the items of the first run at a start come before those of the second
-        let given = [
-            (0, item(1, b"a"), false),
-            (0, item(1, b"a"), false),
-            (1, item(1, b"a"), true),
-            (1, item(1, b"b"), false),
-            (1, item(2, b"a"), false),
-        ];
-        for (nth, (run, item, held)) in given.into_iter().enumerate() {
-            let found = same.is_from_another(run, &item).expect("few items");
-            assert_eq!(found, held, "item {nth}, of run {run}");
-        }
-    }
 }

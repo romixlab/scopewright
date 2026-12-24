@@ -125,17 +125,31 @@ impl Capture {
             defined_twice: false,
             ..copy.def.clone()
         };
-        let id = copy.id();
+        self.add_described(copy)?;
+        let kind = self.add_kind(&def)?;
+        if !copy.origins.is_empty() {
+            self.writer.origin(copy.id(), &copy.origins)?;
+        }
+        Ok(CopyWriter { kind })
+    }
+
+    /// Adds what goes before the track `copy` is of: the bundle of its item type and its hints.
+    fn add_described(&mut self, copy: &TrackCopy) -> Result<(), CaptureError> {
         if let Some((hash, bundle)) = &copy.bundle {
             self.writer.add_bundle(hash, bundle)?;
         }
         if let Some(hints) = copy.hints {
-            self.writer.hint(id, hints)?;
+            self.writer.hint(copy.id(), hints)?;
         }
-        let kind = match (&def.kind, &def.items) {
+        Ok(())
+    }
+
+    /// Adds the track `def`, with the writer its kind takes.
+    fn add_kind(&mut self, def: &TrackDefOwned) -> Result<Kind, CaptureError> {
+        Ok(match (&def.kind, &def.items) {
             (TrackKindOwned::Series(series), ItemsOwned::Numbers { element, .. }) => Kind::Series(SeriesCopy {
                 // the first sample says where it starts
-                writer: self.writer.add_series_track(&def, Tick(0), None, SeriesChain::Own)?,
+                writer: self.writer.add_series_track(def, Tick(0), None, SeriesChain::Own)?,
                 scalar: element.scalar(),
                 period: series.period,
                 scale: series.scale,
@@ -143,14 +157,10 @@ impl Capture {
                 pending: Vec::new(),
             }),
             _ => Kind::Events(EventsCopy {
-                writer: self.writer.add_events_track(&def)?,
+                writer: self.writer.add_events_track(def)?,
                 reached: Tick(i64::MIN),
             }),
-        };
-        if !copy.origins.is_empty() {
-            self.writer.origin(id, &copy.origins)?;
-        }
-        Ok(CopyWriter { kind })
+        })
     }
 }
 
@@ -280,6 +290,7 @@ impl SeriesCopy {
     }
 
     /// Writes the samples held.
+    // spirit-level: allow(function-complexity) one number type per kind of sample, a split would scatter them
     fn flush(&mut self) -> Result<(), CaptureError> {
         match self.scalar {
             Scalar::I8 => self.write::<i8, 1>(),
