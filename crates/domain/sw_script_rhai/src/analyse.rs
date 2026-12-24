@@ -3,31 +3,48 @@
 use crate::bytes;
 use crate::engine::{Failed, compile, engine, fail, fault};
 use crate::item::item;
+use crate::memory::{Memory, compile_watched};
 use crate::meter::Meter;
 use crate::value::{from_script, number_in, to_script};
 use rhai::grain::Vm;
-use rhai::{Array, Dynamic, Engine, FLOAT, INT, ImmutableString, Map, NativeCallContext, Position, Scope};
+use rhai::{Array, Dynamic, Engine, EvalAltResult, FLOAT, INT, ImmutableString, Map, NativeCallContext, Position, Scope};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use sw_api_types::SessionTime;
+use sw_items::script::{FieldValueOwned, ScriptFieldOwned, ScriptItemOwned};
 use sw_script::analysis::{MADE_MAX, TRACKS_MAX};
 use sw_script::{Fault, FaultKind, Go, Limits, MadeData, MadeTrack, Samples, Stats, Value};
 use ww_quantity::DynQuantity;
+use ww_si::Count;
+use ww_si::units::Byte;
 
 /// The function an analysis has.
 pub const ANALYSE: &str = "analyse";
 /// The function that names its settings and what each is unless another is given; an analysis may have none.
 const SETTINGS: &str = "settings";
 
+/// Entries of the map that tells one crossing: `at` and `rising`.
+const EDGE_ENTRIES: usize = 2;
+/// Bytes of one value of a series on a made track. A list that grows keeps as much free again.
+const POINT: Count<Byte, u64> = Count::new(2 * size_of::<(SessionTime, f64)>() as u64);
+/// Bytes of one item on a made track beside what it holds, with as much kept free.
+const ITEM: Count<Byte, u64> = Count::new(2 * size_of::<((SessionTime, SessionTime), ScriptItemOwned)>() as u64);
+
 /// The series, as the script holds it.
 #[derive(Clone)]
 struct Input {
     samples: Arc<dyn Samples>,
-    /// Most crossings answered at once.
+    /// Most crossings answered at once: their maps are within the limit of one value.
     edges_max: usize,
 }
 
 /// All tracks a run made.
-type Made = Arc<Mutex<Vec<MadeTrack>>>;
+struct Making {
+    tracks: Mutex<Vec<MadeTrack>>,
+    /// Counts them with the variables of the script.
+    memory: Arc<Memory>,
+}
+
+type Made = Arc<Making>;
 
 /// One of them, as the script holds it.
 #[derive(Clone)]
@@ -38,7 +55,26 @@ struct Track {
 }
 
 fn locked(made: &Made) -> MutexGuard<'_, Vec<MadeTrack>> {
-    made.lock().unwrap_or_else(PoisonError::into_inner)
+    made.tracks.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// Counts `bytes` more on the tracks of `made`, before they are kept; an error ends the script, and it cannot catch that.
+fn hold(made: &Made, bytes: Count<Byte, u64>, at: Position) -> Result<(), Failed> {
+    if made.memory.hold(bytes) { Ok(()) } else { Err(EvalAltResult::ErrorTerminated(Dynamic::UNIT, at).into()) }
+}
+
+/// The bytes `item` takes on a track.
+fn item_bytes(item: &ScriptItemOwned) -> Count<Byte, u64> {
+    let field = |field: &ScriptFieldOwned| {
+        let text = match &field.value {
+            FieldValueOwned::Flag(_) => 0,
+            FieldValueOwned::Integer { unit, .. } | FieldValueOwned::Number { unit, .. } => unit.len(),
+            FieldValueOwned::Text(text) => text.len(),
+        };
+        size_of::<ScriptFieldOwned>() + field.name.len() + text
+    };
+    let held = item.title.len() + item.bytes.len() + item.values.iter().map(field).sum::<usize>();
+    Count::new(ITEM.get() + held as u64)
 }
 
 /// Runs `text` over `samples`.
@@ -53,17 +89,17 @@ pub fn run(
     let mut engine = engine(&limits);
     let meter = Meter::install(&mut engine, limits.steps_max, Box::new(move |_| go()));
     bytes::register(&mut engine, &meter);
-    let made = Made::default();
+    let (program, memory, looks) = compile_watched(&mut engine, text, &limits, &meter)?;
+    let made = Arc::new(Making { tracks: Mutex::default(), memory });
     register(&mut engine, &made);
-    let (_, program) = compile(&engine, text)?;
     let input = Input {
         samples: samples.clone(),
-        edges_max: limits.list_max.get() as usize,
+        edges_max: limits.map_max.get() as usize / EDGE_ENTRIES,
     };
     let arguments = (Dynamic::from(input), to_script(settings.clone()));
     let mut vm = Vm::new(&engine);
     let ran = vm.call_fn::<Dynamic>(&mut Scope::new(), &program, ANALYSE, arguments);
-    ran.map(|_| ()).map_err(|error| fault(error, &meter))?;
+    ran.map(|_| ()).map_err(|error| looks.fault(fault(error, &meter)))?;
     let mut tracks = std::mem::take(&mut *locked(&made));
     for track in &mut tracks {
         match &mut track.data {
@@ -81,13 +117,14 @@ pub fn settings(text: &str, limits: &Limits, go: Arc<dyn Fn() -> Go + Send + Syn
     let limits = limits.of_an_analysis();
     let mut engine = engine(&limits);
     let meter = Meter::install(&mut engine, limits.steps_max, Box::new(move |_| go()));
-    let (ast, program) = compile(&engine, text)?;
+    let (ast, _) = compile(&engine, text)?;
     if !ast.iter_functions().any(|function| function.name == SETTINGS && function.params.is_empty()) {
         return Ok(Value::Unit);
     }
+    let (program, _, looks) = compile_watched(&mut engine, text, &limits, &meter)?;
     let mut vm = Vm::new(&engine);
     let ran = vm.call_fn::<Dynamic>(&mut Scope::new(), &program, SETTINGS, ());
-    let given = ran.map_err(|error| fault(error, &meter))?;
+    let given = ran.map_err(|error| looks.fault(fault(error, &meter)))?;
     let refused = |message: String| Fault { kind: FaultKind::Script, at: None, message };
     match from_script(&given).map_err(refused)? {
         settings @ Value::Map(_) => Ok(settings),
@@ -100,16 +137,20 @@ impl Input {
         self.samples.stats(from, to).ok_or_else(|| fail("the input has no sample in this span", at))
     }
 
-    fn edges(&self, from: SessionTime, to: SessionTime, level: FLOAT) -> Array {
-        let edges = self.samples.edges(from, to, level, self.edges_max);
+    fn edges(&self, (from, to): (SessionTime, SessionTime), level: FLOAT, at: Position) -> Result<Array, Failed> {
+        let edges = self.samples.edges(from, to, level, self.edges_max + 1);
+        if edges.len() > self.edges_max {
+            let why = format!("more than {} crossings in this span: read it in shorter ones", self.edges_max);
+            return Err(fail(why, at));
+        }
         let map = |edge: sw_script::Edge| Map::from([("at".into(), Dynamic::from(edge.at)), ("rising".into(), edge.rising.into())]);
-        edges.into_iter().map(|edge| map(edge).into()).collect()
+        Ok(edges.into_iter().map(|edge| map(edge).into()).collect())
     }
 
     /// The crossings of `level`, a quantity of the input's own kind.
     fn edges_of(&self, (from, to): (SessionTime, SessionTime), level: &DynQuantity, at: Position) -> Result<Array, Failed> {
         let level = number_in(level, self.samples.unit()).map_err(|why| fail(why, at))?;
-        Ok(self.edges(from, to, level))
+        self.edges((from, to), level, at)
     }
 }
 
@@ -120,6 +161,8 @@ fn track(made: &Made, name: &str, data: MadeData, at: Position) -> Result<Track,
         Some(index) => index,
         None if tracks.len() >= TRACKS_MAX => return Err(fail(format!("an analysis makes at most {TRACKS_MAX} tracks"), at)),
         None => {
+            let unit = if let MadeData::Series { unit, .. } = &data { unit.len() } else { 0 };
+            hold(made, Count::new((name.len() + unit) as u64), at)?;
             tracks.push(MadeTrack { name: name.to_owned(), data });
             tracks.len() - 1
         }
@@ -139,6 +182,7 @@ impl Track {
     }
 
     fn put(&self, time: SessionTime, value: f64, at: Position) -> Result<(), Failed> {
+        hold(&self.made, POINT, at)?;
         self.add(at, |data| match data {
             MadeData::Series { points, .. } => {
                 points.push((time, value));
@@ -150,6 +194,7 @@ impl Track {
 
     fn item(&self, (from, to): (SessionTime, SessionTime), (title, values): (&str, &Map), at: Position) -> Result<(), Failed> {
         let item = item(title, values).map_err(|why| fail(why, at))?;
+        hold(&self.made, item_bytes(&item), at)?;
         let to = if to.raw() < from.raw() { from } else { to };
         self.add(at, |data| match data {
             MadeData::Items(items) => {
@@ -179,9 +224,13 @@ fn register(engine: &mut Engine, made: &Made) {
     engine.register_fn("max", |cx: Cx<'_>, input: &mut Input, from: T, to: T| {
         input.stats((from, to), cx.call_position()).map(|stats| stats.max)
     });
-    engine.register_fn("edges", |input: &mut Input, from: T, to: T, level: FLOAT| input.edges(from, to, level));
+    engine.register_fn("edges", |cx: Cx<'_>, input: &mut Input, from: T, to: T, level: FLOAT| {
+        input.edges((from, to), level, cx.call_position())
+    });
     #[expect(clippy::cast_precision_loss, reason = "a level written without a point, far below 2^53")]
-    engine.register_fn("edges", |input: &mut Input, from: T, to: T, level: INT| input.edges(from, to, level as FLOAT));
+    engine.register_fn("edges", |cx: Cx<'_>, input: &mut Input, from: T, to: T, level: INT| {
+        input.edges((from, to), level as FLOAT, cx.call_position())
+    });
     engine.register_fn("edges", |cx: Cx<'_>, input: &mut Input, from: T, to: T, level: DynQuantity| {
         input.edges_of((from, to), &level, cx.call_position())
     });

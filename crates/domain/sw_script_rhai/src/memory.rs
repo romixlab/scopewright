@@ -124,6 +124,8 @@ struct Seen {
 /// The memory of one program.
 pub struct Memory {
     max: AtomicU64,
+    /// The bytes it holds outside its variables: the tracks an analysis made.
+    outside: AtomicU64,
     value_max: u64,
     /// Whether a closure captures: what it holds is in no limit of Rhai.
     captures: bool,
@@ -136,6 +138,7 @@ impl Memory {
     pub fn install(engine: &mut Engine, limits: &Limits, looks: &Looks, meter: Arc<Meter>) -> Arc<Self> {
         let memory = Arc::new(Self {
             max: AtomicU64::new(limits.memory_max.get()),
+            outside: AtomicU64::new(0),
             value_max: value_max(limits).get(),
             captures: looks.captures,
             meter,
@@ -159,10 +162,24 @@ impl Memory {
         *self.seen.lock().unwrap_or_else(PoisonError::into_inner) = Seen::default();
     }
 
+    /// Counts `bytes` that the program holds outside its variables from now on. `false` when those alone are too many:
+    /// the caller ends the program. The next look counts them with the variables.
+    #[must_use]
+    pub fn hold(&self, bytes: Count<Byte, u64>) -> bool {
+        let outside = self.outside.load(Ordering::Relaxed).saturating_add(bytes.get());
+        self.outside.store(outside, Ordering::Relaxed);
+        let fits = outside <= self.max.load(Ordering::Relaxed);
+        if !fits {
+            self.meter.over(Over::Made);
+        }
+        fits
+    }
+
     /// Ends the program when its variables, `scope` those of the function at `level`, hold too much.
     // spirit-level: allow(exact-units-plain-number) Rhai's depth of calls, used as a place in `levels`
     fn look(&self, scope: &Scope<'_>, level: usize) -> Result<(), Failed> {
-        let max = self.max.load(Ordering::Relaxed);
+        let outside = self.outside.load(Ordering::Relaxed);
+        let max = self.max.load(Ordering::Relaxed).saturating_sub(outside);
         let mut seen = self.seen.lock().unwrap_or_else(PoisonError::into_inner);
         seen.levels.resize(level + 1, Level::default());
         let outer = |seen: &Seen, all: bool| {
@@ -181,7 +198,11 @@ impl Memory {
         let outer = outer(&seen, false);
         let mut walk = Walk { bytes: outer, max, seen: BTreeSet::new() };
         if let Err(why) = scope.iter_raw().try_for_each(|(_, _, value)| walk.value(value, 0)) {
-            self.meter.over(if why == Refused::Deep { Over::Depth } else { Over::Memory });
+            self.meter.over(match why {
+                Refused::Deep => Over::Depth,
+                Refused::Large if outside > 0 => Over::Made,
+                Refused::Large => Over::Memory,
+            });
             return Err(EvalAltResult::ErrorTerminated(Dynamic::UNIT, Position::NONE).into());
         }
         seen.levels[level] = Level { bytes: walk.bytes.saturating_sub(outer), is_walked: true };

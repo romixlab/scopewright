@@ -37,6 +37,8 @@ pub fn item(title: &str, values: &Map) -> Result<ScriptItemOwned, String> {
             value => fields.push(ScriptFieldOwned { name: cut::<NAME_MAX>(name), value: field(name, value)? }),
         }
     }
+    // its size is counted by its length
+    fields.shrink_to_fit();
     item.values = MaxLen::new(fields).ok().ok_or_else(|| format!("an item has at most {VALUES_MAX} values"))?;
     Ok(item)
 }
