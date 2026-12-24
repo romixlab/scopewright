@@ -116,7 +116,7 @@ fn app_in(page: &Arc<Page>) -> (TestSession, Harness<'static, Settled>) {
     // As the page does: its files are there before the first frame.
     session.commands().use_page_files(page.clone());
     let mut h = app_on(session.clone());
-    h.state_mut().use_picker(page.clone());
+    h.state_mut().app_mut().use_picker(page.clone());
     until(&mut h, "the bottom bar shows the session in RAM", |h| h.query_by_label_contains("RAM").is_some());
     (session, h)
 }
