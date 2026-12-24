@@ -190,3 +190,22 @@ fn a_unit_longer_than_a_symbol_is_refused() {
     let fault = made_of(&body(65), &rail()).expect_err("no symbol");
     assert!(fault.message.contains("at most 64 bytes"), "{fault:?}");
 }
+
+#[test]
+fn a_name_stands_for_one_track_of_one_unit() {
+    let analyse = |body: &str| {
+        let samples: Arc<dyn Samples> = Arc::new(FakeSamples { unit: "V".to_owned(), samples: Vec::new() });
+        let text = format!("fn analyse(input, settings) {{ {body} }}");
+        Rhai.analyse(&text, &samples, &Value::Unit, &Limits::default(), Arc::new(|| Go::On))
+    };
+    let tracks = analyse(r#"track("a", "V"); track("a", "V"); track("b"); track("b");"#).expect("each is the same again");
+    assert_eq!(tracks.len(), 2);
+    for (body, part) in [
+        (r#"track("a", "V"); track("a", "A");"#, "holds values in \"V\", not values in \"A\""),
+        (r#"track("a", "V"); track("a");"#, "holds values in \"V\", not items"),
+        (r#"track("a"); track("a", "V");"#, "holds items, not values in \"V\""),
+    ] {
+        let fault = analyse(body).expect_err("amperes would be stored as volts");
+        assert!(fault.message.contains(part), "{body}: {fault:?}");
+    }
+}

@@ -134,11 +134,32 @@ impl Input {
     }
 }
 
-/// The track `name`; the first call of a name makes it, a series when it has a unit.
+/// What a track that holds `data` is, for an error.
+fn told(data: &MadeData) -> String {
+    match data {
+        MadeData::Series { unit, .. } => format!("values in \"{unit}\""),
+        MadeData::Items(_) => "items".to_owned(),
+    }
+}
+
+/// Whether both hold the same: items, or values of one unit.
+fn is_alike(a: &MadeData, b: &MadeData) -> bool {
+    match (a, b) {
+        (MadeData::Series { unit: a, .. }, MadeData::Series { unit: b, .. }) => a == b,
+        (MadeData::Items(_), MadeData::Items(_)) => true,
+        _ => false,
+    }
+}
+
+/// The track `name`; the first call of a name makes it, a series when it has a unit. A later call names the same.
 fn track(made: &Made, name: &str, data: MadeData, at: Position) -> Result<Track, Failed> {
     let mut tracks = locked(made);
     let index = match tracks.iter().position(|track| track.name == name) {
-        Some(index) => index,
+        Some(index) if is_alike(&tracks[index].data, &data) => index,
+        Some(index) => {
+            let (held, asked) = (told(&tracks[index].data), told(&data));
+            return Err(fail(format!("the track \"{name}\" holds {held}, not {asked}: give the other one its own name"), at));
+        }
         None if tracks.len() >= TRACKS_MAX => return Err(fail(format!("an analysis makes at most {TRACKS_MAX} tracks"), at)),
         None => {
             if matches!(&data, MadeData::Series { unit, .. } if unit.len() > UNIT_MAX) {
