@@ -193,39 +193,66 @@ fn why_off(device: &DeviceInfoOwned, working: bool) -> Option<&'static str> {
     }
 }
 
-/// Identify, Connect or Disconnect, Open API, the dedicated views of its API, and the pin.
+/// Identify, Connect or Disconnect or a sound card's Record, Open API, the dedicated views of its API, and the pin.
 fn commands(ui: &mut Ui, device: &DeviceInfoOwned, shown: &Shown, working: bool, asks: &mut Asks) {
     let why_not = why_off(device, working);
-    let mut send = |command: fn(RoleOwned) -> Command, what: &str| {
-        if let Some(role) = &device.role {
-            asks.send(device, command(role.clone()), format!("{what} {}", role.0.as_str()));
-        }
-    };
     if button(ui, "Identify", "Blinks its LEDs so you find it on the bench", why_not).clicked() {
-        send(Command::Identify, "Identifying");
+        send(device, asks, Command::Identify, "Identifying");
     }
-    if device.state == DeviceState::Open {
-        let help = "Closes it: its commands and tracks stop, and other programs may take it";
-        if button(ui, "Disconnect", help, why_not).clicked() {
-            send(Command::Disconnect, "Disconnecting");
-        }
-    } else if button(ui, "Connect", "Opens it, so its commands and tracks work under its role", why_not).clicked() {
-        send(Command::Connect, "Connecting");
-    }
+    connection(ui, device, why_not, asks);
     let help = "Opens a tab with its whole API: call its methods, read and write its properties, watch its streams";
     if button(ui, "Open API", help, why_not).clicked() {
-        send(|role| Command::Open(Open::Api(role)), "Opening the API of");
+        send(device, asks, |role| Command::Open(Open::Api(role)), "Opening the API of");
     }
-    for view in sw_panels::views_of_crate(api_crate(device)) {
+    // a sound card's view is the Record panel
+    let views = sw_panels::views_of_crate(api_crate(device)).filter(|_| !sound::is_card(device));
+    for view in views {
         let help = format!("Opens its dedicated view, connecting it first. {}", view.about);
         if button(ui, view.title(), &help, why_not).clicked() {
-            send(|role| Command::Open(Open::View(role)), "Opening the view of");
+            send(device, asks, |role| Command::Open(Open::View(role)), "Opening the view of");
         }
     }
     moving(ui, device, why_not, asks);
     keep_role(ui, device, shown, why_not, asks);
     if working {
         Tip::new("Working").text(WORKING).show(ui.muted_label("working…"));
+    }
+}
+
+/// Sends `command` for the role of `device`, said in words as `what`; nothing for a device without a role.
+fn send(device: &DeviceInfoOwned, asks: &mut Asks, command: fn(RoleOwned) -> Command, what: &str) {
+    if let Some(role) = &device.role {
+        asks.send(device, command(role.clone()), format!("{what} {}", role.0.as_str()));
+    }
+}
+
+/// Connect while `device` is closed and Disconnect while it is open. A sound card has Record in place of Connect, which
+/// stays while it is open.
+fn connection(ui: &mut Ui, device: &DeviceInfoOwned, why_not: Option<&str>, asks: &mut Asks) {
+    let is_open = device.state == DeviceState::Open;
+    if sound::is_card(device) {
+        record(ui, device, why_not, asks);
+    } else if !is_open && button(ui, "Connect", "Opens it, so its commands and tracks work under its role", why_not).clicked() {
+        send(device, asks, |role| Command::Connect { role, opens_view: true }, "Connecting");
+    }
+    let help = "Closes it: its commands and tracks stop, and other programs may take it";
+    if is_open && button(ui, "Disconnect", help, why_not).clicked() {
+        send(device, asks, Command::Disconnect, "Disconnecting");
+    }
+}
+
+/// Record of a sound card: connects it unless it is open, and asks the app for the Record panel at its input. It starts
+/// no recording (REC-20).
+fn record(ui: &mut Ui, device: &DeviceInfoOwned, why_not: Option<&str>, asks: &mut Asks) {
+    let help = "Connects it and opens the Record panel at its input. Nothing records until you press Record there";
+    if !button(ui, "Record", help, why_not).clicked() {
+        return;
+    }
+    if device.state != DeviceState::Open {
+        send(device, asks, |role| Command::Connect { role, opens_view: false }, "Connecting");
+    }
+    if let Some(role) = &device.role {
+        sound::ask_to_record(ui.ctx(), role.clone());
     }
 }
 

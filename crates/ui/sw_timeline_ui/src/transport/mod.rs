@@ -18,7 +18,7 @@ mod unseen;
 use eventfull_time::FloatSecs;
 use eventfull_timeline::active::{self, TimelineId};
 use eventfull_view::arrange::{RunPlace, run_place};
-use eventfull_view::{Speed, ViewState};
+use eventfull_view::{EdgesOf, Speed, ViewState};
 use sw_capture::TickSpan;
 use sw_commands::{Commands, PlayAsk};
 use ve_theme::transport::RecordKey;
@@ -44,10 +44,9 @@ pub(crate) enum Ask {
     Stretch,
     /// Play on through the gaps to the end of the run, also from a play to a stretch's end.
     Through,
-    /// Put the playhead at the start or end of a recorded stretch before it; play goes on from there.
-    Back,
-    /// Put the playhead at the start or end of a recorded stretch after it; play goes on from there.
-    Next,
+    /// Put the playhead at the nearest start or end `of` recorded stretches, the `later` one or the one before; play goes
+    /// on from there.
+    Jump { later: bool, of: EdgesOf },
     /// Put the playhead at the start; play goes on from there.
     Rewind,
     /// Loop the selection's range, or stop the loop.
@@ -60,9 +59,11 @@ impl From<PlayAsk> for Ask {
     fn from(ask: PlayAsk) -> Self {
         match ask {
             PlayAsk::Stretch => Self::Stretch,
-            PlayAsk::Previous => Self::Back,
-            PlayAsk::Next => Self::Next,
+            PlayAsk::Previous => Self::Jump { later: false, of: EdgesOf::Together },
+            PlayAsk::Next => Self::Jump { later: true, of: EdgesOf::Together },
             PlayAsk::Start => Self::Rewind,
+            PlayAsk::PreviousOnAnyLane => Self::Jump { later: false, of: EdgesOf::AnyLane },
+            PlayAsk::NextOnAnyLane => Self::Jump { later: true, of: EdgesOf::AnyLane },
         }
     }
 }
@@ -77,6 +78,11 @@ pub(crate) struct Off {
     pub(crate) stop: Option<String>,
     pub(crate) back: Option<String>,
     pub(crate) next: Option<String>,
+    /// The jumps by any one lane, clicked with Shift.
+    pub(crate) back_lane: Option<String>,
+    pub(crate) next_lane: Option<String>,
+    /// The jump back clicked with Ctrl, to the start.
+    pub(crate) rewind: Option<String>,
     pub(crate) looping: Option<String>,
 }
 
@@ -90,6 +96,9 @@ impl Off {
             stop: why.clone(),
             back: why.clone(),
             next: why.clone(),
+            back_lane: why.clone(),
+            next_lane: why.clone(),
+            rewind: why.clone(),
             looping: why,
         }
     }
@@ -139,9 +148,9 @@ impl State {
             Some(_) => None,
         };
         let none = view.stretches().is_empty();
-        let edge = |later, why| {
+        let edge = |(later, of), why| {
             let why = if none { NO_STRETCH } else { why };
-            view.stretch_edge(later, Some(run)).is_none().then(|| why.to_owned())
+            view.stretch_edge(later, of, Some(run)).is_none().then(|| why.to_owned())
         };
         let ranged = view.selection().range().is_some_and(|span| span.start() < span.end());
         let looping = (!ranged && !transport.is_looping()).then_some("select a time range on the timeline first");
@@ -154,8 +163,11 @@ impl State {
                 play: (none && playing.is_none()).then(|| NO_STRETCH.to_owned()),
                 through: None,
                 stop: stop.map(str::to_owned),
-                back: edge(false, "no recording starts or ends before the playhead"),
-                next: edge(true, "no recording starts or ends after the playhead"),
+                back: edge((false, EdgesOf::Together), "no recording starts or ends before the playhead"),
+                next: edge((true, EdgesOf::Together), "no recording starts or ends after the playhead"),
+                back_lane: edge((false, EdgesOf::AnyLane), "no lane's recording starts or ends before the playhead"),
+                next_lane: edge((true, EdgesOf::AnyLane), "no lane's recording starts or ends after the playhead"),
+                rewind: (!view.stands_off(run.start())).then(|| "the playhead is at the session's start".to_owned()),
                 looping: looping.map(str::to_owned),
             },
             place: run_place(view, run),
@@ -173,7 +185,7 @@ pub(crate) fn apply(view: &mut ViewState, ask: Ask, run: Option<TickSpan>) -> Re
     let Some(run) = run else { return Ok(()) };
     let moved = match ask {
         Ask::Pause => {
-            view.transport_mut().pause();
+            view.pause();
             Ok(())
         }
         Ask::Through => {
@@ -190,7 +202,7 @@ pub(crate) fn apply(view: &mut ViewState, ask: Ask, run: Option<TickSpan>) -> Re
         }
         Ask::Stop => view.stop().map(drop),
         Ask::Stretch => view.play_stretch().map(drop),
-        Ask::Back | Ask::Next => view.jump_stretch(ask == Ask::Next, Some(run)).map(drop),
+        Ask::Jump { later, of } => view.jump_stretch(later, of, Some(run)).map(drop),
         Ask::Rewind => view.rewind(run.start()),
     };
     moved.map_err(|e| e.to_string())

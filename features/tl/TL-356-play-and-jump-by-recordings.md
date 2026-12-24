@@ -15,7 +15,7 @@ tests:
   - crates/domain/sw_commands/tests/it/view.rs
   - crates/product/scopewright/tests/it/timeline_bar.rs
 media:
-  - crates/product/scopewright/tests/snapshots/sources_tool.png
+  - crates/product/scopewright/tests/snapshots/record_panel.png
 related: [TL-286, FILE-7, AI-1]
 ---
 
@@ -28,9 +28,12 @@ related: [TL-286, FILE-7, AI-1]
   while the first kind plays, play goes on past the end of the recording without a stop. It is lit while it plays this way,
   and a press then pauses.
 - The two jumps, Shift+[ and Shift+], put the playhead at the previous or next start or end; the view moves there
-  smoothly. The jump back ends at the session's start; a click with Shift goes there at once.
+  smoothly. The jump back ends at the session's start; a click with Ctrl (Cmd on macOS) goes there at once.
+- A click with Shift on either, or Ctrl+Shift+[ and Ctrl+Shift+], goes to the nearest start or end of any one lane's
+  recording, the others recording on or not. A button is off only while no click on it goes anywhere.
 - While it plays, a jump back passes over an edge the playhead crossed less than half a second ago.
-- `view.play_stretch` plays as the first button does, `view.jump_stretch` as the two jumps, for an agent the person follows. They ask the timeline that
-  shows, else the one shown last; an ask no timeline takes within a second is dropped.
+- `view.play_stretch` plays as the first button does, `view.jump_stretch` as the two jumps, also by any one lane, for an
+  agent the person follows. They ask the timeline that shows, else the one shown last; an ask no timeline takes within a
+  second is dropped.
 - In a window under 1200 px the transport shows the playhead's time alone, and the length in its tooltip: the tools beside
   it keep their room.

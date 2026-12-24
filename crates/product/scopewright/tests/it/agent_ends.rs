@@ -137,8 +137,10 @@ fn save_layout(h: &mut App, session: &TestSession, name: &str) {
     while_drawn(h, session.served().layouts().save(&CallContext::local(), name)).expect("a new name");
 }
 
-/// Picks Reset layout in the command palette.
+/// Picks Reset layout in the command palette. The person leaves the terminal first: its program gets Ctrl K there.
 fn reset_layout(h: &mut App) {
+    h.ctx.memory_mut(|memory| memory.focused().inspect(|&id| memory.surrender_focus(id)));
+    h.step();
     h.key_press_modifiers(Modifiers::COMMAND, Key::K);
     h.run_steps(4);
     assert!(h.state().app().shell().chrome().palette_open(), "Ctrl K opens the palette");

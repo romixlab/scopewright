@@ -44,6 +44,8 @@ sw_export = { workspace = true }
 sw_regmap = { workspace = true }
 sw_devices = { workspace = true }
 sw_devices_api = { workspace = true, features = ["local"] }
+# each command not built yet marks itself where it refuses (AI-39)
+inventory = { workspace = true }
 sw_i2c = { workspace = true }
 sw_items = { workspace = true, features = ["std"] }
 # the session's jobs and the analyses run as jobs: spectrograms, bursts, rates
@@ -87,12 +89,16 @@ ww_uart = { workspace = true, features = ["std"] }
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 # a sound card's take: its run read back for its span (DEV-19)
 eventfull_audio_record = { workspace = true }
+# what a running take holds: its length and its gaps (REC-17)
+eventfull_audio_in = { workspace = true }
 # sound files opened as tapes (FILE-2); the browser opens no files by path
 sw_sound = { workspace = true }
 # a sound card's stream recorded onto a run of its own (DEV-19)
 sw_sound_take = { workspace = true }
 # a project's folder of pieces goes to the system's trash once joined into one file (PLAT-54)
 trash = { workspace = true }
+# the space left on the disk of a project (REC-1)
+fs4 = { workspace = true }
 
 # the page's clock, timers and event loop in place of the system's clock and threads (PLAT-6)
 [target.'cfg(target_arch = "wasm32")'.dependencies]
@@ -104,8 +110,6 @@ web-time = { workspace = true }
 eventfull_audio_in = { workspace = true, features = ["fakes"] }
 # the types a run names without their definition (PLAT-77)
 eventfull_follow = { workspace = true }
-# a decoder of the tests' own, linked as the app links its decoders
-inventory = { workspace = true }
 logweaver_marks = { workspace = true, features = ["fakes"] }
 # the names of what a dongle is set to
 portwright_api = { workspace = true, features = ["std"] }

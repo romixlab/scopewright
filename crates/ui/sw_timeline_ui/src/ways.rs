@@ -1,7 +1,6 @@
-//! What the start card says and offers (PLAT-6): with a device connected it names the device and leads to recording it
-//! and to its API, and in a board's own page it offers that board alone.
+//! What the start card says and offers (PLAT-6): with a device connected it names the device and leads to its API, and in a board's own page it offers that board alone.
 
-use crate::hints::{ACTIONS, CONNECT, OPEN_DEVICE, RECORD_INPUT, TEXT};
+use crate::hints::{ACTIONS, CONNECT, OPEN_DEVICE, TEXT};
 use egui::Context;
 use sw_across::Across;
 
@@ -83,18 +82,16 @@ impl Ways {
                 "Shows the Devices page: why this page's board is not connected, and the button that connects it",
             )],
             [] => Vec::new(),
-            [device] => vec![
-                record(&format!("Record from {}", device.role)),
-                Way::new(
-                    OPEN_DEVICE,
-                    format!("Open {}", device.role),
-                    format!("Shows the API view of {}: call any method, read any property, watch any stream", device.role),
-                ),
-            ],
-            _ => vec![
-                record("Record from a device"),
-                Way::new(CONNECT, "Show the devices", "Shows the Devices page: the connected devices, each with its views"),
-            ],
+            [device] => vec![Way::new(
+                OPEN_DEVICE,
+                format!("Open {}", device.role),
+                format!("Shows the API view of {}: call any method, read any property, watch any stream", device.role),
+            )],
+            _ => vec![Way::new(
+                CONNECT,
+                "Show the devices",
+                "Shows the Devices page: the connected devices, each with its views",
+            )],
         };
         let mut all = Vec::with_capacity(ACTIONS.len() + 1);
         for (id, label, help) in ACTIONS {
@@ -106,14 +103,6 @@ impl Ways {
         }
         Self { text: text(devices, only_page), all }
     }
-}
-
-fn record(label: &str) -> Way {
-    Way::new(
-        RECORD_INPUT,
-        label,
-        "Opens the list of what can be recorded: tick streams and properties there. Nothing records before Record is pressed",
-    )
 }
 
 /// The card's text for `devices`.
@@ -130,7 +119,7 @@ fn text(devices: &[StartDevice], only_page: bool) -> String {
     let (are, their) = if devices.len() == 1 { ("is", "its") } else { ("are", "their") };
     let alone = if only_page { " This page reaches this board alone." } else { "" };
     format!(
-        "{} {are} connected. Tick {their} sources and press Record: {their} streams show here while they are recorded, and so \
+        "{} {are} connected. Record {their} inputs: {their} streams show here while they are recorded, and so \
          does each act on hardware. {rest}{alone}",
         names.join(", ")
     )
@@ -151,21 +140,21 @@ mod tests {
     #[test]
     fn a_connected_device_is_named_and_no_connecting_is_offered() {
         let ways = Ways::with(&[device("pw0")], false);
-        assert_eq!(labels(&ways), ["Record from pw0", "Open pw0", "Open a project", "Import a file", "Try the demo"]);
+        assert_eq!(labels(&ways), ["Record an input", "Open pw0", "Open a project", "Import a file", "Try the demo"]);
         assert!(ways.text.starts_with("pw0 (portwright) is connected."), "{}", ways.text);
     }
 
     #[test]
     fn several_connected_devices_lead_to_their_list() {
         let ways = Ways::with(&[device("pw0"), device("pw1")], false);
-        assert_eq!(labels(&ways).get(..2), Some(["Record from a device", "Show the devices"].as_slice()));
+        assert_eq!(labels(&ways).get(..2), Some(["Record an input", "Show the devices"].as_slice()));
         assert!(ways.text.starts_with("pw0 (portwright), pw1 (portwright) are connected."), "{}", ways.text);
     }
 
     #[test]
     fn a_boards_own_page_offers_its_board_alone() {
         let ways = Ways::with(&[], true);
-        assert_eq!(labels(&ways).first(), Some(&"Connect this board"));
+        assert_eq!(labels(&ways).get(1), Some(&"Connect this board"));
         assert!(!ways.text.contains("Connect a device"), "{}", ways.text);
         assert!(Ways::with(&[device("pw0")], true).text.ends_with("This page reaches this board alone."));
     }
@@ -173,7 +162,7 @@ mod tests {
     #[test]
     fn without_a_device_it_says_how_to_connect_one() {
         let ways = Ways::with(&[], false);
-        assert_eq!(labels(&ways).first(), Some(&"Connect a device"));
+        assert_eq!(labels(&ways).get(1), Some(&"Connect a device"));
         assert_eq!(ways.text, TEXT);
     }
 }

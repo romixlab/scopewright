@@ -2636,7 +2636,7 @@
       }
     },
     "session.inputs.when_back": {
-      "description": "Sets what happens when the device of `source` is unplugged while it records and comes back (REC-19). `Wait` also ends a wait that runs.",
+      "description": "Sets what happens when the device of `source` is unplugged while it records and comes back (REC-19). `Wait` also ends a wait that runs. It holds until the next recording of the device starts: that one goes on by itself again.",
       "effects": [
         "edit"
       ],
@@ -3622,6 +3622,46 @@
         ]
       }
     },
+    "session.project.disk_left": {
+      "description": "The space left on the disk the session's data goes to (REC-1): the file system of its project file, or of the untitled folder while it has none. An answer may be some seconds old. Unavailable without a disk.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/DiskLeft"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "session.exports.formats": {
       "description": "The formats files are written in, with the settings each uses.",
       "effects": [
@@ -4162,7 +4202,7 @@
       }
     },
     "capture.tracks": {
-      "description": "One page of the tracks of the open project, after the track `after`: of its tapes, recorded now or before it was saved, and of the analyses of them. Every track listed can be read, its times on the session's clock.",
+      "description": "One page of the tracks of the open project, after the track `after`: of its tapes, recorded now or before it was saved, and of the analyses of them: every lane of data the timeline shows is listed, under the name on its head. Left out are the lanes of a project compared with this one, and results removed. Every track listed can be read, its times on the session's clock.",
       "effects": [
         "read"
       ],
@@ -12023,6 +12063,67 @@
       "description": "Where a device stands.",
       "title": "DeviceState"
     },
+    "DiskLeft": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Free": {
+              "type": "object",
+              "properties": {
+                "free": {
+                  "type": "string",
+                  "description": "The bytes free. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+                  "x-quantity": "fixed",
+                  "x-unit": "B",
+                  "x-storage": "u64"
+                }
+              },
+              "required": [
+                "free"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Free"
+          ],
+          "additionalProperties": false,
+          "description": "It has this much left for the user the program runs as."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Unread": {
+              "type": "object",
+              "properties": {
+                "why": {
+                  "type": "string",
+                  "maxLength": 256,
+                  "description": "The system's error. At most 256 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Unread"
+          ],
+          "additionalProperties": false,
+          "description": "It did not tell."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What the file system of a session's data told of its space.",
+      "title": "DiskLeft"
+    },
     "Dwell": {
       "type": "object",
       "properties": {
@@ -14171,6 +14272,10 @@
             }
           ],
           "description": "Where the last gap starts; `None` without one."
+        },
+        "is_split": {
+          "type": "boolean",
+          "description": "Whether it went on with new tracks after its device was away: the device that came back is another one, or its rate, channels or bits differ."
         }
       },
       "required": [
@@ -14179,7 +14284,8 @@
         "length",
         "stored",
         "gaps",
-        "lost"
+        "lost",
+        "is_split"
       ],
       "additionalProperties": false,
       "description": "An input's recording that runs, or its last one.",
@@ -18577,7 +18683,7 @@
             "Named"
           ],
           "additionalProperties": false,
-          "description": "The tracks whose name, device role and stream path together hold every word of this text, in any case: \"pw0 current\"."
+          "description": "The tracks whose name, file, device role and stream path together hold every word of this text, in any case: \"pw0 current\"."
         },
         {
           "type": "string",
@@ -18646,6 +18752,10 @@
           ],
           "additionalProperties": false,
           "description": "The sound cards are not listed: no backend serves this PC, or its backend refused."
+        },
+        {
+          "const": "Denied",
+          "description": "A setting of the system keeps the sound inputs from programs (REC-7)."
         },
         {
           "type": "string",
@@ -19474,6 +19584,14 @@
         {
           "const": "Start",
           "description": "At the session's start."
+        },
+        {
+          "const": "PreviousOnAnyLane",
+          "description": "At the nearest start or end of any one lane's recording before it, the others recording on or not; before the first one, at the session's start."
+        },
+        {
+          "const": "NextOnAnyLane",
+          "description": "At the nearest start or end of any one lane's recording after it."
         },
         {
           "type": "string",
@@ -20327,7 +20445,7 @@
               "description": "At most 64 bytes of UTF-8."
             }
           ],
-          "description": "Only tracks whose name holds this text, in any case."
+          "description": "Only tracks whose name or file holds this text, in any case."
         }
       },
       "required": [],
@@ -20375,7 +20493,28 @@
         "name": {
           "type": "string",
           "maxLength": 64,
-          "description": "Its name. At most 64 bytes of UTF-8."
+          "description": "The name on its lane's head, such as `Sound`; where several lanes share it, with what tells them apart. At most 64 bytes of UTF-8."
+        },
+        "file": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 64,
+              "description": "At most 64 bytes of UTF-8."
+            }
+          ],
+          "description": "The name of the file its run read; `None` for a run of no file."
+        },
+        "computed_from": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TrackRef"
+          },
+          "maxItems": 16,
+          "description": "What it was computed from, for the result of an analysis or a decoder; empty for what was recorded."
         },
         "kind": {
           "$ref": "#/$defs/TrackKind",
@@ -20404,6 +20543,7 @@
       "required": [
         "track",
         "name",
+        "computed_from",
         "kind",
         "open",
         "on_timeline"
@@ -20429,6 +20569,10 @@
         {
           "const": "State",
           "description": "A value that holds until the next one."
+        },
+        {
+          "const": "Grid",
+          "description": "Time steps of many cells each, such as the frequencies of a spectrogram. An item sums up the cells of its step."
         },
         {
           "type": "string",

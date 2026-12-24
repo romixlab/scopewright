@@ -111,7 +111,7 @@ fn drag(h: &mut App, line: &[Pos2]) {
 fn lasso(h: &mut App, area: Rect) {
     h.key_press_modifiers(Modifiers::CTRL | Modifiers::SHIFT, Key::L);
     h.run_steps(2);
-    assert!(ve_picture::lasso_armed(&h.ctx), "the key arms it");
+    assert!(ve_picture::armed_tool(&h.ctx).is_some(), "the key arms it");
     drag(
         h,
         &[
@@ -207,7 +207,7 @@ fn a_lasso_goes_to_the_one_agent_and_the_person_types_on() {
         .flat_map(|seen| seen.tracks.iter())
         .map(|track| track.name.as_str())
         .collect();
-    assert_eq!(tracks, ["Sound · hum.wav"], "what lay under it");
+    assert_eq!(tracks, ["Sound"], "what lay under it");
     let picture = taken(&mut h, &session, Subject::Lasso(LinkId(1)));
     assert!(picture.png.starts_with(b"\x89PNG"), "its picture is kept");
 

@@ -7,7 +7,7 @@
 //! `capture.stop` of some sources lets the others go on. The run ends with its last source.
 //!
 //! A stream whose device leaves is opened again once it is back (TL-4, [reopen]), and the drift of each device's clock
-//! is followed meanwhile (DEV-6, [followed]).
+//! is followed meanwhile (DEV-6, [followed]). A sound card's take goes on the same way (REC-19).
 
 mod followed;
 mod reopen;
@@ -18,17 +18,18 @@ use crate::lock::locked;
 use crate::marks;
 use crate::process::Process;
 use crate::session::tape_name;
-use crate::sources::{Streaming, streaming};
+use crate::sources::{Streaming, device_key, streaming};
 use crate::state::Session;
 use followed::FollowedClock;
 use reopen::Opener;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use sw_api_types::{LimitError, LookupError, SourceRefOwned, TapeRun, TimeRange};
 use sw_capture::{DeviceSource, Now, OpenStream, Tick};
 use sw_capture_api::{CaptureError, RECORD_SOURCES_MAX, RecordOntoOwned, RecordSpecOwned, StoppedTapeOwned};
 use sw_devices::{DeviceStream, Feed};
 use sw_session::{Joins, Stopped, TapeError, Tapes};
+use sw_session_api::{ChangeKind, WhenBack};
 use sw_session_host::recorders::ClaimId;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
@@ -82,14 +83,32 @@ pub(crate) async fn record(process: &Arc<Process>, cx: &CallContext, spec: Recor
         return Ok(at);
     }
     let mut claimed = claim(process, &session, &mut picked, spec.sources.is_none()).map_err(CallError::Api)?;
+    let roles: BTreeSet<String> = picked.iter().map(|picked| picked.device.role.clone()).collect();
     let (sounds, picked): (Vec<_>, Vec<_>) = picked.into_iter().partition(|picked| picked.device.sound.is_some());
     let sounds = open_sounds(process, sounds, spec.sources.is_some())?;
     let clocks = clocks(&session, cx, &picked).await;
-    let streams = open_all((process, &session), cx, picked, &clocks, spec.sources.is_some()).await?;
+    let streams = open_all((process, &session, claimed.id), cx, picked, &clocks, spec.sources.is_some()).await?;
     let tape = start_with_takes(&session, joins, streams, sounds)?;
     claimed.started = true;
+    go_on_when_back(process, &roles);
     follow(process, cx, &session, &clocks);
     Ok(tape)
+}
+
+/// Has the recordings of the devices under `roles` go on by themselves again when those come back: a Stop waiting ended
+/// the wait of an earlier recording only (REC-19).
+fn go_on_when_back(process: &Process, roles: &BTreeSet<String>) {
+    let mut changed = false;
+    for role in roles {
+        let key = device_key(process, role);
+        if process.inputs.when_back(&key) != WhenBack::Resume {
+            // a device with a choice has its room
+            changed |= process.inputs.set_when_back(&key, WhenBack::Resume);
+        }
+    }
+    if changed {
+        process.note(ChangeKind::Sources);
+    }
 }
 
 /// Begins what goes on beside the recording of `session`: `clocks` are read again and again (DEV-6), and the lanes that
@@ -155,11 +174,11 @@ type Sounds = Vec<core::convert::Infallible>;
 /// Opens the sound cards' inputs of `picked`. One that does not open ends the call when the sources were `named`;
 /// else it is logged and left out.
 #[cfg(not(target_arch = "wasm32"))]
-fn open_sounds(process: &Process, picked: Vec<Picked<'_>>, named: bool) -> Result<Sounds, CallError<CaptureError>> {
+fn open_sounds(process: &Arc<Process>, picked: Vec<Picked<'_>>, named: bool) -> Result<Sounds, CallError<CaptureError>> {
     let mut opened = Vec::with_capacity(picked.len());
     for picked in picked {
         let Some(input) = &picked.device.sound else { continue };
-        match crate::sound_take::open(&picked.device.role, input, crate::take_layout::of(process, &picked.device.role)) {
+        match crate::sound_take::open(process, &picked.device.role, input) {
             Ok(input) => opened.push(input),
             Err(error) if named => return Err(error.into()),
             Err(error) => marks::not_opened(&picked.device.role, &picked.stream.name, &error),
@@ -169,7 +188,7 @@ fn open_sounds(process: &Process, picked: Vec<Picked<'_>>, named: bool) -> Resul
 }
 
 #[cfg(target_arch = "wasm32")]
-fn open_sounds(_process: &Process, _picked: Vec<Picked<'_>>, _named: bool) -> Result<Sounds, CallError<CaptureError>> {
+fn open_sounds(_process: &Arc<Process>, _picked: Vec<Picked<'_>>, _named: bool) -> Result<Sounds, CallError<CaptureError>> {
     Ok(Vec::new())
 }
 
@@ -202,7 +221,7 @@ fn joins(onto: RecordOntoOwned) -> Result<Joins, CallError<CaptureError>> {
 /// Opens the streams of `picked`. One that does not open ends the call when the sources were `named`; else it is
 /// logged and left out.
 async fn open_all(
-    (process, session): (&Arc<Process>, &Arc<Session>),
+    (process, session, claim): (&Arc<Process>, &Arc<Session>, ClaimId),
     cx: &CallContext,
     picked: Vec<Picked<'_>>,
     clocks: &BTreeMap<String, Arc<FollowedClock>>,
@@ -211,7 +230,7 @@ async fn open_all(
     let mut streams = Vec::with_capacity(picked.len());
     for picked in picked {
         let clock = clocks.get(&picked.device.role);
-        let opener = Opener::new((process, session), cx, picked.device, picked.stream, clock.cloned());
+        let opener = Opener::new((process, session, claim), cx, picked.device, picked.stream, clock.cloned());
         match opener.items().await {
             Ok(items) => streams.push(OpenStream {
                 source: picked.source(process),
@@ -296,17 +315,27 @@ pub(crate) fn stop(
     cx: &CallContext,
     sources: Option<&[SourceRefOwned]>,
 ) -> Result<StoppedTapeOwned, CallError<CaptureError>> {
-    let session = process.session(cx);
+    stop_in(process, &process.session(cx), sources)
+}
+
+/// Stops `source` in `session` as its wait for its device ended (REC-19), and the run with its last source.
+pub(crate) fn stop_source(process: &Process, session: &Session, source: SourceRefOwned) {
+    // refused when a stop came first: it is stopped then
+    stop_in(process, session, Some(&[source])).ok();
+}
+
+/// [stop] in `session`.
+fn stop_in(process: &Process, session: &Session, sources: Option<&[SourceRefOwned]>) -> Result<StoppedTapeOwned, CallError<CaptureError>> {
     let now = session.clock.now();
     let stopped = match sources {
-        Some(sources) => stop_some(&session, sources, now),
-        None => recorded(&session),
+        Some(sources) => stop_some(session, sources, now),
+        None => recorded(session),
     };
     if stopped.is_empty() && sources.is_some() {
         return Err(CallError::Api(CaptureError::NotRecording));
     }
     locked(&process.recorders).let_go(session.id, &stopped);
-    if sources.is_some() && !recorded(&session).is_empty() {
+    if sources.is_some() && !recorded(session).is_empty() {
         let tapes = session.tapes();
         let (at, _) = tapes.recording().ok_or(CallError::Api(CaptureError::NotRecording))?;
         let tape = tapes
@@ -335,7 +364,7 @@ pub(crate) fn stop(
     });
     // the sound cards' takes place their runs on the tape once stopped (DEV-19)
     #[cfg(not(target_arch = "wasm32"))]
-    crate::sound_take::stop(&session);
+    crate::sound_take::stop(session);
     ended.ok_or(CallError::Api(CaptureError::NotRecording))
 }
 
@@ -347,7 +376,7 @@ fn stop_some(session: &Session, sources: &[SourceRefOwned], now: sw_api_types::S
     let stopped = {
         let takes = crate::sound_take::stop_some(session, sources);
         if !takes.is_empty() {
-            session.note(sw_session_api::ChangeKind::Capture);
+            session.note(ChangeKind::Capture);
         }
         stopped.chain(takes)
     };

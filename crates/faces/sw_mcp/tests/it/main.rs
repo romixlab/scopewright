@@ -12,6 +12,7 @@ mod opening;
 mod pictures;
 mod questions;
 mod streams;
+mod unbuilt;
 mod updates;
 
 use rmcp::model::{

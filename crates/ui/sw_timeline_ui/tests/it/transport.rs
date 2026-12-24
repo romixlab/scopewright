@@ -17,8 +17,8 @@ use std::sync::atomic::Ordering;
 use sw_timeline_ui::{BACK, NEXT, STOP, THROUGH, TimelinePanel};
 use ww_si::Fixed;
 
-const PLAY: &str = "Play";
-const PAUSE: &str = "Pause";
+pub(crate) const PLAY: &str = "Play";
+pub(crate) const PAUSE: &str = "Pause";
 /// Nanoseconds in a second.
 const SEC_NS: i64 = 1_000_000_000;
 /// Where the recording stands before play.
@@ -32,7 +32,7 @@ const ROUND_NS: i64 = 1_000;
 const GLIDE_FRAMES: usize = 30;
 
 /// The timeline with the app's bar over the session `commands`, its playhead on `clock`.
-fn window(commands: TestSession, clock: &ManualPlayClock) -> Harness<'static, State> {
+pub(crate) fn window(commands: TestSession, clock: &ManualPlayClock) -> Harness<'static, State> {
     let mut panel = TimelinePanel::default();
     panel.set_play_clock(Arc::new(clock.clone()));
     let mut h = harness_of(commands, panel);
@@ -54,7 +54,7 @@ fn recording(clock: &ManualPlayClock) -> (Bench, Harness<'static, State>) {
 }
 
 /// Presses the bar's button `name`, and gives the timeline the frames to follow.
-fn press(h: &mut Harness<'static, State>, name: &str) {
+pub(crate) fn press(h: &mut Harness<'static, State>, name: &str) {
     button(h, name).click();
     h.run_steps(3);
 }
@@ -65,7 +65,7 @@ fn button<'h>(h: &'h Harness<'static, State>, name: &'h str) -> egui_kittest::No
 }
 
 /// Clicks the lanes a third of the way across: where that puts the playhead.
-fn put_playhead(h: &mut Harness<'static, State>) -> i64 {
+pub(crate) fn put_playhead(h: &mut Harness<'static, State>) -> i64 {
     let lanes = h.state().panel.lanes_rect().expect("the lanes are drawn");
     let at = pos2(lanes.left() + lanes.width() * 0.33, lanes.center().y);
     h.hover_at(at);
@@ -80,7 +80,7 @@ fn put_playhead(h: &mut Harness<'static, State>) -> i64 {
 }
 
 /// Where the playhead stands, nanoseconds of session time.
-fn playhead(h: &Harness<'static, State>) -> i64 {
+pub(crate) fn playhead(h: &Harness<'static, State>) -> i64 {
     h.state().panel.cursor().expect("a playhead").0
 }
 
@@ -90,7 +90,7 @@ fn view(h: &Harness<'static, State>) -> Window {
 }
 
 /// The playhead's clock goes on by [PLAYED_NS].
-fn play_on(h: &mut Harness<'static, State>, clock: &ManualPlayClock) {
+pub(crate) fn play_on(h: &mut Harness<'static, State>, clock: &ManualPlayClock) {
     clock.step(FloatSecs::of(1.0));
     h.run_steps(2);
 }
@@ -196,6 +196,9 @@ fn the_jumps_go_to_the_recordings_ends() {
 
     press(&mut h, NEXT);
     assert!(playhead(&h) >= RECORDED_NS, "the jump forward ends at the end: {}", playhead(&h));
+    button(&h, BACK).click_modifiers(egui::Modifiers::COMMAND);
+    h.run_steps(3);
+    assert_eq!(playhead(&h), start, "Ctrl+click goes to the session's start");
 }
 
 /// On a page not shown the timeline plays on, and the bar's buttons reach it.
@@ -205,7 +208,7 @@ fn playback_goes_on_while_another_page_shows() {
     let (_bench, mut h) = recording(&clock);
     let from = put_playhead(&mut h);
     press(&mut h, PLAY);
-    h.state_mut().away = true;
+    h.state_mut().page = crate::Page::Away;
     h.run_steps(3);
     let left = playhead(&h);
     play_on(&mut h, &clock);
@@ -265,4 +268,26 @@ fn play_from_before_a_lane_plays_into_it() {
     clock.step(FloatSecs::of(0.2));
     h.run_steps(4);
     assert!(h.state().panel.plays(), "the file's lane plays: {}", playhead(&h));
+}
+
+/// The jumps say what a click, one with Shift and one with Ctrl do, and with which keys (TL-356).
+#[test]
+fn the_jumps_say_what_each_click_does() {
+    let (_bench, mut h) = recording(&ManualPlayClock::new());
+    h.ctx.all_styles_mut(|s| s.interaction.tooltip_delay = 0.0);
+    put_playhead(&mut h);
+    for (name, coarse, fine, rewinds) in [
+        (BACK, "Click: back to", "Ctrl+Shift+[", 1),
+        (NEXT, "Click: on to", "Ctrl+Shift+]", 0),
+    ] {
+        let at = button(&h, name).rect().center();
+        h.hover_at(at);
+        h.run_steps(40);
+        assert!(h.query_by_label_contains(coarse).is_some(), "{name}: a click");
+        let on_lane = h.query_by_label_contains("Shift+Click: to the nearest start or end on any one lane");
+        assert!(on_lane.is_some(), "{name}: one with Shift");
+        assert!(h.query_by_label_contains(fine).is_some(), "{name}: its key");
+        let rewind = h.query_all_by_label_contains("Ctrl+Click: to the session's start");
+        assert_eq!(rewind.count(), rewinds, "{name}: one with Ctrl");
+    }
 }

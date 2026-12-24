@@ -71,6 +71,14 @@ impl sw_session_api::sources::Sources for SourcesLevel<'_> {
                 device.streams.iter().map(move |stream| source_info(&device.role, stream, takes.clone()))
             })
             .collect();
+        sources.extend(crate::sources::closed_sound(self.area.process, cx).await);
+        for away in self.area.process.inputs.away() {
+            // one whose device is back is listed already
+            if sources.iter().all(|source| source.source != away.info.source) {
+                sources.push(away.info);
+            }
+        }
+        crate::source_names::name(self.area.process, &mut sources);
         if sources.len() > SOURCES_MAX {
             let max = u32::try_from(SOURCES_MAX).expect("the limit fits u32");
             return Err(CallError::Api(SessionError::Limit { limit: LimitError::TooMany { max } }));
@@ -98,9 +106,10 @@ impl sw_session_api::sources::Sources for SourcesLevel<'_> {
         let input = sound_of(process, role)
             .filter(|_| source.path.as_str() == SOUND_SOURCE)
             .ok_or(CallError::Api(SessionError::NoChannels))?;
-        crate::take_layout::set(process, role, &*input, layout)?;
+        let set = crate::take_layout::set(process, role, &*input, layout).await;
+        // also one that is not kept over a restart holds now
         process.note(ChangeKind::Sources);
-        Ok(())
+        set
     }
 
     async fn attach_decoder(

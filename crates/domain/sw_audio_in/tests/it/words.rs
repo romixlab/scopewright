@@ -41,15 +41,6 @@ fn a_takes_length_is_minutes_seconds_and_hundredths() {
 }
 
 #[test]
-fn a_usb_location_path_is_cut_to_its_tail() {
-    let full = "usb:1397:0507@PCIROOT(0)#PCI(0103)#PCI(0000)#USBROOT(0)-7";
-
-    assert_eq!(words::usb_tail(full), "usb:1397:0507@\u{2026}USBROOT(0)-7");
-    assert_eq!(words::usb_tail("usb:1397:0507"), "usb:1397:0507");
-    assert_eq!(words::usb_tail("usb:1397:0507@1-7"), "usb:1397:0507@1-7");
-}
-
-#[test]
 fn periods_and_probe_times_read_as_the_panel_writes_them() {
     let taken = Nanos::new(1_797_775_331_000_000_000);
 

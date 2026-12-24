@@ -52,6 +52,8 @@ pub fn promise_settings(calls: &sw_settings::CallsSettings) -> im_promise::Setti
 pub struct Session {
     commands: Commands,
     served: Arc<Served>,
+    /// The rate a sound card nobody has set records at (REC-14).
+    default_rate: sw_devices::DefaultRate,
     /// The runtime the session's work runs on, `None` for a session on threads of its own (PLAT-53).
     #[cfg(not(target_arch = "wasm32"))]
     runtime: Option<Arc<crate::runtime::SessionRuntime>>,
@@ -248,6 +250,7 @@ impl Session {
         Self {
             commands,
             served,
+            default_rate: sw_devices::DefaultRate::default(),
             #[cfg(not(target_arch = "wasm32"))]
             runtime: None,
         }
@@ -266,7 +269,7 @@ impl Session {
     pub fn find_devices(&self) -> std::io::Result<()> {
         use sw_devices::{HubAt, LanStart, WwHub};
         let lan = if cfg!(windows) { LanStart::OnDiscover } else { LanStart::AtStart };
-        let hub = with_sound(Arc::new(WwHub::new(HubAt::User(lan))?));
+        let hub = self.with_sound(Arc::new(WwHub::new(HubAt::User(lan))?));
         self.commands
             .use_hub(Arc::new(sw_devices::DemoPort::new(hub, Arc::new(sw_demo_dongle::DemoPortwright))));
         Ok(())
@@ -280,7 +283,7 @@ impl Session {
     /// Never: the web's port starts no thread.
     #[cfg(target_arch = "wasm32")]
     pub fn find_devices(&self) -> std::io::Result<()> {
-        self.commands.use_hub(with_sound(Arc::new(sw_devices::NoDevices)));
+        self.commands.use_hub(self.with_sound(Arc::new(sw_devices::NoDevices)));
         Ok(())
     }
 
@@ -291,8 +294,18 @@ impl Session {
     pub fn reach_device(&self, url: &str, spawn: sw_devices::Spawn) -> String {
         let device = sw_devices::PageDevice::new(url, &RESOLVER, spawn);
         let key = device.key().to_owned();
-        self.commands.use_hub(with_sound(Arc::new(device)));
+        self.commands.use_hub(self.with_sound(Arc::new(device)));
         key
+    }
+
+    /// Has the next recordings of a sound card nobody has set take the rate of `settings`.
+    pub fn use_record_settings(&self, settings: sw_settings::RecordSettings) {
+        self.default_rate.set(settings.default_rate);
+    }
+
+    /// `hub` with the sound cards of this PC, as this session remembers them.
+    fn with_sound(&self, hub: Arc<dyn sw_devices::HubPort>) -> Arc<dyn sw_devices::HubPort> {
+        crate::sound::with_sound(hub, &self.commands, &self.default_rate)
     }
 
     /// Takes agents over MCP on a socket in `dir` that only this user opens, with the limits of `settings`, until the
@@ -413,20 +426,4 @@ fn project_folders(root: std::path::PathBuf) -> (sw_paths::Folders, Option<Strin
     let folders = sw_paths::Folders::split(root, home).with_trash(sw_paths::Trash::System);
     let notice = sw_paths::migrate_projects(&old, &folders).notice(folders.home());
     (folders, notice)
-}
-
-/// `hub` with the sound cards' capture endpoints of this PC beside its devices (DEV-19). On Windows each is held in
-/// WASAPI exclusive mode while connected; on Linux a recording takes the card's `hw:` device from PipeWire and gives
-/// it back. Where no backend serves the sound cards (macOS, the web) the port lists none and says why, so the Devices
-/// page and the audio input panel show it.
-fn with_sound(hub: Arc<dyn sw_devices::HubPort>) -> Arc<dyn sw_devices::HubPort> {
-    #[cfg(windows)]
-    let input = eventfull_audio_wasapi::WasapiInput::new();
-    #[cfg(target_os = "linux")]
-    let input = eventfull_audio_alsa::AlsaInput::new().with_application("Scopewright");
-    #[cfg(not(any(windows, target_os = "linux")))]
-    let Some(input) = eventfull_audio_in::NoBackend::here() else {
-        return hub;
-    };
-    Arc::new(sw_devices::SoundPort::new(hub, Arc::new(input)))
 }

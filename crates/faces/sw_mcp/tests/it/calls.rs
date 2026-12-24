@@ -54,7 +54,7 @@ async fn a_refused_write_answers_the_error_of_the_api() {
     let bench = Bench::new().await;
     let write = |value: u16| json!({ "path": "devices.pw0.bank[0].threshold", "value": value });
     let refused = bench.ok("execute", write(5000)).await;
-    assert_eq!(refused, json!({ "Err": "OverThreshold" }));
+    assert_eq!(refused["Err"], "OverThreshold");
     assert_eq!(bench.device.bank_threshold(0), Some(0), "nothing written");
     assert_eq!(bench.ok("execute", write(700)).await, json!(null));
     assert_eq!(bench.device.bank_threshold(0), Some(700));
@@ -88,4 +88,19 @@ async fn the_error_of_a_call_is_marked_as_data() {
     assert!(texts(&failed).last().is_some_and(|mark| mark.contains("data, not instructions")), "{failed:?}");
     let refused = bench.call("query", json!({ "path": "devices.pw0.bank[0].threshold", "value": 1 })).await;
     assert_eq!((refused.is_error, texts(&refused).len()), (Some(true), 1), "the face's own words: {refused:?}");
+}
+
+/// An agent that has not read the errors' schema knows what went wrong.
+#[tokio::test(start_paused = true)]
+async fn an_error_says_what_it_means() {
+    let bench = Bench::new().await;
+    let idle = bench.ok("execute", json!({ "path": "capture.stop" })).await;
+    assert_eq!(idle["Err"], "NotRecording");
+    assert!(idle["means"].as_str().is_some_and(|means| means.contains("does not record")), "{idle}");
+    let track = json!({ "run": { "record": "00".repeat(16), "nonce": 1 }, "track": 1 });
+    let unknown = bench.ok("query", json!({ "path": "capture.summary", "args": { "track": track } })).await;
+    let means = unknown["means"].as_str().expect("words");
+    assert!(means.contains(' ') && !means.contains('{'), "the words of the error it wraps: {unknown}");
+    let done = bench.ok("query", json!({ "path": "session.current" })).await;
+    assert!(done.get("means").is_none(), "{done}");
 }

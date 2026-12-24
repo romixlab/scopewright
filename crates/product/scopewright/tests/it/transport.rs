@@ -1,5 +1,5 @@
 //! The bottom bar's record button and transport (TL-286): both show on every page; the record button docks and closes
-//! Sources, and playback runs on another page and beside a recording.
+//! the Record panel, and playback runs on another page and beside a recording.
 
 use egui::accesskit::Role;
 use egui_kittest::Harness;
@@ -16,7 +16,7 @@ use crate::ui::{Settled, app_on, record_button};
 const PLAY: &str = "Play";
 const PAUSE: &str = "Pause";
 /// The button in the header of the left panel's tool that hides it.
-const HIDE: &str = "Hide Sources";
+const HIDE: &str = "Hide Record";
 
 /// The app with a fake Portwright plugged in and connected, on the Devices page.
 fn connected() -> Harness<'static, Settled> {
@@ -32,14 +32,12 @@ fn connected() -> Harness<'static, Settled> {
     h
 }
 
-/// Records the device's current from Sources, which stays open.
+/// Records the device's current from the Record panel, which stays open.
 fn record(h: &mut Harness<'static, Settled>) {
     record_button(h).click();
-    until(h, "the device's sources listed", |h| h.query_by_label("plug.current").is_some());
-    h.get_by_label("plug.current").click();
-    h.run_steps(4);
-    h.get_by_label(sw_session_ui::RECORD).click();
-    until(h, "the recording runs", |h| h.query_by_label("Recording: Sources").is_some());
+    until(h, "the device's inputs listed", |h| h.query_by_label("Record portwright0 plug.current").is_some());
+    h.get_by_label("Record portwright0 plug.current").click_accesskit();
+    until(h, "the recording runs", |h| h.query_by_label(sw_timeline_ui::RECORDING).is_some());
 }
 
 /// The bar's button `name`.
@@ -73,27 +71,27 @@ fn the_record_button_and_the_transport_show_on_every_page() {
     }
 }
 
-/// The record button docks Sources in the left panel on any page, and closes it; so does the panel's own button.
+/// The record button docks the Record panel in the left panel on any page, and closes it; so does the panel's own button.
 #[test]
-fn the_record_button_docks_sources_and_closes_it() {
+fn the_record_button_docks_the_record_panel_and_closes_it() {
     let mut h = app_on(TestSession::new("roman", [1; 16]));
     for page in Page::ALL {
         h.state_mut().app_mut().show_page(page);
         h.run_steps(4);
         record_button(&h).click();
         h.run_steps(4);
-        let panel = h.get_by_label(sw_session_ui::SOURCES_EMPTY).rect();
-        assert!(panel.right() < h.ctx.content_rect().center().x, "Sources stands at the left: {panel:?}");
+        let panel = h.get_by_label(sw_record_ui::NO_INPUT).rect();
+        assert!(panel.right() < h.ctx.content_rect().center().x, "the panel stands at the left: {panel:?}");
         assert_eq!(h.state().app().page(), page, "the page stays");
         record_button(&h).click();
         h.run_steps(4);
-        assert!(h.query_by_label(sw_session_ui::SOURCES_EMPTY).is_none(), "a second click closes it on {page:?}");
+        assert!(h.query_by_label(sw_record_ui::NO_INPUT).is_none(), "a second click closes it on {page:?}");
     }
     record_button(&h).click();
     h.run_steps(4);
     h.get_by_label(HIDE).click();
     h.run_steps(4);
-    assert!(h.query_by_label(sw_session_ui::SOURCES_EMPTY).is_none());
+    assert!(h.query_by_label(sw_record_ui::NO_INPUT).is_none());
 }
 
 /// While the session records the button says so, and playback of what the session holds runs beside it.
@@ -121,7 +119,7 @@ fn the_button_tells_of_a_recording_and_playback_runs_beside_it() {
     h.run_steps(4);
     assert!(records(&h), "stop ends playback alone");
 
-    h.get_by_role_and_label(Role::Button, sw_session_ui::STOP).click();
-    until(&mut h, "the recording ended", |h| h.query_by_label("Record: Sources").is_some());
+    h.get_by_role_and_label(Role::Button, sw_record_ui::STOP).click();
+    until(&mut h, "the recording ended", |h| h.query_by_label(sw_timeline_ui::RECORD).is_some());
     assert!(!records(&h));
 }

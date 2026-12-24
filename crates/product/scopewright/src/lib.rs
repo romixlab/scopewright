@@ -1,6 +1,6 @@
 //! Scopewright: the app window.
 //!
-//! The window is [`App`]: vhrd_egui's app shell with the four [`pages`] in the left panel, the Sources tree beside
+//! The window is [`App`]: vhrd_egui's app shell with the four [`pages`] in the left panel, the Record panel beside
 //! them and the inspector on the right (PLAT-2). It runs with the [`Layered`] settings (PLAT-18). Every panel shares the window's
 //! [`Session`]: the command API behind its gate. `main.rs` parses the command line, starts the log ([`logging`]) and opens it.
 //! The crate started from the `vhrd_egui` app template; `ve_app.json` records the template version and answers
@@ -26,12 +26,14 @@ mod project_window;
 mod puck;
 mod reach;
 mod record;
+mod record_panel;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod runtime;
 mod scene;
 pub mod session;
 pub mod settings;
 mod shells;
+mod sound;
 mod starts;
 #[cfg(unix)]
 mod stop;
@@ -55,7 +57,6 @@ pub fn build_info() -> ve_basics::BuildInfo {
 // The edges of the crate map; each `as _` goes once code names the crate.
 use sw_actors_ui as _;
 use sw_adc as _;
-use sw_audio_in_ui as _;
 use sw_can_ui as _;
 use sw_decode_dbc as _;
 use sw_decode_ui as _;

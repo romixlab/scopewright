@@ -2,7 +2,7 @@
 
 use crate::drawn::Chosen;
 #[cfg(not(target_arch = "wasm32"))]
-use crate::{FOLLOW_REPAINT, analyse::Analyses, ask, drawn::Drawn, toasts};
+use crate::{FOLLOW_REPAINT, analyse::Analyses, ask, drawn::Drawn, lane_entries, toasts};
 #[cfg(not(target_arch = "wasm32"))]
 use std::time::Duration;
 #[cfg(not(target_arch = "wasm32"))]
@@ -16,7 +16,9 @@ pub(crate) fn run(analyses: Option<&mut Analyses>, (ctx, commands): (&egui::Cont
     let store = drawn.captures.store();
     analyses.poll(ctx);
     toasts::show(ctx);
-    if let Some(entry) = &chosen.0 {
+    if let Some(entry) = &chosen.0
+        && !lane_entries::chosen_again(ctx, commands, entry)
+    {
         match ask::chosen_on_lane(commands, entry) {
             Some(asked) => ask::tell(ctx, asked),
             None => analyses.choose(entry, store),

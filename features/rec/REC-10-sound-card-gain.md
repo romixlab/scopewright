@@ -1,8 +1,12 @@
 ---
 id: REC-10
 title: Gain and mute of a sound card
-status: planned
+status: done
 summary: The gain in the computer and the mute of a sound card are set in the panel, before a recording and while listening.
+code:
+  - crates/ui/sw_audio_in_ui/src/gain.rs
+tests:
+  - crates/ui/sw_audio_in_ui/tests/it/set_up.rs
 related: [REC-3, REC-9]
 ---
 

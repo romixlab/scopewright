@@ -1,6 +1,6 @@
 [package]
 name = "sw_session_ui"
-description = "The Sources tree, the record controls and the session tabs"
+description = "The session's tabs, its size, saving and recovery, and the dialogs that open files"
 authors.workspace = true
 edition.workspace = true
 version.workspace = true
@@ -11,23 +11,23 @@ publish = false
 
 [dependencies]
 egui = { workspace = true }
-# the command API's local traits: the tab calls the session and capture areas through the gate, as an agent would
+# the command API's local traits: the window's parts call the session through the gate, as an agent would
 sw_api = { workspace = true, features = ["local"] }
-# the session's change feed that triggers the tab's reads
+# the session's change feed that triggers the reads
 sw_panels = { workspace = true }
 sw_session = { workspace = true }
 # the setting `projects.similar_opens` the project tabs follow (PLAT-8)
 sw_settings = { workspace = true }
 # the bottom bar's items: the session's size and where it lies (PLAT-8)
 ve_dash = { workspace = true }
-# the feed of the tab's reads and commands, the recording's length as minutes and seconds
+# the feed of the reads and commands
 ve_basics = { workspace = true }
 # the brand fonts, Phosphor, and the top bar's document tabs (`icons`) the project tabs draw with
 ve_theme = { workspace = true, features = ["icons"] }
 # CallContext and the errors of a call through a local trait
 wire_weaver = { workspace = true, features = ["std"] }
 ww_api = { workspace = true, features = ["std"] }
-# typed durations: the retry and the tick of the recording's length
+# typed durations and sizes
 ww_si = { workspace = true, features = ["std"] }
 
 # the system's file dialog for File, Open (FILE-3); the web build has no path to give
@@ -35,17 +35,9 @@ ww_si = { workspace = true, features = ["std"] }
 rfd = { workspace = true }
 
 [dev-dependencies]
-egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
-# A sound card in memory: a source of several channels
-eventfull_audio_in = { workspace = true, features = ["fakes"] }
 futures-lite = { workspace = true }
 sw_actors = { workspace = true }
-# sets the card's format as the audio input page does
-sw_audio_in = { workspace = true }
 sw_commands = { workspace = true }
-sw_devices = { workspace = true, features = ["test-support"] }
-sw_fake_device = { workspace = true }
-sw_ui_testkit = { workspace = true }
 
 [lints]
 workspace = true

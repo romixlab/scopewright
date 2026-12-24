@@ -162,7 +162,8 @@ async fn tracks_made_at_once_share_a_run_and_keep_their_order() {
     assert_eq!(made.len(), 3, "a reference for each track");
     assert!(made.iter().all(|track| track.run == made[0].run), "they share a run");
     assert!(made[0].track != made[2].track, "two tracks of one name are two tracks");
-    assert_eq!(listed(&bench).await, ["rail", "steps", "rail"], "they are listed at once, in the order asked for");
+    let names = ["rail (index=0, kind=series)", "steps", "rail (index=2, kind=points)"];
+    assert_eq!(listed(&bench).await, names, "listed at once, in the order asked for, two of one name told apart");
     let tapes = tapes(&bench).await;
     let [tape] = tapes.as_slice() else { panic!("one tape: {tapes:?}") };
     assert_eq!(tape.runs.len(), 1, "one run on the gathering tape");
@@ -189,7 +190,7 @@ async fn a_tape_is_found_by_its_name_or_made() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn an_empty_list_a_blank_name_and_an_unknown_unit_are_refused() {
+async fn an_empty_list_a_blank_name_a_grid_and_an_unknown_unit_are_refused() {
     let bench = Bench::new();
     let agent = Bench::agent();
     let capture = bench.served.capture();
@@ -204,6 +205,8 @@ async fn an_empty_list_a_blank_name_and_an_unknown_unit_are_refused() {
             .await,
     );
     assert!(why.contains("track 3") && why.contains("furlongz"), "a unit nobody can read, with its track: {why}");
+    let why = said(capture.create_tracks(&agent, tracks(None, vec![track("heat", TrackKind::Grid, "")])).await);
+    assert!(why.contains("track 1") && why.contains("grid"), "a grid has no items to append: {why}");
     let why = said(capture.create_tracks(&agent, tracks(Some("  "), vec![good()])).await);
     assert!(why.contains("tape name"), "a blank tape name: {why}");
     assert!(tapes(&bench).await.is_empty(), "a refused call makes nothing");

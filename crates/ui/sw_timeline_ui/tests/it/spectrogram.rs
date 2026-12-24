@@ -469,7 +469,7 @@ fn a_spectrogram_lane_follows_the_levels_setting_until_its_menu_sets_its_own() {
     let quietest = |h: &Harness<'_, State>| h.get_by_label("Quietest area").accesskit_node().toggled();
 
     open_menu(&mut h, output);
-    assert_eq!(stop(&h, LEVELS), "all", "nothing hidden unless asked");
+    assert_eq!(stop(&h, LEVELS), "120", "from the data's quietest area unless asked");
     assert_eq!(quietest(&h), Some(Toggled::False));
     sw_timeline_ui::give_levels(&h.ctx, sw_settings::SpectrogramLevels::Quietest);
     h.run_steps(2);
@@ -477,7 +477,7 @@ fn a_spectrogram_lane_follows_the_levels_setting_until_its_menu_sets_its_own() {
 
     h.get_by_role_and_label(Role::RadioButton, "60").click();
     h.run_steps(3);
-    sw_timeline_ui::give_levels(&h.ctx, sw_settings::SpectrogramLevels::Db120);
+    sw_timeline_ui::give_levels(&h.ctx, sw_settings::SpectrogramLevels::All);
     h.run_steps(2);
     assert_eq!(stop(&h, LEVELS), "60", "the lane's own stands");
     assert_eq!(quietest(&h), Some(Toggled::False));

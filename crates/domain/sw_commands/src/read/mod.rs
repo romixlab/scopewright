@@ -85,7 +85,8 @@ pub(crate) fn tracks(session: &Session, filter: &TrackFilterOwned, after: Option
 
 /// Whether the track `info` passes `filter`.
 fn passes(filter: &TrackFilterOwned, info: &TrackInfoOwned) -> bool {
-    let named = |name: &str| info.name.to_lowercase().contains(&name.to_lowercase());
+    let holds = |text: &str, name: &str| text.to_lowercase().contains(&name.to_lowercase());
+    let named = |name: &str| holds(&info.name, name) || info.file.as_ref().is_some_and(|file| holds(file, name));
     filter.tape.is_none_or(|tape| info.tape == Some(tape))
         && filter.source.as_ref().is_none_or(|source| info.source.as_ref() == Some(source))
         && filter.name.as_ref().is_none_or(|name| named(name))
@@ -205,6 +206,8 @@ pub(crate) mod tests {
             track: TrackRef { run: RunId { record: [0; 16], nonce: 0 }, track: id },
             source: None,
             name: name("text"),
+            file: None,
+            computed_from: MaxLen::default(),
             kind: TrackKind::Points,
             tape: None,
             open: true,

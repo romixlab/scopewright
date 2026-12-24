@@ -20,12 +20,15 @@
 mod activity;
 mod calls;
 mod catalogue;
+mod definitions;
+mod describe;
 mod guide;
 mod json_text;
 mod marks;
 mod path;
 mod pictures;
 mod server;
+mod short;
 mod streams;
 
 pub use server::{McpFace, OPEN_WAIT_MAX, PROGRESS_EVERY, ServeError};

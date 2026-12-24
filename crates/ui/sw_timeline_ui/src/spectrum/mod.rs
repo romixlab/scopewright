@@ -309,7 +309,7 @@ impl SpectrumWidget {
         let (Some(api), Some(commands)) = (&self.api, &self.commands) else {
             return;
         };
-        let name = crate::names::track_name(commands, captures.store(), target.track.track);
+        let name = crate::names::lane_name(captures, target.track.track);
         self.computing = Some(compute(api, commands.clone(), captures.clone(), (ask, name)));
         self.asked = Some(ask);
     }
@@ -469,6 +469,7 @@ impl Widget for SpectrumWidget {
             ve_theme::props::notice(ui, Tone::Crit, "The series this view was opened on is no longer in the project.");
             return;
         }
+        let drawing = linked::draws(ui.ctx(), captures.clock().key());
         self.look_at_selection(ui.ctx(), &captures);
         self.ask(&captures);
         self.poll();
@@ -476,7 +477,7 @@ impl Widget for SpectrumWidget {
             ui.ctx().request_repaint();
         }
         self.body(ui, (&commands, &captures));
-        linked::drew(ui.ctx(), captures.clock().key());
+        drawing.end(ui.ctx());
     }
 
     fn owner(&self) -> Option<Owner> {

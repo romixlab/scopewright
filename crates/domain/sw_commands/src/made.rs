@@ -152,6 +152,7 @@ fn new_made(track: &NewTrackOwned, nth: u32) -> Reply<NewMade> {
         TrackKind::Spans => TrackShape::Spans,
         TrackKind::Series => TrackShape::Series,
         TrackKind::State => TrackShape::State,
+        TrackKind::Grid => return Err(refuse("a grid is made by an analysis alone")),
         TrackKind::Unknown(_) => return Err(refuse("a kind of a later version")),
     };
     let unit = track.unit.trim();

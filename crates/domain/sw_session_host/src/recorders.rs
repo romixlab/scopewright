@@ -86,6 +86,11 @@ impl Recorders {
         }
     }
 
+    /// Whether `claim` still holds `source`: its session did not stop it since, nor record it anew.
+    pub fn holds(&self, claim: ClaimId, source: &SourceRefOwned) -> bool {
+        self.claims.iter().any(|held| held.id == claim && held.sources.contains(source))
+    }
+
     /// The streams of `claim` did not start: the claim goes.
     pub fn release(&mut self, claim: ClaimId) {
         self.claims.retain(|held| held.id != claim);
@@ -147,6 +152,20 @@ mod tests {
         let (claim, _) = recorders.claim(A, &a, &[source("uart")], false).expect("free");
         recorders.release(claim);
         assert!(recorders.claim(B, &b, &[source("uart")], false).is_ok());
+    }
+
+    #[test]
+    fn a_claim_holds_no_stream_its_session_stopped_and_records_anew() {
+        let mut recorders = Recorders::default();
+        let a = Arc::new(AtomicBool::new(true));
+        let (first, _) = recorders.claim(A, &a, &[source("uart")], false).expect("free");
+        assert!(recorders.holds(first, &source("uart")));
+
+        recorders.let_go(A, &[source("uart")]);
+        let (second, _) = recorders.claim(A, &a, &[source("uart")], false).expect("free again");
+
+        assert!(!recorders.holds(first, &source("uart")), "that recording of it is over");
+        assert!(recorders.holds(second, &source("uart")));
     }
 
     #[test]

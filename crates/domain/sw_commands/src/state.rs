@@ -115,6 +115,9 @@ pub(crate) struct Session {
     /// The sound cards' takes of the recording running (DEV-19).
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) takes: crate::sound_take::Takes,
+    /// What the file system of its data last told of the space left (REC-1).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) disk: Mutex<Option<crate::disk::Answered>>,
     /// The record of the session: see [record_of].
     pub(crate) record: [u8; 16],
     /// The name `session.new` gave it, shown while its project is untitled.
@@ -216,6 +219,8 @@ impl Session {
             saving: crate::spilling::Moving::default(),
             #[cfg(not(target_arch = "wasm32"))]
             takes: crate::sound_take::Takes::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            disk: Mutex::default(),
             record,
             name: Mutex::new(name),
             maker: Mutex::default(),

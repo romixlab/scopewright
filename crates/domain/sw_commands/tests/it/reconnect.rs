@@ -1,7 +1,7 @@
 //! A recording whose device leaves goes on once the same device is back (TL-4), and records no other in its place.
 
 use crate::Bench;
-use crate::hub::{plug, role};
+use crate::hub::{key, plug, role};
 use crate::record::{TURNS_MAX, gaps, of_pw0, record, recorded, sources};
 use futures_lite::StreamExt as _;
 use std::sync::Arc;
@@ -157,7 +157,8 @@ async fn another_device_under_the_role_is_not_recorded() {
     recorded(&bench, tape, 1).await;
 
     bench.hub.unplug(&a);
-    let (_, second) = plug(&bench, "B");
+    let (b, second) = plug(&bench, "B");
+    hub.bind(&cx, role("portwright0"), key(&b)).await.expect("of its product");
     hub.connect(&cx, role("portwright0")).await.expect("B has it");
     second.consoles()[0].receive("other");
     assert_eq!(settled(&bench, tape).await, 1, "the track is A's");

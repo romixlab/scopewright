@@ -137,12 +137,21 @@ pub(crate) fn demo_failed(what: &str, error: &dyn core::error::Error) {
     );
 }
 
-/// How each source is recorded was not read from its file (TL-296), because of `error`: the sources take the defaults.
+/// What is remembered of the devices was not read from its file (REC-22), because of `error`: they take the defaults.
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn take_layouts_not_read(error: &dyn core::fmt::Display) {
+pub(crate) fn devices_not_read(error: &dyn core::fmt::Display) {
     logweaver_marks::warn!(
         name: "sources.not_read",
         "how the sources are recorded was not read: {error}",
+        error: str = Text::format(format_args!("{error}")).as_str()
+    );
+}
+
+/// What is remembered of a device holds until the app closes and no longer (REC-22), because of `error`.
+pub(crate) fn device_not_kept(error: &dyn core::fmt::Display) {
+    logweaver_marks::warn!(
+        name: "sources.not_kept",
+        "a device's settings hold until the app closes, not kept: {error}",
         error: str = Text::format(format_args!("{error}")).as_str()
     );
 }
@@ -153,6 +162,18 @@ pub(crate) fn sound_not_placed(role: &str, error: &dyn core::fmt::Display) {
     logweaver_marks::warn!(
         name: "record.sound_not_placed",
         "the take of {role} is on no tape: {error}",
+        role: str = role,
+        error: str = Text::format(format_args!("{error}")).as_str()
+    );
+}
+
+/// The take of the sound card's input under `role` failed because of `error`: its tape gets what came before (DEV-19).
+#[cfg(not(target_arch = "wasm32"))]
+// spirit-level: allow(near-duplicate-fns) the name and the text of a mark are literals of its macro
+pub(crate) fn sound_ended_early(role: &str, error: &dyn core::fmt::Display) {
+    logweaver_marks::warn!(
+        name: "record.sound_ended_early",
+        "the take of {role} ended early, what came before is kept: {error}",
         role: str = role,
         error: str = Text::format(format_args!("{error}")).as_str()
     );
@@ -267,6 +288,17 @@ pub(crate) fn properties_left_out(role: &str, count: Count<Item, u64>) {
         "{count} observable properties of {role} are not listed, it has too many",
         count: u64 = count.get(),
         role: str = role
+    );
+}
+
+/// The take of `card` is on other tracks than the one before, because of `error`.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn tracks_apart(card: &str, error: &eventfull_audio_record::RecordError) {
+    logweaver_marks::warn!(
+        name: "record.tracks_apart",
+        "{card} does not go on with its tracks: {error}",
+        card: str = head(card, PATH_HEAD_MAX),
+        error: str = Text::format(format_args!("{error}")).as_str()
     );
 }
 

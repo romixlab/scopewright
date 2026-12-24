@@ -1,5 +1,6 @@
 //! What every area of the API does with a call: who made it, and how a bad argument is refused.
 
+use sw_api_types::LimitError;
 use sw_session::TapeError;
 use sw_session_api::SessionError;
 use wire_weaver::CallContext;
@@ -15,6 +16,12 @@ pub(crate) fn connection(cx: &CallContext) -> sw_actors::Connection {
 /// [invalid_argument] as the answer of a command with errors of its own.
 pub(crate) fn invalid<E>(arg: u8, reason: &str) -> CallError<E> {
     CallError::Common(invalid_argument(arg, reason))
+}
+
+/// The answer to more than `max` of what a command of a session keeps, takes or answers.
+pub(crate) fn too_many(max: usize) -> CallError<SessionError> {
+    let max = u32::try_from(max).unwrap_or(u32::MAX);
+    CallError::Api(SessionError::Limit { limit: LimitError::TooMany { max } })
 }
 
 /// Longest reason of a common error, in bytes.

@@ -16,12 +16,13 @@ use sw_settings::ScriptsSettings;
 use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
 
-/// The answer of tool `tool` for `path` with `args`, as text, and whether it is an error.
+/// The answer of tool `tool` for `path` with `args`, as text, and whether it is an error. The answer is the first block;
+/// one after it says that the texts are data (AI-31).
 pub(crate) async fn ask(client: &Client, tool: &'static str, path: &str, args: Value) -> (bool, String) {
     let params = call(tool, json!({ "path": path, "args": args }));
     let result = client.peer().call_tool(params).await.expect("it answers");
-    let text: Vec<String> = result.content.iter().filter_map(|block| block.as_text()).map(|text| text.text.clone()).collect();
-    (result.is_error == Some(true), text.join("\n"))
+    let text = result.content.first().and_then(|block| block.as_text()).expect("a text").text.clone();
+    (result.is_error == Some(true), text)
 }
 
 /// An agent of another PC in tile 4.
@@ -52,7 +53,7 @@ pub(crate) async fn named_script(client: &Client, (name, text): (&str, &str)) ->
     let id = serde_json::from_str::<Value>(&made.1).expect("JSON")["Ok"].clone();
     let got = ask(client, "query", "scripts.get", json!({ "script": id })).await;
     let revision = serde_json::from_str::<Value>(&got.1).expect("JSON")["Ok"]["info"]["revision"].clone();
-    let spec = json!({ "script": id, "revision": revision, "on": "Session", "seen": false });
+    let spec = json!({ "script": id, "revision": revision, "on": "Session", "seen": null });
     let run = ask(client, "execute", "scripts.run", json!({ "spec": spec })).await;
     assert!(!run.0, "{}", run.1);
     serde_json::from_str::<Value>(&run.1).expect("JSON")["Ok"].clone()

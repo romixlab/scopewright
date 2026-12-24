@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use sw_api::Scopewright as _;
 use sw_commands::{SESSION, UNTITLED};
-use sw_session_api::{PROJECT_PATH_MAX, Project as _, ProjectPathOwned, Session as _, SessionError, Tapes as _};
+use sw_session_api::{DiskLeftOwned, PROJECT_PATH_MAX, Project as _, ProjectPathOwned, Session as _, SessionError, Tapes as _};
 use sw_settings::AgentsSettings;
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
@@ -329,4 +329,20 @@ async fn a_suggested_path_names_the_first_opened_file_before_a_role() {
     let suggested = bench.served.session().project().suggest_path(&Bench::person()).await.expect("a suggestion");
     let name = Path::new(suggested.0.as_str()).file_name().and_then(|name| name.to_str()).expect("a name");
     assert!(name.starts_with("ice crackle-") && name.ends_with(".wwt"), "the file's name and the date: {name}");
+}
+
+#[tokio::test]
+async fn the_space_left_on_the_project_s_disk_is_told_and_a_session_in_memory_has_none() {
+    let bench = Bench::on_files();
+    let cx = Bench::person();
+    let left = bench.served.session().project().disk_left(&cx).await.expect("an untitled project");
+    assert!(matches!(left, DiskLeftOwned::Free { free } if free.get() > 0), "{left:?}");
+    let saved = bench.root.path().join("left.eventfull");
+    bench.served.session().project().save_as(&cx, at(&saved)).await.expect("saved");
+    let left = bench.served.session().project().disk_left(&cx).await.expect("a saved project");
+    assert!(matches!(left, DiskLeftOwned::Free { free } if free.get() > 0), "{left:?}");
+
+    let bench = Bench::in_memory_within(sw_commands::Limits::default());
+    let none = bench.served.session().project().disk_left(&cx).await;
+    assert!(matches!(none, Err(CallError::Unavailable(_))), "{none:?}");
 }

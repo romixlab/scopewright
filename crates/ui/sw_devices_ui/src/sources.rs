@@ -83,6 +83,7 @@ fn sound(ui: &mut Ui, sound: &SoundCardsOwned) {
             format!("Sound cards of this PC, each capture input listed as a device; opened through {}", backend.as_str()),
         ),
         SoundCardsOwned::Off { why } => (Tone::Off, format!("Sound cards are not listed: {}", why.as_str())),
+        SoundCardsOwned::Denied => (Tone::Off, format!("Sound cards are not listed: {SOUND_DENIED}")),
         SoundCardsOwned::Unsearched | SoundCardsOwned::Unknown(_) => (Tone::Off, format!("Sound cards are not listed: {NO_SOUND}")),
     };
     ui.badge("sound", tone, help);
@@ -90,6 +91,9 @@ fn sound(ui: &mut Ui, sound: &SoundCardsOwned) {
 
 /// Why a session lists no sound card where it has no port to them.
 pub(crate) const NO_SOUND: &str = "this session was opened without a port to the sound cards";
+
+/// Why a session lists no sound card where the system keeps them from programs.
+pub(crate) const SOUND_DENIED: &str = "a privacy setting of the system keeps the sound inputs from programs";
 
 fn all(sources: &DeviceSourcesOwned) -> [Source; 5] {
     [

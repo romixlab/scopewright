@@ -94,6 +94,12 @@ async fn a_play_by_recordings_reaches_the_timeline_once() {
     view.play_stretch(&Bench::person()).await.expect("asked");
     assert!(matches!(bench.commands.take_play(), Some(PlayAsk::Stretch)));
     assert_eq!(bench.commands.take_play(), None, "taken once");
-    view.jump_stretch(&Bench::person(), StretchJump::Next).await.expect("asked");
-    assert!(bench.commands.take_play().is_some());
+    for (to, asked) in [
+        (StretchJump::Next, PlayAsk::Next),
+        (StretchJump::PreviousOnAnyLane, PlayAsk::PreviousOnAnyLane),
+        (StretchJump::NextOnAnyLane, PlayAsk::NextOnAnyLane),
+    ] {
+        view.jump_stretch(&Bench::person(), to).await.expect("asked");
+        assert_eq!(bench.commands.take_play(), Some(asked));
+    }
 }

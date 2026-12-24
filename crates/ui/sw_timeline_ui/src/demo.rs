@@ -21,7 +21,7 @@ use eventfull_timeline::window::transport::TransportAsk;
 use eventfull_view::arrange::NarrowRuler;
 use eventfull_view::heatmap::AxisDirection;
 use eventfull_view::series::{RangeRule, SeriesLane, ValueBounds};
-use eventfull_view::{LayoutOwned, Orientation, PlaySource, Selection, Speed, ViewState};
+use eventfull_view::{EdgesOf, LayoutOwned, Orientation, PlaySource, Selection, Speed, ViewState};
 use std::sync::Arc;
 use std::time::Duration;
 use sw_api_types::SessionId;
@@ -238,11 +238,20 @@ fn bar_ask(ask: Ask) -> TransportAsk {
         Ask::Stretch => TransportAsk::Stretch,
         Ask::Through => TransportAsk::Through,
         Ask::Stop => TransportAsk::Stop,
-        Ask::Back => TransportAsk::Back,
-        Ask::Next => TransportAsk::Next,
+        Ask::Jump { later, of } => bar_jump(later, of),
         Ask::Rewind => TransportAsk::Rewind,
         Ask::Loop => TransportAsk::Loop,
         Ask::Speed(speed) => TransportAsk::Speed(speed),
+    }
+}
+
+/// The jump to the `later` start or end `of` stretches, or the one before, as the scene's own timeline takes it.
+fn bar_jump(later: bool, of: EdgesOf) -> TransportAsk {
+    match (later, of) {
+        (false, EdgesOf::Together) => TransportAsk::Back,
+        (true, EdgesOf::Together) => TransportAsk::Next,
+        (false, EdgesOf::AnyLane) => TransportAsk::BackLane,
+        (true, EdgesOf::AnyLane) => TransportAsk::NextLane,
     }
 }
 
@@ -281,9 +290,14 @@ impl Playing {
     fn answer(&mut self, ctx: &egui::Context, ask: Ask, scene: &mut Scene) -> Result<(), String> {
         let plays = self.plays(scene);
         let run = TickSpan::new(Tick(0), self.director.run_end());
-        let first = scene.0.as_ref().is_none_or(|shown| shown.view.stretch_edge(false, run).is_none());
+        let first = |of| scene.0.as_ref().is_none_or(|shown| shown.view.stretch_edge(false, of, run).is_none());
+        let anew = match ask {
+            Ask::Rewind => true,
+            Ask::Jump { later: false, of } => first(of),
+            _ => false,
+        };
         // the loop starts anew also from before the first recording
-        if ask == Ask::Rewind || (ask == Ask::Back && first) {
+        if anew {
             self.restart(scene)?;
             self.held = !plays;
             ctx.request_repaint();
@@ -315,7 +329,7 @@ impl Playing {
         };
         let mut state = State::of(&shown.view, TickSpan::new(Tick(0), self.director.run_end()), false);
         // the loop starts anew wherever it stands
-        state.off.back = None;
+        (state.off.back, state.off.back_lane, state.off.rewind) = (None, None, None);
         state
     }
 
@@ -529,7 +543,8 @@ impl Shown {
     /// Draws the scene as `director` has it, and the start card under its lanes.
     fn show(&mut self, ui: &mut egui::Ui, id: egui::Id, (director, pointer): (&Director, &ViewState)) -> Result<Drawn, String> {
         let hosting = app_bar::Hosting::begin(ui.ctx(), id, &mut self.timeline);
-        let theme = if ui.visuals().dark_mode { Theme::DARK } else { Theme::LIGHT };
+        let mut theme = if ui.visuals().dark_mode { Theme::DARK } else { Theme::LIGHT };
+        crate::spotlight::follow(ui.ctx(), &mut self.timeline, &mut theme);
         self.camera(director, &theme)?;
         let frame = Frame {
             title: sw_demo::NAME,
@@ -553,7 +568,7 @@ impl Shown {
         let stopped = shown.transport_changed && self.stopped_since(before);
         ui.advance_cursor_after_rect(rect);
         let own_bar = self.timeline.own_bar();
-        let area = hints::lanes_rect(&theme, rect, (&self.layout, &frame), own_bar);
+        let [area, _] = hints::lanes_and_ruler(&theme, rect, (&self.layout, &frame), own_bar);
         hints::publish_pointer(ui.ctx(), self.timeline.id(), pointer, area, self.layout.arrangement.orientation);
         let gap = Tokens::of_ui(ui).space.l;
         let bottoms = self

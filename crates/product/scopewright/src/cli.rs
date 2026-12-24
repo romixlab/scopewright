@@ -462,6 +462,10 @@ mod tests {
             "timeline.spectrogram_levels",
             "timeline.fold_lanes",
             "timeline.folded_height",
+            "timeline.spotlight",
+            "timeline.spotlight_animation",
+            "timeline.torch_width",
+            "timeline.card_update",
             "exports.separator",
             "exports.decimal",
             "exports.line_end",
@@ -469,6 +473,11 @@ mod tests {
             "exports.time",
             "exports.digits",
             "exports.provenance",
+            "record.default_rate",
+            "record.level_from",
+            "record.level_to",
+            "record.level_window",
+            "record.level_hold",
         ];
         let sections = [
             "mcp",
@@ -489,6 +498,7 @@ mod tests {
             "start",
             "timeline",
             "exports",
+            "record",
         ];
         assert_eq!(shown, [&sections[..], &keys].concat());
         let set: Vec<String> = super::set_keys().iter().map(|c| c.get_value().to_string_lossy().into_owned()).collect();

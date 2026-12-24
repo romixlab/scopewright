@@ -32,10 +32,13 @@ logweaver_marks = { workspace = true }
 tokio = { workspace = true, features = ["sync"] }
 # A device by its WebSocket address, the one way a browser page reaches one (PLAT-6)
 wire_weaver_client = { workspace = true, features = ["ws"] }
+# The readings of an input, followed as a stream (REC-13, REC-15)
+futures-lite = { workspace = true }
+# The values of a device's stream with their units, summed for its readings (REC-15)
+ww_quantity = { workspace = true }
 
 # The running WireWeaver hub and the devices behind it, which a browser page cannot reach
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-futures-lite = { workspace = true }
 # how each source is recorded, kept in a file (TL-296)
 serde = { workspace = true }
 serde_json = { workspace = true }

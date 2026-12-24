@@ -61,7 +61,7 @@ A word in capitals stands for a value of an earlier answer.
 
    Kinds for a track: `event-table`, `event-histogram`, `spectrum-view`; for a pair of series, `xy-view`. Kinds for a device:
    `device-api` (all of its commands), `device-firmware`, `device-log`, `uart-terminal`, `i2c-commander`, `gpio-bank`,
-   `audio-input`, `portwright-power`, `portwright-meter`, `portwright-pd`, `portwright-pins`, `portwright-inputs`,
+   `portwright-power`, `portwright-meter`, `portwright-pd`, `portwright-pins`, `portwright-inputs`,
    `portwright-settings`, `portwright-info`. `agent` is a tile like yours.
    `script` is a tile where a script is written, run and stopped.
 

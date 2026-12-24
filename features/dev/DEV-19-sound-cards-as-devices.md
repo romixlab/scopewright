@@ -20,7 +20,7 @@ tests:
   - crates/product/scopewright/tests/it/sound_card.rs
   - crates/ui/sw_devices_ui/tests/it/sound.rs
   - crates/product/scopewright/tests/it/devices.rs
-related: [DEV-20]
+related: [REC-1, REC-13]
 ---
 
 Each capture endpoint of a sound card is listed beside the hub's devices and opened as a mount of eventfull's
@@ -28,7 +28,7 @@ Each capture endpoint of a sound card is listed beside the hub's devices and ope
 hardware setup. `capture.record` takes its `samples` stream: the take runs on a thread through `eventfull_audio_record`
 and joins the recording's tape as a run of its own, what it tells served with the endpoint's notices. On Windows the app
 lists them through WASAPI exclusive, on Linux through ALSA `hw:` devices (eventfull AUD-10), taking the card from
-PipeWire through the device reservation while a take runs. Its dedicated view is the audio input panel (DEV-20).
+PipeWire through the device reservation while a take runs. It records from the Record panel (REC-1).
 
 - `SoundPort` wraps the hub's port: key `sound:<endpoint id>`, product the device's name, location the endpoint's;
   a recording reaches the open endpoint through `HubPort::sound` (`sw_devices/src/sound.rs`). A take opens through

@@ -1,8 +1,14 @@
 ---
 id: REC-13
 title: Listening before a recording
-status: planned
+status: done
 summary: The panel listens to a sound card while it is visible and no other program uses the card, and lets it go after.
+code:
+  - crates/domain/sw_devices/src/sound/listen.rs
+  - crates/ui/sw_record_ui/src/follow.rs
+tests:
+  - crates/domain/sw_devices/tests/it/listen.rs
+  - crates/ui/sw_record_ui/tests/it/states.rs
 related: [REC-2, REC-16, DEV-19]
 ---
 

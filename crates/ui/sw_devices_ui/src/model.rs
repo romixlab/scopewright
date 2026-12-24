@@ -7,7 +7,7 @@ use std::sync::Arc;
 use sw_api::Caller;
 use sw_api::sw_api_types::{DeviceKeyOwned, RoleBindingOwned, RoleOwned, WidgetRefOwned};
 use sw_api::sw_devices_api::{DeviceInfoOwned, DeviceRoute, DeviceSourcesOwned, HubError, LABEL_MAX};
-use sw_panels::{AUDIO_INPUT, DEVICE_API, Failed, WidgetKind, open_widget, views_of};
+use sw_panels::{DEVICE_API, Failed, WidgetKind, open_widget, views_of};
 use sw_tree::Reached;
 use sw_tree::walk::trait_of;
 use ve_theme::Tone;
@@ -67,8 +67,13 @@ pub(crate) enum Command {
     Pin(RoleOwned, bool),
     /// Set or remove a device's label.
     Label(DeviceKeyOwned, Option<Label>),
-    /// Open a role's device, and the dedicated view of its API's root trait unless the layout has one on the role.
-    Connect(RoleOwned),
+    /// Open a role's device.
+    Connect {
+        role: RoleOwned,
+        /// Whether to open the dedicated view of its API's root trait too, unless the layout has one on the role. Not for
+        /// a sound card: the Record panel shows its input (REC-20).
+        opens_view: bool,
+    },
     /// Close a role's device.
     Disconnect(RoleOwned),
     /// Blink a role's device.
@@ -88,10 +93,8 @@ pub(crate) enum Command {
 pub(crate) enum Open {
     /// The generic view of the role's device (DEV-5).
     Api(RoleOwned),
-    /// The dedicated view of the root trait of the role's device's API, such as a sound card's audio input panel.
+    /// The dedicated view of the root trait of the role's device's API.
     View(RoleOwned),
-    /// The audio input panel, with or without its sound card (DEV-19).
-    AudioInput(RoleOwned),
 }
 
 /// What a finished call gives the panel.
@@ -143,7 +146,9 @@ pub(crate) fn send(
             Command::Bind(role, device) => area.bind(&cx, role, device).await,
             Command::Pin(role, pinned) => area.pin(&cx, role, pinned).await,
             Command::Label(device, text) => area.label(&cx, device, text).await,
-            Command::Connect(role) => return Ok(Done::Sent { what, key, result: connect(&api, &cx, role).await }),
+            Command::Connect { role, opens_view } => {
+                return Ok(Done::Sent { what, key, result: connect(&api, &cx, role, opens_view).await });
+            }
             Command::Disconnect(role) => area.disconnect(&cx, role).await,
             Command::Identify(role) => area.identify(&cx, role).await,
             Command::Remove(role) => area.remove(&cx, role).await,
@@ -159,8 +164,7 @@ pub(crate) fn send(
 }
 
 /// Opens `view` in the current layout. The generic and the dedicated view connect the device of their role first, as
-/// Reconnect does (DEV-17): they would otherwise show "No device connected" until Reconnect was clicked. The audio
-/// input panel of a role without a card opens as it is: it says itself what its role lacks.
+/// Reconnect does (DEV-17): they would otherwise show "No device connected" until Reconnect was clicked.
 async fn open(api: &Caller, cx: &CallContext, view: Open) -> Result<(), String> {
     match view {
         Open::Api(role) => {
@@ -174,7 +178,6 @@ async fn open(api: &Caller, cx: &CallContext, view: Open) -> Result<(), String> 
                 None => Err(format!("the API of {} has no dedicated view", role.0.as_str())),
             }
         }
-        Open::AudioInput(role) => open_widget(api, AUDIO_INPUT, role, "").await,
     }
 }
 
@@ -212,8 +215,11 @@ pub(crate) async fn listed(api: &Caller, cx: &CallContext) -> Result<Vec<DeviceI
     Ok(api.hub().devices(cx).await.map_err(|e| e.to_string())?.into_inner())
 }
 
-/// Connects the device of `role` and opens its dedicated view once (DEV-20).
-async fn connect(api: &Caller, cx: &CallContext, role: RoleOwned) -> Result<(), String> {
+/// Connects the device of `role` and, where the click `opens_view`, opens its dedicated view once (DEV-20).
+async fn connect(api: &Caller, cx: &CallContext, role: RoleOwned, opens_view: bool) -> Result<(), String> {
+    if !opens_view {
+        return api.hub().connect(cx, role).await.map_err(|e| e.to_string());
+    }
     let role = connected(api, cx, role).await?;
     open_view_once(api, cx, role).await
 }

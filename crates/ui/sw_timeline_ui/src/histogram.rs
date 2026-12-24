@@ -5,15 +5,15 @@
 //! The values are read a share of events per frame, and the histogram follows a track that grows.
 
 use crate::linked::{self, Bound, Follow, Reading};
+use crate::live::{self, Growth};
 use eventfull_timeline::histogram::{HistogramResponse, HistogramView};
 use eventfull_timeline::theme::Theme;
 use eventfull_view::histogram::{Quantity, Scale, Settings, TrackValues};
 use eventfull_view::table::TableError;
 use serde::{Deserialize, Serialize};
-use std::time::Duration;
 use sw_api_types::TrackRef;
+use sw_api_types::ww_si::Count;
 use sw_api_types::ww_si::units::Item;
-use sw_api_types::ww_si::{Count, Millis};
 use sw_capture::Captures;
 use sw_capture::eventfull_store::StoreError;
 use sw_commands::Commands;
@@ -29,8 +29,6 @@ pub const EVENT_HISTOGRAM: &str = "event-histogram";
 const TITLE: &str = "Histogram";
 /// The most events read in one frame.
 const READ_PER_FRAME_MAX: Count<Item, u64> = Count::new(50_000);
-/// How often a histogram that read every event looks whether its track grew.
-const GROWTH_CHECK: Millis<u64> = Millis::new(1_000);
 
 inventory::submit!(WidgetKind {
     kind: EVENT_HISTOGRAM,
@@ -66,6 +64,8 @@ pub struct HistogramWidget {
 /// A histogram on its track.
 struct Shown {
     reading: Reading,
+    /// Wakes the window as the track grows.
+    growth: Growth,
     view: HistogramView,
     /// What it can count: the numbers the track's first event lists, then durations and gaps.
     choices: Vec<Quantity>,
@@ -148,6 +148,7 @@ impl Shown {
         let view = HistogramView::new(&reading.context(ctx), settings(log_log));
         Ok(Self {
             reading,
+            growth: Growth::default(),
             view,
             choices,
             values,
@@ -216,8 +217,10 @@ impl Shown {
         }
     }
 
-    /// Reads a share of the events and shows the histogram.
-    fn ui(&mut self, ui: &mut egui::Ui, log_log: &mut bool) {
+    /// Reads a share of the events, their track in the store of `captures`, and shows the histogram.
+    fn ui(&mut self, ui: &mut egui::Ui, captures: &Captures, log_log: &mut bool) {
+        let drawing = linked::draws(ui.ctx(), self.reading.clock.key());
+        self.growth.follow(ui.ctx(), captures, &[self.reading.track.run]);
         match self.read() {
             Ok(whole) => {
                 self.failed = None;
@@ -226,7 +229,10 @@ impl Shown {
                     ui.ctx().request_repaint();
                 }
             }
-            Err(error) => self.failed = Some(error),
+            Err(error) => {
+                self.failed = Some(error);
+                live::retry(ui.ctx());
+            }
         }
         // A track opened empty lists its numbers once its first event came.
         if !self.choices.iter().any(|q| matches!(q, Quantity::Field(_)))
@@ -235,14 +241,13 @@ impl Shown {
         {
             self.choices = choices;
         }
-        ui.ctx().request_repaint_after(Duration::from_millis(GROWTH_CHECK.get()));
-        linked::drew(ui.ctx(), self.reading.clock.key());
         self.controls(ui, log_log);
         let theme = if ui.visuals().dark_mode { Theme::DARK } else { Theme::LIGHT };
         let rect = ui.available_rect_before_wrap();
         let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect));
         self.response = Some(self.view.show(&mut child, rect, &theme, &self.values));
         ui.advance_cursor_after_rect(rect);
+        drawing.end(ui.ctx());
     }
 }
 
@@ -310,7 +315,7 @@ impl Widget for HistogramWidget {
             .get_or_insert_with(|| Shown::open((commands, &captures), ui.ctx(), bound.track(), wanted));
         match shown {
             Ok(shown) => {
-                shown.ui(ui, &mut self.log_log);
+                shown.ui(ui, &captures, &mut self.log_log);
                 shown.values.quantity().name().clone_into(&mut self.quantity);
             }
             Err(error) => {

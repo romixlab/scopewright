@@ -10,7 +10,7 @@ use exact_units::Count;
 use exact_units::units::{Frame, Item};
 use std::collections::BTreeMap;
 use sw_api::Caller;
-use sw_api::sw_devices_api::SOUND_KEY_PREFIX;
+use sw_api::sw_devices_api::{DeviceInfoOwned, Hub as _, SOUND_KEY_PREFIX};
 
 /// What a role's card says of the take it writes.
 #[derive(Debug, Clone, PartialEq)]
@@ -23,15 +23,29 @@ pub struct Taking {
     pub running: bool,
 }
 
-/// The roles that have a sound endpoint of this PC.
+/// A sound card under a role.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NamedCard {
+    /// The role it is bound to.
+    pub role: String,
+    /// What a person knows it by: their own name of it, else the card's.
+    pub name: String,
+}
+
+/// The sound cards of this PC that have a role.
 ///
 /// # Errors
 ///
 /// The gate's or the hub's refusal, in words.
-pub async fn roles(api: Caller) -> Result<Vec<String>, String> {
+pub async fn cards(api: Caller) -> Result<Vec<NamedCard>, String> {
     let devices = api.hub().devices(&api.cx()).await.map_err(|e| e.to_string())?.into_inner();
     let sound = devices.into_iter().filter(|device| device.key.0.starts_with(SOUND_KEY_PREFIX));
-    Ok(sound.filter_map(|device| device.role).map(|role| role.0.into_inner()).collect())
+    let card = |device: DeviceInfoOwned| {
+        let name = device.label.map_or_else(|| device.product.as_str().to_owned(), |label| label.as_str().to_owned());
+        let role = device.role?.0.into_inner();
+        Some(NamedCard { name: if name.is_empty() { role.clone() } else { name }, role })
+    };
+    Ok(sound.filter_map(card).collect())
 }
 
 /// The take the card of `role` writes or wrote last; `None` without a card or a take.

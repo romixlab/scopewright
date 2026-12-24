@@ -12,7 +12,7 @@ use eventfull_view::table::TableError;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Arc;
-use sw_across::{Across, Viewers, WindowId};
+use sw_across::{Across, Versions};
 use sw_api::sw_api_types::WidgetSourceOwned;
 use sw_api_types::{RunId, SessionId, TrackId, TrackRef};
 use sw_capture::eventfull_store::{EventReads, HeldRun, Store, StoreError};
@@ -32,10 +32,8 @@ struct Linked(HashMap<u64, OnClock>);
 /// The view context of one clock.
 struct OnClock {
     context: ViewContext,
-    /// The windows with a view of it.
-    viewers: Viewers,
-    /// The version of the context these windows were last woken for.
-    told: u64,
+    /// The version of it that each window with a view shows.
+    shown: Versions,
 }
 
 /// The view context on `clock` that the views of every window share: made at the first call for that clock. Views of
@@ -46,26 +44,49 @@ pub fn view_context(ctx: &egui::Context, clock: ClockKey) -> ViewContext {
 
 impl Linked {
     fn on(&mut self, clock: ClockKey) -> &mut OnClock {
-        self.0.entry(clock.0).or_insert_with(|| {
-            let context = ViewContext::new(clock);
-            OnClock { told: context.version(), context, viewers: Viewers::default() }
-        })
+        self.0
+            .entry(clock.0)
+            .or_insert_with(|| OnClock { context: ViewContext::new(clock), shown: Versions::default() })
     }
 }
 
-/// Says that the window of `ctx` drew a view on `clock`. What the view changed for the others wakes the other windows
-/// that show one, each at its own rate. Call it after the view has drawn.
-pub(crate) fn drew(ctx: &egui::Context, clock: ClockKey) {
-    let across = Across::of(ctx);
-    let moved = across.with(|linked: &mut Linked| {
-        let on = linked.on(clock);
-        on.viewers.show(ctx);
-        let version = on.context.version();
-        (core::mem::replace(&mut on.told, version) != version).then(|| on.viewers.clone())
-    });
-    if let Some(viewers) = moved {
-        across.wake(&viewers, Some(WindowId::of(ctx)));
+/// A view on `clock` that the window of `ctx` starts to draw, from what the views share now. Call it before the view
+/// takes anything from the context, and [Drawing::end] after it has drawn.
+#[must_use = "the windows are woken at its end"]
+pub(crate) fn draws(ctx: &egui::Context, clock: ClockKey) -> Drawing {
+    let from = Across::of(ctx).with(|linked: &mut Linked| linked.on(clock).context.version());
+    Drawing { clock, from }
+}
+
+/// A view being drawn ([draws]).
+pub(crate) struct Drawing {
+    clock: ClockKey,
+    /// The version of the context as it started.
+    from: u64,
+}
+
+impl Drawing {
+    /// The window of `ctx` drew the view. Every window whose views show less than what is shared now is woken, whoever
+    /// changed it, each at its own rate.
+    pub(crate) fn end(self, ctx: &egui::Context) {
+        let across = Across::of(ctx);
+        let behind = across.with(|linked: &mut Linked| {
+            let on = linked.on(self.clock);
+            let now = on.context.version();
+            on.shown.drew(ctx, self.from, now)
+        });
+        across.wake(&behind, None);
     }
+}
+
+/// Wakes every window whose views show less than what is shared on `clock`: for a change by a view that is not drawn.
+pub(crate) fn wake_behind(ctx: &egui::Context, clock: ClockKey) {
+    let across = Across::of(ctx);
+    let behind = across.with(|linked: &mut Linked| {
+        let on = linked.on(clock);
+        on.shown.behind(on.context.version())
+    });
+    across.wake(&behind, None);
 }
 
 /// The project a view of a run reads, followed as the stores move (PLAT-8): its own session while that holds the run,
@@ -248,7 +269,8 @@ impl Reading {
         let shift = shift_of(captures, counts)?.ok_or(TableError::OtherClock { track: track.track, clock: counts })?;
         let held = store.read_run(track.run)?;
         let decoder = commands.item_decoders().for_run_track(&def.items, RunAt::new(track.run, &held));
-        Ok(Self { store, track, decoder, label: def.label.clone(), clock, shift })
+        let label = crate::names::lane_name(captures, track.track);
+        Ok(Self { store, track, decoder, label, clock, shift })
     }
 
     /// The run of the track, held for reading.
