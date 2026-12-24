@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use sw_actors::{Connection, Joining, Tile, Trust};
 use sw_api::Scopewright as _;
 use sw_api_types::{ActorKind, Face, TapeRun};
-use sw_commands::{Clock as _, ExportProgramRow, Tasks};
+use sw_commands::{Clock as _, ExportProgramRow, HeldTasks, Tasks};
 use sw_layouts_api::Layouts as _;
 use sw_session_api::{
     ExportModuleState, ExportWhatOwned, Exports as _, JobId, JobStateOwned, Jobs as _, Project as _, Session as _, SessionError,
@@ -31,6 +31,8 @@ const PROGRAM: &str = env!("CARGO_BIN_EXE_sw_bad_export");
 const MODULE: &str = "tech.vhrd.bad-export";
 /// The name of the work that writes an export.
 const EXPORT_TASK: &str = "sw-export";
+/// The name of the work that looks for programs and changes what is allowed.
+const PROGRAMS_TASK: &str = "sw-export-programs";
 /// As good as never: a test that waits this long has failed.
 const NEVER: Duration = Duration::from_secs(60);
 /// Longer than [NEVER]: a program that ends within it was not ended by the limit of an answer.
@@ -65,7 +67,14 @@ impl Tasks for ExportsApart {
 
 /// A bench with the program in the person's folder, looked for and not allowed; and a spectrum to export.
 async fn installed() -> (Bench, ExportWhatOwned) {
-    let bench = Bench::on_files_on(Arc::new(ExportsApart(tokio::runtime::Handle::current())));
+    let bench = installed_on(Arc::new(ExportsApart(tokio::runtime::Handle::current())));
+    let what = spectrum(&bench).await;
+    (bench, what)
+}
+
+/// A bench on `tasks` with the program in the person's folder, and the look for it asked for.
+fn installed_on(tasks: Arc<dyn Tasks>) -> Bench {
+    let bench = Bench::on_files_on(tasks);
     let folder = module_folder(&bench);
     std::fs::create_dir_all(&folder).expect("a folder of the scratch folder");
     let program = folder.join(format!("export_bad{}", std::env::consts::EXE_SUFFIX));
@@ -76,8 +85,7 @@ async fn installed() -> (Bench, ExportWhatOwned) {
         .commands
         .use_export_settings(&ExportsSettings { answer_max: NO_LIMIT, ..ExportsSettings::default() });
     bench.commands.use_export_programs(Relay { program: PROGRAM.into(), command: "relay".into() });
-    let what = spectrum(&bench).await;
-    (bench, what)
+    bench
 }
 
 /// [installed], and allowed by the person, also where this system protects nothing.
@@ -264,6 +272,27 @@ async fn a_forgotten_program_is_new() {
     bench.commands.forget_export_program(MODULE.to_owned());
     let (_, standing) = row(&bench).module.expect("it reads");
     assert_eq!(standing, Standing::New);
+}
+
+/// An agent may ask for the list again and again: each time the programs are read, and what the person clicks then waits
+/// for the end of it.
+#[tokio::test]
+async fn a_change_during_a_look_is_made_after_it() {
+    let rest = Arc::new(ExportsApart(tokio::runtime::Handle::current()));
+    let held = Arc::new(HeldTasks::new(PROGRAMS_TASK, rest));
+    let bench = installed_on(held.clone());
+    held.take().expect("the first look").await;
+    let (file, _) = row(&bench).module.expect("it reads");
+
+    bench.commands.look_for_export_programs();
+    let grants = Grants { unprotected: true, ..Grants::default() };
+    bench.commands.allow_export_program(PersonsAct::by_the_person(), file, grants);
+    let (_, standing) = row(&bench).module.expect("it reads");
+    assert_eq!(standing, Standing::New, "the look still runs");
+    held.take().expect("the second look").await;
+    let (_, standing) = row(&bench).module.expect("it reads");
+    assert_eq!(standing, Standing::Allowed(grants));
+    assert!(!held.has_held() && !bench.commands.export_programs().is_looking, "nothing is left to do");
 }
 
 /// What came of `call`, each approval it asks for given by the person.

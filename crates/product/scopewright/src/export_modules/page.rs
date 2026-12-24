@@ -73,9 +73,9 @@ pub(super) fn ui(ctx: &egui::Context, ui: &mut egui::Ui) {
     for (at, row) in shown.programs.iter().enumerate() {
         ui.push_id(("export-program", at), |ui| {
             ui.separator();
-            act = program(ui, row, off).or(act.take());
+            act = program(ui, row).or(act.take());
             let is_asked = |asking: &&mut Asking| row.module.as_ref().is_ok_and(|(file, _)| file == asking.file());
-            let answer = kept.asking.as_mut().filter(is_asked).and_then(|asking| asking.ui(ui, off));
+            let answer = kept.asking.as_mut().filter(is_asked).and_then(|asking| asking.ui(ui));
             match answer {
                 Some(Answer::Allow) => {
                     if let Some(asking) = kept.asking.take() {
@@ -114,7 +114,7 @@ fn head(ui: &mut egui::Ui, off: Option<&str>) -> Option<Act> {
 }
 
 /// The program of `row`, and what a click on it asks for.
-fn program(ui: &mut egui::Ui, row: &ExportProgramRow, off: Option<&str>) -> Option<Act> {
+fn program(ui: &mut egui::Ui, row: &ExportProgramRow) -> Option<Act> {
     let (file, standing) = match &row.module {
         Ok(module) => module,
         Err(why) => {
@@ -147,10 +147,10 @@ fn program(ui: &mut egui::Ui, row: &ExportProgramRow, off: Option<&str>) -> Opti
         ui.label(why);
     }
     let taken = match standing {
-        Standing::Allowed(grants) => allowed(ui, file, grants, off),
+        Standing::Allowed(grants) => allowed(ui, file, grants),
         _ => None,
     };
-    let button = |ui: &mut egui::Ui| buttons(ui, (file, standing), row.refusal.as_deref().or(off), off);
+    let button = |ui: &mut egui::Ui| buttons(ui, (file, standing), row.refusal.as_deref());
     ui.horizontal_wrapped(button).inner.or(taken)
 }
 
@@ -172,7 +172,7 @@ fn state(standing: &Standing, is_refused: bool) -> (&'static str, Tone, &'static
 }
 
 /// What the program of `file` has of what it asks for, each with a button that takes it back.
-fn allowed(ui: &mut egui::Ui, file: &ModuleFile, grants: &Grants, off: Option<&str>) -> Option<Act> {
+fn allowed(ui: &mut egui::Ui, file: &ModuleFile, grants: &Grants) -> Option<Act> {
     let asked_for = file.shape.needs.permissions.iter().filter(|permission| grants.covers(&permission.kind));
     let given = asked_for.filter_map(|permission| Some((asked(&permission.kind), tip(&permission.kind), grant(&permission.kind)?)));
     let everything = grants.unprotected.then(|| {
@@ -187,7 +187,7 @@ fn allowed(ui: &mut egui::Ui, file: &ModuleFile, grants: &Grants, off: Option<&s
         ui.push_id(("grant", at), |ui| {
             ui.horizontal_wrapped(|ui| {
                 Tip::new("Allowed").text(about).show(ui.label(&what));
-                let button = ActionButton::new("Take back", format!("{what}: not from the program's next start on")).disabled_because(off);
+                let button = ActionButton::new("Take back", format!("{what}: not from the program's next start on"));
                 if ui.add(button).clicked() {
                     taken = Some(Act::TakeBack(file.shape.module.clone(), grant));
                 }
@@ -208,8 +208,8 @@ fn grant(kind: &PermissionKindOwned) -> Option<Grant> {
     }
 }
 
-/// The buttons under a program: to be asked about it, off for `no_ask`, and to forget it, off for `no_forget`.
-fn buttons(ui: &mut egui::Ui, (file, standing): (&ModuleFile, &Standing), no_ask: Option<&str>, no_forget: Option<&str>) -> Option<Act> {
+/// The buttons under a program: to be asked about it, off for `no_ask`, and to forget it.
+fn buttons(ui: &mut egui::Ui, (file, standing): (&ModuleFile, &Standing), no_ask: Option<&str>) -> Option<Act> {
     let ask = match standing {
         Standing::Allowed(_) => ActionButton::new("Change…", "Shows what it asks for, to allow more or less of it"),
         _ => ActionButton::new("Allow…", "Shows what it asks for, before anything is started"),
@@ -219,7 +219,7 @@ fn buttons(ui: &mut egui::Ui, (file, standing): (&ModuleFile, &Standing), no_ask
         .clicked()
         .then(|| Act::Ask(Asking::new(file.clone(), standing)));
     let known = matches!(standing, Standing::Allowed(_) | Standing::Lacking { .. } | Standing::Changed { .. });
-    let why = no_forget.or((!known).then_some("You have not allowed it"));
+    let why = (!known).then_some("You have not allowed it");
     let forget = ActionButton::new("Forget", "Takes back all you allowed of this id; the program is new again").disabled_because(why);
     ui.add(forget).clicked().then(|| Act::Forget(file.shape.module.clone())).or(ask)
 }

@@ -11,6 +11,7 @@ use eventfull_module_host::{
     find, path_text,
 };
 use futures_lite::future::{block_on, or};
+use std::collections::VecDeque;
 use std::ffi::OsStr;
 use std::io;
 use std::path::Path;
@@ -34,6 +35,8 @@ const MEMORY_DEFAULT: Bytes<u64> = Bytes::new(1 << 30);
 const MEMORY_MAX: Bytes<u64> = Bytes::new(8 << 30);
 /// Time between two looks at whether an export is to stop.
 const STOP_EVERY: Millis<u64> = Millis::new(50);
+/// The changes of the person that may wait for a look to end.
+const CHANGES_MAX: usize = 64;
 /// The threads that serve the links to the programs.
 const THREADS: usize = 2;
 
@@ -74,9 +77,27 @@ pub(super) struct Kept {
     shown: Mutex<ExportPrograms>,
     /// Whether a look or a change runs. One at a time: each reads every program whole.
     busy: AtomicBool,
+    /// What the person changed while a look ran, done by who has the turn. A look an agent asks for delays a change and
+    /// never loses it.
+    waiting: Mutex<VecDeque<Change>>,
     /// How long a program may take to answer a call; the settings' own until the app gives them.
     answer_max: Mutex<Option<Secs<u32>>>,
 }
+
+impl Kept {
+    /// Lets `change` wait for the turn; `false` where too many do.
+    fn wait(&self, change: Change) -> bool {
+        let mut waiting = locked(&self.waiting);
+        let has_room = waiting.len() < CHANGES_MAX;
+        if has_room {
+            waiting.push_back(change);
+        }
+        has_room
+    }
+}
+
+/// A change of what the person allowed.
+type Change = Box<dyn FnOnce(&mut AllowList) -> Result<(), String> + Send>;
 
 /// A program found, without what the person allowed.
 struct One {
@@ -255,7 +276,10 @@ impl ExportModules {
     /// Reads what lies in the module folders and what the person allowed. Whether that changed what is listed. It takes
     /// seconds. Without a host, or while another look runs, nothing is read.
     pub(crate) fn look(self: &Arc<Self>) -> bool {
-        self.begin().is_some_and(|busy| busy.look())
+        self.begin().is_some_and(|busy| {
+            let is_changed = busy.look();
+            busy.finish() || is_changed
+        })
     }
 
     /// Takes what was `found` with the `list` as the modules in use and as what the window shows, `notice` before what
@@ -308,8 +332,27 @@ impl Busy {
         self.0.take(host, read_list(&host.places), None)
     }
 
+    /// Makes the changes that wait, then ends the turn. Whether what is listed changed.
+    fn finish(self) -> bool {
+        let modules = Arc::clone(&self.0);
+        let mut is_changed = false;
+        let mut turn = Some(self);
+        while let Some(busy) = turn {
+            loop {
+                let next = locked(&modules.programs.waiting).pop_front();
+                let Some(change) = next else { break };
+                is_changed |= busy.change(change);
+            }
+            drop(busy);
+            // one that came between the last look at them and the end of the turn has nobody else
+            let is_left = !locked(&modules.programs.waiting).is_empty();
+            turn = if is_left { modules.begin() } else { None };
+        }
+        is_changed
+    }
+
     /// Changes the list by `change`, and what is in use with it. Whether what is listed changed.
-    fn change(&self, change: impl FnOnce(&mut AllowList) -> Result<(), String>) -> bool {
+    fn change(&self, change: Change) -> bool {
         let Some(host) = self.0.programs.host.get() else {
             return false;
         };
@@ -370,43 +413,51 @@ impl Commands {
 
     /// Allows the program of `file` what `grants` say, by the person's `act`. It holds for these very files.
     pub fn allow_export_program(&self, act: PersonsAct, file: ModuleFile, grants: Grants) {
-        self.in_background(move |busy| busy.change(|list| list.allow(act, &file, grants).map_err(|e| format!("Not allowed: {e}"))));
+        self.change_programs(Box::new(move |list| list.allow(act, &file, grants).map_err(|e| format!("Not allowed: {e}"))));
     }
 
     /// Takes `grant` back from the program of `module`, from its next start on.
     pub fn take_back_from_export_program(&self, module: String, grant: Grant) {
-        self.in_background(move |busy| {
-            busy.change(|list| {
-                list.take_back(&module, grant);
-                Ok(())
-            })
-        });
+        self.change_programs(Box::new(move |list| {
+            list.take_back(&module, grant);
+            Ok(())
+        }));
     }
 
     /// Forgets that the person allowed `module`: it is new again.
     pub fn forget_export_program(&self, module: String) {
-        self.in_background(move |busy| {
-            busy.change(|list| {
-                list.forget(&module);
-                Ok(())
-            })
-        });
+        self.change_programs(Box::new(move |list| {
+            list.forget(&module);
+            Ok(())
+        }));
     }
 
-    /// Runs `work` off this thread, unless a look or a change runs already: the window has its buttons off then.
+    /// Makes `change` off this thread, after the look that may run.
+    fn change_programs(&self, change: Change) {
+        let kept = &self.process.export_modules.programs;
+        if !kept.wait(change) {
+            locked(&kept.shown).notice = Some("Too many changes wait for the programs to be read. Try again in a moment.".to_owned());
+        }
+        self.in_background(|_busy| false);
+    }
+
+    /// Runs `work` and the changes that wait off this thread, unless a look or a change runs already: that one makes the
+    /// changes then.
     fn in_background(&self, work: impl FnOnce(&Busy) -> bool + Send + 'static) {
         let modules = &self.process.export_modules;
         let Some(busy) = modules.begin() else { return };
         let process = Arc::downgrade(&self.process);
         let run = Box::new(move || {
-            let is_changed = work(&busy);
-            drop(busy);
+            let is_worked = work(&busy);
+            let is_changed = busy.finish() || is_worked;
             if let Some(process) = process.upgrade().filter(|_| is_changed) {
                 process.note(ChangeKind::Sessions);
             }
         });
         if let Err(error) = self.process.tasks.blocking(TASK, run) {
-            locked(&modules.programs.shown).notice = Some(format!("The export programs are not read: {error}"));
+            // told as not done, so they are not made later
+            locked(&modules.programs.waiting).clear();
+            locked(&modules.programs.shown).notice = Some(format!("The export programs are neither read nor changed: {error}"));
         }
     }
 }

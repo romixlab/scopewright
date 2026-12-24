@@ -98,8 +98,8 @@ impl Asking {
             .then_some("This system can't keep it out of your files: switch on that you accept this first")
     }
 
-    /// Shows the question; the person's answer, once they click one. `off` says why nothing can be allowed now.
-    pub(super) fn ui(&mut self, ui: &mut egui::Ui, off: Option<&str>) -> Option<Answer> {
+    /// Shows the question; the person's answer, once they click one.
+    pub(super) fn ui(&mut self, ui: &mut egui::Ui) -> Option<Answer> {
         ui.group(|ui| {
             Tip::new("Id")
                 .text("The program's id. Compare it with what the place you got the program from says")
@@ -111,7 +111,7 @@ impl Asking {
             if self.grants != before {
                 self.look_what_is_open();
             }
-            let lacks = off.or(self.lacks());
+            let lacks = self.lacks();
             ui.horizontal_wrapped(|ui| {
                 let not = ui.add(ActionButton::new("Cancel", "Changes nothing")).clicked().then_some(Answer::Not);
                 let allow = ActionButton::new("Allow", "Allows these very files what is switched on; other files ask again");
