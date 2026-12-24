@@ -207,6 +207,7 @@ fn noun(info: &TrackInfoOwned) -> Noun {
         TrackKind::Spans if info.source.is_some() && info.name.starts_with(I2C_LABEL) => ("transfer", "transfers"),
         TrackKind::Points => ("event", "events"),
         TrackKind::Series => ("sample", "samples"),
+        TrackKind::Grid => ("time step", "time steps"),
         TrackKind::State => ("value", "values"),
         _ => ITEMS,
     }

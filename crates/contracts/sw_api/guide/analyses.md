@@ -1,8 +1,8 @@
 # Analyses and decoders
 
-An analysis runs as a job over a track and draws its result as a lane under it, for the person to see. Its values cannot
-be read over the tools yet: count and measure with `capture.items` and `capture.measure` (topic `find`), and start an
-analysis to show something.
+An analysis runs as a job over a track and draws its result as a lane under it, for the person to see. The result is a
+track of `capture.tracks`, whose `computed_from` names what it read; its items read like any other's (topic `find`). To
+count or measure once, `capture.measure` needs no analysis.
 
 1. The tracks: TRACK is an events track, SERIES one of kind Series.
 

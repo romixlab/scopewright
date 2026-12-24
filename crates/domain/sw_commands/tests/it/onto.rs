@@ -70,8 +70,13 @@ async fn a_file_placed_at_a_time_lies_on_the_earlier_files_track() {
     assert_eq!(layers(&bench, track.track), vec![at.run, placed.run], "both shown, the placed one on top");
     let filter = TrackFilterOwned { tape: None, source: None, name: None };
     let page = bench.served.capture().tracks(&Bench::person(), filter, None, 10).await.expect("the tracks");
-    let names: Vec<_> = page.tracks.iter().map(|info| info.name.as_str()).collect();
-    assert!(names.contains(&"Sound second.wav"), "the placed run's track is named by its own file: {names:?}");
+    let told = page.tracks.iter().map(|info| (info.name.as_str(), info.file.as_ref().map(|file| file.as_str())));
+    let told: Vec<_> = told.collect();
+    assert_eq!(
+        told,
+        [("Sound", Some("first.wav")), ("Sound", Some("second.wav"))],
+        "one lane, each run its own file"
+    );
 }
 
 /// Appended, a file starts where the last run on the track ends; again, after that one.

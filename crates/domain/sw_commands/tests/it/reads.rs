@@ -134,7 +134,7 @@ async fn tracks_are_the_streams_and_the_lanes_of_the_acts() {
         ("plug.current", TrackKind::Series, true),
         ("plug.port", TrackKind::State, true),
         ("console[0].received", TrackKind::Points, true),
-        ("Who roman", TrackKind::Spans, false),
+        ("Who", TrackKind::Spans, false),
     ];
     assert_eq!(seen, expected, "each stream recorded, then who did what");
     assert!(tracks.iter().all(|info| info.track.run == tape.run), "{tracks:?}");

@@ -19,6 +19,7 @@ mod device;
 mod events;
 mod files;
 mod head;
+mod lanes;
 mod origin;
 pub mod project_file;
 mod record;
@@ -161,6 +162,8 @@ pub struct Captures {
     drops: bool,
     /// The API bundles every run carries: those of the item crates the app writes.
     bundles: Vec<Carried>,
+    /// The lanes of the store, for their names.
+    lanes: lanes::Lanes,
 }
 
 impl Captures {
@@ -331,6 +334,7 @@ impl Captures {
         let wall = clocks::wall().map_err(CaptureError::Clock)?;
         let placement = Arc::new(RwLock::new(Arc::new(placement)));
         Ok(Self {
+            lanes: lanes::Lanes::of(&store),
             store: Arc::new(store),
             session,
             clock,

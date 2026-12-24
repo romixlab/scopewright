@@ -60,7 +60,7 @@ impl SpectrumTable {
         };
         let spectrum = sw_sound::spectrum(captures, track, &parts, settings).map_err(refused)?;
         let channels = chosen(asked, spectrum.channels.len())?;
-        let (label, sound) = named(store, run, track);
+        let (label, sound) = named(captures, run, track);
         let columns = columns(&spectrum, &channels, sound);
         let rows = Rows::new(&columns);
         let track = TrackOwned {
@@ -142,13 +142,14 @@ fn chosen(asked: &SpectrumExportOwned, held: usize) -> Result<Vec<usize>, OpenEr
     Ok(chosen)
 }
 
-/// What run `run` calls `track`, and whether it holds a sound.
-fn named(store: &Store, run: RunId, track: TrackId) -> (String, bool) {
-    let described = store.described(run).ok();
+/// The name of the lane of `track`, else what run `run` calls it, and whether it holds a sound.
+fn named(captures: &Captures, run: RunId, track: TrackId) -> (String, bool) {
+    let described = captures.store().described(run).ok();
     let def = described
         .as_ref()
         .and_then(|run| run.tracks.values().find(|def| describe::track_def_id(def) == track));
-    def.map_or_else(|| (format!("track {:#x}", track.0), false), |def| (def.label.clone(), sw_sound::is_sound(def)))
+    let name = captures.lane_name(track).or_else(|| def.map(|def| def.label.clone()));
+    (name.unwrap_or_else(|| format!("track {:#x}", track.0)), def.is_some_and(sw_sound::is_sound))
 }
 
 /// The hertz from a bin to the next as a ratio; `None` for a rate whose parts are too large for one.
