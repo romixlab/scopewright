@@ -4,6 +4,7 @@
 //! each ask into a command of the `scripts` area. The view starts nothing by itself.
 
 mod ask;
+mod card;
 mod drafts;
 mod editor;
 mod left;

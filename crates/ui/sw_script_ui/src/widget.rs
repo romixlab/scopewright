@@ -3,6 +3,7 @@
 //! The layout keeps which script the tile shows and how it is split, never the text.
 
 use crate::ask::{self, Answer};
+use crate::card::Card;
 use crate::drafts::{Since, Typed};
 use crate::editor::Editor;
 use crate::manage::{Manage, Managed};
@@ -18,8 +19,7 @@ use sw_commands::Commands;
 use sw_panels::{Api, Changes, Failed, WidgetKind};
 use sw_script::Table;
 use sw_script_api::{
-    CallListId, OutputLineOwned, ScriptId, ScriptInfoOwned, ScriptRevision, ScriptRunEventOwned, ScriptRunId, ScriptRunOn, ScriptRunOwned,
-    ScriptUse, ScriptsError,
+    OutputLineOwned, ScriptId, ScriptInfoOwned, ScriptRunEventOwned, ScriptRunId, ScriptRunOn, ScriptRunOwned, ScriptUse, ScriptsError,
 };
 use ve_basics::calls::Feed;
 use ve_basics::calls::im_promise::{Follow, Spec};
@@ -149,22 +149,6 @@ enum Missed {
     Some,
     /// The read under way brings it.
     Asked,
-}
-
-/// The list of a script's commands, shown before a run that waits for the person's yes.
-struct Card {
-    on: ScriptRunOn,
-    /// The revision that is to run.
-    revision: ScriptRevision,
-    /// The list as it was first shown: the yes counts for this one alone.
-    list: Option<CallListId>,
-}
-
-impl Card {
-    /// The list a yes given now counts for, with `list` on the screen.
-    fn yes_for(&mut self, list: CallListId) -> CallListId {
-        *self.list.get_or_insert(list)
-    }
 }
 
 /// The tile over the session's commands.
@@ -574,16 +558,5 @@ mod tests {
         assert_eq!(saved, serde_json::json!({ "script": 3, "ratio": 0.5 }));
         let read: ScriptWidget = serde_json::from_value(saved).expect("it is read");
         assert_eq!(read.kept, widget.kept);
-    }
-
-    #[test]
-    fn a_yes_counts_for_the_list_first_shown() {
-        let mut card = Card {
-            on: ScriptRunOn::Session,
-            revision: ScriptRevision(1),
-            list: None,
-        };
-        assert_eq!(card.yes_for(CallListId(7)), CallListId(7));
-        assert_eq!(card.yes_for(CallListId(8)), CallListId(7), "the list grew under the person's hand");
     }
 }
