@@ -48,6 +48,14 @@ fn an_element_of_an_array_of_a_property_is_read_and_written() {
 }
 
 #[test]
+fn a_variable_wins_over_a_device_of_its_name() {
+    let host = Arc::new(FakeHost::new(with_leds()));
+    run("let pw0 = 5; let f = || pw0 += 1; f.call(); if true { pw0 += 1; } print(pw0);", &host).expect("it runs");
+    assert_eq!(host.lines(), ["7"]);
+    assert!(host.calls().is_empty(), "no command is meant");
+}
+
+#[test]
 fn arguments_go_by_name_from_a_map() {
     let host = Arc::new(FakeHost::default());
     run(r#"session.new(#{ name: "bench" });"#, &host).expect("it runs");
