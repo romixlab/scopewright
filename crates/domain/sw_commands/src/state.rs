@@ -100,6 +100,8 @@ pub(crate) struct Session {
     /// The scripts of the process's sessions and what runs them: an analysis may be one (SCR-4).
     scripts: Arc<crate::scripts::Scripting>,
     /// The questions over its project being answered (AI-36).
+    /// What its decoder scripts came to when they were compiled last (DEC-6).
+    pub(crate) decoders: crate::decoders::Details,
     pub(crate) questions: crate::read::Questions,
     /// Wakes the session's keeper ([crate::memory]).
     pub(crate) nudge: Arc<Nudge>,
@@ -201,6 +203,7 @@ impl Session {
             snapshots,
             scripts,
             questions: crate::read::Questions::default(),
+            decoders: crate::decoders::Details::default(),
             nudge: Arc::default(),
             #[cfg(not(target_arch = "wasm32"))]
             spilling: crate::spilling::Moving::default(),

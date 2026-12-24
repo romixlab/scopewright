@@ -376,7 +376,7 @@ fn unready(why: Unready) -> CallError<SessionError> {
     match why {
         Unready::Gone => CallError::Api(SessionError::UnknownDecoder),
         Unready::Waits | Unready::NoLanguage => Error::unavailable(why.to_string()).into(),
-        Unready::Faulty(why) => invalid(0, &why),
+        Unready::Faulty(why) | Unready::Failed(why) => invalid(0, &why),
     }
 }
 
