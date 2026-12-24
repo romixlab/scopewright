@@ -18,8 +18,8 @@ use ww_si::exact_units::units::{Byte, Hertz};
 use ww_si::exact_units::{Fraction, Unit as _};
 use ww_si::prefix::Nano;
 
-/// Why an input another program uses does not record.
-const HELD: &str = "Another program has the input. Take it over, or close that program";
+/// Why an input that another program did not give up does not record.
+const HELD: &str = "Another program holds the input and does not share it: close the input there";
 /// Why an input whose stream takes arguments does not record.
 const ARGUMENTS: &str = "The stream opens only with arguments; open it from the device's API view instead";
 /// Why an input of a device without a stable wire version does not record.
@@ -46,6 +46,9 @@ enum Standing {
     Live,
     Recording,
     Quiet,
+    /// Another program uses it: a recording takes it over, listening leaves it alone.
+    InUse,
+    /// The program that uses it did not give it up.
     Held,
     Waiting,
     Absent,
@@ -58,6 +61,12 @@ impl Standing {
             Self::Live => (ph::PULSE, "live", "The level is measured, nothing is saved.", Tone::Good),
             Self::Recording => (ph::RECORD, "recording", "Samples are being saved.", Tone::Crit),
             Self::Quiet => (ph::EAR_SLASH, "not listening", "The level is not measured now.", Tone::Neutral),
+            Self::InUse => (
+                ph::EAR_SLASH,
+                "not listening",
+                "Another program uses the input, so its level is left alone. Recording takes it over.",
+                Tone::Neutral,
+            ),
             Self::Held => (ph::LOCK, "held", "Another program has the input.", Tone::Warn),
             Self::Waiting => (
                 ph::HOURGLASS,
@@ -117,8 +126,8 @@ pub(crate) fn why_not(drawn: &Drawn<'_>, source: &SourceInfoOwned) -> Option<Str
     match standing(drawn, source) {
         Standing::Absent => Some(format!("{} is not connected: it records once it is back", device(drawn, source))),
         Standing::Waiting => Some(format!("{} is not connected: its recording goes on once it is back", device(drawn, source))),
-        Standing::Held if !drawn.view.take_over.contains(&Key::of(&source.source)) => Some(HELD.to_owned()),
-        Standing::Held | Standing::Live | Standing::Recording | Standing::Quiet => None,
+        Standing::Held => Some(HELD.to_owned()),
+        Standing::InUse | Standing::Live | Standing::Recording | Standing::Quiet => None,
     }
 }
 
@@ -157,7 +166,8 @@ fn standing(drawn: &Drawn<'_>, source: &SourceInfoOwned) -> Standing {
     match heard.or(info) {
         // it stopped, and the next reading has not come
         Some(InputState::Listening | InputState::Recording) => Standing::Live,
-        Some(InputState::Held) => Standing::Held,
+        Some(InputState::Held) if drawn.view.take_over.contains(&Key::of(&source.source)) => Standing::Held,
+        Some(InputState::Held) => Standing::InUse,
         Some(InputState::Waiting) => Standing::Waiting,
         Some(InputState::Absent) => Standing::Absent,
         Some(InputState::Closed | InputState::Unknown(_)) | None => Standing::Quiet,

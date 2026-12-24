@@ -4,6 +4,7 @@ use crate::{panel, power, until};
 use egui::accesskit::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
+use eventfull_audio_in::FakeEndpoint;
 use sw_api::sw_api_types::SourceRefOwned;
 use sw_api::sw_capture_api::CaptureState;
 use sw_api::sw_session_api::SourceKind;
@@ -141,4 +142,47 @@ fn the_round_button_starts_and_stops_one_input() {
     click(&mut h, &stop);
     until(&mut h, "it stopped", |h| h.query_by_label(&start).is_some());
     assert_eq!(bench.state(), CaptureState::Idle, "nothing else recorded");
+}
+
+/// The session whose only input is a card that Reaper uses; `is_held` when Reaper does not give it up.
+fn used_by_reaper(is_held: bool) -> Bench {
+    let mut endpoint = FakeEndpoint::umc202hd().used_by(4_711, "Reaper");
+    endpoint.held = is_held;
+    let bench = Bench::with_card(endpoint);
+    bench.commands.unmount(POWER);
+    bench.commands.unmount(BUS);
+    bench
+}
+
+/// Runs frames until `done` holds, with time between them for the card's own threads.
+fn until_heard(bench: &Bench, h: &mut Harness<'_, RecordPanel>, what: &str, done: impl Fn(&Harness<'_, RecordPanel>) -> bool) {
+    bench.until(what, |_| {
+        h.step();
+        done(h)
+    });
+}
+
+#[test]
+fn record_takes_over_an_input_another_program_uses() {
+    let bench = used_by_reaper(false);
+    let mut h = panel(&bench);
+    until_heard(&bench, &mut h, "the program is named", |h| h.query_by_label_contains("Reaper uses this input").is_some());
+    assert!(h.query_by_label("not listening").is_some(), "its level is left alone");
+    assert!(h.query_by_label("held").is_none(), "nobody asked for it yet, so nobody refused it");
+    assert!(!is_off(&h, RECORD), "a recording takes the input over");
+
+    click(&mut h, RECORD);
+    until_heard(&bench, &mut h, "it records", |_| matches!(bench.state(), CaptureState::Recording { .. }));
+}
+
+#[test]
+fn record_is_off_for_an_input_a_program_does_not_give_up() {
+    let bench = used_by_reaper(true);
+    let mut h = panel(&bench);
+    until_heard(&bench, &mut h, "the program is named", |h| h.query_by_label("Show level").is_some());
+    click(&mut h, "Show level");
+    until_heard(&bench, &mut h, "it is held", |h| h.query_by_label("held").is_some());
+    h.run_steps(2);
+    assert!(is_off(&h, RECORD), "the program was asked and did not give it up");
+    assert!(h.query_by_label_contains("does not share it: close the input there").is_some(), "the reason says what to do");
 }
