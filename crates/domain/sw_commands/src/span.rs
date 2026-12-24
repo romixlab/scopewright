@@ -388,6 +388,7 @@ fn not_begun(error: &TapeError) -> CallError<CaptureError> {
     match error {
         TapeError::TooMany { max } | TapeError::Full { max } => CallError::Api(too_many(*max)),
         TapeError::Moved => wrong_state("another project opened while the span was copied"),
+        TapeError::Capture(sw_capture::CaptureError::Unplaced(_)) => invalid(0, "the range starts before the years a clock reaches"),
         error => internal(error),
     }
 }
