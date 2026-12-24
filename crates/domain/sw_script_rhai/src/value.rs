@@ -6,7 +6,7 @@ use std::cmp::Ordering;
 use std::time::Duration;
 use sw_api_types::{SessionSpan, SessionTime};
 use sw_script::Value;
-use sw_script::decimal::{Decimal, NANO, Worked, finite, in_unit, inverse, kind_of, product, scaled, shortest, sum, written};
+use sw_script::decimal::{Decimal, NANO, Worked, finite, in_unit, inverse, kind_of, number_of, product, scaled, sum, written};
 use sw_script::value::{DEPTH_MAX, time_text};
 use ww_quantity::{DynQuantity, parse_quantity, same_quantity, whole_number};
 use ww_si::Prefix;
@@ -139,13 +139,19 @@ fn app_type(value: &Dynamic) -> Option<Value> {
     quantity.or_else(|| value.read_lock::<SessionTime>().map(|at| Value::Time(*at)))
 }
 
-/// How long `quantity` is.
+/// How long `quantity` is; a longer time than the session's clock holds is its longest.
 pub fn span(quantity: &DynQuantity) -> Result<SessionSpan, String> {
+    let nanos = nanos(quantity)?;
+    let longest = if nanos < 0 { -i64::MAX } else { i64::MAX };
+    Ok(SessionSpan::new(i64::try_from(nanos).unwrap_or(longest)))
+}
+
+/// The nanoseconds of `quantity`, also of one longer than the session's clock holds.
+fn nanos(quantity: &DynQuantity) -> Result<i128, String> {
     let second = parse_quantity("1 s", None)?.unit;
     let exact = same_quantity(&quantity.unit, &second).then(|| in_unit(quantity, &second)).flatten();
     if let Some(nanos) = exact.and_then(|number| number.at(NANO)) {
-        let longest = if nanos < 0 { -i64::MAX } else { i64::MAX };
-        return Ok(SessionSpan::new(i64::try_from(nanos).unwrap_or(longest)));
+        return Ok(nanos);
     }
     // a part of a nanosecond
     let seconds = match exact.and_then(Decimal::to_f64) {
@@ -153,9 +159,9 @@ pub fn span(quantity: &DynQuantity) -> Result<SessionSpan, String> {
         None => quantity.convert(&second)?.to_f64(),
     };
     let length = Duration::try_from_secs_f64(seconds.abs()).map_err(|error| format!("{quantity} is no time to use: {error}"))?;
-    // a longer time than the session's clock holds is its longest
-    let long = SessionSpan::new(i64::try_from(length.as_nanos()).unwrap_or(i64::MAX));
-    Ok(if seconds < 0.0 { SessionSpan::new(-long.get()) } else { long })
+    // at most the seconds of a u64, so it fits
+    let long = i128::try_from(length.as_nanos()).unwrap_or(i128::MAX);
+    Ok(if seconds < 0.0 { -long } else { long })
 }
 
 /// `span` as a quantity in seconds.
@@ -183,12 +189,7 @@ fn quantity(text: &str) -> Result<DynQuantity, String> {
 pub fn number_in(quantity: &DynQuantity, unit: &str) -> Result<FLOAT, String> {
     // a point of a scale, such as a temperature in °C, has its number in its own unit only
     if quantity.symbol() == unit {
-        let number = quantity.to_f64();
-        return finite(if matches!(quantity.value, NumericValue::F32(_)) {
-            shortest(number)
-        } else {
-            number
-        });
+        return number_of(quantity);
     }
     let one = self::quantity(&format!("1 {unit}"))?;
     match product(quantity, &one, true)? {
@@ -210,13 +211,12 @@ fn compared(a: &DynQuantity, b: &DynQuantity) -> Result<Ordering, String> {
 
 /// `at` moved by `by`, or back by it.
 fn moved(at: SessionTime, by: &DynQuantity, is_back: bool) -> Result<SessionTime, String> {
-    let by = span(by)?.get();
-    let nanos = if is_back {
-        at.raw().checked_sub(by)
-    } else {
-        at.raw().checked_add(by)
-    };
-    let nanos = nanos.ok_or_else(|| format!("{} moved that far is past what the session's clock holds", time_text(at)))?;
+    // not the span: that ends at the clock's longest, and the time would move by less
+    let (from, by) = (i128::from(at.raw()), nanos(by)?);
+    let moved = if is_back { from.checked_sub(by) } else { from.checked_add(by) };
+    let nanos = moved
+        .and_then(|nanos| i64::try_from(nanos).ok())
+        .ok_or_else(|| format!("{} moved that far is past what the session's clock holds", time_text(at)))?;
     Ok(SessionTime::new(SessionSpan::new(nanos)))
 }
 
@@ -279,12 +279,12 @@ fn quantities(engine: &mut Engine) {
     engine.register_fn("q", |quantity: Q| quantity);
     engine.register_fn("to_string", |quantity: &mut Q| written(quantity));
     engine.register_fn("to_debug", |quantity: &mut Q| written(quantity));
-    engine.register_fn("value", |quantity: &mut Q| quantity.to_f64());
+    engine.register_fn("value", |quantity: &mut Q| at_call(number_of(quantity)));
     engine.register_fn("value", |quantity: &mut Q, unit: ImmutableString| at_call(number_in(quantity, &unit)));
     engine.register_fn("unit", |quantity: &mut Q| quantity.symbol());
     engine.register_fn("+", |a: Q, b: Q| at_call(sum(&a, &b, false)));
     engine.register_fn("-", |a: Q, b: Q| at_call(sum(&a, &b, true)));
-    engine.register_fn("-", |a: Q| at_call(scaled(&a, -1.0, false)));
+    engine.register_fn("-", |a: Q| at_call(scaled(&a, &whole_number(-1), false)));
     engine.register_fn("<", |a: Q, b: Q| at_call(compared(&a, &b).map(Ordering::is_lt)));
     engine.register_fn("<=", |a: Q, b: Q| at_call(compared(&a, &b).map(Ordering::is_le)));
     engine.register_fn(">", |a: Q, b: Q| at_call(compared(&a, &b).map(Ordering::is_gt)));
@@ -293,18 +293,23 @@ fn quantities(engine: &mut Engine) {
     engine.register_fn("!=", |a: Q, b: Q| at_call(compared(&a, &b).map(Ordering::is_ne)));
 }
 
+/// `number` with all its digits: a float holds 53 bits of it.
+fn whole(number: INT) -> NumericValue {
+    whole_number(number.into())
+}
+
 fn products(engine: &mut Engine) {
     type Q = DynQuantity;
     engine.register_fn("*", |a: Q, b: Q| worked(product(&a, &b, false)));
     engine.register_fn("/", |a: Q, b: Q| worked(product(&a, &b, true)));
-    engine.register_fn("*", |a: Q, b: FLOAT| at_call(scaled(&a, b, false)));
-    engine.register_fn("*", |a: Q, b: INT| at_call(scaled(&a, b as FLOAT, false)));
-    engine.register_fn("*", |a: FLOAT, b: Q| at_call(scaled(&b, a, false)));
-    engine.register_fn("*", |a: INT, b: Q| at_call(scaled(&b, a as FLOAT, false)));
-    engine.register_fn("/", |a: Q, b: FLOAT| at_call(scaled(&a, b, true)));
-    engine.register_fn("/", |a: Q, b: INT| at_call(scaled(&a, b as FLOAT, true)));
-    engine.register_fn("/", |a: FLOAT, b: Q| worked(inverse(a, &b)));
-    engine.register_fn("/", |a: INT, b: Q| worked(inverse(a as FLOAT, &b)));
+    engine.register_fn("*", |a: Q, b: FLOAT| at_call(scaled(&a, &NumericValue::F64(b), false)));
+    engine.register_fn("*", |a: Q, b: INT| at_call(scaled(&a, &whole(b), false)));
+    engine.register_fn("*", |a: FLOAT, b: Q| at_call(scaled(&b, &NumericValue::F64(a), false)));
+    engine.register_fn("*", |a: INT, b: Q| at_call(scaled(&b, &whole(a), false)));
+    engine.register_fn("/", |a: Q, b: FLOAT| at_call(scaled(&a, &NumericValue::F64(b), true)));
+    engine.register_fn("/", |a: Q, b: INT| at_call(scaled(&a, &whole(b), true)));
+    engine.register_fn("/", |a: FLOAT, b: Q| worked(inverse(NumericValue::F64(a), &b)));
+    engine.register_fn("/", |a: INT, b: Q| worked(inverse(whole(a), &b)));
 }
 
 fn times(engine: &mut Engine) {

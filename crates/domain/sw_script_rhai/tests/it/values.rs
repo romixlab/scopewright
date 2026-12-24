@@ -143,6 +143,12 @@ fn a_quantity_by_a_plain_number_keeps_its_unit() {
 }
 
 #[test]
+fn an_integer_keeps_all_its_digits_in_a_product() {
+    let text = r#"print(q("1 ns") * 9007199254740993 == q("9007199254740993 ns")); print(q("9007199254740993 ns") / 9007199254740993);"#;
+    assert_eq!(printed(text), ["true", "1 ns"]);
+}
+
+#[test]
 fn a_product_without_a_unit_names_both() {
     let message = refused(r#"q("5 V") * q("5 V")"#);
     assert!(message.contains("`V` times `V`"), "{message}");
@@ -163,6 +169,8 @@ fn a_quantity_prints_as_a_person_writes_it() {
 fn a_quantity_gives_its_number_in_a_unit_and_its_symbol() {
     let text = r#"let v = q("3.3 V"); print(v.value("mV")); print(v.value("V")); print(v.unit());"#;
     assert_eq!(printed(text), ["3300.0", "3.3", "V"]);
+    let text = r#"print(q("3.3 V").value()); print(q("3.3 mV").value("V")); print(q("3.3 mV").value("mV"));"#;
+    assert_eq!(printed(text), ["3.3", "0.0033", "3.3"], "without the noise of an f32");
     let message = refused(r#"q("3.3 V").value("mA")"#);
     assert!(message.contains("a voltage") && message.contains("a current"), "{message}");
 }
@@ -188,6 +196,8 @@ fn two_times_do_not_add_and_a_time_does_not_run_over() {
     assert!(message.contains("two times do not add"), "{message}");
     let message = refused(r#"let late = now() + q("9000000000 s"); late + q("9000000000 s")"#);
     assert!(message.contains("clock"), "{message}");
+    let message = refused(r#"now() - q("1e12 s")"#);
+    assert!(message.contains("clock"), "a longer way than the clock holds is not cut: {message}");
     let message = refused(r#"now() + q("5 V")"#);
     assert!(!message.is_empty(), "a voltage does not move a time");
 }
