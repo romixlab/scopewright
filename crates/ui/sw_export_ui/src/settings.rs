@@ -255,12 +255,7 @@ impl Form<'_> {
     fn layer(&mut self, ui: &mut Ui, (group, row): (&GroupForm, &Row), (from, wrong): (Layer, bool)) {
         let place = (group.id.as_str(), row.path.as_slice());
         let (own, project) = (get(self.own, place).is_some(), get(&self.project, place).is_some());
-        let (name, tip) = match from {
-            Layer::Export => ("this export", "Set for this export alone"),
-            Layer::Project => ("project", "Set in this project"),
-            Layer::Program => ("program", "Set in the program's settings, section exports.groups"),
-            Layer::Module => ("module", "Set nowhere: the value the module comes with"),
-        };
+        let (name, tip) = layer_words(from);
         Tip::new(name).text(tip).show(ui.weak(name));
         let back = if wrong {
             "Takes back what is written"
@@ -303,6 +298,16 @@ impl Form<'_> {
         if let Some(id) = removed {
             self.project.shift_remove(&id);
         }
+    }
+}
+
+/// The name of the layer `from`, and what its tooltip says.
+const fn layer_words(from: Layer) -> (&'static str, &'static str) {
+    match from {
+        Layer::Export => ("this export", "Set for this export alone"),
+        Layer::Project => ("project", "Set in this project"),
+        Layer::Program => ("program", "Set in the program's settings, section exports.groups"),
+        Layer::Module => ("module", "Set nowhere: the value the module comes with"),
     }
 }
 

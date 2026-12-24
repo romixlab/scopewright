@@ -188,8 +188,7 @@ impl ExportWindow {
                 self.copying = self.what().ok().map(|what| model::copy_with(api, what, layers::text(&self.own)));
             }
             Button::Keep => self.keep_own(api),
-            Button::Export if self.confirmed.as_ref() == Some(&self.path) => self.start(ctx, api, Agreed::Path),
-            Button::Export => self.start(ctx, api, Agreed::Nothing),
+            Button::Export => self.start(ctx, api, self.agreed()),
             Button::Replace => {
                 if let Stage::Asks(files) = std::mem::take(&mut self.stage) {
                     self.start(ctx, api, Agreed::Files(files));
@@ -205,6 +204,15 @@ impl ExportWindow {
             Button::Close => return false,
         }
         true
+    }
+
+    /// What the person agreed to before the export starts: the path, where they chose it in the system's dialog.
+    fn agreed(&self) -> Agreed {
+        if self.confirmed.as_ref() == Some(&self.path) {
+            Agreed::Path
+        } else {
+            Agreed::Nothing
+        }
     }
 
     /// Takes the answers that came and sends the calls that are due; `false` once the job ended well.
@@ -388,13 +396,18 @@ impl ExportWindow {
 
     /// What is exported, with the span and the channels chosen; why not, where a choice is missing.
     fn what(&self) -> Result<ExportWhatOwned, String> {
-        let mut what = self.request.whats.get(self.kind).cloned().ok_or_else(|| "Nothing is exported".to_owned())?;
+        let what = self.request.whats.get(self.kind).cloned().ok_or_else(|| "Nothing is exported".to_owned())?;
         if let Some(loaded) = &self.loaded
             && let Some(why) = kinds::format_off(&loaded.offers, what.kind(), &self.format)
         {
             return Err(why);
         }
         let span = self.request.spans.get(self.span).map_or(Ok(None), |choice| choice.span.clone())?;
+        self.within(what, span)
+    }
+
+    /// `what` over `span`, with the channels chosen where it has channels.
+    fn within(&self, mut what: ExportWhatOwned, span: Option<TimeRange>) -> Result<ExportWhatOwned, String> {
         match &mut what {
             ExportWhatOwned::Spectrum(of) => (of.span, of.channels) = (span, self.picked()?),
             ExportWhatOwned::Series(of) => (of.span, of.channels) = (span, self.picked()?),

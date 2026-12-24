@@ -218,12 +218,7 @@ impl PictureWindow {
             ctx.request_repaint();
         }
         match std::mem::take(&mut self.stage) {
-            Stage::Looking(mut look) => match taken(&mut look) {
-                Some(Ok(false)) => self.start(ctx, state),
-                Some(Ok(true)) => self.stage = Stage::Exists,
-                Some(Err(error)) => self.failed = Some(format!("The file cannot be written there: {error}")),
-                None => self.stage = Stage::Looking(look),
-            },
+            Stage::Looking(look) => self.looked(ctx, state, look),
             Stage::Layout(offscreen) => {
                 let next = self.lay_out(ctx, offscreen, draw);
                 self.next(next);
@@ -236,6 +231,16 @@ impl PictureWindow {
             still @ (Stage::Choosing | Stage::Exists) => self.stage = still,
         }
         true
+    }
+
+    /// Starts once `look` says that no file is there, or asks about the one that is.
+    fn looked(&mut self, ctx: &Context, state: Option<&RenderState>, mut look: Option<Promise<bool, Failed>>) {
+        match taken(&mut look) {
+            Some(Ok(false)) => self.start(ctx, state),
+            Some(Ok(true)) => self.stage = Stage::Exists,
+            Some(Err(error)) => self.failed = Some(format!("The file cannot be written there: {error}")),
+            None => self.stage = Stage::Looking(look),
+        }
     }
 
     /// Goes on to `next`, or back to the choices, which say why.

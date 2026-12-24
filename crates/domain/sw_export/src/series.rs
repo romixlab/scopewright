@@ -355,6 +355,7 @@ fn gcd(a: u128, b: u128) -> u128 {
 }
 
 /// The contract's name of the type `element` is recorded in.
+// spirit-level: allow(function-complexity) one name per type of number, a split would scatter them
 fn stored_of(element: &ElementDesc) -> Stored {
     match element.scalar() {
         Scalar::Bool | Scalar::U8 => Stored::U8,
@@ -488,6 +489,7 @@ impl Layout {
 }
 
 /// `values` as doubles.
+// spirit-level: allow(function-complexity) one conversion per type of number, a split would scatter them
 fn doubles(values: ValuesOwned) -> Vec<f64> {
     match values {
         ValuesOwned::I8(v) => v.into_iter().map(f64::from).collect(),
@@ -517,6 +519,7 @@ struct Read<'a> {
 
 impl Read<'_> {
     /// The values, read as `scalar`.
+    // spirit-level: allow(function-complexity) one read per type of number, a split would scatter them
     fn values(&self, scalar: Scalar) -> Result<ValuesOwned, SourceError> {
         Ok(match scalar {
             Scalar::Bool => ValuesOwned::U8(self.read::<bool>()?.into_iter().map(u8::from).collect()),

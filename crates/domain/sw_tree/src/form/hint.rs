@@ -28,16 +28,9 @@ pub fn words(name: &str) -> String {
 /// The name of a variant in words: "No parity" for `NoParity`. A part without a vowel is an abbreviation, and those beside
 /// each other are one: "CRLF" for `CrLf`.
 pub fn label(name: &str) -> String {
-    let mut parts: Vec<String> = Vec::new();
-    for c in name.strip_prefix("r#").unwrap_or(name).chars() {
-        match parts.last_mut() {
-            Some(part) if !c.is_uppercase() || part.ends_with(char::is_uppercase) => part.push(c),
-            _ => parts.push(c.to_string()),
-        }
-    }
     let mut text = String::new();
     let mut after_short = false;
-    for part in parts {
+    for part in capitalised(name.strip_prefix("r#").unwrap_or(name)) {
         let short = part.chars().count() == 1 || part.is_ascii() && !part.contains(VOWELS);
         if !text.is_empty() && !(short && after_short) {
             text.push(' ');
@@ -52,6 +45,18 @@ pub fn label(name: &str) -> String {
         after_short = short;
     }
     text
+}
+
+/// The parts of `name`, each from its first capital on; capitals beside each other are of one part.
+fn capitalised(name: &str) -> Vec<String> {
+    let mut parts: Vec<String> = Vec::new();
+    for c in name.chars() {
+        match parts.last_mut() {
+            Some(part) if !c.is_uppercase() || part.ends_with(char::is_uppercase) => part.push(c),
+            _ => parts.push(c.to_string()),
+        }
+    }
+    parts
 }
 
 /// The doc comment `lines` as a person reads it: without the space after each `///`, the lines of a paragraph joined,
@@ -134,18 +139,8 @@ impl Ends {
 
 /// The ends of the values of `ty`; `None` for a type without a range a person can use.
 fn ends_of(ty: &TypeOwned, model: &ApiBundleOwned) -> Option<Ends> {
-    let stored = |storage| storage_of(storage, model).ok().and_then(|base| whole(&base)).map(Ends::whole).unwrap_or_default();
-    match wrapper_of(ty, model) {
-        Some(Wrapper::Fixed { storage, bounds, .. } | Wrapper::Index { storage, bounds, .. }) => {
-            return Some(Ends::within(&bounds_of(bounds, model).ok()?, stored(storage)));
-        }
-        Some(Wrapper::IndexFrom1 { storage, bounds, .. }) => {
-            let from_one = Ends { least: Some("1".to_owned()), ..stored(storage) };
-            return Some(Ends::within(&bounds_of(bounds, model).ok()?, from_one));
-        }
-        Some(Wrapper::Seq { storage, .. }) => return Some(stored(storage)),
-        Some(Wrapper::Coded { .. } | Wrapper::Point { .. }) => return None,
-        None => {}
+    if let Some(wrapper) = wrapper_of(ty, model) {
+        return ends_in(&wrapper, model);
     }
     match ty.get_in_line(model).ok()? {
         TypeOwned::NumericAny(NumericAnyTypeOwned::Base(base)) => whole(base).map(Ends::whole),
@@ -161,13 +156,29 @@ fn ends_of(ty: &TypeOwned, model: &ApiBundleOwned) -> Option<Ends> {
     }
 }
 
+/// [ends_of] a number in a type of its own: a scaled one, an index, a sequence number.
+fn ends_in(wrapper: &Wrapper<'_>, model: &ApiBundleOwned) -> Option<Ends> {
+    let stored = |storage| storage_of(storage, model).ok().and_then(|base| whole(&base)).map(Ends::whole).unwrap_or_default();
+    match wrapper {
+        Wrapper::Fixed { storage, bounds, .. } | Wrapper::Index { storage, bounds, .. } => {
+            Some(Ends::within(&bounds_of(bounds, model).ok()?, stored(storage)))
+        }
+        Wrapper::IndexFrom1 { storage, bounds, .. } => {
+            let from_one = Ends { least: Some("1".to_owned()), ..stored(storage) };
+            Some(Ends::within(&bounds_of(bounds, model).ok()?, from_one))
+        }
+        Wrapper::Seq { storage, .. } => Some(stored(storage)),
+        Wrapper::Coded { .. } | Wrapper::Point { .. } => None,
+    }
+}
+
 fn number(value: &NumericValue) -> String {
     value.to_i128().map_or_else(|| value.to_f64().to_string(), |whole| whole.to_string())
 }
 
-/// The ends of a whole number of at most 32 bits. Those of a wider one say nothing to a person.
-fn whole(base: &NumericBaseType) -> Option<(i128, i128)> {
-    let (bits, signed) = match base {
+/// The bits of a whole number and whether it has a sign; `None` for a type whose ends say nothing to a person.
+fn bits_of(base: &NumericBaseType) -> Option<(u32, bool)> {
+    Some(match base {
         NumericBaseType::Nibble => (4, false),
         NumericBaseType::U8 => (8, false),
         NumericBaseType::U16 => (16, false),
@@ -178,7 +189,12 @@ fn whole(base: &NumericBaseType) -> Option<(i128, i128)> {
         NumericBaseType::UB(bits) => (u32::from(bits.0), false),
         NumericBaseType::IB(bits) => (u32::from(bits.0), true),
         _ => return None,
-    };
+    })
+}
+
+/// The ends of a whole number of at most 32 bits. Those of a wider one say nothing to a person.
+fn whole(base: &NumericBaseType) -> Option<(i128, i128)> {
+    let (bits, signed) = bits_of(base)?;
     if !(1..=32).contains(&bits) {
         return None;
     }

@@ -143,30 +143,62 @@ impl Field {
     }
 
     fn shaped(ty: &TypeOwned, given: Option<&ValueOwned>, model: &ApiBundleOwned, room: &mut Room) -> Result<Self, FormError> {
-        let inline = ty.get_in_line(model).map_err(|error| refused(&error))?;
-        Ok(match (inline, given) {
-            (TypeOwned::Bool, None) => Self::Bool(false),
-            (TypeOwned::Bool, Some(ValueOwned::Bool(on))) => Self::Bool(*on),
-            (TypeOwned::Enum(item), None) => match item.variants.first() {
-                Some(first) => Self::Choice(Choice::of(item, (&first.ident, None), model, room)?),
-                None => Self::text(ty, None, model)?,
-            },
-            (TypeOwned::Enum(item), Some(ValueOwned::Enum { variant, fields })) => {
-                Self::Choice(Choice::of(item, (variant, Some(fields)), model, room)?)
-            }
-            (TypeOwned::Option { some_ty }, None | Some(ValueOwned::Option(None))) => {
-                Self::Maybe { some_ty: (**some_ty).clone(), inner: None }
-            }
-            (TypeOwned::Option { some_ty }, Some(ValueOwned::Option(Some(value)))) => {
-                let inner = Self::within(some_ty, Some(value), model, room)?;
-                Self::Maybe { some_ty: (**some_ty).clone(), inner: Some(Box::new(inner)) }
-            }
-            (TypeOwned::Struct(item), None) if is_group(ty, item, model) => Self::Group(Group::of(item, None, model, room)?),
-            (TypeOwned::Struct(item), Some(ValueOwned::Struct { fields })) if is_group(ty, item, model) => {
-                Self::Group(Group::of(item, Some(fields), model, room)?)
-            }
-            _ => Self::text(ty, given, model)?,
-        })
+        match (ty.get_in_line(model).map_err(|error| refused(&error))?, given) {
+            (TypeOwned::Bool, None) => Ok(Self::Bool(false)),
+            (TypeOwned::Bool, Some(ValueOwned::Bool(on))) => Ok(Self::Bool(*on)),
+            (TypeOwned::Enum(item), _) => Self::choice((ty, item), given, model, room),
+            (TypeOwned::Option { some_ty }, _) => Self::maybe((ty, some_ty), given, model, room),
+            (TypeOwned::Struct(item), _) if is_group(ty, item, model) => Self::group((ty, item), given, model, room),
+            _ => Self::text(ty, given, model),
+        }
+    }
+
+    /// The choice between the variants of `item`, at `given` or the first one. An enum without variants is a text.
+    fn choice(
+        (ty, item): (&TypeOwned, &ItemEnumOwned),
+        given: Option<&ValueOwned>,
+        model: &ApiBundleOwned,
+        room: &mut Room,
+    ) -> Result<Self, FormError> {
+        let at = match given {
+            None => item.variants.first().map(|first| (first.ident.as_str(), None)),
+            Some(ValueOwned::Enum { variant, fields }) => Some((variant.as_str(), Some(fields))),
+            Some(_) => None,
+        };
+        match at {
+            Some((variant, fields)) => Ok(Self::Choice(Choice::of(item, (variant, fields), model, room)?)),
+            None => Self::text(ty, given, model),
+        }
+    }
+
+    /// A value of `some_ty` that may be there: as `given` says, or not.
+    fn maybe(
+        (ty, some_ty): (&TypeOwned, &TypeOwned),
+        given: Option<&ValueOwned>,
+        model: &ApiBundleOwned,
+        room: &mut Room,
+    ) -> Result<Self, FormError> {
+        let inner = match given {
+            None | Some(ValueOwned::Option(None)) => None,
+            Some(ValueOwned::Option(Some(value))) => Some(Box::new(Self::within(some_ty, Some(value), model, room)?)),
+            Some(_) => return Self::text(ty, given, model),
+        };
+        Ok(Self::Maybe { some_ty: some_ty.clone(), inner })
+    }
+
+    /// The fields of `item`, each as `given` has it or at its default.
+    fn group(
+        (ty, item): (&TypeOwned, &ItemStructOwned),
+        given: Option<&ValueOwned>,
+        model: &ApiBundleOwned,
+        room: &mut Room,
+    ) -> Result<Self, FormError> {
+        let fields = match given {
+            None => None,
+            Some(ValueOwned::Struct { fields }) => Some(fields),
+            Some(_) => return Self::text(ty, given, model),
+        };
+        Ok(Self::Group(Group::of(item, fields, model, room)?))
     }
 
     fn text(ty: &TypeOwned, given: Option<&ValueOwned>, model: &ApiBundleOwned) -> Result<Self, FormError> {

@@ -134,10 +134,7 @@ impl Walk<'_> {
         let deeper = depth.saturating_add(1);
         match ty {
             TypeOwned::Option { some_ty: inner } | TypeOwned::MaxLen { ty: inner, .. } => self.visit(place, inner, deeper),
-            TypeOwned::Struct(item) if parts(&item.fields).is_empty() => {
-                self.add(place, ty, (ColumnKind::Bool, String::new(), Form::Present));
-            }
-            TypeOwned::Struct(item) => self.fields(&place, &item.fields, deeper),
+            TypeOwned::Struct(item) => self.structure(place, (ty, &item.fields), deeper),
             TypeOwned::Enum(item) => self.variants(&place, (ty, item), deeper),
             TypeOwned::Tuple(items) => {
                 for (at, item) in items.iter().enumerate() {
@@ -149,6 +146,15 @@ impl Walk<'_> {
                 self.visit(place.part("Err", &[], Step::Err), err_ty, deeper);
             }
             _ => self.add(place, ty, text()),
+        }
+    }
+
+    /// Adds the columns of a struct: of its fields, or whether it is there where it has none.
+    fn structure(&mut self, place: Place, (ty, fields): (&TypeOwned, &FieldsOwned), depth: usize) {
+        if parts(fields).is_empty() {
+            self.add(place, ty, (ColumnKind::Bool, String::new(), Form::Present));
+        } else {
+            self.fields(&place, fields, depth);
         }
     }
 
@@ -245,6 +251,7 @@ fn number(api: &ApiBundleOwned, ty: &TypeOwned) -> Option<ColumnKind> {
 }
 
 /// The kind of the numbers stored as `base`; `None` for ones no column holds: of 128 bits without a sign, for one.
+// spirit-level: allow(function-complexity) one kind per type of number, a split would scatter them
 fn kind_of(base: &NumericBaseType) -> Option<ColumnKind> {
     use NumericBaseType as Base;
     let int = |min: i128, max: i128| Some(ColumnKind::Int { min, max });
@@ -262,6 +269,7 @@ fn kind_of(base: &NumericBaseType) -> Option<ColumnKind> {
 }
 
 /// [kind_of] numbers with a sign.
+// spirit-level: allow(function-complexity) one kind per type of number, a split would scatter them
 fn signed(base: &NumericBaseType) -> Option<ColumnKind> {
     use NumericBaseType as Base;
     let int = |min: i128, max: i128| Some(ColumnKind::Int { min, max });

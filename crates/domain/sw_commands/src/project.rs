@@ -297,12 +297,16 @@ pub(crate) fn file_named(
         let named = Path::new(path).with_extension(extension);
         file = confined(named.to_str().expect("a path made of text and the extension is text"))?;
     }
-    if me.kind != sw_api_types::ActorKind::Person
-        && (sw_actors::lies_in(&folders.untitled(), &file).map_err(refused)? || crate::export_modules::closed(folders, &file))
-    {
+    if me.kind != sw_api_types::ActorKind::Person && is_the_persons(folders, &file).map_err(refused)? {
         return Err(CallError::Api(SessionError::PathRefused));
     }
     Ok(file)
+}
+
+/// Whether `file` is only for the person: among the projects without a name, or of the export programs.
+#[cfg(not(target_arch = "wasm32"))]
+fn is_the_persons(folders: &Folders, file: &Path) -> Result<bool, sw_actors::PathRefused> {
+    Ok(sw_actors::lies_in(&folders.untitled(), file)? || crate::export_modules::closed(folders, file))
 }
 
 /// The folder the projects that a project opened for the caller of `cx` refers to must lie in: the projects folder

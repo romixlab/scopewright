@@ -6,7 +6,7 @@ use eventfull_module_api::PermissionKindOwned;
 use eventfull_module_host::{Grant, Grants, ModuleFile, PersonsAct, Place, Standing};
 use std::sync::{Arc, Mutex, PoisonError};
 use sw_across::Across;
-use sw_commands::{Commands, ExportProgramRow};
+use sw_commands::{Commands, ExportProgramRow, ExportPrograms};
 use ve_theme::{ActionButton, Tip, Tone, UiExt as _};
 
 /// Time between two looks at whether the programs are read.
@@ -43,19 +43,7 @@ pub(super) fn ui(ctx: &egui::Context, ui: &mut egui::Ui) {
     }
     let off = shown.is_looking.then_some(LOOKING);
     let mut act = head(ui, off);
-    if let Some(notice) = &shown.notice {
-        ui.horizontal_wrapped(|ui| {
-            ui.badge("Notice", Tone::Warn, "Something about the export programs needs you");
-            ui.label(notice);
-        });
-    }
-    if shown.programs.is_empty() {
-        ui.muted_label(if shown.is_looking {
-            LOOKING
-        } else {
-            "No export programs are installed."
-        });
-    }
+    told(ui, &shown);
     for (at, row) in shown.programs.iter().enumerate() {
         ui.push_id(("export-program", at), |ui| {
             ui.separator();
@@ -82,6 +70,23 @@ pub(super) fn ui(ctx: &egui::Context, ui: &mut egui::Ui) {
         None => return,
     }
     Across::of(ctx).wake_all();
+}
+
+/// What there is to say of `shown` above the list: its notice, and why the list is empty.
+fn told(ui: &mut egui::Ui, shown: &ExportPrograms) {
+    if let Some(notice) = &shown.notice {
+        ui.horizontal_wrapped(|ui| {
+            ui.badge("Notice", Tone::Warn, "Something about the export programs needs you");
+            ui.label(notice);
+        });
+    }
+    if shown.programs.is_empty() {
+        ui.muted_label(if shown.is_looking {
+            LOOKING
+        } else {
+            "No export programs are installed."
+        });
+    }
 }
 
 /// Allows what the person answered with a click on the question's button: the one place that says they did.

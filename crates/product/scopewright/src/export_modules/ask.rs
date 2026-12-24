@@ -229,6 +229,7 @@ pub(super) const fn tip(kind: &PermissionKindOwned) -> &'static str {
 }
 
 /// What `part` lets a program do.
+// spirit-level: allow(function-complexity) one sentence per part, a split would scatter them
 fn left(part: OpenPart) -> &'static str {
     match part {
         OpenPart::ReadFiles => "It can read your files.",
