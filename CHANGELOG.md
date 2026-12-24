@@ -74,6 +74,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- The light of an agent's tab says if it is connected; the "connected" line above its terminal is gone (AI-30).
+- A call to approve shows at the bottom of an agent's tile; the terminal's first line stays in place (AI-29).
 - Agents and shells start in the project's folder, or where the app keeps projects, never in the home folder (AI-38).
 - Web: Chromium on https or localhost saves to the chosen file again; elsewhere Save as asks for a name (PLAT-6).
 - **Breaking:** devices need firmware with link w2 (wire_weaver 0.20.0); older firmware does not connect (DEV-1).

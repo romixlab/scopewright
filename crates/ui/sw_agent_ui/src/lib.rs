@@ -11,6 +11,7 @@
 mod area;
 mod ask;
 mod ended;
+mod foot;
 mod linked;
 mod links;
 mod question;

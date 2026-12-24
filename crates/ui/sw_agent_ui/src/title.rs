@@ -4,6 +4,7 @@
 //! calls to the app tell it.
 
 use crate::area::Outcome;
+use crate::linked::Line;
 use core::time::Duration;
 use sw_agent::{Calls, Phase};
 use sw_api::sw_api_types::{SessionSpan, SessionTime};
@@ -217,15 +218,29 @@ impl Title {
         self.doing().phase()
     }
 
-    /// The light of the tile's frame, with the state in words; `None` while there is nothing to say.
-    pub(crate) fn led(&self) -> Option<(Led, String)> {
+    /// The light of the tile's frame, with what it means in words: how the program is connected (`line`) and what it does.
+    /// `None` while there is nothing to say, as for a shell at rest.
+    pub(crate) fn led(&self, line: Option<&Line>) -> Option<(Led, String)> {
         let doing = self.doing();
-        doing.words().map(|words| (doing.led(), words.to_owned()))
+        let Some(line) = line else {
+            return doing.words().map(|words| (doing.led(), words.to_owned()));
+        };
+        let led = match doing {
+            Doing::Working | Doing::Waiting | Doing::Failed => doing.led(),
+            Doing::Idle | Doing::Done if line.is_joined() => Led::Good,
+            Doing::Idle | Doing::Done => Led::Off,
+        };
+        let does = doing.words().or_else(|| line.is_joined().then_some("at rest"));
+        let mut text = line.about();
+        text.extend(does.into_iter().flat_map(|does| [", ", does]));
+        text.extend(line.why().into_iter().flat_map(|why| [". ", why]));
+        Some((led, text))
     }
 
-    /// The title of the tile called `name`: "Claude 2, working".
-    pub(crate) fn text(&self, name: &str) -> String {
-        self.doing().words().map_or_else(|| name.to_owned(), |words| format!("{name}, {words}"))
+    /// The title of the tile called `name`, whose program is connected as `line` says: "Claude 2, working, not connected".
+    pub(crate) fn text(&self, name: &str, line: Option<&Line>) -> String {
+        let said = [self.doing().words(), line.and_then(Line::words)];
+        said.into_iter().flatten().fold(name.to_owned(), |text, words| format!("{text}, {words}"))
     }
 }
 
@@ -255,6 +270,7 @@ fn told_by(notice: &str) -> Doing {
 mod tests {
     use super::{Calls, Duration, Nanos, SessionTime, Title, Told, copied};
     use crate::area::Outcome;
+    use crate::linked::{Line, State};
     use sw_agent::Phase as Known;
     use ve_terminal::{Phase, Report, Status};
     use ve_widget::ve_frame::Status as Led;
@@ -273,7 +289,7 @@ mod tests {
 
     #[test]
     fn the_title_says_what_the_program_does() {
-        assert_eq!(Title::default().text("Claude 2"), "Claude 2");
+        assert_eq!(Title::default().text("Claude 2", None), "Claude 2");
         for (phase, text) in [
             (Phase::Idle, "Claude 2"),
             (Phase::Working, "Claude 2, working"),
@@ -281,15 +297,31 @@ mod tests {
             (Phase::Done, "Claude 2, done"),
             (Phase::Error, "Claude 2, failed"),
         ] {
-            assert_eq!(after([status(Some(phase))]).text("Claude 2"), text);
+            assert_eq!(after([status(Some(phase))]).text("Claude 2", None), text);
         }
     }
 
     #[test]
     fn the_light_always_has_its_state_in_words() {
         let working = after([status(Some(Phase::Working))]);
-        assert_eq!(working.led(), Some((Led::Info, "working".to_owned())));
-        assert_eq!(Title::default().led(), None);
+        assert_eq!(working.led(None), Some((Led::Info, "working".to_owned())));
+        assert_eq!(Title::default().led(None), None);
+    }
+
+    #[test]
+    fn the_light_tells_the_connection_and_what_the_program_does() {
+        let [joined, never] = [State::Joined, State::Never].map(|state| Line::of(state, "bench"));
+        let light = |phase, line| after([status(Some(phase))]).led(Some(line)).expect("an agent has a light");
+        let said = |led, text: &str| (led, text.to_owned());
+        assert_eq!(light(Phase::Idle, &joined), said(Led::Good, "connected to bench, at rest"));
+        assert_eq!(light(Phase::Working, &joined), said(Led::Info, "connected to bench, working"));
+        assert_eq!(light(Phase::Blocked, &joined), said(Led::Warn, "connected to bench, waiting for you"));
+        assert_eq!(light(Phase::Error, &joined), said(Led::Crit, "connected to bench, failed"));
+        assert_eq!(light(Phase::Idle, &never), said(Led::Off, "not connected to bench"));
+        assert_eq!(light(Phase::Working, &never), said(Led::Info, "not connected to bench, working"));
+        let working = after([status(Some(Phase::Working))]);
+        assert_eq!(working.text("Claude", Some(&never)), "Claude, working, not connected");
+        assert_eq!(working.text("Claude", Some(&joined)), "Claude, working");
     }
 
     #[test]
@@ -317,7 +349,7 @@ mod tests {
         ] {
             let mut title = after([status(Some(phase))]);
             title.typed();
-            assert_eq!(title.text("Codex"), text);
+            assert_eq!(title.text("Codex", None), text);
         }
         let mut rang = after([Report::Bell]);
         rang.typed();
@@ -390,7 +422,7 @@ mod tests {
     fn the_end_goes_before_what_the_program_said() {
         let mut title = after([status(Some(Phase::Working))]);
         title.end(&Outcome { is_good: false, text: "ended with exit code 3".to_owned() });
-        assert_eq!(title.text("Command"), "Command, failed");
+        assert_eq!(title.text("Command", None), "Command, failed");
         assert_eq!(title.phase(), Known::Done, "closing it asks nothing");
     }
 

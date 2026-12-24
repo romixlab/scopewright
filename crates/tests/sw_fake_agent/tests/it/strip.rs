@@ -1,4 +1,4 @@
-//! The approval strip above the terminal (AI-29).
+//! The approval strip under the terminal (AI-29).
 
 use crate::{Bench, until};
 use egui::{Event, Key, Modifiers, PointerButton};
@@ -15,6 +15,9 @@ const GRANT: &str = "Grant pw0 actuate for this session";
 
 /// The frames of a quarter second each after which the buttons are awake.
 const AWAKE_STEPS: usize = 3;
+
+/// The frames after which the row under the terminal is gone.
+const GONE_STEPS: usize = 6;
 
 /// A tile with the fake agent running in it, and the calls its agent makes.
 struct Asking {
@@ -110,7 +113,7 @@ fn no_strip_while_no_call_waits() {
 }
 
 #[test]
-fn a_waiting_call_is_shown_above_a_smaller_terminal() {
+fn a_waiting_call_is_shown_under_a_smaller_terminal() {
     let mut asking = Asking::new();
     let before = asking.h.get_by_label("Terminal").rect();
     let _call = asking.asks("devices.pw0.plug.vbus_cycle");
@@ -124,8 +127,38 @@ fn a_waiting_call_is_shown_above_a_smaller_terminal() {
     assert!(h.query_by_label(r#"{"off_ms":250}"#).is_some(), "its arguments");
     assert!(h.query_by_label_contains(" left").is_some(), "the time it has");
     let (terminal, refuse) = (h.get_by_label("Terminal").rect(), h.get_by_label(REFUSE).rect());
-    assert!(refuse.bottom() <= terminal.top(), "the strip is above the terminal, not over it");
+    assert!(terminal.bottom() <= refuse.top(), "the strip is under the terminal, not over it");
+    assert_eq!(terminal.min, before.min, "its first row stays where it was");
     assert!(terminal.height() < before.height(), "the terminal has the smaller room");
+}
+
+/// The heights the terminal had, each new one noted, over `steps` frames.
+fn heights(asking: &mut Asking, seen: &mut Vec<f32>, steps: usize) {
+    for _ in 0..steps {
+        asking.h.step();
+        let height = asking.h.get_by_label("Terminal").rect().height();
+        if seen.last() != Some(&height) {
+            seen.push(height);
+        }
+    }
+}
+
+#[test]
+fn calls_in_a_row_change_the_terminal_once_and_the_last_one_gives_its_room_back() {
+    let mut asking = Asking::new();
+    let mut seen = Vec::new();
+    heights(&mut asking, &mut seen, 2);
+    for _ in 0..3 {
+        let mut call = asking.asks("devices.pw0.plug.vbus_cycle");
+        heights(&mut asking, &mut seen, 1 + AWAKE_STEPS);
+        asking.click_at_once(APPROVE);
+        assert!(matches!(asking.answer(&mut call), Settled::Approved { grant: None, .. }));
+        heights(&mut asking, &mut seen, 2);
+    }
+    assert_eq!(seen.len(), 2, "one new size for three calls: {seen:?}");
+    heights(&mut asking, &mut seen, GONE_STEPS);
+    assert_eq!(seen.len(), 3, "and one once they are over: {seen:?}");
+    assert_eq!(seen.first(), seen.last(), "the size it had");
 }
 
 #[test]

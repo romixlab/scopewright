@@ -179,6 +179,7 @@ fn a_typed_command_runs_in_the_tile_and_says_how_it_ended() {
         h.query_by_label_contains("ended with exit code 3").map(drop)
     });
     assert!(screen(&h).contains("ready"), "its text stays");
+    h.step(); // it may have ended between the tile's look at it and its drawing
     assert!(title(&h).ends_with(", failed"), "{}", title(&h));
     assert!(is_off(&h, "Resume"), "the app knows no conversation of a command");
     assert!(!is_off(&h, "Start again"));

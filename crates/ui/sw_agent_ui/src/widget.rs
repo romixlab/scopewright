@@ -5,12 +5,13 @@
 
 use crate::area::Area;
 use crate::ended::{self, After, Stopped};
-use crate::linked::Linked;
+use crate::foot::Foot;
+use crate::linked::{Line, Linked};
 use crate::links::{self, ProjectLinks};
 use crate::start::{Asked, Choice, Place, Project, StartPage};
 use crate::strip::Strip;
 use crate::title::{Title, Told, copied};
-use egui::{Event, Id, Rect, Ui, WidgetText};
+use egui::{Event, Id, Rect, Ui, UiBuilder, WidgetText};
 use serde::{Deserialize, Serialize};
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::Arc;
@@ -114,6 +115,7 @@ struct Ready {
     page: StartPage,
     strip: Strip,
     linked: Linked,
+    foot: Foot,
     title: Title,
     live: Option<Live>,
     /// The project the tile was last drawn in: its own. A tile is made before its window shows its project.
@@ -141,15 +143,13 @@ fn is_held(commands: &Commands, name: &str) -> bool {
 }
 
 impl Ready {
-    /// Draws the program of the tile under how it is connected and its strip; what the person chose once it ended.
+    /// Draws the program of the tile, under it what waits for the person; what the person chose once it ended.
     fn run(&mut self, ui: &mut Ui) -> Option<After> {
         let live = self.live.as_mut()?;
         live.is_drawn = true;
         let name = live.seat.name.as_str();
-        // All of the tile takes a drop, the strip and the card of an ended program too.
+        // All of the tile takes a drop, the row under the terminal and the card of an ended program too.
         let whole = ui.available_rect_before_wrap();
-        self.linked.ui(ui, &self.commands, &live.seat);
-        self.strip.ui(ui, name);
         let mut after = None;
         if let Some(outcome) = live.area.outcome() {
             let preset = live.seat.preset;
@@ -157,7 +157,16 @@ impl Ready {
             after = ended::ui(ui, Stopped { name, preset, outcome: Some(&outcome), past, off });
             self.page.notices(ui);
         }
-        let room = ui.available_rect_before_wrap();
+        let (waits, is_cut_off) = (self.strip.wants(ui.ctx(), name), self.linked.wants());
+        let mut is_ended = false;
+        let left = ui.available_rect_before_wrap();
+        let room = self.foot.show(ui, left, waits || is_cut_off, |ui| {
+            self.strip.ui(ui, name);
+            is_ended = is_cut_off && self.linked.ui(ui, name);
+        });
+        if is_ended {
+            self.commands.agents().end(live.seat.tile);
+        }
         if is_typed_in(ui.ctx(), room) {
             self.title.typed();
         }
@@ -166,7 +175,8 @@ impl Ready {
             commands: &self.commands,
             session: live.seat.session,
         };
-        if let Some(used) = live.area.ui(ui, &links) {
+        let used = ui.scope_builder(UiBuilder::new().max_rect(room), |ui| live.area.ui(ui, &links)).inner;
+        if let Some(used) = used {
             links::follow(&links, &self.api, &used);
         }
         if std::mem::take(&mut live.takes_keys) {
@@ -177,6 +187,11 @@ impl Ready {
             live.area.focus(ui.ctx());
         }
         after
+    }
+
+    /// How the program of the tile is connected; `None` while none shows, and where there is nothing to say.
+    fn line(&self) -> Option<&Line> {
+        self.live.as_ref().and_then(|_| self.linked.line())
     }
 
     /// The project whose folder the page shows; `None` for a tile with a folder of its own.
@@ -215,6 +230,7 @@ impl Ready {
         let agents = self.commands.agents();
         let hears = |live: &&mut Live| !live.is_found || agents.is_shown_once(live.seat.tile);
         let Some(live) = self.live.as_mut().filter(hears) else { return };
+        self.linked.look(&self.ctx, &self.commands, &live.seat);
         if !std::mem::take(&mut live.is_drawn) {
             live.area.hidden();
         }
@@ -421,6 +437,7 @@ impl Widget for AgentWidget {
             ctx,
             page: StartPage::default(),
             linked: Linked::default(),
+            foot: Foot::default(),
             title: Title::default(),
             live: None,
             #[cfg(not(target_arch = "wasm32"))]
@@ -454,7 +471,8 @@ impl Widget for AgentWidget {
         let name = if self.kept.name.is_empty() { TITLE } else { &self.kept.name };
         let Some(ready) = &self.ready else { return name.into() };
         // One on another PC is shown with its PC, which the project does not keep.
-        ready.title.text(ready.live.as_ref().map_or(name, |live| live.seat.name.as_str())).into()
+        let shown = ready.live.as_ref().map(|live| live.seat.name.as_str());
+        ready.title.text(shown.unwrap_or(name), ready.line()).into()
     }
 
     fn logic(&mut self, _cx: &Context) {
@@ -517,7 +535,7 @@ impl Widget for AgentWidget {
             about: "An agent's program or a shell in this tile. An agent works on the project of the tile with the commands \
                     you allow it."
                 .to_owned(),
-            led: self.ready.as_ref().and_then(|ready| ready.title.led()),
+            led: self.ready.as_ref().and_then(|ready| ready.title.led(ready.line())),
             ..FrameSpec::default()
         }
     }
