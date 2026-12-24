@@ -84,8 +84,11 @@ fn pins_merge_by_time_and_are_not_recorded_until_their_first_edge() {
     let b = [(10, FallingEdge), (20, RisingEdge), (25, RisingEdge)];
     let (captures, tracks) = closed(&[("A", &a), ("B", &b)]);
     let (given, end) = changes(&captures, &levels(&tracks, Some((0, 100))));
-    // The second rising edge of B changes nothing; what is after the last item of a closed run is not recorded.
+    // Every signal has a level at the start. The second rising edge of B changes nothing; what is after the last item
+    // of a closed run is not recorded.
     let expected = [
+        (0, 0, NotRecorded),
+        (1, 0, NotRecorded),
         (0, 10, High),
         (1, 10, Low),
         (1, 20, High),
@@ -114,7 +117,15 @@ fn a_level_is_not_carried_over_what_was_not_recorded() {
         captures.show_over(run, &[id], (captures.clock().key(), during)).expect("shown");
     }
     let (given, _) = changes(&captures, &levels(&[track.expect("a track")], None));
-    assert_eq!(given, [(0, 10, Low), (0, 20, High), (0, 30, NotRecorded), (0, 50, High), (0, 60, Low)]);
+    let expected = [
+        (0, 0, NotRecorded),
+        (0, 10, Low),
+        (0, 20, High),
+        (0, 30, NotRecorded),
+        (0, 50, High),
+        (0, 60, Low),
+    ];
+    assert_eq!(given, expected);
 }
 
 #[test]
@@ -125,15 +136,18 @@ fn a_recording_that_goes_on_ends_at_its_last_edge() {
     let track = pin(&mut capture, "A", &[(10, RisingEdge), (40, FallingEdge)]);
     captures.show_open(run, &[track], (captures.clock().key(), Tick(0))).expect("shown");
     let (given, end) = changes(&captures, &levels(&[TrackRef { run, track }], None));
-    assert_eq!((given.get(..2), end), (Some(&[(0, 10, High), (0, 40, Low)][..]), 40), "{given:?}");
-    assert!(given.iter().skip(2).all(|(_, tick, _)| *tick <= end), "nothing past the end: {given:?}");
+    let expected = [(0, 0, NotRecorded), (0, 10, High), (0, 40, Low)];
+    assert_eq!((given.get(..3), end), (Some(&expected[..]), 40), "{given:?}");
+    assert!(given.iter().skip(3).all(|(_, tick, _)| *tick <= end), "nothing past the end: {given:?}");
     capture.close().expect("closed");
 }
 
 #[test]
-fn a_span_without_an_edge_has_no_change() {
+fn a_span_without_an_edge_has_only_its_start_and_end() {
     let (captures, tracks) = closed(&[("A", &[(10, RisingEdge), (90, FallingEdge)])]);
-    assert_eq!(changes(&captures, &levels(&tracks, Some((20, 80)))).0, []);
+    let given = changes(&captures, &levels(&tracks, Some((20, 80))));
+    // The level that began before the span is not looked up.
+    assert_eq!(given, (vec![(0, 20, NotRecorded)], 80));
 }
 
 #[test]
