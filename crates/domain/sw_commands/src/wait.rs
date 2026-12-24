@@ -5,8 +5,8 @@
 //! the wait has looked at: a look counts the items there and reads them again once there are more.
 
 use crate::process::Process;
+use crate::read::too_many;
 use crate::read::{Opened, find, item_passes, tick, time, unread};
-use crate::record::too_many;
 use crate::state::Session;
 use core::future::poll_fn;
 use core::ops::Range;
@@ -377,7 +377,7 @@ fn first_of(
 mod tests {
     use super::*;
     use crate::read::Placed;
-    use crate::read::tests::{placed, placed_apart};
+    use crate::read::fixtures::{placed, placed_apart};
     use sw_capture::Ticks;
     use ww_api::prelude::MaxLen;
 

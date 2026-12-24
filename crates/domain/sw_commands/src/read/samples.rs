@@ -4,8 +4,7 @@
 //! The next ones are read once the caller took those.
 
 use super::held::Placed;
-use super::{Opened, Reply, find, name, ticks, time, unread};
-use crate::state::Session;
+use super::{Opened, Reply, TrackHost, find, name, ticks, time, unread};
 use core::ops::Range;
 use futures_lite::stream;
 use std::collections::VecDeque;
@@ -30,7 +29,7 @@ const READING: &str = "samples";
 const ITEMS_AT_ONCE_MAX: Count<Item, u32> = Count::new(65_536);
 
 /// The samples `spec` asks for, those that start in its range.
-pub(crate) async fn samples(session: &Session, spec: SamplesSpec) -> Reply<ItemStream<SampleBlockOwned>> {
+pub async fn samples(session: &impl TrackHost, spec: SamplesSpec) -> Reply<ItemStream<SampleBlockOwned>> {
     let placed = find(session, spec.track)?;
     let channels = placed.found.decoder.channels();
     if channels == Count::new(0) {
@@ -46,7 +45,7 @@ pub(crate) async fn samples(session: &Session, spec: SamplesSpec) -> Reply<ItemS
         after: None,
         before: None,
     };
-    let tasks = Arc::clone(&session.tasks);
+    let tasks = Arc::clone(session.tasks());
     let first = blocking(&*tasks, READING, move || rest.read()).await??;
     // numbers may still come where there is more to read
     if first.blocks.is_empty() && first.any && first.rest.is_none() {

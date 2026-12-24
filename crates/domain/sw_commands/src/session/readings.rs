@@ -12,7 +12,7 @@ use super::Reply;
 use crate::hub::HubArea;
 use crate::process::Process;
 use crate::sources::{
-    Away, ClosedCard, SOUND_SOURCE, WHEN_BACK_MAX, closed_cards, connect_closed, device_key, readings_of, samples, source_ref, streaming,
+    Away, ClosedCard, SOUND_SOURCE, WHEN_BACK_MAX, closed_cards, connect_closed, device_key, readings_of, samples, streaming,
     streaming_under,
 };
 use crate::state::Session;
@@ -28,6 +28,7 @@ use sw_session_api::{
 };
 use sw_session_host::calls::{invalid, too_many};
 use sw_session_host::host::blocking;
+use sw_session_host::recorders::source_ref;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error, ItemStream, item_stream};
 use wire_weaver::slot::MountBackend;

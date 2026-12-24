@@ -15,6 +15,7 @@ mod reopen;
 use crate::lines;
 use crate::marks;
 use crate::process::Process;
+use crate::read::too_many;
 use crate::session::tape_name;
 use crate::sources::{Streaming, device_key, streaming};
 use crate::state::Session;
@@ -22,7 +23,7 @@ use followed::FollowedClock;
 use reopen::Opener;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
-use sw_api_types::{LimitError, LookupError, SourceRefOwned, TapeRun, TimeRange};
+use sw_api_types::{LookupError, SourceRefOwned, TapeRun, TimeRange};
 use sw_capture::{DeviceSource, Now, OpenStream, Tick};
 use sw_capture_api::{CaptureError, RECORD_SOURCES_MAX, RecordOntoOwned, RecordSpecOwned, StoppedTapeOwned};
 use sw_devices::{DeviceStream, Feed};
@@ -393,13 +394,13 @@ pub(crate) fn recorded(session: &Session) -> Vec<SourceRefOwned> {
 
 /// A recorded stream as `session.sources.list` names it.
 fn source_ref(source: &DeviceSource) -> SourceRefOwned {
-    crate::sources::source_ref(&source.role, &source.stream)
+    sw_session_host::recorders::source_ref(&source.role, &source.stream)
 }
 
 impl Picked<'_> {
     /// The stream as `session.sources.list` names it.
     fn source_ref(&self) -> SourceRefOwned {
-        crate::sources::source_ref(&self.device.role, self.stream)
+        sw_session_host::recorders::source_ref(&self.device.role, self.stream)
     }
 
     /// The stream as a source of a recording: the extent of its items from the lines the session set, the device it
@@ -457,12 +458,6 @@ fn every(devices: &[Streaming]) -> Result<Vec<Picked<'_>>, CaptureError> {
         return Err(too_many(RECORD_SOURCES_MAX));
     }
     Ok(picked)
-}
-
-/// More than `max` at once.
-pub(crate) fn too_many(max: usize) -> CaptureError {
-    let max = u32::try_from(max).expect("a limit fits u32");
-    CaptureError::Limit { limit: LimitError::TooMany { max } }
 }
 
 fn tape_error(error: TapeError) -> CallError<CaptureError> {

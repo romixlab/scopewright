@@ -9,7 +9,7 @@ pub(crate) use self::attached::Decoders;
 use super::{Reply, SessionArea};
 use crate::marks;
 use crate::process::Process;
-use crate::sources::{SOUND_SOURCE, Streaming, sound_of, source_info, source_ref, streaming};
+use crate::sources::{SOUND_SOURCE, Streaming, sound_of, source_info, streaming};
 use std::sync::Arc;
 use sw_api_types::{LimitError, SourceRefOwned};
 use sw_devices::{DeviceStream, Feed};
@@ -18,6 +18,7 @@ use sw_session_api::{
     SourceInfoOwned, TakeLayoutOwned,
 };
 use sw_session_host::host::blocking;
+use sw_session_host::recorders::source_ref;
 use wire_weaver::CallContext;
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;

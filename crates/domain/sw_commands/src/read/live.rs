@@ -1,8 +1,7 @@
 //! `capture.live`: how the tracks of a recording grow, told at most once per interval.
 
 use super::held::written;
-use super::{Opened, Reply, find, time, unread};
-use crate::state::Session;
+use super::{Opened, Reply, TrackHost, find, time, unread};
 use core::future::poll_fn;
 use futures_lite::stream;
 use std::collections::VecDeque;
@@ -18,7 +17,7 @@ use wire_weaver::call::{Error, ItemStream, item_stream};
 use ww_si::{Index, Millis, Nanos};
 
 /// The growth of `tracks`: each as it is now, then at most once per `every` those that grew.
-pub(crate) fn live(session: &Arc<Session>, tracks: &[TrackRef], every: Millis<u32>) -> Reply<ItemStream<TrackTick>> {
+pub fn live(session: &Arc<impl TrackHost + 'static>, tracks: &[TrackRef], every: Millis<u32>) -> Reply<ItemStream<TrackTick>> {
     if tracks.is_empty() {
         return Err(invalid(0, "name a track to follow"));
     }
@@ -28,7 +27,7 @@ pub(crate) fn live(session: &Arc<Session>, tracks: &[TrackRef], every: Millis<u3
     let mut followed = Vec::with_capacity(tracks.len());
     for track in tracks {
         if !followed.iter().any(|known: &Followed| known.track == *track) {
-            Opened::new(&find(session, *track)?)?;
+            Opened::new(&find(&**session, *track)?)?;
             followed.push(Followed { track: *track, told: None });
         }
     }
@@ -36,7 +35,7 @@ pub(crate) fn live(session: &Arc<Session>, tracks: &[TrackRef], every: Millis<u3
     let every = Nanos::new(i64::from(every.get()).saturating_mul(1_000_000));
     let live = Live {
         session: Arc::downgrade(session),
-        clock: session.clock.clone(),
+        clock: Arc::clone(session.clock()),
         news,
         tracks: followed,
         ready: VecDeque::new(),
@@ -55,8 +54,8 @@ struct Followed {
 }
 
 /// One caller's view of growing tracks. It ends with the session, or once no track of it can grow.
-struct Live {
-    session: Weak<Session>,
+struct Live<S> {
+    session: Weak<S>,
     clock: Arc<dyn Clock>,
     /// Tells that the store changed.
     news: Subscription,
@@ -69,7 +68,7 @@ struct Live {
     looked: Option<SessionTime>,
 }
 
-impl Live {
+impl<S: TrackHost> Live<S> {
     async fn next(&mut self) -> Option<TrackTick> {
         loop {
             if let Some(tick) = self.ready.pop_front() {
@@ -93,12 +92,12 @@ impl Live {
     /// Looks at every track. `None` once the session ended.
     fn look(&mut self) -> Option<()> {
         let session = self.session.upgrade()?;
-        self.looked = Some(session.clock.now());
+        self.looked = Some(session.clock().now());
         // From here on a change is news: a look drops what the store told before it.
         self.news.take();
         let ready = &mut self.ready;
         self.tracks.retain_mut(|followed| {
-            let (grown, ended) = match grown(&session, followed.track) {
+            let (grown, ended) = match grown(&*session, followed.track) {
                 Ok(looked) => looked,
                 // its run left the session, or it does not read, which the log tells
                 Err(_) => return false,
@@ -113,7 +112,7 @@ impl Live {
 }
 
 /// What `track` holds now, and whether it can grow no more: its recording ended, or its run closed.
-fn grown(session: &Session, track: TrackRef) -> Reply<(Grown, bool)> {
+fn grown(session: &impl TrackHost, track: TrackRef) -> Reply<(Grown, bool)> {
     let written = written(session, track.run)?;
     let ended = written.as_ref().is_none_or(|(_, ended)| *ended);
     match written {

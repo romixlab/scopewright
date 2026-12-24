@@ -5,6 +5,7 @@ use crate::feed::Feed;
 use crate::marks;
 use crate::memory::{self, Limits, Nudge};
 use crate::project::Project;
+use crate::read::TrackHost;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, Once};
 use sw_actors::Actors;
@@ -458,6 +459,24 @@ impl Session {
     fn unrecorded(&self, error: &TapeError) {
         self.counts.unrecorded.fetch_add(1, Ordering::Relaxed);
         marks::unrecorded(error);
+    }
+}
+
+impl TrackHost for Session {
+    fn tapes(&self) -> MutexGuard<'_, Tapes> {
+        Self::tapes(self)
+    }
+
+    fn clock(&self) -> &Arc<dyn Clock> {
+        &self.clock
+    }
+
+    fn tasks(&self) -> &Arc<dyn Tasks> {
+        &self.tasks
+    }
+
+    fn describers(&self) -> &Describers {
+        &self.describers
     }
 }
 

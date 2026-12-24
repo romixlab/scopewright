@@ -3,45 +3,66 @@
 //! The tapes are locked only to find a track and take a snapshot of its run; the reading itself holds no lock.
 
 mod asked;
+#[cfg(any(test, feature = "test-support"))]
+pub mod fixtures;
 mod found;
 mod held;
 mod items;
 mod live;
+pub mod marks;
 mod samples;
 mod stats;
 
-use crate::marks;
-use crate::record::too_many;
-use crate::state::Session;
 use core::ops::Range;
-use held::Held;
+use std::sync::{Arc, MutexGuard};
 use sw_actors::clipped;
-use sw_api_types::{LookupError, SessionTime, TimeRange, TrackRef};
+use sw_api_types::{LimitError, LookupError, SessionTime, TimeRange, TrackRef};
 use sw_capture::Tick;
 use sw_capture::eventfull_store::StoreError;
 use sw_capture_api::{CaptureError, NAME_MAX, SCAN_MAX, TRACKS_PAGE_MAX, TrackFilterOwned, TrackInfoOwned, TrackPageOwned};
+use sw_describe::Describers;
 use sw_reader::{ALL_TIME, ItemDecoder, ReadError, TrackReader};
+use sw_session::Tapes;
 use sw_session_host::calls::invalid;
+use sw_session_host::{Clock, Tasks};
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
 use ww_si::Nanos;
 
 pub(crate) use asked::{Questions, ask, listed};
 pub(crate) use found::found;
-pub(crate) use held::Placed;
-pub(crate) use items::{item, page, passes as item_passes, value_at};
-pub(crate) use live::live;
-pub(crate) use samples::samples;
-pub(crate) use stats::{measure, summary};
+pub use held::{Held, Placed};
+pub use items::{item, page, passes as item_passes, value_at};
+pub use live::live;
+pub use samples::samples;
+pub use stats::{measure, summary};
 
 /// What a read answers.
-type Reply<T> = Result<T, CallError<CaptureError>>;
+pub type Reply<T> = Result<T, CallError<CaptureError>>;
+
+/// What a read needs of the session it reads.
+pub trait TrackHost: Send + Sync {
+    /// The session's tapes, held for as long as the guard lives.
+    fn tapes(&self) -> MutexGuard<'_, Tapes>;
+
+    /// The session's clock.
+    fn clock(&self) -> &Arc<dyn Clock>;
+
+    /// Where a read that takes long runs.
+    fn tasks(&self) -> &Arc<dyn Tasks>;
+
+    /// How the items of each type the app knows are told as text (AI-20).
+    fn describers(&self) -> &Describers;
+}
 
 /// A track opened for reading.
-pub(crate) struct Opened<'a> {
-    pub(crate) info: &'a TrackInfoOwned,
-    pub(crate) reader: TrackReader<'a>,
-    pub(crate) decoder: &'a ItemDecoder,
+pub struct Opened<'a> {
+    /// What the track is.
+    pub info: &'a TrackInfoOwned,
+    /// Reads its items.
+    pub reader: TrackReader<'a>,
+    /// Tells its items as values.
+    pub decoder: &'a ItemDecoder,
     /// When its run began, and how long it was written: to the end of its recording, or to now. Of a run on no tape,
     /// from its first item to the end of its last.
     written: Range<Tick>,
@@ -50,14 +71,18 @@ pub(crate) struct Opened<'a> {
 /// A page of the tracks that pass `filter`, after the track `after`: the tapes oldest first, their runs oldest first,
 /// then the runs on no tape; of each its device tracks, the lanes of its acts, its I2C tracks, then the others. The
 /// definitions of the runs the page needs are read, and no more.
-pub(crate) fn tracks(session: &Session, filter: &TrackFilterOwned, after: Option<TrackRef>, limit: u16) -> Reply<TrackPageOwned> {
+///
+/// # Errors
+///
+/// An invalid argument for a limit of 0, a [LookupError] for a cursor the session does not have.
+pub fn tracks(session: &impl TrackHost, filter: &TrackFilterOwned, after: Option<TrackRef>, limit: u16) -> Reply<TrackPageOwned> {
     let limit = page_limit(2, limit, TRACKS_PAGE_MAX)?;
     let mut held = Held::of(session)?;
     let mut page: Vec<TrackInfoOwned> = Vec::new();
     // the cursor, until it is reached
     let mut skipping = after;
     for mut run in held.runs_from(after)? {
-        let found = match held.tracks(&mut run, &session.describers) {
+        let found = match held.tracks(&mut run, session.describers()) {
             Ok(found) => found,
             Err(error) => {
                 // the other runs are still listed; a read of a track of this one tells that it fails
@@ -93,13 +118,21 @@ fn passes(filter: &TrackFilterOwned, info: &TrackInfoOwned) -> bool {
 }
 
 /// Finds `track` in `session`, to be opened.
-pub(crate) fn find(session: &Session, track: TrackRef) -> Reply<Placed> {
+///
+/// # Errors
+///
+/// A [LookupError] for a track the session does not have, an internal error when the store does not read.
+pub fn find(session: &impl TrackHost, track: TrackRef) -> Reply<Placed> {
     Held::of(session)?.track(session, track)
 }
 
 impl<'a> Opened<'a> {
     /// Opens the track found for reading.
-    pub(crate) fn new(placed: &'a Placed) -> Reply<Self> {
+    ///
+    /// # Errors
+    ///
+    /// [CaptureError::Limit] for a track with too many late items, an internal error when the store does not read.
+    pub fn new(placed: &'a Placed) -> Reply<Self> {
         let info = &placed.found.info;
         let reader = TrackReader::open(&placed.source, info.track.track, placed.shift, SCAN_MAX).map_err(|error| match error {
             ReadError::TooManyLate { max } => CallError::Api(too_many(max)),
@@ -146,12 +179,23 @@ fn page_limit(arg: u8, limit: u16, max: usize) -> Reply<usize> {
     Ok(usize::from(limit).min(max))
 }
 
-fn unknown(lookup: LookupError) -> CallError<CaptureError> {
+/// The answer to what the session does not have.
+pub fn unknown(lookup: LookupError) -> CallError<CaptureError> {
     CallError::Api(CaptureError::Lookup { lookup })
 }
 
+/// More than `max` at once.
+///
+/// # Panics
+///
+/// For a limit past what a `u32` holds, which no limit of the contract is.
+pub fn too_many(max: usize) -> CaptureError {
+    let max = u32::try_from(max).expect("a limit fits u32");
+    CaptureError::Limit { limit: LimitError::TooMany { max } }
+}
+
 /// The store could not read a track: the caller is told no more than that, the log holds the cause.
-pub(crate) fn unread(error: &StoreError) -> CallError<CaptureError> {
+pub fn unread(error: &StoreError) -> CallError<CaptureError> {
     marks::not_read(error);
     Error::internal("the track could not be read".to_owned()).into()
 }
@@ -160,62 +204,25 @@ fn name(text: &str) -> MaxLen<String, NAME_MAX> {
     MaxLen::new(clipped(text, NAME_MAX)).expect("clipped to NAME_MAX")
 }
 
-pub(crate) fn tick(at: SessionTime) -> Tick {
+/// `at` as a tick of the store.
+pub fn tick(at: SessionTime) -> Tick {
     Tick(at.raw())
 }
 
-pub(crate) fn ticks(range: TimeRange) -> Range<Tick> {
+/// `range` in ticks of the store.
+pub fn ticks(range: TimeRange) -> Range<Tick> {
     tick(range.start)..tick(range.end)
 }
 
-pub(crate) fn time(at: Tick) -> SessionTime {
+/// The tick `at` as session time.
+pub fn time(at: Tick) -> SessionTime {
     SessionTime::new(Nanos::new(at.0))
 }
 
 #[cfg(test)]
-pub(crate) mod tests {
+mod tests {
+    use super::fixtures::placed;
     use super::*;
-    use sw_api_types::{LimitError, RunId};
-    use sw_capture::{Captures, EventsTrack, Ticks, TrackHints};
-    use sw_capture_api::TrackKind;
-
-    /// A track of its own run, holding `items` items, from tick 0 on, one apart.
-    pub(crate) fn placed(items: usize) -> Placed {
-        placed_apart(items, Ticks(1))
-    }
-
-    /// As [placed], `step` apart.
-    pub(crate) fn placed_apart(items: usize, step: Ticks) -> Placed {
-        let captures = Captures::in_memory(sw_capture::SessionClock::new([1; 16], Tick(0))).expect("a store in memory");
-        let mut capture = captures.begin(1).expect("a run");
-        let shape = EventsTrack {
-            label: "text",
-            dimensions: &[],
-            item_crate: sw_items::ITEMS_VERSION,
-            item_path: "Text",
-            item_wire: sw_items::WIRE,
-            spans: false,
-        };
-        let (id, mut writer) = capture.add_events(&shape, TrackHints::default()).expect("a track");
-        for at in 0..items {
-            let at = Tick(at as i64 * step.0);
-            writer.push(at, at, 0, b"x").expect("the item is written");
-        }
-        writer.seal().expect("what was written is final");
-        let info = TrackInfoOwned {
-            track: TrackRef { run: RunId { record: [0; 16], nonce: 0 }, track: id },
-            source: None,
-            name: name("text"),
-            file: None,
-            computed_from: MaxLen::default(),
-            kind: TrackKind::Points,
-            tape: None,
-            open: true,
-            on_timeline: false,
-        };
-        let source = sw_reader::TrackSource::Written { run: capture.snapshot(), cache: captures.store().cache().clone() };
-        Placed::of_test(info, source, Ticks(0))
-    }
 
     #[test]
     fn a_range_of_exactly_scan_max_items_is_scannable() {

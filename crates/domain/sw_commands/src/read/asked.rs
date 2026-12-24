@@ -3,7 +3,7 @@
 //! A question reads files and decodes, so it runs on a thread of its own; it holds no lock of the session. A caller that
 //! leaves stops its question.
 
-use crate::marks;
+use super::marks;
 use crate::process::Process;
 use crate::state::Session;
 use eventfull_query::{Budget, QueryError, Question, Source, questions};

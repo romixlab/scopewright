@@ -1,7 +1,6 @@
 //! The items of a track: a page of them, one in full, the one in effect at a time.
 
-use super::{Opened, Reply, find, name, page_limit, tick, ticks, time, unknown, unread};
-use crate::state::Session;
+use super::{Opened, Reply, TrackHost, find, name, page_limit, tick, ticks, time, unknown, unread};
 use core::cmp::Ordering;
 use core::ops::Range;
 use sw_actors::clipped;
@@ -29,7 +28,7 @@ const ITEM_FRAME_JSON: usize = 640;
 const FIELD_FRAME_JSON: usize = 24;
 
 /// A page of the items of a track, as `query` asks.
-pub(crate) fn page(session: &Session, query: &ItemQueryOwned) -> Reply<ItemPageOwned> {
+pub fn page(session: &impl TrackHost, query: &ItemQueryOwned) -> Reply<ItemPageOwned> {
     let limit = page_limit(0, query.limit, ITEMS_PAGE_MAX)?;
     if query.after.is_some_and(|after| after.track != query.track) {
         return Err(invalid(0, "the cursor is of another track"));
@@ -49,7 +48,7 @@ pub(crate) fn page(session: &Session, query: &ItemQueryOwned) -> Reply<ItemPageO
 }
 
 /// The item at `place` in full.
-pub(crate) fn item(session: &Session, place: ItemPlace) -> Reply<ItemDetailOwned> {
+pub fn item(session: &impl TrackHost, place: ItemPlace) -> Reply<ItemDetailOwned> {
     let placed = find(session, place.track)?;
     let opened = Opened::new(&placed)?;
     let found = opened.reader.item(tick(place.at), place.nth.get()).map_err(|e| unread(&e))?;
@@ -63,7 +62,7 @@ pub(crate) fn item(session: &Session, place: ItemPlace) -> Reply<ItemDetailOwned
 }
 
 /// The item of `track` in effect at `at`.
-pub(crate) fn value_at(session: &Session, track: TrackRef, at: SessionTime) -> Reply<Option<ItemViewOwned>> {
+pub fn value_at(session: &impl TrackHost, track: TrackRef, at: SessionTime) -> Reply<Option<ItemViewOwned>> {
     let placed = find(session, track)?;
     let opened = Opened::new(&placed)?;
     let found = opened.reader.last_at(tick(at)).map_err(|e| unread(&e))?;
@@ -159,7 +158,7 @@ impl Opened<'_> {
     }
 
     /// `item`, decoded as `value`, as a page shows it, and at most how many bytes that takes as JSON.
-    pub(crate) fn view(&self, item: &PlacedItem, value: &ItemValue<'_>, detail: Detail) -> (ItemViewOwned, usize) {
+    pub fn view(&self, item: &PlacedItem, value: &ItemValue<'_>, detail: Detail) -> (ItemViewOwned, usize) {
         let line = clipped(&value.line(), ITEM_LINE_MAX);
         let mut size = ITEM_FRAME_JSON + json_len(&line);
         let fields = matches!(detail, Detail::Fields).then(|| {
@@ -219,7 +218,7 @@ fn passes_all(filter: &ItemFilterOwned) -> bool {
     filter.types.is_empty() && filter.text.is_none() && filter.field.is_none()
 }
 
-pub(crate) fn passes(filter: &ItemFilterOwned, value: &ItemValue<'_>) -> bool {
+pub fn passes(filter: &ItemFilterOwned, value: &ItemValue<'_>) -> bool {
     let typed = || {
         let own = name(value.type_name());
         filter.types.is_empty() || filter.types.iter().any(|name| name.as_str() == own.as_str())

@@ -1,7 +1,6 @@
 //! What a track holds over a range: its counts, statistics by its kind, and one measurement.
 
-use super::{Opened, Reply, find, name, ticks, time, unread};
-use crate::state::Session;
+use super::{Opened, Reply, TrackHost, find, name, ticks, time, unread};
 use core::cmp::Reverse;
 use core::ops::Range;
 use std::collections::BTreeMap;
@@ -22,7 +21,7 @@ use ww_si::ww_numeric::NumericValue;
 use ww_si::{AnyQuantityOwned, Count, Nanos, Prefix, SIExprOwned};
 
 /// What `track` holds over `range`, or over all of it.
-pub(crate) fn summary(session: &Session, track: TrackRef, range: Option<TimeRange>) -> Reply<TrackSummaryOwned> {
+pub fn summary(session: &impl TrackHost, track: TrackRef, range: Option<TimeRange>) -> Reply<TrackSummaryOwned> {
     let placed = find(session, track)?;
     let opened = Opened::new(&placed)?;
     let range = range.map_or(ALL_TIME, ticks);
@@ -30,7 +29,7 @@ pub(crate) fn summary(session: &Session, track: TrackRef, range: Option<TimeRang
 }
 
 /// Measures `track` over `range`.
-pub(crate) fn measure(session: &Session, track: TrackRef, range: TimeRange, measure: Measure) -> Reply<MeasurementOwned> {
+pub fn measure(session: &impl TrackHost, track: TrackRef, range: TimeRange, measure: Measure) -> Reply<MeasurementOwned> {
     let placed = find(session, track)?;
     let opened = Opened::new(&placed)?;
     let range = ticks(range);

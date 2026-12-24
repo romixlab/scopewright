@@ -58,7 +58,7 @@ impl sw_capture_api::Capture for CaptureArea<'_> {
 
     async fn tracks(&self, cx: &CallContext, filter: TrackFilterOwned, after: Option<TrackRef>, limit: u16) -> Reply<TrackPageOwned> {
         let session = self.process.session(cx);
-        read::tracks(&session, &filter, after, limit)
+        read::tracks(&*session, &filter, after, limit)
     }
 
     async fn find(&self, cx: &CallContext, sought: SoughtOwned) -> Reply<FoundOwned> {
@@ -68,27 +68,27 @@ impl sw_capture_api::Capture for CaptureArea<'_> {
 
     async fn summary(&self, cx: &CallContext, track: TrackRef, range: Option<TimeRange>) -> Reply<TrackSummaryOwned> {
         let session = self.process.session(cx);
-        read::summary(&session, track, range)
+        read::summary(&*session, track, range)
     }
 
     async fn items(&self, cx: &CallContext, query: ItemQueryOwned) -> Reply<ItemPageOwned> {
         let session = self.process.session(cx);
-        read::page(&session, &query)
+        read::page(&*session, &query)
     }
 
     async fn item(&self, cx: &CallContext, item: ItemPlace) -> Reply<ItemDetailOwned> {
         let session = self.process.session(cx);
-        read::item(&session, item)
+        read::item(&*session, item)
     }
 
     async fn value_at(&self, cx: &CallContext, track: TrackRef, at: SessionTime) -> Reply<Option<ItemViewOwned>> {
         let session = self.process.session(cx);
-        read::value_at(&session, track, at)
+        read::value_at(&*session, track, at)
     }
 
     async fn measure(&self, cx: &CallContext, track: TrackRef, range: TimeRange, measure: Measure) -> Reply<MeasurementOwned> {
         let session = self.process.session(cx);
-        read::measure(&session, track, range, measure)
+        read::measure(&*session, track, range, measure)
     }
 
     async fn live(
@@ -139,7 +139,7 @@ impl sw_capture_api::Capture for CaptureArea<'_> {
         spec: SamplesSpec,
     ) -> Result<Result<((), ItemStream<SampleBlockOwned>), CaptureError>, Error> {
         let session = self.process.session(cx);
-        match read::samples(&session, spec).await {
+        match read::samples(&*session, spec).await {
             Ok(blocks) => Ok(Ok(((), blocks))),
             Err(error) => error.into_api().map(Err),
         }

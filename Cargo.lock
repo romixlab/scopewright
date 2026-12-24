@@ -7756,6 +7756,7 @@ dependencies = [
  "sw_actors",
  "sw_api_types",
  "sw_capture",
+ "sw_devices",
  "sw_session",
  "sw_session_api",
  "sw_settings",

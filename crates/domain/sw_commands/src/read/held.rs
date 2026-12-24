@@ -3,10 +3,7 @@
 //!
 //! The tapes are locked only to note which runs there are ([Held::of]); their definitions are read after.
 
-use super::{name, tick, unknown, unread};
-use crate::marks;
-use crate::sources::source_ref;
-use crate::state::Session;
+use super::{TrackHost, marks, name, tick, unknown, unread};
 use core::ops::Range;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -20,6 +17,7 @@ use sw_items::act::WHO_LABEL;
 use sw_items::i2c::{BUS_DIMENSION, I2C_LABEL};
 use sw_reader::{ItemDecoder, TrackSource};
 use sw_session::{Run, Tapes, made_shape};
+use sw_session_host::recorders::source_ref;
 use wire_weaver::call::Error;
 use wire_weaver::shrink_wrap::DeserializeShrinkWrapOwned as _;
 use ww_api::prelude::MaxLen;
@@ -27,7 +25,7 @@ use ww_self::ApiBundleOwned;
 use ww_tape::{Ends, EventsDef, ItemsOwned, TrackDefOwned, TrackKindOwned, TrackRepeat};
 
 /// The runs of the session, and the store that holds them.
-pub(super) struct Held {
+pub struct Held {
     store: Arc<Store>,
     placement: Arc<Placement>,
     /// The timeline's lanes, which name the tracks.
@@ -39,8 +37,9 @@ pub(super) struct Held {
 }
 
 /// One run, as the tapes tell it.
-pub(super) struct HeldRun {
-    pub(super) id: RunId,
+pub struct HeldRun {
+    /// The run.
+    pub id: RunId,
     tape: Option<TapeId>,
     /// The name of the file it read, for the run of a file (FILE-4).
     file: Option<String>,
@@ -56,8 +55,9 @@ pub(super) struct HeldRun {
 type Apis = BTreeMap<Vec<u8>, Option<Arc<ApiBundleOwned>>>;
 
 /// One track of a run.
-pub(super) struct Found {
-    pub(super) info: TrackInfoOwned,
+pub struct Found {
+    /// What the track is.
+    pub info: TrackInfoOwned,
     pub(super) decoder: ItemDecoder,
     /// The key of the clock its items count; `None` for one its run does not define.
     clock: Option<ClockKey>,
@@ -99,8 +99,8 @@ impl Held {
     /// # Errors
     ///
     /// An internal error when the store does not read.
-    pub(super) fn of(session: &Session) -> super::Reply<Self> {
-        let now = Tick(session.clock.now().raw());
+    pub fn of(session: &impl TrackHost) -> super::Reply<Self> {
+        let now = Tick(session.clock().now().raw());
         let (captures, mut runs) = {
             let tapes = session.tapes();
             (tapes.captures().clone(), of_tapes(&tapes, now))
@@ -126,7 +126,7 @@ impl Held {
     /// # Errors
     ///
     /// [LookupError::UnknownTrack] when no run holds `after`.
-    pub(super) fn runs_from(&mut self, after: Option<TrackRef>) -> super::Reply<Vec<HeldRun>> {
+    pub fn runs_from(&mut self, after: Option<TrackRef>) -> super::Reply<Vec<HeldRun>> {
         let mut runs = core::mem::take(&mut self.runs);
         if let Some(after) = after {
             let at = runs.iter().position(|run| run.id == after.run);
@@ -141,7 +141,7 @@ impl Held {
     /// # Errors
     ///
     /// [StoreError] when its definitions cannot be read.
-    pub(super) fn tracks(&self, run: &mut HeldRun, describers: &Describers) -> Result<Vec<Found>, StoreError> {
+    pub fn tracks(&self, run: &mut HeldRun, describers: &Describers) -> Result<Vec<Found>, StoreError> {
         let described = self.store.described(run.id)?;
         if described.notes.iter().any(|note| matches!(note, StoreNote::Backfill { .. })) {
             return Ok(Vec::new());
@@ -196,7 +196,7 @@ impl Held {
     }
 
     /// The run whose tracks hold the items of `run`: another one for a run of late items.
-    pub(super) fn home(&self, run: RunId) -> RunId {
+    pub fn home(&self, run: RunId) -> RunId {
         let described = self.store.described(run).ok();
         let of = described.and_then(|run| {
             run.notes.iter().find_map(|note| match note {
@@ -208,10 +208,10 @@ impl Held {
     }
 
     /// The track `track`, with where its items are read from.
-    pub(super) fn track(&mut self, session: &Session, track: TrackRef) -> super::Reply<Placed> {
+    pub(super) fn track(&mut self, session: &impl TrackHost, track: TrackRef) -> super::Reply<Placed> {
         let at = self.runs.iter().position(|run| run.id == track.run);
         let mut run = self.runs.swap_remove(at.ok_or_else(|| unknown(LookupError::UnknownTape))?);
-        let all = self.tracks(&mut run, &session.describers).map_err(|error| unread(&error))?;
+        let all = self.tracks(&mut run, session.describers()).map_err(|error| unread(&error))?;
         let found = all.into_iter().find(|found| found.info.track == track);
         let found = found.ok_or_else(|| unknown(LookupError::UnknownTrack))?;
         let shift = found.clock.and_then(|clock| self.placement.shift(clock));
@@ -234,16 +234,16 @@ impl Held {
 }
 
 /// A track found, and what its items are read with.
-pub(crate) struct Placed {
+pub struct Placed {
     pub(super) found: Found,
     pub(super) source: TrackSource,
     /// The ticks from its clock to the session's: a recording with a clock of its own has another shift than its run.
-    pub(crate) shift: Ticks,
+    pub shift: Ticks,
     /// When its run was written, as [HeldRun] has it.
     pub(super) written: Option<Range<Tick>>,
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 impl Placed {
     /// A track of a run of a test, its items told as bytes.
     pub(super) fn of_test(info: TrackInfoOwned, source: TrackSource, shift: Ticks) -> Self {
@@ -263,7 +263,7 @@ impl Placed {
 /// # Errors
 ///
 /// An internal error when the store does not read.
-pub(super) fn written(session: &Session, run: RunId) -> super::Reply<Option<(RunSnapshot, bool)>> {
+pub(super) fn written(session: &impl TrackHost, run: RunId) -> super::Reply<Option<(RunSnapshot, bool)>> {
     let store = {
         let tapes = session.tapes();
         if let Some((_, run)) = tapes.run(run) {
