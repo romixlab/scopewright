@@ -317,6 +317,9 @@ async fn approved<T: Send + 'static>(bench: &Bench, call: impl Future<Output = T
     call.await.expect("the call does not panic")
 }
 
+/// The command that saves the project as a new file.
+const SAVE_AS: &str = "session.project.save_as";
+
 /// Tries every command that reads or writes a file at `to` for the caller on `by`; the names of those that worked.
 async fn reached(bench: &Bench, by: Connection, what: &ExportWhatOwned, to: &str) -> Vec<&'static str> {
     let cx = CallContext::local().with_connection(ConnectionId(by.0));
@@ -346,11 +349,17 @@ async fn reached(bench: &Bench, by: Connection, what: &ExportWhatOwned, to: &str
     {
         worked.push("session.exports.start");
     }
-    let (served, project) = (bench.served.clone(), at(Path::new(to)));
-    if approved(bench, async move { served.session().project().save_as(&cx, project).await.is_ok() }).await {
-        worked.push("session.project.save_as");
+    if saved_as(bench, by, Path::new(to)).await {
+        worked.push(SAVE_AS);
     }
     worked
+}
+
+/// Whether the caller on `by` saves the project as `to`, which works only where no file lies yet.
+async fn saved_as(bench: &Bench, by: Connection, to: &Path) -> bool {
+    let cx = CallContext::local().with_connection(ConnectionId(by.0));
+    let (served, project) = (bench.served.clone(), at(to));
+    approved(bench, async move { served.session().project().save_as(&cx, project).await.is_ok() }).await
 }
 
 /// Whoever is not the person at the window, with every reach the settings give, writes neither the list of what is
@@ -414,12 +423,16 @@ async fn no_agent_or_script_reaches_the_programs_or_what_is_allowed() {
     for name in ["clip.wav", "layout.json", "new.json", "new"] {
         worked.extend(reached(&bench, AGENT, &what, open.join(name).to_str().expect("text")).await);
     }
+    // the layout exported to each of these names keeps a project from being saved there
+    if saved_as(&bench, AGENT, &open.join("project")).await {
+        worked.push(SAVE_AS);
+    }
     for call in [
         "session.tapes.open_sound",
         "layouts.import",
         "layouts.export",
         "session.exports.start",
-        "session.project.save_as",
+        SAVE_AS,
     ] {
         assert!(worked.contains(&call), "{call} works nowhere: {worked:?}");
     }
