@@ -28,10 +28,12 @@ A person may approve one action, grant a device for the session, or let an agent
 - An approval names its project and carries the call's whole arguments, up to 1 MiB. One that shows less can only be
   refused. It is for the session the caller was on: a caller that moves withdraws its waiting calls.
 - Whatever the policy allows, an agent or a script asks before it cuts a recording (`sw_commands/src/reaching.rs`): when
-  it closes a project that records, or takes, moves or opens anew a device that another project records.
+  it closes a project that records or removes a tape of it, or takes, moves or opens anew a device that another project
+  records. A restart of the app and the deletion of a recovered project always ask.
 - No grant covers such a call, nor one that opens or compares projects for an agent of another PC, or changes what all
   projects share: it asks each time, and its question offers no grant. Every other question names the device and the
-  effects that a grant covers.
+  effects that a grant covers. A test walks the API: a destructive command asks each time or is listed with the reason
+  why a grant may cover it.
 - A question the person refused waits 10 s before the same actor may put it again, twice as long after each further
   refusal, at most about 21 minutes (`sw_actors/src/refusals.rs`). It is the same question whatever its arguments, and a
   script's counts as its starter's. An approval ends the wait.
