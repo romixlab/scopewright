@@ -1,15 +1,15 @@
 //! An analysis written as a script (SCR-4): a job calls its `analyse(input, settings)` over a series, and the tracks it
 //! makes are the result.
 //!
-//! A part of a script's lane keeps one entry in the session's list ([crate::analysis::whole]). Each call of the script
+//! A part of a script's lane keeps one entry in the session's list (`crate::analysis::whole`). Each call of the script
 //! writes a finished run, and that run takes the place of the one before. So an error, a stop or a new text leaves what
 //! was there, and the lane says that it is of an older text ([ScriptedInfoOwned::revision]).
 //!
 //! A script is run again when its input grows, its settings change or its text changes. A text that failed over an input
-//! that ended is not run again before it changes ([Scripted::tried]); while the input grows, its lane tells the error
-//! and the next samples run it again ([tries]). A new text ends the job that runs the one before; removing the script
+//! that ended is not run again before it changes (`Scripted::tried`); while the input grows, its lane tells the error
+//! and the next samples run it again (`tries`). A new text ends the job that runs the one before; removing the script
 //! ends its jobs, and what they made stays. A script that waits for its first Run is never started, whoever asks:
-//! its lane has a job that failed with the reason ([wait]). The first Run calls [text_changed].
+//! its lane has a job that failed with the reason. The first Run calls [text_changed].
 
 mod menu;
 mod samples;
@@ -19,10 +19,12 @@ mod write;
 pub use menu::{COMPUTE, REMOVE, chosen};
 pub(crate) use menu::{analyse_entries, settings_entries};
 
+pub use crate::script::{NoScript, Source};
+
 use crate::analysis::whole::{self, Came, Live, New};
 use crate::analysis::{self, Found, Kind, On, Window, lane, span};
-use crate::jobs::{Ended, Stop};
-use crate::why::failing;
+use crate::jobs::{Ended, Stop, failing};
+use crate::script::{MadeWith, Scripted};
 use crate::work::{Host, Reply, bounded, settings_refused};
 use samples::StoreSamples;
 use std::sync::Arc;
@@ -31,7 +33,7 @@ use sw_capture::eventfull_store::Store;
 use sw_capture::{Captures, TickSpan};
 use sw_producers::recorded;
 use sw_producers::series::Series;
-use sw_script::{Go, Language, Limits, MadeData, MadeTrack, Samples, Value};
+use sw_script::{Go, Limits, MadeData, MadeTrack, Samples, Value};
 use sw_script_api::{ScriptId, ScriptRevision};
 use sw_session_api::{ChangeKind, JobId, ResultLane, ScriptedInfoOwned, ScriptedSettingsOwned, SessionError};
 use tries::Tries;
@@ -49,86 +51,6 @@ const STEPS_MAX: u64 = 2_000_000_000;
 const LOGGED_MAX: usize = 96;
 /// What a lane says while its script waits.
 const WAITS: &str = "waits for a first Run: the script came with the project, and no one here wrote or ran it";
-
-/// The text of a script and what runs it.
-#[derive(Clone)]
-pub struct Source {
-    /// Its name.
-    pub name: String,
-    /// Its text.
-    pub text: String,
-    /// Its text's revision.
-    pub revision: ScriptRevision,
-    /// Whether it waits for a first Run: nothing of it is run until then.
-    pub waits: bool,
-    /// The language it is written in.
-    pub language: Arc<dyn Language>,
-}
-
-/// Why a session gives no [Source] of a script.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum NoScript {
-    /// The project has no such script, or it is no analysis.
-    Unknown,
-    /// This app runs no scripts, for the reason given.
-    NoLanguage(&'static str),
-}
-
-/// What a computed result was made with.
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct MadeWith {
-    revision: ScriptRevision,
-    settings: ScriptedSettingsOwned,
-}
-
-/// The settings of a part, and what its script came to.
-///
-/// Two are equal when their settings are: that is what makes two parts of one lane.
-#[derive(Debug, Clone)]
-pub(crate) struct Scripted {
-    /// The settings its lane has now.
-    settings: ScriptedSettingsOwned,
-    /// What the tracks it shows were made with; `None` before the first are.
-    made: Option<MadeWith>,
-    /// The tracks after the first.
-    more: Vec<TrackRef>,
-    /// The revision its script was last started with, by a person or by itself; 0 for none.
-    tried: ScriptRevision,
-    /// The revision its lane last said that it waits; 0 for none.
-    told: ScriptRevision,
-}
-
-impl PartialEq for Scripted {
-    fn eq(&self, other: &Self) -> bool {
-        self.settings == other.settings
-    }
-}
-
-impl Scripted {
-    /// A part of a lane with `settings`, nothing made yet.
-    fn new(settings: ScriptedSettingsOwned) -> Self {
-        let none = ScriptRevision(0);
-        Self { settings, made: None, more: Vec::new(), tried: none, told: none }
-    }
-
-    /// The revision of what it shows; 0, which no text has, where it shows nothing or the result of other settings.
-    fn revision(&self) -> ScriptRevision {
-        let made = self.made.as_ref().filter(|made| made.settings == self.settings);
-        made.map_or(ScriptRevision(0), |made| made.revision)
-    }
-
-    /// Whether the text of `revision` gives another result than the one it shows, and was not tried; for a text that
-    /// `waits`, whether its lane has not said so yet.
-    fn is_behind(&self, (revision, waits): (ScriptRevision, bool)) -> bool {
-        let last = if waits { self.told } else { self.tried };
-        self.revision() != revision && last != revision
-    }
-
-    /// Notes that the text of `revision` was begun, or that its lane said that it `waits`: not again before it changes.
-    fn begun(&mut self, (revision, waits): (ScriptRevision, bool)) {
-        *(if waits { &mut self.told } else { &mut self.tried }) = revision;
-    }
-}
 
 /// The results of analysis scripts.
 pub(crate) static KIND: Kind<Scripted> = Kind {

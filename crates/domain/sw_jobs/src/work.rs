@@ -2,7 +2,7 @@
 
 use crate::analysis::replace::{AnyResults, Listed};
 use crate::jobs::Jobs;
-use crate::scripted::{NoScript, Source};
+use crate::script::{NoScript, Scripted, Source};
 use std::sync::{Arc, Mutex, MutexGuard};
 use sw_api_types::{ActorId, RunId};
 use sw_script_api::ScriptId;
@@ -84,7 +84,7 @@ pub struct Work {
     /// The operators on series tracks (TL-283).
     pub(crate) operators: Mutex<crate::analysis::Results<sw_session_api::OperatorSettingsOwned>>,
     /// The results of analysis scripts (SCR-4).
-    pub(crate) scripted: Mutex<crate::analysis::Results<crate::scripted::Scripted>>,
+    pub(crate) scripted: Mutex<crate::analysis::Results<Scripted>>,
 }
 
 impl Work {

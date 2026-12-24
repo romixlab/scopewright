@@ -1,17 +1,9 @@
 //! Why a result's lane is empty where its job ended without it: the job failed, or was cancelled (TL-315).
 
+use crate::jobs::FAILING;
 use crate::offers::Known;
 use sw_api_types::TrackId;
 use sw_session_api::{JobId, JobInfoOwned, JobStateOwned};
-
-/// What begins the phase of a job that goes on after an error, which follows: an analysis script over an input that
-/// is recorded tries again with more of it.
-const FAILING: &str = "failed: ";
-
-/// The phase of a job that goes on after `error`.
-pub(crate) fn failing(error: &str) -> String {
-    format!("{FAILING}{error}")
-}
 
 /// Why a job left no result.
 #[derive(Clone, Debug, PartialEq, Eq)]

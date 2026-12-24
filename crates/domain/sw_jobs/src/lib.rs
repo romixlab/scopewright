@@ -27,6 +27,7 @@ pub mod rate;
 pub mod recipes;
 pub mod recompute;
 pub mod respan;
+mod script;
 pub mod scripted;
 pub mod series;
 #[cfg(not(target_arch = "wasm32"))]
