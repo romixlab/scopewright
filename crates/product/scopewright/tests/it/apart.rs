@@ -83,3 +83,16 @@ fn a_hidden_main_window_plays_on_slowly_with_no_view_in_sight() {
         hidden(&rates) && rates.part == 0.0 && rates.logic.is_some_and(|logic| logic >= 1.0)
     });
 }
+
+#[test]
+fn a_popped_out_xy_view_plays_on_while_the_main_window_is_on_no_output() {
+    follows_a_hidden_main_window("play", Screen { hz: 60, main: Main::Scratchpad }, &DISPLAYS);
+}
+
+/// Two channels of a dongle's converter are recorded, each read many times in a frame.
+#[test]
+fn a_popped_out_table_follows_a_live_value_while_the_main_window_is_hidden() {
+    for main in [Main::Elsewhere, Main::Scratchpad] {
+        follows_a_hidden_main_window("values", Screen { hz: 60, main }, &DISPLAYS);
+    }
+}

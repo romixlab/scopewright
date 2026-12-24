@@ -6,7 +6,9 @@
 //! inputs are still to come: `ms=1200 main=70 logic=71 tile=12 gap=17 inputs=0`.
 //!
 //! `tiles_apart FOLDER WHAT PLACE`: WHAT is `rest`, `play` (the timeline plays a sound), `record` (a run is written while
-//! it shows) or `demo` (the demo loop's XY view, its clock ahead until the scene that draws in it); PLACE is `main` or `apart`. `tests/it/apart.rs` runs it in a headless compositor.
+//! it shows), `values` (a table of a live value of the demo's dongle, two channels of its converter recorded) or `demo` (the
+//! demo loop's XY view, its clock ahead until the scene that draws in it); PLACE is `main` or `apart`. `tests/it/apart.rs`
+//! runs it in a headless compositor.
 
 use std::error::Error;
 use std::f32::consts::TAU;
@@ -22,20 +24,24 @@ use futures_lite::future::block_on;
 use scopewright::session::Session;
 use scopewright::{App, Layered, Sources};
 use sw_api::Scopewright as _;
-use sw_api::sw_api_types::{SeriesChannel, SessionTime, TrackPair};
-use sw_api::sw_session_api::{FilePathOwned, Session as _, Tapes as _};
+use sw_api::sw_api_types::{RoleOwned, SeriesChannel, SessionTime, TrackPair, TrackRef};
+use sw_api::sw_capture_api::{Capture as _, RecordOntoOwned, RecordSpecOwned};
+use sw_api::sw_session_api::{FilePathOwned, Session as _, Sources as _, Tapes as _};
 use sw_capture::eventfull_store::SeriesWriter;
 use sw_capture::eventfull_store::describe::track_def_id;
 use sw_capture::{Capture, SeriesTrack, Tick, TrackHints};
+use sw_demo_dongle::DemoPortwright;
+use sw_devices::DemoMaker as _;
+use sw_settings::SessionSettings;
 use sw_sound_testkit::Clip;
-use sw_timeline_ui::{DemoXyWidget, XyWidget};
+use sw_timeline_ui::{DemoXyWidget, EventTableWidget, XyWidget};
 use ve_app::Side;
 use ve_native::{WindowApp, WindowCx, WindowFrame};
 use ve_widget::Widget;
 use ve_widget::context::Context;
 use wire_weaver::CallContext;
 use wire_weaver::prelude::MaxLen;
-use ww_si::{Magnitude, Nanos};
+use ww_si::{Magnitude, Millis, Nanos};
 use ww_tape::Element;
 
 const RATE: u32 = 48_000;
@@ -47,6 +53,11 @@ const STEP: Duration = Duration::from_millis(700);
 /// How far the demo loop's clock moves ahead in a frame, in seconds, before the scene with an XY pair: the loop takes
 /// steps of 100 ms at most.
 const AHEAD: f64 = 0.08;
+
+/// How often a channel of the dongle's converter is read: several times in a frame.
+const READ_EVERY: Millis<u32> = Millis::new(5);
+/// How the names of its channels begin.
+const CHANNELS: &str = "adc.";
 
 /// How often a line is printed.
 const EVERY: Duration = Duration::from_millis(100);
@@ -103,6 +114,16 @@ enum What {
     Rest,
     Play,
     Record,
+    Values,
+    Demo,
+}
+
+/// What the tile shows.
+#[derive(Clone, Copy)]
+enum Shows {
+    Pair(TrackPair),
+    Table(TrackRef),
+    /// The demo loop's pair.
     Demo,
 }
 
@@ -171,6 +192,43 @@ fn record(session: &Session) -> Result<TrackPair, Box<dyn Error>> {
     Ok(pair)
 }
 
+/// Records two channels of the converter of the demo's dongle, whose time a thread moves on until the app ends; the
+/// track of the first.
+fn values(session: &Session) -> Result<TrackRef, Box<dyn Error>> {
+    let commands = session.commands();
+    commands.use_session_settings(SessionSettings { adc_read_every: READ_EVERY, ..SessionSettings::default() });
+    let dongle = block_on(DemoPortwright.start()).map_err(|e| format!("{e:?}"))?;
+    let role = RoleOwned(MaxLen::new("demo0".to_owned()).map_err(|e| format!("{e:?}"))?);
+    commands.mount("demo0", dongle.api()).map_err(|e| format!("{e:?}"))?;
+    std::thread::spawn(move || {
+        loop {
+            let began = Instant::now();
+            std::thread::sleep(Duration::from_millis(2));
+            let by = u32::try_from(began.elapsed().as_millis()).unwrap_or(u32::MAX);
+            if let Err(error) = block_on(dongle.advance(Millis::new(by))) {
+                eprintln!("the dongle ends: {error:?}");
+                return;
+            }
+        }
+    });
+    let (served, cx) = (session.served(), CallContext::local());
+    let listed = block_on(served.session().sources().list(&cx)).map_err(|e| format!("{e:?}"))?;
+    let of_converter = listed.iter().map(|source| &source.source);
+    let of_converter = of_converter.filter(|source| source.role == role && source.path.as_str().starts_with(CHANNELS));
+    let pair: Vec<_> = of_converter.take(2).cloned().collect();
+    if pair.len() < 2 {
+        return Err("the dongle has no two channels".into());
+    }
+    let spec = RecordSpecOwned {
+        sources: Some(MaxLen::new(pair).map_err(|e| format!("{e:?}"))?),
+        onto: RecordOntoOwned::Gathering,
+    };
+    let tape = block_on(served.capture().record(&cx, spec)).map_err(|e| format!("{e:?}"))?;
+    let described = commands.captures().store().described(tape.run)?;
+    let track = described.tracks.values().next().map(track_def_id).ok_or("no track")?;
+    Ok(TrackRef { run: tape.run, track })
+}
+
 /// Opens a sound of two channels, a minute long, from a file in `folder`.
 fn clip(session: &Session, folder: &Path) -> Result<TrackPair, Box<dyn Error>> {
     let level = |turns: f32| (turns * 26_000.0) as i64;
@@ -202,8 +260,7 @@ fn clip(session: &Session, folder: &Path) -> Result<TrackPair, Box<dyn Error>> {
 struct Told {
     app: App,
     is_apart: bool,
-    /// The two tracks shown; `None` shows the demo loop's.
-    pair: Option<TrackPair>,
+    shows: Shows,
     /// How far the main window's clock is ahead, in seconds.
     ahead: f64,
     step: u32,
@@ -213,7 +270,7 @@ struct Told {
 }
 
 impl Told {
-    /// Moves the XY view to an OS window of its own; whether there was one.
+    /// Moves the tile to an OS window of its own; whether there was one.
     fn send_away(&mut self) -> Result<bool, Box<dyn Error>> {
         let mut arrangement = self.app.shell().arrangement()?;
         let owners = arrangement.pointer_mut("/desks").and_then(|d| d.as_object_mut());
@@ -224,7 +281,7 @@ impl Told {
                 continue;
             };
             for slot in slots {
-                if slot.to_string().contains("XyWidget")
+                if slot.to_string().contains("Watched")
                     && let Some(viewport) = slot.pointer_mut("/frame/placement/viewport")
                 {
                     *viewport = 1.into();
@@ -241,9 +298,10 @@ impl Told {
     fn step(&mut self) -> Result<(), Box<dyn Error>> {
         let is_there = match self.step {
             0 => {
-                let tile: Box<dyn Widget> = match self.pair {
-                    Some(pair) => Box::new(XyWidget::on(pair)),
-                    None => Box::<DemoXyWidget>::default(),
+                let tile: Box<dyn Widget> = match self.shows {
+                    Shows::Pair(pair) => Box::new(XyWidget::on(pair)),
+                    Shows::Table(track) => Box::new(EventTableWidget::on(track)),
+                    Shows::Demo => Box::<DemoXyWidget>::default(),
                 };
                 self.app.shell_mut().open_widget_beside(Box::new(Watched { tile }), Side::Right, 0.4);
                 true
@@ -296,7 +354,7 @@ impl WindowApp for Told {
             INPUTS.store(self.input.len(), Ordering::Relaxed);
             ctx.request_repaint();
         }
-        if self.pair.is_none() {
+        if matches!(self.shows, Shows::Demo) {
             if self.step == 2 && !DRAWS.load(Ordering::Relaxed) {
                 self.ahead += AHEAD;
             }
@@ -343,10 +401,11 @@ fn start(cx: &WindowCx<'_>, folder: PathBuf, (what, is_apart): (What, bool)) -> 
     if let Some(problem) = problem {
         return Err(problem.into());
     }
-    let shown = match what {
-        What::Record => Some(record(&session)?),
-        What::Rest | What::Play => Some(clip(&session, &folder)?),
-        What::Demo => None,
+    let shows = match what {
+        What::Record => Shows::Pair(record(&session)?),
+        What::Rest | What::Play => Shows::Pair(clip(&session, &folder)?),
+        What::Values => Shows::Table(values(&session)?),
+        What::Demo => Shows::Demo,
     };
     let options = || scopewright::options(scopewright::build_info()).persist(false);
     let input = if what == What::Play { played() } else { Vec::new() };
@@ -354,7 +413,7 @@ fn start(cx: &WindowCx<'_>, folder: PathBuf, (what, is_apart): (What, bool)) -> 
     Ok(Told {
         app: App::with_session(cx, None, options, (session, calls), layered),
         is_apart,
-        pair: shown,
+        shows,
         ahead: 0.0,
         step: 0,
         input,
@@ -382,10 +441,11 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut args = std::env::args().skip(1);
     let mut next = |what: &'static str| args.next().ok_or(what);
     let folder = PathBuf::from(next("give a folder")?);
-    let what = match next("give rest, play, record or demo")?.as_str() {
+    let what = match next("give rest, play, record, values or demo")?.as_str() {
         "rest" => What::Rest,
         "play" => What::Play,
         "record" => What::Record,
+        "values" => What::Values,
         "demo" => What::Demo,
         other => return Err(format!("no such case: {other}").into()),
     };
