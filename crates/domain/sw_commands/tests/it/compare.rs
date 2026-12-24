@@ -20,6 +20,7 @@ use sw_session_api::{
 };
 use sw_view_api::View as _;
 use ww_api::prelude::MaxLen;
+use ww_si::Index;
 
 /// The stream both projects record.
 const RX: &str = "uart[0].rx";
@@ -172,6 +173,61 @@ async fn agents_own_compared(bench: &Bench) -> TrackRef {
     let track = page.tracks.iter().find(of).expect("the receiver has a track").track;
     assert_ne!(track.run, theirs.run);
     track
+}
+
+/// The agent's `session.project.discard_and_close` waits for the person, and its project stays open.
+async fn discard_asks(bench: &Bench) {
+    let open = bench.served.session().list(&Bench::person()).await.expect("listed").len();
+    let served = bench.served.clone();
+    let call = tokio::spawn(async move { served.session().project().discard_and_close(&Bench::agent()).await });
+    let approval = bench.pending().await.remove(0);
+    assert_eq!(
+        (approval.path.as_str(), approval.project.as_str()),
+        ("session.project.discard_and_close", "scratch")
+    );
+    call.abort();
+    assert_eq!(bench.served.session().list(&Bench::person()).await.expect("listed").len(), open);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_comment_through_a_comparison_ends_the_projects_own_caller() {
+    let bench = Bench::on_files();
+    let track = agents_own_compared(&bench).await;
+    let (tags, targets) = (MaxLen::new(Vec::new()).expect("none"), on(&[TargetOwned::Track(track)]));
+    let threads = bench.served.session();
+    threads
+        .threads()
+        .comment(&Bench::person(), targets, text("keep"), tags)
+        .await
+        .expect("put in the agent's project");
+    discard_asks(&bench).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_marker_through_a_comparison_ends_the_projects_own_caller() {
+    let bench = Bench::on_files();
+    let track = agents_own_compared(&bench).await;
+    let marked = bench
+        .served
+        .view()
+        .mark(&Bench::person(), TargetOwned::Track(track), text("keep"), MarkerKind::Note)
+        .await;
+    marked.expect("put in the agent's project");
+    discard_asks(&bench).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_colour_given_from_another_project_ends_the_projects_own_caller() {
+    let bench = Bench::on_files();
+    agents_own_compared(&bench).await;
+    let own = bench.served.session().current(&Bench::agent()).await.expect("readable").id;
+    bench
+        .served
+        .session()
+        .set_colour(&Bench::person(), own, Index::new(1))
+        .await
+        .expect("in the palette");
+    discard_asks(&bench).await;
 }
 
 #[tokio::test(start_paused = true)]

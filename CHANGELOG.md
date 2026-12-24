@@ -144,6 +144,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Silence on a waiting call lets an agent ask nothing more, until Let it ask (AI-3).
 - Restarting the app or deleting a recovered project asks each time, whatever was granted (AI-3).
 - Deleting a tape or closing a project unsaved asks each time, unless only the caller made and changed it (AI-3).
+- A comment, marker, analysis or colour put in from another project's tab counts as an act on its project (AI-3).
 - Silence on a script's call silences the agent that started it, so its next script asks nothing either (AI-3).
 - A refusal makes neither the person's own script nor another tile's agent wait; Resume ends a wait (AI-3).
 - A comparison stays quick after a project it compares closes (PLAT-32).

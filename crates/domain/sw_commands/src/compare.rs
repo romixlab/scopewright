@@ -280,7 +280,6 @@ pub(crate) fn set_layout(session: &Session, layout: &ViewLayoutOwned) -> Reply<(
 
 /// The session an edit on `targets` made in `session` goes to, and the targets in that session's time: see the
 /// module. A compared project whose session closed opens again, for the caller of `cx`.
-#[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the web opens no project file"))]
 pub(crate) fn route(
     process: &Process,
     cx: &CallContext,
@@ -311,6 +310,8 @@ pub(crate) fn route(
     let to = holder(process, first.project);
     let to = to.ok_or_else(|| wrong_state("the compared project's session closed and it has no file to open"))?;
     let moved = targets.iter().map(|target| in_member(&captures, first, &to, target)).collect::<Reply<_>>()?;
+    // The gate noted the call on the comparison alone.
+    process.acted(connection(cx), to.id);
     Ok((to, moved))
 }
 
