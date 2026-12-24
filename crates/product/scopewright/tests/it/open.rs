@@ -119,7 +119,7 @@ pub(crate) fn until(h: &mut Harness<'static, Settled>, what: &str, shown: impl F
         std::thread::sleep(std::time::Duration::from_millis(10));
         h.step();
     }
-    panic!("{what} within {FRAMES_MAX} frames");
+    panic!("{what} within {FRAMES_MAX} frames; the window shows:\n{}", crate::keep::texts(h));
 }
 
 /// Drops `path` with the pointer at `pos`, and steps the frames that take it.

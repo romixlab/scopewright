@@ -4,7 +4,7 @@
 
 use egui::{Key, Modifiers, ViewportCommand, ViewportEvent, ViewportId};
 use egui_kittest::Harness;
-use egui_kittest::kittest::{NodeT as _, Queryable};
+use egui_kittest::kittest::{By, NodeT as _, Queryable};
 use futures_lite::future::block_on;
 use std::sync::Arc;
 use sw_api::Scopewright as _;
@@ -97,7 +97,16 @@ pub(crate) fn until(h: &mut Harness<'static, Settled>, what: &str, shown: impl F
             std::thread::sleep(PAUSE);
         }
     }
-    panic!("{what} within {frames} frames and {DRAWN_CALL_MAX:?}");
+    panic!("{what} within {frames} frames and {DRAWN_CALL_MAX:?}; the window shows:\n{}", texts(h));
+}
+
+/// What the window says, a line per widget, for the message of a wait that failed: its label, else its text.
+pub(crate) fn texts(h: &Harness<'static, Settled>) -> String {
+    let all = h.query_all(By::new().predicate(|_| true));
+    let labels: Vec<String> = all
+        .filter_map(|node| node.accesskit_node().label().or_else(|| node.accesskit_node().value()))
+        .collect();
+    labels.join("\n")
 }
 
 /// The app over a session with unsaved data, the ask not open. A save asks the save dialog, which takes the free

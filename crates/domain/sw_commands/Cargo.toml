@@ -96,6 +96,12 @@ trash = { workspace = true }
 # the space left on the disk of a project (REC-1)
 fs4 = { workspace = true }
 
+# the page's clock, timers and event loop in place of the system's clock and threads (PLAT-6)
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+gloo-timers = { workspace = true, features = ["futures"] }
+wasm-bindgen-futures = { workspace = true }
+web-time = { workspace = true }
+
 [dev-dependencies]
 eventfull_audio_in = { workspace = true, features = ["fakes"] }
 # the types a run names without their definition (PLAT-77)

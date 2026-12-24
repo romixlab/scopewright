@@ -5,9 +5,9 @@ status: testing
 summary: "`scopewright --data FOLDER` keeps the window's state, logs and unsaved projects in that folder."
 code:
   - crates/product/scopewright/src/cli.rs
-  - crates/product/scopewright/src/main.rs
+  - crates/product/scopewright/src/desktop.rs
 tests:
-  - crates/product/scopewright/src/main.rs
+  - crates/product/scopewright/src/desktop.rs
 related: [PLAT-18, PLAT-52]
 ---
 

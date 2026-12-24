@@ -37,12 +37,3 @@ pub(super) fn lan_started() {
 pub(super) fn list_failed(error: &dyn core::fmt::Display) {
     warn_error!("hub.error", "the devices could not be read: {error}", error);
 }
-
-/// An opened device did not tell its firmware because of `error`.
-pub(super) fn no_firmware(error: &dyn core::fmt::Display) {
-    logweaver_marks::info!(
-        name: "device.no_firmware",
-        "a device did not tell its firmware: {error}",
-        error: str = Text::format(format_args!("{error}")).as_str()
-    );
-}

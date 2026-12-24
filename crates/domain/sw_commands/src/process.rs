@@ -49,6 +49,8 @@ pub(crate) struct Process {
     /// (PLAT-20).
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) recoverable: Mutex<Vec<crate::recovery::Recoverable>>,
+    /// The files of the page the process runs in, once the page gave them (PLAT-6).
+    pub(crate) page_files: Mutex<Option<Arc<dyn crate::page_files::PageFiles>>>,
     /// The streams each session records.
     pub(crate) recorders: Mutex<Recorders>,
     pub(crate) layout: Mutex<Current>,
@@ -119,6 +121,7 @@ impl Process {
             folders: Mutex::default(),
             #[cfg(not(target_arch = "wasm32"))]
             recoverable: Mutex::default(),
+            page_files: Mutex::default(),
             recorders: Mutex::default(),
             layout: Mutex::default(),
             files: Mutex::default(),

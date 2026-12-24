@@ -1,0 +1,49 @@
+[package]
+name = "sw_web"
+description = "The web build's entry: starts the app in a browser page, on the device the page is about"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+scopewright = { workspace = true }
+sw_commands = { workspace = true }
+sw_session_ui = { workspace = true }
+sw_settings = { workspace = true }
+eframe = { workspace = true, features = ["wgpu"] }
+exact_units = { workspace = true, features = ["time"] }
+futures-channel = { workspace = true }
+js-sys = { workspace = true }
+log = { workspace = true }
+# both of wgpu's web backends in the one bundle, and which of them the page draws with
+ve_gpu = { workspace = true, features = ["webgl"] }
+wasm-bindgen = { workspace = true }
+wasm-bindgen-futures = { workspace = true }
+wire_weaver = { workspace = true }
+web-sys = { workspace = true, features = [
+    "Blob",
+    "CssStyleDeclaration",
+    "Document",
+    "Element",
+    "Event",
+    "EventTarget",
+    "File",
+    "FileList",
+    "HtmlAnchorElement",
+    "HtmlCanvasElement",
+    "HtmlElement",
+    "HtmlInputElement",
+    "Location",
+    "Node",
+    "Storage",
+    "Url",
+    "UrlSearchParams",
+    "Window",
+] }
+
+[lints]
+workspace = true

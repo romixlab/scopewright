@@ -15,7 +15,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 📋 [PLAT-3 Translations](features/plat/PLAT-3-translations.md): Every shown string comes from a catalogue; spirit_level's `ui-locale-strings` then denies literals.
 - 📋 [PLAT-4 `--version` on Windows](features/plat/PLAT-4-version-on-windows.md): A Windows release build has no console, so the `--version` line is lost.
 - 📋 [PLAT-5 Packages](features/plat/PLAT-5-packages.md): Linux first (Arch, Debian), then Windows and macOS. `later`
-- 📋 [PLAT-6 Web build](features/plat/PLAT-6-web-build.md): A subset of the native app for wasm32, as one bundle with both wgpu backends.
+- 🚧 [PLAT-6 Web build](features/plat/PLAT-6-web-build.md): A subset of the native app for wasm32, as one bundle with both wgpu backends.
 - ✅ [PLAT-7 Logo](features/plat/PLAT-7-logo.md): The logo is a rising edge caught by the two trigger arrows, in red, black and grey.
 - 🚧 [PLAT-8 Projects, tapes and sessions](features/plat/PLAT-8-projects-tapes-and-sessions.md): A tape is a named group of runs, a project holds tapes, devices, decoders, comments and its last layout.
 - 🚧 [PLAT-9 Layouts](features/plat/PLAT-9-layouts.md): Save and load the whole arrangement by name: windows with size and monitor, tabs, tiles, widget state.

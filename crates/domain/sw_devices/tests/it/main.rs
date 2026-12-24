@@ -3,6 +3,7 @@
 
 mod demo;
 mod listen;
+mod page;
 mod sound;
 mod stream_readings;
 mod streams;
@@ -239,6 +240,17 @@ fn a_new_name_replaces_the_one_given_on_arrival() {
     roles.pin("pw0", true).expect("B has it");
     roles.bind("spare", &portwright("B")).expect("a new name");
     assert_eq!(roles.device("pw0"), Err(RolesError::Unbound), "a person pinned pw0, so it stays");
+}
+
+#[test]
+fn a_device_that_tells_its_product_late_is_named_after_it() {
+    let mut roles = Roles::default();
+    assert_eq!(names(&mut roles, &[of_product("device", "A")]), [Some("device0".to_owned())]);
+    assert_eq!(names(&mut roles, &[portwright("A")]), [Some("pw0".to_owned())]);
+    assert_eq!(roles.bindings().len(), 1, "the first name is gone");
+
+    roles.bind("dut", &portwright("A")).expect("a new name");
+    assert_eq!(names(&mut roles, &[of_product("other", "A")]), [Some("dut".to_owned())], "a person's name stays");
 }
 
 #[test]

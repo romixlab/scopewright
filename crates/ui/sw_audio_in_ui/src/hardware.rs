@@ -173,12 +173,7 @@ fn either(ui: &mut Ui, (title, label): (&str, &str), value: &mut Option<bool>, s
 
 /// Draws `items` as one choice of `control`, at `now`; the one clicked, also when it is on already, which
 /// [`Segments::choice`] tells of no pick for.
-fn clicked<K: Clone + PartialEq, const N: usize>(
-    ui: &mut Ui,
-    control: Segments<K>,
-    now: &K,
-    items: [(K, Segment); N],
-) -> Option<K> {
+fn clicked<K: Clone + PartialEq, const N: usize>(ui: &mut Ui, control: Segments<K>, now: &K, items: [(K, Segment); N]) -> Option<K> {
     let out = control.choice(now, items).show(ui);
     let again = out.segment(now).is_some_and(|segment| segment.clicked());
     out.picked.or_else(|| again.then(|| now.clone()))

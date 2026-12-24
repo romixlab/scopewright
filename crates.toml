@@ -172,8 +172,10 @@ sw_mcp = { layer = "faces", desc = "The MCP face: list, describe, execute and ba
 sw_serve = { layer = "faces", desc = "The hosts of the MCP face: the socket on this PC a running app takes agents on, the bridge from stdio to it, later a session without a window", deps = ["sw_commands", "sw_agent", "sw_mcp", "sw_link"] }
 
 # --- product
-scopewright = { layer = "product", tiers = ["ui", "egui"], deps = ["sw_actors", "sw_actors_ui", "sw_agent", "sw_agent_ui", "sw_api", "sw_capture", "sw_commands", "sw_inspector_ui", "sw_items", "sw_panels", "sw_paths", "sw_serve", "sw_session_ui", "sw_adc", "sw_can_ui", "sw_decode", "sw_decode_bq769x2", "sw_decode_dbc", "sw_decode_ui", "sw_decode_usb_pd", "sw_devices", "sw_devices_ui", "sw_gpio_ui", "sw_i2c_ui", "sw_import_ui", "sw_log_ui", "sw_mcp", "sw_net_ui", "sw_portwright_ui", "sw_regmap_ui", "sw_script_rhai", "sw_script_ui", "sw_settings", "sw_sound_testkit", "sw_timeline_ui", "sw_tree_ui", "sw_uart_ui", "sw_audio_in_ui", "sw_demo_dongle", "sw_launch"] }
+scopewright = { layer = "product", wasm = true, tiers = ["ui", "egui"], deps = ["sw_actors", "sw_actors_ui", "sw_agent", "sw_agent_ui", "sw_api", "sw_capture", "sw_commands", "sw_inspector_ui", "sw_items", "sw_panels", "sw_panel_testkit", "sw_paths", "sw_serve", "sw_session_ui", "sw_adc", "sw_can_ui", "sw_decode", "sw_decode_bq769x2", "sw_decode_dbc", "sw_decode_ui", "sw_decode_usb_pd", "sw_devices", "sw_devices_ui", "sw_gpio_ui", "sw_i2c_ui", "sw_import_ui", "sw_log_ui", "sw_mcp", "sw_net_ui", "sw_portwright_ui", "sw_regmap_ui", "sw_script_rhai", "sw_script_ui", "sw_settings", "sw_sound_testkit", "sw_timeline_ui", "sw_tree_ui", "sw_uart_ui", "sw_audio_in_ui", "sw_demo_dongle", "sw_launch", "sw_hub_testkit"] }
 sw_launch = { layer = "product", desc = "The launcher of an installed Scopewright: starts the current release of the install, falling back to the last good one", deps = [] }
+sw_web = { layer = "product", wasm = true, desc = "The web build's entry: starts the app in a browser page, on the device the page is about", deps = ["scopewright", "sw_commands", "sw_session_ui", "sw_settings"] }
+sw_web_cli = { layer = "product", desc = "Makes the folder of the web build, with a manifest of its files, and serves it to browsers on a local network", deps = ["sw_web_testkit", "sw_hub_testkit"] }
 sw_worker = { layer = "product", desc = "The decoder worker: a process here or on another machine that runs decoders, so a bad packet ends one worker, not the session", deps = ["sw_decode_api", "sw_items", "sw_link", "sw_decode_usb_pd", "sw_decode_bq769x2", "sw_decode_dbc"] }
 
 # --- tests
@@ -183,6 +185,7 @@ sw_hub_testkit = { layer = "tests", desc = "A real WireWeaver hub in a directory
 sw_hub_testkit_api = { layer = "tests", desc = "The API of the test hub's device: wire_weaver generates its server only outside the crate that declares it", deps = [] }
 sw_mock_portwright = { layer = "tests", desc = "Portwright's own mock in the test's process, mounted as a device, with what the mock does not serve fed by the test", deps = ["sw_tree", "sw_demo_dongle"] }
 sw_sound_testkit = { layer = "tests", desc = "Short sound clips written as WAV files, for the tests of the code that opens and plays sound files", deps = [] }
+sw_web_testkit = { layer = "tests", desc = "The web build's harness in headless browsers: a stand-in of a device's start page, and what watches the app's canvas", deps = [] }
 sw_ui_testkit = { layer = "tests", tiers = ["ui", "egui"], desc = "The headless UI harness: a window with the app's theme, fixed build info, image snapshots", deps = ["sw_fake_device", "sw_commands"] }
 sw_panel_testkit = { layer = "tests", tiers = ["ui", "egui"], desc = "Portwright's mock in a session and a panel opened on it by its kind, for the tests of the device panels", deps = ["sw_ui_testkit", "sw_mock_portwright", "sw_commands", "sw_actors", "sw_api", "sw_panels"] }
 sw_record_testkit = { layer = "tests", desc = "A session with a sound card, a power meter and a bus, all fakes a test feeds, for the tests of the inputs and the Record panel", deps = ["sw_actors", "sw_api", "sw_audio_in", "sw_commands", "sw_devices", "sw_fake_device", "sw_paths", "sw_tree"] }
@@ -193,6 +196,7 @@ ve_app = { git = "https://github.com/vhrdtech/vhrd_egui", role = "product" }
 ve_basics = { git = "https://github.com/vhrdtech/vhrd_egui", role = "ui" }
 ve_dash = { git = "https://github.com/vhrdtech/vhrd_egui", role = "ui" }
 ve_device = { git = "https://github.com/vhrdtech/vhrd_egui", role = "ui" }
+ve_gpu = { git = "https://github.com/vhrdtech/vhrd_egui", role = "ui" }
 ve_launch = { git = "https://github.com/vhrdtech/vhrd_egui", role = "product" }
 ve_release = { git = "https://github.com/vhrdtech/vhrd_egui", role = "product" }
 ve_picture = { git = "https://github.com/vhrdtech/vhrd_egui", role = "product" }
