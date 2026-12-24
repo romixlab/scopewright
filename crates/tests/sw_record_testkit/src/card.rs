@@ -15,6 +15,9 @@ use ww_api::prelude::{DeserializeShrinkWrapOwned as _, SerializeShrinkWrapOwned 
 /// Two channels at 48 kHz, 24 bits in 32: what the Record panel chooses for a new card (REC-14).
 pub const AT_48K: Format = Format::int(48_000, 2, Container::bounded(32), 24).with_mask(0x3);
 
+/// The blocks of half a second: a take that runs tells its length once as it starts, then each time it grew by these.
+pub const TAKE_TOLD_BLOCKS: u64 = 50;
+
 /// The arguments of the card's `listen`.
 #[derive_shrink_wrap(owned)]
 struct ListenArgs {
@@ -77,7 +80,8 @@ impl Bench {
         Listener { items }
     }
 
-    /// The card's take that runs, or its last one; `None` before the first.
+    /// The card's take that runs, or its last one; `None` before the first. Its length while it runs is the last told:
+    /// a multiple of [TAKE_TOLD_BLOCKS].
     ///
     /// # Panics
     ///

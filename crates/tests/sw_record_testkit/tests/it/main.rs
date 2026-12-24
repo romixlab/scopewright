@@ -3,7 +3,7 @@
 use sw_api::sw_api_types::{RunId, SourceRefOwned};
 use sw_api::sw_capture_api::CaptureState;
 use sw_api::sw_session_api::SourceKind;
-use sw_record_testkit::{AT_48K, BUS, Bench, POWER, SOUND, source};
+use sw_record_testkit::{AT_48K, BUS, Bench, POWER, SOUND, TAKE_TOLD_BLOCKS, source};
 
 use ww_si::Fixed;
 use ww_uart::Second;
@@ -52,15 +52,15 @@ fn levels_are_read_then_all_three_inputs_record_until_stop() {
     bench.set_card_format(AT_48K);
     let tape = bench.record(inputs());
     assert!(matches!(bench.state(), CaptureState::Recording { .. }));
-    bench.release(10);
+    bench.release(TAKE_TOLD_BLOCKS);
     bench.power.plug().measure(Fixed::new(120));
     bench.bus.uarts()[0].receive(Second::micro(10_u32), b"hello");
     bench.until("items of all three inputs", |bench| {
         let tracks = items(bench, tape.run);
         tracks.len() >= inputs().len() && tracks.iter().all(|items| *items > 0)
     });
-    // ten blocks of 10 ms at 48 kHz, none of those that were only heard
-    bench.until("the ten blocks", |bench| bench.take().is_some_and(|take| take.length.get() == 4_800));
+    // half a second at 48 kHz, nothing of what was only heard
+    bench.until("half a second", |bench| bench.take().is_some_and(|take| take.length.get() == 24_000));
 
     let stopped = bench.stop();
     assert!(stopped.ended, "nothing of the run records any more");

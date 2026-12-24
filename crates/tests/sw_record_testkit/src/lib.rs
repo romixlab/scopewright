@@ -8,4 +8,4 @@ mod bench;
 mod card;
 
 pub use bench::{BUS, Bench, POWER, SOUND, WAIT_MAX, source};
-pub use card::{AT_48K, Listener};
+pub use card::{AT_48K, Listener, TAKE_TOLD_BLOCKS};
