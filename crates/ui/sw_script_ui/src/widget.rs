@@ -9,6 +9,7 @@ use crate::view::{ScriptAsk, ScriptView};
 use crate::{output, tile};
 use egui::{Context as Window, Id, Ui, WidgetText};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
 use std::time::Duration;
 use sw_api::sw_session_api::ChangeKind;
 use sw_commands::Commands;
@@ -138,6 +139,8 @@ struct Tile {
     table: Option<(Table, Millis<u64>)>,
     /// The list of what the script does is shown before it runs on this.
     card: Option<ScriptRunOn>,
+    /// What the list said when the person chose Run, until that run started or was refused.
+    asked: Option<(Id, BTreeSet<String>)>,
     /// The run a person held; a run that waits for a command does not say so itself.
     held: Option<ScriptRunId>,
     /// Between the person's text and the other writer's.
@@ -161,6 +164,7 @@ impl Tile {
             editor: Editor::default(),
             table: None,
             card: None,
+            asked: None,
             held: None,
             both: SplitState::default(),
             last: None,
@@ -213,7 +217,7 @@ impl Tile {
                     self.calls.read_within(ctx, Duration::ZERO);
                 }
                 Ok(Done::Did(script, done, failed)) => {
-                    self.did(script, done, failed);
+                    self.did(ctx, script, (done, failed));
                     self.calls.read_within(ctx, Duration::ZERO);
                 }
                 Err(failure) => self.last = Some(Err(format!("The request failed: {failure}"))),
@@ -229,6 +233,7 @@ impl Tile {
         kept.script = Some(script.0);
         // the list may be older than the script
         (self.scripts, self.view, self.follow, self.card, self.last) = (None, None, None, None, None);
+        self.asked = None;
         self.editor = Editor::default();
     }
 
@@ -302,7 +307,7 @@ impl Tile {
     }
 
     /// Takes what came of the person's asks.
-    fn did(&mut self, script: ScriptId, done: Vec<Did>, failed: Option<String>) {
+    fn did(&mut self, ctx: &Window, script: ScriptId, (done, failed): (Vec<Did>, Option<String>)) {
         let Some(view) = self.view.as_mut().filter(|view| view.script() == script) else {
             return;
         };
@@ -312,8 +317,14 @@ impl Tile {
                     view.saved(revision, &text);
                     "Saved".to_owned()
                 }
-                Did::Started => "Started".to_owned(),
+                Did::Started => {
+                    if let Some((memory, paths)) = self.asked.take() {
+                        ask::ran(ctx, memory, paths);
+                    }
+                    "Started".to_owned()
+                }
                 Did::Unseen(on) => {
+                    self.asked = None;
                     self.card = Some(on);
                     self.last = None;
                     continue;
@@ -333,6 +344,7 @@ impl Tile {
             self.last = Some(Ok(said));
         }
         if let Some(why) = failed {
+            self.asked = None;
             self.last = Some(Err(why));
         }
     }
@@ -387,16 +399,18 @@ impl Tile {
         self.card = self.card.filter(|_| !view.is_edited());
         if let Some(on) = self.card {
             let name = view.info().name.to_string();
-            match view.report().map(|report| ask::show(ui, report, &name)) {
+            let memory = ask::memory(self.commands.focused(), view.script());
+            match view.report().map(|report| (ask::show(ui, report, (&name, memory)), report)) {
                 None => {
                     ve_theme::props::hint(ui, "Reading what the script does");
                 }
-                Some(Some(Answer::Run)) => {
+                Some((Some(Answer::Run), report)) => {
+                    self.asked = Some((memory, ask::paths(report)));
                     self.card = None;
                     asks.extend(view.start(on, true));
                 }
-                Some(Some(Answer::Cancel)) => self.card = None,
-                Some(None) => {}
+                Some((Some(Answer::Cancel), _)) => self.card = None,
+                Some((None, _)) => {}
             }
         }
         let why_no_agent = self.commands.agents_here().is_empty().then_some(model::NO_AGENT);
