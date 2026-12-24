@@ -1,21 +1,20 @@
-//! The approval strip (AI-29): the call the tile's agent waits on, above its terminal and never over it.
+//! The approval strip (AI-29): the call the tile's agent waits on, in the row under its terminal.
 //!
-//! The person may be typing into the terminal, or about to click it, when the strip appears. So its buttons sleep for
-//! [SLEEP] first, no key reaches them, and a click on the strip leaves the keyboard where it was.
+//! The person may be typing into the terminal, or about to click it, when the strip appears. So its buttons sleep first
+//! (`foot.rs`), and no key reaches them.
 
-use egui::{Button, Color32, Context, Id, Rect, Response, ScrollArea, Sense, Stroke, TextWrapMode, Ui};
+use crate::foot::{Front, sleeps};
+use egui::{Button, Color32, Context, Response, ScrollArea, Sense, Stroke, TextWrapMode, Ui};
 use std::sync::Arc;
 use sw_actors_ui::Waiting;
 use sw_api::sw_api_types::{AnswerOwned, ApprovalId, ApprovalOwned, GrantEnd};
 use sw_commands::Commands;
 use sw_panels::{Api, Started, window_time};
+use ve_basics::FoldRest;
 use ve_basics::calls::im_promise::Spec;
 use ve_theme::props::{Group, notice};
 use ve_theme::{ActionButton, Tip, Tokens, Tone, UiExt as _};
 use ww_si::Millis;
-
-/// How long the buttons sleep after a call appears: a click meant for the terminal answers nothing.
-pub(crate) const SLEEP: Millis<u32> = Millis::new(500);
 
 /// Why the buttons are off while they sleep.
 const ASLEEP: &str = "the call just appeared. The buttons wake after half a second, so a click meant for the terminal \
@@ -30,27 +29,16 @@ const FAILURE_SHOWN: Millis<u64> = Millis::new(10_000);
 /// The height the calls behind the oldest take at most when unfolded; more scroll, so the terminal keeps its room.
 const LATER_HEIGHT_MAX_POINTS: f32 = 160.0;
 
-/// The call whose buttons show.
-#[derive(Clone, Copy)]
-struct Front {
-    id: ApprovalId,
-    /// When it took this place, on the window's clock.
-    since: Millis<u64>,
-    /// The pass it was drawn in last.
-    pass: u64,
-}
-
 /// The calls one tile's agent waits on.
 pub(crate) struct Strip {
     waiting: Waiting,
     api: Api,
     /// The answers on their way: each comes back taken, or with why not.
     answers: Started<Result<(), String>>,
-    front: Option<Front>,
+    /// The call whose buttons show.
+    front: Option<Front<ApprovalId>>,
     /// Why the last answer was not taken, and when that came.
     failed: Option<(Millis<u64>, String)>,
-    /// What had the keyboard when the strip was clicked.
-    keyboard: Option<Id>,
 }
 
 impl Strip {
@@ -64,15 +52,20 @@ impl Strip {
             api,
             front: None,
             failed: None,
-            keyboard: None,
         }
+    }
+
+    /// Takes in the calls that came or went and the answers that arrived; whether there is something to draw for the agent
+    /// `name`.
+    pub(crate) fn wants(&mut self, ctx: &Context, name: &str) -> bool {
+        self.poll(ctx);
+        let waiting = &self.waiting;
+        self.failed.is_some() || waiting.of(name).any(|call| waiting.left(call).is_some())
     }
 
     /// Draws the oldest call the agent `name` waits on with its answers, and those behind it under a fold; nothing while
     /// none waits. It takes no key: the keyboard stays with the program.
     pub(crate) fn ui(&mut self, ui: &mut Ui, name: &str) {
-        self.give_keyboard_back(ui.ctx());
-        self.poll(ui.ctx());
         let waiting = &self.waiting;
         let calls: Vec<&ApprovalOwned> = waiting.of(name).filter(|call| waiting.left(call).is_some()).collect();
         let Some((oldest, later)) = calls.split_last() else {
@@ -80,7 +73,7 @@ impl Strip {
             return self.failure(ui);
         };
         ui.ctx().request_repaint_after(COUNTDOWN.into());
-        let asleep = follow(&mut self.front, oldest.id, ui.ctx());
+        let asleep = sleeps(&mut self.front, oldest.id, ui.ctx());
         let off = if self.answers.is_empty() {
             asleep.then_some(ASLEEP)
         } else {
@@ -98,7 +91,6 @@ impl Strip {
             answer
         });
         let id = oldest.id;
-        self.keep_keyboard(ui, card.response.rect);
         if let Some(answer) = card.inner {
             self.send(ui.ctx(), id, answer);
         }
@@ -142,40 +134,6 @@ impl Strip {
         notice(ui, Tone::Crit, format!("Your answer was not taken: {why}"));
         ui.ctx().request_repaint_after(rest.into());
     }
-
-    /// Notes what has the keyboard when the pointer is pressed or let go on the strip at `rect`: egui takes it away then.
-    fn keep_keyboard(&mut self, ui: &Ui, rect: Rect) {
-        let is_clicked = ui.input(|i| i.pointer.any_pressed() || i.pointer.any_released());
-        if is_clicked && ui.rect_contains_pointer(rect) {
-            self.keyboard = ui.memory(|memory| memory.focused());
-            ui.ctx().request_repaint();
-        }
-    }
-
-    /// Gives the keyboard back to what had it before the click on the strip, unless something else took it.
-    fn give_keyboard_back(&mut self, ctx: &Context) {
-        let Some(id) = self.keyboard.take() else { return };
-        ctx.memory_mut(|memory| {
-            if memory.focused().is_none() {
-                memory.request_focus(id);
-            }
-        });
-    }
-}
-
-/// Puts the call `id` at the `front`; whether its buttons still sleep. They sleep again after another call was there, and
-/// after a pass without the strip, as when its tile was behind another tab.
-fn follow(front: &mut Option<Front>, id: ApprovalId, ctx: &Context) -> bool {
-    let (now, pass) = (window_time(ctx), ctx.cumulative_pass_nr());
-    let known = front.filter(|front| front.id == id && pass.wrapping_sub(front.pass) <= 1);
-    let since = known.map_or(now, |front| front.since);
-    *front = Some(Front { id, since, pass });
-    let rest = Millis::<u64>::new(SLEEP.get().into()).saturating_sub(now.saturating_sub(since));
-    let asleep = rest > Millis::new(0);
-    if asleep {
-        ctx.request_repaint_after(rest.into());
-    }
-    asleep
 }
 
 /// An answer the person can give.
@@ -281,15 +239,18 @@ fn behind(ui: &mut Ui, waiting: &Waiting, who: &str, later: &[&ApprovalOwned]) {
         1 => "Behind it: 1 call".to_owned(),
         more => format!("Behind it: {more} calls"),
     };
-    let (fold, _) = ve_basics::fold_rest(ui, "sw_agent_ui::strip", header, |ui| {
+    let mut fold = FoldRest::new(ui, "sw_agent_ui::strip");
+    let head = fold.header(ui, header);
+    // Not the fold's own body: that slides open, and each step of it is a new size for the program.
+    if fold.is_open() {
         let scroll = ScrollArea::vertical().id_salt("sw_agent_ui::strip::later");
         scroll.max_height(LATER_HEIGHT_MAX_POINTS).show(ui, |ui| {
             for call in later.iter().rev() {
                 ui.push_id(call.id.0, |ui| waiting.about(ui, who, call));
             }
         });
-    });
+    }
     Tip::new("Calls behind this one")
         .text("Each comes up here once the one before it is answered. The Agents panel answers them in any order")
-        .show(fold);
+        .show(head);
 }

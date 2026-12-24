@@ -8,6 +8,7 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use sw_agent::{Here, PROOF_WORD, Preset, Remote, TileId};
 use sw_agent_ui::AgentWidget;
+use ve_widget::Widget as _;
 
 /// Writes the script `text` that may be run.
 fn script(file: &Path, text: &str) {
@@ -71,7 +72,8 @@ fn an_agent_there_joins_the_session_through_the_bridge_it_finds() {
     looked(&mut h);
     press(&mut h, "mine", 0);
     shown(&mut h, "ready");
-    assert!(h.query_by_label("connected").is_some(), "the line above the terminal");
+    let light = h.state().frame_spec().led.expect("an agent has a light");
+    assert!(light.1.starts_with("connected to "), "{light:?}");
     assert_eq!(bench.actors(), ["person", "Command@build"], "under the name with its PC");
     let kept = serde_json::to_string(h.state()).expect("a tile is kept");
     assert!(!kept.contains("build"), "the project names no PC: {kept}");
@@ -155,7 +157,7 @@ fn claude_there_is_resumed_by_its_id_after_the_connection_was_lost() {
     assert_eq!(whole(&resumed, "--resume "), whole(&first, "--session-id "), "{resumed}");
     let here = Here::read(&file).expect("it is kept");
     assert_eq!(here.remotes.len(), 1);
-    assert_eq!(here.folder, None, "no folder of another PC is this one's last");
+    assert!(here.folders.is_empty(), "no folder of another PC is kept as one of this");
 }
 
 #[test]

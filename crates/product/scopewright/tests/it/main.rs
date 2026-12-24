@@ -2,6 +2,8 @@
 
 #[cfg(unix)]
 mod agent_ends;
+#[cfg(unix)]
+mod agent_panel;
 mod agents;
 #[cfg(unix)]
 mod agents_socket;

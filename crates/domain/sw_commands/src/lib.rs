@@ -484,6 +484,7 @@ impl Commands {
     pub fn use_folders(&self, folders: sw_paths::Folders) {
         self.remember_in(folders.sources());
         self.process.agents.keep_in(folders.agents());
+        self.process.agents.keep_projects_in(folders.projects());
         *locked(&self.process.files) = Some(Arc::new(layouts::Files::new(folders)));
     }
 

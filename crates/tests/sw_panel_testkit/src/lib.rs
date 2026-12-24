@@ -4,5 +4,5 @@
 
 mod bench;
 
-pub use bench::{Bench, Opened, ROLE, WAIT_MAX, shows, texts, until};
+pub use bench::{Bench, FRAMES_MAX, Opened, ROLE, shows, texts, until};
 pub use sw_ui_testkit::snapshot_options;

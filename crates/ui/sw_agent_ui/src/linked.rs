@@ -1,84 +1,169 @@
-//! The line above an agent's terminal that says whether the agent is connected, and to which project (AI-30). The app says
-//! it from the connection itself; the agent is not asked.
+//! How an agent's tile knows whether its agent is connected, and to which project (AI-30). The app says it from the
+//! connection itself; the agent is not asked. The light and the words of the tab show it (`title.rs`); a line comes only
+//! for a connection that failed, with what to do.
 
+use crate::foot::{Front, sleeps};
 use core::task::Waker;
 use core::time::Duration;
-use egui::{Label, RichText, Ui};
+use egui::{Context, Ui};
 use sw_across::WindowId;
 use sw_agent::{Link, Preset, Seat};
 use sw_api::sw_api_types::SessionTime;
 use sw_commands::Commands;
-use ve_theme::{Tip, Tone, UiExt as _};
+use ve_theme::props::Group;
+use ve_theme::{ActionButton, Tone, UiExt as _};
 use ww_si::Nanos;
 
-/// How long an agent may take to connect before the line says why it may not have: a cold start of Claude with several
+/// How long an agent may take to connect before the tile says why it may not have: a cold start of Claude with several
 /// servers takes a few seconds.
 const CONNECT_MAX: Nanos<i64> = Nanos::new(20_000_000_000);
 
-/// What the line says.
-#[derive(Debug, PartialEq, Eq)]
-struct Line {
-    badge: &'static str,
-    tone: Tone,
-    /// What the badge means.
-    about: &'static str,
-    said: Said,
+/// Why the buttons are off while they sleep.
+const ASLEEP: &str = "this just appeared. The buttons wake after half a second, so a click meant for the terminal ends nothing";
+
+/// How an agent is connected.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum State {
+    /// It joined the project.
+    Joined,
+    /// It may still come.
+    Connecting,
+    /// It did not come, or cannot.
+    Never,
+    /// It was connected and is no more.
+    Lost,
 }
 
-/// What stands beside the badge.
+/// What the tile says of its agent's connection.
 #[derive(Debug, PartialEq, Eq)]
-enum Said {
-    /// The project's name.
-    Project,
-    /// Why there is no connection and what to do.
-    Why(String),
+pub(crate) struct Line {
+    state: State,
+    /// The name of the project the agent works on.
+    project: String,
+    /// Why there is no connection and what to do, once it failed.
+    why: Option<String>,
 }
 
-/// The line of one tile.
+impl Line {
+    /// Whether the agent is connected.
+    pub(crate) const fn is_joined(&self) -> bool {
+        matches!(self.state, State::Joined)
+    }
+
+    /// The words of the tab; `None` for an agent that is connected, as it should be.
+    pub(crate) const fn words(&self) -> Option<&'static str> {
+        match self.state {
+            State::Joined => None,
+            State::Connecting => Some("connecting"),
+            State::Never | State::Lost => Some("not connected"),
+        }
+    }
+
+    /// The connection with its project, for the card of the light.
+    pub(crate) fn about(&self) -> String {
+        let project = &self.project;
+        match self.state {
+            State::Joined => format!("connected to {project}"),
+            State::Connecting => format!("connecting to {project}"),
+            State::Never => format!("not connected to {project}"),
+            State::Lost => format!("not connected to {project} any more"),
+        }
+    }
+
+    /// Why there is no connection and what to do, once it failed.
+    pub(crate) fn why(&self) -> Option<&str> {
+        self.why.as_deref()
+    }
+
+    /// An agent of `project` whose connection is `state`.
+    #[cfg(test)]
+    pub(crate) fn of(state: State, project: &str) -> Self {
+        Self { state, project: project.to_owned(), why: None }
+    }
+}
+
+/// The connection of one tile's agent.
 #[derive(Default)]
 pub(crate) struct Linked {
     /// Wakes the window the tile is in.
     waker: Option<(WindowId, Waker)>,
+    line: Option<Line>,
+    /// The failure whose buttons show.
+    front: Option<Front<State>>,
+    /// The failure the person put away; another one shows again.
+    put_away: Option<State>,
 }
 
 impl Linked {
-    /// Draws the line for the program of `seat`; nothing for a program that is over, a shell, or a command that never
-    /// connected.
-    pub(crate) fn ui(&mut self, ui: &mut Ui, commands: &Commands, seat: &Seat) {
+    /// Takes in how the program of `seat` is connected; nothing for a program that is over, a shell, or a command that
+    /// never connected. The window of `ctx` is drawn when that changes.
+    pub(crate) fn look(&mut self, ctx: &Context, commands: &Commands, seat: &Seat) {
+        self.line = self.found(ctx, commands, seat);
+        let state = self.line.as_ref().map(|line| line.state);
+        self.put_away = self.put_away.filter(|away| Some(*away) == state);
+    }
+
+    fn found(&mut self, ctx: &Context, commands: &Commands, seat: &Seat) -> Option<Line> {
         if seat.preset == Preset::Shell {
-            return;
+            return None;
         }
         let (now, agents) = (commands.now(), commands.agents());
-        let Some(link) = agents.link(seat.tile, now, self.waker(ui.ctx())) else {
-            return;
-        };
+        let link = agents.link(seat.tile, now, self.waker(ctx))?;
         let takes_agents = agents.host().window.is_some();
-        let Some(line) = line(link, (seat.preset, seat.host.as_deref()), (now, takes_agents)) else {
-            return;
-        };
+        let (state, why) = state(link, (seat.preset, seat.host.as_deref()), (now, takes_agents))?;
         if let Some(rest) = rest(link, now) {
-            ui.ctx().request_repaint_after(rest);
+            ctx.request_repaint_after(rest);
         }
-        // A reason wraps: what to do is in its last words.
-        ui.horizontal_wrapped(|ui| {
-            ui.badge(line.badge, line.tone, line.about);
-            match line.said {
-                Said::Project => {
-                    let info = commands.session_info(seat.session);
-                    let name = info.as_ref().map_or("a project that closed", |info| info.name.as_str());
-                    let shown = ui.add(Label::new(RichText::new(name).strong()).truncate());
-                    Tip::new(name).text("The project of this tile: the agent works on it").show(shown);
-                }
-                Said::Why(why) => {
-                    let shown = ui.label(why);
-                    Tip::new(line.badge).text(line.about).show(shown);
-                }
-            }
+        let info = commands.session_info(seat.session);
+        let project = info.map_or_else(|| "a project that closed".to_owned(), |info| info.name.as_str().to_owned());
+        Some(Line { state, project, why })
+    }
+
+    /// How the agent is connected; `None` where there is nothing to say.
+    pub(crate) const fn line(&self) -> Option<&Line> {
+        self.line.as_ref()
+    }
+
+    /// Whether the connection failed and the person did not put that away.
+    pub(crate) fn wants(&self) -> bool {
+        self.line.as_ref().is_some_and(|line| line.why.is_some() && self.put_away != Some(line.state))
+    }
+
+    /// Draws why the agent `name` is not connected, with what to do; whether the person ends its program.
+    pub(crate) fn ui(&mut self, ui: &mut Ui, name: &str) -> bool {
+        let Some(Line { state, why: Some(why), .. }) = &self.line else {
+            return false;
+        };
+        let state = *state;
+        let off = sleeps(&mut self.front, state, ui.ctx()).then_some(ASLEEP);
+        let (badge, about) = match state {
+            State::Lost => ("connection ended", "The agent was connected to Scopewright and is no more; its program goes on"),
+            State::Never | State::Joined | State::Connecting => ("not connected", "The agent cannot see or do anything in Scopewright"),
+        };
+        let card = Group::untitled().raised().edge(Some(Tone::Warn)).show(ui, |ui| {
+            // A reason wraps: what to do is in its last words.
+            ui.horizontal_wrapped(|ui| {
+                ui.badge(badge, Tone::Warn, about);
+                ui.label(why.as_str());
+            });
+            ui.horizontal_wrapped(|ui| {
+                let ends = format!("Ends the program of {name}. Its text stays, with Resume and Start again");
+                let end = ui.add(ActionButton::new("End the program", ends).disabled_because(off)).clicked();
+                let puts_away = "Puts this away; the tab goes on saying that the agent is not connected";
+                let away = ui.add(ActionButton::new("Dismiss", puts_away).disabled_because(off)).clicked();
+                (end, away)
+            })
+            .inner
         });
+        let (is_ended, is_put_away) = card.inner;
+        if is_put_away {
+            self.put_away = Some(state);
+        }
+        is_ended
     }
 
     /// The waker of the window of `ctx`, which is another one after the tile moved.
-    fn waker(&mut self, ctx: &egui::Context) -> &Waker {
+    fn waker(&mut self, ctx: &Context) -> &Waker {
         let window = WindowId::of(ctx);
         if self.waker.as_ref().is_some_and(|(of, _)| *of != window) {
             self.waker = None;
@@ -94,47 +179,24 @@ fn rest(link: Link, now: SessionTime) -> Option<Duration> {
     u64::try_from(left).ok().filter(|left| *left > 0).map(Duration::from_nanos)
 }
 
-/// What to say of `link` of an agent of `preset` at `now`, in an app that takes agents or not; `host` is the other PC it
-/// runs on.
-fn line(link: Link, (preset, host): (Preset, Option<&str>), (now, takes_agents): (SessionTime, bool)) -> Option<Line> {
+/// How an agent of `preset` with `link` is connected at `now`, in an app that takes agents or not, and why not once that
+/// failed; `host` is the other PC it runs on.
+fn state(link: Link, (preset, host): (Preset, Option<&str>), (now, takes_agents): (SessionTime, bool)) -> Option<(State, Option<String>)> {
     let is_open = match link {
-        Link::Joined => {
-            return Some(Line {
-                badge: "connected",
-                tone: Tone::Good,
-                about: "The agent joined Scopewright and can call its commands. What acts on a device asks you first",
-                said: Said::Project,
-            });
-        }
-        Link::Lost => {
-            return Some(Line {
-                badge: "connection ended",
-                tone: Tone::Warn,
-                about: "The agent was connected to Scopewright and is no more; its program goes on",
-                said: Said::Why(lost(preset)),
-            });
-        }
+        Link::Joined => return Some((State::Joined, None)),
+        Link::Lost => return Some((State::Lost, Some(lost(preset)))),
         // A command may be any program: nothing says that it should connect.
         Link::Awaited { .. } if preset == Preset::Other => return None,
         Link::Awaited { is_open, .. } => is_open,
     };
     if takes_agents && rest(link, now).is_some() {
-        return Some(Line {
-            badge: "connecting",
-            tone: Tone::Neutral,
-            about: "The agent starts Scopewright's MCP server, which joins it to the project of this tile",
-            said: Said::Project,
-        });
+        return Some((State::Connecting, None));
     }
-    Some(Line {
-        badge: "not connected",
-        tone: Tone::Warn,
-        about: "The agent cannot see or do anything in Scopewright",
-        said: Said::Why(match host {
-            Some(host) if takes_agents && !is_open => why_far(preset, host),
-            _ => why(preset, (takes_agents, is_open)),
-        }),
-    })
+    let why = match host {
+        Some(host) if takes_agents && !is_open => why_far(preset, host),
+        _ => why(preset, (takes_agents, is_open)),
+    };
+    Some((State::Never, Some(why)))
 }
 
 /// What to do about an agent of `preset` whose connection ended.
@@ -178,7 +240,7 @@ fn why(preset: Preset, (takes_agents, is_open): (bool, bool)) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Link, Nanos, Preset, Said, SessionTime, line, rest};
+    use super::{Link, Nanos, Preset, SessionTime, State, rest, state};
 
     fn at(seconds: i64) -> SessionTime {
         SessionTime::new(Nanos::new(seconds * 1_000_000_000))
@@ -188,22 +250,18 @@ mod tests {
         Link::Awaited { since: SessionTime::new(Nanos::new(0)), is_open }
     }
 
-    /// The badge and the reason of `link` after `seconds`.
-    fn told(link: Link, preset: Preset, seconds: i64, takes_agents: bool) -> Option<(&'static str, String)> {
-        let line = line(link, (preset, None), (at(seconds), takes_agents))?;
-        let why = match line.said {
-            Said::Project => String::new(),
-            Said::Why(why) => why,
-        };
-        Some((line.badge, why))
+    /// How `link` shows after `seconds`, and the reason.
+    fn told(link: Link, preset: Preset, seconds: i64, takes_agents: bool) -> Option<(State, String)> {
+        let (state, why) = state(link, (preset, None), (at(seconds), takes_agents))?;
+        Some((state, why.unwrap_or_default()))
     }
 
     #[test]
     fn an_agent_has_twenty_seconds_to_connect() {
-        assert_eq!(told(awaited(false), Preset::Claude, 19, true), Some(("connecting", String::new())));
+        assert_eq!(told(awaited(false), Preset::Claude, 19, true), Some((State::Connecting, String::new())));
         assert!(rest(awaited(false), at(19)).is_some_and(|rest| rest.as_secs() == 1), "drawn again then");
-        let (badge, why) = told(awaited(false), Preset::Claude, 20, true).expect("a line");
-        assert_eq!((badge, rest(awaited(false), at(20))), ("not connected", None));
+        let (state, why) = told(awaited(false), Preset::Claude, 20, true).expect("a line");
+        assert_eq!((state, rest(awaited(false), at(20))), (State::Never, None));
         assert!(why.contains("did not start Scopewright's MCP server"), "{why}");
         let (_, why) = told(awaited(true), Preset::Codex, 20, true).expect("a line");
         assert!(why.starts_with("Codex started"), "{why}");
@@ -214,21 +272,21 @@ mod tests {
     #[test]
     fn one_on_another_pc_is_told_what_may_stop_it() {
         let link = awaited(false);
-        let line = line(link, (Preset::Claude, Some("build")), (at(20), true)).expect("a line");
-        assert!(matches!(line.said, Said::Why(why) if why.contains("from build") && why.contains("firewall")));
+        let (_, why) = state(link, (Preset::Claude, Some("build")), (at(20), true)).expect("a line");
+        assert!(why.is_some_and(|why| why.contains("from build") && why.contains("firewall")));
     }
 
     #[test]
     fn an_app_that_takes_no_agents_says_so_at_once() {
-        let (badge, why) = told(awaited(false), Preset::Claude, 0, false).expect("a line");
-        assert_eq!(badge, "not connected");
+        let (state, why) = told(awaited(false), Preset::Claude, 0, false).expect("a line");
+        assert_eq!(state, State::Never);
         assert!(why.contains("mcp.socket"), "{why}");
     }
 
     #[test]
     fn a_command_is_told_of_only_once_it_joined() {
         assert_eq!(told(awaited(false), Preset::Other, 60, true), None);
-        assert_eq!(told(Link::Joined, Preset::Other, 60, true), Some(("connected", String::new())));
-        assert_eq!(told(Link::Lost, Preset::Other, 60, true).map(|(badge, _)| badge), Some("connection ended"));
+        assert_eq!(told(Link::Joined, Preset::Other, 60, true), Some((State::Joined, String::new())));
+        assert_eq!(told(Link::Lost, Preset::Other, 60, true).map(|(state, _)| state), Some(State::Lost));
     }
 }

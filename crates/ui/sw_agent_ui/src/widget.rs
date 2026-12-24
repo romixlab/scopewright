@@ -5,12 +5,14 @@
 
 use crate::area::Area;
 use crate::ended::{self, After, Stopped};
-use crate::linked::Linked;
+use crate::foot::Foot;
+use crate::linked::{Line, Linked};
 use crate::links::{self, ProjectLinks};
-use crate::start::{Asked, Choice, Place, StartPage};
+use crate::sign::Sign;
+use crate::start::{Asked, Choice, Place, Project, StartPage};
 use crate::strip::Strip;
 use crate::title::{Title, Told, copied};
-use egui::{Event, Id, Rect, Ui, WidgetText};
+use egui::{Event, Id, Rect, Ui, UiBuilder, WidgetText};
 use serde::{Deserialize, Serialize};
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::Arc;
@@ -67,6 +69,12 @@ pub fn tile_of(widget: &dyn Widget) -> Option<TileId> {
     kept.get("tile").and_then(serde_json::Value::as_u64).map(TileId)
 }
 
+/// Whether `widget` is an agent tile that shows the programs to start.
+pub(crate) fn is_start_page(widget: &dyn Widget) -> bool {
+    let kept = || serde_json::to_value(widget).ok();
+    widget.typetag_name() == "AgentWidget" && kept().is_some_and(|kept| kept.get("preset").is_none_or(serde_json::Value::is_null))
+}
+
 /// The program in the tile.
 struct Live {
     area: Box<dyn Area>,
@@ -108,6 +116,7 @@ struct Ready {
     page: StartPage,
     strip: Strip,
     linked: Linked,
+    foot: Foot,
     title: Title,
     live: Option<Live>,
     /// The project the tile was last drawn in: its own. A tile is made before its window shows its project.
@@ -115,6 +124,16 @@ struct Ready {
     placed: Option<Holding>,
     /// The state of the session's calls the title was last told of.
     calls_seen: Option<u64>,
+}
+
+impl AgentWidget {
+    /// The sign of the program that runs in the tile, or ran in it last; `None` for the start page.
+    fn sign(&self) -> Option<Sign> {
+        let live = self.ready.as_ref().and_then(|ready| ready.live.as_ref());
+        let preset = live.map(|live| live.seat.preset).or(self.kept.preset)?;
+        let name = live.map_or(self.kept.name.as_str(), |live| live.seat.name.as_str());
+        Some(Sign::of(preset, name))
+    }
 }
 
 /// Whether the person types into what is drawn in `room`: it has the keyboard, and a key or a text came.
@@ -135,15 +154,13 @@ fn is_held(commands: &Commands, name: &str) -> bool {
 }
 
 impl Ready {
-    /// Draws the program of the tile under how it is connected and its strip; what the person chose once it ended.
+    /// Draws the program of the tile, under it what waits for the person; what the person chose once it ended.
     fn run(&mut self, ui: &mut Ui) -> Option<After> {
         let live = self.live.as_mut()?;
         live.is_drawn = true;
         let name = live.seat.name.as_str();
-        // All of the tile takes a drop, the strip and the card of an ended program too.
+        // All of the tile takes a drop, the row under the terminal and the card of an ended program too.
         let whole = ui.available_rect_before_wrap();
-        self.linked.ui(ui, &self.commands, &live.seat);
-        self.strip.ui(ui, name);
         let mut after = None;
         if let Some(outcome) = live.area.outcome() {
             let preset = live.seat.preset;
@@ -151,7 +168,16 @@ impl Ready {
             after = ended::ui(ui, Stopped { name, preset, outcome: Some(&outcome), past, off });
             self.page.notices(ui);
         }
-        let room = ui.available_rect_before_wrap();
+        let (waits, is_cut_off) = (self.strip.wants(ui.ctx(), name), self.linked.wants());
+        let mut is_ended = false;
+        let left = ui.available_rect_before_wrap();
+        let room = self.foot.show(ui, left, waits || is_cut_off, |ui| {
+            self.strip.ui(ui, name);
+            is_ended = is_cut_off && self.linked.ui(ui, name);
+        });
+        if is_ended {
+            self.commands.agents().end(live.seat.tile);
+        }
         if is_typed_in(ui.ctx(), room) {
             self.title.typed();
         }
@@ -160,7 +186,8 @@ impl Ready {
             commands: &self.commands,
             session: live.seat.session,
         };
-        if let Some(used) = live.area.ui(ui, &links) {
+        let used = ui.scope_builder(UiBuilder::new().max_rect(room), |ui| live.area.ui(ui, &links)).inner;
+        if let Some(used) = used {
             links::follow(&links, &self.api, &used);
         }
         if std::mem::take(&mut live.takes_keys) {
@@ -171,6 +198,17 @@ impl Ready {
             live.area.focus(ui.ctx());
         }
         after
+    }
+
+    /// How the program of the tile is connected; `None` while none shows, and where there is nothing to say.
+    fn line(&self) -> Option<&Line> {
+        self.live.as_ref().and_then(|_| self.linked.line())
+    }
+
+    /// The project whose folder the page shows; `None` for a tile with a folder of its own.
+    fn folder_project(&self, kept: &KeptTile) -> Option<Project> {
+        let is_own = kept.tile.is_some() && self.page.has_own_folder();
+        (!is_own).then(|| crate::start::project(&self.commands))
     }
 
     /// Draws a tile whose program does not run since its project was opened; what the person chose.
@@ -186,10 +224,13 @@ impl Ready {
             StartPage::far_line(ui, &far);
             return after;
         }
-        self.page.folder_ui(ui);
-        if preset == sw_agent::Preset::Other {
-            self.page.command_line_ui(ui);
-        }
+        let project = self.folder_project(kept);
+        self.page.on_shared(&self.ctx, project.as_ref(), |page| {
+            page.folder_ui(ui);
+            if preset == sw_agent::Preset::Other {
+                page.command_line_ui(ui);
+            }
+        });
         after
     }
 
@@ -200,6 +241,7 @@ impl Ready {
         let agents = self.commands.agents();
         let hears = |live: &&mut Live| !live.is_found || agents.is_shown_once(live.seat.tile);
         let Some(live) = self.live.as_mut().filter(hears) else { return };
+        self.linked.look(&self.ctx, &self.commands, &live.seat);
         if !std::mem::take(&mut live.is_drawn) {
             live.area.hidden();
         }
@@ -288,6 +330,29 @@ impl Ready {
 }
 
 impl AgentWidget {
+    /// The tile of the number `tile`.
+    pub(crate) fn of(tile: TileId) -> Self {
+        let kept = KeptTile { tile: Some(tile), ..KeptTile::default() };
+        Self { kept, ready: None }
+    }
+
+    /// Starts what the panel asked for in this tile, unless its program runs.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn start_wanted(&mut self, ctx: &egui::Context) {
+        let Some(choice) = self.kept.tile.and_then(|tile| crate::start::wanted(ctx, tile)) else {
+            return;
+        };
+        let Some(ready) = &mut self.ready else { return };
+        if ready.live.as_ref().is_some_and(|live| live.area.outcome().is_none()) {
+            return;
+        }
+        if choice.place != Place::Same {
+            let project = crate::start::project(&ready.commands);
+            ready.page.pull(ctx, Some(&project));
+        }
+        self.act(Asked::Start(choice));
+    }
+
     /// Takes in the project the tile is drawn in, which nothing tells it before: what this PC has for it there, and its
     /// program, also one that a tile it was built from still starts.
     #[cfg(not(target_arch = "wasm32"))]
@@ -383,6 +448,7 @@ impl Widget for AgentWidget {
             ctx,
             page: StartPage::default(),
             linked: Linked::default(),
+            foot: Foot::default(),
             title: Title::default(),
             live: None,
             #[cfg(not(target_arch = "wasm32"))]
@@ -416,7 +482,8 @@ impl Widget for AgentWidget {
         let name = if self.kept.name.is_empty() { TITLE } else { &self.kept.name };
         let Some(ready) = &self.ready else { return name.into() };
         // One on another PC is shown with its PC, which the project does not keep.
-        ready.title.text(ready.live.as_ref().map_or(name, |live| live.seat.name.as_str())).into()
+        let shown = ready.live.as_ref().map(|live| live.seat.name.as_str());
+        ready.title.text(shown.unwrap_or(name), ready.line()).into()
     }
 
     fn logic(&mut self, _cx: &Context) {
@@ -434,14 +501,18 @@ impl Widget for AgentWidget {
         sw_panels::tile::tell(ui, self, sw_panels::tile::Is::Agent(tile_of(self)));
         sw_panels::show(self.ready.as_mut(), ui, |_, _| ());
         #[cfg(not(target_arch = "wasm32"))]
-        self.place();
+        {
+            self.place();
+            self.start_wanted(ui.ctx());
+        }
         let Some(ready) = &mut self.ready else { return };
         let after = if ready.live.is_some() {
             ready.run(ui)
         } else if self.kept.preset.is_some() {
             ready.stopped(ui, &self.kept)
         } else {
-            if let Some(asked) = ready.page.ui(ui) {
+            let project = ready.folder_project(&self.kept);
+            if let Some(asked) = ready.page.ui(ui, project.as_ref()) {
                 self.act(asked);
             }
             return;
@@ -475,7 +546,8 @@ impl Widget for AgentWidget {
             about: "An agent's program or a shell in this tile. An agent works on the project of the tile with the commands \
                     you allow it."
                 .to_owned(),
-            led: self.ready.as_ref().and_then(|ready| ready.title.led()),
+            led: self.ready.as_ref().and_then(|ready| ready.title.led(ready.line())),
+            icon: self.sign().map(Sign::title_icon),
             ..FrameSpec::default()
         }
     }
