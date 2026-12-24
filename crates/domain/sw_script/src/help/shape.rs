@@ -30,16 +30,20 @@ const TYPE_WORDS: [&str; 9] = [
     "At most ",
     "Bytes: ",
 ];
-/// The words Rhai keeps for itself among those a field may be called.
-const RESERVED: [&str; 30] = [
-    "as", "async", "await", "case", "const", "default", "do", "else", "export", "false", "fn", "for", "if", "import", "in", "is", "let", "loop",
-    "match", "module", "new", "private", "public", "return", "static", "switch", "this", "true", "until", "while",
+/// The words Rhai 1.27 keeps for itself: its keywords, its reserved words and its own functions.
+#[rustfmt::skip]
+const RESERVED: [&str; 62] = [
+    "Fn", "_", "as", "async", "await", "break", "call", "case", "catch", "const", "continue", "curry", "debug", "default", "do", "else",
+    "eval", "export", "false", "fn", "for", "go", "goto", "if", "import", "in", "is", "is_def_fn", "is_def_var", "is_shared", "let",
+    "loop", "match", "module", "new", "nil", "null", "package", "print", "private", "protected", "public", "return", "shared", "spawn",
+    "static", "super", "switch", "sync", "this", "thread", "throw", "true", "try", "type_of", "until", "use", "var", "void", "while",
+    "with", "yield",
 ];
 
 /// What a script writes for a value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
-    /// A number with its unit, or a whole number of things such as rows.
+    /// A number with its unit, or a whole number when `q` does not know the unit.
     Quantity,
     /// One of some variants.
     Choice,
@@ -228,8 +232,8 @@ impl<'d> Shape<'d> {
         least.or(most).unwrap_or("1")
     }
 
-    /// An example of a quantity; `None` for what is none, or whose unit is a word of its own, such as rows: a script
-    /// writes that as a whole number.
+    /// An example of a quantity; `None` for what is none, or whose unit is a word of its own that `q` does not know:
+    /// a script writes that as a whole number.
     #[must_use]
     pub fn quantity(self) -> Option<DynQuantity> {
         let unit = match self.unit()? {
@@ -423,7 +427,19 @@ mod tests {
         let high = json!({ "type": "string", "x-unit": "mV", "x-min": "3300 mV" });
         assert_eq!(example(&high), r#"q("3300 mV")"#, "1 mV is below the range");
         let rows = json!({ "type": "string", "x-unit": "row" });
-        assert_eq!(example(&rows), "1", "no unit `q` knows");
+        assert_eq!(example(&rows), r#"q("1 row")"#, "a counted thing is a unit too");
+        let own = json!({ "type": "string", "x-unit": "widget" });
+        assert_eq!(example(&own), "1", "no unit `q` knows");
+    }
+
+    #[test]
+    fn a_key_is_quoted_when_it_is_no_plain_word() {
+        for plain in ["level", "max_voltage", "shared_bus", "a1"] {
+            assert_eq!(key(plain), plain);
+        }
+        for name in ["shared", "print", "_", "1st", "a b", ""] {
+            assert_eq!(key(name), format!("\"{name}\""));
+        }
     }
 
     #[test]

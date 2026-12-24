@@ -3,6 +3,7 @@
 use sw_mock_portwright::MockPortwright;
 use sw_script::complete::{Offer, complete};
 use sw_script::help::help;
+use sw_script::help::shape::key;
 use sw_script::{Command, Language, Table, check};
 use sw_script_api::{ScriptUse, TextPlace};
 use sw_script_rhai::Rhai;
@@ -44,6 +45,24 @@ fn every_example_starts_with_its_path_and_passes_the_check() {
         let checked = Rhai.check(&help.example, ScriptUse::Program, &table);
         assert!(check::first_error(&checked).is_none(), "{}: {checked:?}", help.example);
     }
+}
+
+#[test]
+fn any_word_is_a_key_of_a_map() {
+    let table = table();
+    for word in ["shared", "sync", "print", "call", "Fn", "type_of", "is_def_var", "nil", "_", "let", "exit", "global", "level"] {
+        let text = format!("let a = #{{ {}: 1 }};", key(word));
+        let checked = Rhai.check(&text, ScriptUse::Program, &table);
+        assert!(check::first_error(&checked).is_none(), "{text}: {checked:?}");
+    }
+}
+
+#[test]
+fn a_reserved_word_is_offered_in_quotes() {
+    let text = "pw0.clock.steer(#{ sha";
+    let column = u32::try_from(text.len() + 1).expect("a short text");
+    let entries = complete(text, TextPlace { line: 1, column }, ScriptUse::Program, &table()).entries;
+    assert!(entries.iter().any(|entry| entry.name == "\"shared\"" && entry.kind == Offer::Key), "{entries:?}");
 }
 
 #[test]
