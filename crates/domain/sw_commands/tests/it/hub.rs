@@ -5,7 +5,10 @@ use std::sync::Arc;
 use sw_api::Scopewright as _;
 use sw_api_types::{DeviceKeyOwned, LookupError, RoleOwned};
 use sw_devices::MoveRefusal;
-use sw_devices_api::{DeviceRoute, DeviceSourcesOwned, DeviceState, Hub as _, HubError, MoveErrorOwned, SoundCardsOwned};
+use sw_devices_api::{
+    DeviceRoute, DeviceSourcesOwned, DeviceState, FirmwareMismatch, Hub as _, HubError, MoveErrorOwned, OlderSide, SoundCardsOwned,
+    SpokenLayer, SpokenVersion,
+};
 use sw_fake_device::{FakePortwright, vbus_cycle_args, vbus_cycle_path};
 use wire_weaver::call::{CallError, Error};
 use wire_weaver::ww_api::mount::MountNameOwned;
@@ -91,6 +94,51 @@ async fn a_pinned_role_waits_for_its_own_device() {
     plug(&bench, "B1");
     let roles = hub.roles(&cx).await.expect("readable").into_inner();
     assert_eq!(roles[0].device.as_ref().map(|k| k.0.as_str()), Some(b1.as_str()), "B1 came back");
+}
+
+/// Firmware one generation of the link behind this app.
+const OLDER: FirmwareMismatch = FirmwareMismatch {
+    layer: SpokenLayer::Link,
+    firmware: SpokenVersion::Generation { number: 1 },
+    app: SpokenVersion::Generation { number: 2 },
+    older: OlderSide::Firmware,
+};
+
+/// What the row of the bench's one device says of its firmware.
+async fn mismatch(bench: &Bench) -> Option<FirmwareMismatch> {
+    bench.served.hub().devices(&Bench::person()).await.expect("the hub runs")[0].mismatch
+}
+
+#[tokio::test(start_paused = true)]
+async fn firmware_of_another_version_is_told_until_it_is_updated() {
+    let bench = Bench::new();
+    let (b1, _) = plug(&bench, "B1");
+    let hub = bench.served.hub();
+    let cx = Bench::person();
+    hub.bind(&cx, role("dut"), key(&b1)).await.expect("a found device");
+    bench.hub.set_mismatch(&b1, Some(OLDER));
+    let typed = Some(HubError::Mismatch { mismatch: OLDER });
+    assert_eq!(refused(hub.connect(&cx, role("dut")).await), typed);
+    assert_eq!(mismatch(&bench).await, Some(OLDER));
+    assert_eq!(refused(hub.identify(&cx, role("dut")).await), typed);
+    assert_eq!(mismatch(&bench).await, Some(OLDER), "it stays, whatever is read or tried");
+
+    bench.hub.set_mismatch(&b1, None);
+    hub.connect(&cx, role("dut")).await.expect("the new firmware answers");
+    assert_eq!(mismatch(&bench).await, None);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_unplugged_device_may_come_back_with_other_firmware() {
+    let bench = Bench::new();
+    let (b1, _) = plug(&bench, "B1");
+    let hub = bench.served.hub();
+    let cx = Bench::person();
+    hub.bind(&cx, role("dut"), key(&b1)).await.expect("a found device");
+    bench.hub.set_mismatch(&b1, Some(OLDER));
+    hub.connect(&cx, role("dut")).await.expect_err("its firmware is older");
+    bench.hub.unplug(&b1);
+    assert_eq!(mismatch(&bench).await, None);
 }
 
 #[tokio::test(start_paused = true)]

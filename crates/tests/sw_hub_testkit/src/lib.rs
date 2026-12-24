@@ -6,6 +6,7 @@
 
 mod device;
 mod network;
+mod old_firmware;
 
 use core::time::Duration;
 use device::Server;
@@ -22,6 +23,7 @@ use ww_si::units::Item;
 use ww_si::{Count, Secs, Timed};
 
 pub use network::NetworkDevice;
+pub use old_firmware::{OldDevice, OldNetworkDevice};
 /// Finds the API snapshots the devices of this crate leave out, by the lock file of this workspace: no network.
 pub use tests_common::resolver;
 

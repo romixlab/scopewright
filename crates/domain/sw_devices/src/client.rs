@@ -1,5 +1,6 @@
 //! What every open device is asked over its client, however it was reached: its firmware and to blink.
 
+use crate::mismatch;
 use crate::port::PortError;
 use logweaver_marks::Text;
 use std::sync::Arc;
@@ -16,13 +17,46 @@ const HUB_UNKNOWN_DEVICE: u8 = 1;
 /// How many characters of a commit a firmware line shows, as git's short form.
 const COMMIT_CHARS: usize = 7;
 
+/// Why a device was not opened.
+pub(crate) struct Refused {
+    pub(crate) error: PortError,
+    /// The device took no connection or left it: another client may have it. False when it answered, or the cause lies
+    /// on this side.
+    pub(crate) maybe_taken: bool,
+}
+
+impl From<Refused> for PortError {
+    fn from(refused: Refused) -> Self {
+        refused.error
+    }
+}
+
 /// Opens the device `config` names.
-pub(crate) async fn connect_with(config: ClientConfig) -> Result<DynClient, PortError> {
+pub(crate) async fn connect_with(config: ClientConfig) -> Result<DynClient, Refused> {
+    use wire_weaver_client::Error as Cause;
     let connected = DynClient::from_config(config).connect().await;
-    connected.map_err(|e| match e.downcast_ref::<wire_weaver_client::Error>() {
-        Some(wire_weaver_client::Error::DeviceNotFound { .. }) => PortError::UnknownDevice,
-        Some(wire_weaver_client::Error::HubRefused { status: HUB_UNKNOWN_DEVICE, .. }) => PortError::UnknownDevice,
-        _ => PortError::Hub(Error::unavailable(e)),
+    connected.map_err(|e| {
+        let cause = e.downcast_ref::<Cause>();
+        // An error of the socket alone has no kind of the client's.
+        let maybe_taken = cause.is_none_or(|cause| {
+            matches!(
+                cause,
+                Cause::ConnectFailed { .. }
+                    | Cause::Timeout
+                    | Cause::LinkSetupTimeout
+                    | Cause::NoPingFromDevice
+                    | Cause::Disconnected
+                    | Cause::Transport(_)
+            )
+        });
+        let error = match cause {
+            Some(Cause::DeviceNotFound { .. } | Cause::HubRefused { status: HUB_UNKNOWN_DEVICE, .. }) => PortError::UnknownDevice,
+            cause => match cause.and_then(mismatch::of) {
+                Some(mismatch) => PortError::Mismatch(mismatch),
+                None => PortError::Hub(Error::unavailable(e)),
+            },
+        };
+        Refused { error, maybe_taken }
     })
 }
 

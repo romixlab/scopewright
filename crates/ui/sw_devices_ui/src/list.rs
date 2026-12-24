@@ -7,7 +7,7 @@ use egui::{Response, RichText, Ui};
 use std::collections::BTreeSet;
 use sw_api::sw_api_types::{ROLE_MAX, RoleOwned};
 use sw_api::sw_devices_api::{DeviceInfoOwned, DeviceRoute, DeviceState, LABEL_MAX};
-use ve_theme::props::{Checkbox, Group, TextField};
+use ve_theme::props::{Checkbox, Group, TextField, notice};
 use ve_theme::{ActionButton, EmptyState, Tip, Tokens, Tone, UiExt as _};
 use ww_api::prelude::MaxLen;
 
@@ -64,6 +64,7 @@ fn card(ui: &mut Ui, device: &DeviceInfoOwned, shown: &Shown, working: bool, ask
             standing(ui, device);
         });
         ui.horizontal_wrapped(|ui| identity(ui, device));
+        mismatch(ui, device);
         ui.horizontal_wrapped(|ui| commands(ui, device, shown, working, asks));
     });
 }
@@ -124,6 +125,13 @@ fn standing(ui: &mut Ui, device: &DeviceInfoOwned) {
         ),
     };
     ui.badge(text, tone, help);
+    if device.mismatch.is_some() {
+        ui.badge(
+            "versions differ",
+            Tone::Warn,
+            "This app cannot talk to the device's firmware: the text below says which of the two to update",
+        );
+    }
     let route = device.route.as_ref().map(|route| match route {
         DeviceRoute::Direct => ("direct", "How it is reached: the program that opened it holds it itself"),
         DeviceRoute::Hub => ("through the hub", "How it is reached: the hub holds it, and several programs may use it at once"),
@@ -135,6 +143,16 @@ fn standing(ui: &mut Ui, device: &DeviceInfoOwned) {
     if let Some(holder) = &device.holder {
         let held = ui.muted_label(format!("held by {}", holder.as_str()));
         Tip::new("Held by").text("The program that has this device now").show(held);
+    }
+}
+
+/// Why this app cannot talk to the firmware, and what to do; it stays until a connection succeeds (DEV-36).
+fn mismatch(ui: &mut Ui, device: &DeviceInfoOwned) {
+    if let Some(mismatch) = &device.mismatch {
+        let shown = notice(ui, Tone::Warn, mismatch.to_string());
+        Tip::new("Versions differ")
+            .text("Found as the device was last connected. After the update, Connect tries again")
+            .show(shown);
     }
 }
 
