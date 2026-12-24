@@ -1,9 +1,9 @@
 //! The list of what a text can reach: nothing it does is left out.
 
-use crate::checks::on_bench;
+use crate::checks::{on_arrays, on_bench};
 use std::time::{Duration, Instant};
 use sw_api_types::Effects;
-use sw_script::{Checked, Named, effects};
+use sw_script::{Checked, Named, check, effects};
 
 /// Longest a check of a text at the size limit may take, on a slow PC without optimization.
 const CHECK_MAX: Duration = Duration::from_secs(20);
@@ -230,6 +230,54 @@ fn a_map_with_a_device_and_a_list_has_no_unnamed_call() {
     let text = "fn start() { this.dev.supply.enable(); this.seen.push(1); } let m = #{ dev: pw0, seen: [] }; m.start(); m.seen.push(2);";
     let found = on_bench(text);
     assert!(unnamed(&found).is_empty(), "all of it is known: {found:?}");
+}
+
+#[test]
+fn an_element_of_an_array_of_values_is_listed() {
+    let texts = [
+        ("a write", "pw0.levels[1] = q(\"1 V\");", "devices.pw0.levels[1]"),
+        ("a change in its place", "pw0.levels[1] += q(\"1 V\");", "devices.pw0.levels[1]"),
+        ("a computed index", "let i = 0; pw0.levels[i + 1] = q(\"1 V\");", "devices.pw0.levels[*]"),
+        ("through a variable", "let all = pw0.levels; all[1] = q(\"1 V\");", "devices.pw0.levels[1]"),
+        ("in a function", "fn set_to(d) { d.levels[2] = q(\"1 V\"); } set_to(pw0);", "devices.pw0.levels[2]"),
+    ];
+    for (way, text, path) in texts {
+        let found = on_arrays(text);
+        assert!(effects::risky(&found.calls).contains(path), "{way}: {found:?}");
+    }
+    for text in ["print(pw0.levels[1]);", "let v = pw0.levels[1];"] {
+        let found = on_arrays(text);
+        assert_eq!(named(&found), [("devices.pw0.levels[1]", true)], "{text}: {found:?}");
+    }
+    let opened = on_arrays("let rx = pw0.logs[1].open();");
+    let paths: Vec<_> = named(&opened).into_iter().map(|(path, _)| path).collect();
+    assert_eq!(paths, ["devices.pw0.logs[1]"], "a stream is listed where it is opened: {opened:?}");
+}
+
+#[test]
+fn a_write_to_an_element_of_an_unknown_list_is_listed() {
+    let found = on_bench("fn never(list) { list[0] = 1; }");
+    assert_eq!(unnamed(&found).len(), 1, "it may be an array of a device: {found:?}");
+}
+
+#[test]
+fn a_device_by_its_area_is_listed_and_no_error_when_it_is_missing() {
+    assert!(lists("devices.pw0.supply.enable();", "devices.pw0.supply.enable"), "the same device");
+    assert!(lists("devices[\"pw0\"].supply.enable();", "devices.pw0.supply.enable"), "and in brackets");
+    for text in [
+        "devices.pw9.launch();",
+        "devices[\"bench-left\"].launch();",
+        "let d = devices.pw9; d.launch();",
+        "devices.pw9.level = 1;",
+        "let all = devices; all.pw9.launch();",
+    ] {
+        let found = on_bench(text);
+        assert!(check::first_error(&found).is_none(), "{text}: it may connect before the run: {found:?}");
+        assert!(unnamed(&found).iter().any(|call| call.effects == Effects::DESTRUCTIVE), "{text}: {found:?}");
+        assert!(found.findings.iter().any(|noted| noted.message.contains("is connected")), "{text}: {found:?}");
+    }
+    let read = on_bench("print(devices.pw9.level);");
+    assert!(unnamed(&read).iter().all(|call| call.effects.is_read()), "it only reads: {read:?}");
 }
 
 #[test]

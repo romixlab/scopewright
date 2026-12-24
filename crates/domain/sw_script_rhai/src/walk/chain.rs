@@ -84,6 +84,9 @@ pub fn data() -> Held {
     data
 }
 
+/// The area the devices are in.
+const DEVICES: &str = "devices";
+
 impl Scan<'_> {
     /// Looks at the chain `expr`, whose end is set to `write` when that is given. Gives what it may be.
     pub fn chain(&mut self, expr: &Expr, write: Option<Write<'_>>) -> Held {
@@ -159,12 +162,29 @@ impl Scan<'_> {
             if table.is_area(&here) {
                 return Held::node(here);
             }
-            if step.is_certain {
+            if path == DEVICES {
+                self.missing_device(name, at, step);
+            } else if step.is_certain {
                 self.no_command(at, &here);
             }
             // what the text does with it is not named, and the list says so: the device may have it at the run
             return Held::unknown();
         };
+        self.reached(command, here, at, step)
+    }
+
+    /// Notes that no device `name` is connected in `devices.name`; one may be at the run.
+    fn missing_device(&mut self, name: &str, at: Position, step: &Step<'_>) {
+        if step.after.is_empty() {
+            self.unnamed(at);
+        } else {
+            self.unnamed_value(at, step);
+        }
+        self.warning(at, format!("no device with the name `{name}` is connected"));
+    }
+
+    /// The `command` at `here`, which the text names without calling it.
+    fn reached(&mut self, command: &Command, here: String, at: Position, step: &Step<'_>) -> Held {
         if command.kind == CommandKind::Property {
             self.property(command, here, at, step);
             return data();
@@ -191,7 +211,7 @@ impl Scan<'_> {
         self.named(at, here, effects);
         let value = step.write.and_then(|write| write.value).filter(|_| step.is_certain && step.after.is_empty());
         if self.is_noting()
-            && let Some(wrong) = value.and_then(|value| wrong_write(command, &written(value)))
+            && let Some(wrong) = value.and_then(|value| wrong_write(command, &written(value), self.table))
         {
             self.error(at, wrong);
         }
@@ -213,19 +233,27 @@ impl Scan<'_> {
     /// The element `number` of `held`, `None` for one known only at the run.
     fn element(&mut self, held: &Held, number: Option<INT>, at: Position, step: &Step<'_>) -> Held {
         let mut next = held.elements();
+        let table = self.table;
         for path in &held.direct {
-            let is_array = self.table.command(path).is_some_and(|command| command.kind == CommandKind::Array);
-            match number {
-                Some(number) => next.add(&Held::node(format!("{path}[{number}]"))),
-                None if is_array => next.add(&Held::node(format!("{path}{ANY_INDEX}"))),
+            let is_array = table.command(path).is_some_and(|command| command.kind == CommandKind::Array);
+            let here = match number {
+                Some(number) => format!("{path}[{number}]"),
+                None if is_array => format!("{path}{ANY_INDEX}"),
                 None => {
                     // a name made at the run, as in `session[name]`
                     self.unnamed(at);
-                    next.add(&Held::unknown())
+                    next.add(&Held::unknown());
+                    continue;
                 }
             };
+            // an element of an array of properties, streams or sinks is a command, one of an array of areas is none
+            next.add(&match table.command(&here) {
+                Some(command) => self.reached(command, here, at, step),
+                None => Held::node(here),
+            });
         }
-        if held.is_unknown && number.is_none() {
+        // an unknown list may be an array of properties: a write to its element is one of a property
+        if held.is_unknown && (number.is_none() || self.changes(step)) {
             self.unnamed_value(at, step);
         }
         next
@@ -280,7 +308,7 @@ impl Scan<'_> {
             self.named(at, here, command.effects);
             if is_certain && self.is_noting() {
                 let given: Vec<_> = args.iter().map(written).collect();
-                for wrong in wrong_args(command, &given) {
+                for wrong in wrong_args(command, &given, table) {
                     self.error(at, wrong);
                 }
             }
