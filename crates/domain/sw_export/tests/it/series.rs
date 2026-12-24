@@ -38,9 +38,11 @@ fn record<T>(captures: &Captures, shape: &SeriesTrack<'_>, stretches: &[(i64, &[
 where
     T: ww_tape::samples::Sample + Send + Sync + 'static,
 {
-    let mut capture = captures.begin(1).expect("a run");
-    let run = capture.id();
+    // each run of a test starts at a time of its own
     let first = stretches.first().expect("a stretch").0;
+    let nonce = u64::try_from(first).expect("a time from 0 on") + 1;
+    let mut capture = captures.begin(nonce).expect("a run");
+    let run = capture.id();
     let (track, mut series) = capture.add_series(shape, Tick(first), TrackHints::default()).expect("a track");
     for (at, (tick, values)) in stretches.iter().enumerate() {
         if at > 0 {
