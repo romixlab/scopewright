@@ -1,0 +1,51 @@
+//! What every part of the panel draws from, and what the panel remembers of the person's view.
+
+use crate::model::{Key, Shown};
+use crate::parts::Parts;
+use crate::verdict::Heard;
+use std::collections::{BTreeMap, BTreeSet};
+use sw_api::sw_api_types::SessionTime;
+use sw_api::sw_session_api::SourceInfoOwned;
+
+/// Why Set up is off while its input records.
+const RECORDS: &str = "The input records now: stop it first. A change counts from the next recording on";
+
+/// What the panel remembers between two frames, beside what it read.
+#[derive(Debug, Default)]
+pub(crate) struct View {
+    /// The inputs ticked for the common Record button; kept while their device is away.
+    pub(crate) ticked: BTreeSet<Key>,
+    /// The input the wide view shows large, and the one a way in opened.
+    pub(crate) selected: Option<Key>,
+    /// The roles of the devices folded in the list.
+    pub(crate) folded: BTreeSet<String>,
+    /// The inputs whose Set up is open.
+    pub(crate) set_up: BTreeSet<Key>,
+    /// The inputs whose Technical details are open.
+    pub(crate) details: BTreeSet<Key>,
+    /// The inputs the person takes from the program that uses them.
+    pub(crate) take_over: BTreeSet<Key>,
+    /// What was heard of each input since the panel follows it.
+    pub(crate) heard: BTreeMap<Key, Heard>,
+}
+
+/// One frame of the panel, as every part draws from it.
+pub(crate) struct Drawn<'a> {
+    /// What the session told last.
+    pub(crate) shown: &'a Shown,
+    /// What the person ticked, folded and opened.
+    pub(crate) view: &'a mut View,
+    /// What each kind of input adds.
+    pub(crate) parts: &'a mut Parts,
+    /// The session time of the frame.
+    pub(crate) now: SessionTime,
+    /// Whether a command of the panel is on its way: Record and Stop wait for it.
+    pub(crate) busy: bool,
+}
+
+impl Drawn<'_> {
+    /// Why nothing of the set-up of `source` changes now.
+    pub(crate) fn off(&self, source: &SourceInfoOwned) -> Option<&'static str> {
+        self.shown.records(&source.source).then_some(RECORDS)
+    }
+}

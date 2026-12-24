@@ -1,0 +1,161 @@
+//! The panel: what it reads and sends, and which of its parts draws.
+
+use crate::drawn::{Drawn, View};
+use crate::follow::Follow;
+use crate::model::{Ask, Done, Key, Now, Shown};
+use crate::parts::{InputParts, Parts};
+use crate::{empty, header, list, model, wide};
+use egui::{ScrollArea, Ui};
+use std::collections::BTreeSet;
+use sw_api::sw_api_types::SourceRefOwned;
+use sw_panels::{Api, Changes, Failed};
+use ve_basics::calls::Feed;
+use ve_basics::calls::im_promise::{Failure, Spec};
+use ve_theme::Tone;
+use ve_theme::loading::SkeletonRows;
+use ww_si::Millis;
+
+/// The panel's title.
+pub const RECORD_TITLE: &str = "Record";
+
+/// Placeholder rows while the first read of the inputs runs.
+const READING_ROWS: usize = 3;
+
+/// How long after a failed read the panel reads again.
+const RETRY: Millis<u32> = Millis::new(1_000);
+
+/// The Record panel.
+pub struct RecordPanel {
+    api: Api,
+    now: Now,
+    parts: Parts,
+    feed: Feed<Done, Failed, Changes>,
+    follow: Follow,
+    shown: Option<Shown>,
+    view: View,
+    read_error: Option<String>,
+    /// What the last command that failed came to, shown until the next one succeeds.
+    failed: Option<String>,
+}
+
+impl RecordPanel {
+    /// A panel over `api`, the command API behind its gate, counting a recording's length by the session clock `now`,
+    /// with what each kind of input adds as `parts`.
+    pub fn new(api: Api, now: Now, parts: Vec<Box<dyn InputParts>>) -> Self {
+        Self {
+            feed: sw_panels::following(api.clone(), model::shows),
+            api,
+            now,
+            parts: Parts::new(parts),
+            follow: Follow::default(),
+            shown: None,
+            view: View::default(),
+            read_error: None,
+            failed: None,
+        }
+    }
+
+    /// Brings `input` into view, as a way into the panel does (REC-20): selected, its device unfolded. Starts nothing.
+    pub fn open_at(&mut self, input: &SourceRefOwned) {
+        let key = Key::of(input);
+        self.view.folded.remove(&key.role);
+        self.view.selected = Some(key);
+    }
+
+    /// Reads when something changed and takes the answers of finished commands; never blocks. A host calls it each
+    /// frame the panel is hidden too, so the panel knows what recorded meanwhile. It listens to nothing.
+    pub fn poll(&mut self, ctx: &egui::Context) {
+        let api = &self.api;
+        for done in self.feed.poll(ctx, || sw_panels::run(api, Spec::read("record.read"), model::read)) {
+            self.finish(done);
+        }
+        if let Some(error) = sw_panels::failed_read(&mut self.feed, ctx, RETRY) {
+            self.read_error = Some(error);
+        }
+    }
+
+    /// A frame of the panel: [Self::poll], the levels that came, then draws; never blocks.
+    pub fn ui(&mut self, ui: &mut Ui) {
+        self.poll(ui.ctx());
+        self.hear(ui.ctx());
+        self.notices(ui);
+        let busy = self.feed.commands_waiting() > 0;
+        let Some(shown) = &self.shown else {
+            ui.add(SkeletonRows::new(READING_ROWS).waiting_for("The inputs of the session"));
+            return;
+        };
+        let mut drawn = Drawn {
+            shown,
+            view: &mut self.view,
+            parts: &mut self.parts,
+            now: (self.now)(),
+            busy,
+        };
+        let ask = if shown.sources.is_empty() {
+            empty::empty(ui)
+        } else {
+            inputs(ui, &mut drawn)
+        };
+        if let Some(ask) = ask {
+            self.send(ask);
+        }
+    }
+
+    /// Follows the inputs and keeps what was heard.
+    fn hear(&mut self, ctx: &egui::Context) {
+        let sources = self.shown.as_ref().map_or(&[][..], |shown| &shown.sources);
+        self.parts.poll(ctx, sources);
+        let inputs: BTreeSet<Key> = self.shown.iter().flat_map(|shown| shown.inputs.keys().cloned()).collect();
+        self.view.heard.retain(|key, _| inputs.contains(key));
+        for reading in self.follow.poll(ctx, &self.api, inputs, &self.view.take_over) {
+            self.view.heard.entry(Key::of(&reading.source)).or_default().take(reading);
+        }
+    }
+
+    /// What went wrong with the panel's own calls.
+    fn notices(&self, ui: &mut Ui) {
+        if let Some(failed) = &self.failed {
+            ve_theme::props::notice(ui, Tone::Crit, failed.as_str());
+        }
+        if let Some(error) = &self.read_error {
+            ve_theme::props::notice(ui, Tone::Crit, format!("The inputs could not be read: {error}"));
+        }
+        if let Some(why) = self.feed.trigger().refused() {
+            let text = format!("The session's changes are not followed, so this list may be a second old: {why}");
+            ve_theme::props::notice(ui, Tone::Warn, text);
+        }
+    }
+
+    fn send(&mut self, ask: Ask) {
+        let what = ask.words();
+        let api = &self.api;
+        let make = || sw_panels::run(api, Spec::command("record.send"), move |api| model::send(api, ask.clone()));
+        if self.feed.send(make).is_err() {
+            self.failed = Some(format!("{what} was not sent: too many commands wait"));
+        }
+    }
+
+    fn finish(&mut self, done: Result<Done, Failure<Failed>>) {
+        match done {
+            Ok(Done::Read(shown)) => {
+                self.read_error = None;
+                self.shown = Some(shown);
+            }
+            Ok(Done::Sent { what, result }) => {
+                self.failed = result.err().map(|error| format!("{what} failed: {error}"));
+            }
+            Err(failure) => self.failed = Some(format!("A command failed: {failure}")),
+        }
+    }
+}
+
+/// The panel with inputs: Record and Stop, which never scroll away, then the inputs, narrow or wide.
+fn inputs(ui: &mut Ui, drawn: &mut Drawn<'_>) -> Option<Ask> {
+    let ask = header::header(ui, drawn);
+    let below = if ui.available_width() >= wide::WIDE_FROM {
+        wide::wide(ui, drawn)
+    } else {
+        ScrollArea::vertical().auto_shrink(false).show(ui, |ui| list::list(ui, drawn)).inner
+    };
+    ask.or(below)
+}

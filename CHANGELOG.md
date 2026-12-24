@@ -101,6 +101,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 ### Fixed
 
 - Devices show all their items on a PC without the shared API files or a network (PLAT-77).
+- Recordings of a device show values, such as 605 mA or the port's contract, instead of raw bytes (TL-1).
 - A lane with several recordings is named after the file put on it first, not any of them (TL-255).
 - A later recording on a track no longer marks the results of earlier ones stale (TL-330).
 - Agents that speak MCP 2026-07-28, such as Claude Code 2.1.357, can call again: they send no `initialize` (AI-27).

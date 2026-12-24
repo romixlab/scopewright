@@ -2376,6 +2376,272 @@
         ]
       }
     },
+    "session.inputs.list": {
+      "description": "What each input is (REC-17): its state, its users, its scale, its rates and bits. A source of `session.sources.list` that is missing here is a property or a state, or its device has not told yet.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/InputInfo"
+                },
+                "maxItems": 256
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.inputs.readings": {
+      "description": "The levels of `sources` without recording them (REC-16), each a [SourceReading](crate::SourceReading): one per source every `every`, from [READING_MIN](crate::READING_MIN) to [READING_MAX](crate::READING_MAX). Opens the inputs nobody reads yet and closes them once their last reader is gone; an input that records is read as it records. One another program uses is told as held, unless `take_over` takes it. The stream ends with its reader.",
+      "effects": [
+        "actuate"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/SourceRef"
+            },
+            "maxItems": 64
+          },
+          "every": {
+            "type": "string",
+            "description": "A quantity of Second, written as text with its unit: `5 ms`, in whole ms (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ms. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+            "x-quantity": "fixed",
+            "x-unit": "ms",
+            "x-storage": "u32"
+          },
+          "take_over": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "sources",
+          "every",
+          "take_over"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      },
+      "value": {
+        "$ref": "#/$defs/SourceReading"
+      }
+    },
+    "session.inputs.reading": {
+      "description": "The level of `source` over the next `over`, for a caller that follows no stream (REC-16). Opens the input where nobody reads it, and closes it again. Refused with [SessionError::InUse] while another program uses it.",
+      "effects": [
+        "actuate"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "source": {
+            "$ref": "#/$defs/SourceRef"
+          },
+          "over": {
+            "type": "string",
+            "description": "A quantity of Second, written as text with its unit: `5 ms`, in whole ms (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ms. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+            "x-quantity": "fixed",
+            "x-unit": "ms",
+            "x-storage": "u32"
+          }
+        },
+        "required": [
+          "source",
+          "over"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/SourceReading"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.inputs.set_format": {
+      "description": "Sets what the next recordings of `source` record at (REC-17): one of the choices `list` tells. Kept with the source's device. Refused with [SessionError::Records] while it records.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "source": {
+            "$ref": "#/$defs/SourceRef"
+          },
+          "format": {
+            "$ref": "#/$defs/InputFormat"
+          }
+        },
+        "required": [
+          "source",
+          "format"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.inputs.when_back": {
+      "description": "Sets what happens when the device of `source` is unplugged while it records and comes back (REC-19). `Wait` also ends a wait that runs.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "source": {
+            "$ref": "#/$defs/SourceRef"
+          },
+          "then": {
+            "$ref": "#/$defs/WhenBack"
+          }
+        },
+        "required": [
+          "source",
+          "then"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "session.tapes.list": {
       "description": "The session's tapes, at most [TAPES_MAX].",
       "effects": [
@@ -10473,6 +10739,168 @@
       "description": "What changed; the reader follows with a bounded read.",
       "title": "ChangeKind"
     },
+    "ChannelReading": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Level": {
+              "type": "object",
+              "properties": {
+                "peak": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "string",
+                      "description": "A quantity of Decibel, written as text with its unit: `5 ddB`, in whole ddB (stored as i16). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ddB.",
+                      "x-quantity": "fixed",
+                      "x-unit": "ddB",
+                      "x-storage": "i16"
+                    }
+                  ],
+                  "description": "The highest peak."
+                },
+                "average": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "string",
+                      "description": "A quantity of Decibel, written as text with its unit: `5 ddB`, in whole ddB (stored as i16). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ddB.",
+                      "x-quantity": "fixed",
+                      "x-unit": "ddB",
+                      "x-storage": "i16"
+                    }
+                  ],
+                  "description": "The average: the root of the mean square."
+                },
+                "held": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "string",
+                      "description": "A quantity of Decibel, written as text with its unit: `5 ddB`, in whole ddB (stored as i16). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ddB.",
+                      "x-quantity": "fixed",
+                      "x-unit": "ddB",
+                      "x-storage": "i16"
+                    }
+                  ],
+                  "description": "The highest peak of the last seconds, as long as the source holds it."
+                },
+                "over": {
+                  "type": "string",
+                  "description": "The samples at full scale. A quantity of Sample, written as text with its unit: `5 sample`, in whole sample (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as sample.",
+                  "x-quantity": "fixed",
+                  "x-unit": "sample",
+                  "x-storage": "u64"
+                }
+              },
+              "required": [
+                "over"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Level"
+          ],
+          "additionalProperties": false,
+          "description": "Sound, below full scale. A level is `None` when every sample was zero."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Value": {
+              "type": "object",
+              "properties": {
+                "lowest": {
+                  "type": "string",
+                  "description": "The lowest value. A quantity with the unit it is in, written as text with its unit symbol: `3.3 V`, `5 mA`. A plain number has no unit and is not accepted.",
+                  "x-quantity": "any",
+                  "x-unit": "any"
+                },
+                "highest": {
+                  "type": "string",
+                  "description": "The highest value. A quantity with the unit it is in, written as text with its unit symbol: `3.3 V`, `5 mA`. A plain number has no unit and is not accepted.",
+                  "x-quantity": "any",
+                  "x-unit": "any"
+                },
+                "average": {
+                  "type": "string",
+                  "description": "The average. A quantity with the unit it is in, written as text with its unit symbol: `3.3 V`, `5 mA`. A plain number has no unit and is not accepted.",
+                  "x-quantity": "any",
+                  "x-unit": "any"
+                },
+                "held": {
+                  "type": "string",
+                  "description": "The highest value of the last seconds, as long as the source holds it. A quantity with the unit it is in, written as text with its unit symbol: `3.3 V`, `5 mA`. A plain number has no unit and is not accepted.",
+                  "x-quantity": "any",
+                  "x-unit": "any"
+                },
+                "over": {
+                  "type": "string",
+                  "description": "The samples at an end of the scale. A quantity of Sample, written as text with its unit: `5 sample`, in whole sample (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as sample.",
+                  "x-quantity": "fixed",
+                  "x-unit": "sample",
+                  "x-storage": "u64"
+                }
+              },
+              "required": [
+                "lowest",
+                "highest",
+                "average",
+                "held",
+                "over"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Value"
+          ],
+          "additionalProperties": false,
+          "description": "A quantity, every value in its unit."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Items": {
+              "type": "object",
+              "properties": {
+                "items": {
+                  "type": "string",
+                  "description": "How many came in the reading's time. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+                  "x-quantity": "fixed",
+                  "x-unit": "item",
+                  "x-storage": "u64"
+                }
+              },
+              "required": [
+                "items"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Items"
+          ],
+          "additionalProperties": false,
+          "description": "Items that came: frames of a bus, lines of a log."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What one channel gave over a reading's time.",
+      "title": "ChannelReading"
+    },
     "CheckReport": {
       "type": "object",
       "properties": {
@@ -13184,6 +13612,418 @@
       ],
       "description": "What a saved I2C transaction does on the bus.",
       "title": "I2cTransactionKind"
+    },
+    "InputBlock": {
+      "oneOf": [
+        {
+          "const": "Default",
+          "description": "As the device likes it."
+        },
+        {
+          "const": "Shortest",
+          "description": "The shortest the device takes."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Asked": {
+              "type": "object",
+              "properties": {
+                "length": {
+                  "type": "string",
+                  "description": "The block's length. A quantity of Second, written as text with its unit: `5 ns`, in whole ns (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ns. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+                  "x-quantity": "fixed",
+                  "x-unit": "ns",
+                  "x-storage": "u64"
+                }
+              },
+              "required": [
+                "length"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Asked"
+          ],
+          "additionalProperties": false,
+          "description": "This long."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "How long the blocks are in which an input delivers its samples.",
+      "title": "InputBlock"
+    },
+    "InputChoice": {
+      "type": "object",
+      "properties": {
+        "rate": {
+          "type": "string",
+          "description": "Samples a second. A quantity of Hertz, written as text with its unit: `5 mHz`, in whole mHz (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as mHz.",
+          "x-quantity": "fixed",
+          "x-unit": "mHz",
+          "x-storage": "u64"
+        },
+        "bits": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "description": "A quantity of Bit, written as text with its unit: `5 bit`, in whole bit (stored as u8). Any unit and prefix that converts exactly is accepted too. A plain number is taken as bit.",
+              "x-quantity": "fixed",
+              "x-unit": "bit",
+              "x-storage": "u8"
+            }
+          ],
+          "description": "Bits of a sample that carry the signal; `None` for an input without a choice of them."
+        },
+        "refused": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 256,
+              "description": "At most 256 bytes of UTF-8."
+            }
+          ],
+          "description": "Why it cannot be chosen now; `None` when it can."
+        }
+      },
+      "required": [
+        "rate"
+      ],
+      "additionalProperties": false,
+      "description": "A rate and bits an input lists.",
+      "title": "InputChoice"
+    },
+    "InputFormat": {
+      "type": "object",
+      "properties": {
+        "rate": {
+          "type": "string",
+          "description": "Samples a second. A quantity of Hertz, written as text with its unit: `5 mHz`, in whole mHz (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as mHz.",
+          "x-quantity": "fixed",
+          "x-unit": "mHz",
+          "x-storage": "u64"
+        },
+        "bits": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "description": "A quantity of Bit, written as text with its unit: `5 bit`, in whole bit (stored as u8). Any unit and prefix that converts exactly is accepted too. A plain number is taken as bit.",
+              "x-quantity": "fixed",
+              "x-unit": "bit",
+              "x-storage": "u8"
+            }
+          ],
+          "description": "Bits of a sample that carry the signal; `None` for an input without a choice of them."
+        },
+        "block": {
+          "$ref": "#/$defs/InputBlock",
+          "description": "The blocks the samples come in."
+        }
+      },
+      "required": [
+        "rate",
+        "block"
+      ],
+      "additionalProperties": false,
+      "description": "What an input records at.",
+      "title": "InputFormat"
+    },
+    "InputInfo": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "$ref": "#/$defs/SourceRef",
+          "description": "The source it is."
+        },
+        "state": {
+          "$ref": "#/$defs/InputState",
+          "description": "Where it stands now."
+        },
+        "users": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/InputUser"
+          },
+          "maxItems": 8,
+          "description": "The other programs that use it."
+        },
+        "scale": {
+          "$ref": "#/$defs/InputScale",
+          "description": "The scale of its values."
+        },
+        "format": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/InputFormat"
+            }
+          ],
+          "description": "What its next recording records at; `None` for an input that has no rate, such as a bus."
+        },
+        "choices": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/InputChoice"
+          },
+          "maxItems": 64,
+          "description": "The rates and bits it offers; empty for an input without a choice."
+        },
+        "second": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "description": "A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+              "x-quantity": "fixed",
+              "x-unit": "B",
+              "x-storage": "u64"
+            }
+          ],
+          "description": "The bytes a second of recording takes; `None` where it depends on the traffic."
+        },
+        "when_back": {
+          "$ref": "#/$defs/WhenBack",
+          "description": "What happens when its device is unplugged and comes back."
+        },
+        "recording": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/InputRecording"
+            }
+          ],
+          "description": "Its recording that runs, or its last one in the project."
+        }
+      },
+      "required": [
+        "source",
+        "state",
+        "users",
+        "scale",
+        "choices",
+        "when_back"
+      ],
+      "additionalProperties": false,
+      "description": "What an input tells beside its row in `session.sources.list`.",
+      "title": "InputInfo"
+    },
+    "InputRecording": {
+      "type": "object",
+      "properties": {
+        "number": {
+          "type": "string",
+          "description": "Its number among the input's recordings of the project, from 1. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u32"
+        },
+        "since": {
+          "type": "string",
+          "description": "When it started. A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+          "x-quantity": "point",
+          "x-origin": "SessionZero",
+          "x-unit": "s"
+        },
+        "length": {
+          "type": "string",
+          "description": "How long it is. A quantity of Second, written as text with its unit: `5 ns`, in whole ns (stored as i64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ns. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+          "x-quantity": "fixed",
+          "x-unit": "ns",
+          "x-storage": "i64"
+        },
+        "stored": {
+          "type": "string",
+          "description": "The bytes it takes in the project. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+          "x-quantity": "fixed",
+          "x-unit": "B",
+          "x-storage": "u64"
+        },
+        "gaps": {
+          "type": "string",
+          "description": "The gaps in it. A quantity of Event, written as text with its unit: `5 event`, in whole event (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as event.",
+          "x-quantity": "fixed",
+          "x-unit": "event",
+          "x-storage": "u32"
+        },
+        "lost": {
+          "type": "string",
+          "description": "The time the gaps lost. A quantity of Second, written as text with its unit: `5 ns`, in whole ns (stored as i64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ns. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+          "x-quantity": "fixed",
+          "x-unit": "ns",
+          "x-storage": "i64"
+        },
+        "last_gap": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "description": "A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+              "x-quantity": "point",
+              "x-origin": "SessionZero",
+              "x-unit": "s"
+            }
+          ],
+          "description": "Where the last gap starts; `None` without one."
+        }
+      },
+      "required": [
+        "number",
+        "since",
+        "length",
+        "stored",
+        "gaps",
+        "lost"
+      ],
+      "additionalProperties": false,
+      "description": "An input's recording that runs, or its last one.",
+      "title": "InputRecording"
+    },
+    "InputScale": {
+      "oneOf": [
+        {
+          "const": "FullScale",
+          "description": "Decibels below full scale; 0 dB is the loudest."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Range": {
+              "type": "object",
+              "properties": {
+                "low": {
+                  "type": "string",
+                  "description": "The lowest value the input measures. A quantity with the unit it is in, written as text with its unit symbol: `3.3 V`, `5 mA`. A plain number has no unit and is not accepted.",
+                  "x-quantity": "any",
+                  "x-unit": "any"
+                },
+                "high": {
+                  "type": "string",
+                  "description": "The highest value the input measures. A quantity with the unit it is in, written as text with its unit symbol: `3.3 V`, `5 mA`. A plain number has no unit and is not accepted.",
+                  "x-quantity": "any",
+                  "x-unit": "any"
+                }
+              },
+              "required": [
+                "low",
+                "high"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Range"
+          ],
+          "additionalProperties": false,
+          "description": "A quantity between two ends, both in its unit."
+        },
+        {
+          "const": "Open",
+          "description": "A quantity whose ends the device does not tell."
+        },
+        {
+          "const": "Items",
+          "description": "Items a second: a bus, a log."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "The scale an input's values stand on.",
+      "title": "InputScale"
+    },
+    "InputState": {
+      "oneOf": [
+        {
+          "const": "Absent",
+          "description": "Its device is not connected."
+        },
+        {
+          "const": "Closed",
+          "description": "It is there and nothing reads it."
+        },
+        {
+          "const": "Listening",
+          "description": "It is read for its level alone."
+        },
+        {
+          "const": "Recording",
+          "description": "It records."
+        },
+        {
+          "const": "Held",
+          "description": "Another program uses it: [InputInfo::users]."
+        },
+        {
+          "const": "Waiting",
+          "description": "It recorded as its device went, and goes on when the device is back."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Where an input stands now.",
+      "title": "InputState"
+    },
+    "InputUser": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 64,
+              "description": "At most 64 bytes of UTF-8."
+            }
+          ],
+          "description": "The program's name; `None` when the system does not tell it."
+        },
+        "through": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 64,
+              "description": "At most 64 bytes of UTF-8."
+            }
+          ],
+          "description": "The sound server that holds the input for it; `None` for a program that holds it itself."
+        }
+      },
+      "required": [],
+      "additionalProperties": false,
+      "description": "Another program that uses an input.",
+      "title": "InputUser"
     },
     "ItemDetail": {
       "type": "object",
@@ -17186,6 +18026,22 @@
           "description": "{why}"
         },
         {
+          "const": "NoReading",
+          "description": "The source is no input: it has no level to read."
+        },
+        {
+          "const": "NoSuchFormat",
+          "description": "The input offers no such rate and bits; `session.inputs.list` tells its choices."
+        },
+        {
+          "const": "InUse",
+          "description": "Another program uses the input, and the caller did not ask to take it over."
+        },
+        {
+          "const": "Records",
+          "description": "The input records: stop it first."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
@@ -17485,6 +18341,62 @@
       ],
       "description": "What a source is.",
       "title": "SourceKind"
+    },
+    "SourceReading": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "$ref": "#/$defs/SourceRef",
+          "description": "The input."
+        },
+        "state": {
+          "$ref": "#/$defs/InputState",
+          "description": "Where it stands: a reading of an input that is held, waits or is not connected has no channels."
+        },
+        "at": {
+          "type": "string",
+          "description": "The end of the time it was read over. A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+          "x-quantity": "point",
+          "x-origin": "SessionZero",
+          "x-unit": "s"
+        },
+        "over": {
+          "type": "string",
+          "description": "The time it was read over. A quantity of Second, written as text with its unit: `5 ns`, in whole ns (stored as i64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ns. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+          "x-quantity": "fixed",
+          "x-unit": "ns",
+          "x-storage": "i64"
+        },
+        "channels": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ChannelReading"
+          },
+          "maxItems": 256,
+          "description": "Its channels, in the source's order."
+        },
+        "recording": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/InputRecording"
+            }
+          ],
+          "description": "Its recording that runs; `None` while it does not record."
+        }
+      },
+      "required": [
+        "source",
+        "state",
+        "at",
+        "over",
+        "channels"
+      ],
+      "additionalProperties": false,
+      "description": "What an input gave since its reading before this one. A reader that clears held peaks or counts of samples over range clears what it summed itself: nothing here is shared with another reader.",
+      "title": "SourceReading"
     },
     "SourceRef": {
       "type": "object",
@@ -19953,6 +20865,25 @@
       ],
       "description": "How a wait ended.",
       "title": "Waited"
+    },
+    "WhenBack": {
+      "oneOf": [
+        {
+          "const": "Resume",
+          "description": "The recording goes on by itself, on the same tracks."
+        },
+        {
+          "const": "Wait",
+          "description": "It waits for a call of `capture.record`."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What happens when the device of an input that records is unplugged and comes back.",
+      "title": "WhenBack"
     },
     "Widening": {
       "type": "object",
