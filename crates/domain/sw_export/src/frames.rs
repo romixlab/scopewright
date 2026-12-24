@@ -1,7 +1,8 @@
 //! The frames of some CAN buses, read in pieces and merged by time (CAN-3).
 //!
 //! A log has only frames, so a stretch nobody recorded looks as a quiet bus does. The track's facts name each stretch;
-//! the lanes are read once for them before the first frame is given.
+//! the lanes are read once for them before the first frame is given. A frame that comes to a run still recorded after
+//! that is not given, so that the facts hold for every frame that is.
 
 use crate::{OpenError, Opened, Origin, about};
 use eventfull_export_host::api::{
@@ -10,7 +11,7 @@ use eventfull_export_host::api::{
 use eventfull_export_host::{Source, SourceError};
 use sw_api_types::TrackId;
 use sw_can::{BUS_DIMENSION, FRAME_CRATE, FRAME_PATH};
-use sw_capture::{Captures, LaneEntry, LanesReader, TickSpan, item_type};
+use sw_capture::{Captures, LaneEntry, LaneItem, LanesReader, Tick, TickSpan, item_type};
 use sw_session_api::FramesExportOwned;
 use ww_api::shrink_wrap::DeserializeShrinkWrapOwned as _;
 use ww_can_bus::{CanId, FrameKind, RxFrameOwned};
@@ -29,7 +30,12 @@ const CLASSIC_LEN_MAX: u8 = 8;
 /// Why a track is no log of frames.
 const NO_FRAMES: &str = "A log of frames needs the frames of a CAN bus.";
 /// What the frames alone do not tell.
-const PARTIAL: &str = "Some of the span was not recorded on a bus. The frames do not show it; only the facts of the export say where.";
+const PARTIAL: &str =
+    "Some of the span was not recorded on a bus. The frames do not show it; the facts say where, in a format that keeps them.";
+/// What is lost of a frame's end.
+const NO_ENDS: &str = "Only when a frame starts is given, not how long it took.";
+/// What is lost of the filter that let a frame in.
+const NO_FILTERS: &str = "Which filter of the controller let a frame in is not given.";
 /// What is lost of a length code above 8.
 const LONG_CODES: &str = "Length codes of 9 to 15 of classic frames are given as 8, the length they mean.";
 
@@ -57,7 +63,7 @@ pub(crate) fn open(captures: &Captures, asked: &FramesExportOwned, origin: &Orig
         .collect();
     let span = about::span(asked.span)?;
     let lanes = || captures.lanes(&about::ids(&asked.tracks), span).map_err(OpenError::Lane);
-    let seen = Seen::of(lanes()?)?;
+    let seen = Seen::of(lanes()?, buses.len())?;
     let title = format!("{} frames", buses.join(", "));
     let track = TrackOwned {
         name: buses.join(", "),
@@ -66,7 +72,7 @@ pub(crate) fn open(captures: &Captures, asked: &FramesExportOwned, origin: &Orig
         facts: about::facts(&buses, span, origin).into_iter().chain(seen.facts(&buses)).collect(),
         shape: ShapeOwned::CanFrames { buses, frames: None },
     };
-    Ok(Opened::of(title, Box::new(Frames { track, lanes: lanes()?, losses: seen.losses() })))
+    Ok(Opened::of(title, Box::new(Frames { track, lanes: lanes()?, seen })))
 }
 
 /// What the lanes hold that the frames given do not show.
@@ -76,36 +82,55 @@ struct Seen {
     stretches: Vec<(usize, TickSpan)>,
     /// How many more there are.
     more: Count<Event, u64>,
+    /// When the last frame of each bus starts.
+    last: Vec<Option<Tick>>,
+    /// Whether a frame has an end of its own.
+    ends: bool,
+    /// Whether a frame names the filter that let it in.
+    filters: bool,
     /// Whether a classic frame has a length code above 8.
     long_codes: bool,
 }
 
 impl Seen {
-    /// Reads `lanes` to their end.
-    fn of(mut lanes: LanesReader) -> Result<Self, OpenError> {
-        let mut seen = Self::default();
+    /// Reads `lanes`, one of each of `buses` buses, to their end.
+    fn of(mut lanes: LanesReader, buses: usize) -> Result<Self, OpenError> {
+        let mut seen = Self { last: vec![None; buses], ..Self::default() };
         while let Some((bus, entry)) = lanes.next_entry().map_err(OpenError::Store)? {
             match entry {
                 LaneEntry::Missing(_) if seen.stretches.len() >= usize::from(STRETCHES_MAX.get()) => {
                     seen.more = Count::new(seen.more.get().saturating_add(1));
                 }
                 LaneEntry::Missing(span) => seen.stretches.push((bus, span)),
-                // One that does not read ends the export when its block is made.
-                LaneEntry::Item(item) if !seen.long_codes => {
-                    let received = RxFrameOwned::from_ww_bytes_owned(&item.payload);
-                    seen.long_codes = received.is_ok_and(|received| is_long(&received.frame.kind));
-                }
-                LaneEntry::Item(_) => {}
+                LaneEntry::Item(item) => seen.item(bus, &item),
             }
         }
         Ok(seen)
+    }
+
+    /// Takes note of `item` on `bus`.
+    fn item(&mut self, bus: usize, item: &LaneItem) {
+        if let Some(last) = self.last.get_mut(bus) {
+            *last = (*last).max(Some(item.span.start()));
+        }
+        self.ends |= !item.span.is_instant();
+        // One that does not read ends the export when its block is made.
+        if let Ok(received) = RxFrameOwned::from_ww_bytes_owned(&item.payload) {
+            self.filters |= received.filter.is_some();
+            self.long_codes |= is_long(&received.frame.kind);
+        }
+    }
+
+    /// Whether a frame of `bus` that starts at `start` was there when the lanes were read for the facts.
+    fn had(&self, bus: usize, start: Tick) -> bool {
+        self.last.get(bus).is_some_and(|last| last.is_some_and(|last| start <= last))
     }
 
     /// Where nothing was recorded, on the bus of `buses` it is about.
     fn facts(&self, buses: &[String]) -> Vec<FactOwned> {
         let mut facts = Vec::new();
         for (bus, span) in &self.stretches {
-            let bus = buses.get(*bus).map_or("", String::as_str);
+            let bus = told_apart(buses, *bus);
             let (start, end) = (ScalarOwned::Time(span.start().0), span.end().0);
             if end > NO_END {
                 facts.push(about::fact(&format!("Nothing recorded on {bus} after"), start));
@@ -128,7 +153,19 @@ impl Seen {
             text: text.to_owned(),
         };
         let partial = (!self.stretches.is_empty()).then(|| told(PARTIAL));
-        partial.into_iter().chain(self.long_codes.then(|| told(LONG_CODES))).collect()
+        let others = [(self.ends, NO_ENDS), (self.filters, NO_FILTERS), (self.long_codes, LONG_CODES)];
+        let others = others.into_iter().filter(|(lost, _)| *lost).map(|(_, text)| told(text));
+        partial.into_iter().chain(others).collect()
+    }
+}
+
+/// The name of bus `n` of `buses`, with its number, counted from 1, where another has the same name.
+fn told_apart(buses: &[String], n: usize) -> String {
+    let name = buses.get(n).map_or("", String::as_str);
+    if buses.iter().filter(|bus| *bus == name).count() > 1 {
+        format!("{name} (bus {})", n + 1)
+    } else {
+        name.to_owned()
     }
 }
 
@@ -145,7 +182,7 @@ fn is_long(kind: &FrameKind) -> bool {
 struct Frames {
     track: TrackOwned,
     lanes: LanesReader,
-    losses: Vec<LossOwned>,
+    seen: Seen,
 }
 
 impl Source for Frames {
@@ -159,6 +196,9 @@ impl Source for Frames {
             let Some((bus, entry)) = self.lanes.next_entry()? else { break };
             // A log has only frames; the facts name the stretches without.
             let LaneEntry::Item(item) = entry else { continue };
+            if !self.seen.had(bus, item.span.start()) {
+                continue;
+            }
             let received =
                 RxFrameOwned::from_ww_bytes_owned(&item.payload).map_err(|e| format!("an item of the bus is no CAN frame: {e:?}"))?;
             push(&mut block, (item.span.start().0, u16::try_from(bus)?), &received)?;
@@ -167,7 +207,7 @@ impl Source for Frames {
     }
 
     fn losses(&self) -> Vec<LossOwned> {
-        self.losses.clone()
+        self.seen.losses()
     }
 }
 
@@ -221,4 +261,23 @@ fn push(block: &mut CanFramesOwned, (tick, bus): (i64, u16), received: &RxFrameO
     block.lens.push(len);
     block.ends.push(u32::try_from(block.bytes.len())?);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Seen, Tick, told_apart};
+
+    #[test]
+    fn a_frame_that_came_after_the_facts_is_not_given() {
+        let seen = Seen { last: vec![Some(Tick(12)), None], ..Seen::default() };
+        assert!(seen.had(0, Tick(3)) && seen.had(0, Tick(12)));
+        assert!(!seen.had(0, Tick(13)), "it came while the lanes were read");
+        assert!(!seen.had(1, Tick(3)), "the bus had no frame yet");
+    }
+
+    #[test]
+    fn buses_of_one_name_have_their_number() {
+        let buses = ["can0", "can1", "can0"].map(str::to_owned);
+        assert_eq!([0, 1, 2].map(|n| told_apart(&buses, n)), ["can0 (bus 1)", "can1", "can0 (bus 3)"]);
+    }
 }

@@ -8,9 +8,10 @@ use sw_describe::Describers;
 use sw_export::api::{CanFramesOwned, DataOwned, ScalarOwned, ShapeOwned};
 use sw_export::{Opened, open, text};
 use sw_session_api::{ExportWhatOwned, FramesExportOwned};
+use wire_weaver::shrink_wrap::UNib32;
 use ww_api::prelude::{MaxLen, U4, U11, U29};
 use ww_api::shrink_wrap::SerializeShrinkWrapOwned as _;
-use ww_can_bus::{CanId, FrameKind, FrameOwned, RxFrameOwned};
+use ww_can_bus::{CanId, FilterIndex, FrameKind, FrameOwned, RxFrameOwned};
 use ww_si::Nanos;
 
 /// How long each frame lasts, in ticks.
@@ -20,6 +21,15 @@ const LASTS: i64 = 100_000;
 fn session() -> Captures {
     let captures = Captures::in_memory(SessionClock::new([4; 16], Tick(0))).expect("a store in memory");
     carrying_frames(captures)
+}
+
+/// The losses of `opened`, without the one of every frame here: how long it took.
+fn losses(opened: &Opened) -> Vec<String> {
+    let mut losses: Vec<_> = opened.source().losses().into_iter().map(|loss| loss.text).collect();
+    let all = losses.len();
+    losses.retain(|text| !text.contains("how long it took"));
+    assert_eq!(losses.len() + 1, all, "the ends of the frames are told once: {losses:?}");
+    losses
 }
 
 /// Writes `frames` of the bus called `name` onto a track of `run`: when, the identifier, the kind and how many bytes.
@@ -138,8 +148,8 @@ fn a_stretch_not_recorded_is_a_fact_and_a_loss() {
         ("Not recorded on can0 to", &ScalarOwned::Time(10_000_000)),
     ];
     assert_eq!(not_recorded(&opened), expected);
-    let losses = opened.source().losses();
-    assert!(losses.len() == 1 && losses[0].text.contains("not recorded"), "{losses:?}");
+    let losses = losses(&opened);
+    assert!(losses.len() == 1 && losses[0].contains("not recorded"), "{losses:?}");
     assert_eq!(all(opened).ticks, [1_000_000, 10_000_000]);
 }
 
@@ -147,7 +157,7 @@ fn a_stretch_not_recorded_is_a_fact_and_a_loss() {
 fn a_bus_recorded_over_the_whole_span_has_no_such_fact() {
     let (captures, track) = windows(&[(1, 12)]);
     let opened = open(&captures, &frames(&[track], None), &origin(), &Describers::default()).expect("opens");
-    assert_eq!((not_recorded(&opened), opened.source().losses()), (vec![], vec![]));
+    assert_eq!((not_recorded(&opened), losses(&opened)), (vec![], vec![]));
 }
 
 #[test]
@@ -174,9 +184,32 @@ fn a_length_code_above_8_is_8_bytes_and_told() {
     capture.close().expect("closed");
     captures.show(run).expect("shown");
     let opened = open(&captures, &frames(&[TrackRef { run, track }], None), &origin(), &Describers::default()).expect("opens");
-    let losses = opened.source().losses();
-    assert!(losses.iter().any(|loss| loss.text.contains("9 to 15")), "{losses:?}");
+    let losses = losses(&opened);
+    assert!(losses.iter().any(|text| text.contains("9 to 15")), "{losses:?}");
     assert_eq!(all(opened).lens, [8, 8]);
+}
+
+#[test]
+fn the_filter_that_let_a_frame_in_is_told_as_lost() {
+    let captures = session();
+    let mut capture = captures.begin(1).expect("a run");
+    let run = capture.id();
+    let dimensions = [(BUS_DIMENSION, "can0")];
+    let (track, mut writer) = capture.add_events(&frame_track(&dimensions), TrackHints::default()).expect("a track");
+    let frame = FrameOwned {
+        id: standard(),
+        kind: FrameKind::Data,
+        data: MaxLen::new(vec![1]).expect("one byte"),
+    };
+    let filter = Some(FilterIndex::try_new(UNib32(1)).expect("a filter's index"));
+    let bytes = RxFrameOwned { frame, filter }.to_ww_bytes_owned().expect("a frame encodes");
+    writer.push(Tick(1_000_000), Tick(1_000_000 + LASTS), 0, &bytes).expect("written");
+    drop(writer);
+    capture.close().expect("closed");
+    captures.show(run).expect("shown");
+    let opened = open(&captures, &frames(&[TrackRef { run, track }], None), &origin(), &Describers::default()).expect("opens");
+    let losses = losses(&opened);
+    assert!(losses.len() == 1 && losses[0].contains("Which filter"), "{losses:?}");
 }
 
 #[test]
