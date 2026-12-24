@@ -12,6 +12,7 @@ code:
   - crates/ui/sw_agent_ui/src/start/native/remote.rs
 tests:
   - crates/faces/sw_serve/tests/it/outside.rs
+  - crates/faces/sw_serve/tests/it/reach.rs
   - crates/tests/sw_fake_agent/tests/it/remote.rs
 ---
 
@@ -43,5 +44,9 @@ What guards the port:
 - The token goes over the terminal with its echo off, into a file only the user there reads. It is in no argument and no log.
 - Whoever has the user's account on the other PC can read the token and act as that agent while it runs. The policy still
   asks the person about its calls, as for any agent (AI-3).
+
+What bounds the agent there:
+
+- A script it starts sits in its tile and stays on the tile's project, also after the agent left.
 
 Missing: PCs outside the tailnet, by a port that ssh forwards. On Windows the firewall must let the port in.

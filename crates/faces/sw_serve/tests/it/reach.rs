@@ -1,0 +1,149 @@
+//! How far an agent of another PC reaches in the app, over loopback.
+
+use crate::outside::{bridged, opened, seated};
+use crate::{Bench, Client, call, open};
+use serde_json::{Value, json};
+use std::sync::Arc;
+use sw_agent::Shown;
+use sw_api::Scopewright as _;
+use sw_api::sw_session_api::Session as _;
+use sw_script_rhai::Rhai;
+use sw_serve::McpHost;
+use sw_settings::ScriptsSettings;
+use wire_weaver::CallContext;
+use ww_api::prelude::MaxLen;
+
+/// The answer of tool `tool` for `path` with `args`, as text, and whether it is an error.
+async fn ask(client: &Client, tool: &'static str, path: &str, args: Value) -> (bool, String) {
+    let params = call(tool, json!({ "path": path, "args": args }));
+    let result = client.peer().call_tool(params).await.expect("it answers");
+    let text: Vec<String> = result.content.iter().filter_map(|block| block.as_text()).map(|text| text.text.clone()).collect();
+    (result.is_error == Some(true), text.join("\n"))
+}
+
+/// An agent of another PC in tile 4.
+async fn far(bench: &Bench) -> (Client, McpHost, Shown, sw_agent::Opened) {
+    bench.commands.use_scripts(Arc::new(Rhai), ScriptsSettings::default());
+    let host = bench.host();
+    let shown = seated(bench, 4, Some("build"));
+    let door = opened(bench);
+    let (stdio, _) = bridged(door.address, 4);
+    (open(stdio).await, host, shown, door)
+}
+
+/// Makes and starts the script `text`; its answer to the run.
+async fn script(client: &Client, text: &str) -> Value {
+    let made = ask(
+        client,
+        "execute",
+        "scripts.create",
+        json!({ "script": { "name": "s", "used_as": "Program", "text": text } }),
+    )
+    .await;
+    assert!(!made.0, "{}", made.1);
+    let id = serde_json::from_str::<Value>(&made.1).expect("JSON")["Ok"].clone();
+    let got = ask(client, "query", "scripts.get", json!({ "script": id })).await;
+    let revision = serde_json::from_str::<Value>(&got.1).expect("JSON")["Ok"]["info"]["revision"].clone();
+    let spec = json!({ "script": id, "revision": revision, "on": "Session", "seen": false });
+    let run = ask(client, "execute", "scripts.run", json!({ "spec": spec })).await;
+    assert!(!run.0, "{}", run.1);
+    serde_json::from_str::<Value>(&run.1).expect("JSON")["Ok"].clone()
+}
+
+/// Waits for the end of `run`; how it went and what it printed.
+async fn ended(client: &Client, run: &Value) -> (String, String) {
+    let mut status = String::new();
+    for _ in 0..500 {
+        status = ask(client, "query", "scripts.status", json!({ "run": run })).await.1;
+        if !status.contains("\"ended\":null") {
+            break;
+        }
+        tokio::time::sleep(core::time::Duration::from_millis(10)).await;
+    }
+    assert!(!status.contains("\"ended\":null"), "it still runs: {status}");
+    let output = ask(client, "query", "scripts.output", json!({ "run": run, "from": 0, "limit": 100 })).await.1;
+    (status, output)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_script_of_a_tiles_agent_stays_on_the_tiles_project() {
+    let bench = Bench::new();
+    let (client, _host, _shown, _door) = far(&bench).await;
+    let person = CallContext::local();
+    let served = bench.commands.clone().served();
+    let other = served
+        .session()
+        .new(&person, MaxLen::new("other project".to_owned()).expect("short"))
+        .await
+        .expect("made");
+    let text: MaxLen<String, _> = MaxLen::new("private words".to_owned()).expect("short");
+    {
+        use sw_api::sw_session_api::Threads as _;
+        served
+            .session()
+            .threads()
+            .comment(&person, MaxLen::default(), text, MaxLen::default())
+            .await
+            .expect("said");
+    }
+    let direct = ask(&client, "execute", "session.attach", json!({ "session": other.0 })).await;
+    assert!(direct.0, "the agent itself is refused: {}", direct.1);
+
+    let run = script(&client, &format!("session.attach({}); print(session.threads.user_items((), 10));", other.0)).await;
+    let (seen, output) = ended(&client, &run).await;
+    assert!(!output.contains("private words"), "read from the other project: {output}\n{seen}");
+}
+
+/// A bench whose projects are files, as in the installed app.
+fn on_files() -> Bench {
+    let clock = Arc::new(sw_commands::SystemClock::new());
+    let now = sw_commands::Clock::now(&*clock);
+    let actors = sw_actors::Actors::new("person", sw_actors::Settings::default(), now).expect("the person joins");
+    let folder = tempfile::tempdir().expect("a scratch folder");
+    let folders = sw_paths::Folders::under(folder.path().join("app"));
+    let limits = sw_commands::Limits::default();
+    let commands = sw_commands::Commands::on_files(Arc::new(actors), clock, Arc::new(sw_commands::Threads), folders, [7; 16], limits);
+    let device = Arc::new(sw_fake_device::FakePortwright::new());
+    Bench { commands: commands.expect("an untitled project"), device, folder }
+}
+
+/// Saves the project in the person's window to `file`.
+async fn saved(bench: &Bench, file: &std::path::Path) {
+    use sw_api::sw_session_api::Project as _;
+    let path: MaxLen<String, _> = MaxLen::new(file.to_str().expect("UTF-8").to_owned()).expect("short");
+    let served = bench.commands.clone().served();
+    served
+        .session()
+        .project()
+        .save_as(&CallContext::local(), sw_api::sw_session_api::ProjectPathOwned(path))
+        .await
+        .expect("saved");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_script_of_a_tiles_agent_opens_no_project_file() {
+    let folder = tempfile::tempdir().expect("a scratch folder");
+    let file = folder.path().join("private.wwt");
+    {
+        let theirs = on_files();
+        let served = theirs.commands.clone().served();
+        let text: MaxLen<String, _> = MaxLen::new("private words".to_owned()).expect("short");
+        {
+            use sw_api::sw_session_api::Threads as _;
+            served
+                .session()
+                .threads()
+                .comment(&CallContext::local(), MaxLen::default(), text, MaxLen::default())
+                .await
+                .expect("said");
+        }
+        saved(&theirs, &file).await;
+    }
+    let bench = on_files();
+    let (client, _host, _shown, _door) = far(&bench).await;
+    let direct = ask(&client, "execute", "session.open", json!({ "path": file.to_str() })).await;
+    let text = format!("session.open({:?}); print(session.threads.user_items((), 10));", file.to_str().expect("UTF-8"));
+    let run = script(&client, &text).await;
+    let (status, output) = ended(&client, &run).await;
+    assert!(!output.contains("private words"), "direct {direct:?}\n{output}\n{status}");
+}

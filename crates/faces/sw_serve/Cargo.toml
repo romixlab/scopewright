@@ -32,9 +32,13 @@ serde_json = { workspace = true }
 sw_actors = { workspace = true }
 sw_api = { workspace = true, features = ["local"] }
 sw_fake_device = { workspace = true }
+sw_paths = { workspace = true }
+sw_script_rhai = { workspace = true }
 sw_settings = { workspace = true }
+sw_sound_testkit = { workspace = true }
 tempfile = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
+wire_weaver = { workspace = true }
 ww_api = { workspace = true, features = ["std"] }
 
 [lints]

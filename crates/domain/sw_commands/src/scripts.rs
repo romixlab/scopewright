@@ -197,11 +197,14 @@ impl<'a> ScriptsArea<'a> {
         let taken = self.process.actors.connections();
         let free = (SCRIPTS_FIRST..SCRIPTS_FIRST + SCRIPTS_NUMBERS).map(Connection).find(|free| !taken.contains(free));
         let connection = free.ok_or_else(|| Error::unavailable("no connection is free for another script"))?;
+        // Before the script joins, while its starter surely sits there: it never acts without its starter's bounds.
+        let seat = locked(&self.process.seats).seat_of(of);
         let now = self.process.clock.now();
         let joined = self.process.actors.join_script(connection, of, (name, trust), now);
         let actor = joined.map_err(|error| Error::denied(error.to_string()))?;
         let commands = Commands { process: self.process.clone(), caller: connection };
         let held = ScriptConnection(commands);
+        locked(&self.process.seats).take_as(connection, seat);
         self.process.with_sessions(|sessions| {
             let session = sessions.id_of(of);
             sessions.bind(connection, session, false)

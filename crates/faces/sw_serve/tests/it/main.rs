@@ -3,6 +3,7 @@
 mod bridge;
 mod host;
 mod outside;
+mod reach;
 
 use core::time::Duration;
 use rmcp::model::{CallToolRequestParams, ClientCapabilities, ClientConfig, Implementation};

@@ -21,7 +21,7 @@ impl Program for Quiet {
 }
 
 /// Runs an agent in tile `tile` of `bench`, on `host`, with the token `[tile; 16]`.
-fn seated(bench: &Bench, tile: u8, host: Option<&str>) -> Shown {
+pub(crate) fn seated(bench: &Bench, tile: u8, host: Option<&str>) -> Shown {
     let agents = bench.commands.agents();
     let seat = Seat {
         tile: TileId(tile.into()),
@@ -35,12 +35,12 @@ fn seated(bench: &Bench, tile: u8, host: Option<&str>) -> Shown {
     shown
 }
 
-fn opened(bench: &Bench) -> Opened {
+pub(crate) fn opened(bench: &Bench) -> Opened {
     bench.commands.agents().door().expect("the host gave one").open().expect("it opens")
 }
 
 /// The bridge of the agent with the token `[token; 16]`.
-fn bridged(address: SocketAddr, token: u8) -> (DuplexStream, JoinHandle<Result<(), BridgeError>>) {
+pub(crate) fn bridged(address: SocketAddr, token: u8) -> (DuplexStream, JoinHandle<Result<(), BridgeError>>) {
     let (agent, stdio) = tokio::io::duplex(64 * 1024);
     let (input, output) = tokio::io::split(stdio);
     (agent, tokio::spawn(far_bridge(address, Token::new([token; 16]), input, output)))
