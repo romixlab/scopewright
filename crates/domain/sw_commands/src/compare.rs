@@ -24,7 +24,11 @@ use std::sync::Arc;
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::Weak;
 use std::sync::atomic::Ordering;
+#[cfg(not(target_arch = "wasm32"))]
+use std::task::Poll;
 use sw_api_types::{EntryRef, ProjectId, SessionId, SessionTime, TargetOwned};
+#[cfg(not(target_arch = "wasm32"))]
+use sw_capture::eventfull_store::store::Look;
 use sw_capture::{Captures, Member, Tick, project_file};
 use sw_paths::Folders;
 use sw_session::{CompareFault, Doer, Editor};
@@ -276,7 +280,6 @@ pub(crate) fn set_layout(session: &Session, layout: &ViewLayoutOwned) -> Reply<(
 
 /// The session an edit on `targets` made in `session` goes to, and the targets in that session's time: see the
 /// module. A compared project whose session closed opens again, for the caller of `cx`.
-#[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the web opens no project file"))]
 pub(crate) fn route(
     process: &Process,
     cx: &CallContext,
@@ -307,6 +310,8 @@ pub(crate) fn route(
     let to = holder(process, first.project);
     let to = to.ok_or_else(|| wrong_state("the compared project's session closed and it has no file to open"))?;
     let moved = targets.iter().map(|target| in_member(&captures, first, &to, target)).collect::<Reply<_>>()?;
+    // The gate noted the call on the comparison alone.
+    process.acted(connection(cx), to.id);
     Ok((to, moved))
 }
 
@@ -374,19 +379,32 @@ fn follow(comparison: &Arc<Session>, members: &[Arc<Session>]) {
     }
 }
 
-/// Waits for a change of a compared session's store and has the comparison take it, until the comparison is gone.
+/// Waits for a change of a compared session's store and has the comparison take it, until the comparison or every one of
+/// those stores is gone.
 #[cfg(not(target_arch = "wasm32"))]
 async fn follower(comparison: Weak<Session>, mut wakes: Vec<sw_capture::eventfull_store::Subscription>) {
     loop {
-        std::future::poll_fn(|cx| {
-            let woken = wakes.iter_mut().any(|wake| wake.poll_changed(cx).is_ready());
-            if woken {
-                std::task::Poll::Ready(())
+        let changed = std::future::poll_fn(|cx| {
+            let mut changed = false;
+            // A store that is gone answers at once from then on: only the others are waited for.
+            wakes.retain_mut(|wake| match wake.poll_changed(cx) {
+                Poll::Ready(Look::Changed(_)) => {
+                    changed = true;
+                    true
+                }
+                Poll::Ready(Look::StoreGone) => false,
+                Poll::Pending => true,
+            });
+            if changed || wakes.is_empty() {
+                Poll::Ready(changed)
             } else {
-                std::task::Poll::Pending
+                Poll::Pending
             }
         })
         .await;
+        if !changed {
+            return;
+        }
         let Some(held) = comparison.upgrade() else {
             return;
         };

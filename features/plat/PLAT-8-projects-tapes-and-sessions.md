@@ -46,6 +46,7 @@ code:
   - crates/domain/sw_session/src/tape_tests.rs
   - crates/domain/sw_session/src/items/tests.rs
   - crates/ui/sw_timeline_ui/src/glide.rs
+  - crates/ui/sw_timeline_ui/src/place.rs
   - crates/contracts/sw_items/src/timeline.rs
   - crates/domain/sw_session/src/compare.rs
   - crates/ui/sw_timeline_ui/src/compared.rs
@@ -79,8 +80,8 @@ time or by a marker (`sw_session`).
 - Done: every widget takes its commands from the shared context (`sw_panels`).
 - Done: a timeline first drawn on a session that holds recordings opens on the span they cover, an opened project's too;
   one drawn while it records keeps the live window (`sw_timeline_ui/src/glide.rs`, `open`; test
-  `scopewright/tests/it/opens_on_span.rs`). It takes the window kept with the project unless the recordings would be
-  under a hundredth of it (`sw_timeline_ui/src/place.rs`).
+  `scopewright/tests/it/opens_on_span.rs`). The window the project was saved with is not taken; the playhead and the lane
+  scroll are. While the project stays open, each timeline comes back to its own window (`sw_timeline_ui/src/place.rs`).
 - Done: an opened project is laid out before the focus moves to it, and its first frame shows the heads, heights, tiles
   and window it settles on (`sw_commands/src/opening.rs`, `scopewright/src/app/opened.rs`; test
   `scopewright/tests/it/opens_still.rs`).

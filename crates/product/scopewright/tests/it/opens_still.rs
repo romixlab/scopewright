@@ -7,19 +7,32 @@ use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use futures_lite::future::block_on;
 use std::path::Path;
 use sw_api::Scopewright as _;
+use sw_api::sw_api_types::{SessionId, SessionTime};
 use sw_api::sw_session_api::{Project as _, Session as _};
 use sw_commands::Limits;
 use wire_weaver::CallContext;
+use wire_weaver::prelude::MaxLen;
+use ww_si::Nanos;
 
 use crate::analysis::bursts;
 use crate::keep::{until, while_drawn};
 use crate::project_layout::{READ_TABLE, on_files, open_table, quit, timelines};
 use crate::settled::TestSession;
-use crate::tabs::{at, timeline_empty};
+use crate::tabs::{at, current, focused, hum, timeline_empty};
 use crate::ui::{Settled, app_on};
 
 /// Frames after the first one that shows the project: two seconds at 60 a second, past every glide.
 const FRAMES: usize = 120;
+/// The widths of the width menu the tests set, each by its label and its nanoseconds.
+const MINUTE: (&str, i64) = ("1 min", 60_000_000_000);
+const DAY: (&str, i64) = ("1 day", 86_400_000_000_000);
+const WEEK: (&str, i64) = ("1 week", 604_800_000_000_000);
+/// Where the sounds of a [long] project start: ten minutes apart, the middle one where the playhead stands.
+const LONG: [(&str, SessionTime); 3] = [
+    ("first.wav", SessionTime::new(Nanos::new(-600_000_000_000))),
+    ("middle.wav", SessionTime::new(Nanos::new(0))),
+    ("last.wav", SessionTime::new(Nanos::new(600_000_000_000))),
+];
 /// What the head of each lane of a timeline holds.
 const LANE: &str = "info on ";
 
@@ -94,14 +107,21 @@ fn check_fits(seen: &Seen, (start, end): (i64, i64)) {
     );
 }
 
+/// The session time at the start and end of the lanes.
+fn window(h: &Harness<'static, Settled>) -> (i64, i64) {
+    let (from, to) = sw_timeline_ui::shown_span(&h.ctx).expect("a timeline draws");
+    (from.raw(), to.raw())
+}
+
 /// Where the runs of `session`'s window start and end together.
 fn recorded(session: &TestSession) -> (i64, i64) {
     let (start, end) = session.commands().runs_span().expect("a closed run");
     (start.raw(), end.raw())
 }
 
-/// Sets the timeline to the width `label` names, by its width button, and waits until the window stands.
-fn widen(h: &mut Harness<'static, Settled>, label: &str) {
+/// Sets the timeline to the width `label` names, `span` nanoseconds, by its width button, and waits until the window
+/// stands.
+fn set_width(h: &mut Harness<'static, Settled>, (label, span): (&str, i64)) {
     until(h, "the width button", |h| h.query_by_label_contains("view width").is_some());
     // a click on a button that moves with the layout misses it
     let place = |h: &Harness<'static, Settled>| h.get_by_label_contains("view width").rect();
@@ -113,8 +133,8 @@ fn widen(h: &mut Harness<'static, Settled>, label: &str) {
     h.run_steps(3);
     h.get_by_label(label).click();
     h.run_steps(60);
-    let (from, to) = sw_timeline_ui::shown_span(&h.ctx).expect("a timeline draws");
-    assert!(to.raw() - from.raw() > 80_000_000_000_000, "a day or so shows: {from:?} to {to:?}");
+    let (from, to) = window(h);
+    assert!((to - from - span).abs() <= span / 5, "{label} or so shows: {from} to {to}");
 }
 
 /// Opens the project `file` in the window of `h` over `session`, the window drawing on meanwhile, and checks that it
@@ -185,24 +205,31 @@ fn a_project_opened_over_a_wide_empty_timeline_opens_on_its_span() {
     saved_split(root.path(), &file);
     let session = on_files(root.path());
     let mut h = app_on(session.clone());
-    widen(&mut h, "1 week");
+    set_width(&mut h, WEEK);
     let seen = opens(&mut h, &session, &file);
     check_fits(&seen, recorded(&session));
 }
 
-/// A project kept at a window of a day over a recording of a second or so does not come back as a line.
-#[test]
-fn a_project_kept_as_a_line_in_a_wide_window_opens_on_its_span() {
+/// The sounds of [LONG] in the project in front, saved to `file` in the window `h` over `session`.
+fn long(h: &mut Harness<'static, Settled>, session: &TestSession, file: &Path) {
+    for (sound, start) in LONG {
+        hum(session, &file.with_extension(sound), start);
+    }
+    while_drawn(h, session.served().session().project().save_as(&CallContext::local(), at(file))).expect("saved");
+    until(h, "the lanes of the saved project", |h| !timeline_empty(h) && seen(h).is_some());
+}
+
+/// Checks that a project saved while its timeline showed `width` opens on all of its recordings, and stays there.
+fn opens_whole_after(width: (&str, i64)) {
     let root = tempfile::tempdir().expect("a scratch folder");
-    let file = root.path().join("wide.wwt");
+    let file = root.path().join("bench.wwt");
     let session = TestSession::on_files("roman", [1; 16], root.path().to_owned(), Limits::default()).expect("an untitled project");
-    bursts(&session, root.path());
     let mut h = app_on(session.clone());
-    until(&mut h, "the lanes", |h| seen(h).is_some());
-    // the timeline's place counts for the file only once it has one
-    while_drawn(&mut h, session.served().session().project().save_as(&CallContext::local(), at(&file))).expect("saved");
-    until(&mut h, "the lanes of the saved project", |h| seen(h).is_some());
-    widen(&mut h, "1 day");
+    long(&mut h, &session, &file);
+    set_width(&mut h, width);
+    let ((from, to), (start, end)) = (window(&h), recorded(&session));
+    assert!(from < 0 && 0 < to, "around the middle sound: {from} to {to}");
+    assert_eq!(start < from && to < end, width == MINUTE, "{from} to {to} of {start} to {end}");
     while_drawn(&mut h, session.served().session().project().save(&CallContext::local())).expect("saved again");
     quit(h, session);
 
@@ -210,6 +237,66 @@ fn a_project_kept_as_a_line_in_a_wide_window_opens_on_its_span() {
     let mut h = app_on(session.clone());
     let seen = opens(&mut h, &session, &file);
     check_fits(&seen, recorded(&session));
+}
+
+/// A window of a minute in the middle of the recordings, as a live one leaves it, does not come back.
+#[test]
+fn a_project_saved_at_a_minute_of_its_recordings_opens_on_all_of_them() {
+    opens_whole_after(MINUTE);
+}
+
+/// A window of a day, where the recordings are a mere line, does not come back either.
+#[test]
+fn a_project_saved_as_a_line_in_a_wide_window_opens_on_its_span() {
+    opens_whole_after(DAY);
+}
+
+/// Brings session `id`, named `name`, to the front, its lanes drawn.
+fn switch(h: &mut Harness<'static, Settled>, session: &TestSession, (id, name): (SessionId, &str)) {
+    block_on(session.served().session().attach(&CallContext::local(), id)).expect("open");
+    until(h, "the project in front", |h| focused(h, name) && !timeline_empty(h));
+    h.run_steps(4);
+}
+
+/// Each open project keeps its window over a switch of tabs and a move to a window of its own and back; closed and
+/// opened again, it shows all of its recordings.
+#[test]
+fn an_open_project_keeps_its_window_until_it_is_closed() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    let session = on_files(root.path());
+    let area = session.served().session();
+    let mut h = app_on(session.clone());
+    long(&mut h, &session, &root.path().join("bench.wwt"));
+    let bench = current(&session);
+    set_width(&mut h, MINUTE);
+    let left = window(&h);
+    let name = MaxLen::new("notes".to_owned()).expect("short");
+    let notes = block_on(area.new(&CallContext::local(), name)).expect("a new session");
+    until(&mut h, "the new project in front", |h| focused(h, "notes"));
+    long(&mut h, &session, &root.path().join("notes.wwt"));
+    assert_ne!(window(&h), left, "the notes stand on their own");
+
+    switch(&mut h, &session, (bench, "bench"));
+    assert_eq!(window(&h), left, "after a switch of tabs");
+    let ctx = h.ctx.clone();
+    h.state_mut().move_out(&ctx, bench, None);
+    until(&mut h, "the bench in its window", |h| h.state().windowed() == [bench]);
+    h.run_steps(4);
+    h.state_mut().move_back(bench);
+    until(&mut h, "the bench back", |h| {
+        h.state().windowed().is_empty() && focused(h, "bench") && !timeline_empty(h)
+    });
+    switch(&mut h, &session, (notes, "notes"));
+    switch(&mut h, &session, (bench, "bench"));
+    assert_eq!(window(&h), left, "after a move to its own window and back");
+
+    while_drawn(&mut h, area.project().save(&CallContext::local())).expect("saved");
+    block_on(area.project().close(&CallContext::local())).expect("saved, nothing to ask");
+    until(&mut h, "the notes in front", |h| focused(h, "notes"));
+    block_on(area.open(&CallContext::local(), at(&root.path().join("bench.wwt")))).expect("opened");
+    until(&mut h, "the bench opened again", |h| focused(h, "bench") && !timeline_empty(h));
+    h.run_steps(4);
+    check_fits(&seen(&h).expect("its lanes"), recorded(&session));
 }
 
 /// The demo opens on the span of its scenes, as any project does; its XY view opens in front of the timeline.
