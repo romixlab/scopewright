@@ -9,7 +9,7 @@ use sw_api_types::ActorId;
 /// Most lines kept of those an agent took away, and most said of those it wrote.
 const LINES_MAX: usize = 5;
 /// Longest text kept of such a line, in bytes.
-const LINE_MAX: usize = 64;
+const SAID_MAX: usize = 64;
 
 /// What happened to a script since the person last ran it.
 #[derive(Debug, Clone, Default)]
@@ -44,7 +44,7 @@ impl Since {
             self.is_unshown = true;
             for line in compared.gone.into_iter().map(str::trim).filter(|line| !line.is_empty()) {
                 if self.gone.len() < LINES_MAX {
-                    self.gone.push(clipped(line, LINE_MAX).to_owned());
+                    self.gone.push(clipped(line, SAID_MAX).to_owned());
                 } else {
                     self.is_cut = true;
                 }
@@ -64,7 +64,7 @@ impl Since {
     pub(crate) fn by_agents(&self, text: &str) -> Vec<String> {
         let mut marked = text.lines().zip(&self.lines).filter(|(_, agent)| agent.is_some());
         let mut came = marked.by_ref().map(|(line, _)| line.trim()).filter(|line| !line.is_empty());
-        let first: Vec<_> = came.by_ref().take(LINES_MAX).map(|line| clipped(line, LINE_MAX)).collect();
+        let first: Vec<_> = came.by_ref().take(LINES_MAX).map(|line| clipped(line, SAID_MAX)).collect();
         let went = said(
             "an agent changed or took away lines since the person last ran the script",
             (&self.gone, self.is_cut),

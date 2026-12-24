@@ -62,7 +62,6 @@ inventory::submit!(WidgetKind {
 });
 
 /// The tile.
-// spirit-level: allow(dead-pub) the tests of the tile show it, and the menu makes it through `inventory`
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ScriptWidget {

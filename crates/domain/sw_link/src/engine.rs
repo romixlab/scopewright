@@ -120,22 +120,12 @@ impl Engine {
         let mut refused: Count<Item, u64> = Count::new(0);
         let mut rest = batch;
         let mut takes_many = true;
-        while let Some((work, after)) = rest.split_first() {
-            let mut taken = Count::new(1);
-            match work {
-                WorkOwned::Item { .. } => {
-                    // A decoder that takes many fills a step of its own, so it gets them for an empty one alone
-                    let is_offered_many = takes_many && written.puts.is_empty();
-                    let offered = if is_offered_many { rest } else { rest.get(..1).unwrap_or(rest) };
-                    let fed = self.decoder.feed_many(&inputs(&self.kind, offered)?, &mut written);
-                    takes_many = fed.taken.get() > 1;
-                    refused = refused.saturating_add(fed.refused);
-                    taken = fed.taken;
-                }
-                WorkOwned::Gap { port, lost } => self.decoder.gap(input(&self.kind, *port)?, *lost, &mut written),
-                // Work of a newer app: not taken, and counted
-                WorkOwned::Unknown(_) => refused = refused.saturating_add(Count::new(1)),
-            }
+        while let Some((_, after)) = rest.split_first() {
+            // A decoder that takes many fills a step of its own, so it gets them for an empty one alone
+            let is_offered_many = takes_many && written.puts.is_empty();
+            let offered = if is_offered_many { rest } else { rest.get(..1).unwrap_or(rest) };
+            let (taken, more_refused) = offer((&mut *self.decoder, &self.kind), offered, &mut written, &mut takes_many)?;
+            refused = refused.saturating_add(more_refused);
             // one at least, whatever the decoder says: this must end
             rest = rest.get(taken.get().max(1) as usize..).unwrap_or(after);
             if let Some(why) = self.decoder.stopped() {
@@ -161,6 +151,31 @@ impl Engine {
         }
         Ok(StepOwned { puts: written.end()?, refused: Count::new(0) })
     }
+}
+
+/// Offers `decoder`, of `kind`, what `offered` begins with: its items, or the one work of another kind. How many it took,
+/// and how many of them it refused. `takes_many` is told whether it took more items than one.
+fn offer(
+    (decoder, kind): (&mut dyn Decoder, &DecoderKind),
+    offered: &[WorkOwned],
+    written: &mut Written<'_>,
+    takes_many: &mut bool,
+) -> Result<(Count<Item, u32>, Count<Item, u64>), EngineError> {
+    const ONE: Count<Item, u32> = Count::new(1);
+    Ok(match offered.first() {
+        Some(WorkOwned::Item { .. }) => {
+            let fed = decoder.feed_many(&inputs(kind, offered)?, written);
+            *takes_many = fed.taken.get() > 1;
+            (fed.taken, fed.refused)
+        }
+        Some(WorkOwned::Gap { port, lost }) => {
+            decoder.gap(input(kind, *port)?, *lost, written);
+            (ONE, Count::new(0))
+        }
+        // Work of a newer app: not taken, and counted
+        Some(WorkOwned::Unknown(_)) => (ONE, Count::new(1)),
+        None => (Count::new(0), Count::new(0)),
+    })
 }
 
 /// The decoder stopped by itself, with what it `written` before; or what it wrote does not fit.

@@ -22,7 +22,7 @@ pub const ARGS_MAX: usize = 64;
 /// Most crossings of one answer.
 pub const EDGES_MAX: usize = 131_072;
 /// Longest name of a made track, in bytes.
-pub const TRACK_NAME_MAX: usize = 256;
+pub(crate) const TRACK_NAME_MAX: usize = 256;
 /// Longest symbol of a unit, in bytes.
 pub const UNIT_MAX: usize = 64;
 /// Most points of a made track in one message; a longer track takes several.
@@ -31,6 +31,7 @@ pub const POINTS_MAX: usize = 65_536;
 pub const MADE_MAX: usize = 1_024;
 
 /// What the app says to the process of a script.
+// spirit-level: allow(dead-pub) the wire type that defines the message; std code takes its generated owned type
 #[derive_shrink_wrap(owned, derive(Debug, Clone, PartialEq), ww_repr = u4)]
 pub enum ToScript<'i> {
     /// The script; the first message, answered with [FromScript::Ready] or [FromScript::Refused].
@@ -68,6 +69,7 @@ pub enum ToScript<'i> {
 }
 
 /// What a script runs as.
+// spirit-level: allow(dead-pub) the wire type that defines the message; std code takes its generated owned type
 #[derive_shrink_wrap(owned, derive(Debug, Clone, PartialEq), ww_repr = u4)]
 pub enum Purpose<'i> {
     /// A program: it calls commands and ends with [FromScript::Ended].
@@ -152,6 +154,7 @@ pub enum NameKind {
 }
 
 /// What the process of a script says to the app.
+// spirit-level: allow(dead-pub) the wire type that defines the message; std code takes its generated owned type
 #[derive_shrink_wrap(owned, derive(Debug, Clone, PartialEq), ww_repr = u4)]
 pub enum FromScript<'i> {
     /// The process holds itself to its limits and the script runs, or its decoder is made.
@@ -438,6 +441,7 @@ pub struct MadeItem<'i> {
 }
 
 /// What ended a script before its end.
+// spirit-level: allow(dead-pub) the wire type that defines the message; std code takes its generated owned type
 #[derive_shrink_wrap(owned, derive(Debug, Clone, PartialEq, Eq))]
 pub struct BadScript<'i> {
     /// What kind of end it is.

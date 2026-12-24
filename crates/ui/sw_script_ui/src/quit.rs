@@ -6,11 +6,11 @@ use sw_commands::{Commands, ScriptsEnd, StaysOn};
 use ve_theme::{ActionButton, Tokens};
 
 /// Its heading.
-pub const STILL_ON_TITLE: &str = "Scripts left this on";
+const STILL_ON_TITLE: &str = "Scripts left this on";
 /// Its button that closes the app.
-pub const STILL_ON_CLOSE: &str = "Close, leave it on";
+const STILL_ON_CLOSE: &str = "Close, leave it on";
 /// Its button that keeps the app open.
-pub const STILL_ON_STAY: &str = "Keep open";
+const STILL_ON_STAY: &str = "Keep open";
 
 /// Its width in points.
 const WIDTH: f32 = 380.0;

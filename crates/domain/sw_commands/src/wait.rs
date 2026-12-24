@@ -321,17 +321,18 @@ impl Search {
                 Looked::Part(at) => part = Some(at),
             }
         }
-        if let Some(at) = part
-            && first.as_ref().is_none_or(|(start, _)| *start >= at)
-        {
+        Ok(self.seen(first, part))
+    }
+
+    /// What a look came to that found the item `first`, and looked at a track only before `part`.
+    fn seen(&self, first: Option<(Tick, Box<ItemViewOwned>)>, part: Option<Tick>) -> Seen {
+        match (first, part) {
+            (Some((start, item)), part) if part.is_none_or(|at| start < at) => Seen::Item(item),
             // a track that is recorded may still get an item before that
-            return Ok(Seen::Part { until: self.until().min(time(at)) });
+            (_, Some(at)) => Seen::Part { until: self.until().min(time(at)) },
+            _ if self.tracks.iter().any(|named| named.open) => Seen::Nothing,
+            _ => Seen::Ended,
         }
-        Ok(match first {
-            Some((_, item)) => Seen::Item(item),
-            None if self.tracks.iter().any(|named| named.open) => Seen::Nothing,
-            None => Seen::Ended,
-        })
     }
 }
 

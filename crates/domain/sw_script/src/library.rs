@@ -95,7 +95,7 @@ impl Library {
         Self { folder }
     }
 
-    /// The names of the scripts there, sorted, at most [LIBRARY_MAX].
+    /// The names of the scripts there, sorted, at most `LIBRARY_MAX`.
     ///
     /// # Errors
     ///

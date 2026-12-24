@@ -11,7 +11,6 @@ use sw_commands::Commands;
 use sw_panel_testkit::Bench;
 use sw_script_api::{NewScriptOwned, ScriptRunId, ScriptRunOn, ScriptRunSpec, ScriptUse, Scripts as _};
 use sw_script_rhai::Rhai;
-use sw_script_ui::{STILL_ON_CLOSE, STILL_ON_STAY, STILL_ON_TITLE};
 use sw_session_ui::ASK_DISCARD;
 use sw_settings::ScriptsSettings;
 use wire_weaver::CallContext;
@@ -21,6 +20,13 @@ use crate::keep::{asks, close_window, until, window_commands};
 use crate::quit_ask::{answer, closes};
 use crate::settled::TestSession;
 use crate::ui::{Settled, app_on};
+
+/// The heading over what stays on.
+const STILL_ON_TITLE: &str = "Scripts left this on";
+/// Its button that closes the app.
+const STILL_ON_CLOSE: &str = "Close, leave it on";
+/// Its button that keeps the app open.
+const STILL_ON_STAY: &str = "Keep open";
 
 /// Switches the plug of `pw0` on and leaves it so.
 const LEAVE_ON: &str = r##"pw0.plug.vbus_mode = #{ ForceOn: #{ max_voltage: q("5.5 V") } };"##;

@@ -245,10 +245,10 @@ fn counts(names: &Names) -> BTreeMap<String, usize> {
     for (path, command) in names.commands() {
         if matches!(command.kind, CommandKind::Method | CommandKind::Stream) {
             // one at least: the arguments by name
-            let count = command.args.len().clamp(1, ARGS_MAX);
+            let taken = command.args.len().clamp(1, ARGS_MAX);
             let name = path.rsplit('.').next().unwrap_or(path);
-            let most = counts.entry(name.to_owned()).or_insert(count);
-            *most = count.max(*most);
+            let most = counts.entry(name.to_owned()).or_insert(taken);
+            *most = taken.max(*most);
         }
     }
     counts

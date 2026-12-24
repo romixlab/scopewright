@@ -165,7 +165,7 @@ impl Running {
     }
 
     /// Waits for a program that is ending: call it once its output has closed. One that closed its output and goes on
-    /// is ended after [GONE_MAX], and with it all it started.
+    /// is ended after `GONE_MAX`, and with it all it started.
     pub fn gone(mut self) -> End {
         let deadline = Instant::now() + Duration::from(GONE_MAX);
         while !self.group.has_ended(&mut self.child) && Instant::now() < deadline {

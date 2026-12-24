@@ -219,7 +219,7 @@ fn a_million_points_take_a_few_messages() {
 
 /// The seeds of the fuzz target `script_message`, each also cut short and with each byte changed.
 #[test]
-fn no_bytes_of_a_script_panic_the_app() {
+fn the_corpus_of_script_message_panics_nothing() {
     let seeds = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../fuzz/corpus/script_message");
     let mut count = 0;
     for seed in std::fs::read_dir(seeds).expect("the seeds are in git") {

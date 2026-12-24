@@ -55,7 +55,7 @@ pub fn flat(value: &Value) -> Result<FlatOwned, TooLarge> {
 /// # Errors
 ///
 /// [TooLarge].
-pub fn flat_list(values: &[Value]) -> Result<FlatOwned, TooLarge> {
+pub(crate) fn flat_list(values: &[Value]) -> Result<FlatOwned, TooLarge> {
     let mut nodes = vec![NodeOwned::List { count: count(values.len())? }];
     values.iter().try_for_each(|value| add(&mut nodes, value, DEPTH_MAX))?;
     FlatOwned::holding(nodes)
@@ -99,7 +99,21 @@ fn add(nodes: &mut Vec<NodeOwned>, value: &Value, left: usize) -> Result<(), Too
         nodes.push(NodeOwned::Unit);
         return Ok(());
     };
-    let node = match value {
+    nodes.push(node(value)?);
+    match value {
+        Value::List(values) => values.iter().try_for_each(|value| add(nodes, value, below)),
+        Value::Map(fields) => fields.iter().try_for_each(|(name, value)| {
+            nodes.push(NodeOwned::Text(name.clone()));
+            add(nodes, value, below)
+        }),
+        _ => Ok(()),
+    }
+}
+
+/// The node `value` begins with; what a list or a map holds follows it.
+// spirit-level: allow(function-complexity) one node per kind of value, a split would scatter them
+fn node(value: &Value) -> Result<NodeOwned, TooLarge> {
+    Ok(match value {
         Value::Unit => NodeOwned::Unit,
         Value::Flag(flag) => NodeOwned::Flag(*flag),
         Value::Integer(value) => NodeOwned::Integer(*value),
@@ -108,20 +122,9 @@ fn add(nodes: &mut Vec<NodeOwned>, value: &Value, left: usize) -> Result<(), Too
         Value::Bytes(bytes) => NodeOwned::Bytes(bytes.clone()),
         Value::Quantity(quantity) => NodeOwned::Quantity(Box::new(number(quantity))),
         Value::Time(at) => NodeOwned::Time(Nanos::new(at.raw())),
-        Value::List(values) => {
-            nodes.push(NodeOwned::List { count: count(values.len())? });
-            return values.iter().try_for_each(|value| add(nodes, value, below));
-        }
-        Value::Map(fields) => {
-            nodes.push(NodeOwned::Map { count: count(fields.len())? });
-            return fields.iter().try_for_each(|(name, value)| {
-                nodes.push(NodeOwned::Text(name.clone()));
-                add(nodes, value, below)
-            });
-        }
-    };
-    nodes.push(node);
-    Ok(())
+        Value::List(values) => NodeOwned::List { count: count(values.len())? },
+        Value::Map(fields) => NodeOwned::Map { count: count(fields.len())? },
+    })
 }
 
 /// The value of a message.
@@ -139,6 +142,7 @@ pub fn value(flat: FlatOwned) -> Result<Value, Garbled> {
     Ok(value)
 }
 
+// spirit-level: allow(function-complexity) one value per kind of node, a split would scatter them
 fn read(nodes: &mut IntoIter<NodeOwned>, left: usize) -> Result<Value, Garbled> {
     let below = left.checked_sub(1).ok_or(Garbled("a value is nested too deep"))?;
     Ok(match nodes.next().ok_or(Garbled("a value ends before all it holds"))? {

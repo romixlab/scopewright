@@ -194,8 +194,8 @@ impl<'a> Scan<'a> {
         self.scope = 0;
         self.statements(body);
         let functions = self.functions;
-        for (index, function) in functions.iter().enumerate() {
-            self.scope = index + 1;
+        for (index, function) in FunctionIndex::each(functions) {
+            self.scope = index.scope();
             self.hand_over(index, function);
             let value = if function.is_joined() {
                 function.body.iter().fold(Held::default(), |held, statement| held.or(&self.statement(statement)))
@@ -221,11 +221,11 @@ impl<'a> Scan<'a> {
     }
 
     /// Gives the parameters of `function`, the one at `index`, what the calls gave for them.
-    fn hand_over(&mut self, index: usize, function: &Function) {
-        let given = self.known[index].given.clone();
+    fn hand_over(&mut self, index: FunctionIndex, function: &Function) {
+        let given = self.known[index.get()].given.clone();
         for head in &function.heads {
             for (param, held) in head.params.iter().zip(&given) {
-                self.bind(index + 1, param, held);
+                self.bind(index.scope(), param, held);
             }
         }
     }
@@ -369,10 +369,7 @@ impl<'a> Scan<'a> {
         }
         match statement {
             Stmt::Noop(_) | Stmt::Share(..) => Held::default(),
-            Stmt::Expr(expr) => match &**expr {
-                Expr::FnCall(call, at) => self.call(call, *at, true),
-                expr => self.expr(expr),
-            },
+            Stmt::Expr(expr) => self.alone(expr),
             Stmt::FnCall(call, at) => self.call(call, *at, true),
             Stmt::Block(block) => self.statements(block.statements()),
             Stmt::Var(parts, ..) => {
@@ -389,13 +386,26 @@ impl<'a> Scan<'a> {
                 Held::default()
             }
             Stmt::BreakLoop(value, ..) => {
-                let held = value.as_ref().map(|value| self.expr(value)).unwrap_or_default();
-                let is_new = self.broken.add(&held);
-                self.news(is_new);
+                self.breaks(value.as_deref());
                 Held::default()
             }
             other => self.flow(other),
         }
+    }
+
+    /// An expression that is a whole statement.
+    fn alone(&mut self, expr: &Expr) -> Held {
+        match expr {
+            Expr::FnCall(call, at) => self.call(call, *at, true),
+            expr => self.expr(expr),
+        }
+    }
+
+    /// `break value` of a loop.
+    fn breaks(&mut self, value: Option<&Expr>) {
+        let held = value.map(|value| self.expr(value)).unwrap_or_default();
+        let is_new = self.broken.add(&held);
+        self.news(is_new);
     }
 
     /// `return value`, or `throw value` when it `is_throw`.

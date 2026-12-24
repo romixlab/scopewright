@@ -24,7 +24,7 @@ const OFFERED_VALUES_MAX: usize = 16 * WRITTEN_VALUES_MAX;
 pub struct Offered {
     /// Where the part begun starts: an entry's name replaces the text from here to the place.
     pub from: TextPlace,
-    /// The first [OFFERED_MAX], by [Completion::kind] and then by name.
+    /// The first `OFFERED_MAX`, by [Completion::kind] and then by name.
     pub entries: Vec<Completion>,
     /// How many more there are.
     pub more: Count<Item, u64>,

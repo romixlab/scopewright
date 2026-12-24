@@ -45,16 +45,23 @@ pub(crate) fn analyse(
     };
     loop {
         match child.hear(TICK)? {
-            Some(FromScriptOwned::Ended { fault: None }) => return Ok(made.end()),
-            Some(FromScriptOwned::Ended { fault: Some(fault) }) => return Err(read_fault(fault)),
-            Some(FromScriptOwned::Ask { ask, .. }) => {
-                let answer = reads.answer(&ask).ok_or_else(|| garbled("an analysis does not ask that"))?;
-                child.say(&ToScriptOwned::Answer { answer })?;
-            }
-            Some(FromScriptOwned::Ready) | None => {}
-            Some(said) => made.take(said)?,
+            Some(FromScriptOwned::Ended { fault }) => return fault.map_or_else(|| Ok(made.end()), |fault| Err(read_fault(fault))),
+            Some(said) => heard(said, &mut child, &reads, &mut made)?,
+            None => {}
         }
         end_when_told(&mut child, &mut ends, go)?;
+    }
+}
+
+/// Answers what the process asks of the series, and takes what it `made`.
+fn heard(said: FromScriptOwned, child: &mut Child, reads: &Reads<'_>, made: &mut Made) -> Result<(), Fault> {
+    match said {
+        FromScriptOwned::Ready => Ok(()),
+        FromScriptOwned::Ask { ask, .. } => {
+            let answer = reads.answer(&ask).ok_or_else(|| garbled("an analysis does not ask that"))?;
+            child.say(&ToScriptOwned::Answer { answer })
+        }
+        said => made.take(said),
     }
 }
 

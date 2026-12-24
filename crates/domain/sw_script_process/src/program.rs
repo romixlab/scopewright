@@ -73,16 +73,6 @@ impl Run<'_> {
         loop {
             let steps = match self.child.hear(TICK)? {
                 Some(FromScriptOwned::Ended { fault }) => return fault.map_or(Ok(()), |fault| Err(read_fault(fault))),
-                Some(FromScriptOwned::Ask { at, steps, ask }) => {
-                    if let Some(at) = at {
-                        self.at = Some(at);
-                        self.host.at(at);
-                    }
-                    self.look(steps)?;
-                    let answer = self.answer(ask)?;
-                    self.child.answer(answer)?;
-                    Steps::new(0)
-                }
                 Some(said) => self.take(said)?,
                 None => Steps::new(0),
             };
@@ -90,10 +80,22 @@ impl Run<'_> {
         }
     }
 
-    /// Takes what needs no answer; gives the steps it counts.
+    /// Answers `ask`, which the script came to after `steps` more, at the place `at` of its text.
+    fn asked(&mut self, at: Option<TextPlace>, steps: Steps, ask: AskOwned) -> Result<(), Fault> {
+        if let Some(at) = at {
+            self.at = Some(at);
+            self.host.at(at);
+        }
+        self.look(steps)?;
+        let answer = self.answer(ask)?;
+        self.child.answer(answer)
+    }
+
+    /// Takes what it says before its end; gives the steps that are not counted yet.
     fn take(&mut self, said: FromScriptOwned) -> Result<Steps, Fault> {
         match said {
             FromScriptOwned::Ready => {}
+            FromScriptOwned::Ask { at, steps, ask } => self.asked(at, steps, ask)?,
             FromScriptOwned::Steps { steps } => return Ok(steps),
             FromScriptOwned::Print { text } => self.host.print(&text),
             FromScriptOwned::Progress { progress } => self.host.progress(progress),
@@ -147,6 +149,16 @@ impl Run<'_> {
         }
     }
 
+    /// The commands there are now, where they are others than the process knows.
+    fn names_again(&mut self) -> AnswerOwned {
+        let now = self.host.names_again();
+        let is_known = Arc::ptr_eq(&now, &self.known) || now == self.known;
+        let answer = (!is_known).then(|| names(&now));
+        self.known = now;
+        AnswerOwned::Names { names: answer }
+    }
+
+    // spirit-level: allow(function-complexity) one answer per kind of ask, a split would scatter them
     fn done(&mut self, ask: AskOwned) -> Result<AnswerOwned, NoAnswer> {
         Ok(match ask {
             AskOwned::Call { path, op } => {
@@ -163,13 +175,7 @@ impl Run<'_> {
                 self.host.sleep_until(SessionTime::new(until))?;
                 AnswerOwned::Slept
             }
-            AskOwned::Names => {
-                let now = self.host.names_again();
-                let is_known = Arc::ptr_eq(&now, &self.known) || now == self.known;
-                let answer = (!is_known).then(|| names(&now));
-                self.known = now;
-                AnswerOwned::Names { names: answer }
-            }
+            AskOwned::Names => self.names_again(),
             AskOwned::Span | AskOwned::Summary { .. } | AskOwned::Crossings { .. } | AskOwned::Unknown(_) => {
                 return Err(Garbled("a program does not ask that").into());
             }

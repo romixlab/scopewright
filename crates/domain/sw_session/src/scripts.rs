@@ -1,6 +1,6 @@
 //! The scripts of a project as its user items (SCR-1): `sw_items::project_script`, one item per script.
 //!
-//! A script is put, changed and deleted as an entry of whoever does it, as a comment is ([crate::items]). So its actor
+//! A script is put, changed and deleted as an entry of whoever does it, as a comment is (`crate::items`). So its actor
 //! undoes it, the project has unsaved changes at once, and a save seals it.
 //!
 //! No number is given twice in a project. Each item says the greatest number given when it was put, but an item goes
@@ -48,7 +48,7 @@ pub enum LeftOut {
     Unreadable,
     /// An item before it has its number, or it has the app's own.
     SameNumber,
-    /// The project has [PROJECT_SCRIPTS_MAX] before it.
+    /// The project has `PROJECT_SCRIPTS_MAX` before it.
     TooMany,
 }
 
@@ -89,7 +89,7 @@ impl Tapes {
         self.captures().store().project().version()
     }
 
-    /// The scripts of the project, at most [PROJECT_SCRIPTS_MAX].
+    /// The scripts of the project, at most `PROJECT_SCRIPTS_MAX`.
     pub fn scripts(&self) -> StoredScripts {
         let project = self.captures().store().project();
         let mut found = StoredScripts::default();

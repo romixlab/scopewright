@@ -93,8 +93,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 ### Changed
 
 - **Breaking:** devices need firmware with link w2 (wire_weaver 0.20.0); older firmware does not connect (DEV-1).
-- A decoder that takes too much memory ends its own process with that reason; its process opens no files or connections (SCR-1).
-- A script that takes too much memory or crashes ends only its own process; the app then puts properties back (SCR-1).
+- A decoder that takes too much memory ends its own process and says so; it opens no files (SCR-1).
+- A script that takes too much memory or crashes ends only its own process; the app puts properties back (SCR-1).
 - Where Windows or macOS closes less to a script than Linux does, its tile and each run say so (SCR-1).
 - `just install` on Windows and macOS installs the worker too, which scripts need (SCR-1).
 - `next` and `wait_error` answer "Ended" when a stream is over, `()` only for a timeout (SCR-1).
@@ -170,8 +170,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `track()` refuses a name already used with another unit or kind (SCR-4).
 - `settings()` of an analysis can use the byte functions (SCR-4).
 - The Modbus example dates an answer at its first byte (SCR-1).
-- A script that fails while its input records tells the error on its lane and runs again with more samples (SCR-4).
-- A new text of an analysis script takes over at once while it follows a recording; a removed script ends (SCR-4).
+- A script that fails while its input records shows the error on its lane and retries with more (SCR-4).
+- A new text of an analysis script takes over at once during a recording; removing it ends it (SCR-4).
 - A failed or stopped script no longer keeps later recordings on its lane from being computed (SCR-4).
 - A script's series at uneven times holds up to 1,000,000 values, not 100,000 (SCR-4).
 - The Decoders panel compiles a decoder script once per text, not once a second (DEC-6).
