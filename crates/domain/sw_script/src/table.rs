@@ -2,8 +2,10 @@
 //!
 //! A device's model is untrusted input: the depth, the items looked at and the commands kept are bounded.
 
+use crate::output::clipped;
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
+use std::ptr;
 use std::sync::Arc;
 use sw_api_types::{Effects, PATH_MAX};
 use ww_self::{ApiBundleOwned, ApiItemKindOwned, ApiItemOwned, ApiLevelOwned, ArgumentOwned, FieldsOwned, TypeOwned};
@@ -20,6 +22,10 @@ pub const ANY_INDEX: &str = "[*]";
 const DEVICES: &str = "devices";
 /// Longest name [Table::nearest] looks for; a longer one is near to nothing.
 const NEAR_NAME_MAX: usize = 64;
+/// Most bytes of a first sentence, and of each line it is read from.
+const ABOUT_MAX: usize = 512;
+/// Most lines a first sentence is read from.
+const ABOUT_LINES_MAX: usize = 64;
 
 /// What a path names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -54,8 +60,8 @@ pub struct Command {
     pub kind: CommandKind,
     /// Its effects; none declared, or one this app does not know, counts as destructive.
     pub effects: Effects,
-    /// Its item in [Self::model].
-    pub item: ApiItemOwned,
+    /// Its item in [Self::model], one for all the paths that lead to it.
+    pub item: Arc<ApiItemOwned>,
     /// The model it is in.
     pub model: Arc<ApiBundleOwned>,
     /// Whether it is a device's, not the app's own.
@@ -134,13 +140,20 @@ struct Walk {
     model: Arc<ApiBundleOwned>,
     is_of_device: bool,
     looks: usize,
+    /// The items kept so far, by where they are in the model: a level reached by many paths is held once.
+    items: BTreeMap<*const ApiItemOwned, Arc<ApiItemOwned>>,
 }
 
 impl Table {
     /// Adds the commands of `model` under `prefix`, empty or ending with a dot; `ids` lead to its root.
     pub fn add(&mut self, prefix: &str, ids: &[u32], model: &Arc<ApiBundleOwned>) {
         let steps: Vec<Step> = ids.iter().copied().map(Step::Id).collect();
-        let mut walk = Walk { model: model.clone(), is_of_device: !prefix.is_empty(), looks: 0 };
+        let mut walk = Walk {
+            model: model.clone(),
+            is_of_device: !prefix.is_empty(),
+            looks: 0,
+            items: BTreeMap::new(),
+        };
         if let Some(area) = prefix.strip_suffix('.') {
             self.areas.insert(area.to_owned(), String::new());
         }
@@ -191,7 +204,7 @@ impl Table {
         self.keep(walk, item, (path, kind), steps);
     }
 
-    fn keep(&mut self, walk: &Walk, item: &ApiItemOwned, (path, kind): (String, CommandKind), steps: Vec<Step>) {
+    fn keep(&mut self, walk: &mut Walk, item: &ApiItemOwned, (path, kind): (String, CommandKind), steps: Vec<Step>) {
         let effects = match kind {
             CommandKind::Array => Effects::READ,
             _ => sw_actors::counted(item.effects()),
@@ -201,7 +214,7 @@ impl Table {
             path: path.clone(),
             kind,
             effects,
-            item: item.clone(),
+            item: walk.items.entry(ptr::from_ref(item)).or_insert_with(|| Arc::new(item.clone())).clone(),
             model,
             is_of_device: walk.is_of_device,
             steps,
@@ -378,16 +391,17 @@ pub(crate) fn stars(path: &str) -> String {
     stars
 }
 
-/// The first sentence of `docs`, whose lines are one paragraph up to the first empty one.
+/// The first sentence of `docs`, whose lines are one paragraph up to the first empty one. The docs may be a device's:
+/// only their start is read, and at most [ABOUT_MAX] bytes are given.
 pub(crate) fn first_sentence(docs: &[String]) -> String {
-    let lines = docs.iter().map(|line| line.trim()).skip_while(|line| line.is_empty());
-    let lines: Vec<&str> = lines.take_while(|line| !line.is_empty()).collect();
+    let lines = docs.iter().take(ABOUT_LINES_MAX).map(|line| clipped(line, ABOUT_MAX).trim());
+    let lines: Vec<&str> = lines.skip_while(|line| line.is_empty()).take_while(|line| !line.is_empty()).collect();
     let text = lines.join(" ");
     // a capital after it, so `e.g. 5 V` ends nothing
     let end = text
         .match_indices(". ")
         .find(|(at, _)| text[at + 2..].starts_with(|c: char| !c.is_lowercase() && !c.is_ascii_digit()));
-    end.map_or(text.clone(), |(at, _)| text[..=at].to_owned())
+    clipped(end.map_or(text.as_str(), |(at, _)| &text[..=at]), ABOUT_MAX).to_owned()
 }
 
 /// The one of `names` nearest to `name`, when it is near: a third of its letters may be wrong.

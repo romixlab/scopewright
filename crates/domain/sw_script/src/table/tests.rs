@@ -118,3 +118,25 @@ fn the_first_sentence_may_span_lines() {
     assert_eq!(first_sentence(&docs(&["One line", "", "More."])), "One line", "a paragraph ends it");
     assert_eq!(first_sentence(&[]), "", "no docs");
 }
+
+#[test]
+fn a_level_reached_by_many_paths_is_held_once() {
+    let mut model = (*crate::fake_table().iter().next().expect("a command").model).clone();
+    let session = model.root.items.iter().find(|item| item.ident == "session").expect("an area").clone();
+    let again = (0..8).map(|number| {
+        let mut again = session.clone();
+        again.ident = format!("again{number}");
+        again
+    });
+    model.root.items.extend(again);
+    let mut table = Table::default();
+    table.add("", &[], &Arc::new(model));
+    let item = |path: &str| table.command(path).expect(path).item.clone();
+    assert!(Arc::ptr_eq(&item("again0.history.undo"), &item("again7.history.undo")), "one item, not a copy for each path");
+}
+
+#[test]
+fn a_long_first_sentence_is_cut() {
+    let docs = vec!["\u{e4}".repeat(ABOUT_MAX); 1000];
+    assert!(first_sentence(&docs).len() <= ABOUT_MAX, "a device may send megabytes");
+}
