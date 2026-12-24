@@ -156,13 +156,13 @@ fn an_item_that_is_refused_costs_the_steps_of_its_values() {
 #[test]
 fn the_bytes_put_for_one_item_have_a_most() {
     let text = "fn feed(chunk, out) {
-    let bytes = blob(1_000);
-    for i in 0..5_000 { out.put(chunk, \"item\", #{ bytes: bytes }); }
+    let bytes = blob(512);
+    for i in 0..9_000 { out.put(chunk, \"item\", #{ bytes: bytes }); }
 }";
     let (items, error) = decode(text, &Limits::default(), &[b"a", b"b"]);
     let error = error.expect("it stopped").to_string();
     assert!(error.contains("at most 4194304 bytes"), "{error}");
-    assert!((4_000..4_195).contains(&items.len()), "what fits stays: {}", items.len());
+    assert!((7_000..8_192).contains(&items.len()), "what fits stays: {}", items.len());
 }
 
 #[test]
