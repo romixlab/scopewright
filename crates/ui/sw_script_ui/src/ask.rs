@@ -19,8 +19,6 @@ use ve_theme::{ActionButton, Tip, Tone, UiExt as _};
 const SHOWN_MAX: usize = 12;
 /// The height of what the fold holds; longer lists scroll.
 const REST_HEIGHT_MAX_POINTS: f32 = 240.0;
-/// Most places in the text one tooltip names.
-const PLACES_MAX: usize = 8;
 
 /// What the list says of a call it cannot name.
 const UNNAMED: &str = "do something this check cannot name, and will ask then";
@@ -198,7 +196,10 @@ fn list(ui: &mut Ui, entries: &[Entry]) {
 /// What the fold over `rest` says, with what must not be missed in it.
 fn rest_header(rest: &[Entry]) -> String {
     let count = |of: fn(&Entry) -> bool| rest.iter().filter(|entry| of(entry)).count();
-    let mut header = format!("and {} more", rest.len());
+    let mut header = match rest.len() {
+        1 => "1 further command".to_owned(),
+        count => format!("{count} further commands"),
+    };
     for (count, what) in [
         (count(|entry| entry.is_new), "new"),
         (count(|entry| is_final(entry.effects)), "cannot be undone"),
@@ -255,17 +256,16 @@ fn row(ui: &mut Ui, entry: &Entry) {
     });
 }
 
-/// Where in the text `lines` are: "Line 3", "Lines 3, 7 and 9 more".
+/// Where in the text `lines` are, all of them: "Line 3", "Lines 3, 7, 9". The report holds at most
+/// [CALLS_MAX](sw_script_api::CALLS_MAX) calls.
 fn places(lines: &[u32]) -> String {
     let mut lines = lines.to_vec();
     lines.dedup();
     if let [line] = lines.as_slice() {
         return format!("Line {line} of the script");
     }
-    let named: Vec<_> = lines.iter().take(PLACES_MAX).map(u32::to_string).collect();
-    let more = lines.len().saturating_sub(PLACES_MAX);
-    let rest = if more > 0 { format!(" and {more} more") } else { String::new() };
-    format!("Lines {}{rest} of the script", named.join(", "))
+    let named: Vec<_> = lines.iter().map(u32::to_string).collect();
+    format!("Lines {} of the script", named.join(", "))
 }
 
 /// What the list does not say by itself: first what is said of the whole script, such as the lines an agent took away.
@@ -377,6 +377,13 @@ mod tests {
     }
 
     #[test]
+    fn every_line_that_calls_a_command_is_named() {
+        assert_eq!(places(&[3, 3]), "Line 3 of the script", "two calls on one line");
+        let lines: Vec<_> = (1..=12).collect();
+        assert_eq!(places(&lines), "Lines 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 of the script", "none is left out");
+    }
+
+    #[test]
     fn what_cannot_be_named_stands_first_then_what_is_new() {
         let calls = [
             acts(1, "session.history.undo"),
@@ -435,9 +442,9 @@ mod tests {
         let mut long: Vec<_> = long.collect();
         long[19].changed_by = Some(ActorId(2));
         let mut h = card(report(long));
-        assert!(shows(&h, "and 8 more, 1 changed by an agent"), "the fold says what it holds");
+        assert!(shows(&h, "8 further commands, 1 changed by an agent"), "the fold says what it holds");
         assert!(!shows(&h, "command20"), "it is shut at first");
-        h.get_by_label_contains("and 8 more").click();
+        h.get_by_label_contains("8 further commands").click();
         h.run_steps(30);
         assert!(shows(&h, "command20"), "the last one is there");
     }
