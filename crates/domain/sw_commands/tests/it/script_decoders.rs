@@ -363,12 +363,20 @@ async fn the_rate_tells_what_was_decoded_in_the_last_second() {
     bench.device.consoles()[0].receive("boot");
     recorded(&bench, tape, 1).await;
     until(&bench, "an item", |bench| !tags(bench, "Tags").is_empty()).await;
+    // the tenth of a second under way is not told yet
+    tokio::time::advance(Duration::from_millis(100)).await;
 
     let session = bench.served.session();
     let sources = session.sources();
     let rate = sources.decoder_rate(&Bench::person(), attached.attachment).await.expect("it is attached");
     assert!(rate.decoded.get() > 0, "{rate:?}");
     assert!(rate.behind.get() < 2_000_000_000, "it keeps up: {rate:?}");
+
+    bench.device.consoles()[0].receive("more");
+    recorded(&bench, tape, 2).await;
+    let rate = sources.decoder_rate(&Bench::person(), attached.attachment).await.expect("it is attached");
+    assert!(rate.arrived.get() > 0, "an item came just now: {rate:?}");
+
     let unknown = sources.decoder_rate(&Bench::person(), AttachmentId(999)).await;
     assert!(matches!(unknown, Err(CallError::Api(SessionError::UnknownJob))), "{unknown:?}");
 }
