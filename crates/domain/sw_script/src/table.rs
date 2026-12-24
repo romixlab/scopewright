@@ -2,13 +2,18 @@
 //!
 //! A device's model is untrusted input: the depth, the items looked at and the commands kept are bounded.
 
+use crate::complete::words::{After, words};
+use crate::help::shape::{is_name, key, quoted};
+use crate::output::clipped;
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
+use std::ptr;
 use std::sync::Arc;
 use sw_api_types::{Effects, PATH_MAX};
+use sw_script_api::ScriptUse;
 use ww_self::{ApiBundleOwned, ApiItemKindOwned, ApiItemOwned, ApiLevelOwned, ArgumentOwned, FieldsOwned, TypeOwned};
 
-/// Most commands in a table.
+/// Most commands of the app, and of each device: one that has more takes no room from the others.
 pub const COMMANDS_MAX: usize = 16_384;
 /// Deepest path.
 const DEPTH_MAX: usize = 16;
@@ -18,8 +23,14 @@ const LOOKS_MAX: usize = 65_536;
 pub const ANY_INDEX: &str = "[*]";
 /// The area the devices are in: a script writes `pw0` for `devices.pw0`.
 const DEVICES: &str = "devices";
+/// What [DEVICES] holds.
+const DEVICES_ABOUT: &str = "The connected devices by their roles.";
 /// Longest name [Table::nearest] looks for; a longer one is near to nothing.
 const NEAR_NAME_MAX: usize = 64;
+/// Most bytes of a first sentence, and of each line it is read from.
+const ABOUT_MAX: usize = 512;
+/// Most lines a first sentence is read from.
+const ABOUT_LINES_MAX: usize = 64;
 
 /// What a path names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -32,7 +43,7 @@ pub enum CommandKind {
     Stream,
     /// A sink to write to.
     Sink,
-    /// A resource array: reading it gives its valid indices.
+    /// An array of areas, properties, streams or sinks: reading it gives its valid indices.
     Array,
 }
 
@@ -54,8 +65,8 @@ pub struct Command {
     pub kind: CommandKind,
     /// Its effects; none declared, or one this app does not know, counts as destructive.
     pub effects: Effects,
-    /// Its item in [Self::model].
-    pub item: ApiItemOwned,
+    /// Its item in [Self::model], one for all the paths that lead to it.
+    pub item: Arc<ApiItemOwned>,
     /// The model it is in.
     pub model: Arc<ApiBundleOwned>,
     /// Whether it is a device's, not the app's own.
@@ -80,6 +91,7 @@ impl Command {
     #[must_use]
     pub fn params(&self) -> &[ArgumentOwned] {
         match &self.item.kind {
+            _ if self.kind == CommandKind::Array => &[],
             ApiItemKindOwned::Method { args, .. } | ApiItemKindOwned::StreamFn { args, .. } => args,
             _ => &[],
         }
@@ -124,9 +136,11 @@ pub struct Below<'t> {
 #[derive(Debug, Clone, Default)]
 pub struct Table {
     commands: BTreeMap<String, Command>,
-    /// The prefixes that are areas or devices, not commands (`session`, `devices.pw0`), with their docs' first sentence.
+    /// The prefixes that are areas or devices, not commands (`session`, `devices.pw0`, `devices.pw0.uart[*]`), with their
+    /// docs' first sentence.
     areas: BTreeMap<String, String>,
-    cut: bool,
+    /// The prefix of each model added, and whether some of its commands were left out.
+    added: BTreeMap<String, bool>,
 }
 
 /// Where a walk of a model is.
@@ -134,30 +148,47 @@ struct Walk {
     model: Arc<ApiBundleOwned>,
     is_of_device: bool,
     looks: usize,
+    kept: usize,
+    is_cut: bool,
+    /// The items kept so far, by where they are in the model: a level reached by many paths is held once.
+    items: BTreeMap<*const ApiItemOwned, Arc<ApiItemOwned>>,
 }
 
 impl Table {
-    /// Adds the commands of `model` under `prefix`, empty or ending with a dot; `ids` lead to its root.
+    /// Adds the commands of `model` under `prefix`, empty or ending with a dot; `ids` lead to its root. An item whose
+    /// name is no name in a script is left out, with all below it.
     pub fn add(&mut self, prefix: &str, ids: &[u32], model: &Arc<ApiBundleOwned>) {
         let steps: Vec<Step> = ids.iter().copied().map(Step::Id).collect();
-        let mut walk = Walk { model: model.clone(), is_of_device: !prefix.is_empty(), looks: 0 };
+        let mut walk = Walk {
+            model: model.clone(),
+            is_of_device: !prefix.is_empty(),
+            looks: 0,
+            kept: 0,
+            is_cut: false,
+            items: BTreeMap::new(),
+        };
         if let Some(area) = prefix.strip_suffix('.') {
+            if area.split_once('.').is_some_and(|(first, _)| first == DEVICES) {
+                self.areas.insert(DEVICES.to_owned(), DEVICES_ABOUT.to_owned());
+            }
             self.areas.insert(area.to_owned(), String::new());
         }
         let model = model.clone();
         self.level(&mut walk, &model.root, prefix, &steps);
+        self.added.insert(prefix.to_owned(), walk.is_cut);
     }
 
     fn level(&mut self, walk: &mut Walk, level: &ApiLevelOwned, prefix: &str, steps: &[Step]) {
         for item in &level.items {
             walk.looks += 1;
-            if walk.looks > LOOKS_MAX || self.commands.len() >= COMMANDS_MAX || steps.len() >= DEPTH_MAX * 2 {
-                self.cut = true;
+            if walk.looks > LOOKS_MAX || walk.kept >= COMMANDS_MAX || steps.len() >= DEPTH_MAX * 2 {
+                walk.is_cut = true;
                 return;
             }
             let path = format!("{prefix}{}", item.ident);
-            if path.len() > PATH_MAX {
-                self.cut = true;
+            // a name with other signs would be code of its own where a completion writes it
+            if path.len() > PATH_MAX || !is_name(&item.ident) {
+                walk.is_cut = true;
                 continue;
             }
             let mut steps = steps.to_vec();
@@ -176,7 +207,9 @@ impl Table {
                 let below = if item.is_array() {
                     self.keep(walk, item, (path.clone(), CommandKind::Array), steps.clone());
                     steps.push(Step::Index);
-                    format!("{path}{ANY_INDEX}.")
+                    let element = format!("{path}{ANY_INDEX}");
+                    self.areas.insert(element.clone(), first_sentence(&item.docs));
+                    format!("{element}.")
                 } else {
                     self.areas.insert(path.clone(), first_sentence(&item.docs));
                     format!("{path}.")
@@ -188,10 +221,18 @@ impl Table {
             ApiItemKindOwned::Stream { is_up: false, .. } | ApiItemKindOwned::FlowSink { .. } => CommandKind::Sink,
             ApiItemKindOwned::Stream { .. } | ApiItemKindOwned::StreamFn { .. } => CommandKind::Stream,
         };
-        self.keep(walk, item, (path, kind), steps);
+        if !item.is_array() {
+            return self.keep(walk, item, (path, kind), steps);
+        }
+        self.keep(walk, item, (path.clone(), CommandKind::Array), steps.clone());
+        // Rhai calls nothing on an index, `led[1](5)`: an array of what takes arguments has only its indices
+        if !matches!(item.kind, ApiItemKindOwned::Method { .. } | ApiItemKindOwned::StreamFn { .. }) {
+            steps.push(Step::Index);
+            self.keep(walk, item, (format!("{path}{ANY_INDEX}"), kind), steps);
+        }
     }
 
-    fn keep(&mut self, walk: &Walk, item: &ApiItemOwned, (path, kind): (String, CommandKind), steps: Vec<Step>) {
+    fn keep(&mut self, walk: &mut Walk, item: &ApiItemOwned, (path, kind): (String, CommandKind), steps: Vec<Step>) {
         let effects = match kind {
             CommandKind::Array => Effects::READ,
             _ => sw_actors::counted(item.effects()),
@@ -201,11 +242,12 @@ impl Table {
             path: path.clone(),
             kind,
             effects,
-            item: item.clone(),
+            item: walk.items.entry(ptr::from_ref(item)).or_insert_with(|| Arc::new(item.clone())).clone(),
             model,
             is_of_device: walk.is_of_device,
             steps,
         };
+        walk.kept += 1;
         self.commands.insert(path, command);
     }
 
@@ -230,12 +272,11 @@ impl Table {
         Some(Found { command, ids: ids? })
     }
 
-    /// Whether `path` is an area, a device or an element of an array, which has commands below it.
+    /// Whether `path` is an area, a device or an element of an array of areas, which has commands below it.
     #[must_use]
     pub fn is_area(&self, path: &str) -> bool {
         let Some((pattern, _)) = pattern_of(path) else { return false };
-        let element = pattern.strip_suffix(ANY_INDEX).is_some_and(|array| self.commands.contains_key(array));
-        element || self.areas.contains_key(&pattern)
+        self.areas.contains_key(&pattern)
     }
 
     /// The commands whose path starts with `prefix`, by path.
@@ -265,7 +306,8 @@ impl Table {
             let rest = &path[prefix.len()..];
             let end = rest.find(['.', '[']).unwrap_or(rest.len());
             let name = &rest[..end];
-            let is_area = end < rest.len();
+            // `led[*]` alone is an element of an array of values, with nothing below it
+            let is_area = rest.contains('.');
             let command = (!is_area).then_some(command);
             match names.entry(name) {
                 Entry::Vacant(free) => {
@@ -289,8 +331,21 @@ impl Table {
         roles
     }
 
-    /// `path` as the table has it: with [ANY_INDEX] for each index, whatever stands in it, and with `devices.` before a
-    /// role. It need not name anything.
+    /// `path` as a script writes it, `devices["bench-left"].led`: a role that is no name in a script, or a word of the
+    /// language, stands in brackets. Any other path stays as it is.
+    #[must_use]
+    pub fn spelled(&self, path: &str) -> String {
+        let from_role = path.strip_prefix(DEVICES).and_then(|rest| rest.strip_prefix('.')).unwrap_or(path);
+        let (role, rest) = from_role.split_at(from_role.find(['.', '[']).unwrap_or(from_role.len()));
+        if key(role) == role || !self.areas.contains_key(&format!("{DEVICES}.{role}")) {
+            path.to_owned()
+        } else {
+            format!("{DEVICES}[{}]{rest}", quoted(role))
+        }
+    }
+
+    /// `path` as the table has it: with [ANY_INDEX] for each index, whatever stands in it, `.name` for `["name"]`, and
+    /// with `devices.` before a role. It need not name anything.
     #[must_use]
     pub fn rooted(&self, path: &str) -> String {
         let path = stars(path);
@@ -319,7 +374,11 @@ impl Table {
                 if area.is_empty() {
                     known.extend(self.roles());
                 }
-                return nearest_of(name, known.iter().map(|below| below.name));
+                // the language has functions of its own there, such as `session.wait_error`
+                let is_here = |after: After| matches!(after, After::Name(before) if before == area);
+                let of_language = words(ScriptUse::Program).filter(|word| is_here(word.after)).map(|word| word.name);
+                let names: Vec<&str> = known.iter().map(|below| below.name).chain(of_language).collect();
+                return if names.contains(&name) { None } else { nearest_of(name, names.into_iter()) };
             }
             if !area.is_empty() {
                 area.push('.');
@@ -337,7 +396,16 @@ impl Table {
     /// Whether some commands were left out: the models hold more than the table.
     #[must_use]
     pub fn is_cut(&self) -> bool {
-        self.cut
+        self.added.values().any(|is_cut| *is_cut)
+    }
+
+    /// Whether commands were left out where `path` leads: of its device, or of the app. A name not found there may be one
+    /// of them.
+    #[must_use]
+    pub fn is_cut_at(&self, path: &str) -> bool {
+        let path = format!("{}.", self.rooted(path));
+        let holding = self.added.iter().filter(|(prefix, _)| path.starts_with(prefix.as_str()));
+        holding.max_by_key(|(prefix, _)| prefix.len()).is_some_and(|(_, is_cut)| *is_cut)
     }
 }
 
@@ -358,36 +426,55 @@ fn pattern_of(path: &str) -> Option<(String, Vec<Option<u32>>)> {
     Some((pattern, indices))
 }
 
-/// `path` with [ANY_INDEX] for each index, whatever stands in the brackets.
+/// `path` with [ANY_INDEX] for each index, whatever stands in the brackets; a name in quotes there is `.name`.
 pub(crate) fn stars(path: &str) -> String {
     let mut stars = String::with_capacity(path.len());
-    let mut depth = 0_usize;
-    for c in path.chars() {
-        match c {
-            '[' => {
-                if depth == 0 {
-                    stars.push_str(ANY_INDEX);
-                }
-                depth += 1;
-            }
-            ']' => depth = depth.saturating_sub(1),
-            c if depth == 0 => stars.push(c),
-            _ => {}
+    let mut rest = path;
+    while let Some((before, within)) = rest.split_once('[') {
+        stars.push_str(before);
+        let (index, after) = within.split_at(closing(within));
+        match name_in(index) {
+            Some(name) => stars.extend([".", name]),
+            None => stars.push_str(ANY_INDEX),
         }
+        rest = after.strip_prefix(']').unwrap_or(after);
     }
+    stars.push_str(rest);
     stars
 }
 
-/// The first sentence of `docs`, whose lines are one paragraph up to the first empty one.
+/// Where the bracket opened before `within` closes; its end when it does not.
+fn closing(within: &str) -> usize {
+    let mut depth = 0_usize;
+    for (at, c) in within.char_indices() {
+        match c {
+            '[' => depth += 1,
+            ']' if depth == 0 => return at,
+            ']' => depth -= 1,
+            _ => {}
+        }
+    }
+    within.len()
+}
+
+/// The name the index `index` is, as `"bench-left"`; `None` for any other index.
+fn name_in(index: &str) -> Option<&str> {
+    let name = index.trim().strip_prefix('"')?.strip_suffix('"')?;
+    let is_plain = !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'));
+    is_plain.then_some(name)
+}
+
+/// The first sentence of `docs`, whose lines are one paragraph up to the first empty one. The docs may be a device's:
+/// only their start is read, and at most [ABOUT_MAX] bytes are given.
 pub(crate) fn first_sentence(docs: &[String]) -> String {
-    let lines = docs.iter().map(|line| line.trim()).skip_while(|line| line.is_empty());
-    let lines: Vec<&str> = lines.take_while(|line| !line.is_empty()).collect();
+    let lines = docs.iter().take(ABOUT_LINES_MAX).map(|line| clipped(line, ABOUT_MAX).trim());
+    let lines: Vec<&str> = lines.skip_while(|line| line.is_empty()).take_while(|line| !line.is_empty()).collect();
     let text = lines.join(" ");
     // a capital after it, so `e.g. 5 V` ends nothing
     let end = text
         .match_indices(". ")
         .find(|(at, _)| text[at + 2..].starts_with(|c: char| !c.is_lowercase() && !c.is_ascii_digit()));
-    end.map_or(text.clone(), |(at, _)| text[..=at].to_owned())
+    clipped(end.map_or(text.as_str(), |(at, _)| &text[..=at]), ABOUT_MAX).to_owned()
 }
 
 /// The one of `names` nearest to `name`, when it is near: a third of its letters may be wrong.
@@ -430,123 +517,4 @@ fn wrong_letters(a: &[char], b: &[char]) -> usize {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::time::{Duration, Instant};
-
-    /// The app's own table with the API once more as the device `pw0`.
-    fn with_device() -> Table {
-        let mut table = crate::fake_table();
-        let model = table.iter().next().expect("a command").model.clone();
-        table.add("devices.pw0.", &[7, 0], &model);
-        table
-    }
-
-    #[test]
-    fn a_path_gives_its_pattern_and_indices() {
-        assert_eq!(pattern_of("a.b[3].c[*]"), Some(("a.b[*].c[*]".to_owned(), vec![Some(3), None])));
-        assert_eq!(pattern_of("a.b"), Some(("a.b".to_owned(), vec![])));
-        for wrong in ["a[", "a[x]", "a[-1]", "a[4294967296]"] {
-            assert_eq!(pattern_of(wrong), None, "{wrong}");
-        }
-    }
-
-    #[test]
-    fn the_api_gives_its_commands_with_their_effects() {
-        let table = crate::fake_table();
-        let undo = table.find("session.history.undo").expect("a command");
-        assert_eq!(undo.command.kind, CommandKind::Method);
-        assert!(!undo.command.effects.is_read(), "undo changes the project");
-        assert!(table.is_area("session.history"), "an area is no command");
-        assert!(table.command("session.history").is_none(), "an area is no command");
-        assert!(table.starts("session.").count() > 10, "the area's commands");
-        assert!(!table.is_cut(), "the API fits");
-    }
-    #[test]
-    fn a_table_is_made_well_within_a_frame() {
-        let model = crate::fake_table().iter().next().expect("a command").model.clone();
-        let from = Instant::now();
-        let mut table = Table::default();
-        table.add("", &[], &model);
-        let took = from.elapsed();
-        // expected: under 20 ms, a few in a release build; the limit is wide for a busy PC
-        assert!(took < Duration::from_secs(1), "it took {took:?}");
-        assert!(table.iter().count() > 100, "the whole API");
-    }
-
-    #[test]
-    fn a_device_is_an_area_with_its_commands() {
-        let table = with_device();
-        let undo = table.find("devices.pw0.session.history.undo").expect("a command of the device");
-        assert!(undo.command.is_of_device, "it came with the device");
-        assert_eq!(undo.ids[..2], [7, 0], "the ids lead through the device");
-        assert!(!table.command("session.history.undo").expect("a command").is_of_device, "the app's own");
-        assert!(table.roles().iter().any(|role| role.name == "pw0"), "it has a role");
-    }
-
-    #[test]
-    fn a_role_alone_stands_for_its_device() {
-        let table = with_device();
-        assert_eq!(table.rooted("pw0.uart[i + 1].config"), "devices.pw0.uart[*].config");
-        assert_eq!(table.rooted("session.new"), "session.new", "an area of the app comes first");
-        assert_eq!(table.rooted("nothing.here"), "nothing.here", "it need not name anything");
-    }
-
-    #[test]
-    fn the_names_below_an_area_are_one_level_deep() {
-        let table = crate::fake_table();
-        let below = table.below("session");
-        let history = below.iter().find(|below| below.name == "history").expect("an area");
-        assert!(history.is_area && history.command.is_none(), "an area is no command");
-        let new = below.iter().find(|below| below.name == "new").expect("a command");
-        assert!(new.command.is_some() && !new.is_area, "a method has nothing below it");
-        assert!(below.iter().all(|below| !below.name.contains(['.', '['])), "one level only");
-        assert!(table.below("sess").is_empty(), "only a whole name is an area");
-    }
-
-    #[test]
-    fn a_name_that_nearly_fits_gives_the_nearest() {
-        let table = with_device();
-        for (path, meant) in [
-            ("session.history.udno", "undo"),
-            ("session.histroy.undo", "history"),
-            ("sesion.history.undo", "session"),
-            ("pw0.session.history.und", "undo"),
-            ("pw1.session.history.undo", "pw0"),
-        ] {
-            assert_eq!(table.nearest(path).as_deref(), Some(meant), "{path}");
-        }
-        for path in [
-            "session.history.undo",
-            "session.history",
-            "session.qqqqqqqq",
-            "",
-            "session.",
-            &"x".repeat(1000),
-        ] {
-            assert_eq!(table.nearest(path), None, "{path}");
-        }
-    }
-
-    #[test]
-    fn wrong_letters_are_counted() {
-        for (a, b, wrong) in [
-            ("level", "levle", 1),
-            ("level", "level", 0),
-            ("", "ab", 2),
-            ("undo", "redo", 2),
-            ("abc", "ac", 1),
-        ] {
-            let (letters_a, letters_b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
-            assert_eq!(wrong_letters(&letters_a, &letters_b), wrong, "{a} and {b}");
-        }
-    }
-
-    #[test]
-    fn the_first_sentence_may_span_lines() {
-        let docs = |lines: &[&str]| lines.iter().map(|line| (*line).to_owned()).collect::<Vec<_>>();
-        assert_eq!(first_sentence(&docs(&[" Sets the", " level, e.g. 5 V. Then waits."])), "Sets the level, e.g. 5 V.");
-        assert_eq!(first_sentence(&docs(&["One line", "", "More."])), "One line", "a paragraph ends it");
-        assert_eq!(first_sentence(&[]), "", "no docs");
-    }
-}
+mod tests;

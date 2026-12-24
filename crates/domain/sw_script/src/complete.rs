@@ -1,11 +1,11 @@
 //! What may be written at a place of a text: the commands and the functions, the arguments by name and their values.
 
 mod cursor;
-mod words;
+pub(crate) mod words;
 
 use crate::complete::cursor::{Cursor, Frame, Open, cursor};
 use crate::complete::words::{After, words};
-use crate::help::shape::{Kind, Shape, key, written};
+use crate::help::shape::{Kind, Shape, WRITTEN_VALUES_MAX, is_name, key, written};
 use crate::help::{arguments_doc, in_order, is_writable, value_doc};
 use crate::table::{Below, Command, CommandKind, Table, first_sentence};
 use crate::value::Value;
@@ -16,6 +16,8 @@ use ww_si::units::Item;
 
 /// Most completions offered at once.
 pub const OFFERED_MAX: usize = 64;
+/// Most values in the examples of all variants of one choice.
+const OFFERED_VALUES_MAX: usize = 16 * WRITTEN_VALUES_MAX;
 
 /// What may be written at a place.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -207,12 +209,15 @@ fn values(shape: Shape<'_>) -> Vec<Completion> {
         Kind::Quantity | Kind::Map => vec![value(&shape.example(), shape.words(), shape.about())],
         Kind::Flag => [false, true].map(|flag| value(&Value::Flag(flag), String::new(), shape.about())).into(),
         Kind::Choice => {
-            let variants = shape.variants().into_iter().map(|variant| {
+            let mut left = OFFERED_VALUES_MAX;
+            let variants = shape.variants().into_iter().filter_map(|variant| {
                 let example = match variant.inner {
                     None => Value::Text(variant.name.to_owned()),
-                    Some(inner) => Value::Map(vec![(variant.name.to_owned(), inner.example())]),
+                    // no offer is better than half of one
+                    Some(_) if left < WRITTEN_VALUES_MAX => return None,
+                    Some(inner) => Value::Map(vec![(variant.name.to_owned(), inner.example_of(&mut left))]),
                 };
-                value(&example, String::new(), first_sentence(&[variant.docs.to_owned()]))
+                Some(value(&example, String::new(), first_sentence(&[variant.docs.to_owned()])))
             });
             variants.collect()
         }
@@ -227,21 +232,14 @@ fn values(shape: Shape<'_>) -> Vec<Completion> {
 /// The commands, areas and functions whose name goes on from `begun`.
 fn names(begun: &str, used_as: ScriptUse, table: &Table) -> Vec<Completion> {
     let (area, name) = split(begun);
-    let mut found = Vec::new();
     let is_top = area.is_empty() && !begun.starts_with('.');
+    let mut found = match used_as {
+        ScriptUse::Program if is_top => at_top(table),
+        ScriptUse::Program if !area.is_empty() => below(&table.rooted(area), table),
+        _ => Vec::new(),
+    };
     let path = table.rooted(area);
-    let is_program = used_as == ScriptUse::Program;
-    if is_program && is_top {
-        let areas = table.below("");
-        let known: BTreeSet<&str> = areas.iter().map(|below| below.name).collect();
-        let roles = table.roles().into_iter().filter(|role| !known.contains(role.name));
-        found.extend(roles.map(|role| named(&role, &format!("devices.{}", role.name), table)));
-        found.extend(areas.iter().map(|below| named(below, below.name, table)));
-    } else if is_program && !area.is_empty() {
-        found.extend(table.below(&path).iter().map(|below| named(below, &format!("{path}.{}", below.name), table)));
-        found.extend(table.command(&path).and_then(opened));
-    }
-    let is_command = is_program && (table.is_area(&path) || table.command(&path).is_some());
+    let is_command = used_as == ScriptUse::Program && (table.is_area(&path) || table.command(&path).is_some());
     let is_parameter = words(used_as).any(|word| matches!(word.after, After::Name(before) if before == area));
     let is_variable = !area.is_empty() && !is_command && !is_parameter;
     for word in words(used_as) {
@@ -252,6 +250,10 @@ fn names(begun: &str, used_as: ScriptUse, table: &Table) -> Vec<Completion> {
             After::Variable if is_variable => word.name.to_owned(),
             _ => continue,
         };
+        // the app may have the command itself
+        if found.iter().any(|offer| offer.name == name && matches!(offer.kind, Offer::Command(_))) {
+            continue;
+        }
         found.push(Completion {
             name,
             kind: Offer::Function,
@@ -259,7 +261,36 @@ fn names(begun: &str, used_as: ScriptUse, table: &Table) -> Vec<Completion> {
             summary: word.about.to_owned(),
         });
     }
-    found.retain(|offer| offer.name.starts_with(name));
+    // a role in brackets is found by its own letters too
+    let role = |offer: &Completion| offer.name.strip_prefix("devices[\"").is_some_and(|role| role.starts_with(name));
+    found.retain(|offer| offer.name.starts_with(name) || role(offer));
+    found
+}
+
+/// The areas of the app and the roles of the devices.
+fn at_top(table: &Table) -> Vec<Completion> {
+    let areas = table.below("");
+    let known: BTreeSet<&str> = areas.iter().map(|below| below.name).collect();
+    let roles = table.roles().into_iter().filter(|role| !known.contains(role.name));
+    let mut found: Vec<_> = areas.iter().map(|below| named(below, below.name, table)).collect();
+    found.extend(roles.map(|role| {
+        let path = format!("devices.{}", role.name);
+        let spelled = table.spelled(&path);
+        let mut offer = named(&role, &path, table);
+        if spelled != path {
+            offer.name = spelled;
+        }
+        offer
+    }));
+    found
+}
+
+/// What may stand after a dot behind `path`, an area or a command.
+fn below(path: &str, table: &Table) -> Vec<Completion> {
+    // after a dot no role in brackets can be written
+    let below = table.below(path).into_iter().filter(|below| is_name(below.name));
+    let mut found: Vec<_> = below.map(|below| named(&below, &format!("{path}.{}", below.name), table)).collect();
+    found.extend(table.command(path).and_then(opened));
     found
 }
 
