@@ -2,7 +2,7 @@
 //!
 //! A page searches no network, so the device is listed from the start. What it is shows once it was connected: until
 //! then it is a [UNKNOWN_PRODUCT]. The browser hides why a connection was refused, so a refusal names the likely
-//! cause: a device takes one network client at a time.
+//! cause: a device takes one network client at a time. A device that answered is told by what it said.
 
 use crate::client::{self, cut};
 use crate::locked;
@@ -138,9 +138,13 @@ impl Inner {
     }
 
     async fn connect(&self, config: ClientConfig) -> Result<DynClient, PortError> {
-        client::connect_with(config).await.map_err(|e| match e {
-            PortError::Hub(cause) => PortError::Hub(Error::unavailable(format!("{} did not connect: {cause}. {ONE_CLIENT}", self.url))),
-            e => e,
+        client::connect_with(config).await.map_err(|refused| match refused.error {
+            PortError::Hub(cause) => {
+                let hint = if refused.maybe_taken { ONE_CLIENT } else { "" };
+                let told = format!("{} did not connect: {cause}. {hint}", self.url);
+                PortError::Hub(Error::unavailable(told.trim_end().to_owned()))
+            }
+            error => error,
         })
     }
 

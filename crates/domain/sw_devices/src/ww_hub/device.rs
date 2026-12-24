@@ -2,7 +2,7 @@
 
 use super::list::Ours;
 use super::{HubAt, route};
-use crate::client::{connect_with, identify};
+use crate::client::{Refused, connect_with, identify};
 use crate::port::{MoveRefusal, PortError, Route, unknown_route};
 use core::time::Duration;
 use std::collections::{BTreeMap, BTreeSet};
@@ -151,7 +151,32 @@ fn config(at: &HubAt, key: &str, listed: Option<&ListedDevice>) -> ClientConfig 
 
 /// Opens the device of `key`, as last `listed`; the hub may take it over later, as other programs ask for it.
 pub(super) async fn connect(at: &HubAt, key: &str, listed: Option<&ListedDevice>) -> Result<DynClient, PortError> {
-    connect_with(config(at, key, listed).allow_handover(true)).await
+    connect_as(at, key, listed, |config| config.allow_handover(true)).await
+}
+
+/// Opens the device of `key`, as last `listed`, with its configuration as `adjust` leaves it.
+///
+/// A hub says of a device whose firmware it cannot talk to that it knows none: one this PC also reaches directly is
+/// then asked itself, for the cause alone.
+async fn connect_as(
+    at: &HubAt,
+    key: &str,
+    listed: Option<&ListedDevice>,
+    adjust: fn(ClientConfig) -> ClientConfig,
+) -> Result<DynClient, PortError> {
+    let refused = match connect_with(adjust(config(at, key, listed))).await {
+        Ok(device) => return Ok(device),
+        Err(refused) => PortError::from(refused),
+    };
+    let both = listed.filter(|listed| listed.reach == Reach::Both);
+    if let (PortError::UnknownDevice, Some(both)) = (&refused, both) {
+        let direct = ListedDevice { reach: Reach::Direct, ..both.clone() };
+        let asked = connect_with(adjust(config(at, key, Some(&direct)))).await;
+        if let Err(Refused { error: error @ PortError::Mismatch(_), .. }) = asked {
+            return Err(error);
+        }
+    }
+    Err(refused)
 }
 
 /// Moves the open `device` to `to`.
@@ -179,7 +204,7 @@ fn move_error(error: MoveError) -> PortError {
 
 /// Blinks the device of `key`, as last `listed`, over a connection of its own, closed right after.
 pub(super) async fn identify_closed(at: &HubAt, key: &str, listed: Option<&ListedDevice>) -> Result<(), PortError> {
-    let device = connect_with(config(at, key, listed).traits_only()).await?;
+    let device = connect_as(at, key, listed, ClientConfig::traits_only).await?;
     let blinked = identify(&device).await;
     let closed = device.disconnect().asynch().await.map_err(|e| PortError::Hub(Error::unavailable(e)));
     blinked.and(closed)

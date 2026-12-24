@@ -12,12 +12,15 @@ publish = false
 [dependencies]
 sw_hub_testkit_api = { workspace = true }
 exact_units = { workspace = true }
+futures-util = { workspace = true }
 tempfile = { workspace = true }
 tests_common = { workspace = true, features = ["ws"] }
-tokio = { workspace = true, features = ["rt"] }
+tokio = { workspace = true, features = ["net", "rt"] }
+tokio-tungstenite = { workspace = true }
 wire_weaver = { workspace = true, features = ["std"] }
-wire_weaver_client = { workspace = true, features = ["clock_sync", "ws"] }
+wire_weaver_client = { workspace = true, features = ["clock_sync", "in_process", "ws"] }
 ww_date_time = { workspace = true }
+ww_device = { workspace = true }
 ww_firmware_info = { workspace = true, features = ["std"] }
 ww_hub = { workspace = true }
 ww_indication = { workspace = true, features = ["std"] }

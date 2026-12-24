@@ -15,6 +15,7 @@ mod clock;
 mod demo;
 #[cfg(any(test, feature = "test-support"))]
 mod fake;
+mod mismatch;
 mod none;
 mod page;
 mod port;
@@ -32,7 +33,7 @@ pub use demo::{DemoDevice, DemoMaker, DemoPlug, DemoPort};
 pub use fake::FakeHub;
 pub use none::NoDevices;
 pub use page::{PageDevice, Spawn, UNKNOWN_PRODUCT};
-pub use port::{Follower, Found, HubPort, Listing, MoveRefusal, PortError, Presence, Route, Sound, Sources};
+pub use port::{FirmwareMismatch, Follower, Found, HubPort, Listing, MoveRefusal, PortError, Presence, Route, Sound, Sources};
 pub use readings::{InputReadings, ReadingsError};
 pub use roles::{Binding, Bound, LABELS_MAX, ROLES_MAX, Roles, RolesError, Wanted};
 pub use sound::{SOUND_ENDPOINTS_MAX, SOUND_KEY_PREFIX, SoundError, SoundInput, SoundOpened, SoundPort, SoundStream};

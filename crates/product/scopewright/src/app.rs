@@ -322,6 +322,8 @@ impl App {
         }
         for error in self.reaching.failed() {
             self.warn(format!("The page's device: {error}"));
+            // Its row there says why and what to do, and connects it again.
+            self.show_page(Page::Devices);
         }
         self.reveal_asked();
     }

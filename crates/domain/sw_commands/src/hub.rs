@@ -8,11 +8,14 @@ use crate::acting;
 use crate::devices::{MountError, Seating};
 use crate::lock::locked;
 use crate::process::Process;
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use sw_actors::Bound;
 use sw_api_types::{DEVICE_KEY_MAX, DeviceKeyOwned, LimitError, LookupError, PRODUCT_MAX, ROLE_MAX, RoleBindingOwned, RoleOwned};
 use sw_capture::DeviceOrigin;
-use sw_devices::{Binding, Found, HubPort, Listing, MoveRefusal, PortError, Presence, Roles, RolesError, Sound, Sources, Wanted};
+use sw_devices::{
+    Binding, FirmwareMismatch, Found, HubPort, Listing, MoveRefusal, PortError, Presence, Roles, RolesError, Sound, Sources, Wanted,
+};
 use sw_devices_api::{
     API_NAME_MAX, BACKEND_MAX, DEVICES_MAX, DeviceInfoOwned, DeviceRoute, DeviceSourcesOwned, DeviceState, FIRMWARE_MAX, HOLDER_MAX,
     HubError, LABEL_MAX, LOCATION_MAX, MoveErrorOwned, REASON_MAX, ROLES_MAX, SERIAL_MAX, SoundCardsOwned,
@@ -34,6 +37,9 @@ pub(crate) struct Bench {
     sources: Sources,
     /// The devices were read last; false before they were and while they cannot be.
     reached: bool,
+    /// Why this app cannot talk to a device, by its key, as found when it was last connected; kept until it is opened
+    /// or unplugged (DEV-36).
+    mismatched: BTreeMap<String, FirmwareMismatch>,
 }
 
 impl Bench {
@@ -59,11 +65,18 @@ impl Bench {
             .collect()
     }
 
-    /// What `hub.devices` shows of each device: the hub's findings, its label and its role.
-    fn devices(&self) -> Vec<(Found, Option<String>, Option<String>)> {
+    /// Whether `key` is a device plugged in.
+    fn is_present(&self, key: &str) -> bool {
+        self.found.iter().any(|found| found.key == key && found.presence != Presence::Gone)
+    }
+
+    /// What `hub.devices` shows of each device: the hub's findings, its label, its role and why this app cannot talk
+    /// to it.
+    fn devices(&self) -> Vec<(Found, Option<String>, Option<String>, Option<FirmwareMismatch>)> {
         let shown = |found: &Found| {
             let label = self.roles.label(&found.key).map(str::to_owned);
-            (found.clone(), label, self.roles.role_of(&found.key).map(str::to_owned))
+            let role = self.roles.role_of(&found.key).map(str::to_owned);
+            (found.clone(), label, role, self.mismatched.get(&found.key).copied())
         };
         self.found.iter().map(shown).collect()
     }
@@ -103,6 +116,10 @@ pub(crate) fn arrange(process: &Arc<Process>, listing: &Listing) -> Result<(), M
         found.clone_into(&mut bench.found);
         listing.sources.clone_into(&mut bench.sources);
         bench.reached = true;
+        // It may come back with other firmware.
+        let mut mismatched = core::mem::take(&mut bench.mismatched);
+        mismatched.retain(|key, _| bench.is_present(key));
+        bench.mismatched = mismatched;
         Seating::of(&bench.roles)
     });
     seat(process, &seating)
@@ -162,9 +179,22 @@ fn seat(process: &Arc<Process>, seating: &Seating) -> Result<(), MountError> {
     seated.map(drop)
 }
 
+/// What a connection to the device of `key` gave, with what it tells of the firmware kept for the device's row: a
+/// mismatch stays until a connection succeeds.
+fn answered<T>(process: &Process, key: &str, answer: Result<T, PortError>) -> Reply<T> {
+    change(process, |bench| match &answer {
+        Ok(_) => drop(bench.mismatched.remove(key)),
+        Err(PortError::Mismatch(mismatch)) if bench.is_present(key) => {
+            bench.mismatched.insert(key.to_owned(), *mismatch);
+        }
+        Err(_) => {}
+    });
+    answer.map_err(port_error)
+}
+
 /// Opens the device of `key` and mounts it under its role.
 async fn open(process: &Arc<Process>, port: &dyn HubPort, key: &str) -> Reply<()> {
-    let api = port.open(key).await.map_err(port_error)?;
+    let api = answered(process, key, port.open(key).await)?;
     process.devices.open(key, api);
     let seating = Seating::of(&locked(&process.roles).roles);
     Ok(seat(process, &seating).map_err(mount_error)?)
@@ -225,7 +255,9 @@ impl<'a> HubArea<'a> {
         Ok(bound.key.clone())
     }
 
-    fn device_info(roles: &Roles, found: Found) -> Reply<DeviceInfoOwned> {
+    fn device_info(bench: &Bench, found: Found) -> Reply<DeviceInfoOwned> {
+        let roles = &bench.roles;
+        let mismatch = bench.mismatched.get(&found.key).copied();
         let label = roles.label(&found.key).map(fit::<LABEL_MAX>).transpose()?;
         let role = roles.role_of(&found.key).map(|role| fit::<ROLE_MAX>(role).map(RoleOwned)).transpose()?;
         Ok(DeviceInfoOwned {
@@ -240,6 +272,7 @@ impl<'a> HubArea<'a> {
             firmware: found.firmware.as_deref().map(fit::<FIRMWARE_MAX>).transpose()?,
             route: found.route,
             holder: found.holder.as_deref().map(fit::<HOLDER_MAX>).transpose()?,
+            mismatch,
         })
     }
 }
@@ -249,7 +282,7 @@ impl sw_devices_api::Hub for HubArea<'_> {
         let port = self.port()?;
         let found = self.found(port.as_ref()).await?.found;
         let bench = self.state();
-        let devices = found.into_iter().map(|found| Self::device_info(&bench.roles, found)).collect::<Reply<Vec<_>>>()?;
+        let devices = found.into_iter().map(|found| Self::device_info(&bench, found)).collect::<Reply<Vec<_>>>()?;
         MaxLen::new(devices).map_err(|_| limit(DEVICES_MAX))
     }
 
@@ -341,7 +374,7 @@ impl sw_devices_api::Hub for HubArea<'_> {
     async fn identify(&self, _cx: &CallContext, role: RoleOwned) -> Reply<()> {
         let port = self.port()?;
         let key = self.device_of(port.as_ref(), &role.0).await?;
-        port.identify(&key).await.map_err(port_error)
+        answered(self.process, &key, port.identify(&key).await)
     }
 
     async fn move_to(&self, _cx: &CallContext, role: RoleOwned, to: DeviceRoute) -> Result<(), CallError<MoveErrorOwned>> {
@@ -406,6 +439,7 @@ fn port_error(error: PortError) -> CallError<HubError> {
     match error {
         PortError::UnknownDevice => CallError::Api(HubError::UnknownDevice),
         PortError::Hub(e) => e.into(),
+        PortError::Mismatch(mismatch) => CallError::Api(HubError::Mismatch { mismatch }),
         PortError::NoLan => CallError::Api(HubError::NoLan),
         PortError::LanStart(e) => Error::unavailable(e).into(),
         // Only a move answers these.
@@ -419,6 +453,9 @@ fn move_error(error: PortError) -> CallError<MoveErrorOwned> {
         PortError::Move { refusal, reason } => (refusal, reason),
         PortError::NotOpen => return CallError::Api(MoveErrorOwned::NotOpen),
         PortError::UnknownDevice => return CallError::Api(MoveErrorOwned::Hub { error: HubError::UnknownDevice }),
+        PortError::Mismatch(mismatch) => {
+            return CallError::Api(MoveErrorOwned::Hub { error: HubError::Mismatch { mismatch } });
+        }
         PortError::Hub(e) => return e.into(),
         e @ (PortError::NoLan | PortError::LanStart(_)) => return Error::internal(e.to_string()).into(),
     };
