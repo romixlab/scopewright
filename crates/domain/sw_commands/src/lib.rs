@@ -17,6 +17,8 @@ mod calls;
 mod capture;
 #[cfg(not(target_arch = "wasm32"))]
 mod clock;
+#[cfg(target_arch = "wasm32")]
+mod clock_web;
 mod colour;
 mod compare;
 #[cfg(feature = "test-support")]
@@ -57,11 +59,13 @@ mod observing;
 #[cfg(not(target_arch = "wasm32"))]
 mod onto;
 mod opening;
+mod page_files;
 mod pictures;
 mod places;
 mod process;
 mod project;
 mod quitting;
+mod reaching;
 mod read;
 mod read_only;
 #[cfg(not(target_arch = "wasm32"))]
@@ -71,7 +75,6 @@ mod recent;
 mod record;
 mod recovery;
 mod regmaps;
-#[cfg(not(target_arch = "wasm32"))]
 mod renaming;
 mod root;
 #[cfg(not(target_arch = "wasm32"))]
@@ -92,11 +95,10 @@ mod span;
 #[cfg(not(target_arch = "wasm32"))]
 mod spilling;
 mod state;
-#[cfg(not(target_arch = "wasm32"))]
+mod storing;
 mod suggest;
 mod tabs;
 mod take_layout;
-#[cfg(not(target_arch = "wasm32"))]
 mod tasks;
 mod updates;
 mod view;
@@ -109,6 +111,8 @@ pub use asking::{ASKING_MAX, Asking, AskingError};
 pub use capture::CaptureArea;
 #[cfg(not(target_arch = "wasm32"))]
 pub use clock::SystemClock;
+#[cfg(target_arch = "wasm32")]
+pub use clock_web::SystemClock;
 #[cfg(feature = "test-support")]
 pub use counting_updater::CountingUpdater;
 pub use demo::DEMO_TASK;
@@ -126,6 +130,7 @@ pub use layouts::{ARRANGEMENT_WAIT_MAX, Arranger, IMPORT_TASK, LayoutsArea};
 pub use library::LibraryArea;
 pub use links::LinkCard;
 pub use memory::Limits;
+pub use page_files::PageFiles;
 pub use pictures::{
     Develop, Framed, LASSO_BYTES_MAX, LASSOS_MAX, PICTURE_TASK, PICTURE_WAIT_MAX, Photographer, PictureArea, Terminal, TileSeen, Viewer,
     Wanted,
@@ -148,7 +153,6 @@ pub use state::PRESENCE_WATCHERS_MAX;
 pub use sw_capture::Tick;
 pub use sw_jobs::bursts::PresetLeftOut;
 pub use sw_session::{PlayAsk, RunsExtent};
-#[cfg(not(target_arch = "wasm32"))]
 pub use tasks::Threads;
 pub use updates::{Updater, UpdatesArea, UpdatesReply};
 pub use view::ViewArea;
@@ -475,6 +479,11 @@ impl Commands {
         }
         self.process.agents.keep_in(folders.agents());
         *locked(&self.process.files) = Some(Arc::new(layouts::Files::new(folders)));
+    }
+
+    /// Opens and saves projects through `files`, the page the process runs in, where it has no folders (PLAT-6).
+    pub fn use_page_files(&self, files: Arc<dyn PageFiles>) {
+        *locked(&self.process.page_files) = Some(files);
     }
 
     /// Groups the sessions' runs into tapes and bounds how many may be open at once, as `settings` says (PLAT-8).

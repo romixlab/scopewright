@@ -2,10 +2,10 @@
 //! written while the session holds its writer and closed after.
 
 use crate::buses::BusTracks;
-use crate::made::MadeTracks;
+use crate::made::{ITEM_HEAD_BYTES, MadeTracks};
 use crate::who::WhoTrack;
 use sw_api_types::{ActViewOwned, ActorId, ItemRef, RunId, SessionTime, TimeRange, TrackId};
-use sw_capture::eventfull_store::{EventItem, Refused, RunSnapshot, StoreError};
+use sw_capture::eventfull_store::{EventItem, OpenSeries, Refused, RunSnapshot, StoreError};
 use sw_capture::{Capture, CaptureError, Captures, ClockKey, DeviceSource, FactRef, Recorder, RunPlace, TickSpan};
 use sw_items::tape::{FILE_NAME_MAX, FileDate};
 use ww_api::prelude::MaxLen;
@@ -54,6 +54,17 @@ pub(crate) fn end(live: Vec<LiveTrack>) -> Vec<Stretch> {
             stretch
         })
         .collect()
+}
+
+/// The bytes `run` holds in chunks not sealed yet, those of its late items too.
+fn open_bytes(run: &RunSnapshot) -> u64 {
+    let events = run.tracks.values().map(|track| {
+        let heads = (track.open.len() as u64).saturating_mul(ITEM_HEAD_BYTES);
+        heads.saturating_add(track.open.payload.len() as u64)
+    });
+    let series = run.series.values().map(OpenSeries::held_bytes);
+    let late = run.backfill.as_deref().map(open_bytes);
+    events.chain(series).chain(late).fold(0, u64::saturating_add)
 }
 
 /// One run of a tape: being written, or written before.
@@ -239,6 +250,11 @@ impl Run {
         self.capture.as_ref().map(Capture::snapshot)
     }
 
+    /// The bytes its tracks hold in chunks not sealed yet, before they are packed.
+    pub(crate) fn open_bytes(&self) -> u64 {
+        self.snapshot().map_or(0, |run| open_bytes(&run))
+    }
+
     /// Ends it at `now` and closes its writer; whether its end was set by this. The store ends a run only once its
     /// lanes' writers are gone.
     pub(crate) fn close(&mut self, now: SessionTime) -> Result<bool, CaptureError> {
@@ -269,6 +285,11 @@ impl Run {
             made.seal()?;
         }
         capture.seal()
+    }
+
+    /// Seals what its recorders hold: see [Tapes::seal_recording](crate::Tapes::seal_recording).
+    pub(crate) fn seal_recorders(&self) -> Result<(), CaptureError> {
+        self.live.iter().try_for_each(|live| live.recorder.seal())
     }
 
     /// Leaves the store: its writer aborted, its puts withdrawn and the run hidden. Its bytes stay until the project

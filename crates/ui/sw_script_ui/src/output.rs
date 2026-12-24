@@ -1,8 +1,8 @@
 //! What a run says: its state in words, how far it is, the lines it printed, and what it left on.
 
-use crate::view::{LINES_MAX, ScriptAsk, ScriptView};
+use crate::view::{Back, LINES_MAX, ScriptAsk, ScriptView};
 use egui::{Label, ProgressBar, RichText, ScrollArea, Ui, WidgetInfo, WidgetType};
-use sw_script_api::{OutputLineOwned, RunProgress, ScriptRunOwned, ScriptRunStateOwned};
+use sw_script_api::{LeftOnOwned, OutputLineOwned, RunProgress, ScriptRunOn, ScriptRunOwned, ScriptRunStateOwned};
 use ve_theme::{ActionButton, Tip, Tokens, Tone, UiExt as _};
 
 /// The button that copies the lines.
@@ -70,10 +70,10 @@ fn grouped(count: usize) -> String {
     grouped
 }
 
-/// How many lines there are, and where those are that the tile does not show.
+/// How many lines there are, and how many of them the tile shows.
 fn counted(kept: usize, printed: usize) -> String {
     if printed > kept {
-        format!("newest {} of {} lines, the rest is in a file", grouped(kept), grouped(printed))
+        format!("newest {} of {} lines", grouped(kept), grouped(printed))
     } else if printed == 1 {
         "1 line".to_owned()
     } else {
@@ -146,37 +146,57 @@ fn lines(ui: &mut Ui, view: &ScriptView) {
     });
 }
 
-/// What the run left on, each with the button that switches it off.
+/// What the run left on, each with the button that takes it back.
 fn left_on(ui: &mut Ui, view: &ScriptView, run: &ScriptRunOwned) -> Option<ScriptAsk> {
     if run.left_on.is_empty() {
         return None;
     }
-    let mut ask = None;
     ui.label(RichText::new("Still on after the script").strong());
-    for left in run.left_on.iter() {
-        let path = left.path.as_str();
-        let off = left.off.as_ref().map(|off| off.as_str());
-        let is_off = off.is_some_and(|off| view.is_switched_off(off));
-        ui.horizontal(|ui| {
-            let why = match off {
-                None => Some("no command beside it switches it off"),
-                Some(_) if is_off => Some("it was switched off"),
-                Some(_) => None,
-            };
-            let help = off.map_or_else(|| "Switches it off".to_owned(), |off| format!("Calls `{off}`"));
-            let button = ui.add(ActionButton::new("Switch off", help).disabled_because(why));
-            button.widget_info(|| WidgetInfo::labeled(WidgetType::Button, why.is_none(), format!("Switch off {path}")));
-            if button.clicked() {
-                ask = off.map(|off| ScriptAsk::SwitchOff { off: off.to_owned() });
-            }
-            let label = ui.label(RichText::new(path).monospace());
-            Tip::new(path).text("The script called it and did not take it back before it ended").show(label);
-            if is_off {
-                ui.muted_label("switched off since");
-            }
-        });
+    if !matches!(run.on, ScriptRunOn::Session) {
+        // a path here names a device of the demo; the person's own may have the same one
+        ui.muted_label("It ran on the demo dongle, which is gone: nothing is left to switch off.");
+        run.left_on.iter().for_each(|left| path(ui, left));
+        return None;
     }
-    ask
+    let mut back = None;
+    for left in run.left_on.iter() {
+        ui.horizontal(|ui| back = take_back(ui, view, left).or(back.take()));
+    }
+    back.map(ScriptAsk::TakeBack)
+}
+
+/// The button that takes `left` back, and what it is. Returns what to do once it is pressed.
+fn take_back(ui: &mut Ui, view: &ScriptView, left: &LeftOnOwned) -> Option<Back> {
+    let back = Back::of(left);
+    let is_done = back.as_ref().is_some_and(|back| view.is_taken_back(back));
+    let (name, done, help) = match &back {
+        Some(Back::Write { before, .. }) => {
+            let help = format!("Writes its value from before the run: {}", sw_panels::shown(before));
+            ("Put back", "put back since", help)
+        }
+        Some(Back::Call { path }) => ("Switch off", "switched off since", format!("Calls `{path}`")),
+        None => ("Switch off", "", "Switches it off".to_owned()),
+    };
+    let why = match &back {
+        None => Some("no command beside it switches it off, and its value from before the run is not known"),
+        Some(_) => is_done.then_some("it was done already"),
+    };
+    let button = ui.add(ActionButton::new(name, help).disabled_because(why));
+    button.widget_info(|| WidgetInfo::labeled(WidgetType::Button, why.is_none(), format!("{name} {}", left.path.as_str())));
+    path(ui, left);
+    if is_done {
+        ui.muted_label(done);
+    }
+    back.filter(|_| button.clicked())
+}
+
+/// The path of what was left on.
+fn path(ui: &mut Ui, left: &LeftOnOwned) {
+    let path = left.path.as_str();
+    let label = ui.label(RichText::new(path).monospace());
+    Tip::new(path)
+        .text("The script switched it on or wrote it, and did not take it back before it ended")
+        .show(label);
 }
 
 #[cfg(test)]
@@ -188,9 +208,7 @@ mod tests {
     use std::sync::{Arc, Mutex};
     use sw_api_types::{ActorId, SessionTime};
     use sw_panel_testkit::{Bench, shows, snapshot_options};
-    use sw_script_api::{
-        LeftOnOwned, ScriptId, ScriptInfoOwned, ScriptRevision, ScriptRunEventOwned, ScriptRunId, ScriptTextOwned, ScriptUse,
-    };
+    use sw_script_api::{ScriptId, ScriptInfoOwned, ScriptRevision, ScriptRunEventOwned, ScriptRunId, ScriptTextOwned, ScriptUse};
     use ve_widget::Widget;
     use ww_api::prelude::MaxLen;
     use ww_si::{Count, Index, Nanos};
@@ -241,8 +259,9 @@ mod tests {
             LeftOnOwned {
                 path: text("devices.pw0.load.enable"),
                 off: Some(text("devices.pw0.load.disable")),
+                before: None,
             },
-            LeftOnOwned { path: text("devices.pw0.lamp.light"), off: None },
+            LeftOnOwned { path: text("devices.pw0.lamp.light"), off: None, before: None },
         ];
         view.follow(ScriptRunEventOwned::Info(ScriptRunOwned {
             run: ScriptRunId(1),
@@ -259,6 +278,7 @@ mod tests {
             steps: Count::new(840),
             lines: Count::new(0),
             left_on: MaxLen::new(left).expect("two"),
+            on: ScriptRunOn::Session,
         }));
         view
     }
@@ -276,7 +296,47 @@ mod tests {
         h.get_by_label("Switch off devices.pw0.load.enable").click();
         h.run_steps(2);
         let asked = asked.lock().expect("no test panicked").take();
-        assert_eq!(asked, Some(ScriptAsk::SwitchOff { off: "devices.pw0.load.disable".to_owned() }));
+        assert_eq!(asked, Some(ScriptAsk::TakeBack(disable())));
+    }
+
+    /// What switches the load of [left_on] off.
+    fn disable() -> Back {
+        Back::Call { path: "devices.pw0.load.disable".to_owned() }
+    }
+
+    #[test]
+    fn a_property_gets_its_value_from_before_back() {
+        let mut view = left_on();
+        let mut run = view.run().cloned().expect("a run");
+        let mode = LeftOnOwned {
+            path: text("devices.pw0.plug.vbus_mode"),
+            off: None,
+            before: Some(text("\"ForceOff\"")),
+        };
+        run.left_on = MaxLen::new(vec![mode]).expect("one");
+        view.follow(ScriptRunEventOwned::Info(run));
+        let (bench, asked) = (Bench::start(), Asked::default());
+        let tile = OutputTile { view: Some(view), asked: asked.clone() };
+        let mut h = bench.show(Box::new(tile), vec2(520.0, 260.0));
+        h.get_by_label("Put back devices.pw0.plug.vbus_mode").click();
+        h.run_steps(2);
+        let back = Back::Write {
+            path: "devices.pw0.plug.vbus_mode".to_owned(),
+            before: "\"ForceOff\"".to_owned(),
+        };
+        assert_eq!(asked.lock().expect("no test panicked").take(), Some(ScriptAsk::TakeBack(back)));
+    }
+
+    #[test]
+    fn what_a_run_on_the_demo_left_on_has_no_switch() {
+        let mut view = left_on();
+        let mut run = view.run().cloned().expect("a run");
+        run.on = ScriptRunOn::Demo;
+        view.follow(ScriptRunEventOwned::Info(run));
+        let bench = Bench::start();
+        let h = bench.show(Box::new(OutputTile { view: Some(view), asked: Asked::default() }), vec2(520.0, 260.0));
+        assert!(shows(&h, "devices.pw0.load.enable") && shows(&h, "the demo dongle, which is gone"));
+        assert!(!shows(&h, "Switch off"), "it would switch the person's own device");
     }
 
     #[test]
@@ -293,13 +353,74 @@ mod tests {
         assert_eq!(view.lines().len(), 0, "the lines of the run before");
     }
 
+    /// The run of [left_on] while it goes on, after `steps` steps.
+    fn going(state: ScriptRunStateOwned, steps: u64) -> ScriptRunOwned {
+        let mut run = left_on().run().cloned().expect("a run");
+        (run.ended, run.state, run.steps) = (None, state, Count::new(steps));
+        run
+    }
+
+    fn line(number: u32) -> OutputLineOwned {
+        let at = SessionTime::new(Nanos::new(2_000_000_000));
+        OutputLineOwned { line: Index::new(number), at, text: text("hello") }
+    }
+
+    fn numbers(view: &ScriptView) -> Vec<u32> {
+        view.lines().map(|line| line.line.get()).collect()
+    }
+
     #[test]
-    fn a_switched_off_command_is_not_offered_again() {
+    fn missed_lines_are_put_in_their_places() {
         let mut view = left_on();
-        view.switched("devices.pw0.load.disable");
-        assert!(view.is_switched_off("devices.pw0.load.disable"));
-        view.switched("devices.pw0.other.off");
-        assert!(!view.is_switched_off("devices.pw0.other.off"), "the run did not list it");
+        let run = view.run().cloned().expect("a run");
+        view.restart();
+        assert_eq!(view.missing_from(), Index::new(0));
+        for number in [0, 1, 5] {
+            view.follow(ScriptRunEventOwned::Printed(line(number)));
+        }
+        assert_eq!(view.missing_from(), Index::new(2));
+        view.caught_up(run, [2, 3, 4, 5].map(line).into());
+        assert_eq!((numbers(&view), view.missing_from()), (vec![0, 1, 2, 3, 4, 5], Index::new(6)));
+        // a run followed anew tells its lines from the start
+        view.follow(ScriptRunEventOwned::Printed(line(3)));
+        assert_eq!(view.lines().len(), 6);
+    }
+
+    #[test]
+    fn a_run_that_ended_does_not_go_on_by_an_older_answer() {
+        let mut view = left_on();
+        view.caught_up(going(ScriptRunStateOwned::Computing, 12), Vec::new());
+        assert!(view.running().is_none());
+    }
+
+    #[test]
+    fn a_hold_ends_when_the_run_moves_on() {
+        let calling = || ScriptRunStateOwned::Calling { path: text("session.sources.list") };
+        let held = || {
+            let mut view = left_on();
+            view.restart();
+            view.follow(ScriptRunEventOwned::Info(going(calling(), 7)));
+            view.held(ScriptRunId(1), true);
+            view.follow(ScriptRunEventOwned::Info(going(calling(), 7)));
+            assert!(view.is_held(), "the same call goes on");
+            view
+        };
+        // each of these is told after somebody else let it go on
+        for (state, steps) in [(ScriptRunStateOwned::Waiting, 8), (calling(), 8)] {
+            let mut view = held();
+            view.follow(ScriptRunEventOwned::Info(going(state.clone(), steps)));
+            assert!(!view.is_held(), "{state:?}");
+        }
+    }
+
+    #[test]
+    fn what_was_taken_back_is_not_offered_again() {
+        let mut view = left_on();
+        view.took_back(disable());
+        assert!(view.is_taken_back(&disable()));
+        let other = Back::Call { path: "devices.pw0.other.off".to_owned() };
+        view.took_back(other.clone());
+        assert!(!view.is_taken_back(&other), "the run did not list it");
     }
 
     #[test]
@@ -331,7 +452,7 @@ mod tests {
 
     #[test]
     fn lines_left_out_are_named() {
-        assert_eq!(counted(10_000, 25_310), "newest 10,000 of 25,310 lines, the rest is in a file");
+        assert_eq!(counted(10_000, 25_310), "newest 10,000 of 25,310 lines");
         assert_eq!(counted(1, 1), "1 line");
         assert_eq!(counted(0, 0), "0 lines");
     }

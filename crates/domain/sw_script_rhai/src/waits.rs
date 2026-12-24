@@ -145,7 +145,7 @@ impl Waits {
         let mut left = wait.at_most.get().max(0);
         loop {
             let found = match cursor.place.take() {
-                Some(place) => self.beside(&place, wait.at)?,
+                Some(place) => self.beside(&place, wait)?,
                 None => None,
             };
             let ask = left.min(WAIT_MAX.get());
@@ -177,17 +177,31 @@ impl Waits {
         }
     }
 
-    /// The item after `place` on its track that starts at the same time.
-    fn beside(&self, place: &Value, at: Position) -> Result<Option<Fields>, Failed> {
+    /// The next item that starts at the same time as the one at `place`: after it on its track, else the first on a track
+    /// that `wait` names later. Of those that start at once `capture.wait_item` gives only the one of the first track.
+    fn beside(&self, place: &Value, wait: &Wait<'_>) -> Result<Option<Fields>, Failed> {
         let Value::Map(fields) = place else { return Ok(None) };
         let (Some(track), Some(start)) = (field(fields, "track"), field(fields, "at").and_then(time)) else {
             return Ok(None);
         };
+        if let Some(found) = self.starting(track, (start, place), wait.at)? {
+            return Ok(Some(found));
+        }
+        for other in wait.tracks.iter().skip_while(|named| !is_same(named, track)).skip(1) {
+            if let Some(found) = self.starting(other, (start, &Value::Unit), wait.at)? {
+                return Ok(Some(found));
+            }
+        }
+        Ok(None)
+    }
+
+    /// The first item of `track` that starts at `start`, after the place `after` where that is one.
+    fn starting(&self, track: &Value, (start, after): (SessionTime, &Value), at: Position) -> Result<Option<Fields>, Failed> {
         let query = map([
             ("track", track.clone()),
             ("range", map([("start", Value::Time(start)), ("end", Value::Time(later(start, 1)))])),
             ("filter", every_item()),
-            ("after", place.clone()),
+            ("after", after.clone()),
             ("limit", Value::Integer(1)),
             ("detail", Value::Text("Fields".to_owned())),
         ]);
@@ -262,6 +276,14 @@ impl Waits {
             many => Err(fail(format!("{many} tracks come from `{role}`, at most {TRACKS_MAX}: name one of them"), at)),
         }
     }
+}
+
+/// Whether `one` and `other` are the same track.
+fn is_same(one: &Value, other: &Value) -> bool {
+    let (Value::Map(one), Value::Map(other)) = (one, other) else {
+        return false;
+    };
+    ["run", "track"].iter().all(|name| field(one, name) == field(other, name))
 }
 
 /// How one `capture.wait_item` ended.

@@ -34,7 +34,9 @@ impl Folds {
         }
     }
 
-    /// The UTC of session time 0 the ruler reads dates from; `None` where it reads session time.
+    /// The UTC of session time 0 the ruler reads dates from; `None` where it reads session time. The menu of a selection
+    /// asks for it, which the web build does without.
+    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn wall_zero(self) -> Option<Tick> {
         match self {
             Self::From { wall_zero, .. } => Some(wall_zero),

@@ -1,6 +1,6 @@
 //! A host without an app, for the tests of a language and of what is built on it.
 
-use crate::analysis::{Edge, Samples, Stats};
+use crate::analysis::{Edge, Samples, Spend, Stats};
 use crate::host::{Args, Call, Go, Host, HostError, StreamId};
 use crate::limits::Steps;
 use crate::lock::locked;
@@ -174,6 +174,11 @@ pub struct FakeSamples {
 }
 
 impl FakeSamples {
+    /// Counts a look at each sample.
+    fn pay(&self, spend: Spend<'_>) -> bool {
+        spend(Steps::new(self.samples.len() as u64))
+    }
+
     fn within(&self, from: SessionTime, to: SessionTime) -> impl Iterator<Item = (SessionTime, f64)> {
         self.samples.iter().copied().filter(move |(at, _)| (from.raw()..to.raw()).contains(&at.raw()))
     }
@@ -188,7 +193,10 @@ impl Samples for FakeSamples {
         &self.unit
     }
 
-    fn stats(&self, from: SessionTime, to: SessionTime) -> Option<Stats> {
+    fn stats(&self, from: SessionTime, to: SessionTime, spend: Spend<'_>) -> Option<Stats> {
+        if !self.pay(spend) {
+            return None;
+        }
         let values: Vec<f64> = self.within(from, to).map(|(_, value)| value).collect();
         let count = u32::try_from(values.len()).ok().filter(|count| *count > 0)?;
         Some(Stats {
@@ -199,7 +207,10 @@ impl Samples for FakeSamples {
         })
     }
 
-    fn edges(&self, from: SessionTime, to: SessionTime, level: f64, max: usize) -> Vec<Edge> {
+    fn edges(&self, (from, to): (SessionTime, SessionTime), level: f64, max: usize, spend: Spend<'_>) -> Vec<Edge> {
+        if !self.pay(spend) {
+            return Vec::new();
+        }
         let samples: Vec<_> = self.within(from, to).collect();
         let crossing = |pair: &[(SessionTime, f64)]| match pair {
             [(_, before), (at, after)] if (*before < level) != (*after < level) => Some(Edge { at: *at, rising: *after >= level }),

@@ -4,11 +4,11 @@ use crate::host::Op;
 use crate::table::Table;
 use crate::value::Value;
 use sw_api_types::PATH_MAX;
-use sw_script_api::{LEFT_ON_MAX, LeftOnOwned};
+use sw_script_api::{LEFT_ON_MAX, LEFT_VALUE_MAX, LeftOnOwned};
 use ww_api::prelude::MaxLen;
 
-/// Most properties whose value from before the run is kept.
-pub const WRITTEN_MAX: usize = 1_024;
+/// Most properties whose value from before the run is kept, and most commands that are to be taken back.
+pub(crate) const WRITTEN_MAX: usize = 1_024;
 
 /// What switches on, and what switches the same off.
 const PAIRS: [(&str, &str); 4] = [("enable", "disable"), ("on", "off"), ("start", "stop"), ("connect", "disconnect")];
@@ -37,9 +37,13 @@ pub(crate) struct Written {
 impl Written {
     /// Whether it has another value than before the run, as far as is known.
     fn is_away(&self) -> bool {
+        self.now.as_ref().is_some_and(|now| !self.is_before(now))
+    }
+
+    /// Whether `value` is the one from before the run.
+    fn is_before(&self, value: &Value) -> bool {
         // as they are sent: 5.5 V and 5500 mV are one value
-        let is_before = |now: &Value| self.before.as_ref().is_ok_and(|before| before.to_json() == now.to_json());
-        self.now.as_ref().is_some_and(|now| !is_before(now))
+        self.before.as_ref().is_ok_and(|before| before.to_json() == value.to_json())
     }
 }
 
@@ -52,6 +56,8 @@ pub struct LeftOn {
     written: Vec<Written>,
     /// Whether more properties were written than are kept.
     is_cut: bool,
+    /// Whether more commands switched something on than are kept.
+    is_full: bool,
 }
 
 impl LeftOn {
@@ -60,9 +66,7 @@ impl LeftOn {
         match op {
             Op::Call(_) => {
                 self.commands.retain(|(on, off)| off != path && on != path);
-                if let Some(off) = off_for(path, table).filter(|_| self.commands.len() < LEFT_ON_MAX) {
-                    self.commands.push((path.to_owned(), off));
-                }
+                self.switched_on(path, table);
             }
             Op::Write(value) => {
                 if let Some(written) = self.written.iter_mut().find(|written| written.path == path) {
@@ -71,6 +75,41 @@ impl LeftOn {
             }
             Op::Read | Op::Send(_) => {}
         }
+    }
+
+    /// Notes that the run was stopped while it did `op` at `path`: the device may have it or not. What that switches on
+    /// is listed, and nothing is taken off the list.
+    pub(crate) fn may_have_done(&mut self, path: &str, op: &Op, table: &Table) {
+        match op {
+            Op::Call(_) if self.commands.iter().all(|(on, _)| on != path) => self.switched_on(path, table),
+            Op::Write(value) => {
+                let written = self.written.iter_mut().find(|written| written.path == path);
+                if let Some(written) = written.filter(|written| !written.is_before(value)) {
+                    written.now = Some(value.clone());
+                }
+            }
+            Op::Call(_) | Op::Read | Op::Send(_) => {}
+        }
+    }
+
+    /// Keeps `path` when another command takes it back.
+    fn switched_on(&mut self, path: &str, table: &Table) {
+        let Some(off) = off_for(path, table) else { return };
+        if self.commands.len() < WRITTEN_MAX {
+            self.commands.push((path.to_owned(), off));
+        } else {
+            self.is_full = true;
+        }
+    }
+
+    /// What [Self::list] has no room for, in words; `None` when it shows all.
+    pub(crate) fn unlisted(&self) -> Option<String> {
+        let away = self.written.iter().filter(|written| written.is_away()).map(|written| written.path.as_str());
+        let mut paths: Vec<_> = self.commands.iter().map(|(on, _)| on.as_str()).chain(away).skip(LEFT_ON_MAX).collect();
+        if self.is_full || self.is_cut {
+            paths.push("perhaps more, it changed more than is kept");
+        }
+        (!paths.is_empty()).then(|| format!("left on too, beside those listed: {}", paths.join(", ")))
     }
 
     /// Whether the value before a first write of `path` is still to be read.
@@ -93,6 +132,11 @@ impl LeftOn {
         self.written.iter().rev().filter(|written| written.is_away()).cloned().collect()
     }
 
+    /// The value of `path` before the run, when it wrote it and the value could be read.
+    pub(crate) fn before(&self, path: &str) -> Option<&Value> {
+        self.written.iter().find(|written| written.path == path)?.before.as_ref().ok()
+    }
+
     /// Whether more than [WRITTEN_MAX] properties were written, so that some are not put back.
     pub(crate) fn is_cut(&self) -> bool {
         self.is_cut
@@ -105,10 +149,13 @@ impl LeftOn {
         let commands = self
             .commands
             .iter()
-            .filter_map(|(on, off)| Some(LeftOnOwned { path: bounded(on)?, off: bounded(off) }));
-        // TODO(SCR-1): the value from before as what switches it off, once the contract's `off` takes one
+            .filter_map(|(on, off)| Some(LeftOnOwned { path: bounded(on)?, off: bounded(off), before: None }));
         let written = self.written.iter().filter(|written| written.is_away());
-        let written = written.filter_map(|written| Some(LeftOnOwned { path: bounded(&written.path)?, off: None }));
+        let written = written.filter_map(|written| {
+            let before = written.before.as_ref().ok().map(|before| before.to_json().to_string());
+            let before = before.and_then(|before| MaxLen::<String, LEFT_VALUE_MAX>::new(before).ok());
+            Some(LeftOnOwned { path: bounded(&written.path)?, off: None, before })
+        });
         MaxLen::new(commands.chain(written).take(LEFT_ON_MAX).collect()).expect("at most LEFT_ON_MAX were taken")
     }
 }
@@ -139,8 +186,52 @@ mod tests {
         assert!(left_on.list().is_empty(), "a write that was refused leaves nothing on");
         left_on.did(MODE, &Op::Write(text("ForceOn")), &table);
         assert_eq!(paths(&left_on), [MODE]);
+        assert_eq!(left_on.list()[0].before.as_ref().map(|value| value.as_str()), Some("\"ForceOff\""));
         left_on.did(MODE, &Op::Write(text("ForceOff")), &table);
         assert!(left_on.list().is_empty(), "it is as before");
+    }
+
+    #[test]
+    fn a_write_that_was_stopped_takes_nothing_off_the_list() {
+        let table = Table::default();
+        let mut left_on = LeftOn::default();
+        left_on.was(MODE, Ok(text("ForceOff")));
+        left_on.may_have_done(MODE, &Op::Write(text("ForceOn")), &table);
+        assert_eq!(paths(&left_on), [MODE], "it may be on");
+        left_on.may_have_done(MODE, &Op::Write(text("ForceOff")), &table);
+        assert_eq!(paths(&left_on), [MODE], "it may not be off");
+        left_on.did(MODE, &Op::Write(text("ForceOff")), &table);
+        assert!(left_on.list().is_empty(), "now it is");
+    }
+
+    #[test]
+    fn a_command_that_was_stopped_takes_nothing_off_the_list() {
+        let table = Table::default();
+        let (on, off) = ("devices.pw0.plug.enable", "devices.pw0.plug.disable");
+        let mut left_on = LeftOn {
+            commands: vec![(on.to_owned(), off.to_owned())],
+            ..LeftOn::default()
+        };
+        for path in [on, off] {
+            left_on.may_have_done(path, &Op::Call(Args::None), &table);
+            assert_eq!(paths(&left_on), [on], "after {path} it may still be on, and is listed once");
+        }
+        left_on.did(off, &Op::Call(Args::None), &table);
+        assert!(left_on.list().is_empty(), "now it is off");
+    }
+
+    #[test]
+    fn what_the_list_has_no_room_for_is_said() {
+        let mut left_on = LeftOn::default();
+        for number in 0..=LEFT_ON_MAX {
+            assert!(left_on.unlisted().is_none(), "all of {number} are listed");
+            let path = format!("devices.pw0.gpio[{number}].level");
+            left_on.was(&path, Ok(Value::Flag(false)));
+            left_on.did(&path, &Op::Write(Value::Flag(true)), &Table::default());
+        }
+        assert_eq!(left_on.list().len(), LEFT_ON_MAX);
+        let said = left_on.unlisted().expect("one has no room");
+        assert!(said.contains(&format!("gpio[{LEFT_ON_MAX}]")) && !said.contains("gpio[0]"), "{said}");
     }
 
     #[test]

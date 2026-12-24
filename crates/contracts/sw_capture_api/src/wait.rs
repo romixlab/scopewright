@@ -38,7 +38,9 @@ pub enum Waited<'i> {
     /// None came in time.
     TimedOut {
         /// Every item that starts before this time was looked at: the next wait goes on from here. While a track is
-        /// recorded it is no later than the last item of the track, as the next one may start right after that.
+        /// recorded it is no later than the last item of the track, and earlier where an item may still come before
+        /// that one. An item that comes later still, or a state set back in time, is found by a wait from an earlier
+        /// time.
         until: SessionTime,
     },
     /// The tracks stopped recording and hold no such item: none can come.

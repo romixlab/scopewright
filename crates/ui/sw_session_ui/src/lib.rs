@@ -101,6 +101,7 @@ impl SourcesPanel {
 
     /// Reads when something changed and takes the answers of finished commands; never blocks. A host calls it each
     /// frame the tab is hidden too, so the tab knows what recorded meanwhile.
+    // spirit-level: allow(near-duplicate-fns) the Record panel replaces this one, which goes with REC-21
     pub fn poll(&mut self, ctx: &egui::Context) {
         let api = &self.api;
         for done in self.feed.poll(ctx, || sw_panels::run(api, Spec::read("sources.read"), model::read)) {
@@ -160,6 +161,7 @@ impl SourcesPanel {
         }
     }
 
+    // spirit-level: allow(near-duplicate-fns) the Record panel replaces this one, which goes with REC-21
     fn finish(&mut self, done: Result<Done, Failure<Failed>>) {
         match done {
             Ok(Done::Read(shown)) => {

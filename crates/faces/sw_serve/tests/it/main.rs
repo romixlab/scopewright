@@ -1,8 +1,11 @@
 //! The hosts of the MCP face over real sockets, each test in a folder of its own.
 
+mod acts;
 mod bridge;
 mod host;
 mod outside;
+mod reach;
+mod sees;
 
 use core::time::Duration;
 use rmcp::model::{CallToolRequestParams, ClientCapabilities, ClientConfig, Implementation};

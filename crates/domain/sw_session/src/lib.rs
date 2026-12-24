@@ -10,6 +10,7 @@
 //! their own as one entry. [Tapes::make_tracks] adds a run of tracks a script or an agent fills (SCR-1).
 //! Comments and markers are user items too, put and changed by the actors as entries of the project track ([Editor]).
 
+mod added;
 mod buses;
 mod changes;
 mod clip;
@@ -41,6 +42,7 @@ mod view;
 mod who;
 mod why;
 
+pub use added::AddedFull;
 pub use buses::{BusError, BusTracks};
 pub use changes::{Changes, Position, Reading};
 pub use clip::Clip;

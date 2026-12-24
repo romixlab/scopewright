@@ -27,7 +27,7 @@ use crate::edits::{self, Args, Made};
 use crate::lock::locked;
 use crate::process::Process;
 use crate::state::Session;
-use crate::{colour, compare, opening, similar, tabs};
+use crate::{colour, compare, opening, reaching, similar, tabs};
 use std::sync::Arc;
 use sw_api_types::{LimitError, SessionId, TAPE_NAME_MAX, TargetOwned, TrackRef};
 use sw_capture::Tick;
@@ -43,6 +43,7 @@ use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
 use ww_si::Index;
 use ww_si::Nanos;
+#[cfg(not(target_arch = "wasm32"))]
 use ww_si::Secs;
 use ww_si::units::Entry;
 
@@ -239,8 +240,10 @@ impl sw_session_api::Session for SessionArea<'_> {
         exports::ExportsLevel::new(self.process)
     }
 
-    async fn list(&self, _cx: &CallContext) -> Result<MaxLen<Vec<SessionInfoOwned>, SESSIONS_MAX>, Error> {
-        let infos = self.process.sessions().iter().map(|session| session.info()).take(SESSIONS_MAX).collect();
+    async fn list(&self, cx: &CallContext) -> Result<MaxLen<Vec<SessionInfoOwned>, SESSIONS_MAX>, Error> {
+        let sessions = self.process.sessions();
+        let seen = sessions.iter().filter(|session| reaching::sees(self.process, cx, session.id));
+        let infos = seen.map(|session| session.info()).take(SESSIONS_MAX).collect();
         Ok(MaxLen::new(infos).expect("at most SESSIONS_MAX"))
     }
 
@@ -249,7 +252,8 @@ impl sw_session_api::Session for SessionArea<'_> {
     }
 
     async fn similar(&self, cx: &CallContext) -> Reply<MaxLen<Vec<SessionId>, SESSIONS_MAX>> {
-        let similar = similar::to(self.process, &self.session(cx))?;
+        let mut similar = similar::to(self.process, &self.session(cx))?;
+        similar.retain(|id| reaching::sees(self.process, cx, *id));
         Ok(MaxLen::new(similar).expect("at most SESSIONS_MAX sessions are open"))
     }
 
@@ -258,11 +262,11 @@ impl sw_session_api::Session for SessionArea<'_> {
     }
 
     async fn tab(&self, cx: &CallContext, session: SessionId) -> Reply<()> {
-        tabs::tab(self.process, cx, session)
+        tabs::asked(self.process, cx, session)
     }
 
-    async fn set_colour(&self, _cx: &CallContext, session: SessionId, index: Index<Entry, u8>) -> Reply<()> {
-        colour::set_colour(self.process, session, index)
+    async fn set_colour(&self, cx: &CallContext, session: SessionId, index: Index<Entry, u8>) -> Reply<()> {
+        colour::set_colour(self.process, cx, (session, index))
     }
 
     #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser keeps no project files"))]
@@ -298,8 +302,10 @@ impl sw_session_api::Session for SessionArea<'_> {
         crate::demo::open(self.process, cx).await
     }
 
-    #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser keeps no project files"))]
     async fn open(&self, cx: &CallContext, path: ProjectPathOwned) -> Reply<SessionId> {
+        if let Some(files) = crate::page_files::of(self.process) {
+            return crate::page_files::open(self.process, cx, &*files, &path.0);
+        }
         #[cfg(not(target_arch = "wasm32"))]
         {
             let (process, cx) = (Arc::clone(self.process), *cx);
@@ -310,7 +316,10 @@ impl sw_session_api::Session for SessionArea<'_> {
         return Err(Error::unavailable(crate::project::NO_FILES).into());
     }
 
-    async fn untitled(&self, _cx: &CallContext) -> Result<MaxLen<Vec<UntitledInfoOwned>, UNTITLED_MAX>, Error> {
+    async fn untitled(&self, cx: &CallContext) -> Result<MaxLen<Vec<UntitledInfoOwned>, UNTITLED_MAX>, Error> {
+        if reaching::only(self.process, cx).is_some() {
+            return Ok(MaxLen::default());
+        }
         #[cfg(not(target_arch = "wasm32"))]
         let list = self
             .process
@@ -327,7 +336,10 @@ impl sw_session_api::Session for SessionArea<'_> {
         Ok(MaxLen::new(list).expect("the process keeps at most UNTITLED_MAX"))
     }
 
-    async fn recent(&self, _cx: &CallContext) -> Result<MaxLen<Vec<RecentProjectOwned>, RECENT_MAX>, Error> {
+    async fn recent(&self, cx: &CallContext) -> Result<MaxLen<Vec<RecentProjectOwned>, RECENT_MAX>, Error> {
+        if reaching::only(self.process, cx).is_some() {
+            return Ok(MaxLen::default());
+        }
         #[cfg(not(target_arch = "wasm32"))]
         let folders = locked(&self.process.folders).clone();
         #[cfg(not(target_arch = "wasm32"))]

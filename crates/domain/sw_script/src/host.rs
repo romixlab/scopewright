@@ -149,5 +149,6 @@ pub trait Host: Send + Sync {
     fn ending(&self);
 }
 
-/// Most steps a language computes between two calls of [Host::step].
-pub const STEPS_PER_LOOK: crate::Steps = crate::Steps::new(1_024);
+/// Most steps a language computes between two calls of [Host::step]. One step can be a call over a text of a megabyte,
+/// and a stop waits for all of them.
+pub const STEPS_PER_LOOK: crate::Steps = crate::Steps::new(64);

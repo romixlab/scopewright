@@ -1,8 +1,8 @@
 //! Between a script's values and the bytes of the API: what an argument takes, and what an answer holds.
 
 use super::CallFailed;
-use super::units::{count_symbol, plain_number, sent, unit_and_symbol, with_unit};
-use crate::decimal::{Decimal, NANO, kind_of, widened, written};
+use super::units::{count_symbol, plain_number, sent, unit_and_symbol, widened, with_unit};
+use crate::decimal::{Decimal, NANO, kind_of, written};
 use crate::host::Args;
 use crate::value::{DEPTH_MAX, Value};
 use serde_json::{Map, Value as Json};
@@ -133,7 +133,6 @@ fn is_of(value: &Value, unit: &DynUnit) -> bool {
 }
 
 /// The first `letters` of `text`.
-// spirit-level: allow(exact-units-plain-number) a length of a text, as `chars` counts it
 fn clipped(text: &str, letters: usize) -> String {
     text.chars().take(letters).collect()
 }
@@ -476,8 +475,8 @@ mod tests {
         assert_eq!(error, "`every` takes a time, this is a current (5 mA)");
         let error = refused("capture.live", &given(Value::Flag(true)));
         assert!(error.ends_with("this is a flag (true)"), "{error}");
-        let error = refused("capture.live", &Args::Named(vec![("evry".to_owned(), quantity("1 s"))]));
-        assert!(error.contains("no field `evry`"), "{error}");
+        let error = refused("capture.live", &Args::Named(vec![("evrey".to_owned(), quantity("1 s"))]));
+        assert!(error.contains("no field `evrey`"), "{error}");
     }
 
     #[test]

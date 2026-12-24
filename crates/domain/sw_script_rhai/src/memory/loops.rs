@@ -4,7 +4,7 @@
 //! its last. A look is named after the outermost loop it is in, and a function starts with a look outside of all loops.
 
 use super::place;
-use rhai::{AST, ASTNode, Expr, Stmt};
+use rhai::{AST, ASTNode, Expr, FnCallExpr, Stmt};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// A line and a column.
@@ -16,7 +16,7 @@ const COLUMNS_MAX: usize = 65_535;
 /// The names of variables in one outermost loop.
 #[derive(Debug, Default)]
 struct Names {
-    /// Those it may change: defined, assigned, captured, given to a function or a method called on them.
+    /// Those it may change: defined, assigned, captured, given first to a function or a method called on them.
     written: BTreeSet<String>,
     /// Those a `let` in its body defines, and none outside of loops.
     defined: BTreeSet<String>,
@@ -32,19 +32,16 @@ pub struct Loops {
 
 impl Loops {
     /// The loop a look called `name` is in; `None` for a variable of the text.
-    // spirit-level: allow(exact-units-plain-number) the number of a loop, compared and used as its place
     pub fn of_look(&self, name: &str) -> Option<usize> {
         name.strip_prefix(&self.prefix).map(|number| number.parse().unwrap_or(0))
     }
 
     /// Whether only the body of the loop `number` has a `let` for `name`.
-    // spirit-level: allow(exact-units-plain-number) the number of a loop, compared and used as its place
     pub fn defines(&self, number: usize, name: &str) -> bool {
         self.of(number).is_some_and(|names| names.defined.contains(name))
     }
 
     /// Whether the variable `name` from before the loop `number` stays as it is while that runs.
-    // spirit-level: allow(exact-units-plain-number) the number of a loop, compared and used as its place
     pub fn keeps(&self, number: usize, name: &str) -> bool {
         self.of(number).is_some_and(|names| !names.written.contains(name))
     }
@@ -147,7 +144,7 @@ impl Found {
                     });
                 }
             }
-            ASTNode::Expr(Expr::FnCall(call, _)) => self.writes(call.args.first(), Part::inside(outermost.is_some())),
+            ASTNode::Expr(Expr::FnCall(call, _)) => self.given(call, Part::inside(outermost.is_some())),
             ASTNode::Expr(Expr::MethodCall(..)) => {
                 // of `a[b.pop()]` both: the call stands in the chain of `a` too
                 for node in around.iter().rev() {
@@ -202,7 +199,7 @@ impl Found {
             }
             Stmt::TryCatch(parts, _) => self.writes(Some(&parts.expr), part),
             Stmt::Assignment(parts) => self.writes(Some(&parts.1.lhs), part),
-            Stmt::FnCall(call, _) => self.writes(call.args.first(), part),
+            Stmt::FnCall(call, _) => self.given(call, part),
             Stmt::Share(shared) => {
                 self.captures = true;
                 for (variable, _) in shared.iter() {
@@ -219,6 +216,14 @@ impl Found {
             Some(names) => names.defined.insert(name.to_owned()),
             None => self.loose.insert(name.to_owned()),
         };
+    }
+
+    /// Notes the variable `call` may write: Rhai hands over the first argument by reference when it is a variable
+    /// alone, and a copy of anything else, `list[0]` too. No operator writes.
+    fn given(&mut self, call: &FnCallExpr, part: Part) {
+        if let Some(Expr::Variable(variable, ..)) = call.args.first().filter(|_| call.op_token.is_none()) {
+            self.written(&variable.1, part);
+        }
     }
 
     /// Notes that the variable `target` starts with is written.
@@ -262,20 +267,24 @@ mod tests {
     #[test]
     fn a_loop_keeps_what_it_only_reads() {
         let (_, loops) = read(
-            "let a = [0]; let b = [0]; let c = [0]; let d = [0]; let e = [0]; let f = [0]; let g = [0];
+            "let a = [0]; let b = [0]; let c = [0]; let d = [0]; let e = [0]; let f = [0]; let g = [0]; let h = 0;
              for i in 0..3 {
                  a[0] = 1;
                  b[0].push(1);
                  push(c, 1);
                  while i > 5 { d = []; break e.pop(); }
                  let n = g.len();
-                 let x = f[i];
+                 let x = f[i] + f[0];
+                 print(f[g.len()]);
+                 let y = h + 1;
              }",
         );
-        for written in ["a", "b", "c", "d", "e", "g", "i", "x"] {
+        for written in ["a", "b", "c", "d", "e", "g", "i", "x", "y"] {
             assert!(!loops.keeps(1, written), "{written} may change");
         }
-        assert!(loops.keeps(1, "f"), "it is read alone");
+        for read in ["f", "h"] {
+            assert!(loops.keeps(1, read), "{read} is read alone");
+        }
         assert!(!loops.keeps(0, "f"), "outside of loops nothing is kept");
     }
 

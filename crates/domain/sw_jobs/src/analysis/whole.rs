@@ -126,7 +126,8 @@ pub(crate) fn swap<H: Host, S>(
 
 /// Notes that `job`, whose entry shows `output`, ended as `came`. An entry with nothing computed, as `empty` says, gives
 /// its place back to what it was to replace; where there is none, one that was stopped goes, and one that failed stays
-/// and its job says why. `tell` changes the settings of those that come back.
+/// and its job says why. One that was stopped stays too where its lane has another part: without it the lane would lack
+/// it, and it would begin again by itself. `tell` changes the settings of those that come back.
 pub(crate) fn end<H: Host, S>(
     kind: &Kind<S>,
     (session, captures): (&H, &Captures),
@@ -150,7 +151,7 @@ pub(crate) fn end<H: Host, S>(
     };
     let nothing = came != Came::Done && list.entries.get(at).is_some_and(|entry| empty(&entry.settings));
     let gives_back = nothing && list.entries.get(at).is_some_and(|entry| !entry.before.is_empty());
-    if gives_back || (nothing && came == Came::Stopped) {
+    if gives_back || (nothing && came == Came::Stopped && is_alone(&list.entries, at)) {
         let mut entry = list.entries.remove(at);
         let before = core::mem::take(&mut entry.before);
         let back = before.last().map(|old| old.output.run);
@@ -174,6 +175,13 @@ pub(crate) fn end<H: Host, S>(
     for old in &before {
         retire(session, captures, old);
     }
+}
+
+/// Whether the entry at place `at` of `entries` is the only part of its lane.
+fn is_alone<S>(entries: &[Entry<S>], at: usize) -> bool {
+    let lane = |entry: &Entry<S>| (entry.input.track, entry.lane);
+    let own = entries.get(at).map(lane);
+    entries.iter().filter(|entry| Some(lane(entry)) == own).count() == 1
 }
 
 /// The entry of `list` that `job` writes while it runs.

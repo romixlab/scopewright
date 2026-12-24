@@ -1,7 +1,7 @@
 //! An analysis (SCR-4): `fn analyse(input, settings)` reads a series over whole spans and makes tracks.
 
 use crate::bytes;
-use crate::engine::{Failed, compile, engine, fail, fault};
+use crate::engine::{Failed, compile, engine, fail, fault, limit_values};
 use crate::item::item;
 use crate::memory::{Memory, compile_watched};
 use crate::meter::Meter;
@@ -11,8 +11,8 @@ use rhai::{Array, Dynamic, Engine, EvalAltResult, FLOAT, INT, ImmutableString, M
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use sw_api_types::SessionTime;
 use sw_items::script::{FieldValueOwned, ScriptFieldOwned, ScriptItemOwned};
-use sw_script::analysis::{MADE_MAX, TRACKS_MAX};
-use sw_script::{Fault, FaultKind, Go, Limits, MadeData, MadeTrack, Samples, Stats, Value};
+use sw_script::analysis::{MADE_MAX, Spend, TRACKS_MAX, UNIT_MAX};
+use sw_script::{Fault, FaultKind, Go, Limits, MadeData, MadeTrack, Samples, Stats, Steps, Value};
 use ww_quantity::DynQuantity;
 use ww_si::Count;
 use ww_si::units::Byte;
@@ -33,6 +33,8 @@ const ITEM: Count<Byte, u64> = Count::new(2 * size_of::<((SessionTime, SessionTi
 #[derive(Clone)]
 struct Input {
     samples: Arc<dyn Samples>,
+    /// Counts what is read as steps of the script.
+    meter: Arc<Meter>,
     /// Most crossings answered at once: their maps are within the limit of one value.
     edges_max: usize,
 }
@@ -98,6 +100,7 @@ pub fn run(
     register(&mut engine, &made);
     let input = Input {
         samples: samples.clone(),
+        meter: meter.clone(),
         edges_max: limits.map_max.get() as usize / EDGE_ENTRIES,
     };
     let arguments = (Dynamic::from(input), to_script(settings.clone()));
@@ -116,16 +119,17 @@ pub fn run(
 
 /// The settings `text` names, a map of name and value; [Value::Unit] for a text that names none.
 ///
-/// The text runs under the limits of an analysis, and reaches neither an input nor a track.
+/// The text runs under [Limits::of_settings], and reaches neither an input nor a track.
 pub fn settings(text: &str, limits: &Limits, go: Arc<dyn Fn() -> Go + Send + Sync>) -> Result<Value, Fault> {
-    let limits = limits.of_an_analysis();
-    let mut engine = engine(&limits);
-    let meter = Meter::install(&mut engine, limits.steps_max, Box::new(move |_| go()));
+    let mut engine = engine(limits);
+    let meter = Meter::install(&mut engine, limits.of_settings().steps_max, Box::new(move |_| go()));
     let (ast, _) = compile(&engine, text)?;
     if !ast.iter_functions().any(|function| function.name == SETTINGS && function.params.is_empty()) {
         return Ok(Value::Unit);
     }
-    let (program, _, looks) = compile_watched(&mut engine, text, &limits, &meter)?;
+    let (program, _, looks) = compile_watched(&mut engine, text, limits, &meter)?;
+    // only now: the rest of the text may hold a larger table
+    limit_values(&mut engine, &limits.of_settings());
     let mut vm = Vm::new(&engine);
     let ran = vm.call_fn::<Dynamic>(&mut Scope::new(), &program, SETTINGS, ());
     let given = ran.map_err(|error| looks.fault(fault(error, &meter)))?;
@@ -137,12 +141,22 @@ pub fn settings(text: &str, limits: &Limits, go: Arc<dyn Fn() -> Go + Send + Syn
 }
 
 impl Input {
-    fn stats(&self, (from, to): (SessionTime, SessionTime), at: Position) -> Result<Stats, Failed> {
-        self.samples.stats(from, to).ok_or_else(|| fail("the input has no sample in this span", at))
+    /// What `read` gives, its work counted as steps; an error once the script ended, and it cannot catch that.
+    fn read<T>(&self, at: Position, read: impl FnOnce(&dyn Samples, Spend<'_>) -> T) -> Result<T, Failed> {
+        let given = read(&*self.samples, &|steps: Steps| self.meter.spend(steps));
+        if self.meter.ended().is_some() {
+            return Err(EvalAltResult::ErrorTerminated(Dynamic::UNIT, at).into());
+        }
+        Ok(given)
     }
 
-    fn edges(&self, (from, to): (SessionTime, SessionTime), level: FLOAT, at: Position) -> Result<Array, Failed> {
-        let edges = self.samples.edges(from, to, level, self.edges_max + 1);
+    fn stats(&self, (from, to): (SessionTime, SessionTime), at: Position) -> Result<Stats, Failed> {
+        let stats = self.read(at, |samples, spend| samples.stats(from, to, spend))?;
+        stats.ok_or_else(|| fail("the input has no sample in this span", at))
+    }
+
+    fn edges(&self, span: (SessionTime, SessionTime), level: FLOAT, at: Position) -> Result<Array, Failed> {
+        let edges = self.read(at, |samples, spend| samples.edges(span, level, self.edges_max + 1, spend))?;
         if edges.len() > self.edges_max {
             let why = format!("more than {} crossings in this span: read it in shorter ones", self.edges_max);
             return Err(fail(why, at));
@@ -165,6 +179,9 @@ fn track(made: &Made, name: &str, data: MadeData, at: Position) -> Result<Track,
         Some(index) => index,
         None if tracks.len() >= TRACKS_MAX => return Err(fail(format!("an analysis makes at most {TRACKS_MAX} tracks"), at)),
         None => {
+            if matches!(&data, MadeData::Series { unit, .. } if unit.len() > UNIT_MAX) {
+                return Err(fail(format!("the symbol of a unit has at most {UNIT_MAX} bytes"), at));
+            }
             let unit = if let MadeData::Series { unit, .. } = &data { unit.len() } else { 0 };
             hold(made, Count::new((name.len() + unit) as u64), at)?;
             tracks.push(MadeTrack { name: name.to_owned(), data });
@@ -175,22 +192,32 @@ fn track(made: &Made, name: &str, data: MadeData, at: Position) -> Result<Track,
 }
 
 impl Track {
-    fn add(&self, at: Position, add: impl FnOnce(&mut MadeData) -> Result<usize, &'static str>) -> Result<(), Failed> {
+    /// Lets `add` put one more on the track, which takes `bytes`; an error where it is full.
+    fn add(
+        &self,
+        bytes: Count<Byte, u64>,
+        at: Position,
+        add: impl FnOnce(&mut MadeData) -> Result<(), &'static str>,
+    ) -> Result<(), Failed> {
         let mut tracks = locked(&self.made);
         let track = tracks.get_mut(self.index).ok_or_else(|| fail("the track is gone", at))?;
-        match add(&mut track.data) {
-            Ok(count) if count > MADE_MAX => Err(fail(format!("a track holds at most {MADE_MAX} values"), at)),
-            Ok(_) => Ok(()),
-            Err(why) => Err(fail(why, at)),
+        let held = match &track.data {
+            MadeData::Series { points, .. } => points.len(),
+            MadeData::Items(items) => items.len(),
+        };
+        // before it is kept: the script may catch this
+        if held >= MADE_MAX {
+            return Err(fail(format!("a track holds at most {MADE_MAX} values"), at));
         }
+        hold(&self.made, bytes, at)?;
+        add(&mut track.data).map_err(|why| fail(why, at))
     }
 
     fn put(&self, time: SessionTime, value: f64, at: Position) -> Result<(), Failed> {
-        hold(&self.made, POINT, at)?;
-        self.add(at, |data| match data {
+        self.add(POINT, at, |data| match data {
             MadeData::Series { points, .. } => {
                 points.push((time, value));
-                Ok(points.len())
+                Ok(())
             }
             MadeData::Items(_) => Err("this track holds items: give it a unit for values"),
         })
@@ -198,12 +225,11 @@ impl Track {
 
     fn item(&self, (from, to): (SessionTime, SessionTime), (title, values): (&str, &Map), at: Position) -> Result<(), Failed> {
         let item = item(title, values).map_err(|why| fail(why, at))?;
-        hold(&self.made, item_bytes(&item), at)?;
         let to = if to.raw() < from.raw() { from } else { to };
-        self.add(at, |data| match data {
+        self.add(item_bytes(&item), at, |data| match data {
             MadeData::Items(items) => {
                 items.push(((from, to), item));
-                Ok(items.len())
+                Ok(())
             }
             MadeData::Series { .. } => Err("this track holds values: make one without a unit for items"),
         })
@@ -256,4 +282,31 @@ fn register(engine: &mut Engine, made: &Made) {
     engine.register_fn("item", |cx: Cx<'_>, track: &mut Track, from: T, to: T, title: ImmutableString, values: Map| {
         track.item((from, to), (&title, &values), cx.call_position())
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ww_si::Nanos;
+
+    #[test]
+    fn a_full_track_keeps_no_value_it_refuses() {
+        let limits = Limits::default();
+        let mut engine = engine(&limits);
+        let meter = Meter::install(&mut engine, limits.steps_max, Box::new(|_| Go::On));
+        let (_, memory, _) = compile_watched(&mut engine, "", &limits, &meter).expect("an empty text");
+        let start = SessionTime::new(Nanos::new(0));
+        let points = vec![(start, 0.0); MADE_MAX];
+        let full = MadeTrack {
+            name: "t".to_owned(),
+            data: MadeData::Series { unit: String::new(), points },
+        };
+        let made = Arc::new(Making { tracks: Mutex::new(vec![full]), memory });
+        let track = Track { made: made.clone(), index: 0 };
+        drop(track.put(start, 1.0, Position::NONE).expect_err("it is full"));
+        assert!(
+            matches!(&locked(&made)[0].data, MadeData::Series { points, .. } if points.len() == MADE_MAX),
+            "a script that catches the error adds nothing"
+        );
+    }
 }

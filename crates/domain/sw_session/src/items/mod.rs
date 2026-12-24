@@ -197,14 +197,14 @@ impl Tapes {
         Ok(())
     }
 
-    /// Whether the project holds a comment or a marker.
+    /// Whether the project holds a comment, a marker or a script.
     pub fn has_items(&self) -> bool {
         self.captures()
             .store()
             .project()
             .user_items()
             .iter()
-            .any(|(item, _)| Note::of(&item.payload).is_some())
+            .any(|(item, _)| Note::of(&item.payload).is_some() || crate::scripts::is_script(item))
     }
 
     /// Puts `note` on `targets` as a new item.

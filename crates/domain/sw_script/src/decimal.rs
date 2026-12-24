@@ -2,12 +2,21 @@
 //! a device.
 
 use ww_quantity::{Dim, DimOwned, DynQuantity, DynUnit, Prefix, UnitExpr, float_number, parse_quantity, same_quantity, whole_number};
-use ww_self::{FieldsValueOwned, ValueOwned};
 use ww_si::Magnitude;
 use ww_si::ww_numeric::NumericValue;
 
-/// The prefixes a fraction is made whole with, the largest first.
-const SMALLER: [Prefix; 4] = [Prefix::Milli, Prefix::Micro, Prefix::Nano, Prefix::Pico];
+/// The prefixes a number goes out with, the preferred first: the first that makes it a whole number of 32 bits.
+const SENT: [Prefix; 9] = [
+    Prefix::Unit,
+    Prefix::Milli,
+    Prefix::Micro,
+    Prefix::Nano,
+    Prefix::Pico,
+    Prefix::Kilo,
+    Prefix::Mega,
+    Prefix::Giga,
+    Prefix::Tera,
+];
 /// The power of ten of a nanosecond.
 pub const NANO: i32 = -9;
 /// The prefixes a person writes a quantity with.
@@ -35,17 +44,16 @@ impl Decimal {
     #[must_use]
     pub fn of(quantity: &DynQuantity) -> Option<Self> {
         let prefix = i32::from(quantity.prefix.si()?.si_pow10()?);
-        let number = match quantity.value.to_i128() {
-            Some(digits) => Self { digits, power: 0 },
-            None => Self::parse(&printed(quantity.value.to_f64()))?,
-        };
+        let number = Self::number(&quantity.value)?;
         Some(Self { power: number.power.checked_add(prefix)?, ..number })
     }
 
-    /// The number a script writes as `value`; `None` for one with too many digits, and for no number.
-    #[must_use]
-    pub fn number(value: f64) -> Option<Self> {
-        Self::parse(&value.to_string())
+    /// `value` as a person wrote it, exact; `None` for one with too many digits, and for no number.
+    fn number(value: &NumericValue) -> Option<Self> {
+        match value.to_i128() {
+            Some(digits) => Some(Self { digits, power: 0 }),
+            None => Self::parse(&printed(value.to_f64())),
+        }
     }
 
     /// A number as Rust prints it: digits with at most one point, no exponent.
@@ -166,10 +174,19 @@ fn printed(value: f64) -> String {
     }
 }
 
-/// `value`, read from an f32, as the number a person wrote: 3.3 for the f32 nearest to it.
-#[must_use]
-pub fn shortest(value: f64) -> f64 {
-    printed(value).parse().unwrap_or(value)
+/// The number of `quantity` in its own unit, as a person wrote it: 3.3 for `3.3 V`, which is stored as the nearest f32.
+///
+/// # Errors
+///
+/// For NaN and infinity.
+pub fn number_of(quantity: &DynQuantity) -> Result<f64, String> {
+    // the number of a point of a scale counts from the scale's zero
+    let exact = if quantity.origin.is_none() {
+        in_unit(quantity, &quantity.unit)
+    } else {
+        None
+    };
+    exact.and_then(Decimal::to_f64).map_or_else(|| finite(quantity.to_f64()), Ok)
 }
 
 /// What a product or a quotient of quantities is.
@@ -221,9 +238,9 @@ fn points(a: &DynQuantity, b: &DynQuantity, is_minus: bool) -> Result<DynQuantit
 /// # Errors
 ///
 /// For a division by zero, and a result past the largest number.
-pub fn scaled(quantity: &DynQuantity, number: f64, is_over: bool) -> Result<DynQuantity, String> {
+pub fn scaled(quantity: &DynQuantity, number: &NumericValue, is_over: bool) -> Result<DynQuantity, String> {
     refuse_point(quantity)?;
-    if is_over && number == 0.0 {
+    if is_over && number.to_f64() == 0.0 {
         return Err(format!("{} is divided by zero", written(quantity)));
     }
     let exact = || {
@@ -233,7 +250,7 @@ pub fn scaled(quantity: &DynQuantity, number: f64, is_over: bool) -> Result<DynQ
     if let Some(scaled) = exact() {
         return Ok(scaled);
     }
-    let own = quantity.to_f64();
+    let (own, number) = (quantity.to_f64(), number.to_f64());
     let value = finite(if is_over { own / number } else { own * number })?;
     Ok(DynQuantity::new(Prefix::Unit, float_number(value), quantity.unit.clone()))
 }
@@ -281,8 +298,9 @@ pub fn product(a: &DynQuantity, b: &DynQuantity, is_over: bool) -> Result<Worked
 /// # Errors
 ///
 /// Those of [product].
-pub fn inverse(number: f64, quantity: &DynQuantity) -> Result<Worked, String> {
-    let ratio = DynQuantity::new(Prefix::Unit, float_number(finite(number)?), DynUnit::from_name("Ratio")?);
+pub fn inverse(number: NumericValue, quantity: &DynQuantity) -> Result<Worked, String> {
+    finite(number.to_f64())?;
+    let ratio = DynQuantity::new(Prefix::Unit, number, DynUnit::from_name("Ratio")?);
     product(&ratio, quantity, true)
 }
 
@@ -417,72 +435,33 @@ fn short(quantity: &DynQuantity) -> Option<String> {
     Some(format!("{}{unit}", shown.text()))
 }
 
-/// `quantity` as text for a command: a whole number in the largest prefix that makes it one, `5500 mV` for 5.5 V.
+/// `quantity` as text for a command: a whole number of 32 bits, `5500 mV` for 5.5 V and `5 s` for 5000000000 ns.
 ///
-/// A dongle's firmware reads whole numbers of 32 bits only. What no prefix makes whole keeps its fraction.
+/// A dongle's firmware reads no other number. What no prefix makes one goes out as it is.
 #[must_use]
 pub fn sent(quantity: &DynQuantity) -> String {
     whole(quantity).unwrap_or_else(|| quantity.to_string())
 }
 
 fn whole(quantity: &DynQuantity) -> Option<String> {
-    if quantity.value.to_i128().is_some() {
+    // a point of a scale has its number in that scale only
+    if quantity.origin.is_some() || quantity.value.to_i128().is_some_and(is_in_32_bits) {
         return None;
     }
     let number = Decimal::of(quantity)?;
-    SMALLER.into_iter().find_map(|prefix| {
-        let digits = i32::try_from(number.at(i32::from(prefix.si_pow10()?))?).ok()?;
-        let text = DynQuantity::new(prefix, whole_number(digits.into()), quantity.unit.clone()).to_string();
+    SENT.into_iter().find_map(|prefix| {
+        let digits = number.at(i32::from(prefix.si_pow10()?)).filter(|digits| is_in_32_bits(*digits))?;
+        let text = DynQuantity::new(prefix, whole_number(digits), quantity.unit.clone()).to_string();
         // a unit may take no prefix: then its text does not read back as the same number
-        let read = Decimal::of(&parse_quantity(&text, None).ok()?)?;
-        (read.plus(number.negated()?)?.digits == 0).then_some(text)
+        let read = parse_quantity(&text, None).ok()?;
+        let is_same = same_quantity(&read.unit, &quantity.unit) && Decimal::of(&read)?.plus(number.negated()?)?.digits == 0;
+        is_same.then_some(text)
     })
 }
 
-/// `value` with each small number below zero of a quantity in 32 bits.
-///
-/// `ww_quantity::whole_number` stores -250 as an `i16`, and firmware reads no signed number but an `i32`. An
-/// argument that is an `i8` or an `i16` itself is no such number and stays.
-#[must_use]
-pub fn widened(value: ValueOwned) -> ValueOwned {
-    let all = |values: Vec<ValueOwned>| values.into_iter().map(widened).collect();
-    match value {
-        ValueOwned::Enum { variant, fields } => match small(&variant, &fields) {
-            Some(number) => ValueOwned::Enum {
-                variant: "I32".to_owned(),
-                fields: FieldsValueOwned::Unnamed(vec![ValueOwned::Numeric(NumericValue::I32(number))]),
-            },
-            None => ValueOwned::Enum { variant, fields: widened_fields(fields) },
-        },
-        ValueOwned::Struct { fields } => ValueOwned::Struct { fields: widened_fields(fields) },
-        ValueOwned::Vec(values) => ValueOwned::Vec(all(values)),
-        ValueOwned::Array(values) => ValueOwned::Array(all(values)),
-        ValueOwned::Tuple(values) => ValueOwned::Tuple(all(values)),
-        ValueOwned::Option(Some(value)) => ValueOwned::Option(Some(Box::new(widened(*value)))),
-        ValueOwned::Result(Ok(value)) => ValueOwned::Result(Ok(Box::new(widened(*value)))),
-        ValueOwned::Result(Err(value)) => ValueOwned::Result(Err(Box::new(widened(*value)))),
-        other => other,
-    }
-}
-
-fn widened_fields(fields: FieldsValueOwned) -> FieldsValueOwned {
-    match fields {
-        FieldsValueOwned::Named(fields) => {
-            FieldsValueOwned::Named(fields.into_iter().map(|(name, value)| (name, widened(value))).collect())
-        }
-        FieldsValueOwned::Unnamed(values) => FieldsValueOwned::Unnamed(values.into_iter().map(widened).collect()),
-        FieldsValueOwned::Unit => FieldsValueOwned::Unit,
-    }
-}
-
-/// The number of a quantity's `NumericValue` that is an `i8` or an `i16`.
-fn small(variant: &str, fields: &FieldsValueOwned) -> Option<i32> {
-    let FieldsValueOwned::Unnamed(values) = fields else { return None };
-    match (variant, values.as_slice()) {
-        ("I8", [ValueOwned::Numeric(NumericValue::I8(number))]) => Some(i32::from(*number)),
-        ("I16", [ValueOwned::Numeric(NumericValue::I16(number))]) => Some(i32::from(*number)),
-        _ => None,
-    }
+/// Whether an i32 or a u32 holds `digits`.
+fn is_in_32_bits(digits: i128) -> bool {
+    i32::try_from(digits).is_ok() || u32::try_from(digits).is_ok()
 }
 
 #[cfg(test)]
@@ -516,6 +495,24 @@ mod tests {
         assert_eq!(sent_as("3.3 V"), "3300 mV");
         assert_eq!(sent_as("-0.25 mA"), "-250 µA");
         assert_eq!(sent_as("5 V"), "5 V", "a whole number stays");
+    }
+
+    #[test]
+    fn a_whole_number_past_32_bits_goes_out_in_a_larger_prefix() {
+        assert_eq!(sent_as("5000000000 ns"), "5 s");
+        assert_eq!(sent_as("5500000000 ns"), "5500 ms");
+        assert_eq!(sent_as("5.5 GHz"), "5500000 kHz", "in hertz it is past 32 bits");
+        assert_eq!(sent_as("-2500000000 ns"), "-2500 ms", "below the least i32");
+        assert_eq!(sent_as("4000000000 ns"), "4000000000 ns", "a u32 holds it");
+        assert_eq!(sent_as("5000000001 ns"), "5000000001 ns", "no prefix makes it one of 32 bits");
+    }
+
+    #[test]
+    fn a_number_is_the_one_a_person_wrote() {
+        let number = |text: &str| number_of(&quantity(text)).expect("a number");
+        assert_eq!((number("3.3 V"), number("3.3 mV"), number("3300 mV")), (3.3, 0.0033, 3.3));
+        let none = DynQuantity::new(Prefix::Unit, NumericValue::F32(f32::NAN), quantity("1 V").unit);
+        number_of(&none).expect_err("NaN is no number");
     }
 
     #[test]
@@ -558,7 +555,7 @@ mod tests {
 
     #[test]
     fn a_quantity_by_a_number_keeps_its_unit_and_its_prefix() {
-        let scaled = |text: &str, number: f64, is_over: bool| scaled(&quantity(text), number, is_over);
+        let scaled = |text: &str, number: f64, is_over: bool| scaled(&quantity(text), &NumericValue::F64(number), is_over);
         assert_eq!(scaled("5 mA", 3.0, false).expect("a current").to_string(), "15 mA");
         assert_eq!(scaled("3.3 V", 0.5, false).expect("a voltage").to_string(), "1.65 V");
         assert_eq!(scaled("1 V", 4.0, true).expect("a voltage").to_string(), "0.25 V");
@@ -585,20 +582,5 @@ mod tests {
             None,
             "one too large"
         );
-    }
-
-    #[test]
-    fn a_small_number_below_zero_goes_out_in_32_bits() {
-        let number = |variant: &str, value: NumericValue| ValueOwned::Enum {
-            variant: variant.to_owned(),
-            fields: FieldsValueOwned::Unnamed(vec![ValueOwned::Numeric(value)]),
-        };
-        let quantity = |value: ValueOwned| ValueOwned::Struct {
-            fields: FieldsValueOwned::Named(vec![("value".to_owned(), value)]),
-        };
-        let small = quantity(number("I16", NumericValue::I16(-250)));
-        assert_eq!(widened(small), quantity(number("I32", NumericValue::I32(-250))));
-        let plain = ValueOwned::Numeric(NumericValue::I8(-5));
-        assert_eq!(widened(plain.clone()), plain, "an argument of eight bits stays one");
     }
 }

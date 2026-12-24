@@ -316,11 +316,17 @@ fn the_sweep_plots_a_value_at_each_step() {
     assert_eq!((last.path.as_str(), last.op), (LEVEL, Op::Write(quantity("0 V"))), "VIO goes off at the end");
 }
 
+/// A page of the tracks of a UART, each with whether it still records.
+fn uart_tracks(tracks: &[(&str, bool)], next: Value) -> Result<Value, HostError> {
+    let tracks = tracks.iter().map(|(track, open)| map([("track", text(track)), ("open", Value::Flag(*open))]));
+    Ok(map([("tracks", Value::List(tracks.collect())), ("next", next)]))
+}
+
 #[test]
 fn an_error_on_the_uart_saves_the_second_before_it() {
     let host = host();
-    let track = map([("track", text("rx"))]);
-    host.answer("capture.tracks", Ok(map([("tracks", Value::List(vec![track])), ("next", Value::Unit)])));
+    host.answer("capture.tracks", uart_tracks(&[("old", false), ("rx", true)], text("more")));
+    host.answer("capture.tracks", uart_tracks(&[("older", false)], Value::Unit));
     let timed_out = map([("TimedOut", map([("until", Value::Time(at(60_000)))]))]);
     host.answer("capture.wait_item", Ok(timed_out));
     let item = map([("at", Value::Time(at(70_000))), ("line", text("ERROR no link"))]);
@@ -328,6 +334,7 @@ fn an_error_on_the_uart_saves_the_second_before_it() {
     crate::run(&example("uart_error"), &host).expect("it runs");
 
     let waits = calls_of(&host, "capture.wait_item");
+    assert_eq!(field(&waits[0][0], "tracks"), &Value::List(vec![text("rx")]), "the track that still records");
     let after: Vec<_> = waits.iter().map(|args| field(&args[0], "after").clone()).collect();
     assert_eq!(
         after,
@@ -344,11 +351,39 @@ fn an_error_on_the_uart_saves_the_second_before_it() {
 #[test]
 fn an_ended_recording_ends_the_wait_with_an_error() {
     let host = host();
-    let track = map([("track", text("rx"))]);
-    host.answer("capture.tracks", Ok(map([("tracks", Value::List(vec![track]))])));
+    host.answer("capture.tracks", uart_tracks(&[("rx", true)], Value::Unit));
     host.answer("capture.wait_item", Ok(text("Ended")));
     let fault = crate::run(&example("uart_error"), &host).expect_err("no error came");
     assert_eq!(fault.message, "the recording ended without an error");
+}
+
+#[test]
+fn vio_goes_off_after_a_scan_though_the_bus_does_not() {
+    const LEVEL: &str = "devices.pw0.vio.level";
+    const CONFIGURE: &str = "devices.pw0.i2c[0].i2c_configure";
+    let host = host();
+    host.answer(LEVEL, Ok(Value::Unit));
+    host.answer(LEVEL, Ok(quantity("3.3 V")));
+    host.answer(CONFIGURE, Ok(Value::Unit));
+    host.answer(CONFIGURE, Err(HostError::Failed("Unplugged".to_owned())));
+    host.answer("devices.pw0.i2c[0].i2c_scan", Ok(Value::List(vec![map([("Seven", Value::Integer(0x48))])])));
+    // whether a failure of its end counts as one of the script is not asked here
+    drop(crate::run(&example("i2c_scan"), &host));
+    assert_eq!(host.lines(), ["0x48", "1 found"]);
+    let off = |call: &sw_script::Call| call.path == LEVEL && call.op == Op::Write(quantity("0 V"));
+    assert!(host.calls().iter().any(off), "{:?}", host.calls());
+}
+
+#[test]
+fn a_supply_that_does_not_come_up_is_told() {
+    let host = host();
+    for _ in 0..100 {
+        host.answer("devices.pw0.meter.vbus_plug", Ok(quantity("0 V")));
+    }
+    let fault = crate::run(&example("limits"), &host).expect_err("there is no supply");
+    assert_eq!(fault.message, "the supply did not come up within 2 s");
+    let measured = host.calls().iter().any(|call| call.path == "devices.pw0.meter.reading");
+    assert!(!measured && host.lines().is_empty(), "nothing is measured");
 }
 
 #[test]

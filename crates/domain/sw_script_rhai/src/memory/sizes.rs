@@ -1,5 +1,6 @@
 //! The size of values.
 
+use crate::node::Node;
 use rhai::{Array, Blob, Dynamic, FnPtr, Map};
 use std::collections::BTreeSet;
 use ww_si::Count;
@@ -13,6 +14,9 @@ pub const PLAIN: u64 = 32;
 pub const ENTRY: u64 = 80;
 /// Bytes of a map that is not empty beside its entries: it takes room for eleven at once.
 pub const MAP: u64 = 450;
+
+/// Bytes of a command a script holds beside its path.
+const NODE: u64 = 96;
 
 /// Why values are not walked to their end.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -28,10 +32,8 @@ pub struct Walk {
     pub bytes: u64,
     max: u64,
     /// The captured values seen, by their address: a closure can capture itself.
-    // spirit-level: allow(exact-units-plain-number) addresses, compared and nothing else
     seen: BTreeSet<usize>,
     /// The values met.
-    // spirit-level: allow(exact-units-plain-number) a count of values, turned into steps
     pub values: u64,
     /// Whether a function or a captured value was met: what it holds can change from elsewhere.
     pub is_open: bool,
@@ -88,11 +90,12 @@ impl Walk {
     }
 }
 
-/// The bytes a text or a run of bytes holds; 0 for every other value.
+/// The bytes a text, a run of bytes or a command holds; 0 for every other value.
 pub fn plain(value: &Dynamic) -> u64 {
     let text = value.as_immutable_string_ref().map(|text| text.len());
     let length = text.ok().or_else(|| value.read_lock::<Blob>().map(|bytes| bytes.len()));
-    length.unwrap_or(0) as u64
+    let bytes = length.unwrap_or(0) as u64;
+    value.read_lock::<Node>().map_or(bytes, |node| NODE + node.path().len() as u64)
 }
 
 /// The bytes `value` holds, when at most `max`.

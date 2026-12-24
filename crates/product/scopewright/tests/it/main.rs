@@ -15,6 +15,7 @@ mod demo_loop;
 mod demo_tiles;
 mod desks;
 mod devices;
+mod first_device;
 mod guide;
 mod import;
 mod inputs;

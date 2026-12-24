@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<meta name="scopewright" content="site">
+<link rel="icon" href="data:,">
+<title>Scopewright</title>
+<style>
+body{margin:0;color-scheme:light dark;font:16px/1.5 system-ui,sans-serif}
+p{margin:3em auto;max-width:40em;padding:0 1em}
+</style>
+<p id="loading">Loading Scopewright…</p>
+<noscript><p>Scopewright needs JavaScript and WebAssembly.</p></noscript>
+<script type="module">
+const loading = document.getElementById("loading");
+try {
+  const app = await import("./{app}");
+  await app.default();
+  loading.remove();
+} catch (e) {
+  loading.textContent = "Scopewright could not be loaded: " + e.message;
+}
+</script>
+</html>

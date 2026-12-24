@@ -10,13 +10,13 @@ use crate::item::item;
 use crate::memory::{Looks, Memory, compile_watched};
 use crate::meter::Meter;
 use rhai::grain::{Program, Vm};
-use rhai::{AST, CallFnOptions, Dynamic, Engine, FuncArgs, INT, ImmutableString, Map, NativeCallContext, Position, Scope};
+use rhai::{AST, CallFnOptions, Dynamic, Engine, EvalAltResult, FuncArgs, INT, ImmutableString, Map, NativeCallContext, Position, Scope};
 use std::borrow::Cow;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use sw_api_types::SessionTime;
 use sw_decode_api::{About, BadParams, Decoder, DecoderKind, Input, ItemType, MakeDecoder, NotAnItem, Output, Params, Port, Span};
 use sw_script::head::{Reads, head};
-use sw_script::{Fault, FaultKind, Go, Limits, Value, items};
+use sw_script::{Fault, FaultKind, Go, Limits, Steps, Value, items};
 use ww_api::prelude::SerializeShrinkWrapOwned as _;
 use ww_si::Count;
 use ww_si::units::Item;
@@ -31,8 +31,12 @@ const FINISH: &str = "finish";
 const IN: &str = "in";
 /// Its output.
 const OUT: &str = "items";
-/// Most items one call puts.
+/// Most items a decoder puts for one item of its input.
 const PUT_MAX: usize = 10_000;
+/// Most bytes of them.
+const PUT_BYTES_MAX: usize = 4 * 1_024 * 1_024;
+/// Bytes of text or data in an item that count as one step.
+const STEP_BYTES: usize = 8;
 /// Why a decoder ends at an item that used up its steps.
 const TOO_LONG: &str = "one item took too long";
 /// Why a decoder ends that its host stopped.
@@ -48,37 +52,71 @@ struct Chunk {
     fields: Arc<Map>,
 }
 
-/// What a call put.
+/// What a decoder put.
 #[derive(Default)]
 struct Put {
+    /// Those of the call under way.
     items: Vec<(Span, Vec<u8>)>,
+    /// How many it put for this item of the input, which may take several calls.
+    count: usize,
+    /// Their bytes.
+    bytes: usize,
     /// The start of the last item of all calls.
     last: Option<i64>,
 }
 
-/// Where the script puts its items.
-#[derive(Clone, Default)]
-struct Out(Arc<Mutex<Put>>);
+/// Where the script puts its items, and what counts their work.
+#[derive(Clone)]
+struct Out {
+    put: Arc<Mutex<Put>>,
+    meter: Arc<Meter>,
+}
 
 impl Out {
     fn locked(&self) -> MutexGuard<'_, Put> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.put.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Counts anew: what is put next is for another item of the input.
+    fn begin(&self) {
+        let mut put = self.locked();
+        (put.count, put.bytes) = (0, 0);
     }
 
     fn put(&self, span: Span, title: &str, values: &Map, at: Position) -> Result<(), Failed> {
+        // paid also when the item is refused then: a script may catch that and try again
+        if !self.meter.spend(work(title, values)) {
+            return Err(EvalAltResult::ErrorTerminated(().into(), at).into());
+        }
+        if self.locked().count >= PUT_MAX {
+            return Err(fail(format!("a decoder puts at most {PUT_MAX} items for one item of its input"), at));
+        }
         let item = item(title, values).map_err(|why| fail(why, at))?;
         let bytes = item.to_ww_bytes_owned().map_err(|error| fail(format!("the item does not fit: {error:?}"), at))?;
         let mut put = self.locked();
-        if put.items.len() >= PUT_MAX {
-            return Err(fail(format!("one call puts at most {PUT_MAX} items"), at));
+        if put.bytes.saturating_add(bytes.len()) > PUT_BYTES_MAX {
+            return Err(fail(format!("a decoder puts at most {PUT_BYTES_MAX} bytes for one item of its input"), at));
         }
         if put.last.is_some_and(|last| span.start.get() < last) {
             return Err(fail("an item starts before the one put last: put them in the order of time", at));
         }
         put.last = Some(span.start.get());
+        put.count += 1;
+        put.bytes += bytes.len();
         put.items.push((span, bytes));
         Ok(())
     }
+}
+
+/// The work of an item called `title` with the fields `values`, as steps of the script.
+fn work(title: &str, values: &Map) -> Steps {
+    let size = |value: &Dynamic| {
+        let text = value.as_immutable_string_ref().map_or(0, |text| text.len());
+        text + value.as_blob_ref().map_or(0, |blob| blob.len())
+    };
+    let bytes = values.values().map(size).fold(title.len(), usize::saturating_add);
+    let steps = values.len().saturating_add(bytes.div_ceil(STEP_BYTES));
+    Steps::new(u64::try_from(steps).unwrap_or(u64::MAX))
 }
 
 /// A decoder's text, compiled once for all it makes.
@@ -172,10 +210,11 @@ impl MakeDecoder for Maker {
 
     fn make(&self, _params: &[u8]) -> Result<Box<dyn Decoder>, BadParams> {
         let script = Script::new(&self.text, &self.limits, &self.go).map_err(|fault| BadParams(fault.to_string()))?;
+        let out = Out { put: Arc::default(), meter: Arc::clone(&script.meter) };
         Ok(Box::new(Scripted {
             script,
             this: Map::new().into(),
-            out: Out::default(),
+            out,
             has_started: false,
             state: State::Runs,
         }))
@@ -224,6 +263,7 @@ impl Scripted {
 impl Decoder for Scripted {
     fn feed(&mut self, input: Input<'_>, out: &mut dyn Output) -> Result<(), NotAnItem> {
         let chunks = items::read(self.script.reads, input.item).ok_or(NotAnItem)?;
+        self.out.begin();
         for chunk in chunks {
             let Value::Map(fields) = chunk else { return Err(NotAnItem) };
             let fields: Map = fields.into_iter().map(|(name, value)| (name.into(), crate::value::to_script(value))).collect();
@@ -235,10 +275,12 @@ impl Decoder for Scripted {
 
     fn gap(&mut self, _port: &str, lost: Option<Count<Item, u64>>, out: &mut dyn Output) {
         let lost = lost.map_or(Dynamic::UNIT, |lost| INT::try_from(lost.get()).unwrap_or(INT::MAX).into());
+        self.out.begin();
         self.call(GAP, Some(lost), out);
     }
 
     fn finish(&mut self, out: &mut dyn Output) {
+        self.out.begin();
         self.call(FINISH, None, out);
     }
 

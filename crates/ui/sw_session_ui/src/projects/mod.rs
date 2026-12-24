@@ -76,6 +76,11 @@ impl Projects {
         self.picker.is_none().then_some(NO_DIALOG)
     }
 
+    /// Why the projects folder cannot be shown, or `None` when it can.
+    pub fn folder_blocked(&self) -> Option<&'static str> {
+        cfg!(target_arch = "wasm32").then_some("A browser page has no projects folder: a save is a download")
+    }
+
     /// The recent projects as last read, newest first.
     pub fn recent(&self) -> &[RecentProjectOwned] {
         &self.recent

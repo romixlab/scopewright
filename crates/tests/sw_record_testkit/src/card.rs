@@ -68,14 +68,14 @@ impl Bench {
     pub fn listen(&self, format: Format) -> Listener {
         let reached = block_on(device::reach(self.api.clone(), SOUND.to_owned())).expect("the card is reached");
         let Reached::Up { model: Some(model), .. } = reached else {
-            panic!("the card is connected")
+            unreachable!("the bench connected the card")
         };
         let path = Path::parse("listen", &model).expect("the card listens").wire();
         let args = ListenArgs { format, period: Period::Default, take_over: false };
         let open = PathOp::Open(args.to_ww_bytes_owned().expect("encodes"));
         let answer = block_on(device::request(self.api.clone(), SOUND.to_owned(), path, open)).expect("listens");
         let PathAnswer::Stream { items, .. } = answer else {
-            panic!("the card answers with a stream")
+            unreachable!("`listen` answers an open with a stream")
         };
         Listener { items }
     }

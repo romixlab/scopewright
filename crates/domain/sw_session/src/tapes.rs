@@ -17,6 +17,8 @@ use sw_api_types::{ActViewOwned, ActorId, RunId, SessionTime, TAPE_NAME_MAX, Tap
 use sw_capture::{ActorDefOwned, Capture, CaptureError, Captures};
 use sw_items::i2c::I2cCallOwned;
 use ww_api::prelude::MaxLen;
+use ww_si::Count;
+use ww_si::units::Byte;
 
 /// Most tapes a session holds at once: as many as `session.tapes.list` lists.
 pub const TAPES_MAX: usize = sw_session_api::TAPES_MAX;
@@ -74,6 +76,8 @@ pub struct Tapes {
     pub(crate) aside: Vec<Run>,
     /// The clips of this session, those an undo took off the tapes included (SCR-1).
     pub(crate) clips: std::collections::BTreeMap<RunId, crate::clip::ClipRun>,
+    /// What scripts and agents added to the session ([Self::count_added], SCR-1).
+    pub(crate) added: Count<Byte, u64>,
 }
 
 impl core::fmt::Debug for Tapes {
@@ -103,6 +107,7 @@ impl Tapes {
             stops: Stops::default(),
             aside: Vec::new(),
             clips: std::collections::BTreeMap::new(),
+            added: Count::new(0),
         }
     }
 
@@ -125,9 +130,13 @@ impl Tapes {
     }
 
     /// Goes on from `before`, the same session's tapes in the store it leaves: the runs begun next take nonces none of
-    /// its runs had, as its unsaved results may come along.
-    pub fn go_on_from(&mut self, before: &Self) {
+    /// its runs had, as its unsaved results may come along, and what scripts and agents added stays counted. An edit
+    /// made after the store's last cut can be undone here still, so the clips come along: an undo takes one off the tapes,
+    /// and a redo brings back one that was off them already.
+    pub fn go_on_from(&mut self, before: &mut Self) {
         self.next_nonce = self.next_nonce.max(before.next_nonce);
+        self.clips = core::mem::take(&mut before.clips);
+        self.added = before.added;
     }
 
     /// The tapes read again from a project another process writes ([Captures::open_read]), as it has them now.
@@ -214,6 +223,24 @@ impl Tapes {
             run.seal().map_err(TapeError::Capture)?;
         }
         Ok(())
+    }
+
+    /// Seals what the running recording's tracks hold, for a copy of the store made now: a page's download gets
+    /// nothing later, unlike a file the recording goes on in.
+    ///
+    /// # Errors
+    ///
+    /// [TapeError::Capture] when a chunk cannot be written; the tracks before it are sealed.
+    pub fn seal_recording(&self) -> Result<(), TapeError> {
+        let mut runs = self.tapes.iter().flat_map(|tape| &tape.runs);
+        runs.try_for_each(crate::Run::seal_recorders).map_err(TapeError::Capture)
+    }
+
+    /// The bytes the open runs hold in chunks not sealed yet, a recording's too: [Captures::held] counts a chunk only
+    /// once it is sealed, and one takes up to 1 MiB before that.
+    pub fn open_bytes(&self) -> Count<Byte, u64> {
+        let runs = self.tapes.iter().flat_map(|tape| &tape.runs);
+        Count::new(runs.map(Run::open_bytes).fold(0, u64::saturating_add))
     }
 
     /// The store the tapes are written to.

@@ -30,6 +30,9 @@ impl Default for Reach {
 }
 
 impl Reach {
+    /// Only inside the app's folders.
+    pub const NONE: Self = Self { read_anywhere: false, write_anywhere: false };
+
     /// Whether `access` reaches past the app's folders.
     #[must_use]
     pub const fn anywhere(self, access: Access) -> bool {

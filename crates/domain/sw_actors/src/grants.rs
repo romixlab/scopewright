@@ -47,8 +47,8 @@ impl Grants {
         Ok(id)
     }
 
-    pub(crate) fn revoke(&mut self, id: GrantId) -> Result<(), ActorsError> {
-        if self.keep(|l| l.grant.id != id) {
+    pub(crate) fn revoke(&mut self, id: GrantId, is_seen: impl Fn(ActorId) -> bool) -> Result<(), ActorsError> {
+        if self.keep(|l| l.grant.id != id || !is_seen(l.grant.spec.actor)) {
             Ok(())
         } else {
             Err(ActorsError::UnknownGrant)
@@ -194,8 +194,8 @@ mod tests {
     fn revoking_ends_a_grant() {
         let mut grants = Grants::default();
         let id = grants.add(on_a(GrantEnd::SessionEnd), person().id, at(0)).expect("added");
-        grants.revoke(id).expect("revoked");
-        assert_eq!(grants.revoke(id), Err(ActorsError::UnknownGrant));
+        grants.revoke(id, |_| true).expect("revoked");
+        assert_eq!(grants.revoke(id, |_| true), Err(ActorsError::UnknownGrant));
         grants.add(on_a(GrantEnd::SessionEnd), person().id, at(0)).expect("added");
         grants.revoke_actor(agent().id);
         assert!(grants.list(at(0)).is_empty());

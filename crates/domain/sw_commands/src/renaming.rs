@@ -1,18 +1,24 @@
-//! `session.project.rename` (PLAT-8): an untitled project takes the name, a saved one is renamed on disk.
+//! `session.project.rename` (PLAT-8): an untitled project takes the name, as every project in a browser does; a saved
+//! one is renamed on disk.
 //!
 //! A saved project is saved under the new name in its folder, where the session goes on, then its old project file
 //! and its folder of files are removed. Nothing of the old one goes before the new one is whole.
 
 use crate::calls::{invalid, wrong_state};
+#[cfg(not(target_arch = "wasm32"))]
 use crate::lock::locked;
 use crate::process::Process;
+#[cfg(not(target_arch = "wasm32"))]
 use crate::project::{self, EXTENSION};
 use crate::state::Session;
 use std::sync::Arc;
+#[cfg(not(target_arch = "wasm32"))]
 use sw_capture::project_file;
 use sw_session_api::{SESSION_NAME_MAX, SessionError};
 use wire_weaver::CallContext;
-use wire_weaver::call::{CallError, Error};
+use wire_weaver::call::CallError;
+#[cfg(not(target_arch = "wasm32"))]
+use wire_weaver::call::Error;
 use ww_api::prelude::MaxLen;
 
 type Reply<T> = Result<T, CallError<SessionError>>;
@@ -22,11 +28,23 @@ pub(crate) async fn rename(process: &Arc<Process>, cx: &CallContext, name: &str)
     let name = checked(name)?;
     let session = process.session(cx);
     refuse_unnameable(&session)?;
+    #[cfg(not(target_arch = "wasm32"))]
     let saved = locked(&session.project).as_ref().and_then(|project| project.saved().cloned());
-    let Some(saved) = saved else {
-        session.rename_to(MaxLen::new(name).expect("checked to fit"));
-        return Ok(());
-    };
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(saved) = saved {
+        return on_disk((process, &session), cx, (&name, &saved)).await;
+    }
+    session.rename_to(MaxLen::new(name).expect("checked to fit"));
+    Ok(())
+}
+
+/// Gives the project file `saved` of `session` the name `name`, in its folder.
+#[cfg(not(target_arch = "wasm32"))]
+async fn on_disk(
+    (process, session): (&Arc<Process>, &Arc<Session>),
+    cx: &CallContext,
+    (name, saved): (&str, &project::Saved),
+) -> Reply<()> {
     let old = saved.file().to_path_buf();
     let new = old.with_file_name(format!("{name}.{EXTENSION}"));
     if new == old {
@@ -44,7 +62,7 @@ pub(crate) async fn rename(process: &Arc<Process>, cx: &CallContext, name: &str)
     }
     let text = new.to_str().ok_or_else(|| Error::internal("the new path is not text"))?;
     let layout = crate::layouts::project_layout(process, session.id).await;
-    crate::saving::save(&session, cx, (Some(text), layout)).await?;
+    crate::saving::save(session, cx, (Some(text), layout)).await?;
     project::discard(&old);
     Ok(())
 }

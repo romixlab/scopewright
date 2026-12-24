@@ -359,7 +359,7 @@ impl Table {
     }
 
     /// The name that was meant by the first part of `path` that names nothing: `set_level` for
-    /// `devices.pw0.dac.set_levle`. `None` when nothing is near, or when every part names something.
+    /// `devices.pw0.dac.set_leevl`. `None` when nothing is near, or when every part names something.
     #[must_use]
     pub fn nearest(&self, path: &str) -> Option<String> {
         if path.len() > PATH_MAX {
@@ -378,7 +378,11 @@ impl Table {
                 let is_here = |after: After| matches!(after, After::Name(before) if before == area);
                 let of_language = words(ScriptUse::Program).filter(|word| is_here(word.after)).map(|word| word.name);
                 let names: Vec<&str> = known.iter().map(|below| below.name).chain(of_language).collect();
-                return if names.contains(&name) { None } else { nearest_of(name, names.into_iter()) };
+                return if names.contains(&name) {
+                    None
+                } else {
+                    nearest_of(name, names.into_iter())
+                };
             }
             if !area.is_empty() {
                 area.push('.');

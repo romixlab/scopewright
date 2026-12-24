@@ -2,6 +2,7 @@
 
 use crate::api::Api;
 use crate::check::message;
+use crate::clean_up::CleansUp;
 use crate::control::Control;
 use crate::end::LeftOn;
 use crate::host::Host;
@@ -21,7 +22,7 @@ use std::sync::{Arc, Mutex};
 use sw_api_types::{ActorId, SessionId, SessionTime};
 use sw_script_api::{
     LINES_PAGE_MAX, OutputPageOwned, RUNS_KEPT_MAX, RunProgress, SCRIPT_RUNS_MAX, ScriptErrorOwned, ScriptId, ScriptRevision,
-    ScriptRunEventOwned, ScriptRunId, ScriptRunOwned, ScriptRunStateOwned, ScriptUse, TextPlace,
+    ScriptRunEventOwned, ScriptRunId, ScriptRunOn, ScriptRunOwned, ScriptRunStateOwned, ScriptUse, TextPlace,
 };
 use wire_weaver::call::BoxFuture;
 use ww_api::prelude::MaxLen;
@@ -70,6 +71,8 @@ pub struct RunOf {
     pub actor: ActorId,
     /// Who started it.
     pub started_by: ActorId,
+    /// Where it runs.
+    pub on: ScriptRunOn,
 }
 
 /// All a run starts with.
@@ -90,6 +93,9 @@ pub struct NewRun {
     pub limits: Limits,
     /// What it leaves behind.
     pub at_end: AtEnd,
+    /// Lets it take back what it did also when whoever started it is stopped or left; `None` for a run whose rights
+    /// do not end.
+    pub cleans_up: Option<Arc<dyn CleansUp>>,
     /// Where the output goes that is no longer kept: a folder of the app's data. `None` drops it.
     pub output_folder: Option<PathBuf>,
     /// Dropped as the run ends: what holds the script's connection.
@@ -231,6 +237,7 @@ impl Run {
             steps: shown.steps,
             lines: shown.output.printed(),
             left_on: shown.left_on.list(),
+            on: self.of.on,
         }
     }
 }
@@ -367,6 +374,13 @@ impl Runs {
         }
     }
 
+    /// Stops every run whose calls are recorded as one of `actors`.
+    pub fn stop_those_of(&self, actors: &[ActorId]) {
+        for run in locked(&self.0).runs.values().filter(|run| actors.contains(&run.of.actor)) {
+            run.control.stop();
+        }
+    }
+
     /// At most `limit` lines `run` printed, from `from` on.
     #[must_use]
     pub fn output(&self, run: ScriptRunId, from: Index<Line, u32>, limit: u16) -> Option<OutputPageOwned> {
@@ -488,16 +502,19 @@ impl Drop for Ending<'_> {
 
 /// The work of a run's thread.
 fn work(new: NewRun, run: &Arc<Run>) {
-    let NewRun { text, language, api, table, limits, at_end, keep, .. } = new;
+    let NewRun { text, language, api, table, limits, at_end, cleans_up, keep, .. } = new;
     // the end is told first, then the script's connection leaves
     let _keep = keep;
     let mut ending = Ending { run, at_end, result: None };
-    let own = Arc::new(RunHost::new(run.clone(), (api, table), (limits, at_end)));
+    let own = Arc::new(RunHost::new(run.clone(), (api, table), (limits, cleans_up)));
     let host: Arc<dyn Host> = own.clone();
     // a language that panics is told as such, after the values are back
     let ran = catch_unwind(AssertUnwindSafe(|| language.run(&text, &host, &limits)));
     if at_end == AtEnd::PutBack {
         own.put_back();
+    }
+    if at_end != AtEnd::Nothing {
+        own.tell_unlisted();
     }
     ending.result = ran.ok();
 }

@@ -10,6 +10,9 @@ use ww_si::units::Item;
 
 /// Most bytes of the items a decoder may write for one batch.
 const PUT_BYTES_MAX: usize = 8 * 1_024 * 1_024;
+/// [Engine::feed_part] feeds no more once a step holds one part in this many of what it may: the rest is for what one
+/// item of the input makes.
+const PART: usize = 2;
 
 /// Why a decoder cannot go on.
 #[derive(Debug, Clone, PartialEq)]
@@ -81,9 +84,29 @@ impl Engine {
     ///
     /// [EngineError] when the batch or what the decoder wrote does not fit its ports or a message.
     pub fn feed(&mut self, batch: &[WorkOwned]) -> Result<StepOwned, EngineError> {
+        self.feed_while(batch, |_| true).map(|(step, _)| step)
+    }
+
+    /// Feeds it `batch` until what it wrote is a large part of a step; gives that, and what of `batch` is not fed yet.
+    ///
+    /// # Errors
+    ///
+    /// As [Self::feed], for what one item of the input makes.
+    pub fn feed_part<'b>(&mut self, batch: &'b [WorkOwned]) -> Result<(StepOwned, &'b [WorkOwned]), EngineError> {
+        self.feed_while(batch, |written| written.has_room())
+    }
+
+    /// Feeds it `batch`, its first item at least, while `goes_on` says so of what it wrote.
+    fn feed_while<'b>(
+        &mut self,
+        batch: &'b [WorkOwned],
+        goes_on: impl Fn(&Written<'_>) -> bool,
+    ) -> Result<(StepOwned, &'b [WorkOwned]), EngineError> {
         let mut written = Written::of(&self.kind);
         let mut refused: Count<Item, u64> = Count::new(0);
-        for work in batch {
+        let mut rest = batch;
+        while let Some((work, after)) = rest.split_first() {
+            rest = after;
             match work {
                 WorkOwned::Item { port, start, end, item } => {
                     let port = input(&self.kind, *port)?;
@@ -99,8 +122,11 @@ impl Engine {
             if let Some(why) = self.decoder.stopped() {
                 return Err(stopped(why, written, refused));
             }
+            if !goes_on(&written) {
+                break;
+            }
         }
-        Ok(StepOwned { puts: written.end()?, refused })
+        Ok((StepOwned { puts: written.end()?, refused }, rest))
     }
 
     /// Tells it that nothing more comes.
@@ -153,6 +179,11 @@ impl<'k> Written<'k> {
             bytes: 0,
             failed: None,
         }
+    }
+
+    /// Whether it may take what one more item of the input makes.
+    fn has_room(&self) -> bool {
+        self.puts.len() < PUTS_MAX / PART && self.bytes < PUT_BYTES_MAX / PART
     }
 
     fn take(&mut self, port: &str, span: Span, item: &[u8]) -> Result<(), EngineError> {

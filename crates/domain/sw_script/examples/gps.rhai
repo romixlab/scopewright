@@ -24,9 +24,12 @@ fn feed(chunk, out) {
         let fields = body.split(",");
         let values = #{ fields: fields.len(), ok: told.to_lower() == two(xor(body)) };
         if values.ok && fields[0].ends_with("GGA") && fields.len() > 9 && fields[9] != "" {
-            values.satellites = parse_int(fields[7]);
-            values.height = q(`${fields[9]} m`);
+            // An error ends the decoder for good, and a receiver may leave a field empty.
+            try { values.satellites = parse_int(fields[7]); } catch { }
+            try { values.height = q(`${fields[9]} m`); } catch { }
         }
         out.put(chunk, fields[0], values);
     }
+    // no sentence is that long: this is no text
+    if this.rest.len() > 4096 { this.rest = blob(); }
 }

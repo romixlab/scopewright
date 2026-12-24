@@ -6,9 +6,12 @@ use egui_kittest::kittest::Queryable as _;
 use futures_lite::future::block_on;
 use scopewright::pages::Page;
 use scopewright::session::Session;
+use std::cell::RefCell;
+use std::rc::Rc;
 use std::sync::Arc;
 use sw_devices::FakeHub;
 use sw_fake_device::FakePortwright;
+use sw_hub_testkit::NetworkDevice;
 
 /// A session whose hub finds one Portwright, serial 0A1B.
 fn session() -> TestSession {
@@ -252,4 +255,36 @@ fn the_demo_comes_with_a_dongle_that_says_so() {
     h.get_by_label("Found (2)");
     assert!(h.query_all_by_label(sw_demo_dongle::PRODUCT).next().is_some(), "the list calls it a demo");
     assert!(h.query_all_by_label("Connect").next().is_some(), "the real one is not connected for it");
+}
+
+/// The device a browser page is about opens in its view as the app starts, and no demo loop plays beside it (PLAT-6).
+#[test]
+fn the_device_a_page_is_about_opens_as_the_app_starts() {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(1)
+        .enable_all()
+        .build()
+        .expect("a runtime");
+    let (told, url) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("a runtime");
+        tokio::task::LocalSet::new().block_on(&runtime, async {
+            let device = NetworkDevice::start();
+            told.send(device.url()).expect("the test waits for it");
+            std::future::pending::<()>().await;
+        });
+    });
+    let url = url.recv().expect("the device started");
+    let mut h = app_on(TestSession::new("roman", [1; 16]));
+    let (ctx, handle) = (h.ctx.clone(), runtime.handle().clone());
+    let opened = Rc::new(RefCell::new(None));
+    let hears = Rc::clone(&opened);
+    let spawn = Arc::new(move |work| drop(handle.spawn(work)));
+    h.state_mut().open_device_at(&ctx, &url, spawn, move |told| {
+        *hears.borrow_mut() = Some(told.map_err(str::to_owned));
+    });
+    crate::keep::until(&mut h, "an answer about the device", |_| opened.borrow().is_some());
+    assert_eq!(*opened.borrow(), Some(Ok(())));
+    crate::keep::until(&mut h, "the device's view", |h| h.query_by_label_contains("HubTestDevice").is_some());
+    assert!(h.query_by_label("Demo playing").is_none());
 }

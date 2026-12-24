@@ -9,9 +9,9 @@ fn analyse(input, settings) {
     while from < input.end {
         let to = from + q("1 s");
         // A second without a sample gets no value: its mean is an error.
-        try {
-            means.put(from, input.mean(from, to));
-        } catch { }
+        let mean = ();
+        try { mean = input.mean(from, to); } catch { }
+        if mean != () { means.put(from, mean); }
         from = to;
     }
 }

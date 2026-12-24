@@ -3,10 +3,12 @@
 
 on_end(|| { pw0.plug.vbus_mode = "ForceOff"; });
 pw0.plug.vbus_mode = #{ ForceOn: #{ max_voltage: q("5.5 V") } };
+let is_on = false;
 for attempt in 0..100 {
     sleep(q("20 ms"));
-    if pw0.meter.vbus_plug > q("4.5 V") { break; }
+    if pw0.meter.vbus_plug > q("4.5 V") { is_on = true; break; }
 }
+if !is_on { throw "the supply did not come up within 2 s"; }
 // the inrush current is over
 sleep(q("200 ms"));
 

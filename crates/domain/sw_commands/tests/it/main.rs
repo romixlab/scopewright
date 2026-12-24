@@ -38,6 +38,7 @@ mod moved;
 mod moves;
 mod observed;
 mod onto;
+mod page_files;
 mod pictures;
 mod project;
 mod quitting;

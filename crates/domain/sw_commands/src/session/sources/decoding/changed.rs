@@ -78,6 +78,14 @@ impl Following {
         }
     }
 
+    /// Takes the jobs that failed or were ended with the text before off the session's list: the new text starts clean.
+    pub(super) fn forget_jobs(&mut self, session: &Session) {
+        for job in self.unsettled.drain(..) {
+            session.work.jobs().forget(job);
+        }
+        session.note(ChangeKind::Jobs);
+    }
+
     /// Tells why the text decodes nothing, as a job that failed; with every job of the session running, the next look
     /// tries again.
     pub(super) fn tell(&mut self, session: &Session) {
@@ -87,6 +95,7 @@ impl Following {
         match started {
             Ok((job, _)) => {
                 session.work.jobs().end(job, Ended::Failed(&why));
+                self.unsettled.push(job);
                 session.note(ChangeKind::Jobs);
             }
             Err(Busy) => self.untold = Some(why),

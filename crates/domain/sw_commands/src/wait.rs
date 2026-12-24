@@ -1,7 +1,8 @@
 //! `capture.wait_item`: the next item that passes a filter (SCR-1).
 //!
 //! A wait looks at its tracks, then sleeps until the store tells that something changed, and looks at what came since.
-//! It holds no session while it sleeps, so a project closes under it.
+//! It holds no session while it sleeps, so a project closes under it. An item may be written out of order, at a time
+//! the wait has looked at: a look counts the items there and reads them again once there are more.
 
 use crate::Clock;
 use crate::calls::invalid;
@@ -17,13 +18,15 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Weak};
 use sw_api_types::{RunId, SessionTime, TrackRef};
 use sw_capture::Tick;
-use sw_capture::eventfull_store::Subscription;
+use sw_capture::eventfull_store::{StoreError, Subscription};
 use sw_capture_api::{
-    CaptureError, Detail, FieldOp, ItemFilterOwned, ItemViewOwned, SCAN_MAX, WAIT_MAX, WAITS_MAX, WaitSpecOwned, WaitedOwned,
+    CaptureError, Detail, FieldOp, ItemFilterOwned, ItemViewOwned, SCAN_MAX, TrackKind, WAIT_MAX, WAITS_MAX, WaitSpecOwned, WaitedOwned,
 };
+use sw_reader::PlacedItem;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
-use ww_si::{Millis, Nanos};
+use ww_si::units::Item;
+use ww_si::{Count, Millis, Nanos};
 
 /// Shortest time between two looks of one wait, however often its tracks grow.
 const LOOK_EVERY: Millis<u32> = Millis::new(10);
@@ -175,10 +178,74 @@ struct Search {
 /// One track of a wait.
 struct Named {
     track: TrackRef,
-    /// Each of its items that starts before this was looked at.
-    from: SessionTime,
+    /// The items that start before this do not count.
+    after: Tick,
+    /// Before this only a late item can still come.
+    settled: Tick,
+    /// Each item that started before this at the last look was looked at.
+    from: Tick,
+    /// How many late items there were from `after` to `settled`.
+    late: Count<Item, u64>,
+    /// How many items there were from `settled` to `from`.
+    unsettled: Count<Item, u64>,
+    /// Where the next wait goes on.
+    until: Tick,
     /// It was recorded still at the last look.
     open: bool,
+}
+
+impl Named {
+    fn new(track: TrackRef, after: Tick) -> Self {
+        Self {
+            track,
+            after,
+            settled: after,
+            from: after,
+            late: Count::new(0),
+            unsettled: Count::new(0),
+            until: after,
+            open: true,
+        }
+    }
+
+    /// The first item of `opened`, its track, that passes `test`, starts before `end` and was not looked at. Goes on
+    /// after the last item when there is none.
+    fn look(&mut self, opened: &Opened<'_>, end: Tick, test: Test<'_>) -> Reply<Option<(Tick, ItemViewOwned)>> {
+        if opened.reader.count_late(&(self.after..self.settled)) > self.late {
+            let late = self.after..self.settled.min(end);
+            let found = first_of(opened, opened.reader.late_items(&late), test)?;
+            if found.is_some() {
+                return Ok(found);
+            }
+        }
+        let unsettled = opened.reader.count(&(self.settled..self.from)).map_err(|error| unread(&error))?;
+        let from = if unsettled > self.unsettled { self.settled } else { self.from };
+        let found = first_in(opened, &(from..end), test)?;
+        if found.is_none() {
+            self.go_on(opened).map_err(|error| unread(&error))?;
+        }
+        Ok(found)
+    }
+
+    /// Goes on after the last item of `opened`.
+    fn go_on(&mut self, opened: &Opened<'_>) -> Result<(), StoreError> {
+        if let Some(last) = opened.reader.last_at(Tick(i64::MAX))? {
+            // the next one may start with the last one, or right after it
+            self.from = self.from.max(last.start);
+        }
+        if let Some(settled) = opened.reader.last_final()? {
+            self.settled = self.settled.max(settled).min(self.from);
+        }
+        self.late = opened.reader.count_late(&(self.after..self.settled));
+        self.unsettled = opened.reader.count(&(self.settled..self.from))?;
+        // no state is ever final: a next wait that began at the first one would read each again
+        self.until = if opened.info.kind == TrackKind::State {
+            self.from
+        } else {
+            self.settled
+        };
+        Ok(())
+    }
 }
 
 impl Search {
@@ -186,15 +253,15 @@ impl Search {
         let mut tracks: Vec<Named> = Vec::with_capacity(wait.tracks.len());
         for track in wait.tracks.iter() {
             if !tracks.iter().any(|named| named.track == *track) {
-                tracks.push(Named { track: *track, from, open: true });
+                tracks.push(Named::new(*track, tick(from)));
             }
         }
         Self { filter: wait.filter.clone(), detail: wait.detail, tracks }
     }
 
-    /// The time before which each item of each track that may still grow was looked at.
+    /// Where the next wait goes on: before it each item of each track that may still grow was looked at.
     fn until(&self) -> SessionTime {
-        let open = self.tracks.iter().filter(|named| named.open).map(|named| named.from).min();
+        let open = self.tracks.iter().filter(|named| named.open).map(|named| time(named.until)).min();
         // a wait whose tracks all ended has ended itself
         open.unwrap_or_else(|| SessionTime::new(Nanos::new(i64::MAX)))
     }
@@ -209,14 +276,9 @@ impl Search {
             let opened = Opened::new(&placed)?;
             named.open = opened.info.open && !ended;
             let end = first.as_ref().map_or(Tick(i64::MAX), |(start, _)| *start);
-            let found = first_in(&opened, &(tick(named.from)..end), &self.filter, self.detail)?;
-            if found.is_some() {
-                first = found;
-                continue;
-            }
-            if let Some(last) = opened.reader.last_at(Tick(i64::MAX)).map_err(|error| unread(&error))? {
-                // the next one may start with the last one, or right after it
-                named.from = named.from.max(time(last.start));
+            let test = Test { filter: &self.filter, detail: self.detail };
+            if let Some(found) = named.look(&opened, end, test)? {
+                first = Some(found);
             }
         }
         Ok(match first {
@@ -232,24 +294,40 @@ fn has_ended(session: &Session, run: RunId) -> bool {
     session.tapes().run(run).is_some_and(|(_, run)| run.end().is_some())
 }
 
-/// The first item of `opened` in `range` that passes `filter`, and when it starts.
-///
-/// # Errors
-///
-/// [LimitError::TooMany] when none of the first [SCAN_MAX] passes and there are more.
-fn first_in(opened: &Opened<'_>, range: &Range<Tick>, filter: &ItemFilterOwned, detail: Detail) -> Reply<Option<(Tick, ItemViewOwned)>> {
+/// Which item a wait takes, and how it answers it.
+#[derive(Clone, Copy)]
+struct Test<'a> {
+    filter: &'a ItemFilterOwned,
+    detail: Detail,
+}
+
+/// The first item of `opened` in `range` that passes `test`, and when it starts.
+fn first_in(opened: &Opened<'_>, range: &Range<Tick>, test: Test<'_>) -> Reply<Option<(Tick, ItemViewOwned)>> {
     if range.is_empty() {
         return Ok(None);
     }
     let items = opened.reader.items(range).map_err(|error| unread(&error))?;
+    first_of(opened, items, test)
+}
+
+/// The first of `items`, of the track `opened`, that passes `test`, and when it starts.
+///
+/// # Errors
+///
+/// [LimitError::TooMany] when none of the first [SCAN_MAX] passes and there are more.
+fn first_of(
+    opened: &Opened<'_>,
+    items: impl Iterator<Item = Result<PlacedItem, StoreError>>,
+    test: Test<'_>,
+) -> Reply<Option<(Tick, ItemViewOwned)>> {
     for (nth, item) in items.enumerate() {
         if nth >= SCAN_MAX {
             return Err(CallError::Api(too_many(SCAN_MAX)));
         }
         let item = item.map_err(|error| unread(&error))?;
         let value = opened.decoder.decode(&item);
-        if item_passes(filter, &value) {
-            return Ok(Some((item.start, opened.view(&item, &value, detail).0)));
+        if item_passes(test.filter, &value) {
+            return Ok(Some((item.start, opened.view(&item, &value, test.detail).0)));
         }
     }
     Ok(None)

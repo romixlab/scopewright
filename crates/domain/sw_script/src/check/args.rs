@@ -287,7 +287,11 @@ mod tests {
         let table = crate::fake_table();
         let has_over = |command: &&Command| command.args().contains(&"over");
         let reading = table.iter().find(has_over).expect("`session.inputs.reading` has a time in ms");
-        let given: Vec<_> = reading.args().into_iter().map(|arg| if arg == "over" { number("500") } else { Written::Other }).collect();
+        let given: Vec<_> = reading
+            .args()
+            .into_iter()
+            .map(|arg| if arg == "over" { number("500") } else { Written::Other })
+            .collect();
         let said = wrong(reading, &given);
         assert!(said.len() == 1 && said[0].contains("`q(\"500 ms\")`"), "500 s is 1000 times too much: {said:?}");
     }
@@ -333,8 +337,8 @@ mod tests {
     fn a_wrong_name_of_an_argument_is_named() {
         let map = |key: &str| [Written::Map(vec![(key.to_owned(), Written::Other)])];
         assert!(wrong(&one_argument(false), &map("level")).is_empty(), "the right name");
-        let said = wrong(&one_argument(false), &map("levle"));
-        assert!(said.len() == 1 && said[0].contains("`levle`") && said[0].contains("`level`"), "{said:?}");
+        let said = wrong(&one_argument(false), &map("leevl"));
+        assert!(said.len() == 1 && said[0].contains("`leevl`") && said[0].contains("`level`"), "{said:?}");
     }
 
     #[test]

@@ -117,7 +117,7 @@ fn give_name_back(folder: &Path, aside: &Path, joining: &Path) {
 fn go_on(session: &Session, mut tapes: Tapes, (left, unsaved): (&Captures, UnsavedRuns)) {
     sw_jobs::adopt_unsaved(tapes.captures(), unsaved, session.memory_max());
     let mut now = session.tapes();
-    tapes.go_on_from(&now);
+    tapes.go_on_from(&mut now);
     *now = tapes;
     session.swapped(&now);
     drop(now);
