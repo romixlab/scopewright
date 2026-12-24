@@ -35,11 +35,11 @@ impl<'a> ExportsLevel<'a> {
     }
 
     /// The format called `id`, and how it writes with `settings` over those of `session`'s project and the program.
-    fn how(&self, session: &Session, id: &str, settings: ExportSettings) -> Reply<(&'static dyn Format, Options)> {
+    fn how(&self, session: &Session, id: &str, settings: ExportSettings) -> Reply<(Format, Options)> {
         let format = sw_export::format(id).ok_or_else(|| refused(ExportRefused::UnknownFormat))?;
         let project = session.tapes().export_settings();
         let under = sw_export::known(project).over(self.program());
-        let options = sw_export::options(sw_export::known(settings).over(under), format.info()).map_err(refused)?;
+        let options = sw_export::options(sw_export::known(settings).over(under), &format).map_err(refused)?;
         Ok((format, options))
     }
 
@@ -67,7 +67,7 @@ impl sw_session_api::exports::Exports for ExportsLevel<'_> {
     async fn set_project_settings(&self, cx: &CallContext, settings: ExportSettings) -> Reply<()> {
         let session = self.area.session(cx);
         let format = sw_export::format(CHECKED).ok_or_else(|| Error::internal("the CSV writer is gone"))?;
-        sw_export::options(sw_export::known(settings).over(self.program()), format.info()).map_err(refused)?;
+        sw_export::options(sw_export::known(settings).over(self.program()), &format).map_err(refused)?;
         session.change_tapes(|tapes| tapes.set_export_settings(settings)).map_err(tape_error)?;
         // the project has something new to save
         self.area.process.note(ChangeKind::Sessions);
@@ -87,7 +87,7 @@ impl sw_session_api::exports::Exports for ExportsLevel<'_> {
         let origin = origin(&session, &what);
         let work = move || {
             let mut source = sw_export::open(&captures, &what, &origin).map_err(not_opened)?;
-            sw_export::preview(&mut *source, format, options).map_err(not_written)
+            sw_export::preview(&mut *source, &format, &options).map_err(not_written)
         };
         crate::host::blocking(&*session.tasks, TASK, work).await?
     }
@@ -99,7 +99,7 @@ impl sw_session_api::exports::Exports for ExportsLevel<'_> {
         let origin = origin(&session, &what);
         let work = move || {
             let mut source = sw_export::open(&captures, &what, &origin).map_err(not_opened)?;
-            sw_export::text(&mut *source, options).map_err(|error| match error {
+            sw_export::text(&mut *source, &options).map_err(|error| match error {
                 TextError::TooLong(why) => refused(why),
                 TextError::Export(error) => not_written(error),
             })
@@ -122,7 +122,7 @@ impl sw_session_api::exports::Exports for ExportsLevel<'_> {
             let session = self.area.session(cx);
             let (format, options) = self.how(&session, &format, settings)?;
             sw_export::check(session.tapes().captures(), &what).map_err(not_opened)?;
-            let path = job::file(self.area.process, cx, (&path.0, format.info().extension), replace)?;
+            let path = job::file(self.area.process, cx, (&path.0, format.extension()), replace)?;
             let origin = origin(&session, &what);
             job::start(&session, self.area.me(cx)?, job::Plan { what, format, options, path, replace, origin })
         }
@@ -194,7 +194,7 @@ mod job {
     /// An export to write.
     pub(super) struct Plan {
         pub(super) what: ExportWhatOwned,
-        pub(super) format: &'static dyn Format,
+        pub(super) format: Format,
         pub(super) options: Options,
         /// The file, resolved for the caller.
         pub(super) path: PathBuf,
@@ -269,7 +269,7 @@ mod job {
             }
             ControlFlow::Continue(())
         };
-        sw_export::export(&mut *source, plan.format, plan.options, &plan.path, &pace)
+        sw_export::export(&mut *source, &plan.format, &plan.options, &plan.path, &pace)
             .map(|_| ())
             .map_err(Failed::Write)
     }
