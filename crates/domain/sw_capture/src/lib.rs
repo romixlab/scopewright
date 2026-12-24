@@ -11,6 +11,7 @@
 //! sound card's.
 
 mod batched;
+mod bytes;
 mod carried;
 mod clocks;
 mod compare;
@@ -27,20 +28,17 @@ mod stamp;
 
 use eventfull_core::{ProducerOwned, RunRecordOwned, TypedItemOwned};
 use eventfull_store::{
-    CloseAs, EventsWriter, MEMORY_PIECE_BYTES_MAX, MemoryBound, RunOptions, SeriesChain, SeriesWriter, Store, StoreError, StoreOptions,
-    StoreWriter, describe,
+    CloseAs, EventsWriter, MEMORY_PIECE_BYTES_MAX, MemoryBound, ProjectOptions, RunOptions, SeriesChain, SeriesWriter, Store, StoreError,
+    StoreOptions, StoreWriter, describe,
 };
 use eventfull_time::ClockError;
+#[cfg(not(target_arch = "wasm32"))]
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, PoisonError, RwLock};
 use ww_si::Count;
 use ww_si::exact_units::{Bytes, Ratio64};
 use ww_si::units::Byte;
 use ww_version::{FullVersion, FullVersionOwned, VersionOwned};
-#[cfg(not(target_arch = "wasm32"))]
-use {
-    eventfull_store::ProjectOptions,
-    std::path::{Path, PathBuf},
-};
 
 use carried::Carried;
 pub use clocks::{Placement, RunPlace, SessionClock, WALL_CLOCK, is_estimated};
@@ -181,29 +179,22 @@ impl Captures {
     /// A store in memory for a session, its runs on `clock` and its calls made in session `session` of the app's actor.
     /// It holds at most `bytes_max`; then, unless it `drops`, it refuses data until it spills ([Self::spill]). One
     /// that `drops` lets its oldest pieces go instead, counted in [Held::dropped] and read as evicted holes; once
-    /// spilled it keeps every piece. Natively its ids and wall times are unique, as its data may outlive the process.
+    /// spilled it keeps every piece. Its ids and wall times are unique, as its data may outlive the process.
     ///
     /// # Errors
     ///
     /// [CaptureError] when the store or the clock cannot be made, such as a `bytes_max` below eventfull's least.
     pub fn kept(bytes_max: Count<Byte, u64>, drops: bool, session: u64, clock: SessionClock) -> Result<Self, CaptureError> {
         let actor = Actor { id: APP, session };
-        let bound = if drops {
-            MemoryBound::dropping(bytes_max.get())
-        } else {
-            MemoryBound::keeping(bytes_max.get(), bytes_max.get())
-        };
-        #[cfg(not(target_arch = "wasm32"))]
-        let mut options = StoreOptions::new(ProjectOptions::new(actor, PRODUCER));
-        // The browser has no disk to spill to, and no wall clock the store reads.
-        #[cfg(target_arch = "wasm32")]
-        let mut options = StoreOptions::deterministic();
-        // A piece's summaries are read once it is cut: cut as a store that drops does, not at an eighth of the bound.
-        options.project.cut.bytes = Bytes::new(MEMORY_PIECE_BYTES_MAX);
-        let mut kept = Self::on(Store::memory(options, bound)?, actor, clock, None)?;
-        kept.memory_max = Some(bytes_max);
-        kept.drops = drops;
-        Ok(kept)
+        let store = Store::memory(kept_options(actor), kept_bound(bytes_max, drops))?;
+        Ok(Self::on(store, actor, clock, None)?.keeping(bytes_max, drops))
+    }
+
+    /// These captures, told what their store in memory was bounded by.
+    fn keeping(mut self, bytes_max: Count<Byte, u64>, drops: bool) -> Self {
+        self.memory_max = Some(bytes_max);
+        self.drops = drops;
+        self
     }
 
     /// A store of [Self::kept] that drops its oldest pieces at its most.
@@ -449,6 +440,23 @@ impl Captures {
     pub fn define_actor(&self, actor: ActorDefOwned) -> Result<(), CaptureError> {
         self.store.call(CallOwned::DefineActor(actor))?;
         Ok(())
+    }
+}
+
+/// The options of a store kept in memory, its calls made by `actor`.
+fn kept_options(actor: Actor) -> StoreOptions {
+    let mut options = StoreOptions::new(ProjectOptions::new(actor, PRODUCER));
+    // A piece's summaries are read once it is cut: cut as a store that drops does, not at an eighth of the bound.
+    options.project.cut.bytes = Bytes::new(MEMORY_PIECE_BYTES_MAX);
+    options
+}
+
+/// The bound of a store kept in memory: at most `bytes_max`, where it `drops` its oldest pieces or refuses data.
+fn kept_bound(bytes_max: Count<Byte, u64>, drops: bool) -> MemoryBound {
+    if drops {
+        MemoryBound::dropping(bytes_max.get())
+    } else {
+        MemoryBound::keeping(bytes_max.get(), bytes_max.get())
     }
 }
 

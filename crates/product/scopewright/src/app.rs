@@ -9,6 +9,7 @@ mod agents;
 mod closed;
 mod lassoed;
 mod opened;
+mod paged;
 mod photographed;
 mod placing;
 mod quit;
@@ -32,6 +33,7 @@ use crate::names::DISPLAY_NAME;
 use crate::pages::{self, Page, SOURCES_TOOL};
 use crate::pictures::Pictures;
 use crate::project_window::{First, Placed, ProjectWindow};
+use crate::reach::Reaching;
 use crate::session::Session;
 use crate::settings::Layered;
 use crate::window::{Asked, Window, anchored};
@@ -45,6 +47,11 @@ use sw_session_ui::{Dialogs, Folders, PickKind, Picker, ProjectTabs};
 
 /// The app's icon, also its mark in the top bar.
 const ICON_PNG: &[u8] = include_bytes!("../assets/icon_256.png");
+
+/// The longest one frame writes to the sessions' stores: a page has no thread for it, and a frame drawn at 60 Hz has
+/// 16 ms. What stays queued is written in the next frames.
+#[cfg(target_arch = "wasm32")]
+const STORE_WRITES_MAX: exact_units::Millis<u32> = exact_units::Millis::new(4);
 
 /// What the user configured; persisted between runs through eframe storage (`app.ron`).
 #[derive(Default, serde::Serialize, serde::Deserialize)]
@@ -124,6 +131,8 @@ pub struct App {
     waiting: Waiting,
     /// Transient: the widgets the layout gains, such as a device's view an agent opened, each opened as a tab.
     opener: Opener,
+    /// Transient: the connection of the page's device as the app starts (PLAT-6).
+    reaching: Reaching,
     guard: Option<StartupGuard>,
     /// Transient: a close of the main window that asks about the unsaved projects first (PLAT-8).
     quitting: Option<quit::Quitting>,
@@ -186,7 +195,7 @@ impl App {
         let found = session.find_devices();
         #[cfg(not(target_arch = "wasm32"))]
         let mcp = layered.settings().mcp;
-        let mut app = Self::with_session(cc, guard, options, (session, calls), layered);
+        let app = Self::with_session(cc, guard, options, (session, calls), layered);
         if let Some(error) = no_project {
             app.warn(error);
         }
@@ -194,7 +203,11 @@ impl App {
             app.warn(format!("No device is found: the port to the WireWeaver hub did not start: {error}"));
         }
         #[cfg(not(target_arch = "wasm32"))]
-        app.take_agents(mcp, sw_serve::socket_dir());
+        let app = {
+            let mut app = app;
+            app.take_agents(mcp, sw_serve::socket_dir());
+            app
+        };
         // a test's app, made from a session, has no 3D mouse: it would reach the system's spacenavd
         #[cfg(unix)]
         crate::puck::Puck::start_default(&cc.egui_ctx);
@@ -226,6 +239,7 @@ impl App {
         commands.set_widget_kinds(sw_panels::widget_kinds().map(|known| known.kind.to_owned()));
         #[cfg(not(target_arch = "wasm32"))]
         let picker = Some(Arc::new(sw_session_ui::Dialog) as Arc<dyn Picker>);
+        // the page gives its own: [App::use_page]
         #[cfg(target_arch = "wasm32")]
         let picker: Option<Arc<dyn Picker>> = None;
         let (arrangements, arranger) = Arrangements::new(&cc.egui_ctx);
@@ -263,6 +277,7 @@ impl App {
             settings,
             layered,
             opener,
+            reaching: Reaching::default(),
             session,
             waiting,
             guard,
@@ -278,29 +293,6 @@ impl App {
             session_given,
             _logo: logo,
         }
-    }
-
-    /// Takes agents on a socket in `dir` when `settings` turns it on; a socket that does not open is a warning. A
-    /// change of the settings later closes it and takes agents again with the new ones.
-    #[cfg(not(target_arch = "wasm32"))]
-    pub fn take_agents(&mut self, settings: sw_settings::McpSettings, dir: std::io::Result<std::path::PathBuf>) {
-        if let Some(old) = self.agents.take() {
-            old.close();
-        }
-        let dir = match dir {
-            Ok(dir) => dir,
-            Err(error) => return self.warn(format!("Agents cannot connect: {}", sw_serve::HostError::Folder(error))),
-        };
-        self.agents_on = Some((dir.clone(), settings));
-        if !settings.socket {
-            return self.tell_tiles();
-        }
-        let host = self.session.take_agents(settings, &dir);
-        match host {
-            Ok(host) => self.agents = Some(host),
-            Err(error) => self.warn(format!("Agents cannot connect: {error}")),
-        }
-        self.tell_tiles();
     }
 
     /// Shows `text` as a warning in the bottom bar's messages.
@@ -327,6 +319,9 @@ impl App {
                 Ok(opened) => self.open_gained(opened),
                 Err(error) => self.warn(error),
             }
+        }
+        for error in self.reaching.failed() {
+            self.warn(format!("The page's device: {error}"));
         }
         self.reveal_asked();
     }
@@ -364,9 +359,7 @@ impl App {
         self.session.commands().use_analysis_settings(self.layered.settings().analysis);
         self.session.commands().use_export_settings(self.layered.settings().exports);
         self.session.commands().use_agents_settings(self.layered.settings().agents());
-        self.session
-            .commands()
-            .use_scripts(Arc::new(sw_script_rhai::Rhai), self.layered.settings().scripts());
+        start::give_scripts(self.session.commands(), &self.layered);
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(updates) = self.main.updates.as_mut() {
             updates.follow(self.layered.settings().updates);
@@ -530,6 +523,10 @@ impl eframe::App for App {
             window.logic(ctx);
         }
         self.main.close_outlived();
+        #[cfg(target_arch = "wasm32")]
+        if sw_capture::eventfull_store::write_queued(STORE_WRITES_MAX.into()) {
+            ctx.request_repaint();
+        }
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {

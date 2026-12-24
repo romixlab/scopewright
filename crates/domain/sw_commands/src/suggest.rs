@@ -6,33 +6,52 @@
 
 use crate::lock::locked;
 use crate::process::Process;
-use crate::project::{self, EXTENSION, NO_FILES};
+use crate::project::EXTENSION;
 use crate::state::Session;
-use std::path::{Path, PathBuf};
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::{SystemTime, UNIX_EPOCH};
 use sw_api_types::RunId;
 use sw_capture::eventfull_store::Store;
-use sw_capture::project_file;
 use sw_session::{RunKind, Tape};
-use sw_session_api::{PROJECT_PATH_MAX, ProjectPathOwned, SessionError};
-use wire_weaver::call::{CallError, Error};
-use ww_api::prelude::MaxLen;
+#[cfg(target_arch = "wasm32")]
+use web_time::{SystemTime, UNIX_EPOCH};
 use ww_si::exact_units::{Rounding, prefix::One, units::Day};
 use ww_si::{Days, Secs};
+#[cfg(not(target_arch = "wasm32"))]
+use {
+    crate::project::{self, NO_FILES},
+    std::path::{Path, PathBuf},
+    sw_capture::project_file,
+    sw_session_api::{PROJECT_PATH_MAX, ProjectPathOwned, SessionError},
+    wire_weaver::call::{CallError, Error},
+    ww_api::prelude::MaxLen,
+};
 
 /// The name of a session with neither a file nor a device.
 const NAMELESS: &str = "session";
 /// How many numbered names are tried before the suggestion gives up.
+#[cfg(not(target_arch = "wasm32"))]
 const TRIES_MAX: u32 = 99;
 
+/// The file name a page gives the download of `session`: named as the module says, in no folder.
+pub(crate) fn file_name(process: &Process, session: &Session) -> String {
+    format!("{}.{EXTENSION}", stem(process, session))
+}
+
+/// The name for `session` without its extension.
+fn stem(process: &Process, session: &Session) -> String {
+    session.given_name().unwrap_or_else(|| format!("{}-{}", first_name(process, session), today()))
+}
+
 /// A free path in the projects folder for `session`: see the module.
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn path(process: &Process, session: &Session) -> Result<ProjectPathOwned, CallError<SessionError>> {
     let folders = locked(&process.folders).clone().ok_or_else(|| Error::unavailable(NO_FILES))?;
     let folder = folders.projects();
     // A save dialog opens in the folder only once it is there: elsewhere Windows opens the last folder it used.
     std::fs::create_dir_all(&folder).map_err(|error| project::io("made", &error))?;
-    let stem = session.given_name().unwrap_or_else(|| format!("{}-{}", first_name(process, session), today()));
-    let free = free(&folder, &stem).ok_or_else(|| project::io("named", &std::io::Error::other("every numbered name is taken")))?;
+    let free = free(&folder, &stem(process, session))
+        .ok_or_else(|| project::io("named", &std::io::Error::other("every numbered name is taken")))?;
     let text = free.to_str().ok_or_else(|| Error::internal("the projects folder's path is not text"))?;
     let text = MaxLen::<String, PROJECT_PATH_MAX>::new(text.to_owned())
         .map_err(|_too_long| Error::internal(format!("the path {text} is longer than {PROJECT_PATH_MAX} bytes")))?;
@@ -52,7 +71,14 @@ fn first_name(process: &Process, session: &Session) -> String {
     file.or_else(recorded).or_else(mounted).or_else(bound).unwrap_or_else(|| NAMELESS.to_owned())
 }
 
+/// The build for the browser reads no sound files, so no run is named by one.
+#[cfg(target_arch = "wasm32")]
+fn file_of(_store: &Store, _run: RunId) -> Option<String> {
+    None
+}
+
 /// The name without its extension of the sound file opened as `run`; `None` for a run the store cannot describe.
+#[cfg(not(target_arch = "wasm32"))]
 fn file_of(store: &Store, run: RunId) -> Option<String> {
     let described = store.described(run).ok()?;
     let sound = described.tracks.values().find(|def| sw_sound::is_sound(def))?;
@@ -63,6 +89,7 @@ fn file_of(store: &Store, run: RunId) -> Option<String> {
 
 /// `folder/stem.wwt`, or the first of `stem-2.wwt` to `stem-99.wwt` free with its folder of files; one that cannot
 /// be looked up counts as taken.
+#[cfg(not(target_arch = "wasm32"))]
 fn free(folder: &Path, stem: &str) -> Option<PathBuf> {
     let named = |name: String| folder.join(name).with_extension(EXTENSION);
     std::iter::once(named(stem.to_owned()))

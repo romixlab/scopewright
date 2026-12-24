@@ -7,6 +7,7 @@
 //! panel in the app's tiles.
 
 mod firmware;
+mod first;
 mod list;
 mod model;
 mod roles;
@@ -20,7 +21,7 @@ use std::collections::BTreeSet;
 use sw_api::sw_devices_api::DeviceInfoOwned;
 use sw_api::sw_session_api::ChangeKind;
 use sw_panels::{Changes, Failed};
-use ve_basics::calls::im_promise::{Failure, Spec};
+use ve_basics::calls::im_promise::{Failure, Promise, Spec};
 use ve_basics::calls::{Feed, Full};
 use ve_theme::Tone;
 use ve_theme::loading::SkeletonRows;
@@ -41,6 +42,16 @@ const READING_ROWS: usize = 3;
 
 /// How long after a read that failed the panel reads again.
 const RETRY: Millis<u32> = Millis::new(1_000);
+
+/// Connects the first device of the session and opens its views: the generic one and one dedicated view of each kind its
+/// API has, one with live values in front. For an app opened on one device, such as a browser page (PLAT-6).
+#[must_use]
+pub fn open_first(api: &Api) -> Promise<(), Failed> {
+    sw_panels::run(api, Spec::command("devices.open_first"), |caller| async move {
+        let cx = caller.cx();
+        first::open_first(&caller, &cx).await.map_err(Failed::from)
+    })
+}
 
 /// The busy-set key of the start of the LAN search.
 pub(crate) const DISCOVER_KEY: &str = "discover";

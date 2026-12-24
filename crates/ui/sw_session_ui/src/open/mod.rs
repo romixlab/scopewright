@@ -77,8 +77,8 @@ pub const IMPORT_PCAP: &str = "session.import_pcap";
 /// The File, Import menu's device log…: not built yet.
 pub const IMPORT_LOG: &str = "session.import_log";
 
-/// Why a dialog cannot ask: the web build has no file to give a path of.
-pub const NO_DIALOG: &str = "The web build opens no file by a path";
+/// Why a dialog cannot ask: the app was given none.
+pub const NO_DIALOG: &str = "This build has no dialog that asks for a file";
 /// Why Import, CSV… cannot run: FILE-1 is not built yet.
 pub const NO_CSV: &str = "FILE-1 csv-import is not built yet: no CSV importer for CAN or I2C captures";
 /// Why Import, pcap… cannot run: NET-1 is not built yet.
@@ -152,6 +152,11 @@ pub trait Picker: Send + Sync {
     /// Asks for the file to save a project to in a save dialog that opens in `suggested`'s folder with its name
     /// filled in; the person may change both. `None` when the person closed the dialog without a pick.
     fn save(&self, suggested: PathBuf) -> BoxFuture<'static, Option<PathBuf>>;
+
+    /// Why files of `kind` cannot be asked for here; `None` when they can.
+    fn blocked(&self, _kind: PickKind) -> Option<&'static str> {
+        None
+    }
 }
 
 /// How a window asks for files: the dialog, none on the web, and the folder each kind was last picked from.
@@ -212,9 +217,9 @@ impl Files {
         self.picker = Some(picker);
     }
 
-    /// Why a dialog cannot ask now, or `None` when it can.
-    pub fn blocked(&self) -> Option<&'static str> {
-        self.picker.is_none().then_some(NO_DIALOG)
+    /// Why a dialog cannot ask for files of `kind` now, or `None` when it can.
+    pub fn blocked(&self, kind: PickKind) -> Option<&'static str> {
+        self.picker.as_ref().map_or(Some(NO_DIALOG), |picker| picker.blocked(kind))
     }
 
     /// Runs the action `id` of [actions]; returns whether it was one of them.
@@ -234,17 +239,22 @@ impl Files {
 
     /// Asks the person for sound files, then where they go, and imports them there.
     pub fn ask_audio(&mut self) {
-        let Some(picker) = self.picker.clone() else {
-            return self.notice(Tone::Warn, NO_DIALOG.to_owned());
-        };
+        let Some(picker) = self.asking(PickKind::Audio) else { return };
         self.start("session.tapes.onto_tracks", model::pick_import(self.caller(), (picker, self.folders.clone())));
+    }
+
+    /// What asks for files of `kind`; when none can, a notice says why.
+    fn asking(&mut self, kind: PickKind) -> Option<Arc<dyn Picker>> {
+        if let Some(why) = self.blocked(kind) {
+            self.notice(Tone::Warn, why.to_owned());
+            return None;
+        }
+        self.picker.clone()
     }
 
     /// Asks the person for a file of `kind` and opens it.
     fn ask(&mut self, kind: PickKind) {
-        let Some(picker) = self.picker.clone() else {
-            return self.notice(Tone::Warn, NO_DIALOG.to_owned());
-        };
+        let Some(picker) = self.asking(kind) else { return };
         let pick = Pick::Ask(picker, kind, self.folders.clone());
         self.start(
             "session.tapes.open_file",

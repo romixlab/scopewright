@@ -402,3 +402,39 @@ fn the_3d_mouse_page_says_when_the_app_has_no_client() {
     h.run_steps(4);
     h.get_by_label_contains("No 3D mouse in this run");
 }
+
+/// In a browser the Drawing page picks what the next start draws with (PLAT-6): a choice the page keeps shows as
+/// picked, and one it does not keep says why.
+#[test]
+fn the_drawing_page_keeps_a_renderer_for_the_next_start() {
+    use std::sync::{Arc, Mutex};
+    use ve_gpu::web::Choice;
+    let kept = Arc::new(Mutex::new(Vec::new()));
+    let keeps = Arc::clone(&kept);
+    let keep = move |choice| {
+        keeps.lock().expect("no test panicked with it").push(choice);
+        if choice == Choice::WebGpu {
+            Err("the browser is full".to_owned())
+        } else {
+            Ok(())
+        }
+    };
+    let mut h = app_started(TestSession::new("roman", [1; 16]), Home::with("").layered(&[], &[]));
+    let drawing = scopewright::Drawing {
+        in_use: "WebGL2",
+        setting: Choice::Auto,
+        forced: false,
+        keep: Box::new(keep),
+    };
+    scopewright::App::show_drawing(&h.ctx, drawing);
+    h.state_mut().open_settings("drawing");
+    h.run_steps(4);
+    h.get_by_label_contains("Draws with WebGL2 now");
+    h.get_by_label("WebGPU").click();
+    h.run_steps(4);
+    h.get_by_label_contains("the browser is full");
+    h.get_by_label("WebGL2").click();
+    h.run_steps(4);
+    assert_eq!(*kept.lock().expect("no test panicked with it"), [Choice::WebGpu, Choice::WebGl]);
+    assert!(h.query_by_label_contains("the browser is full").is_none(), "kept now");
+}

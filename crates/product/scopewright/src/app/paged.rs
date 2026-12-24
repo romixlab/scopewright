@@ -1,0 +1,42 @@
+//! The app in a browser page (PLAT-6): its device, its files and how it draws.
+
+use eframe::egui;
+use std::sync::Arc;
+use sw_session_ui::Picker;
+
+use super::App;
+
+impl App {
+    /// Lists the one device at the WebSocket address `url`, connects it and opens its view: the device a browser page is
+    /// about (PLAT-6). Its connections run on `spawn`. One that cannot be connected is a warning, and stays listed.
+    /// The start page's demo loop does not play beside it. `told` hears once whether the view is open, or why not.
+    pub fn open_device_at(&mut self, ctx: &egui::Context, url: &str, spawn: sw_devices::Spawn, told: impl Fn(Result<(), &str>) + 'static) {
+        sw_timeline_ui::end_demo(ctx);
+        self.session.reach_device(url, spawn);
+        let api = self.session.commands().caller().promises(self.calls.clone());
+        if self.reaching.open_first(&api, Box::new(told)).is_err() {
+            self.warn(format!("{url} was not connected: another device is being connected"));
+        }
+    }
+
+    /// Opens the demo, as its button on the start page does.
+    pub fn open_demo(&mut self) {
+        self.main.tabs.open_demo();
+    }
+
+    /// Shows how the browser page draws in the Settings window, with the choice to change it (PLAT-6).
+    pub fn show_drawing(ctx: &egui::Context, drawing: crate::Drawing) {
+        crate::drawing::show(ctx, drawing);
+    }
+
+    /// Opens and saves projects as files of the browser page the app runs in (PLAT-6): `files` reads what the person
+    /// picked through `picker` and gives back downloads.
+    ///
+    /// Returns what says whether a project holds unsaved changes, for the page to ask before it closes.
+    pub fn use_page(&mut self, picker: Arc<dyn Picker>, files: Arc<dyn sw_commands::PageFiles>) -> impl Fn() -> bool + use<> {
+        let commands = self.session.commands().clone();
+        commands.use_page_files(files);
+        self.use_picker(picker);
+        move || !commands.unfinished().is_empty()
+    }
+}

@@ -2,7 +2,7 @@
 //! connection state.
 //!
 //! - [HubPort]: how the session reaches the devices. `WwHub` lists them through wire_weaver's device list, the hub's
-//!   and those of this PC, absent on the web; [NoDevices] finds none; with feature `test-support`, `FakeHub` is a hub
+//!   and those of this PC, absent on the web, where [PageDevice] reaches the one device of the page; [NoDevices] finds none; with feature `test-support`, `FakeHub` is a hub
 //!   in memory. A [SoundPort] adds the sound cards of this PC to any of them, or says why it lists none.
 //! - [DemoPort]: any of them with the demo's pretend device beside, while a demo runs.
 //! - [device_streams]: the streams an open device serves, found by walking its API.
@@ -10,11 +10,13 @@
 //! - [Roles]: the session's roles, which device each is bound to, pins, and the project's labels of devices.
 
 mod beside;
+mod client;
 mod clock;
 mod demo;
 #[cfg(any(test, feature = "test-support"))]
 mod fake;
 mod none;
+mod page;
 mod port;
 mod readings;
 mod roles;
@@ -29,6 +31,7 @@ pub use demo::{DemoDevice, DemoMaker, DemoPlug, DemoPort};
 #[cfg(any(test, feature = "test-support"))]
 pub use fake::FakeHub;
 pub use none::NoDevices;
+pub use page::{PageDevice, Spawn, UNKNOWN_PRODUCT};
 pub use port::{Follower, Found, HubPort, Listing, MoveRefusal, PortError, Presence, Route, Sound, Sources};
 pub use readings::{InputReadings, ReadingsError};
 pub use roles::{Binding, Bound, LABELS_MAX, ROLES_MAX, Roles, RolesError, Wanted};
@@ -49,6 +52,3 @@ pub(crate) fn locked<T>(mutex: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_
 
 // The edges of the crate map; each `as _` goes once code names the crate.
 use sw_settings as _;
-// Named by the running hub's code alone, which the web leaves out.
-#[cfg(target_arch = "wasm32")]
-use {ww_firmware_info as _, ww_indication as _};

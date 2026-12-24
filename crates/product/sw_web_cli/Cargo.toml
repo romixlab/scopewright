@@ -1,0 +1,35 @@
+[package]
+name = "sw_web_cli"
+description = "Makes the folder of the web build, with a manifest of its files, and serves it to browsers on a local network"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[[bin]]
+name = "sw-web"
+path = "src/main.rs"
+
+[dependencies]
+brotli = { workspace = true }
+clap = { workspace = true }
+flate2 = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+vc_ui = { workspace = true }
+wasm-bindgen-cli-support = { workspace = true }
+ww_si = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+portwright_mock = { workspace = true }
+sw_hub_testkit = { workspace = true }
+sw_web_testkit = { workspace = true }
+tempfile = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
+
+[lints]
+workspace = true

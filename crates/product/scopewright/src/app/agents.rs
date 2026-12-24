@@ -4,6 +4,28 @@ use super::App;
 use sw_settings::McpSettings;
 
 impl App {
+    /// Takes agents on a socket in `dir` when `settings` turns it on; a socket that does not open is a warning. A
+    /// change of the settings later closes it and takes agents again with the new ones.
+    pub fn take_agents(&mut self, settings: McpSettings, dir: std::io::Result<std::path::PathBuf>) {
+        if let Some(old) = self.agents.take() {
+            old.close();
+        }
+        let dir = match dir {
+            Ok(dir) => dir,
+            Err(error) => return self.warn(format!("Agents cannot connect: {}", sw_serve::HostError::Folder(error))),
+        };
+        self.agents_on = Some((dir.clone(), settings));
+        if !settings.socket {
+            return self.tell_tiles();
+        }
+        let host = self.session.take_agents(settings, &dir);
+        match host {
+            Ok(host) => self.agents = Some(host),
+            Err(error) => self.warn(format!("Agents cannot connect: {error}")),
+        }
+        self.tell_tiles();
+    }
+
     /// Tells the tiles which window their agents connect to and whether a new conversation greets. Call it whenever the
     /// agents' socket opens or closes, and when the settings change.
     pub(super) fn tell_tiles(&self) {

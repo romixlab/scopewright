@@ -9,6 +9,7 @@
 pub mod app;
 mod arrange;
 mod decoders;
+mod drawing;
 mod edit;
 mod inputs;
 mod lasso;
@@ -21,6 +22,7 @@ pub mod pages;
 mod pictures;
 mod project_window;
 mod puck;
+mod reach;
 mod record;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod runtime;
@@ -33,9 +35,16 @@ pub mod updates;
 mod window;
 
 pub use app::{App, options};
+pub use drawing::Drawing;
 pub use names::{APP_ID, APP_USER_MODEL_ID, DISPLAY_NAME};
 pub use session::Session;
 pub use settings::{Layered, Sources};
+
+/// The version, commit and time of this build, for `--version` and the top bar's badge.
+#[must_use]
+pub fn build_info() -> ve_basics::BuildInfo {
+    ve_basics::build_info!()
+}
 
 // The edges of the crate map; each `as _` goes once code names the crate.
 use sw_actors_ui as _;

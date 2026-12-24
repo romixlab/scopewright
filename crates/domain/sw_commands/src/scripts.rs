@@ -33,7 +33,11 @@ const SCRIPTS_FIRST: u32 = (1 << 14) + (1 << 13) + (1 << 12);
 const SCRIPTS_NUMBERS: u32 = 64;
 
 /// Why a session without a language refuses the commands.
-const NO_LANGUAGE: &str = "this app runs no scripts: it has no language for them";
+const NO_LANGUAGE: &str = if cfg!(target_arch = "wasm32") {
+    "scripts run only in the desktop app: a browser page has no threads for them"
+} else {
+    "this app runs no scripts: it has no language for them"
+};
 
 /// What these commands answer.
 type Reply<T> = Result<T, CallError<ScriptsError>>;

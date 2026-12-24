@@ -526,7 +526,7 @@ pub(crate) fn io(what: &'static str, error: &dyn core::error::Error) -> CallErro
 }
 
 /// The answer to a project file that does not open as a store.
-fn open_error(error: &CaptureError) -> CallError<SessionError> {
+pub(crate) fn open_error(error: &CaptureError) -> CallError<SessionError> {
     use sw_capture::eventfull_store::StoreError;
     marks::project_failed("opened", error);
     let CaptureError::Store(store) = error else {
