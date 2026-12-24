@@ -20,34 +20,78 @@ const SAME_MAX: usize = 1 << 20;
 /// Writes one track of the clip from `sources`, in order of start. An item another run holds just as well, as a clip
 /// saved before does, is written once. Gives where the latest of its items ends, on the session's clock.
 pub(super) fn write(capture: &mut Capture, sources: &[Source], range: &Range<Tick>, gone: &AtomicBool) -> Reply<Tick> {
-    let mut latest = range.start;
-    let Some(first) = sources.first() else { return Ok(latest) };
-    let mut writer = capture.add_copy(&first.taken.copy).map_err(|error| not_written(&error))?;
+    let Some(first) = sources.first() else { return Ok(range.start) };
     // where one run lost its source another may have recorded, so only a track of one run keeps its gaps
-    let mut gaps = if sources.len() == 1 {
+    let gaps = if sources.len() == 1 {
         Gaps::of(first, range)
     } else {
         Gaps::default()
     };
+    let writer = capture.add_copy(&first.taken.copy).map_err(|error| not_written(&error))?;
+    let mut lane = Lane { writer, gaps, start: range.start, latest: range.start };
     let opened = sources.iter().map(|source| Opened::new(&source.taken.placed)).collect::<Reply<Vec<_>>>()?;
-    let heads = sources.iter().zip(&opened).map(|(source, opened)| source.items(opened, range));
-    let mut heads = heads.collect::<Reply<Vec<_>>>()?;
-    let mut same = Same::default();
-    while let Some((run, item)) = earliest(&mut heads) {
-        go_on(gone)?;
-        let item = item.map_err(|error| unread(&error))?;
-        if heads.len() > 1 && same.is_from_another(run, &item)? {
-            continue;
-        }
-        gaps.write(&mut writer, item.start, range.start)?;
-        let (start, end) = (on_clip(item.start, range.start), on_clip(item.end, range.start));
-        let written = writer.push((start, end), item.flags, &item.payload, item.scale);
-        written.map_err(|error| not_written(&error))?;
-        latest = latest.max(item.end);
+    let mut merged = Merged::of(sources, &opened, range)?;
+    while let Some(item) = merged.take_next(gone)? {
+        lane.push(&item)?;
     }
-    gaps.write(&mut writer, range.end, range.start)?;
-    writer.finish().map_err(|error| not_written(&error))?;
-    Ok(latest)
+    lane.finish(range.end)
+}
+
+/// A track of the clip being written, given its items and gaps on the session's clock.
+struct Lane {
+    writer: CopyWriter,
+    gaps: Gaps,
+    /// Where the clip starts.
+    start: Tick,
+    /// Where the latest item so far ends.
+    latest: Tick,
+}
+
+impl Lane {
+    /// Writes `item`, after the gaps that began by its start.
+    fn push(&mut self, item: &PlacedItem) -> Reply<()> {
+        self.gaps.write(&mut self.writer, item.start, self.start)?;
+        let (start, end) = (on_clip(item.start, self.start), on_clip(item.end, self.start));
+        let written = self.writer.push((start, end), item.flags, &item.payload, item.scale);
+        written.map_err(|error| not_written(&error))?;
+        self.latest = self.latest.max(item.end);
+        Ok(())
+    }
+
+    /// Writes the gaps left until `end`, where the clip ends, and makes the track final. Gives where the latest of its
+    /// items ends.
+    fn finish(mut self, end: Tick) -> Reply<Tick> {
+        self.gaps.write(&mut self.writer, end, self.start)?;
+        self.writer.finish().map_err(|error| not_written(&error))?;
+        Ok(self.latest)
+    }
+}
+
+/// The items of a track from every run it is copied from, in order of start, each once.
+struct Merged<'s> {
+    heads: Vec<Peekable<Items<'s>>>,
+    same: Same,
+}
+
+impl<'s> Merged<'s> {
+    /// Those of `sources` in `range`, each read through its track in `opened`.
+    fn of(sources: &'s [Source], opened: &'s [Opened<'_>], range: &'s Range<Tick>) -> Reply<Self> {
+        let heads = sources.iter().zip(opened).map(|(source, opened)| source.items(opened, range));
+        Ok(Self { heads: heads.collect::<Reply<_>>()?, same: Same::default() })
+    }
+
+    /// The next item no other run gave before; `None` after the last.
+    fn take_next(&mut self, gone: &AtomicBool) -> Reply<Option<PlacedItem>> {
+        while let Some((run, item)) = earliest(&mut self.heads) {
+            go_on(gone)?;
+            let item = item.map_err(|error| unread(&error))?;
+            if self.heads.len() > 1 && self.same.is_from_another(run, &item)? {
+                continue;
+            }
+            return Ok(Some(item));
+        }
+        Ok(None)
+    }
 }
 
 /// The item of `heads` that starts first, and which of them it came from. An error comes before any item.

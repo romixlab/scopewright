@@ -21,7 +21,7 @@ use core::ops::Range;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use sw_api_types::{ActorKind, EntryRef, SessionTime, TapeRun, TrackId, TrackRef};
+use sw_api_types::{ActorKind, EntryRef, LimitError, SessionTime, TapeRun, TrackId, TrackRef};
 use sw_capture::eventfull_store::{Store, StoreError};
 use sw_capture::{Tick, TickSpan, TrackCopy};
 use sw_capture_api::{CaptureError, SPAN_TRACKS_MAX, SpanSpecOwned, TRACKS_PAGE_MAX, TrackFilterOwned, TrackKind};
@@ -32,11 +32,13 @@ use sw_settings::Bytes;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 use write::{on_clip, write};
+use ww_si::Count;
+use ww_si::units::Item;
 
 /// The work of a saved span off the caller's thread.
 const WORK: &str = "save a span";
 /// Most items one saved span copies.
-const SPAN_ITEMS_MAX: usize = 1 << 28;
+const SPAN_ITEMS_MAX: Count<Item, u32> = Count::new(1 << 28);
 /// Most items of one track that began before the span and last into it.
 const LEADS_MAX: usize = 1 << 16;
 /// The spec is the one argument a refusal names.
@@ -53,36 +55,52 @@ impl Made for Clip {
 
 /// Copies what lies in `span` onto a tape of its own, as one entry of the caller of `cx`.
 pub(crate) async fn save(process: &Arc<Process>, cx: &CallContext, span: &SpanSpecOwned) -> Reply<TapeRun> {
+    check(span)?;
+    let session = process.session(cx);
+    let me = session.actors.me(connection(cx)).map_err(|error| Error::denied(error.to_string()))?;
+    // the project the call is about: another may open in the session while the copy runs
+    let store = Arc::clone(session.tapes().captures().store());
+    let asked = Asked::default();
+    let planned = {
+        let (session, store) = (Arc::clone(&session), Arc::clone(&store));
+        let (span, stop) = (span.clone(), Arc::clone(&asked.gone));
+        move || plan(&session, &store, &span, &stop)
+    };
+    let plan = off_thread(&session, planned).await?;
+    let counted = Counted::of(&session, me.kind, plan.bytes)?;
+    make_room(&session, plan.bytes).await?;
+    let work = {
+        let (session, stop) = (Arc::clone(&session), Arc::clone(&asked.gone));
+        move || copy(&session, &store, &plan, &stop)
+    };
+    let copied = off_thread(&session, work).await?;
+    let clip = join(&session, cx, span, copied)?;
+    if let Some(counted) = counted {
+        counted.keep();
+    }
+    Ok(clip.at)
+}
+
+/// Refuses a `span` without a name or a length.
+fn check(span: &SpanSpecOwned) -> Reply<()> {
     if span.name.trim().is_empty() {
         return Err(invalid(0, "a tape name is not blank"));
     }
     if span.range.start >= span.range.end {
         return Err(invalid(0, "the range is empty: it ends where it starts, or before"));
     }
-    let session = process.session(cx);
-    let me = session.actors.me(connection(cx)).map_err(|error| Error::denied(error.to_string()))?;
-    // the project the call is about: another may open in the session while the copy runs
-    let store = Arc::clone(session.tapes().captures().store());
-    let asked = Asked::default();
-    let tasks = session.tasks.clone();
-    let planned = {
-        let (session, store) = (Arc::clone(&session), Arc::clone(&store));
-        let (span, stop) = (span.clone(), Arc::clone(&asked.gone));
-        move || plan(&session, &store, &span, &stop)
-    };
-    let plan = blocking(tasks.as_ref(), WORK, planned).await??;
-    let counted = match me.kind {
-        ActorKind::Person => None,
-        _ => Some(Counted::new(&session, plan.bytes)?),
-    };
-    make_room(&session, plan.bytes).await?;
-    let work = {
-        let (session, stop) = (Arc::clone(&session), Arc::clone(&asked.gone));
-        move || copy(&session, &store, &plan, &stop)
-    };
-    let mut copied = blocking(tasks.as_ref(), WORK, work).await??;
+    Ok(())
+}
+
+/// The answer of `work`, run where it may block.
+async fn off_thread<T: Send + 'static>(session: &Session, work: impl FnOnce() -> Reply<T> + Send + 'static) -> Reply<T> {
+    blocking(session.tasks.as_ref(), WORK, work).await?
+}
+
+/// Puts the clip `copied` on a tape of its own, named as `span` says, as one entry of the caller of `cx`.
+fn join(session: &Session, cx: &CallContext, span: &SpanSpecOwned, mut copied: Copied) -> Reply<Clip> {
     let name = span.name.clone();
-    let clip = session.edit(
+    session.edit(
         cx,
         ARGS,
         |tapes, by| {
@@ -90,11 +108,7 @@ pub(crate) async fn save(process: &Arc<Process>, cx: &CallContext, span: &SpanSp
             tapes.add_clip(by, run, name, core::mem::take(&mut copied.tracks), copied.span)
         },
         refused,
-    )?;
-    if let Some(counted) = counted {
-        counted.keep();
-    }
-    Ok(clip.at)
+    )
 }
 
 /// The answer to a clip the tapes refused for `error`, where the area has one.
@@ -131,15 +145,18 @@ struct Counted {
 }
 
 impl Counted {
-    /// Counts `bytes`, before any of them is written.
+    /// Counts `bytes`, before any of them is written; `None` for a person, whose clips are not counted.
     ///
     /// # Errors
     ///
     /// Unavailable when they go past what scripts and agents may add ([sw_session::AddedFull]).
-    fn new(session: &Arc<Session>, bytes: Bytes) -> Reply<Self> {
+    fn of(session: &Arc<Session>, kind: ActorKind, bytes: Bytes) -> Reply<Option<Self>> {
+        if matches!(kind, ActorKind::Person) {
+            return Ok(None);
+        }
         let counted = session.tapes().count_added(bytes);
         counted.map_err(|full| Error::unavailable(full.to_string()))?;
-        Ok(Self { session: Arc::clone(session), bytes })
+        Ok(Some(Self { session: Arc::clone(session), bytes }))
     }
 
     /// The clip is on its tape: its bytes stay counted.
@@ -226,17 +243,11 @@ fn plan(session: &Session, store: &Arc<Store>, span: &SpanSpecOwned, gone: &Atom
         return Err(not_begun(&TapeError::Moved));
     }
     let lanes = lanes(taken, &range, named, gone)?;
-    let mut bytes = 0_u64;
+    let mut bytes = Bytes::new(0);
     for source in lanes.values().flatten() {
-        bytes = bytes.saturating_add(source.bytes(&range, gone)?.get());
+        bytes = bytes.saturating_add(source.bytes(&range, gone)?);
     }
-    Ok(Plan {
-        start: span.range.start,
-        range,
-        lanes,
-        bytes: Bytes::new(bytes),
-        now,
-    })
+    Ok(Plan { start: span.range.start, range, lanes, bytes, now })
 }
 
 /// Writes the clip `plan` says into `store`, the session's when the call came.
@@ -320,7 +331,7 @@ struct Source {
     /// The items that start before the range: those that last into it, and the last state.
     leads: Vec<PlacedItem>,
     /// How many of its items lie in the range, whole or in part. A state from before is not one of them.
-    within: u64,
+    within: Count<Item, u64>,
 }
 
 impl Source {
@@ -330,7 +341,7 @@ impl Source {
     }
 
     /// The items of `taken` that start before `range`, and how many of its items lie in it.
-    fn found(taken: &Taken, range: &Range<Tick>, gone: &AtomicBool) -> Reply<(Vec<PlacedItem>, u64)> {
+    fn found(taken: &Taken, range: &Range<Tick>, gone: &AtomicBool) -> Reply<(Vec<PlacedItem>, Count<Item, u64>)> {
         let opened = Opened::new(&taken.placed)?;
         let before = Tick(range.start.0.saturating_sub(1));
         let lasts = |item: &PlacedItem| item.end > range.start;
@@ -342,20 +353,25 @@ impl Source {
         };
         let starting = opened.reader.count(range).map_err(|error| unread(&error))?;
         let lasting = leads.iter().filter(|item| lasts(item)).count();
-        Ok((leads, starting.get().saturating_add(lasting as u64)))
+        Ok((leads, starting.saturating_add(Count::new(lasting as u64))))
+    }
+
+    /// Whether it gives the clip anything: an item, or for a track asked for by name the state it had.
+    fn gives(&self, named: bool) -> bool {
+        self.within > Count::new(0) || (named && !self.leads.is_empty())
     }
 
     /// About how many bytes its items take in a store.
     fn bytes(&self, range: &Range<Tick>, gone: &AtomicBool) -> Reply<Bytes> {
         let opened = Opened::new(&self.taken.placed)?;
-        let head = self.taken.copy.item_head().get();
-        let mut bytes = 0_u64;
+        let head = self.taken.copy.item_head();
+        let mut bytes = Bytes::new(0);
         for item in self.items(&opened, range)? {
             go_on(gone)?;
             let payload = item.map_err(|error| unread(&error))?.payload.len();
-            bytes = bytes.saturating_add(head).saturating_add(payload as u64);
+            bytes = bytes.saturating_add(head).saturating_add(Bytes::new(payload as u64));
         }
-        Ok(Bytes::new(bytes))
+        Ok(bytes)
     }
 
     /// The items it gives the clip, in order of start, read through `opened`, its track.
@@ -391,11 +407,11 @@ fn lasting(opened: &Opened<'_>, at: Tick, gone: &AtomicBool) -> Reply<Vec<Placed
 /// ones may give no more than the state they had.
 fn lanes(taken: Vec<Taken>, range: &Range<Tick>, named: bool, gone: &AtomicBool) -> Reply<BTreeMap<TrackId, Vec<Source>>> {
     let mut lanes: BTreeMap<TrackId, Vec<Source>> = BTreeMap::new();
-    let mut items = 0_u64;
+    let mut items: Count<Item, u64> = Count::new(0);
     for one in taken {
         go_on(gone)?;
         let source = Source::of(one, range, gone)?;
-        if source.within == 0 && (!named || source.leads.is_empty()) {
+        if !source.gives(named) {
             continue;
         }
         items = items.saturating_add(source.within);
@@ -405,16 +421,23 @@ fn lanes(taken: Vec<Taken>, range: &Range<Tick>, named: bool, gone: &AtomicBool)
         }
         lane.push(source);
     }
-    if items == 0 {
+    check_size(items, lanes.len())?;
+    Ok(lanes)
+}
+
+/// Refuses a clip of no items, or of more `items` or `tracks` than one holds.
+fn check_size(items: Count<Item, u64>, tracks: usize) -> Reply<()> {
+    if items == Count::new(0) {
         return Err(invalid(0, "no item lies in the range"));
     }
-    if items > SPAN_ITEMS_MAX as u64 {
-        return Err(CallError::Api(too_many(SPAN_ITEMS_MAX)));
+    if items > Count::new(u64::from(SPAN_ITEMS_MAX.get())) {
+        let limit = LimitError::TooMany { max: SPAN_ITEMS_MAX.get() };
+        return Err(CallError::Api(CaptureError::Limit { limit }));
     }
-    if lanes.len() > SPAN_TRACKS_MAX {
+    if tracks > SPAN_TRACKS_MAX {
         return Err(CallError::Api(too_many(SPAN_TRACKS_MAX)));
     }
-    Ok(lanes)
+    Ok(())
 }
 
 /// The clip did not begin because of `error`.
