@@ -10,6 +10,7 @@ mod first;
 mod frames;
 mod items;
 mod levels;
+mod listed;
 mod modules;
 mod offers;
 mod opened;
@@ -17,15 +18,17 @@ mod preview;
 mod series;
 mod settings;
 mod spectrum;
+mod starts;
 mod table;
 
 pub use error::{OpenError, WriteError};
-pub use eventfull_export_host::{Cell, ExportError, Progress, Rows, Source, SourceError, api};
-pub use modules::{BUILT_IN, Chosen, Installed, ModuleError, Modules, Pace, Program, StartFailed, Starts, Stopping};
+pub use eventfull_export_host::{Cell, ExportError, Progress, Rows, Source, SourceError, api, is_there};
+pub use modules::{BUILT_IN, Chosen, Installed, ModuleError, Modules, Pace};
 pub use offers::offers;
 pub use opened::{Opened, Ready, ready};
 pub use preview::{preview, text, text_format};
 pub use settings::{Layers, checked, defaults};
+pub use starts::{Program, StartFailed, StartedBy, Starts, Stopping};
 
 use sw_capture::Captures;
 use sw_describe::Describers;

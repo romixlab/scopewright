@@ -220,7 +220,8 @@ pub(super) const fn tip(kind: &PermissionKindOwned) -> &'static str {
         PermissionKindOwned::Gpu => "It can slow or stop what is on the screen, and a fault of the driver is a way out of all limits",
         PermissionKindOwned::Network => {
             "It reaches the internet, the devices of your local network and the programs of this PC, some of which ask for no \
-             password. It can send away what you export"
+             password. It can send away what you export. A preview already tells it the names of the columns; it learns the title \
+             and the origin only when an export starts"
         }
         PermissionKindOwned::Device(_) => "A device of this PC",
         PermissionKindOwned::Newer(_) => "A newer Scopewright may know it",

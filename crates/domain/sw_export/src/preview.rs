@@ -34,8 +34,8 @@ pub fn preview(opened: Opened, format: &Chosen) -> Result<ExportPreviewOwned, Wr
     let [source] = sources;
     let losses: Vec<String> = verdict.losses.iter().map(|loss| told(loss, source.track())).collect();
     let mut shown = look(Opened::of(title, source).table()?, format)?;
-    shown.losses = first(losses.iter().map(|loss| bounded(loss)));
-    shown.refused = refused;
+    shown.says_losses = first(losses.iter().map(|loss| bounded(loss)));
+    shown.says_refused = refused;
     shown.dropped = first(format.dropped().iter().map(|(group, dropped)| not_taken(group, dropped)));
     Ok(shown)
 }
@@ -115,8 +115,8 @@ fn look(opened: Opened, format: &Chosen) -> Result<ExportPreviewOwned, WriteErro
         columns: first(heads),
         rows: first(block.as_ref().map_or_else(Vec::new, |block| shown(block, columns, &wording))),
         facts: first(facts),
-        losses: MaxLen::default(),
-        refused: None,
+        says_losses: MaxLen::default(),
+        says_refused: None,
         dropped: MaxLen::default(),
     })
 }

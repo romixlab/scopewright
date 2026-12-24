@@ -44,19 +44,36 @@ pub(crate) struct Loaded {
 pub(crate) enum Started {
     /// The job that writes the file.
     Job(JobId),
-    /// These files are there already: nothing was started.
-    Exists(Vec<String>),
+    /// It would write these files, which the person did not agree to yet: nothing was started.
+    Asks(Vec<ExportTargetOwned>),
 }
 
-/// What an export does with files that are there already.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Replace {
-    /// It asks first.
-    Ask,
-    /// It writes over the one at its path, which the system's dialog asked about, and asks about others beside it.
-    Chosen,
-    /// It writes over all: the person saw their names.
-    All,
+/// What the person agreed to before an export starts.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Agreed {
+    /// One new file at the path they typed.
+    Nothing,
+    /// The file at the path, also over one that is there: the system's dialog asked about it.
+    Path,
+    /// These files, over those shown as being there.
+    Files(Vec<ExportTargetOwned>),
+}
+
+impl Agreed {
+    /// Whether an export that writes `targets` needs no other question.
+    fn covers(&self, targets: &[ExportTargetOwned]) -> bool {
+        match self {
+            Self::Nothing => targets.len() <= 1 && !targets.iter().any(|target| target.exists),
+            Self::Path => targets.len() <= 1,
+            Self::Files(seen) => {
+                let is_seen = |target: &ExportTargetOwned| {
+                    let known = seen.iter().find(|known| known.path.0 == target.path.0);
+                    known.is_some_and(|known| known.exists || !target.exists)
+                };
+                targets.iter().all(is_seen)
+            }
+        }
+    }
 }
 
 /// Reads the formats, what of `track` they take, and the settings.
@@ -86,7 +103,7 @@ async fn groups(api: &Caller) -> Result<Vec<GroupForm>, Failed> {
         let model = api.session().exports().group_model(&cx, group.id.clone()).await;
         let model = model.map_err(|error| Failed::from(error).to_string());
         let shared = !modules.iter().any(|module| is_own_group(module.id.as_str(), id));
-        let names = (id.to_owned(), group.label.as_str().to_owned());
+        let names = (id.to_owned(), group.says_label.as_str().to_owned());
         groups.push(GroupForm::new(names, shared, model.as_ref().map(|bytes| bytes.as_slice()).map_err(Clone::clone)));
     }
     Ok(groups)
@@ -111,44 +128,38 @@ pub(crate) async fn preview(api: Caller, order: Order) -> Result<ExportPreviewOw
     Ok(previewed?)
 }
 
-/// Whether the file the person chose is the only one of `targets` that exists. One beside it is refused, and the person
-/// asked.
-fn only_first(targets: &[ExportTargetOwned]) -> bool {
-    matches!(targets, [first, others @ ..] if first.exists && !others.iter().any(|other| other.exists))
+/// The arguments of an export that are the same for its files and its start: what, the format, the settings and the path.
+type Asked = (
+    ExportWhatOwned,
+    MaxLen<String, EXPORT_FORMAT_ID_MAX>,
+    MaxLen<String, EXPORT_SETTINGS_MAX>,
+    FilePathOwned,
+);
+
+/// The files an export writes, with those that are there already.
+async fn targets(api: &Caller, asked: &Asked) -> Result<Vec<ExportTargetOwned>, Failed> {
+    let (what, format, settings, path) = asked.clone();
+    let targets = api.session().exports().targets(&api.cx(), what, format, settings, path).await?;
+    Ok(targets.into_inner())
 }
 
-/// Starts the job that writes `order` to `path`; `replace` says what becomes of files already there.
-pub(crate) async fn start(api: Caller, order: Order, (path, replace): (String, Replace)) -> Result<Started, Failed> {
-    let format = format_id(order.format)?;
-    let settings = given(order.settings)?;
+/// Starts the job that writes `order` to `path`, where what the person `agreed` to covers every file it writes.
+pub(crate) async fn start(api: Caller, order: Order, (path, agreed): (String, Agreed)) -> Result<Started, Failed> {
     let path = MaxLen::<String, PROJECT_PATH_MAX>::new(path)
         .map_err(|e| Failed::new(format!("a path is at most {PROJECT_PATH_MAX} bytes: {e}")))?;
-    let path = FilePathOwned(path);
-    let (cx, what) = (api.cx(), order.what);
-    let over = match replace {
-        Replace::Ask => false,
-        Replace::All => true,
-        Replace::Chosen => {
-            let targets = api
-                .session()
-                .exports()
-                .targets(&cx, what.clone(), format.clone(), settings.clone(), path.clone())
-                .await?;
-            only_first(&targets)
-        }
-    };
-    let started = api
-        .session()
-        .exports()
-        .start(&cx, what.clone(), format.clone(), settings.clone(), path.clone(), over)
-        .await;
+    let asked = (order.what, format_id(order.format)?, given(order.settings)?, FilePathOwned(path));
+    let files = targets(&api, &asked).await?;
+    if !agreed.covers(&files) {
+        return Ok(Started::Asks(files));
+    }
+    let over: Vec<FilePathOwned> = files.into_iter().filter(|file| file.exists).map(|file| file.path).collect();
+    let over = MaxLen::new(over).map_err(|e| Failed::new(format!("too many files: {e}")))?;
+    let (what, format, settings, path) = asked.clone();
+    let started = api.session().exports().start(&api.cx(), what, format, settings, path, over).await;
     match started {
         Ok(job) => Ok(Started::Job(job)),
-        Err(CallError::Api(SessionError::Exists)) => {
-            let targets = api.session().exports().targets(&cx, what, format, settings, path).await?;
-            let there = targets.iter().filter(|target| target.exists);
-            Ok(Started::Exists(there.map(|target| target.path.0.as_str().to_owned()).collect()))
-        }
+        // one came since
+        Err(CallError::Api(SessionError::Exists)) => Ok(Started::Asks(targets(&api, &asked).await?)),
         Err(error) => Err(error.into()),
     }
 }
@@ -196,4 +207,38 @@ fn format_id(id: String) -> Result<MaxLen<String, EXPORT_FORMAT_ID_MAX>, Failed>
 /// `settings` as the commands take them.
 fn given(settings: String) -> Result<MaxLen<String, EXPORT_SETTINGS_MAX>, Failed> {
     MaxLen::new(settings).map_err(|e| Failed::new(format!("the settings are too long: {e}")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Agreed, ExportTargetOwned, FilePathOwned, MaxLen};
+
+    fn target(path: &str, exists: bool) -> ExportTargetOwned {
+        ExportTargetOwned {
+            path: FilePathOwned(MaxLen::new(path.to_owned()).expect("a short path")),
+            exists,
+        }
+    }
+
+    #[test]
+    fn one_new_file_needs_no_question_and_one_that_is_there_does() {
+        assert!(Agreed::Nothing.covers(&[target("a", false)]));
+        assert!(!Agreed::Nothing.covers(&[target("a", true)]));
+        assert!(Agreed::Path.covers(&[target("a", true)]), "the system's dialog asked");
+    }
+
+    #[test]
+    fn several_files_are_named_before_the_first_is_written() {
+        let new = [target("a", false), target("b", false)];
+        assert!(!Agreed::Nothing.covers(&new) && !Agreed::Path.covers(&new));
+        assert!(Agreed::Files(new.to_vec()).covers(&new));
+    }
+
+    #[test]
+    fn what_changed_since_it_was_shown_is_asked_again() {
+        let seen = Agreed::Files(vec![target("a", true), target("b", false)]);
+        assert!(seen.covers(&[target("a", false), target("b", false)]), "one went");
+        assert!(!seen.covers(&[target("a", true), target("b", true)]), "one came");
+        assert!(!seen.covers(&[target("a", true), target("c", false)]), "another name");
+    }
 }

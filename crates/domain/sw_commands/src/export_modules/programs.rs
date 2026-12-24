@@ -1,8 +1,10 @@
 //! The programs found, what the person allowed of them, and the start of one for an export.
 
-use super::places::{Places, make_private, read_list, write_list};
+use super::places::{Places, lock_list, make_private, read_list, write_list};
+use super::seen::{Marks, Seen};
 use super::{ExportModules, told};
 use crate::Commands;
+use crate::host::Clock;
 use crate::lock::locked;
 use core::time::Duration;
 use eventfull_export_client::ExportProgram;
@@ -18,7 +20,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use sw_export::api::ExportModuleDyn;
-use sw_export::{ExportError, Installed, Program, StartFailed, Starts, Stopping};
+use sw_export::{ExportError, Installed, Program, StartFailed, StartedBy, Starts, Stopping};
 use sw_session_api::ChangeKind;
 use tokio::runtime::{Builder, Handle, Runtime};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, watch};
@@ -29,6 +31,8 @@ use ww_si::{Bytes, Millis, Secs};
 const TASK: &str = "sw-export-programs";
 /// The programs that may run at once, each for one export or preview.
 const RUNNING_MAX: usize = 8;
+/// Those of them that agents, tools and scripts have together, so that the person always has a place.
+const RUNNING_OF_OTHERS_MAX: usize = RUNNING_MAX / 2;
 /// The memory a program gets without asking.
 const MEMORY_DEFAULT: Bytes<u64> = Bytes::new(1 << 30);
 /// The most memory a program gets.
@@ -73,6 +77,8 @@ pub(super) struct Kept {
     host: OnceLock<Arc<Host>>,
     /// The programs last found.
     found: Mutex<Arc<[One]>>,
+    /// What the last look saw of the folders; `None` before the first one, or where it was too much to mark.
+    seen: Mutex<Option<Seen>>,
     /// What the window shows of them.
     shown: Mutex<ExportPrograms>,
     /// Whether a look or a change runs. One at a time: each reads every program whole.
@@ -128,9 +134,31 @@ struct Host {
     runtime: Mutex<Option<Runtime>>,
     /// One permit for each program that runs.
     room: Arc<Semaphore>,
+    /// One permit for each of them that no person started.
+    room_of_others: Arc<Semaphore>,
+}
+
+/// The place of a program that runs, free again once dropped.
+struct Room {
+    _of_all: OwnedSemaphorePermit,
+    _of_others: Option<OwnedSemaphorePermit>,
 }
 
 impl Host {
+    /// A place for a program that `by` starts, or why there is none.
+    fn room(&self, by: StartedBy) -> Result<Room, StartFailed> {
+        let take = |room: &Arc<Semaphore>, whose: &str| {
+            Arc::clone(room)
+                .try_acquire_owned()
+                .map_err(|_full| failed(io::Error::other(format!("too many export programs{whose} run already: wait for one to end"))))
+        };
+        let of_others = match by {
+            StartedBy::Person => None,
+            StartedBy::Other => Some(take(&self.room_of_others, " of agents and scripts")?),
+        };
+        Ok(Room { _of_all: take(&self.room, "")?, _of_others: of_others })
+    }
+
     fn handle(&self) -> io::Result<Handle> {
         let mut runtime = locked(&self.runtime);
         if runtime.is_none() {
@@ -165,9 +193,11 @@ fn failed(cause: impl core::error::Error + Send + Sync + 'static) -> StartFailed
 }
 
 impl Starts for Host {
-    fn start(&self, file: &ModuleFile, stopping: Stopping) -> Result<Arc<dyn Program>, StartFailed> {
-        let room = Arc::clone(&self.room).try_acquire_owned();
-        let room = room.map_err(|_full| failed(io::Error::other("too many export programs run already: wait for one to end")))?;
+    fn start(&self, file: &ModuleFile, by: StartedBy, stopping: Stopping) -> Result<Arc<dyn Program>, StartFailed> {
+        if stopping() {
+            return Err(StartFailed::Stopped);
+        }
+        let room = self.room(by)?;
         // asked again, as the person may have taken it back since the format was chosen
         let list = read_list(&self.places).map_err(|why| failed(io::Error::other(why)))?.list;
         make_private(&self.places.work()).map_err(failed)?;
@@ -210,7 +240,7 @@ async fn until_stopped(mut stopped: watch::Receiver<bool>) {
 struct Started {
     program: ExportProgram,
     stopped: watch::Receiver<bool>,
-    _room: OwnedSemaphorePermit,
+    _room: Room,
 }
 
 impl Program for Started {
@@ -274,10 +304,10 @@ impl ExportModules {
     }
 
     /// Reads what lies in the module folders and what the person allowed. Whether that changed what is listed. It takes
-    /// seconds. Without a host, or while another look runs, nothing is read.
-    pub(crate) fn look(self: &Arc<Self>) -> bool {
+    /// seconds. Without a host, while another look runs, or where the last one still holds, no program is read.
+    pub(crate) fn look(self: &Arc<Self>, clock: &dyn Clock) -> bool {
         self.begin().is_some_and(|busy| {
-            let is_changed = busy.look();
+            let is_changed = !busy.holds(clock) && busy.look(clock);
             busy.finish() || is_changed
         })
     }
@@ -322,14 +352,28 @@ fn void_notice<'a>(void: impl Iterator<Item = &'a str>) -> Option<String> {
 }
 
 impl Busy {
-    /// [ExportModules::look], by the one who may.
-    fn look(&self) -> bool {
+    /// Whether the last look still tells what lies in the folders.
+    fn holds(&self, clock: &dyn Clock) -> bool {
+        let kept = &self.0.programs;
+        let Some(seen) = locked(&kept.seen).clone() else {
+            return false;
+        };
+        let marks = kept.host.get().and_then(|host| Marks::of(&host.places));
+        marks.is_some_and(|marks| seen.holds(&marks, clock.now()))
+    }
+
+    /// Reads every program and the list, by the one who may.
+    fn look(&self, clock: &dyn Clock) -> bool {
         let Some(host) = self.0.programs.host.get() else {
             return false;
         };
+        // marked before it is read, so that a change in between makes the next look read again
+        let marks = Marks::of(&host.places);
         let found = find(&host.places.modules()).into_iter().map(One::from).collect();
         *locked(&self.0.programs.found) = found;
-        self.0.take(host, read_list(&host.places), None)
+        let is_changed = self.0.take(host, read_list(&host.places), None);
+        *locked(&self.0.programs.seen) = marks.map(|marks| Seen { marks, at: clock.now() });
+        is_changed
     }
 
     /// Makes the changes that wait, then ends the turn. Whether what is listed changed.
@@ -356,10 +400,14 @@ impl Busy {
         let Some(host) = self.0.programs.host.get() else {
             return false;
         };
-        // the file as it is now: another Scopewright may have changed it
-        let changed = read_list(&host.places).and_then(|KeptList { mut list, .. }| {
+        let not_written = |e: io::Error| format!("Nothing changed, the list of allowed programs is not written: {e}");
+        let changed = lock_list(&host.places).map_err(not_written).and_then(|turn| {
+            // the file as it is now: another Scopewright may have changed it
+            let KeptList { mut list, .. } = read_list(&host.places)?;
             change(&mut list)?;
-            write_list(&host.places, &list).map_err(|e| format!("Nothing changed, the list of allowed programs is not written: {e}"))
+            write_list(&host.places, &list).map_err(not_written)?;
+            drop(turn);
+            Ok(())
         });
         self.0.take(host, read_list(&host.places), changed.err())
     }
@@ -382,15 +430,17 @@ impl Commands {
             answer_max: Mutex::new(Duration::from_secs(answer_max.get().into())),
             runtime: Mutex::default(),
             room: Arc::new(Semaphore::new(RUNNING_MAX)),
+            room_of_others: Arc::new(Semaphore::new(RUNNING_OF_OTHERS_MAX)),
         };
         let places = host.places.clone();
+        let clock = Arc::clone(&self.process.clock);
         if modules.programs.host.set(Arc::new(host)).is_err() {
             return;
         }
         self.in_background(move |busy| {
             let work = places.work();
             let cleared = make_private(&places.own).and_then(|()| make_private(&work)).and_then(|()| clear_work(&work));
-            let is_changed = busy.look();
+            let is_changed = busy.look(&*clock);
             if let Err(error) = cleared {
                 let notice = format!("What earlier export programs left is not removed: {error}");
                 locked(&busy.0.programs.shown).notice.get_or_insert(notice);
@@ -408,7 +458,8 @@ impl Commands {
 
     /// Looks for export programs again, in the background.
     pub fn look_for_export_programs(&self) {
-        self.in_background(|busy| busy.look());
+        let clock = Arc::clone(&self.process.clock);
+        self.in_background(move |busy| busy.look(&*clock));
     }
 
     /// Allows the program of `file` what `grants` say, by the person's `act`. It holds for these very files.

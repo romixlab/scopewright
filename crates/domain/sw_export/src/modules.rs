@@ -5,7 +5,9 @@
 //! once for each export, through the [Starts] the caller gives.
 
 use crate::first::{bounded, first};
+use crate::listed::{Entry, for_others, info, unread};
 use crate::settings::{self, Layers};
+use crate::starts::{Program, StartFailed, StartedBy, Starts, Stopping};
 use core::ops::ControlFlow;
 use eventfull_export_can::{Asc, Candump, Pcapng};
 use eventfull_export_host::api::{ExportModuleDyn, FormatInfoOwned, Formats, ShapeKind, VerdictOwned};
@@ -18,31 +20,25 @@ use eventfull_export_sound::{Flac, Wav};
 use eventfull_export_text::{Csv, Tsv};
 use eventfull_export_vcd::Vcd;
 use eventfull_export_xlsx::Xlsx;
-use eventfull_module_api::{
-    GroupValueOwned, PermissionKindOwned, PermissionOwned, ServedOwned, SettingsGroupOwned, Shape, ShapeOwned, is_own_group,
-};
+use eventfull_module_api::{GroupValueOwned, ServedOwned, Shape, ShapeOwned, is_own_group};
+#[cfg(not(target_arch = "wasm32"))]
+use eventfull_module_host::{Confinement, OpenPart, stays_open};
 use eventfull_module_host::{Dropped, Grants, GroupModel, ModelError, ModuleFile, Standing};
 use futures_lite::future::{block_on, or};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use sw_session_api::{
-    EXPORT_FORMATS_MAX, EXPORT_MODEL_MAX, EXPORT_MODULES_MAX, ExportFormatOwned, ExportGroupOwned, ExportModuleInfoOwned,
-    ExportModuleState, ExportPermissionKind, ExportPermissionOwned, ExportRefused,
+    EXPORT_FORMATS_MAX, EXPORT_MODEL_MAX, EXPORT_MODULES_MAX, ExportFormatOwned, ExportModuleInfoOwned, ExportModuleState, ExportRefused,
 };
 use wire_weaver::CallContext;
-use wire_weaver::call::BoxFuture;
 use ww_api::prelude::MaxLen;
 use ww_api::shrink_wrap::{DeserializeShrinkWrap as _, DeserializeShrinkWrapOwned as _, SerializeShrinkWrapOwned as _};
+#[cfg(not(target_arch = "wasm32"))]
+use ww_si::Bytes;
 
 /// The id of the module that is part of the app.
 pub const BUILT_IN: &str = "tech.vhrd.scopewright";
 
-/// Why a program the person never allowed is not used.
-const NOT_ALLOWED: &str = "New, not started: you allow it in the Settings window, page Export programs.";
-/// Why a program that changed is not used.
-const CHANGED: &str = "Its files are not those you allowed. It is not started until you allow them in the Settings window.";
-/// Why a program that lacks a permission is not used.
-const LACKING: &str = "It cannot work without a permission you took back. The Settings window grants it again.";
 /// Why a program that takes the name of the app's own module is not used.
 const TAKES_OWN: &str = "Its id, or that of one of its settings, is one of Scopewright's own.";
 /// Why the second program of an id is not used.
@@ -68,65 +64,17 @@ pub struct Installed {
     pub module: Result<(ModuleFile, Standing), String>,
 }
 
-/// Tells whether what waits is to stop.
-pub type Stopping = Arc<dyn Fn() -> bool + Send + Sync>;
-
-/// Starts the programs of modules.
-pub trait Starts: Send + Sync {
-    /// Starts the program of `file` and waits until it serves, as long as `stopping` does not say to stop. The person's
-    /// permission is asked for again here.
-    ///
-    /// # Errors
-    ///
-    /// [StartFailed]. Nothing is left running.
-    fn start(&self, file: &ModuleFile, stopping: Stopping) -> Result<Arc<dyn Program>, StartFailed>;
-}
-
-/// A started program of a module. It ends when the last hold on it is dropped.
-pub trait Program: Send + Sync {
-    /// The module it serves.
-    fn module(&self) -> &dyn ExportModuleDyn;
-
-    /// Ready once the export it was started for is to stop.
-    fn stopped(&self) -> BoxFuture<'_, ()>;
-
-    /// What it wrote to standard error so far, the last of it.
-    fn said(&self) -> String;
-}
-
-/// Why a program did not start.
-#[derive(Debug)]
-pub enum StartFailed {
-    /// It was to stop before it served.
-    Stopped,
-    /// It was refused or did not come up.
-    Failed(Box<dyn core::error::Error + Send + Sync>),
-}
-
-impl core::fmt::Display for StartFailed {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        match self {
-            Self::Stopped => f.write_str("the export was stopped while its program started"),
-            Self::Failed(e) => write!(f, "{e}"),
-        }
-    }
-}
-
-impl core::error::Error for StartFailed {
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match self {
-            Self::Stopped => None,
-            Self::Failed(e) => e.source(),
-        }
-    }
-}
-
 /// Where the calls of a module go.
 enum Served {
     /// To the module in this process.
     Here(Box<dyn ExportModuleDyn + Send + Sync>),
     /// To a program of its own, once it is started.
-    Program { file: Box<ModuleFile>, starts: Arc<dyn Starts> },
+    Program {
+        file: Box<ModuleFile>,
+        starts: Arc<dyn Starts>,
+        /// Whether it can open connections.
+        has_network: bool,
+    },
 }
 
 /// A module, with what it says about itself read.
@@ -215,7 +163,12 @@ impl Modules {
                     continue;
                 }
             };
-            let read = Known::new(Served::Program { file: Box::new(file.clone()), starts: Arc::clone(starts) }, file.shape.clone());
+            let served = Served::Program {
+                file: Box::new(file.clone()),
+                starts: Arc::clone(starts),
+                has_network: matches!(&standing, Standing::Allowed(grants) if connects(&file, grants)),
+            };
+            let read = Known::new(served, file.shape.clone());
             let formats = read.as_ref().map_or(&[][..], |module| module.formats.as_slice());
             let mut entry = Entry::of(&program, &standing);
             let refused = eventfull_export_host::api::CONTRACT.check(&file.shape).map_err(|e| e.to_string());
@@ -235,6 +188,19 @@ impl Modules {
     /// The modules, as the command lists them.
     pub fn list(&self) -> MaxLen<Vec<ExportModuleInfoOwned>, EXPORT_MODULES_MAX> {
         first(self.listed.iter().cloned())
+    }
+
+    /// The same for an agent, a tool or a script: of a program the person has not allowed only its id and its state.
+    pub fn list_for_others(&self) -> MaxLen<Vec<ExportModuleInfoOwned>, EXPORT_MODULES_MAX> {
+        first(self.listed.iter().map(for_others))
+    }
+
+    /// Whether the format a command calls `id` is of a program that can open connections, so that what it is told may leave
+    /// this PC. Without an `id`: whether any is.
+    pub fn has_network(&self, id: Option<&str>) -> bool {
+        let is_asked = |known: &Known| id.is_none_or(|id| known.formats.iter().any(|info| name(known, info) == id));
+        let mut asked = self.known.iter().filter(|known| is_asked(known));
+        asked.any(|known| matches!(known.served, Served::Program { has_network: true, .. }))
     }
 
     /// Why the program at `at` of those given to [Self::with_programs] cannot be used, whatever the person allows.
@@ -259,8 +225,8 @@ impl Modules {
     pub fn formats(&self) -> MaxLen<Vec<ExportFormatOwned>, EXPORT_FORMATS_MAX> {
         first(self.all().map(|(known, info)| ExportFormatOwned {
             id: bounded(&name(known, info)),
-            label: bounded(&info.label),
-            about: bounded(&info.about),
+            says_label: bounded(&info.label),
+            says_about: bounded(&info.about),
             extension: bounded(extension(info)),
             groups: first(info.settings.iter().map(|group| bounded(group))),
         }))
@@ -311,88 +277,20 @@ impl Modules {
     }
 }
 
-/// How a module is listed.
-struct Entry<'a> {
-    program: &'a str,
-    state: ExportModuleState,
-    why: Option<String>,
-    grants: Grants,
+/// Whether the program of `file` can open connections with `grants`. A system that does not keep a program from it leaves
+/// that to every one.
+#[cfg(not(target_arch = "wasm32"))]
+fn connects(file: &ModuleFile, grants: &Grants) -> bool {
+    // the memory it has says nothing of its connections
+    let confinement = Confinement::of(file, grants, PathBuf::new(), Bytes::new(0));
+    let is_network = |part: &OpenPart| matches!(part, OpenPart::Tcp | OpenPart::Udp | OpenPart::OtherNetwork);
+    stays_open(&confinement).iter().any(is_network)
 }
 
-impl<'a> Entry<'a> {
-    /// The module that is part of the app.
-    fn built_in() -> Self {
-        Self {
-            program: "",
-            state: ExportModuleState::BuiltIn,
-            why: None,
-            grants: Grants::default(),
-        }
-    }
-
-    /// The program called `program`, which stands so.
-    fn of(program: &'a str, standing: &Standing) -> Self {
-        let (state, why, grants) = match standing {
-            Standing::Allowed(grants) => (ExportModuleState::Allowed, None, *grants),
-            Standing::New | Standing::Overlapping { .. } => (ExportModuleState::New, Some(NOT_ALLOWED), Grants::default()),
-            Standing::Changed { .. } => (ExportModuleState::Changed, Some(CHANGED), Grants::default()),
-            Standing::Lacking { .. } => (ExportModuleState::Lacking, Some(LACKING), Grants::default()),
-        };
-        Self { program, state, why: why.map(str::to_owned), grants }
-    }
-}
-
-/// The module of `shape` with `formats` as the command lists it.
-fn info(shape: &ShapeOwned, formats: &[FormatInfoOwned], entry: &Entry<'_>) -> ExportModuleInfoOwned {
-    let group = |group: &SettingsGroupOwned| ExportGroupOwned { id: bounded(&group.id), label: bounded(&group.label) };
-    ExportModuleInfoOwned {
-        id: bounded(&shape.module),
-        label: bounded(&shape.label),
-        version: bounded(&shape.version),
-        licence: bounded(&shape.licence),
-        groups: first(shape.groups.iter().map(group)),
-        formats: first(formats.iter().map(|info| bounded(&info.label))),
-        program: bounded(entry.program),
-        state: entry.state,
-        why: entry.why.as_deref().map(bounded),
-        permissions: first(shape.needs.permissions.iter().map(|asked| permission(asked, &entry.grants))),
-    }
-}
-
-/// The program called `program` whose files do not read, for `why`.
-fn unread(program: &str, why: &str) -> ExportModuleInfoOwned {
-    ExportModuleInfoOwned {
-        id: bounded(""),
-        label: bounded(program),
-        version: bounded(""),
-        licence: bounded(""),
-        groups: MaxLen::default(),
-        formats: MaxLen::default(),
-        program: bounded(program),
-        state: ExportModuleState::Unusable,
-        why: Some(bounded(why)),
-        permissions: MaxLen::default(),
-    }
-}
-
-/// `asked` with whether `grants` has it.
-fn permission(asked: &PermissionOwned, grants: &Grants) -> ExportPermissionOwned {
-    let (kind, size, device) = match &asked.kind {
-        PermissionKindOwned::Memory(most) => (ExportPermissionKind::Memory, Some(*most), ""),
-        PermissionKindOwned::TemporaryFiles(most) => (ExportPermissionKind::TemporaryFiles, Some(*most), ""),
-        PermissionKindOwned::Gpu => (ExportPermissionKind::Gpu, None, ""),
-        PermissionKindOwned::Network => (ExportPermissionKind::Network, None, ""),
-        PermissionKindOwned::Device(device) => (ExportPermissionKind::Device, None, device.label.as_str()),
-        PermissionKindOwned::Newer(_) => (ExportPermissionKind::Other, None, ""),
-    };
-    ExportPermissionOwned {
-        kind,
-        size,
-        device: bounded(device),
-        required: asked.required,
-        granted: grants.covers(&asked.kind),
-        reason: bounded(&asked.reason),
-    }
+/// Whether the program of a module can open connections with `grants`: none starts in a browser.
+#[cfg(target_arch = "wasm32")]
+const fn connects(_file: &ModuleFile, grants: &Grants) -> bool {
+    grants.network
 }
 
 /// The module's id, where the person allowed it.
@@ -503,15 +401,15 @@ impl Chosen {
         self.started.clone()
     }
 
-    /// Starts the program of its module, one of its own for this use, and waits until it serves. Without a program it does
-    /// nothing. It blocks: never call it on the thread of a window.
+    /// Starts the program of its module, one of its own for this use, for `by`, and waits until it serves. Without a program
+    /// it does nothing. It blocks: never call it on the thread of a window.
     ///
     /// # Errors
     ///
     /// [StartFailed]; `stopping` said to stop, among others.
-    pub fn start(&mut self, stopping: Stopping) -> Result<(), StartFailed> {
-        if let Served::Program { file, starts } = &self.known.served {
-            self.started = Some(starts.start(file, stopping)?);
+    pub fn start(&mut self, by: StartedBy, stopping: Stopping) -> Result<(), StartFailed> {
+        if let Served::Program { file, starts, .. } = &self.known.served {
+            self.started = Some(starts.start(file, by, stopping)?);
         }
         Ok(())
     }
@@ -566,24 +464,31 @@ impl Chosen {
         }
     }
 
-    /// What the format says to `sources`: its files, and what it does not hold exactly.
+    /// What the format says to `sources`: its files, and what it does not hold exactly. A program is asked without the
+    /// title and the facts.
     pub(crate) fn check(&self, title: &str, sources: &[Box<dyn Source>]) -> Result<VerdictOwned, ExportError> {
         if self.only_asked && matches!(self.known.served, Served::Program { .. }) {
             return Ok(VerdictOwned { losses: Vec::new(), files: Vec::new() });
         }
-        self.ask(title, async |exporter, order| exporter.check(order, sources).await)
+        let is_program = self.program().is_some();
+        self.ask(title, async |exporter, order| {
+            let exporter = if is_program { exporter.keeping_origin_back() } else { exporter };
+            exporter.check(order, sources).await
+        })
     }
 
-    /// Writes `sources` to `targets`.
+    /// Writes `sources` to `targets`, over those of them that `replace` names.
     pub(crate) fn export(
         &self,
         title: &str,
         sources: &mut [Box<dyn Source>],
-        targets: &[PathBuf],
+        (targets, replace): (&[PathBuf], &[PathBuf]),
         pace: Pace<'_>,
     ) -> Result<(), ExportError> {
-        self.ask(title, async |exporter, order| exporter.export(order, sources, targets, pace).await)
-            .map(|_| ())
+        self.ask(title, async |exporter, order| {
+            exporter.replacing(replace).export(order, sources, targets, pace).await
+        })
+        .map(|_| ())
     }
 
     /// Writes `sources` to `output`, the only file.

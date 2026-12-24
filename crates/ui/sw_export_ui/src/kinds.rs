@@ -87,22 +87,22 @@ pub(crate) fn format_ui(ui: &mut Ui, formats: &[Listed<'_>], picked: &mut String
         let choice = Segmented::new(picked).id_salt("sw_export_ui.format");
         let choice = formats.iter().fold(choice, |choice, (format, off)| {
             let id = format.id.as_str().to_owned();
-            choice.item_if(id, format.label.as_str(), format.about.as_str(), off.map(str::to_owned))
+            choice.item_if(id, format.says_label.as_str(), format.says_about.as_str(), off.map(str::to_owned))
         });
         choice.show(ui);
         return;
     }
     let chosen = formats.iter().find(|(format, _)| format.id.as_str() == picked);
     egui::ComboBox::from_id_salt("sw_export_ui.format")
-        .selected_text(chosen.map_or("", |(format, _)| format.label.as_str()).to_owned())
+        .selected_text(chosen.map_or("", |(format, _)| format.says_label.as_str()).to_owned())
         .show_ui(ui, |ui| {
             for (format, off) in formats {
                 let is_it = format.id.as_str() == picked;
-                let option = ui.add_enabled(off.is_none(), egui::Button::selectable(is_it, format.label.as_str()));
+                let option = ui.add_enabled(off.is_none(), egui::Button::selectable(is_it, format.says_label.as_str()));
                 if option.clicked() {
                     format.id.as_str().clone_into(picked);
                 }
-                Tip::new(format.label.as_str()).text(format.about.as_str()).off_because(*off).show(option);
+                Tip::new(format.says_label.as_str()).text(format.says_about.as_str()).off_because(*off).show(option);
             }
         });
 }

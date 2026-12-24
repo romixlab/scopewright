@@ -66,7 +66,10 @@ impl Authorize for Gate {
             args_hidden: asked.args.hidden,
             session: asked.session,
             project: &asked.project,
-            effects: asked.declared,
+            effects: self
+                .process
+                .export_modules
+                .judged(asked.declared, (&asked.path, &asked.args.text, asked.args.hidden)),
             rights: asked.rights,
         };
         let ruling = self.process.actors.rule(&call, asked.start);

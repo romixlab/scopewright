@@ -3,6 +3,7 @@
 //! With the first argument `relay` it is the relay of the app instead, as `scopewright` is in a real run.
 
 use eventfull_export_module::api::{BlockOwned, FilePlanOwned, FormatInfoOwned, Preview, RequestOwned, ShapeKind, Takes, VerdictOwned};
+use eventfull_export_module::module_api::{NeedsOwned, PermissionKindOwned, PermissionOwned};
 use eventfull_export_module::{End, Files, Format, Module, OutFile, Result, Writer, failed};
 use std::io::Write as _;
 use std::process::ExitCode;
@@ -16,7 +17,7 @@ const CRASHED: i32 = 70;
 /// The bytes of one write of the flood.
 const FLOOD_LEN: usize = 64 << 10;
 
-/// What a format does once all rows are in: a part of the file is on the disk then.
+/// What a format does, the first six once all rows are in: a part of the file is on the disk then.
 #[derive(Debug, Clone, Copy)]
 enum Bad {
     /// Nothing wrong: the file is whole.
@@ -31,7 +32,18 @@ enum Bad {
     Lies,
     /// Writes a file beside itself, by its path.
     Writes,
+    /// Writes two files.
+    Pair,
+    /// Names one file when it is asked, and two when the export starts.
+    Grows,
+    /// Names a file that a desktop opens as a program.
+    Opens,
+    /// Never answers which files it writes.
+    Waits,
 }
+
+/// What follows the name of the second file.
+const SECOND: &str = "_2";
 
 impl Bad {
     const fn id(self) -> &'static str {
@@ -42,6 +54,20 @@ impl Bad {
             Self::Flood => "flood",
             Self::Lies => "lies",
             Self::Writes => "writes",
+            Self::Pair => "pair",
+            Self::Grows => "grows",
+            Self::Opens => "opens",
+            Self::Waits => "waits",
+        }
+    }
+
+    /// Whether it writes a second file for `request`.
+    const fn has_second(self, request: &RequestOwned) -> bool {
+        match self {
+            Self::Pair => true,
+            // the title comes with the start of an export only
+            Self::Grows => !request.title.is_empty(),
+            _ => false,
         }
     }
 }
@@ -60,13 +86,22 @@ impl Format for Bad {
         }
     }
 
-    fn check(&self, _request: &RequestOwned) -> Result<VerdictOwned> {
-        let file = FilePlanOwned { suffix: String::new(), extension: EXTENSION.into() };
-        Ok(VerdictOwned { losses: vec![], files: vec![file] })
+    fn check(&self, request: &RequestOwned) -> Result<VerdictOwned> {
+        if matches!(self, Self::Waits) {
+            stay();
+        }
+        let extension = if matches!(self, Self::Opens) { "desktop" } else { EXTENSION };
+        let file = |suffix: &str| FilePlanOwned { suffix: suffix.into(), extension: extension.into() };
+        let mut files = vec![file("")];
+        if self.has_second(request) {
+            files.push(file(SECOND));
+        }
+        Ok(VerdictOwned { losses: vec![], files })
     }
 
-    fn begin(&self, _request: RequestOwned, files: Files) -> Result<Box<dyn Writer>> {
-        Ok(Box::new(Writing { how: *self, file: files.file(0) }))
+    fn begin(&self, request: RequestOwned, files: Files) -> Result<Box<dyn Writer>> {
+        let second = self.has_second(&request).then(|| files.file(1));
+        Ok(Box::new(Writing { how: *self, file: files.file(0), second }))
     }
 }
 
@@ -74,16 +109,20 @@ impl Format for Bad {
 struct Writing {
     how: Bad,
     file: OutFile,
+    second: Option<OutFile>,
 }
 
 impl Writer for Writing {
     fn block(&mut self, _block: BlockOwned) -> Result<()> {
-        self.file.write_all(b"a block\n").map_err(failed)
+        for file in std::iter::once(&mut self.file).chain(&mut self.second) {
+            file.write_all(b"a block\n").map_err(failed)?;
+        }
+        Ok(())
     }
 
     fn end(&mut self) -> Result<End> {
         match self.how {
-            Bad::Honest => {}
+            Bad::Honest | Bad::Pair | Bad::Grows | Bad::Opens | Bad::Waits => {}
             Bad::Stuck => stay(),
             Bad::Crash => crash(),
             Bad::Flood => flood(),
@@ -139,8 +178,26 @@ fn write_beside() -> Result<()> {
 }
 
 fn module() -> Module {
-    let module = Module::new("tech.vhrd.bad-export", "Bad export", "1.0.0", "MIT");
-    let all = [Bad::Honest, Bad::Stuck, Bad::Crash, Bad::Flood, Bad::Lies, Bad::Writes];
+    // only what a module asks for can be granted
+    let network = PermissionOwned {
+        kind: PermissionKindOwned::Network,
+        required: false,
+        reason: "For the tests of programs with the network.".into(),
+    };
+    let needs = NeedsOwned { permissions: vec![network], ..NeedsOwned::default() };
+    let module = Module::new("tech.vhrd.bad-export", "Bad export", "1.0.0", "MIT").needs(needs);
+    let all = [
+        Bad::Honest,
+        Bad::Stuck,
+        Bad::Crash,
+        Bad::Flood,
+        Bad::Lies,
+        Bad::Writes,
+        Bad::Pair,
+        Bad::Grows,
+        Bad::Opens,
+        Bad::Waits,
+    ];
     all.into_iter().fold(module, Module::format)
 }
 

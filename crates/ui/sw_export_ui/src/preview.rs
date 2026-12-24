@@ -11,14 +11,14 @@ use ve_theme::{Tip, Tokens, Tone};
 pub(crate) fn show(ui: &mut Ui, preview: &ExportPreviewOwned, (groups, format): (&[GroupForm], &ExportFormatOwned)) {
     let has_row = |unfit: &ExportUnfitOwned| has_row(unfit, groups, format);
     // What is said of a setting with a row stands there.
-    if let Some(refused) = preview.refused.as_ref().filter(|unfit| !has_row(unfit)) {
+    if let Some(refused) = preview.says_refused.as_ref().filter(|unfit| !has_row(unfit)) {
         notice(ui, Tone::Crit, refused.reason.as_str());
     }
     for unfit in preview.dropped.iter().filter(|unfit| !has_row(unfit)) {
         let (group, field) = (unfit.group.as_str(), unfit.field.as_str());
         notice(ui, Tone::Warn, format!("{group}, {field}: {}", unfit.reason.as_str()));
     }
-    for loss in preview.losses.iter() {
+    for loss in preview.says_losses.iter() {
         notice(ui, Tone::Warn, loss.as_str());
     }
     if preview.columns.is_empty() {

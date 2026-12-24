@@ -122,7 +122,7 @@ impl Form<'_> {
             .text(format!("The settings {}", group.id))
             .show(ui.strong(group.label.as_str()));
         if !uses(self.given.format, &group.id) {
-            hint(ui, format!("{} does not use these settings", self.given.format.label.as_str()));
+            hint(ui, format!("{} does not use these settings", self.given.format.says_label.as_str()));
         }
         match &group.fields {
             Ok(fields) => {
@@ -142,7 +142,7 @@ impl Form<'_> {
         let paths = group.paths();
         let here = |unfit: &&ExportUnfitOwned| unfit.group.as_str() == group.id && !paths.iter().any(|path| is_at(unfit, path));
         let told = self.given.told.filter(|_| uses(self.given.format, &group.id));
-        if let Some(refused) = told.and_then(|told| told.refused.as_ref()).filter(here) {
+        if let Some(refused) = told.and_then(|told| told.says_refused.as_ref()).filter(here) {
             notice(ui, Tone::Crit, refused.reason.as_str());
         }
         let dropped: Vec<&ExportUnfitOwned> = told.into_iter().flat_map(|told| told.dropped.iter()).filter(here).collect();
@@ -180,7 +180,7 @@ impl Form<'_> {
         }
         let Some(told) = self.given.told.filter(|_| used) else { return };
         let here = |unfit: &&ExportUnfitOwned| unfit.group.as_str() == group.id && is_at(unfit, &row.path);
-        if let Some(refused) = told.refused.as_ref().filter(here) {
+        if let Some(refused) = told.says_refused.as_ref().filter(here) {
             notice(ui, Tone::Crit, refused.reason.as_str());
         }
         for dropped in told.dropped.iter().filter(here) {

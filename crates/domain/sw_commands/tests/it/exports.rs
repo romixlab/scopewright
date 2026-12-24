@@ -46,14 +46,15 @@ async fn spectrum(bench: &Bench) -> ExportWhatOwned {
     })
 }
 
-/// Starts the export of `what` as CSV to `to` for the caller of `cx`.
+/// Starts the export of `what` as CSV to `to`, over the files `replace` names, for the caller of `cx`.
 async fn start(
     bench: &Bench,
     cx: &CallContext,
     what: &ExportWhatOwned,
-    (to, replace): (&str, bool),
+    (to, replace): (&str, &[&str]),
 ) -> Result<JobId, CallError<SessionError>> {
     let session = bench.served.session();
+    let replace = MaxLen::new(replace.iter().map(|named| path(named)).collect()).expect("few files");
     session.exports().start(cx, what.clone(), id("csv"), settings(""), path(to), replace).await
 }
 
@@ -63,14 +64,18 @@ async fn an_export_is_a_job_that_writes_the_file_whole() {
     let what = spectrum(&bench).await;
     let to = bench.root.path().join("out");
     let to_text = to.to_str().expect("text");
-    let job = start(&bench, &Bench::person(), &what, (to_text, false)).await.expect("started");
+    let csv = to.with_extension("csv");
+    let csv_text = csv.to_str().expect("text");
+    let job = start(&bench, &Bench::person(), &what, (to_text, &[])).await.expect("started");
     assert_eq!(bench.ended(job).await, JobStateOwned::Done);
     let written = std::fs::read_to_string(to.with_extension("csv")).expect("the extension of the format");
     assert!(written.contains("Frequency"), "{written}");
 
-    let again = start(&bench, &Bench::person(), &what, (to_text, false)).await;
+    let again = start(&bench, &Bench::person(), &what, (to_text, &[])).await;
     assert!(matches!(again, Err(CallError::Api(SessionError::Exists))), "{again:?}");
-    let job = start(&bench, &Bench::person(), &what, (to_text, true)).await.expect("written over");
+    let other = start(&bench, &Bench::person(), &what, (to_text, &["other.csv"])).await;
+    assert!(matches!(other, Err(CallError::Api(SessionError::Exists))), "another file is named: {other:?}");
+    let job = start(&bench, &Bench::person(), &what, (to_text, &[csv_text])).await.expect("written over");
     assert_eq!(bench.ended(job).await, JobStateOwned::Done);
 }
 
@@ -78,13 +83,13 @@ async fn an_export_is_a_job_that_writes_the_file_whole() {
 async fn a_persons_relative_path_is_in_the_projects_folder() {
     let bench = Bench::on_files();
     let what = spectrum(&bench).await;
-    let job = start(&bench, &Bench::person(), &what, ("tones.csv", false)).await.expect("started");
+    let job = start(&bench, &Bench::person(), &what, ("tones.csv", &[])).await.expect("started");
     assert_eq!(bench.ended(job).await, JobStateOwned::Done);
     assert!(
         bench.root.path().join("projects").join("tones.csv").is_file(),
         "not in the folder the app was started in"
     );
-    let again = start(&bench, &Bench::person(), &what, ("tones.csv", false)).await;
+    let again = start(&bench, &Bench::person(), &what, ("tones.csv", &[])).await;
     assert!(matches!(again, Err(CallError::Api(SessionError::Exists))), "{again:?}");
 }
 
@@ -93,7 +98,7 @@ async fn a_project_is_never_exported_over() {
     let bench = Bench::on_files();
     let what = spectrum(&bench).await;
     let to = bench.root.path().join("bench.WWT");
-    let refused = start(&bench, &Bench::person(), &what, (to.to_str().expect("text"), true)).await;
+    let refused = start(&bench, &Bench::person(), &what, (to.to_str().expect("text"), &[to.to_str().expect("text")])).await;
     assert!(matches!(refused, Err(CallError::Common(_))), "an invalid argument: {refused:?}");
     assert!(!to.exists());
 }
@@ -101,9 +106,9 @@ async fn a_project_is_never_exported_over() {
 /// The agent's export of `what` to `to`, which the person approves.
 async fn agent_exports(bench: &Bench, what: &ExportWhatOwned, to: &str) -> Result<JobId, CallError<SessionError>> {
     let served = Arc::clone(&bench.served);
-    let (what, to) = (what.clone(), path(to));
+    let (what, to, none) = (what.clone(), path(to), MaxLen::default());
     let call =
-        tokio::spawn(async move { served.session().exports().start(&Bench::agent(), what, id("csv"), settings(""), to, false).await });
+        tokio::spawn(async move { served.session().exports().start(&Bench::agent(), what, id("csv"), settings(""), to, none).await });
     bench.approve_next().await;
     call.await.expect("the task ends")
 }
@@ -141,11 +146,11 @@ async fn the_projects_settings_go_before_the_programs_and_a_calls_before_both() 
     // The comma as decimal sign agrees with the project's semicolon, not with the comma the module starts with.
     let comma = settings(r#"{"eventfull.text":{"decimal_sign":"Comma"}}"#);
     let shown = session.exports().preview(&cx, what.clone(), id("csv"), comma).await.expect("a preview");
-    assert!(has_comma(&shown) && shown.refused.is_none(), "{shown:?}");
+    assert!(has_comma(&shown) && shown.says_refused.is_none(), "{shown:?}");
 
     let both = settings(r#"{"eventfull.text":{"decimal_sign":"Comma"},"eventfull.csv":{"separator":"Comma"}}"#);
     let shown = session.exports().preview(&cx, what.clone(), id("csv"), both.clone()).await.expect("a preview");
-    let refused = shown.refused.expect("two marks of one kind");
+    let refused = shown.says_refused.expect("two marks of one kind");
     assert!(!refused.group.is_empty() && !refused.reason.is_empty(), "{refused:?}");
     let listed = session.exports().text(&cx, what, both).await;
     assert!(listed.is_ok(), "the clipboard's cells are parted by tabs: {listed:?}");

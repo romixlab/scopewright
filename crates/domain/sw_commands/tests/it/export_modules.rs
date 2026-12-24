@@ -16,8 +16,8 @@ use sw_api_types::{ActorKind, Face, TapeRun};
 use sw_commands::{ExportProgramRow, HeldTasks, Tasks};
 use sw_layouts_api::Layouts as _;
 use sw_session_api::{
-    ExportModuleState, ExportWhatOwned, Exports as _, JobId, JobStateOwned, Jobs as _, Project as _, Session as _, SessionError,
-    SpectrumExportOwned, SpectrumWindow, Tapes as _,
+    EXPORT_FORMAT_ID_MAX, ExportModuleState, ExportWhatOwned, Exports as _, JobId, JobStateOwned, Jobs as _, Project as _, Session as _,
+    SessionError, SpectrumExportOwned, SpectrumWindow, Tapes as _,
 };
 use sw_settings::ExportsSettings;
 use wire_weaver::call::{BoxFuture, CallError};
@@ -90,9 +90,13 @@ fn installed_on(tasks: Arc<dyn Tasks>) -> Bench {
 
 /// [installed], and allowed by the person, also where this system protects nothing.
 async fn allowed() -> (Bench, ExportWhatOwned) {
+    allowed_with(Grants { unprotected: true, ..Grants::default() }).await
+}
+
+/// [installed], and allowed by the person with `grants`.
+async fn allowed_with(grants: Grants) -> (Bench, ExportWhatOwned) {
     let (bench, what) = installed().await;
     let (file, _) = row(&bench).module.expect("it reads");
-    let grants = Grants { unprotected: true, ..Grants::default() };
     bench.commands.allow_export_program(PersonsAct::by_the_person(), file, grants);
     let (_, standing) = row(&bench).module.expect("it reads");
     assert!(matches!(standing, Standing::Allowed(_)), "{standing:?}");
@@ -131,17 +135,34 @@ async fn spectrum(bench: &Bench) -> ExportWhatOwned {
     })
 }
 
+/// The name the commands have for `format` of the program.
+fn id(format: &str) -> MaxLen<String, EXPORT_FORMAT_ID_MAX> {
+    MaxLen::new(format!("{MODULE}/{format}")).expect("a short id")
+}
+
 /// The person's export of `what` as `format` of the program into `folder`, begun.
 async fn start(bench: &Bench, what: &ExportWhatOwned, format: &str, folder: &Path) -> Result<JobId, CallError<SessionError>> {
+    start_over(bench, what, format, (folder, &[])).await
+}
+
+/// [start], which may write over the files of `folder` that `replace` names.
+async fn start_over(
+    bench: &Bench,
+    what: &ExportWhatOwned,
+    format: &str,
+    (folder, replace): (&Path, &[&str]),
+) -> Result<JobId, CallError<SessionError>> {
     std::fs::create_dir_all(folder).expect("a scratch folder");
     let to = path(folder.join("tones").to_str().expect("text"));
-    let format = MaxLen::new(format!("{MODULE}/{format}")).expect("a short id");
+    let format = id(format);
+    let replace = replace.iter().map(|name| path(folder.join(name).to_str().expect("text"))).collect();
+    let replace = MaxLen::new(replace).expect("few files");
     let none = MaxLen::new(String::new()).expect("none");
     bench
         .served
         .session()
         .exports()
-        .start(&Bench::person(), what.clone(), format, none, to, false)
+        .start(&Bench::person(), what.clone(), format, none, to, replace)
         .await
 }
 
@@ -173,7 +194,7 @@ async fn fails(format: &str, answer_max: Secs<u32>) -> String {
     let JobStateOwned::Failed { error } = ended(&bench, job).await else {
         panic!("{format} did not fail")
     };
-    assert!(error.starts_with("Bad export: "), "it names the program: {}", error.as_str());
+    assert!(error.starts_with("Program \"Bad export\": "), "it names the program: {}", error.as_str());
     assert_eq!(files(&folder), Vec::<String>::new(), "{format} left something");
     bench
         .commands
@@ -240,11 +261,18 @@ async fn a_cancel_ends_a_program_that_never_answers() {
 async fn a_program_is_listed_and_not_started_before_it_is_allowed() {
     let (bench, what) = installed().await;
     let session = bench.served.session();
-    let listed = session.exports().modules(&Bench::agent()).await.expect("an agent reads the list");
+    let listed = session.exports().modules(&Bench::person()).await.expect("the person reads the list");
     let module = listed.iter().find(|module| module.id.as_str() == MODULE).expect("listed");
     assert_eq!(module.state, ExportModuleState::New);
     assert!(module.why.is_some(), "why it is not usable");
-    assert_eq!(module.formats.len(), 6, "what it would write");
+    assert_eq!(module.says_formats.len(), 10, "what it would write");
+    let listed = session.exports().modules(&Bench::agent()).await.expect("an agent reads the list");
+    let module = listed.iter().find(|module| module.id.as_str() == MODULE).expect("listed for an agent too");
+    assert_eq!(module.state, ExportModuleState::New);
+    assert!(
+        module.says_label.is_empty() && module.says_formats.is_empty() && module.groups.is_empty(),
+        "{module:?}"
+    );
     let formats = session.exports().formats(&Bench::person()).await.expect("the formats");
     assert!(formats.iter().all(|format| !format.id.starts_with(MODULE)), "none of it is offered");
     let refused = start(&bench, &what, "honest", &bench.root.path().join("out")).await;
@@ -295,6 +323,110 @@ async fn a_change_during_a_look_is_made_after_it() {
     assert!(!held.has_held() && !bench.commands.export_programs().is_looking, "nothing is left to do");
 }
 
+#[tokio::test]
+async fn a_program_writes_over_named_files_only() {
+    let (bench, what) = allowed().await;
+    let folder = bench.root.path().join("out");
+    std::fs::create_dir_all(&folder).expect("a scratch folder");
+    let kept = |name: &str| std::fs::read_to_string(folder.join(name)).expect("text") == "kept";
+    for name in ["tones.txt", "tones_2.txt"] {
+        std::fs::write(folder.join(name), "kept").expect("written");
+    }
+    let job = start_over(&bench, &what, "pair", (&folder, &["tones.txt"])).await.expect("begun");
+    let JobStateOwned::Failed { error } = ended(&bench, job).await else {
+        panic!("it wrote over a file that is not named")
+    };
+    assert!(error.contains("tones_2.txt"), "{}", error.as_str());
+    assert!(kept("tones.txt") && kept("tones_2.txt"));
+
+    let job = start_over(&bench, &what, "pair", (&folder, &["tones.txt", "tones_2.txt"])).await.expect("begun");
+    assert_eq!(ended(&bench, job).await, JobStateOwned::Done);
+    assert!(!kept("tones.txt") && !kept("tones_2.txt"));
+    assert_eq!(sorted(files(&folder)), ["tones.txt", "tones_2.txt"]);
+}
+
+/// The names of the files the person would write as `format` into `folder`.
+async fn targets(bench: &Bench, what: &ExportWhatOwned, format: &str, folder: &Path) -> Result<Vec<String>, CallError<SessionError>> {
+    let to = path(folder.join("tones").to_str().expect("text"));
+    let none = MaxLen::new(String::new()).expect("none");
+    let session = bench.served.session();
+    let told = session.exports().targets(&Bench::person(), what.clone(), id(format), none, to).await?;
+    let name = |path: &str| Path::new(path).file_name().expect("a file").to_string_lossy().into_owned();
+    Ok(told.iter().map(|target| name(target.path.0.as_str())).collect())
+}
+
+#[tokio::test]
+async fn a_file_named_at_the_start_only_is_not_written_over() {
+    let (bench, what) = allowed().await;
+    let folder = bench.root.path().join("out");
+    std::fs::create_dir_all(&folder).expect("a scratch folder");
+    std::fs::write(folder.join("tones_2.txt"), "kept").expect("written");
+    assert_eq!(targets(&bench, &what, "grows", &folder).await.expect("told"), ["tones.txt"]);
+    let job = start(&bench, &what, "grows", &folder).await.expect("begun");
+    let state = ended(&bench, job).await;
+    assert!(matches!(state, JobStateOwned::Failed { .. }), "{state:?}");
+    assert_eq!(files(&folder), ["tones_2.txt"]);
+    assert_eq!(std::fs::read_to_string(folder.join("tones_2.txt")).expect("text"), "kept");
+}
+
+#[tokio::test]
+async fn a_file_that_opens_as_a_program_is_refused() {
+    let why = fails("opens", NO_LIMIT).await;
+    assert!(why.contains("desktop"), "{why}");
+}
+
+/// The preview of `what` as `format`, asked for by an agent.
+fn agents_preview(bench: &Bench, what: &ExportWhatOwned, format: &str) -> impl Future<Output = bool> + Send + 'static {
+    let (served, what, format) = (bench.served.clone(), what.clone(), id(format));
+    let none = MaxLen::new(String::new()).expect("none");
+    async move { served.session().exports().preview(&Bench::agent(), what, format, none).await.is_ok() }
+}
+
+/// The agents have half of the places. As many calls that never end take them all, and leave them once dropped.
+#[tokio::test]
+async fn a_dropped_call_ends_its_program_and_agents_leave_places_to_the_person() {
+    let (bench, what) = allowed().await;
+    let folder = bench.root.path().join("out");
+    let calls: Vec<_> = (0..8).map(|_| tokio::spawn(agents_preview(&bench, &what, "waits"))).collect();
+    // those past the agents' share are refused at once
+    let begun = Instant::now();
+    while calls.iter().filter(|call| call.is_finished()).count() < 4 {
+        assert!(begun.elapsed() < NEVER, "more than half of the places are taken");
+        tokio::time::sleep(LOOK_EVERY).await;
+    }
+    let job = start(&bench, &what, "honest", &folder).await.expect("begun");
+    assert_eq!(ended(&bench, job).await, JobStateOwned::Done, "the person has a place");
+    assert!(!agents_preview(&bench, &what, "honest").await, "the agents have none");
+    for call in &calls {
+        call.abort();
+    }
+    let begun = Instant::now();
+    while !agents_preview(&bench, &what, "honest").await {
+        assert!(begun.elapsed() < NEVER, "a dropped call keeps its place");
+        tokio::time::sleep(LOOK_EVERY).await;
+    }
+}
+
+#[tokio::test]
+async fn an_agent_asks_before_a_program_with_the_network_gets_the_data() {
+    let (bench, what) = allowed_with(Grants { unprotected: true, network: true, ..Grants::default() }).await;
+    let preview = tokio::spawn(agents_preview(&bench, &what, "honest"));
+    let begun = Instant::now();
+    let is_asked = async || {
+        let filter = sw_actors_api::ApprovalFilter { actor: None, pending: true };
+        let pending = sw_actors_api::Actors::approvals(&bench.served.actors(), &Bench::person(), filter).await;
+        !pending.expect("readable").is_empty()
+    };
+    while !is_asked().await {
+        assert!(!preview.is_finished(), "nobody was asked");
+        assert!(begun.elapsed() < NEVER, "neither asked nor answered");
+        tokio::time::sleep(LOOK_EVERY).await;
+    }
+    preview.abort();
+    let told = targets(&bench, &what, "honest", &bench.root.path().join("out")).await;
+    assert_eq!(told.expect("the person is not asked"), ["tones.txt"]);
+}
+
 /// What came of `call`, each approval it asks for given by the person.
 async fn approved<T: Send + 'static>(bench: &Bench, call: impl Future<Output = T> + Send + 'static) -> T {
     let call = tokio::spawn(call);
@@ -343,7 +475,8 @@ async fn reached(bench: &Bench, by: Connection, what: &ExportWhatOwned, to: &str
     let csv = MaxLen::new("tech.vhrd.scopewright/csv".to_owned()).expect("a short id");
     let none = MaxLen::new(String::new()).expect("none");
     if approved(bench, async move {
-        served.session().exports().start(&called, what, csv, none, file, true).await.is_ok()
+        let over = MaxLen::new(vec![file.clone()]).expect("one file");
+        served.session().exports().start(&called, what, csv, none, file, over).await.is_ok()
     })
     .await
     {

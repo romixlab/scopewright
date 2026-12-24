@@ -1,7 +1,7 @@
 //! The export window itself: the choices, the start, and the job followed to its end.
 
 use crate::layers::{self, Below, Groups};
-use crate::model::{self, Loaded, Order, Replace, Started, TASK, taken};
+use crate::model::{self, Agreed, Loaded, Order, Started, TASK, taken};
 use crate::running::{Ended, Running};
 use crate::saving::{Last, file_name, picker, with_extension};
 use crate::settings::{self, Drafts, Given};
@@ -9,7 +9,7 @@ use crate::{kinds, preview};
 use egui::{Context, ScrollArea, Ui};
 use std::path::PathBuf;
 use sw_api::sw_api_types::TimeRange;
-use sw_api::sw_session_api::{EXPORT_CHANNELS_MAX, ExportPreviewOwned, ExportWhatOwned};
+use sw_api::sw_session_api::{EXPORT_CHANNELS_MAX, ExportPreviewOwned, ExportTargetOwned, ExportWhatOwned};
 use sw_api_types::ww_si::{exact_units::Index, units::Channel};
 use sw_panels::{Api, Failed, notice as notices};
 use ve_basics::calls::im_promise::Promise;
@@ -71,8 +71,8 @@ enum Stage {
     Choosing,
     /// The start was sent.
     Starting(Option<Promise<Started, Failed>>),
-    /// These files are there already: the person says whether to write over them.
-    Exists(Vec<String>),
+    /// These files would be written: the person says whether to.
+    Asks(Vec<ExportTargetOwned>),
     /// The job writes the file.
     Running(Box<Running>),
 }
@@ -188,9 +188,13 @@ impl ExportWindow {
                 self.copying = self.what().ok().map(|what| model::copy_with(api, what, layers::text(&self.own)));
             }
             Button::Keep => self.keep_own(api),
-            Button::Export if self.confirmed.as_ref() == Some(&self.path) => self.start(ctx, api, Replace::Chosen),
-            Button::Export => self.start(ctx, api, Replace::Ask),
-            Button::Replace => self.start(ctx, api, Replace::All),
+            Button::Export if self.confirmed.as_ref() == Some(&self.path) => self.start(ctx, api, Agreed::Path),
+            Button::Export => self.start(ctx, api, Agreed::Nothing),
+            Button::Replace => {
+                if let Stage::Asks(files) = std::mem::take(&mut self.stage) {
+                    self.start(ctx, api, Agreed::Files(files));
+                }
+            }
             Button::OtherFile => self.stage = Stage::Choosing,
             Button::Background => self.background = true,
             Button::Stop => {
@@ -290,7 +294,7 @@ impl ExportWindow {
                 Some(Ok(Started::Job(job))) => {
                     self.stage = Stage::Running(Box::new(Running::new(job)));
                 }
-                Some(Ok(Started::Exists(files))) => (self.stage, self.background) = (Stage::Exists(files), false),
+                Some(Ok(Started::Asks(files))) => (self.stage, self.background) = (Stage::Asks(files), false),
                 Some(Err(error)) => self.back(format!("Nothing was exported: {error}")),
                 None => {}
             },
@@ -311,7 +315,7 @@ impl ExportWindow {
                 Some(Ended::Failed(why)) => self.back(format!("The file was not written: {why}")),
                 None => {}
             },
-            Stage::Choosing | Stage::Exists(_) => {}
+            Stage::Choosing | Stage::Asks(_) => {}
         }
         true
     }
@@ -322,8 +326,8 @@ impl ExportWindow {
         self.failed = Some(why);
     }
 
-    /// Starts the export; `replace` says what becomes of files already there.
-    fn start(&mut self, ctx: &Context, api: &Api, replace: Replace) {
+    /// Starts the export, as far as the person `agreed` to its files.
+    fn start(&mut self, ctx: &Context, api: &Api, agreed: Agreed) {
         let Ok(what) = self.what() else { return };
         self.failed = None;
         Last::Format.keep(ctx, self.format.clone());
@@ -335,7 +339,7 @@ impl ExportWindow {
             format: self.format.clone(),
             settings: layers::text(&self.own),
         };
-        let to = (self.path.clone(), replace);
+        let to = (self.path.clone(), agreed);
         self.stage = Stage::Starting(Some(sw_panels::spawn(api, TASK, move |caller| model::start(caller, order, to))));
     }
 
@@ -429,7 +433,7 @@ impl ExportWindow {
         let told = self.preview.as_ref().and_then(|preview| preview.as_ref().ok());
         let given = Given { groups: &loaded.groups, below: &loaded.below, format, told };
         let project = settings::rows(ui, (&mut self.own, &mut self.drafts), given);
-        let (label, extension) = (format.label.as_str().to_owned(), format.extension.as_str().to_owned());
+        let (label, extension) = (format.says_label.as_str().to_owned(), format.extension.as_str().to_owned());
         ui.add_space(space.s);
         self.path_ui(ui, api, (label, extension));
         ui.add_space(space.s);
@@ -514,19 +518,8 @@ impl ExportWindow {
         if let Some(failed) = &self.failed {
             notice(ui, Tone::Crit, failed.as_str());
         }
-        if let Stage::Exists(files) = &self.stage {
-            let (told, other, label, over) = match files.as_slice() {
-                [] | [_] => ("is there already.", "Leaves that file as it is", "Replace file".to_owned(), "Writes over that file"),
-                several => (
-                    "are there already.",
-                    "Leaves those files as they are",
-                    format!("Replace {} files", several.len()),
-                    "Writes over all of them",
-                ),
-            };
-            notice(ui, Tone::Warn, format!("{} {told}", files.join("\n")));
-            answers.button(ActionButton::new("Another name", other), Button::OtherFile);
-            answers.button(ActionButton::new(label, over).danger(), Button::Replace);
+        if let Stage::Asks(files) = &self.stage {
+            ask(ui, answers, files);
             return;
         }
         let blocked = self.blocked();
@@ -554,9 +547,40 @@ impl ExportWindow {
             (Err(why), _) => Some(why),
             (Ok(_), Some(Err(error))) if self.previewing.is_none() => Some(error.to_string()),
             (Ok(_), Some(Ok(preview))) if self.previewing.is_none() => {
-                preview.refused.as_ref().map(|unfit| unfit.reason.as_str().to_owned())
+                preview.says_refused.as_ref().map(|unfit| unfit.reason.as_str().to_owned())
             }
             _ => None,
         }
     }
+}
+
+/// Asks whether to write `files`, each named, with those that are there already.
+fn ask(ui: &mut Ui, answers: &mut Answers<Button>, files: &[ExportTargetOwned]) {
+    let there = files.iter().filter(|file| file.exists).count();
+    let name = |file: &ExportTargetOwned| {
+        let path = file.path.0.as_str();
+        match (files.len(), file.exists) {
+            (0 | 1, true) => format!("{path} is there already."),
+            (_, true) => format!("{path} (there already)"),
+            (_, false) => path.to_owned(),
+        }
+    };
+    let names: Vec<String> = files.iter().map(name).collect();
+    let names = names.join("\n");
+    let shown = if files.len() > 1 {
+        format!("This export writes {} files:\n{names}", files.len())
+    } else {
+        names
+    };
+    notice(ui, Tone::Warn, shown);
+    answers.button(ActionButton::new("Another name", "Writes nothing, and changes no file"), Button::OtherFile);
+    let write = match (files.len(), there) {
+        (0 | 1, 0) => ActionButton::new("Write file", "Writes this file").primary(),
+        (several, 0) => ActionButton::new(format!("Write {several} files"), "Writes all of them, over none").primary(),
+        (0 | 1, _) => ActionButton::new("Replace file", "Writes over that file").danger(),
+        (several, _) => {
+            ActionButton::new(format!("Write {several}, replace {there}"), "Writes all of them, over those there already").danger()
+        }
+    };
+    answers.button(write, Button::Replace);
 }

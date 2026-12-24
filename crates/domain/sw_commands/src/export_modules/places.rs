@@ -1,6 +1,7 @@
 //! Where the export programs lie, and the file of what the person allowed.
 
 use eventfull_module_host::{AllowList, KeptList, ModuleFolder, Place, path_text};
+use std::fs::File;
 use std::io::{self, Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use sw_paths::Folders;
@@ -11,6 +12,8 @@ const MODULES: &str = "modules";
 const OWN: &str = "export_modules";
 /// The file of what the person allowed, in [OWN].
 const LIST: &str = "allowed.txt";
+/// The file that is locked while the list changes, in [OWN].
+const LOCK: &str = "allowed.lock";
 /// The folder the started programs work in, in [OWN].
 const WORK: &str = "running";
 /// The most bytes of the list's file that are read.
@@ -37,7 +40,7 @@ impl Places {
         }
     }
 
-    fn list(&self) -> PathBuf {
+    pub(super) fn list(&self) -> PathBuf {
         self.own.join(LIST)
     }
 
@@ -79,7 +82,7 @@ pub(super) fn read_list(places: &Places) -> Result<KeptList, String> {
     let shown = path_text(&file);
     let not_read = |why: String| format!("What you allowed is not read, so no export program is used: {why}. The file is {shown}.");
     let mut text = String::new();
-    match std::fs::File::open(&file) {
+    match File::open(&file) {
         Ok(open) => open.take(LIST_BYTES_MAX + 1).read_to_string(&mut text).map_err(|e| not_read(e.to_string()))?,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(KeptList::default()),
         Err(e) => return Err(not_read(e.to_string())),
@@ -88,6 +91,19 @@ pub(super) fn read_list(places: &Places) -> Result<KeptList, String> {
         return Err(not_read("it is too long".to_owned()));
     }
     AllowList::parse(&text).map_err(|e| not_read(e.to_string()))
+}
+
+/// Waits for the turn to change the list, which ends when the answer is dropped: another Scopewright of this person takes
+/// turns too, so none writes over what the other just changed.
+pub(super) fn lock_list(places: &Places) -> io::Result<File> {
+    make_private(&places.own)?;
+    let mut options = File::options();
+    options.write(true).create(true).truncate(false);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let file = options.open(places.own.join(LOCK))?;
+    file.lock()?;
+    Ok(file)
 }
 
 /// Writes `list` whole or not at all, in a file only this person opens.
@@ -123,7 +139,7 @@ pub(super) fn make_private(folder: &Path) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Places, closed, read_list, write_list};
+    use super::{Places, closed, lock_list, read_list, write_list};
     use eventfull_module_host::AllowList;
     use sw_paths::Folders;
 
@@ -136,6 +152,17 @@ mod tests {
         assert!(read_list(&places).is_ok());
         std::fs::write(places.list(), "not a hash\n").expect("written over");
         assert!(read_list(&places).is_err_and(|why| why.contains("line 1")), "names the line");
+    }
+
+    #[test]
+    fn one_at_a_time_changes_the_list() {
+        let root = tempfile::tempdir().expect("a scratch folder");
+        let places = Places::of(&Folders::under(root.path().to_owned()));
+        let turn = lock_list(&places).expect("the first");
+        let other = std::fs::File::open(places.own.join(super::LOCK)).expect("there");
+        assert!(matches!(other.try_lock(), Err(std::fs::TryLockError::WouldBlock)), "taken");
+        drop(turn);
+        other.try_lock().expect("free again");
     }
 
     #[cfg(unix)]
