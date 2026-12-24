@@ -27,6 +27,7 @@ mod leave;
 pub(crate) mod replace;
 mod run;
 pub(crate) mod span;
+pub(crate) mod whole;
 
 pub(crate) use begin::{Begun, On, start_all};
 pub(crate) use found::{Found, Recording, found};

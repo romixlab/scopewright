@@ -152,6 +152,8 @@ mod tests {
             "analysis.heat_map.added",
             "analysis.operator.save",
             "analysis.operator.added",
+            "analysis.script.save",
+            "analysis.script.added",
             "updates.mode",
             "updates.channel",
             "updates.check_interval_hours",

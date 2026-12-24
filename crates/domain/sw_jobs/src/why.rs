@@ -30,6 +30,10 @@ pub fn without_result(known: &Known, jobs: &[JobInfoOwned]) -> Vec<(TrackId, Job
     let results = results.chain(known.filters.iter().map(|f| (f.job, f.output)));
     let results = results.chain(known.heat_maps.iter().map(|h| (h.job, h.output)));
     let results = results.chain(known.operators.iter().map(|o| (o.job, o.output)));
+    // each track of a script's result is a lane of its own
+    let tracks = known.scripted.iter().flat_map(|s| core::iter::once(&s.output).chain(s.more.iter()).map(move |output| (s, *output)));
+    let scripted = tracks.map(|(s, output)| (s.job, output));
+    let results = results.chain(scripted);
     let ended = results.filter_map(|(job, output)| {
         let job = jobs.iter().find(|j| Some(j.id) == job)?;
         let why = match &job.state {

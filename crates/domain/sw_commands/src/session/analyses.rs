@@ -1,5 +1,6 @@
 //! `session.analyses`: the analyses of the caller's session's tracks, run as jobs: spectrograms (TL-10), bursts
-//! (TL-15), rates (TL-17), filter tracks (TL-263) heat maps (TL-264) and operators on a series (TL-283), one set of commands for every kind.
+//! (TL-15), rates (TL-17), filter tracks (TL-263), heat maps (TL-264),
+//! operators on a series (TL-283) and the project's analysis scripts (SCR-4), one set of commands for every kind.
 
 use super::{Reply, SessionArea};
 use crate::lock::locked;
@@ -65,7 +66,8 @@ impl sw_session_api::analyses::Analyses for AnalysesLevel<'_> {
             .chain(sw_jobs::rate::list(&*session).into_iter().map(AnalysisInfoOwned::Rate))
             .chain(sw_jobs::filter::list(&*session).into_iter().map(AnalysisInfoOwned::Filter))
             .chain(sw_jobs::heat_map::list(&*session).into_iter().map(AnalysisInfoOwned::HeatMap))
-            .chain(sw_jobs::operator::list(&*session).into_iter().map(AnalysisInfoOwned::Operator));
+            .chain(sw_jobs::operator::list(&*session).into_iter().map(AnalysisInfoOwned::Operator))
+            .chain(sw_jobs::scripted::list(&*session).into_iter().map(AnalysisInfoOwned::Script));
         Ok(MaxLen::new(list.collect()).expect("the session keeps at most ANALYSES_MAX"))
     }
 
@@ -78,8 +80,8 @@ impl sw_session_api::analyses::Analyses for AnalysesLevel<'_> {
             AnalysisKind::Filter => sw_jobs::filter::drop_one(&*session, (track, lane)),
             AnalysisKind::HeatMap => sw_jobs::heat_map::drop_one(&*session, (track, lane)),
             AnalysisKind::Operator => sw_jobs::operator::drop_one(&*session, (track, lane)),
-            // TODO(SCR-4): the lanes of sw_jobs::scripted
-            AnalysisKind::Script | AnalysisKind::Unknown(_) => Err(Error::unimplemented(NO_KIND).into()),
+            AnalysisKind::Script => sw_jobs::scripted::drop_lane(&*session, (track, lane)),
+            AnalysisKind::Unknown(_) => Err(Error::unimplemented(NO_KIND).into()),
         }
     }
 
@@ -141,8 +143,8 @@ pub(crate) fn known(process: &Process, session: &Arc<Session>) -> sw_jobs::Known
         filters: sw_jobs::filter::list(&**session),
         heat_maps: sw_jobs::heat_map::list(&**session),
         operators: sw_jobs::operator::list(&**session),
-        // TODO(SCR-4): sw_jobs::scripted
-        scripted: Vec::new(),
+        scripted: sw_jobs::scripted::list(&**session),
+        analysis_scripts: process.scripts.of_use(session.id, sw_script_api::ScriptUse::Analysis),
         running,
         recording,
     }
@@ -165,8 +167,8 @@ impl AnalysesLevel<'_> {
             AnalysisSettingsOwned::Filter(settings) => sw_jobs::filter::start(me, on, settings),
             AnalysisSettingsOwned::HeatMap(settings) => sw_jobs::heat_map::start(me, on, settings),
             AnalysisSettingsOwned::Operator(settings) => sw_jobs::operator::start(me, on, settings),
-            // TODO(SCR-4): sw_jobs::scripted
-            AnalysisSettingsOwned::Script(_) | AnalysisSettingsOwned::Unknown(_) => Err(Error::unimplemented(NO_KIND).into()),
+            AnalysisSettingsOwned::Script(settings) => sw_jobs::scripted::start(me, on, settings),
+            AnalysisSettingsOwned::Unknown(_) => Err(Error::unimplemented(NO_KIND).into()),
         }
     }
 }

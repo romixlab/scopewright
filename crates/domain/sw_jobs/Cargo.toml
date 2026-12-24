@@ -50,8 +50,7 @@ ww_api = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std"] }
 # the API snapshots a rate's filter needs (TL-17)
 ww_snapshots = { workspace = true }
-
-[dev-dependencies]
+# the samples of the series a script makes (SCR-4)
 ww_tape = { workspace = true, features = ["std"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]

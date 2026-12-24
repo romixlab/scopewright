@@ -2,8 +2,10 @@
 
 use crate::analysis::replace::{AnyResults, Listed};
 use crate::jobs::Jobs;
+use crate::scripted::Source;
 use std::sync::{Arc, Mutex, MutexGuard};
 use sw_api_types::{ActorId, RunId};
+use sw_script_api::ScriptId;
 use sw_session::Tapes;
 use sw_session_api::{BurstsSettings, ChangeKind, RateSettingsOwned, SessionError};
 use sw_settings::{AnalysisSettings, Bytes};
@@ -45,6 +47,14 @@ pub trait Host: Send + Sync + 'static {
     /// Finds the API snapshots a rate's filter needs (TL-17), once the app gave them.
     fn snapshots(&self) -> Option<&'static Resolver>;
 
+    /// The text of script `script` of the project and what runs it (SCR-4); `None` where the project has no such script,
+    /// or this build no language.
+    fn script(&self, script: ScriptId) -> Option<Source>;
+
+    /// Ends a second after this call: how long an analysis script waits at least between two calls over a run still
+    /// recorded (SCR-4).
+    fn pause(&self) -> BoxFuture<'static, ()>;
+
     /// A job of `actor` ended: its slot is free for a part that waits, and a result that reads its output may follow
     /// it. A session brings the lanes of every analysis up to their runs here (TL-244).
     fn job_ended(session: &Arc<Self>, actor: ActorId)
@@ -69,6 +79,8 @@ pub struct Work {
     pub(crate) heat_maps: Mutex<crate::analysis::Results<sw_session_api::HeatMapSettingsOwned>>,
     /// The operators on series tracks (TL-283).
     pub(crate) operators: Mutex<crate::analysis::Results<sw_session_api::OperatorSettingsOwned>>,
+    /// The results of analysis scripts (SCR-4).
+    pub(crate) scripted: Mutex<crate::analysis::Results<crate::scripted::Scripted>>,
 }
 
 impl Work {
@@ -98,6 +110,7 @@ impl Work {
         what(&mut *locked(&self.filters));
         what(&mut *locked(&self.heat_maps));
         what(&mut *locked(&self.operators));
+        what(&mut *locked(&self.scripted));
     }
 }
 

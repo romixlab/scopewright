@@ -10,11 +10,14 @@ use std::collections::BTreeMap;
 use sw_api_types::{TimeRange, TrackId, TrackRef};
 use sw_capture::Tick;
 use sw_session_api::{
-    BurstsSettings, FieldFilterOwned, HeatMapSettingsOwned, Operator, OperatorSettingsOwned, RateSettingsOwned, ResultLane, Thresholds,
+    BurstsSettings, FieldFilterOwned, HeatMapSettingsOwned, Operator, OperatorSettingsOwned, RateSettingsOwned, ResultLane,
+    ScriptedSettingsOwned, Thresholds,
 };
 
 /// What a result lane over every run whole says beside a span analysis's.
 const WHOLE: &str = "whole track";
+/// Most letters a head shows of the settings given to a script.
+const GIVEN_MAX: usize = 60;
 
 /// What the head of a result lane says.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -136,6 +139,8 @@ pub fn of(known: &Known, wall_zero: Option<Tick>) -> Vec<Head> {
     heads.extend(siblings(("heat map", wall_zero), lanes));
     let lanes = known.operators.iter().map(|o| (o.input, o.lane, o.output.track, o.span, operator(&o.settings)));
     heads.extend(siblings(("operator", wall_zero), lanes));
+    let lanes = known.scripted.iter().map(|s| (s.input, s.lane, s.output.track, s.span, script(known, &s.settings)));
+    heads.extend(siblings(("script", wall_zero), lanes));
     heads
 }
 
@@ -299,6 +304,19 @@ fn operator(settings: &OperatorSettingsOwned) -> Said {
         Operator::Unknown(_) => return Said { brief: String::new(), facets: Vec::new() },
     };
     Said { facets: vec![Facet::plain("takes", brief.clone())], brief }
+}
+
+/// A script lane's settings in words: the script's name, and what replaces its own settings.
+fn script(known: &Known, settings: &ScriptedSettingsOwned) -> Said {
+    let found = known.analysis_scripts.iter().find(|script| script.script == settings.script);
+    let brief = found.map_or_else(|| "a removed script".to_owned(), |script| script.name.as_str().to_owned());
+    let given = settings.settings.as_str();
+    let given = if given.is_empty() { "its own" } else { given };
+    let mut words: String = given.chars().take(GIVEN_MAX).collect();
+    if words.len() < given.len() {
+        words.push('…');
+    }
+    Said { facets: vec![Facet::plain("script", brief.clone()), Facet::new("settings", words)], brief }
 }
 
 #[cfg(test)]

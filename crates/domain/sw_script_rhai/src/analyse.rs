@@ -4,16 +4,19 @@ use crate::bytes;
 use crate::engine::{Failed, compile, engine, fail, fault};
 use crate::item::item;
 use crate::meter::Meter;
-use crate::value::to_script;
+use crate::value::{from_script, number_in, to_script};
 use rhai::grain::Vm;
-use rhai::{Array, Dynamic, Engine, FLOAT, ImmutableString, Map, NativeCallContext, Position, Scope};
+use rhai::{Array, Dynamic, Engine, FLOAT, INT, ImmutableString, Map, NativeCallContext, Position, Scope};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use sw_api_types::SessionTime;
 use sw_script::analysis::{MADE_MAX, TRACKS_MAX};
-use sw_script::{Fault, Go, Limits, MadeData, MadeTrack, Samples, Stats, Value};
+use sw_script::{Fault, FaultKind, Go, Limits, MadeData, MadeTrack, Samples, Stats, Value};
+use ww_quantity::DynQuantity;
 
 /// The function an analysis has.
 pub const ANALYSE: &str = "analyse";
+/// The function that names its settings and what each is unless another is given; an analysis may have none.
+const SETTINGS: &str = "settings";
 
 /// The series, as the script holds it.
 #[derive(Clone)]
@@ -71,6 +74,27 @@ pub fn run(
     Ok(tracks)
 }
 
+/// The settings `text` names, a map of name and value; [Value::Unit] for a text that names none.
+///
+/// The text runs under the limits of an analysis, and reaches neither an input nor a track.
+pub fn settings(text: &str, limits: &Limits, go: Arc<dyn Fn() -> Go + Send + Sync>) -> Result<Value, Fault> {
+    let limits = limits.of_an_analysis();
+    let mut engine = engine(&limits);
+    let meter = Meter::install(&mut engine, limits.steps_max, Box::new(move |_| go()));
+    let (ast, program) = compile(&engine, text)?;
+    if !ast.iter_functions().any(|function| function.name == SETTINGS && function.params.is_empty()) {
+        return Ok(Value::Unit);
+    }
+    let mut vm = Vm::new(&engine);
+    let ran = vm.call_fn::<Dynamic>(&mut Scope::new(), &program, SETTINGS, ());
+    let given = ran.map_err(|error| fault(error, &meter))?;
+    let refused = |message: String| Fault { kind: FaultKind::Script, at: None, message };
+    match from_script(&given).map_err(refused)? {
+        settings @ Value::Map(_) => Ok(settings),
+        _ => Err(refused("`settings` gives a map, such as #{ level: \"1.65 V\" }".to_owned())),
+    }
+}
+
 impl Input {
     fn stats(&self, (from, to): (SessionTime, SessionTime), at: Position) -> Result<Stats, Failed> {
         self.samples.stats(from, to).ok_or_else(|| fail("the input has no sample in this span", at))
@@ -80,6 +104,12 @@ impl Input {
         let edges = self.samples.edges(from, to, level, self.edges_max);
         let map = |edge: sw_script::Edge| Map::from([("at".into(), Dynamic::from(edge.at)), ("rising".into(), edge.rising.into())]);
         edges.into_iter().map(|edge| map(edge).into()).collect()
+    }
+
+    /// The crossings of `level`, a quantity of the input's own kind.
+    fn edges_of(&self, (from, to): (SessionTime, SessionTime), level: &DynQuantity, at: Position) -> Result<Array, Failed> {
+        let level = number_in(level, self.samples.unit()).map_err(|why| fail(why, at))?;
+        Ok(self.edges(from, to, level))
     }
 }
 
@@ -150,6 +180,11 @@ fn register(engine: &mut Engine, made: &Made) {
         input.stats((from, to), cx.call_position()).map(|stats| stats.max)
     });
     engine.register_fn("edges", |input: &mut Input, from: T, to: T, level: FLOAT| input.edges(from, to, level));
+    #[expect(clippy::cast_precision_loss, reason = "a level written without a point, far below 2^53")]
+    engine.register_fn("edges", |input: &mut Input, from: T, to: T, level: INT| input.edges(from, to, level as FLOAT));
+    engine.register_fn("edges", |cx: Cx<'_>, input: &mut Input, from: T, to: T, level: DynQuantity| {
+        input.edges_of((from, to), &level, cx.call_position())
+    });
     let making = made.clone();
     engine.register_fn("track", move |cx: Cx<'_>, name: ImmutableString, unit: ImmutableString| {
         let data = MadeData::Series { unit: unit.to_string(), points: Vec::new() };
@@ -159,6 +194,9 @@ fn register(engine: &mut Engine, made: &Made) {
     engine.register_fn("track", move |cx: Cx<'_>, name: ImmutableString| {
         track(&making, &name, MadeData::Items(Vec::new()), cx.call_position())
     });
+    // a count of something is a value like any other
+    #[expect(clippy::cast_precision_loss, reason = "a value of a series is a float")]
+    engine.register_fn("put", |cx: Cx<'_>, track: &mut Track, at: T, value: INT| track.put(at, value as FLOAT, cx.call_position()));
     engine.register_fn("put", |cx: Cx<'_>, track: &mut Track, at: T, value: FLOAT| track.put(at, value, cx.call_position()));
     engine.register_fn("item", |cx: Cx<'_>, track: &mut Track, from: T, to: T, title: ImmutableString, values: Map| {
         track.item((from, to), (&title, &values), cx.call_position())

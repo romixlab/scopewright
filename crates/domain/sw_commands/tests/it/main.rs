@@ -51,6 +51,7 @@ mod rename;
 mod save_span;
 mod saving;
 mod script_decoders;
+mod scripted;
 mod scripts;
 mod session;
 mod sessions;

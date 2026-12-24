@@ -26,8 +26,11 @@ pub(crate) fn links(known: &Known) -> Vec<Link> {
     let filters = known.filters.iter().map(|f| (f.input, f.span, f.output, f.job)).map(link("filter"));
     let heat_maps = known.heat_maps.iter().map(|h| (h.input, h.span, h.output, h.job)).map(link("heat_map"));
     let operators = known.operators.iter().map(|o| (o.input, o.span, o.output, o.job)).map(link("operator"));
+    // each track of a script's result is a lane of its own on the timeline
+    let tracks = known.scripted.iter().flat_map(|s| core::iter::once(&s.output).chain(s.more.iter()).map(move |output| (s, *output)));
+    let scripted = tracks.map(|(s, output)| (s.input, s.span, output, s.job)).map(link("script"));
     let events = rates.chain(filters).chain(heat_maps);
-    spectrograms.chain(bursts).chain(events).chain(operators).collect()
+    spectrograms.chain(bursts).chain(events).chain(operators).chain(scripted).collect()
 }
 
 /// The result lanes of `known` whose job runs while `store` does not show what it writes: the result before still

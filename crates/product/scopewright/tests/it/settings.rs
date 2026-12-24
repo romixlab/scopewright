@@ -118,6 +118,8 @@ fn config_show_names_the_origin_of_each_value() {
         r#"analysis.heat_map.added = "compute"  # default"#.to_owned(),
         r#"analysis.operator.save = "always"  # default"#.to_owned(),
         r#"analysis.operator.added = "compute"  # default"#.to_owned(),
+        r#"analysis.script.save = "always"  # default"#.to_owned(),
+        r#"analysis.script.added = "compute"  # default"#.to_owned(),
         r#"updates.mode = "download"  # default"#.to_owned(),
         r#"updates.channel = "stable"  # default"#.to_owned(),
         "updates.check_interval_hours = 24  # default".to_owned(),

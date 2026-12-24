@@ -67,6 +67,8 @@ mod play_web;
 mod puck;
 #[cfg(not(target_arch = "wasm32"))]
 mod rate;
+#[cfg(not(target_arch = "wasm32"))]
+mod scripted;
 mod shown;
 #[cfg(not(target_arch = "wasm32"))]
 mod spans;

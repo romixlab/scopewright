@@ -58,7 +58,7 @@ pub(crate) struct Process {
     /// The app's updater, once it gave one (PLAT-48).
     pub(crate) updater: Mutex<Option<Arc<dyn crate::updates::Updater>>>,
     /// The scripts of the sessions and their runs (SCR-1).
-    pub(crate) scripts: crate::scripts::Scripting,
+    pub(crate) scripts: Arc<crate::scripts::Scripting>,
     /// The app that takes the pictures of its windows, once it said so (AI-33).
     pub(crate) photographer: Mutex<Option<Arc<dyn crate::pictures::Photographer>>>,
     /// The lassos the person drew (AI-34).
@@ -122,7 +122,7 @@ impl Process {
             files: Mutex::default(),
             arranger: Mutex::default(),
             updater: Mutex::default(),
-            scripts: crate::scripts::Scripting::default(),
+            scripts: common.scripts.clone(),
             photographer: Mutex::default(),
             lassos: Mutex::default(),
             devices: Devices::default(),
@@ -159,6 +159,7 @@ impl Process {
             describers: self.describers.clone(),
             analysis: self.analysis.clone(),
             snapshots: self.snapshots.clone(),
+            scripts: self.scripts.clone(),
         }
     }
 

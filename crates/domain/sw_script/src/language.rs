@@ -37,6 +37,16 @@ pub trait Language: Send + Sync {
         go: Arc<dyn Fn() -> crate::Go + Send + Sync>,
     ) -> Result<Vec<MadeTrack>, Fault>;
 
+    /// The settings the analysis `text` names, a map of name and value; [Value::Unit] when it names none, as in a
+    /// language without them.
+    ///
+    /// # Errors
+    ///
+    /// What ended it before its end.
+    fn settings(&self, _text: &str, _limits: &Limits, _go: Arc<dyn Fn() -> crate::Go + Send + Sync>) -> Result<Value, Fault> {
+        Ok(Value::Unit)
+    }
+
     /// The decoder `text` as a kind called `name`, whose decoders run while `go` says to go on.
     ///
     /// # Errors

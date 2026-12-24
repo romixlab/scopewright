@@ -46,6 +46,10 @@ impl Language for Rhai {
         analyse::run(text, input, settings, limits, go)
     }
 
+    fn settings(&self, text: &str, limits: &Limits, go: Arc<dyn Fn() -> Go + Send + Sync>) -> Result<Value, Fault> {
+        analyse::settings(text, limits, go)
+    }
+
     fn decoder(
         &self,
         name: &str,

@@ -162,7 +162,7 @@ fn quantity(text: &str) -> Result<DynQuantity, String> {
 }
 
 /// The number of `quantity` in `unit`, such as `mV`.
-fn number_in(quantity: &DynQuantity, unit: &str) -> Result<FLOAT, String> {
+pub fn number_in(quantity: &DynQuantity, unit: &str) -> Result<FLOAT, String> {
     // a point of a scale, such as a temperature in °C, has its number in its own unit only
     if quantity.symbol() == unit {
         let number = quantity.to_f64();
