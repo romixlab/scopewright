@@ -126,7 +126,11 @@ fn the_slider_sets_the_gain_once_it_is_left() {
     h.key_press(Key::ArrowLeft);
     h.run_steps(2);
     assert_eq!(master(&bench), 0.0, "nothing is sent while the slider is held");
-    h.key_press(Key::Tab);
+    // the slider's own number field is a part of it, so the second Tab leaves it
+    for _ in 0..2 {
+        h.key_press(Key::Tab);
+        h.run_steps(2);
+    }
     until(&mut h, "one step down", |_| master(&bench) == db(-1.0).get());
 }
 

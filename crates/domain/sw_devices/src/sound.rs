@@ -86,7 +86,8 @@ impl core::error::Error for SoundError {}
 
 /// A sound card's capture endpoint as a mounted device serves it to a recording.
 pub trait SoundInput: Send + Sync {
-    /// The format chosen for its recordings; `None` until a client sets one or a recording opened at the first one.
+    /// The format its next recording takes: the one chosen, else the one it was used at last (REC-22), else the first
+    /// for the default rate (REC-14); `None` when the card tells or takes none.
     fn format(&self) -> Option<Format>;
 
     /// How the person set up the inputs on the hardware.
@@ -220,7 +221,7 @@ where
     I::Stream: Send + 'static,
 {
     fn format(&self) -> Option<Format> {
-        self.server.format()
+        self.next().ok().map(|next| next.format)
     }
 
     fn setup(&self) -> SetupOwned {

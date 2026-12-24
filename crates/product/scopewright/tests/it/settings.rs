@@ -139,10 +139,10 @@ fn config_show_names_the_origin_of_each_value() {
         r#"exports.digits = "all"  # default"#.to_owned(),
         "exports.provenance = true  # default".to_owned(),
         r#"record.default_rate = "48000 Hz"  # default"#.to_owned(),
-        r#"record.level_from = "-24.0 dB"  # default"#.to_owned(),
-        r#"record.level_to = "-6.0 dB"  # default"#.to_owned(),
+        r#"record.level_from = "-24 dB"  # default"#.to_owned(),
+        r#"record.level_to = "-6 dB"  # default"#.to_owned(),
         r#"record.level_window = "30 s"  # default"#.to_owned(),
-        r#"record.level_hold = "3000 ms"  # default"#.to_owned(),
+        r#"record.level_hold = "3 s"  # default"#.to_owned(),
     ];
     assert_eq!(out.lines().collect::<Vec<_>>(), expected, "{out}");
 }

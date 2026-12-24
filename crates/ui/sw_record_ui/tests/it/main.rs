@@ -11,14 +11,14 @@ mod wide;
 
 use egui::vec2;
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable as _;
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use sw_api::sw_capture_api::CaptureState;
 use sw_record_testkit::Bench;
 use sw_record_ui::{RECORD, RecordPanel, STOP};
 use ve_basics::calls::im_promise::{Runtime, Settings, Wake};
 
 /// The panel's size in the tests that click: every input in view.
-const TALL: egui::Vec2 = vec2(360.0, 2000.0);
+const TALL: egui::Vec2 = vec2(360.0, 6000.0);
 
 /// Most frames a test waits for an answer; each frame ends once the session's work it started ended.
 const STEPS_MAX: usize = 1_000;
@@ -59,6 +59,8 @@ fn a_ticked_input_records_and_stop_ends_it() {
     h.get_by_label(RECORD).click();
     until(&mut h, "it records", |_| matches!(bench.state(), CaptureState::Recording { .. }));
 
+    // the button waits for the answer of Record
+    until(&mut h, "Stop is on", |h| !h.get_by_label(STOP).accesskit_node().is_disabled());
     h.get_by_label(STOP).click();
     until(&mut h, "it stopped", |_| bench.state() == CaptureState::Idle);
 }

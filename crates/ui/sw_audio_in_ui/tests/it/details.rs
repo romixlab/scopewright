@@ -92,6 +92,8 @@ fn details(bench: &Bench, off: Option<&'static str>) -> Harness<'static, Drawn> 
     };
     let mut h = bench.settled(NARROW, manual, ui, drawn);
     until_shown(&mut h, "formats taken");
+    // the first frames were laid out without the theme: a click would miss
+    h.run_steps(2);
     h
 }
 
@@ -140,6 +142,9 @@ fn the_block_length_chosen_reaches_the_card() {
     type_block(&mut h, "1");
     assert_eq!(bench.card().period, Period::Minimum, "1 ms is under what the device takes, so nothing is asked");
 
+    // the refused text stays in the field until Escape there takes it back
+    h.get_by_label("Block length, ms").click();
+    h.run_steps(2);
     h.key_press(egui::Key::Escape);
     h.run_steps(2);
     type_block(&mut h, "20");

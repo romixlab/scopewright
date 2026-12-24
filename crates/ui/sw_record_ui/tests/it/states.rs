@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use sw_api::sw_api_types::SourceRefOwned;
 use sw_api::sw_capture_api::CaptureState;
 use sw_api::sw_session_api::{SourceInfoOwned, TakeLayoutOwned, TakeSpread};
-use sw_record_testkit::{AT_48K, Bench, SOUND, source};
+use sw_record_testkit::{AT_48K, BUS, Bench, POWER, SOUND, source};
 use sw_record_ui::{Ask, Help, Input, InputParts, LevelControl, RECORD, RecordPanel, STOP, Trouble};
 use ve_basics::calls::im_promise::{Runtime, Settings, Wake};
 use ve_theme::Tone;
@@ -32,8 +32,11 @@ fn card() -> SourceRefOwned {
     source(SOUND, "samples")
 }
 
-/// The narrow panel on `bench` with what `parts` add, its first read answered. Its clock stands still.
+/// The narrow panel on `bench` with what `parts` add, its first read answered, the sound card its only input: beside the
+/// fake boards' thirty its row stands below the window.
 fn narrow(bench: &Bench, parts: Vec<Box<dyn InputParts>>) -> Harness<'static, RecordPanel> {
+    bench.commands.unmount(POWER);
+    bench.commands.unmount(BUS);
     let (runtime, manual) = Runtime::manual(Wake::None, Settings::default());
     let api = bench.api.clone().promises(runtime);
     let panel = RecordPanel::new(api, parts);
