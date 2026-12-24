@@ -21,6 +21,8 @@ const LOOKS_MAX: usize = 65_536;
 pub const ANY_INDEX: &str = "[*]";
 /// The area the devices are in: a script writes `pw0` for `devices.pw0`.
 const DEVICES: &str = "devices";
+/// What [DEVICES] holds.
+const DEVICES_ABOUT: &str = "The connected devices by their roles.";
 /// Longest name [Table::nearest] looks for; a longer one is near to nothing.
 const NEAR_NAME_MAX: usize = 64;
 /// Most bytes of a first sentence, and of each line it is read from.
@@ -162,6 +164,9 @@ impl Table {
             items: BTreeMap::new(),
         };
         if let Some(area) = prefix.strip_suffix('.') {
+            if area.split_once('.').is_some_and(|(first, _)| first == DEVICES) {
+                self.areas.insert(DEVICES.to_owned(), DEVICES_ABOUT.to_owned());
+            }
             self.areas.insert(area.to_owned(), String::new());
         }
         let model = model.clone();

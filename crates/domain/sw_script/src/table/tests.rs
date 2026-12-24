@@ -51,6 +51,9 @@ fn a_device_is_an_area_with_its_commands() {
     assert_eq!(undo.ids[..2], [7, 0], "the ids lead through the device");
     assert!(!table.command("session.history.undo").expect("a command").is_of_device, "the app's own");
     assert!(table.roles().iter().any(|role| role.name == "pw0"), "it has a role");
+    assert!(table.is_area("devices"), "a script may write `devices.pw0` too");
+    assert_eq!(table.rooted("devices.pw0.session"), "devices.pw0.session");
+    assert!(!crate::fake_table().is_area("devices"), "without a device there is none");
 }
 
 #[test]
