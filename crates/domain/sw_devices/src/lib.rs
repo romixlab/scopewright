@@ -22,7 +22,7 @@ mod readings;
 mod roles;
 mod sound;
 mod streams;
-mod takes;
+mod kept;
 #[cfg(not(target_arch = "wasm32"))]
 mod ww_hub;
 
@@ -40,7 +40,7 @@ pub use streams::{
     Blocked, DEPTH_MAX, DeviceStream, DeviceStreams, ELEMENTS_MAX, ElementKey, Feed, LEVELS_MAX, PATH_MAX, PROPERTIES_MAX, STREAMS_MAX,
     StreamsError, device_streams, item_type_at, stream_at,
 };
-pub use takes::{TAKE_LAYOUTS_MAX, TakeLayouts, TakeLayoutsError};
+pub use kept::{TAKE_LAYOUTS_MAX, TakeLayouts, TakeLayoutsError};
 #[cfg(not(target_arch = "wasm32"))]
 pub use ww_hub::{HubAt, LanStart, WwHub};
 

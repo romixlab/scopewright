@@ -7,7 +7,7 @@ mod page;
 mod sound;
 mod stream_readings;
 mod streams;
-mod takes;
+mod kept;
 mod ww_hub;
 
 use sw_devices::{Bound, Found, Presence, ROLES_MAX, Roles, RolesError, Wanted};
