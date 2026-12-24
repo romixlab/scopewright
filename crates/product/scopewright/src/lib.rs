@@ -6,6 +6,7 @@
 //! The crate started from the `vhrd_egui` app template; `ve_app.json` records the template version and answers
 //! for later upgrades.
 
+mod agent_panel;
 pub mod app;
 mod arrange;
 mod decoders;

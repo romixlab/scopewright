@@ -8,6 +8,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- The left rail's Agent icon opens a panel that starts Claude, Codex, Gemini or a shell in a tile (AI-38).
 - Agents read every track of a saved or opened project: recordings, sound files, spectrograms and bursts (TL-7).
 - `capture.find` gives agents the tracks, time and items behind the selection, a link or a lane's name (AI-35).
 - `capture.ask` answers agents' questions over the project: statistics, histogram, spectrum, search, comparison, what a result was made from (AI-36).

@@ -9,6 +9,7 @@ code:
   - crates/domain/sw_agent/src/shell_env.rs
   - crates/domain/sw_agent/src/command.rs
   - crates/ui/sw_agent_ui/src/start.rs
+  - crates/ui/sw_agent_ui/src/start/shared.rs
 tests:
   - crates/tests/sw_fake_agent/tests/it/tile.rs
 ---
@@ -21,6 +22,7 @@ tests:
   `env -0`, at most 5 s. Past that, or when the shell fails, the app's own environment is used and a notice says so.
   Windows asks nothing. The environment is never logged.
 - The folder is the project file's, else the last one used on this PC; the page shows it and lets it be changed.
+- What is set on the page holds for the other start pages and the Agent panel too (AI-38). A tile that ran before keeps its folder.
 - Claude: `--mcp-config` with the server as JSON text, and `--session-id UUID` or `--resume UUID`. Never
   `--strict-mcp-config`, so the person's own servers stay.
 - A new conversation of Claude or Codex ends with a first prompt (AI-30).

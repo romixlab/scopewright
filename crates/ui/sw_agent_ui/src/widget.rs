@@ -67,6 +67,12 @@ pub fn tile_of(widget: &dyn Widget) -> Option<TileId> {
     kept.get("tile").and_then(serde_json::Value::as_u64).map(TileId)
 }
 
+/// Whether `widget` is an agent tile that shows the programs to start.
+pub(crate) fn is_start_page(widget: &dyn Widget) -> bool {
+    let kept = || serde_json::to_value(widget).ok();
+    widget.typetag_name() == "AgentWidget" && kept().is_some_and(|kept| kept.get("preset").is_none_or(serde_json::Value::is_null))
+}
+
 /// The program in the tile.
 struct Live {
     area: Box<dyn Area>,
@@ -288,6 +294,29 @@ impl Ready {
 }
 
 impl AgentWidget {
+    /// The tile of the number `tile`.
+    pub(crate) fn of(tile: TileId) -> Self {
+        let kept = KeptTile { tile: Some(tile), ..KeptTile::default() };
+        Self { kept, ready: None }
+    }
+
+    /// Starts what the panel asked for in this tile, unless its program runs.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn start_wanted(&mut self, ctx: &egui::Context) {
+        let Some(choice) = self.kept.tile.and_then(|tile| crate::start::wanted(ctx, tile)) else {
+            return;
+        };
+        let Some(ready) = &mut self.ready else { return };
+        if ready.live.as_ref().is_some_and(|live| live.area.outcome().is_none()) {
+            return;
+        }
+        if choice.place != Place::Same {
+            let project = crate::start::project(&ready.commands);
+            ready.page.pull(ctx, Some(&project));
+        }
+        self.act(Asked::Start(choice));
+    }
+
     /// Takes in the project the tile is drawn in, which nothing tells it before: what this PC has for it there, and its
     /// program, also one that a tile it was built from still starts.
     #[cfg(not(target_arch = "wasm32"))]
@@ -434,14 +463,19 @@ impl Widget for AgentWidget {
         sw_panels::tile::tell(ui, self, sw_panels::tile::Is::Agent(tile_of(self)));
         sw_panels::show(self.ready.as_mut(), ui, |_, _| ());
         #[cfg(not(target_arch = "wasm32"))]
-        self.place();
+        {
+            self.place();
+            self.start_wanted(ui.ctx());
+        }
         let Some(ready) = &mut self.ready else { return };
         let after = if ready.live.is_some() {
             ready.run(ui)
         } else if self.kept.preset.is_some() {
             ready.stopped(ui, &self.kept)
         } else {
-            if let Some(asked) = ready.page.ui(ui) {
+            let is_own = self.kept.tile.is_some() && ready.page.has_own_folder();
+            let project = (!is_own).then(|| crate::start::project(&ready.commands));
+            if let Some(asked) = ready.page.ui(ui, project.as_ref()) {
                 self.act(asked);
             }
             return;

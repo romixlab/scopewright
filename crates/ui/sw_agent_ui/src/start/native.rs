@@ -1,6 +1,7 @@
 //! The page's work off the UI's thread: what this PC has, the start of a program, and the command that connects Gemini.
 
-use super::{Choice, Known, Place, StartPage};
+use super::shared::{changed, folder_of, offer_far};
+use super::{Choice, Known, Last, Place, StartPage};
 use crate::ended::{Past, conversation};
 use crate::running::{OnEnd, Running, TerminalArea};
 use std::ffi::OsStr;
@@ -99,20 +100,14 @@ struct Order {
     kept: Option<KeptHere>,
 }
 
-/// The folder of the project of `session`; `None` for a project without a file.
-fn project_folder(commands: &Commands, session: SessionId) -> Option<PathBuf> {
-    let file = commands.session_info(session)?.path?;
-    PathBuf::from(file.0.into_inner()).parent().map(Path::to_owned)
-}
-
 impl StartPage {
     /// Looks at this PC for the page of `tile`: the environment, the programs, the folder and the tile's last start.
     pub(crate) fn look(&mut self, (commands, api): (&Commands, &Api), tile: Option<TileId>) {
         self.is_known = false;
-        let project = project_folder(commands, commands.focused());
+        let project = folder_of(commands, commands.focused());
         let commands = commands.clone();
-        let given = self.given.clone();
-        let forgets = self.far.forgets.take();
+        let given = self.picks.given.clone();
+        let forgets = self.forgets.take();
         self.jobs.look = Some(sw_panels::spawn(api, "agents.look", move |_caller| async move {
             let agents = commands.agents().clone();
             let host = agents.host();
@@ -140,11 +135,11 @@ impl StartPage {
             choice,
             typed: self.typed.clone(),
             folder: self.folder.clone(),
-            given: choice.preset.program().and_then(|program| self.given.get(program)).cloned(),
-            far: super::remote::named(&self.far.draft),
+            given: choice.preset.program().and_then(|program| self.picks.given.get(program)).cloned(),
+            far: super::remote::named(&self.picks.far),
             kept: self.known.kept.clone(),
         };
-        let project = project_folder(commands, order.session);
+        let project = folder_of(commands, order.session);
         let starting = Starting::new(tile, order.session, choice.preset);
         let (commands, ctx) = (commands.clone(), ctx.clone());
         self.jobs.start = Some(sw_panels::spawn(api, "agents.start", move |_caller| async move {
@@ -196,7 +191,12 @@ impl StartPage {
     /// Takes in what is ready; the program that began, for the tile to show.
     pub(crate) fn poll(&mut self, ctx: &egui::Context) -> Option<Begun> {
         match self.jobs.look.as_mut().and_then(Promise::take) {
-            Some(Ok(known)) => self.learn(known),
+            Some(Ok(known)) => {
+                self.learn(ctx, known);
+                if core::mem::take(&mut self.tells) {
+                    changed(ctx);
+                }
+            }
             Some(Err(why)) => {
                 self.is_known = true;
                 self.failed = Some(format!("The app could not look for the programs: {why}"));
@@ -209,6 +209,7 @@ impl StartPage {
         let preset = self.starting.take();
         match begun {
             Ok(begun) => {
+                changed(ctx);
                 self.known.kept = Some(begun.kept.clone());
                 if let Some(remote) = &begun.kept.remote {
                     self.known.remotes.retain(|known| known.name != remote.name);
@@ -247,17 +248,15 @@ impl StartPage {
     }
 
     /// Fills the page with what this PC has; what the person typed meanwhile stays.
-    fn learn(&mut self, known: Known) {
+    fn learn(&mut self, ctx: &egui::Context, known: Known) {
         if self.folder.trim().is_empty() {
             self.folder = known.folder.as_ref().map(|folder| folder.display().to_string()).unwrap_or_default();
         }
         if self.typed.trim().is_empty() {
             self.typed = known.kept.as_ref().and_then(|kept| kept.typed.clone()).unwrap_or_default();
         }
-        if let Some(remote) = known.kept.as_ref().and_then(|kept| kept.remote.as_ref())
-            && self.far.draft.host.trim().is_empty()
-        {
-            self.far.draft = remote.clone();
+        if let Some(remote) = known.kept.as_ref().and_then(|kept| kept.remote.as_ref()) {
+            offer_far(ctx, remote);
         }
         self.known = known;
         self.is_known = true;
@@ -295,8 +294,21 @@ fn known<'a>(
         is_shared: tile.zip(kept.as_ref()).is_some_and(|(tile, kept)| is_shared(here, tile, kept)),
         folder: folder(kept.as_ref(), project, here),
         kept,
+        lasts: lasts(here),
         ..Known::default()
     }
+}
+
+/// The tiles of `here` with a conversation to go on with, the one started last first.
+fn lasts(here: &Here) -> Vec<Last> {
+    let resumes = |tile: TileId, kept: &KeptHere| {
+        let past = Past::of(Some(kept), is_shared(here, tile, kept));
+        kept.preset.is_some_and(|preset| conversation(preset, past).is_ok())
+    };
+    let kept = here.tiles.iter().filter(|(tile, kept)| resumes(**tile, kept));
+    let mut lasts: Vec<_> = kept.map(|(tile, kept)| Last { tile: *tile, kept: kept.clone() }).collect();
+    lasts.sort_by_key(|last| core::cmp::Reverse(last.kept.used));
+    lasts
 }
 
 /// The command that connects the Gemini of `programs` to the program `app`, or why there is none: Gemini keeps the path for
@@ -481,7 +493,7 @@ fn begin(commands: &Commands, order: Order, project: Option<PathBuf>, ctx: &egui
 
 #[cfg(test)]
 mod tests {
-    use super::{Order, connect, folder, is_shared, keep, kept, uuid, wanted};
+    use super::{Order, connect, folder, is_shared, keep, kept, lasts, uuid, wanted};
     use crate::start::{Choice, Place};
     use std::path::PathBuf;
     use sw_agent::{Conversation, Here, KeptHere, Preset, Remote, TileId, Token};
@@ -559,6 +571,23 @@ mod tests {
         assert_eq!(beside_a_shell, Ok(Conversation::Resume(None)), "a shell has no conversation");
         here.tiles.insert(TileId(8), in_folder("/work"));
         assert_eq!(wanted(&order(Preset::Codex), &here), Ok(Conversation::Pick));
+    }
+
+    #[test]
+    fn the_last_ones_are_those_with_a_conversation_the_newest_first() {
+        let used = |preset, used| KeptHere { preset: Some(preset), used, ..in_folder("/work") };
+        let here = Here {
+            tiles: [
+                (TileId(1), used(Preset::Codex, 10)),
+                (TileId(2), used(Preset::Gemini, 30)),
+                (TileId(3), used(Preset::Shell, 40)),
+                (TileId(4), used(Preset::Claude, 50)),
+            ]
+            .into(),
+            ..Here::default()
+        };
+        let tiles: Vec<_> = lasts(&here).iter().map(|last| last.tile).collect();
+        assert_eq!(tiles, [TileId(2), TileId(1)], "a shell has none, and this Claude's id is not known");
     }
 
     #[test]
