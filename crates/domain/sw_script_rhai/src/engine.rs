@@ -21,11 +21,9 @@ pub type Failed = Box<EvalAltResult>;
 pub fn engine(limits: &Limits) -> Engine {
     let size = |count: Count<Item, u32>| count.get() as usize;
     let mut engine = Engine::new();
+    limit_values(&mut engine, limits);
     engine
         .set_max_call_levels(size(limits.calls_max))
-        .set_max_string_size(limits.text_max.get() as usize)
-        .set_max_array_size(size(limits.list_max))
-        .set_max_map_size(size(limits.map_max))
         .set_max_variables(size(limits.variables_max))
         .set_max_functions(size(limits.functions_max))
         .set_max_expr_depths(size(limits.nesting_max), size(limits.nesting_max))
@@ -42,6 +40,14 @@ pub fn engine(limits: &Limits) -> Engine {
     value::register(&mut engine);
     nested::register(&mut engine, limits);
     engine
+}
+
+/// Lets no value of `engine` be larger than `limits` say from now on, neither in a text it compiles nor in one it runs.
+pub fn limit_values(engine: &mut Engine, limits: &Limits) {
+    engine
+        .set_max_string_size(limits.text_max.get() as usize)
+        .set_max_array_size(limits.list_max.get() as usize)
+        .set_max_map_size(limits.map_max.get() as usize);
 }
 
 /// Reads each word after a dot as a name, also one that Rhai keeps for itself: `session.new`, `updates.switch`.

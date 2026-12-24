@@ -40,8 +40,6 @@ const PRODUCER: &str = "sw_script";
 const FOLLOWING: &str = "following live";
 /// Most steps of one call of `analyse`.
 const STEPS_MAX: u64 = 2_000_000_000;
-/// Most steps of one call of `settings`: a command waits for its answer.
-const SETTINGS_STEPS_MAX: u64 = 1_000_000;
 /// Most bytes of a script's error in the app's own log: a mark holds 128 of arguments.
 const LOGGED_MAX: usize = 96;
 /// What a lane says while its script waits.
@@ -110,6 +108,11 @@ impl Scripted {
     fn is_behind(&self, (revision, waits): (ScriptRevision, bool)) -> bool {
         let last = if waits { self.told } else { self.tried };
         self.revision() != revision && last != revision
+    }
+
+    /// Notes that the text of `revision` was begun, or that its lane said that it `waits`: not again before it changes.
+    fn begun(&mut self, (revision, waits): (ScriptRevision, bool)) {
+        *(if waits { &mut self.told } else { &mut self.tried }) = revision;
     }
 
     /// Whether the text of `revision` was tried and gave no result.
@@ -272,7 +275,7 @@ fn rerun<H: Host>((session, actor): (&Arc<H>, ActorId), ours: impl Fn(ScriptId) 
             // all jobs run: the end of the next one comes here again
             Err(CallError::Api(SessionError::Limit { limit: LimitError::TooMany { .. } })) => return,
             Err(error) => {
-                whole::change(&KIND, &**session, at, |part| part.tried = source.revision);
+                whole::change(&KIND, &**session, at, |part| part.begun((source.revision, source.waits)));
                 lane::refused(&KIND, (session, added_by), (at.0, &[at.1]), &error);
             }
         }
@@ -328,8 +331,7 @@ fn part<H: Host>((session, actor): (&Arc<H>, ActorId), input: TrackRef, (lane, s
 
 /// The values a call of `source` gets: those its `settings` name, some replaced by `given`, an object of JSON.
 fn values(source: &Source, given: &str) -> Reply<Value> {
-    let limits = Limits { steps_max: Count::new(SETTINGS_STEPS_MAX), ..Limits::default() };
-    let own = source.language.settings(&source.text, &limits, Arc::new(|| Go::On));
+    let own = source.language.settings(&source.text, &Limits::default(), Arc::new(|| Go::On));
     let own = own.map_err(|fault| settings_refused(&format!("the script's own settings: {fault}")))?;
     sw_script::analysis::settings(&own, given).map_err(|error| settings_refused(&error.to_string()))
 }
@@ -338,15 +340,10 @@ fn values(source: &Source, given: &str) -> Reply<Value> {
 /// shows, and a new one shows an empty track.
 fn list_part<H: Host>(session: &Arc<H>, captures: &Captures, (task, span): (&Task, Option<TimeRange>)) -> Reply<RunId> {
     let at = (task.input, task.lane);
-    let revision = task.source.revision;
     let runs = (!task.source.waits).then(|| task.stop.clone());
     let begun = |part: &mut Scripted| {
         part.settings = task.settings.clone();
-        if task.source.waits {
-            part.told = revision;
-        } else {
-            part.tried = revision;
-        }
+        part.begun((task.source.revision, task.source.waits));
     };
     if let Some(shown) = whole::take_over(&KIND, &**session, (at, span), (task.job, runs.clone()), begun) {
         return Ok(shown.run);
@@ -441,7 +438,7 @@ impl Task {
         }
         let made = made.map_err(|fault| fault.to_string())?;
         match made.len() {
-            0 => Err("`analyse` made no track: end it with a track, or a list of tracks".to_owned()),
+            0 => Err("`analyse` made no track: call track(name) for items, or track(name, unit) for values".to_owned()),
             1..=sw_session_api::SCRIPT_TRACKS_MAX => Ok(Some(made)),
             _ => Err(format!("`analyse` made more than {} tracks", sw_session_api::SCRIPT_TRACKS_MAX)),
         }
@@ -588,9 +585,9 @@ mod tests {
 
     #[test]
     fn a_lane_says_once_that_its_script_waits() {
-        let part = part(3, 3);
-        assert!(part.is_behind((revision(4), true)), "its lane is to say so");
-        let told = Scripted { told: revision(4), ..part };
+        let mut told = part(3, 3);
+        assert!(told.is_behind((revision(4), true)), "its lane is to say so");
+        told.begun((revision(4), true));
         assert!(!told.is_behind((revision(4), true)), "it did");
         assert!(told.is_behind((revision(4), false)), "the first Run starts it");
     }
