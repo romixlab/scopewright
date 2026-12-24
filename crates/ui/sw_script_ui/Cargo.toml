@@ -18,7 +18,8 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 typetag = { workspace = true }
 ve_basics = { workspace = true }
-ve_theme = { workspace = true }
+# the arrow of the run menu: Phosphor
+ve_theme = { workspace = true, features = ["phosphor"] }
 ve_widget = { workspace = true }
 wire_weaver = { workspace = true, features = ["std"] }
 ww_api = { workspace = true, features = ["std"] }

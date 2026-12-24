@@ -5,6 +5,7 @@ use crate::view::{ScriptAsk, ScriptView, written_out};
 use egui::{RichText, ScrollArea, TextEdit, Ui, WidgetInfo, WidgetType};
 use sw_commands::Commands;
 use sw_script_api::{ScriptId, ScriptInfoOwned, ScriptRunOn, ScriptRunStateOwned, ScriptUse};
+use ve_theme::icons::ph;
 use ve_theme::split::{Split, SplitState};
 use ve_theme::{ActionButton, Tip, Tone, UiExt as _};
 
@@ -125,7 +126,7 @@ fn run(ui: &mut Ui, view: &ScriptView, waiting: Option<&'static str>, asks: &mut
         asks.extend(view.start(ScriptRunOn::Session, view.waits_for_yes()));
     }
     // spirit-level: allow(ui-hover-text) the tip below shows on it
-    let menu = ui.menu_button("⏷", |ui| {
+    let menu = ui.menu_button(ph::CARET_DOWN, |ui| {
         let why = waiting.or_else(|| view.why_no_run(ScriptRunOn::Demo));
         let help = "Runs it on a demo dongle in a session of its own. No device of yours is touched.";
         if ui.add(ActionButton::new("Try on the demo", help).disabled_because(why)).clicked() {
