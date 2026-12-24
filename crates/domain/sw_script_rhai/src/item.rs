@@ -47,18 +47,24 @@ pub fn item(title: &str, values: &Map) -> Result<ScriptItemOwned, String> {
         if value.is_array() || value.is_map() {
             return Err(no_field(name));
         }
-        match from_script(value)? {
-            Value::Flag(ok) if name == VERDICT => item.verdict = if ok { Verdict::Ok } else { Verdict::Bad },
-            Value::Bytes(bytes) if name == BYTES => {
-                item.bytes = MaxLen::new(bytes).ok().ok_or_else(|| format!("an item has at most {BYTES_MAX} bytes"))?;
-            }
-            value => fields.push(ScriptFieldOwned { name: cut::<NAME_MAX>(name), value: field(name, value)? }),
-        }
+        fields.extend(take(&mut item, name, from_script(value)?)?);
     }
     // its size is counted by its length
     fields.shrink_to_fit();
     item.values = MaxLen::new(fields).ok().ok_or_else(too_many)?;
     Ok(item)
+}
+
+/// Takes the `value` called `name` into `item` when it is its verdict or its bytes; any other is one of its fields.
+fn take(item: &mut ScriptItemOwned, name: &str, value: Value) -> Result<Option<ScriptFieldOwned>, String> {
+    match value {
+        Value::Flag(ok) if name == VERDICT => item.verdict = if ok { Verdict::Ok } else { Verdict::Bad },
+        Value::Bytes(bytes) if name == BYTES => {
+            item.bytes = MaxLen::new(bytes).ok().ok_or_else(|| format!("an item has at most {BYTES_MAX} bytes"))?;
+        }
+        value => return Ok(Some(ScriptFieldOwned { name: cut::<NAME_MAX>(name), value: field(name, value)? })),
+    }
+    Ok(None)
 }
 
 /// `value` of the field `name` as an item holds it.
