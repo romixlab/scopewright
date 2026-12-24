@@ -22,14 +22,15 @@ test-all:
 
 # nextest under cargo-llvm-cov, which needs the llvm-tools component. Doctests are not measured: cargo-llvm-cov runs
 # them only on a nightly rustdoc. The table per crate comes from eventfull's eventfull-coverage, built from the commit
-# Cargo.lock pins. A failing test is reported, but the report is still written: `just test` is the check.
+# Cargo.lock pins. A damaged profile is left out (`--failure-mode all`). A failing test is reported, but
+# the report is still written: `just test` is the check.
 # Test coverage: target/coverage/lcov.info, the HTML report in target/coverage/html, the table per crate
 coverage:
     rustup component add llvm-tools
     cargo install --quiet --locked --root target/coverage-tools --git https://github.com/vhrdtech/eventfull --rev "$(grep -A2 '^name = "eventfull_core"$' Cargo.lock | sed -n 's/^source = ".*#\([0-9a-f]*\)"$/\1/p')" eventfull_coverage
     mkdir -p target/coverage
-    cargo llvm-cov nextest --workspace --all-targets --ignore-run-fail --lcov --output-path target/coverage/lcov.info
-    cargo llvm-cov report --html --output-dir target/coverage
+    cargo llvm-cov nextest --workspace --all-targets --ignore-run-fail --failure-mode all --lcov --output-path target/coverage/lcov.info
+    cargo llvm-cov report --failure-mode all --html --output-dir target/coverage
     target/coverage-tools/bin/eventfull-coverage target/coverage/lcov.info > target/coverage/summary.md
     cat target/coverage/summary.md
 

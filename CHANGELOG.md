@@ -14,6 +14,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Export the items of any track as a table or JSON, a column per field (FILE-17).
 - Export CAN frames as a candump log, Vector ASC or pcapng for Wireshark (CAN-3).
 - Export pin levels as VCD for GTKWave, Surfer and PulseView (GPIO-3).
+- The timeline, the Spectrum view and the XY view export a picture as PNG or SVG (TL-61).
 - Export programs add formats; the Settings window lists them and asks before one starts (FILE-15).
 - The setting `exports.answer_max` limits how long an export program may take to answer (FILE-15).
 - Agents read every track of a saved or opened project: recordings, sound files, spectrograms and bursts (TL-7).
@@ -67,6 +68,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Play, Space, pauses at a recording's end; a second play button, Shift+Space, plays on to the project's end (TL-356).
 - Scopewright runs in a browser: `just web` builds it, for a website or a device's start page (PLAT-6).
 - In a browser, a project opens from a picked file and saves as a download (PLAT-6).
+- In a browser, the bottom bar names what the page draws with, WebGL2 or WebGPU, and opens its setting (PLAT-6).
 - Spectrum: Export… writes the frequencies and every channel's level as CSV or Excel, Copy to the clipboard (FILE-15).
 - The export window shows the first rows and what a format cannot hold exactly, before writing (FILE-15).
 - `exports.groups` settings: separator, decimal sign, units, times and digits of exports; a project can keep its own (FILE-15).
@@ -75,6 +77,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A result over a span offers Compute the whole track, Compute the selection and Show it (TL-361).
 - `session.analyses.set_span` gives a result's lane another span or the whole track, for agents too (TL-361, AI-1).
 - Outside its span, a result's lane says "Not computed", and its card names the span it covers (TL-361).
+- `session.sources.missing` tells which devices and parts have no sources, and why (AI-7).
 
 ### Changed
 
@@ -96,10 +99,18 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - An approval names its project; the call runs there or not at all (AI-3).
 - An approval shows the whole call, long ones under a fold; one too big can only be refused (AI-3).
 - A result's head names its span as the ruler reads, by the time of day or the session's time (TL-361).
+- A board whose API declares no short name gets its number as role: `b135b`, the second `b135b_2` (DEV-10).
+- A role may contain `_` (DEV-10).
+- With a device connected, the start page names it and offers to record from it or open it (PLAT-6).
 
 ### Fixed
 
+- A part of a device this app has no definition of no longer hides the device's other sources (DEV-5).
+- The Record page and the API view name such a part and what helps (DEV-5).
+- A page's device that does not open is explained in full on the Devices page (PLAT-6).
+- The Devices panel no longer draws the product over the firmware of a device without a serial number (DEV-1).
 - A device whose firmware and this app do not match says so, with both versions and what to update (DEV-36).
+- In a browser, a WebGPU or WebGL2 that does not start leaves the other; a toast says why (PLAT-6).
 - Recordings of a device show values, such as 605 mA or the port's contract, instead of raw bytes (TL-1).
 - A lane with several recordings is named after the file put on it first, not any of them (TL-255).
 - A later recording on a track no longer marks the results of earlier ones stale (TL-330).

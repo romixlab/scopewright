@@ -88,14 +88,14 @@ pub struct TrackPair {
 
 /// A device role: "pw0", "pw1", also the device's mount name under `devices`.
 ///
-/// ASCII letters, digits and '-', at most [ROLE_MAX] bytes; [role_is_valid] checks a text.
+/// ASCII letters, digits, '-' and '_', at most [ROLE_MAX] bytes; [role_is_valid] checks a text.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq, Hash))]
 pub struct Role<'i>(pub MaxLen<&'i str, ROLE_MAX>);
 
-/// Whether `text` is a valid role: 1 to [ROLE_MAX] bytes of ASCII letters, digits and '-'.
+/// Whether `text` is a valid role: 1 to [ROLE_MAX] bytes of ASCII letters, digits, '-' and '_'.
 #[must_use]
 pub fn role_is_valid(text: &str) -> bool {
-    !text.is_empty() && text.len() <= ROLE_MAX && text.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+    !text.is_empty() && text.len() <= ROLE_MAX && text.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
 }
 
 /// The hub's stable device key: `usb:<vid>:<pid>:<serial>[:<iface>]`, at most [DEVICE_KEY_MAX] bytes.
@@ -167,6 +167,7 @@ mod tests {
     fn roles_are_short_ascii_names() {
         assert!(role_is_valid("pw0"));
         assert!(role_is_valid("dut-left"));
+        assert!(role_is_valid("b135b_2"));
         assert!(role_is_valid(&"a".repeat(ROLE_MAX)));
     }
 
@@ -175,7 +176,6 @@ mod tests {
         assert!(!role_is_valid(""));
         assert!(!role_is_valid(&"a".repeat(ROLE_MAX + 1)));
         assert!(!role_is_valid("PW 1"));
-        assert!(!role_is_valid("PW_1"));
         assert!(!role_is_valid("PW-ä"));
         assert!(!role_is_valid("devices.pw0"));
     }

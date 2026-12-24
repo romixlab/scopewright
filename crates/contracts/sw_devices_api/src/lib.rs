@@ -200,7 +200,7 @@ pub enum HubError {
         /// The limit passed.
         limit: LimitError,
     },
-    /// The role name is not 1 to 32 ASCII letters, digits and '-'.
+    /// The role name is not 1 to 32 ASCII letters, digits, '-' and '_'.
     BadRole,
     /// The hub knows no such device.
     UnknownDevice,

@@ -5,7 +5,7 @@ of it: no need to read the app's source. What devices, recordings and files hold
 ## Words
 
 - session: one open project. In a tile of the app, your calls act on that tile's project.
-- role: a device's name here, such as `pw0`; its own commands lie under `devices.pw0`.
+- role: a device's name here, such as `pw0`, or `b135b` and `b135b_2` for boards without a short name; its own commands lie under `devices.pw0`.
 - source: something a device sends that can be recorded: `{"role":"pw0","path":"plug.current"}`.
 - run, tape: one recording from start to stop; a named group of runs.
 - track: what one source gave in one run. Points and Spans are events, Series are measured values.

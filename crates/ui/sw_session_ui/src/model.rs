@@ -7,7 +7,7 @@ use std::sync::Arc;
 use sw_api::Caller;
 use sw_api::sw_api_types::{SessionTime, SourceRefOwned};
 use sw_api::sw_capture_api::{CaptureState, RECORD_SOURCES_MAX, RecordOntoOwned, RecordSpecOwned};
-use sw_api::sw_session_api::{ChangeKind, SourceInfoOwned, TakeLayoutOwned};
+use sw_api::sw_session_api::{ChangeKind, MissingSourcesOwned, SourceInfoOwned, TakeLayoutOwned};
 use sw_panels::Failed;
 use ww_api::prelude::MaxLen;
 
@@ -35,6 +35,8 @@ impl Key {
 pub(crate) struct Shown {
     /// The session's sources, as `session.sources.list` lists them.
     pub(crate) sources: Vec<SourceInfoOwned>,
+    /// The devices, and the parts of them, without sources, as `session.sources.missing` tells them.
+    pub(crate) missing: Vec<MissingSourcesOwned>,
     /// Whether a tape records.
     pub(crate) state: CaptureState,
     /// The sources the session records now; empty while nothing records.
@@ -77,9 +79,10 @@ pub(crate) fn read(api: Caller) -> impl Future<Output = Result<Done, Failed>> + 
     async move {
         let cx = api.cx();
         let sources = api.session().sources().list(&cx).await?.into_inner();
+        let missing = api.session().sources().missing(&cx).await?.into_inner();
         let state = api.capture().state(&cx).await?;
         let recorded = api.capture().recorded(&cx).await?.into_inner().iter().map(Key::of).collect();
-        Ok(Done::Read(Shown { sources, state, recorded }))
+        Ok(Done::Read(Shown { sources, missing, state, recorded }))
     }
 }
 

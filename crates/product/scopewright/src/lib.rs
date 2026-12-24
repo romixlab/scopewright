@@ -29,6 +29,7 @@ mod record;
 pub mod runtime;
 pub mod session;
 pub mod settings;
+mod starts;
 #[cfg(unix)]
 mod stop;
 #[cfg(not(target_arch = "wasm32"))]
@@ -36,7 +37,7 @@ pub mod updates;
 mod window;
 
 pub use app::{App, options};
-pub use drawing::Drawing;
+pub use drawing::{Drawing, Refused};
 pub use names::{APP_ID, APP_USER_MODEL_ID, DISPLAY_NAME};
 pub use session::Session;
 pub use settings::{Layered, Sources};

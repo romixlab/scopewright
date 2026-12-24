@@ -2171,6 +2171,50 @@
         ]
       }
     },
+    "session.sources.missing": {
+      "description": "The devices under a role, and the parts of them, that have no sources in [list](Self::list), each with why, at most [MISSING_MAX]. Empty when every device tells its sources.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/MissingSources"
+                },
+                "maxItems": 64
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "session.sources.lay_out": {
       "description": "Lays out the next recordings of `source`, one of several channels such as a sound card's input: its channels on one track or a track each, some left out, on the last recording's tracks or new ones. Kept with the source's device, by its key.  # Errors  [SessionError::NoChannels] for a source without channels, [SessionError::NoChannelOn] when no channel is left.",
       "effects": [
@@ -13791,7 +13835,7 @@
         },
         {
           "const": "BadRole",
-          "description": "The role name is not 1 to 32 ASCII letters, digits and '-'."
+          "description": "The role name is not 1 to 32 ASCII letters, digits, '-' and '_'."
         },
         {
           "const": "UnknownDevice",
@@ -15764,6 +15808,72 @@
       "description": "A measurement over a range.",
       "title": "Measurement"
     },
+    "MissingCause": {
+      "oneOf": [
+        {
+          "const": "NotConnected",
+          "description": "The device is not connected now."
+        },
+        {
+          "const": "Nothing",
+          "description": "The device was connected and sends nothing a recording could keep."
+        },
+        {
+          "const": "Unread",
+          "description": "The device, or this part of it, did not tell its sources. Listing them again may help."
+        },
+        {
+          "const": "Undefined",
+          "description": "The app does not know the definition of this part of the device's API. A newer app may."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Why a device, or a part of it, has no sources.",
+      "title": "MissingCause"
+    },
+    "MissingSources": {
+      "type": "object",
+      "properties": {
+        "role": {
+          "$ref": "#/$defs/Role",
+          "description": "The role of the device."
+        },
+        "path": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 128,
+              "description": "At most 128 bytes of UTF-8."
+            }
+          ],
+          "description": "The part of the device's API that is missing; `None` for the whole device."
+        },
+        "cause": {
+          "$ref": "#/$defs/MissingCause",
+          "description": "The kind of reason."
+        },
+        "why": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "The reason in words. At most 256 bytes of UTF-8."
+        }
+      },
+      "required": [
+        "role",
+        "cause",
+        "why"
+      ],
+      "additionalProperties": false,
+      "description": "A device under a role, or a part of it, that has no sources in the list.",
+      "title": "MissingSources"
+    },
     "MountName": {
       "type": "string",
       "maxLength": 64,
@@ -17225,7 +17335,7 @@
     "Role": {
       "type": "string",
       "maxLength": 32,
-      "description": "A device role: \"pw0\", \"pw1\", also the device's mount name under `devices`.  ASCII letters, digits and '-', at most [ROLE_MAX] bytes; [role_is_valid] checks a text. At most 32 bytes of UTF-8.",
+      "description": "A device role: \"pw0\", \"pw1\", also the device's mount name under `devices`.  ASCII letters, digits, '-' and '_', at most [ROLE_MAX] bytes; [role_is_valid] checks a text. At most 32 bytes of UTF-8.",
       "title": "Role"
     },
     "RoleBinding": {

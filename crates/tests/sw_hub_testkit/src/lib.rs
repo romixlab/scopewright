@@ -30,6 +30,9 @@ pub use tests_common::resolver;
 /// The firmware line the device's summary gives: its name, version and commit.
 pub const FIRMWARE: &str = "hub_testkit_fw 1.2.3-rc.1 (a1b2c3d-dirty)";
 
+/// The number and revision of the device's board.
+pub const BOARD: &str = "b900c";
+
 /// What the device's clock reads, always: it stands still.
 pub const CLOCK: DeviceMicros<u32> = DeviceMicros::from_raw(1_000_000);
 
