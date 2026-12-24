@@ -13,7 +13,7 @@ use crate::record::too_many;
 use crate::state::Session;
 use core::iter::Peekable;
 use core::ops::Range;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use sw_api_types::{EntryRef, TapeRun, TrackId, TrackRef};
@@ -24,11 +24,14 @@ use sw_reader::{ALL_TIME, PlacedItem};
 use sw_session::{Clip, FileRun, ItemError, Joins, TapeError};
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
+use ww_si::Magnitude;
 
 /// Most items one saved span copies.
 const SPAN_ITEMS_MAX: usize = 1 << 28;
 /// Most items of one track that began before the span and last into it.
 const LEADS_MAX: usize = 1 << 16;
+/// Most different items that start at one time on a track copied from several runs.
+const SAME_MAX: usize = 1 << 20;
 /// The spec is the one argument a refusal names.
 const ARGS: Args = Args { targets: 0, text: 0, tags: 0 };
 
@@ -309,17 +312,12 @@ fn write(capture: &mut Capture, sources: &[Source<'_>], range: &Range<Tick>, gon
         Gaps::default()
     };
     let mut heads = sources.iter().map(|source| source.items(range)).collect::<Reply<Vec<_>>>()?;
-    // the items written at the start reached, each with the run it came from
-    let mut same: Vec<(usize, PlacedItem)> = Vec::new();
+    let mut same = Same::default();
     while let Some((run, item)) = earliest(&mut heads) {
         go_on(gone)?;
         let item = item.map_err(|error| unread(&error))?;
-        if heads.len() > 1 {
-            same.retain(|(_, before)| before.start == item.start);
-            if same.iter().any(|(other, before)| *other != run && is_same(before, &item)) {
-                continue;
-            }
-            same.push((run, item.clone()));
+        if heads.len() > 1 && same.is_from_another(run, &item)? {
+            continue;
         }
         gaps.write(&mut writer, item.start, range.start)?;
         let (start, end) = (on_clip(item.start, range.start), on_clip(item.end, range.start));
@@ -342,9 +340,35 @@ fn earliest(heads: &mut [Peekable<Items<'_>>]) -> Option<(usize, Result<PlacedIt
     Some((nth, heads.get_mut(nth)?.next()?))
 }
 
-/// Whether two runs hold the same item.
-fn is_same(one: &PlacedItem, other: &PlacedItem) -> bool {
-    (one.start, one.end, one.flags, &one.payload, &one.scale) == (other.start, other.end, other.flags, &other.payload, &other.scale)
+/// The items written at the start the copy reached, to find one that several runs hold.
+#[derive(Default)]
+struct Same {
+    start: Option<Tick>,
+    /// The first run that gave each: by its end, flags, scale and payload.
+    first: HashMap<(Tick, u32, Option<Magnitude>, Vec<u8>), usize>,
+}
+
+impl Same {
+    /// Whether a run other than `run` gave `item` before. What one run holds twice is two items.
+    ///
+    /// # Errors
+    ///
+    /// [LimitError::TooMany](sw_api_types::LimitError::TooMany) past [SAME_MAX] items at one start.
+    fn is_from_another(&mut self, run: usize, item: &PlacedItem) -> Reply<bool> {
+        if self.start != Some(item.start) {
+            self.start = Some(item.start);
+            self.first.clear();
+        }
+        let key = (item.end, item.flags, item.scale, item.payload.clone());
+        if let Some(first) = self.first.get(&key) {
+            return Ok(*first != run);
+        }
+        if self.first.len() >= SAME_MAX {
+            return Err(CallError::Api(too_many(SAME_MAX)));
+        }
+        self.first.insert(key, run);
+        Ok(false)
+    }
 }
 
 /// The session's tick `at` on the clock of a clip that starts at `start`.
@@ -402,4 +426,39 @@ fn not_written(error: &sw_capture::CaptureError) -> CallError<CaptureError> {
 fn internal(error: &dyn core::error::Error) -> CallError<CaptureError> {
     let cause = error.source().map(|cause| format!(": {cause}")).unwrap_or_default();
     Error::internal(format!("the span was not saved: {error}{cause}")).into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// An instant at `start` that holds `payload`.
+    fn item(start: i64, payload: &[u8]) -> PlacedItem {
+        PlacedItem {
+            start: Tick(start),
+            end: Tick(start),
+            nth: 0,
+            lasting: None,
+            flags: 0,
+            payload: payload.to_vec(),
+            scale: None,
+        }
+    }
+
+    #[test]
+    fn an_item_two_runs_hold_is_one_and_an_item_one_run_holds_twice_is_two() {
+        let mut same = Same::default();
+        // the items of the first run at a start come before those of the second
+        let given = [
+            (0, item(1, b"a"), false),
+            (0, item(1, b"a"), false),
+            (1, item(1, b"a"), true),
+            (1, item(1, b"b"), false),
+            (1, item(2, b"a"), false),
+        ];
+        for (nth, (run, item, held)) in given.into_iter().enumerate() {
+            let found = same.is_from_another(run, &item).expect("few items");
+            assert_eq!(found, held, "item {nth}, of run {run}");
+        }
+    }
 }
