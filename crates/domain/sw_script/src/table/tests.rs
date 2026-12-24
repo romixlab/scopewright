@@ -2,6 +2,7 @@
 
 use super::*;
 use std::time::{Duration, Instant};
+use ww_self::{Multiplicity, PropertyAccess};
 
 /// The app's own table with the API once more as the device `pw0`.
 fn with_device() -> Table {
@@ -171,4 +172,73 @@ fn a_name_that_would_be_code_is_left_out() {
     table.add("devices.pw0.", &[], &Arc::new(model));
     assert!(table.iter().all(|command| !command.path.contains("x()")), "a completion would write it into the text");
     assert!(table.is_cut_at("pw0"), "and it is said that something is missing");
+}
+
+/// The app's own table with the device `pw0`, which has arrays of a property, a stream, a sink and a method.
+fn with_arrays() -> Table {
+    let mut table = crate::fake_table();
+    let list = table.command("session.list").expect("a method");
+    let array = |id: u32, name: &str, kind: ApiItemKindOwned| {
+        let mut item = (*list.item).clone();
+        item.id.0 = id;
+        item.ident = name.to_owned();
+        item.multiplicity = Multiplicity::Array { index_type_idx: None };
+        item.kind = kind;
+        item
+    };
+    let property = ApiItemKindOwned::Property {
+        ty: TypeOwned::Bool,
+        access: PropertyAccess::ReadWrite { observe: false },
+        write_err_ty: None,
+        errors: None,
+        batched: None,
+    };
+    let mut model = (*list.model).clone();
+    model.root.items = vec![
+        array(3, "leds", property),
+        array(4, "adcs", ApiItemKindOwned::Stream { ty: TypeOwned::Bool, is_up: true }),
+        array(5, "lanes", ApiItemKindOwned::Stream { ty: TypeOwned::Bool, is_up: false }),
+        array(6, "steps", list.item.kind.clone()),
+    ];
+    table.add("devices.pw0.", &[7], &Arc::new(model));
+    table
+}
+
+#[test]
+fn an_array_of_values_is_reached_by_its_index() {
+    let table = with_arrays();
+    for (path, kind) in [
+        ("leds", CommandKind::Array),
+        ("leds[2]", CommandKind::Property),
+        ("adcs[2]", CommandKind::Stream),
+        ("lanes[2]", CommandKind::Sink),
+    ] {
+        let found = table.command(&format!("devices.pw0.{path}"));
+        assert_eq!(found.map(|command| command.kind), Some(kind), "{path}");
+    }
+    let led = table.find("devices.pw0.leds[2]").expect("a property");
+    assert_eq!(led.ids, [7, 3, 2], "a request has the index too");
+    assert!(!table.is_area("devices.pw0.leds[2]"), "a property is no area");
+    assert!(table.command("devices.pw0.steps[2]").is_none(), "Rhai cannot call an element");
+    let below = table.below("devices.pw0");
+    let leds = below.iter().find(|below| below.name == "leds").expect("an array");
+    assert!(!leds.is_area && leds.command.is_some_and(|command| command.kind == CommandKind::Array), "{leds:?}");
+}
+
+#[test]
+fn an_element_of_an_array_is_helped_and_completed_as_a_value() {
+    let table = with_arrays();
+    let example = |path: &str| crate::help::help(path, &table).expect(path).example;
+    assert_eq!(example("pw0.leds[*]"), "pw0.leds[0] = true;");
+    assert_eq!(example("pw0.leds"), "pw0.leds;", "the array itself is not written");
+    assert_eq!(example("pw0.adcs[1]"), "pw0.adcs[1].open();");
+    let names = |text: &str| {
+        let column = u32::try_from(text.len() + 1).expect("a short text");
+        let at = sw_script_api::TextPlace { line: 1, column };
+        let offered = crate::complete::complete(text, at, sw_script_api::ScriptUse::Program, &table);
+        offered.entries.into_iter().map(|entry| entry.name).collect::<Vec<_>>()
+    };
+    assert_eq!(names("pw0.lanes[1]."), ["send"]);
+    assert!(names("pw0.leds[1] = ").contains(&"true".to_owned()), "a value of the element");
+    assert!(!names("pw0.leds = ").contains(&"true".to_owned()), "the array takes none");
 }

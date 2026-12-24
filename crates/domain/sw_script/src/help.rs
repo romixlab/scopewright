@@ -72,6 +72,9 @@ pub(crate) fn arguments_doc(command: &Command) -> Option<Json> {
 
 /// The schema of what a property holds, a stream gives or a sink takes; `None` for a method and an array.
 pub(crate) fn value_doc(command: &Command) -> Option<Json> {
+    if command.kind == CommandKind::Array {
+        return None;
+    }
     let ty = match &command.item.kind {
         ApiItemKindOwned::Property { ty, .. }
         | ApiItemKindOwned::Stream { ty, .. }
@@ -85,7 +88,9 @@ pub(crate) fn value_doc(command: &Command) -> Option<Json> {
 /// Whether `command` is a property a script may write.
 pub(crate) fn is_writable(command: &Command) -> bool {
     match &command.item.kind {
-        ApiItemKindOwned::Property { access, .. } => !matches!(access, PropertyAccess::Const | PropertyAccess::ReadOnly { .. }),
+        ApiItemKindOwned::Property { access, .. } if command.kind == CommandKind::Property => {
+            !matches!(access, PropertyAccess::Const | PropertyAccess::ReadOnly { .. })
+        }
         _ => false,
     }
 }

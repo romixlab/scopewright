@@ -41,7 +41,7 @@ pub enum CommandKind {
     Stream,
     /// A sink to write to.
     Sink,
-    /// A resource array: reading it gives its valid indices.
+    /// An array of areas, properties, streams or sinks: reading it gives its valid indices.
     Array,
 }
 
@@ -89,6 +89,7 @@ impl Command {
     #[must_use]
     pub fn params(&self) -> &[ArgumentOwned] {
         match &self.item.kind {
+            _ if self.kind == CommandKind::Array => &[],
             ApiItemKindOwned::Method { args, .. } | ApiItemKindOwned::StreamFn { args, .. } => args,
             _ => &[],
         }
@@ -133,7 +134,8 @@ pub struct Below<'t> {
 #[derive(Debug, Clone, Default)]
 pub struct Table {
     commands: BTreeMap<String, Command>,
-    /// The prefixes that are areas or devices, not commands (`session`, `devices.pw0`), with their docs' first sentence.
+    /// The prefixes that are areas or devices, not commands (`session`, `devices.pw0`, `devices.pw0.uart[*]`), with their
+    /// docs' first sentence.
     areas: BTreeMap<String, String>,
     /// The prefix of each model added, and whether some of its commands were left out.
     added: BTreeMap<String, bool>,
@@ -203,7 +205,9 @@ impl Table {
                 let below = if item.is_array() {
                     self.keep(walk, item, (path.clone(), CommandKind::Array), steps.clone());
                     steps.push(Step::Index);
-                    format!("{path}{ANY_INDEX}.")
+                    let element = format!("{path}{ANY_INDEX}");
+                    self.areas.insert(element.clone(), first_sentence(&item.docs));
+                    format!("{element}.")
                 } else {
                     self.areas.insert(path.clone(), first_sentence(&item.docs));
                     format!("{path}.")
@@ -215,7 +219,15 @@ impl Table {
             ApiItemKindOwned::Stream { is_up: false, .. } | ApiItemKindOwned::FlowSink { .. } => CommandKind::Sink,
             ApiItemKindOwned::Stream { .. } | ApiItemKindOwned::StreamFn { .. } => CommandKind::Stream,
         };
-        self.keep(walk, item, (path, kind), steps);
+        if !item.is_array() {
+            return self.keep(walk, item, (path, kind), steps);
+        }
+        self.keep(walk, item, (path.clone(), CommandKind::Array), steps.clone());
+        // Rhai calls nothing on an index, `led[1](5)`: an array of what takes arguments has only its indices
+        if !matches!(item.kind, ApiItemKindOwned::Method { .. } | ApiItemKindOwned::StreamFn { .. }) {
+            steps.push(Step::Index);
+            self.keep(walk, item, (format!("{path}{ANY_INDEX}"), kind), steps);
+        }
     }
 
     fn keep(&mut self, walk: &mut Walk, item: &ApiItemOwned, (path, kind): (String, CommandKind), steps: Vec<Step>) {
@@ -258,12 +270,11 @@ impl Table {
         Some(Found { command, ids: ids? })
     }
 
-    /// Whether `path` is an area, a device or an element of an array, which has commands below it.
+    /// Whether `path` is an area, a device or an element of an array of areas, which has commands below it.
     #[must_use]
     pub fn is_area(&self, path: &str) -> bool {
         let Some((pattern, _)) = pattern_of(path) else { return false };
-        let element = pattern.strip_suffix(ANY_INDEX).is_some_and(|array| self.commands.contains_key(array));
-        element || self.areas.contains_key(&pattern)
+        self.areas.contains_key(&pattern)
     }
 
     /// The commands whose path starts with `prefix`, by path.
@@ -293,7 +304,8 @@ impl Table {
             let rest = &path[prefix.len()..];
             let end = rest.find(['.', '[']).unwrap_or(rest.len());
             let name = &rest[..end];
-            let is_area = end < rest.len();
+            // `led[*]` alone is an element of an array of values, with nothing below it
+            let is_area = rest.contains('.');
             let command = (!is_area).then_some(command);
             match names.entry(name) {
                 Entry::Vacant(free) => {
