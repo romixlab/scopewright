@@ -5,7 +5,7 @@ use sw_mock_portwright::MockPortwright;
 use sw_script::{Checked, Language, Table, check, effects, fake_table};
 use sw_script_api::{ScriptUse, Severity};
 use sw_script_rhai::Rhai;
-use wire_weaver::ww_self::{ApiBundleOwned, ApiItemKindOwned, ApiItemOwned, ApiLevelLocationOwned};
+use wire_weaver::ww_self::{ApiBundleOwned, ApiItemKindOwned, ApiItemOwned, ApiLevelLocationOwned, Multiplicity};
 
 /// The commands of the app with Portwright as `pw0`, which has a `set_level(level)` in volts and a `supply` with
 /// `enable()` and `disable()` more than the real one.
@@ -62,6 +62,29 @@ fn checked(text: &str, used_as: ScriptUse) -> Checked {
 /// What the check of the program `text` finds with the dongle there.
 pub fn on_bench(text: &str) -> Checked {
     Rhai.check(text, ScriptUse::Program, &BENCH)
+}
+
+/// The commands of the app with Portwright as `pw0`, whose `levels` are an array of a property and whose `logs` are one
+/// of a stream.
+static ARRAYS: LazyLock<Table> = LazyLock::new(|| {
+    let mock = MockPortwright::start();
+    let mut model = (*mock.api().api().expect("the mock has a model")).clone();
+    let level = item(&mut model, "level", "target").clone();
+    let pd_log = model.root.items.iter().find(|item| item.ident == "pd_log").expect("the dongle has a log").clone();
+    for (id, name, mut item) in [(902, "levels", level), (903, "logs", pd_log)] {
+        item.id.0 = id;
+        item.ident = name.to_owned();
+        item.multiplicity = Multiplicity::Array { index_type_idx: None };
+        model.root.items.push(item);
+    }
+    let mut table = fake_table();
+    table.add("devices.pw0.", &[], &Arc::new(model));
+    table
+});
+
+/// What the check of the program `text` finds with a device that has arrays of values.
+pub fn on_arrays(text: &str) -> Checked {
+    Rhai.check(text, ScriptUse::Program, &ARRAYS)
 }
 
 /// The errors of the program `text`.

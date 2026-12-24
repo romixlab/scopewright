@@ -3,7 +3,7 @@
 //! It says only what is certainly wrong. A value the text computes, and a type this does not know, stay for the run.
 
 use crate::check::as_written;
-use crate::table::{Command, CommandKind};
+use crate::table::{Command, CommandKind, Table};
 use std::sync::LazyLock;
 use ww_quantity::{DynUnit, coded_of, fixed_of, parse_quantity, point_of, same_quantity, unit_of};
 use ww_self::{ApiBundleOwned, ApiItemKindOwned, ArgumentOwned, FieldsOwned, TypeOwned};
@@ -56,22 +56,22 @@ pub enum Written {
     Other,
 }
 
-/// What is wrong with `given` as the arguments of `command`; empty when nothing is certainly wrong.
+/// What is wrong with `given` as the arguments of `command`, one of `table`; empty when nothing is certainly wrong.
 #[must_use]
-pub fn wrong_args(command: &Command, given: &[Written]) -> Vec<String> {
+pub fn wrong_args(command: &Command, given: &[Written], table: &Table) -> Vec<String> {
     let (ApiItemKindOwned::Method { args, .. } | ApiItemKindOwned::StreamFn { args, .. }) = &command.item.kind else {
         return Vec::new();
     };
     if args.iter().any(ArgumentOwned::is_flatten) {
         return Vec::new();
     }
-    let path = as_written(&command.path);
+    let path = as_written(&command.path, table);
     if let [Written::Map(entries)] = given
         && !entries.is_empty()
     {
         let is_arg = |key: &String| args.iter().any(|arg| arg.ident == *key);
         if entries.iter().all(|(key, _)| is_arg(key)) {
-            return named(command, args, entries);
+            return named(command, args, entries, &path);
         }
         let stray = entries.iter().find(|(key, _)| !is_arg(key));
         if let Some((key, _)) = stray.filter(|_| !args.first().is_some_and(|first| can_be_map(&first.ty, &command.model, 0))) {
@@ -90,22 +90,22 @@ pub fn wrong_args(command: &Command, given: &[Written]) -> Vec<String> {
     wrong
 }
 
-/// What is wrong with `value` written to the property `command`.
+/// What is wrong with `value` written to the property `command`, one of `table`.
 #[must_use]
-pub fn wrong_write(command: &Command, value: &Written) -> Option<String> {
+pub fn wrong_write(command: &Command, value: &Written, table: &Table) -> Option<String> {
     match &command.item.kind {
         ApiItemKindOwned::Property { ty, .. } if command.kind == CommandKind::Property => {
-            wrong_value(as_written(&command.path), value, ty, &command.model, 0)
+            wrong_value(&as_written(&command.path, table), value, ty, &command.model, 0)
         }
         _ => None,
     }
 }
 
-/// What is wrong with the arguments `entries` gives by name; each name is one of `args`.
-fn named(command: &Command, args: &[ArgumentOwned], entries: &[(String, Written)]) -> Vec<String> {
+/// What is wrong with the arguments `entries` gives by name to `command`, written `path`; each name is one of `args`.
+fn named(command: &Command, args: &[ArgumentOwned], entries: &[(String, Written)], path: &str) -> Vec<String> {
     let given = |arg: &&ArgumentOwned| entries.iter().find(|(key, _)| *key == arg.ident).map(|(_, value)| value);
     let mut wrong: Vec<_> = missing(args.iter().filter(|arg| given(arg).is_none()))
-        .map(|name| format!("too few arguments for `{}`, `{name}` is missing: {}", as_written(&command.path), takes(args)))
+        .map(|name| format!("too few arguments for `{path}`, `{name}` is missing: {}", takes(args)))
         .take(1)
         .collect();
     let values = args.iter().filter_map(|arg| Some((arg, given(&arg)?)));
@@ -250,11 +250,17 @@ fn wrong_quantity(name: &str, value: &Written, unit: &DynUnit, symbol: &str) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Arc;
+
+    /// What is wrong with `given` for `command` of the app.
+    fn wrong(command: &Command, given: &[Written]) -> Vec<String> {
+        wrong_args(command, given, &crate::fake_table())
+    }
 
     /// The app's `session.new(name)` with its argument called `level`, which may be left out when `is_optional`.
     fn one_argument(is_optional: bool) -> Command {
         let mut command = crate::fake_table().command("session.new").expect("the app has it").clone();
-        let ApiItemKindOwned::Method { args, .. } = &mut std::sync::Arc::make_mut(&mut command.item).kind else {
+        let ApiItemKindOwned::Method { args, .. } = &mut Arc::make_mut(&mut command.item).kind else {
             panic!("`session.new` is a method")
         };
         args[0].ident = "level".to_owned();
@@ -282,7 +288,7 @@ mod tests {
         let has_over = |command: &&Command| command.args().contains(&"over");
         let reading = table.iter().find(has_over).expect("`session.inputs.reading` has a time in ms");
         let given: Vec<_> = reading.args().into_iter().map(|arg| if arg == "over" { number("500") } else { Written::Other }).collect();
-        let said = wrong_args(reading, &given);
+        let said = wrong(reading, &given);
         assert!(said.len() == 1 && said[0].contains("`q(\"500 ms\")`"), "500 s is 1000 times too much: {said:?}");
     }
 
@@ -303,12 +309,12 @@ mod tests {
     #[test]
     fn too_many_and_too_few_arguments_are_told_apart() {
         let command = one_argument(false);
-        assert!(wrong_args(&command, &[Written::Other]).is_empty(), "one is right");
-        let many = wrong_args(&command, &[Written::Other, Written::Other]);
+        assert!(wrong(&command, &[Written::Other]).is_empty(), "one is right");
+        let many = wrong(&command, &[Written::Other, Written::Other]);
         assert!(many.len() == 1 && many[0].contains("too many arguments"), "{many:?}");
-        let few = wrong_args(&command, &[]);
+        let few = wrong(&command, &[]);
         assert!(few.len() == 1 && few[0].contains("too few arguments") && few[0].contains("`level`"), "{few:?}");
-        assert!(wrong_args(&one_argument(true), &[]).is_empty(), "one with a default may be left out");
+        assert!(wrong(&one_argument(true), &[]).is_empty(), "one with a default may be left out");
     }
 
     #[test]
@@ -326,16 +332,17 @@ mod tests {
     #[test]
     fn a_wrong_name_of_an_argument_is_named() {
         let map = |key: &str| [Written::Map(vec![(key.to_owned(), Written::Other)])];
-        assert!(wrong_args(&one_argument(false), &map("level")).is_empty(), "the right name");
-        let said = wrong_args(&one_argument(false), &map("levle"));
+        assert!(wrong(&one_argument(false), &map("level")).is_empty(), "the right name");
+        let said = wrong(&one_argument(false), &map("levle"));
         assert!(said.len() == 1 && said[0].contains("`levle`") && said[0].contains("`level`"), "{said:?}");
     }
 
     #[test]
     fn no_command_of_the_app_is_told_wrong_about_values_it_cannot_know() {
-        for command in crate::fake_table().iter() {
+        let table = crate::fake_table();
+        for command in table.iter() {
             let given = vec![Written::Other; command.args().len()];
-            assert_eq!(wrong_args(command, &given), Vec::<String>::new(), "{}", command.path);
+            assert_eq!(wrong_args(command, &given, &table), Vec::<String>::new(), "{}", command.path);
         }
     }
 }
