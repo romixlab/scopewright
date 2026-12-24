@@ -156,10 +156,10 @@ pub(crate) fn size(bytes: Count<Byte, u64>) -> String {
     Format::new().digits(Digits::significant(SIZE_DIGITS)).value(bytes.get(), &Byte::EXPR).to_string()
 }
 
-/// The name of the device of `source`: the person's own, else its role.
+/// The name of the device of `source`: as the list calls it.
 fn device<'a>(drawn: &Drawn<'a>, source: &'a SourceInfoOwned) -> &'a str {
     let role = source.source.role.0.as_str();
-    drawn.shown.label(role).unwrap_or(role)
+    drawn.shown.called(role)
 }
 
 /// Where `source` stands, as [state_now] tells and the session knows what it records.

@@ -2,12 +2,13 @@
 //! window's connection, as the person at it.
 
 use crate::empty::Nothing;
+use crate::laid::Slot;
 use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 use sw_api::Caller;
 use sw_api::sw_api_types::{SourceRefOwned, TimeRange};
 use sw_api::sw_capture_api::{CaptureState, RECORD_SOURCES_MAX, RecordOntoOwned, RecordSpecOwned};
-use sw_api::sw_devices_api::HubError;
+use sw_api::sw_devices_api::{HubError, SOUND_KEY_PREFIX};
 use sw_api::sw_session_api::{ChangeKind, DiskLeftOwned, InputFormat, InputInfoOwned, SourceInfoOwned, TakeLayoutOwned, WhenBack};
 use sw_panels::Failed;
 use wire_weaver::call::CallError;
@@ -49,8 +50,8 @@ pub(crate) struct Shown {
     pub(crate) disk_left: Option<Count<Byte, u64>>,
     /// Why `disk_left` is `None`.
     pub(crate) disk_unread: Option<String>,
-    /// The names the person gave the devices, by role; a device without one has no entry.
-    pub(crate) labels: BTreeMap<String, String>,
+    /// The devices bound to a role, by it; empty without a hub.
+    pub(crate) devices: BTreeMap<String, Device>,
     /// What stands in the way of sound cards, told while there is no input.
     pub(crate) nothing: Nothing,
 }
@@ -68,8 +69,29 @@ impl Shown {
 
     /// The name the person gave the device of `role`.
     pub(crate) fn label(&self, role: &str) -> Option<&str> {
-        self.labels.get(role).map(String::as_str)
+        self.devices.get(role)?.label.as_deref()
     }
+
+    /// What the device of `role` is called where the person gave it no name: a sound card by its own, others by `role`.
+    pub(crate) fn unnamed<'a>(&'a self, role: &'a str) -> &'a str {
+        self.devices.get(role).and_then(|device| device.product.as_deref()).unwrap_or(role)
+    }
+
+    /// What the device of `role` is called: by the person's name of it, else as [Self::unnamed].
+    pub(crate) fn called<'a>(&'a self, role: &'a str) -> &'a str {
+        self.label(role).unwrap_or_else(|| self.unnamed(role))
+    }
+}
+
+/// A device of the session.
+#[derive(Debug, Clone)]
+pub(crate) struct Device {
+    /// The stable key the hub knows it by.
+    pub(crate) key: String,
+    /// The person's name of it.
+    pub(crate) label: Option<String>,
+    /// The product's name, of a sound card alone: that of a measuring device is the same for each of its kind.
+    pub(crate) product: Option<String>,
 }
 
 /// Whether `what` changed something the panel shows.
@@ -102,26 +124,23 @@ pub enum Ask {
 }
 
 impl Ask {
-    /// The command in words, for the notice of a failure: "Record 3 inputs".
-    pub(crate) fn words(&self) -> String {
+    /// The command in words, for the notice of a failure: "Record 3 inputs"; the devices named as `shown` has them.
+    pub(crate) fn words(&self, shown: Option<&Shown>) -> String {
+        let called = |role: &str| shown.map_or(role, |shown| shown.called(role)).to_owned();
+        let counted = |verb: &str, inputs: &[SourceRefOwned]| match inputs {
+            [one] => format!("{verb} {}", called(one.role.0.as_str())),
+            many => format!("{verb} {} inputs", many.len()),
+        };
         match self {
             Self::Record(inputs) => counted("Record", inputs),
             Self::Stop(Some(inputs)) => counted("Stop", inputs),
             Self::Stop(None) => "Stop every input".to_owned(),
-            Self::LayOut(input, _) => format!("Lay out the tracks of {}", input.role.0.as_str()),
-            Self::SetFormat(input, _) => format!("Set the rate and bits of {}", input.role.0.as_str()),
-            Self::WhenBack(input, _) => format!("Set what happens when {} comes back", input.role.0.as_str()),
-            Self::Name { role, .. } => format!("Name {role}"),
+            Self::LayOut(input, _) => format!("Lay out the tracks of {}", called(input.role.0.as_str())),
+            Self::SetFormat(input, _) => format!("Set the rate and bits of {}", called(input.role.0.as_str())),
+            Self::WhenBack(input, _) => format!("Set what happens when {} comes back", called(input.role.0.as_str())),
+            Self::Name { role, .. } => format!("Name {}", called(role)),
             Self::Show(_) => "Show it on the timeline".to_owned(),
         }
-    }
-}
-
-/// `verb` and how many `inputs`.
-fn counted(verb: &str, inputs: &[SourceRefOwned]) -> String {
-    match inputs {
-        [one] => format!("{verb} {}", one.role.0.as_str()),
-        many => format!("{verb} {} inputs", many.len()),
     }
 }
 
@@ -134,8 +153,8 @@ pub(crate) enum Done {
     Sent {
         /// The command in words.
         what: String,
-        /// The input it laid out, for a [`Ask::LayOut`].
-        laid: Option<Key>,
+        /// What it set that the panel shows before the session's list has it.
+        laid: Option<Slot>,
         /// Why it failed.
         result: Result<(), String>,
     },
@@ -150,7 +169,7 @@ pub(crate) fn read(api: Caller) -> impl Future<Output = Result<Done, Failed>> + 
         let state = api.capture().state(&cx).await?;
         let recorded = api.capture().recorded(&cx).await?.into_inner().iter().map(Key::of).collect();
         let (disk_left, disk_unread) = disk_left(&api).await?;
-        let labels = labels(&api).await?;
+        let devices = devices(&api).await?;
         let nothing = nothing(&api).await?;
         Ok(Done::Read(Shown {
             sources,
@@ -159,7 +178,7 @@ pub(crate) fn read(api: Caller) -> impl Future<Output = Result<Done, Failed>> + 
             recorded,
             disk_left,
             disk_unread,
-            labels,
+            devices,
             nothing,
         }))
     }
@@ -185,15 +204,23 @@ async fn disk_left(api: &Caller) -> Result<(Option<Count<Byte, u64>>, Option<Str
     }
 }
 
-/// The names of the devices by role; empty from a session without a hub.
-async fn labels(api: &Caller) -> Result<BTreeMap<String, String>, Failed> {
+/// The devices by role; empty from a session without a hub.
+async fn devices(api: &Caller) -> Result<BTreeMap<String, Device>, Failed> {
     let devices = match api.hub().devices(&api.cx()).await {
         Ok(devices) => devices.into_inner(),
         Err(CallError::Api(HubError::NoHub) | CallError::Unavailable(_)) => return Ok(BTreeMap::new()),
         Err(error) => return Err(error.into()),
     };
-    let named = devices.into_iter().filter_map(|device| Some((device.role?, device.label?)));
-    Ok(named.map(|(role, label)| (role.0.as_str().to_owned(), label.as_str().to_owned())).collect())
+    let bound = devices.into_iter().filter_map(|info| {
+        let is_card = info.key.0.starts_with(SOUND_KEY_PREFIX);
+        let device = Device {
+            key: info.key.0.as_str().to_owned(),
+            label: info.label.map(|label| label.as_str().to_owned()),
+            product: (is_card && !info.product.is_empty()).then(|| info.product.as_str().to_owned()),
+        };
+        Some((info.role?.0.as_str().to_owned(), device))
+    });
+    Ok(bound.collect())
 }
 
 /// What stands in the way of the sound cards; nothing known without a hub.
@@ -205,15 +232,10 @@ async fn nothing(api: &Caller) -> Result<Nothing, Failed> {
     }
 }
 
-/// Sends `ask`.
-pub(crate) fn send(api: Caller, ask: Ask) -> impl Future<Output = Result<Done, Failed>> + Send + 'static {
+/// Sends `ask`, which is `what` in words.
+pub(crate) fn send(api: Caller, what: String, ask: Ask) -> impl Future<Output = Result<Done, Failed>> + Send + 'static {
     async move {
-        let what = ask.words();
-        let laid = if let Ask::LayOut(input, _) = &ask {
-            Some(Key::of(input))
-        } else {
-            None
-        };
+        let laid = Slot::of(&ask);
         let result = match ask {
             Ask::Record(inputs) => record(&api, inputs).await,
             Ask::Stop(inputs) => stop(&api, inputs).await,

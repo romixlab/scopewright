@@ -1,6 +1,6 @@
 //! What every part of the panel draws from, and what the panel remembers of the person's view.
 
-use crate::model::{Key, Shown};
+use crate::model::{Ask, Key, Shown};
 use crate::parts::Parts;
 use crate::verdict::Heard;
 use crate::wide::Wide;
@@ -30,6 +30,8 @@ pub(crate) struct View {
     pub(crate) heard: BTreeMap<Key, Heard>,
     /// What the wide view keeps beside the selection.
     pub(crate) wide: Wide,
+    /// The name typed in the frame, sent apart from what the frame asks: leaving the field and a click are one frame.
+    pub(crate) renamed: Option<Ask>,
 }
 
 /// One frame of the panel, as every part draws from it.

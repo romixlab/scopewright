@@ -67,7 +67,7 @@ fn roles(shown: &Shown) -> Vec<&str> {
 // spirit-level: allow(exact-units-plain-number) how many rows a heading stands for, written into its text only
 fn heading(ui: &mut Ui, drawn: &mut Drawn<'_>, role: &str, count: usize) {
     let is_folded = drawn.view.folded.contains(role);
-    let name = drawn.shown.label(role).unwrap_or(role);
+    let name = drawn.shown.called(role);
     let caret = if is_folded { ph::CARET_RIGHT } else { ph::CARET_DOWN };
     ui.horizontal(|ui| {
         let text = RichText::new(format!("{caret} {name}")).strong();

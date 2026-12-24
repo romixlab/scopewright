@@ -28,7 +28,7 @@ pub(crate) fn name(process: &Process, sources: &mut [SourceInfoOwned]) {
         } else {
             format!("{} {path}", device.name)
         };
-        source.name = MaxLen::new(crate::sources::clipped(&name, SOURCE_NAME_MAX)).expect("clipped to SOURCE_NAME_MAX");
+        source.name = MaxLen::new(sw_actors::clipped(&name, SOURCE_NAME_MAX)).expect("clipped to SOURCE_NAME_MAX");
     }
 }
 

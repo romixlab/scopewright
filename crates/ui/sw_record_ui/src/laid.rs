@@ -1,29 +1,52 @@
-//! The layouts of tracks the person asked for and the session's list does not hold yet. The panel shows them at once,
-//! so the next click builds on the last one. An input has one command on its way at a time, so none overtakes another.
+//! The tracks and the format the person asked for and the session's list does not hold yet. The panel shows them at
+//! once, so the next click builds on the last one. Each has one command on its way at a time, so none overtakes another.
 
-use crate::model::{Key, Shown};
+use crate::model::{Ask, Key, Shown};
 use std::collections::BTreeMap;
-use sw_api::sw_api_types::SourceRefOwned;
-use sw_api::sw_session_api::TakeLayoutOwned;
 
-/// The layouts asked for, by input.
+/// What of an input a command sets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum What {
+    Tracks,
+    Format,
+}
+
+/// One thing of one input that is asked for: the newest ask takes the place of the one before.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct Slot {
+    input: Key,
+    what: What,
+}
+
+impl Slot {
+    /// What `ask` sets; `None` for one that is not shown before the session has it.
+    pub(crate) fn of(ask: &Ask) -> Option<Self> {
+        let (input, what) = match ask {
+            Ask::LayOut(input, _) => (input, What::Tracks),
+            Ask::SetFormat(input, _) => (input, What::Format),
+            _ => return None,
+        };
+        Some(Self { input: Key::of(input), what })
+    }
+}
+
+/// What was asked for, by input.
 #[derive(Debug, Default)]
-pub(crate) struct Laid(BTreeMap<Key, Asked>);
+pub(crate) struct Laid(BTreeMap<Slot, Asked>);
 
-/// The layout an input was asked to have.
+/// What an input was asked to have.
 #[derive(Debug)]
 struct Asked {
-    input: SourceRefOwned,
-    layout: TakeLayoutOwned,
+    ask: Ask,
     at: Step,
 }
 
-/// How far a layout came.
+/// How far an ask came.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Step {
     /// Its command is on its way.
     Sent,
-    /// An older layout's command is on its way; this one follows it.
+    /// An older one's command is on its way; this one follows it.
     Waits,
     /// The session took it. A read that runs may have begun before.
     Taken,
@@ -32,34 +55,33 @@ enum Step {
 }
 
 impl Laid {
-    /// Keeps `layout` for `input`; whether its command is to be sent now.
-    pub(crate) fn ask(&mut self, input: &SourceRefOwned, layout: &TakeLayoutOwned) -> bool {
-        let key = Key::of(input);
-        let runs = self.0.get(&key).is_some_and(|asked| matches!(asked.at, Step::Sent | Step::Waits));
+    /// Keeps `ask`; whether its command is to be sent now.
+    pub(crate) fn ask(&mut self, ask: &Ask) -> bool {
+        let Some(slot) = Slot::of(ask) else { return true };
+        let runs = self.0.get(&slot).is_some_and(|asked| matches!(asked.at, Step::Sent | Step::Waits));
         let at = if runs { Step::Waits } else { Step::Sent };
-        let (input, layout) = (input.clone(), layout.clone());
-        self.0.insert(key, Asked { input, layout, at });
+        self.0.insert(slot, Asked { ask: ask.clone(), at });
         !runs
     }
 
-    /// The command for `key` ended; the layout to send next. One that failed is shown no longer.
-    pub(crate) fn answered(&mut self, key: &Key, is_ok: bool) -> Option<(SourceRefOwned, TakeLayoutOwned)> {
-        let asked = self.0.get_mut(key)?;
+    /// The command for `slot` ended; the one to send next. One that failed is shown no longer.
+    pub(crate) fn answered(&mut self, slot: &Slot, is_ok: bool) -> Option<Ask> {
+        let asked = self.0.get_mut(slot)?;
         if asked.at == Step::Waits {
             asked.at = Step::Sent;
-            return Some((asked.input.clone(), asked.layout.clone()));
+            return Some(asked.ask.clone());
         }
         if is_ok {
             asked.at = Step::Taken;
         } else {
-            self.0.remove(key);
+            self.0.remove(slot);
         }
         None
     }
 
-    /// Shows the layout of `key` no longer: its command was not sent.
-    pub(crate) fn forget(&mut self, key: &Key) {
-        self.0.remove(key);
+    /// Shows what `slot` was asked to have no longer: its command was not sent.
+    pub(crate) fn forget(&mut self, slot: &Slot) {
+        self.0.remove(slot);
     }
 
     /// Shows none of them any longer: a command ended without telling which.
@@ -80,14 +102,22 @@ impl Laid {
         self.lay_over(shown);
     }
 
-    /// Puts the layouts asked for into `shown`.
+    /// Puts what was asked for into `shown`.
     pub(crate) fn lay_over(&self, shown: &mut Shown) {
-        for source in &mut shown.sources {
-            let Some(asked) = self.0.get(&Key::of(&source.source)) else {
-                continue;
-            };
-            if let Some(takes) = &mut source.takes {
-                takes.layout = asked.layout.clone();
+        for (slot, asked) in &self.0 {
+            match &asked.ask {
+                Ask::LayOut(input, layout) => {
+                    let source = shown.sources.iter_mut().find(|source| source.source == *input);
+                    if let Some(takes) = source.and_then(|source| source.takes.as_mut()) {
+                        takes.layout = layout.clone();
+                    }
+                }
+                Ask::SetFormat(_, format) => {
+                    if let Some(info) = shown.inputs.get_mut(&slot.input) {
+                        info.format = Some(*format);
+                    }
+                }
+                _ => {}
             }
         }
     }
@@ -96,45 +126,63 @@ impl Laid {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sw_api::sw_session_api::{TakeOnto, TakeSpread};
+    use sw_api::sw_api_types::SourceRefOwned;
+    use sw_api::sw_session_api::{InputBlock, InputFormat, InputRate, TakeLayoutOwned, TakeOnto, TakeSpread};
     use ww_api::prelude::MaxLen;
 
     fn input() -> SourceRefOwned {
         sw_record_testkit::source(sw_record_testkit::SOUND, "samples")
     }
 
-    fn layout(spread: TakeSpread) -> TakeLayoutOwned {
+    fn tracks(spread: TakeSpread) -> Ask {
         let off = MaxLen::new(Vec::new()).expect("no channel fits");
-        TakeLayoutOwned { off, spread, onto: TakeOnto::Last }
+        Ask::LayOut(input(), TakeLayoutOwned { off, spread, onto: TakeOnto::Last })
+    }
+
+    fn format(rate: u64) -> Ask {
+        let rate = InputRate::new(rate);
+        Ask::SetFormat(input(), InputFormat { rate, bits: None, block: InputBlock::Default })
     }
 
     #[test]
-    fn a_second_layout_waits_for_the_first_and_only_the_newest_follows() {
-        let (mut laid, key) = (Laid::default(), Key::of(&input()));
-        assert!(laid.ask(&input(), &layout(TakeSpread::Apart)), "nothing is on its way");
-        assert!(!laid.ask(&input(), &layout(TakeSpread::Apart)), "the first is on its way");
-        assert!(!laid.ask(&input(), &layout(TakeSpread::Together)), "and still is");
-        let next = laid.answered(&key, true).map(|(_, layout)| layout.spread);
-        assert_eq!(next, Some(TakeSpread::Together), "the newest follows");
-        assert!(laid.answered(&key, true).is_none(), "nothing is left to send");
+    fn a_second_ask_waits_for_the_first_and_only_the_newest_follows() {
+        let mut laid = Laid::default();
+        let slot = Slot::of(&tracks(TakeSpread::Apart)).expect("tracks are shown at once");
+        assert!(laid.ask(&tracks(TakeSpread::Apart)), "nothing is on its way");
+        assert!(!laid.ask(&tracks(TakeSpread::Apart)), "the first is on its way");
+        assert!(!laid.ask(&tracks(TakeSpread::Together)), "and still is");
+        assert_eq!(laid.answered(&slot, true), Some(tracks(TakeSpread::Together)), "the newest follows");
+        assert!(laid.answered(&slot, true).is_none(), "nothing is left to send");
+    }
+
+    #[test]
+    fn the_format_does_not_wait_for_the_tracks_of_the_same_input() {
+        let mut laid = Laid::default();
+        assert!(laid.ask(&tracks(TakeSpread::Apart)));
+        assert!(laid.ask(&format(48_000_000)), "it is another command");
+        assert!(!laid.ask(&format(96_000_000)), "the first format is on its way");
+        let slot = Slot::of(&format(0)).expect("a format is shown at once");
+        assert_eq!(laid.answered(&slot, false), Some(format(96_000_000)), "the newest follows one that failed too");
     }
 
     #[test]
     fn a_read_that_began_before_the_answer_does_not_end_it() {
-        let (mut laid, key) = (Laid::default(), Key::of(&input()));
-        laid.ask(&input(), &layout(TakeSpread::Apart));
+        let mut laid = Laid::default();
+        let slot = Slot::of(&tracks(TakeSpread::Apart)).expect("tracks are shown at once");
+        laid.ask(&tracks(TakeSpread::Apart));
         laid.read_begins();
-        laid.answered(&key, true);
-        assert_eq!(laid.0.get(&key).map(|asked| asked.at), Some(Step::Taken), "that read may hold the old layout");
+        laid.answered(&slot, true);
+        assert_eq!(laid.0.get(&slot).map(|asked| asked.at), Some(Step::Taken), "that read may hold the old layout");
         laid.read_begins();
-        assert_eq!(laid.0.get(&key).map(|asked| asked.at), Some(Step::Read));
+        assert_eq!(laid.0.get(&slot).map(|asked| asked.at), Some(Step::Read));
     }
 
     #[test]
-    fn a_layout_the_session_refused_is_shown_no_longer() {
-        let (mut laid, key) = (Laid::default(), Key::of(&input()));
-        laid.ask(&input(), &layout(TakeSpread::Apart));
-        assert!(laid.answered(&key, false).is_none());
+    fn an_ask_the_session_refused_is_shown_no_longer() {
+        let mut laid = Laid::default();
+        let slot = Slot::of(&tracks(TakeSpread::Apart)).expect("tracks are shown at once");
+        laid.ask(&tracks(TakeSpread::Apart));
+        assert!(laid.answered(&slot, false).is_none());
         assert!(laid.0.is_empty());
     }
 }

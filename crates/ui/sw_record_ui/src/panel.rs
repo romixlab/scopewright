@@ -3,9 +3,10 @@
 use crate::drawn::{Drawn, View};
 use crate::empty::Way;
 use crate::follow::Follow;
-use crate::laid::Laid;
+use crate::laid::{Laid, Slot};
 use crate::model::{Ask, Done, Key, Shown};
 use crate::parts::{InputParts, Parts};
+use crate::ticks::{Kept, Ticks};
 use crate::{empty, header, list, model, wide};
 use egui::{ScrollArea, Ui};
 use std::collections::BTreeSet;
@@ -27,6 +28,9 @@ const READING_ROWS: usize = 3;
 /// How long after a failed read the panel reads again.
 const RETRY: Millis<u32> = Millis::new(1_000);
 
+/// How often the panel reads the free space again while something records, which no change tells.
+const DISK_EVERY: Millis<u32> = Millis::new(10_000);
+
 /// The Record panel.
 pub struct RecordPanel {
     api: Api,
@@ -35,9 +39,10 @@ pub struct RecordPanel {
     feed: Feed<Done, Failed, Changes>,
     follow: Follow,
     shown: Option<Shown>,
-    /// The layouts of tracks asked for that `shown` would not hold yet.
+    /// The tracks and formats asked for that `shown` would not hold yet.
     laid: Laid,
     view: View,
+    ticks: Kept,
     read_error: Option<String>,
     /// What the last command that failed came to, shown until the next one succeeds.
     failed: Option<String>,
@@ -57,10 +62,18 @@ impl RecordPanel {
             shown: None,
             laid: Laid::default(),
             view: View::default(),
+            ticks: Kept::default(),
             read_error: None,
             failed: None,
             way: None,
         }
+    }
+
+    /// Starts from the ticks `store` keeps of each device and tells it of every change (REC-22).
+    #[must_use]
+    pub fn with_ticks(mut self, store: Box<dyn Ticks>) -> Self {
+        self.ticks = Kept::over(store);
+        self
     }
 
     /// Judges and shows levels by `settings` from the next frame on; the defaults until then.
@@ -72,6 +85,7 @@ impl RecordPanel {
     pub fn open_at(&mut self, input: &SourceRefOwned) {
         let key = Key::of(input);
         self.view.folded.remove(&key.role);
+        self.view.wide.opened(key.clone());
         self.view.selected = Some(key);
     }
 
@@ -93,6 +107,9 @@ impl RecordPanel {
         }
         if let Some(error) = sw_panels::failed_read(&mut self.feed, ctx, RETRY) {
             self.read_error = Some(error);
+        }
+        if self.shown.as_ref().is_some_and(|shown| !shown.recorded.is_empty()) {
+            self.feed.read_within(ctx, DISK_EVERY.into());
         }
     }
 
@@ -119,7 +136,8 @@ impl RecordPanel {
         } else {
             inputs(ui, &mut drawn)
         };
-        if let Some(ask) = ask {
+        self.ticks.follow(&self.view.ticked);
+        for ask in self.view.renamed.take().into_iter().chain(ask) {
             self.ask(ask);
         }
     }
@@ -130,8 +148,12 @@ impl RecordPanel {
         self.parts.poll(ctx, sources);
         let inputs: BTreeSet<Key> = self.shown.iter().flat_map(|shown| shown.inputs.keys().cloned()).collect();
         self.view.heard.retain(|key, _| inputs.contains(key));
-        for reading in self.follow.poll(ctx, &self.api, inputs, &self.view.take_over) {
+        for reading in self.follow.poll(ctx, &self.api, inputs, &mut self.view.take_over) {
             self.view.heard.entry(Key::of(&reading.source)).or_default().take(reading);
+        }
+        for info in self.shown.iter().flat_map(|shown| shown.inputs.values()) {
+            let heard = self.view.heard.entry(Key::of(&info.source)).or_default();
+            heard.refuse(self.follow.refused(&info.source));
         }
     }
 
@@ -149,33 +171,25 @@ impl RecordPanel {
         }
     }
 
-    /// Sends what the person asked; a layout is shown at once and waits for an older one of its input.
+    /// Sends what the person asked; tracks and a format are shown at once and wait for an older ask of the same.
     fn ask(&mut self, ask: Ask) {
-        if let Ask::LayOut(input, layout) = &ask {
-            let is_free = self.laid.ask(input, layout);
-            if let Some(shown) = &mut self.shown {
-                self.laid.lay_over(shown);
-            }
-            if !is_free {
-                return;
-            }
+        let is_free = self.laid.ask(&ask);
+        if let Some(shown) = &mut self.shown {
+            self.laid.lay_over(shown);
         }
-        self.send(ask);
+        if is_free {
+            self.send(ask);
+        }
     }
 
     fn send(&mut self, ask: Ask) {
-        let laid = if let Ask::LayOut(input, _) = &ask {
-            Some(Key::of(input))
-        } else {
-            None
-        };
-        let what = ask.words();
-        let api = &self.api;
-        let make = || sw_panels::run(api, Spec::command("record.send"), move |api| model::send(api, ask.clone()));
+        let (laid, what) = (Slot::of(&ask), ask.words(self.shown.as_ref()));
+        let (api, told) = (&self.api, what.clone());
+        let make = || sw_panels::run(api, Spec::command("record.send"), move |api| model::send(api, told.clone(), ask.clone()));
         if self.feed.send(make).is_err() {
             self.failed = Some(format!("{what} was not sent: too many commands wait"));
-            if let Some(key) = laid {
-                self.laid.forget(&key);
+            if let Some(slot) = laid {
+                self.laid.forget(&slot);
             }
         }
     }
@@ -185,13 +199,14 @@ impl RecordPanel {
             Ok(Done::Read(mut shown)) => {
                 self.read_error = None;
                 self.laid.read_ended(&mut shown);
+                self.ticks.read(&shown, &mut self.view.ticked);
                 self.shown = Some(shown);
             }
             Ok(Done::Sent { what, laid, result }) => {
-                let next = laid.and_then(|key| self.laid.answered(&key, result.is_ok()));
+                let next = laid.and_then(|slot| self.laid.answered(&slot, result.is_ok()));
                 self.failed = result.err().map(|error| format!("{what} failed: {error}"));
-                if let Some((input, layout)) = next {
-                    self.send(Ask::LayOut(input, layout));
+                if let Some(ask) = next {
+                    self.send(ask);
                 }
             }
             Err(failure) => {
