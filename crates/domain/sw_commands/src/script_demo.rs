@@ -201,6 +201,11 @@ pub(crate) async fn run(process: &Arc<Process>, cx: &CallContext, spec: ScriptRu
         output_folder: process.script_output(),
         keep: Box::new((demo, Told::new(process, session))),
     };
+    start(process, cx, new)
+}
+
+/// Starts `new`, and tells the caller's session of it.
+fn start(process: &Arc<Process>, cx: &CallContext, new: NewRun) -> Result<ScriptRunId, CallError<ScriptsError>> {
     match process.scripts.runs.start(new) {
         Ok(Started(run)) => {
             process.session(cx).note(ChangeKind::Scripts);
