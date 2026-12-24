@@ -16,6 +16,9 @@ use ve_basics::calls::im_promise::{Runtime, Settings, Wake};
 /// The window: wider than any panel here, and tall enough for every row, so none is scrolled away.
 const WINDOW: egui::Vec2 = vec2(1200.0, 8000.0);
 
+/// A window too low for the whole list: it scrolls.
+const LOW: egui::Vec2 = vec2(1200.0, 240.0);
+
 /// A width at which the panel is wide with room to spare, in points.
 const WIDE: f32 = 1000.0;
 
@@ -34,6 +37,11 @@ struct Window {
 impl Window {
     /// The panel on `bench` at `width`, its first read answered.
     fn open(bench: &Bench, width: f32) -> Self {
+        Self::sized(bench, WINDOW, width)
+    }
+
+    /// The panel on `bench` at `width` in a window of `size`, its first read answered.
+    fn sized(bench: &Bench, size: egui::Vec2, width: f32) -> Self {
         let (runtime, manual) = Runtime::manual(Wake::None, Settings::default());
         let api = bench.api.clone().promises(runtime);
         let panel = RecordPanel::new(api, Vec::new());
@@ -44,7 +52,7 @@ impl Window {
             let place = Rect::from_min_size(room.min, vec2(given.get(), room.height()));
             ui.scope_builder(UiBuilder::new().max_rect(place), |ui| panel.ui(ui));
         };
-        let mut h = sw_ui_testkit::settled_with(WINDOW, (manual, bench.tasks.clone()), ui, panel);
+        let mut h = sw_ui_testkit::settled_with(size, (manual, bench.tasks.clone()), ui, panel);
         ve_theme::setup(&h.ctx);
         // the first frames were laid out without the theme: a click would miss
         h.run_steps(2);
@@ -73,6 +81,11 @@ impl Window {
 /// Whether `input` is shown large, beside the list.
 fn large(h: &Harness<'_, RecordPanel>, input: &SourceInfoOwned) -> bool {
     h.query_all_by_label(input.name.as_str()).any(|node| node.rect().left() > LIST_END)
+}
+
+/// Whether a level is drawn beside the list.
+fn has_large_level(h: &Harness<'_, RecordPanel>) -> bool {
+    h.query_all_by_label_contains("Level of").any(|node| node.rect().left() > LIST_END)
 }
 
 /// Whether `input` is anywhere in the panel.
@@ -195,4 +208,53 @@ fn the_set_up_stands_beside_the_list_and_not_in_it() {
 
     window.resize(WIDE);
     assert!(!in_list(&window.h), "a row of the wide panel leaves it out");
+}
+
+#[test]
+fn an_input_opened_while_the_panel_is_narrow_waits_for_its_device() {
+    let bench = Bench::new();
+    let power = listed(&bench, &power());
+    let mut window = Window::open(&bench, WIDE);
+    window.click(&power);
+    window.resize(NARROW);
+    bench.commands.unmount(POWER);
+    until(&mut window.h, "the power meter is gone", |h| !shown(h, &power));
+
+    window.h.state_mut().open_at(&power.source);
+    window.resize(WIDE);
+    bench.commands.mount(POWER, bench.power.clone()).expect("its role");
+    until(&mut window.h, "the power meter is shown large", |h| large(h, &power));
+}
+
+#[test]
+fn an_input_opened_from_elsewhere_scrolls_into_view() {
+    let bench = Bench::new();
+    let last = inputs(&bench).pop().expect("the bench has inputs");
+    for width in [NARROW, WIDE] {
+        let mut window = Window::sized(&bench, LOW, width);
+        let is_in_view = |h: &Harness<'_, RecordPanel>| {
+            let mut names = h.query_all_by_label(last.name.as_str());
+            names.any(|node| node.rect().left() < LIST_END && node.rect().bottom() <= LOW.y)
+        };
+        assert!(!is_in_view(&window.h), "the last input starts below the window at {width} points");
+        window.h.state_mut().open_at(&last.source);
+        until(&mut window.h, "its row is in view", is_in_view);
+    }
+}
+
+#[test]
+fn a_setting_shown_large_has_no_level() {
+    let bench = Bench::new();
+    let is_setting = |source: &SourceInfoOwned| {
+        let session = bench.api.session();
+        let told = futures_lite::future::block_on(session.inputs().list(&bench.api.cx())).expect("the inputs are listed");
+        source.kind == SourceKind::Property && told.iter().all(|input| input.source != source.source)
+    };
+    let setting = bench.sources().into_iter().find(is_setting).expect("a device of the bench has a setting");
+    let mut window = Window::open(&bench, WIDE);
+    assert!(has_large_level(&window.h), "the first input has one");
+
+    window.h.state_mut().open_at(&setting.source);
+    until(&mut window.h, "the setting is shown large", |h| large(h, &setting));
+    assert!(!has_large_level(&window.h), "a setting is not measured");
 }
