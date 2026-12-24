@@ -69,14 +69,14 @@ fn a_reserved_word_is_offered_in_quotes() {
 fn a_wrong_name_around_an_index_gives_the_nearest() {
     let table = table();
     for (path, meant) in [
-        ("pw0.console[1].recieved", "received"),
-        ("devices.pw0.console[*].recieved", "received"),
-        ("pw0.console[ports.first + 1].recieved", "received"),
-        ("pw0.consoel[1].received", "console"),
+        ("pw0.i2c[1].i2c_scna", "i2c_scan"),
+        ("devices.pw0.i2c[*].i2c_scna", "i2c_scan"),
+        ("pw0.i2c[ports.first + 1].i2c_scna", "i2c_scan"),
+        ("pw0.gpoi[1].name", "gpio"),
     ] {
         assert_eq!(table.nearest(path).as_deref(), Some(meant), "{path}");
     }
-    assert_eq!(table.nearest("pw0.console[1].received"), None, "every part is right");
+    assert_eq!(table.nearest("pw0.i2c[1].i2c_scan"), None, "every part is right");
 }
 
 #[test]
