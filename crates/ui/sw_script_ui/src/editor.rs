@@ -60,6 +60,8 @@ enum Pick {
 struct Coloured {
     key: u64,
     job: LayoutJob,
+    /// Where something is wrong, the errors last: they are drawn over the warnings.
+    spots: Vec<Spot>,
 }
 
 /// The colours and measures of the text.
@@ -191,6 +193,7 @@ impl Editor {
             across: response.rect.x_range(),
         };
         ui.painter().set(behind, Shape::Vec(grounds(ui, view, faults, &rows)));
+        ui.painter().extend(self.coloured.unders(&rows, look));
         numbers(ui, view, &rows, look);
         let asked = messages(ui, marks, &rows);
         Drawn {
@@ -501,18 +504,30 @@ impl Coloured {
         (text, faults, &look.inks, look.row.to_bits(), look.message.to_bits()).hash(&mut hasher);
         let key = hasher.finish();
         if self.key != key || self.job.text != text {
-            *self = Self { key, job: job(text, faults, look) };
+            let mut spots: Vec<Spot> = faults.iter().filter_map(|fault| Spot::of(text, fault)).collect();
+            spots.sort_by_key(|spot| spot.is_error);
+            *self = Self { key, job: job(text, &spots, look), spots };
         }
         ui.fonts_mut(|fonts| fonts.layout_job(self.job.clone()))
     }
+
+    /// The lines under what is wrong. An underline of the text itself would stand below the messages, at the foot of
+    /// the taller line.
+    fn unders(&self, rows: &Rows, look: &Look) -> impl Iterator<Item = Shape> {
+        self.spots.iter().filter(|spot| !spot.under.is_empty()).map(move |spot| {
+            let (from, to) = (rows.of_character(spot.under.start), rows.of_character(spot.under.end));
+            let ink = if spot.is_error { look.inks.error } else { look.inks.warning };
+            let foot = from.top() + look.row - look.under / 2.0;
+            Shape::hline(from.left()..=to.left(), foot, Stroke::new(look.under, ink))
+        })
+    }
 }
 
-/// The layout of `text`: a section for each piece of one colour, one line under it and one height.
-fn job(text: &str, faults: &[Fault], look: &Look) -> LayoutJob {
+/// The layout of `text`: a section for each piece of one colour and one height.
+fn job(text: &str, spots: &[Spot], look: &Look) -> LayoutJob {
     let words = words(text);
-    let spots: Vec<Spot> = faults.iter().filter_map(|fault| Spot::of(text, fault)).collect();
     let mut cuts: Vec<usize> = words.iter().map(|(range, _)| range.end).chain([0]).collect();
-    cuts.extend(spots.iter().flat_map(|spot| [spot.line.start, spot.line.end, spot.under.start, spot.under.end]));
+    cuts.extend(spots.iter().flat_map(|spot| [spot.line.start, spot.line.end]));
     cuts.sort_unstable();
     cuts.dedup();
     let mut job = LayoutJob::default();
@@ -523,11 +538,6 @@ fn job(text: &str, faults: &[Fault], look: &Look) -> LayoutJob {
         while left.next_if(|(range, _)| range.end <= from).is_some() {}
         let word = left.peek().map_or(Word::Plain, |(_, word)| *word);
         let mut format = TextFormat::simple(look.font.clone(), look.inks.of(word));
-        let under = spots.iter().filter(|spot| spot.under.contains(&from)).max_by_key(|spot| spot.is_error);
-        if let Some(spot) = under {
-            let ink = if spot.is_error { look.inks.error } else { look.inks.warning };
-            format.underline = Stroke::new(look.under, ink);
-        }
         let below = spots.iter().filter(|spot| spot.line.contains(&from)).count();
         format.line_height = Some(look.row + below as f32 * look.message);
         // the text stands at the top of a line that is taller for its messages
@@ -535,4 +545,34 @@ fn job(text: &str, faults: &[Fault], look: &Look) -> LayoutJob {
         job.append(&text[from..to], 0.0, format);
     }
     job
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sw_script_api::TextPlace;
+
+    #[test]
+    fn what_is_wrong_is_underlined_above_its_message() {
+        let mut h = egui_kittest::Harness::new_ui(|ui| {
+            let fault = Fault {
+                at: Some(TextPlace { line: 2, column: 5 }),
+                message: "no name".to_owned(),
+                is_error: true,
+            };
+            let (look, mut coloured) = (Look::of(ui), Coloured::default());
+            let galley = coloured.galley(ui, "let a = 1;\nlet if = 2;\nb", (&[fault], &look));
+            let rows = Rows { galley, at: pos2(20.0, 10.0), across: egui::Rangef::new(0.0, 100.0) };
+            let is_plain = |job: &LayoutJob| job.sections.iter().all(|section| section.format.underline == Stroke::NONE);
+            assert!(is_plain(&rows.galley.job), "an underline of the text stands below the message");
+            let line = rows.of_line(2).expect("three lines");
+            assert!(line.height() > look.row, "the message has its room");
+            let drawn: Vec<Shape> = coloured.unders(&rows, &look).collect();
+            let [Shape::LineSegment { points: [from, to], stroke }] = drawn.as_slice() else { panic!("{drawn:?}") };
+            assert_eq!((from.x, to.x), (rows.of_character(15).left(), rows.of_character(17).left()));
+            assert!(from.y == to.y && from.y > line.top() + look.row / 2.0 && from.y < line.top() + look.row);
+            assert_eq!(stroke.color, look.inks.error);
+        });
+        h.run_steps(1);
+    }
 }
