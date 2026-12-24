@@ -6,7 +6,7 @@
 //! the person saw, and the lines an agent changed since.
 
 use crate::edit;
-use crate::known::Known;
+use crate::known::{Known, TextHash};
 use std::collections::{BTreeMap, BTreeSet};
 use sw_api_types::{ActorId, EntryRef, LimitError};
 use sw_items::project_script::{ProjectScriptOwned, ScriptPurpose};
@@ -61,6 +61,8 @@ struct Kept {
     name: MaxLen<String, SCRIPT_NAME_MAX>,
     used_as: ScriptUse,
     text: MaxLen<String, SCRIPT_TEXT_MAX>,
+    /// Of the text: whether it waits is asked far more often than it changes.
+    hash: TextHash,
     revision: ScriptRevision,
     changed_by: Option<ActorId>,
     /// Per line of the text, the agent that changed it since the person last ran the script.
@@ -140,6 +142,8 @@ impl Store {
         let read = ScriptRevision(stored.script.revision.min(READ_REVISION_MAX));
         let next = |revision: ScriptRevision| ScriptRevision(revision.0.saturating_add(1));
         let text = stored.script.text;
+        let same = was.as_ref().filter(|was| was.text == text).map(|was| was.hash);
+        let hash = same.unwrap_or_else(|| TextHash::of(&text));
         let count = text.lines().count();
         let (revision, lines, seen) = match was {
             Some(was) if was.text == text => (read.max(was.revision), was.lines, was.seen),
@@ -161,6 +165,7 @@ impl Store {
             name: stored.script.name,
             used_as: used_as(stored.script.used_as),
             text,
+            hash,
             revision,
             changed_by: stored.changed_by,
             lines,
@@ -320,7 +325,7 @@ impl Store {
 impl Kept {
     /// Whether it may not run before the person ran it here.
     fn waits(&self, known: &Known) -> bool {
-        self.used_as != ScriptUse::Program && !known.holds(&self.text)
+        self.used_as != ScriptUse::Program && !known.holds_hash(self.hash)
     }
 
     fn info(&self, script: ScriptId, known: &Known) -> ScriptInfoOwned {

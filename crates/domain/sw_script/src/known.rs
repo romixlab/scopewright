@@ -11,6 +11,18 @@ pub const KNOWN_MAX: usize = 4096;
 /// The SHA-256 of a text.
 type Hash = [u8; 32];
 
+/// The hash of one text, for a caller that asks about the same text again and again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TextHash(Hash);
+
+impl TextHash {
+    /// The hash of `text`.
+    #[must_use]
+    pub fn of(text: &str) -> Self {
+        Self(hash(text))
+    }
+}
+
 /// The texts known on this PC, each as its SHA-256. The app keeps them apart from every project.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Known(VecDeque<Hash>);
@@ -24,7 +36,13 @@ impl Known {
     /// Whether `text` may run by itself when its input grows.
     #[must_use]
     pub fn holds(&self, text: &str) -> bool {
-        self.0.contains(&hash(text))
+        self.holds_hash(TextHash::of(text))
+    }
+
+    /// [Self::holds] for the text of `hash`.
+    #[must_use]
+    pub fn holds_hash(&self, hash: TextHash) -> bool {
+        self.0.contains(&hash.0)
     }
 
     /// Reads what [Self::to_text] wrote. A line that is no hash is passed over: its text waits for a run again.
