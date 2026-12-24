@@ -111,8 +111,7 @@ fn has_knob(ui: &mut Ui, knob: Knob<'_>) -> Option<bool> {
                    Click your answer again to take it back.";
         let items = [(true, "Has a knob"), (false, "No knob")];
         let segments = items.map(|(has, label)| (Some(has), Segment::text(label, tip).off_because(knob.off)));
-        let picked = Segments::new("sound-has-knob").choice(&knob.has, segments).show(ui).picked;
-        picked.flatten()
+        clicked(ui, Segments::new("sound-has-knob"), &knob.has, segments).flatten()
     })
 }
 
@@ -155,8 +154,7 @@ fn input_kind(ui: &mut Ui, title: &str, kind: &mut InputKind, off: Option<&str>)
         let tip = format!("The switch on the device stands at {stands}. The app cannot read it: set it as it is. {AGAIN}");
         (each, Segment::text(label, tip).named(format!("{title}: {label}")).off_because(off))
     });
-    let picked = Segments::new("sound-input-kind").choice(kind, items).show(ui).picked;
-    if let Some(picked) = picked {
+    if let Some(picked) = clicked(ui, Segments::new("sound-input-kind"), kind, items) {
         *kind = if picked == *kind { InputKind::NotGiven } else { picked };
     }
 }
@@ -168,10 +166,22 @@ fn either(ui: &mut Ui, (title, label): (&str, &str), value: &mut Option<bool>, s
         let segment = Segment::text(text, format!("{tip} {AGAIN}")).named(format!("{title}: {label} {text}"));
         (Some(state), segment.off_because(off))
     });
-    let picked = Segments::new(("sound-switch", label)).choice(value, items).show(ui).picked;
-    if let Some(picked) = picked {
+    if let Some(picked) = clicked(ui, Segments::new(("sound-switch", label)), value, items) {
         *value = if picked == *value { None } else { picked };
     }
+}
+
+/// Draws `items` as one choice of `control`, at `now`; the one clicked, also when it is on already, which
+/// [`Segments::choice`] tells of no pick for.
+fn clicked<K: Clone + PartialEq, const N: usize>(
+    ui: &mut Ui,
+    control: Segments<K>,
+    now: &K,
+    items: [(K, Segment); N],
+) -> Option<K> {
+    let out = control.choice(now, items).show(ui);
+    let again = out.segment(now).is_some_and(|segment| segment.clicked());
+    out.picked.or_else(|| again.then(|| now.clone()))
 }
 
 /// Where the knob of the channel `title` stands, for a person who knows it in decibels.
