@@ -1,5 +1,6 @@
 //! Tracks a caller makes and fills on the tapes (SCR-1), and the runs an undo took back.
 
+use crate::added::AddedBy;
 use crate::item::item as user_item;
 use crate::items::{Editor, ItemError};
 use crate::made::{MadeError, MadePayload, MadeRun, MadeTrack, MadeTracks, NewMade};
@@ -12,7 +13,7 @@ use sw_api_types::eventfull_core::{CallOwned, EditItemsOwned, ItemEditOwned};
 use sw_api_types::{ActorId, EntryRef, RunId, SessionTime, TapeRun, TrackRef};
 use sw_capture::{CaptureError, Captures};
 use ww_si::Count;
-use ww_si::units::Item;
+use ww_si::units::{Byte, Item};
 
 /// Most runs an undo took back that a redo can bring again; the oldest are forgotten.
 const ASIDE_MAX: usize = 64;
@@ -103,7 +104,7 @@ impl Tapes {
         made.tracks.iter().find(|made| made.id() == track.track).ok_or(MadeError::NotMade)
     }
 
-    /// Appends `items` to `track` as `actor`: none when one does not fit the track, or all of them what the session
+    /// Appends `items` to `track` as `actor`, counted for `by` within `max` ([Self::count_added]): none when one does not fit the track, or all of them what the session
     /// takes. How many it holds then.
     ///
     /// # Errors
@@ -112,12 +113,17 @@ impl Tapes {
     /// an end on another track than of spans, [MadeError::Backward] for one that ends before it starts.
     /// [MadeError::Full] when they go past what scripts and agents may add ([Self::count_added]).
     /// [MadeError::Store] when the store refuses one, which tells how many before it are written.
-    pub fn append_made(&mut self, track: TrackRef, actor: ActorId, items: &[MadePayload]) -> Result<Count<Item, u64>, MadeError> {
+    pub fn append_made(
+        &mut self,
+        (track, actor): (TrackRef, ActorId),
+        (by, max): (AddedBy, Count<Byte, u64>),
+        items: &[MadePayload],
+    ) -> Result<Count<Item, u64>, MadeError> {
         self.made_track(track, actor)?.check(items)?;
-        self.count_added(MadePayload::size(items)).map_err(MadeError::Full)?;
+        self.count_added((by, max), MadePayload::size(items)).map_err(MadeError::Full)?;
         let done = self.write_made(track, items);
         if let Err(MadeError::Store { kept, .. }) = &done {
-            self.uncount_added(MadePayload::size(&items[*kept..]));
+            self.uncount_added(by, MadePayload::size(&items[*kept..]));
         }
         done
     }

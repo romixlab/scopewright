@@ -4,8 +4,10 @@
 //! What a decoder made still counts once it is detached or its text changed: the store hides such a run and keeps its
 //! bytes.
 
+use crate::lock::locked;
 use crate::state::Session;
 use std::sync::Weak;
+use sw_session::AddedBy;
 use ww_si::Count;
 use ww_si::units::Byte;
 
@@ -14,6 +16,7 @@ pub(super) fn counting(session: Weak<Session>) -> impl FnMut(Count<Byte, u64>) -
     move |bytes| {
         // a decoder without its session is about to end
         let Some(session) = session.upgrade() else { return Ok(()) };
-        session.tapes().count_added(bytes).map_err(|full| full.to_string())
+        let max = locked(&session.limits).added_max;
+        session.tapes().count_added((AddedBy::Scripts, max), bytes).map_err(|full| full.to_string())
     }
 }

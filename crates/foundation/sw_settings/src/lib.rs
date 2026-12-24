@@ -125,6 +125,7 @@ mod tests {
             "session.memory_max",
             "session.memory_full",
             "session.memory_warn",
+            "session.added_max",
             "session.open_max",
             "session.untitled_keep_days",
             "session.fold_from",

@@ -37,6 +37,7 @@ use sw_producers::recorded;
 use sw_producers::series::Series;
 use sw_script::{Go, Limits, MadeData, MadeTrack, Samples, Value};
 use sw_script_api::{ScriptId, ScriptRevision};
+use sw_session::AddedBy;
 use sw_session_api::{ChangeKind, JobId, ResultLane, ScriptedInfoOwned, ScriptedSettingsOwned, SessionError};
 use tries::Tries;
 use wire_weaver::call::{CallError, Error};
@@ -363,14 +364,17 @@ impl Task {
             settings: &settings,
         };
         let bytes = size::of(&made, &settings.settings)?;
-        session.tapes().count_added(bytes).map_err(write::Unwritten::Full)?;
+        session
+            .tapes()
+            .count_added((AddedBy::Analyses, session.added_max()), bytes)
+            .map_err(write::Unwritten::Full)?;
         let options = whole::options(&KIND, (session, captures), (self.input, last));
         let is_let_go = matches!(options.storage, Storage::Unsaved { .. });
         let written = match write::write(&target, options, made, &|| self.stop.asked()) {
             Ok(written) => written,
             Err(error) => {
                 if is_let_go {
-                    session.tapes().uncount_added(bytes);
+                    session.tapes().uncount_added(AddedBy::Analyses, bytes);
                 }
                 return Err(error);
             }
@@ -379,7 +383,7 @@ impl Task {
         let run = written.output().run;
         let taken = held(captures, run)?.get().saturating_add(RUN_BYTES.get()).min(bytes.get());
         let mut tapes = session.tapes();
-        tapes.uncount_added(Count::new(bytes.get().saturating_sub(taken)));
+        tapes.uncount_added(AddedBy::Analyses, Count::new(bytes.get().saturating_sub(taken)));
         tapes.note_run(run, Count::new(taken));
         drop(tapes);
         Ok(written)

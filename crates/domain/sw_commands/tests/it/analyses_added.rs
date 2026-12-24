@@ -45,7 +45,7 @@ async fn an_agents_analyses_end_at_the_limit_and_a_persons_go_on() {
         }
     }
     let told = told.expect("the analyses end at the limit");
-    assert!(told.contains("scripts and agents may add"), "in words: {told}");
+    assert!(told.contains("session.memory_max"), "in words: {told}");
     let whole = bench.served.capture().summary(&Bench::person(), input, None).await.expect("the recording reads");
     assert_eq!(whole.items.get(), u64::from(SAMPLES), "the recording is whole");
     assert_eq!(storage(&bench).await.dropped.get(), 0, "nothing was dropped");

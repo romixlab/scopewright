@@ -6,7 +6,7 @@ use sw_api_types::{ActorId, RunId};
 use sw_capture::Captures;
 use sw_capture::eventfull_store::StoreError;
 use sw_capture::eventfull_store::describe::track_def_id;
-use sw_session::AddedFull;
+use sw_session::{AddedBy, AddedFull};
 use ww_si::Count;
 use ww_si::units::Byte;
 
@@ -27,7 +27,7 @@ impl Added {
         if !session.is_counted(actor) {
             return Ok(None);
         }
-        session.tapes().count_added(RUN_BYTES)?;
+        session.tapes().count_added((AddedBy::Analyses, session.added_max()), RUN_BYTES)?;
         Ok(Some(Self(RUN_BYTES)))
     }
 
@@ -40,7 +40,10 @@ impl Added {
         let held = held(captures, run).map_err(|error| error.to_string())?;
         let more = held.get().saturating_sub(self.0.get());
         if more > 0 {
-            session.tapes().count_added(Count::new(more)).map_err(|full| full.to_string())?;
+            session
+                .tapes()
+                .count_added((AddedBy::Analyses, session.added_max()), Count::new(more))
+                .map_err(|full| full.to_string())?;
             self.0 = Count::new(self.0.get().saturating_add(more));
         }
         session.tapes().note_run(run, self.0);

@@ -83,10 +83,13 @@ network, no import and no `eval`.
 - A script and an agent make tracks, append values, save a span of time as a tape of its own and wait for an item. Made
   tracks save with the project. A saved span that does not fit the session's RAM limit spills it to disk, or is
   refused without one, so it never ends a recording.
-- What scripts and agents append, save as a span and compute has one limit per session: 4 GiB, or a quarter of the RAM
-  limit where the session drops its oldest data. What goes past it is refused before it is written.
-- An analysis that reaches the limit ends with that reason, and no recording gives way to it. The results of analysis
-  scripts count whoever starts them, those of the app's own analyses unless a person does.
+- What scripts and agents append, save as a span and compute has one limit per session: the setting `session.added_max`,
+  4 GiB by default, or a quarter of the RAM limit where the session drops its oldest data. Appends, spans and results of
+  analysis scripts that go past it are refused before they are written.
+- The app's own analyses count each step once it is written, so the step under way may end past the limit.
+- An analysis that reaches the limit ends, and no recording gives way to it. Its reason names what agents, scripts and
+  analyses used, and the setting that raises the limit.
+- The results of analysis scripts count whoever starts them, those of the app's own analyses unless a person does.
 - A result that another one replaces, and that no save kept, no longer counts: an analysis can follow a long recording.
 - After a run, properties go back to their value from before by the setting, and the tile lists what is still on. An
   entry stays, also over later runs, until it is off or the person chooses Leave on.

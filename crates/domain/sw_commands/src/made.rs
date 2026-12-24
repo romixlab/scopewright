@@ -4,18 +4,19 @@
 
 use crate::calls::{connection, cut, invalid};
 use crate::edits::{Args, Made};
+use crate::lock::locked;
 use crate::memory::{Room, room_for};
 use crate::process::Process;
 use crate::record::too_many;
 use crate::state::Session;
 use std::sync::Arc;
-use sw_api_types::{ActorId, EntryRef, LookupError, TAPE_NAME_MAX, TapeRun, TrackRef};
+use sw_api_types::{ActorId, ActorInfoOwned, ActorKind, EntryRef, LookupError, TAPE_NAME_MAX, TapeRun, TrackRef};
 use sw_capture::TrackShape;
 use sw_capture_api::{
     Appended, CaptureError, MADE_OPEN_MAX, MADE_TRACKS_MAX, MadeItemOwned, MadeValueOwned, NewTrackOwned, NewTracksOwned, TrackKind,
 };
 use sw_items::script::{FieldValueOwned, ScriptFieldOwned, ScriptItemOwned, TITLE_MAX, UNIT_MAX, Verdict};
-use sw_session::{ItemError, Joins, MadeError, MadePayload, MadeRun, NewMade, Tape, TapeError, Tapes};
+use sw_session::{AddedBy, ItemError, Joins, MadeError, MadePayload, MadeRun, NewMade, Tape, TapeError, Tapes};
 use sw_settings::Bytes;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
@@ -66,7 +67,8 @@ pub(crate) fn create(process: &Arc<Process>, cx: &CallContext, tracks: &NewTrack
 /// Appends `items` to `track`: none when one does not fit the track, or all of them the session's memory.
 pub(crate) fn append(process: &Arc<Process>, cx: &CallContext, track: TrackRef, items: &[MadeItemOwned]) -> Reply<Appended> {
     let session = process.session(cx);
-    let actor = caller(&session, cx)?;
+    let caller = me(&session, cx)?;
+    let actor = caller.id;
     let (shape, unit) = {
         let tapes = session.tapes();
         let made = tapes.made_track(track, actor).map_err(answer)?;
@@ -76,7 +78,8 @@ pub(crate) fn append(process: &Arc<Process>, cx: &CallContext, track: TrackRef, 
     // The items are read without the lock of the tapes, which checks the actor and the order again.
     let payloads = items.iter().map(|item| payload(item, shape, &unit)).collect::<Reply<Vec<_>>>()?;
     fits(&session, &payloads)?;
-    let held = session.change_tapes(|tapes| tapes.append_made(track, actor, &payloads)).map_err(answer)?;
+    let added = (added_by(caller.kind), locked(&session.limits).added_max);
+    let held = session.change_tapes(|tapes| tapes.append_made((track, actor), added, &payloads)).map_err(answer)?;
     Ok(Appended { track, items: held })
 }
 
@@ -115,8 +118,20 @@ fn fits(session: &Session, payloads: &[MadePayload]) -> Reply<()> {
 
 /// The actor that calls.
 fn caller(session: &Session, cx: &CallContext) -> Reply<ActorId> {
-    let me = session.actors.me(connection(cx)).map_err(|error| Error::denied(error.to_string()))?;
-    Ok(me.id)
+    Ok(me(session, cx)?.id)
+}
+
+/// The actor that calls, with what it is.
+fn me(session: &Session, cx: &CallContext) -> Reply<ActorInfoOwned> {
+    Ok(session.actors.me(connection(cx)).map_err(|error| Error::denied(error.to_string()))?)
+}
+
+/// Whose use of the limit of what is added the calls of an actor of `kind` are told as.
+pub(crate) fn added_by(kind: ActorKind) -> AddedBy {
+    match kind {
+        ActorKind::Agent => AddedBy::Agents,
+        ActorKind::Person | ActorKind::Tool | ActorKind::Unknown(_) => AddedBy::Scripts,
+    }
 }
 
 /// The tape named `name`, one to make when none has that name; the gathering tape without a name.

@@ -91,6 +91,7 @@ fn config_show_names_the_origin_of_each_value() {
         "session.memory_max = { share = 80 }  # default".to_owned(),
         r#"session.memory_full = "stop"  # default"#.to_owned(),
         "session.memory_warn = 300  # default".to_owned(),
+        "session.added_max = 4294967296  # default".to_owned(),
         "session.open_max = 16  # default".to_owned(),
         "session.untitled_keep_days = 14  # default".to_owned(),
         "session.fold_from = 600  # default".to_owned(),

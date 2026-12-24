@@ -119,12 +119,31 @@ impl core::error::Error for TrackError {
 pub struct AddedFull {
     /// How much they may add.
     pub max: Count<Byte, u64>,
+    /// What each of them holds of it.
+    pub(crate) used: crate::added::Used,
+    /// The limit is a part of the RAM limit, as the session drops its oldest data.
+    pub(crate) is_of_memory: bool,
 }
 
 impl core::fmt::Display for AddedFull {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        write!(f, "scripts and agents may add {} bytes to this session, and this would go past it", self.max.get())
+        write!(
+            f,
+            "agents, scripts and analyses may add no more to this session: {} of {} used. ",
+            self.used,
+            mib(self.max)
+        )?;
+        f.write_str(if self.is_of_memory {
+            "Save the project or spill it to disk, or raise the setting session.memory_max for the next session"
+        } else {
+            "Raise the setting session.added_max"
+        })
     }
 }
 
 impl core::error::Error for AddedFull {}
+
+/// `bytes` in MiB, as a message tells them.
+pub(crate) fn mib(bytes: Count<Byte, u64>) -> String {
+    format!("{:.1} MiB", bytes.get() as f64 / f64::from(1_u32 << 20))
+}

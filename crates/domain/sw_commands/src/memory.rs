@@ -60,6 +60,8 @@ pub struct Limits {
     pub memory_full: MemoryFull,
     /// How long before `memory_max` is expected a session tells it; 0 never.
     pub memory_warn: Secs<u32>,
+    /// Most bytes scripts and agents add to a session, their analyses included (SCR-1).
+    pub added_max: Bytes,
     /// How long a spilled untitled project stays in the untitled folder before it is removed unopened (PLAT-20).
     pub untitled_keep: Secs<u64>,
 }
@@ -81,6 +83,7 @@ impl Limits {
             memory_max: settings.memory_max.bytes(machine),
             memory_full: settings.memory_full,
             memory_warn: settings.memory_warn,
+            added_max: settings.added_max,
             untitled_keep: keep,
         }
     }

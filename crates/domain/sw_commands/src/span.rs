@@ -11,6 +11,8 @@ mod write;
 use crate::calls::{connection, invalid, wrong_state};
 use crate::edits::{Args, Made};
 use crate::host::blocking;
+use crate::lock::locked;
+use crate::made::added_by;
 use crate::memory::{Room, room_for, spill};
 use crate::process::Process;
 use crate::read::{Opened, Placed, find, ticks, tracks, unread};
@@ -26,7 +28,7 @@ use sw_capture::eventfull_store::{Store, StoreError};
 use sw_capture::{Tick, TickSpan};
 use sw_capture_api::{CaptureError, SPAN_TRACKS_MAX, SpanSpecOwned, TRACKS_PAGE_MAX, TrackFilterOwned, TrackKind};
 use sw_reader::{ALL_TIME, PlacedItem};
-use sw_session::{Clip, FileRun, ItemError, Joins, TapeError, TrackCopy};
+use sw_session::{AddedBy, Clip, FileRun, ItemError, Joins, TapeError, TrackCopy};
 use sw_session_api::SpillWhy;
 use sw_settings::Bytes;
 use wire_weaver::CallContext;
@@ -141,6 +143,7 @@ async fn make_room(session: &Arc<Session>, bytes: Bytes) -> Reply<()> {
 /// The bytes of a clip among what scripts and agents add to the session, given back unless the clip is kept.
 struct Counted {
     session: Arc<Session>,
+    by: AddedBy,
     bytes: Bytes,
 }
 
@@ -154,9 +157,10 @@ impl Counted {
         if matches!(kind, ActorKind::Person) {
             return Ok(None);
         }
-        let counted = session.tapes().count_added(bytes);
+        let (by, max) = (added_by(kind), locked(&session.limits).added_max);
+        let counted = session.tapes().count_added((by, max), bytes);
         counted.map_err(|full| Error::unavailable(full.to_string()))?;
-        Ok(Some(Self { session: Arc::clone(session), bytes }))
+        Ok(Some(Self { session: Arc::clone(session), by, bytes }))
     }
 
     /// The clip is on its tape: its bytes stay counted.
@@ -167,7 +171,7 @@ impl Counted {
 
 impl Drop for Counted {
     fn drop(&mut self) {
-        self.session.tapes().uncount_added(self.bytes);
+        self.session.tapes().uncount_added(self.by, self.bytes);
     }
 }
 

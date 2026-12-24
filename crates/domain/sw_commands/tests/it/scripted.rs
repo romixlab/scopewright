@@ -775,7 +775,7 @@ async fn what_an_analysis_script_writes_counts_and_a_recording_stays() {
         .expect("the recording reads");
     assert_eq!(whole.items.get(), 100, "the recording is whole");
     let told = told.expect("the analyses end at the limit");
-    assert!(told.contains("scripts and agents may add"), "in words: {told}");
+    assert!(told.contains("session.memory_max"), "in words: {told}");
     assert_eq!(crate::memory::storage(&lab.bench).await.dropped.get(), 0, "nothing was dropped");
 }
 
@@ -813,5 +813,5 @@ async fn a_script_follows_a_recording_within_the_limit_and_ends_there() {
         }
     }
     let told = told.expect("one ends though its input still records");
-    assert!(told.contains("scripts and agents may add"), "in words: {told}");
+    assert!(told.contains("session.memory_max"), "in words: {told}");
 }

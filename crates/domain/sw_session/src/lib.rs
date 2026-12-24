@@ -44,6 +44,7 @@ mod view;
 mod who;
 mod why;
 
+pub use added::AddedBy;
 pub use buses::{BusError, BusTracks};
 pub use changes::{Changes, Position, Reading};
 pub use clip::Clip;

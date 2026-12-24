@@ -10,6 +10,7 @@ use sw_capture_api::{Capture as _, CaptureState, TrackKind};
 use sw_commands::Limits;
 use sw_settings::MemoryFull;
 use wire_weaver::call::CallError;
+use ww_si::Count;
 
 /// Bytes in the text of each item here.
 const TEXT_BYTES: usize = 256;
@@ -65,4 +66,17 @@ async fn what_a_recording_has_not_sealed_yet_leaves_a_script_no_room() {
         matches!(state, CaptureState::Recording { at, .. } if at == tape),
         "the recording goes on: {state:?}"
     );
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_setting_raises_what_agents_and_scripts_add() {
+    let small = Limits { added_max: Count::new(8 << 10), ..limits(4 * MIB) };
+    let bench = Bench::in_memory_within(small);
+    let log = make(&bench, tracks(None, vec![track("log", TrackKind::Points, "")])).await[0];
+    let text = "x".repeat(TEXT_BYTES);
+    let call = || (0..CALL_ITEMS).map(|nth| item(nth, words(&text))).collect::<Vec<_>>();
+    let refused = append(&bench, log, call()).await.expect_err("16 KiB of 8");
+    assert!(format!("{refused:?}").contains("session.added_max"), "it names the setting: {refused:?}");
+    bench.commands.set_limits(limits(4 * MIB));
+    append(&bench, log, call()).await.expect("the raised limit holds at once");
 }

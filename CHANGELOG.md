@@ -76,7 +76,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Scripts cut, search and read bytes, and compute checksums, any CRC, COBS, SLIP and hex (SCR-1, DEC-6).
 - Script completion offers commands, argument names, units and variants; help shows effects and an example line (SCR-1).
 - Agents and scripts create tracks and append values; the tracks save with the project and undo (SCR-1).
-- Agents and scripts add at most 4 GiB to a session, analyses included, less where old data is dropped (SCR-1).
+- Agents, scripts and their analyses add at most `session.added_max` to a session, 4 GiB by default (SCR-1).
+- A stopped analysis says what used the limit and which setting raises it (SCR-1).
 - Scripts multiply and divide quantities, and a wrong argument says what it takes and what came (SCR-1).
 - A script check tells wrong units, arguments and names, and lists every command a script can reach (SCR-1).
 - The check of a script takes a bounded time and leaves the rest of the app running meanwhile (SCR-1).

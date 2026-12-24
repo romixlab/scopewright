@@ -484,6 +484,10 @@ impl Host for Session {
         locked(&self.limits).memory_max
     }
 
+    fn added_max(&self) -> Bytes {
+        locked(&self.limits).added_max
+    }
+
     fn is_counted(&self, actor: ActorId) -> bool {
         self.actors.get(actor).is_none_or(|actor| actor.kind != sw_api_types::ActorKind::Person)
     }

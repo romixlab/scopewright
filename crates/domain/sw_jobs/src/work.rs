@@ -45,6 +45,9 @@ pub trait Host: Send + Sync + 'static {
     /// Most bytes the session holds in RAM: an unsaved result counts toward it.
     fn memory_max(&self) -> Bytes;
 
+    /// Most bytes scripts and agents add to the session: the setting `session.added_max`.
+    fn added_max(&self) -> Bytes;
+
     /// Whether the results of `actor` count among what scripts and agents add to the session: all but a person's.
     fn is_counted(&self, actor: ActorId) -> bool;
 
