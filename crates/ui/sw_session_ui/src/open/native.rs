@@ -24,7 +24,7 @@ impl Picker for Dialog {
         })
     }
 
-    fn save(&self, suggested: PathBuf) -> BoxFuture<'static, Option<PathBuf>> {
+    fn save(&self, suggested: PathBuf) -> BoxFuture<'static, Result<Option<PathBuf>, String>> {
         Box::pin(async move {
             let (_, label, extensions) = spec(PickKind::Project);
             let mut dialog = rfd::AsyncFileDialog::new().set_title("Save the project as").add_filter(label, extensions);
@@ -34,7 +34,7 @@ impl Picker for Dialog {
             if let Some(name) = suggested.file_name().and_then(|name| name.to_str()) {
                 dialog = dialog.set_file_name(name);
             }
-            dialog.save_file().await.map(|handle| handle.path().to_path_buf())
+            Ok(dialog.save_file().await.map(|handle| handle.path().to_path_buf()))
         })
     }
 }

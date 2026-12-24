@@ -41,7 +41,7 @@ impl App {
     }
 
     /// Opens and saves projects as files of the browser page the app runs in (PLAT-6): `files` reads what the person
-    /// picked through `picker` and gives back downloads.
+    /// picked through `picker`, writes the files the browser lets the page write and gives back downloads.
     ///
     /// Returns what says whether a project holds unsaved changes, for the page to ask before it closes.
     pub fn use_page(&mut self, picker: Arc<dyn Picker>, files: Arc<dyn sw_commands::PageFiles>) -> impl Fn() -> bool + use<> {

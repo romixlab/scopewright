@@ -373,7 +373,7 @@ impl ProjectTabs {
     }
 
     fn notice(&mut self, tone: Tone, text: String) {
-        self.notices.push(Notice { tone, text });
+        self.notices.push(Notice::new(tone, text));
     }
 
     fn finish(&mut self, done: Result<Done, Failure<Failed>>) {
@@ -470,12 +470,14 @@ impl ProjectTabs {
 }
 
 /// `doc` that the person can rename in place, or says why not: a comparison takes its name from its projects, a
-/// project another process writes is read-only.
+/// project another process writes is read-only, and a page cannot rename the file it writes.
 fn renaming<'a>(doc: DocTab<'a>, info: &SessionInfoOwned) -> DocTab<'a> {
     if info.compares {
         doc.rename_off("A comparison is named for the projects it compares")
     } else if info.read_only {
         doc.rename_off("Another Scopewright writes this project: it is read-only")
+    } else if cfg!(target_arch = "wasm32") && info.path.is_some() {
+        doc.rename_off("A browser page cannot rename the project's file: use Save as")
     } else {
         doc.renamable(SESSION_NAME_MAX)
     }

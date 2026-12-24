@@ -16,6 +16,9 @@ use ww_si::exact_units::{Prefix, Unit as _};
 /// The item of the session's RAM limit while its data lies in RAM.
 pub const MEMORY: &str = "session.memory";
 
+/// What Spill to disk does.
+const SPILL_TIP: &str = "Move the session's data from RAM to the untitled folder; a recording goes on there, and nothing more leaves RAM";
+
 /// A share in percent: whole, never negative.
 const SHARE: Field = Field::live(Decimals::Places(0)).sign(SignPlace::WhenNegative).prefix(Prefix::Unit);
 
@@ -106,9 +109,17 @@ impl Keeper {
             return;
         }
         ui.label(memory_hover(&storage));
-        let blocked = self.path_ui(ui);
         let busy = self.feed.commands_waiting() > 0;
         let busy = busy.then(|| "A command of the session still runs".to_owned());
+        if self.way().in_page() {
+            ui.horizontal(|ui| {
+                self.page_save_as_ui(ui, busy);
+                let why = Some("A browser page has no disk to move the data to".to_owned());
+                ui.add(ActionButton::new("Spill to disk", SPILL_TIP).disabled_because(why));
+            });
+            return;
+        }
+        let blocked = self.path_ui(ui);
         let why = blocked.or_else(|| busy.clone());
         let tooltip = "Save the session to this path and go on there; a recording goes on into it";
         ui.horizontal(|ui| {
@@ -117,10 +128,8 @@ impl Keeper {
                 self.send(Command::SaveAs(path));
             }
             let nowhere = self.shown.as_ref().and_then(|shown| shown.suggested.as_ref().err()).map(|why| super::nowhere(why));
-            let tooltip = "Move the session's data from RAM to the untitled folder; a recording goes on there, and nothing \
-                           more leaves RAM";
             let why = nowhere.or(busy);
-            if ui.add(ActionButton::new("Spill to disk", tooltip).disabled_because(why)).clicked() {
+            if ui.add(ActionButton::new("Spill to disk", SPILL_TIP).disabled_because(why)).clicked() {
                 self.send(Command::Spill);
             }
         });

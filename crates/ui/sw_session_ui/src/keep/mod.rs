@@ -14,9 +14,12 @@ mod bar;
 mod model;
 mod ram;
 
-use crate::notice::{Notice, What, poll_feed, send_command};
+use crate::notice::{Notice, What, poll_feed, send_or_notice};
+use crate::open::Picker;
+use crate::saves::Saves;
 use ask::Ask;
 use model::{Command, Done, Shown};
+use std::sync::Arc;
 use sw_api::sw_api_types::SessionId;
 use sw_panels::{Api, Changes, Failed};
 use ve_basics::actions::Action;
@@ -45,12 +48,11 @@ pub(crate) fn file_action(id: &'static str, label: &'static str, order: i32) -> 
     Action::new(id, label).group("File").order(order)
 }
 
-/// The File menu's actions on the session: Save and Close; Save as… is in the projects module.
-pub fn actions() -> [Action; 2] {
+/// The File menu's actions on the session, where a save works as `saves` says: Save and Close; Save as… is in the
+/// projects module.
+pub fn actions(saves: Saves) -> [Action; 2] {
     [
-        file_action(SAVE, "Save", 20).keys(&["Ctrl+S"]).help(
-            "Save the session where it was opened or saved; an untitled one asks for a name in the save dialog, in the projects folder",
-        ),
+        file_action(SAVE, "Save", 20).keys(&["Ctrl+S"]).help(saves.save_help()),
         file_action(CLOSE, "Close session", 30)
             .keys(&["Ctrl+W"])
             .help("Close the session; with unsaved changes it asks to save, discard or cancel first"),
@@ -60,6 +62,10 @@ pub fn actions() -> [Action; 2] {
 /// The session's keeping: where its data lies, Save, Save as and the close ask.
 pub struct Keeper {
     api: Api,
+    /// What asks for a file, and says how a save reaches it.
+    picker: Option<Arc<dyn Picker>>,
+    /// The person asked for Save as in the bar, until the window runs it.
+    asks_save_as: bool,
     feed: Feed<Done, Failed, Changes>,
     shown: Option<Shown>,
     read_error: Option<String>,
@@ -81,9 +87,11 @@ pub struct Keeper {
 }
 
 impl Keeper {
-    /// The keeping of the session of `api`, the command API behind its gate.
-    pub fn new(api: Api) -> Self {
+    /// The keeping of the session of `api`, the command API behind its gate, asking for files through `picker`.
+    pub fn new(api: Api, picker: Option<Arc<dyn Picker>>) -> Self {
         Self {
+            picker,
+            asks_save_as: false,
             feed: sw_panels::following(api.clone(), model::shows),
             api,
             shown: None,
@@ -97,6 +105,21 @@ impl Keeper {
             notices: Vec::new(),
             job: None,
         }
+    }
+
+    /// Asks for files through `picker` from now on.
+    pub fn use_picker(&mut self, picker: Arc<dyn Picker>) {
+        self.picker = Some(picker);
+    }
+
+    /// How a save reaches the person's files.
+    fn way(&self) -> Saves {
+        self.picker.as_ref().map_or(Saves::Disk, |picker| picker.saves())
+    }
+
+    /// Whether the person asked for Save as in the bar since the last call: the window runs [SAVE_AS].
+    pub fn take_save_as(&mut self) -> bool {
+        core::mem::take(&mut self.asks_save_as)
     }
 
     /// Takes the answers of finished reads and commands, and reads when the session changed; never blocks. Call it
@@ -129,7 +152,7 @@ impl Keeper {
     /// Runs the action `id` of [actions]; returns whether it was one of them.
     pub fn fire(&mut self, id: &str) -> bool {
         match id {
-            SAVE if self.named() => self.send(Command::Save),
+            SAVE if self.saves_at_once() => self.send(Command::Save),
             CLOSE => match self.session().filter(|_| self.unsaved()) {
                 Some(id) => self.ask = Some(Ask::new(id, false)),
                 None => self.send(Command::Close { discard: false }),
@@ -172,20 +195,32 @@ impl Keeper {
         shown.suggested.as_ref().err().map(String::as_str).map(nowhere)
     }
 
+    /// Save asks nothing: the session has a file of its own, or each save is a download.
+    pub fn saves_at_once(&self) -> bool {
+        self.named() || self.downloads()
+    }
+
+    /// Save is a download: a page, and the session has no file it could write.
+    fn downloads(&self) -> bool {
+        !self.named() && matches!(self.way(), Saves::Download(_))
+    }
+
     /// The session was opened from or saved to a file of its own, as last read: Save writes there. An untitled one,
     /// in RAM or in the untitled folder, is saved with Save as, which asks where.
-    pub fn named(&self) -> bool {
+    fn named(&self) -> bool {
         self.shown.as_ref().is_some_and(Shown::named)
     }
 
     fn send(&mut self, command: Command) {
         let saves = command.saves();
-        let sent = send_command((&mut self.feed, &mut self.notices), &self.api, "session.keep.send", command, model::send);
+        let (what, picker) = (command.what(), self.picker.clone());
+        let send = move |api| model::send(api, command.clone(), picker.clone());
+        let sent = send_or_notice(&mut self.feed, &self.api, "session.keep.send", send, what, &mut self.notices);
         self.sending_save |= sent && saves;
     }
 
     fn notice(&mut self, tone: Tone, text: String) {
-        self.notices.push(Notice { tone, text });
+        self.notices.push(Notice::new(tone, text));
     }
 
     /// A notice once the session read before moved to the untitled folder since that read: when and why. Another
@@ -237,6 +272,10 @@ impl Keeper {
                     self.fire(CLOSE);
                 }
             }
+            Done::Dismissed => {
+                self.sending_save = false;
+                self.ask_dismissed();
+            }
             Done::Sent { command, result } => {
                 let saved = command.saves();
                 self.answered(command, result);
@@ -271,8 +310,10 @@ impl Keeper {
             return self.ask_answered(command, result);
         }
         match (result, &command) {
-            (Ok(()), Command::SaveAs(path)) => self.notice(Tone::Good, format!("Saved as {path}")),
-            (Ok(()), Command::Save) => self.notice(Tone::Good, "Saved".to_owned()),
+            (Ok(()), Command::SaveAs(path)) => self.notice(Tone::Good, self.way().told(path)),
+            (Ok(()), Command::Save) => self.notice(Tone::Good, self.saved_text()),
+            // only the close ask sends it, and takes its answer
+            (Ok(()), Command::AskSaveAs(_)) => {}
             (Ok(()), Command::Attach(_)) => self.focusing = None,
             (Ok(()), Command::Close { .. } | Command::Spill) => {}
             (Err(error), Command::Attach(_)) => {
@@ -280,7 +321,26 @@ impl Keeper {
                 self.not_focused();
                 self.notice(Tone::Crit, format!("{} failed: {error}", command.what()));
             }
-            (Err(error), _) => self.notice(Tone::Crit, format!("{} failed: {error}", command.what())),
+            (Err(error), _) => {
+                let notice = Notice::new(Tone::Crit, format!("{} failed: {error}", command.what()));
+                let elsewhere = command == Command::Save && self.way() == Saves::PageFile;
+                self.notices.push(if elsewhere {
+                    notice.offering("Save as…", SAVE_AS)
+                } else {
+                    notice
+                });
+            }
+        }
+    }
+
+    /// The notice of a Save that asked nothing: a page names the file.
+    fn saved_text(&self) -> String {
+        let page = self.shown.as_ref().filter(|_| self.way().in_page());
+        let Some(shown) = page else { return "Saved".to_owned() };
+        match (&shown.info.path, &shown.suggested) {
+            (Some(path), _) => format!("Saved to {}", path.0.as_str()),
+            (None, Ok(name)) => format!("Downloaded {name}"),
+            (None, Err(_)) => "Downloaded".to_owned(),
         }
     }
 }

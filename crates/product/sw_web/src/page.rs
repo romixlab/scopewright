@@ -73,12 +73,7 @@ async fn run() -> Result<(), String> {
     let document = document.ok_or("Scopewright did not start: this is no page")?;
     let asked = Asked::of(&document).map_err(did_not)?;
     tab::name(&document, asked.site);
-    let mut unusable = Vec::new();
-    for backend in renderer::order(Choice::Auto) {
-        if let Err(why) = offered(&document, backend).await {
-            unusable.push(Refused { backend, why, failed: false });
-        }
-    }
+    let mut unusable = not_offered(&document).await;
     let runner = eframe::WebRunner::new();
     for backend in renderer::order(asked.forced.unwrap_or(asked.setting)) {
         if unusable.iter().any(|refused| refused.backend == backend) {
@@ -108,6 +103,17 @@ async fn run() -> Result<(), String> {
         }
     }
     Err(renderer::neither(&unusable))
+}
+
+/// The backends the browser does not offer to this page, each with the reason.
+async fn not_offered(document: &Document) -> Vec<Refused> {
+    let mut refused = Vec::new();
+    for backend in renderer::order(Choice::Auto) {
+        if let Err(why) = offered(document, backend).await {
+            refused.push(Refused { backend, why, failed: false });
+        }
+    }
+    refused
 }
 
 /// Whether the browser offers `backend` to this page; the error says why not, in a full sentence.
@@ -141,7 +147,8 @@ async fn offered(document: &Document, backend: Choice) -> Result<(), String> {
 fn app(cc: &eframe::CreationContext<'_>, asked: Asked, refused: Vec<Refused>) -> AppCreated {
     let build = scopewright::build_info();
     let layered = Layered::defaults(sw_settings::tool(build.version));
-    let mut app = App::new(cc, None, build, layered, None)?;
+    let options = move || scopewright::options_saving(build.clone(), crate::pickers::saves());
+    let mut app = App::with_options(cc, None, options, layered, None)?;
     if let Some(render_state) = &cc.wgpu_render_state {
         // For the tests of the page, and for a report of a drawing fault.
         let in_use = ve_gpu::web::in_use(render_state);

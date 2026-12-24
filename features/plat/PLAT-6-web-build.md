@@ -13,6 +13,8 @@ code:
   - crates/product/scopewright/src/app/paged.rs
   - crates/product/scopewright/src/drawing.rs
   - crates/product/scopewright/src/reach.rs
+  - crates/ui/sw_session_ui/src/saves.rs
+  - crates/ui/sw_session_ui/src/projects/name.rs
   - crates/ui/sw_devices_ui/src/first.rs
   - crates/product/sw_web/src/page.rs
 ---
@@ -32,7 +34,13 @@ code:
   embeds, all of ww_stdlib: a page has no cache on disk and fetches none. A device that describes no API is a warning.
 - The bundle is built as a `cdylib` alone. Cargo turns LTO off for a crate built as a library too, and without LTO the
   linker drops the registrations of the panels.
-- A project opens from a file the person picks and saves as a download. The session lives in the page's memory.
+- A project opens from a file the person picks. The session lives in the page's memory.
+- Where the browser has file pickers (Chromium, on https or localhost), Save as writes the file chosen in its dialog, and
+  Save writes that file, or the one opened, again. The page holds the file's handle (`sw_web/src/pickers.rs`); the domain
+  knows only that there is a file. A file opened twice goes to the session that has it (`isSameEntry`), and another
+  session's Save as over it is refused.
+- Elsewhere Save as asks for the file name in a window of the app, and each save is a download.
+- An agent's save as is always a download, and opens no dialog. Next to a file the page writes it is a copy.
 - The stores have no writer thread there: the app writes what is queued once per frame, within `STORE_WRITES_MAX`.
 - Functions that need the OS show as disabled with the reason: sound cards, local programs, agents, scripts, USB.
 - `just web` makes `target/web` with a manifest; `sw_web_cli` holds the app to `BROTLI_MAX`. `just test-web` opens it

@@ -158,7 +158,7 @@ impl App {
     /// Says in the main window that the app stays open, as a discard failed with `error`.
     fn not_discarded(&self, error: &str) {
         let text = format!("The app stays open: {error}");
-        self.main.tell([Notice { tone: Tone::Crit, text }]);
+        self.main.tell([Notice::new(Tone::Crit, text)]);
     }
 
     /// The keeping of each window, the main one's first.
@@ -218,7 +218,7 @@ impl App {
             Next::Wait { saving } => {
                 if saving && !core::mem::replace(&mut quitting.told, true) {
                     let text = "The window closes once the save ends".to_owned();
-                    self.main.tell([Notice { tone: Tone::Neutral, text }]);
+                    self.main.tell([Notice::new(Tone::Neutral, text)]);
                 }
                 ctx.request_repaint_after(SAVED_YET.into());
             }

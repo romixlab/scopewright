@@ -43,7 +43,7 @@ use std::time::Duration;
 use sw_actors_ui::Waiting;
 use sw_api::sw_api_types::SessionId;
 use sw_panels::Opener;
-use sw_session_ui::{Dialogs, Folders, PickKind, Picker, ProjectTabs};
+use sw_session_ui::{Dialogs, Folders, PickKind, Picker, ProjectTabs, Saves};
 
 /// The app's icon, also its mark in the top bar and in a browser's tab.
 pub const ICON_PNG: &[u8] = include_bytes!("../assets/icon_256.png");
@@ -70,6 +70,11 @@ pub struct Settings {
 /// The shell's options for Scopewright: the pages' actions, both side panels from the app, a fresh layout's left one on
 /// its rail and its right one hidden; the open-widget menu offers every widget the app links.
 pub fn options(build: BuildInfo) -> ShellOptions {
+    options_saving(build, Saves::Disk)
+}
+
+/// [`options`] of an app whose saves reach the person's files as `saves` says: the File menu tells.
+pub fn options_saving(build: BuildInfo, saves: Saves) -> ShellOptions {
     let options = ShellOptions::new(DISPLAY_NAME, build)
         .description(
             "A protocol analyzer and device bench for WireWeaver devices: buses, signals, power and packets on one \
@@ -78,9 +83,9 @@ pub fn options(build: BuildInfo) -> ShellOptions {
         .over_windows(crate::lasso::over_tiles)
         .actions(pages::actions())
         .actions(crate::edit::actions())
-        .actions(sw_session_ui::actions())
+        .actions(sw_session_ui::actions(saves))
         .actions(sw_session_ui::open_actions())
-        .actions(sw_session_ui::project_actions())
+        .actions(sw_session_ui::project_actions(saves))
         .slot_panels(true, true)
         .first_tool(SOURCES_TOOL)
         // A fresh layout leaves the timeline the room: the left panel on its rail, the right one hidden.
@@ -302,7 +307,7 @@ impl App {
 
     /// Shows `text` in the bottom bar's messages, not as a warning.
     pub fn tell(&self, text: String) {
-        self.main.tell([sw_session_ui::Notice { tone: Tone::Neutral, text }]);
+        self.main.tell([sw_session_ui::Notice::new(Tone::Neutral, text)]);
     }
 
     /// What came since the last frame: the notices of the requests that wait, the main window's panels' answers,
@@ -333,6 +338,7 @@ impl App {
     pub fn use_picker(&mut self, picker: Arc<dyn Picker>) {
         self.main.files.use_picker(picker.clone());
         self.main.projects.use_picker(picker.clone());
+        self.main.keeper.use_picker(picker.clone());
         self.dialogs.picker = Some(picker);
     }
 

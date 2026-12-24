@@ -134,7 +134,7 @@ impl Window {
             shell,
             desks: Desks::default(),
             demo_xy: None,
-            keeper: Keeper::new(caller.clone()),
+            keeper: Keeper::new(caller.clone(), dialogs.picker.clone()),
             projects: Projects::new(caller.clone(), dialogs.picker.clone()),
             files: Files::new(caller.clone(), dialogs),
             tabs,
@@ -196,7 +196,12 @@ impl Window {
     /// Shows `notices` in the window's messages.
     pub(crate) fn tell(&self, notices: impl IntoIterator<Item = Notice>) {
         for notice in notices {
-            self.shell.messages().push(Message::new(notice.tone, notice.text));
+            let message = Message::new(notice.tone, notice.text);
+            let message = match notice.offer {
+                Some((label, id)) => message.action(label, id),
+                None => message,
+            };
+            self.shell.messages().push(message);
         }
     }
 
@@ -314,9 +319,9 @@ impl Window {
     }
 
     /// Runs the File menu's action `id`. An untitled session has no file of its own to save to: Save asks where, as
-    /// Save as does.
+    /// Save as does, except on a page that downloads.
     fn fire(&mut self, id: &str) {
-        let asks = id == sw_session_ui::SAVE && !self.keeper.named();
+        let asks = id == sw_session_ui::SAVE && !self.keeper.saves_at_once();
         let id = if asks { sw_session_ui::SAVE_AS } else { id };
         self.keeper.fire(id);
         self.files.fire(id);
@@ -348,6 +353,7 @@ impl Window {
         asked.extend(closes);
         self.keeper.ask_ui(ui.ctx());
         self.files.dialog_ui(ui.ctx());
+        self.projects.dialog_ui(ui.ctx());
         sw_panels::notice::show(ui.ctx());
         crate::lasso::over(ui.ctx());
         sw_timeline_ui::glide_to_runs(ui.ctx(), &self.files.take_imported());
@@ -372,6 +378,10 @@ impl Window {
                 self.shell.chrome_mut().open_settings(Some(crate::drawing::KEY));
             }
             self.files.answer(clicked);
+        }
+        let offered = did.action.as_deref() == Some(sw_session_ui::SAVE_AS);
+        if self.keeper.take_save_as() || offered {
+            self.fire(sw_session_ui::SAVE_AS);
         }
         // a choice of the bottom bar lists a few places: one past u8 is none of them
         if let Some((id, index)) = &did.chosen
@@ -438,7 +448,11 @@ impl Window {
         let no_save_dialog = blocked
             .clone()
             .and(self.projects.save_as_blocked().map(std::borrow::Cow::Borrowed).map_or(Ok(()), Err));
-        let save = if self.keeper.named() { blocked } else { no_save_dialog.clone() };
+        let save = if self.keeper.saves_at_once() {
+            blocked
+        } else {
+            no_save_dialog.clone()
+        };
         // spirit-level: allow(ui-disabled-without-reason) set_enabled's Err is the reason the menu shows
         self.shell.actions_mut().set_enabled(sw_session_ui::SAVE, save);
         // spirit-level: allow(ui-disabled-without-reason) set_enabled's Err is the reason the menu shows
