@@ -5,8 +5,9 @@ use crate::project::at;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use sw_actors_api::Actors as _;
 use sw_api::Scopewright as _;
-use sw_api_types::{ActorId, Effects};
+use sw_api_types::{ActorId, AnswerOwned, Effects};
 use sw_commands::SESSION;
 use sw_decode_api::DecoderKind;
 use sw_script::{Checked, Fault, FaultKind, Go, Host, Language, Limits, MadeTrack, Named, Samples, Table, Value};
@@ -409,6 +410,38 @@ async fn an_edit_an_agent_makes_while_the_person_starts_a_script_is_still_to_be_
     *language.at_check.lock().expect("no test panicked") = Some(Box::new(edits));
     person(&bench).runs_through(script).await;
     assert_eq!(refusal(person(&bench).run(script, false).await), ScriptsError::Unseen, "they saw the text before it");
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_agent_asks_before_it_stops_or_holds_a_persons_run() {
+    let bench = Bench::new();
+    let language = Arc::new(Lines::default());
+    language.is_held.store(true, Ordering::Release);
+    bench.commands.use_scripts(language.clone(), ScriptsSettings::default());
+    let script = person(&bench).program(CYCLE).await;
+    let run = person(&bench).run(script, true).await.expect("it starts");
+    let own = agent(&bench).run(script, false).await.expect("the agent's own starts");
+    let scripts = bench.served.scripts();
+    scripts.pause(&Bench::agent(), own, true).await.expect("its own run, without a question");
+    scripts.stop(&Bench::agent(), own).await.expect("its own run, without a question");
+    for path in ["scripts.pause", "scripts.stop"] {
+        let served = bench.served.clone();
+        let asks = tokio::spawn(async move {
+            let scripts = served.scripts();
+            match path {
+                "scripts.pause" => scripts.pause(&Bench::agent(), run, true).await,
+                _ => scripts.stop(&Bench::agent(), run).await,
+            }
+        });
+        let asked = bench.pending().await;
+        assert_eq!(asked[0].path.as_str(), path, "the person is asked");
+        let no = AnswerOwned::Refuse { why: text("not now") };
+        bench.served.actors().answer(&Bench::person(), asked[0].id, no).await.expect("the person answers");
+        asks.await.expect("the task ends").expect_err("the person said no");
+    }
+    scripts.stop(&Bench::person(), run).await.expect("a person stops it without a question");
+    language.is_held.store(false, Ordering::Release);
+    person(&bench).ended(run).await;
 }
 
 #[tokio::test(start_paused = true)]

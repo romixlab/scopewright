@@ -5,13 +5,15 @@ use crate::held;
 use crate::marks;
 use crate::process::Process;
 use crate::read_only;
+use serde_json::Value;
 use std::collections::VecDeque;
 use std::sync::Arc;
 use sw_actors::{Call, Connection, Device, Rights, Ruling, clipped, counted};
 use sw_api_types::{
-    APPROVAL_ARGS_MAX, ARGS_TEXT_MAX, ActViewOwned, ActorId, Authority, Effects, OutcomeOwned, PATH_MAX, RoleOwned, SessionId, SessionTime,
-    TimeRange,
+    APPROVAL_ARGS_MAX, ARGS_TEXT_MAX, ActViewOwned, ActorId, ActorInfoOwned, ActorKind, Authority, Effects, OutcomeOwned, PATH_MAX,
+    RoleOwned, SessionId, SessionTime, TimeRange,
 };
+use sw_script_api::ScriptRunId;
 use wire_weaver::CallContext;
 use wire_weaver::authorize::{Access, Authorize, Denied, Mounted, Pending, Resource, Verdict};
 use ww_api::prelude::MaxLen;
@@ -35,6 +37,10 @@ const GIVES: [&str; 4] = ["set_policy", "grant", "answer", "resume"];
 
 /// The calls of `actors` that only take rights away: any actor may make them, whatever the policy says.
 const TAKES_AWAY: [&str; 2] = ["stop", "revoke"];
+
+/// The commands that end or hold a run of a script. For anyone but a person they count as acting on a device when a
+/// person started the run: what it holds on or does to a device changes with it.
+const ON_A_RUN: [&str; 2] = ["scripts.stop", "scripts.pause"];
 
 /// Decides each call of the command API with the actors.
 pub struct Gate {
@@ -121,7 +127,6 @@ impl Asked {
             Access::Read | Access::Observe | Access::Introspect => Effects::READ,
             Access::Call | Access::Write | Access::Stream => resource.effects(),
         };
-        let effects = counted(declared);
         let (role, device) = resource.mount.and_then(device_index).and_then(|at| seat(process, at)).unzip();
         let session = process.session(cx);
         let path = match (resource.mount, &role) {
@@ -131,10 +136,17 @@ impl Asked {
             }
             _ => app_path(resource),
         };
+        let args = Args::of(resource);
+        let is_on_a_run = role.is_none() && ON_A_RUN.contains(&path.as_str());
+        let declared = match declared {
+            declared if is_on_a_run && is_of_a_person(process, cx, &args) => declared.union(Effects::ACTUATE),
+            declared => declared,
+        };
+        let effects = counted(declared);
         // An item of a sink is part of the sink's open, which has the act.
         let acting = role.is_some() && effects.bits() & ACTING.bits() != 0 && !sink_item(resource);
         Asked {
-            args: Args::of(resource),
+            args,
             session: session.id,
             project: session.info().name.as_str().to_owned(),
             device: device.flatten(),
@@ -366,6 +378,21 @@ fn sink_item(resource: &Resource<'_>) -> bool {
         _ => false,
     };
     resource.access == Access::Write && resource.item_model().is_some_and(|(_, item)| sink(item))
+}
+
+/// Whether the caller of `cx`, who is no person, names a run in `args` that a person started. A run that cannot be read
+/// counts as one; one that is not known has nothing to stop.
+fn is_of_a_person(process: &Process, cx: &CallContext, args: &Args) -> bool {
+    let is_person = |info: &ActorInfoOwned| info.kind == ActorKind::Person;
+    if process.actors.me(Connection(cx.connection.0)).is_ok_and(|caller| is_person(&caller)) {
+        return false;
+    }
+    let named: Option<Value> = serde_json::from_str(&args.text).ok();
+    let run = named.and_then(|args| args.get("run")?.as_u64()).and_then(|run| u32::try_from(run).ok());
+    let Some(run) = run else { return true };
+    let of = process.scripts.runs.of(ScriptRunId(run));
+    // who started it and is not known any more counts as a person
+    of.is_some_and(|of| process.actors.get(of.started_by).is_none_or(|starter| is_person(&starter)))
 }
 
 /// The role of the device at `at`, and the hub's key of the device it has or, while it is unplugged, had last.
