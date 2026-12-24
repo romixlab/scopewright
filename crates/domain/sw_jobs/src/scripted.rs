@@ -41,7 +41,7 @@ const FOLLOWING: &str = "following live";
 /// Most steps of one call of `analyse`.
 const STEPS_MAX: u64 = 2_000_000_000;
 /// Most steps of one call of `settings`: a command waits for its answer.
-const SETTINGS_STEPS_MAX: u64 = 10_000_000;
+const SETTINGS_STEPS_MAX: u64 = 1_000_000;
 /// Most bytes of a script's error in the app's own log: a mark holds 128 of arguments.
 const LOGGED_MAX: usize = 96;
 /// What a lane says while its script waits.

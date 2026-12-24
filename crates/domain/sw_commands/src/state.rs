@@ -26,6 +26,9 @@ use ww_si::{Index, Secs};
 /// Most callers that follow the presence at once; one more replaces the oldest.
 pub const PRESENCE_WATCHERS_MAX: usize = 16;
 
+/// The least time between two calls of an analysis script over a run still recorded, in nanoseconds: a second.
+const SCRIPT_PAUSE_NS: i64 = 1_000_000_000;
+
 /// What the process counts across its sessions.
 #[derive(Default)]
 pub(crate) struct Counts {
@@ -50,6 +53,8 @@ pub(crate) struct Common {
     pub(crate) analysis: Arc<Mutex<AnalysisSettings>>,
     /// Finds the API snapshots a rate's filter needs (TL-17), once the app gave it.
     pub(crate) snapshots: Arc<Mutex<Option<&'static ww_snapshots::Resolver>>>,
+    /// The scripts of the sessions, what runs them, and their runs (SCR-1).
+    pub(crate) scripts: Arc<crate::scripts::Scripting>,
 }
 
 impl Common {
@@ -64,6 +69,7 @@ impl Common {
             describers: Arc::new(crate::describe::describers()),
             analysis: Arc::default(),
             snapshots: Arc::default(),
+            scripts: Arc::default(),
         }
     }
 }
@@ -94,6 +100,8 @@ pub(crate) struct Session {
     pub(crate) analysis: Arc<Mutex<AnalysisSettings>>,
     /// Finds the API snapshots a rate's filter needs (TL-17), once the app gave it.
     pub(crate) snapshots: Arc<Mutex<Option<&'static ww_snapshots::Resolver>>>,
+    /// The scripts of the process's sessions and what runs them: an analysis may be one (SCR-4).
+    scripts: Arc<crate::scripts::Scripting>,
     /// Wakes the session's keeper ([crate::memory]).
     pub(crate) nudge: Arc<Nudge>,
     /// Whether a spill runs, one at a time ([crate::spilling]).
@@ -173,6 +181,7 @@ impl Session {
             describers,
             analysis,
             snapshots,
+            scripts,
         } = common;
         let mut view = View::default();
         if let Ok(person) = actors.me(sw_actors::Connection::LOCAL) {
@@ -189,6 +198,7 @@ impl Session {
             describers,
             analysis,
             snapshots,
+            scripts,
             nudge: Arc::default(),
             #[cfg(not(target_arch = "wasm32"))]
             spilling: crate::spilling::Moving::default(),
@@ -444,6 +454,24 @@ impl Host for Session {
 
     fn snapshots(&self) -> Option<&'static ww_snapshots::Resolver> {
         *locked(&self.snapshots)
+    }
+
+    fn script(&self, script: sw_script_api::ScriptId) -> Option<sw_jobs::scripted::Source> {
+        let language = self.scripts.language()?;
+        let found = self.scripts.script(self.id, script)?;
+        // a decoder or a program has no `analyse`
+        (found.info.used_as == sw_script_api::ScriptUse::Analysis).then(|| sw_jobs::scripted::Source {
+            name: found.info.name.as_str().to_owned(),
+            text: found.text.into_inner(),
+            revision: found.info.revision,
+            waits: found.info.waits,
+            language,
+        })
+    }
+
+    fn pause(&self) -> wire_weaver::call::BoxFuture<'static, ()> {
+        let until = self.clock.now().raw().get().saturating_add(SCRIPT_PAUSE_NS);
+        self.clock.sleep_until(sw_api_types::SessionTime::new(ww_si::Nanos::new(until)))
     }
 
     fn job_ended(session: &Arc<Self>, actor: sw_api_types::ActorId) {

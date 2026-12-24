@@ -1,0 +1,431 @@
+//! A script as an analysis through the gate (SCR-4), in a language of the tests' own that counts its runs: a text is
+//! `mean`, which makes a series and an item, `mean` with more words behind it, or `broken`, which fails on line 3.
+
+use crate::analyses::{analysed, assert_matches_the_menu};
+use crate::project::at;
+use crate::split::{a_round, converter};
+use crate::{Bench, WALL_ZERO};
+use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
+use sw_api::Scopewright as _;
+use sw_api_types::{SessionTime, TimeRange, TrackId, TrackRef};
+use sw_decode_api::DecoderKind;
+use sw_items::script::{ScriptItemOwned, Verdict};
+use sw_jobs::scripted::chosen;
+use sw_script::{Checked, Fault, FaultKind, Go, Host, Language, Limits, MadeData, MadeTrack, Samples, Table, Value};
+use sw_script_api::{
+    NewScriptOwned, ScriptId, ScriptRevision, ScriptRunOn, ScriptRunSpec, ScriptUse, Scripts as _, TextChangeOwned, TextPlace,
+};
+use sw_session_api::{
+    Analyses as _, AnalysisKind, AnalysisOfferOwned, AnalysisSettingsOwned, JobId, JobInfoOwned, JobStateOwned, Jobs as _, Project as _,
+    ResultLane, ScriptedInfoOwned, ScriptedSettingsOwned, Session as _, SessionError,
+};
+use sw_settings::{AnalysisSettings, SaveData, ScriptsSettings};
+use wire_weaver::CallContext;
+use wire_weaver::call::CallError;
+use ww_api::prelude::MaxLen;
+use ww_si::Nanos;
+
+/// The tests' language.
+#[derive(Default)]
+struct Counts {
+    /// How often it ran the `analyse` of a text.
+    runs: AtomicUsize,
+    /// How often it ran the `settings` of a text.
+    asked: AtomicUsize,
+}
+
+impl Counts {
+    fn runs(&self) -> usize {
+        self.runs.load(Ordering::Acquire)
+    }
+}
+
+impl Language for Counts {
+    fn check(&self, _text: &str, _used_as: ScriptUse, _table: &Table) -> Checked {
+        Checked::default()
+    }
+
+    fn run(&self, _text: &str, _host: &Arc<dyn Host>, _limits: &Limits) -> Result<(), Fault> {
+        Ok(())
+    }
+
+    fn settings(&self, _text: &str, _limits: &Limits, _go: Arc<dyn Fn() -> Go + Send + Sync>) -> Result<Value, Fault> {
+        self.asked.fetch_add(1, Ordering::AcqRel);
+        Ok(Value::Map(vec![("level".to_owned(), Value::Integer(1))]))
+    }
+
+    fn analyse(
+        &self,
+        text: &str,
+        input: &Arc<dyn Samples>,
+        settings: &Value,
+        _limits: &Limits,
+        _go: Arc<dyn Fn() -> Go + Send + Sync>,
+    ) -> Result<Vec<MadeTrack>, Fault> {
+        self.runs.fetch_add(1, Ordering::AcqRel);
+        let fault = |message: &str| {
+            let at = Some(TextPlace { line: 3, column: 1 });
+            Fault { kind: FaultKind::Script, at, message: message.to_owned() }
+        };
+        if !text.starts_with("mean") {
+            return Err(fault("not a word it knows"));
+        }
+        let span = input.span().ok_or_else(|| fault("no sample"))?;
+        let stats = input.stats(span.0, span.1).ok_or_else(|| fault("no sample in it"))?;
+        let series = MadeData::Series { unit: "V".to_owned(), points: vec![(span.0, stats.mean), (span.1, stats.mean)] };
+        let item = ScriptItemOwned {
+            title: short(&settings.to_json().to_string()),
+            verdict: Verdict::Unchecked,
+            values: MaxLen::new(Vec::new()).expect("none"),
+            bytes: MaxLen::new(Vec::new()).expect("none"),
+        };
+        let track = |name: &str, data| MadeTrack { name: name.to_owned(), data };
+        Ok(vec![track("mean", series), track("found", MadeData::Items(vec![(span, item)]))])
+    }
+
+    fn decoder(
+        &self,
+        _name: &str,
+        _text: &str,
+        _limits: &Limits,
+        _go: Arc<dyn Fn() -> Go + Send + Sync>,
+    ) -> Result<DecoderKind, Fault> {
+        Err(Fault { kind: FaultKind::Script, at: None, message: "the tests have no decoder".to_owned() })
+    }
+}
+
+fn short<const MAX: usize>(text: &str) -> MaxLen<String, MAX> {
+    MaxLen::new(text.to_owned()).expect("a short text")
+}
+
+fn ms(ms: i64) -> SessionTime {
+    SessionTime::new(Nanos::new(ms * 1_000_000))
+}
+
+/// A bench whose scripts run in [Counts].
+struct Lab {
+    bench: Bench,
+    language: Arc<Counts>,
+    cx: CallContext,
+}
+
+impl Lab {
+    fn on(bench: Bench) -> Self {
+        let language = Arc::new(Counts::default());
+        bench.commands.use_scripts(language.clone(), ScriptsSettings::default());
+        Self { bench, language, cx: Bench::person() }
+    }
+
+    /// An analysis script called `ripple` with `holds`.
+    async fn script(&self, holds: &str) -> ScriptId {
+        let new = NewScriptOwned { name: short("ripple"), used_as: ScriptUse::Analysis, text: short(holds) };
+        self.bench.served.scripts().create(&self.cx, new).await.expect("it is made")
+    }
+
+    /// Gives `script` the text `holds`; its new revision.
+    async fn edit(&self, script: ScriptId, holds: &str) -> ScriptRevision {
+        let scripts = self.bench.served.scripts();
+        let base = scripts.get(&self.cx, script).await.expect("it is there").info.revision;
+        scripts.edit(&self.cx, script, base, TextChangeOwned::Whole(short(holds))).await.expect("changed")
+    }
+
+    /// A series of one channel at 1 kHz that holds 0 to 99, its run closed.
+    fn series(&self) -> TrackRef {
+        let (capture, mut writer, input) = converter(&self.bench, 1);
+        writer.push_samples(&(0..100).collect::<Vec<i16>>()).expect("written");
+        drop(writer);
+        capture.close().expect("closed");
+        input
+    }
+
+    async fn try_start(&self, input: TrackRef, script: ScriptId, settings: &str) -> Result<JobId, CallError<SessionError>> {
+        let settings = AnalysisSettingsOwned::Script(ScriptedSettingsOwned { script, settings: short(settings) });
+        self.bench.served.session().analyses().start(&self.cx, input, Some(ResultLane(0)), settings).await
+    }
+
+    /// Runs `script` over `input` to its end; its result.
+    async fn made(&self, input: TrackRef, script: ScriptId) -> ScriptedInfoOwned {
+        let job = self.try_start(input, script, "").await.expect("begun");
+        assert_eq!(self.bench.ended(job).await, JobStateOwned::Done, "the script runs through");
+        self.one().await
+    }
+
+    async fn all(&self) -> Vec<ScriptedInfoOwned> {
+        analysed(&self.bench.served.session(), &self.cx).await.scripted
+    }
+
+    /// The session's one result of a script.
+    async fn one(&self) -> ScriptedInfoOwned {
+        let mut all = self.all().await;
+        assert_eq!(all.len(), 1, "one result: {all:?}");
+        all.remove(0)
+    }
+
+    async fn job(&self, job: Option<JobId>) -> JobInfoOwned {
+        self.bench.served.session().jobs().one(&self.cx, job.expect("it has a job")).await.expect("listed")
+    }
+
+    /// The menu entry of `script` on the lane of `track`.
+    async fn entry(&self, track: TrackId, script: ScriptId) -> AnalysisOfferOwned {
+        assert_matches_the_menu(&self.bench, &self.cx, track).await;
+        let offers = self.bench.served.session().analyses().offers(&self.cx, track).await.expect("read").into_inner();
+        offers.into_iter().find(|offer| chosen(offer.id.as_str()) == Some(script)).expect("the script is offered")
+    }
+
+    /// Whether the timeline shows `track`.
+    fn shows(&self, track: TrackRef) -> bool {
+        sw_jobs::runs_over(self.bench.commands.captures().store(), track.track).contains(&track.run)
+    }
+
+    /// The payloads of the items on `track`.
+    fn items(&self, track: TrackRef) -> Vec<Vec<u8>> {
+        let captures = self.bench.commands.captures();
+        let store = captures.store();
+        let snapshot = store.snapshot().expect("the store reads");
+        let held = snapshot.runs.get(&track.run).and_then(|run| run.tracks.get(&track.track)).expect("the track is there");
+        held.items(None, store.cache()).expect("its items read").items.into_iter().map(|item| item.payload).collect()
+    }
+}
+
+/// How `job` failed.
+fn why(job: &JobInfoOwned) -> &str {
+    match &job.state {
+        JobStateOwned::Failed { error } => error.as_str(),
+        other => panic!("it failed: {other:?}"),
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_script_runs_over_a_series_and_its_tracks_lie_in_one_run() {
+    let lab = Lab::on(Bench::new());
+    let (input, script) = (lab.series(), lab.script("mean").await);
+    let entry = lab.entry(input.track, script).await;
+    assert_eq!((entry.label.as_str(), entry.off), ("ripple", None), "the menu names it");
+
+    let made = lab.made(input, script).await;
+    assert_eq!((made.input, made.lane, made.revision), (input, ResultLane(0), ScriptRevision(1)));
+    let [second] = made.more.as_slice() else { panic!("two tracks: {made:?}") };
+    assert_eq!(second.run, made.output.run, "in one run");
+    assert_eq!(made.written.get(), 3, "two values and an item");
+    assert!(lab.shows(made.output) && lab.shows(*second), "each is a lane");
+    assert_eq!(lab.items(*second).len(), 1, "the item is there");
+    let described = lab.bench.commands.captures().store().described(made.output.run).expect("described");
+    let series = described.track_by_id(made.output.track).expect("the first track");
+    assert_eq!(series.label, "mean", "as the script named it");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_lane_that_is_no_series_offers_a_script_with_the_reason_it_cannot() {
+    let lab = Lab::on(Bench::new());
+    let script = lab.script("mean").await;
+    let made = lab.made(lab.series(), script).await;
+    let items = made.more[0];
+    let entry = lab.entry(items.track, script).await;
+    assert!(entry.off.expect("off").as_str().contains("a series of numbers"), "it says what a script reads");
+    let refused = lab.try_start(items, script, "").await;
+    assert!(matches!(refused, Err(CallError::Api(SessionError::NotSeries))), "nor does the command: {refused:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_commands_settings_replace_the_scripts_and_a_wrong_one_is_refused_by_its_name() {
+    let lab = Lab::on(Bench::new());
+    let (input, script) = (lab.series(), lab.script("mean").await);
+    for (given, key) in [("{\"levle\":2}", "levle"), ("{\"level\":\"high\"}", "level")] {
+        let refused = lab.try_start(input, script, given).await.expect_err("refused");
+        assert!(format!("{refused:?}").contains(key), "it names {key}: {refused:?}");
+    }
+    assert_eq!((lab.language.runs(), lab.all().await.len()), (0, 0), "before any job");
+
+    let job = lab.try_start(input, script, "{\"level\":2}").await.expect("begun");
+    assert_eq!(lab.bench.ended(job).await, JobStateOwned::Done);
+    let item = lab.items(lab.one().await.more[0]).remove(0);
+    let title = b"{\"level\":2}";
+    assert!(item.windows(title.len()).any(|part| part == title), "`analyse` got the 2");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_new_text_runs_again_and_one_that_fails_leaves_the_result_stale() {
+    let lab = Lab::on(Bench::new());
+    let (input, script) = (lab.series(), lab.script("mean").await);
+    let first = lab.made(input, script).await;
+
+    let revision = lab.edit(script, "broken").await;
+    a_round().await;
+    let stale = lab.one().await;
+    let job = lab.job(stale.job).await;
+    assert_eq!(why(&job), "line 3: not a word it knows", "the lane says where");
+    assert_eq!((stale.output, stale.revision), (first.output, first.revision), "the result before stays");
+    assert_ne!(stale.revision, revision, "and is of an older text");
+    assert!(lab.shows(first.output), "it still shows");
+    assert_eq!(lab.language.runs(), 2, "the text that failed ran once");
+
+    // another job's end looks at every lane again
+    let other = crate::bursts::clicks(&lab.bench).await;
+    let settings = sw_session_api::BurstsSettings::DEFAULT.into();
+    let bursts = lab.bench.served.session().analyses().start(&lab.cx, other, None, settings).await.expect("begun");
+    assert_eq!(lab.bench.ended(bursts).await, JobStateOwned::Done);
+    a_round().await;
+    assert_eq!(lab.language.runs(), 2, "not again before it changes");
+
+    let revision = lab.edit(script, "mean and more").await;
+    a_round().await;
+    let fresh = lab.one().await;
+    assert_eq!(fresh.revision, revision, "the next text gave a result");
+    assert_ne!(fresh.output.run, first.output.run, "a run of its own");
+    assert_eq!(fresh.output.track, first.output.track, "on the same lane");
+    assert!(lab.shows(fresh.output) && !lab.shows(first.output), "in place of the old one");
+    assert_eq!(lab.language.runs(), 3);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_run_by_itself_counts_as_who_added_the_lane() {
+    let lab = Lab::on(Bench::new());
+    let (input, script) = (lab.series(), lab.script("mean").await);
+    let settings = AnalysisSettingsOwned::Script(ScriptedSettingsOwned { script, settings: short("") });
+    let session = lab.bench.served.session();
+    let job = session.analyses().start(&Bench::agent(), input, None, settings).await.expect("an agent adds it");
+    assert_eq!(lab.bench.ended(job).await, JobStateOwned::Done);
+    lab.edit(script, "mean and more").await;
+    a_round().await;
+    let again = lab.job(lab.one().await.job).await;
+    assert_ne!(again.id, job, "the person's edit ran it again");
+    assert_eq!(again.actor, Bench::agent_id(), "for the agent");
+}
+
+#[tokio::test(start_paused = true)]
+async fn while_its_input_records_a_script_runs_at_most_once_a_second() {
+    let lab = Lab::on(Bench::new());
+    let script = lab.script("mean").await;
+    let (capture, mut writer, input) = converter(&lab.bench, 1);
+    writer.push_samples(&(0..10).collect::<Vec<i16>>()).expect("written");
+    let job = lab.try_start(input, script, "").await.expect("begun");
+    a_round().await;
+    assert_eq!(lab.language.runs(), 1, "over what is there");
+    let first = lab.one().await;
+    assert_eq!(first.revision, ScriptRevision(1), "and shows it");
+
+    for n in 1..5_i16 {
+        writer.push_samples(&(n * 10..n * 10 + 10).collect::<Vec<i16>>()).expect("written");
+        a_round().await;
+    }
+    assert_eq!(lab.language.runs(), 1, "four blocks within the second run nothing");
+    tokio::time::advance(Duration::from_millis(1_001)).await;
+    a_round().await;
+    assert_eq!(lab.language.runs(), 2, "the second is over");
+    assert_eq!(lab.job(Some(job)).await.state, JobStateOwned::Running, "one job follows the recording");
+
+    writer.push_samples(&(50..60).collect::<Vec<i16>>()).expect("written");
+    drop(writer);
+    capture.close().expect("closed");
+    a_round().await;
+    assert_eq!(lab.bench.ended(job).await, JobStateOwned::Done, "it ends with the recording");
+    assert_eq!(lab.language.runs(), 3, "the last run reads the end without waiting");
+    let last = lab.one().await;
+    assert!(lab.shows(last.output) && !lab.shows(first.output), "one result shows");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_cancelled_first_run_leaves_no_result() {
+    let lab = Lab::on(Bench::new());
+    let (input, script) = (lab.series(), lab.script("mean").await);
+    let job = lab.try_start(input, script, "").await.expect("begun");
+    let empty = lab.one().await;
+    lab.bench.served.session().jobs().cancel(&lab.cx, job).await.expect("it runs");
+    assert_eq!(lab.bench.ended(job).await, JobStateOwned::Cancelled);
+    assert_eq!((lab.all().await.len(), lab.language.runs()), (0, 0), "nothing half made is listed");
+    assert!(!lab.shows(empty.output), "nor shown");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_lane_is_dropped_with_all_its_tracks() {
+    let lab = Lab::on(Bench::new());
+    let made = lab.made(lab.series(), lab.script("mean").await).await;
+    let session = lab.bench.served.session();
+    session.analyses().drop(&lab.cx, made.input, AnalysisKind::Script, made.lane).await.expect("dropped");
+    assert!(lab.all().await.is_empty(), "none is listed");
+    assert!(!lab.shows(made.output) && !lab.shows(made.more[0]), "no track of it shows");
+    let again = session.analyses().drop(&lab.cx, made.input, AnalysisKind::Script, made.lane).await;
+    assert!(matches!(again, Err(CallError::Api(SessionError::NotFound))), "it is gone: {again:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn any_track_of_a_result_gives_its_lane_another_span() {
+    let lab = Lab::on(Bench::new());
+    let made = lab.made(lab.series(), lab.script("mean").await).await;
+    let session = lab.bench.served.session();
+    let inside = TimeRange::new(ms(20), ms(60)).expect("a range");
+    // by its second track first, then back to the whole track by its first
+    for (track, span) in [(made.more[0], Some(inside)), (made.output, None)] {
+        let job = session.analyses().set_span(&lab.cx, track.track, span).await.expect("begun");
+        assert_eq!(lab.bench.ended(job).await, JobStateOwned::Done);
+        let now = lab.one().await;
+        assert_eq!(now.span, span, "the lane covers it");
+        assert_eq!((now.output.track, now.more[0].track), (made.output.track, made.more[0].track), "on the same lanes");
+        assert!(lab.shows(now.output) && lab.shows(now.more[0]), "both show");
+    }
+}
+
+/// Saves to `file` a project with a script's result, made on another PC under `settings`.
+async fn from_elsewhere(file: &Path, save: SaveData) -> ScriptedInfoOwned {
+    let theirs = Lab::on(Bench::on_files_at([9; 16], WALL_ZERO));
+    let mut settings = AnalysisSettings::default();
+    settings.script.save = save;
+    theirs.bench.commands.use_analysis_settings(settings);
+    let input = crate::bursts::clicks(&theirs.bench).await;
+    let made = theirs.made(input, theirs.script("mean").await).await;
+    theirs.bench.served.session().project().save_as(&theirs.cx, at(file)).await.expect("saved");
+    made
+}
+
+/// The person's first Run of `script`: refused, as it is no program, but it ends the wait.
+async fn first_run(lab: &Lab, script: ScriptId, cx: &CallContext) {
+    let spec = ScriptRunSpec { script, revision: ScriptRevision(1), on: ScriptRunOn::Session, seen: true };
+    lab.bench.served.scripts().run(cx, spec).await.expect_err("an analysis is no program");
+    a_round().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_script_of_another_person_never_runs_before_the_persons_first_run() {
+    let kept = tempfile::tempdir().expect("a folder that outlives the benches");
+    let file = kept.path().join("theirs.wwt");
+    let theirs = from_elsewhere(&file, SaveData::Never).await;
+    let script = theirs.settings.script;
+
+    let lab = Lab::on(Bench::on_files());
+    lab.bench.served.session().open(&lab.cx, at(&file)).await.expect("opened");
+    a_round().await;
+    let waits = lab.one().await;
+    assert!(why(&lab.job(waits.job).await).starts_with("waits for a first Run"), "its lane says so");
+    assert_eq!(waits.revision, ScriptRevision(0), "it shows no result");
+
+    // neither a click, nor computing it again, nor an agent's Run starts it
+    let clicked = lab.try_start(waits.input, script, "").await.expect("answered with a job");
+    assert!(why(&lab.job(Some(clicked)).await).starts_with("waits for a first Run"), "a click says it too");
+    first_run(&lab, script, &Bench::agent()).await;
+    let ran = (lab.language.runs(), lab.language.asked.load(Ordering::Acquire));
+    assert_eq!(ran, (0, 0), "neither its `analyse` nor its `settings` ran");
+
+    first_run(&lab, script, &lab.cx).await;
+    assert_eq!(lab.language.runs(), 1, "the first Run starts it without another click");
+    let made = lab.one().await;
+    assert_eq!((made.revision, made.lane, made.written), (ScriptRevision(1), theirs.lane, theirs.written), "the same result");
+    assert_eq!(lab.job(made.job).await.state, JobStateOwned::Done);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_saved_result_opens_with_its_data_and_without_a_run() {
+    let kept = tempfile::tempdir().expect("a folder that outlives the benches");
+    let file = kept.path().join("theirs.wwt");
+    let theirs = from_elsewhere(&file, SaveData::Always).await;
+
+    let lab = Lab::on(Bench::on_files());
+    lab.bench.served.session().open(&lab.cx, at(&file)).await.expect("opened");
+    a_round().await;
+    let found = lab.one().await;
+    assert_eq!(found, ScriptedInfoOwned { job: None, ..theirs }, "found with its tracks and what they were made with");
+    assert!(lab.shows(found.output) && lab.shows(found.more[0]), "both show");
+    assert_eq!(lab.language.runs(), 0, "nothing ran");
+}
