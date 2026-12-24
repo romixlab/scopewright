@@ -10,8 +10,14 @@ use sw_capture::eventfull_store::StoreError;
 use sw_capture::{CaptureError, Captures, RunId, TrackId};
 use sw_decode_api::DecoderKind;
 use sw_link::{EngineError, StepOwned};
-use ww_si::units::Item;
+use ww_si::units::{Byte, Item};
 use ww_si::{Count, Nanos, Permille};
+
+/// Bytes an item takes in the store beside its payload, at most: its start, its end and its length.
+const ITEM_HEAD_BYTES: u64 = 24;
+
+/// Asked before a pass writes so many bytes; an error says why it may not.
+type Pay = Box<dyn FnMut(Count<Byte, u64>) -> Result<(), String> + Send>;
 
 /// A decoder with its parameters, to be run over a run.
 #[derive(Debug, Clone)]
@@ -72,6 +78,8 @@ pub enum DecodeError {
     },
     /// The run of the inputs has no place on the session's clock.
     Unplaced,
+    /// It may not write what it made, and why ([Pass::pay_with]).
+    Full(String),
 }
 
 impl fmt::Display for DecodeError {
@@ -86,6 +94,7 @@ impl fmt::Display for DecodeError {
             Self::App(error) => write!(f, "{error}"),
             Self::WrongItems { port } => write!(f, "{port} takes other items than this source has"),
             Self::ForeignItems { port } => write!(f, "{port} has items the app cannot keep"),
+            Self::Full(why) => f.write_str(why),
             Self::Unplaced => f.write_str("the recording has no place on the session's clock"),
         }
     }
@@ -101,7 +110,7 @@ impl core::error::Error for DecodeError {
             Self::Worker(error) => Some(error),
             #[cfg(not(target_arch = "wasm32"))]
             Self::App(error) => Some(error),
-            Self::WrongItems { .. } | Self::ForeignItems { .. } | Self::Unplaced => None,
+            Self::WrongItems { .. } | Self::ForeignItems { .. } | Self::Unplaced | Self::Full(_) => None,
         }
     }
 }
@@ -161,6 +170,8 @@ pub struct Pass {
     refused: Count<Item, u64>,
     /// Where its speed is counted.
     counts: Option<Arc<Counts>>,
+    /// What bounds its outputs.
+    pay: Option<Pay>,
 }
 
 impl fmt::Debug for Pass {
@@ -188,6 +199,7 @@ impl Pass {
             running: Some(running),
             refused: Count::new(0),
             counts: None,
+            pay: None,
         })
     }
 
@@ -195,6 +207,12 @@ impl Pass {
     pub fn count_into(&mut self, counts: Arc<Counts>) {
         counts.begin();
         self.counts = Some(counts);
+    }
+
+    /// Asks `pay` before each write from now on, with the most bytes it takes in the store; an error ends the pass
+    /// with [DecodeError::Full], and what was written before stays.
+    pub fn pay_with(&mut self, pay: impl FnMut(Count<Byte, u64>) -> Result<(), String> + Send + 'static) {
+        self.pay = Some(Box::new(pay));
     }
 
     /// The run its outputs are on.
@@ -249,8 +267,8 @@ impl Pass {
         ended
     }
 
-    /// Writes what a decoder made before it stopped by itself, and gives `error` back, or why that
-    /// could not be written.
+    /// Writes what a decoder made before it stopped by itself, and gives `error` back, or why that could not be
+    /// written.
     fn keep(&mut self, error: DecodeError) -> DecodeError {
         let written = match &error {
             DecodeError::Engine(EngineError::Stopped { step, .. }) => self.write(step),
@@ -261,6 +279,12 @@ impl Pass {
 
     fn write(&mut self, step: &StepOwned) -> Result<(), DecodeError> {
         self.refused = self.refused.saturating_add(step.refused);
+        if let Some(pay) = &mut self.pay
+            && !step.puts.is_empty()
+        {
+            let sizes = step.puts.iter().map(|put| (put.item.len() as u64).saturating_add(ITEM_HEAD_BYTES));
+            pay(Count::new(sizes.fold(0, u64::saturating_add))).map_err(DecodeError::Full)?;
+        }
         self.outputs.write(&self.captures, &step.puts)
     }
 }

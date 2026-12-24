@@ -185,6 +185,25 @@ fn a_crash_of_the_decoder_ends_its_pass_alone() {
 }
 
 #[test]
+fn outputs_that_are_refused_end_the_pass_and_those_before_stay() {
+    let mut written = Written::new();
+    push(&mut written.a, 10, "a1");
+    let mut pass = written.pass();
+    let output = pass.run();
+    let mut asked = Vec::new();
+    pass.pay_with(move |bytes| {
+        asked.push(bytes.get());
+        if asked == [26] { Ok(()) } else { Err(format!("asked for {asked:?}")) }
+    });
+    read_all(&mut pass, Some(LATER));
+    push(&mut written.a, 20, "a22");
+    let full = pass.step(Some(LATER)).expect_err("it is refused");
+    assert!(matches!(&full, DecodeError::Full(why) if why == "asked for [26, 27]"), "{full:?}");
+    pass.finish().expect("its tracks close");
+    assert_eq!(texts(&written.captures, output), ["a1"]);
+}
+
+#[test]
 fn a_silent_input_holds_the_other_back_for_a_while_only() {
     let mut written = Written::new();
     push(&mut written.a, 10, "a1");

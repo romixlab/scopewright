@@ -7,8 +7,10 @@
 //! A decoder written as a script (DEC-6) ends at its next step when it is detached, its job is cancelled or its text
 //! changed. With a new text it decodes every run again; what the old one made of a run stays until then.
 
+mod added;
 mod changed;
 
+use self::added::{counting, drop_output};
 use self::changed::{Next, take_text};
 use super::scripted::Script;
 use crate::calls::cut;
@@ -17,7 +19,7 @@ use crate::lock::locked;
 use crate::marks;
 use crate::state::Session;
 use futures_channel::oneshot;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use sw_api_types::{ActorId, RunId, SessionTime};
 use sw_capture::{Captures, TrackId};
@@ -95,6 +97,8 @@ struct Decoded {
     output: Option<RunId>,
     /// The items read; `None` for a run the decoder failed on, which it does not try again.
     read: Option<Count<Item, u64>>,
+    /// The bytes a script's output counts in what scripts may add to the session.
+    added: Arc<AtomicU64>,
 }
 
 /// How the decoding of a run ended.
@@ -122,6 +126,8 @@ pub(super) struct Following {
     stale: Vec<Decoded>,
     /// Why the script's text decodes nothing, when no job told it yet.
     untold: Option<String>,
+    /// The jobs of this text that did not end done.
+    unsettled: Vec<JobId>,
 }
 
 /// The store of `session` and the runs of its tapes, by their starts.
@@ -142,6 +148,7 @@ impl Following {
             decoded: Vec::new(),
             stale: Vec::new(),
             untold: None,
+            unsettled: Vec::new(),
         }
     }
 
@@ -181,14 +188,14 @@ impl Following {
         let moved = core::mem::replace(&mut self.stores, stores) != stores;
         for old in self.decoded.extract_if(.., |old| moved || !runs.contains(&old.input) || has_more(&captures, old)) {
             // in another store the run may never have come along
-            if let Err(error) = drop_output(&captures, &old)
+            if let Err(error) = drop_output(session, &captures, &old)
                 && !moved
             {
                 marks::project_failed("cleared of a decoded track", &error);
             }
         }
         if moved {
-            self.drop_stale(&captures, |_| true);
+            self.drop_stale((session, &captures), |_| true);
         }
     }
 
@@ -199,9 +206,10 @@ impl Following {
             tracks: turn.tracks.clone(),
             output: None,
             read: None,
+            added: Arc::default(),
         };
         self.plan.shared.halt.take(Why::Stopped);
-        let (how, pass) = match self.begin(&turn).await {
+        let (how, pass) = match self.begin(&turn, &decoded.added).await {
             Ok(pass) => {
                 decoded.output = Some(pass.run());
                 self.replace(&turn).await;
@@ -213,20 +221,27 @@ impl Following {
             // a script's `finish` is not run for a decoding that was ended
             self.plan.shared.halt.ask(Why::Stopped);
         }
-        let how = self.end((&turn, how), pass, &mut decoded).await;
+        let how = self.end((&turn, how), pass, &mut decoded, stopped).await;
+        if !matches!(how, How::Done) {
+            self.unsettled.push(turn.job);
+        }
         self.decoded.push(decoded);
         how
     }
 
-    async fn begin(&self, turn: &Turn) -> Result<Pass, How> {
+    async fn begin(&self, turn: &Turn, added: &Arc<AtomicU64>) -> Result<Pass, How> {
         let session = self.session.upgrade().ok_or(How::Over)?;
         let nonce = session.tapes().take_nonce();
         let (captures, recipe) = (turn.captures.clone(), self.plan.recipe.clone());
         let (run, tracks) = (turn.run, turn.tracks.clone());
         let counts = Arc::clone(&self.plan.shared.counts);
+        let pay = self.plan.script.is_some().then(|| counting(self.session.clone(), Arc::clone(added)));
         let begun = blocking(&*session.tasks, TASK, move || {
             let mut pass = Pass::begin(&captures, &recipe, (run, &tracks), nonce)?;
             pass.count_into(counts);
+            if let Some(pay) = pay {
+                pass.pay_with(pay);
+            }
             Ok::<_, DecodeError>(pass)
         });
         match begun.await {
@@ -264,15 +279,7 @@ impl Following {
                     pass = back;
                     stepped
                 }
-                Ok((back, Err(error))) => {
-                    // a script stopped for it ends with an error
-                    let how = if is_over(stopped) || is_left(&session) {
-                        How::Over
-                    } else {
-                        self.failed(&session, turn, &error)
-                    };
-                    return (how, Some(back));
-                }
+                Ok((back, Err(error))) => return (self.failed((&session, turn), stopped, error.to_string()), Some(back)),
                 Err(error) => return (How::Failed(error.to_string()), None),
             };
             decoded.read = Some(stepped.read);
@@ -334,21 +341,35 @@ impl Following {
         turn.stop.asked().then_some(How::Cancelled)
     }
 
-    /// What the failure `error` of a step means: a store that closed under it is no failure.
-    fn failed(&self, session: &Session, turn: &Turn, error: &DecodeError) -> How {
-        self.stop_of(session, turn).unwrap_or_else(|| How::Failed(error.to_string()))
+    /// What the failure `error` of the decoder means: a script that was stopped ends with one, and a store that closed
+    /// under it is no failure.
+    fn failed(&self, (session, turn): (&Session, &Turn), stopped: &mut oneshot::Receiver<()>, error: String) -> How {
+        if is_over(stopped) || is_left(session) {
+            return How::Over;
+        }
+        self.stop_of(session, turn).unwrap_or(How::Failed(error))
     }
 
     /// Closes `pass` and ends the job of `turn` as `how` says; how it ended after that.
-    async fn end(&self, (turn, how): (&Turn, How), pass: Option<Pass>, decoded: &mut Decoded) -> How {
+    async fn end(
+        &self,
+        (turn, how): (&Turn, How),
+        pass: Option<Pass>,
+        decoded: &mut Decoded,
+        stopped: &mut oneshot::Receiver<()>,
+    ) -> How {
         let Some(session) = self.session.upgrade() else { return How::Over };
         let finished = match pass {
-            Some(pass) => blocking(&*session.tasks, TASK, move || pass.finish().map_err(|error| error.to_string())).await,
+            Some(pass) => {
+                // a script's `finish` may not end by itself either
+                let finish = blocking(&*session.tasks, TASK, move || pass.finish().map_err(|error| error.to_string()));
+                self.watched(finish, (&session, turn), stopped).await
+            }
             None => Ok(Ok(())),
         };
         let finished = finished.unwrap_or_else(|error| Err(error.to_string()));
         let how = match (how, finished) {
-            (How::Done, Err(error)) => How::Failed(error),
+            (How::Done, Err(error)) => self.failed((&session, turn), stopped, error),
             (how, _) => how,
         };
         if matches!(how, How::Failed(_)) {
@@ -371,7 +392,7 @@ impl Following {
         let captures = session.tapes().captures().clone();
         let mut failed = Ok(());
         for decoded in self.decoded.iter().chain(&self.stale) {
-            failed = failed.and(drop_output(&captures, decoded).map_err(|error| error.to_string()));
+            failed = failed.and(drop_output(session, &captures, decoded).map_err(|error| error.to_string()));
         }
         if moved { Ok(()) } else { failed }
     }
@@ -407,6 +428,7 @@ pub(super) async fn follow(
                 following.forgotten();
                 break;
             }
+            following.forget_jobs(&session);
             rests = matches!(next, Next::Rests);
             session.note(ChangeKind::Sources);
         }
@@ -504,11 +526,6 @@ async fn wait(session: Arc<Session>, stopped: &mut oneshot::Receiver<()>) {
 fn has_more(captures: &Captures, old: &Decoded) -> bool {
     let held = items_held(captures, old.input, &old.tracks);
     old.read.is_some_and(|read| matches!(held, Ok(Some(held)) if held > read))
-}
-
-/// Drops the run of what was made of `decoded`.
-fn drop_output(captures: &Captures, decoded: &Decoded) -> Result<(), sw_capture::CaptureError> {
-    decoded.output.map_or(Ok(()), |output| captures.drop_run(output))
 }
 
 #[cfg(test)]
