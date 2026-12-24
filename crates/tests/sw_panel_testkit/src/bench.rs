@@ -38,6 +38,13 @@ pub struct Opened {
     cx: Context,
 }
 
+impl Opened {
+    /// The person takes the panel to the window of `ctx`, as the app tells it; the harness still draws it.
+    pub fn move_to(&mut self, ctx: &egui::Context) {
+        self.widget.moved(ctx);
+    }
+}
+
 impl Bench {
     /// A session with a dongle as it comes up.
     ///

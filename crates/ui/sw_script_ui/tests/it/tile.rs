@@ -3,6 +3,8 @@
 use crate::bench::{Session, TEXT, is_disabled, mask_version, write};
 use egui::{Key, Modifiers};
 use egui_kittest::kittest::{By, Queryable as _};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use sw_panel_testkit::{shows, snapshot_options, texts, until};
 use sw_script_api::{ScriptRunStateOwned, ScriptUse};
 use sw_script_ui::ScriptWidget;
@@ -372,4 +374,20 @@ fn an_app_without_a_language_says_why_instead_of_the_tile() {
     h.run_steps(3);
     assert!(h.query_by_label_contains("this app runs no scripts").is_some(), "the reason");
     assert!(h.query_by_label_contains("New").is_none(), "and nothing that would be refused");
+}
+
+#[test]
+fn a_tile_taken_to_another_window_wakes_that_one() {
+    let session = Session::start();
+    let script = session.script("notes", ScriptUse::Program, "print(1);");
+    let mut h = session.opened(script);
+    let other = egui::Context::default();
+    let woken = Arc::new(AtomicBool::new(false));
+    let wakes = Arc::clone(&woken);
+    other.set_request_repaint_callback(move |_| wakes.store(true, Ordering::Relaxed));
+    h.state_mut().move_to(&other);
+    // coming to a window may ask it for a frame of its own
+    woken.store(false, Ordering::Relaxed);
+    session.agent_writes(script, "print(2);");
+    until(&mut h, "the other window's frame", |_| woken.load(Ordering::Relaxed));
 }
