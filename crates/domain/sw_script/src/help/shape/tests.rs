@@ -73,7 +73,7 @@ fn a_length_from_a_device_is_bounded() {
     let Value::List(elements) = Shape::of(&doc).example() else {
         panic!("a list")
     };
-    assert_eq!(elements.len(), WRITTEN_ITEMS_MAX);
+    assert_eq!(elements.len(), usize::from(WRITTEN_ITEMS_MAX.get()));
     assert_eq!(elements[0], Value::Integer(3), "1 is below the range");
 }
 
@@ -98,5 +98,5 @@ fn lists_of_lists_have_one_limit_together() {
     let doc = nested(nested(nested(json!({ "type": "integer" }))));
     let example = Shape::of(&doc).example();
     assert!(count(&example) <= WRITTEN_VALUES_MAX, "{} values", count(&example));
-    assert!(count(&example) > WRITTEN_ITEMS_MAX, "it is no empty list");
+    assert!(count(&example) > usize::from(WRITTEN_ITEMS_MAX.get()), "it is no empty list");
 }
