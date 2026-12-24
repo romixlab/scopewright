@@ -85,6 +85,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A sound card on another port goes on with its tracks; with another format it gets new ones (REC-19).
 - Record an input, Record again on a track, Ctrl+R and a sound card's Record open the Record panel (REC-20).
 - Name, tick, format, tracks and set-up of an input stay with its device over restarts and projects (REC-22).
+- On a device's page, the browser's tab says "Scopewright" before the page's title and shows the app's icon (PLAT-6).
 - `session.sources.missing` tells which devices and parts have no sources, and why (AI-7).
 
 ### Changed
