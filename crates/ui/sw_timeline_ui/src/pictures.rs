@@ -2,6 +2,9 @@
 //!
 //! A copy is made as the window opens and shares nothing with the view on screen but the store: the view goes on, plays
 //! or records, and the picture shows what the person saw. The window draws the copy in an egui context of its own.
+//!
+//! The view may move to another OS window meanwhile, which has a context and a thread of its own: so a copy keeps no
+//! context of a window, and what it drew in is made anew where the context is another.
 
 use crate::drawn::{CLOCK_NAME, Chosen, Drawn, Now, project_colours};
 use crate::facts::Facts;
@@ -28,6 +31,7 @@ use sw_capture::{Tick, TickSpan};
 use sw_commands::Commands;
 use sw_export_ui::{PictureFact, PictureRequest, PictureWindow, Readiness};
 use sw_jobs::heads::Head;
+use sw_panels::{Api, Home};
 use ve_theme::menu::LinkButton;
 use ve_widget::context::Context;
 
@@ -36,8 +40,8 @@ const ENTRY: &str = "picture";
 /// The passes after which the lanes of a running recording are taken as they are: its store never comes to rest.
 const LIVE_PASSES: u32 = 300;
 
-/// A copy of a view that draws itself off screen.
-pub(crate) trait Drawing {
+/// A copy of a view that draws itself off screen; it goes with its view to a window on another thread.
+pub(crate) trait Drawing: Send {
     /// Draws the whole of `ui` and says whether it has loaded all it shows. The context of `ui` changes with each
     /// picture; `gpu` makes what draws through the GPU in it.
     fn draw(&mut self, ui: &mut egui::Ui, gpu: &dyn Fn() -> Option<GpuLanes>) -> Readiness;
@@ -45,25 +49,37 @@ pub(crate) trait Drawing {
 
 /// Transient: the picture window of a view with the copy it draws. One at a time: it lies over the whole app.
 #[derive(Default)]
-pub(crate) struct Pictures(Option<(PictureWindow, Box<dyn Drawing>)>);
+pub(crate) struct Pictures {
+    api: Option<Api>,
+    /// The OS window the view is in, whose GPU draws the picture.
+    home: Home,
+    open: Option<(PictureWindow, Box<dyn Drawing>)>,
+}
 
 impl Pictures {
-    /// Opens the window that asks how the picture of `view` is made.
-    pub(crate) fn open(&mut self, request: PictureRequest, view: Box<dyn Drawing>) {
-        self.0 = Some((PictureWindow::new(request), view));
+    /// Takes what the window needs from the widgets' context `cx`; `home` is the OS window of the view.
+    pub(crate) fn init(&mut self, cx: &Context, home: &Home) {
+        self.api = sw_panels::api(cx, home);
+        self.home = home.clone();
     }
 
-    /// Shows the window, if one is open, through the widgets' context `cx`.
-    pub(crate) fn show(&mut self, ctx: &egui::Context, cx: &Context) {
-        let Some((window, view)) = &mut self.0 else { return };
-        let Some(api) = sw_panels::api(cx) else { return };
-        let state = sw_panels::render_state(cx);
-        let open = window.show(ctx, (&api, state.as_ref()), &mut |ui, state| {
+    /// Opens the window that asks how the picture of `view` is made.
+    pub(crate) fn open(&mut self, request: PictureRequest, view: Box<dyn Drawing>) {
+        self.open = Some((PictureWindow::new(request), view));
+    }
+
+    /// Shows the window, if one is open, in the OS window of `ctx`, where the view just drew.
+    pub(crate) fn show(&mut self, ctx: &egui::Context) {
+        let (Some((window, view)), Some(api)) = (&mut self.open, &self.api) else {
+            return;
+        };
+        let state = self.home.render_state();
+        let open = window.show(ctx, (api, state.as_ref()), &mut |ui, state| {
             let ctx = ui.ctx().clone();
             view.draw(ui, &|| GpuLanes::new(&ctx, Some(state)).ok())
         });
         if !open {
-            self.0 = None;
+            self.open = None;
         }
     }
 
@@ -71,7 +87,7 @@ impl Pictures {
     /// what else was chosen.
     pub(crate) fn frame(
         &mut self,
-        (ui, cx): (&egui::Ui, &Context),
+        ui: &egui::Ui,
         (commands, heads, now): (&Commands, &Heads, Now),
         drawn: &Drawn,
         mut chosen: Chosen,
@@ -85,7 +101,7 @@ impl Pictures {
                 Err(error) => sw_panels::notice::raise(ui.ctx(), "No picture", error),
             }
         }
-        self.show(ui.ctx(), cx);
+        self.show(ui.ctx());
         chosen
     }
 }
@@ -249,9 +265,7 @@ impl Drawing for Lanes {
         };
         let (rect, theme) = (ui.available_rect_before_wrap(), lane_theme(ui));
         let lanes = built.lanes.as_mut().map(|lanes| lanes as &mut dyn SurfaceProvider);
-        let shown = built
-            .timeline
-            .show_with(ui, rect, &theme, &mut built.view, &mut built.layout, &frame, lanes, None);
+        let shown = built.timeline.show_with(ui, rect, &theme, &mut built.view, &mut built.layout, &frame, lanes, None);
         // a lane's height and head are known once it was drawn: what they change shows in the next pass
         let moved = built.facts.give(&mut built.timeline, &self.store, &self.texts);
         let whole = built.timeline.settled() && !built.timeline.bins_pending();
@@ -336,7 +350,9 @@ impl Drawing for Path {
         if self.built.as_ref().is_none_or(|(ctx, ..)| ctx != ui.ctx()) {
             self.built = self.build(rect.size()).map(|view| (ui.ctx().clone(), view, gpu()));
         }
-        let Some((_, view, lanes)) = &mut self.built else { return Readiness::Waiting };
+        let Some((_, view, lanes)) = &mut self.built else {
+            return Readiness::Waiting;
+        };
         let beams = lanes.as_mut().map(|lanes| lanes as &mut dyn BeamProvider);
         let theme = lane_theme(ui);
         view.show(ui, rect, (&theme, beams), None);

@@ -37,7 +37,14 @@ pub(crate) fn delete(captures: &Captures, id: EntryRef) -> Result<(), CaptureErr
 
 /// A user item `id` about the whole project, holding `payload`.
 pub(crate) fn item(id: EntryRef, payload: TypedItemOwned) -> UserItemOwned {
-    UserItemOwned { id, anchors: Vec::new(), parent: None, payload, based_on: None }
+    UserItemOwned {
+        id,
+        anchors: Vec::new(),
+        parent: None,
+        payload,
+        based_on: None,
+        attachments: Vec::new(),
+    }
 }
 
 /// The item of type `path` of crate `krate` in the project of `state`, and its bytes; `None` for a project with none.

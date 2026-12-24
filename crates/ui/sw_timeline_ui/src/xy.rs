@@ -6,6 +6,9 @@
 //! the tube chosen beside it, over a grid. The look (module `xy_look`) is saved with the view, and commands change it.
 //! While the run records, each frame reads and draws only the samples the path grew by.
 
+#[cfg(not(target_arch = "wasm32"))]
+mod picture;
+
 use crate::linked::{self, Follow};
 use crate::xy_look::Look;
 use eventfull_gpu::GpuLanes;
@@ -402,23 +405,6 @@ impl XyWidget {
         }
     }
 
-    /// Offers the picture of the view just drawn in its menu (TL-61), and shows the window that asks for it.
-    #[cfg(not(target_arch = "wasm32"))]
-    fn picture(&mut self, (ctx, cx): (&egui::Context, &Context), (commands, captures): (&Commands, &Captures)) {
-        let drawn = self.shown.as_ref().and_then(|shown| Some((&shown.view, &shown.response.as_ref()?.response)));
-        if let Some((view, response)) = drawn {
-            let off = view.path().is_none().then_some("The view shows no path yet");
-            let size = response.rect.size();
-            if crate::pictures::menu(response, off)
-                && let Some(path) = crate::pictures::Path::of(ctx, captures.clock(), (view, size))
-            {
-                let project = self.follow.owner(commands).map_or_else(|| commands.session_name(), |owner| owner.name);
-                self.pictures.open(path.request(&project, size), Box::new(path));
-            }
-        }
-        self.pictures.show(ctx, cx);
-    }
-
     /// What drawing the path took in the last frame.
     pub fn cost(&self) -> Option<XyCost> {
         Some(self.shown.as_ref()?.view.cost())
@@ -507,6 +493,8 @@ impl Widget for XyWidget {
         self.home = Home::of(cx);
         self.follow.init(&self.home);
         self.logic(cx);
+        #[cfg(not(target_arch = "wasm32"))]
+        self.pictures.init(cx, &self.home);
     }
 
     fn moved(&mut self, ctx: &egui::Context) {
@@ -575,9 +563,9 @@ impl Widget for XyWidget {
         }
         if let Some(shown) = &mut self.shown {
             shown.ui(ui, self.look.get_or_insert_with(|| first_look(&self.follow, &commands)));
+            #[cfg(not(target_arch = "wasm32"))]
+            self.picture(ui.ctx(), (&commands, &captures));
         }
-        #[cfg(not(target_arch = "wasm32"))]
-        self.picture((ui.ctx(), cx), (&commands, &captures));
         linked::drew(ui.ctx(), clock);
     }
 

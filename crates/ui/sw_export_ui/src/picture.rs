@@ -36,6 +36,13 @@ const NO_FILES: Option<&str> = Some("A web page writes no files");
 #[cfg(not(target_arch = "wasm32"))]
 const NO_FILES: Option<&str> = None;
 
+/// The window goes with its view to an OS window on another thread.
+#[cfg(not(target_arch = "wasm32"))]
+const _: () = {
+    const fn sendable<T: Send>() {}
+    sendable::<PictureWindow>();
+};
+
 /// What a view offers as a picture.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PictureRequest {
@@ -268,7 +275,7 @@ impl PictureWindow {
         draw: &mut dyn FnMut(&mut Ui, &RenderState) -> Readiness,
     ) -> Result<Stage, String> {
         let words = |error: PictureError| error.to_string();
-        let now = ctx.input(|input| input.time);
+        let now = core::time::Duration::try_from_secs_f64(ctx.input(|input| input.time)).unwrap_or_default();
         let Some(painted) = offscreen.layout(now, draw).map_err(words)? else {
             return Ok(Stage::Layout(offscreen));
         };
