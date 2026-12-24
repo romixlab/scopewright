@@ -407,6 +407,7 @@ impl sw_script_api::Scripts for ScriptsArea<'_> {
                 used_as: ready.text.info.used_as,
                 actor,
                 started_by,
+                on: ScriptRunOn::Session,
             },
             text: ready.text.text.to_string(),
             language: ready.language,

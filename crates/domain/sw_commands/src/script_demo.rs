@@ -228,6 +228,7 @@ pub(crate) async fn run(process: &Arc<Process>, cx: &CallContext, spec: ScriptRu
             // the caller's session knows no actor of the demo's
             actor: me.id,
             started_by: me.id,
+            on: ScriptRunOn::Demo,
         },
         text: text.text.to_string(),
         language,

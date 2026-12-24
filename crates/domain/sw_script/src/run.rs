@@ -70,6 +70,8 @@ pub struct RunOf {
     pub actor: ActorId,
     /// Who started it.
     pub started_by: ActorId,
+    /// Where it runs.
+    pub on: ScriptRunOn,
 }
 
 /// All a run starts with.
@@ -231,6 +233,7 @@ impl Run {
             steps: shown.steps,
             lines: shown.output.printed(),
             left_on: shown.left_on.list(),
+            on: self.of.on,
         }
     }
 }
