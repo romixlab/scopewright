@@ -9,17 +9,20 @@ use ww_si::Bytes;
 pub enum ConfineError {
     /// The system refused a limit, or did not say how much memory is in use.
     Limit(io::Error),
-    /// Landlock refused its rules.
-    #[cfg(target_os = "linux")]
-    Landlock(landlock::RulesetError),
+    /// The last argument is not the number of the host's process: [start](crate::start) did not start this program.
+    NoHost,
+    /// The system refused what closes files, network and other programs, or the host has ended.
+    #[cfg(unix)]
+    System(eventfull_module_host::ConfineError),
 }
 
 impl fmt::Display for ConfineError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Limit(error) => write!(f, "the process could not be limited: {error}"),
-            #[cfg(target_os = "linux")]
-            Self::Landlock(error) => write!(f, "the process could not be confined: {error}"),
+            Self::NoHost => f.write_str("the app starts this program, nobody else"),
+            #[cfg(unix)]
+            Self::System(error) => write!(f, "the process could not be confined: {error}"),
         }
     }
 }
@@ -28,8 +31,9 @@ impl core::error::Error for ConfineError {
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Limit(error) => Some(error),
-            #[cfg(target_os = "linux")]
-            Self::Landlock(error) => Some(error),
+            Self::NoHost => None,
+            #[cfg(unix)]
+            Self::System(error) => Some(error),
         }
     }
 }
@@ -39,10 +43,8 @@ impl core::error::Error for ConfineError {
 pub enum MemoryHeld {
     /// The limits this process set on itself.
     Itself,
-    /// The job object its host put it in.
+    /// Its host: by the job object it put this process in, or by looking at its size now and then.
     Host,
-    /// Nobody: this system documents no such limit.
-    Nobody,
 }
 
 /// This process after [confine].
@@ -53,28 +55,27 @@ pub struct Confined {
     memory: std::fs::File,
 }
 
-/// Takes files, the network and core dumps from this process, as far as the system can. Threads started later are
-/// confined too, those that run already are not, so call it first.
+/// Takes files, network, other programs and core dumps from this process, as far as the system can.
+///
+/// [stays_open](crate::stays_open) says what it cannot. Threads started later are confined too, those that run already
+/// are not, so call it first. From here on the process also ends with its host.
 ///
 /// # Errors
 ///
-/// [ConfineError] when the system has the means and refuses them.
+/// [ConfineError] when [start](crate::start) did not start this program, or the system has the means and refuses them.
 pub fn confine() -> Result<Confined, ConfineError> {
+    #[cfg(target_os = "linux")]
+    let memory = std::fs::File::open("/proc/self/statm").map_err(ConfineError::Limit)?;
     #[cfg(unix)]
     {
-        use rustix::process::{Resource, Rlimit, setrlimit};
-        // a program that runs out of memory aborts: no file of its memory is left on the disk
-        let none = Rlimit { current: Some(0), maximum: Some(0) };
-        setrlimit(Resource::Core, none).map_err(|error| ConfineError::Limit(error.into()))?;
+        let last = std::env::args_os().next_back();
+        let host = last.and_then(|arg| arg.to_str()?.parse().ok()).ok_or(ConfineError::NoHost)?;
+        eventfull_module_host::confine_self(&crate::open::nothing(), host).map_err(ConfineError::System)?;
     }
-    #[cfg(target_os = "linux")]
-    {
-        let memory = std::fs::File::open("/proc/self/statm").map_err(ConfineError::Limit)?;
-        linux::shut_in().map_err(ConfineError::Landlock)?;
-        Ok(Confined { memory })
-    }
-    #[cfg(not(target_os = "linux"))]
-    Ok(Confined {})
+    Ok(Confined {
+        #[cfg(target_os = "linux")]
+        memory,
+    })
 }
 
 impl Confined {
@@ -84,10 +85,6 @@ impl Confined {
     /// # Errors
     ///
     /// [ConfineError] when the system refuses.
-    #[cfg_attr(
-        not(target_os = "linux"),
-        expect(clippy::unused_self, clippy::unnecessary_wraps, reason = "Linux alone needs both")
-    )]
     pub fn limit_memory(&self, room: Bytes<u64>) -> Result<MemoryHeld, ConfineError> {
         #[cfg(target_os = "linux")]
         {
@@ -97,14 +94,13 @@ impl Confined {
         #[cfg(not(target_os = "linux"))]
         {
             let _ = room;
-            Ok(if cfg!(windows) { MemoryHeld::Host } else { MemoryHeld::Nobody })
+            Ok(MemoryHeld::Host)
         }
     }
 }
 
 #[cfg(target_os = "linux")]
 mod linux {
-    use landlock::{ABI, Access, AccessFs, AccessNet, Ruleset, RulesetAttr, RulesetError, Scope};
     use rustix::process::{Resource, Rlimit, setrlimit};
     use std::fs::File;
     use std::io;
@@ -114,19 +110,7 @@ mod linux {
     /// Address space over the memory itself: what allocators reserve and never touch.
     const RESERVED_MAX: Bytes<u64> = Bytes::new(1 << 30);
 
-    /// Every right Landlock knows, with no exception given: nothing is opened, connected or signalled any more. A
-    /// kernel that knows fewer enforces those.
-    pub(super) fn shut_in() -> Result<(), RulesetError> {
-        const RIGHTS: ABI = ABI::V6;
-        Ruleset::default()
-            .handle_access(AccessFs::from_all(RIGHTS))?
-            .handle_access(AccessNet::from_all(RIGHTS))?
-            .scope(Scope::from_all(RIGHTS))?
-            .create()?
-            .restrict_self()?;
-        Ok(())
-    }
-
+    /// The address space is limited too: memory shared with nobody yet counts there alone.
     pub(super) fn limit(memory: &File, room: Bytes<u64>) -> io::Result<()> {
         let (space, data) = in_use(memory)?;
         let room = room.get();

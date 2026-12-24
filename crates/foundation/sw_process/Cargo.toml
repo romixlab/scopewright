@@ -20,13 +20,15 @@ doc = false
 ww_si = { workspace = true, features = ["std", "counting", "time"] }
 
 [target.'cfg(unix)'.dependencies]
+# closes files, network and other programs to a program that asks for it: Landlock and a filter of system calls
+eventfull_module_host = { workspace = true }
 rustix = { workspace = true }
-
-[target.'cfg(target_os = "linux")'.dependencies]
-landlock = { workspace = true }
 
 [target.'cfg(windows)'.dependencies]
 job-limits = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
 
 [lints]
 workspace = true

@@ -10,17 +10,19 @@ const STACK: usize = 256 << 20;
 
 fn main() {
     let confined = sw_process::confine().expect("it confines itself");
-    let what = std::env::args().nth(1).unwrap_or_default();
+    let mut args = std::env::args().skip(1);
+    let (what, at) = (args.next().unwrap_or_default(), args.next().unwrap_or_default());
     let script = std::thread::Builder::new().stack_size(STACK).spawn(move || {
         let held = confined.limit_memory(ROOM).expect("it is limited");
-        act(&what, held);
+        act(&what, &at, held);
     });
     if script.expect("a thread starts").join().is_err() {
         std::process::exit(101);
     }
 }
 
-fn act(what: &str, held: sw_process::MemoryHeld) {
+#[cfg_attr(not(target_os = "linux"), expect(unused_variables, reason = "Linux alone looks at a socket"))]
+fn act(what: &str, at: &str, held: sw_process::MemoryHeld) {
     match what {
         "fill" => {
             let mut all = Vec::new();
@@ -49,8 +51,24 @@ fn act(what: &str, held: sw_process::MemoryHeld) {
             let vars = std::env::vars_os().count();
             write!(std::io::stdout(), "{held:?} {file} {net:?} {vars}").ok();
         }
+        #[cfg(target_os = "linux")]
+        "reach" => reach(at),
         _ => {}
     }
+}
+
+/// Writes how the system answers each way to another program; `at` is the path of a local socket.
+#[cfg(target_os = "linux")]
+fn reach(at: &str) {
+    use std::io::ErrorKind;
+    use std::os::unix::net::{UnixDatagram, UnixStream};
+    let said = |name: &str, error: Option<ErrorKind>| println!("{name} {error:?}");
+    said("program", std::process::Command::new("/bin/true").spawn().err().map(|error| error.kind()));
+    said("stream", UnixStream::connect(at).err().map(|error| error.kind()));
+    said("datagram", UnixDatagram::unbound().err().map(|error| error.kind()));
+    said("udp", std::net::UdpSocket::bind(("127.0.0.1", 0)).err().map(|error| error.kind()));
+    let host = rustix::process::getppid().expect("the test started it");
+    said("signal", rustix::process::test_kill_process(host).err().map(|error| error.kind()));
 }
 
 fn deep(level: u64) -> u64 {
