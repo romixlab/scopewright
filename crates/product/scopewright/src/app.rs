@@ -7,10 +7,15 @@
 #[cfg(not(target_arch = "wasm32"))]
 mod agents;
 mod closed;
+mod lassoed;
 mod opened;
+mod paged;
+mod photographed;
 mod placing;
 mod quit;
 mod start;
+#[cfg(not(target_arch = "wasm32"))]
+mod updated;
 
 use eframe::egui;
 use eframe::egui_wgpu::RenderState;
@@ -26,6 +31,7 @@ use ve_theme::topbar::Logo;
 use crate::arrange::Arrangements;
 use crate::names::DISPLAY_NAME;
 use crate::pages::{self, Page, SOURCES_TOOL};
+use crate::pictures::Pictures;
 use crate::project_window::{First, Placed, ProjectWindow};
 use crate::reach::Reaching;
 use crate::session::Session;
@@ -69,6 +75,7 @@ pub fn options(build: BuildInfo) -> ShellOptions {
             "A protocol analyzer and device bench for WireWeaver devices: buses, signals, power and packets on one \
              timeline.",
         )
+        .over_windows(crate::lasso::over_tiles)
         .actions(pages::actions())
         .actions(crate::edit::actions())
         .actions(sw_session_ui::actions())
@@ -101,6 +108,10 @@ pub struct App {
     windows: Vec<ProjectWindow>,
     /// Transient: the arrangements a layout or a project saves and restores.
     arrangements: Arrangements,
+    /// Transient: the pictures agents ask for (AI-33).
+    pictures: Pictures,
+    /// Transient: the lasso no agent got yet (AI-34).
+    lassoed: Option<lassoed::Lassoed>,
     /// Transient: the projects opened anew and the layouts they kept, until they are laid out.
     opened: Vec<(SessionId, serde_json::Value)>,
     /// The shell's options, for a project window's shell.
@@ -220,16 +231,7 @@ impl App {
         // Every widget takes the session's commands and the render state from the shared context.
         let cx = sw_panels::context(session.commands().clone(), calls.clone(), (cc.egui_ctx.clone(), cc.wgpu_render_state.clone()));
         let shell = Shell::new(cc, cx, options());
-        if let Some(moved) = guard.as_ref().and_then(|g| g.recovered.as_ref()) {
-            shell.messages().push(Message::new(
-                Tone::Warn,
-                format!(
-                    "The last start failed before the window appeared: the saved state moved to {} and the app \
-                     started with defaults",
-                    moved.display()
-                ),
-            ));
-        }
+        start::tell_recovered(&shell, guard.as_ref());
         let bursts_given = layered.settings().bursts.clone();
         let session_given = (layered.settings().session, machine_ram());
         let commands = session.commands().clone();
@@ -242,6 +244,9 @@ impl App {
         let picker: Option<Arc<dyn Picker>> = None;
         let (arrangements, arranger) = Arrangements::new(&cc.egui_ctx);
         commands.use_arranger(arranger);
+        let (pictures, photographer) = Pictures::new(&cc.egui_ctx);
+        commands.use_photographer(photographer);
+        crate::lasso::use_commands(&cc.egui_ctx, commands.clone());
         let tabs = ProjectTabs::new(commands.caller().promises(calls.clone()));
         let dialogs = Dialogs {
             picker,
@@ -262,6 +267,8 @@ impl App {
             main,
             windows: Vec::new(),
             arrangements,
+            pictures,
+            lassoed: None,
             opened: Vec::new(),
             options,
             render_state: cc.wgpu_render_state.clone(),
@@ -311,44 +318,6 @@ impl App {
         self.tell_tiles();
     }
 
-    /// Shows the updates over `source` in the top bar's badge, Restart planning into `relaunch`, and answers the `updates` commands
-    /// from it (PLAT-48); a restart closes `ctx`'s window.
-    #[cfg(not(target_arch = "wasm32"))]
-    pub fn use_updates(&mut self, ctx: &egui::Context, source: Arc<dyn crate::updates::UpdateSource>, relaunch: ve_update::Relaunch) {
-        let commands = self.session.commands().clone();
-        self.show_updates(ctx, crate::updates::Updates::new(source, self.layered.settings().updates, relaunch, commands));
-    }
-
-    /// Shows `updates` in the top bar's badge and answers the `updates` commands from its source (PLAT-48); a restart
-    /// closes `ctx`'s window.
-    #[cfg(not(target_arch = "wasm32"))]
-    pub fn show_updates(&mut self, ctx: &egui::Context, updates: crate::updates::Updates) {
-        self.session.commands().use_updater(updates.updater(ctx));
-        self.main.updates = Some(updates);
-    }
-
-    /// Lists the one device at the WebSocket address `url`, connects it and opens its view: the device a browser page is
-    /// about (PLAT-6). Its connections run on `spawn`. One that cannot be connected is a warning, and stays listed.
-    /// The start page's demo loop does not play beside it. `told` hears once whether the view is open, or why not.
-    pub fn open_device_at(&mut self, ctx: &egui::Context, url: &str, spawn: sw_devices::Spawn, told: impl Fn(Result<(), &str>) + 'static) {
-        sw_timeline_ui::end_demo(ctx);
-        self.session.reach_device(url, spawn);
-        let api = self.session.commands().caller().promises(self.calls.clone());
-        if self.reaching.open_first(&api, Box::new(told)).is_err() {
-            self.warn(format!("{url} was not connected: another device is being connected"));
-        }
-    }
-
-    /// Opens the demo, as its button on the start page does.
-    pub fn open_demo(&mut self) {
-        self.main.tabs.open_demo();
-    }
-
-    /// Shows how the browser page draws in the Settings window, with the choice to change it (PLAT-6).
-    pub fn show_drawing(ctx: &egui::Context, drawing: crate::Drawing) {
-        crate::drawing::show(ctx, drawing);
-    }
-
     /// Shows `text` as a warning in the bottom bar's messages.
     pub fn warn(&self, text: String) {
         self.main.warn(text);
@@ -375,20 +344,9 @@ impl App {
             }
         }
         for error in self.reaching.failed() {
-            self.warn(format!("The device was not opened: {error}"));
+            self.warn(format!("The page's device: {error}"));
         }
         self.reveal_asked();
-    }
-
-    /// Opens and saves projects as files of the browser page the app runs in (PLAT-6): `files` reads what the person
-    /// picked through `picker` and gives back downloads.
-    ///
-    /// Returns what says whether a project holds unsaved changes, for the page to ask before it closes.
-    pub fn use_page(&mut self, picker: Arc<dyn Picker>, files: Arc<dyn sw_commands::PageFiles>) -> impl Fn() -> bool + use<> {
-        let commands = self.session.commands().clone();
-        commands.use_page_files(files);
-        self.use_picker(picker);
-        move || !commands.unfinished().is_empty()
     }
 
     /// Asks for a file through `picker` in place of the system's dialog, such as a test's answer, in every window.
@@ -422,6 +380,7 @@ impl App {
         }
         self.session.commands().use_session_settings(self.layered.settings().session);
         self.session.commands().use_analysis_settings(self.layered.settings().analysis);
+        self.session.commands().use_export_settings(self.layered.settings().exports);
         self.session.commands().use_agents_settings(self.layered.settings().agents());
         start::give_scripts(self.session.commands(), &self.layered);
         #[cfg(not(target_arch = "wasm32"))]
@@ -599,6 +558,9 @@ impl eframe::App for App {
         }
         let _frame = logweaver_marks::span!("app.frame", page: str = self.main.page().key());
         let ctx = ui.ctx().clone();
+        // first: its picture is one of those taken next
+        self.follow_lasso(&ctx);
+        self.take_pictures(&ctx);
         self.main.tabs.set_elsewhere(self.windowed());
         // before the desk in front changes: the project's desk is its own from its first frame on
         self.lay_out_opened(&ctx);

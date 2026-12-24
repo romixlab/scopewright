@@ -37,6 +37,8 @@ sw_spi = { workspace = true }
 sw_demo = { workspace = true }
 sw_capture_api = { workspace = true, features = ["local"] }
 sw_decode = { workspace = true }
+# the session's data written to files of other programs (FILE-15)
+sw_export = { workspace = true }
 sw_regmap = { workspace = true }
 sw_devices = { workspace = true }
 sw_devices_api = { workspace = true, features = ["local"] }
@@ -59,6 +61,7 @@ sw_session_host = { workspace = true }
 sw_settings = { workspace = true }
 # the line each port was set to, and its received chunks as spans (UART-2)
 sw_uart = { workspace = true }
+sw_picture_api = { workspace = true, features = ["local"] }
 sw_updates_api = { workspace = true, features = ["local"] }
 # the scripts of a project and their runs (SCR-1)
 sw_script = { workspace = true }

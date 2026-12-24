@@ -158,6 +158,12 @@ pub(crate) fn sound_not_placed(role: &str, error: &dyn core::fmt::Display) {
     );
 }
 
+/// An export left no file (FILE-15), because of `why`.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn export_failed(why: &str) {
+    logweaver_marks::warn!(name: "export.failed", "an export wrote no file: {why}", why: str = head(why, PATH_HEAD_MAX));
+}
+
 /// An agent's or a tool's path of a project or a sound file was refused, because of `refused`.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn path_refused(refused: &PathRefused) {

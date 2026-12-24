@@ -1,5 +1,5 @@
-//! The top bar's Edit menu: Agents, which shows the Agents panel in a floating window, and Settings, which opens the
-//! shell's Settings window as File, Settings does.
+//! The top bar's Edit menu: the lasso (AI-34), Agents, which shows the Agents panel in a floating window, and Settings,
+//! which opens the shell's Settings window as File, Settings does.
 //!
 //! While calls wait for the person, the bottom bar names how many; a click there opens the Agents window.
 
@@ -17,6 +17,9 @@ use ww_si::units::Entry;
 
 /// *Edit → Agents*: the Agents panel in a floating window.
 pub(crate) const AGENTS: &str = "edit.agents";
+
+/// *Edit → Lasso for an agent*: the person draws around what they ask about (AI-34).
+pub(crate) const LASSO: &str = "edit.lasso";
 
 /// *Edit → Settings…*: the shell's Settings window.
 pub(crate) const SETTINGS: &str = "edit.settings";
@@ -40,8 +43,17 @@ pub(crate) struct Waits {
 }
 
 /// The Edit menu's actions.
-pub(crate) fn actions() -> [Action; 2] {
+pub(crate) fn actions() -> [Action; 3] {
     [
+        Action::new(LASSO, "Lasso for an agent")
+            .group("Edit")
+            .order(5)
+            .icon("lasso")
+            .keys(&["Ctrl+Shift+L"])
+            .help(
+                "Draw around anything in any window: its picture and what lies under it go to an agent as a link on its \
+                 prompt, and you type the question. Esc cancels",
+            ),
         Action::new(AGENTS, AGENTS_TITLE)
             .group("Edit")
             .order(10)

@@ -1,0 +1,272 @@
+//! What a picture of the app shows of its timelines, as text (AI-33, AI-34): the app asks with [look_at] for an area of
+//! a window, and each timeline drawn there answers at the end of every frame until [looked] takes the answers.
+
+use crate::drawn::Drawn;
+use crate::names::track_name;
+use egui::{Id, LayerId, Rect, ViewportId, vec2};
+use eventfull_timeline::active::TimelineId;
+use eventfull_timeline::widget::{UnderItem, UnderTrack, UnderValues};
+use std::sync::Arc;
+use sw_api_types::ww_si::{Count, Nanos};
+use sw_api_types::{
+    ItemRef, ItemSeenOwned, PICTURE_CHANNELS_MAX, PICTURE_ITEMS_MAX, PICTURE_TRACKS_MAX, PictureRect, RunId, SessionId, SessionTime,
+    TimeRange, TimelineSeenOwned, TrackId, TrackRef, TrackSeenOwned, ValueRange, ValuesSeenOwned, cut_list, cut_text,
+};
+use sw_capture::eventfull_store::describe;
+use sw_capture::{ClockKey, Tick};
+use sw_commands::Commands;
+
+/// Most looks on their way at once; the oldest goes.
+const LOOKS_MAX: usize = 8;
+
+/// An area of a window to tell of.
+#[derive(Clone)]
+pub struct Look {
+    window: ViewportId,
+    /// In the window's points.
+    area: Rect,
+    /// The layer the timelines are on; `None` for those of every layer.
+    layer: Option<LayerId>,
+    /// The shape inside the area, whose items are told: whether it touches a rectangle.
+    shape: Option<Arc<Touches>>,
+}
+
+/// Whether a shape touches a rectangle.
+type Touches = dyn Fn(Rect) -> bool + Send + Sync;
+
+impl Look {
+    /// The tracks in `area` of `window`, in its points, without their items.
+    pub fn new(window: ViewportId, area: Rect) -> Self {
+        Self { window, area, layer: None, shape: None }
+    }
+
+    /// On `layer` alone.
+    pub fn on_layer(self, layer: Option<LayerId>) -> Self {
+        Self { layer, ..self }
+    }
+
+    /// Of the tracks inside a shape alone, their items too: `touches` says whether it touches a rectangle.
+    pub fn inside(self, touches: impl Fn(Rect) -> bool + Send + Sync + 'static) -> Self {
+        Self { shape: Some(Arc::new(touches)), ..self }
+    }
+}
+
+/// What an area shows of one timeline, rectangles in the window's points.
+#[derive(Clone, Debug)]
+pub struct Looked {
+    /// The project it shows.
+    pub project: SessionId,
+    lanes: Rect,
+    range: Option<TimeRange>,
+    cursor: Option<SessionTime>,
+    tracks: Vec<LookedTrack>,
+}
+
+#[derive(Clone, Debug)]
+struct LookedTrack {
+    rect: Rect,
+    seen: TrackSeenOwned,
+}
+
+/// A look waiting for its answers.
+#[derive(Clone)]
+struct Asked {
+    key: Id,
+    look: Look,
+    answers: Vec<(TimelineId, Looked)>,
+}
+
+fn asked_id() -> Id {
+    Id::new("sw_timeline_ui::looked")
+}
+
+/// Asks the timelines for what `look` shows, for [looked] with the same `key`; a second ask with it takes the first's
+/// place.
+pub fn look_at(ctx: &egui::Context, key: Id, look: Look) {
+    ctx.data_mut(|data| {
+        let all = data.get_temp_mut_or_default::<Vec<Asked>>(asked_id());
+        all.retain(|asked| asked.key != key);
+        if all.len() >= LOOKS_MAX {
+            all.remove(0);
+        }
+        all.push(Asked { key, look, answers: Vec::new() });
+    });
+}
+
+/// What the look `key` showed when each timeline there was last drawn; ends the look.
+pub fn looked(ctx: &egui::Context, key: Id) -> Vec<Looked> {
+    ctx.data_mut(|data| {
+        let all = data.get_temp_mut_or_default::<Vec<Asked>>(asked_id());
+        let at = all.iter().position(|asked| asked.key == key);
+        let answers = at.map_or_else(Vec::new, |at| all.remove(at).answers);
+        answers.into_iter().map(|(_, looked)| looked).collect()
+    })
+}
+
+/// Answers each look at the window `ui` is in from `drawn`, just drawn there.
+pub(crate) fn answer(ui: &egui::Ui, commands: &Commands, drawn: &Drawn) {
+    let window = ui.ctx().viewport_id();
+    let looks: Vec<(Id, Look)> = ui.ctx().data(|data| {
+        let all = data.get_temp::<Vec<Asked>>(asked_id()).unwrap_or_default();
+        all.into_iter()
+            .filter(|asked| asked.look.window == window)
+            .map(|asked| (asked.key, asked.look))
+            .collect()
+    });
+    for (key, look) in looks {
+        let answer = is_seen(ui, &look).then(|| of(commands, drawn, &look)).flatten();
+        let id = drawn.timeline.id();
+        ui.ctx().data_mut(|data| {
+            let all = data.get_temp_mut_or_default::<Vec<Asked>>(asked_id());
+            let Some(asked) = all.iter_mut().find(|asked| asked.key == key) else {
+                return;
+            };
+            asked.answers.retain(|(timeline, _)| *timeline != id);
+            asked.answers.extend(answer.map(|answer| (id, answer)));
+        });
+    }
+}
+
+/// Whether `look` is at `ui`: it is on the layer asked for, else not all under windows over it.
+fn is_seen(ui: &egui::Ui, look: &Look) -> bool {
+    let seen = look.area.intersect(ui.clip_rect());
+    if !seen.is_positive() {
+        return false;
+    }
+    if let Some(layer) = look.layer {
+        return layer == ui.layer_id();
+    }
+    let on_top = |at| ui.ctx().layer_id_at(at).is_none_or(|layer| layer == ui.layer_id());
+    let shares = [0.1, 0.5, 0.9];
+    shares.iter().any(|x| shares.iter().any(|y| on_top(seen.min + seen.size() * vec2(*x, *y))))
+}
+
+/// What `look` shows of `drawn`; `None` when it touches none of its lanes.
+fn of(commands: &Commands, drawn: &Drawn, look: &Look) -> Option<Looked> {
+    let lanes = drawn.timeline.bodies_rect()?;
+    let under = drawn
+        .timeline
+        .under_area(look.area, &|rect| look.shape.as_ref().is_none_or(|touches| touches(rect)));
+    let range = under.time.and_then(|(from, to)| TimeRange::new(time(from), time(to)).ok());
+    let teller = Teller { commands, drawn, look };
+    let tracks: Vec<_> = under.tracks.iter().filter_map(|under| teller.track(under)).collect();
+    (!tracks.is_empty()).then(|| Looked {
+        project: commands.focused(),
+        lanes: lanes.intersect(look.area),
+        range,
+        cursor: drawn.view.cursor().map(time),
+        tracks,
+    })
+}
+
+/// `tick` of the view's clock: the session's.
+fn time(tick: Tick) -> SessionTime {
+    SessionTime::new(Nanos::new(tick.0))
+}
+
+/// How many of `all` are past `max`, as the wire counts them.
+fn past(all: usize, max: usize) -> u32 {
+    u32::try_from(all.saturating_sub(max)).unwrap_or(u32::MAX)
+}
+
+/// Tells what lies under a look as the API's types.
+struct Teller<'a> {
+    commands: &'a Commands,
+    drawn: &'a Drawn,
+    look: &'a Look,
+}
+
+impl Teller<'_> {
+    fn track(&self, under: &UnderTrack) -> Option<LookedTrack> {
+        let timeline = &self.drawn.timeline;
+        let lane = [timeline.head_rect(under.lane), timeline.lane_rect(under.lane)]
+            .into_iter()
+            .flatten()
+            .reduce(Rect::union)?;
+        let store = self.drawn.captures.store();
+        let track = under.track.track;
+        let runs = under.track.run.map_or_else(|| sw_jobs::runs_over(store, track), |run| vec![run]);
+        let items: &[UnderItem] = if self.look.shape.is_some() { &under.items } else { &[] };
+        // a glyph of a lane that merges runs does not say which one it is of
+        let only = match *runs {
+            [run] => Some(run),
+            _ => None,
+        };
+        let clock = runs.first().and_then(|run| self.clock(TrackRef { run: *run, track }));
+        let left_out = if self.look.shape.is_some() { under.left_out } else { 0 };
+        Some(LookedTrack {
+            rect: lane.intersect(self.look.area),
+            seen: TrackSeenOwned {
+                track: cut_list(runs.iter().map(|run| TrackRef { run: *run, track })),
+                name: cut_text(&track_name(self.commands, store, track)),
+                rect: PictureRect { x: 0, y: 0, width: 0, height: 0 },
+                scale: under.scale.map(|(low, high)| ValueRange { low, high }),
+                items: cut_list(items.iter().map(|item| self.item(item, clock, only.map(|run| TrackRef { run, track })))),
+                items_left_out: Count::new(past(items.len(), PICTURE_ITEMS_MAX).saturating_add(past(left_out, 0))),
+                values: cut_list(under.values.iter().take(PICTURE_CHANNELS_MAX).map(values)),
+            },
+        })
+    }
+
+    /// The clock `track` counts.
+    fn clock(&self, track: TrackRef) -> Option<ClockKey> {
+        let described = self.drawn.captures.store().described(track.run).ok()?;
+        let def = described.tracks.values().find(|def| describe::track_def_id(def) == track.track)?;
+        Some(described.clocks.get(&def.clock.get())?.key())
+    }
+
+    fn item(&self, under: &UnderItem, clock: Option<ClockKey>, track: Option<TrackRef>) -> ItemSeenOwned {
+        // an item whose clock no map ties to the session's has no session time
+        let on = |tick| self.drawn.captures.on_session((clock?, tick)).ok().flatten().map(time);
+        let range = on(under.start)
+            .zip(on(under.end))
+            .and_then(|(start, end)| TimeRange::new(start, end.max(start)).ok());
+        let first = track.zip(under.ordinals.as_ref());
+        ItemSeenOwned {
+            first: first.map(|(track, ordinals)| item(track.run, track, ordinals.start)),
+            count: Count::new(under.count),
+            range,
+            text: cut_text(&under.text),
+        }
+    }
+}
+
+fn item(run: RunId, track: TrackRef, ordinal: u64) -> ItemRef {
+    ItemRef { run, track: track.track, ordinal }
+}
+
+fn values(under: &UnderValues) -> ValuesSeenOwned {
+    ValuesSeenOwned {
+        channel: u16::try_from(under.channel).unwrap_or(u16::MAX),
+        name: under.name.as_deref().map(cut_text),
+        range: ValueRange { low: under.low, high: under.high },
+        first: under.first,
+        last: under.last,
+    }
+}
+
+impl Looked {
+    /// Where the lane of `track` is, with its head, in the window's points, and what it is called; `None` when it is not
+    /// on screen.
+    pub fn lane(&self, track: TrackId) -> Option<(Rect, &str)> {
+        let is_it = |of: &&LookedTrack| of.seen.track.iter().any(|at| at.track == track);
+        self.tracks.iter().find(is_it).map(|found| (found.rect, found.seen.name.as_str()))
+    }
+
+    /// What the picture `at` places shows of it: `at` gives a rectangle of the window on the picture, `None` off it.
+    /// `None` when none of its tracks is on the picture.
+    pub fn told(self, at: impl Fn(Rect) -> Option<PictureRect>) -> Option<TimelineSeenOwned> {
+        let on = |of: LookedTrack| Some(TrackSeenOwned { rect: at(of.rect)?, ..of.seen });
+        let tracks: Vec<_> = self.tracks.into_iter().filter_map(on).collect();
+        let whole = tracks.first()?.rect;
+        Some(TimelineSeenOwned {
+            project: self.project,
+            // a picture of heads alone shows no lanes
+            rect: at(self.lanes).unwrap_or(PictureRect { width: 0, height: 0, ..whole }),
+            range: at(self.lanes).and(self.range),
+            cursor: self.cursor,
+            tracks_left_out: Count::new(past(tracks.len(), PICTURE_TRACKS_MAX)),
+            tracks: cut_list(tracks),
+        })
+    }
+}

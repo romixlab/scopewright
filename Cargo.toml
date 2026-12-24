@@ -23,6 +23,8 @@ egui-wgpu = { version = "0.36", default-features = false }
 # Its backend on the web, where eframe's defaults are off
 wgpu = { version = "30", default-features = false }
 serde = { version = "1", default-features = false, features = ["derive", "std"] }
+# a picture in an MCP answer (AI-33)
+base64 = { version = "0.23", default-features = false, features = ["alloc"] }
 # The command line of scopewright: clap, and vhrd_cli's completion with live values, colour and error line
 clap = { version = "4.6", default-features = false, features = [
     "std",
@@ -65,6 +67,8 @@ ve_dash = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = fa
 # the launcher of an installed release (CHR-50): plain std, so it starts fast every time the app does
 ve_gpu = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 ve_launch = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
+# pictures of the app's windows from their own frame, and the lasso (AI-33, AI-34)
+ve_picture = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 # the kept release folders and state.toml of an install, written by `scopewright self` (PLAT-52)
 ve_release = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
 ve_native = { git = "https://github.com/vhrdtech/vhrd_egui", default-features = false }
@@ -129,6 +133,9 @@ eventfull_histogram = { git = "https://github.com/vhrdtech/eventfull", default-f
 eventfull_series_op = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 # The events of a track as a table, one row per event, linked to the timeline (TL-18)
 eventfull_table = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+# Every export's base (FILE-15): sources, formats, the job that writes a file whole or not at all; and a workbook's writer
+eventfull_export_base = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+eventfull_export_xlsx = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 # A track's definition on a tape, and the versions of the item types it names
 ww_tape = { git = "https://github.com/vhrdtech/ww_tape", default-features = false }
 # The key and the layout of a device stream's track, from the device's API
@@ -210,6 +217,8 @@ signal-hook = { version = "0.4", default-features = false, features = ["iterator
 rustix = { version = "1", default-features = false, features = ["std", "process"] }
 # The texts of Codex's settings, given on its command line (AI-26)
 toml = { version = "1", default-features = false, features = ["std", "serde", "display"] }
+# Reads a workbook back in the tests of the exports: another implementation than the writer (FILE-15)
+calamine = { version = "0.40", default-features = false }
 # Scratch folders in tests
 tempfile = { version = "3", default-features = false }
 # a test pair of release keys, as minisign makes them
@@ -245,6 +254,7 @@ sw_actors_api = { path = "crates/contracts/sw_actors_api", default-features = fa
 sw_actors_ui = { path = "crates/ui/sw_actors_ui" }
 sw_agent = { path = "crates/domain/sw_agent" }
 sw_agent_ui = { path = "crates/ui/sw_agent_ui" }
+sw_export_ui = { path = "crates/ui/sw_export_ui" }
 sw_adc = { path = "crates/domain/sw_adc" }
 sw_api = { path = "crates/contracts/sw_api", default-features = false }
 sw_api_types = { path = "crates/contracts/sw_api_types", default-features = false }
@@ -289,6 +299,7 @@ sw_script = { path = "crates/domain/sw_script" }
 sw_script_rhai = { path = "crates/domain/sw_script_rhai" }
 sw_script_ui = { path = "crates/ui/sw_script_ui" }
 sw_script_api = { path = "crates/contracts/sw_script_api", default-features = false }
+sw_picture_api = { path = "crates/contracts/sw_picture_api", default-features = false }
 sw_updates_api = { path = "crates/contracts/sw_updates_api", default-features = false }
 sw_link = { path = "crates/domain/sw_link" }
 sw_log = { path = "crates/domain/sw_log" }
@@ -307,6 +318,7 @@ sw_regmap_ui = { path = "crates/ui/sw_regmap_ui" }
 sw_serve = { path = "crates/faces/sw_serve" }
 sw_session = { path = "crates/domain/sw_session" }
 sw_session_host = { path = "crates/domain/sw_session_host" }
+sw_export = { path = "crates/domain/sw_export" }
 sw_sound = { path = "crates/domain/sw_sound" }
 sw_sound_take = { path = "crates/domain/sw_sound_take" }
 sw_session_api = { path = "crates/contracts/sw_session_api", default-features = false }

@@ -6,6 +6,7 @@
 //! leaves the last one's spectrum, its heading saying so. The FFT runs on the session's pool for blocking work, never
 //! on the UI's thread.
 
+mod export;
 mod plot;
 
 use crate::linked::{self, Bound, Follow};
@@ -175,8 +176,8 @@ struct Shown {
     name: String,
     /// Whether the series is a sound, whose two channels are left and right.
     sound: bool,
-    /// What it was asked of.
-    target: Target,
+    /// What it was asked of, and how it was computed.
+    ask: Ask,
 }
 
 /// The Spectrum view widget.
@@ -214,6 +215,9 @@ pub struct SpectrumWidget {
     /// Transient: why the last computation failed, until one goes through.
     #[serde(skip)]
     failed: Option<String>,
+    /// Transient: the export of what it shows.
+    #[serde(skip)]
+    export: export::Export,
 }
 
 impl SpectrumWidget {
@@ -235,7 +239,7 @@ impl SpectrumWidget {
 
     /// What the span shown is to the timeline: its selection, or the last one once that is cleared or, held, another.
     fn source(&self) -> &'static str {
-        let shown = self.shown.as_ref().map(|shown| shown.target);
+        let shown = self.shown.as_ref().map(|shown| shown.ask.target);
         if self.computing.is_some() || self.selected == shown {
             "Selection"
         } else {
@@ -302,7 +306,7 @@ impl SpectrumWidget {
         let (Some(api), Some(commands)) = (&self.api, &self.commands) else {
             return;
         };
-        let name = crate::spans::track_name(commands, captures.store(), target.track.track);
+        let name = crate::names::track_name(commands, captures.store(), target.track.track);
         self.computing = Some(compute(api, commands.clone(), captures.clone(), (ask, name)));
         self.asked = Some(ask);
     }
@@ -321,8 +325,9 @@ impl SpectrumWidget {
         self.computing = None;
     }
 
-    fn body(&mut self, ui: &mut egui::Ui) {
-        plot::toolbar(ui, &mut self.look, self.computing.is_some());
+    fn body(&mut self, ui: &mut egui::Ui, (commands, captures): (&Commands, &Captures)) {
+        let off = export::off(self.shown.as_ref(), (commands, captures));
+        let mut take = plot::toolbar(ui, &mut self.look, (self.computing.is_some(), off));
         if let Some(failed) = &self.failed {
             ve_theme::props::notice(ui, Tone::Crit, format!("The spectrum could not be computed: {failed}"));
         }
@@ -333,7 +338,8 @@ impl SpectrumWidget {
                  too long to read whole, in pieces spread evenly over it; the sample rate; and how many frames of the \
                  FFT the level is averaged over.";
             Tip::new("Spectrum").text(about).show(ve_theme::props::hint(ui, heading));
-            plot::spectrum_plot(ui, (spectrum, sound), self.look);
+            let plot = plot::spectrum_plot(ui, (spectrum, sound), self.look);
+            take = take.or(export::menu(&plot, off));
         } else if let Some(shown) = &self.shown {
             let text = format!("The selection holds too little of {} for a spectrum.", shown.name);
             ve_theme::props::hint(ui, text);
@@ -343,6 +349,9 @@ impl SpectrumWidget {
                 None => "Select a span on the timeline: drag across the lane of a series, such as a sound.",
             };
             ve_theme::props::hint(ui, text);
+        }
+        if let (Some(shown), Some(api)) = (&self.shown, &self.api) {
+            self.export.ui(ui.ctx(), api, take.map(|take| (take, export::request(ui.ctx(), captures, shown))));
         }
     }
 }
@@ -401,7 +410,7 @@ fn compute(api: &Api, commands: Commands, captures: Captures, (ask, name): (Ask,
             Err(SoundError::Short { .. }) => None,
             Err(e) => return Err(Failed::new(e.to_string())),
         };
-        Ok(Shown { spectrum, name, sound, target: ask.target })
+        Ok(Shown { spectrum, name, sound, ask })
     })
 }
 
@@ -437,6 +446,7 @@ impl Widget for SpectrumWidget {
         if moved.is_none() {
             (self.shown, self.asked, self.computing) = (None, None, None);
             (self.seen, self.selected, self.failed) = (None, None, None);
+            self.export = export::Export::default();
         }
     }
 
@@ -456,7 +466,7 @@ impl Widget for SpectrumWidget {
         if self.computing.is_some() {
             ui.ctx().request_repaint();
         }
-        self.body(ui);
+        self.body(ui, (&commands, &captures));
     }
 
     fn owner(&self) -> Option<Owner> {

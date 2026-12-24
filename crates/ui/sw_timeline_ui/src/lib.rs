@@ -53,7 +53,9 @@ mod lane_entries;
 mod lane_folds;
 mod levels;
 mod linked;
+mod looked;
 mod menus;
+mod names;
 mod notes;
 mod onto;
 #[cfg(not(target_arch = "wasm32"))]
@@ -112,6 +114,7 @@ pub use glide::glide_to_runs;
 pub use hints::{DEMO_TITLE, ELSEWHERE, EMPTY_TITLE, Start, shown_span, take_start, time_at};
 pub use lane_folds::give_lane_folds;
 pub use levels::give_levels;
+pub use looked::{Look, Looked, look_at, looked};
 pub use onto::{Onto, Zone, onto_at};
 pub use puck::{Puck, forget_puck, give_puck, given_puck};
 pub use shown::{is_pointed, point_at};

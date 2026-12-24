@@ -15,6 +15,7 @@ mod changes;
 mod colour;
 mod compare;
 mod describe;
+mod export;
 mod extent;
 mod extract;
 mod file;

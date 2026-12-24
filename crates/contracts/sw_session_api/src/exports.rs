@@ -1,0 +1,264 @@
+//! `session.exports`: the data of the caller's session written to files of other programs (FILE-15): what can be
+//! exported to which format, how it is written, a look at it before, and the export itself as a job.
+//!
+//! A setting of an export has three layers: the program's (`exports.*` of the settings), the project's, which goes
+//! before it, and the one a call gives, which goes before both.
+
+use crate::{FilePath, JobId, SessionError, SpectrumWindow};
+use sw_api_types::{TimeRange, TrackId, TrackRef};
+use sw_items::export::ExportSettings;
+use ww_api::prelude::*;
+use ww_si::exact_units::Index;
+use ww_si::units::{Channel, Entry, Sample};
+use ww_si::{Bytes, Count};
+
+/// Most formats listed.
+pub const EXPORT_FORMATS_MAX: usize = 32;
+/// Longest id of a format, in bytes.
+pub const EXPORT_FORMAT_ID_MAX: usize = 32;
+/// Longest name of a format, a column or a fact, in bytes.
+pub const EXPORT_NAME_MAX: usize = 128;
+/// Longest unit of a column or a fact, in bytes.
+pub const EXPORT_UNIT_MAX: usize = 32;
+/// Longest cell of a preview, in bytes; a longer one is cut.
+pub const EXPORT_CELL_MAX: usize = 256;
+/// Longest sentence about a format, an offer or a loss, in bytes.
+pub const EXPORT_ABOUT_MAX: usize = 320;
+/// Most offers for one track: every kind of export in every format.
+pub const EXPORT_OFFERS_MAX: usize = 256;
+/// Most columns a preview shows; it says how many there are.
+pub const EXPORT_PREVIEW_COLUMNS_MAX: usize = 16;
+/// Most rows a preview shows.
+pub const EXPORT_PREVIEW_ROWS_MAX: usize = 12;
+/// Most facts a preview shows.
+pub const EXPORT_FACTS_MAX: usize = 64;
+/// Most losses a preview names.
+pub const EXPORT_LOSSES_MAX: usize = 32;
+/// Most channels one export names.
+pub const EXPORT_CHANNELS_MAX: usize = 8;
+/// Most text `text` answers, 4 MiB: what a clipboard and a reply take without a halt.
+pub const EXPORT_TEXT_MAX: usize = 4_194_304;
+
+/// What of a track is exported, without its parameters.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq, Hash), ww_repr = u4)]
+pub enum ExportKind {
+    /// The spectrum of a span of a series: a row per frequency, a column per channel.
+    Spectrum,
+}
+
+/// The spectrum of a span of a series track, as the Spectrum view shows it.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct SpectrumExport<'i> {
+    /// The series.
+    pub track: TrackRef,
+    /// The span averaged over; `None`: all of the series.
+    pub span: Option<TimeRange>,
+    /// Points of the FFT, a power of two from [FFT_MIN](crate::FFT_MIN) to [FFT_MAX](crate::FFT_MAX); a shorter span
+    /// takes fewer.
+    pub fft: Count<Sample, u32>,
+    /// The window each frame is weighed by.
+    pub window: SpectrumWindow,
+    /// The channels written, counted from 0; empty: every one.
+    pub channels: MaxLen<RefVec<'i, Index<Channel, u16>>, EXPORT_CHANNELS_MAX>,
+}
+
+/// What is exported.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq), ww_repr = u4)]
+pub enum ExportWhat<'i> {
+    /// The spectrum of a span of a series.
+    Spectrum(SpectrumExport<'i>),
+}
+
+/// Which of the settings of an export a format uses; the others change nothing in its files.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq, Hash))]
+pub struct ExportUses {
+    /// `separator`.
+    pub separator: bool,
+    /// `decimal`.
+    pub decimal: bool,
+    /// `line_end`.
+    pub line_end: bool,
+    /// `units`.
+    pub units: bool,
+    /// `time`.
+    pub time: bool,
+    /// `digits`.
+    pub digits: bool,
+    /// `provenance`.
+    pub provenance: bool,
+}
+
+/// A format files are written in.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct ExportFormat<'i> {
+    /// What the commands call it: "csv".
+    pub id: MaxLen<&'i str, EXPORT_FORMAT_ID_MAX>,
+    /// What a person calls it: "CSV".
+    pub label: MaxLen<&'i str, EXPORT_NAME_MAX>,
+    /// What it is good for.
+    pub about: MaxLen<&'i str, EXPORT_ABOUT_MAX>,
+    /// The extension of its files, without the dot.
+    pub extension: MaxLen<&'i str, EXPORT_FORMAT_ID_MAX>,
+    /// The settings it uses.
+    pub uses: ExportUses,
+}
+
+/// One thing of a track in one format, and why not where it cannot be written.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct ExportOffer<'i> {
+    /// What of the track.
+    pub kind: ExportKind,
+    /// The id of the format.
+    pub format: MaxLen<&'i str, EXPORT_FORMAT_ID_MAX>,
+    /// Why it cannot be exported; `None`: it can.
+    pub off: Option<MaxLen<&'i str, EXPORT_ABOUT_MAX>>,
+}
+
+/// The settings below those a call gives: each of `program` is set, and one of `project` goes before it.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq))]
+pub struct ExportDefaults {
+    /// The program's, from the app's settings.
+    pub program: ExportSettings,
+    /// The project's own; `None` in each it leaves to the program.
+    pub project: ExportSettings,
+}
+
+/// A column of a preview.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct ExportColumn<'i> {
+    /// Its name as the file has it, with its unit where the settings put that there.
+    pub name: MaxLen<&'i str, EXPORT_NAME_MAX>,
+    /// Its unit; empty for none.
+    pub unit: MaxLen<&'i str, EXPORT_UNIT_MAX>,
+    /// What it holds.
+    pub about: MaxLen<&'i str, EXPORT_ABOUT_MAX>,
+}
+
+/// A row of a preview: a cell per column shown, `None` for an empty one.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct ExportRow<'i> {
+    /// The cells, in the columns' order.
+    pub cells: MaxLen<RefVec<'i, Option<MaxLen<&'i str, EXPORT_CELL_MAX>>>, EXPORT_PREVIEW_COLUMNS_MAX>,
+}
+
+/// Something the file says of where its data comes from.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct ExportFact<'i> {
+    /// What it is.
+    pub name: MaxLen<&'i str, EXPORT_NAME_MAX>,
+    /// Its value.
+    pub value: MaxLen<&'i str, EXPORT_CELL_MAX>,
+    /// Its unit; empty for none.
+    pub unit: MaxLen<&'i str, EXPORT_UNIT_MAX>,
+}
+
+/// An export before it is written.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct ExportPreview<'i> {
+    /// Its title, a free name for its file too.
+    pub title: MaxLen<&'i str, EXPORT_NAME_MAX>,
+    /// How many columns it has.
+    pub columns_total: Count<Entry, u32>,
+    /// How many rows it has; `None` where that is known only once it is written.
+    pub rows_total: Option<Count<Entry, u64>>,
+    /// Its first columns.
+    pub columns: MaxLen<RefVec<'i, ExportColumn<'i>>, EXPORT_PREVIEW_COLUMNS_MAX>,
+    /// Its first rows.
+    pub rows: MaxLen<RefVec<'i, ExportRow<'i>>, EXPORT_PREVIEW_ROWS_MAX>,
+    /// What it says of where its data comes from; empty where the settings leave that out.
+    pub facts: MaxLen<RefVec<'i, ExportFact<'i>>, EXPORT_FACTS_MAX>,
+    /// What the format does not hold exactly with these settings, a sentence each; empty: the file reads back the same.
+    pub losses: MaxLen<RefVec<'i, MaxLen<&'i str, EXPORT_ABOUT_MAX>>, EXPORT_LOSSES_MAX>,
+}
+
+/// Why an export was refused.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq), ww_repr = unib32, display)]
+pub enum ExportRefused {
+    /// No such format: `session.exports.formats` lists them.
+    UnknownFormat,
+    /// This version does not know what is to be exported.
+    UnknownKind,
+    /// The separator and the decimal sign are the same.
+    SameMark,
+    /// A number is written with at most {max} decimals.
+    Decimals {
+        /// The most.
+        max: u8,
+    },
+    /// An FFT has a power of two of points, from {min} to {max}.
+    Fft {
+        /// The fewest.
+        min: Count<Sample, u32>,
+        /// The most.
+        max: Count<Sample, u32>,
+    },
+    /// The span holds too little of the series for a spectrum: {min} samples in a row at least.
+    TooShort {
+        /// The fewest samples.
+        min: Count<Sample, u32>,
+    },
+    /// The runs in the span have different sample rates, or one real samples and another complex: take a span of one.
+    MixedRates,
+    /// The series has no channel {channel}.
+    NoChannel {
+        /// The channel asked for, counted from 0.
+        channel: Index<Channel, u16>,
+    },
+    /// The text takes more than {max}: export it to a file.
+    TextTooLong {
+        /// The most.
+        max: Bytes<u32>,
+    },
+}
+ww_api::api_error!(ExportRefused);
+
+/// The exports of the caller's session.
+#[ww_trait(local = "Exports")]
+pub trait ExportsApi {
+    /// The formats files are written in, with the settings each uses.
+    #[effect(read)]
+    fn formats() -> Result<MaxLen<RefVec<'i, ExportFormat<'i>>, EXPORT_FORMATS_MAX>, SessionError>;
+
+    /// What of `track` can be exported to which format, with the reason where it cannot.
+    #[effect(read)]
+    fn offers(track: TrackId) -> Result<MaxLen<RefVec<'i, ExportOffer<'i>>, EXPORT_OFFERS_MAX>, SessionError>;
+
+    /// The settings an export takes where a call gives none: the program's and the project's own.
+    #[effect(read)]
+    fn defaults() -> Result<ExportDefaults, SessionError>;
+
+    /// Keeps `settings` as the project's own, for every export of it from now on; one at `None` is the program's again.
+    /// Refused where one that goes with the program's cannot be written, as a comma for both signs.
+    #[effect(edit)]
+    fn set_project_settings(settings: ExportSettings) -> Result<(), SessionError>;
+
+    /// `what` as `start` would write it: its first rows, what it says of itself, and what `format` does not hold
+    /// exactly.
+    #[effect(read)]
+    fn preview(
+        what: ExportWhat<'i>,
+        format: MaxLen<&'i str, EXPORT_FORMAT_ID_MAX>,
+        settings: ExportSettings,
+    ) -> Result<ExportPreview<'i>, SessionError>;
+
+    /// `what` as text for the clipboard: tab-separated values, which a spreadsheet pastes as cells, at most
+    /// [EXPORT_TEXT_MAX] bytes. It names its columns and leaves out where the data comes from.
+    #[effect(read)]
+    fn text(what: ExportWhat<'i>, settings: ExportSettings) -> Result<MaxLen<&'i str, EXPORT_TEXT_MAX>, SessionError>;
+
+    /// Writes `what` to the file at `path` as `format`, as a job. The file appears whole at the end: a job cancelled
+    /// or failed leaves none. A relative path is in the projects folder, one without an extension takes the format's.
+    /// A file already there is refused with [SessionError::Exists] unless `replace` says to write over it.
+    /// Unavailable without a disk.
+    #[effect(persist, job)]
+    fn start(
+        what: ExportWhat<'i>,
+        format: MaxLen<&'i str, EXPORT_FORMAT_ID_MAX>,
+        settings: ExportSettings,
+        path: FilePath<'i>,
+        replace: bool,
+    ) -> Result<JobId, SessionError>;
+}
+
+#[cfg(feature = "local")]
+pub use crate::local::{Exports, ExportsDyn};

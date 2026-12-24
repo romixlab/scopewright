@@ -2,6 +2,7 @@
 
 use sw_commands::Commands;
 use ve_app::Shell;
+use ve_basics::StartupGuard;
 use ve_dash::Message;
 use ve_theme::Tone;
 
@@ -19,6 +20,7 @@ pub(super) fn give_settings(commands: &Commands, layered: &Layered, shell: &Shel
     }
     commands.use_session_settings(settings.session);
     commands.use_analysis_settings(settings.analysis);
+    commands.use_export_settings(settings.exports);
     commands.use_agents_settings(settings.agents());
     give_scripts(commands, layered);
 }
@@ -30,4 +32,18 @@ pub(super) fn give_scripts(commands: &Commands, layered: &Layered) {
     commands.use_scripts(std::sync::Arc::new(sw_script_rhai::Rhai), layered.settings().scripts());
     #[cfg(target_arch = "wasm32")]
     let _ = (commands, layered);
+}
+
+/// Warns that the last start failed before its window appeared, so the saved state was moved away.
+pub(super) fn tell_recovered(shell: &Shell, guard: Option<&StartupGuard>) {
+    if let Some(moved) = guard.and_then(|g| g.recovered.as_ref()) {
+        shell.messages().push(Message::new(
+            Tone::Warn,
+            format!(
+                "The last start failed before the window appeared: the saved state moved to {} and the app \
+                 started with defaults",
+                moved.display()
+            ),
+        ));
+    }
 }

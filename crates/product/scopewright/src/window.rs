@@ -342,6 +342,7 @@ impl Window {
         self.keeper.ask_ui(ui.ctx());
         self.files.dialog_ui(ui.ctx());
         sw_panels::notice::show(ui.ctx());
+        crate::lasso::over(ui.ctx());
         sw_timeline_ui::glide_to_runs(ui.ctx(), &self.files.take_imported());
         let connect = self.follow_start(ui.ctx());
         let shell = &self.shell;
@@ -374,6 +375,10 @@ impl Window {
     fn follow_fired(&mut self, ctx: &egui::Context, fired: &[Fired]) -> Option<Asked> {
         let mut closes = None;
         for fired in fired {
+            if fired.id == edit::LASSO {
+                crate::lasso::arm(ctx);
+                continue;
+            }
             if let Some(key) = &fired.key {
                 self.projects.pick(fired.id, key);
                 continue;

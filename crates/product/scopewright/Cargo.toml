@@ -31,6 +31,8 @@ ve_app = { workspace = true }
 ve_basics = { workspace = true }
 # the panels' calls as promises (PLAT-53): an answer wakes the window's frame, each call a span in the app's log
 im_promise = { workspace = true, features = ["egui", "logweaver"] }
+# pictures of the windows from their own frame, for the agents (AI-33)
+ve_picture = { workspace = true, features = ["png"] }
 # the bottom bar's messages: the notice of a start that failed
 ve_dash = { workspace = true }
 # eframe options safe on Wayland: vsync off there, where a hidden window would block the event loop (vhrd_egui PLT-11)
@@ -87,7 +89,7 @@ ww_snapshots = { workspace = true }
 sw_devices = { workspace = true }
 # the commands' answers: errors, bounded texts and sizes
 wire_weaver = { workspace = true, features = ["std"] }
-ww_si = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std", "counting"] }
 # the rows of the Settings window, made from the settings type: value, origin, problem, Reset (PLAT-18)
 ve_settings = { workspace = true }
 

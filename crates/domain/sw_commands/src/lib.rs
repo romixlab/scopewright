@@ -32,6 +32,8 @@ mod devices;
 mod edits;
 mod extent;
 mod extract;
+#[cfg(feature = "test-support")]
+mod fake_photographer;
 mod feed;
 #[cfg(not(target_arch = "wasm32"))]
 mod file;
@@ -59,6 +61,7 @@ mod observing;
 mod onto;
 mod opening;
 mod page_files;
+mod pictures;
 mod places;
 mod process;
 mod project;
@@ -113,6 +116,8 @@ pub use clock_web::SystemClock;
 pub use counting_updater::CountingUpdater;
 pub use demo::DEMO_TASK;
 pub use devices::{DEVICES_MAX, KEY_WATCHERS_MAX, MountError};
+#[cfg(feature = "test-support")]
+pub use fake_photographer::FakePhotographer;
 pub use feed::CHANGE_READERS_MAX;
 pub use gate::{BINDINGS_MAX, Gate};
 pub use hand_over::{HandOver, HandOverError};
@@ -125,6 +130,10 @@ pub use library::LibraryArea;
 pub use links::LinkCard;
 pub use memory::Limits;
 pub use page_files::PageFiles;
+pub use pictures::{
+    Develop, Framed, LASSO_BYTES_MAX, LASSOS_MAX, PICTURE_TASK, PICTURE_WAIT_MAX, Photographer, PictureArea, Terminal, TileSeen, Viewer,
+    Wanted,
+};
 pub use places::{Placement, REVEALS_MAX, Reveal};
 pub use project::{EXTENSION, ProjectError};
 pub use quitting::Unfinished;
@@ -486,6 +495,11 @@ impl Commands {
     /// the setting now saves.
     pub fn use_analysis_settings(&self, settings: sw_settings::AnalysisSettings) {
         *locked(&self.process.analysis) = settings;
+    }
+
+    /// Takes `settings` as the program's own of every export, which a project's go before (FILE-15).
+    pub fn use_export_settings(&self, settings: sw_settings::ExportsSettings) {
+        *locked(&self.process.exports) = settings;
     }
 
     /// Lets agents and tools read and write files as far as `settings` reach (AI-9).

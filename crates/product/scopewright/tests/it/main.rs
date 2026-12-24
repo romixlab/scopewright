@@ -21,6 +21,8 @@ mod inputs;
 #[cfg(target_os = "linux")]
 mod install;
 mod keep;
+#[cfg(unix)]
+mod lasso;
 mod layouts;
 mod log;
 mod onto;
