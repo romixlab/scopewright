@@ -442,9 +442,10 @@ impl Commands {
     /// Ends every open session as the process quits, once (PLAT-8): its recording and runs end, the jobs that write to
     /// its store are asked to stop, and its file closes with its final index, each run on its tape. An untitled project
     /// with something in it spills to the untitled folder first. Waits for a save or a spill that runs, and for another
-    /// quit. What fails is logged.
+    /// quit. What is remembered of the devices and not in its file yet is written too. What fails is logged.
     pub fn quit(&self) {
         quitting::quit(&self.process);
+        self.process.keeper.write_rest();
     }
 
     /// Whether the shown session records: the timeline follows its time while it does. Takes no lock of the session.

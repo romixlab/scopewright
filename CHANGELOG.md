@@ -108,6 +108,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 - A sound recording that ends in an error keeps what came before on its tape (DEV-19).
 - A waiting input reads as waiting, not recording, once a device is back on another port (REC-19).
+- An input's settings that could not be written once are written with the next change or at quit (REC-22).
 - Recordings of a device show values, such as 605 mA or the port's contract, instead of raw bytes (TL-1).
 - A lane with several recordings is named after the file put on it first, not any of them (TL-255).
 - A later recording on a track no longer marks the results of earlier ones stale (TL-330).

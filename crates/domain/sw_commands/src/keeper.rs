@@ -49,7 +49,8 @@ impl Keeper {
     }
 
     /// Changes what is remembered of the device `key`, at once; the file follows by itself. `change` runs again on what
-    /// the file holds then. What cannot be kept is logged and holds until the process ends.
+    /// the file holds then. What the file does not take is logged and written with the
+    /// next change, or as the app quits.
     pub fn change(&self, key: &str, change: impl Fn(&mut KeptInput) + Send + 'static) {
         if let Err(error) = self.kept.change(key, change) {
             marks::device_not_kept(&error);
@@ -67,6 +68,14 @@ impl Keeper {
         };
         if let Err(error) = self.tasks.blocking(SAVE, Box::new(save)) {
             self.waits.store(false, Ordering::Release);
+            marks::device_not_kept(&error);
+        }
+    }
+
+    /// Writes the changes the file does not hold yet, such as those of a write that failed; blocks on the disk. A failure
+    /// is logged.
+    pub(crate) fn write_rest(&self) {
+        if let Err(error) = self.kept.save() {
             marks::device_not_kept(&error);
         }
     }

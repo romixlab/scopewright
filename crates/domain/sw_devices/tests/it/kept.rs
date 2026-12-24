@@ -144,3 +144,45 @@ fn one_device_past_the_most_is_refused_and_a_default_frees_its_place() {
     inputs.change("card-0", |input| *input = KeptInput::default()).expect("one that is held changes");
     keep(&inputs, "one-more").expect("card-0 left its place");
 }
+
+/// What the disk refuses once is written by the next save.
+#[test]
+fn a_change_whose_write_failed_is_in_the_next_one() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    let file = root.path().join("sources.json");
+    let inputs = started(&file);
+    std::fs::create_dir(&file).expect("a folder in the file's place");
+    assert!(matches!(keep(&inputs, "card-a"), Err(KeptInputsError::Io(_))), "the file cannot be read");
+    assert!(matches!(keep(&inputs, "card-b"), Err(KeptInputsError::Io(_))), "nor the next time");
+    assert!(matches!(inputs.save(), Err(KeptInputsError::Io(_))), "what waits is not told as kept");
+    std::fs::remove_dir(&file).expect("the file can be written again");
+
+    inputs.change("card-a", |input| input.name = Some("Later".to_owned())).expect("room");
+    inputs.save().expect("kept");
+
+    let again = started(&file);
+    let later = KeptInput { name: Some("Later".to_owned()), ..changed() };
+    assert_eq!(again.of("card-a"), later, "the changes in their order");
+    assert_eq!(again.of("card-b"), changed());
+}
+
+/// A device without room in the file, as another process of the app filled it, keeps no other from being written.
+#[test]
+fn a_device_without_room_holds_no_other_up() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    let file = root.path().join("sources.json");
+    let (one, other) = (started(&file), started(&file));
+    for device in 0..KEPT_INPUTS_MAX {
+        one.change(&format!("card-{device}"), |input| input.has_knob = Some(true)).expect("room");
+    }
+    one.save().expect("kept");
+
+    other.change("one-more", |input| input.has_knob = Some(true)).expect("room in this process");
+    other.change("card-0", |input| input.name = Some("Bench mic".to_owned())).expect("room");
+    assert!(matches!(other.save(), Err(KeptInputsError::TooMany)), "told");
+
+    let again = started(&file);
+    assert_eq!(again.of("card-0").name.as_deref(), Some("Bench mic"));
+    assert_eq!(again.of("one-more"), KeptInput::default());
+    other.save().expect("nothing waits: what has no room is not tried again");
+}
