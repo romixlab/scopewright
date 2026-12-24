@@ -24,7 +24,7 @@ pub use programs::{ExportProgramRow, ExportPrograms};
 
 /// Whether `_file` lies where export programs do: never in a browser, which has none.
 #[cfg(target_arch = "wasm32")]
-pub(crate) const fn closed(_folders: &crate::Folders, _file: &std::path::Path) -> bool {
+pub(crate) const fn closed(_folders: &sw_paths::Folders, _file: &std::path::Path) -> bool {
     false
 }
 
