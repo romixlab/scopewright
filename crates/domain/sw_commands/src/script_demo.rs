@@ -39,6 +39,8 @@ const CLOCK_TASK: &str = "sw-script-demo";
 
 /// Most sessions open in a demo: its first, and one the script makes. They share the memory of one of the caller's.
 const SESSIONS_MAX: NonZeroUsize = NonZeroUsize::MIN.saturating_add(1);
+/// The demo's `session.open_max`: those, and the one that every setting keeps for the person, who opens none here.
+const OPEN_MAX: NonZeroUsize = SESSIONS_MAX.saturating_add(1);
 
 /// The process's clock as the run waits on it.
 struct DemoTime(Arc<dyn Clock>);
@@ -132,7 +134,7 @@ impl Demo {
         let actors = Arc::new(Actors::new(caller, Settings::default(), now).map_err(|error| not_open(error.to_string()))?);
         let mut commands = Commands::within(actors.clone(), clock.clone(), tasks.clone(), process.record, limits(process))
             .map_err(|error| not_open(error.to_string()))?;
-        commands.use_session_settings(SessionSettings { open_max: SESSIONS_MAX, ..*locked(&process.tape_settings) });
+        commands.use_session_settings(SessionSettings { open_max: OPEN_MAX, ..*locked(&process.tape_settings) });
         commands.caller = SCRIPT;
         // from here on a failure closes the session as it drops
         let demo = Self { commands, _device: device.clone() };
@@ -562,7 +564,10 @@ mod tests {
             .set_limits(crate::Limits { memory_max: Count::new(MEMORY_MAX), ..crate::Limits::default() });
         let demo = block_on(Demo::open(&bench.commands.process, "roman", "try")).expect("the demo opens");
         demo.commands.use_scripts(Arc::new(Lines), ScriptsSettings::default());
-        let (served, cx) = (demo.commands.clone().served(), person());
+        let (served, cx) = (
+            demo.commands.clone().served(),
+            CallContext::local().with_connection(wire_weaver::ConnectionId(super::SCRIPT.0)),
+        );
         let made = (0..4).filter(|n| {
             // an empty session would only be replaced
             let script = new(format!("fill {n}"), ScriptUse::Program, "wait");
