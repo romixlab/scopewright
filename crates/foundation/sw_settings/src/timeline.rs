@@ -111,7 +111,7 @@ impl SpotlightAnimation {
 #[serde(untagged)]
 enum OffOrMillis {
     Off(Off),
-    Millis(u16),
+    Millis(#[schemars(with = "u16")] Millis<u16>),
 }
 
 /// The word for no animation.
@@ -123,7 +123,7 @@ enum Off {
 
 impl From<SpotlightAnimation> for OffOrMillis {
     fn from(animation: SpotlightAnimation) -> Self {
-        animation.0.map_or(Self::Off(Off::Off), |time| Self::Millis(time.get()))
+        animation.0.map_or(Self::Off(Off::Off), Self::Millis)
     }
 }
 
@@ -133,8 +133,8 @@ impl TryFrom<OffOrMillis> for SpotlightAnimation {
     fn try_from(written: OffOrMillis) -> Result<Self, String> {
         match written {
             OffOrMillis::Off(Off::Off) => Ok(Self(None)),
-            OffOrMillis::Millis(ms) if (1..=Self::MAX.get()).contains(&ms) => Ok(Self(Some(Millis::new(ms)))),
-            OffOrMillis::Millis(ms) => Err(format!("the animation is \"off\" or 1 to {} ms long, not {ms}", Self::MAX.get())),
+            OffOrMillis::Millis(time) if (Millis::new(1)..=Self::MAX).contains(&time) => Ok(Self(Some(time))),
+            OffOrMillis::Millis(time) => Err(format!("the animation is \"off\" or 1 to {} ms long, not {}", Self::MAX.get(), time.get())),
         }
     }
 }
