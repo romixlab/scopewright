@@ -5,7 +5,9 @@
 //! once for each export, through the [Starts] the caller gives.
 
 use crate::first::{bounded, first};
+use crate::listed::{Entry, info, unread};
 use crate::settings::{self, Layers};
+use crate::starts::{Program, StartFailed, Starts, Stopping};
 use core::ops::ControlFlow;
 use eventfull_export_can::{Asc, Candump, Pcapng};
 use eventfull_export_host::api::{ExportModuleDyn, FormatInfoOwned, Formats, ShapeKind, VerdictOwned};
@@ -18,31 +20,21 @@ use eventfull_export_sound::{Flac, Wav};
 use eventfull_export_text::{Csv, Tsv};
 use eventfull_export_vcd::Vcd;
 use eventfull_export_xlsx::Xlsx;
-use eventfull_module_api::{
-    GroupValueOwned, PermissionKindOwned, PermissionOwned, ServedOwned, SettingsGroupOwned, Shape, ShapeOwned, is_own_group,
-};
-use eventfull_module_host::{Dropped, Grants, GroupModel, ModelError, ModuleFile, Standing};
+use eventfull_module_api::{GroupValueOwned, ServedOwned, Shape, ShapeOwned, is_own_group};
+use eventfull_module_host::{Dropped, GroupModel, ModelError, ModuleFile, Standing};
 use futures_lite::future::{block_on, or};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use sw_session_api::{
-    EXPORT_FORMATS_MAX, EXPORT_MODEL_MAX, EXPORT_MODULES_MAX, ExportFormatOwned, ExportGroupOwned, ExportModuleInfoOwned,
-    ExportModuleState, ExportPermissionKind, ExportPermissionOwned, ExportRefused,
+    EXPORT_FORMATS_MAX, EXPORT_MODEL_MAX, EXPORT_MODULES_MAX, ExportFormatOwned, ExportModuleInfoOwned, ExportModuleState, ExportRefused,
 };
 use wire_weaver::CallContext;
-use wire_weaver::call::BoxFuture;
 use ww_api::prelude::MaxLen;
 use ww_api::shrink_wrap::{DeserializeShrinkWrap as _, DeserializeShrinkWrapOwned as _, SerializeShrinkWrapOwned as _};
 
 /// The id of the module that is part of the app.
 pub const BUILT_IN: &str = "tech.vhrd.scopewright";
 
-/// Why a program the person never allowed is not used.
-const NOT_ALLOWED: &str = "New, not started: you allow it in the Settings window, page Export programs.";
-/// Why a program that changed is not used.
-const CHANGED: &str = "Its files are not those you allowed. It is not started until you allow them in the Settings window.";
-/// Why a program that lacks a permission is not used.
-const LACKING: &str = "It cannot work without a permission you took back. The Settings window grants it again.";
 /// Why a program that takes the name of the app's own module is not used.
 const TAKES_OWN: &str = "Its id, or that of one of its settings, is one of Scopewright's own.";
 /// Why the second program of an id is not used.
@@ -66,59 +58,6 @@ pub struct Installed {
     pub program: String,
     /// What its files say and how it stands with the person, or why its files do not read.
     pub module: Result<(ModuleFile, Standing), String>,
-}
-
-/// Tells whether what waits is to stop.
-pub type Stopping = Arc<dyn Fn() -> bool + Send + Sync>;
-
-/// Starts the programs of modules.
-pub trait Starts: Send + Sync {
-    /// Starts the program of `file` and waits until it serves, as long as `stopping` does not say to stop. The person's
-    /// permission is asked for again here.
-    ///
-    /// # Errors
-    ///
-    /// [StartFailed]. Nothing is left running.
-    fn start(&self, file: &ModuleFile, stopping: Stopping) -> Result<Arc<dyn Program>, StartFailed>;
-}
-
-/// A started program of a module. It ends when the last hold on it is dropped.
-pub trait Program: Send + Sync {
-    /// The module it serves.
-    fn module(&self) -> &dyn ExportModuleDyn;
-
-    /// Ready once the export it was started for is to stop.
-    fn stopped(&self) -> BoxFuture<'_, ()>;
-
-    /// What it wrote to standard error so far, the last of it.
-    fn said(&self) -> String;
-}
-
-/// Why a program did not start.
-#[derive(Debug)]
-pub enum StartFailed {
-    /// It was to stop before it served.
-    Stopped,
-    /// It was refused or did not come up.
-    Failed(Box<dyn core::error::Error + Send + Sync>),
-}
-
-impl core::fmt::Display for StartFailed {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        match self {
-            Self::Stopped => f.write_str("the export was stopped while its program started"),
-            Self::Failed(e) => write!(f, "{e}"),
-        }
-    }
-}
-
-impl core::error::Error for StartFailed {
-    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
-        match self {
-            Self::Stopped => None,
-            Self::Failed(e) => e.source(),
-        }
-    }
 }
 
 /// Where the calls of a module go.
@@ -308,90 +247,6 @@ impl Modules {
             settings,
             dropped,
         })
-    }
-}
-
-/// How a module is listed.
-struct Entry<'a> {
-    program: &'a str,
-    state: ExportModuleState,
-    why: Option<String>,
-    grants: Grants,
-}
-
-impl<'a> Entry<'a> {
-    /// The module that is part of the app.
-    fn built_in() -> Self {
-        Self {
-            program: "",
-            state: ExportModuleState::BuiltIn,
-            why: None,
-            grants: Grants::default(),
-        }
-    }
-
-    /// The program called `program`, which stands so.
-    fn of(program: &'a str, standing: &Standing) -> Self {
-        let (state, why, grants) = match standing {
-            Standing::Allowed(grants) => (ExportModuleState::Allowed, None, *grants),
-            Standing::New | Standing::Overlapping { .. } => (ExportModuleState::New, Some(NOT_ALLOWED), Grants::default()),
-            Standing::Changed { .. } => (ExportModuleState::Changed, Some(CHANGED), Grants::default()),
-            Standing::Lacking { .. } => (ExportModuleState::Lacking, Some(LACKING), Grants::default()),
-        };
-        Self { program, state, why: why.map(str::to_owned), grants }
-    }
-}
-
-/// The module of `shape` with `formats` as the command lists it.
-fn info(shape: &ShapeOwned, formats: &[FormatInfoOwned], entry: &Entry<'_>) -> ExportModuleInfoOwned {
-    let group = |group: &SettingsGroupOwned| ExportGroupOwned { id: bounded(&group.id), label: bounded(&group.label) };
-    ExportModuleInfoOwned {
-        id: bounded(&shape.module),
-        label: bounded(&shape.label),
-        version: bounded(&shape.version),
-        licence: bounded(&shape.licence),
-        groups: first(shape.groups.iter().map(group)),
-        formats: first(formats.iter().map(|info| bounded(&info.label))),
-        program: bounded(entry.program),
-        state: entry.state,
-        why: entry.why.as_deref().map(bounded),
-        permissions: first(shape.needs.permissions.iter().map(|asked| permission(asked, &entry.grants))),
-    }
-}
-
-/// The program called `program` whose files do not read, for `why`.
-fn unread(program: &str, why: &str) -> ExportModuleInfoOwned {
-    ExportModuleInfoOwned {
-        id: bounded(""),
-        label: bounded(program),
-        version: bounded(""),
-        licence: bounded(""),
-        groups: MaxLen::default(),
-        formats: MaxLen::default(),
-        program: bounded(program),
-        state: ExportModuleState::Unusable,
-        why: Some(bounded(why)),
-        permissions: MaxLen::default(),
-    }
-}
-
-/// `asked` with whether `grants` has it.
-fn permission(asked: &PermissionOwned, grants: &Grants) -> ExportPermissionOwned {
-    let (kind, size, device) = match &asked.kind {
-        PermissionKindOwned::Memory(most) => (ExportPermissionKind::Memory, Some(*most), ""),
-        PermissionKindOwned::TemporaryFiles(most) => (ExportPermissionKind::TemporaryFiles, Some(*most), ""),
-        PermissionKindOwned::Gpu => (ExportPermissionKind::Gpu, None, ""),
-        PermissionKindOwned::Network => (ExportPermissionKind::Network, None, ""),
-        PermissionKindOwned::Device(device) => (ExportPermissionKind::Device, None, device.label.as_str()),
-        PermissionKindOwned::Newer(_) => (ExportPermissionKind::Other, None, ""),
-    };
-    ExportPermissionOwned {
-        kind,
-        size,
-        device: bounded(device),
-        required: asked.required,
-        granted: grants.covers(&asked.kind),
-        reason: bounded(&asked.reason),
     }
 }
 
