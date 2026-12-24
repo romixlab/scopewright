@@ -3,6 +3,7 @@
 use crate::keep::until;
 use crate::settled::TestSession;
 use crate::ui::{Settled, app_laid, app_on, record_button};
+use egui::accesskit::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
 use scopewright::pages::Page;
@@ -48,9 +49,9 @@ fn record_and_stop_stay_in_place_while_the_inputs_scroll() {
     session.commands().mount("pw0", Arc::new(FakePortwright::new())).expect("pw0 is a role");
     let mut h = app_on(session);
     record_button(&h).click();
-    until(&mut h, "the inputs are listed", |h| h.query_by_label("Record plug.current").is_some());
-    let record = |h: &Harness<'static, Settled>| h.get_by_label(sw_record_ui::RECORD).rect();
-    let row = |h: &Harness<'static, Settled>| h.get_by_label("Record plug.current").rect();
+    until(&mut h, "the inputs are listed", |h| h.query_by_label("Record pw0 plug.current").is_some());
+    let record = |h: &Harness<'static, Settled>| h.get_by_role_and_label(Role::Button, sw_record_ui::RECORD).rect();
+    let row = |h: &Harness<'static, Settled>| h.get_by_label("Record pw0 plug.current").rect();
     let (header, first) = (record(&h), row(&h));
 
     h.event(egui::Event::PointerMoved(first.center()));

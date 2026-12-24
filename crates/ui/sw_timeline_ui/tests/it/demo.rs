@@ -609,9 +609,9 @@ fn the_bottom_bar_drives_the_demo_while_the_other_timeline_is_active() {
 #[test]
 fn the_start_card_stays_inside_the_lanes_at_every_height() {
     let mut h = demo();
-    let text = "Connect a device, press Record";
+    let text = "Record an input, such as a microphone";
     let mut seen = Vec::new();
-    for height in (120..=640).rev().step_by(20) {
+    for height in (120..=800).rev().step_by(20) {
         h.set_size(egui::vec2(SIZE[0], height as f32));
         h.run_steps(3);
         // the timeline's own bar is under its lanes, the transport in it

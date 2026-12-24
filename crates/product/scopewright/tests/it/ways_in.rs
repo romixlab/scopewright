@@ -18,6 +18,7 @@ use std::sync::Arc;
 use sw_api::sw_api_types::{DeviceKeyOwned, RoleOwned, SourceRefOwned};
 use sw_api::sw_capture_api::{RecordOntoOwned, RecordSpecOwned};
 use sw_api::sw_devices_api::SOUND_KEY_PREFIX;
+use sw_api::sw_session_api::InputState;
 use sw_audio_in::Act;
 use sw_devices::{FakeHub, SoundPort};
 use sw_fake_device::FakePortwright;
@@ -26,7 +27,9 @@ use ww_api::prelude::MaxLen;
 
 /// The role of the fake sound card.
 const CARD: &str = "audio0";
-/// The role of the fake Portwright.
+/// What the panel calls the card, which nobody named.
+const CARD_SHOWN: &str = "UMC202HD 192k";
+/// The role of the fake Portwright, which the panel calls it by too.
 const DONGLE: &str = "pw0";
 /// The stream of the dongle a track is recorded from.
 const CURRENT: &str = "plug.current";
@@ -85,10 +88,11 @@ fn records(h: &App) -> bool {
     h.state().session().commands().records()
 }
 
-/// Folds both devices in the Record panel, then closes it.
+/// Folds both devices in the Record panel, then closes it. The dongle is above the card and its inputs fill the list,
+/// so it goes first.
 fn fold_both(h: &mut App) {
     record_button(h).click();
-    for name in [CARD, DONGLE] {
+    for name in [DONGLE, CARD_SHOWN] {
         until(h, "the device is listed", |h| heading(h, name).is_some());
         if unfolded(h, name) == Some(true) {
             heading(h, name).expect("listed").click();
@@ -97,6 +101,15 @@ fn fold_both(h: &mut App) {
     }
     record_button(h).click();
     until(h, "the panel is closed", |h| !is_open(h));
+}
+
+/// Waits until nothing reads the card any more: its next recording opens a stream of its own, which loses frames early.
+fn card_rests(h: &mut App, session: &TestSession) {
+    let api = session.commands().caller();
+    until(h, "the card rests", |_| {
+        let inputs = block_on(api.session().inputs().list(&CallContext::local())).expect("listed").into_inner();
+        inputs.iter().any(|input| input.source.role == role(CARD) && input.state == InputState::Closed)
+    });
 }
 
 /// Waits until the panel shows the inputs of `to` unfolded; `other` stays folded, and nothing records.
@@ -125,9 +138,11 @@ fn record_current(h: &mut App, session: &TestSession) {
     let sources = Some(MaxLen::new(vec![source]).expect("one source"));
     let (api, cx) = (session.commands().caller(), CallContext::local());
     block_on(api.capture().record(&cx, RecordSpecOwned { sources, onto: RecordOntoOwned::Gathering })).expect("it records");
-    until(h, "the track's lane", |h| h.query_all_by_label("Lane settings").next().is_some());
+    until(h, "the track's lane", |h| h.query_by_label("Lane plug.current").is_some());
     block_on(api.capture().stop(&cx, None)).expect("it stops");
     until(h, "the recording ended", |h| !records(h));
+    // the bar's record button moves as its label changes
+    h.run_steps(4);
 }
 
 /// Opens the menu of the lane that offers `entry`, from the gear in its head.
@@ -205,7 +220,9 @@ fn record_on_a_closed_card_connects_it_and_opens_the_panel_at_its_input() {
     let page = h.state().page();
 
     click(&mut h, "Record");
-    until(&mut h, "the card's input shows in the panel", |h| is_open(h) && unfolded(h, CARD) == Some(true));
+    until(&mut h, "the card's input shows in the panel", |h| {
+        is_open(h) && unfolded(h, CARD_SHOWN) == Some(true)
+    });
     assert!(!records(&h), "Record on the card starts nothing");
     assert_eq!(h.state().page(), page, "the page stays");
 }
@@ -221,7 +238,7 @@ fn record_on_a_connected_card_opens_the_panel_at_its_input_alone() {
     until(&mut h, "the card listed", |h| h.query_by_label("Sound cards (1)").is_some());
 
     click(&mut h, "Record");
-    opened_at(&mut h, CARD, DONGLE);
+    opened_at(&mut h, CARD_SHOWN, DONGLE);
 }
 
 #[test]
@@ -238,7 +255,7 @@ fn record_again_in_a_track_s_menu_opens_the_panel_at_the_track_s_input() {
 
     open_lane_menu(&mut h, "Record again");
     h.get_by_label("Record again").click();
-    opened_at(&mut h, DONGLE, CARD);
+    opened_at(&mut h, DONGLE, CARD_SHOWN);
 }
 
 #[test]
@@ -250,12 +267,15 @@ fn the_toast_of_a_take_opens_the_panel_at_its_input() {
     // the first read of the takes tells nothing: the recording starts after it
     h.run_steps(20);
     fold_both(&mut h);
+    card_rests(&mut h, &session);
     let act = |act: Act| block_on(sw_audio_in::act::act(session.commands().caller(), CARD.to_owned(), act)).expect("the card takes it");
     act(Act::Record);
-    until(&mut h, "the gap's toast", |h| h.query_by_label_contains("audio0: 960 frames lost").is_some());
+    until(&mut h, "the gap's toast", |h| h.query_by_label_contains("UMC202HD 192k: 960 frames lost").is_some());
     act(Act::Stop);
     until(&mut h, "the take ended", |h| !records(h));
+    // a toast finds its place in the frames after its first
+    h.run_steps(4);
 
-    h.get_by_label("Show in audio0").click();
-    opened_at(&mut h, CARD, DONGLE);
+    h.get_by_label("Show in UMC202HD 192k").click();
+    opened_at(&mut h, CARD_SHOWN, DONGLE);
 }

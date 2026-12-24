@@ -58,23 +58,22 @@ pub(crate) fn key(id: &str) -> String {
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::{key, remembering};
-    use eventfull_audio_in::{Container, FakeEndpoint, FakeInput, Format, UMC202HD_ID};
+    use eventfull_audio_in::{FakeEndpoint, FakeInput, UMC202HD_ID};
     use futures_lite::future::block_on;
     use std::sync::Arc;
-    use sw_api::sw_api_types::{DeviceKeyOwned, RoleOwned};
+    use sw_api::sw_api_types::{DeviceKeyOwned, RoleOwned, SourceRefOwned};
     use sw_api::sw_devices_api::Hub as _;
-    use sw_audio_in::{Act, Reach};
+    use sw_api::sw_session_api::{InputBlock, InputFormat, InputRate, Inputs as _, Session as _};
+    use sw_audio_in::read::SAMPLES;
     use sw_devices::{FakeHub, SoundPort};
     use wire_weaver::CallContext;
     use ww_api::prelude::MaxLen;
+    use ww_si::Count;
 
     use crate::session::Session;
 
     /// The role of the card.
     const ROLE: &str = "audio0";
-
-    /// What the test sets the card to, which is not what a card nobody has set takes.
-    const AT_96K: Format = Format::int(96_000, 2, Container::bounded(32), 24).with_mask(0x3);
 
     /// Lists the fake card anew in `session`, as a start of the app does, and connects it.
     fn start(session: &Session) {
@@ -94,13 +93,23 @@ mod tests {
         let before = Session::new("roman", [1; 16]);
         before.commands().use_folders(folders());
         start(&before);
-        let set = sw_audio_in::act::act(before.commands().caller(), ROLE.to_owned(), Act::Format(Some(AT_96K)));
-        block_on(set).expect("the card takes it");
+        let source = SourceRefOwned {
+            role: RoleOwned(MaxLen::new(ROLE.to_owned()).expect("short")),
+            path: MaxLen::new(SAMPLES.to_owned()).expect("short"),
+        };
+        let api = before.commands().caller();
+        let chosen = InputFormat {
+            rate: InputRate::new(96_000_000),
+            bits: Some(Count::new(24)),
+            block: InputBlock::Default,
+        };
+        block_on(api.session().inputs().set_format(&CallContext::local(), source.clone(), chosen)).expect("the card takes it");
         assert!(before.commands().keeper().of(&key(UMC202HD_ID)).format.is_some(), "the app heard of it");
 
         start(&before);
-        let card = block_on(sw_audio_in::read::card(before.commands().caller(), ROLE.to_owned())).expect("reads");
-        let Reach::Up(card) = card else { panic!("the card is connected") };
-        assert_eq!(card.format, Some(AT_96K), "a card listed anew starts with it");
+        let api = before.commands().caller();
+        let inputs = block_on(api.session().inputs().list(&CallContext::local())).expect("listed");
+        let card = inputs.iter().find(|input| input.source == source).expect("the card is an input");
+        assert_eq!(card.format, Some(chosen), "a card listed anew starts with it");
     }
 }

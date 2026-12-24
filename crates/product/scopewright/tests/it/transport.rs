@@ -35,8 +35,8 @@ fn connected() -> Harness<'static, Settled> {
 /// Records the device's current from the Record panel, which stays open.
 fn record(h: &mut Harness<'static, Settled>) {
     record_button(h).click();
-    until(h, "the device's inputs listed", |h| h.query_by_label("Record plug.current").is_some());
-    h.get_by_label("Record plug.current").click_accesskit();
+    until(h, "the device's inputs listed", |h| h.query_by_label("Record portwright0 plug.current").is_some());
+    h.get_by_label("Record portwright0 plug.current").click_accesskit();
     until(h, "the recording runs", |h| h.query_by_label(sw_timeline_ui::RECORDING).is_some());
 }
 

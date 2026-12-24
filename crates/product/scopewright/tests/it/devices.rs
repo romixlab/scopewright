@@ -33,7 +33,13 @@ fn connect_a_device_leads_to_the_device_list() {
     h.get_by_label("connected");
     crate::ui::record_button(&h).click();
     // the sources come from the device's description, a few frames after it connects
-    crate::keep::until(&mut h, "the device's sources listed", |h| h.query_by_label("plug.current").is_some());
+    crate::keep::until(&mut h, "the device's sources listed", |h| {
+        h.query_by_label("Record portwright0 plug.current").is_some()
+    });
+    // the panel listens to every input; five of the fake's streams end at once or after a few items
+    crate::keep::until(&mut h, "the inputs listened to", |h| {
+        h.query_all_by_label("live").count() == 10 && h.query_all_by_label("not listening").count() == 5
+    });
     crate::picture::picture(&mut h, "devices_connected");
 }
 
