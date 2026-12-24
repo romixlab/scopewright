@@ -83,14 +83,15 @@ impl Ready {
         &self.targets
     }
 
-    /// Writes them, over those that are there. The files appear whole at the end. `pace` is told the progress and stops
+    /// Writes them, over those of them that `replace` names. Any other file that is there ends the export, also one that
+    /// came while it ran. The files appear whole at the end. `pace` is told the progress and stops
     /// the export with `Break`.
     ///
     /// # Errors
     ///
-    /// [WriteError::Export] with [Stopped](eventfull_export_host::ExportError::Stopped) when `pace` stopped it; else
-    /// what failed.
-    pub fn write(mut self, pace: Pace<'_>) -> Result<(), WriteError> {
-        Ok(self.format.export(&self.title, &mut self.sources, &self.targets, pace)?)
+    /// [WriteError::Export] with [Stopped](eventfull_export_host::ExportError::Stopped) when `pace` stopped it,
+    /// with [Exists](eventfull_export_host::ExportError::Exists) for a file that is there and not named; else what failed.
+    pub fn write(mut self, replace: &[PathBuf], pace: Pace<'_>) -> Result<(), WriteError> {
+        Ok(self.format.export(&self.title, &mut self.sources, (&self.targets, replace), pace)?)
     }
 }

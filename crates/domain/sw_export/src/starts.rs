@@ -8,15 +8,24 @@ use wire_weaver::call::BoxFuture;
 /// Tells whether what waits is to stop.
 pub type Stopping = Arc<dyn Fn() -> bool + Send + Sync>;
 
+/// Who a program is started for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StartedBy {
+    /// A person.
+    Person,
+    /// An agent, a tool or a script. All of them together leave a share of the places to the person.
+    Other,
+}
+
 /// Starts the programs of modules.
 pub trait Starts: Send + Sync {
-    /// Starts the program of `file` and waits until it serves, as long as `stopping` does not say to stop. The person's
+    /// Starts the program of `file` for `by` and waits until it serves, as long as `stopping` does not say to stop. The person's
     /// permission is asked for again here.
     ///
     /// # Errors
     ///
     /// [StartFailed]. Nothing is left running.
-    fn start(&self, file: &ModuleFile, stopping: Stopping) -> Result<Arc<dyn Program>, StartFailed>;
+    fn start(&self, file: &ModuleFile, by: StartedBy, stopping: Stopping) -> Result<Arc<dyn Program>, StartFailed>;
 }
 
 /// A started program of a module. It ends when the last hold on it is dropped.

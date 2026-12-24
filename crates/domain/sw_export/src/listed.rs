@@ -47,14 +47,14 @@ impl<'a> Entry<'a> {
 
 /// The module of `shape` with `formats` as the command lists it.
 pub(crate) fn info(shape: &ShapeOwned, formats: &[FormatInfoOwned], entry: &Entry<'_>) -> ExportModuleInfoOwned {
-    let group = |group: &SettingsGroupOwned| ExportGroupOwned { id: bounded(&group.id), label: bounded(&group.label) };
+    let group = |group: &SettingsGroupOwned| ExportGroupOwned { id: bounded(&group.id), says_label: bounded(&group.label) };
     ExportModuleInfoOwned {
         id: bounded(&shape.module),
-        label: bounded(&shape.label),
-        version: bounded(&shape.version),
-        licence: bounded(&shape.licence),
+        says_label: bounded(&shape.label),
+        says_version: bounded(&shape.version),
+        says_licence: bounded(&shape.licence),
         groups: first(shape.groups.iter().map(group)),
-        formats: first(formats.iter().map(|info| bounded(&info.label))),
+        says_formats: first(formats.iter().map(|info| bounded(&info.label))),
         program: bounded(entry.program),
         state: entry.state,
         why: entry.why.as_deref().map(bounded),
@@ -66,15 +66,29 @@ pub(crate) fn info(shape: &ShapeOwned, formats: &[FormatInfoOwned], entry: &Entr
 pub(crate) fn unread(program: &str, why: &str) -> ExportModuleInfoOwned {
     ExportModuleInfoOwned {
         id: bounded(""),
-        label: bounded(program),
-        version: bounded(""),
-        licence: bounded(""),
+        says_label: bounded(""),
+        says_version: bounded(""),
+        says_licence: bounded(""),
         groups: MaxLen::default(),
-        formats: MaxLen::default(),
+        says_formats: MaxLen::default(),
         program: bounded(program),
         state: ExportModuleState::Unusable,
         why: Some(bounded(why)),
         permissions: MaxLen::default(),
+    }
+}
+
+/// `info` for anyone but the person. A program not allowed yet gives its id and its state alone: what it says of itself is
+/// for the person to read, who decides on it.
+pub(crate) fn for_others(info: &ExportModuleInfoOwned) -> ExportModuleInfoOwned {
+    match info.state {
+        ExportModuleState::BuiltIn | ExportModuleState::Allowed | ExportModuleState::Lacking => info.clone(),
+        _ => ExportModuleInfoOwned {
+            id: info.id.clone(),
+            state: info.state,
+            why: None,
+            ..unread("", "")
+        },
     }
 }
 
@@ -91,9 +105,9 @@ fn permission(asked: &PermissionOwned, grants: &Grants) -> ExportPermissionOwned
     ExportPermissionOwned {
         kind,
         size,
-        device: bounded(device),
+        says_device: bounded(device),
         required: asked.required,
         granted: grants.covers(&asked.kind),
-        reason: bounded(&asked.reason),
+        says_reason: bounded(&asked.reason),
     }
 }

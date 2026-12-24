@@ -124,7 +124,7 @@ impl Form<'_> {
         let paths = group.paths();
         let here = |unfit: &&ExportUnfitOwned| unfit.group.as_str() == group.id && !paths.iter().any(|path| is_at(unfit, path));
         let told = self.given.told.filter(|_| uses(self.given.format, &group.id));
-        if let Some(refused) = told.and_then(|told| told.refused.as_ref()).filter(here) {
+        if let Some(refused) = told.and_then(|told| told.says_refused.as_ref()).filter(here) {
             notice(ui, Tone::Crit, refused.reason.as_str());
         }
         let dropped: Vec<&ExportUnfitOwned> = told.into_iter().flat_map(|told| told.dropped.iter()).filter(here).collect();
@@ -140,7 +140,7 @@ impl Form<'_> {
 
     /// Draws the setting `row` of `group`.
     fn row(&mut self, ui: &mut Ui, (group, fields): (&GroupForm, &Fields), row: &Row) {
-        let off = (!uses(self.given.format, &group.id)).then(|| format!("{} does not use it", self.given.format.label.as_str()));
+        let off = (!uses(self.given.format, &group.id)).then(|| format!("{} does not use it", self.given.format.says_label.as_str()));
         let used = off.is_none();
         let module = fields.in_force(&group.id, row, &[(Layer::Module, &self.given.below.module)]);
         let about = about(fields, row, module.as_ref());
@@ -153,7 +153,7 @@ impl Form<'_> {
         }
         let Some(told) = self.given.told.filter(|_| used) else { return };
         let here = |unfit: &&ExportUnfitOwned| unfit.group.as_str() == group.id && is_at(unfit, &row.path);
-        if let Some(refused) = told.refused.as_ref().filter(here) {
+        if let Some(refused) = told.says_refused.as_ref().filter(here) {
             notice(ui, Tone::Crit, refused.reason.as_str());
         }
         for dropped in told.dropped.iter().filter(here) {

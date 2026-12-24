@@ -5,9 +5,9 @@
 //! once for each export, through the [Starts] the caller gives.
 
 use crate::first::{bounded, first};
-use crate::listed::{Entry, info, unread};
+use crate::listed::{Entry, for_others, info, unread};
 use crate::settings::{self, Layers};
-use crate::starts::{Program, StartFailed, Starts, Stopping};
+use crate::starts::{Program, StartFailed, StartedBy, Starts, Stopping};
 use core::ops::ControlFlow;
 use eventfull_export_can::{Asc, Candump, Pcapng};
 use eventfull_export_host::api::{ExportModuleDyn, FormatInfoOwned, Formats, ShapeKind, VerdictOwned};
@@ -21,7 +21,9 @@ use eventfull_export_text::{Csv, Tsv};
 use eventfull_export_vcd::Vcd;
 use eventfull_export_xlsx::Xlsx;
 use eventfull_module_api::{GroupValueOwned, ServedOwned, Shape, ShapeOwned, is_own_group};
-use eventfull_module_host::{Dropped, GroupModel, ModelError, ModuleFile, Standing};
+#[cfg(not(target_arch = "wasm32"))]
+use eventfull_module_host::{Confinement, OpenPart, stays_open};
+use eventfull_module_host::{Dropped, Grants, GroupModel, ModelError, ModuleFile, Standing};
 use futures_lite::future::{block_on, or};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -31,6 +33,8 @@ use sw_session_api::{
 use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
 use ww_api::shrink_wrap::{DeserializeShrinkWrap as _, DeserializeShrinkWrapOwned as _, SerializeShrinkWrapOwned as _};
+#[cfg(not(target_arch = "wasm32"))]
+use ww_si::Bytes;
 
 /// The id of the module that is part of the app.
 pub const BUILT_IN: &str = "tech.vhrd.scopewright";
@@ -65,7 +69,12 @@ enum Served {
     /// To the module in this process.
     Here(Box<dyn ExportModuleDyn + Send + Sync>),
     /// To a program of its own, once it is started.
-    Program { file: Box<ModuleFile>, starts: Arc<dyn Starts> },
+    Program {
+        file: Box<ModuleFile>,
+        starts: Arc<dyn Starts>,
+        /// Whether it can open connections.
+        has_network: bool,
+    },
 }
 
 /// A module, with what it says about itself read.
@@ -154,7 +163,12 @@ impl Modules {
                     continue;
                 }
             };
-            let read = Known::new(Served::Program { file: Box::new(file.clone()), starts: Arc::clone(starts) }, file.shape.clone());
+            let served = Served::Program {
+                file: Box::new(file.clone()),
+                starts: Arc::clone(starts),
+                has_network: matches!(&standing, Standing::Allowed(grants) if connects(&file, grants)),
+            };
+            let read = Known::new(served, file.shape.clone());
             let formats = read.as_ref().map_or(&[][..], |module| module.formats.as_slice());
             let mut entry = Entry::of(&program, &standing);
             let refused = eventfull_export_host::api::CONTRACT.check(&file.shape).map_err(|e| e.to_string());
@@ -174,6 +188,19 @@ impl Modules {
     /// The modules, as the command lists them.
     pub fn list(&self) -> MaxLen<Vec<ExportModuleInfoOwned>, EXPORT_MODULES_MAX> {
         first(self.listed.iter().cloned())
+    }
+
+    /// The same for an agent, a tool or a script: of a program the person has not allowed only its id and its state.
+    pub fn list_for_others(&self) -> MaxLen<Vec<ExportModuleInfoOwned>, EXPORT_MODULES_MAX> {
+        first(self.listed.iter().map(for_others))
+    }
+
+    /// Whether the format a command calls `id` is of a program that can open connections, so that what it is told may leave
+    /// this PC. Without an `id`: whether any is.
+    pub fn has_network(&self, id: Option<&str>) -> bool {
+        let is_asked = |known: &Known| id.is_none_or(|id| known.formats.iter().any(|info| name(known, info) == id));
+        let mut asked = self.known.iter().filter(|known| is_asked(known));
+        asked.any(|known| matches!(known.served, Served::Program { has_network: true, .. }))
     }
 
     /// Why the program at `at` of those given to [Self::with_programs] cannot be used, whatever the person allows.
@@ -198,8 +225,8 @@ impl Modules {
     pub fn formats(&self) -> MaxLen<Vec<ExportFormatOwned>, EXPORT_FORMATS_MAX> {
         first(self.all().map(|(known, info)| ExportFormatOwned {
             id: bounded(&name(known, info)),
-            label: bounded(&info.label),
-            about: bounded(&info.about),
+            says_label: bounded(&info.label),
+            says_about: bounded(&info.about),
             extension: bounded(extension(info)),
             groups: first(info.settings.iter().map(|group| bounded(group))),
         }))
@@ -248,6 +275,22 @@ impl Modules {
             dropped,
         })
     }
+}
+
+/// Whether the program of `file` can open connections with `grants`. A system that does not keep a program from it leaves
+/// that to every one.
+#[cfg(not(target_arch = "wasm32"))]
+fn connects(file: &ModuleFile, grants: &Grants) -> bool {
+    // the memory it has says nothing of its connections
+    let confinement = Confinement::of(file, grants, PathBuf::new(), Bytes::new(0));
+    let is_network = |part: &OpenPart| matches!(part, OpenPart::Tcp | OpenPart::Udp | OpenPart::OtherNetwork);
+    stays_open(&confinement).iter().any(is_network)
+}
+
+/// Whether the program of a module can open connections with `grants`: none starts in a browser.
+#[cfg(target_arch = "wasm32")]
+const fn connects(_file: &ModuleFile, grants: &Grants) -> bool {
+    grants.network
 }
 
 /// The module's id, where the person allowed it.
@@ -358,15 +401,15 @@ impl Chosen {
         self.started.clone()
     }
 
-    /// Starts the program of its module, one of its own for this use, and waits until it serves. Without a program it does
-    /// nothing. It blocks: never call it on the thread of a window.
+    /// Starts the program of its module, one of its own for this use, for `by`, and waits until it serves. Without a program
+    /// it does nothing. It blocks: never call it on the thread of a window.
     ///
     /// # Errors
     ///
     /// [StartFailed]; `stopping` said to stop, among others.
-    pub fn start(&mut self, stopping: Stopping) -> Result<(), StartFailed> {
-        if let Served::Program { file, starts } = &self.known.served {
-            self.started = Some(starts.start(file, stopping)?);
+    pub fn start(&mut self, by: StartedBy, stopping: Stopping) -> Result<(), StartFailed> {
+        if let Served::Program { file, starts, .. } = &self.known.served {
+            self.started = Some(starts.start(file, by, stopping)?);
         }
         Ok(())
     }
@@ -421,24 +464,31 @@ impl Chosen {
         }
     }
 
-    /// What the format says to `sources`: its files, and what it does not hold exactly.
+    /// What the format says to `sources`: its files, and what it does not hold exactly. A program is asked without the
+    /// title and the facts.
     pub(crate) fn check(&self, title: &str, sources: &[Box<dyn Source>]) -> Result<VerdictOwned, ExportError> {
         if self.only_asked && matches!(self.known.served, Served::Program { .. }) {
             return Ok(VerdictOwned { losses: Vec::new(), files: Vec::new() });
         }
-        self.ask(title, async |exporter, order| exporter.check(order, sources).await)
+        let is_program = self.program().is_some();
+        self.ask(title, async |exporter, order| {
+            let exporter = if is_program { exporter.keeping_origin_back() } else { exporter };
+            exporter.check(order, sources).await
+        })
     }
 
-    /// Writes `sources` to `targets`.
+    /// Writes `sources` to `targets`, over those of them that `replace` names.
     pub(crate) fn export(
         &self,
         title: &str,
         sources: &mut [Box<dyn Source>],
-        targets: &[PathBuf],
+        (targets, replace): (&[PathBuf], &[PathBuf]),
         pace: Pace<'_>,
     ) -> Result<(), ExportError> {
-        self.ask(title, async |exporter, order| exporter.export(order, sources, targets, pace).await)
-            .map(|_| ())
+        self.ask(title, async |exporter, order| {
+            exporter.replacing(replace).export(order, sources, targets, pace).await
+        })
+        .map(|_| ())
     }
 
     /// Writes `sources` to `output`, the only file.

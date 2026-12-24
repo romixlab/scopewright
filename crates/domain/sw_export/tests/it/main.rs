@@ -66,9 +66,9 @@ fn refused(captures: &Captures, what: &ExportWhatOwned) {
     assert!(matches!(why, Some(OpenError::Refused(ExportRefused::WrongTrack))), "{what:?}: {why:?}");
 }
 
-/// Writes `opened` in `format` to `path`.
+/// Writes `opened` in `format` to `path`, also over a file there.
 fn write(opened: Opened, format: Chosen, path: &Path, pace: sw_export::Pace<'_>) -> Result<(), WriteError> {
-    ready(opened, format, path)?.write(pace)
+    ready(opened, format, path)?.write(&[path.to_owned()], pace)
 }
 
 /// A session that holds a clip of `channels` tones, each at half of full scale, and what exports its spectrum.
@@ -231,6 +231,17 @@ fn a_stopped_export_leaves_no_file_and_the_old_one_as_it_was() {
 }
 
 #[test]
+fn a_file_that_is_not_named_stays_as_it_is() {
+    let bench = Bench::new(1);
+    let path = bench.dir.path().join("kept.csv");
+    std::fs::write(&path, "kept").expect("written");
+    let prepared = ready(bench.open(64, &[]), chosen("csv", ""), &path).expect("the format takes it");
+    let ended = prepared.write(&[], &on);
+    assert!(matches!(&ended, Err(WriteError::Export(ExportError::Exists(there))) if *there == path), "{ended:?}");
+    assert_eq!(std::fs::read_to_string(&path).expect("text"), "kept");
+}
+
+#[test]
 fn a_folder_that_is_not_there_is_told_with_its_path() {
     let bench = Bench::new(1);
     let path = bench.dir.path().join("gone").join("spectrum.csv");
@@ -290,7 +301,11 @@ fn a_preview_shows_the_first_rows_as_the_file_has_them() {
     };
     assert_eq!(row(0).join(","), lines[1]);
     assert_eq!(row(11).join(","), lines[12]);
-    assert!(shown.losses.iter().any(|loss| loss.contains("round")), "rounded, and told: {:?}", shown.losses);
+    assert!(
+        shown.says_losses.iter().any(|loss| loss.contains("round")),
+        "rounded, and told: {:?}",
+        shown.says_losses
+    );
 }
 
 #[test]
@@ -348,7 +363,7 @@ fn a_contradiction_of_the_settings_is_told_in_the_preview_with_its_field() {
     let bench = Bench::new(1);
     let comma = chosen("csv", r#"{"eventfull.text": {"decimal_sign": "Comma"}}"#);
     let shown = preview(bench.open(64, &[]), &comma).expect("a preview");
-    let refused = shown.refused.as_ref().expect("a separator that is the decimal sign too");
+    let refused = shown.says_refused.as_ref().expect("a separator that is the decimal sign too");
     assert!(!refused.group.is_empty() && !refused.field.is_empty(), "{refused:?}");
     let path = bench.dir.path().join("refused.csv");
     let ended = write(bench.open(64, &[]), comma, &path, &on);

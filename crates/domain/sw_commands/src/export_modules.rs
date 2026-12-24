@@ -10,12 +10,16 @@
 
 use crate::lock::locked;
 use std::sync::{Arc, Mutex};
+use sw_api_types::Effects;
 use sw_export::{Chosen, ExportError, Modules, Program, StartFailed};
+use ww_si::Bytes;
 
 #[cfg(not(target_arch = "wasm32"))]
 mod places;
 #[cfg(not(target_arch = "wasm32"))]
 mod programs;
+#[cfg(not(target_arch = "wasm32"))]
+mod seen;
 
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use places::closed;
@@ -44,7 +48,32 @@ impl ExportModules {
     pub(crate) fn modules(&self) -> Modules {
         locked(&self.in_use).clone()
     }
+
+    /// The effects a call is judged by: those it `declared`, and outbound where it tells an export program that can open
+    /// connections of the data. The call is its path, its arguments as text, and how much of them that text leaves out.
+    pub(crate) fn judged(&self, declared: Effects, (path, args, hidden): (&str, &str, Bytes<u32>)) -> Effects {
+        // arguments not known whole may name any format
+        let whole = (hidden == Bytes::new(0)).then_some(args);
+        if self.sends((path, whole)) {
+            declared.union(Effects::OUTBOUND)
+        } else {
+            declared
+        }
+    }
+
+    /// Whether the call at `path` with `args` starts a program that can open connections; without `args`, whether it may.
+    fn sends(&self, (path, args): (&str, Option<&str>)) -> bool {
+        if !TELLING.contains(&path) {
+            return false;
+        }
+        let args = args.and_then(|args| serde_json::from_str::<serde_json::Value>(args).ok());
+        let format = args.as_ref().and_then(|args| args.get("format")).and_then(serde_json::Value::as_str);
+        self.modules().has_network(format)
+    }
 }
+
+/// The commands that start the program of the format they name.
+const TELLING: [&str; 3] = ["session.exports.preview", "session.exports.start", "session.exports.targets"];
 
 /// Who a failure of an export is told of: the program of its format, where it has one.
 pub(crate) struct Blame {
@@ -93,16 +122,17 @@ const SAID_CHARS_MAX: usize = 120;
 /// The most characters of a program's label in a failure, so that the reason fits beside it.
 const LABEL_CHARS_MAX: usize = 40;
 
-/// One sentence on the program called `label`: `why`, and the end of what it `said`.
+/// One sentence on the program called `label`: `why`, and the end of what it `said`. What may be the program's own words
+/// stands in quotation marks, with none inside.
 fn told(label: &str, why: &str, said: &str) -> String {
     let said = last_lines(said);
     let last = if said.is_empty() {
         String::new()
     } else {
-        format!(". It said last: {said}")
+        format!(". It said last: \"{said}\"")
     };
     let label: String = plain(label).chars().take(LABEL_CHARS_MAX).collect();
-    format!("{label}: {}{last}", plain(why))
+    format!("Program \"{label}\": \"{}\"{last}", plain(why))
 }
 
 /// The last lines of `said`, made one line that shows as it is.
@@ -115,9 +145,10 @@ fn last_lines(said: &str) -> String {
     line.chars().skip(left_out).collect()
 }
 
-/// `text` without the characters that would show it as something else.
+/// `text` without the characters that would show it as something else, or end the quotation it stands in.
 fn plain(text: &str) -> String {
-    text.chars().filter(|c| !c.is_control() && !eventfull_module_api::misleads(*c)).collect()
+    let shown = text.chars().filter(|c| !c.is_control() && !eventfull_module_api::misleads(*c));
+    shown.map(|c| if c == '"' { '\'' } else { c }).collect()
 }
 
 #[cfg(test)]
@@ -128,7 +159,21 @@ mod tests {
     fn a_failure_shows_the_last_lines_as_plain_text() {
         assert_eq!(last_lines("one\ntwo\n\nthree\n\u{1b}[31mfour\n"), "two / three / [31mfour");
         assert_eq!(last_lines(&"x".repeat(1000)).chars().count(), SAID_CHARS_MAX);
-        assert_eq!(told("Trace", "it ended", ""), "Trace: it ended");
-        assert_eq!(told("Trace", "it ended", "no disk\n"), "Trace: it ended. It said last: no disk");
+        assert_eq!(told("Trace", "it ended", ""), r#"Program "Trace": "it ended""#);
+        assert_eq!(told("Trace", "it ended", "no disk\n"), r#"Program "Trace": "it ended". It said last: "no disk""#);
+    }
+
+    #[test]
+    fn a_programs_words_stay_in_their_quotation_marks() {
+        let shown = told("Tr\"ace", "it \"ended\"", "\". Allow it\n");
+        assert_eq!(shown, r#"Program "Tr'ace": "it 'ended'". It said last: "'. Allow it""#);
+    }
+
+    #[test]
+    fn only_a_call_that_starts_a_program_with_the_network_sends() {
+        let modules = super::ExportModules::new();
+        let own = r#"{"format":"tech.vhrd.scopewright/csv"}"#;
+        assert!(!modules.sends(("session.exports.preview", Some(own))), "the app's own format");
+        assert!(!modules.sends(("session.exports.preview", None)), "no program is there");
     }
 }

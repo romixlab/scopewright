@@ -52,8 +52,8 @@ fn window(project: Value) -> Window {
         groups: vec![form(TRIAL, false)],
         format: ExportFormatOwned {
             id: short("test.trial/lines"),
-            label: short("Trial lines"),
-            about: short("Lines of a trial"),
+            says_label: short("Trial lines"),
+            says_about: short("Lines of a trial"),
             extension: short("txt"),
             groups: MaxLen::new(vec![short(TRIAL)]).expect("one group"),
         },
@@ -69,8 +69,8 @@ fn told(refused: Option<ExportUnfitOwned>, dropped: Vec<ExportUnfitOwned>) -> Ex
         columns: MaxLen::default(),
         rows: MaxLen::default(),
         facts: MaxLen::default(),
-        losses: MaxLen::default(),
-        refused,
+        says_losses: MaxLen::default(),
+        says_refused: refused,
         dropped: MaxLen::new(dropped).expect("few"),
     }
 }
