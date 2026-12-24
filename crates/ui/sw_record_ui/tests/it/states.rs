@@ -5,7 +5,7 @@
 
 use egui::{Context, Ui, vec2};
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable as _;
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use eventfull_audio_in::{FakeEndpoint, FakeStep, UMC202HD_ID};
 use std::sync::{Arc, Mutex, PoisonError};
 use sw_api::sw_api_types::{SessionTime, SourceRefOwned};
@@ -120,11 +120,15 @@ impl InputParts for FakeParts {
 
     fn details(&mut self, _ui: &mut Ui, _input: Input<'_>) {}
 
-    fn trouble(&self, _source: &SourceInfoOwned) -> Vec<Trouble> {
-        vec![self.trouble.clone()]
+    fn trouble(&self, input: Input<'_>) -> Vec<Trouble> {
+        let mut trouble = self.trouble.clone();
+        if let Some(help) = &mut trouble.help {
+            help.off = input.off.map(str::to_owned);
+        }
+        vec![trouble]
     }
 
-    fn act(&mut self, _source: &SourceInfoOwned, action: &'static str) {
+    fn act(&mut self, _input: Input<'_>, action: &'static str) {
         self.acted.lock().unwrap_or_else(PoisonError::into_inner).push(action);
     }
 
@@ -233,18 +237,24 @@ fn a_program_that_does_not_share_the_input_is_named() {
     picture(&mut h, "state_held");
 }
 
-#[test]
-fn a_trouble_only_the_kind_of_input_knows_has_its_line_and_its_button() {
-    let bench = session(FakeEndpoint::umc202hd());
-    let parts = FakeParts::new(Trouble {
+/// A card turned down in the computer, as the sound card's part says it.
+fn turned_down() -> FakeParts {
+    FakeParts::new(Trouble {
         tone: Tone::Warn,
         text: "Turned down in the computer by 12 dB. This only costs resolution.".to_owned(),
         help: Some(Help {
             action: "zero",
             label: "Set to 0 dB".to_owned(),
             tip: "Sets the device's own gain to 0 dB".to_owned(),
+            off: None,
         }),
-    });
+    })
+}
+
+#[test]
+fn a_trouble_only_the_kind_of_input_knows_has_its_line_and_its_button() {
+    let bench = session(FakeEndpoint::umc202hd());
+    let parts = turned_down();
     let mut h = narrow(&bench, vec![Box::new(parts.clone())]);
     until_shown(&bench, &mut h, "Turned down in the computer by 12 dB.");
     picture(&mut h, "state_turned_down");
@@ -252,6 +262,20 @@ fn a_trouble_only_the_kind_of_input_knows_has_its_line_and_its_button() {
     h.get_by_label("Set to 0 dB").click();
     h.run_steps(2);
     assert_eq!(parts.acted(), ["zero"], "the part is told once, whatever the click did");
+}
+
+#[test]
+fn a_button_of_the_kind_of_input_is_off_while_it_records() {
+    let bench = session(FakeEndpoint::umc202hd());
+    bench.record(vec![card()]);
+    let parts = turned_down();
+    let mut h = narrow(&bench, vec![Box::new(parts.clone())]);
+    until_shown(&bench, &mut h, "Set to 0 dB");
+    let button = h.get_by_label("Set to 0 dB");
+    assert!(button.accesskit_node().is_disabled(), "the scale would change halfway through the recording");
+    button.click();
+    h.run_steps(2);
+    assert!(parts.acted().is_empty(), "the part is not told");
 }
 
 #[test]

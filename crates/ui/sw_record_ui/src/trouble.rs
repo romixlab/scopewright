@@ -5,7 +5,7 @@
 
 use crate::drawn::Drawn;
 use crate::model::{Ask, Key};
-use crate::parts::Trouble;
+use crate::parts::{Input, Trouble};
 use crate::verdict::Heard;
 use egui::Ui;
 use sw_api::sw_api_types::{SessionSpan, SessionTime, SourceRefOwned, TimeRange};
@@ -89,10 +89,15 @@ pub(crate) fn trouble(ui: &mut Ui, drawn: &mut Drawn<'_>, source: &SourceInfoOwn
             }
         }
     }
+    let input = Input {
+        source,
+        info: drawn.shown.input(&source.source),
+        off: drawn.off(source),
+    };
     if let Some(part) = drawn.parts.of(source) {
-        let clicked: Vec<&'static str> = part.trouble(source).iter().filter_map(|trouble| added(ui, trouble)).collect();
+        let clicked: Vec<&'static str> = part.trouble(input).iter().filter_map(|trouble| added(ui, trouble)).collect();
         for action in clicked {
-            part.act(source, action);
+            part.act(input, action);
         }
     }
     ask
@@ -105,11 +110,12 @@ fn draw(ui: &mut Ui, line: Line) -> Option<Does> {
     ui.add(ActionButton::new(help.label, help.tip)).clicked().then_some(help.does)
 }
 
-/// A line a part adds and its button; the action when it was clicked.
+/// A line a part adds and its button, which says why when it is off; the action when it was clicked.
 fn added(ui: &mut Ui, trouble: &Trouble) -> Option<&'static str> {
     ve_theme::props::notice(ui, trouble.tone, trouble.text.as_str());
     let help = trouble.help.as_ref()?;
-    ui.add(ActionButton::new(help.label.as_str(), help.tip.as_str())).clicked().then_some(help.action)
+    let button = ActionButton::new(help.label.as_str(), help.tip.as_str()).disabled_because(help.off.as_deref());
+    ui.add(button).clicked().then_some(help.action)
 }
 
 /// What the session tells of `source`: its last reading, and what the panel read where none came yet. `None` for a
