@@ -115,7 +115,7 @@ pub(super) fn span_of(placement: &Placement, anchors: &[AnchorOwned]) -> Option<
 }
 
 /// The entry that put item `id`, as [EntryRef::item_id] makes the ids of an entry's items.
-fn put_entry(id: EntryRef) -> Option<EntryRef> {
+pub(super) fn put_entry(id: EntryRef) -> Option<EntryRef> {
     let EntryRef::Project(item) = id else { return None };
     let nth = usize::try_from(item.ordinal >> ENTRY_BITS).ok()?.checked_sub(1)?;
     let ordinal = item.ordinal & ((1 << ENTRY_BITS) - 1);

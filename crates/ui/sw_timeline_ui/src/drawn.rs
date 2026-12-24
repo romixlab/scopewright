@@ -77,6 +77,8 @@ pub(crate) struct Drawn {
     drawn: bool,
     /// The lanes given a state in the last frame.
     marked: Vec<LaneTrack>,
+    /// The project's markers (TL-366).
+    marks: crate::marks::Marks,
 }
 
 /// The host's colour for each project open, read through `commands`, resolved against `ui`'s current theme, for
@@ -144,6 +146,7 @@ impl Drawn {
             facts: Facts::new(Arc::clone(commands.describers())),
             drawn: false,
             marked: Vec::new(),
+            marks: crate::marks::Marks::default(),
         };
         if places.put(&mut drawn, glide::recorded(commands))? && commands.records() {
             // left off the live edge of a recording: the window stays there, and the follow button goes back
@@ -190,6 +193,7 @@ impl Drawn {
         self.timeline.set_project_colours(Some(project_colours(ui, commands)));
         self.timeline.set_levels_default(crate::levels::given(ui.ctx()));
         self.lane_folds.follow(ui.ctx(), &mut self.layout);
+        self.marks.follow(&self.captures, &mut self.timeline);
         #[cfg(not(target_arch = "wasm32"))]
         self.drive(ui.ctx(), (now, playback))?;
         self.follow(now, playback)?;
@@ -222,7 +226,9 @@ impl Drawn {
             .show_with(ui, rect, &theme, &mut self.view, &mut self.layout, &frame, lanes, named)
             .map_err(|e| e.to_string())?;
         ui.advance_cursor_after_rect(rect);
-        self.lanes_area = hints::lanes_rect(&theme, rect, (&self.layout, &frame), self.timeline.own_bar());
+        let [lanes_area, ruler] = hints::lanes_and_ruler(&theme, rect, (&self.layout, &frame), self.timeline.own_bar());
+        self.lanes_area = lanes_area;
+        self.marks.show(ui, &theme, &mut self.view, (ruler, self.layout.arrangement.orientation))?;
         self.settle(ui.ctx(), heads);
         hints::publish_pointer(ui.ctx(), self.timeline.id(), &self.view, self.lanes_area, self.layout.arrangement.orientation);
         crate::looked::answer(ui, commands, self);

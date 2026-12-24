@@ -17,6 +17,7 @@ mod idle;
 mod lane_order;
 mod linked;
 mod live;
+mod marks;
 mod not_recording;
 mod past_lane;
 mod puck;
