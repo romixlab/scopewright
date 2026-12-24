@@ -79,7 +79,8 @@ pub fn options_saving(build: BuildInfo, saves: Saves) -> ShellOptions {
     let options = ShellOptions::new(DISPLAY_NAME, build)
         .description(
             "A protocol analyzer and device bench for WireWeaver devices: buses, signals, power and packets on one \
-             timeline.",
+             timeline. Claude, Codex and Gemini are products of their owners; Scopewright is not made or endorsed by \
+             them.",
         )
         .over_windows(crate::lasso::over_tiles)
         .actions(pages::actions())

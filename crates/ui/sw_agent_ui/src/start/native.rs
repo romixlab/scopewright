@@ -55,6 +55,12 @@ pub(crate) fn starting(tile: TileId, session: SessionId) -> Option<Preset> {
     all.iter().find(|(of, its, _)| (*of, *its) == (tile, session)).map(|(_, _, preset)| *preset)
 }
 
+/// The programs that start now in the project of `session`.
+pub(super) fn starts(session: SessionId) -> Vec<Preset> {
+    let all = STARTING.lock().unwrap_or_else(PoisonError::into_inner);
+    all.iter().filter(|(_, its, _)| *its == session).map(|(_, _, preset)| *preset).collect()
+}
+
 /// The login shell's environment; the first call waits for it.
 fn env() -> &'static ShellEnv {
     ENV.get_or_init(ShellEnv::ask)

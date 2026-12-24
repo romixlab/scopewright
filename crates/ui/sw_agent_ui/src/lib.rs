@@ -17,6 +17,7 @@ mod links;
 mod question;
 #[cfg(not(target_arch = "wasm32"))]
 mod running;
+mod sign;
 mod start;
 mod strip;
 mod title;

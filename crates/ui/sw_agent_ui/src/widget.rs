@@ -8,6 +8,7 @@ use crate::ended::{self, After, Stopped};
 use crate::foot::Foot;
 use crate::linked::{Line, Linked};
 use crate::links::{self, ProjectLinks};
+use crate::sign::Sign;
 use crate::start::{Asked, Choice, Place, Project, StartPage};
 use crate::strip::Strip;
 use crate::title::{Title, Told, copied};
@@ -123,6 +124,16 @@ struct Ready {
     placed: Option<Holding>,
     /// The state of the session's calls the title was last told of.
     calls_seen: Option<u64>,
+}
+
+impl AgentWidget {
+    /// The sign of the program that runs in the tile, or ran in it last; `None` for the start page.
+    fn sign(&self) -> Option<Sign> {
+        let live = self.ready.as_ref().and_then(|ready| ready.live.as_ref());
+        let preset = live.map(|live| live.seat.preset).or(self.kept.preset)?;
+        let name = live.map_or(self.kept.name.as_str(), |live| live.seat.name.as_str());
+        Some(Sign::of(preset, name))
+    }
 }
 
 /// Whether the person types into what is drawn in `room`: it has the keyboard, and a key or a text came.
@@ -536,6 +547,7 @@ impl Widget for AgentWidget {
                     you allow it."
                 .to_owned(),
             led: self.ready.as_ref().and_then(|ready| ready.title.led(ready.line())),
+            icon: self.sign().map(Sign::title_icon),
             ..FrameSpec::default()
         }
     }

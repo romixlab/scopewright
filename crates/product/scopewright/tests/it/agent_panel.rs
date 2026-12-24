@@ -18,7 +18,10 @@ type App = Harness<'static, Settled>;
 
 /// The name of the rail's icon.
 const PANEL: &str = "Agent";
-const LAST: &str = "Go on with the last one";
+/// The card of the last one, which is Gemini in these tests.
+const LAST: &str = "Go on with Gemini";
+/// What the line with the folder and the PC begins with.
+const PLACE: &str = "Folder and PC";
 const ALL: &str = "All settings";
 
 /// A script in `folder` for each agent the panel starts, so what this PC has installed decides nothing: it prints what it was
@@ -63,6 +66,12 @@ fn is_on(h: &App, label: &str, at: usize) -> bool {
 fn open(h: &mut App, at: usize) {
     press(h, PANEL, at);
     until(h, "the programs of this PC", |h| is_on(h, "Gemini", at));
+}
+
+/// Opens the fields of the folder and the PC.
+fn open_fields(h: &mut App) {
+    h.get_by_label_contains(PLACE).click();
+    h.run_steps(2);
 }
 
 /// The text on the screens of the agents.
@@ -152,6 +161,7 @@ fn all_settings_opens_one_start_page_with_the_folder_of_the_panel() {
     keep(&session, &programs(folder.path()), folder.path());
     let mut h = app_on(session);
     open(&mut h, 0);
+    open_fields(&mut h);
     h.get_by_label("Folder").focus();
     h.run_steps(2);
     h.get_by_label("Folder").type_text("/deeper");
@@ -183,10 +193,10 @@ fn a_projects_own_window_starts_its_agents_in_its_project() {
     assert_eq!(ran(root.path()), [real(root.path())], "in the folder of the project's file");
 
     end(&mut h, (&session, root.path()));
-    until(&mut h, "the bench's panel offers it", |h| is_on(h, LAST, 1));
-    assert!(!is_on(&h, LAST, 0), "its text is in a tile of the bench, so no other project takes it");
+    until(&mut h, "one panel offers it", |h| is_on(h, LAST, 0));
+    assert!(!is_on(&h, LAST, 1), "its text is in a tile of the bench, so no other project takes it");
     std::fs::remove_file(root.path().join("go")).expect("it was written");
-    press(&mut h, LAST, 1);
+    press(&mut h, LAST, 0);
     until(&mut h, "it goes on there", |_| {
         session.commands().agents().seats().iter().map(|seat| seat.session).collect::<Vec<_>>() == [bench]
     });
@@ -202,6 +212,8 @@ fn an_agent_starts_in_the_folder_typed_for_the_project_and_this_pc_keeps_it() {
     keep(&session, &programs(root.path()), root.path());
     press(&mut h, PANEL, 1);
     until(&mut h, "the programs of this PC", |h| is_on(h, "Gemini", 0));
+    assert!(h.query_by_label("Folder").is_none(), "one line says it until a click");
+    open_fields(&mut h);
     let shown = |h: &App| h.query_all_by_label("Folder").filter_map(|n| n.accesskit_node().value()).collect::<Vec<_>>();
     assert_eq!(shown(&h), [root.path().display().to_string()], "the project's own at first");
     h.get_by_label("Folder").focus();

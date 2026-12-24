@@ -169,7 +169,9 @@ fn a_typed_command_runs_in_the_tile_and_says_how_it_ended() {
     let bench = Bench::new();
     let mut h = bench.tile();
     assert!(is_off(&h, "Command"), "no command line is typed");
+    assert_eq!(h.state().frame_spec().icon, None, "no program has a sign yet");
     start_fake(&mut h);
+    assert!(h.state().frame_spec().icon.is_some(), "the tab shows the program's sign");
     assert!(h.query_by_label("Look again").is_none(), "the terminal took the presets' place");
     assert_eq!(bench.commands.agents().seats().len(), 1, "it sits in the session's table");
 

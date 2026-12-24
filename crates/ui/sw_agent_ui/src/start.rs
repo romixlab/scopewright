@@ -5,16 +5,21 @@
 
 use crate::area::{Area, Outcome};
 use crate::ended::Past;
+use crate::sign::Sign;
 use egui::{Ui, vec2};
 use std::path::PathBuf;
 use sw_agent::{Command, KeptHere, NotFound, Preset, Remote, TileId};
 use ve_theme::loading::Spinner;
 use ve_theme::{ActionButton, Tip, Tone, UiExt as _, props};
 
+mod cards;
 mod folder;
+#[cfg(test)]
+mod looks;
 #[cfg(not(target_arch = "wasm32"))]
 mod native;
 mod panel;
+mod place;
 mod remote;
 mod shared;
 #[cfg(not(target_arch = "wasm32"))]
@@ -306,6 +311,7 @@ impl StartPage {
         let start = ActionButton::new(preset.name(), "Starts it in this tile").disabled_because(self.off(preset));
         let found = self.found(preset).cloned();
         ui.horizontal_wrapped(|ui| {
+            ui.add(Sign::of(preset, preset.name()));
             if ui.add(start).clicked() {
                 asked = Some(Asked::Start(Choice { preset, resumes: false, place: Place::Here }));
             }
