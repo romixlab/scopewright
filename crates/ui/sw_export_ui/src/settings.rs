@@ -9,20 +9,24 @@ mod tests;
 pub(crate) use forms::{GroupForm, kept};
 
 use crate::layers::{Below, Groups, get, set};
-use egui::{Id, Ui};
+use egui::{Id, Response, RichText, Ui};
 use eventfull_module_api::{is_own_group, misleads};
-use forms::{Fields, InForce, Layer, Row};
+use forms::{Fields, InForce, Layer, Row, joined};
 use std::collections::BTreeMap;
 use sw_api::sw_session_api::{ExportFormatOwned, ExportPreviewOwned, ExportUnfitOwned};
 use sw_tree::Field;
 use sw_tree_ui::ValueEditor;
 use ve_theme::icons::ph;
-use ve_theme::props::{PropertyRow, notice};
-use ve_theme::{ActionButton, Tip, Tone};
+use ve_theme::props::{PropertyRow, hint, notice};
+use ve_theme::{ActionButton, Tip, Tone, UiExt as _};
 use ww_self::ValueOwned;
 
 /// Most characters shown of a name that a project's file gives.
 const NAME_SHOWN_MAX: usize = 128;
+/// Widest column of the settings' names, in points. A longer name takes the room it needs.
+const NAMES_WIDTH_MAX: f32 = 200.0;
+/// Least room for a value beside its name, in points: its editor, its layer and the reset. With less it goes under the name.
+const VALUE_WIDTH_MIN: f32 = 280.0;
 
 /// What a person writes into the fields: it stays as written while it is no value, or reads as another text.
 pub(crate) type Drafts = BTreeMap<(String, Vec<String>), Draft>;
@@ -83,12 +87,21 @@ fn shown(name: &str) -> String {
 /// written between frames. The project's settings when the person changed them here.
 pub(crate) fn rows(ui: &mut Ui, (own, drafts): (&mut Groups, &mut Drafts), given: Given<'_>) -> Option<Groups> {
     let project = given.below.project.clone();
-    let mut form = Form { own, drafts, project, given };
+    let names = names_width(ui, given);
+    let mut form = Form { own, drafts, project, given, names };
     for group in given.listed() {
         form.group(ui, group);
     }
     form.strangers(ui);
     (form.project != given.below.project).then_some(form.project)
+}
+
+/// The width of the widest name of the settings listed, in points.
+fn names_width(ui: &mut Ui, given: Given<'_>) -> f32 {
+    let (font, color) = (ui.tokens().type_scale.caption.font_id(), ui.tokens().colors.text_muted);
+    let rows = given.listed().filter_map(|group| group.fields.as_ref().ok()).flat_map(|fields| &fields.rows);
+    let widths = rows.map(|row| ui.painter().layout_no_wrap(row.name.clone(), font.clone(), color).size().x);
+    widths.fold(0.0, f32::max).min(NAMES_WIDTH_MAX)
 }
 
 /// The rows of the settings.
@@ -98,6 +111,8 @@ struct Form<'a> {
     /// The project's settings, with what a person put back.
     project: Groups,
     given: Given<'a>,
+    /// The width of the column of names, in points.
+    names: f32,
 }
 
 impl Form<'_> {
@@ -106,6 +121,9 @@ impl Form<'_> {
         Tip::new(group.label.as_str())
             .text(format!("The settings {}", group.id))
             .show(ui.strong(group.label.as_str()));
+        if !uses(self.given.format, &group.id) {
+            hint(ui, format!("{} does not use these settings", self.given.format.label.as_str()));
+        }
         match &group.fields {
             Ok(fields) => {
                 for row in &fields.rows {
@@ -138,16 +156,25 @@ impl Form<'_> {
         }
     }
 
-    /// Draws the setting `row` of `group`.
+    /// Draws the setting `row` of `group`: its name and its value on one line where they fit, then what is said of it.
     fn row(&mut self, ui: &mut Ui, (group, fields): (&GroupForm, &Fields), row: &Row) {
-        let off = (!uses(self.given.format, &group.id)).then(|| format!("{} does not use it", self.given.format.label.as_str()));
-        let used = off.is_none();
+        let used = uses(self.given.format, &group.id);
         let module = fields.in_force(&group.id, row, &[(Layer::Module, &self.given.below.module)]);
         let about = about(fields, row, module.as_ref());
-        let drawn = PropertyRow::new(row.name.as_str())
-            .tooltip(about.as_str())
-            .disabled_because(off)
-            .show(ui, |ui| ui.horizontal_wrapped(|ui| self.value(ui, (group, fields), row)).inner);
+        let beside = ui.available_width() >= self.names + VALUE_WIDTH_MIN;
+        if !beside {
+            named(ui, row, about.as_str());
+        }
+        let drawn = ui.horizontal_wrapped(|ui| {
+            if beside {
+                let name = named(ui, row, about.as_str());
+                ui.add_space((self.names - name.rect.width()).max(0.0));
+            }
+            if !used {
+                ui.disable();
+            }
+            self.value(ui, (group, fields), row)
+        });
         if let Err(why) = drawn.inner {
             notice(ui, Tone::Crit, why);
         }
@@ -187,18 +214,28 @@ impl Form<'_> {
         let id = Id::new(("sw_export_ui.setting", &group.id, &row.path));
         ValueEditor::new(model, id, &row.name).about(&row.about).plain().show(ui, &mut field);
         let read = field.value(model);
-        let mut said = Ok(());
-        match &read {
+        let said = match &read {
             Ok(value) if field != before => {
-                said = self.take((group, fields), row, value);
+                let said = self.take((group, fields), row, value);
                 // as it reads back, so that the text stays as written
                 now = self.in_force((group, fields), row, Some(&*self.own)).unwrap_or(now);
+                said
             }
-            Ok(_) => {}
-            Err(_) => said = Err("This is no value: the export takes the last one that was".to_owned()),
-        }
+            // one that was not taken says why until it changes
+            Ok(value) if *value != now.value => fields.json(row, value).map(drop),
+            Ok(_) => Ok(()),
+            Err(_) => Err(String::new()),
+        };
+        let said = said.map_err(|why| {
+            let what = "This is no value: the export takes the last one that was";
+            if why.is_empty() {
+                what.to_owned()
+            } else {
+                format!("{what}. {why}")
+            }
+        });
         self.drafts.insert(key, Draft { field, value: now.value });
-        self.layer(ui, (group, row), (now.from, read.is_err()));
+        self.layer(ui, (group, row), (now.from, said.is_err()));
         said
     }
 
@@ -269,6 +306,14 @@ impl Form<'_> {
     }
 }
 
+/// Draws the name of `row`, with `about` on hover.
+fn named(ui: &mut Ui, row: &Row, about: &str) -> Response {
+    let tokens = ui.tokens();
+    let name = RichText::new(row.name.as_str()).font(tokens.type_scale.caption.font_id());
+    let name = ui.label(name.color(tokens.colors.text_muted));
+    Tip::new(row.name.as_str()).text(about).show(name)
+}
+
 /// What the tooltip of `row` says: what it is for, its unit, its range and the value of the module.
 fn about(fields: &Fields, row: &Row, module: Option<&InForce>) -> String {
     let default = module.and_then(|module| Field::of_value(&module.value, &row.ty, &fields.model).ok());
@@ -276,6 +321,5 @@ fn about(fields: &Fields, row: &Row, module: Option<&InForce>) -> String {
     let facts = [("Unit", &row.hint.unit), ("Range", &row.hint.range), ("Default", &default)];
     let facts = facts.into_iter().filter(|(_, value)| !value.is_empty());
     let facts: Vec<String> = facts.map(|(what, value)| format!("{what}: {value}")).collect();
-    let parts = [row.about.clone(), facts.join("\n")];
-    parts.into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join("\n\n")
+    joined([row.about.clone(), facts.join("\n")])
 }
