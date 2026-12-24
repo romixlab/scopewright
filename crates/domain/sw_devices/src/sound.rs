@@ -13,11 +13,11 @@ mod set_ups;
 use crate::InputReadings;
 use crate::beside::{self, Beside, Heard};
 use crate::port::{Follower, Found, HubPort, Listing, MoveRefusal, PortError, Presence, Route, Sound};
-use eventfull_audio_in::{
-    AudioInput, AudioInputServer, CaptureStream, EndpointOwned, Following, Format, NoticeOwned, Presence as EndpointPresence,
-    ProbeOwned, RefusalOwned, SetupOwned, SourceOwned, TakeOwned,
-};
 use card::{Card, write};
+use eventfull_audio_in::{
+    AudioInput, AudioInputServer, CaptureStream, EndpointOwned, Following, Format, NoticeOwned, Presence as EndpointPresence, ProbeOwned,
+    RefusalOwned, SetupOwned, SourceOwned, TakeOwned,
+};
 pub use format::DefaultRate;
 use remembered::Remembered;
 use set_ups::{Mounted, SetUps};
@@ -184,12 +184,7 @@ where
     pub fn new(inner: Arc<dyn HubPort>, input: Arc<I>) -> Self {
         let held = Held { servers: Vec::new(), open: BTreeSet::new() };
         Self {
-            shared: Arc::new(Shared {
-                inner,
-                input,
-                heard: Heard::default(),
-                held: Mutex::new(held),
-            }),
+            shared: Arc::new(Shared { inner, input, heard: Heard::default(), held: Mutex::new(held) }),
             default_rate: DefaultRate::default(),
             remembered: Arc::default(),
             set_ups: Arc::default(),

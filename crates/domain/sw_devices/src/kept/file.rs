@@ -122,7 +122,9 @@ impl Kept {
             onto: if self.new_tracks { TakeOnto::New } else { TakeOnto::Last },
             off: MaxLen::new(off).map_err(|e| Error::NotKept(format!("too many channels off: {e:?}")))?,
         };
-        let setup = SetupOwned { channels: self.set_up.into_iter().map(KeptChannel::channel).collect() };
+        let setup = SetupOwned {
+            channels: self.set_up.into_iter().map(KeptChannel::channel).collect(),
+        };
         setup.check().map_err(|e| Error::NotKept(e.to_string()))?;
         Ok(KeptInput {
             name: self.name,

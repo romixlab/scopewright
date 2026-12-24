@@ -547,7 +547,11 @@ mod tests {
         let (mut heard, mut bars) = (Heard::default(), Bars::default());
         heard.take(reading(at(1), vec![steady(12.0, Byte::EXPR), steady(-0.3, Item::EXPR)], None));
         let scales = bars.scales(&heard, Some(&InputScaleOwned::Open));
-        let [Scale::Value { low, high, unit }, Scale::Value { low: other_low, high: other_high, unit: other }] = scales.as_slice() else {
+        let [
+            Scale::Value { low, high, unit },
+            Scale::Value { low: other_low, high: other_high, unit: other },
+        ] = scales.as_slice()
+        else {
             panic!("two values: {scales:?}");
         };
         assert_eq!((*low, *high), (0.0, 20.0));

@@ -71,7 +71,8 @@ fn everything_is_kept_over_a_restart_by_the_devices_key() {
 fn a_file_of_an_older_version_keeps_its_layouts() {
     let root = tempfile::tempdir().expect("a scratch folder");
     let file = root.path().join("sources.json");
-    let older = r#"{"format":"scopewright-sources","version":1,"sources":{"card-a":{"track_each":true,"new_tracks":false,"channels_off":[1]}}}"#;
+    let older =
+        r#"{"format":"scopewright-sources","version":1,"sources":{"card-a":{"track_each":true,"new_tracks":false,"channels_off":[1]}}}"#;
     std::fs::write(&file, older).expect("written");
 
     let kept = started(&file).of("card-a");

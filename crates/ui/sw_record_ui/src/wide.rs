@@ -131,7 +131,7 @@ fn large(ui: &mut Ui, drawn: &mut Drawn<'_>, source: &SourceInfoOwned) -> Option
         let name = RichText::new(source.name.as_str())
             .font(tokens.type_scale.title.font_id())
             .color(tokens.colors.title);
-        Tip::new(source.name.as_str()).value(role).text(SELECTED).show(ui.label(name));
+        Tip::new(source.name.as_str()).value(drawn.shown.called(role)).text(SELECTED).show(ui.label(name));
         row::summary(ui, drawn, source);
         let mut ask = None;
         if row::has_level(drawn, source) {

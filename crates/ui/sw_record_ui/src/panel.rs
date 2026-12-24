@@ -199,6 +199,9 @@ impl RecordPanel {
             Ok(Done::Read(mut shown)) => {
                 self.read_error = None;
                 self.laid.read_ended(&mut shown);
+                if let Some(before) = &self.shown {
+                    shown.keep_away(before);
+                }
                 self.ticks.read(&shown, &mut self.view.ticked);
                 self.shown = Some(shown);
             }

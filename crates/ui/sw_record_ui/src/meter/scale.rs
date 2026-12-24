@@ -48,7 +48,11 @@ impl Scale {
             (_, Some(ChannelReadingOwned::Value { average, .. })) => {
                 let (low, high) = around(seen);
                 // A channel without a value beside others has no unit either.
-                let unit = if average.to_f64().is_finite() { average.unit.to_string() } else { String::new() };
+                let unit = if average.to_f64().is_finite() {
+                    average.unit.to_string()
+                } else {
+                    String::new()
+                };
                 Self::Value { low, high, unit }
             }
             (Some(InputScaleOwned::Open), _) => Self::Value { low: 0.0, high: 1.0, unit: String::new() },

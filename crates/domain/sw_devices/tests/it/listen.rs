@@ -13,7 +13,9 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use sw_api::sw_api_types::{RoleOwned, SessionSpan, SessionTime, SourceRefOwned};
 use sw_api::sw_session_api::{ChannelReadingOwned, InputBlock, InputFormat, InputInfoOwned, InputRate, InputState, SourceReadingOwned};
-use sw_devices::{DefaultRate, HubPort, InputReadings, NoDevices, ReadingsError, SOUND_KEY_PREFIX, SessionNow, Sound, SoundError, SoundInput, SoundPort};
+use sw_devices::{
+    DefaultRate, HubPort, InputReadings, NoDevices, ReadingsError, SOUND_KEY_PREFIX, SessionNow, Sound, SoundError, SoundInput, SoundPort,
+};
 use wire_weaver::call::ItemStream;
 use wire_weaver::shrink_wrap::MaxLen;
 use ww_si::{Count, Millis};
@@ -150,7 +152,11 @@ fn a_free_card_gives_its_levels_without_a_recording() {
     assert_eq!(bench.info().state, InputState::Listening, "the input says so too");
     drop(readings);
     bench.default_rate.set(Fixed::new(96_000));
-    assert_eq!(bench.info().format, Some(asked(96_000, 24)), "listening chose no format, so the setting still counts");
+    assert_eq!(
+        bench.info().format,
+        Some(asked(96_000, 24)),
+        "listening chose no format, so the setting still counts"
+    );
 }
 
 #[test]
@@ -426,7 +432,11 @@ fn a_sound_server_that_lets_the_device_go_keeps_no_rate_from_being_chosen() {
 /// The card while the process `name` plays through its output at 48 kHz.
 fn playing(name: &str) -> FakeEndpoint {
     let mut endpoint = FakeEndpoint::umc202hd();
-    let player = SessionOwned { process: 4711, name: name.to_owned(), state: SessionState::Active };
+    let player = SessionOwned {
+        process: 4711,
+        name: name.to_owned(),
+        state: SessionState::Active,
+    };
     endpoint.state.same_device[0].sessions = vec![player];
     endpoint
 }

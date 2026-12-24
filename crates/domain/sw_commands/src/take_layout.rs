@@ -27,7 +27,12 @@ pub(crate) fn source(process: &Process, role: &str, input: &dyn SoundInput) -> S
 ///
 /// [SessionError::NoChannelOn] when `layout` leaves out every channel of the format set, [SessionError::Limit] past
 /// [KEPT_INPUTS_MAX] devices, and [Error::unavailable] when the choice holds but is not kept over a restart.
-pub(crate) async fn set(process: &Process, role: &str, input: &dyn SoundInput, layout: TakeLayoutOwned) -> Result<(), CallError<SessionError>> {
+pub(crate) async fn set(
+    process: &Process,
+    role: &str,
+    input: &dyn SoundInput,
+    layout: TakeLayoutOwned,
+) -> Result<(), CallError<SessionError>> {
     let channels = input.format().map(|format| format.channels.get());
     if channels.is_some_and(|count| (0..count).all(|channel| layout.off.iter().any(|off| off.get() == channel))) {
         return Err(CallError::Api(SessionError::NoChannelOn));

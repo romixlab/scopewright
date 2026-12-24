@@ -166,7 +166,9 @@ fn until_heard(bench: &Bench, h: &mut Harness<'_, RecordPanel>, what: &str, done
 fn record_takes_over_an_input_another_program_uses() {
     let bench = used_by_reaper(false);
     let mut h = panel(&bench);
-    until_heard(&bench, &mut h, "the program is named", |h| h.query_by_label_contains("Reaper uses this input").is_some());
+    until_heard(&bench, &mut h, "the program is named", |h| {
+        h.query_by_label_contains("Reaper uses this input").is_some()
+    });
     assert!(h.query_by_label("not listening").is_some(), "its level is left alone");
     assert!(h.query_by_label("held").is_none(), "nobody asked for it yet, so nobody refused it");
     assert!(!is_off(&h, RECORD), "a recording takes the input over");
@@ -184,7 +186,10 @@ fn record_is_off_for_an_input_a_program_does_not_give_up() {
     until_heard(&bench, &mut h, "it is held", |h| h.query_by_label("held").is_some());
     h.run_steps(2);
     assert!(is_off(&h, RECORD), "the program was asked and did not give it up");
-    assert!(h.query_by_label_contains("does not share it: close the input there").is_some(), "the reason says what to do");
+    assert!(
+        h.query_by_label_contains("does not share it: close the input there").is_some(),
+        "the reason says what to do"
+    );
 }
 
 #[test]
@@ -202,5 +207,8 @@ fn a_ticked_input_that_cannot_start_says_why_while_another_records() {
     click(&mut h, &format!("Record {current}"));
     until(&mut h, "it records", |h| h.query_by_label(&format!("Stop {current}")).is_some());
     assert!(is_off(&h, RECORD), "nothing ticked can start");
-    assert!(h.query_by_label_contains("Cannot record: Another program holds").is_some(), "the reason stands beside it");
+    assert!(
+        h.query_by_label_contains("Cannot record: Another program holds").is_some(),
+        "the reason stands beside it"
+    );
 }

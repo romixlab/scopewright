@@ -62,7 +62,13 @@ impl Follow {
     /// The stream is opened again when either set changes and closed when `inputs` is empty; a panel that is not drawn
     /// follows nothing. An input taken over is given back once the panel was hidden long enough for its stream to end, so
     /// it leaves `take_over`.
-    pub(crate) fn poll(&mut self, ctx: &Context, api: &Api, inputs: BTreeSet<Key>, take_over: &mut BTreeSet<Key>) -> Vec<SourceReadingOwned> {
+    pub(crate) fn poll(
+        &mut self,
+        ctx: &Context,
+        api: &Api,
+        inputs: BTreeSet<Key>,
+        take_over: &mut BTreeSet<Key>,
+    ) -> Vec<SourceReadingOwned> {
         for stream in self.streams.iter().filter(|stream| stream.whole.take_over && stream.ran_out()) {
             take_over.retain(|input| !stream.whole.inputs.contains(input));
         }
@@ -202,9 +208,17 @@ impl Heeded {
     fn halves(self, api: &Api) -> Vec<Self> {
         let Self { whole, asked, .. } = self;
         let half = asked.inputs.len().div_ceil(2).max(1);
-        let halves = asked.inputs.chunks(half).map(|inputs| Asked { inputs: inputs.to_vec(), take_over: asked.take_over });
+        let halves = asked
+            .inputs
+            .chunks(half)
+            .map(|inputs| Asked { inputs: inputs.to_vec(), take_over: asked.take_over });
         halves
-            .map(|asked| Self { whole: whole.clone(), link: open(api, &asked), asked, refused: None })
+            .map(|asked| Self {
+                whole: whole.clone(),
+                link: open(api, &asked),
+                asked,
+                refused: None,
+            })
             .collect()
     }
 }

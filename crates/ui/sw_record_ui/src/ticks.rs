@@ -32,7 +32,7 @@ impl Kept {
     }
 
     /// Ticks what the store has of each device `shown` tells for the first time. Another device under a role takes the
-    /// place of the one before.
+    /// place of the one before; one that goes on with a recording takes its ticks too (REC-19).
     pub(crate) fn read(&mut self, shown: &Shown, ticked: &mut BTreeSet<Key>) {
         let Some(store) = &self.store else { return };
         for (role, device) in &shown.devices {
@@ -40,10 +40,14 @@ impl Kept {
             if before.is_some_and(|known| known.device == device.key) {
                 continue;
             }
+            let paths = store.of(&device.key);
+            if before.is_some() && shown.records_role(role) {
+                self.known.insert(role.clone(), Known { device: device.key.clone(), paths });
+                continue;
+            }
             if before.is_some() {
                 ticked.retain(|key| key.role != *role);
             }
-            let paths = store.of(&device.key);
             ticked.extend(paths.iter().map(|path| Key { role: role.clone(), path: path.clone() }));
             self.known.insert(role.clone(), Known { device: device.key.clone(), paths });
         }

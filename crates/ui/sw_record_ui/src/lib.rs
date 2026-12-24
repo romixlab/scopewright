@@ -15,6 +15,7 @@ mod laid;
 mod list;
 mod meter;
 mod model;
+mod offer;
 mod panel;
 mod parts;
 mod row;

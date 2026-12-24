@@ -12,8 +12,8 @@ use eventfull_view::Orientation;
 use eventfull_view::arrange::{self, Input, LaneSize};
 use eventfull_view::lanes::Lanes;
 use eventfull_view::{LayoutOwned, ViewState, Viewport};
-use sw_api_types::{SessionTime, SourceRefOwned};
 use sw_api_types::ww_si::Nanos;
+use sw_api_types::{SessionTime, SourceRefOwned};
 use ve_theme::{EMPTY_STATE_WIDTH_MAX, EmptyAction, EmptyState, Tip, Tokens};
 
 /// What the panel is headed while the session has no track.

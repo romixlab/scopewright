@@ -6,9 +6,7 @@
 //! and starts nothing.
 
 use crate::hints;
-use eventfull_timeline::widget::{
-    LaneAction, LaneActionChosen, LaneActionControl, LaneActionGroup, LaneActions, LaneInput, LanePicture,
-};
+use eventfull_timeline::widget::{LaneAction, LaneActionChosen, LaneActionControl, LaneActionGroup, LaneActions, LaneInput, LanePicture};
 use sw_api_types::{RoleOwned, SourceRefOwned};
 use sw_capture::DEVICE_DIMENSION;
 use sw_capture::eventfull_store::describe::Described;
@@ -93,7 +91,12 @@ fn input_of(store: &Store, lane: LaneTrack) -> Option<SourceRefOwned> {
 /// The stream or the bus of a device the track of `lane` holds, as the run `described` says.
 fn device_input(described: &Described, lane: LaneTrack) -> Option<SourceRefOwned> {
     let def = described.track_by_id(lane.track)?;
-    let named = |name: &str| def.dimensions.iter().find(|dimension| dimension.name == name).map(|dimension| dimension.value.as_str());
+    let named = |name: &str| {
+        def.dimensions
+            .iter()
+            .find(|dimension| dimension.name == name)
+            .map(|dimension| dimension.value.as_str())
+    };
     // a bus's track goes by the bus, a stream's by its label
     source(named(DEVICE_DIMENSION)?, named(BUS_DIMENSION).unwrap_or(def.label.as_str()))
 }
@@ -253,7 +256,10 @@ mod tests {
         let input = source("pw0", "plug.current").expect("short");
         let own = LaneTrack::of(sw_api_types::TrackId(1));
         let entry = again(&input, own);
-        assert_eq!((entry.id.as_str(), entry.label.as_str(), entry.off.as_deref()), (RECORD_AGAIN, "Record again", None));
+        assert_eq!(
+            (entry.id.as_str(), entry.label.as_str(), entry.off.as_deref()),
+            (RECORD_AGAIN, "Record again", None)
+        );
         assert!(entry.hover.contains("pw0 plug.current"), "{}", entry.hover);
 
         let compared = LaneTrack { project: Some(sw_api_types::ProjectId([1; 16])), ..own };

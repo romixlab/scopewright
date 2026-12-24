@@ -316,5 +316,7 @@ fn a_channel_that_stands_apart_goes_to_0_db_too() {
     let mut h = drawn(&bench, Shows::Trouble, |parts| parts);
     until_shown(&mut h, "Turned down in the computer by 6 dB. This only costs resolution.");
     click(&mut h, "Set to 0 dB");
-    until(&mut h, "both channels at 0 dB", |_| card(&bench).state.volume.expect("a gain stage").channels == [db(0.0); 2]);
+    until(&mut h, "both channels at 0 dB", |_| {
+        card(&bench).state.volume.expect("a gain stage").channels == [db(0.0); 2]
+    });
 }

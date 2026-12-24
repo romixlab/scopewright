@@ -6,10 +6,12 @@ use crate::laid::Slot;
 use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 use sw_api::Caller;
-use sw_api::sw_api_types::{SourceRefOwned, TimeRange};
+use sw_api::sw_api_types::{DeviceKeyOwned, RoleOwned, SourceRefOwned, TimeRange};
 use sw_api::sw_capture_api::{CaptureState, RECORD_SOURCES_MAX, RecordOntoOwned, RecordSpecOwned};
-use sw_api::sw_devices_api::{HubError, SOUND_KEY_PREFIX};
-use sw_api::sw_session_api::{ChangeKind, DiskLeftOwned, InputFormat, InputInfoOwned, SourceInfoOwned, TakeLayoutOwned, WhenBack};
+use sw_api::sw_devices_api::{DeviceInfoOwned, HubError, SOUND_KEY_PREFIX};
+use sw_api::sw_session_api::{
+    ChangeKind, DiskLeftOwned, InputFormat, InputInfoOwned, InputState, SourceInfoOwned, TakeLayoutOwned, WhenBack,
+};
 use sw_panels::Failed;
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
@@ -50,13 +52,31 @@ pub(crate) struct Shown {
     pub(crate) disk_left: Option<Count<Byte, u64>>,
     /// Why `disk_left` is `None`.
     pub(crate) disk_unread: Option<String>,
-    /// The devices bound to a role, by it; empty without a hub.
+    /// The devices the hub lists; empty without a hub.
+    pub(crate) listed: Vec<DeviceInfoOwned>,
+    /// The device of each role, by it, also one that is away: [Self::keep_away].
     pub(crate) devices: BTreeMap<String, Device>,
     /// What stands in the way of sound cards, told while there is no input.
     pub(crate) nothing: Nothing,
 }
 
 impl Shown {
+    /// Keeps what `before` knew of the devices that are away since, while the session lists their inputs: the hub may
+    /// not list a device that is away, so its name and product would be lost.
+    pub(crate) fn keep_away(&mut self, before: &Self) {
+        for (role, device) in &before.devices {
+            if self.sources.iter().any(|source| source.source.role.0.as_str() == role) {
+                self.devices.entry(role.clone()).or_insert_with(|| device.clone());
+            }
+        }
+    }
+
+    /// Whether the session records an input of `role` now, or waits to.
+    pub(crate) fn records_role(&self, role: &str) -> bool {
+        let waits = |(key, input): (&Key, &InputInfoOwned)| key.role == role && input.state == InputState::Waiting;
+        self.recorded.iter().any(|key| key.role == role) || self.inputs.iter().any(waits)
+    }
+
     /// What `source` told as an input.
     pub(crate) fn input(&self, source: &SourceRefOwned) -> Option<&InputInfoOwned> {
         self.inputs.get(&Key::of(source))
@@ -74,7 +94,10 @@ impl Shown {
 
     /// What the device of `role` is called where the person gave it no name: a sound card by its own, others by `role`.
     pub(crate) fn unnamed<'a>(&'a self, role: &'a str) -> &'a str {
-        self.devices.get(role).and_then(|device| device.product.as_deref()).unwrap_or(role)
+        self.devices
+            .get(role)
+            .filter(|device| device.is_card())
+            .map_or(role, |device| device.product.as_str())
     }
 
     /// What the device of `role` is called: by the person's name of it, else as [Self::unnamed].
@@ -90,8 +113,24 @@ pub(crate) struct Device {
     pub(crate) key: String,
     /// The person's name of it.
     pub(crate) label: Option<String>,
-    /// The product's name, of a sound card alone: that of a measuring device is the same for each of its kind.
-    pub(crate) product: Option<String>,
+    /// The product's name; empty where the device tells none.
+    pub(crate) product: String,
+}
+
+impl Device {
+    fn of(info: &DeviceInfoOwned) -> Self {
+        Self {
+            key: info.key.0.as_str().to_owned(),
+            label: info.label.as_ref().map(|label| label.as_str().to_owned()),
+            product: info.product.as_str().to_owned(),
+        }
+    }
+
+    /// Whether it is a sound card that tells its product, a name of its own: that of a measuring device is the same for
+    /// each of its kind.
+    fn is_card(&self) -> bool {
+        self.key.starts_with(SOUND_KEY_PREFIX) && !self.product.is_empty()
+    }
 }
 
 /// Whether `what` changed something the panel shows.
@@ -119,6 +158,13 @@ pub enum Ask {
         /// The name.
         name: Option<String>,
     },
+    /// Go on with the recording of `role`, whose device is away, from `device`: the same one on another port.
+    UseAs {
+        /// The role that waits.
+        role: String,
+        /// The device that takes its place.
+        device: DeviceKeyOwned,
+    },
     /// Show this span on the timeline.
     Show(TimeRange),
 }
@@ -139,6 +185,7 @@ impl Ask {
             Self::SetFormat(input, _) => format!("Set the rate and bits of {}", called(input.role.0.as_str())),
             Self::WhenBack(input, _) => format!("Set what happens when {} comes back", called(input.role.0.as_str())),
             Self::Name { role, .. } => format!("Name {}", called(role)),
+            Self::UseAs { role, .. } => format!("Use the device as {}", called(role)),
             Self::Show(_) => "Show it on the timeline".to_owned(),
         }
     }
@@ -169,7 +216,9 @@ pub(crate) fn read(api: Caller) -> impl Future<Output = Result<Done, Failed>> + 
         let state = api.capture().state(&cx).await?;
         let recorded = api.capture().recorded(&cx).await?.into_inner().iter().map(Key::of).collect();
         let (disk_left, disk_unread) = disk_left(&api).await?;
-        let devices = devices(&api).await?;
+        let listed = devices(&api).await?;
+        let of_role = |info: &DeviceInfoOwned| Some((info.role.as_ref()?.0.as_str().to_owned(), Device::of(info)));
+        let devices = listed.iter().filter_map(of_role).collect();
         let nothing = nothing(&api).await?;
         Ok(Done::Read(Shown {
             sources,
@@ -178,6 +227,7 @@ pub(crate) fn read(api: Caller) -> impl Future<Output = Result<Done, Failed>> + 
             recorded,
             disk_left,
             disk_unread,
+            listed,
             devices,
             nothing,
         }))
@@ -204,23 +254,13 @@ async fn disk_left(api: &Caller) -> Result<(Option<Count<Byte, u64>>, Option<Str
     }
 }
 
-/// The devices by role; empty from a session without a hub.
-async fn devices(api: &Caller) -> Result<BTreeMap<String, Device>, Failed> {
-    let devices = match api.hub().devices(&api.cx()).await {
-        Ok(devices) => devices.into_inner(),
-        Err(CallError::Api(HubError::NoHub) | CallError::Unavailable(_)) => return Ok(BTreeMap::new()),
-        Err(error) => return Err(error.into()),
-    };
-    let bound = devices.into_iter().filter_map(|info| {
-        let is_card = info.key.0.starts_with(SOUND_KEY_PREFIX);
-        let device = Device {
-            key: info.key.0.as_str().to_owned(),
-            label: info.label.map(|label| label.as_str().to_owned()),
-            product: (is_card && !info.product.is_empty()).then(|| info.product.as_str().to_owned()),
-        };
-        Some((info.role?.0.as_str().to_owned(), device))
-    });
-    Ok(bound.collect())
+/// The devices the hub lists; none from a session without a hub.
+async fn devices(api: &Caller) -> Result<Vec<DeviceInfoOwned>, Failed> {
+    match api.hub().devices(&api.cx()).await {
+        Ok(devices) => Ok(devices.into_inner()),
+        Err(CallError::Api(HubError::NoHub) | CallError::Unavailable(_)) => Ok(Vec::new()),
+        Err(error) => Err(error.into()),
+    }
 }
 
 /// What stands in the way of the sound cards; nothing known without a hub.
@@ -240,6 +280,7 @@ pub(crate) fn send(api: Caller, what: String, ask: Ask) -> impl Future<Output = 
             Ask::Record(inputs) => record(&api, inputs).await,
             Ask::Stop(inputs) => stop(&api, inputs).await,
             Ask::Name { role, name } => self::name(&api, &role, name).await,
+            Ask::UseAs { role, device } => use_as(&api, role, device).await,
             Ask::Show(range) => api.view().show(&api.cx(), range, None).await.map_err(|e| e.to_string()),
             ask => set(&api, ask).await,
         };
@@ -255,7 +296,9 @@ async fn set(api: &Caller, ask: Ask) -> Result<(), String> {
         Ask::LayOut(input, layout) => session.sources().lay_out(&cx, input, layout).await,
         Ask::SetFormat(input, format) => inputs.set_format(&cx, input, format).await,
         Ask::WhenBack(input, then) => inputs.when_back(&cx, input, then).await,
-        Ask::Record(_) | Ask::Stop(_) | Ask::Name { .. } | Ask::Show(_) => return Err("it sets nothing of an input".to_owned()),
+        Ask::Record(_) | Ask::Stop(_) | Ask::Name { .. } | Ask::UseAs { .. } | Ask::Show(_) => {
+            return Err("it sets nothing of an input".to_owned());
+        }
     };
     set.map_err(|e| e.to_string())
 }
@@ -281,6 +324,12 @@ async fn name(api: &Caller, role: &str, name: Option<String>) -> Result<(), Stri
     let device = bound.ok_or_else(|| format!("no device is bound to {role}"))?;
     let text = name.map(MaxLen::new).transpose().map_err(|e| format!("the name is too long: {e}"))?;
     api.hub().label(&cx, device.key, text).await.map_err(|e| e.to_string())
+}
+
+/// Binds `role` to `device`, which has the recording that waits go on with it.
+async fn use_as(api: &Caller, role: String, device: DeviceKeyOwned) -> Result<(), String> {
+    let role = RoleOwned(MaxLen::new(role).map_err(|e| format!("the role is too long: {e}"))?);
+    api.hub().bind(&api.cx(), role, device).await.map_err(|e| e.to_string())
 }
 
 /// `inputs` as one command takes them.

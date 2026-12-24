@@ -38,7 +38,10 @@ pub(crate) fn key(commands: &Commands, open: bool) -> RecordKey {
             "Another open project records: show its tab to stop it. Opens or closes this project's Record panel",
         )
     } else {
-        (RecordLight::Idle, "Nothing records. Opens or closes the Record panel: pick an input and start there")
+        (
+            RecordLight::Idle,
+            "Nothing records. Opens or closes the Record panel: pick an input and start there",
+        )
     };
     RecordKey { light, open, text: KeyText::new(tip) }
 }

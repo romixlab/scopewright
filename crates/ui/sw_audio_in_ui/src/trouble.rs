@@ -152,8 +152,8 @@ fn effects(card: &Card, stream: &CountersOwned) -> Option<Trouble> {
 mod tests {
     use super::*;
     use eventfull_audio_in::{
-        AudioInput as _, Container, EffectOwned, FakeEndpoint, FakeInput, Format, HolderOwned, Period, SessionOwned, SessionState, SetupOwned,
-        StreamInfoOwned, UMC202HD_ID,
+        AudioInput as _, Container, EffectOwned, FakeEndpoint, FakeInput, Format, HolderOwned, Period, SessionOwned, SessionState,
+        SetupOwned, StreamInfoOwned, UMC202HD_ID,
     };
     use exact_units::{Count, Nanos};
     use sw_audio_in::Readings;
@@ -264,16 +264,16 @@ mod tests {
     fn a_shared_clock_has_a_line_only_when_it_can_refuse_the_rate() {
         let mut card = card();
         let mut other = card.state.same_device[0].clone();
-        other.sessions = vec![SessionOwned {
-            process: 1966,
-            name: String::new(),
-            state: SessionState::Active,
-        }];
+        other.sessions = vec![SessionOwned { process: 1966, name: String::new(), state: SessionState::Active }];
         assert_eq!(texts(&up(card.clone())), Vec::<String>::new(), "a clock shared with nothing in use is a detail");
         card.notices = vec![NoticeOwned::SameDevice { other: other.clone(), rate: AT_96K.rate }];
         let lines = texts(&up(card.clone()));
         assert!(lines.len() == 1 && lines[0].contains(&other.name), "it names what is in use: {lines:?}");
-        assert_eq!(texts(&streaming(card.clone(), "alsa hw", true)), Vec::<String>::new(), "a stream that runs got its rate");
+        assert_eq!(
+            texts(&streaming(card.clone(), "alsa hw", true)),
+            Vec::<String>::new(),
+            "a stream that runs got its rate"
+        );
         card.state.reserved = Some(HolderOwned {
             application: "PipeWire".to_owned(),
             device: "UMC202HD 192k".to_owned(),
