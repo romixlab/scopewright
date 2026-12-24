@@ -149,7 +149,8 @@ pub(crate) fn changed(ui: &mut Ui, view: &mut ScriptView, commands: &Commands) {
     } else if let Some(changed) = view.changed() {
         let (lines, removed) = (changed.lines.len(), changed.removed);
         let who = writer(view.info(), commands);
-        ve_theme::props::notice(ui, Tone::Neutral, format!("{who} changed this script: {lines} lines new, {removed} gone."));
+        let word = if lines == 1 { "line" } else { "lines" };
+        ve_theme::props::notice(ui, Tone::Neutral, format!("{who} changed this script: {lines} {word} new, {removed} gone."));
         ui.horizontal_wrapped(|ui| {
             if ui.add(ActionButton::new("Accept", "Keeps the change; its lines are no longer coloured")).clicked() {
                 view.accept();

@@ -308,11 +308,12 @@ impl ScriptView {
         self.report.as_ref().map(|report| report.revision)
     }
 
-    /// Takes what `scripts.follow` tells. A run other than the one shown starts with no lines.
+    /// Takes what `scripts.follow` tells: lines may come before the first state of their run. A run other than the one
+    /// shown starts with no lines.
     pub fn follow(&mut self, event: ScriptRunEventOwned) {
         match event {
             ScriptRunEventOwned::Info(run) => {
-                if self.run.as_ref().is_none_or(|shown| shown.run != run.run) {
+                if self.run.as_ref().is_some_and(|shown| shown.run != run.run) {
                     self.restart();
                 }
                 self.run = Some(run);

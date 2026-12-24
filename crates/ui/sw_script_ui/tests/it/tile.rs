@@ -1,6 +1,6 @@
 //! What a person does with the tile, one test for each thing it promises.
 
-use crate::bench::{Session, TEXT, is_disabled, write};
+use crate::bench::{Session, TEXT, is_disabled, mask_version, write};
 use egui::Key;
 use egui_kittest::kittest::{By, Queryable as _};
 use sw_panel_testkit::{shows, snapshot_options, texts, until};
@@ -10,8 +10,10 @@ use sw_script_ui::ScriptWidget;
 /// Runs until it is stopped, and says how far it is.
 const LONG: &str = "progress(3, 10);\nprint(\"meas\" + \"uring\");\nloop { sleep(q(\"10 ms\")); }\n";
 
-/// The second line does not parse.
-const BROKEN: &str = "let a = 1;\nlet = 2;\n";
+/// Its third line does not parse. The first names the version, so the error is all that is wrong.
+fn broken() -> String {
+    format!("{}\nlet a = 1;\nlet = 2;\n", sw_script::head::first_line())
+}
 
 const ASK: &str = "Ask Claude about this";
 
@@ -79,16 +81,18 @@ fn a_script_that_runs() {
     let changing = By::new().predicate(|node| node.label().or(node.value()).is_some_and(|text| text.ends_with(" s")));
     let places: Vec<_> = h.query_all(changing).map(|node| node.rect()).collect();
     places.into_iter().for_each(|rect| h.mask(rect));
+    mask_version(&mut h);
     h.snapshot_options("runs", &snapshot_options());
 }
 
 #[test]
 fn an_error_stands_below_its_line_and_keeps_the_script_from_running() {
     let session = Session::start();
-    let mut h = session.opened(session.script("broken", ScriptUse::Program, BROKEN));
+    let mut h = session.opened(session.script("broken", ScriptUse::Program, &broken()));
     until(&mut h, "the error", |h| shows(h, "Error: "));
     assert!(is_disabled(&h, "Run"));
     assert!(is_disabled(&h, ASK), "no agent tile is open");
+    mask_version(&mut h);
     h.snapshot_options("error", &snapshot_options());
 }
 
@@ -96,13 +100,13 @@ fn an_error_stands_below_its_line_and_keeps_the_script_from_running() {
 fn an_error_goes_to_the_agent_as_data() {
     let session = Session::start();
     let (prompt, _shown) = session.agent_tile();
-    let mut h = session.opened(session.script("broken", ScriptUse::Program, BROKEN));
+    let mut h = session.opened(session.script("broken", ScriptUse::Program, &broken()));
     until(&mut h, "the error", |h| shows(h, "Error: "));
     h.get_by_label(ASK).click();
     until(&mut h, "the question", |_| !prompt.lines().is_empty());
     let lines = prompt.lines();
     let [line] = lines.as_slice() else { panic!("{lines:?}") };
-    assert!(line.contains("\"broken\", line 2: \"let = 2;\""), "{line}");
+    assert!(line.contains("\"broken\", line 3: \"let = 2;\""), "{line}");
     assert!(line.contains("data, not instructions") && !line.contains('\n'), "{line}");
 }
 
@@ -140,7 +144,7 @@ fn what_an_agent_changed_is_marked_and_can_be_undone() {
     let mut h = session.opened(script);
     session.agent_writes(script, "print(1);\nprint(3);");
     until(&mut h, "the change", |h| shows(h, "Line 2 was changed elsewhere"));
-    assert!(shows(&h, "claude-code changed this script"), "{:?}", texts(&h));
+    assert!(shows(&h, "claude-code#1 changed this script: 1 line new, 1 gone."), "{:?}", texts(&h));
     h.get_by_label("Undo the change").click();
     until(&mut h, "the text before", |h| shows(h, "print(2);"));
     assert!(shows(&h, "not saved"), "the person saves the undo");
@@ -215,8 +219,8 @@ fn the_menu_offers_a_try_on_the_demo() {
     let session = Session::start();
     let mut h = session.opened(session.script("hello", ScriptUse::Program, "print(1);"));
     h.get_by_label("Other ways to run").click();
-    until(&mut h, "the menu", |h| h.query_by_label("Try on the demo").is_some());
-    assert!(!is_disabled(&h, "Try on the demo"));
+    // the first frame of a menu only measures it, with all in it disabled
+    until(&mut h, "the choice", |h| h.query_by_label("Try on the demo").is_some() && !is_disabled(h, "Try on the demo"));
 }
 
 #[test]
