@@ -183,10 +183,8 @@ impl Lab {
     /// The payloads of the items on `track`.
     fn items(&self, track: TrackRef) -> Vec<Vec<u8>> {
         let captures = self.bench.commands.captures();
-        let store = captures.store();
-        let snapshot = store.snapshot().expect("the store reads");
-        let held = snapshot.runs.get(&track.run).and_then(|run| run.tracks.get(&track.track)).expect("the track is there");
-        held.items(None, store.cache()).expect("its items read").items.into_iter().map(|item| item.payload).collect()
+        let held = captures.store().read_run(track.run).expect("the run reads");
+        held.chain_of(track.track).items(track.track, None).expect("its items read").items.into_iter().map(|item| item.payload).collect()
     }
 }
 
