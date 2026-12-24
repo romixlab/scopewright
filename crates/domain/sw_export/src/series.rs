@@ -44,6 +44,7 @@ pub(crate) fn head(captures: &Captures, track: TrackId) -> Result<TrackOwned, &'
         Ok(layout) => Ok(layout.track_of(captures, &nobody)),
         Err(OpenError::Refused(ExportRefused::MixedRates)) => Err("Its runs have different sample rates: take a span of one."),
         Err(OpenError::Refused(ExportRefused::TooShort { .. })) => Err("It holds no sample yet."),
+        Err(OpenError::Refused(ExportRefused::WrongTrack)) => Err("Its runs are in different units: take a span of one."),
         Err(OpenError::NotSeries) => Err("Samples are written of a series of numbers, such as a sound or an ADC channel."),
         Err(_) => Err("The series did not read."),
     }
@@ -211,10 +212,21 @@ fn gather(captures: &Captures, track: TrackId, span: TickSpan) -> Result<(Vec<Ru
     Ok((runs, pieces))
 }
 
-/// The channels written of `runs`, once they are found to go together: one rate, and all real or all complex.
+/// The symbol of the unit of the series `def`; empty without one.
+fn unit_of(def: &TrackDefOwned) -> String {
+    match &def.items {
+        ItemsOwned::Numbers { unit: Some(unit), .. } => eventfull_field::unit_symbol(unit),
+        _ => String::new(),
+    }
+}
+
+/// The channels written of `runs`, once they are found to go together: one rate, one unit, and all real or all complex.
 fn common(runs: &[Run], first: &Run, asked: &[Index<Channel, u16>]) -> Result<Vec<usize>, OpenError> {
     if runs.iter().any(|run| run.period != first.period || run.element.parts != first.element.parts) {
         return Err(OpenError::Refused(ExportRefused::MixedRates));
+    }
+    if runs.iter().any(|run| unit_of(&run.def) != unit_of(&first.def)) {
+        return Err(OpenError::Refused(ExportRefused::WrongTrack));
     }
     let held = runs.iter().map(|run| run.channels).min().unwrap_or(0);
     if asked.is_empty() && runs.iter().any(|run| run.channels != held) {
@@ -273,7 +285,8 @@ impl Grid {
         if num == 0 {
             return None;
         }
-        let before = start.map_or(0, |start| (i128::from(tick) - i128::from(start)) * den / num);
+        // A sample's tick is its place rounded down: it stands before `tick + 1`.
+        let before = start.map_or(0, |start| ((i128::from(tick) + 1 - i128::from(start)) * den - 1).div_euclid(num));
         let first = i64::try_from(i128::from(tick) - before * num / den).ok()?;
         Some(Self { first, num, den })
     }
@@ -291,11 +304,13 @@ impl Grid {
         end
     }
 
-    /// How many frames stand before `tick`.
+    /// How many frames stand before `tick`, each at its place rounded down, as a sample's tick is.
     fn count_to(&self, tick: i64) -> u64 {
-        let ticks = i128::from(tick) - i128::from(self.first);
-        let count = (ticks * self.den + self.num - 1).div_euclid(self.num);
-        u64::try_from(count).unwrap_or(0)
+        let last = i128::from(tick) - 1 - i128::from(self.first);
+        if last < 0 {
+            return 0;
+        }
+        u64::try_from((last * self.den).div_euclid(self.num) + 1).unwrap_or(u64::MAX)
     }
 }
 
@@ -374,10 +389,7 @@ impl Layout {
     /// The channels of the contract.
     fn columns(&self) -> Vec<ChannelOwned> {
         let Some(run) = self.runs.first() else { return Vec::new() };
-        let unit = match &run.def.items {
-            ItemsOwned::Numbers { unit: Some(unit), .. } => eventfull_field::unit_symbol(unit),
-            _ => String::new(),
-        };
+        let unit = unit_of(&run.def);
         let sound = sw_sound::is_sound(&run.def);
         let mut about = Vec::new();
         if run.element.scalar() == Scalar::Bool {

@@ -180,3 +180,61 @@ fn runs_of_different_rates_are_refused() {
     let why = open(&captures, &asked(track, None, &[]), &origin(), &Describers::default()).err();
     assert!(matches!(why, Some(OpenError::Refused(ExportRefused::MixedRates))), "{why:?}");
 }
+
+#[test]
+fn a_span_counts_no_frame_past_its_end_where_a_period_is_no_whole_tick() {
+    let captures = session();
+    // 62500 / 3 ns a sample: the ticks are 0, 20833, 41666 and 62500.
+    let shape = shape(1, Element::I16, 48_000, Magnitude::ONE);
+    let track = record::<i16>(&captures, &shape, &[(0, &[1, 2, 3, 4])]);
+    let mut middle = opened(&captures, &asked(track, Some((20_000, 62_500)), &[]));
+    assert_eq!(counts(middle.source().track()), (Stored::I16, Some(2), Some(0)));
+    assert_eq!(blocks(&mut middle), [(0, ValuesOwned::I16(vec![2, 3]))]);
+}
+
+#[test]
+fn samples_of_two_scales_go_out_as_doubles_and_say_that_they_are_rounded() {
+    let captures = session();
+    let mut capture = captures.begin(1).expect("a run");
+    let run = capture.id();
+    let shape = shape(1, Element::I16, RATE, Magnitude::ONE);
+    let (track, mut series) = capture.add_series(&shape, Tick(0), TrackHints::default()).expect("a track");
+    series.push_samples(&[2_i16]).expect("written");
+    series.rescale(Magnitude::new(1, 1, 0, -2, 0)).expect("rescaled");
+    series.push_samples(&[4_i16]).expect("written");
+    drop(series);
+    capture.close().expect("closed");
+    captures.show(run).expect("shown");
+    let mut opened = opened(&captures, &asked(TrackRef { run, track }, None, &[]));
+    assert_eq!(counts(opened.source().track()), (Stored::F64, Some(2), Some(0)));
+    assert_eq!(opened.source().losses().len(), 1, "one channel, one loss");
+    assert_eq!(blocks(&mut opened), [(0, ValuesOwned::F64(vec![2.0])), (0, ValuesOwned::F64(vec![1.0]))]);
+}
+
+#[test]
+fn a_complex_channel_is_two_i_and_q() {
+    let captures = session();
+    let shape = shape(1, Element::ComplexI16, RATE, Magnitude::ONE);
+    let track = record::<i16>(&captures, &shape, &[(0, &[1, -2, 3, -4])]);
+    let mut opened = opened(&captures, &asked(track, None, &[]));
+    let ShapeOwned::Samples { channels, .. } = &opened.source().track().shape else {
+        panic!("samples")
+    };
+    let names: Vec<_> = channels.iter().map(|channel| channel.name.as_str()).collect();
+    assert_eq!(names, ["Level I", "Level Q"]);
+    assert_eq!(blocks(&mut opened), [(0, ValuesOwned::I16(vec![1, -2, 3, -4]))]);
+}
+
+#[test]
+fn booleans_go_out_as_bytes_and_the_channel_says_so() {
+    let captures = session();
+    let shape = shape(1, Element::Bool, RATE, Magnitude::ONE);
+    let track = record::<bool>(&captures, &shape, &[(0, &[true, false, true])]);
+    let mut opened = opened(&captures, &asked(track, None, &[]));
+    assert_eq!(counts(opened.source().track()), (Stored::U8, Some(3), Some(0)));
+    let ShapeOwned::Samples { channels, .. } = &opened.source().track().shape else {
+        panic!("samples")
+    };
+    assert!(channels[0].description.contains("boolean"), "{}", channels[0].description);
+    assert_eq!(blocks(&mut opened), [(0, ValuesOwned::U8(vec![1, 0, 1]))]);
+}
