@@ -134,6 +134,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - An agent or script asks before it ends a recording: another project's, or its own by closing it (AI-3).
 - Agents leave room for the person's projects; one in a tile asks before it changes what all projects share (AI-27).
 - Agents and scripts leave at least one project of `session.open_max` to the person, however few it allows (AI-27).
+- On another PC, an installed Scopewright connects the agent only where its help says that it proves the token (AI-32).
 
 ## [0.35.0] - 2026-12-23
 

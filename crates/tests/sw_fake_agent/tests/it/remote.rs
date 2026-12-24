@@ -6,7 +6,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
-use sw_agent::{Here, Preset, Remote, TileId};
+use sw_agent::{Here, PROOF_WORD, Preset, Remote, TileId};
 use sw_agent_ui::AgentWidget;
 
 /// Writes the script `text` that may be run.
@@ -63,7 +63,7 @@ fn an_agent_there_joins_the_session_through_the_bridge_it_finds() {
     std::fs::create_dir(&bin).expect("a scratch folder");
     script(
         &bin.join("scopewright"),
-        &format!("[ \"$2\" = --help ] && echo SCOPEWRIGHT_ADDRESS && exit\nexec {FAKE} mcp\n"),
+        &format!("[ \"$2\" = --help ] && echo {PROOF_WORD} && exit\nexec {FAKE} mcp\n"),
     );
     let command = format!("PATH={}:$PATH {FAKE} --server $SCOPEWRIGHT_MCP", bin.display());
     with_remote(&bench, Preset::Other, command);

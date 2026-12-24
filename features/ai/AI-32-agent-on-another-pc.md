@@ -37,7 +37,7 @@ tests:
 
 - The way back goes over the tailnet. The app listens on its tailnet address alone, from `mcp.remote_port` (47290) up, while
   a remote agent runs; with none, nothing listens.
-- The MCP server there is `scopewright mcp` where it is installed and new enough, else `socat` or `nc` with `sha256sum`,
+- The MCP server there is `scopewright mcp` where it is installed and its help says that it proves the token, else `socat` or `nc` with `sha256sum`,
   `shasum` or `openssl`.
 - The agent is named with its PC, `Claude@build-1`, and its start text says that it sees that PC's files, not this one's.
 - A lost connection ends the agent. The tile says so, and Resume goes on with the conversation by its id.
