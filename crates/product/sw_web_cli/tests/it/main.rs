@@ -67,6 +67,9 @@ fn the_start_page_takes_a_device_in_its_address() {
     let (head, body) = ask(&server, "GET /?device=ws%3A%2F%2F10.0.0.1%2Fww");
     assert!(head.starts_with("HTTP/1.1 200 OK"), "{head}");
     assert!(body.contains("import(\"./app/1.2.3/scopewright.js\")"), "{body}");
+    assert!(body.contains("href=\"./app/1.2.3/icon.png\""), "{body}");
+    let (head, _) = ask(&server, "HEAD /app/1.2.3/icon.png");
+    assert!(head.starts_with("HTTP/1.1 200 OK") && head.contains("Content-Type: image/png"), "{head}");
 }
 
 #[test]
