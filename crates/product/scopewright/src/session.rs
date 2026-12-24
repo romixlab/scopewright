@@ -352,7 +352,7 @@ mod tests {
     #[test]
     fn the_app_knows_the_units_ww_stdlib_and_its_own_items() {
         let session = Session::new("roman", [1; 16]);
-        let decoders = sw_timeline_ui::decoders(session.commands());
+        let decoders = session.commands().item_decoders();
         let known = decoders.known_types();
         assert_eq!(known.host(), "Scopewright");
         let order = |v: &FullVersionOwned| (v.version.major.0, v.version.minor.0, v.version.patch.0);

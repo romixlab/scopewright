@@ -402,6 +402,11 @@ impl Captures {
         &self.clock
     }
 
+    /// The session's clock by its key and its place in UTC.
+    pub fn session_clock(&self) -> SessionClock {
+        self.session
+    }
+
     /// Begins a run, told from the session's other runs by `nonce`.
     ///
     /// # Errors

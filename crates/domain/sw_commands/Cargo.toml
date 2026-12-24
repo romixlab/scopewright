@@ -16,6 +16,8 @@ publish = false
 test-support = []
 
 [dependencies]
+# the questions over a project, and their JSON (AI-36)
+eventfull_query = { workspace = true }
 futures-channel = { workspace = true }
 futures-lite = { workspace = true }
 # spans and events in the app's own log (PLAT-15)
@@ -59,6 +61,7 @@ sw_session_host = { workspace = true }
 # the presets of the bursts lanes (TL-15), and the session settings (PLAT-8): when a file opened is offered a tape
 # of its own, how much a session keeps in RAM and when it moves to disk
 sw_settings = { workspace = true }
+serde_json = { workspace = true }
 # the line each port was set to, and its received chunks as spans (UART-2)
 sw_uart = { workspace = true }
 sw_picture_api = { workspace = true, features = ["local"] }
@@ -100,7 +103,6 @@ inventory = { workspace = true }
 logweaver_marks = { workspace = true, features = ["fakes"] }
 # the names of what a dongle is set to
 portwright_api = { workspace = true, features = ["std"] }
-serde_json = { workspace = true }
 sw_commands = { workspace = true, features = ["test-support"] }
 sw_devices = { workspace = true, features = ["test-support"] }
 sw_decode_api = { workspace = true }

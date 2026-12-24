@@ -3,7 +3,7 @@
 
 use crate::catalogue::{self, LookupError, Named, Target};
 use crate::pictures::{self, Reply};
-use crate::{FaceError, Root};
+use crate::{FaceError, Root, json_text};
 use serde_json::{Map, Value, json};
 use sw_settings::{McpSettings, ReplySize};
 use wire_weaver::by_path::{ByPath as _, PathAnswer, PathOp, Written};
@@ -170,7 +170,8 @@ fn plan(target: &Target, request: &Request<'_>) -> Result<Plan, FaceError> {
 /// The bytes of the arguments `params` of a method or a stream function from the agent's `args`.
 pub(crate) fn encoded_args(model: &ApiBundleOwned, params: &[ArgumentOwned], args: Option<&Value>) -> Result<Vec<u8>, FaceError> {
     let empty = Value::Object(Map::new());
-    let values = codec(model).args_from_json(args.unwrap_or(&empty), params).map_err(FaceError::Json)?;
+    let args = json_text::closed(model, params, args.unwrap_or(&empty));
+    let values = codec(model).args_from_json(&args, params).map_err(FaceError::Json)?;
     ValueOwned::ser_args_dyn(&values, params, model).map_err(|error| FaceError::Model(error.into()))
 }
 
@@ -226,7 +227,7 @@ impl Answer {
 /// The `encoded` value of type `ty` as JSON.
 pub(crate) fn value_json(model: &ApiBundleOwned, ty: &TypeOwned, encoded: &[u8]) -> Result<Value, FaceError> {
     let value = ValueOwned::des_shrink_wrap_dyn(encoded, ty, model).map_err(|error| FaceError::Model(error.into()))?;
-    codec(model).to_json(&value, ty).map_err(FaceError::Json)
+    json_text::opened(model, ty, codec(model).to_json(&value, ty).map_err(FaceError::Json)?)
 }
 
 /// The size of `json` as text.

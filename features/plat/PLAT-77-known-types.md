@@ -8,7 +8,7 @@ code:
   - crates/domain/sw_capture/src/carried.rs
   - crates/domain/sw_capture/src/device.rs
   - crates/domain/sw_commands/src/lib.rs
-  - crates/ui/sw_timeline_ui/src/described.rs
+  - crates/domain/sw_reader/src/decoders.rs
   - crates/product/scopewright/src/session.rs
 tests:
   - crates/domain/sw_commands/tests/it/defined.rs

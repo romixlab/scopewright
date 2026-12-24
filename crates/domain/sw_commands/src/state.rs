@@ -102,6 +102,8 @@ pub(crate) struct Session {
     pub(crate) snapshots: Arc<Mutex<Option<&'static ww_snapshots::Resolver>>>,
     /// The scripts of the process's sessions and what runs them: an analysis may be one (SCR-4).
     scripts: Arc<crate::scripts::Scripting>,
+    /// The questions over its project being answered (AI-36).
+    pub(crate) questions: crate::read::Questions,
     /// Wakes the session's keeper ([crate::memory]).
     pub(crate) nudge: Arc<Nudge>,
     /// Whether a spill runs, one at a time ([crate::spilling]).
@@ -199,6 +201,7 @@ impl Session {
             analysis,
             snapshots,
             scripts,
+            questions: crate::read::Questions::default(),
             nudge: Arc::default(),
             #[cfg(not(target_arch = "wasm32"))]
             spilling: crate::spilling::Moving::default(),

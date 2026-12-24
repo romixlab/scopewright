@@ -163,6 +163,11 @@ impl Process {
         }
     }
 
+    /// The decoders of the items of every type the app knows.
+    pub(crate) fn item_decoders(&self) -> sw_reader::Decoders {
+        sw_reader::decoders(&self.describers, *locked(&self.known_types))
+    }
+
     /// Notes from now on what changes of the actors, and binds each connection that arrives to the focused session.
     fn follow_actors(self: &Arc<Self>) {
         let process = Arc::downgrade(self);
