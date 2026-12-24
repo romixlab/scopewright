@@ -277,7 +277,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [TL-330 A stale result is computed again](features/tl/TL-330-a-stale-result-is-computed-again.md): The card and the menu of a stale result's lane compute it again, with the settings it has and its stale inputs first.
 - ✅ [TL-356 Play and jump by recordings](features/tl/TL-356-play-and-jump-by-recordings.md): Play stops at a recording's end, a second play goes on, and two buttons jump between the starts and ends of recordings.
 - ✅ [TL-361 Another span for a result](features/tl/TL-361-another-span-for-a-result.md): A result over a span says so, and its lane takes the whole track or the selection instead.
-- 🐛 [TL-362 Live light goes out at Stop](features/tl/TL-362-live-light-after-stop.md): A lane's light says "being recorded" after Stop until the project is saved; it goes out once the recording ends.
+- ✅ [TL-362 Live light goes out at Stop](features/tl/TL-362-live-light-after-stop.md): A lane's light says "being recorded" after Stop until the project is saved; it goes out once the recording ends.
 - ✅ [TL-365 Spotlight settings](features/tl/TL-365-spotlight-settings.md): Settings for the light on what the pointer is over; on or off, its animation, its width, the card's updates.
 - ✅ [TL-366 Markers on the timeline](features/tl/TL-366-markers-on-the-timeline.md): The project's markers show in a lane, on the ruler and in the overview, with kind, name and author; a click goes there.
 
