@@ -4,8 +4,10 @@
 //! sent for all of them, and the last one that leaves closes the stream. A recording passes its own items on through
 //! a [StreamTap]; the readings then close theirs, so the device streams once.
 
+mod items;
 mod sums;
 
+pub use self::items::{StreamItem, Told};
 use self::sums::{Numbers, Sums, Tally};
 use super::{InputReadings, ReadingsError};
 use crate::locked;
@@ -25,7 +27,7 @@ use wire_weaver::CallContext;
 use wire_weaver::by_path::{ByPath, PathAnswer, PathOp};
 use wire_weaver::call::{BoxFuture, Error, ItemStream, item_stream};
 use wire_weaver::observe::{ObserveMode, ObserveProperty, Observed};
-use wire_weaver::stream::{Positioned, Run};
+use wire_weaver::stream::Positioned;
 use wire_weaver::ww_api::prelude::MaxLen;
 use ww_self::ApiBundleOwned;
 use ww_si::{Micros, Millis, Nanos};
@@ -122,58 +124,6 @@ enum Items {
     Observed(ItemStream<Observed>),
 }
 
-/// What an item of a device's stream says to its readings.
-#[derive(Clone, Copy, Debug)]
-pub enum Told<'a> {
-    /// The bytes of an item as a plain stream gives them: with its time, where the stream is batched with one.
-    Entry(&'a [u8]),
-    /// The bytes of a value alone.
-    Value(&'a [u8]),
-    /// The link to the device went down.
-    Away,
-    /// The link is back.
-    Back,
-    /// The last item.
-    Ended,
-    /// Nothing a reading tells.
-    Other,
-}
-
-/// An item of a stream opened by path.
-pub trait StreamItem {
-    /// What it says.
-    fn told(&self) -> Told<'_>;
-}
-
-impl StreamItem for Vec<u8> {
-    fn told(&self) -> Told<'_> {
-        Told::Entry(self)
-    }
-}
-
-impl StreamItem for Positioned<Vec<u8>> {
-    fn told(&self) -> Told<'_> {
-        match self {
-            Self::Item { run: Run::Live, value, .. } => Told::Value(value),
-            Self::Session(_) => Told::Back,
-            Self::Disconnected => Told::Away,
-            _ => Told::Other,
-        }
-    }
-}
-
-impl StreamItem for Observed {
-    fn told(&self) -> Told<'_> {
-        match self {
-            Self::Value { value, .. } => Told::Value(value),
-            Self::Resumed => Told::Back,
-            Self::Disconnected => Told::Away,
-            Self::Ended(_) => Told::Ended,
-            _ => Told::Other,
-        }
-    }
-}
-
 impl core::fmt::Debug for StreamReadings {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("StreamReadings").field("stream", &self.shared.stream).finish_non_exhaustive()
@@ -227,7 +177,7 @@ impl StreamReadings {
 impl InputReadings for StreamReadings {
     fn info(&self) -> BoxFuture<'_, Result<InputInfoOwned, ReadingsError>> {
         let shared = &self.shared;
-        let listening = !locked(&shared.state).tally.followers.is_empty();
+        let listening = locked(&shared.state).tally.is_followed();
         let info = InputInfoOwned {
             source: shared.source.clone(),
             state: if listening { InputState::Listening } else { InputState::Closed },
@@ -317,6 +267,9 @@ impl Drop for StreamTap {
             }
             if *taps == 0 {
                 state.feeding = Feeding::Closed;
+                if !state.tally.is_followed() {
+                    state.tally.forget_newest();
+                }
             }
         }
         drop(state);
@@ -380,8 +333,22 @@ impl Items {
 fn take_next<T: StreamItem>(items: &mut ItemStream<T>, shared: &Shared, tally: &mut Tally, cx: &mut Context<'_>) -> Poll<bool> {
     items.as_mut().poll_next(cx).map(|next| match next {
         Some(Ok(item)) => tally.take(shared, item.told(), shared.clock.now()),
-        Some(Err(_)) | None => false,
+        Some(Err(error)) => {
+            broke(&shared.stream.name, &error);
+            false
+        }
+        None => false,
     })
+}
+
+/// The stream `name` ended because of `error`: its followers are told that it is absent.
+fn broke(name: &str, error: &Error) {
+    logweaver_marks::warn!(
+        name: "readings.stream_broke",
+        "the readings of {stream} ended: {error}",
+        stream: str = name,
+        error: str = logweaver_marks::Text::format(format_args!("{error}")).as_str()
+    );
 }
 
 impl Shared {
@@ -501,8 +468,7 @@ impl Drop for Follower {
         locked(&self.shared.wakers.0).remove(&self.id);
         let mut state = locked(&self.shared.state);
         state.tally.followers.remove(&self.id);
-        let own = matches!(state.feeding, Feeding::Opening(_) | Feeding::Open(_));
-        let last = own && state.tally.followers.values().all(|sums| sums.ended);
+        let last = !matches!(state.feeding, Feeding::Recorded { .. }) && !state.tally.is_followed();
         let before = last.then(|| {
             state.tally.forget_newest();
             mem::replace(&mut state.feeding, Feeding::Closed)
@@ -535,6 +501,8 @@ struct Readings {
     every: SessionSpan,
     due: SessionTime,
     sleep: BoxFuture<'static, ()>,
+    /// Why the stream did not open again after a recording: the last item, once what came before it was told.
+    failed: Option<Error>,
     /// The device's going was told: nothing follows.
     over: bool,
 }
@@ -546,14 +514,17 @@ impl Readings {
         let clock = &follower.shared.clock;
         let due = after(clock.now(), every);
         let sleep = clock.sleep_until(due);
-        Self { follower, every, due, sleep, over: false }
+        Self { follower, every, due, sleep, failed: None, over: false }
     }
 
     fn poll_next(&mut self, cx: &mut Context<'_>) -> Poll<Option<Result<SourceReadingOwned, Error>>> {
         if self.over {
             return Poll::Ready(None);
         }
-        let failed = self.follower.advance(cx).is_err();
+        if let Err(error) = self.follower.advance(cx) {
+            self.failed = Some(error);
+        }
+        let failed = self.failed.is_some();
         let (ended, came) = self.follower.with(|sums| {
             sums.ended |= failed;
             (sums.ended, sums.came)
@@ -564,6 +535,9 @@ impl Readings {
         let now = self.follower.shared.clock.now();
         if ended && !came {
             self.over = true;
+            if let Some(error) = self.failed.take() {
+                return Poll::Ready(Some(Err(error)));
+            }
             let since = self.follower.with(|sums| sums.since);
             return Poll::Ready(Some(Ok(self.follower.shared.absent(now, span(since, now)))));
         }
