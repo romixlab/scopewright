@@ -25,6 +25,7 @@ use crate::own_tabs::{self, BESIDE_SHARE, Desks};
 use crate::pages::{self, PAGES_GROUP, PAGES_TITLE, Page, SOURCES_TOOL};
 use crate::record;
 use crate::settings::{self, Layered};
+use crate::starts::Starts;
 
 /// The bottom bar's slot of the only timeline's readout (TL-233).
 const TIMELINE_READOUT: &str = "timeline.readout";
@@ -97,6 +98,8 @@ pub(crate) struct Window {
     /// The frame the record button was pressed in, until the next one opens or closes the Sources tool: egui may draw a
     /// frame in two passes, and both see the click.
     record_pressed: Option<u64>,
+    /// The connected devices, for the start page.
+    starts: Starts,
     /// What the record button reads: whether a session records.
     commands: Commands,
     /// The Agents window of the Edit menu, read again at each start.
@@ -137,6 +140,7 @@ impl Window {
             tabs,
             sources: SourcesPanel::new(caller.clone(), now(commands)),
             record_pressed: None,
+            starts: Starts::new(caller.clone()),
             commands: commands.clone(),
             agents: AgentsWindow::new(AgentsPanel::new(caller, now(commands))),
             recoverer: None,
@@ -170,6 +174,9 @@ impl Window {
         self.projects.poll(ctx);
         self.sources.poll(ctx);
         if let Some(why) = self.inputs.as_mut().and_then(|inputs| inputs.poll(ctx)) {
+            self.warn(why);
+        }
+        for why in self.starts.poll(ctx) {
             self.warn(why);
         }
         let tabbed = self.tabs.poll(ctx);
@@ -411,6 +418,12 @@ impl Window {
     /// Follows a click on the empty timeline's ways to start; the page it shows, if any.
     fn follow_start(&mut self, ctx: &egui::Context) -> Option<Page> {
         match sw_timeline_ui::take_start(ctx)? {
+            sw_timeline_ui::Start::Record => self.shell.chrome_mut().open_tool(SOURCES_TOOL),
+            sw_timeline_ui::Start::OpenDevice => {
+                if let Err(why) = self.starts.open_device() {
+                    self.warn(why);
+                }
+            }
             sw_timeline_ui::Start::OpenProject => self.files.ask_project(),
             sw_timeline_ui::Start::ImportAudio => self.files.ask_audio(),
             sw_timeline_ui::Start::Demo => self.tabs.open_demo(),
@@ -475,7 +488,11 @@ impl Window {
             .bottom_left(record::item(&transport))
             .bottom_content(record::TRANSPORT, |ui| pressed.set(transport.ui(ui)));
         let slots = with_timeline_bar(slots, timeline, ui.ctx());
-        let slots = storage.into_iter().chain(edit::waiting_item(waits)).chain(crate::drawing::item(&ctx)).fold(slots, Slots::bottom_right);
+        let slots = storage
+            .into_iter()
+            .chain(edit::waiting_item(waits))
+            .chain(crate::drawing::item(&ctx))
+            .fold(slots, Slots::bottom_right);
         let slots = self.files.bar_items().into_iter().fold(slots, Slots::bottom_left);
         let slots = match place {
             Some((id, item)) => with_bottom_item(slots, Some(item), id, |ui| keeper.place_ui(ui)),

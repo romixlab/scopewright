@@ -20,6 +20,12 @@ impl App {
         }
     }
 
+    /// Says on the start page that no other device can be reached: the page came from a board, and every board accepts its
+    /// own page alone (PLAT-6).
+    pub fn keep_to_page_device(&self, ctx: &egui::Context) {
+        sw_timeline_ui::keep_to_page_device(ctx);
+    }
+
     /// Opens the demo, as its button on the start page does.
     pub fn open_demo(&mut self) {
         self.main.tabs.open_demo();

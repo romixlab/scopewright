@@ -6,6 +6,7 @@
 //! they or the roles changed (DEV-12): a device plugged in, unplugged, or the hub going away. [DevicesWidget] puts the
 //! panel in the app's tiles.
 
+mod connected;
 mod firmware;
 mod first;
 mod list;
@@ -27,6 +28,7 @@ use ve_theme::Tone;
 use ve_theme::loading::SkeletonRows;
 use ww_si::Millis;
 
+pub use connected::{ConnectedDevice, ConnectedDevices};
 pub use sw_panels::Api;
 pub use widget::{DEVICES_INFO, DevicesWidget, is_devices};
 

@@ -37,6 +37,40 @@ fn connect_a_device_leads_to_the_device_list() {
     crate::picture::picture(&mut h, "devices_connected");
 }
 
+/// Once a device is connected, the start page names it and offers what to do with it, not to connect one
+/// (P2482#24dec-1354c).
+#[test]
+fn the_start_page_names_the_connected_device_and_offers_the_next_step() {
+    let mut h = app_on(session());
+    h.state_mut().show_page(Page::Devices);
+    h.run_steps(4);
+    h.get_by_label("Connect").click();
+    h.run_steps(4);
+    h.state_mut().show_page(Page::Timeline);
+    crate::keep::until(&mut h, "the device on the start page", |h| h.query_by_label("Open portwright0").is_some());
+    assert!(h.query_by_label("Connect a device").is_none());
+    h.get_by_label_contains("portwright0 (portwright) is connected.");
+    crate::picture::picture(&mut h, "start_connected");
+
+    h.get_by_label("Record from portwright0").click();
+    crate::keep::until(&mut h, "the device's sources listed", |h| h.query_by_label("plug.current").is_some());
+    h.get_by_label("Open portwright0").click();
+    crate::keep::until(&mut h, "the device's API view", |h| h.query_by_label_contains("FakePortwrightApi").is_some());
+}
+
+/// A board accepts its own page alone, so its page offers no other device (P2482#24dec-1354c).
+#[test]
+fn a_boards_own_page_offers_no_other_device() {
+    let mut h = app_on(TestSession::new("roman", [1; 16]));
+    let ctx = h.ctx.clone();
+    h.state().keep_to_page_device(&ctx);
+    h.run_steps(4);
+    assert!(h.query_by_label("Connect a device").is_none());
+    h.get_by_label("Connect this board").click();
+    h.run_steps(4);
+    assert_eq!(h.state().page(), Page::Devices);
+}
+
 /// The open device lists of the Devices page.
 fn device_lists(h: &egui_kittest::Harness<'_, crate::ui::Settled>) -> usize {
     h.state()

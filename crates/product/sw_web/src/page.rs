@@ -44,6 +44,8 @@ fn start() {
 struct Asked {
     device: Result<Option<String>, String>,
     demo: bool,
+    /// The page is the app's own site, not a board's.
+    site: bool,
     forced: Option<Choice>,
     setting: Choice,
 }
@@ -57,6 +59,7 @@ impl Asked {
         Ok(Self {
             device: crate::device(keys.get(DEVICE_KEY).as_deref(), &host, site).map_err(|error| error.to_string()),
             demo: keys.has(DEMO_KEY),
+            site,
             forced: Choice::from_query(&query),
             setting: kept_choice(),
         })
@@ -109,7 +112,10 @@ async fn run() -> Result<(), String> {
 /// Whether the browser offers `backend` to this page; the error says why not, in a full sentence.
 async fn offered(document: &Document, backend: Choice) -> Result<(), String> {
     if backend == Choice::WebGl {
-        let canvas = document.create_element("canvas").ok().and_then(|canvas| canvas.dyn_into::<HtmlCanvasElement>().ok());
+        let canvas = document
+            .create_element("canvas")
+            .ok()
+            .and_then(|canvas| canvas.dyn_into::<HtmlCanvasElement>().ok());
         return match canvas.map(|canvas| canvas.get_context("webgl2")) {
             Some(Ok(Some(_))) => Ok(()),
             _ => Err("This browser has no WebGL2 now: it is too old, or its hardware acceleration is off.".to_owned()),
@@ -152,6 +158,9 @@ fn app(cc: &eframe::CreationContext<'_>, asked: Asked, refused: Vec<Refused>) ->
     }
     let files = Arc::new(Files::default());
     ask_before_close(app.use_page(Arc::new(Dialog(Arc::clone(&files))), files));
+    if !asked.site {
+        app.keep_to_page_device(&cc.egui_ctx);
+    }
     match asked.device {
         Ok(Some(url)) => app.open_device_at(&cc.egui_ctx, &url, Arc::new(wasm_bindgen_futures::spawn_local), |opened| {
             if let Err(error) = opened {

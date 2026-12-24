@@ -19,7 +19,11 @@ fn webgl_only(setting: Choice) -> Drawing {
         in_use: "WebGL2",
         setting,
         forced: None,
-        refused: vec![Refused { backend: Choice::WebGpu, why: PLAIN_HTTP.to_owned(), failed: false }],
+        refused: vec![Refused {
+            backend: Choice::WebGpu,
+            why: PLAIN_HTTP.to_owned(),
+            failed: false,
+        }],
         keep: Box::new(|_| Ok(())),
     }
 }
