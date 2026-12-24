@@ -142,6 +142,11 @@ impl Meter {
         }
     }
 
+    /// Whether the script used up its steps.
+    pub fn is_out_of_steps(&self) -> bool {
+        self.ended.load(Ordering::Relaxed) == STEPS
+    }
+
     /// What ended the script, when the meter did.
     pub fn ended(&self) -> Option<FaultKind> {
         match self.ended.load(Ordering::Relaxed) {
