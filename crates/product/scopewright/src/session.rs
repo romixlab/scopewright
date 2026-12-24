@@ -280,8 +280,13 @@ impl Session {
 
     /// Lists the one device at the WebSocket address `url` in place of any other, its connections on `spawn`: the
     /// device a browser page is about (PLAT-6). It is connected by a command, as every device is.
-    pub fn reach_device(&self, url: &str, spawn: sw_devices::Spawn) {
-        self.commands.use_hub(with_sound(Arc::new(sw_devices::PageDevice::new(url, &RESOLVER, spawn))));
+    ///
+    /// Returns the key it is listed under.
+    pub fn reach_device(&self, url: &str, spawn: sw_devices::Spawn) -> String {
+        let device = sw_devices::PageDevice::new(url, &RESOLVER, spawn);
+        let key = device.key().to_owned();
+        self.commands.use_hub(with_sound(Arc::new(device)));
+        key
     }
 
     /// Takes agents over MCP on a socket in `dir` that only this user opens, with the limits of `settings`, until the

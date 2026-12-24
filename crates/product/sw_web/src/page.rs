@@ -28,6 +28,7 @@ fn start() {
         console(panic);
     }));
     eframe::WebLogger::init(log::LevelFilter::Warn).ok();
+    // spirit-level: allow(U0001) the start of the app itself: there is no wrapper yet, and a failure shows on the page
     wasm_bindgen_futures::spawn_local(async {
         if let Err(error) = run().await {
             failed(&format!("Scopewright did not start: {}", text_of(&error)));

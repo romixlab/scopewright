@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 use sw_api::Scopewright as _;
 use sw_api::sw_layouts_api::Layouts as _;
 use sw_devices::FakeHub;
+use sw_fake_device::FakePortwright;
 use sw_panel_testkit::Bench;
 use sw_panels::DEVICE_API;
 use ve_basics::calls::im_promise::{Runtime, Settings as PromiseSettings, Wake};
@@ -15,19 +16,20 @@ use wire_weaver::CallContext;
 /// The longest the views may take to open.
 const WAIT_MAX: Duration = Duration::from_secs(20);
 
-/// The dongle has no view of the whole: its generic view opens, and each panel once, the one with live values last and
+/// The dongle asked for is not the first listed, and has no view of the whole: its generic view opens, and each panel once, the one with live values last and
 /// so in front.
 #[test]
 fn a_device_without_a_view_of_the_whole_opens_its_panels() {
     let dongle = Bench::start();
     let hub = Arc::new(FakeHub::new());
-    hub.plug("portwright", "0A1B", dongle.mock.api());
+    hub.plug("portwright", "FFFF", Arc::new(FakePortwright::new()));
+    let key = hub.plug("portwright", "0A1B", dongle.mock.api());
     let session = Session::new("roman", [1; 16]);
     let commands = session.commands();
     commands.use_hub(hub);
     commands.set_widget_kinds(sw_panels::widget_kinds().map(|known| known.kind.to_owned()));
     let (runtime, manual) = Runtime::manual(Wake::None, PromiseSettings::default());
-    let mut opening = sw_devices_ui::open_first(&commands.clone().caller().promises(runtime));
+    let mut opening = sw_devices_ui::open_device(&commands.clone().caller().promises(runtime), key);
     let end = Instant::now() + WAIT_MAX;
     while opening.is_waiting() {
         manual.settle();

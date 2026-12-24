@@ -12,9 +12,9 @@ impl App {
     /// The start page's demo loop does not play beside it. `told` hears once whether the view is open, or why not.
     pub fn open_device_at(&mut self, ctx: &egui::Context, url: &str, spawn: sw_devices::Spawn, told: impl Fn(Result<(), &str>) + 'static) {
         sw_timeline_ui::end_demo(ctx);
-        self.session.reach_device(url, spawn);
+        let key = self.session.reach_device(url, spawn);
         let api = self.session.commands().caller().promises(self.calls.clone());
-        if self.reaching.open_first(&api, Box::new(told)).is_err() {
+        if self.reaching.open((&api, key), Box::new(told)).is_err() {
             self.warn(format!("{url} was not connected: another device is being connected"));
         }
     }

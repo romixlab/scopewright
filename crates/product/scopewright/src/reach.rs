@@ -6,7 +6,7 @@ use sw_panels::{Api, Started};
 /// Hears whether the device's view is open, or why not.
 pub(crate) type Told = Box<dyn Fn(Result<(), &str>)>;
 
-/// The connection of the app's first device while it is made.
+/// The connection of the app's device while it is made.
 #[derive(Default)]
 pub(crate) struct Reaching {
     started: Started<()>,
@@ -14,13 +14,13 @@ pub(crate) struct Reaching {
 }
 
 impl Reaching {
-    /// Connects the first device of `api` and opens its view.
+    /// Connects the device listed under `key` and opens its views.
     ///
     /// # Errors
     ///
     /// When as many are being connected as may.
-    pub(crate) fn open_first(&mut self, api: &Api, told: Told) -> Result<(), ve_basics::calls::Full> {
-        self.started.start(|| sw_devices_ui::open_first(api))?;
+    pub(crate) fn open(&mut self, (api, key): (&Api, String), told: Told) -> Result<(), ve_basics::calls::Full> {
+        self.started.start(|| sw_devices_ui::open_device(api, key))?;
         self.told = Some(told);
         Ok(())
     }

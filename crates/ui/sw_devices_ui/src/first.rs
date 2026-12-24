@@ -2,37 +2,43 @@
 
 use crate::model::{api_model, connected, listed};
 use sw_api::Caller;
-use sw_panels::{DEVICE_API, WidgetKind, open_widget, views_of};
+use sw_api::sw_api_types::RoleOwned;
+use sw_panels::{DEVICE_API, open_widget, views_of};
 use sw_tree::{TraitRef, has_live_values, walk};
 use wire_weaver::CallContext;
 use ww_self::ApiBundleOwned;
 
 /// A dedicated view, and the place in the device's API it opens on.
 struct View {
-    kind: &'static WidgetKind,
+    kind: &'static str,
     path: String,
 }
 
-/// Connects the first device listed and opens its views: the generic one, unless a dedicated one shows the whole
-/// device, then one dedicated view of each kind its API has.
+/// Connects the device of `key` and opens its views: the generic one, unless a dedicated one shows the whole device,
+/// then one dedicated view of each kind its API has.
 ///
 /// A device that does not describe its API is an error; its generic view opens all the same, which says so and shows
 /// the API once the device is back with one.
-pub(crate) async fn open_first(api: &Caller, cx: &CallContext) -> Result<(), String> {
-    let role = listed(api, cx).await?.into_iter().find_map(|device| device.role);
-    let role = connected(api, cx, role.ok_or("no device is listed")?).await?;
+pub(crate) async fn open_device(api: &Caller, cx: &CallContext, key: &str) -> Result<(), String> {
+    let role = connected(api, cx, role_of(api, cx, key).await?).await?;
     let Some(model) = api_model(api, &role).await? else {
         open_widget(api, DEVICE_API, role, "").await?;
         return Err("it does not describe its API, so nothing of it can be shown".to_owned());
     };
     let views = views(&model)?;
-    if !views.iter().any(|view| view.path.is_empty()) {
-        open_widget(api, DEVICE_API, role.clone(), "").await?;
-    }
-    for view in views {
-        open_widget(api, view.kind.kind, role.clone(), &view.path).await?;
+    let whole = View { kind: DEVICE_API, path: String::new() };
+    let is_whole_shown = views.iter().any(|view| view.path.is_empty());
+    for view in (!is_whole_shown).then_some(whole).into_iter().chain(views) {
+        open_widget(api, view.kind, role.clone(), &view.path).await?;
     }
     Ok(())
+}
+
+/// The role of the device listed under `key`.
+async fn role_of(api: &Caller, cx: &CallContext, key: &str) -> Result<RoleOwned, String> {
+    let device = listed(api, cx).await?.into_iter().find(|device| device.key.0.as_str() == key);
+    let device = device.ok_or_else(|| format!("{key} is not listed"))?;
+    device.role.ok_or_else(|| format!("{key} has no role"))
 }
 
 /// The dedicated views of the API of `model`, one of each kind on the first place it shows, in the API's order. The
@@ -45,13 +51,13 @@ fn views(model: &ApiBundleOwned) -> Result<Vec<View>, String> {
     for (path, name) in found.open {
         let path = path.named(model).map_err(|e| e.to_string())?;
         for kind in views_of(&name.krate, &name.name) {
-            if views.iter().any(|view| view.kind.kind == kind.kind) {
+            if views.iter().any(|view| view.kind == kind.kind) {
                 continue;
             }
             if live.is_none() && has_live_values(model, &name) {
                 live = Some(views.len());
             }
-            views.push(View { kind, path: path.clone() });
+            views.push(View { kind: kind.kind, path: path.clone() });
         }
     }
     if let Some(live) = live {

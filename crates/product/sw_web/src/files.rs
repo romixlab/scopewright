@@ -47,6 +47,7 @@ impl Picker for Dialog {
         if kind == PickKind::Project {
             let files = Arc::clone(&self.0);
             // The page's objects stay on its thread, the answer may cross to any.
+            // spirit-level: allow(U0001) the waiting panel holds the answer and is woken by it; a page has no threads
             spawn_local(async move {
                 let picked = picked_file().await.unwrap_or_else(|error| {
                     log::error!("the picked file was not read: {}", crate::page::text_of(&error));
