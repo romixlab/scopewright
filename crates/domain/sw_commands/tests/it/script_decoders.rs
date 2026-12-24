@@ -1,6 +1,7 @@
 //! A script attached as a decoder over the command API (DEC-6), in a language of the test's own: a text is `tag WORD`,
 //! which gives each item back behind that word, or `loop`, which never ends its first item; any other does not compile.
 
+use crate::bursts::shows;
 use crate::record::{TURNS_MAX, gaps, of_pw0, record, recorded, sources as refs};
 use crate::sources::sources;
 use crate::{Bench, TokioTasks};
@@ -8,6 +9,7 @@ use std::borrow::Cow;
 use std::sync::Arc;
 use std::time::Duration;
 use sw_api::Scopewright as _;
+use sw_capture::eventfull_store::describe;
 use sw_commands::Tasks;
 use sw_decode_api::{
     About, BadParams, Decoder, DecoderKind, Input, ItemType, MakeDecoder, NotAnItem, Output, Params, Port, no_params,
@@ -200,20 +202,29 @@ async fn detach(bench: &Bench, id: AttachmentId) {
     bench.served.session().sources().detach_decoder(&Bench::person(), id).await.expect("it detaches");
 }
 
-/// The first word of each item that decoders called `name` made, in every run.
+/// The first word of each item that decoders called `name` made, in every run: those still written, and those that closed
+/// and are shown.
 fn tags(bench: &Bench, name: &str) -> Vec<String> {
     let captures = bench.commands.captures();
     let store = captures.store();
     let snapshot = store.snapshot().expect("the store is readable");
-    let is_made = |run: &sw_capture::RunId| {
+    let closed = snapshot.closed.iter().filter(|run| shows(store, **run));
+    let mut items = Vec::new();
+    for run in closed.chain(snapshot.runs.keys()) {
         let described = store.described(*run).expect("the run reads");
-        described.tracks.values().any(|def| def.label == name)
-    };
-    let runs = snapshot.runs.iter().filter(|(run, _)| is_made(run));
-    runs.flat_map(|(_, run)| run.tracks.values())
-        .flat_map(|track| track.items(None, store.cache()).expect("the track reads").items)
-        .map(|item| item.payload.iter().take_while(|byte| byte.is_ascii_uppercase()).map(|byte| char::from(*byte)).collect())
-        .collect()
+        for def in described.tracks.values().filter(|def| def.label == name) {
+            let track = describe::track_def_id(def);
+            let read = if let Some(live) = snapshot.runs.get(run) {
+                live.tracks.get(&track).map(|track| track.items(None, store.cache()).expect("the track reads"))
+            } else {
+                let held = store.read_run(*run).expect("the run reads");
+                Some(held.chain_of(track).items(track, None).expect("the track reads"))
+            };
+            items.extend(read.into_iter().flat_map(|read| read.items));
+        }
+    }
+    let word = |payload: &[u8]| payload.iter().take_while(|byte| byte.is_ascii_uppercase()).map(|byte| char::from(*byte)).collect();
+    items.iter().map(|item| word(&item.payload)).collect()
 }
 
 /// Lets the session go on until `is_so`.
