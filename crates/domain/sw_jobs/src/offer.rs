@@ -22,6 +22,18 @@ pub struct Offer {
     pub checked: Option<bool>,
 }
 
+/// The entry `id` of a result's own menu that removes it: what it says, and on hover.
+pub(crate) fn remove(id: &str, (label, hover): (&str, &str)) -> Offer {
+    Offer {
+        id: id.to_owned(),
+        label: label.to_owned(),
+        hover: hover.to_owned(),
+        off: None,
+        menu: Vec::new(),
+        checked: None,
+    }
+}
+
 /// An entry of submenu `menu` that is ticked when `holds`.
 pub(crate) fn choice(id: String, label: String, hover: String, (menu, holds): (&str, bool)) -> Offer {
     Offer {
