@@ -27,13 +27,13 @@ pub const DIGITS: u8 = eventfull_view::series::Digits::DEFAULT.readout();
 /// Turns the payloads of a track's items into values.
 #[derive(Clone, Debug)]
 pub struct ItemDecoder {
-    of: ItemType,
+    pub(crate) of: ItemType,
     /// The name of the type; an enum's items are named by their variant.
     name: String,
 }
 
 #[derive(Clone)]
-enum ItemType {
+pub(crate) enum ItemType {
     Told(Arc<dyn Describe>),
     Device { api: Arc<ApiBundleOwned>, ty: TypeOwned },
     Numbers(Box<Numbers>),
@@ -153,13 +153,13 @@ pub struct ItemNumber<'a> {
 /// One item, decoded.
 #[derive(Debug)]
 pub struct ItemValue<'a> {
-    decoded: Decoded<'a>,
+    pub(crate) decoded: Decoded<'a>,
     payload: &'a [u8],
     name: &'a str,
 }
 
 #[derive(Debug)]
-enum Decoded<'a> {
+pub(crate) enum Decoded<'a> {
     Told(Box<Description>),
     Value {
         api: &'a ApiBundleOwned,
@@ -180,6 +180,11 @@ impl ItemValue<'_> {
             },
             Decoded::Told(_) | Decoded::Numbers(_) | Decoded::Bytes => self.name,
         }
+    }
+
+    /// Whether it decoded; one that did not is bytes.
+    pub fn is_decoded(&self) -> bool {
+        !matches!(self.decoded, Decoded::Bytes | Decoded::Value { value: ValueOwned::Opaque(_), .. })
     }
 
     /// The item in one line: the line its describer tells, a value's text, else the type and its fields as
@@ -334,7 +339,7 @@ pub(crate) fn ratio() -> DynUnit {
 }
 
 /// The type of what the items of type `ty` say: of the value, for a stamped one.
-fn valued<'a>(api: &'a ApiBundleOwned, ty: &'a TypeOwned) -> &'a TypeOwned {
+pub(crate) fn valued<'a>(api: &'a ApiBundleOwned, ty: &'a TypeOwned) -> &'a TypeOwned {
     match ty.get_in_line(api) {
         Ok(TypeOwned::Struct(item)) if is_timed(api, item) => match &item.fields {
             ww_self::FieldsOwned::Named(fields) => fields.last().map_or(ty, |value| &value.ty),
@@ -345,7 +350,7 @@ fn valued<'a>(api: &'a ApiBundleOwned, ty: &'a TypeOwned) -> &'a TypeOwned {
 }
 
 /// `value` with its type, without the stamp of a stamped one.
-fn plain<'a>(api: &'a ApiBundleOwned, ty: &'a TypeOwned, value: &'a ValueOwned) -> (&'a TypeOwned, &'a ValueOwned) {
+pub(crate) fn plain<'a>(api: &'a ApiBundleOwned, ty: &'a TypeOwned, value: &'a ValueOwned) -> (&'a TypeOwned, &'a ValueOwned) {
     let inner = valued(api, ty);
     match value {
         ValueOwned::Struct { fields: FieldsValueOwned::Named(fields) } if !core::ptr::eq(inner, ty) => {
@@ -356,7 +361,7 @@ fn plain<'a>(api: &'a ApiBundleOwned, ty: &'a TypeOwned, value: &'a ValueOwned) 
 }
 
 /// `value` as JSON, quantities as text with their unit. `None` when a part of it has no definition here.
-fn json(api: &ApiBundleOwned, ty: &TypeOwned, value: &ValueOwned) -> Option<Json> {
+pub(crate) fn json(api: &ApiBundleOwned, ty: &TypeOwned, value: &ValueOwned) -> Option<Json> {
     Codec::new(api).scaled().to_json(value, ty).ok()
 }
 
@@ -389,7 +394,8 @@ fn leaves(json: &Json) -> Vec<ItemField> {
     found
 }
 
-fn text_of(json: &Json) -> String {
+/// `json` as text, a string without its quotes.
+pub(crate) fn text_of(json: &Json) -> String {
     match json {
         Json::String(text) => text.clone(),
         other => other.to_string(),

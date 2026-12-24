@@ -28,6 +28,7 @@ pub use preview::{preview, text, text_format};
 pub use settings::{Layers, checked, defaults};
 
 use sw_capture::Captures;
+use sw_describe::Describers;
 use sw_session_api::{ExportRefused, ExportWhatOwned};
 
 /// Where an export's data comes from, as its file says.
@@ -58,17 +59,17 @@ pub fn check(captures: &Captures, what: &ExportWhatOwned) -> Result<(), OpenErro
     }
 }
 
-/// The data of `what` in `captures`, which says it comes from `origin`. It computes what it needs, so it is called off
-/// the UI thread.
+/// The data of `what` in `captures`, which says it comes from `origin`; `describers` tell the items of the types they
+/// know. It computes what it needs, so it is called off the UI thread.
 ///
 /// # Errors
 ///
 /// [OpenError] when `what` asks for something the session does not hold, or the store refuses a read.
-pub fn open(captures: &Captures, what: &ExportWhatOwned, origin: &Origin) -> Result<Opened, OpenError> {
+pub fn open(captures: &Captures, what: &ExportWhatOwned, origin: &Origin, describers: &Describers) -> Result<Opened, OpenError> {
     match what {
         ExportWhatOwned::Spectrum(asked) => spectrum::open(captures, asked, origin),
         ExportWhatOwned::Series(asked) => series::open(captures, asked, origin),
-        ExportWhatOwned::Items(asked) => items::open(captures, asked, origin),
+        ExportWhatOwned::Items(asked) => items::open(captures, asked, origin, describers),
         ExportWhatOwned::Frames(asked) => frames::open(captures, asked, origin),
         ExportWhatOwned::Levels(asked) => levels::open(captures, asked, origin),
         ExportWhatOwned::Unknown(_) => Err(OpenError::Refused(ExportRefused::UnknownKind)),

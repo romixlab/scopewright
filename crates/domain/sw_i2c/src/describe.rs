@@ -1,7 +1,7 @@
 //! An I2C transaction of a bus's track as a person and an agent read it (I2C-2, AI-20): its bytes as a bus monitor
 //! shows them, its class by outcome, its facts as rows and fields.
 
-use sw_describe::{Describe, Description, Holds, ItemKind, Tone};
+use sw_describe::{Describe, Description, FieldDef, Holds, ItemKind, Tone};
 use sw_items::ITEMS_CRATE;
 use sw_items::i2c::{I2C_CALL_PATH, I2cCallOwned, I2cOutcomeOwned, I2cPartOwned, address_text};
 use ww_api::shrink_wrap::DeserializeShrinkWrapOwned as _;
@@ -12,6 +12,16 @@ pub const CALL_DONE: u8 = 0;
 pub const CALL_NACK: u8 = 1;
 /// Class of a transaction the bus or the device failed.
 pub const CALL_FAILED: u8 = 2;
+
+/// The fields of a transaction: those of [I2cCallOwned::facts], a read and a write once.
+const FIELDS: &[FieldDef] = &[
+    FieldDef::text("chip"),
+    FieldDef::text("outcome"),
+    FieldDef::text("error"),
+    FieldDef::bytes("write"),
+    FieldDef::bytes("read"),
+    FieldDef::text("part"),
+];
 
 /// Tells an [I2cCallOwned] in shrink_wrap bytes, as a bus's I2C track stores it.
 #[derive(Clone, Copy, Debug, Default)]
@@ -44,6 +54,10 @@ fn title(call: &I2cCallOwned) -> String {
 impl Describe for CallDescriber {
     fn kind(&self) -> ItemKind {
         ItemKind { krate: ITEMS_CRATE, path: I2C_CALL_PATH }
+    }
+
+    fn fields(&self) -> Option<&'static [FieldDef]> {
+        Some(FIELDS)
     }
 
     fn holds(&self) -> Option<Holds> {
@@ -127,5 +141,11 @@ mod tests {
         let trouble = nack.rows().iter().find(|row| row.place == Place::Key(Tone::Error)).expect("an outcome in red");
         assert_eq!(trouble.text, "NACK on the address");
         assert!(CallDescriber.describe(&[0xff], 0, 3).is_none(), "a payload that is no call is told as none");
+    }
+
+    #[test]
+    fn it_declares_every_field_it_tells() {
+        let told = CallDescriber.describe(&payload(I2cOutcomeOwned::Done), 0, 3).expect("a call");
+        assert!(told.fields().iter().all(|field| FIELDS.iter().any(|def| def.takes(field))), "{told:?}");
     }
 }

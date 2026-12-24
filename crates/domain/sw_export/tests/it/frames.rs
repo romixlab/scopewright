@@ -4,6 +4,7 @@ use crate::{clipboard, origin, refused};
 use sw_api_types::{SessionTime, TimeRange, TrackId, TrackRef};
 use sw_can::{BUS_DIMENSION, carrying_frames, frame_track};
 use sw_capture::{Capture, Captures, SessionClock, Tick, TickSpan, TrackHints};
+use sw_describe::Describers;
 use sw_export::api::{CanFramesOwned, DataOwned, ScalarOwned, ShapeOwned};
 use sw_export::{Opened, open, text};
 use sw_session_api::{ExportWhatOwned, FramesExportOwned};
@@ -75,7 +76,7 @@ fn all(mut opened: Opened) -> CanFramesOwned {
 #[test]
 fn the_frames_of_two_buses_merge_by_time() {
     let (captures, tracks) = two_buses();
-    let opened = open(&captures, &frames(&tracks, None), &origin()).expect("opens");
+    let opened = open(&captures, &frames(&tracks, None), &origin(), &Describers::default()).expect("opens");
     let ShapeOwned::CanFrames { buses, .. } = &opened.source().track().shape else {
         panic!("frames")
     };
@@ -101,7 +102,7 @@ fn a_span_takes_the_frames_that_reach_into_it() {
     let (captures, tracks) = two_buses();
     let at = |ns: i64| SessionTime::new(Nanos::new(ns));
     let span = TimeRange::new(at(2_050_000), at(3_500_000)).expect("in order");
-    let given = all(open(&captures, &frames(&tracks, Some(span)), &origin()).expect("opens"));
+    let given = all(open(&captures, &frames(&tracks, Some(span)), &origin(), &Describers::default()).expect("opens"));
     assert_eq!((given.ticks, given.buses), (vec![2_000_000, 3_000_000], vec![1, 0]));
 }
 
@@ -181,7 +182,7 @@ fn a_length_code_above_8_is_8_bytes_and_told() {
 #[test]
 fn a_table_of_frames_has_a_row_each() {
     let (captures, tracks) = two_buses();
-    let opened = open(&captures, &frames(&tracks, None), &origin()).expect("opens");
+    let opened = open(&captures, &frames(&tracks, None), &origin(), &Describers::default()).expect("opens");
     let text = text(opened, &clipboard()).expect("text");
     let rows: Vec<&str> = text.lines().skip(1).collect();
     assert_eq!(rows.len(), 4, "{text:?}");

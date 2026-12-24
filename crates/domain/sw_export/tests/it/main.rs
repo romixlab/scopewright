@@ -14,6 +14,7 @@ use core::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 use sw_api_types::{SessionTime, TimeRange, TrackRef};
 use sw_capture::{Captures, Tick};
+use sw_describe::Describers;
 use sw_export::api::{ColumnOwned, DataOwned, Kind, Role, ShapeOwned, TrackOwned};
 use sw_export::{
     Cell, Chosen, ExportError, Layers, Modules, OpenError, Opened, Origin, Rows, Source, SourceError, WriteError, open, preview, ready,
@@ -61,7 +62,7 @@ fn origin() -> Origin {
 
 /// Checks that `what` of `captures` is refused for its tracks.
 fn refused(captures: &Captures, what: &ExportWhatOwned) {
-    let why = open(captures, what, &origin()).err();
+    let why = open(captures, what, &origin(), &Describers::default()).err();
     assert!(matches!(why, Some(OpenError::Refused(ExportRefused::WrongTrack))), "{what:?}: {why:?}");
 }
 
@@ -113,7 +114,7 @@ impl Bench {
     }
 
     fn try_open(&self, asked: SpectrumExportOwned) -> Result<Opened, OpenError> {
-        open(&self.captures, &ExportWhatOwned::Spectrum(asked), &origin())
+        open(&self.captures, &ExportWhatOwned::Spectrum(asked), &origin(), &Describers::default())
     }
 
     fn open(&self, fft: u32, channels: &[u16]) -> Opened {

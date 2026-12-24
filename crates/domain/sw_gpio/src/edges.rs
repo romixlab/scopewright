@@ -1,7 +1,7 @@
 //! The edges of a pin as items of a track, told as text (GPIO-2).
 
 use std::sync::Arc;
-use sw_describe::{Describe, Description, Holds, ItemKind};
+use sw_describe::{Describe, Description, FieldDef, Holds, ItemKind};
 use ww_api::shrink_wrap::DeserializeShrinkWrapOwned as _;
 use ww_gpio::IoPinEvent;
 
@@ -12,6 +12,9 @@ pub const EDGE_FALLING: u8 = 1;
 /// Class of an event of the device's own.
 pub const EDGE_CUSTOM: u8 = 2;
 
+/// The fields of an edge.
+const FIELDS: &[FieldDef] = &[FieldDef::text("level")];
+
 /// Tells an [IoPinEvent] in shrink_wrap bytes, as a pin's track stores it.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct EdgeDescriber;
@@ -21,6 +24,10 @@ inventory::submit!(sw_describe::Linked { make: || Arc::new(EdgeDescriber) });
 impl Describe for EdgeDescriber {
     fn kind(&self) -> ItemKind {
         ItemKind { krate: "ww_gpio", path: "IoPinEvent" }
+    }
+
+    fn fields(&self) -> Option<&'static [FieldDef]> {
+        Some(FIELDS)
     }
 
     fn holds(&self) -> Option<Holds> {
@@ -83,5 +90,11 @@ mod tests {
         let mut all = Describers::default();
         all.register_linked();
         assert!(all.of("ww_gpio", "IoPinEvent").is_some());
+    }
+
+    #[test]
+    fn it_declares_every_field_it_tells() {
+        let told = told(IoPinEvent::RisingEdge);
+        assert!(told.fields().iter().all(|field| FIELDS.iter().any(|def| def.takes(field))), "{told:?}");
     }
 }

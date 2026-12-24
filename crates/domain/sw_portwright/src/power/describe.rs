@@ -3,7 +3,7 @@
 use super::{Limits, state_text, trip_reason};
 use portwright_api::{VbusMode, VbusState};
 use std::sync::Arc;
-use sw_describe::{Describe, Description, Holds, ItemKind};
+use sw_describe::{Describe, Description, FieldDef, Holds, ItemKind};
 use wire_weaver::by_path;
 
 /// The crate of the described types.
@@ -26,6 +26,9 @@ pub const MODE_LIMITED: u8 = 2;
 inventory::submit!(sw_describe::Linked { make: || Arc::new(StateDescriber) });
 inventory::submit!(sw_describe::Linked { make: || Arc::new(ModeDescriber) });
 
+/// The fields of a state.
+const STATE_FIELDS: &[FieldDef] = &[FieldDef::text("VBUS"), FieldDef::text("why")];
+
 /// Tells a [VbusState]: on, off, or what cut it.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct StateDescriber;
@@ -33,6 +36,10 @@ pub struct StateDescriber;
 impl Describe for StateDescriber {
     fn kind(&self) -> ItemKind {
         ItemKind { krate: API, path: "VbusState" }
+    }
+
+    fn fields(&self) -> Option<&'static [FieldDef]> {
+        Some(STATE_FIELDS)
     }
 
     fn holds(&self) -> Option<Holds> {
@@ -62,6 +69,13 @@ impl Describe for StateDescriber {
     }
 }
 
+/// The fields of a mode: its limits.
+const MODE_FIELDS: &[FieldDef] = &[
+    FieldDef::text("voltage"),
+    FieldDef::text("current"),
+    FieldDef::text("power"),
+];
+
 /// Tells a [VbusMode]: off, or what the switch cuts above.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct ModeDescriber;
@@ -69,6 +83,10 @@ pub struct ModeDescriber;
 impl Describe for ModeDescriber {
     fn kind(&self) -> ItemKind {
         ItemKind { krate: API, path: "VbusMode" }
+    }
+
+    fn fields(&self) -> Option<&'static [FieldDef]> {
+        Some(MODE_FIELDS)
     }
 
     fn holds(&self) -> Option<Holds> {
@@ -149,5 +167,13 @@ mod tests {
         all.register_linked();
         assert!(all.of(API, "VbusState").is_some());
         assert!(all.of(API, "VbusMode").is_some());
+    }
+
+    #[test]
+    fn they_declare_every_field_they_tell() {
+        let cut = state(VbusState::Tripped(GuardTrip::OverCurrent));
+        assert!(cut.fields().iter().all(|field| STATE_FIELDS.iter().any(|def| def.takes(field))), "{cut:?}");
+        let on = mode(&Limits::default().mode().expect("it fits"));
+        assert!(on.fields().iter().all(|field| MODE_FIELDS.iter().any(|def| def.takes(field))), "{on:?}");
     }
 }

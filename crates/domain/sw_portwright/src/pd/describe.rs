@@ -1,7 +1,7 @@
 //! A decoded USB PD message of a port's track as a person and an agent read it (DEC-5, AI-20).
 
 use std::sync::Arc;
-use sw_describe::{Describe, Description, Holds, ItemKind, Linked};
+use sw_describe::{Describe, Description, FieldDef, Holds, ItemKind, Linked};
 use sw_items::ITEMS_CRATE;
 use sw_items::pd::{PD_MESSAGE_PATH, PdBodyOwned, PdClass, PdKind, PdMessageOwned, PdReceipt};
 use ww_api::shrink_wrap::DeserializeShrinkWrapOwned as _;
@@ -14,6 +14,27 @@ const MESSAGE_RESET: u8 = 1;
 const MESSAGE_TROUBLE: u8 = 2;
 
 inventory::submit!(Linked { make: || Arc::new(MessageDescriber) });
+
+/// The fields of the messages of every kind: those of [PdMessageOwned::facts], each once.
+const FIELDS: &[FieldDef] = &[
+    FieldDef::text("way"),
+    FieldDef::text("with"),
+    FieldDef::text("from"),
+    FieldDef::text("number"),
+    FieldDef::text("revision"),
+    FieldDef::text("receipt"),
+    FieldDef::text("offer"),
+    FieldDef::text("need"),
+    FieldDef::text("takes"),
+    FieldDef::text("could use"),
+    FieldDef::text("can go down to"),
+    FieldDef::text("says"),
+    FieldDef::text("command"),
+    FieldDef::text("objects"),
+    FieldDef::bytes("data"),
+    FieldDef::text("trouble"),
+    FieldDef::bytes("bytes"),
+];
 
 /// Tells a [PdMessageOwned] in shrink_wrap bytes, as a port's PD track stores it.
 #[derive(Clone, Copy, Debug, Default)]
@@ -50,6 +71,10 @@ fn class_of(message: &PdMessageOwned) -> (u8, Option<&'static str>) {
 impl Describe for MessageDescriber {
     fn kind(&self) -> ItemKind {
         ItemKind { krate: ITEMS_CRATE, path: PD_MESSAGE_PATH }
+    }
+
+    fn fields(&self) -> Option<&'static [FieldDef]> {
+        Some(FIELDS)
     }
 
     fn holds(&self) -> Option<Holds> {
@@ -144,5 +169,12 @@ mod tests {
         let mut all = Describers::default();
         all.register_linked();
         assert!(all.of(ITEMS_CRATE, PD_MESSAGE_PATH).is_some());
+    }
+
+    #[test]
+    fn it_declares_every_field_it_tells() {
+        let broken = PdBodyOwned::Unreadable { trouble: PdTrouble::Broken };
+        let told = told(PdKind::Accept, PdReceipt::Missing, broken);
+        assert!(told.fields().iter().all(|field| FIELDS.iter().any(|def| def.takes(field))), "{told:?}");
     }
 }
