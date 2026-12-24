@@ -249,11 +249,11 @@ fn a_stop_ends_a_wait_for_an_item() {
 }
 
 #[test]
-fn an_ended_track_gives_nothing() {
+fn an_ended_track_says_so() {
     let host = Arc::new(FakeHost::default());
     host.answer("capture.wait_item", Ok(text("Ended")));
-    run(&format!("let track = {TRACK}; print({} == ());", next("1 h")), &host).expect("it runs");
-    assert_eq!(host.lines(), ["true"]);
+    run(&format!("let track = {TRACK}; print({});", next("1 h")), &host).expect("it runs");
+    assert_eq!(host.lines(), ["Ended"]);
 }
 
 /// Answers `capture.tracks` with one track of `pw0.uart[0]`.

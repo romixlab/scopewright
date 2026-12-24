@@ -3,7 +3,7 @@
 use crate::api::{Api, Items};
 use crate::clean_up::{CleansUp, Done};
 use crate::end::Written;
-use crate::host::{Args, Call, Go, Host, HostError, Op, StreamId};
+use crate::host::{Args, Call, Go, Host, HostError, Next, Op, StreamId};
 use crate::limits::{Limits, Steps};
 use crate::lock::locked;
 use crate::names::Names;
@@ -254,20 +254,21 @@ impl Host for RunHost {
         Ok(id)
     }
 
-    fn next(&self, stream: StreamId, until: Option<SessionTime>) -> Result<Option<Value>, HostError> {
+    fn next(&self, stream: StreamId, until: Option<SessionTime>) -> Result<Next, HostError> {
         let Some(mut items) = locked(&self.streams).open.remove(&stream) else {
             return Err(HostError::Failed("the stream is closed".to_owned()));
         };
         let item = async {
+            let next = async { items.next().await.map(|item| item.map_or(Next::Ended, Next::Item)) };
             match until {
                 Some(until) => {
                     let late = async {
                         self.time.sleep_until(until).await;
-                        Ok(None)
+                        Ok(Next::TimedOut)
                     };
-                    futures_lite::future::or(items.next(), late).await
+                    futures_lite::future::or(next, late).await
                 }
-                None => items.next().await,
+                None => next.await,
             }
         };
         let item = self.wait(ScriptRunStateOwned::Waiting, item);

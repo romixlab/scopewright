@@ -88,7 +88,8 @@ pub struct Api {
 
 /// The items of an open stream.
 pub struct Items {
-    items: Source,
+    /// `None` once they ended: a stream is not asked again after that.
+    items: Option<Source>,
     ty: TypeOwned,
     model: Arc<ApiBundleOwned>,
 }
@@ -174,7 +175,7 @@ impl Api {
                 return Err(not_so(path, "did not open"));
             }
         };
-        Ok(Items { items, ty, model: model.clone() })
+        Ok(Items { items: Some(items), ty, model: model.clone() })
     }
 }
 
@@ -192,7 +193,8 @@ impl Items {
     /// When the stream broke, or an item is not of its type.
     pub async fn next(&mut self) -> Result<Option<Value>, CallFailed> {
         use futures_lite::StreamExt as _;
-        let encoded = match &mut self.items {
+        let Some(source) = &mut self.items else { return Ok(None) };
+        let encoded = match source {
             Source::Plain(items) => items.next().await.transpose().map_err(CallFailed::Call)?,
             Source::Positioned(items) => loop {
                 match items.next().await.transpose().map_err(CallFailed::Call)? {
@@ -202,7 +204,11 @@ impl Items {
                 }
             },
         };
-        encoded.map(|encoded| value(&self.model, &self.ty, &encoded)).transpose()
+        let Some(encoded) = encoded else {
+            self.items = None;
+            return Ok(None);
+        };
+        value(&self.model, &self.ty, &encoded).map(Some)
     }
 }
 

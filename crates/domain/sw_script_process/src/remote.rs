@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use sw_api_types::SessionTime;
 use sw_link::script::{AnswerOwned, AskOwned, EDGES_MAX, FromScriptOwned, NamesOwned, PRINT_MAX};
 use sw_script::analysis::Spend;
-use sw_script::{Args, Call, Edge, Go, Host, HostError, Names, Samples, Stats, Steps, StreamId, Value};
+use sw_script::{Args, Call, Edge, Go, Host, HostError, Names, Next, Samples, Stats, Steps, StreamId, Value};
 use sw_script_api::{RunProgress, TextPlace};
 use ww_si::Count;
 
@@ -58,9 +58,11 @@ impl Host for RemoteHost {
         }
     }
 
-    fn next(&self, stream: StreamId, until: Option<SessionTime>) -> Result<Option<Value>, HostError> {
+    fn next(&self, stream: StreamId, until: Option<SessionTime>) -> Result<Next, HostError> {
         match self.line.ask(AskOwned::Next { stream: stream.0, until: until.map(nanos) })? {
-            AnswerOwned::Item { item } => item.map(value).transpose().map_err(|error| failed(&error)),
+            AnswerOwned::Item { item: Some(item) } => value(item).map(Next::Item).map_err(|error| failed(&error)),
+            AnswerOwned::Item { item: None } => Ok(Next::TimedOut),
+            AnswerOwned::Ended => Ok(Next::Ended),
             _ => Err(confused()),
         }
     }

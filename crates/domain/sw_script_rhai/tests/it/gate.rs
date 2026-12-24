@@ -65,8 +65,9 @@ impl Bench {
     /// Runs `text` as the caller of `cx`, who saw its list when `seen`.
     fn start(&self, cx: &CallContext, text: &str, seen: bool) -> Result<ScriptRunId, CallError<ScriptsError>> {
         block_on(async {
+            let known = self.served.scripts().list(cx).await?.len();
             let new = NewScriptOwned {
-                name: MaxLen::new("switch".to_owned()).expect("a name"),
+                name: MaxLen::new(format!("switch {known}")).expect("a name"),
                 used_as: ScriptUse::Program,
                 text: MaxLen::new(text.to_owned()).expect("a text"),
             };
@@ -273,6 +274,23 @@ fn a_track_of_the_store_gives_its_next_item() {
         assert_eq!(ended.state, ScriptRunStateOwned::Done, "{track}");
         assert!(bench.lines(run)[0].contains("3.3"), "{track}: {:?}", bench.lines(run));
     }
+}
+
+#[test]
+fn an_ended_stream_is_told_apart_from_a_late_item() {
+    let bench = Bench::new();
+    let first = bench.start(&person(), r#"print("one");"#, true).expect("it starts");
+    bench.ended(first);
+    let text = format!(
+        r#"let rx = scripts.follow({}); let item = ();
+        loop {{ item = rx.next(q("5 s")); if item == "Ended" || item == () {{ break; }} }}
+        print(item); print(rx.next()); print(pw0.pd_log.open().next(q("1 ms")) == ());"#,
+        first.0
+    );
+    let run = bench.start(&person(), &text, true).expect("it starts");
+    let ended = bench.ended(run);
+    assert_eq!(ended.state, ScriptRunStateOwned::Done);
+    assert_eq!(bench.lines(run), ["Ended", "Ended", "true"]);
 }
 
 #[test]

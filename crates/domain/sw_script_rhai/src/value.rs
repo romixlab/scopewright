@@ -63,6 +63,10 @@ pub fn to_script(value: Value) -> Dynamic {
     }
 }
 
+/// What the next item of a stream or a track is once that ended, the word of `capture.wait_item` for it. `()` says that
+/// none came in time.
+pub const ENDED: &str = "Ended";
+
 /// `value` of the script as the app takes it. Values the script shares, such as those a closure captured, are copied
 /// at every level.
 pub fn from_script(value: &Dynamic) -> Result<Value, String> {

@@ -97,6 +97,7 @@ fn all_the_app_says_arrives_as_it_was_said() {
         AnswerOwned::Value { value: value() },
         AnswerOwned::Opened { stream: 3 },
         AnswerOwned::Item { item: None },
+        AnswerOwned::Ended,
         AnswerOwned::Item { item: Some(value()) },
         AnswerOwned::Time { now: Nanos::new(5) },
         AnswerOwned::Slept,

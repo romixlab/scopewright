@@ -65,11 +65,11 @@ for reading in 0..10 {
     progress(reading + 1, 10);                // whole numbers: done, and of how many
 }
 let rx = pw0.uart[1].rx.open();
-let chunk = rx.next(q("1 s"));                // the next item, or () when none came in time
-if chunk != () { print(text(from_hex(chunk.bytes))); }
+let chunk = rx.next(q("1 s"));                // () when none came in time, "Ended" when none comes any more
+if chunk != () && chunk != "Ended" { print(text(from_hex(chunk.bytes))); }
 ```
 
-`sleep` takes a duration: `sleep(1)` is an error. To wait for an item on a recorded track, use `capture.wait_item`.
+`track.next(at_most)` and `session.wait_error(role, at_most)` answer like it. **Leave a loop at `"Ended"`**: it stays so.
 
 ## Tracks
 
