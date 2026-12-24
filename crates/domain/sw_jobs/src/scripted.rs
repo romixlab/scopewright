@@ -119,11 +119,6 @@ impl Scripted {
     fn begun(&mut self, (revision, waits): (ScriptRevision, bool)) {
         *(if waits { &mut self.told } else { &mut self.tried }) = revision;
     }
-
-    /// Whether the text of `revision` was tried and gave no result.
-    fn gave_up(&self, revision: ScriptRevision) -> bool {
-        self.tried == revision && self.revision() != revision
-    }
 }
 
 /// The results of analysis scripts.
@@ -242,12 +237,12 @@ pub(crate) fn again<H: Host>(session: (&Arc<H>, ActorId), input: TrackRef, setti
     part(session, input, on)
 }
 
-/// Brings the scripts' lanes up to the runs on them and to their texts: call it when a run or a job ended.
+/// Brings the scripts' lanes up to the runs on them and to their texts: call it when a run or a job ended. A run whose
+/// part failed or was stopped has one, so it is not begun again; the other runs get theirs.
 pub(crate) fn fill<H: Host>((session, actor): (&Arc<H>, ActorId)) {
     for (input, on) in lane::lacking(&KIND, &**session) {
         let at = (input, on.0);
-        let failed = session.script(on.2.settings.script).is_none_or(|source| on.2.gave_up(source.revision));
-        if failed || whole::is_running(&KIND, &**session, at) {
+        if session.script(on.2.settings.script).is_none() || whole::is_running(&KIND, &**session, at) {
             continue;
         }
         if let Err(error) = part((session, actor), input, on) {
@@ -603,7 +598,6 @@ mod tests {
         let tried = Scripted { tried: revision(4), ..part };
         assert!(!tried.is_behind((revision(4), false)), "a text that failed is not run again before it changes");
         assert!(tried.is_behind((revision(5), false)), "the next text is");
-        assert!(tried.gave_up(revision(4)), "the lane shows the result before");
     }
 
     #[test]

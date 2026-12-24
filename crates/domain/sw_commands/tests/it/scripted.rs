@@ -486,6 +486,47 @@ async fn a_part_that_was_stopped_begins_again_only_by_the_person() {
     assert_eq!(lab.bench.ended(again).await, JobStateOwned::Done, "the person starts it");
 }
 
+/// Finds the bursts of a sound to the end: every script lane is brought up to its runs then.
+async fn another_job_ends(lab: &Lab) {
+    let sound = crate::bursts::clicks(&lab.bench).await;
+    let settings = sw_session_api::BurstsSettings::DEFAULT.into();
+    let bursts = lab.bench.served.session().analyses().start(&lab.cx, sound, None, settings).await.expect("begun");
+    assert_eq!(lab.bench.ended(bursts).await, JobStateOwned::Done);
+    a_round().await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_part_that_gave_nothing_keeps_no_later_recording_waiting() {
+    for stopped in [false, true] {
+        let lab = Lab::on(Bench::new());
+        let script = lab.script("mean").await;
+        lab.made(lab.series(), script).await;
+        // the second recording on the lane gives nothing: no sample in it, or the person stops it
+        let second = if stopped {
+            lab.series_at((2, Tick(1_000_000_000)))
+        } else {
+            let (capture, writer, input) = converter_at(&lab.bench, 1, (2, Tick(1_000_000_000)));
+            drop(writer);
+            capture.close().expect("closed");
+            input
+        };
+        let job = lab.try_start(second, script, "").await.expect("the part it lacks");
+        if stopped {
+            lab.bench.served.session().jobs().cancel(&lab.cx, job).await.expect("it runs");
+        }
+        lab.bench.ended(job).await;
+        let before = lab.language.runs();
+
+        let third = lab.series_at((3, Tick(2_000_000_000)));
+        another_job_ends(&lab).await;
+        let all = lab.all().await;
+        let part = |input| all.iter().find(|part| part.input == input).expect("listed");
+        assert_eq!(part(third).revision, ScriptRevision(1), "stopped {stopped}: the third is computed");
+        assert_eq!(part(second).job, Some(job), "stopped {stopped}: the second is left alone");
+        assert_eq!(lab.language.runs(), before + 1, "stopped {stopped}: one run");
+    }
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_script_that_makes_no_track_is_told_how_to_make_one() {
     let lab = Lab::on(Bench::new());
