@@ -8,10 +8,12 @@ code:
   - crates/domain/sw_jobs/src/xy.rs
   - crates/ui/sw_timeline_ui/src/xy.rs
   - crates/ui/sw_timeline_ui/src/xy_look.rs
+  - crates/ui/sw_timeline_ui/src/live.rs
   - crates/domain/sw_commands/src/xy.rs
   - crates/contracts/sw_layouts_api/src/xy.rs
 tests:
   - crates/ui/sw_timeline_ui/tests/it/xy.rs
+  - crates/ui/sw_timeline_ui/tests/it/live.rs
   - crates/domain/sw_commands/tests/it/analyses.rs
   - crates/domain/sw_commands/tests/it/xy.rs
 ---
@@ -29,6 +31,9 @@ cursor and selection; opened and closed by command.
 - Done: the view reads tracks on the session's clock or a file's, placed on the session's. While the run records it
   reads each frame only the samples new since the last (eventfull TL-271), and refuses a channel of more than
   `SAMPLES_MAX` samples (`sw_timeline_ui/src/xy.rs`).
+- Done: the store wakes the view's own window as its run grows, so it follows a recording at the display's rate, alone in
+  an OS window too, and draws nothing at rest (`sw_timeline_ui/src/live.rs`). Tests: `sw_timeline_ui/tests/it/live.rs`,
+  `scopewright/tests/it/apart.rs`.
 - Done: the Phosphor switch on the view draws the path as light on a CRT's phosphor (eventfull TL-329). It
   glows for 100 µs to for ever, as picked beside the switch. The look is saved with the view, so each project keeps its own; without wgpu the switch is
   off and says why.

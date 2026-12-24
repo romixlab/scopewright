@@ -480,6 +480,7 @@ impl Widget for SpectrumWidget {
             ve_theme::props::notice(ui, Tone::Crit, "The series this view was opened on is no longer in the project.");
             return;
         }
+        let drawing = linked::draws(ui.ctx(), captures.clock().key());
         self.look_at_selection(ui.ctx(), &captures);
         self.ask(&captures);
         self.poll();
@@ -487,7 +488,7 @@ impl Widget for SpectrumWidget {
             ui.ctx().request_repaint();
         }
         self.body(ui, (&commands, &captures));
-        linked::drew(ui.ctx(), captures.clock().key());
+        drawing.end(ui.ctx());
     }
 
     fn owner(&self) -> Option<Owner> {

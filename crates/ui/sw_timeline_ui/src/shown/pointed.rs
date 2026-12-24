@@ -185,7 +185,7 @@ pub fn is_pointed(ctx: &egui::Context, commands: &Commands, (session, target): (
         return by_chip.is_some_and(|(same, _)| same);
     };
     // the chip shows what the views hold, and what a chip marked shows in them
-    crate::linked::drew(ctx, context.clock());
+    crate::linked::draws(ctx, context.clock()).end(ctx);
     if by_chip.is_some_and(|(same, _)| same) {
         return true;
     }

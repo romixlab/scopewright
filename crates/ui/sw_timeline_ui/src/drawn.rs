@@ -186,6 +186,7 @@ impl Drawn {
         (now, playback): (Now, &mut Playback),
         (commands, heads): (&Commands, &Heads),
     ) -> Result<(Chosen, egui::Rect), String> {
+        let drawing = linked::draws(ui.ctx(), self.view.clock().key());
         self.timeline.set_project_colours(Some(project_colours(ui, commands)));
         self.timeline.set_levels_default(crate::levels::given(ui.ctx()));
         self.lane_folds.follow(ui.ctx(), &mut self.layout);
@@ -225,7 +226,7 @@ impl Drawn {
         self.settle(ui.ctx(), heads);
         hints::publish_pointer(ui.ctx(), self.timeline.id(), &self.view, self.lanes_area, self.layout.arrangement.orientation);
         crate::looked::answer(ui, commands, self);
-        linked::drew(ui.ctx(), self.view.clock().key());
+        drawing.end(ui.ctx());
         let spanned = response.selection_action.and_then(|id| Some((id, self.view.selection().range()?)));
         Ok(((response.lane_action.or(switched), response.unsaved, spanned), self.lanes_area))
     }

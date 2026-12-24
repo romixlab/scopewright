@@ -10,6 +10,7 @@
 mod picture;
 
 use crate::linked::{self, Follow};
+use crate::live::{self, Growth, RETRY_AFTER};
 use crate::xy_look::Look;
 use eventfull_gpu::GpuLanes;
 use eventfull_time::{Clock, ClockKey};
@@ -20,8 +21,8 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::time::Duration;
 use sw_api::sw_api_types::{WidgetRefOwned, WidgetSourceOwned};
+use sw_api_types::ww_si::Count;
 use sw_api_types::ww_si::units::Sample;
-use sw_api_types::ww_si::{Count, Millis};
 use sw_api_types::{RunId, SeriesChannel, TrackId, TrackPair};
 use sw_capture::eventfull_store::{Described, HeldRun, StoreError};
 use sw_capture::{Captures, Tick, TickSpan, Ticks};
@@ -40,10 +41,6 @@ pub(crate) const TITLE: &str = "XY view";
 const NO_PAIR: &str = "This XY view names no pair of series: it was opened without one, or saved by an earlier version, \
                        which named the pair in a form no longer read. Remove it and open a new one from a series lane's \
                        menu, Analyse ▸ XY with.";
-/// How often the view of a run that records draws, and so reads on, while nothing else draws a frame.
-const LIVE_REPAINT: Millis<u64> = Millis::new(100);
-/// How long after a failed read the path of a run that records is read from its start again.
-const RETRY_AFTER: Millis<u64> = Millis::new(1_000);
 /// The most samples of the channel across the view reads: a path keeps about 20 bytes a sample.
 pub const SAMPLES_MAX: Count<Sample, u64> = Count::new(8_000_000);
 
@@ -322,6 +319,8 @@ struct Shown {
     view: XyView,
     /// What draws the phosphor's light; `None` where the window draws without wgpu.
     lanes: Option<GpuLanes>,
+    /// Wakes the window as the pair's runs grow.
+    growth: Growth,
     /// The path's read, while its run records.
     reading: Option<PairRead>,
     /// When it last read the path from its start, or failed to read it, in egui's seconds; `None` before the first read.
@@ -422,11 +421,7 @@ impl Shown {
     /// live path that could not be read is read from its start again after [RETRY_AFTER].
     fn read(&mut self, ctx: &egui::Context, captures: &Captures, pair: TrackPair) {
         let now = sw_across::time(ctx);
-        // Looked at before the read: runs that end between the two are read to their ends in the next frame.
-        let live = recording(captures, pair.x.run) || recording(captures, pair.y.run);
-        if live {
-            ctx.request_repaint_after(Duration::from_millis(LIVE_REPAINT.get()));
-        }
+        let live = self.growth.follow(ctx, captures, &[pair.x.run, pair.y.run]);
         if self.reading.as_ref().is_some_and(|reading| reading.moved(captures)) {
             (self.reading, self.begun_at) = (None, None);
         }
@@ -444,6 +439,9 @@ impl Shown {
             }
         };
         self.failed = read.err();
+        if live && self.failed.is_some() {
+            live::retry(ctx);
+        }
         if self.failed.is_some() || !live {
             (self.reading, self.begun_at) = (None, Some(now));
         }
@@ -474,11 +472,6 @@ fn first_look(follow: &Follow, commands: &Commands) -> Look {
 /// wgpu.
 pub(crate) fn gpu_lanes(ctx: &egui::Context, home: &Home) -> Option<GpuLanes> {
     home.render_state().and_then(|rs| GpuLanes::new(ctx, Some(&rs)).ok())
-}
-
-/// Whether `run` of the store of `captures` is still being written: a run that ended is read from its file.
-fn recording(captures: &Captures, run: RunId) -> bool {
-    captures.store().snapshot().is_ok_and(|snap| snap.runs.contains_key(&run))
 }
 
 /// Whether `widget` is an XY view of a pair of tracks.
@@ -542,14 +535,15 @@ impl Widget for XyWidget {
             return;
         }
         let captures = self.follow.captures(&commands);
+        let drawing = linked::draws(ui.ctx(), captures.clock().key());
         self.look_at_selection(ui.ctx(), &captures, bound.pair());
         let pair = self.selected.unwrap_or_else(|| bound.pair());
-        let clock = captures.clock().key();
         let shown = self.shown.get_or_insert_with(|| {
             let clock = captures.clock();
             Shown {
                 view: XyView::new(&linked::view_context(ui.ctx(), clock.key()), clock),
                 lanes: gpu_lanes(ui.ctx(), &self.home),
+                growth: Growth::default(),
                 reading: None,
                 begun_at: None,
                 failed: None,
@@ -566,7 +560,7 @@ impl Widget for XyWidget {
             #[cfg(not(target_arch = "wasm32"))]
             self.picture(ui.ctx(), (&commands, &captures));
         }
-        linked::drew(ui.ctx(), clock);
+        drawing.end(ui.ctx());
     }
 
     fn owner(&self) -> Option<Owner> {
