@@ -2,7 +2,8 @@
 
 use crate::{printed, run};
 use std::sync::Arc;
-use sw_script::{Args, FakeHost, FaultKind, HostError, Op, Value};
+use sw_script::{Args, FakeHost, FaultKind, HostError, Op, Table, Value, fake_table};
+use wire_weaver::ww_self::{ApiItemKindOwned, Multiplicity, PropertyAccess, TypeOwned};
 
 #[test]
 fn commands_are_called_by_path_also_inside_a_function() {
@@ -12,6 +13,38 @@ fn commands_are_called_by_path_also_inside_a_function() {
     let paths: Vec<_> = calls.iter().map(|call| call.path.as_str()).collect();
     assert_eq!(paths, ["session.history.undo", "session.new"]);
     assert_eq!(calls[1].op, Op::Call(Args::Positional(vec![Value::Text("bench".to_owned())])));
+}
+
+/// The app's own table with the device `pw0`, which has an array of the property `leds`.
+fn with_leds() -> Table {
+    let mut table = fake_table();
+    let list = table.command("session.list").expect("a method");
+    let mut leds = (*list.item).clone();
+    leds.ident = "leds".to_owned();
+    leds.multiplicity = Multiplicity::Array { index_type_idx: None };
+    leds.kind = ApiItemKindOwned::Property {
+        ty: TypeOwned::Bool,
+        access: PropertyAccess::ReadWrite { observe: false },
+        write_err_ty: None,
+        errors: None,
+        batched: None,
+    };
+    let mut model = (*list.model).clone();
+    model.root.items = vec![leds];
+    table.add("devices.pw0.", &[7], &Arc::new(model));
+    table
+}
+
+#[test]
+fn an_element_of_an_array_of_a_property_is_read_and_written() {
+    let host = Arc::new(FakeHost::new(with_leds()));
+    host.answer("devices.pw0.leds[2]", Ok(Value::Flag(true)));
+    run("print(pw0.leds[2]); pw0.leds[1] = true; let all = pw0.leds; all[0] = false;", &host).expect("it runs");
+    assert_eq!(host.lines(), ["true"], "its value, not the command");
+    let calls: Vec<_> = host.calls().into_iter().map(|call| (call.path, call.op)).collect();
+    let write = |index: u32, on| (format!("devices.pw0.leds[{index}]"), Op::Write(Value::Flag(on)));
+    let read = ("devices.pw0.leds[2]".to_owned(), Op::Read);
+    assert_eq!(calls, [read, write(1, true), write(0, false)], "the array itself is never written");
 }
 
 #[test]

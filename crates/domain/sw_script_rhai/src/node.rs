@@ -164,7 +164,7 @@ impl Node {
         Ok(Self { path: format!("{}{}", self.path, parts.concat()), reach: self.reach.clone() })
     }
 
-    /// What the script gets for the bare name of `self`: a property's value, or the node itself.
+    /// What the script gets for `self` where nothing follows it: a property's value, or the node itself.
     fn read(self, at: Position) -> Result<Dynamic, Failed> {
         let table = self.reach.table_with(|table| table.command(&self.path).is_some() || table.is_area(&self.path));
         match table.command(&self.path).map(|command| command.kind) {
@@ -179,17 +179,17 @@ impl Node {
         }
     }
 
-    fn write(&self, name: &str, value: &Dynamic, at: Position) -> Result<(), Failed> {
+    /// Writes `value` to the property this names.
+    fn write(self, value: &Dynamic, at: Position) -> Result<(), Failed> {
         if value.is::<Self>() {
             // the area a method was called on, given back
             return Ok(());
         }
         let value = from_script(value).map_err(|why| fail(why, at))?;
-        let path = self.below(name, at)?.path;
-        if self.reach.gives_back(&path, &value, at) {
+        if self.reach.gives_back(&self.path, &value, at) {
             return Ok(());
         }
-        let call = Call { path, op: Op::Write(value) };
+        let call = Call { path: self.path, op: Op::Write(value) };
         self.reach.act(at, |host| host.call(&call)).map(|_| ())
     }
 
@@ -310,9 +310,17 @@ fn register_reads(engine: &mut Engine) {
         let at = cx.call_position();
         node.below(&name, at)?.read(at)
     });
-    engine.register_indexer_get(|cx: Cx<'_>, node: &mut Node, index: INT| node.indexed(index, cx.call_position()));
+    engine.register_indexer_get(|cx: Cx<'_>, node: &mut Node, index: INT| {
+        let at = cx.call_position();
+        node.indexed(index, at)?.read(at)
+    });
     engine.register_indexer_set(|cx: Cx<'_>, node: &mut Node, name: ImmutableString, value: Dynamic| {
-        node.write(&name, &value, cx.call_position())
+        let at = cx.call_position();
+        node.below(&name, at)?.write(&value, at)
+    });
+    engine.register_indexer_set(|cx: Cx<'_>, node: &mut Node, index: INT, value: Dynamic| {
+        let at = cx.call_position();
+        node.indexed(index, at)?.write(&value, at)
     });
     engine.register_fn("send", |cx: Cx<'_>, node: &mut Node, items: Array| node.send(&items, cx.call_position()));
     engine.register_fn("open", |cx: Cx<'_>, node: &mut Node| node.open(&Args::None, cx.call_position()));

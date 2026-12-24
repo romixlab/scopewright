@@ -202,20 +202,19 @@ fn a_list_too_deep_for_a_command_is_refused() {
 #[test]
 fn a_path_longer_than_any_command_is_refused() {
     let host = Arc::new(FakeHost::default());
-    for text in ["let n = session; loop { n = n[1_000_000]; }", "let n = \"a\"; n.pad(1_000, \"a\"); session[n]"] {
-        let fault = run(text, &host).expect_err(text);
-        assert!(fault.message.contains("a path has at most"), "{text}: {fault:?}");
-    }
+    let fault = run("let n = \"a\"; n.pad(1_000, \"a\"); session[n]", &host).expect_err("it is too long");
+    assert!(fault.message.contains("a path has at most"), "{fault:?}");
+    let fault = run("let n = session; loop { n = n[1_000_000]; }", &host).expect_err("it names nothing");
+    assert!(fault.message.contains("`session[1000000]` names no command"), "it ends at the first: {fault:?}");
 }
 
 #[test]
 fn commands_kept_in_a_list_count_with_their_paths() {
     let host = Arc::new(FakeHost::default());
     let text = "
-        let n = session; for i in 0..20 { n = n[1_000_000]; }
-        let all = []; all.pad(90_000, n); for i in 0..3 { print(i); }
+        let all = []; all.pad(99_000, session.history); for i in 0..3 { print(i); }
     ";
-    let fault = run_within(text, &host, &small()).expect_err("the paths alone are too large");
+    let fault = run_within(text, &host, &small()).expect_err("the commands are too large");
     assert!(fault.message.contains("together"), "it is the memory: {fault:?}");
 }
 
