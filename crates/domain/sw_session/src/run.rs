@@ -236,7 +236,7 @@ impl Run {
     }
 
     /// Whether a caller still fills it: a run of made tracks that did not end.
-    pub fn is_filled(&self) -> bool {
+    pub(crate) fn is_filled(&self) -> bool {
         self.made.is_some() && self.capture.is_some()
     }
 
