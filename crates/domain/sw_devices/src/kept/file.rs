@@ -123,7 +123,7 @@ impl Kept {
             off: MaxLen::new(off).map_err(|e| Error::NotKept(format!("too many channels off: {e:?}")))?,
         };
         let setup = SetupOwned {
-            channels: self.set_up.into_iter().map(KeptChannel::channel).collect(),
+            channels: self.set_up.into_iter().map(KeptChannel::channel).collect::<Result<_, _>>()?,
         };
         setup.check().map_err(|e| Error::NotKept(e.to_string()))?;
         Ok(KeptInput {
@@ -179,18 +179,19 @@ impl KeptChannel {
         }
     }
 
-    fn channel(self) -> ChannelSetupOwned {
-        ChannelSetupOwned {
+    fn channel(self) -> Result<ChannelSetupOwned, Error> {
+        let gain = self.gain_db.map(Gain::try_new).transpose();
+        Ok(ChannelSetupOwned {
             input: self.input.map_or(InputKind::NotGiven, |kind| match kind {
                 KeptKind::Mic => InputKind::Mic,
                 KeptKind::Line => InputKind::Line,
                 KeptKind::Instrument => InputKind::Instrument,
             }),
-            gain: self.gain_db.map(Gain::new),
+            gain: gain.map_err(|e| Error::NotKept(e.to_string()))?,
             phantom: self.phantom,
             pad: self.pad,
             note: self.note,
-        }
+        })
     }
 }
 

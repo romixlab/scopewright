@@ -144,17 +144,19 @@ pub(super) fn missing(process: &Process, role: &str, device: &Found) -> Option<S
     may_be.then(|| key.clone())
 }
 
-/// Sets the device of `to` as the one of `from` was, whose recording under `role` it goes on with: its layout on
-/// tracks, its rate and bits, and that it goes on by itself. What does not take is logged, the recording goes on.
+/// Sets the device of `to` as the one of `from` was, whose recording under `role` it goes on with: its name and
+/// layout on tracks, its rate and bits, and that it goes on by itself. What does not take is logged, the recording goes on.
 pub(super) async fn set_alike(process: &Arc<Process>, port: &dyn HubPort, role: &str, (from, to): (&str, &str)) {
     if process.inputs.when_back(to) != WhenBack::Resume && !process.inputs.set_when_back(to, WhenBack::Resume) {
         not_alike(role, "no room for what happens when it is back");
     }
-    let layout = process.take_layouts.of(from);
-    if layout != process.take_layouts.of(to)
-        && let Err(error) = process.take_layouts.set(to, layout)
-    {
-        not_alike(role, &error.to_string());
+    let (before, now) = (process.keeper.of(from), process.keeper.of(to));
+    let name = before.name.or_else(|| now.name.clone());
+    if (&before.layout, &name) != (&now.layout, &now.name) {
+        process.keeper.change(to, move |kept| {
+            kept.layout.clone_from(&before.layout);
+            kept.name.clone_from(&name);
+        });
     }
     if let Err(error) = same_format(process, port, role, (from, to)).await {
         not_alike(role, &error.to_string());

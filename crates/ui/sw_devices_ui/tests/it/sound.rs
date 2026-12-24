@@ -1,7 +1,7 @@
 //! The sound cards of this PC on the Devices page (DEV-19): the `sound` source on or off with its reason, the cards
 //! listed in a group of their own, and while none is listed, why. The reasons are those of Linux and of the web build.
 
-use super::{click, panel, session_on};
+use super::{panel, session_on};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
 use eventfull_audio_in::{FakeEndpoint, FakeInput, MissingOwned, NoBackend, Remote};

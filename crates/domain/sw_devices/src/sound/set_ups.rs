@@ -9,7 +9,8 @@ use std::sync::{Arc, Mutex};
 use wire_weaver::CallContext;
 use wire_weaver::by_path::{ByPath, PathAnswer, PathOp};
 use wire_weaver::call::{BoxFuture, Error, ItemStream};
-use wire_weaver::slot::{MountBackend, MountPresenceOwned};
+use wire_weaver::slot::MountBackend;
+use wire_weaver::ww_api::mount::MountPresenceOwned;
 use ww_self::ApiBundleOwned;
 
 /// Hears an endpoint's id and its new set-up.

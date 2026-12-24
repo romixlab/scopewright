@@ -26,7 +26,7 @@ fn record_id(ctx: &Context) -> Id {
 pub(crate) fn ask_to_record(ctx: &Context, role: RoleOwned) {
     let path = MaxLen::new(SOUND_PATH.to_owned()).expect("seven bytes are within a path's limit");
     let id = record_id(ctx);
-    ctx.data_mut(|data| data.insert_temp(id, SourceRefOwned { role, path }));
+    ctx.data_mut(|data| data.insert_temp(id, Some(SourceRefOwned { role, path })));
     // the window drew the panel's place before the tiles
     ctx.request_repaint();
 }
@@ -35,7 +35,7 @@ pub(crate) fn ask_to_record(ctx: &Context, role: RoleOwned) {
 /// app opens the panel at it and records nothing. The card may still be on its way to connected.
 pub fn take_record(ctx: &Context) -> Option<SourceRefOwned> {
     let id = record_id(ctx);
-    ctx.data_mut(|data| data.remove_temp(id))
+    ctx.data_mut(|data| data.remove_temp::<Option<SourceRefOwned>>(id).flatten())
 }
 
 /// Whether `device` is a sound card's capture input.

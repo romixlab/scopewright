@@ -32,7 +32,8 @@ const NOW: i64 = 7_000;
 /// A sound card connected through the port.
 struct Bench {
     input: Arc<FakeInput>,
-    port: SoundPort<FakeInput>,
+    /// Kept as long as its card is open.
+    _port: SoundPort<FakeInput>,
     /// The rate of a card nobody has set.
     default_rate: DefaultRate,
     sound: Arc<dyn SoundInput>,
@@ -52,7 +53,7 @@ impl Bench {
         let key = format!("{SOUND_KEY_PREFIX}{UMC202HD_ID}");
         block_on(port.open(&key)).expect("opens");
         let sound = port.sound(&key).expect("open");
-        Self { input, port, default_rate, sound }
+        Self { input, _port: port, default_rate, sound }
     }
 
     fn readings(&self) -> Arc<dyn InputReadings> {

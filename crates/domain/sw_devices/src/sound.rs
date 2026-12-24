@@ -26,8 +26,6 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use sw_api::sw_api_types::{PRODUCT_MAX, SessionTime, SourceRefOwned};
 use sw_api::sw_devices_api::{BACKEND_MAX, FIRMWARE_MAX, LOCATION_MAX, REASON_MAX};
 use sw_api::sw_session_api::InputFormat;
-use wire_weaver::CallContext;
-use wire_weaver::by_path::{ByPath, PathOp};
 use wire_weaver::call::{BoxFuture, Error};
 use wire_weaver::slot::MountBackend;
 

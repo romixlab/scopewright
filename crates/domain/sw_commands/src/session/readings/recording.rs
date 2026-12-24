@@ -283,16 +283,9 @@ mod takes {
             let rate = recording.format().rate;
             let events = recording.events(None).ok()?;
             let gaps = gaps_of(events.iter().map(|event| (Count::new(event.from), &event.item)));
-            let end = recording
-                .segments()
-                .last()
-                .map_or(0, |last| last.first.saturating_add(last.frames.get()));
+            let end = recording.segments().last().map_or(0, |last| last.first.saturating_add(last.frames.get()));
             let held = self.store.read_run(take.run).ok()?;
-            let bytes = recording
-                .tracks()
-                .all()
-                .into_iter()
-                .filter_map(|track| held.track_bytes(track).ok());
+            let bytes = recording.tracks().all().into_iter().filter_map(|track| held.track_bytes(track).ok());
             let stored = bytes.map(|bytes| bytes.disk.unwrap_or_else(|| bytes.ram())).fold(0, u64::saturating_add);
             let went = |event: &EventOwned| matches!(event, EventOwned::Stopped { cause: StopCauseOwned::DeviceGone });
             Some(Read {
@@ -373,7 +366,12 @@ mod takes {
                 lost: span(0),
                 last_gap: None,
             };
-            let first = InputRecording { gaps: Count::new(1), lost: span(10), last_gap: Some(at(1_500)), ..take(1, 1_000, 2_000) };
+            let first = InputRecording {
+                gaps: Count::new(1),
+                lost: span(10),
+                last_gap: Some(at(1_500)),
+                ..take(1, 1_000, 2_000)
+            };
 
             let whole = goes_on(&first, &take(2, 8_000, 4_000));
 
@@ -381,7 +379,11 @@ mod takes {
             assert_eq!((whole.gaps, whole.lost), (Count::new(2), span(5_010)), "away from 3 s to 8 s");
             assert_eq!(whole.last_gap, Some(at(3_000)));
             assert_eq!(whole.stored, Count::new(200));
-            let later = InputRecording { gaps: Count::new(1), last_gap: Some(at(9_000)), ..take(2, 8_000, 4_000) };
+            let later = InputRecording {
+                gaps: Count::new(1),
+                last_gap: Some(at(9_000)),
+                ..take(2, 8_000, 4_000)
+            };
             assert_eq!(goes_on(&first, &later).last_gap, Some(at(9_000)), "one after the card was back is later");
         }
 

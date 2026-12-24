@@ -412,7 +412,7 @@ fn length(length: SessionSpan) -> String {
 mod tests {
     use super::*;
     use sw_api::sw_api_types::SessionTime;
-    use sw_api::sw_session_api::InputRate;
+    use sw_api::sw_session_api::{InputBlock, InputRate};
     use ww_si::Nanos;
 
     #[test]
@@ -426,7 +426,11 @@ mod tests {
             lost: Nanos::new(0),
             last_gap: None,
         };
-        let format = InputFormat { rate: InputRate::new(48_000_000), bits: Some(Count::new(24)) };
+        let format = InputFormat {
+            rate: InputRate::new(48_000_000),
+            bits: Some(Count::new(24)),
+            block: InputBlock::Default,
+        };
         assert_eq!(samples(&recording, &format), Some(Count::new(120_000)), "2.5 s at 48 kHz");
     }
 

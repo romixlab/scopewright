@@ -5,11 +5,15 @@ use egui::accesskit::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use eventfull_audio_in::FakeEndpoint;
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 use sw_api::sw_api_types::SourceRefOwned;
 use sw_api::sw_capture_api::CaptureState;
 use sw_api::sw_session_api::SourceKind;
 use sw_record_testkit::{BUS, Bench, POWER, SOUND, source};
-use sw_record_ui::{RECORD, RecordPanel, STOP};
+use sw_record_ui::{RECORD, RecordPanel, STOP, Ticks};
+use ve_basics::calls::im_promise::{Runtime, Settings, Wake};
 
 /// The sound card's input.
 fn sound() -> SourceRefOwned {
@@ -211,4 +215,47 @@ fn a_ticked_input_that_cannot_start_says_why_while_another_records() {
         h.query_by_label_contains("Cannot record: Another program holds").is_some(),
         "the reason stands beside it"
     );
+}
+
+/// The ticks of each device as an app's store keeps them.
+#[derive(Clone, Default)]
+struct Store(Rc<RefCell<BTreeMap<String, BTreeSet<String>>>>);
+
+impl Ticks for Store {
+    fn of(&self, device: &str) -> BTreeSet<String> {
+        self.0.borrow().get(device).cloned().unwrap_or_default()
+    }
+
+    fn keep(&self, device: &str, paths: &BTreeSet<String>) {
+        self.0.borrow_mut().insert(device.to_owned(), paths.clone());
+    }
+}
+
+/// The panel on `bench` as an app started with `store` shows it, its first read answered.
+fn panel_over(bench: &Bench, store: &Store) -> Harness<'static, RecordPanel> {
+    let (runtime, manual) = Runtime::manual(Wake::None, Settings::default());
+    let panel = RecordPanel::new(bench.api.clone().promises(runtime), Vec::new()).with_ticks(Box::new(store.clone()));
+    let mut h = sw_ui_testkit::settled_with(crate::TALL, (manual, bench.tasks.clone()), RecordPanel::ui, panel);
+    ve_theme::setup(&h.ctx);
+    h.run_steps(2);
+    until(&mut h, "the inputs are read", |h| h.query_by_label(RECORD).is_some());
+    h
+}
+
+/// REC-22: the ticks belong to the device, so a start of the app finds them.
+#[test]
+fn a_tick_stays_with_its_device_over_a_start() {
+    let (bench, store) = (Bench::new(), Store::default());
+    let card = name(&bench, &sound());
+    let mut before = panel_over(&bench, &store);
+    tick(&mut before, &card);
+    let kept: Vec<_> = store.0.borrow().values().cloned().collect();
+    assert_eq!(kept, [BTreeSet::from(["samples".to_owned()])], "the store has the card's input alone");
+
+    let mut after = panel_over(&bench, &store);
+    until(&mut after, "Record is on for the tick kept", |h| {
+        h.query_by_label(RECORD).is_some_and(|record| !record.accesskit_node().is_disabled())
+    });
+    tick(&mut after, &card);
+    assert!(store.0.borrow().values().all(BTreeSet::is_empty), "a tick taken off is forgotten");
 }

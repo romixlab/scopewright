@@ -1,7 +1,7 @@
 //! A recording whose device leaves goes on once the same device is back (TL-4), and records no other in its place.
 
 use crate::Bench;
-use crate::hub::{plug, role};
+use crate::hub::{key, plug, role};
 use crate::record::{TURNS_MAX, gaps, of_pw0, record, recorded, sources};
 use futures_lite::StreamExt as _;
 use std::sync::Arc;

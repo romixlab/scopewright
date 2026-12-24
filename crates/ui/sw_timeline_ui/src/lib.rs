@@ -400,7 +400,8 @@ impl TimelinePanel {
     fn menus(&self, commands: &Commands) -> Menus {
         let Some(analyses) = &self.analyses else { return (None, None) };
         let spans = ask::offered(commands.clone(), analyse::Analyses::span_actions(commands.clone()));
-        let lanes = lane_entries::offered_again(commands.clone(), ask::offered_on_lane(commands.clone(), analyses.actions(commands.clone())));
+        let lanes =
+            lane_entries::offered_again(commands.clone(), ask::offered_on_lane(commands.clone(), analyses.actions(commands.clone())));
         (Some(lanes), Some(spans))
     }
 

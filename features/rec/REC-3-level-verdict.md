@@ -1,8 +1,13 @@
 ---
 id: REC-3
 title: Verdict on the level
-status: planned
+status: done
 summary: A line under the level says whether it is fine, too loud or too quiet, and what to do about it.
+code:
+  - crates/ui/sw_record_ui/src/verdict.rs
+tests:
+  - crates/ui/sw_record_ui/tests/it/meter.rs
+  - crates/ui/sw_record_ui/tests/it/states.rs
 related: [REC-2, REC-10]
 ---
 

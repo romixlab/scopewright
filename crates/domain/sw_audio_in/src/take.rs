@@ -1,56 +1,9 @@
-//! A take in the panel's words: its marks on the take strip, and what a toast says of a mark.
+//! A take in the panel's words: what a toast says of its marks, and where the device scaled it.
 
 use crate::words;
 use eventfull_audio_in::{EventOwned, Gain, Rate, StopCauseOwned, TakeMarkOwned, TakeOwned, VolumeOwned};
 use exact_units::Count;
 use exact_units::units::Frame;
-
-/// Frames at `rate` as minutes and whole seconds, for the strip: `2:41`.
-pub fn minutes(frames: Count<Frame, u64>, rate: Rate) -> String {
-    let length = words::length(frames, rate);
-    length.split_once('.').map_or_else(|| length.clone(), |(whole, _hundredths)| whole.to_owned())
-}
-
-/// What happened at a mark, in a few words for the strip: `gap`, `gain −6 dB`, `device gone`.
-pub fn mark_word(event: &EventOwned) -> String {
-    match event {
-        EventOwned::Discontinuity { .. } => "gap".to_owned(),
-        EventOwned::Overrun { .. } => "overrun".to_owned(),
-        EventOwned::Stalled { .. } => "stall".to_owned(),
-        EventOwned::StateChanged { volume, mute } => state_word(volume, *mute),
-        EventOwned::EventsLost { .. } => "events lost".to_owned(),
-        EventOwned::Padding { .. } => "padding".to_owned(),
-        EventOwned::Stopped { cause } => stop_word(cause).to_owned(),
-        EventOwned::Started { .. } => "started".to_owned(),
-        EventOwned::StartOffset { .. } => "start offset".to_owned(),
-        EventOwned::Unknown(_) => "a newer mark".to_owned(),
-    }
-}
-
-/// What the device was set to, for the strip.
-fn state_word(volume: &VolumeOwned, mute: bool) -> String {
-    if mute {
-        "muted".to_owned()
-    } else {
-        format!("gain {}", words::gain(volume.master))
-    }
-}
-
-/// How a stream ended, for the strip.
-fn stop_word(cause: &StopCauseOwned) -> &'static str {
-    match cause {
-        StopCauseOwned::DeviceGone => "device gone",
-        _ => "stopped",
-    }
-}
-
-/// Where `mark` stands on the strip: whole seconds, hundredths where the stream ended.
-pub fn mark_place(mark: &TakeMarkOwned, rate: Rate) -> String {
-    match mark.event {
-        EventOwned::Stopped { .. } => words::length(mark.at, rate),
-        _ => minutes(mark.at, rate),
-    }
-}
 
 /// The frames of `take` the device scaled or muted after a change it told, as spans from one mark to the next change
 /// or the end.
@@ -76,20 +29,6 @@ pub fn scaled(take: &TakeOwned) -> Vec<(Count<Frame, u64>, Count<Frame, u64>)> {
 fn is_flat(volume: &VolumeOwned) -> bool {
     let zero = |gain: Gain| gain.get() == 0.0;
     zero(volume.master) && volume.channels.iter().all(|gain| zero(*gain))
-}
-
-/// How many marks the take holds and how many older ones went: `2 marks`, `64 marks, 3 older not kept`, `no marks`.
-pub fn mark_count(take: &TakeOwned) -> String {
-    let held = take.marks.len();
-    let kept = match held {
-        0 => "no marks".to_owned(),
-        1 => "1 mark".to_owned(),
-        many => format!("{many} marks"),
-    };
-    match take.marks_dropped.get() {
-        0 => kept,
-        older => format!("{kept}, {} older not kept", words::grouped(older)),
-    }
 }
 
 /// What a toast says of something that happened in a take, to someone looking elsewhere.
@@ -125,9 +64,9 @@ pub fn told(mark: &TakeMarkOwned, rate: Rate) -> Told {
         EventOwned::EventsLost { count } => (many(*count, "event", "lost"), format!("at {at}, the queue was full")),
         EventOwned::Padding { samples, .. } => (many(*samples, "sample", "with padding bits"), format!("at {at}, the bits are left out")),
         EventOwned::Stopped { cause } => return stopped(cause, &at),
-        EventOwned::Started { .. } | EventOwned::StartOffset { .. } | EventOwned::Unknown(_) => {
-            (mark_word(&mark.event), format!("at {at}"))
-        }
+        EventOwned::Started { .. } => ("started".to_owned(), format!("at {at}")),
+        EventOwned::StartOffset { .. } => ("start offset".to_owned(), format!("at {at}")),
+        EventOwned::Unknown(_) => ("a mark this app does not know".to_owned(), format!("at {at}")),
     };
     Told { what, place, ended: false }
 }

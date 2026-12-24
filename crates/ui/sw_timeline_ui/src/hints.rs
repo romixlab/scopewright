@@ -70,7 +70,7 @@ fn record_id(ctx: &egui::Context) -> egui::Id {
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn ask_to_record(ctx: &egui::Context, input: SourceRefOwned) {
     let id = record_id(ctx);
-    ctx.data_mut(|data| data.insert_temp(id, input));
+    ctx.data_mut(|data| data.insert_temp(id, Some(input)));
     // the window drew the panel's place before the lanes
     ctx.request_repaint();
 }
@@ -79,7 +79,7 @@ pub(crate) fn ask_to_record(ctx: &egui::Context, input: SourceRefOwned) {
 /// opens the panel at it and records nothing.
 pub fn take_record(ctx: &egui::Context) -> Option<SourceRefOwned> {
     let id = record_id(ctx);
-    ctx.data_mut(|data| data.remove_temp(id))
+    ctx.data_mut(|data| data.remove_temp::<Option<SourceRefOwned>>(id).flatten())
 }
 
 /// A timeline's lane area as last drawn, and the time along it.

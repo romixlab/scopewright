@@ -66,6 +66,22 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A result over a span offers Compute the whole track, Compute the selection and Show it (TL-361).
 - `session.analyses.set_span` gives a result's lane another span or the whole track, for agents too (TL-361, AI-1).
 - Outside its span, a result's lane says "Not computed", and its card names the span it covers (TL-361).
+- The Record panel lists every input by device, with a tick, a button, its state, format, length and size (REC-1).
+- Every input shows its level before and during a recording, on a scale with its unit (REC-2).
+- A line under the level says whether it is fine, too loud or too quiet, and what to do (REC-3).
+- Set up of an input holds its name, rate and bits, size a minute, tracks and technical details (REC-4, REC-5).
+- An input in trouble shows a line with what was lost and the button that helps (REC-6).
+- With no input the Record panel says what to plug in, or which privacy setting is in the way (REC-7).
+- From 720 points on the Record panel shows a large level and the set-up of the selected input (REC-8).
+- The Record panel sets a sound card's gain, mute, knob, input kind, +48 V, pad and note (REC-9, REC-10).
+- A sound card has its technical details, and lines for what harms a recording (REC-11, REC-12).
+- A sound card shows its level before a recording while the panel is open (REC-13).
+- `record.default_rate`: a sound card nobody has set records at 48 kHz or the nearest rate, at its most bits (REC-14).
+- `session.inputs` gives agents each input's state, scale and rates, and its level without a recording (REC-15, REC-16, REC-17).
+- An input unplugged while it records goes on by itself on the same tracks when it comes back (REC-19).
+- A device on another port is offered as the input that is missing (REC-19).
+- Record an input, Record again on a track, Ctrl+R and a sound card's Record open the Record panel (REC-20).
+- Name, tick, format, tracks and set-up of an input stay with its device over restarts and projects (REC-22).
 
 ### Changed
 
@@ -86,6 +102,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - An approval names its project; the call runs there or not at all (AI-3).
 - An approval shows the whole call, long ones under a fold; one too big can only be refused (AI-3).
 - A result's head names its span as the ruler reads, by the time of day or the session's time (TL-361).
+- The Record panel replaces Sources and the audio input panel; saved layouts open it in their place (REC-21).
 
 ### Fixed
 
@@ -134,6 +151,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Starting an agent on another PC ends what still runs there of its tile, or says it cannot (AI-32).
 - An agent or script asks before it ends a recording: another project's, or its own by closing it (AI-3).
 - Agents leave room for the person's projects; one in a tile asks before it changes what all projects share (AI-27).
+
+### Removed
+
+- The "Audio input…" button on the Devices page; a sound card's Record leads to the Record panel (REC-20).
 
 ## [0.35.0] - 2026-12-23
 

@@ -43,9 +43,7 @@ fn session(root: &tempfile::TempDir) -> TestSession {
     let hub = FakeHub::new();
     let dongle = hub.plug("portwright", "0A1B", Arc::new(FakePortwright::new()));
     let card = FakeEndpoint::umc202hd().with_step(3, FakeStep::Skip(960));
-    session
-        .commands()
-        .use_hub(Arc::new(SoundPort::new(Arc::new(hub), Arc::new(FakeInput::new(card)))));
+    session.commands().use_hub(Arc::new(SoundPort::new(Arc::new(hub), Arc::new(FakeInput::new(card)))));
     bind(&session, DONGLE, dongle);
     bind(&session, CARD, format!("{SOUND_KEY_PREFIX}{UMC202HD_ID}"));
     connect(&session, DONGLE);
@@ -136,7 +134,9 @@ fn record_current(h: &mut App, session: &TestSession) {
 fn open_lane_menu(h: &mut App, entry: &str) {
     let gears = h.query_all_by_label("Lane settings").count();
     for at in 0..gears {
-        let Some(gear) = h.query_all_by_label("Lane settings").nth(at) else { break };
+        let Some(gear) = h.query_all_by_label("Lane settings").nth(at) else {
+            break;
+        };
         gear.click();
         h.run_steps(4);
         if h.query_by_label(entry).is_some() {

@@ -1,12 +1,14 @@
 //! Each state of the accepted States page as a picture (REC-6), of the sound card in the narrow panel. The states
 //! without an input are pictures of `src/empty.rs`.
 //!
-//! The fake card's samples are noise up to full scale, so a card that is heard is also the state "too loud".
+//! The fake card's samples are noise up to full scale: at 0 dB nearly too loud, at 16 bits clipped now and then. Turned
+//! down by [QUIETER] they are at a level that is fine.
 
 use egui::{Context, Ui, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
-use eventfull_audio_in::{FakeEndpoint, FakeStep, UMC202HD_ID};
+use eventfull_audio_in::{Container, FakeEndpoint, FakeStep, Format, Gain, UMC202HD_ID};
+use std::cell::Cell;
 use std::sync::{Arc, Mutex, PoisonError};
 use sw_api::sw_api_types::SourceRefOwned;
 use sw_api::sw_capture_api::CaptureState;
@@ -15,12 +17,26 @@ use sw_record_testkit::{AT_48K, BUS, Bench, POWER, SOUND, source};
 use sw_record_ui::{Ask, Help, Input, InputParts, LevelControl, RECORD, RecordPanel, STOP, Trouble};
 use ve_basics::calls::im_promise::{Runtime, Settings, Wake};
 use ve_theme::Tone;
+use ww_si::Count;
+use ww_si::units::Byte;
 
 /// The narrow panel of the States page, high enough for the inputs of the bench with one Set up open.
 const NARROW: egui::Vec2 = vec2(344.0, 480.0);
 
 /// The blocks of one second.
 const SECOND_BLOCKS: u64 = 100;
+
+/// What the card of the calm pictures is turned down by, so its level is fine.
+const QUIETER: f32 = -12.0;
+
+/// What is free on the disk of the pictures that tell it.
+const FREE: Count<Byte, u64> = Count::new(120_000_000_000);
+
+/// 16 bits: the fake card's noise is at full scale a few times a second.
+const AT_16_BITS: Format = Format::int(48_000, 2, Container::bounded(16), 16).with_mask(0x3);
+
+/// The most blocks a recording gets before its level shows.
+const HEARD_BLOCKS_MAX: u64 = 60;
 
 /// The label that opens an input's Set up.
 const SET_UP: &str = "Set up";
@@ -79,6 +95,34 @@ fn session(endpoint: FakeEndpoint) -> Bench {
     let bench = Bench::with_card(endpoint);
     bench.set_card_format(AT_48K);
     bench
+}
+
+/// The card at a level that is fine.
+fn calm() -> FakeEndpoint {
+    let mut endpoint = FakeEndpoint::umc202hd();
+    let volume = endpoint.state.volume.as_mut().expect("the card has a gain");
+    volume.channels.fill(Gain::try_new(QUIETER).expect("finite"));
+    endpoint
+}
+
+/// Releases a second of the card's blocks once the panel listens to it, until its level shows.
+fn hear(bench: &Bench, h: &mut Harness<'_, RecordPanel>) {
+    until(bench, h, "the panel listens to the card", |_| bench.sound.streaming(UMC202HD_ID));
+    bench.release(SECOND_BLOCKS);
+    until_shown(bench, h, " dB");
+}
+
+/// Releases blocks of the recording that runs until its level shows: a take's levels come with its blocks. At most
+/// [HEARD_BLOCKS_MAX], so the length in a picture stays the same.
+fn hear_recording(bench: &Bench, h: &mut Harness<'_, RecordPanel>) {
+    let released = Cell::new(0);
+    until(bench, h, "the level of the recording", |h| {
+        if released.get() < HEARD_BLOCKS_MAX {
+            bench.release(2);
+            released.set(released.get() + 2);
+        }
+        shows(h, " dB")
+    });
 }
 
 /// Clicks the first control under the card's name whose label holds `label`.
@@ -141,8 +185,14 @@ impl InputParts for FakeParts {
 
 #[test]
 fn a_ready_input_has_no_line_of_trouble() {
-    let bench = session(FakeEndpoint::umc202hd());
+    let bench = Bench::on_disk_with(calm(), FREE);
+    bench.set_card_format(AT_48K);
     let mut h = narrow(&bench, Vec::new());
+    hear(&bench, &mut h);
+    assert!(shows(&h, "live"), "the panel listens by itself");
+    assert!(shows(&h, "Level is fine"));
+    assert!(shows(&h, "120 GB free"));
+    assert!(shows(&h, " h fit"), "how long the input can record");
     for trouble in ["Gap", "Unplugged", "uses this input", "Held by", "no gaps"] {
         assert!(!shows(&h, trouble), "{trouble:?} shows while all is well");
     }
@@ -153,10 +203,36 @@ fn a_ready_input_has_no_line_of_trouble() {
 fn an_input_that_is_heard_shows_its_level() {
     let bench = session(FakeEndpoint::umc202hd());
     let mut h = narrow(&bench, Vec::new());
-    until(&bench, &mut h, "the panel listens to the card", |_| bench.sound.streaming(UMC202HD_ID));
-    bench.release(SECOND_BLOCKS);
-    until_shown(&bench, &mut h, "dB");
+    hear(&bench, &mut h);
+    assert!(shows(&h, "Nearly too loud"));
+    picture(&mut h, "state_nearly_too_loud");
+}
+
+#[test]
+fn clipped_samples_are_counted_until_clear() {
+    let mut endpoint = FakeEndpoint::umc202hd();
+    endpoint.formats = vec![AT_16_BITS];
+    let bench = Bench::with_card(endpoint);
+    bench.set_card_format(AT_16_BITS);
+    let mut h = narrow(&bench, Vec::new());
+    hear(&bench, &mut h);
+    until_shown(&bench, &mut h, "clipped");
     picture(&mut h, "state_too_loud");
+
+    h.get_by_label("Clear").click_accesskit();
+    until(&bench, &mut h, "the count is forgotten", |h| !shows(h, "clipped"));
+}
+
+/// The level while recording comes from the take, which the panel's own listening gives way to (REC-2).
+#[test]
+fn the_level_moves_while_the_input_records() {
+    let bench = session(calm());
+    let mut h = narrow(&bench, Vec::new());
+    bench.record(vec![card()]);
+    until_shown(&bench, &mut h, "recording");
+    hear_recording(&bench, &mut h);
+    assert!(shows(&h, "Level is fine"), "judged as before the recording");
+    bench.stop();
 }
 
 #[test]
@@ -172,23 +248,26 @@ fn two_channels_get_a_track_each() {
 
 #[test]
 fn a_recording_without_a_loss_says_no_gaps() {
-    let bench = session(FakeEndpoint::umc202hd());
+    let bench = Bench::on_disk_with(calm(), FREE);
+    bench.set_card_format(AT_48K);
     bench.record(vec![card()]);
     bench.release(SECOND_BLOCKS);
     let mut h = narrow(&bench, Vec::new());
     until_shown(&bench, &mut h, "no gaps");
+    hear_recording(&bench, &mut h);
     assert!(!shows(&h, "lost at"), "nothing was lost");
     picture(&mut h, "state_recording");
 }
 
 #[test]
 fn a_gap_says_what_was_lost_and_shows_it_on_the_timeline() {
-    let bench = session(FakeEndpoint::umc202hd().with_step(SECOND_BLOCKS / 2, FakeStep::Skip(480)));
+    let bench = session(calm().with_step(SECOND_BLOCKS / 2, FakeStep::Skip(480)));
     bench.record(vec![card()]);
     bench.release(SECOND_BLOCKS);
     let mut h = narrow(&bench, Vec::new());
     until_shown(&bench, &mut h, "Gap: 10 ms lost at 0:00.");
     assert!(!shows(&h, "no gaps"), "there is one");
+    hear_recording(&bench, &mut h);
     picture(&mut h, "state_gap");
 
     h.get_by_label("Show").click_accesskit();
@@ -206,6 +285,7 @@ fn an_unplugged_recording_waits_until_stop_waiting() {
     bench.sound.unplug(UMC202HD_ID).expect("the card is there");
     until_shown(&bench, &mut h, "Recording goes on by itself when it is back.");
     assert!(!shows(&h, "no gaps"), "it says what is wrong, not that all is well");
+    assert!(shows(&h, "UMC202HD 192k"), "the row keeps the card's name while it is away");
     picture(&mut h, "state_unplugged");
 
     h.get_by_label("Stop waiting").click_accesskit();
@@ -219,6 +299,7 @@ fn a_program_that_uses_the_input_gives_it_up_on_show_level() {
     let bench = Bench::with_card(FakeEndpoint::umc202hd().used_by(9_120, "Discord"));
     let mut h = narrow(&bench, Vec::new());
     until_shown(&bench, &mut h, "Discord uses this input.");
+    assert!(shows(&h, "not listening"), "it can be taken over, so it is not held");
     assert!(!bench.sound.streaming(UMC202HD_ID), "an input another program uses is left alone");
     picture(&mut h, "state_in_use");
 
@@ -236,6 +317,7 @@ fn a_program_that_does_not_share_the_input_is_named() {
     until_shown(&bench, &mut h, "Reaper uses this input.");
     h.get_by_label("Show level").click_accesskit();
     until_shown(&bench, &mut h, "Held by Reaper, which does not share it.");
+    assert!(!shows(&h, "not listening"), "one that cannot be taken over has a word of its own");
     picture(&mut h, "state_held");
 }
 
@@ -301,5 +383,6 @@ fn the_set_up_of_an_input_that_records_shows_what_is_off() {
     until_shown(&bench, &mut h, "no gaps");
     click_of_card(&bench, &mut h, SET_UP);
     until_shown(&bench, &mut h, DETAILS);
+    hear_recording(&bench, &mut h);
     picture(&mut h, "state_set_up_recording");
 }

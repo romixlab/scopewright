@@ -66,8 +66,9 @@ fn a_sound_shows_decibels_and_a_verdict_for_its_channels() {
     let mut h = panel(&bench);
     fed(&mut h, "the level in decibels", || bench.release(2), |h| shows(h, " dB"));
 
-    // The fake card's noise reaches full scale.
-    assert!(shows(&h, "Nearly too loud") || shows(&h, "Too loud"));
+    // the fake card's noise comes near full scale; at 24 bits none of these samples is at it
+    assert!(shows(&h, "Nearly too loud"));
+    assert!(!shows(&h, " 0.0 dB"), "0.0 is kept for a sound that is clipped");
     let ticks = h.query_all_by_role_and_label(Role::CheckBox, "Channel 2").count();
     assert_eq!(ticks, 1, "the card alone has two channels");
 }

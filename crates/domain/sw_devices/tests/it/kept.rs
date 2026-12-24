@@ -29,7 +29,7 @@ fn changed() -> KeptInput {
             channels: vec![
                 ChannelSetupOwned {
                     input: InputKind::Mic,
-                    gain: Some(Gain::new(12.5)),
+                    gain: Some(Gain::try_new(12.5).expect("a number")),
                     phantom: Some(true),
                     pad: Some(false),
                     note: "the left one".to_owned(),

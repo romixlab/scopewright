@@ -46,7 +46,8 @@ where
 /// What `commands` remember of each sound card, as `part` takes it, by the endpoint's id.
 pub(crate) fn of_cards<T>(commands: &Commands, part: impl Fn(KeptInput) -> Option<T>) -> BTreeMap<String, T> {
     let kept = commands.remembered().into_iter();
-    kept.filter_map(|(key, kept)| Some((key.strip_prefix(SOUND_KEY_PREFIX)?.to_owned(), part(kept)?))).collect()
+    kept.filter_map(|(key, kept)| Some((key.strip_prefix(SOUND_KEY_PREFIX)?.to_owned(), part(kept)?)))
+        .collect()
 }
 
 /// The key of the sound card whose endpoint is `id`.

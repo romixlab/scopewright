@@ -42,6 +42,19 @@ pub(crate) async fn left(session: &Session) -> Reply<DiskLeftOwned> {
     Ok(left)
 }
 
+#[cfg(feature = "test-support")]
+impl crate::Commands {
+    /// Answers `free` for the space left on the disk of the person's project from now on, whatever the disk of the
+    /// test says; does nothing for a session in memory, which has no disk.
+    pub fn answer_disk_left(&self, free: Count<Byte, u64>) {
+        let session = self.process.session(&wire_weaver::CallContext::local());
+        if let Some(folder) = folder(&session) {
+            let left = DiskLeftOwned::Free { free };
+            *locked(&session.disk) = Some(Answered { folder, at: SessionTime::new(Nanos::new(i64::MAX)), left });
+        }
+    }
+}
+
 /// The folder of the project file, or the untitled folder while there is none; `None` for a session in memory.
 fn folder(session: &Session) -> Option<PathBuf> {
     let project = locked(&session.project);

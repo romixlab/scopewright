@@ -5,7 +5,7 @@ use crate::settled::TestSession;
 use crate::ui::{Settled, app_on};
 use egui::accesskit::Role;
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable as _;
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use eventfull_audio_in::{FakeEndpoint, FakeInput};
 use futures_lite::future::block_on;
 use scopewright::pages::Page;

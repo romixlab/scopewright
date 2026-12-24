@@ -4,7 +4,7 @@
 //! goes past or a program that lets go of the card when asked, stays in the technical details. Mute and gain have their
 //! lines beside the gain.
 
-use crate::view::{Asked, View};
+use crate::view::View;
 use eventfull_audio_in::{CountersOwned, NoticeOwned, SameDeviceOwned};
 use sw_audio_in::place::Listed;
 use sw_audio_in::{Act, Card, Reach, words};
@@ -48,11 +48,11 @@ pub(crate) fn trouble(view: &View, off: Option<&str>) -> Vec<Trouble> {
 }
 
 /// What `action` of a line of [trouble] asks of the card of `view`; nothing while `off` tells why nothing changes.
-pub(crate) fn act(view: &View, action: &'static str, off: Option<&str>) -> Option<Asked> {
+pub(crate) fn act(view: &View, action: &'static str, off: Option<&str>) -> Option<Act> {
     if action != USE_NEW || off.is_some() {
         return None;
     }
-    replacement(view).map(|listed| Asked::Act(Act::Bind(listed.key.clone())))
+    replacement(view).map(|listed| Act::Bind(listed.key.clone()))
 }
 
 /// A line without a button.
@@ -331,7 +331,7 @@ mod tests {
             ..View::default()
         };
         let action = trouble(&view, None)[0].help.as_ref().expect("a button").action;
-        let asked = Some(Asked::Act(Act::Bind("sound:new".to_owned())));
+        let asked = Some(Act::Bind("sound:new".to_owned()));
         assert_eq!(act(&view, action, None), asked, "the one this input takes, not the webcam");
         let recording = Some("The input records now: stop it first.");
         let help = trouble(&view, recording)[0].help.clone().expect("a button");

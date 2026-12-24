@@ -131,6 +131,8 @@ tracing-subscriber = { workspace = true }
 # The updates in the top bar's badge and their updater (PLAT-48): the background check, the badge and the restart
 ve_self_update = { workspace = true }
 ve_update = { workspace = true }
+# what every sound card backend implements, and why none serves here on macOS and the web (DEV-19)
+eventfull_audio_in = { workspace = true }
 
 # In a browser page: its clock and its random bytes for the record of a start (PLAT-6)
 [target.'cfg(target_arch = "wasm32")'.dependencies]
@@ -145,10 +147,6 @@ eventfull_audio_wasapi = { workspace = true }
 # A sound card's inputs as devices: ALSA hw: on Linux, no plug layer (DEV-19; owner, 21 Dec 2026)
 [target.'cfg(target_os = "linux")'.dependencies]
 eventfull_audio_alsa = { workspace = true }
-
-# Where no backend serves the sound cards (macOS, the web), the reason the Devices page shows (DEV-19)
-[target.'cfg(not(any(windows, target_os = "linux")))'.dependencies]
-eventfull_audio_in = { workspace = true }
 
 # The 3D mouse through spacenavd's Unix socket (TL-247): no socket, no client, on Windows and the web
 [target.'cfg(unix)'.dependencies]

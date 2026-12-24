@@ -1,6 +1,6 @@
 [package]
 name = "sw_audio_in"
-description = "A sound card's input as the Record panel sees it: its card and readings over the API, what the panel asks of it, its phase"
+description = "A sound card's input as the Record panel sees it: its card and readings over the API, what the panel asks of it"
 authors.workspace = true
 edition.workspace = true
 version.workspace = true

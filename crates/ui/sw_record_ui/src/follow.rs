@@ -239,8 +239,11 @@ fn drain(stream: &mut Stream<Reading>, is_open: &mut bool, heard: &mut Vec<Sourc
 
 /// Why a stream gives nothing more: the `refusal` that ended it, or how it `ended`; `None` for one that came to its end.
 fn reason(refusal: Option<CallError<SessionError>>, ended: Option<FollowEnd>) -> Option<String> {
-    let broke = ended.filter(|end| *end != FollowEnd::Ended);
-    refusal.map(|error| error.to_string()).or_else(|| broke.map(|end| end.to_string()))
+    refusal.map(|error| error.to_string()).or_else(|| match ended? {
+        FollowEnd::Ended => None,
+        FollowEnd::Lost => Some("the session stopped reading the level".to_owned()),
+        FollowEnd::Full(full) => Some(format!("not opened: {full}")),
+    })
 }
 
 /// The stream of `asked`, followed on the session's runtime until the panel is not drawn any more.

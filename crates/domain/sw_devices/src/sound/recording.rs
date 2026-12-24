@@ -4,7 +4,7 @@
 use super::card::{Card, Next, not_set, write};
 use super::listen::away;
 use super::{FORMAT_ITEM, PERIOD_ITEM, SoundError, SoundOpened, endpoint};
-use eventfull_audio_in::{AudioInput, Format, NoticeOwned, Period, RefusalOwned, SourceOwned};
+use eventfull_audio_in::{AudioInput, CaptureStream as _, Format, NoticeOwned, Period, RefusalOwned, SourceOwned};
 use sw_api::sw_session_api::InputState;
 
 impl<I> Card<I>

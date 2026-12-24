@@ -17,7 +17,7 @@ use ww_si::exact_units::Index;
 /// The button of a row that opens and closes its set-up.
 const SET_UP: &str = "Set up";
 /// The field of the sound card's name, there only while its set-up is open.
-const CARD_NAME: &str = "Name of audio0";
+const CARD_NAME: &str = "Name of UMC202HD 192k";
 /// The segments of the tracks.
 const ON_ONE_TRACK: &str = "On one track";
 const TRACK_EACH: &str = "A track each";

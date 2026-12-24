@@ -1,10 +1,8 @@
-//! What the parts of a sound card draw from, all of it read over the card's API, and what the person asks for in them.
+//! What the parts of a sound card draw from, all of it read over the card's API.
 
-use crate::system::Page;
 use eventfull_audio_in::{Format, Period, SetupOwned};
-use sw_audio_in::meter::Bars;
 use sw_audio_in::place::Place;
-use sw_audio_in::{Act, Card, Reach, Readings};
+use sw_audio_in::{Card, Reach, Readings};
 
 /// Everything the panel shows of the card of one role.
 #[derive(Debug, Clone, Default)]
@@ -19,8 +17,6 @@ pub struct View {
     pub place: Option<Result<Place, String>>,
     /// Its levels, counters and clock as last read: live while it records, the last recording's after.
     pub readings: Option<Readings>,
-    /// The level bars as they move while it records; `None` draws them at the levels of the readings.
-    pub bars: Option<Bars>,
     /// How long a probe asked of it has run, in seconds; `None` while none runs.
     pub probing: Option<f64>,
     /// The request that waits for its answer, by name; `None` while none waits.
@@ -86,13 +82,4 @@ impl Form {
             editing: false,
         }
     }
-}
-
-/// What the person asked for in a frame.
-#[derive(Debug, Clone, PartialEq)]
-pub enum Asked {
-    /// A call to the card.
-    Act(Act),
-    /// A settings page of the system.
-    Open(Page),
 }

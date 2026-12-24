@@ -50,6 +50,7 @@ tempfile = { workspace = true }
 # the brand faces in the snapshots, which the app installs itself
 ve_theme = { workspace = true, features = ["fonts"] }
 wire_weaver = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
 
 [lints]
 workspace = true

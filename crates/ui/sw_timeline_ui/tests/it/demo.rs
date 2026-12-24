@@ -496,7 +496,13 @@ fn the_loop_follows_the_recording_at_four_fifths_of_the_view() {
 }
 
 /// The labels of the start card's buttons.
-const ACTIONS: [&str; 5] = ["Record an input", "Connect a device", "Open a project", "Import a file", "Try the demo"];
+const ACTIONS: [&str; 5] = [
+    "Record an input",
+    "Connect a device",
+    "Open a project",
+    "Import a file",
+    "Try the demo",
+];
 
 /// Opens a timeline beside the first; the demo records on, so nothing waits for its reads.
 fn open_second(h: &mut Harness<'_, State>) {

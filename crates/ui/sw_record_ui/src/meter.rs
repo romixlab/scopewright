@@ -22,6 +22,11 @@ const AXIS_DB: [f64; 6] = [-90.0, -60.0, -40.0, -24.0, -6.0, 0.0];
 // spirit-level: allow(exact-units-plain-number) a place on a drawn scale
 const CLIPS_DB: f64 = -1.0;
 
+/// The highest number of a sound that is not clipped: 0.0 is kept for one that is, else rounding would tell a sound
+/// just below full scale as clipped.
+// spirit-level: allow(exact-units-plain-number) a level that is drawn, in decibels
+const BELOW_FULL_DB: f64 = -0.1;
+
 /// How much of the scale a peak falls in a second: 24 dB of a sound's.
 // spirit-level: allow(exact-units-plain-number) a share of the drawn scale
 const FALL: f32 = 24.0 / 90.0;
@@ -143,13 +148,14 @@ fn now(heard: &Heard, channel: &Channel, given: &ChannelReadingOwned, scale: &Sc
                 Some(held) if held > db(input.settings.level_zone().1) => Tone::Warn,
                 _ => Tone::Good,
             };
+            let written = |held: f64| if beyond { held } else { held.min(BELOW_FULL_DB) };
             Look {
                 level: Some(Level {
                     peak: share(peak.map(db)),
                     average: share(average.map(db)),
                     held: held.map(|held| scale.share(held)),
                 }),
-                number: held.map_or_else(|| SILENCE.to_owned(), |held| scale.number(held)),
+                number: held.map_or_else(|| SILENCE.to_owned(), |held| scale.number(written(held))),
                 tone,
             }
         }

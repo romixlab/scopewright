@@ -9,20 +9,31 @@ A word in capitals stands for a value of an earlier answer. Recording needs no a
 {"tool":"query","arguments":{"path":"session.sources.list"}}
 ```
 
-2. Start. `"Gathering"` puts the run on the tape everything goes to; `{"Own":{"name":"boot"}}` on a tape of its own.
+2. What an input is, and its level before a recording: state, scale, rates, bits. `reading` opens the input, listens for
+   `over` and closes it. One that another program uses answers `InUse`.
+
+```json
+{"tool":"query","arguments":{"path":"session.inputs.list"}}
+```
+
+```json
+{"tool":"execute","arguments":{"path":"session.inputs.reading","args":{"source":{"role":"pw0","path":"plug.current"},"over":"500 ms"}}}
+```
+
+3. Start. `"Gathering"` puts the run on the tape everything goes to; `{"Own":{"name":"boot"}}` on a tape of its own.
    Without `sources` it records what the person has chosen in the app. While a run records, another call adds its sources.
 
 ```json
 {"tool":"execute","arguments":{"path":"capture.record","args":{"spec":{"sources":[{"role":"pw0","path":"console[0].received"},{"role":"pw0","path":"plug.current"}],"onto":{"Own":{"name":"boot"}}}}}}
 ```
 
-3. Whether it records, and what.
+4. Whether it records, and what.
 
 ```json
 {"tool":"batch","arguments":{"calls":[{"path":"capture.state"},{"path":"capture.recorded"}]}}
 ```
 
-4. Wait for something while it runs. `capture.live` says how tracks grow; the tracks can be read meanwhile.
+5. Wait for something while it runs. `capture.live` says how tracks grow; the tracks can be read meanwhile.
 
 ```json
 {"tool":"query","arguments":{"path":"capture.tracks","args":{"filter":{},"limit":100}}}
@@ -36,7 +47,7 @@ A word in capitals stands for a value of an earlier answer. Recording needs no a
 {"tool":"query","arguments":{"path":"capture.items","args":{"query":{"track":"TRACK","range":{"start":"0 s","end":"3600 s"},"filter":{"types":[],"text":"ready"},"limit":1,"detail":"Line"}}}}
 ```
 
-5. Stop. With `sources` only those stop and the others go on. The answer has the run's name and range.
+6. Stop. With `sources` only those stop and the others go on. The answer has the run's name and range.
 
 ```json
 {"tool":"execute","arguments":{"path":"capture.stop"}}

@@ -9,7 +9,7 @@ code:
 tests:
   - crates/product/scopewright/tests/it/pages.rs
 media:
-  - crates/product/scopewright/tests/snapshots/sources_tool.png
+  - crates/product/scopewright/tests/snapshots/record_panel.png
 related: [TL-286]
 ---
 
@@ -18,4 +18,4 @@ it closed; a saved one keeps its open tool. The rail holds the pages alone.
 
 - The Agents panel was a tool here too; it is a window of the Edit menu now (PLAT-72).
 - Code: `crates/product/scopewright/src/app.rs`, `src/pages.rs` (`tools`). Tests: `tests/it/pages.rs`,
-  snapshot `tests/snapshots/sources_tool.png`.
+  snapshot `tests/snapshots/record_panel.png`.

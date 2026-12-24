@@ -11,9 +11,7 @@ mod toasts;
 use egui::accesskit::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
-use eventfull_audio_in::{
-    Container, EventOwned, FakeEndpoint, FakeInput, Format, Gain, StopCauseOwned, UMC202HD_ID,
-};
+use eventfull_audio_in::{Container, EventOwned, FakeEndpoint, FakeInput, Format, Gain, StopCauseOwned, UMC202HD_ID};
 use futures_lite::future::block_on;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -130,7 +128,6 @@ impl Bench {
         ve_theme::setup(&h.ctx);
         h
     }
-
 }
 
 /// The UMC202HD's other input, an endpoint of its own.

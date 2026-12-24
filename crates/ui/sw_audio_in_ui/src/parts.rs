@@ -6,15 +6,13 @@
 
 use crate::gain::Draft;
 use crate::hardware::Knob;
-use crate::system::{self, OPENING_TICK, Opening, Page};
-use crate::view::{Asked, Form, View};
+use crate::view::{Form, View};
 use crate::{details, gain, hardware, trouble};
 use egui::{Context, Ui};
 use eventfull_audio_in::StopCauseOwned;
 use exact_units::Millis;
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::Arc;
-use std::sync::mpsc::TryRecvError;
 use std::time::Duration;
 use sw_api::sw_session_api::{ChangeKind, SourceInfoOwned};
 use sw_audio_in::place::Place;
@@ -34,8 +32,6 @@ const LIVE: Millis<u32> = Millis::new(250);
 const PROBING_TICK: Millis<u32> = Millis::new(1_000);
 /// How soon a read that failed is tried again.
 const RETRY: Millis<u32> = REREAD;
-/// The name of opening a settings page, among the names of the calls.
-const OPEN: &str = "sound.open-page";
 /// [Help::action] of the button that puts away what failed.
 const DISMISS_ACTION: &str = "sound.dismiss";
 
@@ -200,8 +196,6 @@ struct CardPart {
     now: f64,
     /// The egui time a probe was sent at, while it runs.
     probing_since: Option<f64>,
-    /// The settings page being opened, until its starter ends.
-    opening: Option<(Page, Opening)>,
     /// Whether the technical details were drawn since the last [CardPart::poll].
     details_drawn: bool,
 }
@@ -242,7 +236,6 @@ impl CardPart {
             unread: None,
             now: 0.0,
             probing_since: None,
-            opening: None,
             details_drawn: false,
         }
     }
@@ -290,7 +283,6 @@ impl CardPart {
         if self.probing_since.is_some() {
             ctx.request_repaint_after(PROBING_TICK.into());
         }
-        self.opened(ctx);
         self.details_drawn = false;
     }
 
@@ -340,14 +332,9 @@ impl CardPart {
     }
 
     /// Does what a part `asked`.
-    fn ask(&mut self, api: &Api, asked: Option<Asked>) {
-        match asked {
-            Some(Asked::Act(act)) => self.send(api, act),
-            Some(Asked::Open(page)) => match system::open(page) {
-                Ok(opening) => self.opening = Some((page, opening)),
-                Err(why) => self.tell(OPEN, Err(format!("{} did not open: {why}", page.uri()))),
-            },
-            None => {}
+    fn ask(&mut self, api: &Api, asked: Option<Act>) {
+        if let Some(act) = asked {
+            self.send(api, act);
         }
     }
 
@@ -389,24 +376,6 @@ impl CardPart {
             }
             Err(_full) => self.tell(name, Err("Not sent: too many requests wait".to_owned())),
         }
-    }
-
-    /// Takes what opening a settings page came to, once its starter ended.
-    fn opened(&mut self, ctx: &Context) {
-        let Some((page, opening)) = &self.opening else {
-            return;
-        };
-        let came = match opening.try_recv() {
-            Ok(came) => came,
-            Err(TryRecvError::Empty) => {
-                ctx.request_repaint_after(OPENING_TICK.into());
-                return;
-            }
-            Err(TryRecvError::Disconnected) => Err("its thread ended without a word".to_owned()),
-        };
-        let uri = page.uri();
-        self.opening = None;
-        self.tell(OPEN, came.map(|()| format!("Opened {uri}")).map_err(|why| format!("{uri} did not open: {why}")));
     }
 
     /// Whether a read that began in `epoch` still tells how the card is.

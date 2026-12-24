@@ -204,6 +204,8 @@ async fn the_card_on_another_port_goes_on_once_the_person_binds_the_role_to_it()
     let devices = hub.devices(&cx).await.expect("listed").into_inner();
     let other = devices.iter().find(|device| device.key == key(&other_key())).expect("found");
     assert_eq!(other.label.as_ref().map(|label| label.as_str()), Some("Ice mic"), "it has the name too");
+    let kept = bench.commands.keeper().of(&other_key());
+    assert_eq!(kept.name.as_deref(), Some("Ice mic"), "over a restart too");
 }
 
 #[tokio::test]

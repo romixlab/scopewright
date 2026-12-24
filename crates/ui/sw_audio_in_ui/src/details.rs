@@ -6,8 +6,8 @@
 mod graph;
 
 use crate::look::{self, mono, toned};
-use crate::view::{Asked, View};
 use crate::numbers;
+use crate::view::View;
 use egui::{Align, Button, CollapsingHeader, Grid, Layout, Popup, Response, RichText, Ui, WidgetType, vec2};
 use eventfull_audio_in::{ClockFitted, ClockOwned, ClockReadingOwned, CountersOwned, EndpointOwned, Period, TRUSTED_PPM};
 use exact_units::Nanos;
@@ -90,7 +90,7 @@ const OWN_BLOCK_WIDTH: f32 = 56.0;
 const SECOND: u64 = 1_000_000_000;
 
 /// Draws the technical details of the card of `view`; what the person asked of it.
-pub(crate) fn details(ui: &mut Ui, view: &View, input: Input<'_>) -> Option<Asked> {
+pub(crate) fn details(ui: &mut Ui, view: &View, input: Input<'_>) -> Option<Act> {
     let mut asked = None;
     let counters = view.readings.as_ref().and_then(|readings| readings.counters.as_ref());
     let clock = view.readings.as_ref().and_then(|readings| readings.clock.as_ref());
@@ -103,7 +103,7 @@ pub(crate) fn details(ui: &mut Ui, view: &View, input: Input<'_>) -> Option<Aske
     self::counters(ui, counters);
     match view.card().or(view.seen.as_ref()) {
         Some(card) => {
-            row(ui, BLOCK, |ui| asked = block(ui, view, card, off.as_deref()).map(Asked::Act));
+            row(ui, BLOCK, |ui| asked = block(ui, view, card, off.as_deref()));
             offers(ui, card);
             surroundings(ui, card);
             identity(ui, &card.probe.endpoint);
@@ -114,10 +114,10 @@ pub(crate) fn details(ui: &mut Ui, view: &View, input: Input<'_>) -> Option<Aske
     }
     ui.horizontal_wrapped(|ui| {
         if ask_again(ui, view, off) {
-            asked = Some(Asked::Act(Act::Probe));
+            asked = Some(Act::Probe);
         }
         if let Some(key) = use_another(ui, view, input) {
-            asked = Some(Asked::Act(Act::Bind(key)));
+            asked = Some(Act::Bind(key));
         }
     });
     asked

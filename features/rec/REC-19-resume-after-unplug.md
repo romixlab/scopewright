@@ -1,12 +1,22 @@
 ---
 id: REC-19
 title: Recording goes on after an unplug
-status: planned
+status: done
 summary: An input unplugged while it records goes on by itself on the same tracks when it comes back, with the missing time marked.
+code:
+  - crates/domain/sw_commands/src/sound_take/resume.rs
+  - crates/domain/sw_commands/src/record/reopen.rs
+  - crates/domain/sw_commands/src/hub/held.rs
+  - crates/ui/sw_record_ui/src/offer.rs
+tests:
+  - crates/domain/sw_commands/tests/it/resume.rs
+  - crates/domain/sw_commands/tests/it/readings.rs
+  - crates/ui/sw_record_ui/tests/it/states.rs
 related: [REC-6, TL-4, DEV-19]
 ---
 
 - Only the same device on the same port goes on, and only if it recorded when it went.
 - Another port is a new input, with the offer to use it as the missing one.
 - Waiting ends with Stop waiting, with a stop of everything, or as the project closes.
+- The time away counts as one gap of the recording, with what was lost in it.
 - `session.inputs.when_back` chooses between going on and waiting for a click.
