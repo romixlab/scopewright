@@ -187,6 +187,10 @@ impl Tile {
 
     /// A frame: takes the answers that came, draws the tile, and sends what the person asked for.
     fn ui(&mut self, ui: &mut Ui, kept: &mut Kept) {
+        if let Some(why) = self.commands.no_scripts() {
+            ve_theme::props::notice(ui, ve_theme::Tone::Off, why);
+            return;
+        }
         let ctx = ui.ctx().clone();
         // what the run told already is older than the answer of a read
         self.follow(&ctx);

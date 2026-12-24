@@ -529,6 +529,12 @@ impl Commands {
         self.process.scripts.language().and_then(|language| language.stays_open())
     }
 
+    /// Why this app writes, checks and runs no script; `None` when it does.
+    #[must_use]
+    pub fn no_scripts(&self) -> Option<&'static str> {
+        self.process.scripts.language().is_none().then_some(scripts::NO_LANGUAGE)
+    }
+
     /// Lets the `updates` commands act on the app's releases through `updater` (PLAT-48).
     pub fn use_updater(&self, updater: Arc<dyn Updater>) {
         *locked(&self.process.updater) = Some(updater);

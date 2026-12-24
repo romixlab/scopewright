@@ -43,7 +43,8 @@ to it as to an agent. Its actor is a tool.
   the app lists what is still on, with a button to switch it off.
 - Nothing starts a script by itself: not the app's start, not opening a project, not connecting a device.
 - Scripts live in the project, with copies in a folder of the person's library.
-- On the web the editor and the checker work; Run is disabled with the reason, until a web worker runs scripts (PLAT-6).
+- On the web the script tile is disabled with the reason, until a web worker runs scripts (PLAT-6). The project keeps
+  its scripts.
 
 Each run, analysis and script decoder has a process of its own: the worker's program beside the app. The app checks
 the rights of each call as before and trusts nothing the process says: frames, queues and made tracks have limits.
