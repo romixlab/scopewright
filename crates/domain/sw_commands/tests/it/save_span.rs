@@ -14,9 +14,10 @@ use std::time::Duration;
 use sw_api::Scopewright as _;
 use sw_api_types::{LookupError, RunId, SessionTime, TapeRun, TimeRange, TrackId, TrackRef};
 use sw_capture_api::{Capture as _, CaptureError, CaptureState, ItemViewOwned, SpanSpecOwned};
-use sw_commands::Tasks;
+use sw_commands::{Commands, Limits, Tasks};
 use sw_fake_device::PortState;
 use sw_session_api::{History as _, KeptOwned, Project as _, Session as _, SpillWhy, Tapes as _};
+use sw_settings::MemoryFull;
 use wire_weaver::call::{BoxFuture, CallError};
 use ww_api::prelude::MaxLen;
 use ww_si::{Fixed, Nanos};
@@ -306,6 +307,55 @@ async fn a_dropped_call_leaves_no_half_tape() {
         let after = (tapes(&bench).await, listed(&bench, everything()).await);
         assert_eq!(after, before, "nothing of it is left, tracks taken: {taken}");
     }
+}
+
+/// [noisy] in a store that drops its oldest data: one copy fits the quarter of its limit agents may fill, two do not.
+fn dropping_on(tasks: Arc<dyn Tasks>) -> Bench {
+    let limits = Limits { memory_full: MemoryFull::DropOldest, ..limits(4 * MIB) };
+    Bench::made(|actors, clock, _root| Commands::within(actors, clock, tasks, [7; 16], limits).expect("a store in RAM"))
+}
+
+async fn save_as_agent(bench: &Bench) -> Result<TapeRun, CallError<CaptureError>> {
+    bench.served.capture().save_span(&Bench::agent(), spec(all_time(), &[])).await
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_clips_of_an_agent_count_in_what_it_may_add_and_those_of_a_person_do_not() {
+    let bench = dropping_on(Arc::new(TokioTasks));
+    noisy(&bench).await;
+    let ports = [track(&bench, RX).await, track(&bench, "uart[1].rx").await];
+    let ask = || spec(all_time(), &ports);
+    save(&bench, ask()).await.expect("a person's clip is not counted");
+    let capture = bench.served.capture();
+    capture.save_span(&Bench::agent(), ask()).await.expect("the first one fits");
+    let before = tapes(&bench).await;
+    let refused = capture.save_span(&Bench::agent(), ask()).await;
+    assert!(matches!(refused, Err(CallError::Unavailable(_))), "it says why: {refused:?}");
+    assert_eq!(tapes(&bench).await, before, "no tape more");
+    save(&bench, ask()).await.expect("a person goes on");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_dropped_call_gives_back_what_it_counted() {
+    let tasks = Arc::new(Held::default());
+    let bench = dropping_on(tasks.clone());
+    noisy(&bench).await;
+    {
+        let mut call = pin!(save_as_agent(&bench));
+        assert!(poll_once(&mut call).await.is_none(), "it waits for its tracks");
+        assert_eq!(tasks.run(), 1, "the tracks are taken");
+        assert!(poll_once(&mut call).await.is_none(), "it is counted and waits for the copy");
+    }
+    assert_eq!(tasks.run(), 1, "the copy starts after its caller went");
+    let mut call = pin!(save_as_agent(&bench));
+    let answer = loop {
+        tasks.run();
+        if let Some(answer) = poll_once(&mut call).await {
+            break answer;
+        }
+        tokio::task::yield_now().await;
+    };
+    answer.expect("the whole budget is free again");
 }
 
 #[tokio::test(start_paused = true)]

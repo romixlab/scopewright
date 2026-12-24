@@ -1,11 +1,12 @@
 //! `capture.save_span`: a span of time as a tape of its own (SCR-1).
 //!
 //! The tracks are taken as they are when the call comes, and what they give the clip is counted: it goes in only where
-//! the session has room for it, so a clip never ends a recording. Then they are copied, off the caller's thread, onto
+//! the session has room for it, so a clip never ends a recording, and within what scripts and agents may add when one
+//! of them asks. Then they are copied, off the caller's thread, onto
 //! a run of its own, which joins the tapes only once it is whole. A track keeps its definition, so the clip shows on
 //! the lane it was copied from. A track the session holds in several runs becomes one track of the clip.
 
-use crate::calls::{invalid, wrong_state};
+use crate::calls::{connection, invalid, wrong_state};
 use crate::edits::{Args, Made};
 use crate::host::blocking;
 use crate::memory::{Room, room_for, spill};
@@ -18,7 +19,7 @@ use core::ops::Range;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use sw_api_types::{EntryRef, SessionTime, TapeRun, TrackId, TrackRef};
+use sw_api_types::{ActorKind, EntryRef, SessionTime, TapeRun, TrackId, TrackRef};
 use sw_capture::eventfull_store::{Store, StoreError};
 use sw_capture::{Capture, CopyWriter, Tick, TickSpan, TrackCopy};
 use sw_capture_api::{CaptureError, SPAN_TRACKS_MAX, SpanSpecOwned, TRACKS_PAGE_MAX, TrackFilterOwned, TrackKind};
@@ -59,6 +60,7 @@ pub(crate) async fn save(process: &Arc<Process>, cx: &CallContext, span: &SpanSp
         return Err(invalid(0, "the range is empty: it ends where it starts, or before"));
     }
     let session = process.session(cx);
+    let me = session.actors.me(connection(cx)).map_err(|error| Error::denied(error.to_string()))?;
     // the project the call is about: another may open in the session while the copy runs
     let store = Arc::clone(session.tapes().captures().store());
     let asked = Asked::default();
@@ -69,6 +71,10 @@ pub(crate) async fn save(process: &Arc<Process>, cx: &CallContext, span: &SpanSp
         move || plan(&session, &store, &span, &stop)
     };
     let plan = blocking(tasks.as_ref(), WORK, planned).await??;
+    let counted = match me.kind {
+        ActorKind::Person => None,
+        _ => Some(Counted::new(&session, plan.bytes)?),
+    };
     make_room(&session, plan.bytes).await?;
     let work = {
         let (session, stop) = (Arc::clone(&session), Arc::clone(&asked.gone));
@@ -85,6 +91,9 @@ pub(crate) async fn save(process: &Arc<Process>, cx: &CallContext, span: &SpanSp
         },
         refused,
     )?;
+    if let Some(counted) = counted {
+        counted.keep();
+    }
     Ok(clip.at)
 }
 
@@ -112,6 +121,36 @@ async fn make_room(session: &Arc<Session>, bytes: Bytes) -> Reply<()> {
                 error.into_api().map_or_else(|common| common, refused).into()
             })
         }
+    }
+}
+
+/// The bytes of a clip among what scripts and agents add to the session, given back unless the clip is kept.
+struct Counted {
+    session: Arc<Session>,
+    bytes: Bytes,
+}
+
+impl Counted {
+    /// Counts `bytes`, before any of them is written.
+    ///
+    /// # Errors
+    ///
+    /// Unavailable when they go past what scripts and agents may add ([sw_session::AddedFull]).
+    fn new(session: &Arc<Session>, bytes: Bytes) -> Reply<Self> {
+        let counted = session.tapes().count_added(bytes);
+        counted.map_err(|full| Error::unavailable(full.to_string()))?;
+        Ok(Self { session: Arc::clone(session), bytes })
+    }
+
+    /// The clip is on its tape: its bytes stay counted.
+    fn keep(mut self) {
+        self.bytes = Bytes::new(0);
+    }
+}
+
+impl Drop for Counted {
+    fn drop(&mut self) {
+        self.session.tapes().uncount_added(self.bytes);
     }
 }
 
