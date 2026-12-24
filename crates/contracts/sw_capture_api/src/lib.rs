@@ -4,7 +4,8 @@
 //! answers in at most [READ_REPLY_MAX] bytes of JSON; no command returns a whole track.
 //!
 //! An item lies in a time range when it starts in it, whatever the read: `summary`, `items` and `measure` count the
-//! same items. A read that decodes every item of a range takes at most [SCAN_MAX] of them.
+//! same items. A read that decodes every item of a range takes at most [SCAN_MAX] of them;
+//! a wait takes as many as it has time for, and says how far it got.
 #![cfg_attr(not(feature = "std"), no_std)]
 
 mod ask;

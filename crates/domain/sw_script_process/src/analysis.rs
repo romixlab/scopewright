@@ -95,9 +95,7 @@ pub(crate) fn settings(program: Option<&Path>, text: &str, limits: &Limits, go: 
 struct Reads<'r> {
     input: &'r dyn Samples,
     go: &'r GoOn,
-    // spirit-level: allow(exact-units-plain-number) a Steps in a Cell, read and written in one function
     steps: Cell<u64>,
-    // spirit-level: allow(exact-units-plain-number) compared with `steps` alone
     steps_max: u64,
 }
 
@@ -144,9 +142,7 @@ impl Reads<'_> {
 pub(crate) struct Made {
     tracks: Vec<MadeTrack>,
     /// What they take, and at most may.
-    // spirit-level: allow(exact-units-plain-number) sums of size_of, compared with each other alone
     bytes: u64,
-    // spirit-level: allow(exact-units-plain-number) as above
     bytes_max: u64,
 }
 

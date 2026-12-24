@@ -56,6 +56,7 @@ pub(crate) async fn item(process: &Arc<Process>, cx: &CallContext, wait: &WaitSp
             Seen::Item(item) => return Ok(WaitedOwned::Item(*item)),
             Seen::Ended => return Ok(WaitedOwned::Ended),
             Seen::Nothing if looked >= waiting.deadline => return Ok(WaitedOwned::TimedOut { until: after.until() }),
+            Seen::Part { until } => return Ok(WaitedOwned::TimedOut { until }),
             Seen::Nothing => {}
         }
         search = Some(after);
@@ -126,8 +127,9 @@ impl Waiting {
         let mut search = search.ok_or_else(|| Error::internal("a look without its search".to_owned()))?;
         self.follow(&session);
         let tasks = session.tasks.clone();
+        let (clock, deadline) = (self.clock.clone(), self.deadline);
         let looked = blocking(tasks.as_ref(), "wait for an item", move || {
-            let seen = search.look(&session)?;
+            let seen = search.look(&session, &|| clock.now() >= deadline)?;
             Ok::<_, CallError<CaptureError>>((search, seen))
         });
         looked.await?
@@ -165,6 +167,19 @@ enum Seen {
     /// None passes, and no track is recorded any more.
     Ended,
     Nothing,
+    /// The time was over before each item was looked at: only those that start before `until` were, and none passes.
+    Part {
+        until: SessionTime,
+    },
+}
+
+/// What a look at the items of one track came to.
+enum Looked {
+    /// The first item that passes, and when it starts.
+    Item(Tick, Box<ItemViewOwned>),
+    Nothing,
+    /// The time was over: the next wait goes on from this time, later than where this one began.
+    Part(Tick),
 }
 
 /// The items a wait still has to look at.
@@ -210,21 +225,41 @@ impl Named {
 
     /// The first item of `opened`, its track, that passes `test`, starts before `end` and was not looked at. Goes on
     /// after the last item when there is none.
-    fn look(&mut self, opened: &Opened<'_>, end: Tick, test: Test<'_>) -> Reply<Option<(Tick, ItemViewOwned)>> {
+    fn look(&mut self, opened: &Opened<'_>, end: Tick, test: Test<'_>) -> Reply<Looked> {
+        let part = self.after..self.part_end(opened).map_err(|error| unread(&error))?;
+        let found = self.first_new(opened, end, test, &part)?;
+        match found {
+            Looked::Item(..) => {}
+            Looked::Nothing => self.go_on(opened).map_err(|error| unread(&error))?,
+            Looked::Part(until) => self.until = until,
+        }
+        Ok(found)
+    }
+
+    /// The latest time a next wait may go on from: before it no item can come any more but a late one.
+    fn part_end(&self, opened: &Opened<'_>) -> Result<Tick, StoreError> {
+        if opened.info.kind == TrackKind::State {
+            return Ok(Tick(i64::MAX));
+        }
+        Ok(opened.reader.last_final()?.unwrap_or(self.after))
+    }
+
+    /// The first item that passes `test`, starts before `end` and was not looked at: the late ones first.
+    fn first_new(&self, opened: &Opened<'_>, end: Tick, test: Test<'_>, part: &Range<Tick>) -> Reply<Looked> {
         if opened.reader.count_late(&(self.after..self.settled)) > self.late {
             let late = self.after..self.settled.min(end);
-            let found = first_of(opened, opened.reader.late_items(&late), test)?;
-            if found.is_some() {
-                return Ok(found);
+            match first_of(opened, opened.reader.late_items(&late), test, part)? {
+                Looked::Nothing => {}
+                found => return Ok(found),
             }
         }
         let unsettled = opened.reader.count(&(self.settled..self.from)).map_err(|error| unread(&error))?;
         let from = if unsettled > self.unsettled { self.settled } else { self.from };
-        let found = first_in(opened, &(from..end), test)?;
-        if found.is_none() {
-            self.go_on(opened).map_err(|error| unread(&error))?;
+        if from >= end {
+            return Ok(Looked::Nothing);
         }
-        Ok(found)
+        let items = opened.reader.items(&(from..end)).map_err(|error| unread(&error))?;
+        first_of(opened, items, test, part)
     }
 
     /// Goes on after the last item of `opened`.
@@ -266,23 +301,34 @@ impl Search {
         open.unwrap_or_else(|| SessionTime::new(Nanos::new(i64::MAX)))
     }
 
-    /// Looks at what each track holds now. Of two items that start at once, the one of the track named first counts.
-    fn look(&mut self, session: &Session) -> Reply<Seen> {
-        let mut first: Option<(Tick, ItemViewOwned)> = None;
+    /// Looks at what each track holds now, until `is_over`. Of two items that start at once, the one of the track named
+    /// first counts.
+    fn look(&mut self, session: &Session, is_over: &dyn Fn() -> bool) -> Reply<Seen> {
+        let mut first: Option<(Tick, Box<ItemViewOwned>)> = None;
+        // the items of a track from here on are not looked at, so none there is the first for sure
+        let mut part: Option<Tick> = None;
         for named in &mut self.tracks {
             // told before its items are read: what comes after them is news
             let ended = has_ended(session, named.track.run);
             let placed = find(session, named.track)?;
             let opened = Opened::new(&placed)?;
             named.open = opened.info.open && !ended;
-            let end = first.as_ref().map_or(Tick(i64::MAX), |(start, _)| *start);
-            let test = Test { filter: &self.filter, detail: self.detail };
-            if let Some(found) = named.look(&opened, end, test)? {
-                first = Some(found);
+            let end = first.as_ref().map(|(start, _)| *start).into_iter().chain(part).min().unwrap_or(Tick(i64::MAX));
+            let test = Test { filter: &self.filter, detail: self.detail, is_over };
+            match named.look(&opened, end, test)? {
+                Looked::Item(start, item) => first = Some((start, item)),
+                Looked::Nothing => {}
+                Looked::Part(at) => part = Some(at),
             }
         }
+        if let Some(at) = part
+            && first.as_ref().is_none_or(|(start, _)| *start >= at)
+        {
+            // a track that is recorded may still get an item before that
+            return Ok(Seen::Part { until: self.until().min(time(at)) });
+        }
         Ok(match first {
-            Some((_, item)) => Seen::Item(Box::new(item)),
+            Some((_, item)) => Seen::Item(item),
             None if self.tracks.iter().any(|named| named.open) => Seen::Nothing,
             None => Seen::Ended,
         })
@@ -299,43 +345,40 @@ fn has_ended(session: &Session, run: RunId) -> bool {
 struct Test<'a> {
     filter: &'a ItemFilterOwned,
     detail: Detail,
+    /// Whether the time of the wait is over.
+    is_over: &'a dyn Fn() -> bool,
 }
 
-/// The first item of `opened` in `range` that passes `test`, and when it starts.
-fn first_in(opened: &Opened<'_>, range: &Range<Tick>, test: Test<'_>) -> Reply<Option<(Tick, ItemViewOwned)>> {
-    if range.is_empty() {
-        return Ok(None);
-    }
-    let items = opened.reader.items(range).map_err(|error| unread(&error))?;
-    first_of(opened, items, test)
-}
-
-/// The first of `items`, of the track `opened`, that passes `test`, and when it starts.
-///
-/// # Errors
-///
-/// [LimitError::TooMany] when none of the first [SCAN_MAX] passes and there are more.
+/// The first of `items`, of the track `opened`, that passes `test`. When the time is over it ends after [SCAN_MAX] of
+/// them, and only where the next wait gets further than this one: `part` is where this one began, and the latest time
+/// the next may go on from.
 fn first_of(
     opened: &Opened<'_>,
     items: impl Iterator<Item = Result<PlacedItem, StoreError>>,
     test: Test<'_>,
-) -> Reply<Option<(Tick, ItemViewOwned)>> {
+    part: &Range<Tick>,
+) -> Reply<Looked> {
     for (nth, item) in items.enumerate() {
-        if nth >= SCAN_MAX {
-            return Err(CallError::Api(too_many(SCAN_MAX)));
-        }
         let item = item.map_err(|error| unread(&error))?;
+        let until = item.start.min(part.end);
+        if nth > 0 && nth % SCAN_MAX == 0 && until > part.start && (test.is_over)() {
+            return Ok(Looked::Part(until));
+        }
         let value = opened.decoder.decode(&item);
         if item_passes(test.filter, &value) {
-            return Ok(Some((item.start, opened.view(&item, &value, test.detail).0)));
+            return Ok(Looked::Item(item.start, Box::new(opened.view(&item, &value, test.detail).0)));
         }
     }
-    Ok(None)
+    Ok(Looked::Nothing)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::read::Placed;
+    use crate::read::tests::{placed, placed_apart};
+    use sw_capture::Ticks;
+    use ww_api::prelude::MaxLen;
 
     #[test]
     fn a_wait_past_the_most_is_refused_until_one_ends() {
@@ -348,5 +391,39 @@ mod tests {
         );
         places.pop();
         assert!(waits.enter().is_ok(), "a wait that ended gave its place back");
+    }
+
+    /// Looks at the items of `placed` from `after` on for one that no item is; also where the next wait goes on.
+    fn looked(placed: &Placed, after: Tick, is_over: bool) -> (Looked, Tick) {
+        let opened = Opened::new(placed).expect("readable");
+        let filter = ItemFilterOwned {
+            text: Some(MaxLen::new("no item says this".to_owned()).expect("a short text")),
+            types: MaxLen::new(Vec::new()).expect("empty"),
+            field: None,
+        };
+        let test = Test { filter: &filter, detail: Detail::Line, is_over: &|| is_over };
+        let mut named = Named::new(opened.info.track, after);
+        let found = named.look(&opened, Tick(i64::MAX), test).expect("readable");
+        (found, named.until)
+    }
+
+    #[test]
+    fn a_wait_whose_time_is_over_says_how_far_it_got_and_the_next_one_goes_on() {
+        let placed = placed(SCAN_MAX + 1);
+        let last = Tick(SCAN_MAX as i64);
+        let (found, until) = looked(&placed, Tick(0), true);
+        assert!(matches!(found, Looked::Part(at) if at == last), "each before the last was looked at");
+        assert_eq!(until, last, "the next wait does not look at them again, also while the track is recorded");
+        assert!(matches!(looked(&placed, last, true).0, Looked::Nothing), "it looks at the last one");
+        assert!(matches!(looked(&placed, Tick(0), false).0, Looked::Nothing), "a wait with time looks at all");
+    }
+
+    #[test]
+    fn a_wait_that_would_get_no_further_looks_at_all() {
+        let at_once = placed_apart(SCAN_MAX + 1, Ticks(0));
+        assert!(
+            matches!(looked(&at_once, Tick(0), true).0, Looked::Nothing),
+            "a next wait would begin at the same time"
+        );
     }
 }

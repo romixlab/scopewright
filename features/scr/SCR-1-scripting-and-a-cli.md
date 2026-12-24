@@ -43,7 +43,8 @@ to it as to an agent. Its actor is a tool.
   the app lists what is still on, with a button to switch it off.
 - Nothing starts a script by itself: not the app's start, not opening a project, not connecting a device.
 - Scripts live in the project, with copies in a folder of the person's library.
-- On the web the editor and the checker work; Run is disabled with the reason, until a web worker runs scripts (PLAT-6).
+- On the web the script tile is disabled with the reason, until a web worker runs scripts (PLAT-6). The project keeps
+  its scripts.
 
 Each run, analysis and script decoder has a process of its own: the worker's program beside the app. The app checks
 the rights of each call as before and trusts nothing the process says: frames, queues and made tracks have limits.
@@ -58,6 +59,8 @@ the rights of each call as before and trusts nothing the process says: frames, q
 - Whatever ends the process also ends what it started.
 - A process that dies, whatever the reason, is a failed run with that reason. The app then puts written properties back
   and lists what is still on. The script's `on_end` does not run.
+- A script that ignores its stop for 2 s is ended with its process. The run then shows as failed, not stopped, and says
+  that `on_end` did not run or did not finish.
 - A process that does not start fails the run. Nothing runs in the app instead.
 - The process ends with the app, also when the app crashes. One that ignores a stop for 2 s is ended.
 

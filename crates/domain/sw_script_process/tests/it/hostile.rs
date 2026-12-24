@@ -60,7 +60,7 @@ fn a_process_that_ignores_a_stop_is_ended() {
     host.stop_after(sw_script::Steps::new(0));
     let host: Arc<dyn Host> = Arc::new(host);
     let fault = processes("silent.sh").run("", &host, &Limits::default()).expect_err("it was stopped");
-    assert!(fault.message.contains("did not stop"), "{fault}");
+    assert!(fault.message.contains("did not stop") && fault.message.contains("on_end did not run"), "{fault}");
 
     let is_stopped = Arc::new(AtomicBool::new(false));
     let look = Arc::clone(&is_stopped);

@@ -365,3 +365,11 @@ fn the_layout_keeps_no_text() {
     let saved = serde_json::to_string(&ScriptWidget::of(script)).expect("it is saved");
     assert_eq!(saved, format!("{{\"script\":{},\"ratio\":null}}", script.0));
 }
+
+#[test]
+fn an_app_without_a_language_says_why_instead_of_the_tile() {
+    let mut h = Session::without_language().tile();
+    h.run_steps(3);
+    assert!(h.query_by_label_contains("this app runs no scripts").is_some(), "the reason");
+    assert!(h.query_by_label_contains("New").is_none(), "and nothing that would be refused");
+}

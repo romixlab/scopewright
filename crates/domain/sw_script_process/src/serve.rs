@@ -10,11 +10,12 @@ use std::error::Error;
 use std::io::{BufReader, BufWriter, Read, Write};
 use std::sync::Arc;
 use std::sync::mpsc::sync_channel;
+use std::time::{Duration, Instant};
 use sw_link::frame::{self, FrameError};
 use sw_link::script::{
     BadScriptOwned, Badness, FromScriptOwned, HoldsOwned, MADE_MAX, MadeItemOwned, POINTS_MAX, Point, PurposeOwned, ToScriptOwned, VERSION,
 };
-use sw_link::{Engine, EngineError, StepOwned};
+use sw_link::{Engine, EngineError, PART_TIME_MAX, StepOwned};
 use sw_script::{Fault, FaultKind, Go, Host, Language, Limits, MadeData, MadeTrack, Samples, Value};
 use ww_api::prelude::*;
 use ww_si::{Bytes, Count};
@@ -231,7 +232,10 @@ fn decode(mut engine: Engine, line: &Line) {
     while let Some(told) = line.told() {
         let goes_on = match told {
             Told::Feed(batch) => {
-                let fed = engine.feed_part(&batch).map(|(step, rest)| (step, rest.len()));
+                let since = Instant::now();
+                let fed = engine
+                    .feed_part_while(&batch, || since.elapsed() < Duration::from(PART_TIME_MAX))
+                    .map(|(step, rest)| (step, rest.len()));
                 step(line, fed)
             }
             Told::Finish => {
