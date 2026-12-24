@@ -167,6 +167,17 @@ pub(crate) fn sound_not_placed(role: &str, error: &dyn core::fmt::Display) {
     );
 }
 
+/// The take of the sound card's input under `role` failed because of `error`: its tape gets what came before (DEV-19).
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn sound_ended_early(role: &str, error: &dyn core::fmt::Display) {
+    logweaver_marks::warn!(
+        name: "record.sound_ended_early",
+        "the take of {role} ended early, what came before is kept: {error}",
+        role: str = role,
+        error: str = Text::format(format_args!("{error}")).as_str()
+    );
+}
+
 /// An export left no file (FILE-15), because of `why`.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn export_failed(why: &str) {
