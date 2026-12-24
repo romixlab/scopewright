@@ -69,7 +69,11 @@ async fn listed(bench: &Bench, source: &SourceRefOwned) -> Option<InputInfoOwned
 }
 
 /// The readings of `asked` for `cx`.
-async fn follow(bench: &Bench, cx: &CallContext, asked: Vec<SourceRefOwned>) -> Result<ItemStream<SourceReadingOwned>, CallError<SessionError>> {
+async fn follow(
+    bench: &Bench,
+    cx: &CallContext,
+    asked: Vec<SourceRefOwned>,
+) -> Result<ItemStream<SourceReadingOwned>, CallError<SessionError>> {
     let asked = MaxLen::new(asked).expect("few sources");
     match bench.served.session().inputs().readings(cx, asked, EVERY, false).await {
         Ok(Ok(((), readings))) => Ok(readings),
@@ -136,7 +140,11 @@ async fn a_level_is_followed_without_a_recording() {
     bench.device.plug().measure(Fixed::new(120));
     let reading = until(&mut readings, |reading| !reading.channels.is_empty()).await;
     assert_eq!((reading.source, reading.state, reading.recording), (current(), InputState::Listening, None));
-    assert!(matches!(reading.channels.first(), Some(ChannelReadingOwned::Value { .. })), "{:?}", reading.channels);
+    assert!(
+        matches!(reading.channels.first(), Some(ChannelReadingOwned::Value { .. })),
+        "{:?}",
+        reading.channels
+    );
     assert_eq!(listed(&bench, &current()).await.expect("listed").state, InputState::Listening);
     let tapes = bench.commands.captures().store().snapshot().expect("a snapshot").runs.len();
     assert_eq!(tapes, 0, "nothing is recorded");

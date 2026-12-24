@@ -137,7 +137,9 @@ fn a_rate_sets_the_format_and_keeps_the_bits() {
     let before = format(&bench).expect("the card has a format");
 
     choose(&mut h, "96");
-    until(&mut h, "the card records at 96 kHz", |_| format(&bench).is_some_and(|format| format.rate.get() == 96_000_000));
+    until(&mut h, "the card records at 96 kHz", |_| {
+        format(&bench).is_some_and(|format| format.rate.get() == 96_000_000)
+    });
     let after = format(&bench).expect("the card has a format");
     assert_eq!(after.bits, Some(Count::new(24)), "the card takes 24 bits at 96 kHz too");
     assert_eq!(after.block, before.block, "the block stays");

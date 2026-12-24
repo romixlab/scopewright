@@ -11,8 +11,8 @@ use eventfull_audio_in::{Activity, AudioInput, Format, Presence, RefusalOwned, S
 use std::sync::Arc;
 use sw_api::sw_api_types::SourceRefOwned;
 use sw_api::sw_session_api::{
-    INPUT_CHOICES_MAX, INPUT_USERS_MAX, INPUT_WHY_MAX, InputChoiceOwned, InputFormat, InputInfoOwned, InputScaleOwned, InputState,
-    InputUserOwned, SOURCE_NAME_MAX, SourceReadingOwned, WhenBack,
+    INPUT_CHOICES_MAX, INPUT_USERS_MAX, InputChoiceOwned, InputFormat, InputInfoOwned, InputScaleOwned, InputState, InputUserOwned,
+    SOURCE_NAME_MAX, SourceReadingOwned, WhenBack,
 };
 use wire_weaver::call::{BoxFuture, Error, ItemStream};
 use wire_weaver::shrink_wrap::MaxLen;
@@ -25,7 +25,10 @@ pub(super) struct Readings<I: AudioInput<Stream: Send> + Send + Sync + 'static>(
 struct Input<I: AudioInput<Stream: Send> + Send + Sync + 'static> {
     card: Arc<Card<I>>,
     source: SourceRefOwned,
-    #[cfg_attr(target_arch = "wasm32", expect(dead_code, reason = "only a follower reads the time, and the web has none"))]
+    #[cfg_attr(
+        target_arch = "wasm32",
+        expect(dead_code, reason = "only a follower reads the time, and the web has none")
+    )]
     now: SessionNow,
 }
 
@@ -495,7 +498,12 @@ mod follower {
                 held: level(-1.0),
                 full_scale: Count::new(full_scale),
             };
-            LevelsOwned { at: Index::new(at), window: LEVEL_WINDOW, hold: PEAK_HOLD, channels: vec![channel] }
+            LevelsOwned {
+                at: Index::new(at),
+                window: LEVEL_WINDOW,
+                hold: PEAK_HOLD,
+                channels: vec![channel],
+            }
         }
 
         fn told(gathered: &mut Gathered) -> (Option<Db>, Option<Db>, u64) {

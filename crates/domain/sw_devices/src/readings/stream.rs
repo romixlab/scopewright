@@ -13,7 +13,7 @@ use crate::streams::{DeviceStream, Feed};
 use core::future::poll_fn;
 use core::mem;
 use core::task::{Context, Poll, Waker};
-use futures_lite::{Stream, stream};
+use futures_lite::stream;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use std::task::Wake;
@@ -191,11 +191,7 @@ impl StreamReadings {
         clock: Arc<dyn ReadingClock>,
     ) -> Self {
         let numbers = Numbers::of(&api, &stream);
-        let state = State {
-            feeding: Feeding::Closed,
-            tally: Tally::default(),
-            next: 0,
-        };
+        let state = State { feeding: Feeding::Closed, tally: Tally::default(), next: 0 };
         let shared = Shared {
             source,
             device,
@@ -236,7 +232,11 @@ impl InputReadings for StreamReadings {
             source: shared.source.clone(),
             state: if listening { InputState::Listening } else { InputState::Closed },
             users: MaxLen::new(Vec::new()).expect("empty fits"),
-            scale: if shared.numbers.is_some() { InputScaleOwned::Open } else { InputScaleOwned::Items },
+            scale: if shared.numbers.is_some() {
+                InputScaleOwned::Open
+            } else {
+                InputScaleOwned::Items
+            },
             format: None,
             choices: MaxLen::new(Vec::new()).expect("empty fits"),
             second: None,
@@ -293,7 +293,9 @@ impl StreamTap {
     fn pass(&self, told: Told<'_>, sent: Sent) {
         let shared = &*self.shared;
         let mut state = locked(&shared.state);
-        let Feeding::Recorded { feeder, .. } = &mut state.feeding else { return };
+        let Feeding::Recorded { feeder, .. } = &mut state.feeding else {
+            return;
+        };
         if *feeder.get_or_insert(self.id) != self.id {
             return;
         }
@@ -486,7 +488,11 @@ impl Follower {
         let over = span(sums.since, now);
         let channels = sums.take(shared.numbers.is_some(), sent, now);
         drop(state);
-        if away { shared.absent(now, over) } else { shared.reading(InputState::Listening, (now, over), channels) }
+        if away {
+            shared.absent(now, over)
+        } else {
+            shared.reading(InputState::Listening, (now, over), channels)
+        }
     }
 }
 

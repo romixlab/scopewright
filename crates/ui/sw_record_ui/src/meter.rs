@@ -6,12 +6,8 @@ use self::scale::Scale;
 use crate::drawn::Drawn;
 use crate::model::{Ask, Key};
 use crate::verdict::{Channel, Heard, db, hold, is_off};
-use egui::{
-    Align, Align2, FontId, Layout, Rect, Response, Sense, Stroke, Ui, WidgetInfo, WidgetType, pos2, vec2,
-};
-use sw_api::sw_session_api::{
-    ChannelReadingOwned, InputScaleOwned, SourceInfoOwned, SourceTakesOwned, TAKE_CHANNELS_OFF_MAX,
-};
+use egui::{Align, Align2, FontId, Layout, Rect, Response, Sense, Stroke, Ui, WidgetInfo, WidgetType, pos2, vec2};
+use sw_api::sw_session_api::{ChannelReadingOwned, InputScaleOwned, SourceInfoOwned, SourceTakesOwned, TAKE_CHANNELS_OFF_MAX};
 use sw_settings::RecordSettings;
 use ve_theme::props::Checkbox;
 use ve_theme::{Tip, Tokens, Tone, UiExt as _, number_font};
@@ -266,8 +262,7 @@ fn looks(ui: &Ui, heard: &mut Heard, told: Told<'_>, channels: usize) -> (Scale,
     }
     let first = heard.channels().next().map(|(_, given)| given);
     let scale = Scale::of(told.scale, first, bars.seen);
-    let mut looks: Vec<Look> =
-        heard.channels().map(|(channel, given)| now(heard, channel, given, &scale, told)).collect();
+    let mut looks: Vec<Look> = heard.channels().map(|(channel, given)| now(heard, channel, given, &scale, told)).collect();
     if looks.is_empty() {
         looks = empty(channels);
     }
@@ -293,7 +288,11 @@ struct Row<'a> {
 impl Row<'_> {
     /// What the row is called on hover and for a screen reader.
     fn name(&self) -> String {
-        if self.is_only { self.source.name.to_string() } else { format!("{}, channel {}", self.source.name, self.at + 1) }
+        if self.is_only {
+            self.source.name.to_string()
+        } else {
+            format!("{}, channel {}", self.source.name.as_str(), self.at + 1)
+        }
     }
 
     /// Draws `look`; what the tick asked for, and where the bar is.
@@ -320,7 +319,8 @@ impl Row<'_> {
             self.describe_number(look, response);
 
             let (cell, _) = ui.allocate_exact_size(vec2(unit, height), Sense::hover());
-            ui.painter().text(cell.left_center(), Align2::LEFT_CENTER, self.scale.unit(), small, t.colors.text_muted);
+            ui.painter()
+                .text(cell.left_center(), Align2::LEFT_CENTER, self.scale.unit(), small, t.colors.text_muted);
             (ask, bar)
         })
         .inner
@@ -334,7 +334,11 @@ impl Row<'_> {
             match &self.source.takes {
                 Some(takes) if !self.is_only => self.tick(ui, takes, off),
                 _ => {
-                    let words = if self.is_only { "Level".to_owned() } else { format!("Channel {}", self.at + 1) };
+                    let words = if self.is_only {
+                        "Level".to_owned()
+                    } else {
+                        format!("Channel {}", self.at + 1)
+                    };
                     let shown = ui.muted_label(words);
                     Tip::new(self.name()).show(shown);
                     None
@@ -347,14 +351,20 @@ impl Row<'_> {
     fn tick(&self, ui: &mut Ui, takes: &SourceTakesOwned, off: Option<&str>) -> Option<Ask> {
         let was_on = !is_off(&takes.layout, self.at);
         let mut on = was_on;
-        let what = if was_on { "is recorded. Click to leave it out." } else { "is left out. Click to record it." };
+        let what = if was_on {
+            "is recorded. Click to leave it out."
+        } else {
+            "is left out. Click to record it."
+        };
         let why = off.or_else(|| stuck(takes, self.at));
         let check = Checkbox::new(&mut on, format!("Channel {}", self.at + 1))
             .tooltip(format!("{} {what}", self.name()))
             .disabled_because(why);
-        ui.add(check).changed().then(|| turned(takes, self.at, on)).flatten().map(|layout| {
-            Ask::LayOut(self.source.source.clone(), layout)
-        })
+        ui.add(check)
+            .changed()
+            .then(|| turned(takes, self.at, on))
+            .flatten()
+            .map(|layout| Ask::LayOut(self.source.source.clone(), layout))
     }
 
     fn describe_bar(&self, look: &Look, response: Response) {
@@ -380,7 +390,11 @@ impl Row<'_> {
 
 /// The width `text` takes in `font`, in points.
 fn text_width(ui: &Ui, text: &str, font: &FontId) -> f32 {
-    ui.painter().layout_no_wrap(text.to_owned(), font.clone(), ui.visuals().text_color()).size().x.ceil()
+    ui.painter()
+        .layout_no_wrap(text.to_owned(), font.clone(), ui.visuals().text_color())
+        .size()
+        .x
+        .ceil()
 }
 
 /// Paints the scale of a bar and `look` on it.

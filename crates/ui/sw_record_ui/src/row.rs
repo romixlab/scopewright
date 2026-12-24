@@ -12,19 +12,18 @@ use sw_api::sw_session_api::{InputFormat, InputInfoOwned, InputRecording, InputS
 use ve_theme::icons::ph;
 use ve_theme::props::Checkbox;
 use ve_theme::{ActionButton, Tip, Tokens, Tone, UiExt as _};
+use ww_si::Count;
 use ww_si::exact_units::format::{Digits, Format};
 use ww_si::exact_units::units::{Byte, Hertz};
 use ww_si::exact_units::{Fraction, Unit as _};
 use ww_si::prefix::Nano;
-use ww_si::Count;
 
 /// Why an input another program uses does not record.
 const HELD: &str = "Another program has the input. Take it over, or close that program";
 /// Why an input whose stream takes arguments does not record.
 const ARGUMENTS: &str = "The stream opens only with arguments; open it from the device's API view instead";
 /// Why an input of a device without a stable wire version does not record.
-const WIRE_LINE: &str =
-    "The device's API has no stable wire version, so its items could not be read back later: update its firmware";
+const WIRE_LINE: &str = "The device's API has no stable wire version, so its items could not be read back later: update its firmware";
 /// Why an input does not record for a reason of a later version.
 const NEWER: &str = "A newer Scopewright knows why this input cannot be recorded";
 
@@ -149,7 +148,12 @@ fn standing(drawn: &Drawn<'_>, source: &SourceInfoOwned) -> Standing {
     if info == Some(InputState::Absent) || (info.is_none() && !source.live) {
         return Standing::Absent;
     }
-    let heard = drawn.view.heard.get(&Key::of(&source.source)).and_then(verdict::Heard::last).map(|heard| heard.state);
+    let heard = drawn
+        .view
+        .heard
+        .get(&Key::of(&source.source))
+        .and_then(verdict::Heard::last)
+        .map(|heard| heard.state);
     match heard.or(info) {
         // it stopped, and the next reading has not come
         Some(InputState::Listening | InputState::Recording) => Standing::Live,

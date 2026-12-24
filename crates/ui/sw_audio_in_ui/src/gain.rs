@@ -66,12 +66,7 @@ pub(crate) fn control(card: &Card, knob: Option<bool>) -> LevelControl {
 
 /// Draws the gain and the mute of `card`, the card of `view`; what the person asked of it. `off` tells that the input
 /// records.
-pub(crate) fn gain(
-    ui: &mut Ui,
-    (view, card): (&View, &Card),
-    (knob, draft): (Option<bool>, &mut Draft),
-    off: Option<&str>,
-) -> Option<Act> {
+pub(crate) fn gain(ui: &mut Ui, (view, card): (&View, &Card), (knob, draft): (Option<bool>, &mut Draft), off: Option<&str>) -> Option<Act> {
     let why = if view.card().is_none() { Some(AWAY) } else { off.map(|_| SCALE) };
     let gain = gain_row(ui, card, (knob, draft), why);
     // Unmute stays on in a recording: until then it records silence.
@@ -84,14 +79,18 @@ pub(crate) fn gain(
 fn gain_row(ui: &mut Ui, card: &Card, (knob, draft): (Option<bool>, &mut Draft), why: Option<&str>) -> Option<Act> {
     row(ui, "Gain", |ui| {
         let Some(volume) = &card.state.volume else {
-            Tip::new("Gain").text("The driver offers no gain: the level is set on the device alone").show(ui.muted_label("none in the computer"));
+            Tip::new("Gain")
+                .text("The driver offers no gain: the level is set on the device alone")
+                .show(ui.muted_label("none in the computer"));
             return None;
         };
         let range = card.probe.controls.volume.filter(|range| range.min.get() < range.max.get());
         let moved = match range {
             Some(range) => slider(ui, volume.master, range, (draft, why)),
             None => {
-                Tip::new("Gain").text("The device's own gain. The driver tells no range for it").show(ui.label(mono(shown(volume.master))));
+                Tip::new("Gain")
+                    .text("The device's own gain. The driver tells no range for it")
+                    .show(ui.label(mono(shown(volume.master))));
                 None
             }
         };
@@ -114,7 +113,11 @@ fn slider(ui: &mut Ui, now: Gain, range: VolumeRange, (draft, why): (&mut Draft,
         .suffix(" dB");
     let response = ui.add_enabled(why.is_none(), slider);
     look::name(&response, WidgetType::Slider, "Gain");
-    let place = if range.hardware { "The device's own gain" } else { "The gain the system applies" };
+    let place = if range.hardware {
+        "The device's own gain"
+    } else {
+        "The gain the system applies"
+    };
     let about = format!("{place}, {} to {}.", words::gain(range.min), words::gain(range.max));
     let response = Tip::new("Gain").text(about).off_because(why).show(response);
     if response.changed() {
@@ -164,7 +167,12 @@ pub(crate) fn trouble(view: &View, knob: Option<bool>, off: Option<&str>) -> Vec
     let silent = (card.state.mute == Some(true)).then(|| Trouble {
         tone: Tone::Crit,
         text: "Muted in the computer. A recording would be silent.".to_owned(),
-        help: Some(Help { action: UNMUTE_ACTION, label: UNMUTE.to_owned(), tip: UNMUTE_TIP.to_owned(), off: None }),
+        help: Some(Help {
+            action: UNMUTE_ACTION,
+            label: UNMUTE.to_owned(),
+            tip: UNMUTE_TIP.to_owned(),
+            off: None,
+        }),
     });
     let volume = card.state.volume.as_ref().filter(|_| knob == Some(true));
     let moved = volume.and_then(off_zero).map(|gain| Trouble {

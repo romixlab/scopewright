@@ -8,14 +8,13 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use eventfull_audio_in::{FakeEndpoint, FakeStep, UMC202HD_ID};
 use std::sync::{Arc, Mutex, PoisonError};
-use sw_api::sw_api_types::{SessionTime, SourceRefOwned};
+use sw_api::sw_api_types::SourceRefOwned;
 use sw_api::sw_capture_api::CaptureState;
 use sw_api::sw_session_api::{SourceInfoOwned, TakeLayoutOwned, TakeSpread};
 use sw_record_testkit::{AT_48K, Bench, SOUND, source};
 use sw_record_ui::{Ask, Help, Input, InputParts, LevelControl, RECORD, RecordPanel, STOP, Trouble};
 use ve_basics::calls::im_promise::{Runtime, Settings, Wake};
 use ve_theme::Tone;
-use ww_si::Nanos;
 
 /// The narrow panel of the States page, high enough for the inputs of the bench with one Set up open.
 const NARROW: egui::Vec2 = vec2(344.0, 1400.0);
@@ -37,7 +36,7 @@ fn card() -> SourceRefOwned {
 fn narrow(bench: &Bench, parts: Vec<Box<dyn InputParts>>) -> Harness<'static, RecordPanel> {
     let (runtime, manual) = Runtime::manual(Wake::None, Settings::default());
     let api = bench.api.clone().promises(runtime);
-    let panel = RecordPanel::new(api, Arc::new(|| SessionTime::new(Nanos::new(0))), parts);
+    let panel = RecordPanel::new(api, parts);
     let mut h = sw_ui_testkit::settled_with(NARROW, (manual, bench.tasks.clone()), RecordPanel::ui, panel);
     ve_theme::setup(&h.ctx);
     // the first frames were laid out without the theme: a click would miss

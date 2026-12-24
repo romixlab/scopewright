@@ -6,19 +6,17 @@ use crate::parts::LevelControl;
 use egui::{Align, Label, Layout, RichText, Ui, vec2};
 use std::collections::VecDeque;
 use sw_api::sw_api_types::{SessionSpan, SessionTime};
-use sw_api::sw_session_api::{
-    ChannelReadingOwned, InputScaleOwned, InputState, SourceInfoOwned, SourceReadingOwned, TakeLayoutOwned,
-};
+use sw_api::sw_session_api::{ChannelReadingOwned, InputScaleOwned, InputState, SourceInfoOwned, SourceReadingOwned, TakeLayoutOwned};
 use sw_settings::{Db, RecordSettings};
 use ve_theme::{ActionButton, Tip, Tone, UiExt as _};
 use ww_si::units::{Item, Sample};
 use ww_si::{Count, Nanos};
 
 /// Most peaks one channel keeps. Only a peak above all that came after it is kept, so a window takes far fewer.
-const PEAKS_MAX: Count<Item, usize> = Count::new(4_096);
+const PEAKS_MAX: usize = 4_096;
 
 /// Most readings one channel counts items over.
-const COUNTED_MAX: Count<Item, usize> = Count::new(256);
+const COUNTED_MAX: usize = 256;
 
 /// The time items a second are counted over: shorter, and a slow bus would jump between nothing and a lot.
 const COUNTED_OVER: SessionSpan = Nanos::new(1_000_000_000);
@@ -107,7 +105,9 @@ impl Heard {
     /// Whether `reading` is the first of a recording that started since the last one.
     fn is_new_recording(&self, reading: &SourceReadingOwned) -> bool {
         let Some(now) = reading.recording else { return false };
-        self.last.as_ref().is_some_and(|last| last.recording.is_none_or(|before| before.number != now.number))
+        self.last
+            .as_ref()
+            .is_some_and(|last| last.recording.is_none_or(|before| before.number != now.number))
     }
 }
 
@@ -138,7 +138,7 @@ impl Channel {
         let mut whole: i64 = self.counted.iter().map(|(over, _)| over.get()).fold(0, i64::saturating_add);
         while let Some((oldest, _)) = self.counted.front() {
             let without = whole.saturating_sub(oldest.get());
-            if without < COUNTED_OVER.get() && self.counted.len() <= COUNTED_MAX.get() {
+            if without < COUNTED_OVER.get() && self.counted.len() <= COUNTED_MAX {
                 break;
             }
             whole = without;
@@ -187,7 +187,7 @@ impl Peaks {
         while self.0.back().is_some_and(|(_, before)| *before <= peak) {
             self.0.pop_back();
         }
-        if self.0.len() >= PEAKS_MAX.get() {
+        if self.0.len() >= PEAKS_MAX {
             self.0.pop_front();
         }
         self.0.push_back((at, peak));
@@ -288,9 +288,7 @@ impl Word {
     fn advice(self, control: LevelControl) -> String {
         let (down, up) = match control {
             LevelControl::Gain => ("turn the gain in Set up down", "turn the gain in Set up up"),
-            LevelControl::Knob => {
-                ("turn the device's knob down, gain at 0 dB", "turn the device's knob up, gain at 0 dB")
-            }
+            LevelControl::Knob => ("turn the device's knob down, gain at 0 dB", "turn the device's knob up, gain at 0 dB"),
             LevelControl::Unknown => ("turn it down", "turn it up"),
         };
         match self {
@@ -313,12 +311,7 @@ fn counted(samples: Count<Sample, u64>) -> String {
 }
 
 /// What to say of `heard`, by the channels that `source` records; `None` for nothing to say.
-fn judge(
-    heard: &Heard,
-    source: &SourceInfoOwned,
-    scale: Option<&InputScaleOwned>,
-    settings: &RecordSettings,
-) -> Option<Word> {
+fn judge(heard: &Heard, source: &SourceInfoOwned, scale: Option<&InputScaleOwned>, settings: &RecordSettings) -> Option<Word> {
     if !matches!(heard.last()?.state, InputState::Listening | InputState::Recording) {
         return None;
     }
@@ -347,7 +340,9 @@ pub(crate) fn verdict(ui: &mut Ui, drawn: &mut Drawn<'_>, source: &SourceInfoOwn
     ui.allocate_ui_with_layout(size, Layout::left_to_right(Align::Center), |ui| {
         ui.set_min_size(size);
         let Some(heard) = heard else { return };
-        let Some(word) = judge(heard, source, scale, &drawn.settings) else { return };
+        let Some(word) = judge(heard, source, scale, &drawn.settings) else {
+            return;
+        };
         if line(ui, word, control) {
             heard.clear();
         }
@@ -357,7 +352,11 @@ pub(crate) fn verdict(ui: &mut Ui, drawn: &mut Drawn<'_>, source: &SourceInfoOwn
 /// Draws `word` and its advice; whether Clear was clicked.
 fn line(ui: &mut Ui, word: Word, control: LevelControl) -> bool {
     let advice = word.advice(control);
-    let judged = if matches!(word, Word::AtEnd(_)) { "Counted since the last Clear." } else { JUDGED };
+    let judged = if matches!(word, Word::AtEnd(_)) {
+        "Counted since the last Clear."
+    } else {
+        JUDGED
+    };
     ui.badge(word.text(), word.tone(), judged);
     // From the right, so a long advice is cut and Clear is not.
     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {

@@ -54,7 +54,12 @@ pub struct SoundParts {
 impl SoundParts {
     /// The parts of every sound card over `api`.
     pub fn new(api: Api) -> Self {
-        Self { api, cards: BTreeMap::new(), knobs: BTreeMap::new(), knob_told: Box::new(|_, _| {}) }
+        Self {
+            api,
+            cards: BTreeMap::new(),
+            knobs: BTreeMap::new(),
+            knob_told: Box::new(|_, _| {}),
+        }
     }
 
     /// Starts from `knobs`, whether each device has a gain knob by its endpoint's id, as the person said it before,
@@ -182,10 +187,14 @@ struct CardPart {
     details_drawn: bool,
 }
 
+/// Whether `what` may change a card.
+fn follows(what: &ChangeKind) -> bool {
+    matches!(what, ChangeKind::Devices | ChangeKind::Roles | ChangeKind::Sources)
+}
+
 impl CardPart {
     /// The card of `role` over `api`, not read yet.
     fn new(api: &Api, role: &str) -> Self {
-        let follows = |kind| matches!(kind, ChangeKind::Devices | ChangeKind::Roles | ChangeKind::Sources);
         Self {
             cards: sw_panels::following(api.clone(), follows),
             live: Feed::new(REREAD.into()),

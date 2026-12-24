@@ -6,14 +6,12 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
 use std::cell::Cell;
 use std::rc::Rc;
-use std::sync::Arc;
-use sw_api::sw_api_types::{SessionTime, SourceRefOwned};
+use sw_api::sw_api_types::SourceRefOwned;
 use sw_api::sw_capture_api::CaptureState;
 use sw_api::sw_session_api::{SourceInfoOwned, SourceKind};
 use sw_record_testkit::{BUS, Bench, POWER, source};
 use sw_record_ui::{RECORD, RecordPanel, WIDE_FROM};
 use ve_basics::calls::im_promise::{Runtime, Settings, Wake};
-use ww_si::Nanos;
 
 /// The window: wider than any panel here, and tall enough for every row, so none is scrolled away.
 const WINDOW: egui::Vec2 = vec2(1200.0, 8000.0);
@@ -38,7 +36,7 @@ impl Window {
     fn open(bench: &Bench, width: f32) -> Self {
         let (runtime, manual) = Runtime::manual(Wake::None, Settings::default());
         let api = bench.api.clone().promises(runtime);
-        let panel = RecordPanel::new(api, Arc::new(|| SessionTime::new(Nanos::new(0))), Vec::new());
+        let panel = RecordPanel::new(api, Vec::new());
         let given = Rc::new(Cell::new(width));
         let width = Rc::clone(&given);
         let ui = move |panel: &mut RecordPanel, ui: &mut egui::Ui| {
@@ -63,9 +61,11 @@ impl Window {
 
     /// Clicks the name of `input` in the list.
     fn click(&mut self, input: &SourceInfoOwned) {
-        let mut names = self.h.query_all_by_label(input.name.as_str());
-        let listed = names.find(|node| node.rect().left() < LIST_END);
-        listed.expect("the input has a row in the list").click();
+        {
+            let mut names = self.h.query_all_by_label(input.name.as_str());
+            let listed = names.find(|node| node.rect().left() < LIST_END);
+            listed.expect("the input has a row in the list").click();
+        }
         self.h.run_steps(3);
     }
 }

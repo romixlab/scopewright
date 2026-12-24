@@ -40,7 +40,11 @@ const DAYS_FROM: Duration = Duration::from_secs(2 * 86_400);
 /// Draws the set-up of `source`; what the person asked for.
 pub(crate) fn set_up(ui: &mut Ui, drawn: &mut Drawn<'_>, source: &SourceInfoOwned) -> Option<Ask> {
     let shown = drawn.shown;
-    let input = Input { source, info: shown.input(&source.source), off: drawn.off(source) };
+    let input = Input {
+        source,
+        info: shown.input(&source.source),
+        off: drawn.off(source),
+    };
     // two inputs can have their set-up open at once
     let salt = ("record.set-up", source.source.role.0.as_str(), source.source.path.as_str());
     ui.push_id(salt, |ui| {
@@ -122,14 +126,17 @@ fn fixed(ui: &mut Ui, info: &InputInfoOwned) {
 fn rate(ui: &mut Ui, info: &InputInfoOwned, off: Option<&str>) -> Option<InputFormat> {
     let now = info.format.map(|format| format.rate);
     let mut picked = now;
-    PropertyRow::new(RATE).tooltip("How often the input measures: a higher rate keeps faster changes").inline().show(ui, |ui| {
-        let mut control = Segmented::new(&mut picked).digits();
-        for rate in rates(&info.choices) {
-            let why = off.or(rate_refused(&info.choices, rate));
-            control = control.item_if(Some(rate), kilohertz(rate), rate_tip(rate, &info.scale), why);
-        }
-        control.show(ui)
-    });
+    PropertyRow::new(RATE)
+        .tooltip("How often the input measures: a higher rate keeps faster changes")
+        .inline()
+        .show(ui, |ui| {
+            let mut control = Segmented::new(&mut picked).digits();
+            for rate in rates(&info.choices) {
+                let why = off.or(rate_refused(&info.choices, rate));
+                control = control.item_if(Some(rate), kilohertz(rate), rate_tip(rate, &info.scale), why);
+            }
+            control.show(ui)
+        });
     let rate = picked.filter(|_| picked != now)?;
     Some(at_rate(info, rate))
 }
@@ -323,7 +330,11 @@ mod tests {
             state: InputState::Closed,
             users: MaxLen::new(Vec::new()).expect("empty"),
             scale: InputScaleOwned::FullScale,
-            format: Some(InputFormat { rate: at(48_000), bits: Some(Count::new(24)), block: InputBlock::Shortest }),
+            format: Some(InputFormat {
+                rate: at(48_000),
+                bits: Some(Count::new(24)),
+                block: InputBlock::Shortest,
+            }),
             choices: MaxLen::new(choices).expect("few"),
             second: None,
             when_back: WhenBack::Resume,
@@ -358,10 +369,18 @@ mod tests {
     fn a_new_rate_keeps_the_block_and_takes_the_bits_it_can() {
         let mut card = card();
         let moved = at_rate(&card, at(96_000));
-        let expected = InputFormat { rate: at(96_000), bits: Some(Count::new(16)), block: InputBlock::Shortest };
+        let expected = InputFormat {
+            rate: at(96_000),
+            bits: Some(Count::new(16)),
+            block: InputBlock::Shortest,
+        };
         assert_eq!(moved, expected, "24 bits are refused at 96 kHz");
 
-        card.format = Some(InputFormat { rate: at(96_000), bits: Some(Count::new(16)), block: InputBlock::Default });
+        card.format = Some(InputFormat {
+            rate: at(96_000),
+            bits: Some(Count::new(16)),
+            block: InputBlock::Default,
+        });
         assert_eq!(at_rate(&card, at(48_000)).bits, Some(Count::new(16)), "the bits stay where the rate takes them");
         card.format = None;
         assert_eq!(at_rate(&card, at(48_000)).bits, Some(Count::new(24)), "the most bits without a format");

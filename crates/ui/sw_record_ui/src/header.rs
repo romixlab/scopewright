@@ -74,7 +74,11 @@ fn record(ui: &mut Ui, drawn: &Drawn<'_>, (wanted, runs): (&Wanted, bool)) -> Op
         1 => RECORD.to_owned(),
         count => format!("{RECORD} {count} ticked"),
     };
-    let tip = if list::only_input(drawn.shown).is_some() { RECORD_ONE_TIP } else { RECORD_TIP };
+    let tip = if list::only_input(drawn.shown).is_some() {
+        RECORD_ONE_TIP
+    } else {
+        RECORD_TIP
+    };
     let why = if drawn.busy { Some(BUSY.to_owned()) } else { wanted.why.clone() };
     let button = ActionButton::new(label, tip).primary().disabled_because(why);
     ui.add(button).clicked().then(|| Ask::Record(wanted.ready.clone()))

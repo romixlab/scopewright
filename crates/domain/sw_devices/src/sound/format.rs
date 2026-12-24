@@ -147,13 +147,21 @@ mod tests {
         assert_eq!(of(&formats, &asked(48_000, Some(16))), Some(formats[0]), "the bits asked");
         assert_eq!(of(&formats, &asked(48_000, None)), Some(formats[1]), "the most bits where none are asked");
         assert_eq!(of(&formats, &asked(96_000, Some(16))), None, "the card has no 16 bits there");
-        let half = InputFormat { rate: InputRate::new(48_000 * MILLI + 500), ..asked(48_000, None) };
+        let half = InputFormat {
+            rate: InputRate::new(48_000 * MILLI + 500),
+            ..asked(48_000, None)
+        };
         assert_eq!(of(&formats, &half), None, "a rate between two");
     }
 
     #[test]
     fn the_choices_are_told_once_each_and_in_order() {
-        let formats = [int(96_000, 2, 32, 24), int(48_000, 2, 32, 24), int(48_000, 1, 32, 24), int(48_000, 2, 16, 16)];
+        let formats = [
+            int(96_000, 2, 32, 24),
+            int(48_000, 2, 32, 24),
+            int(48_000, 1, 32, 24),
+            int(48_000, 2, 16, 16),
+        ];
         let offered: Vec<_> = offered(&formats).into_iter().map(|(rate, bits)| (rate.get(), bits.get())).collect();
         assert_eq!(offered, [(48_000, 16), (48_000, 24), (96_000, 24)], "one per rate and bits");
     }

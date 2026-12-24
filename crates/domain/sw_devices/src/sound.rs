@@ -192,7 +192,9 @@ where
 
     /// Writes `value` to setting `item` of the endpoint, as a client does.
     fn set(&self, item: u32, value: &impl SerializeShrinkWrapOwned) -> Result<(), Error> {
-        let bytes = value.to_ww_bytes_owned().map_err(|e| Error::internal(format!("the setting does not encode: {e:?}")))?;
+        let bytes = value
+            .to_ww_bytes_owned()
+            .map_err(|e| Error::internal(format!("the setting does not encode: {e:?}")))?;
         let (cx, path) = (CallContext::local(), [item]);
         let written = pin!(self.server.request(&cx, &path, PathOp::Write(bytes)));
         // the server is in this process and keeps a setting at once

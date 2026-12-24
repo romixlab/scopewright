@@ -116,15 +116,17 @@ fn shared_clock(card: &Card) -> impl Iterator<Item = Trouble> {
 fn effects(card: &Card, stream: &CountersOwned) -> Option<Trouble> {
     let effects = &card.probe.effects;
     let acts = !effects.properties.is_empty() && effects.off != Some(true) && stream.info.backend.contains(SHARED);
-    acts.then(|| warning("The system changes this input's sound before it is recorded. Turn its effects off in the sound settings.".to_owned()))
+    acts.then(|| {
+        warning("The system changes this input's sound before it is recorded. Turn its effects off in the sound settings.".to_owned())
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use eventfull_audio_in::{
-        AudioInput as _, Container, EffectOwned, FakeEndpoint, FakeInput, Format, HolderOwned, Period, SetupOwned,
-        StreamInfoOwned, UMC202HD_ID,
+        AudioInput as _, Container, EffectOwned, FakeEndpoint, FakeInput, Format, HolderOwned, Period, SetupOwned, StreamInfoOwned,
+        UMC202HD_ID,
     };
     use exact_units::{Count, Nanos};
     use sw_audio_in::Readings;

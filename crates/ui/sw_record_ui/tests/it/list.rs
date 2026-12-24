@@ -23,7 +23,9 @@ fn name(bench: &Bench, input: &SourceRefOwned) -> String {
 
 /// How many ticks the input called `name` has.
 fn ticks(h: &Harness<'_, RecordPanel>, name: &str) -> usize {
-    h.query_all_by_role(Role::CheckBox).filter(|tick| tick.accesskit_node().label().as_deref() == Some(name)).count()
+    h.query_all_by_role(Role::CheckBox)
+        .filter(|tick| tick.accesskit_node().label().as_deref() == Some(name))
+        .count()
 }
 
 /// Ticks the input called `name`, or takes its tick off.
@@ -88,7 +90,10 @@ fn record_and_stop_say_why_they_are_off() {
     let mut h = panel(&bench);
     assert!(is_off(&h, RECORD), "nothing is ticked");
     assert!(is_off(&h, STOP), "nothing records");
-    assert!(h.query_by_label("Cannot record: no input is ticked.").is_some(), "the reason stands under the button");
+    assert!(
+        h.query_by_label("Cannot record: no input is ticked.").is_some(),
+        "the reason stands under the button"
+    );
 
     tick(&mut h, &name(&bench, &power()));
     assert!(!is_off(&h, RECORD), "a ticked input can record");
@@ -103,7 +108,14 @@ fn a_folded_device_keeps_its_ticked_input_in_view() {
     let of_power = |input: &&sw_api::sw_session_api::SourceInfoOwned| {
         input.source.role.0.as_str() == POWER && input.kind != SourceKind::Property && input.source != power()
     };
-    let other = bench.sources().iter().find(of_power).expect("the device has another input").name.as_str().to_owned();
+    let other = bench
+        .sources()
+        .iter()
+        .find(of_power)
+        .expect("the device has another input")
+        .name
+        .as_str()
+        .to_owned();
     tick(&mut h, &ticked);
 
     click(&mut h, POWER);

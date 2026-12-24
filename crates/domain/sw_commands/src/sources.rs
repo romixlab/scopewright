@@ -235,7 +235,9 @@ pub(crate) struct ClosedCard {
 /// The sound cards that have a role and are found, but not open, as the hub finds them now; none without a hub and
 /// while it does not answer, which `hub.sources` tells.
 pub(crate) async fn closed_cards(process: &Arc<Process>, cx: &CallContext) -> Vec<ClosedCard> {
-    let Ok(devices) = HubArea::new(process).devices(cx).await else { return Vec::new() };
+    let Ok(devices) = HubArea::new(process).devices(cx).await else {
+        return Vec::new();
+    };
     let closed = devices.into_inner().into_iter().filter(|device| device.state == DeviceState::Present);
     let cards = closed.filter(|device| device.key.0.starts_with(SOUND_KEY_PREFIX));
     cards
@@ -244,6 +246,23 @@ pub(crate) async fn closed_cards(process: &Arc<Process>, cx: &CallContext) -> Ve
             Some(ClosedCard { role, key: device.key.0.into_inner() })
         })
         .collect()
+}
+
+/// Opens the sound card under `role` if it is found but closed; does nothing for any other device.
+///
+/// # Errors
+///
+/// What `hub.connect` answers, as text where it refuses.
+pub(crate) async fn connect_closed(process: &Arc<Process>, cx: &CallContext, role: &RoleOwned) -> Result<(), Error> {
+    let name = role.0.as_str();
+    if !streaming_under(process, cx, name).await.is_empty() || !closed_cards(process, cx).await.iter().any(|card| card.role == name) {
+        return Ok(());
+    }
+    let connected = HubArea::new(process).connect(cx, role.clone()).await;
+    connected.map_err(|error| match error.into_api() {
+        Ok(hub) => Error::unavailable(hub),
+        Err(error) => error,
+    })
 }
 
 /// The sources of [closed_cards], as `session.sources.list` lists them: not live, their channels not known yet.
@@ -378,7 +397,10 @@ impl Inputs {
 
     /// Tells `source` as waiting for its device until the [Wait] is dropped or ended. There is one per source that
     /// records, so [RECORD_SOURCES_MAX](sw_capture_api::RECORD_SOURCES_MAX) of each session bounds them.
-    #[cfg_attr(not(test), expect(dead_code, reason = "a recording that waits holds one (REC-19), written beside this"))]
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "a recording that waits holds one (REC-19), written beside this")
+    )]
     pub(crate) fn wait(&self, source: SourceRefOwned) -> Wait {
         let (stop, stopped) = oneshot::channel();
         let mut waits = locked(&self.waits);
@@ -412,7 +434,10 @@ pub(crate) struct Wait {
 
 impl Wait {
     /// Ready once a caller ended the wait: the recording does not go on by itself.
-    #[cfg_attr(not(test), expect(dead_code, reason = "a recording that waits listens to it (REC-19), written beside this"))]
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "a recording that waits listens to it (REC-19), written beside this")
+    )]
     pub(crate) async fn stopped(&mut self) {
         // the sender goes only by a send: it is held until then, or until this drops
         (&mut self.stopped).await.ok();
@@ -554,11 +579,7 @@ mod tests {
 
     #[test]
     fn a_property_that_is_no_number_and_a_blocked_stream_are_no_inputs() {
-        let property = |series| DeviceStream {
-            feed: Feed::Property { batched: false },
-            series,
-            ..samples()
-        };
+        let property = |series| DeviceStream { feed: Feed::Property { batched: false }, series, ..samples() };
         let blocked = DeviceStream { blocked: Some(Blocked::Arguments), ..samples() };
         let told = [samples(), property(true), property(false), blocked].map(|stream| is_input(&stream));
         assert_eq!(told, [true, true, false, false]);

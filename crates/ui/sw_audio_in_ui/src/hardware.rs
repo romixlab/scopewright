@@ -22,8 +22,11 @@ const NOTE_HINT: &str = "Knob position, sensor, place";
 const AGAIN: &str = "Click it again for: not given.";
 
 /// The input kinds a person picks from, each with its label.
-const KINDS: [(InputKind, &str); 3] =
-    [(InputKind::Mic, "Mic"), (InputKind::Line, "Line"), (InputKind::Instrument, "Instrument")];
+const KINDS: [(InputKind, &str); 3] = [
+    (InputKind::Mic, "Mic"),
+    (InputKind::Line, "Line"),
+    (InputKind::Instrument, "Instrument"),
+];
 
 /// What a change to a channel came to.
 #[derive(Clone, Copy, Default)]
@@ -59,12 +62,7 @@ pub(crate) fn container(ui: &mut Ui, card: &Card) {
 
 /// Draws the knob and each channel's input kind, +48 V, pad and note of `card`, edited in `form`; the set-up to keep
 /// once an edit is done. A click on whether the device has a knob goes to `told`.
-pub(crate) fn hardware(
-    ui: &mut Ui,
-    card: &Card,
-    (form, told): (&mut Form, &mut Option<bool>),
-    knob: Knob<'_>,
-) -> Option<Act> {
+pub(crate) fn hardware(ui: &mut Ui, card: &Card, (form, told): (&mut Form, &mut Option<bool>), knob: Knob<'_>) -> Option<Act> {
     ui.horizontal(|ui| {
         Tip::new("On the device itself")
             .text("How the switches and knobs on the device stand. The app cannot read them: set them as they are.")
@@ -84,7 +82,11 @@ pub(crate) fn hardware(
     let alone = names.len() == 1;
     let mut rows = form.setup.channels.iter_mut().zip(&names).enumerate();
     let mut draw = |ui: &mut Ui, (index, (setup, driver)): (usize, (&mut ChannelSetupOwned, &String))| {
-        let title = if alone { "Input".to_owned() } else { format!("Channel {}", index + 1) };
+        let title = if alone {
+            "Input".to_owned()
+        } else {
+            format!("Channel {}", index + 1)
+        };
         let one = ui.push_id(("sound-channel", index), |ui| channel(ui, (&title, driver), setup, knob)).inner;
         edit.commit |= one.commit;
         edit.typing |= one.typing;
@@ -133,10 +135,17 @@ fn channel(ui: &mut Ui, (title, driver): (&str, &str), setup: &mut ChannelSetupO
             Tip::new(title).text("The channel's name in the driver").show(ui.muted_label(driver));
         }
     });
-    let level = if knob.has == Some(false) { Edit::default() } else { knob_level(ui, title, &mut setup.gain, knob.off) };
+    let level = if knob.has == Some(false) {
+        Edit::default()
+    } else {
+        knob_level(ui, title, &mut setup.gain, knob.off)
+    };
     let note = note(ui, title, &mut setup.note, knob.off);
     let clicked = before != (setup.input, setup.phantom, setup.pad);
-    Edit { commit: clicked || level.commit || note.commit, typing: level.typing || note.typing }
+    Edit {
+        commit: clicked || level.commit || note.commit,
+        typing: level.typing || note.typing,
+    }
 }
 
 /// What the switch of the channel `title` stands at.
@@ -153,13 +162,7 @@ fn input_kind(ui: &mut Ui, title: &str, kind: &mut InputKind, off: Option<&str>)
 }
 
 /// A switch `label` of the channel `title` that stands one way or the other, or was not given.
-fn either(
-    ui: &mut Ui,
-    (title, label): (&str, &str),
-    value: &mut Option<bool>,
-    states: [(bool, &str, &str); 2],
-    off: Option<&str>,
-) {
+fn either(ui: &mut Ui, (title, label): (&str, &str), value: &mut Option<bool>, states: [(bool, &str, &str); 2], off: Option<&str>) {
     ui.label(label);
     let items = states.map(|(state, text, tip)| {
         let segment = Segment::text(text, format!("{tip} {AGAIN}")).named(format!("{title}: {label} {text}"));
@@ -201,9 +204,8 @@ fn note(ui: &mut Ui, title: &str, text: &mut String, off: Option<&str>) -> Edit 
             .hint_text(NOTE_HINT);
         let field = ui.add_enabled(off.is_none(), field);
         look::name(&field, WidgetType::TextEdit, &format!("{title}: note"));
-        let about = format!(
-            "A note of your own, at most {CHANNEL_NOTE_MAX} bytes. The app cannot read the knob, so write where it stands."
-        );
+        let about =
+            format!("A note of your own, at most {CHANNEL_NOTE_MAX} bytes. The app cannot read the knob, so write where it stands.");
         let field = Tip::new("Note").text(about).off_because(off).show(field);
         // The field's limit counts characters, the card's counts bytes.
         while text.len() > CHANNEL_NOTE_MAX {

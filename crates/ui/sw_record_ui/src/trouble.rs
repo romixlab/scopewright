@@ -170,7 +170,11 @@ fn away(told: &Told, then: WhenBack) -> Line {
     let at = told.recording.map(|recording| format!(" at {}", minutes(recording.length))).unwrap_or_default();
     let saved = format!("Unplugged{at}. Everything up to there is saved.");
     if then != WhenBack::Resume {
-        return Line { tone: Tone::Crit, text: format!("{saved} Plug it in again."), help: None };
+        return Line {
+            tone: Tone::Crit,
+            text: format!("{saved} Plug it in again."),
+            help: None,
+        };
     }
     Line {
         tone: Tone::Crit,
@@ -335,14 +339,20 @@ mod tests {
         for state in [InputState::Absent, InputState::Closed, InputState::Listening, InputState::Recording] {
             assert_eq!(common(&told(state)), [], "{state:?} alone is no trouble");
         }
-        let whole = Told { recording: Some(recording(75, 0, 0)), ..told(InputState::Recording) };
+        let whole = Told {
+            recording: Some(recording(75, 0, 0)),
+            ..told(InputState::Recording)
+        };
         assert_eq!(common(&whole), [], "a recording without a loss is no trouble");
         assert!(is_whole(&whole), "and says it has no gaps");
     }
 
     #[test]
     fn a_gap_says_its_place_in_the_recording_and_shows_it() {
-        let gap = Told { recording: Some(recording(300, 1, 10 * MILLI)), ..told(InputState::Recording) };
+        let gap = Told {
+            recording: Some(recording(300, 1, 10 * MILLI)),
+            ..told(InputState::Recording)
+        };
         assert!(!is_whole(&gap), "it lost samples");
         let lines = common(&gap);
         let [line] = lines.as_slice() else { panic!("one line: {lines:?}") };
@@ -356,7 +366,10 @@ mod tests {
 
     #[test]
     fn several_gaps_are_one_line_with_what_they_lost_together() {
-        let gaps = Told { recording: Some(recording(300, 3, 1_500 * MILLI)), ..told(InputState::Recording) };
+        let gaps = Told {
+            recording: Some(recording(300, 3, 1_500 * MILLI)),
+            ..told(InputState::Recording)
+        };
         let lines = common(&gaps);
         let [line] = lines.as_slice() else { panic!("one line: {lines:?}") };
         assert!(line.text.starts_with("3 gaps: 1.50 s lost, the last at 4:00.00."), "{}", line.text);
@@ -364,7 +377,10 @@ mod tests {
 
     #[test]
     fn an_unplugged_recording_waits_until_the_person_stops_it() {
-        let away = Told { recording: Some(recording(187, 0, 0)), ..told(InputState::Waiting) };
+        let away = Told {
+            recording: Some(recording(187, 0, 0)),
+            ..told(InputState::Waiting)
+        };
         let lines = common(&away);
         let [line] = lines.as_slice() else { panic!("one line: {lines:?}") };
         assert_eq!(
@@ -378,7 +394,10 @@ mod tests {
 
     #[test]
     fn an_unplugged_recording_that_does_not_resume_asks_for_the_device() {
-        let away = Told { recording: Some(recording(187, 0, 0)), ..told(InputState::Absent) };
+        let away = Told {
+            recording: Some(recording(187, 0, 0)),
+            ..told(InputState::Absent)
+        };
         let lines = common(&away);
         let [line] = lines.as_slice() else { panic!("one line: {lines:?}") };
         assert!(line.text.ends_with("Plug it in again."), "{}", line.text);
@@ -401,13 +420,14 @@ mod tests {
 
     #[test]
     fn a_program_that_does_not_let_go_is_to_be_closed_by_hand() {
-        let held = Told { users: vec!["Reaper".to_owned()], taken: true, ..told(InputState::Held) };
+        let held = Told {
+            users: vec!["Reaper".to_owned()],
+            taken: true,
+            ..told(InputState::Held)
+        };
         let lines = common(&held);
         let [line] = lines.as_slice() else { panic!("one line: {lines:?}") };
-        assert_eq!(
-            line.text,
-            "Held by Reaper, which does not share it. Close the input there; this clears by itself."
-        );
+        assert_eq!(line.text, "Held by Reaper, which does not share it. Close the input there; this clears by itself.");
         assert_eq!(line.help, None, "taking it over was tried");
     }
 

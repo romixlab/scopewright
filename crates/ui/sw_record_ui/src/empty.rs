@@ -32,8 +32,7 @@ const REFUSED: &str = "The sound cards of this computer cannot be listed.";
 /// The title while Windows keeps the inputs from programs.
 const DENIED_WINDOWS: &str = "Windows does not let programs use the microphone.";
 /// What to turn on there.
-const DENIED_WINDOWS_TEXT: &str =
-    "Turn on “Let desktop apps access your microphone”, then come back: the input appears by itself.";
+const DENIED_WINDOWS_TEXT: &str = "Turn on “Let desktop apps access your microphone”, then come back: the input appears by itself.";
 /// The title while another system keeps the inputs from programs.
 const DENIED: &str = "The system does not let this program use the sound cards.";
 /// What to do there.
@@ -119,7 +118,9 @@ fn denied(windows: bool) -> EmptyState {
 
 #[cfg(test)]
 mod tests {
-    use super::{CONNECT, DENIED_WINDOWS, LOOK, NO_INPUT, NO_SETTING, NOT_HERE, Nothing, PRIVACY_ID, RECORDS_SOUND, SETTING, Way, denied, empty};
+    use super::{
+        CONNECT, DENIED_WINDOWS, LOOK, NO_INPUT, NO_SETTING, NOT_HERE, Nothing, PRIVACY_ID, RECORDS_SOUND, SETTING, Way, denied, empty,
+    };
     use egui::{Ui, vec2};
     use egui_kittest::Harness;
     use egui_kittest::kittest::Queryable as _;
@@ -185,7 +186,11 @@ mod tests {
     #[test]
     fn the_reason_comes_from_what_the_hub_tells_of_the_sound_cards() {
         let off = SoundCardsOwned::Off { why: MaxLen::new("no answer".to_owned()).expect("short") };
-        let refused = if RECORDS_SOUND { Nothing::Refused("no answer".to_owned()) } else { Nothing::NotHere };
+        let refused = if RECORDS_SOUND {
+            Nothing::Refused("no answer".to_owned())
+        } else {
+            Nothing::NotHere
+        };
         assert_eq!(Nothing::of(&off), refused, "a system that lists none says why");
         assert_eq!(Nothing::of(&SoundCardsOwned::Denied), Nothing::Denied, "the setting in the way is told apart");
         assert_eq!(Nothing::of(&SoundCardsOwned::Unsearched), Nothing::Unplugged, "nothing is in the way");

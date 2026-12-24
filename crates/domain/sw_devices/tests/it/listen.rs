@@ -12,9 +12,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use sw_api::sw_api_types::{RoleOwned, SessionSpan, SessionTime, SourceRefOwned};
-use sw_api::sw_session_api::{
-    ChannelReadingOwned, InputBlock, InputFormat, InputInfoOwned, InputRate, InputState, SourceReadingOwned,
-};
+use sw_api::sw_session_api::{ChannelReadingOwned, InputBlock, InputFormat, InputInfoOwned, InputRate, InputState, SourceReadingOwned};
 use sw_devices::{HubPort, InputReadings, NoDevices, ReadingsError, SOUND_KEY_PREFIX, SessionNow, Sound, SoundInput, SoundPort};
 use wire_weaver::call::ItemStream;
 use wire_weaver::shrink_wrap::MaxLen;
@@ -348,7 +346,11 @@ fn a_rate_chosen_while_somebody_listens_opens_the_card_at_it() {
 #[test]
 fn a_rate_the_output_of_the_card_holds_against_says_why_it_cannot_be_chosen() {
     let mut endpoint = FakeEndpoint::umc202hd();
-    let player = SessionOwned { process: 4711, name: "a player".to_owned(), state: SessionState::Active };
+    let player = SessionOwned {
+        process: 4711,
+        name: "a player".to_owned(),
+        state: SessionState::Active,
+    };
     endpoint.state.same_device[0].sessions = vec![player];
 
     let info = Bench::new(endpoint).info();

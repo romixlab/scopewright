@@ -6156,6 +6156,7 @@ dependencies = [
  "sw_devices",
  "sw_panels",
  "sw_paths",
+ "sw_record_testkit",
  "sw_record_ui",
  "sw_ui_testkit",
  "tempfile",
@@ -6461,6 +6462,7 @@ dependencies = [
  "wire_weaver_client",
  "ww_firmware_info",
  "ww_indication",
+ "ww_quantity",
  "ww_self",
  "ww_si",
 ]
@@ -7122,6 +7124,8 @@ version = "0.35.0"
 dependencies = [
  "egui",
  "egui_kittest",
+ "eventfull_audio_in",
+ "futures-lite",
  "sw_api",
  "sw_panels",
  "sw_record_testkit",
@@ -7132,6 +7136,7 @@ dependencies = [
  "wire_weaver",
  "ww_api",
  "ww_si",
+ "ww_uart",
 ]
 
 [[package]]

@@ -24,16 +24,28 @@ type Named = (&'static str, &'static str);
 const BLOCK: Named = ("Block", "How much sound the device hands over at once: shorter is less delay and more work");
 const BLOCK_LENGTHS: Named = ("Block lengths", "What the device suggests, and the shortest it takes");
 const DATA_LOST: Named = ("Data lost", "Samples that never reached the recording, and in how many places they are missing");
-const CLOCK: Named = ("Clock", "How far the device's clock runs from its rate, in parts per million, measured against this computer's");
+const CLOCK: Named = (
+    "Clock",
+    "How far the device's clock runs from its rate, in parts per million, measured against this computer's",
+);
 const TRUE_RATE: Named = ("True rate", "Samples a second by this computer's clock");
 const RESIDUAL: Named = ("Residual", "How far the blocks lie from the measured clock, rms");
 const BUFFER: Named = ("Buffer", "The device's buffer: samples and time it holds, and how full it was at the last block");
 const POSITION: Named = ("Position", "The device's own count of samples, and where it began to count");
-const THREAD: Named = ("Thread", "Whether the system runs the recording ahead of other programs, and through which of its interfaces");
-const COUNTERS: Named = ("Counters", "What the device and this computer counted while it recorded; all are 0 in a clean recording");
+const THREAD: Named = (
+    "Thread",
+    "Whether the system runs the recording ahead of other programs, and through which of its interfaces",
+);
+const COUNTERS: Named = (
+    "Counters",
+    "What the device and this computer counted while it recorded; all are 0 in a clean recording",
+);
 const TRIED: Named = ("Tried", "The device was asked each rate and bits; these it took");
 const CHANNELS: Named = ("Channels", "The channels' names, from the driver");
-const EFFECTS: Named = ("Effects", "Processing the system puts on this input. A recording goes past it where the device is held alone");
+const EFFECTS: Named = (
+    "Effects",
+    "Processing the system puts on this input. A recording goes past it where the device is held alone",
+);
 const SHARES_CLOCK: Named = ("Shares clock", "The device's other inputs and outputs: all run at one rate");
 const QUIRKS: Named = ("Known quirks", "What earlier checks found about this device and driver");
 const HELD_BY: Named = ("Held by", "The program that keeps the device for itself; it lets go when a recording asks");
@@ -183,7 +195,10 @@ fn clock(ui: &mut Ui, clock: Option<&ClockReadingOwned>) {
             .default_open(false)
             .show(ui, |ui| {
                 row(ui, RESIDUAL, |ui| ui.add(Readout::new("Residual of the clock", numbers::residual(fit.residual))));
-                ui.muted_label(format!("Trusted once its error is under {TRUSTED_PPM} ppm: after {}.", graph::clock_time(fit.trusted_after)));
+                ui.muted_label(format!(
+                    "Trusted once its error is under {TRUSTED_PPM} ppm: after {}.",
+                    graph::clock_time(fit.trusted_after)
+                ));
                 graph::graph(ui, clock);
             });
     }

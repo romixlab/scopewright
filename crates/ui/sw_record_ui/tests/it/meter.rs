@@ -5,15 +5,13 @@ use egui::accesskit::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
 use futures_lite::future::block_on;
-use std::sync::Arc;
 use std::time::Duration;
-use sw_api::Scopewright as _;
-use sw_api::sw_api_types::{SessionTime, SourceRefOwned};
+use sw_api::sw_api_types::SourceRefOwned;
 use sw_api::sw_session_api::{InputState, Inputs as _, Session as _};
 use sw_record_testkit::{AT_48K, BUS, Bench, SOUND, source};
 use sw_record_ui::RecordPanel;
 use ve_basics::calls::im_promise::{Runtime, Settings, Wake};
-use ww_si::{Fixed, Nanos};
+use ww_si::Fixed;
 use ww_uart::Second;
 
 /// Most frames a test feeds an input for: its readings come beside the frames.
@@ -114,7 +112,7 @@ fn a_hidden_panel_lets_the_inputs_go() {
     bench.set_card_format(AT_48K);
     let (runtime, manual) = Runtime::manual(Wake::None, Settings::default());
     let api = bench.api.clone().promises(runtime);
-    let shown = RecordPanel::new(api, Arc::new(|| SessionTime::new(Nanos::new(0))), Vec::new());
+    let shown = RecordPanel::new(api, Vec::new());
     // The panel, and whether its tile is on screen: a host polls a hidden one and does not draw it.
     let app = |(panel, is_shown): &mut (RecordPanel, bool), ui: &mut egui::Ui| {
         if *is_shown { panel.ui(ui) } else { panel.poll(ui.ctx()) }

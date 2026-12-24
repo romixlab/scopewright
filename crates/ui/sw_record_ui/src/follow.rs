@@ -9,11 +9,9 @@ use futures_lite::StreamExt as _;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use sw_api::Caller;
 use sw_api::sw_api_types::{RoleOwned, SessionTime, SourceRefOwned};
-use sw_api::sw_session_api::{
-    InputState, Inputs as _, READINGS_SOURCES_MAX, Session as _, SessionError, SourceReadingOwned,
-};
-use sw_api::{Caller, Scopewright as _};
+use sw_api::sw_session_api::{InputState, Inputs as _, READINGS_SOURCES_MAX, Session as _, SessionError, SourceReadingOwned};
 use sw_panels::{Api, window_time};
 use ve_basics::calls::im_promise::{Follow as Stream, FollowEnd};
 use wire_weaver::call::CallError;
@@ -60,13 +58,7 @@ impl Follow {
     ///
     /// The stream is opened again when either set changes and closed when `inputs` is empty; a panel that is not drawn
     /// follows nothing.
-    pub(crate) fn poll(
-        &mut self,
-        ctx: &Context,
-        api: &Api,
-        inputs: BTreeSet<Key>,
-        take_over: &BTreeSet<Key>,
-    ) -> Vec<SourceReadingOwned> {
+    pub(crate) fn poll(&mut self, ctx: &Context, api: &Api, inputs: BTreeSet<Key>, take_over: &BTreeSet<Key>) -> Vec<SourceReadingOwned> {
         self.ask(streams_of(inputs, take_over));
         let mut heard = Vec::new();
         for stream in &mut self.streams {

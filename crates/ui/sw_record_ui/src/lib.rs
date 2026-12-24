@@ -23,9 +23,9 @@ mod trouble;
 mod verdict;
 mod wide;
 
-pub use empty::NO_INPUT;
+pub use empty::{NO_INPUT, Way};
 pub use header::{RECORD, STOP};
-pub use model::{Ask, Key, Now};
+pub use model::{Ask, Key};
 pub use panel::{RECORD_TITLE, RecordPanel};
 pub use parts::{Help, Input, InputParts, LevelControl, Trouble};
 pub use wide::WIDE_FROM;

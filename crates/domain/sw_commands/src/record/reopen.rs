@@ -12,7 +12,7 @@ use crate::calls::connection as caller;
 use crate::lock::locked;
 use crate::marks;
 use crate::process::Process;
-use crate::sources::Streaming;
+use crate::sources::{Streaming, stream_readings};
 use crate::state::Session;
 use core::future::poll_fn;
 use core::task::{Context, Poll};
@@ -20,7 +20,7 @@ use futures_lite::Stream;
 use std::sync::{Arc, Mutex, Weak};
 use sw_api_types::{ActorId, SessionSpan};
 use sw_capture::Items;
-use sw_devices::{DeviceStream, Feed};
+use sw_devices::{DeviceStream, Feed, Sent, StreamReadings};
 use sw_jobs::Ended;
 use sw_session_api::ChangeKind;
 use wire_weaver::CallContext;
@@ -53,6 +53,8 @@ pub(super) struct Opener {
     role: String,
     /// What answers at the stream's path.
     device: Arc<dyn ByPath>,
+    /// The levels shown of the stream: while it records they come from the recording's items (REC-15).
+    readings: Arc<StreamReadings>,
     /// The hash of the API the device served when the stream was found.
     served: Vec<u8>,
     /// The device's serial number, where the hub told it.
@@ -82,6 +84,7 @@ impl Opener {
             cx,
             role: device.role.clone(),
             device: device.device.clone(),
+            readings: stream_readings(process, device, stream),
             served: device.served.clone(),
             serial: serial(process, &device.role),
             stream: stream.clone(),
@@ -183,10 +186,15 @@ impl Opener {
 
     /// Opens the stream; its items end when the device's connection is another.
     async fn open(&self) -> Result<Items, Error> {
+        // before the stream opens, so that the device streams once: the readings close theirs
+        let tap = self.readings.recorded();
         Ok(match self.asked().await? {
-            Items::Plain(items) => Items::Plain(self.until_gone(items)),
-            Items::Positioned(items) => Items::Positioned(self.until_gone(items)),
-            Items::Observed { updates, sampled } => Items::Observed { updates: self.until_gone(updates), sampled },
+            Items::Plain(items) => Items::Plain(self.until_gone(tap.through(items, Sent::Samples))),
+            Items::Positioned(items) => Items::Positioned(self.until_gone(tap.through(items, Sent::Samples))),
+            Items::Observed { updates, sampled } => {
+                let sent = if sampled { Sent::Samples } else { Sent::Changes };
+                Items::Observed { updates: self.until_gone(tap.through(updates, sent)), sampled }
+            }
             kept @ Items::Kept { .. } => kept,
         })
     }

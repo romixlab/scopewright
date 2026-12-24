@@ -255,7 +255,11 @@ async fn a_recording_feeds_the_readings_so_the_device_streams_once() {
     let (meter, clock) = (Arc::new(FakeMeter::new()), Stepped::new());
     meter.rails()[0].set_voltage(Fixed::new(5_000));
     let found = device_streams(&*meter, &CallContext::local()).await.expect("the fake describes itself");
-    let stream = found.streams.into_iter().find(|stream| stream.name == "rail[0].voltage").expect("the rail's voltage");
+    let stream = found
+        .streams
+        .into_iter()
+        .find(|stream| stream.name == "rail[0].voltage")
+        .expect("the rail's voltage");
     let readings = readings(meter.clone(), found.api, stream.clone(), &clock);
     let mut reader = followed(&readings).await;
 
@@ -293,7 +297,11 @@ async fn a_recording_passes_its_items_on_as_they_are() {
 async fn a_stream_that_opens_only_with_arguments_is_not_read() {
     let (portwright, clock) = (Arc::new(FakePortwright::new()), Stepped::new());
     let found = device_streams(&*portwright, &CallContext::local()).await.expect("the fake describes itself");
-    let blocked = found.streams.into_iter().find(|stream| stream.blocked == Some(Blocked::Arguments)).expect("a blocked one");
+    let blocked = found
+        .streams
+        .into_iter()
+        .find(|stream| stream.blocked == Some(Blocked::Arguments))
+        .expect("a blocked one");
     let readings = readings(portwright, found.api, blocked, &clock);
     let refused = readings.follow(EVERY, false).await.err();
     assert!(matches!(refused, Some(ReadingsError::NotOffered)), "{refused:?}");
@@ -303,7 +311,11 @@ async fn a_stream_that_opens_only_with_arguments_is_not_read() {
 async fn a_device_that_refuses_says_why() {
     let (meter, clock) = (Arc::new(FakeMeter::new()), Stepped::new());
     let found = device_streams(&*meter, &CallContext::local()).await.expect("the fake describes itself");
-    let mut stream = found.streams.into_iter().find(|stream| stream.name == "rail[0].voltage").expect("the rail's voltage");
+    let mut stream = found
+        .streams
+        .into_iter()
+        .find(|stream| stream.name == "rail[0].voltage")
+        .expect("the rail's voltage");
     // A rail the meter does not have.
     stream.path[1] = 200;
     let readings = readings(meter, found.api, stream, &clock);

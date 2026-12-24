@@ -14,7 +14,8 @@ use crate::host::blocking;
 use crate::hub::HubArea;
 use crate::process::Process;
 use crate::sources::{
-    ClosedCard, SOUND_SOURCE, WHEN_BACK_MAX, closed_cards, device_key, readings_of, samples, source_ref, streaming, streaming_under,
+    ClosedCard, SOUND_SOURCE, WHEN_BACK_MAX, closed_cards, connect_closed, device_key, readings_of, samples, source_ref, streaming,
+    streaming_under,
 };
 use crate::state::Session;
 use core::task::Poll;
@@ -54,16 +55,7 @@ impl<'a> InputsLevel<'a> {
 
     /// The input `source`, a found card that is closed connected first; `None` while its device is away.
     async fn connected(&self, cx: &CallContext, source: &SourceRefOwned) -> Reply<Option<Input>> {
-        let role = source.role.0.as_str();
-        if streaming_under(self.process, cx, role).await.is_empty()
-            && closed_cards(self.process, cx).await.iter().any(|card| card.role == role)
-        {
-            let connected = HubArea::new(self.process).connect(cx, source.role.clone()).await;
-            connected.map_err(|error| match error.into_api() {
-                Ok(hub) => Error::unavailable(hub),
-                Err(error) => error,
-            })?;
-        }
+        connect_closed(self.process, cx, &source.role).await?;
         input(self.process, cx, source).await
     }
 
@@ -110,7 +102,9 @@ async fn input(process: &Arc<Process>, cx: &CallContext, source: &SourceRefOwned
         return Ok(None);
     }
     for device in &devices {
-        let Some(stream) = device.streams.iter().find(|stream| source_ref(&device.role, stream) == *source) else { continue };
+        let Some(stream) = device.streams.iter().find(|stream| source_ref(&device.role, stream) == *source) else {
+            continue;
+        };
         let readings = readings_of(process, device, stream).ok_or(CallError::Api(SessionError::NoReading))?;
         let kept = device.sound.as_ref().map_or(Kept::Tracks, |sound| Kept::Takes(Some(Arc::clone(sound))));
         return Ok(Some(Input { readings, kept }));
@@ -137,7 +131,11 @@ async fn bound_key(process: &Arc<Process>, cx: &CallContext, source: &SourceRefO
 
 /// Whether a reading may take `time`, argument `arg` of the call.
 fn within_limits(time: Millis<u32>, arg: u8) -> Reply<()> {
-    if (READING_MIN..=READING_MAX).contains(&time) { Ok(()) } else { Err(invalid(arg, EVERY)) }
+    if (READING_MIN..=READING_MAX).contains(&time) {
+        Ok(())
+    } else {
+        Err(invalid(arg, EVERY))
+    }
 }
 
 /// Why an input is not read or set, as the command answers.
@@ -182,8 +180,10 @@ impl sw_session_api::inputs::Inputs for InputsLevel<'_> {
         }
         let (owner, own) = (Arc::clone(process), process.session(cx));
         let tasks = Arc::clone(&own.tasks);
-        let told = blocking(&*tasks, RECORDINGS, move || told.into_iter().map(|one| with_recording(&owner, &own, one)).collect::<Vec<_>>())
-            .await?;
+        let told = blocking(&*tasks, RECORDINGS, move || {
+            told.into_iter().map(|one| with_recording(&owner, &own, one)).collect::<Vec<_>>()
+        })
+        .await?;
         Ok(MaxLen::new(told).expect("checked against SOURCES_MAX"))
     }
 
@@ -247,7 +247,9 @@ async fn open_inputs(process: &Arc<Process>, cx: &CallContext) -> Vec<(InputInfo
     for device in streaming(process, cx).await {
         let when_back = process.inputs.when_back(&device_key(process, &device.role));
         for stream in &device.streams {
-            let Some(readings) = readings_of(process, &device, stream) else { continue };
+            let Some(readings) = readings_of(process, &device, stream) else {
+                continue;
+            };
             let kept = device.sound.as_ref().map_or(Kept::Tracks, |sound| Kept::Takes(Some(Arc::clone(sound))));
             match readings.info().await {
                 Ok(info) => told.push((InputInfoOwned { when_back, ..info }, kept)),
@@ -338,12 +340,13 @@ struct Follower {
 }
 
 impl Follower {
-    fn new(process: &Arc<Process>, cx: CallContext, source: SourceRefOwned, ask: Ask) -> Self {
+    fn new(process: &Arc<Process>, mut cx: CallContext, source: SourceRefOwned, ask: Ask) -> Self {
+        // the readings go on past the time the call had
+        cx.deadline = None;
         let now = process.clock.now();
         Self {
             process: Arc::downgrade(process),
-            // the readings go on past the time the call had
-            cx: CallContext { deadline: None, ..cx },
+            cx,
             source,
             ask,
             readings: None,

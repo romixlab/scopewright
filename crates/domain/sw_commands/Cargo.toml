@@ -85,6 +85,8 @@ ww_uart = { workspace = true, features = ["std"] }
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 # a sound card's take: its run read back for its span (DEV-19)
 eventfull_audio_record = { workspace = true }
+# what a running take holds: its length and its gaps (REC-17)
+eventfull_audio_in = { workspace = true }
 # sound files opened as tapes (FILE-2); the browser opens no files by path
 sw_sound = { workspace = true }
 # a sound card's stream recorded onto a run of its own (DEV-19)

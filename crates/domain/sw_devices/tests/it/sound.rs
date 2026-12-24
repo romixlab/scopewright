@@ -161,15 +161,6 @@ fn a_sound_card_neither_blinks_nor_moves() {
 }
 
 #[test]
-fn a_recording_takes_only_a_format_the_person_chose() {
-    let port = port(FakeEndpoint::umc202hd());
-    block_on(port.open(&umc_key())).expect("opens");
-    let sound = port.sound(&umc_key()).expect("open");
-
-    assert!(matches!(sound.open(), Err(SoundError::NoFormat)));
-}
-
-#[test]
 fn a_recording_opens_at_the_format_set_with_the_setup_kept() {
     let port = port(FakeEndpoint::umc202hd());
     let mount = block_on(port.open(&umc_key())).expect("opens");

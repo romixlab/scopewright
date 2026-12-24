@@ -111,8 +111,7 @@ fn settings(ui: &mut Ui, drawn: &mut Drawn<'_>, settings: &[&SourceInfoOwned]) -
 
 /// Those of `sources` that a fold leaves in view: what is ticked, and what records.
 fn kept<'a>(drawn: &Drawn<'_>, sources: &[&'a SourceInfoOwned]) -> Vec<&'a SourceInfoOwned> {
-    let is_kept =
-        |source: &SourceInfoOwned| drawn.shown.records(&source.source) || drawn.view.ticked.contains(&Key::of(&source.source));
+    let is_kept = |source: &SourceInfoOwned| drawn.shown.records(&source.source) || drawn.view.ticked.contains(&Key::of(&source.source));
     sources.iter().copied().filter(|source| is_kept(source)).collect()
 }
 

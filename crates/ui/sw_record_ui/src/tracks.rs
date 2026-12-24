@@ -6,8 +6,8 @@ use crate::parts::Input;
 use egui::Ui;
 use sw_api::sw_session_api::{SourceTakesOwned, TakeOnto, TakeSpread};
 use sw_panels::{NEW_TRACKS, SAME_TRACKS, TRACK_EACH, TRACKS};
+use ve_theme::Tip;
 use ve_theme::props::{PropertyRow, Segmented};
-use ve_theme::{Tip, UiExt as _};
 use ww_si::Count;
 use ww_si::units::Channel;
 
@@ -21,7 +21,9 @@ const ONE_TICKED: &str = "Only one channel is ticked";
 pub(crate) fn tracks(ui: &mut Ui, input: Input<'_>) -> Option<Ask> {
     let takes = input.source.takes.as_ref()?;
     let mut layout = takes.layout.clone();
-    Tip::new(TRACKS).text("The tracks the next recording of this input goes onto").show(ui.strong(TRACKS));
+    Tip::new(TRACKS)
+        .text("The tracks the next recording of this input goes onto")
+        .show(ui.strong(TRACKS));
     if takes.channels.is_some_and(|channels| channels.get() > 1) {
         let why = input.off.or((ticked(takes).get() < 2).then_some(ONE_TICKED));
         PropertyRow::new("Channels")

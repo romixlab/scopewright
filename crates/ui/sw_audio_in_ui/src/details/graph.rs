@@ -93,8 +93,16 @@ fn graph_marks(ui: &Ui, scale: &Scale) {
     let small = egui::TextStyle::Small.resolve(ui.style());
     let (rect, below) = (scale.rect, scale.rect.bottom() + TIMES_HEIGHT / 2.0);
     let marks = [
-        (rect.left_top() + vec2(t.space.xs, 0.0), egui::Align2::LEFT_TOP, format!("{} ppm", words::signed(scale.high, 0))),
-        (rect.left_bottom() + vec2(t.space.xs, 0.0), egui::Align2::LEFT_BOTTOM, format!("{} ppm", words::signed(scale.low, 0))),
+        (
+            rect.left_top() + vec2(t.space.xs, 0.0),
+            egui::Align2::LEFT_TOP,
+            format!("{} ppm", words::signed(scale.high, 0)),
+        ),
+        (
+            rect.left_bottom() + vec2(t.space.xs, 0.0),
+            egui::Align2::LEFT_BOTTOM,
+            format!("{} ppm", words::signed(scale.low, 0)),
+        ),
         (pos2(rect.left(), below), egui::Align2::LEFT_CENTER, "0:00".to_owned()),
         (pos2(rect.right(), below), egui::Align2::RIGHT_CENTER, clock_time(scale.span)),
     ];

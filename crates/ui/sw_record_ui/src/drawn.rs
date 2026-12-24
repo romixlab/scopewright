@@ -3,8 +3,8 @@
 use crate::model::{Key, Shown};
 use crate::parts::Parts;
 use crate::verdict::Heard;
+use crate::wide::Wide;
 use std::collections::{BTreeMap, BTreeSet};
-use sw_api::sw_api_types::SessionTime;
 use sw_api::sw_session_api::SourceInfoOwned;
 use sw_settings::RecordSettings;
 
@@ -28,6 +28,8 @@ pub(crate) struct View {
     pub(crate) take_over: BTreeSet<Key>,
     /// What was heard of each input since the panel follows it.
     pub(crate) heard: BTreeMap<Key, Heard>,
+    /// What the wide view keeps beside the selection.
+    pub(crate) wide: Wide,
 }
 
 /// One frame of the panel, as every part draws from it.
@@ -40,8 +42,6 @@ pub(crate) struct Drawn<'a> {
     pub(crate) parts: &'a mut Parts,
     /// The settings of the loudness zone and of the peak's hold.
     pub(crate) settings: RecordSettings,
-    /// The session time of the frame.
-    pub(crate) now: SessionTime,
     /// Whether a command of the panel is on its way: Record and Stop wait for it.
     pub(crate) busy: bool,
 }

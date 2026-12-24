@@ -2,7 +2,9 @@
 //! a real hub.
 
 mod demo;
+mod listen;
 mod sound;
+mod stream_readings;
 mod streams;
 mod takes;
 mod ww_hub;

@@ -37,11 +37,16 @@ impl Numbers {
             return None;
         }
         let value = item_type_at(api, &stream.path)?.clone();
-        let SeriesShape::Channels(channels) = api.series_shape(&value).ok()? else { return None };
+        let SeriesShape::Channels(channels) = api.series_shape(&value).ok()? else {
+            return None;
+        };
         if usize::try_from(channels).ok()? > READING_CHANNELS_MAX {
             return None;
         }
-        let batched = item_at(api, &stream.path)?.kind.as_stream_fn().filter(|stream| stream.batched == Some(Batching::Timed));
+        let batched = item_at(api, &stream.path)?
+            .kind
+            .as_stream_fn()
+            .filter(|stream| stream.batched == Some(Batching::Timed));
         let timed = match batched {
             Some(stream) => Some(stream.path_item_ty(api).ok()?),
             None => None,
@@ -57,8 +62,12 @@ impl Numbers {
             return Vec::new();
         };
         if timed.is_some() {
-            let ValueOwned::Struct { fields: FieldsValueOwned::Named(fields) } = value else { return Vec::new() };
-            let Some((_, inner)) = fields.into_iter().find(|(name, _)| name == VALUE) else { return Vec::new() };
+            let ValueOwned::Struct { fields: FieldsValueOwned::Named(fields) } = value else {
+                return Vec::new();
+            };
+            let Some((_, inner)) = fields.into_iter().find(|(name, _)| name == VALUE) else {
+                return Vec::new();
+            };
             value = inner;
         }
         let mut numbers = Vec::new();
@@ -260,14 +269,23 @@ impl Sums {
         if self.channels.iter().all(Option::is_none) {
             return Vec::new();
         }
-        self.channels.iter_mut().map(|channel| channel.as_mut().map_or_else(no_value, |sum| sum.take(sent, now))).collect()
+        self.channels
+            .iter_mut()
+            .map(|channel| channel.as_mut().map_or_else(no_value, |sum| sum.take(sent, now)))
+            .collect()
     }
 }
 
 /// A channel without a value beside others that have one: not a number, so that the others keep their places.
 fn no_value() -> ChannelReadingOwned {
     let none = || quantity(f64::NAN, &ratio());
-    ChannelReadingOwned::Value { lowest: none(), highest: none(), average: none(), held: none(), over: Count::new(0) }
+    ChannelReadingOwned::Value {
+        lowest: none(),
+        highest: none(),
+        average: none(),
+        held: none(),
+        over: Count::new(0),
+    }
 }
 
 /// The numbers of one channel since the last reading, and its highest values of the last seconds.

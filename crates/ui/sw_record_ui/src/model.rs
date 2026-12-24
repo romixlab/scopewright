@@ -1,11 +1,11 @@
 //! What the panel shows, read through the command API, and the commands it sends: every one through the gate on the
 //! window's connection, as the person at it.
 
+use crate::empty::Nothing;
 use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
-use std::sync::Arc;
 use sw_api::Caller;
-use sw_api::sw_api_types::{SessionTime, SourceRefOwned, TimeRange};
+use sw_api::sw_api_types::{SourceRefOwned, TimeRange};
 use sw_api::sw_capture_api::{CaptureState, RECORD_SOURCES_MAX, RecordOntoOwned, RecordSpecOwned};
 use sw_api::sw_devices_api::HubError;
 use sw_api::sw_session_api::{ChangeKind, DiskLeftOwned, InputFormat, InputInfoOwned, SourceInfoOwned, TakeLayoutOwned, WhenBack};
@@ -14,9 +14,6 @@ use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
 use ww_si::Count;
 use ww_si::units::Byte;
-
-/// The session clock: what the panel counts a recording's length from.
-pub type Now = Arc<dyn Fn() -> SessionTime + Send + Sync>;
 
 /// An input as the panel keeps it: its role and its path on the device.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -54,6 +51,8 @@ pub(crate) struct Shown {
     pub(crate) disk_unread: Option<String>,
     /// The names the person gave the devices, by role; a device without one has no entry.
     pub(crate) labels: BTreeMap<String, String>,
+    /// What stands in the way of sound cards, told while there is no input.
+    pub(crate) nothing: Nothing,
 }
 
 impl Shown {
@@ -150,7 +149,17 @@ pub(crate) fn read(api: Caller) -> impl Future<Output = Result<Done, Failed>> + 
         let recorded = api.capture().recorded(&cx).await?.into_inner().iter().map(Key::of).collect();
         let (disk_left, disk_unread) = disk_left(&api).await?;
         let labels = labels(&api).await?;
-        Ok(Done::Read(Shown { sources, inputs, state, recorded, disk_left, disk_unread, labels }))
+        let nothing = nothing(&api).await?;
+        Ok(Done::Read(Shown {
+            sources,
+            inputs,
+            state,
+            recorded,
+            disk_left,
+            disk_unread,
+            labels,
+            nothing,
+        }))
     }
 }
 
@@ -183,6 +192,15 @@ async fn labels(api: &Caller) -> Result<BTreeMap<String, String>, Failed> {
     };
     let named = devices.into_iter().filter_map(|device| Some((device.role?, device.label?)));
     Ok(named.map(|(role, label)| (role.0.as_str().to_owned(), label.as_str().to_owned())).collect())
+}
+
+/// What stands in the way of the sound cards; nothing known without a hub.
+async fn nothing(api: &Caller) -> Result<Nothing, Failed> {
+    match api.hub().sources(&api.cx()).await {
+        Ok(sources) => Ok(Nothing::of(&sources.sound)),
+        Err(CallError::Api(HubError::NoHub) | CallError::Unavailable(_)) => Ok(Nothing::default()),
+        Err(error) => Err(error.into()),
+    }
 }
 
 /// Sends `ask`.

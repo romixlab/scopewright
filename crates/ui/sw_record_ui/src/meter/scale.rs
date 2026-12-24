@@ -35,9 +35,11 @@ impl Scale {
     // spirit-level: allow(exact-units-plain-number) the unit is the input's, known only when it runs
     pub(super) fn of(told: Option<&InputScaleOwned>, given: Option<&ChannelReadingOwned>, seen: f64) -> Self {
         match (told, given) {
-            (Some(InputScaleOwned::Range { low, high }), _) => {
-                Self::Value { low: low.to_f64(), high: high.to_f64(), unit: high.unit.to_string() }
-            }
+            (Some(InputScaleOwned::Range { low, high }), _) => Self::Value {
+                low: low.to_f64(),
+                high: high.to_f64(),
+                unit: high.unit.to_string(),
+            },
             (Some(InputScaleOwned::Items), _) | (_, Some(ChannelReadingOwned::Items { .. })) => {
                 Self::Items { high: round_up(seen.max(10.0)) }
             }
@@ -95,7 +97,11 @@ impl Scale {
         let written = format!("{value:.digits$}", digits = self.decimals());
         // no minus before a zero
         let is_zero = written.chars().all(|c| matches!(c, '-' | '0' | '.'));
-        if is_zero { written.replace('-', "") } else { written.replace('-', "−") }
+        if is_zero {
+            written.replace('-', "")
+        } else {
+            written.replace('-', "−")
+        }
     }
 
     /// The widest number of this scale.
@@ -151,7 +157,11 @@ fn round_up(value: f64) -> f64 {
         return 1.0;
     }
     let decade = 10_f64.powf(value.log10().floor());
-    [1.0, 2.0, 5.0].into_iter().map(|step| step * decade).find(|top| *top >= value).unwrap_or(10.0 * decade)
+    [1.0, 2.0, 5.0]
+        .into_iter()
+        .map(|step| step * decade)
+        .find(|top| *top >= value)
+        .unwrap_or(10.0 * decade)
 }
 
 #[cfg(test)]

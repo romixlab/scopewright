@@ -1,8 +1,9 @@
 //! The panel: what it reads and sends, and which of its parts draws.
 
 use crate::drawn::{Drawn, View};
+use crate::empty::Way;
 use crate::follow::Follow;
-use crate::model::{Ask, Done, Key, Now, Shown};
+use crate::model::{Ask, Done, Key, Shown};
 use crate::parts::{InputParts, Parts};
 use crate::{empty, header, list, model, wide};
 use egui::{ScrollArea, Ui};
@@ -28,7 +29,6 @@ const RETRY: Millis<u32> = Millis::new(1_000);
 /// The Record panel.
 pub struct RecordPanel {
     api: Api,
-    now: Now,
     settings: RecordSettings,
     parts: Parts,
     feed: Feed<Done, Failed, Changes>,
@@ -38,16 +38,16 @@ pub struct RecordPanel {
     read_error: Option<String>,
     /// What the last command that failed came to, shown until the next one succeeds.
     failed: Option<String>,
+    /// Where the last click in the empty panel leads, until the host takes it.
+    way: Option<Way>,
 }
 
 impl RecordPanel {
-    /// A panel over `api`, the command API behind its gate, counting a recording's length by the session clock `now`,
-    /// with what each kind of input adds as `parts`.
-    pub fn new(api: Api, now: Now, parts: Vec<Box<dyn InputParts>>) -> Self {
+    /// A panel over `api`, the command API behind its gate, with what each kind of input adds as `parts`.
+    pub fn new(api: Api, parts: Vec<Box<dyn InputParts>>) -> Self {
         Self {
             feed: sw_panels::following(api.clone(), model::shows),
             api,
-            now,
             settings: RecordSettings::default(),
             parts: Parts::new(parts),
             follow: Follow::default(),
@@ -55,6 +55,7 @@ impl RecordPanel {
             view: View::default(),
             read_error: None,
             failed: None,
+            way: None,
         }
     }
 
@@ -68,6 +69,11 @@ impl RecordPanel {
         let key = Key::of(input);
         self.view.folded.remove(&key.role);
         self.view.selected = Some(key);
+    }
+
+    /// Where a click of the last frame leads outside the panel, once: the host opens it.
+    pub fn take_way(&mut self) -> Option<Way> {
+        self.way.take()
     }
 
     /// Reads when something changed and takes the answers of finished commands; never blocks. A host calls it each
@@ -97,11 +103,11 @@ impl RecordPanel {
             view: &mut self.view,
             parts: &mut self.parts,
             settings: self.settings,
-            now: (self.now)(),
             busy,
         };
         let ask = if shown.sources.is_empty() {
-            empty::empty(ui)
+            self.way = empty::empty(ui, &shown.nothing).or(self.way);
+            None
         } else {
             inputs(ui, &mut drawn)
         };

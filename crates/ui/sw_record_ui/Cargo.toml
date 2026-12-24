@@ -17,16 +17,22 @@ sw_api = { workspace = true, features = ["local"] }
 sw_panels = { workspace = true }
 # the settings of the loudness zone and of the peak's hold
 sw_settings = { workspace = true }
+# the levels, a stream the panel polls each frame
+futures-lite = { workspace = true }
 # the feed of the panel's reads and commands
 ve_basics = { workspace = true }
 ve_theme = { workspace = true, features = ["icons"] }
 wire_weaver = { workspace = true, features = ["std"] }
 ww_api = { workspace = true, features = ["std"] }
-ww_si = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["information", "std", "time"] }
 
 [dev-dependencies]
 egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
+# sound cards in memory, plugged in and taken by another program
+eventfull_audio_in = { workspace = true, features = ["fakes"] }
 sw_record_testkit = { workspace = true }
+# what the fake bus sends
+ww_uart = { workspace = true, features = ["std"] }
 sw_ui_testkit = { workspace = true }
 # the brand faces in the snapshots, which the app installs itself
 ve_theme = { workspace = true, features = ["fonts"] }
