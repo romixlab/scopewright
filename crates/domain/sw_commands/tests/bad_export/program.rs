@@ -123,7 +123,7 @@ fn send(bytes: &[u8]) -> bool {
 }
 
 fn flood() -> ! {
-    let junk = [0x5a; FLOOD_LEN];
+    let junk = vec![0x5a; FLOOD_LEN];
     while send(&junk) {
         // the app keeps the end of it only
         std::io::stderr().write_all(&junk).ok();

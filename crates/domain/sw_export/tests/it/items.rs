@@ -112,7 +112,9 @@ impl Read {
     }
 
     fn names(&self) -> Vec<&str> {
-        let ShapeOwned::Table { columns, .. } = &self.track.shape else { panic!("a table") };
+        let ShapeOwned::Table { columns, .. } = &self.track.shape else {
+            panic!("a table")
+        };
         columns.iter().map(|column| column.name.as_str()).collect()
     }
 
@@ -168,7 +170,10 @@ fn a_transaction_has_its_fields_and_a_nak_says_so() {
     assert_eq!(given.texts("outcome"), [some("done"), some("NACK on the address")]);
     assert_eq!(given.bytes("read"), [Some(vec![0x71]), None], "bytes, and none where none were read");
     let others = given.texts("Other fields");
-    assert!(others[0].is_none() && others[1].as_deref().is_some_and(|text| text.starts_with("read=none of ")), "{others:?}");
+    assert!(
+        others[0].is_none() && others[1].as_deref().is_some_and(|text| text.starts_with("read=none of ")),
+        "{others:?}"
+    );
     assert_eq!(given.bytes("Raw"), [None, None], "both decode");
 }
 
@@ -176,7 +181,9 @@ fn a_transaction_has_its_fields_and_a_nak_says_so() {
 fn the_ends_are_marked_as_times() {
     let (captures, track) = session(&calls(), &[(10, 20, read(I2cOutcomeOwned::Done, vec![1]))]);
     let given = Read::of(&captures, &items(track, None), &describers());
-    let ShapeOwned::Table { columns, .. } = &given.track.shape else { panic!("a table") };
+    let ShapeOwned::Table { columns, .. } = &given.track.shape else {
+        panic!("a table")
+    };
     let roles: Vec<Role> = columns.iter().take(3).map(|column| column.role).collect();
     assert_eq!(roles, [Role::Start, Role::End, Role::Value]);
 }
@@ -226,7 +233,11 @@ fn an_item_of_an_unknown_type_keeps_its_time_and_its_bytes() {
     assert_eq!(given.column("Start").values, ValuesOwned::I64(vec![10, 20]));
     assert_eq!(given.texts("Text"), [some("cafe"), some("")]);
     assert_eq!(given.bytes("Raw"), [Some(vec![0xCA, 0xFE]), Some(vec![])]);
-    assert!(matches!(given.fact("Fields"), Some(ScalarOwned::Text(why)) if why.contains("not known")), "{:?}", given.track.facts);
+    assert!(
+        matches!(given.fact("Fields"), Some(ScalarOwned::Text(why)) if why.contains("not known")),
+        "{:?}",
+        given.track.facts
+    );
 }
 
 #[test]

@@ -24,7 +24,7 @@ pub(super) struct Places {
     /// `modules` in the person's folder.
     person: PathBuf,
     /// The app's own folder for the list and the running programs.
-    own: PathBuf,
+    pub(super) own: PathBuf,
 }
 
 impl Places {

@@ -185,7 +185,11 @@ fn told_cell(kind: FieldKind, value: &FieldValue) -> FieldCell {
 /// `fields` in one text, each as `name=value`; empty for none.
 fn listed<'a>(fields: impl Iterator<Item = (&'a str, impl Display)>) -> FieldCell {
     let texts: Vec<String> = fields.map(|(name, value)| format!("{name}={value}")).collect();
-    if texts.is_empty() { FieldCell::Empty } else { FieldCell::Text(texts.join(FIELDS_SEPARATOR)) }
+    if texts.is_empty() {
+        FieldCell::Empty
+    } else {
+        FieldCell::Text(texts.join(FIELDS_SEPARATOR))
+    }
 }
 
 #[cfg(test)]

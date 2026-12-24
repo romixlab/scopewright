@@ -96,7 +96,11 @@ const LABEL_CHARS_MAX: usize = 40;
 /// One sentence on the program called `label`: `why`, and the end of what it `said`.
 fn told(label: &str, why: &str, said: &str) -> String {
     let said = last_lines(said);
-    let last = if said.is_empty() { String::new() } else { format!(". It said last: {said}") };
+    let last = if said.is_empty() {
+        String::new()
+    } else {
+        format!(". It said last: {said}")
+    };
     let label: String = plain(label).chars().take(LABEL_CHARS_MAX).collect();
     format!("{label}: {}{last}", plain(why))
 }

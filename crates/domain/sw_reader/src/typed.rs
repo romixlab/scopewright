@@ -109,7 +109,11 @@ struct Walk<'a> {
 
 impl Walk<'_> {
     fn add(&mut self, place: Place, ty: &TypeOwned, (kind, unit, form): Held) {
-        let name = if place.name.is_empty() { ItemField::WHOLE.to_owned() } else { place.name };
+        let name = if place.name.is_empty() {
+            ItemField::WHOLE.to_owned()
+        } else {
+            place.name
+        };
         let column = FieldColumn { name, unit, about: place.about, kind };
         self.found.push((column, Typed { steps: place.steps, form, ty: ty.clone() }));
     }

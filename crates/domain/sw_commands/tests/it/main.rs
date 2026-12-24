@@ -17,6 +17,7 @@ mod defined;
 mod demo;
 mod derived;
 mod edits;
+mod export_modules;
 mod exports;
 mod files;
 mod filter;

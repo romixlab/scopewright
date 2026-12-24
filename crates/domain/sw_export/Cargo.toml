@@ -15,8 +15,15 @@ eventfull_export_host = { workspace = true }
 # the kit of the module that is part of the app, and the wording of its cells, which a preview shares
 eventfull_export_module = { workspace = true }
 # the formats of that module
+eventfull_export_can = { workspace = true }
+eventfull_export_json = { workspace = true }
+eventfull_export_npy = { workspace = true }
+eventfull_export_sound = { workspace = true }
 eventfull_export_text = { workspace = true }
+eventfull_export_vcd = { workspace = true }
 eventfull_export_xlsx = { workspace = true }
+# a quantity's unit as text
+eventfull_field = { workspace = true }
 eventfull_module_api = { workspace = true, features = ["std"] }
 # the settings of a module's groups, merged over their layers
 eventfull_module_host = { workspace = true }
@@ -28,8 +35,11 @@ serde_json = { workspace = true }
 sw_api_types = { workspace = true, features = ["std"] }
 sw_can = { workspace = true }
 sw_capture = { workspace = true }
+sw_describe = { workspace = true }
 sw_items = { workspace = true, features = ["std"] }
 sw_jobs = { workspace = true }
+# the columns of an item type and its values
+sw_reader = { workspace = true }
 sw_session_api = { workspace = true, features = ["std"] }
 sw_settings = { workspace = true }
 sw_sound = { workspace = true }
@@ -45,8 +55,10 @@ ww_tape = { workspace = true, features = ["std"] }
 [dev-dependencies]
 # reads the workbook back, so the round trip is checked by another implementation
 calamine = { workspace = true }
+sw_i2c = { workspace = true }
 sw_sound_testkit = { workspace = true }
 tempfile = { workspace = true }
+ww_i2c = { workspace = true, features = ["std"] }
 ww_version = { workspace = true, features = ["std"] }
 
 [lints]

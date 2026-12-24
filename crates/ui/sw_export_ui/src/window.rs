@@ -433,6 +433,10 @@ impl ExportWindow {
         ui.add_space(space.s);
         self.path_ui(ui, api, (label, extension));
         ui.add_space(space.s);
+        let Some(loaded) = &self.loaded else { return };
+        let Some(format) = loaded.formats.iter().find(|format| format.id.as_str() == self.format) else {
+            return;
+        };
         match &self.preview {
             Some(Ok(preview)) => preview::show(ui, preview, (&loaded.groups, format)),
             Some(Err(error)) => {

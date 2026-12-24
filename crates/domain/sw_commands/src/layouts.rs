@@ -119,7 +119,12 @@ impl<'a> LayoutsArea<'a> {
         let me = self.process.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
         std::fs::create_dir_all(files.folders.layouts()).map_err(|e| api(LayoutsError::Io(e), 0))?;
         let reach = (self.process.actors.reach_of(connection(cx)), access);
-        sw_actors::confine(me.kind, reach, &files.folders.layouts(), path).map_err(|_refused| CallError::Api(LayoutError::PathRefused))
+        let refused = || CallError::Api(LayoutError::PathRefused);
+        let file = sw_actors::confine(me.kind, reach, &files.folders.layouts(), path).map_err(|_refused| refused())?;
+        if me.kind != sw_api_types::ActorKind::Person && crate::export_modules::closed(&files.folders, &file) {
+            return Err(refused());
+        }
+        Ok(file)
     }
 
     /// Notes that the layouts changed, and tells the view of each session the name of the current one.

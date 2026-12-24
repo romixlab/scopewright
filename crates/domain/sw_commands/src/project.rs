@@ -297,7 +297,9 @@ pub(crate) fn file_named(
         let named = Path::new(path).with_extension(extension);
         file = confined(named.to_str().expect("a path made of text and the extension is text"))?;
     }
-    if me.kind != sw_api_types::ActorKind::Person && sw_actors::lies_in(&folders.untitled(), &file).map_err(refused)? {
+    if me.kind != sw_api_types::ActorKind::Person
+        && (sw_actors::lies_in(&folders.untitled(), &file).map_err(refused)? || crate::export_modules::closed(folders, &file))
+    {
         return Err(CallError::Api(SessionError::PathRefused));
     }
     Ok(file)

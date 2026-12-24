@@ -191,7 +191,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 
 - 🚧 [GPIO-1 Pin table](features/gpio/GPIO-1-pin-table.md): Mode, level, pull and speed per pin, read and set.
 - 🚧 [GPIO-2 Edges on the timeline](features/gpio/GPIO-2-edges-on-the-timeline.md): GPIO pin edges are recorded and drawn on the timeline.
-- 📋 [GPIO-3 Export levels as VCD](features/gpio/GPIO-3-vcd-export.md): The levels of pins are written as a VCD file, which GTKWave and other logic viewers open.
+- ✅ [GPIO-3 Export levels as VCD](features/gpio/GPIO-3-vcd-export.md): The levels of pins are written as a VCD file, which GTKWave and other logic viewers open.
 
 ## ADC (`ADC`)
 
@@ -296,7 +296,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 
 - 📋 [CAN-1 CAN](features/can/CAN-1-can.md): CAN frames show on the timeline, can be sent, and decode through DBC files. `later`
 - ✅ [CAN-2 CAN frame track](features/can/CAN-2-can-frame-track.md): CAN frames as an events track with ID, flags and payload; the domain half of CAN-1.
-- 📋 [CAN-3 Export a CAN log](features/can/CAN-3-can-log-export.md): CAN tracks are written as a log other CAN programs open and replay, as candump, ASC or pcapng.
+- ✅ [CAN-3 Export a CAN log](features/can/CAN-3-can-log-export.md): CAN tracks are written as a log other CAN programs open and replay, as candump, ASC or pcapng.
 
 ## Files (`FILE`)
 
@@ -315,8 +315,8 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [FILE-13 Dated and undated runs](features/file/FILE-13-dated-and-undated-runs.md): A run is dated, by its file or its device, or undated.
 - ✅ [FILE-14 Rename a project from its tab](features/file/FILE-14-rename-a-project-from.md): Double-click on a project tab (or F2) edits its name in place, Enter keeps, Esc drops; the timeline's title shows the project's name.
 - ✅ [FILE-15 Exports](features/file/FILE-15-exports.md): What a view shows is written to a file of other programs, exactly, by command and window; the Spectrum is first.
-- 📋 [FILE-16 Export a series](features/file/FILE-16-series-export.md): A numeric track is written to a file, exactly, as CSV, Excel or tab-separated text, and as sound or NPY.
-- 📋 [FILE-17 Export items](features/file/FILE-17-items-export.md): Any track of items is written to a file, a row per item with a column per field, as CSV, Excel or JSON.
+- ✅ [FILE-16 Export a series](features/file/FILE-16-series-export.md): A numeric track is written to a file, exactly, as CSV, Excel or tab-separated text, and as sound or NPY.
+- ✅ [FILE-17 Export items](features/file/FILE-17-items-export.md): Any track of items is written to a file, a row per item with a column per field, as CSV, Excel or JSON.
 
 ## Network (`NET`)
 

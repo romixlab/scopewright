@@ -132,6 +132,7 @@ fn config_show_names_the_origin_of_each_value() {
         "timeline.fold_lanes = true  # default".to_owned(),
         "timeline.folded_height = 22  # default".to_owned(),
         "exports.groups = {}  # default".to_owned(),
+        "exports.answer_max = 60  # default".to_owned(),
     ];
     assert_eq!(out.lines().collect::<Vec<_>>(), expected, "{out}");
 }

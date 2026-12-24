@@ -144,10 +144,7 @@ struct Has {
 impl Has {
     fn of(def: &TrackDefOwned) -> Self {
         match &def.kind {
-            TrackKindOwned::Events(EventsDef { ends, flags }) => Self {
-                ends: !matches!(ends, Ends::Instants),
-                flags: *flags,
-            },
+            TrackKindOwned::Events(EventsDef { ends, flags }) => Self { ends: !matches!(ends, Ends::Instants), flags: *flags },
             _ => Self { ends: true, flags: false },
         }
     }
@@ -248,7 +245,11 @@ impl Items {
             row.push(if flags.is_empty() { Cell::Empty } else { Cell::Text(&flags) });
         }
         row.extend(fields.iter().map(cell));
-        row.push(if value.is_decoded() { Cell::Empty } else { Cell::Bytes(&item.payload) });
+        row.push(if value.is_decoded() {
+            Cell::Empty
+        } else {
+            Cell::Bytes(&item.payload)
+        });
         self.rows.push(&row)?;
         Ok(())
     }
@@ -256,7 +257,11 @@ impl Items {
 
 /// Where an item of `span` ends; not recorded for one still open.
 fn end(span: TickSpan) -> Cell<'static> {
-    if span.end().0 > NO_END { Cell::NotRecorded } else { Cell::Time(span.end().0) }
+    if span.end().0 > NO_END {
+        Cell::NotRecorded
+    } else {
+        Cell::Time(span.end().0)
+    }
 }
 
 /// The line of `item`; of one that does not decode the start of its bytes.
@@ -272,7 +277,13 @@ fn line(item: &ItemValue<'_>) -> String {
 /// The names of the set `flags`; one without a name is told by its bit.
 fn flag_names(flags: u32) -> String {
     let set = (0..u32::BITS).map(|bit| (bit, 1_u32 << bit)).filter(|(_, mask)| flags & mask != 0);
-    let name = |(bit, mask)| if mask == END_ESTIMATED { END_FIELD.to_owned() } else { format!("bit {bit}") };
+    let name = |(bit, mask)| {
+        if mask == END_ESTIMATED {
+            END_FIELD.to_owned()
+        } else {
+            format!("bit {bit}")
+        }
+    };
     set.map(name).collect::<Vec<_>>().join(", ")
 }
 

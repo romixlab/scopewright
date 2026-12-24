@@ -4,6 +4,7 @@ use crate::{chosen, on, origin, write};
 use core::num::{NonZeroU16, NonZeroU32};
 use sw_api_types::{SessionTime, TimeRange, TrackRef};
 use sw_capture::{Captures, SeriesTrack, Tick, TrackHints};
+use sw_describe::Describers;
 use sw_export::api::{DataOwned, ShapeOwned, Stored, TrackOwned, ValuesOwned};
 use sw_export::{OpenError, Opened, open};
 use sw_session_api::{ExportRefused, ExportWhatOwned, SeriesExportOwned};
@@ -68,7 +69,7 @@ fn asked(track: TrackRef, span: Option<(i64, i64)>, channels: &[u16]) -> ExportW
 }
 
 fn opened(captures: &Captures, what: &ExportWhatOwned) -> Opened {
-    open(captures, what, &origin()).expect("samples")
+    open(captures, what, &origin(), &Describers::default()).expect("samples")
 }
 
 /// Every block of `opened`: the frames missing before it, and its values.
@@ -167,6 +168,6 @@ fn runs_of_different_rates_are_refused() {
     let fast = shape(1, Element::I16, 2 * RATE, Magnitude::ONE);
     let track = record::<i16>(&captures, &slow, &[(0, &[1, 2])]);
     record::<i16>(&captures, &fast, &[(100 * PERIOD_NS, &[3, 4])]);
-    let why = open(&captures, &asked(track, None, &[]), &origin()).err();
+    let why = open(&captures, &asked(track, None, &[]), &origin(), &Describers::default()).err();
     assert!(matches!(why, Some(OpenError::Refused(ExportRefused::MixedRates))), "{why:?}");
 }

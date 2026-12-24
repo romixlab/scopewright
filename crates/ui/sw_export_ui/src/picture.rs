@@ -126,7 +126,13 @@ pub struct PictureWindow {
 impl PictureWindow {
     /// The window that asks how a picture of `request` is made.
     pub fn new(request: PictureRequest) -> Self {
-        let side = |points: f32| if points.is_finite() { points.round().clamp(SIDE_MIN, PICTURE_SIDE_MAX as f32) } else { SIDE_MIN };
+        let side = |points: f32| {
+            if points.is_finite() {
+                points.round().clamp(SIDE_MIN, PICTURE_SIDE_MAX as f32)
+            } else {
+                SIDE_MIN
+            }
+        };
         Self {
             format: Format::Png,
             look: Look::Shown,
@@ -342,18 +348,36 @@ impl PictureWindow {
             self.confirmed = None;
         }
         if self.format == Format::Svg {
-            hint(ui, "Waveforms and spectrograms the GPU draws, images and icons are pictures inside the SVG, at the scale below.");
+            hint(
+                ui,
+                "Waveforms and spectrograms the GPU draws, images and icons are pictures inside the SVG, at the scale below.",
+            );
         }
         PropertyRow::new("Size").tooltip("How much room the view is laid out in").inline().show(ui, |ui| {
             let range = f64::from(SIDE_MIN)..=f64::from(PICTURE_SIDE_MAX);
             let width = ScalarField::new(&mut self.points.x).unit("pt").decimals(0).speed(1.0).range(range.clone());
-            ui.add(width.width(NUMBER_WIDTH).tooltip("Width of the view, in points of 1/96 inch").id_salt("sw_export_ui.picture.width"));
+            ui.add(
+                width
+                    .width(NUMBER_WIDTH)
+                    .tooltip("Width of the view, in points of 1/96 inch")
+                    .id_salt("sw_export_ui.picture.width"),
+            );
             let height = ScalarField::new(&mut self.points.y).unit("pt").decimals(0).speed(1.0).range(range);
-            ui.add(height.width(NUMBER_WIDTH).tooltip("Height of the view, in points of 1/96 inch").id_salt("sw_export_ui.picture.height"));
+            ui.add(
+                height
+                    .width(NUMBER_WIDTH)
+                    .tooltip("Height of the view, in points of 1/96 inch")
+                    .id_salt("sw_export_ui.picture.height"),
+            );
         });
         PropertyRow::new("Scale").tooltip("How fine the pixels are").inline().show(ui, |ui| {
             let scale = ScalarField::new(&mut self.scale).unit("×").decimals(1).speed(0.05).range(SCALES);
-            ui.add(scale.width(NUMBER_WIDTH).tooltip("Pixels per point; 2 is sharp in print").id_salt("sw_export_ui.picture.scale"));
+            ui.add(
+                scale
+                    .width(NUMBER_WIDTH)
+                    .tooltip("Pixels per point; 2 is sharp in print")
+                    .id_salt("sw_export_ui.picture.scale"),
+            );
         });
         if let Ok(size) = PictureSize::new(self.points, self.scale) {
             let [width, height] = size.pixels();
@@ -440,7 +464,11 @@ fn whole(path: &str, folder: Option<String>) -> Result<PathBuf, String> {
         return Err("Say where the file goes".to_owned());
     }
     let whole = PathBuf::from(folder.unwrap_or_default()).join(path);
-    if whole.is_absolute() { Ok(whole) } else { Err("Choose the folder with the system's dialog, or type a whole path".to_owned()) }
+    if whole.is_absolute() {
+        Ok(whole)
+    } else {
+        Err("Choose the folder with the system's dialog, or type a whole path".to_owned())
+    }
 }
 
 /// All a file is written from.
@@ -497,7 +525,11 @@ impl Content {
                 let permille = progress.rows.min(total).saturating_mul(1000) / total;
                 done.store(u16::try_from(permille).unwrap_or(1000), Ordering::Relaxed);
             }
-            if stop.load(Ordering::Relaxed) { ControlFlow::Break(()) } else { ControlFlow::Continue(()) }
+            if stop.load(Ordering::Relaxed) {
+                ControlFlow::Break(())
+            } else {
+                ControlFlow::Continue(())
+            }
         };
         match (&self.drawing, &self.pixels) {
             (Some(drawing), pixels) => save_svg(&self.path, drawing, pixels.as_ref(), (&self.title, &self.facts), &pace),

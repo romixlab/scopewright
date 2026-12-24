@@ -164,6 +164,7 @@ mod tests {
             "timeline.fold_lanes",
             "timeline.folded_height",
             "exports.groups",
+            "exports.answer_max",
         ];
         assert_eq!(names, expected);
         for key in &keys {

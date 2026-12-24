@@ -208,6 +208,10 @@ impl App {
             app.take_agents(mcp, sw_serve::socket_dir());
             app
         };
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Err(error) = crate::export_modules::start(app.session.commands()) {
+            app.warn(format!("No export program is used: the system does not say where this app is: {error}"));
+        }
         // a test's app, made from a session, has no 3D mouse: it would reach the system's spacenavd
         #[cfg(unix)]
         crate::puck::Puck::start_default(&cc.egui_ctx);
@@ -247,6 +251,8 @@ impl App {
         let (pictures, photographer) = Pictures::new(&cc.egui_ctx);
         commands.use_photographer(photographer);
         crate::lasso::use_commands(&cc.egui_ctx, commands.clone());
+        #[cfg(not(target_arch = "wasm32"))]
+        crate::export_modules::show(&cc.egui_ctx, &commands);
         let tabs = ProjectTabs::new(commands.caller().promises(calls.clone()));
         let dialogs = Dialogs {
             picker,

@@ -15,8 +15,16 @@ publish = false
 # CountingUpdater, an app's updater that counts what it is asked to do
 test-support = []
 
+# an export program that hangs, floods and ends early, for this crate's tests
+[[bin]]
+name = "sw_bad_export"
+path = "tests/bad_export/program.rs"
+test = false
+doc = false
+
 [dependencies]
 # the questions over a project, and their JSON (AI-36)
+eventfull_module_api = { workspace = true, features = ["std"] }
 eventfull_query = { workspace = true }
 futures-channel = { workspace = true }
 futures-lite = { workspace = true }
@@ -85,10 +93,18 @@ ww_uart = { workspace = true, features = ["std"] }
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 # a sound card's take: its run read back for its span (DEV-19)
 eventfull_audio_record = { workspace = true }
+# export programs: found, allowed, confined and called over their standard input and output (FILE-15)
+eventfull_export_client = { workspace = true }
+# only for sw_bad_export, the program of the tests
+eventfull_export_module = { workspace = true }
+eventfull_export_program = { workspace = true }
+eventfull_module_host = { workspace = true }
 # sound files opened as tapes (FILE-2); the browser opens no files by path
 sw_sound = { workspace = true }
 # a sound card's stream recorded onto a run of its own (DEV-19)
 sw_sound_take = { workspace = true }
+# the runtime the calls of an export program run on
+tokio = { workspace = true, features = ["io-util", "net", "rt-multi-thread", "sync", "time"] }
 # a project's folder of pieces goes to the system's trash once joined into one file (PLAT-54)
 trash = { workspace = true }
 
@@ -121,7 +137,7 @@ sw_sound_testkit = { workspace = true }
 sw_tree = { workspace = true }
 tempfile = { workspace = true }
 ww_gpio = { workspace = true, features = ["std"] }
-tokio = { workspace = true, features = ["macros", "sync", "test-util", "time"] }
+tokio = { workspace = true, features = ["macros", "rt", "sync", "test-util", "time"] }
 
 [lints]
 workspace = true

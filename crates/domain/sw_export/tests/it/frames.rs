@@ -132,7 +132,7 @@ fn not_recorded(opened: &Opened) -> Vec<(&str, &ScalarOwned)> {
 #[test]
 fn a_stretch_not_recorded_is_a_fact_and_a_loss() {
     let (captures, track) = windows(&[(1, 3), (10, 12)]);
-    let opened = open(&captures, &frames(&[track], None), &origin()).expect("opens");
+    let opened = open(&captures, &frames(&[track], None), &origin(), &Describers::default()).expect("opens");
     let expected = [
         ("Not recorded on can0 from", &ScalarOwned::Time(3_000_000)),
         ("Not recorded on can0 to", &ScalarOwned::Time(10_000_000)),
@@ -146,7 +146,7 @@ fn a_stretch_not_recorded_is_a_fact_and_a_loss() {
 #[test]
 fn a_bus_recorded_over_the_whole_span_has_no_such_fact() {
     let (captures, track) = windows(&[(1, 12)]);
-    let opened = open(&captures, &frames(&[track], None), &origin()).expect("opens");
+    let opened = open(&captures, &frames(&[track], None), &origin(), &Describers::default()).expect("opens");
     assert_eq!((not_recorded(&opened), opened.source().losses()), (vec![], vec![]));
 }
 
@@ -154,7 +154,7 @@ fn a_bus_recorded_over_the_whole_span_has_no_such_fact() {
 fn stretches_past_the_limit_are_counted() {
     let every: Vec<(i64, i64)> = (0..104).map(|n| (n * 10, n * 10 + 5)).collect();
     let (captures, track) = windows(&every);
-    let opened = open(&captures, &frames(&[track], None), &origin()).expect("opens");
+    let opened = open(&captures, &frames(&[track], None), &origin(), &Describers::default()).expect("opens");
     let facts = not_recorded(&opened);
     assert_eq!(facts.len(), 201, "two of each of 100, and the count");
     assert_eq!(facts.last(), Some(&("More stretches not recorded", &ScalarOwned::Int(3))));
@@ -173,7 +173,7 @@ fn a_length_code_above_8_is_8_bytes_and_told() {
     let track = bus(&mut capture, "can0", &received);
     capture.close().expect("closed");
     captures.show(run).expect("shown");
-    let opened = open(&captures, &frames(&[TrackRef { run, track }], None), &origin()).expect("opens");
+    let opened = open(&captures, &frames(&[TrackRef { run, track }], None), &origin(), &Describers::default()).expect("opens");
     let losses = opened.source().losses();
     assert!(losses.iter().any(|loss| loss.text.contains("9 to 15")), "{losses:?}");
     assert_eq!(all(opened).lens, [8, 8]);

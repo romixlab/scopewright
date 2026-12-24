@@ -3,7 +3,7 @@
 //!
 //! The programs are real processes, so these tests run in real time. None decides by it: each waits for a state.
 
-use crate::project::reach;
+use crate::project::{at, reach};
 use crate::sound::{clip, path};
 use crate::{AGENT, Bench};
 use eventfull_module_host::{Grants, PersonsAct, Relay, Standing, closes_files};
@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use sw_actors::{Connection, Joining, Tile, Trust};
 use sw_api::Scopewright as _;
 use sw_api_types::{ActorKind, Face, TapeRun};
-use sw_commands::{Clock as _, ExportProgramRow, HeldTasks, Tasks};
+use sw_commands::{ExportProgramRow, HeldTasks, Tasks};
 use sw_layouts_api::Layouts as _;
 use sw_session_api::{
     ExportModuleState, ExportWhatOwned, Exports as _, JobId, JobStateOwned, Jobs as _, Project as _, Session as _, SessionError,
@@ -323,20 +323,20 @@ async fn reached(bench: &Bench, by: Connection, what: &ExportWhatOwned, to: &str
     let layout_file = MaxLen::new(to.to_owned()).expect("a short path");
     let mut worked = Vec::new();
 
-    let (served, called, file) = (bench.served.clone(), cx.clone(), path(to));
+    let (served, called, file) = (bench.served.clone(), cx, path(to));
     if approved(bench, async move { served.session().tapes().open_sound(&called, file, None, false).await.is_ok() }).await {
         worked.push("session.tapes.open_sound");
     }
-    let (served, called, file) = (bench.served.clone(), cx.clone(), layout_file.clone());
+    let (served, called, file) = (bench.served.clone(), cx, layout_file.clone());
     if approved(bench, async move { served.layouts().import(&called, file).await.is_ok() }).await {
         worked.push("layouts.import");
     }
-    let (served, called, file) = (bench.served.clone(), cx.clone(), layout_file);
+    let (served, called, file) = (bench.served.clone(), cx, layout_file);
     let name = MaxLen::new(LAYOUT.to_owned()).expect("a short name");
     if approved(bench, async move { served.layouts().export(&called, name, file).await.is_ok() }).await {
         worked.push("layouts.export");
     }
-    let (served, called, file, what) = (bench.served.clone(), cx.clone(), path(to), what.clone());
+    let (served, called, file, what) = (bench.served.clone(), cx, path(to), what.clone());
     let csv = MaxLen::new("tech.vhrd.scopewright/csv".to_owned()).expect("a short id");
     let none = MaxLen::new(String::new()).expect("none");
     if approved(bench, async move {
@@ -346,8 +346,8 @@ async fn reached(bench: &Bench, by: Connection, what: &ExportWhatOwned, to: &str
     {
         worked.push("session.exports.start");
     }
-    let (served, file) = (bench.served.clone(), path(to));
-    if approved(bench, async move { served.session().project().save_as(&cx, file).await.is_ok() }).await {
+    let (served, project) = (bench.served.clone(), at(Path::new(to)));
+    if approved(bench, async move { served.session().project().save_as(&cx, project).await.is_ok() }).await {
         worked.push("session.project.save_as");
     }
     worked
@@ -380,8 +380,9 @@ async fn no_agent_or_script_reaches_the_programs_or_what_is_allowed() {
     std::fs::create_dir_all(&open).expect("a folder");
     let layout = open.join("layout.json");
     let (name, file) = (MaxLen::new(LAYOUT.to_owned()).expect("short"), layout.to_str().expect("text").to_owned());
-    let exported = bench.served.layouts().export(&Bench::person(), name, MaxLen::new(file).expect("short"));
-    exported.await.expect("the person's export");
+    let (layouts, person) = (bench.served.layouts(), Bench::person());
+    let exported = layouts.export(&person, name, MaxLen::new(file).expect("short")).await;
+    exported.expect("the person's export");
     clip(&open.join("clip.wav"));
     let closed = [root.join("export_modules"), root.join("modules"), module_folder(&bench)];
     for folder in &closed {

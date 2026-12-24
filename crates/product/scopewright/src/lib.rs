@@ -11,6 +11,7 @@ mod arrange;
 mod decoders;
 mod drawing;
 mod edit;
+pub mod export_modules;
 mod inputs;
 mod lasso;
 #[cfg(not(target_arch = "wasm32"))]

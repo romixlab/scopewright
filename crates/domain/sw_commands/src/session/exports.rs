@@ -108,8 +108,9 @@ impl sw_session_api::exports::Exports for ExportsLevel<'_> {
         let mut format = self.format(&session, &format, &settings)?;
         let captures = session.tapes().captures().clone();
         let origin = origin(&session, &what);
+        let describers = Arc::clone(&session.describers);
         let work = move || {
-            let opened = sw_export::open(&captures, &what, &origin).map_err(not_opened)?;
+            let opened = sw_export::open(&captures, &what, &origin, &describers).map_err(not_opened)?;
             let blame = started(&mut format)?;
             sw_export::preview(opened, &format).map_err(|error| not_written(&blame, error))
         };
@@ -121,8 +122,9 @@ impl sw_session_api::exports::Exports for ExportsLevel<'_> {
         let format = self.how(&session, &settings, |layers| sw_export::text_format(&self.in_use(), layers))?;
         let captures = session.tapes().captures().clone();
         let origin = origin(&session, &what);
+        let describers = Arc::clone(&session.describers);
         let work = move || {
-            let opened = sw_export::open(&captures, &what, &origin).map_err(not_opened)?;
+            let opened = sw_export::open(&captures, &what, &origin, &describers).map_err(not_opened)?;
             sw_export::text(opened, &format).map_err(|error| not_written(&Blame::of(&format), error))
         };
         crate::host::blocking(&*session.tasks, TASK, work).await?
@@ -144,8 +146,9 @@ impl sw_session_api::exports::Exports for ExportsLevel<'_> {
             let path = job::file(self.area.process, cx, (&path.0, format.extension()))?;
             let captures = session.tapes().captures().clone();
             let origin = origin(&session, &what);
+            let describers = Arc::clone(&session.describers);
             let work = move || {
-                let opened = sw_export::open(&captures, &what, &origin).map_err(not_opened)?;
+                let opened = sw_export::open(&captures, &what, &origin, &describers).map_err(not_opened)?;
                 let blame = started(&mut format)?;
                 let ready = sw_export::ready(opened, format, &path).map_err(|error| not_written(&blame, error))?;
                 job::listed(ready.targets())
@@ -357,7 +360,8 @@ mod job {
             session.work.jobs().progress(job, Permille::new(done), phase);
             session.note(ChangeKind::Jobs);
         };
-        let opened = sw_export::open(captures, &what, &origin).map_err(|error| Failed::Write(WriteError::Open(error)))?;
+        let opened =
+            sw_export::open(captures, &what, &origin, &session.describers).map_err(|error| Failed::Write(WriteError::Open(error)))?;
         let blame = started(&mut format, stop, &tell)?;
         let ready = sw_export::ready(opened, format, &path).map_err(|error| failed(&blame, error))?;
         if let Some(why) = ready.targets().iter().find_map(|file| never(file)) {

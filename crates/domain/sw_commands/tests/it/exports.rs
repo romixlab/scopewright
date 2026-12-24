@@ -201,7 +201,7 @@ async fn a_sounds_spectrum_is_offered_in_every_format_of_tables() {
     let spectra: Vec<_> = offers.iter().filter(|offer| offer.kind == ExportKind::Spectrum).collect();
     let mut given: Vec<_> = spectra.iter().map(|offer| offer.format.as_str()).collect();
     given.sort_unstable();
-    assert_eq!(given, ["csv", "tsv", "xlsx"].map(|format| format!("tech.vhrd.scopewright/{format}")));
+    assert_eq!(given, ["csv", "json", "tsv", "xlsx"].map(|format| format!("tech.vhrd.scopewright/{format}")));
     assert!(spectra.iter().all(|offer| offer.off.is_none()), "{offers:?}");
     let known = |id: &str| formats.iter().any(|format| format.id.as_str() == id);
     assert!(offers.iter().all(|offer| known(&offer.format)), "{offers:?}");

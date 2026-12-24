@@ -70,11 +70,7 @@ impl Describe for StateDescriber {
 }
 
 /// The fields of a mode: its limits.
-const MODE_FIELDS: &[FieldDef] = &[
-    FieldDef::text("voltage"),
-    FieldDef::text("current"),
-    FieldDef::text("power"),
-];
+const MODE_FIELDS: &[FieldDef] = &[FieldDef::text("voltage"), FieldDef::text("current"), FieldDef::text("power")];
 
 /// Tells a [VbusMode]: off, or what the switch cuts above.
 #[derive(Clone, Copy, Debug, Default)]

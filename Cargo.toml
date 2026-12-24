@@ -141,8 +141,20 @@ eventfull_export_host = { git = "https://github.com/vhrdtech/eventfull", default
 eventfull_export_module = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_export_text = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_export_xlsx = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+eventfull_export_can = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+eventfull_export_client = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+eventfull_export_json = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+eventfull_export_npy = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+eventfull_export_picture = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+eventfull_export_program = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+eventfull_export_sound = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+eventfull_export_vcd = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_module_api = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_module_host = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+# A module of tests only, whose settings use every kind of field
+eventfull_module_trial_api = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+# A quantity's unit as text
+eventfull_field = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 # A track's definition on a tape, and the versions of the item types it names
 ww_tape = { git = "https://github.com/vhrdtech/ww_tape", default-features = false }
 # The key and the layout of a device stream's track, from the device's API
@@ -188,6 +200,8 @@ ww_self = { git = "https://github.com/vhrdtech/wire_weaver", default-features = 
 # The API snapshots a type's bundle leaves out, found by crate version: the field a rate filters on (TL-17)
 ww_snapshots = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
 ww_si = { git = "https://github.com/vhrdtech/ww_base", default-features = false }
+# How a number is written, as a setting of a module states it
+ww_numeric = { git = "https://github.com/vhrdtech/ww_base", default-features = false }
 # The addresses of this PC, to find the one in its tailnet (AI-32); no C: it calls the system through libc
 if-addrs = { version = "0.15", default-features = false }
 # The system's random bytes: the token of an agent's tile (AI-27)

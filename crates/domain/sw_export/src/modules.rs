@@ -7,11 +7,16 @@
 use crate::first::{bounded, first};
 use crate::settings::{self, Layers};
 use core::ops::ControlFlow;
+use eventfull_export_can::{Asc, Candump, Pcapng};
 use eventfull_export_host::api::{ExportModuleDyn, FormatInfoOwned, Formats, ShapeKind, VerdictOwned};
 use eventfull_export_host::{ExportError, Exporter, Order, Output, Progress, Source};
+use eventfull_export_json::Json;
 use eventfull_export_module::Module;
 use eventfull_export_module::settings::Group;
+use eventfull_export_npy::Npy;
+use eventfull_export_sound::{Flac, Wav};
 use eventfull_export_text::{Csv, Tsv};
+use eventfull_export_vcd::Vcd;
 use eventfull_export_xlsx::Xlsx;
 use eventfull_module_api::{
     GroupValueOwned, PermissionKindOwned, PermissionOwned, ServedOwned, SettingsGroupOwned, Shape, ShapeOwned, is_own_group,
@@ -177,7 +182,15 @@ impl Modules {
         let module = Module::new(BUILT_IN, "Scopewright", env!("CARGO_PKG_VERSION"), env!("CARGO_PKG_LICENSE"))
             .format(Csv)
             .format(Xlsx)
-            .format(Tsv);
+            .format(Tsv)
+            .format(Json)
+            .format(Npy)
+            .format(Wav)
+            .format(Flac)
+            .format(Vcd)
+            .format(Candump)
+            .format(Asc)
+            .format(Pcapng);
         let shape = module.shape().map_err(ModuleError::Shape)?;
         let known = Known::new(Served::Here(Box::new(module)), shape)?;
         let listed = info(&known.shape, &known.formats, &Entry::built_in());

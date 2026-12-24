@@ -98,7 +98,6 @@ pub(crate) fn of_lane(
     let run = sw_jobs::runs_over(captures.store(), track).into_iter().next()?;
     let track = TrackRef { run, track };
     let covered = ["The span selected on the timeline", "All of the lane"];
-    // TODO(FILE-16): the names of a series' channels.
     Some(ExportRequest {
         whats: vec![
             ExportWhatOwned::Series(SeriesExportOwned { track, span: None, channels: MaxLen::default() }),
@@ -107,6 +106,6 @@ pub(crate) fn of_lane(
             ExportWhatOwned::Levels(LevelsExportOwned { tracks: MaxLen::new(vec![track]).ok()?, span: None }),
         ],
         spans: spans(ctx, captures, (selected, covered)),
-        channels: Vec::new(),
+        channels: sw_sound::channel_names(captures, (run, track.track)),
     })
 }

@@ -29,6 +29,7 @@ mod demo_dongle;
 mod describe;
 mod devices;
 mod edits;
+mod export_modules;
 mod extent;
 mod extract;
 #[cfg(feature = "test-support")]
@@ -116,6 +117,8 @@ pub use clock_web::SystemClock;
 pub use counting_updater::CountingUpdater;
 pub use demo::DEMO_TASK;
 pub use devices::{DEVICES_MAX, KEY_WATCHERS_MAX, MountError};
+#[cfg(not(target_arch = "wasm32"))]
+pub use export_modules::{ExportProgramRow, ExportPrograms};
 #[cfg(feature = "test-support")]
 pub use fake_photographer::FakePhotographer;
 pub use feed::CHANGE_READERS_MAX;
@@ -500,6 +503,8 @@ impl Commands {
     /// Takes `settings` as the program's own of every export, which a project's go before (FILE-15).
     pub fn use_export_settings(&self, settings: &sw_settings::ExportsSettings) {
         locked(&self.process.exports).clone_from(settings);
+        #[cfg(not(target_arch = "wasm32"))]
+        self.process.export_modules.use_answer_max(settings.answer_max);
     }
 
     /// Lets agents and tools read and write files as far as `settings` reach (AI-9).

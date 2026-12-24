@@ -131,6 +131,7 @@ mod tests {
     fn program(groups: Json) -> ExportsSettings {
         ExportsSettings {
             groups: serde_json::from_value::<BTreeMap<_, _>>(groups).expect("groups"),
+            ..ExportsSettings::default()
         }
     }
 

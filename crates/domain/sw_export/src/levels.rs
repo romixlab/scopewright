@@ -129,7 +129,9 @@ impl Levels {
     fn take(&mut self, block: &mut LevelsOwned, signal: usize, entry: &LaneEntry) -> Result<(), SourceError> {
         let Some(level) = level_from(entry) else { return Ok(()) };
         // A change that is none, as an edge missed before it leaves one.
-        let Some(now) = self.now.get_mut(signal).filter(|now| **now != level) else { return Ok(()) };
+        let Some(now) = self.now.get_mut(signal).filter(|now| **now != level) else {
+            return Ok(());
+        };
         *now = level;
         if self.opening.is_none() {
             add(block, self.at, signal, level)?;

@@ -9,6 +9,13 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 ### Added
 
 - A lane's menu has Export…: the window lists what of the lane a file can hold, and why not (FILE-15).
+- Export any numeric series to CSV, Excel or tab-separated text, exactly (FILE-16).
+- Export a series as WAV, FLAC or NumPy's NPY, with its rate, scale and names (FILE-16).
+- Export the items of any track as a table or JSON, a column per field (FILE-17).
+- Export CAN frames as a candump log, Vector ASC or pcapng for Wireshark (CAN-3).
+- Export pin levels as VCD for GTKWave, Surfer and PulseView (GPIO-3).
+- Export programs add formats; the Settings window lists them and asks before one starts (FILE-15).
+- The setting `exports.answer_max` limits how long an export program may take to answer (FILE-15).
 - Agents read every track of a saved or opened project: recordings, sound files, spectrograms and bursts (TL-7).
 - `capture.find` gives agents the tracks, time and items behind the selection, a link or a lane's name (AI-35).
 - `capture.ask` answers agents' questions over the project: statistics, histogram, spectrum, search, comparison, what a result was made from (AI-36).
@@ -71,6 +78,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- The export window shows every setting of any export module, with its unit, range, default and layer (FILE-15).
 - **Breaking:** devices need firmware with link w2 (wire_weaver 0.20.0); older firmware does not connect (DEV-1).
 - Save, Save as and Save policy are plain buttons, no longer filled red (PLAT-8, AI-3).
 - The brackets of an array in the device API view are grey: red is for trouble (DEV-5).

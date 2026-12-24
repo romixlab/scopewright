@@ -16,6 +16,8 @@ mod saving;
 mod settings;
 mod window;
 
+pub use eventfull_export_picture::{PictureFact, Readiness};
 pub use model::copy;
+pub use picture::{PictureRequest, PictureWindow};
 pub use saving::{SavePicker, file_name, set_picker};
 pub use window::{ExportRequest, ExportWindow, SpanChoice};

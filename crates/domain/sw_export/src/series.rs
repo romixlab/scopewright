@@ -8,7 +8,7 @@ use crate::about::{self, text};
 use crate::{OpenError, Opened, Origin};
 use core::ops::Range;
 use eventfull_export_host::api::{
-    ChannelOwned, DataOwned, FactOwned, LossOwned, Place, Ratio, Scale, ScalarOwned, ShapeOwned, Stored, TrackOwned, ValuesOwned,
+    ChannelOwned, DataOwned, FactOwned, LossOwned, Place, Ratio, ScalarOwned, Scale, ShapeOwned, Stored, TrackOwned, ValuesOwned,
 };
 use eventfull_export_host::{Source, SourceError};
 use eventfull_store::{ChainReader, HeldRun, ProjectPieces};
@@ -161,7 +161,14 @@ impl Run {
                 return Err(OpenError::Refused(ExportRefused::Unfit));
             }
             let tick = self.tick(&timeline, from).ok_or(OpenError::NotSeries)?;
-            pieces.push(Piece { run, first: from, len: to - from, tick, at: 0, scale: stretch.grid.scale });
+            pieces.push(Piece {
+                run,
+                first: from,
+                len: to - from,
+                tick,
+                at: 0,
+                scale: stretch.grid.scale,
+            });
         }
         Ok(())
     }
@@ -191,12 +198,11 @@ fn gather(captures: &Captures, track: TrackId, span: TickSpan) -> Result<(Vec<Ru
     let (mut runs, mut pieces) = (Vec::<Run>::new(), Vec::new());
     for (id, part) in sw_jobs::series::shown_over(captures, track, span).map_err(OpenError::Store)? {
         let known = runs.iter().position(|run| run.id == id);
-        let at = match known {
-            Some(at) => at,
-            None => {
-                runs.push(Run::open(captures, id, track)?);
-                runs.len() - 1
-            }
+        let at = if let Some(at) = known {
+            at
+        } else {
+            runs.push(Run::open(captures, id, track)?);
+            runs.len() - 1
         };
         let run = runs.get(at).ok_or(OpenError::NotSeries)?;
         run.pieces_in((at, track), part, &mut pieces)?;
@@ -354,7 +360,10 @@ impl Layout {
     /// Values side by side in one frame: each channel written, and of a complex one its two parts.
     fn lanes(&self) -> Vec<usize> {
         let parts = self.parts();
-        self.channels.iter().flat_map(|channel| (0..parts).map(move |part| channel * parts + part)).collect()
+        self.channels
+            .iter()
+            .flat_map(|channel| (0..parts).map(move |part| channel * parts + part))
+            .collect()
     }
 
     /// Numbers of one channel in a sample: 2 for I and Q.
@@ -381,7 +390,11 @@ impl Layout {
         let parts = self.parts();
         let column = |lane: usize| {
             let name = sw_sound::channel_name(lane / parts, (run.channels, sound));
-            let part = if parts == 2 { [" I", " Q"].get(lane % parts).copied() } else { None };
+            let part = if parts == 2 {
+                [" I", " Q"].get(lane % parts).copied()
+            } else {
+                None
+            };
             ChannelOwned {
                 name: format!("{name}{}", part.unwrap_or_default()),
                 unit: unit.clone(),
@@ -426,7 +439,13 @@ impl Layout {
     fn read(&self, piece: &Piece, range: Range<u64>) -> Result<ValuesOwned, SourceError> {
         let run = self.runs.get(piece.run).ok_or("a piece of a run that is not held")?;
         let lanes = self.lanes();
-        let from = Read { reader: chain(&run.held, self.track), track: self.track, range, lanes: &lanes, held: run.channels * self.parts() };
+        let from = Read {
+            reader: chain(&run.held, self.track),
+            track: self.track,
+            range,
+            lanes: &lanes,
+            held: run.channels * self.parts(),
+        };
         let values = from.values(run.element.scalar())?;
         if !self.scaling.rounded {
             return Ok(values);

@@ -18,6 +18,10 @@ const WINDOW_MIN: egui::Vec2 = egui::vec2(480.0, 320.0);
 
 /// Runs what the command line asks for.
 pub(crate) fn main() -> ExitCode {
+    // before any thread: a relay limits its whole process
+    if let Some(error) = scopewright::export_modules::relay(std::env::args_os()) {
+        return exit(Err(error.into()));
+    }
     let build = scopewright::build_info();
     let cli = cli::parse(&build);
     let tool = sw_settings::tool(build.version);

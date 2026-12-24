@@ -11,8 +11,9 @@ pub struct ExportsSettings {
     /// The settings of exports by the id of their group, as `[exports.groups."eventfull.csv"]` with `separator =
     /// "semicolon"`. The groups and their fields come from the export modules; one left out is the module's default.
     pub groups: BTreeMap<String, serde_json::Value>,
-    /// How long an export program may take to answer one call before it is ended. A long export is many short calls, so
+    /// Seconds an export program may take to answer one call before it is ended. A long export is many short calls, so
     /// this is no limit on the export.
+    #[schemars(with = "u32")]
     pub answer_max: Secs<u32>,
 }
 
@@ -47,7 +48,11 @@ mod tests {
     #[test]
     fn a_program_has_a_minute_to_answer_unless_a_file_says_otherwise() {
         let of = |file: &str| {
-            let loaded = crate::tool("0.0.0").layers().text(Layer::User, "/u/scopewright.toml", file).load().expect("it loads");
+            let loaded = crate::tool("0.0.0")
+                .layers()
+                .text(Layer::User, "/u/scopewright.toml", file)
+                .load()
+                .expect("it loads");
             assert!(loaded.problems.is_empty(), "{:?}", loaded.problems);
             loaded.settings.exports.answer_max.get()
         };

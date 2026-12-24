@@ -186,7 +186,7 @@ pub(crate) fn on_session(utc: Nanos<i64>, wall_zero: Tick) -> Option<SessionTime
 pub(crate) fn sound_file(process: &Process, cx: &CallContext, path: &str) -> Reply<PathBuf> {
     let me = process.actors.me(crate::calls::connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
     let files = locked(&process.files).clone();
-    let folder = files.map_or_else(PathBuf::new, |files| files.folders().sounds());
+    let folder = files.as_ref().map_or_else(PathBuf::new, |files| files.folders().sounds());
     let reach = process.actors.reach_of(crate::calls::connection(cx));
     if me.kind != sw_api_types::ActorKind::Person && !reach.read_anywhere {
         std::fs::create_dir_all(&folder).map_err(|e| {
@@ -198,6 +198,10 @@ pub(crate) fn sound_file(process: &Process, cx: &CallContext, path: &str) -> Rep
         marks::path_refused(&refused);
         CallError::Api(SessionError::PathRefused)
     })?;
+    let is_closed = files.is_some_and(|files| crate::export_modules::closed(files.folders(), &file));
+    if me.kind != sw_api_types::ActorKind::Person && is_closed {
+        return Err(CallError::Api(SessionError::PathRefused));
+    }
     if !file.is_file() {
         return Err(CallError::Api(SessionError::NotFound));
     }

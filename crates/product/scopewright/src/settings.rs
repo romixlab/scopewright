@@ -42,4 +42,5 @@ pub fn declare(ctx: &egui::Context, layered: &mut Layered, s: &mut SettingsUi<'_
     }
     crate::puck::declare(s);
     crate::drawing::declare(ctx, s);
+    crate::export_modules::declare(ctx, s);
 }

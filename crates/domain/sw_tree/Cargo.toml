@@ -10,6 +10,7 @@ license.workspace = true
 publish = false
 
 [dependencies]
+eventfull_module_api = { workspace = true, features = ["std"] }
 # the streams of values a panel follows, joined
 futures-lite = { workspace = true }
 # the devices by role, reached through the gate
@@ -17,6 +18,7 @@ sw_api = { workspace = true, features = ["local"] }
 # the requests to a device's mount slot
 wire_weaver = { workspace = true, features = ["std"] }
 # values as Rust expressions, quantities with their units: q!(120 Ω)
+ww_numeric = { workspace = true, features = ["std"] }
 ww_quantity = { workspace = true }
 # the model of a device's API from its introspection
 ww_self = { workspace = true, features = ["std"] }
@@ -26,6 +28,7 @@ ww_board_info = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std"] }
 
 [dev-dependencies]
+eventfull_module_trial_api = { workspace = true }
 sw_fake_device = { workspace = true }
 
 [lints]

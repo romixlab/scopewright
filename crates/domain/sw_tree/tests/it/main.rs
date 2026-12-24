@@ -1,6 +1,7 @@
 //! The tree over the model of the fake Portwright. The requests to the device itself, through the session's gate, are
 //! among the tests of `sw_commands`.
 
+mod form;
 mod model;
 
 use std::sync::Arc;
