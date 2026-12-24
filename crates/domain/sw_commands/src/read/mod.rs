@@ -172,14 +172,19 @@ pub(crate) fn time(at: Tick) -> SessionTime {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use sw_api_types::{LimitError, RunId};
     use sw_capture::{Captures, EventsTrack, Ticks, TrackHints};
     use sw_capture_api::TrackKind;
 
     /// A track of its own run, holding `items` items, from tick 0 on, one apart.
-    fn placed(items: usize) -> Placed {
+    pub(crate) fn placed(items: usize) -> Placed {
+        placed_apart(items, Ticks(1))
+    }
+
+    /// As [placed], `step` apart.
+    pub(crate) fn placed_apart(items: usize, step: Ticks) -> Placed {
         let captures = Captures::in_memory(sw_capture::SessionClock::new([1; 16], Tick(0))).expect("a store in memory");
         let mut capture = captures.begin(1).expect("a run");
         let shape = EventsTrack {
@@ -192,7 +197,8 @@ mod tests {
         };
         let (id, mut writer) = capture.add_events(&shape, TrackHints::default()).expect("a track");
         for at in 0..items {
-            writer.push(Tick(at as i64), Tick(at as i64), 0, b"x").expect("the item is written");
+            let at = Tick(at as i64 * step.0);
+            writer.push(at, at, 0, b"x").expect("the item is written");
         }
         writer.seal().expect("what was written is final");
         let info = TrackInfoOwned {

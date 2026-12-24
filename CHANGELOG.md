@@ -144,6 +144,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A run whose log project cannot be read logs beside it; the bottom bar names folder and reason (PLAT-15).
 - A script stays on the project of its starter's tile for as long as it runs (AI-32, SCR-1).
 - A slow decoder is no longer ended for the time of a whole batch; it answers after each second (DEC-6).
+- `capture.wait_item` goes on past 262,144 items that do not pass, and says how far it got (SCR-1).
 - An agent on another PC and its scripts use only files in the app's folders, whatever `agents.*` says (AI-32, AI-9).
 - An agent on another PC asks the person before it opens or compares projects (AI-32).
 - An agent in a tile keeps a tab on its tile's project alone (AI-27).
