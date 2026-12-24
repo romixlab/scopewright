@@ -209,13 +209,44 @@ fn an_ended_track_gives_nothing() {
 
 /// Answers `capture.tracks` with one track of `pw0.uart[0]`.
 fn one_uart(host: &FakeHost) {
-    let track = map([
-        ("track", map([("run", Value::Integer(1)), ("track", Value::Integer(2))])),
-        ("source", map([("role", text("pw0")), ("path", text("uart[0]"))])),
-        ("name", text("rx")),
-        ("kind", text("Spans")),
-    ]);
-    host.answer("capture.tracks", Ok(map([("tracks", Value::List(vec![track])), ("next", Value::Unit)])));
+    uarts(host, &[2]);
+}
+
+/// Answers `capture.tracks` with the tracks `numbers` of `pw0.uart[0]`.
+fn uarts(host: &FakeHost, numbers: &[i64]) {
+    let track = |number: &i64| {
+        map([
+            ("track", map([("run", Value::Integer(1)), ("track", Value::Integer(*number))])),
+            ("source", map([("role", text("pw0")), ("path", text("uart[0]"))])),
+            ("name", text("rx")),
+            ("kind", text("Spans")),
+        ])
+    };
+    let tracks = numbers.iter().map(track).collect();
+    host.answer("capture.tracks", Ok(map([("tracks", Value::List(tracks)), ("next", Value::Unit)])));
+}
+
+/// An answer of `capture.items`: `items` as [item] makes them.
+fn page(items: Vec<Value>) -> Value {
+    let view = |item| {
+        let Value::Map(fields) = item else { panic!("an item") };
+        fields.into_iter().next().expect("its view").1
+    };
+    map([("items", Value::List(items.into_iter().map(view).collect())), ("next", Value::Unit)])
+}
+
+#[test]
+fn an_error_that_starts_with_an_item_of_another_track_is_found() {
+    let host = Arc::new(FakeHost::default());
+    uarts(&host, &[2, 3]);
+    // an item of track 2, which is named first
+    host.answer("capture.wait_item", Ok(item("1 s", "raw", "")));
+    host.answer("capture.items", Ok(page(Vec::new())));
+    host.answer("capture.items", Ok(page(vec![item("1 s", "he?lo", "framing")])));
+    run(r#"print(session.wait_error("uart", q("60 s")).text);"#, &host).expect("it runs");
+    assert_eq!(host.lines(), ["he?lo"]);
+    let asked = host.calls().into_iter().filter(|call| call.path == "capture.items").count();
+    assert_eq!(asked, 2, "after the item on its track, then on the other");
 }
 
 #[test]
