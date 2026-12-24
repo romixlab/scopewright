@@ -192,6 +192,7 @@ impl Drawn {
         let drawing = linked::draws(ui.ctx(), self.view.clock().key());
         self.timeline.set_project_colours(Some(project_colours(ui, commands)));
         self.timeline.set_levels_default(crate::levels::given(ui.ctx()));
+        self.timeline.set_least_level_span(crate::levels::least(ui.ctx()));
         self.lane_folds.follow(ui.ctx(), &mut self.layout);
         self.marks.follow(&self.captures, &mut self.timeline);
         #[cfg(not(target_arch = "wasm32"))]

@@ -78,6 +78,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- Spectrograms start at their noise floor by default: noise is dark, also while recording; levels you set stay (TL-304).
 - The light on the item pointed at and its card show at once, without an animation (TL-365).
 - Lists, menus, pictures, links and exports call a track by the name on its lane (TL-7).
 - Web: Chromium on https or localhost saves to the chosen file again; elsewhere Save as asks for a name (PLAT-6).

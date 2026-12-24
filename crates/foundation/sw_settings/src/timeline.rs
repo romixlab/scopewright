@@ -9,9 +9,9 @@ use serde::{Deserialize, Serialize};
 /// the pointer is over.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct TimelineSettings {
-    /// Which levels a spectrogram's colours cover: `"all"` of them (the default, nothing is hidden), from the average
-    /// of its `"quietest"` area up, or `"60 dB"`, `"80 dB"`, `"90 dB"` or `"120 dB"` below its top. A lane's menu sets
-    /// another for that lane.
+    /// Which levels a spectrogram's colours cover: from the average of its quietest area up, but at most `"60 dB"`,
+    /// `"80 dB"`, `"90 dB"` or `"120 dB"` (the default) below its top, `"quietest"` without that limit, or `"all"` of
+    /// them. A lane's menu sets another for that lane.
     pub spectrogram_levels: SpectrogramLevels,
     /// Whether a lane folds to one line by the arrow in its head. Off, every lane stands open. The timeline's own
     /// settings set another for a project.
@@ -223,20 +223,20 @@ impl TryFrom<u16> for CardUpdate {
 #[serde(rename_all = "snake_case")]
 pub enum SpectrogramLevels {
     /// Every level it holds.
-    #[default]
     All,
     /// From the average level of its quietest area up.
     Quietest,
-    /// At most 60 dB below its top.
+    /// From the average level of its quietest area up, at most 60 dB below its top.
     #[serde(rename = "60 dB")]
     Db60,
-    /// At most 80 dB below its top.
+    /// From the average level of its quietest area up, at most 80 dB below its top.
     #[serde(rename = "80 dB")]
     Db80,
-    /// At most 90 dB below its top.
+    /// From the average level of its quietest area up, at most 90 dB below its top.
     #[serde(rename = "90 dB")]
     Db90,
-    /// At most 120 dB below its top.
+    /// From the average level of its quietest area up, at most 120 dB below its top.
     #[serde(rename = "120 dB")]
+    #[default]
     Db120,
 }

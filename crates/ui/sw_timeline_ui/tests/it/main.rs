@@ -15,6 +15,7 @@ mod heat_map;
 mod i2c;
 mod idle;
 mod lane_order;
+mod levels;
 mod linked;
 mod live;
 mod marks;
