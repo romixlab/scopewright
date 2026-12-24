@@ -7,7 +7,7 @@ use crate::drawn::Drawn;
 use crate::model::{Ask, Key};
 use crate::parts::{Input, Trouble};
 use crate::verdict::Heard;
-use egui::Ui;
+use egui::{Id, Ui};
 use sw_api::sw_api_types::{SessionSpan, SessionTime, SourceRefOwned, TimeRange};
 use sw_api::sw_session_api::{InputInfoOwned, InputRecording, InputState, SourceInfoOwned, WhenBack};
 use ve_theme::{ActionButton, Tip, Tone, UiExt as _};
@@ -41,10 +41,22 @@ struct Told {
     /// The programs that use it.
     users: Vec<String>,
     when_back: WhenBack,
-    /// The recording that runs or waits.
+    /// The recording that runs or waits, else the last one.
     recording: Option<InputRecording>,
-    /// Whether the person already asked to take it from the program that uses it.
-    taken: bool,
+    /// Whether [Self::recording] has not ended.
+    runs: bool,
+    taking: Taking,
+}
+
+/// Where taking an input from the program that uses it stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Taking {
+    /// The person did not ask for it.
+    No,
+    /// Asked for; no reading came since, so the program may still let go.
+    Asked,
+    /// Tried: what the last reading says is the answer.
+    Tried,
 }
 
 /// A common line.
@@ -75,7 +87,7 @@ enum Does {
 /// Draws the trouble of `source`: the common lines, then those its part adds.
 pub(crate) fn trouble(ui: &mut Ui, drawn: &mut Drawn<'_>, source: &SourceInfoOwned) -> Option<Ask> {
     let mut ask = None;
-    if let Some(told) = told(drawn, source) {
+    if let Some(told) = told(ui, drawn, source) {
         if is_whole(&told) {
             Tip::new(NO_GAPS).text(NO_GAPS_TIP).show(ui.muted_label(NO_GAPS));
         }
@@ -83,7 +95,10 @@ pub(crate) fn trouble(ui: &mut Ui, drawn: &mut Drawn<'_>, source: &SourceInfoOwn
             match draw(ui, line) {
                 Some(Does::Ask(asked)) => ask = Some(asked),
                 Some(Does::TakeOver) => {
-                    drawn.view.take_over.insert(Key::of(&source.source));
+                    let key = Key::of(&source.source);
+                    let last = last_reading(drawn, &key);
+                    ui.data_mut(|data| data.insert_temp(asked_at(&key), last));
+                    drawn.view.take_over.insert(key);
                 }
                 None => {}
             }
@@ -120,20 +135,46 @@ fn added(ui: &mut Ui, trouble: &Trouble) -> Option<&'static str> {
 
 /// What the session tells of `source`: its last reading, and what the panel read where none came yet. `None` for a
 /// source that is no input.
-fn told(drawn: &Drawn<'_>, source: &SourceInfoOwned) -> Option<Told> {
+fn told(ui: &Ui, drawn: &Drawn<'_>, source: &SourceInfoOwned) -> Option<Told> {
     let key = Key::of(&source.source);
     let info = drawn.shown.input(&source.source)?;
     let reading = drawn.view.heard.get(&key).and_then(Heard::last);
     let runs = drawn.shown.records(&source.source);
     let recording = reading.and_then(|reading| reading.recording).or(info.recording);
+    let state = reading.map_or(info.state, |reading| reading.state);
     Some(Told {
         source: source.source.clone(),
-        state: reading.map_or(info.state, |reading| reading.state),
+        state,
         users: users(info),
         when_back: info.when_back,
-        recording: recording.filter(|_| runs),
-        taken: drawn.view.take_over.contains(&key),
+        recording,
+        // the session may not list one that waits among those it records
+        runs: runs || state == InputState::Waiting,
+        taking: taking(ui, drawn, &key),
     })
+}
+
+/// Where taking the input `key` over stands: the stream that takes it answers with the first reading after the click.
+fn taking(ui: &Ui, drawn: &Drawn<'_>, key: &Key) -> Taking {
+    if !drawn.view.take_over.contains(key) {
+        return Taking::No;
+    }
+    let asked: Option<Option<SessionTime>> = ui.data(|data| data.get_temp(asked_at(key)));
+    if asked == Some(last_reading(drawn, key)) {
+        Taking::Asked
+    } else {
+        Taking::Tried
+    }
+}
+
+/// The time of the last reading of the input `key`; `None` before the first.
+fn last_reading(drawn: &Drawn<'_>, key: &Key) -> Option<SessionTime> {
+    drawn.view.heard.get(key).and_then(Heard::last).map(|reading| reading.at)
+}
+
+/// Where the time of the last reading before the click that takes the input `key` over is kept.
+fn asked_at(key: &Key) -> Id {
+    Id::new(("record.take_over", key.role.as_str(), key.path.as_str()))
 }
 
 /// The names of the programs that use the input, each once.
@@ -158,7 +199,7 @@ fn common(told: &Told) -> Vec<Line> {
     let state = match told.state {
         InputState::Waiting => Some(away(told, told.when_back)),
         // away in the middle of a recording that does not go on by itself
-        InputState::Absent if told.recording.is_some() => Some(away(told, WhenBack::Wait)),
+        InputState::Absent if told.runs => Some(away(told, WhenBack::Wait)),
         InputState::Held => Some(held(told)),
         InputState::Absent | InputState::Closed | InputState::Listening | InputState::Recording | InputState::Unknown(_) => None,
     };
@@ -187,14 +228,14 @@ fn away(told: &Told, then: WhenBack) -> Line {
     }
 }
 
-/// Another program uses the input: it is taken over on a click, unless it was tried and the program does not let go.
+/// Another program uses the input: it is taken over on a click, unless that was tried and the program does not let go.
 fn held(told: &Told) -> Line {
     let (who, one) = match told.users.as_slice() {
         [] => (ANOTHER.to_owned(), true),
         [one] => (one.clone(), true),
         [first @ .., last] => (format!("{} and {last}", first.join(", ")), false),
     };
-    if told.taken {
+    if told.taking == Taking::Tried {
         let (does, there) = if one { ("does", "there") } else { ("do", "in each") };
         let text = format!("Held by {who}, which {does} not share it. Close the input {there}; this clears by itself.");
         return Line { tone: Tone::Warn, text, help: None };
@@ -204,7 +245,8 @@ fn held(told: &Told) -> Line {
     Line {
         tone: Tone::Neutral,
         text: format!("{who} {uses} this input. Measuring or recording takes it over; {who} {hears} silence meanwhile."),
-        help: Some(Button {
+        // asked for already: the next reading tells how it went
+        help: (told.taking == Taking::No).then(|| Button {
             label: SHOW_LEVEL,
             tip: format!("Takes the input from {who} and shows the level. {who} {gets} it back when this panel closes."),
             does: Does::TakeOver,
@@ -212,19 +254,23 @@ fn held(told: &Told) -> Line {
     }
 }
 
-/// What a recording lost; `None` when it lost nothing.
+/// What a recording lost; `None` when it lost nothing. The session counts a gap of unknown length as none lost.
 fn gap(recording: &InputRecording) -> Option<Line> {
     let gaps = recording.gaps.get();
     if gaps == 0 {
         return None;
     }
-    let lost = amount(recording.lost);
+    let lost = (positive(recording.lost).get() > 0).then(|| amount(recording.lost));
     let since_start = recording.last_gap.and_then(|at| at.checked_diff(recording.since)).map(place);
-    let what = match (gaps, &since_start) {
-        (1, Some(at)) => format!("Gap: {lost} lost at {at}."),
-        (1, None) => format!("Gap: {lost} lost."),
-        (_, Some(at)) => format!("{gaps} gaps: {lost} lost, the last at {at}."),
-        (_, None) => format!("{gaps} gaps: {lost} lost."),
+    let what = match (gaps, &lost, &since_start) {
+        (1, Some(lost), Some(at)) => format!("Gap: {lost} lost at {at}."),
+        (1, Some(lost), None) => format!("Gap: {lost} lost."),
+        (1, None, Some(at)) => format!("Gap at {at}, its length is not known."),
+        (1, None, None) => "Gap, its length is not known.".to_owned(),
+        (_, Some(lost), Some(at)) => format!("{gaps} gaps: {lost} lost, the last at {at}."),
+        (_, Some(lost), None) => format!("{gaps} gaps: {lost} lost."),
+        (_, None, Some(at)) => format!("{gaps} gaps, their length is not known, the last at {at}."),
+        (_, None, None) => format!("{gaps} gaps, their length is not known."),
     };
     // the session tells the length of all gaps together, which is this one's when there is no other
     let length = if gaps == 1 { recording.lost } else { Nanos::new(0) };
@@ -287,7 +333,7 @@ fn amount(lost: SessionSpan) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Does, SHOW, SHOW_LEVEL, STOP_WAITING, Told, amount, common, is_whole};
+    use super::{Does, SHOW, SHOW_LEVEL, STOP_WAITING, Taking, Told, amount, common, is_whole};
     use crate::model::Ask;
     use sw_api::sw_api_types::{RoleOwned, SessionTime, SourceRefOwned, TimeRange};
     use sw_api::sw_session_api::{InputRecording, InputState, WhenBack};
@@ -317,7 +363,8 @@ mod tests {
             users: Vec::new(),
             when_back: WhenBack::Resume,
             recording: None,
-            taken: false,
+            runs: matches!(state, InputState::Recording | InputState::Waiting),
+            taking: Taking::No,
         }
     }
 
@@ -376,6 +423,33 @@ mod tests {
     }
 
     #[test]
+    fn a_gap_of_unknown_length_does_not_say_how_much_was_lost() {
+        let text = |gaps| {
+            let lines = common(&Told {
+                recording: Some(recording(300, gaps, 0)),
+                ..told(InputState::Recording)
+            });
+            let [line] = lines.as_slice() else { panic!("one line: {lines:?}") };
+            line.text.clone()
+        };
+        assert!(text(1).starts_with("Gap at 4:00.00, its length is not known."), "{}", text(1));
+        assert!(text(2).starts_with("2 gaps, their length is not known, the last at 4:00.00."), "{}", text(2));
+    }
+
+    #[test]
+    fn a_gap_stays_in_view_after_the_recording_ended() {
+        let ended = Told {
+            recording: Some(recording(300, 1, 10 * MILLI)),
+            ..told(InputState::Listening)
+        };
+        assert_eq!(common(&ended).len(), 1, "the gap of the last recording");
+        let away = Told { state: InputState::Absent, ..ended };
+        let lines = common(&away);
+        let [line] = lines.as_slice() else { panic!("one line: {lines:?}") };
+        assert!(line.text.starts_with("Gap:"), "a device that left after the recording cut nothing off: {}", line.text);
+    }
+
+    #[test]
     fn an_unplugged_recording_waits_until_the_person_stops_it() {
         let away = Told {
             recording: Some(recording(187, 0, 0)),
@@ -396,6 +470,7 @@ mod tests {
     fn an_unplugged_recording_that_does_not_resume_asks_for_the_device() {
         let away = Told {
             recording: Some(recording(187, 0, 0)),
+            runs: true,
             ..told(InputState::Absent)
         };
         let lines = common(&away);
@@ -422,13 +497,26 @@ mod tests {
     fn a_program_that_does_not_let_go_is_to_be_closed_by_hand() {
         let held = Told {
             users: vec!["Reaper".to_owned()],
-            taken: true,
+            taking: Taking::Tried,
             ..told(InputState::Held)
         };
         let lines = common(&held);
         let [line] = lines.as_slice() else { panic!("one line: {lines:?}") };
         assert_eq!(line.text, "Held by Reaper, which does not share it. Close the input there; this clears by itself.");
         assert_eq!(line.help, None, "taking it over was tried");
+    }
+
+    #[test]
+    fn a_program_is_not_called_unwilling_before_it_was_tried() {
+        let asked = Told {
+            users: vec!["Discord".to_owned()],
+            taking: Taking::Asked,
+            ..told(InputState::Held)
+        };
+        let lines = common(&asked);
+        let [line] = lines.as_slice() else { panic!("one line: {lines:?}") };
+        assert!(line.text.starts_with("Discord uses this input."), "{}", line.text);
+        assert_eq!(line.help, None, "it was clicked already");
     }
 
     #[test]
