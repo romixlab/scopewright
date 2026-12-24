@@ -8,13 +8,13 @@ use crate::cli::{Script, ScriptUsed};
 use core::error::Error;
 use core::fmt::Display;
 use exact_units::Millis;
+use futures_channel::mpsc;
 use futures_lite::StreamExt as _;
-use futures_lite::future::or;
+use futures_lite::future::{or, poll_once};
 use serde_json::{Value, json};
 use std::fs::File;
 use std::io::{Read, Write};
 use std::path::Path;
-use std::pin::Pin;
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
@@ -251,16 +251,6 @@ fn checked(sound: bool) -> ExitCode {
     if sound { ExitCode::SUCCESS } else { Exit::BAD_ARGS.into() }
 }
 
-/// What a run waits for, whichever comes first.
-enum Heard {
-    /// Ctrl-C, or why it cannot be heard.
-    Interrupt(std::io::Result<()>),
-    /// The time of `--time` is over.
-    TimeOver,
-    /// The next event of the run; `None` after its end.
-    Event(Option<Result<ScriptRunEventOwned, wire_weaver::call::Error>>),
-}
-
 /// Why the run was told to stop.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Asked {
@@ -268,10 +258,83 @@ enum Asked {
     Time,
 }
 
-type Waiting<T> = Pin<Box<dyn Future<Output = T> + Send>>;
+/// Why the run is asked to stop, or that it cannot be stopped.
+type Stopping = Result<Asked, ExitError>;
 
-fn interrupt() -> Waiting<std::io::Result<()>> {
-    Box::pin(tokio::signal::ctrl_c())
+/// Most that [Watch] tells: each reason to stop once, each stop refused once.
+const STOPPINGS_MAX: usize = 4;
+
+/// What the command waits for, whichever comes first.
+enum Heard {
+    Stopping(Stopping),
+    /// The next event of the run; `None` after its end.
+    Event(Option<Result<ScriptRunEventOwned, wire_weaver::call::Error>>),
+}
+
+#[cfg(unix)]
+type Interrupts = tokio::signal::unix::Signal;
+#[cfg(windows)]
+type Interrupts = tokio::signal::windows::CtrlC;
+
+/// Every Ctrl-C from now on: one listener for the whole run, so that none is missed between two.
+#[cfg(unix)]
+fn interrupts() -> std::io::Result<Interrupts> {
+    tokio::signal::unix::signal(tokio::signal::unix::SignalKind::interrupt())
+}
+
+/// Every Ctrl-C from now on.
+#[cfg(windows)]
+fn interrupts() -> std::io::Result<Interrupts> {
+    tokio::signal::windows::ctrl_c()
+}
+
+/// Stops the run at a Ctrl-C and at the end of its time. It is a task of its own: the command writes the output, and
+/// stands still for as long as nobody reads it.
+struct Watch {
+    commands: Commands,
+    run: ScriptRunId,
+    /// `None` when a Ctrl-C cannot be heard; it then ends the process by itself.
+    interrupts: Option<Interrupts>,
+    time: Option<Millis<u64>>,
+    tell: mpsc::Sender<Stopping>,
+}
+
+impl Watch {
+    async fn watch(mut self) {
+        let time = self.time.take();
+        let timed = async {
+            match time {
+                Some(time) => tokio::time::sleep(Duration::from(time)).await,
+                None => core::future::pending().await,
+            }
+            Asked::Time
+        };
+        if or(self.interrupted(), timed).await == Asked::Time {
+            self.stop(Asked::Time).await;
+            self.interrupted().await;
+        }
+        self.stop(Asked::Interrupt).await;
+        self.interrupted().await;
+        #[expect(clippy::exit, reason = "main may stand in a write nobody reads; the session is in RAM alone")]
+        std::process::exit(INTERRUPTED.into());
+    }
+
+    async fn interrupted(&mut self) -> Asked {
+        if let Some(interrupts) = &mut self.interrupts
+            && interrupts.recv().await.is_some()
+        {
+            return Asked::Interrupt;
+        }
+        core::future::pending().await
+    }
+
+    async fn stop(&mut self, asked: Asked) {
+        // told before the run ends of it; a command that is through hears no more
+        self.tell.try_send(Ok(asked)).ok();
+        if let Err(error) = self.commands.clone().served().scripts().stop(&person(), self.run).await {
+            self.tell.try_send(Err(refused(error))).ok();
+        }
+    }
 }
 
 /// `scopewright script test`: the script on the demo, its events as they come.
@@ -287,57 +350,40 @@ async fn test(text: String, time: Option<Millis<u64>>, output: &mut Output<'_>) 
         on: ScriptRunOn::Demo,
         seen: false,
     };
+    let interrupts = interrupts();
     let run = bench.served().scripts().run(&person(), spec).await.map_err(refused)?;
     let ((), mut events) = bench.served().scripts().follow(&person(), run).await.map_err(refused)?.map_err(refused)?;
-    let mut interrupted = interrupt();
-    let mut over: Waiting<()> = match time {
-        Some(time) => Box::pin(tokio::time::sleep(Duration::from(time))),
-        None => Box::pin(core::future::pending()),
-    };
-    let mut asked = None;
+    let (tell, mut stoppings) = mpsc::channel(STOPPINGS_MAX);
+    let unheard = interrupts.as_ref().err().map(ToString::to_string);
+    let watch = Watch { commands: bench.commands.clone(), run, interrupts: interrupts.ok(), time, tell };
+    drop(tokio::spawn(watch.watch()));
+    if let Some(why) = unheard {
+        output.note(format_args!("Ctrl-C will not let on_end run: {why}"))?;
+    }
     let mut told = Told::default();
     loop {
         // the events come last: a script that prints without a pause must not keep a Ctrl-C waiting
         let heard = or(
-            async { Heard::Interrupt((&mut interrupted).await) },
-            or(
-                async {
-                    (&mut over).await;
-                    Heard::TimeOver
-                },
-                async { Heard::Event(events.next().await) },
-            ),
+            async {
+                match stoppings.next().await {
+                    Some(stopping) => Heard::Stopping(stopping),
+                    None => core::future::pending().await,
+                }
+            },
+            async { Heard::Event(events.next().await) },
         );
         match heard.await {
-            Heard::Interrupt(Ok(())) if asked == Some(Asked::Interrupt) => return Ok(ExitCode::from(INTERRUPTED)),
-            Heard::Interrupt(Ok(())) => {
-                asked = Some(Asked::Interrupt);
-                interrupted = interrupt();
-                if !output.json {
-                    output.note("Stopping: its on_end runs now. Ctrl-C again ends at once.")?;
-                }
-                stop(&bench, run).await?;
-            }
-            Heard::Interrupt(Err(error)) => {
-                // Ctrl-C then ends the process by itself
-                output.note(format_args!("Ctrl-C will not let on_end run: {error}"))?;
-                interrupted = Box::pin(core::future::pending());
-            }
-            Heard::TimeOver => {
-                asked = asked.or(Some(Asked::Time));
-                over = Box::pin(core::future::pending());
-                stop(&bench, run).await?;
-            }
+            Heard::Stopping(stopping) => told.stopping(stopping?, output)?,
             Heard::Event(Some(event)) => told.tell(event.map_err(refused)?, output)?,
             Heard::Event(None) => break,
         }
     }
+    // the run may end of a stop before that is heard
+    while let Some(Some(stopping)) = poll_once(stoppings.next()).await {
+        told.stopping(stopping?, output)?;
+    }
     let ended = bench.served().scripts().status(&person(), run).await.map_err(refused)?;
-    end(&ended, asked, output)
-}
-
-async fn stop(bench: &Bench, run: ScriptRunId) -> Result<(), ExitError> {
-    bench.served().scripts().stop(&person(), run).await.map_err(refused)
+    told.end(&ended, output)
 }
 
 /// What was told of a run so far.
@@ -346,18 +392,39 @@ struct Told {
     /// The line that comes next.
     // spirit-level: allow(exact-units-plain-number) a line's number as it is printed
     next: u32,
+    /// The lines that made room for others before they were written.
+    // spirit-level: allow(exact-units-plain-number) the lines as they are printed
+    lost: u32,
     /// The progress last told, as a person reads it.
     progress: Option<String>,
+    /// Why the run was told to stop.
+    asked: Option<Asked>,
 }
 
 impl Told {
+    fn stopping(&mut self, asked: Asked, output: &mut Output<'_>) -> Result<(), ExitError> {
+        if asked == Asked::Time {
+            self.asked = self.asked.or(Some(asked));
+            return Ok(());
+        }
+        self.asked = Some(asked);
+        if output.json {
+            return Ok(());
+        }
+        output.note("Stopping: its on_end runs now. Ctrl-C again ends at once.")
+    }
+
     fn tell(&mut self, event: ScriptRunEventOwned, output: &mut Output<'_>) -> Result<(), ExitError> {
         match event {
             ScriptRunEventOwned::Printed(line) => {
                 let number = line.line.get();
                 let lost = number.saturating_sub(self.next);
                 self.next = number.saturating_add(1);
+                self.lost = self.lost.saturating_add(lost);
                 if output.json {
+                    if lost > 0 {
+                        output.event(&json!({ "event": "lost", "lines": lost }))?;
+                    }
                     let at = line.at.raw();
                     return output.event(&json!({ "event": "printed", "index": number, "at_ns": at, "text": line.text.as_str() }));
                 }
@@ -380,33 +447,35 @@ impl Told {
             ScriptRunEventOwned::Unknown(_) => Ok(()),
         }
     }
-}
 
-/// Tells how `run` ended; the exit code of it.
-fn end(run: &ScriptRunOwned, asked: Option<Asked>, output: &mut Output<'_>) -> Result<ExitCode, ExitError> {
-    let code = match &run.state {
-        ScriptRunStateOwned::Done => ExitCode::SUCCESS,
-        ScriptRunStateOwned::Stopped if asked == Some(Asked::Time) => ExitCode::SUCCESS,
-        ScriptRunStateOwned::Stopped => ExitCode::from(INTERRUPTED),
-        _ => ExitCode::FAILURE,
-    };
-    if output.json {
-        output.event(&state(run, "ended"))?;
-        return Ok(code);
+    /// Tells how `run` ended; the exit code of it, a failure too when lines were lost.
+    fn end(&self, run: &ScriptRunOwned, output: &mut Output<'_>) -> Result<ExitCode, ExitError> {
+        // a reader must not take the output for all of it
+        let good = if self.lost > 0 { ExitCode::FAILURE } else { ExitCode::SUCCESS };
+        let code = match &run.state {
+            ScriptRunStateOwned::Done => good,
+            ScriptRunStateOwned::Stopped if self.asked == Some(Asked::Time) => good,
+            ScriptRunStateOwned::Stopped => ExitCode::from(INTERRUPTED),
+            _ => ExitCode::FAILURE,
+        };
+        if output.json {
+            output.event(&state(run, "ended"))?;
+            return Ok(code);
+        }
+        let paint = Paint::stderr();
+        match &run.state {
+            ScriptRunStateOwned::Done => output.note(paint.good("Done."))?,
+            ScriptRunStateOwned::Stopped if self.asked == Some(Asked::Time) => output.note("Stopped: its --time is over.")?,
+            ScriptRunStateOwned::Stopped => output.note("Stopped.")?,
+            ScriptRunStateOwned::Failed { error } => output.placed(error.at, paint.err(&Untrusted(&error.message).to_string()))?,
+            other => output.note(format_args!("The run ended in a state this version does not know: {other:?}"))?,
+        }
+        for left in run.left_on.iter() {
+            let off = left.off.as_ref().map(|off| format!("; {} switches it off", Untrusted(off))).unwrap_or_default();
+            output.note(format_args!("Left on: {}{off}", Untrusted(&left.path)))?;
+        }
+        Ok(code)
     }
-    let paint = Paint::stderr();
-    match &run.state {
-        ScriptRunStateOwned::Done => output.note(paint.good("Done."))?,
-        ScriptRunStateOwned::Stopped if asked == Some(Asked::Time) => output.note("Stopped: its --time is over.")?,
-        ScriptRunStateOwned::Stopped => output.note("Stopped.")?,
-        ScriptRunStateOwned::Failed { error } => output.placed(error.at, paint.err(&Untrusted(&error.message).to_string()))?,
-        other => output.note(format_args!("The run ended in a state this version does not know: {other:?}"))?,
-    }
-    for left in run.left_on.iter() {
-        let off = left.off.as_ref().map(|off| format!("; {} switches it off", Untrusted(off))).unwrap_or_default();
-        output.note(format_args!("Left on: {}{off}", Untrusted(&left.path)))?;
-    }
-    Ok(code)
 }
 
 /// The run as the event `event`.

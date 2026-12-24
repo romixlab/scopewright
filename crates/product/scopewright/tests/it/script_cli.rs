@@ -203,6 +203,10 @@ mod interrupts {
     use std::fs;
     use std::io::{BufRead as _, BufReader, Read as _};
     use std::process::{Child, ChildStdout, Command, Stdio};
+    use std::time::{Duration, Instant};
+
+    /// How long a script may take to end once it is told to.
+    const WAIT_MAX: Duration = Duration::from_secs(20);
 
     /// The script `text` on the demo, and its output.
     fn started(home: &tempfile::TempDir, text: &str) -> (Child, BufReader<ChildStdout>) {
@@ -252,5 +256,28 @@ mod interrupts {
         out.read_to_string(&mut rest).expect("the output is readable");
         assert_eq!(rest, "", "its on_end was not waited for");
         assert_eq!(child.wait().expect("it ends").code(), Some(130), "ended with Ctrl-C");
+    }
+
+    #[test]
+    fn ctrl_c_ends_a_script_whose_output_nobody_reads() {
+        let home = tempfile::tempdir().expect("a scratch home");
+        let (mut child, mut out) = started(&home, r#"print("started"); loop { print("more"); }"#);
+        printed(&mut out, "started");
+        // the pipe is full from here on, and the command stands in its write
+        let from = Instant::now();
+        let ended = loop {
+            // two sent at once may arrive as one
+            interrupt(&child);
+            std::thread::sleep(Duration::from_millis(100));
+            if let Some(ended) = child.try_wait().expect("it can be asked") {
+                break ended;
+            }
+            if from.elapsed() > WAIT_MAX {
+                child.kill().expect("it can be killed");
+                panic!("Ctrl-C did not end it in {WAIT_MAX:?}");
+            }
+        };
+        assert_eq!(ended.code(), Some(130), "ended with Ctrl-C");
+        drop(out);
     }
 }
