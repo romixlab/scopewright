@@ -63,9 +63,13 @@ impl Scan<'_> {
             self.unnamed_read(at);
         }
         // a command has no `next`, the stream it opens has
-        if name != NEXT || !held.direct.is_empty() || !self.is_program {
-            return;
+        if name == NEXT && held.direct.is_empty() && self.is_program {
+            self.next(held, args, at);
         }
+    }
+
+    /// Notes the wait `held.next(..)` with `args`, and what is wrong with it.
+    fn next(&mut self, held: &Held, args: &[Expr], at: Position) {
         // the stream is in the list where it was opened
         if args.len() == 1 && !held.is_only_stream() {
             self.named(at, WAIT_ITEM.to_owned(), Effects::READ);

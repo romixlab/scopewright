@@ -117,16 +117,23 @@ impl Scan<'_> {
                 }
             };
         }
-        match links.last().filter(|_| write.is_some()) {
+        if let Some(write) = write {
+            self.end_set(links.last(), write, owner);
+        }
+        held
+    }
+
+    /// The end of a chain, its link `last`, is set to `write`. The chain starts at the variable `owner`.
+    fn end_set(&mut self, last: Option<&Link<'_>>, write: Write<'_>, owner: Option<&str>) {
+        match last {
             Some(Link::Name(name, _)) => self.may_make(name),
             Some(Link::Index(Expr::StringConstant(name, _))) => self.may_make(name),
             _ => {}
         }
-        if let (Some(write), Some(owner)) = (write, owner) {
+        if let Some(owner) = owner {
             self.assign(owner, &write.held.contained());
             self.change(owner);
         }
-        held
     }
 
     /// Whether the rest of a chain changes the value it goes on from.
@@ -288,21 +295,10 @@ impl Scan<'_> {
     fn method(&mut self, held: &Held, call: &FnCallExpr, at: Position, step: &Step<'_>) -> Held {
         let args: Vec<Held> = call.args.iter().map(|arg| self.expr(arg)).collect();
         let own = self.find(&call.name, args.len());
-        let mut is_command = !held.direct.is_empty() && !held.is_unknown && held.inside.is_empty();
+        let left = self.commands(held, call, &call.args, at, step.is_certain);
+        let mut is_command = held.is_only_paths() && left.direct.is_empty();
         // a variable with a path may hold a list or a map as well, whose function of this name keeps what it gets
         is_command &= step.is_certain || !(held.is_function || args.iter().any(Held::is_no_value));
-        // on a path with this command the call is the command, so no function of the language gets that path
-        let mut left = held.clone();
-        left.direct.retain(|path| !self.reach(path, call, &call.args, at, step.is_certain));
-        is_command &= left.direct.is_empty();
-        if step.is_certain && own.is_empty() && !is_reading(&call.name) {
-            for path in &left.direct {
-                self.no_command(at, &format!("{path}.{}", call.name));
-            }
-        }
-        if held.is_unknown && self.is_method(&call.name) {
-            self.unnamed(at);
-        }
         let mut next = self.answered(held, call, is_command);
         for index in &own {
             next.add(&self.call_own(*index, &args, Some((held, step.owner))));
@@ -317,9 +313,28 @@ impl Scan<'_> {
         next
     }
 
+    /// Notes the commands that `call` may call on `held` with `args`. When the chain `is_certain`, one that is not there is
+    /// an error.
+    ///
+    /// Gives `held` without the paths that have the command: there the call is the command, so no function of the language
+    /// gets those.
+    pub fn commands(&mut self, held: &Held, call: &FnCallExpr, args: &[Expr], at: Position, is_certain: bool) -> Held {
+        let mut left = held.clone();
+        left.direct.retain(|path| !self.reach(path, call, args, at, is_certain));
+        if is_certain && !is_reading(&call.name) && self.find(&call.name, args.len()).is_empty() {
+            for path in &left.direct {
+                self.no_command(at, &format!("{path}.{}", call.name));
+            }
+        }
+        if held.is_unknown && self.is_method(&call.name) {
+            self.unnamed(at);
+        }
+        left
+    }
+
     /// Notes the command that `call` calls on `path` with `args`, or that it opens or sends to. Gives whether there is
     /// one.
-    pub fn reach(&mut self, path: &str, call: &FnCallExpr, args: &[Expr], at: Position, is_certain: bool) -> bool {
+    fn reach(&mut self, path: &str, call: &FnCallExpr, args: &[Expr], at: Position, is_certain: bool) -> bool {
         let table = self.table;
         let here = format!("{path}.{}", call.name);
         if let Some(command) = table.command(&here) {

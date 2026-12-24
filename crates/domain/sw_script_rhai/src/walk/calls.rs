@@ -3,6 +3,7 @@
 use super::chain::data;
 use super::held::Held;
 use super::scan::{Scan, THIS};
+use super::text::FunctionIndex;
 use super::waits::is_wait;
 use super::words::{is_changing, is_plain, is_reading, takes_a_name};
 use rhai::{Array, Dynamic, Expr, FnCallExpr, FnPtr, Map, Position};
@@ -97,68 +98,71 @@ impl Scan<'_> {
         }
     }
 
-    /// A call of a function of the language, `name(first, ..)`, which is also `first.name(..)`.
-    fn function(&mut self, call: &FnCallExpr, at: Position, args: &[Held]) -> Held {
-        match (call.name.as_str(), call.args.as_slice()) {
-            ("on_end", _) => self.has_end(),
-            (POINTER, [Expr::StringConstant(name, _)]) => {
-                self.point(name);
-                if self.is_method(name) {
-                    self.unnamed(at);
-                } else if is_wait(name) {
-                    self.unnamed_read(at);
-                }
-                return Held::function();
-            }
-            (POINTER, _) => {
-                self.point_all();
+    /// A call of `Fn`, which makes a value of the function a text names; of any, when the text is not known.
+    fn pointer(&mut self, call: &FnCallExpr, at: Position) -> Held {
+        if let [Expr::StringConstant(name, _)] = call.args.as_slice() {
+            self.point(name);
+            if self.is_method(name) {
                 self.unnamed(at);
-                return Held::function();
+            } else if is_wait(name) {
+                self.unnamed_read(at);
             }
-            _ => {}
-        }
-        let Some((first, rest)) = args.split_first() else { return data() };
-        let mut is_command = !first.direct.is_empty() && !first.is_unknown && first.inside.is_empty();
-        is_command &= !first.is_function && !rest.iter().any(Held::is_no_value);
-        // on a path with this command the call is the command, so no function of the language gets that path
-        let mut left = first.clone();
-        left.direct.retain(|path| !self.reach(path, call, &call.args[1..], at, false));
-        is_command &= left.direct.is_empty();
-        if first.is_unknown && self.is_method(&call.name) {
+        } else {
+            self.point_all();
             self.unnamed(at);
         }
+        Held::function()
+    }
+
+    /// The variable of the text that `expr` is.
+    fn owner_of<'e>(&self, expr: &'e Expr) -> Option<&'e str> {
+        match expr {
+            Expr::Variable(name, ..) => Some(name.1.as_str()).filter(|_| self.is_made(&name.1, name.0.is_some())),
+            Expr::ThisPtr(_) => Some(THIS),
+            _ => None,
+        }
+    }
+
+    /// A call of a function of the language, `name(first, ..)`, which is also `first.name(..)`.
+    fn function(&mut self, call: &FnCallExpr, at: Position, args: &[Held]) -> Held {
+        if call.name.as_str() == POINTER {
+            return self.pointer(call, at);
+        }
+        if call.name.as_str() == "on_end" {
+            self.has_end();
+        }
+        let Some((first, rest)) = args.split_first() else { return data() };
+        let left = self.commands(first, call, &call.args[1..], at, false);
+        let is_command = first.is_only_paths() && left.direct.is_empty() && !first.is_function && !rest.iter().any(Held::is_no_value);
         let answered = self.answered(first, call, is_command);
         if is_command {
             return answered;
         }
         self.wait(first, &call.name, &call.args[1..], at);
-        let owner = match &call.args[0] {
-            Expr::Variable(name, ..) => Some(name.1.as_str()).filter(|_| self.is_made(&name.1, name.0.is_some())),
-            Expr::ThisPtr(_) => Some(THIS),
-            _ => None,
-        };
+        let owner = self.owner_of(&call.args[0]);
         self.native(call, at, Some(&left), rest, owner).or(&answered)
     }
 
     /// A call of the text's own function `index`, on the value `this` of a variable when it is called as a method.
-    pub fn call_own(&mut self, index: usize, args: &[Held], this: Option<(&Held, Option<&str>)>) -> Held {
-        self.called.insert((self.scope, index));
+    pub fn call_own(&mut self, index: FunctionIndex, args: &[Held], this: Option<(&Held, Option<&str>)>) -> Held {
+        self.called.insert((self.scope, index.get()));
         let functions = self.functions;
-        for (param, arg) in functions[index].params.iter().zip(args) {
-            self.bind(index + 1, param, arg);
+        let scope = index.scope();
+        for (param, arg) in functions[index.get()].params.iter().zip(args) {
+            self.bind(scope, param, arg);
         }
         if let Some((held, owner)) = this {
-            self.bind(index + 1, THIS, held);
+            self.bind(scope, THIS, held);
             if let Some(owner) = owner {
                 // the function may have changed it; the variable holds that, or a list or a map with it
-                let after = self.variable_of(index + 1, THIS);
+                let after = self.variable_of(scope, THIS);
                 self.assign(owner, &after.contained().or(&after));
                 if self.changes_this(index) {
                     self.change(owner);
                 }
             }
         }
-        self.known[index].returned.clone()
+        self.known[index.get()].returned.clone()
     }
 
     /// A call of a function of the language on `first` with `args`; `owner` is the variable `first` is in. It may keep
@@ -199,19 +203,20 @@ impl Scan<'_> {
     }
 
     /// Whether the function `index` of the text may change the value it is called on.
-    fn changes_this(&self, index: usize) -> bool {
-        self.changed.contains(&(index + 1, THIS.to_owned()))
+    fn changes_this(&self, index: FunctionIndex) -> bool {
+        self.changed.contains(&(index.scope(), THIS.to_owned()))
     }
 
     /// Whether some function that a value may be changes the value it is called on.
     fn pointed_changes_this(&self) -> bool {
-        (0..self.known.len()).any(|index| self.known[index].is_pointed && self.changes_this(index))
+        let mut own = FunctionIndex::each(self.functions);
+        own.any(|(index, _)| self.known[index.get()].is_pointed && self.changes_this(index))
     }
 
     /// Whether `arg` may be a function that changes the element it gets as `this`: `list.for_each(|| this = 0)`.
     pub fn changes_element(&self, arg: &Expr) -> bool {
         let is_changing = |name: &str| {
-            let mut own = self.functions.iter().enumerate();
+            let mut own = FunctionIndex::each(self.functions);
             own.any(|(index, function)| function.name == name && self.changes_this(index))
         };
         match arg {
