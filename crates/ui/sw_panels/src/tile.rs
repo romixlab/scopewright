@@ -1,0 +1,87 @@
+//! What a tile in an OS window of its own tells the app of itself: the shell of the app's window has no more than a copy
+//! of it, and there the app draws only what it finds in the window's context ([tiles_told]). An agent's picture of the
+//! tile and a lasso around it need the place and the title.
+//!
+//! It stays in the window's own memory: only the app's part in the same window reads it.
+
+use egui::{Context, Id, Ui};
+use sw_agent::TileId;
+use ve_picture::Place;
+use ve_widget::Widget;
+
+/// Most tiles told in one frame of a window.
+const TILES_MAX: usize = 64;
+
+/// What a tile is, beyond any widget.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Is {
+    /// A panel of any kind.
+    Panel,
+    /// A timeline: it follows the project in front.
+    Timeline,
+    /// A terminal of an agent, `None` until one started there.
+    Agent(Option<TileId>),
+}
+
+/// A tile as it was drawn last.
+#[derive(Debug, Clone)]
+pub struct Told {
+    /// Where it is.
+    pub place: Place,
+    /// The name its kind is saved by.
+    pub kind: &'static str,
+    /// Its title.
+    pub title: String,
+    /// The title of its kind.
+    pub base_title: &'static str,
+    /// The key of the project it shows, whichever is in front.
+    pub owner: Option<String>,
+    /// What it is.
+    pub is: Is,
+}
+
+/// The tiles told in the running frame; none in a window nobody reads them in.
+#[derive(Clone, Default)]
+struct Tiles(Vec<Told>);
+
+fn key(ctx: &Context) -> Id {
+    Id::new(("sw_panels::tile", ctx.viewport_id()))
+}
+
+/// A frame of `widget` that is no more than its panel, which `part` finds in it: tells the tile, then draws the panel by
+/// `draw`, or why it has none.
+pub fn show<W: Widget, P>(widget: &mut W, ui: &mut Ui, part: fn(&mut W) -> Option<&mut P>, draw: fn(&mut P, &mut Ui)) {
+    tell(ui, widget, Is::Panel);
+    crate::show(part(widget), ui, draw);
+}
+
+/// Says that `widget` draws itself in `ui` now. Each widget calls it first in its `ui`.
+pub fn tell(ui: &Ui, widget: &dyn Widget, is: Is) {
+    let ctx = ui.ctx();
+    // asked before the data is locked: it asks the context too
+    let key = key(ctx);
+    let is_read = ctx.data(|data| data.get_temp::<Tiles>(key).is_some());
+    if !is_read {
+        return;
+    }
+    let told = Told {
+        place: Place::of(ui, ui.max_rect(), ui.unique_id()),
+        kind: widget.typetag_name(),
+        title: widget.widget_text().text().to_owned(),
+        base_title: widget.base_title(),
+        owner: widget.owner().map(|owner| owner.key),
+        is,
+    };
+    ctx.data_mut(|data| {
+        let Tiles(tiles) = data.get_temp_mut_or_default(key);
+        if tiles.len() < TILES_MAX {
+            tiles.push(told);
+        }
+    });
+}
+
+/// The tiles told in this frame of the window `ctx` draws. From the first call on they are told there.
+pub fn tiles_told(ctx: &Context) -> Vec<Told> {
+    let key = key(ctx);
+    ctx.data_mut(|data| core::mem::take(&mut data.get_temp_mut_or_default::<Tiles>(key).0))
+}

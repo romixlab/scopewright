@@ -3,7 +3,7 @@
 //! when that scene ends; the timeline that plays the loop keeps its bounds.
 
 use crate::linked;
-use crate::start_page::{locked, loop_over};
+use crate::start_page::{Pair, loop_over};
 use crate::xy::{PairRead, TITLE, gpu_lanes};
 use crate::xy_look::Look;
 use eventfull_gpu::GpuLanes;
@@ -16,7 +16,8 @@ use serde::{Deserialize, Serialize};
 use sw_api_types::{SeriesChannel, SessionId, TrackPair};
 use sw_capture::Captures;
 use sw_commands::Commands;
-use sw_demo::{Director, XyPair};
+use sw_demo::XyPair;
+use sw_panels::Home;
 use ve_theme::Tone;
 use ve_widget::context::Context;
 use ve_widget::{FrameSpec, Widget};
@@ -24,9 +25,7 @@ use ve_widget::{FrameSpec, Widget};
 /// The scene of the loop that plays over session `id` in the timelines of `ctx`, while it draws two series against each
 /// other: a number that differs from one scene to the next.
 pub fn demo_xy_scene(ctx: &egui::Context, id: SessionId) -> Option<u64> {
-    let demo = loop_over(ctx, id)?;
-    let demo = locked(&demo);
-    demo.director().filter(|director| director.xy().is_some()).map(Director::begun)
+    loop_over(ctx, id)?.pair(ctx).map(|scene| scene.begun)
 }
 
 /// Whether `widget` is the demo loop's XY view.
@@ -43,6 +42,9 @@ pub struct DemoXyWidget {
     /// Transient: the session, taken from the context in [Widget::init].
     #[serde(skip)]
     commands: Option<Commands>,
+    /// Transient: the window it is in.
+    #[serde(skip)]
+    home: Home,
     /// Transient: the path of the scene shown.
     #[serde(skip)]
     shown: Option<Shown>,
@@ -62,19 +64,20 @@ impl DemoXyWidget {
         Some(self.shown.as_ref()?.view.cost())
     }
 
-    /// Draws the pair of `director`'s scene in what is left of `ui`; drops the path when the scene has none.
-    fn draw(&mut self, ui: &mut egui::Ui, cx: &Context, director: &Director) {
-        let (Some(pair), Some(captures)) = (director.xy(), director.captures()) else {
-            self.shown = None;
-            return;
-        };
-        let begun = director.begun();
+    /// Draws the pair of the loop's `scene` in what is left of `ui`.
+    fn draw(&mut self, ui: &mut egui::Ui, scene: &Pair) {
+        let Pair { begun, pair, captures } = scene;
+        let (begun, pair) = (*begun, *pair);
         if self.shown.as_ref().is_none_or(|shown| shown.begun != begun) {
-            self.shown = Some(Shown::new(captures, begun, gpu_lanes(ui.ctx(), cx)));
+            self.shown = Some(Shown::new(captures, begun, gpu_lanes(ui.ctx(), &self.home)));
         }
         if let Some(shown) = &mut self.shown {
             self.failed = shown.read(captures, pair).err();
             shown.ui(ui, &linked::lane_theme(ui), pair);
+        }
+        if pair.growing {
+            // the timeline that plays the loop may be in another window
+            ui.ctx().request_repaint();
         }
     }
 }
@@ -141,16 +144,25 @@ impl Shown {
 impl Widget for DemoXyWidget {
     fn init(&mut self, cx: &Context) {
         self.commands = sw_panels::commands(cx);
+        self.home = Home::of(cx);
+    }
+
+    fn moved(&mut self, ctx: &egui::Context) {
+        self.home.moved(ctx);
+        if let Some(shown) = &mut self.shown {
+            shown.lanes = gpu_lanes(ctx, &self.home);
+        }
     }
 
     fn base_title(&self) -> &'static str {
         TITLE
     }
 
-    fn ui(&mut self, ui: &mut egui::Ui, cx: &Context, _id: egui::Id) {
+    fn ui(&mut self, ui: &mut egui::Ui, _cx: &Context, _id: egui::Id) {
+        sw_panels::tile::tell(ui, self, sw_panels::tile::Is::Panel);
         let demo = self.commands.as_ref().and_then(|commands| loop_over(ui.ctx(), commands.focused()));
-        match demo.as_ref().map(locked).as_ref().and_then(|demo| demo.director()) {
-            Some(director) => self.draw(ui, cx, director),
+        match demo.and_then(|demo| demo.pair(ui.ctx())) {
+            Some(scene) => self.draw(ui, &scene),
             None => (self.shown, self.failed) = (None, None),
         }
         if let Some(failed) = &self.failed {

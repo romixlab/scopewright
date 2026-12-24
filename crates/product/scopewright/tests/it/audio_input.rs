@@ -81,13 +81,13 @@ fn a_sound_card_records_a_take_onto_the_timeline_from_the_record_panel() {
     let root = tempfile::tempdir().expect("a scratch folder");
     let session = session(&root);
     let mut h = app_on(session.clone());
-    h.state_mut().show_page(Page::Devices);
+    h.state_mut().app_mut().show_page(Page::Devices);
     until(&mut h, "the card listed", |h| h.query_by_label("Sound cards (1)").is_some());
     assert!(on(&h, "Open API"), "the generic view stays a click away");
     click(&mut h, "Record");
     until(&mut h, "the panel opens", |h| h.query_by_label("Hide Record").is_some());
     // the Devices page has a Record of its own
-    h.state_mut().show_page(Page::Timeline);
+    h.state_mut().app_mut().show_page(Page::Timeline);
     h.run_steps(4);
 
     assert!(!take_on_a_track(&session), "no take before Record");

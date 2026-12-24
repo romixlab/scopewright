@@ -39,6 +39,7 @@ mod comments;
 mod compared;
 mod cursor;
 mod demo;
+mod demo_leave;
 mod demo_xy;
 mod drawn;
 mod facts;
@@ -83,6 +84,7 @@ mod xy_look;
 
 use comments::Sending;
 use drawn::{Chosen, Drawn, Menus, Now};
+use eventfull_timeline::active::TimelineId;
 use eventfull_timeline::theme;
 use eventfull_view::absence::Absence;
 use eventfull_view::comments::CommentView;
@@ -101,13 +103,13 @@ use sw_api_types::ww_si::Millis;
 use sw_capture::eventfull_store::{LaneTrack, Store, StoreError};
 use sw_capture::{Tick, TickSpan};
 use sw_commands::Commands;
-use sw_panels::Api;
+use sw_panels::{Api, Home};
 use ve_widget::context::Context;
 use ve_widget::ve_frame::Status;
 use ve_widget::{FrameSpec, Owner, Widget, WidgetInfo};
 
 pub use app_bar::{AppBar, app_bar};
-pub use demo::{allow_demo, demo_plays_over, end_demo};
+pub use demo_leave::{allow_demo, demo_plays_over, end_demo};
 pub use demo_xy::{DemoXyWidget, demo_xy_scene, is_demo_xy};
 pub use glide::glide_to_runs;
 pub use hints::{DEMO_TITLE, ELSEWHERE, EMPTY_TITLE, Start, shown_span, take_record, take_start, time_at};
@@ -155,6 +157,9 @@ pub struct TimelinePanel {
     /// Transient: the session, taken from the context in [Widget::init].
     #[serde(skip)]
     commands: Option<Commands>,
+    /// Transient: the window it is in.
+    #[serde(skip)]
+    home: Home,
     /// Transient: the session's command API behind its gate, which the commentary lane's changes go to.
     #[serde(skip)]
     api: Option<Api>,
@@ -363,7 +368,7 @@ impl TimelinePanel {
     /// # Errors
     ///
     /// Why nothing can be drawn.
-    fn rebuild(&mut self, ctx: &egui::Context, cx: &Context, commands: &Commands) -> Result<(), String> {
+    fn rebuild(&mut self, ctx: &egui::Context, commands: &Commands) -> Result<(), String> {
         // A project opened, saved under a new name or closed puts the tapes in another store.
         if self.drawn.as_ref().is_some_and(|drawn| drawn.stores != commands.stores()) {
             self.drawn = None;
@@ -375,7 +380,7 @@ impl TimelinePanel {
             let menus = self.menus(commands);
             self.drawn = Some(none.and_then(|_| {
                 let named = (self.seen.clock(), self.seen.id());
-                Drawn::new(commands, (ctx, cx), (menus, &self.sending), named, &self.places)
+                Drawn::new(commands, (ctx, &self.home), (menus, &self.sending), named, &self.places)
             })?);
         }
         Ok(())
@@ -394,6 +399,19 @@ impl TimelinePanel {
             runs: commands.runs_extent(),
             folds: folds::Folds::of(commands),
             demo: self.start.plays(),
+        }
+    }
+
+    /// The session of `commands` as the start page's demo loop sees it in this frame of the timeline `key`.
+    fn demo_session(&self, commands: &Commands, now: Now, key: TimelineId) -> demo::Session {
+        demo::Session {
+            empty: now.empty,
+            records: now.records,
+            id: commands.focused(),
+            home: self.home.clone(),
+            describers: Arc::clone(commands.describers()),
+            snapshots: commands.snapshots(),
+            timeline: key,
         }
     }
 
@@ -476,11 +494,20 @@ impl TimelinePanel {
 impl Widget for TimelinePanel {
     fn init(&mut self, cx: &Context) {
         self.commands = sw_panels::commands(cx);
-        self.owned.init(cx);
-        self.api = sw_panels::api(cx);
+        self.home = Home::of(cx);
+        self.owned.init(&self.home);
+        self.api = sw_panels::api(cx, &self.home);
         #[cfg(not(target_arch = "wasm32"))]
         {
             self.analyses = self.api.clone().map(analyse::Analyses::new);
+        }
+    }
+
+    fn moved(&mut self, ctx: &egui::Context) {
+        self.home.moved(ctx);
+        self.start.moved();
+        if let Some(drawn) = &mut self.drawn {
+            drawn.changed_window(ctx);
         }
     }
 
@@ -488,13 +515,14 @@ impl Widget for TimelinePanel {
         INFO.base_title
     }
 
-    fn logic(&mut self, cx: &Context) {
-        if let Some(ctx) = sw_panels::egui_context(cx) {
-            self.play_unseen(&ctx, cx);
+    fn logic(&mut self, _cx: &Context) {
+        if let Some(ctx) = self.home.ctx() {
+            self.play_unseen(&ctx);
         }
     }
 
-    fn ui(&mut self, ui: &mut egui::Ui, cx: &Context, id: egui::Id) {
+    fn ui(&mut self, ui: &mut egui::Ui, _cx: &Context, id: egui::Id) {
+        sw_panels::tile::tell(ui, self, sw_panels::tile::Is::Timeline);
         let Some(commands) = self.commands.clone() else {
             ui.label("No session: the timeline shows the tracks of an open session.");
             return;
@@ -504,7 +532,7 @@ impl Widget for TimelinePanel {
             return;
         }
         let key = self.seen.draw();
-        if let Err(error) = self.rebuild(ui.ctx(), cx, &commands) {
+        if let Err(error) = self.rebuild(ui.ctx(), &commands) {
             ui.label(format!("{NOT_DRAWN}: {error}"));
             self.error = Some(error);
             return;
@@ -518,17 +546,12 @@ impl Widget for TimelinePanel {
         let falling = self.falling();
         let states = self.lane_states(&commands);
         let now = self.now(&commands);
+        let session = self.demo_session(&commands, now, key);
         let Some(drawn) = &mut self.drawn else { return };
         self.sending.frame(ui, self.api.as_ref());
-        let session = demo::Session {
-            empty: now.empty,
-            records: now.records,
-            id: commands.focused(),
-            snapshots: commands.snapshots(),
-            timeline: key,
-        };
         let mut ask = transport::take(ui.ctx(), key, Some((&commands, &drawn.view)));
-        if self.start.frame(ui, (cx, id), (&session, &mut ask), &drawn.view) {
+        if self.start.frame(ui, id, (&session, &mut ask), &drawn.view) {
+            hints::tell_start(ui.ctx(), session.id);
             transport::publish(
                 ui.ctx(),
                 key,
@@ -555,6 +578,7 @@ impl Widget for TimelinePanel {
         let state = at_rest.unwrap_or_else(|| transport::State::of(&drawn.view, drawn.run(now), now.records));
         transport::publish(ui.ctx(), key, state);
         let (chosen, not_drawn) = chosen(ui, shown, card);
+        hints::tell_start(ui.ctx(), session.id);
         let moving = drawn.view.transport().holds() || self.playback.plays();
         let unshared = self.cursor.frame(ui.ctx(), self.api.as_ref(), (&drawn.view, moving));
         let unshown = self.shown.frame(ui.ctx(), self.api.as_ref(), (&commands, &mut *drawn, moving));

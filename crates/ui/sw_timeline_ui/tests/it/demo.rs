@@ -442,7 +442,7 @@ fn a_start_action_clicked_during_the_loop_lands_and_pauses_it() {
     step_to(&mut h, Micros::new(1_000_000));
     h.get_by_label("Import a file").click();
     h.step();
-    assert_eq!(take_start(&h.ctx), Some(Start::ImportAudio), "the click reached the app");
+    assert_eq!(take_start(&h.ctx, |_| true), Some(Start::ImportAudio), "the click reached the app");
     h.step();
     assert!(holds(&mut h, 10), "paused");
 }

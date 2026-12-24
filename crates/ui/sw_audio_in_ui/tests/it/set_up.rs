@@ -8,12 +8,11 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use eventfull_audio_in::{FakeEndpoint, InputKind, UMC202HD_ID};
 use futures_lite::future::block_on;
-use std::cell::RefCell;
 use std::collections::BTreeMap;
-use std::rc::Rc;
+use std::sync::{Arc, Mutex};
 use sw_api::sw_session_api::SourceInfoOwned;
 use sw_audio_in::{Card, Reach};
-use sw_audio_in_ui::SoundParts;
+use sw_audio_in_ui::{Knobs, SoundParts};
 use sw_record_testkit::{Bench, SOUND, source};
 use sw_record_ui::{Input, InputParts as _, LevelControl};
 use ve_basics::calls::im_promise::{Runtime, Settings, Wake};
@@ -139,23 +138,49 @@ fn the_slider_sets_the_gain_once_it_is_left() {
     until(&mut h, "one step down", |_| master(&bench) == db(-1.0).get());
 }
 
+/// The store of the app, which every window reads.
+#[derive(Clone, Default)]
+struct Kept(Arc<Mutex<BTreeMap<String, bool>>>);
+
+impl Knobs for Kept {
+    fn of(&self, id: &str) -> Option<bool> {
+        self.0.lock().expect("no test panics with it").of(id)
+    }
+
+    fn keep(&mut self, id: &str, has: Option<bool>) {
+        self.0.lock().expect("no test panics with it").keep(id, has);
+    }
+}
+
 #[test]
 fn the_persons_answer_on_the_knob_goes_before_what_is_known_and_can_be_taken_back() {
     let bench = Bench::new();
-    let told = Rc::new(RefCell::new(Vec::new()));
-    let keeps = told.clone();
-    let mut h = drawn(&bench, Shows::SetUp, move |parts| {
-        parts.with_knobs(BTreeMap::new(), move |id, has| keeps.borrow_mut().push((id.to_owned(), has)))
-    });
+    let kept = Kept::default();
+    let store = kept.clone();
+    let mut h = drawn(&bench, Shows::SetUp, move |parts| parts.with_knobs(Box::new(store)));
     until_shown(&mut h, "keep 0 dB and use the knob");
 
     pick(&mut h, "No knob");
     until_shown(&mut h, "this device has no knob");
     assert_eq!(h.state().control(), LevelControl::Gain, "the gain in the computer is the only one");
+    assert_eq!(kept.of(UMC202HD_ID), Some(false), "the answer is kept");
     pick(&mut h, "No knob");
     until_shown(&mut h, "keep 0 dB and use the knob");
-    let id = UMC202HD_ID.to_owned();
-    assert_eq!(*told.borrow(), [(id.clone(), Some(false)), (id, None)], "each answer is told once");
+    assert_eq!(kept.of(UMC202HD_ID), None, "and forgotten again");
+}
+
+#[test]
+fn an_answer_on_the_knob_shows_in_the_panels_of_the_other_windows() {
+    let bench = Bench::new();
+    let kept = Kept::default();
+    let (one, other) = (kept.clone(), kept);
+    let mut answers = drawn(&bench, Shows::SetUp, move |parts| parts.with_knobs(Box::new(one)));
+    let mut shows = drawn(&bench, Shows::SetUp, move |parts| parts.with_knobs(Box::new(other)));
+    until_shown(&mut answers, "keep 0 dB and use the knob");
+    until_shown(&mut shows, "keep 0 dB and use the knob");
+
+    pick(&mut answers, "No knob");
+    until_shown(&mut shows, "this device has no knob");
 }
 
 #[test]
@@ -166,7 +191,7 @@ fn a_card_nobody_knows_starts_from_the_answer_that_was_kept() {
     assert_eq!(h.state().control(), LevelControl::Unknown, "nobody told");
 
     let kept = BTreeMap::from([(UMC202HD_ID.to_owned(), false)]);
-    let mut h = drawn(&bench, Shows::SetUp, |parts| parts.with_knobs(kept, |_, _| {}));
+    let mut h = drawn(&bench, Shows::SetUp, |parts| parts.with_knobs(Box::new(kept)));
     until_shown(&mut h, "this device has no knob");
     assert_eq!(h.state().control(), LevelControl::Gain, "the kept answer holds");
 }
@@ -229,7 +254,7 @@ fn a_gain_beside_a_knob_and_a_mute_each_have_a_line_that_helps() {
 fn a_gain_without_a_knob_is_no_trouble() {
     let bench = Bench::with_card(turned_down());
     let kept = BTreeMap::from([(UMC202HD_ID.to_owned(), false)]);
-    let mut h = drawn(&bench, Shows::Trouble, |parts| parts.with_knobs(kept, |_, _| {}));
+    let mut h = drawn(&bench, Shows::Trouble, |parts| parts.with_knobs(Box::new(kept)));
     until(&mut h, "the card is read", |h| h.state().control() == LevelControl::Gain);
     h.run_steps(2);
     assert!(h.query_by_label_contains("Turned down").is_none(), "the gain is how its level is set");

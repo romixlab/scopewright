@@ -5,7 +5,6 @@
 //! and its folder of files are removed. Nothing of the old one goes before the new one is whole.
 
 use crate::calls::{invalid, wrong_state};
-#[cfg(not(target_arch = "wasm32"))]
 use crate::lock::locked;
 use crate::process::Process;
 #[cfg(not(target_arch = "wasm32"))]
@@ -67,13 +66,17 @@ async fn on_disk(
     Ok(())
 }
 
-/// Refuses a comparison and a project another process writes: neither is named by the person.
+/// Refuses a comparison and a project another process writes, neither named by the person, and one a page writes to a
+/// file, whose name the page cannot change.
 fn refuse_unnameable(session: &Session) -> Reply<()> {
     if session.compares() {
         return Err(wrong_state("a comparison is named for the projects it compares"));
     }
     if session.read_only() {
         return Err(wrong_state("a project another process writes is read-only: it cannot be renamed"));
+    }
+    if locked(&session.page_file).is_some() {
+        return Err(wrong_state("a page cannot rename the project's file: use Save as"));
     }
     Ok(())
 }

@@ -5,7 +5,7 @@ use eframe::egui;
 use egui::{Ui, UiBuilder, vec2};
 use std::collections::BTreeSet;
 use sw_api::sw_api_types::SourceRefOwned;
-use sw_audio_in_ui::{SettingsPage, SoundParts};
+use sw_audio_in_ui::{Knobs, SettingsPage, SoundParts};
 use sw_commands::{Commands, Keeper};
 use sw_record_ui::{RecordPanel, Ticks, Way};
 use sw_settings::RecordSettings;
@@ -28,11 +28,7 @@ pub(crate) struct RecordTool {
 impl RecordTool {
     /// The panel of `commands`' window, calling through `api`.
     pub(crate) fn new(commands: &Commands, api: sw_panels::Api) -> Self {
-        let keeper = commands.keeper();
-        let knobs = sound::of_cards(commands, |kept| kept.has_knob);
-        let cards = SoundParts::new(api.clone()).with_knobs(knobs, move |id, has_knob| {
-            keeper.change(&sound::key(id), move |kept| kept.has_knob = has_knob);
-        });
+        let cards = SoundParts::new(api.clone()).with_knobs(Box::new(KeptKnobs(commands.keeper())));
         Self {
             panel: RecordPanel::new(api, vec![Box::new(cards)]).with_ticks(Box::new(KeptTicks(commands.keeper()))),
             page: SettingsPage::default(),
@@ -83,6 +79,19 @@ impl Ticks for KeptTicks {
     fn keep(&self, device: &str, paths: &BTreeSet<String>) {
         let paths = paths.clone();
         self.0.change(device, move |kept| kept.ticked.clone_from(&paths));
+    }
+}
+
+/// The answers on the gain knobs as the app keeps them with each device.
+struct KeptKnobs(Keeper);
+
+impl Knobs for KeptKnobs {
+    fn of(&self, id: &str) -> Option<bool> {
+        self.0.of(&sound::key(id)).has_knob
+    }
+
+    fn keep(&mut self, id: &str, has: Option<bool>) {
+        self.0.change(&sound::key(id), move |kept| kept.has_knob = has);
     }
 }
 

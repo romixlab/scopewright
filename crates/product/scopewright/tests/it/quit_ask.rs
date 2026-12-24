@@ -161,7 +161,7 @@ fn cancel_at_the_second_project_keeps_the_app_open() {
 /// The restart an update's Restart plans, as the top bar of `h` does; the window's close asks first.
 fn restart_asked(h: &mut Harness<'static, Settled>) -> Relaunch {
     let (ctx, relaunch) = (h.ctx.clone(), Relaunch::new());
-    h.state_mut().use_updates(&ctx, crate::updates::newer(), relaunch.clone());
+    h.state_mut().app_mut().use_updates(&ctx, crate::updates::newer(), relaunch.clone());
     assert!(relaunch.request(&ctx, "scopewright".into()), "planned");
     close_window(h);
     relaunch
@@ -215,7 +215,7 @@ fn a_project_in_its_own_window_is_asked_for_there() {
 
     close_window(&mut h);
     asks_about(&mut h, "bench");
-    assert_eq!(h.state().windowed(), [bench], "it stays in its window");
+    assert_eq!(h.state().app().windowed(), [bench], "it stays in its window");
     assert_eq!(current(&session), empty, "the main window stays on its project");
     answer(&mut h, ASK_CANCEL);
     until(&mut h, "the ask closes on Cancel", |h| h.query_by_label(ASK_TITLE).is_none());
@@ -236,7 +236,7 @@ fn a_hidden_tabs_running_save_is_waited_for() {
     let mut h = app_on(session.clone());
     let saved = current(&session);
     cycled(&session, mounted(&session));
-    h.state_mut().use_picker(Arc::new(crate::open::TakesSuggested));
+    h.state_mut().app_mut().use_picker(Arc::new(crate::open::TakesSuggested));
     let is_saving = |session: &Session| session.commands().unfinished().iter().any(|found| found.saving);
     until(&mut h, "the bar shows the session", |h| h.query_by_label_contains("RAM").is_some());
     h.key_press_modifiers(Modifiers::COMMAND, Key::S);

@@ -39,7 +39,7 @@ fn shown(h: &Harness<'_, Settled>, page: Page) -> bool {
 
 /// Only `page` of the four is drawn.
 fn assert_alone(h: &Harness<'_, Settled>, page: Page) {
-    assert_eq!(h.state().page(), page);
+    assert_eq!(h.state().app().page(), page);
     for other in Page::ALL {
         assert_eq!(shown(h, other), other == page, "{page:?} shown: {other:?} drawn");
     }
@@ -78,12 +78,12 @@ fn a_pick_in_the_palette_shows_that_page() {
     let mut h = app();
     h.key_press_modifiers(Modifiers::COMMAND, Key::K);
     h.run_steps(4);
-    assert!(h.state().shell().chrome().palette_open(), "Ctrl K opens the palette");
+    assert!(h.state().app().shell().chrome().palette_open(), "Ctrl K opens the palette");
     h.event(egui::Event::Text("@ capt".to_owned()));
     h.run_steps(4);
     h.key_press(Key::Enter);
     h.run_steps(4);
-    assert!(!h.state().shell().chrome().palette_open(), "a pick closes it");
+    assert!(!h.state().app().shell().chrome().palette_open(), "a pick closes it");
     assert_alone(&h, Page::Captures);
 }
 
@@ -108,7 +108,7 @@ fn the_empty_timeline_offers_the_ways_to_start() {
 fn the_other_pages_say_what_will_appear() {
     let mut h = app();
     for (page, feature) in [(Page::Library, "PLAT-12"), (Page::Captures, "PLAT-11")] {
-        h.state_mut().show_page(page);
+        h.state_mut().app_mut().show_page(page);
         h.run_steps(4);
         assert!(h.query_by_label_contains(feature).is_some(), "{page:?} names {feature}");
     }
@@ -133,7 +133,8 @@ fn a_fresh_layout_opens_the_record_panel_from_the_bar() {
 fn a_fresh_layout_starts_on_the_rail_without_the_right_panel() {
     use ve_theme::panel::Shown;
     let shown = |h: &Harness<'_, Settled>| {
-        let shell = h.state().shell().chrome();
+        let app = h.state().app();
+        let shell = app.shell().chrome();
         (shell.left_panel_state().shown, shell.right_panel_state().shown)
     };
     let mut h = crate::ui::app_saved(None);
@@ -209,6 +210,7 @@ fn the_open_widget_menu_offers_the_app_s_panels() {
     let h = app();
     let mut open: Vec<(&str, &str)> = h
         .state()
+        .app()
         .shell()
         .chrome()
         .options()
@@ -232,11 +234,11 @@ fn the_open_widget_menu_offers_the_app_s_panels() {
 fn page_snapshots() {
     let mut h = held_app();
     for page in Page::ALL {
-        h.state_mut().show_page(page);
+        h.state_mut().app_mut().show_page(page);
         h.run_steps(4);
         crate::picture::picture(&mut h, format!("page_{}", page.key()));
     }
-    h.state_mut().show_page(Page::Timeline);
+    h.state_mut().app_mut().show_page(Page::Timeline);
     crate::ui::record_button(&h).click();
     h.run_steps(8);
     crate::picture::picture(&mut h, "record_panel");
@@ -246,7 +248,7 @@ fn page_snapshots() {
 #[test]
 fn a_layout_saved_on_the_session_page_opens_the_timeline() {
     let mut h = crate::ui::app_saved(None);
-    h.state_mut().show_page(Page::Captures);
+    h.state_mut().app_mut().show_page(Page::Captures);
     h.run_steps(4);
     let mut storage = crate::ui::MemStorage::default();
     eframe::App::save(h.state_mut(), &mut storage);

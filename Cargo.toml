@@ -332,6 +332,7 @@ sw_export = { path = "crates/domain/sw_export" }
 sw_sound = { path = "crates/domain/sw_sound" }
 sw_sound_take = { path = "crates/domain/sw_sound_take" }
 sw_session_api = { path = "crates/contracts/sw_session_api", default-features = false }
+sw_across = { path = "crates/ui/sw_across" }
 sw_panels = { path = "crates/ui/sw_panels" }
 sw_session_ui = { path = "crates/ui/sw_session_ui" }
 sw_settings = { path = "crates/foundation/sw_settings" }

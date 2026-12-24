@@ -58,7 +58,7 @@ pub(crate) fn chosen_again(ctx: &egui::Context, commands: &Commands, chosen: &La
         return false;
     }
     match input_of(commands.captures().store(), chosen.track) {
-        Some(input) => hints::ask_to_record(ctx, input),
+        Some(input) => hints::ask_to_record(ctx, commands.focused(), input),
         None => sw_panels::notice::raise(ctx, "Record did not open", "the lane no longer says which input it is of"),
     }
     true

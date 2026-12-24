@@ -38,9 +38,9 @@ pub struct UartWidget {
     send: SendSettings,
     #[serde(skip)]
     panel: Option<TerminalPanel>,
-    /// The egui context its window draws in, for the work of a hidden tab.
+    /// The window it is in, also for the work of a hidden tab.
     #[serde(skip)]
-    ctx: Option<egui::Context>,
+    home: sw_panels::Home,
 }
 
 impl UartWidget {
@@ -52,7 +52,7 @@ impl UartWidget {
             port,
             send: SendSettings::default(),
             panel: None,
-            ctx: None,
+            home: sw_panels::Home::default(),
         }
     }
 }
@@ -61,8 +61,12 @@ impl UartWidget {
 impl Widget for UartWidget {
     fn init(&mut self, cx: &Context) {
         let (role, port, send) = (self.role.clone(), self.port.clone(), self.send);
-        self.panel = sw_panels::api(cx).map(|api| TerminalPanel::new(api, role, port, send));
-        self.ctx = sw_panels::egui_context(cx);
+        self.home = sw_panels::Home::of(cx);
+        self.panel = sw_panels::api(cx, &self.home).map(|api| TerminalPanel::new(api, role, port, send));
+    }
+
+    fn moved(&mut self, ctx: &egui::Context) {
+        self.home.moved(ctx);
     }
 
     fn base_title(&self) -> &'static str {
@@ -82,12 +86,13 @@ impl Widget for UartWidget {
         if self.role.is_empty() || self.port.is_empty() {
             return;
         }
-        if let (Some(panel), Some(ctx)) = (&mut self.panel, &self.ctx) {
-            panel.logic(ctx);
+        if let (Some(panel), Some(ctx)) = (&mut self.panel, self.home.ctx()) {
+            panel.logic(&ctx);
         }
     }
 
     fn ui(&mut self, ui: &mut Ui, _cx: &Context, _id: Id) {
+        sw_panels::tile::tell(ui, self, sw_panels::tile::Is::Panel);
         if self.role.is_empty() || self.port.is_empty() {
             ve_theme::props::notice(ui, Tone::Crit, "This view names no UART: open it from a device's API.");
             return;

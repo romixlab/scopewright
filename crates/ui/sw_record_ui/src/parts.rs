@@ -54,7 +54,7 @@ pub struct Help {
 
 /// What one kind of input adds to the panel. The panel asks each part it was given, in order, and takes the first that
 /// claims an input. A part keeps what it reads of its inputs by role; nothing here blocks.
-pub trait InputParts {
+pub trait InputParts: Send {
     /// Whether `source` is an input of this kind.
     fn claims(&self, source: &SourceInfoOwned) -> bool;
 

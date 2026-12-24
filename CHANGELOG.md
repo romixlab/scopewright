@@ -90,6 +90,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- Web: Chromium on https or localhost saves to the chosen file again; elsewhere Save as asks for a name (PLAT-6).
 - **Breaking:** devices need firmware with link w2 (wire_weaver 0.20.0); older firmware does not connect (DEV-1).
 - Save, Save as and Save policy are plain buttons, no longer filled red (PLAT-8, AI-3).
 - The brackets of an array in the device API view are grey: red is for trouble (DEV-5).
@@ -108,6 +109,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - An approval shows the whole call, long ones under a fold; one too big can only be refused (AI-3).
 - A result's head names its span as the ruler reads, by the time of day or the session's time (TL-361).
 - The Record panel replaces Sources and the audio input panel; saved layouts open it in their place (REC-21).
+- On Wayland a busy or hidden OS window no longer slows the others: each runs on its own thread (PLAT-8).
 - A board whose API declares no short name gets its number as role: `b135b`, the second `b135b_2` (DEV-10).
 - A role may contain `_` (DEV-10).
 - With a device connected, the start page names it and offers to open it (PLAT-6).

@@ -13,8 +13,9 @@ use eventfull_view::Orientation;
 use eventfull_view::arrange::{self, Input, LaneSize};
 use eventfull_view::lanes::Lanes;
 use eventfull_view::{LayoutOwned, ViewState, Viewport};
+use sw_across::Across;
 use sw_api_types::ww_si::Nanos;
-use sw_api_types::{SessionTime, SourceRefOwned};
+use sw_api_types::{SessionId, SessionTime, SourceRefOwned};
 use ve_theme::{EMPTY_STATE_WIDTH_MAX, EmptyAction, EmptyState, Tip, Tokens};
 
 /// What the panel is headed while the session has no track.
@@ -51,40 +52,49 @@ pub enum Start {
     Demo,
 }
 
-/// Where a click on the empty timeline waits for the app, in egui's memory of the frame.
+/// Where a click on the empty timeline waits for its timeline, in egui's memory of the frame: [tell_start] takes it in
+/// the same one.
 fn start_id() -> egui::Id {
     egui::Id::new("sw_timeline_ui::start")
 }
 
-/// Where the time under the pointer is kept for the app, in egui's memory.
+/// What was clicked on an empty timeline of a session, for the app, which may draw another window.
+#[derive(Default)]
+struct Started(Option<(SessionId, Start)>);
+
+/// Gives the app the click on the start card of this frame, over the empty session `session`.
+pub(crate) fn tell_start(ctx: &egui::Context, session: SessionId) {
+    if let Some(start) = ctx.data_mut(|data| data.remove_temp::<Option<Start>>(start_id()).flatten()) {
+        Across::of(ctx).change(|Started(started)| *started = Some((session, start)));
+    }
+}
+
+/// Where the time under the pointer is kept, in egui's memory: a position on screen, and what is dropped or drawn
+/// there, belongs to the one window.
 fn time_id() -> egui::Id {
     egui::Id::new("sw_timeline_ui::time")
 }
 
-/// What a click on an empty timeline asked since the last call; the app follows it.
-pub fn take_start(ctx: &egui::Context) -> Option<Start> {
-    ctx.data_mut(|data| data.remove_temp::<Option<Start>>(start_id()).flatten())
+/// What a click on an empty timeline asked since the last call, in any window, over a session that `is_own`; the app
+/// follows it.
+pub fn take_start(ctx: &egui::Context, is_own: impl Fn(SessionId) -> bool) -> Option<Start> {
+    Across::of(ctx).show(ctx, |Started(started)| started.take_if(|(session, _)| is_own(*session)).map(|(_, start)| start))
 }
 
-/// Where the input a lane's menu asked for waits for the window `ctx` draws, in egui's memory.
-fn record_id(ctx: &egui::Context) -> egui::Id {
-    egui::Id::new("sw_timeline_ui::record").with(ctx.viewport_id())
-}
+/// The input a lane's menu asked the Record panel for in a session, for the app, which may draw another window.
+#[derive(Default)]
+struct Asked(Option<(SessionId, SourceRefOwned)>);
 
-/// Asks the window `ctx` draws to open the Record panel at `input`.
+/// Asks the window of `session` to open the Record panel at `input`.
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn ask_to_record(ctx: &egui::Context, input: SourceRefOwned) {
-    let id = record_id(ctx);
-    ctx.data_mut(|data| data.insert_temp(id, Some(input)));
-    // the window drew the panel's place before the lanes
-    ctx.request_repaint();
+pub(crate) fn ask_to_record(ctx: &egui::Context, session: SessionId, input: SourceRefOwned) {
+    Across::of(ctx).change(|Asked(asked)| *asked = Some((session, input)));
 }
 
-/// The input whose Record panel a lane's menu asked the window `ctx` draws for since the last call (REC-20); the app
-/// opens the panel at it and records nothing.
-pub fn take_record(ctx: &egui::Context) -> Option<SourceRefOwned> {
-    let id = record_id(ctx);
-    ctx.data_mut(|data| data.remove_temp::<Option<SourceRefOwned>>(id).flatten())
+/// The input whose Record panel a lane's menu asked for since the last call, in any window, in a session that `is_own`
+/// (REC-20); the app opens the panel at it and records nothing.
+pub fn take_record(ctx: &egui::Context, is_own: impl Fn(SessionId) -> bool) -> Option<SourceRefOwned> {
+    Across::of(ctx).show(ctx, |Asked(asked)| asked.take_if(|(session, _)| is_own(*session)).map(|(_, input)| input))
 }
 
 /// A timeline's lane area as last drawn, and the time along it.
@@ -408,7 +418,8 @@ fn row(ui: &mut egui::Ui, t: &Tokens, (title, area): (&str, egui::Rect), (parts,
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests {
     use super::{ACTIONS, RECORD_INPUT, ask_to_record, take_record};
-    use sw_api_types::{RoleOwned, SourceRefOwned};
+    use sw_across::Across;
+    use sw_api_types::{RoleOwned, SessionId, SourceRefOwned};
     use ww_api::prelude::MaxLen;
 
     #[test]
@@ -417,15 +428,19 @@ mod tests {
     }
 
     #[test]
-    fn an_input_asked_for_is_taken_once() {
+    fn an_input_asked_for_in_another_window_is_taken_once() {
         let input = SourceRefOwned {
             role: RoleOwned(MaxLen::new("pw0".to_owned()).expect("short")),
             path: MaxLen::new("plug.current".to_owned()).expect("short"),
         };
         let ctx = egui::Context::default();
-        assert_eq!(take_record(&ctx), None);
-        ask_to_record(&ctx, input.clone());
-        assert_eq!(take_record(&ctx), Some(input));
-        assert_eq!(take_record(&ctx), None);
+        let (across, tile) = (Across::default(), egui::Context::default());
+        let _windows = [across.join(&ctx), across.join(&tile)];
+        let session = SessionId(3);
+        assert_eq!(take_record(&ctx, |_| true), None);
+        ask_to_record(&tile, session, input.clone());
+        assert_eq!(take_record(&ctx, |id| id != session), None, "it waits for the window of its session");
+        assert_eq!(take_record(&ctx, |id| id == session), Some(input));
+        assert_eq!(take_record(&ctx, |_| true), None);
     }
 }

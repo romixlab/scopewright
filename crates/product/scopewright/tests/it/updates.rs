@@ -405,9 +405,9 @@ fn app(fake: &Arc<Fake>, session: TestSession, storage: &'static MemStorage, rel
         cc.storage = Some(storage);
         let layered = crate::ui::layered(&[]);
         let commands = session.commands().clone();
-        let mut app = Settled::new(&session, |session, calls| App::with_session(cc, None, crate::ui::fixed, (session, calls), layered));
+        let app = Settled::new(cc, &session, |cx, with| App::with_session(cx, None, crate::ui::fixed, with, layered));
         let updates = Updates::new(fake, UpdatesSettings::default(), relaunch, commands).now_unix(NOW);
-        app.show_updates(&cc.egui_ctx, updates);
+        app.app_mut().show_updates(&cc.egui_ctx, updates);
         app
     });
     h.run_steps(4);

@@ -132,7 +132,7 @@ impl Recoverer {
     }
 
     fn notice(&mut self, tone: Tone, text: String) {
-        self.notices.push(Notice { tone, text });
+        self.notices.push(Notice::new(tone, text));
     }
 }
 

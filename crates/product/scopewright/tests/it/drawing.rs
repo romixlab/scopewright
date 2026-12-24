@@ -31,7 +31,7 @@ fn webgl_only(setting: Choice) -> Drawing {
 fn page(drawing: Drawing) -> Harness<'static, Settled> {
     let mut h = app_started(TestSession::new("roman", [1; 16]), layered(&[]));
     let ctx = h.ctx.clone();
-    h.state().show_drawing(&ctx, drawing);
+    h.state().app().show_drawing(&ctx, drawing);
     h.run_steps(4);
     h
 }
@@ -49,7 +49,7 @@ fn the_bottom_bar_names_what_draws_and_opens_its_settings() {
 #[test]
 fn a_backend_the_page_cannot_have_is_off_in_settings() {
     let mut h = page(webgl_only(Choice::Auto));
-    h.state_mut().open_settings("drawing");
+    h.state_mut().app_mut().open_settings("drawing");
     h.run_steps(6);
     assert!(h.get_by_role_and_label(Role::RadioButton, "WebGPU").accesskit_node().is_disabled());
     assert!(!h.get_by_role_and_label(Role::RadioButton, "WebGL2").accesskit_node().is_disabled());

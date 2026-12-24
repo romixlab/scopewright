@@ -14,7 +14,7 @@ impl App {
     pub fn open_device_at(&mut self, ctx: &egui::Context, url: &str, spawn: sw_devices::Spawn, told: impl Fn(Result<(), &str>) + 'static) {
         sw_timeline_ui::end_demo(ctx);
         let key = self.session.reach_device(url, spawn);
-        let api = self.session.commands().caller().promises(self.calls.clone());
+        let api = self.session.commands().caller().promises(self.host.calls.clone());
         if self.reaching.open((&api, key), Box::new(told)).is_err() {
             self.warn(format!("{url} was not connected: another device is being connected"));
         }
@@ -41,7 +41,7 @@ impl App {
     }
 
     /// Opens and saves projects as files of the browser page the app runs in (PLAT-6): `files` reads what the person
-    /// picked through `picker` and gives back downloads.
+    /// picked through `picker`, writes the files the browser lets the page write and gives back downloads.
     ///
     /// Returns what says whether a project holds unsaved changes, for the page to ask before it closes.
     pub fn use_page(&mut self, picker: Arc<dyn Picker>, files: Arc<dyn sw_commands::PageFiles>) -> impl Fn() -> bool + use<> {

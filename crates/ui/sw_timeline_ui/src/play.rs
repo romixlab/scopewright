@@ -133,7 +133,7 @@ pub(crate) struct Playing {
 impl Playing {
     fn new(sound: LaneSound, device: Option<Arc<dyn AudioOut>>, wall: &Arc<dyn PlayClock>, stage: &Stage<'_>) -> Result<Self, String> {
         let span = sound.span();
-        let repaint = stage.ctx.clone();
+        let repaint = stage.window.clone();
         let player = Player::new(PlayerInput::<NoVideo, _> {
             video: None,
             sound: Some(sound),
@@ -142,7 +142,7 @@ impl Playing {
             clock: stage.clock,
             extent: Some(Arc::new(move || Extent { span, live: false })),
             settings: PlayerSettings::default(),
-            repaint: Some(Arc::new(move || repaint.request_repaint())),
+            repaint: Some(Arc::new(move || repaint.repaint())),
         })
         .map_err(|e| e.to_string())?;
         Ok(Self { player, span })
@@ -172,6 +172,8 @@ impl Playing {
 pub(crate) struct Stage<'a> {
     pub captures: &'a Captures,
     pub clock: ClockKey,
+    /// The window the timeline is in, which a player wakes also after the timeline moved.
+    pub window: &'a sw_panels::Home,
     pub ctx: &'a egui::Context,
     /// The run shown: play pauses at its end.
     pub run: Option<TickSpan>,

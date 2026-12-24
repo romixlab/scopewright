@@ -1,7 +1,7 @@
 //! Panels of a device under a role, each a widget kind: [role_panel!](crate::role_panel) submits one, and
 //! [RoleWidget] carries whichever its tab names, saved with the layout as its kind, role and path.
 
-use crate::{PanelApi, device_source};
+use crate::{Home, PanelApi, device_source};
 use egui::{Id, Ui, WidgetText};
 use serde::{Deserialize, Serialize};
 use sw_api::sw_api_types::WidgetSourceOwned;
@@ -10,7 +10,7 @@ use ve_widget::context::Context;
 use ve_widget::{FrameSpec, Widget};
 
 /// A panel of the device of a role.
-pub trait RolePanel: 'static {
+pub trait RolePanel: Send + 'static {
     /// Draws it, takes what its device sent and sends what the person asked for.
     fn ui(&mut self, ui: &mut Ui);
 
@@ -89,6 +89,8 @@ pub struct RoleWidget {
     place: Place,
     #[serde(skip)]
     panel: Option<Box<dyn RolePanel>>,
+    #[serde(skip)]
+    home: Home,
 }
 
 impl RoleWidget {
@@ -99,6 +101,7 @@ impl RoleWidget {
             panel_kind: kind.to_owned(),
             place: place.unwrap_or_default(),
             panel: None,
+            home: Home::default(),
         }
     }
 
@@ -114,7 +117,15 @@ impl Widget for RoleWidget {
         if self.place.role.is_empty() {
             return;
         }
-        self.panel = self.kind().zip(PanelApi::of(cx)).map(|(kind, api)| (kind.open)(api, self.place.clone()));
+        self.home = Home::of(cx);
+        self.panel = self
+            .kind()
+            .zip(PanelApi::of(cx, &self.home))
+            .map(|(kind, api)| (kind.open)(api, self.place.clone()));
+    }
+
+    fn moved(&mut self, ctx: &egui::Context) {
+        self.home.moved(ctx);
     }
 
     fn base_title(&self) -> &'static str {
@@ -133,6 +144,7 @@ impl Widget for RoleWidget {
     }
 
     fn ui(&mut self, ui: &mut Ui, _cx: &Context, _id: Id) {
+        crate::tile::tell(ui, self, crate::tile::Is::Panel);
         if self.kind().is_none() {
             let why = format!("This version of the app has no panel \"{}\".", self.panel_kind);
             ve_theme::props::notice(ui, Tone::Crit, &why);

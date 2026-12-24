@@ -10,28 +10,62 @@ use eventfull_view::ViewContext;
 use eventfull_view::decode::{RunAt, TrackDecoder};
 use eventfull_view::table::TableError;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::sync::Arc;
+use sw_across::{Across, Viewers, WindowId};
 use sw_api::sw_api_types::WidgetSourceOwned;
 use sw_api_types::{RunId, SessionId, TrackId, TrackRef};
 use sw_capture::eventfull_store::{EventReads, HeldRun, Store, StoreError};
 use sw_capture::{Captures, ClockKey, Ticks};
 use sw_commands::{Commands, Holding};
+use sw_panels::Home;
 use ve_theme::Tokens;
 use ve_widget::Owner;
-use ve_widget::context::Context;
 
 /// What a view says when no open project holds its run.
 const MISSING: &str = "What this view shows is in no open project: its project is not open, or its tape was removed.";
 
-/// Where the shared context on `clock` is kept in egui's memory.
-fn context_id(clock: ClockKey) -> egui::Id {
-    egui::Id::new(("sw_timeline_ui::linked", clock.0))
+/// The view contexts the views of all windows share, one per clock.
+#[derive(Default)]
+struct Linked(HashMap<u64, OnClock>);
+
+/// The view context of one clock.
+struct OnClock {
+    context: ViewContext,
+    /// The windows with a view of it.
+    viewers: Viewers,
+    /// The version of the context these windows were last woken for.
+    told: u64,
 }
 
-/// The view context on `clock` that the views of `ctx` share: made at the first call for that clock. Views of two
-/// projects on two clocks each keep their own.
+/// The view context on `clock` that the views of every window share: made at the first call for that clock. Views of
+/// two projects on two clocks each keep their own.
 pub fn view_context(ctx: &egui::Context, clock: ClockKey) -> ViewContext {
-    ctx.data_mut(|data| data.get_temp_mut_or_insert_with(context_id(clock), || ViewContext::new(clock)).clone())
+    Across::of(ctx).with(|linked: &mut Linked| linked.on(clock).context.clone())
+}
+
+impl Linked {
+    fn on(&mut self, clock: ClockKey) -> &mut OnClock {
+        self.0.entry(clock.0).or_insert_with(|| {
+            let context = ViewContext::new(clock);
+            OnClock { told: context.version(), context, viewers: Viewers::default() }
+        })
+    }
+}
+
+/// Says that the window of `ctx` drew a view on `clock`. What the view changed for the others wakes the other windows
+/// that show one, each at its own rate. Call it after the view has drawn.
+pub(crate) fn drew(ctx: &egui::Context, clock: ClockKey) {
+    let across = Across::of(ctx);
+    let moved = across.with(|linked: &mut Linked| {
+        let on = linked.on(clock);
+        on.viewers.show(ctx);
+        let version = on.context.version();
+        (core::mem::replace(&mut on.told, version) != version).then(|| on.viewers.clone())
+    });
+    if let Some(viewers) = moved {
+        across.wake(&viewers, Some(WindowId::of(ctx)));
+    }
 }
 
 /// The project a view of a run reads, followed as the stores move (PLAT-8): its own session while that holds the run,
@@ -102,9 +136,9 @@ impl Follow {
         self.missing().map(str::to_owned).or(failed)
     }
 
-    /// Takes what its tile's owner needs from the widgets' context `cx`.
-    pub(crate) fn init(&mut self, cx: &Context) {
-        self.owned.init(cx);
+    /// Takes what its tile's owner needs from `home`, the window of its widget.
+    pub(crate) fn init(&mut self, home: &Home) {
+        self.owned.init(home);
     }
 
     /// The tile's owner: the view's project, read through `commands`; `None` before it looked, or while no open project
@@ -121,22 +155,22 @@ impl Follow {
 /// project renamed, recoloured or closed shows at once, also on a tile in a tab behind.
 #[derive(Default)]
 pub(crate) struct Owned {
-    /// Where the theme's categorical colours are, which a project's colour indexes; `None` before the widget's init.
-    ctx: Option<egui::Context>,
+    /// The widget's window, whose theme has the categorical colours that a project's colour indexes.
+    home: Home,
 }
 
 impl Owned {
-    /// Takes the egui context of the widgets' context `cx`.
-    pub(crate) fn init(&mut self, cx: &Context) {
-        self.ctx = sw_panels::egui_context(cx);
+    /// Takes `home`, the window of the widget.
+    pub(crate) fn init(&mut self, home: &Home) {
+        self.home = home.clone();
     }
 
     /// Session `id` as the owner, read through `commands`; `None` once it closed.
     pub(crate) fn owner(&self, commands: &Commands, id: SessionId) -> Option<Owner> {
         let info = commands.session_info(id)?;
         let owner = Owner::new(id.to_string(), info.name.into_inner());
-        let colour = info.colour.zip(self.ctx.as_ref()).and_then(|(index, ctx)| {
-            let palette = Tokens::of(ctx, ctx.theme()).colors.cat;
+        let colour = info.colour.zip(self.home.ctx()).and_then(|(index, ctx)| {
+            let palette = Tokens::of(&ctx, ctx.theme()).colors.cat;
             palette.get(usize::from(index.get())).copied()
         });
         Some(match colour {

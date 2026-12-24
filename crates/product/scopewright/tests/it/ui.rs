@@ -10,9 +10,11 @@ use ve_basics::perf::{ManualClock, Recorder, RingRecorder, Settings};
 use im_promise::{Runtime, Settings as PromiseSettings, Wake};
 use scopewright::session::Session;
 use scopewright::{App, DISPLAY_NAME, Layered, Sources};
-use std::ops::{Deref, DerefMut};
+use std::cell::{Ref, RefCell, RefMut};
+use std::rc::Rc;
 use std::sync::Arc;
 use sw_commands::SettledTasks;
+use ve_native::{WindowApp, WindowCx, WindowFrame};
 
 use crate::settled::TestSession;
 
@@ -61,71 +63,123 @@ impl eframe::Storage for MemStorage {
     fn flush(&mut self) {}
 }
 
+/// The app in the window the test holds: what `ve_native` runs where one thread draws every window.
+struct Shared(Rc<RefCell<App>>);
+
+impl WindowApp for Shared {
+    fn logic(&mut self, ctx: &egui::Context, window: &mut WindowFrame<'_>) {
+        self.0.borrow_mut().logic(ctx, window);
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, window: &mut WindowFrame<'_>) {
+        self.0.borrow_mut().ui(ui, window);
+    }
+
+    fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        self.0.borrow_mut().save(storage);
+    }
+
+    fn on_exit(&mut self) {
+        self.0.borrow_mut().on_exit();
+    }
+
+    fn persist_egui_memory(&self) -> bool {
+        self.0.borrow().persist_egui_memory()
+    }
+
+    fn raw_input(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        self.0.borrow_mut().raw_input(ctx, raw_input);
+    }
+
+    fn clear_color(&self, visuals: &egui::Visuals) -> [f32; 4] {
+        self.0.borrow().clear_color(visuals)
+    }
+}
+
 /// The app with its panels' calls on a runtime the test settles by hand: before each frame and after it, and its
 /// session's background work waited for after it, so a call a frame starts has answered by the next one, the same on
-/// every machine and run.
+/// every machine and run. Its project windows draw in the same frame, after the main one.
 pub struct Settled {
-    app: App,
+    /// None once they exited: `ve_native` ends the app as eframe drops it.
+    windows: Option<Box<dyn eframe::App>>,
+    app: Rc<RefCell<App>>,
     calls: sw_ui_testkit::Calls,
     tasks: Arc<SettledTasks>,
 }
 
 impl Settled {
-    /// The app `make` builds over `session` on the calls runtime it is given.
-    pub fn new(session: &TestSession, make: impl FnOnce(Session, Runtime) -> App) -> Self {
+    /// The app `make` builds in the window of `cc` over `session`, on the calls runtime it is given.
+    pub fn new(
+        cc: &eframe::CreationContext<'_>,
+        session: &TestSession,
+        make: impl FnOnce(&WindowCx<'_>, (Session, Runtime)) -> App + 'static,
+    ) -> Self {
         let (runtime, calls) = Runtime::manual(Wake::None, PromiseSettings::default());
-        let app = make(Session::clone(session), runtime);
+        let made: Rc<RefCell<Option<Rc<RefCell<App>>>>> = Rc::default();
+        let (kept, over) = (Rc::clone(&made), Session::clone(session));
+        let start = ve_native::app_creator(move |cx| {
+            let app = Rc::new(RefCell::new(make(cx, (over, runtime))));
+            *kept.borrow_mut() = Some(Rc::clone(&app));
+            Ok(Box::new(Shared(app)))
+        });
+        let windows = start(cc).expect("the app starts");
+        let app = made.borrow_mut().take().expect("made with its window");
         Self {
+            windows: Some(windows),
             app,
             calls: sw_ui_testkit::Calls::new(calls),
             tasks: Arc::clone(session.tasks()),
         }
     }
-}
 
-impl Deref for Settled {
-    type Target = App;
-
-    fn deref(&self) -> &App {
-        &self.app
+    /// The app, as it is between two frames.
+    pub fn app(&self) -> Ref<'_, App> {
+        self.app.borrow()
     }
-}
 
-impl DerefMut for Settled {
-    fn deref_mut(&mut self) -> &mut App {
-        &mut self.app
+    /// The app, to change it between two frames.
+    pub fn app_mut(&self) -> RefMut<'_, App> {
+        self.app.borrow_mut()
     }
 }
 
 impl eframe::App for Settled {
     fn logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         self.calls.frame(ctx);
-        self.app.logic(ctx, frame);
+        if let Some(windows) = &mut self.windows {
+            windows.logic(ctx, frame);
+        }
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
-        self.app.ui(ui, frame);
+        if let Some(windows) = &mut self.windows {
+            windows.ui(ui, frame);
+        }
         self.calls.settle_with(&self.tasks);
     }
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
-        self.app.save(storage);
+        if let Some(windows) = &mut self.windows {
+            windows.save(storage);
+        }
     }
 
     fn on_exit(&mut self) {
-        self.app.on_exit();
+        self.windows = None;
     }
 
     fn persist_egui_memory(&self) -> bool {
-        self.app.persist_egui_memory()
+        self.windows.as_ref().is_none_or(|windows| windows.persist_egui_memory())
     }
 
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
-        self.app.raw_input_hook(ctx, raw_input);
+        if let Some(windows) = &mut self.windows {
+            windows.raw_input_hook(ctx, raw_input);
+        }
     }
 
     fn clear_color(&self, visuals: &egui::Visuals) -> [f32; 4] {
-        self.app.clear_color(visuals)
+        self.windows.as_ref().map_or([0.0; 4], |windows| windows.clear_color(visuals))
     }
 }
 
@@ -158,9 +212,7 @@ pub fn app_saved_with(storage: Option<&'static MemStorage>, layered: Layered) ->
             cc.storage = Some(s);
         }
         let session = TestSession::new("roman", [1; 16]);
-        Settled::new(&session, |session, calls| {
-            App::with_session(cc, None, || fixed().persist(true), (session, calls), layered)
-        })
+        Settled::new(cc, &session, |cx, with| App::with_session(cx, None, || fixed().persist(true), with, layered))
     });
     h.run_steps(4);
     h
@@ -188,7 +240,7 @@ pub fn app_laid(layout: fn() -> ve_app::Layout) -> Harness<'static, Settled> {
         let layered = layered(&[]);
         let options = move || fixed().page_layout(scopewright::pages::Page::Timeline.key(), layout);
         let session = TestSession::new("roman", [1; 16]);
-        Settled::new(&session, |session, calls| App::with_session(cc, None, options, (session, calls), layered))
+        Settled::new(cc, &session, move |cx, with| App::with_session(cx, None, options, with, layered))
     });
     h.run_steps(4);
     h
@@ -201,7 +253,7 @@ pub fn app_resumed(session: TestSession, storage: Option<&'static MemStorage>) -
             cc.storage = Some(storage);
         }
         let options = || fixed().persist(true);
-        Settled::new(&session, |session, calls| App::with_session(cc, None, options, (session, calls), layered(&[])))
+        Settled::new(cc, &session, move |cx, with| App::with_session(cx, None, options, with, layered(&[])))
     });
     h.run_steps(4);
     h
@@ -211,7 +263,7 @@ pub fn app_resumed(session: TestSession, storage: Option<&'static MemStorage>) -
 pub fn app_started(session: TestSession, layered: Layered) -> Harness<'static, Settled> {
     let mut h = Harness::builder()
         .with_size(vec2(1100.0, 700.0))
-        .build_eframe(|cc| Settled::new(&session, |session, calls| App::with_session(cc, None, fixed, (session, calls), layered)));
+        .build_eframe(|cc| Settled::new(cc, &session, |cx, with| App::with_session(cx, None, fixed, with, layered)));
     h.run_steps(4);
     h
 }
@@ -228,7 +280,7 @@ fn the_start_page_plays_the_demo_loop_by_default() {
 #[test]
 fn a_start_plays_the_demo_loop_whichever_page_was_left() {
     let mut h = app_saved_with(None, defaults());
-    h.state_mut().show_page(scopewright::pages::Page::Captures);
+    h.state_mut().app_mut().show_page(scopewright::pages::Page::Captures);
     h.run_steps(4);
     let mut storage = MemStorage::default();
     eframe::App::save(h.state_mut(), &mut storage);
@@ -262,8 +314,9 @@ fn the_inspector_says_nothing_is_selected() {
 #[test]
 fn the_widgets_context_holds_the_sessions_commands() {
     let h = app();
-    let commands = sw_panels::commands(h.state().shell().context()).expect("the session's commands");
-    let session = h.state().session().commands();
+    let app = h.state().app();
+    let commands = sw_panels::commands(app.shell().context()).expect("the session's commands");
+    let session = app.session().commands();
     assert!(std::sync::Arc::ptr_eq(commands.actors(), session.actors()), "the one session, not a copy");
 }
 
@@ -272,7 +325,7 @@ pub fn open_inspector(h: &mut Harness<'_, Settled>) {
     rail_button(h, "Right panel").click();
     h.run_steps(4);
     assert_eq!(
-        h.state().shell().chrome().right_panel_state().shown,
+        h.state().app().shell().chrome().right_panel_state().shown,
         ve_theme::panel::Shown::Open,
         "one click opens it"
     );

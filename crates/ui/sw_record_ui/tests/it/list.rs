@@ -5,9 +5,10 @@ use egui::accesskit::Role;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use eventfull_audio_in::FakeEndpoint;
-use std::cell::{Cell, RefCell};
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
+use std::sync::{Arc, Mutex, MutexGuard};
 use sw_api::sw_api_types::SourceRefOwned;
 use sw_api::sw_capture_api::CaptureState;
 use sw_api::sw_session_api::SourceKind;
@@ -295,15 +296,21 @@ fn stop_is_on_while_another_recording_starts() {
 
 /// The ticks of each device as an app's store keeps them.
 #[derive(Clone, Default)]
-struct Store(Rc<RefCell<BTreeMap<String, BTreeSet<String>>>>);
+struct Store(Arc<Mutex<BTreeMap<String, BTreeSet<String>>>>);
+
+impl Store {
+    fn held(&self) -> MutexGuard<'_, BTreeMap<String, BTreeSet<String>>> {
+        self.0.lock().expect("no test panics with it")
+    }
+}
 
 impl Ticks for Store {
     fn of(&self, device: &str) -> BTreeSet<String> {
-        self.0.borrow().get(device).cloned().unwrap_or_default()
+        self.held().get(device).cloned().unwrap_or_default()
     }
 
     fn keep(&self, device: &str, paths: &BTreeSet<String>) {
-        self.0.borrow_mut().insert(device.to_owned(), paths.clone());
+        self.held().insert(device.to_owned(), paths.clone());
     }
 }
 
@@ -325,7 +332,7 @@ fn a_tick_stays_with_its_device_over_a_start() {
     let card = name(&bench, &sound());
     let mut before = panel_over(&bench, &store);
     tick(&mut before, &card);
-    let kept: Vec<_> = store.0.borrow().values().cloned().collect();
+    let kept: Vec<_> = store.held().values().cloned().collect();
     assert_eq!(kept, [BTreeSet::from(["samples".to_owned()])], "the store has the card's input alone");
 
     let mut after = panel_over(&bench, &store);
@@ -333,5 +340,5 @@ fn a_tick_stays_with_its_device_over_a_start() {
         h.query_by_label(RECORD).is_some_and(|record| !record.accesskit_node().is_disabled())
     });
     tick(&mut after, &card);
-    assert!(store.0.borrow().values().all(BTreeSet::is_empty), "a tick taken off is forgotten");
+    assert!(store.held().values().all(BTreeSet::is_empty), "a tick taken off is forgotten");
 }

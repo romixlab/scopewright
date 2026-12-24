@@ -4,7 +4,7 @@ use crate::model::{Key, Shown};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// Keeps the inputs ticked of each device, by the device's stable key. The product crate hands it to the panel.
-pub trait Ticks {
+pub trait Ticks: Send {
     /// The paths ticked of `device`.
     fn of(&self, device: &str) -> BTreeSet<String>;
 

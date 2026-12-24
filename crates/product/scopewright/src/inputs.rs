@@ -2,7 +2,7 @@
 //! the main window (DEV-20), a track's menu and a sound card's Record on the Devices page.
 
 use eframe::egui;
-use sw_api::sw_api_types::{RoleOwned, SourceRefOwned};
+use sw_api::sw_api_types::{RoleOwned, SessionId, SourceRefOwned};
 use sw_audio_in_ui::TakeToasts;
 use ww_api::prelude::MaxLen;
 
@@ -31,11 +31,14 @@ impl Inputs {
     }
 }
 
-/// The input a tile of the window `ctx` draws asked the Record panel for since the last call: a track's menu, or the
+/// The input a tile of `session`, in any window, asked the Record panel for since the last call: a track's menu, or the
 /// Devices page.
-pub(crate) fn asked(ctx: &egui::Context) -> Option<SourceRefOwned> {
+pub(crate) fn asked(ctx: &egui::Context, session: SessionId) -> Option<SourceRefOwned> {
     // both are taken, so none waits for a later frame
-    let (track, card) = (sw_timeline_ui::take_record(ctx), sw_devices_ui::take_record(ctx));
+    let (track, card) = (
+        sw_timeline_ui::take_record(ctx, |id| id == session),
+        sw_devices_ui::take_record(ctx, |id| id == session),
+    );
     track.or(card)
 }
 

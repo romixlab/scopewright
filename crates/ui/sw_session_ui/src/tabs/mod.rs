@@ -39,6 +39,9 @@ pub const BACK: (&str, &str) = ("back", "Back to the main window");
 /// Why the main window's last tab stays.
 pub const KEEPS_ONE: &str = "The main window keeps one project: open or make another first";
 
+/// Why no tab moves out of a browser page.
+const ONE_WINDOW: &str = "A browser page has one window";
+
 /// The tab menu's colour entries (PLAT-8): each the host palette's index, its entry id and its label.
 const COLOURS: [(Index<Entry, u8>, &str, &str); 5] = [
     (Index::new(0), "colour_0", "Violet"),
@@ -229,6 +232,9 @@ impl ProjectTabs {
 
     /// Why the tab of session `id` cannot move to a window of its own, or `None` when it can.
     pub fn stays(&self, id: SessionId) -> Option<&'static str> {
+        if cfg!(target_arch = "wasm32") {
+            return Some(ONE_WINDOW);
+        }
         let listed = self.listed.as_ref()?;
         let others = listed.tabs.iter().filter(|tab| tab.info.id != id && !self.elsewhere.contains(&tab.info.id));
         (others.count() == 0).then_some(KEEPS_ONE)
@@ -373,7 +379,7 @@ impl ProjectTabs {
     }
 
     fn notice(&mut self, tone: Tone, text: String) {
-        self.notices.push(Notice { tone, text });
+        self.notices.push(Notice::new(tone, text));
     }
 
     fn finish(&mut self, done: Result<Done, Failure<Failed>>) {
@@ -470,12 +476,14 @@ impl ProjectTabs {
 }
 
 /// `doc` that the person can rename in place, or says why not: a comparison takes its name from its projects, a
-/// project another process writes is read-only.
+/// project another process writes is read-only, and a page cannot rename the file it writes.
 fn renaming<'a>(doc: DocTab<'a>, info: &SessionInfoOwned) -> DocTab<'a> {
     if info.compares {
         doc.rename_off("A comparison is named for the projects it compares")
     } else if info.read_only {
         doc.rename_off("Another Scopewright writes this project: it is read-only")
+    } else if cfg!(target_arch = "wasm32") && info.path.is_some() {
+        doc.rename_off("A browser page cannot rename the project's file: use Save as")
     } else {
         doc.renamable(SESSION_NAME_MAX)
     }

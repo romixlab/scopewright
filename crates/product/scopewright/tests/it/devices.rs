@@ -27,7 +27,7 @@ fn connect_a_device_leads_to_the_device_list() {
     let mut h = app_on(session());
     h.get_by_label("Connect a device").click();
     h.run_steps(4);
-    assert_eq!(h.state().page(), Page::Devices);
+    assert_eq!(h.state().app().page(), Page::Devices);
     h.get_by_label("Connect").click();
     h.run_steps(4);
     h.get_by_label("connected");
@@ -48,11 +48,11 @@ fn connect_a_device_leads_to_the_device_list() {
 #[test]
 fn the_start_page_names_the_connected_device_and_offers_the_next_step() {
     let mut h = app_on(session());
-    h.state_mut().show_page(Page::Devices);
+    h.state_mut().app_mut().show_page(Page::Devices);
     h.run_steps(4);
     h.get_by_label("Connect").click();
     h.run_steps(4);
-    h.state_mut().show_page(Page::Timeline);
+    h.state_mut().app_mut().show_page(Page::Timeline);
     crate::keep::until(&mut h, "the device on the start page", |h| h.query_by_label("Open portwright0").is_some());
     assert!(h.query_by_label("Connect a device").is_none());
     h.get_by_label_contains("portwright0 (portwright) is connected.");
@@ -71,17 +71,18 @@ fn the_start_page_names_the_connected_device_and_offers_the_next_step() {
 fn a_boards_own_page_offers_no_other_device() {
     let mut h = app_on(TestSession::new("roman", [1; 16]));
     let ctx = h.ctx.clone();
-    h.state().keep_to_page_device(&ctx);
+    h.state().app().keep_to_page_device(&ctx);
     h.run_steps(4);
     assert!(h.query_by_label("Connect a device").is_none());
     h.get_by_label("Connect this board").click();
     h.run_steps(4);
-    assert_eq!(h.state().page(), Page::Devices);
+    assert_eq!(h.state().app().page(), Page::Devices);
 }
 
 /// The open device lists of the Devices page.
 fn device_lists(h: &egui_kittest::Harness<'_, crate::ui::Settled>) -> usize {
     h.state()
+        .app()
         .shell()
         .page_widgets(Page::Devices.key())
         .filter(|w| sw_devices_ui::is_devices(*w))
@@ -92,7 +93,7 @@ fn device_lists(h: &egui_kittest::Harness<'_, crate::ui::Settled>) -> usize {
 #[test]
 fn a_closed_device_list_opens_again() {
     let mut h = app_on(session());
-    h.state_mut().show_page(Page::Devices);
+    h.state_mut().app_mut().show_page(Page::Devices);
     h.run_steps(4);
     h.get_by_label("Found (1)");
     h.get_by_label("Close").click();
@@ -108,7 +109,7 @@ fn the_device_list_follows_the_hub() {
     let hub = Arc::new(FakeHub::new());
     session.commands().use_hub(hub.clone());
     let mut h = app_on(session);
-    h.state_mut().show_page(Page::Devices);
+    h.state_mut().app_mut().show_page(Page::Devices);
     h.run_steps(4);
     h.get_by_label("No device found");
     let key = hub.plug("portwright", "0A1B", Arc::new(FakePortwright::new()));
@@ -124,7 +125,7 @@ fn the_device_list_follows_the_hub() {
 #[test]
 fn open_api_opens_a_tab_with_the_device_s_api() {
     let mut h = app_on(session());
-    h.state_mut().show_page(Page::Devices);
+    h.state_mut().app_mut().show_page(Page::Devices);
     h.run_steps(4);
     h.get_by_label("Connect").click();
     h.run_steps(4);
@@ -140,7 +141,7 @@ fn open_api_opens_a_tab_with_the_device_s_api() {
 #[test]
 fn open_api_connects_an_unconnected_device() {
     let mut h = app_on(session());
-    h.state_mut().show_page(Page::Devices);
+    h.state_mut().app_mut().show_page(Page::Devices);
     h.run_steps(4);
     h.get_by_label("Open API").click();
     h.run_steps(8);
@@ -201,7 +202,7 @@ fn a_device_api_view_waits_for_its_device() {
 /// The Device API view of the connected Portwright, opened from its card.
 fn device_api() -> egui_kittest::Harness<'static, crate::ui::Settled> {
     let mut h = app_on(session());
-    h.state_mut().show_page(Page::Devices);
+    h.state_mut().app_mut().show_page(Page::Devices);
     h.run_steps(4);
     h.get_by_label("Connect").click();
     h.run_steps(4);
@@ -269,7 +270,7 @@ fn the_demo_comes_with_a_dongle_that_says_so() {
     let mut h = app_on(session);
     h.get_by_label("Try the demo").click();
     crate::open::until(&mut h, "the demo's tapes", |h| h.query_by_label(sw_timeline_ui::EMPTY_TITLE).is_none());
-    h.state_mut().show_page(Page::Devices);
+    h.state_mut().app_mut().show_page(Page::Devices);
     crate::open::until(&mut h, "the demo's dongle connected", |h| h.query_by_label("connected").is_some());
     h.get_by_label("Found (2)");
     assert!(h.query_all_by_label(sw_demo_dongle::PRODUCT).next().is_some(), "the list calls it a demo");
@@ -299,7 +300,7 @@ fn the_device_a_page_is_about_opens_as_the_app_starts() {
     let opened = Rc::new(RefCell::new(None));
     let hears = Rc::clone(&opened);
     let spawn = Arc::new(move |work| drop(handle.spawn(work)));
-    h.state_mut().open_device_at(&ctx, &url, spawn, move |told| {
+    h.state_mut().app_mut().open_device_at(&ctx, &url, spawn, move |told| {
         *hears.borrow_mut() = Some(told.map_err(str::to_owned));
     });
     crate::keep::until(&mut h, "an answer about the device", |_| opened.borrow().is_some());
@@ -346,7 +347,7 @@ fn a_page_whose_device_has_older_firmware_says_so_and_tries_again() {
     let opened = Rc::new(RefCell::new(None));
     let hears = Rc::clone(&opened);
     let spawn = Arc::new(move |work| drop(handle.spawn(work)));
-    h.state_mut().open_device_at(&ctx, &url, spawn, move |told| {
+    h.state_mut().app_mut().open_device_at(&ctx, &url, spawn, move |told| {
         *hears.borrow_mut() = Some(told.map_err(str::to_owned));
     });
     crate::keep::until(&mut h, "an answer about the device", |_| opened.borrow().is_some());

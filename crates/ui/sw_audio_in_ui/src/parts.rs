@@ -6,6 +6,7 @@
 
 use crate::gain::Draft;
 use crate::hardware::Knob;
+use crate::knobs::Knobs;
 use crate::view::{Form, View};
 use crate::{details, gain, hardware, trouble};
 use egui::{Context, Ui};
@@ -35,46 +36,33 @@ const RETRY: Millis<u32> = REREAD;
 /// [Help::action] of the button that puts away what failed.
 const DISMISS_ACTION: &str = "sound.dismiss";
 
-/// Told when the person says whether a device has a gain knob: the endpoint's id and the answer, `None` once it is
-/// taken back.
-type KnobTold = Box<dyn FnMut(&str, Option<bool>)>;
-
 /// The sound cards' part of the Record panel. The product crate hands it to the panel.
 pub struct SoundParts {
     /// The command API behind its gate, for the cards' own calls.
     api: Api,
     /// Each card, by its role.
     cards: BTreeMap<String, CardPart>,
-    /// Whether a device has a gain knob, as the person said it, by the endpoint's id.
-    knobs: BTreeMap<String, bool>,
-    /// Who keeps what the person says of a knob.
-    knob_told: KnobTold,
+    /// Whether a device has a gain knob, as the person said it.
+    knobs: Box<dyn Knobs>,
 }
 
 impl SoundParts {
     /// The parts of every sound card over `api`.
     pub fn new(api: Api) -> Self {
-        Self {
-            api,
-            cards: BTreeMap::new(),
-            knobs: BTreeMap::new(),
-            knob_told: Box::new(|_, _| {}),
-        }
+        Self { api, cards: BTreeMap::new(), knobs: Box::new(BTreeMap::new()) }
     }
 
-    /// Starts from `knobs`, whether each device has a gain knob by its endpoint's id, as the person said it before,
-    /// and tells `told` of each new answer. An answer goes before what is known of the card.
+    /// Reads and keeps what the person says of the gain knobs in `knobs`. An answer goes before what is known of the card.
     #[must_use]
-    pub fn with_knobs(mut self, knobs: BTreeMap<String, bool>, told: impl FnMut(&str, Option<bool>) + 'static) -> Self {
+    pub fn with_knobs(mut self, knobs: Box<dyn Knobs>) -> Self {
         self.knobs = knobs;
-        self.knob_told = Box::new(told);
         self
     }
 
     /// The card of `source` and what the person said of its knob, once the panel polled it.
     fn part(&self, source: &SourceInfoOwned) -> Option<(&CardPart, Option<bool>)> {
         let part = self.cards.get(source.source.role.0.as_str())?;
-        let told = part.shown().and_then(|card| self.knobs.get(&card.probe.endpoint.id)).copied();
+        let told = part.shown().and_then(|card| self.knobs.of(&card.probe.endpoint.id));
         Some((part, told))
     }
 }
@@ -108,18 +96,14 @@ impl InputParts for SoundParts {
             };
             return None;
         };
-        let before = self.knobs.get(&id).copied();
+        let before = self.knobs.of(&id);
         let mut told = before;
         let asked = part.set_up(ui, &mut told, input.off);
         for act in asked {
             part.send(&self.api, act);
         }
         if told != before {
-            (self.knob_told)(&id, told);
-            match told {
-                Some(has) => self.knobs.insert(id, has),
-                None => self.knobs.remove(&id),
-            };
+            self.knobs.keep(&id, told);
         }
         None
     }

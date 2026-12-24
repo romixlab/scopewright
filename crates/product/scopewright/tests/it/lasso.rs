@@ -78,7 +78,7 @@ fn app(folder: &Path, agents: usize) -> (TestSession, App) {
     hum(&session, &folder.join("hum.wav"), SessionTime::new(Nanos::new(0)));
     let mut h = app_on(session.clone());
     for _ in 0..agents {
-        h.state_mut().shell_mut().open_widget(Box::new(AgentWidget::default()));
+        h.state_mut().app_mut().shell_mut().open_widget(Box::new(AgentWidget::default()));
         h.run_steps(4);
         start(&mut h, folder);
     }
@@ -176,7 +176,7 @@ fn a_picture_of_the_timeline_says_its_lanes() {
     assert!(seen.range.is_some(), "the time range");
     let lane = taken(&mut h, &session, Subject::Track(track.track[0].track));
     assert!(lane.size.height < picture.size.height, "the lane alone");
-    assert_eq!(h.state().shell().widgets().count(), tiles.len(), "no tile opened or closed for it");
+    assert_eq!(h.state().app().shell().widgets().count(), tiles.len(), "no tile opened or closed for it");
 }
 
 #[test]
@@ -257,6 +257,8 @@ fn a_lasso_waits_for_an_agent_and_esc_ends_it() {
     h.run_steps(4);
     start(&mut h, folder.path());
     until(&mut h, "the new agent is offered", |h| h.query_by_label("Give the lasso to").is_some());
+    // the question centres itself by its last size: with other words it moves once more
+    h.step();
     assert_eq!(
         session.commands().link_card(session.commands().focused(), LinkId(1)).map(|card| card.link.name),
         None,
@@ -273,7 +275,7 @@ fn a_lasso_over_a_table_keeps_its_rows() {
     let session = on_files(folder.path());
     let output = crate::analysis::bursts(&session, folder.path());
     let mut h = app_on(session.clone());
-    h.state_mut().shell_mut().open_widget(Box::new(AgentWidget::default()));
+    h.state_mut().app_mut().shell_mut().open_widget(Box::new(AgentWidget::default()));
     h.run_steps(4);
     start(&mut h, folder.path());
     crate::project_layout::open_table(&session, output);

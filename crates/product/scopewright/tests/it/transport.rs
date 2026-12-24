@@ -25,7 +25,7 @@ fn connected() -> Harness<'static, Settled> {
     hub.plug("portwright", "0A1B", Arc::new(FakePortwright::new()));
     session.commands().use_hub(Arc::new(hub));
     let mut h = app_on(session);
-    h.state_mut().show_page(Page::Devices);
+    h.state_mut().app_mut().show_page(Page::Devices);
     h.run_steps(4);
     h.get_by_label("Connect").click();
     until(&mut h, "the device connects", |h| h.query_by_label("connected").is_some());
@@ -65,7 +65,7 @@ fn the_record_button_and_the_transport_show_on_every_page() {
     };
     let first = places(&h);
     for page in Page::ALL {
-        h.state_mut().show_page(page);
+        h.state_mut().app_mut().show_page(page);
         h.run_steps(4);
         assert_eq!(places(&h), first, "{page:?}");
     }
@@ -76,13 +76,13 @@ fn the_record_button_and_the_transport_show_on_every_page() {
 fn the_record_button_docks_the_record_panel_and_closes_it() {
     let mut h = app_on(TestSession::new("roman", [1; 16]));
     for page in Page::ALL {
-        h.state_mut().show_page(page);
+        h.state_mut().app_mut().show_page(page);
         h.run_steps(4);
         record_button(&h).click();
         h.run_steps(4);
         let panel = h.get_by_label(sw_record_ui::NO_INPUT).rect();
         assert!(panel.right() < h.ctx.content_rect().center().x, "the panel stands at the left: {panel:?}");
-        assert_eq!(h.state().page(), page, "the page stays");
+        assert_eq!(h.state().app().page(), page, "the page stays");
         record_button(&h).click();
         h.run_steps(4);
         assert!(h.query_by_label(sw_record_ui::NO_INPUT).is_none(), "a second click closes it on {page:?}");
@@ -99,19 +99,19 @@ fn the_record_button_docks_the_record_panel_and_closes_it() {
 fn the_button_tells_of_a_recording_and_playback_runs_beside_it() {
     let dir = tempfile::tempdir().expect("a folder");
     let mut h = connected();
-    h.state_mut().show_page(Page::Timeline);
+    h.state_mut().app_mut().show_page(Page::Timeline);
     h.run_steps(4);
     let pos = over_lanes(&h);
     drop_at(&mut h, pos, sound(dir.path(), "tone.wav"));
     until(&mut h, "the track shows", |h| h.query_by_label(sw_timeline_ui::EMPTY_TITLE).is_none());
     record(&mut h);
-    let records = |h: &Harness<'static, Settled>| h.state().session().commands().records();
+    let records = |h: &Harness<'static, Settled>| h.state().app().session().commands().records();
     assert!(records(&h));
 
     button(&h, PLAY).click();
     until(&mut h, "the timeline plays", |h| h.query_by_label(PAUSE).is_some());
     assert!(records(&h), "the recording goes on");
-    h.state_mut().show_page(Page::Library);
+    h.state_mut().app_mut().show_page(Page::Library);
     h.run_steps(4);
     button(&h, PAUSE).click();
     until(&mut h, "the bar pauses it from another page", |h| h.query_by_label(PLAY).is_some());

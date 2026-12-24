@@ -11,6 +11,7 @@
 mod details;
 mod gain;
 mod hardware;
+mod knobs;
 mod look;
 mod numbers;
 mod parts;
@@ -20,6 +21,7 @@ mod trouble;
 mod view;
 mod widget;
 
+pub use knobs::Knobs;
 pub use parts::SoundParts;
 pub use system::SettingsPage;
 pub use toasts::TakeToasts;

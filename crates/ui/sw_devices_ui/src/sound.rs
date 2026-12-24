@@ -9,7 +9,8 @@ use crate::model::Shown;
 use crate::sources::{NO_SOUND, SOUND_DENIED};
 use egui::{Context, Id, Ui};
 use std::collections::BTreeSet;
-use sw_api::sw_api_types::{RoleOwned, SourceRefOwned};
+use sw_across::Across;
+use sw_api::sw_api_types::{RoleOwned, SessionId, SourceRefOwned};
 use sw_api::sw_devices_api::{DeviceInfoOwned, SOUND_KEY_PREFIX, SoundCardsOwned};
 use ve_theme::{Tone, UiExt as _};
 use ww_api::prelude::MaxLen;
@@ -17,25 +18,34 @@ use ww_api::prelude::MaxLen;
 /// The path of a sound card's one stream.
 const SOUND_PATH: &str = "samples";
 
-/// Where the input a card's Record asked for waits for the window `ctx` draws, in egui's memory.
-fn record_id(ctx: &Context) -> Id {
-    Id::new("sw_devices_ui::record").with(ctx.viewport_id())
+/// Where the input a card's Record asked for waits for its tile, in egui's memory of the frame: [tell_record] takes it
+/// in the same one.
+fn record_id() -> Id {
+    Id::new("sw_devices_ui::record")
 }
 
-/// Asks the window `ctx` draws to open the Record panel at the input of the sound card under `role`.
+/// The input a card's Record asked the Record panel for in a session, for the app, which may draw another window.
+#[derive(Default)]
+struct Asked(Option<(SessionId, SourceRefOwned)>);
+
+/// Asks for the Record panel at the input of the sound card under `role`.
 pub(crate) fn ask_to_record(ctx: &Context, role: RoleOwned) {
     let path = MaxLen::new(SOUND_PATH.to_owned()).expect("seven bytes are within a path's limit");
-    let id = record_id(ctx);
-    ctx.data_mut(|data| data.insert_temp(id, Some(SourceRefOwned { role, path })));
-    // the window drew the panel's place before the tiles
-    ctx.request_repaint();
+    ctx.data_mut(|data| data.insert_temp(record_id(), Some(SourceRefOwned { role, path })));
 }
 
-/// The input whose Record panel a sound card's Record asked the window `ctx` draws for since the last call (REC-20); the
-/// app opens the panel at it and records nothing. The card may still be on its way to connected.
-pub fn take_record(ctx: &Context) -> Option<SourceRefOwned> {
-    let id = record_id(ctx);
-    ctx.data_mut(|data| data.remove_temp::<Option<SourceRefOwned>>(id).flatten())
+/// Gives the app what [ask_to_record] asked in this frame, in the session that `session` names.
+pub(crate) fn tell_record(ctx: &Context, session: impl FnOnce() -> Option<SessionId>) {
+    let input = ctx.data_mut(|data| data.remove_temp::<Option<SourceRefOwned>>(record_id()).flatten());
+    if let Some(asked) = input.and_then(|input| Some((session()?, input))) {
+        Across::of(ctx).change(|Asked(held)| *held = Some(asked));
+    }
+}
+
+/// The input whose Record panel a sound card's Record asked for since the last call, in any window, in a session that
+/// `is_own` (REC-20); the app opens the panel at it and records nothing. The card may still be on its way to connected.
+pub fn take_record(ctx: &Context, is_own: impl Fn(SessionId) -> bool) -> Option<SourceRefOwned> {
+    Across::of(ctx).show(ctx, |Asked(asked)| asked.take_if(|(session, _)| is_own(*session)).map(|(_, input)| input))
 }
 
 /// Whether `device` is a sound card's capture input.
@@ -82,5 +92,26 @@ fn why_none(sound: &SoundCardsOwned) -> String {
         SoundCardsOwned::Off { why } => format!("No sound card is listed: {}.", why.as_str()),
         SoundCardsOwned::Denied => format!("No sound card is listed: {SOUND_DENIED}."),
         SoundCardsOwned::Unsearched | SoundCardsOwned::Unknown(_) => format!("No sound card is listed: {NO_SOUND}."),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ask_to_record, take_record, tell_record};
+    use sw_across::Across;
+    use sw_api::sw_api_types::{RoleOwned, SessionId};
+    use ww_api::prelude::MaxLen;
+
+    #[test]
+    fn a_cards_record_reaches_the_window_of_its_session_once() {
+        let (across, tile, app) = (Across::default(), egui::Context::default(), egui::Context::default());
+        let _windows = [across.join(&tile), across.join(&app)];
+        let session = SessionId(3);
+        ask_to_record(&tile, RoleOwned(MaxLen::new("audio0".to_owned()).expect("short")));
+        tell_record(&tile, || Some(session));
+        assert_eq!(take_record(&app, |id| id != session), None, "it waits for the window of its session");
+        let asked = take_record(&app, |id| id == session).expect("asked in the other window");
+        assert_eq!((asked.role.0.as_str(), asked.path.as_str()), ("audio0", "samples"));
+        assert_eq!(take_record(&app, |_| true), None);
     }
 }

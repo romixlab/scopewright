@@ -41,7 +41,7 @@ impl Window {
     pub(super) fn follow_record(&mut self, ctx: &egui::Context) -> Option<Page> {
         let toast = self.inputs.as_mut().and_then(|toasts| toasts.show(ctx));
         // all are taken, so none waits for a later frame
-        let (tile, old) = (inputs::asked(ctx), record_panel::take_old_tiles(&mut self.shell));
+        let (tile, old) = (inputs::asked(ctx, self.commands.focused()), record_panel::take_old_tiles(&mut self.shell));
         if let Some(input) = toast.or(tile).or(old) {
             self.record_at(ctx, Some(&input));
         }

@@ -19,6 +19,7 @@ mod widget;
 use egui::{ScrollArea, Ui};
 use model::{Command, Done, Shown, Unread};
 use std::collections::BTreeSet;
+use sw_across::Across;
 use sw_api::sw_devices_api::DeviceInfoOwned;
 use sw_api::sw_session_api::ChangeKind;
 use sw_panels::{Changes, Failed};
@@ -59,15 +60,14 @@ pub fn open_device(api: &Api, key: String) -> Promise<(), Failed> {
     })
 }
 
-/// Where the reason of [show_problem] is kept.
-fn problem_id() -> egui::Id {
-    egui::Id::new("sw_devices_ui::problem")
-}
+/// The reason of [show_problem], one for the app's windows.
+#[derive(Default, PartialEq)]
+struct Problem(Option<String>);
 
 /// Shows on every Devices panel, whole, why a device opened outside of it did not open, such as a browser page's, until
 /// a command of a panel succeeds.
 pub fn show_problem(ctx: &egui::Context, why: String) {
-    ctx.data_mut(|data| data.insert_temp(problem_id(), why));
+    Across::of(ctx).give(Problem(Some(why)));
 }
 
 /// The busy-set key of the start of the LAN search.
@@ -169,7 +169,7 @@ impl DevicesPanel {
         let api = &self.api;
         for done in self.feed.poll(ctx, || sw_panels::run(api, Spec::read("hub.read"), model::read)) {
             if matches!(&done, Ok(Done::Sent { result: Ok(()), .. })) {
-                ctx.data_mut(|data| data.remove::<String>(problem_id()));
+                Across::of(ctx).give(Problem(None));
             }
             self.finish(done);
         }
@@ -193,7 +193,7 @@ impl DevicesPanel {
         }
         let told = shown.as_ref().is_some_and(|shown| shown.devices.iter().any(|device| device.mismatch.is_some()));
         // The card of a device whose versions differ says it better (DEV-36).
-        if let Some(problem) = ui.data(|data| data.get_temp::<String>(problem_id())).filter(|_| !told) {
+        if let Some(problem) = Across::of(ui.ctx()).show(ui.ctx(), |Problem(why)| why.clone()).filter(|_| !told) {
             ve_theme::props::notice(ui, Tone::Crit, problem);
         }
         if let Some(why) = feed.trigger().refused() {

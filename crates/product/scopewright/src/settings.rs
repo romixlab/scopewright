@@ -2,6 +2,9 @@
 //! came from. The rows are vhrd_egui's `ve_settings`; a change goes into the user's file, which keeps its comments,
 //! and the layers load again.
 
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use sw_across::Across;
 use ve_theme::settings::SettingsUi;
 
 pub use ve_settings::Sources;
@@ -35,11 +38,103 @@ const PAGES: [(&str, &str, &str); 6] = [
     ),
 ];
 
-/// Declares the pages of `layered` on the Settings window, and those of the devices and the page `ctx` keeps.
-pub fn declare(ctx: &egui::Context, layered: &mut Layered, s: &mut SettingsUi<'_>) {
-    for (section, title, about) in PAGES {
-        layered.category(s, section, title, about);
+/// The settings all windows share, with the one writer of their files. A window reads them from its [Copy].
+#[derive(Clone)]
+pub(crate) struct Shared(Arc<Held>);
+
+struct Held {
+    layered: Mutex<Layered>,
+    /// Counts the changes.
+    version: AtomicU64,
+    /// Why changes were not saved, until the main window says so.
+    failed: Mutex<Vec<String>>,
+}
+
+impl Shared {
+    /// `layered`, for the windows to share.
+    pub(crate) fn new(layered: Layered) -> Self {
+        Self(Arc::new(Held {
+            layered: Mutex::new(layered),
+            version: AtomicU64::new(0),
+            failed: Mutex::default(),
+        }))
     }
-    crate::puck::declare(s);
-    crate::drawing::declare(ctx, s);
+
+    /// The settings with their layers. A window whose Settings show holds them while it draws those pages.
+    pub(crate) fn layered(&self) -> MutexGuard<'_, Layered> {
+        self.0.layered.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// A window's copy of the values.
+    pub(crate) fn copy(&self) -> Copy {
+        let version = self.version();
+        Copy {
+            version,
+            values: self.layered().settings().clone(),
+            shared: self.clone(),
+        }
+    }
+
+    /// Why changes since the last call were not saved.
+    pub(crate) fn take_failed(&self) -> Vec<String> {
+        std::mem::take(&mut *self.0.failed.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    fn version(&self) -> u64 {
+        self.0.version.load(Ordering::Acquire)
+    }
+
+    /// Declares the pages of the settings on the Settings window, and those of the devices and the page `ctx` keeps. A
+    /// change reaches every window in its next frame.
+    pub(crate) fn declare(&self, ctx: &egui::Context, s: &mut SettingsUi<'_>) {
+        let mut layered = self.layered();
+        let before = layered.settings().clone();
+        for (section, title, about) in PAGES {
+            layered.category(s, section, title, about);
+        }
+        let is_changed = *layered.settings() != before;
+        let failed: Vec<String> = layered.take_failed().into_iter().map(|failed| failed.to_string()).collect();
+        drop(layered);
+        if is_changed || !failed.is_empty() {
+            self.0.failed.lock().unwrap_or_else(PoisonError::into_inner).extend(failed);
+            self.0.version.fetch_add(1, Ordering::Release);
+            Across::of(ctx).wake_all();
+        }
+        crate::puck::declare(s);
+        crate::drawing::declare(ctx, s);
+    }
+}
+
+/// The values of the settings as a window last read them: it takes no lock while nothing changes.
+pub(crate) struct Copy {
+    shared: Shared,
+    version: u64,
+    values: sw_settings::Settings,
+}
+
+impl Copy {
+    /// Reads the values again when a window changed one; whether one did.
+    pub(crate) fn follow(&mut self) -> bool {
+        let is_old = self.version != self.shared.version();
+        if is_old {
+            *self = self.shared.copy();
+        }
+        is_old
+    }
+
+    /// The values, read again when a window changed one.
+    pub(crate) fn now(&mut self) -> &sw_settings::Settings {
+        self.follow();
+        &self.values
+    }
+
+    /// The values as last read.
+    pub(crate) fn values(&self) -> &sw_settings::Settings {
+        &self.values
+    }
+
+    /// The settings all windows share.
+    pub(crate) fn shared(&self) -> &Shared {
+        &self.shared
+    }
 }

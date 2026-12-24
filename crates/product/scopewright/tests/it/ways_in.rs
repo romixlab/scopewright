@@ -85,7 +85,7 @@ fn is_open(h: &App) -> bool {
 }
 
 fn records(h: &App) -> bool {
-    h.state().session().commands().records()
+    h.state().app().session().commands().records()
 }
 
 /// Folds both devices in the Record panel, then closes it. The dongle is above the card and its inputs fill the list,
@@ -166,14 +166,14 @@ fn open_lane_menu(h: &mut App, entry: &str) {
 #[test]
 fn the_start_page_offers_to_record_an_input_first() {
     let mut h = app_on(TestSession::new("roman", [1; 16]));
-    h.state_mut().show_page(Page::Timeline);
+    h.state_mut().app_mut().show_page(Page::Timeline);
     h.run_steps(4);
     let top = |label: &str| h.get_by_role_and_label(Role::Button, label).rect().top();
     assert!(top("Record an input") < top("Connect a device"), "the first way to start");
 
     click(&mut h, "Record an input");
     until(&mut h, "the panel opens", is_open);
-    assert_eq!(h.state().page(), Page::Timeline, "the page stays");
+    assert_eq!(h.state().app().page(), Page::Timeline, "the page stays");
     assert!(!records(&h));
 }
 
@@ -181,11 +181,11 @@ fn the_start_page_offers_to_record_an_input_first() {
 fn the_bar_s_button_opens_the_panel_on_every_page_and_closes_it() {
     let mut h = app_on(TestSession::new("roman", [1; 16]));
     for page in Page::ALL {
-        h.state_mut().show_page(page);
+        h.state_mut().app_mut().show_page(page);
         h.run_steps(4);
         record_button(&h).click();
         until(&mut h, "the panel opens", is_open);
-        assert_eq!(h.state().page(), page, "the page stays");
+        assert_eq!(h.state().app().page(), page, "the page stays");
         assert!(!records(&h));
         record_button(&h).click();
         until(&mut h, "a second click closes it", |h| !is_open(h));
@@ -215,16 +215,16 @@ fn record_on_a_closed_card_connects_it_and_opens_the_panel_at_its_input() {
     let root = tempfile::tempdir().expect("a scratch folder");
     let session = session(&root);
     let mut h = app_on(session);
-    h.state_mut().show_page(Page::Devices);
+    h.state_mut().app_mut().show_page(Page::Devices);
     until(&mut h, "the card listed", |h| h.query_by_label("Sound cards (1)").is_some());
-    let page = h.state().page();
+    let page = h.state().app().page();
 
     click(&mut h, "Record");
     until(&mut h, "the card's input shows in the panel", |h| {
         is_open(h) && unfolded(h, CARD_SHOWN) == Some(true)
     });
     assert!(!records(&h), "Record on the card starts nothing");
-    assert_eq!(h.state().page(), page, "the page stays");
+    assert_eq!(h.state().app().page(), page, "the page stays");
 }
 
 #[test]
@@ -234,7 +234,7 @@ fn record_on_a_connected_card_opens_the_panel_at_its_input_alone() {
     connect(&session, CARD);
     let mut h = app_on(session);
     fold_both(&mut h);
-    h.state_mut().show_page(Page::Devices);
+    h.state_mut().app_mut().show_page(Page::Devices);
     until(&mut h, "the card listed", |h| h.query_by_label("Sound cards (1)").is_some());
 
     click(&mut h, "Record");
@@ -249,7 +249,7 @@ fn record_again_in_a_track_s_menu_opens_the_panel_at_the_track_s_input() {
     let mut h = app_on(session.clone());
     // tall enough for the whole lane menu
     h.set_size(egui::vec2(1100.0, 1500.0));
-    h.state_mut().show_page(Page::Timeline);
+    h.state_mut().app_mut().show_page(Page::Timeline);
     record_current(&mut h, &session);
     fold_both(&mut h);
 

@@ -8,7 +8,7 @@ use sw_tree::live::Model;
 /// A panel over one model of a device: plain data in, requests out.
 ///
 /// The value itself holds what only the panel knows, such as a text being typed; it is not saved.
-pub trait DeviceView: Default + 'static {
+pub trait DeviceView: Default + Send + 'static {
     /// The state of the device it shows.
     type Model: Model;
     /// What the person can ask for.

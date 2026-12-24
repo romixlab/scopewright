@@ -1,5 +1,6 @@
 //! The Devices panel as a widget of the app's tiles: it takes the session's commands from the widgets' context.
 
+use crate::sound::tell_record;
 use crate::{DEVICES_TITLE, DevicesPanel};
 use egui::{Id, Ui};
 use serde::{Deserialize, Serialize};
@@ -25,20 +26,28 @@ pub fn is_devices(widget: &dyn Widget) -> bool {
 pub struct DevicesWidget {
     #[serde(skip)]
     panel: Option<DevicesPanel>,
+    #[serde(skip)]
+    home: sw_panels::Home,
 }
 
 #[typetag::serde]
 impl Widget for DevicesWidget {
     fn init(&mut self, cx: &Context) {
-        self.panel = sw_panels::api(cx).map(DevicesPanel::new);
+        self.home = sw_panels::Home::of(cx);
+        self.panel = sw_panels::api(cx, &self.home).map(DevicesPanel::new);
+    }
+
+    fn moved(&mut self, ctx: &egui::Context) {
+        self.home.moved(ctx);
     }
 
     fn base_title(&self) -> &'static str {
         DEVICES_INFO.base_title
     }
 
-    fn ui(&mut self, ui: &mut Ui, _cx: &Context, _id: Id) {
-        sw_panels::show(self.panel.as_mut(), ui, DevicesPanel::ui);
+    fn ui(&mut self, ui: &mut Ui, cx: &Context, _id: Id) {
+        sw_panels::tile::show(self, ui, |widget| widget.panel.as_mut(), DevicesPanel::ui);
+        tell_record(ui.ctx(), || sw_panels::commands(cx).map(|commands| commands.focused()));
     }
 
     fn frame_spec(&self) -> FrameSpec {

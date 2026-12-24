@@ -29,9 +29,9 @@ fn a_layout_with_the_old_audio_input_tile_opens_the_record_panel_in_its_place() 
     let mut h = app_laid(old);
     until(&mut h, "the panel opens", is_open);
     h.run_steps(4);
-    let tiles = h.state().shell().widgets().filter_map(sw_audio_in_ui::old_tile_role).count();
+    let tiles = h.state().app().shell().widgets().filter_map(sw_audio_in_ui::old_tile_role).count();
     assert_eq!(tiles, 0, "the tile is closed");
-    assert_eq!(h.state().page(), Page::Timeline);
+    assert_eq!(h.state().app().page(), Page::Timeline);
 
     record_button(&h).click();
     until(&mut h, "the panel closes and stays closed", |h| !is_open(h));
