@@ -24,7 +24,7 @@ static RESOLVER: LazyLock<ww_snapshots::Resolver> = LazyLock::new(|| ww_snapshot
 /// Gives every client of the process the embedded snapshots: a device's model leaves out the traits of shared crates,
 /// and a PC without Cargo's sources or a network finds them nowhere else.
 pub fn embed_snapshots() {
-    ww_snapshots::resolver::embed(&SNAPSHOTS);
+    ww_snapshots::embed(&SNAPSHOTS);
 }
 
 /// The person's name when the system gives none that can be an actor's.
