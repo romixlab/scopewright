@@ -30,10 +30,10 @@ pub(super) enum Scale {
 }
 
 impl Scale {
-    /// The scale the input tells, else the one of what it gave; a scale without ends reaches to `seen`, the highest
-    /// value so far, and never shrinks, so a bar does not jump.
+    /// The scale the input tells, else the one of what its channel gave; a scale without ends reaches over `seen`, the
+    /// lowest and the highest value so far with zero between them, and never shrinks, so a bar does not jump.
     // spirit-level: allow(exact-units-plain-number) the unit is the input's, known only when it runs
-    pub(super) fn of(told: Option<&InputScaleOwned>, given: Option<&ChannelReadingOwned>, seen: f64) -> Self {
+    pub(super) fn of(told: Option<&InputScaleOwned>, given: Option<&ChannelReadingOwned>, seen: (f64, f64)) -> Self {
         match (told, given) {
             (Some(InputScaleOwned::Range { low, high }), _) => Self::Value {
                 low: low.to_f64(),
@@ -41,11 +41,13 @@ impl Scale {
                 unit: high.unit.to_string(),
             },
             (Some(InputScaleOwned::Items), _) | (_, Some(ChannelReadingOwned::Items { .. })) => {
-                Self::Items { high: round_up(seen.max(10.0)) }
+                Self::Items { high: round_up(seen.1.max(10.0)) }
             }
             (_, Some(ChannelReadingOwned::Value { average, .. })) => {
-                let high = round_up(seen);
-                Self::Value { low: 0.0, high, unit: average.unit.to_string() }
+                let (low, high) = around(seen);
+                // A channel without a value beside others has no unit either.
+                let unit = if average.to_f64().is_finite() { average.unit.to_string() } else { String::new() };
+                Self::Value { low, high, unit }
             }
             (Some(InputScaleOwned::Open), _) => Self::Value { low: 0.0, high: 1.0, unit: String::new() },
             _ => Self::Sound,
@@ -150,6 +152,17 @@ fn decimals(span: f64) -> usize {
     }
 }
 
+/// The round ends of a scale that holds the values from `lowest` to `highest`, and zero.
+// spirit-level: allow(exact-units-plain-number) the unit is the input's, known only when it runs
+fn around((lowest, highest): (f64, f64)) -> (f64, f64) {
+    if lowest < 0.0 {
+        let high = if highest > 0.0 { round_up(highest) } else { 0.0 };
+        (-round_up(-lowest), high)
+    } else {
+        (0.0, round_up(highest))
+    }
+}
+
 /// The next 1, 2 or 5 with zeros that is not below `value`; 1 for nothing.
 // spirit-level: allow(exact-units-plain-number) the unit is the input's, known only when it runs
 fn round_up(value: f64) -> f64 {
@@ -189,7 +202,16 @@ mod tests {
     #[test]
     fn a_scale_without_ends_reaches_the_highest_value() {
         assert_eq!([0.0, 1.0, 1.1, 21.0, 99.0].map(round_up), [1.0, 1.0, 2.0, 50.0, 100.0]);
-        assert_eq!(Scale::of(Some(&InputScaleOwned::Items), None, 140.0), Scale::Items { high: 200.0 });
+        assert_eq!(Scale::of(Some(&InputScaleOwned::Items), None, (0.0, 140.0)), Scale::Items { high: 200.0 });
+    }
+
+    #[test]
+    fn a_scale_without_ends_reaches_below_zero() {
+        assert_eq!(around((0.0, 2.5)), (0.0, 5.0));
+        assert_eq!(around((-0.3, 2.5)), (-0.5, 5.0));
+        assert_eq!(around((-0.3, 0.0)), (-0.5, 0.0));
+        assert_eq!(volts(-0.5, 0.0).start(), 1.0, "a bar of a negative value grows from the right");
+        assert_eq!(volts(-20.0, 5.0).widest(), "−20.000", "the minus has its room");
     }
 
     #[test]
