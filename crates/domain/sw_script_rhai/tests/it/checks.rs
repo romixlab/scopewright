@@ -1,5 +1,6 @@
 //! What the check of a text finds without running it.
 
+use crate::TRACK;
 use std::sync::{Arc, LazyLock};
 use sw_mock_portwright::MockPortwright;
 use sw_script::{Checked, Language, Table, check, effects, fake_table};
@@ -339,7 +340,6 @@ fn feed(chunk, out) {
 
 #[test]
 fn a_wait_with_wrong_arguments_is_told() {
-    const TRACK: &str = "let t = #{ run: 1, track: 2 };";
     let texts = [
         ("session.wait_error(\"uart\");", "`at_most` is missing"),
         ("session.wait_error(\"uart\", 60);", "takes a time: write `q(\"60 s\")`"),
@@ -351,7 +351,7 @@ fn a_wait_with_wrong_arguments_is_told() {
         ("t.next(q(\"5 s\"), 1);", "too many arguments"),
     ];
     for (text, part) in texts {
-        let said = errors(&format!("{TRACK} {text}"));
+        let said = errors(&format!("let t = {TRACK}; {text}"));
         assert!(said.len() == 1 && said[0].contains(part), "{text}: {said:?}");
     }
 }

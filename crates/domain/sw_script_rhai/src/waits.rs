@@ -5,8 +5,8 @@
 
 use crate::engine::{Failed, fail};
 use crate::node::{Node, Reach};
-use crate::value::{span, to_script};
-use rhai::{Dynamic, Engine, INT, ImmutableString, Map, NativeCallContext, Position};
+use crate::value::{from_script, span, to_script};
+use rhai::{Dynamic, Engine, ImmutableString, Map, NativeCallContext, Position};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
 use sw_api_types::{SessionSpan, SessionTime};
@@ -313,13 +313,15 @@ fn is_of(track: &Fields, role: &str) -> bool {
     (kind == "Points" || kind == "Spans") && (from_source || text(track, "name").contains(role))
 }
 
-/// The track `map` is: one as `capture.tracks` lists it, or its `track` alone.
-fn track_of(map: &Map) -> Option<(INT, INT)> {
-    let number = |map: &Map, name: &str| map.get(name)?.as_int().ok();
-    if let Some(inner) = map.get("track").and_then(|track| track.read_lock::<Map>()) {
-        return Some((number(&inner, "run")?, number(&inner, "track")?));
-    }
-    Some((number(map, "run")?, number(map, "track")?))
+/// The track `map` is, as commands take it: one as `capture.tracks` lists it, or its `track` alone. Its ids stay as the
+/// app gave them.
+fn track_of(map: &Map) -> Option<Value> {
+    let inner = map.get("track").and_then(|track| track.read_lock::<Map>());
+    let of = |map: &Map| {
+        let part = |name: &'static str| Some((name, from_script(map.get(name)?).ok()?));
+        Some(self::map([part("run")?, part("track")?]))
+    };
+    inner.map_or_else(|| of(map), |inner| of(&inner))
 }
 
 /// Gives `engine` the waits, over the commands `reach` reaches.
@@ -329,10 +331,10 @@ pub fn register(engine: &mut Engine, reach: &Reach) {
     let next = waits.clone();
     engine.register_fn("next", move |cx: Cx<'_>, track: &mut Map, at_most: DynQuantity| {
         let at = cx.call_position();
-        let (run, track) = track_of(track).ok_or_else(|| fail("this map is no track: take one from capture.tracks", at))?;
+        let track = track_of(track).ok_or_else(|| fail("this map is no track: take one from capture.tracks", at))?;
         next.wait(&Wait {
-            key: format!("track {run} {track}"),
-            tracks: vec![map([("run", Value::Integer(run)), ("track", Value::Integer(track))])],
+            key: format!("track {}", track.to_json()),
+            tracks: vec![track],
             is_wanted: &|_| true,
             at_most: span(&at_most).map_err(|why| fail(why, at))?,
             at,

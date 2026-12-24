@@ -256,6 +256,25 @@ fn a_run_whose_agent_was_stopped_is_put_back() {
     assert_eq!(bench.vbus_mode(), "ForceOff", "it is as before the run");
 }
 
+/// Makes a track, puts an item on it 1 s from now, and has it as `capture.tracks` lists it.
+const MADE_TRACK: &str = r#"
+let made = capture.create_tracks(#{ tape: (), tracks: [#{ name: "rail", kind: "Points", unit: "V" }] })[0];
+capture.append(made, [#{ at: now() + q("1 s"), end: (), value: #{ Quantity: q("3.3 V") } }]);
+let listed = capture.tracks(#{ tape: (), source: (), name: "rail" }, (), 1).tracks[0];
+"#;
+
+#[test]
+fn a_track_of_the_store_gives_its_next_item() {
+    for track in ["made", "listed", "listed.track"] {
+        let bench = Bench::new();
+        let text = format!("{MADE_TRACK} print({track}.next(q(\"5 s\")).text);");
+        let run = bench.start(&person(), &text, true).expect("it starts");
+        let ended = bench.ended(run);
+        assert_eq!(ended.state, ScriptRunStateOwned::Done, "{track}");
+        assert!(bench.lines(run)[0].contains("3.3"), "{track}: {:?}", bench.lines(run));
+    }
+}
+
 #[test]
 fn a_stop_ends_a_long_sleep_at_once() {
     let bench = Bench::new();
