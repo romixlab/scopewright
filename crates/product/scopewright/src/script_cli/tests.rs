@@ -103,7 +103,7 @@ fn as_json_the_end_tells_who_stopped_the_run_and_the_values_from_before() {
         };
         let mut told = Told::default();
         told.stopping(Ok(asked), &mut output).expect("it is written");
-        told.end(&ended(ScriptRunStateOwned::Stopped, 0), &mut output).expect("it is written");
+        let _code = told.end(&ended(ScriptRunStateOwned::Stopped, 0), &mut output).expect("it is written");
         let event: serde_json::Value = serde_json::from_slice(&out).expect("one object");
         assert_eq!((&event["state"], &event["stopped_by"]), (&"stopped".into(), &by.into()), "{event}");
         assert_eq!(event["left_on"][0]["before"], "\"Auto\"", "it can be put back: {event}");
