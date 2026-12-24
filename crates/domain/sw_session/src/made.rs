@@ -22,7 +22,7 @@ use ww_si::units::Byte;
 /// Most runs an undo took back that a redo can bring again; the oldest are forgotten.
 const ASIDE_MAX: usize = 64;
 /// Bytes an item takes beside its payload, at most: its start, its end and its length.
-const ITEM_HEAD_BYTES: u64 = 24;
+pub(crate) const ITEM_HEAD_BYTES: u64 = 24;
 /// The dimension that tells the tracks of one call apart: their place in it.
 const INDEX_DIMENSION: &str = "index";
 /// The dimension that tells how the items of a track lie in time, for a project opened again.

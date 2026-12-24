@@ -222,6 +222,13 @@ impl Tapes {
         Ok(())
     }
 
+    /// The bytes the open runs hold in chunks not sealed yet, a recording's too: [Captures::held] counts a chunk only
+    /// once it is sealed, and one takes up to 1 MiB before that.
+    pub fn open_bytes(&self) -> Count<Byte, u64> {
+        let runs = self.tapes.iter().flat_map(|tape| &tape.runs);
+        Count::new(runs.map(Run::open_bytes).fold(0, u64::saturating_add))
+    }
+
     /// The store the tapes are written to.
     pub fn captures(&self) -> &Captures {
         &self.captures

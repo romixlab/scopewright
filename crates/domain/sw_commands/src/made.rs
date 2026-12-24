@@ -33,7 +33,7 @@ const VALUE_FIELD: &str = "value";
 /// Longest number written out in full in an item's title, in bytes; a longer one is written with an exponent.
 const NUMBER_TEXT_MAX: usize = 24;
 /// Made tracks leave one part in this many of the session's RAM limit free, for what is recorded beside them and for
-/// what the store holds in chunks still open.
+/// the summaries and indexes the store writes with its pieces.
 const FREE_PART: u64 = 8;
 
 impl Made for MadeRun {
