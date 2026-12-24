@@ -1,7 +1,8 @@
 //! The levels of some pins, merged by time (GPIO-3).
 //!
-//! The edges of the pins are read in pieces and give the changes of their levels. A level is not recorded before the
-//! first edge and wherever nothing was recorded; it is never carried over a gap.
+//! The edges of the pins are read in pieces and give the changes of their levels. Every signal has a level at the start of
+//! the span. A level is not recorded before the first edge and wherever nothing was recorded; it is never carried over a
+//! gap, and one that began before the span is not looked up.
 
 use crate::{OpenError, Opened, Origin, about};
 use eventfull_export_host::api::{DataOwned, Level, LevelsOwned, ShapeOwned, TrackOwned};
@@ -55,6 +56,7 @@ pub(crate) fn open(captures: &Captures, asked: &LevelsExportOwned, origin: &Orig
     };
     let levels = Levels {
         now: vec![Level::NotRecorded; defs.len()],
+        opening: Some(start),
         at: start,
         end,
         track,
@@ -90,6 +92,8 @@ struct Levels {
     lanes: LanesReader,
     /// The level of each signal now.
     now: Vec<Level>,
+    /// The start of the span, until the levels there are given.
+    opening: Option<i64>,
     /// Where the reading got.
     at: i64,
     /// No change after it is given.
@@ -106,21 +110,49 @@ impl Source for Levels {
         while block.ticks.len() < BLOCK_CHANGES_MAX {
             let Some((signal, entry)) = self.lanes.next_entry()? else { break };
             self.at = self.at.max(entry.start().0);
+            if self.opening.is_some_and(|start| self.at > start) {
+                self.open_span(&mut block)?;
+            }
             if self.at > self.end {
                 break;
             }
-            let Some(level) = level_from(&entry) else { continue };
-            let Some(now) = self.now.get_mut(signal) else { continue };
-            // A change that is none, as an edge missed before it leaves one.
-            if *now != level {
-                *now = level;
-                block.ticks.push(self.at);
-                block.signals.push(u16::try_from(signal)?);
-                block.levels.push(level);
-            }
+            self.take(&mut block, signal, &entry)?;
         }
+        // no entry lay past the start of the span
+        self.open_span(&mut block)?;
         Ok((!block.ticks.is_empty()).then_some(DataOwned::Levels(block)))
     }
+}
+
+impl Levels {
+    /// Follows `entry` of `signal`, and adds its change to `block` once the start of the span is given.
+    fn take(&mut self, block: &mut LevelsOwned, signal: usize, entry: &LaneEntry) -> Result<(), SourceError> {
+        let Some(level) = level_from(entry) else { return Ok(()) };
+        // A change that is none, as an edge missed before it leaves one.
+        let Some(now) = self.now.get_mut(signal).filter(|now| **now != level) else { return Ok(()) };
+        *now = level;
+        if self.opening.is_none() {
+            add(block, self.at, signal, level)?;
+        }
+        Ok(())
+    }
+
+    /// Gives the level of every signal at the start of the span, once.
+    fn open_span(&mut self, block: &mut LevelsOwned) -> Result<(), SourceError> {
+        let Some(start) = self.opening.take() else { return Ok(()) };
+        for (signal, level) in self.now.iter().enumerate() {
+            add(block, start, signal, *level)?;
+        }
+        Ok(())
+    }
+}
+
+/// Adds to `block` that `signal` is at `level` from `tick` on.
+fn add(block: &mut LevelsOwned, tick: i64, signal: usize, level: Level) -> Result<(), SourceError> {
+    block.signals.push(u16::try_from(signal)?);
+    block.ticks.push(tick);
+    block.levels.push(level);
+    Ok(())
 }
 
 /// The level from `entry` on; `None` where it tells nothing of it. An item that does not read leaves it unknown.
