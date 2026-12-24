@@ -2,7 +2,7 @@
 //!
 //! The calls are sync: a run has a thread of its own, and a [Host] that waits wakes at once when the run is stopped.
 
-use crate::table::Table;
+use crate::names::Names;
 use crate::value::Value;
 use core::fmt;
 use std::sync::Arc;
@@ -80,12 +80,12 @@ pub enum Go {
 /// All a running script can reach: the commands, the time, its output.
 pub trait Host: Send + Sync {
     /// The commands there are, as last read.
-    fn table(&self) -> Arc<Table>;
+    fn names(&self) -> Arc<Names>;
 
-    /// The commands there are now, for a name [Self::table] does not have: a device may have connected since. A host
+    /// The commands there are now, for a name [Self::names] does not have: a device may have connected since. A host
     /// reads them at most once a second.
-    fn table_again(&self) -> Arc<Table> {
-        self.table()
+    fn names_again(&self) -> Arc<Names> {
+        self.names()
     }
 
     /// Does `call` and answers its result; a method's own error is a [HostError::Failed].
@@ -144,6 +144,14 @@ pub trait Host: Send + Sync {
     /// Counts `steps` more and waits while the run is paused. The language calls it at least every
     /// [STEPS_PER_LOOK] steps.
     fn step(&self, steps: crate::Steps) -> Go;
+
+    /// Whether the run is paused: the next [Self::step] waits until it goes on.
+    fn is_held(&self) -> bool {
+        false
+    }
+
+    /// What runs the script died: a wait under way ends at once, as at a stop.
+    fn lost(&self) {}
 
     /// The script ended or was stopped: from here on its `on_end` runs, for a short time that no stop ends.
     fn ending(&self);

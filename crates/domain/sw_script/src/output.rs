@@ -10,12 +10,12 @@ use sw_api_types::SessionTime;
 use sw_script_api::{LINE_MAX, LINES_PAGE_MAX, OutputLineOwned, OutputPageOwned};
 use ww_api::prelude::MaxLen;
 use ww_si::units::Line;
-use ww_si::{Count, Index};
+use ww_si::{Count, Index, Millis};
 
 /// How the name of each file of output starts.
 const FILE_PREFIX: &str = "script-output-";
 /// A file no app wrote to for so long was left by one that crashed.
-const FILE_AGE_MAX: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+const FILE_AGE_MAX: Millis<u32> = Millis::new(7 * 24 * 60 * 60 * 1_000);
 /// Most files looked at for old ones.
 const FILES_LOOKED_MAX: usize = 1_024;
 
@@ -195,7 +195,7 @@ fn remove_old(folder: &Path) {
         let is_ours = file.file_name().to_str().is_some_and(|name| name.starts_with(FILE_PREFIX));
         let changed = file.metadata().and_then(|about| about.modified()).ok();
         let age = changed.and_then(|changed| changed.elapsed().ok());
-        if is_ours && age.is_some_and(|age| age > FILE_AGE_MAX) {
+        if is_ours && age.is_some_and(|age| age > Duration::from(FILE_AGE_MAX)) {
             let _ = std::fs::remove_file(file.path());
         }
     }

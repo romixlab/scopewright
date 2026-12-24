@@ -19,7 +19,7 @@ mod value;
 
 pub use message::{
     ARGS_MAX, Answer, AnswerOwned, Arguments, ArgumentsOwned, Ask, AskOwned, BadScript, BadScriptOwned, Badness, Crossing, EDGES_MAX,
-    FromScript, FromScriptOwned, Holds, HoldsOwned, MADE_ITEMS_MAX, MadeItem, MadeItemOwned, NAMES_MAX, Name, NameKind, NameOwned, Names,
+    FromScript, FromScriptOwned, Holds, HoldsOwned, MADE_MAX, MadeItem, MadeItemOwned, NAMES_MAX, Name, NameKind, NameOwned, Names,
     NamesOwned, Op, OpOwned, POINTS_MAX, PRINT_MAX, Point, Purpose, PurposeOwned, ScriptLimits, Summary, TEXT_MAX, TRACK_NAME_MAX,
     ToScript, ToScriptOwned, UNIT_MAX, WHY_MAX, Within,
 };

@@ -6,6 +6,7 @@ use crate::end::Written;
 use crate::host::{Args, Call, Go, Host, HostError, Op, StreamId};
 use crate::limits::{Limits, Steps};
 use crate::lock::locked;
+use crate::names::Names;
 use crate::run::{Run, Time};
 use crate::table::Table;
 use crate::value::Value;
@@ -35,6 +36,7 @@ struct Streams {
 /// The commands as last read, and when they were read again.
 struct Known {
     table: Arc<Table>,
+    names: Arc<Names>,
     again: Option<SessionTime>,
 }
 
@@ -54,7 +56,8 @@ impl RunHost {
     /// The host of `run`, which calls `api`, within `limits`, and says to `cleans_up` which calls take back what the
     /// run did.
     pub(crate) fn new(run: Arc<Run>, (api, table): (Api, Arc<Table>), (limits, cleans_up): (Limits, Option<Arc<dyn CleansUp>>)) -> Self {
-        let known = Mutex::new(Known { table, again: None });
+        let names = Arc::new(Names::of(&table));
+        let known = Mutex::new(Known { table, names, again: None });
         let time = run.time.clone();
         Self {
             run,
@@ -66,6 +69,10 @@ impl RunHost {
             done: Mutex::default(),
             streams: Mutex::default(),
         }
+    }
+
+    fn table(&self) -> Arc<Table> {
+        locked(&self.known).table.clone()
     }
 
     /// Waits for `future` on this thread, shown as `state`, unless the script is to end first.
@@ -205,24 +212,27 @@ fn failed(error: impl fmt::Display) -> HostError {
 }
 
 impl Host for RunHost {
-    fn table(&self) -> Arc<Table> {
-        locked(&self.known).table.clone()
+    fn names(&self) -> Arc<Names> {
+        locked(&self.known).names.clone()
     }
 
-    fn table_again(&self) -> Arc<Table> {
+    fn names_again(&self) -> Arc<Names> {
         let now = self.time.now();
         {
             let mut known = locked(&self.known);
             if known.again.is_some_and(|again| now.raw().saturating_sub(again.raw()) < TABLE_EVERY) {
-                return known.table.clone();
+                return known.names.clone();
             }
             known.again = Some(now);
         }
         // when it cannot be read the name stays unknown, and the script is told that
         if let Ok(Ok(table)) = self.wait(ScriptRunStateOwned::Waiting, self.api.table()) {
-            locked(&self.known).table = Arc::new(table);
+            let names = Arc::new(Names::of(&table));
+            let mut known = locked(&self.known);
+            known.table = Arc::new(table);
+            known.names = names;
         }
-        self.table()
+        self.names()
     }
 
     fn call(&self, call: &Call) -> Result<Value, HostError> {
@@ -294,6 +304,14 @@ impl Host for RunHost {
         self.run.tick(|shown| shown.steps = Steps::new(shown.steps.get().saturating_add(steps.get())));
         self.run.control.hold();
         if self.run.control.is_over(&*self.time) { Go::End } else { Go::On }
+    }
+
+    fn is_held(&self) -> bool {
+        self.run.control.is_paused()
+    }
+
+    fn lost(&self) {
+        self.run.control.lose();
     }
 
     fn ending(&self) {

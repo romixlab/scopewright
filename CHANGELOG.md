@@ -84,6 +84,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 ### Changed
 
 - A decoder that takes too much memory ends its own process with that reason; its process opens no files or connections (SCR-1).
+- A script that takes too much memory or crashes ends only its own process; the app then puts properties back (SCR-1).
 - Save, Save as and Save policy are plain buttons, no longer filled red (PLAT-8, AI-3).
 - The brackets of an array in the device API view are grey: red is for trouble (DEV-5).
 - The demo's XY view opens as a tile beside the timeline, which stays in front (PLAT-59, PLAT-60).

@@ -4,7 +4,7 @@
 //! put a shared value into the list `map` gives, where its size check panics. The functions here take their place.
 
 use crate::engine::Failed;
-use crate::memory::{Refused, size, value_max};
+use crate::sizes::{Refused, size, value_max};
 use rhai::{Array, Dynamic, Engine, EvalAltResult, FnPtr, INT, ImmutableString, Map, NativeCallContext, Position};
 use sw_script::Limits;
 use ww_si::Count;
@@ -113,25 +113,39 @@ impl Told {
             return Err(too_large("Length of string"));
         }
         if let Some(mut list) = value.write_lock::<Array>() {
-            self.add("[");
-            for (nth, item) in list.iter_mut().enumerate() {
-                self.add(if nth == 0 { "" } else { ", " });
-                self.json(cx, item, left - 1)?;
-            }
-            self.add("]");
-            return Ok(());
+            return self.json_list(cx, &mut list, left);
         }
         if let Some(mut map) = value.write_lock::<Map>() {
-            self.add("{");
-            for (nth, (name, item)) in map.iter_mut().enumerate() {
-                self.add(if nth == 0 { "" } else { ", " });
-                self.quoted(name);
-                self.add(":");
-                self.json(cx, item, left - 1)?;
-            }
-            self.add("}");
-            return Ok(());
+            return self.json_map(cx, &mut map, left);
         }
+        self.json_plain(cx, value, left);
+        Ok(())
+    }
+
+    fn json_list(&mut self, cx: &Cx<'_>, list: &mut Array, left: u32) -> Result<(), Failed> {
+        self.add("[");
+        for (nth, item) in list.iter_mut().enumerate() {
+            self.add(if nth == 0 { "" } else { ", " });
+            self.json(cx, item, left - 1)?;
+        }
+        self.add("]");
+        Ok(())
+    }
+
+    fn json_map(&mut self, cx: &Cx<'_>, map: &mut Map, left: u32) -> Result<(), Failed> {
+        self.add("{");
+        for (nth, (name, item)) in map.iter_mut().enumerate() {
+            self.add(if nth == 0 { "" } else { ", " });
+            self.quoted(name);
+            self.add(":");
+            self.json(cx, item, left - 1)?;
+        }
+        self.add("}");
+        Ok(())
+    }
+
+    /// Adds a `value` that holds no other.
+    fn json_plain(&mut self, cx: &Cx<'_>, value: &mut Dynamic, left: u32) {
         if value.is_unit() {
             self.add("null");
         } else if let Some(text) = value.read_lock::<ImmutableString>() {
@@ -143,7 +157,6 @@ impl Told {
             told.value(cx, value, left);
             self.quoted(&told.text);
         }
-        Ok(())
     }
 
     /// Adds `text` in quotes as JSON has them.

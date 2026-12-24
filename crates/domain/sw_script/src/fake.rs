@@ -4,6 +4,7 @@ use crate::analysis::{Edge, Samples, Spend, Stats};
 use crate::host::{Args, Call, Go, Host, HostError, StreamId};
 use crate::limits::Steps;
 use crate::lock::locked;
+use crate::names::Names;
 use crate::table::Table;
 use crate::value::Value;
 use std::collections::{BTreeMap, VecDeque};
@@ -44,6 +45,7 @@ struct Seen {
 #[derive(Debug)]
 pub struct FakeHost {
     table: Arc<Table>,
+    names: Arc<Names>,
     seen: Mutex<Seen>,
 }
 
@@ -57,7 +59,11 @@ impl FakeHost {
     /// A host with the commands of `table`.
     #[must_use]
     pub fn new(table: Table) -> Self {
-        Self { table: Arc::new(table), seen: Mutex::default() }
+        Self {
+            names: Arc::new(Names::of(&table)),
+            table: Arc::new(table),
+            seen: Mutex::default(),
+        }
     }
 
     /// Answers the next call of `path` with `answer`; one without an answer gets [Value::Unit].
@@ -101,8 +107,8 @@ impl FakeHost {
 }
 
 impl Host for FakeHost {
-    fn table(&self) -> Arc<Table> {
-        self.table.clone()
+    fn names(&self) -> Arc<Names> {
+        self.names.clone()
     }
 
     fn call(&self, call: &Call) -> Result<Value, HostError> {

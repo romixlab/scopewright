@@ -6,8 +6,9 @@
 use ww_api::prelude::*;
 use ww_self::{OriginDef, OriginDefOwned};
 use ww_si::exact_units::Magnitude;
+use ww_si::units::Item;
 use ww_si::ww_numeric::{NumericBaseType, NumericValue};
-use ww_si::{Nanos, Prefix, SIExpr, SIExprOwned};
+use ww_si::{Count, Nanos, Prefix, SIExpr, SIExprOwned};
 
 /// Most nodes of one value: each value in it is one, and so is each name in a map.
 pub const NODES_MAX: usize = 1_000_000;
@@ -37,12 +38,12 @@ pub enum Node<'i> {
     /// A list; its values follow.
     List {
         /// How many.
-        count: u32,
+        count: Count<Item, u32>,
     },
     /// Values by name; each name follows as a [Node::Text], with its value after it.
     Map {
         /// How many names.
-        count: u32,
+        count: Count<Item, u32>,
     },
     /// A number with its unit.
     Quantity(RefBox<'i, Number<'i>>),

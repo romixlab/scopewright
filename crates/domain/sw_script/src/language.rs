@@ -16,7 +16,7 @@ pub trait Language: Send + Sync {
     /// Checks `text` without running it.
     fn check(&self, text: &str, used_as: ScriptUse, table: &Table) -> Checked;
 
-    /// Runs the program `text` on the calling thread, then the `on_end` it gave, also after an error and a stop.
+    /// Runs the program `text`, waited for on the calling thread, then the `on_end` it gave, also after an error and a stop.
     ///
     /// # Errors
     ///
@@ -97,6 +97,8 @@ pub enum FaultKind {
     Script,
     /// It passed one of its [Limits].
     Limit,
+    /// What ran it died, so its `on_end` did not run.
+    Died,
 }
 
 /// What ended a script before its end.

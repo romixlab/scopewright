@@ -27,6 +27,7 @@ use sw_script_api::{
     CheckReportOwned, NewScriptOwned, SCRIPT_TEXT_MAX, ScriptErrorOwned, ScriptId, ScriptRunEventOwned, ScriptRunId, ScriptRunOn,
     ScriptRunOwned, ScriptRunSpec, ScriptRunStateOwned, ScriptUse, Scripts as _, Severity, TextPlace,
 };
+use sw_script_process::Processes;
 use sw_script_rhai::Rhai;
 use sw_settings::ScriptsSettings;
 use vc_ui::{Exit, ExitError, Paint, Untrusted};
@@ -172,7 +173,7 @@ impl Bench {
         let clock = Arc::new(SystemClock::new());
         let actors = Actors::new("person", Settings::default(), clock.now()).map_err(not_open)?;
         let commands = Commands::new(Arc::new(actors), clock, Arc::new(Threads), RECORD);
-        commands.use_scripts(Arc::new(Rhai), ScriptsSettings::default());
+        commands.use_scripts(Arc::new(Processes::beside_the_app(Arc::new(Rhai))), ScriptsSettings::default());
         commands.use_hub(Arc::new(DemoPort::new(Arc::new(NoDevices), Arc::new(DemoPortwright))));
         let device = DemoPortwright.start().await.map_err(not_open)?;
         commands.mount(ROLE, device.api()).map_err(not_open)?;

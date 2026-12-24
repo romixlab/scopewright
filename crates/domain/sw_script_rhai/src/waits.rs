@@ -337,7 +337,7 @@ pub fn register(engine: &mut Engine, reach: &Reach) {
             at,
         })
     });
-    if reach.host.table().command(WAIT_ERROR).is_some() {
+    if reach.host.names().command(WAIT_ERROR).is_some() {
         // the app has the command itself
         return;
     }

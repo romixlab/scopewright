@@ -40,9 +40,9 @@ fn value() -> FlatOwned {
         ..number()
     };
     let nodes = vec![
-        NodeOwned::Map { count: 1 },
+        NodeOwned::Map { count: Count::new(1) },
         NodeOwned::Text("a".to_owned()),
-        NodeOwned::List { count: 8 },
+        NodeOwned::List { count: Count::new(8) },
         NodeOwned::Unit,
         NodeOwned::Flag(true),
         NodeOwned::Integer(-5),
@@ -130,6 +130,19 @@ fn all_the_app_says_arrives_as_it_was_said() {
     }
 }
 
+fn bad() -> BadScriptOwned {
+    BadScriptOwned {
+        kind: Badness::Limit,
+        at: None,
+        why: short!("too many steps".to_owned()),
+    }
+}
+
+fn stepped(fault: Option<BadScriptOwned>) -> FromScriptOwned {
+    let step = sw_link::StepOwned { puts: short!(Vec::new()), refused: Count::new(1) };
+    FromScriptOwned::Stepped { step, left: Count::new(3), fault }
+}
+
 #[test]
 fn all_a_script_says_arrives_as_it_was_said() {
     let at = Some(TextPlace { line: 4, column: 2 });
@@ -173,14 +186,10 @@ fn all_a_script_says_arrives_as_it_was_said() {
         track(HoldsOwned::Items),
         FromScriptOwned::Points { points: short!(vec![Point { at: Nanos::new(1), value: 0.5 }; 3]) },
         FromScriptOwned::Items { items: short!(vec![MadeItemOwned { within: within(), item }]) },
+        stepped(None),
+        stepped(Some(bad())),
         FromScriptOwned::Ended { fault: None },
-        FromScriptOwned::Ended {
-            fault: Some(BadScriptOwned {
-                kind: Badness::Limit,
-                at,
-                why: short!("too many steps".to_owned()),
-            }),
-        },
+        FromScriptOwned::Ended { fault: Some(BadScriptOwned { at, ..bad() }) },
     ];
     all.extend(asks.map(|ask| FromScriptOwned::Ask { at, steps: Count::new(128), ask }));
     for said in all {

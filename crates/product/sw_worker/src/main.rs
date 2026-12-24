@@ -1,10 +1,15 @@
-//! The program of a decoder worker: it serves its host until the host is done or goes.
+//! The program of the decoder worker and of a script's process. It serves its host until that is done or goes.
 
 use std::error::Error;
+use std::io;
 use std::process::ExitCode;
+use std::sync::Arc;
+use sw_script_process::Leash;
+use sw_script_rhai::Rhai;
 
 fn main() -> ExitCode {
-    match serve() {
+    let is_script = std::env::args_os().nth(1).is_some_and(|arg| arg == sw_script_process::SCRIPT_ARG);
+    match if is_script { script() } else { decoders() } {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("{error}");
@@ -13,9 +18,24 @@ fn main() -> ExitCode {
     }
 }
 
-/// Gives up files, network and more memory than a decoder may take, then serves.
-fn serve() -> Result<(), Box<dyn Error>> {
+/// Gives up files, network and more memory than a decoder may take, then serves decoders.
+fn decoders() -> Result<(), Box<dyn Error>> {
     sw_process::confine()?.limit_memory(sw_link::MEMORY_MAX)?;
-    sw_link::serve(sw_worker::DECODERS, &mut std::io::stdin().lock(), &mut std::io::stdout().lock())?;
+    sw_link::serve(sw_worker::DECODERS, &mut io::stdin().lock(), &mut io::stdout().lock())?;
+    Ok(())
+}
+
+/// Gives up files and network, then runs one script; its memory is limited once its threads are there.
+#[expect(clippy::exit, reason = "the app is gone, and a script that computes gives no other end")]
+fn script() -> Result<(), Box<dyn Error>> {
+    let confined = sw_process::confine()?;
+    let leash = Leash {
+        limit_memory: Box::new(move |room| {
+            confined.limit_memory(room)?;
+            Ok(())
+        }),
+        app_gone: Box::new(|| std::process::exit(0)),
+    };
+    sw_script_process::serve(Arc::new(Rhai), io::stdin(), io::stdout(), leash)?;
     Ok(())
 }

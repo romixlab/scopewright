@@ -6,10 +6,16 @@ use std::io::{self, Read as _};
 use std::path::Path;
 use std::process::{Child, ChildStderr, ChildStdin, ChildStdout, Command, Stdio};
 use std::thread::JoinHandle;
-use ww_si::Bytes;
+use std::time::{Duration, Instant};
+use ww_si::{Bytes, Millis};
 
 /// The last bytes of a program's standard error that are kept: enough for why it ended.
 const SAID_MAX: usize = 4_096;
+
+/// Longest a program may take to end once it closed its output.
+const GONE_MAX: Millis<u32> = Millis::new(2_000);
+/// How often it is looked at meanwhile.
+const LOOK_EVERY: Millis<u32> = Millis::new(1);
 
 /// A program that runs. Dropping it ends the program.
 #[derive(Debug)]
@@ -77,8 +83,15 @@ impl Running {
         self.gone()
     }
 
-    /// Waits for a program that is ending: call it once its output has closed.
+    /// Waits for a program that is ending: call it once its output has closed. One that closed its output and goes on
+    /// is ended after [GONE_MAX].
     pub fn gone(mut self) -> End {
+        let deadline = Instant::now() + Duration::from(GONE_MAX);
+        while matches!(self.child.try_wait(), Ok(None)) && Instant::now() < deadline {
+            std::thread::sleep(Duration::from(LOOK_EVERY));
+        }
+        // one that has ended needs no kill
+        self.child.kill().ok();
         let status = self.child.wait();
         let said = self.said.take().and_then(|said| said.join().ok()).unwrap_or_default();
         let death = match status {

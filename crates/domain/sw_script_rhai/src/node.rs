@@ -4,7 +4,6 @@
 //! gate rules the call as any other.
 
 use crate::engine::{Failed, end, fail};
-use crate::memory::Looks;
 use crate::meter::Meter;
 use crate::nested::{NESTED_MAX, is_shallow};
 use crate::value::{self, span, to_script};
@@ -13,7 +12,7 @@ use std::any::TypeId;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, PoisonError};
 use sw_api_types::{PATH_MAX, SessionSpan, SessionTime};
-use sw_script::{Args, Call, Command, CommandKind, Host, HostError, Op, StreamId, Table, Value};
+use sw_script::{Args, Call, Callable, CommandKind, Host, HostError, Names, Op, StreamId, Value};
 use ww_quantity::DynQuantity;
 
 /// The area the devices are in; a script writes `pw0` for `devices.pw0`.
@@ -34,8 +33,6 @@ pub struct Reach {
     pub host: Arc<dyn Host>,
     /// Its steps.
     pub meter: Arc<Meter>,
-    /// Where the text that runs differs from the one written.
-    looks: Arc<Looks>,
     reads: Reads,
 }
 
@@ -46,15 +43,15 @@ pub struct Reach {
 type Reads = Arc<Mutex<BTreeMap<String, (Position, Value)>>>;
 
 impl Reach {
-    /// The way to `host`, which counts in `meter`, from a text with `looks`.
-    pub fn new(host: Arc<dyn Host>, meter: Arc<Meter>, looks: Arc<Looks>) -> Self {
-        Self { host, meter, looks, reads: Reads::default() }
+    /// The way to `host`, which counts in `meter`.
+    pub fn new(host: Arc<dyn Host>, meter: Arc<Meter>) -> Self {
+        Self { host, meter, reads: Reads::default() }
     }
 
     /// The commands, read again when `has` finds not what it needs: a device may have connected since.
-    fn table_with(&self, has: impl Fn(&Table) -> bool) -> Arc<Table> {
-        let table = self.host.table();
-        if has(&table) { table } else { self.host.table_again() }
+    fn names_with(&self, has: impl Fn(&Names) -> bool) -> Arc<Names> {
+        let names = self.host.names();
+        if has(&names) { names } else { self.host.names_again() }
     }
 
     /// Notes that `path` was read as `value` at `at`.
@@ -75,7 +72,7 @@ impl Reach {
     /// Does `act`, a command or a wait, at `at`.
     pub fn act<T>(&self, at: Position, act: impl FnOnce(&dyn Host) -> Result<T, HostError>) -> Result<T, Failed> {
         if let Some(place) = crate::engine::place(at) {
-            self.host.at(self.looks.written(place));
+            self.host.at(place);
         }
         let done = act(&*self.host);
         self.meter.restart();
@@ -110,9 +107,9 @@ impl Drop for OpenStream {
 }
 
 /// The path the name `name` stands for at the start of a chain; `None` when it is no area and no device.
-pub fn root(name: &str, table: &Table) -> Option<String> {
+pub fn root(name: &str, is_area: impl Fn(&str) -> bool) -> Option<String> {
     let device = format!("{DEVICES}{name}");
-    [name.to_owned(), device].into_iter().find(|path| table.is_area(path))
+    [name.to_owned(), device].into_iter().find(|path| is_area(path))
 }
 
 /// `value` as the app takes it, when it is not nested too deep for that.
@@ -125,12 +122,11 @@ fn from_script(value: &Dynamic) -> Result<Value, String> {
 }
 
 /// `values` as the arguments of `command`: one map with only names of arguments gives them by name.
-fn args(command: &Command, values: &[&mut Dynamic]) -> Result<Args, String> {
-    let names = command.args();
+fn args(command: &Callable, values: &[&mut Dynamic]) -> Result<Args, String> {
     if let [only] = values
         && let Some(map) = only.read_lock::<Map>()
         && !map.is_empty()
-        && map.keys().all(|key| names.contains(&key.as_str()))
+        && map.keys().all(|key| command.args.iter().any(|name| *name == key.as_str()))
     {
         let named = map.iter().map(|(name, value)| Ok((name.to_string(), from_script(value)?)));
         return named.collect::<Result<_, String>>().map(Args::Named);
@@ -169,15 +165,15 @@ impl Node {
 
     /// What the script gets for `self` where nothing follows it: a property's value, or the node itself.
     fn read(self, at: Position) -> Result<Dynamic, Failed> {
-        let table = self.reach.table_with(|table| table.command(&self.path).is_some() || table.is_area(&self.path));
-        match table.command(&self.path).map(|command| command.kind) {
+        let names = self.reach.names_with(|names| names.command(&self.path).is_some() || names.is_area(&self.path));
+        match names.command(&self.path).map(|command| command.kind) {
             Some(CommandKind::Property) => {
                 let call = Call { path: self.path, op: Op::Read };
                 let value = self.reach.act(at, |host| host.call(&call))?;
                 self.reach.has_read(call.path, &value, at);
                 Ok(to_script(value))
             }
-            None if !table.is_area(&self.path) => Err(fail(format!("`{}` names no command", self.path), at)),
+            None if !names.is_area(&self.path) => Err(fail(format!("`{}` names no command", self.path), at)),
             Some(_) | None => Ok(Dynamic::from(self)),
         }
     }
@@ -199,8 +195,8 @@ impl Node {
     /// Calls the method `name`, or opens it when it is a stream.
     fn call(&self, name: &str, values: &[&mut Dynamic], at: Position) -> Result<Dynamic, Failed> {
         let node = self.below(name, at)?;
-        let table = self.reach.table_with(|table| table.command(&node.path).is_some());
-        let Some(command) = table.command(&node.path) else {
+        let names = self.reach.names_with(|names| names.command(&node.path).is_some());
+        let Some(command) = names.command(&node.path) else {
             return Err(fail(format!("`{}` names no command", node.path), at));
         };
         let args = args(command, values).map_err(|why| fail(why, at))?;
@@ -241,17 +237,18 @@ impl Stream {
 }
 
 /// How many arguments each name of a method or a stream takes at most.
-fn names(table: &Table) -> BTreeMap<String, usize> {
-    let mut names = BTreeMap::new();
-    for command in table.iter() {
+fn counts(names: &Names) -> BTreeMap<String, usize> {
+    let mut counts = BTreeMap::new();
+    for (path, command) in names.commands() {
         if matches!(command.kind, CommandKind::Method | CommandKind::Stream) {
             // one at least: the arguments by name
-            let count = command.args().len().clamp(1, ARGS_MAX);
-            let most = names.entry(command.item.ident.to_string()).or_insert(count);
+            let count = command.args.len().clamp(1, ARGS_MAX);
+            let name = path.rsplit('.').next().unwrap_or(path);
+            let most = counts.entry(name.to_owned()).or_insert(count);
             *most = count.max(*most);
         }
     }
-    names
+    counts
 }
 
 /// The names `text` calls after a dot: a device that connects while it runs may have them.
@@ -271,9 +268,9 @@ pub fn register(engine: &mut Engine, reach: &Reach, text: &str) {
     engine.register_type_with_name::<Node>("command").register_type_with_name::<Stream>("stream");
     engine.register_fn("to_string", |node: &mut Node| node.path.clone());
     engine.register_fn("to_debug", |node: &mut Node| node.path.clone());
-    let mut names = names(&reach.host.table());
-    names.extend(called(text).into_iter().map(|name| (name.to_owned(), ARGS_MAX)));
-    for (name, most) in names {
+    let mut counts = counts(&reach.host.names());
+    counts.extend(called(text).into_iter().map(|name| (name.to_owned(), ARGS_MAX)));
+    for (name, most) in counts {
         for count in 0..=most {
             let mut types = vec![TypeId::of::<Node>()];
             types.resize(count + 1, TypeId::of::<Dynamic>());
@@ -290,7 +287,7 @@ pub fn register(engine: &mut Engine, reach: &Reach, text: &str) {
         }
     }
     register_reads(engine);
-    let table_reach = reach.clone();
+    let naming = reach.clone();
     // shared, because Rhai holds a plain value of this hook for a constant and refuses `pw0.led = true`;
     // the volatile hook is the only way to a name inside a function, which sees no variable of the text around it
     #[expect(deprecated, reason = "Rhai marks this hook as one that may change; its version is pinned")]
@@ -299,8 +296,9 @@ pub fn register(engine: &mut Engine, reach: &Reach, text: &str) {
         if context.scope().contains(name) {
             return Ok(None);
         }
-        let path = root(name, &table_reach.host.table()).or_else(|| root(name, &table_reach.host.table_again()));
-        Ok(path.map(|path| Dynamic::from(Node { path, reach: table_reach.clone() }).into_shared()))
+        let within = |names: Arc<Names>| root(name, |path| names.is_area(path));
+        let path = within(naming.host.names()).or_else(|| within(naming.host.names_again()));
+        Ok(path.map(|path| Dynamic::from(Node { path, reach: naming.clone() }).into_shared()))
     });
 }
 

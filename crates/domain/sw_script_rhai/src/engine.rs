@@ -31,7 +31,7 @@ pub fn engine(limits: &Limits) -> Engine {
         // the text runs as it is written, and nothing of it before it runs
         .set_optimization_level(OptimizationLevel::None)
         .disable_symbol("eval")
-        // what a function pointer holds is in no limit of Rhai; closures capture, and those are watched
+        // what a function pointer holds is in no limit of Rhai
         .disable_symbol("curry")
         .on_print(|_| {})
         .on_debug(|_, _, _| {});

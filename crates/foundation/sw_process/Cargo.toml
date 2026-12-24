@@ -17,7 +17,7 @@ test = false
 doc = false
 
 [dependencies]
-ww_si = { workspace = true, features = ["std", "counting"] }
+ww_si = { workspace = true, features = ["std", "counting", "time"] }
 
 [target.'cfg(unix)'.dependencies]
 rustix = { workspace = true }

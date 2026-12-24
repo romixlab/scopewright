@@ -5525,6 +5525,7 @@ dependencies = [
  "sw_portwright_ui",
  "sw_regmap_ui",
  "sw_script_api",
+ "sw_script_process",
  "sw_script_rhai",
  "sw_script_ui",
  "sw_serve",
@@ -7310,6 +7311,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_script_process"
+version = "0.35.0"
+dependencies = [
+ "sw_api_types",
+ "sw_decode_api",
+ "sw_items",
+ "sw_link",
+ "sw_process",
+ "sw_script",
+ "sw_script_api",
+ "ww_api",
+ "ww_quantity",
+ "ww_self",
+ "ww_si",
+]
+
+[[package]]
 name = "sw_script_rhai"
 version = "0.35.0"
 dependencies = [
@@ -7773,6 +7791,7 @@ dependencies = [
 name = "sw_worker"
 version = "0.35.0"
 dependencies = [
+ "sw_api_types",
  "sw_decode_api",
  "sw_decode_bq769x2",
  "sw_decode_dbc",
@@ -7780,8 +7799,12 @@ dependencies = [
  "sw_items",
  "sw_link",
  "sw_process",
+ "sw_script",
+ "sw_script_process",
+ "sw_script_rhai",
  "ww_api",
  "ww_si",
+ "ww_uart",
 ]
 
 [[package]]

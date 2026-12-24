@@ -24,11 +24,6 @@ fn deep(test: impl FnOnce() + Send + 'static) {
     thread.expect("a thread starts").join().expect("the test passes");
 }
 
-/// Limits with 10 MB for all variables.
-fn small() -> Limits {
-    Limits { memory_max: Count::new(10_000_000), ..Limits::default() }
-}
-
 /// How `text` ends within [tight].
 #[track_caller]
 fn ends(text: &str) -> FaultKind {
@@ -75,9 +70,9 @@ fn a_loop_cannot_catch_its_end() {
 
 #[test]
 fn a_growing_value_ends_at_its_size() {
-    assert_eq!(ends(r#"let text = "0123456789"; loop { text += text; }"#), FaultKind::Limit, "a text");
     assert_eq!(ends("let list = [1]; loop { list += list; }"), FaultKind::Limit, "a list");
     assert_eq!(ends("let list = [1]; loop { list.push(list); }"), FaultKind::Limit, "a list in a list");
+    // a text that grows like this ends at the memory of its process alone: see the tests of sw_worker
     assert_eq!(ends("let bytes = blob(8); loop { bytes += bytes; }"), FaultKind::Limit, "bytes");
     assert_eq!(
         ends("let map = #{}; let i = 0; loop { map[i.to_string()] = i; i += 1; }"),
@@ -209,16 +204,6 @@ fn a_path_longer_than_any_command_is_refused() {
 }
 
 #[test]
-fn commands_kept_in_a_list_count_with_their_paths() {
-    let host = Arc::new(FakeHost::default());
-    let text = "
-        let all = []; all.pad(99_000, session.history); for i in 0..3 { print(i); }
-    ";
-    let fault = run_within(text, &host, &small()).expect_err("the commands are too large");
-    assert!(fault.message.contains("together"), "it is the memory: {fault:?}");
-}
-
-#[test]
 fn mapping_to_a_shared_value_does_not_panic() {
     let host = Arc::new(FakeHost::default());
     let text = "print([1].map(|v| session)); print(#{ a: 1 }.map(|k, v| session)); print([1].zip([2], |a, b| session));";
@@ -227,58 +212,6 @@ fn mapping_to_a_shared_value_does_not_panic() {
 }
 
 #[test]
-fn many_large_lists_end_at_the_memory_of_all_and_the_cleanup_runs() {
-    let host = Arc::new(FakeHost::default());
-    let copies: String = (0..200).map(|nth| format!("let v{nth} = big; ")).collect();
-    let text = format!("on_end(|| print(\"off\")); let big = []; big.pad(90_000, 1); {copies}");
-    let fault = run_within(&text, &host, &small()).expect_err("together they are too large");
-    assert_eq!(fault.kind, FaultKind::Limit, "{fault:?}");
-    assert!(fault.message.contains("together"), "it is the memory: {fault:?}");
-    assert_eq!(host.lines(), ["off"], "the cleanup runs");
-}
-
-#[test]
-fn a_few_large_lists_are_within_the_memory() {
-    let host = Arc::new(FakeHost::default());
-    let copies: String = (0..20).map(|nth| format!("let v{nth} = big; ")).collect();
-    let text = format!("let big = []; big.pad(90_000, 1); {copies} for i in 0..100 {{ let small = i; }}");
-    run(&text, &host).expect("they fit");
-}
-
-#[test]
-fn lists_held_by_functions_that_call_each_other_count_together() {
-    let host = Arc::new(FakeHost::default());
-    let text = "fn hold(n) { let big = []; big.pad(90_000, 1); if n > 0 { hold(n - 1); } big.len() } hold(20);";
-    let fault = run_within(text, &host, &small()).expect_err("together they are too large");
-    assert!(fault.message.contains("together"), "it is the memory: {fault:?}");
-    run(text, &host).expect("they fit in the memory a run has");
-}
-
-#[test]
-fn a_chain_of_functions_ends_at_its_depth() {
-    deep(|| {
-        let host = Arc::new(FakeHost::default());
-        let fault = run("let f = || 0; loop { let g = f; f = || g; }", &host).expect_err("it grows without an end");
-        assert_eq!(fault.kind, FaultKind::Limit, "{fault:?}");
-        assert!(fault.message.contains("nested"), "it is the depth: {fault:?}");
-    });
-}
-
-#[test]
 fn a_loop_that_prints_ends_at_its_steps() {
     assert_eq!(ends("loop { print(\"again\"); }"), FaultKind::Limit);
-}
-
-#[test]
-fn the_memory_watch_does_not_move_the_places() {
-    let place = |text: &str| {
-        let host = Arc::new(FakeHost::default());
-        run(text, &host).expect("it runs");
-        host.place().expect("it called a command")
-    };
-    let straight = place("     { session.history.undo();       }");
-    assert_eq!(place("loop { session.history.undo(); break; }"), straight, "of a command");
-
-    let failed = |text: &str| run(text, &Arc::new(FakeHost::default())).expect_err("it throws").at.expect("it has a place");
-    assert_eq!(failed("loop { throw 1; }"), failed("     { throw 1; }"), "of an error");
 }

@@ -1,20 +1,20 @@
-//! The size of values.
+//! The size of what `map` and `zip` give: Rhai does not hold it to its limits.
 
 use crate::node::Node;
 use rhai::{Array, Blob, Dynamic, FnPtr, Map};
 use std::collections::BTreeSet;
+use sw_script::Limits;
 use ww_si::Count;
 use ww_si::units::Byte;
 
 /// Deepest nesting of lists, maps and captured values.
 const DEPTH_MAX: u32 = 2_000;
 /// Bytes of a value that holds nothing: its own, and its part of what a list keeps free.
-pub const PLAIN: u64 = 32;
+const PLAIN: u64 = 32;
 /// Bytes of an entry of a map beside its value: its name and its part of the tree.
-pub const ENTRY: u64 = 80;
+const ENTRY: u64 = 80;
 /// Bytes of a map that is not empty beside its entries: it takes room for eleven at once.
-pub const MAP: u64 = 450;
-
+const MAP: u64 = 450;
 /// Bytes of a command a script holds beside its path.
 const NODE: u64 = 96;
 
@@ -27,82 +27,76 @@ pub enum Refused {
     Deep,
 }
 
-/// The size of values, walked through lists, maps and what closures captured. A captured value counts once.
-pub struct Walk {
-    pub bytes: u64,
-    max: u64,
+/// The most bytes one list or map holds within `limits`: Rhai counts what is nested in it too.
+pub fn value_max(limits: &Limits) -> Count<Byte, u64> {
+    let items = u64::from(limits.list_max.get()) * PLAIN;
+    let entries = u64::from(limits.map_max.get()) * (PLAIN + ENTRY + MAP);
+    Count::new(items + entries + u64::from(limits.text_max.get()))
+}
+
+/// The size of a value, walked through lists, maps and what closures captured. A captured value counts once.
+struct Walk {
+    held: Count<Byte, u64>,
+    max: Count<Byte, u64>,
     /// The captured values seen, by their address: a closure can capture itself.
     seen: BTreeSet<usize>,
-    /// The values met.
-    pub values: u64,
-    /// Whether a function or a captured value was met: what it holds can change from elsewhere.
-    pub is_open: bool,
 }
 
 impl Walk {
-    pub fn new(bytes: u64, max: u64) -> Self {
-        Self { bytes, max, seen: BTreeSet::new(), values: 0, is_open: false }
-    }
-
-    /// Adds a variable, and gives its bytes; `is_open` is about it alone.
-    pub fn variable(&mut self, value: &Dynamic) -> Result<u64, Refused> {
-        let before = self.bytes;
-        self.is_open = false;
-        self.value(value, 0)?;
-        Ok(self.bytes - before)
-    }
-
-    pub fn add(&mut self, bytes: u64) -> Result<(), Refused> {
-        self.bytes = self.bytes.saturating_add(bytes);
-        if self.bytes > self.max { Err(Refused::Large) } else { Ok(()) }
+    fn add(&mut self, more: u64) -> Result<(), Refused> {
+        self.held = self.held.saturating_add(Count::new(more));
+        if self.held > self.max { Err(Refused::Large) } else { Ok(()) }
     }
 
     fn value(&mut self, value: &Dynamic, depth: u32) -> Result<(), Refused> {
         if depth > DEPTH_MAX {
             return Err(Refused::Deep);
         }
-        self.values += 1;
         self.add(PLAIN)?;
         if value.is_shared() {
-            self.is_open = true;
-            // one that is being written now is passed over: the next walk sees it
-            let Some(inner) = value.read_lock::<Dynamic>() else { return Ok(()) };
-            if self.seen.insert(std::ptr::from_ref::<Dynamic>(&inner).addr()) {
-                self.value(&inner, depth + 1)?;
-            }
-            return Ok(());
+            return self.shared(value, depth + 1);
         }
         if let Some(list) = value.read_lock::<Array>() {
             return list.iter().try_for_each(|item| self.value(item, depth + 1));
         }
         if let Some(map) = value.read_lock::<Map>() {
-            self.add(if map.is_empty() { 0 } else { MAP })?;
-            return map.iter().try_for_each(|(name, item)| {
-                self.add(ENTRY + name.len() as u64)?;
-                self.value(item, depth + 1)
-            });
+            return self.map(&map, depth + 1);
         }
         if let Some(function) = value.read_lock::<FnPtr>() {
-            self.is_open = true;
             return function.iter_curry().try_for_each(|captured| self.value(captured, depth + 1));
         }
         self.add(plain(value))
     }
+
+    fn shared(&mut self, value: &Dynamic, depth: u32) -> Result<(), Refused> {
+        // one that is being written now is passed over
+        let Some(inner) = value.read_lock::<Dynamic>() else { return Ok(()) };
+        let is_new = self.seen.insert(std::ptr::from_ref::<Dynamic>(&inner).addr());
+        if is_new { self.value(&inner, depth) } else { Ok(()) }
+    }
+
+    fn map(&mut self, map: &Map, depth: u32) -> Result<(), Refused> {
+        self.add(if map.is_empty() { 0 } else { MAP })?;
+        map.iter().try_for_each(|(name, item)| {
+            self.add(ENTRY + name.len() as u64)?;
+            self.value(item, depth)
+        })
+    }
 }
 
 /// The bytes a text, a run of bytes or a command holds; 0 for every other value.
-pub fn plain(value: &Dynamic) -> u64 {
+fn plain(value: &Dynamic) -> u64 {
     let text = value.as_immutable_string_ref().map(|text| text.len());
     let length = text.ok().or_else(|| value.read_lock::<Blob>().map(|bytes| bytes.len()));
-    let bytes = length.unwrap_or(0) as u64;
-    value.read_lock::<Node>().map_or(bytes, |node| NODE + node.path().len() as u64)
+    let held = length.unwrap_or(0) as u64;
+    value.read_lock::<Node>().map_or(held, |node| NODE + node.path().len() as u64)
 }
 
 /// The bytes `value` holds, when at most `max`.
 pub fn size(value: &Dynamic, max: Count<Byte, u64>) -> Result<Count<Byte, u64>, Refused> {
-    let mut walk = Walk::new(0, max.get());
+    let mut walk = Walk { held: Count::new(0), max, seen: BTreeSet::new() };
     walk.value(value, 0)?;
-    Ok(Count::new(walk.bytes))
+    Ok(walk.held)
 }
 
 #[cfg(test)]

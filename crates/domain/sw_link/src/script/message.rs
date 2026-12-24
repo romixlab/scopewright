@@ -28,7 +28,7 @@ pub const UNIT_MAX: usize = 64;
 /// Most points of a made track in one message; a longer track takes several.
 pub const POINTS_MAX: usize = 65_536;
 /// Most items of a made track in one message.
-pub const MADE_ITEMS_MAX: usize = 1_024;
+pub const MADE_MAX: usize = 1_024;
 
 /// What the app says to the process of a script.
 #[derive_shrink_wrap(owned, derive(Debug, Clone, PartialEq), ww_repr = u4)]
@@ -154,7 +154,7 @@ pub enum NameKind {
 /// What the process of a script says to the app.
 #[derive_shrink_wrap(owned, derive(Debug, Clone, PartialEq), ww_repr = u4)]
 pub enum FromScript<'i> {
-    /// The text is read and the script runs, or its decoder is made.
+    /// The process holds itself to its limits and the script runs, or its decoder is made.
     Ready,
     /// The script cannot start; the process ends then.
     Refused {
@@ -212,12 +212,16 @@ pub enum FromScript<'i> {
     /// The next items of the last [FromScript::Track].
     Items {
         /// In time order.
-        items: MaxLen<RefVec<'i, MadeItem<'i>>, MADE_ITEMS_MAX>,
+        items: MaxLen<RefVec<'i, MadeItem<'i>>, MADE_MAX>,
     },
     /// What a decoder made of [ToScript::Feed] or [ToScript::Finish].
     Stepped {
         /// What it wrote and could not read.
         step: Step<'i>,
+        /// How many items of the batch, its last ones, it did not take, as the step is full: the app feeds them again.
+        left: Count<Item, u32>,
+        /// What stopped it after that: it takes nothing more, and the process ends.
+        fault: Option<BadScript<'i>>,
     },
     /// The script ended; nothing follows.
     Ended {

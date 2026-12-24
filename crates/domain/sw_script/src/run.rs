@@ -31,9 +31,6 @@ use ww_si::{Count, Index, Nanos};
 
 /// Shortest time between two events that tell how a run goes, in nanoseconds; its end is told at once.
 const TOLD_EVERY: i64 = 200_000_000;
-/// The stack of a script's thread, in bytes. A value within the limits nests 100,000 deep, and Rhai drops and copies
-/// it level by level. Only what is used takes memory.
-const STACK_SIZE: usize = 256 * 1024 * 1024;
 
 /// The session's time, as a run waits on it.
 pub trait Time: Send + Sync {
@@ -44,7 +41,7 @@ pub trait Time: Send + Sync {
     fn sleep_until(&self, at: SessionTime) -> BoxFuture<'static, ()>;
 }
 
-/// What a run leaves behind when it ends, by the person's setting.
+/// What a run leaves behind when it ends, by the person's setting. One whose process died is always as [Self::PutBack].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum AtEnd {
     /// Lists what is still on, each with what switches it off.
@@ -307,7 +304,7 @@ impl Runs {
             run
         };
         let id = run.id;
-        let thread = std::thread::Builder::new().name(format!("script {}", id.0)).stack_size(STACK_SIZE);
+        let thread = std::thread::Builder::new().name(format!("script {}", id.0));
         if let Err(error) = thread.spawn(move || work(new, &run)) {
             locked(&self.0).runs.remove(&id);
             return Err(StartError::Thread(error));
@@ -478,7 +475,7 @@ impl Drop for Ending<'_> {
     fn drop(&mut self) {
         let broke = || {
             let message = "the script's thread broke: this is a bug of the app".to_owned();
-            Err(Fault { kind: FaultKind::Script, at: None, message })
+            Err(Fault { kind: FaultKind::Died, at: None, message })
         };
         let state = match self.result.take().unwrap_or_else(broke) {
             Ok(()) => ScriptRunStateOwned::Done,
@@ -510,6 +507,13 @@ fn work(new: NewRun, run: &Arc<Run>) {
     let host: Arc<dyn Host> = own.clone();
     // a language that panics is told as such, after the values are back
     let ran = catch_unwind(AssertUnwindSafe(|| language.run(&text, &host, &limits)));
+    // its `on_end` did not run, so nothing else switches off what it left on: this is no choice of the settings
+    let has_died = match &ran {
+        Ok(ran) => matches!(ran, Err(fault) if fault.kind == FaultKind::Died),
+        Err(_) => true,
+    };
+    let at_end = if has_died { AtEnd::PutBack } else { at_end };
+    ending.at_end = at_end;
     if at_end == AtEnd::PutBack {
         own.put_back();
     }
