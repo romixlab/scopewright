@@ -69,6 +69,7 @@ impl sw_session_api::sources::Sources for SourcesLevel<'_> {
                 device.streams.iter().map(move |stream| source_info(&device.role, stream, takes.clone()))
             })
             .collect();
+        sources.extend(crate::sources::closed_sound(self.area.process, cx).await);
         if sources.len() > SOURCES_MAX {
             let max = u32::try_from(SOURCES_MAX).expect("the limit fits u32");
             return Err(CallError::Api(SessionError::Limit { limit: LimitError::TooMany { max } }));

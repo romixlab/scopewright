@@ -155,7 +155,7 @@ fn held(layout: &TakeLayoutOwned, channels: Count<Channel, u16>) -> Count<Channe
 }
 
 /// The last take of `role` on the project's tapes, its number the highest, and its run.
-fn last_take(session: &Session, store: &Store, role: &str) -> Option<(Count<Item, u32>, RunId)> {
+pub(crate) fn last_take(session: &Session, store: &Store, role: &str) -> Option<(Count<Item, u32>, RunId)> {
     let runs: Vec<_> = {
         let tapes = session.tapes();
         let runs = tapes.list().iter().flat_map(|tape| tape.runs());

@@ -3,9 +3,10 @@
 use crate::model::{Key, Shown};
 use crate::parts::Parts;
 use crate::verdict::Heard;
+use crate::wide::Wide;
 use std::collections::{BTreeMap, BTreeSet};
-use sw_api::sw_api_types::SessionTime;
 use sw_api::sw_session_api::SourceInfoOwned;
+use sw_settings::RecordSettings;
 
 /// Why Set up is off while its input records.
 const RECORDS: &str = "The input records now: stop it first. A change counts from the next recording on";
@@ -27,6 +28,8 @@ pub(crate) struct View {
     pub(crate) take_over: BTreeSet<Key>,
     /// What was heard of each input since the panel follows it.
     pub(crate) heard: BTreeMap<Key, Heard>,
+    /// What the wide view keeps beside the selection.
+    pub(crate) wide: Wide,
 }
 
 /// One frame of the panel, as every part draws from it.
@@ -37,8 +40,8 @@ pub(crate) struct Drawn<'a> {
     pub(crate) view: &'a mut View,
     /// What each kind of input adds.
     pub(crate) parts: &'a mut Parts,
-    /// The session time of the frame.
-    pub(crate) now: SessionTime,
+    /// The settings of the loudness zone and of the peak's hold.
+    pub(crate) settings: RecordSettings,
     /// Whether a command of the panel is on its way: Record and Stop wait for it.
     pub(crate) busy: bool,
 }

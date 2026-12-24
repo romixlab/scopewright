@@ -211,6 +211,9 @@ rfd = { version = "0.18", default-features = false, features = ["xdg-portal"] }
 # The system's trash, where a project's folder of pieces goes once joined into one file (PLAT-54); native builds only.
 # On Windows it joins COM's multithreaded apartment: it runs on the session's worker threads, never on the window's
 trash = { version = "5", default-features = false, features = ["freedesktop", "coinit_multithreaded"] }
+# The space left on the disk of a project (REC-1): statvfs through rustix, GetDiskFreeSpaceExW on Windows; native
+# builds only. 1.0, as eventfull has it: 1.1 pulls a second windows-sys
+fs4 = { version = "~1.0", default-features = false, features = ["sync"] }
 # The runtime of the hub port, the races of the MCP face, and tests of async code; each crate names what it uses
 tokio = { version = "1", default-features = false, features = ["rt"] }
 # The signals a logout or a shutdown sends the app (PLAT-8); no C: it calls the system through libc

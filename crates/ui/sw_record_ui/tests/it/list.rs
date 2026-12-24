@@ -1,0 +1,144 @@
+//! The list, its header and its rows: ticks from the second input on, folds that keep what matters, a button for each.
+
+use crate::{panel, power, until};
+use egui::accesskit::Role;
+use egui_kittest::Harness;
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
+use sw_api::sw_api_types::SourceRefOwned;
+use sw_api::sw_capture_api::CaptureState;
+use sw_api::sw_session_api::SourceKind;
+use sw_record_testkit::{BUS, Bench, POWER, SOUND, source};
+use sw_record_ui::{RECORD, RecordPanel, STOP};
+
+/// The sound card's input.
+fn sound() -> SourceRefOwned {
+    source(SOUND, "samples")
+}
+
+/// The name of `input` in the session's list.
+fn name(bench: &Bench, input: &SourceRefOwned) -> String {
+    let listed = bench.sources().into_iter().find(|listed| listed.source == *input);
+    listed.expect("the session lists it").name.as_str().to_owned()
+}
+
+/// How many ticks the input called `name` has.
+fn ticks(h: &Harness<'_, RecordPanel>, name: &str) -> usize {
+    h.query_all_by_role(Role::CheckBox)
+        .filter(|tick| tick.accesskit_node().label().as_deref() == Some(name))
+        .count()
+}
+
+/// Ticks the input called `name`, or takes its tick off.
+fn tick(h: &mut Harness<'_, RecordPanel>, name: &str) {
+    h.get_by_role_and_label(Role::CheckBox, name).scroll_to_me();
+    h.run_steps(2);
+    h.get_by_role_and_label(Role::CheckBox, name).click_accesskit();
+    h.run_steps(2);
+}
+
+/// Clicks what is called `label`, wherever the list has it.
+fn click(h: &mut Harness<'_, RecordPanel>, label: &str) {
+    h.get_by_label(label).scroll_to_me();
+    h.run_steps(2);
+    h.get_by_label(label).click_accesskit();
+    h.run_steps(2);
+}
+
+fn is_off(h: &Harness<'_, RecordPanel>, label: &str) -> bool {
+    h.get_by_label(label).accesskit_node().is_disabled()
+}
+
+#[test]
+fn a_single_input_has_one_record_button_and_no_tick() {
+    let bench = Bench::new();
+    bench.commands.unmount(POWER);
+    bench.commands.unmount(BUS);
+    let h = panel(&bench);
+    let card = name(&bench, &sound());
+
+    assert!(h.query_by_label(&card).is_some(), "the card's input has a row");
+    assert_eq!(ticks(&h, &card), 0, "a single input needs no tick");
+    assert!(h.query_by_label(&format!("Record {card}")).is_none(), "the header's button is the only one");
+    assert!(h.query_by_label(SOUND).is_none(), "a single input has no device heading");
+    assert!(!is_off(&h, RECORD), "Record starts the only input without a tick");
+}
+
+#[test]
+fn several_inputs_have_a_tick_each_and_record_together() {
+    let bench = Bench::new();
+    let mut h = panel(&bench);
+    for input in bench.sources().iter().filter(|input| input.kind != SourceKind::Property) {
+        assert_eq!(ticks(&h, input.name.as_str()), 1, "{} has a tick", input.name.as_str());
+    }
+
+    let uart = source(BUS, "uart[0].rx");
+    tick(&mut h, &name(&bench, &power()));
+    tick(&mut h, &name(&bench, &uart));
+    click(&mut h, "Record 2 ticked");
+    until(&mut h, "both record", |h| h.query_by_label("Stop all").is_some());
+    assert!(matches!(bench.state(), CaptureState::Recording { .. }), "the session records");
+    assert!(is_off(&h, RECORD), "everything ticked is recording");
+
+    click(&mut h, "Stop all");
+    until(&mut h, "both stopped", |h| h.query_by_label("Record 2 ticked").is_some());
+    assert_eq!(bench.state(), CaptureState::Idle, "Stop ends every recording");
+}
+
+#[test]
+fn record_and_stop_say_why_they_are_off() {
+    let bench = Bench::new();
+    let mut h = panel(&bench);
+    assert!(is_off(&h, RECORD), "nothing is ticked");
+    assert!(is_off(&h, STOP), "nothing records");
+    assert!(
+        h.query_by_label("Cannot record: no input is ticked.").is_some(),
+        "the reason stands under the button"
+    );
+
+    tick(&mut h, &name(&bench, &power()));
+    assert!(!is_off(&h, RECORD), "a ticked input can record");
+    assert!(h.query_by_label_contains("Cannot record").is_none(), "no reason is left");
+}
+
+#[test]
+fn a_folded_device_keeps_its_ticked_input_in_view() {
+    let bench = Bench::new();
+    let mut h = panel(&bench);
+    let ticked = name(&bench, &power());
+    let of_power = |input: &&sw_api::sw_session_api::SourceInfoOwned| {
+        input.source.role.0.as_str() == POWER && input.kind != SourceKind::Property && input.source != power()
+    };
+    let other = bench
+        .sources()
+        .iter()
+        .find(of_power)
+        .expect("the device has another input")
+        .name
+        .as_str()
+        .to_owned();
+    tick(&mut h, &ticked);
+
+    click(&mut h, POWER);
+    assert_eq!(ticks(&h, &ticked), 1, "the ticked input stays under the folded device");
+    assert_eq!(ticks(&h, &other), 0, "the others are folded away");
+
+    click(&mut h, POWER);
+    assert_eq!(ticks(&h, &other), 1, "the device unfolds");
+}
+
+#[test]
+fn the_round_button_starts_and_stops_one_input() {
+    let bench = Bench::new();
+    let mut h = panel(&bench);
+    let (current, card) = (name(&bench, &power()), name(&bench, &sound()));
+    let (start, stop) = (format!("Record {current}"), format!("Stop {current}"));
+
+    click(&mut h, &start);
+    until(&mut h, "it records", |h| h.query_by_label(&stop).is_some());
+    assert!(matches!(bench.state(), CaptureState::Recording { .. }), "the session records");
+    assert!(h.query_by_label(&format!("Record {card}")).is_some(), "the other inputs are not touched");
+
+    click(&mut h, &stop);
+    until(&mut h, "it stopped", |h| h.query_by_label(&start).is_some());
+    assert_eq!(bench.state(), CaptureState::Idle, "nothing else recorded");
+}

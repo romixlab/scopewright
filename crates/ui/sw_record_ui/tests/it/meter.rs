@@ -1,0 +1,137 @@
+//! The level of each kind of input in the panel, its verdict, and what is followed while the panel is hidden.
+
+use crate::{TALL, panel, power};
+use egui::accesskit::Role;
+use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable as _;
+use futures_lite::future::block_on;
+use std::time::Duration;
+use sw_api::sw_api_types::SourceRefOwned;
+use sw_api::sw_session_api::{InputState, Inputs as _, Session as _};
+use sw_record_testkit::{AT_48K, BUS, Bench, SOUND, source};
+use sw_record_ui::RecordPanel;
+use ve_basics::calls::im_promise::{Runtime, Settings, Wake};
+use ww_si::Fixed;
+use ww_uart::Second;
+
+/// Most frames a test feeds an input for: its readings come beside the frames.
+const FED_FRAMES_MAX: usize = 1_000;
+
+/// How long a fed frame waits, so the session's own threads get to their work.
+const FRAME: Duration = Duration::from_millis(5);
+
+/// Whether the panel shows a label with `text` in it.
+fn shows<S>(h: &Harness<'_, S>, text: &str) -> bool {
+    h.query_all_by_label_contains(text).next().is_some()
+}
+
+/// Feeds the bench before each frame until `done` holds.
+fn fed<S>(h: &mut Harness<'_, S>, what: &str, mut feed: impl FnMut(), done: impl Fn(&Harness<'_, S>) -> bool) {
+    for _ in 0..FED_FRAMES_MAX {
+        if done(h) {
+            return;
+        }
+        feed();
+        std::thread::sleep(FRAME);
+        h.step();
+    }
+    panic!("{what}: not within {FED_FRAMES_MAX} frames; the panel shows {:#?}", h.root());
+}
+
+/// The sound card's input.
+fn sound() -> SourceRefOwned {
+    source(SOUND, "samples")
+}
+
+/// Where `input` stands, as the session tells it.
+fn state(bench: &Bench, input: &SourceRefOwned) -> InputState {
+    let session = bench.api.session();
+    let inputs = block_on(session.inputs().list(&bench.api.cx())).expect("the inputs are listed");
+    inputs.iter().find(|info| info.source == *input).expect("listed").state
+}
+
+#[test]
+fn an_input_nobody_hears_shows_no_number() {
+    let bench = Bench::new();
+    let h = panel(&bench);
+    assert!(shows(&h, "–"), "no level is no zero");
+    assert!(!shows(&h, "0.0 dB"));
+    assert!(!shows(&h, "Level is fine"), "nothing is judged");
+}
+
+#[test]
+fn a_sound_shows_decibels_and_a_verdict_for_its_channels() {
+    let bench = Bench::new();
+    bench.set_card_format(AT_48K);
+    let mut h = panel(&bench);
+    fed(&mut h, "the level in decibels", || bench.release(2), |h| shows(h, " dB"));
+
+    // The fake card's noise reaches full scale.
+    assert!(shows(&h, "Nearly too loud") || shows(&h, "Too loud"));
+    let ticks = h.query_all_by_role_and_label(Role::CheckBox, "Channel 2").count();
+    assert_eq!(ticks, 1, "the card alone has two channels");
+}
+
+#[test]
+fn a_channel_that_is_left_out_is_laid_out_so() {
+    let bench = Bench::new();
+    let mut h = panel(&bench);
+    h.get_by_role_and_label(Role::CheckBox, "Channel 2").click_accesskit();
+    let off = |bench: &Bench| {
+        let source = bench.sources().into_iter().find(|listed| listed.source == sound()).expect("listed");
+        let layout = source.takes.expect("a card's take is laid out").layout;
+        layout.off.iter().map(|off| off.get()).collect::<Vec<_>>()
+    };
+    fed(&mut h, "the layout is set", || {}, |_| off(&bench) == [1]);
+}
+
+#[test]
+fn a_current_shows_in_amperes() {
+    let bench = Bench::new();
+    let mut h = panel(&bench);
+    fed(&mut h, "the current", || bench.power.plug().measure(Fixed::new(120)), |h| shows(h, "0.120"));
+    assert!(shows(&h, " A"));
+}
+
+#[test]
+fn a_bus_shows_items_a_second() {
+    let bench = Bench::new();
+    let mut h = panel(&bench);
+    let mut at = 0_u32;
+    let feed = || {
+        at += 100;
+        bench.bus.uarts()[0].receive(Second::micro(at), b"hello");
+    };
+    fed(&mut h, "the traffic", feed, |h| shows(h, " /s"));
+    assert_eq!(state(&bench, &source(BUS, "uart[0].rx")), InputState::Listening);
+}
+
+#[test]
+fn a_hidden_panel_lets_the_inputs_go() {
+    let bench = Bench::new();
+    bench.set_card_format(AT_48K);
+    let (runtime, manual) = Runtime::manual(Wake::None, Settings::default());
+    let api = bench.api.clone().promises(runtime);
+    let shown = RecordPanel::new(api, Vec::new());
+    // The panel, and whether its tile is on screen: a host polls a hidden one and does not draw it.
+    let app = |(panel, is_shown): &mut (RecordPanel, bool), ui: &mut egui::Ui| {
+        if *is_shown { panel.ui(ui) } else { panel.poll(ui.ctx()) }
+    };
+    let mut h = sw_ui_testkit::settled_with(TALL, (manual, bench.tasks.clone()), app, (shown, true));
+
+    let feed = || {
+        bench.release(2);
+        bench.power.plug().measure(Fixed::new(120));
+    };
+    fed(&mut h, "both are heard", feed, |_| {
+        [sound(), power()].iter().all(|input| state(&bench, input) == InputState::Listening)
+    });
+    h.state_mut().1 = false;
+    fed(&mut h, "both are let go", feed, |_| {
+        [sound(), power()].iter().all(|input| state(&bench, input) == InputState::Closed)
+    });
+    h.state_mut().1 = true;
+    fed(&mut h, "both are heard again", feed, |_| {
+        [sound(), power()].iter().all(|input| state(&bench, input) == InputState::Listening)
+    });
+}

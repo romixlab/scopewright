@@ -1,0 +1,207 @@
+//! Set up of an input (REC-4, REC-5): each choice is a command of the session, a recording turns off what it fixes, and
+//! the name is the one the Devices page shows.
+
+use super::{panel, until};
+use egui::accesskit::Role;
+use egui_kittest::Harness;
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
+use futures_lite::future::block_on;
+use sw_api::sw_api_types::SourceRefOwned;
+use sw_api::sw_session_api::{InputFormat, SourceTakesOwned, TakeLayoutOwned, TakeOnto, TakeSpread};
+use sw_record_testkit::{AT_48K, Bench, SOUND, source};
+use sw_record_ui::RecordPanel;
+use ww_api::prelude::MaxLen;
+use ww_si::Count;
+use ww_si::exact_units::Index;
+
+/// The button of a row that opens and closes its set-up.
+const SET_UP: &str = "Set up";
+/// The field of the sound card's name, there only while its set-up is open.
+const CARD_NAME: &str = "Name of audio0";
+/// The segments of the tracks.
+const ON_ONE_TRACK: &str = "On one track";
+const TRACK_EACH: &str = "A track each";
+const NEW_TRACKS: &str = "New tracks";
+/// The fold of what an engineer asks, and its first row.
+const TECHNICAL: &str = "Technical details";
+const KNOWN_AS: &str = "Known as";
+
+/// The sound card's input.
+fn card() -> SourceRefOwned {
+    source(SOUND, "samples")
+}
+
+/// The panel on `bench` with the set-up of the sound card open and no other.
+fn card_set_up(bench: &Bench) -> Harness<'static, RecordPanel> {
+    let mut h = panel(bench);
+    let rows = h.query_all_by_label_contains(SET_UP).count();
+    for row in 0..rows {
+        click_set_up(&mut h, row);
+        if h.query_by_label(CARD_NAME).is_some() {
+            return h;
+        }
+        click_set_up(&mut h, row);
+    }
+    panic!("none of {rows} rows opens the sound card's set-up: {:#?}", h.root());
+}
+
+fn click_set_up(h: &mut Harness<'_, RecordPanel>, row: usize) {
+    h.query_all_by_label_contains(SET_UP).nth(row).expect("the row keeps its button").click_accesskit();
+    h.run_steps(2);
+}
+
+/// How the card's next recording is laid out.
+fn takes(bench: &Bench) -> SourceTakesOwned {
+    let listed = bench.sources().into_iter().find(|listed| listed.source == card());
+    listed.and_then(|listed| listed.takes).expect("the card is listed with its tracks")
+}
+
+/// What the card's next recording records at.
+fn format(bench: &Bench) -> Option<InputFormat> {
+    let session = bench.api.session();
+    let inputs = block_on(session.inputs().list(&bench.api.cx())).expect("the inputs are listed").into_inner();
+    inputs.into_iter().find(|input| input.source == card()).and_then(|input| input.format)
+}
+
+/// The name of the card in the hub's list, which the Devices page shows.
+fn listed_name(bench: &Bench) -> Option<String> {
+    let devices = block_on(bench.api.hub().devices(&bench.api.cx())).expect("the devices are listed").into_inner();
+    let card = devices.into_iter().find(|device| device.role.as_ref().is_some_and(|role| role.0.as_str() == SOUND));
+    card.expect("the card is listed").label.map(|label| label.as_str().to_owned())
+}
+
+/// Clicks the segment `label`.
+fn choose(h: &mut Harness<'_, RecordPanel>, label: &str) {
+    h.get_by_role_and_label(Role::RadioButton, label).click_accesskit();
+    h.step();
+}
+
+/// Whether the segment `label` is off.
+fn is_off(h: &Harness<'_, RecordPanel>, label: &str) -> bool {
+    h.get_by_role_and_label(Role::RadioButton, label).accesskit_node().is_disabled()
+}
+
+/// Types `text` into the card's name in place of what it holds, and sets it.
+fn rename(h: &mut Harness<'_, RecordPanel>, text: &str) {
+    h.get_by_label(CARD_NAME).focus();
+    h.run_steps(2);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    h.run_steps(2);
+    if text.is_empty() {
+        h.key_press(egui::Key::Backspace);
+    } else {
+        h.get_by_label(CARD_NAME).type_text(text);
+    }
+    h.run_steps(2);
+    h.key_press(egui::Key::Enter);
+    h.run_steps(2);
+}
+
+#[test]
+fn a_choice_of_tracks_lays_out_the_next_recording() {
+    let bench = Bench::new();
+    bench.set_card_format(AT_48K);
+    let mut h = card_set_up(&bench);
+    let before = takes(&bench).layout;
+    assert_eq!(before.spread, TakeSpread::Together, "one track until the person asks for more");
+
+    choose(&mut h, TRACK_EACH);
+    until(&mut h, "each channel gets a track", |_| takes(&bench).layout.spread == TakeSpread::Apart);
+    choose(&mut h, NEW_TRACKS);
+    until(&mut h, "the next recording gets new tracks", |_| takes(&bench).layout.onto == TakeOnto::New);
+    let after = takes(&bench).layout;
+    assert_eq!(after.spread, TakeSpread::Apart, "the second choice keeps the first");
+    assert_eq!(after.off, before.off, "the ticks of the channels stay");
+}
+
+#[test]
+fn two_quick_choices_of_tracks_both_count() {
+    let bench = Bench::new();
+    bench.set_card_format(AT_48K);
+    let mut h = card_set_up(&bench);
+    choose(&mut h, TRACK_EACH);
+    choose(&mut h, NEW_TRACKS);
+    until(&mut h, "both choices are set", |_| {
+        let layout = takes(&bench).layout;
+        layout.spread == TakeSpread::Apart && layout.onto == TakeOnto::New
+    });
+}
+
+#[test]
+fn one_ticked_channel_needs_no_choice_of_tracks() {
+    let bench = Bench::new();
+    bench.set_card_format(AT_48K);
+    let off = MaxLen::new(vec![Index::new(1)]).expect("one channel");
+    let layout = TakeLayoutOwned { off, ..takes(&bench).layout };
+    let session = bench.api.session();
+    block_on(session.sources().lay_out(&bench.api.cx(), card(), layout)).expect("the card is laid out");
+
+    let h = card_set_up(&bench);
+    assert!(is_off(&h, TRACK_EACH), "one channel takes one track");
+    assert!(is_off(&h, ON_ONE_TRACK), "both segments say why");
+    assert!(!is_off(&h, NEW_TRACKS), "the next recording can still get new tracks");
+}
+
+#[test]
+fn a_rate_sets_the_format_and_keeps_the_bits() {
+    let bench = Bench::new();
+    bench.set_card_format(AT_48K);
+    let mut h = card_set_up(&bench);
+    let before = format(&bench).expect("the card has a format");
+
+    choose(&mut h, "96");
+    until(&mut h, "the card records at 96 kHz", |_| {
+        format(&bench).is_some_and(|format| format.rate.get() == 96_000_000)
+    });
+    let after = format(&bench).expect("the card has a format");
+    assert_eq!(after.bits, Some(Count::new(24)), "the card takes 24 bits at 96 kHz too");
+    assert_eq!(after.block, before.block, "the block stays");
+}
+
+#[test]
+fn a_recording_turns_off_what_it_fixes_and_leaves_the_name() {
+    let bench = Bench::new();
+    bench.set_card_format(AT_48K);
+    let mut h = card_set_up(&bench);
+    assert!(!is_off(&h, NEW_TRACKS), "nothing records");
+
+    bench.record(vec![card()]);
+    until(&mut h, "the tracks are off", |h| is_off(h, NEW_TRACKS));
+    assert!(is_off(&h, TRACK_EACH), "the spread is fixed");
+    assert!(is_off(&h, "96"), "the rate is fixed");
+    assert!(is_off(&h, "24"), "the bits are fixed");
+    assert!(!h.get_by_label(CARD_NAME).accesskit_node().is_disabled(), "a name is no part of the recording");
+
+    bench.stop();
+    until(&mut h, "the tracks are on again", |h| !is_off(h, NEW_TRACKS));
+}
+
+#[test]
+fn a_name_reaches_the_devices_list_and_an_empty_one_removes_it() {
+    let bench = Bench::new();
+    let mut h = card_set_up(&bench);
+    assert_eq!(listed_name(&bench), None, "nobody named the card");
+
+    rename(&mut h, "bench mic");
+    until(&mut h, "the hub keeps the name", |_| listed_name(&bench).as_deref() == Some("bench mic"));
+    until(&mut h, "the field shows it", |h| {
+        h.get_by_label(CARD_NAME).accesskit_node().value().is_some_and(|value| value == "bench mic")
+    });
+
+    rename(&mut h, "");
+    until(&mut h, "the name is gone", |_| listed_name(&bench).is_none());
+}
+
+#[test]
+fn technical_details_open_and_tell_the_role() {
+    let bench = Bench::new();
+    let mut h = card_set_up(&bench);
+    assert!(h.query_by_label(KNOWN_AS).is_none(), "folded at first");
+
+    h.get_by_label(TECHNICAL).click_accesskit();
+    until(&mut h, "the fold is open", |h| h.query_by_label(KNOWN_AS).is_some());
+    assert!(h.query_all_by_label(SOUND).next().is_some(), "the role stands in it");
+
+    h.get_by_label(TECHNICAL).click_accesskit();
+    until(&mut h, "the fold is closed", |h| h.query_by_label(KNOWN_AS).is_none());
+}

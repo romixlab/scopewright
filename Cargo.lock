@@ -2632,6 +2632,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "aa9a19cbb55df58761df49b23516a86d432839add4af60fc256da840f66ed35b"
 
 [[package]]
+name = "fs4"
+version = "1.0.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4f8fa43de52e33bb8fc545448eb07d6e6248971c5d6b4947937e9395f6ff339d"
+dependencies = [
+ "rustix 1.1.6",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "futures"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6234,6 +6244,7 @@ dependencies = [
  "sw_devices",
  "sw_panels",
  "sw_paths",
+ "sw_record_testkit",
  "sw_record_ui",
  "sw_ui_testkit",
  "tempfile",
@@ -6324,6 +6335,7 @@ dependencies = [
  "eventfull_audio_record",
  "eventfull_follow",
  "eventfull_query",
+ "fs4",
  "futures-channel",
  "futures-lite",
  "gloo-timers",
@@ -6541,6 +6553,7 @@ dependencies = [
  "wire_weaver_client",
  "ww_firmware_info",
  "ww_indication",
+ "ww_quantity",
  "ww_self",
  "ww_si",
 ]
@@ -7203,6 +7216,8 @@ version = "0.35.0"
 dependencies = [
  "egui",
  "egui_kittest",
+ "eventfull_audio_in",
+ "futures-lite",
  "sw_api",
  "sw_panels",
  "sw_record_testkit",
@@ -7213,6 +7228,7 @@ dependencies = [
  "wire_weaver",
  "ww_api",
  "ww_si",
+ "ww_uart",
 ]
 
 [[package]]

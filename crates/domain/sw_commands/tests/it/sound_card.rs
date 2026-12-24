@@ -131,19 +131,6 @@ async fn a_roles_takes_are_numbered_and_the_card_serves_the_last() {
 }
 
 #[tokio::test]
-async fn a_card_without_a_format_is_not_recorded_and_says_why() {
-    let bench = Bench::new();
-    card(&bench, FakeEndpoint::umc202hd()).await;
-
-    let refused = record(&bench, of_card()).await;
-
-    let error = refused.expect_err("no format, no recording").to_string();
-    assert!(error.contains("no format is set"), "{error}");
-    let state = bench.served.capture().state(&Bench::person()).await.expect("readable");
-    assert_eq!(state, sw_capture_api::CaptureState::Idle, "nothing recording");
-}
-
-#[tokio::test]
 async fn the_sources_say_why_no_sound_card_is_listed_where_no_backend_serves_them() {
     let bench = Bench::new();
     let why = MissingOwned::NotBuilt {

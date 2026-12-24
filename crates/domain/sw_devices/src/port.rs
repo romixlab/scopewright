@@ -84,6 +84,8 @@ pub enum Sound {
     /// They are not listed: the backend's refusal in words, at most `REASON_MAX` bytes, such as why no backend serves
     /// this PC.
     Off(String),
+    /// A setting of the system keeps the sound inputs from programs (REC-7).
+    Denied,
 }
 
 /// The devices the port lists, and where it looked.
