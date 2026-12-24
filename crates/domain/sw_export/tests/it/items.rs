@@ -7,7 +7,8 @@ use sw_api_types::{SessionTime, TimeRange, TrackRef};
 use sw_can::{BUS_DIMENSION, FrameDescriber, carrying_frames, frame_track};
 use sw_capture::{Captures, EventsTrack, SessionClock, Tick, TickSpan, TrackHints};
 use sw_describe::Describers;
-use sw_export::api::{CellState, CellsOwned, DataOwned, Role, ScalarOwned, ShapeOwned, TrackOwned, ValuesOwned};
+use sw_export::api::{CellState, CellsOwned, DataOwned, LossKind, Role, ScalarOwned, ShapeOwned, TrackOwned, ValuesOwned};
+use eventfull_export_host::ROW_BYTES_MAX;
 use sw_export::{Modules, offers, open, text};
 use sw_i2c::CallDescriber;
 use sw_items::i2c::{I2C_CALL_PATH, I2C_LABEL, I2cCallOwned, I2cOutcomeOwned, I2cPartOwned};
@@ -264,6 +265,29 @@ fn an_item_that_does_not_decode_is_not_dropped() {
     assert_eq!(given.column("Start").values, ValuesOwned::I64(vec![10, 30]));
     assert_eq!(given.texts("chip"), [None, some("0x68")]);
     assert_eq!(given.bytes("Raw"), [Some(vec![0xFF]), None]);
+}
+
+#[test]
+fn an_item_too_large_for_a_row_is_cut_and_says_so() {
+    let large = ROW_BYTES_MAX + 1;
+    let (captures, track) = session(&unknown(), &[(10, 10, vec![0xAB; large]), (20, 20, vec![1])]);
+    let what = items(track, None);
+    let given = Read::of(&captures, &what, &describers());
+    assert_eq!(given.column("Start").values, ValuesOwned::I64(vec![10, 20]), "it keeps its row");
+    let kept = ROW_BYTES_MAX / 2;
+    assert_eq!(given.bytes("Raw"), [Some(vec![0xAB; kept]), Some(vec![1])]);
+    let said = format!("Too large for a row: the column Raw holds the first {kept} of its {large} bytes.");
+    assert_eq!(given.texts("Text"), [Some(said), some("01")]);
+    let mut opened = open(&captures, &what, &origin(), &describers()).expect("opens");
+    let losses: Vec<LossKind> = opened.source_mut().losses().iter().map(|loss| loss.kind).collect();
+    assert_eq!(losses, [LossKind::Cut], "told before the file is written");
+}
+
+#[test]
+fn small_items_lose_nothing() {
+    let (captures, track) = session(&unknown(), &[(10, 10, vec![1])]);
+    let mut opened = open(&captures, &items(track, None), &origin(), &describers()).expect("opens");
+    assert_eq!(opened.source_mut().losses(), []);
 }
 
 #[test]

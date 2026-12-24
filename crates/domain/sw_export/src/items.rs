@@ -5,8 +5,8 @@
 
 use crate::{OpenError, Opened, Origin, about};
 use core::error::Error;
-use eventfull_export_host::api::{ColumnOwned, DataOwned, FactOwned, Kind, Role, ScalarOwned, ShapeOwned, TrackOwned};
-use eventfull_export_host::{Cell, Rows, Source, SourceError};
+use eventfull_export_host::api::{ColumnOwned, DataOwned, FactOwned, Kind, LossKind, LossOwned, Place, Role, ScalarOwned, ShapeOwned, TrackOwned};
+use eventfull_export_host::{Cell, ROW_BYTES_MAX, RowError, Rows, Source, SourceError};
 use eventfull_store::describe::{Described, track_def_id};
 use std::sync::Arc;
 use sw_api_types::TrackId;
@@ -20,6 +20,8 @@ use ww_tape::{Ends, EventsDef, TrackDefOwned, TrackKindOwned};
 const NO_END: i64 = i64::MAX / 2;
 /// Most bytes of the line of an item that does not decode: all of them are in its own column.
 const RAW_LINE_BYTES_MAX: usize = 256;
+/// Most bytes kept of an item whose row is too large; the rest of the row fits beside them.
+const RAW_BYTES_MAX: usize = ROW_BYTES_MAX / 2;
 /// Nanoseconds are this power of ten of a second.
 const NANO: i8 = -9;
 /// Why a track has no items.
@@ -52,7 +54,8 @@ pub(crate) fn open(captures: &Captures, asked: &ItemsExport, origin: &Origin, de
     let lane = || captures.lane(track, span).map_err(OpenError::Lane);
     let labels = [def.label.clone()];
     let mut facts = about::facts(&labels, span, origin);
-    facts.extend(missing(lane()?)?);
+    let known = Known::of(lane()?)?;
+    facts.extend(known.facts());
     let (decoder, unread) = match ItemDecoder::stored(&def, &run.bundles, describers) {
         Ok(decoder) => (decoder, None),
         Err(error) => (ItemDecoder::untyped(), Some(format!("{UNKNOWN_TYPE} {}", causes(&error)))),
@@ -76,6 +79,7 @@ pub(crate) fn open(captures: &Captures, asked: &ItemsExport, origin: &Origin, de
         decoder,
         fields,
         has,
+        large: known.large,
     };
     Ok(Opened::of(format!("{} items", def.label), Box::new(items)))
 }
@@ -104,32 +108,53 @@ fn causes(error: &dyn Error) -> String {
     text
 }
 
-/// How many stretches of `lane` were not recorded, and how long they are together; stretches that touch are one. What
-/// is past the last item of a track still recorded is none.
-fn missing(mut lane: LaneReader) -> Result<[FactOwned; 2], OpenError> {
-    let (from, to) = (lane.span().start().0, lane.span().end().0);
-    let (mut count, mut total) = (0_i128, 0_i128);
-    let mut covered: Option<i64> = None;
-    while let Some(entry) = lane.next_entry().map_err(OpenError::Store)? {
-        let LaneEntry::Missing(span) = entry else { continue };
-        let (start, end) = (span.start().0.max(from), span.end().0.min(to));
-        if end > NO_END || end <= start {
-            continue;
+/// What is known of a lane before its items are given.
+#[derive(Default)]
+struct Known {
+    /// Stretches that were not recorded; those that touch are one.
+    stretches: i128,
+    /// How long they are together, in nanoseconds.
+    missing: i128,
+    /// Items of more than [RAW_BYTES_MAX].
+    large: u64,
+}
+
+impl Known {
+    /// Reads `lane` to its end. What is past the last item of a track still recorded is no stretch.
+    fn of(mut lane: LaneReader) -> Result<Self, OpenError> {
+        let (from, to) = (lane.span().start().0, lane.span().end().0);
+        let mut known = Self::default();
+        let mut covered: Option<i64> = None;
+        while let Some(entry) = lane.next_entry().map_err(OpenError::Store)? {
+            let span = match entry {
+                LaneEntry::Missing(span) => span,
+                LaneEntry::Item(item) => {
+                    known.large += u64::from(item.payload.len() > RAW_BYTES_MAX);
+                    continue;
+                }
+            };
+            let (start, end) = (span.start().0.max(from), span.end().0.min(to));
+            if end > NO_END || end <= start {
+                continue;
+            }
+            if covered.is_none_or(|covered| start > covered) {
+                known.stretches += 1;
+            }
+            let new = covered.map_or(start, |covered| covered.max(start));
+            known.missing += i128::from(end.saturating_sub(new).max(0));
+            covered = Some(covered.map_or(end, |covered| covered.max(end)));
         }
-        if covered.is_none_or(|covered| start > covered) {
-            count += 1;
-        }
-        let new = covered.map_or(start, |covered| covered.max(start));
-        total += i128::from(end.saturating_sub(new).max(0));
-        covered = Some(covered.map_or(end, |covered| covered.max(end)));
+        Ok(known)
     }
-    Ok([
-        about::fact("Stretches not recorded", ScalarOwned::Int(count)),
-        FactOwned {
-            unit: "s".to_owned(),
-            ..about::fact("Time not recorded", ScalarOwned::Decimal { mantissa: total, exponent: NANO })
-        },
-    ])
+
+    /// The stretches not recorded, as facts of the track.
+    fn facts(&self) -> [FactOwned; 2] {
+        let time = ScalarOwned::Decimal { mantissa: self.missing, exponent: NANO };
+        [
+            about::fact("Stretches not recorded", ScalarOwned::Int(self.stretches)),
+            FactOwned { unit: "s".to_owned(), ..about::fact("Time not recorded", time) },
+        ]
+    }
 }
 
 /// What the items of a track have besides their start and their payload.
@@ -147,6 +172,21 @@ impl Has {
             TrackKindOwned::Events(EventsDef { ends, flags }) => Self { ends: !matches!(ends, Ends::Instants), flags: *flags },
             _ => Self { ends: true, flags: false },
         }
+    }
+
+    /// The row of an item over `span`, in the order of [columns].
+    fn row<'a>(self, span: TickSpan, line: &'a str, flags: &'a str, fields: Vec<Cell<'a>>, raw: Cell<'a>) -> Vec<Cell<'a>> {
+        let mut row = vec![Cell::Time(span.start().0)];
+        if self.ends {
+            row.push(end(span));
+        }
+        row.push(Cell::Text(line));
+        if self.flags {
+            row.push(if flags.is_empty() { Cell::Empty } else { Cell::Text(flags) });
+        }
+        row.extend(fields);
+        row.push(raw);
+        row
     }
 }
 
@@ -176,7 +216,7 @@ fn columns(has: Has, fields: &[FieldColumn]) -> Vec<ColumnOwned> {
         kind: kind(field.kind),
     }));
     let raw = Kind::Bytes { bytes_max: None };
-    columns.push(own("Raw", "The bytes of an item that does not decode.", Role::Value, raw));
+    columns.push(own("Raw", "The bytes of an item whose fields are not in the columns.", Role::Value, raw));
     columns
 }
 
@@ -199,6 +239,8 @@ struct Items {
     decoder: ItemDecoder,
     fields: ItemColumns,
     has: Has,
+    /// Items of more than [RAW_BYTES_MAX].
+    large: u64,
     /// The block being filled.
     rows: Rows,
 }
@@ -218,10 +260,16 @@ impl Source for Items {
         }
         Ok(self.rows.take())
     }
+
+    fn losses(&self) -> Vec<LossOwned> {
+        let text = format!("Items of more than {RAW_BYTES_MAX} bytes are cut where their row is too large: {} here.", self.large);
+        let loss = LossOwned { place: Place::Track(0), kind: LossKind::Cut, text };
+        if self.large == 0 { Vec::new() } else { vec![loss] }
+    }
 }
 
 impl Items {
-    /// Adds the row of `item`.
+    /// Adds the row of `item`. One too large for a row has its bytes in place of its fields, and says so.
     fn add(&mut self, item: LaneItem) -> Result<(), SourceError> {
         let LaneItem { span, flags, payload } = item;
         let item = PlacedItem {
@@ -236,22 +284,29 @@ impl Items {
         let value = self.decoder.decode(&item);
         let (line, flags) = (line(&value), flag_names(flags));
         let fields = self.fields.cells(&value);
-        let mut row = vec![Cell::Time(span.start().0)];
-        if self.has.ends {
-            row.push(end(span));
-        }
-        row.push(Cell::Text(&line));
-        if self.has.flags {
-            row.push(if flags.is_empty() { Cell::Empty } else { Cell::Text(&flags) });
-        }
-        row.extend(fields.iter().map(cell));
-        row.push(if value.is_decoded() {
+        let raw = if value.is_decoded() {
             Cell::Empty
         } else {
             Cell::Bytes(&item.payload)
-        });
-        self.rows.push(&row)?;
-        Ok(())
+        };
+        let row = self.has.row(span, &line, &flags, fields.iter().map(cell).collect(), raw);
+        match self.rows.push(&row) {
+            Err(RowError::TooLarge { .. }) => {}
+            pushed => return Ok(pushed?),
+        }
+        let kept = item.payload.get(..RAW_BYTES_MAX).unwrap_or(&item.payload);
+        let line = too_large(kept.len(), item.payload.len());
+        let none = vec![Cell::Empty; fields.len()];
+        Ok(self.rows.push(&self.has.row(span, &line, &flags, none, Cell::Bytes(kept)))?)
+    }
+}
+
+/// The line of an item too large for a row, of whose `all` bytes `kept` are in the column of its bytes.
+fn too_large(kept: usize, all: usize) -> String {
+    if kept == all {
+        "Too large for a row: its bytes are in the column Raw.".to_owned()
+    } else {
+        format!("Too large for a row: the column Raw holds the first {kept} of its {all} bytes.")
     }
 }
 
