@@ -16,6 +16,9 @@ const ON_ONE_TRACK: &str = "On one track";
 /// Why the ticked channels need no choice of tracks.
 const ONE_TICKED: &str = "Only one channel is ticked";
 
+/// Why the tracks of an input whose device is not open wait.
+const NOT_OPEN: &str = "The input is not connected yet: its tracks can be chosen once it is";
+
 /// Draws how the next recording of `input` is laid out on tracks; the layout a click asks for. An input with one
 /// channel has no choice between one track and a track each.
 pub(crate) fn tracks(ui: &mut Ui, input: Input<'_>) -> Option<Ask> {
@@ -25,17 +28,23 @@ pub(crate) fn tracks(ui: &mut Ui, input: Input<'_>) -> Option<Ask> {
         .text("The tracks the next recording of this input goes onto")
         .show(ui.strong(TRACKS));
     if takes.channels.is_some_and(|channels| channels.get() > 1) {
-        let why = input.off.or((ticked(takes).get() < 2).then_some(ONE_TICKED));
+        let why = off(input).or((ticked(takes).get() < 2).then_some(ONE_TICKED));
         PropertyRow::new("Channels")
             .tooltip("Whether the ticked channels share a track or get one each")
             .inline()
             .show(ui, |ui| spread(ui, &mut layout.spread, why));
     }
+    let why = off(input);
     PropertyRow::new("Next time")
         .tooltip("Which tracks the next recording of this input goes onto")
         .inline()
-        .show(ui, |ui| onto(ui, &mut layout.onto, input.off));
+        .show(ui, |ui| onto(ui, &mut layout.onto, why));
     (layout != takes.layout).then(|| Ask::LayOut(input.source.source.clone(), layout))
+}
+
+/// Why the tracks of `input` do not change now; `None` when they do. The session lays out only an open input.
+fn off(input: Input<'_>) -> Option<&str> {
+    input.off.or((!input.source.live).then_some(NOT_OPEN))
 }
 
 /// How many channels of `takes` the next recording keeps.
