@@ -12,7 +12,7 @@ use crate::hub::{self, Hold};
 use crate::lock::locked;
 use crate::marks;
 use crate::process::Process;
-use crate::sources::{SOUND_SOURCE, device_key, sound_of};
+use crate::sources::{Away, SOUND_SOURCE, away_sound, device_key, sound_of};
 use crate::state::Session;
 use crate::{Clock, record};
 use futures_channel::oneshot;
@@ -131,7 +131,7 @@ impl Keeper {
             self.stop();
             return None;
         }
-        let mut wait = process.inputs.wait(sound_source(&self.card.role));
+        let mut wait = process.inputs.wait(self.away(&process));
         process.note(ChangeKind::Sources);
         let clock = Arc::clone(&process.clock);
         // the wait may outlast the app
@@ -191,6 +191,15 @@ impl Keeper {
     fn wanted(&self, process: &Process) -> String {
         let kept = self.hold.as_ref().and_then(|hold| hub::kept(process, hold));
         kept.map_or_else(|| self.key.clone(), |kept| kept.key)
+    }
+
+    /// The card's source while it is away: the channels and the format of the take that went.
+    fn away(&self, process: &Process) -> Away {
+        let channels = self.card.input.format().map(|format| format.channels);
+        Away {
+            info: away_sound(process, &self.card.role, &self.wanted(process), channels),
+            format: self.card.input.input_format(),
+        }
     }
 
     /// Whether the card may be opened: the role has no other device. Takes up the card the person bound the role to

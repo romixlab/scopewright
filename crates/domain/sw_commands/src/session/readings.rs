@@ -14,7 +14,7 @@ use crate::host::blocking;
 use crate::hub::HubArea;
 use crate::process::Process;
 use crate::sources::{
-    ClosedCard, SOUND_SOURCE, WHEN_BACK_MAX, closed_cards, connect_closed, device_key, readings_of, samples, source_ref, streaming,
+    Away, ClosedCard, SOUND_SOURCE, WHEN_BACK_MAX, closed_cards, connect_closed, device_key, readings_of, samples, source_ref, streaming,
     streaming_under,
 };
 use crate::state::Session;
@@ -183,11 +183,10 @@ impl sw_session_api::inputs::Inputs for InputsLevel<'_> {
                 told.push(closed_card(process, &card));
             }
         }
-        let waiting = process.inputs.waiting();
-        for source in &waiting {
-            match told.iter_mut().find(|(info, _)| info.source == *source) {
+        for away in process.inputs.away() {
+            match told.iter_mut().find(|(info, _)| info.source == away.info.source) {
                 Some((info, _)) => info.state = InputState::Waiting,
-                None => told.push(waiting_input(process, source)),
+                None => told.push(waiting_input(process, away)),
             }
         }
         if told.len() > SOURCES_MAX {
@@ -308,15 +307,17 @@ fn closed_card(process: &Process, card: &ClosedCard) -> (InputInfoOwned, Kept) {
     (info, Kept::Takes(None))
 }
 
-/// The input `source`, whose recording waits for its device.
-fn waiting_input(process: &Process, source: &SourceRefOwned) -> (InputInfoOwned, Kept) {
+/// The input `away`, whose recording waits for its device.
+fn waiting_input(process: &Process, away: Away) -> (InputInfoOwned, Kept) {
+    let source = away.info.source;
     let (scale, kept) = if source.path.as_str() == SOUND_SOURCE {
         (InputScaleOwned::FullScale, Kept::Takes(None))
     } else {
         (InputScaleOwned::Open, Kept::Tracks)
     };
     let when_back = process.inputs.when_back(&device_key(process, source.role.0.as_str()));
-    (silent(source.clone(), (InputState::Waiting, scale), when_back), kept)
+    let info = silent(source, (InputState::Waiting, scale), when_back);
+    (InputInfoOwned { format: away.format, ..info }, kept)
 }
 
 /// `info` with its recording: the one that runs in any session, or the last one of `own`. Reads the store.

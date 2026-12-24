@@ -103,6 +103,10 @@ where
         self.next().ok().map(|next| next.format)
     }
 
+    fn input_format(&self) -> Option<InputFormat> {
+        self.next().ok().map(|next| format::told(&next.format, next.period))
+    }
+
     fn setup(&self) -> SetupOwned {
         self.server.setup()
     }

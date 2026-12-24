@@ -89,6 +89,9 @@ pub trait SoundInput: Send + Sync {
     /// for the default rate (REC-14); `None` when the card tells or takes none.
     fn format(&self) -> Option<Format>;
 
+    /// [Self::format] and the length of its blocks, as an input tells what it records at.
+    fn input_format(&self) -> Option<InputFormat>;
+
     /// How the person set up the inputs on the hardware.
     fn setup(&self) -> SetupOwned;
 

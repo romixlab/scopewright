@@ -9,7 +9,7 @@
 
 mod closed;
 
-pub(crate) use closed::{ClosedCard, Opening, closed_cards, closed_sound, connect_closed};
+pub(crate) use closed::{ClosedCard, Opening, away_sound, closed_cards, closed_sound, connect_closed};
 
 mod missing;
 
@@ -34,7 +34,9 @@ use sw_devices::{
     Blocked, DeviceStream, DeviceStreams, Feed, InputReadings, ReadingClock, SOUND_KEY_PREFIX, SoundInput, StreamReadings, StreamsError,
     device_streams,
 };
-use sw_session_api::{ChangeKind, RecordBlock, SOURCE_NAME_MAX, SOURCES_MAX, SourceInfoOwned, SourceKind, SourceTakesOwned, WhenBack};
+use sw_session_api::{
+    ChangeKind, InputFormat, RecordBlock, SOURCE_NAME_MAX, SOURCES_MAX, SourceInfoOwned, SourceKind, SourceTakesOwned, WhenBack,
+};
 use wire_weaver::CallContext;
 use wire_weaver::by_path::{ByPath, PathAnswer, PathOp};
 use wire_weaver::call::{BoxFuture, Error};
@@ -317,10 +319,19 @@ struct Waits {
     waiting: Vec<Waiting>,
 }
 
-/// A recording of `source` that waits.
+/// A source whose recording waits, as it is told while its device tells nothing.
+#[derive(Clone)]
+pub(crate) struct Away {
+    /// The source, by [away].
+    pub(crate) info: SourceInfoOwned,
+    /// What a sound card records at.
+    pub(crate) format: Option<InputFormat>,
+}
+
+/// A recording of a source that waits.
 struct Waiting {
     id: u64,
-    source: SourceRefOwned,
+    away: Away,
     /// Ends the wait.
     stop: oneshot::Sender<()>,
 }
@@ -360,25 +371,30 @@ impl Inputs {
         true
     }
 
-    /// Tells `source` as waiting for its device until the [Wait] is dropped or ended. There is one per source that
+    /// Tells `away` as waiting for its device until the [Wait] is dropped or ended. There is one per source that
     /// records, so [RECORD_SOURCES_MAX](sw_capture_api::RECORD_SOURCES_MAX) of each session bounds them.
-    pub(crate) fn wait(&self, source: SourceRefOwned) -> Wait {
+    pub(crate) fn wait(&self, away: Away) -> Wait {
         let (stop, stopped) = oneshot::channel();
         let mut waits = locked(&self.waits);
         let id = waits.next;
         waits.next += 1;
-        waits.waiting.push(Waiting { id, source, stop });
+        waits.waiting.push(Waiting { id, away, stop });
         Wait { waits: Arc::clone(&self.waits), id, stopped }
     }
 
     /// The sources whose recording waits for their device.
     pub(crate) fn waiting(&self) -> Vec<SourceRefOwned> {
-        locked(&self.waits).waiting.iter().map(|wait| wait.source.clone()).collect()
+        locked(&self.waits).waiting.iter().map(|wait| wait.away.info.source.clone()).collect()
+    }
+
+    /// The same sources, as they are told while their device is away.
+    pub(crate) fn away(&self) -> Vec<Away> {
+        locked(&self.waits).waiting.iter().map(|wait| wait.away.clone()).collect()
     }
 
     /// Ends the waits of the sources `ended` names.
     pub(crate) fn stop_waiting(&self, ended: impl Fn(&SourceRefOwned) -> bool) {
-        let stopped: Vec<_> = locked(&self.waits).waiting.extract_if(.., |wait| ended(&wait.source)).collect();
+        let stopped: Vec<_> = locked(&self.waits).waiting.extract_if(.., |wait| ended(&wait.away.info.source)).collect();
         for wait in stopped {
             // a recording that went on meanwhile listens no more
             wait.stop.send(()).ok();
@@ -483,6 +499,11 @@ pub(crate) fn source_info(role: &str, stream: &DeviceStream, takes: Option<Sourc
     }
 }
 
+/// `stream` of the device under `role`, which is away or not open: not live.
+pub(crate) fn away(role: &str, stream: &DeviceStream, takes: Option<SourceTakesOwned>) -> SourceInfoOwned {
+    SourceInfoOwned { live: false, ..source_info(role, stream, takes) }
+}
+
 /// The name of `stream` of the device under `role` on the wire.
 pub(crate) fn source_ref(role: &str, stream: &DeviceStream) -> SourceRefOwned {
     SourceRefOwned {
@@ -547,8 +568,9 @@ mod tests {
     fn a_wait_is_told_until_it_ends_or_its_recording_goes_on() {
         let inputs = Inputs::default();
         let [one, other] = ["mic0", "mic1"].map(|role| source_ref(role, &samples()));
-        let mut wait = inputs.wait(one.clone());
-        let goes_on = inputs.wait(other.clone());
+        let away = |role| Away { info: away(role, &samples(), None), format: None };
+        let mut wait = inputs.wait(away("mic0"));
+        let goes_on = inputs.wait(away("mic1"));
         assert_eq!(inputs.waiting(), [one.clone(), other]);
         drop(goes_on);
         assert_eq!(inputs.waiting(), [one.clone()], "the other recording went on");

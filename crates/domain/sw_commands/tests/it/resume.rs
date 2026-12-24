@@ -19,7 +19,7 @@ use sw_capture_api::{Capture as _, CaptureState, RecordOntoOwned, RecordSpecOwne
 use sw_devices::{SOUND_KEY_PREFIX, SoundPort};
 use sw_devices_api::{Hub as _, HubError};
 use sw_fake_device::FakePortwright;
-use sw_session_api::{InputState, Inputs as _, Project as _, RunKind, Session as _, Tapes as _, WhenBack};
+use sw_session_api::{InputState, Inputs as _, Project as _, RunKind, Session as _, Sources as _, Tapes as _, WhenBack};
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
 
@@ -84,6 +84,18 @@ async fn stands(bench: &Bench, source: &SourceRefOwned) -> Option<InputState> {
 async fn when_back(bench: &Bench, source: &SourceRefOwned) -> Option<WhenBack> {
     let inputs = bench.served.session().inputs().list(&Bench::person()).await.expect("listed");
     inputs.iter().find(|input| input.source == *source).map(|input| input.when_back)
+}
+
+/// Whether `source` is live, for each time the session lists it.
+async fn listed(bench: &Bench, source: &SourceRefOwned) -> Vec<bool> {
+    let sources = bench.served.session().sources().list(&Bench::person()).await.expect("listed");
+    sources.iter().filter(|listed| listed.source == *source).map(|listed| listed.live).collect()
+}
+
+/// Whether the session tells the device under `role` as one without sources.
+async fn is_missing(bench: &Bench, role: &str) -> bool {
+    let missing = bench.served.session().sources().missing(&Bench::person()).await.expect("told");
+    missing.iter().any(|missing| missing.role.0.as_str() == role)
 }
 
 async fn waits(bench: &Bench, source: &SourceRefOwned) {
@@ -253,12 +265,43 @@ async fn stop_waiting_ends_the_recording_and_the_next_one_waits_again() {
     until("its one input stopped, the recording ended", async || idle(&bench).await).await;
     assert_ne!(stands(&bench, &samples()).await, Some(InputState::Waiting));
     input.plug(UMC202HD_ID).expect("the card is there");
+    until("the card is listed again", async || when_back(&bench, &samples()).await.is_some()).await;
     assert_eq!(when_back(&bench, &samples()).await, Some(WhenBack::Wait), "kept until the next recording");
 
     begun(&bench, &input, 2).await;
     assert_eq!(when_back(&bench, &samples()).await, Some(WhenBack::Resume), "Stop waiting ended that wait only");
     input.unplug(UMC202HD_ID).expect("the card is there");
     waits(&bench, &samples()).await;
+}
+
+#[tokio::test]
+async fn a_source_that_waits_stays_listed_while_its_device_is_away() {
+    let bench = Bench::new();
+    let input = card(&bench).await;
+    begun(&bench, &input, 1).await;
+    let inputs = bench.served.session().inputs().list(&Bench::person()).await.expect("listed");
+    let format = inputs.iter().find(|input| input.source == samples()).expect("an input").format;
+    assert!(format.is_some(), "it records at one");
+    input.unplug(UMC202HD_ID).expect("the card is there");
+    waits(&bench, &samples()).await;
+
+    assert_eq!(listed(&bench, &samples()).await, [false], "once, and not live");
+    assert!(!is_missing(&bench, ROLE).await, "it is listed");
+    let inputs = bench.served.session().inputs().list(&Bench::person()).await.expect("listed");
+    let away = inputs.iter().find(|input| input.source == samples()).expect("an input");
+    assert_eq!(away.format, format, "the rate and bits of its recording stay told");
+    input.plug(UMC202HD_ID).expect("the card is there");
+    until("it is live again", async || listed(&bench, &samples()).await == [true]).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_stream_that_waits_stays_listed_while_its_device_is_away() {
+    let bench = Bench::new();
+    stream_away(&bench).await;
+    waits(&bench, &received()).await;
+
+    assert_eq!(listed(&bench, &received()).await, [false], "once, and not live");
+    assert!(!is_missing(&bench, "pw0").await, "it is listed");
 }
 
 /// A card that delivers other channels than the missing one goes on with new tracks, and the input tells so.

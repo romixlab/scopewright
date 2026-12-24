@@ -1,7 +1,7 @@
 //! The sound cards that have a role and are found, but not open: listed among the sources, and opened by their first
 //! reader or recording.
 
-use super::{samples, source_info, streaming_under};
+use super::{away, samples, streaming_under};
 use crate::hub::HubArea;
 use crate::lock::locked;
 use crate::process::Process;
@@ -14,6 +14,8 @@ use sw_devices_api::{DeviceState, Hub as _};
 use sw_session_api::{SourceInfoOwned, SourceTakesOwned};
 use wire_weaver::CallContext;
 use wire_weaver::call::Error;
+use ww_si::Count;
+use ww_si::units::Channel;
 
 /// A sound card that has a role and is found, but not open.
 pub(crate) struct ClosedCard {
@@ -98,9 +100,15 @@ pub(crate) async fn connect_closed(process: &Arc<Process>, cx: &CallContext, rol
 
 /// The sources of [closed_cards], as `session.sources.list` lists them: not live, their channels not known yet.
 pub(crate) async fn closed_sound(process: &Arc<Process>, cx: &CallContext) -> Vec<SourceInfoOwned> {
-    let listed = |card: ClosedCard| {
-        let takes = SourceTakesOwned { channels: None, layout: process.keeper.of(&card.key).layout };
-        SourceInfoOwned { live: false, ..source_info(&card.role, &samples(), Some(takes)) }
-    };
-    closed_cards(process, cx).await.into_iter().map(listed).collect()
+    closed_cards(process, cx)
+        .await
+        .iter()
+        .map(|card| away_sound(process, &card.role, &card.key, None))
+        .collect()
+}
+
+/// The source of the sound card of `key` under `role` while it is not open, with its `channels` where they are known.
+pub(crate) fn away_sound(process: &Process, role: &str, key: &str, channels: Option<Count<Channel, u16>>) -> SourceInfoOwned {
+    let takes = SourceTakesOwned { channels, layout: process.keeper.of(key).layout };
+    away(role, &samples(), Some(takes))
 }

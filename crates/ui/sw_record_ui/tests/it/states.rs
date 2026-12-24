@@ -1,8 +1,8 @@
 //! Each state of the accepted States page as a picture (REC-6), of the sound card in the narrow panel. The states
 //! without an input are pictures of `src/empty.rs`.
 //!
-//! The fake card's samples are noise up to full scale: at 0 dB nearly too loud, at 16 bits clipped now and then. Turned
-//! down by [QUIETER] they are at a level that is fine.
+//! The fake card's samples are noise up to full scale: at 0 dB nearly too loud. Turned down by [QUIETER] they are
+//! at a level that is fine, turned up by [LOUDER] they clip.
 
 use egui::accesskit::Role;
 use egui::{Context, Ui, vec2};
@@ -35,10 +35,13 @@ const HEARD_AT_ONCE: u64 = 10;
 /// What the card of the calm pictures is turned down by, so its level is fine.
 const QUIETER: f32 = -12.0;
 
+/// What the card of the picture that is too loud is turned up by, so every block of each channel clips.
+const LOUDER: f32 = 20.0;
+
 /// What is free on the disk of the pictures that tell it.
 const FREE: Count<Byte, u64> = Count::new(120_000_000_000);
 
-/// 16 bits: the fake card's noise is at full scale a few times a second.
+/// 16 bits: a sample at full scale counts as clipped.
 const AT_16_BITS: Format = Format::int(48_000, 2, Container::bounded(16), 16).with_mask(0x3);
 
 /// The most blocks a recording gets before its level shows.
@@ -110,9 +113,14 @@ fn session(endpoint: FakeEndpoint) -> Bench {
 
 /// The card at a level that is fine.
 fn calm() -> FakeEndpoint {
+    turned(QUIETER)
+}
+
+/// The card with the gain of each channel at `gain` dB.
+fn turned(gain: f32) -> FakeEndpoint {
     let mut endpoint = FakeEndpoint::umc202hd();
     let volume = endpoint.state.volume.as_mut().expect("the card has a gain");
-    volume.channels.fill(Gain::try_new(QUIETER).expect("finite"));
+    volume.channels.fill(Gain::try_new(gain).expect("finite"));
     endpoint
 }
 
@@ -224,17 +232,20 @@ fn an_input_that_is_heard_shows_its_level() {
 
 #[test]
 fn clipped_samples_are_counted_until_clear() {
-    let mut endpoint = FakeEndpoint::umc202hd();
+    let mut endpoint = turned(LOUDER);
     endpoint.formats = vec![AT_16_BITS];
     let bench = Bench::with_card(endpoint);
     bench.set_card_format(AT_16_BITS);
     let mut h = narrow(&bench, Vec::new());
     hear(&bench, &mut h);
     until_shown(&bench, &mut h, "clipped, turn it down");
+    // a mask holds for the frame it is set in
+    h.run_steps(2);
     // how many came until now is up to the PC
     let count = h.get_by_label_contains("clipped, turn it down").rect();
-    h.mask(count);
-    picture(&mut h, "state_too_loud");
+    let clear = h.get_by_label("Clear").rect();
+    h.mask(count.with_max_x(clear.left() - 1.0));
+    h.snapshot_options("state_too_loud", &sw_ui_testkit::snapshot_options());
 
     h.get_by_label("Clear").click_accesskit();
     until(&bench, &mut h, "the count is forgotten", |h| !shows(h, "clipped"));
@@ -328,8 +339,10 @@ fn a_program_that_uses_the_input_gives_it_up_on_show_level() {
 
     h.get_by_label("Show level").click_accesskit();
     until(&bench, &mut h, "the card is taken over", |_| bench.sound.streaming(UMC202HD_ID));
-    bench.release(SECOND_BLOCKS);
-    until(&bench, &mut h, "the line is gone", |h| !shows(h, "uses this input"));
+    until(&bench, &mut h, "the line is gone", |h| {
+        bench.release(HEARD_AT_ONCE);
+        !shows(h, "uses this input")
+    });
 }
 
 #[test]

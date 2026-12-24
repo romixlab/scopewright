@@ -17,7 +17,7 @@ use crate::hub::{self, Hold};
 use crate::lock::locked;
 use crate::marks;
 use crate::process::Process;
-use crate::sources::{Streaming, device_key, source_ref, stream_readings};
+use crate::sources::{Away, Streaming, away, device_key, source_ref, stream_readings};
 use crate::state::Session;
 use core::future::{pending, poll_fn};
 use core::task::{Context, Poll};
@@ -143,7 +143,7 @@ impl Opener {
             self.end();
             return None;
         }
-        let mut wait = process.inputs.wait(self.source());
+        let mut wait = process.inputs.wait(Away { info: away(&self.role, &self.stream, None), format: None });
         process.note(ChangeKind::Sources);
         // the wait may outlast the app
         drop(process);

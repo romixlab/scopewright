@@ -67,13 +67,9 @@ impl Window {
         self.h.run_steps(2);
     }
 
-    /// Clicks the name of `input` in the list.
+    /// Clicks the row of `input` in the list, wherever the rows above it have moved it to.
     fn click(&mut self, input: &SourceInfoOwned) {
-        {
-            let mut names = self.h.query_all_by_label(input.name.as_str());
-            let listed = names.find(|node| node.rect().left() < LIST_END);
-            listed.expect("the input has a row in the list").click();
-        }
+        self.h.get_by_label(&format!("Show {} beside the list", input.name.as_str())).click_accesskit();
         self.h.run_steps(3);
     }
 }
@@ -132,6 +128,25 @@ fn a_click_in_the_list_shows_that_input_large_and_records_nothing() {
     assert!(large(&window.h, &bus), "the bus was clicked");
     assert!(!large(&window.h, &power), "the power meter gave its place");
     assert_eq!(bench.state(), CaptureState::Idle, "a selection records nothing");
+}
+
+#[test]
+fn the_pointer_on_the_name_of_an_input_selects_it() {
+    let bench = Bench::new();
+    let second = inputs(&bench).remove(1);
+    let mut window = Window::open(&bench, WIDE);
+    // only the first row stands above it: once that has its level it moves no more
+    until(&mut window.h, "the first input is live", |h| {
+        h.query_all_by_label("live").any(|live| live.rect().left() < LIST_END)
+    });
+    window.h.run_steps(2);
+
+    {
+        let mut names = window.h.query_all_by_label(second.name.as_str());
+        names.find(|name| name.rect().left() < LIST_END).expect("the input has a row in the list").click();
+    }
+    window.h.run_steps(3);
+    assert!(large(&window.h, &second), "the second input was clicked");
 }
 
 #[test]

@@ -71,6 +71,12 @@ impl sw_session_api::sources::Sources for SourcesLevel<'_> {
             })
             .collect();
         sources.extend(crate::sources::closed_sound(self.area.process, cx).await);
+        for away in self.area.process.inputs.away() {
+            // one whose device is back is listed already
+            if sources.iter().all(|source| source.source != away.info.source) {
+                sources.push(away.info);
+            }
+        }
         crate::source_names::name(self.area.process, &mut sources);
         if sources.len() > SOURCES_MAX {
             let max = u32::try_from(SOURCES_MAX).expect("the limit fits u32");
