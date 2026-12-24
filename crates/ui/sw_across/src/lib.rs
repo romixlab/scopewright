@@ -277,6 +277,45 @@ impl Viewers {
     }
 }
 
+/// A window, the version it shows and the last one it was woken for.
+#[derive(Debug, Clone, Copy)]
+struct AtVersion {
+    seen: Seen,
+    shows: u64,
+    woken_for: u64,
+}
+
+/// Which version of something each window shows, where drawing it may change it: windows draw at the same time, so one may
+/// start from a version that another raises before it is done.
+#[derive(Debug, Clone, Default)]
+pub struct Versions(Vec<AtVersion>);
+
+impl Versions {
+    /// Says that the window of `ctx` drew it in this frame from version `from`, and that it is at `now`: the windows to
+    /// wake ([Across::wake]), which show an older one and were not woken for `now`. The window of `ctx` is among them when
+    /// part of its frame shows an older one.
+    #[must_use = "the windows behind stay as they are until woken"]
+    pub fn drew(&mut self, ctx: &egui::Context, from: u64, now: u64) -> Viewers {
+        let seen = Seen::of(ctx);
+        let was = self.0.iter().position(|at| at.seen.by == seen.by).map(|at| self.0.remove(at));
+        // a frame shows what its oldest part does
+        let shows = was.filter(|was| was.seen.frame == seen.frame).map_or(from, |was| was.shows.min(from));
+        if self.0.len() >= Viewers::WINDOWS_MAX {
+            self.0.remove(0);
+        }
+        self.0.push(AtVersion { seen, shows, woken_for: shows });
+        let behind = self.0.iter_mut().filter(|at| at.shows != now && at.woken_for != now);
+        Viewers(
+            behind
+                .map(|at| {
+                    at.woken_for = now;
+                    at.seen
+                })
+                .collect(),
+        )
+    }
+}
+
 /// Where a window keeps how far its egui time is behind the clock of all windows, seconds.
 fn ahead_id() -> egui::Id {
     egui::Id::new("sw_across::clock")
@@ -333,6 +372,27 @@ mod tests {
         assert!(woken.load(Ordering::Relaxed) > before, "the window that shows it draws again");
         assert_eq!(asleep.load(Ordering::Relaxed), slept, "the other sleeps on");
         assert_eq!(Across::of(&other).with::<u32, _>(|n| *n), 7, "one value for both");
+    }
+
+    #[test]
+    fn a_window_that_started_from_an_older_version_is_woken_by_whoever_ends_last() {
+        let across = Across::default();
+        let ((one, _a, _), (two, _b, _)) = (window(&across), window(&across));
+        let mut versions = Versions::default();
+        let mut drew =
+            |ctx: &egui::Context, from, now| -> Vec<WindowId> { versions.drew(ctx, from, now).0.iter().map(|seen| seen.by).collect() };
+        draw(&one, |_| ());
+        draw(&two, |_| ());
+        let (first, second) = (WindowId::of(&one), WindowId::of(&two));
+        assert!(drew(&one, 1, 1).is_empty(), "nothing changed");
+        // the first window raises it to 2 while the second, which started from 1, still draws and ends first
+        assert_eq!(drew(&two, 1, 2), [first, second], "both show the older one");
+        assert_eq!(drew(&one, 1, 2), [first], "the second was woken for it");
+        draw(&one, |_| ());
+        draw(&two, |_| ());
+        assert!(drew(&one, 2, 2).is_empty(), "each draws it once more");
+        assert!(drew(&two, 2, 2).is_empty(), "and rests");
+        assert_eq!(drew(&two, 2, 3), [first, second], "and is woken by the next change");
     }
 
     #[test]
