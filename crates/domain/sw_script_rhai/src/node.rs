@@ -292,13 +292,11 @@ pub fn register(engine: &mut Engine, reach: &Reach, text: &str) {
     // the volatile hook is the only way to a name inside a function, which sees no variable of the text around it
     #[expect(deprecated, reason = "Rhai marks this hook as one that may change; its version is pinned")]
     engine.on_var(move |name, _, context| {
-        let path = root(name, &table_reach.host.table());
-        let is_missing = path.is_none() && !context.scope().contains(name);
-        let path = if is_missing {
-            root(name, &table_reach.host.table_again())
-        } else {
-            path
-        };
+        // a variable stays what it is, also when a device of its name connects during the run
+        if context.scope().contains(name) {
+            return Ok(None);
+        }
+        let path = root(name, &table_reach.host.table()).or_else(|| root(name, &table_reach.host.table_again()));
         Ok(path.map(|path| Dynamic::from(Node { path, reach: table_reach.clone() }).into_shared()))
     });
 }
